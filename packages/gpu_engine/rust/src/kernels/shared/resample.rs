@@ -263,6 +263,13 @@ impl ResampleMap {
             && whole(self.c) && whole(self.f)
     }
 
+    /// Whether the map moves nothing: a copy ([`Self::is_copy`]) by no
+    /// pixel either way, each pixel its own source's word — a row standing
+    /// where the canvas does.
+    pub(crate) fn stays(&self) -> bool {
+        self.is_copy() && self.c == 0 && self.f == 0
+    }
+
     /// The words the kernel reads, i64s low word first.
     pub(crate) fn words(&self) -> [u32; Self::WORDS] {
         let (c, f, i) = (self.c as u64, self.f as u64, self.i as u64);

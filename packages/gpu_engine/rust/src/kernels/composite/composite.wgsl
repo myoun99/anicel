@@ -35,6 +35,7 @@ const STEP_CLOSE: u32 = 3u;
 const STEP_CLOSE_ATOP: u32 = 4u;
 const STEP_SOLID: u32 = 5u;
 const STEP_MARK: u32 = 6u;
+const STEP_CLOSE_IN_PLACE: u32 = 7u;
 
 // One pass: the steps it runs, the stack depth it takes, the output tiles
 // it covers and the words each takes in the plan, where in the plan its
@@ -464,7 +465,8 @@ fn composite(
     let kind = plan[at];
     // A row is sampled only on the output tiles where it reads a stored
     // tile (its bit there, mod.rs's lay); anywhere else it shows nothing.
-    var rowed = kind == STEP_ROW && ((plan[entry + 2u + step / 32u] >> (step % 32u)) & 1u) != 0u;
+    let live = ((plan[entry + 2u + step / 32u] >> (step % 32u)) & 1u) != 0u;
+    var rowed = kind == STEP_ROW && live;
     if (composite_variant == VARIANT_ONE_ROW && rowed) {
       rowed = rows_sampled == 0u;
       rows_sampled += 1u;
@@ -500,17 +502,28 @@ fn composite(
       }
       // A buffer through its matrix runs on its bytes, rounded as a stored
       // pixel is (mod.rs's Step::Close).
-      case STEP_CLOSE: {
+      //
+      // One closed where it is as the row it is the picture of (mod.rs's
+      // Step::CloseInPlace) is rounded so whether it runs a matrix or not
+      // — the word its picture composited alone would be stored as — and
+      // laid as that row is: on the output tiles the row holds, its bit
+      // there, and where it shows something.
+      case STEP_CLOSE, STEP_CLOSE_IN_PLACE: {
+        let as_a_row = kind == STEP_CLOSE_IN_PLACE;
         var closed = stack[top];
         let matrix = plan[at + 13u];
-        if (matrix != NO_MATRIX) {
-          closed = blend_unpack8(matrix_rgba8(matrix, blend_pack8(closed)));
+        if (as_a_row || matrix != NO_MATRIX) {
+          var word = blend_pack8(closed);
+          if (matrix != NO_MATRIX) {
+            word = matrix_rgba8(matrix, word);
+          }
+          closed = blend_unpack8(word);
         }
         top -= 1u;
         mode = plan[at + 1u];
         opacity = plan[at + 2u];
         laid = closed;
-        lays = true;
+        lays = !as_a_row || (live && closed.w != 0u);
       }
       case STEP_CLOSE_ATOP: {
         let closed = stack[top];

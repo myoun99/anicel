@@ -618,6 +618,102 @@ fn a_buffer_closed_as_a_row_draws_the_tiles_its_output_reads() {
     }
 }
 
+/// The row [`held`] is held over closed as a buffer that moves nothing, over
+/// its tiles `over`, through `matrix` if any, at 45000 in screen; and its
+/// picture — set `put` — laid by hand as that row is.
+fn unmoved(over: TileRect, matrix: Option<usize>, put: usize) -> (Step, Step) {
+    let stays = ResampleMap::moved(0, 0);
+    let closing = Step::CloseRow {
+        over: Over::Tiles(over),
+        map: stays,
+        matrix,
+        opacity: 45000,
+        mode: SCREEN,
+    };
+    let laid = with_map(put, stays, 45000, SCREEN);
+    (closing, matrix.map_or(laid, |at| matrixed(laid, at)))
+}
+
+// A row that moves nothing, with what a hand holds over it, is closed where
+// it is (Step::CloseInPlace): the bytes of its picture composited alone and
+// laid as the row — rounded as a stored pixel is through a matrix or none,
+// nothing past its own tiles on any side —, on the canvas, in a folder and
+// in one closed through a chain, and cut into passes of one page, one tile
+// and two levels the same.
+#[test]
+fn a_buffer_closed_as_a_row_that_moves_nothing_lays_its_picture_as_the_row() {
+    let mut laying = held_over_a_row();
+    let base = row(0, (0, 0), WHOLE, NORMAL);
+    let narrow = Budget {
+        pages: 1,
+        tiles: 1,
+        levels: 2,
+    };
+    let chains = held_chain(None, false);
+    // Its own column of two; then the output's first tile alone, and its
+    // last: the output's other tiles lie past it down and right, up and
+    // left.
+    let one = |x0, y0| TileRect {
+        x0,
+        y0,
+        columns: 1,
+        rows: 1,
+    };
+    for over in [OWN, one(0, 0), one(1, 1)] {
+        let picture = laying.alone(&held(), over);
+        let put = laying.laid(picture, over);
+        for matrix in [Some(0), None] {
+            let said = format!("{over:?} through {matrix:?}");
+            let (closing, laid) = unmoved(over, matrix, put);
+            let buffer = [&[Step::Open][..], &held(), &[closing]].concat();
+            let by_hand = laying.widest(&[], &[base, laid], None);
+            assert!(by_hand != laying.widest(&[], &[base], None), "{said}: it lays");
+            let on_the_canvas = [&[base][..], &buffer].concat();
+            assert!(laying.widest(&[], &on_the_canvas, None) == by_hand, "{said}");
+            let cut = laying.composited(&[], &on_the_canvas, None, narrow);
+            assert!(cut.expect("composite") == by_hand, "{said}: cut into passes");
+            let folder = |rows: &[Step], closed: Step| [&[base, Step::Open][..], rows, &[closed]].concat();
+            let plain = close(30000, MULTIPLY, None);
+            let in_a_folder = laying.widest(&[], &folder(&[laid], plain), None);
+            assert!(laying.widest(&[], &folder(&buffer, plain), None) == in_a_folder, "{said}: in a folder");
+            let cut = laying.composited(&[], &folder(&buffer, plain), None, narrow);
+            assert!(cut.expect("composite") == in_a_folder, "{said}: in a folder, cut into passes");
+            let through = chained(close(WHOLE, NORMAL, None), 0);
+            let in_a_chained = laying.widest(&chains, &folder(&[laid], through), None);
+            assert!(laying.widest(&chains, &folder(&buffer, through), None) == in_a_chained, "{said}: under a chain");
+        }
+    }
+}
+
+// The walk makes no buffer for it, and none of its steps leaves the walk: a
+// row in a pose keeps its buffer, as one opened on the buffer under it is
+// still refused. Closed where it is, it names a matrix the plan has.
+#[test]
+fn a_buffer_closed_as_a_row_that_moves_nothing_takes_no_buffer_of_its_own() {
+    let laying = held_over_a_row();
+    let base = row(0, (0, 0), WHOLE, NORMAL);
+    let rig = rig();
+    let widest = rig.composite.widest();
+    let buffer = |open, closing| [&[base, open][..], &held(), &[closing]].concat();
+    let walked = |steps: &[Step]| {
+        let plan = laying.plan(&[], steps, None);
+        let (pages, _, steps, lent) = rig.composite.chained(rig.engine, &plan, &TILES, widest)?;
+        Some((pages.len() - laying.pages.len(), steps, lent.len()))
+    };
+    let (closing, _) = unmoved(OWN, Some(0), 0);
+    let (pages, steps, lent) = walked(&buffer(Step::Open, closing)).expect("chained");
+    assert_eq!((pages, lent, steps.len()), (0, 0, 5));
+    let own = |step: &Step| matches!(*step, Step::CloseInPlace { over, matrix: Some(0), opacity: 45000, mode: SCREEN } if over == OWN);
+    assert!(steps.last().is_some_and(own), "{:?}", steps.last());
+    let in_place = [Step::Open, base, steps[4]];
+    assert!(check_depth(&in_place, 1, 0, 1, 0).is_some());
+    assert!(check_depth(&in_place, 1, 0, 0, 0).is_none());
+    let posed = closed_as_a_row(Over::Tiles(OWN), pose("turn"));
+    let (pages, steps, lent) = walked(&buffer(Step::Open, posed)).expect("chained");
+    assert_eq!((pages, lent, steps.len()), (1, 1, 2));
+    assert!(walked(&buffer(Step::OpenOpaque, closing)).is_none());
+}
+
 // A buffer closed as a row names a matrix and a chain the plan has, and
 // closes one that is open; one opened on the one under it, which holds
 // what its steps alone do not lay, is refused.

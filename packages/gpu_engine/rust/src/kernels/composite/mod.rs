@@ -490,10 +490,44 @@ pub(crate) enum Step {
     /// `matrix` if any, at `opacity` in `mode`. What a hand holds over a
     /// row (a lifted selection, a text being set) is drawn so: in the
     /// row's own pixels before its chain, as the canvas's walk draws it,
-    /// and as it lies there once it lands (flip lane ⓐ-2).
+    /// and as it lies there once it lands (flip lane ⓐ-2). The walk makes
+    /// a buffer of it and lays that — or, for a row that moves nothing,
+    /// closes it where it is ([`Step::CloseInPlace`]).
     CloseRow {
         over: Over,
         map: ResampleMap,
+        matrix: Option<usize>,
+        opacity: u32,
+        mode: u32,
+    },
+    /// [`Step::CloseRow`] over tiles of its own, for a row that stands
+    /// where the canvas does ([`ResampleMap::stays`]), as the walk closes
+    /// it ([`Composite::chained`]): where it is, in the walk it was opened
+    /// in — the buffer on top rounded to the bytes a stored pixel holds,
+    /// as its picture composited alone is, then laid onto the one under it
+    /// through colour matrix `matrix` if any, at `opacity` in `mode`, on
+    /// the output tiles `over` holds and on no other.
+    ///
+    /// 🚨NO BUFFER OF ITS OWN, AND NO WALK OF ITS OWN — 🗣️유저 2026-11-20
+    /// 23:20 (the memo of a-transform-drag-over-folder-rows-draws-a-frame-
+    /// in-a-third-of-a-second-Q1): 「들고있는게 너무 비효율적인거같은데.
+    /// 첫프레임이멈추는걸 고치려면 이게아니라 근본적으로 안무겁게 작동하게
+    /// 하는게 맞지않을까?」 ↩️Till then every row a hand held something
+    /// over was composited alone into a spare first — a walk, a buffer and
+    /// a submit each — and laid from it as a row is: 🔬a box over 29 rows
+    /// of S5_BA cut 352 made 24 buffers, 360 MiB, at its first compose and
+    /// submitted 25 times a compose for as long as it was dragged (the
+    /// main PC, no window, 2026-11-21, master d865c4ded).
+    ///
+    /// The same bytes: a stored pixel is what that walk alone rounded its
+    /// buffer to (composite.wgsl's last `put`), and a row that moves
+    /// nothing lays that word as it is, where it holds a tile.
+    ///
+    /// ⚠️A row in a pose, or through a chain, keeps its buffer
+    /// ([`Step::CloseRow`]): R1 reads around where a pixel lands, and a
+    /// chain runs on a picture whole.
+    CloseInPlace {
+        over: TileRect,
         matrix: Option<usize>,
         opacity: u32,
         mode: u32,
@@ -532,7 +566,10 @@ impl Step {
     fn nesting(&self) -> Nesting {
         match self {
             Step::Open | Step::OpenOpaque => Nesting::Opens,
-            Step::Close { .. } | Step::CloseAtop | Step::CloseRow { .. } => Nesting::Closes,
+            Step::Close { .. }
+            | Step::CloseAtop
+            | Step::CloseRow { .. }
+            | Step::CloseInPlace { .. } => Nesting::Closes,
             Step::Row { .. } | Step::Solid { .. } | Step::Mark { .. } => Nesting::Draws,
         }
     }
@@ -1659,6 +1696,9 @@ impl Composite {
     /// A buffer closed as a row ([`Step::CloseRow`]) is one so too, over
     /// its chain's rectangle, or over its own tiles that the output `tiles`
     /// read through its pose where it names no chain — and is laid posed.
+    /// But one over its own tiles whose row stands where the canvas does
+    /// is none: its steps stay in the walk, closed there
+    /// ([`Step::CloseInPlace`]).
     ///
     /// A chain whose hold keeps what it put over its rectangle is not run:
     /// that is laid, and a buffer's steps are not walked ([`held::HeldChains`]).
@@ -1696,6 +1736,23 @@ impl Composite {
             let chained = chain_of(step).map(|at| &plan.chains[at]);
             let rect = match (*step, chained) {
                 (_, Some(chained)) => chained.rect,
+                // Closed where it is, its steps left in the walk
+                // ([`Step::CloseInPlace`]) — but for one opened on the
+                // buffer under it, which `made` refuses below.
+                (
+                    Step::CloseRow {
+                        over: Over::Tiles(over),
+                        map,
+                        matrix,
+                        opacity,
+                        mode,
+                    },
+                    None,
+                ) if map.stays() && matches!(opens.last(), Some(&(_, true))) => {
+                    opens.pop();
+                    steps.push(Step::CloseInPlace { over, matrix, opacity, mode });
+                    continue;
+                }
                 (Step::CloseRow { over: Over::Tiles(rect), map, .. }, None) => {
                     read_through(rect, &map, tiles)
                 }
@@ -2384,6 +2441,9 @@ fn check_depth(
             }
             | Step::CloseRow {
                 matrix: Some(matrix), ..
+            }
+            | Step::CloseInPlace {
+                matrix: Some(matrix), ..
             } if matrix >= matrices => {
                 return fail(format!("step {index} runs matrix {matrix} of {matrices}"));
             }
@@ -2447,10 +2507,17 @@ fn lay(
     let mut laid = Vec::new();
     for step in steps {
         let Step::Row { set, map, .. } = *step else {
+            // A buffer closed where it is lays its row's tiles and no
+            // other ([`Step::CloseInPlace`]); any other step is live on
+            // every tile.
+            let live = match *step {
+                Step::CloseInPlace { over, .. } => tiles.iter().map(|&tile| holds(over, tile)).collect(),
+                _ => vec![true; tiles.len()],
+            };
             laid.push(Laid {
                 step: *step,
                 pages: Vec::new(),
-                live: vec![true; tiles.len()],
+                live,
             });
             continue;
         };
@@ -2482,6 +2549,13 @@ fn lay(
         }
     }
     Some(laid)
+}
+
+/// Whether the tile at `column`, `row` is one of `rect`'s.
+fn holds(rect: TileRect, (column, row): (i32, i32)) -> bool {
+    let across = i64::from(column) - i64::from(rect.x0);
+    let down = i64::from(row) - i64::from(rect.y0);
+    (0..i64::from(rect.columns)).contains(&across) && (0..i64::from(rect.rows)).contains(&down)
 }
 
 /// A row in a pose other than a copy, laid once for each group of the
@@ -2705,6 +2779,13 @@ fn plan_words(
             Step::CloseRow { .. } => {
                 unreachable!("run before the walk ([`Composite::chained`]): none is left")
             }
+            // Its tiles are the bit it has on each output tile ([`lay`]).
+            Step::CloseInPlace {
+                over: _,
+                matrix,
+                opacity,
+                mode,
+            } => [7, mode, opacity, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, matrix_at(matrix)],
             Step::Solid {
                 colour,
                 rect: [left, top, right, bottom],
