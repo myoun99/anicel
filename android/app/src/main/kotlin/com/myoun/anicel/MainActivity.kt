@@ -224,6 +224,22 @@ class MainActivity : FlutterActivity() {
                         }.start()
                     }
                 }
+                // H73: a document a save window made, called by the name Dart
+                // says (the extension the user's name left out). What the
+                // name is, is Dart's (folder_pick_flow.dart, the one place);
+                // this only renames. Off the main thread: a provider may
+                // answer slowly. Unavailable when the provider refuses.
+                "renameDocument" -> {
+                    val uri = call.argument<String>("uri")
+                    val name = call.argument<String>("name")
+                    if (uri.isNullOrEmpty() || name.isNullOrEmpty()) {
+                        result.success(mapOf("status" to "unavailable"))
+                    } else {
+                        Thread {
+                            answerOnMain(result, renamedDocument(Uri.parse(uri), name))
+                        }.start()
+                    }
+                }
                 else -> result.notImplemented()
             }
         }
@@ -671,6 +687,16 @@ class MainActivity : FlutterActivity() {
     // A document with no filesystem path, as Dart receives it: the URI the
     // provider answers to, and the name and size it gives. Either may be
     // missing - a provider is not obliged to say.
+    private fun renamedDocument(uri: Uri, name: String): Map<String, Any?> {
+        val renamed = try {
+            DocumentsContract.renameDocument(contentResolver, uri, name)
+        } catch (_: Exception) {
+            null
+        } ?: return mapOf("status" to "unavailable")
+        takePersistable(renamed, writable = true)
+        return mapOf("status" to "granted", "items" to listOf(documentItem(renamed)))
+    }
+
     private fun documentItem(uri: Uri): Map<String, Any?> {
         var name: String? = null
         var size: Long? = null

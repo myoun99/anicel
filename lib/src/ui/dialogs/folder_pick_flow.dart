@@ -345,7 +345,15 @@ Future<FolderGrant?> exportFileForUser(
   }
   // A document is a place the bytes LANDED (PICK-7: poured in through the
   // provider), not a refusal.
-  return _spokenFor(context, grant, acceptsDocuments: true);
+  final placed = await _spokenFor(context, grant, acceptsDocuments: true);
+  if (placed == null || !context.mounted) {
+    return placed;
+  }
+  return _placedWithItsSuffix(
+    context,
+    placed,
+    suggestedName ?? fileNameOfPath(sourcePath),
+  );
 }
 
 /// What became of finished outputs handed to the user
@@ -729,44 +737,103 @@ Future<FolderGrant?> pickSaveFileForUser(
   if (picked == null || !context.mounted) {
     return null;
   }
-  final suffix = _suffixOf(suggestedName);
-  if (suffix.isEmpty ||
-      picked.toLowerCase().endsWith(suffix.toLowerCase()) ||
-      FolderPicker.grantsAreScoped) {
+  final suffixed = FolderPicker.grantsAreScoped
+      ? null
+      : _withItsSuffix(picked, suggestedName);
+  if (suffixed == null) {
     return grant;
   }
-  final suffixed = '$picked$suffix';
-  if (File(suffixed).existsSync()) {
-    final strings = AppText.strings;
-    final replace = await askConfirm(
-      context,
-      ConfirmQuestion(
-        keys: (
-          window: const ValueKey<String>('save-as-replace-dialog'),
-          decline: const ValueKey<String>('save-as-replace-cancel'),
-          accept: const ValueKey<String>('save-as-replace-confirm'),
-        ),
-        title: strings.replaceFileTitle,
-        titleIcon: Icons.save_as_outlined,
-        message: strings.replaceFileMessageTemplate.replaceAll(
-          '{name}',
-          fileNameOfPath(suffixed),
-        ),
-      ),
-      accept: ConfirmChoice(
-        strings.commonReplace,
-        emphasis: AppWindowActionEmphasis.danger,
-      ),
-    );
-    if (replace != true || !context.mounted) {
-      return null;
-    }
+  if (!await _mayTake(context, suffixed)) {
+    return null;
   }
   return FolderGrant.granted(
     path: suffixed,
     bookmark: grant!.bookmark,
     kind: GrantKind.file,
   );
+}
+
+/// What a save window [placed] [suggestedName]'s file as — renamed to end
+/// in [suggestedName]'s extension where the name the user typed left it
+/// out, as [pickSaveFileForUser] names what it is about to write.
+///
+/// 🗣️H73 (유저 2026-11-24): 「갤탭에서 다른이름저장통해 png같은거 저장시
+/// 확장자지우고 이름지정해서 저장하면 윈도우처럼 자동으로 확장자 안붙음.
+/// 전플랫폼 통일식으로 해결」 — Android's save window makes the document
+/// under the name typed, extension or not; the app names it, not the OS.
+///
+/// ⚠️What a GRANT placed (a bookmark — iOS's, macOS's) stands as it is, as
+/// [pickSaveFileForUser] takes one: it is the one file the app was handed.
+/// A taken name the user does not replace leaves the file under the name
+/// typed — what stood there is not written over.
+Future<FolderGrant> _placedWithItsSuffix(
+  BuildContext context,
+  FolderGrant placed,
+  String suggestedName,
+) async {
+  if (placed.document case final document?) {
+    final name = _withItsSuffix(document.name, suggestedName);
+    if (name == null) {
+      return placed;
+    }
+    final renamed = await FolderPicker.renameDocument(document, name);
+    return renamed == null ? placed : FolderGrant.providerDocument(renamed);
+  }
+  final path = placed.path;
+  final suffixed = path == null || placed.bookmark != null
+      ? null
+      : _withItsSuffix(path, suggestedName);
+  if (suffixed == null || !await _mayTake(context, suffixed)) {
+    return placed;
+  }
+  try {
+    File(path!).renameSync(suffixed);
+  } on FileSystemException {
+    return placed;
+  }
+  return FolderGrant.granted(path: suffixed, kind: GrantKind.file);
+}
+
+/// [picked] — the name, or the path, a save window answered with — ending
+/// in the extension [suggestedName] ends in: what is being written decides
+/// it, not what was typed. Null when it ends in it already, or there is
+/// none to end in.
+String? _withItsSuffix(String picked, String suggestedName) {
+  final suffix = _suffixOf(suggestedName);
+  return suffix.isEmpty || picked.toLowerCase().endsWith(suffix.toLowerCase())
+      ? null
+      : '$picked$suffix';
+}
+
+/// Whether [suffixed] — a name the app made, not one the window asked
+/// about — may be written: nothing stands there, or the user said to
+/// replace it (F-14).
+Future<bool> _mayTake(BuildContext context, String suffixed) async {
+  if (!File(suffixed).existsSync()) {
+    return true;
+  }
+  final strings = AppText.strings;
+  final replace = await askConfirm(
+    context,
+    ConfirmQuestion(
+      keys: (
+        window: const ValueKey<String>('save-as-replace-dialog'),
+        decline: const ValueKey<String>('save-as-replace-cancel'),
+        accept: const ValueKey<String>('save-as-replace-confirm'),
+      ),
+      title: strings.replaceFileTitle,
+      titleIcon: Icons.save_as_outlined,
+      message: strings.replaceFileMessageTemplate.replaceAll(
+        '{name}',
+        fileNameOfPath(suffixed),
+      ),
+    ),
+    accept: ConfirmChoice(
+      strings.commonReplace,
+      emphasis: AppWindowActionEmphasis.danger,
+    ),
+  );
+  return replace == true && context.mounted;
 }
 
 /// The extension [name] ends in, its dot included — empty for a name that

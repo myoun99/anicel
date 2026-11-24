@@ -358,6 +358,13 @@ abstract final class FolderPicker {
   })?
   debugFileExporter;
 
+  /// The same seam for [renameDocument].
+  ///
+  /// ⚠️Reset in `test/flutter_test_config.dart`.
+  @visibleForTesting
+  static Future<FolderGrant> Function(ProviderDocument document, String name)?
+  debugDocumentRenamer;
+
   /// The same seam for [pickSaveDestination].
   ///
   /// ⚠️Reset in `test/flutter_test_config.dart`, like the seams above.
@@ -631,6 +638,27 @@ abstract final class FolderPicker {
       'sourcePath': sourcePath,
       'suggestedName': suggestedName ?? fileNameOfPath(sourcePath),
     }, GrantKind.file)).first;
+  }
+
+  /// [document] — one a save window made ([exportFile]) — called [name] by
+  /// its provider: the document it is now, or null when the provider would
+  /// not rename it.
+  static Future<ProviderDocument?> renameDocument(
+    ProviderDocument document,
+    String name,
+  ) async {
+    final override = debugDocumentRenamer;
+    final grant = override != null
+        ? await override(document, name)
+        : (await _invoke('renameDocument', {
+            'uri': document.uri,
+            'name': name,
+          }, GrantKind.file)).first;
+    final renamed = grant.document;
+    if (renamed != null) {
+      ProviderDocuments.remember(renamed);
+    }
+    return renamed;
   }
 
   /// [exportFile] for SEVERAL finished outputs at once — files and folders

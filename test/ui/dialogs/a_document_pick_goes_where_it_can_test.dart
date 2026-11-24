@@ -189,7 +189,9 @@ void main() {
         await run(tester, (context) async {
           placed = await placeStagedFileForUser(
             context,
-            suggestedName: 'take.wav',
+            // Called what the window made of it (Cut.anicel): a name the window
+            // answers without its extension is renamed (H73).
+            suggestedName: 'Cut.anicel',
             write: writeProject,
           );
         });

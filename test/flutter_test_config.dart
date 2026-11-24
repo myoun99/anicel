@@ -361,6 +361,7 @@ void startATestFile() {
   // PICK-6: export is the one picker with a side effect on disk (it MOVES
   // the file), so a leaked seam here does more than return a wrong path.
   FolderPicker.debugFileExporter = null;
+  FolderPicker.debugDocumentRenamer = null;
   FolderPicker.debugFilesExporter = null;
   FolderPicker.debugSaveDestinationPicker = null;
   FolderPicker.debugOperatingSystem = null;
