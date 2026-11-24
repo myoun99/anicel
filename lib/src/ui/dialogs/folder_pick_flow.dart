@@ -701,9 +701,10 @@ Future<bool> _wouldPickAgain(BuildContext context, {Object? failed}) async {
 ///    about it.
 ///
 /// ⚠️Where the pick is a GRANT (macOS's sandbox) the answer is taken as it
-/// stands, bare name and all: the path the window answered is the one path
-/// the app may write, and the same name with a suffix is a file it was
-/// never handed ([FolderPicker.picksAreSandboxed]).
+/// stands: the path the window answered is the one path the app may write,
+/// and the same name with a suffix is a file it was never handed
+/// ([FolderPicker.picksAreSandboxed]). The suffix is the window's there —
+/// it is told the type ([_typesTheWindowIsTold]).
 ///
 /// ⛔THE ONE DOOR TO THE SAVE WINDOW. ↩️There was a barer one beside it
 /// (`pickSaveDestinationForUser`: the pick, said out loud, and no more),
@@ -725,7 +726,10 @@ Future<FolderGrant?> pickSaveFileForUser(
     // The type's name is the app's word, so it speaks the app's language
     // (F-273) — the window around it is the system's, and speaks its own.
     acceptedTypeGroups: [
-      for (final group in acceptedTypeGroups)
+      for (final group in _typesTheWindowIsTold(
+        acceptedTypeGroups,
+        suggestedName,
+      ))
         group.labelledFor(AppText.language),
     ],
   );
@@ -753,6 +757,32 @@ Future<FolderGrant?> pickSaveFileForUser(
   );
 }
 
+/// The file types [pickSaveFileForUser]'s window is told: the caller's, or
+/// — where the caller named none and the pick is a GRANT (macOS) — the type
+/// of [suggestedName]'s extension.
+///
+/// H73 (유저 2026-11-24: 「전플랫폼 통일식으로 해결」): a name typed bare
+/// ends in the extension of what is written. Where the pick is a path the
+/// app appends it after the window answers ([_withItsSuffix]); a grant is
+/// the one path the app may write (cf28c8677), so there the WINDOW has to:
+/// macOS's save panel appends the extension of the type it is told, and an
+/// export of one picture or movie told it none. ⛔Not handed to Windows or
+/// Linux: their window only filters by it, and what it lists is not this
+/// round's to change.
+List<XTypeGroup> _typesTheWindowIsTold(
+  List<XTypeGroup> named,
+  String suggestedName,
+) {
+  final suffix = _suffixOf(suggestedName);
+  if (named.isNotEmpty ||
+      suffix.isEmpty ||
+      !FolderPicker.picksAreSandboxed) {
+    return named;
+  }
+  final extension = suffix.substring(1);
+  return [XTypeGroup(label: extension.toUpperCase(), extensions: [extension])];
+}
+
 /// What a save window [placed] [suggestedName]'s file as — renamed to end
 /// in [suggestedName]'s extension where the name the user typed left it
 /// out, as [pickSaveFileForUser] names what it is about to write.
@@ -764,8 +794,11 @@ Future<FolderGrant?> pickSaveFileForUser(
 ///
 /// ⚠️What a GRANT placed ([FolderPicker.picksAreSandboxed]) stands as it
 /// is, as [pickSaveFileForUser] takes one: it is the one file the app was
-/// handed. A taken name the user does not replace leaves the file under the
-/// name typed — what stood there is not written over.
+/// handed. Its suffix is the window's: iOS's places the file under its own
+/// name, and macOS's panel is told the type and appends it (`exportFile`,
+/// macos/Runner/MainFlutterWindow.swift). A taken name the user does not
+/// replace leaves the file under the name typed — what stood there is not
+/// written over.
 Future<FolderGrant> _placedWithItsSuffix(
   BuildContext context,
   FolderGrant placed,

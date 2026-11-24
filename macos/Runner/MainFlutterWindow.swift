@@ -229,8 +229,22 @@ final class PathGrantHandler {
     }
     let source = URL(fileURLWithPath: sourcePath)
     let panel = NSSavePanel()
-    panel.nameFieldStringValue = suggestedName ?? source.lastPathComponent
+    let name = suggestedName ?? source.lastPathComponent
+    panel.nameFieldStringValue = name
     panel.canCreateDirectories = true
+    // H73 (user 2026-11-24: "the extension is not added like on Windows —
+    // solve it the same way on every platform"): what is written decides
+    // the extension — the name Dart suggests — and a name typed bare still
+    // ends in it. Everywhere else the APP appends it after the window
+    // answers (`_withItsSuffix`, folder_pick_flow.dart); here it cannot:
+    // the sandbox grants the one URL the panel answered, and the same name
+    // with a suffix is a file the app was never handed (cf28c8677). So the
+    // panel is told the type and appends it itself. Left unset where the
+    // name has no extension, as `pickFiles` leaves an empty filter unset.
+    let suffix = URL(fileURLWithPath: name).pathExtension
+    if !suffix.isEmpty, let type = UTType(filenameExtension: suffix) {
+      panel.allowedContentTypes = [type]
+    }
     let complete: (NSApplication.ModalResponse) -> Void = { [weak self] response in
       guard response == .OK, let destination = panel.url else {
         result(["status": "cancelled"])
