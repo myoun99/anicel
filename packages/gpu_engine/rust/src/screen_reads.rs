@@ -1,5 +1,5 @@
 //! WHAT FLUTTER'S GPU HAS STILL TO READ OF EACH SCREEN'S TEXTURE — told by
-//! Anicel's Flutter, patch 0007: a texture of a hardware buffer tells, by
+//! Anicel's Flutter, patches 0007 · 0008: a texture of a hardware buffer tells, by
 //! the function its producer handed it, how many of its paints the raster
 //! has submitted and how many the GPU has read (`ReadSignal`,
 //! image_external_texture.h). A screen draws a surface again only where

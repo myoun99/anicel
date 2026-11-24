@@ -1,0 +1,578 @@
+A GL texture tells its producer when the GPU has read what each frame drew
+of it, as 0007's Vulkan texture does (board
+every-platform-knows-the-screen-was-read, 유저 Q1 「GL 펜스 패치 하나를 지금
+로컬로」): Android's Impeller GL texture, and the embedder's GL texture the
+Windows and Linux embedders show their textures by.
+
+A GL command buffer's completion is when Impeller's reactor issued its
+commands, not when the GPU finished them (command_buffer_gles.cc), so 0007's
+empty submit says nothing here. Once a frame is submitted
+(Texture::OnFrameSubmitted, 0007), a texture whose producer asked to be told
+tells "submitted through count" (kind 0) and places a GL fence behind the
+frame on the reactor's turn; each frame after, the fences placed before are
+asked with no wait, and each that has signalled tells "read through count"
+(kind 1), on a failed wait too. The fences are ReadFencesGLES
+(impeller/renderer/backend/gles), the one helper both textures use, and a
+context with no fences (OpenGL ES 2) tells nothing at all — a producer told
+a submit and never its read would wait on it. The count of paints and the
+told is PaintsToTell (common/graphics/texture.h), one for every texture that
+tells: the Vulkan texture's count of 0007 is it now.
+
+An embedder asks to be told by FlutterOpenGLTexture's read_signal and
+read_context, which the engine zeroes before the embedder fills them; the
+Windows embedder passes on a GPU surface descriptor's read_signal and
+read_context, read only where its struct_size reaches them, and exports
+FlutterDesktopTextureRegistrarTellsReads for a plugin to ask by name at run
+time whether the engine reads them. ProcTableGLES gains ClientWaitSync.
+
+The engine says once which it does, in words a release is read for
+("anicel 0008", tool/flutter_engine/check_android_release.sh).
+
+diff --git a/engine/src/flutter/common/graphics/texture.h b/engine/src/flutter/common/graphics/texture.h
+index f27f666..9ebcc1a 100644
+--- a/engine/src/flutter/common/graphics/texture.h
++++ b/engine/src/flutter/common/graphics/texture.h
+@@ -5,7 +5,9 @@
+ #ifndef FLUTTER_COMMON_GRAPHICS_TEXTURE_H_
+ #define FLUTTER_COMMON_GRAPHICS_TEXTURE_H_
+ 
++#include <cstdint>
+ #include <map>
++#include <optional>
+ 
+ #include "flutter/display_list/dl_canvas.h"
+ #include "flutter/fml/macros.h"
+@@ -19,6 +21,25 @@ class AiksContext;
+ 
+ namespace flutter {
+ 
++// ANICEL — not Flutter's. The paints of a texture that tells its producer of
++// its reads (Texture::OnFrameSubmitted): how many drew it, and how many of
++// those were told submitted. One count for every texture that tells.
++struct PaintsToTell {
++  uint64_t painted = 0;
++  uint64_t submitted = 0;
++
++  // The count the frame just submitted drew through, now told submitted:
++  // none where it drew no paint of the texture — the last frame that did
++  // told its own reads.
++  std::optional<uint64_t> Submit() {
++    if (painted == submitted) {
++      return std::nullopt;
++    }
++    submitted = painted;
++    return submitted;
++  }
++};
++
+ class ContextListener {
+  public:
+   ContextListener();
+diff --git a/engine/src/flutter/impeller/renderer/backend/gles/BUILD.gn b/engine/src/flutter/impeller/renderer/backend/gles/BUILD.gn
+index deec3f1..01127c5 100644
+--- a/engine/src/flutter/impeller/renderer/backend/gles/BUILD.gn
++++ b/engine/src/flutter/impeller/renderer/backend/gles/BUILD.gn
+@@ -77,6 +77,8 @@ impeller_component("gles") {
+     "proc_table_gles.h",
+     "reactor_gles.cc",
+     "reactor_gles.h",
++    "read_fences_gles.cc",
++    "read_fences_gles.h",
+     "render_pass_gles.cc",
+     "render_pass_gles.h",
+     "sampler_gles.cc",
+diff --git a/engine/src/flutter/impeller/renderer/backend/gles/proc_table_gles.h b/engine/src/flutter/impeller/renderer/backend/gles/proc_table_gles.h
+index e9e52f3..ac601ca 100644
+--- a/engine/src/flutter/impeller/renderer/backend/gles/proc_table_gles.h
++++ b/engine/src/flutter/impeller/renderer/backend/gles/proc_table_gles.h
+@@ -261,6 +261,7 @@ void(glDepthRange)(GLdouble n, GLdouble f);
+ #define FOR_EACH_IMPELLER_GLES3_PROC(PROC) \
+   PROC(FenceSync);                         \
+   PROC(DeleteSync);                        \
++  PROC(ClientWaitSync);                    \
+   PROC(GetActiveUniformBlockiv);           \
+   PROC(GetActiveUniformBlockName);         \
+   PROC(GetUniformBlockIndex);              \
+diff --git a/engine/src/flutter/impeller/renderer/backend/gles/read_fences_gles.cc b/engine/src/flutter/impeller/renderer/backend/gles/read_fences_gles.cc
+new file mode 100644
+index 0000000..ceb7d03
+--- /dev/null
++++ b/engine/src/flutter/impeller/renderer/backend/gles/read_fences_gles.cc
+@@ -0,0 +1,94 @@
++// Copyright 2013 The Flutter Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "impeller/renderer/backend/gles/read_fences_gles.h"
++
++#include "flutter/fml/logging.h"
++
++namespace impeller {
++
++ReadFencesGLES::ReadFencesGLES() : placed_(std::make_shared<Placed>()) {}
++
++ReadFencesGLES::~ReadFencesGLES() = default;
++
++bool ReadFencesGLES::CanTell(const ReactorGLES& reactor) {
++  const ProcTableGLES& gl = reactor.GetProcTable();
++  const bool can = gl.FenceSync.IsAvailable() &&
++                   gl.ClientWaitSync.IsAvailable() &&
++                   gl.DeleteSync.IsAvailable();
++  // Said once: the words are also what a release is read for, to tell this
++  // engine from one without the patch (check_android_release.sh).
++  static const bool said = [can] {
++    FML_LOG(INFO) << (can ? "anicel 0008: GL reads are told by fences"
++                          : "anicel 0008: no GL fences, reads go untold");
++    return true;
++  }();
++  (void)said;
++  return can;
++}
++
++void ReadFencesGLES::Submitted(const std::shared_ptr<ReactorGLES>& reactor,
++                               uint64_t count,
++                               const Told& told) {
++  if (!reactor || !CanTell(*reactor) || placed_->forgotten) {
++    return;
++  }
++  told(kSubmitted, count);
++  // Placed on the reactor's turn: after the frame's own commands, which it
++  // issued as the frame was submitted. A fence placed later covers more.
++  [[maybe_unused]] bool added = reactor->AddOperation(
++      [placed = placed_, count](const ReactorGLES& reactor) {
++        if (placed->forgotten) {
++          return;
++        }
++        const ProcTableGLES& gl = reactor.GetProcTable();
++        GLsync fence = gl.FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
++        if (fence == nullptr) {
++          return;
++        }
++        // Flushed, so a fence asked with no wait signals at all.
++        gl.Flush();
++        placed->fences.emplace_back(fence, count);
++      });
++}
++
++void ReadFencesGLES::Ask(const std::shared_ptr<ReactorGLES>& reactor,
++                         const Told& told) {
++  if (!reactor || !CanTell(*reactor)) {
++    return;
++  }
++  [[maybe_unused]] bool added = reactor->AddOperation(
++      [placed = placed_, told](const ReactorGLES& reactor) {
++        const ProcTableGLES& gl = reactor.GetProcTable();
++        while (!placed->forgotten && !placed->fences.empty()) {
++          auto [fence, count] = placed->fences.front();
++          const GLenum status = gl.ClientWaitSync(fence, 0, 0);
++          if (status == GL_TIMEOUT_EXPIRED) {
++            return;
++          }
++          // Told on a failed wait too: nothing more is read of it, and a
++          // producer left waiting for it would stand still.
++          gl.DeleteSync(fence);
++          placed->fences.pop_front();
++          told(kRead, count);
++        }
++      });
++}
++
++void ReadFencesGLES::Forget(const std::shared_ptr<ReactorGLES>& reactor) {
++  placed_->forgotten = true;
++  if (!reactor || !CanTell(*reactor)) {
++    return;
++  }
++  [[maybe_unused]] bool added = reactor->AddOperation(
++      [placed = placed_](const ReactorGLES& reactor) {
++        const ProcTableGLES& gl = reactor.GetProcTable();
++        for (const auto& [fence, count] : placed->fences) {
++          gl.DeleteSync(fence);
++        }
++        placed->fences.clear();
++      });
++}
++
++}  // namespace impeller
+diff --git a/engine/src/flutter/impeller/renderer/backend/gles/read_fences_gles.h b/engine/src/flutter/impeller/renderer/backend/gles/read_fences_gles.h
+new file mode 100644
+index 0000000..1a41670
+--- /dev/null
++++ b/engine/src/flutter/impeller/renderer/backend/gles/read_fences_gles.h
+@@ -0,0 +1,72 @@
++// Copyright 2013 The Flutter Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef FLUTTER_IMPELLER_RENDERER_BACKEND_GLES_READ_FENCES_GLES_H_
++#define FLUTTER_IMPELLER_RENDERER_BACKEND_GLES_READ_FENCES_GLES_H_
++
++#include <atomic>
++#include <cstdint>
++#include <deque>
++#include <functional>
++#include <memory>
++#include <utility>
++
++#include "impeller/renderer/backend/gles/reactor_gles.h"
++
++namespace impeller {
++
++/// ANICEL — not Flutter's. What a GL texture tells its producer of the reads
++/// of what it drew (patch 0008, as 0007's Vulkan texture does by an empty
++/// submit): a GL command buffer's completion is when the reactor issued its
++/// commands, not when the GPU finished them (command_buffer_gles.cc), so a
++/// fence is placed after a frame's commands and asked, each frame after,
++/// whether it has signalled.
++///
++/// [Told] is called with kind 0 — every paint through `count` is with the GPU
++/// — and kind 1 — the GPU has read through `count` —, on the reactor's
++/// thread. A context with no fences (OpenGL ES 2) tells nothing at all: a
++/// producer told a submit and never its read would wait on it.
++class ReadFencesGLES {
++ public:
++  using Told = std::function<void(int32_t kind, uint64_t count)>;
++  static constexpr int32_t kSubmitted = 0;
++  static constexpr int32_t kRead = 1;
++
++  ReadFencesGLES();
++
++  ~ReadFencesGLES();
++
++  /// Whether [reactor]'s context can tell reads at all.
++  static bool CanTell(const ReactorGLES& reactor);
++
++  /// A frame that drew paints through [count] has been submitted: told so,
++  /// and a fence is placed behind it.
++  void Submitted(const std::shared_ptr<ReactorGLES>& reactor,
++                 uint64_t count,
++                 const Told& told);
++
++  /// Each fence placed that has signalled, oldest first, is told read and
++  /// let go of; the first that has not stops the asking.
++  void Ask(const std::shared_ptr<ReactorGLES>& reactor, const Told& told);
++
++  /// Every fence still placed is let go of, and nothing more is told — not
++  /// even by an ask the reactor has yet to run: the texture is gone, and
++  /// what [Told] tells may be gone with it.
++  void Forget(const std::shared_ptr<ReactorGLES>& reactor);
++
++ private:
++  struct Placed {
++    std::deque<std::pair<GLsync, uint64_t>> fences;
++    std::atomic<bool> forgotten = false;
++  };
++  // Shared with the reactor's operations, which may run after a call ends.
++  std::shared_ptr<Placed> placed_;
++
++  ReadFencesGLES(const ReadFencesGLES&) = delete;
++  ReadFencesGLES& operator=(const ReadFencesGLES&) = delete;
++};
++
++}  // namespace impeller
++
++#endif  // FLUTTER_IMPELLER_RENDERER_BACKEND_GLES_READ_FENCES_GLES_H_
+diff --git a/engine/src/flutter/shell/platform/android/image_external_texture.cc b/engine/src/flutter/shell/platform/android/image_external_texture.cc
+index a5c45ee..2964bde 100644
+--- a/engine/src/flutter/shell/platform/android/image_external_texture.cc
++++ b/engine/src/flutter/shell/platform/android/image_external_texture.cc
+@@ -40,7 +40,7 @@ void ImageExternalTexture::Paint(PaintContext& context,
+   }
+   if (dl_image_) {
+     if (read_signal_ != nullptr) {
+-      painted_ += 1;
++      paints_.painted += 1;
+     }
+     context.canvas->DrawImageRect(
+         dl_image_,                             // image
+diff --git a/engine/src/flutter/shell/platform/android/image_external_texture.h b/engine/src/flutter/shell/platform/android/image_external_texture.h
+index 951e51b..a7e8219 100644
+--- a/engine/src/flutter/shell/platform/android/image_external_texture.h
++++ b/engine/src/flutter/shell/platform/android/image_external_texture.h
+@@ -95,8 +95,7 @@ class ImageExternalTexture : public flutter::Texture {
+ 
+   /// The paints of this texture that drew its image, and how many of them
+   /// were told submitted.
+-  uint64_t painted_ = 0;
+-  uint64_t submitted_ = 0;
++  PaintsToTell paints_;
+ 
+   AHardwareBuffer* AHardwareBufferFor(
+       const fml::jni::JavaRef<jobject>& hardware_buffer);
+diff --git a/engine/src/flutter/shell/platform/android/image_external_texture_gl_impeller.cc b/engine/src/flutter/shell/platform/android/image_external_texture_gl_impeller.cc
+index 5c4665d..be8b6aa 100644
+--- a/engine/src/flutter/shell/platform/android/image_external_texture_gl_impeller.cc
++++ b/engine/src/flutter/shell/platform/android/image_external_texture_gl_impeller.cc
+@@ -20,6 +20,35 @@ ImageExternalTextureGLImpeller::ImageExternalTextureGLImpeller(
+ 
+ void ImageExternalTextureGLImpeller::Detach() {}
+ 
++// ANICEL — not Flutter's (patch 0008). As the Vulkan texture tells its reads
++// (0007), by a fence placed behind the frame and asked each frame after: the
++// fences placed before are asked first, so a read is told no later than the
++// frame after the GPU did it.
++void ImageExternalTextureGLImpeller::OnFrameSubmitted() {
++  static_assert(impeller::ReadFencesGLES::kSubmitted == kReadSubmitted &&
++                impeller::ReadFencesGLES::kRead == kReadDone);
++  if (read_signal_ == nullptr) {
++    return;
++  }
++  const ReadSignal signal = read_signal_;
++  const int64_t id = Id();
++  const impeller::ReadFencesGLES::Told told = [signal, id](int32_t kind,
++                                                           uint64_t count) {
++    signal(id, kind, count);
++  };
++  const std::shared_ptr<impeller::ReactorGLES>& reactor =
++      impeller_context_->GetReactor();
++  fences_.Ask(reactor, told);
++  if (const std::optional<uint64_t> submitted = paints_.Submit()) {
++    fences_.Submitted(reactor, submitted.value(), told);
++  }
++}
++
++void ImageExternalTextureGLImpeller::OnTextureUnregistered() {
++  fences_.Forget(impeller_context_->GetReactor());
++  ImageExternalTextureGL::OnTextureUnregistered();
++}
++
+ void ImageExternalTextureGLImpeller::Attach(PaintContext& context) {
+   if (state_ == AttachmentState::kUninitialized) {
+     ImageExternalTextureGL::Attach(context);
+diff --git a/engine/src/flutter/shell/platform/android/image_external_texture_gl_impeller.h b/engine/src/flutter/shell/platform/android/image_external_texture_gl_impeller.h
+index e02a04e..11ff0b6 100644
+--- a/engine/src/flutter/shell/platform/android/image_external_texture_gl_impeller.h
++++ b/engine/src/flutter/shell/platform/android/image_external_texture_gl_impeller.h
+@@ -10,6 +10,7 @@
+ 
+ #include "flutter/fml/macros.h"
+ #include "flutter/impeller/renderer/backend/gles/context_gles.h"
++#include "flutter/impeller/renderer/backend/gles/read_fences_gles.h"
+ #include "flutter/shell/platform/android/image_external_texture_gl.h"
+ #include "flutter/shell/platform/android/jni/platform_view_android_jni.h"
+ 
+@@ -32,6 +33,12 @@ class ImageExternalTextureGLImpeller : public ImageExternalTextureGL {
+   // |ImageExternalTexture|
+   void Detach() override;
+ 
++  // |flutter::Texture|
++  void OnFrameSubmitted() override;
++
++  // |flutter::Texture|
++  void OnTextureUnregistered() override;
++
+   // |ImageExternalTextureGL|
+   sk_sp<flutter::DlImage> CreateDlImage(
+       PaintContext& context,
+@@ -41,6 +48,10 @@ class ImageExternalTextureGLImpeller : public ImageExternalTextureGL {
+ 
+   const std::shared_ptr<impeller::ContextGLES> impeller_context_;
+ 
++  // ANICEL — not Flutter's. The fences behind the frames that drew it
++  // (patch 0008).
++  impeller::ReadFencesGLES fences_;
++
+   FML_DISALLOW_COPY_AND_ASSIGN(ImageExternalTextureGLImpeller);
+ };
+ 
+diff --git a/engine/src/flutter/shell/platform/android/image_external_texture_vk_impeller.cc b/engine/src/flutter/shell/platform/android/image_external_texture_vk_impeller.cc
+index cd41eef..e12f25c 100644
+--- a/engine/src/flutter/shell/platform/android/image_external_texture_vk_impeller.cc
++++ b/engine/src/flutter/shell/platform/android/image_external_texture_vk_impeller.cc
+@@ -44,13 +44,16 @@ void ImageExternalTextureVKImpeller::Detach() {}
+ // that reads it). A frame that did not draw this texture tells nothing, and
+ // need not: the last frame that drew it told its own reads.
+ void ImageExternalTextureVKImpeller::OnFrameSubmitted() {
+-  if (read_signal_ == nullptr || painted_ == submitted_) {
++  if (read_signal_ == nullptr) {
++    return;
++  }
++  const std::optional<uint64_t> submitted = paints_.Submit();
++  if (!submitted.has_value()) {
+     return;
+   }
+-  submitted_ = painted_;
+   const ReadSignal signal = read_signal_;
+   const int64_t id = Id();
+-  const uint64_t through = submitted_;
++  const uint64_t through = submitted.value();
+   signal(id, kReadSubmitted, through);
+   auto buffer = impeller_context_->CreateCommandBuffer();
+   // Told on error too: a submit that failed reads nothing more, and a
+diff --git a/engine/src/flutter/shell/platform/common/public/flutter_texture_registrar.h b/engine/src/flutter/shell/platform/common/public/flutter_texture_registrar.h
+index 9979e9a..b6ef09c 100644
+--- a/engine/src/flutter/shell/platform/common/public/flutter_texture_registrar.h
++++ b/engine/src/flutter/shell/platform/common/public/flutter_texture_registrar.h
+@@ -100,6 +100,15 @@ typedef struct {
+   void (*release_callback)(void* release_context);
+   // Opaque data passed to |release_callback|.
+   void* release_context;
++  // ANICEL — not Flutter's (patch 0008). An optional callback told, on the
++  // raster thread, of the paints that drew this surface: kind 0, every paint
++  // through |count| is with the GPU; kind 1, the GPU has read through
++  // |count| — where Flutter draws by Impeller's OpenGL ES and its context
++  // has fences. Read only where |struct_size| reaches it, so a stock engine
++  // tells nothing (FlutterDesktopTextureRegistrarTellsReads says which).
++  void (*read_signal)(void* read_context, int32_t kind, uint64_t count);
++  // Opaque data passed to |read_signal|.
++  void* read_context;
+ } FlutterDesktopGpuSurfaceDescriptor;
+ 
+ // The pixel buffer copy callback definition provided to
+@@ -180,6 +189,11 @@ FlutterDesktopTextureRegistrarMarkExternalTextureFrameAvailable(
+     FlutterDesktopTextureRegistrarRef texture_registrar,
+     int64_t texture_id);
+ 
++// ANICEL — not Flutter's (patch 0008). Whether this engine reads a GPU
++// surface descriptor's |read_signal|. A plugin asks for it by name at run
++// time: a stock engine has no such export, and tells no reads.
++FLUTTER_EXPORT bool FlutterDesktopTextureRegistrarTellsReads(void);
++
+ #if defined(__cplusplus)
+ }  // extern "C"
+ #endif
+diff --git a/engine/src/flutter/shell/platform/embedder/embedder.h b/engine/src/flutter/shell/platform/embedder/embedder.h
+index e9f3769..3ed5912 100644
+--- a/engine/src/flutter/shell/platform/embedder/embedder.h
++++ b/engine/src/flutter/shell/platform/embedder/embedder.h
+@@ -534,6 +534,17 @@ typedef struct {
+   size_t width;
+   /// Height of the texture.
+   size_t height;
++  /// ANICEL — not Flutter's (patch 0008). Told, on the raster thread, of the
++  /// paints that drew this texture: kind 0, every paint through `count` is
++  /// with the GPU; kind 1, the GPU has read through `count`. Null asks for
++  /// none; the engine zeroes this struct before the embedder fills it, so an
++  /// embedder that knows nothing of it asks for none. Only Impeller's OpenGL
++  /// ES tells, where its context has fences.
++  void (*read_signal)(void* /* read_context */,
++                      int32_t /* kind */,
++                      uint64_t /* count */);
++  /// What `read_signal` is called with.
++  void* read_context;
+ } FlutterOpenGLTexture;
+ 
+ typedef struct {
+diff --git a/engine/src/flutter/shell/platform/embedder/embedder_external_texture_gl.cc b/engine/src/flutter/shell/platform/embedder/embedder_external_texture_gl.cc
+index 61fc5de..1b2f75d 100644
+--- a/engine/src/flutter/shell/platform/embedder/embedder_external_texture_gl.cc
++++ b/engine/src/flutter/shell/platform/embedder/embedder_external_texture_gl.cc
+@@ -55,6 +55,9 @@ void EmbedderExternalTextureGL::Paint(PaintContext& context,
+   const DlPaint* paint = context.paint;
+ 
+   if (last_image_) {
++    if (read_signal_ != nullptr) {
++      paints_.painted += 1;
++    }
+     DlRect image_bounds = DlRect::Make(last_image_->GetBounds());
+     if (bounds != image_bounds) {
+       canvas->DrawImageRect(last_image_, image_bounds, bounds, sampling, paint);
+@@ -190,6 +193,11 @@ sk_sp<DlImage> EmbedderExternalTextureGL::ResolveTextureImpeller(
+ 
+   scoped_cleanup.Release();
+ 
++  // ANICEL — not Flutter's (patch 0008): who is told of its reads.
++  read_signal_ = texture->read_signal;
++  read_context_ = texture->read_context;
++  reactor_ = context.GetReactor();
++
+   return impeller::DlImageImpeller::Make(image);
+ }
+ 
+@@ -205,6 +213,30 @@ void EmbedderExternalTextureGL::MarkNewFrameAvailable() {
+ }
+ 
+ // |flutter::Texture|
+-void EmbedderExternalTextureGL::OnTextureUnregistered() {}
++void EmbedderExternalTextureGL::OnTextureUnregistered() {
++  fences_.Forget(reactor_);
++}
++
++// ANICEL — not Flutter's (patch 0008). Tells the embedder of the reads of
++// what each frame drew of this texture, as Android's GL texture does
++// (image_external_texture_gl_impeller.cc): a fence behind the frame, asked
++// each frame after.
++// |flutter::Texture|
++void EmbedderExternalTextureGL::OnFrameSubmitted() {
++  if (read_signal_ == nullptr) {
++    return;
++  }
++  const auto signal = read_signal_;
++  void* const context = read_context_;
++  const impeller::ReadFencesGLES::Told told = [signal, context](
++                                                  int32_t kind,
++                                                  uint64_t count) {
++    signal(context, kind, count);
++  };
++  fences_.Ask(reactor_, told);
++  if (const std::optional<uint64_t> submitted = paints_.Submit()) {
++    fences_.Submitted(reactor_, submitted.value(), told);
++  }
++}
+ 
+ }  // namespace flutter
+diff --git a/engine/src/flutter/shell/platform/embedder/embedder_external_texture_gl.h b/engine/src/flutter/shell/platform/embedder/embedder_external_texture_gl.h
+index 3ea22c2..32af191 100644
+--- a/engine/src/flutter/shell/platform/embedder/embedder_external_texture_gl.h
++++ b/engine/src/flutter/shell/platform/embedder/embedder_external_texture_gl.h
+@@ -7,6 +7,7 @@
+ 
+ #include "flutter/common/graphics/texture.h"
+ #include "flutter/fml/macros.h"
++#include "flutter/impeller/renderer/backend/gles/read_fences_gles.h"
+ #include "flutter/shell/platform/embedder/embedder.h"
+ #include "third_party/skia/include/core/SkSize.h"
+ 
+@@ -40,10 +41,23 @@ class EmbedderExternalTextureGL : public flutter::Texture {
+   // |flutter::Texture|
+   void OnTextureUnregistered() override;
+ 
++  // |flutter::Texture|
++  void OnFrameSubmitted() override;
++
+  private:
+   const ExternalTextureCallback& external_texture_callback_;
+   sk_sp<DlImage> last_image_;
+ 
++  // ANICEL — not Flutter's (patch 0008). What the embedder asked to be told
++  // of the reads of the texture it gave last (FlutterOpenGLTexture
++  // read_signal), the reactor its image is drawn on, the paints that drew it
++  // and the fences behind the frames that did.
++  void (*read_signal_)(void*, int32_t, uint64_t) = nullptr;
++  void* read_context_ = nullptr;
++  std::shared_ptr<impeller::ReactorGLES> reactor_;
++  PaintsToTell paints_;
++  impeller::ReadFencesGLES fences_;
++
+   sk_sp<DlImage> ResolveTexture(int64_t texture_id,
+                                 GrDirectContext* context,
+                                 impeller::AiksContext* aiks_context,
+diff --git a/engine/src/flutter/shell/platform/windows/external_texture_d3d.cc b/engine/src/flutter/shell/platform/windows/external_texture_d3d.cc
+index d09ed3f..a8e5862 100644
+--- a/engine/src/flutter/shell/platform/windows/external_texture_d3d.cc
++++ b/engine/src/flutter/shell/platform/windows/external_texture_d3d.cc
+@@ -47,6 +47,11 @@ bool ExternalTextureD3d::PopulateTexture(size_t width,
+   opengl_texture->user_data = nullptr;
+   opengl_texture->width = SAFE_ACCESS(descriptor, visible_width, 0);
+   opengl_texture->height = SAFE_ACCESS(descriptor, visible_height, 0);
++  // ANICEL — not Flutter's (patch 0008): who is told what the GPU has read
++  // of it (EmbedderExternalTextureGL::OnFrameSubmitted).
++  opengl_texture->read_signal = SAFE_ACCESS(descriptor, read_signal, nullptr);
++  opengl_texture->read_context =
++      SAFE_ACCESS(descriptor, read_context, nullptr);
+ 
+   return true;
+ }
+diff --git a/engine/src/flutter/shell/platform/windows/flutter_windows.cc b/engine/src/flutter/shell/platform/windows/flutter_windows.cc
+index 616fcba..dd1cb75 100644
+--- a/engine/src/flutter/shell/platform/windows/flutter_windows.cc
++++ b/engine/src/flutter/shell/platform/windows/flutter_windows.cc
+@@ -505,3 +505,9 @@ bool FlutterDesktopTextureRegistrarMarkExternalTextureFrameAvailable(
+   return TextureRegistrarFromHandle(texture_registrar)
+       ->MarkTextureFrameAvailable(texture_id);
+ }
++
++// ANICEL — not Flutter's (patch 0008): external_texture_d3d.cc reads a
++// descriptor's read_signal.
++bool FlutterDesktopTextureRegistrarTellsReads(void) {
++  return true;
++}

@@ -6703,9 +6703,10 @@ class SharedTexture {
   /// 유저 11-23 「전플랫폼 최대한 통일하는방향으로」): one law, the Dart
   /// side's (the app's ScreenTurns); an adapter has only how it knows, and
   /// one that cannot says why by name. Each why is read off Flutter 3.47.4's
-  /// source (the card's table, 11-24 11:15). ⚠️Android's GL texture tells
-  /// nothing either (0007's image_external_texture_gl.cc), and is not told
-  /// apart here: no adapter of Android's knows which backend Flutter drew by.
+  /// source (the card's table, 11-24 11:15). Android's GL texture tells too
+  /// since patch 0008, by a fence behind each frame — but on OpenGL ES 2,
+  /// which has no fences, it tells nothing, and that is not told apart
+  /// here: no adapter of Android's knows which context Flutter drew by.
   static String? get untold => untoldOn(Platform.operatingSystem);
 
   @visibleForTesting

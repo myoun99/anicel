@@ -28,7 +28,8 @@
 //! by the app's `ScreenTurns` — three buffers, the next drawn on one let go
 //! of two of the app's frames ago, and read, where Flutter says what it
 //! has read ([`crate::screen_reads`]). Where it says so is each platform's:
-//! - Android: Anicel's Flutter, patch 0007 — the texture tells its paints
+//! - Android: Anicel's Flutter, patches 0007 (Vulkan, by an empty submit)
+//!   and 0008 (GL, by a fence behind the frame) — the texture tells its paints
 //!   submitted and read.
 //! - Windows, Linux, iOS and macOS: nothing says it yet, and the frames
 //!   alone answer (the card's table of what each could tell it by, and
