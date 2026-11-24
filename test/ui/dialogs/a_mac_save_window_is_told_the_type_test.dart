@@ -36,6 +36,7 @@ void main() {
     Future<void> pickIn(
       WidgetTester tester,
       String operatingSystem, {
+      String suggestedName = 'frame.png',
       List<XTypeGroup> acceptedTypeGroups = const [],
     }) async {
       FolderPicker.debugOperatingSystem = operatingSystem;
@@ -53,7 +54,7 @@ void main() {
       await tester.runAsync(
         () => pickSaveFileForUser(
           context,
-          suggestedName: 'frame.png',
+          suggestedName: suggestedName,
           acceptedTypeGroups: acceptedTypeGroups,
         ),
       );
@@ -80,6 +81,12 @@ void main() {
       expect(window.told, [
         ['anicel'],
       ]);
+    });
+
+    testWidgets('a name with no extension tells it no type', (tester) async {
+      await pickIn(tester, 'macos', suggestedName: 'frame');
+
+      expect(window.told, [<String>[]]);
     });
 
     testWidgets('Windows is told nothing it was not — there the app appends '
