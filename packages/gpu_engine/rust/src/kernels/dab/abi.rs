@@ -984,7 +984,7 @@ pub unsafe extern "C" fn gpu_engine_stroke_tiles_told_unwaited(
     };
     // SAFETY: what `finish` holds is let go of on the engine's thread,
     // after it; `out` and `told` are the function's contract.
-    engine.posted(unsafe { told_body(engine, pool, (told, number), finish, handed_to(out)) });
+    engine.posted(unsafe { told_body(engine, pool.pages(), (told, number), finish, handed_to(out)) });
 }
 
 /// Lays the pool's tile set of `columns` × `rows` canvas tiles whose
@@ -1383,9 +1383,10 @@ pub unsafe extern "C" fn gpu_engine_stamp_land(
 type Then = Box<dyn FnOnce(Option<Finished>) + Send>;
 
 /// The body a verb with no wait for its caller hands the engine's thread:
-/// `work` run there on `pool`'s pages as they stand now — where the cel's
-/// tiles lay as it was asked, whatever a store or a fold makes of the pool
-/// meanwhile —, and what it is told `answer`ed on the thread of the
+/// `work` run there on `pages` — a pool's as they stand now, where the
+/// cel's tiles lay as it was asked, whatever a store or a fold makes of the
+/// pool meanwhile; none for a verb of no pool's, a flood's —, and what it
+/// is told `answer`ed on the thread of the
 /// engine's that tells it — put where its caller reads it, saying whether
 /// there is one —, then `told` called with `number` and that.
 ///
@@ -1405,7 +1406,7 @@ type Then = Box<dyn FnOnce(Option<Finished>) + Send>;
 /// hands, till each has run; `told` is one any thread may call.
 pub(crate) unsafe fn told_body<Made, Work, Answer>(
     engine: &Engine,
-    pool: &Pool,
+    pages: &[wgpu::Buffer],
     (told, number): (extern "C" fn(u64, bool), u64),
     work: Work,
     answer: Answer,
@@ -1415,7 +1416,7 @@ where
     Work: FnOnce(&Engine, &[wgpu::Buffer], Box<dyn FnOnce(Option<Made>) + Send>) + 'static,
     Answer: FnOnce(&Engine, Option<Made>) -> bool + 'static,
 {
-    let handed = Sent((engine.clone(), pool.pages().to_vec(), work, answer));
+    let handed = Sent((engine.clone(), pages.to_vec(), work, answer));
     move || {
         let (engine, pages, work, answer) = handed.taken();
         let (hands, answer) = (engine.clone(), Sent(answer));
@@ -1497,7 +1498,7 @@ pub unsafe extern "C" fn gpu_engine_stamp_finish_unwaited(
     };
     // SAFETY: what `finish` holds is let go of on the engine's thread,
     // after it; `out` and `told` are the function's contract.
-    engine.posted(unsafe { told_body(engine, pool, (told, number), finish, handed_to(out)) });
+    engine.posted(unsafe { told_body(engine, pool.pages(), (told, number), finish, handed_to(out)) });
 }
 
 /// [`gpu_engine_stamp_finish_unwaited`] of `coverage` under `paint`, as
@@ -1551,7 +1552,7 @@ pub unsafe extern "C" fn gpu_engine_stamp_finish_mask_unwaited(
     };
     // SAFETY: what `finish` holds is let go of on the engine's thread,
     // after it; `out` and `told` are the function's contract.
-    engine.posted(unsafe { told_body(engine, pool, (told, number), finish, handed_to(out)) });
+    engine.posted(unsafe { told_body(engine, pool.pages(), (told, number), finish, handed_to(out)) });
     true
 }
 

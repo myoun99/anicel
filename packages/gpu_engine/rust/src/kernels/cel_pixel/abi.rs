@@ -241,7 +241,7 @@ pub unsafe extern "C" fn gpu_engine_cel_pixels_lift_picture_unwaited(
     };
     // SAFETY: what `lift` holds is let go of on the engine's thread, after
     // it; `out` and `told` are the function's contract.
-    engine.posted(unsafe { told_body(engine, pool, (told, number), lift, answer) });
+    engine.posted(unsafe { told_body(engine, pool.pages(), (told, number), lift, answer) });
 }
 
 /// Runs the verb `spec` states over the cel of `columns` × `rows` tiles

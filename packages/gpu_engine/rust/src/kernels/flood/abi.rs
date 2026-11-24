@@ -13,8 +13,9 @@
 #[path = "abi_tests.rs"]
 mod tests;
 
-use crate::device::{Engine, let_go};
+use crate::device::{Engine, Sent, hands_bytes, let_go, let_go_bytes};
 use crate::fail;
+use crate::kernels::dab::abi::told_body;
 use crate::kernels::composite::Composite;
 use crate::kernels::composite::abi::Planned;
 use crate::kernels::mask::{MaskBox, MaskPasses};
@@ -22,7 +23,7 @@ use crate::kernels::pool::Pool;
 use crate::kernels::shared::Counted;
 
 use super::picture::Shown;
-use super::{Flood, counted, flood_bytes};
+use super::{Finished, Flood, Flooded, Then, counted, flood_bytes, read_back, waited};
 
 /// The flood's passes and the mask's it finishes by, compiled together:
 /// what the app compiles once, off its isolate.
@@ -140,17 +141,65 @@ pub unsafe extern "C" fn gpu_engine_flood_picture_free(picture: *mut Shown) {
     unsafe { let_go(picture) };
 }
 
+/// The fill tool's knobs, as a press takes them.
+#[derive(Clone, Copy)]
+struct Knobs {
+    tolerance: u32,
+    gap: u32,
+    expand: u32,
+    anti_alias: bool,
+}
+
+/// The fill a press at `(x, y)` of `shown`'s space makes by `knobs`:
+/// flooded on its grid and finished, told to `then` — the GPU asked
+/// between the flood's rounds with no wait for it
+/// (`Flood::region_then`). Asked on the engine's thread.
+fn finished_then(
+    Floods { flood, masks }: &Floods,
+    engine: &Engine,
+    shown: &Shown,
+    (x, y): (i32, i32),
+    knobs: Knobs,
+    then: Then<Finished>,
+) {
+    let Some(seed) = shown.on_grid((x, y)) else {
+        fail::<()>(format!("a press at ({x}, {y}) is off the picture"));
+        return then(engine, None);
+    };
+    let Knobs { tolerance, gap, expand, anti_alias } = knobs;
+    let (finishing, finished_by) = (flood.clone(), masks.clone());
+    let flooded: Then<Flooded> = Box::new(move |engine, flooded| {
+        let finished = flooded.and_then(|flooded| {
+            finishing.finish(engine, &finished_by, &flooded, expand, anti_alias)
+        });
+        then(engine, finished);
+    });
+    // A gap of 0 floods as a plain flood does (`Flood::gap_closed_then`),
+    // by the passes that measure no distance.
+    match gap {
+        0 => flood.region_then(engine, shown.picture(), seed, tolerance, flooded),
+        gap => {
+            let picture = shown.picture();
+            flood.gap_closed_then(engine, masks, picture, seed, tolerance, gap, flooded);
+        }
+    }
+}
+
 /// The fill a press at (`x`, `y`) of `picture`'s space makes: what it
 /// reaches through pixels within `tolerance` of the one pressed — closing
 /// gaps of `gap` pixels where that is not 0 —, grown `expand` pixels and
 /// softened past its outline where `anti_alias`. Puts the box its mask
 /// covers in `covers` — [left, top, width, height], `picture`'s space —
-/// and waits for the GPU between the flood's rounds. Null on failure — a
+/// and waits till the flood is told ([`waited`]). Null on failure — a
 /// press off the picture's box among them —; see the last error.
+///
+/// ⏳Till the app asks [`gpu_engine_flood_fill_unwaited`] (card
+/// the-ui-isolate-still-waits-for-the-gpu-in-places W3).
 ///
 /// # Safety
 /// Every pointer is live, the kernels and the picture were made on
-/// `engine`; `covers` holds four words.
+/// `engine`; `covers` holds four words. Called on no thread of the
+/// engine's.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn gpu_engine_flood_run(
@@ -166,34 +215,133 @@ pub unsafe extern "C" fn gpu_engine_flood_run(
     covers: *mut i32,
 ) -> *mut Filled {
     // SAFETY: see the function's contract.
-    let (Floods { flood, masks }, engine, shown) = unsafe { (&*floods, &*engine, &*picture) };
-    engine.on_thread(|| {
-        let filled = || {
-            let Some(seed) = shown.on_grid((x, y)) else {
-                return fail(format!("a press at ({x}, {y}) is off the picture"));
+    let (engine, shown) = unsafe { (&*engine, &*picture) };
+    let knobs = Knobs { tolerance, gap, expand, anti_alias };
+    let asked = Sent((floods, picture));
+    let finished = waited(engine, move |engine, then| {
+        let (floods, picture) = asked.taken();
+        // SAFETY: live till this door returns, which waits for `then`.
+        let (floods, shown) = unsafe { (&*floods, &*picture) };
+        finished_then(floods, engine, shown, (x, y), knobs, then);
+    });
+    let Some(finished) = finished else {
+        return std::ptr::null_mut();
+    };
+    let ((left, top), size) = {
+        let mask = shown.on_canvas(&finished);
+        (mask.at, mask.size)
+    };
+    let MaskBox { width, height } = size;
+    // SAFETY: see the function's contract.
+    unsafe { *covers.cast::<[i32; 4]>() = [left, top, width as i32, height as i32] };
+    let filled = Filled::new(finished.mask, size);
+    engine.on_thread(|| engine.hands(filled))
+}
+
+/// A fill read back, holding nothing of a device ([`hands_bytes`]): the
+/// box its mask covers — [left, top, width, height], the picture's space —
+/// and the mask's bytes, a byte a pixel, row after row: the app's
+/// `FloodFillRegion` as it is.
+pub struct FloodRead {
+    covers: [i32; 4],
+    bytes: Vec<u8>,
+}
+
+/// [`gpu_engine_flood_run`] and [`gpu_engine_flood_filled_read`] with no
+/// wait for their caller: the fill a press at (`x`, `y`) of `picture`'s
+/// space makes, flooded, finished and read on the engine's thread — which
+/// waits for the GPU between none of the flood's rounds
+/// (`Flood::region_then`) — and `told` called with `number` from a thread
+/// of the engine's once its mask is read, `out` written first: the fill
+/// read ([`gpu_engine_flood_read`]), its caller's to free, or null and
+/// `told` false where it failed — a press off the picture's box among
+/// them.
+///
+/// 🚨WHY UNWAITED (card the-ui-isolate-still-waits-for-the-gpu-in-places
+/// W3, 공통 2026-11-25): a press of the bucket stood on the UI's thread for
+/// every [`super::ROUNDS`] of its flood's rounds, for its box and for its
+/// mask — a wait for the GPU each.
+///
+/// # Safety
+/// `floods`, `engine` and `picture` are live, made on `engine`, and let
+/// go of after `told` is called; `out` is live till then, and `told` is
+/// one any thread may call.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn gpu_engine_flood_fill_unwaited(
+    floods: *const Floods,
+    engine: *const Engine,
+    picture: *const Shown,
+    x: i32,
+    y: i32,
+    tolerance: u32,
+    gap: u32,
+    expand: u32,
+    anti_alias: bool,
+    out: *mut *mut FloodRead,
+    told: extern "C" fn(u64, bool),
+    number: u64,
+) {
+    // SAFETY: see the function's contract.
+    let engine = unsafe { &*engine };
+    let knobs = Knobs { tolerance, gap, expand, anti_alias };
+    let fill = move |engine: &Engine, _: &[wgpu::Buffer], then: Box<dyn FnOnce(Option<FloodRead>) + Send>| {
+        // SAFETY: let go of after `told` is called (the function's
+        // contract).
+        let (floods, shown) = unsafe { (&*floods, &*picture) };
+        let pressed = Sent(picture);
+        let finished: Then<Finished> = Box::new(move |engine, finished| {
+            let Some(finished) = finished else {
+                return then(None);
             };
-            let picture = shown.picture();
-            // A gap of 0 floods as a plain flood does (`Flood::gap_closed`),
-            // by the passes that measure no distance.
-            let flooded = match gap {
-                0 => flood.region(engine, &picture, seed, tolerance),
-                gap => flood.gap_closed(engine, masks, &picture, seed, tolerance, gap),
-            }?;
-            let finished = flood.finish(engine, masks, &flooded, expand, anti_alias)?;
-            let (at, size) = {
+            // SAFETY: as above.
+            let shown = unsafe { &*pressed.taken() };
+            let ((left, top), size) = {
                 let mask = shown.on_canvas(&finished);
                 (mask.at, mask.size)
             };
-            Some((Filled::new(finished.mask, size), at))
-        };
-        let Some((filled, (left, top))) = filled() else {
-            return std::ptr::null_mut();
-        };
-        let MaskBox { width, height } = filled.size;
-        // SAFETY: see the function's contract.
-        unsafe { *covers.cast::<[i32; 4]>() = [left, top, width as i32, height as i32] };
-        engine.hands(filled)
-    })
+            read_back(engine, &finished.mask, move |_, plane| {
+                then(plane.map(|plane| FloodRead {
+                    covers: [left, top, size.width as i32, size.height as i32],
+                    bytes: size.rows_of(&plane).flatten().copied().collect(),
+                }));
+            });
+        });
+        finished_then(floods, engine, shown, (x, y), knobs, finished);
+    };
+    let answer = move |_: &Engine, read: Option<FloodRead>| {
+        let read = read.map_or(std::ptr::null_mut(), hands_bytes);
+        // SAFETY: live till `told` is called (the function's contract).
+        unsafe { *out = read };
+        !read.is_null()
+    };
+    // SAFETY: what `fill` holds is let go of on the engine's thread, after
+    // it; `out` and `told` are the function's contract.
+    engine.posted(unsafe { told_body(engine, &[], (told, number), fill, answer) });
+}
+
+/// The box `read` covers — [left, top, width, height] — put in `covers`,
+/// and where its bytes are: as many as its width × height, alive till
+/// `read` is freed.
+///
+/// # Safety
+/// `read` came from [`gpu_engine_flood_fill_unwaited`] and is live;
+/// `covers` holds four words.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_flood_read(read: *const FloodRead, covers: *mut i32) -> *const u8 {
+    // SAFETY: see the function's contract.
+    let FloodRead { covers: covered, bytes } = unsafe { &*read };
+    // SAFETY: see the function's contract.
+    unsafe { *covers.cast::<[i32; 4]>() = *covered };
+    bytes.as_ptr()
+}
+
+/// # Safety
+/// `read` came from [`gpu_engine_flood_fill_unwaited`], or is null.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_flood_read_free(read: *mut FloodRead) {
+    // SAFETY: see the function's contract.
+    unsafe { let_go_bytes(read) };
 }
 
 /// Copies `filled`'s mask — a byte a pixel, row after row, the app's

@@ -293,6 +293,7 @@ impl Step {
 }
 
 /// The passes, compiled once.
+#[derive(Clone)]
 pub(crate) struct MaskPasses {
     grow: wgpu::ComputePipeline,
     shrink: wgpu::ComputePipeline,
