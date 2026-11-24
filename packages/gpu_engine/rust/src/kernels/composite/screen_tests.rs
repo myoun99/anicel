@@ -533,6 +533,33 @@ fn the_screen_shows_r1_over_its_canvas_at_every_scale() {
     }
 }
 
+// The screen is R1 over its canvas where a workgroup's window holds the
+// box its pixels' taps fall in at most, and just past (composite.wgsl's
+// stage_row: 40 × 40 words): at 1/2.2 on a floor of 1 a box of 33 or 34
+// centres and a reach of 3 either side — the window whole, or a word
+// short —, at 1/2.25 some blocks' boxes 40 a side and some 41, at 1/2.3
+// every one past it, read as before; on a floor of 4, a reach of 4, past
+// it at all three. Turned, the box holds more.
+#[test]
+fn the_screen_is_r1_at_the_edge_of_what_a_workgroup_s_window_holds() {
+    let Rig { engine, composite } = rig();
+    let (pages, set, picture) = composite_of(noise(71), CANVAS);
+    let cameras = [
+        camera(1.0 / 2.2, (1.0, 0.0), (-3.25, 1.5)),
+        camera(1.0 / 2.25, (1.0, 0.0), (-3.25, 1.5)),
+        camera(1.0 / 2.3, (1.0, 0.0), (-3.25, 1.5)),
+        camera(1.0 / 2.2, (0.96, 0.28), (5.0, 2.0)),
+    ];
+    for floor in FLOORS {
+        let mut screen = Screen::new(PAGE, floor).expect("screen");
+        screen.compose(engine, composite, &laid(&pages, &set), PAGE, composite.widest()).expect("compose");
+        for camera in cameras {
+            let scale = scale_of(camera);
+            assert!(shown_by(&screen, camera) == screen_by_r1(&picture, floor, camera), "{floor} at {scale}");
+        }
+    }
+}
+
 #[test]
 fn every_device_shows_the_pinned_far_screens() {
     let Rig { engine, composite } = rig();

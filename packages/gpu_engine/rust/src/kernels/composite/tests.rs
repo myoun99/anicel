@@ -3140,3 +3140,30 @@ fn the_pass_calls_r1_once_and_the_blend_once() {
     assert_eq!(calls("resample("), 1);
     assert_eq!(calls("blend_laid("), 1);
 }
+
+/// 🚨THE WINDOW IS BEHIND A BARRIER BOTH WAYS (composite.wgsl's
+/// `stage_row`): every word of a row is in before a tap reads one, and
+/// every tap of the last row is read before the next row's words go in.
+/// A race either way is one no pin of what is laid can be sure to open —
+/// the second did not on the RTX 4080 in any scene here (2026-11-24) —,
+/// and a Mali or an Adreno, what the window was made for (card
+/// the-galaxy-tab-canvas-went-slow-on-build-1095), may run a workgroup's
+/// threads further apart (관제 11-24 22:3x). So the code is read for
+/// them, its comments left out.
+#[test]
+fn the_window_is_behind_a_barrier_both_ways() {
+    let code = include_str!("composite.wgsl")
+        .lines()
+        .map(|line| line.split("//").next().unwrap_or_default().trim())
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        code.contains("if (stage_at != NO_STAGE) {\nworkgroupBarrier();\nstage_at = NO_STAGE;"),
+        "the last row's taps are read before its window is let go of",
+    );
+    assert!(
+        code.contains("}\nworkgroupBarrier();\nstage_box = box;\nstage_at = at;"),
+        "a row's words are all in before its window is read",
+    );
+}

@@ -121,13 +121,17 @@ fn row_keyed(at: u32, word: u32) -> u32 {
 //
 // What the workgroup put in the window of step `at` is read from there
 // (stage_row): the word stored_texel gives, read once for all of them.
+//
+// ⛔NO TAP IS ASKED WHETHER IT FALLS IN THE BOX: every one does
+// (stage_box_of). Asked, a box that missed some would read them as before
+// and only be slower, which no byte pin sees; unasked, it reads wrong
+// words, which the pins do (2026-11-24: the box's place moved off its
+// taps passed every pin while the question stood).
 fn resample_texel(at: u32, x: i32, y: i32) -> u32 {
   if (at == stage_at) {
     let across = u32(x - stage_box.x);
     let down = u32(y - stage_box.y);
-    if (across < u32(stage_box.z) && down < u32(stage_box.w)) {
-      return stage_words[down * u32(stage_box.z) + across];
-    }
+    return stage_words[down * u32(stage_box.z) + across];
   }
   return stored_texel(at, x, y);
 }
@@ -298,10 +302,12 @@ fn mark_colour(at: u32, x: i32, y: i32) -> vec4<u32> {
 // the row's tile map, its page and its keys (stored_texel). Now the
 // workgroup reads the box its pixels' taps fall in once, a thread a word
 // at a time, and each tap reads it from there. The words are
-// stored_texel's, so no byte changes; a tap past the box reads as before.
+// stored_texel's, so no byte changes.
 //
 // ⛔THE WINDOW IS 1600 WORDS, 40 × 40: a block of 16 shown at 50%
-// reaches 35 a side, and a box past the window reads as before.
+// reaches 35 a side; a row whose box is past the window, under about
+// 1/2.25 on a floor of 1, is read as before, every tap through
+// stored_texel (screen_tests.rs pins both sides of that edge).
 const STAGE_WORDS: u32 = 1600u;
 const STAGE_THREADS: u32 = 256u;
 const NO_STAGE: u32 = 0xffffffffu;
@@ -313,10 +319,11 @@ var<private> stage_box: vec4<i32>;
 
 // The box round every tap the 16 × 16 pixels from `block` read of a
 // row through `map`, an affine Blend: the corners' centres bound all of
-// theirs, a pixel's rounded position running one way along each side, and
-// a tap is at most the reach past its centre (resample_blend, and
-// resample_flat inside it). Empty where a corner lands outside the source
-// or the box holds more than the window.
+// theirs — a pixel's position is linear in it, and rounded it still runs
+// one way along each side —, and a tap is at most the reach past its
+// centre (resample_blend, and resample_flat inside it). Empty where a
+// corner lands outside the source — the pixels between them land inside
+// — or the box holds more than the window.
 fn stage_box_of(map: ResampleMap, block: vec2<i32>) -> vec4<i32> {
   var low = vec2<i32>(0x7fffffff);
   var high = -low;
@@ -346,6 +353,10 @@ fn stage_box_of(map: ResampleMap, block: vec2<i32>) -> vec4<i32> {
 fn stage_row(at: u32, rowed: bool, block: vec2<i32>, thread: u32) {
   if (stage_at != NO_STAGE) {
     // The last row's taps are read before this one's words go in.
+    // ⚠️No pin of what is laid sees it gone (2026-11-24): the race it
+    // closes did not open on the RTX 4080 in any scene here, but a Mali or
+    // an Adreno may run a workgroup's threads further apart — tests.rs
+    // reads the code for it (관제 11-24 22:3x).
     workgroupBarrier();
     stage_at = NO_STAGE;
   }
