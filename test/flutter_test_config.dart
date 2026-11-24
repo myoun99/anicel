@@ -24,6 +24,7 @@ import 'package:anicel/src/services/memory_allowance.dart';
 import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart';
 import 'package:anicel/src/services/persistence/open_project_file.dart';
 import 'package:anicel/src/services/persistence/app_support_path.dart';
+import 'package:anicel/src/services/persistence/scratch_file.dart';
 import 'package:anicel/src/services/persistence/session_scratch.dart';
 import 'package:anicel/src/services/persistence/app_documents.dart';
 import 'package:anicel/src/services/persistence/folder_grant.dart';
@@ -282,6 +283,9 @@ void startATestFile() {
   if (debugAppGpuEngineAskedFor) {
     theAppsEngineLostAndLetGo();
   }
+  // A file starts with no removal handed off before it, as a file alone
+  // does (ScratchFile.debugForgetWhatIsLettingGo says why).
+  ScratchFile.debugForgetWhatIsLettingGo();
   // Each screen notes where it was made, for what each test is asked of
   // the screens it made as it ends (testExecutable).
   GpuScreen.debugNoteWhereMade = true;

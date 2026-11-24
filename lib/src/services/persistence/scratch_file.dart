@@ -172,5 +172,20 @@ class ScratchFile {
   @visibleForTesting
   static int get stillLettingGo => _lettingGo.length;
 
+  /// Forgets every removal [letGo] handed off: a test file starts from
+  /// what a file alone starts from (`startATestFile`).
+  ///
+  /// 🚨A REMOVAL HANDED OFF UNDER A TEST'S FAKE CLOCK NEVER COMPLETES
+  /// (card bundled-files-run-the-gpu-device-out, 보드/인프라 2026-11-25):
+  /// the delete runs, but its callbacks wait on that test's clock, which
+  /// stops with it — and [lettingGo] waits for it after. ⚠️The delete
+  /// itself is done: this forgets only the Futures a test's clock holds,
+  /// and is no leak of the app's path (저장, 2026-11-25). 🔬Bundled, every
+  /// test of undo_read_ahead_test (its setUp parks: [lettingGo] first) ran
+  /// out its 90 s behind a file whose widget test let a file go; green
+  /// alone.
+  @visibleForTesting
+  static void debugForgetWhatIsLettingGo() => _lettingGo.clear();
+
   static final Set<Future<void>> _lettingGo = {};
 }
