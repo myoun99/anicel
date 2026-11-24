@@ -1335,7 +1335,7 @@ fn a_kernel_of_other_sources_constants_or_memory_is_another() {
     let before = waited_here();
     let unlit = super::pipeline_with(engine, &[&source], "main", &[("lit", 0.0)]);
     let lit = super::pipeline_with(engine, &[&source], "main", &[("lit", 1.0)]);
-    let unzeroed = super::pipeline_unzeroed(engine, &[&source], "main");
+    let unzeroed = super::pipeline_unzeroed(engine, &[&source], "main", &[]);
     let other = pipeline(engine, &[&source, "// and a line more"], "main");
     assert_eq!(waited_here() - before, 4, "each is compiled");
     let all = [&plain, &unlit, &lit, &unzeroed, &other];

@@ -263,6 +263,24 @@ fn resample_round16(u: i32) -> i32 {
   return (u >> 16u) + ((u >> 15u) & 1);
 }
 
+// The source pixel `point` lands on, rnd(p, 16) a side: what Nearest
+// reads and the taps of the other modes centre on.
+fn resample_centre(point: ResamplePoint) -> vec2<i32> {
+  return vec2<i32>(resample_round16(point.u), resample_round16(point.v));
+}
+
+// Blend's tent at `point` by `map`, a side: its radius, Q.16 — the extent
+// there, floored and capped —, and how many whole source pixels its taps
+// reach past the centre by it (resample_blend; composite.wgsl reads what a
+// workgroup's taps reach by it).
+fn resample_blend_radius(map: ResampleMap, point: ResamplePoint) -> vec2<u32> {
+  return min(max(point.extent, vec2<u32>(map.floor)), vec2<u32>(RESAMPLE_CEILING));
+}
+
+fn resample_reach(radius: vec2<u32>) -> vec2<i32> {
+  return vec2<i32>((radius + vec2<u32>(0xffffu)) >> vec2<u32>(16u));
+}
+
 // |u| < 2^31: an i32 other than its minimum.
 fn resample_within(a: Wide) -> bool {
   return wide_fits(a) && a.x != 0x80000000u;
@@ -387,9 +405,9 @@ fn resample_offset(s: i32, shift: u32, position: i32, twice: bool) -> i32 {
 // the-galaxy-tab-canvas-went-slow-on-build-1095: a frame of the screen
 // shown whole at x0.75 took its GPU 53 ms).
 fn resample_blend(map: ResampleMap, source: u32, point: ResamplePoint) -> u32 {
-  let radius = min(max(point.extent, vec2<u32>(map.floor)), vec2<u32>(RESAMPLE_CEILING));
-  let reach = vec2<i32>((radius + vec2<u32>(0xffffu)) >> vec2<u32>(16u));
-  let centre = vec2<i32>(resample_round16(point.u), resample_round16(point.v));
+  let radius = resample_blend_radius(map, point);
+  let reach = resample_reach(radius);
+  let centre = resample_centre(point);
   var red = Wide(0u, 0u);
   var green = Wide(0u, 0u);
   var blue = Wide(0u, 0u);
@@ -612,7 +630,7 @@ fn resample_pick_exact(source: u32, point: ResamplePoint) -> u32 {
   // The spec's ⌈(ext + 2^16) / 2^17⌉ looks one ring more for no value —
   // canvas base let it go for the speed (gpu-int-spec-canvas 16:48).
   let reach = vec2<i32>((point.extent + vec2<u32>(0x1ffffu)) >> vec2<u32>(17u));
-  let centre = vec2<i32>(resample_round16(point.u), resample_round16(point.v));
+  let centre = resample_centre(point);
   var word = 0u;
   if (resample_flat(source, centre, reach, &word)) {
     return word;
@@ -823,7 +841,7 @@ fn resample_pick_sampled(map: ResampleMap, source: u32, point: ResamplePoint) ->
     // billions of cells without changing a comparison.
     let side = 2u * min(vec2<u32>(span), vec2<u32>(128u)) + 1u;
     if (side.x * side.y <= nx * ny
-        && resample_flat(source, vec2<i32>(resample_round16(point.u), resample_round16(point.v)), span, &word)) {
+        && resample_flat(source, resample_centre(point), span, &word)) {
       return word;
     }
   }
@@ -924,7 +942,8 @@ fn resample(map: ResampleMap, source: u32, x: i32, y: i32) -> u32 {
   // less a half, so floor(p) is rnd(u, 16) — a centre on a border reads
   // the pixel right of it and under it.
   if (resample_with_nearest && map.mode == RESAMPLE_NEAREST) {
-    return resample_texel(source, resample_round16(point.u), resample_round16(point.v));
+    let centre = resample_centre(point);
+    return resample_texel(source, centre.x, centre.y);
   }
   if (!resample_with_pick) {
     return 0u;

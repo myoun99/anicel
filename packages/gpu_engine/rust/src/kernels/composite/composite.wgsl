@@ -118,7 +118,21 @@ fn row_keyed(at: u32, word: u32) -> u32 {
 // its R1 map is, where its key chain's list is, whether the plan's mask
 // covers it, and where its colour matrix is. A close: kind, mode, opacity,
 // then nothing up to the last word: where the matrix it closes through is.
+//
+// What the workgroup put in the window of step `at` is read from there
+// (stage_row): the word stored_texel gives, read once for all of them.
 fn resample_texel(at: u32, x: i32, y: i32) -> u32 {
+  if (at == stage_at) {
+    let across = u32(x - stage_box.x);
+    let down = u32(y - stage_box.y);
+    if (across < u32(stage_box.z) && down < u32(stage_box.w)) {
+      return stage_words[down * u32(stage_box.z) + across];
+    }
+  }
+  return stored_texel(at, x, y);
+}
+
+fn stored_texel(at: u32, x: i32, y: i32) -> u32 {
   if (composite_with_mask && (at & MASK_SOURCE) != 0u) {
     let mask = MaskPlane(pass_.mask_at, pass_.mask_width, pass_.mask_height, pass_.mask_stride);
     return mask_byte_of(mask, u32(x - pass_.mask_left), u32(y - pass_.mask_top)) << 24u;
@@ -277,6 +291,86 @@ fn mark_colour(at: u32, x: i32, y: i32) -> vec4<u32> {
   return blend_unpack8(select(MARK_BLACK, MARK_WHITE, ((column + row) & 1) == 0));
 }
 
+// 🚨WHAT A WORKGROUP'S BLEND READS OF A ROW IT READS ONCE, INTO A WINDOW
+// IT SHARES (card the-galaxy-tab-canvas-went-slow-on-build-1095,
+// 2026-11-24): a pixel's tent reads every source pixel within its reach,
+// and the pixels beside it read most of the same ones — each read through
+// the row's tile map, its page and its keys (stored_texel). Now the
+// workgroup reads the box its pixels' taps fall in once, a thread a word
+// at a time, and each tap reads it from there. The words are
+// stored_texel's, so no byte changes; a tap past the box reads as before.
+//
+// ⛔THE WINDOW IS 1600 WORDS, 40 × 40: a block of 16 shown at 50%
+// reaches 35 a side, and a box past the window reads as before.
+const STAGE_WORDS: u32 = 1600u;
+const STAGE_THREADS: u32 = 256u;
+const NO_STAGE: u32 = 0xffffffffu;
+var<workgroup> stage_words: array<u32, STAGE_WORDS>;
+// The step whose row the window holds — NO_STAGE, none — and its box:
+// the first source pixel and the pixels across and down.
+var<private> stage_at: u32 = NO_STAGE;
+var<private> stage_box: vec4<i32>;
+
+// The box round every tap the 16 × 16 pixels from `block` read of a
+// row through `map`, an affine Blend: the corners' centres bound all of
+// theirs, a pixel's rounded position running one way along each side, and
+// a tap is at most the reach past its centre (resample_blend, and
+// resample_flat inside it). Empty where a corner lands outside the source
+// or the box holds more than the window.
+fn stage_box_of(map: ResampleMap, block: vec2<i32>) -> vec4<i32> {
+  var low = vec2<i32>(0x7fffffff);
+  var high = -low;
+  var point: ResamplePoint;
+  for (var corner = 0u; corner < 4u; corner++) {
+    let x = block.x + select(0, 15, (corner & 1u) != 0u);
+    let y = block.y + select(0, 15, (corner & 2u) != 0u);
+    if (!resample_locate(map, x, y, &point)) {
+      return vec4<i32>(0);
+    }
+    low = min(low, resample_centre(point));
+    high = max(high, resample_centre(point));
+  }
+  // An affine map's extent is the same at every pixel.
+  let reach = resample_reach(resample_blend_radius(map, point));
+  let size = high - low + 1 + 2 * reach;
+  if (u32(size.x) * u32(size.y) > STAGE_WORDS) {
+    return vec4<i32>(0);
+  }
+  return vec4<i32>(low - reach, size);
+}
+
+// Puts what the workgroup's pixels read of step `at`'s row into the window,
+// where it is a row sampled here (`rowed`) through an affine Blend, and
+// lets go of the row there before. Every thread of the workgroup runs it
+// at every step, with the same values — the barriers wait for them all.
+fn stage_row(at: u32, rowed: bool, block: vec2<i32>, thread: u32) {
+  if (stage_at != NO_STAGE) {
+    // The last row's taps are read before this one's words go in.
+    workgroupBarrier();
+    stage_at = NO_STAGE;
+  }
+  if (!rowed || !resample_with_blend) {
+    return;
+  }
+  let map = step_map(at);
+  if (map.mode != RESAMPLE_BLEND || !resample_affine(map)) {
+    return;
+  }
+  let box = stage_box_of(map, block);
+  let words = u32(box.z * box.w);
+  if (words == 0u) {
+    return;
+  }
+  for (var k = thread; k < words; k += STAGE_THREADS) {
+    let across = i32(k % u32(box.z));
+    let down = i32(k / u32(box.z));
+    stage_words[k] = stored_texel(at, box.x + across, box.y + down);
+  }
+  workgroupBarrier();
+  stage_box = box;
+  stage_at = at;
+}
+
 fn level_at(level: u32, tile: u32, texel: u32) -> u32 {
   return ((level * pass_.tile_count + tile) * TILE_TEXELS + texel) * 2u;
 }
@@ -297,17 +391,21 @@ fn save(level: u32, tile: u32, texel: u32, pixel: vec4<u32>) {
 fn composite(
   @builtin(workgroup_id) group: vec3<u32>,
   @builtin(local_invocation_id) local: vec3<u32>,
+  @builtin(local_invocation_index) thread: u32,
 ) {
   let tile = group.z;
   if (tile >= pass_.tile_count) {
     return;
   }
-  let lx = group.x * 16u + local.x;
-  let ly = group.y * 16u + local.y;
-  let texel = tile_texel(lx, ly);
   let entry = pass_.tiles_at + tile * pass_.tile_words;
-  let x = bitcast<i32>(plan[entry]) * i32(TILE_SIDE) + i32(lx);
-  let y = bitcast<i32>(plan[entry + 1u]) * i32(TILE_SIDE) + i32(ly);
+  // The workgroup's first pixel.
+  let block = vec2<i32>(
+    bitcast<i32>(plan[entry]) * i32(TILE_SIDE) + i32(group.x * 16u),
+    bitcast<i32>(plan[entry + 1u]) * i32(TILE_SIDE) + i32(group.y * 16u),
+  );
+  let texel = tile_texel(group.x * 16u + local.x, group.y * 16u + local.y);
+  let x = block.x + i32(local.x);
+  let y = block.y + i32(local.y);
 
   // stack[i] is level base + i; `top` is the walk's depth less the base.
   var stack: array<vec4<u32>, DEPTH>;
@@ -325,6 +423,7 @@ fn composite(
     // A row is sampled only on the output tiles where it reads a stored
     // tile (its bit there, mod.rs's lay); anywhere else it shows nothing.
     let rowed = kind == STEP_ROW && ((plan[entry + 2u + step / 32u] >> (step % 32u)) & 1u) != 0u;
+    stage_row(at, rowed, block, thread);
     let sampled = step_sampled(at, x, y, rowed, kind == STEP_MARK);
     // What the step lays on the stack's top, by the pass's one call of
     // blend_laid (⚠️ above step_sampled).

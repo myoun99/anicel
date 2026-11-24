@@ -105,8 +105,8 @@ use crate::kernels::mask::{BYTE_WGSL, Mask};
 use crate::kernels::pool::{Lying, Stamps};
 use crate::kernels::shared::{
     Encoded, ISQRT_WGSL, Own, PREMULTIPLY_WGSL, Pages, RESAMPLE_WGSL, ResampleMap, TILE_WGSL,
-    ResampleModes, WIDE_WGSL, encode_on, kept_or_made, le_bytes, page_table, pipeline_with, room,
-    runs, storage_format, tiles_a_page, tiles_a_pass, whole, words_buffer,
+    ResampleModes, WIDE_WGSL, encode_on, kept_or_made, le_bytes, page_table, pipeline_unzeroed,
+    room, runs, storage_format, tiles_a_page, tiles_a_pass, whole, words_buffer,
 };
 use crate::platform::stores;
 
@@ -1964,7 +1964,9 @@ fn compile(
     ];
     let [blend, pick, nearest] = compiled.modes.constants();
     let masked = ("composite_with_mask", f64::from(u8::from(compiled.masked)));
-    pipeline_with(engine, &sources, "composite", &[blend, pick, nearest, masked])
+    // Its window is written before it is read (composite.wgsl's
+    // stage_row).
+    pipeline_unzeroed(engine, &sources, "composite", &[blend, pick, nearest, masked])
 }
 
 /// Fails where a step is masked and the plan has no mask, or where the

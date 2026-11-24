@@ -168,8 +168,9 @@ pub(crate) fn pipeline_or_why(engine: &Engine, sources: &[&str], entry: &str) ->
     })
 }
 
-/// [`pipeline`], its workgroup memory left as the device hands it — for a
-/// shader that writes each word of it before any thread reads that word.
+/// [`pipeline_with`], its workgroup memory left as the device hands it —
+/// for a shader that writes each word of it before any thread reads that
+/// word.
 ///
 /// 🔬wgpu zeroes it at the top of every workgroup otherwise, and that was
 /// the Gaussian's whole cost at a small reach: its 16 KiB window zeroed
@@ -180,8 +181,9 @@ pub(crate) fn pipeline_unzeroed(
     engine: &Engine,
     sources: &[&str],
     entry: &str,
+    constants: &[(&str, f64)],
 ) -> wgpu::ComputePipeline {
-    build(engine, sources, entry, &[], false)
+    build(engine, sources, entry, constants, false)
 }
 
 /// The engine's own pipeline of these: [`Kernel::pipeline`]'s.

@@ -128,7 +128,7 @@ fn compile_unzeroed(
     own: &str,
     entry: &str,
 ) -> wgpu::ComputePipeline {
-    pipeline_unzeroed(engine, &sources(more, own), entry)
+    pipeline_unzeroed(engine, &sources(more, own), entry, &[])
 }
 
 /// A blur's sources: held.wgsl and what it needs, `more`, then `own`.
