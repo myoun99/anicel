@@ -31,7 +31,7 @@ class EditorPanelHeader extends StatelessWidget {
       // more: they stand in a layer of their own (the scroller, a repaint
       // boundary), so what the dock paints after the header — the body, a
       // layer of its own too — touches no part of the sheet and goes down
-      // into the part under it (`_Strata._lowest`). ↩️The ground was under
+      // into the part under it (`_Strata._lay`). ↩️The ground was under
       // nothing, and a pointer passing over the brush library's import and
       // save buttons took the dock's image again at each.
       child: LiveSheet(

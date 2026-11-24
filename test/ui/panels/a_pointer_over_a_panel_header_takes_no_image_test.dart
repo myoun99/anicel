@@ -173,8 +173,9 @@ void main() {
       final size = region.size * ratio;
       final whole = size.width.ceil() * size.height.ceil() * 4;
       // ⚠️A picture painted after the header in the dock's own picture
-      // reaches the whole dock, touches the sheet and holds a part of the
-      // image the dock's size above it (`_Strata._lowest`) — twice the dock.
+      // reaches the whole dock and touches the sheet: only its piece in the
+      // sheet's box stays above it (`_Strata._lay`). ↩️Before 11-25 all of
+      // it did, a part of the image the dock's size — twice the dock.
       expect(
         region.rasterBytes,
         lessThan(whole * 1.2),
