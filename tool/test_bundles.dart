@@ -47,54 +47,17 @@ String bundleConfigSource(String toRoot) =>
 /// error — and card the-wide-check-takes-five-hours lists those by area,
 /// to be read and mended there.
 const Map<String, String> kRunsAlone = {
-  'test/home_cut_switching_test.dart':
-      'census 11-21 reversed: red 10/10 in a bundle, after '
-      'the_format_window_gives_cuts_their_camera_room (9 of 9 tests red); '
-      'green alone.',
-  'test/services/a_selection_lifts_on_the_engine_test.dart':
-      'census 11-21 reversed: red 5/5 in a bundle, after '
-      'the_next_page_is_baked_while_the_page_before_plays (1 of 49 tests red) '
-      '— Expected: a value greater than <0> / Actual: <0>; green alone.',
-  'test/services/a_stamp_lands_on_the_engine_test.dart':
-      'census 11-20 forward: red 3/3 in a bundle, after '
-      'a_frame_on_screen_stands_again_on_the_next_engine (4 red) — Expected: '
-      '<255> / Actual: <128>; green alone.',
-  'test/services/brush_stroke_blend_test.dart':
-      'census 11-20 forward: red 5/10 in a bundle, after '
-      'a_lay_the_gpu_did_not_lay_is_answered_with_why (4 red) — Bad state: '
-      'the graphics device is gone: Destroyed; green alone.',
   'test/services/media/a_closed_movie_leaves_nothing_behind_test.dart':
       'it weighs the whole process\'s heap across two hundred opens, and a '
       'GPU engine a file ahead of it opened moves that heap as it works — '
       'the engine is never closed, by law (census 11-21 reversed: red 10/10 '
       'in a bundle; read by 저장 11-22, card '
       'bundled-files-find-stores-left-behind: 36,189 B behind a bundle that '
-      'only opened the engine, 16,392 B behind a tile test, the bar 16,384); '
+      'only opened the engine, 16,392 B behind a tile test, the bar 16,384; '
+      'and with the engine lost and let go as each file starts, 22,229 B '
+      'behind a_draw_names_what_it_writes_till_its_frame_settles — '
+      '보드/인프라 11-25); '
       'green alone.',
-  'test/services/persistence/a_save_reads_the_next_cel_while_one_is_written_test.dart':
-      'census 11-21 reversed: red 8/10 in a bundle, after '
-      'the_edit_button_never_creates (2 of 2 tests red) — Bad state: the '
-      'graphics device is gone: Destroyed; green alone.',
-  'test/ui/a_drive_project_opens_in_a_tab_and_saves_back_test.dart':
-      'census 11-21 reversed: red 10/10 in a bundle, after '
-      'every_sheet_takes_its_photo_with_the_tool (4 of 4 tests red); green '
-      'alone.',
-  'test/ui/canvas/the_pointer_that_moves_wears_the_cursor_test.dart':
-      'census 11-21 reversed: red 10/10 in a bundle, after '
-      'an_se_tag_stands_in_the_shot (6 of 6 tests red); green alone.',
-  'test/ui/export/an_export_holds_two_frames_not_its_cut_test.dart':
-      'census 11-21 reversed: red 8/9 in a bundle, after '
-      'a_placed_carry_holds_its_bytes (35 of 35 tests red); green alone.',
-  'test/ui/export/an_output_looks_at_no_head_of_the_cut_test.dart':
-      'census 11-21 reversed: red 8/10 in a bundle, after '
-      'xsheet_reveals_the_selection (8 of 8 tests red); green alone.',
-  'test/ui/sheet/every_sheet_takes_its_photo_with_the_tool_test.dart':
-      'census 11-21 reversed: red 9/10 in a bundle, after '
-      'an_output_looks_at_no_head_of_the_cut (6 of 6 tests red); green alone.',
-  'test/ui/the_link_window_answers_for_cuts_and_rows_test.dart':
-      'census 11-21 reversed: red 10/10 in a bundle, after '
-      'workspace_flip_axis_follows_the_timeline (1 of 17 tests red); green '
-      'alone.',
 };
 
 /// The test bindings flutter_test starts itself; any other is a file's own.
