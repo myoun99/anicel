@@ -295,7 +295,7 @@ fn frees() -> [(&'static str, fn(&'static str)); 41] {
         ("gpu_engine_word_free", |name| gives_back(name, gpu_engine_word_new(), gpu_engine_word_free)),
         ("gpu_engine_plugin_made_free", |name| {
             let rect = TileRect { x0: 0, y0: 0, columns: 1, rows: 1 };
-            let made = first_engine().hands(PluginMade { rect, tiles: composited().out });
+            let made = first_engine().hands(PluginMade { rect, tiles: composited().out, far: 0 });
             gives_back(name, made, gpu_engine_plugin_made_free)
         }),
         ("gpu_engine_plugin_free", |name| {

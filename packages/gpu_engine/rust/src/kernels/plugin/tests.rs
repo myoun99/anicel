@@ -8,10 +8,10 @@ use std::time::Duration;
 
 use fx_wgsl::{Cut, Frame, Kernel, open, open_uncut};
 
-use super::{Batches, Pace, Plugin, Tiled};
+use super::{Batches, Pace, Plugin, Since, Tiled};
 use crate::device::gpu_engine_waits_here;
 use crate::kernels::chain::tests::put_over;
-use crate::kernels::composite::TILE;
+use crate::kernels::composite::{TILE, TILE_BYTES};
 use crate::kernels::effects::blur::TileRect;
 use crate::kernels::shared::le_bytes;
 use crate::kernels::shared::{Encoded, encode, pipeline_or_why, whole};
@@ -24,6 +24,9 @@ const ENDLESS: &str = include_str!("../../../native/fx_wgsl/fixtures/endless.wgs
 const ROW_BLUR: &str = include_str!("../../../native/fx_wgsl/fixtures/row_blur.wgsl");
 const HISTOGRAM: &str = include_str!("../../../native/fx_wgsl/fixtures/histogram.wgsl");
 const GROUP_SUM: &str = include_str!("../../../native/fx_wgsl/fixtures/group_sum.wgsl");
+const MIRROR: &str = include_str!("../../../native/fx_wgsl/fixtures/mirror.wgsl");
+const DISPLACE: &str = include_str!("../../../native/fx_wgsl/fixtures/displace.wgsl");
+const BESIDE: &str = include_str!("../../../native/fx_wgsl/fixtures/beside.wgsl");
 
 /// `count` words, each its place hashed — every channel and every bit
 /// varied.
@@ -66,15 +69,15 @@ impl Given {
     }
 }
 
-/// `source`'s picture and cut from the device and from the CPU, each run
-/// from the same output words.
-fn both(source: &str, given: &Given) -> [(Vec<u32>, Result<(), Cut>); 2] {
+/// `source`'s picture, and how far it read or its cut, from the device and
+/// from the CPU, each run from the same output words.
+fn both(source: &str, given: &Given) -> [(Vec<u32>, Result<u32, Cut>); 2] {
     let engine = first_engine();
     let kernel = open(source).unwrap_or_else(|refusal| panic!("refused: {refusal}"));
     let frame = given.frame();
     let start = hashed((given.size[0] * given.size[1]) as usize, 3);
     let mut cpu = start.clone();
-    let cpu_cut = kernel.render(&frame, &mut cpu);
+    let cpu_cut = kernel.render_far(&frame, &mut cpu);
     let plugin = Plugin::open(engine, kernel).unwrap_or_else(|why| panic!("the device refused: {why}"));
     let mut gpu = start;
     let gpu_cut = plugin.render(engine, &frame, &mut gpu).expect("the device ran it");
@@ -89,7 +92,7 @@ fn first_apart(size: [i32; 2], gpu: &[u32], cpu: &[u32]) -> Option<(i32, i32, u3
 
 fn assert_alike(name: &str, given: &Given, source: &str) -> Result<(), Cut> {
     let [(gpu, gpu_cut), (cpu, cpu_cut)] = both(source, given);
-    assert_eq!(gpu_cut, cpu_cut, "{name}: cut on one run alone");
+    assert_eq!(gpu_cut, cpu_cut, "{name}: cut on one run alone, or read as far on neither");
     // A cut run's words are no picture — the host keeps none of them — and
     // an invocation that enters once the run is cut is handed no share
     // (prelude `anicel_host_enter`, Q19 ③), so what each drew before the
@@ -97,7 +100,7 @@ fn assert_alike(name: &str, given: &Given, source: &str) -> Result<(), Cut> {
     if gpu_cut.is_ok() {
         assert_eq!(first_apart(given.size, &gpu, &cpu), None, "{name}: (x, y, device, CPU)");
     }
-    gpu_cut
+    gpu_cut.map(drop)
 }
 
 #[test]
@@ -283,7 +286,7 @@ fn a_big_plugin_compiles_whatever_thread_asks() {
 }
 
 /// The fixtures, each with what it is handed over `size`.
-fn fixtures(size: [i32; 2]) -> [(&'static str, &'static str, Given); 6] {
+fn fixtures(size: [i32; 2]) -> [(&'static str, &'static str, Given); 9] {
     [
         ("invert", INVERT, Given::new(size, 0, &[])),
         ("blur", BLUR, Given::new(size, 3, &[[3 << 16, 0, 0, 0]])),
@@ -291,6 +294,9 @@ fn fixtures(size: [i32; 2]) -> [(&'static str, &'static str, Given); 6] {
         ("row blur", ROW_BLUR, Given::new(size, 0, &[])),
         ("histogram", HISTOGRAM, Given::new(size, 0, &[])),
         ("group sum", GROUP_SUM, Given::new(size, 0, &[])),
+        ("mirror", MIRROR, Given::new(size, 0, &[[20, 0, 0, 0]])),
+        ("displace", DISPLACE, Given::new(size, 4, &[])),
+        ("beside", BESIDE, Given::new(size, 0, &[[25, 0, 0, 0], [1, 0, 0, 0], [3, 0, 0, 0]])),
     ]
 }
 
@@ -303,19 +309,19 @@ fn anicel_render(@builtin(global_invocation_id) at: vec3<u32>, @builtin(workgrou
 }\n\
 fn anicel_reach() -> u32 { return 0u; }";
 
-/// `source`'s picture and cut from the device in chunks of `most`
-/// workgroups and from the CPU.
-fn both_in_chunks(source: &str, given: &Given, most: u64) -> [(Vec<u32>, Result<(), Cut>); 2] {
+/// `source`'s picture, and how far it read or its cut, from the device in
+/// chunks of `most` workgroups and from the CPU.
+fn both_in_chunks(source: &str, given: &Given, most: u64) -> [(Vec<u32>, Result<u32, Cut>); 2] {
     both_of(open(source).unwrap_or_else(|refusal| panic!("refused: {refusal}")), given, most)
 }
 
 /// [`both_in_chunks`] of a kernel opened already.
-fn both_of(kernel: Kernel, given: &Given, most: u64) -> [(Vec<u32>, Result<(), Cut>); 2] {
+fn both_of(kernel: Kernel, given: &Given, most: u64) -> [(Vec<u32>, Result<u32, Cut>); 2] {
     let engine = first_engine();
     let frame = given.frame();
     let start = hashed((given.size[0] * given.size[1]) as usize, 3);
     let mut cpu = start.clone();
-    let cpu_cut = kernel.render(&frame, &mut cpu);
+    let cpu_cut = kernel.render_far(&frame, &mut cpu);
     let plugin = Plugin::open(engine, kernel).unwrap_or_else(|why| panic!("the device refused: {why}"));
     let mut gpu = start;
     let gpu_cut = plugin.run(engine, &frame, &mut gpu, most, Batches::default()).expect("the device ran it");
@@ -329,7 +335,8 @@ fn a_plugin_opened_uncut_draws_on_the_device_what_the_cpu_draws() {
     for (name, source, given) in &fixtures([37, 23]) {
         let kernel = open_uncut(source).unwrap_or_else(|refusal| panic!("{name}: refused: {refusal}"));
         let [(gpu, gpu_cut), (cpu, cpu_cut)] = both_of(kernel, given, 2);
-        assert_eq!((gpu_cut, cpu_cut), (Ok(()), Ok(())), "{name}");
+        assert_eq!(gpu_cut, cpu_cut, "{name}: read as far on neither");
+        assert!(gpu_cut.is_ok(), "{name}: cut");
         assert_eq!(first_apart(given.size, &gpu, &cpu), None, "{name}: (x, y, device, CPU)");
     }
 }
@@ -341,7 +348,8 @@ fn a_run_in_chunks_draws_what_the_cpu_draws_in_one() {
     for most in [1, 2, 4, 7] {
         for (name, source, given) in &fixtures([37, 23]) {
             let [(gpu, gpu_cut), (cpu, cpu_cut)] = both_in_chunks(source, given, most);
-            assert_eq!((gpu_cut, cpu_cut), (Ok(()), Ok(())), "{name} in chunks of {most}");
+            assert_eq!(gpu_cut, cpu_cut, "{name} in chunks of {most}: read as far on neither");
+            assert!(gpu_cut.is_ok(), "{name} in chunks of {most}: cut");
             assert_eq!(first_apart(given.size, &gpu, &cpu), None, "{name} in chunks of {most}: (x, y, device, CPU)");
         }
     }
@@ -441,7 +449,7 @@ fn a_quick_run_in_many_chunks_waits_for_the_device_a_batch_at_a_time() {
     let waits = gpu_engine_waits_here();
     let run = plugin.run(engine, &given.frame(), &mut output, 1, quick).expect("the device ran it");
     let waited = gpu_engine_waits_here() - waits;
-    assert_eq!(run, Ok(()));
+    assert_eq!(run, Ok(0), "it reads no picture");
     // Batches of 1, 2, 4 and 8, then 31 of 16 and the last one, and the
     // output read — 513 were it a wait a chunk.
     assert_eq!(waited, 4 + 31 + 1 + 1, "waits for 512 chunks");
@@ -558,8 +566,8 @@ fn a_run_over_a_chains_tiles_lays_on_them_what_the_cpu_draws() {
             let cpu_rows: Vec<u32> = layers.iter().flat_map(|(_, words, _)| cropped(words, whole, read)).collect();
             let kernel = open(source).unwrap_or_else(|refusal| panic!("refused: {refusal}"));
             let mut drawn = vec![0; (given.size[0] * given.size[1]) as usize];
-            let cpu_cut = kernel.render(&Frame { input: &cpu_input, rows: &cpu_rows, ..frame }, &mut drawn);
-            assert_eq!(cpu_cut, Ok(()), "{name}");
+            let cpu_far = kernel.render_far(&Frame { input: &cpu_input, rows: &cpu_rows, ..frame }, &mut drawn);
+            let cpu_far = cpu_far.unwrap_or_else(|Cut| panic!("{name}: cut"));
             for word in &mut drawn {
                 if *word >> 24 == 0 {
                     *word = 0;
@@ -572,12 +580,204 @@ fn a_run_over_a_chains_tiles_lays_on_them_what_the_cpu_draws() {
             let plugin = Plugin::open(engine, kernel).unwrap_or_else(|why| panic!("the device refused: {why}"));
             let rows: Vec<_> = layers.iter().map(|(tiles, _, _)| Tiled { tiles, rect }).collect();
             let made = plugin
-                .render_tiled(engine, &frame, at, Tiled { tiles: &input, rect }, &rows)
+                .render_tiled(engine, &frame, at, Tiled { tiles: &input, rect }, &rows, None)
                 .expect("the device ran it")
                 .unwrap_or_else(|Cut| panic!("{name}: cut"));
-            let (made, expected) = (engine.read_buffer(&made).expect("read"), engine.read_buffer(&expected).expect("read"));
+            assert_eq!((made.rect, made.far), (rect, cpu_far), "{name}: the chain's tiles, read as far as on the CPU");
+            let (made, expected) =
+                (engine.read_buffer(&made.tiles).expect("read"), engine.read_buffer(&expected).expect("read"));
             let apart = made.chunks(4).zip(expected.chunks(4)).position(|(a, b)| a != b);
             assert_eq!(apart, None, "{name} over {rect:?}: the first word apart, tile after tile");
         }
     }
+}
+
+/// The fixtures a run over a chain's tiles since another is held to, with
+/// values for a picture tiles wide — the mirror's column and the far
+/// reader's side inside it —, and how many tiles across and down a change
+/// of one tile is drawn again over: its reach in tiles each side (`None`,
+/// all of them — a mirror reads across the whole, a group that shares
+/// runs whole).
+fn since_fixtures() -> [(&'static str, &'static str, Vec<[i32; 4]>, Option<[u32; 2]>); 9] {
+    [
+        ("invert", INVERT, vec![], Some([1, 1])),
+        ("blur", BLUR, vec![[3 << 16, 0, 0, 0]], Some([2, 2])),
+        ("layer", LAYER, vec![[1, 0, 0, 0]], Some([1, 1])),
+        ("row blur", ROW_BLUR, vec![], None),
+        ("histogram", HISTOGRAM, vec![], None),
+        ("group sum", GROUP_SUM, vec![], None),
+        ("mirror", MIRROR, vec![[300, 0, 0, 0]], None),
+        ("displace", DISPLACE, vec![], Some([2, 2])),
+        ("beside", BESIDE, vec![[300, 0, 0, 0], [1, 0, 0, 0], [129, 0, 0, 0]], Some([3, 3])),
+    ]
+}
+
+/// The frame a run over a chain's tiles is handed at `picture` — (left,
+/// top, width, height), the input and the output alike, as the app's
+/// (abi.rs's `Asked::frame`).
+fn over(picture: [i32; 4], values: &[[i32; 4]]) -> Frame<'_> {
+    let [left, top, width, height] = picture;
+    Frame {
+        out_origin: [left, top],
+        out_size: [width, height],
+        in_origin: [left, top],
+        in_size: [width, height],
+        frame: 3,
+        time_q16: 3 << 16,
+        rate_q16: 24 << 16,
+        scale_q16: 1 << 16,
+        fuel: 1_000_000,
+        input: &[],
+        rows: &[],
+        values,
+    }
+}
+
+/// A chain's input and two layers over `rect`, row after row over its
+/// tiles' pixels, each pixel its place hashed by `seed`.
+fn pictures(rect: TileRect, seed: u32) -> [Vec<u32>; 3] {
+    let [left, top, right, bottom] = rect.pixels();
+    let count = ((right - left) * (bottom - top)) as usize;
+    std::array::from_fn(|k| hashed(count, seed + k as u32))
+}
+
+/// `before`, each pixel under `changed`'s tiles hashed again by `seed`.
+fn changed_under(before: &[Vec<u32>; 3], rect: TileRect, changed: TileRect, seed: u32) -> [Vec<u32>; 3] {
+    let [left, top, right, bottom] = rect.pixels();
+    let [x0, y0, x1, y1] = changed.pixels();
+    let fresh = pictures(rect, seed);
+    std::array::from_fn(|k| {
+        let mut words = before[k].clone();
+        for y in y0.max(top)..y1.min(bottom) {
+            for x in x0.max(left)..x1.min(right) {
+                let at = ((y - top) * (right - left) + (x - left)) as usize;
+                words[at] = fresh[k][at];
+            }
+        }
+        words
+    })
+}
+
+/// `pictures` laid on tiles over `rect`, as a chain holds them.
+fn laid(rect: TileRect, pictures: &[Vec<u32>; 3]) -> Vec<wgpu::Buffer> {
+    let engine = first_engine();
+    pictures.iter().map(|words| put_over(engine, rect, rect.pixels(), &le_bytes(words)).expect("laid")).collect()
+}
+
+/// `plugin`'s run over `tiles` — the input, then the layers — over
+/// `rect`: the rectangle of tiles it made, their bytes and how far it read.
+fn run_over(
+    plugin: &Plugin,
+    frame: &Frame<'_>,
+    at: [i32; 2],
+    rect: TileRect,
+    tiles: &[wgpu::Buffer],
+    since: Option<Since>,
+) -> (TileRect, Vec<u8>, u32) {
+    let engine = first_engine();
+    let rows: Vec<_> = tiles[1..].iter().map(|tiles| Tiled { tiles, rect }).collect();
+    let made = plugin
+        .render_tiled(engine, frame, at, Tiled { tiles: &tiles[0], rect }, &rows, since)
+        .expect("the device ran it")
+        .unwrap_or_else(|Cut| panic!("cut"));
+    (made.rect, engine.read_buffer(&made.tiles).expect("read"), made.far)
+}
+
+/// `before`, tiles over `rect`, with each of `again`'s — tiles over
+/// `over`, inside it — laid in its place: what the app holds after a run
+/// since another.
+fn laid_again(mut before: Vec<u8>, rect: TileRect, again: &[u8], over: TileRect) -> Vec<u8> {
+    let tile = TILE_BYTES as usize;
+    for row in over.y0..over.y0 + over.rows as i32 {
+        for column in over.x0..over.x0 + over.columns as i32 {
+            let from = over.index_of(column, row).expect("its own") * tile;
+            let to = rect.index_of(column, row).expect("inside the chain's") * tile;
+            before[to..to + tile].copy_from_slice(&again[from..from + tile]);
+        }
+    }
+    before
+}
+
+/// The first word two runs' tiles differ at.
+fn first_word_apart(a: &[u8], b: &[u8]) -> Option<usize> {
+    assert_eq!(a.len(), b.len(), "as many tiles");
+    a.chunks(4).zip(b.chunks(4)).position(|(a, b)| a != b)
+}
+
+#[test]
+fn a_run_since_another_laid_on_what_that_made_is_a_whole_runs_picture() {
+    // 🚨Card first-ink ② (관제 2026-11-25 07:3x): every fixture — the ones
+    // that read far, and by what they read — run since another and laid
+    // over what that one made, held byte for byte to a whole run over the
+    // same pictures: tiles changed in a corner, across a seam, past the
+    // chain's tiles, all of them and none, the input and its layers alike,
+    // the paper where the grid is and off it. A run since another is told
+    // no less far than the whole run read.
+    let engine = first_engine();
+    let rect = TileRect { x0: -1, y0: 0, columns: 6, rows: 3 };
+    let corner = TileRect { x0: -1, y0: 0, columns: 1, rows: 1 };
+    let changes = [
+        corner,
+        TileRect { x0: 1, y0: 1, columns: 2, rows: 1 },
+        TileRect { x0: 4, y0: 2, columns: 3, rows: 2 },
+        rect,
+        TileRect { x0: 2, y0: 1, columns: 0, rows: 0 },
+    ];
+    let [left, top, right, bottom] = rect.pixels();
+    let before = pictures(rect, 7);
+    let before_tiles = laid(rect, &before);
+    let nows: Vec<_> = changes.iter().zip(40..).map(|(&changed, seed)| laid(rect, &changed_under(&before, rect, changed, seed))).collect();
+    for at in [[0, 0], [-6, 4]] {
+        // Inside the tiles, its edges off theirs.
+        let picture = [left + 5 - at[0], top + 9 - at[1], right - left - 13, bottom - top - 20];
+        for (name, source, values, drawn_again) in &since_fixtures() {
+            let plugin = Plugin::open(engine, open(source).expect("opened")).expect("compiled");
+            let frame = over(picture, values);
+            let (_, made, far) = run_over(&plugin, &frame, at, rect, &before_tiles, None);
+            for (&changed, now) in changes.iter().zip(&nows) {
+                let (_, whole, whole_far) = run_over(&plugin, &frame, at, rect, now, None);
+                let (again, drawn, again_far) = run_over(&plugin, &frame, at, rect, now, Some(Since { changed, far }));
+                let apart = first_word_apart(&laid_again(made.clone(), rect, &drawn, again), &whole);
+                assert_eq!(apart, None, "{name} at {at:?} since {changed:?}, drawn again over {again:?}");
+                assert!(again_far >= whole_far, "{name} since {changed:?}: told {again_far}, the whole read {whole_far}");
+                if changed == corner {
+                    let [columns, rows] = drawn_again.unwrap_or([rect.columns, rect.rows]);
+                    let expected = TileRect { columns, rows, ..corner };
+                    assert_eq!(again, expected, "{name} at {at:?}: drawn again where its reach of the corner lies");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_run_since_a_run_since_another_is_told_the_farthest_of_both() {
+    // 관제 2026-11-25 07:4x ①: what a run since another is told to have
+    // read is the more of the two runs' — its pixels not drawn again read
+    // as far as they did before. The beside fixture reads its layer 129
+    // right of each pixel left of x 300, its own pixel past it: a change
+    // at the right edge draws again only pixels that read their own; a
+    // change after it under where the left ones read must still reach two
+    // tiles back.
+    let engine = first_engine();
+    let rect = TileRect { x0: 0, y0: 0, columns: 6, rows: 2 };
+    let [left, top, right, bottom] = rect.pixels();
+    let values = [[300, 0, 0, 0], [1, 0, 0, 0], [129, 0, 0, 0]];
+    let frame = over([left, top, right - left, bottom - top], &values);
+    let plugin = Plugin::open(engine, open(BESIDE).expect("opened")).expect("compiled");
+    let first = pictures(rect, 7);
+    let (_, made, far) = run_over(&plugin, &frame, [0, 0], rect, &laid(rect, &first), None);
+    assert_eq!(far, 129, "the left side's read");
+    let right_edge = TileRect { x0: 5, y0: 0, columns: 1, rows: 2 };
+    let second = changed_under(&first, rect, right_edge, 50);
+    let since = Some(Since { changed: right_edge, far });
+    let (again, drawn, far) = run_over(&plugin, &frame, [0, 0], rect, &laid(rect, &second), since);
+    assert_eq!(again, TileRect { x0: 3, y0: 0, columns: 3, rows: 2 }, "right of x 300 alone, drawn again");
+    assert_eq!(far, 129, "the far of the pixels not drawn again");
+    let made = laid_again(made, rect, &drawn, again);
+    let read_from = TileRect { x0: 3, y0: 0, columns: 1, rows: 2 };
+    let third = laid(rect, &changed_under(&second, rect, read_from, 60));
+    let (again, drawn, _) = run_over(&plugin, &frame, [0, 0], rect, &third, Some(Since { changed: read_from, far }));
+    let (_, whole, _) = run_over(&plugin, &frame, [0, 0], rect, &third, None);
+    assert_eq!(first_word_apart(&laid_again(made, rect, &drawn, again), &whole), None, "drawn again over {again:?}");
 }

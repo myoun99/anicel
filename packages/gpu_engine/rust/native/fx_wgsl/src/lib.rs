@@ -52,7 +52,7 @@ mod tests;
 
 use naga::valid::{Capabilities, ModuleInfo, ValidationFlags, Validator};
 
-pub use frame::{Bound, CHUNK_WORD, CUT, Cut, FRAME, Frame, INPUT, OUTPUT, ROWS};
+pub use frame::{Bound, CHUNK_WORD, Cut, FRAME, Frame, INPUT, OUTPUT, ROWS, TOLD, TOLD_WORDS};
 
 /// The host's prelude, appended after every plugin's source.
 pub const PRELUDE: &str = include_str!("prelude.wgsl");
@@ -116,6 +116,7 @@ pub struct Kernel {
     turns: Vec<u64>,
     cut: bool,
     moment: bool,
+    shares: bool,
 }
 
 impl Kernel {
@@ -144,6 +145,17 @@ impl Kernel {
     /// (card a-plugin-step-is-keyed-by-a-moment-it-may-not-read).
     pub fn reads_the_moment(&self) -> bool {
         self.moment
+    }
+
+    /// Whether the plugin keeps a memory its group shares: a pixel of one
+    /// may draw from what any invocation of its group read, so how far a
+    /// pixel's own invocation read ([`TOLD`]) does not bound what it draws
+    /// from, and the host runs such a plugin over its whole output.
+    /// ⚖️Card first-ink ② (design accepted by 관제 2026-11-25 07:3x): the
+    /// reach widened by a group's size would bound such a pixel too — a
+    /// second law, for the few plugins that share, not taken.
+    pub fn shares_a_group(&self) -> bool {
+        self.shares
     }
 
     /// The counted module, validated.
@@ -199,7 +211,8 @@ fn opened(plugin: &str, cut: bool) -> Result<Kernel, Refusal> {
     let (counted, counted_module, counted_info) = reread(counted)?;
     let source = if cut { counted } else { reread(count::count(&module, plugin, false).0)?.0 };
     let moment = reads_the_moment(&module);
-    Ok(Kernel { source, module: counted_module, info: counted_info, turns, cut, moment })
+    let shares = !group::shared_of(&module, plugin).is_empty();
+    Ok(Kernel { source, module: counted_module, info: counted_info, turns, cut, moment, shares })
 }
 
 /// Whether a function of `module` calls for the moment ([`MOMENT`]) — the

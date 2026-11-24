@@ -2362,6 +2362,9 @@ external int pluginReach(
     Pointer<Double>,
     Uint32,
     Pointer<Int32>,
+    Uint32,
+    Pointer<Int32>,
+    Pointer<Uint32>,
   )
 >(symbol: 'gpu_engine_plugin_render_read')
 external Pointer<PluginMade> pluginRenderRead(
@@ -2375,7 +2378,10 @@ external Pointer<PluginMade> pluginRenderRead(
   int count,
   Pointer<Double> moment,
   int share,
+  Pointer<Int32> changed,
+  int farBefore,
   Pointer<Int32> rect,
+  Pointer<Uint32> far,
 );
 
 @Native<

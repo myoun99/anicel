@@ -6876,11 +6876,16 @@ final class GpuPluginRenderer {
   /// run cut, or the device failed. A plugin opened not to be cut runs
   /// whole, in chunks sized as [share]'s are. ⚠️Waits for the GPU, a chunk
   /// at a time.
+  ///
+  /// [since] a run before it over the same picture, values and moment, the
+  /// rectangle it made is of the tiles it drew again — the rest are as
+  /// that run made them (the engine's `Since`).
   GpuPluginRun renderRead(
     ({int left, int top, int width, int height}) picture,
     (int, int) at,
     GpuPluginAsked asked, {
     required int share,
+    GpuPluginSince? since,
   }) => using((arena) {
     GpuPlugin._whole(asked);
     final (:left, :top, :width, :height) = picture;
@@ -6888,7 +6893,13 @@ final class GpuPluginRenderer {
       ..asTypedList(4).setAll(0, [left, top, width, height]);
     final (dx, dy) = at;
     final shift = arena<Int32>(2)..asTypedList(2).setAll(0, [dx, dy]);
+    final changed = switch (since) {
+      null => nullptr.cast<Int32>(),
+      (changed: (:final x0, :final y0, :final columns, :final rows), far: _) =>
+        arena<Int32>(4)..asTypedList(4).setAll(0, [x0, y0, columns, rows]),
+    };
     final rect = arena<Int32>(4);
+    final far = arena<Uint32>();
     final made = rust.pluginRenderRead(
       Pointer.fromAddress(_plugin),
       Pointer.fromAddress(_engine),
@@ -6900,7 +6911,10 @@ final class GpuPluginRenderer {
       asked.kinds.length,
       GpuPlugin._moment(arena, asked),
       share,
+      changed,
+      since?.far ?? 0,
       rect,
+      far,
     );
     if (made == nullptr) {
       throw GpuRefused(_lastError());
@@ -6909,29 +6923,46 @@ final class GpuPluginRenderer {
     return (
       made: made.address,
       rect: (x0: x0, y0: y0, columns: columns, rows: rows),
+      far: far.value,
     );
   });
 }
 
+/// What changed of a run's pictures since a run before it over the same
+/// picture, values and moment — the tiles under [changed], whose input or
+/// layers changed, by the first's column and row on the grid and how many
+/// columns and rows — and how far that run read ([GpuPluginMade.far]).
+typedef GpuPluginSince = ({
+  ({int x0, int y0, int columns, int rows}) changed,
+  int far,
+});
+
 /// What a plug-in's run made ([GpuPluginRenderer.renderRead]) as plain
 /// numbers, so it crosses back from the worker: the address of what it
-/// made, and its rectangle of tiles.
+/// made, its rectangle of tiles and how far its picture read.
 typedef GpuPluginRun = ({
   int made,
   ({int x0, int y0, int columns, int rows}) rect,
+  int far,
 });
 
 /// What a plug-in made over a chain's tiles: the straight RGBA8 tiles of
-/// [rect] — the chain's rectangle, its first tile's column and row, and how
-/// many columns and rows of tiles it spans — on the GPU.
+/// [rect] — the chain's rectangle, or of it the tiles a run since another
+/// drew again; its first tile's column and row, and how many columns and
+/// rows of tiles it spans — on the GPU.
 class GpuPluginMade {
   GpuPluginMade._(this._engine, GpuPluginRun run)
     : _made = Pointer.fromAddress(run.made),
-      rect = run.rect;
+      rect = run.rect,
+      far = run.far;
 
   final GpuEngine _engine;
   final Pointer<rust.PluginMade> _made;
   final ({int x0, int y0, int columns, int rows}) rect;
+
+  /// The farthest its picture's pixels asked a picture for from their own,
+  /// across or down — what a run since it is told ([GpuPluginSince]).
+  final int far;
 
   /// The engine that made it — what the app asks before it lands it
   /// (`isTheAppsEngine`): what an engine the app let go made lands nowhere.

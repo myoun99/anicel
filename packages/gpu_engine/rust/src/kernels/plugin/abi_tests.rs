@@ -138,7 +138,7 @@ impl Opened {
         let [left, top, width, height] = pictures[0].0;
         let told = [left - at[0], top - at[1], width, height];
         let read = ChainRead::kept_as(Kept { tiles: Lent::alone(tiles), rect, rows });
-        let mut made_rect = [0; 4];
+        let (mut made_rect, mut far) = ([0; 4], u32::MAX);
         // SAFETY: each holds what its count says, the engine is live and
         // the plugin was opened on it.
         let made = unsafe {
@@ -153,17 +153,21 @@ impl Opened {
                 kinds.len(),
                 MOMENT.as_ptr(),
                 share,
+                std::ptr::null(),
+                0,
                 made_rect.as_mut_ptr(),
+                &mut far,
             )
         };
         if made.is_null() {
             return Err(last_error());
         }
         // SAFETY: made above, freed below.
-        let (bytes, at) = unsafe { (read_buffer(engine, &(*made).tiles), (*made).rect) };
+        let (bytes, at, made_far) = unsafe { (read_buffer(engine, &(*made).tiles), (*made).rect, (*made).far) };
         // SAFETY: made above.
         unsafe { gpu_engine_plugin_made_free(made) };
         assert_eq!(made_rect, [at.x0, at.y0, at.columns as i32, at.rows as i32], "the rect it says is its own");
+        assert_eq!(far, made_far, "the far it says is its own");
         assert_eq!(at, rect, "it made the chain's rectangle of tiles");
         let picture = edges(pictures[0].0);
         let mut drawn = vec![0u8; picture_bytes(picture)];
@@ -396,7 +400,7 @@ fn what_it_made_lands_tile_by_tile_where_it_lies() {
     let tiles = put_over(engine, rect, edges, &le_bytes(&hashed(63, 8))).expect("laid");
     let read = ChainRead::kept_as(Kept { tiles: Lent::alone(tiles), rect, rows: Vec::new() });
     let invert = Opened::of(INVERT);
-    let mut at = [0; 4];
+    let (mut at, mut far) = ([0; 4], 0);
     // SAFETY: each holds what its count says, the engine is live and the
     // plugin was opened on it.
     let made = unsafe {
@@ -411,7 +415,10 @@ fn what_it_made_lands_tile_by_tile_where_it_lies() {
             0,
             MOMENT.as_ptr(),
             PLENTY,
+            std::ptr::null(),
+            0,
             at.as_mut_ptr(),
+            &mut far,
         )
     };
     assert!(!made.is_null(), "{}", last_error());
@@ -465,4 +472,54 @@ fn what_it_made_lands_tile_by_tile_where_it_lies() {
     assert_eq!(last_error(), "tile (-1, 1) is off the 2 × 2 tiles at (0, 0)");
     // SAFETY: made above.
     unsafe { gpu_engine_plugin_made_free(made) };
+}
+
+#[test]
+fn a_run_since_another_says_the_tiles_it_drew_again_and_how_far_it_read() {
+    // The door's `changed` and `far_before` are the run's `Since`: a blur
+    // of radius 3 over 4 × 3 tiles, its corner tile changed since a run
+    // that read 3, is drawn again a tile round it and says it read 3; told
+    // the run before read 200, two tiles round it and 200; where nothing
+    // changed, over no tile, saying the far it was handed.
+    let engine = first_engine();
+    let rect = TileRect { x0: 0, y0: 0, columns: 4, rows: 3 };
+    let [left, top, right, bottom] = rect.pixels();
+    let picture = [left, top, right - left, bottom - top];
+    let words = hashed((picture[2] * picture[3]) as usize, 5);
+    let tiles = put_over(engine, rect, rect.pixels(), &le_bytes(&words)).expect("laid");
+    let read = ChainRead::kept_as(Kept { tiles: Lent::alone(tiles), rect, rows: Vec::new() });
+    let blur = Opened::of(BLUR);
+    let run = |changed: Option<[i32; 4]>, far_before: u32| {
+        let (mut at, mut far) = ([0; 4], u32::MAX);
+        let changed = changed.as_ref().map_or(std::ptr::null(), |changed| changed.as_ptr());
+        // SAFETY: each holds what its count says, the engine is live and
+        // the plugin was opened on it.
+        let made = unsafe {
+            gpu_engine_plugin_render_read(
+                blur.0,
+                engine,
+                &read,
+                picture.as_ptr(),
+                [0, 0].as_ptr(),
+                [3.0, 0.0, 0.0, 0.0].as_ptr(),
+                [FIXED].as_ptr(),
+                1,
+                MOMENT.as_ptr(),
+                PLENTY,
+                changed,
+                far_before,
+                at.as_mut_ptr(),
+                &mut far,
+            )
+        };
+        assert!(!made.is_null(), "{}", last_error());
+        // SAFETY: made above.
+        unsafe { gpu_engine_plugin_made_free(made) };
+        (at, far)
+    };
+    assert_eq!(run(None, 0), ([0, 0, 4, 3], 3), "the whole");
+    assert_eq!(run(Some([3, 2, 1, 1]), 3), ([2, 1, 2, 2], 3), "a tile round the corner");
+    assert_eq!(run(Some([3, 2, 1, 1]), 200), ([1, 0, 3, 3], 200), "two tiles round it");
+    assert_eq!(run(Some([1, 1, 0, 0]), 5), ([0, 0, 0, 0], 5), "nothing changed");
+    assert_eq!(run(Some([1, 1, -2, 1]), 5), ([0, 0, 0, 0], 5), "a negative side is none");
 }

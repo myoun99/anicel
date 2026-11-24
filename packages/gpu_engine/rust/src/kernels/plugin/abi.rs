@@ -9,7 +9,7 @@
 
 use fx_wgsl::{Cut, Frame};
 
-use super::{Plugin, PluginMade, Tiled};
+use super::{Plugin, PluginMade, Since, Tiled};
 use crate::device::{Engine, let_go};
 use crate::fail;
 use crate::kernels::chain::{ChainRead, Kept};
@@ -214,9 +214,15 @@ pub unsafe extern "C" fn gpu_engine_plugin_reach(
 /// the tiles' grid. Returns what it made on the device, the chain's
 /// rectangle of tiles — written to `rect` (column, row, columns, rows) —
 /// clear past the picture and wherever its alpha is 0, for the app to land
-/// ([`gpu_engine_plugin_made_land`]); null where a value does not fit, the
-/// picture has a negative side, no plan ran through `read`, the run was cut
-/// or the device failed (the last error says). The values and moment are
+/// ([`gpu_engine_plugin_made_land`]), and how far the picture read, written
+/// to `far`; null where a value does not fit, the picture has a negative
+/// side, no plan ran through `read`, the run was cut or the device failed
+/// (the last error says). Where `changed` is not null, its four words are
+/// the tiles (column, row, columns, rows) whose input or rows changed
+/// since a run over the same picture, values and moment that read
+/// `far_before` — what it wrote to `far` —, and the rectangle written is of
+/// the tiles drawn again ([`Since`]): the rest are as that run made them.
+/// The values and moment are
 /// as `gpu_engine_plugin_reach` takes them; each pixel's share is `share`,
 /// however many there are — for a plugin opened not to be cut, what its
 /// chunks are sized for alone. ⚠️Waits for the GPU a batch of chunks at a
@@ -236,7 +242,8 @@ pub unsafe extern "C" fn gpu_engine_plugin_reach(
 /// # Safety
 /// `plugin`, `engine` and `read` are live, `plugin` opened on `engine`;
 /// `picture` holds four words, `at` two, `values` `4 * count` doubles,
-/// `kinds` `count`, `moment` four and `rect` four writable words.
+/// `kinds` `count`, `moment` four, `changed` four or is null, `rect` four
+/// writable words and `far` one.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn gpu_engine_plugin_render_read(
@@ -250,8 +257,16 @@ pub unsafe extern "C" fn gpu_engine_plugin_render_read(
     count: usize,
     moment: *const f64,
     share: u32,
+    changed: *const i32,
+    far_before: u32,
     rect: *mut i32,
+    far: *mut u32,
 ) -> *mut PluginMade {
+    // SAFETY: see the function's contract.
+    let since = unsafe { changed.cast::<[i32; 4]>().as_ref() }.map(|&[x0, y0, columns, rows]| Since {
+        changed: TileRect { x0, y0, columns: columns.max(0) as u32, rows: rows.max(0) as u32 },
+        far: far_before,
+    });
     // SAFETY: see the function's contract.
     let (plugin, engine, read, picture, at, values, kinds, moment) = unsafe {
         (
@@ -273,8 +288,8 @@ pub unsafe extern "C" fn gpu_engine_plugin_render_read(
                 let frame = asked.frame(picture, share, &[], &[]);
                 let rows: Vec<Tiled> =
                     rows.iter().map(|tiles| Tiled { tiles: tiles.buffer(), rect }).collect();
-                match plugin.render_tiled(engine, &frame, at, Tiled { tiles: tiles.buffer(), rect }, &rows)? {
-                    Ok(tiles) => Some(PluginMade { rect, tiles }),
+                match plugin.render_tiled(engine, &frame, at, Tiled { tiles: tiles.buffer(), rect }, &rows, since)? {
+                    Ok(made) => Some(made),
                     Err(Cut) => fail(format!("the plugin spent each pixel's share of {share} and was cut")),
                 }
             });
@@ -282,8 +297,11 @@ pub unsafe extern "C" fn gpu_engine_plugin_render_read(
             return std::ptr::null_mut();
         };
         let TileRect { x0, y0, columns, rows } = made.rect;
-        // SAFETY: `rect` holds four writable words.
-        unsafe { *rect.cast::<[i32; 4]>() = [x0, y0, columns as i32, rows as i32] };
+        // SAFETY: `rect` holds four writable words, `far` one.
+        unsafe {
+            *rect.cast::<[i32; 4]>() = [x0, y0, columns as i32, rows as i32];
+            *far = made.far;
+        }
         engine.hands(made)
     })
 }

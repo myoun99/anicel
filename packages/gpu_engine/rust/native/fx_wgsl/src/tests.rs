@@ -8,6 +8,9 @@ const LAYER: &str = include_str!("../fixtures/layer.wgsl");
 const ROW_BLUR: &str = include_str!("../fixtures/row_blur.wgsl");
 const HISTOGRAM: &str = include_str!("../fixtures/histogram.wgsl");
 const GROUP_SUM: &str = include_str!("../fixtures/group_sum.wgsl");
+const MIRROR: &str = include_str!("../fixtures/mirror.wgsl");
+const DISPLACE: &str = include_str!("../fixtures/displace.wgsl");
+const BESIDE: &str = include_str!("../fixtures/beside.wgsl");
 
 /// What a reach is asked: the values and the moment, no picture.
 fn ask(values: &[[i32; 4]], fuel: u32) -> Frame<'_> {
@@ -72,6 +75,9 @@ fn the_fixtures_open_but_the_float() {
         ("row blur", ROW_BLUR),
         ("histogram", HISTOGRAM),
         ("group sum", GROUP_SUM),
+        ("mirror", MIRROR),
+        ("displace", DISPLACE),
+        ("beside", BESIDE),
     ];
     for (name, source) in fixtures {
         open(source).unwrap_or_else(|refusal| panic!("{name}: {refusal}"));
@@ -376,7 +382,7 @@ fn a_frame_binds_its_words_as_the_prelude_reads_them() {
     assert_eq!(word("anicel_host_rows"), rows);
     assert_eq!(word("anicel_host_values"), signed(&[1, -2, 3, i32::MIN, 5, 6, 7, 8]));
     assert_eq!(word(crate::OUTPUT), output);
-    assert_eq!(word(crate::CUT), [0]);
+    assert_eq!(word(crate::TOLD), [0; crate::TOLD_WORDS], "not cut, and having read nothing");
     assert_eq!(frame.bound("anicel_host_fuel", &output), None, "a private is not bound");
 }
 
@@ -391,11 +397,70 @@ fn a_kernel_names_the_bindings_its_render_reaches() {
     let output = (2, "anicel_host_output".to_string(), false, true);
     let values = (3, "anicel_host_values".to_string(), false, false);
     let rows = (4, "anicel_host_rows".to_string(), false, false);
-    let cut = (5, "anicel_host_cut".to_string(), false, true);
+    let told = (5, "anicel_host_told".to_string(), false, true);
     // Every render reads the cut as it enters (prelude `anicel_host_enter`).
-    assert_eq!(bindings(INVERT), [frame.clone(), input.clone(), output.clone(), cut.clone()]);
-    assert_eq!(bindings(BLUR), [frame.clone(), input.clone(), output.clone(), values.clone(), cut.clone()]);
-    assert_eq!(bindings(LAYER), [frame, input, output, values, rows, cut]);
+    assert_eq!(bindings(INVERT), [frame.clone(), input.clone(), output.clone(), told.clone()]);
+    assert_eq!(bindings(BLUR), [frame.clone(), input.clone(), output.clone(), values.clone(), told.clone()]);
+    assert_eq!(bindings(LAYER), [frame, input, output, values, rows, told]);
+}
+
+#[test]
+fn the_told_crosses_member_by_member() {
+    // frame.rs's TOLD_WORDS, a word a member, in the order both runs read.
+    let module = naga::front::wgsl::parse_str(PRELUDE).expect("the prelude parses alone");
+    let told = module.types.iter().find(|(_, ty)| ty.name.as_deref() == Some("AnicelTold")).expect("the struct");
+    let naga::TypeInner::Struct { ref members, span } = told.1.inner else { panic!("a struct") };
+    let names: Vec<_> = members.iter().map(|m| m.name.as_deref().unwrap_or("")).collect();
+    assert_eq!(names, ["cut", "far"]);
+    assert_eq!(span, 4 * crate::TOLD_WORDS as u32);
+}
+
+#[test]
+fn a_run_tells_the_farthest_it_asked_a_picture_for() {
+    // Across or down, whichever is more, from the pixel that asked — the
+    // output is canvas x 10 to 14 and y 20 to 22, and an invocation of its
+    // groups past it asks too —, wherever the place lies and for a slot
+    // that names no layer: what is asked, not what is found.
+    let size = [5, 3];
+    let input = canvas(size, |i| i * 0x0102_0304);
+    let rows = canvas([size[0], 2 * size[1]], |i| i ^ 0x8000_0000);
+    let far = |source: &str, values: &[[i32; 4]]| {
+        let mut output = vec![0; 15];
+        opened(source).render_far(&picture(size, 0, &input, &rows, values), &mut output).expect("not cut")
+    };
+    let reading = |body: &str| plugin("", &format!("let here = anicel_here();\n{body}"), "return 0u;");
+    assert_eq!(far(INVERT, &[]), 0, "its own pixel");
+    assert_eq!(far(BLUR, &[[3 << 16, 0, 0, 0]]), 3, "the blur's radius");
+    assert_eq!(far(LAYER, &[[1, 0, 0, 0]]), 0, "its own pixel of a layer");
+    assert_eq!(far(MIRROR, &[[30, 0, 0, 0]]), 40, "x 10 reads x 50");
+    assert_eq!(far(BESIDE, &[[13, 0, 0, 0], [0, 0, 0, 0], [7, 0, 0, 0]]), 7, "a layer, on one side");
+    assert_eq!(far(BESIDE, &[[13, 0, 0, 0], [-1, 0, 0, 0], [7, 0, 0, 0]]), 7, "a slot naming no layer");
+    assert_eq!(far(BESIDE, &[[10, 0, 0, 0], [0, 0, 0, 0], [7, 0, 0, 0]]), 0, "no pixel on that side");
+    assert_eq!(far(&reading("anicel_out(anicel_in(here.x, here.y + 9));"), &[]), 9, "down");
+    assert_eq!(far(&reading("anicel_out(anicel_row(0, here.x - 6, here.y));"), &[]), 6, "a layer, across");
+    assert_eq!(far(&reading("anicel_out(7u);"), &[]), 0, "nothing asked");
+    let most = far(&reading("anicel_out(anicel_in(-2147483647 - 1, here.y));"), &[]);
+    assert_eq!(most, (1 << 31) + 25, "from x 25, the last of a group 16 across, to the least i32, counted whole");
+}
+
+#[test]
+fn a_plugin_shares_its_group_where_it_keeps_memory_there() {
+    let barrier = plugin("", "workgroupBarrier();\nanicel_out(0u);", "return 0u;");
+    let plugins = [
+        ("invert", INVERT, false),
+        ("blur", BLUR, false),
+        ("layer", LAYER, false),
+        ("mirror", MIRROR, false),
+        ("displace", DISPLACE, false),
+        ("beside", BESIDE, false),
+        ("a barrier alone", &barrier, false),
+        ("row blur", ROW_BLUR, true),
+        ("histogram", HISTOGRAM, true),
+        ("group sum", GROUP_SUM, true),
+    ];
+    for (name, source, shares) in plugins {
+        assert_eq!(opened(source).shares_a_group(), shares, "{name}");
+    }
 }
 
 #[test]

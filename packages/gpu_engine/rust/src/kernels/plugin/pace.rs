@@ -201,7 +201,7 @@ fn turn_time(engine: &Engine, plugin: &Plugin, side: usize, turns: u32) -> Optio
         };
         let started = Instant::now();
         match plugin.run(engine, &frame, &mut output, u64::MAX, Batches::default())? {
-            Ok(()) => Some(started.elapsed().as_secs_f64()),
+            Ok(_) => Some(started.elapsed().as_secs_f64()),
             Err(_) => fail("the probe was cut"),
         }
     };

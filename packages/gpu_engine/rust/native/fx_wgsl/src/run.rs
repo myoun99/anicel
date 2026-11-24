@@ -26,7 +26,7 @@ use naga::{
     Literal, MathFunction, Module, RelationalFunction, ScalarKind, Statement, SwitchValue, TypeInner, UnaryOperator,
 };
 
-use crate::{CUT, Cut, Frame, Kernel, OUTPUT, REACH};
+use crate::{Cut, Frame, Kernel, OUTPUT, REACH, TOLD};
 
 impl Kernel {
     /// The plugin's reach, as `anicel_reach` answers it with `frame`'s
@@ -39,7 +39,7 @@ impl Kernel {
         machine.fresh_invocation();
         machine.set_private("anicel_host_fuel", Val::U32(frame.fuel));
         let answer = machine.call(reach, Vec::new());
-        world.cut()?;
+        world.told()?;
         match answer {
             Some(Val::U32(reach)) => Ok(reach),
             other => unreachable!("the check holds anicel_reach to a u32, and it answered {other:?}"),
@@ -50,6 +50,12 @@ impl Kernel {
     /// device dispatches it, into `output` (its pixels as the host started
     /// them — a pixel nothing wrote keeps its word).
     pub fn render(&self, frame: &Frame<'_>, output: &mut [u32]) -> Result<(), Cut> {
+        self.render_far(frame, output).map(drop)
+    }
+
+    /// [`Self::render`], and the farthest any invocation asked a picture
+    /// for from its own pixel, across or down ([`TOLD`]).
+    pub fn render_far(&self, frame: &Frame<'_>, output: &mut [u32]) -> Result<u32, Cut> {
         let size = self.workgroup_size();
         let groups = self.groups(frame);
         let render = self.render_entry();
@@ -86,7 +92,7 @@ impl Kernel {
             }
         });
         world.write_back(output);
-        world.cut()
+        world.told()
     }
 }
 
@@ -196,7 +202,7 @@ struct World<'m> {
     /// Each shared memory variable's zero, set again before each group.
     group_zero: Vec<(usize, Val)>,
     output_global: Option<usize>,
-    cut_global: usize,
+    told_global: usize,
     meet: Meet,
 }
 
@@ -209,7 +215,7 @@ impl<'m> World<'m> {
             shared: Mutex::new(Vec::new()),
             group_zero: Vec::new(),
             output_global: None,
-            cut_global: usize::MAX,
+            told_global: usize::MAX,
             meet: Meet::new(invocations),
         };
         let mut shared = Vec::new();
@@ -221,7 +227,7 @@ impl<'m> World<'m> {
                     let words = frame.bound(name, output).expect("the check refuses a binding of the plugin's");
                     match name {
                         OUTPUT => world.output_global = Some(index),
-                        CUT => world.cut_global = index,
+                        TOLD => world.told_global = index,
                         _ => {}
                     }
                     let home = if crate::frame::written(global.space) { Home::Shared } else { Home::Fixed };
@@ -255,8 +261,15 @@ impl<'m> World<'m> {
         }
     }
 
-    fn cut(&self) -> Result<(), Cut> {
-        if self.lock()[self.cut_global] == Some(Val::U32(0)) { Ok(()) } else { Err(Cut) }
+    /// What the run told ([`TOLD`]): the farthest it read, or that it was
+    /// cut.
+    fn told(&self) -> Result<u32, Cut> {
+        let shared = self.lock();
+        match shared[self.told_global].as_ref().map(Val::parts) {
+            Some([Val::U32(0), Val::U32(far)]) => Ok(*far),
+            Some([Val::U32(_), Val::U32(_)]) => Err(Cut),
+            other => unreachable!("the prelude's AnicelTold is two words, not {other:?}"),
+        }
     }
 
     fn write_back(&self, output: &mut [u32]) {

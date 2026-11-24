@@ -18,8 +18,12 @@ pub const INPUT: &str = "anicel_host_input";
 /// The prelude's binding the layers' planes are read from.
 pub const ROWS: &str = "anicel_host_rows";
 
-/// The prelude's binding a cut run is marked in.
-pub const CUT: &str = "anicel_host_cut";
+/// The prelude's binding a run tells the host back in: a word for whether
+/// it was cut, then one for the farthest it read ([`TOLD_WORDS`]).
+pub const TOLD: &str = "anicel_host_told";
+
+/// [`TOLD`]'s words: the prelude's `AnicelTold`, member by member.
+pub const TOLD_WORDS: usize = 2;
 
 /// The prelude's binding [`Frame`] is laid in.
 pub const FRAME: &str = "anicel_host_frame";
@@ -63,14 +67,15 @@ pub struct Bound<'k> {
     pub name: &'k str,
     /// A uniform buffer; a storage buffer otherwise.
     pub uniform: bool,
-    /// Whether the run writes it — the picture and the cut, which the
-    /// host reads back.
+    /// Whether the run writes it — the picture and what the run tells
+    /// ([`TOLD`]), which the host reads back.
     pub written: bool,
 }
 
 impl<'a> Frame<'a> {
     /// The words the host binds as the prelude's `name`, as its buffer
-    /// holds them — the output as the run starts it, the cut as not cut —,
+    /// holds them — the output as the run starts it, the run as not cut
+    /// and having read nothing —,
     /// or none for a name the host binds nothing as.
     pub fn bound<'b>(&self, name: &str, output: &'b [u32]) -> Option<Cow<'b, [u32]>>
     where
@@ -82,7 +87,7 @@ impl<'a> Frame<'a> {
             ROWS => Some(Cow::Borrowed(self.rows)),
             "anicel_host_values" => Some(Cow::Owned(self.values.iter().flatten().map(|&w| w as u32).collect())),
             OUTPUT => Some(Cow::Borrowed(output)),
-            CUT => Some(Cow::Owned(vec![0])),
+            TOLD => Some(Cow::Owned(vec![0; TOLD_WORDS])),
             _ => None,
         }
     }
