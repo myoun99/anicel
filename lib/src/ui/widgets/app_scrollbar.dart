@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../theme/app_theme.dart';
+import '../listenable_rebind.dart';
 import '../theme/text_on_ground.dart' show textOnColor;
 import '../timeline/axis_turn.dart'
     show extentAcross, extentAlong, partAlong, stripAlong;
 import 'app_scrollbar_lane.dart';
+import 'live_sheet.dart';
 import 'owning_axis_grip.dart';
 import 'tick_layer.dart';
 
@@ -170,9 +173,16 @@ class AppScrollbar extends StatefulWidget {
   State<AppScrollbar> createState() => _AppScrollbarState();
 }
 
-class _AppScrollbarState extends State<AppScrollbar> {
+class _AppScrollbarState extends State<AppScrollbar>
+    with SingleTickerProviderStateMixin {
   static const Duration _stateAnimation = Duration(milliseconds: 100);
 
+  // 🚨A POINTER ON THE BAR BUILDS NOTHING (card a-hover-in-a-capsule-or-a-
+  // dock-takes-the-regions-image-again, 2026-11-24): hover and press are
+  // said to the thumb's look, which lays its colour on the bar's sheet.
+  // ↩️They were state, set under the LayoutBuilder: the thumb was built,
+  // laid out and painted again for a pointer coming onto the bar, and the
+  // dock holding a panel's bar took its image again (dock:bottom's bar).
   bool _hovered = false;
 
   /// Whether a pointer is down on the lane. Tracked by a [Listener] rather
@@ -183,6 +193,56 @@ class _AppScrollbarState extends State<AppScrollbar> {
   bool _pressed = false;
   double? _dragThumbStart;
   double? _dragPointerStart;
+
+  late final ThumbLook _look = ThumbLook(_colorNow);
+  late final AnimationController _toward = AnimationController(
+    vsync: this,
+    duration: _stateAnimation,
+  )..addListener(_step);
+  late Color _from = _look.shown;
+
+  // Colour is the whole state machine (see the class doc). The ink the
+  // chrome takes (white on the dark palette, black on the light, I-143)
+  // rather than a palette grey because a thumb has to win against the lane
+  // behind it to read as "the pointer is here".
+  Color get _colorNow => !widget.enabled
+      ? AppColors.hairlineStrong
+      : _pressed
+      ? AppColors.accent
+      : _hovered
+      ? textOnColor(AppColors.surface)
+      : AppColors.hairlineStrong;
+
+  /// Turns the thumb toward the colour its state says, from the one it
+  /// shows — as an [AnimatedContainer] turned its decoration.
+  void _retarget() {
+    final target = _colorNow;
+    if (target == _look.target) {
+      return;
+    }
+    _from = _look.shown;
+    _look.target = target;
+    _toward.forward(from: 0);
+  }
+
+  void _step() => _look.shown = Color.lerp(
+    _from,
+    _look.target,
+    Curves.easeOut.transform(_toward.value),
+  )!;
+
+  @override
+  void didUpdateWidget(AppScrollbar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _retarget();
+  }
+
+  @override
+  void dispose() {
+    _toward.dispose();
+    _look.dispose();
+    super.dispose();
+  }
 
   AppScrollbarGeometry _geometry(double trackExtent) => AppScrollbarGeometry(
     trackExtent: trackExtent,
@@ -198,17 +258,6 @@ class _AppScrollbarState extends State<AppScrollbar> {
       builder: (context, constraints) {
         final trackExtent = extentAlong(widget.axis, constraints.biggest);
         final geometry = _geometry(trackExtent);
-        // Colour is the whole state machine (see the class doc). The ink the
-        // chrome takes (white on the dark palette, black on the light, I-143)
-        // rather than a palette grey because a thumb has to win
-        // against the lane behind it to read as "the pointer is here".
-        final color = !widget.enabled
-            ? AppColors.hairlineStrong
-            : _pressed
-            ? AppColors.accent
-            : _hovered
-            ? textOnColor(AppColors.surface)
-            : AppColors.hairlineStrong;
         // 🚨F-202 (유저 2026-09-27): 「안에서 동작하는 스크롤이나 드래그는 절대
         // 밖으로 안새게」. A thumb's drag is the bar's VERB, so the bar wears
         // the grip every drag verb on a control wears — the claim, and a
@@ -227,29 +276,28 @@ class _AppScrollbarState extends State<AppScrollbar> {
             recognizer.onCancel = _dragEnd;
           },
           child: MouseRegion(
-            onEnter: (_) => setState(() => _hovered = true),
-            onExit: (_) => setState(() => _hovered = false),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Positioned.fill(child: SizedBox.expand(key: widget.laneKey)),
-                stripAlong(
-                  widget.axis,
-                  along: geometry.thumbStart,
-                  alongExtent: geometry.thumbExtent,
-                  child: AnimatedContainer(
-                    key: widget.thumbKey,
-                    duration: _stateAnimation,
-                    curve: Curves.easeOut,
-                    decoration: ShapeDecoration(
-                      color: color,
+            onEnter: (_) => _setHovered(true),
+            onExit: (_) => _setHovered(false),
+            child: LiveSheet(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Positioned.fill(child: SizedBox.expand(key: widget.laneKey)),
+                  stripAlong(
+                    widget.axis,
+                    along: geometry.thumbStart,
+                    alongExtent: geometry.thumbExtent,
+                    child: AppScrollbarThumbFace(
+                      key: widget.thumbKey,
+                      look: _look,
+                      rest: AppColors.hairlineStrong,
                       shape: AppShapes.control(
                         extentAcross(widget.axis, constraints.biggest),
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         );
@@ -276,9 +324,13 @@ class _AppScrollbarState extends State<AppScrollbar> {
   }
 
   void _setPressed(bool value) {
-    if (_pressed != value) {
-      setState(() => _pressed = value);
-    }
+    _pressed = value;
+    _retarget();
+  }
+
+  void _setHovered(bool value) {
+    _hovered = value;
+    _retarget();
   }
 
   double _axisPosition(Offset localPosition) =>
@@ -503,5 +555,187 @@ class _AppControllerScrollbarState extends State<AppControllerScrollbar> {
     widget.controller.jumpTo(
       offset.clamp(0.0, position.maxScrollExtent).toDouble(),
     );
+  }
+}
+
+/// What a scrollbar's thumb shows: the colour its state says ([target]) and
+/// the one it shows on the way there ([shown]).
+class ThumbLook extends ChangeNotifier {
+  ThumbLook(Color color) : _target = color, _shown = color;
+
+  Color _target;
+  Color get target => _target;
+  set target(Color value) {
+    if (value == _target) {
+      return;
+    }
+    _target = value;
+    notifyListeners();
+  }
+
+  Color _shown;
+  Color get shown => _shown;
+  set shown(Color value) {
+    if (value == _shown) {
+      return;
+    }
+    _shown = value;
+    notifyListeners();
+  }
+}
+
+/// A scrollbar's thumb ([AppScrollbar]): at rest in its own picture, and
+/// lit — hovered, pressed, on the way to either — on the sheet over it.
+class AppScrollbarThumbFace extends LeafRenderObjectWidget {
+  const AppScrollbarThumbFace({
+    super.key,
+    required this.look,
+    required this.rest,
+    required this.shape,
+  });
+
+  final ThumbLook look;
+
+  /// The thumb at rest: what its own picture holds, whatever it shows.
+  final Color rest;
+  final ShapeBorder shape;
+
+  @override
+  RenderAppScrollbarThumb createRenderObject(BuildContext context) =>
+      RenderAppScrollbarThumb(look: look, rest: rest, shape: shape)
+        ..wearSheet(LiveSheet.overOf(context));
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    RenderAppScrollbarThumb renderObject,
+  ) {
+    renderObject
+      ..look = look
+      ..rest = rest
+      ..shape = shape
+      ..wearSheet(LiveSheet.overOf(context));
+  }
+}
+
+/// The box of [AppScrollbarThumbFace].
+class RenderAppScrollbarThumb extends RenderBox {
+  RenderAppScrollbarThumb({
+    required ThumbLook look,
+    required Color rest,
+    required ShapeBorder shape,
+  }) : _look = look,
+       _rest = rest,
+       _shape = shape;
+
+  Color _rest;
+  Color get rest => _rest;
+  set rest(Color value) {
+    if (value == _rest) {
+      return;
+    }
+    _rest = value;
+    markNeedsPaint();
+    _laid.changed();
+  }
+
+  ThumbLook _look;
+  ThumbLook get look => _look;
+  set look(ThumbLook value) {
+    if (identical(value, _look)) {
+      return;
+    }
+    if (attached) {
+      rebindListener(_look, value, _show);
+    }
+    _look = value;
+    _show();
+  }
+
+  ShapeBorder _shape;
+  ShapeBorder get shape => _shape;
+  set shape(ShapeBorder value) {
+    if (value == _shape) {
+      return;
+    }
+    _shape = value;
+    markNeedsPaint();
+    _laid.changed();
+  }
+
+  /// The colour the thumb's state says, which it is turning toward.
+  Color get color => _look.target;
+
+  /// The colour the thumb shows now.
+  Color get shown => _look.shown;
+
+  void _show() {
+    if (_laid.onSheet) {
+      _laid.changed();
+    } else {
+      markNeedsPaint();
+    }
+  }
+
+  // The rest is in the picture; what lights it lies over it, in its shape.
+  // All three colours are opaque, so the lit one laid over the rest shows
+  // what one lit thumb showed.
+  late final LaidLook<(Color, ShapeBorder)> _laid =
+      LaidLook<(Color, ShapeBorder)>(
+        this,
+        () => shown == rest ? null : (shown, _shape),
+        (canvas, lit) => _paint(canvas, Offset.zero & size, lit.$2, lit.$1),
+      );
+
+  void wearSheet(LiveLooks? looks) => _laid.wear(looks);
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _look.addListener(_show);
+    _laid.attached();
+  }
+
+  @override
+  void detach() {
+    _laid.detached();
+    _look.removeListener(_show);
+    super.detach();
+  }
+
+  @override
+  bool get sizedByParent => true;
+
+  @override
+  Size computeDryLayout(covariant BoxConstraints constraints) =>
+      constraints.biggest;
+
+  @override
+  bool hitTestSelf(Offset position) => true;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final thumb = offset & size;
+    _paint(context.canvas, thumb, _shape, rest);
+    if (!_laid.onSheet && shown != rest) {
+      _paint(context.canvas, thumb, _shape, shown);
+    }
+  }
+
+  // A colour and a shape: nothing to load, nothing to paint again for.
+  static void _noImages() {}
+
+  static void _paint(
+    Canvas canvas,
+    Rect thumb,
+    ShapeBorder shape,
+    Color color,
+  ) {
+    final painter = ShapeDecoration(
+      color: color,
+      shape: shape,
+    ).createBoxPainter(_noImages);
+    painter.paint(canvas, thumb.topLeft, ImageConfiguration(size: thumb.size));
+    painter.dispose();
   }
 }
