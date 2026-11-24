@@ -104,7 +104,8 @@ class _Mark extends CustomPainter {
   bool shouldRepaint(_Mark oldDelegate) => oldDelegate.at != at;
 }
 
-/// Painted after the tick: a mark over the tick's box and one far from it.
+/// Painted after the tick: a mark over the tick's box, one beside it and
+/// one under it.
 class _After extends CustomPainter {
   const _After();
 
@@ -112,7 +113,12 @@ class _After extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final paint = Paint()..color = _cover;
     canvas
-      ..drawRect(const Rect.fromLTWH(20, 0, 30, 20), paint)
+      // See-through: drawn in two pieces' places it would show twice.
+      ..drawRect(
+        const Rect.fromLTWH(20, 0, 30, 20),
+        Paint()..color = _cover.withAlpha(0x80),
+      )
+      ..drawRect(const Rect.fromLTWH(210, 10, 20, 20), paint)
       ..drawRect(const Rect.fromLTWH(180, 150, 30, 30), paint);
   }
 
@@ -993,8 +999,8 @@ void main() {
     final at = ValueNotifier<double>(0);
     addTearDown(at.dispose);
     // Painted in the region's picture, so it reaches the region's whole
-    // box: a mark over the tick's box, which the tick moves under, and one
-    // far from it.
+    // box: a mark over the tick's box, which the tick moves under, and the
+    // others in the pieces around it.
     Widget region(Key key) => _regionWith(
       at,
       key: key,
