@@ -63,7 +63,7 @@ void main() {
 
   test('let go again and again, the app holds no more each time', () async {
     final rss = <int>[];
-    for (var loss = 0; loss < 6; loss++) {
+    for (var loss = 0; loss < 10; loss++) {
       final ledger = EngineTileLedger.instance;
       final tile = landedOn(ledger, [null], 9).single;
       theAppsEngineLostAndLetGo();
@@ -71,8 +71,10 @@ void main() {
       await pumpEventQueue();
       rss.add(ProcessInfo.currentRss);
     }
-    // 🔬A loss held some 320 MB more each time (보드/인프라, 11-25): five
-    // losses past the first, 1.6 GB.
+    // 🔬A loss held some 320 MB more each time (보드/인프라, 11-25, the
+    // process's commit) — 88 MB more of its RSS here, nine losses past the
+    // first 0.8 GB: what holds no more grows by none of a loss.
+    // 🔬Held no more: 392 → 418 MB over the nine (main PC, 11-25).
     expect(rss.last - rss[1], lessThan(256 << 20), reason: '$rss');
   });
 }
