@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use fx_wgsl::{Cut, Frame, INPUT, Kernel, ROWS, open, open_uncut};
 
-use super::{Batches, Begun, Pace, Plugin, PluginMade, Since, Tiled};
+use super::{Batches, Begun, Laid, Pace, Plugin, PluginMade, Since, Tiled};
 use crate::device::{Engine, gpu_engine_close, gpu_engine_open_first, gpu_engine_waits_here};
 use crate::kernels::chain::tests::put_over;
 use crate::kernels::composite::{TILE, TILE_BYTES};
@@ -865,9 +865,8 @@ fn a_run_since_another_lays_of_its_pictures_what_its_pixels_can_ask() {
     let frame = over([left, top, width, height], &[[1, 0, 0, 0]]);
     let rows: Vec<_> = tiles[1..].iter().map(|tiles| Tiled { tiles, rect }).collect();
     let planes = |since: Option<Since>| {
-        let reach = since.map(|since| since.far);
         let input = Tiled { tiles: &tiles[0], rect };
-        let begun = engine.on_thread(|| plugin.begun(engine, &frame, [0, 0], input, &rows, (since, reach)));
+        let begun = engine.on_thread(|| plugin.begun(engine, &frame, [0, 0], input, &rows, (since, Laid::Asked)));
         let Some(Begun::Rendering(rendering)) = begun else { panic!("it draws") };
         let plane = |name: &str| {
             let bound = plugin.kernel.bindings();

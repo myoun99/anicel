@@ -75,6 +75,16 @@ pub(crate) struct Since {
     pub(crate) far: u32,
 }
 
+/// How a run over a chain's tiles lays its pictures
+/// ([`Plugin::render_tiled_then`]): what its pixels can ask where none
+/// asks farther than the run it is since did — whole where it is since
+/// none —, or whole.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Laid {
+    Asked,
+    Whole,
+}
+
 /// What a run over a chain's tiles runs over ([`Plugin::render_tiled_then`]),
 /// handed as often as the run asks — again where a run since another
 /// asked farther than was laid: its frame, the input's tiles and each
@@ -201,21 +211,20 @@ impl Plugin {
         since: Option<Since>,
         then: impl FnOnce(&Engine, Option<Result<PluginMade, Cut>>) + Send + 'static,
     ) {
-        let reach = since.map(|since| since.far);
-        self.rendered_then(engine, over, at, (since, reach), then);
+        self.rendered_then(engine, over, at, (since, Laid::Asked), then);
     }
 
-    /// [`Self::render_tiled_then`] since `since`, its pictures laid as far
-    /// as `reach` round what it draws — whole where none.
+    /// [`Self::render_tiled_then`] since `since`, its pictures laid as
+    /// `laid` says.
     fn rendered_then(
         &self,
         engine: &Engine,
         over: impl Over,
         at: [i32; 2],
-        (since, reach): (Option<Since>, Option<u32>),
+        (since, laid): (Option<Since>, Laid),
         then: impl FnOnce(&Engine, Option<Result<PluginMade, Cut>>) + Send + 'static,
     ) {
-        let begun = over.over(|frame, input, rows| self.begun(engine, frame, at, input, rows, (since, reach)));
+        let begun = over.over(|frame, input, rows| self.begun(engine, frame, at, input, rows, (since, laid)));
         let rendering = match begun {
             None => return then(engine, None),
             Some(Begun::Made(made)) => return then(engine, Some(Ok(made))),
@@ -231,7 +240,7 @@ impl Plugin {
                 None => None,
                 Some(Err(cut)) => Some(Err(cut)),
                 Some(Ok(read)) if laid_to.is_some_and(|reach| read > reach) => {
-                    return plugin.rendered_then(engine, over, at, (since, None), then);
+                    return plugin.rendered_then(engine, over, at, (since, Laid::Whole), then);
                 }
                 Some(Ok(read)) => plugin.tiles.tiles_of(engine, &made, 0, drawn, rect).map(|tiles| {
                     let far = drawn_since.map_or(read, |since| since.far.max(read));
@@ -252,10 +261,10 @@ impl Plugin {
         at: [i32; 2],
         input: Tiled,
         rows: &[Tiled],
-        (since, reach): (Option<Since>, Option<u32>),
+        (since, laid): (Option<Since>, Laid),
     ) -> Option<Begun> {
         let since = since.filter(|_| !self.kernel.shares_a_group());
-        let reach = since.and(reach);
+        let reach = since.filter(|_| laid == Laid::Asked).map(|since| since.far);
         let rect = since.map_or(input.rect, |since| again(input.rect, since));
         if rect.columns == 0 || rect.rows == 0 {
             let far = since.map_or(0, |since| since.far);
