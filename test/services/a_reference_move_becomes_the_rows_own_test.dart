@@ -761,9 +761,9 @@ void main() {
       return way.framed && way.uses.every((use) => use.asShown);
     }
 
-    test('a row its transform carries the move of takes it as keys — the '
-        'track the carry makes, the switch as it was', () {
-      final row = paper(laid: laid, pose: fitted);
+    test('a row its transform carries the move of takes it as keys where '
+        'its file MOVES — the track the carry makes, the switch as it was', () {
+      final row = paper(laid: laid, fx: moving);
 
       final way = goes([row]);
 
@@ -772,9 +772,40 @@ void main() {
       expect(way.bakes, isFalse);
       expect(way.switchOn, isFalse, reason: 'it is on already');
       expect(
-        goes([paper(laid: laid, fx: moving)]).framed,
+        way.framed,
         isFalse,
         reason: 'a move the keys carry is no picture a position',
+      );
+    });
+
+    // 🗣️H86 (유저 2026-11-26): 「셀 출력시 용지, 지금 참조fx로 위치옮기고
+    // 래스터라이즈하면 변형fx로 키 만들어서 이전위치에 두는데 그게아니라
+    // 그림자체를 그곳에 두개하면 변형fx로 억지로 키 만들필요도없잖아. 키
+    // 없이 되잖아.」
+    test('🎯a still standing still away from where it was laid takes the '
+        'picture where it stands, at the size it shows — no key, the row\'s '
+        'transform and its switch as they were (H86 — ↩️F-374-Q3 carried its '
+        'one pose as keys)', () {
+      final fitAndKept = paper(laid: laid, pose: fitted, own: kept);
+      final keyedOnce = paper(
+        laid: laid,
+        fx: TransformTrack.empty().copyWith(
+          position: PropertyTrack<CanvasPoint>().withKey(5, offMiddle),
+        ),
+      );
+      final off = paper(laid: laid, pose: fitted, transformEnabled: false);
+
+      for (final still in [fitAndKept, keyedOnce, off]) {
+        final way = goes([still]);
+        expect(way.bakes, isTrue, reason: still.name);
+        expect(way.framed, isFalse, reason: 'one picture, in place');
+        expect(way.switchOn, isFalse, reason: 'no key to show');
+        expect(way.uses.single.track, still.transformTrack);
+      }
+      expect(
+        goes([paper(laid: laid)]).bakes,
+        isFalse,
+        reason: 'a file standing where it was laid has nothing to bake',
       );
     });
 
@@ -782,26 +813,21 @@ void main() {
         'wearing the head with it; where a row that is no use of the cel '
         'keeps keys of its own the row bakes instead — a position apiece '
         'where its reference moves (F-374-Q10 · I-120-Q5)', () {
-      final off = paper(laid: laid, pose: fitted, transformEnabled: false);
+      final off = paper(laid: laid, fx: moving, transformEnabled: false);
 
       expect(goes([off]).switchOn, isTrue);
-      final baked = goes([off], othersKeepKeys: true);
-      expect(baked.bakes, isTrue);
-      expect(baked.framed, isFalse);
-      expect(baked.switchOn, isFalse);
-      expect(baked.uses.single.track, off.transformTrack);
-      final framed = goes([
-        paper(laid: laid, fx: moving, transformEnabled: false),
-      ], othersKeepKeys: true);
+      final framed = goes([off], othersKeepKeys: true);
+      expect(framed.bakes, isTrue);
       expect(framed.framed, isTrue);
       expect(framed.switchOn, isFalse);
       expect(framed.uses.single.asShown, isTrue);
+      expect(framed.uses.single.track, off.transformTrack);
     });
 
     test('a switch that stays as it is shows no other row anything — keys '
         'kept on the rows wearing the head do not stop the keys', () {
       expect(
-        goes([paper(laid: laid, pose: fitted)], othersKeepKeys: true).bakes,
+        goes([paper(laid: laid, fx: moving)], othersKeepKeys: true).bakes,
         isFalse,
       );
       final standing = goes([
@@ -839,26 +865,31 @@ void main() {
     });
 
     test('a movie its transform cannot carry bakes moving or not — a cel a '
-        'position — and one it carries takes the keys, its frames made a '
-        'position apiece either way', () {
+        'position — and one it carries takes the keys where it moves, its '
+        'frames where it stands where it stands still away (H86), its frames '
+        'made a position apiece every way', () {
       final attached = goes([
         paper(laid: laid, fx: moving, attachedTo: base, file: '/clip.mp4'),
       ]);
-      final keyed = goes([paper(laid: laid, pose: fitted, file: '/clip.mp4')]);
+      final keyed = goes([paper(laid: laid, fx: moving, file: '/clip.mp4')]);
+      final standing = goes([
+        paper(laid: laid, pose: fitted, file: '/clip.mp4'),
+      ]);
 
       expect([attached.bakes, attached.framed], [true, true]);
       expect([keyed.bakes, keyed.framed], [false, true]);
+      expect([standing.bakes, standing.framed], [true, true]);
+      expect(standing.uses.single.asShown, isTrue);
     });
 
     test('🎯every use of a still takes its own move as keys, and where the '
         'switch they share comes on, the keys each kept while it was off '
         'give way — a use with no move of its own as well (F-374-Q10)', () {
-      final row = paper(laid: laid, pose: fitted, transformEnabled: false);
+      final row = paper(laid: laid, fx: moving, transformEnabled: false);
       final copy = paper(
         id: 'copy',
         laid: laid,
-        pose: TransformPose(center: offMiddle),
-        own: kept,
+        fx: turning,
         transformEnabled: false,
       );
       final standing = paper(
@@ -945,7 +976,7 @@ void main() {
         'kept while it was off give way (F-374-Q10)', () {
       final keyedMovie = paper(
         laid: laid,
-        pose: fitted,
+        fx: moving,
         file: '/clip.mp4',
         transformEnabled: false,
       );
@@ -1022,16 +1053,20 @@ void main() {
   group('referenceLetGoOf — a row that wears the uses\' head but shows none '
       'of their cels: the conte of another cut of the track (F-374-Q10)', () {
     final laid = TransformPose(center: middle);
-    final fitted = TransformPose.uniform(center: middle, zoom: 0.5);
+    final moving = TransformTrack.empty().copyWith(
+      position: PropertyTrack<CanvasPoint>()
+          .withKey(0, middle)
+          .withKey(24, CanvasPoint(x: 260, y: 150)),
+    );
 
-    /// How a rasterize lets go of cut `a`'s conte — a reference its fx fits,
-    /// its switch off — on a track whose cut `b` has a conte keeping [kept]
-    /// of its own: one head, two cuts' cels.
+    /// How a rasterize lets go of cut `a`'s conte — a reference its fx
+    /// moves, its switch off — on a track whose cut `b` has a conte keeping
+    /// [kept] of its own: one head, two cuts' cels.
     ReferenceMoveCarried wayOfTheConte({TransformTrack? kept}) {
       final conte = paper(
         id: 'a-conte',
         laid: laid,
-        pose: fitted,
+        fx: moving,
         transformEnabled: false,
       ).copyWith(kind: LayerKind.storyboard);
       final other = Layer(

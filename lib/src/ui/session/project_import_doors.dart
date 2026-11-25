@@ -1112,7 +1112,8 @@ class ProjectImportDoors {
   /// Where it shows each picture is [referenceLetGo]'s (F-374-Q7): its
   /// reference fx's move carried into the row's own transform and the
   /// pictures laid where the file is laid — or, where that transform cannot
-  /// carry it, each laid where the fx stands it at its position, a cel
+  /// carry it or the file stands still away from its lay (🗣️H86 「키 없이」),
+  /// each laid where the fx stands it at its position, a cel
   /// apiece wherever the picture or the move changes (「움직이는 참조는
   /// 움직이는 프레임마다 한 장」), the file laid whole past the wall
   /// (F-374-Q8) — each place the uses show a still at a picture of its own
@@ -1240,7 +1241,9 @@ class ProjectImportDoors {
   );
 
   /// RASTERIZE a STILL reference whose move a transform cannot carry
-  /// (F-374-Q7 ②③): every cel takes its picture where the row shows it —
+  /// (F-374-Q7 ②③), or which stands still away from where it was laid
+  /// (🗣️H86, 유저 2026-11-26 「그림자체를 그곳에 … 키 없이 되잖아」): every
+  /// cel takes its picture where the row shows it —
   /// the one place its fx stands the file ([referenceMoveAt]) — IN PLACE,
   /// and the reference goes, as ONE undo step that gives the pictures back
   /// ([SwapLayerReferenceCommand]: a new cel would sweep a 겸용 sibling's
