@@ -58,12 +58,13 @@ void main() {
     return BitmapTile(size: side, pixels: bytes);
   }
 
-  /// A tile inked only over `[20, 90)` each way: its ink box is not the
-  /// tile, so what asks of the ink is told from what asks of the tile.
+  /// A tile inked only over `[20, 91)` each way: its ink box is not the
+  /// tile, so what asks of the ink is told from what asks of the tile — and
+  /// it is 71 × 71 pixels, so a scan of it four at a time leaves one over.
   BitmapTile inkedInside() {
     final bytes = Uint8List(side * side * 4);
-    for (var y = 20; y < 90; y += 1) {
-      for (var x = 20; x < 90; x += 1) {
+    for (var y = 20; y < 91; y += 1) {
+      for (var x = 20; x < 91; x += 1) {
         final o = (y * side + x) * 4;
         bytes
           ..[o] = (x * 3) % 256
@@ -139,6 +140,22 @@ void main() {
     'a marquee across a tile edge': rect(100, 20, 160, 40),
     'a marquee over the tile whose ink it cuts': rect(30, 30, 300, 300),
     'a marquee through the small ink': rect(290, 290, 320, 320),
+    // Around every ink but the small ink's last pixel, (346, 346): the one
+    // a scan four at a time leaves to the end.
+    'a lasso around it all but the last pixel of the small ink':
+        CanvasSelectionRegion.shape(
+          CanvasSelectionShape([
+            for (final (x, y) in [
+              (-140, -140),
+              (360, -140),
+              (360, 346),
+              (346, 346),
+              (346, 360),
+              (-140, 360),
+            ])
+              CanvasPoint(x: x.toDouble(), y: y.toDouble()),
+          ]),
+        ),
     // Its box holds every ink; its curve leaves the corners of the box out.
     'an ellipse whose box holds the ink, its curve cutting it':
         CanvasSelectionRegion.shape(
@@ -278,6 +295,10 @@ void main() {
 
   for (final MapEntry(key: name, value: region) in crossing.entries) {
     for (final options in softnesses) {
+      // A grow fills the notch, and takes that pixel too.
+      if (name.contains('last pixel') && options.growPx > 0) {
+        continue;
+      }
       test('${labelOf(name, options)}: crossing an inked tile, it is the '
           "pixels' road's", () {
         final surface = artwork();
