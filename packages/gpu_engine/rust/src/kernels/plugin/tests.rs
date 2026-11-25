@@ -781,3 +781,36 @@ fn a_run_since_a_run_since_another_is_told_the_farthest_of_both() {
     let (_, whole, _) = run_over(&plugin, &frame, [0, 0], rect, &third, None);
     assert_eq!(first_word_apart(&laid_again(made, rect, &drawn, again), &whole), None, "drawn again over {again:?}");
 }
+
+#[test]
+fn a_run_since_another_that_read_farther_than_it_tells_its_own_far() {
+    // 관제 2026-11-25 07:4x ①, the other side of the more of the two: where
+    // the pixels a run since another drew again read farther than the run
+    // before did, it is told their far — a change beside them later must
+    // still draw them again. The displace fixture over an input that moves
+    // no pixel reads nothing round it; the middle tile changed moves its
+    // pixels as far as eight; a change right of it after draws it again.
+    let engine = first_engine();
+    let rect = TileRect { x0: 0, y0: 0, columns: 3, rows: 1 };
+    let [left, top, right, bottom] = rect.pixels();
+    let frame = over([left, top, right - left, bottom - top], &[]);
+    let plugin = Plugin::open(engine, open(DISPLACE).expect("opened")).expect("compiled");
+    let mut first = pictures(rect, 11);
+    for word in &mut first[0] {
+        *word = *word & 0xffff_0000 | 0x0404;
+    }
+    let (_, made, far) = run_over(&plugin, &frame, [0, 0], rect, &laid(rect, &first), None);
+    assert_eq!(far, 0, "⛔premise: no pixel moved");
+    let middle = TileRect { x0: 1, y0: 0, columns: 1, rows: 1 };
+    let second = changed_under(&first, rect, middle, 51);
+    let since = Some(Since { changed: middle, far });
+    let (again, drawn, far) = run_over(&plugin, &frame, [0, 0], rect, &laid(rect, &second), since);
+    assert_eq!(again, middle, "the changed tile alone");
+    assert_eq!(far, 8, "its moved pixels' far, not the run before's");
+    let made = laid_again(made, rect, &drawn, again);
+    let beside = TileRect { x0: 2, ..middle };
+    let third = laid(rect, &changed_under(&second, rect, beside, 61));
+    let (again, drawn, _) = run_over(&plugin, &frame, [0, 0], rect, &third, Some(Since { changed: beside, far }));
+    let (_, whole, _) = run_over(&plugin, &frame, [0, 0], rect, &third, None);
+    assert_eq!(first_word_apart(&laid_again(made, rect, &drawn, again), &whole), None, "drawn again over {again:?}");
+}
