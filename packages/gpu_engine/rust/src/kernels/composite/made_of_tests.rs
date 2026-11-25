@@ -183,6 +183,21 @@ fn a_picture_made_of_the_same_holds_the_tiles_a_rest_folded_by_their_names() {
     assert!(kept_bytes(&first) == read && kept_bytes(&second) == read, "and read as before the rest");
 }
 
+// A tile its plan lays nothing on is none of its picture's — kept as
+// nothing, shown as nothing — and weighed as none ahead, told or not: a
+// frame with no paper is the three tiles its rows lie on.
+#[test]
+fn a_picture_weighs_no_tile_its_plan_lays_nothing_on() {
+    let (pool, at) = stored(&[tile(1), tile(2), tile(3)]);
+    let frame = Frame::of([at[0], at[1]], at[2]).with(|frame| {
+        frame.steps.remove(0);
+    });
+    let pictures = Pictures::sized(SLOTS).expect("a pool");
+    assert_eq!(frame.ahead(&pool, &pictures, false), 3, "told by nothing, the rows' three alone");
+    assert_eq!(frame.ahead(&pool, &pictures, true), 3, "told, the same");
+    assert_eq!(frame.kept(&pool, &pictures, true).bytes(), 3 * TILE_BYTES, "as it is made");
+}
+
 // Weighed before it is made, a picture is the tiles its making runs for —
 // what it comes to weigh, not every tile it lays on: the first of a cut the
 // paper once, the row no frame changes and its own; the next its own
