@@ -2498,6 +2498,15 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// stamp, which floats until the session confirms. False = nothing
   /// under the shape to move.
   ///
+  /// 🗣️유저 2026-11-26 (a-box-drag-on-an-empty-selection-does-nothing-Q1:
+  /// 「지금대로 — 안 움직인다」): a selection with no ink under it does not
+  /// move — its box does not drag, its outline stays, its ✓ stays dim —
+  /// through every entrance this door serves (a drag inside the box,
+  /// Ctrl+T, a handle, the tool settings' numbers, the walk to the next
+  /// cel). ⛔Not a convenience rule: the source search (11-25, `git log
+  /// -S`) found nobody had ordered it, so it was asked, and this is the
+  /// answer.
+  ///
   /// A shape is lifted whenever no session floats it: from a USER selection
   /// (marquee commit, shape channel apply) until a Move interaction lifts
   /// it, and again after every confirm (R19 pixel model — the next move
