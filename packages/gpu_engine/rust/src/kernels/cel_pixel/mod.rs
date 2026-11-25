@@ -452,6 +452,10 @@ pub(crate) unsafe fn run_then<H: Held>(
         match pass.applied(engine, &pool, mask.as_ref(), &verb, counted, &counts) {
             None => then(None),
             Some(Applying::Undone(passed)) => {
+                // Told once the GPU is done, as the waited pass returns once
+                // it has waited: a device that refuses the undo's work is told
+                // with it. ⚠️No test tells it from one told at once (mutant
+                // R3, 11-25): what reads its new pixels is queued behind it.
                 engine.done_then(move |done| then(done.map_or_else(fail, |()| Some(passed))));
             }
             Some(Applying::Asked(applied)) => {
