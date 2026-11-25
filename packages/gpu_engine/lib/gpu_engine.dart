@@ -231,7 +231,8 @@ abstract interface class _OfAnEngine {
 
 /// One wgpu device on the adapter Flutter draws with.
 class GpuEngine {
-  GpuEngine._(this._engine, this.adapterLuid);
+  GpuEngine._(Pointer<rust.Engine> engine, this.adapterLuid)
+    : _given = _Held(engine, 'an engine');
 
   /// Opens on Flutter's own adapter, so what the engine writes lives on
   /// the GPU that shows it: on Windows the one Flutter names by LUID;
@@ -285,10 +286,17 @@ class GpuEngine {
     rust.keepShadersIn(_bytes(arena, bytes), bytes.length);
   });
 
-  final Pointer<rust.Engine> _engine;
+  /// 🚨Asked only through [_Held.ofIt], as a pool and a screen are: what
+  /// still holds this engine once it is closed — a picture made on it, a
+  /// told answer on its way — is refused by name, and reads no freed
+  /// memory (card a-test-file-of-two-engines-a-test-grows-past-the-8-gb-cut:
+  /// the app closes the engine it let go once its ledger is through,
+  /// `letTheGoneAppGpuEngineGo`).
+  Pointer<rust.Engine> get _engine => _given.ofIt;
+  final _Held<rust.Engine> _given;
 
   /// Whether [close] has freed it ([_whyNotDone]).
-  bool _closed = false;
+  bool get _closed => _given.freed;
 
   /// The adapter's LUID where Flutter names its adapter by one (Windows).
   final int? adapterLuid;
@@ -455,10 +463,12 @@ class GpuEngine {
   ///
   /// 🗣️gpu-canonical-store-Q11 (유저 2026-11-10): 「RAM 에 사본을 두고 앱을
   /// 유지한다」 — a lost device is not the app's end.
-  bool get isGone => rust.engineGone(_engine);
+  ///
+  /// Closed, it is gone: its device is let go ([close]).
+  bool get isGone => _closed || rust.engineGone(_engine);
 
   /// Whether [close] has been called: nothing of this engine is asked
-  /// after, [isGone] among it.
+  /// after but [isGone], which says it is.
   bool get isClosed => _closed;
 
   /// Why the device went, as far as anything says ([GpuDeviceWent]) —
@@ -771,14 +781,13 @@ class GpuEngine {
 
   /// Frees the device; every surface must be freed first.
   void close() {
-    _closed = true;
     // A rest on its way would be taken on an engine freed.
     _atRest?.cancel();
     final fill = _fill;
     if (fill != null) {
       rust.fillFree(fill);
     }
-    rust.engineClose(_engine);
+    rust.engineClose(_given.letGo());
   }
 }
 

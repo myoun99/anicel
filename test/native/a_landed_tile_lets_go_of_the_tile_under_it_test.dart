@@ -25,9 +25,13 @@ void main() {
     engine = GpuEngine.onFirstAdapter();
     ledger = EngineTileLedger(engine);
   });
-  // ⚠️The ledger's pool is not freed with its test: a tile collected after
-  // it lets its slot go there (the ledger's finalizer), in a later test.
-  tearDown(() => engine.close());
+  // The ledger is freed with its test: a tile collected after lets go of
+  // nothing (`GpuPool.release`; card a-test-file-of-two-engines-a-test-
+  // grows-past-the-8-gb-cut).
+  tearDown(() {
+    ledger.free();
+    engine.close();
+  });
 
   /// A tile landed on one of its own making, and that one held weakly. In
   /// a call of its own: a tile is Finalizable, and a method called on it

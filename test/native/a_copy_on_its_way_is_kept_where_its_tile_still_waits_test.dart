@@ -40,8 +40,9 @@ void main() {
     EngineTileLedger.debugBeforeRead = (tiles) =>
         fail('${tiles.length} tile(s) read on the isolate that asked');
   });
-  // ⚠️The ledger's pool is not freed with its test: a tile collected after
-  // it lets its slot go there (the ledger's finalizer), in a later test.
+  // The ledger is freed with its test: a tile collected after lets go of
+  // nothing (`GpuPool.release`; card a-test-file-of-two-engines-a-test-
+  // grows-past-the-8-gb-cut).
   // 🚨And every batch's readout is freed, however it ended — come, refused,
   // its device gone: a free gone shows in nothing else a test here asks
   // (mutant PB16 lived, 2026-11-12).
@@ -49,6 +50,7 @@ void main() {
     EngineTileLedger.debugBeforeRead = null;
     GpuReadout.debugBeforeMapping = null;
     expect(GpuReadout.liveBytes, readouts, reason: 'a readout left alive');
+    ledger.free();
     engine.close();
   });
 
@@ -221,5 +223,6 @@ Future<void> _twoCopiesComeAndNoMore(SendPort told) async {
     }
   }
   told.send('both came');
+  ledger.free();
   engine.close();
 }

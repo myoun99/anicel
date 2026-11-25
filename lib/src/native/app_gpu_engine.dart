@@ -1,4 +1,4 @@
-import 'dart:async' show FutureOr;
+import 'dart:async' show FutureOr, unawaited;
 import 'dart:convert' show LineSplitter;
 import 'dart:ui' show RootIsolateToken;
 
@@ -34,6 +34,10 @@ final class _AppsEngine {
   /// handed as itself from then on, not as the future of its opening
   /// ([MadeOnce]).
   final opening = MadeOnce<GpuEngine>();
+
+  /// What holds this engine open once the app has let it go, each asked
+  /// then and done once it is through ([holdTheAppsEngineTill]).
+  final holds = <Future<void> Function()>[];
 }
 
 _AppsEngine _its = _AppsEngine();
@@ -183,6 +187,16 @@ abstract final class EnginePictures {
 /// given back (`gpu_engine_close` frees the engine whole). What stays is
 /// one engine whose device the driver took, once a loss.
 ///
+/// 🚨…TILL WHAT HOLDS IT IS THROUGH (card a-test-file-of-two-engines-a-test-
+/// grows-past-the-8-gb-cut, 관제 2026-11-25): each that holds it
+/// ([holdTheAppsEngineTill] — the ledger) is asked here, and the engine is
+/// closed once all are done: the ledger's last tile read or collected, its
+/// pool freed. What still holds the engine then — a stamp's picture, a
+/// told answer on its way — is refused by name, asking nothing of it
+/// (`GpuEngine`, as a pool and a screen are). ↩️What stayed was not one
+/// engine but one a loss, each with its pool: 🔬twelve losses took the app
+/// 639 → 4256 MB (보드/인프라, 11-25).
+///
 /// ⚠️BETWEEN FRAMES: what stands on a screen is told as this returns
 /// ([StandsOnTheAppsEngine]) and marks its box to paint, which no phase of
 /// a frame may.
@@ -194,9 +208,27 @@ void letTheGoneAppGpuEngineGo() {
   if (!appGpuEngineIsGone) {
     return;
   }
+  final gone = _its;
   _its = _AppsEngine();
   _opened.letGo();
+  unawaited(_closedOnceThrough(gone));
 }
+
+/// [gone]'s engine closed once what holds it is through
+/// ([holdTheAppsEngineTill]).
+Future<void> _closedOnceThrough(_AppsEngine gone) async {
+  await Future.wait([for (final through in gone.holds) through()]);
+  final engine = gone.engine;
+  if (engine != null && !engine.isClosed) {
+    engine.close();
+  }
+}
+
+/// Holds the app's engine open, once the app lets it go
+/// ([letTheGoneAppGpuEngineGo]), till [through] — asked then — is done:
+/// what was made on it and reads through it still (`EngineTileLedger`).
+void holdTheAppsEngineTill(Future<void> Function() through) =>
+    _its.holds.add(through);
 
 /// What stands on a screen of what [appGpuEngine] made — the texture a box
 /// is shown through, a stroke on its way, the grids' tiles, the frames'

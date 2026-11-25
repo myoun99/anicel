@@ -170,15 +170,17 @@ class EngineTileLedger implements TilePixelsOnEngine, CelShells {
     if (!appGpuEngineIsHere) {
       throw TileLedgerAskedOnAWorker();
     }
-    return _instance.of(
-      () => EngineTileLedger(
+    return _instance.of(() {
+      final ledger = EngineTileLedger(
         appGpuEngine,
         byteBudget: _appByteBudget,
         foldKernels: () => appGpuFoldKernels.compiled,
         stoodOn: TilesStoodOn.app,
         atRest: TilesAtRest.app,
-      ),
-    );
+      );
+      holdTheAppsEngineTill(ledger.letGoOnceThrough);
+      return ledger;
+    });
   }
 
   /// ⛔Let go with nothing freed: the ledger of an engine the app has let
@@ -187,6 +189,15 @@ class EngineTileLedger implements TilePixelsOnEngine, CelShells {
   /// ([_layThePictureUnder]) — which is how the next ledger, asked for a
   /// tile it never stored, comes by the bytes it stores ([_put]); and each
   /// lets its slot go there when it is collected.
+  ///
+  /// 🚨…AND FREED ONCE THEY ARE THROUGH (card a-test-file-of-two-engines-a-
+  /// test-grows-past-the-8-gb-cut, 관제 2026-11-25: 「장부가 스스로 놓일 수
+  /// 있게」): the app holds its engine let go open till this ledger is
+  /// through ([holdTheAppsEngineTill], [letGoOnceThrough]) — each tile the
+  /// engine alone held read here once, or collected —, and its pool is
+  /// freed then, the engine closed. ↩️Till then neither was, ever: 🔬a lost
+  /// device let go twelve times took the app 639 → 4256 MB (보드/인프라,
+  /// 11-25), a pool's pages and a device each time.
   static final _instance = KeptOnTheAppsEngine<EngineTileLedger>();
 
   /// The app's, where anything has opened it — none for a warning to open.
@@ -482,6 +493,11 @@ final GpuEngine _engine;
     // Its bytes are here: the tile it landed on is its to keep no longer,
     // nor how it was made.
     slot.keepsNothing();
+    // Nor its slot, where the app has let this engine go: it is read here
+    // no more ([letGoOnceThrough]).
+    if (_through != null) {
+      _letGo(slot);
+    }
   }
 
   /// Whether [slot]'s tile, gone with the device, was made again in
@@ -1039,6 +1055,52 @@ final GpuEngine _engine;
     slot.place.slot = null;
     pool.release(slot.at);
     _slotCount -= 1;
+    _freeOnceThrough();
+  }
+
+  /// Whether [free] has let the pool go.
+  bool _freed = false;
+
+  /// Told once this ledger is through and freed, where the app has let its
+  /// engine go ([letGoOnceThrough]); null while it has not.
+  Completer<void>? _through;
+
+  /// Frees the pool, and puts off for good what a rest was to do here: what
+  /// asks of the ledger after is refused as an ask of a freed pool is, and
+  /// a tile let go after lets go of nothing ([GpuPool.release]). Before its
+  /// engine is closed; asked again, nothing.
+  void free() {
+    if (_freed) {
+      return;
+    }
+    _freed = true;
+    _atRest?.cancel();
+    _atRest = null;
+    _foldRest?.cancel();
+    _foldRest = null;
+    _folds = null;
+    pool.free();
+  }
+
+  /// The app has let this ledger's engine go: done once the ledger is
+  /// through, its pool freed ([free]) — each tile the engine alone held
+  /// here read once more ([readInto]) or collected. What has its bytes
+  /// elsewhere — a tile's own, a colour's, a shell's kept cel — lets its
+  /// slot go now: nothing reads it here again.
+  Future<void> letGoOnceThrough() {
+    final through = _through ??= Completer<void>();
+    _letGoWhere((key, _) => _Slot.onlyOnEngineOf(key) == null);
+    _freeOnceThrough();
+    return through.future;
+  }
+
+  void _freeOnceThrough() {
+    final through = _through;
+    if (through == null || through.isCompleted || _slotCount > 0) {
+      return;
+    }
+    free();
+    through.complete();
   }
 
   /// The pool's cel of each cel asked for, by the name the caller gives it.
@@ -1702,7 +1764,7 @@ final GpuEngine _engine;
   /// Copies what the engine alone holds here once the hand has rested
   /// ([rest]) from the last landing: one more puts the copies off.
   void _copyHereOnceTheHandRests() {
-    if (!copiesAtRest) {
+    if (!copiesAtRest || _freed) {
       return;
     }
     _atRest?.cancel();
@@ -1715,7 +1777,7 @@ final GpuEngine _engine;
   /// for the tiles after it: no tile is asked for twice ([_Slot.onItsWay]).
   Future<void> _copyHereAtRest() async {
     _atRest = null;
-    while (_atRest == null && await copyHereABatch()) {}
+    while (!_freed && _atRest == null && await copyHereABatch()) {}
   }
 
   /// The fold's kernels on this ledger's engine where they are compiled,
@@ -1783,7 +1845,7 @@ final GpuEngine _engine;
   /// behind no more than the one. A landing that is no hand's comes
   /// nowhere near ([land]).
   void _foldOnceTheHandRests() {
-    if (!foldsAtRest) {
+    if (!foldsAtRest || _freed) {
       return;
     }
     _folds = null;
@@ -1811,7 +1873,7 @@ final GpuEngine _engine;
   /// meanwhile. ⚠️A timer of its own beside theirs: a store asks for no
   /// copy, and for these.
   void _foldBeforeLong() {
-    if (foldsAtRest) {
+    if (foldsAtRest && !_freed) {
       _foldRest ??= Timer(rest, _foldFromHere);
     }
   }
@@ -1850,7 +1912,7 @@ final GpuEngine _engine;
   /// none is left or the hand comes ([_foldOnceTheHandRests]).
   Future<void> _foldAtRest() async {
     final mine = _folds = Object();
-    while (identical(_folds, mine) && await foldABatch()) {}
+    while (!_freed && identical(_folds, mine) && await foldABatch()) {}
     if (identical(_folds, mine)) {
       _folds = null;
     }

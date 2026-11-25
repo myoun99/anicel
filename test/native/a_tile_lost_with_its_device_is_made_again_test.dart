@@ -59,10 +59,13 @@ void main() {
     nextEngine = GpuEngine.onFirstAdapter();
     next = EngineTileLedger(nextEngine);
   });
-  // ⚠️The ledgers' pools are not freed with their test: a tile collected
-  // after it lets its slot go there (the ledger's finalizer), in a later
-  // test.
+  // Freed with their test: a tile collected after lets go of nothing
+  // (`GpuPool.release`). ↩️Left, a pool kept its engine's device: 🔬+886 MB
+  // a test of two (보드/인프라, 11-25 — card a-test-file-of-two-engines-a-
+  // test-grows-past-the-8-gb-cut).
   tearDown(() {
+    ledger.free();
+    next.free();
     engine.close();
     nextEngine.close();
   });
