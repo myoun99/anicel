@@ -403,6 +403,8 @@ class _BrushEditFill implements GradientRangeHold {
       pieces: () => range.piecesUnder(gradient),
       blend: input.blendMode,
       selection: () => _state.widget.selectionNow?.call(),
+      // A held range is read whole as it is held.
+      ready: () => true,
     );
   }
 

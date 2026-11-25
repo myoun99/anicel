@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -61,7 +62,11 @@ void main() {
       CanvasSelectionCommands selection,
     })
   >
-  pumpPanel(WidgetTester tester, {ShapeToolOptions options = plain}) async {
+  pumpPanel(
+    WidgetTester tester, {
+    ShapeToolOptions options = plain,
+    Future<void>? told,
+  }) async {
     final keys = BrushCanvasFixture.createFrameKeys();
     final coordinator = BrushCanvasFixture.createCoordinator(
       frameKeys: keys,
@@ -100,6 +105,9 @@ void main() {
               viewport: viewport,
               activeStrokeOverlayModel: overlay,
               interactiveContentOpacity: contentOpacity,
+              // Its area's runs told once [told] is, or at once: time
+              // stands still here, and the engine's answer never comes.
+              shapeAreaAskedAhead: (_) => told ?? Future<void>.value(),
               viewportUnderlayBuilder: (context, viewport, painter, float) =>
                   painter == null
                   ? const SizedBox.shrink()
@@ -225,6 +233,54 @@ void main() {
       firstDifference(celOf(env.coordinator), laidStraight(before, 330, 250)),
       isNull,
       reason: 'what landed is the shape tool\'s own area, exactly',
+    );
+  });
+
+  // 🚨card the-ui-isolate-still-waits-for-the-gpu-in-places-Q4 = A: the
+  // dragged area asks its runs ahead, and no frame lays it — nor waits for
+  // the GPU for them — till they are told.
+  testWidgets('🚨a dragged area comes up once its runs are told, none of it '
+      'before; let go before, it lands as it would have', (tester) async {
+    final told = Completer<void>();
+    final env = await pumpPanel(tester, told: told.future);
+    final before = celOf(env.coordinator);
+
+    final gesture = await press(tester, const Offset(50, 50));
+    await moveTo(tester, gesture, const Offset(330, 250));
+    for (var frame = 0; frame < 40; frame++) {
+      await tester.pump();
+    }
+    expect(env.overlay.hasStrokeContent, isFalse, reason: 'laid untold');
+
+    told.complete();
+    for (var frame = 0; frame < 40 && !env.overlay.hasStrokeContent; frame++) {
+      await tester.pump();
+    }
+    expect(env.overlay.hasStrokeContent, isTrue, reason: 'up once told');
+    await gesture.up();
+    await tester.pump();
+    expect(
+      firstDifference(celOf(env.coordinator), laidStraight(before, 330, 250)),
+      isNull,
+      reason: 'what landed is the shape tool\'s own area, exactly',
+    );
+  });
+
+  testWidgets('let go before its runs are told, a dragged area lands then, '
+      'as it would have', (tester) async {
+    final env = await pumpPanel(tester, told: Completer<void>().future);
+    final before = celOf(env.coordinator);
+
+    final gesture = await press(tester, const Offset(50, 50));
+    await moveTo(tester, gesture, const Offset(330, 250));
+    await tester.pump();
+    await gesture.up();
+    await tester.pump();
+
+    expect(
+      firstDifference(celOf(env.coordinator), laidStraight(before, 330, 250)),
+      isNull,
+      reason: 'it landed whole',
     );
   });
 

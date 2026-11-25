@@ -115,11 +115,19 @@ Duration shapeShowFrameShare = const Duration(microseconds: 4000);
 /// had moved, or 확정 laying them again, took the selection's ramp a second
 /// time (brush-fidelity-Q11). ↩️Till 2026-11-14 the ghost's pieces came
 /// through the door cut on the CPU, and laid through no selection.
+///
+/// 🚨[ready] says whether what the pieces read is at hand: a frame lays none
+/// of them till it is, and asking it may be what asks for it (card
+/// the-ui-isolate-still-waits-for-the-gpu-in-places-Q4 = A — the area's
+/// runs, told with no wait for the GPU here). The last whole shape stays up
+/// meanwhile (I-69-Q4ⓒ: a LATE shape, never a half one); a landing lays
+/// them all the same, waiting for what it reads.
 typedef ShapeArea = ({
   Object shape,
   Iterable<BrushDab> Function() pieces,
   BrushBlendMode blend,
   SelectionClip? Function() selection,
+  bool Function() ready,
 });
 
 /// The fill's gradient knobs and the sub colour — the rail swatch's back

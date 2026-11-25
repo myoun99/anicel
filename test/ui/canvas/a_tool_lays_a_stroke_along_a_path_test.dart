@@ -854,6 +854,7 @@ void main() {
           ),
           blend: BrushBlendMode.color,
           selection: () => null,
+          ready: () => true,
         );
       }
 
@@ -887,6 +888,67 @@ void main() {
           landed.tile.pixels[(y * gpuTileSide + x) * 4 + 3];
       expect(alphaAt(20, 20), 255, reason: 'the small area landed');
       expect(alphaAt(110, 100), 0, reason: 'and nothing of the tall one');
+    });
+
+    // 🚨card the-ui-isolate-still-waits-for-the-gpu-in-places-Q4 = A: an
+    // area whose pieces read what is not told yet lays none of them — the
+    // frame waits for no GPU —, and comes up once it is; let go before, it
+    // is laid then, on the spot.
+    testWidgets('🚨an area not ready lays nothing till it is, then comes up; '
+        'let go before, it lands all the same', (tester) async {
+      final big = BitmapSurface(
+        canvasSize: const CanvasSize(width: 256, height: 256),
+        tileSize: gpuTileSide,
+      );
+      final host = _Host();
+      final overlay = ActiveStrokeOverlayModel();
+      addTearDown(overlay.dispose);
+      theTreeGoesFirst(tester);
+      await _pump(tester, host, _brush(), overlay: overlay, cel: big);
+      var ready = false;
+      var asked = 0;
+      ShapeArea areaOf(double right) {
+        final region = CanvasSelectionRegion.shape(
+          CanvasSelectionShape.rect(left: 10, top: 10, right: right, bottom: 40),
+        );
+        return (
+          shape: region,
+          pieces: () => regionFillPieces(
+            region: region,
+            color: 0xFFFF0000,
+            options: const FloodFillOptions(expandPx: 0, antiAlias: false),
+          ),
+          blend: BrushBlendMode.color,
+          selection: () => null,
+          ready: () {
+            asked += 1;
+            return ready;
+          },
+        );
+      }
+
+      host.show!.show(areaOf(40));
+      for (var frame = 0; frame < 20; frame++) {
+        await tester.pump();
+      }
+      expect(asked, greaterThan(1), reason: '⛔premise: asked each frame');
+      expect(overlay.hasStrokeContent, isFalse, reason: 'laid before ready');
+
+      ready = true;
+      await untilShown(tester, overlay);
+      expect(overlay.hasStrokeContent, isTrue, reason: 'up once ready');
+
+      ready = false;
+      final late = areaOf(60);
+      host.show!.show(late);
+      await tester.pump();
+      expect(host.show!.land(late), isTrue, reason: 'landed on the spot');
+      final landed = host.data.single.promotedTiles!.single;
+      expect(
+        landed.tile.pixels[(20 * gpuTileSide + 55) * 4 + 3],
+        255,
+        reason: 'the one let go of, whole',
+      );
     });
 
     // An AREA is shown the same way (the shape tool's 「일반」 line and its
@@ -931,6 +993,7 @@ void main() {
         ),
         blend: BrushBlendMode.color,
         selection: () => selection,
+        ready: () => true,
       );
 
       host.show!.show(area);

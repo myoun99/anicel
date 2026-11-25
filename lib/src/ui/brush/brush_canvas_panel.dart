@@ -370,6 +370,7 @@ class BrushCanvasPanel extends StatefulWidget {
     this.fillGradient,
     this.shapeFillDabsFor,
     this.shapeFillRangeFor,
+    this.shapeAreaAskedAhead,
     this.selectionMaskOptions,
     this.transformOptions,
     this.selectionCommands,
@@ -1006,6 +1007,12 @@ class BrushCanvasPanel extends StatefulWidget {
   /// 드래그」) — supplied by the host as [shapeFillDabsFor] is. Null lands
   /// the shape fill at once, gradient or not.
   final FillRange? Function(CanvasSelectionRegion area)? shapeFillRangeFor;
+
+  /// What the shape tool's area asks ahead of laying it while it is dragged
+  /// — done once its runs are told, with no wait for the GPU here
+  /// (`CanvasSelectionRegion.askRunsAhead`, which it is where null). A
+  /// test that holds time still hands its own, as it does [fillRangeAt].
+  final Future<void> Function(CanvasSelectionRegion area)? shapeAreaAskedAhead;
 
   /// R26 (C2): the Select tool's lift-time mask knobs — read at lift, and
   /// turned by the pill under a finished selection (I-165). Null/absent
@@ -3009,6 +3016,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       },
       blend: blend,
       selection: () => answer()?.within,
+      ready: () => true,
     );
   }
 
@@ -3212,8 +3220,27 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
             ),
       blend: blend,
       selection: _selectionSeat.clipNow,
+      ready: region == null ? () => true : _toldOnceAsked(region),
     );
   }
+
+  /// Whether [area]'s runs are told — asked ahead the first time it is
+  /// asked ([shapeAreaAskedAhead]), so a shape the hand only passed over
+  /// asks nothing.
+  bool Function() _toldOnceAsked(CanvasSelectionRegion area) {
+    var told = false;
+    Future<void>? asked;
+    return () {
+      asked ??= (widget.shapeAreaAskedAhead ?? _askedAhead)(area).then(
+        (_) => told = true,
+        onError: (Object _) => told = true,
+      );
+      return told;
+    };
+  }
+
+  static Future<void> _askedAhead(CanvasSelectionRegion area) =>
+      area.askRunsAhead();
 
   /// What the shape tool lays where it does not draw with the brush, as
   /// the area it covers — [onTheRow] being the traced path in the row's

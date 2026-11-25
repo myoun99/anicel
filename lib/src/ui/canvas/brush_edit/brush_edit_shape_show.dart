@@ -249,6 +249,10 @@ class _BrushEditShapeShow implements ShapeShow {
     if (laying == null) {
       return;
     }
+    if (!laying.area.ready()) {
+      _askFrame();
+      return;
+    }
     while (laying.layNext() && clock.elapsed < shapeShowFrameShare) {}
     if (!laying.done) {
       _askFrame();

@@ -888,12 +888,15 @@ class CanvasSelectionRegion {
   /// asked before they are told is waited for, as it was — the frame the
   /// shape stood in. Where the engine refuses them, each reader is answered
   /// as it was, and refused as it was.
-  void askRunsAhead() {
-    if (_runsAsked != null) {
-      return;
+  ///
+  /// Done once they are told — or refused —, and asked once: asked again,
+  /// it answers what it asked.
+  Future<void> askRunsAhead() {
+    if (_runsAsked case final asked?) {
+      return asked;
     }
     final box = _selectedPixelBox;
-    _runsAsked = box == null
+    return _runsAsked = box == null
         ? Future<void>.value()
         : Future.sync(
             () => EngineSelectionMasks.toldRuns(spelled, box: box),

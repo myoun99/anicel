@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:ui' show Rect;
 
 import 'package:flutter/foundation.dart';
@@ -45,7 +46,7 @@ LiveShape? liveShapeOf(
   if (region == null) {
     return null;
   }
-  region.askRunsAhead();
+  unawaited(region.askRunsAhead());
   return (region: region, implicit: implicit);
 }
 
