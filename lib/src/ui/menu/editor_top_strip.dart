@@ -1702,7 +1702,7 @@ Future<void> saveProject(
   BuildContext context,
   EditorSessionManager session,
 ) async {
-  final path = session.projectFile.path;
+  final path = session.projectFile.placeToSave;
   if (path == null) {
     await promptSaveProjectAs(context, session);
     return;
@@ -2086,7 +2086,7 @@ Future<void> promptSaveProjectAs(
   final suggested =
       '${sanitizeExportFileComponent(session.repository.requireProject().name)}'
       '$anicelProjectSuffix';
-  final beside = folderOfPath(session.projectFile.path ?? '');
+  final beside = folderOfPath(session.projectFile.placeToSave ?? '');
   // 🚨THE SYNC TWIN, like the open door's pick (`pickFilesToOpen`) — one file
   // asking one question one way. The async spelling stood here and it is
   // documented as unusable from a widget test: 「sync dart:io works under

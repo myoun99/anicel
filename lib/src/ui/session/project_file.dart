@@ -860,9 +860,26 @@ class ProjectFile {
     return null;
   }
 
-  /// The open project's file path; null until first saved/opened (Save
-  /// falls back to Save As).
+  /// The file this session is bound to — the one its saves read what they
+  /// carry forward out of; null until first saved or opened. Whether a
+  /// save may go back THERE is [placeToSave]'s.
   String? get path => _projectFilePath;
+
+  /// Where a save goes with nothing asked — [path], unless it is a file
+  /// with no place: null, and Save asks where as Save As does.
+  ///
+  /// 🗣️a-picker-over-the-app-crashes-the-gles-raster-on-1103-Q2 (유저
+  /// 2026-11-26): 「저장 안 된 새 프로젝트처럼 연다」 — a save a run that
+  /// ended left behind opens bound to that file, which holds its pixels and
+  /// media, and with no place: its name the one it was being saved as, Save
+  /// and the autosave asking where, a close asking to save, as for a new
+  /// project. ⛔Not a null [path]: the save that places it reads what it
+  /// carries forward out of that file.
+  String? get placeToSave => _placeless ? null : _projectFilePath;
+
+  /// Whether [path] is a file the user never placed ([placeToSave]) — set
+  /// by the open that binds it, cleared by the save that places it.
+  bool _placeless = false;
 
   /// Whether this project HAS a file on disk and that file is gone.
   ///
@@ -1050,6 +1067,7 @@ class ProjectFile {
     _mediaInFile = mediaInFile;
     _fontsInFile = fontsInFile;
     _projectFilePath = filePath;
+    _placeless = false;
     _nameAfter(filePath);
     _editsInFile = cleanAsOf;
     _forgetFailedCopy();
@@ -1072,7 +1090,8 @@ class ProjectFile {
   /// The session is bound to [filePath], which was just OPENED: it holds
   /// the media entries [mediaInFile] and the font entries [fontsInFile],
   /// and [unsaved] says whether memory
-  /// already differs from the file.
+  /// already differs from the file. [placeless] is a file the user never
+  /// placed ([placeToSave]), which no memory is ever clean against.
   ///
   /// ⚠️Called AFTER the load has cleared the history. `clear()` runs the
   /// dirty listener, so a session that set [unsaved] any earlier would
@@ -1082,17 +1101,19 @@ class ProjectFile {
     required Set<String> mediaInFile,
     required Set<String> fontsInFile,
     required bool unsaved,
+    bool placeless = false,
   }) {
     _mediaInFile = mediaInFile;
     _fontsInFile = fontsInFile;
     _projectFilePath = filePath;
+    _placeless = placeless;
     _nameAfter(filePath);
     _fileGeneration += 1;
     invalidateConformStoredBytes();
     // A different project is a different session; a discard that belonged
     // to the last one must not silence this one's autosave.
     _discardedUnsavedWork = false;
-    _editsInFile = unsaved ? _noFileHoldsIt : _edits;
+    _editsInFile = unsaved || placeless ? _noFileHoldsIt : _edits;
     _forgetFailedCopy();
   }
 

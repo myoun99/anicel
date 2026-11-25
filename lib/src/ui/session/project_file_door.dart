@@ -1147,6 +1147,7 @@ class ProjectFileDoor {
       // moved a sheet's photos onto a file it found moved (I-97), or gave a
       // carry a name of its own, whose bytes the next save takes (F-550-Q2).
       unsaved: read.bindTo != null || healed || result.carriesNamedAnew,
+      placeless: read.placeless,
     );
     warmAudioConforms();
     // RELINK-2: the first of the three refresh moments. A project opened
@@ -1285,6 +1286,7 @@ class ProjectFileRead {
   ProjectFileRead._({
     required this.path,
     required this.bindTo,
+    required this.placeless,
     required this.project,
     required AnicelOpenResult result,
     required ResolvedGrants grants,
@@ -1296,6 +1298,10 @@ class ProjectFileRead {
 
   /// Where saves go when it is not [path] — the real file of a staged copy.
   final String? bindTo;
+
+  /// Whether [path] is a file the user never placed, which no save goes
+  /// back to ([ProjectFile.placeToSave]).
+  final bool placeless;
 
   /// The file's project, with every reference a bookmark followed
   /// elsewhere moved with it — what the session is born with.
@@ -1316,6 +1322,7 @@ class ProjectFileRead {
 Future<ProjectFileRead> readProjectFile(
   String filePath, {
   String? bindTo,
+  bool placeless = false,
   bool Function()? isCancelled,
   void Function(double fraction)? onRead,
 }) async {
@@ -1338,6 +1345,7 @@ Future<ProjectFileRead> readProjectFile(
   return ProjectFileRead._(
     path: filePath,
     bindTo: bindTo,
+    placeless: placeless,
     project: grants.moved.isEmpty
         ? result.project
         : projectWithMediaMoved(result.project, grants.moved),

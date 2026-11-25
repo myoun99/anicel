@@ -71,7 +71,7 @@ Future<bool> _savedAndStartedAgain(
   for (final session in sessions) {
     if (!await _keptInItsFile(context, session)) {
       unsaved.add(session.repository.requireProject().name);
-    } else if (session.projectFile.path case final path?) {
+    } else if (session.projectFile.placeToSave case final path?) {
       files.add(path);
     }
     if (!context.mounted) {
@@ -124,7 +124,7 @@ Future<bool> _savedOnce(
   BuildContext context,
   EditorSessionManager session,
 ) async {
-  if (session.projectFile.path case final path?) {
+  if (session.projectFile.placeToSave case final path?) {
     return saveProjectShowingProgress(context, session, path);
   }
   await promptSaveProjectAs(context, session);

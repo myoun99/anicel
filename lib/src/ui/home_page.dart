@@ -827,12 +827,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           asked: SaveAsked.byTheClock,
         ),
         // Only called once needsProjectFile says a real file exists.
-        projectPath: () => session.projectFile.path!,
+        projectPath: () => session.projectFile.placeToSave!,
         // PEN-12 #8: a NEVER-SAVED project snapshots nowhere — instead of
         // piling files into hidden app-data dirs for a document with no
         // identity yet, the first dirty pass asks the user to pick a real
         // file (OpenToonz-style).
-        needsProjectFile: () => session.projectFile.path == null,
+        needsProjectFile: () => session.projectFile.placeToSave == null,
         onUnsavedProject: () => _promptUnsavedAutosave(session),
         onFailed: (error) => _tellWhatTheClockCouldNotSave(session, error),
       ),
@@ -2063,7 +2063,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   List<String> _leftSaves = const [];
 
   /// Each project file a run that ended was still saving, asked about in
-  /// turn: 「열겠습니까? 예 / 아니오」, and 아니오 throws it away.
+  /// turn: 「열겠습니까? 예 / 아니오」 — 예 opens it with no place
+  /// ([ProjectOpenDoor.openWithoutAPlace], -Q2 유저 2026-11-26: 「저장 안 된
+  /// 새 프로젝트처럼 연다」), and 아니오 throws it away.
   ///
   /// 🗣️a-picker-over-the-app-crashes-the-gles-raster-on-1103-Q1 (유저
   /// 2026-11-25): 「앱죽으면 권고대로. 열겟습니까? 예 아니오. 아니오하면
@@ -2094,6 +2096,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       );
       if (open == false) {
         SessionScratch.discardLeftSave(path);
+      } else if (open == true && mounted) {
+        await ProjectOpenDoor(_projects).openWithoutAPlace(context, path);
       }
     }
   }
