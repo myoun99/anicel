@@ -121,7 +121,7 @@ fi
 
 # Each patch of the stack by the name its native asks the embedding for.
 natives=('0006 acquireLatestHardwareBuffer' '0007 hardwareBufferReadSignal'
-  '0008 anicel 0008')
+  '0008 anicel 0008' '0009 anicel 0009')
 abis=()
 while IFS= read -r lib; do
   abi=$(basename "$(dirname "$lib")")
@@ -146,4 +146,4 @@ if [ "${#misses[@]}" -gt 0 ]; then
 fi
 echo "check_android_release: ok — createHardwareBufferTexture on $creator ·" \
   "HardwareBufferConsumer.acquireLatestHardwareBuffer ·" \
-  ".hardwareBufferReadSignal · libflutter.so of 0006 · 0007 · 0008 in ${abis[*]}"
+  ".hardwareBufferReadSignal · libflutter.so of 0006 · 0007 · 0008 · 0009 in ${abis[*]}"
