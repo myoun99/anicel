@@ -1668,7 +1668,12 @@ List<GpuLanded> _landed(
 /// same would take a page of the pool's for a moment, and a full pool
 /// would let go of tiles to make room for slots nothing keeps.
 final class GpuFinished {
-  GpuFinished._(this._engine, this._finished, this.changes, this.inks) {
+  GpuFinished._(
+    this._engine,
+    Pointer<rust.Finished> finished,
+    this.changes,
+    this.inks,
+  ) : _given = _Held(finished, 'a finish') {
     debugKept += 1;
   }
 
@@ -1677,7 +1682,8 @@ final class GpuFinished {
   static int debugKept = 0;
 
   final GpuEngine _engine;
-  final Pointer<rust.Finished> _finished;
+  Pointer<rust.Finished> get _finished => _given.ofIt;
+  final _Held<rust.Finished> _given;
 
   /// What each tile asked is, in the order they were asked.
   final List<GpuChange> changes;
@@ -1727,7 +1733,7 @@ final class GpuFinished {
 
   void free() {
     debugKept -= 1;
-    rust.finishedFree(_finished);
+    rust.finishedFree(_given.letGo());
   }
 
   /// The finishes on their way, each told by its number once the GPU has
@@ -4034,11 +4040,13 @@ class GpuScreen implements _OfAnEngine {
 
 /// What a run put: its output tiles' pixels, on the GPU.
 class GpuComposited implements _OfAnEngine {
-  GpuComposited._(this._engine, this._composited, this.tiles);
+  GpuComposited._(this._engine, Pointer<rust.Composited> composited, this.tiles)
+    : _given = _Held(composited, 'a composited');
 
   @override
   final GpuEngine _engine;
-  final Pointer<rust.Composited> _composited;
+  Pointer<rust.Composited> get _composited => _given.ofIt;
+  final _Held<rust.Composited> _given;
 
   /// How many output tiles it put.
   final int tiles;
@@ -4054,7 +4062,7 @@ class GpuComposited implements _OfAnEngine {
     tiles,
   );
 
-  void free() => rust.compositedFree(_composited);
+  void free() => rust.compositedFree(_given.letGo());
 }
 
 /// A [GpuComposited] as any isolate reads it: plain numbers, the engine's
@@ -4433,41 +4441,47 @@ class GpuExport implements _OfAnEngine {
 /// A frame as the screen shows it, copied on the GPU for the export's
 /// conversions ([GpuExport.shown]).
 class GpuShown implements _OfAnEngine {
-  GpuShown._(this._engine, this._shown, this.width, this.height);
+  GpuShown._(this._engine, Pointer<rust.Shown> shown, this.width, this.height)
+    : _given = _Held(shown, 'a shown frame');
 
   @override
   final GpuEngine _engine;
-  final Pointer<rust.Shown> _shown;
+  Pointer<rust.Shown> get _shown => _given.ofIt;
+  final _Held<rust.Shown> _given;
 
   /// Its size in pixels: what it was made as.
   final int width;
   final int height;
 
   /// Frees the copy; before its engine is closed.
-  void free() => rust.exportShownFree(_shown);
+  void free() => rust.exportShownFree(_given.letGo());
 }
 
 /// How much of what is laid each pixel of a frame takes, on the GPU
 /// ([GpuExport.cover]).
 class GpuCover implements _OfAnEngine {
-  GpuCover._(this._engine, this._cover);
+  GpuCover._(this._engine, Pointer<rust.Cover> cover)
+    : _given = _Held(cover, 'a cover');
 
   @override
   final GpuEngine _engine;
-  final Pointer<rust.Cover> _cover;
+  Pointer<rust.Cover> get _cover => _given.ofIt;
+  final _Held<rust.Cover> _given;
 
   /// Frees the cover; before its engine is closed.
-  void free() => rust.exportCoverFree(_cover);
+  void free() => rust.exportCoverFree(_given.letGo());
 }
 
 /// What a conversion put: on the GPU until it is mapped, then copied row
 /// by row straight into wherever its writer takes it.
 class GpuReadout implements _OfAnEngine {
-  GpuReadout._(this._engine, this._readout);
+  GpuReadout._(this._engine, Pointer<rust.Readout> readout)
+    : _given = _Held(readout, 'a readout');
 
   @override
   final GpuEngine _engine;
-  final Pointer<rust.Readout> _readout;
+  Pointer<rust.Readout> get _readout => _given.ofIt;
+  final _Held<rust.Readout> _given;
 
   /// The bytes of the buffer every readout was made of, made and not yet
   /// freed: counted by the engine where it makes and frees them. A readout
@@ -4599,7 +4613,7 @@ class GpuReadout implements _OfAnEngine {
     }
   }
 
-  void free() => rust.readoutFree(_readout);
+  void free() => rust.readoutFree(_given.letGo());
 }
 
 /// The box a tile's ink fills: tile-local, the far edges past the last
@@ -5062,10 +5076,12 @@ final class GpuCelPixels {
 
 /// What a colour verb left ([GpuCelPixels.run]): freed by its caller.
 final class GpuCelPassed {
-  GpuCelPassed._(this._engine, this._passed);
+  GpuCelPassed._(this._engine, Pointer<rust.CelPassed> passed)
+    : _given = _Held(passed, 'a cel passed');
 
   final GpuEngine _engine;
-  final Pointer<rust.CelPassed> _passed;
+  Pointer<rust.CelPassed> get _passed => _given.ofIt;
+  final _Held<rust.CelPassed> _given;
 
   /// The tiles walked, in the walk's order.
   List<({int column, int row})> get tiles => using((arena) {
@@ -5111,7 +5127,7 @@ final class GpuCelPassed {
     ),
   );
 
-  void free() => rust.celPassedFree(_passed);
+  void free() => rust.celPassedFree(_given.letGo());
 }
 
 /// The picture a fill reads (rust/src/kernels/flood/picture.rs): what a
@@ -5178,7 +5194,8 @@ final class GpuFloodPicture implements _OfAnEngine {
     );
   }
 
-  GpuFloodPicture._(this._engine, this._picture) {
+  GpuFloodPicture._(this._engine, Pointer<rust.FloodPicture> picture)
+    : _given = _Held(picture, 'a flood picture') {
     if (_picture == nullptr) {
       throw GpuRefused(_lastError());
     }
@@ -5186,9 +5203,10 @@ final class GpuFloodPicture implements _OfAnEngine {
 
   @override
   final GpuEngine _engine;
-  final Pointer<rust.FloodPicture> _picture;
+  Pointer<rust.FloodPicture> get _picture => _given.ofIt;
+  final _Held<rust.FloodPicture> _given;
 
-  void free() => rust.floodPictureFree(_picture);
+  void free() => rust.floodPictureFree(_given.letGo());
 }
 
 /// A fill finished ([GpuFloods.fill]): its [mask] — a byte a pixel, row
@@ -7085,10 +7103,16 @@ typedef _PluginRun = ({
 /// drew again; its first tile's column and row, and how many columns and
 /// rows of tiles it spans — on the GPU.
 class GpuPluginMade {
-  GpuPluginMade._(this._engine, this._made, this.rect, this.far);
+  GpuPluginMade._(
+    this._engine,
+    Pointer<rust.PluginMade> made,
+    this.rect,
+    this.far,
+  ) : _given = _Held(made, 'what a plugin made');
 
   final GpuEngine _engine;
-  final Pointer<rust.PluginMade> _made;
+  Pointer<rust.PluginMade> get _made => _given.ofIt;
+  final _Held<rust.PluginMade> _given;
   final ({int x0, int y0, int columns, int rows}) rect;
 
   /// The farthest its picture's pixels asked a picture for from their own,
@@ -7120,5 +7144,5 @@ class GpuPluginMade {
         ),
       );
 
-  void free() => rust.pluginMadeFree(_made);
+  void free() => rust.pluginMadeFree(_given.letGo());
 }

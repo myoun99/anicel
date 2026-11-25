@@ -179,20 +179,12 @@ void main() {
 /// every-freed-handle-is-refused-by-name) — not a list of exceptions.
 final _notYetHeld = <String, String>{
   for (final owner in [
-    'GpuCelPassed',
     'GpuChainRead',
-    'GpuComposited',
-    'GpuCover',
     'GpuExport',
     'GpuFaces',
-    'GpuFinished',
-    'GpuFloodPicture',
     'GpuHeldChains',
     'GpuLetters',
     'GpuPlugin',
-    'GpuPluginMade',
-    'GpuReadout',
-    'GpuShown',
     'GpuSurface',
     'GpuWord',
   ])
