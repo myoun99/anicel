@@ -75,9 +75,16 @@ void main() {
         .data!;
   }
 
+  /// What a row's name reads — a run's row's is the span it brings (🗣️H95).
+  String nameOf(WidgetTester tester, String path) => tester
+      .widget<Text>(find.byKey(ValueKey<String>('import-name-$path')))
+      .data!;
+
   /// The window on [paths], once the pictures each of [runs] runs with are
   /// measured — every picked path, unless the test names fewer: a run is
-  /// known when its sizes are (F-392). The window is [width] wide: past
+  /// known when its sizes are (F-392), and then its name says its span or,
+  /// left alone, its option cell asks the kind of one picture. The window is
+  /// [width] wide: past
   /// what its two zones ask together, the list is laid out as wide as it
   /// asks to be rather than as wide as the window lets it.
   Future<EditorSessionManager> open(
@@ -103,7 +110,9 @@ void main() {
       await settleAsync(
         tester,
         () => (runs ?? paths).every(
-          (path) => cellText(tester, 'option', path) != '—',
+          (path) =>
+              nameOf(tester, path) != mediaFileNameParts(path).name ||
+              cellText(tester, 'option', path) != '—',
         ),
         step: const Duration(milliseconds: 50),
       ),
@@ -128,8 +137,12 @@ void main() {
     return added();
   }
 
-  testWidgets('the row says the run it would bring, and a picture alone in '
-      'its symbol is asked the kind of one picture', (tester) async {
+  // 🗣️H95 (유저 2026-11-26): 「이름엔 B3이렇게 되있는데 옵션에 B1-B5 이렇게
+  // 되있으니 알기힘듬. 이 묶인걸 옵션행에 두는게아니라 그냥 이름행에서
+  // 대체되도록」.
+  testWidgets('the row is named by the run it would bring — its option cell '
+      'says nothing of it — and a picture alone in its symbol is asked the '
+      'kind of one picture', (tester) async {
     final files = await writeFolder(tester);
     await open(
       tester,
@@ -138,9 +151,10 @@ void main() {
     );
 
     expect(
-      cellText(tester, 'option', files['A1']!),
+      nameOf(tester, files['A1']!),
       AppText.strings.imRunSpan('A1', 'A3', 3),
     );
+    expect(cellText(tester, 'option', files['A1']!), '—');
     expect(
       cellText(tester, 'option', files['B1']!),
       layerKindDisplayName(LayerKind.bornOfOnePicture),
@@ -162,7 +176,7 @@ void main() {
     }))!;
     final s = await open(tester, [files.first]);
     expect(
-      cellText(tester, 'option', files.first),
+      nameOf(tester, files.first),
       AppText.strings.imRunSpan('1', '2', 2),
     );
 
@@ -193,11 +207,11 @@ void main() {
       runs: [files['A1']!, files['A5']!],
     );
     expect(
-      cellText(tester, 'option', files['A1']!),
+      nameOf(tester, files['A1']!),
       AppText.strings.imRunSpan('A1', 'A2', 2),
     );
     expect(
-      cellText(tester, 'option', files['A5']!),
+      nameOf(tester, files['A5']!),
       AppText.strings.imRunSpan('A4', 'A5', 2),
     );
     expect(
@@ -227,23 +241,24 @@ void main() {
   // ↩️「a run's word is never cut — its column is as wide as the widest word
   // a row says」 (I-76). 🗣️F-582, 유저 2026-11-10: 「옵션행이 길이에 따라
   // 커져서 임포트창이 커지는데, 해당 옵션행은 고정길이로 둬서 길어지면 …
-  // 생략. 풀네임은 호버해서 툴팁으로 알도록」 — the option column keeps one
-  // room whatever the files are named.
+  // 생략. 풀네임은 호버해서 툴팁으로 알도록」 — the table keeps one room
+  // whatever the files are named; since H95 the span is the row's name,
+  // cut where the name's room ends.
   testWidgets('🚨a run of long names widens nothing: its span is cut where '
-      'the option column\'s room ends and says its whole on a hover, and a '
-      'span the room holds is whole (F-582)', (tester) async {
+      'the name\'s room ends and says its whole on a hover, and a span the '
+      'room holds is whole (F-582 · H95)', (tester) async {
     const long = 'background_street_night_take';
     final (short, wide) = (await tester.runAsync(() async {
-      await writeSolidPng(tempDir, 'ABCD123.png');
+      await writeSolidPng(tempDir, 'A2.png');
       await writeSolidPng(tempDir, '${long}0002.png');
       return (
-        await writeSolidPng(tempDir, 'ABCD1.png'),
+        await writeSolidPng(tempDir, 'A1.png'),
         await writeSolidPng(tempDir, '${long}0001.png'),
       );
     }))!;
     RenderParagraph spanOf(String path) => tester.renderObject(
       find.descendant(
-        of: find.byKey(ValueKey<String>('import-cell-option-$path')),
+        of: find.byKey(ValueKey<String>('import-name-$path')),
         matching: find.anyRichText(),
       ),
     );
@@ -264,11 +279,7 @@ void main() {
     // list is as wide as the window lets it, whatever its rows say.
     const roomy = 3000.0;
     await open(tester, [short], width: roomy);
-    expect(
-      cellText(tester, 'option', short),
-      AppText.strings.imRunSpan('ABCD1', 'ABCD123', 2),
-      reason: '⛔전제: a word longer than either answer\'s',
-    );
+    expect(nameOf(tester, short), AppText.strings.imRunSpan('A1', 'A2', 2));
     expect(listWidth(), asked(), reason: '⛔전제: as wide as it asks to be');
     expect(spanOf(short).didExceedMaxLines, isFalse, reason: 'it fits');
     final width = listWidth();
@@ -276,7 +287,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await open(tester, [short, wide], width: roomy);
     final whole = AppText.strings.imRunSpan('${long}0001', '${long}0002', 2);
-    expect(cellText(tester, 'option', wide), whole);
+    expect(nameOf(tester, wide), whole);
     expect(listWidth(), asked(), reason: '⛔전제: as wide as it asks to be');
     expect(listWidth(), width, reason: 'the list is no wider for the run');
     expect(spanOf(short).didExceedMaxLines, isFalse);
@@ -288,7 +299,7 @@ void main() {
     await tester.pump();
     await mouse.moveTo(
       tester.getCenter(
-        find.byKey(ValueKey<String>('import-cell-option-$wide')),
+        find.byKey(ValueKey<String>('import-name-$wide')),
       ),
     );
     await tester.pump();
@@ -395,7 +406,7 @@ void main() {
     await keepImportSpan(tester, 2, 3);
 
     expect(
-      cellText(tester, 'option', files['A1']!),
+      nameOf(tester, files['A1']!),
       AppText.strings.imRunSpan('A2', 'A3', 2),
     );
     final added = await place(tester, s);
@@ -410,12 +421,12 @@ void main() {
     final files = await writeFolder(tester);
     await open(tester, [files['A1']!]);
     await keepImportSpan(tester, 2, 2);
-    expect(cellText(tester, 'option', files['A1']!), 'A2');
+    expect(nameOf(tester, files['A1']!), 'A2');
 
     await keepImportSpan(tester, 2, 3);
 
     expect(
-      cellText(tester, 'option', files['A1']!),
+      nameOf(tester, files['A1']!),
       AppText.strings.imRunSpan('A2', 'A3', 2),
     );
   });
@@ -426,7 +437,7 @@ void main() {
     final s = await open(tester, [files['A1']!]);
     await keepImportSpan(tester, 2, 2);
 
-    expect(cellText(tester, 'option', files['A1']!), 'A2');
+    expect(nameOf(tester, files['A1']!), 'A2');
     expect(
       cellText(tester, 'bake', files['A1']!),
       AppText.strings.commonOff,
@@ -515,7 +526,7 @@ void main() {
     );
 
     expect(
-      cellText(tester, 'option', files['A1']!),
+      nameOf(tester, files['A1']!),
       AppText.strings.imRunSpan('A1', 'A3', 3),
     );
     for (final brought in ['A2', 'A3']) {
@@ -558,7 +569,7 @@ void main() {
     );
 
     expect(
-      cellText(tester, 'option', files['A1']!),
+      nameOf(tester, files['A1']!),
       AppText.strings.imRunSpan('A1', 'A3', 3),
     );
     for (final brought in ['A2', 'A3']) {
@@ -602,11 +613,11 @@ void main() {
     );
 
     expect(
-      cellText(tester, 'option', files['A1']!),
+      nameOf(tester, files['A1']!),
       AppText.strings.imRunSpan('A1', 'A2', 2),
     );
     expect(
-      cellText(tester, 'option', files['B1']!),
+      nameOf(tester, files['B1']!),
       AppText.strings.imRunSpan('B1', 'B2', 2),
     );
     expect(

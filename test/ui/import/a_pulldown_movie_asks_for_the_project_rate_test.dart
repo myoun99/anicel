@@ -311,6 +311,32 @@ void main() {
     expect(s.projectSettings.projectFrameRate, ProjectFrameRate.fps24);
   });
 
+  // 🗣️H97 (유저 2026-11-26): 「체크해제해서 결국 임포트되지않게했는데 동영상
+  // 프레임 다르니 바꾸겟냐고 뜸」.
+  testWidgets('a movie switched off is not asked about — the press brings '
+      'in only the sound beside it', (tester) async {
+    final movie = await write(tester, 'take.mp4');
+    final sound = await write(tester, 'voice.wav');
+    final s = await open(tester, [movie, sound]);
+    final off = find.byKey(ValueKey<String>('import-switch-$movie'));
+    await tester.ensureVisible(off);
+    await tester.tap(off);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey<String>('import-run-button')));
+    await pumpPastTheWaitWindow(tester);
+    await settleAsync(
+      tester,
+      () => s.repository.requireProject().mediaAssetByPath(sound) != null,
+    );
+    await tester.pumpAndSettle();
+
+    expect(rateDialog, findsNothing);
+    expect(s.repository.requireProject().mediaAssetByPath(sound), isNotNull);
+    expect(placedFrom(s, movie), isNull);
+    expect(s.projectSettings.projectFrameRate, ProjectFrameRate.fps24);
+  });
+
   testWidgets('a sound beside it keeps its moments — its IN and OUT move to '
       'the frames that begin nearest where they stood', (tester) async {
     final movie = await write(tester, 'take.mp4');

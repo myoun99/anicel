@@ -18,7 +18,6 @@ import '../../helpers/settle_async.dart';
 import '../../helpers/solid_png_fixture.dart';
 import '../../helpers/staged_carry.dart';
 import '../../helpers/temp_dir.dart';
-import '../../helpers/text_finders.dart';
 import '../../helpers/wait_window.dart';
 
 /// PICK-7 in the import window: a file picked from Google Drive on Android —
@@ -497,26 +496,23 @@ void main() {
     String pathOf(FolderGrant grant) =>
         grant.path ?? ProviderDocuments.workingCopyOf(grant.document!.uri)!;
 
-    /// What [path]'s row says of its run, once it says A1–A[count] — or
-    /// what it says when it never does.
+    /// What [path]'s row's name says of its run (🗣️H95), once it says
+    /// A1–A[count] — or what it says when it never does.
     Future<String?> says(WidgetTester tester, String path, int count) async {
-      String? option() {
-        final text = find.descendant(
-          of: find.byKey(ValueKey<String>('import-cell-option-$path')),
-          matching: find.anyText(),
-        );
-        return text.evaluate().isEmpty
+      String? named() {
+        final name = find.byKey(ValueKey<String>('import-name-$path'));
+        return name.evaluate().isEmpty
             ? null
-            : tester.widget<Text>(text.first).data;
+            : tester.widget<Text>(name).data;
       }
 
       final span = AppText.strings.imRunSpan('A1', 'A$count', count);
       await settleAsync(
         tester,
-        () => option() == span,
+        () => named() == span,
         step: const Duration(milliseconds: 50),
       );
-      return option();
+      return named();
     }
 
     /// Whether the first of [grants]' row says the run of them all once

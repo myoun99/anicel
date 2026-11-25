@@ -393,9 +393,6 @@ class _RunningLine implements ValueListenable<String> {
 
 /// Which question the 「옵션」 column asks a row.
 enum _OptionAsked {
-  /// A numbered run's: all of it, or this file alone.
-  run,
-
   /// A Photoshop document's: its layers kept, or merged.
   psd,
 
@@ -418,9 +415,10 @@ final class _SoundOnSeRows {
   String toString() => 'se-rows';
 }
 
-/// The 「옵션」 answer of a picture in a numbered run: the span IN/OUT keep
-/// of it, picked on the preview and only shown here — one answer, so the
-/// cell stands locked and says the span ([_runSpanWord]).
+/// The 「옵션」 answer of a cut folder's layer: the cels it brings, only
+/// shown here — one answer, so the cell stands locked and says the span
+/// ([_folderOption]). A numbered run's file row says its span by its name
+/// instead (🗣️H95, [_runSpanWord]).
 final class _RunSpan {
   const _RunSpan();
 
@@ -1798,13 +1796,18 @@ class _ImportDialogState extends State<ImportDialog> {
       ? parts.first
       : MovieParts.pictureAndSound;
 
-  /// Every movie placed in THIS project that runs at [project]'s pulldown
-  /// partner, with what it says of itself and that partner.
+  /// Every movie this press places in THIS project that runs at
+  /// [project]'s pulldown partner, with what it says of itself and that
+  /// partner.
+  ///
+  /// 🗣️H97 (유저 2026-11-26: 「체크해제해서 결국 임포트되지않게했는데 동영상
+  /// 프레임 다르니 바꾸겟냐고 뜸」): asked of the rows the press brings in
+  /// ([_comingIn]) — a row switched off places nothing.
   Future<List<({String path, QaVideoInfo movie, ProjectFrameRate partner})>>
   _pulldownPartnersAmongPlaced(ProjectFrameRate project) async {
     final found =
         <({String path, QaVideoInfo movie, ProjectFrameRate partner})>[];
-    for (final path in _listedFiles.where(
+    for (final path in _comingIn.where(
       (path) => _placing(path) && !_landsInANewProject(path),
     )) {
       if (mediaAssetKindForPath(path) != MediaAssetKind.video) {
@@ -3041,10 +3044,17 @@ class _ImportDialogState extends State<ImportDialog> {
   /// the name is what gets cut short when room runs out, the extension never
   /// is. The name is the pool's when the pool holds the file, as the pool's
   /// own row shows it (F-376).
+  ///
+  /// 🗣️H95 (유저 2026-11-26: 「이름엔 B3이렇게 되있는데 옵션에 B1-B5 이렇게
+  /// 되있으니 알기힘듬. 이 묶인걸 옵션행에 두는게아니라 그냥 이름행에서
+  /// 대체되도록」): a numbered run's row is named by the span it brings
+  /// ([_runSpanWord]) in place of the picked file's name.
   ImportFileRow _tableRow(String path) {
     return ImportFileRow(
       path: path,
-      name: mediaAssetNameFor(_poolEntryFor(path), path),
+      name:
+          _runSpanWord(path) ??
+          mediaAssetNameFor(_poolEntryFor(path), path),
       extension: mediaFileNameParts(path).extension,
       modified: _modifiedOf([path]),
       size: byteSizeLabel(_sizeOf(path)),
@@ -3625,10 +3635,6 @@ class _ImportDialogState extends State<ImportDialog> {
       final LayerKind kind => layerKindDisplayName(kind),
       _ => '',
     },
-    wordOf: (path, value) => switch (value) {
-      _RunSpan() => _runSpanWord(path),
-      _ => null,
-    },
     // The room a span is said in, whatever the files are named (🗣️F-582,
     // [ImportColumn.keepsRoomFor]) — measured in the language, as the
     // resolution's five digits a side are. ⚠️How long is THIS SESSION'S
@@ -3678,7 +3684,6 @@ class _ImportDialogState extends State<ImportDialog> {
 
   /// What [path]'s row may answer in the 「옵션」 column: its own kind's.
   List<Object?> _optionAnswers(String path) => switch (_optionAsked(path)) {
-    _OptionAsked.run => const [_RunSpan()],
     _OptionAsked.psd => const [PsdPlaceMode.expand, PsdPlaceMode.merge],
     _OptionAsked.sound => const [
       MovieParts.pictureAndSound,
@@ -3693,7 +3698,6 @@ class _ImportDialogState extends State<ImportDialog> {
   Object? _optionAnswerOf(String path) {
     final settings = _settingsFor(path);
     return switch (_optionAsked(path)) {
-      _OptionAsked.run => const _RunSpan(),
       _OptionAsked.psd => settings.psd,
       _OptionAsked.sound => settings.movieParts,
       _OptionAsked.kind => _pictureKindOf(path),
@@ -3701,8 +3705,9 @@ class _ImportDialogState extends State<ImportDialog> {
     };
   }
 
-  /// The span a run's row keeps, as its 「옵션」 cell says it: 「A2–A3 (2장)」
-  /// for two pictures or more, the picture's own name for one.
+  /// The span a run's row keeps, as its name says it (🗣️H95): 「A2–A3 (2장)」
+  /// for two pictures or more, the picture's own name for one — null for a
+  /// row in no run.
   ///
   /// 🗣️I-76-Q1: 「「A1–A3 (3장)」 처럼 이어지는 그림의 수가 보이고」 · F-282
   /// 시안 ④: 「연번은 들어갈 범위만(A2–A3)」.
@@ -3719,19 +3724,17 @@ class _ImportDialogState extends State<ImportDialog> {
       ? shown.single
       : AppText.strings.imRunSpan(shown.first, shown.last, shown.length);
 
-  /// Which question the 「옵션」 column asks [path]'s row, if any: a run's
-  /// and a Photoshop document's only of a placed row — registering brings
-  /// the file in as it is — and a movie's sound of both (🗣️I-171-Q1: in the
-  /// pool it says which part is carried).
+  /// Which question the 「옵션」 column asks [path]'s row, if any: a
+  /// Photoshop document's only of a placed row — registering brings the
+  /// file in as it is — and a movie's sound of both (🗣️I-171-Q1: in the
+  /// pool it says which part is carried). A numbered run's row is asked
+  /// nothing here: its name says its span (🗣️H95, [_tableRow]).
   _OptionAsked? _optionAsked(String path) {
-    if (_placing(path) && _runOf(path) != null) {
-      return _OptionAsked.run;
-    }
-    // A row its folder names a run for asks the run's question once its
-    // pictures are measured ([_runOf]) — the dash till then, never the kind
-    // of one picture it may turn out not to be: a question that changed
-    // under the person as the sizes came in would be answered for nothing.
-    if (_runPending(path)) {
+    // A row its folder names a run for is asked nothing while its pictures
+    // are measured ([_runOf]) either — never the kind of one picture it may
+    // turn out not to be: a question that changed under the person as the
+    // sizes came in would be answered for nothing.
+    if (_runOf(path) != null || _runPending(path)) {
       return null;
     }
     if (_placing(path) && importPathIsPsd(path)) {

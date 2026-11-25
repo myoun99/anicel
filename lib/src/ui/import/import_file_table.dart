@@ -101,10 +101,10 @@ class ImportColumn<T> {
 
   /// What a row says for an answer — on its cell, and in the popup its cell
   /// opens — when the row has more to say than the answer's [labelOf]; null
-  /// where it has not. 🗣️I-76-Q1 · F-282 시안 ④: a numbered run's cell names
-  /// the span it brings, 「A2–A3 (2장)」 — picked on the preview, so its one
-  /// answer is that word. F-429-Q5: a cut folder's correction names the
-  /// symbol it rides, 「A에 어태치 (싱크)」.
+  /// where it has not. 🗣️F-282 시안 ④: a cut folder's layer's cell names
+  /// the cels it brings, 「A1–A21 (22장)」, its one answer (a numbered run's
+  /// file row says its span by its name — 🗣️H95). F-429-Q5: a cut folder's
+  /// correction names the symbol it rides, 「A에 어태치 (싱크)」.
   final String? Function(String path, T value)? wordOf;
 
   /// The words this column keeps room for, where its rows say words of
