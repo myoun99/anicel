@@ -4,6 +4,8 @@ import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/ui/panels/tool_size_preset_panel.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
+import 'package:anicel/src/ui/widgets/rail_glyph_button.dart'
+    show RenderRailPlateFace;
 
 import '../../helpers/app_icon_button_probe.dart';
 import '../../helpers/text_finders.dart';
@@ -164,15 +166,21 @@ void main() {
     // `Material(color: selected ? …)` walked straight past it. The old test
     // here asserted only that the two colours DIFFERED, which a filled chip
     // satisfies perfectly.
+    //
+    // The cell is a clear plate (card an-ink-well-repaints-its-material-
+    // for-a-hover-it-lays-no-ink-for, 2026-11-25): no [Material] to fill,
+    // and a plate with no edge paints nothing of its own at rest.
     for (final value in [8.0, 4.0]) {
       expect(
-        tester
-            .widget<Material>(
-              find.descendant(of: cell(value), matching: find.byType(Material)),
-            )
-            .color,
-        Colors.transparent,
+        find.descendant(of: cell(value), matching: find.byType(Material)),
+        findsNothing,
         reason: 'no plate behind the selected cell, and none behind the rest',
+      );
+      final plate = tester.renderObject<RenderRailPlateFace>(cell(value));
+      expect(
+        plate.spec.shape?.side,
+        BorderSide.none,
+        reason: 'a clear plate: its hover fills it, and nothing else does',
       );
     }
   });

@@ -18,6 +18,8 @@ import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/theme/disabled_ink.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/overflow_scrollers.dart';
+import 'package:anicel/src/ui/widgets/rail_glyph_button.dart'
+    show RenderRailPlateFace;
 
 import '../../helpers/text_finders.dart';
 
@@ -398,6 +400,18 @@ void main() {
       final desk = await _open(tester);
       bool folded(String id) =>
           desk.palettes.palettes.firstWhere((p) => p.id == id).folded;
+
+      // 🚨A clear plate, its hover laid on the sheet the panel stands on —
+      // the dock keeps its image (card an-ink-well-repaints-its-material-
+      // for-a-hover-it-lays-no-ink-for, 2026-11-25). ↩️An InkWell, whose
+      // highlight had the panel's Material paint again.
+      final name = tester.renderObject(_key('palette-p1-name'));
+      expect(name, isA<RenderRailPlateFace>());
+      expect(
+        (name as RenderRailPlateFace).spec.shape?.side,
+        BorderSide.none,
+        reason: 'a clear plate',
+      );
 
       await _press(tester, _key('palette-p1-name'));
       expect(folded('p1'), isTrue);

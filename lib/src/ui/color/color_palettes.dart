@@ -41,6 +41,7 @@ import '../widgets/inline_edit_field.dart';
 import '../widgets/owning_draggable.dart';
 import '../widgets/panel_flyout.dart';
 import '../widgets/pill_strip.dart';
+import '../widgets/rail_glyph_button.dart' show RailPlateButton;
 import '../widgets/stand_on_reorder_list.dart';
 import 'color_hex.dart';
 import 'color_status_bar.dart';
@@ -776,26 +777,25 @@ class _ColorPalettesPanelState extends State<ColorPalettesPanel> {
     void fold() => _change(
       (now) => now.withFolded(palette.id, folded: !palette.folded),
     );
-    // ⚠️The grip sits INSIDE the claim, as a place's carry does: the deeper
-    // recogniser is offered the first move first.
-    return ControlPressClaim(
+    // ⚠️The grip sits INSIDE the claim — the plate's — as a place's carry
+    // does: the deeper recogniser is offered the first move first.
+    //
+    // 🚨A CLEAR PLATE, as a list's door is (`PanelFlyoutTrigger`): its hover
+    // fills its shape under the name, on the sheet the panel stands on —
+    // and the dock keeps its image (card an-ink-well-repaints-its-material-
+    // for-a-hover-it-lays-no-ink-for, 2026-11-25). ↩️An [InkWell], whose
+    // highlight had the panel's [Material] paint again.
+    return RailPlateButton(
+      key: ValueKey<String>('palette-${palette.id}-name'),
+      tooltip: '',
       onPressed: fold,
-      child: InkWell(
-        key: ValueKey<String>('palette-${palette.id}-name'),
-        mouseCursor: AppCursors.press,
-        customBorder: AppShapes.container(AppShapes.wellRadius),
-        onTap: silentPress(fold),
-        child: grip(
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2),
-              child: EllipsisText(
-                palette.name,
-                style: style,
-                maxLines: 1,
-              ),
-            ),
+      shape: AppShapes.container(AppShapes.wellRadius),
+      child: grip(
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: EllipsisText(palette.name, style: style, maxLines: 1),
           ),
         ),
       ),

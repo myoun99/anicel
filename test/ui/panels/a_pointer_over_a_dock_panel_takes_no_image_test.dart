@@ -1,0 +1,244 @@
+import 'dart:typed_data';
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/panels/tool_size_preset_panel.dart';
+import 'package:anicel/src/ui/widgets/static_raster.dart';
+import 'package:anicel/src/ui/widgets/still_raster.dart';
+
+import '../../helpers/rail_group_button.dart';
+
+/// Card an-ink-well-repaints-its-material-for-a-hover-it-lays-no-ink-for
+/// (2026-11-25), on the real workspace: a dock's panel stands on a sheet
+/// that paints the dock's ground (`EditorPanelTabs`, `LiveSheet.ground`),
+/// and its clear plates lay their hover on it — so a pointer going onto
+/// each onion skin number and each size preset leaves the dock drawn
+/// from its image. ↩️Each was an InkWell, whose highlight had a Material
+/// paint again: the dock's image taken again at every one.
+const _capture = ValueKey<String>('dock-panel-capture');
+const _size = Size(1600, 1000);
+const _away = Offset(800, 500);
+
+void main() {
+  setUp(() {
+    StillRaster.debugCachePaysOverride = true;
+    StaticRaster.debugCapturePaysOverride = false;
+  });
+
+  tearDown(() {
+    StillRaster.debugCachePaysOverride = null;
+    StaticRaster.debugCapturePaysOverride = null;
+  });
+
+  Future<void> frames(WidgetTester tester, int count) async {
+    for (var i = 0; i < count; i += 1) {
+      tester.binding.scheduleFrame();
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+  }
+
+  Future<void> openPalette(WidgetTester tester) async {
+    final color = find.byKey(const ValueKey<String>('tool-color-button'));
+    await tester.ensureVisible(color);
+    await tester.pumpAndSettle();
+    await tester.tap(color);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('panel-tab-color-palette')),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  /// The page with the onion skin panel open — and the colour palette's
+  /// too, where [palette].
+  ///
+  /// ⚠️Each is passed over in the layout it is opened in alone: with the
+  /// palette's dock open too, the onion's dock let a hover go by without
+  /// taking an image even where the numbers were the InkWells that took one
+  /// each (mutant run, 2026-11-25) — a pin there pins nothing.
+  Future<TestGesture> pumpPage(
+    WidgetTester tester, {
+    bool palette = false,
+  }) async {
+    await tester.binding.setSurfaceSize(_size);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      const RepaintBoundary(
+        key: _capture,
+        child: MaterialApp(home: HomePage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(railGroupButton('rail-R4'));
+    await tester.pumpAndSettle();
+    final onion = find.byKey(const ValueKey<String>('panel-tab-onion-skin'));
+    await tester.ensureVisible(onion);
+    await tester.pumpAndSettle();
+    await tester.tap(onion);
+    await tester.pumpAndSettle();
+    if (palette) {
+      await openPalette(tester);
+    }
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: _away);
+    addTearDown(mouse.removePointer);
+    await frames(tester, 60);
+    return mouse;
+  }
+
+  RenderStillRaster regionOf(RenderObject box) {
+    for (var above = box.parent; above != null; above = above.parent) {
+      if (above is RenderStillRaster) {
+        return above;
+      }
+    }
+    throw StateError('$box stands in no still region');
+  }
+
+  Future<Uint8List> shot(WidgetTester tester) async {
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(_capture),
+    );
+    late ByteData data;
+    await tester.runAsync(() async {
+      final image = await boundary.toImage();
+      data = (await image.toByteData())!;
+      image.dispose();
+    });
+    return data.buffer.asUint8List();
+  }
+
+  int changedIn(Rect box, Uint8List a, Uint8List b) {
+    var changed = 0;
+    for (var y = box.top.ceil(); y < box.bottom.floor(); y += 1) {
+      for (var x = box.left.ceil(); x < box.right.floor(); x += 1) {
+        final i = (y * _size.width.toInt() + x) * 4;
+        if ((a[i] - b[i]).abs() > 2 ||
+            (a[i + 1] - b[i + 1]).abs() > 2 ||
+            (a[i + 2] - b[i + 2]).abs() > 2) {
+          changed += 1;
+        }
+      }
+    }
+    return changed;
+  }
+
+  String keyOf(Widget widget) => switch (widget.key) {
+    ValueKey<String>(:final value) => value,
+    _ => '',
+  };
+
+  /// What is on screen of what [wanted] names by its key.
+  List<RenderBox> plates(
+    WidgetTester tester,
+    bool Function(String key) wanted,
+  ) => [
+    for (final element in find
+        .byWidgetPredicate((widget) => wanted(keyOf(widget)))
+        .evaluate())
+      if (element.renderObject case final RenderBox box
+          when box.attached &&
+              (Offset.zero & _size).contains(
+                box.localToGlobal(box.size.center(Offset.zero)),
+              ))
+        box,
+  ];
+
+  /// Each of [boxes] with the pointer on it leaves its dock drawn from its
+  /// image, and the pointer gone, the dock has taken none again.
+  Future<void> passOver(
+    WidgetTester tester,
+    TestGesture mouse,
+    List<RenderBox> boxes,
+  ) async {
+    for (final box in boxes) {
+      final region = regionOf(box);
+      final before = region.debugCaptureCount;
+      await mouse.moveTo(box.localToGlobal(box.size.center(Offset.zero)));
+      await frames(tester, 3);
+      expect(
+        region.debugDrawnFrom,
+        isNotNull,
+        reason: '${region.debugLabel}, on ${box.localToGlobal(Offset.zero)}',
+      );
+      await mouse.moveTo(_away);
+      await frames(tester, 30);
+      expect(
+        region.debugCaptureCount,
+        before,
+        reason: '${region.debugLabel}, at ${box.localToGlobal(Offset.zero)}',
+      );
+    }
+  }
+
+  /// The hover of [face] is seen where it stands.
+  Future<void> lights(
+    WidgetTester tester,
+    TestGesture mouse,
+    RenderBox face,
+  ) async {
+    final box = face.localToGlobal(Offset.zero) & face.size;
+    final rest = await shot(tester);
+    await mouse.moveTo(box.center);
+    await frames(tester, 3);
+    final lit = await shot(tester);
+    final inside = box.deflate(2);
+    expect(
+      changedIn(inside, rest, lit),
+      // A number lights about a quarter of its box: its words and its
+      // corners keep the rest.
+      greaterThan(inside.width * inside.height / 6),
+      reason: 'the hover of the face at $box is seen',
+    );
+    await mouse.moveTo(_away);
+    await frames(tester, 30);
+  }
+
+  testWidgets('🎯a pointer going onto each onion skin number leaves its '
+      'dock drawn from its image, and takes none again', (tester) async {
+    final mouse = await pumpPage(tester);
+    final numbers = plates(
+      tester,
+      (key) => key.startsWith('onion-peg-switch-'),
+    );
+    expect(numbers, hasLength(16), reason: 'the numbers are there');
+    await passOver(tester, mouse, numbers);
+  });
+
+  testWidgets('an onion skin number lights where it stands', (tester) async {
+    final mouse = await pumpPage(tester);
+    await lights(
+      tester,
+      mouse,
+      tester.renderObject<RenderBox>(
+        find.byKey(const ValueKey<String>('onion-peg-switch-before-1')),
+      ),
+    );
+  });
+
+  testWidgets('🎯in a panel with a frame, each size preset takes its dock no '
+      'image and lights where it stands — the frame fills nothing over the '
+      'sheet', (tester) async {
+    final mouse = await pumpPage(tester);
+    final tab = find.byKey(const ValueKey<String>('panel-tab-tool-size'));
+    await tester.ensureVisible(tab);
+    await tester.pumpAndSettle();
+    await tester.tap(tab);
+    await tester.pumpAndSettle();
+    await frames(tester, 30);
+    final sizes = plates(
+      tester,
+      (key) =>
+          key.startsWith('tool-size-preset-') &&
+          key != ToolSizePresetPanel.addKey &&
+          key != ToolSizePresetPanel.deleteKey,
+    );
+    expect(sizes.length, greaterThan(4), reason: 'the presets are there');
+    await passOver(tester, mouse, sizes);
+    await lights(tester, mouse, sizes.first);
+  });
+}
