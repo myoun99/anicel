@@ -348,21 +348,25 @@ class _BrushTipPickerBodyState extends State<_BrushTipPickerBody> {
             maxColumns: null,
             itemKey: (index) =>
                 ValueKey<String>('brush-tip-turn-${_picked[index].key}'),
-            itemBuilder: (context, index) {
+            // The whole cell carried: it claims no press of its own
+            // ([_TurnCell]).
+            itemBuilder: (context, index, carry) {
               final turn = _picked[index];
-              return Padding(
-                padding: const EdgeInsets.all(2),
-                child: _TurnCell(
-                  index: index,
-                  tooltip:
-                      widget.tips
-                          .where((tip) => tip.id == turn.mask.id)
-                          .firstOrNull
-                          ?.name ??
-                      turn.mask.id,
-                  selected: turn.mask.id == _managedId,
-                  onTap: () => setState(() => _managedId = turn.mask.id),
-                  mask: turn.mask,
+              return carry(
+                Padding(
+                  padding: const EdgeInsets.all(2),
+                  child: _TurnCell(
+                    index: index,
+                    tooltip:
+                        widget.tips
+                            .where((tip) => tip.id == turn.mask.id)
+                            .firstOrNull
+                            ?.name ??
+                        turn.mask.id,
+                    selected: turn.mask.id == _managedId,
+                    onTap: () => setState(() => _managedId = turn.mask.id),
+                    mask: turn.mask,
+                  ),
                 ),
               );
             },

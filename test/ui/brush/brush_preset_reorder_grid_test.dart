@@ -54,10 +54,10 @@ void main() {
             itemCount: 6,
             cellHeight: cellHeight,
             itemKey: (index) => ValueKey<String>('cell-$index'),
-            itemBuilder: (context, index) => ColoredBox(
+            itemBuilder: (context, index, carry) => carry(ColoredBox(
               color: Colors.blue,
               child: Center(child: Text('$index')),
-            ),
+            )),
           ),
         ),
       ),
@@ -177,10 +177,10 @@ void main() {
                 cellHeight: brushPresetRowHeight,
                 itemKey: (index) => ValueKey<String>('cell-$index'),
                 onReorder: (_, _) {},
-                itemBuilder: (context, index) => ColoredBox(
+                itemBuilder: (context, index, carry) => carry(ColoredBox(
                   color: Colors.blue,
                   child: Center(child: Text('$index')),
-                ),
+                )),
               ),
             ),
           ),
@@ -230,10 +230,10 @@ void main() {
                 itemKey: (index) => ValueKey<String>('cell-$index'),
                 onReorder: (oldIndex, newIndex) =>
                     moves.add((oldIndex!, newIndex)),
-                itemBuilder: (context, index) => ColoredBox(
+                itemBuilder: (context, index, carry) => carry(ColoredBox(
                   color: Colors.blue,
                   child: Center(child: Text('$index')),
-                ),
+                )),
               ),
             ),
           ),
@@ -320,7 +320,7 @@ void main() {
                 itemCount: 4,
                 cellHeight: brushPresetRowHeight,
                 itemKey: (index) => ValueKey<String>('cell-$index'),
-                itemBuilder: (context, index) => Text('$index'),
+                itemBuilder: (context, index, carry) => carry(Text('$index')),
               ),
             ),
           ),
@@ -350,12 +350,12 @@ void main() {
                 cellHeight: brushPresetRowHeight,
                 itemKey: (index) => ValueKey<String>('cell-$index'),
                 onReorder: (_, _) {},
-                itemBuilder: (context, index) => Builder(
+                itemBuilder: (context, index, carry) => carry(Builder(
                   builder: (context) {
                     grounds.add(FaceGround.of(context));
                     return Text('$index');
                   },
-                ),
+                )),
               ),
             ),
           ),
@@ -391,8 +391,10 @@ void main() {
                 onReorder: (_, _) {},
                 onDragStart: (_) => starts += 1,
                 onDragEnd: () => ends += 1,
-                itemBuilder: (context, index) =>
-                    ColoredBox(color: Colors.blue, child: Text('$index')),
+                itemBuilder: (context, index, carry) =>
+                    carry(
+                      ColoredBox(color: Colors.blue, child: Text('$index')),
+                    ),
               ),
             ),
           ),
@@ -444,8 +446,8 @@ void main() {
               itemKey: (index) => ValueKey<String>('cell-$index'),
               onReorder: (_, _) {},
               onDragStart: (_) => onStart(),
-              itemBuilder: (context, index) =>
-                  ColoredBox(color: Colors.blue, child: Text('$index')),
+              itemBuilder: (context, index, carry) =>
+                  carry(ColoredBox(color: Colors.blue, child: Text('$index'))),
             ),
           ),
         ),
@@ -499,8 +501,10 @@ void main() {
                     onReorder: (oldIndex, newIndex) =>
                         moves.add((oldIndex, newIndex)),
                     onDragEnd: () => ends += 1,
-                    itemBuilder: (context, index) =>
-                        ColoredBox(color: Colors.blue, child: Text('$index')),
+                    itemBuilder: (context, index, carry) =>
+                        carry(
+                          ColoredBox(color: Colors.blue, child: Text('$index')),
+                        ),
                   ),
                 ),
                 DragTarget<int>(

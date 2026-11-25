@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart';
@@ -5,13 +6,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/services/brush_preset_file_service.dart';
+import 'package:anicel/src/services/brush_tip_library_service.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/panels/tool_size_preset_panel.dart';
 import 'package:anicel/src/ui/widgets/static_raster.dart';
 import 'package:anicel/src/ui/widgets/still_raster.dart';
 
 import '../../helpers/named_finders.dart';
+import '../../helpers/project_scratch_folder.dart';
 import '../../helpers/rail_group_button.dart';
+import '../../helpers/until_the_brushes_land.dart';
 
 /// Card an-ink-well-repaints-its-material-for-a-hover-it-lays-no-ink-for
 /// (2026-11-25), on the real workspace: a dock's panel stands on a sheet
@@ -219,6 +224,61 @@ void main() {
     );
     expect(palette.length, greaterThan(15), reason: 'the places are there');
     await passOver(tester, mouse, palette);
+  });
+
+  // 🗣️유저 2026-11-25, card a-hover-in-a-capsule-or-a-dock-takes-the-
+  // regions-image-again-Q2: 「투명 판으로 — 선택된 칸만 호버가 숨는다」.
+  testWidgets('🎯a pointer going onto each brush in the library leaves its '
+      'dock drawn from its image, and a brush not held lights where it '
+      'stands', (tester) async {
+    await tester.binding.setSurfaceSize(_size);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    // The built-in brushes, on temp files: under FLUTTER_TEST the library
+    // loads from nothing and is empty.
+    final directory = (await tester.runAsync(
+      () => Directory.systemTemp.createTemp('presets'),
+    ))!;
+    deleteAfterSessionEnds(directory);
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: _capture,
+        child: MaterialApp(
+          home: HomePage(
+            presetFileService: BrushPresetFileService(
+              filePath: '${directory.path}/brush_presets.json',
+            ),
+            tipLibraryService: BrushTipLibraryService(
+              directoryPath: '${directory.path}/tips',
+            ),
+          ),
+        ),
+      ),
+    );
+    await untilTheBrushesLand(tester);
+    await tester.pumpAndSettle();
+    final tab = find.byKey(const ValueKey<String>('panel-tab-brushes'));
+    await tester.ensureVisible(tab);
+    await tester.pumpAndSettle();
+    await tester.tap(tab);
+    await tester.pumpAndSettle();
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: _away);
+    addTearDown(mouse.removePointer);
+    await frames(tester, 60);
+    final brushes = plates(
+      tester,
+      (key) => key.startsWith('brush-preset-chip-'),
+    );
+    expect(brushes.length, greaterThan(1), reason: 'the brushes are there');
+    await passOver(tester, mouse, brushes);
+    final unheld = brushes.where(
+      (face) => switch (face) {
+        RenderDecoratedBox(:final decoration) => decoration is BoxDecoration,
+        _ => false,
+      },
+    );
+    expect(unheld, isNotEmpty, reason: '⛔premise: one is not held');
+    await lights(tester, mouse, unheld.first);
   });
 
   testWidgets('an onion skin number lights where it stands', (tester) async {
