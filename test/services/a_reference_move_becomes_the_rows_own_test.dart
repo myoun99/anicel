@@ -809,6 +809,28 @@ void main() {
       );
     });
 
+    test('a movie\'s use that bakes where it stands still turns no switch '
+        'on — so it shows no other row\'s keys, and a use beside it that '
+        'moves still takes its keys (H86)', () {
+      final standing = paper(
+        laid: laid,
+        pose: fitted,
+        file: '/clip.mp4',
+        transformEnabled: false,
+      );
+      final movingOn = paper(
+        id: 'copy',
+        laid: laid,
+        fx: moving,
+        file: '/clip.mp4',
+      );
+
+      final way = goes([standing, movingOn], othersKeepKeys: true);
+
+      expect([for (final use in way.uses) use.asShown], [true, false]);
+      expect(way.switchOn, isFalse);
+    });
+
     test('🎯① the switch comes on where it shows nothing new on the rows '
         'wearing the head with it; where a row that is no use of the cel '
         'keeps keys of its own the row bakes instead — a position apiece '
