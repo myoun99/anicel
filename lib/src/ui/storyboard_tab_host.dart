@@ -6,7 +6,6 @@ import '../core/identity_memo.dart';
 import '../models/cut_id.dart';
 import '../models/layer.dart' show LayerStackQueries;
 import '../models/layer_id.dart';
-import '../models/layer_kind.dart' show LayerKind;
 import '../models/timeline_row_address.dart';
 import '../models/track.dart';
 import '../models/track_id.dart';
