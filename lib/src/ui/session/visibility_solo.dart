@@ -93,8 +93,7 @@ class VisibilitySolo {
         _project.layers,
         _project.activeCutOrNull,
         activeId,
-        before: (layer) =>
-            snapshot.putIfAbsent(layer.id, () => layer.isVisible),
+        before: _eyeBeforeIn(snapshot),
       ),
     );
   }
@@ -118,7 +117,8 @@ class VisibilitySolo {
       cut.layers,
       cut,
       row,
-      before: (layer) => snapshot[layer.id] ?? layer.isVisible,
+      // A copy, so nothing is written down.
+      before: _eyeBeforeIn({...snapshot}),
     );
     if (flips.isEmpty) {
       return cut;
@@ -133,6 +133,11 @@ class VisibilitySolo {
       ],
     );
   }
+
+  /// A row's eye from before the solo: [snapshot]'s, where it has one;
+  /// else the row's own, which [snapshot] keeps from then on.
+  bool Function(Layer layer) _eyeBeforeIn(Map<LayerId, bool> snapshot) =>
+      (layer) => snapshot.putIfAbsent(layer.id, () => layer.isVisible);
 
   /// The eyes the solo flips standing on [activeId] among [stack], the rows
   /// of [cut]: each row's eye from before the solo as [before] answers it.
