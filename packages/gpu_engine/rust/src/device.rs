@@ -733,13 +733,20 @@ impl Engine {
         let stamps = Some(crate::clock::stamped()).filter(|stamps| adapter.features().contains(*stamps));
         let required_features =
             (adapter.features() & wgpu::Features::BGRA8UNORM_STORAGE) | stamps.unwrap_or_default();
-        let request = adapter.request_device(&wgpu::DeviceDescriptor {
-            label: Some("gpu_engine"),
-            required_features,
-            required_limits,
-            ..Default::default()
+        let asked = adapter.clone();
+        let opened = answered_within(WAIT_LIMIT, move || {
+            pollster::block_on(asked.request_device(&wgpu::DeviceDescriptor {
+                label: Some("gpu_engine"),
+                required_features,
+                required_limits,
+                ..Default::default()
+            }))
         });
-        match pollster::block_on(request) {
+        let opened = match opened {
+            Ok(opened) => opened,
+            Err(why) => return fail(format!("the driver did not open a device: {why}")),
+        };
+        match opened {
             Ok((device, queue)) => {
                 platform::keep_shaders(&device);
                 let thread = EngineThread::start()?;
@@ -1437,6 +1444,36 @@ impl Callers {
 fn polled(device: &wgpu::Device) -> Result<(), String> {
     let polled = device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
     polled.map(|_| ()).map_err(|error| format!("poll: {error}"))
+}
+
+/// What `asked` answers, asked on a thread of its own and waited for till
+/// `limit` — past that, why not, the thread left to end as `asked` does.
+///
+/// 🚨THE DRIVER OPENS A DEVICE WITHIN [`WAIT_LIMIT`] OR THE OPEN FAILS BY
+/// NAME (card the-ui-isolate-still-waits-for-the-gpu-in-places, 관제
+/// 2026-11-25 11:2x: 「같은 한도 · 같은 보고로」) — the wait for the GPU's
+/// law ([`Poll::within`]: 「멈춘 화면보다 이름 있는 실패」, 관제 2026-11-08).
+/// ⚠️The wait is the driver's own call, not the future's: wgpu 30.0.1 opens
+/// the device inside `Adapter::request_device` and hands back a future that
+/// is ready already (backend/wgpu_core.rs, `request_device` — `ready(..)`),
+/// so a `block_on` of it never waits, and a driver that never answers
+/// holds the call itself. ↩️Till 2026-11-25 that call was the opener's,
+/// with no end.
+fn answered_within<T: Send + 'static>(
+    limit: Duration,
+    asked: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, String> {
+    let (answer, answered) = mpsc::sync_channel(1);
+    std::thread::Builder::new()
+        .name("gpu_engine asking".into())
+        .spawn(move || {
+            let _ = answer.send(asked());
+        })
+        .map_err(|error| format!("no thread to ask it on: {error}"))?;
+    answered.recv_timeout(limit).map_err(|error| match error {
+        mpsc::RecvTimeoutError::Timeout => format!("no answer within {limit:?}"),
+        mpsc::RecvTimeoutError::Disconnected => "the call panicked".to_owned(),
+    })
 }
 
 /// A poll under way on the engine's thread for polls ([`Engine::poll`]):
@@ -3418,6 +3455,23 @@ mod tests {
         assert!(let_go_of, "the engine's let-go stood behind a poll under way");
         assert!(polling_still, "the poll was back before the engine was let go of");
         assert_eq!(told.recv_timeout(IN_TIME), Ok(Ok(())));
+    }
+
+    #[test]
+    fn a_call_past_its_limit_is_answered_why_and_one_within_it_by_its_answer() {
+        use std::time::{Duration, Instant};
+        // A call that holds till this test lets it go: a driver's open that
+        // never answers (`answered_within` has why that is the call's own).
+        let (hold, held) = std::sync::mpsc::channel::<()>();
+        let asked = Instant::now();
+        let past = super::answered_within(Duration::from_millis(50), move || held.recv().is_ok());
+        assert_eq!(past, Err("no answer within 50ms".to_owned()));
+        assert!(asked.elapsed() < Duration::from_secs(5), "it waited past its limit");
+        // The thread it was asked on ends as the call does.
+        drop(hold);
+        assert_eq!(super::answered_within(Duration::from_secs(5), || 7), Ok(7));
+        let panicked = super::answered_within(Duration::from_secs(5), || -> u8 { panic!("asked") });
+        assert_eq!(panicked, Err("the call panicked".to_owned()));
     }
 
     #[test]
