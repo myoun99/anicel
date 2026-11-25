@@ -12,6 +12,8 @@ import 'package:anicel/src/ui/timeline/timeline_lane_rows.dart';
 import 'package:anicel/src/ui/timeline/transform_lane_policy.dart'
     show transformGroupHeaderLane;
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
+import 'package:anicel/src/ui/widgets/rail_glyph_button.dart'
+    show RailPlateButton;
 
 import '../../helpers/home_page_probes.dart';
 
@@ -80,6 +82,7 @@ _Read _readUnder<T extends Widget>(WidgetTester tester) {
           AppIconButtonFace(:final onPressed) => onPressed != null,
           CommaButton(:final onPressed) => onPressed != null,
           InkWell(:final onTap) => onTap != null,
+          RailPlateButton(:final onPressed) => onPressed != null,
           _ => null,
         };
         if (takes != null) {

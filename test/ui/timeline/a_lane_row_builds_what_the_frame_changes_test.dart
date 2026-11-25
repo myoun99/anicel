@@ -128,7 +128,7 @@ void main() {
         const ValueKey('timeline-lane-prev-key-a-spin'),
       );
       bool enabled(Finder button) =>
-          tester.widget<InkWell>(button).onTap != null;
+          tester.widget<RailPlateButton>(button).onPressed != null;
       expect(enabled(previous), isFalse, reason: 'no key before frame 1');
 
       await moveTo(tester, cursor, 3);
@@ -306,7 +306,8 @@ void main() {
           .descendant(of: value, matching: find.text(text))
           .evaluate()
           .isNotEmpty;
-      bool goesBack() => tester.widget<InkWell>(previous).onTap != null;
+      bool goesBack() =>
+          tester.widget<RailPlateButton>(previous).onPressed != null;
       final playing = aRun();
       final cursor = await pumpRow(tester, lane, at: 1, playing: playing);
 
@@ -489,17 +490,17 @@ void main() {
     final next = find.byKey(
       const ValueKey('timeline-lane-next-key-a-spin'),
     );
-    expect(tester.widget<InkWell>(next).onTap, isNotNull);
+    expect(tester.widget<RailPlateButton>(next).onPressed, isNotNull);
     walked.value = 6;
     await tester.pump();
     expect(
-      tester.widget<InkWell>(next).onTap,
+      tester.widget<RailPlateButton>(next).onPressed,
       isNotNull,
       reason: 'the walk\'s 30, past the lane\'s last key',
     );
     walked.value = 30;
     await tester.pump();
-    expect(tester.widget<InkWell>(next).onTap, isNull);
+    expect(tester.widget<RailPlateButton>(next).onPressed, isNull);
   });
 }
 
