@@ -194,6 +194,7 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 13] = [
             "gpu_engine_selection_masks_bytes",
             "gpu_engine_readout_bytes",
             "gpu_engine_selection_runs_read",
+            "gpu_engine_flood_read",
             "gpu_engine_run_contours_read",
             "gpu_engine_pool_bytes",
             "gpu_engine_pool_ahead_bytes",
