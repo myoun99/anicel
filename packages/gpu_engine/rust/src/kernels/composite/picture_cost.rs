@@ -246,6 +246,7 @@ fn what_a_picture_made_at_the_canvas_costs() {
         made("five, the BG posed, by 512", scene(&one_posed), A_WALK),
         cut("cut 346 as planned, by 512", cut_346((-471.0, -529.0))),
         cut("cut 346, BG by a part px", cut_346((-458.9, -520.6))),
+        Scene { a_walk: usize::MAX, ..cut("cut 346 as planned, one walk", cut_346((-471.0, -529.0))) },
     ];
     // Where a picture's tiles go: a pictures' page of [`A_WALK`] slots
     // after another, made once — as many as the widest world takes.
