@@ -341,6 +341,10 @@ void main() {
         // tile lets go of the tile it landed on once its copy is here, and
         // only the collector can say it did.
         'test/native/a_landed_tile_lets_go_of_the_tile_under_it_test.dart',
+        // a-test-file-of-two-engines-a-test-grows-past-the-8-gb-cut (11-25):
+        // a tile collected after its ledger was freed lets go of nothing,
+        // and only the collector brings its finalizer.
+        'test/native/an_engine_let_go_closes_once_its_ledger_is_through_test.dart',
         // a-lifted-row-painter-holds-a-reclaimed-hole (11-12): a lifted row's
         // painter lets go of the hole a memory warning took, and the picture
         // cannot say so — it draws the same pixels either way.

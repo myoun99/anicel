@@ -1,5 +1,4 @@
 import 'dart:ffi';
-import 'dart:io';
 
 import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart';
@@ -60,18 +59,10 @@ void main() {
     expect(isTheAppsEngine(gone), isFalse);
   });
 
-  // ⛔What a closed engine answers is not this test's to ask: its memory is
-  // given back. The tiles and stamps of the engine let go still read
-  // through it (the ledger's and the stamps' pins below).
-  test('the engine let go is not closed', () {
-    final source = File(
-      'lib/src/native/app_gpu_engine.dart',
-    ).readAsStringSync();
-    final from = source.indexOf('void letTheGoneAppGpuEngineGo() {');
-    final body = source.substring(from, source.indexOf('\n}', from));
-    expect(from, isNonNegative);
-    expect(body, isNot(contains('close')));
-  });
+  // ↩️A pin here held the engine let go was not closed (3b204f88d, its
+  // tiles and stamps read through it still): it is closed once its ledger
+  // is through, and what asks of it after is refused by name —
+  // an_engine_let_go_closes_once_its_ledger_is_through_test.dart.
 
   test('no engine is said to be open from the letting go till the next is '
       'opened', () async {

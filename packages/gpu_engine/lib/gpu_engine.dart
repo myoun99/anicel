@@ -232,7 +232,7 @@ abstract interface class _OfAnEngine {
 /// One wgpu device on the adapter Flutter draws with.
 class GpuEngine {
   GpuEngine._(Pointer<rust.Engine> engine, this.adapterLuid)
-    : _given = _Held(engine, 'an engine');
+    : _given = _Held(engine, 'an engine', freedSays: ': $_aGoneDevice');
 
   /// Opens on Flutter's own adapter, so what the engine writes lives on
   /// the GPU that shows it: on Windows the one Flutter names by LUID;
@@ -291,7 +291,10 @@ class GpuEngine {
   /// told answer on its way — is refused by name, and reads no freed
   /// memory (card a-test-file-of-two-engines-a-test-grows-past-the-8-gb-cut:
   /// the app closes the engine it let go once its ledger is through,
-  /// `letTheGoneAppGpuEngineGo`).
+  /// `letTheGoneAppGpuEngineGo`). Refused as a gone device's job is
+  /// ([GpuRefused.ofAGoneDevice]): its device is let go, and a job of it
+  /// that ends after the app stands on another is told of no more (board
+  /// a-late-refusal-of-a-let-go-engine-shows-the-restart-window).
   Pointer<rust.Engine> get _engine => _given.ofIt;
   final _Held<rust.Engine> _given;
 
@@ -473,7 +476,11 @@ class GpuEngine {
 
   /// Why the device went, as far as anything says ([GpuDeviceWent]) —
   /// unsaid while it is there.
-  GpuDeviceWent get wentBy => GpuDeviceWent.of(rust.engineWentBy(_engine));
+  /// Closed, why it went as it was closed ([close]).
+  GpuDeviceWent get wentBy =>
+      _wentAsClosed ?? GpuDeviceWent.of(rust.engineWentBy(_engine));
+
+  GpuDeviceWent? _wentAsClosed;
 
   /// What this engine submitted that the GPU has not said it finished, the
   /// oldest first, after the newest it has — a line each:
@@ -787,6 +794,7 @@ class GpuEngine {
     if (fill != null) {
       rust.fillFree(fill);
     }
+    _wentAsClosed = wentBy;
     rust.engineClose(_given.letGo());
   }
 }
@@ -1368,12 +1376,21 @@ class GpuPool implements _OfAnEngine {
 /// had ended a process (card a-pool-release-aborts-on-an-empty-book). The
 /// pool's law till then, the screen's with it ([GpuPool], [GpuScreen]).
 final class _Held<T extends NativeType> {
-  _Held(Pointer<T> pointer, this._what, {void Function()? Function()? asked})
-    : _live = pointer,
-      _asked = asked;
+  _Held(
+    Pointer<T> pointer,
+    this._what, {
+    void Function()? Function()? asked,
+    String freedSays = '',
+  }) : _live = pointer,
+       _asked = asked,
+       _freedSays = freedSays;
 
   /// What it is, as a refusal names it.
   final String _what;
+
+  /// What a refusal of it freed says besides — an engine's, that its
+  /// device is gone ([GpuRefused.ofAGoneDevice]).
+  final String _freedSays;
 
   /// The holder's test seam, told of each ask that reaches the engine — how
   /// a test tells an ask refused from one that went through.
@@ -1389,7 +1406,7 @@ final class _Held<T extends NativeType> {
   Pointer<T> get ofIt {
     final live = _live;
     if (live == null) {
-      throw GpuRefused('$_what was asked after it was freed');
+      throw GpuRefused('$_what was asked after it was freed$_freedSays');
     }
     _asked?.call()?.call();
     return live;
