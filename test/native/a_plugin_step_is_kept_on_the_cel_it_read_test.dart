@@ -357,6 +357,40 @@ void main() {
       expect(made, whole);
     });
 
+    test('a write after the pen came back to a cel its step was kept on — '
+        'an undo — runs since that cel', () async {
+      final (:runner, :effect) = wearing('blur', blur, [3], 'blur');
+      final last = celOf(first);
+      await aRowLaidOnTheEngine(composite, letters, last, [effect]);
+      final undone = celOf({...first, TileCoord(x: 2, y: 1): tileOf(40)});
+      await aRowLaidOnTheEngine(composite, letters, undone, [effect]);
+      await aRowLaidOnTheEngine(composite, letters, last, [effect]);
+      expect(runner.told, hasLength(2), reason: '⛔premise: back, not run');
+
+      final written = {...first, TileCoord(x: 1, y: 0): tileOf(41)};
+      final made = await aRowLaidOnTheEngine(
+        composite,
+        letters,
+        celOf(written),
+        [effect],
+      );
+
+      expect(
+        runner.told.last,
+        (changed: (firstX: 1, lastX: 1, firstY: 0, lastY: 0), far: 3),
+        reason: 'what changed since the cel it came back to alone',
+      );
+      expect(last.tiles, first, reason: '⛔premise: the last is held');
+      final (runner: _, effect: anew) = wearing('blur', blur, [3], 'anew');
+      final whole = await aRowLaidOnTheEngine(
+        composite,
+        letters,
+        celOf(written),
+        [anew],
+      );
+      expect(made, whole);
+    });
+
     test('a write that changes no tile takes what the last made: its '
         'plug-in is not run', () async {
       final (:runner, :effect) = wearing('invert', invert, [], 'invert');

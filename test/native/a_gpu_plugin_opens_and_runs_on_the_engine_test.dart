@@ -513,14 +513,14 @@ void main() {
       expect(reach(), 0);
     });
 
-    test('🚨a frame that asks for a plugin is answered at once: its build is '
-        'opened off this isolate, which compiles nothing of it', () async {
-      // 🗣️관제 2026-11-12 22:25 (an-endless-plugin-stalls-the-app ④): the
-      // app's route, not a test's that compiles here.
+    /// [description]'s invert installed, then loaded as the app loads it:
+    /// its build opened off this isolate, which compiles nothing of it.
+    Future<InstalledFxPlugins> loadedAsTheAppLoads(
+      FxPluginDescription description,
+    ) async {
       AppKernels.debugCompileHere = false;
       addTearDown(() => AppKernels.debugCompileHere = true);
       final library = FxPluginLibraryService(directoryPath: '${room.path}/fx');
-      final description = fxPluginDescriptionOf('a.invert');
       final installing = InstalledFxPlugins(service: library);
       await installing.install(
         fxPluginFileOf(description, source: fxPluginFixture('invert')),
@@ -530,6 +530,15 @@ void main() {
       final plugins = InstalledFxPlugins(service: library);
       addTearDown(plugins.dispose);
       await plugins.load();
+      return plugins;
+    }
+
+    test('🚨a frame that asks for a plugin is answered at once: its build is '
+        'opened off this isolate, which compiles nothing of it', () async {
+      // 🗣️관제 2026-11-12 22:25 (an-endless-plugin-stalls-the-app ④): the
+      // app's route, not a test's that compiles here.
+      final description = fxPluginDescriptionOf('a.invert');
+      final plugins = await loadedAsTheAppLoads(description);
 
       final compiledHere = debugKernelsCompiledHere;
       final runner = plugins.runnerFor(description)!;
@@ -549,6 +558,27 @@ void main() {
       );
       expect(debugKernelsCompiledHere, compiledHere);
       expect(await firstPixel(runner), inverted(0));
+    });
+
+    test("on the app's route, what changed since a run before it reaches its "
+        'build', () async {
+      final description = fxPluginDescriptionOf('a.invert');
+      final runner = (await loadedAsTheAppLoads(description)).runnerFor(
+        description,
+      )!;
+      final toCome = runner.toCome;
+      expect(toCome, isNotNull, reason: "⛔premise: the app's route");
+      await toCome;
+
+      final made = (await runner.render(
+        input: spreadInput(),
+        values: Float64List(0),
+        moment: moment,
+        since: (changed: (firstX: 5, lastX: 6, firstY: 0, lastY: 0), far: 300),
+      ))!;
+
+      expect(made.tiles, isEmpty, reason: 'nothing changed under its tiles');
+      expect(made.far, 300, reason: 'the far it was told');
     });
   });
 }
