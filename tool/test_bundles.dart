@@ -49,14 +49,16 @@ String bundleConfigSource(String toRoot) =>
 const Map<String, String> kRunsAlone = {
   'test/services/media/a_closed_movie_leaves_nothing_behind_test.dart':
       'it weighs the whole process\'s heap across two hundred opens, and a '
-      'GPU engine a file ahead of it opened moves that heap as it works — '
-      'the engine is never closed, by law (census 11-21 reversed: red 10/10 '
-      'in a bundle; read by 저장 11-22, card '
-      'bundled-files-find-stores-left-behind: 36,189 B behind a bundle that '
-      'only opened the engine, 16,392 B behind a tile test, the bar 16,384; '
-      'and with the engine lost and let go as each file starts, 22,229 B '
-      'behind a_draw_names_what_it_writes_till_its_frame_settles — '
-      '보드/인프라 11-25); '
+      'file ahead of it that compiles a kernel or makes a surface on the '
+      'GPU engine moves that heap 17–39 KB, the bar 16,384 B — an engine '
+      'merely opened does not, closed, left open or let go (보드/인프라 '
+      '11-25, card bundled-files-run-the-gpu-device-out, the two files '
+      'bundled alone: a grid lay compiled and freed 26 · 29 KB, a shown '
+      'surface filled and freed 32 · 39 KB, '
+      'a_draw_names_what_it_writes_till_its_frame_settles 19 · 33 KB; an '
+      'engine opened with a tile, closed or not, or the app\'s let go, '
+      'green 6/6; census 11-21 reversed: red 10/10 in a bundle; read by '
+      '저장 11-22, card bundled-files-find-stores-left-behind); '
       'green alone.',
 };
 
