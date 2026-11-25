@@ -129,4 +129,44 @@ void main() {
       findsNothing,
     );
   });
+
+  testWidgets('🎯a picture that does not decode says why it could not be '
+      'read — not a guess that it is damaged or locked (H72-R3)', (
+    tester,
+  ) async {
+    final png = File('${temp.path}/broken.png')
+      ..writeAsBytesSync(List<int>.generate(64, (i) => 255 - i));
+    await openOn(tester, [
+      FolderGrant.granted(path: png.path, kind: GrantKind.file),
+    ]);
+
+    await tester.tap(find.byKey(const ValueKey<String>('import-run-button')));
+    await pumpPastTheWaitWindow(tester);
+    await tester.pumpAndSettle();
+
+    final notice = await openImportWarnings(tester);
+    final read = ImportWarning.fileUnreadable(
+      'broken',
+      '',
+    ).partsFor(AppText.language);
+    expect(
+      find.descendant(
+        of: notice,
+        matching: find.textContaining(read.says.split('—').first.trim()),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: notice,
+        matching: find.textContaining(
+          partsOf(
+            AppText.strings.imCouldNotImport('broken'),
+            about: 'broken',
+          ).says,
+        ),
+      ),
+      findsNothing,
+    );
+  });
 }

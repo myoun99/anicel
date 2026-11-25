@@ -2145,8 +2145,10 @@ class _ImportDialogState extends State<ImportDialog> {
               tally,
               fileReport,
             );
-    } on Object {
-      _warnOf(tally, path, AppText.strings.imCorrupt);
+    } on Object catch (error) {
+      // H72-R3: what kept it, said. ↩️It said 「can't be opened — damaged or
+      // locked with a password」 of whatever threw, a guess about the file.
+      tally.warnAll([ImportWarning.fileUnreadable(_shownName(path), '$error')]);
       return;
     } finally {
       _step.value = '';

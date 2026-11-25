@@ -1928,8 +1928,6 @@ enum AppStrings {
       _s('imLacksPictureTemplate')
           .replaceAll('{name}', name)
           .replaceAll('{number}', '$number');
-  String imCorrupt(String name) =>
-      _s('imCorruptTemplate').replaceAll('{name}', name);
   String imPagesFailed(String name, int count) => _s(
     'imPagesFailedTemplate',
   ).replaceAll('{name}', name).replaceAll('{n}', '$count');
@@ -3508,8 +3506,6 @@ enum AppStrings {
     'imCutFolderUnreadable': 'Could not read that folder.',
     'imUnreadableTemplate': '{name}: could not read the file.',
     'imLacksPictureTemplate': '{name}: the file has no picture {number}.',
-    'imCorruptTemplate':
-        '{name}: could not be opened — corrupt or password-locked.',
     'imPagesFailedTemplate':
         '{name}: {n} page(s) failed to render — their cels stay empty.',
     'imFramesFailedTemplate':
@@ -5357,8 +5353,6 @@ enum AppStrings {
     'imCutFolderUnreadable': 'そのフォルダーを読めませんでした。',
     'imUnreadableTemplate': '{name}: ファイルを読めませんでした。',
     'imLacksPictureTemplate': '{name}: このファイルには{number}番目の画像がありません。',
-    'imCorruptTemplate':
-        '{name}: 開けませんでした — 破損しているか、パスワードで保護されています。',
     'imPagesFailedTemplate':
         '{name}: {n}ページを描画できませんでした — そのセルは空のままです。',
     'imFramesFailedTemplate':
@@ -7342,7 +7336,6 @@ enum AppStrings {
     'imCutFolderUnreadable': '그 폴더를 읽지 못했습니다.',
     'imUnreadableTemplate': '{name}: 파일을 읽지 못했습니다.',
     'imLacksPictureTemplate': '{name}: 이 파일에는 {number}번째 그림이 없습니다.',
-    'imCorruptTemplate': '{name}: 열 수 없습니다 — 손상됐거나 암호로 잠겨 있습니다.',
     'imPagesFailedTemplate': '{name}: {n}쪽을 그리지 못했습니다 — 그 셀은 비어 있습니다.',
     'imFramesFailedTemplate':
         '{name}: {n}프레임을 디코드하지 못했습니다 — 그 셀은 비어 있습니다.',
@@ -9471,8 +9464,6 @@ enum AppStrings {
     'imCutFolderUnreadable': 'Impossible de lire ce dossier.',
     'imUnreadableTemplate': '{name} : impossible de lire le fichier.',
     'imLacksPictureTemplate': '{name} : le fichier n’a pas d’image n° {number}.',
-    'imCorruptTemplate':
-        '{name} : impossible à ouvrir — fichier corrompu ou protégé par mot de passe.',
     'imPagesFailedTemplate':
         '{name} : {n} page(s) non rendue(s) — elles restent vides.',
     'imFramesFailedTemplate':
@@ -11407,7 +11398,6 @@ enum AppStrings {
     'imCutFolderUnreadable': '无法读取该文件夹。',
     'imUnreadableTemplate': '{name}：无法读取文件。',
     'imLacksPictureTemplate': '{name}：该文件没有第 {number} 张图片。',
-    'imCorruptTemplate': '{name}：无法打开 — 文件已损坏或受密码保护。',
     'imPagesFailedTemplate': '{name}：{n} 页渲染失败 — 这些页保持空白。',
     'imFramesFailedTemplate': '{name}：{n} 帧解码失败 — 这些格保持空白。',
     'imNoPdfRendererTemplate': '{name}：此版本没有 PDF 渲染器。',

@@ -2023,8 +2023,18 @@ void main() {
       Finder inNotice(String text) =>
           find.descendant(of: notice, matching: find.text(text));
       expect(inNotice(AppText.strings.imLeftBehind), findsOneWidget);
+      // H72-R3: the reason is what kept them from being read — the same
+      // for both, so said once.
       expect(
-        inNotice('Could not be imported. (2)'),
+        find.descendant(
+          of: notice,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Text &&
+                (widget.data ?? '').startsWith('Could not read the file — ') &&
+                (widget.data ?? '').endsWith(' (2)'),
+          ),
+        ),
         findsOneWidget,
         reason: 'the reason said once, not once a file',
       );
@@ -2245,7 +2255,7 @@ void main() {
     });
 
     testWidgets('F-370-Q1: a file its door could not open is named under '
-        'corrupt or locked', (tester) async {
+        'what kept it from opening (H72-R3)', (tester) async {
       addTearDown(PdfRenderService.debugResetForTests);
       // A PDF that will not open — locked, say: its renderer throws.
       PdfRenderService.debugOpenerOverride = (_) async =>
@@ -2264,8 +2274,12 @@ void main() {
       Finder inNotice(String text) =>
           find.descendant(of: notice, matching: find.text(text));
 
+      // ↩️It said 「corrupt or password-locked」 of whatever threw.
       expect(
-        inNotice('Could not be opened — corrupt or password-locked. (1)'),
+        inNotice(
+          'Could not read the file — FormatException: a password is needed '
+          '(1)',
+        ),
         findsOneWidget,
       );
       expect(inNotice('locked.pdf'), findsOneWidget);

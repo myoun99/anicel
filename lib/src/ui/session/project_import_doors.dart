@@ -243,7 +243,10 @@ class ProjectImportDoors {
   /// stamps nothing and registers nothing ([placementRegisters]). A NEW cut is
   /// made at the file's own size. One undo step; the baked cels display
   /// through the ordinary store paths. Returns false when nothing imported
-  /// — including when the row a drop aimed at ([spot]) takes no frames.
+  /// — including when the row a drop aimed at ([spot]) takes no frames. A
+  /// file that could not be READ throws what kept it, as the PSD expand
+  /// does ([importPsdExpanded]): ↩️it answered false too, and the window
+  /// said only that it could not import it (H72-R3, 2026-11-25).
   Future<bool> importImageFile({
     required String path,
     required ImportDestination destination,
@@ -278,18 +281,12 @@ class ProjectImportDoors {
     if (gate == null) {
       return false;
     }
-    final Uint8List bytes;
-    try {
-      bytes = await readHeldMediaBytes(_holdBytes, path, onRead: onReading);
-    } on Object {
-      return false;
-    }
-    final List<DecodedImageFrame> allFrames;
-    try {
-      allFrames = await decodeImageFrames(bytes);
-    } on Object {
-      return false;
-    }
+    final bytes = await readHeldMediaBytes(
+      _holdBytes,
+      path,
+      onRead: onReading,
+    );
+    final allFrames = await decodeImageFrames(bytes);
     if (allFrames.isEmpty) {
       return false;
     }

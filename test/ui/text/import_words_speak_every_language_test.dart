@@ -204,7 +204,6 @@ void main() {
     // ★A NEW SENTENCE THE WINDOW SAYS OF A FILE ADDS ITSELF HERE.
     final ofAFile = <String, String Function(AppStrings, String)>{
       'imUnreadable': (s, name) => s.imUnreadable(name),
-      'imCorrupt': (s, name) => s.imCorrupt(name),
       'imPagesFailed': (s, name) => s.imPagesFailed(name, 2),
       'imFramesFailed': (s, name) => s.imFramesFailed(name, 2),
       'imNoPdfRenderer': (s, name) => s.imNoPdfRenderer(name),
