@@ -1089,6 +1089,26 @@ fn chains_run_alone_read_as_a_compose_reads_and_make_no_picture() {
     }
 }
 
+// A plan run for its chains alone is checked as a walk of it is: one that
+// names a chain it has not is refused by why, and nothing is run of it.
+#[test]
+fn chains_run_alone_of_a_plan_that_names_no_such_chain_are_refused_by_why() {
+    let (engine, composite) = (rig().engine, &rig().composite);
+    let pool = Pool::new(engine, u64::MAX).expect("pool");
+    let extent = [0, 0, TILE as i32, TILE as i32];
+    // SAFETY: the engine is live, each array holds what its call reads, and
+    // the plan is let go of once.
+    unsafe {
+        let plan = gpu_engine_plan_new(engine);
+        gpu_engine_plan_set(plan, 0, 0, 1, 1, [NO_TILE].as_ptr());
+        gpu_engine_plan_row(plan, 0, -1, -1, 3, IDENTITY.as_ptr(), 1.0, BLEND, TILE, TILE, 65535, NORMAL);
+        gpu_engine_composite_run_chains(composite, engine, &pool, plan, extent.as_ptr());
+        let refused = done_here(engine).expect_err("refused");
+        assert!(refused.contains("step 0 runs effect chain 3 of 0"), "{refused}");
+        gpu_engine_plan_free(plan);
+    }
+}
+
 // A screen no body comes to after a rest weighs its picture as it lies
 // all the same (F-610): of two composed of the same, the one that made
 // the tiles tells what the pool keeps made for them once the rest's folds
