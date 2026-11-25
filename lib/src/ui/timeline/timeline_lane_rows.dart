@@ -25,7 +25,7 @@ import '../../models/lane_key_walk.dart' show keysAbout;
 import '../../models/layer.dart';
 import '../../models/timeline_frame_range.dart' show TimelineLaneSelection;
 import '../../models/timeline_row_address.dart';
-import '../theme/app_theme.dart' show AppColors, AppCursors, AppShapes;
+import '../theme/app_theme.dart' show AppColors, AppShapes;
 import 'layer_label_controls.dart'
     show
         LayerSectionBandCell,
