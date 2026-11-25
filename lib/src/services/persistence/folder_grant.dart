@@ -467,6 +467,22 @@ abstract final class FolderPicker {
   static bool coordinatorForPlatform(String operatingSystem) =>
       operatingSystem == 'ios' || operatingSystem == 'macos';
 
+  /// Whether what a window answers is the ONE file the app may write — the
+  /// same name with a suffix being a file it was never handed: Apple's
+  /// sandbox grants the URL the window answered, and no other (cf28c8677).
+  ///
+  /// 🚨A DIFFERENT QUESTION from [grantsAreScoped]: Android takes scoped
+  /// grants too, but a path its save window answers (All-Files access) is
+  /// the app's to rename — which H73 (유저 2026-11-24, the Galaxy Tab) needs.
+  /// And from [hasFileCoordinator], which names the same two platforms for
+  /// a reason of its own. ↩️It was read off the answer's bookmark, which an
+  /// Apple answer can lack (its bookmark failed, or a placed output's).
+  static bool get picksAreSandboxed => sandboxedForPlatform(_operatingSystem);
+
+  @visibleForTesting
+  static bool sandboxedForPlatform(String operatingSystem) =>
+      operatingSystem == 'ios' || operatingSystem == 'macos';
+
   /// Whether [operatingSystem] has a SAVE WINDOW THAT ANSWERS WITH A PATH
   /// and makes nothing — which is what lets a file be asked its place
   /// before it exists ([pickSaveDestination]). The desktops have one, macOS

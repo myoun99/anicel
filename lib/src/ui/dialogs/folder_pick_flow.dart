@@ -703,7 +703,7 @@ Future<bool> _wouldPickAgain(BuildContext context, {Object? failed}) async {
 /// ⚠️Where the pick is a GRANT (macOS's sandbox) the answer is taken as it
 /// stands, bare name and all: the path the window answered is the one path
 /// the app may write, and the same name with a suffix is a file it was
-/// never handed ([FolderPicker.aSaveWindowAnswersAPathOn]).
+/// never handed ([FolderPicker.picksAreSandboxed]).
 ///
 /// ⛔THE ONE DOOR TO THE SAVE WINDOW. ↩️There was a barer one beside it
 /// (`pickSaveDestinationForUser`: the pick, said out loud, and no more),
@@ -737,7 +737,7 @@ Future<FolderGrant?> pickSaveFileForUser(
   if (picked == null || !context.mounted) {
     return null;
   }
-  final suffixed = FolderPicker.grantsAreScoped
+  final suffixed = FolderPicker.picksAreSandboxed
       ? null
       : _withItsSuffix(picked, suggestedName);
   if (suffixed == null) {
@@ -762,10 +762,10 @@ Future<FolderGrant?> pickSaveFileForUser(
 /// 전플랫폼 통일식으로 해결」 — Android's save window makes the document
 /// under the name typed, extension or not; the app names it, not the OS.
 ///
-/// ⚠️What a GRANT placed (a bookmark — iOS's, macOS's) stands as it is, as
-/// [pickSaveFileForUser] takes one: it is the one file the app was handed.
-/// A taken name the user does not replace leaves the file under the name
-/// typed — what stood there is not written over.
+/// ⚠️What a GRANT placed ([FolderPicker.picksAreSandboxed]) stands as it
+/// is, as [pickSaveFileForUser] takes one: it is the one file the app was
+/// handed. A taken name the user does not replace leaves the file under the
+/// name typed — what stood there is not written over.
 Future<FolderGrant> _placedWithItsSuffix(
   BuildContext context,
   FolderGrant placed,
@@ -780,7 +780,7 @@ Future<FolderGrant> _placedWithItsSuffix(
     return renamed == null ? placed : FolderGrant.providerDocument(renamed);
   }
   final path = placed.path;
-  final suffixed = path == null || placed.bookmark != null
+  final suffixed = path == null || FolderPicker.picksAreSandboxed
       ? null
       : _withItsSuffix(path, suggestedName);
   if (suffixed == null || !await _mayTake(context, suffixed)) {

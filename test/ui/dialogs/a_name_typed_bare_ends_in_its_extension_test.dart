@@ -30,6 +30,7 @@ void main() {
   });
 
   tearDown(() {
+    FolderPicker.debugOperatingSystem = null;
     ProviderDocuments.debugReset();
     deleteTempQuietly(temp);
   });
@@ -79,7 +80,8 @@ void main() {
   }
 
   testWidgets('🚨a file placed under a name typed bare is renamed to end in '
-      'its extension', (tester) async {
+      'its extension (Android, with All-Files access)', (tester) async {
+    FolderPicker.debugOperatingSystem = 'android';
     final bare = '${temp.path}/frame';
 
     final saved = await savedAs(
@@ -126,17 +128,35 @@ void main() {
     expect(renamed, isEmpty);
   });
 
-  testWidgets('what a grant placed stands as it is — the one file the app '
-      'was handed (iOS)', (tester) async {
+  testWidgets('what a sandbox grant placed stands as it is — the one file '
+      'the app was handed, bookmark or none (iOS, macOS)', (tester) async {
     final bare = '${temp.path}/frame';
+    for (final os in const ['ios', 'macos']) {
+      FolderPicker.debugOperatingSystem = os;
+      for (final bookmark in const ['b', null]) {
+        final saved = await savedAs(
+          tester,
+          FolderGrant.granted(
+            path: bare,
+            bookmark: bookmark,
+            kind: GrantKind.file,
+          ),
+        );
 
-    final saved = await savedAs(
-      tester,
-      FolderGrant.granted(path: bare, bookmark: 'b', kind: GrantKind.file),
-    );
+        expect(saved?.path, bare, reason: '$os, bookmark $bookmark');
+        expect(File(bare).existsSync(), isTrue, reason: os);
+      }
+    }
+  });
 
-    expect(saved?.path, bare);
-    expect(File(bare).existsSync(), isTrue);
+  test("the sandbox is Apple's: Android's scoped grants are not one", () {
+    for (final os in const ['ios', 'macos']) {
+      expect(FolderPicker.sandboxedForPlatform(os), isTrue, reason: os);
+    }
+    for (final os in const ['android', 'windows', 'linux']) {
+      expect(FolderPicker.sandboxedForPlatform(os), isFalse, reason: os);
+    }
+    expect(FolderPicker.scopedForPlatform('android'), isTrue);
   });
 
   testWidgets('🚨a taken name is asked about, and kept when the user says '
