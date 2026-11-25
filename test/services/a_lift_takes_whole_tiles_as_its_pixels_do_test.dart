@@ -139,6 +139,16 @@ void main() {
     'a marquee across a tile edge': rect(100, 20, 160, 40),
     'a marquee over the tile whose ink it cuts': rect(30, 30, 300, 300),
     'a marquee through the small ink': rect(290, 290, 320, 320),
+    // Its box holds every ink; its curve leaves the corners of the box out.
+    'an ellipse whose box holds the ink, its curve cutting it':
+        CanvasSelectionRegion.shape(
+          CanvasSelectionShape.ellipse(
+            left: -140,
+            top: -140,
+            right: 360,
+            bottom: 360,
+          ),
+        ),
   };
   const softnesses = [
     SelectionMaskOptions.none,

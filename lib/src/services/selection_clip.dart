@@ -103,7 +103,7 @@ sealed class SelectionClip {
       width: pixels.rightExclusive - pixels.left,
       height: pixels.bottomExclusive - pixels.top,
     );
-    return anyByte ? !_holdsAZero(mask) : _allFull(mask);
+    return _everyByteAtLeast(mask, anyByte ? 1 : 255);
   }
 
   /// Whether [maskFor] answers with nothing asked of the GPU — what the
@@ -262,52 +262,27 @@ final class _ReadClip extends SelectionClip {
   }
 }
 
-/// Whether any byte of [bytes] is 0 — four at a time where it can
-/// ([SelectionClip.takesWhole] reads a whole tile's window of a mask).
-bool _holdsAZero(Uint8List bytes) {
+/// Whether every byte of [bytes] is at least [least] — 1 or 255 —, four at
+/// a time where it can ([SelectionClip.takesWhole] reads a whole tile's
+/// window of a mask).
+bool _everyByteAtLeast(Uint8List bytes, int least) {
+  assert(least == 1 || least == 255, 'a word is told only of these two');
+  // No zero byte among the four: the classic test, with no carry out.
+  bool fourAtLeast(int word) => least == 255
+      ? word == 0xFFFFFFFF
+      : (word - 0x01010101) & ~word & 0x80808080 == 0;
   final words = bytes.lengthInBytes ~/ 4;
+  var at = 0;
   if (bytes.offsetInBytes % 4 == 0) {
-    final view = bytes.buffer.asUint32List(bytes.offsetInBytes, words);
-    for (final word in view) {
-      // A zero byte among the four: the classic test, with no carry out.
-      if ((word - 0x01010101) & ~word & 0x80808080 != 0) {
-        return true;
-      }
-    }
-  } else {
-    for (var at = 0; at < words * 4; at += 1) {
-      if (bytes[at] == 0) {
-        return true;
-      }
-    }
-  }
-  for (var at = words * 4; at < bytes.length; at += 1) {
-    if (bytes[at] == 0) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/// Whether every byte of [bytes] is 255, four at a time where it can.
-bool _allFull(Uint8List bytes) {
-  final words = bytes.lengthInBytes ~/ 4;
-  if (bytes.offsetInBytes % 4 == 0) {
-    final view = bytes.buffer.asUint32List(bytes.offsetInBytes, words);
-    for (final word in view) {
-      if (word != 0xFFFFFFFF) {
+    for (final word in bytes.buffer.asUint32List(bytes.offsetInBytes, words)) {
+      if (!fourAtLeast(word)) {
         return false;
       }
     }
-  } else {
-    for (var at = 0; at < words * 4; at += 1) {
-      if (bytes[at] != 255) {
-        return false;
-      }
-    }
+    at = words * 4;
   }
-  for (var at = words * 4; at < bytes.length; at += 1) {
-    if (bytes[at] != 255) {
+  for (; at < bytes.length; at += 1) {
+    if (bytes[at] < least) {
       return false;
     }
   }
