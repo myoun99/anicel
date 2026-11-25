@@ -20,6 +20,7 @@ import 'package:anicel/src/ui/canvas/float_warp.dart'
     show debugLastResampledFloat;
 import 'package:anicel/src/ui/canvas/selection_float_overlay.dart';
 
+import '../../helpers/ants_told_here.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/wait_window.dart' show windowBehind;
 
@@ -89,6 +90,7 @@ void main() {
     final confirmed = <List<BrushDab>>[];
     final carries = <StampCarry?>[];
     final reverted = <int>[];
+    final antsTold = antsToldHere();
     // The cel the layer stands on: one whose rows hold A and B, then — once
     // walked — one with nothing under the outline.
     var frame = 'frame';
@@ -137,6 +139,7 @@ void main() {
                   carries.add(carry);
                 },
                 onLiftReverted: reverted.add,
+                antsTold: antsTold,
               ),
             ),
           ),

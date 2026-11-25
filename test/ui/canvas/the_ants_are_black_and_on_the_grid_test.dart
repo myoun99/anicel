@@ -60,19 +60,26 @@ void main() {
     return bytes!;
   }
 
-  SelectionAntsPainter antsFor(
+  /// The ants of [region] as the frame after its runs are told draws them
+  /// (`AntsOnceTold`) — told at once: time stands still here.
+  Future<SelectionAntsPainter> antsFor(
     CanvasSelectionRegion? region, {
     Offset screenOffset = Offset.zero,
     double turn = 0,
-  }) =>
-      SelectionAntsPainter(
-        repaint: AlwaysStoppedAnimation<double>(turn),
-        viewport: CanvasViewport(zoom: zoom),
-        committedRegion: region,
-        screenOffset: screenOffset,
-        marqueeShapes: const [],
-        openTrails: const [],
-      );
+  }) async {
+    final told = AntsOnceTold((_) => Future<void>.value());
+    addTearDown(told.dispose);
+    told.upFor(region);
+    await Future<void>.value();
+    return SelectionAntsPainter(
+      repaint: AlwaysStoppedAnimation<double>(turn),
+      viewport: CanvasViewport(zoom: zoom),
+      committed: (region: region, told: told),
+      screenOffset: screenOffset,
+      marqueeShapes: const [],
+      openTrails: const [],
+    );
+  }
 
   /// The box around every pixel the painter put ink on.
   ({double left, double top, double right, double bottom})? inkBounds(
@@ -105,7 +112,7 @@ void main() {
     tester,
   ) async {
     const size = ui.Size(700, 700);
-    final bytes = await render(tester, antsFor(fractionalRect()), size);
+    final bytes = await render(tester, await antsFor(fractionalRect()), size);
     final ink = inkBounds(bytes, 700, 700);
 
     expect(ink, isNotNull, reason: 'the painter drew something');
@@ -129,7 +136,7 @@ void main() {
     const size = ui.Size(700, 700);
     final bytes = await render(
       tester,
-      antsFor(fractionalRect(), screenOffset: const Offset(40, 24)),
+      await antsFor(fractionalRect(), screenOffset: const Offset(40, 24)),
       size,
     );
     final ink = inkBounds(bytes, 700, 700)!;
@@ -152,7 +159,7 @@ void main() {
     const size = ui.Size(700, 700);
     final bytes = await render(
       tester,
-      antsFor(fractionalRect(), turn: 0.3),
+      await antsFor(fractionalRect(), turn: 0.3),
       size,
     );
     // Both strokes half-cover row 336 (the line is on the boundary), so a
@@ -188,7 +195,7 @@ void main() {
 
   testWidgets('and the ants themselves are black', (tester) async {
     const size = ui.Size(700, 700);
-    final bytes = await render(tester, antsFor(fractionalRect()), size);
+    final bytes = await render(tester, await antsFor(fractionalRect()), size);
 
     // The dashes are drawn OVER a solid white under-stroke, so the line
     // carries both; what must not be there is the session green or red the
@@ -249,7 +256,7 @@ void main() {
     final moved = fractionalRect().mapped(
       (point) => CanvasPoint(x: point.x + 3.3, y: point.y + 2.2),
     );
-    final bytes = await render(tester, antsFor(moved), size);
+    final bytes = await render(tester, await antsFor(moved), size);
     final ink = inkBounds(bytes, 700, 700);
 
     expect(ink, isNotNull);
@@ -264,7 +271,7 @@ void main() {
 
   testWidgets('no committed region draws no ants at all', (tester) async {
     const size = ui.Size(200, 200);
-    final bytes = await render(tester, antsFor(null), size);
+    final bytes = await render(tester, await antsFor(null), size);
     expect(
       inkBounds(bytes, 200, 200),
       isNull,

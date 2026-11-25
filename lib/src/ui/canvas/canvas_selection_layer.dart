@@ -197,7 +197,13 @@ class CanvasSelectionLayer extends StatefulWidget {
     this.onTransformOptionsChanged,
     this.maskOptions,
     this.oneFingerAction,
+    required this.antsTold,
   });
+
+  /// Whose ants are up — the host's, so the ants it draws while this layer
+  /// is not mounted hand over to this layer's and back with no asking
+  /// again.
+  final AntsOnceTold antsTold;
 
   /// The host's own one-finger answer — a finger drives this layer only
   /// where that answer is draw ([AppInput.toolAcceptsPointer]). Null = the
@@ -4160,7 +4166,10 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
             // (the chrome below), so a shape that is not a selection gets
             // no ants — which is F-108, said in the one place that draws
             // them rather than as a guard bolted onto each.
-            committedRegion: _hasSelection ? displayShape : null,
+            committed: (
+              region: _hasSelection ? displayShape : null,
+              told: widget.antsTold,
+            ),
             // I-38 (유저 2026-09-16): 「변형도구 사용시 기존의 실루엣을
             // 초록색 선으로 보여줌. **확정시 사라짐.** 즉 변형중에는
             // 보이도록」.

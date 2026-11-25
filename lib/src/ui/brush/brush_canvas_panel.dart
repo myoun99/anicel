@@ -370,7 +370,7 @@ class BrushCanvasPanel extends StatefulWidget {
     this.fillGradient,
     this.shapeFillDabsFor,
     this.shapeFillRangeFor,
-    this.shapeAreaAskedAhead,
+    this.runsAskedAhead,
     this.selectionMaskOptions,
     this.transformOptions,
     this.selectionCommands,
@@ -1008,11 +1008,13 @@ class BrushCanvasPanel extends StatefulWidget {
   /// the shape fill at once, gradient or not.
   final FillRange? Function(CanvasSelectionRegion area)? shapeFillRangeFor;
 
-  /// What the shape tool's area asks ahead of laying it while it is dragged
-  /// — done once its runs are told, with no wait for the GPU here
-  /// (`CanvasSelectionRegion.askRunsAhead`, which it is where null). A
-  /// test that holds time still hands its own, as it does [fillRangeAt].
-  final Future<void> Function(CanvasSelectionRegion area)? shapeAreaAskedAhead;
+  /// What a region this panel shows asks ahead of a frame reading it — done
+  /// once its runs are told, with no wait for the GPU here
+  /// (`CanvasSelectionRegion.askRunsAhead`, which it is where null): the
+  /// shape tool's area while it is dragged, the selection's ants
+  /// ([AntsOnceTold]). A test that holds time still hands its own, as it
+  /// does [fillRangeAt].
+  final Future<void> Function(CanvasSelectionRegion region)? runsAskedAhead;
 
   /// R26 (C2): the Select tool's lift-time mask knobs — read at lift, and
   /// turned by the pill under a finished selection (I-165). Null/absent
@@ -1296,6 +1298,11 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     vsync: this,
     duration: const Duration(milliseconds: 600),
   );
+
+  /// Whose ants are up — the selection's, drawn by the idle ants or by the
+  /// selection layer, whichever is mounted: one at a time, so a tool that
+  /// swaps them shows the one up without asking again.
+  late final _antsTold = AntsOnceTold(_runsAskedAhead);
 
   /// The stage's outer surfaces, RESOLVED: this panel's own parameters when
   /// it was given them, otherwise the shell's [CanvasStageColors] — and
@@ -1802,6 +1809,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     _line.unbind();
     _pictureUp.dispose();
     _idleAnts.dispose();
+    _antsTold.dispose();
     _selectionFloat.dispose();
     _toolCursorHover.dispose();
     _penPose.dispose();
@@ -2132,7 +2140,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     return _PanelBuild(this).build(context);
   }
 
-  Positioned _idleSelectionAnts(CanvasSelectionRegion idleSelection) {
+  Positioned _idleSelectionAnts(CanvasSelectionRegion? idleSelection) {
     return Positioned.fill(
       key: const ValueKey<String>(
         'canvas-idle-selection-ants',
@@ -2160,8 +2168,10 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
                   repaint:
                       _idleAnts,
                   viewport: _viewShown,
-                  committedRegion:
-                      idleSelection,
+                  committed: (
+                    region: idleSelection,
+                    told: _antsTold,
+                  ),
                   screenOffset:
                       Offset.zero,
                   marqueeShapes:
@@ -2339,6 +2349,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
                   },
               maskOptions:
                   widget.selectionMaskOptions,
+              antsTold: _antsTold,
             ),
         ),
       ))),
@@ -3225,8 +3236,8 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   }
 
   /// Whether [area]'s runs are told — asked ahead the first time it is
-  /// asked ([shapeAreaAskedAhead]), so a shape the hand only passed over
-  /// asks nothing.
+  /// asked ([BrushCanvasPanel.runsAskedAhead]), so a shape the hand only
+  /// passed over asks nothing.
   bool Function() _toldOnceAsked(CanvasSelectionRegion area) {
     var told = false;
     var asked = false;
@@ -3234,7 +3245,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       if (!asked) {
         asked = true;
         unawaited(
-          (widget.shapeAreaAskedAhead ?? _askedAhead)(area).then(
+          _runsAskedAhead(area).then(
             (_) => told = true,
             onError: (Object _) => told = true,
           ),
@@ -3244,8 +3255,8 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     };
   }
 
-  static Future<void> _askedAhead(CanvasSelectionRegion area) =>
-      area.askRunsAhead();
+  Future<void> _runsAskedAhead(CanvasSelectionRegion region) =>
+      widget.runsAskedAhead?.call(region) ?? region.askRunsAhead();
 
   /// What the shape tool lays where it does not draw with the brush, as
   /// the area it covers — [onTheRow] being the traced path in the row's

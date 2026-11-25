@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
@@ -16,6 +17,86 @@ import '../timeline/memo_token.dart';
 import 'box_chrome.dart';
 import 'canvas_viewport_offset.dart';
 
+/// The committed selection a painter's ants go round — [region], none
+/// while there is none — and what says whose ants are up ([told]).
+typedef CommittedAnts = ({CanvasSelectionRegion? region, AntsOnceTold told});
+
+/// 🚨★WHOSE ANTS ARE UP: a selection's whose runs are told (card
+/// the-ui-isolate-still-waits-for-the-gpu-in-places W3 「선택 런」, -Q1 ·
+/// -Q3 = A: what a reader will ask of the GPU is told before it asks, and
+/// the UI's thread waits for no GPU). A selection the ants are handed asks
+/// its runs ahead ([CanvasSelectionRegion.askRunsAhead]), and no frame walks
+/// its outline till they are told: the last one told stays up meanwhile,
+/// none where there was none — 🗣️I-69-Q4ⓒ: a LATE one, never one waited
+/// for — and from the frame after they are told, its own. Handed none,
+/// none is up at once, with nothing to wait for, and nothing asked before
+/// comes back up.
+///
+/// ↩️Till 2026-11-26 a new selection's ants walked its outline in the frame
+/// it stood in, before its runs were told, and that walk waited on the UI's
+/// thread for the GPU (`EngineSelectionMasks.runs`).
+///
+/// Runs refused ahead are told all the same: their readers are answered as
+/// they were, and refused as they were.
+///
+/// Held by what builds the ants, for every painter it builds in turn — a
+/// painter is built anew every frame.
+class AntsOnceTold extends ChangeNotifier {
+  AntsOnceTold(this._asks);
+
+  /// How a region's runs are asked ahead — done once they are told.
+  final Future<void> Function(CanvasSelectionRegion region) _asks;
+
+  /// The region whose ants are up, and which asking told it — or the last
+  /// one whose answer is moot, so none older is put up.
+  CanvasSelectionRegion? _up;
+  int _upAsAsked = 0;
+
+  /// The region asked last, and how many askings there have been.
+  CanvasSelectionRegion? _asked;
+  int _askings = 0;
+
+  bool _gone = false;
+
+  /// The region whose ants are up while [committed] is the selection:
+  /// [committed] once its runs are told, asked here the first time it is
+  /// handed.
+  CanvasSelectionRegion? upFor(CanvasSelectionRegion? committed) {
+    if (committed == null || identical(committed, _up)) {
+      _up = _asked = committed;
+      _upAsAsked = _askings;
+      return committed;
+    }
+    if (!identical(committed, _asked)) {
+      _ask(committed);
+    }
+    return _up;
+  }
+
+  void _ask(CanvasSelectionRegion region) {
+    _asked = region;
+    final asking = _askings += 1;
+    void told() {
+      if (_gone || asking <= _upAsAsked) {
+        return;
+      }
+      _up = region;
+      _upAsAsked = asking;
+      notifyListeners();
+    }
+
+    unawaited(
+      _asks(region).then((_) => told(), onError: (Object _) => told()),
+    );
+  }
+
+  @override
+  void dispose() {
+    _gone = true;
+    super.dispose();
+  }
+}
+
 /// Marching ants: dashed outlines whose dash phase rides the animation.
 ///
 /// R28-S: extracted from the selection layer so the SAME ants can be
@@ -26,7 +107,7 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
   SelectionAntsPainter({
     required Animation<double> repaint,
     required this.viewport,
-    required this.committedRegion,
+    required this.committed,
     this.startShape,
     required this.screenOffset,
     required this.marqueeShapes,
@@ -45,14 +126,19 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
            repaint,
            ?cursor,
            ?handleUnderHand,
+           ?committed?.told,
          ]),
        );
 
   final Animation<double> _phase;
   final CanvasViewport viewport;
 
-  /// The committed selection — its composite outline is the ants.
-  final CanvasSelectionRegion? committedRegion;
+  /// The committed selection — its composite outline is the ants, once its
+  /// runs are told ([AntsOnceTold]). Null: this painter draws none.
+  final CommittedAnts? committed;
+
+  /// [committed]'s region.
+  CanvasSelectionRegion? get committedRegion => committed?.region;
 
   /// 🚨★★★**WHERE THE SESSION STARTED**, drawn while a transform is live and
   /// gone the moment it is confirmed (I-38).
@@ -233,8 +319,15 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
       );
     }
 
-    final committed = committedRegion;
-    if (committed != null) {
+    // 🚨The ants of a selection whose runs are told, and no other (card
+    // the-ui-isolate-still-waits-for-the-gpu-in-places W3): one standing
+    // anew, or moved by a session, keeps the last told one up till its
+    // own are — 🗣️I-69-Q4ⓒ: late is fine, only what is done is shown.
+    final up = switch (committed) {
+      null => null,
+      (:final region, :final told) => told.upFor(region),
+    };
+    if (up != null) {
       // 🚨THE SELECTION'S OUTLINE WALKS THE PIXELS, not the polygon (F-65,
       // 유저: 「선택 커밋될떈 픽셀에 제대로 안착한 상태로. 지금은 **변형되는
       // 픽셀 범위와 개미행렬 위치가 다르다**」) — and so it does while a
@@ -253,7 +346,7 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
       // 상관없는데」 was read as covering it. That sentence is about a
       // selection still being DRAWN — the marquee and the open trails below,
       // which keep `pathIn`.
-      _paintCommitted(canvas, committed, phase);
+      _paintCommitted(canvas, up, phase);
     }
     if (marqueeShapes.isNotEmpty) {
       // Copies UNION, the same way the committed fold does — two copies
@@ -353,6 +446,7 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
   Object get props => (
     viewport,
     committedRegion,
+    ByIdentity(committed?.told),
     startShape,
     screenOffset,
     ByList(marqueeShapes),

@@ -48,7 +48,7 @@ void main() {
     final painter = SelectionAntsPainter(
       repaint: controller,
       viewport: CanvasViewport(),
-      committedRegion: null,
+      committed: null,
       screenOffset: Offset.zero,
       marqueeShapes: const [],
       openTrails: const [],

@@ -105,9 +105,9 @@ void main() {
               viewport: viewport,
               activeStrokeOverlayModel: overlay,
               interactiveContentOpacity: contentOpacity,
-              // Its area's runs told once [told] is, or at once: time
+              // A region's runs told once [told] is, or at once: time
               // stands still here, and the engine's answer never comes.
-              shapeAreaAskedAhead: (_) => told ?? Future<void>.value(),
+              runsAskedAhead: (_) => told ?? Future<void>.value(),
               viewportUnderlayBuilder: (context, viewport, painter, float) =>
                   painter == null
                   ? const SizedBox.shrink()

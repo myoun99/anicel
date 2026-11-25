@@ -1,0 +1,268 @@
+import 'dart:async';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gpu_engine/gpu_engine.dart' show GpuRefused, debugWaitsHere;
+import 'package:anicel/src/models/canvas_viewport.dart';
+import 'package:anicel/src/services/canvas_selection_region.dart';
+import 'package:anicel/src/services/canvas_selection_shape.dart';
+import 'package:anicel/src/services/history_manager.dart';
+import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
+import 'package:anicel/src/ui/brush/brush_edit_cache_invalidation_sink.dart';
+import 'package:anicel/src/ui/brush/brush_tool_state.dart';
+import 'package:anicel/src/ui/brush/canvas_selection_commands.dart';
+import 'package:anicel/src/ui/canvas/selection_ants_painter.dart';
+
+import '../helpers/a_canvas_standing_on_a_frame.dart';
+import '../helpers/brush_canvas_fixture.dart';
+import '../helpers/device_viewport.dart';
+import '../helpers/poll_until.dart';
+
+/// 🚨★A NEW SELECTION'S ANTS WAIT FOR NO GPU HERE (card
+/// the-ui-isolate-still-waits-for-the-gpu-in-places W3 「선택 런」, -Q1 ·
+/// -Q3 = A): its outline is walked from its runs once they are told, and
+/// till then the last one told stays up — 🗣️I-69-Q4ⓒ, a late one, never
+/// one waited for. ↩️The ants walked it in the frame it stood in, before its
+/// runs were told, waiting on the UI's thread for the GPU.
+void main() {
+  opensTheEnginesScreens();
+
+  CanvasSelectionRegion aRect(double left) => CanvasSelectionRegion.shape(
+    CanvasSelectionShape.rect(
+      left: left,
+      top: 5,
+      right: left + 30,
+      bottom: 25,
+    ),
+  );
+
+  AntsOnceTold antsTold(Future<void> Function(CanvasSelectionRegion) asks) {
+    final told = AntsOnceTold(asks);
+    addTearDown(told.dispose);
+    return told;
+  }
+
+  SelectionAntsPainter antsOf(
+    CanvasSelectionRegion? region,
+    AntsOnceTold told,
+  ) => SelectionAntsPainter(
+    repaint: const AlwaysStoppedAnimation<double>(0),
+    viewport: CanvasViewport(),
+    committed: (region: region, told: told),
+    screenOffset: Offset.zero,
+    marqueeShapes: const [],
+    openTrails: const [],
+  );
+
+  /// What a frame of [ants] goes round — the bounds of the outline it
+  /// strokes first, its white under-stroke —, null for none.
+  Rect? antsPainted(SelectionAntsPainter ants) {
+    final paths = <Path>[];
+    expect(
+      (Canvas canvas) => ants.paint(canvas, const Size(200, 200)),
+      paints..everything((method, arguments) {
+        if (method == #drawPath) {
+          paths.add(arguments.first as Path);
+        }
+        return true;
+      }),
+    );
+    return paths.isEmpty ? null : paths.first.getBounds();
+  }
+
+  const first = Rect.fromLTRB(10, 5, 40, 25);
+  const second = Rect.fromLTRB(50, 5, 80, 25);
+
+  test('🚨a new selection\'s ants ask the GPU nothing in the frame it '
+      'stands in, and go round it the frame after its runs are told', () async {
+    final told = antsTold((region) => region.askRunsAhead());
+    var heard = false;
+    told.addListener(() => heard = true);
+    final region = aRect(10);
+    liveShapeOf(region);
+    final waits = debugWaitsHere;
+
+    expect(antsPainted(antsOf(region, told)), isNull, reason: 'none was up');
+    expect(debugWaitsHere, waits, reason: 'a wait for the GPU here');
+
+    await patiently(region.debugRunsTold!);
+    expect(await pollUntil(() => heard), isTrue, reason: 'a frame is asked');
+    final waitsTold = debugWaitsHere;
+    expect(antsPainted(antsOf(region, told)), first);
+    expect(debugWaitsHere, waitsTold, reason: 'read off the runs told');
+  });
+
+  group('runs asked by hand', () {
+    late Map<CanvasSelectionRegion, Completer<void>> asked;
+    late AntsOnceTold told;
+    late List<int> heard;
+
+    setUp(() {
+      asked = Map.identity();
+      told = antsTold((region) => (asked[region] = Completer<void>()).future);
+      heard = [];
+      told.addListener(() => heard.add(heard.length));
+    });
+
+    Future<void> tell(CanvasSelectionRegion region) async {
+      asked[region]!.complete();
+      await Future<void>.value();
+    }
+
+    test('while a new one\'s runs are untold the last one told stays up, '
+        'and the frame after they are told the new one is', () async {
+      final a = aRect(10);
+      final b = aRect(50);
+      expect(antsPainted(antsOf(a, told)), isNull);
+      await tell(a);
+      expect(heard, hasLength(1), reason: 'a frame is asked');
+      expect(antsPainted(antsOf(a, told)), first);
+
+      expect(antsPainted(antsOf(b, told)), first, reason: 'late, not none');
+      expect(antsPainted(antsOf(b, told)), first);
+      await tell(b);
+      expect(heard, hasLength(2));
+      expect(antsPainted(antsOf(b, told)), second);
+    });
+
+    test('a selection moved on before its runs were told comes up as each '
+        'is told, none older than the one up', () async {
+      final a = aRect(10);
+      final b = aRect(30);
+      final c = aRect(50);
+      antsPainted(antsOf(a, told));
+      await tell(a);
+      antsPainted(antsOf(b, told));
+      expect(antsPainted(antsOf(c, told)), first, reason: 'none told past a');
+
+      await tell(c);
+      expect(antsPainted(antsOf(c, told)), second);
+      await tell(b);
+      expect(heard, hasLength(2), reason: 'b came after c: never up');
+      expect(antsPainted(antsOf(c, told)), second);
+    });
+
+    test('one handed back while another was asked stays up, whatever that '
+        'one is told', () async {
+      final a = aRect(10);
+      final b = aRect(50);
+      antsPainted(antsOf(a, told));
+      await tell(a);
+      antsPainted(antsOf(b, told));
+      expect(antsPainted(antsOf(a, told)), first);
+
+      await tell(b);
+      expect(antsPainted(antsOf(a, told)), first);
+    });
+
+    test('a selection gone takes its ants at once, and none asked before '
+        'comes back up', () async {
+      final a = aRect(10);
+      final b = aRect(50);
+      antsPainted(antsOf(a, told));
+      await tell(a);
+      antsPainted(antsOf(b, told));
+
+      expect(antsPainted(antsOf(null, told)), isNull, reason: 'at once');
+      await tell(b);
+      expect(heard, hasLength(1), reason: 'b was asked before it went');
+      expect(
+        antsPainted(antsOf(aRect(30), told)),
+        isNull,
+        reason: '⛔neither the one gone nor the one asked before it',
+      );
+    });
+  });
+
+  test('runs refused ahead put the ants up all the same, answered as they '
+      'were: waited for', () async {
+    final told = antsTold(
+      (_) => Future<void>.error(StateError('refused')),
+    );
+    final region = aRect(10);
+    expect(antsPainted(antsOf(region, told)), isNull);
+    await Future<void>.value();
+    final waits = debugWaitsHere;
+
+    expect(antsPainted(antsOf(region, told)), first);
+    expect(debugWaitsHere, waits + 1, reason: 'asked here, as it was');
+  });
+
+  test('and refused as they were', () async {
+    final told = antsTold((region) => region.askRunsAhead());
+    // A point out past the reach: the engine spells no such selection.
+    final past = CanvasSelectionRegion.shape(
+      CanvasSelectionShape.rect(left: 2, top: 2, right: 65536, bottom: 6),
+    );
+    var heard = false;
+    told.addListener(() => heard = true);
+    expect(antsPainted(antsOf(past, told)), isNull);
+    expect(await pollUntil(() => heard), isTrue, reason: 'told: refused');
+
+    expect(
+      () => antsOf(past, told).paint(
+        Canvas(ui.PictureRecorder()),
+        const Size(200, 200),
+      ),
+      throwsA(isA<GpuRefused>()),
+    );
+  });
+
+  // The panel's ants — the idle ones under a painting tool, the selection
+  // layer's under a selecting one — are up by the one it holds.
+  for (final tool in [CanvasTool.brush, CanvasTool.select]) {
+    testWidgets('${tool.name}: the panel\'s ants come up once the '
+        'selection\'s runs are told, and go at once with it', (tester) async {
+      final runs = Completer<void>();
+      final commands = CanvasSelectionCommands();
+      final frameKeys = BrushCanvasFixture.createFrameKeys();
+      final brush = ValueNotifier(
+        BrushToolState.defaults.copyWith(tool: tool),
+      );
+      addTearDown(brush.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: BrushCanvasPanel(
+              coordinator: BrushCanvasFixture.createCoordinator(
+                frameKeys: frameKeys,
+              ),
+              canvasSize: BrushCanvasFixture.canvasSize,
+              availableFrameKeys: frameKeys,
+              cacheInvalidationSink: BrushEditCacheInvalidationSink(),
+              historyManager: HistoryManager(),
+              brushToolState: brush,
+              selectionCommands: commands,
+              viewport: seedFromRender(tester, CanvasViewport()),
+              // Time stands still here: the engine's answer never comes.
+              runsAskedAhead: (_) => runs.future,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      SelectionAntsPainter ants() => tester
+          .widgetList<CustomPaint>(find.byType(CustomPaint))
+          .map((paint) => paint.painter)
+          .whereType<SelectionAntsPainter>()
+          .where((ants) => ants.committed != null)
+          .single;
+
+      commands.setRegion(aRect(10));
+      await tester.pump();
+      await tester.pump();
+      expect(ants().committedRegion, isNotNull, reason: '⛔premise');
+      expect(antsPainted(ants()), isNull, reason: 'untold');
+
+      runs.complete();
+      await tester.pump();
+      expect(antsPainted(ants()), isNotNull, reason: 'told');
+
+      commands.setRegion(null);
+      await tester.pump();
+      await tester.pump();
+      expect(antsPainted(ants()), isNull, reason: 'gone at once');
+    });
+  }
+}

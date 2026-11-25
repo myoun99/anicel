@@ -372,8 +372,11 @@ class _PanelBuild {
         // makes "선택하고 다른 툴" legible (R26
         // #18). Purely decorative: the layer
         // above owns all interaction.
-        if (idleSelection != null)
-          _state._idleSelectionAnts(idleSelection),
+        //
+        // In the deck while no selection layer is, drawing nothing while
+        // nothing is selected: the ants up are told the selection is gone
+        // as they are told it came ([AntsOnceTold]).
+        if (!_selectionLayerActive) _state._idleSelectionAnts(idleSelection),
         // I-119: the line from the last stroke's ants. Always in the deck —
         // they draw nothing while there is no line — and keyed, so the
         // tool layers above coming and going never make them anew.
