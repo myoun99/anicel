@@ -21,8 +21,7 @@ typedef _HeldSettingsRow = ({String path, SettingsFile file, SettingsRow row});
 ///
 /// 🗣️I-142-Q6 (유저 2026-10-29): 「임포트 창에 설정 파일의 행으로」 —
 /// 「옵션같은게 있을테니 사용가능해질거고 최대한 통일하고싶은게 이유」. The
-/// rows ride the columns every file is asked ([alsoOfThem]), as a cut
-/// folder's do.
+/// rows ride the columns every file is asked ([alsoOfThem]).
 final class _SettingsRowsOfTheWindow {
   _SettingsRowsOfTheWindow(this._changed);
 

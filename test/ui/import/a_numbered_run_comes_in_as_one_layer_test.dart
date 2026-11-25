@@ -271,7 +271,6 @@ void main() {
         tester.element(list),
         rows: table.rows,
         columns: table.columns,
-        leadWidth: table.leadWidth,
       );
     }
 

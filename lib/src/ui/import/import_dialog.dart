@@ -10,16 +10,11 @@ import '../text/app_strings.dart';
 import '../../controllers/default_project_helpers.dart'
     show newProjectToImportInto;
 import '../../core/progress_share.dart';
-import '../../models/attached_placement.dart';
 import '../../models/import/cut_folder_edits.dart';
-import '../../models/import/cut_folder_parse.dart';
 import '../../models/import/import_warning.dart';
 import '../../models/import/picture_run.dart';
-import '../../services/import/cut_folder_listing.dart';
-import '../../models/layer_id.dart';
 import '../../models/kept_span.dart';
 import '../../models/layer_kind.dart';
-import '../../models/layer_mark.dart';
 import '../../models/media_asset.dart';
 import '../../models/movie_clock.dart'
     show ProjectClock, clockPulledBy, framePullOf, movieClockFor;
@@ -39,28 +34,16 @@ import '../../services/pdf/pdf_render_service.dart';
 import '../../services/persistence/file_type_groups.dart'
     show OpenedAs, openedAs;
 import '../../services/persistence/folder_grant.dart'
-    show FolderGrant, FolderPicker, MaterializeCancelled;
+    show FolderGrant, FolderPicker, MaterializeCancelled, handedPath;
 import '../../services/persistence/provider_documents.dart';
 import '../../services/persistence/settings_file.dart';
 import '../dialogs/app_progress_dialog.dart';
 import '../dialogs/cloud_wait.dart';
 import '../editor_session_manager.dart';
+import '../menu/opened_files_door.dart' show intoTheImportWindow, sortOpened;
 import '../open_projects.dart';
 import '../session/trimmed_pieces.dart' show TrimmedPieces;
-import '../timeline/layer_label_controls.dart'
-    show
-        LayerAttachArrowCell,
-        LayerMarkChip,
-        LayerMarkEdit,
-        layerKindDisplayName,
-        layerKindIcon,
-        railGlyphOffInk;
-import '../timeline/layer_rail_columns.dart'
-    show
-        LayerRailLeadingSlot,
-        LayerTypeButton,
-        layerRailLeadingCells,
-        layerRailLeadingWidthTo;
+import '../timeline/layer_label_controls.dart' show layerKindDisplayName;
 import '../widgets/ellipsis_text.dart';
 import 'import_file_settings.dart';
 import 'import_file_table.dart';
@@ -73,11 +56,7 @@ import '../text/byte_size_label.dart';
 import '../text/pixel_size_label.dart';
 import '../widgets/app_window.dart';
 import '../widgets/dock_edge_splitter.dart';
-import '../widgets/panel_flyout.dart'
-    show PanelFlyoutChoice, PanelFlyoutValueChoices, showPanelFlyout;
-import '../widgets/pill_strip.dart' show PillItem, PillStrip;
 import '../text/model_vocabulary.dart';
-import '../text/typed_text.dart';
 
 part 'import_settings_rows.dart';
 
@@ -86,9 +65,9 @@ part 'import_settings_rows.dart';
 /// what the one door hands it comes in ([picked] — the menu's 「파일
 /// 열기」 and 「폴더 열기」, a drop on the window, the media panel's ＋,
 /// the viewer's 「미디어에 등록」), and so do files the app already holds
-/// ([initialPaths]). Its table says what each source becomes, a row a
-/// thing: a file, or a layer of the cut a cut FOLDER lands as — and a row
-/// for what a folder leaves out, so nothing exits silently.
+/// ([initialPaths]). Its table says what each file becomes, a row a file —
+/// a FOLDER's as the files directly inside it, picked together
+/// ([_ImportDialogState._takeIn], H93).
 ///
 /// Its 「파일 추가」 · 「폴더 추가」 are the open entrance's two picks, not
 /// pickers of its own ([openFiles] · [openFolder]): what they bring goes
@@ -155,8 +134,8 @@ class ImportDialog extends StatefulWidget {
   )
   readFacts = readMediaFacts;
 
-  /// Files the app already holds, handed in by path (files or one folder) —
-  /// a media row placed, a drag from the pool.
+  /// Files the app already holds, handed in by path (files or folders) — a
+  /// media row placed, a drag from the pool.
   final List<String> initialPaths;
 
   /// What the one door handed in (F-282): a pick's grants — the token that
@@ -188,8 +167,7 @@ class ImportDialog extends StatefulWidget {
   /// Puts what a settings file holds of its [rows] in place of this
   /// device's, and has the app read them again — what the rows answered
   /// 「설정」 do ([_SettingsRowsOfTheWindow]). Null where nothing hands the
-  /// window a settings file; one that comes anyway is left out, as a file
-  /// beside a folder is.
+  /// window a settings file; one that comes anyway is left out.
   final Future<void> Function(SettingsFile file, List<SettingsRow> rows)?
   putSettingsInPlace;
 
@@ -399,10 +377,9 @@ enum _OptionAsked {
   /// A movie's with a sound: picture and sound, picture, or sound.
   sound,
 
-  /// A picture's, as a cut folder's picture is asked it (F-429): what kind
-  /// of layer it comes in as — an image for ONE picture until someone picks
-  /// another ([LayerKind.bornOfOnePicture]), and as far as its pictures
-  /// allow.
+  /// A picture's (F-429): what kind of layer it comes in as — an image for
+  /// ONE picture until someone picks another ([LayerKind.bornOfOnePicture]),
+  /// and as far as its pictures allow.
   kind,
 }
 
@@ -415,18 +392,6 @@ final class _SoundOnSeRows {
   String toString() => 'se-rows';
 }
 
-/// The 「옵션」 answer of a cut folder's layer: the cels it brings, only
-/// shown here — one answer, so the cell stands locked and says the span
-/// ([_folderOption]). A numbered run's file row says its span by its name
-/// instead (🗣️H95, [_runSpanWord]).
-final class _RunSpan {
-  const _RunSpan();
-
-  /// What its popup row would be keyed by.
-  @override
-  String toString() => 'run';
-}
-
 /// The Into answer of a file that only registers: the media pool, placed
 /// nowhere ([ImportFileSettings.intoPool]).
 final class _IntoThePool {
@@ -437,92 +402,15 @@ final class _IntoThePool {
   String toString() => 'pool';
 }
 
-/// The Into answer of what a cut folder leaves out: nowhere — said on its
-/// row ([_FolderLeftOutRow]), so nothing goes silently.
+/// The Into answer of a settings row answered 「제외」: nowhere
+/// ([_SettingsRowsOfTheWindow]).
 final class _LeftOut {
   const _LeftOut();
 
-  /// What its popup row would be keyed by.
+  /// What its popup row is keyed by.
   @override
   String toString() => 'left-out';
 }
-
-/// The Into answer of a cut folder's correction riding its symbol's own
-/// layer: wherever that goes, as its attach row (🗣️F-429-Q5: 「기준
-/// 행(A)을 따라감」 · 「기본값 따라가고 넣을곳 컷일때도 기본값대로 따라가게.
-/// 물론 넣을곳 변경가능」) — worded on its row as the timeline's drag words
-/// an attach ([_ImportDialogState._attachWord]).
-final class _WithItsBase {
-  const _WithItsBase();
-
-  /// What its popup row is keyed by.
-  @override
-  String toString() => 'with-its-base';
-}
-
-/// A row of the table that stands for no one file of its own: what a cut
-/// FOLDER brings ([CutFolderParseResult]) — a symbol's layer or a picture,
-/// each a layer it lands — and the row naming what it leaves out.
-///
-/// 🗣️F-429 (유저 2026-10-21): 「일반 임포트창 거의 그대로」 — a folder's
-/// layers are rows of the window every file comes in through, asked its
-/// columns. ↩️A folder had a table of its own that read the parse out, and
-/// a column of knobs answering for the whole folder at once.
-sealed class _FolderRow {
-  const _FolderRow();
-}
-
-/// A symbol's own layer, or a correction riding it ([ParsedCelLayer]).
-final class _FolderLayerRow extends _FolderRow {
-  const _FolderLayerRow(this.layer);
-
-  final ParsedCelLayer layer;
-}
-
-/// A `_BG`/`_BOOK` picture ([ParsedPicture]).
-final class _FolderPictureRow extends _FolderRow {
-  const _FolderPictureRow(this.picture);
-
-  final ParsedPicture picture;
-}
-
-/// What the folder leaves out, named on one row: what its parse excluded,
-/// the sheets and work files the import does not read, and what was handed
-/// in beside it.
-final class _FolderLeftOutRow extends _FolderRow {
-  const _FolderLeftOutRow(this.names);
-
-  final List<String> names;
-}
-
-/// What a column asks the rows a cut folder brings ([_FolderRow]) where the
-/// [ImportColumn] it rides asks a file: the answers a row is asked — none,
-/// and its cell is a dash; one it can give, and it stands locked — the one
-/// it gives, and what a pick changes.
-class _FolderColumn {
-  const _FolderColumn({
-    required this.answers,
-    required this.valueOf,
-    this.enabledFor,
-    this.wordOf,
-    this.onPick,
-  });
-
-  final List<Object?> Function(_FolderRow row) answers;
-  final Object? Function(_FolderRow row) valueOf;
-
-  /// Whether [row] can give an answer it is asked — every one, when null.
-  final bool Function(_FolderRow row, Object? value)? enabledFor;
-  final String? Function(_FolderRow row, Object? value)? wordOf;
-  final void Function(Iterable<_FolderRow> rows, Object? value)? onPick;
-}
-
-/// The left-out row's key in the table.
-const _leftOutKey = 'folder-left-out';
-
-/// The table's key for the folder's row kept by [rowKey] — no file's path
-/// begins so.
-String _folderRowKey(String rowKey) => 'folder:$rowKey';
 
 /// What the preview shows of a row: the file, the pictures it pages through
 /// when it brings several, whether it opens as a sound, and the span —
@@ -538,7 +426,6 @@ typedef _Shown = ({
 
 class _ImportDialogState extends State<ImportDialog> {
   final List<String> _files = [];
-  String? _folder;
 
   /// Whether [path]'s row only REGISTERS — its 넣을 곳 is 「미디어」 — as
   /// its row answers ([ImportFileSettings.intoPool]), unless the context
@@ -560,27 +447,15 @@ class _ImportDialogState extends State<ImportDialog> {
 
   /// Whether 「미디어」 is still an answer for [path]: a file the pool does
   /// not hold — one it holds has nothing left to register, so it is placed
-  /// (09-11, above) — or a file a cut folder lists, which stays where the
-  /// pool has it: a folder brought in again places nothing it was not asked
-  /// to (F-429-Q4: its media rows start on 「미디어」), and the pool takes no
-  /// file twice ([MediaPool.importMediaFiles]).
-  bool _poolAnswers(String path) =>
-      _folder != null || _poolEntryFor(path) == null;
+  /// (09-11, above).
+  bool _poolAnswers(String path) => _poolEntryFor(path) == null;
 
   /// Whether [path]'s row is placed somewhere — every question but the
   /// pool's changes meaning with it, per row.
   bool _placing(String path) => !_registersOnly(path);
 
-  /// Whether a placement has a cut to land a new layer in: the cut a folder
-  /// lands as — made, and opened, before anything else of the press is
-  /// placed ([_importAll]) — or the open one.
-  bool get _hasCutToPlaceIn =>
-      _folderLandsAsOneCut || widget.session.activeCutOrNull != null;
-
-  /// Whether the folder lands as ONE cut — 넣을 곳 「컷」, every row of it a
-  /// new layer there — rather than each row where 「커스텀」 sends it
-  /// ([CutFolderEdits.custom]).
-  bool get _folderLandsAsOneCut => _folder != null && !_folderEdits.custom;
+  /// Whether a placement has a cut to land a new layer in: the open one.
+  bool get _hasCutToPlaceIn => widget.session.activeCutOrNull != null;
 
   /// One answer set per FILE. The window used to hold one for the whole
   /// batch and be wrong about at least one file most of the time.
@@ -625,13 +500,7 @@ class _ImportDialogState extends State<ImportDialog> {
       lasting: _lasting(path),
       spot: widget.spot,
       runLength: _runOf(path)?.pictures.length,
-    ).copyWith(
-      intoPool: _registersOnly(path),
-      // While a cut folder lands as one cut, every placement is a new layer
-      // of it — a media row's too (F-429-Q4: 「새 레이어 · 미디어 중에서
-      // 고릅니다」); under 「커스텀」 a media row is asked what every file is.
-      into: _folderLandsAsOneCut ? ImportDestination.activeCutLayer : null,
-    );
+    ).copyWith(intoPool: _registersOnly(path));
     // A file the pool already holds has answered the pool's question: the
     // window does not ask it again, and no answer pressed here stands in
     // for the pool's (유저 2026-09-11, 미디어 배치 라운드: 「풀에서
@@ -835,7 +704,7 @@ class _ImportDialogState extends State<ImportDialog> {
   /// a provider hands over (Drive on Android) is read through a copy of
   /// its own, each in a folder of its own ([ProviderDocuments.copyIn]), so
   /// its folder lists it alone: the pictures picked with it are its run's
-  /// as a folder's are. The files a folder's walk lists are not handed in.
+  /// as a folder's are.
   Map<String, String> _besideOf(String path) {
     final folder = File(path).parent.path;
     final names = _folderNames.putIfAbsent(folder, () {
@@ -851,10 +720,8 @@ class _ImportDialogState extends State<ImportDialog> {
     final at = {
       for (final name in names ?? const <String>[]) name: '$folder/$name',
     };
-    if (_folder == null) {
-      for (final handed in _files) {
-        at.putIfAbsent(mediaFileName(handed), () => handed);
-      }
+    for (final handed in _files) {
+      at.putIfAbsent(mediaFileName(handed), () => handed);
     }
     return at;
   }
@@ -1039,54 +906,14 @@ class _ImportDialogState extends State<ImportDialog> {
   ({int numerator, int denominator}) get _projectAudioSpeed =>
       widget.session.repository.requireProject().audioSpeed;
 
-  CutFolderParseResult? _parsed;
-
-  /// What the window changed of a cut folder's own answers — each row's
-  /// colour label, kind and fit ([CutFolderEdits]); the cut's name is
-  /// [_cutName]'s.
-  ///
-  /// ↩️The folder's fit and its media's carry were one answer each for the
-  /// whole folder, in a column of their own; the fit is each row's now, and
-  /// the media are rows asked what every file is asked (F-429-Q4).
-  CutFolderEdits _folderEdits = const CutFolderEdits();
-
-  /// The cut's name: filled with the one the folder gives and changed as
-  /// typed (🗣️F-429: 「컷 이름 읽어오는 거 등 규칙에 맞춰서 입력은 해두되 그거
-  /// 사용자가 변경할수있게」) — left empty, the folder's own again.
-  final TextEditingController _cutName = TextEditingController();
-
-  /// The rows a cut folder brings that are no file of their own
-  /// ([_FolderRow]), by their key in the table, in the TIMELINE's order —
-  /// the top layer first (유저 F-429: 「순서도 타임라인에맞춰서 일반적으로
-  /// A레이어가 밑이고 B가 위니」).
-  Map<String, _FolderRow> _folderRows = const {};
-
-  /// What the folder leaves out, said on the table's last row — null when it
-  /// leaves nothing out.
-  _FolderLeftOutRow? _leftOut;
-
-  /// Whether the folder's cut has landed: its rows leave the table as a file
-  /// that landed leaves it ([_runImport]), and a second press brings in only
-  /// what is still listed.
-  bool _folderLanded = false;
-
-  /// The folder's row at [key] — null for a file's.
-  _FolderRow? _folderRowAt(String key) =>
-      _folderRows[key] ?? (key == _leftOutKey ? _leftOut : null);
-
   /// What the settings files handed in bring: a row a setting.
   late final _SettingsRowsOfTheWindow _settingsRows = _SettingsRowsOfTheWindow(
     setState,
   );
 
-  /// Every row of the table by its key, in its order: the folder's layers,
-  /// the files, the settings, and what the folder leaves out.
-  List<String> get _rowKeys => [
-    ..._folderRows.keys,
-    ..._listedFiles,
-    ..._settingsRows.keys,
-    if (_leftOut != null) _leftOutKey,
-  ];
+  /// Every row of the table by its key, in its order: the files, then the
+  /// settings.
+  List<String> get _rowKeys => [..._listedFiles, ..._settingsRows.keys];
 
   /// The files handed in that stand as rows ([_fileRows]), in their order.
   List<String> get _listedFiles => [..._fileRows.keys];
@@ -1142,11 +969,6 @@ class _ImportDialogState extends State<ImportDialog> {
   bool _running = false;
   _Said _status = const _Sentence('');
 
-  /// Sources the drop carried but this window cannot act on (the folder
-  /// path wins when a folder is among them) — listed so nothing exits
-  /// silently.
-  final List<String> _ignoredSources = [];
-
   /// One stat per file for the size warning, kept because `build` asks and
   /// `build` runs on every chip tap.
   final Map<String, int> _fileSizes = {};
@@ -1190,34 +1012,52 @@ class _ImportDialogState extends State<ImportDialog> {
       // Once this build is done: the wait the copies go under redraws.
       unawaited(Future<void>.microtask(() => _takeDocuments(documents)));
     }
-    final hadFolder = _folder != null;
     final settingsFiles = <String>[];
     final handed = <String>[];
-    for (final path in [...paths, ...grantedPaths]) {
-      if (Directory(path).existsSync()) {
-        if (_folder == null) {
-          _folder = path;
-        } else {
-          _ignoredSources.add(path);
-        }
-      } else if (_isSettingsFile(path)) {
+    for (final path in [...paths, ...grantedPaths].expand(_filesHandedBy)) {
+      if (_isSettingsFile(path)) {
         settingsFiles.add(path);
       } else {
         handed.add(path);
       }
     }
     _takeSettingsFiles(settingsFiles);
-    if (_folder == null) {
-      _handIn(handed);
-    } else {
-      // A folder came with loose files: the folder is the import, the
-      // files are listed as ignored (one window, one source shape).
-      _ignoredSources.addAll([...handed, if (!hadFolder) ..._files]);
-      if (!hadFolder) {
-        _files.clear();
-        _readFolder();
-      }
+    _handIn(handed);
+  }
+
+  /// The files [path] hands in: itself — or, a FOLDER, the files directly
+  /// inside it that a pick of them would bring this window
+  /// ([intoTheImportWindow]), by name, as if they were picked together. A
+  /// folder that cannot be listed is named in the warnings the status line
+  /// opens.
+  ///
+  /// 🗣️H93 (유저 2026-11-26): 「폴더열기로 할 시 지금 컷 규칙 뭔가 지정해서
+  /// 열텐데, 그거말고 그냥 여러파일선택 임포트를 폴더전체로 확장시킨느낌으로
+  /// 작동해서 규칙 따로 안두고 파일열기 로직 그대로 사용하도록. 진짜 단순하게
+  /// 폴더 모든내용 선택해서 임포트한단게 끝」 · Q1: 「그 폴더 바로 안의
+  /// 파일만」 — a folder inside it brings nothing. ↩️A folder came in as a
+  /// cut FOLDER: parsed by the delivery rules into the layers of one cut,
+  /// with a row of its own for each, and landed through a door of its own.
+  List<String> _filesHandedBy(String path) {
+    if (!FileSystemEntity.isDirectorySync(path)) {
+      return [path];
     }
+    final List<String> files;
+    try {
+      files = [
+        for (final entry in Directory(path).listSync())
+          if (entry is File) entry.path,
+      ];
+    } on FileSystemException catch (error) {
+      _sayUnread([_unreadLine(mediaFileName(path), error.message)]);
+      return const [];
+    }
+    files.sort((a, b) {
+      final byName = a.toLowerCase().compareTo(b.toLowerCase());
+      return byName != 0 ? byName : a.compareTo(b);
+    });
+    final sorted = sortOpened([for (final file in files) handedPath(file)]);
+    return [for (final grant in intoTheImportWindow(sorted)) grant.path!];
   }
 
   @override
@@ -1233,7 +1073,6 @@ class _ImportDialogState extends State<ImportDialog> {
     _wait.waiting.removeListener(_waitChanged);
     _wait.dispose();
     _step.dispose();
-    _cutName.dispose();
     _intakeCopies.forEach(ProviderDocuments.letGo);
     _filesOwnSounds?.dispose();
     super.dispose();
@@ -1249,32 +1088,17 @@ class _ImportDialogState extends State<ImportDialog> {
   final List<FolderGrant> _pickedGrants = [];
 
   /// The documents the door handed in, listed once their copies have come
-  /// ([_readablePathsOf]) — beside a folder they are left out, as a file
-  /// handed in with one is.
+  /// ([_readablePathsOf]).
   Future<void> _takeDocuments(List<FolderGrant> documents) async {
     final paths = await _readablePathsOf(documents);
     if (paths.isEmpty || !mounted) {
       return;
     }
-    final files = [
+    setState(() => _takeSettingsFiles(paths.where(_isSettingsFile)));
+    _handIn([
       for (final path in paths)
         if (!_isSettingsFile(path)) path,
-    ];
-    final beside = _folder != null;
-    setState(() {
-      _takeSettingsFiles(paths.where(_isSettingsFile));
-      if (beside) {
-        _ignoredSources.addAll(files);
-        if (_parsed case final parsed?) {
-          _leftOut = _leftOutOf(parsed);
-        }
-      }
-    });
-    if (beside) {
-      files.forEach(_probe);
-    } else {
-      _handIn(files);
-    }
+    ]);
   }
 
   /// Whether [path] is a settings file, which comes in as its rows
@@ -1283,19 +1107,25 @@ class _ImportDialogState extends State<ImportDialog> {
       openedAs(path) == OpenedAs.settings;
 
   /// The settings files at [paths], each taken as its rows — or left out,
-  /// beside a folder and where nothing puts settings in place
-  /// ([ImportDialog.putSettingsInPlace]). One that is no settings file this
-  /// build reads is named in the warnings the status line opens.
+  /// where nothing puts settings in place ([ImportDialog.putSettingsInPlace]).
+  /// One that is no settings file this build reads is named in the warnings
+  /// the status line opens.
   void _takeSettingsFiles(Iterable<String> paths) {
+    if (widget.putSettingsInPlace == null) {
+      return;
+    }
     final unread = <WarningLine>[];
     for (final path in paths) {
-      if (_folder != null || widget.putSettingsInPlace == null) {
-        _ignoredSources.add(path);
-      } else if (!_settingsRows.take(path, _textOf(path))) {
+      if (!_settingsRows.take(path, _textOf(path))) {
         final name = mediaFileName(path);
         unread.add(partsOf(AppText.strings.imUnreadable(name), about: name));
       }
     }
+    _sayUnread(unread);
+  }
+
+  /// [unread] added to the warnings the status line opens.
+  void _sayUnread(List<WarningLine> unread) {
     if (unread.isNotEmpty) {
       _status = _Warnings([
         if (_status case _Warnings(:final lines)) ...lines,
@@ -1349,117 +1179,9 @@ class _ImportDialogState extends State<ImportDialog> {
     return paths;
   }
 
-  void _readFolder() {
-    final folder = _folder;
-    if (folder == null) {
-      _parsed = null;
-      return;
-    }
-    final directory = Directory(folder);
-    if (!directory.existsSync()) {
-      _parsed = null;
-      _status = _Sentence(AppText.strings.imFolderGone);
-      return;
-    }
-    final List<CutFolderEntry> entries;
-    try {
-      // SYNCHRONOUS where the import door's walk is asynchronous: the pick
-      // that names the folder reads it inside its own frame. The walk is
-      // each caller's; what a listed entity MEANS is shared.
-      entries = cutFolderEntriesFrom(
-        folder,
-        directory.listSync(recursive: true),
-      );
-    } on FileSystemException catch (error) {
-      _parsed = null;
-      _status = _Sentence(AppText.strings.imFolderUnreadable(error.message));
-      return;
-    }
-    final parsed = _parsed = parseCutFolderAt(folder, entries: entries);
-    _takeFolderRows(folder, parsed);
-  }
-
-  /// [parsed] as the table lists it: its layers in the timeline's order
-  /// ([_folderRows]); its timesheet scans and reference movie as FILES,
-  /// asked what every file is asked and starting on the pool, where the
-  /// folder import always put them (🗣️F-429-Q4: 「미디어 행만 넣을 곳을 고를
-  /// 수 있게」 — 처음엔 미디어); and what it leaves out ([_leftOut]). What it
-  /// said of itself is the status line's, as a run's warnings are.
-  void _takeFolderRows(String folder, CutFolderParseResult parsed) {
-    _cutName.text = _folderEdits.nameOf(parsed);
-    _folderRows = {
-      // The planner stands a folder's pictures at the bottom and its layers
-      // over them in the parse's order — read top-down, as the timeline is.
-      for (final layer in parsed.layers.reversed)
-        _folderRowKey(layer.rowKey): _FolderLayerRow(layer),
-      for (final picture in parsed.pictures.reversed)
-        _folderRowKey(picture.rowKey): _FolderPictureRow(picture),
-    };
-    for (final MapEntry(:key, value: row) in _folderRows.entries) {
-      _readFacts(
-        _folderFilesOf(row).first,
-        wanted: () => _folderRows.containsKey(key),
-      );
-    }
-    // By name, as a file dialog lists them: the walk's order is the
-    // platform's, and the same folder reads the same on every machine.
-    final media = [
-      for (final reference in parsed.references)
-        if (_isMediaRow(reference.kind)) reference.file,
-    ]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-    for (final file in media) {
-      final path = cutFolderFilePath(folder, file);
-      _files.add(path);
-      _settings[path] = _seedFor(path).copyWith(intoPool: true);
-      _probe(path);
-    }
-    _leftOut = _leftOutOf(parsed);
-    if (parsed.warnings.isNotEmpty) {
-      _status = _Warnings([
-        for (final warning in parsed.warnings)
-          warning.partsFor(AppText.language),
-      ]);
-    }
-  }
-
-  /// Whether a folder's reference of [kind] is a FILE of the window's —
-  /// a timesheet scan or the reference movie, which the folder import always
-  /// registered; the timing sheets and work files it never read are left
-  /// out.
-  static bool _isMediaRow(ParsedReferenceKind kind) =>
-      kind == ParsedReferenceKind.timesheetScan ||
-      kind == ParsedReferenceKind.movie;
-
-  /// The row naming what [parsed] leaves out, each once — null when it
-  /// leaves nothing: a file by its name, what lies inside a folder by the
-  /// folder's (「_old/」) — a folder left out whole is its files' folder —
-  /// the sheets and work files the import does not read, and what was handed
-  /// in beside the folder.
-  _FolderLeftOutRow? _leftOutOf(CutFolderParseResult parsed) {
-    final names = {
-      for (final exclusion in parsed.excluded) _topNameOf(exclusion.path),
-      for (final reference in parsed.references)
-        if (!_isMediaRow(reference.kind)) _topNameOf(reference.file),
-      for (final source in _ignoredSources) mediaFileName(source),
-    };
-    final shown = [
-      for (final name in names)
-        if (!names.contains('$name/')) name,
-    ];
-    return shown.isEmpty ? null : _FolderLeftOutRow(shown);
-  }
-
-  /// [relativePath]'s first name — with its slash when it is a folder's.
-  static String _topNameOf(String relativePath) {
-    final slash = relativePath.indexOf('/');
-    return slash < 0 ? relativePath : relativePath.substring(0, slash + 1);
-  }
-
   bool get _canImport =>
       !_busy &&
-      (_comingIn.isNotEmpty ||
-          (_folderToLand != null && _folderComesIn) ||
-          _settingsRows.inPlace.isNotEmpty);
+      (_comingIn.isNotEmpty || _settingsRows.inPlace.isNotEmpty);
 
   /// The listed rows the press brings in: every one not switched off
   /// ([_fileComesIn]).
@@ -1471,68 +1193,27 @@ class _ImportDialogState extends State<ImportDialog> {
   bool _fileComesIn(String path) =>
       (_settings[path] ?? _seedFor(path)).imports;
 
-  /// Whether the folder's cut lands on the press — unless every row of it
-  /// that brings something is switched off, which leaves nothing of it to
-  /// land.
-  bool get _folderComesIn {
-    final layers = [
-      for (final row in _folderRows.values) ?_folderLayerOf(row),
-    ];
-    return layers.isEmpty ||
-        layers.any((layer) => _folderEdits.comesIn(layer.key));
-  }
-
   /// [key]'s switch ([ImportFileTable.switchOf]) — by the answer each kind
   /// of row already keeps of whether it comes in: a file's own
-  /// ([_fileComesIn]), a folder row's the folder's ([CutFolderEdits.comesIn]),
-  /// a settings row's its 「제외」 ([_SettingsRowsOfTheWindow.switchOf]),
-  /// which its switch and its 넣을 곳 both say. None for what a folder
-  /// leaves out: nothing of it comes in to switch.
-  ImportRowSwitch? _rowSwitch(String key) => switch (_folderRowAt(key)) {
-    final row? => switch (_folderLayerOf(row)) {
-      final layer? => (on: _folderEdits.comesIn(layer.key), locked: false),
-      null => null,
-    },
-    null when _settingsRows.holds(key) => _settingsRows.switchOf(key),
-    null => (on: _fileComesIn(key), locked: false),
-  };
+  /// ([_fileComesIn]), a settings row's its 「제외」
+  /// ([_SettingsRowsOfTheWindow.switchOf]), which its switch and its 넣을 곳
+  /// both say.
+  ImportRowSwitch _rowSwitch(String key) => _settingsRows.holds(key)
+      ? _settingsRows.switchOf(key)
+      : (on: _fileComesIn(key), locked: false);
 
   /// The rows [keys] switched [on], each in the answer its kind keeps
   /// ([_rowSwitch]).
   void _switchRows(Iterable<String> keys, bool on) {
-    final files = <String>[];
-    final settings = <String>[];
-    final folderKeys = <String>{};
-    for (final key in keys) {
-      switch (_folderRowAt(key)) {
-        case final row?:
-          if (_folderLayerOf(row) case final layer?) {
-            folderKeys.add(layer.key);
-          }
-        case _ when _settingsRows.holds(key):
-          settings.add(key);
-        default:
-          files.add(key);
-      }
-    }
+    final files = [
+      for (final key in keys)
+        if (!_settingsRows.holds(key)) key,
+    ];
     if (files.isNotEmpty) {
       _setSettings(files, (settings) => settings.copyWith(imports: on));
     }
-    _settingsRows.switchRows(settings, on);
-    if (folderKeys.isNotEmpty) {
-      final off = _folderEdits.switchedOff;
-      setState(
-        () => _folderEdits = _folderEdits.copyWith(
-          switchedOff: on ? off.difference(folderKeys) : off.union(folderKeys),
-        ),
-      );
-    }
+    _settingsRows.switchRows(keys.where(_settingsRows.holds), on);
   }
-
-  /// The folder whose cut the press lands — null when there is none, it
-  /// could not be read, or its cut has landed already ([_folderLanded]).
-  String? get _folderToLand =>
-      _parsed == null || _folderLanded ? null : _folder;
 
   /// Importing, or waiting on a document's bytes after a pick — either way
   /// the sources are not to be changed or run from under it.
@@ -1673,22 +1354,10 @@ class _ImportDialogState extends State<ImportDialog> {
       final settingsDone = tally.done.where(_settingsRows.holds).toList();
       _selected.removeAll(settingsDone);
       _settingsRows.landed(settingsDone);
-      if (tally.done.contains(_folder)) {
-        _folderHasLanded();
-      }
       _status = tally.warnings.isEmpty
           ? _Sentence(AppText.strings.imStatusNothing)
           : _Warnings(tally.warnings);
     });
-  }
-
-  /// The folder's rows leave the table once its cut has landed, as a file
-  /// that landed leaves it.
-  void _folderHasLanded() {
-    _folderLanded = true;
-    _selected.removeWhere((key) => _folderRowAt(key) != null);
-    _folderRows = const {};
-    _leftOut = null;
   }
 
   /// Every file of the press, imported into [tally] — false when this
@@ -1697,7 +1366,7 @@ class _ImportDialogState extends State<ImportDialog> {
   /// 🗣️유저 2026-10-08 (F-282-Q1, 「굽기 · 저장과 같은 기다림 창에」): the
   /// whole run stands behind the app's one wait window. Its % counts the
   /// files, and the one being placed as far as that one says (a movie's
-  /// frames, a PDF's pages, a folder's scans); a cloud file's wait is its
+  /// frames, a PDF's pages); a cloud file's wait is its
   /// status line, and its Cancel gives that file up. ↩️Only a movie that
   /// baked stood behind one — a window of its own for every movie — and
   /// the rest said 「임포트하는 중…」 on this window's status line.
@@ -1942,31 +1611,20 @@ class _ImportDialogState extends State<ImportDialog> {
         await _settingsRows.putInPlace(put, tally);
       }
       await _carryAnew(tally);
-      // Each row as its 넣을 곳 says: a folder's cut first — what its media
-      // rows place lands in it, the cut its landing opens — then the files
-      // that only register, then the ones that are placed. One count over
-      // all of it: a folder's scans, and a file each.
-      final folder = _folderComesIn ? _folderToLand : null;
+      // Each row as its 넣을 곳 says: the files that only register, then the
+      // ones that are placed. One count over all of it: a file each.
       final registering = _comingIn.where(_registersOnly).toList();
       // Every file placed: which of them are rows is known once their runs
       // are measured ([_placeFiles]).
       final placing = _files.where(_placing).toList();
-      final scans = folder == null ? 0 : _folderScanCount;
-      final total = scans + _comingIn.length;
-      final landed = doneShare(scans, total);
-      final registered = doneShare(scans + registering.length, total);
+      final registered = doneShare(registering.length, _comingIn.length);
       void Function(double) stretch(double from, double to) =>
           (fraction) => report(runShare(fraction, from: from, to: to));
-      if (folder != null &&
-          !await _importCutFolder(folder, tally, stretch(0, landed))) {
-        // Its media rows place into the cut it would have made.
-        return true;
-      }
       if (registering.isNotEmpty) {
         // The pool: every kind registers, movies included. Two batches
         // rather than one, because carrying is a per-file answer and the
         // registration verb takes one flag for the batch it is given.
-        await _registerFiles(registering, tally, stretch(landed, registered));
+        await _registerFiles(registering, tally, stretch(0, registered));
       }
       if (placing.isNotEmpty) {
         // ⛔The `await` is NOT redundant: `return _placeFiles(tally)`
@@ -2001,47 +1659,6 @@ class _ImportDialogState extends State<ImportDialog> {
       }
     }
   }
-
-  /// The folder's cut, landed as the window answered it — false when the
-  /// folder could not be read. [report] counts its scans.
-  Future<bool> _importCutFolder(
-    String folder,
-    _ImportTally tally,
-    void Function(double) report,
-  ) async {
-    final folderWarnings = await widget.session.cutFolderDoor.importCutFolder(
-      folderPath: folder,
-      edits: _folderEditsToRun,
-      onProgress: report,
-    );
-    if (folderWarnings == null) {
-      tally.warn(AppText.strings.imCutFolderUnreadable);
-      return false;
-    }
-    tally
-      ..imported += 1
-      ..done.add(folder)
-      ..warnAll(folderWarnings);
-    return true;
-  }
-
-  /// The folder's answers as the window holds them now — the cut named as
-  /// typed, or as the folder names it when the field is left empty.
-  CutFolderEdits get _folderEditsToRun {
-    final typed = _cutName.text.trim();
-    return _folderEdits.copyWith(cutName: typed.isEmpty ? null : typed);
-  }
-
-  /// How many files the folder's cut bakes — its share of the run's %, as
-  /// its door counts them going ([CutFolderImportDoor.importCutFolder]):
-  /// none of a row switched off.
-  int get _folderScanCount => _folderRows.values.fold(
-    0,
-    (count, row) => switch (_folderLayerOf(row)) {
-      final layer? when !_folderEdits.comesIn(layer.key) => count,
-      _ => count + _folderFilesOf(row).length,
-    },
-  );
 
   /// Whether the file at [path] reads for a placement — said in [tally],
   /// of its name, when it does not.
@@ -2808,8 +2425,8 @@ class _ImportDialogState extends State<ImportDialog> {
 
   /// 「파일 추가」 and 「폴더 추가」, at the footer's left end as the export
   /// window's 「큐에 추가」 (F-289): the source line beside a folder's
-  /// landing has no room for two more. A pool row's window has its source
-  /// decided — none.
+  /// landing had no room for two more, while a folder landed as a cut. A
+  /// pool row's window has its source decided — none.
   List<AppWindowAction> get _adds => [
     if (!widget.placeOnly)
       for (final (key, label, open) in [
@@ -2869,10 +2486,6 @@ class _ImportDialogState extends State<ImportDialog> {
             _sourceBar(context),
             const Divider(height: 1),
           ],
-          // Every source answers per row — a cut folder's layers too, as the
-          // rows of the cut it lands as (F-429). ↩️A folder kept a list that
-          // read its parse out, and a column of knobs answering for all of
-          // it at once.
           Expanded(child: _twoZones(context)),
         ],
       ),
@@ -2891,14 +2504,12 @@ class _ImportDialogState extends State<ImportDialog> {
     final rows = [for (final key in _rowKeys) _tableRowOf(key)];
     final columns = _tableColumns();
     final preview = _preview();
-    final leadWidth = _leadWidth;
     return LayoutBuilder(
       builder: (context, constraints) {
         final minTable = ImportFileTable.minimumWidth(
           context,
           rows: rows,
           columns: columns,
-          leadWidth: leadWidth,
         );
         // The picture keeps 200 while the table can spare it, and never
         // less than its own transport needs. Past that the TABLE yields: it
@@ -2921,7 +2532,6 @@ class _ImportDialogState extends State<ImportDialog> {
                       context,
                       rows: rows,
                       columns: columns,
-                      leadWidth: leadWidth,
                     ))
                 .clamp(narrowest, maxTable);
         return Row(
@@ -2929,7 +2539,7 @@ class _ImportDialogState extends State<ImportDialog> {
           children: [
             SizedBox(
               width: tableWidth,
-              child: _fileTable(rows, columns, leadWidth),
+              child: _fileTable(rows, columns),
             ),
             DockEdgeSplitter(
               axis: Axis.horizontal,
@@ -2977,7 +2587,7 @@ class _ImportDialogState extends State<ImportDialog> {
       frameRate: widget.session.projectSettings.projectFrameRate,
       audioSpeed: _projectAudioSpeed,
       onRangeChanged: (start, end) {
-        if (key != null && _folderRowAt(key) == null) {
+        if (key != null) {
           _keepSpan(key, start, end);
         }
       },
@@ -2985,19 +2595,12 @@ class _ImportDialogState extends State<ImportDialog> {
   }
 
   /// What the preview shows of the row at [key] ([_Shown]) — nothing, with
-  /// no row.
+  /// no row or a setting's.
   _Shown _shownOf(String? key) {
-    final folderRow = key == null ? null : _folderRowAt(key);
-    if (key == null || folderRow != null || _settingsRows.holds(key)) {
-      // A folder's row pages through the pictures it brings — every one of
-      // them comes in, so its span is no question of the preview's. A
-      // setting's shows nothing.
-      final files = folderRow == null
-          ? const <String>[]
-          : _folderFilesOf(folderRow);
+    if (key == null || _settingsRows.holds(key)) {
       return (
-        path: files.firstOrNull,
-        run: files.length > 1 ? files : null,
+        path: null,
+        run: null,
         sound: false,
         inFrame: 0,
         outFrame: null,
@@ -3056,219 +2659,25 @@ class _ImportDialogState extends State<ImportDialog> {
           _runSpanWord(path) ??
           mediaAssetNameFor(_poolEntryFor(path), path),
       extension: mediaFileNameParts(path).extension,
-      modified: _modifiedOf([path]),
+      modified: _modifiedOf(path),
       size: byteSizeLabel(_sizeOf(path)),
       resolution: _resolutionOf(path),
     );
   }
 
-  /// The table's row at [key]: a file's, a row of the folder's, or a
-  /// setting's — of its file's day.
-  ImportFileRow _tableRowOf(String key) => switch (_folderRowAt(key)) {
-    final row? => _folderTableRow(key, row),
-    null when _settingsRows.holds(key) => _settingsRows.tableRow(
-      key,
-      _modifiedOf([_settingsRows.fileOf(key)]),
-    ),
-    null => _tableRow(key),
-  };
-
-  /// A folder's row as the table lists it: its name, the newest of its
-  /// files' days, their size together and the first's in pixels — what a
-  /// fit is chosen by — and the timeline row's own cells before its name
-  /// ([_folderLead]).
-  ImportFileRow _folderTableRow(String key, _FolderRow row) {
-    final files = _folderFilesOf(row);
-    return ImportFileRow(
-      path: key,
-      name: _folderRowName(row),
-      extension: '',
-      modified: _modifiedOf(files),
-      size: files.isEmpty
-          ? ''
-          : byteSizeLabel(files.fold(0, (total, file) => total + _sizeOf(file))),
-      resolution: files.isEmpty ? '' : _resolutionOf(files.first),
-      lead: _folderLead(key, row),
-    );
-  }
-
-  /// [row]'s files where they lie — a layer's cels in their order, a
-  /// picture's one; none for what the folder leaves out.
-  List<String> _folderFilesOf(_FolderRow row) {
-    final folder = _folder!;
-    return switch (row) {
-      _FolderLayerRow(:final layer) => [
-        for (final cel in layer.cells) cutFolderFilePath(folder, cel.file),
-      ],
-      _FolderPictureRow(:final picture) => [
-        cutFolderFilePath(folder, picture.file),
-      ],
-      _FolderLeftOutRow() => const [],
-    };
-  }
-
-  /// [row]'s name: a layer by its symbol alone — a correction's too, which
-  /// its colour label tells apart (🗣️F-429-Q2: 「A1s인경우 A만
-  /// 레이어이름으로 남김. 구분은 색라벨로 되기때문」) — a picture by its own,
-  /// and what is left out by every name it holds.
-  static String _folderRowName(_FolderRow row) => switch (row) {
-    _FolderLayerRow(:final layer) => layer.symbol,
-    _FolderPictureRow(:final picture) => picture.name,
-    _FolderLeftOutRow(:final names) => names.join(' · '),
-  };
-
-  /// [row] as the layer it lands: the key its answers are kept by
-  /// ([CutFolderEdits]), and its kind and colour label as the folder's
-  /// rules give them until someone picks others — null for what the folder
-  /// leaves out.
-  ({String key, LayerKind kind, LayerMark mark})? _folderLayerOf(
-    _FolderRow row,
-  ) {
-    final parsed = _parsed!;
-    return switch (row) {
-      _FolderLayerRow(:final layer) => (
-        key: layer.rowKey,
-        kind: _folderEdits.kindOfLayer(parsed, layer),
-        mark: _folderEdits.markOfLayer(parsed, layer),
-      ),
-      _FolderPictureRow(:final picture) => (
-        key: picture.rowKey,
-        kind: _folderEdits.kindOfPicture(picture),
-        mark: _folderEdits.markOfPicture(picture),
-      ),
-      _FolderLeftOutRow() => null,
-    };
-  }
-
-  /// [row]'s cells before its name: the TIMELINE RAIL's own
-  /// ([layerRailLeadingCells]) — its colour label and take, a correction's
-  /// attach arrow, its kind — as the row will stand in the timeline
-  /// (🗣️F-429: 「타임라인 레이어처럼 최대한 기존 로직/디자인 재사용. 출력창 셀
-  /// 탭에서 재사용한것처럼」). The label opens the timeline's own picker, the
-  /// kind 이미지 · 애니메이션, each for every selected row when the pressed
-  /// one is among them (F-429-Q1). Null for what the folder leaves out.
-  ///
-  /// A row switched off (F-595 ②) wears the rail's off on them as a hidden
-  /// layer does — each dims its own ink, which a layer over them would not
-  /// be allowed to (`disabled_ink.dart`).
-  Widget? _folderLead(String key, _FolderRow row) {
-    final layer = _folderLayerOf(row);
-    if (layer == null) {
-      return null;
-    }
-    final on = _folderEdits.comesIn(layer.key);
-    final attached =
-        row is _FolderLayerRow &&
-        _folderEdits.ridesItsBase(_parsed!, row.layer);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: layerRailLeadingCells(
-        includeSectionSlot: false,
-        mark: LayerMarkChip(
-          keyPrefix: 'import',
-          layerId: LayerId(key),
-          mark: layer.mark,
-          isVisible: on,
-          onMarkSelected: (_, edit) => _editFolderMarks(key, edit),
-        ),
-        timesheet: attached
-            ? LayerAttachArrowCell(
-                keyPrefix: 'import',
-                idValue: key,
-                placement: AttachedPlacement.above,
-              )
-            : null,
-        typeButton: LayoutBuilder(
-          builder: (context, room) => IconTheme.merge(
-            data: IconThemeData(color: on ? null : railGlyphOffInk(context)),
-            child: LayerTypeButton(
-              keyPrefix: 'import',
-              idValue: key,
-              kind: layer.kind,
-              height: room.maxHeight,
-              // A correction is its symbol's kind, as an attach row made in
-              // the timeline is ([CutFolderEdits.kindOfLayer]) — the glyph
-              // alone, nothing to press.
-              onTap: attached ? null : () => _pickFolderKind(context, key),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// The folder's rows a press on [pressed] speaks for — the selection's,
-  /// when it is among them ([importRowsPressedWith]) — as the layers they
-  /// land.
-  Iterable<({String key, LayerKind kind, LayerMark mark})>
-  _folderLayersPressedWith(String pressed) => [
-    for (final key in importRowsPressedWith(_selected, pressed))
-      if (_folderRowAt(key) case final row?) ?_folderLayerOf(row),
-  ];
-
-  /// [edit] made to the colour label of every row a press on [pressed]
-  /// speaks for — a label picked, or a take.
-  void _editFolderMarks(String pressed, LayerMarkEdit edit) {
-    final marks = {..._folderEdits.marks};
-    for (final layer in _folderLayersPressedWith(pressed)) {
-      marks[layer.key] = edit(layer.mark);
-    }
-    setState(() => _folderEdits = _folderEdits.copyWith(marks: marks));
-  }
-
-  /// The kinds a press on a row's kind offers — 이미지 · 애니메이션, an image
-  /// only for a row of one cel ([CutFolderEdits.holds]) — the pick going to
-  /// every row the press speaks for, each taking it as far as its cels
-  /// allow (🗣️F-429: 「1장짜리 그림을 기본 이미지레이어로 자동지정해두지만
-  /// 같은창에서 애니메이션레이어로 변경가능」).
-  void _pickFolderKind(BuildContext anchor, String pressed) {
-    final row = _folderRowAt(pressed)!;
-    final cels = _folderFilesOf(row).length;
-    unawaited(
-      showPanelFlyout(
-        anchor,
-        entries: const [LayerKind.image, LayerKind.animation]
-            .asFlyoutValueChoices(
-              current: _folderLayerOf(row)?.kind,
-              choiceOf: (kind) => PanelFlyoutChoice(
-                key: 'import-kind-${kind.jsonValue}',
-                label: layerKindDisplayName(kind),
-                icon: layerKindIcon(kind),
-                enabled: CutFolderEdits.holds(kind, cels),
-              ),
-              onPicked: (kind) => _setFolderKinds(pressed, kind),
-            ),
-      ),
-    );
-  }
-
-  void _setFolderKinds(String pressed, LayerKind kind) {
-    final kinds = {..._folderEdits.kinds};
-    for (final layer in _folderLayersPressedWith(pressed)) {
-      kinds[layer.key] = kind;
-    }
-    setState(() => _folderEdits = _folderEdits.copyWith(kinds: kinds));
-  }
-
-  /// The room before every row's name while a folder's rows are listed:
-  /// the timeline rail's cells up to its name, as the export window's cels
-  /// list wears them.
-  double get _leadWidth => _folderRows.isEmpty
-      ? 0
-      : layerRailLeadingWidthTo(
-          to: LayerRailLeadingSlot.name,
-          includeSectionSlot: false,
-        );
+  /// The table's row at [key]: a file's, or a setting's — of its file's
+  /// day.
+  ImportFileRow _tableRowOf(String key) => _settingsRows.holds(key)
+      ? _settingsRows.tableRow(key, _modifiedOf(_settingsRows.fileOf(key)))
+      : _tableRow(key);
 
   /// One row per file, one column per question (§3 of the round).
   Widget _fileTable(
     List<ImportFileRow> rows,
     List<ImportColumn<Object?>> columns,
-    double leadWidth,
   ) => ImportFileTable(
     key: const ValueKey<String>('import-file-table'),
     enabled: !_running,
-    leadWidth: leadWidth,
     selected: _selected,
     switchOf: _rowSwitch,
     onSwitched: _switchRows,
@@ -3312,194 +2721,25 @@ class _ImportDialogState extends State<ImportDialog> {
     final placementAsked = !widget.poolOnly;
     return [
       // The one question a setting's row is asked: the settings, or nowhere.
-      _settingsRows.alsoOfThem(
-        _alsoOfTheFolder(_intoColumn(), _folderInto),
-        asked: true,
-      ),
+      _settingsRows.alsoOfThem(_intoColumn(), asked: true),
       for (final column in [
         // The layer's question, wherever something is placed (「플레이스가
         // 타임라인이면 굽기열 만들기」).
-        if (placementAsked) _alsoOfTheFolder(_bakeColumn(), _folderBake),
+        if (placementAsked) _bakeColumn(),
         // The pool's question, asked only of a file the pool has not
         // answered (「플레이스가 타임라인일땐 그냥 품기/참조인 그 열 자체를
         // 삭제」 for pooled files, 「프로젝트의 임포트 버튼 … 품기/참조열
         // 존재하도록」 for new ones).
-        if (any((path) => _keepingEntryFor(path) == null))
-          _alsoOfTheFolder(_fileColumn(), _folderFile),
-        if (placementAsked) _alsoOfTheFolder(_fitColumn(), _folderFit),
-        // A run's, a Photoshop document's, a movie-with-sound's own
+        if (any((path) => _keepingEntryFor(path) == null)) _fileColumn(),
+        if (placementAsked) _fitColumn(),
+        // A Photoshop document's, a movie-with-sound's, a picture's own
         // question — one column, each row its own (F-282) — in every
         // window, a pool's door's too (I-171-Q2).
-        _alsoOfTheFolder(_optionColumn(), _folderOption),
+        _optionColumn(),
       ])
         _settingsRows.alsoOfThem(column),
     ];
   }
-
-  /// [files] as a cut folder's rows answer it too ([_FolderColumn]): a row
-  /// of the folder is asked [folder], a file's row [files] — ONE column, so
-  /// its header answers for both, and a press on a row of either kind
-  /// speaks for the selection of both.
-  ImportColumn<Object?> _alsoOfTheFolder(
-    ImportColumn<Object?> files,
-    _FolderColumn folder,
-  ) => ImportColumn<Object?>(
-    id: files.id,
-    label: files.label,
-    help: files.help,
-    style: files.style,
-    values: files.values,
-    labelOf: files.labelOf,
-    valuesFor: (key) => switch (_folderRowAt(key)) {
-      final row? => folder.answers(row),
-      null => files.answersFor(key),
-    },
-    wordOf: (key, value) => switch (_folderRowAt(key)) {
-      final row? => folder.wordOf?.call(row, value),
-      null => files.wordOf?.call(key, value),
-    },
-    keepsRoomFor: files.keepsRoomFor,
-    valueOf: (key) => switch (_folderRowAt(key)) {
-      final row? => folder.valueOf(row),
-      null => files.valueOf(key),
-    },
-    appliesTo: (key) => switch (_folderRowAt(key)) {
-      final row? => folder.answers(row).isNotEmpty,
-      null => files.appliesTo(key),
-    },
-    enabledFor: (key, value) => switch (_folderRowAt(key)) {
-      final row? =>
-        folder.answers(row).contains(value) &&
-            (folder.enabledFor?.call(row, value) ?? true),
-      null => files.enabledFor(key, value),
-    },
-    onPick: (keys, value) {
-      // An answer the files are never asked — a folder row's own — is not
-      // theirs to take.
-      if (files.values.contains(value)) {
-        files.onPick([
-          for (final key in keys)
-            if (_folderRowAt(key) == null) key,
-        ], value);
-      }
-      // A row that cannot give the answer lets it pass, as a file's resolves
-      // it away.
-      folder.onPick?.call([
-        for (final key in keys)
-          if (_folderRowAt(key) case final row?)
-            if (folder.answers(row).contains(value)) row,
-      ], value);
-    },
-  );
-
-  /// Where a folder's row goes. Under 「컷」, a new layer of the cut the
-  /// folder lands as — the one answer, locked (🗣️F-429-Q1: 「컷 누르면 …
-  /// 임포트하는 항목들 새 레이어로 해두고 비활성화색」); under 「커스텀」, a
-  /// new layer of the open cut or a new cut (「커스텀하면 레이어당 하나하나
-  /// 새 컷 만들어서 넣는다거나 새 레이어 정한다거나 가능」) — the places
-  /// in THIS project; a new project is a file's answer (I-156-Q1: 「파일마다
-  /// 프로젝트 하나」). A correction rides its symbol under both until
-  /// 「커스텀」 sends it elsewhere ([CutFolderEdits.ridesItsBase]); what the
-  /// folder leaves out goes nowhere.
-  _FolderColumn get _folderInto => _FolderColumn(
-    answers: _folderIntoAnswers,
-    valueOf: _folderIntoOf,
-    enabledFor: (row, value) =>
-        value != ImportDestination.activeCutLayer || _hasCutToPlaceIn,
-    wordOf: (row, value) => value is _WithItsBase ? _attachWord(row) : null,
-    onPick: _pickFolderInto,
-  );
-
-  List<Object> _folderIntoAnswers(_FolderRow row) => switch (row) {
-    _FolderLeftOutRow() => const [_LeftOut()],
-    _ when !_folderEdits.custom => [_folderIntoOf(row)],
-    _FolderLayerRow(:final layer) when _parsed!.baseOf(layer) != null =>
-      const [_WithItsBase(), ...ImportDestination.inThisProject],
-    _ => ImportDestination.inThisProject,
-  };
-
-  Object _folderIntoOf(_FolderRow row) {
-    final layer = _folderLayerOf(row);
-    if (layer == null) {
-      return const _LeftOut();
-    }
-    if (row is _FolderLayerRow &&
-        _folderEdits.ridesItsBase(_parsed!, row.layer)) {
-      return const _WithItsBase();
-    }
-    return _folderEdits.custom
-        ? _folderEdits.intoOf(
-            layer.key,
-            hasOpenCut: widget.session.activeCutOrNull != null,
-          )
-        : ImportDestination.activeCutLayer;
-  }
-
-  /// [row]'s ride in words — the timeline's own, as its drag names an
-  /// attach: the symbol, and whether it rides SYNCED or FREE
-  /// ([CutFolderParseResult.correctsOnlyItsBaseCels]).
-  String? _attachWord(_FolderRow row) {
-    if (row is! _FolderLayerRow) {
-      return null;
-    }
-    return AppText.strings.tlDropAttach(
-      row.layer.symbol,
-      synced: _parsed!.correctsOnlyItsBaseCels(row.layer),
-    );
-  }
-
-  /// [value] as the 넣을 곳 of [rows]: a destination kept for each, or —
-  /// riding its symbol — none of its own.
-  void _pickFolderInto(Iterable<_FolderRow> rows, Object? value) {
-    final into = {..._folderEdits.into};
-    for (final row in rows) {
-      final key = _folderLayerOf(row)!.key;
-      if (value case final ImportDestination destination) {
-        into[key] = destination;
-      } else {
-        into.remove(key);
-      }
-    }
-    setState(() => _folderEdits = _folderEdits.copyWith(into: into));
-  }
-
-  /// A folder's cels bake, every one — they are what is drawn on next
-  /// (§6-z22) — the one answer, locked.
-  _FolderColumn get _folderBake => _FolderColumn(
-    answers: (row) => row is _FolderLeftOutRow ? const [] : const [true],
-    valueOf: (row) => true,
-  );
-
-  /// What a baked row leaves in the pool: nothing, so the pool's question
-  /// is not its (F-282-Q6: 「굽는 줄의 「파일」은 「—」」).
-  _FolderColumn get _folderFile =>
-      _FolderColumn(answers: (row) => const [], valueOf: (row) => null);
-
-  /// How a folder's row lays its cels on the cut's canvas — the cut is the
-  /// project's size, not the scans', so every fit is an answer
-  /// ([CutFolderEdits.fitOf]).
-  _FolderColumn get _folderFit => _FolderColumn(
-    answers: (row) => row is _FolderLeftOutRow ? const [] : MediaFitMode.values,
-    valueOf: (row) => _folderEdits.fitOf(_folderLayerOf(row)!.key),
-    onPick: (rows, value) => setState(
-      () => _folderEdits = _folderEdits.copyWith(
-        fits: {
-          ..._folderEdits.fits,
-          for (final row in rows) _folderLayerOf(row)!.key: value! as MediaFitMode,
-        },
-      ),
-    ),
-  );
-
-  /// A folder's layer as its 「옵션」 cell says it: the cels it brings, as a
-  /// numbered run's cell says its span (「A1–A21 (22장)」).
-  _FolderColumn get _folderOption => _FolderColumn(
-    answers: (row) => row is _FolderLayerRow ? const [_RunSpan()] : const [],
-    valueOf: (row) => const _RunSpan(),
-    wordOf: (row, value) => _spanWord([
-      for (final file in _folderFilesOf(row)) mediaFileNameParts(file).name,
-    ]),
-  );
 
   /// Whether [path] places as a PICTURE — the only thing a fit or a bake
   /// means anything for. A sound goes to the SE rows; a movie is a picture
@@ -3603,10 +2843,10 @@ class _ImportDialogState extends State<ImportDialog> {
   );
 
   /// THE 「옵션」 COLUMN — what only some kinds of file are asked, each on
-  /// its own row: a numbered run's (the span the preview's IN/OUT keep of
-  /// it, said and not asked), a Photoshop document's (its layers kept, or
-  /// merged), a movie's with a sound (its picture and sound, the picture
-  /// alone, the sound alone).
+  /// its own row: a Photoshop document's (its layers kept, or merged), a
+  /// movie's with a sound (its picture and sound, the picture alone, the
+  /// sound alone), a picture's kind of layer. A numbered run's span is its
+  /// row's name (🗣️H95, [_runSpanWord]).
   ///
   /// 🗣️유저 2026-10-09 (F-282): 「psd같은 다 해당안되는것같은건 그냥 psd라는
   /// 항목이 없어지게 하고싶은데 … BG의 해당위치에 레이어 보존 레이어
@@ -3635,13 +2875,6 @@ class _ImportDialogState extends State<ImportDialog> {
       final LayerKind kind => layerKindDisplayName(kind),
       _ => '',
     },
-    // The room a span is said in, whatever the files are named (🗣️F-582,
-    // [ImportColumn.keepsRoomFor]) — measured in the language, as the
-    // resolution's five digits a side are. ⚠️How long is THIS SESSION'S
-    // PICK, not the user's word: a letter and four digits a side and a
-    // four-digit count, which a scan's 「A0001」 fills and a folder's
-    // 「A1–A21 (22장)」 leaves room in. One line to change.
-    keepsRoomFor: [AppText.strings.imRunSpan('A0001', 'A9999', 9999)],
     valueOf: _optionAnswerOf,
     appliesTo: (path) => _optionAsked(path) != null,
     enabledFor: (path, value) => switch (value) {
@@ -3718,8 +2951,8 @@ class _ImportDialogState extends State<ImportDialog> {
         : _spanWord([for (final picture in kept) picture.shown]);
   }
 
-  /// Pictures in a row as a cell says them: the first and the last and how
-  /// many for two or more, the one's own name for one.
+  /// Pictures in a row as its name says them: the first and the last and
+  /// how many for two or more, the one's own name for one.
   static String _spanWord(List<String> shown) => shown.length == 1
       ? shown.single
       : AppText.strings.imRunSpan(shown.first, shown.last, shown.length);
@@ -3792,20 +3025,15 @@ class _ImportDialogState extends State<ImportDialog> {
 
   /// The room a place is said in, whatever the layer is named (🗣️F-582-Q1,
   /// 유저 2026-11-10: 「넣을 곳도 같은 법으로 — 고정 길이 · 넘치면 생략 ·
-  /// 호버로 전체」; [ImportColumn.keepsRoomFor]). A place carries a name in
-  /// two shapes — the row and the cell a drop aimed at ([_spotLabel]), and
-  /// the symbol a folder's correction rides ([_attachWord]) — and which is
-  /// the widest is the language's to say, so the room is of each.
+  /// 호버로 전체」; [ImportColumn.keepsRoomFor]). A place carries a name as
+  /// the row and the cell a drop aimed at ([_spotLabel]).
   ///
   /// ⚠️How long is THIS SESSION'S PICK, not the user's word: an eight-letter
-  /// row with a three-digit cell, and a four-letter symbol (「BOOK」). The
-  /// app's cut takes a word's END, so a longer name loses its cell or its
-  /// 「(싱크)」 first — the cost the answer was given with. One list to
-  /// change.
+  /// row with a three-digit cell. The app's cut takes a word's END, so a
+  /// longer name loses its cell first — the cost the answer was given with.
+  /// One list to change.
   List<String> get _placeRoom => [
     AppText.strings.imIntoRowCell('ABCDEFGH', 999),
-    for (final synced in const [true, false])
-      AppText.strings.tlDropAttach('BOOK', synced: synced),
   ];
 
   /// Where each file goes: a new layer, a new cut, a new project (I-156) —
@@ -3873,11 +3101,8 @@ class _ImportDialogState extends State<ImportDialog> {
   /// What [path]'s row may answer in the 「넣을 곳」 column. A drop's answer
   /// is the ONE value, so the cell shows it and opens nothing — the shape
   /// every locked answer in this table has. So is a pool's door's: every
-  /// row there registers. A file a cut folder lists goes into the cut it
-  /// lands as, or the pool (🗣️F-429-Q4: 「미디어 행은 새 레이어 · 미디어 중에서
-  /// 고릅니다」) — under 「커스텀」, wherever every file goes: a new project
-  /// too, where the window has the tabs to open one in
-  /// ([ImportDialog.projects]).
+  /// row there registers. A new project is an answer where the window has
+  /// the tabs to open one in ([ImportDialog.projects]).
   List<Object?> _intoAnswers(String path) {
     final spot = widget.spot;
     final answering = _answeredSpot;
@@ -3892,9 +3117,6 @@ class _ImportDialogState extends State<ImportDialog> {
     }
     if (answering != null) {
       return [answering];
-    }
-    if (_folderLandsAsOneCut) {
-      return const [ImportDestination.activeCutLayer, _IntoThePool()];
     }
     return [
       ...ImportDestination.inThisProject,
@@ -3945,25 +3167,19 @@ class _ImportDialogState extends State<ImportDialog> {
     ),
   );
 
-  /// The newest of [paths]' days, `MM-DD` — what a row has space for and
-  /// what a person scanning a folder of today's work is actually reading.
-  String _modifiedOf(Iterable<String> paths) {
-    DateTime? newest;
-    for (final path in paths) {
-      final stamp = _stampOf(path);
-      if (stamp != null && (newest == null || stamp.isAfter(newest))) {
-        newest = stamp;
-      }
-    }
-    if (newest == null) {
+  /// [path]'s day, `MM-DD` — what a row has space for and what a person
+  /// scanning a folder of today's work is actually reading.
+  String _modifiedOf(String path) {
+    final stamp = _stampOf(path);
+    if (stamp == null) {
       return '';
     }
-    return '${newest.month.toString().padLeft(2, '0')}-'
-        '${newest.day.toString().padLeft(2, '0')}';
+    return '${stamp.month.toString().padLeft(2, '0')}-'
+        '${stamp.day.toString().padLeft(2, '0')}';
   }
 
   /// One stat per file for its day, kept as [_fileSizes] is: `build` asks on
-  /// every press, and a folder's row asks for every cel it brings.
+  /// every press.
   final Map<String, DateTime?> _stamps = {};
 
   DateTime? _stampOf(String path) => _stamps.putIfAbsent(path, () {
@@ -3977,9 +3193,7 @@ class _ImportDialogState extends State<ImportDialog> {
   Widget _sourceBar(BuildContext context) {
     final theme = Theme.of(context);
     final sources = [..._files, ..._settingsRows.files];
-    final label = _folder != null
-        ? _folder!
-        : sources.isEmpty
+    final label = sources.isEmpty
         ? AppText.strings.imNoSource
         : sources.length == 1
         // A document's copy lies in this run's room, which is nowhere the
@@ -3988,75 +3202,14 @@ class _ImportDialogState extends State<ImportDialog> {
               ? sources.single
               : mediaFileName(sources.single))
         : AppText.strings.imFileCount(sources.length);
-    final parsed = _parsed;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: EllipsisText(
-              label,
-              key: const ValueKey<String>('import-source-line'),
-              style: theme.textTheme.bodySmall,
-            ),
-          ),
-          if (parsed != null) ..._folderLanding(theme, parsed),
-        ],
+      child: EllipsisText(
+        label,
+        key: const ValueKey<String>('import-source-line'),
+        style: theme.textTheme.bodySmall,
       ),
     );
-  }
-
-  /// Where a folder lands, beside the folder it comes from: as ONE cut —
-  /// named in the field beside it, the folder's own cut number until typed
-  /// over and the folder's again when left empty — or 「커스텀」, each row
-  /// where its own 넣을 곳 says, the name dimmed in its place (🗣️F-429-Q1:
-  /// 「컷 이름만 남기고, 그 쪽에 넣을 곳 컷/커스텀 버튼 만들어서, 컷 누르면 컷
-  /// 이름 텍스트같은거 활성화되면서」).
-  List<Widget> _folderLanding(ThemeData theme, CutFolderParseResult parsed) {
-    final open = !_busy && _folderToLand != null;
-    PillItem choice(String key, String label, {required bool custom}) =>
-        PillItem(
-          keyValue: 'import-folder-into-$key',
-          label: label,
-          selected: _folderEdits.custom == custom,
-          onTap: open
-              ? () => setState(
-                  () => _folderEdits = _folderEdits.copyWith(custom: custom),
-                )
-              : null,
-        );
-    final caption = theme.textTheme.labelSmall?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
-    return [
-      const SizedBox(width: 12),
-      Text(AppText.strings.imInto, style: caption),
-      const SizedBox(width: 6),
-      // Its own width, so the path beside it takes the rest.
-      IntrinsicWidth(
-        child: PillStrip(
-          items: [
-            choice('cut', AppText.strings.imFolderAsOneCut, custom: false),
-            choice('custom', AppText.strings.imFolderPerRow, custom: true),
-          ],
-        ),
-      ),
-      const SizedBox(width: 12),
-      Text(AppText.strings.renameCutField, style: caption),
-      const SizedBox(width: 6),
-      SizedBox(
-        width: 120,
-        child: TextField(
-          key: const ValueKey<String>('import-cut-name-field'),
-          controller: _cutName,
-          enabled: open && !_folderEdits.custom,
-          decoration: InputDecoration(
-            hintText: const CutFolderEdits().nameOf(parsed),
-          ),
-          inputFormatters: typedText(),
-        ),
-      ),
-    ];
   }
 
   int _sizeOf(String path) => _fileSizes.putIfAbsent(path, () {

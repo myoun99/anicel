@@ -2,8 +2,8 @@
 //
 // 🗣️유저 2026-11-10: 「넣을 곳도 같은 법으로 — 고정 길이 · 넘치면 생략 ·
 // 호버로 전체」. The import window's 「넣을 곳」 said a layer's name — the row
-// a drop aimed at, the symbol a folder's correction rides — and was laid
-// out for whatever its rows said, so a long name widened the window. It
+// a drop aimed at — and was laid out for whatever its rows said, so a long
+// name widened the window. It
 // keeps one room now, as the option column does (F-582), by the same
 // declaration (`ImportColumn.keepsRoomFor`).
 import 'dart:io';
@@ -116,7 +116,6 @@ void main() {
     tester.element(list),
     rows: table(tester).rows,
     columns: [table(tester).columns.singleWhere((c) => c.id == 'into')],
-    leadWidth: table(tester).leadWidth,
   );
 
   Finder place(String key) =>
@@ -174,40 +173,13 @@ void main() {
     expect(placeAsks(tester), asked);
   });
 
-  // The room is of each shape a place's word takes, since which is the
-  // widest is the language's to say: in Korean the row and its cell, in
-  // French the ride.
   testWidgets('🚨the room holds a row of eight letters and a three-digit '
-      'cell, where that is the widest word a place says (Korean)', (
-    tester,
-  ) async {
+      'cell (Korean)', (tester) async {
     speak(AppLanguage.ko);
     final s = session();
     final png = await dropOn(tester, s, rowNamed(s, 'ABCDEFGH'), cell: 999);
 
     expect(wordOf(tester, png), 'ABCDEFGH · 999번 칸');
     expect(isCut(tester, png), isFalse);
-  });
-
-  testWidgets('🚨the room holds a folder\'s correction riding its symbol, '
-      'where that is the widest word a place says (French)', (tester) async {
-    speak(AppLanguage.fr);
-    final folder = (await tester.runAsync(() async {
-      final sep = Platform.pathSeparator;
-      for (final file in const ['A1.png', 'A2.png', 'A1s.png']) {
-        await writeSolidPng(tempDir, 'zz_01_005_loeks$sep$file');
-      }
-      return '${tempDir.path}${sep}zz_01_005_loeks';
-    }))!;
-    await open(tester, session(), [folder]);
-
-    const correction = 'folder:A animation-director';
-    expect(
-      wordOf(tester, correction),
-      AppText.strings.tlDropAttach('A', synced: true),
-      reason: '⛔전제: the correction rides A',
-    );
-    expect(wordOf(tester, correction), 'attacher à A (synchronisé)');
-    expect(isCut(tester, correction), isFalse);
   });
 }

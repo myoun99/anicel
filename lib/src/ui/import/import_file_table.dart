@@ -145,15 +145,9 @@ class ImportFileRow {
     required this.modified,
     required this.size,
     required this.resolution,
-    this.lead,
   });
 
   final String path;
-
-  /// What the row wears before its name, in the table's
-  /// [ImportFileTable.leadWidth] — a cut folder's layer row, the timeline
-  /// row's own cells (F-429). Null leaves the room empty.
-  final Widget? lead;
 
   /// The name WITHOUT its extension, which [extension] carries: the name is
   /// what gets cut short when room runs out, the extension never is.
@@ -181,7 +175,6 @@ class ImportFileTable extends StatefulWidget {
     required this.selected,
     required this.onRowTap,
     this.enabled = true,
-    this.leadWidth = 0,
     this.switchOf,
     this.onSwitched,
   });
@@ -193,12 +186,11 @@ class ImportFileTable extends StatefulWidget {
   final bool enabled;
 
   /// The switch before a row's name — null for a row with nothing to
-  /// switch — and a row switched off is DRAWN off: the words the table
-  /// draws, and the [ImportFileRow.lead] its owner dims (🗣️F-595 ②, 유저
-  /// 2026-11-16: 「임포트시 이름왼쪽행으로 불리언버튼 만들어서 해제되있으면
-  /// 임포트버튼 눌렀을때 임포트안하도록. 해제하면 물론 해당 행 비활성화표시도
-  /// 같이」). Its slot is kept on every row and over the header, switch or
-  /// none.
+  /// switch — and a row switched off is DRAWN off, every word of it
+  /// (🗣️F-595 ②, 유저 2026-11-16: 「임포트시 이름왼쪽행으로 불리언버튼
+  /// 만들어서 해제되있으면 임포트버튼 눌렀을때 임포트안하도록. 해제하면 물론
+  /// 해당 행 비활성화표시도 같이」). Its slot is kept on every row and over
+  /// the header, switch or none.
   ///
   /// ⛔Its questions stay answerable: 「비활성화표시」 asked for a look, and a
   /// settings row is switched off by its own 넣을 곳 (「제외」) — locked,
@@ -212,11 +204,6 @@ class ImportFileTable extends StatefulWidget {
   /// The switch's slot: the timeline rail's section band, where the export
   /// window's cels list wears its own row switch.
   static const double switchWidth = layerSectionLabelSlotWidth;
-
-  /// The room before every row's name for its [ImportFileRow.lead] —
-  /// kept on every row and over the header alike, so the names stand in
-  /// one column whether a row wears a lead or not.
-  final double leadWidth;
 
   /// Below this much room a name is no longer READ, and the name is the
   /// row's subject. The fixed columns used to take whatever they were given
@@ -240,12 +227,10 @@ class ImportFileTable extends StatefulWidget {
     BuildContext context, {
     required List<ImportFileRow> rows,
     required List<ImportColumn<Object?>> columns,
-    double leadWidth = 0,
   }) => _ImportTableMetrics.of(
     context,
     rows: rows,
     columns: columns,
-    leadWidth: leadWidth,
   ).tableWidthFor(nameMinWidth);
 
   /// The width that gives the name [namePreferredWidth].
@@ -253,12 +238,10 @@ class ImportFileTable extends StatefulWidget {
     BuildContext context, {
     required List<ImportFileRow> rows,
     required List<ImportColumn<Object?>> columns,
-    double leadWidth = 0,
   }) => _ImportTableMetrics.of(
     context,
     rows: rows,
     columns: columns,
-    leadWidth: leadWidth,
   ).tableWidthFor(namePreferredWidth);
 
   @override
@@ -271,7 +254,6 @@ class ImportFileTable extends StatefulWidget {
 /// asked those numbers separately, and the name got what was left.
 class _ImportTableMetrics {
   _ImportTableMetrics._({
-    required this.leadWidth,
     required this.modifiedWidth,
     required this.sizeWidth,
     required this.resolutionWidth,
@@ -283,7 +265,6 @@ class _ImportTableMetrics {
     BuildContext context, {
     required List<ImportFileRow> rows,
     required List<ImportColumn<Object?>> columns,
-    required double leadWidth,
   }) {
     final text = TextMeasure(
       context,
@@ -292,7 +273,6 @@ class _ImportTableMetrics {
 
     final chipHeight = text.size('Ag').height + 2 * chipPadV + 2 * chipBorder;
     return _ImportTableMetrics._(
-      leadWidth: leadWidth,
       modifiedWidth:
           text.widest([
             AppText.strings.imModified,
@@ -355,19 +335,17 @@ class _ImportTableMetrics {
   static const double dotSize = 20;
   static const double dotGap = 4;
 
-  final double leadWidth;
   final double modifiedWidth;
   final double sizeWidth;
   final double resolutionWidth;
   final List<double> columnWidths;
   final double rowHeight;
 
-  /// A line's height inside its row's padding — what a lead stands in.
+  /// A line's height inside its row's padding — what a switch stands in.
   double get lineHeight => rowHeight - 2 * rowPadV;
 
   double get _fixedWidth =>
       ImportFileTable.switchWidth +
-      leadWidth +
       modifiedWidth +
       sizeWidth +
       resolutionWidth +
@@ -412,7 +390,6 @@ class _ImportFileTableState extends State<ImportFileTable> {
       context,
       rows: widget.rows,
       columns: widget.columns,
-      leadWidth: widget.leadWidth,
     );
     // Below the width that keeps every column and a readable name, the
     // table scrolls sideways at that width instead of overflowing — the
@@ -476,7 +453,6 @@ class _ImportFileTableState extends State<ImportFileTable> {
   Widget _tableLine(
     _ImportTableMetrics metrics, {
     Widget? toggle,
-    Widget? lead,
     required Widget name,
     required Widget modified,
     required Widget size,
@@ -488,11 +464,6 @@ class _ImportFileTableState extends State<ImportFileTable> {
         width: ImportFileTable.switchWidth,
         height: metrics.lineHeight,
         child: toggle,
-      ),
-      SizedBox(
-        width: metrics.leadWidth,
-        height: metrics.lineHeight,
-        child: lead,
       ),
       Expanded(child: name),
       SizedBox(
@@ -586,7 +557,6 @@ class _ImportFileTableState extends State<ImportFileTable> {
           child: _tableLine(
             metrics,
             toggle: switched == null ? null : _switch(row, switched, metrics),
-            lead: row.lead,
             name: Row(
               children: [
                 Flexible(
@@ -672,7 +642,7 @@ class _ImportFileTableState extends State<ImportFileTable> {
 
 /// Which rows a press on [pressed]'s row speaks for: the [selected] rows
 /// when it is one of them, otherwise [pressed] alone — a cell's press, and
-/// the press of any control a row wears before its name ([ImportFileRow.lead]).
+/// a row's switch's.
 Iterable<String> importRowsPressedWith(Set<String> selected, String pressed) =>
     selected.contains(pressed) ? selected : [pressed];
 

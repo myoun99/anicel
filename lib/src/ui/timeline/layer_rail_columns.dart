@@ -411,41 +411,6 @@ Widget? layerRailDepthGuides(
   );
 }
 
-/// The leading run's slots, in the order [layerRailLeadingCells] emits them
-/// — the twin of [LayerRailTrailingSlot], and for the same reason: a host
-/// that wants to LOCATE a leading column must not re-add the widths in a
-/// comment of its own. [name] is where the run ends and the label begins.
-enum LayerRailLeadingSlot { mark, laneToggle, timesheet, typeButton, name }
-
-/// How much sits to the LEFT of [to] on a rail row — on every row alike:
-/// a row's depth is spent on its name, not in front of it (2026-08-29).
-///
-/// [layerRailLeadingWidth] is this function with `to: name`, kept as a
-/// const because a window minimum needs one; `layer_rail_columns_test`
-/// pins the two together so neither can drift.
-double layerRailLeadingWidthTo({
-  required LayerRailLeadingSlot to,
-  bool includeSectionSlot = true,
-}) {
-  var total = includeSectionSlot ? layerSectionLabelSlotWidth : 0.0;
-  if (to == LayerRailLeadingSlot.mark) {
-    return total;
-  }
-  total += layerLabelSlotWidth + layerRailSectionGap;
-  if (to == LayerRailLeadingSlot.laneToggle) {
-    return total;
-  }
-  total += layerLaneToggleSlotWidth;
-  if (to == LayerRailLeadingSlot.timesheet) {
-    return total;
-  }
-  total += layerTimesheetSlotWidth + layerControlChipGap;
-  if (to == LayerRailLeadingSlot.typeButton) {
-    return total;
-  }
-  return total + layerTypeSlotWidth + layerControlChipGap;
-}
-
 /// The cells AFTER a rail row's name, in order. Null cells reserve
 /// their slot; a column [optionalColumns] does not carry is dropped outright,
 /// which is the HOST's answer, as distinct from a row that merely has

@@ -69,8 +69,8 @@ Future<bool> _emptied(File file) async {
 
 /// The import/placement window: the table shows what each source becomes,
 /// its cells answer with filled defaults, and Import runs the session
-/// verbs. A cut folder's rows have a file of their own
-/// (`a_cut_folder_comes_in_as_rows_of_the_import_window_test`).
+/// verbs. A folder's files have a file of their own
+/// (`a_folder_comes_in_as_its_files_test`).
 void main() {
   late Directory tempDir;
 
@@ -117,49 +117,6 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
-
-  testWidgets('🎯a cut folder counts its scans into the run\'s % (F-282-Q1)', (
-    tester,
-  ) async {
-    final s = EditorSessionManager(initialProject: createDefaultProject());
-    addTearDown(s.dispose);
-    final folderPath = await tester.runAsync(() async {
-      const root = 'upn_02_064_lo';
-      final sep = Platform.pathSeparator;
-      for (final scan in ['A1', 'A2', 'A3']) {
-        await writePng('$root$sep$scan.png');
-      }
-      return '${tempDir.path}$sep$root';
-    });
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: ImportDialog(session: s, initialPaths: [folderPath!]),
-        ),
-      ),
-    );
-    await tester.pump();
-
-    await tester.tap(find.byKey(const ValueKey<String>('import-run-button')));
-    await tester.pump();
-    await tester.pump();
-    final window = find.byType(AppProgressDialog);
-    expect(window, findsOneWidget);
-    final progress = tester.widget<AppProgressDialog>(window).progress;
-    final counted = <double>[];
-    progress.addListener(() {
-      if (progress.value case final fraction?) {
-        counted.add(fraction);
-      }
-    });
-    await pumpPastTheWaitWindow(tester);
-
-    expect(
-      counted.where((fraction) => fraction > 0 && fraction < 1),
-      isNotEmpty,
-      reason: 'its scans were counted on the way, not only its end',
-    );
-  });
 
   testWidgets('🗣️F-494: the window\'s line names what a file is going '
       'through — a picture read in, its bytes held — and lets go once it is '
@@ -2143,29 +2100,6 @@ void main() {
       );
     });
 
-    testWidgets('F-370-Q1: what a cut folder\'s import said of no one file is '
-        'a line of the notice\'s own sentence', (tester) async {
-      final folder = await tester.runAsync(() async {
-        final sep = Platform.pathSeparator;
-        await writePng('scans${sep}A1.png');
-        return '${tempDir.path}${sep}scans';
-      });
-      final notice = await warningsAfterImporting(tester, [folder!]);
-
-      expect(
-        find.descendant(
-          of: notice,
-          matching: find.text(
-            [
-              AppText.strings.imLeftBehind,
-              'No cut number found in the folder name.',
-            ].join('\n'),
-          ),
-        ),
-        findsOneWidget,
-      );
-    });
-
     testWidgets('F-370-Q1: a Photoshop file with no layers to keep is named '
         'under what was said of it', (tester) async {
       final flat = await tester.runAsync(() async {
@@ -2220,38 +2154,6 @@ void main() {
       // By the name the pool gave it as it came in (F-376) — the flat
       // Photoshop file above never came in, so it keeps its file's name.
       expect(inNotice('conte'), findsOneWidget);
-    });
-
-    testWidgets('F-370-Q1: a cut folder gone before Import is said as a line '
-        'of the notice\'s own sentence', (tester) async {
-      final folder = await tester.runAsync(() async {
-        final sep = Platform.pathSeparator;
-        await writePng('gone_01_002_lo${sep}A1.png');
-        return '${tempDir.path}${sep}gone_01_002_lo';
-      });
-      final notice = await warningsAfterImporting(
-        tester,
-        [folder!],
-        // Moved away rather than deleted: a recursive delete in test/ sits
-        // in one of the two seats (a_temp_dir_cleans_itself_up_in_one_place)
-        // and the folder is gone from where it was picked all the same.
-        asked: () => tester.runAsync(
-          () => Directory(folder).rename('$folder-moved'),
-        ),
-      );
-
-      expect(
-        find.descendant(
-          of: notice,
-          matching: find.text(
-            [
-              AppText.strings.imLeftBehind,
-              'Could not read that folder.',
-            ].join('\n'),
-          ),
-        ),
-        findsOneWidget,
-      );
     });
 
     testWidgets('F-370-Q1: a file its door could not open is named under '

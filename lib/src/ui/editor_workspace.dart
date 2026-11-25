@@ -2438,8 +2438,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       : inset;
 
   /// OS drag-and-drop (§6-i, confirmed): what the drop holds goes through
-  /// the one door — never an instant import. Folders drop too (the
-  /// cut-folder parser's entrance).
+  /// the one door — never an instant import. Folders drop too, and come in
+  /// as their files (H93).
   ///
   /// ↩️F-247 (유저 2026-09-30): 「anicel이면 배치창이아니라 새 프로젝트로
   /// 열도록. tvpp도 똑같이」 — a file 「열기」 opens is not imported: it opens
@@ -2538,14 +2538,14 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     await _door.open(context, picked, toPool: toPool);
   }
 
-  /// The top strip's 「폴더 열기」: a cut folder, into the import window.
+  /// The top strip's 「폴더 열기」: a folder, into the import window as its
+  /// files (H93).
   Future<void> _pickFolderAndOpen() async {
     // PICK-2: not `getDirectoryPath`. That call is unimplemented on iOS and
     // returns a SAF tree URI on Android — and the window the folder goes to
-    // lists it with `Directory(folder).listSync(recursive: true)`, which
-    // answers "that folder is gone" for a URI. A wrong answer that looks
-    // like a right one. (The import window's own 「컷 폴더…」 picked it so
-    // until F-282.)
+    // lists it with `Directory(folder).listSync()`, which answers nothing
+    // for a URI. A wrong answer that looks like a right one. (The import
+    // window's own 「컷 폴더…」 picked it so until F-282.)
     final grant = await pickFolderGrantForUser(context);
     if (grant == null || !mounted) {
       return;

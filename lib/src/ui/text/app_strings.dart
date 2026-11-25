@@ -415,9 +415,6 @@ enum AppStrings {
   /// 레이어 이름이나 프레임 이름이란 텍스트 필요없음」.
   String get editNameAction => _s('editNameAction');
   String get renameLayerEmpty => _s('renameLayerEmpty');
-  /// The import window's cut name field — the rename window no longer
-  /// wears it.
-  String get renameCutField => _s('renameCutField');
   String get renameCutEmpty => _s('renameCutEmpty');
 
   /// A drawing guide's name — the label the overlay paints over its axis,
@@ -1815,17 +1812,8 @@ enum AppStrings {
   String get imSize => _s('imSize');
   String get imResolution => _s('imResolution');
 
-  /// Where what a cut folder leaves out goes: nowhere — the 넣을 곳 of the
-  /// row that names it (F-429).
+  /// Where a settings row answered so goes: nowhere — its 넣을 곳 (I-142).
   String get imExcluded => _s('imExcluded');
-
-  /// A cut folder's 넣을 곳: the folder lands as ONE cut, every row a new
-  /// layer of it (F-429-Q1).
-  String get imFolderAsOneCut => _s('imFolderAsOneCut');
-
-  /// A cut folder's 넣을 곳: each row where its own 넣을 곳 says — a new layer
-  /// of the open cut, or a cut of its own (F-429-Q1).
-  String get imFolderPerRow => _s('imFolderPerRow');
 
   /// The placement strip and the window's title when it places one file, and
   /// the words for a pill that cannot be used from where the window opened.
@@ -1921,10 +1909,6 @@ enum AppStrings {
   String get imStepReading => _s('imStepReading');
   String get imStepCarrying => _s('imStepCarrying');
   String get imStepRasterizing => _s('imStepRasterizing');
-  String get imFolderGone => _s('imFolderGone');
-  String imFolderUnreadable(String reason) =>
-      _s('imFolderUnreadableTemplate').replaceAll('{reason}', reason);
-  String get imCutFolderUnreadable => _s('imCutFolderUnreadable');
   String imUnreadable(String name) =>
       _s('imUnreadableTemplate').replaceAll('{name}', name);
 
@@ -2581,7 +2565,6 @@ enum AppStrings {
     'editNameAction': 'Edit name',
     'editNoteAction': 'Edit note',
     'renameLayerEmpty': 'Layer name cannot be empty.',
-    'renameCutField': 'Cut name',
     'renameCutEmpty': 'Cut name cannot be empty.',
     'renameGuideTitle': 'Rename guide',
     'renameGuideField': 'Guide name',
@@ -3456,8 +3439,6 @@ enum AppStrings {
     'imSize': 'Size',
     'imResolution': 'Resolution',
     'imExcluded': 'Excluded',
-    'imFolderAsOneCut': 'Cut',
-    'imFolderPerRow': 'Custom',
     'imPlaceTitleTemplate': 'Place — {name}',
     'imModeKeep': 'Keep',
     'imModeReference': 'Link',
@@ -3512,9 +3493,6 @@ enum AppStrings {
     'imStepReading': 'Reading the file…',
     'imStepCarrying': 'Keeping the file inside the project…',
     'imStepRasterizing': 'Rasterizing into cels…',
-    'imFolderGone': 'That folder is gone.',
-    'imFolderUnreadableTemplate': 'Could not read the folder: {reason}',
-    'imCutFolderUnreadable': 'Could not read that folder.',
     'imUnreadableTemplate': '{name}: could not read the file.',
     'imLacksPictureTemplate': '{name}: the file has no picture {number}.',
     'imPagesFailedTemplate':
@@ -4142,7 +4120,6 @@ enum AppStrings {
     'editNameAction': '名前の編集',
     'editNoteAction': 'メモの編集',
     'renameLayerEmpty': 'レイヤー名を空にはできません。',
-    'renameCutField': 'カット名',
     'renameCutEmpty': 'カット名を空にはできません。',
     'renameGuideTitle': 'ガイド名の変更',
     'renameGuideField': 'ガイド名',
@@ -5314,8 +5291,6 @@ enum AppStrings {
     'imSize': 'サイズ',
     'imResolution': '解像度',
     'imExcluded': '除外',
-    'imFolderAsOneCut': 'カット',
-    'imFolderPerRow': 'カスタム',
     'imPlaceTitleTemplate': '配置 — {name}',
     'imModeKeep': '埋め込み',
     'imModeReference': 'リンク',
@@ -5363,9 +5338,6 @@ enum AppStrings {
     'imStepReading': 'ファイルを読み込み中…',
     'imStepCarrying': 'ファイルをプロジェクトに埋め込み中…',
     'imStepRasterizing': 'セルにラスタライズ中…',
-    'imFolderGone': 'そのフォルダーは見つかりません。',
-    'imFolderUnreadableTemplate': 'フォルダーを読めませんでした: {reason}',
-    'imCutFolderUnreadable': 'そのフォルダーを読めませんでした。',
     'imUnreadableTemplate': '{name}: ファイルを読めませんでした。',
     'imLacksPictureTemplate': '{name}: このファイルには{number}番目の画像がありません。',
     'imPagesFailedTemplate':
@@ -6122,7 +6094,6 @@ enum AppStrings {
     'editNameAction': '이름 편집',
     'editNoteAction': '메모 편집',
     'renameLayerEmpty': '레이어 이름은 비울 수 없습니다.',
-    'renameCutField': '컷 이름',
     'renameCutEmpty': '컷 이름은 비울 수 없습니다.',
     'renameGuideTitle': '가이드 이름 변경',
     'renameGuideField': '가이드 이름',
@@ -7301,8 +7272,6 @@ enum AppStrings {
     'imSize': '크기',
     'imResolution': '해상도',
     'imExcluded': '제외',
-    'imFolderAsOneCut': '컷',
-    'imFolderPerRow': '커스텀',
     'imPlaceTitleTemplate': '배치 — {name}',
     'imModeKeep': '품기',
     'imModeReference': '참조',
@@ -7350,9 +7319,6 @@ enum AppStrings {
     'imStepReading': '파일을 읽는 중…',
     'imStepCarrying': '파일을 프로젝트에 품는 중…',
     'imStepRasterizing': '셀로 래스터라이즈하는 중…',
-    'imFolderGone': '그 폴더가 없어졌습니다.',
-    'imFolderUnreadableTemplate': '폴더를 읽지 못했습니다: {reason}',
-    'imCutFolderUnreadable': '그 폴더를 읽지 못했습니다.',
     'imUnreadableTemplate': '{name}: 파일을 읽지 못했습니다.',
     'imLacksPictureTemplate': '{name}: 이 파일에는 {number}번째 그림이 없습니다.',
     'imPagesFailedTemplate': '{name}: {n}쪽을 그리지 못했습니다 — 그 셀은 비어 있습니다.',
@@ -8120,7 +8086,6 @@ enum AppStrings {
     'editNameAction': 'Modifier le nom',
     'editNoteAction': 'Modifier la note',
     'renameLayerEmpty': 'Le nom du calque ne peut pas être vide.',
-    'renameCutField': 'Nom du plan',
     'renameCutEmpty': 'Le nom du plan ne peut pas être vide.',
     'renameGuideTitle': 'Renommer le repère',
     'renameGuideField': 'Nom du repère',
@@ -9428,8 +9393,6 @@ enum AppStrings {
     'imSize': 'Taille',
     'imResolution': 'Résolution',
     'imExcluded': 'Exclu',
-    'imFolderAsOneCut': 'Plan',
-    'imFolderPerRow': 'Personnalisé',
     'imPlaceTitleTemplate': 'Placer — {name}',
     'imModeKeep': 'Intégrer',
     'imModeReference': 'Lier',
@@ -9484,9 +9447,6 @@ enum AppStrings {
     'imStepReading': 'Lecture du fichier…',
     'imStepCarrying': 'Intégration du fichier au projet…',
     'imStepRasterizing': 'Pixellisation en cellulos…',
-    'imFolderGone': 'Ce dossier n’existe plus.',
-    'imFolderUnreadableTemplate': 'Impossible de lire le dossier : {reason}',
-    'imCutFolderUnreadable': 'Impossible de lire ce dossier.',
     'imUnreadableTemplate': '{name} : impossible de lire le fichier.',
     'imLacksPictureTemplate': '{name} : le fichier n’a pas d’image n° {number}.',
     'imPagesFailedTemplate':
@@ -10281,7 +10241,6 @@ enum AppStrings {
     'editNameAction': '编辑名称',
     'editNoteAction': '编辑备注',
     'renameLayerEmpty': '图层名称不能为空。',
-    'renameCutField': '镜头名称',
     'renameCutEmpty': '镜头名称不能为空。',
     'renameGuideTitle': '重命名参考线',
     'renameGuideField': '参考线名称',
@@ -11377,8 +11336,6 @@ enum AppStrings {
     'imSize': '大小',
     'imResolution': '分辨率',
     'imExcluded': '已排除',
-    'imFolderAsOneCut': '镜头',
-    'imFolderPerRow': '自定义',
     'imPlaceTitleTemplate': '放置 — {name}',
     'imModeKeep': '内嵌',
     'imModeReference': '链接',
@@ -11422,9 +11379,6 @@ enum AppStrings {
     'imStepReading': '正在读取文件…',
     'imStepCarrying': '正在将文件内嵌到项目…',
     'imStepRasterizing': '正在栅格化为赛璐珞…',
-    'imFolderGone': '该文件夹已不存在。',
-    'imFolderUnreadableTemplate': '无法读取文件夹：{reason}',
-    'imCutFolderUnreadable': '无法读取该文件夹。',
     'imUnreadableTemplate': '{name}：无法读取文件。',
     'imLacksPictureTemplate': '{name}：该文件没有第 {number} 张图片。',
     'imPagesFailedTemplate': '{name}：{n} 页渲染失败 — 这些页保持空白。',

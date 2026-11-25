@@ -30,7 +30,7 @@ typedef SortedOpen = ({
 });
 
 /// [handed] sorted by the one judgement: a project opens in a tab, a
-/// picture · movie · sound · PDF, a FOLDER (a cut folder) and a settings
+/// picture · movie · sound · PDF, a FOLDER (its files, H93) and a settings
 /// file come in through the import window, a brush goes to the brush
 /// library, a font
 /// to this device's fonts, a program's shortcut files into a preset, a
@@ -90,6 +90,14 @@ SortedOpen sortOpened(List<FolderGrant> handed) {
     refused: refused,
   );
 }
+
+/// What of [sorted] comes in through the import window: the media — and a
+/// settings file too, its settings rows of it (🗣️I-142-Q6: 「임포트 창에
+/// 설정 파일의 행으로」 — 「최대한 통일하고싶은게 이유」).
+List<FolderGrant> intoTheImportWindow(SortedOpen sorted) => [
+  ...sorted.media,
+  ...sorted.settings,
+];
 
 /// 「파일 열기」's pick: every kind some door takes, several at once — a
 /// file nothing takes is named by the pick itself, and a document with no
@@ -203,10 +211,7 @@ final class OpenedFilesDoor {
         return;
       }
     }
-    // A settings file comes in through the import window too, its settings
-    // rows of it (🗣️I-142-Q6: 「임포트 창에 설정 파일의 행으로」 —
-    // 「최대한 통일하고싶은게 이유」).
-    final intoTheWindow = [...sorted.media, ...sorted.settings];
+    final intoTheWindow = intoTheImportWindow(sorted);
     if (intoTheWindow.isNotEmpty) {
       await importWindow(intoTheWindow, toPool: toPool);
       if (!context.mounted) {
