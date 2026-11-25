@@ -32,7 +32,7 @@ import '../dialogs/settings_file_export.dart';
 import '../input/control_press_claim.dart';
 import '../input/second_click_window.dart';
 import '../text/app_strings.dart' show AppText;
-import '../theme/app_theme.dart' show AppColors, AppCursors, AppShapes;
+import '../theme/app_theme.dart' show AppColors, AppShapes;
 import '../theme/disabled_ink.dart';
 import '../widgets/app_icon_button.dart';
 import '../widgets/color_swatch_button.dart' show showColorPickerPopup;
