@@ -10,6 +10,7 @@ import 'package:anicel/src/ui/panels/tool_size_preset_panel.dart';
 import 'package:anicel/src/ui/widgets/static_raster.dart';
 import 'package:anicel/src/ui/widgets/still_raster.dart';
 
+import '../../helpers/named_finders.dart';
 import '../../helpers/rail_group_button.dart';
 
 /// Card an-ink-well-repaints-its-material-for-a-hover-it-lays-no-ink-for
@@ -240,5 +241,30 @@ void main() {
     expect(sizes.length, greaterThan(4), reason: 'the presets are there');
     await passOver(tester, mouse, sizes);
     await lights(tester, mouse, sizes.first);
+  });
+
+  testWidgets("🎯a pointer going down a lane's key buttons in the timeline "
+      'leaves its dock drawn from its image, and takes none again', (
+    tester,
+  ) async {
+    final mouse = await pumpPage(tester);
+    final twirl = find.namedWhere(
+      (name) => name.startsWith('timeline-lane-toggle-'),
+    );
+    await tester.ensureVisible(twirl.first);
+    await tester.pumpAndSettle();
+    await tester.tap(twirl.first);
+    await tester.pumpAndSettle();
+    await frames(tester, 30);
+    final keys = plates(
+      tester,
+      (key) =>
+          key.startsWith('timeline-lane-') &&
+          (key.contains('-lane-prev-key-') ||
+              key.contains('-lane-key-toggle-') ||
+              key.contains('-lane-next-key-')),
+    );
+    expect(keys.length, greaterThan(5), reason: 'the lanes are down');
+    await passOver(tester, mouse, keys);
   });
 }

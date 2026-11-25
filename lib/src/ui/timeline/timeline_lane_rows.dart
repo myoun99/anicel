@@ -581,25 +581,29 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
       void flip() =>
           laneEdit!.onSetValue!.call(layer, lane, _frame, flagLaneWord(!on));
       // A drag from the ring sweeps the flags down the rail (F-475).
+      //
+      // 🚨A CLEAR PLATE, as a list's door is (`PanelFlyoutTrigger`): its
+      // hover fills its shape under the ring, on the sheet the timeline
+      // stands on — and the dock keeps its image (card an-ink-well-
+      // repaints-its-material-for-a-hover-it-lays-no-ink-for, 2026-11-25).
+      // ↩️An [InkWell], whose highlight had a [Material] paint again.
       return _atValueEnd(
         RailSwipeColumnPointer(
           column: RailSwipeColumn.laneFlag,
-          child: ControlPressClaim(
+          child: RailPlateButton(
+            key: ValueKey<String>(
+              '$_keyPrefix-lane-toggle-${layer.id}-${lane.laneId}',
+            ),
+            tooltip: '',
             onPressed: flip,
-            child: InkWell(
-              mouseCursor: AppCursors.press,
-              key: ValueKey<String>(
-                '$_keyPrefix-lane-toggle-${layer.id}-${lane.laneId}',
-              ),
-              onTap: silentPress(flip),
-              // The app's one boolean (guide-sym ⑥⑧ — 유저 named this very
-              // cell: 「네임태그fx의 bold랑 쇼 다이얼로그」). It drew a check
-              // box, and a CHECK MARK is what 「선택 표시는 색상만」 names
-              // outright.
-              child: SizedBox.square(
-                dimension: FieldSlider.defaultHeight,
-                child: Center(child: BooleanDot(value: on, size: 14)),
-              ),
+            shape: AppShapes.container(AppShapes.wellRadius),
+            // The app's one boolean (guide-sym ⑥⑧ — 유저 named this very
+            // cell: 「네임태그fx의 bold랑 쇼 다이얼로그」). It drew a check
+            // box, and a CHECK MARK is what 「선택 표시는 색상만」 names
+            // outright.
+            child: SizedBox.square(
+              dimension: FieldSlider.defaultHeight,
+              child: Center(child: BooleanDot(value: on, size: 14)),
             ),
           ),
         ),
@@ -1706,29 +1710,34 @@ class _NavigatorButton extends StatelessWidget {
   final IconData? icon;
   final Widget? child;
 
+  /// 🚨A CLEAR PLATE, as a list's door is (`PanelFlyoutTrigger`): its
+  /// hover fills its shape under the glyph, on the sheet the timeline
+  /// stands on — and the dock keeps its image (card an-ink-well-repaints-
+  /// its-material-for-a-hover-it-lays-no-ink-for, 2026-11-25). A dead one
+  /// shows no hover, as the well did not. ↩️An [InkWell], whose highlight
+  /// had a [Material] paint again: a pointer down a lane's keys took the
+  /// dock's image again at each.
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return ControlPressClaim(
+    return RailPlateButton(
+      key: buttonKey,
+      tooltip: '',
       onPressed: enabled ? onTap : null,
-      child: InkWell(
-        mouseCursor: AppCursors.press,
-        key: buttonKey,
-        onTap: silentPress(enabled ? onTap : null),
-        child: SizedBox(
-          width: 16,
-          height: 20,
-          child: Center(
-            child:
-                child ??
-                Icon(
-                  icon,
-                  size: 14,
-                  color: enabled
-                      ? colorScheme.onSurfaceVariant
-                      : colorScheme.onSurfaceVariant.withValues(alpha: 0.3),
-                ),
-          ),
+      shape: AppShapes.container(AppShapes.wellRadius),
+      child: SizedBox(
+        width: 16,
+        height: 20,
+        child: Center(
+          child:
+              child ??
+              Icon(
+                icon,
+                size: 14,
+                color: enabled
+                    ? colorScheme.onSurfaceVariant
+                    : colorScheme.onSurfaceVariant.withValues(alpha: 0.3),
+              ),
         ),
       ),
     );
