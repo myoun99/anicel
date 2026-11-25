@@ -810,12 +810,12 @@ class GpuEngine {
 class GpuSurface implements _OfAnEngine {
   GpuSurface._(
     this._engine,
-    this._surface,
+    Pointer<rust.Surface> surface,
     this.width,
     this.height,
     this.bgra, {
     required this.asTheDriverChooses,
-  });
+  }) : _given = _Held(surface, 'a surface');
 
   @override
   final GpuEngine _engine;
@@ -898,7 +898,8 @@ class GpuSurface implements _OfAnEngine {
     ),
   );
 
-  final Pointer<rust.Surface> _surface;
+  Pointer<rust.Surface> get _surface => _given.ofIt;
+  final _Held<rust.Surface> _given;
   final int width;
   final int height;
   final bool bgra;
@@ -977,7 +978,7 @@ class GpuSurface implements _OfAnEngine {
   });
 
   /// Frees the surface; Flutter must no longer show it.
-  void free() => rust.surfaceFree(_surface);
+  void free() => rust.surfaceFree(_given.letGo());
 }
 
 /// The side of the tiles a [GpuPool] stores, in texels: a tile is that
@@ -3407,11 +3408,13 @@ class GpuPlan implements _OfAnEngine {
 /// ([GpuPlan.chainRead]) — what the plug-in runs over there
 /// ([GpuPlugin.rendered]).
 class GpuChainRead implements _OfAnEngine {
-  GpuChainRead(this._engine) : _read = rust.chainReadNew(_engine._engine);
+  GpuChainRead(this._engine)
+    : _given = _Held(rust.chainReadNew(_engine._engine), 'a chain read');
 
   @override
   final GpuEngine _engine;
-  final Pointer<rust.ChainRead> _read;
+  Pointer<rust.ChainRead> get _read => _given.ofIt;
+  final _Held<rust.ChainRead> _given;
 
   /// It as any isolate asks it ([GpuChainReader]) — for as long as it is
   /// not freed.
@@ -3419,7 +3422,7 @@ class GpuChainRead implements _OfAnEngine {
       GpuChainReader._(_engine._engine.address, _read.address);
 
   /// Frees it; a plan that names it keeps its own hold.
-  void free() => rust.chainReadFree(_read);
+  void free() => rust.chainReadFree(_given.letGo());
 }
 
 /// A [GpuChainRead] as any isolate asks it: plain numbers, the engine's
@@ -3473,7 +3476,8 @@ class GpuHeldChains implements _OfAnEngine {
   /// the first one's thread. So the app makes one for each engine
   /// (`EngineChainHolds.heldOf`) — 브러시/렌더링, the user asleep; theirs
   /// to overturn.
-  GpuHeldChains(this._engine) : _held = rust.heldNew(_engine._engine);
+  GpuHeldChains(this._engine)
+    : _given = _Held(rust.heldNew(_engine._engine), 'the held chains');
 
   /// The bytes every hold keeps, counted by the engine where a hold keeps
   /// and lets go — on its thread, so one let go of ([letGo]) is counted
@@ -3486,7 +3490,8 @@ class GpuHeldChains implements _OfAnEngine {
   /// The engine whose plans name it.
   GpuEngine get engine => _engine;
 
-  final Pointer<rust.HeldChains> _held;
+  Pointer<rust.HeldChains> get _held => _given.ofIt;
+  final _Held<rust.HeldChains> _given;
 
   /// The bytes it keeps under [id] — none where it keeps nothing.
   int bytesOf(int id) => rust.heldBytesOf(_held, id);
@@ -3499,7 +3504,7 @@ class GpuHeldChains implements _OfAnEngine {
   void letGo(int id) => rust.heldLetGo(_held, id);
 
   /// Frees it; a plan that names it keeps its own hold.
-  void free() => rust.heldFree(_held);
+  void free() => rust.heldFree(_given.letGo());
 }
 
 /// A mask kept on the GPU (rust/src/kernels/composite/abi.rs): a byte a
@@ -4108,7 +4113,7 @@ class GpuExport implements _OfAnEngine {
   /// The export's passes on [engine], none compiled yet.
   GpuExport(GpuEngine engine)
     : _engine = engine,
-      _export = rust.exportNew(engine._engine);
+      _given = _Held(rust.exportNew(engine._engine), 'an export');
 
   /// The export's passes on [engine], compiled off this isolate for the
   /// frames it makes and for frames shown on surfaces laid [bgra] or not:
@@ -4134,7 +4139,8 @@ class GpuExport implements _OfAnEngine {
 
   @override
   final GpuEngine _engine;
-  final Pointer<rust.Export> _export;
+  Pointer<rust.Export> get _export => _given.ofIt;
+  final _Held<rust.Export> _given;
 
   /// The picture of [width] × [height] from the top-left pixel of
   /// [surface] — a frame as the screen shows it, premultiplied — copied on
@@ -4435,7 +4441,7 @@ class GpuExport implements _OfAnEngine {
   }
 
   /// Frees the passes; before their engine is closed.
-  void free() => rust.exportFree(_export);
+  void free() => rust.exportFree(_given.letGo());
 }
 
 /// A frame as the screen shows it, copied on the GPU for the export's
@@ -5605,9 +5611,11 @@ final class GpuSelectionMasks {
 /// family's files, the families in the order a letter goes down them —
 /// handed over a file at a time ([GpuFacesHanding]).
 class GpuFaces {
-  GpuFaces._(this._faces);
+  GpuFaces._(Pointer<rust.Faces> faces)
+    : _given = _Held(faces, 'the faces');
 
-  final Pointer<rust.Faces> _faces;
+  Pointer<rust.Faces> get _faces => _given.ofIt;
+  final _Held<rust.Faces> _given;
 
   /// These families in the order [order] names them, each by where it
   /// stands in this one — sharing their files, and freed on its own,
@@ -5624,7 +5632,7 @@ class GpuFaces {
     return GpuFaces._(faces);
   }
 
-  void free() => rust.facesFree(_faces);
+  void free() => rust.facesFree(_given.letGo());
 }
 
 /// Where a file's bytes lie on the device: the [length] bytes at [offset]
@@ -5709,9 +5717,10 @@ typedef GpuCluster = ({String text, int x, int y});
 /// rectangle of the grid. Where a shape stands in the layout is the six
 /// floats a, b, c, d, e, f: x' = a·x + c·y + e, y' = b·x + d·y + f.
 class GpuLetters {
-  GpuLetters() : _letters = rust.lettersNew();
+  GpuLetters() : _given = _Held(rust.lettersNew(), 'the letters');
 
-  final Pointer<rust.Lettering> _letters;
+  Pointer<rust.Lettering> get _letters => _given.ofIt;
+  final _Held<rust.Lettering> _given;
 
   /// Begins a pass over the ones before it: its shapes in [colour] —
   /// straight RGBA8, A<<24|B<<16|G<<8|R, its alpha the pass's strength —
@@ -5818,7 +5827,7 @@ class GpuLetters {
     );
   }
 
-  void free() => rust.lettersFree(_letters);
+  void free() => rust.lettersFree(_given.letGo());
 }
 
 /// What is called where the picture of a land on its way was not put —
@@ -5937,9 +5946,10 @@ _clustered(Arena arena, List<GpuCluster> clusters) {
 /// the app says — what the word's bake is averaged from. No GPU is asked:
 /// the raster is the engine's, on the CPU, made within the call.
 class GpuWord {
-  GpuWord() : _word = rust.wordNew();
+  GpuWord() : _given = _Held(rust.wordNew(), 'a word');
 
-  final Pointer<rust.Wording> _word;
+  Pointer<rust.Wording> get _word => _given.ofIt;
+  final _Held<rust.Wording> _given;
 
   /// Adds a run of [clusters] in one style — [size] 64ths of a px,
   /// [weight] a `FontWeight`'s value — where the word's layout set it.
@@ -5994,7 +6004,7 @@ class GpuWord {
     return rastered ? Uint8List.fromList(bytes.asTypedList(count)) : null;
   }, malloc);
 
-  void free() => rust.wordFree(_word);
+  void free() => rust.wordFree(_given.letGo());
 }
 
 /// A word's letters as a frame grid's tile reads them: A8 coverage,
@@ -6869,8 +6879,9 @@ typedef GpuPluginAsked = ({
 /// plugin's instructions, the same on every device, each pixel's its own
 /// (🗣️an-endless-plugin-stalls-the-app-Q19).
 class GpuPlugin {
-  GpuPlugin._(this._engine, this._plugin)
-    : readsTheMoment = rust.pluginReadsTheMoment(_plugin);
+  GpuPlugin._(this._engine, Pointer<rust.Plugin> plugin)
+    : _given = _Held(plugin, 'a plugin'),
+      readsTheMoment = rust.pluginReadsTheMoment(plugin);
 
   /// [source], the plugin's WGSL, checked, counted and compiled on
   /// [engine] — or the refusal's words thrown. Where [cut] is false the
@@ -6909,7 +6920,8 @@ class GpuPlugin {
   });
 
   final GpuEngine _engine;
-  final Pointer<rust.Plugin> _plugin;
+  Pointer<rust.Plugin> get _plugin => _given.ofIt;
+  final _Held<rust.Plugin> _given;
 
   /// Whether the plugin reads the moment — the frame's number or its time
   /// (fx_wgsl's `Kernel::reads_the_moment`): one that does not draws the
@@ -7075,7 +7087,7 @@ class GpuPlugin {
       ]);
 
   /// Lets the compiled plugin go; it is asked nothing after.
-  void free() => rust.pluginFree(_plugin);
+  void free() => rust.pluginFree(_given.letGo());
 }
 
 /// What changed of a run's pictures since a run before it over the same

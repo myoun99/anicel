@@ -178,17 +178,6 @@ void main() {
 /// reaches the engine. 🚨Debt, each to be brought under [_Held]'s law (card
 /// every-freed-handle-is-refused-by-name) — not a list of exceptions.
 final _notYetHeld = <String, String>{
-  for (final owner in [
-    'GpuChainRead',
-    'GpuExport',
-    'GpuFaces',
-    'GpuHeldChains',
-    'GpuLetters',
-    'GpuPlugin',
-    'GpuSurface',
-    'GpuWord',
-  ])
-    owner: _notYet,
   'GpuPlan': 'its free waits for the weighs on their way, which still read '
       'it — a holder for it lets go after them, not at the call',
   'GpuMask': 'its free detaches the finalizer that would free it again: '
@@ -198,9 +187,6 @@ final _notYetHeld = <String, String>{
   'GpuGridPicture': 'made at its batch\'s flush, null till then: what the '
       'holder holds is set after it is made',
 };
-
-const _notYet = 'not yet under the holder — a freed one is asked through to '
-    'the engine';
 
 /// A refusal of an ask of [what] once it was freed — by its words, so a
 /// refusal for anything else is not taken for it.
