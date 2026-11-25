@@ -216,6 +216,31 @@ void main() {
     expect(showsItsPicture(tester), isTrue);
   });
 
+  testWidgets('🎯in the solo, the walk of an undo onto another row waits '
+      'for the picture shown standing there, and lands with it', (
+    tester,
+  ) async {
+    final s = await up(tester, solo: true);
+    var landed = false;
+
+    s.standing.standOn(
+      (cut: s.activeCutId!, layer: const LayerId('b'), frame: 0),
+      landed: () => landed = true,
+    );
+    await tester.pump();
+
+    expect(s.standsWithItsPicture.waitsFor.value, 0, reason: 'premise');
+    expect(s.activeLayerId, const LayerId('a'));
+    expect(landed, isFalse, reason: 'the undo comes once the walk lands');
+
+    await theMoveLands(tester, s);
+
+    expect(landed, isTrue);
+    expect(s.activeLayerId, const LayerId('b'));
+    expect(eyes(s), {'b': true, 'a': false});
+    expect(showsItsPicture(tester), isTrue);
+  });
+
   testWidgets('in the solo, a move back onto the row stood on while one '
       'onto another waits lands there at once, and the other never does', (
     tester,
