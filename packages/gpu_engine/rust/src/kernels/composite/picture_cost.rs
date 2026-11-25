@@ -283,7 +283,7 @@ fn what_a_picture_made_at_the_canvas_costs() {
             let a_walk = scene.a_walk.min(tiles.len());
             let once = || {
                 let started = Instant::now();
-                for (walk, at) in tiles.chunks(a_walk).zip(places.chunks(a_walk)) {
+                for (walk, at) in tiles.chunks(a_walk).zip(places[..tiles.len()].chunks(a_walk)) {
                     let onto = Placed { pages: &onto_pages, at };
                     composite
                         .run_onto(engine, &plan, walk, scene.extent, onto, composite.widest())
