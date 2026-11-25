@@ -25,24 +25,23 @@ import 'package:flutter/services.dart';
 abstract final class OsInputTrace {
   static const MethodChannel channel = MethodChannel('anicel/os_input');
 
-  /// Listens while [on], handing [heard] each event the OS said. A
-  /// platform whose runner does not speak leaves `watch` unanswered — its
-  /// absence, not a fault.
+  /// Tells the runner to speak while [on], handing [heard] each event the
+  /// OS said. A platform whose runner does not speak leaves `watch`
+  /// unanswered — its absence, not a fault.
+  ///
+  /// ⚠️What comes after the runner was told to stop is [heard]'s to drop:
+  /// the inspector keeps nothing while hidden (`InputInspector`'s one gate).
   static Future<void> listen({
     required bool on,
     required void Function(OsInputEvent event) heard,
   }) async {
-    channel.setMethodCallHandler(
-      on
-          ? (call) async {
-              if (call.method == 'heard') {
-                if (osInputEventOf(call.arguments) case final event?) {
-                  heard(event);
-                }
-              }
-            }
-          : null,
-    );
+    channel.setMethodCallHandler((call) async {
+      if (call.method == 'heard') {
+        if (osInputEventOf(call.arguments) case final event?) {
+          heard(event);
+        }
+      }
+    });
     try {
       await channel.invokeMethod<void>('watch', on);
     } on MissingPluginException {
