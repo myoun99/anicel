@@ -1,8 +1,5 @@
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
-import 'package:flutter/rendering.dart'
-    show BoxHitTestEntry, BoxHitTestResult, RenderMouseRegion;
-import 'package:flutter/services.dart' show PointerExitEventListener;
 import 'package:flutter/widgets.dart';
 
 /// 🚨★★★**THE ONE MARK A HANDLE WEARS, AND THE ONE BOX A PRESS TAKES IT IN**
@@ -140,8 +137,21 @@ class _MarkUnderHandState<K extends Object> extends State<MarkUnderHand<K>> {
     _hear(() => kind == PointerDeviceKind.mouse ? widget.takes(at) : null);
   }
 
+  /// Where a mouse leaves it: a region in the result wherever it stands —
+  /// so a mouse is tracked over all of it — and hit as its child is
+  /// (`opaque` with a translucent behavior: `RenderMouseRegion.hitTest`
+  /// answers its child's hit, and adds itself all the same).
+  ///
+  /// ⛔Not `opaque: false`: that is hit NOWHERE, its child's hit included,
+  /// so whatever stands under the host took the press as well — 🧪the lane
+  /// graph's ground cleared the very key a press on it had picked, and a
+  /// press a row's box claimed reached the tool beneath. ↩️A render box of
+  /// its own answered so, until the clone ratchet named it beside the
+  /// rail's filled slot (`RenderRowControlSurface.hitTest`): the
+  /// framework's region says it already.
   @override
-  Widget build(BuildContext context) => _HandRegion(
+  Widget build(BuildContext context) => MouseRegion(
+    hitTestBehavior: HitTestBehavior.translucent,
     onExit: (_) {
       if (_holding == null) {
         _hear(() => null);
@@ -168,45 +178,4 @@ class _MarkUnderHandState<K extends Object> extends State<MarkUnderHand<K>> {
       child: widget.builder(context, _under),
     ),
   );
-}
-
-/// Where a mouse leaves [MarkUnderHand] — a region hit as its child is.
-///
-/// ⛔Not `MouseRegion(opaque: false)`: that is hit NOWHERE, its child's
-/// hit included, so whatever stands under the host took the press as well
-/// — 🧪the lane graph's ground cleared the very key a press on it had
-/// picked, and a press a row's box claimed reached the tool beneath.
-class _HandRegion extends SingleChildRenderObjectWidget {
-  const _HandRegion({required this.onExit, super.child});
-
-  final PointerExitEventListener onExit;
-
-  @override
-  RenderMouseRegion createRenderObject(BuildContext context) =>
-      _RenderHandRegion(onExit);
-
-  @override
-  void updateRenderObject(BuildContext context, RenderMouseRegion region) =>
-      region.onExit = onExit;
-}
-
-class _RenderHandRegion extends RenderMouseRegion {
-  _RenderHandRegion(PointerExitEventListener onExit)
-    : super(
-        onExit: onExit,
-        opaque: false,
-        hitTestBehavior: HitTestBehavior.translucent,
-      );
-
-  /// In the result wherever it stands — so a mouse is tracked over all of
-  /// it — and as hit as its child.
-  @override
-  bool hitTest(BoxHitTestResult result, {required Offset position}) {
-    if (!size.contains(position)) {
-      return false;
-    }
-    final hit = hitTestChildren(result, position: position);
-    result.add(BoxHitTestEntry(this, position));
-    return hit;
-  }
 }
