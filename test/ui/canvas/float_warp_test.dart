@@ -512,8 +512,19 @@ void main() {
 
     testWidgets('a resample whose tiles were not put after all is asked '
         'again', (tester) async {
+      // One float, as a session holds it: the box's values ask for the
+      // resample already made of it.
+      final lifted = float();
       final host = _Host()..lays = _HeldLayings();
-      final preview = FloatResamplePreview(host, () => scaled(2));
+      final preview = FloatResamplePreview(
+        host,
+        () => FloatWarp(
+          box: box(scale: 2),
+          float: lifted,
+          options: TransformToolOptions.defaults,
+          pasteboard: wall,
+        ),
+      );
       addTearDown(preview.discard);
       final layings = host.lays!;
 
