@@ -13,6 +13,13 @@
 //! the ledger `test/fixtures/fingerprints.json` — pinned once on the first
 //! device that ran it, reproduced by every other —, cases worked out by
 //! hand from the formula, and mutation.
+//!
+//! 🗣️ONE EXCEPTION, THE USER'S (2026-11-26, card a-fast-vertical-timeline-
+//! scroll-paints-row-pictures-a-notch-behind-their-labels Q2 = 「합성을 CPU 에
+//! 한 벌 더 두고, GPU 와 같은 바이트로 핀을 건다」): the frame grid's tile is
+//! drawn on the CPU (`timeline/grid/cpu.rs`), its normal composite and
+//! integer root spelled beside `blend.wgsl`'s and `isqrt.wgsl`'s and held to
+//! their bytes. No other kernel takes one.
 
 pub mod blend;
 pub mod cel_pixel;

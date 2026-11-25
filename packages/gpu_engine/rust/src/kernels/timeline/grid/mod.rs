@@ -11,6 +11,9 @@
 //! device, which is the point.
 
 pub(crate) mod abi;
+pub(crate) mod cpu;
+#[cfg(test)]
+mod cpu_tests;
 pub(crate) mod lay;
 #[cfg(test)]
 mod tests;
