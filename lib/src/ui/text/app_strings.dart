@@ -202,7 +202,8 @@ enum AppStrings {
   String get launchStageFirstFrame => _s('launchStageFirstFrame');
 
   /// The line of the wait window a launch stands behind once its first
-  /// screen is drawn, till what a hand needs of the engine is compiled —
+  /// screen is drawn, till all the app compiles ahead of the engine is
+  /// compiled (`appEngineGetsReady`) —
   /// under [launchStageApp], the stage it is still in, as its title
   /// (🗣️유저 2026-11-11: 「그냥 여는중? 뭐 그런 로딩 안내창있잖아. 그거
   /// 공용창 띄워서 입력 막게하는게 베스트」).

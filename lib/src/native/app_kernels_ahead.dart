@@ -105,9 +105,9 @@ Future<void> compileAppKernelsAhead() async {
   }
 }
 
-/// Whether the app still gets ready what a hand needs of its engine: from
-/// a launch's word that it does ([holdTheAppForItsEngine]) till the kernels
-/// a hand needs are compiled, or will not be.
+/// Whether the app still gets ready what it needs of its engine: from a
+/// launch's word that it does ([holdTheAppForItsEngine]) till all
+/// [compileAppKernelsAhead] compiles is compiled, or will not be.
 ///
 /// 🗣️gpu-canonical-store-Q15 (유저 2026-11-11): 「준비가 끝난 뒤에 그림을
 /// 띄운다 — 그때까지 고리」 · 「애초에 타임라인같은거도 포함해서 고리띄우고

@@ -1779,7 +1779,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
 
   /// 🗣️gpu-canonical-store-Q15 (유저 2026-11-11): 「준비가 끝난 뒤에 그림을
   /// 띄운다 — 그때까지 고리」 — whether this box's frame is kept from the
-  /// screen till the app has what a hand needs of its engine
+  /// screen till the app has all it compiles ahead of its engine
   /// ([appEngineGetsReady]): the frame coming to the screen is the word
   /// that it can be worked on. Its picture is made meanwhile all the same,
   /// and shown by the paint that follows the app's being let go.
