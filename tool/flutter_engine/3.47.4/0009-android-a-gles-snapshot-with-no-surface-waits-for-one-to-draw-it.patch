@@ -1,0 +1,233 @@
+A GLES snapshot asked with no window surface waits for one to draw it
+(board a-picker-over-the-app-crashes-the-gles-raster-on-1103, 관제
+2026-11-26 「창 면이 없으면 스냅숏을 미루고, 면이 돌아오면 그린다」).
+
+On build 1103 (Galaxy Tab, Impeller GLES) the app died on the raster thread
+as a picker covered it ("Save as ▸ Project") or it was sent Home, leaving a
+0-byte file and the work lost. The stack is a Picture.toImageSync snapshot
+(DlDeferredImageGPUImpeller::ImageWrapper::SnapshotDisplayList) drawn after
+the window surface had gone: DoMakeRasterSnapshot then draws on a 1x1
+pbuffer made for the snapshot (AndroidSurfaceGLImpeller::
+CreateSnapshotSurface), and each such snapshot makes an AiksContext of its
+own — twice, the pbuffer surface's and Rasterizer::GetAiksContext's with no
+surface. That constructor uploads ContentContext's empty texture, and read
+a BufferView with no buffer (DeviceBufferGLES::OnGetContents). The
+make-current before it SUCCEEDED — the stack runs through
+GPUSurfaceGLImpeller's constructor —, so a guard on the context's result
+does not reach it; why the buffer is missing is not known without the
+device.
+
+Skipping the snapshot would leave the image blank for good: the wrapper
+never asks again after "Failed to create snapshot." So a snapshot asked
+while an OpenGL ES rasterizer has no window surface and a snapshot surface
+producer (Rasterizer::SnapshotsWaitForASurface) is not drawn then: the
+deferred image's wrapper hands its content to
+SnapshotOnceItHasASurface, a Picture.toImage is asked again the same way,
+and a sync snapshot asked meanwhile is none; Rasterizer::Setup posts each
+that waited to the raster thread once a surface is set up. Vulkan draws a
+snapshot with no surface by no pbuffer and never waits; a platform with no
+snapshot surface producer (the embedder's: Windows) never takes the pbuffer
+path and never waits either, so the patch is laid on both engines alike.
+
+The engine says once that a snapshot waited, in words a release is read for
+("anicel 0009", tool/flutter_engine/check_android_release.sh).
+
+diff --git a/engine/src/flutter/lib/ui/painting/display_list_deferred_image_gpu_impeller.cc b/engine/src/flutter/lib/ui/painting/display_list_deferred_image_gpu_impeller.cc
+index 51e1b0d..8f3041b 100644
+--- a/engine/src/flutter/lib/ui/painting/display_list_deferred_image_gpu_impeller.cc
++++ b/engine/src/flutter/lib/ui/painting/display_list_deferred_image_gpu_impeller.cc
+@@ -167,6 +167,20 @@ void DlDeferredImageGPUImpeller::ImageWrapper::SnapshotDisplayList(
+         if (!snapshot_delegate) {
+           return;
+         }
++        // ANICEL 0009 — not Flutter's: an image asked for while no surface
++        // can draw it is drawn once one can (Rasterizer::
++        // SnapshotsWaitForASurface) — not left blank by a snapshot that
++        // fails, nor drawn by a context made for it alone. Asked before a
++        // layer tree is flattened: that asks for an AiksContext too.
++        if (snapshot_delegate->SnapshotsWaitForASurface()) {
++          snapshot_delegate->SnapshotOnceItHasASurface(fml::MakeCopyable(
++              [weak_this, content = std::move(content)]() mutable {
++                if (auto wrapper = weak_this.lock()) {
++                  wrapper->SnapshotDisplayList(std::move(content));
++                }
++              }));
++          return;
++        }
+ 
+         sk_sp<DisplayList> display_list;
+ 
+diff --git a/engine/src/flutter/lib/ui/snapshot_delegate.h b/engine/src/flutter/lib/ui/snapshot_delegate.h
+index 2e83447..0774148 100644
+--- a/engine/src/flutter/lib/ui/snapshot_delegate.h
++++ b/engine/src/flutter/lib/ui/snapshot_delegate.h
+@@ -11,6 +11,7 @@
+ 
+ #include "flutter/common/graphics/texture.h"
+ #include "flutter/display_list/display_list.h"
++#include "flutter/fml/closure.h"
+ #include "flutter/shell/common/snapshot_pixel_format.h"
+ #include "third_party/skia/include/core/SkImage.h"
+ #include "third_party/skia/include/gpu/ganesh/GrBackendSurface.h"
+@@ -128,6 +129,14 @@ class SnapshotDelegate {
+   ///
+   /// Impeller only.
+   virtual bool MakeRenderContextCurrent() = 0;
++
++  // ANICEL 0009 — not Flutter's: whether a snapshot asked now has to wait
++  // for a surface to draw it by (Rasterizer::SnapshotsWaitForASurface).
++  virtual bool SnapshotsWaitForASurface() const { return false; }
++
++  // ANICEL 0009 — not Flutter's: runs [task] on the raster thread once a
++  // surface is set up again, and at once where no snapshot waits for one.
++  virtual void SnapshotOnceItHasASurface(fml::closure task) { task(); }
+ };
+ 
+ }  // namespace flutter
+diff --git a/engine/src/flutter/shell/common/rasterizer.cc b/engine/src/flutter/shell/common/rasterizer.cc
+index 1c8f1c6..df1957e 100644
+--- a/engine/src/flutter/shell/common/rasterizer.cc
++++ b/engine/src/flutter/shell/common/rasterizer.cc
+@@ -109,6 +109,21 @@ void Rasterizer::Setup(std::unique_ptr<Surface> surface) {
+       }
+     });
+   }
++  // ANICEL 0009 — not Flutter's: what waited for a surface is drawn by it.
++  RunSnapshotsThatWaited();
++}
++
++// ANICEL 0009 — not Flutter's. Each snapshot that waited, posted to the
++// raster thread behind this setup: a task holds no pointer to this
++// rasterizer but a weak one, and a surface torn down again before it runs
++// has it wait again.
++void Rasterizer::RunSnapshotsThatWaited() {
++  auto waited = std::move(snapshots_waiting_);
++  snapshots_waiting_.clear();
++  auto runner = delegate_.GetTaskRunners().GetRasterTaskRunner();
++  for (auto& task : waited) {
++    runner->PostTask(std::move(task));
++  }
+ }
+ 
+ void Rasterizer::TeardownExternalViewEmbedder() {
+@@ -456,6 +471,21 @@ void Rasterizer::MakeImpellerSnapshot(
+     DlISize picture_size,
+     std::function<void(std::shared_ptr<impeller::Texture>)> callback,
+     SnapshotPixelFormat pixel_format) {
++  // ANICEL 0009 — not Flutter's: asked again once a surface can draw it.
++  if (SnapshotsWaitForASurface()) {
++    SnapshotOnceItHasASurface(fml::MakeCopyable(
++        [weak = GetWeakPtr(), display_list = std::move(display_list),
++         picture_size, callback = std::move(callback),
++         pixel_format]() mutable {
++          if (!weak) {
++            callback(nullptr);
++            return;
++          }
++          weak->MakeImpellerSnapshot(std::move(display_list), picture_size,
++                                     std::move(callback), pixel_format);
++        }));
++    return;
++  }
+   return snapshot_controller_->MakeImpellerSnapshot(
+       display_list, picture_size, std::move(callback), pixel_format);
+ }
+@@ -464,10 +494,60 @@ std::shared_ptr<impeller::Texture> Rasterizer::MakeImpellerSnapshotSync(
+     sk_sp<DisplayList> display_list,
+     DlISize picture_size,
+     SnapshotPixelFormat pixel_format) {
++  // ANICEL 0009 — not Flutter's: none is drawn while none can be; what
++  // asks for a deferred image waits for a surface first
++  // (DlDeferredImageGPUImpeller::ImageWrapper::SnapshotDisplayList).
++  if (SnapshotsWaitForASurface()) {
++    return nullptr;
++  }
+   return snapshot_controller_->MakeImpellerSnapshotSync(
+       std::move(display_list), picture_size, pixel_format);
+ }
+ 
++// ANICEL 0009 — not Flutter's (board
++// a-picker-over-the-app-crashes-the-gles-raster-on-1103, 관제 2026-11-26:
++// 「창 면이 없으면 스냅숏을 미루고, 면이 돌아오면 그린다」 — skipping it
++// would leave the image blank for good, a cost the user sees).
++//
++// An OpenGL ES rasterizer with no window surface — the app covered by a
++// picker, sent Home — has DoMakeRasterSnapshot draw on a 1x1 pbuffer made
++// for the snapshot (AndroidSurfaceGLImpeller::CreateSnapshotSurface), and
++// each such snapshot makes an AiksContext of its own, twice (the pbuffer
++// surface's, and GetAiksContext's with no surface). That constructor
++// uploads ContentContext's empty texture, and on build 1103 (Galaxy Tab,
++// GLES) it read a BufferView with no buffer: SIGSEGV on the raster thread,
++// past a make-current that SUCCEEDED (the stack runs through
++// GPUSurfaceGLImpeller's constructor), so no guard on the context's result
++// reaches it. Vulkan draws a snapshot with no surface by no pbuffer and
++// needs none of this; a platform with no snapshot surface producer (the
++// embedder's: Windows) never takes the pbuffer path, so neither waits.
++bool Rasterizer::SnapshotsWaitForASurface() const {
++#if IMPELLER_SUPPORTS_RENDERING
++  if (surface_ || !snapshot_surface_producer_ || !impeller_context_) {
++    return false;
++  }
++  auto context = impeller_context_->GetContext();
++  return context && context->GetBackendType() ==
++                        impeller::Context::BackendType::kOpenGLES;
++#else
++  return false;
++#endif  // IMPELLER_SUPPORTS_RENDERING
++}
++
++// ANICEL 0009 — not Flutter's.
++void Rasterizer::SnapshotOnceItHasASurface(fml::closure task) {
++  if (!SnapshotsWaitForASurface()) {
++    task();
++    return;
++  }
++  static bool said = false;
++  if (!said) {
++    said = true;
++    FML_LOG(INFO) << "anicel 0009: a snapshot waits for a surface to draw it";
++  }
++  snapshots_waiting_.push_back(std::move(task));
++}
++
+ sk_sp<SkImage> Rasterizer::ConvertToRasterImage(sk_sp<SkImage> image) {
+   TRACE_EVENT0("flutter", __FUNCTION__);
+   return snapshot_controller_->ConvertToRasterImage(image);
+diff --git a/engine/src/flutter/shell/common/rasterizer.h b/engine/src/flutter/shell/common/rasterizer.h
+index 998d95c..39edb48 100644
+--- a/engine/src/flutter/shell/common/rasterizer.h
++++ b/engine/src/flutter/shell/common/rasterizer.h
+@@ -9,6 +9,7 @@
+ #include <memory>
+ #include <optional>
+ #include <unordered_map>
++#include <vector>
+ 
+ #include "flutter/common/settings.h"
+ #include "flutter/common/task_runners.h"
+@@ -668,6 +669,12 @@ class Rasterizer final : public SnapshotDelegate,
+       DlISize picture_size,
+       SnapshotPixelFormat pixel_format) override;
+ 
++  // |SnapshotDelegate| — ANICEL 0009
++  bool SnapshotsWaitForASurface() const override;
++
++  // |SnapshotDelegate| — ANICEL 0009
++  void SnapshotOnceItHasASurface(fml::closure task) override;
++
+   // |SnapshotDelegate|
+   sk_sp<SkImage> ConvertToRasterImage(sk_sp<SkImage> image) override;
+ 
+@@ -797,6 +804,12 @@ class Rasterizer final : public SnapshotDelegate,
+   fml::RefPtr<fml::RasterThreadMerger> raster_thread_merger_;
+   std::shared_ptr<ExternalViewEmbedder> external_view_embedder_;
+   std::unique_ptr<SnapshotController> snapshot_controller_;
++  // ANICEL 0009 — not Flutter's: the snapshots asked while none could be
++  // drawn, run once a surface is set up (RunSnapshotsThatWaited).
++  std::vector<fml::closure> snapshots_waiting_;
++
++  // ANICEL 0009 — not Flutter's.
++  void RunSnapshotsThatWaited();
+ 
+   // WeakPtrFactory must be the last member.
+   fml::TaskRunnerAffineWeakPtrFactory<Rasterizer> weak_factory_;
