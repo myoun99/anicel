@@ -34,8 +34,13 @@ void main() {
   // the descriptor patch 0008 reads, past the end of Flutter's own.
   test('🎯the Windows shim hands each surface who is told, under its id, '
       'and asks its Flutter by name whether it tells', () {
-    String read(String path) =>
-        File(path).readAsStringSync().replaceAll('\r\n', '\n');
+    // Its code alone: a line put out of the way under a comment is gone.
+    String read(String path) => File(path)
+        .readAsStringSync()
+        .replaceAll('\r\n', '\n')
+        .split('\n')
+        .where((line) => !line.trimLeft().startsWith('//'))
+        .join('\n');
     final shim = read(
       'packages/gpu_engine/windows/gpu_engine_plugin_c_api.cpp',
     );
