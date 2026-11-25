@@ -162,27 +162,7 @@ final class GpuFxPlugin implements FxPluginRunner {
           paperOnTheGrid,
           _asked(values, moment),
           share: _share.share,
-          since: switch (since) {
-            null => null,
-            (
-              changed: (
-                :final firstX,
-                :final lastX,
-                :final firstY,
-                :final lastY,
-              ),
-              :final far,
-            ) =>
-              (
-                changed: (
-                  x0: firstX,
-                  y0: firstY,
-                  columns: lastX - firstX + 1,
-                  rows: lastY - firstY + 1,
-                ),
-                far: far,
-              ),
-          },
+          since: _sinceOf(since),
         );
       } on StateError {
         return null;
@@ -231,6 +211,25 @@ final class GpuFxPlugin implements FxPluginRunner {
   @visibleForTesting
   bool get debugLetGo => _letGo;
 }
+
+/// [since] as the engine is told it: the first tile changed and how many
+/// columns and rows from it, and how far the run before read.
+GpuPluginSince? _sinceOf(FxPluginSince? since) => switch (since) {
+  null => null,
+  (
+    changed: (:final firstX, :final lastX, :final firstY, :final lastY),
+    :final far,
+  ) =>
+    (
+      changed: (
+        x0: firstX,
+        y0: firstY,
+        columns: lastX - firstX + 1,
+        rows: lastY - firstY + 1,
+      ),
+      far: far,
+    ),
+};
 
 /// Each tile of [made] in a slot of the engine's pool, by where it lies on
 /// the canvas's grid ([EngineTileLedger.landWhole]), and how far it read —
