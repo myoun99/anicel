@@ -421,7 +421,8 @@ pub unsafe extern "C" fn gpu_engine_screen_said(
 ) -> usize {
     // SAFETY: see the function's contract.
     let engine = unsafe { &*engine };
-    let said = engine.on_thread(|| native::screen_said(engine.device()));
+    // Unanswered, it says nothing.
+    let said = engine.on_thread(|| Some(native::screen_said(engine.device()))).unwrap_or_default();
     crate::copy_out(&said, buffer, capacity)
 }
 
