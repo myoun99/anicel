@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gpu_engine/gpu_engine.dart' show gpuTileSide;
+import 'package:gpu_engine/gpu_engine.dart' show debugWaitsHere, gpuTileSide;
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
@@ -196,6 +196,31 @@ void main() {
     await expectTheScreensTurns(
       deleteBlack(seeded()).workAhead(undo: false)!,
     );
+  });
+
+  // 🚨card the-ui-isolate-still-waits-for-the-gpu-in-places W3 「색 편집
+  // 패스」 (공통 2026-11-25): each cel's pass is told, not waited for
+  // (`overwriteCelPixelsOnceTold`) — its undo's too. ↩️A cel's pass waited
+  // twice. ⚠️What waits still is the cel's ink, read back to say whether
+  // it shows anything (`showsSomething`, a cel a wait): a pass's landing
+  // tells its tiles no box (`Passed::land`) — the card's next cell.
+  test('🚨what it works out ahead, and the undo, wait for no pass here — '
+      'the ink each cel reads back alone', () async {
+    final command = deleteBlack(seeded());
+    // ⛔premise: the kernels compiled and the pool's pages made.
+    deleteBlack(seeded()).execute();
+
+    for (final undo in [false, true]) {
+      final waits = debugWaitsHere;
+      await command.workAhead(undo: undo)!((_) {});
+      expect(
+        debugWaitsHere - waits,
+        cels.length,
+        reason: 'undo: $undo — a wait for the GPU here past the ink',
+      );
+      undo ? command.undo() : command.execute();
+    }
+    expect(command.passesHere, 6, reason: 'LIVENESS: every pass ahead');
   });
 
   test('a cel drawn on after its pass was worked out is passed where the '
