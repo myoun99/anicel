@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/brush_input_source.dart';
@@ -50,6 +51,50 @@ void main() {
       return committed;
     };
   }
+
+  // 🗣️유저 2026-11-24 (H79): 「평소엔 작다가(인식박스크기는 동일)
+  // 호버되있거나 조작중에 인식박스크기만큼 커지도록 … 싹다적용」.
+  testWidgets('🎯a point a mouse is over is drawn as big as it is taken, and '
+      'off it, small again', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 200,
+              height: 150,
+              child: PressureCurveGraph(
+                points: BrushPressureCurve.identity().points,
+                enabled: true,
+                onChanged: (_) {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final graph = find.byType(PressureCurveGraph);
+    final paint = find.descendant(
+      of: graph,
+      matching: find.byType(CustomPaint),
+    );
+    // The last point, (1, 1), stands on the graph's top right.
+    final corner = Offset(tester.getSize(graph).width, 0);
+    final grown = paints
+      ..rect(rect: Rect.fromCenter(center: corner, width: 15, height: 15));
+    final origin = tester.getTopLeft(graph);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: tester.getCenter(graph));
+    addTearDown(mouse.removePointer);
+    await tester.pump();
+    expect(paint, isNot(grown), reason: 'at rest');
+    await mouse.moveTo(origin + corner + const Offset(-6, 6));
+    await tester.pump();
+    expect(paint, grown);
+    await mouse.moveTo(tester.getCenter(graph));
+    await tester.pump();
+    expect(paint, isNot(grown));
+  });
 
   testWidgets('a press on the graph between the endpoints ADDS a point', (
     tester,

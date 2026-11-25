@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import '../widgets/handle_mark.dart';
 
 /// The Ctrl+T box chrome in viewport space: the transformed box outline,
 /// the scale handles, and the anchor cross.
@@ -19,35 +20,10 @@ typedef SelectionTransformChrome = ({
   Offset? anchor,
 });
 
-/// A handle's square, its outline stroked on the square's own edge.
-const double _handleSide = 9;
 const double _chromeStroke = 1.5;
 
 /// The cross's arm, from its centre to a tip.
 const double _crossArm = 7;
-
-Rect _handleSquare(Offset at) =>
-    Rect.fromCenter(center: at, width: _handleSide, height: _handleSide);
-
-/// 🚨★★★**WHAT A HANDLE AT [at] COVERS ON SCREEN — AND SO WHAT A PRESS HAS
-/// TO LAND ON TO TAKE IT.**
-///
-/// 🗣️유저 2026-10-02 (F-262): 「변형도구의 사각형 공통ui, 꼭짓점이나 십자가
-/// 등 작동박스가 보이는것보다 큰거같음. 박스 외 부분 조작하는데도 크기가
-/// 줄어든다거나 십자가가 움직인다거나. **보이는 만큼 존재하도록.** 십자가는
-/// 물론 복잡한 모양이니 **십자가크기의 박스**」.
-///
-/// ↩️A press took a handle, or the cross, anywhere within 16px of its centre
-/// (`boxHandleHitRadius`, 「≥ touch-friendly」) — a disc 32px across round a
-/// square drawn 9px wide. So a press well clear of everything drawn still
-/// scaled the box or carried the cross off, where the user meant the move
-/// or the turn that lives there.
-///
-/// ⛔ONE SIZE, read by the painter below and by the press ([boxPressAt])
-/// alike: what is drawn and what is grabbed cannot drift apart, because
-/// there is nothing for either to drift from.
-Rect boxHandleFootprint(Offset at) =>
-    _handleSquare(at).inflate(_chromeStroke / 2);
 
 /// What the cross at [at] covers: the box its two arms span — 「십자가크기의
 /// 박스」. A cross is too thin a shape to be the target itself.
@@ -61,44 +37,40 @@ Rect boxCrossFootprint(Offset at) =>
 /// one tangent and its mirror.
 typedef BoxTangentChrome = ({Offset at, Offset? ahead, Offset? behind});
 
-/// A knob — a disc, its outline stroked on its own edge — and the line
-/// through the key between a handle's two.
-const double _tangentRadius = 6.5;
-const double _tangentStroke = 2;
+/// The line through the key between a handle's two knobs.
 const Color _tangentLineColor = Color(0xFF7C8184);
-
-/// Whether a press at [press] lands on the tangent knob at [at] — what the
-/// knob covers as it is drawn ([boxHandleFootprint]'s law, F-262), a disc
-/// and not the box round it.
-bool boxTangentCovers(Offset at, Offset press) =>
-    (press - at).distance <= _tangentRadius + _tangentStroke / 2;
 
 /// Paints [tangents] — each its line through the key and its two knobs in
 /// [color], the one ahead over the one behind — in order, the last over
-/// the first.
+/// the first. The knob [underHand] names — by its place among the knobs so
+/// painted — is drawn as big as it is taken ([paintHandleMark]).
 void paintBoxTangents(
   Canvas canvas,
   List<BoxTangentChrome> tangents, {
   required Color color,
+  int? underHand,
 }) {
   final line = Paint()
     ..style = PaintingStyle.stroke
     ..strokeWidth = 1
     ..color = _tangentLineColor;
-  final fill = Paint()..color = Colors.white;
-  final knob = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = _tangentStroke
-    ..color = color;
+  var knob = 0;
   for (final (:at, :ahead, :behind) in tangents) {
     final ends = [?behind, ?ahead];
     for (final end in ends) {
       canvas.drawLine(at, end, line);
     }
     for (final end in ends) {
-      canvas
-        ..drawCircle(end, _tangentRadius, fill)
-        ..drawCircle(end, _tangentRadius, knob);
+      paintHandleMark(
+        canvas,
+        end,
+        shape: HandleMarkShape.disc,
+        underHand: knob == underHand,
+        fill: Colors.white,
+        ink: color,
+        inkWidth: 2,
+      );
+      knob += 1;
     }
   }
 }
@@ -117,12 +89,14 @@ void paintBoxTangents(
 /// The handles [inHand] names — by their place among [chrome]'s — are
 /// filled in the accent where the rest are white: the transform tool's warp
 /// point last pressed or written (F-586). Colour alone tells it, as every
-/// selection is told.
+/// selection is told. The handle [underHand] names is drawn as big as it is
+/// taken ([paintHandleMark]).
 void paintBoxChrome(
   Canvas canvas,
   SelectionTransformChrome chrome, {
   required Color color,
   List<int> inHand = const [],
+  int? underHand,
 }) {
   final stroke = Paint()
     ..style = PaintingStyle.stroke
@@ -133,11 +107,15 @@ void paintBoxChrome(
     canvas.drawPath(Path()..addPolygon(chrome.box, true), stroke);
   }
   for (final (at, handle) in chrome.handles.indexed) {
-    canvas.drawRect(
-      _handleSquare(handle),
-      Paint()..color = inHand.contains(at) ? AppColors.accent : Colors.white,
+    paintHandleMark(
+      canvas,
+      handle,
+      shape: HandleMarkShape.square,
+      underHand: at == underHand,
+      fill: inHand.contains(at) ? AppColors.accent : Colors.white,
+      ink: color,
+      inkWidth: _chromeStroke,
     );
-    canvas.drawRect(_handleSquare(handle), stroke);
   }
   final anchor = chrome.anchor;
   if (anchor != null) {

@@ -26,8 +26,9 @@ import 'package:anicel/src/ui/timeline/transform_lane_policy.dart'
 ///
 /// A value graph puts a handle on each side of a key that eases toward the
 /// key beside it, on a line of one number (I-89-Q-a), where that side bends
-/// their segment; a press takes one on what is drawn of it (F-262); and a
-/// handle pulled reads its side back off the point the picture draws.
+/// their segment; a press takes one in the 16px disc it is drawn as big as
+/// under the hand (H79, after F-262); and a handle pulled reads its side
+/// back off the point the picture draws.
 void main() {
   /// Rotation: 0 leaves at Easy Ease (and arrives at one from nowhere), 6
   /// arrives at a half-way ease and leaves straight, 12 arrives smooth and
@@ -275,7 +276,7 @@ void main() {
     );
   });
 
-  test('a press takes a handle on what is drawn of it and nowhere round it — '
+  test('a press takes a handle in its 16px disc and nowhere round it — '
       'and where two stand as one, the one drawn last', () {
     final size = sizeFor(Axis.horizontal);
     final own = lineOf('rotation');
@@ -285,8 +286,9 @@ void main() {
     );
     final painter = painterOf([own], guests: [guest]);
     final handle = painter.handlesIn(size).first;
-    // The mock's circle, 4.5 round, and half its 1.6 ink outside it.
-    const reach = 4.5 + 0.8;
+    // 🗣️H79-Q2 「16px」. ↩️The mock's circle, 4.5 round, and half its 1.6
+    // ink outside it (F-262).
+    const reach = 8.0;
 
     expect(painter.handleAt(handle.at, size)?.line, guest);
     expect(
@@ -296,7 +298,7 @@ void main() {
     expect(
       painter.handleAt(handle.at + const Offset(0, reach + 0.05), size),
       isNull,
-      reason: 'F-262: 「보이는 만큼 존재하도록」',
+      reason: 'H79: the disc it is drawn as big as under the hand',
     );
     expect(
       painterOf([own]).handleAt(handle.at, size)?.line,
@@ -337,6 +339,44 @@ void main() {
           style: PaintingStyle.stroke,
           color: AppColors.accent,
         ),
+    );
+  });
+
+  // 🗣️유저 2026-11-24 (H79): 「평소엔 작다가(인식박스크기는 동일)
+  // 호버되있거나 조작중에 인식박스크기만큼 커지도록」 · H79-Q1 「동그란 점도
+  // 같이」.
+  test('🎯the handle the hand is on is drawn as big as it is taken — the '
+      'others at rest', () {
+    final size = sizeFor(Axis.horizontal);
+    final handles = painterOf([lineOf('rotation')]).handlesIn(size);
+    final hand = ValueNotifier<Object?>(laneGraphHandleName(handles.first));
+    addTearDown(hand.dispose);
+    final painter = TimelineLaneGraphPainter(
+      own: [lineOf('rotation')],
+      guests: const [],
+      underHand: hand,
+      frameAxis: (
+        geometry: geometry,
+        windowBucket: bucket,
+        axis: Axis.horizontal,
+        laneExtent: timelineLayerRowHeight,
+        playhead: null,
+        frameCount: 0,
+      ),
+    );
+    // Its disc across 16, its 1.6 ink inside.
+    const grown = (16 - 1.6) / 2;
+    expect(
+      (Canvas canvas) => painter.paint(canvas, size),
+      paints
+        ..circle(x: handles.first.at.dx, y: handles.first.at.dy, radius: grown),
+    );
+    expect(
+      (Canvas canvas) => painter.paint(canvas, size),
+      isNot(
+        paints
+          ..circle(x: handles.last.at.dx, y: handles.last.at.dy, radius: grown),
+      ),
     );
   });
 

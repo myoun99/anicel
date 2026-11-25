@@ -37,12 +37,15 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
     this.cursor,
     this.transformChrome,
     this.handlesInHand = const [],
+    this.handleUnderHand,
     this.sessionHasChanges = false,
   }) : _phase = repaint,
        super(
-         repaint: cursor == null
-             ? repaint
-             : Listenable.merge(<Listenable>[repaint, cursor]),
+         repaint: Listenable.merge(<Listenable>[
+           repaint,
+           ?cursor,
+           ?handleUnderHand,
+         ]),
        );
 
   final Animation<double> _phase;
@@ -130,6 +133,11 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
   /// them — the warp point last pressed, or written from the tool settings
   /// (F-586, `BoxWarp.inHand`).
   final List<int> handlesInHand;
+
+  /// Which of [transformChrome]'s handles the hand is on, by its place
+  /// among them (H79, `MarkUnderHand`) — a listenable for [cursor]'s
+  /// reason.
+  final ValueListenable<int?>? handleUnderHand;
 
   /// R16-① TVP grammar: RED silhouette while the move session holds
   /// unconfirmed changes, GREEN when confirmed/untouched.
@@ -316,6 +324,7 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
         chrome,
         color: _sessionColor,
         inHand: handlesInHand,
+        underHand: handleUnderHand?.value,
       );
     }
   }
@@ -359,6 +368,7 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
     ByIdentity(cursor),
     transformChrome,
     ByList(handlesInHand),
+    ByIdentity(handleUnderHand),
     sessionHasChanges,
   );
 }

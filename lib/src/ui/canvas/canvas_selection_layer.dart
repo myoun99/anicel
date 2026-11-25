@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart'
@@ -44,8 +45,10 @@ import '../text/app_strings.dart' show AppText;
 import '../timeline/memo_token.dart';
 import '../widgets/app_icon_button.dart';
 import '../widgets/flip_glyph.dart';
+import '../widgets/handle_mark.dart';
 import 'box_chrome.dart' show SelectionTransformChrome;
 import 'box_on_screen.dart';
+import 'box_press.dart' show boxHandleAt;
 import 'canvas_drag_in_flight.dart';
 import 'canvas_touch_contacts.dart';
 import 'float_warp.dart';
@@ -4121,8 +4124,25 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   }
 
   Positioned _antsLayer(CanvasSelectionRegion? displayShape, CanvasSelectionRegion? region, SelectionTransformChrome? chrome) {
+    // H79: the handle the hand is on is drawn as big as it is taken — told
+    // past the ants, which take no press, by a listener that takes none
+    // either.
     return Positioned.fill(
-      child: IgnorePointer(
+      child: MarkUnderHand<int>(
+        takes: (local) => chrome == null ? null : boxHandleAt(chrome, local),
+        builder: (context, underHand) =>
+            _antsPainted(displayShape, region, chrome, underHand),
+      ),
+    );
+  }
+
+  Widget _antsPainted(
+    CanvasSelectionRegion? displayShape,
+    CanvasSelectionRegion? region,
+    SelectionTransformChrome? chrome,
+    ValueListenable<int?> underHand,
+  ) {
+    return IgnorePointer(
         child: CustomPaint(
           painter: SelectionAntsPainter(
             repaint: _ants,
@@ -4210,6 +4230,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
             // warp's own points first among its handles, each at its place
             // in the warp's offsets ([BoxOnScreen.transformChrome]).
             handlesInHand: _box?.warp.inHand ?? const [],
+            handleUnderHand: underHand,
             // 🚨★★★**THE SAME VALUE THE CONFIRM BUTTON WEARS**, which is
             // the whole of H28 (「the box says the same thing the ants
             // say」). ↩️It read `_movePending && _sessionHasChanges` until
@@ -4227,7 +4248,6 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
           ),
           child: const SizedBox.expand(),
         ),
-      ),
     );
   }
 

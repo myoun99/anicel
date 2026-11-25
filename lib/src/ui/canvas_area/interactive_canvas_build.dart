@@ -1031,18 +1031,44 @@ class _InteractiveCanvasBuild {
           // what the canvas shows (F-547). Under the camera frame and
           // the gizmos, which are chrome about the shot rather than
           // about the drawing.
-          if (editing && frame.session.cutVerbs.activeCutGuides.isNotEmpty)
-            _state._guideOverlay(
-              frame.session,
-              viewport,
-              _canvasSize,
-              frame.tool,
-              context,
+          //
+          // H79: the handle the hand is on is drawn as big as it is taken —
+          // heard over the layer that takes the press, told to the picture
+          // under it.
+          if (editing &&
+              (frame.session.cutVerbs.activeCutGuides.isNotEmpty ||
+                  frame.tool == CanvasTool.guide))
+            Positioned.fill(
+              child: MarkUnderHand<Object>(
+                takes: (local) => frame.tool != CanvasTool.guide
+                    ? null
+                    : switch (guideHandlePressedAt(
+                        frame.session.cutVerbs.activeCutGuidesForDisplay,
+                        viewport,
+                        local,
+                      )) {
+                        final handle? => guideHandleName(handle),
+                        null => null,
+                      },
+                builder: (context, handleUnderHand) => Stack(
+                  children: [
+                    if (frame.session.cutVerbs.activeCutGuides.isNotEmpty)
+                      _state._guideOverlay(
+                        frame.session,
+                        viewport,
+                        _canvasSize,
+                        frame.tool,
+                        context,
+                        handleUnderHand,
+                      ),
+                    // The handle layer mounts ONLY for the guide tool,
+                    // so it never stands between the brush and the cel.
+                    if (frame.tool == CanvasTool.guide)
+                      _state._guideEditLayer(frame.session, viewport),
+                  ],
+                ),
+              ),
             ),
-          // The handle layer mounts ONLY for the guide tool,
-          // so it never stands between the brush and the cel.
-          if (editing && frame.tool == CanvasTool.guide)
-            _state._guideEditLayer(frame.session, viewport),
           if (fade != null)
             _state._cutFadeWash(
               viewport,

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui show ImageByteFormat;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 
@@ -16,19 +17,15 @@ import '../../services/transform_box_law.dart';
 import '../../models/app_input_settings.dart';
 import '../export/offscreen_raster.dart' show rasterizeOffscreen;
 import '../repaint_props.dart';
+import '../timeline/memo_token.dart' show ByIdentity;
+import '../widgets/handle_mark.dart';
 import 'canvas_drag_in_flight.dart';
 import 'canvas_touch_contacts.dart';
 import 'canvas_viewport_offset.dart';
 
-/// How far from a handle, in screen pixels, a press still grabs it.
-const double kGuideHandleGrabRadius = 14;
-
 /// Screen pixels between a guide's name and the point it names — clear of
 /// the handle that sits there, so the two never overlap.
 const double _nameGap = 12;
-
-/// Handle radius in screen pixels.
-const double _handleRadius = 5;
 
 /// What a press on the guide overlay grabbed.
 enum GuideHandleKind {
@@ -197,6 +194,25 @@ GuideHandle? guideHandleAt(
   return best;
 }
 
+/// The handle of [guides] a press at [local] on [viewport] takes — the
+/// nearest of those whose disc takes it (H79, [handleMarkTakes]): a SCREEN
+/// size, so a handle stays as easy to hit zoomed out as zoomed in.
+/// ↩️14 screen pixels round each, 「the nearest within reach」.
+GuideHandle? guideHandlePressedAt(
+  CutGuides guides,
+  CanvasViewport viewport,
+  Offset local,
+) => guideHandleAt(
+  guideHandles(guides),
+  viewport.viewportOffsetToCanvas(local),
+  grabRadius: handleGrabSide / 2 / viewport.zoom,
+);
+
+/// What names [handle] from one picture to the next, where the hand on it
+/// is told (H79): a drag moves it.
+Object guideHandleName(GuideHandle handle) =>
+    (handle.guideId, handle.kind, handle.vanishingPointIndex);
+
 /// How far along its own direction an axis puts its rotate handle, in
 /// canvas units.
 const double _axisHandleReach = 120;
@@ -225,7 +241,12 @@ class GuideOverlayPainter extends CustomPainter with RepaintOnProps {
     required this.face,
     required this.vanishingPointLabel,
     this.selectedGuideId,
-  });
+    this.handleUnderHand,
+  }) : super(repaint: handleUnderHand);
+
+  /// The handle the hand is on, by its [guideHandleName] (H79,
+  /// [MarkUnderHand]).
+  final ValueListenable<Object?>? handleUnderHand;
 
   final CutGuides guides;
   final CanvasViewport viewport;
@@ -353,7 +374,7 @@ class GuideOverlayPainter extends CustomPainter with RepaintOnProps {
 
   /// One name, centred on [at] and sitting above it.
   ///
-  /// ⚠️A SCREEN size, like [kGuideHandleGrabRadius] one file over: a name is
+  /// ⚠️A SCREEN size, like a handle's ([guideHandlePressedAt]): a name is
   /// for reading, so it stays the same size zoomed in and out rather than
   /// growing into the artwork.
   void _paintNameAbove(
@@ -619,21 +640,18 @@ class GuideOverlayPainter extends CustomPainter with RepaintOnProps {
   }
 
   void _paintHandles(Canvas canvas, DrawingGuide guide, double opacity) {
-    final fill = Paint()
-      ..color = _colorOf(guide).withValues(alpha: opacity)
-      ..style = PaintingStyle.fill
-      ..isAntiAlias = true;
-    final ring = Paint()
-      ..color = Colors.white.withValues(alpha: opacity)
-      ..strokeWidth = 1.5
-      ..style = PaintingStyle.stroke
-      ..isAntiAlias = true;
     final handles = guideHandles(CutGuides(guides: [guide]));
     _paintParallelStems(canvas, guide, handles, opacity);
+    final hand = handleUnderHand?.value;
     for (final handle in handles) {
-      final center = _toScreen(handle.position);
-      canvas.drawCircle(center, _handleRadius, fill);
-      canvas.drawCircle(center, _handleRadius, ring);
+      paintHandleMark(
+        canvas,
+        _toScreen(handle.position),
+        shape: HandleMarkShape.disc,
+        underHand: hand != null && guideHandleName(handle) == hand,
+        fill: _colorOf(guide).withValues(alpha: opacity),
+        ink: Colors.white.withValues(alpha: opacity),
+      );
     }
   }
 
@@ -674,6 +692,7 @@ class GuideOverlayPainter extends CustomPainter with RepaintOnProps {
     face,
     vanishingPointLabel,
     selectedGuideId,
+    ByIdentity(handleUnderHand),
   );
 }
 
@@ -1002,12 +1021,10 @@ class _GuideEditLayerState extends State<GuideEditLayer> {
         // navigating unless the one-finger slot says draw.
         if (!AppInput.toolAcceptsPointer(event.kind)) return;
         final point = _canvasPoint(event.localPosition);
-        final handle = guideHandleAt(
-          guideHandles(widget.guides),
-          point,
-          // The grab radius is a SCREEN distance: a handle stays as easy to
-          // hit zoomed out as zoomed in.
-          grabRadius: kGuideHandleGrabRadius / widget.viewport.zoom,
+        final handle = guideHandlePressedAt(
+          widget.guides,
+          widget.viewport,
+          event.localPosition,
         );
         if (handle == null) return;
         setState(() {

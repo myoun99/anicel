@@ -113,10 +113,12 @@ void main() {
     expect(none.grabAt(const Offset(150, 125)), isNull);
   });
 
-  // F-262 (유저 2026-10-02: 「보이는 만큼 존재하도록」). ↩️A grid point was
-  // grabbed anywhere inside a 16px slack; it is the 9px square drawn for it.
-  test('a grid point is grabbed on the square drawn for it — off its '
-      'middle, and not beside it', () {
+  // F-262 (유저 2026-10-02: 「보이는 만큼 존재하도록」) · H79-Q2 「16px」.
+  // ↩️A grid point was grabbed anywhere inside a 16px slack, then on the
+  // 9px square drawn for it; it is the 16px box it is drawn as big as
+  // under the hand.
+  test('a grid point is grabbed in its box — off its middle, and not '
+      'beside it', () {
     final screen = boxIn(TransformMode.mesh).screen;
 
     expect(grabbed(screen.grabAt(const Offset(104, 97))), 0);

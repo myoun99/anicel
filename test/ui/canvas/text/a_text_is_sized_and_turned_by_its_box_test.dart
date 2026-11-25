@@ -1,5 +1,6 @@
 import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/ui/canvas/text/cel_text_chrome.dart';
 import 'package:anicel/src/ui/canvas/text/cel_text_tool.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
@@ -560,6 +561,38 @@ void main() {
       expect(chrome, paintsExactlyCountTimes(#drawRect, 4 * 2));
       expect(chrome, paintsExactlyCountTimes(#drawLine, 4));
       expect(chrome, crossAt(onLayer(tester, c.dx + 48, c.dy + 30)));
+    });
+
+    // 🗣️유저 2026-11-24 (H79): 「평소엔 작다가(인식박스크기는 동일)
+    // 호버되있거나 조작중에 인식박스크기만큼 커지도록 … 싹다적용」.
+    testWidgets('🎯a corner a mouse is over is drawn as big as it is taken, '
+        'and off it, small again', (tester) async {
+      await hiInHandByItsBox(tester);
+      final painter =
+          tester.widget<CustomPaint>(textChrome()).painter!
+              as CelTextChromePainter;
+      final corner = celTextHeldChrome(
+        painter.tool,
+        painter.stage,
+        wearsTheBox: painter.wearsTheBox,
+      )!.handles.first;
+      final grown = paints
+        ..rect(
+          rect: Rect.fromCenter(center: corner, width: 14.5, height: 14.5),
+        );
+      final layer = tester.renderObject<RenderBox>(textChrome());
+      final away = layer.localToGlobal(corner + const Offset(-60, -60));
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: away);
+      addTearDown(mouse.removePointer);
+      await tester.pump();
+      expect(layer, isNot(grown), reason: 'at rest');
+      await mouse.moveTo(layer.localToGlobal(corner + const Offset(-6, -6)));
+      await tester.pump();
+      expect(layer, grown);
+      await mouse.moveTo(away);
+      await tester.pump();
+      expect(layer, isNot(grown));
     });
 
     testWidgets('a box: a handle on each of its edges too — what is drawn is '

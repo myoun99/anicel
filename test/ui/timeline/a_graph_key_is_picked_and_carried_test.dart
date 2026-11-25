@@ -855,6 +855,37 @@ void main() {
       expect((picked.startIndex, picked.endIndexExclusive), (0, 17));
     });
 
+    // 🗣️유저 2026-11-24 (H79): 「평소엔 작다가(인식박스크기는 동일)
+    // 호버되있거나 조작중에 인식박스크기만큼 커지도록 … 싹다적용」.
+    testWidgets('🎯a box handle a mouse is over is drawn as big as it is '
+        'taken, and off it, small again', (tester) async {
+      final s = await _pump(tester);
+      await _openTheGraph(tester, s);
+      await _pick(tester, s);
+      final (:painter, :box) = _graphOf(tester);
+      final round = painter.pickedIn(box.size).box!;
+      final grown = Rect.fromCenter(
+        center: round.topLeft,
+        width: 16,
+        height: 16,
+      );
+      final away = box.localToGlobal(round.center + const Offset(0, 60));
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: away);
+      addTearDown(mouse.removePointer);
+      await tester.pump();
+      expect(_paintOf(tester), isNot(paints..rect(rect: grown)));
+      // In its box, off the square it draws at rest.
+      await mouse.moveTo(
+        box.localToGlobal(round.topLeft + const Offset(6, -6)),
+      );
+      await tester.pump();
+      expect(_paintOf(tester), paints..rect(rect: grown));
+      await mouse.moveTo(away);
+      await tester.pump();
+      expect(_paintOf(tester), isNot(paints..rect(rect: grown)));
+    });
+
     // 🗣️graph-box-top-handle-under-the-toolbar-Q1 (유저 2026-11-07, a:
     // 「값을 도구 줄 아래로 맞춘다」): 🔬opened as it opens, the box's top
     // handle, its top right and the key on 8 stood under the graph's tools,
