@@ -433,10 +433,8 @@ typedef TilesTakenWhole = ({
 /// tiles' pixels where they lay.
 ///
 /// What it asks of the GPU is the selection's mask, read once for every
-/// cel under it ([SelectionClip.takesWhole]). Where [waits] is false and
-/// that is not read here yet, null too: what may wait for nothing — a box
-/// at rest cutting ahead, whose turns wait for none (브러시/렌더링
-/// 2026-11-20, b7aba1ce1) — goes by the pixels' road's told doors.
+/// cel under it ([SelectionClip.takesWhole]) — what [selectionMaskIsHere]
+/// tells, for what may wait for nothing.
 ///
 /// ↩️Every cel was cut by the engine's doors, each waited for — 168 waits
 /// over 62 rows, 478–690 ms of a transform box pressed at once (S5_BA cut
@@ -446,7 +444,6 @@ TilesTakenWhole? liftTakingWholeTiles({
   required BitmapSurface surface,
   required String liftId,
   SelectionMaskOptions options = SelectionMaskOptions.none,
-  bool waits = true,
 }) {
   if (surface.texts.isNotEmpty || surface.photos.isNotEmpty) {
     return null;
@@ -457,9 +454,6 @@ TilesTakenWhole? liftTakingWholeTiles({
     return (lift: null, taken: const {});
   }
   final (:clip, :box, :takeWholePixels) = read;
-  if (!waits && !clip.readsHere) {
-    return null;
-  }
   final taken = _tilesTakenWhole(surface, clip, box, takeWholePixels);
   if (taken == null) {
     return null;
@@ -480,8 +474,7 @@ TilesTakenWhole? liftTakingWholeTiles({
     stamp = EngineStampPictures.liftedLater(
       told ?? Future.value(),
       id: id,
-      width: box.width,
-      height: box.height,
+      box: box,
       lift: _orClear(_liftWaitedFor(surface, clip, takeWholePixels), box),
     );
   } else {
@@ -502,6 +495,20 @@ TilesTakenWhole? liftTakingWholeTiles({
   );
   return (lift: lift, taken: taken);
 }
+
+/// Whether what [liftTakingWholeTiles] asks of the GPU through [region] at
+/// [options] over [surface] — the selection's mask — is read here already:
+/// what asks it may wait for nothing (a box at rest cutting ahead, whose
+/// turns wait for none — 브러시/렌더링 2026-11-20, b7aba1ce1).
+bool selectionMaskIsHere(
+  CanvasSelectionRegion region,
+  BitmapSurface surface,
+  SelectionMaskOptions options,
+) => SelectionClip.of(
+  region,
+  wall: surface.pasteboard,
+  options: options,
+).readsHere;
 
 /// The tiles of [surface] whose ink [clip] takes whole over [box], by where
 /// they lie — null where a tile with ink there is not taken whole, or does

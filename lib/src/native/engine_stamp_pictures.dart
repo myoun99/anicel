@@ -152,10 +152,10 @@ abstract final class EngineStampPictures {
     required GpuStampPicture Function() lift,
   }) => _keptAs(picture, make: lift, id: id);
 
-  /// [lifted] with no picture yet: a stamp named [id], [width] × [height],
-  /// whose picture [told] brings once the GPU has taken it
-  /// (`GpuCelPixels.lifted`) — and which [lift] takes, waited for, should
-  /// it be asked for before then, or on the next engine.
+  /// [lifted] with no picture yet: a stamp named [id], the size of the
+  /// [box] it was taken over, whose picture [told] brings once the GPU has
+  /// taken it (`GpuCelPixels.lifted`) — and which [lift] takes, waited
+  /// for, should it be asked for before then, or on the next engine.
   ///
   /// 🗣️opening-a-transform-box-holds-the-ui-over-half-a-second (브러시/렌더링
   /// 2026-11-25 ⓑ1): a lift that knows what it takes without asking the GPU
@@ -166,15 +166,14 @@ abstract final class EngineStampPictures {
   static BrushStampImage liftedLater(
     Future<GpuStampPicture?> told, {
     required String id,
-    required int width,
-    required int height,
+    required ({int left, int top, int width, int height}) box,
     required GpuStampPicture Function() lift,
   }) {
     final pictures = _of;
     return _withoutBytes(
       id: id,
-      width: width,
-      height: height,
+      width: box.width,
+      height: box.height,
       rgba: (made) {
         debugReadBack += 1;
         return of(made).pixels();

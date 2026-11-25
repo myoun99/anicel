@@ -519,59 +519,56 @@ class _CanvasPanelSelection {
       region: region,
       placement: under.placement,
     );
-    final whole = inArtwork == null
+    // The tiles' road only on a mask read here already: a turn of a box
+    // at rest waits for no GPU (b7aba1ce1), and reading the mask would.
+    final whole =
+        inArtwork == null || !selectionMaskIsHere(inArtwork, surface, options)
         ? null
         : liftTakingWholeTiles(
             region: inArtwork,
             surface: surface,
             liftId: liftId,
             options: options,
-            waits: false,
           );
-    if (whole != null) {
-      return _wholeTilesAhead(
-        coordinator,
-        run,
-        (region: region, options: options, surface: surface),
-        under,
-        whole,
-      );
-    }
     _CutAhead? ahead;
     var unput = false;
     final _Cut? cut;
-    try {
-      final lift = inArtwork == null
-          ? null
-          : await buildSelectionLiftDabsOnceTold(
-              region: inArtwork,
-              surface: surface,
-              liftId: liftId,
-              options: options,
-            );
-      if (!stands()) {
+    if (whole != null) {
+      cut = _cutOfWholeTiles(whole, surface, under);
+    } else {
+      try {
+        final lift = inArtwork == null
+            ? null
+            : await buildSelectionLiftDabsOnceTold(
+                region: inArtwork,
+                surface: surface,
+                liftId: liftId,
+                options: options,
+              );
+        if (!stands()) {
+          return run == _ahead.run;
+        }
+        final holed = lift == null
+            ? null
+            : await coordinator.deriveSurfaceOnceTold(
+                lift.eraseDab,
+                key: under.key,
+                unput: () {
+                  unput = true;
+                  if (identical(_ahead.cuts[under.key], ahead)) {
+                    _ahead.cuts.remove(under.key);
+                  }
+                },
+              );
+        cut = lift == null || holed == null
+            ? null
+            : (lift: lift, holed: holed, float: null);
+      } on GpuRefused {
         return run == _ahead.run;
       }
-      final holed = lift == null
-          ? null
-          : await coordinator.deriveSurfaceOnceTold(
-              lift.eraseDab,
-              key: under.key,
-              unput: () {
-                unput = true;
-                if (identical(_ahead.cuts[under.key], ahead)) {
-                  _ahead.cuts.remove(under.key);
-                }
-              },
-            );
-      cut = lift == null || holed == null
-          ? null
-          : (lift: lift, holed: holed, float: null);
-    } on GpuRefused {
-      return run == _ahead.run;
-    }
-    if (unput || !stands()) {
-      return run == _ahead.run;
+      if (unput || !stands()) {
+        return run == _ahead.run;
+      }
     }
     ahead = _ahead.cuts[under.key] = _CutAhead(
       region: region,
@@ -584,38 +581,7 @@ class _CanvasPanelSelection {
     if (cut == null) {
       return true;
     }
-    await _ahead.aTurn();
-    return _floatAheadOf(run, cut, under, ahead);
-  }
-
-  /// [_cutOneAhead] where [under]'s lift took every inked tile of its
-  /// picture whole — [through] its region, with its mask, from its
-  /// surface: its cut and its float kept at once
-  /// ([_cutOfWholeTiles]) — or, on a posed row, its float laid a turn
-  /// after as the pixels' road lays it ([_floatAheadOf]).
-  Future<bool> _wholeTilesAhead(
-    BrushFrameEditingCoordinator coordinator,
-    int run,
-    ({
-      CanvasSelectionRegion region,
-      SelectionMaskOptions options,
-      BitmapSurface surface,
-    }) through,
-    _Underfoot under,
-    TilesTakenWhole whole,
-  ) async {
-    final cut = _cutOfWholeTiles(whole, through.surface, under);
-    final ahead = _ahead.cuts[under.key] = _CutAhead(
-      region: through.region,
-      placement: under.placement,
-      options: through.options,
-      from: through.surface,
-      cut: cut,
-    );
-    _ahead.declareTo(coordinator);
-    if (cut == null) {
-      return true;
-    }
+    // Laid with its cut by the tiles' road ([_cutOfWholeTiles]).
     if (cut.float case final float?) {
       ahead.float = (stampDab: cut.lift.stampDab, surface: float);
       return true;

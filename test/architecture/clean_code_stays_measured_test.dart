@@ -1663,7 +1663,19 @@ void main() {
   /// each deleted a staged copy by hand took the one
   /// `FolderPicker.letGoOfStagedCopy`. 🔬`clean_code_diff` against master
   /// (`3b7c14714`) names it gone.
-  const longBodies = 393;
+  ///
+  /// ⚠️393 → 394 on 2026-11-25, one named as the rule above asks (card
+  /// opening-a-transform-box-holds-the-ui-over-half-a-second, 관제
+  /// 2026-11-25): `_CanvasPanelSelection._cutOneAhead` crossed sixty
+  /// (57 → 79) when a cel whose inked tiles the outline takes whole came
+  /// to be cut by its tiles there too (`liftTakingWholeTiles`) — on a mask
+  /// read already, the told doors beside it on the rest. 🔬`clean_code_diff`
+  /// against master (`a74dcef17`, at 393 — on its ceiling) names this one
+  /// and no other body. ⛔Not split to fit: the told doors' hole asks to be
+  /// forgotten through the very entry the cut is kept in, a closure over a
+  /// variable the method sets after them — a seam would hand that entry
+  /// across, and the two roads end in the one keeping.
+  const longBodies = 394;
   /// ⚠️52 → 53 on 2026-09-09, and the offender is named because the rule
   /// above says a session that pushes one up reads what it added.
   ///
@@ -2143,7 +2155,17 @@ void main() {
   /// told picture into. 🔬`clean_code_diff` against master (`714123138`)
   /// names this one and no other class. ⛔Not split to fit: whether it is
   /// dropped, parking or let go are its own fields, read beside them.
-  const longClasses = 88;
+  ///
+  /// ⚠️88 → 89 on 2026-11-25, ONE name: `_CanvasPanelSelection` crossed
+  /// (579 → 650) when a lift whose outline takes a cel's inked tiles whole
+  /// came to cut it by those tiles (card opening-a-transform-box-holds-the-
+  /// ui-over-half-a-second, 관제 2026-11-25: 「법은 타일 단위로 … 모든 선택에
+  /// 같은 코드」) — `_cutOfWholeTiles` beside `_cut`, which the press and
+  /// the box at rest both take. 🔬`clean_code_diff` against master
+  /// (`a74dcef17`) names this one and no other class. ⛔Not split to fit:
+  /// ⛔ONE CUT — the tiles' road stands beside the pixels' road it answers
+  /// for, as the box at rest's cuts do.
+  const longClasses = 89;
 
   late CleanCodeScan scan;
   setUpAll(() {
