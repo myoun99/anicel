@@ -29,7 +29,10 @@ typedef ReferenceUse = ({Cut cut, Layer layer});
 /// one of [uses] together:
 ///
 /// * a use's MOVING file becomes its own transform's
-///   ([transformCarryingReferenceMove]) — F-374-Q3's keys, its switch on;
+///   ([transformCarryingReferenceMove]) — F-374-Q3's keys, its switch on,
+///   the picture one where the file was laid (🗣️H86-Q1, 유저 2026-11-26
+///   「권고대로」 — 「지금대로 — 움직임은 트랜스폼 키로」; ↩️a picture a
+///   moving frame, as a movie's are, was the other way asked);
 /// * a use whose file stands STILL away from where it was laid takes the
 ///   picture where it stands, at the size it shows — no key
 ///   ([standsStillAway]; 🗣️H86, 유저 2026-11-26: 「참조fx로 위치옮기고
