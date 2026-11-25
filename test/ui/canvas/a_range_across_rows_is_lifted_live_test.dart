@@ -376,6 +376,40 @@ void main() {
     expect(ledger.debugInkScans - scans, 1);
   });
 
+  /// 🗣️opening-a-transform-box-holds-the-ui-over-half-a-second (관제
+  /// 2026-11-25): a box opened on nothing selected frames the ink under it,
+  /// so its outline takes every inked tile of each cel whole — and the
+  /// press cuts each by its tiles (`liftTakingWholeTiles`), asking the GPU
+  /// for the outline's mask once between them. ↩️Each cel's lift, hole and
+  /// float were the engine's doors, each waited for: 168 waits over 62 rows,
+  /// 478–690 ms (S5_BA cut 352, 메인 PC 테스트 VM).
+  testWidgets('🎯a box pressed at once on nothing selected cuts its cels by '
+      'their tiles: the press waits for the GPU once, not at each cel', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyT);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    final commands = tester
+        .widget<CanvasSelectionLayer>(find.byType(CanvasSelectionLayer).first)
+        .selectionCommands!;
+    final lifts = debugSelectionLiftsBuilt;
+    final waits = debugWaitsHere;
+
+    commands.beginTransform();
+
+    expect(
+      debugSelectionLiftsBuilt - lifts,
+      2,
+      reason: '⛔premise: the press cut both cels, none cut ahead',
+    );
+    expect(debugWaitsHere - waits, lessThanOrEqualTo(1));
+    await tester.pumpAndSettle();
+    expect(commands.transformActive, isTrue);
+  });
+
   /// 🗣️opening-a-transform-box-holds-the-ui-over-half-a-second-Q1 (유저
   /// 2026-11-19, 「상자가 뜰 때 미리 들기」): the box at rest cuts the cels it
   /// frames ahead of the press that opens it, and that press cuts only a

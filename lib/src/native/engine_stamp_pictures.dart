@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
@@ -150,6 +151,50 @@ abstract final class EngineStampPictures {
     required String id,
     required GpuStampPicture Function() lift,
   }) => _keptAs(picture, make: lift, id: id);
+
+  /// [lifted] with no picture yet: a stamp named [id], [width] × [height],
+  /// whose picture [told] brings once the GPU has taken it
+  /// (`GpuCelPixels.lifted`) — and which [lift] takes, waited for, should
+  /// it be asked for before then, or on the next engine.
+  ///
+  /// 🗣️opening-a-transform-box-holds-the-ui-over-half-a-second (브러시/렌더링
+  /// 2026-11-25 ⓑ1): a lift that knows what it takes without asking the GPU
+  /// whether it took any — every inked tile under it taken whole
+  /// (`liftTakingWholeTiles`) — has nothing to wait for at the press. Its
+  /// picture is taken from then on, and what asks for it first — a warp's
+  /// first step, a landing — waits only where it has not come yet.
+  static BrushStampImage liftedLater(
+    Future<GpuStampPicture?> told, {
+    required String id,
+    required int width,
+    required int height,
+    required GpuStampPicture Function() lift,
+  }) {
+    final pictures = _of;
+    return _withoutBytes(
+      id: id,
+      width: width,
+      height: height,
+      rgba: (made) {
+        debugReadBack += 1;
+        return of(made).pixels();
+      },
+      keep: (made) {
+        _makes[made] = lift;
+        // A told lift refused leaves the picture to [lift], whose waited
+        // door says why where it is asked.
+        unawaited(
+          told
+              .then((picture) {
+                if (picture != null) {
+                  pictures[made] ??= picture;
+                }
+              })
+              .catchError((Object _) {}, test: (e) => e is GpuRefused),
+        );
+      },
+    );
+  }
 
   /// What [make] makes on the engine, as a stamp named [id] whose bytes are
   /// read from there the first time they are asked for — and which [make]

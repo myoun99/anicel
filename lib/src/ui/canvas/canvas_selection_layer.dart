@@ -8,6 +8,7 @@ import 'package:flutter/scheduler.dart'
 import '../../core/identity_memo.dart';
 import '../../core/point_bounds.dart';
 import '../../models/bitmap_surface.dart';
+import '../../models/bitmap_tile.dart' show BitmapTile;
 import '../../models/brush_dab.dart';
 import '../../models/brush_dab_sequence.dart';
 import '../../models/brush_stamp_image.dart';
@@ -15,6 +16,7 @@ import '../../models/canvas_point.dart';
 import '../../models/canvas_shape_kind.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/drawing_guide.dart';
+import '../../models/tile_coord.dart';
 import '../../models/transform_values.dart';
 import '../../models/viewport_point.dart';
 import 'dart:math' as math;
@@ -121,14 +123,27 @@ Future<BitmapSurface> floatSurfaceOnceTold(
   return laid.surface;
 }
 
+/// [floatSurfaceOf] of a lift that took [tiles] whole, where they lie on
+/// the canvas: those very tiles on a surface of their own on [pasteboard]
+/// — what their stamp lands as there, with no pixel laid
+/// (`liftTakingWholeTiles`).
+BitmapSurface floatSurfaceOfTiles(
+  Map<TileCoord, BitmapTile> tiles,
+  PasteboardWall pasteboard,
+) {
+  debugFloatSurfacesMade += 1;
+  return _floatGround(pasteboard).copyWith(tiles: tiles);
+}
+
 /// What a float is laid on: a surface of its own on [pasteboard], bare.
 BitmapSurface _floatGround(PasteboardWall pasteboard) => BitmapSurface(
   canvasSize: pasteboard.canvas,
   pasteboardReach: pasteboard.reach,
 );
 
-/// How many floats' surfaces [floatSurfaceOf] laid — a test's count of
-/// what a press lays that a box at rest laid already.
+/// How many floats' surfaces [floatSurfaceOf] — or [floatSurfaceOfTiles] —
+/// laid: a test's count of what a press lays that a box at rest laid
+/// already.
 @visibleForTesting
 int debugFloatSurfacesMade = 0;
 
