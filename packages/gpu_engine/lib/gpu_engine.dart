@@ -83,11 +83,20 @@ base class GpuRefused extends StateError {
   /// these words (rust/src/device.rs, `Refusals::told`), which each of
   /// those carries on.
   bool get ofAGoneDevice => message.contains(_aGoneDevice);
+
+  /// Whether it was refused because what was asked had been freed — by
+  /// the holder's words ([_Held.ofIt]), read as [ofAGoneDevice] is: its
+  /// words begin with what it was, 'a fold' or 'a plan'.
+  bool get ofAFreedHandle => message.contains(_askedAfterItWasFreed);
 }
 
 /// What the engine says of a device that is gone, wherever it says it
 /// ([GpuRefused.ofAGoneDevice]).
 const _aGoneDevice = 'the graphics device is gone';
+
+/// What a holder says of what was asked after it was freed, wherever it
+/// says it ([GpuRefused.ofAFreedHandle]).
+const _askedAfterItWasFreed = 'was asked after it was freed';
 
 /// A refusal a thread of the engine's told this isolate with no word of
 /// its own — a body handed over unwaited tells only whether it worked —:
@@ -1407,7 +1416,7 @@ final class _Held<T extends NativeType> {
   Pointer<T> get ofIt {
     final live = _live;
     if (live == null) {
-      throw GpuRefused('$_what was asked after it was freed$_freedSays');
+      throw GpuRefused('$_what $_askedAfterItWasFreed$_freedSays');
     }
     _asked?.call()?.call();
     return live;

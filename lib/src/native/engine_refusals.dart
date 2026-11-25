@@ -169,6 +169,9 @@ abstract final class EngineRefusals {
         if (appGpuEngineWaitsPastTheirLimit > 0 && _causes.add(_lateGpu)) {
           _write('the GPU did not finish what the engine sent it');
         }
+        if (error.ofAFreedHandle && _causes.add(_freedAsked)) {
+          _write('the app asked of what it had freed', [error.message]);
+        }
         _tellOnce(error.runtimeType);
       }
     } else if (!_openAnotherIfMay()) {
@@ -186,8 +189,8 @@ abstract final class EngineRefusals {
   /// a-real-gpu-reset-went-unheard-on-the-main-pc: a wait past its limit
   /// with the device standing ([_lateGpu]), and a device gone that the app
   /// stays on ([_tellTheDeviceGone]), left none.
-  static void _write(String title) =>
-      GpuLossLog.write(title, appGpuEngineLossLines);
+  static void _write(String title, [List<String> first = const []]) =>
+      GpuLossLog.write(title, [...first, ...appGpuEngineLossLines]);
 
   /// The cause a wait past its limit is written by, its device standing
   /// — at the first refusal heard once the engine says one was
@@ -196,6 +199,18 @@ abstract final class EngineRefusals {
   /// handed over unwaited carries none). Told by its type, as every
   /// refusal of a device that stands is.
   static const Object _lateGpu = #lateGpu;
+
+  /// The cause what the app asked of a handle it had freed is written by
+  /// ([GpuRefused.ofAFreedHandle]) — its first, named, once a run: the
+  /// window that tells the refusal names nothing, and where no console is
+  /// (a tablet) the file is all that says which.
+  ///
+  /// 🗣️관제 2026-11-26 (board every-freed-handle-is-refused-by-name — 「1104 를
+  /// 받는 쪽(갤탭)은 콘솔이 없어, 창이 떠도 어느 손잡이인지 알 길이 파일뿐」):
+  /// since every handle the engine hands out refuses so once freed, a
+  /// second free the app had hidden is told, where it was read on freed
+  /// memory before.
+  static const Object _freedAsked = #freedAsked;
 
   /// No engine stands in the place of the one whose device went — the app
   /// stays on it, or stands on none: told as a refusal is, and what the

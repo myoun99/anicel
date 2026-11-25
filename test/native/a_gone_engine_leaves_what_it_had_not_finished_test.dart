@@ -148,6 +148,39 @@ void main() {
     expect(written(), hasLength(1), reason: 'once a run');
   });
 
+  // 관제 2026-11-26 (every-freed-handle-is-refused-by-name): where no
+  // console is, the file is all that says which handle was asked.
+  test('a handle asked of after it was freed is written by its name, its '
+      'device standing — once a run, and nothing for another refusal',
+      () async {
+    EngineRefusals.install();
+    expect(appGpuEngineIsGone, isFalse, reason: '⛔premise: it stands');
+
+    hear(GpuRefused('a landing was not finished'));
+    await pumpEventQueue();
+    expect(written(), isEmpty, reason: 'no handle was asked after its free');
+
+    final fold = GpuFold(appGpuEngine)..free();
+    final freed = refusedBy(fold.free);
+    expect(freed.ofAFreedHandle, isTrue, reason: '⛔premise: the words');
+    hear(freed);
+    await pumpEventQueue();
+    const title = 'the app asked of what it had freed';
+    expect(written().single, endsWith(title));
+    expect(
+      writtenUnder(title),
+      containsAllInOrder([
+        'a fold was asked after it was freed',
+        'engine gone=false went=${GpuDeviceWent.unsaid.name}',
+      ]),
+    );
+
+    final plan = GpuPlan(appGpuEngine)..free();
+    hear(refusedBy(plan.free));
+    await pumpEventQueue();
+    expect(written(), hasLength(1), reason: 'once a run');
+  });
+
   test('a device gone that the app stays on — within a minute of the last '
       'opening — leaves what that engine had sent the GPU as well, once '
       'the one cause', () async {
