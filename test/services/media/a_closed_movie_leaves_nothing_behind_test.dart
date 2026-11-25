@@ -29,14 +29,24 @@ import '../../helpers/project_scratch_folder.dart';
 /// private working set the memory panel reads moves by whole pages: it
 /// wandered half a megabyte over a thousand opens that leaked nothing. What
 /// the heaps have handed out and not taken back does not move.
-/// ⚠️THE FLOOR AND THE CEILING OF A RUN, BOTH: Media Foundation takes a
-/// block of some 300KB and gives it back every twenty opens or so, so one
-/// reading falls either side of it — and a whole run can miss a side: the
-/// highest of one run of two hundred came back 261KB under the run before.
-/// What is kept raises the lowest and the highest alike, the block only one
-/// of them, so the smaller rise is what is counted. Over runs of two
-/// hundred, an open that leaks nothing rose at most 6KB that way and the
-/// smallest leak counted (the requested type) 38KB; the bound sits between.
+/// ⚠️THE FLOOR OF EACH TWENTY-FIVE OPENS, AND THE MIDDLE OF ITS RISES: Media
+/// Foundation takes a block of some 300KB and gives it back every twenty
+/// opens or so, so a reading falls either side of it — the lowest of
+/// twenty-five opens is the one it gave back. What an open keeps raises
+/// every floor after it; what another thread of the process keeps raises
+/// one, at the time it is kept — so the rise counted is the middle one of
+/// fifteen, not the rise of the whole run.
+/// ↩️Till 2026-11-25 the count was the smaller of the rises of the lowest
+/// and the highest over two runs of two hundred, and a thread's keeping
+/// landed in it whole: 관제 11-25 (flaky-tests) — red at 16KB alone on the
+/// main PC once in eight and on the Surface 10-30 · 11-08, the same input
+/// green again, and a file before it moved the heaps 17 to 39KB
+/// (bundled-files-run-the-gpu-device-out). 🔬Measured that day, twelve runs
+/// of 1,230 opens: an open that leaks nothing read at most 4.7KB in two
+/// hundred the new way, and a keeping of 190B an open (what the requested
+/// type unreleased keeps) at least 32KB — with four more blocks of 6 to
+/// 14KB kept by another isolate at random times or without; the old count
+/// read 17 to 26KB of that keeping without them and -4 to 19KB with them.
 ///
 /// ⛔WINDOWS ONLY (저장 2026-10-23): the releases this counts are that
 /// backend's, and the heaps are read with its `HeapSummary`. The Apple
@@ -49,8 +59,8 @@ void main() {
 
   tearDown(QaVideoDecoder.instance.close);
 
-  test('🚨two hundred more opens of the same movie leave the heaps where two '
-      'hundred left them', () {
+  test('🚨four hundred more opens of the same movie leave the heaps where '
+      'the first left them', () {
     final decoder = osVideoDecoderOrSkip();
     if (decoder == null) {
       return;
@@ -63,9 +73,8 @@ void main() {
     final heaps = _Heaps();
     addTearDown(heaps.free);
 
-    ({int lowest, int highest}) heapsOver(int opens) {
+    int floorOver(int opens) {
       int? lowest;
-      int? highest;
       for (var open = 0; open < opens; open += 1) {
         final document = decoder.openDocument(path);
         if (document == null) {
@@ -74,26 +83,25 @@ void main() {
         decoder.closeDocument(document);
         final live = heaps.liveBytes();
         lowest = min(lowest ?? live, live);
-        highest = max(highest ?? live, live);
       }
-      return (lowest: lowest!, highest: highest!);
+      return lowest!;
     }
 
     // The first opens fill Media Foundation's own pools.
-    heapsOver(30);
-    final before = heapsOver(200);
-    final after = heapsOver(200);
-    final kept = min(
-      after.lowest - before.lowest,
-      after.highest - before.highest,
-    );
+    floorOver(30);
+    final floors = [for (var run = 0; run < 16; run += 1) floorOver(25)];
+    final rises = [
+      for (var run = 1; run < floors.length; run += 1)
+        floors[run] - floors[run - 1],
+    ]..sort();
+    final kept = rises[rises.length ~/ 2] * 200 ~/ 25;
     expect(
       kept,
       lessThan(16 * 1024),
       reason: 'two hundred opens kept ${kept ~/ 1024}KB — measured in two '
           'hundred, the requested type unreleased keeps some 40 to 55KB, '
           'the stored type some 100 to 280KB, the end\'s samples some 55MB, '
-          'and an open that leaks nothing at most 6KB',
+          'and an open that leaks nothing at most 5KB',
     );
   }, skip: skip);
 }
