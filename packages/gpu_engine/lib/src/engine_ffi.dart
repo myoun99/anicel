@@ -1862,6 +1862,39 @@ external Pointer<CelPassed> celPixelsRun(
 );
 
 @Native<
+  Void Function(
+    Pointer<CelPixels>,
+    Pointer<Engine>,
+    Pointer<Pool>,
+    Int32,
+    Int32,
+    Uint32,
+    Uint32,
+    Pointer<Uint32>,
+    Pointer<MaskPlane>,
+    Pointer<VerbSpec>,
+    Pointer<Pointer<CelPassed>>,
+    Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
+    Uint64,
+  )
+>(symbol: 'gpu_engine_cel_pixels_run_unwaited')
+external void celPixelsRunUnwaited(
+  Pointer<CelPixels> pixels,
+  Pointer<Engine> engine,
+  Pointer<Pool> pool,
+  int x0,
+  int y0,
+  int columns,
+  int rows,
+  Pointer<Uint32> tiles,
+  Pointer<MaskPlane> mask,
+  Pointer<VerbSpec> spec,
+  Pointer<Pointer<CelPassed>> out,
+  Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
+  int number,
+);
+
+@Native<
   Int32 Function(
     Pointer<CelPixels>,
     Pointer<Engine>,

@@ -283,9 +283,17 @@ class CelPixelOverwriteCommand
   }
 
   /// The forward pass over [before] — [target]'s cel as it stands.
-  _Pass _forwardPass(CelPixelTarget target, BitmapSurface before) {
+  _Pass _forwardPass(CelPixelTarget target, BitmapSurface before) =>
+      _forwardBy(overwriteCelPixels, target, before);
+
+  /// [_forwardPass] by [by]: waited for, or told ([workAhead]).
+  T _forwardBy<T>(
+    _Overwrites<T> by,
+    CelPixelTarget target,
+    BitmapSurface before,
+  ) {
     passesHere += 1;
-    return overwriteCelPixels(
+    return by(
       surface: before,
       channel: channel,
       walk: celPixelWalkFor(
@@ -304,9 +312,17 @@ class CelPixelOverwriteCommand
     CelPixelTarget target,
     BitmapSurface current,
     CelPixelRestore restore,
+  ) => _undoBy(overwriteCelPixels, target, current, restore);
+
+  /// [_undoPass] by [by]: waited for, or told ([workAhead]).
+  T _undoBy<T>(
+    _Overwrites<T> by,
+    CelPixelTarget target,
+    BitmapSurface current,
+    CelPixelRestore restore,
   ) {
     passesHere += 1;
-    return overwriteCelPixels(
+    return by(
       surface: current,
       channel: channel,
       walk: celPixelWalkFor(
@@ -366,8 +382,13 @@ class CelPixelOverwriteCommand
   /// most), the landing about 375 — every one in a single turn of the UI
   /// isolate behind a window that could not draw.
   ///
-  /// ⛔The pass is the engine's (`_overwriteOnEngine`), whose tiles only
-  /// this isolate reaches, so it is not a worker's; the thaw is.
+  /// ⛔The pass is the engine's (`overwriteCelPixels`), whose tiles only
+  /// this isolate reaches, so it is not a worker's; the thaw is. 🚨It is
+  /// told, not waited for (`overwriteCelPixelsOnceTold`, card
+  /// the-ui-isolate-still-waits-for-the-gpu-in-places W3): a cel's turn
+  /// stood for the GPU twice. ⚠️What is not worked ahead — a step the work
+  /// ahead did not reach, the preview — still waits where it is taken
+  /// (the card's -Q1 law: what is read in the turn it is asked waits).
   @override
   WorkAhead? workAhead({required bool undo}) => (report) async {
     final by = <BrushFrameKey, _Worked>{};
@@ -387,9 +408,9 @@ class CelPixelOverwriteCommand
     for (final (index, (:target, :restore)) in cels.indexed) {
       await thawed[index];
       final from = coordinator.currentSurfaceOf(target.key);
-      final made = restore == null
-          ? _forwardPass(target, from)
-          : _undoPass(target, from, restore);
+      final made = await (restore == null
+          ? _forwardBy(overwriteCelPixelsOnceTold, target, from)
+          : _undoBy(overwriteCelPixelsOnceTold, target, from, restore));
       // The landing asks whether the cel still shows anything — the
       // block's tint (`BrushFrameStore.celHasRenderableContent`) — and a
       // tile the engine made reads itself back to answer. Asked here, the
@@ -424,6 +445,19 @@ class CelPixelOverwriteCommand
 /// A pass over one cel: the cel as it leaves it, and the recipe that
 /// undoes it — null where it touched nothing.
 typedef _Pass = ({BitmapSurface surface, CelPixelRestore? restore});
+
+/// The pass's road: [overwriteCelPixels], waited for, or
+/// [overwriteCelPixelsOnceTold], told.
+typedef _Overwrites<T> =
+    T Function({
+      required BitmapSurface surface,
+      required CelPixelChannel channel,
+      required CelPixelWalk walk,
+      Uint8List? value,
+      CelPixelRestore? restore,
+      CelColorKey? selector,
+      int threshold,
+    });
 
 /// A pass [CelPixelOverwriteCommand.workAhead] worked out: what it [made]
 /// of the very pixels it was worked out [from].

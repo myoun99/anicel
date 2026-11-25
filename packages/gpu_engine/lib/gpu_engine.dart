@@ -4720,6 +4720,108 @@ final class GpuCelPixels {
     GpuCelSelector? selector,
     int threshold = 0,
   }) => using((arena) {
+    final passed = rust.celPixelsRun(
+      _pixels,
+      _engine._engine,
+      _engine._its(pool)._pool,
+      x0,
+      y0,
+      columns,
+      rows,
+      _tileWords(arena, columns, rows, tiles),
+      mask == null ? nullptr : _engine._its(mask)._mask,
+      _verbOf(arena, channel, incoming, selector, threshold),
+    );
+    if (passed == nullptr) {
+      throw GpuRefused(_lastError());
+    }
+    return GpuCelPassed._(_engine, passed);
+  });
+
+  /// [run] with no wait: the cel's tiles read where [pool] holds them now,
+  /// the pass handed to the engine's thread — which waits for no GPU
+  /// either —, and what it left told once the GPU has said
+  /// (rust/src/kernels/cel_pixel/abi.rs,
+  /// `gpu_engine_cel_pixels_run_unwaited`): the caller's to free. Fails as
+  /// [GpuRefused] where the pass failed.
+  Future<GpuCelPassed> ran(
+    GpuPool pool,
+    int x0,
+    int y0,
+    int columns,
+    int rows,
+    List<GpuTile?> tiles, {
+    required GpuCelChannel channel,
+    required GpuCelIncoming incoming,
+    GpuMask? mask,
+    GpuCelSelector? selector,
+    int threshold = 0,
+  }) {
+    final told = Completer<GpuCelPassed>();
+    // The verb's words, read on the engine's thread at each of the pass's
+    // steps: let go of once it is told.
+    final arena = Arena(malloc);
+    final out = arena<Pointer<rust.CelPassed>>()..value = nullptr;
+    try {
+      _runs.handing(
+        (told: told, engine: _engine, out: out, arena: arena),
+        (number) {
+          rust.celPixelsRunUnwaited(
+            _pixels,
+            _engine._engine,
+            _engine._its(pool)._pool,
+            x0,
+            y0,
+            columns,
+            rows,
+            _tileWords(arena, columns, rows, tiles),
+            mask == null ? nullptr : _engine._its(mask)._mask,
+            _verbOf(arena, channel, incoming, selector, threshold),
+            out,
+            _runs.told,
+            number,
+          );
+          return 1;
+        },
+      );
+    } catch (_) {
+      arena.releaseAll();
+      rethrow;
+    }
+    return told.future;
+  }
+
+  /// The passes on their way ([ran]), each told by its number once the GPU
+  /// has said — or that it failed —, what it left written to [out] first.
+  static final _runs =
+      _Told<
+        ({
+          Completer<GpuCelPassed> told,
+          GpuEngine engine,
+          Pointer<Pointer<rust.CelPassed>> out,
+          Arena arena,
+        })
+      >((_, run, ran) {
+        final made = run.out.value;
+        run.arena.releaseAll();
+        if (!ran) {
+          run.told.completeError(
+            _toldRefused(run.engine, 'a colour pass failed'),
+          );
+          return;
+        }
+        run.told.complete(GpuCelPassed._(run.engine, made));
+      });
+
+  /// The verb [run] states, in [arena]'s words as the engine reads it
+  /// (rust/src/kernels/cel_pixel/abi.rs, `VerbSpec`).
+  static Pointer<rust.VerbSpec> _verbOf(
+    Arena arena,
+    GpuCelChannel channel,
+    GpuCelIncoming incoming,
+    GpuCelSelector? selector,
+    int threshold,
+  ) {
     Pointer<Uint32> table(Uint32List? words) {
       if (words == null) {
         return nullptr;
@@ -4759,23 +4861,8 @@ final class GpuCelPixels {
         ..step = 0
         ..count = 0;
     }
-    final passed = rust.celPixelsRun(
-      _pixels,
-      _engine._engine,
-      _engine._its(pool)._pool,
-      x0,
-      y0,
-      columns,
-      rows,
-      _tileWords(arena, columns, rows, tiles),
-      mask == null ? nullptr : _engine._its(mask)._mask,
-      spec,
-    );
-    if (passed == nullptr) {
-      throw GpuRefused(_lastError());
-    }
-    return GpuCelPassed._(_engine, passed);
-  });
+    return spec;
+  }
 
   /// What [mask] takes off the cel [run] would walk — a pixel it covers at
   /// all whole where [whole], else its alpha scaled by the coverage —, kept

@@ -14,6 +14,10 @@
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod told_tests;
+
+use std::sync::Arc;
 
 use crate::device::{Engine, let_go};
 use crate::fail;
@@ -21,11 +25,12 @@ use crate::kernels::composite::abi::MaskPlane;
 use crate::kernels::composite::{Named, TileSet};
 use crate::kernels::dab::abi::{StampPicture, kept, reported, told_body};
 use crate::kernels::effects::KeyRun;
+use crate::kernels::mask::Mask;
 use crate::kernels::pool::{Cel, Pool};
 
 use super::ink::{Ink, InkBox, TileInk};
 use super::lift::{Lift, Lifted};
-use super::{CelPixels, Channel, Incoming, Passed, Selector, Verb};
+use super::{CelPixels, Channel, Held, Incoming, Passed, Selector, Told, Verb, run_then};
 
 /// The words a walked tile's answer takes: its column and row, then its
 /// box's left, top, right and bottom — tile-local, the far two past the
@@ -103,7 +108,9 @@ unsafe fn verb_of(spec: &VerbSpec) -> Verb<'_> {
 /// The verbs' pass and the lift, compiled together: what the app compiles
 /// once, off its isolate.
 pub struct CelKernels {
-    verbs: CelPixels,
+    /// Shared with a pass on its way ([`HeldRun`]): the app may free the
+    /// kernels before it is told.
+    verbs: Arc<CelPixels>,
     lift: Lift,
 }
 
@@ -118,7 +125,7 @@ pub unsafe extern "C" fn gpu_engine_cel_pixels_new(engine: *const Engine) -> *mu
     engine.on_thread(|| {
         CelPixels::new(engine)
             .zip(Lift::new(engine))
-            .map_or(std::ptr::null_mut(), |(verbs, lift)| engine.hands(CelKernels { verbs, lift }))
+            .map_or(std::ptr::null_mut(), |(verbs, lift)| engine.hands(CelKernels { verbs: Arc::new(verbs), lift }))
     })
 }
 
@@ -283,6 +290,84 @@ pub unsafe extern "C" fn gpu_engine_cel_pixels_run(
             .run(engine, pool.pages(), &cel, mask.as_ref(), &verb)
             .map_or(std::ptr::null_mut(), |passed| engine.hands(passed))
     })
+}
+
+/// [`gpu_engine_cel_pixels_run`] with no wait for its caller, nor for the
+/// GPU on the engine's thread (`super::run_then`): the cel's tiles read
+/// where `pool` holds them now, and `told` called with `number` from a
+/// thread of the engine's once the GPU has said, `out` written first —
+/// what the pass left, its caller's to free, or null, and `told` false,
+/// where it failed.
+///
+/// 🚨WHY UNWAITED (card the-ui-isolate-still-waits-for-the-gpu-in-places
+/// W3, 2026-11-25): 색 편집's work ahead ran a cel's pass a turn of the
+/// UI's thread, and each stood for the GPU twice — for the counts, and for
+/// the runs. Told, the turn waits for none of it.
+///
+/// # Safety
+/// As [`gpu_engine_cel_pixels_run`]'s, and `spec` — what its tables and
+/// incoming bytes point at with it — lives till `told` is called, not only
+/// through this call: the pass reads it on the engine's thread at each of
+/// its steps. The kernels and the mask it holds its own of, and may be
+/// freed after this. `out` is live till `told` is called, and `told` is
+/// one any thread may call.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn gpu_engine_cel_pixels_run_unwaited(
+    kernels: *const CelKernels,
+    engine: *const Engine,
+    pool: *const Pool,
+    x0: i32,
+    y0: i32,
+    columns: u32,
+    rows: u32,
+    tiles: *const u32,
+    mask: *const MaskPlane,
+    spec: *const VerbSpec,
+    out: *mut *mut Passed,
+    told: extern "C" fn(u64, bool),
+    number: u64,
+) {
+    // SAFETY: see the function's contract.
+    let (kernels, engine, pool, mask) = unsafe { (&*kernels, &*engine, &*pool, mask.as_ref().cloned()) };
+    // SAFETY: see the function's contract.
+    let cel = unsafe { cel_of(pool, (x0, y0, columns, rows), tiles) };
+    let held = HeldRun { pass: Arc::clone(&kernels.verbs), mask, spec };
+    let run = move |engine: &Engine, pages: &[wgpu::Buffer], then: Told| {
+        // SAFETY: what it holds lives till `then` is told (the function's
+        // contract).
+        unsafe { run_then(engine, pages, &cel, held, then) };
+    };
+    let answer = move |engine: &Engine, passed: Option<Passed>| {
+        let passed = passed.map(|passed| engine.hands(passed));
+        // SAFETY: live till `told` is called (the function's contract).
+        unsafe { *out = passed.unwrap_or(std::ptr::null_mut()) };
+        passed.is_some()
+    };
+    // SAFETY: what `run` holds lives till `told` is called; `out` and
+    // `told` are the function's contract.
+    engine.posted(unsafe { told_body(engine, pool.pages(), (told, number), run, answer) });
+}
+
+/// What a pass with no wait for its caller holds till it is told
+/// ([`gpu_engine_cel_pixels_run_unwaited`]): its own of the kernels and of
+/// the mask's plane, and the app's verb.
+struct HeldRun {
+    pass: Arc<CelPixels>,
+    mask: Option<MaskPlane>,
+    spec: *const VerbSpec,
+}
+
+// SAFETY: the app hands what `spec` points at to the engine's thread, and
+// touches none of it, till the pass is told
+// (`gpu_engine_cel_pixels_run_unwaited`).
+unsafe impl Send for HeldRun {}
+
+impl Held for HeldRun {
+    unsafe fn held(&self) -> (&CelPixels, Option<Mask<'_>>, Verb<'_>) {
+        // SAFETY: see the trait's contract.
+        (&self.pass, self.mask.as_ref().map(MaskPlane::mask), unsafe { verb_of(&*self.spec) })
+    }
 }
 
 /// # Safety

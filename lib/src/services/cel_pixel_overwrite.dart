@@ -786,6 +786,81 @@ typedef CelPixelWalk = ({List<TileCoord> tiles, SelectionClip? clip});
   CelColorKey? selector,
   int threshold = 0,
 }) {
+  final pass = _passOf(surface, channel, value, restore, selector, threshold);
+  if (!_onTheEngine(surface)) {
+    return _overwriteInDart(surface, walk, pass);
+  }
+  final walked = _walkedOf(surface, walk);
+  if (walked.isEmpty) {
+    return (surface: surface, restore: null);
+  }
+  final ledger = EngineTileLedger.instance;
+  final mask = walk.clip?.maskOnEngine();
+  final passed = ledger.held(
+    (hold) => _ran(
+      hold,
+      ledger.pool,
+      walked,
+      mask,
+      pass,
+      by: EngineCelPixels.pass.run,
+    ),
+  );
+  return _landed(surface, passed, pass);
+}
+
+/// [overwriteCelPixels] with no wait for the GPU here: on the engine the
+/// pass is handed the engine's thread, which waits for none of it either,
+/// and the cel is landed once it is told (`GpuCelPixels.ran`) — its tiles'
+/// slots held till then ([EngineTileLedger.heldTill]). The very pass; the
+/// engine's door alone differs. Off the engine, [overwriteCelPixels].
+///
+/// 🚨WHY (card the-ui-isolate-still-waits-for-the-gpu-in-places W3,
+/// 2026-11-25): a cel's pass stood a turn of the UI isolate for the GPU
+/// twice — for the counts that place each tile's pixels, and for the runs
+/// they held. 색 편집's work ahead (F-615) runs a cel a turn.
+Future<({BitmapSurface surface, CelPixelRestore? restore})>
+overwriteCelPixelsOnceTold({
+  required BitmapSurface surface,
+  required CelPixelChannel channel,
+  required CelPixelWalk walk,
+  Uint8List? value,
+  CelPixelRestore? restore,
+  CelColorKey? selector,
+  int threshold = 0,
+}) async {
+  final pass = _passOf(surface, channel, value, restore, selector, threshold);
+  if (!_onTheEngine(surface)) {
+    return _overwriteInDart(surface, walk, pass);
+  }
+  final walked = _walkedOf(surface, walk);
+  if (walked.isEmpty) {
+    return (surface: surface, restore: null);
+  }
+  final ledger = EngineTileLedger.instance;
+  final mask = walk.clip?.maskOnEngine();
+  final passed = await ledger.heldTill(
+    (hold) => _ran(
+      hold,
+      ledger.pool,
+      walked,
+      mask,
+      pass,
+      by: EngineCelPixels.pass.ran,
+    ),
+  );
+  return _landed(surface, passed, pass);
+}
+
+/// The pass [overwriteCelPixels] states, its asserts said.
+_Pass _passOf(
+  BitmapSurface surface,
+  CelPixelChannel channel,
+  Uint8List? value,
+  CelPixelRestore? restore,
+  CelColorKey? selector,
+  int threshold,
+) {
   assert(
     (value == null) != (restore == null),
     'overwriteCelPixels writes either a flat value (forward) or a recipe '
@@ -799,19 +874,28 @@ typedef CelPixelWalk = ({List<TileCoord> tiles, SelectionClip? clip});
     threshold == 0 || restore == null,
     'an undo assigns its recipe — a cut has nothing to say to it.',
   );
-  final builder = value == null ? null : _RestoreBuilder(channel.byteCount);
-  final pass = (
+  return (
     channel: channel,
     tileSize: surface.tileSize,
     value: value,
     restore: restore,
     selector: selector,
     threshold: threshold,
-    builder: builder,
+    builder: value == null ? null : _RestoreBuilder(channel.byteCount),
   );
-  if (surface.tileSize == gpuTileSide && !debugCelPixelsInDart) {
-    return _overwriteOnEngine(surface, walk, pass);
-  }
+}
+
+bool _onTheEngine(BitmapSurface surface) =>
+    surface.tileSize == gpuTileSide && !debugCelPixelsInDart;
+
+/// The pass in Dart over [walk]: a grid the engine does not hold, and the
+/// reference the engine's is held to.
+({BitmapSurface surface, CelPixelRestore? restore}) _overwriteInDart(
+  BitmapSurface surface,
+  CelPixelWalk walk,
+  _Pass pass,
+) {
+  final builder = pass.builder;
   final rewrite = _dartTileRewrite(pass);
   final (:tiles, :clip) = walk;
   final side = surface.tileSize;
@@ -851,6 +935,12 @@ bool debugCelPixelsInDart = false;
 /// A tile the walk reached.
 typedef _Walked = ({TileCoord coord, BitmapTile tile});
 
+/// The tiles of [surface] [walk] reaches, in its order: those it has.
+List<_Walked> _walkedOf(BitmapSurface surface, CelPixelWalk walk) => [
+  for (final coord in walk.tiles)
+    if (surface.tileAt(coord) case final tile?) (coord: coord, tile: tile),
+];
+
 /// The pass on the engine (flip lane ⓒ): the law in the kernel
 /// (rust/src/kernels/cel_pixel), over the tiles where the pool has them,
 /// under the mask the walk's selection made there — each tile a pixel of
@@ -859,25 +949,14 @@ typedef _Walked = ({TileCoord coord, BitmapTile tile});
 /// [_RestoreBuilder] — the one place a recipe's shape is chosen — takes
 /// them a run at a time, so the compression is never written twice (the
 /// card's fork ②, from when the kernel was C's: the kernel speaks the
-/// bytes, Dart compresses).
-({BitmapSurface surface, CelPixelRestore? restore}) _overwriteOnEngine(
+/// bytes, Dart compresses). [passed] is what the kernel left of [surface]'s
+/// tiles; freed here.
+({BitmapSurface surface, CelPixelRestore? restore}) _landed(
   BitmapSurface surface,
-  CelPixelWalk walk,
+  GpuCelPassed passed,
   _Pass pass,
 ) {
-  final (:tiles, :clip) = walk;
-  final walked = <_Walked>[
-    for (final coord in tiles)
-      if (surface.tileAt(coord) case final tile?) (coord: coord, tile: tile),
-  ];
-  if (walked.isEmpty) {
-    return (surface: surface, restore: null);
-  }
   final ledger = EngineTileLedger.instance;
-  final mask = clip?.maskOnEngine();
-  final passed = ledger.held(
-    (hold) => _ran(hold, ledger.pool, walked, mask, pass),
-  );
   try {
     _keepWhatTheyHeld(passed.runs, pass);
     // Nothing under a tile is asked: a pass's landing compares with nothing
@@ -905,15 +984,16 @@ typedef _Walked = ({TileCoord coord, BitmapTile tile});
   }
 }
 
-/// [pass] over [walked], the box of them a cel of the kernel's with a gap
-/// wherever the walk did not go.
-GpuCelPassed _ran(
+/// [pass] over [walked] by the engine's door [by], the box of them a cel
+/// of the kernel's with a gap wherever the walk did not go.
+T _ran<T>(
   TileHold hold,
   GpuPool pool,
   List<_Walked> walked,
   GpuMask? mask,
-  _Pass pass,
-) {
+  _Pass pass, {
+  required _PassesBy<T> by,
+}) {
   final grid = hold.gridOf(BrushFrameKey.noCel, {
     for (final one in walked) one.coord: one.tile,
   });
@@ -926,7 +1006,7 @@ GpuCelPassed _ran(
   );
   final (:base, :stride) = _addressOf(channel);
   final stream = restore?.streamFor(channel.byteCount);
-  return EngineCelPixels.pass.run(
+  return by(
     pool,
     grid.x0,
     grid.y0,
@@ -951,6 +1031,23 @@ GpuCelPassed _ran(
     threshold: threshold,
   );
 }
+
+/// The engine's door a pass goes by ([_ran]): `GpuCelPixels.run`,
+/// waited for, or `ran`, told.
+typedef _PassesBy<T> =
+    T Function(
+      GpuPool pool,
+      int x0,
+      int y0,
+      int columns,
+      int rows,
+      List<GpuTile?> tiles, {
+      required GpuCelChannel channel,
+      required GpuCelIncoming incoming,
+      GpuMask? mask,
+      GpuCelSelector? selector,
+      int threshold,
+    });
 
 /// [key] as the kernel takes it: the tables of what it NAMES, whether it
 /// erases that or the rest being the verb's to say.

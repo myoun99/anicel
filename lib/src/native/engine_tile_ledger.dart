@@ -966,14 +966,36 @@ final GpuEngine _engine;
   /// staying till it returns, whatever is asked meanwhile, a hold inside
   /// this one's too.
   T held<T>(T Function(TileHold hold) use) {
-    final hold = TileHold._(this);
-    _holds.add(hold);
+    final hold = _opened();
     try {
       return use(hold);
     } finally {
-      hold._open = false;
-      _holds.remove(hold);
+      _closed(hold);
     }
+  }
+
+  /// [held] for an answer told later: the slots [use] is handed staying
+  /// till its future is through. A pass handed the engine's thread in
+  /// steps reads its tiles' slots again at each (`GpuCelPixels.ran`), and
+  /// a slot let go between them would be another tile's by the next.
+  Future<T> heldTill<T>(Future<T> Function(TileHold hold) use) async {
+    final hold = _opened();
+    try {
+      return await use(hold);
+    } finally {
+      _closed(hold);
+    }
+  }
+
+  TileHold _opened() {
+    final hold = TileHold._(this);
+    _holds.add(hold);
+    return hold;
+  }
+
+  void _closed(TileHold hold) {
+    hold._open = false;
+    _holds.remove(hold);
   }
 
   /// [tiles]' bytes in [into] — [gpuTileBytes] each, in order: what a save,
