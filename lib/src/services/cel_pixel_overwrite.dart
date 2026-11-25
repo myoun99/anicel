@@ -787,26 +787,29 @@ typedef CelPixelWalk = ({List<TileCoord> tiles, SelectionClip? clip});
   int threshold = 0,
 }) {
   final pass = _passOf(surface, channel, value, restore, selector, threshold);
-  if (!_onTheEngine(surface)) {
-    return _overwriteInDart(surface, walk, pass);
-  }
-  final walked = _walkedOf(surface, walk);
-  if (walked.isEmpty) {
-    return (surface: surface, restore: null);
-  }
   final ledger = EngineTileLedger.instance;
-  final mask = walk.clip?.maskOnEngine();
-  final passed = ledger.held(
-    (hold) => _ran(
-      hold,
-      ledger.pool,
-      walked,
-      mask,
-      pass,
-      by: EngineCelPixels.pass.run,
+  return _overwrite(
+    pass,
+    surface,
+    walk,
+    ways: (
+      done: (overwritten) => overwritten,
+      onTheEngine: (walked, mask) => _landed(
+        surface,
+        ledger.held(
+          (hold) => _ran(
+            hold,
+            ledger.pool,
+            walked,
+            mask,
+            pass,
+            by: EngineCelPixels.pass.run,
+          ),
+        ),
+        pass,
+      ),
     ),
   );
-  return _landed(surface, passed, pass);
 }
 
 /// [overwriteCelPixels] with no wait for the GPU here: on the engine the
@@ -828,28 +831,64 @@ overwriteCelPixelsOnceTold({
   CelPixelRestore? restore,
   CelColorKey? selector,
   int threshold = 0,
-}) async {
+}) {
   final pass = _passOf(surface, channel, value, restore, selector, threshold);
+  final ledger = EngineTileLedger.instance;
+  return _overwrite(
+    pass,
+    surface,
+    walk,
+    ways: (
+      done: Future.value,
+      onTheEngine: (walked, mask) async => _landed(
+        surface,
+        await ledger.heldTill(
+          (hold) => _ran(
+            hold,
+            ledger.pool,
+            walked,
+            mask,
+            pass,
+            by: EngineCelPixels.pass.ran,
+          ),
+        ),
+        pass,
+      ),
+    ),
+  );
+}
+
+/// What a pass over a cel answers: the cel it left, and the recipe that
+/// undoes it.
+typedef _Overwritten = ({BitmapSurface surface, CelPixelRestore? restore});
+
+/// The two ways [_overwrite] ends — [done] with a pass it made itself, or
+/// [onTheEngine] over the tiles walked and the mask they lie under — each
+/// answering as its caller does: at once, or once told.
+typedef _Ways<P> = ({
+  P Function(_Overwritten overwritten) done,
+  P Function(List<_Walked> walked, GpuMask? mask) onTheEngine,
+});
+
+/// [pass] over [surface] wherever [walk] reaches — in Dart off the engine,
+/// nothing where the walk meets no tile, and else by the engine
+/// ([_Ways.onTheEngine]): the one body [overwriteCelPixels] and
+/// [overwriteCelPixelsOnceTold] share, which differ by their engine's door
+/// and hold alone.
+P _overwrite<P>(
+  _Pass pass,
+  BitmapSurface surface,
+  CelPixelWalk walk, {
+  required _Ways<P> ways,
+}) {
   if (!_onTheEngine(surface)) {
-    return _overwriteInDart(surface, walk, pass);
+    return ways.done(_overwriteInDart(surface, walk, pass));
   }
   final walked = _walkedOf(surface, walk);
   if (walked.isEmpty) {
-    return (surface: surface, restore: null);
+    return ways.done((surface: surface, restore: null));
   }
-  final ledger = EngineTileLedger.instance;
-  final mask = walk.clip?.maskOnEngine();
-  final passed = await ledger.heldTill(
-    (hold) => _ran(
-      hold,
-      ledger.pool,
-      walked,
-      mask,
-      pass,
-      by: EngineCelPixels.pass.ran,
-    ),
-  );
-  return _landed(surface, passed, pass);
+  return ways.onTheEngine(walked, walk.clip?.maskOnEngine());
 }
 
 /// The pass [overwriteCelPixels] states, its asserts said.
