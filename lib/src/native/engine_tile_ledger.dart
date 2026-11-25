@@ -1657,9 +1657,10 @@ final GpuEngine _engine;
   /// and at most three records. Where an undo step still holds them, a
   /// rest copies a quarter of what it copied before 2026-11-24 — the RAM,
   /// reckoned from that 0.34, at 0.51 of what it was, 0.42 at eight, never
-  /// under 0.34. Making a lost chain again is as long as the chain: 6.6 to
-  /// 13.9 ms a level over 1 to 32 levels, three rounds, the spread between
-  /// rounds as wide as between depths — no bend there to pick by.
+  /// under 0.34. Making a lost chain again was 6.6 to 13.9 ms a level over
+  /// 1 to 32 levels, three rounds — ⚠️an app another session ran went
+  /// beside those times (관제 2026-11-25), so they are no basis: the choice
+  /// is the weights'.
   static const int copyEvery = 4;
 
   /// Whether [tile] still waits for the bytes asked of [slot], its own as
