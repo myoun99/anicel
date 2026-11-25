@@ -2537,6 +2537,33 @@ fn a_row_lays_nothing_where_it_is_not_live() {
     assert!(culled[half..].iter().all(|&byte| byte == 0), "the dead tile");
 }
 
+// A picture's tiles are put by the run's last pass itself, on a page it
+// binds to put on (to_tiles.wgsl): onto a page its plan lays rows from as
+// well, the run is refused, nothing submitted — the device refuses one
+// buffer read and put in one pass.
+#[test]
+fn a_picture_is_put_onto_no_page_its_plan_reads() {
+    let Rig { engine, composite } = rig();
+    let mut pool = Pool::default();
+    let sets = vec![pool.set(54, (0, 0), (1, 1), |_, _| Some(0))];
+    let pages = pool.upload(engine);
+    let steps = [row(0, (0, 0), WHOLE, NORMAL)];
+    let plan = Plan {
+        pages: &pages,
+        sets: &sets,
+        keys: &[],
+        matrices: &[],
+        chains: &[],
+        steps: &steps,
+        mask: None,
+        stamps: None,
+    };
+    let onto = super::Placed { pages: &pages, at: &[TileAt { page: 0, slot: 1 }] };
+    let ran = composite.run_onto(engine, &plan, &[(0, 0)], NO_EDGE, onto, composite.widest());
+    assert!(ran.is_none());
+    assert_eq!(crate::last_error(), "a picture is put onto a page its plan lays rows from");
+}
+
 // A step's bit is its own past the first word of steps: forty rows, two on
 // output tile 0 alone (steps 16 and 33, each where another word's or
 // another bit's step is dead there) and the rest on tile 1 alone. Tile 0
