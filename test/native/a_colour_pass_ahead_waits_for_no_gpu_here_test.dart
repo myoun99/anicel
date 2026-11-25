@@ -6,11 +6,15 @@ library;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gpu_engine/gpu_engine.dart' show debugWaitsHere;
+import 'package:gpu_engine/gpu_engine.dart'
+    show GpuCelValue, GpuRefused, debugWaitsHere;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
+import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/tile_coord.dart';
+import 'package:anicel/src/native/engine_cel_pixels.dart';
+import 'package:anicel/src/native/engine_tile_ledger.dart';
 import 'package:anicel/src/services/canvas_selection.dart'
     show CanvasSelectionShape, SelectionMaskOptions;
 import 'package:anicel/src/services/canvas_selection_region.dart';
@@ -131,6 +135,35 @@ void main() {
       expect(bytesOf(toldBack.surface), bytesOf(surface));
     });
   }
+
+  test('a pass the kernel refuses is told as refused', () async {
+    final ledger = EngineTileLedger.instance;
+    final tile = tileOf(0);
+
+    final passed = ledger.heldTill(
+      (hold) => EngineCelPixels.pass.ran(
+        ledger.pool,
+        0,
+        0,
+        1,
+        1,
+        hold.slotsOf(BrushFrameKey.noCel, [tile]),
+        channel: (bytes: 4, base: 0, stride: 1, takesEmpty: false),
+        incoming: GpuCelValue(Uint8List(4)),
+      ),
+    );
+
+    await expectLater(
+      passed,
+      throwsA(
+        isA<GpuRefused>().having(
+          (refused) => refused.message,
+          'message',
+          contains('a colour pass failed'),
+        ),
+      ),
+    );
+  });
 
   test('⚠️what is read in the turn it is asked still waits there — the '
       'counter counts this pass\'s waits', () {
