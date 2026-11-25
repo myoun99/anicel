@@ -6,12 +6,22 @@ import 'package:anicel/src/models/brush_stamp_image.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/dirty_region.dart';
+import 'package:anicel/src/services/bitmap_surface_geometry.dart'
+    show tilesOfRegion;
 import 'package:anicel/src/ui/canvas/float_warp.dart';
 
+/// [dab] — a resample — as an open warp shows it: its bytes as tiles where
+/// its stamp lands ([FloatResampleShown.laid]), cut here rather than laid
+/// on the engine as the preview lays them.
+FloatResampleShown resampleShownOf(BrushDab dab) => FloatResampleShown.laid(
+  dab,
+  tilesOfRegion(dab.stamp!.landingRect(dab.center), dab.stamp!.rgba),
+);
+
 /// [rgba] — straight, a row [region]'s width — as an open warp shows a
-/// resample that lands on [region] ([FloatResampleShown.of]).
+/// resample that lands on [region] ([resampleShownOf]).
 FloatResampleShown resampleShownOn(DirtyRegion region, Uint8List rgba) =>
-    FloatResampleShown.of(
+    resampleShownOf(
       BrushDab(
         center: CanvasPoint(
           x: region.left + region.width / 2,

@@ -2018,6 +2018,12 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     setState(() {});
   }
 
+  @override
+  Future<BitmapSurface> laidOnceTold(
+    BrushDab resampled, {
+    required void Function() unput,
+  }) => floatSurfaceOnceTold(resampled, widget.pasteboard, unput: unput);
+
   /// Closes the transform box.
   ///
   /// ⛔**ONLY ONCE NOTHING RIDES IT** ([_OpenBox]). A session under the box

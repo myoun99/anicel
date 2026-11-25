@@ -1,16 +1,18 @@
+import 'dart:async' show unawaited;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:gpu_engine/gpu_engine.dart' show GpuRefused;
 
 import '../../core/sync_image_upload.dart' show StraightRgbaRows, pictureOf;
+import '../../models/bitmap_surface.dart';
 import '../../models/bitmap_tile.dart';
 import '../../models/brush_dab.dart';
 import '../../models/brush_stamp_image.dart';
 import '../../models/canvas_point.dart';
 import '../../models/dirty_region.dart';
 import '../../models/tile_coord.dart';
-import '../../services/bitmap_surface_geometry.dart' show tilesOfRegion;
 import '../../services/canvas_selection.dart';
 import '../../services/resample/resample_kernel.dart';
 import '../../services/stamp_carry.dart';
@@ -409,6 +411,14 @@ abstract interface class FloatWarpHost {
 
   /// The resample shown changed — repaint.
   void previewChanged();
+
+  /// [resampled] laid on a surface of its own as the layer lays a float,
+  /// with no wait for the GPU (`floatSurfaceOnceTold`); [unput] is called
+  /// where its tiles were not put after all.
+  Future<BitmapSurface> laidOnceTold(
+    BrushDab resampled, {
+    required void Function() unput,
+  });
 }
 
 /// A resample as the screen shows it ([FloatResamplePreview.shown]): the
@@ -424,19 +434,10 @@ abstract interface class FloatWarpHost {
 /// screen (`decodeStraightRgbaImage`), each step of the hand, while the
 /// canvas laid its tiles and drew that picture nowhere.
 final class FloatResampleShown {
-  FloatResampleShown._(this.dab, this.landing, this.tiles);
-
-  /// [dab] as the screen shows it: its pixels as tiles where its stamp
-  /// lands.
-  factory FloatResampleShown.of(BrushDab dab) {
-    final stamp = dab.stamp!;
-    final landing = stamp.landingRect(dab.center);
-    return FloatResampleShown._(
-      dab,
-      landing,
-      tilesOfRegion(landing, stamp.rgba),
-    );
-  }
+  /// [dab] as the screen shows it: [tiles], its pixels laid where its
+  /// stamp lands.
+  FloatResampleShown.laid(this.dab, this.tiles)
+    : landing = dab.stamp!.landingRect(dab.center);
 
   final BrushDab dab;
   final DirtyRegion landing;
@@ -485,17 +486,21 @@ class FloatResamplePreview {
   /// The newest resample, keyed by what it belongs to.
   ({_ResampleKey key, BrushDab dab})? _resampled;
 
-  /// The newest resample as the screen shows it — what the engine lays
+  /// The newest resample whose tiles the engine has said it laid, as the
+  /// screen shows it — what the engine lays
   /// (`SelectionFloatPaint.heldTiles`): one field, so its dab, its landing
   /// and its tiles cannot belong to two resamples. Null where the float's
   /// own pixels show it: a move ([_runIfIdle]).
   ///
-  /// ↩️It was the last resample whose decode had finished, a step or more
-  /// behind [_resampled] — 「Deliberately NOT compared against
-  /// [_resampled]」, for a guard demanding the two agree would have hidden
-  /// the preview the whole time a decode was in flight — until nothing was
-  /// decoded for it.
+  /// It stays shown while the next is being laid ([_telling]), a step
+  /// behind [_resampled]: a guard demanding the two agree would hide the
+  /// preview the whole time a laying is on its way — as it hid it, a
+  /// decode at a time, when the screen was handed a picture.
   FloatResampleShown? _shown;
+
+  /// The resample being laid for the screen, till the engine says what its
+  /// tiles are ([_show]) — none where none is on its way.
+  BrushDab? _telling;
 
   /// What the screen shows of the warp — the newest resample — or null
   /// while it shows none.
@@ -507,8 +512,8 @@ class FloatResamplePreview {
   final AfterFrameOnce _frame = AfterFrameOnce();
 
   /// Whether what is shown is what the box asks for now: none asked for
-  /// since ([schedule]).
-  bool get caughtUp => !_dirty;
+  /// since ([schedule]), and none on its way to the screen ([_telling]).
+  bool get caughtUp => !_dirty && _telling == null;
 
   /// Ask for the preview to catch up.
   ///
@@ -584,16 +589,59 @@ class FloatResamplePreview {
     // schedule); a drag inside an open box, and a typed X/Y, uploaded.
     // The resample is kept: it is what the confirm lands ([warped]).
     if (identical(stamp, warp.float?.stamp)) {
+      _telling = null;
       _letGoOfTheShown();
       return;
     }
-    // Straight, as the resampler made it: the app's storage convention,
-    // which premultiplying the RESULT would round away — the very colours
-    // Pick exists to carry through untouched. What a picture of it needs
-    // multiplied, the door multiplies on a copy ([FloatResampleShown]).
+    unawaited(_show(dab));
+  }
+
+  /// [dab] laid for the screen as the layer lays a float — on a surface of
+  /// its own, by the engine, with no wait for the GPU ([FloatWarpHost.
+  /// laidOnceTold]) — and shown once the engine says what its tiles are,
+  /// unless a newer resample was asked for meanwhile ([_telling]). Where
+  /// its tiles are not put after all, it is resampled again.
+  ///
+  /// 🗣️a-rotated-transform-drags-slower-than-an-unrotated-one (H84, 유저
+  /// 2026-11-25 「회전하면 사각ui조차도 프레임 떨어져서 느림. 즉 회전한
+  /// 상태는 사본인거같은데 싹다통일」): the float's own surface is laid so
+  /// already, ahead of the press. ↩️The preview cut the resample's bytes
+  /// into tiles here (`tilesOfRegion` of `stamp.rgba`): every step of the
+  /// hand once it rotated or scaled waited on the UI's thread for the GPU
+  /// to make the resample, read it back, and handed the same pixels up
+  /// again — a move asked none of it.
+  Future<void> _show(BrushDab dab) async {
+    _telling = dab;
+    final BitmapSurface laid;
+    try {
+      laid = await _host.laidOnceTold(dab, unput: () => _unput(dab));
+    } on GpuRefused {
+      if (identical(_telling, dab)) {
+        _telling = null;
+      }
+      return;
+    }
+    if (!identical(_telling, dab)) {
+      return;
+    }
+    _telling = null;
     _shown?._letGo();
-    _shown = FloatResampleShown.of(dab);
+    _shown = FloatResampleShown.laid(dab, laid.tiles);
     _host.previewChanged();
+  }
+
+  /// What [_show] does where [dab]'s tiles were not put after all: what
+  /// was made of them is forgotten, and the box's values resampled again.
+  void _unput(BrushDab dab) {
+    if (identical(_telling, dab)) {
+      _telling = null;
+    } else if (identical(_shown?.dab, dab)) {
+      _letGoOfTheShown();
+    } else {
+      return;
+    }
+    _resampled = null;
+    schedule();
   }
 
   /// Lets go of everything: the cache and what is shown. Every session
@@ -602,6 +650,7 @@ class FloatResamplePreview {
   void discard() {
     _dirty = false;
     _resampled = null;
+    _telling = null;
     _letGoOfTheShown();
     // The hook holds a whole resampled cel. Letting it outlive the session
     // that made it would keep that buffer resident for as long as the app

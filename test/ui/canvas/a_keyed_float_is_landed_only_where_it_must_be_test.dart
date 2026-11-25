@@ -13,12 +13,12 @@ import 'package:anicel/src/models/layer_effect.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart'
     show CanvasActiveLayerRow;
-import 'package:anicel/src/ui/canvas/float_warp.dart' show FloatResampleShown;
 import 'package:anicel/src/ui/canvas/landing_preview.dart';
 import 'package:anicel/src/ui/canvas/selection_float_overlay.dart';
 import 'package:anicel/src/ui/canvas/text/cel_text_float.dart';
 
 import '../../helpers/a_plugin_that_shifts.dart';
+import '../../helpers/a_resample_shown.dart';
 
 /// transform-float-skips-colour-key — ON A ROW THAT KEYS A COLOUR AWAY, A
 /// FLOAT IS SHOWN AS ITS LANDING ONLY WHERE ITS OWN PIXELS ARE NOT IT.
@@ -93,7 +93,7 @@ void main() {
     final stamp = stampOf(side, alpha);
     final float = resampled
         ? SelectionFloatPaint(
-            resampled: FloatResampleShown.of(stamp),
+            resampled: resampleShownOf(stamp),
             lands: (stamp: stamp, on: cel),
           )
         : SelectionFloatPaint(

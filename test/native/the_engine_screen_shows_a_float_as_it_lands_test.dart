@@ -30,12 +30,12 @@ import 'package:anicel/src/services/brush_stroke_blend.dart'
 import 'package:anicel/src/services/guide_geometry.dart';
 import 'package:anicel/src/ui/canvas/bitmap_surface_painter.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
-import 'package:anicel/src/ui/canvas/float_warp.dart' show FloatResampleShown;
 import 'package:anicel/src/ui/canvas/landing_preview.dart';
 import 'package:anicel/src/ui/canvas/selection_float_overlay.dart';
 import 'package:anicel/src/ui/canvas/text/cel_text_float.dart';
 import 'package:anicel/src/ui/playback/stacked_frame_picture.dart';
 
+import '../helpers/a_resample_shown.dart';
 import '../helpers/an_effect_sampled.dart';
 import '../helpers/engine_screen_pins.dart';
 
@@ -475,7 +475,7 @@ void main() {
     );
     final overlay = SelectionFloatOverlay(
       SelectionFloatPaint(
-        resampled: FloatResampleShown.of(warped),
+        resampled: resampleShownOf(warped),
         clip: base.pasteboard.rect,
       ),
     );
