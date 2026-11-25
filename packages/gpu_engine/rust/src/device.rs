@@ -1810,8 +1810,8 @@ const BEGUN: u8 = 1;
 /// Taken back by its caller before it began: run nowhere.
 const TAKEN_BACK: u8 = 2;
 
-/// What a verb's body answers where the engine's thread did not take it
-/// within the limit ([`EngineThread::run_lent_within`]): the verb's
+/// What a verb's body answers where the engine's thread took no job while
+/// it waited the limit ([`EngineThread::run_lent_within`]): the verb's
 /// failure — null, -1, false, none, nothing —, its last error naming why.
 pub(crate) trait Unanswered {
     fn unanswered() -> Self;
@@ -2095,7 +2095,7 @@ pub(crate) struct EngineThread {
     /// that is ([`Took`], `gpu_engine_timed`).
     took: Arc<Took>,
     /// What its engine's device is taken for gone by where a body its
-    /// caller waits for is not begun within the limit
+    /// caller waits for is not begun and no job is taken within the limit
     /// ([`Self::run_lent_within`]) — the engine's own ([`Self::losing`]);
     /// a thread of no engine's, one of its own.
     refusals: Refusals,
@@ -2154,6 +2154,9 @@ struct Turns {
     spare: usize,
     /// The jobs handed and not yet taken ([`EngineThread::hands`]).
     queued: usize,
+    /// The jobs taken in all: whether its threads go on
+    /// ([`EngineThread::run_lent_within`]).
+    taken: u64,
     /// Whether no job is handed here again: a thread that waits for a turn
     /// ends.
     over: bool,
@@ -2180,6 +2183,12 @@ impl Turns {
     fn received(shared: &(Mutex<Self>, Condvar)) {
         let mut turns = shared.0.lock().unwrap_or_else(PoisonError::into_inner);
         turns.queued = turns.queued.saturating_sub(1);
+        turns.taken = turns.taken.wrapping_add(1);
+    }
+
+    /// The jobs its threads have taken in all ([`Self::received`]).
+    fn taken_so_far(shared: &(Mutex<Self>, Condvar)) -> u64 {
+        shared.0.lock().unwrap_or_else(PoisonError::into_inner).taken
     }
 
     /// Waits for a turn left free with a job handed behind it, and takes
@@ -2285,7 +2294,7 @@ impl EngineThread {
     }
 
     /// This thread, its engine's device taken for gone by `refusals`
-    /// where a body is not begun in time ([`Self::run_lent_within`]).
+    /// where it takes no job in time ([`Self::run_lent_within`]).
     fn losing(mut self, refusals: &Refusals) -> Self {
         self.refusals = refusals.clone();
         self
@@ -2481,10 +2490,19 @@ impl EngineThread {
         self.run_lent_within(WAIT_LIMIT, work)
     }
 
-    /// [`Self::run_lent`], the job taken back where this thread has not
-    /// begun it within `limit`: its caller fails by name, the engine's
-    /// device taken for gone ([`Refusals::lose`]), and answers as the
-    /// verb does a failure ([`Unanswered`]).
+    /// [`Self::run_lent`], the job taken back where it is not begun and
+    /// this thread has taken no job within `limit`: its caller fails by
+    /// name, the engine's device taken for gone ([`Refusals::lose`]), and
+    /// answers as the verb does a failure ([`Unanswered`]).
+    ///
+    /// 🚨A THREAD THAT GOES ON IS NOT LOST: the limit is how long its
+    /// threads took no job, not how long this one waited — behind bodies
+    /// that run and end, a body waits as long as they take. ↩️Counted from
+    /// its hand-over (2026-11-25, never landed), a body behind the work of
+    /// the bodies handed before it was taken back from a thread at work, and
+    /// its engine taken for gone: 🔬the crate's tests on the one engine they
+    /// share, 634 red of 1,278, the first a composite asked behind a minute
+    /// of other tests' bodies.
     ///
     /// 🗣️유저 2026-11-25 (the-ui-isolate-still-waits-for-the-gpu-in-places-Q2
     /// 「한도에서 실패로 돌아오게 고치고, 그 엔진을 잃은 것으로 친다」):
@@ -2545,12 +2563,18 @@ impl EngineThread {
             let job = unsafe { std::mem::transmute::<Box<dyn FnOnce() + '_>, Job>(job) };
             self.hands(job);
         }
-        if waited.recv_timeout(limit) == Err(mpsc::RecvTimeoutError::Timeout) {
+        let mut taken = Turns::taken_so_far(&self.turns);
+        while waited.recv_timeout(limit) == Err(mpsc::RecvTimeoutError::Timeout) {
+            let since = std::mem::replace(&mut taken, Turns::taken_so_far(&self.turns));
+            if since != taken {
+                continue;
+            }
             let taken_back = begins.compare_exchange(LENT, TAKEN_BACK, Ordering::AcqRel, Ordering::Acquire);
             if taken_back.is_ok() {
                 return self.unanswered(limit, by, lent);
             }
             let _ = waited.recv();
+            break;
         }
         self.took.answered(asked, by);
         // Let go before the caller's own are put back, the heap the tests
@@ -2577,7 +2601,7 @@ impl EngineThread {
             std::mem::forget(work);
             callers.put();
         }
-        self.refusals.lose(format!("its thread did not take a body asked at {by} within {limit:?}"));
+        self.refusals.lose(format!("its thread took no job within {limit:?}, a body asked at {by} waiting"));
         let _: Option<()> = self.refusals.told();
         T::unanswered()
     }
@@ -3754,7 +3778,7 @@ mod tests {
         assert_eq!(engine.read_buffer(&source), Some(vec![1, 2, 3, 4]), "{}", last_error());
     }
 
-    // 🚨A body its caller waits for that the engine's thread does not begin
+    // 🚨A body its caller waits for behind a thread that takes no job
     // within the limit is taken back: its caller fails by name, the engine
     // is gone, and the body never runs — it comes to its turn, and does
     // nothing (the-ui-isolate-still-waits-for-the-gpu-in-places-Q2, 유저
@@ -3779,7 +3803,7 @@ mod tests {
 
         assert!(started.elapsed() < Duration::from_millis(1_000), "waited {:?}", started.elapsed());
         assert_eq!(answered, -1, "the verb's failure");
-        assert!(last_error().starts_with("the graphics device is gone: its thread did not take a body asked at"), "{}", last_error());
+        assert!(last_error().starts_with("the graphics device is gone: its thread took no job within"), "{}", last_error());
         assert!(engine.gone(), "taken for gone");
         // Its turn come and gone: a body behind it runs, this one never did.
         let after = Arc::clone(&ran);
@@ -3791,6 +3815,23 @@ mod tests {
     // 🚨A body begun is waited for however long it takes, past the limit:
     // what it borrows is its caller's. ⏳Q2's second step leaves such a body
     // behind on its thread, once it owns what it is handed.
+    // 🚨A body behind bodies that run and end is waited for, however long
+    // they take in all: a thread at work is not one lost. ↩️Counted from
+    // its hand-over (2026-11-25, never landed), it was taken back here, and
+    // the engine with it.
+    #[test]
+    fn a_body_behind_bodies_that_end_is_waited_for_past_the_limit() {
+        use std::time::Duration;
+        let turn = a_device_of_its_own();
+        let engine = turn.engine();
+        for _ in 0..8 {
+            engine.thread.post(|| std::thread::sleep(Duration::from_millis(60)));
+        }
+        let answered = engine.thread.run_lent_within(Duration::from_millis(150), || 7i32);
+        assert_eq!(answered, 7);
+        assert!(!engine.gone());
+    }
+
     #[test]
     fn a_body_begun_is_waited_for_past_the_limit() {
         use std::time::Duration;
