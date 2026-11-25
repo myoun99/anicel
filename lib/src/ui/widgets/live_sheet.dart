@@ -47,9 +47,26 @@ import 'still_raster.dart' show TickSceneLayer;
 /// layer — an opacity, a filter: a box under one stands aside too (none
 /// does on the strips, `a_pointer_passing_over_a_strip_takes_no_image_test`).
 class LiveSheet extends StatefulWidget {
-  const LiveSheet({super.key, required this.child});
+  const LiveSheet({super.key, this.ground, required this.child});
 
   final Widget child;
+
+  /// The ground [child] stands on, painted by the sheet's under layer
+  /// before any look — so a look laid under lies on it, and the still
+  /// region around holds none of it. Null for a sheet that lies on a
+  /// ground painted around it.
+  ///
+  /// 🚨WHERE A REGION PAINTS ITS GROUND INSIDE ITSELF (card
+  /// an-ink-well-repaints-its-material-for-a-hover-it-lays-no-ink-for,
+  /// 2026-11-25): a dock's panel stands on the dock's own ground, which
+  /// the dock does not know the shape of from outside. Painted by the
+  /// sheet, the ground is what a capsule's is around its region
+  /// (`CanvasCapsule`): drawn live, a picture that stays the same, and no
+  /// part of the region's image. ⚠️A layer that is drawn live in every
+  /// frame — the ground's rectangle, as the capsule's shape is — but
+  /// painted only when it changes: a sheet still asks nothing of a frame
+  /// while nothing is laid on it.
+  final Color? ground;
 
   /// [child] with what it holds painting its looks in place, as where no
   /// sheet is — what a ground of its own is painted under, or a mark over,
@@ -109,7 +126,7 @@ class _LiveSheetState extends State<LiveSheet> {
             // The child's own box: the sheet takes no part in its layout.
             fit: StackFit.passthrough,
             children: [
-              Positioned.fill(child: _Sheet(_under)),
+              Positioned.fill(child: _Sheet(_under, ground: widget.ground)),
               _LiveSheetScope(under: _under, over: _over, child: widget.child),
               Positioned.fill(child: _Sheet(_over)),
             ],
@@ -312,16 +329,21 @@ final class LaidLook<L extends Object> {
 typedef _Place = ({Matrix4 at, Size size});
 
 class _Sheet extends LeafRenderObjectWidget {
-  const _Sheet(this.looks);
+  const _Sheet(this.looks, {this.ground});
 
   final LiveLooks looks;
 
+  /// What it paints before its looks ([LiveSheet.ground]).
+  final Color? ground;
+
   @override
-  _RenderSheet createRenderObject(BuildContext context) => _RenderSheet(looks);
+  _RenderSheet createRenderObject(BuildContext context) =>
+      _RenderSheet(looks)..ground = ground;
 
   @override
   void updateRenderObject(BuildContext context, _RenderSheet renderObject) {
     assert(identical(renderObject._looks, looks), 'a layer keeps its looks');
+    renderObject.ground = ground;
   }
 }
 
@@ -332,6 +354,17 @@ class _RenderSheet extends RenderBox {
   _RenderSheet(this._looks);
 
   final LiveLooks _looks;
+
+  /// What it paints before its looks ([LiveSheet.ground]).
+  Color? get ground => _ground;
+  Color? _ground;
+  set ground(Color? value) {
+    if (value == _ground) {
+      return;
+    }
+    _ground = value;
+    markNeedsPaint();
+  }
 
   /// Where each look was last drawn — its box's place in the sheet's host
   /// and its size.
@@ -412,6 +445,9 @@ class _RenderSheet extends RenderBox {
     _drawnAt.clear();
     final host = _looks._host!;
     final canvas = context.canvas;
+    if (_ground case final ground?) {
+      canvas.drawRect(offset & size, Paint()..color = ground);
+    }
     // The host's coordinates, from where the layer lies in it.
     final origin = offset - localToGlobal(Offset.zero, ancestor: host);
     for (final MapEntry(key: box, value: look) in _looks._laid.entries) {

@@ -400,8 +400,16 @@ class _EditorPanelTabsState extends State<EditorPanelTabs> {
             // is still hit-testable but permanently covered: a long-press
             // aimed at the sheet's last row switched the panel instead.
             child: ClipRect(
-              child: ColoredBox(
-                color: colorScheme.surface,
+              // 🚨THE PANEL STANDS ON A SHEET THAT PAINTS ITS GROUND
+              // ([LiveSheet.ground]): what a pointer lights in the panel is
+              // laid under what the panel holds, and the dock keeps its
+              // image (card an-ink-well-repaints-its-material-for-a-hover-
+              // it-lays-no-ink-for, 2026-11-25). ↩️The ground was a
+              // [ColoredBox] in the dock's picture, and no sheet lay on it:
+              // a pointer onto each onion skin number or palette place took
+              // the dock's image again.
+              child: LiveSheet(
+                ground: colorScheme.surface,
                 child: Stack(
                   fit: StackFit.expand,
                   children: [

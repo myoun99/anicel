@@ -35,13 +35,16 @@ class EditorPanelFrame extends StatelessWidget {
   /// bar in a lane of its own.
   final bool bodyLane;
 
+  /// ⛔NO GROUND OF ITS OWN: it stands on the dock's, which the sheet under
+  /// the panel paints (`EditorPanelTabs`, [LiveSheet.ground]) — a fill here
+  /// would lie over that sheet and hide every hover laid on it (card
+  /// an-ink-well-repaints-its-material-for-a-hover-it-lays-no-ink-for,
+  /// 2026-11-25). ↩️It filled itself with the same surface.
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     final trailing = this.trailing;
-    return DecoratedBox(
+    return KeyedSubtree(
       key: ValueKey<String>('editor-panel-frame-$title'),
-      decoration: BoxDecoration(color: colorScheme.surface),
       child: trailing == null
           ? EditorPanelBody(
               padding: bodyPadding,
