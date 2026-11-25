@@ -130,10 +130,14 @@ final class FxPluginStages implements PluginSteps {
   /// ran the plugin over its whole picture — 🔬main PC, profile, a copy of
   /// S5_BA, cut 354, row D's invert: 3–20 ms of the engine's a write, and
   /// the step's composite 5–10 ms more against 1.7–2.3 without it (11-25).
-  /// 🔬Run since the last, the same tree and copy, a write's plug-in run
-  /// 3.8 ms of the engine (median of 35 · 1.1–7.3) against 15.7 whole
-  /// (9.2–28.9); the step's composite is the same either way (k2415 ·
-  /// k2416, 11-25).
+  /// 🔬Run since the last (the same tree and copy, the switch on and off
+  /// turn about in a measuring window, 154 writes each, k2424, 11-25): a
+  /// write's run draws 1–2 of the picture's 240 tiles; on the GPU its
+  /// dispatch 0.4 ms at the median against 1.1–1.7 whole and its tiles
+  /// laid out 0.0 against 0.3, while its input laid into rows is whole
+  /// still, 1.1–1.3 ms either way. The engine's thread waits as long for
+  /// the run's told words either way, 7–15 ms — the GPU's queue ahead of
+  /// it, not the run.
   ///
   /// By where it is worn, the source held weakly: it is the cel's picture
   /// before the write, which the undo holds — a step whose last source was
