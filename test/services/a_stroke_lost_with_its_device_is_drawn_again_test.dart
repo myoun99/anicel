@@ -283,6 +283,35 @@ void main() {
     expectDrawnAgain(both);
   });
 
+  // What a rest counts to cut a chain of them
+  // (`EngineTileLedger.copyEvery` — 🗣️cel-originals-are-held-twice-in-ram-
+  // and-on-the-gpu-Q4).
+  test('a stroke on a stroke the engine alone holds stands one deeper on '
+      'what is made again — landed at pen-up or handed over as it was '
+      'shown', () {
+    final ledger = EngineTileLedger.instance;
+    var under = paint();
+    final deep = <List<int?>>[];
+    for (final shownAsItGoes in [false, true, false]) {
+      final stroke = drawn(
+        loopBack(),
+        under,
+        BrushBlendMode.color,
+        shownAsItGoes: shownAsItGoes,
+      );
+      deep.add([for (final one in stroke.values) ledger.recordsDeep(one.tile)]);
+      under = under.putTiles([
+        for (final one in stroke.values) (coord: one.coord, tile: one.tile),
+      ]);
+    }
+
+    expect(deep, [
+      [1, 1],
+      [2, 2],
+      [3, 3],
+    ]);
+  });
+
   test('a stroke laid from nothing but its dabs is drawn again as it was '
       'laid', () {
     final base = paint();

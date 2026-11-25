@@ -1015,8 +1015,12 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
 /// with no window, the default pen): a line of 1,424 px is 1,428 dabs over
 /// 12 tiles — 251 KB as the engine is handed them, 786 KB as the tiles'
 /// bytes; forty lines hatched in one place are 5,419 dabs over 4 tiles —
-/// 954 KB and 262 KB. ⏳So it is kept only as long as the tile it landed on
-/// is (`EngineTileLedger`), and what keeps it longer weighs it first.
+/// 954 KB and 262 KB. It is kept as long as the engine alone holds a tile it
+/// made, as that tile's copy (🗣️cel-originals-are-held-twice-in-ram-and-on-
+/// the-gpu-Q4, 유저 2026-11-21: 「기록이 있는 타일은 RAM 사본을 안 만든다」) —
+/// but one in every `EngineTileLedger.copyEvery` such laid one over another,
+/// whose rest copies it. ⏳What keeps a tile longer — an undo step — weighs
+/// none of it yet (ⓢ4).
 final class StrokeLandsAgain implements LandsAgain {
   StrokeLandsAgain._(
     BrushLiveStrokeRasterizer stroke,

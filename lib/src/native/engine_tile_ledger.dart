@@ -90,9 +90,29 @@ import 'tiles_stood_on.dart';
 /// engine by then, the landing is made there once more, over the tile it
 /// landed on — itself made again the same way, where its own copy had not
 /// come — and the last strokes are not gone. Kept as long as the tile it
-/// landed on is: till the copy comes. ⏳The copies still come
-/// ([copyHereABatch]): what a landing with no such word has, and all there
-/// is where no other engine opens.
+/// landed on is: till its bytes come here.
+///
+/// 🚨AND ITS RECORD IS ITS COPY: A REST COPIES IT NOT ([copyHereABatch]) —
+/// 🗣️유저 2026-11-21 (cel-originals-are-held-twice-in-ram-and-on-the-gpu-Q4):
+/// 「Q2 대로 끝까지 — 기록이 있는 타일은 RAM 사본을 안 만든다」 · 「장치를
+/// 잃는다는게 애초에 별로 일어날 일도 아니라서 다시그리는거는 문제없음. 최대한
+/// 사본안만드는게 중요」. Lost with its device, it is made with every tile
+/// of its landing at once ([_makesAgain]). The cost they chose with it: a
+/// device that goes twice in a minute, or opens no other, leaves nothing
+/// to make it on, and it reads as the picture it landed on. ⚖️But one in
+/// every [copyEvery] such landings laid one over another ([_Made.deep]):
+/// the rest copies that one, and what it stood on is its to keep no
+/// longer — so no chain of them grows without end (Q4's 「같은 자리에 여러
+/// 번 겹쳐 그리면 몇 번째마다 한 번만 사본을 떠 사슬을 끊습니다」).
+/// ↩️Till 2026-11-24 every rest copied each, and a record stood for its
+/// tile half a second.
+/// ⛔Not a full pool's: the slot it lets go has to have its bytes here
+/// first, or what the slot held is gone ([_moveBytesHere]) — a slot is
+/// given back only so.
+/// ⏳What has no record is copied still — a stamp's, a paste's, a box's, a
+/// fill's, a text's, a pixel pass's, a blur's tile (Q4: 「기록이 생길
+/// 때까지 지금처럼 사본을 뜹니다」; their records are ⓢ4's, with what an undo
+/// holds).
 ///
 /// The pages nobody holds are given back ([respondToMemoryPressure],
 /// [byteBudget] falling under them) — the slots of tiles collected let go
@@ -456,7 +476,7 @@ final GpuEngine _engine;
       throw StateError('a tile the engine made was read after it was let go');
     }
     if (!_reads(() => pool.read([slot.at], into)) &&
-        !_makesAgain(slot, into)) {
+        !_makesAgain(tile, slot, into)) {
       _layThePictureUnder(tile, slot, into);
     }
     // Its bytes are here: the tile it landed on is its to keep no longer,
@@ -474,22 +494,73 @@ final GpuEngine _engine;
   /// other opened —, where there is nothing to make it on; nor where the
   /// making is refused in its turn, that engine's device gone too. Each
   /// then reads as the picture it landed on ([_layThePictureUnder]).
-  bool _makesAgain(_Slot slot, Pointer<Uint8> into) {
+  ///
+  /// 🚨ITS LANDING'S TILES ARE MADE AT ONCE ([_lostWith]), each kept here as
+  /// a read of its own would keep it — 🗣️Q4's 「획 하나를 한 번에 다시
+  /// 그리도록 되살리기를 고칩니다」. 🔬Q4's measurement (2026-11-21, the
+  /// main PC, no window): a tile at a time was 5–14 ms a tile of a stroke
+  /// over it — 160 ms a line over twelve —, a stroke over all its tiles
+  /// 6–16 ms. ↩️Till 2026-11-24 each tile was made alone as it was read.
+  bool _makesAgain(BitmapTile tile, _Slot slot, Pointer<Uint8> into) {
     final made = slot.made;
     if (made == null || identical(opened, this)) {
       return false;
     }
-    final under = slot.under;
+    final lost = _lostWith((tile: tile, slot: slot), made.by);
     try {
-      final (:change, tile: again) = made.by.again([
-        (column: made.column, row: made.row, under: under),
-      ]).single;
-      // The landing left the tile under it as it was: that tile's bytes.
-      _layBytesOf(change == GpuChange.same ? under : again, into);
+      final again = made.by.again([
+        for (final (tile: _, slot: one) in lost)
+          (column: one.made!.column, row: one.made!.row, under: one.under),
+      ]);
+      for (final (at, (:tile, slot: one)) in lost.indexed) {
+        final (:change, tile: remade) = again[at];
+        // The landing left the tile under it as it was: that tile's bytes.
+        final source = change == GpuChange.same ? one.under : remade;
+        if (identical(one, slot)) {
+          _layBytesOf(source, into.asTypedList(gpuTileBytes));
+        } else if (tile.isOnlyOnEngine) {
+          // Not one that came to hold its bytes inside the making: a tile
+          // it landed on, read as its own lost tile.
+          final bytes = Uint8List(gpuTileBytes);
+          _layBytesOf(source, bytes);
+          tile.keepBytesHere(bytes);
+          one.keepsNothing();
+        }
+      }
       return true;
     } on GpuRefused {
       return false;
     }
+  }
+
+  /// [read] — a tile read, so one the engine alone held till its read
+  /// began ([BitmapTile.isOnlyOnEngine]) — first, and every other the
+  /// engine alone holds here whose landing [by] says how it is made: but
+  /// one landed on another of them, or landed on by one, each made where
+  /// it is read in its turn — a landing lays every tile over the tile
+  /// under it as it stands, and that one is read as the landing is made.
+  List<({BitmapTile tile, _Slot slot})> _lostWith(
+    ({BitmapTile tile, _Slot slot}) read,
+    LandsAgain by,
+  ) {
+    final made = [
+      read,
+      for (final held in _engineAlone)
+        if (!identical(held.slot, read.slot) &&
+            identical(held.slot.made?.by, by))
+          held,
+    ];
+    // By identity: a tile's == reads its pixels, and these are lost.
+    final tiles = Set<BitmapTile>.identity()
+      ..addAll([for (final (:tile, slot: _) in made) tile]);
+    final under = Set<BitmapTile?>.identity()
+      ..addAll([for (final (tile: _, :slot) in made) slot.under]);
+    return [
+      read,
+      for (final held in made.skip(1))
+        if (!tiles.contains(held.slot.under) && !under.contains(held.tile))
+          held,
+    ];
   }
 
   /// Whether [read] reads what it asks of the device: not where the device
@@ -524,7 +595,7 @@ final GpuEngine _engine;
   /// copy came here ([copyHereABatch]), tile by tile; never the picture it
   /// landed on.
   void _layThePictureUnder(BitmapTile tile, _Slot slot, Pointer<Uint8> into) {
-    _layBytesOf(slot.under, into);
+    _layBytesOf(slot.under, into.asTypedList(gpuTileBytes));
     tile.forgetInk();
   }
 
@@ -693,7 +764,12 @@ final GpuEngine _engine;
       final ask = asks[at];
       final made = again == null
           ? null
-          : (by: again, column: ask.column, row: ask.row);
+          : (
+              by: again,
+              column: ask.column,
+              row: ask.row,
+              deep: _deepOver(ask.under),
+            );
       final one = tile == null
           ? null
           : _adopted(tile, under: ask.under, made: made);
@@ -704,7 +780,6 @@ final GpuEngine _engine;
     }
     return adopted;
   }
-
 
   /// [land] compared, with no wait for the GPU: [by] —
   /// `GpuStampLanding.finished`, `finishedMask` — is asked what it makes
@@ -779,10 +854,19 @@ final GpuEngine _engine;
     for (final (:tile, :column, :row) in tiles) {
       final slot = _slotNow(tile);
       if (slot != null && tile.isOnlyOnEngine) {
-        slot.made = (by: by, column: column, row: row);
+        slot.made = (
+          by: by,
+          column: column,
+          row: row,
+          deep: _deepOver(slot.under),
+        );
       }
     }
   }
+
+  /// How deep a landing made again over [under] stands ([_Made.deep]).
+  int _deepOver(BitmapTile? under) =>
+      (under == null ? 0 : _slotNow(under)?.made?.deep ?? 0) + 1;
 
   /// What each of [tiles] — tiles landed here, each at its [column] and
   /// [row] — is beside the tile it landed on ([_Slot.under]), asked by [by]
@@ -1186,6 +1270,11 @@ final GpuEngine _engine;
   @visibleForTesting
   LandsAgain? madeBy(BitmapTile tile) => _slotNow(tile)?.made?.by;
 
+  /// Test seam: how deep [tile] stands on landings made again
+  /// ([_Made.deep]) — null where its landing said nothing of how.
+  @visibleForTesting
+  int? recordsDeep(BitmapTile tile) => _slotNow(tile)?.made?.deep;
+
   /// The place [tile]'s key has ([BitmapTile.pixelsKey]), or null before
   /// its first store — a probe: a key stored again is in the one it had,
   /// its finalizer attached once.
@@ -1451,8 +1540,9 @@ final GpuEngine _engine;
   }
 
   /// Copies here the bytes of the oldest tiles the engine alone holds that
-  /// no copy on its way was asked for ([_Slot.onItsWay]) — [copyBatch] of
-  /// them —, their slots kept; whether there may be more.
+  /// no copy on its way was asked for ([_Slot.onItsWay]) and whose record
+  /// is not their copy ([_copiedAtRest]) — [copyBatch] of them —, their
+  /// slots kept; whether there may be more.
   ///
   /// 🗣️gpu-canonical-store-Q11 (유저 2026-11-10): 「RAM 에 사본을 두고 앱을
   /// 유지한다」 — a device the driver takes away takes every tile on it. One
@@ -1489,7 +1579,7 @@ final GpuEngine _engine;
   /// becomes of the copy.
   Future<bool> copyHereABatch({Allocator blocks = malloc}) async {
     final asked = _engineAlone
-        .where((held) => !held.slot.onItsWay)
+        .where((held) => !held.slot.onItsWay && _copiedAtRest(held.slot))
         .take(copyBatch)
         .toList();
     if (asked.isEmpty) {
@@ -1543,6 +1633,17 @@ final GpuEngine _engine;
     }
     return asked.length == copyBatch;
   }
+
+  /// Whether a rest copies [slot]'s tile ([copyHereABatch]): one with no
+  /// record, and one in every [copyEvery] laid one over another.
+  static bool _copiedAtRest(_Slot slot) =>
+      (slot.made?.deep ?? 0) % copyEvery == 0;
+
+  /// One in how many landings made again, laid one over another
+  /// ([_Made.deep]), a rest copies all the same: what that one stands on is
+  /// its to keep no longer then, and the chain is cut there — what is laid
+  /// over it after stands on its bytes here.
+  static const int copyEvery = 8;
 
   /// Whether [tile] still waits for the bytes asked of [slot], its own as
   /// they were asked ([copyHereABatch]): the engine still holds the only
@@ -1859,9 +1960,11 @@ abstract interface class LandsAgain {
   List<LandedTile> again(List<TileAsk> asks);
 }
 
-/// How a landed tile's landing is made again, and where the tile lies in
-/// it ([_Slot.made]).
-typedef _Made = ({LandsAgain by, int column, int row});
+/// How a landed tile's landing is made again, where the tile lies in it,
+/// and how [deep] it stands on such landings, its own among them — one more
+/// than the tile it landed on, where that one is the engine's alone and was
+/// made so too, else one ([EngineTileLedger._deepOver]) ([_Slot.made]).
+typedef _Made = ({LandsAgain by, int column, int row, int deep});
 
 /// What a key has here for as long as it lives — a tile, or a colour's
 /// block ([BitmapTile.pixelsKey]): the slot it has now — none once a full
@@ -1959,15 +2062,14 @@ final class _ShellPixels implements TilePixelsKeptBesides {
   @override
   void readInto(BitmapTile tile, Pointer<Uint8> into) {
     if (!_ledger._readsItsSlot(tile, into)) {
-      _layBytesOf(_cel.read().tiles[at], into);
+      _layBytesOf(_cel.read().tiles[at], into.asTypedList(gpuTileBytes));
     }
   }
 }
 
-/// Lays [tile]'s bytes in [into], a tile's worth — none, where there is no
+/// Lays [tile]'s bytes in [bytes], a tile's worth — none, where there is no
 /// tile: what a tile reads as where its slot cannot be read.
-void _layBytesOf(BitmapTile? tile, Pointer<Uint8> into) {
-  final bytes = into.asTypedList(gpuTileBytes);
+void _layBytesOf(BitmapTile? tile, Uint8List bytes) {
   if (tile == null) {
     zeroBytes(bytes);
   } else {
