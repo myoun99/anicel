@@ -3230,7 +3230,7 @@ class GpuPlan implements _OfAnEngine {
     final tiles = rust.planWeighed(of);
     _weighing -= 1;
     if (_letGoOnceWeighed case final freed? when _weighing == 0) {
-      rust.planFree(freed);
+      _letGoOf(freed);
       _letGoOnceWeighed = null;
     }
     if (told) {
@@ -3419,11 +3419,23 @@ class GpuPlan implements _OfAnEngine {
   void free() {
     final plan = _given.letGo();
     if (_weighing == 0) {
-      rust.planFree(plan);
+      _letGoOf(plan);
     } else {
       _letGoOnceWeighed = plan;
     }
   }
+
+  /// The engine lets go of [plan] — at its [free], or after the last weigh
+  /// on its way ([_weighed]).
+  static void _letGoOf(Pointer<rust.Planned> plan) {
+    debugLetGo?.call();
+    rust.planFree(plan);
+  }
+
+  /// Test seam: called as the engine lets go of a plan ([_letGoOf]) — how a
+  /// test tells a let-go that waited for its weighs from one at the call.
+  @visibleForTesting
+  static void Function()? debugLetGo;
 }
 
 /// The picture an effect chain had come to at a plug-in's step, and the

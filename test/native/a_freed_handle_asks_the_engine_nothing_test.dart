@@ -190,11 +190,20 @@ void main() {
     );
     expect(freed.free, refused, reason: 'free');
 
+    var letGo = 0;
+    GpuPlan.debugLetGo = () => letGo += 1;
+    addTearDown(() => GpuPlan.debugLetGo = null);
+    GpuPlan(appGpuEngine).free();
+    expect(letGo, 1, reason: '⛔CONTROL: with no weigh out, at the call');
+
+    letGo = 0;
     final weighed = GpuPlan(appGpuEngine);
     final tiles = weighed.tilesMade(pool, (0, 0, 256, 256));
     weighed.free();
     expect(() => weighed.steps, refused, reason: 'freed with a weigh out');
+    expect(letGo, 0, reason: 'the weigh on its way still reads it');
     expect(await tiles, isA<int>(), reason: 'the weigh on its way answers');
+    expect(letGo, 1, reason: 'let go of once it has');
   });
 
   final source = File(
