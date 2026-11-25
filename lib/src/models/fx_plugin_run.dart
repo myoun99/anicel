@@ -35,6 +35,19 @@ abstract interface class FxPluginInput {
 /// where the input lies, clear past what it drew.
 typedef FxPluginTiles = Map<TileCoord, BitmapTile>;
 
+/// What a plug-in's run made: its [tiles], and how far it read — the
+/// farthest any of its pixels asked a picture for from its own, across or
+/// down, in its pixels (`GpuPluginMade.far`): what a run since it is told
+/// ([FxPluginSince]).
+typedef FxPluginMade = ({FxPluginTiles tiles, int far});
+
+/// What changed of a step's input since a run of the very same step — its
+/// picture, values and moment — before it: the input's tiles of the
+/// canvas's grid under [changed] may differ, and that run read [far]. A
+/// run told so makes the tiles within that reach of them alone; what that
+/// run made lies under the rest (`FxPluginStages`).
+typedef FxPluginSince = ({TileRange changed, int far});
+
 /// When a plugin is asked: the frame's index from the cut's first, its
 /// time in seconds, the frames a second, and the output pixels a canvas
 /// pixel is drawn at (below 1 in a draft).
@@ -71,11 +84,14 @@ abstract interface class FxPluginRunner {
   /// name in the places [values] give them — or null where the plugin
   /// failed (the row is then drawn as if the effect were off). A future: a
   /// device's run is a worker's wait for the GPU, not the asker's
-  /// (`GpuFxPlugin.render`).
-  Future<FxPluginTiles?> render({
+  /// (`GpuFxPlugin.render`). [since] a run of the same step before it, the
+  /// tiles it makes may be those within its reach of what changed alone
+  /// ([FxPluginSince]).
+  Future<FxPluginMade?> render({
     required FxPluginInput input,
     required Float64List values,
     required FxPluginMoment moment,
+    FxPluginSince? since,
   });
 
   /// Lets the build go; asked after, it answers nothing — null, the effect

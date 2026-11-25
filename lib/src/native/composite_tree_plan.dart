@@ -573,12 +573,20 @@ class _TreePlan {
             (each) => identical(each, effect),
             since,
           );
+          final before = effects.sublist(since, at);
           final ran = _pluginStep(
             effect,
             picture,
             from: from == null
                 ? null
-                : (source: from, before: effects.sublist(since, at)),
+                : (
+                    source: from,
+                    before: before,
+                    reach: resolveCompositeEffectPlan(
+                      before,
+                      paper: paper,
+                    ).outsetPixels,
+                  ),
           );
           ops.addAll(ran.ops);
           from = ran.made;

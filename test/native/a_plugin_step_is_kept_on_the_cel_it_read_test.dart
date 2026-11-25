@@ -3,17 +3,22 @@ import 'dart:typed_data';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/fx_plugin_description.dart';
+import 'package:anicel/src/models/fx_plugin_run.dart';
 import 'package:anicel/src/models/layer_effect.dart';
+import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/native/composite_tree_plan.dart';
 import 'package:anicel/src/native/engine_letters.dart';
 import 'package:anicel/src/native/engine_tile_ledger.dart';
+import 'package:anicel/src/native/gpu_fx_plugin.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
 import '../helpers/a_plugin_that_shifts.dart';
 import '../helpers/a_row_laid_on_the_engine.dart';
+import '../helpers/fx_plugin_file.dart';
 
 /// 🚨★A PLUG-IN'S STEP IS KEPT ON THE CEL IT READ, where the cel is all it
 /// read (float-warp-resamples-in-the-c-engine (2) ⓒ, 관제 2026-11-11):
@@ -161,4 +166,251 @@ void main() {
     expect(runner.renders, 1);
     expect(ahead, made);
   });
+
+  // 🚨Card the-first-stroke-on-a-frame-come-to-runs-its-plugins-once ②
+  // (관제 2026-11-25 07:3x · 07:4x): a write of a stroke asks the pen's
+  // frame's step of a cel no step is kept on — run since the last, over
+  // what changed alone, its picture held to a whole run's.
+  group("a write on the pen's frame runs its device plug-in since the "
+      'last (FxPluginStages._sinceTheLast)', () {
+    const across = 3;
+    const down = 2;
+    const wide = CanvasSize(width: across * side, height: down * side);
+    final blur = fxPluginDescriptionOf(
+      'a.blur',
+      params: [
+        {
+          'id': 'radius',
+          'kind': 'number',
+          'label': 'radius',
+          'default': 0,
+          'min': 0,
+          'max': 64,
+        },
+      ],
+    );
+    final invert = fxPluginDescriptionOf('a.invert');
+
+    /// A tile each pixel of which is its own, by [seed] — half-seen at
+    /// the least.
+    BitmapTile tileOf(int seed) => BitmapTile(
+      size: side,
+      pixels: Uint8List.fromList([
+        for (var i = 0; i < side * side * 4; i += 1)
+          if (i % 4 == 3)
+            128 | (i * 7 + seed) & 127
+          else
+            (i * 31 + seed * 97) & 255,
+      ]),
+    );
+    final first = {
+      for (var y = 0; y < down; y += 1)
+        for (var x = 0; x < across; x += 1)
+          TileCoord(x: x, y: y): tileOf(x + y * across),
+    };
+    BitmapSurface celOf(Map<TileCoord, BitmapTile> tiles) =>
+        BitmapSurface(canvasSize: wide, tileSize: side, tiles: tiles);
+
+    /// The fixture [name]'s plug-in on this device as [description] has
+    /// it, at [values], worn at a place of its own, [at].
+    ({_Told runner, ResolvedLayerEffect effect}) wearing(
+      String name,
+      FxPluginDescription description,
+      List<double> values,
+      String at,
+    ) {
+      final (:plugin, :refusal) = GpuFxPlugin.open(
+        fxPluginFixture(name),
+        description,
+        cut: true,
+      );
+      expect(refusal, isNull);
+      addTearDown(plugin!.close);
+      final runner = _Told(plugin);
+      return (
+        runner: runner,
+        effect: ResolvedLayerEffect(
+          kind: EffectKind.plugin,
+          plugin: description,
+          values: values,
+          worn: (
+            owner: const LayerId('row'),
+            effect: EffectId(at),
+            wearer: const LayerId('row'),
+          ),
+          run: fxPluginRunOf(runner),
+        ),
+      );
+    }
+
+    test('over the tiles the write changed, within its reach of them — '
+        "laid over what the last made, a whole run's picture", () async {
+      final (:runner, :effect) = wearing('blur', blur, [3], 'blur');
+      final last = celOf(first);
+      final before = await aRowLaidOnTheEngine(
+        composite,
+        letters,
+        last,
+        [effect],
+      );
+      expect(runner.told, [null], reason: '⛔premise: the first run, whole');
+
+      // Beside the tile laid (0, 0): the blur reads it across their seam.
+      final written = {...first, TileCoord(x: 1, y: 0): tileOf(40)};
+      final made = await aRowLaidOnTheEngine(
+        composite,
+        letters,
+        celOf(written),
+        [effect],
+      );
+
+      expect(runner.told, [
+        null,
+        (changed: (firstX: 1, lastX: 1, firstY: 0, lastY: 0), far: 3),
+      ]);
+      expect(
+        runner.made.last,
+        hasLength(lessThan(runner.made.first.length)),
+        reason: 'run over what changed alone',
+      );
+      expect(last.tiles, first, reason: '⛔premise: the last is held');
+      expect(made, isNot(before), reason: '⛔liveness: the write is seen');
+      final (runner: _, effect: anew) = wearing('blur', blur, [3], 'anew');
+      final whole = await aRowLaidOnTheEngine(
+        composite,
+        letters,
+        celOf(written),
+        [anew],
+      );
+      expect(made, whole);
+    });
+
+    test('a write that changes no tile takes what the last made: its '
+        'plug-in is not run', () async {
+      final (:runner, :effect) = wearing('invert', invert, [], 'invert');
+      final last = celOf(first);
+      final made = await aRowLaidOnTheEngine(
+        composite,
+        letters,
+        last,
+        [effect],
+      );
+
+      final again = await aRowLaidOnTheEngine(
+        composite,
+        letters,
+        celOf({...first}),
+        [effect],
+      );
+
+      expect(runner.told, [null]);
+      expect(again, made);
+      expect(last.tiles, first, reason: '⛔premise: the last is held');
+    });
+
+    test("a plug-in over another's picture is run since its last over the "
+        'tiles that one drew again', () async {
+      final (runner: blurs, effect: blurred) = wearing(
+        'blur',
+        blur,
+        [3],
+        'under',
+      );
+      final (runner: inverts, effect: inverted) = wearing(
+        'invert',
+        invert,
+        [],
+        'over',
+      );
+      final last = celOf(first);
+      await aRowLaidOnTheEngine(composite, letters, last, [blurred, inverted]);
+      expect(inverts.told, [null], reason: '⛔premise: the first run, whole');
+
+      final written = {...first, TileCoord(x: 1, y: 0): tileOf(41)};
+      final made = await aRowLaidOnTheEngine(
+        composite,
+        letters,
+        celOf(written),
+        [blurred, inverted],
+      );
+
+      expect(
+        blurs.told.last,
+        (changed: (firstX: 1, lastX: 1, firstY: 0, lastY: 0), far: 3),
+      );
+      expect(blurs.made.last, {
+        for (var y = -1; y <= 1; y += 1)
+          for (var x = 0; x <= 2; x += 1) TileCoord(x: x, y: y),
+      }, reason: 'a tile round the one written, inside its picture');
+      expect(last.tiles, first, reason: '⛔premise: the last is held');
+      expect(
+        inverts.told.last?.changed,
+        (firstX: 0, lastX: 2, firstY: -1, lastY: 1),
+        reason: 'the tiles the blur drew again',
+      );
+      final (runner: _, effect: blurredAnew) = wearing(
+        'blur',
+        blur,
+        [3],
+        'under anew',
+      );
+      final (runner: _, effect: invertedAnew) = wearing(
+        'invert',
+        invert,
+        [],
+        'over anew',
+      );
+      final whole = await aRowLaidOnTheEngine(
+        composite,
+        letters,
+        celOf(written),
+        [blurredAnew, invertedAnew],
+      );
+      expect(made, whole);
+    });
+  });
+}
+
+/// [build] as a row's chain runs it, what each of its runs was told
+/// since ([FxPluginSince]) kept, and the tiles each made.
+final class _Told implements FxPluginRunner {
+  _Told(this.build);
+
+  final FxPluginRunner build;
+  final List<FxPluginSince?> told = [];
+  final List<Set<TileCoord>> made = [];
+
+  @override
+  Future<void>? get toCome => build.toCome;
+
+  @override
+  bool get readsTheMoment => build.readsTheMoment;
+
+  @override
+  int? reach(Float64List values, FxPluginMoment moment) =>
+      build.reach(values, moment);
+
+  @override
+  Future<FxPluginMade?> render({
+    required FxPluginInput input,
+    required Float64List values,
+    required FxPluginMoment moment,
+    FxPluginSince? since,
+  }) async {
+    told.add(since);
+    final drawn = await build.render(
+      input: input,
+      values: values,
+      moment: moment,
+      since: since,
+    );
+    made.add({...?drawn?.tiles.keys});
+    return drawn;
+  }
+
+  @override
+  void close() => build.close();
+
+  @override
+  bool get closed => build.closed;
 }

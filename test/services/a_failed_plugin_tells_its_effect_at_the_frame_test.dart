@@ -440,10 +440,11 @@ final class _FailsPast implements FxPluginRunner {
       _drawing.reach(values, moment);
 
   @override
-  Future<FxPluginTiles?> render({
+  Future<FxPluginMade?> render({
     required FxPluginInput input,
     required Float64List values,
     required FxPluginMoment moment,
+    FxPluginSince? since,
   }) async => input.picture.width > most
       ? null
       : await _drawing.render(input: input, values: values, moment: moment);

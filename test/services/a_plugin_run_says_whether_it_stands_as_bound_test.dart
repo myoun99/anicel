@@ -148,10 +148,11 @@ final class _Opening implements FxPluginRunner {
       _build.reach(values, moment);
 
   @override
-  Future<FxPluginTiles?> render({
+  Future<FxPluginMade?> render({
     required FxPluginInput input,
     required Float64List values,
     required FxPluginMoment moment,
+    FxPluginSince? since,
   }) => _build.render(input: input, values: values, moment: moment);
 
   @override

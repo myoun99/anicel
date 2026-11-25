@@ -133,10 +133,11 @@ final class GpuFxPlugin implements FxPluginRunner {
   /// What it made lands in the engine's pool here, as a stroke's does: on
   /// the device, with no wait for the GPU ([GpuPluginMade.land]).
   @override
-  Future<FxPluginTiles?> render({
+  Future<FxPluginMade?> render({
     required FxPluginInput input,
     required Float64List values,
     required FxPluginMoment moment,
+    FxPluginSince? since,
   }) async {
     final plugin = _plugin;
     if (plugin == null) {
@@ -153,6 +154,27 @@ final class GpuFxPlugin implements FxPluginRunner {
         at: paperOnTheGrid,
         asked: _asked(values, moment),
         share: _share.share,
+        since: switch (since) {
+          null => null,
+          (
+            changed: (
+              :final firstX,
+              :final lastX,
+              :final firstY,
+              :final lastY,
+            ),
+            :final far,
+          ) =>
+            (
+              changed: (
+                x0: firstX,
+                y0: firstY,
+                columns: lastX - firstX + 1,
+                rows: lastY - firstY + 1,
+              ),
+              far: far,
+            ),
+        },
       ));
       if (run == null) {
         return null;
@@ -205,13 +227,15 @@ final class GpuFxPlugin implements FxPluginRunner {
 
 /// What a run of a plugin is asked with: its picture's place in the
 /// plug-in's pixels and theirs on the tiles' grid, its values and moment,
-/// and each pixel's share — plain values, as a worker is handed them. What
-/// the chain kept for it the renderer holds ([GpuPlugin.rendererOver]).
+/// each pixel's share and what changed since a run before it — plain
+/// values, as a worker is handed them. What the chain kept for it the
+/// renderer holds ([GpuPlugin.rendererOver]).
 typedef _Run = ({
   ({int left, int top, int width, int height}) picture,
   (int, int) at,
   GpuPluginAsked asked,
   int share,
+  GpuPluginSince? since,
 });
 
 /// [renderer]'s picture of [run] on a worker ([onAWorker]) — null where
@@ -227,6 +251,7 @@ Future<GpuPluginRun?> _renderedOnAWorker(
       run.at,
       run.asked,
       share: run.share,
+      since: run.since,
     );
   } on StateError {
     return null;
@@ -234,11 +259,14 @@ Future<GpuPluginRun?> _renderedOnAWorker(
 });
 
 /// Each tile of [made] in a slot of the engine's pool, by where it lies on
-/// the canvas's grid ([EngineTileLedger.landWhole]) — [made] let go of once
-/// they are.
-FxPluginTiles _landed(GpuPluginMade made) {
+/// the canvas's grid ([EngineTileLedger.landWhole]), and how far it read —
+/// [made] let go of once they are.
+FxPluginMade _landed(GpuPluginMade made) {
   try {
-    return EngineTileLedger.instance.landWhole(made.rect, by: made.land);
+    return (
+      tiles: EngineTileLedger.instance.landWhole(made.rect, by: made.land),
+      far: made.far,
+    );
   } finally {
     made.free();
   }

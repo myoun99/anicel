@@ -185,4 +185,57 @@ void main() {
       );
     });
   });
+
+  group('tileRangeOf', () {
+    test("is the box of the tiles, the pasteboard's too", () {
+      expect(
+        tileRangeOf([
+          TileCoord(x: 2, y: -3),
+          TileCoord(x: -1, y: 0),
+          TileCoord(x: 0, y: 5),
+        ]),
+        (firstX: -1, lastX: 2, firstY: -3, lastY: 5),
+      );
+    });
+
+    test('of no tile is none', () {
+      expect(tileRangeOf(const []), isNull);
+    });
+  });
+
+  group('tileRangeApart', () {
+    final (a, b, c) = (Object(), Object(), Object());
+
+    test('of the very same tiles is none', () {
+      expect(
+        tileRangeApart(
+          {TileCoord(x: 0, y: 0): a},
+          {TileCoord(x: 0, y: 0): a},
+        ),
+        isNull,
+      );
+    });
+
+    test('spans each tile held as another object, or by one alone', () {
+      expect(
+        tileRangeApart(
+          {TileCoord(x: 0, y: 0): a, TileCoord(x: 1, y: 0): b},
+          {
+            TileCoord(x: 0, y: 0): a,
+            TileCoord(x: 1, y: 0): c,
+            TileCoord(x: -2, y: 3): a,
+          },
+        ),
+        (firstX: -2, lastX: 1, firstY: 0, lastY: 3),
+      );
+      expect(
+        tileRangeApart(
+          {TileCoord(x: 0, y: 0): a, TileCoord(x: 4, y: -1): b},
+          {TileCoord(x: 0, y: 0): a},
+        ),
+        (firstX: 4, lastX: 4, firstY: -1, lastY: -1),
+        reason: 'one the second lets go of',
+      );
+    });
+  });
 }

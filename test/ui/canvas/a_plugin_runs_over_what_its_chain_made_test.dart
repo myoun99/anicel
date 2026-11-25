@@ -615,10 +615,11 @@ final class _OpensLater implements FxPluginRunner {
   }
 
   @override
-  Future<FxPluginTiles?> render({
+  Future<FxPluginMade?> render({
     required FxPluginInput input,
     required Float64List values,
     required FxPluginMoment moment,
+    FxPluginSince? since,
   }) {
     _asked();
     return _build.render(input: input, values: values, moment: moment);

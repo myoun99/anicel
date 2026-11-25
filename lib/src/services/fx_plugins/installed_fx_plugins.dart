@@ -344,10 +344,11 @@ final class _Unopened implements FxPluginRunner {
   int? reach(Float64List values, FxPluginMoment moment) => null;
 
   @override
-  Future<FxPluginTiles?> render({
+  Future<FxPluginMade?> render({
     required FxPluginInput input,
     required Float64List values,
     required FxPluginMoment moment,
+    FxPluginSince? since,
   }) async => null;
 
   @override
@@ -407,11 +408,17 @@ final class _Opening implements FxPluginRunner {
       _build.reach(values, moment);
 
   @override
-  Future<FxPluginTiles?> render({
+  Future<FxPluginMade?> render({
     required FxPluginInput input,
     required Float64List values,
     required FxPluginMoment moment,
-  }) => _build.render(input: input, values: values, moment: moment);
+    FxPluginSince? since,
+  }) => _build.render(
+    input: input,
+    values: values,
+    moment: moment,
+    since: since,
+  );
 
   /// Lets its build go — one still to come as it comes.
   @override

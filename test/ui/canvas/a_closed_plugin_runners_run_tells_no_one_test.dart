@@ -141,10 +141,11 @@ final class _ClosedOnItsWay implements FxPluginRunner {
   int? reach(Float64List values, FxPluginMoment moment) => 0;
 
   @override
-  Future<FxPluginTiles?> render({
+  Future<FxPluginMade?> render({
     required FxPluginInput input,
     required Float64List values,
     required FxPluginMoment moment,
+    FxPluginSince? since,
   }) async {
     renders += 1;
     final pixels = fxPluginInputPixels(input);
@@ -152,7 +153,9 @@ final class _ClosedOnItsWay implements FxPluginRunner {
     if (closes) {
       close();
     }
-    return fails || pixels == null ? null : fxPluginTilesOf(input, pixels);
+    return fails || pixels == null
+        ? null
+        : (tiles: fxPluginTilesOf(input, pixels), far: 0);
   }
 
   @override

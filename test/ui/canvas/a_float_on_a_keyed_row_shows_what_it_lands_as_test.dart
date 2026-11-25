@@ -1359,10 +1359,11 @@ final class _HeldAtTheGate implements FxPluginRunner {
       _shifting.reach(values, moment);
 
   @override
-  Future<FxPluginTiles?> render({
+  Future<FxPluginMade?> render({
     required FxPluginInput input,
     required Float64List values,
     required FxPluginMoment moment,
+    FxPluginSince? since,
   }) async {
     asked += 1;
     if (_gate case final gate?) {

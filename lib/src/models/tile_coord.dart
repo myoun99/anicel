@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../core/floor_math.dart';
 
 /// A tile grid coordinate. Coordinates may be NEGATIVE: the pasteboard
@@ -121,6 +123,41 @@ TileRange tileRangeCovering({
   );
   return (firstX: x.first, lastX: x.last, firstY: y.first, lastY: y.last);
 }
+
+/// The range over every one of [coords] — the box of a set of tiles; null
+/// where there is none.
+///
+/// 🚨ONE box for a set of tiles (card first-ink ②, 2026-11-25): the
+/// engine's grid of a cel's tiles, a carried text's plate and what two
+/// pictures differ by each took its own min and max of the coordinates.
+TileRange? tileRangeOf(Iterable<TileCoord> coords) {
+  TileRange? range;
+  for (final TileCoord(:x, :y) in coords) {
+    range = switch (range) {
+      null => (firstX: x, lastX: x, firstY: y, lastY: y),
+      (:final firstX, :final lastX, :final firstY, :final lastY) => (
+        firstX: math.min(firstX, x),
+        lastX: math.max(lastX, x),
+        firstY: math.min(firstY, y),
+        lastY: math.max(lastY, y),
+      ),
+    };
+  }
+  return range;
+}
+
+/// The range over every tile where [a] and [b] hold another tile, or one
+/// holds one and the other none — null where they hold the very same
+/// tiles: what two pictures of a grid differ by, tile for tile.
+TileRange? tileRangeApart<T extends Object>(
+  Map<TileCoord, T> a,
+  Map<TileCoord, T> b,
+) => tileRangeOf([
+  for (final MapEntry(key: coord, value: tile) in a.entries)
+    if (!identical(b[coord], tile)) coord,
+  for (final coord in b.keys)
+    if (!a.containsKey(coord)) coord,
+]);
 
 /// Whether [range] holds [coord] — inclusive at both ends, as a range is.
 bool tileRangeHolds(TileRange range, TileCoord coord) =>

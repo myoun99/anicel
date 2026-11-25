@@ -147,7 +147,7 @@ void main() {
     );
     final input = spreadInput();
     expect(input.picture, (left: -side, top: 0, width: side + 1, height: side));
-    final made = (await invert.render(
+    final (tiles: made, :far) = (await invert.render(
       input: input,
       values: Float64List(0),
       moment: moment,
@@ -156,6 +156,7 @@ void main() {
       TileCoord(x: -1, y: 0),
       TileCoord(x: 0, y: 0),
     }, reason: 'the tiles it lies on');
+    expect(far, 0, reason: 'each pixel read its own');
     final drawn = fxPluginTilesPixels(input, made);
     for (var y = 0; y < side; y += 1) {
       for (var x = 0; x <= side; x += 1) {
@@ -167,6 +168,44 @@ void main() {
         );
       }
     }
+  });
+
+  test('since a run before it, it makes the tiles within its reach of what '
+      'changed alone, and says how far it read', () async {
+    final blur = opened(fxPluginFixture('blur'), _blurOf());
+    final input = spreadInput();
+    final radius = Float64List.fromList([2, 0, 0, 0]);
+    final whole = (await blur.render(
+      input: input,
+      values: radius,
+      moment: moment,
+    ))!;
+    expect(whole.far, 2, reason: 'its radius');
+
+    final since = (await blur.render(
+      input: input,
+      values: radius,
+      moment: moment,
+      since: (changed: (firstX: 0, lastX: 0, firstY: 0, lastY: 0), far: 2),
+    ))!;
+
+    expect(since.tiles.keys, {TileCoord(x: -1, y: 0), TileCoord(x: 0, y: 0)});
+    final far = (await blur.render(
+      input: input,
+      values: radius,
+      moment: moment,
+      since: (changed: (firstX: 5, lastX: 6, firstY: 0, lastY: 0), far: 300),
+    ))!;
+    expect(far.tiles, isEmpty, reason: 'nothing changed under its tiles');
+    expect(far.far, 300, reason: 'the far it was told');
+    final near = (await blur.render(
+      input: input,
+      values: radius,
+      moment: moment,
+      since: (changed: (firstX: 0, lastX: 0, firstY: 0, lastY: 0), far: 0),
+    ))!;
+    expect(near.tiles.keys, {TileCoord(x: 0, y: 0)}, reason: 'none round it');
+    expect(near.far, 2, reason: 'the more of the two runs');
   });
 
   test('every kind of parameter reaches it as the spec says its '
@@ -207,7 +246,7 @@ void main() {
         -1, 0, 0, 0, // layer
       ]),
       moment: moment,
-    ))!;
+    ))!.tiles;
     final drawn = fxPluginTilesPixels(input, made);
     // A word in two pixels, its low half then its high, each in red and
     // green.
@@ -275,7 +314,7 @@ void main() {
       input: input,
       values: Float64List.fromList([0, 0, 0, 0]),
       moment: moment,
-    ))!;
+    ))!.tiles;
     final drawn = fxPluginTilesPixels(input, made);
     List<int> at(int x, int y) =>
         drawn.sublist((y * side + x) * 4, (y * side + x) * 4 + 4);
@@ -299,7 +338,7 @@ void main() {
     // them was cut first.
     final blur = opened(fxPluginFixture('blur'), _blurOf());
     final endless = opened(fxPluginFixture('endless'), _blurOf());
-    Future<FxPluginTiles?> drawn(GpuFxPlugin plugin, int side) =>
+    Future<FxPluginMade?> drawn(GpuFxPlugin plugin, int side) =>
         plugin.render(
           input: clearInput(side, side),
           values: Float64List.fromList([2, 0, 0, 0]),
@@ -389,7 +428,7 @@ void main() {
       );
       invert.close();
       expect(invert.debugLetGo, isFalse, reason: 'not under the run');
-      final made = (await drawing)!;
+      final made = (await drawing)!.tiles;
       expect(invert.debugLetGo, isTrue, reason: 'once it has ended');
       expect(fxPluginTilesPixels(input, made).sublist(0, 4), inverted(0));
       expect(
@@ -416,7 +455,7 @@ void main() {
         input: input,
         values: Float64List(0),
         moment: moment,
-      ))!;
+      ))!.tiles;
       return fxPluginTilesPixels(input, made).sublist(0, 4);
     }
 
@@ -456,7 +495,7 @@ void main() {
         fxPluginFileOf(description, source: _spin),
         confirm: (_, {required replacing}) async => true,
       );
-      Future<FxPluginTiles?> drawn() => plugins.runnerFor(description)!.render(
+      Future<FxPluginMade?> drawn() => plugins.runnerFor(description)!.render(
         input: clearInput(1, 1),
         values: Float64List(0),
         moment: moment,

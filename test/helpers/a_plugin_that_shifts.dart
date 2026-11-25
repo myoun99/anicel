@@ -253,10 +253,11 @@ final class ShiftingFxPlugin implements FxPluginRunner {
       reachFails ? null : by ?? values[0].toInt();
 
   @override
-  Future<FxPluginTiles?> render({
+  Future<FxPluginMade?> render({
     required FxPluginInput input,
     required Float64List values,
     required FxPluginMoment moment,
+    FxPluginSince? since,
   }) async {
     renders += 1;
     final (left: _, top: _, :width, :height) = input.picture;
@@ -281,7 +282,7 @@ final class ShiftingFxPlugin implements FxPluginRunner {
         out.setRange(to, to + 4, pixels, from);
       }
     }
-    return fxPluginTilesOf(input, out);
+    return (tiles: fxPluginTilesOf(input, out), far: shift);
   }
 
   @override

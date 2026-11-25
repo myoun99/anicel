@@ -1233,10 +1233,9 @@ final GpuEngine _engine;
       return kept.grid;
     }
     final coords = tiles.keys;
-    final x0 = coords.map((coord) => coord.x).reduce(math.min);
-    final y0 = coords.map((coord) => coord.y).reduce(math.min);
-    final columns = coords.map((coord) => coord.x).reduce(math.max) - x0 + 1;
-    final rows = coords.map((coord) => coord.y).reduce(math.max) - y0 + 1;
+    final (firstX: x0, :lastX, firstY: y0, :lastY) = tileRangeOf(coords)!;
+    final columns = lastX - x0 + 1;
+    final rows = lastY - y0 + 1;
     final slots = _heldSlotsOf(hold, cel, tiles.values.toList());
     final grid = List<GpuTile?>.filled(columns * rows, null);
     for (final (at, coord) in coords.indexed) {
