@@ -9,6 +9,7 @@ import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/export_spec.dart' show ExportLayerFx;
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame.dart';
@@ -32,15 +33,18 @@ import 'package:anicel/src/ui/export/export_plan.dart';
 import '../../helpers/cels_parked_cold.dart';
 import '../../helpers/no_guides_laid.dart';
 
-/// 🗣️I-132-Q26 a (유저 2026-10-29): 「셀처럼 종이 그대로 읽는다」 — a cel goes
-/// out on its paper, its transform never moving it, and its camera lens
-/// blur reads its blur map's row the same way: where that row is drawn on
-/// its paper, whatever its transform does on screen.
+/// 🗣️I-132-Q26 a (유저 2026-10-29): 「셀처럼 종이 그대로 읽는다」 — a cel's
+/// camera lens blur reads its blur map's row as the cel lays its own rows:
+/// under 켬 — the one 레이어 FX a lens blur, no basic fx, is worn under —
+/// where its transform moves it, as the screen shows it (H87, 유저
+/// 2026-11-26: 「셀탭에서 변형fx가 안먹힌채로 용지가 적용되, 레이어
+/// fx켬인데도」). ↩️It read the row where it is drawn on its paper, as a cel
+/// was laid then.
 ///
 /// The map is black left of [seam] and white from it, its row moved
 /// [shift] to the right by its transform. With the focal distance at
-/// black, the cel comes out sharp left of the seam and blurred whole right
-/// of it — the seam where the map is drawn, not where the screen shows it.
+/// black, the cel comes out sharp left of where the map's seam lands and
+/// blurred whole right of it.
 void main() {
 
   const width = 64;
@@ -88,7 +92,11 @@ void main() {
   /// or, [apart], its row of the cel's PSD — where it wears what [scene]
   /// names: nothing (`sharp`), a lens blur of radius 4 with no map
   /// (`uniform`), or one whose map is the moved depth row (`mapped`).
-  Future<Uint8List> drawn(String scene, {required bool apart}) async {
+  Future<Uint8List> drawn(
+    String scene, {
+    required bool apart,
+    required ExportLayerFx fx,
+  }) async {
     final lens = LayerEffect.defaults(
       id: const EffectId('lens'),
       kind: EffectKind.cameraLensBlur,
@@ -143,6 +151,7 @@ void main() {
     });
     final renderer = ExportFrameRenderer(
       session: s,
+      layerFx: fx,
       ground: const ui.Color(0x00000000),
     );
     addTearDown(renderer.dispose);
@@ -174,22 +183,25 @@ void main() {
     return data!.buffer.asUint8List();
   }
 
+  const fx = ExportLayerFx.on;
+  final lands = seam + shift.round();
   for (final apart in [false, true]) {
     testWidgets('🎯${apart ? 'its row of a PSD' : 'a cel'} is sharp where the '
-        'map is drawn black and blurred whole where it is drawn white', (
+        'map lands black and blurred whole where it lands white — where its '
+        'transform moves it', (
       tester,
     ) async {
       await tester.runAsync(() async {
-        final sharp = await drawn('sharp', apart: apart);
-        final uniform = await drawn('uniform', apart: apart);
-        final mapped = await drawn('mapped', apart: apart);
+        final sharp = await drawn('sharp', apart: apart, fx: fx);
+        final uniform = await drawn('uniform', apart: apart, fx: fx);
+        final mapped = await drawn('mapped', apart: apart, fx: fx);
         var unlikeLeft = 0;
         var unlikeRight = 0;
         final off = <String>[];
         for (var y = 0; y < height; y += 1) {
           for (var x = 0; x < width; x += 1) {
             final at = (y * width + x) * 4;
-            final want = x < seam ? sharp : uniform;
+            final want = x < lands ? sharp : uniform;
             for (var c = 0; c < 4; c += 1) {
               if (sharp[at + c] != uniform[at + c]) {
                 x < seam ? unlikeLeft++ : unlikeRight++;

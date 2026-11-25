@@ -1,7 +1,7 @@
 // 🗣️F-578 ⑨ (유저 2026-11-10): 「물론 참조fx같은거 생각해서 어태치에도
 // 참조fx에서 옮긴거 적용되게」 — a cel lays an attach row where its base's
-// reference fx moves the base, as the screen does (I-65-Q7: a cel goes out
-// on its paper, moved by reference fx alone).
+// reference fx moves the base, as the screen does (I-65-Q7 · H87: a cel's
+// row lands where its fx as the tab's 레이어 FX keeps it moves it).
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -20,11 +20,12 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/media_reference.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
-import 'package:anicel/src/models/transform_pose.dart';
+import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/export/export_cel_group_plan.dart';
@@ -51,8 +52,9 @@ void main() {
 
   /// A 용지 its reference fx stands 3 to the right of where it was laid,
   /// with a sheet attached to it — each holding one grey pixel of its own:
-  /// the paper's at (5, 5), the sheet's at (10, 10).
-  EditorSessionManager sessionOf() {
+  /// the paper's at (5, 5), the sheet's at (10, 10) — and its transform
+  /// moving it [nudge] further right.
+  EditorSessionManager sessionOf({double nudge = 0}) {
     final paper = Layer(
       id: const LayerId('paper'),
       name: 'A',
@@ -64,6 +66,14 @@ void main() {
         pose: TransformPose(center: CanvasPoint(x: 19, y: 16)),
         pictureSize: canvas,
       ),
+      transformTrack: nudge == 0
+          ? null
+          : TransformTrack.empty().copyWith(
+              position: PropertyTrack<CanvasPoint>().withKey(
+                0,
+                CanvasPoint(x: 16 + nudge, y: 16),
+              ),
+            ),
     );
     final sheet = Layer(
       id: const LayerId('sheet'),
@@ -185,6 +195,36 @@ void main() {
       for (final (fx, ink) in [
         (ExportLayerFx.on, moved),
         (ExportLayerFx.basic, moved),
+        (ExportLayerFx.off, [(5, 5), (10, 10)]),
+      ]) {
+        expect(
+          inkOf(await celOf(session, fx), onWhite: false),
+          ink,
+          reason: '$fx',
+        );
+      }
+    });
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('🚨H87: under 켬 a cel lays its rows where their transform '
+      'moves them too, as the screen does — under 기본만 켬 by the reference '
+      'fx alone, and under 끔 as drawn', (tester) async {
+    // 🗣️the-cel-tab-export-lays-the-paper-without-the-transform-fx (유저
+    // 2026-11-26): 「셀탭에서 변형fx가 안먹힌채로 용지가 적용되, 레이어
+    // fx켬인데도」 — on I-65-Q7 「트랜스폼은 기본만켬에서 빠진다」.
+    await tester.runAsync(() async {
+      final session = sessionOf(nudge: 4);
+      const shown = [(12, 5), (17, 10)];
+
+      expect(
+        inkOf(await frameOf(session)),
+        shown,
+        reason: 'the screen: the transform 4 more, the sheet with its base',
+      );
+      for (final (fx, ink) in [
+        (ExportLayerFx.on, shown),
+        (ExportLayerFx.basic, [(8, 5), (13, 10)]),
         (ExportLayerFx.off, [(5, 5), (10, 10)]),
       ]) {
         expect(

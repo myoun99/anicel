@@ -948,16 +948,6 @@ LayerPlacement? layerReferenceSpaceAt({
 Layer _fxCarrierOf(Cut cut, Layer layer) =>
     fxCarrierOf(layer, cut.layers) ?? layer;
 
-/// The move inside [layer]'s own space at [frameIndex], before its pose —
-/// the `within` of [placementUnderFolders] — read in [cut] as
-/// [layerPlacementAt] reads it. For a route that lays a row's pixels with
-/// no pose of its own (a cel on its paper).
-LayerPlacement? layerMoveWithinAt({
-  required Cut cut,
-  required Layer layer,
-  required int frameIndex,
-}) => _movedWithin(_fxCarrierOf(cut, layer), frameIndex);
-
 /// The move inside a row's own space at [frameIndex], before its pose:
 /// where the reference fx of the row whose fx it wears ([carrier],
 /// [fxCarrierOf]) stands its pixels ([referenceMoveAt]) — a reference fx
