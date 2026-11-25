@@ -50,7 +50,7 @@ void main() {
           r'!impeller_context_\) \{\s*return false;\s*\}\s*'
           r'auto context = impeller_context_->GetContext\(\);\s*'
           r'return context && context->GetBackendType\(\) ==\s*'
-          r'impeller::Context::BackendType::kOpenGLES;',
+          'impeller::Context::BackendType::kOpenGLES;',
         ),
       ),
       reason: 'Vulkan draws with no pbuffer; Windows has no producer',
