@@ -723,13 +723,14 @@ class _LaneGraphPictureState extends State<LaneGraphPicture> {
   _LaneGraphPicks get _picks => _LaneGraphPicks(widget);
 
   /// The handle a press at [position] takes — a key's, then the box's
-  /// ([_takesPressAt]'s order) — named as the painter names it.
+  /// where its anchor point does not take it ([_pick]'s order) — named as
+  /// the painter names it.
   Object? _handleUnderHandAt(Offset position) {
     final size = context.size!;
     if (_painter.handleAt(position, size) case final handle?) {
       return laneGraphHandleName(handle);
     }
-    return widget.lanes == null
+    return widget.lanes == null || _pivotTakenAt(position) != null
         ? null
         : _painter.pickedIn(size).handleAt(position);
   }
@@ -928,12 +929,17 @@ class _LaneGraphPictureState extends State<LaneGraphPicture> {
     if (lanes == null || _painter.handleAt(position, size) != null) {
       return;
     }
-    if (_painter.pickedIn(size).handleAt(position) case final handle?) {
-      setState(() => _keyInHand = _boxTaken(handle, position, size));
-      return;
-    }
+    // ⚠️THE ANCHOR POINT IS ON TOP, SO IT IS GRABBED FIRST — as the
+    // canvas's cross is (`boxPressAt`): it is drawn over the box's
+    // handles, and a handle is taken in 16px round it (H79), which reaches
+    // an anchor point a key's half cell off the edge. ↩️The handles were
+    // asked first, when each was taken on its 9px alone.
     if (_pivotTakenAt(position) case final pivot?) {
       _pivotGrab = pivot - position;
+      return;
+    }
+    if (_painter.pickedIn(size).handleAt(position) case final handle?) {
+      setState(() => _keyInHand = _boxTaken(handle, position, size));
       return;
     }
     final key = _keyTakenAt(position);

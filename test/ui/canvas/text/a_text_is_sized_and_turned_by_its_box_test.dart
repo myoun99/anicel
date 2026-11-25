@@ -581,9 +581,11 @@ void main() {
       );
       final layer = tester.renderObject<RenderBox>(textChrome());
       final away = layer.localToGlobal(corner + const Offset(-60, -60));
+      // The mouse the clicks above left over the canvas, moved on: every
+      // test mouse is the one device, and a second added beside it is the
+      // tracker's assertion.
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-      await mouse.addPointer(location: away);
-      addTearDown(mouse.removePointer);
+      await mouse.moveTo(away);
       await tester.pump();
       expect(layer, isNot(grown), reason: 'at rest');
       await mouse.moveTo(layer.localToGlobal(corner + const Offset(-6, -6)));
