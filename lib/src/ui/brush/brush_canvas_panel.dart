@@ -3229,12 +3229,17 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// asks nothing.
   bool Function() _toldOnceAsked(CanvasSelectionRegion area) {
     var told = false;
-    Future<void>? asked;
+    var asked = false;
     return () {
-      asked ??= (widget.shapeAreaAskedAhead ?? _askedAhead)(area).then(
-        (_) => told = true,
-        onError: (Object _) => told = true,
-      );
+      if (!asked) {
+        asked = true;
+        unawaited(
+          (widget.shapeAreaAskedAhead ?? _askedAhead)(area).then(
+            (_) => told = true,
+            onError: (Object _) => told = true,
+          ),
+        );
+      }
       return told;
     };
   }
