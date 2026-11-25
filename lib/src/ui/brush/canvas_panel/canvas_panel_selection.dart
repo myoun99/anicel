@@ -519,17 +519,7 @@ class _CanvasPanelSelection {
       region: region,
       placement: under.placement,
     );
-    // The tiles' road only on a mask read here already: a turn of a box
-    // at rest waits for no GPU (b7aba1ce1), and reading the mask would.
-    final whole =
-        inArtwork == null || !selectionMaskIsHere(inArtwork, surface, options)
-        ? null
-        : liftTakingWholeTiles(
-            region: inArtwork,
-            surface: surface,
-            liftId: liftId,
-            options: options,
-          );
+    final whole = _wholeTilesAhead(inArtwork, surface, liftId);
     _CutAhead? ahead;
     var unput = false;
     final _Cut? cut;
@@ -588,6 +578,29 @@ class _CanvasPanelSelection {
     }
     await _ahead.aTurn();
     return _floatAheadOf(run, cut, under, ahead);
+  }
+
+  /// What [_cutOneAhead] cuts of [surface] by its tiles
+  /// ([liftTakingWholeTiles]) — null where it is the told doors' to cut.
+  ///
+  /// The tiles' road only on a mask read here already: a turn of a box at
+  /// rest waits for no GPU (b7aba1ce1), and reading the mask would.
+  TilesTakenWhole? _wholeTilesAhead(
+    CanvasSelectionRegion? inArtwork,
+    BitmapSurface surface,
+    String liftId,
+  ) {
+    final options = _maskOptions;
+    if (inArtwork == null ||
+        !selectionMaskIsHere(inArtwork, surface, options)) {
+      return null;
+    }
+    return liftTakingWholeTiles(
+      region: inArtwork,
+      surface: surface,
+      liftId: liftId,
+      options: options,
+    );
   }
 
   /// [cut]'s float laid ahead of the press into [ahead], as

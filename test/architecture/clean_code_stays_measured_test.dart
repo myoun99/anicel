@@ -1674,7 +1674,10 @@ void main() {
   /// and no other body. ⛔Not split to fit: the told doors' hole asks to be
   /// forgotten through the very entry the cut is kept in, a closure over a
   /// variable the method sets after them — a seam would hand that entry
-  /// across, and the two roads end in the one keeping.
+  /// across, and the two roads end in the one keeping. The tiles' road's
+  /// choice was taken out (`_wholeTilesAhead`, 관제 2026-11-25 18:2x: 「떼어
+  /// 보고 나아지면 하나 도로 내려라」), 79 → 70: it reads better, and what
+  /// is left over sixty is the told doors' own.
   const longBodies = 394;
   /// ⚠️52 → 53 on 2026-09-09, and the offender is named because the rule
   /// above says a session that pushes one up reads what it added.
@@ -2157,7 +2160,7 @@ void main() {
   /// dropped, parking or let go are its own fields, read beside them.
   ///
   /// ⚠️88 → 89 on 2026-11-25, ONE name: `_CanvasPanelSelection` crossed
-  /// (579 → 650) when a lift whose outline takes a cel's inked tiles whole
+  /// (579 → 663) when a lift whose outline takes a cel's inked tiles whole
   /// came to cut it by those tiles (card opening-a-transform-box-holds-the-
   /// ui-over-half-a-second, 관제 2026-11-25: 「법은 타일 단위로 … 모든 선택에
   /// 같은 코드」) — `_cutOfWholeTiles` beside `_cut`, which the press and
