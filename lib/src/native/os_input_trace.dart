@@ -1,0 +1,106 @@
+import 'package:flutter/services.dart';
+
+/// What the OS handed the app's window, as the OS said it — ahead of
+/// Flutter's engine (H85).
+///
+/// 🗣️H85 (유저 2026-11-25, Galaxy Tab: 「S펜으로 호버만 하는데 가끔 클릭이
+/// 들어가」 — the input inspector reads it as a `stylus down`): the engine
+/// makes a down of an Android ACTION_DOWN alone and nothing in the app makes
+/// one, so the question is what the OS sent. 관제 2026-11-25: the line's
+/// place is every platform's — the runner that speaks fills it (Android's,
+/// `OsInput.kt`), the others keep it saying `-` — and the keys go beside it
+/// (a lift of F the app never heard).
+///
+/// The runner is told on [channel] whether to speak (`watch`, true or
+/// false) — and says each event back on it (`heard`). ⛔Not an event
+/// channel: where no runner speaks, its `listen` is reported as an error
+/// each time the inspector opens; an unanswered `watch` is caught here.
+///
+/// Each `heard` message: `stream` (`pen` or `key`), the
+/// event's `action` as the OS names it, its `t` in milliseconds on the
+/// clock the engine stamps that platform's events by, and the rest as the
+/// OS gives them — a pen's `tool`, `pressure` and the device's `least` and
+/// `most` of it, `buttons`, `flags`, `source`, `x`, `y`; a key's `key`,
+/// `repeat`, `scan`, `flags`, `meta`, `device`, `source`.
+abstract final class OsInputTrace {
+  static const MethodChannel channel = MethodChannel('anicel/os_input');
+
+  /// Listens while [on], handing [heard] each event the OS said. A
+  /// platform whose runner does not speak leaves `watch` unanswered — its
+  /// absence, not a fault.
+  static Future<void> listen({
+    required bool on,
+    required void Function(OsInputEvent event) heard,
+  }) async {
+    channel.setMethodCallHandler(
+      on
+          ? (call) async {
+              if (call.method == 'heard') {
+                if (osInputEventOf(call.arguments) case final event?) {
+                  heard(event);
+                }
+              }
+            }
+          : null,
+    );
+    try {
+      await channel.invokeMethod<void>('watch', on);
+    } on MissingPluginException {
+      return;
+    }
+  }
+}
+
+/// One event the OS said: which stream, the slot it keeps — one for each
+/// tool or key and action, the latest of it — and its line.
+typedef OsInputEvent = ({String stream, String slot, String line});
+
+extension on Map<Object?, Object?> {
+  String hex(String name) => switch (this[name]) {
+    final int value => '0x${value.toRadixString(16)}',
+    _ => '-',
+  };
+
+  String said(String name) => '${this[name] ?? '-'}';
+}
+
+/// [message] as an event — null for what is not one.
+OsInputEvent? osInputEventOf(Object? message) {
+  if (message is! Map) {
+    return null;
+  }
+  final at = '@${message.said('t')}';
+  switch (message['stream']) {
+    case 'pen':
+      final who = '${message.said('tool')} ${message.said('action')}';
+      final pressure = message['pressure'];
+      final p = pressure is num ? pressure.toStringAsFixed(2) : '-';
+      return (
+        stream: 'pen',
+        slot: 'pen $who',
+        line:
+            'os pen $at $who p=$p'
+            ' [${message.said('least')}–${message.said('most')}]'
+            ' btn=${message.hex('buttons')}'
+            ' flags=${message.hex('flags')}'
+            ' src=${message.hex('source')}'
+            ' (${_whole(message['x'])},${_whole(message['y'])})',
+      );
+    case 'key':
+      final who = '${message.said('key')} ${message.said('action')}';
+      return (
+        stream: 'key',
+        slot: 'key $who',
+        line:
+            'os key $at $who rep=${message.said('repeat')}'
+            ' scan=${message.said('scan')}'
+            ' flags=${message.hex('flags')}'
+            ' meta=${message.hex('meta')}'
+            ' dev=${message.said('device')}'
+            ' src=${message.hex('source')}',
+      );
+  }
+  return null;
+}
+
+String _whole(Object? value) => value is num ? '${value.round()}' : '-';

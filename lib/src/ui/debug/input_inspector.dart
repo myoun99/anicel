@@ -1,9 +1,12 @@
+import 'dart:async' show unawaited;
+
 import '../widgets/app_icon_button.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/services.dart';
 
+import '../../native/os_input_trace.dart';
 import '../../native/qa_pen_points.dart';
 import '../../native/qa_tablet_bridge.dart' show QaPenRawState, QaTabletPacket;
 import '../../services/input/modifier_keys.dart';
@@ -37,7 +40,8 @@ abstract final class InputInspector {
   /// one-debug-window-shows-everything Q2), the same notifier, so the two
   /// cannot disagree. Tests flip it and MUST tearDown-reset via [reset].
   static final ValueNotifier<bool> visible = MeasurementMode.debugWindow
-    ..addListener(_watchKeys);
+    ..addListener(_watchKeys)
+    ..addListener(_watchTheOs);
 
   /// 🗣️F-241 (유저 2026-09-29): 「컨트롤 좌우 화살표 … 됏다가 안됏다가
   /// 이상함」 — a key that sometimes does nothing, and not on the X-sheet
@@ -62,6 +66,15 @@ abstract final class InputInspector {
       KeyTrace.sink = note;
     }
   }
+
+  /// H85: the OS's own word on each pen event and key, heard while shown
+  /// ([os]).
+  static void _watchTheOs() => unawaited(
+    OsInputTrace.listen(
+      on: visible.value,
+      heard: (event) => _put(os, event.slot, event),
+    ),
+  );
 
   static bool _noteKey(KeyEvent event) {
     if (event is! KeyUpEvent) {
@@ -92,6 +105,17 @@ abstract final class InputInspector {
   /// out of sight, and every row moved up at every event.
   static final Map<String, InputInspectorSample> events =
       <String, InputInspectorSample>{};
+
+  /// What the OS said of each pen event and key ([OsInputTrace]) — ONE
+  /// SLOT EACH, by [events]' law and its code ([_put]): one for each tool
+  /// or key and action, its latest, each stamped with the OS's time, which
+  /// the events' `@` and the `key` line's are on.
+  ///
+  /// 🗣️H85 (유저 2026-11-25, Galaxy Tab: 「S펜으로 호버만 하는데 가끔 클릭이
+  /// 들어가」): beside a `stylus down` it says whether Android sent an
+  /// ACTION_DOWN, and after what — and beside the `key` line whether it
+  /// sent F's lift.
+  static final Map<String, OsInputEvent> os = <String, OsInputEvent>{};
 
   /// The highest RAW pressure seen since the last [clear] — the quickest
   /// "is pressure alive at all" check.
@@ -271,6 +295,7 @@ abstract final class InputInspector {
   /// Clears the events + peak + counters/notes (the card's ⟲).
   static void clear() {
     events.clear();
+    os.clear();
     peakPressure = 0;
     touchDownCount = 0;
     arrivals = 0;
@@ -301,6 +326,7 @@ class InputInspectorSample {
     required this.buttons,
     required this.pointer,
     required this.position,
+    required this.at,
   });
 
   factory InputInspectorSample.of(PointerEvent event, String phase) =>
@@ -315,6 +341,7 @@ class InputInspectorSample {
         buttons: event.buttons,
         pointer: event.pointer,
         position: event.position,
+        at: event.timeStamp,
       );
 
   final String phase;
@@ -327,6 +354,11 @@ class InputInspectorSample {
   final int buttons;
   final int pointer;
   final Offset position;
+
+  /// The event's time — the OS's, on the clock the engine stamps that
+  /// platform's events by: what pairs it with what the OS said of it
+  /// ([InputInspector.os]).
+  final Duration at;
 
   String describe() {
     final buffer = StringBuffer()
@@ -349,7 +381,8 @@ class InputInspectorSample {
     }
     buffer
       ..write(' #$pointer ')
-      ..write('(${position.dx.round()},${position.dy.round()})');
+      ..write('(${position.dx.round()},${position.dy.round()})')
+      ..write(' @${at.inMilliseconds}');
     return buffer.toString();
   }
 }
@@ -677,6 +710,10 @@ class InputInspectorPanel extends StatelessWidget {
         key: 'input-inspector-event-$key',
         ink: (colorScheme) => _kindColor(colorScheme, sample.kind),
       ),
+    // H85: each stream's place is kept, on every platform, saying `-` while
+    // its runner says nothing — and on one that has none, always.
+    for (final stream in const ['pen', 'key'])
+      ..._osSaid(stream),
     for (final line in InputInspector.notes.values)
       (
         text: line,
@@ -684,6 +721,29 @@ class InputInspectorPanel extends StatelessWidget {
         ink: (colorScheme) => colorScheme.onSurfaceVariant,
       ),
   ];
+
+  /// What the OS said on [stream] ([InputInspector.os]), a line a slot —
+  /// or its place, `-`, while it said nothing.
+  static List<_Said> _osSaid(String stream) {
+    final said = [
+      for (final MapEntry(:key, value: event) in InputInspector.os.entries)
+        if (event.stream == stream)
+          (
+            text: event.line,
+            key: 'input-inspector-os-$key',
+            ink: (_) => _inspectorSecondInk,
+          ),
+    ];
+    return said.isNotEmpty
+        ? said
+        : [
+            (
+              text: 'os $stream -',
+              key: 'input-inspector-os-$stream',
+              ink: (colorScheme) => colorScheme.onSurfaceVariant,
+            ),
+          ];
+  }
 
   /// What the panel writes, as text, in its order — the title, the
   /// readouts, the strip, and what comes and goes: what the debug window's

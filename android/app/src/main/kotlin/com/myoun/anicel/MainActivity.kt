@@ -16,6 +16,7 @@ import android.provider.OpenableColumns
 import android.provider.Settings
 import android.system.ErrnoException
 import android.system.Os
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
@@ -259,6 +260,7 @@ class MainActivity : FlutterActivity() {
             }
         }
         wearPictureCursors(flutterEngine)
+        OsInput.wire(flutterEngine)
     }
 
     // The battery as DeviceBattery.readingOf reads it - "percent", and
@@ -301,6 +303,7 @@ class MainActivity : FlutterActivity() {
     // test finds nothing there and exits every region the pen was over,
     // exactly as a real leave would.
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        OsInput.pen(ev)
         val handled = super.dispatchGenericMotionEvent(ev)
         if (ev.actionMasked == MotionEvent.ACTION_HOVER_EXIT &&
             ev.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS
@@ -315,6 +318,18 @@ class MainActivity : FlutterActivity() {
             }
         }
         return handled
+    }
+
+    // H85: every touch and key the window is handed, as Android said it,
+    // for the input inspector's OS lines (OsInput) - and on, untouched.
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        OsInput.pen(ev)
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        OsInput.key(event)
+        return super.dispatchKeyEvent(event)
     }
 
     // PICK-2: the path grant. The Result waits here the same way the mic
