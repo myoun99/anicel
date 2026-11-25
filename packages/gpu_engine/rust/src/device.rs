@@ -1315,14 +1315,6 @@ impl Engine {
     }
 }
 
-/// A wait for the GPU counted on the thread that asks ([`WAITED_HERE`]),
-/// made other than by [`Engine::wait_within`]: a caller standing till a
-/// verb told is told (`kernels::flood::waited`) waits for the GPU as a
-/// body's read does.
-pub(crate) fn counts_a_wait_here() {
-    WAITED_HERE.with(|waited| waited.set(waited.get() + 1));
-}
-
 thread_local! {
     /// How many waits for the GPU this thread has made
     /// ([`gpu_engine_waits_here`]).

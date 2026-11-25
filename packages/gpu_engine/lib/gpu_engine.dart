@@ -5055,60 +5055,13 @@ final class GpuFloods {
   /// The fill a press at ([x], [y]) of [picture]'s space makes: what it
   /// reaches through pixels within [tolerance] of the one pressed —
   /// closing gaps of [gap] pixels where that is not 0 —, grown [expand]
-  /// pixels and softened past its outline where [antiAlias]. Refused where
-  /// the press is off the picture's box. Waits for the GPU.
-  GpuFilled fill(
-    GpuFloodPicture picture,
-    int x,
-    int y, {
-    required int tolerance,
-    required int gap,
-    required int expand,
-    required bool antiAlias,
-  }) => using((arena) {
-    final covers = arena<Int32>(4);
-    final filled = rust.floodRun(
-      _floods,
-      _engine._engine,
-      _engine._its(picture)._picture,
-      x,
-      y,
-      tolerance,
-      gap,
-      expand,
-      antiAlias,
-      covers,
-    );
-    if (filled == nullptr) {
-      throw GpuRefused(_lastError());
-    }
-    try {
-      final [left, top, width, height] = covers.asTypedList(4);
-      final count = width * height;
-      final bytes = arena<Uint8>(_held(count));
-      // ⚠️No test reaches the throw: a read fails only where the device
-      // does.
-      if (!rust.floodFilledRead(_engine._engine, filled, bytes, count)) {
-        throw GpuRefused(_lastError());
-      }
-      return (
-        left: left,
-        top: top,
-        width: width,
-        height: height,
-        mask: Uint8List.fromList(bytes.asTypedList(count)),
-      );
-    } finally {
-      rust.floodFilledFree(filled);
-    }
-  }, malloc);
-
-  /// [fill] with no wait: the press flooded, finished and read on the
-  /// engine's thread, which waits for the GPU between none of the flood's
-  /// rounds, and its fill told once its mask is read
+  /// pixels and softened past its outline where [antiAlias]. Flooded,
+  /// finished and read on the engine's thread, which waits for the GPU
+  /// between none of the flood's rounds, and told once its mask is read
   /// (rust/src/kernels/flood/abi.rs, `gpu_engine_flood_fill_unwaited`).
-  /// Fails as [GpuRefused] where the press is refused. ⚠️[picture] is let
-  /// go of only once it is told.
+  /// Fails as [GpuRefused] where the press is refused — off the picture's
+  /// box among them. ⚠️[picture] is let go of only once it is told.
+  /// ↩️`fill` waited for the GPU till 2026-11-25.
   Future<GpuFilled> filled(
     GpuFloodPicture picture,
     int x,

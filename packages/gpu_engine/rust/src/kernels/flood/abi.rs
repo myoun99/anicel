@@ -18,34 +18,17 @@ use crate::fail;
 use crate::kernels::dab::abi::told_body;
 use crate::kernels::composite::Composite;
 use crate::kernels::composite::abi::Planned;
-use crate::kernels::mask::{MaskBox, MaskPasses};
+use crate::kernels::mask::MaskPasses;
 use crate::kernels::pool::Pool;
-use crate::kernels::shared::Counted;
 
 use super::picture::Shown;
-use super::{Finished, Flood, Flooded, Then, counted, flood_bytes, read_back, waited};
+use super::{Finished, Flood, Flooded, Then, flood_bytes, read_back};
 
 /// The flood's passes and the mask's it finishes by, compiled together:
 /// what the app compiles once, off its isolate.
 pub struct Floods {
     flood: Flood,
     masks: MaskPasses,
-}
-
-/// A fill finished: its mask, bytes over `size` (mask.wgsl's layout).
-pub struct Filled {
-    pub(crate) mask: wgpu::Buffer,
-    pub(crate) size: MaskBox,
-    _counted: Counted,
-}
-
-impl Filled {
-    /// `mask`, bytes over `size`, counted among the fill's for as long as
-    /// the app has it.
-    pub(crate) fn new(mask: wgpu::Buffer, size: MaskBox) -> Filled {
-        let _counted = counted(&mask);
-        Filled { mask, size, _counted }
-    }
 }
 
 /// The fill's kernels, compiled.
@@ -185,82 +168,32 @@ fn finished_then(
     }
 }
 
-/// The fill a press at (`x`, `y`) of `picture`'s space makes: what it
-/// reaches through pixels within `tolerance` of the one pressed — closing
-/// gaps of `gap` pixels where that is not 0 —, grown `expand` pixels and
-/// softened past its outline where `anti_alias`. Puts the box its mask
-/// covers in `covers` — [left, top, width, height], `picture`'s space —
-/// and waits till the flood is told ([`waited`]). Null on failure — a
-/// press off the picture's box among them —; see the last error.
-///
-/// ⏳Till the app asks [`gpu_engine_flood_fill_unwaited`] (card
-/// the-ui-isolate-still-waits-for-the-gpu-in-places W3).
-///
-/// # Safety
-/// Every pointer is live, the kernels and the picture were made on
-/// `engine`; `covers` holds four words. Called on no thread of the
-/// engine's.
-#[unsafe(no_mangle)]
-#[allow(clippy::too_many_arguments)]
-pub unsafe extern "C" fn gpu_engine_flood_run(
-    floods: *const Floods,
-    engine: *const Engine,
-    picture: *const Shown,
-    x: i32,
-    y: i32,
-    tolerance: u32,
-    gap: u32,
-    expand: u32,
-    anti_alias: bool,
-    covers: *mut i32,
-) -> *mut Filled {
-    // SAFETY: see the function's contract.
-    let (engine, shown) = unsafe { (&*engine, &*picture) };
-    let knobs = Knobs { tolerance, gap, expand, anti_alias };
-    let asked = Sent((floods, picture));
-    let finished = waited(engine, move |engine, then| {
-        let (floods, picture) = asked.taken();
-        // SAFETY: live till this door returns, which waits for `then`.
-        let (floods, shown) = unsafe { (&*floods, &*picture) };
-        finished_then(floods, engine, shown, (x, y), knobs, then);
-    });
-    let Some(finished) = finished else {
-        return std::ptr::null_mut();
-    };
-    let ((left, top), size) = {
-        let mask = shown.on_canvas(&finished);
-        (mask.at, mask.size)
-    };
-    let MaskBox { width, height } = size;
-    // SAFETY: see the function's contract.
-    unsafe { *covers.cast::<[i32; 4]>() = [left, top, width as i32, height as i32] };
-    let filled = Filled::new(finished.mask, size);
-    engine.on_thread(|| engine.hands(filled))
-}
-
 /// A fill read back, holding nothing of a device ([`hands_bytes`]): the
 /// box its mask covers — [left, top, width, height], the picture's space —
 /// and the mask's bytes, a byte a pixel, row after row: the app's
 /// `FloodFillRegion` as it is.
 pub struct FloodRead {
-    covers: [i32; 4],
-    bytes: Vec<u8>,
+    pub(crate) covers: [i32; 4],
+    pub(crate) bytes: Vec<u8>,
 }
 
-/// [`gpu_engine_flood_run`] and [`gpu_engine_flood_filled_read`] with no
-/// wait for their caller: the fill a press at (`x`, `y`) of `picture`'s
-/// space makes, flooded, finished and read on the engine's thread — which
-/// waits for the GPU between none of the flood's rounds
-/// (`Flood::region_then`) — and `told` called with `number` from a thread
-/// of the engine's once its mask is read, `out` written first: the fill
-/// read ([`gpu_engine_flood_read`]), its caller's to free, or null and
-/// `told` false where it failed — a press off the picture's box among
-/// them.
+/// The fill a press at (`x`, `y`) of `picture`'s space makes: what it
+/// reaches through pixels within `tolerance` of the one pressed — closing
+/// gaps of `gap` pixels where that is not 0 —, grown `expand` pixels and
+/// softened past its outline where `anti_alias`; flooded, finished and
+/// read on the engine's thread — which waits for the GPU between none of
+/// the flood's rounds (`Flood::region_then`) — with no wait for its
+/// caller, and `told` called with `number` from a thread of the engine's
+/// once its mask is read, `out` written first: the fill read
+/// ([`gpu_engine_flood_read`]), its caller's to free, or null and `told`
+/// false where it failed — a press off the picture's box among them.
 ///
 /// 🚨WHY UNWAITED (card the-ui-isolate-still-waits-for-the-gpu-in-places
 /// W3, 공통 2026-11-25): a press of the bucket stood on the UI's thread for
 /// every [`super::ROUNDS`] of its flood's rounds, for its box and for its
-/// mask — a wait for the GPU each.
+/// mask — a wait for the GPU each. ↩️Till 2026-11-25 it was flooded by
+/// `gpu_engine_flood_run`, which waited, and read by
+/// `gpu_engine_flood_filled_read`, which waited again.
 ///
 /// # Safety
 /// `floods`, `engine` and `picture` are live, made on `engine`, and let
@@ -344,39 +277,7 @@ pub unsafe extern "C" fn gpu_engine_flood_read_free(read: *mut FloodRead) {
     unsafe { let_go_bytes(read) };
 }
 
-/// Copies `filled`'s mask — a byte a pixel, row after row, the app's
-/// `Uint8List` as it is: as many as its box's width × height — into
-/// `bytes` once the GPU is done. False where `capacity` is not that many,
-/// or on failure; see the last error.
-///
-/// # Safety
-/// `engine` and `filled` are live and `bytes` holds `capacity`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_flood_filled_read(
-    engine: *const Engine,
-    filled: *const Filled,
-    bytes: *mut u8,
-    capacity: usize,
-) -> bool {
-    // SAFETY: see the function's contract.
-    let (engine, Filled { mask, size, .. }) = unsafe { (&*engine, &*filled) };
-    engine.on_thread(|| {
-        // SAFETY: `bytes` holds `capacity`.
-        let into = unsafe { std::slice::from_raw_parts_mut(bytes, capacity) };
-        size.read_into(engine, mask, into)
-    })
-}
-
-/// # Safety
-/// `filled` came from `gpu_engine_flood_run`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_flood_filled_free(filled: *mut Filled) {
-    // SAFETY: see the function's contract.
-    unsafe { let_go(filled) };
-}
-
-/// The bytes of every picture a fill reads and every fill finished, made
-/// and not yet freed.
+/// The bytes of every picture a fill reads, made and not yet freed.
 #[unsafe(no_mangle)]
 pub extern "C" fn gpu_engine_flood_bytes() -> u64 {
     flood_bytes()

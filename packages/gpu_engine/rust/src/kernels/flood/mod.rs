@@ -34,14 +34,17 @@ pub(crate) mod picture;
 mod tests;
 
 use std::sync::atomic::{AtomicU64, Ordering};
+#[cfg(test)]
 use std::sync::mpsc;
 
-use crate::device::{Engine, Sent, counts_a_wait_here};
+use crate::device::{Engine, Sent};
 use crate::kernels::composite::{TILE, TILE_BYTES};
 use crate::kernels::mask::{MaskBox, MaskPasses};
 use crate::kernels::shared::{Counted, Encoded, PREMULTIPLY_WGSL, encode, encode_on, fits};
 use crate::kernels::shared::{flat, pipeline, plane, range, whole, words_buffer};
-use crate::{fail, put_last_error, take_last_error};
+use crate::fail;
+#[cfg(test)]
+use crate::{put_last_error, take_last_error};
 
 /// The rounds encoded between two looks at whether one moved nothing.
 const ROUNDS: usize = 8;
@@ -50,14 +53,15 @@ const FLAG_STEP: u64 = 256;
 /// The widest gap a fill closes: 3 × it, its threshold, is a word.
 const MOST_GAP: u32 = u32::MAX / 3;
 
-/// The bytes of every picture a fill reads ([`picture::Shown`]) and every
-/// fill finished for the app ([`abi::Filled`]) that is alive, counted where
-/// each is made and dropped ([`counted`]). Each is one press's: what is
-/// still counted once the press is over was never freed
-/// ([`abi::gpu_engine_flood_bytes`]).
+/// The bytes of every picture a fill reads ([`picture::Shown`]) that is
+/// alive, counted where each is made and dropped ([`counted`]). Each is
+/// one press's: what is still counted once the press is over was never
+/// freed ([`abi::gpu_engine_flood_bytes`]). ↩️A fill finished for the app
+/// was counted too while the app was handed it on the GPU, till its mask
+/// came read back in the answer (2026-11-25, `abi::FloodRead`).
 static FLOOD_BYTES: AtomicU64 = AtomicU64::new(0);
 
-/// The bytes the fill's pictures and finished fills hold alive.
+/// The bytes the fill's pictures hold alive.
 pub(crate) fn flood_bytes() -> u64 {
     FLOOD_BYTES.load(Ordering::Relaxed)
 }
@@ -195,6 +199,7 @@ impl Flood {
 
     /// [`Self::region_then`], its caller waiting for what it tells
     /// ([`waited`]).
+    #[cfg(test)]
     pub(crate) fn region(
         &self,
         engine: &Engine,
@@ -210,6 +215,7 @@ impl Flood {
 
     /// [`Self::gap_closed_then`], its caller waiting for what it tells
     /// ([`waited`]).
+    #[cfg(test)]
     pub(crate) fn gap_closed(
         &self,
         engine: &Engine,
@@ -617,11 +623,9 @@ pub(crate) fn read_back(
 }
 
 /// What `ask` tells, its caller waiting for it: asked on the engine's
-/// thread, the caller — no thread of the engine's — standing till it is
-/// told, a failure's last error carried back to it. A wait for the GPU
-/// here, counted so (`gpu_engine_waits_here`). ⏳The fill's waited
-/// door waits so till the app asks unwaited (card
-/// the-ui-isolate-still-waits-for-the-gpu-in-places W3); the tests do.
+/// thread, the caller — a test's, no thread of the engine's — standing
+/// till it is told, a failure's last error carried back to it.
+#[cfg(test)]
 pub(crate) fn waited<T: Send + 'static>(
     engine: &Engine,
     ask: impl FnOnce(&Engine, Then<T>) + Send + 'static,
@@ -637,7 +641,6 @@ pub(crate) fn waited<T: Send + 'static>(
         ask(&engine, told);
         Some(())
     });
-    counts_a_wait_here();
     match answered.recv() {
         Ok(Ok(made)) => Some(made),
         Ok(Err(error)) => {

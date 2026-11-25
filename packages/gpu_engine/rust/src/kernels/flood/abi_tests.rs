@@ -158,31 +158,6 @@ fn pressed(picture: *const Shown, (x, y): (i32, i32), knobs: Knobs) -> Option<Re
     Some(Read { covers, bytes })
 }
 
-/// [`pressed`] through the door that waits for the GPU.
-fn pressed_waiting(picture: *const Shown, (x, y): (i32, i32), knobs: Knobs) -> Option<Read> {
-    let engine = composite_rig().engine;
-    let Knobs { tolerance, gap, expand, anti_alias } = knobs;
-    let mut covers = [-7; 4];
-    // SAFETY: every pointer is live, made on the engine; `covers` holds four.
-    let filled = unsafe {
-        let covers = covers.as_mut_ptr();
-        gpu_engine_flood_run(
-            floods(), engine, picture, x, y, tolerance, gap, expand, anti_alias, covers,
-        )
-    };
-    if filled.is_null() {
-        return None;
-    }
-    let mut bytes = vec![7; (covers[2] * covers[3]) as usize];
-    let (into, length) = (bytes.as_mut_ptr(), bytes.len());
-    // SAFETY: `filled` is live and `bytes` holds its length.
-    let read = unsafe { gpu_engine_flood_filled_read(engine, filled, into, length) };
-    assert!(read, "{}", last_error());
-    // SAFETY: `filled` came from the run.
-    unsafe { gpu_engine_flood_filled_free(filled) };
-    Some(Read { covers, bytes })
-}
-
 /// Lets go of what a test made through the ABI.
 fn done(pictures: &[*mut Shown], plan: *mut Planned) {
     // SAFETY: each came from its new, let go of once.
@@ -306,53 +281,20 @@ fn a_posed_picture_is_pressed_in_its_own_space() {
     done(&[posed], plan);
 }
 
-// The door that waits for the GPU fills what the one that waits for none
-// of it does, byte for byte, whatever the knobs: one flood answers both.
+// What cannot be filled is refused: a press off the picture's tiles and a
+// press on them past the box the picture was asked over are told refused,
+// and a picture of a box with no pixel is refused with why. ↩️The door
+// that waited for the GPU said why a press was refused too, and refused a
+// read into bytes that were not the mask's, till the fill was told
+// (2026-11-25): the told one is read into bytes of its own.
 #[test]
-fn a_fill_waited_for_is_the_fill_told() {
-    let (pool, plan) = drawn(ring(&[(20, 60)]));
-    let shown = picture(&pool, plan, CANVAS);
-    let all = Knobs { tolerance: 3, gap: 3, expand: 2, anti_alias: true };
-    for knobs in [Knobs::default(), Knobs { gap: 3, ..Knobs::default() }, all] {
-        let told = pressed(shown, (150, 30), knobs).expect("told");
-        let waited = pressed_waiting(shown, (150, 30), knobs).expect("waited");
-        assert_eq!(told.covers, waited.covers);
-        assert!(told.bytes == waited.bytes, "the bytes differ at {:?}", told.covers);
-    }
-    done(&[shown], plan);
-}
-
-// What cannot be filled is refused with why: a press off the picture's
-// tiles, a press on them past the box the picture was asked over, a
-// picture of a box with no pixel, and a read into bytes that are not the
-// mask's. The door that waits for none of it tells it refused them.
-#[test]
-fn what_cannot_be_filled_is_refused_with_why() {
+fn what_cannot_be_filled_is_refused() {
     let (pool, plan) = drawn(ring(&[]));
     let shown = picture(&pool, plan, [0, 0, 200, 128]);
     assert!(pressed(shown, (300, 10), Knobs::default()).is_none());
     assert!(pressed(shown, (220, 10), Knobs::default()).is_none());
-    assert!(pressed_waiting(shown, (300, 10), Knobs::default()).is_none());
-    assert!(last_error().contains("off the picture"), "{}", last_error());
-    assert!(pressed_waiting(shown, (220, 10), Knobs::default()).is_none());
-    assert!(last_error().contains("off the picture's"), "{}", last_error());
+    assert!(pressed(shown, (150, 30), Knobs::default()).is_some(), "LIVENESS");
     assert!(picture(&pool, plan, [5, 5, 5, 9]).is_null());
     assert!(last_error().contains("shows no pixel"), "{}", last_error());
-    let engine = composite_rig().engine;
-    let mut covers = [0; 4];
-    // SAFETY: every pointer is live, made on the engine; `covers` holds
-    // four words and `short` its length.
-    unsafe {
-        let run = |covers| {
-            gpu_engine_flood_run(floods(), engine, shown, 150, 30, 0, 0, 0, false, covers)
-        };
-        let filled = run(covers.as_mut_ptr());
-        assert!(!filled.is_null(), "{}", last_error());
-        let mut short = vec![7u8; 159 * 79 - 1];
-        assert!(!gpu_engine_flood_filled_read(engine, filled, short.as_mut_ptr(), short.len()));
-        assert!(last_error().contains("are not a mask"), "{}", last_error());
-        assert!(short.iter().all(|&byte| byte == 7));
-        gpu_engine_flood_filled_free(filled);
-    }
     done(&[shown], plan);
 }
