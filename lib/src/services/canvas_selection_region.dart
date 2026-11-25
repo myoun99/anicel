@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import '../core/point_bounds.dart';
 import '../models/canvas_point.dart';
 import '../models/dirty_region.dart';
@@ -823,7 +825,8 @@ class CanvasSelectionRegion {
   /// ⚠️Zero until something asks for the contours: a region nobody drew
   /// ants around holds only its steps.
   int get estimatedRetainedBytes =>
-      (_pixelContoursCache?.pointCount ?? 0) * _bytesPerContourPoint;
+      (_pixelContoursCache?.pointCount ?? 0) * _bytesPerContourPoint +
+      (_runsAhead?.words ?? 0) * Uint32List.bytesPerElement;
 
   /// A point's two ints as the walk keeps them, and its point and verb in
   /// the path laid from them. An estimate by construction — the budget
@@ -832,22 +835,72 @@ class CanvasSelectionRegion {
   static const int _bytesPerContourPoint = 8 + 8 + 1;
 
   PixelContours _walkPixelContours() {
-    final bounds = selectedBounds;
-    // The pixel box: every pixel whose CENTRE can be inside. A box smaller
-    // than that would clip the outline; a bigger one only costs rows.
-    final left = (bounds.left - 0.5).floor();
-    final top = (bounds.top - 0.5).floor();
-    final width = (bounds.right + 0.5).ceil() - left;
-    final height = (bounds.bottom + 0.5).ceil() - top;
-    if (width <= 0 || height <= 0) {
+    final box = _selectedPixelBox;
+    if (box == null) {
       return PixelContours.none;
     }
+    final (:left, :top, :width, :height) = box;
     return pixelRunContours(
       pixelRunsFor(left: left, top: top, width: width, height: height),
       left: left,
       top: top,
       width: width,
     );
+  }
+
+  /// Every pixel whose CENTRE can be inside — [selectedBounds] out to the
+  /// pixels its edges cross —, null where that is none: no pixel outside
+  /// it is selected. A box smaller than that would clip the outline; a
+  /// bigger one only costs rows.
+  ({int left, int top, int width, int height})? get _selectedPixelBox {
+    final bounds = selectedBounds;
+    final left = (bounds.left - 0.5).floor();
+    final top = (bounds.top - 0.5).floor();
+    final width = (bounds.right + 0.5).ceil() - left;
+    final height = (bounds.bottom + 0.5).ceil() - top;
+    if (width <= 0 || height <= 0) {
+      return null;
+    }
+    return (left: left, top: top, width: width, height: height);
+  }
+
+  /// The runs over [_selectedPixelBox], once told ([askRunsAhead]).
+  _RunsAhead? _runsAhead;
+
+  /// What [askRunsAhead] asked, done once it is told — or refused: it
+  /// asks once.
+  Future<void>? _runsAsked;
+
+  /// Test seam: [_runsAsked].
+  @visibleForTesting
+  Future<void>? get debugRunsTold => _runsAsked;
+
+  /// 🚨★ASKED AS IT STANDS, NOT WAITED FOR (card the-ui-isolate-still-waits-
+  /// for-the-gpu-in-places-Q3 = A, 관제 2026-11-25: -Q1's law — what a
+  /// reader will ask is told before it asks): this selection's runs over
+  /// every pixel it can select ([_selectedPixelBox]), told with no wait for
+  /// the GPU here (`EngineSelectionMasks.toldRuns`) and kept, so
+  /// [pixelRunsFor] answers from them — the ants ([pixelContours]), a
+  /// lift's mask and a clip's ([maskFor]), an area's pieces. ↩️Each of
+  /// them stood on the UI's thread for the GPU, the ants in a painter.
+  ///
+  /// Asked by a shape as it stands on the canvas (`liveShapeOf`); what is
+  /// asked before they are told is waited for, as it was — the frame the
+  /// shape stood in. Where the engine refuses them, each reader is answered
+  /// as it was, and refused as it was.
+  void askRunsAhead() {
+    if (_runsAsked != null) {
+      return;
+    }
+    final box = _selectedPixelBox;
+    _runsAsked = box == null
+        ? Future<void>.value()
+        : Future.sync(
+            () => EngineSelectionMasks.toldRuns(spelled, box: box),
+          ).then(
+            (rows) => _runsAhead = _RunsAhead(box, rows),
+            onError: (Object _) => null,
+          );
   }
 
   /// The hard coverage mask over the pixel box `[left, left+width) ×
@@ -891,15 +944,20 @@ class CanvasSelectionRegion {
   /// the same rule, its vertices rounded apart: the ants could stand a
   /// pixel off what a lift moved (board
   /// `a-selection-mask-is-built-on-the-cpu-at-every-move`, L2b).
+  ///
+  /// Read off the runs told ahead where they are ([askRunsAhead]) — none
+  /// is selected outside the box they were told over —, else asked here,
+  /// a wait for the GPU.
   List<List<int>> pixelRunsFor({
     required int left,
     required int top,
     required int width,
     required int height,
-  }) => EngineSelectionMasks.runs(
-    spelled,
-    box: (left: left, top: top, width: width, height: height),
-  );
+  }) {
+    final box = (left: left, top: top, width: width, height: height);
+    return _runsAhead?.within(box) ??
+        EngineSelectionMasks.runs(spelled, box: box);
+  }
 
   @override
   bool operator ==(Object other) {
@@ -922,6 +980,52 @@ class CanvasSelectionRegion {
 
   @override
   String toString() => 'CanvasSelectionRegion(${steps.join(' → ')})';
+}
+
+/// A selection's runs told over [box], a row each — its selected pixels'
+/// starts and ends in turn, columns from the box's left
+/// (`EngineSelectionMasks.toldRuns`).
+final class _RunsAhead {
+  _RunsAhead(this.box, this.rows);
+
+  final ({int left, int top, int width, int height}) box;
+  final List<Uint32List> rows;
+
+  /// How many words they hold.
+  int get words => rows.fold(0, (sum, row) => sum + row.length);
+
+  /// The runs over [within] — each row's runs cut at its sides, columns
+  /// from its left; none on a row outside [box].
+  List<List<int>> within(
+    ({int left, int top, int width, int height}) within,
+  ) {
+    final shift = box.left - within.left;
+    return [
+      for (var y = within.top; y < within.top + within.height; y += 1)
+        if (y < box.top || y >= box.top + box.height)
+          const <int>[]
+        else
+          _cut(rows[y - box.top], shift: shift, width: within.width),
+    ];
+  }
+
+  static List<int> _cut(
+    Uint32List runs, {
+    required int shift,
+    required int width,
+  }) {
+    final cut = <int>[];
+    for (var at = 0; at + 1 < runs.length; at += 2) {
+      final start = math.max(runs[at] + shift, 0);
+      final end = math.min(runs[at + 1] + shift, width);
+      if (start < end) {
+        cut
+          ..add(start)
+          ..add(end);
+      }
+    }
+    return cut;
+  }
 }
 
 /// [shape] as one closed even-odd path in [map]'s space.

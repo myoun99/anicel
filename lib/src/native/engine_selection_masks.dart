@@ -123,6 +123,21 @@ abstract final class EngineSelectionMasks {
     height: box.height,
   );
 
+  /// [runs] told once they are read, with no wait for the GPU here
+  /// (`GpuSelectionMasks.toldRuns`): what a selection asks ahead as it
+  /// stands (`CanvasSelectionRegion.askRunsAhead`).
+  static Future<List<Uint32List>> toldRuns(
+    ({Uint32List program, Float64List points}) spelled, {
+    required ({int left, int top, int width, int height}) box,
+  }) => kernels.toldRuns(
+    program: spelled.program,
+    points: spelled.points,
+    x: box.left,
+    y: box.top,
+    width: box.width,
+    height: box.height,
+  );
+
   /// The pixels of [bytes] — a byte each over [box], row after row — that
   /// the selection [by] takes any of, whole, and none elsewhere: cut on the
   /// engine (`GpuSelectionMasks.cut`) and read back for the CPU, what a
