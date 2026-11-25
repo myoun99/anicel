@@ -753,11 +753,13 @@ impl Engine {
             Ok((device, queue)) => {
                 platform::keep_shaders(&device);
                 let refusals = Refusals::default();
-                let thread = EngineThread::start()?.losing(&refusals);
+                let thread = EngineThread::start()?;
                 let polls = EngineThread::start()?;
                 let tells = EngineThread::start()?;
                 let compiling = EngineThread::start_many(compiling_threads())?;
-                let pages = EngineThread::start()?.losing(&refusals);
+                let pages = EngineThread::start()?;
+                let thread = thread.losing(&refusals, &[&pages, &polls, &compiling]);
+                let pages = pages.losing(&refusals, &[&thread, &polls, &compiling]);
                 let no_page = device.create_buffer(&wgpu::BufferDescriptor {
                     label: Some("no page"),
                     size: NO_PAGE_BYTES,
@@ -1810,8 +1812,8 @@ const BEGUN: u8 = 1;
 /// Taken back by its caller before it began: run nowhere.
 const TAKEN_BACK: u8 = 2;
 
-/// What a verb's body answers where the engine's thread took no job while
-/// it waited the limit ([`EngineThread::run_lent_within`]): the verb's
+/// What a verb's body answers where its engine took no step while it
+/// waited the limit ([`EngineThread::run_lent_within`]): the verb's
 /// failure — null, -1, false, none, nothing —, its last error naming why.
 pub(crate) trait Unanswered {
     fn unanswered() -> Self;
@@ -2095,10 +2097,15 @@ pub(crate) struct EngineThread {
     /// that is ([`Took`], `gpu_engine_timed`).
     took: Arc<Took>,
     /// What its engine's device is taken for gone by where a body its
-    /// caller waits for is not begun and no job is taken within the limit
+    /// caller waits for is not begun and its engine takes no step within
+    /// the limit
     /// ([`Self::run_lent_within`]) — the engine's own ([`Self::losing`]);
     /// a thread of no engine's, one of its own.
     refusals: Refusals,
+    /// The turns of the threads beside it whose jobs are its engine's
+    /// steps too ([`Self::steps`]): a body here waits on the GPU through
+    /// the thread for polls, on a compile through the compiling threads.
+    beside: Vec<Arc<(Mutex<Turns>, Condvar)>>,
 }
 
 /// The turns at an [`EngineThread`]'s jobs — as many as the threads it was
@@ -2284,6 +2291,7 @@ impl EngineThread {
             turns: Arc::default(),
             took: Arc::default(),
             refusals: Refusals::default(),
+            beside: Vec::new(),
         };
         for _ in 0..count {
             if let Err(error) = started.works(Turn::Held) {
@@ -2294,10 +2302,20 @@ impl EngineThread {
     }
 
     /// This thread, its engine's device taken for gone by `refusals`
-    /// where it takes no job in time ([`Self::run_lent_within`]).
-    fn losing(mut self, refusals: &Refusals) -> Self {
+    /// where its engine takes no step in time — no job taken here nor on
+    /// the threads `beside` it ([`Self::run_lent_within`]).
+    fn losing(mut self, refusals: &Refusals, beside: &[&EngineThread]) -> Self {
         self.refusals = refusals.clone();
+        self.beside = beside.iter().map(|thread| Arc::clone(&thread.turns)).collect();
         self
+    }
+
+    /// The jobs taken in all here and beside it ([`Turns::taken_so_far`]):
+    /// its engine's steps.
+    fn steps(&self) -> u64 {
+        self.beside
+            .iter()
+            .fold(Turns::taken_so_far(&self.turns), |steps, turns| steps.wrapping_add(Turns::taken_so_far(turns)))
     }
 
     /// One more thread for this one's jobs, `turn` its own from the first
@@ -2491,18 +2509,24 @@ impl EngineThread {
     }
 
     /// [`Self::run_lent`], the job taken back where it is not begun and
-    /// this thread has taken no job within `limit`: its caller fails by
+    /// its engine has taken no step within `limit` ([`Self::steps`]):
+    /// its caller fails by
     /// name, the engine's device taken for gone ([`Refusals::lose`]), and
     /// answers as the verb does a failure ([`Unanswered`]).
     ///
-    /// 🚨A THREAD THAT GOES ON IS NOT LOST: the limit is how long its
-    /// threads took no job, not how long this one waited — behind bodies
-    /// that run and end, a body waits as long as they take. ↩️Counted from
-    /// its hand-over (2026-11-25, never landed), a body behind the work of
-    /// the bodies handed before it was taken back from a thread at work, and
-    /// its engine taken for gone: 🔬the crate's tests on the one engine they
-    /// share, 634 red of 1,278, the first a composite asked behind a minute
-    /// of other tests' bodies.
+    /// 🚨AN ENGINE THAT GOES ON IS NOT LOST: the limit is how long its
+    /// engine took no step — no job taken here, nor a poll, a compile or a
+    /// page's job beside it —, not how long this one waited. Behind bodies
+    /// that run and end, and behind one whose waits for the GPU answer, a
+    /// body waits as long as they take. ↩️Counted from its hand-over
+    /// (2026-11-25, never landed), a body behind the work of the bodies
+    /// handed before it was taken back from an engine at work, and the
+    /// engine taken for gone: 🔬the crate's tests on the one engine they
+    /// share, 634 red of 1,278. ↩️Counted by this thread's jobs alone (the
+    /// same day, never landed), 585 red: one composite of a test's held
+    /// the thread past 30 s, its waits for the GPU answering all the while
+    /// (🔬a probe of what held it at each take-back: a body begun at the
+    /// same composite run, 30.0–36.7 s in).
     ///
     /// 🗣️유저 2026-11-25 (the-ui-isolate-still-waits-for-the-gpu-in-places-Q2
     /// 「한도에서 실패로 돌아오게 고치고, 그 엔진을 잃은 것으로 친다」):
@@ -2563,10 +2587,10 @@ impl EngineThread {
             let job = unsafe { std::mem::transmute::<Box<dyn FnOnce() + '_>, Job>(job) };
             self.hands(job);
         }
-        let mut taken = Turns::taken_so_far(&self.turns);
+        let mut steps = self.steps();
         while waited.recv_timeout(limit) == Err(mpsc::RecvTimeoutError::Timeout) {
-            let since = std::mem::replace(&mut taken, Turns::taken_so_far(&self.turns));
-            if since != taken {
+            let since = std::mem::replace(&mut steps, self.steps());
+            if since != steps {
                 continue;
             }
             let taken_back = begins.compare_exchange(LENT, TAKEN_BACK, Ordering::AcqRel, Ordering::Acquire);
@@ -2601,7 +2625,7 @@ impl EngineThread {
             std::mem::forget(work);
             callers.put();
         }
-        self.refusals.lose(format!("its thread took no job within {limit:?}, a body asked at {by} waiting"));
+        self.refusals.lose(format!("it took no step within {limit:?}, a body asked at {by} waiting"));
         let _: Option<()> = self.refusals.told();
         T::unanswered()
     }
@@ -3778,7 +3802,7 @@ mod tests {
         assert_eq!(engine.read_buffer(&source), Some(vec![1, 2, 3, 4]), "{}", last_error());
     }
 
-    // 🚨A body its caller waits for behind a thread that takes no job
+    // 🚨A body its caller waits for behind an engine that takes no step
     // within the limit is taken back: its caller fails by name, the engine
     // is gone, and the body never runs — it comes to its turn, and does
     // nothing (the-ui-isolate-still-waits-for-the-gpu-in-places-Q2, 유저
@@ -3803,7 +3827,7 @@ mod tests {
 
         assert!(started.elapsed() < Duration::from_millis(1_000), "waited {:?}", started.elapsed());
         assert_eq!(answered, -1, "the verb's failure");
-        assert!(last_error().starts_with("the graphics device is gone: its thread took no job within"), "{}", last_error());
+        assert!(last_error().starts_with("the graphics device is gone: it took no step within"), "{}", last_error());
         assert!(engine.gone(), "taken for gone");
         // Its turn come and gone: a body behind it runs, this one never did.
         let after = Arc::clone(&ran);
@@ -3830,6 +3854,21 @@ mod tests {
         let answered = engine.thread.run_lent_within(Duration::from_millis(150), || 7i32);
         assert_eq!(answered, 7);
         assert!(!engine.gone());
+    }
+
+    // 🚨A poll is a step of its engine's: a body whose waits for the GPU
+    // answer holds no caller to the limit, however long it holds the
+    // thread (`EngineThread::steps`).
+    #[test]
+    fn a_poll_and_a_pages_job_are_steps_of_the_engine() {
+        let turn = a_device_of_its_own();
+        let engine = turn.engine();
+        let before = engine.thread.steps();
+        assert_eq!(engine.wait(), Some(()));
+        let polled = engine.thread.steps();
+        assert!(polled > before, "a poll: {before} → {polled}");
+        assert_eq!(engine.on_pages_thread(|| Some(())), Some(()));
+        assert!(engine.thread.steps() > polled, "a pages job");
     }
 
     #[test]
