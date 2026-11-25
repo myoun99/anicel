@@ -874,16 +874,16 @@ void main() {
       await mouse.addPointer(location: away);
       addTearDown(mouse.removePointer);
       await tester.pump();
-      expect(_paintOf(tester), isNot(paints..rect(rect: grown)));
+      expect(_paintOf(tester), isNot(_drawsRect(grown)));
       // In its box, off the square it draws at rest.
       await mouse.moveTo(
         box.localToGlobal(round.topLeft + const Offset(6, -6)),
       );
       await tester.pump();
-      expect(_paintOf(tester), paints..rect(rect: grown));
+      expect(_paintOf(tester), _drawsRect(grown));
       await mouse.moveTo(away);
       await tester.pump();
-      expect(_paintOf(tester), isNot(paints..rect(rect: grown)));
+      expect(_paintOf(tester), isNot(_drawsRect(grown)));
     });
 
     // 🗣️graph-box-top-handle-under-the-toolbar-Q1 (유저 2026-11-07, a:
@@ -1541,3 +1541,10 @@ Project _project({
     ),
   ],
 );
+
+/// What paints a rect of [rect] among the rest — `paints..rect` reads only
+/// the next rect drawn, and the mark the hand is on is not the first.
+PaintPattern _drawsRect(Rect rect) => paints
+  ..something(
+    (method, arguments) => method == #drawRect && arguments.first == rect,
+  );

@@ -576,10 +576,9 @@ void main() {
         painter.stage,
         wearsTheBox: painter.wearsTheBox,
       )!.handles.first;
-      final grown = paints
-        ..rect(
-          rect: Rect.fromCenter(center: corner, width: 14.5, height: 14.5),
-        );
+      final grown = _drawsRect(
+        Rect.fromCenter(center: corner, width: 14.5, height: 14.5),
+      );
       final layer = tester.renderObject<RenderBox>(textChrome());
       final away = layer.localToGlobal(corner + const Offset(-60, -60));
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
@@ -766,3 +765,10 @@ void main() {
     });
   });
 }
+
+/// What paints a rect of [rect] among the rest — `paints..rect` reads only
+/// the next rect drawn, and the mark the hand is on is not the first.
+PaintPattern _drawsRect(Rect rect) => paints
+  ..something(
+    (method, arguments) => method == #drawRect && arguments.first == rect,
+  );

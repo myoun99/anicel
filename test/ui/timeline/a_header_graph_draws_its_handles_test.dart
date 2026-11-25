@@ -368,15 +368,11 @@ void main() {
     const grown = (16 - 1.6) / 2;
     expect(
       (Canvas canvas) => painter.paint(canvas, size),
-      paints
-        ..circle(x: handles.first.at.dx, y: handles.first.at.dy, radius: grown),
+      _drawsCircle(handles.first.at, grown),
     );
     expect(
       (Canvas canvas) => painter.paint(canvas, size),
-      isNot(
-        paints
-          ..circle(x: handles.last.at.dx, y: handles.last.at.dy, radius: grown),
-      ),
+      isNot(_drawsCircle(handles.last.at, grown)),
     );
   });
 
@@ -827,3 +823,14 @@ void main() {
     });
   });
 }
+
+/// What paints a circle of [radius] at [at] among the rest —
+/// `paints..circle` reads only the next circle drawn, and the mark the hand
+/// is on is not the first.
+PaintPattern _drawsCircle(Offset at, double radius) => paints
+  ..something(
+    (method, arguments) =>
+        method == #drawCircle &&
+        ((arguments[0] as Offset) - at).distance < 0.01 &&
+        ((arguments[1] as double) - radius).abs() < 1e-6,
+  );

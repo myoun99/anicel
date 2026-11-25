@@ -80,8 +80,9 @@ void main() {
     );
     // The last point, (1, 1), stands on the graph's top right.
     final corner = Offset(tester.getSize(graph).width, 0);
-    final grown = paints
-      ..rect(rect: Rect.fromCenter(center: corner, width: 15, height: 15));
+    final grown = _drawsRect(
+      Rect.fromCenter(center: corner, width: 15, height: 15),
+    );
     final origin = tester.getTopLeft(graph);
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: tester.getCenter(graph));
@@ -159,3 +160,10 @@ void main() {
     expect(commits.last[BrushInputSource.tilt]?.points, hasLength(2));
   });
 }
+
+/// What paints a rect of [rect] among the rest — `paints..rect` reads only
+/// the next rect drawn, and the mark the hand is on is not the first.
+PaintPattern _drawsRect(Rect rect) => paints
+  ..something(
+    (method, arguments) => method == #drawRect && arguments.first == rect,
+  );

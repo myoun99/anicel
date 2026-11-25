@@ -5036,14 +5036,14 @@ void main() {
     await mouse.addPointer(location: origin + corner + const Offset(30, 30));
     addTearDown(mouse.removePointer);
     await tester.pump();
-    expect(ants, isNot(paints..rect(rect: grown)), reason: 'at rest');
+    expect(ants, isNot(_drawsRect(grown)), reason: 'at rest');
     // In its box and off the square it draws at rest.
     await mouse.moveTo(origin + corner + const Offset(6, 6));
     await tester.pump();
-    expect(ants, paints..rect(rect: grown));
+    expect(ants, _drawsRect(grown));
     await mouse.moveTo(origin + corner + const Offset(30, 30));
     await tester.pump();
-    expect(ants, isNot(paints..rect(rect: grown)));
+    expect(ants, isNot(_drawsRect(grown)));
   });
 
   /// 🚨★★★**THE CROSS IS TAKEN WHERE IT IS DRAWN** (F-262), **A HANDLE IN
@@ -9938,3 +9938,10 @@ class _StepsKept extends HistoryManager {
     derivesAfterIt.addAll([for (final one in landings) one.derivesHere]);
   }
 }
+
+/// What paints a rect of [rect] among the rest — `paints..rect` reads only
+/// the next rect drawn, and the mark the hand is on is not the first.
+PaintPattern _drawsRect(Rect rect) => paints
+  ..something(
+    (method, arguments) => method == #drawRect && arguments.first == rect,
+  );

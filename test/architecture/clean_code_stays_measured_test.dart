@@ -1229,7 +1229,18 @@ void main() {
   /// two added and nothing gone. ⛔Not bundled into a record to fit: the
   /// parameters are the verb's own — the channel, the value or the recipe,
   /// the selector, the cut —, the public door's as named arguments.
-  const wideSignatures = 463;
+  ///
+  /// ⚠️463 → 465 on 2026-11-26, two named as the rule above asks (H79 —
+  /// 유저 2026-11-24: 「평소엔 작다가(인식박스크기는 동일) 호버되있거나
+  /// 조작중에 인식박스크기만큼 커지도록 … 싹다적용」): every handle the app
+  /// draws is the one mark. `paintHandleMark` (seven — the canvas, where,
+  /// its shape, whether the hand is on it, and the host's fill, line and
+  /// line's width) took what six painters each spelled; `paintBoxChrome`
+  /// (four → five) is told which handle the hand is on. 🔬`clean_code_diff`
+  /// against master (`c9ce54528`) names those two added and nothing gone.
+  /// ⛔Not folded to fit: the colours are each host's (a guide wears its
+  /// own, a point in hand the accent), the shape and the hand the mark's.
+  const wideSignatures = 465;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
@@ -1678,7 +1689,17 @@ void main() {
   /// choice was taken out (`_wholeTilesAhead`, 관제 2026-11-25 18:2x: 「떼어
   /// 보고 나아지면 하나 도로 내려라」), 79 → 70: it reads better, and what
   /// is left over sixty is the told doors' own.
-  const longBodies = 394;
+  ///
+  /// ⚠️394 → 395 on 2026-11-26, one named as the rule above asks (H79, the
+  /// handle the hand is on drawn as big as it is taken):
+  /// `CelTextToolLayerState.build` crossed sixty carrying the hand over
+  /// the text's box (`MarkUnderHand`) round the layer that takes its
+  /// presses. `CanvasSelectionLayerState._antsPainted` is
+  /// `_antsLayer`'s body under a new name, the hand put round it.
+  /// 🔬`clean_code_diff` against master (`c9ce54528`) named those, and
+  /// `InteractiveCanvasBuild._overlayStack`, which went back under when
+  /// the guides and their hand became a step of their own (`_guides`).
+  const longBodies = 395;
   /// ⚠️52 → 53 on 2026-09-09, and the offender is named because the rule
   /// above says a session that pushes one up reads what it added.
   ///

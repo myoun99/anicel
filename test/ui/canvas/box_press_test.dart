@@ -298,6 +298,6 @@ void main() {
   });
 
   test('a box that does not turn takes nothing outside it', () {
-    expect(pressAt(box.topLeft - const Offset(8, 8), turns: false), isNull);
+    expect(pressAt(box.topLeft - const Offset(9, 9), turns: false), isNull);
   });
 }

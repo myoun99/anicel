@@ -153,8 +153,9 @@ void main() {
     final start = _handleOnScreen(tester, 'timeline');
 
     final gesture = await tester.startGesture(
-      // Past its circle and its ink, 4.5 + 0.8 round.
-      start + const Offset(0, 7),
+      // Past the disc it is taken in, 8 round (H79-Q2 「16px」). ↩️Past
+      // its circle and its ink, 4.5 + 0.8 round (F-262).
+      start + const Offset(0, 9),
       kind: PointerDeviceKind.touch,
     );
     await tester.pump();

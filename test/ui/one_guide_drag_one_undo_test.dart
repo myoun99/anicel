@@ -279,7 +279,7 @@ void main() {
       (widget) =>
           widget is CustomPaint && widget.painter is GuideOverlayPainter,
     );
-    final grown = paints..circle(x: local.dx, y: local.dy, radius: 7.25);
+    final grown = _drawsCircle(local, 7.25);
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: press + const Offset(60, 60));
     addTearDown(mouse.removePointer);
@@ -327,3 +327,14 @@ void main() {
     );
   });
 }
+
+/// What paints a circle of [radius] at [at] among the rest —
+/// `paints..circle` reads only the next circle drawn, and the mark the hand
+/// is on is not the first.
+PaintPattern _drawsCircle(Offset at, double radius) => paints
+  ..something(
+    (method, arguments) =>
+        method == #drawCircle &&
+        ((arguments[0] as Offset) - at).distance < 0.01 &&
+        ((arguments[1] as double) - radius).abs() < 1e-6,
+  );

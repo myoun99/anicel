@@ -1415,13 +1415,13 @@ void main() {
         height: 14.5,
       );
       final mouse = await mouseAt(tester, const Offset(250, 200));
-      expect(chrome(), isNot(paints..rect(rect: grown)), reason: 'at rest');
+      expect(chrome(), isNot(_drawsRect(grown)), reason: 'at rest');
       await mouse.moveTo(const Offset(306, 256));
       await tester.pump();
-      expect(chrome(), paints..rect(rect: grown));
+      expect(chrome(), _drawsRect(grown));
       await mouse.moveTo(const Offset(250, 200));
       await tester.pump();
-      expect(chrome(), isNot(paints..rect(rect: grown)));
+      expect(chrome(), isNot(_drawsRect(grown)));
     });
 
     testWidgets("🎯a path's knob a mouse is over is drawn as big as it is "
@@ -1441,12 +1441,30 @@ void main() {
       final mouse = await mouseAt(tester, const Offset(250, 200));
       expect(
         chrome(),
-        isNot(paints..circle(x: 50, y: 20, radius: 7)),
+        isNot(_drawsCircle(const Offset(50, 20), 7)),
         reason: 'at rest',
       );
       await mouse.moveTo(const Offset(55, 24));
       await tester.pump();
-      expect(chrome(), paints..circle(x: 50, y: 20, radius: 7));
+      expect(chrome(), _drawsCircle(const Offset(50, 20), 7));
     });
   });
 }
+
+/// What paints a rect of [rect] among the rest — `paints..rect` reads only
+/// the next rect drawn, and the mark the hand is on is not the first.
+PaintPattern _drawsRect(Rect rect) => paints
+  ..something(
+    (method, arguments) => method == #drawRect && arguments.first == rect,
+  );
+
+/// What paints a circle of [radius] at [at] among the rest —
+/// `paints..circle` reads only the next circle drawn, and the mark the hand
+/// is on is not the first.
+PaintPattern _drawsCircle(Offset at, double radius) => paints
+  ..something(
+    (method, arguments) =>
+        method == #drawCircle &&
+        ((arguments[0] as Offset) - at).distance < 0.01 &&
+        ((arguments[1] as double) - radius).abs() < 1e-6,
+  );
