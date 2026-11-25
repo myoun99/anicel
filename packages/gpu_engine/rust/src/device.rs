@@ -22,7 +22,7 @@ use crate::{copy_out, fail, last_error, platform, put_last_error, take_last_erro
 // ⏳My number, not measured: far past a screen frame's milliseconds, and
 // long enough that a heavy export frame does not fail falsely. To be settled
 // from the Surface's slowest waits, as the reading watch's three seconds were.
-const WAIT_LIMIT: Duration = Duration::from_secs(30);
+pub(crate) const WAIT_LIMIT: Duration = Duration::from_secs(30);
 
 /// The bytes of what stands in for a page given back ([`Engine::no_page`]):
 /// a word, the least a buffer is.
@@ -636,7 +636,7 @@ impl Engine {
     /// Opens on the adapter whose LUID is `luid`.
     fn open(luid: u64) -> Option<Self> {
         let instance = platform::instance();
-        let adapter = platform::adapters(&instance)
+        let adapter = platform::adapters(&instance)?
             .into_iter()
             .find(|adapter| platform::adapter_luid(adapter) == Some(luid));
         match adapter {
@@ -649,7 +649,7 @@ impl Engine {
     /// one Flutter draws with is not known.
     fn open_sole() -> Option<Self> {
         let instance = platform::instance();
-        let mut adapters = platform::adapters(&instance);
+        let mut adapters = platform::adapters(&instance)?;
         if adapters.len() != 1 {
             return fail(format!("{} adapters, not one", adapters.len()));
         }
@@ -710,7 +710,7 @@ impl Engine {
         limits: impl FnOnce(&wgpu::Limits) -> Option<wgpu::Limits>,
     ) -> Option<Self> {
         let instance = platform::instance();
-        match platform::adapters(&instance).into_iter().next() {
+        match platform::adapters(&instance)?.into_iter().next() {
             Some(adapter) => {
                 let limits = limits(&adapter.limits())?;
                 Self::within(adapter, limits)
@@ -1459,7 +1459,7 @@ fn polled(device: &wgpu::Device) -> Result<(), String> {
 /// so a `block_on` of it never waits, and a driver that never answers
 /// holds the call itself. ↩️Till 2026-11-25 that call was the opener's,
 /// with no end.
-fn answered_within<T: Send + 'static>(
+pub(crate) fn answered_within<T: Send + 'static>(
     limit: Duration,
     asked: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, String> {

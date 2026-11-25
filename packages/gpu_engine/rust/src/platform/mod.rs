@@ -78,7 +78,7 @@ use std::ffi::c_void;
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
-use crate::device::{Engine, Sent, let_go};
+use crate::device::{Engine, Sent, WAIT_LIMIT, answered_within, let_go};
 use crate::fail;
 
 /// The instance the engine's adapters come from.
@@ -92,9 +92,22 @@ pub(crate) fn instance() -> wgpu::Instance {
     wgpu::Instance::new(desc)
 }
 
-/// The adapters the engine may open on, through the platform's backend.
-pub(crate) fn adapters(instance: &wgpu::Instance) -> Vec<wgpu::Adapter> {
-    pollster::block_on(instance.enumerate_adapters(native::BACKENDS))
+/// The adapters the engine may open on, through the platform's backend —
+/// asked of the driver within [`WAIT_LIMIT`], or none and why
+/// ([`answered_within`]: the driver lists them inside
+/// `enumerate_adapters`, whose future is ready already, as it opens a
+/// device). 🗣️관제 2026-11-25 13:17 (card
+/// the-ui-isolate-still-waits-for-the-gpu-in-places E3): 「E1 의 같은
+/// 도우미로 — 같은 법 · 같은 한도 · 같은 보고」. ↩️Asked with no end till
+/// 2026-11-25.
+pub(crate) fn adapters(instance: &wgpu::Instance) -> Option<Vec<wgpu::Adapter>> {
+    let asked = instance.clone();
+    match answered_within(WAIT_LIMIT, move || {
+        pollster::block_on(asked.enumerate_adapters(native::BACKENDS))
+    }) {
+        Ok(adapters) => Some(adapters),
+        Err(why) => fail(format!("the driver did not list its adapters: {why}")),
+    }
 }
 
 /// The folder the app named for the shaders the engines it opens compile
