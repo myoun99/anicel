@@ -325,6 +325,44 @@ void main() {
     }
   }
 
+  // The edge x + y = 694.5, feathered by 2, fades the small ink's last
+  // pixel, (346, 346), alone (🔬its byte 170, every other byte of the ink
+  // 255): the one byte a scan four at a time leaves to the end.
+  test('a lasso fading the last pixel of the small ink, feathered: '
+      "crossing it, it is the pixels' road's", () {
+    final surface = artwork();
+    const options = SelectionMaskOptions(featherPx: 2);
+    final region = CanvasSelectionRegion.shape(
+      CanvasSelectionShape([
+        for (final (x, y) in [
+          (-200.0, -200.0),
+          (894.5, -200.0),
+          (-200.0, 894.5),
+        ])
+          CanvasPoint(x: x, y: y),
+      ]),
+    );
+    expect(
+      buildSelectionLiftDabs(
+        region: region,
+        surface: surface,
+        liftId: 'pixels',
+        options: options,
+      ),
+      isNotNull,
+      reason: '⛔premise: it takes something',
+    );
+    expect(
+      liftTakingWholeTiles(
+        region: region,
+        surface: surface,
+        liftId: 'tiles',
+        options: options,
+      ),
+      isNull,
+    );
+  });
+
   test('the whole picture feathered fades the ink at its edge: the '
       "pixels' road's", () {
     final surface = artwork();
