@@ -2516,12 +2516,7 @@ fn a_row_lays_nothing_where_it_is_not_live() {
     let whole = read_buffer(engine, &whole.expect("composite").out);
     let mut laid = super::lay(&steps, &sets, &tiles, 1, 1).expect("lay");
     laid[0].live[1] = false;
-    let out = engine.device().create_buffer(&wgpu::BufferDescriptor {
-        label: Some("test out"),
-        size: 2 * TILE_TEXELS * 4,
-        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC,
-        mapped_at_creation: false,
-    });
+    let out = super::spares::out_of(engine, tiles.len());
     composite
         .walk_laid(
             std::panic::Location::caller(),

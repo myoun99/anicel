@@ -37,7 +37,8 @@ const STEP_SOLID: u32 = 5u;
 const STEP_MARK: u32 = 6u;
 
 // One pass: the steps it runs, the stack depth it takes, the output tiles
-// it covers and the words each takes in the plan, where its table of pages
+// it covers and the words each takes in the plan, where in the plan its
+// first output tile's place is (to_tiles.wgsl), where its table of pages
 // is — which binding holds each page
 // of the pool (shared/pages.rs's NO_PAGE where it binds none) — the lowest stack
 // level it holds, the output's pixels, [left, right) × [top, bottom), and
@@ -53,7 +54,7 @@ struct Pass {
   tiles_at: u32,
   tile_words: u32,
   tile_count: u32,
-  out_at: u32,
+  places_at: u32,
   pages_at: u32,
   base: u32,
   left: i32,
@@ -71,13 +72,14 @@ struct Pass {
 @group(0) @binding(0) var<uniform> pass_: Pass;
 // Steps (STEP_WORDS each), then the rows' tile maps, their key chains and
 // colour matrices,
-// their R1 maps, each pass's table of pages, and the output tiles.
+// their R1 maps, each pass's table of pages, the output tiles, and where
+// each is put.
 @group(0) @binding(1) var<storage, read> plan: array<u32>;
-// The stack between passes, two words a level, then the output tiles,
-// then the pass's rows of the mask.
+// The stack between passes, two words a level, then the pass's rows of
+// the mask.
 @group(0) @binding(2) var<storage, read_write> work: array<u32>;
-// The pages, and stored_word, come before this (shared/pages.wgsl and
-// shared/stored.wgsl).
+// The pages, stored_word, and the pages a pass puts on come before this
+// (shared/pages.wgsl, shared/stored.wgsl and shared/page_put.wgsl).
 //__OUTPUT__
 
 // byte.wgsl's host: the pass's rows of the mask are in `work`.

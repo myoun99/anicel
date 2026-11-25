@@ -382,9 +382,29 @@ fn a_run_takes_the_work_buffer_the_last_run_left() {
     let engine = turn.engine();
     let composite = Composite::new(&engine).expect("its executor");
     let (pages, set, _) = composite_on(&engine, noise(31), CANVAS);
-    let plan = laid(&pages, &set);
+    // The canvas laid over itself from a page apart, a page a pass: the
+    // stack waits in `work` between the two passes, a tile's worth a
+    // tile. One pass keeps nothing there — its last puts each tile where
+    // it goes itself (to_tiles.wgsl).
+    let (both, mut apart) = ([pages[0].clone(), pages[0].clone()], set.clone());
+    apart.tiles = set.tiles.iter().map(|at| at.map(|at| TileAt { page: 1, ..at })).collect();
+    let sets = [set.clone(), apart];
+    let over = Step::Row {
+        set: 1,
+        keys: None,
+        chain: None,
+        map: ResampleMap::moved(1, 1),
+        matrix: None,
+        opacity: 32768,
+        mode: NORMAL,
+        masked: false,
+    };
+    let steps = [row(ResampleMap::moved(0, 0)), over];
+    let plan = Plan { pages: &both, sets: &sets, steps: &steps, ..laid(&pages, &set) };
+    let a_page_a_pass = Budget { pages: 1, ..composite.widest() };
     let run = |tiles: &[(i32, i32)]| {
-        let done = composite.run(&engine, &plan, tiles, PAGE, composite.widest()).expect("run");
+        let done = composite.run(&engine, &plan, tiles, PAGE, a_page_a_pass).expect("run");
+        assert_eq!(done.passes, 2, "the premise");
         engine.read_buffer(&done.out).expect("read back")
     };
     assert_eq!(engine.work.bytes(), 0);

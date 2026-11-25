@@ -195,8 +195,10 @@ impl Pages {
         Some(self.resources(pages))
     }
 
-    /// `bound` at the pages' bindings in order, the blank one past them.
-    fn resources<'a>(
+    /// `bound` at the pages' bindings in order, the blank one past them —
+    /// each a buffer or a part of one (the composite's run's part of its
+    /// out, composite/mod.rs).
+    pub(crate) fn resources<'a>(
         &'a self,
         bound: impl IntoIterator<Item = wgpu::BindingResource<'a>>,
     ) -> Vec<wgpu::BindGroupEntry<'a>> {

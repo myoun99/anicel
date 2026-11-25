@@ -109,7 +109,7 @@ use crate::kernels::pool::{Lying, Stamps};
 use crate::kernels::shared::{
     Encoded, ISQRT_WGSL, Own, PREMULTIPLY_WGSL, Pages, RESAMPLE_WGSL, ResampleMap, TILE_WGSL,
     ResampleModes, WIDE_WGSL, encode_on, kept_or_made, le_bytes, page_table, pipeline_unzeroed,
-    room, runs, storage_format, tiles_a_page, tiles_a_pass, whole, words_buffer,
+    range, room, runs, storage_format, tiles_a_page, tiles_a_pass, whole, words_buffer,
 };
 use crate::platform::stores;
 
@@ -149,6 +149,12 @@ pub(crate) const WHOLE: u32 = 65535;
 /// here tells a count one short; a device of 19 buffers a stage would
 /// compile a pass binding twenty.
 const OWN_BUFFERS: u32 = 2;
+/// The pages a pass puts its output tiles on (to_tiles.wgsl's `onto_put`):
+/// bound past the pages it reads, which leave it room. One — a picture's
+/// tiles go to fresh slots, a page's worth at a time (kept.rs), and a
+/// run's own out is bound a run at a time; a run whose places reach a
+/// second page ends there ([`runs`]).
+const ONTO_PAGES: usize = 1;
 
 /// The bit of a slot's number that says its tile is kept folded
 /// (stored.wgsl's STORED_FOLDED; `kernels/fold` folds one): the rest of
@@ -976,6 +982,9 @@ pub(crate) struct Composite {
     passes: Arc<Passes>,
     /// The pages of the pool a pass binds, past the plan and the work.
     pages: Pages,
+    /// The pages a pass puts its output tiles on, past those
+    /// ([`ONTO_PAGES`]).
+    onto: Pages,
     /// The effect chains' blurs: seven kernels, compiled for a chain of any
     /// ops, a row's colour keys alone too. Not where the engine starts —
     /// the project an app starts on names no chain — and not under the plan
@@ -1037,20 +1046,23 @@ impl Composite {
     /// third beside the two: a pan's first frame past its screen's margin
     /// compiles nothing.
     pub(crate) fn showing(engine: &Engine, format: Option<wgpu::TextureFormat>) -> Option<Self> {
-        let own = Own { storage: OWN_BUFFERS, uniform: 1 };
+        let own = Own { storage: OWN_BUFFERS + ONTO_PAGES as u32, uniform: 1 };
         let pages = Pages::new(engine, own, OWN_BUFFERS + 1)?;
+        let beside = Own { storage: OWN_BUFFERS + pages.per_pass() as u32, uniform: 1 };
+        let onto = Pages::writable(engine, beside, pages.end(), ONTO_PAGES)?.named("onto");
         let composite = Self {
             fulls: OnePerOutput::default(),
             moves: OnePerOutput::default(),
             passes: Arc::default(),
             pages,
+            onto,
             chain: OnceLock::new(),
             windowed: AtomicBool::new(false),
         };
         let shown = format.filter(|&format| stores(engine, format)).and_then(storage_format);
         // The tiles' output, and the surface's where there is one.
         let outputs = [Some(None), shown.map(Some)];
-        let (source, binding) = (&composite.pages.stored(), composite.surface_binding());
+        let (source, binding) = (&composite.sources(), composite.surface_binding());
         let fulls = outputs.into_iter().flatten().map(|output| {
             let cell = composite.fulls.cell(output);
             Box::new(move || (cell, compile(engine, source, binding, Compiled::full(output)))) as Compiling<'_>
@@ -1129,10 +1141,19 @@ impl Composite {
     /// (kept.rs, `Kept`). Submits the work; returns how many passes it
     /// took.
     ///
-    /// ⚠️A place is a FRESH slot: one no pass of this run reads, so the
-    /// pages `onto` names may be pages `plan` lays rows from. ↩️A halving
-    /// stage read the stage above it off the pool it was kept in so, till
-    /// 2026-11-19; no plan lays rows from the pictures' pool now.
+    /// ⚠️A place is a FRESH slot, put on by the run's last pass itself
+    /// (to_tiles.wgsl), so a page `onto` names is bound to be put on: a
+    /// run fails, nothing submitted, where its plan lays rows from one —
+    /// a binding read and one put on are one buffer, which the device
+    /// refuses in one pass. ↩️Till 2026-11-26 the run's tiles were copied
+    /// onto their places after it, a copy a tile, and such a page was
+    /// allowed (a halving stage read the stage above it off the pool it
+    /// was kept in so, till 2026-11-19; no plan lays rows from the
+    /// pictures' pool now). 🔬The copies were most of a picture's CPU and
+    /// a quarter of its GPU: CSM 14 cut 346's as the app plans it, ~1100
+    /// tiles, 6.4 → 2.8 ms of the CPU and 1.90 → 1.44 of the GPU without
+    /// them (RTX 4080, 2026-11-26, card a-warm-picture-composites-six-
+    /// times-slower-on-the-galaxy-tab).
     pub(crate) fn run_onto(
         &self,
         engine: &Engine,
@@ -1312,9 +1333,16 @@ impl Composite {
         self.walk(engine, plan, &tiles, extent, Some(token), &target, budget)
     }
 
-    /// The surface's binding: past the plan, the work buffer and the pages.
+    /// The surface's binding: past the plan, the work buffer and the pages
+    /// — those it reads and those it puts on, which a surface's pass binds
+    /// none of.
     fn surface_binding(&self) -> u32 {
-        self.pages.end()
+        self.onto.end()
+    }
+
+    /// The WGSL of the pages a pass reads and of those it puts on.
+    fn sources(&self) -> String {
+        self.pages.stored() + "\n" + &self.onto.source()
     }
 
     /// The pass for `wanted`'s output that reads maps of `wanted`'s modes
@@ -1347,7 +1375,7 @@ impl Composite {
     /// has why): made, then put in its output's cell.
     fn full(&self, engine: &Engine, surface: Option<&'static str>) -> wgpu::ComputePipeline {
         let (cell, full) = (self.fulls.cell(surface), Compiled::full(surface));
-        kept_or_made(&cell, || compile(engine, &self.pages.stored(), self.surface_binding(), full)).clone()
+        kept_or_made(&cell, || compile(engine, &self.sources(), self.surface_binding(), full)).clone()
     }
 
     /// Compiles the passes asked for and not made, the latest asked first,
@@ -1361,7 +1389,7 @@ impl Composite {
     /// (`Apart`, in `device.rs`): no one waits for a pass of a plan's own.
     fn compile_apart(&self, engine: &Engine) {
         let (engine, passes) = (engine.clone(), Arc::clone(&self.passes));
-        let (pages, surface_binding) = (self.pages.stored(), self.surface_binding());
+        let (pages, surface_binding) = (self.sources(), self.surface_binding());
         std::thread::spawn(move || loop {
             engine.apart.wait();
             let Some(wanted) = passes.next() else {
@@ -1784,8 +1812,13 @@ impl Composite {
         budget: Budget,
     ) -> Option<usize> {
         let page_count = plan.pages.len();
+        if let Target::Placed(onto) = target
+            && onto.pages.iter().any(|page| plan.pages.contains(page))
+        {
+            return fail("a picture is put onto a page its plan lays rows from");
+        }
         let batches = cut(laid, budget.pages, budget.levels)?;
-        let written =
+        let mut written =
             plan_words(laid, &batches, plan.sets, plan.keys, plan.matrices, tiles, page_count);
         // One level at least: a walk starts on one.
         let levels = batches.iter().fold(1, |most, batch| most.max(batch.levels()));
@@ -1793,27 +1826,43 @@ impl Composite {
         let windowed = self.windowed.load(Ordering::Relaxed);
         let wanted = Compiled { surface, modes: written.modes, levels, masked, windowed };
         let pipeline = &self.pass(engine, wanted);
-        let steps = engine.filled("composite plan", &written.words, wgpu::BufferUsages::STORAGE);
         // The stack is kept between passes only; one pass keeps none.
         let kept = batches[..batches.len() - 1]
             .iter()
             .map(|batch| batch.depth_out as u64 + 1)
             .max()
             .unwrap_or(0);
-        // Output tiles wait in `work` past the stack until they are copied
-        // out; a surface takes its pixels from the last pass itself.
-        let waiting = u64::from(!matches!(target, Target::Surface(_)));
-        let held = (kept * 2 + waiting) * TILE_TEXELS * 4;
+        // The last pass puts its output where it goes itself — each tile
+        // on its place, a surface's pixels on the surface —, so `work`
+        // holds the stack between passes and the mask's rows alone.
+        let held = kept * 2 * TILE_TEXELS * 4;
         let band = plan.mask.map_or(0, Mask::per_tile);
-        let chunk =
+        let mut chunk =
             tiles_a_pass(engine, held + band, 0)?.min(budget.tiles).min(tiles.len().max(1));
+        // A run's own out is bound a run's part at a time: no more of its
+        // tiles than a binding holds.
+        if let Target::Tiles(_) = target {
+            chunk = chunk.min(tiles_a_page(engine)?);
+        }
         if chunk == 0 {
             return fail("a budget of no tiles a pass");
         }
         let rows: Option<Vec<i32>> =
             plan.mask.map(|_| tiles.iter().map(|&(_, row)| row).collect());
-        // An output tile binds no page of the pool.
-        let runs = runs(tiles.iter().map(|_| None), rows.as_deref(), 1, chunk);
+        // An output tile binds the page it is put on: a picture's, at its
+        // place; a run's own out is none of the pool's.
+        let onto_page = |tile: usize| match target {
+            Target::Placed(onto) => Some(onto.at[tile].page),
+            Target::Tiles(_) | Target::Surface(_) => None,
+        };
+        let per_pass = self.onto.per_pass();
+        let runs = runs((0..tiles.len()).map(onto_page), rows.as_deref(), per_pass, chunk);
+        // The output tiles' places, past the plan's words.
+        let places_at = (written.words.len() / 4) as u32;
+        if !matches!(target, Target::Surface(_)) {
+            written.words.extend(le_bytes(&places_of(target, &runs)));
+        }
+        let steps = engine.filled("composite plan", &written.words, wgpu::BufferUsages::STORAGE);
         // The mask's rows each run reads through the maps of the steps laid
         // under it: the rows its tiles span where those maps move nothing —
         // what each tile's share above reserves — and more or fewer under a
@@ -1844,10 +1893,9 @@ impl Composite {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         let [left, top, right, bottom] = extent.map(|edge| edge as u32);
         let mut passes = 0;
-        for ((run, _), rows) in runs.into_iter().zip(bands) {
+        for ((run, bound_onto), rows) in runs.into_iter().zip(bands) {
             let (first_tile, chunk_tiles) = (run.start, run.len());
-            let out_at = kept * 2 * TILE_TEXELS * chunk_tiles as u64;
-            let mask_at = out_at + waiting * TILE_TEXELS * chunk_tiles as u64;
+            let mask_at = kept * 2 * TILE_TEXELS * chunk_tiles as u64;
             let shape = plan.mask.map_or([0; 6], |mask| {
                 let (plane, bytes) = mask.rows(&rows);
                 if !bytes.is_empty() {
@@ -1876,7 +1924,7 @@ impl Composite {
                         written.tiles_at + written.tile_words * first_tile as u32,
                         written.tile_words,
                         chunk_tiles as u32,
-                        out_at as u32,
+                        places_at + first_tile as u32,
                         written.tables_at + (index * page_count) as u32,
                         batch.base as u32,
                         left,
@@ -1895,11 +1943,19 @@ impl Composite {
                     let mut bound = whole(&[(0, uniform), (1, &steps), (2, &work)]);
                     let pages = batch.pages.iter().map(|&page| &plan.pages[usize::from(page)]);
                     bound.extend(self.pages.entries(pages));
-                    if let Target::Surface(view) = target {
-                        bound.push(wgpu::BindGroupEntry {
+                    match target {
+                        Target::Placed(onto) => {
+                            let on = bound_onto.iter().map(|&page| &onto.pages[usize::from(page)]);
+                            bound.extend(self.onto.entries(on));
+                        }
+                        Target::Tiles(out) => {
+                            let part = first_tile as u64 * TILE_BYTES..run.end as u64 * TILE_BYTES;
+                            bound.extend(self.onto.resources([range(out, part)]));
+                        }
+                        Target::Surface(view) => bound.push(wgpu::BindGroupEntry {
                             binding: self.surface_binding(),
                             resource: wgpu::BindingResource::TextureView(view),
-                        });
+                        }),
                     }
                     let groups = (TILE / 16, TILE / 16, chunk_tiles as u32);
                     Encoded { pipeline, bound, groups }
@@ -1907,28 +1963,27 @@ impl Composite {
                 .collect();
             encode_on(engine, &mut encoder, &dispatches);
             passes += dispatches.len();
-            match target {
-                Target::Tiles(out) => encoder.copy_buffer_to_buffer(
-                    &work,
-                    out_at * 4,
-                    out,
-                    first_tile as u64 * TILE_BYTES,
-                    chunk_tiles as u64 * TILE_BYTES,
-                ),
-                Target::Placed(onto) => {
-                    let places = &onto.at[first_tile..first_tile + chunk_tiles];
-                    for (from, at) in (out_at * 4..).step_by(TILE_BYTES as usize).zip(places) {
-                        let page = &onto.pages[usize::from(at.page)];
-                        let to = u64::from(at.slot) * TILE_BYTES;
-                        encoder.copy_buffer_to_buffer(&work, from, page, to, TILE_BYTES);
-                    }
-                }
-                Target::Surface(_) => {}
-            }
         }
         engine.queue.submit_by(by, [encoder.finish()]);
         Some(passes)
     }
+}
+
+/// Where each output tile of `runs` is put (to_tiles.wgsl's `put`), a word
+/// a tile in their order: the k of the page it goes on among those its run
+/// binds, over the slot it takes there — a picture's place in the pool
+/// (`Target::Placed`), or its own in its run's part of the out
+/// (`Target::Tiles`). `runs` binds the page of every tile it holds.
+fn places_of(target: &Target, runs: &[(Range<usize>, Vec<u16>)]) -> Vec<u32> {
+    let place = |run: &Range<usize>, bound: &[u16], tile: usize| match target {
+        Target::Placed(onto) => {
+            let at = onto.at[tile];
+            let k = bound.iter().position(|&page| page == at.page).unwrap_or_default();
+            (k as u32) << 16 | u32::from(at.slot)
+        }
+        Target::Tiles(_) | Target::Surface(_) => (tile - run.start) as u32,
+    };
+    runs.iter().flat_map(|(run, bound)| run.clone().map(move |tile| place(run, bound, tile))).collect()
 }
 
 /// What a composite pass is compiled for: where it puts its pixels — the
