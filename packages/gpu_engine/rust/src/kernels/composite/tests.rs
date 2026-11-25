@@ -3192,6 +3192,9 @@ fn a_composite_switched_to_its_window_asks_for_its_pass_with_it() {
     let first = asked();
     let [without] = first[..] else { panic!("one pass asked for: {first:?}") };
     assert!(!without.windowed, "off: its pass has no window");
+    // 「기본은 끔」 is the pass that stands in too: what runs while its own
+    // compiles, switch off or on, reads no window.
+    assert!(!Compiled::full(without.surface).windowed, "the full one stands in with no window");
     own.composite.window(true);
     let _asks = show();
     own.composite.settle();
@@ -3208,11 +3211,18 @@ fn a_composite_switched_to_its_window_asks_for_its_pass_with_it() {
 /// screen's over 50% and under 100% (유저 2026-11-25 Q16), where the window
 /// was made for, and a window that left a tent out would read it as
 /// before, slower — no pin of what is laid sees that. So the one question
-/// both ask is read for in the code, its comments left out.
+/// both ask is read for in the code, its comments left out. And the window
+/// is read only where the composite's switch is thrown (유저 2026-11-25
+/// Q15, 「기본은 끔」): a pass that read it unasked lays the same bytes, so
+/// that is read for in the code too.
 #[test]
 fn the_window_takes_every_row_the_tent_samples() {
     let composite = code_of(include_str!("composite.wgsl"));
     let resample = code_of(crate::kernels::shared::RESAMPLE_WGSL);
     assert!(composite.contains("if (!resample_tented(map) || !resample_affine(map)) {"), "the window's rows");
     assert!(resample.contains("if (resample_with_blend && resample_tented(map)) {"), "the tent's");
+    assert!(
+        composite.contains("if (!rowed || !resample_with_blend || !composite_with_window) {"),
+        "the switch's"
+    );
 }
