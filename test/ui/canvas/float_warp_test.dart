@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gpu_engine/gpu_engine.dart' show GpuRefused;
 
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/brush_dab.dart';
@@ -487,6 +488,28 @@ void main() {
       );
     });
 
+    testWidgets('a laying the engine refuses leaves the one before shown, '
+        'and the preview caught up', (tester) async {
+      var now = scaled(2);
+      final host = _Host()..lays = _HeldLayings();
+      final preview = FloatResamplePreview(host, () => now);
+      addTearDown(preview.discard);
+      final layings = host.lays!;
+      preview.schedule();
+      await tester.pump();
+      final first = layings.answer(0);
+      await tester.pump();
+
+      now = scaled(3);
+      preview.schedule();
+      await tester.pump();
+      layings.refuse(1);
+      await tester.pump();
+
+      expect(preview.shown!.tiles, same(first.tiles));
+      expect(preview.caughtUp, isTrue, reason: 'nothing is on its way');
+    });
+
     testWidgets('a resample whose tiles were not put after all is asked '
         'again', (tester) async {
       final host = _Host()..lays = _HeldLayings();
@@ -635,6 +658,10 @@ class _HeldLayings {
     _asked[at].told.complete(laid);
     return laid;
   }
+
+  /// The [at]th laying refused, as an engine refuses one.
+  void refuse(int at) =>
+      _asked[at].told.completeError(GpuRefused('refused for the test'));
 
   /// The [at]th laying's tiles said not put after all.
   void unput(int at) => _asked[at].unput();
