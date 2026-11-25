@@ -1808,7 +1808,8 @@ final class GpuBlurs implements _OfAnEngine {
   factory GpuBlurs(GpuEngine engine) =>
       GpuBlurs._(engine, _made(rust.blursNew(engine._engine)));
 
-  GpuBlurs._(this._engine, this._blurs);
+  GpuBlurs._(this._engine, Pointer<rust.Blurs> blurs)
+    : _given = _Held(blurs, 'the blurs');
 
   /// Compiled on [engine] off this isolate, which goes on meanwhile.
   static Future<GpuBlurs> opening(GpuEngine engine) async =>
@@ -1841,7 +1842,8 @@ final class GpuBlurs implements _OfAnEngine {
 
   @override
   final GpuEngine _engine;
-  final Pointer<rust.Blurs> _blurs;
+  Pointer<rust.Blurs> get _blurs => _given.ofIt;
+  final _Held<rust.Blurs> _given;
 
   /// Test seam: whether its next stroke goes by strips — the engine has
   /// their kernels ([compilingStrips]).
@@ -1854,7 +1856,7 @@ final class GpuBlurs implements _OfAnEngine {
   void letGo() => rust.blursLetGo(_blurs);
 
   /// Frees the kernels; before their engine is closed.
-  void free() => rust.blursFree(_blurs);
+  void free() => rust.blursFree(_given.letGo());
 }
 
 /// A blur brush's dab and the box radius it blurs at
@@ -1950,10 +1952,12 @@ class GpuStroke {
     return stroke;
   }
 
-  GpuStroke._(this._engine, this._stroke);
+  GpuStroke._(this._engine, Pointer<rust.Stroke> stroke)
+    : _given = _Held(stroke, 'a stroke');
 
   final GpuEngine _engine;
-  final Pointer<rust.Stroke> _stroke;
+  Pointer<rust.Stroke> get _stroke => _given.ofIt;
+  final _Held<rust.Stroke> _given;
 
   /// The engine its pages are made on.
   GpuEngine get engine => _engine;
@@ -2317,7 +2321,7 @@ class GpuStroke {
   void clear() => rust.strokeClear(_stroke, _engine._engine);
 
   /// Frees the stroke; before its engine is closed.
-  void free() => rust.strokeFree(_stroke);
+  void free() => rust.strokeFree(_given.letGo());
 }
 
 /// A stamp's picture on the GPU, straight RGBA8: a selection moved lands
@@ -2483,10 +2487,12 @@ class GpuStampLanding {
     return landing;
   }
 
-  GpuStampLanding._(this._engine, this._landing);
+  GpuStampLanding._(this._engine, Pointer<rust.StampLanding> landing)
+    : _given = _Held(landing, 'a stamp landing');
 
   final GpuEngine _engine;
-  final Pointer<rust.StampLanding> _landing;
+  Pointer<rust.StampLanding> get _landing => _given.ofIt;
+  final _Held<rust.StampLanding> _given;
 
   /// The engine it lands and carries on.
   GpuEngine get engine => _engine;
@@ -2765,7 +2771,7 @@ class GpuStampLanding {
   );
 
   /// Frees it; before its engine is closed.
-  void free() => rust.stampLandingFree(_landing);
+  void free() => rust.stampLandingFree(_given.letGo());
 }
 
 /// The blends the executor has beside the app's table of 1 to 27 — the C
@@ -3611,11 +3617,13 @@ class GpuComposite implements _OfAnEngine {
     return composite;
   }
 
-  GpuComposite._(this._engine, this._composite);
+  GpuComposite._(this._engine, Pointer<rust.Composite> composite)
+    : _given = _Held(composite, 'a composite');
 
   @override
   final GpuEngine _engine;
-  final Pointer<rust.Composite> _composite;
+  Pointer<rust.Composite> get _composite => _given.ofIt;
+  final _Held<rust.Composite> _given;
 
   /// The engine it composes on.
   GpuEngine get engine => _engine;
@@ -3807,7 +3815,7 @@ class GpuComposite implements _OfAnEngine {
   );
 
   /// Frees the executor; before its engine is closed.
-  void free() => rust.compositeFree(_composite);
+  void free() => rust.compositeFree(_given.letGo());
 }
 
 /// [rect] — [left, top, right, bottom) of a target's pixels — as four
@@ -4627,13 +4635,15 @@ class GpuFold implements _OfAnEngine {
     return fold;
   }
 
-  GpuFold._(this._engine, this._fold);
+  GpuFold._(this._engine, Pointer<rust.Fold> fold)
+    : _given = _Held(fold, 'a fold');
 
   @override
   final GpuEngine _engine;
-  final Pointer<rust.Fold> _fold;
+  Pointer<rust.Fold> get _fold => _given.ofIt;
+  final _Held<rust.Fold> _given;
 
-  void free() => rust.foldFree(_fold);
+  void free() => rust.foldFree(_given.letGo());
 }
 
 /// The ink scan (rust/src/kernels/cel_pixel/ink.rs): where each of a cel's
@@ -4655,10 +4665,12 @@ class GpuInk {
     return ink;
   }
 
-  GpuInk._(this._engine, this._ink);
+  GpuInk._(this._engine, Pointer<rust.Ink> ink)
+    : _given = _Held(ink, 'an ink');
 
   final GpuEngine _engine;
-  final Pointer<rust.Ink> _ink;
+  Pointer<rust.Ink> get _ink => _given.ofIt;
+  final _Held<rust.Ink> _given;
 
   /// Each tile of the cel of [columns] × [rows] tiles whose top-left is
   /// column [x0], row [y0] — [tiles] of [pool] row by row, null for one it
@@ -4693,7 +4705,7 @@ class GpuInk {
     return _walkedIn(out.asTypedList(capacity), walked);
   });
 
-  void free() => rust.inkFree(_ink);
+  void free() => rust.inkFree(_given.letGo());
 }
 
 /// The first [walked] tiles' ink in [put], as the scan put them.
@@ -4746,7 +4758,8 @@ final class GpuCelPixels {
   factory GpuCelPixels(GpuEngine engine) =>
       GpuCelPixels._(engine, _made(rust.celPixelsNew(engine._engine)));
 
-  GpuCelPixels._(this._engine, this._pixels);
+  GpuCelPixels._(this._engine, Pointer<rust.CelPixels> pixels)
+    : _given = _Held(pixels, 'the cel pixels');
 
   /// Compiled on [engine] off this isolate, which goes on meanwhile.
   static Future<GpuCelPixels> opening(GpuEngine engine) async =>
@@ -4763,7 +4776,8 @@ final class GpuCelPixels {
   }
 
   final GpuEngine _engine;
-  final Pointer<rust.CelPixels> _pixels;
+  Pointer<rust.CelPixels> get _pixels => _given.ofIt;
+  final _Held<rust.CelPixels> _given;
 
   /// A colour verb over the cel of [columns] × [rows] tiles whose top-left
   /// is column [x0], row [y0] — [tiles] of [pool] row by row, null for one
@@ -5043,7 +5057,7 @@ final class GpuCelPixels {
         );
       });
 
-  void free() => rust.celPixelsFree(_pixels);
+  void free() => rust.celPixelsFree(_given.letGo());
 }
 
 /// What a colour verb left ([GpuCelPixels.run]): freed by its caller.
@@ -5195,7 +5209,8 @@ final class GpuFloods {
   factory GpuFloods(GpuEngine engine) =>
       GpuFloods._(engine, _compiled(engine._engine));
 
-  GpuFloods._(this._engine, this._floods);
+  GpuFloods._(this._engine, Pointer<rust.Floods> floods)
+    : _given = _Held(floods, 'the floods');
 
   /// Compiled on [engine] off this isolate, which goes on meanwhile.
   static Future<GpuFloods> opening(GpuEngine engine) async =>
@@ -5211,7 +5226,8 @@ final class GpuFloods {
   static int get liveBytes => rust.floodBytes();
 
   final GpuEngine _engine;
-  final Pointer<rust.Floods> _floods;
+  Pointer<rust.Floods> get _floods => _given.ofIt;
+  final _Held<rust.Floods> _given;
 
   /// The fill a press at ([x], [y]) of [picture]'s space makes: what it
   /// reaches through pixels within [tolerance] of the one pressed —
@@ -5292,7 +5308,7 @@ final class GpuFloods {
     );
   }, malloc);
 
-  void free() => rust.floodsFree(_floods);
+  void free() => rust.floodsFree(_given.letGo());
 }
 
 /// A selection's mask made on the engine (rust/src/kernels/mask/abi.rs):
@@ -5303,7 +5319,8 @@ final class GpuSelectionMasks {
   factory GpuSelectionMasks(GpuEngine engine) =>
       GpuSelectionMasks._(engine, _compiled(engine._engine));
 
-  GpuSelectionMasks._(this._engine, this._masks);
+  GpuSelectionMasks._(this._engine, Pointer<rust.SelectionMasks> masks)
+    : _given = _Held(masks, 'the selection masks');
 
   /// Compiled on [engine] off this isolate, which goes on meanwhile.
   static Future<GpuSelectionMasks> opening(GpuEngine engine) async =>
@@ -5313,7 +5330,8 @@ final class GpuSelectionMasks {
       rust.selectionMasksNew(on);
 
   final GpuEngine _engine;
-  final Pointer<rust.SelectionMasks> _masks;
+  Pointer<rust.SelectionMasks> get _masks => _given.ofIt;
+  final _Held<rust.SelectionMasks> _given;
 
   /// The mask of the selection [program] spells over [points] — the
   /// spelling the engine reads (`steps_of`) — on the pixel box [width] ×
@@ -5562,7 +5580,7 @@ final class GpuSelectionMasks {
   /// Lets go of what it keeps between its folds.
   void letGo() => rust.selectionMasksLetGo(_masks);
 
-  void free() => rust.selectionMasksFree(_masks);
+  void free() => rust.selectionMasksFree(_given.letGo());
 }
 
 /// The faces letters are set in (rust/src/kernels/letters/glyphs.rs): each
@@ -6373,10 +6391,12 @@ class GpuGridLay {
     return lay;
   };
 
-  GpuGridLay._(this._engine, this._lay);
+  GpuGridLay._(this._engine, Pointer<rust.GridLay> lay)
+    : _given = _Held(lay, 'a grid lay');
 
   final GpuEngine _engine;
-  final Pointer<rust.GridLay> _lay;
+  Pointer<rust.GridLay> get _lay => _given.ofIt;
+  final _Held<rust.GridLay> _given;
 
   /// The pixels [rect] of [target] — (left, top, right, bottom) — clear,
   /// and each of [laid] over the pixels whose centres its `onto` holds, a
@@ -6414,7 +6434,7 @@ class GpuGridLay {
     );
   });
 
-  void free() => rust.gridLayFree(_lay);
+  void free() => rust.gridLayFree(_given.letGo());
 }
 
 /// Where a strip shows its sound, in the integers the waveform pass takes
