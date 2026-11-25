@@ -28,6 +28,8 @@ import 'package:anicel/src/ui/export/export_audio_mix.dart';
 import 'package:anicel/src/ui/export/export_plan.dart';
 import 'package:anicel/src/ui/playback/audio_playback_schedule.dart';
 
+import '../../helpers/project_scratch_folder.dart';
+
 /// 🚨WHAT AN EXPORT WRITES OF AN S ROW IS WHAT PLAYBACK PLAYS OF IT, ITS
 /// EFFECTS AND ALL (board `audio-fx-second-effect-and-presets`, 검증
 /// 2026-11-25: a セリフ preset played through its effects and the movie
@@ -129,7 +131,7 @@ void main() {
     );
     addTearDown(store.dispose);
     final folder = Directory.systemTemp.createTempSync('a_row_exported');
-    addTearDown(() => folder.deleteSync(recursive: true));
+    addTearDown(() => deleteAfterSessionEnds(folder));
     final path = '${folder.path}/mix.wav';
     final written = await writeExportAudioMixWav(
       schedule: exportedPlan(project),
