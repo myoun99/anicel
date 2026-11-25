@@ -130,6 +130,10 @@ final class FxPluginStages implements PluginSteps {
   /// ran the plugin over its whole picture — 🔬main PC, profile, a copy of
   /// S5_BA, cut 354, row D's invert: 3–20 ms of the engine's a write, and
   /// the step's composite 5–10 ms more against 1.7–2.3 without it (11-25).
+  /// 🔬Run since the last, the same tree and copy, a write's plug-in run
+  /// 3.8 ms of the engine (median of 35 · 1.1–7.3) against 15.7 whole
+  /// (9.2–28.9); the step's composite is the same either way (k2415 ·
+  /// k2416, 11-25).
   ///
   /// By where it is worn, the source held weakly: it is the cel's picture
   /// before the write, which the undo holds — a step whose last source was
