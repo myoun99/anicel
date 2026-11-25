@@ -136,6 +136,23 @@ void main() {
     });
   }
 
+  test('🚨the tiles a pass reads are held till it is told — a slot let go '
+      "between its steps would be another tile's by the next", () async {
+    final ledger = EngineTileLedger.instance;
+    final holds = ledger.debugHoldCount;
+
+    final told = overwriteCelPixelsOnceTold(
+      surface: artwork(),
+      channel: CelPixelChannel.colour,
+      walk: walks['every pixel']!,
+      value: colour,
+    );
+
+    expect(ledger.debugHoldCount, holds + 1, reason: 'held as it is asked');
+    await told;
+    expect(ledger.debugHoldCount, holds, reason: 'let go once told');
+  });
+
   test('a pass the kernel refuses is told as refused', () async {
     final ledger = EngineTileLedger.instance;
     final tile = tileOf(0);

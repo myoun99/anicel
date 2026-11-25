@@ -962,6 +962,10 @@ final GpuEngine _engine;
 
   final List<TileHold> _holds = [];
 
+  /// How many holds are open ([held], [heldTill]).
+  @visibleForTesting
+  int get debugHoldCount => _holds.length;
+
   /// [use]'s answer — the slots it is handed through [TileHold.slotsOf]
   /// staying till it returns, whatever is asked meanwhile, a hold inside
   /// this one's too.
