@@ -925,13 +925,14 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                         onCancel: _session.rangeMove.cancelFrameRangeMoveDrag,
                       ),
                     ),
-                    // D30: the no-layer cut's create affordance — gate and
-                    // dispatch are the session's ONE add-layer pair (T25),
-                    // aimed at the cut the press just activated.
+                    // D30: the create affordance of a cut that holds no
+                    // conte — gate and dispatch are the session's ONE conte
+                    // pair (H76; a new row through the ONE add-layer pair,
+                    // T25), aimed at the cut the press just activated.
                     onCreateStoryboardLayer: (cutId) {
                       if (_session.activeCutOrNull?.id == cutId &&
-                          _session.layerStack.canAddLayerOfKind(LayerKind.storyboard)) {
-                        _session.layerStack.addLayerOfKind(LayerKind.storyboard);
+                          _session.layerStack.cutTakesAConte) {
+                        _session.layerStack.giveTheCutAConte();
                       }
                     },
                     // I-25: a linked cut's name wears the link icon, and the

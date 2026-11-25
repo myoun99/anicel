@@ -19,6 +19,8 @@ import 'package:flutter/foundation.dart';
 import '../../controllers/timeline_controller.dart'
     show layerBornWithItsFirstCel;
 import '../../models/brush_frame_key.dart';
+import '../../models/conte_group.dart'
+    show cutHoldsConte, storyboardLayerForCut;
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/frame_id.dart';
@@ -151,6 +153,40 @@ class LayerStack {
       return false;
     }
     return !kind.isSingletonPerCut || !holdsSingletonOfKind(cut.layers, kind);
+  }
+
+  /// Whether the ACTIVE cut takes the conte row's ＋ ([giveTheCutAConte]):
+  /// it holds no conte ([cutHoldsConte]).
+  bool get cutTakesAConte {
+    final cut = _project.activeCutOrNull;
+    return cut != null && !cutHoldsConte(cut);
+  }
+
+  /// THE conte row's ＋ on the ACTIVE cut (H76, [cutHoldsConte]): the conte
+  /// it holds none of, born covering the cut — a new row where it has none,
+  /// and where its row stands with every panel deleted, that row's covering
+  /// panel laid again, as a new one would be born with. One undo either way.
+  void giveTheCutAConte() {
+    final cut = _project.activeCutOrNull;
+    if (cut == null || cutHoldsConte(cut)) {
+      return;
+    }
+    final base = storyboardLayerForCut(cut);
+    if (base == null) {
+      addLayerOfKind(LayerKind.storyboard);
+      return;
+    }
+    _controllers.timelineController.createDrawingFramesForLayers({
+      base.id: [
+        (
+          startIndex: 0,
+          length: cut.duration,
+          frameId: _frameIds.mintFrameId(base.id),
+          name: null,
+        ),
+      ],
+    }, description: 'Add conte');
+    _changes.notifyChanged();
   }
 
   /// Kind-explicit Add Layer (the split button's ▾ list): the same naming

@@ -13,7 +13,11 @@ import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
+import 'package:anicel/src/models/timeline_row_address.dart';
+import 'package:anicel/src/models/track_conte_row.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/models/working_panel.dart';
+import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 
 import '../storyboard_conte_row_probe.dart';
 import '../../helpers/storyboard_host.dart';
@@ -113,5 +117,77 @@ void main() {
       hasLength(2),
       reason: 'no cut has a conte layer: every stretch is the button',
     );
+  });
+
+  testWidgets('🗣️H76-Q1: a cut whose conte BLOCKS are all selected and '
+      'deleted wears the add button', (tester) async {
+    final s = await pumpStoryboardHost(tester, _project(rider: false));
+    s.standOnRow(
+      LayerRowAddress(trackConteRowId(_trackId, seat: 0)),
+      panel: WorkingPanel.storyboard,
+      globalFrameIndex: 2,
+    );
+    final panel = StoryboardToolbarPanelContext(s)..selectRowSpan();
+    panel.deleteSelectionSubject();
+    await tester.pumpAndSettle();
+
+    List<Layer> conte() => s.requireActiveCut.layers
+        .where((row) => row.kind == LayerKind.storyboard)
+        .toList();
+    expect(
+      conte().single.timeline,
+      isEmpty,
+      reason: '⛔전제: the row stays, with no panel on it (F-98)',
+    );
+    final plates = conteCreatePlates(tester, _trackId.value);
+    expect(
+      plates,
+      hasLength(1),
+      reason: 'cut 1 has no conte block: its stretch is the button',
+    );
+
+    await tester.tapAt(
+      tester.getTopLeft(conteCreateFinder(_trackId.value)) +
+          plates.single.center,
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      conte().single.id,
+      const LayerId('cut-1-conte'),
+      reason: 'the + lays its panel on the row that stood empty — no second',
+    );
+    expect(
+      [
+        for (final exposure in conte().single.timeline.entries)
+          (exposure.key, exposure.value.length),
+      ],
+      [(0, 10)],
+      reason: 'one panel covering the cut, as a conte is born with',
+    );
+    expect(conteCreatePlates(tester, _trackId.value), isEmpty);
+
+    s.historyManager.undo();
+    await tester.pumpAndSettle();
+    expect(conte().single.timeline, isEmpty, reason: 'one undo takes it');
+  });
+
+  testWidgets('🗣️H76-Q1: the conte\'s blocks all deleted on the TIMELINE '
+      'show the same button — one answer, whichever panel deleted them', (
+    tester,
+  ) async {
+    final s = await pumpStoryboardHost(tester, _project(rider: false));
+    s.selectCut(const CutId('cut-1'));
+    s.standOnRow(const LayerRowAddress(LayerId('cut-1-conte')));
+    final panel = TimelineToolbarPanelContext(s)..selectRowSpan();
+    panel.deleteSelectionSubject();
+    await tester.pumpAndSettle();
+
+    expect(
+      s.requireActiveCut.layers.byId(const LayerId('cut-1-conte'))?.timeline,
+      isEmpty,
+      reason: '⛔전제: the timeline took every block and left the row',
+    );
+    expect(conteCreatePlates(tester, _trackId.value), hasLength(1));
   });
 }

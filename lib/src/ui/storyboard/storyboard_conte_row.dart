@@ -35,8 +35,8 @@ typedef _StoryboardStripGrip = ({
 /// press, its range gesture, its selection band, its double click and its
 /// edges. The V row above answers for the CUT alone.
 ///
-/// A cut with no conte layer holds no block; its stretch of the row is the
-/// button that makes one ([StoryboardConteCreatePainter]). A gap holds
+/// A cut that holds no conte ([cutHoldsConte]) lays no block; its stretch of
+/// the row is the button that makes one ([StoryboardConteCreatePainter]). A gap holds
 /// nothing.
 ///
 /// THE ATTACH ROWS of the conte are this row again, at their [seat] (유저:
@@ -277,8 +277,8 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
 
   /// THE cells' press on this row: the row stood on at [frame] — the
   /// timeline's cell contract, through the storyboard's one press — and
-  /// then, where the cut under it has no conte layer, the button that makes
-  /// one.
+  /// then, where the cut under it holds no conte ([cutHoldsConte]), the
+  /// button that makes one.
   ///
   /// D30: the create judges THIS build's cuts — the snapshot the `+` was
   /// drawn from — so running after the press's activation cannot widen it.
@@ -289,15 +289,13 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
   /// > **액티브컷에만 띄우는게아니라 그런 규칙 두지말고** 그냥 다른
   /// > 컷블록도 없으면 띄우도록」
   ///
-  /// Every cut with no conte layer wears the `+`, so pressing a `+` the user
+  /// Every cut that holds no conte wears the `+`, so pressing a `+` the user
   /// can SEE creates: the press lands in the cut first (its seek), and the
   /// host makes the layer in the cut the press just made active.
   void _pressed(TimelineRowAddress row, int frame) {
     onRowFramePress?.call(row, frame);
     final entry = _cutEntryAt(layoutEntries, frame);
-    if (seat == 0 &&
-        entry != null &&
-        storyboardLayerForCut(entry.cut) == null) {
+    if (seat == 0 && entry != null && !cutHoldsConte(entry.cut)) {
       onCreateStoryboardLayer?.call(entry.cutId);
     }
   }
@@ -481,7 +479,7 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
     final law = TimelineGridLaw.maybeOf(context);
     final clip = _ConteCutsClip(
       geometry: frameGeometry,
-      spans: _cutSpans(withConteLayer: true),
+      spans: _cutSpans(laysCells: true),
     );
     return Positioned.fill(
       child: ClipPath(
@@ -601,7 +599,7 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
   >
   _celContents = Expando('conte cel contents');
 
-  /// The button of every cut that has no conte layer
+  /// The button of every cut that holds no conte ([cutHoldsConte])
   /// ([StoryboardConteCreatePainter]) — drawn, never pressed: the cells'
   /// press under it answers ([_pressed]).
   Widget _createButtons(BuildContext context) => Positioned.fill(
@@ -610,7 +608,7 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
         child: CustomPaint(
           key: ValueKey<String>('storyboard-conte-create-$_scope'),
           painter: StoryboardConteCreatePainter(
-            spans: _cutSpans(withConteLayer: false),
+            spans: _cutSpans(laysCells: false),
             geometry: frameGeometry,
             crossAxisExtent: height,
             colorScheme: Theme.of(context).colorScheme,
@@ -670,15 +668,21 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
         ),
       );
 
-  /// The cuts that hold a layer at this row's seat — or hold none — in
+  /// The cuts that lay cells on this row ([_laysCells]) — or lay none — in
   /// order, each as its frames `[start, endExclusive)` on the track's axis.
   List<({int start, int endExclusive})> _cutSpans({
-    required bool withConteLayer,
+    required bool laysCells,
   }) => [
     for (final entry in layoutEntries)
-      if ((conteRowAtSeat(entry.cut, seat) != null) == withConteLayer)
+      if (_laysCells(entry.cut) == laysCells)
         (start: entry.startFrame, endExclusive: entry.endFrame),
   ];
+
+  /// Whether [cut] lays cells on this row: a row at its seat, and on the
+  /// conte's own seat a conte ([cutHoldsConte]) — the rest of that seat is
+  /// the ＋'s ([_createButtons], H76).
+  bool _laysCells(Cut cut) =>
+      seat == 0 ? cutHoldsConte(cut) : conteRowAtSeat(cut, seat) != null;
 
   /// The panels' range-selection band: the selected panels of the cut whose
   /// conte layer the selection names — laid where those frames stand on the
@@ -1019,7 +1023,7 @@ class _ConteCutsClip extends TimelineGridScreenClip {
       !listEquals(oldClipper.spans, spans);
 }
 
-/// THE CONTE ROW'S CREATE BUTTON — over every cut that has no conte layer,
+/// THE CONTE ROW'S CREATE BUTTON — over every cut that holds no conte,
 /// each its own: a plate the shape of the block that will stand there, with
 /// the `+` where a panel's name would.
 ///
