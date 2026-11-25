@@ -8,6 +8,7 @@ import 'package:flutter/gestures.dart' show GestureBinding, PointerEvent;
 import 'package:flutter/services.dart' show HardwareKeyboard, SystemNavigator;
 
 import 'dialogs/app_confirm_dialog.dart';
+import 'widgets/app_window.dart' show AppWindowActionEmphasis;
 import 'dialogs/app_progress_dialog.dart' show runWithAppProgress;
 import 'dialogs/behind_the_wait_window.dart' show stepBehindTheWaitWindow;
 import 'dialogs/first_run_settings_window.dart' show showFirstRunSettings;
@@ -56,6 +57,8 @@ import '../services/persistence/usage_stats_store.dart';
 import '../services/usage_stats/aptabase_client.dart';
 import '../services/persistence/autosave_clock.dart';
 import '../services/persistence/session_scratch.dart';
+import '../services/persistence/anicel_project_archive.dart'
+    show projectDisplayName;
 import '../services/persistence/project_autosave_service.dart';
 import '../services/color_palette_file_service.dart';
 import '../services/project_repository.dart';
@@ -640,6 +643,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // launch that staged nothing still left a locked, empty room behind;
     // `stagedFolder`/`volatileFolder` build it at the first real use
     // instead ([SessionScratch.ensureThisRunsFolder]).
+    // What a Save As was still handing over when its run ended comes out
+    // of that run's room first — the launch asks about each
+    // ([_askAboutLeftSaves]).
+    _leftSaves = SessionScratch.takeSavesLeftByRunsThatEnded();
     SessionScratch.deleteFoldersOfRunsThatEnded();
     GestureBinding.instance.pointerRouter.addGlobalRoute(_noteUserActivity);
     HardwareKeyboard.instance.addHandler(_warmerHand.heardKey);
@@ -751,6 +758,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// launch hands its own in.
   void _showLaunchWindows(LaunchNotice? notice) => unawaited(
     _windowsMayOpen().then((_) async {
+      await _askAboutLeftSaves();
       if (widget.firstLaunch && mounted) {
         await showFirstRunSettings(context, _session);
       }
@@ -2048,6 +2056,47 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   bool _exitDialogOpen = false;
+
+  /// What Save As was handing over when a run before this one ended
+  /// ([SessionScratch.takeSavesLeftByRunsThatEnded]), till each is asked
+  /// about.
+  List<String> _leftSaves = const [];
+
+  /// Each project file a run that ended was still saving, asked about in
+  /// turn: 「열겠습니까? 예 / 아니오」, and 아니오 throws it away.
+  ///
+  /// 🗣️a-picker-over-the-app-crashes-the-gles-raster-on-1103-Q1 (유저
+  /// 2026-11-25): 「앱죽으면 권고대로. 열겟습니까? 예 아니오. 아니오하면
+  /// 버리게?」 — two buttons, and no 「pick a place again」. The question
+  /// stands till it is answered ([askUntilAnswered]): walking away from it
+  /// is neither answer. First of the launch's windows — 저장 2026-11-25, not
+  /// the user's: Q1 said what is asked, not where in the line; it is work,
+  /// and the three after it are the app's.
+  Future<void> _askAboutLeftSaves() async {
+    final left = _leftSaves;
+    _leftSaves = const [];
+    for (final path in left) {
+      if (!mounted) {
+        return;
+      }
+      final open = await askUntilAnswered(
+        context,
+        ConfirmQuestion(
+          keys: confirmDialogKeys('left-save'),
+          title: AppText.strings.leftSaveTitle,
+          message: AppText.strings.leftSaveAsk(projectDisplayName(path)),
+        ),
+        accept: ConfirmChoice(AppText.strings.commonYes),
+        decline: ConfirmChoice(
+          AppText.strings.commonNo,
+          emphasis: AppWindowActionEmphasis.danger,
+        ),
+      );
+      if (open == false) {
+        SessionScratch.discardLeftSave(path);
+      }
+    }
+  }
 
   /// Asks about every open project that has something to lose, each with
   /// its own tab on screen — the window closing closes all of them (I-7).

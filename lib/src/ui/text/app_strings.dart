@@ -269,6 +269,11 @@ enum AppStrings {
   /// The disclosure heading over the files a notice is about (유저
   /// 2026-08-29: 「해당 파일들이라는 항목으로 접기 펼치기 가능하게」).
   String get commonAffectedFiles => _s('commonAffectedFiles');
+  String get commonYes => _s('commonYes');
+  String get commonNo => _s('commonNo');
+  String get leftSaveTitle => _s('leftSaveTitle');
+  String leftSaveAsk(String name) =>
+      _s('leftSaveAskTemplate').replaceAll('{name}', name);
 
   /// F-10: the title of the shared notice window that replaced the
   /// bottom-of-screen message strip.
@@ -2496,6 +2501,11 @@ enum AppStrings {
     'commonRefresh': 'Refresh',
     'commonClose': 'Close',
     'commonAffectedFiles': 'Affected files',
+    'commonYes': 'Yes',
+    'commonNo': 'No',
+    'leftSaveTitle': 'Project not saved',
+    'leftSaveAskTemplate':
+        'The app closed while {name} was being saved. Open it?',
     'commonNotice': 'Notice',
     'tlSharedColourEdit': 'Color Edit',
     'exportNoCuts': 'This project has no cuts to export yet.',
@@ -4056,6 +4066,10 @@ enum AppStrings {
     'commonRefresh': '更新',
     'commonClose': '閉じる',
     'commonAffectedFiles': '該当ファイル',
+    'commonYes': 'はい',
+    'commonNo': 'いいえ',
+    'leftSaveTitle': '保存されていないプロジェクト',
+    'leftSaveAskTemplate': '{name} の保存中にアプリが終了しました。開きますか？',
     'commonNotice': 'お知らせ',
     'tlSharedColourEdit': '色編集',
     'exportNoCuts': 'このプロジェクトには書き出せるカットがありません。',
@@ -6032,6 +6046,10 @@ enum AppStrings {
     'commonRefresh': '새로고침',
     'commonClose': '닫기',
     'commonAffectedFiles': '해당 파일들',
+    'commonYes': '예',
+    'commonNo': '아니오',
+    'leftSaveTitle': '저장되지 않은 프로젝트',
+    'leftSaveAskTemplate': '{name}을(를) 저장하던 중 앱이 종료되었습니다. 열겠습니까?',
     'commonNotice': '알림',
     'tlSharedColourEdit': '색 편집',
     'exportNoCuts': '이 프로젝트에는 출력할 컷이 없습니다.',
@@ -8020,6 +8038,12 @@ enum AppStrings {
     'commonRefresh': 'Actualiser',
     'commonClose': 'Fermer',
     'commonAffectedFiles': 'Fichiers concernés',
+    'commonYes': 'Oui',
+    'commonNo': 'Non',
+    'leftSaveTitle': 'Projet non enregistré',
+    'leftSaveAskTemplate':
+        "L'application s'est fermée pendant l'enregistrement de {name}. "
+        "L'ouvrir ?",
     'commonNotice': 'Avis',
     'tlSharedColourEdit': 'Édition couleur',
     'exportNoCuts': 'Ce projet ne contient aucun plan à exporter.',
@@ -10183,6 +10207,10 @@ enum AppStrings {
     'commonRefresh': '刷新',
     'commonClose': '关闭',
     'commonAffectedFiles': '相关文件',
+    'commonYes': '是',
+    'commonNo': '否',
+    'leftSaveTitle': '未保存的项目',
+    'leftSaveAskTemplate': '保存 {name} 时应用已关闭。要打开吗？',
     'commonNotice': '提示',
     'tlSharedColourEdit': '颜色编辑',
     'exportNoCuts': '此项目暂无可导出的镜头。',

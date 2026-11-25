@@ -7,6 +7,7 @@ import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/services/persistence/app_documents.dart';
 import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/services/persistence/move_into_folder.dart';
+import 'package:anicel/src/services/persistence/session_scratch.dart';
 import 'package:anicel/src/ui/dialogs/folder_pick_flow.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 
@@ -507,6 +508,30 @@ void main() {
       expect(opened, hasLength(2));
       expect(opened.last, opened.first);
       expect(placed?.path, '${picked.path}/take.wav');
+    });
+
+    // 🗣️a-picker-over-the-app-crashes-the-gles-raster-on-1103-Q1 (유저
+    // 2026-11-25): a run that ends while the window is up leaves what it
+    // staged where the next launch looks
+    // (`SessionScratch.takeSavesLeftByRunsThatEnded`).
+    testWidgets("🚨what the window is handed stands in this run's outbox "
+        'while the window is up — not in the temp', (tester) async {
+      saveWindow(backedOut: 1);
+      addTearDown(SessionScratch.deleteThisRunsFolder);
+
+      await start(tester, (context) async {
+        await placeStagedFileForUser(
+          context,
+          suggestedName: 'take.wav',
+          write: writeTake,
+        );
+      });
+
+      expect(
+        File(opened.single.path).parent.parent.path,
+        Directory(SessionScratch.outboxFolder()).path,
+      );
+      await press(tester, pickAgain);
     });
 
     testWidgets('🗣️an export whose window FAILS is asked about too, the '

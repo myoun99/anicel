@@ -11,6 +11,7 @@ import '../../services/persistence/app_export_settings.dart'
 import '../../services/persistence/folder_grant.dart';
 import '../../services/persistence/move_into_folder.dart';
 import '../../services/persistence/provider_documents.dart';
+import '../../services/persistence/session_scratch.dart';
 import '../text/app_strings.dart';
 import '../text/model_vocabulary.dart';
 import '../widgets/app_window.dart';
@@ -1172,10 +1173,19 @@ Future<FolderGrant?> placeStagedFileForUser(
   required Future<bool> Function(String stagingPath) write,
   bool keepsSavingThere = false,
 }) async {
-  // Its own directory so the cleanup below cannot reach anything else.
-  final stagingDirectory = Directory.systemTemp.createTempSync(
-    'anicel_stage_',
-  );
+  // Its own directory so the cleanup below cannot reach anything else —
+  // in this run's outbox, not the temp: a run that ends while the window
+  // is up leaves what it staged where the next launch looks for it
+  // ([SessionScratch.takeSavesLeftByRunsThatEnded]).
+  // 🗣️a-picker-over-the-app-crashes-the-gles-raster-on-1103-Q1 (유저
+  // 2026-11-25): 「앱죽으면 권고대로. 열겟습니까? 예 아니오. 아니오하면
+  // 버리게?」 ↩️It was `anicel_stage_` in the temp, and a run killed with
+  // the window up left a whole project there that nothing ever looked for
+  // — and the window had already made its 0-byte file at the place picked.
+  final stagingDirectory = Directory(
+    '${SessionScratch.outboxFolder()}${Platform.pathSeparator}'
+    'stage-${DateTime.now().microsecondsSinceEpoch}',
+  )..createSync(recursive: true);
   // 🚨EVERY WAY OUT TAKES THE ONE CLEANUP, A THROW INCLUDED (2026-10-08).
   // It was written out on each road that returned, so a writer or a window
   // that THREW left the whole staged file in the temp for good — the
