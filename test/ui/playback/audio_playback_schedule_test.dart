@@ -1,6 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/audio_clip.dart';
 import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/project_frame_rate.dart';
 import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/se_audio_spans.dart';
@@ -94,6 +97,15 @@ void main() {
     });
   });
 
+  /// An SE row sounding as [sound] — what a span is laid off.
+  Layer rowSounding(SeSound sound) => Layer(
+    id: const LayerId('se'),
+    name: 'se',
+    kind: LayerKind.se,
+    frames: const [],
+    seSound: sound,
+  );
+
   // 🗣️I-145-Q1 (유저 2026-10-30): 「따로 한 값 — 두 입구」 — the row's
   // Total over its keys, a pro tool's fader over its track keys.
   test('a span carries the clip\'s gain times the row\'s Total, and the '
@@ -113,10 +125,12 @@ void main() {
       startFrame: 2,
       endFrameExclusive: 10,
       clippedLead: 0,
-      sound: SeSound(
-        totalVolume: 0.5,
-        volume: PropertyTrack<double>(
-          keys: {2: const PropertyKey(0.0), 6: const PropertyKey(1.0)},
+      row: rowSounding(
+        SeSound(
+          totalVolume: 0.5,
+          volume: PropertyTrack<double>(
+            keys: {2: const PropertyKey(0.0), 6: const PropertyKey(1.0)},
+          ),
         ),
       ),
     );
@@ -154,7 +168,7 @@ void main() {
       startFrame: 2,
       endFrameExclusive: 10,
       clippedLead: 0,
-      sound: sound,
+      row: rowSounding(sound),
     );
     final off = scheduled(sound.copyWith(enabled: false));
     expect(off.gain, 0.75, reason: 'the Total still answers');
@@ -184,12 +198,14 @@ void main() {
           startFrame: 2 + lead,
           endFrameExclusive: 10,
           clippedLead: lead,
-          sound: SeSound(
-            pan: PropertyTrack<double>(
-              keys: {
-                for (final MapEntry(:key, :value) in keys.entries)
-                  key: PropertyKey(value),
-              },
+          row: rowSounding(
+            SeSound(
+              pan: PropertyTrack<double>(
+                keys: {
+                  for (final MapEntry(:key, :value) in keys.entries)
+                    key: PropertyKey(value),
+                },
+              ),
             ),
           ),
         );
