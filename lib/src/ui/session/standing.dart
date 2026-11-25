@@ -1301,7 +1301,16 @@ class Standing {
   /// [row] is the timeline row to stand on when it is not the layer's own —
   /// one of its LANES, taken in the same publish, so re-standing on the
   /// lane you are on repaints nothing.
-  void _seatLayer(LayerId layerId, {TimelineRowAddress? row}) {
+  ///
+  /// 🗣️H98 (유저 2026-11-26: 「레이어이동도 재생헤드가 진짜 그림 준비되면
+  /// 이동하는거랑 같은법」): a seat that changes what the canvas shows — the
+  /// solo following it — waits for the picture of the row it goes to, as a
+  /// move of the playhead does ([SelectionAccess.goToRow]).
+  void _seatLayer(LayerId layerId, {TimelineRowAddress? row}) =>
+      _selection.goToRow(layerId, () => _seatLayerNow(layerId, row: row));
+
+  /// [_seatLayer] as it lands.
+  void _seatLayerNow(LayerId layerId, {TimelineRowAddress? row}) {
     var cleared = false;
     // A frame-range selection lives on the rows it COVERS: moving to a row
     // outside them drops it. The lane selection follows the same rule, on
@@ -1417,13 +1426,16 @@ class Standing {
     _selection.goToCut(
       place.cut,
       place.frame,
+      // Its row with them (H98): the picture the walk waits for is the one
+      // shown standing there.
+      onRow: place.layer,
       stand: () {
         final row = place.layer;
         if (row != null && _project.layers.any((layer) => layer.id == row)) {
           _openFoldersAbove(row);
           // The walk moves where the timeline stands, not which panel you
           // are working in — an undo is a key, not a touch.
-          _seatLayer(row);
+          _seatLayerNow(row);
         }
         _selection.selectFrameIndex(place.frame);
         keepStandingShown(reveal: true);

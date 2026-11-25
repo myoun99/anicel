@@ -1,3 +1,4 @@
+import '../../models/cut.dart' show Cut;
 import '../../models/cut_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_folder.dart';
@@ -83,8 +84,65 @@ class VisibilitySolo {
     if (activeId == null || snapshot == null) {
       return;
     }
-    final stack = _project.layers;
-    final (:keepShown, :heldByIt) = _rowsTheSoloShows(stack, activeId);
+    // ↩️Two history batches stood here (2026-08-29: 「Two batches, not one
+    // per row: Solo hides most of the stack and shows a few, and each side
+    // is one undo step rather than a screenful」). F-125 took the solo out of
+    // history altogether — see [_layerVisibilitySoloEnabled].
+    _writeEyes(
+      _flipsStandingOn(
+        _project.layers,
+        _project.activeCutOrNull,
+        activeId,
+        before: (layer) =>
+            snapshot.putIfAbsent(layer.id, () => layer.isVisible),
+      ),
+    );
+  }
+
+  /// 🗣️H98 (유저 2026-11-26: 「레이어이동도 재생헤드가 진짜 그림 준비되면
+  /// 이동하는거랑 같은법 적용해서 준비되면 이동하도록? 레이어솔로하고
+  /// 다른레이어 이동하는 상황이라던가」): [cut] as the canvas shows it standing
+  /// on [row] — the eyes the solo gives its rows there, written nowhere —
+  /// what a move to [row] waits for the picture of (`StandsWithItsPicture`).
+  /// [cut] itself where no row is named, the solo is not up in it, or it
+  /// would flip no eye there.
+  Cut cutStoodOn(Cut cut, LayerId? row) {
+    final snapshot = _visibilitySoloSnapshot;
+    if (row == null ||
+        snapshot == null ||
+        cut.id != _visibilitySoloCutId ||
+        cut.layers.byId(row) == null) {
+      return cut;
+    }
+    final flips = _flipsStandingOn(
+      cut.layers,
+      cut,
+      row,
+      before: (layer) => snapshot[layer.id] ?? layer.isVisible,
+    );
+    if (flips.isEmpty) {
+      return cut;
+    }
+    return cut.copyWith(
+      layers: [
+        for (final layer in cut.layers)
+          switch (flips[layer.id]) {
+            final shown? => _eyeRestoredTo(shown)(layer),
+            null => layer,
+          },
+      ],
+    );
+  }
+
+  /// The eyes the solo flips standing on [activeId] among [stack], the rows
+  /// of [cut]: each row's eye from before the solo as [before] answers it.
+  Map<LayerId, bool> _flipsStandingOn(
+    List<Layer> stack,
+    Cut? cut,
+    LayerId activeId, {
+    required bool Function(Layer layer) before,
+  }) {
+    final (:keepShown, :heldByIt) = _rowsTheSoloShows(stack, cut, activeId);
     // ⛔ONE pass, and the eye is read ONCE per row. Splitting the two
     // batches into two comprehensions read the row's own eye twice, and
     // `hidden_folder_is_hidden_test`'s downward ratchet caught it — that
@@ -92,20 +150,16 @@ class VisibilitySolo {
     // "is this row shown" is a place a hidden folder can be forgotten.
     final flips = <LayerId, bool>{};
     for (final layer in stack.where((row) => row.kind.hasPictureEye)) {
-      final before = snapshot.putIfAbsent(layer.id, () => layer.isVisible);
+      final was = before(layer);
       final shouldShow = heldByIt.contains(layer.id)
-          ? before
+          ? was
           : keepShown.contains(layer.id);
       if (layer.isVisible == shouldShow) {
         continue;
       }
       flips[layer.id] = shouldShow;
     }
-    // ↩️Two history batches stood here (2026-08-29: 「Two batches, not one
-    // per row: Solo hides most of the stack and shows a few, and each side
-    // is one undo step rather than a screenful」). F-125 took the solo out of
-    // history altogether — see [_layerVisibilitySoloEnabled].
-    _writeEyes(flips);
+    return flips;
   }
 
   /// The rows the solo shows standing on [activeId]: those it turns on
@@ -113,6 +167,7 @@ class VisibilitySolo {
   /// had before it ([heldByIt]).
   ({Set<LayerId> keepShown, Set<LayerId> heldByIt}) _rowsTheSoloShows(
     List<Layer> stack,
+    Cut? cut,
     LayerId activeId,
   ) {
     // 🚨F-470 (유저 2026-10-25): 「클리핑 기능이 작동하는 레이어에 솔로시 지금
@@ -122,7 +177,6 @@ class VisibilitySolo {
     // has pixels, so the base is soloed with it — the composite's own base
     // ([clipBaseOf]), and none of the rows that clip to it besides.
     final active = stack.byId(activeId);
-    final cut = _project.activeCutOrNull;
     final soloed = [
       activeId,
       if (active != null && cut != null && clipsToLayerBelow(active))

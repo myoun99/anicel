@@ -96,9 +96,20 @@ abstract interface class SelectionAccess {
 
   /// [frame] of [cutId], open or not: the cut, its row and the frame land
   /// together, once a canvas that stands has the frame's picture
-  /// (`StandsWithItsPicture`); [stand] stands on it once the cut is open —
-  /// [selectFrameIndex]'s landing where none is given.
-  void goToCut(CutId cutId, int frame, {VoidCallback? stand});
+  /// (`StandsWithItsPicture`) — standing on [onRow], where [stand] seats
+  /// one; [stand] stands on it once the cut is open — [selectFrameIndex]'s
+  /// landing where none is given.
+  void goToCut(
+    CutId cutId,
+    int frame, {
+    VoidCallback? stand,
+    LayerId? onRow,
+  });
+
+  /// [row] of the cut stood in, [seat] seating it: once a canvas that stands
+  /// has the picture it shows there, with any move of the playhead that
+  /// waits (`StandsWithItsPicture.moveToRow`, H98).
+  void goToRow(LayerId row, VoidCallback seat);
 
   /// [then] once it lands — the cut it may go into open, its frame stood
   /// on (`StandsWithItsPicture`).

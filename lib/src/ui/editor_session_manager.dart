@@ -1171,7 +1171,12 @@ class EditorSessionManager extends ChangeNotifier
   /// ⛔Not a cut switch and a seek one after the other: a seek asked while
   /// the switch waits is a move in the cut still stood in, and replaces it.
   @override
-  void goToCut(CutId cutId, int frame, {VoidCallback? stand}) {
+  void goToCut(
+    CutId cutId,
+    int frame, {
+    VoidCallback? stand,
+    LayerId? onRow,
+  }) {
     standsWithItsPicture.moveTo(
       frame,
       () {
@@ -1182,8 +1187,13 @@ class EditorSessionManager extends ChangeNotifier
         (stand ?? () => _standOnFrame(frame))();
       },
       inCut: cutId,
+      onRow: onRow,
     );
   }
+
+  @override
+  void goToRow(LayerId row, VoidCallback seat) =>
+      standsWithItsPicture.moveToRow(row, seat);
 
   TimelineRowAddress get currentRow => standing.currentRow;
 
@@ -4070,6 +4080,7 @@ class EditorSessionManager extends ChangeNotifier
     pictures: () => playbackRig.framePictures,
     cut: () => activeCutOrNull,
     cutById: cutById,
+    stoodOn: (cut, row) => visibilitySolo.cutStoodOn(cut, row),
     frame: () => activeCutControllers.timelineController.currentFrameIndex,
     placement: () => onionSkin.settings.value.placement,
   );
