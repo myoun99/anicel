@@ -31,6 +31,7 @@
 use std::time::{Duration, Instant};
 
 use crate::device::{Engine, gpu_engine_timed, gpu_engine_took};
+use crate::last_error;
 use crate::kernels::blend::mode::NORMAL;
 use crate::kernels::composite::tests::{Rig, rig, row, with_map};
 use crate::kernels::composite::{Placed, Plan, Step, TILE, TILE_BYTES, TileAt, TileSet, WHOLE};
@@ -284,7 +285,9 @@ fn what_a_picture_made_at_the_canvas_costs() {
                 let started = Instant::now();
                 for (walk, at) in tiles.chunks(a_walk).zip(places.chunks(a_walk)) {
                     let onto = Placed { pages: &onto_pages, at };
-                    composite.run_onto(engine, &plan, walk, scene.extent, onto, composite.widest()).expect("run");
+                    composite
+                        .run_onto(engine, &plan, walk, scene.extent, onto, composite.widest())
+                        .unwrap_or_else(|| panic!("{}: {}", scene.name, last_error()));
                 }
                 let cpu = started.elapsed().as_secs_f64() * 1e3;
                 engine.wait().expect("wait for the GPU");
