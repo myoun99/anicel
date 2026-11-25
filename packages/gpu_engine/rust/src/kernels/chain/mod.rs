@@ -281,20 +281,24 @@ impl Chain {
     /// caller waits. The tiles are held as they pass ([`Lent`]): what an
     /// op puts is one of the engine's spares, its holders' till the last
     /// lets go (`composite/spares.rs`), and what an op hands on as it is,
-    /// is the buffer it was handed, its holders' still.
+    /// is the buffer it was handed, its holders' still. The ops run are its
+    /// [`live`] ones: where the first is a put, `tiles` are read by none,
+    /// and none need be handed.
     pub(crate) fn run(
         &self,
         engine: &Engine,
         composite: &Composite,
         stored: Stored,
-        tiles: Lent,
+        tiles: Option<Lent>,
         rect: TileRect,
         ops: &[Op],
     ) -> Option<Lent> {
-        if ops.is_empty() {
-            return fail("a chain of no op changes no pixel — a plan leaves it out");
-        }
-        let mut put = tiles;
+        let (mut put, ops) = match (live(ops), tiles) {
+            ([], _) => return fail("a chain of no op changes no pixel — a plan leaves it out"),
+            ([Op::Put(set), rest @ ..], _) => (stored.copied(engine, composite, *set, rect)?, rest),
+            (ops, Some(tiles)) => (tiles, ops),
+            (_, None) => return fail("a chain that reads what it runs on was handed nothing"),
+        };
         for op in ops {
             put = self.ran(engine, composite, stored, &put, rect, op)?;
         }
@@ -351,6 +355,21 @@ impl Chain {
             Op::Put(set) => stored.copied(engine, composite, *set, rect),
         }
     }
+}
+
+/// The ops a chain's picture comes of: from its last put on ([`Op::Put`]),
+/// every one where it puts none.
+///
+/// 🚨A PUT LAYS WHAT A PLUG-IN MADE OVER THE WHOLE RECTANGLE (card the-
+/// first-stroke-on-a-frame-come-to-runs-its-plugins-once, 관제 2026-11-25):
+/// what the ops before it put, and the tiles the chain runs on, are read
+/// by none. ↩️Run all the same till then — the row's tiles copied over
+/// the chain's rectangle, each op before the put run over it, and all of
+/// it thrown away: at every write on a row a plug-in wears, in the round
+/// that lays what the plug-in made.
+pub(crate) fn live<'o, 'a>(ops: &'o [Op<'a>]) -> &'o [Op<'a>] {
+    let from = ops.iter().rposition(|op| matches!(op, Op::Put(_))).unwrap_or(0);
+    &ops[from..]
 }
 
 /// `rect`'s tiles, row by row: the order a chain's tiles lie in.

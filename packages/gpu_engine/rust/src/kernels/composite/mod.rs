@@ -98,7 +98,7 @@ use crate::device::Engine;
 use crate::fail;
 use crate::kernels::blend::BLEND_WGSL;
 use crate::kernels::blend::mode::{NORMAL, PLUS};
-use crate::kernels::chain::{Chain, Chained, Stored, laid_as, tiles_of, with_drawn};
+use crate::kernels::chain::{Chain, Chained, Op, Stored, laid_as, live, tiles_of, with_drawn};
 use crate::kernels::effects::blur::TileRect;
 use crate::kernels::effects::{KEY_WGSL, MATRIX_WGSL, MATRIX_WORDS};
 use crate::kernels::mask::{BYTE_WGSL, Mask};
@@ -1679,11 +1679,17 @@ impl Composite {
             let count = read.len();
             return fail(format!("step {index} runs on {count} tiles; a page holds {page}"));
         }
+        let chained = chain_of(step).map(|at| &plan.chains[at]);
+        // What it runs on is made where its chain reads it — one that puts
+        // first reads none ([`live`]) — or it is laid crossfaded with it.
+        let puts_first = chained.is_some_and(|chained| matches!(live(&chained.ops), [Op::Put(_), ..]));
+        let made_under = mixed(step) || !puts_first;
         let under = match *step {
-            Step::Row { set, .. } => {
+            Step::Row { set, .. } if made_under => {
                 let (set, stored) = (&plan.sets[set], Through::default());
-                self.copied_spare(engine, plan.pages, set, &read, stored, budget)?
+                Some(self.copied_spare(engine, plan.pages, set, &read, stored, budget)?)
             }
+            Step::Row { .. } => None,
             _ => {
                 // A buffer opened on the one under it holds what is under
                 // it, which its steps alone do not lay.
@@ -1697,14 +1703,14 @@ impl Composite {
                     steps: &alone,
                     ..*plan
                 };
-                self.run_spare(engine, &plan, &read, budget)?
+                if made_under { Some(self.run_spare(engine, &plan, &read, budget)?) } else { None }
             }
         };
-        let put = match chain_of(step) {
-            Some(at) => self.through(engine, plan, &plan.chains[at], under.clone(), &read, budget)?,
-            None => under.clone(),
+        let put = match chained {
+            Some(chained) => self.through(engine, plan, chained, under.clone(), &read, budget)?,
+            None => under.clone()?,
         };
-        let under = mixed(step).then_some(under);
+        let under = under.filter(|_| mixed(step));
         Some(Made { put, under })
     }
 
@@ -1717,12 +1723,13 @@ impl Composite {
         engine: &Engine,
         plan: &Plan,
         chained: &Chained,
-        under: Lent,
+        under: Option<Lent>,
         read: &[(i32, i32)],
         budget: Budget,
     ) -> Option<Lent> {
-        let mut drawn = Vec::with_capacity(chained.ops.len());
-        for op in &chained.ops {
+        let live = live(&chained.ops);
+        let mut drawn = Vec::with_capacity(live.len());
+        for op in live {
             let Some(rows) = op.map_rows() else {
                 drawn.push(None);
                 continue;
@@ -1733,7 +1740,7 @@ impl Composite {
             let plan = Plan { steps: rows, ..*plan };
             drawn.push(Some(self.run_spare(engine, &plan, read, budget)?));
         }
-        let ops = with_drawn(&chained.ops, &drawn);
+        let ops = with_drawn(live, &drawn);
         // A chain reads its tiles and puts others: what it read stays.
         let stored = Stored { pages: plan.pages, sets: plan.sets };
         self.chains(engine).run(engine, self, stored, under, chained.rect, &ops)
