@@ -54,13 +54,13 @@ void main() {
   const exact = FloodFillOptions(expandPx: 0, antiAlias: false);
 
   /// The two boxes filled from [point] under [symmetry], laid.
-  List<BrushDab> fill({
+  Future<List<BrushDab>> fill({
     CanvasPoint? point,
     FloodFillOptions options = exact,
     SymmetryShape? symmetry,
     void Function()? onOpenRegion,
-  }) =>
-      fillRangeAt(
+  }) async =>
+      (await fillRangeAt(
         canvasSize: canvasSize,
         pictureOver: fillPictureOfRows([
           fillRow(twoBoxes()),
@@ -69,19 +69,20 @@ void main() {
         options: options,
         symmetry: symmetry,
         onOpenRegion: onOpenRegion,
-      )?.dabsIn(0xFF3366CC) ??
+      ))?.dabsIn(0xFF3366CC) ??
       const [];
 
-  test('fixture premise: without a guide the tap fills only its own box', () {
-    final dab = fill().single;
+  test('fixture premise: without a guide the tap fills only its own '
+      'box', () async {
+    final dab = (await fill()).single;
 
     expect((dab.stamp!.width, dab.stamp!.height), (2, 2));
     expect(dab.center, CanvasPoint(x: 4, y: 4));
   });
 
   test('under a mirror the tap fills the mirrored box too, as ONE region '
-      '(one piece here: both boxes sit in one tile)', () {
-    final dab = fill(symmetry: mirrorDownTheMiddle()).single;
+      '(one piece here: both boxes sit in one tile)', () async {
+    final dab = (await fill(symmetry: mirrorDownTheMiddle())).single;
 
     final stamp = dab.stamp!;
     expect(
@@ -107,20 +108,21 @@ void main() {
     }
   });
 
-  test('the mirrored copy carries the same colour, at full coverage', () {
-    final dab = fill(symmetry: mirrorDownTheMiddle()).single;
+  test('the mirrored copy carries the same colour, at full coverage', () async {
+    final dab = (await fill(symmetry: mirrorDownTheMiddle())).single;
 
     expect(piecesRgbaAt([dab], 11, 3), [0x33, 0x66, 0xCC, 255]);
   });
 
-  test('an OPEN copy is refused alone — it does not veto the seed side', () {
+  test('an OPEN copy is refused alone — it does not veto the seed '
+      'side', () async {
     // Judged per copy. An extended fill refuses a region that reaches the
     // apron wall; reflecting the seed about x = 2 puts one copy at x = 0.5,
     // out in the open surround. That copy is dropped and the seed's own
     // box still fills — the alternative, one bad mirror killing the tap,
     // would make the guide's own copies veto the stroke the user aimed.
     var openReported = false;
-    final dab = fill(
+    final dab = await fill(
       options: const FloodFillOptions(
         expandPx: 0,
         antiAlias: false,
@@ -145,9 +147,9 @@ void main() {
     );
   });
 
-  test('and when EVERY copy is open, the leak is reported once', () {
+  test('and when EVERY copy is open, the leak is reported once', () async {
     var reports = 0;
-    final dab = fill(
+    final dab = await fill(
       // Out in the surround, which the apron leaves unbounded.
       point: CanvasPoint(x: 0.5, y: 0.5),
       options: const FloodFillOptions(

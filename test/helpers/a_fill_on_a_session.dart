@@ -69,8 +69,9 @@ EditorSessionManager sessionOfRows(
 
 /// The range a fill pressed at [at] makes on the frame [session] stands
 /// on, through the door its canvas asks ([fillRangeOn]) — [at] in the space
-/// a canvas hands a press over in: the pose of the row stood on.
-FillRange? fillPressedOn(
+/// a canvas hands a press over in: the pose of the row stood on. Told,
+/// not waited for — a widget test asks it in `runAsync`.
+Future<FillRange?> fillPressedOn(
   EditorSessionManager session,
   CanvasPoint at, {
   FloodFillOptions options = const FloodFillOptions(),

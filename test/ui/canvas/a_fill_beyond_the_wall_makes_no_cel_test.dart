@@ -40,7 +40,7 @@ void main() {
             brushToolState: ValueNotifier(
               BrushToolState.defaults.copyWith(tool: tool),
             ),
-            fillRangeAt: (_, _) => null,
+            fillRangeAt: (_, _) async => null,
             onPressNeedsCel: () {
               asked.add(1);
               return false;

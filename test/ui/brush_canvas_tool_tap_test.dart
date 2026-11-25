@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/gestures.dart'
     show kMiddleMouseButton, kPrimaryButton;
@@ -38,6 +40,7 @@ import '../helpers/a_fill_on_the_engine.dart';
 import '../helpers/brush_canvas_fixture.dart';
 import '../helpers/cel_text_fixture.dart' show textOf;
 import 'brush_canvas_test_helpers.dart';
+import '../helpers/settle_async.dart';
 import '../helpers/surface_rgba_in_place.dart';
 import '../helpers/the_points_the_os_saw.dart';
 import '../helpers/the_tree_goes_first.dart';
@@ -133,7 +136,7 @@ void main() {
             brushToolState: ValueNotifier(BrushToolState.defaults.copyWith(
               tool: CanvasTool.fill,
             )),
-            fillRangeAt: (_, _) => rangeOf(),
+            fillRangeAt: (_, _) async => rangeOf(),
           ),
         ),
       );
@@ -185,7 +188,7 @@ void main() {
             // under the first. ⛔Not the seed point — the canvas is 2340px
             // wide inside a small viewport, so a local offset is nowhere
             // near the canvas coordinate of the same name.
-            fillRangeAt: (_, _) => rangeOf(left: 20 * fills++),
+            fillRangeAt: (_, _) async => rangeOf(left: 20 * fills++),
           ),
         ),
       );
@@ -268,6 +271,7 @@ void main() {
       ValueNotifier<BrushToolState>? brush,
       CanvasSize canvasSize = BrushCanvasFixture.canvasSize,
       bool rowAcceptsStrokes = true,
+      Completer<void>? told,
     }) async {
       final frameKeys = BrushCanvasFixture.createFrameKeys();
       final coordinator = BrushCanvasFixture.createCoordinator(
@@ -296,9 +300,11 @@ void main() {
             selectionCommands: selection == null
                 ? null
                 : (CanvasSelectionCommands()..setRegion(selection)),
-            // A region sixteen wide around wherever it is flooded from.
-            fillRangeAt: (point, _) {
+            // A region sixteen wide around wherever it is flooded from,
+            // told once [told] is, where it is given.
+            fillRangeAt: (point, _) async {
               floods.add(point);
+              await told?.future;
               return rangeOf(
                 left: point.x.floor() - 8,
                 top: point.y.floor() - 8,
@@ -331,6 +337,70 @@ void main() {
 
     int inkWhere(BrushFrameEditingCoordinator coordinator, CanvasPoint at) =>
         inkAt(coordinator, at.x.floor(), at.y.floor());
+
+    /// 🚨TOLD, NOT WAITED FOR (card the-ui-isolate-still-waits-for-the-gpu-
+    /// in-places W3, 관제 2026-11-25): a press's flood is asked, and its
+    /// range marked — and laid — in the frame it is told, none of it shown
+    /// ahead of its answer.
+    group('🚨a flood still to be told', () {
+      Offset corner(WidgetTester tester) => tester.getTopLeft(
+        find.byKey(const ValueKey<String>('brush-canvas-view')),
+      );
+
+      testWidgets('marks nothing till it is told, and its range once it is', (
+        tester,
+      ) async {
+        final told = Completer<void>();
+        final (:coordinator, :overlay, :floods) = await pumpHeld(
+          tester,
+          told: told,
+        );
+        final pen = await tester.startGesture(
+          corner(tester) + const Offset(32.5, 32.5),
+          kind: PointerDeviceKind.stylus,
+        );
+        await tester.pump();
+        expect(floods, hasLength(1), reason: '⛔premise: asked');
+        expect(overlay.fillRange, isNull, reason: 'shown ahead of its answer');
+
+        told.complete();
+        await tester.pump();
+        expect(overlay.fillRange, isNotNull, reason: 'marked once told');
+        await pen.up();
+        await tester.pumpAndSettle();
+        expect(inkAt(coordinator, 32, 32), isNonZero, reason: 'laid');
+      });
+
+      testWidgets('lifted before it is told, it lands once it is — and holds '
+          'the fill till then: a press meanwhile takes none', (tester) async {
+        final told = Completer<void>();
+        final (:coordinator, :overlay, :floods) = await pumpHeld(
+          tester,
+          told: told,
+        );
+        final pen = await tester.startGesture(
+          corner(tester) + const Offset(32.5, 32.5),
+          kind: PointerDeviceKind.stylus,
+        );
+        await tester.pump();
+        await pen.up();
+        await tester.pumpAndSettle();
+        expect(inkAt(coordinator, 32, 32), 0, reason: 'laid ahead of it');
+
+        final again = await tester.startGesture(
+          corner(tester) + const Offset(96.5, 96.5),
+          kind: PointerDeviceKind.stylus,
+        );
+        await tester.pump();
+        expect(floods, hasLength(1), reason: 'a second press took the fill');
+        await again.up();
+        told.complete();
+        await tester.pumpAndSettle();
+        expect(inkAt(coordinator, 32, 32), isNonZero, reason: 'landed, told');
+        expect(inkAt(coordinator, 96, 96), 0, reason: 'the second filled');
+        expect(overlay.fillRange, isNull, reason: 'the result took its place');
+      });
+    });
 
     group('🚨I-160 the gradient: a press picks the range, the next drags '
         'its gradient', () {
@@ -575,6 +645,7 @@ void main() {
             'nothing for a gradient', (tester) async {
           var said = 0;
           var floods = 0;
+          var told = 0;
           const size = CanvasSize(width: 16, height: 16);
           final frameKeys = BrushCanvasFixture.createFrameKeys();
           await tester.pumpWidget(
@@ -591,9 +662,9 @@ void main() {
                 viewport: seedFromRender(tester, CanvasViewport()),
                 // Nothing drawn and the fill let out past the canvas: the
                 // flood reaches the apron's wall wherever it starts.
-                fillRangeAt: (_, _) {
+                fillRangeAt: (_, _) async {
                   floods += 1;
-                  return fillRangeAt(
+                  final range = await fillRangeAt(
                     canvasSize: size,
                     pictureOver: fillPictureOfRows(
                       const [],
@@ -607,6 +678,8 @@ void main() {
                     ),
                     onOpenRegion: () => said += 1,
                   );
+                  told += 1;
+                  return range;
                 },
                 fillGradient: () => (options: gradient, sub: _sub),
               ),
@@ -621,6 +694,13 @@ void main() {
             );
             await tester.pump();
             await pen.up();
+            // The flood is told through the engine's port, on the real
+            // clock.
+            expect(
+              await settleAsync(tester, () => told == floods),
+              isTrue,
+              reason: '⛔premise: the flood was told',
+            );
             await tester.pumpAndSettle();
             expect(said, press, reason: 'said at each lift');
             expect(floods, press, reason: 'each press picks');
@@ -646,7 +726,7 @@ void main() {
                 BrushToolState.defaults.copyWith(tool: CanvasTool.fill),
               ),
               viewport: seedFromRender(tester, CanvasViewport()),
-              fillRangeAt: (point, _) {
+              fillRangeAt: (point, _) async {
                 floods.add(point);
                 return rangeOf(
                   left: point.x.floor() - 8,
@@ -1161,7 +1241,7 @@ void main() {
             tool: CanvasTool.fill,
             fillBlendMode: BrushBlendMode.erase,
           )),
-          fillRangeAt: (_, _) => rangeOf(width: 16),
+          fillRangeAt: (_, _) async => rangeOf(width: 16),
         ),
       ),
     );
@@ -1189,7 +1269,7 @@ void main() {
           cacheInvalidationSink: BrushEditCacheInvalidationSink(),
           sampleColorAt: (_) => 0xFF123456,
           onEyedropperPick: (_) {},
-          fillRangeAt: (_, _) => rangeOf(),
+          fillRangeAt: (_, _) async => rangeOf(),
         ),
       ),
     );
@@ -1429,7 +1509,7 @@ void main() {
             tool: CanvasTool.fill,
             color: 0xFF3366CC,
           )),
-          fillRangeAt: (_, _) {
+          fillRangeAt: (_, _) async {
             floods += 1;
             return rangeOf();
           },
@@ -1493,7 +1573,7 @@ void main() {
           brushToolState: ValueNotifier(BrushToolState.defaults.copyWith(
             tool: CanvasTool.fill,
           )),
-          fillRangeAt: (_, _) =>
+          fillRangeAt: (_, _) async =>
               rangeOf(left: -32, top: -32, width: 64, height: 64),
         ),
       ),
@@ -1557,7 +1637,7 @@ void main() {
           brushToolState: ValueNotifier(BrushToolState.defaults.copyWith(
             tool: CanvasTool.fill,
           )),
-          fillRangeAt: (_, _) => rangeOf(),
+          fillRangeAt: (_, _) async => rangeOf(),
         ),
       ),
     );
@@ -1604,7 +1684,7 @@ void main() {
           brushToolState: ValueNotifier(BrushToolState.defaults.copyWith(
             tool: CanvasTool.fill,
           )),
-          fillRangeAt: (_, _) => rangeOf(),
+          fillRangeAt: (_, _) async => rangeOf(),
           // The drawing canvas: its frame is laid from the tiles, by a
           // screen that asks the overlay for no picture — the engine's.
           activeStrokeOverlayModel: overlay,
@@ -1651,7 +1731,7 @@ void main() {
           brushToolState: ValueNotifier(BrushToolState.defaults.copyWith(
             tool: CanvasTool.fill,
           )),
-          fillRangeAt: (_, _) => null,
+          fillRangeAt: (_, _) async => null,
         ),
       ),
     );

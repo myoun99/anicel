@@ -84,6 +84,8 @@ final class FloodPicture extends Opaque {}
 
 final class FloodFilled extends Opaque {}
 
+final class FloodRead extends Opaque {}
+
 /// `VerbSpec` (rust/src/kernels/cel_pixel/abi.rs), field by field.
 final class VerbSpec extends Struct {
   @Uint32()
@@ -2030,6 +2032,50 @@ external bool floodFilledRead(
   symbol: 'gpu_engine_flood_filled_free',
 )
 external void floodFilledFree(Pointer<FloodFilled> filled);
+
+@Native<
+  Void Function(
+    Pointer<Floods>,
+    Pointer<Engine>,
+    Pointer<FloodPicture>,
+    Int32,
+    Int32,
+    Uint32,
+    Uint32,
+    Uint32,
+    Bool,
+    Pointer<Pointer<FloodRead>>,
+    Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
+    Uint64,
+  )
+>(symbol: 'gpu_engine_flood_fill_unwaited')
+external void floodFillUnwaited(
+  Pointer<Floods> floods,
+  Pointer<Engine> engine,
+  Pointer<FloodPicture> picture,
+  int x,
+  int y,
+  int tolerance,
+  int gap,
+  int expand,
+  bool antiAlias,
+  Pointer<Pointer<FloodRead>> out,
+  Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
+  int number,
+);
+
+@Native<Pointer<Uint8> Function(Pointer<FloodRead>, Pointer<Int32>)>(
+  symbol: 'gpu_engine_flood_read',
+)
+external Pointer<Uint8> floodRead(
+  Pointer<FloodRead> read,
+  Pointer<Int32> covers,
+);
+
+@Native<Void Function(Pointer<FloodRead>)>(
+  symbol: 'gpu_engine_flood_read_free',
+)
+external void floodReadFree(Pointer<FloodRead> read);
 
 @Native<Uint64 Function()>(symbol: 'gpu_engine_flood_bytes')
 external int floodBytes();

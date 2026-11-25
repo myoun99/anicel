@@ -86,7 +86,7 @@ void main() {
               ..setRegion(selection ?? selected),
             selectionMaskOptions: softness,
             // What [wholeCanvasDab] covers, as the bucket floods it.
-            fillRangeAt: (_, _) => FillRange.over(
+            fillRangeAt: (_, _) async => FillRange.over(
               FloodFillRegion(
                 left: 0,
                 top: 0,

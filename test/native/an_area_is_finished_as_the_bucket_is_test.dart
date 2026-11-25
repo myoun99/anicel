@@ -57,12 +57,12 @@ void main() {
   }
 
   /// [shape] drawn in one colour and bucket-filled from inside it.
-  List<BrushDab> bucketOf(
+  Future<List<BrushDab>> bucketOf(
     List<(int, int, int, int)> shape,
     FloodFillOptions options,
-  ) {
+  ) async {
     final (left, top, _, _) = shape.first;
-    return fillRangeAt(
+    return (await fillRangeAt(
       canvasSize: canvasSize,
       pictureOver: fillPictureOfRows([
         fillRow(
@@ -76,7 +76,7 @@ void main() {
       ], canvasSize: canvasSize),
       point: CanvasPoint(x: left + 0.5, y: top + 0.5),
       options: options,
-    )!.dabsIn(color);
+    ))!.dabsIn(color);
   }
 
   /// [shape] laid as an area.
@@ -103,7 +103,7 @@ void main() {
   for (final expand in [0, 1, 3]) {
     for (final antiAlias in [false, true]) {
       test('expand $expand, anti-alias $antiAlias: an area lays the bytes '
-          'the bucket lays of the same shape', () {
+          'the bucket lays of the same shape', () async {
         final options = FloodFillOptions(
           tolerance: 0,
           expandPx: expand,
@@ -113,7 +113,7 @@ void main() {
         var ramped = false;
         for (var shapeAt = 0; shapeAt < 6; shapeAt += 1) {
           final shape = shapeOf(random);
-          final bucket = bucketOf(shape, options);
+          final bucket = await bucketOf(shape, options);
           final area = areaOf(shape, options);
           for (var y = 0; y < canvasSize.height; y += 1) {
             for (var x = 0; x < canvasSize.width; x += 1) {

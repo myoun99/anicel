@@ -5103,6 +5103,81 @@ final class GpuFloods {
     }
   }, malloc);
 
+  /// [fill] with no wait: the press flooded, finished and read on the
+  /// engine's thread, which waits for the GPU between none of the flood's
+  /// rounds, and its fill told once its mask is read
+  /// (rust/src/kernels/flood/abi.rs, `gpu_engine_flood_fill_unwaited`).
+  /// Fails as [GpuRefused] where the press is refused. ⚠️[picture] is let
+  /// go of only once it is told.
+  Future<GpuFilled> filled(
+    GpuFloodPicture picture,
+    int x,
+    int y, {
+    required int tolerance,
+    required int gap,
+    required int expand,
+    required bool antiAlias,
+  }) {
+    final told = Completer<GpuFilled>();
+    final out = malloc<Pointer<rust.FloodRead>>()..value = nullptr;
+    _fills.handing((told: told, engine: _engine, out: out), (number) {
+      rust.floodFillUnwaited(
+        _floods,
+        _engine._engine,
+        _engine._its(picture)._picture,
+        x,
+        y,
+        tolerance,
+        gap,
+        expand,
+        antiAlias,
+        out,
+        _fills.told,
+        number,
+      );
+      return 1;
+    });
+    return told.future;
+  }
+
+  /// The fills on their way ([filled]), each told by its number once its
+  /// mask is read — or that it was refused —, what it read written to
+  /// [out] first.
+  static final _fills =
+      _Told<
+        ({
+          Completer<GpuFilled> told,
+          GpuEngine engine,
+          Pointer<Pointer<rust.FloodRead>> out,
+        })
+      >((_, fill, ok) {
+        final read = fill.out.value;
+        malloc.free(fill.out);
+        if (!ok) {
+          fill.told.completeError(_toldRefused(fill.engine, 'a fill failed'));
+          return;
+        }
+        try {
+          fill.told.complete(_readOf(read));
+        } finally {
+          rust.floodReadFree(read);
+        }
+      });
+
+  /// What a fill told [read]: its box and its mask's bytes, copied.
+  static GpuFilled _readOf(Pointer<rust.FloodRead> read) => using((arena) {
+    final covers = arena<Int32>(4);
+    final bytes = rust.floodRead(read, covers);
+    final [left, top, width, height] = covers.asTypedList(4);
+    return (
+      left: left,
+      top: top,
+      width: width,
+      height: height,
+      mask: Uint8List.fromList(bytes.asTypedList(width * height)),
+    );
+  }, malloc);
+
   void free() => rust.floodsFree(_floods);
 }
 

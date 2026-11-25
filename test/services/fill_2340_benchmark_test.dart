@@ -30,7 +30,7 @@ void main() {
 
   test(
     'fill tap staged timings at 2340x1654',
-    () {
+    () async {
       const canvasSize = CanvasSize(width: 2340, height: 1654);
       const key = BrushFrameKey(
         projectId: ProjectId('p'),
@@ -61,7 +61,7 @@ void main() {
       for (final gapClose in [0, 4]) {
         for (final tap in ['first', 'again']) {
           final floodWatch = Stopwatch()..start();
-          final range = fillRangeAt(
+          final range = await fillRangeAt(
             canvasSize: canvasSize,
             pictureOver: picture,
             point: CanvasPoint(

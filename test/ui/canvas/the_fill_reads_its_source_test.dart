@@ -40,16 +40,16 @@ void main() {
 
   /// What a fill pressed inside the box encloses, by the box of what it
   /// lays.
-  (int, int) filled(
+  Future<(int, int)> filled(
     EditorSessionManager session, {
     FloodFillOptions options = exact,
-  }) {
+  }) async {
     final dabs =
-        fillPressedOn(
+        (await fillPressedOn(
           session,
           CanvasPoint(x: 3, y: 3),
           options: options,
-        )?.dabsIn(0xFF3366CC) ??
+        ))?.dabsIn(0xFF3366CC) ??
         const [];
     final box = piecesBox(dabs);
     return (box.width, box.height);
@@ -59,7 +59,7 @@ void main() {
   const box = (2, 2);
 
   test('the fill reads what its READ SOURCE says (I-36 — its middle mode, '
-      'the flagged layers, went with I-92)', () {
+      'the flagged layers, went with I-92)', () async {
     // A paint row whose opaque blob covers the whole canvas, over the ink:
     // read with the ink it is the seed's colour everywhere, and the box on
     // the ink row is invisible to the fill.
@@ -67,7 +67,7 @@ void main() {
       for (var y = 0; y < 8; y += 1)
         for (var x = 0; x < 8; x += 1) (x, y): const [200, 0, 0, 255],
     });
-    (int, int) read(
+    Future<(int, int)> read(
       CanvasReadSource source, {
       required LayerId standOn,
       bool clipped = false,
@@ -90,19 +90,25 @@ void main() {
     // 「보이는거 전부」: the blob hides the box, whichever row is stood on.
     for (final standOn in [ink, paint]) {
       expect(
-        read(CanvasReadSource.display, standOn: standOn),
+        await read(CanvasReadSource.display, standOn: standOn),
         page,
         reason: 'what you see is the blob, standing on $standOn',
       );
     }
     // 「현재레이어」: the row stood on alone.
-    expect(read(CanvasReadSource.layer, standOn: paint), page);
-    expect(read(CanvasReadSource.layer, standOn: ink), box);
+    expect(await read(CanvasReadSource.layer, standOn: paint), page);
+    expect(await read(CanvasReadSource.layer, standOn: ink), box);
     // I-92: clipped to the ink under it, the blob shows on the box's walls
     // alone — what you see holds the seed in the box; read alone, it is the
     // blob as drawn.
-    expect(read(CanvasReadSource.display, standOn: paint, clipped: true), box);
-    expect(read(CanvasReadSource.layer, standOn: paint, clipped: true), page);
+    expect(
+      await read(CanvasReadSource.display, standOn: paint, clipped: true),
+      box,
+    );
+    expect(
+      await read(CanvasReadSource.layer, standOn: paint, clipped: true),
+      page,
+    );
   });
 
   group('a cel\'s letters', () {
@@ -130,17 +136,18 @@ void main() {
     );
 
     test('🚨wall a fill as a drawn line does: a box written as text encloses '
-        'its inside', () {
-      expect(filled(sessionOf(written(boxOutline(black)))), box);
+        'its inside', () async {
+      expect(await filled(sessionOf(written(boxOutline(black)))), box);
     });
 
-    test('fixture: with no letters the same press floods the whole page', () {
-      expect(filled(sessionOf(written(const {}))), page);
+    test('fixture: with no letters the same press floods the whole '
+        'page', () async {
+      expect(await filled(sessionOf(written(const {}))), page);
     });
   });
 
   test('🚨a ghost of the onion walls nothing: the frame before lies in the '
-      'picture the canvas shows, and the fill reads the frame alone', () {
+      'picture the canvas shows, and the fill reads the frame alone', () async {
     const before = FrameId('before');
     const stood = FrameId('stood');
     final session = sessionOfRows(
@@ -162,7 +169,11 @@ void main() {
       cels: {(ink, before): celOfPixels(canvasSize, boxOutline(black))},
       standOn: ink,
     );
-    expect(filled(session), box, reason: 'fixture: the box walls its frame');
+    expect(
+      await filled(session),
+      box,
+      reason: 'fixture: the box walls its frame',
+    );
 
     session.selectFrameIndex(1);
     session.onionSkin.toggleLayerOnionSkin(ink);
@@ -179,6 +190,6 @@ void main() {
       reason: 'fixture: the box is a ghost on the frame stood on',
     );
 
-    expect(filled(session), page);
+    expect(await filled(session), page);
   });
 }

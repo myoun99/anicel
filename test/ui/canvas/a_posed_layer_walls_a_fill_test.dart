@@ -79,14 +79,14 @@ void main() {
 
   /// The box of what a fill pressed at [seed] lays: on a frame of [rows]
   /// whose line row draws [drawn], standing on the paint row.
-  ({int left, int top, int width, int height}) filledAt(
+  Future<({int left, int top, int width, int height})> filledAt(
     CanvasPoint seed,
     List<Layer> rows,
     BitmapSurface drawn, {
     CanvasSize canvas = size,
     SymmetryShape? symmetry,
-  }) => piecesBox(
-    fillPressedOn(
+  }) async => piecesBox(
+    (await fillPressedOn(
           sessionOfRows(
             rows,
             canvasSize: canvas,
@@ -96,15 +96,15 @@ void main() {
           seed,
           options: const FloodFillOptions(expandPx: 0, antiAlias: false),
           symmetry: symmetry,
-        )?.dabsIn(0xFF3366CC) ??
+        ))?.dabsIn(0xFF3366CC) ??
         const [],
   );
 
   test('a posed line layer walls the fill where it is DRAWN — it used to be '
-      'skipped, and the fill ran over the whole canvas', () {
+      'skipped, and the fill ran over the whole canvas', () async {
     // Artwork box 12..19 scaled 2× about the canvas centre (16,16): drawn
     // over canvas 8..23, its inside canvas 10..21.
-    final reach = filledAt(CanvasPoint(x: 16, y: 16), [
+    final reach = await filledAt(CanvasPoint(x: 16, y: 16), [
       row('line', scale: uniformScale(2)),
       row('paint'),
     ], outline(12, 19));
@@ -117,8 +117,8 @@ void main() {
   // layer shown as nothing, so it walls nothing: the fill sees the picture
   // the screen shows.
   test('a line layer scaled to NOTHING walls nothing: the fill runs as if '
-      'it were not there', () {
-    final reach = filledAt(CanvasPoint(x: 16, y: 16), [
+      'it were not there', () async {
+    final reach = await filledAt(CanvasPoint(x: 16, y: 16), [
       row('line', scale: uniformScale(0)),
       row('paint'),
     ], outline(12, 19));
@@ -130,10 +130,10 @@ void main() {
   // shows there, faint, where a vote of the pixels under each would elect
   // the ground and open the wall.
   test('a line its layer shrinks thinner than a pixel walls the fill as it '
-      'shows — faint, not voted away', () {
+      'shows — faint, not voted away', () async {
     // Artwork box 4..27 at 0.4× about the canvas centre (16,16): drawn
     // over canvas 11.2..20.8, its lines 0.4 px wide.
-    final reach = filledAt(CanvasPoint(x: 16, y: 16), [
+    final reach = await filledAt(CanvasPoint(x: 16, y: 16), [
       row('line', scale: uniformScale(0.4)),
       row('paint'),
     ], outline(4, 27));
@@ -147,11 +147,11 @@ void main() {
   });
 
   test('the picture lies in the space the pen is in: a HALF-SIZED paint '
-      'layer fills the line art\'s inside at its own scale', () {
+      'layer fills the line art\'s inside at its own scale', () async {
     // Unposed box 8..23: inside canvas 9..22 (14). The paint layer is
     // posed 0.5× about the centre, so that inside is artwork 2..29 (28) in
     // its pixels — where the dab lands.
-    final reach = filledAt(
+    final reach = await filledAt(
       // Artwork (16,16) IS canvas (16,16) under a pose about the centre.
       CanvasPoint(x: 16, y: 16),
       [row('line'), row('paint', scale: uniformScale(0.5))],
@@ -169,7 +169,7 @@ void main() {
 
   test('🚨a layer is read through the SEED\'s placement first and its own '
       'second: a line layer moved sideways walls a half-sized paint layer\'s '
-      'fill where it is drawn', () {
+      'fill where it is drawn', () async {
     // The box, artwork 9..15 across and 13..19 down, moved 4 right: drawn
     // over canvas 13..19 both ways, its inside canvas 14..18. The paint
     // layer shows at half size about the centre (16, 16), so that inside is
@@ -177,7 +177,7 @@ void main() {
     // ⚠️Read the other way round, the move is halved along with the paint
     // layer: the box walls 2 canvas pixels left of where it is drawn, and
     // the middle of what fills comes out at 13 across.
-    final reach = filledAt(
+    final reach = await filledAt(
       // Artwork (16, 16) IS canvas (16, 16) under a pose about the centre.
       CanvasPoint(x: 16, y: 16),
       [
@@ -196,14 +196,14 @@ void main() {
   // paper shows there, and walls the fill of a row posed over it.
   test('ink past the paper walls the fill of a paint layer moved over it: '
       'the picture is cut at the world the frame holds, not at the box '
-      'the fill reads', () {
+      'the fill reads', () async {
     // A line down canvas x = −4, off the paper. The paint layer is moved 8
     // left: its own pixels 0..31 lie over canvas −8..23, the line at its
     // own x = 4 — what fills is its own 5..31.
     // ⚠️Cut at the paint layer's box read as the canvas's (0..31), the
     // line is not in the picture and the fill takes the layer whole
     // (mutant FD29 lived, 2026-11-12).
-    final reach = filledAt(
+    final reach = await filledAt(
       CanvasPoint(x: 16, y: 16),
       [row('line'), row('paint', position: CanvasPoint(x: 8, y: 16))],
       celOfPixels(size, {
@@ -216,12 +216,12 @@ void main() {
   });
 
   test('a line layer moved sideways walls the fill where it is drawn, '
-      'tiles away from where it lies', () {
+      'tiles away from where it lies', () async {
     // A 512 canvas is four cel tiles a side. The box, artwork x 20..40 and
     // y 220..240, moved 300 right: drawn over canvas 320..340 across,
     // 220..240 down — two tiles across from the one that stores it.
     const big = CanvasSize(width: 512, height: 512);
-    final reach = filledAt(
+    final reach = await filledAt(
       CanvasPoint(x: 330, y: 230),
       [row('line', position: CanvasPoint(x: 556, y: 256)), row('paint')],
       box(left: 20, top: 220, side: 20, canvas: big),
@@ -238,10 +238,10 @@ void main() {
   // where the user sees them.
   test('🚨a symmetry copies the seed where the CANVAS turns it: under a paint '
       'layer stretched along one axis, each quarter turn of the seed fills '
-      'the box the canvas shows a quarter turn round', () {
+      'the box the canvas shows a quarter turn round', () async {
     const wide = CanvasSize(width: 64, height: 64);
     final middle = CanvasPoint(x: 32, y: 32);
-    final reach = filledAt(
+    final reach = await filledAt(
       // The middle of the right-hand box, (39, 32) on the canvas, in the
       // paint layer's own pixels.
       CanvasPoint(x: 46, y: 32),

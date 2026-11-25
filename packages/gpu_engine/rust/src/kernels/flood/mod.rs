@@ -36,7 +36,7 @@ mod tests;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
 
-use crate::device::{Engine, Sent};
+use crate::device::{Engine, Sent, counts_a_wait_here};
 use crate::kernels::composite::{TILE, TILE_BYTES};
 use crate::kernels::mask::{MaskBox, MaskPasses};
 use crate::kernels::shared::{Counted, Encoded, PREMULTIPLY_WGSL, encode, encode_on, fits};
@@ -618,7 +618,8 @@ pub(crate) fn read_back(
 
 /// What `ask` tells, its caller waiting for it: asked on the engine's
 /// thread, the caller — no thread of the engine's — standing till it is
-/// told, a failure's last error carried back to it. ⏳The fill's waited
+/// told, a failure's last error carried back to it. A wait for the GPU
+/// here, counted so (`gpu_engine_waits_here`). ⏳The fill's waited
 /// door waits so till the app asks unwaited (card
 /// the-ui-isolate-still-waits-for-the-gpu-in-places W3); the tests do.
 pub(crate) fn waited<T: Send + 'static>(
@@ -636,6 +637,7 @@ pub(crate) fn waited<T: Send + 'static>(
         ask(&engine, told);
         Some(())
     });
+    counts_a_wait_here();
     match answered.recv() {
         Ok(Ok(made)) => Some(made),
         Ok(Err(error)) => {

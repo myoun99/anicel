@@ -40,13 +40,13 @@ void main() {
       for (var x = left; x <= right; x += 1) (x, y),
   };
 
-  List<BrushDab> fill(
+  Future<List<BrushDab>> fill(
     BitmapSurface surface, {
     required CanvasPoint at,
     bool pastTheCanvas = false,
     bool pasteboardInUse = true,
     void Function()? onOpenRegion,
-  }) {
+  }) async {
     final session = sessionOfRows(
       [drawingRow('ink')],
       canvasSize: canvasSize,
@@ -59,7 +59,7 @@ void main() {
       ProjectBackground.defaultBackground,
       reason: 'fixture premise: the paper is the white a project is born on',
     );
-    return fillPressedOn(
+    return (await fillPressedOn(
           session,
           at,
           options: FloodFillOptions(
@@ -68,12 +68,15 @@ void main() {
             extendBeyondCanvas: pastTheCanvas,
           ),
           onOpenRegion: onOpenRegion,
-        )?.dabsIn(0xFF3366CC) ??
+        ))?.dabsIn(0xFF3366CC) ??
         const [];
   }
 
-  test('a fill on white ink takes the ink, not the canvas around it', () {
-    final dabs = fill(inkOf(block(2, 2, 5, 5)), at: CanvasPoint(x: 3, y: 3));
+  test('a fill on white ink takes the ink, not the canvas around it', () async {
+    final dabs = await fill(
+      inkOf(block(2, 2, 5, 5)),
+      at: CanvasPoint(x: 3, y: 3),
+    );
 
     expect(piecesBox(dabs), (left: 2, top: 2, width: 4, height: 4));
     expect(
@@ -84,8 +87,11 @@ void main() {
   });
 
   test('a fill beside white ink takes the empty canvas, and leaves the '
-      'ink', () {
-    final dabs = fill(inkOf(block(2, 2, 5, 5)), at: CanvasPoint(x: 0, y: 0));
+      'ink', () async {
+    final dabs = await fill(
+      inkOf(block(2, 2, 5, 5)),
+      at: CanvasPoint(x: 0, y: 0),
+    );
 
     expect(piecesAlphaAt(dabs, 0, 0), 255);
     expect(piecesAlphaAt(dabs, 7, 7), 255);
@@ -97,9 +103,9 @@ void main() {
   });
 
   test('🚨with the fill past the canvas on, a white shape running onto the '
-      'pasteboard fills whole — its pasteboard part too', () {
+      'pasteboard fills whole — its pasteboard part too', () async {
     var refused = false;
-    final dabs = fill(
+    final dabs = await fill(
       inkOf(block(-3, 2, 3, 5)),
       at: CanvasPoint(x: 1, y: 3),
       pastTheCanvas: true,
@@ -115,8 +121,11 @@ void main() {
     expect(piecesAlphaAt(dabs, -3, 2), 255, reason: 'on the pasteboard');
   });
 
-  test('without it, the same shape fills inside the canvas only', () {
-    final dabs = fill(inkOf(block(-3, 2, 3, 5)), at: CanvasPoint(x: 1, y: 3));
+  test('without it, the same shape fills inside the canvas only', () async {
+    final dabs = await fill(
+      inkOf(block(-3, 2, 3, 5)),
+      at: CanvasPoint(x: 1, y: 3),
+    );
 
     expect(piecesBox(dabs), (left: 0, top: 2, width: 4, height: 4));
   });
@@ -126,9 +135,9 @@ void main() {
   // project (`fillRangeOn`).
   test('on a project that uses no pasteboard the fill past the canvas is '
       'the canvas\'s: the empty canvas fills to the paper\'s edge, where '
-      'a project with one refuses it as open', () {
+      'a project with one refuses it as open', () async {
     var refused = false;
-    final dabs = fill(
+    final dabs = await fill(
       inkOf(block(2, 2, 5, 5)),
       at: CanvasPoint(x: 0, y: 0),
       pastTheCanvas: true,
@@ -139,7 +148,7 @@ void main() {
     expect(piecesBox(dabs), (left: 0, top: 0, width: 8, height: 8));
 
     expect(
-      fill(
+      await fill(
         inkOf(block(2, 2, 5, 5)),
         at: CanvasPoint(x: 0, y: 0),
         pastTheCanvas: true,
@@ -152,9 +161,9 @@ void main() {
   });
 
   test('black line art walls a fill: nothing drawn and black ink differ '
-      'by their coverage alone', () {
+      'by their coverage alone', () async {
     final outline = block(2, 2, 5, 5).difference(block(3, 3, 4, 4));
-    final dabs = fill(
+    final dabs = await fill(
       inkOf(outline, shade: 0),
       at: CanvasPoint(x: 3, y: 3),
     );
