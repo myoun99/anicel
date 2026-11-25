@@ -248,7 +248,11 @@ fn the_runs_come_back_after_one_wait() {
     // 🚨And told, after none here (card
     // the-ui-isolate-still-waits-for-the-gpu-in-places W3 「선택 런」).
     assert_eq!(told_runs(&steps, (0, 0), (8, 4)).unwrap(), want);
-    assert_eq!(gpu_engine_waits_here(), waits + 1, "a caller told its runs waits for no GPU");
+    // What a body handed over counts here once it has run, and it may still
+    // be running as it tells: a call behind it, on the same thread, is
+    // answered once it has.
+    rig().engine.on_thread(|| ());
+    assert_eq!(gpu_engine_waits_here(), waits + 1, "a caller told its runs waits for no GPU, nor its body");
 }
 
 /// What the kernels keep between folds is counted, stays as much from one
