@@ -161,12 +161,15 @@ final class _SettingsRowsOfTheWindow {
       enabledFor: (key, value) =>
           holds(key) ? answers(key).contains(value) : column.enabledFor(key, value),
       onPick: (keys, value) {
-        // What the other rows take of the answer is [column]'s to say — a
-        // folder's correction takes its ride, which no file is asked.
-        column.onPick([
-          for (final key in keys)
-            if (!holds(key)) key,
-        ], value);
+        // An answer the files are never asked — a setting's row's own — is
+        // not theirs to take; what they take of the rest is [column]'s to
+        // say. ↩️The cut folder's wrap held this filter until H93.
+        if (column.values.contains(value)) {
+          column.onPick([
+            for (final key in keys)
+              if (!holds(key)) key,
+          ], value);
+        }
         pick([
           for (final key in keys)
             if (holds(key) && answers(key).contains(value)) key,

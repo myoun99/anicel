@@ -311,19 +311,11 @@ void main() {
     expect(find.text(AppText.strings.imWarningCount(2)), findsOneWidget);
   });
 
-  testWidgets('with nothing to put settings in place, or beside a cut '
-      'folder, a settings file brings no row', (tester) async {
+  testWidgets('with nothing to put settings in place, a settings file '
+      'brings no row', (tester) async {
     final path = aSettingsFile({'accent_settings.json': accent});
     await openOn(tester, [path], puts: false);
     expect(table(tester).rows, isEmpty);
-
-    final folder = Directory('${tempDir.path}/cut')..createSync();
-    await tester.runAsync(() => writeSolidPng(tempDir, 'cut/A1.png'));
-    await tester.pumpWidget(const SizedBox());
-    await openOn(tester, [folder.path, path]);
-    final rows = table(tester).rows;
-    expect(rows.any((row) => row.path.startsWith('$path#')), isFalse);
-    expect(rows.last.name, contains('Mine.anisettings'));
   });
 
   // 🗣️F-595 ② (유저 2026-11-16): 「임포트시 이름왼쪽행으로 불리언버튼

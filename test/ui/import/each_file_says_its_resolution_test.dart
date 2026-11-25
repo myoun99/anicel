@@ -135,16 +135,24 @@ void main() {
     );
   });
 
-  testWidgets('a file the window does not list is never read — a loose '
-      'movie dropped with a folder is set aside, and its decoder never '
-      'opened', (tester) async {
+  // ↩️Until H93 the case was a loose movie dropped beside a cut folder,
+  // which the folder set aside; a folder is its files now, and what it
+  // does not list is what lies in a folder of its own.
+  testWidgets('a file the window does not list is never read — a movie in '
+      'a folder inside the opened one, and its decoder never opened', (
+    tester,
+  ) async {
     final backend = FakeVideoBackend();
     debugVideoDecodeBackend = backend;
     final folder = Directory(
       '${tempDir.path}${Platform.pathSeparator}c001',
     )..createSync();
-    final movie = write('cut.mp4', standInMovieBytes);
-    await open(tester, [folder.path, movie]);
+    final sub = Directory('${folder.path}${Platform.pathSeparator}sub')
+      ..createSync();
+    File(
+      '${sub.path}${Platform.pathSeparator}cut.mp4',
+    ).writeAsBytesSync(standInMovieBytes);
+    await open(tester, [folder.path]);
 
     await lendBothClocks(tester, rounds: 10, step: step);
     expect(backend.openedAt, isEmpty);
