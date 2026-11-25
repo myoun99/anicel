@@ -2,7 +2,8 @@ import 'dart:ui' show FrameTiming;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gpu_engine/gpu_engine.dart' show GpuPlaceTook, GpuSampling;
+import 'package:gpu_engine/gpu_engine.dart'
+    show GpuPlaceTook, GpuPlaceWhose, GpuSampling;
 
 import 'package:anicel/src/native/screen_texture.dart';
 import 'package:anicel/src/ui/debug/engine_stages.dart';
@@ -26,7 +27,7 @@ void main() {
     int groups = 0,
     int? longest,
   }) => (
-    gpu: true,
+    whose: GpuPlaceWhose.gpu,
     place: place,
     times: times,
     micros: micros,
@@ -34,11 +35,19 @@ void main() {
     groups: groups,
   );
   GpuPlaceTook cpu(String place, int micros, {int times = 1}) => (
-    gpu: false,
+    whose: GpuPlaceWhose.cpu,
     place: place,
     times: times,
     micros: micros,
     longest: micros,
+    groups: 0,
+  );
+  GpuPlaceTook ask(String place, int longest, {int times = 1}) => (
+    whose: GpuPlaceWhose.ask,
+    place: place,
+    times: times,
+    micros: longest * times,
+    longest: longest,
     groups: 0,
   );
   StagedFrame frame(int finish, List<GpuPlaceTook> took, {ScreenAsk? asked}) =>
@@ -92,12 +101,12 @@ void main() {
     expect(
       [
         for (final place in summary.places)
-          (place.gpu, place.place, place.micros, place.mostInAFrame),
+          (place.whose, place.place, place.micros, place.mostInAFrame),
       ],
       [
-        (true, 'composite/screen:412', 28000, 16000),
-        (true, 'platform/android:237', 15000, 6000),
-        (false, 'device:1040', 9000, 7000),
+        (GpuPlaceWhose.gpu, 'composite/screen:412', 28000, 16000),
+        (GpuPlaceWhose.gpu, 'platform/android:237', 15000, 6000),
+        (GpuPlaceWhose.cpu, 'device:1040', 9000, 7000),
       ],
     );
     expect(summary.places.first.groups, 18000);
@@ -117,10 +126,61 @@ void main() {
     expect(
       [
         for (final place in summary.places)
-          (place.gpu, place.place, place.micros),
+          (place.whose, place.place, place.micros),
       ],
-      [(true, 'device:1040', 3000), (false, 'device:1040', 2000)],
+      [
+        (GpuPlaceWhose.gpu, 'device:1040', 3000),
+        (GpuPlaceWhose.cpu, 'device:1040', 2000),
+      ],
     );
+  });
+
+  test('🚨a call asked of the engine\'s thread is no frame\'s work: its '
+      'callers\' waits are kept since the switch went on, place by place, '
+      'the longest once first (관제 11-25 13:17, -Q2)', () {
+    // Each frame's own: the bodies and submits of the two frames kept.
+    EngineStages.wentUp(
+      (draw: 1000, finish: 9000, show: 500, went: null),
+      [cpu(present, 2000), ask(present, 40000), ask(show, 3000, times: 2)],
+    );
+    EngineStages.wentUp(
+      (draw: 1000, finish: 9000, show: 500, went: null),
+      [ask(show, 7000), ask(copy, 1000)],
+    );
+
+    final summary = EngineStages.summary!;
+    expect(
+      [for (final place in summary.places) (place.whose, place.place)],
+      [(GpuPlaceWhose.cpu, 'device:1040')],
+      reason: 'a wait holds the body it waited for: told once, as the body',
+    );
+    expect(summary.cpuMicros, 2000);
+    expect(summary.asks, [
+      (place: 'device:1040', times: 1, longest: 40000),
+      (place: 'composite/screen:412', times: 3, longest: 7000),
+      (place: 'platform/android:237', times: 1, longest: 1000),
+    ]);
+    final words = [
+      for (final line in EngineStages.lines(summary, clocked: true))
+        line.replaceAll(RegExp(' +'), ' '),
+    ];
+    expect(words.skipWhile((line) => !line.startsWith('ASKS')), [
+      'ASKS 3 places since on',
+      ' ask device:1040 once 40.00 1x',
+      ' ask composite/screen:412 once 7.00 3x',
+      ' ask platform/android:237 once 1.00 1x',
+    ]);
+
+    // Past the frames kept, the asks stay: a session's longest.
+    for (var at = 0; at < EngineStages.framesKept; at += 1) {
+      EngineStages.wentUp(
+        (draw: 1000, finish: 9000, show: 500, went: null),
+        [cpu(present, 1)],
+      );
+    }
+    expect(EngineStages.summary!.asks.first.longest, 40000);
+    EngineStages.forget();
+    expect(EngineStages.summary, isNull);
   });
 
   test('a place told twice of one frame is that frame\'s once: its most in '
@@ -214,6 +274,7 @@ void main() {
       ' gpu stroke/pile:88 90.00 25.0x 0.4k',
       ' cpu device:1040 20.00 1.0x',
       ' gpu platform/android:237 6.00 1.0x',
+      'ASKS 0 places since on',
     ]);
   });
 
@@ -243,7 +304,7 @@ void main() {
 
     expect(
       lines.length,
-      1 + EngineStages.placesShown + 2 + EngineStages.slowestPlacesShown,
+      1 + EngineStages.placesShown + 2 + EngineStages.slowestPlacesShown + 1,
     );
     expect(lines[1], contains('a:20 '), reason: 'the one that took most');
   });

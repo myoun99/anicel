@@ -535,7 +535,7 @@ class GpuEngine {
     for (final line in told.split('\n'))
       if (_placeTook.firstMatch(line) case final said?)
         (
-          gpu: said[1] == 'gpu',
+          whose: GpuPlaceWhose.values.byName(said[1]!),
           place: said[2]!,
           times: int.parse(said[3]!),
           micros: int.parse(said[4]!),
@@ -547,7 +547,7 @@ class GpuEngine {
   /// A line of what the engine's places took. One cut short by the
   /// buffer's room is no line.
   static final RegExp _placeTook = RegExp(
-    r'^(cpu|gpu) (.+:\d+) times=(\d+) micros=(\d+) longest=(\d+) '
+    r'^(cpu|ask|gpu) (.+:\d+) times=(\d+) micros=(\d+) longest=(\d+) '
     r'groups=(\d+)$',
   );
 
@@ -995,16 +995,28 @@ typedef GpuCompiles = ({
 /// caller's ([polledMicros]).
 typedef GpuWaited = ({int queuedMicros, int polledMicros});
 
+/// Whose time a place of the engine's is (rust/src/took.rs, `Whose`).
+enum GpuPlaceWhose {
+  /// The engine's thread's, in the bodies handed over there.
+  cpu,
+
+  /// A caller's, asking a call of the engine's thread and waiting for its
+  /// answer: from handing it over to the answer, the call's turn behind
+  /// the bodies before it and its body both.
+  ask,
+
+  /// The GPU's, of the submits made there, by its own clock
+  /// ([GpuEngine.clocked]).
+  gpu,
+}
+
 /// What one place of the engine took since it was last asked
-/// ([GpuEngine.took]): whose time it is — the [gpu]'s, of the submits
-/// made there, by its own clock ([GpuEngine.clocked]); else the engine's
-/// thread's, in the bodies handed over there —, the [place] (`file:line`
-/// in the engine's sources), how many
-/// [times], their [micros]econds in all and the [longest] of them, and
-/// the workgroups its submits dispatched in all ([groups]; none for a
-/// body).
+/// ([GpuEngine.took]): [whose] time it is, the [place] (`file:line` in
+/// the engine's sources), how many [times], their [micros]econds in all
+/// and the [longest] of them, and the workgroups its submits dispatched in
+/// all ([groups]; none for a body or an ask).
 typedef GpuPlaceTook = ({
-  bool gpu,
+  GpuPlaceWhose whose,
   String place,
   int times,
   int micros,

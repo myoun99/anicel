@@ -39,6 +39,8 @@ void main() {
     final took = GpuEngine.placesTook(
       'cpu src\\platform\\android.rs:334 times=3 micros=4100 longest=2500 '
       'groups=0\n'
+      'ask src/kernels/flood/abi.rs:92 times=4 micros=9000 longest=6000 '
+      'groups=0\n'
       'gpu src/kernels/composite/screen.rs:412 times=2 micros=28000 '
       'longest=16000 groups=18000\n'
       'gpu src/device.rs:1040 times=1 mic',
@@ -46,7 +48,7 @@ void main() {
 
     expect(took, [
       (
-        gpu: false,
+        whose: GpuPlaceWhose.cpu,
         place: r'src\platform\android.rs:334',
         times: 3,
         micros: 4100,
@@ -54,7 +56,15 @@ void main() {
         groups: 0,
       ),
       (
-        gpu: true,
+        whose: GpuPlaceWhose.ask,
+        place: 'src/kernels/flood/abi.rs:92',
+        times: 4,
+        micros: 9000,
+        longest: 6000,
+        groups: 0,
+      ),
+      (
+        whose: GpuPlaceWhose.gpu,
         place: 'src/kernels/composite/screen.rs:412',
         times: 2,
         micros: 28000,
@@ -73,11 +83,18 @@ void main() {
 
     engine.timesItsPlaces(true);
     stores();
+    // A call its caller waits for the answer of: an ask.
+    engine.surface(8, 8, bgra: false).free();
     await engine.done();
     final took = engine.took();
 
-    expect(took.where((place) => place.gpu), isNotEmpty, reason: '$took');
-    expect(took.where((place) => !place.gpu), isNotEmpty, reason: '$took');
+    for (final whose in GpuPlaceWhose.values) {
+      expect(
+        took.where((place) => place.whose == whose),
+        isNotEmpty,
+        reason: '$whose: $took',
+      );
+    }
     for (final place in took) {
       expect(place.place, matches(RegExp(r'\.rs:\d+$')));
       expect(place.times, greaterThan(0), reason: '$place');
@@ -120,8 +137,13 @@ void main() {
     expect(told, hasLength(1));
     final (up, took) = told.single;
     expect(up, ScreenTexture.upMicros.last, reason: 'the frame that went up');
-    expect(took.where((place) => place.gpu), isNotEmpty, reason: '$took');
-    expect(took.where((place) => !place.gpu), isNotEmpty, reason: '$took');
+    for (final whose in [GpuPlaceWhose.gpu, GpuPlaceWhose.cpu]) {
+      expect(
+        took.where((place) => place.whose == whose),
+        isNotEmpty,
+        reason: '$whose: $took',
+      );
+    }
 
     ScreenTexture.tookAsItWentUp = null;
     await aFrame();

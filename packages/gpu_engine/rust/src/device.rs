@@ -2356,6 +2356,8 @@ impl EngineThread {
             return work();
         }
         let by = Location::caller();
+        // What the caller waits, timed as an ask ([`Took::answered`]).
+        let asked = self.took.begun();
         let callers = Callers::taken();
         let mut worked = None;
         let (through, waited) = mpsc::channel::<()>();
@@ -2382,6 +2384,7 @@ impl EngineThread {
             self.hands(job);
         }
         let _ = waited.recv();
+        self.took.answered(asked, by);
         // Let go before the caller's own are put back, the heap the tests
         // count among them ([`Callers`]).
         drop(waited);
