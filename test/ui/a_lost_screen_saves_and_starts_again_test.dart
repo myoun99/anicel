@@ -191,6 +191,43 @@ void main() {
     expect(said[2].arguments, said[0].arguments, reason: 'asked again');
   });
 
+  testWidgets('a project opened with no place (-Q2 유저 2026-11-26: 「저장 '
+      '안 된 새 프로젝트처럼」) is asked where, as one never saved — the '
+      'file it was opened out of is not saved over, nor started again', (
+    tester,
+  ) async {
+    final session = await pumpShell(tester);
+    final folder = Directory.systemTemp.createTempSync('lost-screen-');
+    deleteAfterSessionEnds(folder);
+    final file = File('${folder.path}/cut12.anicel')..writeAsBytesSync([0]);
+    session.projectFile.bindToOpenedFile(
+      file.path,
+      mediaInFile: const {},
+      fontsInFile: const {},
+      unsaved: false,
+    );
+    session.projectFile.holdNoPlace();
+    var windows = 0;
+    FolderPicker.debugSaveDestinationPicker = ({
+      required suggestedName,
+      initialDirectory,
+    }) async {
+      windows += 1;
+      return const FolderGrant.cancelled();
+    };
+    answers.addAll([0, 0, 2]);
+    await theScreenGoes(tester);
+    await tester.pump();
+
+    expect(windows, 1, reason: 'the save window asked where');
+    expect(file.readAsBytesSync(), [0], reason: 'not saved over');
+    expect(
+      methods(),
+      isNot(contains(LostScreen.startAgainMethod)),
+      reason: 'a project with no place has no file to start again with',
+    );
+  });
+
   testWidgets('the save stands on an engine not gone first: the canvas '
       'engine\'s device gone with the screen\'s, another is opened in its '
       'place and waited for — the save window asked only once it stands', (

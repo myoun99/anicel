@@ -878,7 +878,8 @@ class ProjectFile {
   String? get placeToSave => _placeless ? null : _projectFilePath;
 
   /// Whether [path] is a file the user never placed ([placeToSave]) — set
-  /// by the open that binds it, cleared by the save that places it.
+  /// by the open that binds it ([holdNoPlace]), cleared by any binding
+  /// after.
   bool _placeless = false;
 
   /// Whether this project HAS a file on disk and that file is gone.
@@ -1090,8 +1091,7 @@ class ProjectFile {
   /// The session is bound to [filePath], which was just OPENED: it holds
   /// the media entries [mediaInFile] and the font entries [fontsInFile],
   /// and [unsaved] says whether memory
-  /// already differs from the file. [placeless] is a file the user never
-  /// placed ([placeToSave]), which no memory is ever clean against.
+  /// already differs from the file.
   ///
   /// ⚠️Called AFTER the load has cleared the history. `clear()` runs the
   /// dirty listener, so a session that set [unsaved] any earlier would
@@ -1101,20 +1101,27 @@ class ProjectFile {
     required Set<String> mediaInFile,
     required Set<String> fontsInFile,
     required bool unsaved,
-    bool placeless = false,
   }) {
     _mediaInFile = mediaInFile;
     _fontsInFile = fontsInFile;
     _projectFilePath = filePath;
-    _placeless = placeless;
+    _placeless = false;
     _nameAfter(filePath);
     _fileGeneration += 1;
     invalidateConformStoredBytes();
     // A different project is a different session; a discard that belonged
     // to the last one must not silence this one's autosave.
     _discardedUnsavedWork = false;
-    _editsInFile = unsaved || placeless ? _noFileHoldsIt : _edits;
+    _editsInFile = unsaved ? _noFileHoldsIt : _edits;
     _forgetFailedCopy();
+  }
+
+  /// [path], just opened ([bindToOpenedFile]), is no place a save goes
+  /// back to ([placeToSave]) — and so no memory is clean against it — till
+  /// the save that places it.
+  void holdNoPlace() {
+    _placeless = true;
+    _editsInFile = _noFileHoldsIt;
   }
 
   /// Names the project as the file it is now bound to — so the name the

@@ -288,13 +288,12 @@ final class ProjectOpenDoor {
       // Only when they differ: binding is what says「saves go back THERE」,
       // and a session reading its own file has nowhere else.
       bindTo: source.staged ? path : null,
-      placeless: placeless,
       isCancelled: wait.isCancelled,
       onRead: passes.read,
     );
     final session = projects.prepare(read.project);
     try {
-      session.projectDoor.settle(read);
+      session.projectDoor.settle(read, placeless: placeless);
     } on Object {
       projects.discard(session);
       rethrow;

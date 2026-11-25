@@ -44,10 +44,10 @@ void main() {
   /// that silently did not hold. Named by the LINE, not the file, so a
   /// cleanup written by hand elsewhere in the same file is still caught.
   const premises = <String, String>{
-    // The suite is ABOUT sweeping the rooms of runs that ended: its setUp
-    // empties the room to state the starting position.
-    'test/services/persistence/a_run_that_ended_leaves_its_room_test.dart':
-        'root().deleteSync(recursive: true);',
+    // The suites ABOUT the rooms of runs that ended — swept, a save taken
+    // out of one, a launch asking about it — empty the root to state the
+    // starting position: one seat since the third (2026-11-26).
+    'test/helpers/no_rooms_of_runs.dart': 'root().deleteSync(recursive: true);',
     // A FILE goes where the room's folder has to be — the shape of a revoked
     // scope or a full disk — so the folder has to be gone first. One seat
     // since a third suite asked it (2026-11-14): a cooled cel, a wall's cut

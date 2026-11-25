@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/services/persistence/session_scratch.dart';
+import '../../helpers/no_rooms_of_runs.dart';
 
 /// 🗣️a-picker-over-the-app-crashes-the-gles-raster-on-1103-Q1 (유저
 /// 2026-11-25): 「앱죽으면 권고대로. 열겟습니까? 예 아니오. 아니오하면
@@ -13,23 +14,7 @@ import 'package:anicel/src/services/persistence/session_scratch.dart';
 /// leaves (`a_run_that_ended_leaves_its_room_test.dart` says why a lock a
 /// live process holds is out of this corpus's reach).
 void main() {
-  Directory root() => Directory(SessionScratch.rootFolder());
-
-  setUp(() {
-    if (root().existsSync()) {
-      root().deleteSync(recursive: true);
-    }
-  });
-
-  tearDown(() {
-    SessionScratch.deleteThisRunsFolder();
-    try {
-      root().deleteSync(recursive: true);
-    } on Object {
-      // A handle this test failed to release keeps Windows from deleting
-      // the folder; the test that failed is the report.
-    }
-  });
+  eachTestStartsWithNoRoomsOfRuns();
 
   /// A run that ended with [outbox] — paths under its `Outbox`, each
   /// holding its own name.

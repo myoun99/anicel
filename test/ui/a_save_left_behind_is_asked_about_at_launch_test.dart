@@ -12,7 +12,9 @@ import 'package:anicel/src/ui/menu/editor_top_strip.dart';
 import 'package:anicel/src/ui/open_projects.dart';
 import 'package:anicel/src/ui/session/project_file_door.dart' show SaveAsked;
 
+import '../helpers/dart_sources.dart' show filesUnder;
 import '../helpers/wait_window.dart';
+import '../helpers/no_rooms_of_runs.dart';
 
 /// 🗣️a-picker-over-the-app-crashes-the-gles-raster-on-1103-Q1 · Q2 (유저
 /// 2026-11-25 · 26): 「앱죽으면 권고대로. 열겟습니까? 예 아니오. 아니오하면
@@ -21,24 +23,8 @@ import '../helpers/wait_window.dart';
 /// own with no place, 아니오 throws it away.
 void main() {
   opensTheEnginesScreens();
-  Directory root() => Directory(SessionScratch.rootFolder());
+  eachTestStartsWithNoRoomsOfRuns();
   final keys = confirmDialogKeys('left-save');
-
-  setUp(() {
-    if (root().existsSync()) {
-      root().deleteSync(recursive: true);
-    }
-  });
-
-  tearDown(() {
-    SessionScratch.deleteThisRunsFolder();
-    try {
-      root().deleteSync(recursive: true);
-    } on Object {
-      // A handle the test failed to release keeps Windows from deleting
-      // the folder; the test that failed is the report.
-    }
-  });
 
   /// A run that ended while Save As was handing `cut12.anicel` over —
   /// its room, no lock holding it, the whole file in its outbox.
@@ -103,9 +89,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(projects.sessions, hasLength(1));
-    final left = Directory(SessionScratch.outboxFolder())
-        .listSync(recursive: true)
-        .where((entry) => entry.path.endsWith('.anicel'));
+    final left = filesUnder(
+      SessionScratch.outboxFolder(),
+    ).where((file) => file.path.endsWith('.anicel'));
     expect(left, isEmpty);
   });
 }

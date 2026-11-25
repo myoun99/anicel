@@ -47,9 +47,9 @@ void main() {
 
   /// The session 예 opens [path] as.
   Future<EditorSessionManager> openedWithNoPlace(String path) async {
-    final read = await readProjectFile(path, placeless: true);
+    final read = await readProjectFile(path);
     final session = EditorSessionManager(initialProject: read.project);
-    session.projectDoor.settle(read);
+    session.projectDoor.settle(read, placeless: true);
     return session;
   }
 
