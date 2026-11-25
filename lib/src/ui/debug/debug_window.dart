@@ -318,6 +318,18 @@ class _Head extends StatelessWidget {
                 icon: const Icon(Icons.flare_outlined),
               ),
             ),
+            // So does the composite's window (유저 2026-11-25 Q15).
+            ValueListenableBuilder<bool>(
+              valueListenable: MeasurementMode.tentWindow,
+              builder: (context, windowed, _) => AppIconButton(
+                keyValue: 'debug-window-tent-window',
+                tooltip: 'Tent Window',
+                size: AppIconButtonSize.micro,
+                isSelected: windowed,
+                onPressed: () => MeasurementMode.tentWindow.value = !windowed,
+                icon: const Icon(Icons.grid_view),
+              ),
+            ),
             AppIconButton(
               keyValue: 'debug-window-close',
               tooltip: 'Close',

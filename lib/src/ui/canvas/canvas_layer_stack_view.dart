@@ -63,6 +63,7 @@ import '../../native/engine_row_pose.dart'
     show gpuRowInverse, gpuSamplingOf;
 import '../../native/engine_tile_ledger.dart';
 import '../../native/screen_texture.dart';
+import '../debug/measurement_mode.dart';
 import '../debug/screen_asked.dart';
 import 'fx_plugin_stages.dart';
 

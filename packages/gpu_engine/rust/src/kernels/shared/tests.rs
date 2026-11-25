@@ -594,10 +594,11 @@ fn scenes() -> Vec<Scene> {
     ]
 }
 
-const MODES: [(ResampleMode, &str); 3] = [
+const MODES: [(ResampleMode, &str); 4] = [
     (ResampleMode::Blend, "blend"),
     (ResampleMode::Pick, "pick"),
     (ResampleMode::Nearest, "nearest"),
+    (ResampleMode::Bilinear, "bilinear"),
 ];
 
 fn map_of(scene: &Scene, mode: ResampleMode) -> ResampleMap {
@@ -700,6 +701,39 @@ fn a_tent_weighs_by_distance_and_by_alpha() {
     // Both opaque: red 255·192/256 = 191.25 → 191, blue 63.75 → 64.
     picture.put(1, 0, 0xffff_0000);
     assert_eq!(window(&map, &picture, (1, 1), (0, 0)), [0xff40_00bf]);
+}
+
+// Bilinear is the tent at its floor: twice smaller across, output pixel 1's
+// centre lands at u = 2.5, so a floor of 1 weighs source 2 and 3 each half
+// (rnd((1 − 0.5) · 2^8) = 128) and nothing past them — red (100 + 200) / 2
+// = 150 —, where Blend's tent, two wide, weighs sources 1 to 4 by 128,
+// 384, 384 and 128 — (0 + 100·3 + 200·3 + 250) / 8 = 143.75 → 144. Down
+// the rows the map moves nothing, so both read row 0 alone.
+#[test]
+fn a_bilinear_reduction_weighs_the_two_words_round_the_centre_a_side() {
+    let mut picture = Picture::filled(8, 1, 0xff00_0000);
+    for (x, red) in [(2, 100), (3, 200), (4, 250)] {
+        picture.put(x, 0, 0xff00_0000 | red);
+    }
+    let halved = affine(2.0, 0.0, 0.0, 0.0, 1.0, 0.0);
+    let pixel_one = |mode| window(&one_map(halved, mode, (4, 1)), &picture, (4, 1), (0, 0))[1];
+    assert_eq!(pixel_one(ResampleMode::Bilinear), 0xff00_0096);
+    assert_eq!(pixel_one(ResampleMode::Blend), 0xff00_0090);
+}
+
+// Where a pixel spans no more than the floor, the tent is the floor's in
+// either mode: an enlargement and a sub-pixel move are Blend's to the byte.
+#[test]
+fn a_bilinear_enlargement_is_blend_s() {
+    let picture = fixture();
+    for scene in scenes().into_iter().filter(|scene| ["enlarge", "nudge"].contains(&scene.name)) {
+        assert_eq!(
+            window(&map_of(&scene, ResampleMode::Bilinear), &picture, scene.size, (0, 0)),
+            window(&map_of(&scene, ResampleMode::Blend), &picture, scene.size, (0, 0)),
+            "{}",
+            scene.name,
+        );
+    }
 }
 
 #[test]

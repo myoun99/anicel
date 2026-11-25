@@ -2768,7 +2768,11 @@ enum GpuSampling {
   pick(1),
 
   /// The one source pixel where the pixel's centre lands.
-  nearest(3);
+  nearest(3),
+
+  /// The tent at its floor, however much a pixel spans: the four source
+  /// pixels round where its centre lands — Flutter's `FilterQuality.low`.
+  bilinear(4);
 
   const GpuSampling(this.id);
 
@@ -3628,6 +3632,15 @@ class GpuComposite implements _OfAnEngine {
       Pointer.fromAddress(engine),
     ),
   );
+
+  /// Whether its passes read what a workgroup's tents read of a row once,
+  /// into a window the workgroup shares, from here on — off till this says
+  /// otherwise. No byte changes either way; a plan's pass with it is
+  /// compiled apart the first time one is asked for, the full one standing
+  /// in meanwhile (rust/src/kernels/composite, `Composite::window`). Asks
+  /// nothing of the engine's thread or the device.
+  void readsThroughAWindow(bool windowed) =>
+      rust.compositeWindowed(_composite, windowed);
 
   /// Composites [plan] of [pool]'s tiles over the output [tiles] — canvas
   /// tile columns and rows — with nothing outside the pixels [extent],

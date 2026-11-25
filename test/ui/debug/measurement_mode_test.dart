@@ -32,6 +32,29 @@ void main() {
     );
   });
 
+  // The composite's window is off in every build till the debug window's
+  // head throws it (유저 2026-11-25 Q15 「기본은 끔」), and a reset takes it
+  // back off — a test that threw it leaves no other one windowed.
+  testWidgets("the composite's window is off till the debug window's head "
+      'throws it, and off again after a reset', (tester) async {
+    expect(MeasurementMode.tentWindow.value, isFalse);
+    MeasurementMode.debugWindow.value = true;
+    await tester.pumpWidget(const AnicelApp());
+    await tester.pump();
+    final button = find.byKey(
+      const ValueKey<String>('debug-window-tent-window'),
+    );
+    await tester.tap(button);
+    await tester.pump();
+    expect(MeasurementMode.tentWindow.value, isTrue);
+    await tester.tap(button);
+    await tester.pump();
+    expect(MeasurementMode.tentWindow.value, isFalse);
+    MeasurementMode.tentWindow.value = true;
+    MeasurementMode.reset();
+    expect(MeasurementMode.tentWindow.value, isFalse);
+  });
+
   test('the input inspector answers to the one switch', () {
     expect(InputInspector.visible, same(MeasurementMode.debugWindow));
   });

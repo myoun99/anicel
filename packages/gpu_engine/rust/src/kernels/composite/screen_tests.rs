@@ -19,7 +19,7 @@ use crate::kernels::shared::tests::{Picture, premultiplied, window};
 use crate::kernels::shared::{ResampleMap, ResampleMode};
 use crate::testing::{a_device_of_its_own, assert_pinned, last_error, read_buffer};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, LazyLock, Weak};
+use std::sync::{Arc, LazyLock, OnceLock, Weak};
 use std::time::Duration;
 
 /// The canvas: odd both ways, its last column and row of tiles part full.
@@ -475,7 +475,34 @@ fn a_screen_is_composed_over_a_film_before_anything_else_is() {
 
 /// `screen` shown through `camera`, the surface read back.
 fn shown_by(screen: &Screen, camera: Camera) -> Vec<u8> {
-    let Rig { engine, composite } = rig();
+    shown_on(&rig().composite, screen, camera)
+}
+
+/// A composite of its own whose passes read through a workgroup's window
+/// ([`Composite::window`]) — the debug window's switch thrown — for the
+/// tests of the window: the rig's is the switch's default, off.
+fn windowed() -> &'static Composite {
+    static WINDOWED: OnceLock<Composite> = OnceLock::new();
+    WINDOWED.get_or_init(|| {
+        let composite = Composite::new(rig().engine).expect("its executor");
+        composite.window(true);
+        composite
+    })
+}
+
+/// [`shown_by`] by [`windowed`]'s pass with the window: shown once to
+/// ask for it, compiled apart meanwhile, and shown again once it is made
+/// ([`Composite::settle`]) — the first show is the full pass's, which has
+/// none.
+fn shown_windowed(screen: &Screen, camera: Camera) -> Vec<u8> {
+    let _asks = shown_on(windowed(), screen, camera);
+    windowed().settle();
+    shown_on(windowed(), screen, camera)
+}
+
+/// [`shown_by`] by `composite`.
+fn shown_on(composite: &Composite, screen: &Screen, camera: Camera) -> Vec<u8> {
+    let engine = rig().engine;
     let texture = surface(SCREEN, wgpu::TextureFormat::Rgba8Unorm);
     let whole = [0, 0, SCREEN.0, SCREEN.1];
     screen.show(engine, composite, camera, &texture, whole, composite.widest()).expect("show");
@@ -555,7 +582,31 @@ fn the_screen_is_r1_at_the_edge_of_what_a_workgroup_s_window_holds() {
         screen.compose(engine, composite, &laid(&pages, &set), PAGE, composite.widest()).expect("compose");
         for camera in cameras {
             let scale = scale_of(camera);
-            assert!(shown_by(&screen, camera) == screen_by_r1(&picture, floor, camera), "{floor} at {scale}");
+            assert!(shown_windowed(&screen, camera) == screen_by_r1(&picture, floor, camera), "{floor} at {scale}");
+        }
+    }
+}
+
+// Bilinear is the screen's over 50% and under 100% (the app's display law,
+// 유저 2026-11-25 Q16): R1's over the canvas there, through the window and
+// past it — at three quarters and just over a half, turned too.
+#[test]
+fn a_bilinear_screen_is_r1_through_the_window_and_without_it() {
+    let Rig { engine, composite } = rig();
+    let (pages, set, picture) = composite_of(noise(71), CANVAS);
+    let bilinear = |camera: Camera| Camera { mode: ResampleMode::Bilinear, ..camera };
+    let cameras = [
+        bilinear(camera(0.75, (1.0, 0.0), (-3.25, 1.5))),
+        bilinear(camera(0.55, (1.0, 0.0), (-40.5, -20.25))),
+        bilinear(camera(0.75, (0.96, 0.28), (5.0, 2.0))),
+    ];
+    for floor in FLOORS {
+        let mut screen = Screen::new(PAGE, floor).expect("screen");
+        screen.compose(engine, composite, &laid(&pages, &set), PAGE, composite.widest()).expect("compose");
+        for camera in cameras {
+            let (scale, want) = (scale_of(camera), screen_by_r1(&picture, floor, camera));
+            assert!(shown_by(&screen, camera) == want, "{floor} at {scale}");
+            assert!(shown_windowed(&screen, camera) == want, "{floor} at {scale}, windowed");
         }
     }
 }

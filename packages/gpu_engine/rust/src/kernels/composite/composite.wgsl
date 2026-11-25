@@ -192,6 +192,11 @@ const MASK_SOURCE: u32 = 0x80000000u;
 // No test here can see it.
 override composite_with_mask: bool = true;
 
+// Whether the pass reads what a workgroup's tents read of a row once, into
+// its window (stage_row) — the composite's switch, off till it is thrown
+// (mod.rs's `Composite::window`; 유저 2026-11-25 Q15).
+override composite_with_window: bool = false;
+
 // What step `at` lays at canvas pixel (x, y): what its row shows — nothing
 // where it is no row sampled here (`rowed`) — and the coverage it is laid
 // by, for a row that shows something there and for a range mark
@@ -318,7 +323,7 @@ var<private> stage_at: u32 = NO_STAGE;
 var<private> stage_box: vec4<i32>;
 
 // The box round every tap the 16 × 16 pixels from `block` read of a
-// row through `map`, an affine Blend: the corners' centres bound all of
+// row through `map`, an affine tent (resample_tented): the corners' centres bound all of
 // theirs — a pixel's position is linear in it, and rounded it still runs
 // one way along each side —, and a tap is at most the reach past its
 // centre (resample_blend, and resample_flat inside it). Empty where a
@@ -347,7 +352,7 @@ fn stage_box_of(map: ResampleMap, block: vec2<i32>) -> vec4<i32> {
 }
 
 // Puts what the workgroup's pixels read of step `at`'s row into the window,
-// where it is a row sampled here (`rowed`) through an affine Blend, and
+// where it is a row sampled here (`rowed`) through an affine tent, and
 // lets go of the row there before. Every thread of the workgroup runs it
 // at every step, with the same values — the barriers wait for them all.
 fn stage_row(at: u32, rowed: bool, block: vec2<i32>, thread: u32) {
@@ -360,11 +365,11 @@ fn stage_row(at: u32, rowed: bool, block: vec2<i32>, thread: u32) {
     workgroupBarrier();
     stage_at = NO_STAGE;
   }
-  if (!rowed || !resample_with_blend) {
+  if (!rowed || !resample_with_blend || !composite_with_window) {
     return;
   }
   let map = step_map(at);
-  if (map.mode != RESAMPLE_BLEND || !resample_affine(map)) {
+  if (!resample_tented(map) || !resample_affine(map)) {
     return;
   }
   let box = stage_box_of(map, block);

@@ -91,6 +91,7 @@ pub(crate) mod tests;
 
 use std::ops::Range;
 use std::panic::Location;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 
@@ -985,6 +986,18 @@ pub(crate) struct Composite {
     /// named a chain (11-07), and a plan run before they stand still
     /// compiles them where it runs, as this crate's tests do.
     chain: OnceLock<Chain>,
+    /// Whether its passes read what a workgroup's tent taps reach of a row
+    /// once, into a window the workgroup shares (composite.wgsl's
+    /// `stage_row`) — off till [`Composite::window`] says otherwise.
+    ///
+    /// 🗣️유저 2026-11-25 (card the-galaxy-tab-canvas-went-slow-on-build-1095
+    /// Q15, 「넣되 디버그 창의 스위치로 켜고 끄게 — 기본은 끔」): the window
+    /// changes no byte, and whether it is faster is the GPU's — the RTX
+    /// 4080's answer was −3% and −12% on two runs of the engine's bench
+    /// (`show_cost.rs`, 11-25), a Galaxy Tab's is to be read off the debug
+    /// window with it thrown. Off, a pass is the one before the window,
+    /// 3.80 ms against 3.86 there.
+    windowed: AtomicBool,
 }
 
 /// The app compiles the chains on one thread while its frames run plans on
@@ -1030,6 +1043,7 @@ impl Composite {
             passes: Arc::default(),
             pages,
             chain: OnceLock::new(),
+            windowed: AtomicBool::new(false),
         };
         let shown = format.filter(|&format| stores(engine, format)).and_then(storage_format);
         // The tiles' output, and the surface's where there is one.
@@ -1053,6 +1067,14 @@ impl Composite {
     /// not — or waited for, where another thread is at it.
     pub(crate) fn chains(&self, engine: &Engine) -> &Chain {
         kept_or_made(&self.chain, || Chain::new(engine))
+    }
+
+    /// Its passes from here on read through a workgroup's window, or no
+    /// longer ([`Composite::windowed`]'s why): a plan's pass with it is
+    /// compiled apart the first time one is asked for, the full one standing
+    /// in meanwhile, as any plan's own is. Asks nothing of the device.
+    pub(crate) fn window(&self, windowed: bool) {
+        self.windowed.store(windowed, Ordering::Relaxed);
     }
 
     /// All this device lets a pass take.
@@ -1766,7 +1788,8 @@ impl Composite {
         // One level at least: a walk starts on one.
         let levels = batches.iter().fold(1, |most, batch| most.max(batch.levels()));
         let masked = laid.iter().any(|each| masked_map(&each.step).is_some());
-        let wanted = Compiled { surface, modes: written.modes, levels, masked };
+        let windowed = self.windowed.load(Ordering::Relaxed);
+        let wanted = Compiled { surface, modes: written.modes, levels, masked, windowed };
         let pipeline = &self.pass(engine, wanted);
         let steps = engine.filled("composite plan", &written.words, wgpu::BufferUsages::STORAGE);
         // The stack is kept between passes only; one pass keeps none.
@@ -1909,21 +1932,25 @@ impl Composite {
 /// What a composite pass is compiled for: where it puts its pixels — the
 /// output tiles, or a surface of the format `surface` names —, the R1
 /// modes its plan's maps hold, the rest compiled out (resample.wgsl), the
-/// stack levels its plan's passes reach, and whether it lays a step under
-/// the plan's mask (composite.wgsl's `composite_with_mask`).
+/// stack levels its plan's passes reach, whether it lays a step under the
+/// plan's mask (composite.wgsl's `composite_with_mask`), and whether its
+/// tents read through a workgroup's window (`composite_with_window`,
+/// [`Composite::window`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Compiled {
     surface: Option<&'static str>,
     modes: ResampleModes,
     levels: usize,
     masked: bool,
+    windowed: bool,
 }
 
 impl Compiled {
     /// The pass for `surface`'s output that takes any plan: every mode,
-    /// every level, masked steps.
+    /// every level, masked steps, no window — what stands in for a plan's
+    /// own while it compiles, the window's too.
     fn full(surface: Option<&'static str>) -> Self {
-        Self { surface, modes: ResampleModes::ALL, levels: DEPTH, masked: true }
+        Self { surface, modes: ResampleModes::ALL, levels: DEPTH, masked: true, windowed: false }
     }
 }
 
@@ -1964,9 +1991,10 @@ fn compile(
     ];
     let [blend, pick, nearest] = compiled.modes.constants();
     let masked = ("composite_with_mask", f64::from(u8::from(compiled.masked)));
+    let windowed = ("composite_with_window", f64::from(u8::from(compiled.windowed)));
     // Its window is written before it is read (composite.wgsl's
     // stage_row).
-    pipeline_unzeroed(engine, &sources, "composite", &[blend, pick, nearest, masked])
+    pipeline_unzeroed(engine, &sources, "composite", &[blend, pick, nearest, masked, windowed])
 }
 
 /// Fails where a step is masked and the plan has no mask, or where the

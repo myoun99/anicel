@@ -232,6 +232,10 @@ final class EngineStackScreen {
     if (moved != null) {
       _composite.move(target, moved);
     }
+    // The debug window's switch, told each show as a timed engine is told
+    // each frame (`ScreenTexture`): the composite is made again with the
+    // engine, which forgets it.
+    _composite.readsThroughAWindow(MeasurementMode.tentWindow.value);
     for (final rect in drawn) {
       screen.show(target, inverse: inverse, sampling: mode, rect: rect);
     }

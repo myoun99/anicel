@@ -1259,6 +1259,11 @@ external void compositeChains(
   Pointer<Engine> engine,
 );
 
+@Native<Void Function(Pointer<Composite>, Bool)>(
+  symbol: 'gpu_engine_composite_windowed',
+)
+external void compositeWindowed(Pointer<Composite> composite, bool windowed);
+
 @Native<Void Function(Pointer<Composite>)>(symbol: 'gpu_engine_composite_free')
 external void compositeFree(Pointer<Composite> composite);
 

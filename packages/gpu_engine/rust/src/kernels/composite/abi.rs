@@ -279,6 +279,7 @@ pub(crate) fn sampling(id: u32) -> Option<ResampleMode> {
         0 => Some(ResampleMode::Blend),
         1 => Some(ResampleMode::Pick),
         3 => Some(ResampleMode::Nearest),
+        4 => Some(ResampleMode::Bilinear),
         _ => fail(format!("no sampling has id {id}")),
     }
 }
@@ -361,10 +362,10 @@ pub unsafe extern "C" fn gpu_engine_plan_matrix(plan: *mut Planned, matrix: *con
 /// effect chain `chain` where one is not -1 (not both: a chain's keys are
 /// its ops), posed by `inverse` — canvas pixel to the row's own,
 /// row-major, the homogeneous row last, over an output of `columns` ×
-/// `rows` pixels, sampled by `sampling` (0 blend, 1 pick, 3 nearest) with
-/// Blend's radius at least `radius_floor` — through colour matrix `matrix`
-/// if not -1, laid at `opacity` (65535 whole) in blend mode `mode`
-/// (blend.wgsl's id).
+/// `rows` pixels, sampled by `sampling` (0 blend, 1 pick, 3 nearest, 4
+/// bilinear) with the tent's radius at least `radius_floor` — through
+/// colour matrix `matrix` if not -1, laid at `opacity` (65535 whole) in
+/// blend mode `mode` (blend.wgsl's id).
 ///
 /// Returns 1 where the row was added, 0 where its pose lands nothing and
 /// so it lays nothing — not added ([`ResampleMap::new`]) — and -1 for a
@@ -1268,6 +1269,20 @@ pub unsafe extern "C" fn gpu_engine_composite_chains(composite: *const Composite
     })
 }
 
+/// Whether `composite`'s passes read what a workgroup's tent taps reach of
+/// a row once, into a window the workgroup shares, from here on
+/// ([`Composite::window`]) — off till this says otherwise: the debug
+/// window's switch. Asks nothing of the engine's thread or the device.
+///
+/// # Safety
+/// `composite` is live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_composite_windowed(composite: *const Composite, windowed: bool) {
+    // SAFETY: see the function's contract.
+    let composite = unsafe { &*composite };
+    composite.window(windowed);
+}
+
 /// # Safety
 /// `composite` came from `gpu_engine_composite_new`.
 #[unsafe(no_mangle)]
@@ -1767,7 +1782,7 @@ pub unsafe extern "C" fn gpu_engine_screen_compose_over(
 /// was, and submits the work, as [`gpu_engine_screen_compose`] does. The
 /// camera is `inverse` — a screen pixel to the canvas's, the affine
 /// `[a, b, c, d, e, f]` — sampled by `sampling` (0 blend, 1 pick, 3
-/// nearest). `target` is a surface's texture or the one a window is drawn
+/// nearest, 4 bilinear). `target` is a surface's texture or the one a window is drawn
 /// on, as `gpu_engine_composite_show`'s is.
 ///
 /// ↩️It took the display's scale too till 2026-11-19: which halving stage

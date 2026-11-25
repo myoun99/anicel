@@ -20,7 +20,9 @@
 // does the way each one reaches into the source:
 //
 // * Blend (RESAMPLE_BLEND) — gathers taps under a tent and takes their
-//   weighted mean. New colours by definition.
+//   weighted mean. New colours by definition. Bilinear
+//   (RESAMPLE_BILINEAR) is the same tent held at its floor, however much
+//   a pixel spans (resample_blend_radius).
 // * Pick (RESAMPLE_PICK) — supersamples the preimage and elects the colour
 //   holding the most of it, copying its 32-bit word through byte for
 //   byte.
@@ -112,6 +114,7 @@ const RESAMPLE_PICK: u32 = 1u;
 // once on the CPU (resample.rs), where the plan reading the map needs it too.
 const RESAMPLE_COPY: u32 = 2u;
 const RESAMPLE_NEAREST: u32 = 3u;
+const RESAMPLE_BILINEAR: u32 = 4u;
 
 // 1 in Q.20, the matrix's scale.
 const RESAMPLE_ONE: i32 = 1048576;
@@ -204,7 +207,8 @@ struct ResampleMap {
   h: i32,
   // Blend's radius floor, Q.16.
   floor: u32,
-  // RESAMPLE_BLEND, RESAMPLE_PICK or RESAMPLE_COPY.
+  // RESAMPLE_BLEND, RESAMPLE_PICK, RESAMPLE_COPY, RESAMPLE_NEAREST or
+  // RESAMPLE_BILINEAR.
   mode: u32,
   // Q.20
   c: Wide,
@@ -269,12 +273,19 @@ fn resample_centre(point: ResamplePoint) -> vec2<i32> {
   return vec2<i32>(resample_round16(point.u), resample_round16(point.v));
 }
 
-// Blend's tent at `point` by `map`, a side: its radius, Q.16 — the extent
-// there, floored and capped —, and how many whole source pixels its taps
-// reach past the centre by it (resample_blend; composite.wgsl reads what a
-// workgroup's taps reach by it).
+// Whether `map` samples by the tent (resample_blend): Blend, or Bilinear.
+fn resample_tented(map: ResampleMap) -> bool {
+  return map.mode == RESAMPLE_BLEND || map.mode == RESAMPLE_BILINEAR;
+}
+
+// The tent at `point` by `map`, a side: its radius, Q.16 — the extent
+// there, floored and capped; Bilinear's the floor alone —, and how many
+// whole source pixels its taps reach past the centre by it
+// (resample_blend; composite.wgsl reads what a workgroup's taps reach by
+// it).
 fn resample_blend_radius(map: ResampleMap, point: ResamplePoint) -> vec2<u32> {
-  return min(max(point.extent, vec2<u32>(map.floor)), vec2<u32>(RESAMPLE_CEILING));
+  let extent = select(point.extent, vec2<u32>(0u), map.mode == RESAMPLE_BILINEAR);
+  return min(max(extent, vec2<u32>(map.floor)), vec2<u32>(RESAMPLE_CEILING));
 }
 
 fn resample_reach(radius: vec2<u32>) -> vec2<i32> {
@@ -935,7 +946,7 @@ fn resample(map: ResampleMap, source: u32, x: i32, y: i32) -> u32 {
   if (!resample_locate(map, x, y, &point)) {
     return 0u;
   }
-  if (resample_with_blend && map.mode == RESAMPLE_BLEND) {
+  if (resample_with_blend && resample_tented(map)) {
     return resample_blend(map, source, point);
   }
   // Nearest: the word under the spec's point p, floor(p) a side. u is p

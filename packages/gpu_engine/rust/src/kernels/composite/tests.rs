@@ -2197,6 +2197,7 @@ fn a_pass_is_compiled_once_for_its_output_and_modes() {
         modes: ResampleModes::default().with(&turned.words()),
         levels: 1,
         masked: false,
+        windowed: false,
     };
     let composite = &apart().composite;
     let taken = composite.pass(apart().engine, own);
@@ -2215,7 +2216,7 @@ fn a_pass_asked_for_while_what_is_compiled_apart_is_held_comes_once_it_is_let_go
     let turn = a_device_of_its_own();
     let engine = turn.engine();
     let composite = Composite::new(&engine).expect("compile the composite");
-    let own = Compiled { surface: None, modes: ResampleModes::default(), levels: 1, masked: false };
+    let own = Compiled { surface: None, modes: ResampleModes::default(), levels: 1, masked: false, windowed: false };
     let made = || composite.passes.made(own);
     engine.apart.hold();
     let any = composite.pass(&engine, own);
@@ -2242,7 +2243,7 @@ fn a_pass_that_stands_in_for_its_own_is_counted_and_its_own_compile_too() {
     let turn = a_device_of_its_own();
     let engine = turn.engine();
     let composite = Composite::new(&engine).expect("compile the composite");
-    let own = Compiled { surface: None, modes: ResampleModes::default(), levels: 1, masked: false };
+    let own = Compiled { surface: None, modes: ResampleModes::default(), levels: 1, masked: false, windowed: false };
     let compiles = || {
         let mut into = [0u64; 6];
         // SAFETY: `engine` is live and `into` holds six words.
@@ -2315,7 +2316,7 @@ fn a_pass_compiled_for_a_plan_composites_as_the_full_one() {
     // The rows scene's maps are all copies and it opens no group and lays
     // nothing under a mask: a pass compiled for no mode, holding one level,
     // with no mask. The masked turn is one level, Blend's, with the mask.
-    let copies = Compiled { surface: None, modes: ResampleModes::default(), levels: 1, masked: false };
+    let copies = Compiled { surface: None, modes: ResampleModes::default(), levels: 1, masked: false, windowed: false };
     let turned = ResampleModes::default().with(&pose("turn").words());
     let masked_turn = Compiled { modes: turned, masked: true, ..copies };
     let passes = &apart().composite.passes;
@@ -3125,6 +3126,18 @@ fn a_tile_set_read_from_words_holds_each_tile_its_word_names() {
     assert_eq!(set.tiles, vec![Some(far), None, Some(near)]);
 }
 
+/// `source`'s code, its comments left out: each line's, trimmed, the empty
+/// ones dropped — what a pin that reads a shader for what no pixel shows
+/// reads.
+fn code_of(source: &str) -> String {
+    source
+        .lines()
+        .map(|line| line.split("//").next().unwrap_or_default().trim())
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// The pass calls R1 once and blend_laid once (composite.wgsl's ⚠️ above
 /// `step_sampled`): the shader compiler writes each call out whole, and
 /// the pass every plan takes held R1 three times and the blend four, which
@@ -3132,11 +3145,8 @@ fn a_tile_set_read_from_words_holds_each_tile_its_word_names() {
 /// are counted in the code, its comments left out.
 #[test]
 fn the_pass_calls_r1_once_and_the_blend_once() {
-    let code: Vec<&str> = include_str!("composite.wgsl")
-        .lines()
-        .map(|line| line.split("//").next().unwrap_or_default())
-        .collect();
-    let calls = |name: &str| code.iter().map(|line| line.matches(name).count()).sum::<usize>();
+    let code = code_of(include_str!("composite.wgsl"));
+    let calls = |name: &str| code.matches(name).count();
     assert_eq!(calls("resample("), 1);
     assert_eq!(calls("blend_laid("), 1);
 }
@@ -3152,12 +3162,7 @@ fn the_pass_calls_r1_once_and_the_blend_once() {
 /// them, its comments left out.
 #[test]
 fn the_window_is_behind_a_barrier_both_ways() {
-    let code = include_str!("composite.wgsl")
-        .lines()
-        .map(|line| line.split("//").next().unwrap_or_default().trim())
-        .filter(|line| !line.is_empty())
-        .collect::<Vec<_>>()
-        .join("\n");
+    let code = code_of(include_str!("composite.wgsl"));
     assert!(
         code.contains("if (stage_at != NO_STAGE) {\nworkgroupBarrier();\nstage_at = NO_STAGE;"),
         "the last row's taps are read before its window is let go of",
@@ -3166,4 +3171,48 @@ fn the_window_is_behind_a_barrier_both_ways() {
         code.contains("}\nworkgroupBarrier();\nstage_box = box;\nstage_at = at;"),
         "a row's words are all in before its window is read",
     );
+}
+
+// The composite's switch (🗣️유저 2026-11-25, card
+// the-galaxy-tab-canvas-went-slow-on-build-1095 Q15 — the debug window's):
+// off, a plan's own pass is asked for with no window; thrown, its pass with
+// the window is — the same plan's but for it —, the full one standing in
+// meanwhile; and the screen is R1's either way.
+#[test]
+fn a_composite_switched_to_its_window_asks_for_its_pass_with_it() {
+    let engine = rig().engine;
+    let own = Rig { engine, composite: Composite::new(engine).expect("compile the composite") };
+    let (page, canvas) = composited_canvas();
+    let (_, halved) = cameras()[3];
+    let texture = surface(SCREEN_SIZE, wgpu::TextureFormat::Rgba8Unorm);
+    let show = || shown_on(&own, &page, halved, &texture, whole_screen());
+    let off = show();
+    own.composite.settle();
+    let asked = || own.composite.passes.asked_for();
+    let first = asked();
+    let [without] = first[..] else { panic!("one pass asked for: {first:?}") };
+    assert!(!without.windowed, "off: its pass has no window");
+    own.composite.window(true);
+    let _asks = show();
+    own.composite.settle();
+    let on = show();
+    let with = Compiled { windowed: true, ..without };
+    assert_eq!(asked().iter().filter(|each| **each == with).count(), 1, "{:?}", asked());
+    assert!(own.composite.passes.made(with).is_some_and(|made| Some(made) != own.composite.passes.made(without)));
+    assert!(off == on, "the window changes no byte");
+    assert!(on == screen_by_r1(&halved, &canvas));
+}
+
+/// 🚨THE WINDOW TAKES EVERY ROW THE TENT SAMPLES (composite.wgsl's
+/// `stage_row`, resample.wgsl's `resample_tented`): Bilinear is the
+/// screen's over 50% and under 100% (유저 2026-11-25 Q16), where the window
+/// was made for, and a window that left a tent out would read it as
+/// before, slower — no pin of what is laid sees that. So the one question
+/// both ask is read for in the code, its comments left out.
+#[test]
+fn the_window_takes_every_row_the_tent_samples() {
+    let composite = code_of(include_str!("composite.wgsl"));
+    let resample = code_of(crate::kernels::shared::RESAMPLE_WGSL);
+    assert!(composite.contains("if (!resample_tented(map) || !resample_affine(map)) {"), "the window's rows");
+    assert!(resample.contains("if (resample_with_blend && resample_tented(map)) {"), "the tent's");
 }

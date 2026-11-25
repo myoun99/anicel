@@ -175,6 +175,7 @@ const ledger = <String, Why>{
   "debug/debug_window.dart | 'debug-window-reset'": Why.inAWindow,
   "debug/debug_window.dart | 'debug-window-copy'": Why.inAWindow,
   "debug/debug_window.dart | 'debug-window-repaints'": Why.inAWindow,
+  "debug/debug_window.dart | 'debug-window-tent-window'": Why.inAWindow,
   "debug/debug_window.dart | 'debug-window-close'": Why.inAWindow,
   "debug/input_inspector.dart | 'input-inspector-clear'": Why.inAWindow,
   "debug/input_inspector.dart | 'input-inspector-close'": Why.inAWindow,

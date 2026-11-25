@@ -76,6 +76,19 @@ abstract final class MeasurementMode {
     startWithShowRepaints,
   );
 
+  /// 🔬Whether the engine's composite reads what a workgroup's tents read
+  /// of a row once, into a window the workgroup shares (the debug window's
+  /// head): no byte changes either way, and the GPU's time is what to read
+  /// with it thrown — the screen's each show tells it to its composite
+  /// (`EngineStackScreen.show`). Off in every build till thrown.
+  ///
+  /// 🗣️유저 2026-11-25 (card the-galaxy-tab-canvas-went-slow-on-build-1095
+  /// Q15, 「넣되 디버그 창의 스위치로 켜고 끄게 — 기본은 끔」): the window
+  /// was no gain the RTX 4080 could tell apart from its noise (−3% and −12%
+  /// on two runs, 11-25), and a Galaxy Tab's GPU is to say for itself —
+  /// read off this window, with no build of its own.
+  static final ValueNotifier<bool> tentWindow = ValueNotifier<bool>(false);
+
   /// The tint a surface drawn from an image wears under [showRepaints],
   /// picked by how many images it has had — the cycle above.
   static Color repaintTint(int imagesTaken) =>
@@ -114,5 +127,6 @@ abstract final class MeasurementMode {
   static void reset() {
     debugWindow.value = startWithDebugWindow;
     showRepaints.value = startWithShowRepaints;
+    tentWindow.value = false;
   }
 }
