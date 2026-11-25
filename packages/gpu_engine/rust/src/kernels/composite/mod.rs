@@ -80,6 +80,8 @@ mod moved;
 #[cfg(test)]
 mod moved_tests;
 mod passes;
+#[cfg(test)]
+mod picture_cost;
 pub(crate) mod screen;
 #[cfg(test)]
 mod show_cost;
