@@ -692,13 +692,12 @@ class _ExportCelsBoardState extends State<ExportCelsBoard> {
         // document row's does: the rail's cells keep their seats
         // ([layerRailLeadingCells]). ↩️The plates were the axis row's, so
         // a 원화 file riding an LO base read as LO.
-        timesheet: isAttachedLayer(layer)
-            ? LayerAttachArrowCell(
-                keyPrefix: 'export-cels',
-                idValue: idValue,
-                placement: layer.attachedPlacement,
-              )
-            : null,
+        // 🗣️NOR AN ATTACH ARROW (H88, 유저 2026-11-26: 「최종 셀 출력
+        // 리스트에 어태치아이콘 넣는것도 의미없잖아. 진짜 출력될 곳만
+        // 보는건데」) — a file row is a file, and how its rows ride is the
+        // attach column's. Its seat stands empty, as the plates' does.
+        // ↩️A lone free attach row's file wore the arrow.
+        timesheet: null,
         typeButton: kindCell(
           LayerTypeButton(
             keyPrefix: 'export-cels',

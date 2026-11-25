@@ -277,8 +277,12 @@ void main() {
       );
     }
     expect(tester.widget<Text>(keyed('export-cels-name-a')).data, 'A_r');
-    expect(find.named('export-cels-layer-attach-arrow-a'), findsOneWidget);
-    expect(find.named('export-cels-layer-attach-arrow-b'), findsNothing);
+    // 🗣️H88 (유저 2026-11-26): 「최종 셀 출력 리스트에 어태치아이콘 넣는것도
+    // 의미없잖아」 — a lone free attach row's file wears no arrow; its seat
+    // stands (the name above starts where every rail starts it).
+    for (final id in ['a', 'b']) {
+      expect(find.named('export-cels-layer-attach-arrow-$id'), findsNothing);
+    }
   });
 
   // export-four-tabs (유저 2026-10-09): 「접기 펼치기 없이 한 행만 보이면되」.
