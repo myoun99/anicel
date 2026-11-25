@@ -3661,6 +3661,29 @@ class GpuComposite implements _OfAnEngine {
     return GpuComposited._(_engine, out, tiles.length);
   }
 
+  /// Runs [plan]'s chains as a compose of [pool]'s tiles over the pixels
+  /// [extent] — [left, top, right, bottom) — runs them first, and
+  /// composites nothing of what they put: what a chain reads for the host
+  /// is kept ([GpuChainRead]). Submits the work as [GpuScreen.compose]
+  /// does, and ends as it does. Nothing is added to [plan] after.
+  Future<void> runChains(
+    GpuPool pool,
+    GpuPlan plan,
+    (int, int, int, int) extent,
+  ) {
+    using(
+      (arena) => rust.compositeRunChains(
+        _composite,
+        _engine._engine,
+        _engine._its(pool)._pool,
+        _engine._its(plan)._plan,
+        _rect(arena, extent),
+      ),
+    );
+    _engine._composed();
+    return _engine.done();
+  }
+
   /// Composites [plan] of [pool]'s tiles onto the pixels [rect] of
   /// [target] — [left, top, right, bottom) — leaving the rest of it as it
   /// was, and submits the work, waiting for none of it ([GpuEngine.done]);

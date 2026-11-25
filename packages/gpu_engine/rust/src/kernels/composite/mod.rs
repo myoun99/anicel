@@ -1124,6 +1124,39 @@ impl Composite {
         self.walk(engine, plan, tiles, extent, None, &Target::Placed(onto), budget)
     }
 
+    /// `plan`'s chains run as a compose of a picture over the pixels
+    /// `extent` — [left, top, right, bottom) — runs them first
+    /// ([`Composite::chained`]), and nothing composited of what they put:
+    /// what a chain reads for the host is kept (`Op::Read`), and a hold
+    /// keeps what its chain put. Submits the work.
+    ///
+    /// 🚨A ROUND RECORDED AGAIN COMPOSITES NOTHING (card the-first-stroke-
+    /// on-a-frame-come-to-runs-its-plugins-once, 관제 2026-11-25): a
+    /// plug-in's step still to run draws there as if off, and no one shows
+    /// what such a round makes — it is for what its chains read. ↩️It was
+    /// composited onto a screen of its own and let go of till then, every
+    /// tile of the canvas made fresh: 🔬main PC, S5_BA cut 352, a write
+    /// on a row a plug-in wears, 154 writes (k2426) — a write's two
+    /// composites' walks 6.6–7.7 ms of the GPU, ahead of the plug-in's
+    /// told read in the queue at 128–197 of its 250–265 reads.
+    pub(crate) fn run_chains(
+        &self,
+        engine: &Engine,
+        plan: &Plan,
+        extent: [i32; 4],
+        budget: Budget,
+    ) -> Option<()> {
+        let tiles = kept::laid_on(plan, extent)?;
+        engine.on_thread(|| {
+            let _composing = engine.spares.composing();
+            self.checked(plan, budget)?;
+            if plan.steps.iter().any(runs_first) {
+                drop(self.chained(engine, plan, &tiles, budget)?);
+            }
+            Some(())
+        })
+    }
+
     /// `tiles` of `set` — its tiles on `pages` — as a row copied whole over
     /// nothing lays them: their stored bytes, tile after tile in `tiles`'
     /// order, nothing for a tile the set has none of, and no edge — a
@@ -1367,22 +1400,8 @@ impl Composite {
         engine.on_thread(|| self.walk_here(by, engine, plan, tiles, extent, surface, target, budget))
     }
 
-    /// [`Composite::walk`] on the engine's thread, for the door that asked
-    /// at `by`.
-    fn walk_here(
-        &self,
-        by: &'static Location<'static>,
-        engine: &Engine,
-        plan: &Plan,
-        tiles: &[(i32, i32)],
-        extent: [i32; 4],
-        surface: Option<&'static str>,
-        target: &Target,
-        budget: Budget,
-    ) -> Option<usize> {
-        debug_assert!(engine.is_its_thread(), "a walk off the engine's thread");
-        // A walk in no picture's making is a compose of its own ([`spares`]).
-        let _composing = engine.spares.composing();
+    /// `plan` walked within `budget` on this device, or refused by why not.
+    fn checked(&self, plan: &Plan, budget: Budget) -> Option<()> {
         let pages_per_pass = budget.pages;
         if pages_per_pass == 0 || pages_per_pass > self.pages.per_pass() {
             return fail(format!(
@@ -1400,7 +1419,27 @@ impl Composite {
             plan.matrices.len(),
             plan.chains.len(),
         )?;
-        check_mask(plan)?;
+        check_mask(plan)
+    }
+
+    /// [`Composite::walk`] on the engine's thread, for the door that asked
+    /// at `by`.
+    fn walk_here(
+        &self,
+        by: &'static Location<'static>,
+        engine: &Engine,
+        plan: &Plan,
+        tiles: &[(i32, i32)],
+        extent: [i32; 4],
+        surface: Option<&'static str>,
+        target: &Target,
+        budget: Budget,
+    ) -> Option<usize> {
+        debug_assert!(engine.is_its_thread(), "a walk off the engine's thread");
+        // A walk in no picture's making is a compose of its own ([`spares`]).
+        let _composing = engine.spares.composing();
+        self.checked(plan, budget)?;
+        let pages_per_pass = budget.pages;
         if plan.steps.iter().any(runs_first) {
             let (pages, sets, steps, lent) = self.chained(engine, plan, tiles, budget)?;
             let plan = Plan {

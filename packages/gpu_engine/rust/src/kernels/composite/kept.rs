@@ -101,6 +101,13 @@ fn unplaced_over([left, top, right, bottom]: [i32; 4]) -> Option<TileSet> {
     TileSet::unplaced((left, top), (right.abs_diff(left), bottom.abs_diff(top)))
 }
 
+/// The tiles the pixels `extent` meet that `plan` lays anything on
+/// ([`Plan::lays_on`]), row by row: what a picture made over them runs.
+pub(super) fn laid_on(plan: &Plan, extent: [i32; 4]) -> Option<Vec<(i32, i32)>> {
+    let grid = unplaced_over(extent)?.grid();
+    Some(grid.into_iter().filter(|&tile| plan.lays_on(tile)).collect())
+}
+
 impl Kept {
     /// `plan` composited over the pixels `extent`, [left, top, right,
     /// bottom), nothing past it, and kept.
@@ -153,13 +160,8 @@ impl Kept {
     /// ⚠️As the pool stands: a picture on its way to it is told by nothing
     /// yet, and the tiles this one will hold of it are counted as made.
     pub(crate) fn tiles_made(plan: &Plan, extent: [i32; 4], pictures: &Pictures) -> Option<usize> {
-        let set = unplaced_over(extent)?;
-        let made_of: Vec<Option<MadeOf>> = set
-            .grid()
-            .into_iter()
-            .filter(|&tile| plan.lays_on(tile))
-            .map(|tile| plan.made_of(tile, extent))
-            .collect();
+        let made_of: Vec<Option<MadeOf>> =
+            laid_on(plan, extent)?.into_iter().map(|tile| plan.made_of(tile, extent)).collect();
         let kept = pictures.keeps(&made_of);
         Some(run_for(&made_of, |tile| kept[tile]).into_iter().filter(|&(tile, first)| tile == first).count())
     }

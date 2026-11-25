@@ -1030,6 +1030,65 @@ fn screens_composed_of_the_same_hold_one_tile_weighed_once() {
     }
 }
 
+// A plan's chains run alone keep what a plug-in's read of them keeps as a
+// screen composed of the plan keeps it, and composite nothing: no picture
+// is made of them. On an engine of its own: the tests' one keeps every
+// test's pictures.
+#[test]
+fn chains_run_alone_read_as_a_compose_reads_and_make_no_picture() {
+    let turn = a_device_of_its_own();
+    let engine = turn.engine();
+    let composite = Composite::new(&engine).expect("its executor");
+    let mut pool = Pool::new(&engine, u64::MAX).expect("pool");
+    let cel = pool.cel();
+    let at = pool.store(&engine, cel, &[&tile(21, true), &tile(22, false)]).expect("store");
+    let words: Vec<u32> = at.iter().map(|at| at.word()).collect();
+    let extent = [0, 0, 2 * TILE as i32, TILE as i32];
+    // SAFETY: the engine is live through every call, each array holds what
+    // its call reads, and what is made on the engine is let go of once.
+    unsafe {
+        // The two tiles side by side as a row, through a chain that reads.
+        let reading = |read| {
+            let plan = gpu_engine_plan_new(&engine);
+            gpu_engine_plan_set(plan, 0, 0, 2, 1, words.as_ptr());
+            let chain = gpu_engine_plan_chain(plan, 0, 0, 2, 1);
+            assert_eq!(gpu_engine_plan_chain_read(plan, chain, read, std::ptr::null(), 0), 0);
+            let (inverse, size) = (IDENTITY.as_ptr(), (2 * TILE, TILE));
+            gpu_engine_plan_row(plan, 0, -1, -1, chain as i32, inverse, 1.0, BLEND, size.0, size.1, 65535, NORMAL);
+            plan
+        };
+        let pixels = |read: *const ChainRead| {
+            let mut out = vec![0u8; 2 * TILE_BYTES as usize];
+            let read = gpu_engine_chain_read_pixels(&engine, read, extent.as_ptr(), -1, out.as_mut_ptr(), out.len());
+            assert!(read, "{}", last_error());
+            out
+        };
+        let alone = gpu_engine_chain_read_new(&engine);
+        let ran = reading(alone);
+        gpu_engine_composite_run_chains(&composite, &engine, &pool, ran, extent.as_ptr());
+        done_here(&engine).expect("run");
+        assert_eq!(gpu_engine_pictures_bytes(&engine), 0, "no picture made");
+        let composed = gpu_engine_chain_read_new(&engine);
+        let laid = reading(composed);
+        let screen = gpu_engine_screen_new(&engine, extent.as_ptr(), 1.0);
+        gpu_engine_screen_compose(screen, &composite, &engine, &pool, laid, extent.as_ptr());
+        done_here(&engine).expect("composed");
+        assert_eq!(gpu_engine_screen_bytes(screen), 2 * TILE_BYTES, "the premise: a compose makes one");
+        assert_ne!(gpu_engine_pictures_bytes(&engine), 0, "on the pictures' pages");
+        let kept = pixels(alone);
+        assert!(kept.iter().any(|&byte| byte != 0), "the premise: the row's pixels");
+        assert!(kept == pixels(composed), "as the compose's read keeps them");
+        gpu_engine_screen_free(screen);
+        for plan in [ran, laid] {
+            gpu_engine_plan_free(plan);
+        }
+        for read in [alone, composed] {
+            gpu_engine_chain_read_free(read);
+        }
+        done_here(&engine).expect("let go");
+    }
+}
+
 // A screen no body comes to after a rest weighs its picture as it lies
 // all the same (F-610): of two composed of the same, the one that made
 // the tiles tells what the pool keeps made for them once the rest's folds

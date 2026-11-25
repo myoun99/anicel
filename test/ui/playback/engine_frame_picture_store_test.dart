@@ -635,6 +635,39 @@ void main() {
         ..release()
         ..release();
     });
+
+    test('a lay that waits for its plug-in makes no screen but its '
+        'picture\'s, and a patch through one in place none — the round that '
+        'meets the step runs its chains alone', () async {
+      void told({required bool failed}) {}
+      final runner = ShiftingFxPlugin(by: 1);
+      final store = storeOf();
+      final before = GpuScreen.debugMade;
+      final laid = (await store.lay(
+        'a',
+        frameOfRows([runOf(key, runner, told)], (_) => cel(5)),
+      ))!..hold();
+      expect(runner.renders, 1, reason: '⛔premise: a round met the step');
+      expect(GpuScreen.debugMade - before, 1, reason: 'its picture\'s');
+
+      final patched = GpuScreen.debugMade;
+      expect(
+        await store.patchThrough(
+          from: 'a',
+          to: 'b',
+          rect: rect,
+          frame: frameOfRows([
+            runOf(key, runner, told),
+          ], (_) => cel(5, marked: (-20, 10, 40, 50))),
+          stands: () => true,
+        ),
+        isTrue,
+      );
+      expect(store.peek('b'), same(laid), reason: '⛔premise: in place');
+      expect(runner.renders, 2, reason: '⛔premise: met again');
+      expect(GpuScreen.debugMade - patched, 0);
+      laid.release();
+    });
   });
 
   test('🚨a frame laid over a film is the film\'s picture where it is not '

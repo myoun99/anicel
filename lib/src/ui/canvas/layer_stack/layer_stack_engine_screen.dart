@@ -128,15 +128,12 @@ final class EngineStackScreen {
       standing: standing,
       run: (pool, plan, world) {
         if (stages != null && stages.aRoundComesAfter) {
-          // On no screen: a round with a plug-in's step still to run lays
-          // what the next one reads, and the screen stays on what it holds
-          // (🗣️I-132-Q34 a).
-          final nowhere = GpuScreen(_composite, _edgesOf(world));
-          try {
-            return lay(nowhere, pool, plan, world);
-          } finally {
-            nowhere.free();
-          }
+          // On no screen: a round with a plug-in's step still to run runs
+          // the chains the next one reads, and the screen stays on what it
+          // holds (🗣️I-132-Q34 a). ↩️Laid onto a screen of its own and let
+          // go of till 2026-11-25 — the whole canvas composited for no one
+          // (`Composite::run_chains` has what it cost).
+          return _composite.runChains(pool, plan, _edgesOf(world));
         }
         final kept = _screenOver(world);
         // Told as it is asked, whether or not the engine lays it. A lay
