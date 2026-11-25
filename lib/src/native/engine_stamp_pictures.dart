@@ -174,10 +174,7 @@ abstract final class EngineStampPictures {
       id: id,
       width: box.width,
       height: box.height,
-      rgba: (made) {
-        debugReadBack += 1;
-        return of(made).pixels();
-      },
+      rgba: _readBack,
       keep: (made) {
         _makes[made] = lift;
         // A told lift refused leaves the picture to [lift], whose waited
@@ -214,15 +211,20 @@ abstract final class EngineStampPictures {
       id: id,
       width: picture.width,
       height: picture.height,
-      rgba: (made) {
-        debugReadBack += 1;
-        return of(made).pixels();
-      },
+      rgba: _readBack,
       keep: (made) {
         _of[made] = picture;
         _makes[made] = make;
       },
     );
+  }
+
+  /// The bytes of [made], a stamp kept on the engine, read back from there —
+  /// what [lifted]'s, [liftedLater]'s and [_made]'s stamps answer the first
+  /// time anything asks for their bytes.
+  static Uint8List _readBack(BrushStampImage made) {
+    debugReadBack += 1;
+    return of(made).pixels();
   }
 
   /// The stamps made of a mask rather than of a picture (stamp.rs
