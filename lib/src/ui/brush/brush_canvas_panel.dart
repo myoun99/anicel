@@ -2171,6 +2171,8 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
                   committed: (
                     region: idleSelection,
                     told: _antsTold,
+                    // No box is open over an idle selection.
+                    throughTheBox: false,
                   ),
                   screenOffset:
                       Offset.zero,

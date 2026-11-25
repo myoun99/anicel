@@ -4169,6 +4169,9 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
             committed: (
               region: _hasSelection ? displayShape : null,
               told: widget.antsTold,
+              // The selection as the open box carries it is a region anew
+              // ([_displayShape]); with none open it is the selection.
+              throughTheBox: !identical(displayShape, region),
             ),
             // I-38 (유저 2026-09-16): 「변형도구 사용시 기존의 실루엣을
             // 초록색 선으로 보여줌. **확정시 사라짐.** 즉 변형중에는

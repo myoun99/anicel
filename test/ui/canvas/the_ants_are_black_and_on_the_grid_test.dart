@@ -74,7 +74,7 @@ void main() {
     return SelectionAntsPainter(
       repaint: AlwaysStoppedAnimation<double>(turn),
       viewport: CanvasViewport(zoom: zoom),
-      committed: (region: region, told: told),
+      committed: (region: region, told: told, throughTheBox: false),
       screenOffset: screenOffset,
       marqueeShapes: const [],
       openTrails: const [],

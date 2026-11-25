@@ -19,7 +19,13 @@ import 'canvas_viewport_offset.dart';
 
 /// The committed selection a painter's ants go round — [region], none
 /// while there is none — and what says whose ants are up ([told]).
-typedef CommittedAnts = ({CanvasSelectionRegion? region, AntsOnceTold told});
+/// [throughTheBox]: [region] is the selection as an open box shows it this
+/// frame ([AntsOnceTold.upThroughTheBox]), not the selection standing.
+typedef CommittedAnts = ({
+  CanvasSelectionRegion? region,
+  AntsOnceTold told,
+  bool throughTheBox,
+});
 
 /// 🚨★WHOSE ANTS ARE UP: a selection's whose runs are told (card
 /// the-ui-isolate-still-waits-for-the-gpu-in-places W3 「선택 런」, -Q1 ·
@@ -39,6 +45,15 @@ typedef CommittedAnts = ({CanvasSelectionRegion? region, AntsOnceTold told});
 /// Runs refused ahead are told all the same: their readers are answered as
 /// they were, and refused as they were.
 ///
+/// 🚨⛔NOT the selection through an open box ([upThroughTheBox]): its ants
+/// are up in the frame the box moves it, walked as it stands — waited for,
+/// as they were. 🗣️관제 2026-11-26 on H84 (card a-rotated-transform-drags-
+/// slower-than-an-unrotated-one): the box and what it moves are drawn in
+/// the same frame through the same transform, and 「한 프레임 보이는 건
+/// 무조건 걸린다」 — ants a frame behind the pixels they go round are that.
+/// That shape stays up as the session lands or is taken back, till
+/// the standing one's runs are told — or at once, where they were.
+///
 /// Held by what builds the ants, for every painter it builds in turn — a
 /// painter is built anew every frame.
 class AntsOnceTold extends ChangeNotifier {
@@ -52,25 +67,44 @@ class AntsOnceTold extends ChangeNotifier {
   CanvasSelectionRegion? _up;
   int _upAsAsked = 0;
 
+  /// The standing selection told last: up again at once, its runs at hand.
+  CanvasSelectionRegion? _told;
+
   /// The region asked last, and how many askings there have been.
   CanvasSelectionRegion? _asked;
   int _askings = 0;
 
   bool _gone = false;
 
-  /// The region whose ants are up while [committed] is the selection:
-  /// [committed] once its runs are told, asked here the first time it is
+  /// The region whose ants are up while [standing] is the selection:
+  /// [standing] once its runs are told, asked here the first time it is
   /// handed.
-  CanvasSelectionRegion? upFor(CanvasSelectionRegion? committed) {
-    if (committed == null || identical(committed, _up)) {
-      _up = _asked = committed;
-      _upAsAsked = _askings;
-      return committed;
+  CanvasSelectionRegion? upFor(CanvasSelectionRegion? standing) {
+    if (standing == null) {
+      _told = null;
+      return _putUp(null);
     }
-    if (!identical(committed, _asked)) {
-      _ask(committed);
+    if (identical(standing, _up) || identical(standing, _told)) {
+      return _putUp(standing);
+    }
+    if (!identical(standing, _asked)) {
+      _ask(standing);
     }
     return _up;
+  }
+
+  /// [shown] — the selection as an open box shows it this frame — up as it
+  /// stands, in the frame the box moves it.
+  CanvasSelectionRegion upThroughTheBox(CanvasSelectionRegion shown) {
+    _putUp(shown);
+    return shown;
+  }
+
+  /// [region] up, and whatever was asked before it moot.
+  CanvasSelectionRegion? _putUp(CanvasSelectionRegion? region) {
+    _up = _asked = region;
+    _upAsAsked = _askings;
+    return region;
   }
 
   void _ask(CanvasSelectionRegion region) {
@@ -80,7 +114,7 @@ class AntsOnceTold extends ChangeNotifier {
       if (_gone || asking <= _upAsAsked) {
         return;
       }
-      _up = region;
+      _up = _told = region;
       _upAsAsked = asking;
       notifyListeners();
     }
@@ -319,13 +353,17 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
       );
     }
 
-    // 🚨The ants of a selection whose runs are told, and no other (card
-    // the-ui-isolate-still-waits-for-the-gpu-in-places W3): one standing
-    // anew, or moved by a session, keeps the last told one up till its
-    // own are — 🗣️I-69-Q4ⓒ: late is fine, only what is done is shown.
+    // 🚨The ants of a standing selection whose runs are told, and no other
+    // (card the-ui-isolate-still-waits-for-the-gpu-in-places W3): one
+    // standing anew keeps the last told one up till its own are —
+    // 🗣️I-69-Q4ⓒ: late is fine, only what is done is shown. ⛔A session's
+    // shape through an open box is up in its own frame, with the pixels the
+    // box moves (H84).
     final up = switch (committed) {
       null => null,
-      (:final region, :final told) => told.upFor(region),
+      (:final region?, :final told, throughTheBox: true) =>
+        told.upThroughTheBox(region),
+      (:final region, :final told, throughTheBox: _) => told.upFor(region),
     };
     if (up != null) {
       // 🚨THE SELECTION'S OUTLINE WALKS THE PIXELS, not the polygon (F-65,

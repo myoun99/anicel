@@ -8,6 +8,7 @@ import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/services/canvas_selection_region.dart';
 import 'package:anicel/src/services/canvas_selection_shape.dart';
 import 'package:anicel/src/services/history_manager.dart';
+import 'package:anicel/src/services/viewport_transform_matrix.dart';
 import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/brush/brush_edit_cache_invalidation_sink.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
@@ -18,6 +19,7 @@ import '../helpers/a_canvas_standing_on_a_frame.dart';
 import '../helpers/brush_canvas_fixture.dart';
 import '../helpers/device_viewport.dart';
 import '../helpers/poll_until.dart';
+import '../helpers/transform_tool_on_canvas.dart';
 
 /// 🚨★A NEW SELECTION'S ANTS WAIT FOR NO GPU HERE (card
 /// the-ui-isolate-still-waits-for-the-gpu-in-places W3 「선택 런」, -Q1 ·
@@ -45,31 +47,42 @@ void main() {
 
   SelectionAntsPainter antsOf(
     CanvasSelectionRegion? region,
-    AntsOnceTold told,
-  ) => SelectionAntsPainter(
+    AntsOnceTold told, {
+    bool throughTheBox = false,
+  }) => SelectionAntsPainter(
     repaint: const AlwaysStoppedAnimation<double>(0),
     viewport: CanvasViewport(),
-    committed: (region: region, told: told),
+    committed: (region: region, told: told, throughTheBox: throughTheBox),
     screenOffset: Offset.zero,
     marqueeShapes: const [],
     openTrails: const [],
   );
 
-  /// What a frame of [ants] goes round — the bounds of the outline it
-  /// strokes first, its white under-stroke —, null for none.
-  Rect? antsPainted(SelectionAntsPainter ants) {
-    final paths = <Path>[];
+  /// The bounds of every outline a frame of [ants] lays its white
+  /// under-stroke along (`paintCutOutline`), in turn — the box's chrome,
+  /// drawn in the session's colour, is none of them.
+  List<Rect> pathsPainted(SelectionAntsPainter ants) {
+    final paths = <Rect>[];
     expect(
       (Canvas canvas) => ants.paint(canvas, const Size(200, 200)),
       paints..everything((method, arguments) {
-        if (method == #drawPath) {
-          paths.add(arguments.first as Path);
+        final paint = arguments.length > 1 ? arguments[1] : null;
+        if (method == #drawPath &&
+            paint is Paint &&
+            paint.style == PaintingStyle.stroke &&
+            paint.color == const Color(0xFFFFFFFF)) {
+          paths.add((arguments.first as Path).getBounds());
         }
         return true;
       }),
     );
-    return paths.isEmpty ? null : paths.first.getBounds();
+    return paths;
   }
+
+  /// What a frame of [ants] goes round — the bounds of the outline it
+  /// strokes first, its white under-stroke —, null for none.
+  Rect? antsPainted(SelectionAntsPainter ants) =>
+      pathsPainted(ants).firstOrNull;
 
   const first = Rect.fromLTRB(10, 5, 40, 25);
   const second = Rect.fromLTRB(50, 5, 80, 25);
@@ -156,6 +169,40 @@ void main() {
       expect(antsPainted(antsOf(a, told)), first);
     });
 
+    // ⛔H84 (관제 2026-11-26): the box and what it moves, in one frame.
+    test('🚨a selection through an open box is up in the frame the box '
+        'moves it, walked as it stands — waited for, as it was', () async {
+      final standing = aRect(10);
+      antsPainted(antsOf(standing, told));
+      await tell(standing);
+      final moved = aRect(50);
+      final waits = debugWaitsHere;
+
+      expect(antsPainted(antsOf(moved, told, throughTheBox: true)), second);
+      expect(debugWaitsHere, waits + 1, reason: 'walked here, as it was');
+      expect(asked.containsKey(moved), isFalse, reason: 'asked nothing');
+    });
+
+    test('a box\'s shape landed stays up till the landing\'s runs are '
+        'told; taken back, the standing one is up at once', () async {
+      final standing = aRect(10);
+      antsPainted(antsOf(standing, told));
+      await tell(standing);
+      antsPainted(antsOf(aRect(50), told, throughTheBox: true));
+      expect(
+        antsPainted(antsOf(standing, told)),
+        first,
+        reason: 'taken back: its runs were told',
+      );
+
+      antsPainted(antsOf(aRect(50), told, throughTheBox: true));
+      final landed = aRect(50);
+      expect(antsPainted(antsOf(landed, told)), second, reason: 'the box\'s');
+      await tell(landed);
+      expect(heard, hasLength(2), reason: 'the landing told');
+      expect(antsPainted(antsOf(landed, told)), second);
+    });
+
     test('a selection gone takes its ants at once, and none asked before '
         'comes back up', () async {
       final a = aRect(10);
@@ -207,6 +254,43 @@ void main() {
       ),
       throwsA(isA<GpuRefused>()),
     );
+  });
+
+  // ⛔H84 (관제 2026-11-26): a box's drag moves the selection's ants with the
+  // pixels, tick by tick — nothing of the session waits for runs told.
+  testWidgets('🚨a session\'s ants go round each tick\'s own region, in that '
+      'tick\'s frame', (tester) async {
+    await pumpTransformTool(tester);
+    final gesture = await pressOnTransformLayer(
+      tester,
+      const Offset(330, 230),
+    );
+    final origin = tester.getTopLeft(find.byKey(transformToolLayerKey));
+    for (final to in const [Offset(337, 236), Offset(345, 241)]) {
+      await gesture.moveTo(origin + to);
+      await tester.pump();
+      final ants = antsOnScreen(tester);
+      final region = ants.committedRegion!;
+      expect(region, isNot(same(transformToolSquare)), reason: '⛔premise');
+      final shown = region.pixelContours.path
+          .transform(viewportTransformMatrix(ants.viewport).storage)
+          .getBounds();
+      final painted = pathsPainted(ants);
+
+      expect(
+        painted.any(
+          (bounds) =>
+              (bounds.left - shown.left).abs() < 0.01 &&
+              (bounds.top - shown.top).abs() < 0.01 &&
+              (bounds.right - shown.right).abs() < 0.01 &&
+              (bounds.bottom - shown.bottom).abs() < 0.01,
+        ),
+        isTrue,
+        reason: 'the tick\'s region $shown among $painted',
+      );
+    }
+    await gesture.up();
+    await tester.pump();
   });
 
   // The panel's ants — the idle ones under a painting tool, the selection
