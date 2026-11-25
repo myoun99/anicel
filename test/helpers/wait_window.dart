@@ -144,6 +144,11 @@ Future<AppProgressDialog?> stepBehind(
   for (var frame = 0; frame < 30 && !over(); frame += 1) {
     await tester.pump(const Duration(milliseconds: 16));
   }
+  // A step told by the engine — a colour edit's passes worked out ahead
+  // (`overwriteCelPixelsOnceTold`) — is told on the machine's own clock.
+  if (seen.window != null && !over()) {
+    await settleAsync(tester, over);
+  }
   seen.stop();
   final stood = seen.window;
   if (stood == null) {

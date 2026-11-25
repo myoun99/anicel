@@ -1218,7 +1218,18 @@ void main() {
   /// master (`98c519c3d`) names those three added and nothing gone. ⛔Not
   /// folded into the span or the clock to fit: the pull is how a sound's
   /// frames are counted, the hearer is the window's — two questions.
-  const wideSignatures = 461;
+  ///
+  /// ⚠️461 → 463 on 2026-11-25, two named as the rule above asks (card
+  /// the-ui-isolate-still-waits-for-the-gpu-in-places W3 「색 편집 패스」):
+  /// `overwriteCelPixelsOnceTold` (seven) is `overwriteCelPixels`' told
+  /// sibling, its parameters the very ones, as
+  /// `buildSelectionLiftDabsOnceTold`'s are its waited one's; `_passOf`
+  /// (six) is the pass both of them state, its asserts said once.
+  /// 🔬`clean_code_diff` against the lane's base (`041e46271`) names those
+  /// two added and nothing gone. ⛔Not bundled into a record to fit: the
+  /// parameters are the verb's own — the channel, the value or the recipe,
+  /// the selector, the cut —, the public door's as named arguments.
+  const wideSignatures = 463;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
