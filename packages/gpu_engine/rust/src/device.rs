@@ -93,8 +93,11 @@ pub struct Engine {
     /// When what is compiled apart may take the compiler ([`Apart`]).
     pub(crate) apart: Apart,
     /// How fast the device spends a plugin's share, once a plugin first
-    /// ran (kernels/plugin's `Pace`).
-    pub(crate) plugin_pace: OnceLock<crate::kernels::plugin::Pace>,
+    /// ran (kernels/plugin's `Pace`) — every clone's, as the rest is.
+    /// ↩️A clone's own till 2026-11-25: a run told unwaited is handed a
+    /// clone (`told_body`), so each measured it again — 🔬44 waits for
+    /// the GPU a run, every run (the app's plug-in tests, main PC).
+    pub(crate) plugin_pace: Arc<OnceLock<crate::kernels::plugin::Pace>>,
     /// The pool every picture the engine keeps has its tiles in
     /// (kernels/pool's `Pictures`).
     pub(crate) pictures: crate::kernels::pool::Pictures,
@@ -795,7 +798,7 @@ impl Engine {
                     kernels: Kernels::default(),
                     compiles: Arc::new(Compiles::of(&device)),
                     apart: Apart::default(),
-                    plugin_pace: OnceLock::new(),
+                    plugin_pace: Arc::default(),
                     pictures: Default::default(),
                     work: Default::default(),
                     spares,
@@ -1180,6 +1183,47 @@ impl Engine {
                 Some(view) => then(Some(&view)),
                 None => then(None),
             }
+        });
+    }
+
+    /// `buffer`'s bytes once the GPU has written them, told to `then` back
+    /// on the engine's thread, which waits for none of it
+    /// ([`Self::read_buffer_then`]) — in turn behind the bodies handed it
+    /// meanwhile: none where the read failed, its failure the last error
+    /// there. The body it is told in ends well whatever `then` does: a
+    /// verb told this way says how it went by its own word.
+    ///
+    /// 🚨BACK ON THE ENGINE'S THREAD: a read is told on a thread of the
+    /// engine's that waits for the GPU, and what a verb does next with it
+    /// submits — which is the bodies' thread's (the-ui-thread-never-enters-
+    /// the-driver). For a verb that asks the GPU again once a read is told.
+    ///
+    /// 🚨ONE DOOR (rule of three — 공통 2026-11-25, card
+    /// the-ui-isolate-still-waits-for-the-gpu-in-places: 「두 번째 동사가
+    /// 오면 꺼낸다」): a flood's (`kernels::flood`, 공통's — the first), a cel
+    /// pass's counts and runs (`kernels::cel_pixel`, 공통's — the second, which
+    /// read it from the flood's) and a plug-in's run, batch after batch
+    /// (`kernels::plugin`, 브러시/렌더링 — the third, which took it out).
+    /// ↩️Till 2026-11-26 it was the flood's (`kernels::flood::read_back`),
+    /// the cel pass reading it there.
+    pub(crate) fn read_back(
+        &self,
+        buffer: &wgpu::Buffer,
+        then: impl FnOnce(&Engine, Option<Vec<u8>>) + Send + 'static,
+    ) {
+        let back = Sent(self.clone());
+        self.read_buffer_then(buffer, move |read| {
+            let read = read.map(<[u8]>::to_vec);
+            let engine = back.taken();
+            let posted = Sent(engine.clone());
+            engine.posted(move || {
+                let engine = posted.taken();
+                if read.is_none() {
+                    fail::<()>("the GPU gave none of a read back");
+                }
+                then(&engine, read);
+                Some(())
+            });
         });
     }
 

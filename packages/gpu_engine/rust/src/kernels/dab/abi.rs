@@ -1385,8 +1385,8 @@ type Then = Box<dyn FnOnce(Option<Finished>) + Send>;
 /// The body a verb with no wait for its caller hands the engine's thread:
 /// `work` run there on `pages` — a pool's as they stand now, where the
 /// cel's tiles lay as it was asked, whatever a store or a fold makes of the
-/// pool meanwhile; none for a verb of no pool's, a flood's —, and what it
-/// is told `answer`ed on the thread of the
+/// pool meanwhile; none for a verb of no pool's, a flood's or a plug-in's
+/// run's —, and what it is told `answer`ed on the thread of the
 /// engine's that tells it — put where its caller reads it, saying whether
 /// there is one —, then `told` called with `number` and that.
 ///

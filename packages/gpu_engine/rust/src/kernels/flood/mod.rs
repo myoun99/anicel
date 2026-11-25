@@ -25,7 +25,7 @@
 //! between its rounds a flood asks the GPU whether one moved nothing, and
 //! once more for its box — each a read the thread that asked stood behind,
 //! the UI's at a press of the bucket. Each step now goes on where the read
-//! is told ([`read_back`]). ↩️Till 2026-11-25 `spread` and `bounds` read
+//! is told ([`Engine::read_back`]). ↩️Till 2026-11-25 `spread` and `bounds` read
 //! with `Engine::read_buffer`, waiting.
 
 pub(crate) mod abi;
@@ -119,7 +119,7 @@ pub(crate) struct Bounds {
     pub(crate) bottom: u32,
 }
 
-/// What a step of a flood is told, on the engine's thread ([`read_back`]):
+/// What a step of a flood is told, on the engine's thread ([`Engine::read_back`]):
 /// what the step made, or none where it failed — the last error says why.
 pub(crate) type Then<T> = Box<dyn FnOnce(&Engine, Option<T>) + Send>;
 
@@ -427,11 +427,11 @@ impl Flood {
 
     /// `spreading` spread round after round until one moves nothing: the
     /// plane the last round put, told to `then` — the GPU asked after every
-    /// [`ROUNDS`] whether one did, with no wait for it ([`read_back`]).
+    /// [`ROUNDS`] whether one did, with no wait for it ([`Engine::read_back`]).
     fn spread_then(&self, engine: &Engine, spreading: Spreading, then: Then<wgpu::Buffer>) {
         let spreading = self.rounds(engine, spreading);
         let (flood, flags) = (self.clone(), spreading.flags.clone());
-        read_back(engine, &flags, move |engine, moved| match moved {
+        engine.read_back(&flags, move |engine, moved| match moved {
             None => then(engine, None),
             Some(moved) if moved_nothing(&moved) => {
                 then(engine, spreading.filled.into_iter().nth(spreading.at));
@@ -541,7 +541,7 @@ impl Flood {
     }
 
     /// The box of what `filled` holds, told to `then` once the GPU has
-    /// said it ([`read_back`]).
+    /// said it ([`Engine::read_back`]).
     fn bounds_then(
         &self,
         engine: &Engine,
@@ -560,7 +560,7 @@ impl Flood {
                 groups: flat(tiles),
             }],
         );
-        read_back(engine, &bounds, move |engine, read| {
+        engine.read_back(&bounds, move |engine, read| {
             then(engine, read.as_deref().and_then(bounds_of));
         });
     }
@@ -589,37 +589,6 @@ fn bounds_of(read: &[u8]) -> Option<Bounds> {
         top,
         bottom,
     })
-}
-
-/// `buffer`'s bytes once the GPU has written them, told to `then` back on
-/// the engine's thread, which waits for none of it
-/// ([`Engine::read_buffer_then`]): none where the read failed.
-///
-/// 🚨BACK ON THE ENGINE'S THREAD: a read is told on a thread of the
-/// engine's that waits for the GPU (`tells`), and a flood's next step
-/// submits — which is the bodies' thread's (the-ui-thread-never-enters-the-
-/// driver). ⚠️A flood is the first verb told that asks the GPU again once
-/// a read is told (a lift, a fold and a write each read once and are
-/// done): kept here till a second verb does (rule of three).
-pub(crate) fn read_back(
-    engine: &Engine,
-    buffer: &wgpu::Buffer,
-    then: impl FnOnce(&Engine, Option<Vec<u8>>) + Send + 'static,
-) {
-    let back = Sent(engine.clone());
-    engine.read_buffer_then(buffer, move |read| {
-        let read = read.map(<[u8]>::to_vec);
-        let engine = back.taken();
-        let posted = Sent(engine.clone());
-        engine.posted(move || {
-            let engine = posted.taken();
-            if read.is_none() {
-                fail::<()>("the GPU gave none of a flood's read back");
-            }
-            then(&engine, read);
-            Some(())
-        });
-    });
 }
 
 /// What `ask` tells, its caller waiting for it: asked on the engine's

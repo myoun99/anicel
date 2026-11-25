@@ -29,7 +29,7 @@ use std::time::Instant;
 
 use fx_wgsl::{Bound, CHUNK_WORD, Cut, FRAME, Frame, INPUT, Kernel, OUTPUT, RENDER, ROWS, TOLD};
 
-use crate::device::Engine;
+use crate::device::{Engine, Sent};
 use crate::kernels::composite::TILE;
 use crate::kernels::effects::blur::TileRect;
 use crate::kernels::shared::{
@@ -167,7 +167,13 @@ impl Plugin {
     /// pixels not drawn again reading as far as they did (관제 07:4x ①).
     /// ⛔No reach the plugin answers stands in for it: what it asks is
     /// measured, as it asks (prelude `anicel_host_ask`).
-    pub(crate) fn render_tiled(
+    ///
+    /// 🚨ITS CALLER WAITS FOR NONE OF IT: `then` is told what it made — or
+    /// that it was cut, or nothing where the device failed (the last error
+    /// says) — back on the engine's thread once the last batch's cut is
+    /// read, each batch's read there with no wait ([`chunked_then`]).
+    /// The plug-in's run is the caller's to keep till then.
+    pub(crate) fn render_tiled_then(
         &self,
         engine: &Engine,
         frame: &Frame<'_>,
@@ -175,13 +181,49 @@ impl Plugin {
         input: Tiled,
         rows: &[Tiled],
         since: Option<Since>,
-    ) -> Option<Result<PluginMade, Cut>> {
+        then: impl FnOnce(&Engine, Option<Result<PluginMade, Cut>>) + Send + 'static,
+    ) {
+        let rendering = match self.begun(engine, frame, at, input, rows, since) {
+            None => return then(engine, None),
+            Some(Begun::Made(made)) => return then(engine, Some(Ok(made))),
+            Some(Begun::Rendering(rendering)) => rendering,
+        };
+        let Rendering { chunking, made, drawn, rect, since } = rendering;
+        let plugin = Sent(std::ptr::from_ref(self));
+        chunked_then(engine, chunking, move |engine, chunked| {
+            // SAFETY: the plug-in is its caller's to keep till `then` is
+            // told (above).
+            let plugin = unsafe { &*plugin.taken() };
+            let made = match chunked {
+                None => None,
+                Some(Err(cut)) => Some(Err(cut)),
+                Some(Ok(read)) => plugin.tiles.tiles_of(engine, &made, 0, drawn, rect).map(|tiles| {
+                    let far = since.map_or(read, |since| since.far.max(read));
+                    Ok(PluginMade { rect, tiles, far })
+                }),
+            };
+            then(engine, made);
+        });
+    }
+
+    /// [`Self::render_tiled_then`] as far as its chunks: what it made at
+    /// once, where it draws no tile again; else the run with its chunks
+    /// still to go — none where the device failed.
+    fn begun(
+        &self,
+        engine: &Engine,
+        frame: &Frame<'_>,
+        at: [i32; 2],
+        input: Tiled,
+        rows: &[Tiled],
+        since: Option<Since>,
+    ) -> Option<Begun> {
         let since = since.filter(|_| !self.kernel.shares_a_group());
         let rect = since.map_or(input.rect, |since| again(input.rect, since));
         if rect.columns == 0 || rect.rows == 0 {
             let far = since.map_or(0, |since| since.far);
             let tiles = plane(engine, "plugin tiles", 4 * LEAST_WORDS as u64);
-            return Some(Ok(PluginMade { rect, tiles, far }));
+            return Some(Begun::Made(PluginMade { rect, tiles, far }));
         }
         let most = self.most(engine, frame)?;
         let place = |[left, top]: [i32; 2], [width, height]: [i32; 2]| {
@@ -231,19 +273,13 @@ impl Plugin {
                 self.tiles.rows_of(engine, row, read, planes, (area * slot as u64) as u32);
             }
         }
-        let batches = Batches::default();
-        let read = match self.chunked(engine, &bindings, &buffers, under, most, batches)? {
-            Ok(read) => read,
-            Err(cut) => return Some(Err(cut)),
-        };
         let made = match buffer(OUTPUT) {
-            Some(made) => made,
+            Some(made) => made.clone(),
             // A render that writes no pixel made a clear picture.
-            None => &plane(engine, OUTPUT, pictured(drawn_area)),
+            None => plane(engine, OUTPUT, pictured(drawn_area)),
         };
-        let tiles = self.tiles.tiles_of(engine, made, 0, drawn, rect)?;
-        let far = since.map_or(read, |since| since.far.max(read));
-        Some(Ok(PluginMade { rect, tiles, far }))
+        let chunking = Chunking::new(&self.pipeline, &bindings, &buffers, under, most, Batches::default());
+        Some(Begun::Rendering(Rendering { chunking, made, drawn, rect, since }))
     }
 
     /// The most workgroups a chunk of a render over `frame` takes.
@@ -276,43 +312,158 @@ impl Plugin {
     /// waited p50 33 times each (p90 48), 11.9 ms each on the engine's
     /// thread, where the band with the plug-in off waited 41 times in all
     /// (a-plugin-step-is-keyed-by-a-moment-it-may-not-read, 11-17).
+    ///
+    /// The run from words waits here for each batch's cut — the pace's
+    /// probe, as the device is opened, and the tests. A chain's run waits
+    /// for none ([`chunked_then`]): one [`Chunking`] for both.
     fn chunked(
         &self,
         engine: &Engine,
         bindings: &[Bound],
         buffers: &[wgpu::Buffer],
+        under: ([u32; 2], [u32; 2]),
+        most: u64,
+        batches: Batches,
+    ) -> Option<Result<u32, Cut>> {
+        let mut chunking = Chunking::new(&self.pipeline, bindings, buffers, under, most, batches);
+        while chunking.goes_on() {
+            chunking.batch(engine);
+            if let Heard::Ended(ended) = chunking.heard(&engine.read_buffer(&chunking.told)?) {
+                return Some(ended);
+            }
+        }
+        Some(Ok(0))
+    }
+}
+
+/// What [`Plugin::begun`] made of a run: what it made at once, where it
+/// draws no tile again, or the run with its chunks still to go.
+enum Begun {
+    Made(PluginMade),
+    Rendering(Rendering),
+}
+
+/// A run over a chain's tiles with its chunks still to go
+/// ([`Plugin::render_tiled_then`]): the chunks, the plane its output is
+/// drawn on, the place of that output on the tiles' grid, the tiles it
+/// lays and the run it is one since.
+struct Rendering {
+    chunking: Chunking,
+    made: wgpu::Buffer,
+    drawn: [i32; 4],
+    rect: TileRect,
+    since: Option<Since>,
+}
+
+/// A render's chunks as they go, a batch at a time ([`Plugin::chunked`],
+/// [`chunked_then`]): what each chunk binds, the frame a chunk's first
+/// group is written to, the cut the run tells ([`TOLD`]), the chunks
+/// still to go, how many the next batch takes and when the last began.
+struct Chunking {
+    pipeline: wgpu::ComputePipeline,
+    bound: Vec<(u32, wgpu::Buffer)>,
+    framed: wgpu::Buffer,
+    told: wgpu::Buffer,
+    left: std::vec::IntoIter<([u32; 2], [u32; 2])>,
+    batches: Batches,
+    began: Instant,
+}
+
+/// What a batch's cut says comes next ([`Chunking::heard`]).
+enum Heard {
+    Again,
+    Ended(Result<u32, Cut>),
+}
+
+impl Chunking {
+    /// The chunks of `most` workgroups at most of a render over `groups`
+    /// — the first, then how many across and down — with `bindings`'
+    /// `buffers`, in `batches`.
+    fn new(
+        pipeline: &wgpu::ComputePipeline,
+        bindings: &[Bound],
+        buffers: &[wgpu::Buffer],
         ([x, y], groups): ([u32; 2], [u32; 2]),
         most: u64,
-        mut batches: Batches,
-    ) -> Option<Result<u32, Cut>> {
-        let bound: Vec<_> = bindings.iter().zip(buffers).map(|(bound, buffer)| (bound.number, buffer)).collect();
-        let buffer = |name: &str| bindings.iter().position(|bound| bound.name == name).map(|at| &buffers[at]);
-        let framed = buffer(FRAME).expect("every render reads its frame as it enters");
-        let told = buffer(TOLD).expect("every render reads the cut as it enters");
-        let mut left = chunks(groups, most).into_iter().map(|([left, top], size)| ([x + left, y + top], size)).peekable();
-        let mut far = 0;
-        while left.peek().is_some() {
-            let began = Instant::now();
-            // A write is laid at the next submit, ahead of its work.
-            for (first, size) in left.by_ref().take(batches.size()) {
-                engine.queue.write_buffer(framed, 4 * CHUNK_WORD as u64, &le_bytes(&first));
-                let groups = (size[0], size[1], 1);
-                let chunk = Encoded { pipeline: &self.pipeline, bound: whole(&bound), groups };
-                encode(engine, &[chunk]);
-            }
-            // The prelude's AnicelTold, its words padded to the least a
-            // binding holds ([`least`]).
-            let [cut, read, ..] = le_words(&engine.read_buffer(told)?)[..] else {
-                unreachable!("a binding holds {LEAST_WORDS} words at the least")
-            };
-            if cut != 0 {
-                return Some(Err(Cut));
-            }
-            far = read;
-            batches.took(began.elapsed());
+        batches: Batches,
+    ) -> Self {
+        let buffer = |name: &str| bindings.iter().position(|bound| bound.name == name).map(|at| buffers[at].clone());
+        let left: Vec<_> = chunks(groups, most).into_iter().map(|([left, top], size)| ([x + left, y + top], size)).collect();
+        Chunking {
+            pipeline: pipeline.clone(),
+            bound: bindings.iter().zip(buffers).map(|(bound, buffer)| (bound.number, buffer.clone())).collect(),
+            framed: buffer(FRAME).expect("every render reads its frame as it enters"),
+            told: buffer(TOLD).expect("every render reads the cut as it enters"),
+            left: left.into_iter(),
+            batches,
+            began: Instant::now(),
         }
-        Some(Ok(far))
     }
+
+    /// Whether a chunk is still to go.
+    fn goes_on(&self) -> bool {
+        self.left.len() > 0
+    }
+
+    /// Submits the next batch, each chunk a submit of its own.
+    fn batch(&mut self, engine: &Engine) {
+        self.began = Instant::now();
+        let bound: Vec<_> = self.bound.iter().map(|(number, buffer)| (*number, buffer)).collect();
+        // A write is laid at the next submit, ahead of its work.
+        for (first, size) in self.left.by_ref().take(self.batches.size()) {
+            engine.queue.write_buffer(&self.framed, 4 * CHUNK_WORD as u64, &le_bytes(&first));
+            let groups = (size[0], size[1], 1);
+            encode(engine, &[Encoded { pipeline: &self.pipeline, bound: whole(&bound), groups }]);
+        }
+    }
+
+    /// What the last batch's cut — `told`, the prelude's AnicelTold, its
+    /// words padded to the least a binding holds ([`least`]) — says comes
+    /// next: the run cut, another batch, or the farthest it read.
+    fn heard(&mut self, told: &[u8]) -> Heard {
+        let [cut, read, ..] = le_words(told)[..] else {
+            unreachable!("a binding holds {LEAST_WORDS} words at the least")
+        };
+        if cut != 0 {
+            return Heard::Ended(Err(Cut));
+        }
+        self.batches.took(self.began.elapsed());
+        if self.goes_on() { Heard::Again } else { Heard::Ended(Ok(read)) }
+    }
+}
+
+/// [`Plugin::chunked`] with no wait for the GPU: a batch submitted, its
+/// cut read and told back on the engine's thread ([`Engine::read_back`]) —
+/// in turn behind what else it was handed meanwhile — and the next batch
+/// submitted there; `then` told how the run ended, back on that thread:
+/// nothing where a read failed.
+///
+/// 🚨WHY UNWAITED (card the-first-stroke-on-a-frame-come-to-runs-its-
+/// plugins-once, 관제 2026-11-25 순서 「told 막고 읽기 → 안 막게」): the
+/// cut was read with a wait on the engine's thread, a batch at a time —
+/// 🔬4.3–5.6 ms a write of the measuring scene's after the double
+/// composite went (k2439, 6.1–10.7 before), every body handed the engine
+/// meanwhile standing behind it. ↩️Waited for till 2026-11-25
+/// (`Plugin::chunked`, which the run from words keeps).
+fn chunked_then(
+    engine: &Engine,
+    mut chunking: Chunking,
+    then: impl FnOnce(&Engine, Option<Result<u32, Cut>>) + Send + 'static,
+) {
+    if !chunking.goes_on() {
+        return then(engine, Some(Ok(0)));
+    }
+    chunking.batch(engine);
+    let told = chunking.told.clone();
+    let going = Sent((chunking, then));
+    engine.read_back(&told, move |engine, read| {
+        let (mut chunking, then) = going.taken();
+        match read.map(|read| chunking.heard(&read)) {
+            None => then(engine, None),
+            Some(Heard::Ended(ended)) => then(engine, Some(ended)),
+            Some(Heard::Again) => chunked_then(engine, chunking, then),
+        }
+    });
 }
 
 /// Of `rect`'s tiles, the ones within `since.far` pixels of one it

@@ -46,7 +46,6 @@ use crate::fail;
 use crate::kernels::composite::{TILE, TILE_BYTES, TILE_TEXELS, TileAt, TileSet};
 use crate::kernels::dab::landing::{Landed, placed};
 use crate::kernels::effects::{KEY_WGSL, KeyRun};
-use crate::kernels::flood::read_back;
 use crate::kernels::mask::{BYTE_WGSL, Mask};
 use crate::kernels::pool::{Cel, Pool};
 use crate::kernels::shared::{
@@ -417,7 +416,7 @@ impl CelPixels {
 /// [`CelPixels::run`] with no wait for the GPU here, nor on the engine's
 /// thread, where it runs: `then` told — from a thread of the engine's —
 /// what the pass left once the GPU has said, or nothing where it failed.
-/// The counts and the runs are each read back ([`read_back`]), the next
+/// The counts and the runs are each read back ([`Engine::read_back`]), the next
 /// step taken on the engine's thread once they are; an undo's pass is told
 /// once the GPU is done with it ([`Engine::done_then`]).
 ///
@@ -443,7 +442,7 @@ pub(crate) unsafe fn run_then<H: Held>(
         Some(Counting::Asked(counted)) => counted,
     };
     let (pool, counts) = (pool.to_vec(), counted.counts.clone());
-    read_back(engine, &counts, move |engine, counts| {
+    engine.read_back(&counts, move |engine, counts| {
         let Some(counts) = counts else {
             return then(None);
         };
@@ -460,7 +459,7 @@ pub(crate) unsafe fn run_then<H: Held>(
             }
             Some(Applying::Asked(applied)) => {
                 let put = applied.put.clone();
-                read_back(engine, &put, move |_, put| {
+                engine.read_back(&put, move |_, put| {
                     then(put.map(|put| applied.passed(&put)));
                 });
             }

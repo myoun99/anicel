@@ -22,7 +22,7 @@ use crate::kernels::mask::MaskPasses;
 use crate::kernels::pool::Pool;
 
 use super::picture::Shown;
-use super::{Finished, Flood, Flooded, Then, flood_bytes, read_back};
+use super::{Finished, Flood, Flooded, Then, flood_bytes};
 
 /// The flood's passes and the mask's it finishes by, compiled together:
 /// what the app compiles once, off its isolate.
@@ -233,7 +233,7 @@ pub unsafe extern "C" fn gpu_engine_flood_fill_unwaited(
                 let mask = shown.on_canvas(&finished);
                 (mask.at, mask.size)
             };
-            read_back(engine, &finished.mask, move |_, plane| {
+            engine.read_back(&finished.mask, move |_, plane| {
                 then(plane.map(|plane| FloodRead {
                     covers: [left, top, size.width as i32, size.height as i32],
                     bytes: size.rows_of(&plane).flatten().copied().collect(),

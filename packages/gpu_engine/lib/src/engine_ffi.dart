@@ -2367,7 +2367,7 @@ external int pluginReach(
 );
 
 @Native<
-  Pointer<PluginMade> Function(
+  Bool Function(
     Pointer<Plugin>,
     Pointer<Engine>,
     Pointer<ChainRead>,
@@ -2382,9 +2382,12 @@ external int pluginReach(
     Uint32,
     Pointer<Int32>,
     Pointer<Uint32>,
+    Pointer<Pointer<PluginMade>>,
+    Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
+    Uint64,
   )
->(symbol: 'gpu_engine_plugin_render_read')
-external Pointer<PluginMade> pluginRenderRead(
+>(symbol: 'gpu_engine_plugin_render_read_unwaited')
+external bool pluginRenderReadUnwaited(
   Pointer<Plugin> plugin,
   Pointer<Engine> engine,
   Pointer<ChainRead> read,
@@ -2399,6 +2402,9 @@ external Pointer<PluginMade> pluginRenderRead(
   int farBefore,
   Pointer<Int32> rect,
   Pointer<Uint32> far,
+  Pointer<Pointer<PluginMade>> out,
+  Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
+  int number,
 );
 
 @Native<

@@ -8,14 +8,14 @@ use std::time::Duration;
 
 use fx_wgsl::{Cut, Frame, Kernel, open, open_uncut};
 
-use super::{Batches, Pace, Plugin, Since, Tiled};
-use crate::device::gpu_engine_waits_here;
+use super::{Batches, Pace, Plugin, PluginMade, Since, Tiled};
+use crate::device::{Engine, gpu_engine_close, gpu_engine_open_first, gpu_engine_waits_here};
 use crate::kernels::chain::tests::put_over;
 use crate::kernels::composite::{TILE, TILE_BYTES};
 use crate::kernels::effects::blur::TileRect;
 use crate::kernels::shared::le_bytes;
 use crate::kernels::shared::{Encoded, encode, pipeline_or_why, whole};
-use crate::testing::first_engine;
+use crate::testing::{a_device_of_its_own, first_engine};
 
 const INVERT: &str = include_str!("../../../native/fx_wgsl/fixtures/invert.wgsl");
 const BLUR: &str = include_str!("../../../native/fx_wgsl/fixtures/blur.wgsl");
@@ -469,6 +469,26 @@ fn the_engines_pace_is_measured_once() {
     assert_eq!(Pace::of(engine), Some(pace));
 }
 
+#[test]
+fn a_pace_a_clone_of_the_engine_measures_is_the_engines() {
+    // A run told unwaited is handed a clone of the engine (`told_body`):
+    // what it measured was the clone's alone, measured again at every run,
+    // till 2026-11-25. An engine of the test's own, its pace unmeasured.
+    let _turn = a_device_of_its_own();
+    let engine = gpu_engine_open_first();
+    assert!(!engine.is_null(), "{}", crate::testing::last_error());
+    // SAFETY: opened above, closed below once the clone is gone.
+    let theirs = unsafe {
+        let clone = (*engine).clone();
+        let measured = Pace::of(&clone).expect("measured");
+        drop(clone);
+        ((*engine).plugin_pace.get().copied(), measured)
+    };
+    // SAFETY: opened above, nothing of it held.
+    unsafe { gpu_engine_close(engine) };
+    assert_eq!(theirs.0, Some(theirs.1), "kept on the engine it is a clone of");
+}
+
 /// A probe's runs as the 512² probe's ran (🔬main PC, 11-18): `own` of
 /// their own — the quicker of two jumping by 2 ms every other size — and
 /// `turn` a turn beside it; and the turns each was given.
@@ -579,8 +599,7 @@ fn a_run_over_a_chains_tiles_lays_on_them_what_the_cpu_draws() {
             let expected = put_over(engine, rect, put, &le_bytes(&drawn)).expect("put");
             let plugin = Plugin::open(engine, kernel).unwrap_or_else(|why| panic!("the device refused: {why}"));
             let rows: Vec<_> = layers.iter().map(|(tiles, _, _)| Tiled { tiles, rect }).collect();
-            let made = plugin
-                .render_tiled(engine, &frame, at, Tiled { tiles: &input, rect }, &rows, None)
+            let made = rendered(&plugin, engine, &frame, at, Tiled { tiles: &input, rect }, &rows, None)
                 .expect("the device ran it")
                 .unwrap_or_else(|Cut| panic!("{name}: cut"));
             assert_eq!((made.rect, made.far), (rect, cpu_far), "{name}: the chain's tiles, read as far as on the CPU");
@@ -590,6 +609,20 @@ fn a_run_over_a_chains_tiles_lays_on_them_what_the_cpu_draws() {
             assert_eq!(apart, None, "{name} over {rect:?}: the first word apart, tile after tile");
         }
     }
+}
+
+#[test]
+fn an_endless_run_over_a_chains_tiles_is_told_it_was_cut() {
+    // What the door's caller is told is only that it failed (abi_tests.rs,
+    // a body handed over unwaited tells no more): that it was cut, not
+    // failed on the device, is the run's own word.
+    let engine = first_engine();
+    let rect = TileRect { x0: 0, y0: 0, columns: 1, rows: 1 };
+    let (input, _, _) = chain_tiles(engine, rect, 7);
+    let kernel = open(ENDLESS).unwrap_or_else(|refusal| panic!("refused: {refusal}"));
+    let plugin = Plugin::open(engine, kernel).unwrap_or_else(|why| panic!("the device refused: {why}"));
+    let ran = rendered(&plugin, engine, &over([0, 0, 19, 7], &[]), [0, 0], Tiled { tiles: &input, rect }, &[], None);
+    assert!(matches!(ran, Some(Err(Cut))), "cut, not drawn nor failed");
 }
 
 /// The fixtures a run over a chain's tiles since another is held to, with
@@ -664,6 +697,23 @@ fn laid(rect: TileRect, pictures: &[Vec<u32>; 3]) -> Vec<wgpu::Buffer> {
     pictures.iter().map(|words| put_over(engine, rect, rect.pixels(), &le_bytes(words)).expect("laid")).collect()
 }
 
+/// What [`Plugin::render_tiled_then`] told, asked on the engine's thread
+/// as the app asks it and waited for here.
+fn rendered(
+    plugin: &Plugin,
+    engine: &Engine,
+    frame: &Frame<'_>,
+    at: [i32; 2],
+    input: Tiled,
+    rows: &[Tiled],
+    since: Option<Since>,
+) -> Option<Result<PluginMade, Cut>> {
+    let (tell, heard) = std::sync::mpsc::channel();
+    let then = move |_: &Engine, ran| tell.send(ran).expect("heard");
+    engine.on_thread(|| plugin.render_tiled_then(engine, frame, at, input, rows, since, then));
+    heard.recv_timeout(Duration::from_secs(120)).expect("told")
+}
+
 /// `plugin`'s run over `tiles` — the input, then the layers — over
 /// `rect`: the rectangle of tiles it made, their bytes and how far it read.
 fn run_over(
@@ -676,8 +726,7 @@ fn run_over(
 ) -> (TileRect, Vec<u8>, u32) {
     let engine = first_engine();
     let rows: Vec<_> = tiles[1..].iter().map(|tiles| Tiled { tiles, rect }).collect();
-    let made = plugin
-        .render_tiled(engine, frame, at, Tiled { tiles: &tiles[0], rect }, &rows, since)
+    let made = rendered(plugin, engine, frame, at, Tiled { tiles: &tiles[0], rect }, &rows, since)
         .expect("the device ran it")
         .unwrap_or_else(|Cut| panic!("cut"));
     (made.rect, engine.read_buffer(&made.tiles).expect("read"), made.far)

@@ -4,7 +4,6 @@ library;
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:anicel/src/core/on_a_worker.dart';
 import 'package:anicel/src/models/app_gpu_settings.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
@@ -15,6 +14,7 @@ import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/native/engine_letters.dart';
 import 'package:anicel/src/native/gpu_fx_plugin.dart';
+import 'package:anicel/src/native/plan_plugins.dart' show EngineFxPluginInput;
 import 'package:anicel/src/services/fx_plugins/fx_plugin_library_service.dart';
 import 'package:anicel/src/services/fx_plugins/installed_fx_plugins.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -281,6 +281,18 @@ void main() {
     expect(endless.reach(values, moment), isNull, reason: 'cut');
   });
 
+  test('a value past what the plugin reads is refused as the run is '
+      'asked, and draws nothing', () async {
+    final blur = opened(fxPluginFixture('blur'), _blurOf());
+    Future<FxPluginMade?> drawn(double radius) => blur.render(
+      input: clearInput(4, 4),
+      values: Float64List.fromList([radius, 0, 0, 0]),
+      moment: moment,
+    );
+    expect(await drawn(2), isNotNull, reason: '⛔CONTROL: a value it reads');
+    expect(await drawn(1e9), isNull, reason: 'past an i32 in Q.16');
+  });
+
   test('a layer it reads is the one its value names, where the canvas '
       'puts it', () async {
     final layer = opened(
@@ -382,43 +394,48 @@ void main() {
 
   /// 🧭관제 2026-11-12 08:5x (float-warp-resamples-in-the-c-engine): a box
   /// dragged over a row under a device plugin held the UI thread for each
-  /// run — 72–94 ms p50, 🔬Surface Pro 11. ⚠️The suite runs every worker's
-  /// job here (`debugWorkersRunHere`), so these turn it off: the road the
-  /// app takes. What the run made lands with no wait (`GpuPluginMade.land`).
-  group('🚨a run goes on a worker (GpuPluginRenderer)', () {
-    late bool corpus;
-    setUp(() => corpus = debugWorkersRunHere);
-    tearDown(() => debugWorkersRunHere = corpus);
-
+  /// run — 72–94 ms p50, 🔬Surface Pro 11. The run is told by the engine
+  /// (`GpuPlugin.rendered`), on no worker: the isolate that asks waits for
+  /// none of it, and nor does the engine's thread — the engine's tests hold
+  /// that (rust/src/kernels/plugin/abi_tests.rs). What the run made lands
+  /// with no wait (`GpuPluginMade.land`).
+  group('🚨a run is told, waited for by none (GpuPlugin.rendered)', () {
     GpuFxPlugin anInvert() =>
         opened(fxPluginFixture('invert'), fxPluginDescriptionOf('a.invert'));
 
     test('the isolate that asks waits for the GPU none of the times it '
         'runs and lands what it made', () async {
       final invert = anInvert();
-      Future<int> waited() async {
-        final input = spreadInput();
-        final before = debugWaitsHere;
-        expect(
-          await invert.render(
-            input: input,
-            values: Float64List(0),
-            moment: moment,
-          ),
-          isNotNull,
-        );
-        return debugWaitsHere - before;
-      }
-
-      debugWorkersRunHere = true;
-      expect(await waited(), greaterThan(0), reason: '⛔CONTROL: run here');
-      debugWorkersRunHere = false;
-      expect(await waited(), 0);
+      // The engine's pace is measured at its first plug-in's run, with
+      // waits of its own (the engine's `Pace`, 관제 2026-11-11): a run
+      // before, so this one is a run as every other is.
+      await invert.render(
+        input: spreadInput(),
+        values: Float64List(0),
+        moment: moment,
+      );
+      final input = spreadInput() as EngineFxPluginInput;
+      var before = debugWaitsHere;
+      expect(
+        await invert.render(
+          input: input,
+          values: Float64List(0),
+          moment: moment,
+        ),
+        isNotNull,
+      );
+      expect(debugWaitsHere - before, 0);
+      before = debugWaitsHere;
+      input.read.reader.pixels((0, 0, 1, 1));
+      expect(
+        debugWaitsHere - before,
+        greaterThan(0),
+        reason: '⛔CONTROL: a wait for the GPU here is counted',
+      );
     });
 
     test('closed while a run is on its way, it is let go once the run has '
         'ended — the run drew', () async {
-      debugWorkersRunHere = false;
       final invert = anInvert();
       final input = spreadInput();
       final drawing = invert.render(
