@@ -127,7 +127,6 @@ import 'session/media_grant_ledger.dart';
 import 'session/media_pool.dart';
 import 'session/import_landing.dart';
 import 'session/project_import_doors.dart';
-import 'session/cut_folder_import_door.dart';
 import 'session/tvpp_import_door.dart';
 import 'session/clip_import_door.dart';
 import 'session/audio_clips.dart';
@@ -2850,7 +2849,7 @@ class EditorSessionManager extends ChangeNotifier
     dragPreview: dragPreview,
   );
 
-  // --- Media import (R3b): stills, GIF sequences, cut folders -------------
+  // --- Media import (R3b): stills, GIF sequences --------------------------
 
   // ── the landing and the file doors: their own objects ────────────────
   //
@@ -2884,16 +2883,6 @@ class EditorSessionManager extends ChangeNotifier
     pool: mediaPool,
     conforms: audioConformStore,
     frameRate: () => projectSettings.projectFrameRate,
-    holdBytes: projectFile.holdMediaBytes,
-  );
-
-  late final CutFolderImportDoor cutFolderDoor = CutFolderImportDoor(
-    project: this,
-    selection: this,
-    changes: this,
-    renderCaches: renderCaches,
-    timeline: this,
-    landing: importLanding,
     holdBytes: projectFile.holdMediaBytes,
   );
 

@@ -3,8 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../models/canvas_size.dart';
-import '../../models/import/cut_folder_edits.dart';
 import '../../models/layer_kind.dart';
+import '../../models/layer_kind_choices.dart'
+    show layerKindHolding, layerKindHolds;
 import '../../models/media_asset.dart';
 import '../../models/se_take_placement.dart' show placedSoundBlockOf;
 import '../../services/import/raster_cel_import.dart' show fitPose;
@@ -242,7 +243,7 @@ class _MediaPresetWindowState extends State<MediaPresetWindow> {
   /// 이미지 · 애니메이션 — the import window's pick for one picture
   /// (F-429), its kinds offered as that pick offers them.
   Widget _kindField(AppStrings strings) {
-    final kind = CutFolderEdits.holding(_preset.pictureKind, 1);
+    final kind = layerKindHolding(_preset.pictureKind, 1);
     return AppWindowField(
       label: strings.mediaKindOfLayer,
       child: PanelFlyoutButton(
@@ -257,7 +258,7 @@ class _MediaPresetWindowState extends State<MediaPresetWindow> {
                 key: 'media-preset-kind-${choice.jsonValue}',
                 label: layerKindDisplayName(choice),
                 icon: layerKindIcon(choice),
-                enabled: CutFolderEdits.holds(choice, 1),
+                enabled: layerKindHolds(choice, 1),
               ),
               onPicked: (choice) => setState(
                 () => _preset = _preset.copyWith(pictureKind: choice),

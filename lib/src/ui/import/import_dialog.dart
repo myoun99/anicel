@@ -10,11 +10,12 @@ import '../text/app_strings.dart';
 import '../../controllers/default_project_helpers.dart'
     show newProjectToImportInto;
 import '../../core/progress_share.dart';
-import '../../models/import/cut_folder_edits.dart';
 import '../../models/import/import_warning.dart';
 import '../../models/import/picture_run.dart';
 import '../../models/kept_span.dart';
 import '../../models/layer_kind.dart';
+import '../../models/layer_kind_choices.dart'
+    show layerKindHolding, layerKindHolds;
 import '../../models/media_asset.dart';
 import '../../models/movie_clock.dart'
     show ProjectClock, clockPulledBy, framePullOf, movieClockFor;
@@ -2896,10 +2897,7 @@ class _ImportDialogState extends State<ImportDialog> {
             ) ==
             parts,
       // An image holds ONE picture (F-429): a row of more comes in as cels.
-      final LayerKind kind => CutFolderEdits.holds(
-        kind,
-        _picturesKept(path) ?? 1,
-      ),
+      final LayerKind kind => layerKindHolds(kind, _picturesKept(path) ?? 1),
       _ => true,
     },
     // A header press speaks for every row: each takes the answer of its
@@ -3016,9 +3014,9 @@ class _ImportDialogState extends State<ImportDialog> {
   }
 
   /// The kind [path]'s row comes in as: its answer, as far as the pictures
-  /// it keeps allow ([CutFolderEdits.holding]) — the door lays it so
-  /// (`placesAStill`), as the cut folder lays its rows (F-429).
-  LayerKind _pictureKindOf(String path) => CutFolderEdits.holding(
+  /// it keeps allow ([layerKindHolding]) — the door lays it so
+  /// (`placesAStill`, F-429).
+  LayerKind _pictureKindOf(String path) => layerKindHolding(
     _settingsFor(path).pictureKind,
     _picturesKept(path) ?? 1,
   );

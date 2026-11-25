@@ -295,7 +295,6 @@ void main() {
     final doors = [
       'lib/src/ui/session/tvpp_import_door.dart',
       'lib/src/ui/session/clip_import_door.dart',
-      'lib/src/ui/session/cut_folder_import_door.dart',
       'lib/src/ui/session/project_import_doors.dart',
     ];
 

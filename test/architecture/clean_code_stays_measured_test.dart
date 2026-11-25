@@ -1240,7 +1240,12 @@ void main() {
   /// against master (`c9ce54528`) names those two added and nothing gone.
   /// ⛔Not folded to fit: the colours are each host's (a guide wears its
   /// own, a point in hand the accent), the shape and the hand the mark's.
-  const wideSignatures = 465;
+  ///
+  /// ⚠️465 → 464 on 2026-11-26, following one down (H93 — a folder comes
+  /// into the import window as its files): `planCutFolderImport` went with
+  /// the cut-folder import it planned. 🔬`clean_code_diff` against master
+  /// (`eab51b356`) names that one gone and nothing added.
+  const wideSignatures = 464;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
@@ -1699,7 +1704,15 @@ void main() {
   /// 🔬`clean_code_diff` against master (`c9ce54528`) named those, and
   /// `InteractiveCanvasBuild._overlayStack`, which went back under when
   /// the guides and their hand became a step of their own (`_guides`).
-  const longBodies = 395;
+  ///
+  /// ⚠️395 → 392 on 2026-11-26, following three down (H93 — a folder
+  /// comes into the import window as its files):
+  /// `CutFolderImportDoor.importCutFolder` and `_FolderPlan._land` went with
+  /// the cut-folder import, and `_ImportDialogState._optionColumn` went back
+  /// under with the room it kept for a folder layer's span. 🔬
+  /// `clean_code_diff` against master (`eab51b356`) names those three gone
+  /// and nothing added.
+  const longBodies = 392;
   /// ⚠️52 → 53 on 2026-09-09, and the offender is named because the rule
   /// above says a session that pushes one up reads what it added.
   ///

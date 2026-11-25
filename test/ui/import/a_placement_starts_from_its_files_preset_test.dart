@@ -261,8 +261,7 @@ void main() {
       expect(
         [for (final block in landed.timeline.values) block.length],
         [1],
-        reason: 'an animation layer\'s cel is one comma, as a cut folder '
-            'lays its rows (F-429)',
+        reason: 'an animation layer\'s cel is one comma (F-429)',
       );
       await tester.pumpAndSettle();
     });
@@ -329,7 +328,7 @@ void main() {
     });
 
     testWidgets('pictures of more than one cannot be an image — they come in '
-        'as cels, as a cut folder\'s row of many does', (tester) async {
+        'as cels', (tester) async {
       final s = session();
       final path = normalizedMediaPath(
         (await tester.runAsync(() => writeThreeFrameGif(tempDir, 'b.gif')))!,

@@ -330,7 +330,7 @@ void main() {
     expect(done, ['notice', 'window']);
   });
 
-  testWidgets('a folder is a cut folder — into the import window', (
+  testWidgets('a folder goes into the import window, as its files (H93)', (
     tester,
   ) async {
     final cut = Directory('${folder.path}/upn_02_063_lo')..createSync();

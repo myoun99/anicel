@@ -1,7 +1,7 @@
 /// PURE construction of the cut a TVPaint clip lands (the .tvpp reader's
 /// converted model). The session mints ids and does the IO/decoding
 /// around it; this decides SHAPE, so the whole interpretation is testable
-/// without a byte of pixel data — the same split [planCutFolderImport]
+/// without a byte of pixel data — the same split `media_import_planner`
 /// uses.
 ///
 /// Two decisions worth naming, because both are load-bearing:

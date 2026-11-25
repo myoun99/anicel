@@ -119,8 +119,8 @@ void main() {
     );
   });
 
-  testWidgets('「폴더 열기」 hands the folder over — a cut folder, into the '
-      'window', (tester) async {
+  testWidgets('「폴더 열기」 hands the folder over — its files, into the '
+      'window (H93)', (tester) async {
     final cut = Directory('${folder.path}/upn_02_063_lo')..createSync();
     await pumpApp(tester);
     FolderPicker.debugFolderPicker = ({initialDirectory}) async =>
