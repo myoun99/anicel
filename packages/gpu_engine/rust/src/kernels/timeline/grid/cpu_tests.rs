@@ -249,3 +249,89 @@ fn the_cpu_draws_every_tile_the_pass_draws_alike() {
     }
     assert!(drawn > 500, "{drawn} of 600 streams drawn: the draws ask what the pass refuses");
 }
+
+/// What one span of a row takes to draw here — a 504 × 42 tile, the size a
+/// row's span is at 1.5 (a-span-on-the-cpu-measure): a block every 24
+/// pixels, its paper's two rounded ends, a frame line every 12, a number
+/// and two grips a block, the row's bottom line. Run by hand:
+/// `cargo test --release --lib a_span_on_the_cpu -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn a_span_on_the_cpu_takes() {
+    let (w, h) = (504, 42);
+    let mut ops = vec![FILL_RECT, 0, 0, w, h, rgba_word(30, 30, 34, 255)];
+    for block in 0..w / 24 {
+        let x = block * 24 * 256;
+        ops.extend([RRECT_FILL, x + 128, 3 * 256, 23 * 256, 36 * 256, 6 * 256, 15, rgba_word(240, 230, 200, 255)]);
+        ops.extend([GLYPH, block * 24 + 4, 8, (block * 10) % 200, 0, 10, 12, rgba_word(20, 20, 20, 255)]);
+        ops.extend([GRIP, x + 128, 3 * 256, 11 * 256, 18 * 256, 6 * 256, 128, 1, rgba_word(90, 90, 90, 200)]);
+        ops.extend([GRIP, x + 12 * 256, 21 * 256, 11 * 256, 18 * 256, 6 * 256, 128, 8, rgba_word(90, 90, 90, 200)]);
+    }
+    for frame in 0..w / 12 {
+        ops.extend([VLINE, frame * 12, 0, h, 1, rgba_word(60, 60, 66, 160)]);
+    }
+    ops.extend([HLINE, 0, h - 1, w, 1, rgba_word(90, 90, 99, 255)]);
+    let held = vec![128u8; (ATLAS_SIDE * ATLAS_SIDE) as usize];
+    let atlas = Atlas {
+        bytes: &held,
+        width: ATLAS_SIDE,
+        height: ATLAS_SIDE,
+    };
+    let mut times: Vec<u128> = (0..210)
+        .map(|_| {
+            let clock = std::time::Instant::now();
+            std::hint::black_box(cpu::raster(w as u32, h as u32, 0, &ops, atlas));
+            clock.elapsed().as_micros()
+        })
+        .skip(10)
+        .collect();
+    times.sort_unstable();
+    println!(
+        "[span] {} words · median {} µs · p90 {} µs",
+        ops.len(),
+        times[times.len() / 2],
+        times[times.len() * 9 / 10]
+    );
+}
+
+fn rgba_word(r: u32, g: u32, b: u32, a: u32) -> i32 {
+    (r | g << 8 | b << 16 | a << 24) as i32
+}
+
+/// The same, on the very streams a row's span writes (a-span-on-the-cpu-
+/// measure's harness, `SPAN_DUMP`): `SPAN_OPS=<that file>` and as above.
+#[test]
+#[ignore]
+fn a_rows_span_on_the_cpu_takes() {
+    let Ok(path) = std::env::var("SPAN_OPS") else {
+        println!("[span] no SPAN_OPS");
+        return;
+    };
+    let text = std::fs::read_to_string(path).expect("the dumped streams");
+    for line in text.lines() {
+        let words: Vec<i32> = line.split(' ').map(|word| word.parse().unwrap()).collect();
+        let (w, h, aw, ah) = (words[0] as u32, words[1] as u32, words[2] as u32, words[3] as u32);
+        let ops = &words[4..];
+        let held = vec![128u8; (aw.max(1) * ah.max(1)) as usize];
+        let atlas = Atlas {
+            bytes: &held,
+            width: aw,
+            height: ah,
+        };
+        let mut times: Vec<u128> = (0..210)
+            .map(|_| {
+                let clock = std::time::Instant::now();
+                std::hint::black_box(cpu::raster(w, h, 0, ops, atlas));
+                clock.elapsed().as_micros()
+            })
+            .skip(10)
+            .collect();
+        times.sort_unstable();
+        println!(
+            "[span] {w}×{h} · {} words · median {} µs · p90 {} µs",
+            ops.len(),
+            times[times.len() / 2],
+            times[times.len() * 9 / 10]
+        );
+    }
+}

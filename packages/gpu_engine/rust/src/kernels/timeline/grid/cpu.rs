@@ -46,91 +46,220 @@ const W_ONE: u32 = 65535;
 /// stored straight, red first — what the pass stores to an Rgba8Unorm tile.
 /// The stream is one the pass takes (`GridTile`'s checks): an op it does
 /// not know ends the stream here as there.
+///
+/// Op by op over the pixels each can reach, where the pass takes the
+/// stream pixel by pixel: every pixel is still laid its ops in the
+/// stream's order, and one past an op's reach is one it covers none of —
+/// so the same bytes, without walking the whole stream at every pixel.
 pub(crate) fn raster(width: u32, height: u32, background: u32, ops: &[i32], atlas: Atlas) -> Vec<u8> {
-    let mut bytes = Vec::with_capacity((width * height * 4) as usize);
-    for y in 0..height as i32 {
-        for x in 0..width as i32 {
-            bytes.extend_from_slice(&pixel_at(x, y, background, ops, atlas).to_le_bytes());
+    let (w, h) = (width as i32, height as i32);
+    let mut plane = vec![unpack8(background); (width * height) as usize];
+    let mut at = 0usize;
+    while at < ops.len() {
+        let Some((words, [x0, y0, x1, y1])) = reach_of(ops, at) else {
+            break;
+        };
+        at += words;
+        let (x0, x1) = (x0.max(0), x1.min(w));
+        if x0 >= x1 {
+            continue;
         }
+        let op = Op::at(ops, at - words);
+        let whole = op.wholly_covered();
+        for y in y0.max(0)..y1.min(h) {
+            let row = &mut plane[(y * w) as usize..((y + 1) * w) as usize];
+            // The row's run the box covers whole, laid as one — the rest
+            // pixel by pixel.
+            let run = whole.as_ref().and_then(|(inner, rgba, alpha)| Some((inner.on_row(y)?, rgba, alpha)));
+            let (from, to) = match run {
+                Some((columns, rgba, alpha)) => {
+                    let from = (*columns.start()).clamp(x0, x1);
+                    let to = (*columns.end() + 1).clamp(from, x1);
+                    let run = &mut row[from as usize..to as usize];
+                    if *alpha == W_ONE {
+                        let cs = unpack8(*rgba);
+                        run.fill([cs[0], cs[1], cs[2], W_ONE]);
+                    } else {
+                        for pixel in run {
+                            *pixel = laid(*pixel, *rgba, *alpha);
+                        }
+                    }
+                    (from, to)
+                }
+                _ => (x1, x1),
+            };
+            for x in (x0..from).chain(to..x1) {
+                let pixel = &mut row[x as usize];
+                *pixel = op.laid_over(*pixel, (x, y), atlas);
+            }
+        }
+    }
+    let mut bytes = Vec::with_capacity(plane.len() * 4);
+    for pixel in plane {
+        bytes.extend_from_slice(&pack8(pixel).to_le_bytes());
     }
     bytes
 }
 
-fn pixel_at(x: i32, y: i32, background: u32, ops: &[i32], atlas: Atlas) -> u32 {
-    let p = (x, y);
-    let mut pixel = unpack8(background);
-    let mut at = 0usize;
-    while at < ops.len() {
+/// The op at `at`'s length in words and the pixels it may cover — [x0, y0,
+/// x1, y1), a pixel wider each way than a q8 box's own for its half-pixel
+/// edge — or None for an op the pass does not know.
+fn reach_of(ops: &[i32], at: usize) -> Option<(usize, [i32; 4])> {
+    let boxed = |x: i32, y: i32, w: i32, h: i32| [x, y, x.saturating_add(w), y.saturating_add(h)];
+    let q8 = |x: i32, y: i32, w: i32, h: i32| {
+        let (x, y, w, h) = (i64::from(x), i64::from(y), i64::from(w), i64::from(h));
+        let pixel = |q: i64| q.div_euclid(256).clamp(i64::from(i32::MIN / 2), i64::from(i32::MAX / 2)) as i32;
+        [pixel(x) - 1, pixel(y) - 1, pixel(x + w) + 2, pixel(y + h) + 2]
+    };
+    let (o1, o2, o3, o4) = (ops[at + 1], ops[at + 2], ops[at + 3], ops[at + 4]);
+    match ops[at] {
+        FILL_RECT | HLINE => Some((6, boxed(o1, o2, o3, o4))),
+        VLINE => Some((6, boxed(o1, o2, o4, o3))),
+        GLYPH => Some((8, boxed(o1, o2, ops[at + 5], ops[at + 6]))),
+        RRECT_FILL => Some((8, q8(o1, o2, o3, o4))),
+        RRECT_RING => Some((10, q8(o1, o2, o3, o4))),
+        GRIP => Some((9, q8(o1, o2, o3, o4))),
+        _ => None,
+    }
+}
+
+/// An op as its pixels read it: what `grid.wgsl` works out of its words at
+/// every pixel, worked out once — a pixel reads the same numbers.
+enum Op<'a> {
+    Rect { at: (i32, i32, i32, i32), rgba: u32 },
+    Glyph { ops: &'a [i32], rgba: u32 },
+    Fill { field: Option<Field>, rgba: u32 },
+    Ring { outer: Option<Field>, hole: Option<Field>, rgba: u32 },
+    Grip { grip: Option<Grip>, rgba: u32 },
+}
+
+impl<'a> Op<'a> {
+    fn at(ops: &'a [i32], at: usize) -> Self {
+        let drawn = ops[at + 3] > 0 && ops[at + 4] > 0;
         match ops[at] {
-            FILL_RECT | HLINE => {
-                let rgba = ops[at + 5] as u32;
-                if inside(p, ops[at + 1], ops[at + 2], ops[at + 3], ops[at + 4]) {
-                    pixel = laid(pixel, rgba, (rgba >> 24) * 257);
+            FILL_RECT | HLINE => Op::Rect {
+                at: (ops[at + 1], ops[at + 2], ops[at + 3], ops[at + 4]),
+                rgba: ops[at + 5] as u32,
+            },
+            VLINE => Op::Rect {
+                at: (ops[at + 1], ops[at + 2], ops[at + 4], ops[at + 3]),
+                rgba: ops[at + 5] as u32,
+            },
+            GLYPH => Op::Glyph {
+                ops: &ops[at..at + 8],
+                rgba: ops[at + 7] as u32,
+            },
+            RRECT_FILL => Op::Fill {
+                field: drawn.then(|| field_at(ops, at)),
+                rgba: ops[at + 7] as u32,
+            },
+            RRECT_RING => {
+                let outer = drawn.then(|| field_at(ops, at));
+                let hole = outer
+                    .as_ref()
+                    .map(|outer| hole_of(outer, 2 * ops[at + 7], ops[at + 8]))
+                    .filter(|hole| hole.half.0 > 0 && hole.half.1 > 0);
+                Op::Ring {
+                    outer,
+                    hole,
+                    rgba: ops[at + 9] as u32,
                 }
-                at += 6;
             }
-            VLINE => {
-                let rgba = ops[at + 5] as u32;
-                if inside(p, ops[at + 1], ops[at + 2], ops[at + 4], ops[at + 3]) {
-                    pixel = laid(pixel, rgba, (rgba >> 24) * 257);
+            _ => Op::Grip {
+                grip: drawn.then(|| Grip::at(ops, at)),
+                rgba: ops[at + 8] as u32,
+            },
+        }
+    }
+
+    /// Where a rounded box covers the whole of every pixel, and its colour
+    /// and alpha there — what most of a block's paper is. A pixel centre
+    /// half a pixel in from both sides, and its widest corner farther in
+    /// from one of them, has `coverage` come to all of it whatever its
+    /// corner: past that corner's straight edge on the one axis by no more
+    /// than its radius less half a pixel, and inside on the other, its
+    /// distance outside is at most that and inside it is none — or, inside
+    /// both, it is inside by half a pixel less the radius. A cross: a band
+    /// the box's whole width less half a pixel, and one its whole height.
+    fn wholly_covered(&self) -> Option<(Inner, u32, u32)> {
+        let Op::Fill { field: Some(field), rgba } = self else {
+            return None;
+        };
+        let widest = field.radii.into_iter().max().unwrap_or(0);
+        // The pixels whose centre p·512 + 256 lies within `reach` of
+        // `centre` — none for a reach below nothing.
+        let band = |centre: i32, reach: i32| {
+            let first = (centre - reach - HALF + ONE - 1).div_euclid(ONE);
+            first..=(centre + reach - HALF).div_euclid(ONE)
+        };
+        let inner = Inner {
+            wide: band(field.centre.0, field.half.0 - HALF),
+            narrow: band(field.centre.0, field.half.0 - widest - HALF),
+            tall: band(field.centre.1, field.half.1 - HALF),
+            short: band(field.centre.1, field.half.1 - widest - HALF),
+        };
+        Some((inner, *rgba, covered(*rgba, ONE)))
+    }
+
+    /// `pixel` at `p` with this op laid over it — `grid.wgsl`'s case for it.
+    fn laid_over(&self, pixel: [u32; 4], p: (i32, i32), atlas: Atlas) -> [u32; 4] {
+        let (rgba, c) = match self {
+            Op::Rect { at: (x, y, w, h), rgba } => {
+                if inside(p, *x, *y, *w, *h) {
+                    return laid(pixel, *rgba, (rgba >> 24) * 257);
                 }
-                at += 6;
+                return pixel;
             }
-            GLYPH => {
-                let rgba = ops[at + 7] as u32;
-                let dest = (ops[at + 1], ops[at + 2]);
-                let source = (ops[at + 3] + p.0 - dest.0, ops[at + 4] + p.1 - dest.1);
-                if inside(p, dest.0, dest.1, ops[at + 5], ops[at + 6])
+            Op::Glyph { ops, rgba } => {
+                let dest = (ops[1], ops[2]);
+                let source = (ops[3] + p.0 - dest.0, ops[4] + p.1 - dest.1);
+                if inside(p, dest.0, dest.1, ops[5], ops[6])
                     && source.0 >= 0
                     && source.1 >= 0
                     && source.0 < atlas.width as i32
                     && source.1 < atlas.height as i32
                 {
                     let c = u32::from(atlas.bytes[(source.1 as u32 * atlas.width + source.0 as u32) as usize]);
-                    pixel = laid(pixel, rgba, mul((rgba >> 24) * 257, c * 257));
+                    return laid(pixel, *rgba, mul((rgba >> 24) * 257, c * 257));
                 }
-                at += 8;
+                return pixel;
             }
-            RRECT_FILL => {
-                let rgba = ops[at + 7] as u32;
-                if ops[at + 3] > 0 && ops[at + 4] > 0 {
-                    let c = coverage(&field_at(ops, at), p);
-                    if c > 0 {
-                        pixel = laid(pixel, rgba, covered(rgba, c));
-                    }
+            Op::Fill { field, rgba } => (*rgba, field.as_ref().map_or(0, |field| coverage(field, p))),
+            Op::Ring { outer, hole, rgba } => {
+                let mut c = outer.as_ref().map_or(0, |outer| coverage(outer, p));
+                if c > 0
+                    && let Some(hole) = hole
+                {
+                    c -= coverage(hole, p);
                 }
-                at += 8;
+                (*rgba, c)
             }
-            RRECT_RING => {
-                let rgba = ops[at + 9] as u32;
-                let line = 2 * ops[at + 7];
-                if ops[at + 3] > 0 && ops[at + 4] > 0 {
-                    let outer = field_at(ops, at);
-                    let mut c = coverage(&outer, p);
-                    let hole = hole_of(&outer, line, ops[at + 8]);
-                    if c > 0 && hole.half.0 > 0 && hole.half.1 > 0 {
-                        c -= coverage(&hole, p);
-                    }
-                    if c > 0 {
-                        pixel = laid(pixel, rgba, covered(rgba, c));
-                    }
-                }
-                at += 10;
-            }
-            GRIP => {
-                let rgba = ops[at + 8] as u32;
-                if ops[at + 3] > 0 && ops[at + 4] > 0 {
-                    let c = grip_coverage(ops, at, p);
-                    if c > 0 {
-                        pixel = laid(pixel, rgba, covered(rgba, c));
-                    }
-                }
-                at += 9;
-            }
-            _ => break,
+            Op::Grip { grip, rgba } => (*rgba, grip.as_ref().map_or(0, |grip| grip.coverage(p))),
+        };
+        if c > 0 { laid(pixel, rgba, covered(rgba, c)) } else { pixel }
+    }
+}
+
+/// The pixels a box covers whole ([`Op::wholly_covered`]): the `wide`
+/// columns on the `short` rows, the `narrow` ones on the rest of the
+/// `tall` ones.
+struct Inner {
+    wide: std::ops::RangeInclusive<i32>,
+    narrow: std::ops::RangeInclusive<i32>,
+    tall: std::ops::RangeInclusive<i32>,
+    short: std::ops::RangeInclusive<i32>,
+}
+
+impl Inner {
+    fn on_row(&self, y: i32) -> Option<&std::ops::RangeInclusive<i32>> {
+        if self.short.contains(&y) {
+            Some(&self.wide)
+        } else if self.tall.contains(&y) {
+            Some(&self.narrow)
+        } else {
+            None
         }
     }
-    pack8(pixel)
 }
 
 fn inside(p: (i32, i32), x: i32, y: i32, w: i32, h: i32) -> bool {
@@ -200,42 +329,64 @@ fn coverage(f: &Field, p: (i32, i32)) -> i32 {
     (HALF - (outside + within - radius)).clamp(0, ONE)
 }
 
-fn grip_coverage(ops: &[i32], at: usize, p: (i32, i32)) -> i32 {
-    let x = 2 * ops[at + 1];
-    let y = 2 * ops[at + 2];
-    let w = 2 * ops[at + 3];
-    let h = 2 * ops[at + 4];
-    let radius = 2 * ops[at + 5];
-    let bleed = 2 * ops[at + 6];
-    let corner = ops[at + 7];
-    let centre = (p.0 * ONE + HALF, p.1 * ONE + HALF);
-    let u = if corner & 10 != 0 { x + w - centre.0 } else { centre.0 - x };
-    let v = if corner & 12 != 0 { y + h - centre.1 } else { centre.1 - y };
-    if u < -HALF || v < -HALF || u > w + HALF || v > h + HALF {
-        return 0;
+/// A grip's words in q9, and its far side's length — the same at every
+/// pixel it reaches.
+struct Grip {
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+    radius: i32,
+    bleed: i32,
+    corner: i32,
+    side: i32,
+}
+
+impl Grip {
+    fn at(ops: &[i32], at: usize) -> Self {
+        let (w, h) = (2 * ops[at + 3], 2 * ops[at + 4]);
+        let longer = w.max(h) as u32;
+        let shift = (31 - longer.leading_zeros() as i32 - 14).max(0) as u32;
+        let (ws, hs) = (w as u32 >> shift, h as u32 >> shift);
+        Grip {
+            x: 2 * ops[at + 1],
+            y: 2 * ops[at + 2],
+            w,
+            h,
+            radius: 2 * ops[at + 5],
+            bleed: 2 * ops[at + 6],
+            corner: ops[at + 7],
+            side: (isqrt_round(ws * ws + hs * hs) << shift) as i32,
+        }
     }
-    let legs = (HALF + u.min(v)).clamp(0, ONE);
-    let longer = w.max(h) as u32;
-    let shift = (31 - longer.leading_zeros() as i32 - 14).max(0) as u32;
-    let (ws, hs) = (w as u32 >> shift, h as u32 >> shift);
-    let side = (isqrt_round(ws * ws + hs * hs) << shift) as i32;
-    let sum = i64::from(h) * i64::from(u) + i64::from(w) * i64::from(v - h);
-    let reach = i64::from(HALF * side);
-    let far = if sum >= reach {
-        0
-    } else if sum <= -reach {
-        ONE
-    } else {
-        (HALF - sum as i32 / side).clamp(0, ONE)
-    };
-    let past = ((radius - u).max(0), (radius - v).max(0));
-    let mut cut = ONE;
-    if past.0 > 0 && past.1 > 0 {
-        let square = (past.0 as u32 * past.0 as u32, past.1 as u32 * past.1 as u32);
-        let beyond = isqrt_round(square.0 + square.1) as i32 - (radius + bleed);
-        cut = (HALF - beyond).clamp(0, ONE);
+
+    fn coverage(&self, p: (i32, i32)) -> i32 {
+        let Grip { x, y, w, h, radius, bleed, corner, side } = *self;
+        let centre = (p.0 * ONE + HALF, p.1 * ONE + HALF);
+        let u = if corner & 10 != 0 { x + w - centre.0 } else { centre.0 - x };
+        let v = if corner & 12 != 0 { y + h - centre.1 } else { centre.1 - y };
+        if u < -HALF || v < -HALF || u > w + HALF || v > h + HALF {
+            return 0;
+        }
+        let legs = (HALF + u.min(v)).clamp(0, ONE);
+        let sum = i64::from(h) * i64::from(u) + i64::from(w) * i64::from(v - h);
+        let reach = i64::from(HALF * side);
+        let far = if sum >= reach {
+            0
+        } else if sum <= -reach {
+            ONE
+        } else {
+            (HALF - sum as i32 / side).clamp(0, ONE)
+        };
+        let past = ((radius - u).max(0), (radius - v).max(0));
+        let mut cut = ONE;
+        if past.0 > 0 && past.1 > 0 {
+            let square = (past.0 as u32 * past.0 as u32, past.1 as u32 * past.1 as u32);
+            let beyond = isqrt_round(square.0 + square.1) as i32 - (radius + bleed);
+            cut = (HALF - beyond).clamp(0, ONE);
+        }
+        legs.min(far.min(cut))
     }
-    legs.min(far.min(cut))
 }
 
 fn covered(rgba: u32, c: i32) -> u32 {
@@ -244,6 +395,10 @@ fn covered(rgba: u32, c: i32) -> u32 {
 
 /// `isqrt.wgsl`'s `isqrt_round`: round(√n), digit by digit.
 pub(crate) fn isqrt_round(n: u32) -> u32 {
+    // A pixel inside a box asks the root of none, most of them.
+    if n == 0 {
+        return 0;
+    }
     let mut rest = n;
     let mut root = 0u32;
     let mut bit = 1u32 << 30;
@@ -287,6 +442,16 @@ pub(crate) fn pack8(pixel: [u32; 4]) -> u32 {
 /// `rgba` at the 16-bit `alpha` over `under`.
 pub(crate) fn laid(under: [u32; 4], rgba: u32, alpha: u32) -> [u32; 4] {
     let cs = unpack8(rgba);
+    // What the sums come to at the two ends, taken as they come to it: all
+    // of the source is its own colour, none of it leaves what was under
+    // (and nothing under nothing). Most of a tile's pixels are laid by one
+    // or the other — a block's paper inside its edges.
+    if alpha == W_ONE {
+        return [cs[0], cs[1], cs[2], W_ONE];
+    }
+    if alpha == 0 {
+        return if under[3] == 0 { [0; 4] } else { under };
+    }
     let (a_s, a_d) = (alpha, under[3]);
     let a_o = a_s + mul(a_d, W_ONE - a_s);
     if a_o == 0 {
