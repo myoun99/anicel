@@ -171,6 +171,15 @@ void main() {
       paidOff: 'these are held so now — take them off the ledger',
     );
     expectEveryEntrySaysWhy(_notYetHeld);
+    expect(
+      [
+        for (final MapEntry(key: owner, value: body) in freed.entries)
+          if (body.contains('_Held<') && !body.contains('.letGo()')) owner,
+      ],
+      isEmpty,
+      reason: 'a holder its free does not let go of answers a freed one as '
+          'a live one — the free takes the pointer through `letGo`',
+    );
   });
 }
 
