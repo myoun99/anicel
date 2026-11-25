@@ -1760,6 +1760,13 @@ class _Room implements PictureRoom {
         wantedAt: pictures.wantedAt(demand()),
         laterThan: step,
       );
+
+  @override
+  void letGoPastTheWindow({
+    required int bytes,
+    required int step,
+    required int from,
+  }) {}
 }
 
 /// A store whose lays go on each when it is let through, by the order they
@@ -1835,9 +1842,3 @@ class _CountsReads extends BrushFrameStore {
     );
   }
 }
-  @override
-  void letGoPastTheWindow({
-    required int bytes,
-    required int step,
-    required int from,
-  }) {}

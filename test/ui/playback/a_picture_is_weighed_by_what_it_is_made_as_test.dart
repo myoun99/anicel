@@ -370,10 +370,11 @@ class _Asked implements PictureRoom {
     asked.add(bytes);
     return true;
   }
-}
+
   @override
   void letGoPastTheWindow({
     required int bytes,
     required int step,
     required int from,
   }) {}
+}
