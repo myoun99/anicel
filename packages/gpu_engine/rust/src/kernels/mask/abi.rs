@@ -15,7 +15,8 @@ use super::region::{Combine, Operand, RegionMask, Step};
 use super::runs::{MaskRuns, SelectionRuns};
 use super::within::MaskWithin;
 use super::{Finish, MaskBox, MaskPasses, Part};
-use crate::device::{Engine, hands_bytes, let_go, let_go_bytes, on_thread_of};
+use crate::device::{Engine, Sent, hands_bytes, let_go, let_go_bytes, on_thread_of};
+use crate::kernels::dab::abi::told_body;
 use crate::fail;
 use crate::kernels::composite::abi::MaskPlane;
 
@@ -310,6 +311,80 @@ pub unsafe extern "C" fn gpu_engine_selection_runs(
         unsafe { ends.write(runs.ends.len()) };
         hands_bytes(runs)
     })
+}
+
+/// [`gpu_engine_selection_runs`] with no wait for its caller: the runs
+/// folded, counted and read on the engine's thread, and `told` called with
+/// `number` from a thread of the engine's once they are read, `out` and
+/// `ends` written first — the runs ([`gpu_engine_selection_runs_read`]),
+/// their caller's to free, and how many ends they hold — or null and
+/// `told` false where it failed: a program that spells no selection, a
+/// box or a point past the reach.
+///
+/// 🚨WHY UNWAITED (card the-ui-isolate-still-waits-for-the-gpu-in-places
+/// W3 「선택 런」, 공통 2026-11-25): a selection's ants, its mask for a lift,
+/// a clip or a shape's fill each stood on the UI's thread for the GPU to
+/// fold and read its runs.
+///
+/// # Safety
+/// `masks` and `engine` are live, the masks compiled on `engine`, and
+/// let go of after `told` is called; `program` holds `program_length`
+/// words and `points` `points_length` while this runs; `out` and `ends`
+/// are live till `told` is called, and `told` is one any thread may call.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn gpu_engine_selection_runs_unwaited(
+    masks: *const SelectionMasks,
+    engine: *const Engine,
+    program: *const u32,
+    program_length: usize,
+    points: *const f64,
+    points_length: usize,
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+    out: *mut *mut SelectionRuns,
+    ends: *mut usize,
+    told: extern "C" fn(u64, bool),
+    number: u64,
+) {
+    // SAFETY: see the function's contract — copied before it returns.
+    let (engine, program, points) = unsafe {
+        (
+            &*engine,
+            std::slice::from_raw_parts(program, program_length).to_vec(),
+            std::slice::from_raw_parts(points, points_length).to_vec(),
+        )
+    };
+    let size = MaskBox { width, height };
+    let masked = Sent(masks);
+    let read = move |engine: &Engine, _: &[wgpu::Buffer], then: Box<dyn FnOnce(Option<SelectionRuns>) + Send>| {
+        // SAFETY: let go of after `told` is called (the function's
+        // contract).
+        let masks = unsafe { &*masked.taken() };
+        let folded = steps_of(&program, &points).and_then(|steps| masks.region.folded(engine, &steps, (x, y), size));
+        match folded {
+            Some(folded) => masks.runs.read_then(engine, &folded, size, then),
+            None => then(None),
+        }
+    };
+    let answer = move |_: &Engine, runs: Option<SelectionRuns>| {
+        let Some(runs) = runs else {
+            // SAFETY: live till `told` is called (the function's contract).
+            unsafe { *out = std::ptr::null_mut() };
+            return false;
+        };
+        // SAFETY: as above.
+        unsafe {
+            ends.write(runs.ends.len());
+            *out = hands_bytes(runs);
+        }
+        true
+    };
+    // SAFETY: what `read` holds is let go of on the engine's thread, after
+    // it; `out`, `ends` and `told` are the function's contract.
+    engine.posted(unsafe { told_body(engine, &[], (told, number), read, answer) });
 }
 
 /// Writes `runs`' rows' offsets — the box's height and one more — to

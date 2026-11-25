@@ -5311,12 +5311,92 @@ final class GpuSelectionMasks {
     if (runs == nullptr) {
       throw GpuRefused(_lastError());
     }
+    return _rowsOf(runs, height, count.value);
+  }, malloc);
+
+  /// [runs] with no wait for the GPU: folded, counted and read on the
+  /// engine's thread, and told once they are read
+  /// (rust/src/kernels/mask/abi.rs, `gpu_engine_selection_runs_unwaited`).
+  /// Fails as [GpuRefused] where the program spells no selection, or a box
+  /// or point lies past the reach. 🚨card
+  /// the-ui-isolate-still-waits-for-the-gpu-in-places W3 「선택 런」.
+  Future<List<Uint32List>> toldRuns({
+    required Uint32List program,
+    required Float64List points,
+    required int x,
+    required int y,
+    required int width,
+    required int height,
+  }) {
+    final told = Completer<List<Uint32List>>();
+    final out = malloc<Pointer<rust.SelectionRuns>>()..value = nullptr;
+    final ends = malloc<UintPtr>();
+    _toldRuns.handing(
+      (told: told, engine: _engine, out: out, ends: ends, height: height),
+      (number) => using((arena) {
+        final words = arena<Uint32>(_held(program.length))
+          ..asTypedList(program.length).setAll(0, program);
+        rust.selectionRunsUnwaited(
+          _masks,
+          _engine._engine,
+          words,
+          program.length,
+          _doubles(arena, points),
+          points.length,
+          x,
+          y,
+          width,
+          height,
+          out,
+          ends,
+          _toldRuns.told,
+          number,
+        );
+        return 1;
+      }, malloc),
+    );
+    return told.future;
+  }
+
+  /// The runs on their way ([toldRuns]), each told by its number once they
+  /// are read — or that they were refused —, what was read written to
+  /// [out] and [ends] first.
+  static final _toldRuns =
+      _Told<
+        ({
+          Completer<List<Uint32List>> told,
+          GpuEngine engine,
+          Pointer<Pointer<rust.SelectionRuns>> out,
+          Pointer<UintPtr> ends,
+          int height,
+        })
+      >((_, asked, ok) {
+        final (runs, count) = (asked.out.value, asked.ends.value);
+        malloc
+          ..free(asked.out)
+          ..free(asked.ends);
+        if (!ok) {
+          asked.told.completeError(
+            _toldRefused(asked.engine, 'a selection\'s runs failed'),
+          );
+          return;
+        }
+        asked.told.complete(_rowsOf(runs, asked.height, count));
+      });
+
+  /// The rows of [runs] over a box [height] rows high, holding [count]
+  /// ends — copied, and [runs] freed: what [runs] and [toldRuns] answer.
+  static List<Uint32List> _rowsOf(
+    Pointer<rust.SelectionRuns> runs,
+    int height,
+    int count,
+  ) => using((arena) {
     try {
       final offsets = arena<Uint32>(height + 1);
-      final ends = arena<Uint32>(_held(count.value));
+      final ends = arena<Uint32>(_held(count));
       rust.selectionRunsRead(runs, offsets, ends);
       final at = offsets.asTypedList(height + 1);
-      final all = Uint32List.fromList(ends.asTypedList(count.value));
+      final all = Uint32List.fromList(ends.asTypedList(count));
       return [
         for (var row = 0; row < height; row += 1)
           Uint32List.sublistView(all, at[row], at[row + 1]),

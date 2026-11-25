@@ -890,6 +890,41 @@ external Pointer<SelectionRuns> selectionRuns(
 );
 
 @Native<
+  Void Function(
+    Pointer<SelectionMasks>,
+    Pointer<Engine>,
+    Pointer<Uint32>,
+    Size,
+    Pointer<Double>,
+    Size,
+    Int32,
+    Int32,
+    Uint32,
+    Uint32,
+    Pointer<Pointer<SelectionRuns>>,
+    Pointer<UintPtr>,
+    Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
+    Uint64,
+  )
+>(symbol: 'gpu_engine_selection_runs_unwaited')
+external void selectionRunsUnwaited(
+  Pointer<SelectionMasks> masks,
+  Pointer<Engine> engine,
+  Pointer<Uint32> program,
+  int programLength,
+  Pointer<Double> points,
+  int pointsLength,
+  int x,
+  int y,
+  int width,
+  int height,
+  Pointer<Pointer<SelectionRuns>> out,
+  Pointer<UintPtr> ends,
+  Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
+  int number,
+);
+
+@Native<
   Void Function(Pointer<SelectionRuns>, Pointer<Uint32>, Pointer<Uint32>)
 >(symbol: 'gpu_engine_selection_runs_read')
 external void selectionRunsRead(
