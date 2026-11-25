@@ -1643,7 +1643,24 @@ final GpuEngine _engine;
   /// ([_Made.deep]), a rest copies all the same: what that one stands on is
   /// its to keep no longer then, and the chain is cut there — what is laid
   /// over it after stands on its bytes here.
-  static const int copyEvery = 8;
+  ///
+  /// ⚖️FOUR, WHERE THE CHAIN'S RECORDS COME TO WEIGH ITS COPY (브러시/렌더링
+  /// 2026-11-25 — Q4 gave the number to the one who measures: 「그 숫자는
+  /// 브러시가 재서 고릅니다」). 🔬Measured with no window, the test VM, the
+  /// main PC, beside two other runs: a dab weighs 294 bytes as a record
+  /// holds it (400,000 held: +112 MB); a 300-dab line over four tiles is an
+  /// 88 KB record, 0.34 of the four copies it stands for — the 1,428-dab
+  /// line of [StrokeLandsAgain]'s count, over twelve, 0.55. So a chain
+  /// whose tiles no undo step holds any more keeps, per level, a third to
+  /// a half of a copy in records, and reaches one copy's weight at two to
+  /// three levels; at four the rest copies, and what it keeps is a copy
+  /// and at most three records. Where an undo step still holds them, a
+  /// rest copies a quarter of what it copied before 2026-11-24 — the RAM,
+  /// reckoned from that 0.34, at 0.51 of what it was, 0.42 at eight, never
+  /// under 0.34. Making a lost chain again is as long as the chain: 6.6 to
+  /// 13.9 ms a level over 1 to 32 levels, three rounds, the spread between
+  /// rounds as wide as between depths — no bend there to pick by.
+  static const int copyEvery = 4;
 
   /// Whether [tile] still waits for the bytes asked of [slot], its own as
   /// they were asked ([copyHereABatch]): the engine still holds the only
