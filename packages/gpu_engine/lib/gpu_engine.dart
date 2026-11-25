@@ -2896,11 +2896,17 @@ typedef GpuLens = ({
 class GpuPlan implements _OfAnEngine {
   /// A plan of nothing, for an executor of [engine]'s to run: what it
   /// names is that engine's ([_OfAnEngine]).
-  GpuPlan(this._engine) : _plan = rust.planNew(_engine._engine);
+  GpuPlan(this._engine)
+    : _given = _Held(rust.planNew(_engine._engine), 'a plan');
 
   @override
   final GpuEngine _engine;
-  final Pointer<rust.Planned> _plan;
+
+  /// The engine's plan, for each ask of it; refused by name once it is
+  /// [free]d ([_Held]) — though the engine lets go of it only once the
+  /// weighs on their way have told ([_letGoOnceWeighed]).
+  Pointer<rust.Planned> get _plan => _given.ofIt;
+  final _Held<rust.Planned> _given;
 
   /// Adds the tile set of [columns] × [rows] canvas tiles whose top-left is
   /// column [x0], row [y0] — [tiles] row by row, null for one with nothing
@@ -3185,14 +3191,15 @@ class GpuPlan implements _OfAnEngine {
   /// meanwhile, it is let go of once that has come.
   Future<int> tilesMade(GpuPool pool, (int, int, int, int) extent) {
     final weighed = Completer<int>();
+    final plan = _plan;
     using(
       (arena) => rust.planWeigh(
-        _plan,
+        plan,
         _engine._engine,
         _engine._its(pool)._pool,
         _rect(arena, extent),
         _weighs.told,
-        _weighs.kept((weighed: weighed, plan: this)),
+        _weighs.kept((weighed: weighed, plan: this, of: plan)),
       ),
     );
     _weighing += 1;
@@ -3202,19 +3209,29 @@ class GpuPlan implements _OfAnEngine {
   /// The weighs on their way ([tilesMade]), and how the engine's thread
   /// tells this isolate one has been weighed: its plan reads the answer
   /// off itself ([_weighed]).
-  static final _weighs = _Told<({Completer<int> weighed, GpuPlan plan})>(
-    (_, asked, told) => asked.plan._weighed(asked.weighed, told: told),
-  );
+  static final _weighs =
+      _Told<
+        ({Completer<int> weighed, GpuPlan plan, Pointer<rust.Planned> of})
+      >(
+        (_, asked, told) =>
+            asked.plan._weighed(asked.weighed, asked.of, told: told),
+      );
 
   /// A weigh of this plan has run ([tilesMade]): [weighed] answered with
   /// the tiles it counted where it was [told] so, with a refusal where it
-  /// was not — and the plan let go of where it was [free]d meanwhile and
-  /// this was the last on its way.
-  void _weighed(Completer<int> weighed, {required bool told}) {
-    final tiles = rust.planWeighed(_plan);
+  /// was not — read off [of], the plan's pointer as it was weighed, which
+  /// is let go of where it was [free]d meanwhile and this was the last on
+  /// its way.
+  void _weighed(
+    Completer<int> weighed,
+    Pointer<rust.Planned> of, {
+    required bool told,
+  }) {
+    final tiles = rust.planWeighed(of);
     _weighing -= 1;
-    if (_freed && _weighing == 0) {
-      rust.planFree(_plan);
+    if (_letGoOnceWeighed case final freed? when _weighing == 0) {
+      rust.planFree(freed);
+      _letGoOnceWeighed = null;
     }
     if (told) {
       weighed.complete(tiles);
@@ -3228,8 +3245,13 @@ class GpuPlan implements _OfAnEngine {
   /// How many weighs of it are on their way ([tilesMade]).
   int _weighing = 0;
 
-  /// Whether it was [free]d while one was.
-  bool _freed = false;
+  /// The plan's pointer where it was [free]d while a weigh was on its way:
+  /// let go of by the last of them ([_weighed]). 🚨The one read of the
+  /// plan past its holder (card every-freed-handle-is-refused-by-name,
+  /// 보드/인프라 2026-11-26): a weigh handed over reads it on the engine's
+  /// thread till it tells, and its answer is read off it after — the
+  /// caller's asks are refused from the free on, the engine's let-go waits.
+  Pointer<rust.Planned>? _letGoOnceWeighed;
 
   /// Takes the plan's steps from step [first] on as the steps a blur map is
   /// drawn from — drawn alone over the blur's rectangle, as they show by
@@ -3395,10 +3417,11 @@ class GpuPlan implements _OfAnEngine {
   /// Lets go of the plan — once its weighs on their way have told, where
   /// any is ([tilesMade]): each reads its answer off the plan.
   void free() {
+    final plan = _given.letGo();
     if (_weighing == 0) {
-      rust.planFree(_plan);
+      rust.planFree(plan);
     } else {
-      _freed = true;
+      _letGoOnceWeighed = plan;
     }
   }
 }
@@ -3556,7 +3579,8 @@ class GpuMask implements _OfAnEngine, Finalizable {
     return mask;
   }
 
-  GpuMask._(this._engine, this._mask, this._length);
+  GpuMask._(this._engine, Pointer<rust.MaskPlane> mask, this._length)
+    : _given = _Held(mask, 'a mask');
 
   static final NativeFinalizer _freed = NativeFinalizer(
     Native.addressOf<NativeFunction<Void Function(Pointer<rust.MaskPlane>)>>(
@@ -3570,7 +3594,12 @@ class GpuMask implements _OfAnEngine, Finalizable {
 
   @override
   final GpuEngine _engine;
-  final Pointer<rust.MaskPlane> _mask;
+
+  /// The engine's mask, for each ask of it — here, and of a plan or a
+  /// landing that names it —; refused by name once it is [free]d
+  /// ([_Held]).
+  Pointer<rust.MaskPlane> get _mask => _given.ofIt;
+  final _Held<rust.MaskPlane> _given;
 
   /// Its pixels: a byte each over its box.
   final int _length;
@@ -3586,10 +3615,13 @@ class GpuMask implements _OfAnEngine, Finalizable {
     return Uint8List.fromList(bytes.asTypedList(_length));
   });
 
-  /// Frees the mask now; a plan that names it keeps its own hold.
+  /// Frees the mask now; a plan that names it keeps its own hold. Its
+  /// finalizer goes with the let-go: a second free is refused before it
+  /// is detached again.
   void free() {
+    final mask = _given.letGo();
     _freed.detach(this);
-    rust.maskFree(_mask);
+    rust.maskFree(mask);
   }
 }
 
@@ -6114,11 +6146,21 @@ class GpuGridBatch {
   static Pointer<rust.Wave> _wave(Pointer<rust.Engine> on) =>
       rust.waveNew(on);
 
-  GpuGridBatch._(this._engine, this._tiles, this._sounds);
+  GpuGridBatch._(
+    this._engine,
+    Pointer<rust.Grid> tiles,
+    Pointer<rust.Wave> sounds,
+  ) : _givenTiles = _Held(tiles, 'a grid batch'),
+      _givenSounds = _Held(sounds, 'a grid batch');
 
   final GpuEngine _engine;
-  final Pointer<rust.Grid> _tiles;
-  final Pointer<rust.Wave> _sounds;
+
+  /// The engine's two passes, the tiles' and the sounds', each freed: one
+  /// holder each, refused by name once the batch is [free]d ([_Held]).
+  Pointer<rust.Grid> get _tiles => _givenTiles.ofIt;
+  final _Held<rust.Grid> _givenTiles;
+  Pointer<rust.Wave> get _sounds => _givenSounds.ofIt;
+  final _Held<rust.Wave> _givenSounds;
   final _shelves = GpuGridShelves();
 
   /// The longest side of a picture the device makes.
@@ -6233,7 +6275,7 @@ class GpuGridBatch {
           rust.gridPicturesNew(_engine._engine, sizes, pending.length, made),
         );
         for (final (index, picture) in pending.indexed) {
-          _engine._its(picture)._made = made[index];
+          _engine._its(picture)._given = _Held(made[index], 'a grid picture');
         }
         final boxes = arena<Uint32>(_held(4 * puts.length));
         final length = puts.fold(
@@ -6331,8 +6373,8 @@ class GpuGridBatch {
   }
 
   void free() {
-    rust.gridFree(_tiles);
-    rust.waveFree(_sounds);
+    rust.gridFree(_givenTiles.letGo());
+    rust.waveFree(_givenSounds.letGo());
   }
 }
 
@@ -6346,8 +6388,10 @@ class GpuGridPicture implements _OfAnEngine {
   final int width;
   final int height;
 
-  /// Its picture on the engine, once its batch has made it.
-  Pointer<rust.GridPicture>? _made;
+  /// Its picture on the engine: none till its batch makes it, there put
+  /// in a holder of its own — refused by name once it is [free]d, made or
+  /// not ([_Held]).
+  _Held<rust.GridPicture> _given = _Held(nullptr, 'a grid picture');
 
   @override
   GpuEngine get _engine => _batch._engine;
@@ -6355,10 +6399,14 @@ class GpuGridPicture implements _OfAnEngine {
   /// Its picture on the engine: made by flushing its batch where it is not
   /// yet. ⛔No pass is handed a picture its batch holds unmade.
   Pointer<rust.GridPicture> get _picture {
-    if (_made == null) {
+    if (_given.ofIt == nullptr) {
       _batch.flush();
     }
-    return _made ?? (throw GpuRefused('a grid tile its batch did not make'));
+    final made = _given.ofIt;
+    if (made == nullptr) {
+      throw GpuRefused('a grid tile its batch did not make');
+    }
+    return made;
   }
 
   /// Its pixels once the GPU is done — straight RGBA8, row by row.
@@ -6373,11 +6421,11 @@ class GpuGridPicture implements _OfAnEngine {
   });
 
   void free() {
+    final made = _given.letGo();
     _batch._drop(this);
-    if (_made case final made?) {
+    if (made != nullptr) {
       rust.gridPictureFree(made);
     }
-    _made = null;
   }
 }
 
