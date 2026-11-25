@@ -858,3 +858,15 @@ fn a_picture_made_under_a_variant_is_its_own_and_none_is_as_ever() {
     assert_eq!(again.bytes(), 0, "none again: none's tiles held");
     assert!(kept_bytes(&again) == whole, "and its picture none's");
 }
+
+/// ⛔The words themselves, never a hash of them alone (`MadeOf`, hashed
+/// once as it is told): two tellings their hash takes for one are two,
+/// and a picture's books keep the one apart from the other.
+#[test]
+fn two_tellings_their_hash_takes_for_one_are_two() {
+    let told = |word: u32| MadeOf { hash: 7, words: std::sync::Arc::from([word].as_slice()) };
+    let (one, other) = (told(1), told(2));
+    assert_ne!(one, other);
+    let books: std::collections::HashMap<MadeOf, u8> = [(one.clone(), 1)].into();
+    assert_eq!((books.get(&one), books.get(&other)), (Some(&1), None));
+}

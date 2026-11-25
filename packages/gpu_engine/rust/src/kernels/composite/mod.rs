@@ -91,6 +91,7 @@ mod spares_tests;
 #[cfg(test)]
 pub(crate) mod tests;
 
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::Range;
 use std::panic::Location;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -616,8 +617,45 @@ pub(crate) struct Plan<'a> {
 ///
 /// ⛔The words themselves, never a hash of them alone: two tellings taken
 /// for one by chance would show one picture's pixels in another.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct MadeOf(Arc<[u32]>);
+///
+/// 🚨HASHED ONCE, AS IT IS TOLD (card
+/// a-warm-picture-composites-six-times-slower-on-the-galaxy-tab,
+/// 2026-11-26): the pictures' books look a telling up three or four times
+/// a tile of a picture — whether one is kept, held, and as each is told
+/// (`pool::Pictures`'s `keeps`, `held_as`, `kept_as`) —, and the map
+/// hashed its words each time, and every key's again as it grew: 26 to 38
+/// words a row laid on the tile ([`TOLD_A_ROW`]), seven rows a tile of
+/// CSM 14 cut 346. 🔬Main PC, a picture of it: those three 0.31, 0.32 and
+/// 1.55 ms of the engine's thread, beside 1.7 ms for telling its tiles.
+/// The map hashes the hash taken here over them; two tellings it takes
+/// for one are told apart by their words still.
+#[derive(Clone, Debug)]
+pub(crate) struct MadeOf {
+    hash: u64,
+    words: Arc<[u32]>,
+}
+
+impl MadeOf {
+    fn of(words: Vec<u32>) -> Self {
+        let mut hasher = DefaultHasher::new();
+        words.hash(&mut hasher);
+        Self { hash: hasher.finish(), words: words.into() }
+    }
+}
+
+impl PartialEq for MadeOf {
+    fn eq(&self, other: &Self) -> bool {
+        self.hash == other.hash && self.words == other.words
+    }
+}
+
+impl Eq for MadeOf {}
+
+impl Hash for MadeOf {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        state.write_u64(self.hash);
+    }
+}
 
 /// The word each step of a telling opens with ([`Telling::step`]) — a
 /// step's words are as many as its own say, so no two tellings read alike.
@@ -641,6 +679,9 @@ struct Telling<'a> {
     stamps: &'a Stamps,
     tile: (i32, i32),
     words: Vec<u32>,
+    /// The stored tiles the row told last reads ([`Self::read`]): one
+    /// buffer for every row of the tile, not one a row.
+    read: Vec<u32>,
     posed: bool,
 }
 
@@ -667,10 +708,10 @@ impl Telling<'_> {
     fn step(&mut self, plan: &Plan, step: &Step) -> Option<()> {
         match *step {
             Step::Row { set, keys, chain: None, map, matrix, opacity, mode, masked: false } => {
-                let read = self.read(plan.sets.get(set)?, map)?;
+                self.read(plan.sets.get(set)?, map)?;
                 // A row that reads no stored tile here is laid nowhere on
                 // the tile ([`Plan::lays_on`]; composite.wgsl's `rowed`).
-                if read.is_empty() {
+                if self.read.is_empty() {
                     return Some(());
                 }
                 self.posed = true;
@@ -678,8 +719,8 @@ impl Telling<'_> {
                 self.words.extend(map.words());
                 self.matrix(plan, matrix)?;
                 self.keys(plan, keys)?;
-                self.words.push((read.len() / READ_WORDS) as u32);
-                self.words.extend(read);
+                self.words.push((self.read.len() / READ_WORDS) as u32);
+                self.words.extend_from_slice(&self.read);
             }
             Step::Solid { colour, rect } => {
                 if meets(self.tile, rect) {
@@ -751,16 +792,17 @@ impl Telling<'_> {
     /// [`READ_WORDS`] each: its place in the row and its stamp. None where
     /// the pose bounds no rectangle — a homography's row reads every tile
     /// of its set ([`ResampleMap::reads`]), a telling of thousands of
-    /// stamps a tile — or a tile it reads has no stamp.
-    fn read(&self, set: &TileSet, map: ResampleMap) -> Option<Vec<u32>> {
+    /// stamps a tile — or a tile it reads has no stamp. Read into
+    /// [`Self::read`]'s buffer, what the row before it read let go.
+    fn read(&mut self, set: &TileSet, map: ResampleMap) -> Option<()> {
         let ((x, y), side) = (self.corner(), i64::from(TILE));
         map.reads(x, y, x + side, y + side)?;
-        let mut words = Vec::new();
+        self.read.clear();
         for ((column, row), at) in set.read_for(map, self.tile) {
             let stamp = self.stamps.of(at)?;
-            words.extend([column as u32, row as u32, stamp as u32, (stamp >> 32) as u32]);
+            self.read.extend([column as u32, row as u32, stamp as u32, (stamp >> 32) as u32]);
         }
-        Some(words)
+        Some(())
     }
 
     /// Colour matrix `matrix` of `plan` told, or that a step runs none.
@@ -796,7 +838,7 @@ impl Telling<'_> {
             true => self.words.extend([TOLD_HERE, self.tile.0 as u32, self.tile.1 as u32]),
             false => self.words.push(TOLD_ANYWHERE),
         }
-        MadeOf(self.words.into())
+        MadeOf::of(self.words)
     }
 }
 
@@ -804,6 +846,13 @@ impl Telling<'_> {
 /// ([`Telling::read`]): its column and row in the row's grid, and its
 /// stamp's two.
 const READ_WORDS: usize = 4;
+
+/// The words a row is told by ([`Telling::step`]) where it reads four
+/// stored tiles — the most a row moved by part of a tile reads —, keyed
+/// and coloured by none: its opening, opacity and mode, its pose, the
+/// words that say no matrix and no keys, and the count of what it reads.
+/// The room a telling starts with for each step of its plan.
+const TOLD_A_ROW: usize = 6 + ResampleMap::WORDS + 4 * READ_WORDS;
 
 impl Plan<'_> {
     /// Whether the plan may lay anything on the output tile at `tile`: a
@@ -844,8 +893,9 @@ impl Plan<'_> {
     pub(crate) fn made_of(&self, tile: (i32, i32), extent: [i32; 4]) -> Option<MadeOf> {
         let stamps = self.stamps?;
         let pool = stamps.pool();
-        let words = vec![pool as u32, (pool >> 32) as u32, self.variant];
-        let mut telling = Telling { stamps, tile, words, posed: false };
+        let mut words = Vec::with_capacity(TOLD_A_ROW * (self.steps.len() + 1));
+        words.extend([pool as u32, (pool >> 32) as u32, self.variant]);
+        let mut telling = Telling { stamps, tile, words, read: Vec::new(), posed: false };
         let inside = telling.on_tile(extent);
         telling.words.extend(inside);
         // The closes are asked for only where a chain of the plan is held:
