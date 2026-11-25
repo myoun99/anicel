@@ -1296,4 +1296,50 @@ class FramePictures implements PlaybackPictures {
     }
     return soonest;
   }
+
+  /// THE WINDOW [room] HOLDS of [demand]: its steps from the playhead on, in
+  /// its one order, as far as their pictures fit — each picture once, a
+  /// held one by what it keeps, one still to come by [toComeWeighs] (none
+  /// before [madeFrom], where the walk starts: those it never makes), one a
+  /// screen holds by nothing, its bytes off the room as the line counts
+  /// them. Answers the soonest step of each picture in it and the last step
+  /// that fits — or null where every step fits: the whole demand is in the
+  /// room, and nothing is past it.
+  ///
+  /// ⛔Walked only as far as the room: a film that plays is every frame of
+  /// it, and the window is what a line holds.
+  ({Map<FramePictureKey, int> steps, int last})? windowOf(
+    FrameDemand demand, {
+    required int room,
+    required int toComeWeighs,
+    int madeFrom = 0,
+  }) {
+    var left =
+        room - store.pinnedBytes - (store.estimatedBytes - store.madeBytes);
+    final steps = <FramePictureKey, int>{};
+    for (var step = 0; step < demand.length; step += 1) {
+      final keys = {
+        for (final picture
+            in demand.picturesAt(step) ?? const <DemandedPicture>[])
+          keyOf(picture),
+      }.where((key) => !steps.containsKey(key)).toList();
+      var weighs = 0;
+      for (final key in keys) {
+        weighs += store.isPinned(key)
+            ? 0
+            : store.bytesOf(key) ??
+                  (step >= madeFrom && _stateAt(key) == PictureState.toCome
+                      ? toComeWeighs
+                      : 0);
+      }
+      if (weighs > left) {
+        return (steps: steps, last: step - 1);
+      }
+      left -= weighs;
+      for (final key in keys) {
+        steps[key] = step;
+      }
+    }
+    return null;
+  }
 }

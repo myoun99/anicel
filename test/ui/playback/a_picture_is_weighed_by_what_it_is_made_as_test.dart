@@ -371,3 +371,9 @@ class _Asked implements PictureRoom {
     return true;
   }
 }
+  @override
+  void letGoPastTheWindow({
+    required int bytes,
+    required int step,
+    required int from,
+  }) {}

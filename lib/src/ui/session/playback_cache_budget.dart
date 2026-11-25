@@ -176,6 +176,33 @@ class PlaybackCacheBudget implements PictureRoom, HeldNodesLine {
         wantedAt: _run.pictures.wantedAt(_run.demand),
       );
 
+  @override
+  void letGoPastTheWindow({
+    required int bytes,
+    required int step,
+    required int from,
+  }) {
+    final demand = _run.demand;
+    if (demand == null) {
+      return;
+    }
+    final window = _run.pictures.windowOf(
+      demand,
+      room: this.bytes,
+      toComeWeighs: bytes,
+      madeFrom: from,
+    );
+    // A window short of the walk's own step is a line already overrun —
+    // what [makeRoomFor] answers, letting go of what it must and no more.
+    if (window == null || window.last < step) {
+      return;
+    }
+    _playbackCacheBudgetEnforcer.letGoPast(
+      steps: window.steps,
+      last: window.last,
+    );
+  }
+
   /// The OS memory warning, the playback caches' share: the enforcer
   /// lowers its cap, and the trim runs against the lowered cap at once —
   /// the frame's nodes held let go of first, as they only make a stroke's

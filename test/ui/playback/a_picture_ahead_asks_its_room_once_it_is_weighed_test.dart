@@ -228,3 +228,9 @@ void main() {
     );
   });
 }
+  @override
+  void letGoPastTheWindow({
+    required int bytes,
+    required int step,
+    required int from,
+  }) {}
