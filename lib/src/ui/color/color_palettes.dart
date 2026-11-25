@@ -457,21 +457,25 @@ class _PlaceState extends State<_Place> {
     }
     final at = widget.at;
     final color = widget.color;
-    // ⚠️The carry sits INSIDE the claim, and the order is the point: the
-    // deeper recogniser is offered the first move first, and both take
-    // the pointer on it — a claim outside wins it and the carry never
-    // starts; inside, the carry wins it and the claim still fires from
-    // the raw lift ([ControlPressClaim]).
-    final claimed = ControlPressClaim(
+    // ⚠️The carry sits INSIDE the claim — the plate's — and the order is
+    // the point: the deeper recogniser is offered the first move first,
+    // and both take the pointer on it — a claim outside wins it and the
+    // carry never starts; inside, the carry wins it and the claim still
+    // fires from the raw lift ([ControlPressClaim]).
+    //
+    // 🚨A CLEAR PLATE, as a colour swatch is: its hover fills its shape
+    // under the circle, on the sheet the panel stands on — and the dock
+    // keeps its image (card an-ink-well-repaints-its-material-for-a-hover-
+    // it-lays-no-ink-for, 2026-11-25). ↩️An [InkWell], whose highlight had
+    // the panel's [Material] paint again: a pointer onto each place took
+    // the dock's image again.
+    final claimed = RailPlateButton(
+      tooltip: '',
       onPressed: _press,
-      child: InkWell(
-        mouseCursor: AppCursors.press,
-        customBorder: const CircleBorder(),
-        onTap: silentPress(_press),
-        child: at == null || color == null
-            ? circle
-            : _carrying(circle, color, at),
-      ),
+      shape: AppShapes.container(widget.extent / 2),
+      child: at == null || color == null
+          ? circle
+          : _carrying(circle, color, at),
     );
     if (at == null) {
       return claimed;

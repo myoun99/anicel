@@ -93,9 +93,6 @@ const _clippedOnPurpose = <String, String>{
       'the tab\'s picture — its group\'s first brush, a stroke preview — '
       'reaches into its corners; its hover is its face\'s fill since Q12 '
       '(a-live-dock-frame-costs-a-whole-draw)',
-  'lib/src/ui/widgets/color_swatch_button.dart #1':
-      'a CIRCLE (`CircleBorder`), not a superellipse — its hover ink on the '
-      'material\'s clip, and a circle\'s clip was not probed',
 };
 
 final _cornerClip = RegExp(

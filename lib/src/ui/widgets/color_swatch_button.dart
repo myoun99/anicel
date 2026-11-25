@@ -1,4 +1,3 @@
-import 'app_tooltip.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -12,6 +11,7 @@ import '../theme/app_theme.dart';
 import 'anchored_popup.dart';
 import 'field_slider.dart';
 import 'pill_strip.dart' show TogglePill;
+import 'rail_glyph_button.dart' show RailPlateButton;
 import '../repaint_props.dart';
 
 /// The ONE color-picking control (R28 #9): a round swatch that opens the
@@ -105,42 +105,32 @@ class ColorSwatchButton extends StatelessWidget {
   final Widget? hostRow;
   static const double _diameter = 18;
 
+  /// 🚨A CLEAR PLATE, as a list's door is ([PanelFlyoutTrigger]): its
+  /// hover fills its shape under the swatch, laid on the sheet where one is
+  /// ([LiveSheet]) — and the region it stands in keeps its image (card
+  /// an-ink-well-repaints-its-material-for-a-hover-it-lays-no-ink-for,
+  /// 2026-11-25). ↩️A [Material] and an [InkWell], whose highlight had the
+  /// Material paint again: a pointer onto the canvas pill's paper,
+  /// pasteboard or backdrop swatch took the pill's image again, one each.
+  /// The press is the plate's: its own, scroll included, as a claim's is.
   @override
-  Widget build(BuildContext context) {
-    final swatch = Builder(
-      // 🚨A swatch is a control: a press that lands here is its own,
-      // scroll included ([ControlPressClaim]).
-      builder: (anchorContext) => Material(
-        color: Colors.transparent,
-        shape: const CircleBorder(),
-        clipBehavior: Clip.antiAlias,
-        child: ControlPressClaim(
-          onPressed: () => _open(anchorContext),
-          child: InkWell(
-            mouseCursor: AppCursors.press,
-            key: ValueKey<String>(keyValue),
-            customBorder: const CircleBorder(),
-            onTap: silentPress(() => _open(anchorContext)),
-            child: SizedBox(
-              width: _diameter,
-              height: _diameter,
-              child: CustomPaint(
-                painter: _SwatchPainter(
-                  color: none ? null : color,
-                  mixed: mixed,
-                ),
-              ),
-            ),
-          ),
+  Widget build(BuildContext context) => Builder(
+    builder: (anchorContext) => RailPlateButton(
+      key: ValueKey<String>(keyValue),
+      tooltip: tooltip ?? '',
+      onPressed: () => _open(anchorContext),
+      // The app's superellipse, round as the swatch (no circular corner —
+      // `app_shapes_coverage_test`).
+      shape: AppShapes.container(_diameter / 2),
+      child: SizedBox(
+        width: _diameter,
+        height: _diameter,
+        child: CustomPaint(
+          painter: _SwatchPainter(color: none ? null : color, mixed: mixed),
         ),
       ),
-    );
-    final message = tooltip;
-    if (message == null) {
-      return swatch;
-    }
-    return AppTooltip(message: message, child: swatch);
-  }
+    ),
+  );
 
   void _open(BuildContext anchorContext) => unawaited(
     showColorPickerPopup(

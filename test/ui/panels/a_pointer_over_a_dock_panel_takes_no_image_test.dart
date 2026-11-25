@@ -17,9 +17,9 @@ import '../../helpers/rail_group_button.dart';
 /// (2026-11-25), on the real workspace: a dock's panel stands on a sheet
 /// that paints the dock's ground (`EditorPanelTabs`, `LiveSheet.ground`),
 /// and its clear plates lay their hover on it — so a pointer going onto
-/// each onion skin number and each size preset leaves the dock drawn
-/// from its image. ↩️Each was an InkWell, whose highlight had a Material
-/// paint again: the dock's image taken again at every one.
+/// each onion skin number, size preset and palette place leaves the dock
+/// drawn from its image. ↩️Each was an InkWell, whose highlight had a
+/// Material paint again: the dock's image taken again at every one.
 const _capture = ValueKey<String>('dock-panel-capture');
 const _size = Size(1600, 1000);
 const _away = Offset(800, 500);
@@ -208,6 +208,17 @@ void main() {
     );
     expect(numbers, hasLength(16), reason: 'the numbers are there');
     await passOver(tester, mouse, numbers);
+  });
+
+  testWidgets('🎯a pointer going onto each palette place leaves its dock '
+      'drawn from its image, and takes none again', (tester) async {
+    final mouse = await pumpPage(tester, palette: true);
+    final palette = plates(
+      tester,
+      (key) => key.startsWith('palette-') && key.contains('-slot-'),
+    );
+    expect(palette.length, greaterThan(15), reason: 'the places are there');
+    await passOver(tester, mouse, palette);
   });
 
   testWidgets('an onion skin number lights where it stands', (tester) async {
