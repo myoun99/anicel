@@ -285,6 +285,78 @@ void main() {
       expect(made, whole);
     });
 
+    test('the tiles it does not draw again are what the last made',
+        () async {
+      final (:runner, :effect) = wearing('blur', blur, [3], 'blur');
+      final last = celOf(first);
+      await aRowLaidOnTheEngine(composite, letters, last, [effect]);
+
+      // Far from the tile laid (0, 0): the blur does not reach it.
+      final written = {...first, TileCoord(x: 2, y: 1): tileOf(40)};
+      final made = await aRowLaidOnTheEngine(
+        composite,
+        letters,
+        celOf(written),
+        [effect],
+      );
+
+      expect(
+        runner.made.last,
+        isNot(contains(TileCoord(x: 0, y: 0))),
+        reason: '⛔premise: the tile laid is not drawn again',
+      );
+      expect(last.tiles, first, reason: '⛔premise: the last is held');
+      final (runner: _, effect: anew) = wearing('blur', blur, [3], 'anew');
+      final whole = await aRowLaidOnTheEngine(
+        composite,
+        letters,
+        celOf(written),
+        [anew],
+      );
+      expect(made, whole);
+    });
+
+    test('as far round the tiles the write changed as the effects before '
+        'it paint past them', () async {
+      final blurred = ResolvedLayerEffect(
+        kind: EffectKind.blur,
+        values: [
+          for (final spec in EffectKind.blur.parameters)
+            switch (spec.id) {
+              'blurriness' => 6,
+              'blurDimensions' => 0,
+              _ => spec.defaultValue,
+            },
+        ],
+      );
+      final (:runner, :effect) = wearing('invert', invert, [], 'invert');
+      final last = celOf(first);
+      await aRowLaidOnTheEngine(composite, letters, last, [blurred, effect]);
+
+      final written = {...first, TileCoord(x: 1, y: 0): tileOf(40)};
+      final made = await aRowLaidOnTheEngine(
+        composite,
+        letters,
+        celOf(written),
+        [blurred, effect],
+      );
+
+      expect(
+        runner.told.last,
+        (changed: (firstX: 0, lastX: 2, firstY: -1, lastY: 1), far: 0),
+        reason: 'a tile round the one written: the blur paints past it',
+      );
+      expect(last.tiles, first, reason: '⛔premise: the last is held');
+      final (runner: _, effect: anew) = wearing('invert', invert, [], 'anew');
+      final whole = await aRowLaidOnTheEngine(
+        composite,
+        letters,
+        celOf(written),
+        [blurred, anew],
+      );
+      expect(made, whole);
+    });
+
     test('a write that changes no tile takes what the last made: its '
         'plug-in is not run', () async {
       final (:runner, :effect) = wearing('invert', invert, [], 'invert');

@@ -145,22 +145,46 @@ final class FxPluginStages implements PluginSteps {
     }
   }
 
+  /// [step] as it is kept on [from]'s source ([_keptSteps]) — made there
+  /// for the pen's frame, found alone for another —, where the pen's frame
+  /// wears it, and the run it is run since ([_sinceTheLast]): none where
+  /// the plan cannot say what its input is made of.
+  static ({_KeptStep? kept, _WornOver? over, _RunSince? since}) _keptFor(
+    _StepAsked step,
+    PluginStepSource? from, {
+    required bool ofThePensFrame,
+  }) {
+    if (from == null) {
+      return (kept: null, over: null, since: null);
+    }
+    final signature = (step: step, before: from.before);
+    if (!ofThePensFrame) {
+      final kept = _keptSteps.keptUnder(from.source, signature);
+      return (kept: kept, over: null, since: null);
+    }
+    final kept = _keptSteps.resolve(from.source, signature, _KeptStep.new);
+    final worn = step.effect.worn;
+    if (worn == null) {
+      return (kept: kept, over: null, since: null);
+    }
+    final over = (worn: worn, source: from.source);
+    final since = _sinceTheLast(over, from, signature, kept);
+    return (kept: kept, over: over, since: since);
+  }
+
   /// What [kept] — not run yet, the pen's frame's step [over] its source,
   /// [from] — is run since: the step kept on the last source at its place
   /// under [signature], where that one made a picture; none where there is
   /// no such step, or the two sources hold the very same tiles — [kept]
   /// then takes what that one made.
   static _RunSince? _sinceTheLast(
-    _WornOver? over,
+    _WornOver over,
     PluginStepSource from,
     _KeptAs signature,
     _KeptStep kept,
   ) {
-    final last = switch (over) {
-      null => null,
-      (:final worn, source: _) => _lastOfThePensFrame[worn]?.target,
-    };
-    if (kept.ran || last == null || identical(last, from.source)) {
+    final last = _lastOfThePensFrame[over.worn]?.target;
+    if (kept.ran || last == null) {
       return null;
     }
     final before = _keptSteps.keptUnder(last, signature);
@@ -185,7 +209,7 @@ final class FxPluginStages implements PluginSteps {
   /// [source]'s tiles on the canvas's grid — a row's surface's, or what
   /// the plug-in before made —, none for another.
   static FxPluginTiles? _tilesOf(Object source) => switch (source) {
-    BitmapSurface(:final tiles) => tiles,
+    final BitmapSurface surface => surface.tiles,
     final FxPluginTiles tiles => tiles,
     _ => null,
   };
@@ -368,33 +392,11 @@ final class FxPluginStages implements PluginSteps {
       height: height,
       paper: paper,
     );
-    final kept = switch (from) {
-      null => null,
-      (:final source, :final before, reach: _) when ofThePensFrame =>
-        _keptSteps.resolve(source, (
-          step: step,
-          before: before,
-        ), _KeptStep.new),
-      (:final source, :final before, reach: _) => _keptSteps.keptUnder(
-        source,
-        (step: step, before: before),
-      ),
-    };
-    final over = switch ((from, effect.worn)) {
-      ((:final source, before: _, reach: _)?, final worn?)
-          when ofThePensFrame =>
-        (worn: worn, source: source),
-      _ => null,
-    };
-    final since = switch ((from, kept)) {
-      (final from?, final kept?) when over != null => _sinceTheLast(
-        over,
-        from,
-        (step: step, before: from.before),
-        kept,
-      ),
-      _ => null,
-    };
+    final (:kept, :over, :since) = _keptFor(
+      step,
+      from,
+      ofThePensFrame: ofThePensFrame,
+    );
     final asked = _Stage(
       step,
       input,
