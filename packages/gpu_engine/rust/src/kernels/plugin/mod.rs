@@ -75,6 +75,14 @@ pub(crate) struct Since {
     pub(crate) far: u32,
 }
 
+/// What a run over a chain's tiles runs over ([`Plugin::render_tiled_then`]),
+/// handed as often as the run asks — again where a run since another
+/// asked farther than was laid: its frame, the input's tiles and each
+/// row's, at the frame's input place.
+pub(crate) trait Over: Send + 'static {
+    fn over<T>(&self, run: impl FnOnce(&Frame<'_>, Tiled, &[Tiled]) -> T) -> T;
+}
+
 impl Plugin {
     /// Compiles `kernel` on `engine`'s device, or says why the device
     /// would not — the tile passes with it, so no render waits for one.
@@ -139,9 +147,9 @@ impl Plugin {
         Some(Ok(far))
     }
 
-    /// [`Self::render`] over pictures that stay on the device: `input`'s
-    /// tiles and each of `rows`' — a layer's, by slot — read at `frame`'s
-    /// input place (its `in_origin` and `in_size`; its `input` and `rows`
+    /// [`Self::render`] over pictures that stay on the device, as `over`
+    /// hands them ([`Over`]): `input`'s tiles and each of `rows`' — a
+    /// layer's, by slot — read at `frame`'s input place (its `in_origin` and `in_size`; its `input` and `rows`
     /// words are not read), the output started clear, and what the render
     /// made at its output place laid on tiles over `input`'s rectangle,
     /// clear past it and wherever its alpha is 0 — what a chain lays of a
@@ -168,6 +176,18 @@ impl Plugin {
     /// ⛔No reach the plugin answers stands in for it: what it asks is
     /// measured, as it asks (prelude `anicel_host_ask`).
     ///
+    /// 🚨★OF ITS PICTURES, WHAT ITS PIXELS CAN ASK (card first-ink, 관제
+    /// 2026-11-25 「입력 전체 깔기」): a run since another lays of its input
+    /// and rows only what the workgroups it dispatches can read where no
+    /// pixel asks farther than the run before's far ([`laid_for`]) — the
+    /// rest of their planes is never read. A pixel drawn again may ask
+    /// farther, its picture changed (above): where any did, what it read
+    /// past what was laid was clear, so the run is run again over the same
+    /// tiles with its pictures laid whole, and that run stands. 🔬Laid
+    /// whole, a write's run over 1–2 of the picture's 240 tiles laid its
+    /// input in 1.1–1.3 ms of the GPU's, as long as a whole run's (k2424,
+    /// main PC, S5_BA cut 354, row D's invert, 11-25).
+    ///
     /// 🚨ITS CALLER WAITS FOR NONE OF IT: `then` is told what it made — or
     /// that it was cut, or nothing where the device failed (the last error
     /// says) — back on the engine's thread once the last batch's cut is
@@ -176,19 +196,32 @@ impl Plugin {
     pub(crate) fn render_tiled_then(
         &self,
         engine: &Engine,
-        frame: &Frame<'_>,
+        over: impl Over,
         at: [i32; 2],
-        input: Tiled,
-        rows: &[Tiled],
         since: Option<Since>,
         then: impl FnOnce(&Engine, Option<Result<PluginMade, Cut>>) + Send + 'static,
     ) {
-        let rendering = match self.begun(engine, frame, at, input, rows, since) {
+        let reach = since.map(|since| since.far);
+        self.rendered_then(engine, over, at, (since, reach), then);
+    }
+
+    /// [`Self::render_tiled_then`] since `since`, its pictures laid as far
+    /// as `reach` round what it draws — whole where none.
+    fn rendered_then(
+        &self,
+        engine: &Engine,
+        over: impl Over,
+        at: [i32; 2],
+        (since, reach): (Option<Since>, Option<u32>),
+        then: impl FnOnce(&Engine, Option<Result<PluginMade, Cut>>) + Send + 'static,
+    ) {
+        let begun = over.over(|frame, input, rows| self.begun(engine, frame, at, input, rows, (since, reach)));
+        let rendering = match begun {
             None => return then(engine, None),
             Some(Begun::Made(made)) => return then(engine, Some(Ok(made))),
             Some(Begun::Rendering(rendering)) => rendering,
         };
-        let Rendering { chunking, made, drawn, rect, since } = rendering;
+        let Rendering { chunking, made, drawn, rect, since: drawn_since, reach: laid_to } = rendering;
         let plugin = Sent(std::ptr::from_ref(self));
         chunked_then(engine, chunking, move |engine, chunked| {
             // SAFETY: the plug-in is its caller's to keep till `then` is
@@ -197,8 +230,11 @@ impl Plugin {
             let made = match chunked {
                 None => None,
                 Some(Err(cut)) => Some(Err(cut)),
+                Some(Ok(read)) if laid_to.is_some_and(|reach| read > reach) => {
+                    return plugin.rendered_then(engine, over, at, (since, None), then);
+                }
                 Some(Ok(read)) => plugin.tiles.tiles_of(engine, &made, 0, drawn, rect).map(|tiles| {
-                    let far = since.map_or(read, |since| since.far.max(read));
+                    let far = drawn_since.map_or(read, |since| since.far.max(read));
                     Ok(PluginMade { rect, tiles, far })
                 }),
             };
@@ -206,9 +242,9 @@ impl Plugin {
         });
     }
 
-    /// [`Self::render_tiled_then`] as far as its chunks: what it made at
-    /// once, where it draws no tile again; else the run with its chunks
-    /// still to go — none where the device failed.
+    /// [`Self::rendered_then`] as far as its chunks: what it made at once,
+    /// where it draws no tile again; else the run with its chunks still to
+    /// go — none where the device failed.
     fn begun(
         &self,
         engine: &Engine,
@@ -216,9 +252,10 @@ impl Plugin {
         at: [i32; 2],
         input: Tiled,
         rows: &[Tiled],
-        since: Option<Since>,
+        (since, reach): (Option<Since>, Option<u32>),
     ) -> Option<Begun> {
         let since = since.filter(|_| !self.kernel.shares_a_group());
+        let reach = since.and(reach);
         let rect = since.map_or(input.rect, |since| again(input.rect, since));
         if rect.columns == 0 || rect.rows == 0 {
             let far = since.map_or(0, |since| since.far);
@@ -265,12 +302,16 @@ impl Plugin {
             })
             .collect();
         let buffer = |name: &str| bindings.iter().position(|bound| bound.name == name).map(|at| &buffers[at]);
+        let laid = match reach {
+            Some(reach) => laid_for(frame, under, [across, down], reach),
+            None => [0, 0, frame.in_size[0], frame.in_size[1]],
+        };
         if let Some(planes) = buffer(INPUT) {
-            self.tiles.rows_of(engine, input, read, planes, 0);
+            self.tiles.rows_of(engine, input, read, laid, planes, 0);
         }
         if let Some(planes) = buffer(ROWS) {
             for (slot, &row) in rows.iter().enumerate() {
-                self.tiles.rows_of(engine, row, read, planes, (area * slot as u64) as u32);
+                self.tiles.rows_of(engine, row, read, laid, planes, (area * slot as u64) as u32);
             }
         }
         let made = match buffer(OUTPUT) {
@@ -279,7 +320,7 @@ impl Plugin {
             None => plane(engine, OUTPUT, pictured(drawn_area)),
         };
         let chunking = Chunking::new(&self.pipeline, &bindings, &buffers, under, most, Batches::default());
-        Some(Begun::Rendering(Rendering { chunking, made, drawn, rect, since }))
+        Some(Begun::Rendering(Rendering { chunking, made, drawn, rect, since, reach }))
     }
 
     /// The most workgroups a chunk of a render over `frame` takes.
@@ -346,13 +387,15 @@ enum Begun {
 /// A run over a chain's tiles with its chunks still to go
 /// ([`Plugin::render_tiled_then`]): the chunks, the plane its output is
 /// drawn on, the place of that output on the tiles' grid, the tiles it
-/// lays and the run it is one since.
+/// lays, the run it is one since and how far round what it draws its
+/// pictures were laid — none, whole.
 struct Rendering {
     chunking: Chunking,
     made: wgpu::Buffer,
     drawn: [i32; 4],
     rect: TileRect,
     since: Option<Since>,
+    reach: Option<u32>,
 }
 
 /// A render's chunks as they go, a batch at a time ([`Plugin::chunked`],
@@ -485,6 +528,28 @@ fn again(rect: TileRect, Since { changed, far }: Since) -> TileRect {
         return none;
     }
     TileRect { x0: left as i32, y0: top as i32, columns: (right - left) as u32, rows: (bottom - top) as u32 }
+}
+
+/// Of `frame`'s input — (left, top, width, height) from its top-left —
+/// what the workgroups `under` (the first, then how many across and
+/// down), each `size` pixels, can ask where no pixel asks farther than
+/// `reach`: the pixels they draw, `reach` round them, inside the input.
+fn laid_for(frame: &Frame<'_>, ([x, y], [across, down]): ([u32; 2], [u32; 2]), size: [u32; 2], reach: u32) -> [i32; 4] {
+    let reach = i64::from(reach);
+    let axis = |first: u32, count: u32, side: u32, (out_at, out_size): (i32, i32), (in_at, in_size): (i32, i32)| {
+        let side = i64::from(side);
+        let drawn_from = i64::from(first) * side;
+        let drawn_to = ((i64::from(first) + i64::from(count)) * side).min(i64::from(out_size));
+        if drawn_to <= drawn_from {
+            return (0, 0);
+        }
+        let from = (i64::from(out_at) + drawn_from - reach - i64::from(in_at)).max(0);
+        let to = (i64::from(out_at) + drawn_to + reach - i64::from(in_at)).min(i64::from(in_size));
+        (from as i32, (to - from).max(0) as i32)
+    };
+    let (left, width) = axis(x, across, size[0], (frame.out_origin[0], frame.out_size[0]), (frame.in_origin[0], frame.in_size[0]));
+    let (top, height) = axis(y, down, size[1], (frame.out_origin[1], frame.out_size[1]), (frame.in_origin[1], frame.in_size[1]));
+    [left, top, width, height]
 }
 
 /// The workgroups — the first, then how many across and down — of a

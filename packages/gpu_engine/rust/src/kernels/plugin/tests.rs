@@ -6,14 +6,14 @@
 
 use std::time::Duration;
 
-use fx_wgsl::{Cut, Frame, Kernel, open, open_uncut};
+use fx_wgsl::{Cut, Frame, INPUT, Kernel, ROWS, open, open_uncut};
 
-use super::{Batches, Pace, Plugin, PluginMade, Since, Tiled};
+use super::{Batches, Begun, Pace, Plugin, PluginMade, Since, Tiled};
 use crate::device::{Engine, gpu_engine_close, gpu_engine_open_first, gpu_engine_waits_here};
 use crate::kernels::chain::tests::put_over;
 use crate::kernels::composite::{TILE, TILE_BYTES};
 use crate::kernels::effects::blur::TileRect;
-use crate::kernels::shared::le_bytes;
+use crate::kernels::shared::{le_bytes, le_words};
 use crate::kernels::shared::{Encoded, encode, pipeline_or_why, whole};
 use crate::testing::{a_device_of_its_own, first_engine};
 
@@ -697,6 +697,54 @@ fn laid(rect: TileRect, pictures: &[Vec<u32>; 3]) -> Vec<wgpu::Buffer> {
     pictures.iter().map(|words| put_over(engine, rect, rect.pixels(), &le_bytes(words)).expect("laid")).collect()
 }
 
+/// What a test's run is over ([`super::Over`]): its frame, held whole,
+/// and the input's tiles and each row's over `rect`.
+struct Held {
+    frame: [i32; 12],
+    fuel: u32,
+    values: Vec<[i32; 4]>,
+    input: wgpu::Buffer,
+    rows: Vec<wgpu::Buffer>,
+    rect: TileRect,
+}
+
+impl Held {
+    fn of(frame: &Frame<'_>, input: Tiled, rows: &[Tiled]) -> Self {
+        let Frame { out_origin: [ox, oy], out_size: [ow, oh], in_origin: [ix, iy], in_size: [iw, ih], .. } = *frame;
+        let [frame_number, time, rate, scale] = [frame.frame, frame.time_q16, frame.rate_q16, frame.scale_q16];
+        Held {
+            frame: [ox, oy, ow, oh, ix, iy, iw, ih, frame_number, time, rate, scale],
+            fuel: frame.fuel,
+            values: frame.values.to_vec(),
+            input: input.tiles.clone(),
+            rows: rows.iter().map(|row| row.tiles.clone()).collect(),
+            rect: input.rect,
+        }
+    }
+}
+
+impl super::Over for Held {
+    fn over<T>(&self, run: impl FnOnce(&Frame<'_>, Tiled, &[Tiled]) -> T) -> T {
+        let [ox, oy, ow, oh, ix, iy, iw, ih, frame, time_q16, rate_q16, scale_q16] = self.frame;
+        let frame = Frame {
+            out_origin: [ox, oy],
+            out_size: [ow, oh],
+            in_origin: [ix, iy],
+            in_size: [iw, ih],
+            frame,
+            time_q16,
+            rate_q16,
+            scale_q16,
+            fuel: self.fuel,
+            input: &[],
+            rows: &[],
+            values: &self.values,
+        };
+        let rows: Vec<Tiled> = self.rows.iter().map(|tiles| Tiled { tiles, rect: self.rect }).collect();
+        run(&frame, Tiled { tiles: &self.input, rect: self.rect }, &rows)
+    }
+}
+
 /// What [`Plugin::render_tiled_then`] told, asked on the engine's thread
 /// as the app asks it and waited for here.
 fn rendered(
@@ -710,7 +758,8 @@ fn rendered(
 ) -> Option<Result<PluginMade, Cut>> {
     let (tell, heard) = std::sync::mpsc::channel();
     let then = move |_: &Engine, ran| tell.send(ran).expect("heard");
-    engine.on_thread(|| plugin.render_tiled_then(engine, frame, at, input, rows, since, then));
+    let held = Held::of(frame, input, rows);
+    engine.on_thread(|| plugin.render_tiled_then(engine, held, at, since, then));
     heard.recv_timeout(Duration::from_secs(120)).expect("told")
 }
 
@@ -797,6 +846,71 @@ fn a_run_since_another_laid_on_what_that_made_is_a_whole_runs_picture() {
             }
         }
     }
+}
+
+#[test]
+fn a_run_since_another_lays_of_its_pictures_what_its_pixels_can_ask() {
+    // 🚨Card first-ink (관제 2026-11-25 「입력 전체 깔기」): the input's plane
+    // and each row's hold the pixels the dispatched workgroups draw and the
+    // run before's far round them, as a whole run lays them, and are clear
+    // past them. The layer fixture over 6 × 3 tiles, its corner tile
+    // changed since a run that read 3: the 2 × 2 tiles a tile round it
+    // drawn again — 256 × 256 pixels, 3 round them laid.
+    let engine = first_engine();
+    let rect = TileRect { x0: 0, y0: 0, columns: 6, rows: 3 };
+    let [left, top, right, bottom] = rect.pixels();
+    let (width, height) = (right - left, bottom - top);
+    let tiles = laid(rect, &pictures(rect, 7));
+    let plugin = Plugin::open(engine, open(LAYER).expect("opened")).expect("compiled");
+    let frame = over([left, top, width, height], &[[1, 0, 0, 0]]);
+    let rows: Vec<_> = tiles[1..].iter().map(|tiles| Tiled { tiles, rect }).collect();
+    let planes = |since: Option<Since>| {
+        let reach = since.map(|since| since.far);
+        let input = Tiled { tiles: &tiles[0], rect };
+        let begun = engine.on_thread(|| plugin.begun(engine, &frame, [0, 0], input, &rows, (since, reach)));
+        let Some(Begun::Rendering(rendering)) = begun else { panic!("it draws") };
+        let plane = |name: &str| {
+            let bound = plugin.kernel.bindings();
+            let number = bound.iter().find(|bound| bound.name == name).expect("it binds it").number;
+            let (_, buffer) = rendering.chunking.bound.iter().find(|(bound, _)| *bound == number).expect("bound");
+            le_words(&engine.read_buffer(buffer).expect("read"))
+        };
+        (plane(INPUT), plane(ROWS))
+    };
+    let changed = TileRect { x0: 0, y0: 0, columns: 1, rows: 1 };
+    let (input, rows_laid) = planes(Some(Since { changed, far: 3 }));
+    let (whole_input, whole_rows) = planes(None);
+    let area = (width * height) as usize;
+    let laid_at = |at: usize| {
+        let (x, y) = ((at % area) as i32 % width, (at % area) as i32 / width);
+        x < 256 + 3 && y < 256 + 3
+    };
+    for (name, ours, whole) in [("input", &input, &whole_input), ("rows", &rows_laid, &whole_rows)] {
+        let count = if name == "rows" { 2 * area } else { area };
+        let apart = (0..count).find(|&at| ours[at] != if laid_at(at) { whole[at] } else { 0 });
+        assert_eq!(apart.map(|at| ((at % area) as i32 % width, (at % area) as i32 / width, at / area)), None, "{name}: (x, y, slot)");
+        assert!((0..count).any(|at| !laid_at(at) && whole[at] != 0), "⛔CONTROL: {name} laid whole holds pixels past");
+    }
+}
+
+#[test]
+fn a_run_since_another_that_asks_farther_than_was_laid_is_run_again_laid_whole() {
+    // A blur of radius 3 told the run before read 0: the tile that changed
+    // is drawn again alone, its pictures laid as far as its own pixels —
+    // so its edges ask 3 past what was laid, and the run is run again over
+    // the same tile laid whole: the tile a whole run draws, told far 3.
+    let engine = first_engine();
+    let rect = TileRect { x0: 0, y0: 0, columns: 3, rows: 3 };
+    let [left, top, right, bottom] = rect.pixels();
+    let frame = over([left, top, right - left, bottom - top], &[[3 << 16, 0, 0, 0]]);
+    let tiles = laid(rect, &pictures(rect, 7));
+    let plugin = Plugin::open(engine, open(BLUR).expect("opened")).expect("compiled");
+    let middle = TileRect { x0: 1, y0: 1, columns: 1, rows: 1 };
+    let (_, whole, _) = run_over(&plugin, &frame, [0, 0], rect, &tiles, None);
+    let (again, drawn, far) = run_over(&plugin, &frame, [0, 0], rect, &tiles, Some(Since { changed: middle, far: 0 }));
+    assert_eq!((again, far), (middle, 3), "the tile that changed alone, told as far as it read");
+    let (tile, at) = (TILE_BYTES as usize, rect.index_of(1, 1).expect("inside") * TILE_BYTES as usize);
+    assert_eq!(first_word_apart(&drawn, &whole[at..at + tile]), None, "the tile as a whole run draws it");
 }
 
 #[test]

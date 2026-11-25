@@ -22,6 +22,13 @@ struct Params {
   // The tiles' word their binding begins on, which frame.wgsl takes off a
   // read: 0, the tiles bound whole.
   frame_base: u32,
+  // Of the picture, the part laid into `rows` — its top-left from the
+  // picture's and its size (`plugin_rows_of_tiles`): the rest is left as
+  // it was.
+  laid_left: u32,
+  laid_top: u32,
+  laid_width: u32,
+  laid_height: u32,
 }
 
 @group(0) @binding(0) var<uniform> params: Params;
@@ -34,20 +41,23 @@ fn in_the_tiles(x: i32, y: i32) -> bool {
     && u32(y) < params.tile_rows * TILE_SIDE;
 }
 
-// The picture's pixels from the tiles, row after row: clear past them, as
-// the chain's read answered there (`ChainRead::pixels`).
+// The picture's pixels from the tiles, row after row — of its laid part,
+// each in its place among the picture's: clear past the tiles, as the
+// chain's read answered there (`ChainRead::pixels`).
 @compute @workgroup_size(16, 16)
 fn plugin_rows_of_tiles(@builtin(global_invocation_id) id: vec3<u32>) {
-  if (id.x >= params.width || id.y >= params.height) {
+  if (id.x >= params.laid_width || id.y >= params.laid_height) {
     return;
   }
-  let x = params.left + i32(id.x);
-  let y = params.top + i32(id.y);
+  let column = params.laid_left + id.x;
+  let row = params.laid_top + id.y;
+  let x = params.left + i32(column);
+  let y = params.top + i32(row);
   var word = 0u;
   if (in_the_tiles(x, y)) {
     word = frame_straight(u32(x), u32(y));
   }
-  rows[params.first + id.y * params.width + id.x] = word;
+  rows[params.first + row * params.width + column] = word;
 }
 
 // The tiles holding the picture's pixels, clear past it, as a chain puts

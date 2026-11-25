@@ -45,10 +45,22 @@ impl Tiles {
 
     /// Lays `picture` — (left, top, width, height), canvas pixels — of
     /// `from`'s tiles into `rows` row after row from its word `first`,
-    /// clear past the tiles. Submits the work; the caller waits.
-    pub(crate) fn rows_of(&self, engine: &Engine, from: Tiled, picture: [i32; 4], rows: &wgpu::Buffer, first: u32) {
-        let [_, _, width, height] = picture;
-        let params = words_buffer(engine, "plugin rows params", &params(from.rect, picture, first), wgpu::BufferUsages::UNIFORM);
+    /// clear past the tiles: of it, `laid` alone — (left, top, width,
+    /// height) from the picture's top-left, inside it —, each pixel in its
+    /// place, the rest of the rows as they were. Submits the work; the
+    /// caller waits.
+    pub(crate) fn rows_of(
+        &self,
+        engine: &Engine,
+        from: Tiled,
+        picture: [i32; 4],
+        laid: [i32; 4],
+        rows: &wgpu::Buffer,
+        first: u32,
+    ) {
+        let [_, _, width, height] = laid;
+        let params = params(from.rect, picture, first, laid);
+        let params = words_buffer(engine, "plugin rows params", &params, wgpu::BufferUsages::UNIFORM);
         let bound = [(0, &params), (1, from.tiles), (2, rows)];
         let groups = (groups_over(width), groups_over(height), 1);
         encode(engine, &[Encoded { pipeline: self.rows_of.pipeline(engine), bound: whole(&bound), groups }]);
@@ -71,7 +83,9 @@ impl Tiles {
             return fail(format!("a plug-in's picture put over no tile: {rect:?}"));
         }
         let tiles = plane(engine, "plugin tiles", count * TILE_TEXELS * 4);
-        let params = words_buffer(engine, "plugin tiles params", &params(rect, picture, first), wgpu::BufferUsages::UNIFORM);
+        let [_, _, width, height] = picture;
+        let params = params(rect, picture, first, [0, 0, width, height]);
+        let params = words_buffer(engine, "plugin tiles params", &params, wgpu::BufferUsages::UNIFORM);
         let bound = [(0, &params), (2, rows), (3, &tiles)];
         let groups = (groups_over((rect.columns * TILE) as i32), groups_over((rect.rows * TILE) as i32), 1);
         encode(engine, &[Encoded { pipeline: self.tiles_of.pipeline(engine), bound: whole(&bound), groups }]);
@@ -79,9 +93,10 @@ impl Tiles {
     }
 }
 
-/// tiles.wgsl's `Params` for `picture` over `rect`'s tiles.
-fn params(rect: TileRect, [left, top, width, height]: [i32; 4], first: u32) -> [u32; 8] {
+/// tiles.wgsl's `Params` for `picture` over `rect`'s tiles, `laid` of it.
+fn params(rect: TileRect, [left, top, width, height]: [i32; 4], first: u32, laid: [i32; 4]) -> [u32; 12] {
     let side = TILE as i32;
+    let [laid_left, laid_top, laid_width, laid_height] = laid.map(|word| word.max(0) as u32);
     [
         rect.columns,
         rect.rows,
@@ -91,6 +106,10 @@ fn params(rect: TileRect, [left, top, width, height]: [i32; 4], first: u32) -> [
         height.max(0) as u32,
         first,
         0,
+        laid_left,
+        laid_top,
+        laid_width,
+        laid_height,
     ]
 }
 

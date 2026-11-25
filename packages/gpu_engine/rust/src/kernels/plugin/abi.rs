@@ -9,7 +9,7 @@
 
 use fx_wgsl::{Cut, Frame};
 
-use super::{Plugin, PluginMade, Since, Tiled};
+use super::{Over, Plugin, PluginMade, Since, Tiled};
 use crate::device::{Engine, let_go};
 use crate::fail;
 use crate::kernels::chain::{ChainRead, Kept};
@@ -301,13 +301,11 @@ pub unsafe extern "C" fn gpu_engine_plugin_render_read_unwaited(
         // SAFETY: each lives till `told` is called (the function's
         // contract).
         let (plugin, read) = unsafe { (&*plugin, &*read) };
-        let Some(Kept { tiles, rect, rows }) = read.kept() else {
+        let Some(kept) = read.kept() else {
             return then(None);
         };
-        let frame = asked.frame(picture, share, &[], &[]);
-        let rows: Vec<Tiled> = rows.iter().map(|tiles| Tiled { tiles: tiles.buffer(), rect }).collect();
-        let input = Tiled { tiles: tiles.buffer(), rect };
-        plugin.render_tiled_then(engine, &frame, at, input, &rows, since, move |_, ran| {
+        let over = Asking { kept, asked, picture, share };
+        plugin.render_tiled_then(engine, over, at, since, move |_, ran| {
             then(match ran {
                 None => None,
                 Some(Ok(made)) => Some(made),
@@ -334,6 +332,25 @@ pub unsafe extern "C" fn gpu_engine_plugin_render_read_unwaited(
     // `far` and `told` are the function's contract.
     engine.posted(unsafe { told_body(engine, &[], (told, number), run, answer) });
     true
+}
+
+/// What a run asked through the C ABI runs over ([`Over`]): what its read
+/// kept of the chain, and its values and moment at `picture`, each
+/// pixel's share `share`.
+struct Asking {
+    kept: Kept,
+    asked: Asked,
+    picture: [i32; 4],
+    share: u32,
+}
+
+impl Over for Asking {
+    fn over<T>(&self, run: impl FnOnce(&Frame<'_>, Tiled, &[Tiled]) -> T) -> T {
+        let Kept { tiles, rect, rows } = &self.kept;
+        let frame = self.asked.frame(self.picture, self.share, &[], &[]);
+        let rows: Vec<Tiled> = rows.iter().map(|tiles| Tiled { tiles: tiles.buffer(), rect: *rect }).collect();
+        run(&frame, Tiled { tiles: tiles.buffer(), rect: *rect }, &rows)
+    }
 }
 
 /// Puts each of `made`'s tiles that `asks` names — its column and row on
