@@ -543,6 +543,46 @@ void main() {
     expect(added.single.frames, hasLength(2));
   });
 
+  // 🗣️two-picks-of-one-numbered-run-import-as-one-row (H90, 유저
+  // 2026-11-26): 「a2랑 a3 동시임포트해도 a1-a5 이런식으로 하나로 묶이게?」 —
+  // two pictures picked from the middle of a run their folder holds whole
+  // are one row, the run's, and bring it once.
+  testWidgets('🚨two pictures picked from the middle of a run stand as ONE '
+      'row — the whole run\'s, A1–A5 — and bring it once (H90)', (
+    tester,
+  ) async {
+    final files = (await tester.runAsync(() async {
+      return {
+        for (final (index, name) in ['A1', 'A2', 'A3', 'A4', 'A5'].indexed)
+          name: await writeSolidPng(
+            tempDir,
+            '$name.png',
+            rgba: 0x10203000 + index * 0x10 + 0xF,
+          ),
+      };
+    }))!;
+    final s = await open(
+      tester,
+      [files['A2']!, files['A3']!],
+      runs: [files['A2']!],
+    );
+
+    expect(
+      nameOf(tester, files['A2']!),
+      AppText.strings.imRunSpan('A1', 'A5', 5),
+    );
+    expect(
+      find.byKey(ValueKey<String>('import-cell-option-${files['A3']}')),
+      findsNothing,
+      reason: 'A3 is A2\'s row\'s — no row of its own',
+    );
+
+    final added = await place(tester, s);
+
+    expect(added, hasLength(1));
+    expect(added.single.frames, hasLength(5));
+  });
+
   // 🗣️H71 (유저 2026-11-24): 「안드 파일임포트시 a1만열리고 그 뒤 a2부터
   // a18까지 연결임포트가 안됨 … 이는 전플랫폼 통일」 — Drive's documents
   // are read through copies, each in a folder of its own.
