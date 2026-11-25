@@ -575,6 +575,61 @@ void main() {
     expect([for (final frame in added.single.frames) frame.name], ['1', '3']);
   });
 
+  // 🗣️H71-Q1 (유저 2026-11-25): 「여러장 골랐을땐 윈도처럼 각 파일 인식해서
+  // 묶을것들은 묶도록 되면됨」 — what Windows makes of one folder's mix,
+  // made of the same mix handed in a document at a time.
+  testWidgets('🚨a mix handed in together, each alone in its folder, is told '
+      "apart as a folder's is: each run one row, a picture alone its own "
+      '(H71-Q1)', (tester) async {
+    final files = (await tester.runAsync(() async {
+      Future<String> alone(String name, int rgba) async => writeSolidPng(
+        await Directory('${tempDir.path}/$name').create(),
+        '$name.png',
+        rgba: rgba,
+      );
+      return {
+        'A1': await alone('A1', 0x112233FF),
+        'A2': await alone('A2', 0x445566FF),
+        'B1': await alone('B1', 0x778899FF),
+        'B2': await alone('B2', 0x99AABBFF),
+        'C': await alone('C', 0xCCDDEEFF),
+      };
+    }))!;
+    final s = await open(
+      tester,
+      [for (final path in files.values) path],
+      runs: [files['A1']!, files['B1']!, files['C']!],
+    );
+
+    expect(
+      cellText(tester, 'option', files['A1']!),
+      AppText.strings.imRunSpan('A1', 'A2', 2),
+    );
+    expect(
+      cellText(tester, 'option', files['B1']!),
+      AppText.strings.imRunSpan('B1', 'B2', 2),
+    );
+    expect(
+      cellText(tester, 'option', files['C']!),
+      layerKindDisplayName(LayerKind.bornOfOnePicture),
+    );
+    for (final brought in ['A2', 'B2']) {
+      expect(
+        find.byKey(ValueKey<String>('import-cell-option-${files[brought]}')),
+        findsNothing,
+        reason: "$brought is its run's first row's",
+      );
+    }
+
+    final added = await place(tester, s);
+
+    expect(
+      [for (final layer in added) layer.frames.length],
+      unorderedEquals([2, 2, 1]),
+      reason: 'a layer for each run, and one for the picture alone',
+    );
+  });
+
   testWidgets('the row answers for the pictures it brings: sent to the pool, '
       'each is a file of the pool\'s again, a row of its own', (tester) async {
     final files = await writeFolder(tester);
