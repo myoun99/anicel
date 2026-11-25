@@ -31,6 +31,28 @@ final bool Function(int, int) textureShow = _shim
       'gpu_engine_texture_show',
     );
 
+/// Windows' alone: whether the Flutter that loaded the shim tells a
+/// surface's reads (Anicel's patch 0008) — false on a stock engine.
+final bool Function() flutterTellsReads = _shim
+    .lookupFunction<Bool Function(), bool Function()>(
+      'gpu_engine_flutter_tells_reads',
+    );
+
+/// Windows' alone: who every texture registered from then on tells its
+/// paints to (rust/src/screen_reads.rs).
+final void Function(
+  Pointer<NativeFunction<Void Function(Int64, Int32, Uint64)>>,
+)
+textureReadsToldTo = _shim
+    .lookupFunction<
+      Void Function(
+        Pointer<NativeFunction<Void Function(Int64, Int32, Uint64)>>,
+      ),
+      void Function(
+        Pointer<NativeFunction<Void Function(Int64, Int32, Uint64)>>,
+      )
+    >('gpu_engine_texture_reads_told_to');
+
 final void Function(int) textureUnregister = _shim
     .lookupFunction<Void Function(Int64), void Function(int)>(
       'gpu_engine_texture_unregister',

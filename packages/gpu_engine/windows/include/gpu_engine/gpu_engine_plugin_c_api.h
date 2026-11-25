@@ -39,6 +39,17 @@ FLUTTER_PLUGIN_EXPORT bool gpu_engine_texture_show(int64_t texture_id,
 
 FLUTTER_PLUGIN_EXPORT void gpu_engine_texture_unregister(int64_t texture_id);
 
+// Whether the Flutter that loaded this plugin tells a GPU surface's reads
+// (Anicel's patch 0008, FlutterDesktopTextureRegistrarTellsReads) -- asked
+// for by name, so a stock flutter_windows.dll answers false.
+FLUTTER_PLUGIN_EXPORT bool gpu_engine_flutter_tells_reads(void);
+
+// Who every texture registered from now on tells its paints to: |signal|
+// (texture id, kind -- 0 submitted, 1 read --, count), on Flutter's raster
+// thread (rust/src/screen_reads.rs).
+FLUTTER_PLUGIN_EXPORT void gpu_engine_texture_reads_told_to(
+    void (*signal)(int64_t, int32_t, uint64_t));
+
 // Opens |handle| on a D3D11 device of Flutter's adapter -- as ANGLE will --
 // and reports what ANGLE sees: DXGI format, bind flags, misc flags.
 // Returns false when it cannot be opened.

@@ -6667,6 +6667,14 @@ class SharedTexture {
       }
       return SharedTexture._(id!);
     }
+    if (Platform.isWindows) {
+      // Told on as Android's are: a stock engine never calls it.
+      shim.textureReadsToldTo(
+        Native.addressOf<NativeFunction<Void Function(Int64, Int32, Uint64)>>(
+          rust.screenRead,
+        ),
+      );
+    }
     final id = shim.textureRegister(
       front._handle,
       back?._handle ?? nullptr,
@@ -6690,14 +6698,15 @@ class SharedTexture {
 
   /// How many of this texture's paints Flutter's raster has submitted and
   /// its GPU has not yet read (rust/src/screen_reads.rs) — none where
-  /// Flutter tells nothing: an engine without patch 0007, and every
-  /// platform's texture but Android's.
+  /// Flutter tells nothing: a stock engine, and every platform's texture
+  /// but Android's and Windows' ([untold]).
   int get unread => rust.screenUnread(id);
 
   /// Why this platform's texture can tell no read of Flutter's GPU — [unread]
   /// is then always 0 and a screen draws by its frames alone — in the
   /// adapter's own words, for the frame statistics' `wait` line: null where
-  /// it tells, Android's by patch 0007.
+  /// it tells: Android's by patch 0007, Windows' by patch 0008 where the
+  /// Flutter that runs is Anicel's ([shim.flutterTellsReads]).
   ///
   /// 🗣️관제 2026-11-24 (card every-platform-knows-the-screen-was-read ②,
   /// 유저 11-23 「전플랫폼 최대한 통일하는방향으로」): one law, the Dart
@@ -6707,21 +6716,32 @@ class SharedTexture {
   /// since patch 0008, by a fence behind each frame — but on OpenGL ES 2,
   /// which has no fences, it tells nothing, and that is not told apart
   /// here: no adapter of Android's knows which context Flutter drew by.
-  static String? get untold => untoldOn(Platform.operatingSystem);
+  static String? get untold => untoldOn(
+    Platform.operatingSystem,
+    flutterTells: Platform.isWindows && shim.flutterTellsReads(),
+  );
 
+  /// [untold] on [os], whose Flutter tells a surface's reads where
+  /// [flutterTells] — asked of Windows' alone, the one adapter whose
+  /// engine may be stock or Anicel's.
   @visibleForTesting
-  static String? untoldOn(String os) => switch (os) {
-    'android' => null,
-    // A surface descriptor's release_callback is called as it is bound,
-    // before the GPU reads it (windows/external_texture_d3d.cc:112-115).
-    'windows' => 'D3D 는 묶을 때 알린다',
-    // Populated once a frame is marked available, told nothing after the
-    // draw (embedder/embedder_external_texture_gl.cc:45 · 203).
-    'linux' => 'FlTextureGL 은 알리지 않는다',
-    // copyPixelBuffer hands a buffer over and is told nothing after.
-    'macos' || 'ios' => 'FlutterTexture 는 알리지 않는다',
-    _ => '알림 없음',
-  };
+  static String? untoldOn(String os, {bool flutterTells = false}) =>
+      switch (os) {
+        'android' => null,
+        // Patch 0008: the descriptor's read_signal, told by a fence behind
+        // the frame (windows/gpu_engine_plugin_c_api.cpp).
+        'windows' when flutterTells => null,
+        // A stock engine's: a surface descriptor's release_callback is
+        // called as it is bound, before the GPU reads it
+        // (windows/external_texture_d3d.cc:112-115).
+        'windows' => 'D3D 는 묶을 때 알린다',
+        // Populated once a frame is marked available, told nothing after
+        // the draw (embedder/embedder_external_texture_gl.cc:45 · 203).
+        'linux' => 'FlTextureGL 은 알리지 않는다',
+        // copyPixelBuffer hands a buffer over and is told nothing after.
+        'macos' || 'ios' => 'FlutterTexture 는 알리지 않는다',
+        _ => '알림 없음',
+      };
 
   /// Shows slot 0 (front) or 1 (back) on the next frame. On Android the
   /// texture's one buffer is what it shows each paint: nothing to tell.
