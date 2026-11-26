@@ -103,6 +103,16 @@
 # then, and costs that checkout one build.
 # ⚠️A TEST BINARY'S PDB GOES WITH IT: a dump from a binary past the floor
 # cannot be read after. Copy the pdb out before the next turn to keep it.
+# 🆕A BUILD THAT RUNS KEEPS ONE (관제 2026-11-26 19:58, card
+# the-main-pc-c-drive-keeps-filling-up): eight of a test binary were still
+# too many — a dev clean's 5.4 GB came back in two and a half hours, C: at
+# 18 GB that evening, one binary and its pdb ~400 MB a build (21 builds of
+# gpu_engine_core's tests, 16 of fx_plugin's). So a build with a file that
+# runs — `<crate>-<hash>.exe`, or `<crate>-<hash>` with no extension off
+# Windows — keeps only its crate's newest, and does not count against the
+# eight a library keeps. What the holder just ran is that newest; another
+# checkout's binary costs it a link on its next run. The holder says what
+# went, with the size of the folders of builds before and after.
 #
 # 🪟THE MACHINE'S MEASUREMENT WINDOW (card a-quiet-window-drains-in-minutes,
 # 2026-11-17 — tool/measure_window.dart says what it is): while it is open
@@ -144,6 +154,8 @@ esac
 STALE_MINUTES=120
 # The builds each crate keeps in a folder of builds (the head: A FLOOR).
 KEPT_BUILDS=8
+# The builds that run each crate keeps (the head: A BUILD THAT RUNS).
+KEPT_RUNNABLE=1
 
 say_folder() {
   mkdir -p "$SHARED_TARGET"
@@ -192,7 +204,8 @@ built_in() {
     || (cd "$1" && stat -f '%m %N' -- * 2>/dev/null)  # the Mac's find has no -printf
 }
 
-# The hashes of the folder of builds $1 past each crate's last KEPT_BUILDS.
+# The hashes of the folder of builds $1 past each crate's last KEPT_BUILDS,
+# and its builds that run past its last KEPT_RUNNABLE.
 # The dep-info names a build's crate as it is (a library's files are
 # lib<crate>); a build without one goes by its own name, and so is only
 # ever kept.
@@ -200,28 +213,54 @@ builds_past_the_floor() {
   built_in "$1" | awk '
     match($2, /-[0-9a-f]{16}(\.|$)/) {
       hash = substr($2, RSTART + 1, 16)
+      rest = substr($2, RSTART + 17)
       if ($1 > built[hash]) built[hash] = $1
-      if (substr($2, RSTART + 17) == ".d" || !(hash in crate))
+      if (rest == ".d" || !(hash in crate))
         crate[hash] = substr($2, 1, RSTART - 1)
+      if (rest == "" || rest == ".exe") runs[hash] = 1
     }
-    END { for (hash in built) print crate[hash], built[hash], hash }
-  ' | LC_ALL=C sort -k1,1 -k2,2nr | awk -v keep="$KEPT_BUILDS" '
-    $1 != crate { crate = $1; kept = 0 }
+    END {
+      for (hash in built) print crate[hash], built[hash], hash, (hash in runs)
+    }
+  ' | LC_ALL=C sort -k1,1 -k2,2nr \
+    | awk -v keep="$KEPT_BUILDS" -v keep_runs="$KEPT_RUNNABLE" '
+    $1 != crate { crate = $1; kept = 0; ran = 0 }
+    $4 && ++ran > keep_runs { print $3; next }
     ++kept > keep { print $3 }
   '
 }
 
-floor_shared_target() {
-  local folder hash
-  for folder in "$SHARED_TARGET"/*/deps "$SHARED_TARGET"/*/examples \
-    "$SHARED_TARGET"/*/*/deps "$SHARED_TARGET"/*/*/examples; do
+# Runs $@ with every folder of builds of the shared target after it: a
+# profile's `deps` and `examples`, the host's and every target's.
+with_folders_of_builds() {
+  "$@" "$SHARED_TARGET"/*/deps "$SHARED_TARGET"/*/examples \
+    "$SHARED_TARGET"/*/*/deps "$SHARED_TARGET"/*/*/examples
+}
+
+# The size of the folders $@ together, in MB.
+megabytes_of() {
+  du -sk "$@" 2>/dev/null | awk '{ s += $1 } END { printf "%d", s / 1024 }'
+}
+
+# Lays the floor in each of the folders $@, and says what it took out.
+floor_folders() {
+  local folder hash before gone=0
+  for folder in "$@"; do
     [ -d "$folder" ] || continue
     for hash in $(builds_past_the_floor "$folder"); do
+      # Only when something goes: a look at every folder is seconds.
+      [ "$gone" -gt 0 ] || before="$(megabytes_of "$@")"
       rm -f "$folder"/*-"$hash" "$folder"/*-"$hash".*
       rm -rf "${folder%/*}/.fingerprint"/*-"$hash"
+      gone=$((gone + 1))
     done
   done
+  [ "$gone" -gt 0 ] || return 0
+  echo "cargo_turn: the floor took $gone build(s) out —" \
+    "$before MB → $(megabytes_of "$@") MB in its folders of builds" >&2
 }
+
+floor_shared_target() { with_folders_of_builds floor_folders; }
 
 told=
 waited=
