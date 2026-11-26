@@ -2354,25 +2354,24 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   }
 
   /// Whether the open box only MOVES what it holds: no carry to resample
-  /// through, or one that moves every float wholesale
-  /// ([StampCarry.movedWholesale] — an affine's translation, or every point
-  /// of a quad or a grid moved by one delta).
-  ///
-  /// ↩️Till 2026-11-26 only an affine's translation counted: a quad or a
-  /// grid moved whole by a fraction landed its pixels at the rounded offset
-  /// and its selection by the fraction, one pixel off them, its ants too
-  /// (measured on the -Q5 follow-up: X 3.4 → pixels 3, selection 4).
-  bool get _boxOnlyMoves {
-    final carry = floatWarp.carry;
-    return carry == null ||
-        (_session?.floats ?? const <_Float>[]).every(
-          (float) => carry.movedWholesale(float.stamp) != null,
-        );
-  }
+  /// through, or an affine one that is a translation alone.
+  bool get _boxOnlyMoves => switch (floatWarp.carry) {
+    null => true,
+    AffineCarry(:final affine) => affine.isPureTranslation,
+    _ => false,
+  };
 
   /// Where the open box takes [stamp]'s centre when it only MOVES it — by
-  /// the decision its landing goes by ([StampCarry.movedWholesale]), or the
-  /// box's own move where nothing resamples — or null where it does more.
+  /// the decision its landing goes by ([StampCarry.movedWholesale]: an
+  /// affine's translation, or every point of a quad or a grid moved by one
+  /// delta), or the box's own move where nothing resamples — or null where
+  /// it does more. Where the float's own pixels are drawn and where the
+  /// selection lands both read it.
+  ///
+  /// ↩️Till 2026-11-26 the landing read the affine's move alone: a quad or a
+  /// grid moved whole by a fraction drew and landed its pixels at the
+  /// rounded offset and its selection by the fraction, one pixel off them
+  /// (measured on the -Q5 follow-up: X 3.4 → pixels 3, selection 4).
   CanvasPoint? _whereTheBoxMoves(BrushDab stamp) {
     final carry = floatWarp.carry;
     if (carry != null) {
