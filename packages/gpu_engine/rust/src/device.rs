@@ -2258,6 +2258,27 @@ impl Turns {
     }
 }
 
+/// 🚨A TEST'S OWN DEVICE IS NO LOST ONE: while a test has one up, the tests'
+/// shared device's submits wait for that test (`testing::submitting`), the
+/// thread that submits standing in its job as long as the test runs — no
+/// step of the engine's, and no GPU stopped. So a body behind it is not
+/// taken back in a window where one was up, at its end or its start — one
+/// let go just before the window's end leaves its submit no time to step
+/// ([`EngineThread::run_lent_within`]). 🔬2026-11-26, a probe of what each
+/// thread was in at a take-back, the limit at 3 s: the shared engine's
+/// thread in a submit 9–21 s; a crate run whole that a heavy machine made
+/// twice as long, 652 red of 1,303 behind the 30 s limit, and the same
+/// alone 0 (브러시/렌더링's landing gate). ⛔Not in the app: it opens one
+/// device (`openAppGpuEngine`) and no such turn.
+#[cfg(test)]
+fn held_for_a_test(by: u64) -> bool {
+    crate::testing::held_for_its_own_device(by)
+}
+#[cfg(not(test))]
+fn held_for_a_test(_by: u64) -> bool {
+    false
+}
+
 /// Where a thread of an [`EngineThread`]'s is with its turn at the jobs
 /// ([`Turns`]).
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -2526,7 +2547,9 @@ impl EngineThread {
     /// same day, never landed), 585 red: one composite of a test's held
     /// the thread past 30 s, its waits for the GPU answering all the while
     /// (🔬a probe of what held it at each take-back: a body begun at the
-    /// same composite run, 30.0–36.7 s in).
+    /// same composite run, 30.0–36.7 s in). Nor in the tests while one has a
+    /// device of its own up, the shared engine's submits waiting for it
+    /// ([`held_for_a_test`]).
     ///
     /// 🗣️유저 2026-11-25 (the-ui-isolate-still-waits-for-the-gpu-in-places-Q2
     /// 「한도에서 실패로 돌아오게 고치고, 그 엔진을 잃은 것으로 친다」):
@@ -2588,9 +2611,11 @@ impl EngineThread {
             self.hands(job);
         }
         let mut steps = self.steps();
+        let mut held = held_for_a_test(self.number);
         while waited.recv_timeout(limit) == Err(mpsc::RecvTimeoutError::Timeout) {
             let since = std::mem::replace(&mut steps, self.steps());
-            if since != steps {
+            let was_held = std::mem::replace(&mut held, held_for_a_test(self.number));
+            if since != steps || held || was_held {
                 continue;
             }
             let taken_back = begins.compare_exchange(LENT, TAKEN_BACK, Ordering::AcqRel, Ordering::Acquire);
@@ -3854,6 +3879,30 @@ mod tests {
         let answered = engine.thread.run_lent_within(Duration::from_millis(150), || 7i32);
         assert_eq!(answered, 7);
         assert!(!engine.gone());
+    }
+
+    // 🚨A body on the tests' shared engine behind a submit that waits for a
+    // test's own device is waited for past the limit: its thread stands for
+    // that test, not for the GPU (`held_for_a_test`). ↩️It was taken back
+    // there, the shared engine taken for gone and every test after it red
+    // (🔬2026-11-26, 652 of 1,303 on a heavy machine).
+    #[test]
+    fn a_body_behind_a_submit_that_waits_for_a_tests_own_device_is_waited_for() {
+        use std::time::Duration;
+        let shared = first_engine();
+        let turn = a_device_of_its_own();
+        let submitting = std::thread::spawn(move || shared.queue.submit(std::iter::empty()));
+        let asking = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(50));
+            shared.thread.run_lent_within(Duration::from_millis(100), || 7i32)
+        });
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(!asking.is_finished(), "answered while the test held its device: taken back");
+
+        drop(turn);
+        submitting.join().expect("the submit");
+        assert_eq!(asking.join().expect("the body"), 7);
+        assert!(!shared.gone(), "taken for gone");
     }
 
     // 🚨A poll is a step of its engine's: a body whose waits for the GPU

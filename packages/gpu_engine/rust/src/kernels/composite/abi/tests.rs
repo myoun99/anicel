@@ -456,6 +456,8 @@ fn a_map_laid_from_a_run_is_read_as_its_tiles() {
         gpu_engine_plan_set(laid, 0, 0, 3, 1, words.as_ptr());
         gpu_engine_plan_row(laid, 0, -1, -1, -1, POSED.as_ptr(), 1.0, BLEND, 3 * TILE, TILE, 65535, NORMAL);
         let out = run_out(&pool, laid, NO_EDGE);
+        // Failed, the run hands back none — which the map would read.
+        assert!(!out.is_null(), "{}", last_error());
         gpu_engine_plan_set(plan, 0, 0, 3, 1, words.as_ptr());
         assert_eq!(gpu_engine_plan_map_laid(plan, out, 2, 90.0, false), 0);
         gpu_engine_plan_chain(plan, 0, 0, 3, 1);
