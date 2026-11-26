@@ -1503,6 +1503,13 @@ void main() {
     expect(second.paints, 1, reason: '⛔premise: it came, and painted');
     expect(second.laidLast, isFalse, reason: 'laid where nothing shows it');
     expect(first.paints, painted);
+    // Drawing itself whole, the frame up is not shown under it where the
+    // frame up reaches it (검증 t15: laid twice there).
+    final up = tester.layers.whereType<TextureLayer>().single;
+    expect(up.rect.right, greaterThan(240), reason: '⛔premise: reaches it');
+    final only = TimelineGridScreenHost.debugShownOnly(up);
+    expect(only?.contains(const Offset(240, 25)), isFalse, reason: 'the row');
+    expect(only?.contains(const Offset(150, 25)), isTrue, reason: 'the rest');
     expect(
       held.fingerprint(),
       fingerprintBytes(screenOf([(20, 80, red), (80, 140, green)])),
