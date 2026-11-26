@@ -463,7 +463,9 @@ fn a_telling_is_the_same_whatever_lies_off_the_tile() {
         ("the frame's own row, on another tile", Frame::of([at[0], at[1]], at[3])),
         // A row that reads nothing here is laid nowhere on the tile: as
         // much as no row at all, whatever the row before it read.
-        ("no row of the frame's own", frame().with(|frame| drop(frame.steps.pop()))),
+        ("no row of the frame's own", frame().with(|frame| {
+            frame.steps.pop();
+        })),
         ("the row's other tile", Frame::of([at[0], at[3]], at[2])),
         ("the paper past the tile", frame().with(|frame| frame.steps[0] = Step::Solid { colour: PAPER, rect: [0, 0, 300, 128] })),
         ("a solid on another tile", frame().with(|frame| frame.steps.push(Step::Solid { colour: 9, rect: [128, 0, 256, 9] }))),
