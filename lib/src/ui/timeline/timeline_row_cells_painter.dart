@@ -1125,20 +1125,41 @@ class TimelineRowCellsPainter extends CustomPainter
     }
   }
 
+  /// 🚨WHAT A ROW DRAWS IN A TILE'S STEAD IS CUT AS A TILE IS CUT: the
+  /// canvas cut to the frames [from, to) of the row, HARD — every device
+  /// pixel whose centre the stretch holds, whole, and no other, as the
+  /// screen lays a tile (lay.wgsl, `covered`). Answers the stretch.
+  ///
+  /// 🗣️Card a-fast-vertical-timeline-scroll-paints-row-pictures-a-notch-
+  /// behind-their-labels (검증 t14–t16 at 0.9, measured on the captures and
+  /// on this painter against its tile's stream): a stand-in's grips parted
+  /// from their tiles' by up to 15/255 — the start grip down the frames'
+  /// first column in every row, the end grip along its top row in two rows
+  /// of five, one twice the other. ↩️Cut smooth, a clip's default: the
+  /// engine that ships draws a smooth cut at 4× MSAA, so a pixel the
+  /// stretch's edge crossed kept a quarter or a half of what lay under it,
+  /// where its tile has it whole; a hard cut of a rect it rounds to whole
+  /// pixels (impeller `EntityPassClipStack::RecordClip`). And the paper,
+  /// cut by nothing, stood a pixel past a span's end where that pixel's
+  /// centre was past it.
+  Rect _cutToFrames(Canvas canvas, int from, int to) {
+    final stretch = rectAlong(
+      axis,
+      along: (
+        from: startAlong(axis, cellRectFor(from)),
+        to: startAlong(axis, cellRectFor(to)),
+      ),
+      across: (from: 0, to: crossAxisExtent),
+    );
+    canvas.clipRect(stretch, doAntiAlias: false);
+    return stretch;
+  }
+
   /// One untiled stretch [from, to) of [_paintForegrounds]: its words, and
   /// the sounds' waves over them, as a tile bakes them ([wavesIn]).
   void _paintUntiledForegrounds(Canvas canvas, int from, int to) {
     canvas.save();
-    canvas.clipRect(
-      rectAlong(
-        axis,
-        along: (
-          from: startAlong(axis, cellRectFor(from)),
-          to: startAlong(axis, cellRectFor(to)),
-        ),
-        across: (from: 0, to: crossAxisExtent),
-      ),
-    );
+    _cutToFrames(canvas, from, to);
     final lead = bakedWordGrowingInto(from);
     if (lead != null) {
       _paintCellForeground(canvas, lead);
@@ -1168,18 +1189,8 @@ class TimelineRowCellsPainter extends CustomPainter
         origin: timelineSpanOrigin(this, start),
         devicePixelRatio: devicePixelRatio,
       );
-      canvas
-        ..save()
-        ..clipRect(
-          rectAlong(
-            axis,
-            along: (
-              from: startAlong(axis, cellRectFor(first)),
-              to: startAlong(axis, cellRectFor(past)),
-            ),
-            across: (from: 0, to: crossAxisExtent),
-          ),
-        );
+      canvas.save();
+      _cutToFrames(canvas, first, past);
       for (final grip in gripsIn(first, past)) {
         paintBlockEdgeGrip(canvas, grip, axis: axis, pixels: pixels);
       }
@@ -1199,18 +1210,9 @@ class TimelineRowCellsPainter extends CustomPainter
       if (!frameRangesOverlap(sound.startFrame, end, from, to)) {
         continue;
       }
-      final strip = rectAlong(
-        axis,
-        along: (
-          from: startAlong(axis, cellRectFor(sound.startFrame)),
-          to: startAlong(axis, cellRectFor(end)),
-        ),
-        across: (from: 0, to: crossAxisExtent),
-      );
-      canvas
-        ..save()
-        ..clipRect(strip)
-        ..translate(strip.left, strip.top);
+      canvas.save();
+      final strip = _cutToFrames(canvas, sound.startFrame, end);
+      canvas.translate(strip.left, strip.top);
       WaveformPainter(
         peaks: sound.peaks,
         frameRate: row.frameRate,
@@ -1382,7 +1384,8 @@ class TimelineRowCellsPainter extends CustomPainter
   /// what its TILE bakes ([substrateIn]), written by the
   /// tile's own emitter ([timelineGridEmitSubstrate]) and drawn by the
   /// grid's raster in this frame ([paintTimelineGridShapes]), its pixels
-  /// counted from the span's start as the tile's are: the tile's bytes.
+  /// counted from the span's start as the tile's are: the tile's bytes,
+  /// cut to the stretch as the tile is ([_cutToFrames]).
   ///
   /// ↩️It drew the pieces with Dart's drawRect · drawRRect · drawDRRect, a
   /// second rounding of every corner the tile rounds (card a-fast-vertical-
@@ -1398,6 +1401,8 @@ class TimelineRowCellsPainter extends CustomPainter
     if (to <= from) {
       return;
     }
+    canvas.save();
+    _cutToFrames(canvas, from, to);
     paintTimelineGridShapes(
       canvas,
       box: rectAlong(
@@ -1420,6 +1425,7 @@ class TimelineRowCellsPainter extends CustomPainter
         devicePixelRatio: devicePixelRatio,
       ),
     );
+    canvas.restore();
   }
 
   /// The cell's foreground INK — ghost glyphs read quiet near-white,

@@ -27,12 +27,13 @@ import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/timeline/axis_turn.dart';
 import 'package:anicel/src/ui/timeline/timeline_exposure_comma_drag_handle.dart'
-    show blockEdgeGripRightAngle;
+    show blockEdgeGripRightAngle, writeBlockEdgeGrip;
 import 'package:anicel/src/ui/timeline/timeline_frame_window.dart'
     show timelineFrameWindowSpanFor;
 import 'package:anicel/src/ui/timeline/timeline_cell_exposure_state.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_screen.dart'
     show TimelineGridScreenTile;
+import 'package:anicel/src/ui/timeline/timeline_grid_tile_ops.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_tile_picture.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_tile_store.dart';
 import 'package:anicel/src/ui/timeline/timeline_orientation.dart';
@@ -468,6 +469,106 @@ void main() {
       reason: 'counted from the window\'s first cell, a picture stands a '
           'device pixel off its tile at 0.9 and the paper parts from it',
     );
+  });
+
+  // 🗣️The same card, 검증 t14–t16 at 0.9: a stand-in's grips parted from
+  // their tiles' by up to 15/255 — the start grip down the frames' first
+  // column, the end grip along its top row in two rows of five. What the
+  // row draws was cut smooth at its stretch's edges, and a pixel an edge
+  // crossed kept part of what lay under it; its tile has that pixel whole.
+  test('a span the row draws itself is its tile, pixel for pixel, wherever '
+      'it stands on the view\'s pixels: cut at its edges as the screen cuts '
+      'a tile — a pixel whole where its centre is on it, or not at all', () async {
+    const ratio = 0.9;
+    final row = windowRow(windowGrips());
+    // The tile's stream — its paper, its marks, its grips — from its span's
+    // start, drawn as long as its cells (`TimelineGridTileStore._emit`).
+    final writer = TimelineGridTileOpWriter()
+      ..append(
+        timelineGridSubstrateOps(
+          painter: row,
+          spanStartIndex: 0,
+          spanEndIndexExclusive: 12,
+          devicePixelRatio: ratio,
+        ),
+      )
+      ..append(
+        await TimelineGridTileStore.instance.debugForegroundOps(
+          painter: row,
+          spanStartIndex: 0,
+          spanEndIndexExclusive: 12,
+          devicePixelRatio: ratio,
+        ),
+      );
+    final grips = row.gripsIn(0, 12);
+    expect(grips, hasLength(4), reason: '⛔premise: two blocks, both grips');
+    for (final grip in grips) {
+      writeBlockEdgeGrip(
+        writer,
+        grip,
+        axis: Axis.horizontal,
+        pixels: (origin: timelineSpanOrigin(row, 0), devicePixelRatio: ratio),
+      );
+    }
+    final long = (row.cellRectFor(11).right - row.cellRectFor(0).left) * ratio;
+    const across = 28 * ratio;
+    final wide = long.ceil();
+    final tile = gpuGridDrawnOnCpu(
+      writer.build(),
+      width: wide,
+      height: across.ceil(),
+    );
+
+    const width = 240;
+    const height = 46;
+    const ground = 0x20;
+    // The row standing a fraction of a device pixel off the view's: its
+    // first column and its top row crossed by an edge (0.3 · 0.2 · 0.4), a
+    // pixel's centre past its last cell's end (0.6), and on whole pixels.
+    for (final (dx, dy) in const [
+      (0.0, 0.0),
+      (0.3, 0.2),
+      (0.3, 0.4),
+      (0.6, 0.6),
+      (0.3, 0.8),
+    ]) {
+      final (left, top) = (10 + dx, 10 + dy);
+      final recorder = PictureRecorder();
+      final canvas = Canvas(recorder)
+        ..drawRect(
+          const Rect.fromLTWH(0, 0, 240, 46),
+          Paint()..color = const Color(0xFF202020),
+        )
+        ..translate(left, top)
+        ..scale(ratio);
+      row.paint(canvas, Size(row.cellRectFor(11).right, 28));
+      final image = recorder.endRecording().toImageSync(width, height);
+      final own = (await image.toByteData())!.buffer.asUint8List();
+      image.dispose();
+
+      // The tile as the screen lays it: on the pixels whose centres it
+      // holds, each the pixel of its under the centre.
+      final apart = <String>[];
+      for (var y = 0; y < height; y += 1) {
+        for (var x = 0; x < width; x += 1) {
+          final (along, down) = (x + 0.5 - left, y + 0.5 - top);
+          final on = along >= 0 && down >= 0 && along < long && down < across;
+          final at = on ? (down.floor() * wide + along.floor()) * 4 : 0;
+          final alpha = on ? tile[at + 3] / 255 : 0.0;
+          for (var channel = 0; channel < 3; channel += 1) {
+            final laid = on
+                ? (tile[at + channel] * alpha + ground * (1 - alpha)).round()
+                : ground;
+            final drew = own[(y * width + x) * 4 + channel];
+            if ((drew - laid).abs() > 3) {
+              apart.add('($x, $y): drew $drew, its tile $laid');
+              break;
+            }
+          }
+        }
+      }
+      expect(apart, isEmpty, reason: 'standing ($dx, $dy) off whole pixels');
+    }
   });
 
   testWidgets('the pointer coming to rest on a grip inks it on the screen in '
