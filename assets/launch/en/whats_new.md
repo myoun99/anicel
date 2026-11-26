@@ -4,6 +4,7 @@
 
 - **Handles that are easier to grab** — The transform box's corners and grid points, a path's handles, the lane graph's key handles, the pressure curve's points and a guide's handles are small at rest, and grow to the area that grabs them (16px) while the pointer is over them or holds them.
 - **Numbered runs named in the import window** — A row that gathers a numbered run shows the run's span in its name, such as "B1–B5", instead of in the option cell.
+- **When the app dies while saving** — If the app dies during Save As, the next launch asks whether to open the file it left in a new tab. That tab has no place to save to yet, so its next save starts with the save window.
 
 ## Improved
 
@@ -16,9 +17,16 @@
 - **Deleting a colour across many blocks** — The cel work done ahead no longer stops the screen waiting for the GPU.
 - **When playback runs short of memory** — If a cut does not fit in the playback room, pictures outside the stretch that fits from the playhead on (such as the part already played) are let go ahead of time to make room for the ones coming up.
 - **Moving the pointer** — Less is redrawn when the pointer moves over scrollbars, the dock, colour swatches, the palette, a timeline lane's key buttons and the brush list's cells.
+- **Rasterizing a reference that stands still** — Rasterizing a row moved by a reference effect (such as the paper) bakes the picture where it stands, with no transform key, when it does not move. A row that moves keeps its transform keys as before.
+- **Playback warming** — Compositing a picture writes the result straight into its place from the last pass and takes its new places in one go, so each picture is made faster.
+- **When the drawing engine stalls** — If the drawing engine makes no progress for more than 30 seconds, the app no longer stays frozen: it opens the graphics engine again and says it restarted.
+- **The cel tab's final output list** — It shows only the files that will really be written, so the attach arrows are gone.
+- **Debug window** — The input inspector shows the raw input the OS handed the window, beside what the app heard.
 
 ## Fixed
 
 - Exported sound left out a layer's filters, such as its equalizer.
 - The import window asked whether to match a movie's frame rate even when that movie was unchecked and not coming in.
 - On Android, the app restarted when a keyboard came back from sleep, or when the HDR screen, DeX or bold text setting changed.
+- On Android, the app died when the save or open picker covered it, or when going Home during playback.
+- In the export window's cel tab, the paper was laid without the transform effect even with layer effects on. Rows now sit where the movie and image tabs put them.

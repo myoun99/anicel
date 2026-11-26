@@ -4,6 +4,7 @@
 
 - **Des poignées plus faciles à saisir** — Les coins et points de grille de la boîte de transformation, les poignées d'un tracé, les poignées des clés du graphe de piste, les points de la courbe de pression et les poignées d'un guide sont petits au repos et prennent la taille de la zone qui les saisit (16 px) tant que le pointeur les survole ou les tient.
 - **Le nom des séries numérotées dans la fenêtre d'importation** — Une ligne qui regroupe une série numérotée affiche son étendue dans son nom, par exemple « B1–B5 », au lieu de la cellule d'options.
+- **Quand l'application s'arrête pendant un enregistrement** — Si l'application s'arrête pendant « Enregistrer sous », le lancement suivant demande s'il faut ouvrir le fichier laissé dans un nouvel onglet. Cet onglet n'a pas encore d'emplacement : son prochain enregistrement commence par la fenêtre d'enregistrement.
 
 ## Améliorations
 
@@ -16,9 +17,16 @@
 - **Supprimer une couleur sur plusieurs blocs** — Le travail fait à l'avance sur les cellulos n'arrête plus l'écran en attendant le GPU.
 - **Quand la lecture manque de mémoire** — Si un plan ne tient pas dans la place de lecture, les images hors du passage qui tient à partir de la tête de lecture (comme la partie déjà jouée) sont libérées à l'avance pour faire place à celles qui arrivent.
 - **En déplaçant le pointeur** — Moins de choses sont redessinées quand le pointeur passe sur les barres de défilement, le dock, les échantillons de couleur, la palette, les boutons de clé d'une piste de la timeline et les cases de la liste des brosses.
+- **Rastériser une référence immobile** — Rastériser une ligne déplacée par un effet de référence (comme le papier) cuit l'image là où elle se trouve, sans clé de transformation, quand elle ne bouge pas. Une ligne qui bouge garde ses clés de transformation comme avant.
+- **Préchauffage de la lecture** — En composant une image, la dernière passe écrit le résultat directement à sa place et les nouvelles places sont prises en une fois : chaque image est produite plus vite.
+- **Quand le moteur de dessin se bloque** — Si le moteur de dessin n'avance plus pendant plus de 30 secondes, l'application ne reste plus figée : elle rouvre le moteur graphique et indique qu'il a redémarré.
+- **La liste de sortie finale de l'onglet cellulos** — Elle ne montre que les fichiers réellement écrits : les flèches d'attache ont été retirées.
+- **Fenêtre de débogage** — L'inspecteur d'entrées montre aussi l'entrée brute que le système a remise à la fenêtre, à côté de ce que l'application a reçu.
 
 ## Corrections
 
 - Le son exporté omettait les filtres d'un calque, comme son égaliseur.
 - La fenêtre d'importation demandait s'il fallait adapter la fréquence d'images d'une vidéo même décochée, qui n'était donc pas importée.
 - Sur Android, l'application redémarrait quand un clavier sortait de veille, ou quand le réglage d'écran HDR, de DeX ou de texte en gras changeait.
+- Sur Android, l'application s'arrêtait quand le sélecteur d'enregistrement ou d'ouverture la recouvrait, ou en revenant à l'accueil pendant la lecture.
+- Dans l'onglet cellulos de la fenêtre d'export, le papier était posé sans l'effet de transformation même avec les effets de calque activés. Les lignes se placent maintenant comme dans les onglets vidéo et image.
