@@ -31,8 +31,8 @@ use crate::kernels::composite::abi::{
     gpu_engine_mask_new,
 };
 use crate::kernels::composite::{Composite, NO_TILE, TILE_BYTES, TileAt};
-use crate::kernels::composite::tests::rig;
-use crate::kernels::pool::folded_tests::{numbered, settled, tile, told, told_within};
+use crate::kernels::fold::Fold;
+use crate::kernels::pool::folded_tests::{numbered, settled_on, tile, told, told_within};
 use crate::kernels::pool::{
     Cel, Pool, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_new, gpu_engine_pool_read,
     gpu_engine_pool_store,
@@ -796,28 +796,35 @@ fn a_stroke_s_tiles_that_name_none_or_none_at_all_are_told_false() {
 
 // A tile that lies folded is told false: the engine's thread has no fold
 // to hand to unfold it, where the pool's own reads have.
+//
+// 🔬On a device of its own, as every telling here (card
+// a-folded-stroke-tile-test-goes-red-under-load, 2026-11-26): on the shared
+// rig its premise's telling went behind every turn of a device of a test's
+// own — the shared device's submits wait for each (`testing::THE_GPU`) —,
+// and in the crate run whole it was not told within [`LONG`].
 #[test]
 fn a_stroke_s_tile_that_lies_folded_is_told_false() {
-    let engine = rig().engine;
-    // SAFETY: the pool and the stroke are the test's own, made on the
-    // rig's engine and let go of after their last use.
+    // SAFETY: the engine, its kernels and the stroke are the test's own,
+    // and let go of after their last use.
     unsafe {
-        let pool = gpu_engine_pool_new(engine, u64::MAX, u64::MAX);
-        let stroke = gpu_engine_stroke_new(engine);
-        assert!(!stroke.is_null(), "{}", last_error());
+        let own = open();
+        let engine = &*own.engine;
+        let fold = engine.on_thread(|| Fold::new(engine)).expect("the fold's kernels");
+        let stroke = a_stroke(&own);
         let one = tile(1, 1);
-        let cel = (&mut *pool).cel();
-        let places = (&mut *pool).store(engine, cel, &[one.as_slice()]).expect("store");
+        let pool = &mut *own.pool;
+        let places = pool.store(engine, Cel(own.cel), &[one.as_slice()]).expect("store");
         let (at_rest, number) = (places[0].word(), numbered());
-        let out = tell((engine, pool, stroke), &[at_rest], &[NO_TILE], number);
+        let out = tell((own.engine, own.pool, stroke), &[at_rest], &[NO_TILE], number);
         assert_eq!(told_within(number, LONG), Some(true), "⛔premise: told as it lies as it is");
         gpu_engine_finished_free(*out);
-        assert_eq!(settled(&mut *pool, &places), 1, "⛔premise: folded");
+        assert_eq!(settled_on((engine, &raw const fold), &mut *own.pool, &places), 1, "⛔premise: folded");
         let number = numbered();
-        let out = tell((engine, pool, stroke), &[at_rest], &[NO_TILE], number);
+        let out = tell((own.engine, own.pool, stroke), &[at_rest], &[NO_TILE], number);
         assert_eq!(told_within(number, LONG), Some(false), "folded");
         assert!(out.is_null(), "null written where nothing finished");
         gpu_engine_stroke_free(stroke);
-        gpu_engine_pool_free(pool);
+        drop(fold);
+        close(own);
     }
 }

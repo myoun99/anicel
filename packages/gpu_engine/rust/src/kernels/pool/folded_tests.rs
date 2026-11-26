@@ -87,17 +87,40 @@ fn kernels() -> *const Fold {
 /// Hands over a fold of the tiles named at `places`, told by `number`,
 /// waiting for none of it: how many it handed over.
 fn handed(pool: &mut Pool, places: &[TileAt], number: u64) -> usize {
-    // SAFETY: the kernels are never let go, and `told` is any thread's to
-    // call.
-    unsafe { pool.folds_unwaited(rig().engine, kernels(), places, crate::kernels::pool::told_by(told, number)) }
+    // SAFETY: the kernels are never let go.
+    unsafe { handed_on((rig().engine, kernels()), pool, places, number) }
+}
+
+/// [`handed`] on `engine`, by its `kernels`.
+///
+/// # Safety
+/// `kernels` are `engine`'s, and live till the fold is told.
+unsafe fn handed_on(
+    (engine, kernels): (&Engine, *const Fold),
+    pool: &mut Pool,
+    places: &[TileAt],
+    number: u64,
+) -> usize {
+    // SAFETY: see the function's contract; `told` is any thread's to call.
+    unsafe { pool.folds_unwaited(engine, kernels, places, crate::kernels::pool::told_by(told, number)) }
 }
 
 /// Hands over a fold of the tiles named at `places` and waits till it is
 /// told: how many it handed over, and whether they folded — none where
 /// none was handed over.
 fn fold(pool: &mut Pool, places: &[TileAt]) -> (usize, Option<bool>) {
+    // SAFETY: the kernels are never let go.
+    unsafe { fold_on((rig().engine, kernels()), pool, places) }
+}
+
+/// [`fold`] on `engine`, by its `kernels`.
+///
+/// # Safety
+/// As [`handed_on`]'s.
+unsafe fn fold_on(on: (&Engine, *const Fold), pool: &mut Pool, places: &[TileAt]) -> (usize, Option<bool>) {
     let number = numbered();
-    let handed = handed(pool, places, number);
+    // SAFETY: see the function's contract.
+    let handed = unsafe { handed_on(on, pool, places, number) };
     if handed == 0 {
         return (0, None);
     }
@@ -125,8 +148,19 @@ fn folded_whole(pool: &mut Pool, most: usize) -> usize {
 
 /// Folds the tiles named at `places` and settles them: how many settled.
 pub(crate) fn settled(pool: &mut Pool, places: &[TileAt]) -> usize {
-    assert_eq!(fold(pool, places).1, Some(true));
-    pool.settles_unwaited(rig().engine)
+    // SAFETY: the kernels are never let go.
+    unsafe { settled_on((rig().engine, kernels()), pool, places) }
+}
+
+/// [`settled`] on `engine`, by its `kernels`: for a pool on a device of
+/// a test's own.
+///
+/// # Safety
+/// As [`handed_on`]'s.
+pub(crate) unsafe fn settled_on(on: (&Engine, *const Fold), pool: &mut Pool, places: &[TileAt]) -> usize {
+    // SAFETY: see the function's contract.
+    assert_eq!(unsafe { fold_on(on, pool, places) }.1, Some(true));
+    pool.settles_unwaited(on.0)
 }
 
 /// `tiles` stored for a cel of `pool`, in fresh slots.
