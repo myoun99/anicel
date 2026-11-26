@@ -31,7 +31,6 @@ import '../widgets/app_icon_button.dart';
 import '../widgets/app_scrollbar.dart';
 import '../widgets/boolean_dot.dart';
 import '../widgets/ellipsis_text.dart';
-import '../widgets/icon_button_box.dart';
 import '../widgets/instant_tap_region.dart';
 import '../widgets/overflow_scrollers.dart';
 import '../widgets/settings_rows.dart' show settingsHelpTooltip;
