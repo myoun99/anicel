@@ -400,6 +400,19 @@ void main() {
       isTrue,
     );
     expect(off(), isFalse, reason: 'A2 comes in');
+
+    await keepImportSpan(tester, 1, 2);
+    await tester.pump();
+    expect(plate(tester), 'A2.png', reason: 'IN/OUT walk no head');
+    expect(off(), isFalse, reason: 'A2 still comes in');
+    await tester.tap(
+      find.byKey(const ValueKey<String>('transport-step-forward')),
+    );
+    expect(
+      await settleAsync(tester, () => plate(tester) == 'A3.png'),
+      isTrue,
+    );
+    expect(off(), isTrue, reason: 'OUT lowered past A3: it does not come in');
   });
 
   testWidgets('a row that only registers is no run: the preview shows its '
