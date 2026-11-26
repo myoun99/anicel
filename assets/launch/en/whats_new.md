@@ -43,3 +43,4 @@
 - In windows with several buttons side by side, such as the movie frame rate window, long button words (in Japanese and other languages) broke onto two or three lines. The window now widens until each button's words fit on one line, as far as the screen allows.
 - Scrolling the timeline fast vertically drew a row's pictures (cel bars, dialogue, waveform pills) a row behind their labels, or left them out, for a frame or two. Even in a frame whose picture is not ready yet, a block's place and its grips are drawn in the same frame as the labels.
 - Dragging a key handle on a lane graph (the speed graph and others) shrank it back on the drag's first step. It now stays large while held.
+- Hovering the mouse over the buttons on a timeline layer row, such as the eye and the lock, showed no hover. Outlined buttons such as the blend mode chip now show their hover too.
