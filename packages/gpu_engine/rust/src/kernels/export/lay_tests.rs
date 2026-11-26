@@ -425,7 +425,6 @@ fn the_export_lays_a_picture_by_the_composite_s_law() {
         mask: None,
         stamps: None,
         variant: 0,
-        told: None,
     };
     let tiles = [(0, 0), (1, 0), (0, 1), (1, 1)];
     let done = stacked

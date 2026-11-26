@@ -101,29 +101,6 @@ fn unplaced_over([left, top, right, bottom]: [i32; 4]) -> Option<TileSet> {
     TileSet::unplaced((left, top), (right.abs_diff(left), bottom.abs_diff(top)))
 }
 
-/// What the tiles a picture of a plan over the pixels `extent` lays
-/// anything on were told by as it was weighed ([`Kept::tiles_made`]), in
-/// their order, row by row ([`laid_on`]): what its making tells them by,
-/// where the pool has not moved since ([`Plan::tellings`]).
-pub(crate) struct Tellings {
-    pub(super) extent: [i32; 4],
-    /// The composite variant its pictures were made under as it was
-    /// weighed ([`Plan::variant`]): a word of every telling, so a switch
-    /// thrown between the weigh and the making tells by none of these.
-    pub(super) variant: u32,
-    tiles: Vec<(i32, i32)>,
-    made_of: Vec<Option<MadeOf>>,
-}
-
-impl Tellings {
-    /// What the tile at `column`, `row` was told by — none where it is
-    /// none of the tiles told.
-    pub(super) fn of(&self, (column, row): (i32, i32)) -> Option<&Option<MadeOf>> {
-        let at = self.tiles.binary_search_by_key(&(row, column), |&(column, row)| (row, column)).ok()?;
-        Some(&self.made_of[at])
-    }
-}
-
 /// The tiles the pixels `extent` meet that `plan` lays anything on
 /// ([`Plan::lays_on`]), row by row: what a picture made over them runs.
 pub(super) fn laid_on(plan: &Plan, extent: [i32; 4]) -> Option<Vec<(i32, i32)>> {
@@ -183,16 +160,22 @@ impl Kept {
     /// ⚠️As the pool stands: a picture on its way to it is told by nothing
     /// yet, and the tiles this one will hold of it are counted as made.
     ///
-    /// With them, what each tile it lays anything on is told by ([`Tellings`]):
-    /// the making's own, where the pool stands as it stood and the pictures
-    /// are made under the variant they were.
-    pub(crate) fn tiles_made(plan: &Plan, extent: [i32; 4], pictures: &Pictures) -> Option<(usize, Tellings)> {
+    /// ↩️ITS TELLINGS STAY HERE (card
+    /// a-warm-picture-composites-six-times-slower-on-the-galaxy-tab,
+    /// 2026-11-26): from 0f908b6e7 to 4553e805e the weigh left them on its
+    /// plan for the making, told again by nothing where the pool had not
+    /// moved, and none ever reached one — the app plans a frame afresh to
+    /// weigh it and again to lay it, each plan let go of once used
+    /// (layer_stack_engine_screen.dart: `bytesToMake` and `_laid`, each
+    /// through `_planned`). 🔬Main PC, CSM 14 cut 346: 0 of 36 pictures
+    /// made were handed one, 1.4 ms of telling a picture as before. A
+    /// telling handed across plans needs them told apart by what they hold.
+    pub(crate) fn tiles_made(plan: &Plan, extent: [i32; 4], pictures: &Pictures) -> Option<usize> {
         let plan = &Plan { variant: pictures.variant(), ..*plan };
-        let tiles = laid_on(plan, extent)?;
-        let made_of = plan.tellings(&tiles, extent);
+        let made_of: Vec<Option<MadeOf>> =
+            laid_on(plan, extent)?.into_iter().map(|tile| plan.made_of(tile, extent)).collect();
         let kept = pictures.keeps(&made_of);
-        let made = run_for(&made_of, |tile| kept[tile]).into_iter().filter(|&(tile, first)| tile == first).count();
-        Some((made, Tellings { extent, variant: plan.variant, tiles, made_of }))
+        Some(run_for(&made_of, |tile| kept[tile]).into_iter().filter(|&(tile, first)| tile == first).count())
     }
 
     /// `made_over` over `over` — `made` where none —, kept in `pictures`:
@@ -260,7 +243,8 @@ impl Kept {
         budget: Budget,
     ) -> Option<()> {
         let plan = &Plan { variant: self.pictures.variant(), ..*plan };
-        let made_of = plan.tellings(tiles, self.extent);
+        let made_of: Vec<Option<MadeOf>> =
+            tiles.iter().map(|&tile| plan.made_of(tile, self.extent)).collect();
         let kept = self.pictures.held_as(engine, &made_of)?;
         self.place(tiles.iter().zip(&kept).filter_map(|(&tile, &at)| Some((tile, at?))));
         let left = run_for(&made_of, |tile| kept[tile].is_some());
@@ -453,6 +437,5 @@ pub(crate) fn plan<'a>(tiles: Tiles<'a>, steps: &'a [Step]) -> Plan<'a> {
         mask: None,
         stamps: None,
         variant: 0,
-        told: None,
     }
 }

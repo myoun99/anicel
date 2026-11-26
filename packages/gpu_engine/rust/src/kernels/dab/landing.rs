@@ -87,7 +87,6 @@ pub(crate) fn made(
         mask: laid.mask,
         stamps: None,
         variant: 0,
-        told: None,
     };
     let tiles: Vec<(i32, i32)> = asked.iter().map(|ask| (ask.column, ask.row)).collect();
     let side = TILE as i32;

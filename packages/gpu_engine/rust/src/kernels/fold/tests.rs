@@ -228,7 +228,6 @@ fn laid(pages: &[wgpu::Buffer], places: &[TileAt], step: Step) -> Vec<u8> {
         mask: None,
         stamps: None,
         variant: 0,
-        told: None,
     };
     let done = composite.run(engine, &plan, &tiles, NO_EDGE, composite.widest()).expect("composite");
     read_buffer(engine, &done.out)

@@ -244,7 +244,6 @@ impl Scene {
             mask: None,
             stamps: None,
             variant: 0,
-            told: None,
         }
     }
 }
@@ -1745,7 +1744,6 @@ fn a_pass_holds_two_levels_to_depth() {
         mask: None,
         stamps: None,
         variant: 0,
-        told: None,
     };
     let run = |levels| {
         let budget = Budget {
@@ -1900,7 +1898,6 @@ fn shown_on(
         mask: None,
         stamps: None,
         variant: 0,
-        told: None,
     };
     composite.show(engine, &plan, texture, rect, composite.widest()).expect("show");
     engine.read_texture(texture).expect("read the surface back")
@@ -1978,7 +1975,6 @@ fn a_timed_walk_s_submit_is_told_of_the_door_that_asked() {
         mask: None,
         stamps: None,
         variant: 0,
-        told: None,
     };
     let texture = surface_on(&engine, SCREEN_SIZE, wgpu::TextureFormat::Rgba8Unorm);
     composite.show(&engine, &plan, &texture, whole_screen(), composite.widest()).expect("show");
@@ -2138,7 +2134,6 @@ fn the_screen_holds_the_canvas_premultiplied() {
         mask: None,
         stamps: None,
         variant: 0,
-        told: None,
     };
     let texture = surface((TILE, TILE), wgpu::TextureFormat::Rgba8Unorm);
     let whole = [0, 0, TILE, TILE];
@@ -2173,7 +2168,6 @@ fn a_surface_is_shown_only_inside_it_and_in_its_formats() {
         mask: None,
         stamps: None,
         variant: 0,
-        told: None,
     };
     let texture = surface(SCREEN_SIZE, wgpu::TextureFormat::Rgba8Unorm);
     let show = |texture: &wgpu::Texture, rect| {
@@ -2524,7 +2518,6 @@ fn a_row_lays_nothing_where_it_is_not_live() {
         mask: None,
         stamps: None,
         variant: 0,
-        told: None,
     };
     let tiles = [(0, 0), (1, 0)];
     let whole = composite.run(engine, &plan, &tiles, NO_EDGE, composite.widest());
@@ -2573,7 +2566,6 @@ fn a_picture_is_put_onto_no_page_its_plan_reads() {
         mask: None,
         stamps: None,
         variant: 0,
-        told: None,
     };
     let onto = super::Placed { pages: &pages, at: &[TileAt { page: 0, slot: 1 }] };
     let ran = composite.run_onto(engine, &plan, &[(0, 0)], NO_EDGE, onto, composite.widest());
@@ -2605,7 +2597,6 @@ fn a_picture_is_put_where_both_pools_name_the_stand_in_for_a_page_given_back() {
         mask: None,
         stamps: None,
         variant: 0,
-        told: None,
     };
     let page = engine.device().create_buffer(&wgpu::BufferDescriptor {
         label: Some("a picture's page"),
@@ -2648,7 +2639,6 @@ fn a_row_s_bit_is_its_own_past_a_word_of_steps() {
             mask: None,
             stamps: None,
             variant: 0,
-            told: None,
         };
         let done = composite.run(engine, &plan, &[(0, 0), (1, 0)], NO_EDGE, composite.widest());
         read_buffer(engine, &done.expect("composite").out)
@@ -3020,7 +3010,6 @@ fn stamped_on_blue(source: &Source, mode: u32) -> (Vec<u8>, [(i32, i32); 2]) {
         mask: None,
         stamps: None,
         variant: 0,
-        told: None,
     };
     let tiles = [(0, 0), (1, 0)];
     let budget = composite.widest();

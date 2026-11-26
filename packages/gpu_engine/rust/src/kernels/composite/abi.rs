@@ -34,7 +34,7 @@ use crate::kernels::shared::{Counted, ResampleMap, ResampleMode, words_buffer};
 use crate::platform::surface_format;
 
 use super::held::{HeldChains, held_bytes};
-use super::kept::{Kept, Tellings};
+use super::kept::Kept;
 use super::screen::{Camera, Screen};
 use super::{
     BufferChain, Composite, Composited, KeyChain, Named, Nesting, Over, Plan, Step, TILE_BYTES,
@@ -59,16 +59,6 @@ pub(crate) struct Planned {
     steps: Vec<Step>,
     mask: Option<MaskPlane>,
     weighed: Weighed,
-    /// What a picture of it was told by as it was last weighed, on the pool
-    /// as it stood then ([`Self::told_on`]).
-    told: Mutex<Option<Arc<ToldOn>>>,
-}
-
-/// A picture's tiles as they were told on a pool ([`Tellings`]), with what
-/// they are told by of it: its stamps as taken.
-struct ToldOn {
-    stamps: Stamps,
-    tellings: Tellings,
 }
 
 /// The tiles a picture of a plan was weighed as ([`gpu_engine_plan_weigh`]):
@@ -136,26 +126,23 @@ impl Planned {
     /// the run, the show and the screen's two composes each spelled it,
     /// and the fill's picture came as a fifth (11-12).
     pub(crate) fn laid<T>(&self, pool: &Pool, run: impl FnOnce(&Plan) -> T) -> T {
-        self.laid_on((pool.pages(), &pool.lying(), None, None), run)
+        self.laid_on((pool.pages(), &pool.lying(), None), run)
     }
 
     /// [`Self::laid`] on a pool as it was taken ([`Pool::taken`]) — its
     /// stamps with it, by which a picture kept of the plan is told by what
-    /// it is made of ([`Plan::stamps`]), and what it was told by as it was
-    /// weighed where the pool stands as it stood ([`Plan::told`]): what a
-    /// body handed over unwaited lays it on, the pool's books its caller's
-    /// to keep meanwhile ([`gpu_engine_screen_compose`]).
+    /// it is made of ([`Plan::stamps`]): what a body handed over unwaited
+    /// lays it on, the pool's books its caller's to keep meanwhile
+    /// ([`gpu_engine_screen_compose`]).
     fn laid_as_taken<T>(&self, pool: &Taken, run: impl FnOnce(&Plan) -> T) -> T {
-        let told = self.told_on(pool);
-        let told = told.as_ref().map(|on| &on.tellings);
-        self.laid_on((&pool.pages, &pool.lying, Some(&pool.stamps), told), run)
+        self.laid_on((&pool.pages, &pool.lying, Some(&pool.stamps)), run)
     }
 
     /// It laid on `pages`, each tile its sets name where it lies by
     /// `lying` ([`Named::lying`]).
     fn laid_on<T>(
         &self,
-        (pages, lying, stamps, told): (&[wgpu::Buffer], &Lying, Option<&Stamps>, Option<&Tellings>),
+        (pages, lying, stamps): (&[wgpu::Buffer], &Lying, Option<&Stamps>),
         run: impl FnOnce(&Plan) -> T,
     ) -> T {
         let (chains, mask, sets) = (self.chained(), self.masked(), self.sets_lying(lying));
@@ -169,29 +156,8 @@ impl Planned {
             mask: mask.as_ref(),
             stamps,
             variant: 0,
-            told,
         };
         run(&plan)
-    }
-
-    /// `tellings`, what a picture of it was told by as it was weighed on
-    /// `pool` ([`Kept::tiles_made`]), kept for the making of it
-    /// ([`Self::told_on`]).
-    fn weighed_as(&self, pool: &Taken, tellings: Tellings) {
-        let on = ToldOn { stamps: pool.stamps.clone(), tellings };
-        *self.told.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(on));
-    }
-
-    /// What a picture of it was told by as it was last weighed, where
-    /// `pool`'s stamps are those it was weighed on ([`Stamps::are`]): a
-    /// telling is of the plan, which nothing adds to once it is weighed
-    /// ([`gpu_engine_plan_weigh`]), and of the stamps of what it reads
-    /// alone ([`Plan::made_of`]) — a tile's place is no word of it, and a
-    /// tile moves where a stamp is written (`folded.rs`: its folded place
-    /// is given its stamp, and the place it leaves none).
-    fn told_on(&self, pool: &Taken) -> Option<Arc<ToldOn>> {
-        let told = self.told.lock().unwrap_or_else(PoisonError::into_inner);
-        told.as_ref().filter(|on| on.stamps.are(&pool.stamps)).cloned()
     }
 
     /// Its tile sets, each tile where it lies by `lying` — those last laid,
@@ -758,11 +724,7 @@ pub unsafe extern "C" fn gpu_engine_plan_weigh(
         // SAFETY: live till let go of, behind this (the function's
         // contract).
         let (plan, engine) = unsafe { (&*plan, &*engine) };
-        let weighed = plan.laid_as_taken(&pool, |laid| Kept::tiles_made(laid, extent, &engine.pictures));
-        let tiles = weighed.map(|(tiles, tellings)| {
-            plan.weighed_as(&pool, tellings);
-            tiles
-        });
+        let tiles = plan.laid_as_taken(&pool, |laid| Kept::tiles_made(laid, extent, &engine.pictures));
         let weighed = tiles.map_or(-1, |tiles| i64::try_from(tiles).unwrap_or(i64::MAX));
         plan.weighed.0.store(weighed, Ordering::Relaxed);
         told(number, tiles.is_some());

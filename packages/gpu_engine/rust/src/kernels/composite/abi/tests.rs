@@ -86,7 +86,7 @@ fn ran_in_rust(
     mask: Option<&Mask>,
 ) -> Vec<u8> {
     let (engine, composite) = (rig().engine, &rig().composite);
-    let plan = Plan { pages: pool.pages(), sets, keys, matrices, chains, steps, mask, stamps: None, variant: 0, told: None };
+    let plan = Plan { pages: pool.pages(), sets, keys, matrices, chains, steps, mask, stamps: None, variant: 0 };
     let out = composite.run(engine, &plan, &OUTPUT, [0, 0, 300, 120], composite.widest()).expect("run");
     read_buffer(engine, &out.out)
 }
@@ -1261,103 +1261,6 @@ fn a_compose_is_told_by_the_stamps_as_it_was_called() {
         let after = shown.in_rust(&pool, &*plan);
         assert!(before != after, "premise: the two tiles differ");
         assert!(shown.by_the_abi(screens[0]) == before, "the first: the tile as it was when it was called");
-        assert!(shown.by_the_abi(screens[1]) == after, "the second: the tile stored since");
-        assert_eq!(screens.map(|screen| gpu_engine_screen_bytes(screen)), [TILE_BYTES; 2], "each its own tile");
-        for screen in screens {
-            gpu_engine_screen_free(screen);
-        }
-        gpu_engine_plan_free(plan);
-        done_here(&engine).expect("let go");
-    }
-}
-
-// A plan weighed is laid, as a compose lays it, with what it was weighed as
-// where the pool's stamps are those it was weighed on (`Plan::told`): the
-// weigh's tellings, each the plan's own; none on another pool — one of no
-// page as the first is, a solid told by its pool alone —; and none once a
-// slot of a page it was weighed on is handed out, that page's stamps
-// others since.
-#[test]
-fn a_plan_is_laid_as_it_was_weighed_on_the_stamps_it_was_weighed_on_alone() {
-    let engine = rig().engine;
-    let mut pool = Pool::new(engine, u64::MAX).expect("pool");
-    let other = Pool::new(engine, u64::MAX).expect("another pool");
-    let cel = pool.cel();
-    // SAFETY: the engine is live through every call, and what is made on
-    // it is let go of once.
-    unsafe {
-        let solid = planned();
-        let extent = [0, 0, TILE as i32, TILE as i32];
-        gpu_engine_plan_solid(solid, 0xff00_00ff, 0, 0, 10, 10);
-        assert!(!told_as_weighed(solid, &pool), "weighed by none yet");
-        gpu_engine_plan_weigh(solid, engine, &pool, extent.as_ptr(), told_nothing, 0);
-        done_here(engine).expect("weighed");
-        assert!(told_as_weighed(solid, &pool), "on the pool it was weighed on");
-        assert!(!told_as_weighed(solid, &other), "on another of no page either");
-        gpu_engine_plan_free(solid);
-
-        let at = pool.store(engine, cel, &[&tile(51, true), &tile(52, false)]).expect("store");
-        let (plan, extent) = side_by_side(engine, &at);
-        gpu_engine_plan_weigh(plan, engine, &pool, extent.as_ptr(), told_nothing, 0);
-        done_here(engine).expect("weighed");
-        (*plan).laid_as_taken(&pool.taken(), |laid| {
-            let told = laid.told.expect("on the stamps it was weighed on");
-            for tile in [(0, 0), (1, 0)] {
-                let of = told.of(tile).expect("a tile it lays on");
-                assert!(of.is_some() && *of == laid.made_of(tile, extent), "{tile:?}: the plan's own telling");
-            }
-        });
-        pool.store(engine, cel, &[&tile(53, true)]).expect("store");
-        assert!(!told_as_weighed(plan, &pool), "a slot of its page handed out since");
-        gpu_engine_plan_free(plan);
-        done_here(engine).expect("let go");
-    }
-}
-
-/// Whether `plan`, laid on `pool` as it is taken — as a compose lays it —,
-/// is handed what it was told by as it was weighed ([`Plan::told`]).
-///
-/// # Safety
-/// `plan` is live.
-unsafe fn told_as_weighed(plan: *const Planned, pool: &Pool) -> bool {
-    // SAFETY: see the function's contract.
-    unsafe { &*plan }.laid_as_taken(&pool.taken(), |laid| laid.told.is_some())
-}
-
-// A compose behind a weigh of its plan is told by the stamps as it was
-// called (`Planned::told_on`), not as the plan was weighed: a slot it names
-// let go and stored into again between the two — the picture composed
-// before still kept —, it shows the tile stored. Told by what it was
-// weighed as, it would hold that picture's tile for its own.
-#[test]
-fn a_compose_behind_its_plans_weigh_is_told_by_the_stamps_as_it_was_called() {
-    let turn = a_device_of_its_own();
-    let engine = turn.engine();
-    let composite = Composite::new(&engine).expect("its executor");
-    let mut pool = Pool::new(&engine, u64::MAX).expect("pool");
-    let cel = pool.cel();
-    let at = pool.store(&engine, cel, &[&tile(61, true)]).expect("store");
-    let next = tile(62, true);
-    // SAFETY: the engine is live through every call, what is made on it is
-    // let go of once, and `next` outlives the store's put.
-    unsafe {
-        let (plan, extent) = side_by_side(&engine, &at);
-        let shown = Shown { engine: &engine, composite: &composite, extent };
-        let screens = [(); 2].map(|()| gpu_engine_screen_new(&engine, extent.as_ptr(), 1.0));
-        let before = shown.in_rust(&pool, &*plan);
-        gpu_engine_plan_weigh(plan, &engine, &pool, extent.as_ptr(), told_nothing, 0);
-        gpu_engine_screen_compose(screens[0], &composite, &engine, &pool, plan, extent.as_ptr());
-        done_here(&engine).expect("weighed and composed");
-        assert!(gpu_engine_pool_release(&mut pool, at[0].page, at[0].slot));
-        let (mut page, mut slot) = (u16::MAX, u16::MAX);
-        let tiles = [next.as_ptr()];
-        let stored = gpu_engine_pool_store(&mut pool, &engine, cel.0, tiles.as_ptr(), 1, &mut page, &mut slot, told_nothing, 0);
-        assert_eq!((stored, page, slot), (1, at[0].page, at[0].slot), "premise: the slot let go is handed out again");
-        gpu_engine_screen_compose(screens[1], &composite, &engine, &pool, plan, extent.as_ptr());
-        done_here(&engine).expect("composed");
-        let after = shown.in_rust(&pool, &*plan);
-        assert!(before != after, "premise: the two tiles differ");
-        assert!(shown.by_the_abi(screens[0]) == before, "the first: the tile as it was weighed");
         assert!(shown.by_the_abi(screens[1]) == after, "the second: the tile stored since");
         assert_eq!(screens.map(|screen| gpu_engine_screen_bytes(screen)), [TILE_BYTES; 2], "each its own tile");
         for screen in screens {

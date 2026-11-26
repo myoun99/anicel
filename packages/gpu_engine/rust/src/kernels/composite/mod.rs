@@ -604,11 +604,6 @@ pub(crate) struct Plan<'a> {
     /// ([`Plan::made_of`]), read once a picture: a switch thrown as one is
     /// made is either's alone.
     pub(crate) variant: u32,
-    /// What its tiles were told by as it was weighed, on the pool as it
-    /// stands — none where it was not, or the pool has moved since
-    /// ([`kept::Tellings`]): a picture made of it tells by these those tiles
-    /// it was weighed over ([`Plan::tellings`]).
-    pub(crate) told: Option<&'a kept::Tellings>,
 }
 
 /// What a picture's tile is made of: every word the pass that makes it is
@@ -920,29 +915,6 @@ impl Plan<'_> {
             };
         }
         Some(telling.told())
-    }
-
-    /// What each of `tiles` of a picture over the pixels `extent` is made
-    /// of ([`Plan::made_of`]), in their order: as it was told when the plan
-    /// was weighed over them, on the pool as it stands ([`Plan::told`]),
-    /// and told here where it was not.
-    ///
-    /// 🚨TOLD ONCE A PICTURE, NOT AT ITS WEIGH AND AGAIN AT ITS MAKING (card
-    /// a-warm-picture-composites-six-times-slower-on-the-galaxy-tab,
-    /// 2026-11-26): playback weighs a picture before it asks the room for
-    /// it and composites it after (`Kept::tiles_made`), and each told every
-    /// tile again — 🔬main PC, a picture of CSM 14 cut 346, 1.5 to 1.9 ms
-    /// of the engine's thread each time, a fifth of making it. A telling is
-    /// of the plan, the extent, the variant and the pool's stamps and moves
-    /// alone, so one the weigh took on the pool as it stands, under the
-    /// variant this one is made under, is the tile's telling.
-    pub(crate) fn tellings(&self, tiles: &[(i32, i32)], extent: [i32; 4]) -> Vec<Option<MadeOf>> {
-        let told = self.told.filter(|told| told.extent == extent && told.variant == self.variant);
-        let tell = |&tile: &(i32, i32)| match told.and_then(|told| told.of(tile)) {
-            Some(made_of) => made_of.clone(),
-            None => self.made_of(tile, extent),
-        };
-        tiles.iter().map(tell).collect()
     }
 }
 
@@ -1366,7 +1338,6 @@ fn copied_as<T>(pages: &[wgpu::Buffer], set: &TileSet, through: Through, run: im
         mask: None,
         stamps: None,
         variant: 0,
-        told: None,
     };
     run(&plan)
 }

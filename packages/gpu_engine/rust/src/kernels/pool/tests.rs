@@ -448,7 +448,6 @@ fn a_cel_on_more_pages_than_a_pass_binds_composites_as_in_one_pass() {
             mask: None,
             stamps: None,
             variant: 0,
-            told: None,
         };
         let laid = |pages| {
             let budget = Budget { pages, ..composite.widest() };

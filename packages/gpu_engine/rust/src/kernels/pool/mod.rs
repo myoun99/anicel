@@ -262,29 +262,6 @@ impl Stamps {
         };
         stamp.copied().filter(|&stamp| stamp != 0)
     }
-
-    /// Whether they are `other` as taken: of the one pool, each page they
-    /// were taken of the same stamps. A page's are changed on a copy of
-    /// their own where any are held ([`Pool::fresh`]'s `Arc::make_mut`),
-    /// so those held here are each tile's still where `other`'s are the
-    /// same ones; a page made since is no page of theirs — a tile they
-    /// name that lies there lies with its stamp (`folded.rs`).
-    pub(crate) fn are(&self, other: &Stamps) -> bool {
-        let named = |page: &Option<Stamped>| page.as_ref().map(Stamped::named);
-        let mut pages = self.pages.iter().map(named).zip(other.pages.iter().map(named));
-        self.pool == other.pool && pages.all(|(one, other)| one == other)
-    }
-}
-
-impl Stamped {
-    /// The stamps themselves, by where they are kept: another page's,
-    /// or this page's as another taking saw them before one was changed
-    /// ([`Stamps::are`]), are kept elsewhere.
-    fn named(&self) -> *const Vec<u64> {
-        match self {
-            Self::BySlot(stamps) | Self::ByGranule(stamps) => Arc::as_ptr(stamps),
-        }
-    }
 }
 
 /// The pools made so far in this process: the next one's number is one

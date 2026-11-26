@@ -149,7 +149,6 @@ impl Laying {
             mask,
             stamps: None,
             variant: 0,
-            told: None,
         }
     }
 

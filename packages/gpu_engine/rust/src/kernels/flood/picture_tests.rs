@@ -45,7 +45,6 @@ fn plan<'a>(pages: &'a [wgpu::Buffer], sets: &'a [TileSet], steps: &'a [Step]) -
         mask: None,
         stamps: None,
         variant: 0,
-        told: None,
     }
 }
 
