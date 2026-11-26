@@ -239,7 +239,8 @@ pub unsafe extern "C" fn gpu_engine_cel_pixels_lift_picture_unwaited(
     let (engine, pool, size) = unsafe { (&*engine, &*pool, (*mask).mask().size) };
     // SAFETY: see the function's contract.
     let cel = unsafe { cel_of(pool, (x0, y0, columns, rows), tiles) };
-    let (picture, slot) = kept_unlaid(engine, (size.width, size.height));
+    let bytes = picture_bytes((size.width, size.height));
+    let (picture, slot) = kept_unlaid(engine, (size.width, size.height), bytes);
     let lift = move |engine: &Engine, pages: &[wgpu::Buffer], then: Box<dyn FnOnce(Option<bool>) + Send>| {
         // SAFETY: each is let go of on this thread, after this (the
         // function's contract).
@@ -248,9 +249,8 @@ pub unsafe extern "C" fn gpu_engine_cel_pixels_lift_picture_unwaited(
             // 🗣️브러시/렌더링 2026-11-26 ③: the picture is counted as the
             // bytes of its box where it is handed out — so the buffer laid
             // holds just those, or the census goes astray by the padding.
-            let counted = picture_bytes((mask.size.width, mask.size.height));
             debug_assert!(
-                pixels.as_ref().is_none_or(|pixels| pixels.size() == counted),
+                pixels.as_ref().is_none_or(|pixels| pixels.size() == bytes),
                 "the lift laid a buffer of other bytes than its picture is counted at",
             );
             let _ = slot.set(pixels);

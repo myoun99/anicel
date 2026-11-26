@@ -1312,12 +1312,12 @@ pub(crate) fn kept(engine: &Engine, pixels: Option<wgpu::Buffer>, size: (u32, u3
 /// caller is, with no turn of the engine's thread — what lays them, a body
 /// handed there next (cel_pixel/abi.rs,
 /// `gpu_engine_cel_pixels_lift_picture_unwaited`),
-/// lays them in the slot beside it. Counted as the bytes a picture of
-/// `size` holds ([`picture_bytes`]), as the buffer laid holds (that body
-/// says so).
-pub(crate) fn kept_unlaid(engine: &Engine, size: (u32, u32)) -> (*mut StampPicture, PictureSlot) {
+/// lays them in the slot beside it. Counted as `bytes` — what a picture of
+/// `size` holds ([`picture_bytes`]), which the body asserts the buffer it
+/// lays holds.
+pub(crate) fn kept_unlaid(engine: &Engine, size: (u32, u32), bytes: u64) -> (*mut StampPicture, PictureSlot) {
     let pixels = PictureSlot::default();
-    let counted = Counted::among(&STAMP_PICTURE_BYTES, picture_bytes(size));
+    let counted = Counted::among(&STAMP_PICTURE_BYTES, bytes);
     (engine.hands_counted(StampPicture { pixels: pixels.clone(), size }, counted), pixels)
 }
 
