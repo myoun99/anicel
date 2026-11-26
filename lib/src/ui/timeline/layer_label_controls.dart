@@ -1688,8 +1688,12 @@ class RailSwipeColumnPointer extends DragVerbClaim {
     required super.child,
   });
 
-  /// The column this button stands in — the one a drag from it sweeps.
-  final RailSwipeColumn column;
+  /// The column this button stands in — the one a drag from it sweeps: a
+  /// rail's [RailSwipeColumn], or a list's own name for a column of its own.
+  /// 🗣️H91 (유저 2026-11-26: 「불리언 칸은 레이어 비지블처럼 끌어서 일괄로」):
+  /// the import window's switch and bake cells are swept by this one swipe,
+  /// and its columns are the questions it asks, not a rail's.
+  final Object column;
 
   @override
   RenderRailSwipeColumnPointer createRenderObject(BuildContext context) =>
@@ -1751,7 +1755,7 @@ class RenderRailSwipeColumnPointer extends RenderDragVerbClaim
   RenderRailSwipeColumnPointer(this.column, {required super.behavior});
 
   @override
-  RailSwipeColumn column;
+  Object column;
 }
 
 /// A swipe column standing in its rail slot ([layerRailSlot]): the slot
@@ -1772,7 +1776,7 @@ class RailSwipeColumnSlot extends RowControlSurface {
   }) : column = column.column,
        super(child: column.child!);
 
-  final RailSwipeColumn column;
+  final Object column;
 
   @override
   RenderRailSwipeColumnSlot createRenderObject(BuildContext context) =>
@@ -1795,12 +1799,12 @@ class RenderRailSwipeColumnSlot extends RenderRowControlSurface
   RenderRailSwipeColumnSlot(super.along, this.column);
 
   @override
-  RailSwipeColumn column;
+  Object column;
 }
 
 /// The column a box says a press is in, after its claim has spoken.
 mixin _SaysItsColumn on HoldsDragVerb {
-  RailSwipeColumn get column;
+  Object get column;
 
   @override
   void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
@@ -1813,7 +1817,7 @@ mixin _SaysItsColumn on HoldsDragVerb {
 
 /// The last press a column's button took, as the press itself: the event
 /// before any box's transform, which every box it is handed to shares.
-({PointerEvent down, RailSwipeColumn column})? _columnPressed;
+({PointerEvent down, Object column})? _columnPressed;
 
 /// The column whose button took [down], or null when none did.
 ///
@@ -1823,7 +1827,7 @@ mixin _SaysItsColumn on HoldsDragVerb {
 /// only as unique as whoever numbered the events — a test's come round
 /// again — so a column read off an earlier press would sweep from a button
 /// this press never touched.
-RailSwipeColumn? railSwipeColumnPressedBy(PointerDownEvent down) =>
+Object? railSwipeColumnPressedBy(PointerDownEvent down) =>
     switch (_columnPressed) {
       (down: final pressed, :final column)
           when identical(pressed, down.original ?? down) =>

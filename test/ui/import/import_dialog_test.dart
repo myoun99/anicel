@@ -32,6 +32,7 @@ import '../../helpers/staged_carry.dart';
 import '../../helpers/stand_in_movie.dart';
 import '../../helpers/temp_dir.dart';
 import '../../helpers/wait_window.dart';
+import '../../helpers/import_rows.dart';
 import '../../helpers/import_span.dart';
 import '../../helpers/text_finders.dart';
 
@@ -828,15 +829,9 @@ void main() {
       final c = await tester.runAsync(() => writePng('c.png'));
       await pump(tester, [a!, b!, c!]);
 
-      // The NAME: the row's centre is a cell, and pressing a cell answers
-      // its question; the row's left end is its switch (F-595 ②).
-      Future<void> selectRow(String path) async {
-        await tester.tap(find.byKey(ValueKey<String>('import-name-$path')));
-        await tester.pump();
-      }
-
-      await selectRow(a);
-      await selectRow(b);
+      // Swept as the layer rail's rows are (H91). ↩️A tap on each name
+      // toggled it into the selection.
+      await sweepImportRows(tester, from: a, to: b);
       await pickCell(tester, column: 'file', path: a, option: 'reference');
 
       expect(cellText(tester, 'file', a), 'Link');

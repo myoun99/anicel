@@ -22,6 +22,7 @@ import 'package:anicel/src/ui/import/import_dialog.dart';
 import 'package:anicel/src/ui/timeline/layer_label_controls.dart'
     show LayerMarkChip;
 
+import '../../helpers/import_rows.dart';
 import '../../helpers/named_finders.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/solid_png_fixture.dart';
@@ -147,12 +148,8 @@ void main() {
     final files = await aKeyFolder(tester);
     final s = await open(tester, files.values.toList());
 
-    for (final name in ['A1s', 'B1']) {
-      await tester.tap(
-        find.byKey(ValueKey<String>('import-name-${files[name]}')),
-      );
-      await tester.pump();
-    }
+    // Swept as the layer rail's rows are (H91).
+    await sweepImportRows(tester, from: files['A1s']!, to: files['B1']!);
     await tester.tap(find.named('import-layer-mark-${files['A1s']}'));
     await flyout(tester);
     await tester.tap(
@@ -193,12 +190,8 @@ void main() {
       reason: '⛔fixture: C1 only goes into the pool',
     );
 
-    for (final name in ['A1s', 'C1']) {
-      await tester.tap(
-        find.byKey(ValueKey<String>('import-name-${files[name]}')),
-      );
-      await tester.pump();
-    }
+    // Swept as the layer rail's rows are (H91).
+    await sweepImportRows(tester, from: files['A1s']!, to: files['C1']!);
     await tester.tap(find.named('import-layer-mark-${files['A1s']}'));
     await flyout(tester);
     await tester.tap(

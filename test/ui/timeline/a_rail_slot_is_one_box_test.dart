@@ -176,7 +176,7 @@ void main() {
   testWidgets('a swipe column in its slot is ONE box: the slot, the claim '
       'and the column it says', (tester) async {
     const body = ValueKey<String>('body');
-    RailSwipeColumn? said;
+    Object? said;
     bool? held;
     await tester.pumpWidget(
       Directionality(
@@ -237,7 +237,7 @@ void main() {
   testWidgets('a slot built again for another column says the new one', (
     tester,
   ) async {
-    RailSwipeColumn? said;
+    Object? said;
     Future<void> pressIn(RailSwipeColumn column) async {
       await tester.pumpWidget(
         Directionality(

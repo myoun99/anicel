@@ -38,6 +38,7 @@ import '../../helpers/settle_async.dart';
 import '../../helpers/solid_png_fixture.dart';
 import '../../helpers/temp_dir.dart';
 import '../../helpers/wait_window.dart';
+import '../../helpers/import_rows.dart';
 import '../../helpers/import_span.dart';
 import '../../helpers/text_finders.dart';
 
@@ -801,10 +802,8 @@ void main() {
         [files['A1']!, files['B1']!],
         runs: [files['A1']!],
       );
-      for (final path in [files['A1']!, files['B1']!]) {
-        await tester.tap(find.byKey(ValueKey<String>('import-name-$path')));
-        await tester.pump();
-      }
+      // Swept as the layer rail's rows are (H91).
+      await sweepImportRows(tester, from: files['A1']!, to: files['B1']!);
       // A selected row's name wears the accent.
       final off = AppColors.accent.withValues(alpha: AppColors.offAlpha);
 

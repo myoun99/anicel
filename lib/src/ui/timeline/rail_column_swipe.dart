@@ -27,7 +27,7 @@ import 'timeline_visible_range.dart';
 /// attach row's sheet slot holds an arrow, a laneless row has no twirl).
 /// Null is skipped: a swipe cannot paint what a tap could not.
 typedef RailToggleColumn<TRow> = ({
-  RailSwipeColumn column,
+  Object column,
   bool? Function(TRow row) valueOf,
   void Function(TRow row) toggle,
 });

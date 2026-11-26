@@ -44,6 +44,7 @@ import '../dialogs/app_progress_dialog.dart';
 import '../dialogs/cloud_wait.dart';
 import '../editor_session_manager.dart';
 import '../open_projects.dart';
+import '../session/row_span_selection.dart' show RowSpanSelection;
 import '../session/trimmed_pieces.dart' show TrimmedPieces;
 import '../timeline/layer_label_controls.dart'
     show LayerMarkEdit, layerKindDisplayName;
@@ -465,8 +466,15 @@ class _ImportDialogState extends State<ImportDialog> {
   /// batch and be wrong about at least one file most of the time.
   final Map<String, ImportFileSettings> _settings = {};
 
-  /// Rows a cell press speaks for. Empty means "the row you pressed".
-  final Set<String> _selected = {};
+  /// The rows selected — a cell press inside them speaks for all of them —
+  /// swept as the layer rail's are ([ImportFileTable]; 🗣️H91).
+  final RowSpanSelection<String> _picked = RowSpanSelection<String>(
+    ValueNotifier<List<String>>(const []),
+  );
+
+  /// The row stood on: the one the preview shows (H91: 「선 줄 하나만
+  /// 미리보기」).
+  String? _standing;
 
   /// How wide the list is once the splitter has moved it — null until then,
   /// which means 「wide enough for its columns and a readable name」.
@@ -990,6 +998,7 @@ class _ImportDialogState extends State<ImportDialog> {
     super.initState();
     _wait.status.addListener(_waitChanged);
     _wait.waiting.addListener(_waitChanged);
+    _picked.rows.addListener(_pickedChanged);
     _takeIn(widget.initialPaths, widget.picked);
     widget.inbox?._window = _takenFromTheDoor;
   }
@@ -1003,6 +1012,9 @@ class _ImportDialogState extends State<ImportDialog> {
 
   /// Done when the window has gone.
   final Completer<void> _closed = Completer<void>();
+
+  /// The selection moved: its rows and the cells they speak for redraw.
+  void _pickedChanged() => setState(() {});
 
   /// [paths] and [picked] taken in — what the window opens on, and what the
   /// door brings it after ([_takenFromTheDoor]), by the one law.
@@ -1054,6 +1066,9 @@ class _ImportDialogState extends State<ImportDialog> {
     _wait.status.removeListener(_waitChanged);
     _wait.waiting.removeListener(_waitChanged);
     _wait.dispose();
+    _picked.rows
+      ..removeListener(_pickedChanged)
+      ..dispose();
     _step.dispose();
     _intakeCopies.forEach(ProviderDocuments.letGo);
     _filesOwnSounds?.dispose();
@@ -1349,7 +1364,16 @@ class _ImportDialogState extends State<ImportDialog> {
       };
       _files.removeWhere(landed.contains);
       final settingsDone = tally.done.where(_settingsRows.holds).toList();
-      _selected.removeAll(settingsDone);
+      // What leaves the list leaves the selection — the rail's own law
+      // (「what disappears never keeps the selection」).
+      final gone = {...landed, ...settingsDone};
+      final kept = [
+        for (final row in _picked.rows.value)
+          if (!gone.contains(row)) row,
+      ];
+      if (kept.length != _picked.rows.value.length) {
+        _picked.rows.value = kept;
+      }
       _settingsRows.landed(settingsDone);
       _status = tally.warnings.isEmpty
           ? _Sentence(AppText.strings.imStatusNothing)
@@ -2556,12 +2580,17 @@ class _ImportDialogState extends State<ImportDialog> {
     );
   }
 
-  /// The picture zone: the file picked last — the first, before any is —
-  /// with the ends of its span wherever they act. A picture in a numbered
-  /// run is previewed as its run, and the transport's IN/OUT are the run's
-  /// (F-282, 시안 ④).
+  /// The picture zone: the row stood on — the first, before any is — with
+  /// the ends of its span wherever they act. A picture in a numbered run is
+  /// previewed as its run, and the transport's IN/OUT are the run's (F-282,
+  /// 시안 ④). 🗣️H91: 「선 줄 하나만 미리보기」. ↩️It showed the row toggled
+  /// into the selection last.
   Widget _preview() {
-    final key = _selected.isNotEmpty ? _selected.last : _rowKeys.firstOrNull;
+    final rows = _rowKeys;
+    final standing = _standing;
+    final key = standing != null && rows.contains(standing)
+        ? standing
+        : rows.firstOrNull;
     final shown = _shownOf(key);
     // A file read itself plays from its own conforms ([_soundsOf]), and the
     // preview holds its sound for its life: another preview, not this one
@@ -2678,16 +2707,13 @@ class _ImportDialogState extends State<ImportDialog> {
   ) => ImportFileTable(
     key: const ValueKey<String>('import-file-table'),
     enabled: !_running,
-    selected: _selected,
+    picked: _picked,
+    standing: _standing,
+    onStand: (path) => setState(() => _standing = path),
     switchOf: _rowSwitch,
     onSwitched: _switchRows,
     labelOf: _rowLabel,
     onLabelEdited: _editRowLabels,
-    onRowTap: (path) => setState(() {
-      if (!_selected.remove(path)) {
-        _selected.add(path);
-      }
-    }),
     rows: rows,
     columns: columns,
   );

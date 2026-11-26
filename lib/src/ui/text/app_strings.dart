@@ -1801,6 +1801,7 @@ enum AppStrings {
   /// NOT here — they are `commonCancel`, `commonResize`, `commonNameField`
   /// and `panelTimeline`, which already say them.
   String get imImport => _s('imImport');
+  String get imSelectAll => _s('imSelectAll');
   String get imFile => _s('imFile');
   String get imInto => _s('imInto');
   String get imFit => _s('imFit');
@@ -3432,6 +3433,7 @@ enum AppStrings {
     'exCanvasTemplate': 'Canvas {size}',
     'exCanvasPerCut': 'Canvas (per cut)',
     'imImport': 'Import',
+    'imSelectAll': 'Select all',
     'imFile': 'File',
     'imInto': 'Into',
     'imFit': 'Fit',
@@ -5283,6 +5285,7 @@ enum AppStrings {
     'exCanvasTemplate': 'キャンバス {size}',
     'exCanvasPerCut': 'キャンバス（カットごと）',
     'imImport': 'インポート',
+    'imSelectAll': 'すべて選択',
     'imFile': 'ファイル',
     'imInto': '配置先',
     'imFit': 'フィット',
@@ -7263,6 +7266,7 @@ enum AppStrings {
     'exCanvasTemplate': '캔버스 {size}',
     'exCanvasPerCut': '캔버스(컷마다)',
     'imImport': '임포트',
+    'imSelectAll': '모두 선택',
     'imFile': '파일',
     'imInto': '넣을 곳',
     'imFit': '맞춤',
@@ -9382,6 +9386,7 @@ enum AppStrings {
     'exCanvasTemplate': 'Canevas {size}',
     'exCanvasPerCut': 'Canevas (par plan)',
     'imImport': 'Importer',
+    'imSelectAll': 'Tout sélectionner',
     'imFile': 'Fichier',
     'imInto': 'Vers',
     'imFit': 'Ajuster',
@@ -11324,6 +11329,7 @@ enum AppStrings {
     'exCanvasTemplate': '画布 {size}',
     'exCanvasPerCut': '画布（按镜头）',
     'imImport': '导入',
+    'imSelectAll': '全选',
     'imFile': '文件',
     'imInto': '放入',
     'imFit': '适配',

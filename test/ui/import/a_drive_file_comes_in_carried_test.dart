@@ -17,6 +17,7 @@ import '../../helpers/import_warnings.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/solid_png_fixture.dart';
 import '../../helpers/staged_carry.dart';
+import '../../helpers/import_rows.dart';
 import '../../helpers/temp_dir.dart';
 import '../../helpers/wait_window.dart';
 
@@ -251,13 +252,13 @@ void main() {
     // row's middle is no longer in the window (↩️it was pressed there until
     // the place column kept its room, F-582-Q1, and the press fell on the
     // barrier and closed the window).
-    for (final path in [copy, local]) {
-      final name = find.byKey(ValueKey<String>('import-name-$path'));
-      await tester.ensureVisible(name);
-      await tester.pump();
-      await tester.tap(name);
-      await settleLoadedPages(tester);
-    }
+    // Swept as the layer rail's rows are (H91).
+    await tester.ensureVisible(
+      find.byKey(ValueKey<String>('import-name-$copy')),
+    );
+    await tester.pump();
+    await sweepImportRows(tester, from: copy, to: local);
+    await settleLoadedPages(tester);
     await tester.ensureVisible(fileCell(local));
     await tester.pumpAndSettle();
     await tester.tap(fileCell(local));
