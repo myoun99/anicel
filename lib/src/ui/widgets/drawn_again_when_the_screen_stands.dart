@@ -1,5 +1,5 @@
-import 'package:flutter/foundation.dart' show protected;
 import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../native/lost_screen.dart';
 
@@ -13,7 +13,8 @@ import '../../native/lost_screen.dart';
 ///
 /// ⛔ONE HEARING FOR EVERY SUCH RENDER OBJECT: the still and static
 /// rasters each wrote it out, and the brush tip grid made a third
-/// (2026-11-26).
+/// (2026-11-26). A widget's state holding one hears it in
+/// [ShownAgainWhenTheScreenStands].
 mixin DrawnAgainWhenTheScreenStands on RenderObject {
   /// Lets go of every image made in the context that went, and asks to be
   /// painted again.
@@ -30,5 +31,30 @@ mixin DrawnAgainWhenTheScreenStands on RenderObject {
   void detach() {
     LostScreen.stoodAgain.removeListener(drawAgainOnTheNewScreen);
     super.detach();
+  }
+}
+
+/// [DrawnAgainWhenTheScreenStands] for a widget's state holding an image
+/// made in the screen's context: it hears the stand while it lives.
+///
+/// ⛔ONE HEARING FOR EVERY SUCH STATE: a preset's stroke row and the live
+/// stroke each wrote it out, and the cut piece's host made a third
+/// (2026-11-26).
+mixin ShownAgainWhenTheScreenStands<W extends StatefulWidget> on State<W> {
+  /// Lets go of every image made in the context that went, and asks for
+  /// what it shows again.
+  @protected
+  void drawAgainOnTheNewScreen();
+
+  @override
+  void initState() {
+    super.initState();
+    LostScreen.stoodAgain.addListener(drawAgainOnTheNewScreen);
+  }
+
+  @override
+  void dispose() {
+    LostScreen.stoodAgain.removeListener(drawAgainOnTheNewScreen);
+    super.dispose();
   }
 }

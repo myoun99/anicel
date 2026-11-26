@@ -5,8 +5,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../../models/brush_settings.dart';
-import '../../native/lost_screen.dart';
 import '../effective_device_pixel_ratio.dart';
+import '../widgets/drawn_again_when_the_screen_stands.dart';
 import 'brush_stroke_preview_cache.dart';
 
 /// The raster width LADDER, in logical pixels.
@@ -68,7 +68,8 @@ class BrushStrokePreview extends StatefulWidget {
   State<BrushStrokePreview> createState() => _BrushStrokePreviewState();
 }
 
-class _BrushStrokePreviewState extends State<BrushStrokePreview> {
+class _BrushStrokePreviewState extends State<BrushStrokePreview>
+    with ShownAgainWhenTheScreenStands<BrushStrokePreview> {
   /// OUR clone of the cache's sample (the cache may evict and dispose its
   /// own handle any time).
   BrushStrokeSample? _sample;
@@ -77,14 +78,7 @@ class _BrushStrokePreviewState extends State<BrushStrokePreview> {
   int _sampleHeight = 0;
 
   @override
-  void initState() {
-    super.initState();
-    LostScreen.stoodAgain.addListener(_takeAgain);
-  }
-
-  @override
   void dispose() {
-    LostScreen.stoodAgain.removeListener(_takeAgain);
     _sample?.image.dispose();
     super.dispose();
   }
@@ -93,7 +87,8 @@ class _BrushStrokePreviewState extends State<BrushStrokePreview> {
   /// the-screen-stands-again-but-the-apps-own-pictures-do-not, 검증
   /// 2026-11-26): our clone was uploaded in the context that went and draws
   /// empty — the row asks the cache, which let go of its own, again.
-  void _takeAgain() => setState(() {
+  @override
+  void drawAgainOnTheNewScreen() => setState(() {
     _sample?.image.dispose();
     _sample = null;
     _sampleSettings = null;

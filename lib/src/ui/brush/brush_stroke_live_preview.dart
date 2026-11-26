@@ -8,6 +8,7 @@ import '../../core/laid_whole.dart';
 import '../../models/brush_settings.dart';
 import '../../native/lost_screen.dart';
 import '../effective_device_pixel_ratio.dart';
+import '../widgets/drawn_again_when_the_screen_stands.dart';
 import 'brush_stroke_preview.dart';
 import 'brush_stroke_preview_cache.dart';
 
@@ -63,7 +64,8 @@ class BrushStrokeLivePreview extends StatefulWidget {
   State<BrushStrokeLivePreview> createState() => _BrushStrokeLivePreviewState();
 }
 
-class _BrushStrokeLivePreviewState extends State<BrushStrokeLivePreview> {
+class _BrushStrokeLivePreviewState extends State<BrushStrokeLivePreview>
+    with ShownAgainWhenTheScreenStands<BrushStrokeLivePreview> {
   /// The stroke asked for, baked off screen and put up whole, the last one
   /// up standing meanwhile — ② above.
   ///
@@ -93,14 +95,7 @@ class _BrushStrokeLivePreviewState extends State<BrushStrokeLivePreview> {
   );
 
   @override
-  void initState() {
-    super.initState();
-    LostScreen.stoodAgain.addListener(_askAgain);
-  }
-
-  @override
   void dispose() {
-    LostScreen.stoodAgain.removeListener(_askAgain);
     _bakes.shown?.image?.dispose();
     _bakes.drop();
     super.dispose();
@@ -108,7 +103,8 @@ class _BrushStrokeLivePreviewState extends State<BrushStrokeLivePreview> {
 
   /// The screen stood again: what is up was made in the context that went
   /// and draws empty, so it is no longer of what is asked ([_StrokeAsked]).
-  void _askAgain() => setState(() {});
+  @override
+  void drawAgainOnTheNewScreen() => setState(() {});
 
   Future<void> _bake(_Bake bake) async {
     final (settings, width, height, _) = bake.of;
