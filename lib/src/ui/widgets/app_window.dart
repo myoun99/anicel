@@ -479,7 +479,10 @@ class _WideEnoughForItsWords extends StatelessWidget {
 }
 
 /// A part of a window that asks no width of it ([_WideEnoughForItsWords]):
-/// laid out at whatever width the window takes, it says none of its own.
+/// laid out at whatever width the window takes, it says none of its own —
+/// nor a height for one, which the column asks of its parts as it weighs
+/// its width: what it holds is never asked, so a LayoutBuilder in a body
+/// (the export window's) is never asked what it cannot say.
 class _LendsNoWidth extends SingleChildRenderObjectWidget {
   const _LendsNoWidth({required Widget super.child});
 
@@ -494,6 +497,12 @@ class _RenderLendsNoWidth extends RenderProxyBox {
 
   @override
   double computeMaxIntrinsicWidth(double height) => 0;
+
+  @override
+  double computeMinIntrinsicHeight(double width) => 0;
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => 0;
 }
 
 /// One [AppWindowAction] as a window's footer draws it — public for the

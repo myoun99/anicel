@@ -12,6 +12,8 @@ import 'package:anicel/src/ui/import/movie_rate_dialog.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/widgets/app_window.dart';
 
+import '../../helpers/text_finders.dart';
+
 /// the-movie-rate-window-buttons-overflow-their-words (검증 11-26 11:3x,
 /// 윈도 · 일본어): the movie rate window's four answers broke onto two and
 /// three lines — 「24 fps のまま」 lost its last 「ま」 to a second line.
@@ -28,7 +30,7 @@ void main() {
         final paragraph = tester.renderObject<RenderParagraph>(
           find.descendant(
             of: find.byKey(ValueKey<String>(key)),
-            matching: find.byType(RichText),
+            matching: find.anyRichText(),
           ),
         );
         final line = paragraph.getMinIntrinsicHeight(double.infinity);
