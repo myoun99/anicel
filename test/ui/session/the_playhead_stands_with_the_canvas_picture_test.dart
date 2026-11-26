@@ -26,6 +26,7 @@ import '../../helpers/named_finders.dart';
 import '../../helpers/panel_finders.dart'
     show mainCanvasPanel, visibleCanvasPoint;
 import '../../helpers/settle_async.dart';
+import '../../helpers/until_the_panel_pictures_land.dart';
 
 /// the-standing-canvas-composes-a-frame-twice-before-its-picture-Q1 = B
 /// (유저 2026-11-18): on the editor's own canvas, a seek and a scrub to a
@@ -358,6 +359,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(session.activeCutId, second);
     expect(keyed(), {into});
+    // The storyboard's pictures land before the test ends: one still laid
+    // then is never freed (card a-lay-that-ends-after-its-screen-is-freed-
+    // makes-one-nobody-frees, 2026-11-26 — 🔬a busy machine's gate left the
+    // shot of a lane cell, `frameOnTheEngine.showOn`; one is still to come
+    // here on an idle machine too).
+    await untilThePanelPicturesLand(
+      tester,
+      tester.widget<StoryboardTabHost>(find.byType(StoryboardTabHost))
+          .thumbnails!,
+    );
   });
 
   /// The frames [session]'s playhead stands on from now, in turn.
