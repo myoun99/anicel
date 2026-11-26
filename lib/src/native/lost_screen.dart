@@ -231,3 +231,26 @@ abstract final class LostScreen {
     _stoodAgain.value = null;
   }
 }
+
+/// What one holder of the screen's pictures last saw of
+/// [LostScreen.stoodAgain], for a holder with no lifetime to hear it in —
+/// the process's own, or a store nobody disposes: asked where it is about
+/// to use what it holds ([stoodSince]).
+///
+/// ⛔ONE LOOK FOR EVERY SUCH HOLDER (board
+/// the-screen-stands-again-but-the-apps-own-pictures-do-not, 2026-11-26):
+/// the two checkers each wrote it out, and the shown rasters made a third.
+final class ScreenStandsSeen {
+  ScreenStoodAgain? _seen = LostScreen.stoodAgain.value;
+
+  /// Whether the screen stood again in a context made anew since this was
+  /// made or last answered yes — once for each stand.
+  bool get stoodSince {
+    final now = LostScreen.stoodAgain.value;
+    if (now == _seen) {
+      return false;
+    }
+    _seen = now;
+    return true;
+  }
+}

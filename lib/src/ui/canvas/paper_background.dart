@@ -133,12 +133,10 @@ void paintAbsentPlane(
 /// 2026-11-26): its tile was drawn in the context that went, and draws
 /// empty in the new one.
 ui.ImageShader get _checkerShader {
-  final stood = LostScreen.stoodAgain.value;
-  if (_checker case final made? when _checkerMadeAfter == stood) {
+  if (_checker case final made? when !_checkerStands.stoodSince) {
     return made;
   }
   _checker?.dispose();
-  _checkerMadeAfter = stood;
   return _checker = ui.ImageShader(
     _checkerTile(),
     TileMode.repeated,
@@ -153,7 +151,7 @@ ui.ImageShader get _checkerShader {
 }
 
 ui.ImageShader? _checker;
-ScreenStoodAgain? _checkerMadeAfter;
+final _checkerStands = ScreenStandsSeen();
 
 /// One period of the checker, drawn once for the process: two cells of
 /// eight by two, white, the two where row + column is odd grey.

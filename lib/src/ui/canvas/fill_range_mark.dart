@@ -101,12 +101,10 @@ final class FillRangeMark {
 /// 2026-11-26): its tile was drawn in the context that went, and draws
 /// empty in the new one — as the alpha checkerboard's.
 Paint get _checkerPaint {
-  final stood = LostScreen.stoodAgain.value;
-  if (_checker case final made? when _checkerMadeAfter == stood) {
+  if (_checker case final made? when !_checkerStands.stoodSince) {
     return made;
   }
   _checker?.shader?.dispose();
-  _checkerMadeAfter = stood;
   return _checker = Paint()
     ..shader = ui.ImageShader(
       _checkerTile(),
@@ -122,7 +120,7 @@ Paint get _checkerPaint {
 }
 
 Paint? _checker;
-ScreenStoodAgain? _checkerMadeAfter;
+final _checkerStands = ScreenStandsSeen();
 
 /// One period of the mark: two by two cells of eight, white where row +
 /// column is even and black where it is odd, each at half opacity — 「밑 색이

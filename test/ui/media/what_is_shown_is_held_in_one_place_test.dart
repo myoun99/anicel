@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/native/lost_screen.dart';
 import 'package:anicel/src/ui/media/shown_rasters.dart';
 import 'package:anicel/src/ui/media/viewer_raster_budget.dart';
 
@@ -68,6 +69,49 @@ void main() {
 
     expect(identical(rasters.imageOf(0), first), isTrue);
     expect(late.debugDisposed, isTrue);
+    rasters.clear();
+  });
+
+  test('🚨the screen standing again in a context made anew lets go of '
+      'every picture held, and a render still out lands nowhere — what they '
+      'are pictures of stays', () async {
+    addTearDown(LostScreen.debugForget);
+    final reported = <int>[];
+    final rasters = ShownRasters<int, int>(
+      budget: ViewerRasterBudget(physicalMemoryBytes: null),
+      wantedAt: (_) => null,
+      lastUsed: (page) => page,
+      rebuild: (change) => change(),
+      mounted: () => true,
+      report: reported.add,
+    );
+    final first = await picture();
+    rasters.ask(0, 1, () async => first);
+    await pumpEventQueue();
+    final out = Completer<ui.Image>();
+    rasters.ask(1, 1, () => out.future);
+    final clears = rasters.clears;
+
+    LostScreen.debugStandAgain((
+      reason: 0x300E,
+      seenAt: DateTime(2026, 11, 26, 9, 15),
+      by: ScreenGoneBy.engine,
+    ));
+
+    expect(rasters.imageOf(0), isNull, reason: 'made in the context that went');
+    expect(first.debugDisposed, isTrue);
+    expect(reported.last, 0);
+    final late = await picture();
+    out.complete(late);
+    await pumpEventQueue();
+    expect(rasters.imageOf(1), isNull, reason: 'its render was out on the old');
+    expect(late.debugDisposed, isTrue);
+    expect(rasters.clears, clears, reason: 'nothing a move waits on went');
+
+    final anew = await picture();
+    rasters.ask(0, 1, () async => anew);
+    await pumpEventQueue();
+    expect(identical(rasters.imageOf(0), anew), isTrue, reason: 'asked again');
     rasters.clear();
   });
 }
