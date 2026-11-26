@@ -16,7 +16,7 @@
 - **The wait window at launch** — The wait window stays until the drawing engine has compiled everything. The slow stretch after it went away is gone; in exchange, a first launch that has to compile shows the wait window a little longer.
 - **The canvas at 50–100%** — At these zooms the canvas samples bilinearly, which draws the screen more lightly.
 - **Effect plug-ins** — A plug-in run no longer holds the drawing engine, so other drawing does not wait behind it. Run again on the same frame, it redraws only what the changed places reach, and the steps the plug-in overwrites are not made.
-- **Cel memory** — A tile with a stroke record keeps no separate RAM copy, so drawn cels use less memory.
+- **Cel memory** — A tile with a stroke record keeps no separate RAM copy, so drawn cels use less memory. Pastes, moves, confirmed transforms, fills, erased selections and pictures made from text now do the same, and are no longer copied into RAM when you pause. The pictures stay as they are.
 - **Deleting a colour across many blocks** — The cel work done ahead no longer stops the screen waiting for the GPU.
 - **When playback runs short of memory** — If a cut does not fit in the playback room, pictures outside the stretch that fits from the playhead on (such as the part already played) are let go ahead of time to make room for the ones coming up.
 - **Moving the pointer** — Less is redrawn when the pointer moves over scrollbars, the dock, colour swatches, the palette, a timeline lane's key buttons and the brush list's cells.
