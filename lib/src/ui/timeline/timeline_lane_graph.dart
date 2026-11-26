@@ -2386,14 +2386,17 @@ typedef LaneGraphHandle = ({
 });
 
 /// What names [handle] from one picture to the next — its line's lane, its
-/// key's frame and its side — where the hand on it is told (H79): a pull
-/// moves it, and the picture is drawn anew.
+/// key's frame and which way it leans — where the hand on it is told (H79):
+/// a pull moves it, and the picture is drawn anew.
+///
+/// ⛔Not its [EaseSide]: that is what a pull writes, so the handle in hand
+/// was named anew by the first step of its drag and drawn small again
+/// (검증 2026-11-26: the speed graph's key knob, 16px pressed, 10px moved).
 Object laneGraphHandleName(LaneGraphHandle handle) => (
   handle.line.layer.id,
   handle.line.lane.laneId,
   handle.frame,
   handle.leaving,
-  handle.side,
 );
 
 /// What pulling [handle] to [position] writes (I-89 ③): its side's

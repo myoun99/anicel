@@ -376,6 +376,57 @@ void main() {
     );
   });
 
+  // 🗣️H79 「조작중에 인식박스크기만큼」 — 검증 2026-11-26: the speed graph's
+  // key knob was 16px pressed and 10px once the drag moved it.
+  for (final mode in LaneGraphMode.values) {
+    test('🎯the handle in hand is still the one drawn big once its pull has '
+        'written its side — on the ${mode.name} graph', () {
+      final size = sizeFor(Axis.horizontal);
+      final before = painterOf([
+        lineOf('rotation'),
+      ], mode: mode).handlesIn(size).first;
+      final pulled = Layer(
+        id: layer.id,
+        name: layer.name,
+        frames: const [],
+        transformTrack: track.copyWith(
+          rotation: track.rotation.withKey(
+            before.frame,
+            0,
+            incoming: const EaseSide(),
+            outgoing: const EaseSide(influence: 0.6, speed: 0.5),
+          ),
+        ),
+      );
+      final hand = ValueNotifier<Object?>(laneGraphHandleName(before));
+      addTearDown(hand.dispose);
+      final painter = TimelineLaneGraphPainter(
+        own: [lineOf('rotation', on: pulled)],
+        guests: const [],
+        mode: mode,
+        underHand: hand,
+        frameAxis: (
+          geometry: geometry,
+          windowBucket: bucket,
+          axis: Axis.horizontal,
+          laneExtent: timelineLayerRowHeight,
+          playhead: null,
+          frameCount: 0,
+        ),
+      );
+      final after = painter.handlesIn(size).first;
+      expect(
+        (after.frame, after.leaving, after.at == before.at),
+        (before.frame, before.leaving, false),
+        reason: '⛔전제: the pull moved the very handle',
+      );
+      expect(
+        (Canvas canvas) => painter.paint(canvas, size),
+        _drawsCircle(after.at, (16 - 1.6) / 2),
+      );
+    });
+  }
+
   for (final axis in Axis.values) {
     test('pulled to where it stands, a handle writes what it is — on the '
         '${axis.name} graph, at a zoom whose cells are no whole pixels', () {
