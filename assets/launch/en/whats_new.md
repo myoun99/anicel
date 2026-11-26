@@ -44,3 +44,4 @@
 - Scrolling the timeline fast vertically drew a row's pictures (cel bars, dialogue, waveform pills) a row behind their labels, or left them out, for a frame or two. Even in a frame whose picture is not ready yet, a block's place and its grips are drawn in the same frame as the labels.
 - Dragging a key handle on a lane graph (the speed graph and others) shrank it back on the drag's first step. It now stays large while held.
 - Hovering the mouse over the buttons on a timeline layer row, such as the eye and the lock, showed no hover. Outlined buttons such as the blend mode chip now show their hover too.
+- On Android, such as a Galaxy Tab, Japanese (kana) typed into the Text tool from a hardware keyboard came out in Latin letters. The tool now uses the device's input method as it is, as the other text fields do.
