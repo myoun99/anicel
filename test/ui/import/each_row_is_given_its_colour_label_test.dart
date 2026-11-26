@@ -173,6 +173,43 @@ void main() {
     });
   });
 
+  testWidgets('a label picked for the selection passes the selected row that '
+      'makes no row, as a column\'s answer passes a row it does not ask', (
+    tester,
+  ) async {
+    final files = await aKeyFolder(tester);
+    await open(tester, files.values.toList());
+    await tester.tap(
+      find.byKey(ValueKey<String>('import-cell-into-${files['C1']}')),
+    );
+    await flyout(tester);
+    await tester.tap(
+      find.byKey(const ValueKey<String>('import-option-into-pool')),
+    );
+    await flyout(tester);
+    expect(
+      chip(tester, files['C1']!).isVisible,
+      isFalse,
+      reason: '⛔fixture: C1 only goes into the pool',
+    );
+
+    for (final name in ['A1s', 'C1']) {
+      await tester.tap(
+        find.byKey(ValueKey<String>('import-name-${files[name]}')),
+      );
+      await tester.pump();
+    }
+    await tester.tap(find.named('import-layer-mark-${files['A1s']}'));
+    await flyout(tester);
+    await tester.tap(
+      find.byKey(const ValueKey<String>('layer-mark-option-none')),
+    );
+    await flyout(tester);
+
+    expect(chip(tester, files['A1s']!).mark, LayerMark.none);
+    expect(chip(tester, files['C1']!).mark, keyDrawing);
+  });
+
   testWidgets('a row that makes no row — every row of a pool\'s door — wears '
       'its label off, and a press on it opens nothing', (tester) async {
     final files = await aKeyFolder(tester);
