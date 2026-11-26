@@ -286,7 +286,7 @@ abstract interface class TimelineTileRasterSource {
   ///
   /// 🗣️F-604 (유저 2026-11-16): 「엣지랑 블록이랑 따로논다 … 진짜
   /// 근본/구조적으로해결」. A grip is the paper's corner, inked
-  /// (`blockEdgeGripPath`): drawn by whoever draws that paper, it is laid
+  /// (`writeBlockEdgeGrip`): drawn by whoever draws that paper, it is laid
   /// where the paper is laid, stretched where a zoom stretches it, by one
   /// rounding. ↩️The row's chrome drew it over the tiles in Flutter, at the
   /// block's exact place, while the tile's paper landed on whole device

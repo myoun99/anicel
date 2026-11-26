@@ -706,8 +706,8 @@ class TimelineRowEditChromePainter extends CustomPainter with RepaintOnProps {
   /// The grip currently being comma-dragged.
   final String? draggingGripId;
 
-  /// For the grips' one-device-pixel bleed at the round end
-  /// ([blockEdgeGripPath]).
+  /// The device pixels the grips are drawn on, and their round end's bleed
+  /// of one ([paintBlockEdgeGrip]).
   final double devicePixelRatio;
 
   /// The color of what the grips sit ON (feedback #11, re-picked by the
@@ -845,38 +845,36 @@ class TimelineRowEditChromePainter extends CustomPainter with RepaintOnProps {
     TimelineRowGripTarget target,
     TimelineChromeGrounds? grounds,
   ) {
-    final triangle = blockEdgeGripPath(
-      target.rect,
-      edge: target.edge,
-      axis: resolver.axis,
-      round: (paperCorner: target.paperCorner, bleed: 1 / devicePixelRatio),
-    );
     final (:ink, :on) = timelineRowGripLook(
       target,
       state: (hovered: hoveredId, dragging: draggingGripId),
       gripGround: gripGround,
       gripRow: gripRow,
     );
+    void triangle(TimelineBlockFace on) => paintBlockEdgeGrip(
+      canvas,
+      target.rect,
+      edge: target.edge,
+      axis: resolver.axis,
+      paperCorner: target.paperCorner,
+      color: timelineBlockGripColor(ink, on),
+      devicePixelRatio: devicePixelRatio,
+    );
     final under = grounds?.under(target.rect) ?? const [];
     if (under.isEmpty) {
-      paintBlockEdgeGrip(canvas, triangle, ink, on: on);
+      triangle(on);
       return;
     }
     canvas.save();
     for (final region in under) {
       canvas.clipRect(region.rect, clipOp: ClipOp.difference);
     }
-    paintBlockEdgeGrip(canvas, triangle, ink, on: on);
+    triangle(on);
     canvas.restore();
     for (final region in under) {
       canvas.save();
       canvas.clipRect(region.rect);
-      paintBlockEdgeGrip(
-        canvas,
-        triangle,
-        ink,
-        on: (state: on.state, paper: region.color, ground: on.ground),
-      );
+      triangle((state: on.state, paper: region.color, ground: on.ground));
       canvas.restore();
     }
   }

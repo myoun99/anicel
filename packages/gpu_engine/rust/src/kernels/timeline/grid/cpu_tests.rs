@@ -243,7 +243,7 @@ fn the_cpu_draws_every_tile_the_pass_draws_alike() {
             continue;
         }
         let gpu = engine.read_texture(&texture).expect("the tile reads back");
-        let cpu = cpu::raster(w as u32, h as u32, background, &ops, atlas);
+        let cpu = cpu::raster((0, 0), w as u32, h as u32, background, &ops, atlas);
         assert_eq!(cpu, gpu, "tile {tile}, {w} × {h} over {background:#x}: {ops:?}");
         drawn += 1;
     }
@@ -280,7 +280,7 @@ fn a_span_on_the_cpu_takes() {
     let mut times: Vec<u128> = (0..210)
         .map(|_| {
             let clock = std::time::Instant::now();
-            std::hint::black_box(cpu::raster(w as u32, h as u32, 0, &ops, atlas));
+            std::hint::black_box(cpu::raster((0, 0), w as u32, h as u32, 0, &ops, atlas));
             clock.elapsed().as_micros()
         })
         .skip(10)
@@ -321,7 +321,7 @@ fn a_rows_span_on_the_cpu_takes() {
         let mut times: Vec<u128> = (0..210)
             .map(|_| {
                 let clock = std::time::Instant::now();
-                std::hint::black_box(cpu::raster(w, h, 0, ops, atlas));
+                std::hint::black_box(cpu::raster((0, 0), w, h, 0, ops, atlas));
                 clock.elapsed().as_micros()
             })
             .skip(10)

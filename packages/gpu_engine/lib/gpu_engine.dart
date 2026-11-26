@@ -6069,6 +6069,47 @@ typedef GpuGridLetters = ({Uint8List alpha, int width, int height});
 /// (rust/src/kernels/timeline/grid `ATLAS_SIDE`), in pixels.
 final int gpuGridAtlasSide = rust.gridAtlasSide();
 
+/// A frame grid's [ops] drawn on the CPU, on this thread with no engine —
+/// the [width] × [height] pixels of the stream's from ([x], [y]), over
+/// clear, straight RGBA8 row by row: the bytes the grid's pass draws there
+/// (held to them over 600 random tiles,
+/// rust/src/kernels/timeline/grid/cpu_tests.rs). What a frame must show
+/// before its tile is up, the stand-in and the grips.
+///
+/// 🗣️Only that (card a-fast-vertical-timeline-scroll-paints-row-pictures-
+/// a-notch-behind-their-labels Q3, 유저 2026-11-26 「타일은 GPU 셰이더로
+/// 되돌리고, CPU 판은 그 프레임에 그려야 하는 것(대신 그리기 · 손잡이)만」): a
+/// tile drawn here kept the UI waiting 20-30 times as long as the pass.
+///
+/// Throws [GpuRefused] for a stream the pass refuses — the writer's fault,
+/// which refuses one first — or a letter: the CPU holds no atlas.
+Uint8List gpuGridDrawnOnCpu(
+  Int32List ops, {
+  int x = 0,
+  int y = 0,
+  required int width,
+  required int height,
+}) => using((arena) {
+  final count = width * height * 4;
+  final bytes = arena<Uint8>(_held(count));
+  final words = arena<Int32>(_held(ops.length));
+  words.asTypedList(ops.length).setAll(0, ops);
+  final drew = rust.gridCpuDraw(
+    x,
+    y,
+    width,
+    height,
+    words,
+    ops.length,
+    bytes,
+    count,
+  );
+  if (!drew) {
+    throw GpuRefused(_lastError());
+  }
+  return Uint8List.fromList(bytes.asTypedList(count));
+});
+
 /// WHERE A FRAME GRID'S LETTERS LIE on its batch's atlas: each word once,
 /// by its key, on shelves — along a shelf from the left, a shelf as tall
 /// as the tallest word on it, the next one under it. What a batch places

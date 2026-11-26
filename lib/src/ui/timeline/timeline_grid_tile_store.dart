@@ -25,7 +25,8 @@ import '../text/laid_out_glyph.dart';
 import 'timeline_grid_tile_ops.dart';
 import 'timeline_grid_tile_picture.dart';
 import 'timeline_tile_raster_source.dart';
-import 'timeline_exposure_comma_drag_handle.dart' show blockEdgeGripRightAngle;
+import 'timeline_exposure_comma_drag_handle.dart'
+    show blockEdgeGripRightAngle, writeBlockEdgeGrip;
 import '../../core/bake_once_lru.dart';
 import '../../core/lru.dart';
 import '../../services/playback/let_go_wanted_latest.dart';
@@ -1463,29 +1464,17 @@ class TimelineGridTileStore {
   ) {
     final writer = TimelineGridTileOpWriter();
     final painter = request.painter;
-    final axis = painter.axis;
-    final dpr = request.devicePixelRatio;
-    final toLocal = offsetAlong(
-      axis,
-      along: -startAlong(axis, painter.cellRectFor(request.spanStartIndex)),
-      across: 0,
-    );
+    final origin = timelineSpanOrigin(painter, request.spanStartIndex);
     for (final grip in grips) {
-      final box = grip.box;
-      final angle = blockEdgeGripRightAngle(box, edge: grip.edge, axis: axis);
-      final right = angle.dx == box.right;
-      final bottom = angle.dy == box.bottom;
-      final local = box.shift(toLocal);
-      writer.grip(
-        Rect.fromLTRB(
-          local.left * dpr,
-          local.top * dpr,
-          local.right * dpr,
-          local.bottom * dpr,
-        ),
-        round: (paperCorner: grip.paperCorner * dpr, bleed: 1),
-        cornerMask: 1 << ((right ? 1 : 0) + (bottom ? 2 : 0)),
-        rgba: timelineGridPackRgba(grip.color),
+      writeBlockEdgeGrip(
+        writer,
+        grip.box,
+        edge: grip.edge,
+        axis: painter.axis,
+        paperCorner: grip.paperCorner,
+        color: grip.color,
+        origin: origin,
+        devicePixelRatio: request.devicePixelRatio,
       );
     }
     return writer.build();
@@ -2119,6 +2108,18 @@ Int32List timelineGridSubstrateOps({
   return writer.build();
 }
 
+/// Where the pixels of a tile of [painter]'s span from [spanStartIndex] are
+/// counted from, on the row: the span's first cell, across the row from
+/// its side.
+Offset timelineSpanOrigin(
+  TimelineTileRasterSource painter,
+  int spanStartIndex,
+) => offsetAlong(
+  painter.axis,
+  along: startAlong(painter.axis, painter.cellRectFor(spanStartIndex)),
+  across: 0,
+);
+
 /// The writer-append form of [timelineGridSubstrateOps], of the [substrate]
 /// [painter] answered for the span from [spanStartIndex] — the store reads
 /// it once an ask, keeps it beside the tile, and appends the foreground
@@ -2130,11 +2131,7 @@ void timelineGridEmitSubstrate(
   required int spanStartIndex,
   required double devicePixelRatio,
 }) {
-  final toLocal = offsetAlong(
-    painter.axis,
-    along: -startAlong(painter.axis, painter.cellRectFor(spanStartIndex)),
-    across: 0,
-  );
+  final toLocal = -timelineSpanOrigin(painter, spanStartIndex);
   // 🚨D43-2 재개 (유저 2026-08-22: 「아직도 레이어행에만 그리드 없거든?」)
   // taught this: the emitter is a SECOND reader of the painter's contract,
   // and the painter's own tests stay green when it drops an answer. So it

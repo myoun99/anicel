@@ -2482,6 +2482,29 @@ external int gridMostSide(Pointer<Grid> grid);
 
 @Native<
   Bool Function(
+    Int32,
+    Int32,
+    Uint32,
+    Uint32,
+    Pointer<Int32>,
+    Size,
+    Pointer<Uint8>,
+    Size,
+  )
+>(symbol: 'gpu_engine_grid_cpu_draw')
+external bool gridCpuDraw(
+  int x,
+  int y,
+  int width,
+  int height,
+  Pointer<Int32> ops,
+  int count,
+  Pointer<Uint8> bytes,
+  int capacity,
+);
+
+@Native<
+  Bool Function(
     Pointer<Engine>,
     Pointer<Uint32>,
     Size,

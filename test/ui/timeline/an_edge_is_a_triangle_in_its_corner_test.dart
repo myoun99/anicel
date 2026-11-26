@@ -1,6 +1,12 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderCustomPaint;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gpu_engine/gpu_engine.dart' show gpuGridDrawnOnCpu;
+import 'package:anicel/src/core/rgba_premultiply.dart'
+    show premultipliedRgbaCopy;
 import 'package:anicel/src/models/timeline_coverage.dart'
     show TimelineBlockEdge;
 import 'package:anicel/src/ui/timeline/axis_turn.dart';
@@ -14,6 +20,9 @@ import 'package:anicel/src/ui/timeline/timeline_frame_geometry.dart';
 import 'package:anicel/src/ui/timeline/timeline_frame_span_layout.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_metrics.dart'
     show timelineLayerRowHeight;
+import 'package:anicel/src/ui/timeline/timeline_grid_shapes.dart'
+    show debugGridShapesWritten;
+import 'package:anicel/src/ui/timeline/timeline_grid_tile_ops.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_edit_chrome.dart'
     show
         TimelineRowChromeResolver,
@@ -79,24 +88,35 @@ void main() {
     return block >= grip ? grip : block;
   }
 
-  Path triangle(
+  // Whether [p] is inside the right triangle a grip's op draws in [box],
+  // before its round end: the legs on the box's sides at the block's corner
+  // ([blockEdgeGripRightAngle]). The round only takes ink away (the grid's
+  // own cases in rust/src/kernels/timeline/grid/tests.rs pin the shape).
+  bool inTriangle(
     TimelineBlockEdge edge,
-    Rect box, {
+    Rect box,
+    Offset p, {
     Axis axis = Axis.horizontal,
-    required double cell,
-  }) => blockEdgeGripPath(
-    box,
-    edge: edge,
-    axis: axis,
-    round: (
-      paperCorner: blockEdgeGripCornerRadius(
-        box,
-        axis: axis,
-        frameCellExtent: cell,
-      ),
-      bleed: 0,
-    ),
-  );
+  }) {
+    final corner = blockEdgeGripRightAngle(box, edge: edge, axis: axis);
+    final u = (partAlong(axis, p) - partAlong(axis, corner)).abs();
+    final v = (partAcross(axis, p) - partAcross(axis, corner)).abs();
+    return box.contains(p) &&
+        u / extentAlong(axis, box.size) + v / extentAcross(axis, box.size) <=
+            1;
+  }
+
+  // The one grip op [write] wrote, as words.
+  List<int> gripWritten(
+    void Function(TimelineGridTileOpWriter writer) write,
+  ) {
+    final writer = TimelineGridTileOpWriter();
+    write(writer);
+    final ops = writer.build();
+    expect(ops, hasLength(9));
+    expect(ops[0], TimelineGridTileOp.grip);
+    return ops;
+  }
 
   bool apart(Rect a, Rect b) {
     final overlap = a.intersect(b);
@@ -176,110 +196,59 @@ void main() {
     );
   });
 
-  test('the drawn triangle never leaves its box and fills its corner half — '
-      'the mark IS the grip, so it cannot overhang it (B5②/B6)', () {
+  test('the grip is written in its box\'s device pixels, its right angle in '
+      'its block\'s corner — the start edge\'s far, the end edge\'s near, on '
+      'both axes — the mark IS the grip, so it cannot overhang it (B5②/B6)',
+      () {
+    // The op's one-bit corner: bit0 top left, bit1 top right, bit2 bottom
+    // left, bit3 bottom right.
+    const corners = {
+      (Axis.horizontal, TimelineBlockEdge.start): 4,
+      (Axis.horizontal, TimelineBlockEdge.end): 2,
+      (Axis.vertical, TimelineBlockEdge.start): 2,
+      (Axis.vertical, TimelineBlockEdge.end): 4,
+    };
     for (final cell in cells) {
       for (final axis in Axis.values) {
         for (final edge in TimelineBlockEdge.values) {
-          final box = gripBox(edge, length: 5, cell: cell, axis: axis);
-          final path = triangle(edge, box, axis: axis, cell: cell);
-          final why = 'cell $cell, $axis, ${edge.name}';
-          // A path keeps single-precision points, hence the tolerance.
-          final bounds = path.getBounds();
-          expect(bounds.left, greaterThanOrEqualTo(box.left - 1e-4),
-              reason: why);
-          expect(bounds.top, greaterThanOrEqualTo(box.top - 1e-4),
-              reason: why);
-          expect(bounds.right, lessThanOrEqualTo(box.right + 1e-4),
-              reason: why);
-          expect(bounds.bottom, lessThanOrEqualTo(box.bottom + 1e-4),
-              reason: why);
-
-          // Measured from the block's corner, in the corner's own terms: a
-          // quarter of each leg in is ink, three quarters of each is not.
-          final lead = edge == TimelineBlockEdge.start;
-          final along = extentAlong(axis, box.size);
-          final across = extentAcross(axis, box.size);
-          Offset fromCorner(double alongShare, double acrossShare) {
-            final a = lead
-                ? startAlong(axis, box) + along * alongShare
-                : endAlong(axis, box) - along * alongShare;
-            final c = lead
-                ? endAcross(axis, box) - across * acrossShare
-                : startAcross(axis, box) + across * acrossShare;
-            return offsetAlong(axis, along: a, across: c);
-          }
-
-          expect(path.contains(fromCorner(0.25, 0.25)), isTrue, reason: why);
-          expect(path.contains(fromCorner(0.75, 0.75)), isFalse, reason: why);
-          // …and the very corner is rounded off exactly as the paper is.
-          expect(path.contains(fromCorner(0.01, 0.01)), isFalse, reason: why);
-        }
-      }
-    }
-  });
-
-  test('🚨the triangle IS the paper\'s corner, inked: ink exactly where the '
-      'triangle and the block\'s own rounded paper overlap — at every zoom, '
-      'the ones whose along leg is shorter than the paper\'s round included '
-      '(유저 09-23: 「모서리랑 블록이랑 모서리가 통일안되서 … 확실하게 '
-      '통일해줘」)', () {
-    for (final cell in cells) {
-      for (final edge in TimelineBlockEdge.values) {
-        final box = gripBox(edge, length: 5, cell: cell);
-        final path = triangle(edge, box, cell: cell);
-        // The block's paper, drawn the way the cells painter draws it: the
-        // block corner law on the paper box (I-44: the row short of its seam).
-        final block = Rect.fromLTRB(
-          at(cell, start),
-          0,
-          at(cell, start + 5),
-          paper,
-        );
-        final rounded = RRect.fromRectAndRadius(
-          block,
-          timelineBlockCornerRadiusAt(cellExtent: cell, crossExtent: paper),
-        );
-        final lead = edge == TimelineBlockEdge.start;
-        // A corner-anchored right triangle: ink iff inside both.
-        bool inTriangle(Offset p) {
-          final u = lead ? p.dx - box.left : box.right - p.dx;
-          final v = lead ? box.bottom - p.dy : p.dy - box.top;
-          return u >= 0 &&
-              v >= 0 &&
-              u / box.width + v / box.height <= 1;
-        }
-
-        // Stay a hair off every boundary: the question is the shape, not
-        // which side a point exactly on an edge rounds to.
-        bool nearBoundary(Offset p) {
-          const eps = 0.02;
-          for (final dx in const [-eps, eps]) {
-            for (final dy in const [-eps, eps]) {
-              final q = p.translate(dx, dy);
-              if (inTriangle(q) != inTriangle(p) ||
-                  rounded.contains(q) != rounded.contains(p)) {
-                return true;
-              }
-            }
-          }
-          return false;
-        }
-
-        const steps = 40;
-        for (var i = 0; i <= steps; i += 1) {
-          for (var j = 0; j <= steps; j += 1) {
-            final p = Offset(
-              box.left + box.width * i / steps,
-              box.top + box.height * j / steps,
+          for (final ratio in const [1.0, 1.5, 2.0]) {
+            final box = gripBox(edge, length: 5, cell: cell, axis: axis);
+            final corner = blockEdgeGripCornerRadius(
+              box,
+              axis: axis,
+              frameCellExtent: cell,
             );
-            if (nearBoundary(p)) {
-              continue;
-            }
+            final origin = Offset(box.left - 3, box.top - 2);
+            final words = gripWritten(
+              (writer) => writeBlockEdgeGrip(
+                writer,
+                box,
+                edge: edge,
+                axis: axis,
+                paperCorner: corner,
+                color: const Color(0xff112233),
+                origin: origin,
+                devicePixelRatio: ratio,
+              ),
+            );
+            final why = 'cell $cell, $axis, ${edge.name}, ${ratio}x';
             expect(
-              path.contains(p),
-              inTriangle(p) && rounded.contains(p),
-              reason: 'cell $cell, ${edge.name}: $p',
+              words.sublist(1, 5),
+              [
+                timelineGridQ8(3 * ratio),
+                timelineGridQ8(2 * ratio),
+                timelineGridQ8(box.width * ratio),
+                timelineGridQ8(box.height * ratio),
+              ],
+              reason: '$why: the box, from the origin, in device pixels',
+            );
+            expect(words[5], timelineGridQ8(corner * ratio), reason: why);
+            expect(words[6], 256, reason: '$why: one device pixel of bleed');
+            expect(words[7], corners[(axis, edge)], reason: why);
+            expect(
+              words[8],
+              timelineGridPackRgba(const Color(0xff112233)),
+              reason: why,
             );
           }
         }
@@ -287,42 +256,68 @@ void main() {
     }
   });
 
-  test('the round end grows by the bleed and nothing else does — the paper\'s '
-      'edge pixels are covered, the neighbours\' are not', () {
-    const cell = 24.0;
-    const bleed = 1.0;
-    for (final edge in TimelineBlockEdge.values) {
-      final box = gripBox(edge, length: 5, cell: cell);
-      final plain = triangle(edge, box, cell: cell);
-      final grown = blockEdgeGripPath(
+  test('a grip painted in the frame is the grid\'s raster of its op, laid on '
+      'the device pixels it was counted on — its paper\'s, where it is told '
+      'them, else those its box starts in', () async {
+    const ratio = 1.5;
+    const box = Rect.fromLTWH(10.3, 4.2, 8, 13);
+    const color = Color(0xc0204060);
+    // The device pixels of the canvas the grip is drawn on, from its origin.
+    Future<Uint8List> painted(Offset? origin) async {
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder)..scale(ratio);
+      paintBlockEdgeGrip(
+        canvas,
         box,
-        edge: edge,
+        edge: TimelineBlockEdge.end,
         axis: Axis.horizontal,
-        round: (
-          paperCorner: blockEdgeGripCornerRadius(
-            box,
-            axis: Axis.horizontal,
-            frameCellExtent: cell,
-          ),
-          bleed: bleed,
+        paperCorner: 6,
+        color: color,
+        devicePixelRatio: ratio,
+        origin: origin,
+      );
+      final image = recorder.endRecording().toImageSync(30, 30);
+      final bytes = await image.toByteData();
+      image.dispose();
+      return bytes!.buffer.asUint8List();
+    }
+
+    // What the raster draws of the op over the canvas's pixels, counted
+    // from [from] in device pixels — premultiplied, as the canvas holds it.
+    Uint8List drawn(Offset from) {
+      final writer = TimelineGridTileOpWriter();
+      writeBlockEdgeGrip(
+        writer,
+        box,
+        edge: TimelineBlockEdge.end,
+        axis: Axis.horizontal,
+        paperCorner: 6,
+        color: color,
+        origin: from,
+        devicePixelRatio: ratio,
+      );
+      final at = from * ratio;
+      return premultipliedRgbaCopy(
+        gpuGridDrawnOnCpu(
+          writer.build(),
+          x: -at.dx.round(),
+          y: -at.dy.round(),
+          width: 30,
+          height: 30,
         ),
       );
-      final bounds = grown.getBounds();
-      expect(bounds.left, greaterThanOrEqualTo(box.left - 1e-4));
-      expect(bounds.top, greaterThanOrEqualTo(box.top - 1e-4));
-      expect(bounds.right, lessThanOrEqualTo(box.right + 1e-4));
-      expect(bounds.bottom, lessThanOrEqualTo(box.bottom + 1e-4));
-      // Half the bleed outside the paper's circle, on the diagonal toward
-      // the corner: the grown mark has it, the plain one does not.
-      const r = 6.0;
-      final lead = edge == TimelineBlockEdge.start;
-      final corner = lead ? box.bottomLeft : box.topRight;
-      final inward = lead ? const Offset(1, -1) : const Offset(-1, 1);
-      final center = corner + inward * r;
-      final probe = center - inward / inward.distance * (r + bleed / 2);
-      expect(plain.contains(probe), isFalse, reason: edge.name);
-      expect(grown.contains(probe), isTrue, reason: edge.name);
     }
+
+    // Its box starts in device pixel (15, 6) — 15.45 and 6.3.
+    final own = await painted(null);
+    expect(own, drawn(const Offset(10, 4)));
+    expect(own.any((byte) => byte != 0), isTrue);
+    // Told its paper's pixels — a tile's, from a span's start a fifth of a
+    // logical pixel along — it is written from them.
+    final written = _listenToTheRaster();
+    await painted(const Offset(0.2, 0));
+    expect(written.single[1], timelineGridQ8((box.left - 0.2) * ratio));
+    expect(written.single[2], timelineGridQ8(box.top * ratio));
   });
 
   test('the dense rows answer a press in the box and ONLY in the box — the '
@@ -399,8 +394,9 @@ void main() {
     }
   });
 
-  // Sample a glyph box's edges against a triangle: no sample may be ink.
-  bool touches(Path path, Rect glyph) {
+  // Sample a glyph box's edges against [edge]'s triangle in [box]: no sample
+  // may be inside it.
+  bool touches(TimelineBlockEdge edge, Rect box, Rect glyph) {
     for (var i = 0; i <= 8; i += 1) {
       final t = i / 8;
       for (final point in [
@@ -409,7 +405,7 @@ void main() {
         Offset(glyph.left, glyph.top + glyph.height * t),
         Offset(glyph.right, glyph.top + glyph.height * t),
       ]) {
-        if (path.contains(point)) {
+        if (inTriangle(edge, box, point)) {
           return true;
         }
       }
@@ -451,7 +447,7 @@ void main() {
       if (cell >= 24) {
         final digit = name(firstCell, cell, nameSize, nameSize * 0.6);
         expect(
-          touches(triangle(TimelineBlockEdge.start, lead, cell: cell), digit),
+          touches(TimelineBlockEdge.start, lead, digit),
           isFalse,
           reason: 'cell $cell: the name $digit meets the start triangle',
         );
@@ -471,7 +467,7 @@ void main() {
         komaHeight,
       );
       expect(
-        touches(triangle(TimelineBlockEdge.end, tail, cell: cell), koma),
+        touches(TimelineBlockEdge.end, tail, koma),
         isFalse,
         reason: 'cell $cell: the 코마 number $koma meets the end triangle',
       );
@@ -484,34 +480,23 @@ void main() {
     const cell = 24.0;
     const r = 6.0;
     for (final ratio in const [1.0, 2.0]) {
-      // Half a device pixel outside the paper's circle, on the diagonal
-      // toward the end edge's corner: ink only if the bleed is there.
-      Offset probe(Rect box, {double past = 0.5}) {
-        final center = box.topRight + const Offset(-r, r);
-        const inward = Offset(-1, 1);
-        return center -
-            inward / inward.distance * (r + past / ratio);
-      }
-
       // The widget grip paints into its own box, at its own origin.
       final widgetBox = gripBox(TimelineBlockEdge.end, length: 5, cell: cell);
-      final widgetSpy = _PathSpy();
+      final widget = _listenToTheRaster();
       BlockEdgeGripPainter(
         edge: TimelineBlockEdge.end,
         axis: Axis.horizontal,
         ink: BlockEdgeGripInk.hovered,
         devicePixelRatio: ratio,
         geometry: ValueNotifier(frames(cell)),
-      ).paint(widgetSpy, widgetBox.size);
-      expect(
-        widgetSpy.paths.single.contains(probe(Offset.zero & widgetBox.size)),
-        isTrue,
-        reason: 'the widget grip at ${ratio}x',
-      );
+      ).paint(_canvas(), widgetBox.size);
+      final widgetGrip = widget.single;
+      expect(widgetGrip[6], 256, reason: 'the widget grip at ${ratio}x');
+      expect(widgetGrip[5], timelineGridQ8(r * ratio));
 
       final geometry = ValueNotifier(frames(cell));
       addTearDown(geometry.dispose);
-      final chromeSpy = _PathSpy();
+      final chrome = _listenToTheRaster();
       TimelineRowEditChromePainter(
         resolver: TimelineRowChromeResolver(
           gripBlocks: const [
@@ -537,22 +522,12 @@ void main() {
         operatingId: null,
         draggingGripId: null,
         devicePixelRatio: ratio,
-      ).paint(chromeSpy, const Size(1000, cross));
+      ).paint(_canvas(), const Size(1000, cross));
+      final chromeGrip = chrome.single;
+      expect(chromeGrip[6], 256, reason: 'the dense rows\' chrome at ${ratio}x');
       expect(
-        chromeSpy.paths.single.contains(
-          probe(gripBox(TimelineBlockEdge.end, length: 5, cell: cell)),
-        ),
-        isTrue,
-        reason: 'the dense rows\' chrome at ${ratio}x',
-      );
-      expect(
-        chromeSpy.paths.single.contains(
-          probe(
-            gripBox(TimelineBlockEdge.end, length: 5, cell: cell),
-            past: 1.5,
-          ),
-        ),
-        isFalse,
+        chromeGrip[5],
+        timelineGridQ8(r * ratio),
         reason:
             'a layer row stands on no plate: the tip follows its own '
             'block\'s round (r $r), not a square corner — ${ratio}x',
@@ -600,22 +575,17 @@ void main() {
     final box = gripBox(TimelineBlockEdge.end, length: 5, cell: cell);
     final geometry = ValueNotifier(frames(cell));
     addTearDown(geometry.dispose);
-    final spy = _PathSpy();
+    final written = _listenToTheRaster();
     BlockEdgeGripPainter(
       edge: TimelineBlockEdge.end,
       axis: Axis.horizontal,
       ink: BlockEdgeGripInk.rest,
       devicePixelRatio: 1,
       geometry: geometry,
-    ).paint(spy, box.size);
-    // Half a pixel past this corner's circle, toward the box's corner: ink
-    // under the bleed of an r-round end, and outside a 6-round one.
-    final center = (Offset.zero & box.size).topRight + Offset(-r, r);
-    const outward = Offset(1, -1);
-    final probe = center + outward / outward.distance * (r + 0.5);
+    ).paint(_canvas(), box.size);
     expect(
-      spy.paths.single.contains(probe),
-      isTrue,
+      written.single[5],
+      timelineGridQ8(r),
       reason: 'the round end is the block\'s at this zoom (r $r)',
     );
   });
@@ -685,12 +655,13 @@ void main() {
   });
 }
 
-class _PathSpy implements Canvas {
-  final paths = <Path>[];
-
-  @override
-  void drawPath(Path path, Paint paint) => paths.add(path);
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => null;
+/// What the painters ask the grid's raster for from here on in this test,
+/// each stream in order ([debugGridShapesWritten]).
+List<Int32List> _listenToTheRaster() {
+  final written = <Int32List>[];
+  debugGridShapesWritten = written;
+  addTearDown(() => debugGridShapesWritten = null);
+  return written;
 }
+
+Canvas _canvas() => Canvas(ui.PictureRecorder());

@@ -42,17 +42,27 @@ const HALF: i32 = 256;
 
 const W_ONE: u32 = 65535;
 
-/// `width` × `height` pixels of `ops` over `background` (an RGBA word),
-/// stored straight, red first — what the pass stores to an Rgba8Unorm tile.
-/// The stream is one the pass takes (`GridTile`'s checks): an op it does
-/// not know ends the stream here as there.
+/// The `width` × `height` pixels of `ops` from `(left, top)` over
+/// `background` (an RGBA word), stored straight, red first — what the pass
+/// stores to an Rgba8Unorm tile there: a tile is the window at (0, 0), and
+/// a window from elsewhere is those pixels of it, a pixel's ops being its
+/// own place's. The stream is one the pass takes (`GridTile`'s checks): an
+/// op it does not know ends the stream here as there.
 ///
 /// Op by op over the pixels each can reach, where the pass takes the
 /// stream pixel by pixel: every pixel is still laid its ops in the
 /// stream's order, and one past an op's reach is one it covers none of —
 /// so the same bytes, without walking the whole stream at every pixel.
-pub(crate) fn raster(width: u32, height: u32, background: u32, ops: &[i32], atlas: Atlas) -> Vec<u8> {
+pub(crate) fn raster(
+    (left, top): (i32, i32),
+    width: u32,
+    height: u32,
+    background: u32,
+    ops: &[i32],
+    atlas: Atlas,
+) -> Vec<u8> {
     let (w, h) = (width as i32, height as i32);
+    let (right, bottom) = (left.saturating_add(w), top.saturating_add(h));
     let mut plane = vec![unpack8(background); (width * height) as usize];
     let mut at = 0usize;
     while at < ops.len() {
@@ -60,14 +70,15 @@ pub(crate) fn raster(width: u32, height: u32, background: u32, ops: &[i32], atla
             break;
         };
         at += words;
-        let (x0, x1) = (x0.max(0), x1.min(w));
+        let (x0, x1) = (x0.max(left), x1.min(right));
         if x0 >= x1 {
             continue;
         }
         let op = Op::at(ops, at - words);
         let whole = op.wholly_covered();
-        for y in y0.max(0)..y1.min(h) {
-            let row = &mut plane[(y * w) as usize..((y + 1) * w) as usize];
+        for y in y0.max(top)..y1.min(bottom) {
+            let start = ((y - top) * w) as usize;
+            let row = &mut plane[start..start + w as usize];
             // The row's run the box covers whole, laid as one — the rest
             // pixel by pixel.
             let run = whole.as_ref().and_then(|(inner, rgba, alpha)| Some((inner.on_row(y)?, rgba, alpha)));
@@ -75,7 +86,7 @@ pub(crate) fn raster(width: u32, height: u32, background: u32, ops: &[i32], atla
                 Some((columns, rgba, alpha)) => {
                     let from = (*columns.start()).clamp(x0, x1);
                     let to = (*columns.end() + 1).clamp(from, x1);
-                    let run = &mut row[from as usize..to as usize];
+                    let run = &mut row[(from - left) as usize..(to - left) as usize];
                     if *alpha == W_ONE {
                         let cs = unpack8(*rgba);
                         run.fill([cs[0], cs[1], cs[2], W_ONE]);
@@ -89,7 +100,7 @@ pub(crate) fn raster(width: u32, height: u32, background: u32, ops: &[i32], atla
                 _ => (x1, x1),
             };
             for x in (x0..from).chain(to..x1) {
-                let pixel = &mut row[x as usize];
+                let pixel = &mut row[(x - left) as usize];
                 *pixel = op.laid_over(*pixel, (x, y), atlas);
             }
         }

@@ -1,7 +1,9 @@
 //! A frame grid's tile, drawn from the op stream the grids write
 //! (timeline_grid_tile_ops.dart has the words) over an A8 atlas of the
-//! letters, in `grid.wgsl` — the one place the stream is drawn, and so
-//! what it says.
+//! letters, in `grid.wgsl` — the place the stream is drawn, and so what it
+//! says. What a frame must show before its tile is up — the stand-in and
+//! the grips — is drawn from the same stream on the CPU (`cpu.rs`, held to
+//! the pass's bytes; `kernels/mod.rs` has the user's exception).
 //!
 //! ↩️The C rasterizer `qa_grid_raster_tile` drew it until
 //! grid-on-the-engine ⑥. What the stream said was the C's, but for the
@@ -210,6 +212,31 @@ fn fault_in(ops: &[i32], has_atlas: bool) -> Option<String> {
         at += words;
     }
     None
+}
+
+/// The `width` × `height` pixels of `ops` from `at`, over clear, drawn on
+/// the CPU ([`cpu::raster`]) — straight RGBA8 row by row, as the pass
+/// stores a tile — or None, with the last error, for a stream the pass
+/// refuses ([`fault_in`]) or a picture past what a length can count. The
+/// CPU holds no letters: a GLYPH op is refused, as the pass refuses one
+/// with no atlas.
+///
+/// 🗣️Only what a frame must show before its tile is up (Q3, `kernels/mod.rs`):
+/// a tile is the pass's.
+pub(crate) fn drawn_on_cpu(at: (i32, i32), width: u32, height: u32, ops: &[i32]) -> Option<Vec<u8>> {
+    if let Some(fault) = fault_in(ops, false) {
+        return fail(format!("the stream drawn on the CPU: {fault}"));
+    }
+    // The plane is four words a pixel (`cpu::raster`).
+    if width.checked_mul(height).and_then(|pixels| pixels.checked_mul(16)).is_none() {
+        return fail(format!("a picture {width} × {height} on the CPU is past a length"));
+    }
+    let no_letters = cpu::Atlas {
+        bytes: &[],
+        width: 0,
+        height: 0,
+    };
+    Some(cpu::raster(at, width, height, 0, ops, no_letters))
 }
 
 /// Why a GRIP op's `words` cannot be drawn, if they cannot: a side past

@@ -44,7 +44,7 @@ abstract final class TimelineGridTileOp {
   /// A block's edge GRIP (F-604, 2026-11-17): the right triangle in one
   /// corner of its box — [cornerMask] names that corner by one bit — its legs
   /// on the box's sides there, that corner cut by the paper's own circle
-  /// (`blockEdgeGripPath`, `timeline_exposure_comma_drag_handle.dart`).
+  /// (`writeBlockEdgeGrip`, `timeline_exposure_comma_drag_handle.dart`).
   /// x, y, w, h, the paper's corner and the round end's bleed are 24.8 fixed
   /// point, as [rrectFill]'s.
   ///
@@ -207,8 +207,7 @@ class TimelineGridTileOpWriter {
 
   /// A grip in [box] (PIXELS, converted to q8 here), its right angle in the
   /// corner [cornerMask] names, cut by the paper's corner and its round end
-  /// the bleed wider ([round], as `blockEdgeGripPath` takes it;
-  /// [TimelineGridTileOp.grip]).
+  /// the bleed wider ([round]; [TimelineGridTileOp.grip]).
   ///
   /// ⛔A GRIP THE GPU ENGINE'S GRID PASS REFUSES IS REFUSED HERE, as
   /// [rrectFill]'s corner is: a side of 8192 pixels or more, a corner below
