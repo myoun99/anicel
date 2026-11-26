@@ -52,6 +52,7 @@ import 'package:anicel/src/ui/timeline/timeline_zoom_limits.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_document_painter.dart';
 
 import '../../helpers/exposure_of.dart';
+import '../../helpers/grid_shapes_drawn.dart';
 import '../../helpers/grid_tile_drawn.dart';
 import '../../helpers/run_edge_fixtures.dart';
 import 'timeline_frame_geometry_probe.dart';
@@ -135,14 +136,18 @@ void main() {
 
       expect(laid.marks, hasLength(2));
       final [head, dot] = laid.marks;
-      expect(head.center, painter.paperRectFor(0).center);
-      expect(dot.center, painter.paperRectFor(2).center);
+      expect(head.center, _offsetNear(painter.paperRectFor(0).center));
+      expect(dot.center, _offsetNear(painter.paperRectFor(2).center));
       expect(head.size, _sizeNear(dot.size), reason: 'one mark, one size');
       expect(head.color, dot.color, reason: 'one mark, one ink');
-      expect(head.size, _sizeNear(roomy), reason: 'a disc, not narrowed');
+      expect(
+        head.size,
+        _sizeNear(roomy, within: _q8),
+        reason: 'a disc, not narrowed',
+      );
       expect(
         head.size.width,
-        closeTo(font * 0.45, 1e-9),
+        closeTo(font * 0.45, _q8),
         reason:
             '🗣️「지금의 절반?」 — half the ● a 14px cell word inked '
             '(0.89em, measured in the app\'s face)',
@@ -355,6 +360,64 @@ void main() {
     }
   });
 
+  test('a row draws a mark where its tile is not up as the tile bakes it — '
+      'the same ops, counted from the start of the span it stands in', () async {
+    // Cells of 200px make spans of four frames: the dot at 6 stands in the
+    // second, the head's mark at 0 in the first.
+    for (final axis in Axis.values) {
+      for (final dotMark in InbetweenMark.values) {
+        final painter = TimelineRowCellsPainter(
+          layer: layer.copyWith(
+            timeline: {
+              0: TimelineExposure.drawing(
+                const FrameId('unnamed'),
+                length: frames,
+                breakdownMarks: {6: dotMark},
+              ),
+            },
+          ),
+          geometry: testFrameGeometry(
+            frameCellExtent: 200,
+            frameEndIndexExclusive: frames,
+          ),
+          crossAxisExtent: rowExtent,
+          exposureStateForLayer: stateFor,
+          colorScheme: const ColorScheme.dark(),
+          baseTextStyle: const TextStyle(fontSize: font),
+          axis: axis,
+          devicePixelRatio: 1.5,
+        );
+        final drawn = listenToGridShapes();
+        painter.paint(Canvas(ui.PictureRecorder()), rowSize(axis, cell: 200));
+        final marks = [
+          for (var at = 0; at < drawn.streams.length; at += 1)
+            if (drawn.shapesOf(at) case [final only]
+                when (only.radius * 2 - only.rect.shortestSide).abs() <= _q8)
+              drawn.streams[at],
+        ];
+        final where = '$axis, $dotMark';
+        expect(marks, hasLength(2), reason: '⛔전제: $where — two marks');
+        for (final (index, (start, end)) in [(0, (0, 4)), (1, (4, 8))]) {
+          expect(
+            marks[index].pixels.origin,
+            timelineSpanOrigin(painter, start),
+            reason: '$where: counted from its span\'s start',
+          );
+          expect(
+            marks[index].ops,
+            await TimelineGridTileStore.instance.debugForegroundOps(
+              painter: painter,
+              spanStartIndex: start,
+              spanEndIndexExclusive: end,
+              devicePixelRatio: 1.5,
+            ),
+            reason: '$where: the ops its tile bakes of span [$start, $end)',
+          );
+        }
+      }
+    }
+  });
+
   for (final axis in Axis.values) {
     test('🗣️I-130: mark 1 is mark 2\'s box ringed — 「속이 빈 그냥 선으로 된 '
         '원」 — at the same place, size and ink ($axis)', () {
@@ -366,7 +429,7 @@ void main() {
 
       final [head, ring] = marksOf(InbetweenMark.one).toList();
       final [_, disc] = marksOf(InbetweenMark.two).toList();
-      expect(ring.line, closeTo(inbetweenMarkRingWidth, 1e-9));
+      expect(ring.line, closeTo(inbetweenMarkRingWidth, _q8));
       expect(disc.line, isNull, reason: 'mark 2 is filled');
       expect(
         head.line,
@@ -381,8 +444,8 @@ void main() {
     });
   }
 
-  test('a box its ring\'s line fills is all line — filled on the classic '
-      'pass, and the tile\'s ring the same pixels as its disc', () {
+  test('a box its ring\'s line fills is all line — filled where it is drawn '
+      'by hand, and the grid\'s ring the same pixels as its disc', () {
     // A cell of 2px narrows the mark to 2px: two 1px lines meet, the edge
     // where a hole stops being one.
     final laid = _Laid();
@@ -391,10 +454,20 @@ void main() {
     final [_, dot] = laid.marks;
     expect(
       dot.size.width,
-      closeTo(2 * inbetweenMarkRingWidth, 1e-9),
+      closeTo(2 * inbetweenMarkRingWidth, _q8),
       reason: '⛔전제: narrowed',
     );
-    expect(dot.line, isNull);
+    expect(
+      dot.line,
+      closeTo(inbetweenMarkRingWidth, _q8),
+      reason: 'a row\'s mark is the grid\'s ring, as its tile\'s',
+    );
+    final byHand = _Laid();
+    paintInbetweenMark(byHand, InbetweenMark.one, (
+      center: dot.center,
+      size: Size(2 * inbetweenMarkRingWidth, dot.size.height),
+    ), dot.color);
+    expect(byHand.marks.single.line, isNull);
 
     Uint8List raster(void Function(TimelineGridTileOpWriter) lay) {
       final writer = TimelineGridTileOpWriter();
@@ -640,7 +713,7 @@ void main() {
 
         expect(
           laid.marks.map((mark) => mark.center),
-          [painter.paperRectFor(2).center],
+          [_offsetNear(painter.paperRectFor(2).center)],
           reason: 'the dot at 2 is the only circle',
         );
         expect(
@@ -772,7 +845,8 @@ void main() {
     tearDown(
       () => AppFrameGridSettings.settings.value = const AppFrameGridSettings(),
     );
-    final ringed = closeTo(inbetweenMarkRingWidth, 1e-9);
+    // To a step of the grid's ops: a row's mark is read back off them.
+    final ringed = closeTo(inbetweenMarkRingWidth, _q8);
 
     for (final mark in InbetweenMark.values) {
       final line = mark == InbetweenMark.one ? ringed : isNull;
@@ -882,8 +956,30 @@ void main() {
 /// round, so that is how one is told from the other here. Mark 1 is that
 /// shape ringed (I-130), its [_LaidMark.line] the ring's width — null for a
 /// filled one.
+/// What a surface lays on a canvas: its marks — drawn by hand where no tile
+/// shows the surface ([paintInbetweenMark]), and by the grid's CPU raster on
+/// a row ([writeInbetweenMark]), there to a q8 step ([_q8]) — and the
+/// boxes of its words.
 class _Laid implements Canvas {
-  final marks = <_LaidMark>[];
+  _Laid() : _grid = listenToGridShapes();
+
+  final GridShapesDrawn _grid;
+  final _byHand = <_LaidMark>[];
+
+  List<_LaidMark> get marks => [
+    ..._byHand,
+    for (final shape in _grid.shapes)
+      if ((shape.op == TimelineGridTileOp.rrectFill ||
+              shape.op == TimelineGridTileOp.rrectRing) &&
+          (shape.radius * 2 - shape.rect.shortestSide).abs() <= _q8)
+        (
+          center: shape.rect.center,
+          size: shape.rect.size,
+          color: shape.color,
+          line: shape.line,
+        ),
+  ];
+
   final paragraphs = <Rect>[];
   Size? size;
   final _saved = <Matrix4>[];
@@ -926,7 +1022,7 @@ class _Laid implements Canvas {
     if ((rrect.tlRadiusX * 2 - rrect.shortestSide).abs() > 1e-9) {
       return;
     }
-    marks.add((
+    _byHand.add((
       center: MatrixUtils.transformPoint(_transform, rrect.center),
       size: Size(rrect.width, rrect.height),
       color: paint.color,
@@ -951,8 +1047,17 @@ class _Laid implements Canvas {
 
 typedef _LaidMark = ({Offset center, Size size, Color color, double? line});
 
-/// [expected] to the billionth of a pixel: a mark's box is read back off
-/// the shape it was drawn as, which is laid about its centre.
-Matcher _sizeNear(Size expected) => isA<Size>()
-    .having((size) => size.width, 'width', closeTo(expected.width, 1e-9))
-    .having((size) => size.height, 'height', closeTo(expected.height, 1e-9));
+/// [expected] to the billionth of a pixel — or to [within]: a mark's box is
+/// read back off the shape it was drawn as, which is laid about its centre.
+Matcher _sizeNear(Size expected, {double within = 1e-9}) => isA<Size>()
+    .having((size) => size.width, 'width', closeTo(expected.width, within))
+    .having((size) => size.height, 'height', closeTo(expected.height, within));
+
+/// [expected] to a step of the grid's ops ([_q8]).
+Matcher _offsetNear(Offset expected) => isA<Offset>()
+    .having((at) => at.dx, 'dx', closeTo(expected.dx, _q8))
+    .having((at) => at.dy, 'dy', closeTo(expected.dy, _q8));
+
+/// The step the grid's ops write a length in, a pixel's 256th — what a mark
+/// the row draws through the grid's raster is read back to.
+const _q8 = 1 / 256;

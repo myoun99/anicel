@@ -8,14 +8,16 @@ import 'package:anicel/src/ui/timeline/timeline_grid_tile_ops.dart';
 /// A shape a painter drew itself through the grid's CPU raster
 /// (`paintTimelineGridShapes`), read back out of its op: in the logical
 /// pixels of the canvas it was drawn on, its colour, its corner's radius
-/// (none for a box) and the op's mask — the corners a rounded box rounds,
-/// the one a grip's right angle stands in, the sides a ring leaves open.
+/// (none for a box), the op's mask — the corners a rounded box rounds,
+/// the one a grip's right angle stands in, the sides a ring leaves open —
+/// and a ring's line width (null for any other op).
 typedef DrawnGridShape = ({
   int op,
   Rect rect,
   Color color,
   double radius,
   int mask,
+  double? line,
 });
 
 /// What the painters draw through the grid's CPU raster from here on in
@@ -156,6 +158,7 @@ Iterable<DrawnGridShape> _shapesOf(
       ),
       radius: radius,
       mask: mask,
+      line: op == TimelineGridTileOp.rrectRing ? q8(ops[at + 7]) / dpr : null,
     );
     at += words;
   }

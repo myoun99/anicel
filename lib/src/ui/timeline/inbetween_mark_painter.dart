@@ -2,6 +2,8 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import '../../models/frame.dart' show InbetweenMark;
+import 'timeline_grid_shapes.dart' show TimelineGridPixels;
+import 'timeline_grid_tile_ops.dart';
 
 /// The box the timeline family draws an in-between mark in, in a [cell]
 /// whose word is set at [fontSize] — the rows, the flip window, the folded
@@ -55,11 +57,67 @@ RRect inbetweenMarkShape(InbetweenMarkPlace place) => RRect.fromRectAndRadius(
   Radius.circular(place.size.shortestSide / 2),
 );
 
-/// THE drawer of an in-between mark — every surface that shows one asks
-/// here, so a mark is one shape wherever it stands and whatever put it there
-/// (a dot inside a block, a drawing with no cel number: one kind of mark,
-/// 유저 2026-09-24): mark 1 its ring [inbetweenMarkRingWidth] wide, mark 2
+/// [mark] in [place] as the grid's ops, in [color], written in the device
+/// [pixels] — the mark a tile bakes, and the one a row draws where its tile
+/// is not up ([paintTimelineGridShapes]), from the same span's start: the
+/// same bytes. The shape is [inbetweenMarkShape]'s, a rounded rect as round
+/// as it is narrow — mark 1 ringed [inbetweenMarkRingWidth] wide, mark 2
 /// filled.
+///
+/// 🗣️Card a-fast-vertical-timeline-scroll-paints-row-pictures-a-notch-
+/// behind-their-labels Q3 「CPU 판은 그 프레임에 그려야 하는 것(대신 그리기 ·
+/// 손잡이)만 — 두 쪽을 같은 바이트로 핀」 (유저 2026-11-26). ↩️A row's untiled
+/// stretch drew its marks with [paintInbetweenMark], a second rounding of
+/// the disc its tile rounds.
+void writeInbetweenMark(
+  TimelineGridTileOpWriter writer,
+  InbetweenMark mark,
+  InbetweenMarkPlace place, {
+  required Color color,
+  required TimelineGridPixels pixels,
+}) {
+  final (:origin, devicePixelRatio: dpr) = pixels;
+  final disc = Rect.fromCenter(
+    center: (place.center - origin) * dpr,
+    width: place.size.width * dpr,
+    height: place.size.height * dpr,
+  );
+  final rgba = timelineGridPackRgba(color);
+  switch (mark) {
+    case InbetweenMark.one:
+      writer.rrectRing(
+        (
+          x: disc.left,
+          y: disc.top,
+          width: disc.width,
+          height: disc.height,
+          radius: disc.shortestSide / 2,
+          cornerMask: 15,
+        ),
+        lineWidth: inbetweenMarkRingWidth * dpr,
+        openMask: 0,
+        rgba: rgba,
+      );
+    case InbetweenMark.two:
+      writer.rrectFill(
+        disc.left,
+        disc.top,
+        disc.width,
+        disc.height,
+        disc.shortestSide / 2,
+        15,
+        rgba,
+      );
+  }
+}
+
+/// The drawer of an in-between mark on a surface no tile shows (the flip
+/// window, the folded strip, the sheet) — a mark is one shape wherever it
+/// stands and whatever put it there (a dot inside a block, a drawing with
+/// no cel number: one kind of mark, 유저 2026-09-24): mark 1 its ring
+/// [inbetweenMarkRingWidth] wide, mark 2 filled. A row's marks are the
+/// grid's ([writeInbetweenMark]): Q3 keeps the CPU raster to what stands in
+/// for a tile and to the grips.
 ///
 /// It is drawn, not printed: a font's ● sits where the face puts it — BIZ's
 /// was a size and a baseline of its own — and a circle is where its centre is.

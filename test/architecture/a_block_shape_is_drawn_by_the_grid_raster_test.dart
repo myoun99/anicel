@@ -30,11 +30,11 @@ void main() {
           file.path.replaceAll(r'\', '/'),
   ]..sort();
 
-  test('no block surface rounds its shapes by hand but those still to move',
+  test('no block surface rounds its shapes by hand but those no tile shows',
       () {
     expect(
       rounderUnder(['lib/src/ui/timeline', 'lib/src/ui/storyboard']),
-      _stillToMove,
+      _roundedInFlutter,
       reason:
           'a block\'s paper, ring or grip is the grid\'s op '
           '(TimelineGridTileOpWriter), drawn in the frame by '
@@ -69,13 +69,24 @@ bool _roundsByHand(String line) =>
         line.contains('drawDRRect(') ||
         line.contains('conicTo('));
 
-/// ⚠️Shrinks only: the surfaces the card's ④ moves next, each a block
-/// surface or a mark not yet looked at under it (2026-11-26).
-const _stillToMove = [
+/// ⚠️Shrinks only: the surfaces that round in Flutter because they neither
+/// stand in for a tile nor draw a grip — Q3 keeps the CPU raster to those
+/// two (「CPU 판은 그 프레임에 그려야 하는 것(대신 그리기 · 손잡이)만」, the
+/// option picked: 「이미 만든 CPU 판은 타일이 아직 안 올라온 프레임의 대신
+/// 그리기와 손잡이만 그리고」). ↩️Listed as the ones a step ④ would move to
+/// it next (2026-11-26), a step that answer leaves out.
+const _roundedInFlutter = [
+  // The + plate where a cut has no conte layer: no tile is drawn of it.
   'lib/src/ui/storyboard/storyboard_conte_row.dart',
+  // A folded row's strip: its blocks are its own, no row's tiles.
   'lib/src/ui/timeline/collapsed_row_overlay.dart',
+  // The mark of the flip window, the folded strip and the sheet; a row's
+  // is the grid's (writeInbetweenMark).
   'lib/src/ui/timeline/inbetween_mark_painter.dart',
+  // A repeat pattern's span, laid over the tiles.
   'lib/src/ui/timeline/timeline_run_end_handles.dart',
+  // The SE row's paper, a widget a block: no tile is drawn of it.
   'lib/src/ui/timeline/timeline_se_row_visual.dart',
+  // A drag's silhouette, laid over the tiles.
   'lib/src/ui/timeline/timeline_silhouette_painter.dart',
 ];

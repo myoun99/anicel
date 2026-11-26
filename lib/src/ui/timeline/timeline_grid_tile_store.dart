@@ -19,7 +19,7 @@ import '../text/word_bake.dart';
 import '../text/word_condensation.dart';
 import '../quiet_turns.dart';
 import 'axis_turn.dart' show endAlong, offsetAlong, sizeAlong, startAlong;
-import 'inbetween_mark_painter.dart' show inbetweenMarkRingWidth;
+import 'inbetween_mark_painter.dart' show writeInbetweenMark;
 import 'timeline_frame_window.dart';
 import '../text/laid_out_glyph.dart';
 import 'timeline_grid_tile_ops.dart';
@@ -1565,17 +1565,15 @@ class TimelineGridTileStore {
       final model = painter.cellModelAt(frameIndex);
       final mark = model.mark;
       if (mark != null) {
-        final place = painter.inbetweenMarkLayoutFor(frameIndex);
-        final center = place.center + toLocal;
-        writer.inbetweenMark(
+        writeInbetweenMark(
+          writer,
           mark,
-          Rect.fromCenter(
-            center: center * dpr,
-            width: place.size.width * dpr,
-            height: place.size.height * dpr,
+          painter.inbetweenMarkLayoutFor(frameIndex),
+          color: painter.foregroundInkFor(model),
+          pixels: (
+            origin: timelineSpanOrigin(painter, spanStartIndex),
+            devicePixelRatio: dpr,
           ),
-          rgba: timelineGridPackRgba(painter.foregroundInkFor(model)),
-          devicePixelRatio: dpr,
         );
         continue;
       }
@@ -2165,48 +2163,6 @@ void timelineGridEmitSubstrate(
   }
   for (final ring in substrate.rings) {
     _emitRing(writer, ring.rect.shift(toLocal), ring, devicePixelRatio);
-  }
-}
-
-extension on TimelineGridTileOpWriter {
-  /// An in-between mark as tile ops over [disc], its box in tile pixels —
-  /// the shape [paintInbetweenMark] draws on the classic pass
-  /// ([inbetweenMarkShape]), where the painter lays it: mark 1 ringed
-  /// [inbetweenMarkRingWidth] wide at [devicePixelRatio], mark 2 filled.
-  void inbetweenMark(
-    InbetweenMark mark,
-    Rect disc, {
-    required int rgba,
-    required double devicePixelRatio,
-  }) {
-    // A rounded rect as round as it is narrow: the disc, and the stadium a
-    // narrowed one is.
-    switch (mark) {
-      case InbetweenMark.one:
-        rrectRing(
-          (
-            x: disc.left,
-            y: disc.top,
-            width: disc.width,
-            height: disc.height,
-            radius: disc.shortestSide / 2,
-            cornerMask: 15,
-          ),
-          lineWidth: inbetweenMarkRingWidth * devicePixelRatio,
-          openMask: 0,
-          rgba: rgba,
-        );
-      case InbetweenMark.two:
-        rrectFill(
-          disc.left,
-          disc.top,
-          disc.width,
-          disc.height,
-          disc.shortestSide / 2,
-          15,
-          rgba,
-        );
-    }
   }
 }
 
