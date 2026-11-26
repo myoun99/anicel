@@ -12,6 +12,7 @@ import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/services/media/video_decode_worker.dart';
 import 'package:anicel/src/services/pdf/pdf_render_service.dart';
 import 'package:anicel/src/services/persistence/folder_grant.dart';
+import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/dialogs/app_progress_dialog.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/import/import_dialog.dart';
@@ -1114,8 +1115,11 @@ void main() {
         )
         .enabled;
 
-    testWidgets('a still keeps its IN/OUT row, off — a range that cannot '
-        'act is a control that lies', (tester) async {
+    // 🗣️H92-Q1 (유저 2026-11-26): 「자리는 남기고 비운다」 — the bar a still
+    // stands over keeps its height and holds nothing ([TransportBar]).
+    // ↩️Its IN/OUT row stood there, off.
+    testWidgets('a still keeps the bar\'s place and shows none of it — no '
+        'IN/OUT, no buttons', (tester) async {
       final s = EditorSessionManager(initialProject: createDefaultProject());
       addTearDown(s.dispose);
       final png = await tester.runAsync(() => writePng('a.png'));
@@ -1134,14 +1138,18 @@ void main() {
         findsOneWidget,
       );
       expect(
-        rangeIsOn(tester),
-        isFalse,
+        find.byKey(const ValueKey<String>('transport-still')),
+        findsOneWidget,
+        reason: 'the bar keeps its place rather than blinking in and out',
+      );
+      expect(
+        find.byKey(const ValueKey<String>('transport-in')),
+        findsNothing,
         reason: 'one frame has no span to choose',
       );
       expect(
         find.byKey(const ValueKey<String>('transport-play')),
-        findsOneWidget,
-        reason: 'the bar itself stays, inert, rather than blinking in and out',
+        findsNothing,
       );
     });
 
@@ -1256,6 +1264,14 @@ void main() {
 
     // Pages three and four of five.
     await keepImportSpan(tester, 3, 4);
+    expect(
+      tester
+          .widget<BrushCanvasPanel>(find.byType(BrushCanvasPanel))
+          .documentAbsent,
+      isFalse,
+      reason: 'the plate names the PDF, which comes in whatever its span — '
+          'only a run\'s names a picture IN/OUT leave out',
+    );
 
     await tester.tap(find.byKey(const ValueKey<String>('import-run-button')));
     final lines = watchTheLine(tester);
