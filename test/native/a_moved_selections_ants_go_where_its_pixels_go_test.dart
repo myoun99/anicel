@@ -2,13 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart' show debugWaitsHere;
 import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/native/engine_stamp_pictures.dart';
 import 'package:anicel/src/services/canvas_selection_region.dart';
 import 'package:anicel/src/services/canvas_selection_shape.dart';
 import 'package:anicel/src/services/viewport_transform_matrix.dart';
+import 'package:anicel/src/ui/brush/canvas_selection_commands.dart';
+import 'package:anicel/src/ui/brush/transform_tool_options.dart';
 import 'package:anicel/src/ui/canvas/selection_ants_painter.dart';
 import 'package:anicel/src/ui/canvas/selection_float_overlay.dart';
 
 import '../helpers/a_canvas_standing_on_a_frame.dart';
+import '../helpers/settle_async.dart';
 import '../helpers/transform_tool_on_canvas.dart';
 
 /// 🚨★A BOX THAT ONLY MOVES THE SELECTION MOVES ITS TOLD ANTS AS ITS PIXELS
@@ -204,24 +208,264 @@ void main() {
     expect(outlinesPainted(landed), [near(onThePixels)]);
   });
 
-  // ⛔A move alone: a turn resamples, and its ants are the box's shape.
-  testWidgets('a turn\'s ants are the box\'s shape, walked in its frame, '
-      'though the selection\'s runs are told', (tester) async {
-    final env = await pumpTransformTool(tester, runsAskedAhead: toldAtOnce);
-    env.commands.editTransformValues(
-      (now) => now.copyWith(rotationDegrees: 30),
-    );
-    await tester.pump();
-    await tester.pump();
-    final ants = antsOnScreen(tester);
-    final shown = outlineOf(ants.committedRegion!, ants);
-    expect(
-      shown,
-      isNot(near(outlineOf(transformToolSquare, ants))),
-      reason: '⛔premise: turned',
-    );
+  // 🗣️유저 2026-11-26 13:33 (card the-ui-isolate-still-waits-for-the-gpu-in-
+  // places-Q5 = 「픽셀을 따른다(같이 세움)」): a box that RESAMPLES what it
+  // holds puts the ants up with the pixels it shows — the selection where
+  // the box took it as that resample was asked, its runs asked with the
+  // laying — a beat behind the box's frame, and no wait for the GPU.
+  // ↩️Till then this file pinned the other way: 「a turn's ants are the box's
+  // shape, walked in its frame, though the selection's runs are told」 —
+  // H84's ants in the box's frame (관제 2026-11-26), a frame ahead of the
+  // resampled pixels and a wait for the GPU each step.
+  group('🚨a box that resamples puts its ants up with the pixels it shows', () {
+    /// The fixture's square, a region of this test's own ([toldSquare]).
+    late CanvasSelectionRegion square;
+    setUp(() => square = CanvasSelectionRegion(transformToolSquare.steps));
 
-    expect(outlinesPainted(ants), [near(shown)]);
+    /// What the floats are drawn as this frame.
+    List<SelectionFloatPaint> floatsDrawn(WidgetTester tester) => (tester
+                .widget<CustomPaint>(
+                  find.byKey(
+                    const ValueKey<String>('transform-resample-preview'),
+                  ),
+                )
+                .painter!
+            as SelectionFloatPainter)
+        .floats;
+
+    /// The selection the one float's resample on the screen was shown with
+    /// — null while none is shown.
+    CanvasSelectionRegion? shownWith(WidgetTester tester) {
+      final floats = floatsDrawn(tester);
+      expect(floats, hasLength(1), reason: '⛔premise: one float');
+      return floats.single.resampled?.selection;
+    }
+
+    /// This frame's ants go round what its pixels are shown with — the
+    /// standing selection, up as it was, till a resample is shown.
+    void expectWithThePixels(WidgetTester tester) {
+      final ants = antsOnScreen(tester);
+      expect(outlinesPainted(ants), [
+        near(outlineOf(shownWith(tester) ?? square, ants)),
+      ]);
+    }
+
+    /// Lends both clocks till the resample shown is the box's as it stands,
+    /// each frame on the way going round its pixels; what it was shown
+    /// with.
+    Future<CanvasSelectionRegion> caughtUp(WidgetTester tester) async {
+      expect(
+        await settleAsync(
+          tester,
+          () => identical(
+            shownWith(tester),
+            antsOnScreen(tester).committedRegion,
+          ),
+          everyFrame: () => expectWithThePixels(tester),
+        ),
+        isTrue,
+        reason: 'the resample and its selection told',
+      );
+      return shownWith(tester)!;
+    }
+
+    /// A step of the box ([step]) after the one before it is shown: its
+    /// first frame shows the pixels and ants before it, and every frame
+    /// till it is shown goes round its pixels, waiting for no GPU.
+    Future<void> stepsWithThePixels(
+      WidgetTester tester,
+      Future<void> Function() step,
+    ) async {
+      final before = await caughtUp(tester);
+      final waits = debugWaitsHere;
+      final reads = EngineStampPictures.debugReadBack;
+      await step();
+      await tester.pump();
+      final ants = antsOnScreen(tester);
+      expect(
+        ants.committedRegion,
+        isNot(same(before)),
+        reason: '⛔premise: the box stepped on',
+      );
+      // ⚠️Its bounds, not its outline: walking the box's shape here would
+      // wait for the GPU in the test's name, and hand the ants a walk done.
+      expect(
+        ants.committedRegion!.selectedBounds,
+        isNot(before.selectedBounds),
+        reason: '⛔premise: the box\'s shape now lies off the one shown',
+      );
+      expect(shownWith(tester), same(before), reason: '⛔premise: unshown');
+
+      expect(
+        outlinesPainted(ants),
+        [near(outlineOf(before, ants))],
+        reason: 'the ants of the pixels shown, not of the box\'s numbers',
+      );
+      final now = await caughtUp(tester);
+      expect(now, isNot(same(before)));
+      // ⚠️This host has no composite behind it, so the layer draws the
+      // resample's picture itself, read back from the engine — a wait the
+      // canvas's composite never asks (`FloatResampleShown.picture`).
+      // Every other wait is the ants'.
+      expect(
+        debugWaitsHere - waits,
+        EngineStampPictures.debugReadBack - reads,
+        reason: 'a wait for the GPU at a step, past the picture read back',
+      );
+    }
+
+    /// The square, its runs told: its ants up. ⚠️A region of its own: the
+    /// fixture's is asked ahead in another test's clock, whose turns end
+    /// with it — and with them what it was told.
+    Future<TransformToolOnCanvas> toldSquare(
+      WidgetTester tester, {
+      TransformMode mode = TransformMode.normal,
+    }) async {
+      final env = await pumpTransformTool(
+        tester,
+        options: TransformToolOptions(mode: mode),
+        selected: false,
+      );
+      env.commands.setRegion(square);
+      await tester.pump();
+      await tester.pump();
+      expect(
+        await settleAsync(
+          tester,
+          () => outlinesPainted(antsOnScreen(tester)).isNotEmpty,
+        ),
+        isTrue,
+        reason: '⛔premise: the square\'s runs told',
+      );
+      return env;
+    }
+
+    // Typed in the tool settings panel: the box's numbers, its flips and its
+    // warp points.
+    for (final (name, mode, first, then) in <(
+      String,
+      TransformMode,
+      void Function(CanvasSelectionCommands),
+      void Function(CanvasSelectionCommands),
+    )>[
+      (
+        'a turn typed',
+        TransformMode.normal,
+        (commands) => commands.editTransformValues(
+          (now) => now.copyWith(rotationDegrees: 30),
+        ),
+        (commands) => commands.editTransformValues(
+          (now) => now.copyWith(rotationDegrees: 45),
+        ),
+      ),
+      (
+        'a scale typed',
+        TransformMode.normal,
+        (commands) =>
+            commands.editTransformValues((now) => now.copyWith(sx: 1.5)),
+        (commands) => commands.editTransformValues(
+          (now) => now.copyWith(sx: 1.5, sy: 0.6),
+        ),
+      ),
+      // A flip of the square stands on its own bounds: the step after it
+      // is a turn.
+      (
+        'a flip, turned',
+        TransformMode.normal,
+        (commands) => commands.flipTransform(horizontal: true),
+        (commands) => commands.editTransformValues(
+          (now) => now.copyWith(rotationDegrees: 30),
+        ),
+      ),
+      (
+        'a 퍼스 point typed',
+        TransformMode.perspective,
+        (commands) => commands.editWarpPoint(
+          2,
+          (now) => CanvasPoint(x: now.x + 6, y: now.y + 2),
+        ),
+        (commands) => commands.editWarpPoint(
+          2,
+          (now) => CanvasPoint(x: now.x + 6, y: now.y + 4),
+        ),
+      ),
+      (
+        'a 메쉬 point typed',
+        TransformMode.mesh,
+        // The top row's second point (320,200): it moves the bounds.
+        (commands) => commands.editWarpPoint(
+          1,
+          (now) => CanvasPoint(x: now.x, y: now.y - 8),
+        ),
+        (commands) => commands.editWarpPoint(
+          1,
+          (now) => CanvasPoint(x: now.x + 6, y: now.y - 6),
+        ),
+      ),
+    ]) {
+      testWidgets('$name: each step\'s ants go up in the frame its pixels '
+          'do, and wait for the GPU at no step', (tester) async {
+        final env = await toldSquare(tester, mode: mode);
+        // The first opens the box and lifts what it holds.
+        first(env.commands);
+        await tester.pump();
+        expect(shownWith(tester), isNull, reason: '⛔premise: none shown');
+        expect(
+          outlinesPainted(antsOnScreen(tester)),
+          [near(outlineOf(square, antsOnScreen(tester)))],
+          reason: 'what was up stays up till the first resample is shown',
+        );
+
+        await stepsWithThePixels(tester, () async => then(env.commands));
+      });
+    }
+
+    // Dragged on the canvas: the turn outside a corner, the scale on it,
+    // and the 퍼스 and 메쉬 points.
+    for (final (name, mode, from, first, then) in [
+      (
+        'a turn dragged',
+        TransformMode.normal,
+        const Offset(291, 191),
+        const Offset(291, 203),
+        const Offset(291, 215),
+      ),
+      (
+        'a scale dragged',
+        TransformMode.normal,
+        const Offset(360, 260),
+        const Offset(370, 268),
+        const Offset(380, 274),
+      ),
+      (
+        'a 퍼스 point dragged',
+        TransformMode.perspective,
+        const Offset(360, 260),
+        const Offset(366, 262),
+        const Offset(372, 266),
+      ),
+      (
+        'a 메쉬 point dragged',
+        TransformMode.mesh,
+        const Offset(320, 200),
+        const Offset(320, 192),
+        const Offset(326, 186),
+      ),
+    ]) {
+      testWidgets('$name: each step\'s ants go up in the frame its pixels '
+          'do, and wait for the GPU at no step', (tester) async {
+        await toldSquare(tester, mode: mode);
+        final gesture = await pressOnTransformLayer(tester, from);
+        final origin = tester.getTopLeft(find.byKey(transformToolLayerKey));
+        await gesture.moveTo(origin + first);
+        await tester.pump();
+
+        await stepsWithThePixels(tester, () => gesture.moveTo(origin + then));
+        await gesture.up();
+        await tester.pump();
+        expectWithThePixels(tester);
+      });
+    }
   });
 
   testWidgets('a move begun before the selection\'s runs are told draws the '

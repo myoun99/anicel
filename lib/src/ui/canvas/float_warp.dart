@@ -15,6 +15,7 @@ import '../../models/dirty_region.dart';
 import '../../models/tile_coord.dart';
 import '../../native/lost_screen.dart' show ScreenStandsSeen;
 import '../../services/canvas_selection.dart';
+import '../../services/canvas_selection_region.dart';
 import '../../services/resample/resample_kernel.dart';
 import '../../services/stamp_carry.dart';
 import '../brush/transform_tool_options.dart';
@@ -420,7 +421,19 @@ abstract interface class FloatWarpHost {
     BrushDab resampled, {
     required void Function() unput,
   });
+
+  /// The selection where the box as it stands takes it, its runs asked
+  /// ahead — null where the box carries no selection. Asked with each
+  /// resample laid for the screen ([FloatResampleShown.selection]).
+  SelectionAskedAhead? selectionAskedAhead();
 }
+
+/// A selection whose runs are asked ahead: [told] is done once they are
+/// told — or refused.
+typedef SelectionAskedAhead = ({
+  CanvasSelectionRegion region,
+  Future<void> told,
+});
 
 /// A resample as the screen shows it ([FloatResamplePreview.shown]): the
 /// [dab] it is, the rect it lands on ([BrushStampImage.landingRect]), its
@@ -437,12 +450,17 @@ abstract interface class FloatWarpHost {
 final class FloatResampleShown {
   /// [dab] as the screen shows it: [tiles], its pixels laid where its
   /// stamp lands.
-  FloatResampleShown.laid(this.dab, this.tiles)
+  FloatResampleShown.laid(this.dab, this.tiles, {this.selection})
     : landing = dab.stamp!.landingRect(dab.center);
 
   final BrushDab dab;
   final DirtyRegion landing;
   final Map<TileCoord, BitmapTile> tiles;
+
+  /// The selection where the box took it as [dab] was resampled, its runs
+  /// told with [dab]'s laying — what the ants go round while these pixels
+  /// are shown (`AntsWithThePixels`); null where the box carries none.
+  final CanvasSelectionRegion? selection;
 
   ui.Image? _picture;
 
@@ -608,7 +626,7 @@ class FloatResamplePreview {
       _letGoOfTheShown();
       return;
     }
-    unawaited(_show(dab));
+    unawaited(_show(dab, _host.selectionAskedAhead()));
   }
 
   /// [dab] laid for the screen as the layer lays a float — on a surface of
@@ -625,7 +643,13 @@ class FloatResamplePreview {
   /// hand once it rotated or scaled waited on the UI's thread for the GPU
   /// to make the resample, read it back, and handed the same pixels up
   /// again — a move asked none of it.
-  Future<void> _show(BrushDab dab) async {
+  ///
+  /// 🗣️유저 2026-11-26 (card the-ui-isolate-still-waits-for-the-gpu-in-
+  /// places-Q5 = 「픽셀을 따른다(같이 세움)」): the selection where the box
+  /// took it as [dab] was resampled ([selection]) is shown with it, its runs
+  /// asked together with the laying — so the ants go round it in the frame
+  /// these pixels are shown, and wait for no GPU.
+  Future<void> _show(BrushDab dab, SelectionAskedAhead? selection) async {
     _telling = dab;
     final BitmapSurface laid;
     try {
@@ -636,12 +660,17 @@ class FloatResamplePreview {
       }
       return;
     }
+    await selection?.told;
     if (!identical(_telling, dab)) {
       return;
     }
     _telling = null;
     _shown?._letGo();
-    _shown = FloatResampleShown.laid(dab, laid.tiles);
+    _shown = FloatResampleShown.laid(
+      dab,
+      laid.tiles,
+      selection: selection?.region,
+    );
     _host.previewChanged();
   }
 

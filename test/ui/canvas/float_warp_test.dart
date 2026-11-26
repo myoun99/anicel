@@ -646,6 +646,9 @@ class _Host implements FloatWarpHost {
         ),
         unput: unput,
       );
+
+  @override
+  SelectionAskedAhead? selectionAskedAhead() => null;
 }
 
 /// Layings asked of a host, answered — or said not put — when and in the

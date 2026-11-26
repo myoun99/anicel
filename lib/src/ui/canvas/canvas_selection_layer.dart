@@ -2048,6 +2048,20 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     required void Function() unput,
   }) => floatSurfaceOnceTold(resampled, widget.pasteboard, unput: unput);
 
+  /// The selection as the box shows it now ([_displayShape]) — the one
+  /// region the ants are handed for the box as it stands — its runs asked
+  /// as the ants ask them ([AntsOnceTold.askedAhead]).
+  @override
+  SelectionAskedAhead? selectionAskedAhead() {
+    final region = _region;
+    final shown = _hasSelection
+        ? _displayShape(_transform, region, floatWarp.warpCorners)
+        : null;
+    return shown == null
+        ? null
+        : (region: shown, told: widget.antsTold.askedAhead(shown));
+  }
+
   /// Closes the transform box.
   ///
   /// ⛔**ONLY ONCE NOTHING RIDES IT** ([_OpenBox]). A session under the box
@@ -4221,12 +4235,19 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// The selection as the ants show it: [region] standing, or as the open
   /// box shows it — [displayShape], a region anew ([_displayShape]) — and,
   /// while the box only moves what it holds, [region] moved as the floats'
-  /// pixels are ([_theFloatsMoveBy]).
+  /// pixels are ([_theFloatsMoveBy]); while what they hold is drawn
+  /// resampled, with those pixels ([_theSelectionShownWith]).
   ///
   /// 🚨★★★**THE ANTS ARE THE SELECTION'S.** The box draws itself (the
   /// chrome), so a shape that is not a selection gets no ants — which is
   /// F-108, said in the one place that draws them rather than as a guard
   /// bolted onto each.
+  ///
+  /// 🗣️유저 2026-11-26 (card the-ui-isolate-still-waits-for-the-gpu-in-
+  /// places-Q5 = 「픽셀을 따른다(같이 세움)」): a box that does more than
+  /// move — or a float still drawn resampled as it stops doing more — puts
+  /// the ants up with the pixels. ⚠️With nothing floating there are no
+  /// pixels to go with, and the box's shape is walked as it was.
   AntsShape? _antsShape(
     CanvasSelectionRegion? displayShape,
     CanvasSelectionRegion? region,
@@ -4238,26 +4259,46 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     if (identical(displayShape, region)) {
       return AntsStanding(region);
     }
+    if (floats.isNotEmpty &&
+        (!_boxOnlyMoves || floats.any((float) => float.resampled != null))) {
+      return AntsWithThePixels(
+        region: displayShape,
+        shown: _theSelectionShownWith(floats),
+      );
+    }
     final by = _theFloatsMoveBy(floats);
     return by == null
         ? AntsThroughTheBox(displayShape)
         : AntsMovedByTheBox(standing: region, by: by, region: displayShape);
   }
 
+  /// The selection every float's resample on the screen was shown with
+  /// ([FloatResampleShown.selection]) — null till each shows one, or while
+  /// they show the box's steps apart.
+  CanvasSelectionRegion? _theSelectionShownWith(
+    List<SelectionFloatPaint> floats,
+  ) {
+    CanvasSelectionRegion? shown;
+    for (final float in floats) {
+      final selection = float.resampled?.selection;
+      if (selection == null || (shown != null && selection != shown)) {
+        return null;
+      }
+      shown = selection;
+    }
+    return shown;
+  }
+
   /// While the open box only MOVES what it holds — no resample: every
   /// float drawn as its own pixels ([SelectionFloatPaint.surface]) at one
   /// offset of whole canvas pixels, the rounded landing's
-  /// ([_floatDrawCanvasOffset]) — that offset; null where it does more,
-  /// or nothing is drawn so.
+  /// ([_floatDrawCanvasOffset]) — that offset; null where nothing is drawn
+  /// so.
   CanvasPoint? _theFloatsMoveBy(List<SelectionFloatPaint> floats) {
-    if (!_boxOnlyMoves) {
-      return null;
-    }
     CanvasPoint? by;
     for (final float in floats) {
       final at = float.surfaceOffset;
-      if (float.resampled != null ||
-          float.surface == null ||
+      if (float.surface == null ||
           at.x != at.x.roundToDouble() ||
           at.y != at.y.roundToDouble() ||
           (by != null && at != by)) {

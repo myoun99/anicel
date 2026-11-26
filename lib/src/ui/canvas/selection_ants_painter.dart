@@ -91,6 +91,29 @@ final class AntsMovedByTheBox extends AntsShape {
   int get hashCode => Object.hash(standing, by, region);
 }
 
+/// The selection as an open box that RESAMPLES what it holds shows it:
+/// [region] where the box takes it now, and [shown] where it took it as the
+/// resample on the screen was asked — its runs told with that resample's
+/// laying (`FloatResampleShown.selection`), up in the frame those pixels
+/// are; none yet, what was up stays up.
+final class AntsWithThePixels extends AntsShape {
+  const AntsWithThePixels({required this.region, required this.shown});
+
+  @override
+  final CanvasSelectionRegion region;
+
+  final CanvasSelectionRegion? shown;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AntsWithThePixels &&
+      other.region == region &&
+      other.shown == shown;
+
+  @override
+  int get hashCode => Object.hash(AntsWithThePixels, region, shown);
+}
+
 /// The ants up: [region]'s outline moved [by] canvas pixels.
 typedef AntsUp = ({CanvasSelectionRegion region, CanvasPoint by});
 
@@ -120,6 +143,19 @@ typedef AntsUp = ({CanvasSelectionRegion region, CanvasPoint by});
 /// 무조건 걸린다」 — ants a frame behind the pixels they go round are that.
 /// That shape stays up as the session lands or is taken back, till
 /// the standing one's runs are told — or at once, where they were.
+///
+/// 🚨★A box that RESAMPLES what it holds — a turn, a scale, a flip, 퍼스,
+/// 메쉬 — puts its ants up with its pixels ([AntsWithThePixels]): the
+/// selection where the box took it as the resample shown was asked, its
+/// runs asked together with that resample's laying and up in the frame
+/// those pixels are; till the first is shown, what was up stays up.
+/// 🗣️유저 2026-11-26 13:33 (card the-ui-isolate-still-waits-for-the-gpu-in-
+/// places-Q5 = 「픽셀을 따른다(같이 세움)」): ants and pixels together a beat
+/// behind the box's frame while the hand drags — only the frame follows it
+/// at once — and no wait for the GPU; all three meet when the hand stops.
+/// ↩️Till then such a box's ants were [AntsThroughTheBox], H84's above:
+/// in the box's frame, a frame AHEAD of the resampled pixels, each step a
+/// wait for the GPU to walk a region anew.
 ///
 /// 🚨★A box that only MOVES the selection ([AntsMovedByTheBox]) moves its
 /// told outline by the offset its pixels are drawn at, in their frame: no
@@ -162,7 +198,14 @@ class AntsOnceTold extends ChangeNotifier {
       identical(standing, _told)
           ? _putUp(standing, by)
           : _putUp(region, _still),
+    AntsWithThePixels(:final shown) =>
+      shown == null ? _up : _putUp(shown, _still),
   };
+
+  /// [region]'s runs asked ahead as these ants ask them: done once they are
+  /// told — or refused, and then their readers are answered as they were.
+  Future<void> askedAhead(CanvasSelectionRegion region) =>
+      _asks(region).then((_) {}, onError: (Object _) {});
 
   /// None up, and nothing asked before comes back up.
   AntsUp? _forget() {
@@ -443,7 +486,8 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
     // standing anew keeps the last told one up till its own are —
     // 🗣️I-69-Q4ⓒ: late is fine, only what is done is shown. ⛔A session's
     // shape through an open box is up in its own frame, with the pixels the
-    // box moves (H84) — a move's, the told outline moved as they are.
+    // box moves (H84) — a move's, the told outline moved as they are; a
+    // resample's, the selection told with the resample shown (-Q5).
     final up = switch (committed) {
       null => null,
       (:final shape, :final told) => told.upOf(shape),
