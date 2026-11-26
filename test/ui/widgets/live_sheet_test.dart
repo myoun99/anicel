@@ -206,6 +206,46 @@ void main() {
       }
     });
 
+    // 🚨A filled plate lays its inside at rest and a face in it its hover
+    // over that (card a-hover-in-a-capsule-or-a-dock-takes-the-regions-
+    // image-again-Q3 — the shown project's tab and its ✕): laid in the
+    // order they came to show, the fill laid last hid the hover.
+    testWidgets('the look of a box lies under the look of one standing in '
+        'it, whichever was laid first', (tester) async {
+      Widget surface(Color? outer) => LiveSheet(
+        child: Stack(
+          children: [
+            Positioned(
+              left: 10,
+              top: 10,
+              child: _Lamp(outer, size: const Size(60, 40)),
+            ),
+            const Positioned(
+              left: 10,
+              top: 10,
+              child: Padding(
+                padding: EdgeInsets.all(10),
+                child: Padding(
+                  padding: EdgeInsets.zero,
+                  child: _Lamp(_red, size: Size(20, 20)),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+      // The one in it lit first, the box after it.
+      await pump(tester, surface(null));
+      await pump(tester, surface(_blue));
+      final bytes = await captureBytes(tester);
+      expect(
+        at(tester, bytes, const Offset(30, 30)),
+        _red,
+        reason: 'the deeper look over the shallower',
+      );
+      expect(at(tester, bytes, const Offset(15, 15)), _blue);
+    });
+
     testWidgets('is drawn where its box stands and as large — through an '
         'offset, a shift and a scale', (tester) async {
       Widget surface(Widget Function(Widget child) sheet) => sheet(
