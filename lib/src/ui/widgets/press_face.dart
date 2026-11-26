@@ -119,10 +119,19 @@ mixin PressFace on RenderBox, PressClaim, SummonsTooltip
   /// ([LiveSheet] has why): drawn live there, it changes nothing a still
   /// region holds, and a pointer passing over the face takes no image.
   ///
-  /// ⛔Not a layer that is the face's own inside ([SuperellipseFace] — an
-  /// outlined face's, filled at rest too, its edge drawn by that fill,
-  /// `iconButtonLayerOf`): it is opaque, and what the face stands in is
-  /// painted over the sheet.
+  /// 🗣️a-hover-in-a-capsule-or-a-dock-takes-the-regions-image-again-Q3
+  /// (유저 2026-11-26, 「채움까지 불빛 층에」): a FILLED plate's inside — the
+  /// selected panel tab's, the shown project's (`RailPlateButton.fill`) — is
+  /// laid on the sheet with its hover over it, so a pointer onto or off one
+  /// takes no image either.
+  ///
+  /// ⛔Not yet an outlined face's ([SuperellipseFace], filled at rest, its
+  /// edge drawn by that fill): laid there, it vanished wherever its host
+  /// paints a ground in place over the sheet — 🔬the timeline rows' blend
+  /// chips, under their row's plate (`RowPlate`), app pixels against master
+  /// 11-26. It paints its own inside, and pays an image a hover, until the
+  /// rows' ground is the sheet's (card a-hover-in-a-capsule-or-a-dock-takes-
+  /// the-regions-image-again, 11-26).
   bool _sheetDraws(ShapeDecoration? layer) =>
       _laidStateLayer.onSheet && layer != null && layer is! SuperellipseFace;
 
@@ -143,9 +152,11 @@ mixin PressFace on RenderBox, PressClaim, SummonsTooltip
   /// What the sheet under the face draws of the state layer now — nothing
   /// while it shows nothing.
   ///
-  /// 🚨A layer with no ink is no look: a face at rest lays nothing, and a
-  /// sheet with nothing laid asks nothing of any frame ([LiveSheet]) — the
-  /// frames of a stroke among them.
+  /// 🚨A layer with no ink is no look: a clear face at rest lays nothing,
+  /// and a sheet with nothing laid asks nothing of any frame ([LiveSheet]) —
+  /// the frames of a stroke among them. ⚠️A filled plate lays its inside at
+  /// rest too (Q3, [_sheetDraws]): its sheet asks where it stands after
+  /// every frame drawn, one transform a plate.
   ShapeDecoration? _stateLayerOnTheSheet() {
     final layer = stateLayer;
     return _sheetDraws(layer) && layer?.color != null ? layer : null;

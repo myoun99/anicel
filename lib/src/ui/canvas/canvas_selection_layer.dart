@@ -744,8 +744,17 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
 
   /// The implicit whole-picture shape of the cel you stand on
   /// ([CanvasSelectionShape.wholePicture], from the host's ink bounds).
-  /// Lifting it lifts the whole picture (the tool guard upstream already
-  /// refuses the MOVE tool when the cel has no picture at all).
+  /// Lifting it lifts the whole picture — and on a cel with no picture at
+  /// all it is the canvas, a box at rest whose handles a press takes
+  /// nothing by ([_canEditTransform], the quiet refusal of 피드백 ⑦).
+  ///
+  /// 🗣️the-first-stretch-of-a-box-waits-for-the-lift-to-answer-Q1 (유저
+  /// 2026-11-26, 「지금 그대로」): that box stays — its handles shown, and
+  /// grown under the hand, a drag moving nothing. ⛔Not its handles drawn
+  /// flat, nor the box drawn not at all: the answer's two others.
+  /// ↩️「The tool guard upstream refuses the MOVE tool when the cel has no
+  /// picture」 — so said until #971 (fb6931336, 08-13) moved that refusal
+  /// off the tool switch onto the edit, and this box came within reach.
   ///
   /// [ink] is the host's ink bounds as a build asked them once — else they
   /// are asked here.

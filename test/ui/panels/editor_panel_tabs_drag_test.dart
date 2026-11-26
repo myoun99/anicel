@@ -5,9 +5,11 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+
 import 'package:anicel/src/ui/panels/editor_panel_layout.dart';
 import 'package:anicel/src/ui/panels/editor_panel_tabs.dart';
 import 'package:anicel/src/ui/widgets/grip_band.dart';
+import 'package:anicel/src/ui/widgets/rail_glyph_button.dart';
 
 import '../../helpers/drawn_shapes.dart';
 import '../../helpers/grip_band_drawn.dart';
@@ -328,11 +330,17 @@ void main() {
     final tab = tester.getRect(_tab('a'));
     expect(tab.height, EditorPanelTabs.stripHeight);
 
-    final body = tester.getRect(
-      find
-          .descendant(of: _tab('a'), matching: find.byType(DecoratedBox))
-          .first,
+    // The fill is its plate's (a filled plate, laid on the strip's sheet —
+    // card a-hover-in-a-capsule-or-a-dock-takes-the-regions-image-again-Q3).
+    final plate = find
+        .descendant(of: _tab('a'), matching: find.byType(RailPlateButton))
+        .first;
+    expect(
+      tester.renderObject<RenderRailPlateFace>(plate).spec.fill,
+      isNotNull,
+      reason: 'the selected tab is filled',
     );
+    final body = tester.getRect(plate);
     expect(
       body.height,
       closeTo(tab.height, 0.5),

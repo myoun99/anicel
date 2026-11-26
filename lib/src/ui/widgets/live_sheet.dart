@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show mergeSort;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
@@ -73,17 +74,6 @@ class LiveSheet extends StatefulWidget {
   /// in the order they are painted in.
   static Widget inPlace({required Widget child}) =>
       _LiveSheetScope(under: null, over: null, child: child);
-
-  /// [child] on a ground of its own painted over the sheet: what it lays
-  /// under paints in place, on that ground — the sheet's under layer lies
-  /// beneath the ground — and what it lays over still lies on the sheet,
-  /// over the ground too. The selected panel tab's (`EditorPanelTabs`): its
-  /// hover lights on its fill, and the band a hovered panel lights on it
-  /// stays off the strip's picture.
-  static Widget overAGroundOfItsOwn({required Widget child}) => Builder(
-    builder: (context) =>
-        _LiveSheetScope(under: null, over: overOf(context), child: child),
-  );
 
   /// The looks laid under what the sheet [context] is built over holds, or
   /// null where it is built over none.
@@ -186,7 +176,14 @@ class _LiveSheetScope extends InheritedWidget {
 }
 
 /// THE LOOKS LAID ON ONE LAYER OF A SHEET ([LiveSheet]) — each box's own,
-/// painted where that box stands, in the order they were laid.
+/// painted where that box stands: a box's under what stands in it, as the
+/// boxes paint ([_inPaintOrder]), else in the order they were laid.
+///
+/// 🚨A filled face lays its inside at rest (Q3 of card a-hover-in-a-capsule-
+/// or-a-dock-takes-the-regions-image-again — the shown project tab), and a
+/// face in it lays its hover over that (its ✕): laid in the order they came
+/// to show, a fill laid after the ✕'s hover — a tab shown by a key while the
+/// pointer rests on its ✕ — would have hidden it.
 final class LiveLooks extends ChangeNotifier {
   LiveLooks._();
 
@@ -437,6 +434,16 @@ class _RenderSheet extends RenderBox {
     });
   }
 
+  /// [laid] as their boxes paint: one standing in another after it — the
+  /// shallower first, those as deep in the order they were laid (a sort
+  /// that keeps the order of equals).
+  static List<MapEntry<RenderBox, void Function(Canvas canvas)>>
+  _inPaintOrder(Map<RenderBox, void Function(Canvas canvas)> laid) {
+    final order = laid.entries.toList();
+    mergeSort(order, compare: (a, b) => a.key.depth - b.key.depth);
+    return order;
+  }
+
   static _Place _placeOf(RenderBox box, RenderObject host) =>
       (at: box.getTransformTo(host), size: box.size);
 
@@ -450,7 +457,9 @@ class _RenderSheet extends RenderBox {
     }
     // The host's coordinates, from where the layer lies in it.
     final origin = offset - localToGlobal(Offset.zero, ancestor: host);
-    for (final MapEntry(key: box, value: look) in _looks._laid.entries) {
+    for (final MapEntry(key: box, value: look) in _inPaintOrder(
+      _looks._laid,
+    )) {
       final place = _placeOf(box, host);
       _drawnAt[box] = place;
       canvas

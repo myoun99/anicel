@@ -433,18 +433,28 @@ Color? inkWellOverlay({Color? focus, Color? hover}) =>
 /// ground is read now ([FaceGround]) — and where it is no one colour, the
 /// edge is a stroke, as it was.
 ///
-/// 🗣️a-hover-in-a-capsule-or-a-dock-takes-the-regions-image-again-Q1 (유저
-/// 2026-11-24, 「그대로」): so an outlined face's hover is its own
-/// picture's — its inside, filled at rest, hides a sheet laid under it —
-/// and a pointer going onto or off one takes its still region's image
-/// again, once: a brush group's tab, the blend mode plate, a group icon's
-/// cell, a setting's source, a pill strip's pill (`SharedFace`). ⛔Not
-/// laid over it, tinting its words, nor its edge stroked again: the
-/// answer's two others.
+/// A face [fill]ed at rest — the selected panel tab, the panel's foot; the
+/// shown project's tab — is its fill with the overlay over that, cut to
+/// [shape].
+///
+/// 🗣️a-hover-in-a-capsule-or-a-dock-takes-the-regions-image-again-Q3 (유저
+/// 2026-11-26, 「채움까지 불빛 층에」): a filled face's inside is laid on the
+/// sheet under it, its hover over it there (`PressFace._sheetDraws`), so a
+/// pointer going onto or off one takes no image of its still region —
+/// built so far for the filled plates ([fill]). ⚠️An outlined face — a
+/// brush group's tab, the blend mode plate, a group icon's cell, a
+/// setting's source — still paints its own inside and pays an image a
+/// hover: laid on the sheet, it vanished under a host's ground painted in
+/// place (the timeline rows', `PressFace._sheetDraws` has the 🔬). ↩️Q1
+/// (11-24, 「그대로」) kept every such inside in the face's own picture.
+/// ⛔Not laid over the face, tinting its words, nor its edge stroked again:
+/// Q1's two others, and Q3's. A `FaceInkWell` (a pill strip's pill,
+/// `SharedFace`) paints its own too: it is no `PressFace`.
 ShapeDecoration iconButtonLayerOf(
   ShapeBorder shape,
   Color? overlay, {
   required Color? ground,
+  Color? fill,
 }) => switch ((shape, ground)) {
   (
     final RoundedSuperellipseBorder edge &&
@@ -455,7 +465,12 @@ ShapeDecoration iconButtonLayerOf(
       color: Color.alphaBlend(overlay ?? const Color(0x00000000), ground),
       edge: edge,
     ),
-  _ => ShapeDecoration(shape: shape, color: overlay),
+  _ => ShapeDecoration(
+    shape: shape,
+    color: fill == null
+        ? overlay
+        : Color.alphaBlend(overlay ?? const Color(0x00000000), fill),
+  ),
 };
 
 /// THE GROUND A FACE STANDS ON — the one colour painted under it, which an
