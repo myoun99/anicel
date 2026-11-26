@@ -41,6 +41,7 @@ import 'package:anicel/src/ui/timeline/timeline_tile_raster_source.dart'
 
 import '../../helpers/a_shown_surface.dart';
 import '../../helpers/draw_on_current_frame.dart';
+import '../../helpers/grid_shapes_drawn.dart';
 import '../../helpers/named_finders.dart';
 import '../../helpers/poll_until.dart';
 import '../../helpers/tiles_laid.dart';
@@ -301,35 +302,25 @@ void main() {
         // Outside a screen the row draws its cells itself, and its grips
         // with them, as its tile bakes them.
         final inks = {for (final grip in grips) grip.color.toARGB32()};
-        final itself = TestRecordingCanvas();
-        painter.paint(itself, size);
+        final itself = listenToGridShapes();
+        painter.paint(TestRecordingCanvas(), size);
         expect(
-          {
-            for (final call in itself.invocations)
-              if (call.invocation.memberName == #drawPath)
-                (call.invocation.positionalArguments[1] as Paint).color
-                    .toARGB32(),
-          },
+          {for (final grip in itself.grips) grip.color.toARGB32()},
           containsAll(inks),
           reason: 'drawing its cells itself, the row draws its grips',
         );
 
         // The chrome takes their pointer and draws none of them.
         final chrome = timelineRowChromePainter(tester, 'r1', prefix: prefix)!;
-        final canvas = TestRecordingCanvas();
+        final chromeDrawn = listenToGridShapes();
         chrome.paint(
-          canvas,
+          TestRecordingCanvas(),
           tester.getSize(timelineRowChromeFinder('r1', prefix: prefix)),
         );
         expect(
           [
-            for (final call in canvas.invocations)
-              if (call.invocation.memberName == #drawPath &&
-                  inks.contains(
-                    (call.invocation.positionalArguments[1] as Paint).color
-                        .toARGB32(),
-                  ))
-                call,
+            for (final grip in chromeDrawn.grips)
+              if (inks.contains(grip.color.toARGB32())) grip,
           ],
           isEmpty,
           reason: 'the chrome draws no grip over its paper',

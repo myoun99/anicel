@@ -1,3 +1,4 @@
+import 'dart:ui' as ui;
 import 'dart:ui' show ClipOp;
 
 import 'package:flutter/material.dart';
@@ -32,6 +33,7 @@ import 'package:anicel/src/ui/timeline/timeline_exposure_comma_drag_handle.dart'
 import 'package:anicel/src/ui/timeline/timeline_row_edit_chrome.dart'
     show TimelineRowGripTarget;
 
+import '../../helpers/grid_shapes_drawn.dart';
 import '../../helpers/storyboard_host.dart';
 import '../../helpers/timeline_host.dart';
 import 'timeline_row_chrome_probe.dart';
@@ -386,8 +388,14 @@ void main() {
   });
 }
 
-/// The ink of every mark laid down (ARGB), with the clips it was laid in.
+/// The ink of every mark laid down (ARGB), with the clips it was laid in —
+/// a grip's picture laid as the grid's raster drew it, its ink its op's
+/// ([listenToGridShapes]: a picture laid for each stream, in order).
 class _InkSpy implements Canvas {
+  _InkSpy() : _drawn = listenToGridShapes();
+
+  final GridShapesDrawn _drawn;
+  var _laid = 0;
   final draws = <({int ink, List<(Rect, ClipOp)> clips})>[];
   var _clips = <(Rect, ClipOp)>[];
   final _saved = <List<(Rect, ClipOp)>>[];
@@ -408,6 +416,13 @@ class _InkSpy implements Canvas {
   @override
   void drawPath(Path path, Paint paint) =>
       draws.add((ink: paint.color.toARGB32(), clips: _clips));
+
+  @override
+  void drawImageRect(ui.Image image, Rect src, Rect dst, Paint paint) {
+    for (final shape in _drawn.shapesOf(_laid++)) {
+      draws.add((ink: shape.color.toARGB32(), clips: _clips));
+    }
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => null;

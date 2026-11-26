@@ -1,4 +1,6 @@
 import '../helpers/screens_left_of_the_engine.dart';
+import 'dart:ui' as ui;
+
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,9 +27,12 @@ import 'package:anicel/src/ui/timeline/timeline_beat_lines.dart'
     show timelineRowPaperExtent;
 import 'package:anicel/src/ui/timeline/timeline_cell_style.dart'
     show timelineBlockCornerRadiusAt;
+import 'package:anicel/src/ui/timeline/timeline_grid_tile_ops.dart'
+    show TimelineGridTileOp;
 import 'package:anicel/src/ui/timeline/timeline_row_edit_chrome.dart'
     show TimelineRowChromeResolver, TimelineRowGripTarget;
 
+import '../helpers/grid_shapes_drawn.dart';
 import '../helpers/storyboard_host.dart';
 import 'storyboard_conte_row_probe.dart';
 import 'storyboard_cut_block_probe.dart';
@@ -364,37 +369,33 @@ void main() {
       }
     }
 
-    // And the painter draws by it: the ink follows the plate's round.
-    Path inkOf(String row, TimelineRowGripTarget target) {
-      final laid = _PathSpy();
+    // And the painter draws by it: the grip's op wears the plate's round,
+    // in the corner the end edge stands in (the op's own cases,
+    // rust/src/kernels/timeline/grid/tests.rs, pin what a round does to
+    // the tip).
+    DrawnGridShape inkOf(String row, TimelineRowGripTarget target) {
+      final drawn = listenToGridShapes();
       timelineRowChromePainter(tester, _trackId.value, prefix: row)!.paint(
-        laid,
+        Canvas(ui.PictureRecorder()),
         tester.getSize(timelineRowChromeFinder(_trackId.value, prefix: row)),
       );
-      return laid.paths.firstWhere(
-        (path) => target.rect.inflate(1).contains(path.getBounds().center),
+      return drawn.grips.firstWhere(
+        (laid) => target.rect.inflate(1).contains(laid.rect.center),
       );
     }
 
     for (var cut = 0; cut < 3; cut += 1) {
       final plateEnd = grip(_cutGrip('end', cut), _vRow);
-      // A point well inside the round's reach at whatever the law gives
-      // this zoom (the round crosses the diagonal at ~0.29 of its radius).
+      final ink = inkOf(_vRow, plateEnd);
       expect(
-        inkOf(_vRow, plateEnd).contains(
-          plateEnd.rect.topRight.translate(-plate / 6, plate / 6),
-        ),
-        isFalse,
+        ink.radius,
+        moreOrLessEquals(plate, epsilon: 1 / 256),
         reason: 'cut $cut: the plate\'s own round takes the tip',
       );
-      // Halfway down the right leg: inside the triangle a band deep
-      // (I-52), and inside the round.
       expect(
-        inkOf(_vRow, plateEnd).contains(
-          plateEnd.rect.topRight.translate(-1, plateEnd.rect.height / 2),
-        ),
-        isTrue,
-        reason: '⛔전제: the ink is there, inside the round',
+        ink.mask,
+        TimelineGridTileOp.cornerTopRight,
+        reason: 'cut $cut: the end edge\'s right angle, top right',
       );
     }
   });
@@ -825,15 +826,4 @@ void _sameBlocksOtherPaper() {
     isFalse,
     reason: 'bands of another depth hang the triangles elsewhere (I-52)',
   );
-}
-
-/// Every path a painter fills, as it filled it.
-class _PathSpy implements Canvas {
-  final paths = <Path>[];
-
-  @override
-  void drawPath(Path path, Paint paint) => paths.add(path);
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => null;
 }

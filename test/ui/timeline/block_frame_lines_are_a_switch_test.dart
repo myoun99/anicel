@@ -27,6 +27,7 @@ import 'package:anicel/src/ui/timeline/timeline_playhead.dart'
 import 'package:anicel/src/ui/timeline/timeline_row_cells_painter.dart';
 import 'package:anicel/src/ui/timeline/timeline_se_row_visual.dart';
 
+import '../../helpers/grid_shapes_drawn.dart';
 import '../../helpers/grid_tile_drawn.dart';
 import 'timeline_cell_probe.dart' show isInbetweenMarkShape;
 import 'timeline_frame_geometry_probe.dart';
@@ -238,12 +239,16 @@ void main() {
   group('both raster paths draw the one answer', () {
     test('the canvas pass paints the substrate — paper, then its lines', () {
       final painter = painterFor(lines: true);
-      final spy = _PaintSpy();
-      painter.paint(spy, const Size(960, 28));
+      // The row draws them through the grid's raster, the tile's ops.
+      final drawn = listenToGridShapes();
+      painter.paint(_PaintSpy(), const Size(960, 28));
       final substrate = painter.substrateIn(0, 40);
-      // The canvas keeps a paint's colour in 8 bits a channel, so that is
-      // the width the two are compared at.
-      expect(spy.fills, [
+      // An op keeps a colour in 8 bits a channel, so that is the width the
+      // two are compared at.
+      expect([
+        for (final fill in drawn.fills)
+          (rect: fill.rect, argb: fill.color.toARGB32()),
+      ], [
         for (final piece in substrate.paper)
           (rect: piece.rect, argb: piece.color.toARGB32()),
         for (final line in substrate.lines)

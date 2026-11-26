@@ -9,10 +9,28 @@ import '../../core/sync_image_upload.dart';
 import '../../native/lost_screen.dart' show ScreenStandsSeen;
 import 'timeline_grid_tile_ops.dart';
 
+/// The device pixels a grid op stream is written in: [devicePixelRatio] to
+/// a logical pixel, counted from [origin] on the canvas — a tile's from its
+/// span's start ([timelineGridPixelsFrom] for a shape of its own).
+typedef TimelineGridPixels = ({Offset origin, double devicePixelRatio});
+
+/// The device pixels a shape in [box] is counted on when no paper tells
+/// them: from the device pixel its box starts in.
+TimelineGridPixels timelineGridPixelsFrom(Rect box, double devicePixelRatio) {
+  final dpr = devicePixelRatio;
+  return (
+    origin: Offset(
+      (box.left * dpr).floorToDouble() / dpr,
+      (box.top * dpr).floorToDouble() / dpr,
+    ),
+    devicePixelRatio: dpr,
+  );
+}
+
 /// 🚨THE ONE WAY A FRAME DRAWS THE GRID'S SHAPES ITSELF — a block's paper
-/// while its tile is not up, and a grip: [write]'s op stream, in device
-/// pixels counted from [origin], drawn on the engine's CPU over the pixels
-/// [box] reaches and laid there in this frame. The stream and the bytes
+/// while its tile is not up, and a grip: [write]'s op stream, in the device
+/// [pixels], drawn on the engine's CPU over the pixels [box] reaches and
+/// laid there in this frame. The stream and the bytes
 /// are those the grid's pass draws a tile of
 /// (rust/src/kernels/timeline/grid/cpu.rs, held to the pass over 600 random
 /// tiles), so a stand-in drawn from its span's start is its tile, pixel for
@@ -27,11 +45,10 @@ import 'timeline_grid_tile_ops.dart';
 void paintTimelineGridShapes(
   Canvas canvas, {
   required Rect box,
-  required Offset origin,
-  required double devicePixelRatio,
+  required TimelineGridPixels pixels,
   required void Function(TimelineGridTileOpWriter writer) write,
 }) {
-  final dpr = devicePixelRatio;
+  final (:origin, devicePixelRatio: dpr) = pixels;
   final left = ((box.left - origin.dx) * dpr).floor();
   final top = ((box.top - origin.dy) * dpr).floor();
   final width = ((box.right - origin.dx) * dpr).ceil() - left;
@@ -45,7 +62,7 @@ void paintTimelineGridShapes(
     return;
   }
   final ops = writer.build();
-  debugGridShapesWritten?.add(ops);
+  debugGridShapesWritten?.add((ops: ops, pixels: pixels));
   _drawn.lay(
     canvas,
     _Asked(left, top, width, height, ops),
@@ -58,12 +75,20 @@ void paintTimelineGridShapes(
   );
 }
 
-/// Each stream [paintTimelineGridShapes] drew, in order, while a test
-/// holds a list here: what a painter asked the raster for.
+/// Each stream [paintTimelineGridShapes] drew and the pixels it was written
+/// in, in order, while a test holds a list here: what a painter asked the
+/// raster for.
 @visibleForTesting
-List<Int32List>? debugGridShapesWritten;
+List<({Int32List ops, TimelineGridPixels pixels})>? debugGridShapesWritten;
 
 final _drawn = _CpuPictures();
+
+/// What the shapes a frame draws itself keep ([paintTimelineGridShapes]),
+/// for the memory census.
+abstract final class TimelineGridShapes {
+  /// The bytes of the pictures kept to be laid again.
+  static int get keptShapeBytes => _drawn._bytes;
+}
 
 /// What a picture was drawn of: its window of the stream's pixels and the
 /// stream — all its bytes are of these.
@@ -80,7 +105,7 @@ final class _Asked {
   @override
   final int hashCode;
 
-  int get bytes => width * height * 4;
+  int get size => width * height * 4;
 
   @override
   bool operator ==(Object other) {
@@ -124,7 +149,7 @@ final class _CpuPictures {
     }
     final kept = _kept.remove(asked);
     if (kept != null) {
-      _bytes -= asked.bytes;
+      _bytes -= asked.size;
     }
     final image =
         kept ??
@@ -145,14 +170,15 @@ final class _CpuPictures {
       image,
       Rect.fromLTWH(0, 0, asked.width.toDouble(), asked.height.toDouble()),
       onto,
-      Paint(),
+      // A 1:1 blit: a picture's pixel is a device pixel where it is laid.
+      Paint()..filterQuality = FilterQuality.none,
     );
-    if (asked.bytes > _mostBytes) {
+    if (asked.size > _mostBytes) {
       image.dispose();
       return;
     }
     _kept[asked] = image;
-    _bytes += asked.bytes;
+    _bytes += asked.size;
     while (_bytes > _mostBytes) {
       _letGoOf(1);
     }
@@ -162,7 +188,7 @@ final class _CpuPictures {
   void _letGoOf(int count) {
     for (final asked in _kept.keys.take(count).toList()) {
       _kept.remove(asked)!.dispose();
-      _bytes -= asked.bytes;
+      _bytes -= asked.size;
     }
   }
 }

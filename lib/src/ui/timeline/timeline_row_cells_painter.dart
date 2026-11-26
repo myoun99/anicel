@@ -874,9 +874,13 @@ class TimelineRowCellsPainter extends CustomPainter
     // the Dart glyph/dash pass skips them.
     final tiledSpans = <(int, int)>[];
     if (store == null || laying == null || frameCellExtent <= 0) {
-      for (final span in _tileGridIn(window, frameEndIndexExclusive).shown) {
-        _paintSubstrate(canvas, window, span);
-      }
+      // No tile to be: the window is one stretch, its substrate asked once
+      // (I-22 — a frame line inside a block asks no cell of its own).
+      _paintSubstrate(
+        canvas,
+        window,
+        (window.startIndex, window.endIndexExclusive),
+      );
     } else {
       tiledSpans.addAll(_paintTiledSubstrate(canvas, window, store, laying));
     }
@@ -1160,7 +1164,10 @@ class TimelineRowCellsPainter extends CustomPainter
     ) {
       final first = math.max(from, start);
       final past = math.min(to, start + span);
-      final origin = timelineSpanOrigin(this, start);
+      final pixels = (
+        origin: timelineSpanOrigin(this, start),
+        devicePixelRatio: devicePixelRatio,
+      );
       canvas
         ..save()
         ..clipRect(
@@ -1174,16 +1181,7 @@ class TimelineRowCellsPainter extends CustomPainter
           ),
         );
       for (final grip in gripsIn(first, past)) {
-        paintBlockEdgeGrip(
-          canvas,
-          grip.box,
-          edge: grip.edge,
-          axis: axis,
-          paperCorner: grip.paperCorner,
-          color: grip.color,
-          devicePixelRatio: devicePixelRatio,
-          origin: origin,
-        );
+        paintBlockEdgeGrip(canvas, grip, axis: axis, pixels: pixels);
       }
       canvas.restore();
     }
@@ -1379,8 +1377,9 @@ class TimelineRowCellsPainter extends CustomPainter
     );
   }
 
-  /// The row's dense, mostly-static part over the frames of [span] that
-  /// [window] shows — what its TILE bakes ([substrateIn]), written by the
+  /// The row's dense, mostly-static part over the frames of [span] — a
+  /// tile's, or the window where no tile is to be — that [window] shows:
+  /// what its TILE bakes ([substrateIn]), written by the
   /// tile's own emitter ([timelineGridEmitSubstrate]) and drawn by the
   /// grid's raster in this frame ([paintTimelineGridShapes]), its pixels
   /// counted from the span's start as the tile's are: the tile's bytes.
@@ -1409,8 +1408,10 @@ class TimelineRowCellsPainter extends CustomPainter
         ),
         across: (from: 0, to: crossAxisExtent),
       ),
-      origin: timelineSpanOrigin(this, spanStart),
-      devicePixelRatio: devicePixelRatio,
+      pixels: (
+        origin: timelineSpanOrigin(this, spanStart),
+        devicePixelRatio: devicePixelRatio,
+      ),
       write: (writer) => timelineGridEmitSubstrate(
         writer,
         substrateIn(from, to),

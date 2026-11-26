@@ -1,0 +1,162 @@
+import 'dart:typed_data';
+import 'dart:ui';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/ui/timeline/timeline_grid_shapes.dart';
+import 'package:anicel/src/ui/timeline/timeline_grid_tile_ops.dart';
+
+/// A shape a painter drew itself through the grid's CPU raster
+/// (`paintTimelineGridShapes`), read back out of its op: in the logical
+/// pixels of the canvas it was drawn on, its colour, its corner's radius
+/// (none for a box) and the op's mask — the corners a rounded box rounds,
+/// the one a grip's right angle stands in, the sides a ring leaves open.
+typedef DrawnGridShape = ({
+  int op,
+  Rect rect,
+  Color color,
+  double radius,
+  int mask,
+});
+
+/// What the painters draw through the grid's CPU raster from here on in
+/// this test, in order — each stream's ops, and the pixels each was written
+/// in (`debugGridShapesWritten`).
+final class GridShapesDrawn {
+  GridShapesDrawn._(this.streams);
+
+  final List<({Int32List ops, TimelineGridPixels pixels})> streams;
+
+  /// Every shape drawn, stream by stream and op by op.
+  List<DrawnGridShape> get shapes => [
+    for (final (:ops, :pixels) in streams) ..._shapesOf(ops, pixels),
+  ];
+
+  /// The shapes of the [index]th stream drawn — one picture laid.
+  List<DrawnGridShape> shapesOf(int index) {
+    final (:ops, :pixels) = streams[index];
+    return [..._shapesOf(ops, pixels)];
+  }
+
+  /// The grips drawn ([TimelineGridTileOp.grip]).
+  List<DrawnGridShape> get grips => _of(TimelineGridTileOp.grip);
+
+  /// The rounded boxes filled ([TimelineGridTileOp.rrectFill]) — a block's
+  /// paper, and the lines drawn on it.
+  List<DrawnGridShape> get fills => _of(TimelineGridTileOp.rrectFill);
+
+  /// The rings ([TimelineGridTileOp.rrectRing]).
+  List<DrawnGridShape> get rings => _of(TimelineGridTileOp.rrectRing);
+
+  List<DrawnGridShape> _of(int op) => [
+    for (final shape in shapes)
+      if (shape.op == op) shape,
+  ];
+
+  void clear() => streams.clear();
+}
+
+/// Listens to what the painters draw through the grid's CPU raster for
+/// the rest of this test.
+GridShapesDrawn listenToGridShapes() {
+  final streams = <({Int32List ops, TimelineGridPixels pixels})>[];
+  debugGridShapesWritten = streams;
+  addTearDown(() => debugGridShapesWritten = null);
+  return GridShapesDrawn._(streams);
+}
+
+Iterable<DrawnGridShape> _shapesOf(
+  Int32List ops,
+  TimelineGridPixels pixels,
+) sync* {
+  final (:origin, devicePixelRatio: dpr) = pixels;
+  Rect logical(double x, double y, double w, double h) => Rect.fromLTWH(
+    origin.dx + x / dpr,
+    origin.dy + y / dpr,
+    w / dpr,
+    h / dpr,
+  );
+  double q8(int word) => word / 256;
+  Rect q8Box(int at) => logical(
+    q8(ops[at + 1]),
+    q8(ops[at + 2]),
+    q8(ops[at + 3]),
+    q8(ops[at + 4]),
+  );
+  var at = 0;
+  while (at < ops.length) {
+    final op = ops[at];
+    final (words, rect, radius, mask, rgba) = switch (op) {
+      TimelineGridTileOp.fillRect || TimelineGridTileOp.hline => (
+        6,
+        logical(
+          ops[at + 1].toDouble(),
+          ops[at + 2].toDouble(),
+          ops[at + 3].toDouble(),
+          ops[at + 4].toDouble(),
+        ),
+        0.0,
+        0,
+        ops[at + 5],
+      ),
+      TimelineGridTileOp.vline => (
+        6,
+        logical(
+          ops[at + 1].toDouble(),
+          ops[at + 2].toDouble(),
+          ops[at + 4].toDouble(),
+          ops[at + 3].toDouble(),
+        ),
+        0.0,
+        0,
+        ops[at + 5],
+      ),
+      TimelineGridTileOp.glyph => (
+        8,
+        logical(
+          ops[at + 1].toDouble(),
+          ops[at + 2].toDouble(),
+          ops[at + 5].toDouble(),
+          ops[at + 6].toDouble(),
+        ),
+        0.0,
+        0,
+        ops[at + 7],
+      ),
+      TimelineGridTileOp.rrectFill => (
+        8,
+        q8Box(at),
+        q8(ops[at + 5]) / dpr,
+        ops[at + 6],
+        ops[at + 7],
+      ),
+      TimelineGridTileOp.rrectRing => (
+        10,
+        q8Box(at),
+        q8(ops[at + 5]) / dpr,
+        ops[at + 8],
+        ops[at + 9],
+      ),
+      TimelineGridTileOp.grip => (
+        9,
+        q8Box(at),
+        q8(ops[at + 5]) / dpr,
+        ops[at + 7],
+        ops[at + 8],
+      ),
+      _ => throw StateError('op $op at word $at is no grid op'),
+    };
+    yield (
+      op: op,
+      rect: rect,
+      color: Color.fromARGB(
+        (rgba >> 24) & 0xff,
+        rgba & 0xff,
+        (rgba >> 8) & 0xff,
+        (rgba >> 16) & 0xff,
+      ),
+      radius: radius,
+      mask: mask,
+    );
+    at += words;
+  }
+}

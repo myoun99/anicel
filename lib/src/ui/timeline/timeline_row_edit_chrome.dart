@@ -36,6 +36,7 @@ import 'timeline_exposure_comma_drag_policy.dart';
 import 'timeline_frame_geometry.dart';
 import 'timeline_frame_span_layout.dart' show timelineFrameSpanRect;
 import 'timeline_run_end_handles.dart';
+import 'timeline_grid_shapes.dart' show timelineGridPixelsFrom;
 import 'timeline_tile_raster_source.dart' show TimelineRowGrip;
 import '../effective_device_pixel_ratio.dart';
 import '../text/app_face.dart';
@@ -851,14 +852,17 @@ class TimelineRowEditChromePainter extends CustomPainter with RepaintOnProps {
       gripGround: gripGround,
       gripRow: gripRow,
     );
+    final pixels = timelineGridPixelsFrom(target.rect, devicePixelRatio);
     void triangle(TimelineBlockFace on) => paintBlockEdgeGrip(
       canvas,
-      target.rect,
-      edge: target.edge,
+      (
+        box: target.rect,
+        edge: target.edge,
+        paperCorner: target.paperCorner,
+        color: timelineBlockGripColor(ink, on),
+      ),
       axis: resolver.axis,
-      paperCorner: target.paperCorner,
-      color: timelineBlockGripColor(ink, on),
-      devicePixelRatio: devicePixelRatio,
+      pixels: pixels,
     );
     final under = grounds?.under(target.rect) ?? const [];
     if (under.isEmpty) {

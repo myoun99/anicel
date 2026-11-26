@@ -1464,18 +1464,12 @@ class TimelineGridTileStore {
   ) {
     final writer = TimelineGridTileOpWriter();
     final painter = request.painter;
-    final origin = timelineSpanOrigin(painter, request.spanStartIndex);
+    final pixels = (
+      origin: timelineSpanOrigin(painter, request.spanStartIndex),
+      devicePixelRatio: request.devicePixelRatio,
+    );
     for (final grip in grips) {
-      writeBlockEdgeGrip(
-        writer,
-        grip.box,
-        edge: grip.edge,
-        axis: painter.axis,
-        paperCorner: grip.paperCorner,
-        color: grip.color,
-        origin: origin,
-        devicePixelRatio: request.devicePixelRatio,
-      );
+      writeBlockEdgeGrip(writer, grip, axis: painter.axis, pixels: pixels);
     }
     return writer.build();
   }

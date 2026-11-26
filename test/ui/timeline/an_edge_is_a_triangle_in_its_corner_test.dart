@@ -21,7 +21,7 @@ import 'package:anicel/src/ui/timeline/timeline_frame_span_layout.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_metrics.dart'
     show timelineLayerRowHeight;
 import 'package:anicel/src/ui/timeline/timeline_grid_shapes.dart'
-    show debugGridShapesWritten;
+    show timelineGridPixelsFrom;
 import 'package:anicel/src/ui/timeline/timeline_grid_tile_ops.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_edit_chrome.dart'
     show
@@ -29,6 +29,8 @@ import 'package:anicel/src/ui/timeline/timeline_row_edit_chrome.dart'
         TimelineRowEditChromePainter,
         TimelineRowGripTarget,
         timelineRowEditChromeModel;
+
+import '../../helpers/grid_shapes_drawn.dart';
 
 /// 🚨I-43 (유저 2026-09-23): the edge is a triangle in the block's corner —
 /// 「프레임이름이랑 엣지 겹치는거나, 엣지끼리 겹치는거나, 코마텍스트랑 엣지랑
@@ -222,13 +224,14 @@ void main() {
             final words = gripWritten(
               (writer) => writeBlockEdgeGrip(
                 writer,
-                box,
-                edge: edge,
+                (
+                  box: box,
+                  edge: edge,
+                  paperCorner: corner,
+                  color: const Color(0xff112233),
+                ),
                 axis: axis,
-                paperCorner: corner,
-                color: const Color(0xff112233),
-                origin: origin,
-                devicePixelRatio: ratio,
+                pixels: (origin: origin, devicePixelRatio: ratio),
               ),
             );
             final why = 'cell $cell, $axis, ${edge.name}, ${ratio}x';
@@ -247,7 +250,8 @@ void main() {
             expect(words[7], corners[(axis, edge)], reason: why);
             expect(
               words[8],
-              timelineGridPackRgba(const Color(0xff112233)),
+              // A stream's word is signed.
+              timelineGridPackRgba(const Color(0xff112233)).toSigned(32),
               reason: why,
             );
           }
@@ -262,19 +266,23 @@ void main() {
     const ratio = 1.5;
     const box = Rect.fromLTWH(10.3, 4.2, 8, 13);
     const color = Color(0xc0204060);
+    const grip = (
+      box: box,
+      edge: TimelineBlockEdge.end,
+      paperCorner: 6.0,
+      color: color,
+    );
     // The device pixels of the canvas the grip is drawn on, from its origin.
     Future<Uint8List> painted(Offset? origin) async {
       final recorder = ui.PictureRecorder();
       final canvas = Canvas(recorder)..scale(ratio);
       paintBlockEdgeGrip(
         canvas,
-        box,
-        edge: TimelineBlockEdge.end,
+        grip,
         axis: Axis.horizontal,
-        paperCorner: 6,
-        color: color,
-        devicePixelRatio: ratio,
-        origin: origin,
+        pixels: origin == null
+            ? timelineGridPixelsFrom(box, ratio)
+            : (origin: origin, devicePixelRatio: ratio),
       );
       final image = recorder.endRecording().toImageSync(30, 30);
       final bytes = await image.toByteData();
@@ -288,13 +296,9 @@ void main() {
       final writer = TimelineGridTileOpWriter();
       writeBlockEdgeGrip(
         writer,
-        box,
-        edge: TimelineBlockEdge.end,
+        grip,
         axis: Axis.horizontal,
-        paperCorner: 6,
-        color: color,
-        origin: from,
-        devicePixelRatio: ratio,
+        pixels: (origin: from, devicePixelRatio: ratio),
       );
       final at = from * ratio;
       return premultipliedRgbaCopy(
@@ -314,10 +318,10 @@ void main() {
     expect(own.any((byte) => byte != 0), isTrue);
     // Told its paper's pixels — a tile's, from a span's start a fifth of a
     // logical pixel along — it is written from them.
-    final written = _listenToTheRaster();
+    final written = listenToGridShapes().streams;
     await painted(const Offset(0.2, 0));
-    expect(written.single[1], timelineGridQ8((box.left - 0.2) * ratio));
-    expect(written.single[2], timelineGridQ8(box.top * ratio));
+    expect(written.single.ops[1], timelineGridQ8((box.left - 0.2) * ratio));
+    expect(written.single.ops[2], timelineGridQ8(box.top * ratio));
   });
 
   test('the dense rows answer a press in the box and ONLY in the box — the '
@@ -482,7 +486,7 @@ void main() {
     for (final ratio in const [1.0, 2.0]) {
       // The widget grip paints into its own box, at its own origin.
       final widgetBox = gripBox(TimelineBlockEdge.end, length: 5, cell: cell);
-      final widget = _listenToTheRaster();
+      final widget = listenToGridShapes().streams;
       BlockEdgeGripPainter(
         edge: TimelineBlockEdge.end,
         axis: Axis.horizontal,
@@ -490,13 +494,13 @@ void main() {
         devicePixelRatio: ratio,
         geometry: ValueNotifier(frames(cell)),
       ).paint(_canvas(), widgetBox.size);
-      final widgetGrip = widget.single;
+      final widgetGrip = widget.single.ops;
       expect(widgetGrip[6], 256, reason: 'the widget grip at ${ratio}x');
       expect(widgetGrip[5], timelineGridQ8(r * ratio));
 
       final geometry = ValueNotifier(frames(cell));
       addTearDown(geometry.dispose);
-      final chrome = _listenToTheRaster();
+      final chrome = listenToGridShapes().streams;
       TimelineRowEditChromePainter(
         resolver: TimelineRowChromeResolver(
           gripBlocks: const [
@@ -523,7 +527,7 @@ void main() {
         draggingGripId: null,
         devicePixelRatio: ratio,
       ).paint(_canvas(), const Size(1000, cross));
-      final chromeGrip = chrome.single;
+      final chromeGrip = chrome.single.ops;
       expect(chromeGrip[6], 256, reason: 'the dense rows\' chrome at ${ratio}x');
       expect(
         chromeGrip[5],
@@ -575,7 +579,7 @@ void main() {
     final box = gripBox(TimelineBlockEdge.end, length: 5, cell: cell);
     final geometry = ValueNotifier(frames(cell));
     addTearDown(geometry.dispose);
-    final written = _listenToTheRaster();
+    final written = listenToGridShapes().streams;
     BlockEdgeGripPainter(
       edge: TimelineBlockEdge.end,
       axis: Axis.horizontal,
@@ -584,7 +588,7 @@ void main() {
       geometry: geometry,
     ).paint(_canvas(), box.size);
     expect(
-      written.single[5],
+      written.single.ops[5],
       timelineGridQ8(r),
       reason: 'the round end is the block\'s at this zoom (r $r)',
     );
@@ -653,15 +657,6 @@ void main() {
       reason: 'a zoom step must repaint the round end without a rebuild',
     );
   });
-}
-
-/// What the painters ask the grid's raster for from here on in this test,
-/// each stream in order ([debugGridShapesWritten]).
-List<Int32List> _listenToTheRaster() {
-  final written = <Int32List>[];
-  debugGridShapesWritten = written;
-  addTearDown(() => debugGridShapesWritten = null);
-  return written;
 }
 
 Canvas _canvas() => Canvas(ui.PictureRecorder());
