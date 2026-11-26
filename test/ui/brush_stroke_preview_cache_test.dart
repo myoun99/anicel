@@ -231,6 +231,19 @@ void main() {
       }),
     );
     expect(cameAgain, isTrue, reason: 'the row asked, and shows the new one');
+
+    await tester.pumpWidget(const SizedBox());
+    LostScreen.debugStandAgain((
+      reason: 0x300E,
+      seenAt: DateTime(2026, 11, 26, 9, 16),
+      by: ScreenGoneBy.engine,
+    ));
+    expect(
+      tester.takeException(),
+      isNull,
+      reason: 'a row gone hears nothing more — heard, it would set a state '
+          'that is disposed',
+    );
   });
 
   testWidgets('a COLD row mounts blank (layout held) and pops the image '
