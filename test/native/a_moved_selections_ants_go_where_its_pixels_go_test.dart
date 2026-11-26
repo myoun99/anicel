@@ -215,6 +215,48 @@ void main() {
     expect(outlinesPainted(landed), [near(onThePixels)]);
   });
 
+  // The same fraction as every point of a quad or a grid moved by it: the
+  // box only moves what it holds, and lands it as a move does.
+  for (final (mode, points) in [
+    (TransformMode.perspective, 4),
+    (TransformMode.mesh, 16),
+  ]) {
+    testWidgets('🚨${mode.name}: every point moved by a fraction lands the '
+        'selection on its pixels\' rounded offset', (tester) async {
+      final env = await pumpTransformTool(
+        tester,
+        options: TransformToolOptions(mode: mode),
+        selected: false,
+        runsAskedAhead: toldAtOnce,
+      );
+      final commands = env.commands;
+      commands.setRegion(fractional);
+      await tester.pump();
+      await tester.pump();
+      for (var point = 0; point < points; point += 1) {
+        commands.editWarpPoint(
+          point,
+          (now) => CanvasPoint(x: now.x + 3.4, y: now.y),
+        );
+      }
+      await tester.pump();
+      await tester.pump();
+      final moving = antsOnScreen(tester);
+      final by = floatsDrawnBy(tester);
+      expect(by, CanvasPoint(x: 3, y: 0), reason: '⛔premise: rounded');
+      final onThePixels = outlineOf(fractional, moving, by: by);
+      expect(outlinesPainted(moving), [near(onThePixels)]);
+
+      commands.applyTransform();
+      await tester.pump();
+      await tester.pump();
+      final landed = antsOnScreen(tester);
+      expect(landed.committedRegion, same(commands.region));
+      expect(outlineOf(commands.region!, landed), near(onThePixels));
+      expect(outlinesPainted(landed), [near(onThePixels)]);
+    });
+  }
+
   // 🗣️유저 2026-11-26 13:33 (card the-ui-isolate-still-waits-for-the-gpu-in-
   // places-Q5 = 「픽셀을 따른다(같이 세움)」): a box that RESAMPLES what it
   // holds puts the ants up with the pixels it shows — the selection where

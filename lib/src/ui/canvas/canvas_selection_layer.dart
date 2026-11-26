@@ -2354,34 +2354,55 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   }
 
   /// Whether the open box only MOVES what it holds: no carry to resample
-  /// through, or an affine one that is a translation alone.
-  bool get _boxOnlyMoves => switch (floatWarp.carry) {
-    null => true,
-    AffineCarry(:final affine) => affine.isPureTranslation,
-    _ => false,
-  };
+  /// through, or one that moves every float wholesale
+  /// ([StampCarry.movedWholesale] — an affine's translation, or every point
+  /// of a quad or a grid moved by one delta).
+  ///
+  /// ↩️Till 2026-11-26 only an affine's translation counted: a quad or a
+  /// grid moved whole by a fraction landed its pixels at the rounded offset
+  /// and its selection by the fraction, one pixel off them, its ants too
+  /// (measured on the -Q5 follow-up: X 3.4 → pixels 3, selection 4).
+  bool get _boxOnlyMoves {
+    final carry = floatWarp.carry;
+    return carry == null ||
+        (_session?.floats ?? const <_Float>[]).every(
+          (float) => carry.movedWholesale(float.stamp) != null,
+        );
+  }
+
+  /// Where the open box takes [stamp]'s centre when it only MOVES it — by
+  /// the decision its landing goes by ([StampCarry.movedWholesale]), or the
+  /// box's own move where nothing resamples — or null where it does more.
+  CanvasPoint? _whereTheBoxMoves(BrushDab stamp) {
+    final carry = floatWarp.carry;
+    if (carry != null) {
+      return carry.movedWholesale(stamp)?.center;
+    }
+    final affine = _transform;
+    return affine == null
+        ? null
+        : CanvasPoint(
+            x: stamp.center.x + affine.appliedTx,
+            y: stamp.center.y + affine.appliedTy,
+          );
+  }
 
   /// The whole canvas pixels a box that only MOVES lands every float by,
   /// from where its stamp stands ([_landingMove]) — null where the box
   /// does more, there is no float, or two land by different ones.
   CanvasPoint? _theFloatsLandBy() {
-    final affine = _transform;
     final floats = _session?.floats;
-    if (affine == null || floats == null || !_boxOnlyMoves) {
+    if (floats == null) {
       return null;
     }
     CanvasPoint? by;
     for (final float in floats) {
       final picture = float.stamp.stamp;
-      if (picture == null) {
+      final to = _whereTheBoxMoves(float.stamp);
+      if (picture == null || to == null) {
         return null;
       }
-      final from = float.stamp.center;
-      final at = _landingMove(
-        picture,
-        from: from,
-        to: CanvasPoint(x: from.x + affine.appliedTx, y: from.y + affine.appliedTy),
-      );
+      final at = _landingMove(picture, from: float.stamp.center, to: to);
       if (by != null && at != by) {
         return null;
       }
@@ -3893,7 +3914,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     // (공통's -Q5 lane, item 4).
     final affine = _transform;
     final at = float.stamp.center;
-    final moved = floatWarp.carry?.movedWholesale(float.stamp)?.center;
+    final moved = _whereTheBoxMoves(float.stamp);
     final dragged = switch ((moved, affine)) {
       (final moved?, _) => CanvasPoint(x: moved.x - at.x, y: moved.y - at.y),
       (null, final affine?) => CanvasPoint(
