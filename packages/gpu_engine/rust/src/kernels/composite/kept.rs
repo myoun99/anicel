@@ -160,6 +160,7 @@ impl Kept {
     /// ⚠️As the pool stands: a picture on its way to it is told by nothing
     /// yet, and the tiles this one will hold of it are counted as made.
     pub(crate) fn tiles_made(plan: &Plan, extent: [i32; 4], pictures: &Pictures) -> Option<usize> {
+        let plan = &Plan { variant: pictures.variant(), ..*plan };
         let made_of: Vec<Option<MadeOf>> =
             laid_on(plan, extent)?.into_iter().map(|tile| plan.made_of(tile, extent)).collect();
         let kept = pictures.keeps(&made_of);
@@ -230,6 +231,7 @@ impl Kept {
         tiles: &[(i32, i32)],
         budget: Budget,
     ) -> Option<()> {
+        let plan = &Plan { variant: self.pictures.variant(), ..*plan };
         let made_of: Vec<Option<MadeOf>> =
             tiles.iter().map(|&tile| plan.made_of(tile, self.extent)).collect();
         let kept = self.pictures.held_as(engine, &made_of)?;
@@ -423,5 +425,6 @@ pub(crate) fn plan<'a>(tiles: Tiles<'a>, steps: &'a [Step]) -> Plan<'a> {
         steps,
         mask: None,
         stamps: None,
+        variant: 0,
     }
 }

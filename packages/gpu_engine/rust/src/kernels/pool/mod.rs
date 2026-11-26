@@ -59,7 +59,7 @@ pub(crate) mod folded_tests;
 mod tests;
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 
 use crate::device::{Engine, Sent, let_go};
@@ -1342,6 +1342,9 @@ struct Shelf {
     /// What weighs itself by the pool's tiles, each till it is dropped
     /// ([`Pictures::weighed_by`]).
     weighing: Mutex<Vec<Weak<dyn Weighs>>>,
+    /// The composite variant its pictures are made under from here on
+    /// ([`Pictures::made_under`]).
+    variant: AtomicU32,
 }
 
 /// A rest's folds under way ([`Pictures::rests`]): the kernels they run
@@ -1458,6 +1461,29 @@ impl Told {
 impl Pictures {
     fn kept(&self) -> MutexGuard<'_, Books> {
         self.0.books.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// 🔬Its pictures are made under the composite variant `variant` from
+    /// here on — 0, as their plans lay them; each other leaves a part of
+    /// the composite's pass out, its pixels wrong (composite.wgsl's
+    /// `composite_variant`), for the debug window to tell what a device's
+    /// GPU takes its time on. A picture made under one is told apart from
+    /// one made under another (composite's `Plan::variant`).
+    ///
+    /// 🗣️유저 2026-11-26 (card
+    /// a-warm-picture-composites-six-times-slower-on-the-galaxy-tab-Q1, 「지금
+    /// 넣어 1104 에 싣는다 — 디버그 창 스위치, 기본은 끔」): a picture of
+    /// CSM 14 cut 346 took the Galaxy Tab's GPU 142 ms (build 1095) and the
+    /// RTX 4080's 1.45, where the bytes it reads and writes would be ten
+    /// ms or so there — and leaving a part out on the RTX moved it little
+    /// (the blend's share ~0.2 ms), so only the tab tells which part.
+    pub(crate) fn made_under(&self, variant: u32) {
+        self.0.variant.store(variant, Ordering::Relaxed);
+    }
+
+    /// The composite variant its pictures are made under ([`Self::made_under`]).
+    pub(crate) fn variant(&self) -> u32 {
+        self.0.variant.load(Ordering::Relaxed)
     }
 
     /// A pool of pages of `slots` tiles, for a test to see a picture go on

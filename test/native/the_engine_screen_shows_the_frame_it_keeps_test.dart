@@ -526,6 +526,56 @@ void main() {
     expect(await shownByItsOwn(), off, reason: 'the window changes no byte');
   });
 
+  // The debug window's composite variant reaches the engine as a screen is
+  // shown (유저 2026-11-26 Q1): a frame composed after a show under one is
+  // made by its pass — no read, nothing at all — once that pass is made,
+  // the full one standing in for it meanwhile; one composed after a show
+  // under none again is what the first one composed was.
+  test("a show tells the engine the debug window's composite variant", () async {
+    addTearDown(MeasurementMode.reset);
+    int stoodIn() => engine.composite.engine.compiles.stoodIn;
+    // A frame composed on a screen of its own, and shown whole.
+    Future<int> composed() async {
+      final screen = EngineStackScreen(engine.composite, engine.letters);
+      addTearDown(screen.free);
+      await screen.compose(frameOf(cel(3)));
+      final target = shownSurfaceOf(96, 40);
+      addTearDown(target.free);
+      screen.show(
+        target,
+        (96, 40),
+        viewport: CanvasViewport(zoom: 1),
+        devicePixelRatio: 1,
+      );
+      return target.fingerprint();
+    }
+
+    // Composed till its compose stands in no more: the variant's own pass
+    // is made.
+    Future<int> composedByItsOwn() async {
+      final deadline = DateTime.now().add(const Duration(minutes: 2));
+      for (;;) {
+        final before = stoodIn();
+        final fingerprint = await composed();
+        if (stoodIn() == before) {
+          return fingerprint;
+        }
+        expect(DateTime.now().isBefore(deadline), isTrue, reason: 'it came');
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    }
+
+    final none = await composedByItsOwn();
+    MeasurementMode.compositeVariant.value = GpuCompositeVariant.noRead;
+    // Its show tells the engine; the next compose is under it.
+    await composed();
+    final unread = await composedByItsOwn();
+    MeasurementMode.compositeVariant.value = GpuCompositeVariant.none;
+    await composed();
+    expect(unread, isNot(none), reason: 'no read: a part of the pass out');
+    expect(await composed(), none, reason: 'none again: as it was');
+  });
+
   // 🚨SHOWN AGAIN ON THE TARGET THAT HOLDS IT, A FRAME IS DRAWN WHERE IT
   // WAS MADE AGAIN ALONE ([EngineStackScreen.show]) — and what the target
   // shows then is, byte for byte, what one drawn whole shows.

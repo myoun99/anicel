@@ -1,6 +1,7 @@
 import 'dart:ui' show Color;
 
 import 'package:flutter/foundation.dart';
+import 'package:gpu_engine/gpu_engine.dart' show GpuCompositeVariant;
 
 /// The app's MEASUREMENT switches: the debug window, and the repaint tint
 /// it carries in its head. Static [ValueNotifier]s toggled from the top
@@ -89,6 +90,22 @@ abstract final class MeasurementMode {
   /// read off this window, with no build of its own.
   static final ValueNotifier<bool> tentWindow = ValueNotifier<bool>(false);
 
+  /// 🔬The composite variant the engine's pictures are made under (the
+  /// debug window's head, each press the next, back to none): each but
+  /// none leaves a part of the composite's pass out and its pixels wrong,
+  /// and the GPU's time is what to read with it thrown — the screen's each
+  /// show tells it to the engine (`EngineStackScreen.show`). None in every
+  /// build till thrown.
+  ///
+  /// 🗣️유저 2026-11-26 (card
+  /// a-warm-picture-composites-six-times-slower-on-the-galaxy-tab-Q1, 「지금
+  /// 넣어 1104 에 싣는다 — 디버그 창 스위치, 기본은 끔」): a picture of CSM 14
+  /// cut 346 took the Galaxy Tab's GPU 142 ms (build 1095) and the RTX
+  /// 4080's 1.45, and leaving a part out on the RTX moved it little — the
+  /// tab tells which part, read off this window, with no build of its own.
+  static final ValueNotifier<GpuCompositeVariant> compositeVariant =
+      ValueNotifier<GpuCompositeVariant>(GpuCompositeVariant.none);
+
   /// The tint a surface drawn from an image wears under [showRepaints],
   /// picked by how many images it has had — the cycle above.
   static Color repaintTint(int imagesTaken) =>
@@ -128,5 +145,6 @@ abstract final class MeasurementMode {
     debugWindow.value = startWithDebugWindow;
     showRepaints.value = startWithShowRepaints;
     tentWindow.value = false;
+    compositeVariant.value = GpuCompositeVariant.none;
   }
 }

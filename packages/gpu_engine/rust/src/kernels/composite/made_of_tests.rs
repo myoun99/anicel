@@ -89,6 +89,7 @@ impl Frame {
             steps: &self.steps,
             mask: None,
             stamps,
+            variant: 0,
         }
     }
 
@@ -816,4 +817,44 @@ fn pictures_of_one_held_chain_hold_one_tile() {
     assert_eq!((c[2], third.bytes()), (a[2], 2 * TILE_BYTES), "its own row the first's; the folder's two made");
     ours.let_go(3);
     ours.let_go(4);
+}
+
+// 🔬A picture is made under its pool's composite variant
+// (`Pictures::made_under`; 유저 2026-11-26, card
+// a-warm-picture-composites-six-times-slower-on-the-galaxy-tab-Q1 — the
+// debug window's): none, as made whole; each other its own pass — asked
+// for, and made once it is compiled — and pixels, a part of the pass left
+// out, its tiles told apart from none's: none of none's picture held, as
+// many made as it made. And none again is none's picture, holding its
+// tiles. The frame is the paper, a row of two tiles, the frame's own, and
+// the first row again turned on the page: two rows on the first tile, one
+// of them posed.
+#[test]
+fn a_picture_made_under_a_variant_is_its_own_and_none_is_as_ever() {
+    let Rig { composite, .. } = rig();
+    let (pool, at) = stored(&[tile(1), tile(2), tile(3), tile(4)]);
+    let turned = ResampleMap::new([0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0], 1.0, ResampleMode::Blend, TILE, TILE);
+    let mut posed = row(0);
+    if let Step::Row { map, .. } = &mut posed {
+        *map = turned.expect("a pose that lands");
+    }
+    let frame = Frame::of([at[0], at[1]], at[2]).with(|frame| frame.steps.push(posed));
+    let pictures = Pictures::sized(SLOTS).expect("a pool");
+    let whole = frame.whole(&pool);
+    let none = frame.kept(&pool, &pictures, true);
+    assert!(kept_bytes(&none) == whole, "premise: none, as made whole");
+    for variant in 1..=4 {
+        pictures.made_under(variant);
+        drop(frame.kept(&pool, &pictures, true));
+        composite.settle();
+        let asked = composite.passes.asked_for();
+        assert!(asked.iter().any(|pass| pass.variant == variant), "variant {variant}: its pass asked for");
+        let made = frame.kept(&pool, &pictures, true);
+        assert_eq!(made.bytes(), none.bytes(), "variant {variant}: none of none's tiles held");
+        assert!(kept_bytes(&made) != whole, "variant {variant}: a part of the pass left out");
+    }
+    pictures.made_under(0);
+    let again = frame.kept(&pool, &pictures, true);
+    assert_eq!(again.bytes(), 0, "none again: none's tiles held");
+    assert!(kept_bytes(&again) == whole, "and its picture none's");
 }

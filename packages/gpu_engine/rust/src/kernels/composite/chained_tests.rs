@@ -148,6 +148,7 @@ impl Laying {
             steps,
             mask,
             stamps: None,
+            variant: 0,
         }
     }
 

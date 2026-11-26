@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:gpu_engine/gpu_engine.dart'
-    show GpuHeldChains, GpuScreen;
+    show GpuCompositeVariant, GpuHeldChains, GpuScreen;
 
 import '../../native/app_gpu_engine.dart' show appGpuEngineOpen;
 import '../../native/engine_tile_ledger.dart';
@@ -328,6 +328,21 @@ class _Head extends StatelessWidget {
                 isSelected: windowed,
                 onPressed: () => MeasurementMode.tentWindow.value = !windowed,
                 icon: const Icon(Icons.grid_view),
+              ),
+            ),
+            // So does the composite's variant (유저 2026-11-26 Q1): each
+            // press the next, back to none.
+            ValueListenableBuilder<GpuCompositeVariant>(
+              valueListenable: MeasurementMode.compositeVariant,
+              builder: (context, variant, _) => AppIconButton(
+                keyValue: 'debug-window-composite-variant',
+                tooltip: 'Composite Variant: ${variant.name}',
+                size: AppIconButtonSize.micro,
+                isSelected: variant != GpuCompositeVariant.none,
+                onPressed: () => MeasurementMode.compositeVariant.value =
+                    GpuCompositeVariant.values[(variant.index + 1) %
+                        GpuCompositeVariant.values.length],
+                icon: const Icon(Icons.science_outlined),
               ),
             ),
             AppIconButton(

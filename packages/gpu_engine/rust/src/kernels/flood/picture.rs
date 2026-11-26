@@ -108,6 +108,7 @@ impl Shown {
                 steps: &[],
                 mask: None,
                 stamps: None,
+                variant: 0,
             };
             return Shown::of(engine, composite, &nothing, extent);
         }
@@ -168,6 +169,7 @@ impl Shown {
             steps: &steps,
             mask: None,
             stamps: None,
+            variant: 0,
         };
         Shown::of(engine, composite, &plan, extent)
     }

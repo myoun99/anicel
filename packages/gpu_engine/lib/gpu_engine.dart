@@ -544,6 +544,18 @@ class GpuEngine {
   /// already, it keeps what it has.
   void timesItsPlaces(bool timed) => rust.engineTimed(_engine, timed);
 
+  /// Makes this engine's pictures — a screen's canvas, a frame's picture
+  /// kept for playback — under the composite variant [variant] from here
+  /// on ([GpuCompositeVariant]): [GpuCompositeVariant.none], as their
+  /// plans lay them, till this says otherwise; each other leaves a part of
+  /// the composite's pass out, its pixels wrong, for the debug window to
+  /// tell what a device's GPU takes its time on. A picture made under one
+  /// is kept apart from one made under another (rust/src/kernels/pool,
+  /// `Pictures::made_under`). Asks nothing of the engine's thread or the
+  /// device.
+  void makesPicturesUnder(GpuCompositeVariant variant) =>
+      rust.picturesVariant(_engine, variant.index);
+
   /// What each place of this engine took since this was last asked
   /// ([GpuPlaceTook]) — none while it is not timed ([timesItsPlaces]).
   /// Asks nothing of the engine's thread or the device.
@@ -3644,6 +3656,28 @@ class GpuMask implements _OfAnEngine, Finalizable {
     _freed.detach(this);
     rust.maskFree(mask);
   }
+}
+
+/// The composite variant an engine's pictures are made under
+/// ([GpuEngine.makesPicturesUnder]), in the order composite.wgsl numbers
+/// them (`composite_variant`): [none] as their plans lay them, and each
+/// other a part of the pass left out for a measurement, its pixels wrong.
+enum GpuCompositeVariant {
+  /// Every pixel as its plan lays it.
+  none,
+
+  /// What a step lays is put on the stack as it is, with no blend.
+  noBlend,
+
+  /// Of a tile's rows the first alone is sampled.
+  oneRow,
+
+  /// No step is walked and nothing read: each pixel put as nothing.
+  noRead,
+
+  /// A row's pixel is its stored tile's word under it, read with no
+  /// resampling.
+  storedWord,
 }
 
 /// The executor: plans of the pool's tiles composited on the GPU.

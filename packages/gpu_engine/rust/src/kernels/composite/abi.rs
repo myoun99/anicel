@@ -155,6 +155,7 @@ impl Planned {
             steps: &self.steps,
             mask: mask.as_ref(),
             stamps,
+            variant: 0,
         };
         run(&plan)
     }
@@ -1281,6 +1282,20 @@ pub unsafe extern "C" fn gpu_engine_composite_windowed(composite: *const Composi
     // SAFETY: see the function's contract.
     let composite = unsafe { &*composite };
     composite.window(windowed);
+}
+
+/// The composite variant `engine`'s pictures are made under from here on
+/// (kernels/pool's `Pictures::made_under`) — 0, as their plans lay them, till this says
+/// otherwise: the debug window's switch, each other its pixels wrong.
+/// Asks nothing of the engine's thread or the device.
+///
+/// # Safety
+/// `engine` is live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_pictures_variant(engine: *const Engine, variant: u32) {
+    // SAFETY: see the function's contract.
+    let engine = unsafe { &*engine };
+    engine.pictures.made_under(variant);
 }
 
 /// # Safety

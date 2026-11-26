@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gpu_engine/gpu_engine.dart' show GpuCompositeVariant;
 import 'package:anicel/main.dart';
 import 'package:anicel/src/ui/debug/input_inspector.dart';
 import 'package:anicel/src/ui/debug/measurement_mode.dart';
@@ -53,6 +56,57 @@ void main() {
     MeasurementMode.tentWindow.value = true;
     MeasurementMode.reset();
     expect(MeasurementMode.tentWindow.value, isFalse);
+  });
+
+  // The composite's variant is none in every build till the debug window's
+  // head throws it (유저 2026-11-26 Q1 「기본은 끔」): each press the next,
+  // in the engine's order, back to none — and a reset takes it back to
+  // none, so a test that threw it leaves no other one's pictures wrong.
+  testWidgets("the composite's variant is none till the debug window's head "
+      'throws it, each press the next, and none after a reset', (
+    tester,
+  ) async {
+    expect(MeasurementMode.compositeVariant.value, GpuCompositeVariant.none);
+    MeasurementMode.debugWindow.value = true;
+    await tester.pumpWidget(const AnicelApp());
+    await tester.pump();
+    final button = find.byKey(
+      const ValueKey<String>('debug-window-composite-variant'),
+    );
+    final pressed = <GpuCompositeVariant>[];
+    for (var press = 0; press < GpuCompositeVariant.values.length; press++) {
+      await tester.tap(button);
+      await tester.pump();
+      pressed.add(MeasurementMode.compositeVariant.value);
+    }
+    expect(pressed, [
+      GpuCompositeVariant.noBlend,
+      GpuCompositeVariant.oneRow,
+      GpuCompositeVariant.noRead,
+      GpuCompositeVariant.storedWord,
+      GpuCompositeVariant.none,
+    ]);
+    MeasurementMode.compositeVariant.value = GpuCompositeVariant.noRead;
+    MeasurementMode.reset();
+    expect(MeasurementMode.compositeVariant.value, GpuCompositeVariant.none);
+  });
+
+  // The engine numbers the variants as composite.wgsl does
+  // (`composite_variant`): a name the shader numbered otherwise would
+  // measure another part than the button says.
+  test("the variants are numbered as the composite's shader numbers them", () {
+    final shader = File(
+      'packages/gpu_engine/rust/src/kernels/composite/composite.wgsl',
+    ).readAsStringSync();
+    for (final variant in GpuCompositeVariant.values.skip(1)) {
+      final constant = variant.name
+          .replaceAllMapped(RegExp('[A-Z]'), (m) => '_${m[0]}')
+          .toUpperCase();
+      expect(
+        shader,
+        contains('const VARIANT_$constant: u32 = ${variant.index}u;'),
+      );
+    }
   });
 
   test('the input inspector answers to the one switch', () {

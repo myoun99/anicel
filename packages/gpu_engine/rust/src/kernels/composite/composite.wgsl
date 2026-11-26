@@ -199,6 +199,22 @@ override composite_with_mask: bool = true;
 // (mod.rs's `Composite::window`; 유저 2026-11-25 Q15).
 override composite_with_window: bool = false;
 
+// 🔬The composite variant a picture's pass is made under (mod.rs's
+// `Plan::variant`; 🗣️유저 2026-11-26, card
+// a-warm-picture-composites-six-times-slower-on-the-galaxy-tab-Q1): 0,
+// every pixel as its plan lays it; for the debug window's measurement
+// alone, a part of the pass left out and its pixels wrong — what a GPU
+// takes its time on is what leaving that part out gives back. No blend:
+// what a step lays is put on the stack's top as it is. One row: of a
+// tile's rows the first alone is sampled. No read: no step is walked and
+// nothing loaded, each pixel put as nothing. The stored word: a row's
+// pixel is its stored tile's word under it, read with no R1.
+override composite_variant: u32 = 0u;
+const VARIANT_NO_BLEND: u32 = 1u;
+const VARIANT_ONE_ROW: u32 = 2u;
+const VARIANT_NO_READ: u32 = 3u;
+const VARIANT_STORED_WORD: u32 = 4u;
+
 // What step `at` lays at canvas pixel (x, y): what its row shows — nothing
 // where it is no row sampled here (`rowed`) — and the coverage it is laid
 // by, for a row that shows something there and for a range mark
@@ -248,7 +264,12 @@ fn step_sampled(at: u32, x: i32, y: i32, rowed: bool, marked: bool) -> StepSampl
     if (source == 1u && (unmasked || (rowed && sampled.shown.w == 0u))) {
       break;
     }
-    let word = resample(step_map(at), select(at, at | MASK_SOURCE, source == 1u), x, y);
+    var word: u32;
+    if (composite_variant == VARIANT_STORED_WORD && source == 0u) {
+      word = stored_texel(at, x, y);
+    } else {
+      word = resample(step_map(at), select(at, at | MASK_SOURCE, source == 1u), x, y);
+    }
     if (source == 0u) {
       sampled.shown = row_shown(at, word);
     } else {
@@ -428,19 +449,26 @@ fn composite(
   // stack[i] is level base + i; `top` is the walk's depth less the base.
   var stack: array<vec4<u32>, DEPTH>;
   var top = pass_.depth_in - pass_.base;
-  if (pass_.first == 1u) {
+  let reads = composite_variant != VARIANT_NO_READ;
+  if (pass_.first == 1u || !reads) {
     stack[0] = vec4<u32>(0u);
   } else {
     for (var i = 0u; i <= top; i++) {
       stack[i] = load(pass_.base + i, tile, texel);
     }
   }
-  for (var step = pass_.step_begin; step < pass_.step_end; step++) {
+  var rows_sampled = 0u;
+  let step_end = select(pass_.step_begin, pass_.step_end, reads);
+  for (var step = pass_.step_begin; step < step_end; step++) {
     let at = step * STEP_WORDS;
     let kind = plan[at];
     // A row is sampled only on the output tiles where it reads a stored
     // tile (its bit there, mod.rs's lay); anywhere else it shows nothing.
-    let rowed = kind == STEP_ROW && ((plan[entry + 2u + step / 32u] >> (step % 32u)) & 1u) != 0u;
+    var rowed = kind == STEP_ROW && ((plan[entry + 2u + step / 32u] >> (step % 32u)) & 1u) != 0u;
+    if (composite_variant == VARIANT_ONE_ROW && rowed) {
+      rowed = rows_sampled == 0u;
+      rows_sampled += 1u;
+    }
     stage_row(at, rowed, block, thread);
     let sampled = step_sampled(at, x, y, rowed, kind == STEP_MARK);
     // What the step lays on the stack's top, by the pass's one call of
@@ -511,7 +539,9 @@ fn composite(
       }
       default: {}
     }
-    if (lays) {
+    if (lays && composite_variant == VARIANT_NO_BLEND) {
+      stack[top] = laid;
+    } else if (lays) {
       stack[top] = blend_laid(mode, opacity, cover, laid, stack[top]);
     }
   }

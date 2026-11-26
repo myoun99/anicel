@@ -596,6 +596,13 @@ pub(crate) struct Plan<'a> {
     /// took them: a picture kept of such a plan is told by nothing
     /// ([`Plan::made_of`]), and every tile of it is made.
     pub(crate) stamps: Option<&'a Stamps>,
+    /// 🔬The composite variant a picture of it is made under
+    /// (kernels/pool's `Pictures::made_under`): 0 but for the debug window's
+    /// measurement — composite.wgsl's `composite_variant`, its pixels
+    /// wrong. The pass is chosen by it and every telling names it
+    /// ([`Plan::made_of`]), read once a picture: a switch thrown as one is
+    /// made is either's alone.
+    pub(crate) variant: u32,
 }
 
 /// What a picture's tile is made of: every word the pass that makes it is
@@ -837,7 +844,8 @@ impl Plan<'_> {
     pub(crate) fn made_of(&self, tile: (i32, i32), extent: [i32; 4]) -> Option<MadeOf> {
         let stamps = self.stamps?;
         let pool = stamps.pool();
-        let mut telling = Telling { stamps, tile, words: vec![pool as u32, (pool >> 32) as u32], posed: false };
+        let words = vec![pool as u32, (pool >> 32) as u32, self.variant];
+        let mut telling = Telling { stamps, tile, words, posed: false };
         let inside = telling.on_tile(extent);
         telling.words.extend(inside);
         // The closes are asked for only where a chain of the plan is held:
@@ -1279,6 +1287,7 @@ fn copied_as<T>(pages: &[wgpu::Buffer], set: &TileSet, through: Through, run: im
         steps: &steps,
         mask: None,
         stamps: None,
+        variant: 0,
     };
     run(&plan)
 }
@@ -1833,7 +1842,7 @@ impl Composite {
         let levels = batches.iter().fold(1, |most, batch| most.max(batch.levels()));
         let masked = laid.iter().any(|each| masked_map(&each.step).is_some());
         let windowed = self.windowed.load(Ordering::Relaxed);
-        let wanted = Compiled { surface, modes: written.modes, levels, masked, windowed };
+        let wanted = Compiled { surface, modes: written.modes, levels, masked, windowed, variant: plan.variant };
         let pipeline = &self.pass(engine, wanted);
         // The stack is kept between passes only; one pass keeps none.
         let kept = batches[..batches.len() - 1]
@@ -1999,9 +2008,10 @@ fn places_of(target: &Target, runs: &[(Range<usize>, Vec<u16>)]) -> Vec<u32> {
 /// output tiles, or a surface of the format `surface` names —, the R1
 /// modes its plan's maps hold, the rest compiled out (resample.wgsl), the
 /// stack levels its plan's passes reach, whether it lays a step under the
-/// plan's mask (composite.wgsl's `composite_with_mask`), and whether its
+/// plan's mask (composite.wgsl's `composite_with_mask`), whether its
 /// tents read through a workgroup's window (`composite_with_window`,
-/// [`Composite::window`]).
+/// [`Composite::window`]), and the variant it is made under
+/// (`composite_variant`, [`Plan::variant`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Compiled {
     surface: Option<&'static str>,
@@ -2009,6 +2019,8 @@ struct Compiled {
     levels: usize,
     masked: bool,
     windowed: bool,
+    /// Its plan's composite variant ([`Plan::variant`]).
+    variant: u32,
 }
 
 impl Compiled {
@@ -2016,7 +2028,7 @@ impl Compiled {
     /// every level, masked steps, no window — what stands in for a plan's
     /// own while it compiles, the window's too.
     fn full(surface: Option<&'static str>) -> Self {
-        Self { surface, modes: ResampleModes::ALL, levels: DEPTH, masked: true, windowed: false }
+        Self { surface, modes: ResampleModes::ALL, levels: DEPTH, masked: true, windowed: false, variant: 0 }
     }
 }
 
@@ -2058,9 +2070,10 @@ fn compile(
     let [blend, pick, nearest] = compiled.modes.constants();
     let masked = ("composite_with_mask", f64::from(u8::from(compiled.masked)));
     let windowed = ("composite_with_window", f64::from(u8::from(compiled.windowed)));
+    let variant = ("composite_variant", f64::from(compiled.variant));
     // Its window is written before it is read (composite.wgsl's
     // stage_row).
-    pipeline_unzeroed(engine, &sources, "composite", &[blend, pick, nearest, masked, windowed])
+    pipeline_unzeroed(engine, &sources, "composite", &[blend, pick, nearest, masked, windowed, variant])
 }
 
 /// Fails where a step is masked and the plan has no mask, or where the

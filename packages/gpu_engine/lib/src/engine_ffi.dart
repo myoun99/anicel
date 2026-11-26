@@ -1264,6 +1264,11 @@ external void compositeChains(
 )
 external void compositeWindowed(Pointer<Composite> composite, bool windowed);
 
+@Native<Void Function(Pointer<Engine>, Uint32)>(
+  symbol: 'gpu_engine_pictures_variant',
+)
+external void picturesVariant(Pointer<Engine> engine, int variant);
+
 @Native<Void Function(Pointer<Composite>)>(symbol: 'gpu_engine_composite_free')
 external void compositeFree(Pointer<Composite> composite);
 

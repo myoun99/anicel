@@ -243,6 +243,7 @@ impl Scene {
             steps: &self.steps,
             mask: None,
             stamps: None,
+            variant: 0,
         }
     }
 }
@@ -1742,6 +1743,7 @@ fn a_pass_holds_two_levels_to_depth() {
         steps: &steps,
         mask: None,
         stamps: None,
+        variant: 0,
     };
     let run = |levels| {
         let budget = Budget {
@@ -1895,6 +1897,7 @@ fn shown_on(
         steps: &steps,
         mask: None,
         stamps: None,
+        variant: 0,
     };
     composite.show(engine, &plan, texture, rect, composite.widest()).expect("show");
     engine.read_texture(texture).expect("read the surface back")
@@ -1971,6 +1974,7 @@ fn a_timed_walk_s_submit_is_told_of_the_door_that_asked() {
         steps: &steps,
         mask: None,
         stamps: None,
+        variant: 0,
     };
     let texture = surface_on(&engine, SCREEN_SIZE, wgpu::TextureFormat::Rgba8Unorm);
     composite.show(&engine, &plan, &texture, whole_screen(), composite.widest()).expect("show");
@@ -2129,6 +2133,7 @@ fn the_screen_holds_the_canvas_premultiplied() {
         steps: &steps,
         mask: None,
         stamps: None,
+        variant: 0,
     };
     let texture = surface((TILE, TILE), wgpu::TextureFormat::Rgba8Unorm);
     let whole = [0, 0, TILE, TILE];
@@ -2162,6 +2167,7 @@ fn a_surface_is_shown_only_inside_it_and_in_its_formats() {
         steps: &steps,
         mask: None,
         stamps: None,
+        variant: 0,
     };
     let texture = surface(SCREEN_SIZE, wgpu::TextureFormat::Rgba8Unorm);
     let show = |texture: &wgpu::Texture, rect| {
@@ -2198,6 +2204,7 @@ fn a_pass_is_compiled_once_for_its_output_and_modes() {
         levels: 1,
         masked: false,
         windowed: false,
+        variant: 0,
     };
     let composite = &apart().composite;
     let taken = composite.pass(apart().engine, own);
@@ -2216,7 +2223,7 @@ fn a_pass_asked_for_while_what_is_compiled_apart_is_held_comes_once_it_is_let_go
     let turn = a_device_of_its_own();
     let engine = turn.engine();
     let composite = Composite::new(&engine).expect("compile the composite");
-    let own = Compiled { surface: None, modes: ResampleModes::default(), levels: 1, masked: false, windowed: false };
+    let own = Compiled { surface: None, modes: ResampleModes::default(), levels: 1, masked: false, windowed: false, variant: 0 };
     let made = || composite.passes.made(own);
     engine.apart.hold();
     let any = composite.pass(&engine, own);
@@ -2243,7 +2250,7 @@ fn a_pass_that_stands_in_for_its_own_is_counted_and_its_own_compile_too() {
     let turn = a_device_of_its_own();
     let engine = turn.engine();
     let composite = Composite::new(&engine).expect("compile the composite");
-    let own = Compiled { surface: None, modes: ResampleModes::default(), levels: 1, masked: false, windowed: false };
+    let own = Compiled { surface: None, modes: ResampleModes::default(), levels: 1, masked: false, windowed: false, variant: 0 };
     let compiles = || {
         let mut into = [0u64; 6];
         // SAFETY: `engine` is live and `into` holds six words.
@@ -2316,7 +2323,7 @@ fn a_pass_compiled_for_a_plan_composites_as_the_full_one() {
     // The rows scene's maps are all copies and it opens no group and lays
     // nothing under a mask: a pass compiled for no mode, holding one level,
     // with no mask. The masked turn is one level, Blend's, with the mask.
-    let copies = Compiled { surface: None, modes: ResampleModes::default(), levels: 1, masked: false, windowed: false };
+    let copies = Compiled { surface: None, modes: ResampleModes::default(), levels: 1, masked: false, windowed: false, variant: 0 };
     let turned = ResampleModes::default().with(&pose("turn").words());
     let masked_turn = Compiled { modes: turned, masked: true, ..copies };
     let passes = &apart().composite.passes;
@@ -2510,6 +2517,7 @@ fn a_row_lays_nothing_where_it_is_not_live() {
         steps: &steps,
         mask: None,
         stamps: None,
+        variant: 0,
     };
     let tiles = [(0, 0), (1, 0)];
     let whole = composite.run(engine, &plan, &tiles, NO_EDGE, composite.widest());
@@ -2557,6 +2565,7 @@ fn a_picture_is_put_onto_no_page_its_plan_reads() {
         steps: &steps,
         mask: None,
         stamps: None,
+        variant: 0,
     };
     let onto = super::Placed { pages: &pages, at: &[TileAt { page: 0, slot: 1 }] };
     let ran = composite.run_onto(engine, &plan, &[(0, 0)], NO_EDGE, onto, composite.widest());
@@ -2628,6 +2637,7 @@ fn a_row_s_bit_is_its_own_past_a_word_of_steps() {
             steps,
             mask: None,
             stamps: None,
+            variant: 0,
         };
         let done = composite.run(engine, &plan, &[(0, 0), (1, 0)], NO_EDGE, composite.widest());
         read_buffer(engine, &done.expect("composite").out)
@@ -2998,6 +3008,7 @@ fn stamped_on_blue(source: &Source, mode: u32) -> (Vec<u8>, [(i32, i32); 2]) {
         steps: &steps,
         mask: None,
         stamps: None,
+        variant: 0,
     };
     let tiles = [(0, 0), (1, 0)];
     let budget = composite.widest();

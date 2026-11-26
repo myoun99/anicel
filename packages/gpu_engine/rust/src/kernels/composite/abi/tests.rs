@@ -86,7 +86,7 @@ fn ran_in_rust(
     mask: Option<&Mask>,
 ) -> Vec<u8> {
     let (engine, composite) = (rig().engine, &rig().composite);
-    let plan = Plan { pages: pool.pages(), sets, keys, matrices, chains, steps, mask, stamps: None };
+    let plan = Plan { pages: pool.pages(), sets, keys, matrices, chains, steps, mask, stamps: None, variant: 0 };
     let out = composite.run(engine, &plan, &OUTPUT, [0, 0, 300, 120], composite.widest()).expect("run");
     read_buffer(engine, &out.out)
 }
