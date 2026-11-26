@@ -28,6 +28,7 @@
 - **Moving to another layer** — A move that changes what the canvas shows, such as moving to another layer while the active layer is soloed, waits until the picture of the layer it goes to is ready, and then the layer, its eyes and the screen move together — the same rule the playhead follows when it waits for the next picture.
 - **Opening a folder** — A folder is imported exactly as if the files inside it were picked together.
 - **Previews of a still picture** — In the import window, the viewer and the export window, a preview of a single picture leaves the playbar under it empty. Its place stays, so the picture does not move when a movie is picked.
+- **Previewing a numbered run in the import window** — A picture of the run outside IN/OUT has its name shown in the colour of what is off, as a picture that does not come in. The playhead stays where it is, as in the export window's preview.
 - **Names and base in the export window's cel tab** — The cel tab's rows and files are called by the stack's base (cel 3 of A's free attach is A3, not A+33). Press the "Base" slot to pick the layer that numbers the cels; with the base turned off, the topmost free attach layer numbers them.
 
 ## Fixed
@@ -39,3 +40,6 @@
 - In the export window's cel tab, the paper was laid without the transform effect even with layer effects on. Rows now sit where the movie and image tabs put them.
 - While a selection was moved or transformed, its marching ants moved apart from the picture on the screen, and a selection confirmed at a fractional position landed one pixel off its picture. The ants and the selection now follow where the picture is drawn.
 - On Android, iPad and Mac, cancelling the folder picker showed a notice that Google Drive cannot hand over a folder. Cancelling now shows nothing.
+- In windows with several buttons side by side, such as the movie frame rate window, long button words (in Japanese and other languages) broke onto two or three lines. The window now widens until each button's words fit on one line, as far as the screen allows.
+- Scrolling the timeline fast vertically drew a row's pictures (cel bars, dialogue, waveform pills) a row behind their labels, or left them out, for a frame or two. Even in a frame whose picture is not ready yet, a block's place and its grips are drawn in the same frame as the labels.
+- Dragging a key handle on a lane graph (the speed graph and others) shrank it back on the drag's first step. It now stays large while held.

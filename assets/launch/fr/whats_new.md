@@ -28,6 +28,7 @@
 - **Passer à un autre calque** — Un passage qui change ce que montre le canevas, comme passer à un autre calque pendant que le calque actif est en solo, attend que l'image du calque visé soit prête ; le calque, ses yeux et l'écran changent alors ensemble — la même règle que la tête de lecture qui attend l'image suivante.
 - **Ouvrir un dossier** — Un dossier s'importe exactement comme si les fichiers qu'il contient avaient été choisis ensemble.
 - **Aperçu d'une image fixe** — Dans la fenêtre d'importation, la visionneuse et la fenêtre d'export, l'aperçu d'une seule image laisse vide la barre de lecture en dessous. Sa place reste, si bien que l'image ne bouge pas quand on choisit une vidéo.
+- **Aperçu d'une série numérotée dans la fenêtre d'importation** — Une image de la série hors de IN/OUT affiche son nom dans la couleur de ce qui est désactivé : elle n'est pas importée. La tête de lecture reste où elle est, comme dans l'aperçu de la fenêtre d'export.
 - **Noms et base dans l'onglet cellulos de la fenêtre d'export** — Les lignes et les fichiers de l'onglet cellulos portent le nom de la base de la pile (le cellulo 3 de l'attache libre de A s'appelle A3, et non A+33). Appuyez sur la place « Base » pour choisir le calque qui numérote les cellulos ; base désactivée, c'est le calque d'attache libre le plus haut qui les numérote.
 
 ## Corrections
@@ -39,3 +40,6 @@
 - Dans l'onglet cellulos de la fenêtre d'export, le papier était posé sans l'effet de transformation même avec les effets de calque activés. Les lignes se placent maintenant comme dans les onglets vidéo et image.
 - Pendant qu'une sélection était déplacée ou transformée, ses pointillés bougeaient à part de l'image à l'écran, et une sélection validée à une position fractionnaire tombait à un pixel de son image. Les pointillés et la sélection suivent maintenant l'endroit où l'image est dessinée.
 - Sur Android, iPad et Mac, annuler le sélecteur de dossier affichait un avis disant que Google Drive ne peut pas remettre de dossier. Annuler n'affiche plus rien.
+- Dans les fenêtres à plusieurs boutons côte à côte, comme celle de la fréquence d'images d'une vidéo, les libellés longs (en japonais notamment) se coupaient sur deux ou trois lignes. La fenêtre s'élargit maintenant jusqu'à ce que chaque libellé tienne sur une ligne, dans la limite de l'écran.
+- En faisant défiler vite la timeline à la verticale, les images d'une ligne (barres de cellulos, dialogues, pastilles d'onde) se dessinaient une ligne en retard sur leurs étiquettes, ou manquaient, pendant une ou deux images. Même quand l'image n'est pas encore prête, la place d'un bloc et ses poignées se dessinent dans la même image que les étiquettes.
+- Faire glisser la poignée d'une clé sur un graphe de piste (le graphe de vitesse, entre autres) la faisait rapetisser dès le premier pas. Elle reste maintenant grande tant qu'on la tient.
