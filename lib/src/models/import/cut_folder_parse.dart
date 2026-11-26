@@ -400,8 +400,15 @@ final RegExp _numericToken = RegExp(r'^\d+$');
 
 /// `A2a__` core grammar: symbol + number + insertion + revision marks
 /// (rule B/C/F). Revision marks = trailing underscores and/or a short
-/// lowercase suffix after an underscore (`B1_ss`).
-final RegExp _celFilePattern = RegExp(r'^([A-Z]+)(\d+)([a-z]*)((?:_+[a-z]*)*)$');
+/// suffix after an underscore (`B1_ss`).
+///
+/// 🗣️H96-Q3 (유저 2026-11-26): 「대소문자 상관없이」 — `a1s` reads as `A1s`
+/// does, its letters whichever case they are written in. ↩️The symbol was
+/// capitals only, as the measured folders spell it (07-29); the cost the
+/// answer was given with: a lowercase name like `bg1s` reads as a cel too.
+final RegExp _celFilePattern = RegExp(
+  r'^([A-Za-z]+)(\d+)([A-Za-z]*)((?:_+[A-Za-z]*)*)$',
+);
 
 /// Rule N's corrections — the letters a file name says whose correction a
 /// drawing is, read as the colour label's revise.
@@ -702,8 +709,8 @@ class _EntryBins {
         final symbol = match.group(1)!;
         final number = int.parse(match.group(2)!);
         final (:insertion, :correction, :marks) = _readSuffix(
-          match.group(3)!,
-          match.group(4)!,
+          match.group(3)!.toLowerCase(),
+          match.group(4)!.toLowerCase(),
         );
         if (!config.insertionLetters && insertion.isNotEmpty) {
           excluded.add(
@@ -865,14 +872,17 @@ CutFolderParseResult parseCutFolder({
 /// The colour label a picture named [fileName] comes in wearing when it is
 /// picked from the folder named [folderName] (null: a picture in none) —
 /// the folder's stage and the correction its letters name, read by the
-/// folder's own parse ([CutFolderParseResult.markOf]); NO label where
-/// neither speaks.
+/// folder's own parse ([CutFolderParseResult.markOf]); a picture that is no
+/// cel (rule E: `_BG`, `_BOOK2`) the label a new picture row is born with;
+/// NO label where nothing speaks.
 ///
 /// 🗣️H96 (유저 2026-11-26): 「임포트창에 색라벨 만들어서 … s를 작감으로
 /// 한다던가 우리가 알아낸 규칙으로 기본값 지정시켜주도록. 생 기본은 라벨없음
-/// 그대로」. A picture that is no cel (rule E: `_BG`, `_BOOK2`) is one the
-/// rules give no label to — as an imported layer has always come in
-/// (H96-Q2 asks whether it stays so).
+/// 그대로」. 🗣️H96-Q1: 「LO 작감」 — a correction in a folder that names no
+/// stage is the stage a new animation row is born in
+/// ([CutFolderParseResult.markOf]). 🗣️H96-Q2:
+/// 「LO 소재」 — a background or a BOOK is the layout artist's picture, as
+/// the cut folder's import laid it ([LayerMark.bornOfKind]).
 LayerMark labelOfPickedPicture(
   String fileName, {
   required String? folderName,
@@ -881,6 +891,9 @@ LayerMark labelOfPickedPicture(
     folderName: folderName ?? '',
     entries: [CutFolderEntry(fileName)],
   );
+  if (parsed.pictures.isNotEmpty) {
+    return LayerMark.bornOfKind(LayerKind.bornOfOnePicture);
+  }
   final cel = parsed.layers.singleOrNull;
   if (cel == null || (parsed.stage == null && cel.correction == null)) {
     return LayerMark.none;

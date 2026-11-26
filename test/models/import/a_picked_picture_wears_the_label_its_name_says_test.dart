@@ -60,10 +60,42 @@ void main() {
     );
   });
 
-  test('what is no cel — a background, a name with no symbol — comes in '
-      'with no label, whatever its folder\'s stage (H96-Q2)', () {
-    expect(labelOf('_BG.png', 'csm_13_085_gen'), LayerMark.none);
-    expect(labelOf('_BOOK2.png', 'csm_13_085_gen'), LayerMark.none);
-    expect(labelOf('walk01.png', 'csm_13_085_gen'), LayerMark.none);
+  // 🗣️H96-Q2 (유저 2026-11-26): 「LO 소재」.
+  test('a background or a BOOK — no cel — comes in LO 소재, whatever its '
+      'folder\'s stage, and in a folder of none', () {
+    const layout = LayerMark(process: LayerProcess.layout);
+    expect(labelOf('_BG.png', 'csm_13_085_gen'), layout);
+    expect(labelOf('_BOOK2.png', 'csm_13_085_gen'), layout);
+    expect(labelOf('_BG.png', 'Downloads'), layout);
+  });
+
+  test('a name the rules read nothing in comes in with no label', () {
+    expect(labelOf('notes 2.png', 'csm_13_085_gen'), LayerMark.none);
+    expect(labelOf('scan.png', 'csm_13_085_gen'), LayerMark.none);
+  });
+
+  // 🗣️H96-Q3 (유저 2026-11-26): 「대소문자 상관없이」.
+  test('a lowercase name reads as its capitals do — a1s is 작감, B1S too', () {
+    expect(
+      labelOf('a1s.png', 'csm_13_085_gen'),
+      const LayerMark(
+        process: LayerProcess.key,
+        revise: LayerRevise.animationDirector,
+      ),
+    );
+    expect(
+      labelOf('B1S.png', 'csm_13_085_gen'),
+      const LayerMark(
+        process: LayerProcess.key,
+        revise: LayerRevise.animationDirector,
+      ),
+    );
+    expect(
+      labelOf('b2_ss.png', 'abc_01_002_lo'),
+      const LayerMark(
+        process: LayerProcess.layout,
+        revise: LayerRevise.chiefAnimationDirector,
+      ),
+    );
   });
 }

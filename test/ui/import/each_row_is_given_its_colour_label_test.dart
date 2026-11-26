@@ -120,9 +120,11 @@ void main() {
     process: LayerProcess.key,
     revise: LayerRevise.animationDirector,
   );
+  // 🗣️H96-Q2: a background is LO 소재.
+  const layoutPicture = LayerMark(process: LayerProcess.layout);
 
   testWidgets('each row starts where its name puts it — the folder\'s 원화, '
-      'its s 작감, no label for what is no cel — and its row lands so', (
+      'its s 작감, a background LO 소재 — and its row lands so', (
     tester,
   ) async {
     final files = await aKeyFolder(tester);
@@ -130,7 +132,7 @@ void main() {
 
     expect(chip(tester, files['A1s']!).mark, keyCorrected);
     expect(chip(tester, files['B1']!).mark, keyDrawing);
-    expect(chip(tester, files['_BG']!).mark, LayerMark.none);
+    expect(chip(tester, files['_BG']!).mark, layoutPicture);
     for (final path in files.values) {
       expect(chip(tester, path).isVisible, isTrue, reason: path);
     }
@@ -140,7 +142,7 @@ void main() {
         added.singleWhere((layer) => layer.name == name).mark;
     expect(landed('A1s'), keyCorrected);
     expect(landed('B1'), keyDrawing);
-    expect(landed('_BG'), LayerMark.none);
+    expect(landed('_BG'), layoutPicture);
   });
 
   testWidgets('a label picked on a selected row is picked for the selection '
@@ -166,7 +168,7 @@ void main() {
       'A1s': LayerMark.none,
       'B1': LayerMark.none,
       'C1': keyDrawing,
-      '_BG': LayerMark.none,
+      '_BG': layoutPicture,
     });
   });
 
