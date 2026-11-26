@@ -372,8 +372,8 @@ void main() {
       ..devicePixelRatio = 1.5;
     addTearDown(tester.view.reset);
     // The stream counted from a fifth of a logical pixel along its row, the
-    // row 1 into its slot, 10.3 and 3 in: its first pixel at the view's
-    // device 17.25 and 4.5 — a fraction along, and a centre on the line down.
+    // row 10.3 and 3 in: its first pixel at the view's device 15.75 and 4.5
+    // — a fraction along, and a centre on the line down.
     const origin = Offset(0.2, 0);
     const box = Rect.fromLTWH(2, 3, 6, 5);
     final written = listenToGridShapes().streams;
@@ -388,21 +388,18 @@ void main() {
               width: 40,
               height: 20,
               child: TimelineGridScreenSlot(
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 1),
-                  child: CustomPaint(
-                    painter: _Shapes(
-                      (canvas) => paintTimelineGridShapes(
-                        canvas,
-                        box: box,
-                        pixels: (origin: origin, devicePixelRatio: 1.5),
-                        write: (writer) => writer.fillRect(
-                          3,
-                          4,
-                          9,
-                          8,
-                          timelineGridPackRgba(const Color(0xffff0000)),
-                        ),
+                child: CustomPaint(
+                  painter: _Shapes(
+                    (canvas) => paintTimelineGridShapes(
+                      canvas,
+                      box: box,
+                      pixels: (origin: origin, devicePixelRatio: 1.5),
+                      write: (writer) => writer.fillRect(
+                        3,
+                        4,
+                        9,
+                        8,
+                        timelineGridPackRgba(const Color(0xffff0000)),
                       ),
                     ),
                   ),
@@ -415,11 +412,11 @@ void main() {
     );
 
     final onto = written.single.onto;
-    // In the view's device pixels: the row's corner, 16.95 and 4.5, on.
-    final laid = (onto.topLeft + const Offset(11.3, 3)) * 1.5;
+    // In the view's device pixels: the row's corner, 15.45 and 4.5, on.
+    final laid = (onto.topLeft + const Offset(10.3, 3)) * 1.5;
     // Its first pixel, the box's ⌊(2 − 0.2) × 1.5⌋ = 2 and ⌊3 × 1.5⌋ = 4
-    // along, less the rim — from 17 and 4, not 17.25 and 4.5.
-    expect(laid.dx, moreOrLessEquals(17 + 2 - 1));
+    // along, less the rim — from 16 and 4, not 15.75 and 4.5.
+    expect(laid.dx, moreOrLessEquals(16 + 2 - 1));
     expect(laid.dy, moreOrLessEquals(4 + 4 - 1));
     // One of its pixels to one of the view's: the box's 2 to ⌈11.7⌉ and 4
     // to 12, and the rim.
