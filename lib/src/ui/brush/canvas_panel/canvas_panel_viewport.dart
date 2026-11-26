@@ -94,6 +94,13 @@ class _CanvasPanelViewport {
     }
     // ⛔No `fromDevice`: [_fittedInto] works in the LAYOUT box's own
     // coordinates, which are already the logical units this getter owes.
+    //
+    // 🗣️the-canvas-zoom-changes-by-itself-after-playback-on-android-Q1 (유저
+    // 2026-11-26, 「그대로」): into the window the panels leave, however
+    // small — 🔬a phone held sideways leaves 254 × 80 and plays the camera's
+    // frame at 7.77 %, a desktop at 30.83 %. ⛔Not without its 24 px
+    // margin, nor under the panels, nor left unfitted: the answer's
+    // others. A bigger picture is the camera view turned off.
     return _state._fittedInto(_resolvedVisibleRect(), canvasRect: unframed);
   }
 
