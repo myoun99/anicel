@@ -361,8 +361,9 @@ class TimelineRowDragHooks {
 
   /// The hooks of a surface whose rows only SELECT — each a
   /// [LayerRowDragTarget.selectOnly] — so no move begins there: nothing in
-  /// flight to show and nothing to commit. 🗣️H91: the import window's file
-  /// rows (「고르기는 레이어 패널의 선택 로직을 그대로」).
+  /// flight to show and nothing to commit, and a move hook asked anyway
+  /// fails loud ([_noMove]). 🗣️H91: the import window's file rows
+  /// (「고르기는 레이어 패널의 선택 로직을 그대로」).
   TimelineRowDragHooks.selectOnly({
     required this.isInRowSelection,
     required this.onSelectBegin,
@@ -382,15 +383,24 @@ class TimelineRowDragHooks {
 
   static final ValueListenable<LayerRowDragState?> _noRowDrag =
       ValueNotifier<LayerRowDragState?>(null);
-  static void _moveNothing(LayerRowDragSubject subject) {}
+
+  /// A move asked of a surface whose rows cannot begin one — every row a
+  /// [LayerRowDragTarget.selectOnly], whose shape takes no destination. It
+  /// says what was asked rather than dropping it without a word.
+  static Never _noMove(String asked) =>
+      throw StateError('a select-only surface moves no row: $asked');
+  static void _moveNothing(LayerRowDragSubject subject) =>
+      _noMove('begin $subject');
   static void _caretNowhere(
     List<Layer> displayLayers,
     int slot, {
     RowPointer? pointer,
-  }) {}
-  static void _onNoRow(List<Layer> displayLayers, int slot, LayerId id) {}
-  static void _chainNowhere(LayerId id, List<EffectId> effects, int slot) {}
-  static void _endNothing() {}
+  }) => _noMove('a caret at $slot, the pointer $pointer');
+  static void _onNoRow(List<Layer> displayLayers, int slot, LayerId id) =>
+      _noMove('a drop on $id');
+  static void _chainNowhere(LayerId id, List<EffectId> effects, int slot) =>
+      _noMove('a chain slot $slot');
+  static void _endNothing() => _noMove('an end');
 
   final ValueListenable<LayerRowDragState?> drag;
 

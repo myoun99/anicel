@@ -784,6 +784,7 @@ void main() {
     'imFileUnreadable': (s) => s.imFileUnreadable,
 
     'imImport': (s) => s.imImport,
+    'imSelectAll': (s) => s.imSelectAll,
     'imFile': (s) => s.imFile,
     'imInto': (s) => s.imInto,
     'imFit': (s) => s.imFit,

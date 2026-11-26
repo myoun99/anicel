@@ -191,6 +191,8 @@ const ledger = <String, Why>{
       Why.inAWindow,
   "dialogs/memory_settings_section.dart | 'memory-allowance-automatic'":
       Why.inAWindow,
+  // The import window's 「모두 선택」 (H91): its list's rows, in its window.
+  "import/import_file_table.dart | 'import-select-all'": Why.inAWindow,
   // The ⌨ of a row and of the search by key (I-168): one button, built by
   // `_recordButton`.
   'shortcuts/shortcut_settings_dialog.dart | keyValue': Why.inAWindow,
