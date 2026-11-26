@@ -727,12 +727,11 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
     List<BrushDab>? dabs,
     Map<TileCoord, ({BitmapTile tile, int revision})> shown,
   ) {
-    // ⏳A blur's reads the cel all round each tile it lands
-    // ([_rubOnEngine]): not made of the tile under it alone, and not made
-    // again yet.
-    final again = dabs == null || _blurBase != null
-        ? null
-        : StrokeLandsAgain._(this, dabs, laid);
+    // A blur's reads the cel all round each tile it lands
+    // ([_rubOnEngine]), not the tile under it alone: what makes it again
+    // holds that cel ([StrokeLandsAgain._blurred]). ↩️Till 2026-11-26 it
+    // was not made again.
+    final again = dabs == null ? null : StrokeLandsAgain._(this, dabs, laid);
     final handed = <TileCoord, PromotedStrokeTile>{};
     final unlaid = <TileCoord>[];
     for (final coord in _tileCoords.values.where(_lands)) {
@@ -1009,7 +1008,8 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
 /// what the stroke was made of and nothing of an engine's: its dabs — a
 /// mixing brush's with the colours its steps resolved
 /// ([BrushLiveStrokeRasterizer.mixedAsResolved]) —, its ceiling, its mode,
-/// the selection that cut it, and the wall it stopped at.
+/// the selection that cut it, the wall it stopped at, and the cel a blur
+/// rubbed as the stroke found it ([_blurred]).
 ///
 /// 🔬What it weighs beside the tiles it stands for (2026-11-19, the app
 /// with no window, the default pen): a line of 1,424 px is 1,428 dabs over
@@ -1030,6 +1030,7 @@ final class StrokeLandsAgain implements LandsAgain {
       _tileSize = stroke.tileSize,
       _selection = stroke.selectionClip,
       _opacity = stroke.strokeOpacity,
+      _blurred = stroke._blurBase,
       _dabs = dabs;
 
   final PasteboardWall _pasteboard;
@@ -1037,6 +1038,15 @@ final class StrokeLandsAgain implements LandsAgain {
   final SelectionClip? _selection;
   final double _opacity;
   final List<BrushDab> _dabs;
+
+  /// The cel a blur rubbed, as the stroke found it
+  /// ([BrushLiveStrokeRasterizer.blurOver]): its tiles all round each it
+  /// landed are what the rub reads. Null for a stroke that paints. ⚖️Held
+  /// as long as the record: the tiles the stroke changed as they were — the
+  /// tiles each landed on, which the ledger keeps as long (`_Slot.under`,
+  /// engine_tile_ledger.dart) — and the rest, the cel's still till it is
+  /// drawn on.
+  final BitmapSurface? _blurred;
 
   /// The engine's mode the stroke was laid in (`engineBlendModeOf`).
   final int _mode;
@@ -1047,6 +1057,9 @@ final class StrokeLandsAgain implements LandsAgain {
         BrushLiveStrokeRasterizer(pasteboard: _pasteboard, tileSize: _tileSize)
           ..selectionClip = _selection
           ..strokeOpacity = _opacity;
+    if (_blurred case final cel?) {
+      stroke.blurOver(cel);
+    }
     try {
       stroke.blendFrom(_dabs, from: 0);
       // Dabs that pile nothing lay nothing: each tile as it was.
