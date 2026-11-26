@@ -165,27 +165,45 @@ void main() {
     });
   });
 
+  // The undo of a second pass: what it leaves is the first's, which the
+  // paint under both is not — a tile that fell back to that paint reads
+  // otherwise.
   test('an undo — its recipe over the whole walk — is run again over the '
-      'colour it undid, itself run again', () async {
-    await expectRunAgain(() async {
-      final base = artwork();
-      final forward = overwriteCelPixels(
+      'pass it undid, that over the pass before, each run again', () async {
+    final base = artwork();
+    Map<TileCoord, BitmapTile> undone() {
+      final first = overwriteCelPixels(
         surface: base,
         channel: CelPixelChannel.colour,
         walk: walkOver(base),
         value: bytes([10, 220, 140]),
+      ).surface;
+      final second = overwriteCelPixels(
+        surface: first,
+        channel: CelPixelChannel.alpha,
+        walk: walkOver(first),
+        value: bytes([99]),
       );
-      expect(forward.restore, isNotNull, reason: '⛔premise: a recipe');
+      expect(second.restore, isNotNull, reason: '⛔premise: a recipe');
       return writtenOn(
-        forward.surface,
+        second.surface,
         overwriteCelPixels(
-          surface: forward.surface,
-          channel: CelPixelChannel.colour,
-          walk: walkOver(forward.surface),
-          restore: forward.restore,
+          surface: second.surface,
+          channel: CelPixelChannel.alpha,
+          walk: walkOver(second.surface),
+          restore: second.restore,
         ).surface,
       );
-    });
+    }
+
+    for (final MapEntry(key: coord, value: tile) in undone().entries) {
+      expect(
+        tile.pixels,
+        isNot(base.tileAt(coord)!.pixels),
+        reason: '⛔premise: the undo leaves the first pass at $coord',
+      );
+    }
+    await expectRunAgain(() async => undone());
   });
 
   test('a colour written once told is run again', () async {
