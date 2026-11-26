@@ -122,6 +122,7 @@ void main() {
   testWidgets('「폴더 열기」 hands the folder over — its files, into the '
       'window (H93)', (tester) async {
     final cut = Directory('${folder.path}/upn_02_063_lo')..createSync();
+    await tester.runAsync(() => writeSolidPng(cut, 'B1.png'));
     await pumpApp(tester);
     FolderPicker.debugFolderPicker = ({initialDirectory}) async =>
         FolderGrant.granted(path: spelled(cut.path));
@@ -129,8 +130,15 @@ void main() {
     await tapKey(tester, 'top-strip-project-button');
     await tapToTheWindow(tester, 'menu-file-open-folder');
 
-    expect(handed(tester), [spelled(cut.path)]);
-    expect(window(tester).picked.single.kind, GrantKind.folder);
+    expect(
+      handed(tester),
+      [spelled('${cut.path}/B1.png'), spelled(cut.path)],
+      reason: 'its file — and its grant, for the token',
+    );
+    expect([for (final grant in window(tester).picked) grant.kind], [
+      GrantKind.file,
+      GrantKind.folder,
+    ]);
   });
 
   testWidgets('🎯the media panel\'s ＋ picks FIRST, and the window it opens '

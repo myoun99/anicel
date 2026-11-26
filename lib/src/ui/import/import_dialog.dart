@@ -35,13 +35,12 @@ import '../../services/pdf/pdf_render_service.dart';
 import '../../services/persistence/file_type_groups.dart'
     show OpenedAs, openedAs;
 import '../../services/persistence/folder_grant.dart'
-    show FolderGrant, FolderPicker, MaterializeCancelled, handedPath;
+    show FolderGrant, FolderPicker, GrantKind, MaterializeCancelled;
 import '../../services/persistence/provider_documents.dart';
 import '../../services/persistence/settings_file.dart';
 import '../dialogs/app_progress_dialog.dart';
 import '../dialogs/cloud_wait.dart';
 import '../editor_session_manager.dart';
-import '../menu/opened_files_door.dart' show intoTheImportWindow, sortOpened;
 import '../open_projects.dart';
 import '../session/trimmed_pieces.dart' show TrimmedPieces;
 import '../timeline/layer_label_controls.dart' show layerKindDisplayName;
@@ -67,7 +66,8 @@ part 'import_settings_rows.dart';
 /// 열기」 and 「폴더 열기」, a drop on the window, the media panel's ＋,
 /// the viewer's 「미디어에 등록」), and so do files the app already holds
 /// ([initialPaths]). Its table says what each file becomes, a row a file —
-/// a FOLDER's as the files directly inside it, picked together
+/// a FOLDER's as the files directly inside it, picked together — the
+/// door's sorting hands them in, and the folder's grant only for its token
 /// ([_ImportDialogState._takeIn], H93).
 ///
 /// Its 「파일 추가」 · 「폴더 추가」 are the open entrance's two picks, not
@@ -999,8 +999,13 @@ class _ImportDialogState extends State<ImportDialog> {
     // A grant's path is taken now, as a path handed in is — the first frame
     // shows the files, not an empty window that fills a frame later. Its
     // token is kept for the run ([_pickedGrants]); a document's bytes come
-    // after, under the wait a pick's always came under.
-    final grantedPaths = [for (final grant in picked) ?grant.path];
+    // after, under the wait a pick's always came under. A FOLDER's grant is
+    // its token alone: the door handed its files in beside it
+    // (the one door's `sortOpened`, H93).
+    final grantedPaths = [
+      for (final grant in picked)
+        if (grant.kind != GrantKind.folder) ?grant.path,
+    ];
     _pickedGrants.addAll([
       for (final grant in picked)
         if (grant.path != null) grant,
@@ -1015,7 +1020,7 @@ class _ImportDialogState extends State<ImportDialog> {
     }
     final settingsFiles = <String>[];
     final handed = <String>[];
-    for (final path in [...paths, ...grantedPaths].expand(_filesHandedBy)) {
+    for (final path in [...paths, ...grantedPaths]) {
       if (_isSettingsFile(path)) {
         settingsFiles.add(path);
       } else {
@@ -1024,41 +1029,6 @@ class _ImportDialogState extends State<ImportDialog> {
     }
     _takeSettingsFiles(settingsFiles);
     _handIn(handed);
-  }
-
-  /// The files [path] hands in: itself — or, a FOLDER, the files directly
-  /// inside it that a pick of them would bring this window
-  /// ([intoTheImportWindow]), by name, as if they were picked together. A
-  /// folder that cannot be listed is named in the warnings the status line
-  /// opens.
-  ///
-  /// 🗣️H93 (유저 2026-11-26): 「폴더열기로 할 시 지금 컷 규칙 뭔가 지정해서
-  /// 열텐데, 그거말고 그냥 여러파일선택 임포트를 폴더전체로 확장시킨느낌으로
-  /// 작동해서 규칙 따로 안두고 파일열기 로직 그대로 사용하도록. 진짜 단순하게
-  /// 폴더 모든내용 선택해서 임포트한단게 끝」 · Q1: 「그 폴더 바로 안의
-  /// 파일만」 — a folder inside it brings nothing. ↩️A folder came in as a
-  /// cut FOLDER: parsed by the delivery rules into the layers of one cut,
-  /// with a row of its own for each, and landed through a door of its own.
-  List<String> _filesHandedBy(String path) {
-    if (!FileSystemEntity.isDirectorySync(path)) {
-      return [path];
-    }
-    final List<String> files;
-    try {
-      files = [
-        for (final entry in Directory(path).listSync())
-          if (entry is File) entry.path,
-      ];
-    } on FileSystemException catch (error) {
-      _sayUnread([_unreadLine(mediaFileName(path), error.message)]);
-      return const [];
-    }
-    files.sort((a, b) {
-      final byName = a.toLowerCase().compareTo(b.toLowerCase());
-      return byName != 0 ? byName : a.compareTo(b);
-    });
-    final sorted = sortOpened([for (final file in files) handedPath(file)]);
-    return [for (final grant in intoTheImportWindow(sorted)) grant.path!];
   }
 
   @override
@@ -1122,11 +1092,6 @@ class _ImportDialogState extends State<ImportDialog> {
         unread.add(partsOf(AppText.strings.imUnreadable(name), about: name));
       }
     }
-    _sayUnread(unread);
-  }
-
-  /// [unread] added to the warnings the status line opens.
-  void _sayUnread(List<WarningLine> unread) {
     if (unread.isNotEmpty) {
       _status = _Warnings([
         if (_status case _Warnings(:final lines)) ...lines,

@@ -8,8 +8,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/services/media/video_decode_worker.dart';
 import 'package:anicel/src/services/pdf/pdf_render_service.dart';
+import 'package:anicel/src/services/persistence/folder_grant.dart'
+    show GrantKind, handedPath;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/import/import_dialog.dart';
+import 'package:anicel/src/ui/menu/opened_files_door.dart'
+    show intoTheImportWindow, sortOpened;
 
 import '../../helpers/fake_pdf_document.dart';
 import '../../helpers/fake_video_backend.dart';
@@ -152,7 +156,16 @@ void main() {
     File(
       '${sub.path}${Platform.pathSeparator}cut.mp4',
     ).writeAsBytesSync(standInMovieBytes);
-    await open(tester, [folder.path]);
+    await tester.runAsync(() => writeSolidPng(folder, 'A1.png'));
+    // What the one door hands the window of the folder.
+    final handed = [
+      for (final grant in intoTheImportWindow(
+        sortOpened([handedPath(folder.path)]),
+      ))
+        if (grant.kind == GrantKind.file) grant.path!,
+    ];
+    expect(handed, hasLength(1), reason: '⛔premise: the picture alone');
+    await open(tester, handed);
 
     await lendBothClocks(tester, rounds: 10, step: step);
     expect(backend.openedAt, isEmpty);

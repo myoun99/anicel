@@ -2538,8 +2538,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     await _door.open(context, picked, toPool: toPool);
   }
 
-  /// The top strip's 「폴더 열기」: a folder, into the import window as its
-  /// files (H93).
+  /// The top strip's 「폴더 열기」: a folder, through the one door as the
+  /// files directly inside it, picked together (H93).
   Future<void> _pickFolderAndOpen() async {
     // PICK-2: not `getDirectoryPath`. That call is unimplemented on iOS and
     // returns a SAF tree URI on Android — and the window the folder goes to

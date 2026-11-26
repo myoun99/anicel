@@ -15,7 +15,8 @@ import '../../helpers/temp_dir.dart';
 
 /// F-282 (유저 2026-10-09): 「열기랑 임포트랑 되도록 하나로」 — every door
 /// hands what it holds to ONE door, and one judgement says where each goes:
-/// a project to a tab, media and a folder to the import window, a brush to
+/// a project to a tab, media to the import window — a folder's files each
+/// where it goes (H93) — a brush to
 /// the library, a font to this device's fonts, a program's shortcut files
 /// into a preset (I-107) — and what nothing opens is named. ↩️A drop let
 /// anything into the window, and the window registered what it could not
@@ -330,15 +331,55 @@ void main() {
     expect(done, ['notice', 'window']);
   });
 
-  testWidgets('a folder goes into the import window, as its files (H93)', (
+  testWidgets('a folder is its files: they go where each goes, and the '
+      'window gets the folder\'s grant beside them for its token (H93)', (
     tester,
   ) async {
     final cut = Directory('${folder.path}/upn_02_063_lo')..createSync();
+    File('${cut.path}/A1.png').writeAsBytesSync(const [1, 2, 3]);
+    File('${cut.path}/Pack.abr').writeAsBytesSync(const [7, 7]);
 
     await knock(tester, [handedPath(cut.path)]);
 
-    expect([for (final grant in windowGot) grant.path], [spelled(cut.path)]);
-    expect(windowGot.single.kind, GrantKind.folder);
+    expect([for (final grant in windowGot) grant.path], [
+      spelled('${cut.path}/A1.png'),
+      spelled(cut.path),
+    ]);
+    expect([for (final grant in windowGot) grant.kind], [
+      GrantKind.file,
+      GrantKind.folder,
+    ]);
+    expect(brushesGot.keys, ['Pack.abr']);
+  });
+
+  testWidgets('a folder that cannot be listed is named, and opens nothing', (
+    tester,
+  ) async {
+    String? said;
+    await knock(
+      tester,
+      [
+        FolderGrant.granted(
+          path: spelled('${folder.path}/gone'),
+          kind: GrantKind.folder,
+        ),
+      ],
+      onNotice: () => said = tester
+          .widget<AppConfirmDialog>(find.byType(AppConfirmDialog))
+          .message,
+    );
+
+    expect(said, AppText.strings.imUnreadable('gone'));
+    expect(done, ['notice']);
+  });
+
+  testWidgets('a folder with nothing the window takes opens no window — '
+      'as picking nothing does', (tester) async {
+    final empty = Directory('${folder.path}/empty')..createSync();
+
+    await knock(tester, [handedPath(empty.path)]);
+
+    expect(done, isEmpty);
   });
 
   testWidgets('a pool\'s door says so to the window — the media panel\'s ＋ '
