@@ -1194,3 +1194,88 @@ fn a_rest_takes_no_page_made_ahead_against_another_budget() {
     // SAFETY: the pool is live.
     assert_eq!((unsafe { ahead(&pool) }, pool.pages().len(), pool.bytes()), ("made", 1, page));
 }
+
+// F-610 (2026-11-27): the gaps of the pages of folded tiles come back as
+// a page — where the others' free runs hold every tile lying on the one
+// that holds the fewest granules, each moves there, its name the same,
+// and that page goes (`Pool::gathers_the_folded_pages`).
+#[test]
+fn a_rest_gathers_the_tiles_of_a_page_of_folded_tiles_into_the_others_gaps_and_gives_it_back() {
+    // A page of one tile: a page of folded tiles is 64 granules, two
+    // tiles of sixteen colours each.
+    let tiles = [tile(1, 16), tile(2, 16), tile(3, 16), tile(4, 16)];
+    let mut pool = Pool::sized(1, MOST_NAMED, u64::MAX).expect("pool");
+    let places = stored(&mut pool, &tiles.iter().collect::<Vec<_>>());
+    assert_eq!(folded_whole(&mut pool, usize::MAX), 4);
+    let lies: Vec<TileAt> = places.iter().map(|&at| pool.lies(at)).collect();
+    let (first, second) = (lies[0].page, lies[3].page);
+    assert_eq!([lies[1].page, lies[2].page], [first, second], "⛔premise: two tiles a page of folded tiles");
+    assert_ne!(first, second);
+    pool.release(places[1]).expect("release");
+    pool.release(places[2]).expect("release");
+    let bytes = pool.bytes();
+    assert_eq!(bytes, 2 * TILE_BYTES, "⛔premise: the two pages of folded tiles, half of each free");
+    let taken_before = pool.taken();
+
+    assert_eq!(asked_at_rest(&mut pool, numbered()), 0);
+
+    assert_eq!(pool.lies(places[0]), folded_at(second, 0), "into the run its partner left");
+    assert_eq!(pool.lies(places[3]), lies[3], "the tile of the page that stays stays");
+    assert_eq!(pool.bytes(), bytes - TILE_BYTES, "the page it left given back");
+    assert_eq!(pool.pages()[usize::from(first)].size(), NO_PAGE_BYTES);
+    let both = [tiles[0].clone(), tiles[3].clone()].concat();
+    assert!(read(&pool, &[places[0], places[3]]) == Some(both.clone()));
+    assert!(laid(&pool, &[pool.lies(places[0]), lies[3]]) == both);
+    // What was handed over before reads the page it lay on, by its hold
+    // on that buffer.
+    assert!(laid_on(&taken_before.pages, &[lies[0], lies[3]]) == both);
+    // Nothing more to gather: a rest after moves none.
+    assert_eq!(asked_at_rest(&mut pool, numbered()), 0);
+    assert_eq!(pool.lies(places[0]), folded_at(second, 0));
+    assert_eq!(pool.bytes(), bytes - TILE_BYTES);
+}
+
+// But where the others' gaps hold not every tile of the page: none moves.
+#[test]
+fn a_rest_moves_no_tile_of_a_page_of_folded_tiles_the_others_gaps_cannot_hold_whole() {
+    let tiles = [tile(1, 16), tile(2, 16), tile(3, 16), tile(4, 16)];
+    let mut pool = Pool::sized(1, MOST_NAMED, u64::MAX).expect("pool");
+    let places = stored(&mut pool, &tiles.iter().collect::<Vec<_>>());
+    assert_eq!(folded_whole(&mut pool, usize::MAX), 4);
+    let lies: Vec<TileAt> = places.iter().map(|&at| pool.lies(at)).collect();
+    // The first page keeps one, the second both: its gap of 14 granules
+    // holds no tile of 25.
+    pool.release(places[1]).expect("release");
+    let bytes = pool.bytes();
+
+    assert_eq!(asked_at_rest(&mut pool, numbered()), 0);
+
+    let now: Vec<TileAt> = places.iter().map(|&at| pool.lies(at)).collect();
+    assert_eq!([now[0], now[2], now[3]], [lies[0], lies[2], lies[3]]);
+    assert_eq!(pool.bytes(), bytes);
+    assert!(read(&pool, &[places[0], places[2], places[3]]) == Some([tiles[0].clone(), tiles[2].clone(), tiles[3].clone()].concat()));
+}
+
+// A tile whole moves to where a slot would begin, as a settle gives it
+// (`Takes::Whole`).
+#[test]
+fn a_tile_whole_is_gathered_to_where_a_slot_of_another_page_of_folded_tiles_begins() {
+    // Pages of two tiles: four of every pixel its own lie whole, two a
+    // page of folded tiles; the fifth on the pool's room folds none.
+    let tiles = [tile(1, 64), tile(2, 64), tile(3, 64), tile(4, 64), tile(5, 1)];
+    let mut pool = Pool::sized(2, MOST_NAMED, u64::MAX).expect("pool");
+    let places = stored(&mut pool, &tiles.iter().collect::<Vec<_>>());
+    assert_eq!(folded_whole(&mut pool, usize::MAX), 4);
+    let lies: Vec<TileAt> = places.iter().map(|&at| pool.lies(at)).collect();
+    let (first, second) = (lies[0].page, lies[3].page);
+    assert_eq!(lies[..4], [at(first, 0), at(first, 1), at(second, 0), at(second, 1)], "⛔premise: whole, a slot's place each");
+    pool.release(places[1]).expect("release");
+    pool.release(places[2]).expect("release");
+    let bytes = pool.bytes();
+
+    assert_eq!(asked_at_rest(&mut pool, numbered()), 0);
+
+    assert_eq!(pool.lies(places[0]), at(second, 0));
+    assert_eq!(pool.bytes(), bytes - 2 * TILE_BYTES);
+    assert!(read(&pool, &[places[0], places[3], places[4]]) == Some([tiles[0].clone(), tiles[3].clone(), tiles[4].clone()].concat()));
+}

@@ -171,6 +171,16 @@ impl Takes {
         }
     }
 
+    /// What the tile lying at `place` — a place on `arena`'s page — takes
+    /// there: folded as many granules as its run, or whole, as its place
+    /// says ([`Takes::place`]).
+    fn lying_at(place: TileAt, arena: &Arena) -> Self {
+        match place.slot & FOLDED {
+            0 => Self::Whole,
+            _ => Self::Folded(arena.held[&lies_from(place)]),
+        }
+    }
+
     /// The place of the tile whose run begins at granule `first` of page
     /// `page` ([`lies_from`] reads it back).
     fn place(self, page: u16, first: u32) -> TileAt {
@@ -530,6 +540,112 @@ impl Pool {
         }
     }
 
+    /// 🚨THE GAPS OF THE PAGES OF FOLDED TILES COME BACK AS A PAGE (F-610,
+    /// 브러시/렌더링 2026-11-27 — 🗣️유저 F-610-Q5 「할수있는거 다하면서」):
+    /// where the runs the other pages of folded tiles have free hold every
+    /// tile lying on the one that holds the fewest granules, each moves
+    /// there — its name stays, its bytes move, as a fold's do (the
+    /// module's head) — and that page, lying empty, is given back; again
+    /// while one is so emptied. What a rest asks once none is next to
+    /// fold ([`Pool::folds_next_unwaited`]). ↩️Till then such a page went
+    /// only once its last tile was let go: 🔬the main PC, master
+    /// e8eeafa1c, a copy of the user's line art opened, its band filled,
+    /// played and rested — 30.6 MiB of the pictures' pool free in the
+    /// gaps of its pages of folded tiles, about a page of them.
+    ///
+    /// The copies go to the engine's thread behind what it was handed
+    /// before, so whatever is handed after reads each tile where it lies
+    /// now; what was handed before reads the page it lay on, by a hold of
+    /// its own on that buffer. ⛔The page emptied takes none of the tiles
+    /// moved, and goes before any place it gave up is handed out.
+    fn gathers_the_folded_pages(&mut self, engine: &Engine) {
+        while let Some((page, lying)) = self.folded_page_to_empty() {
+            self.empties_the_folded_page(engine, page, &lying);
+            self.gives_back_where_no_tile_lies(engine);
+        }
+    }
+
+    /// The page of folded tiles that holds the fewest granules, and each
+    /// tile lying on it ([`Pool::lying_on`]) — where the runs the other
+    /// such pages have free hold them all, given as a settle gives them
+    /// ([`run_taken`]); none where they do not.
+    fn folded_page_to_empty(&self) -> Option<(usize, Vec<(TileAt, TileAt)>)> {
+        let arenas: Vec<(usize, &Arena)> = self
+            .pages
+            .iter()
+            .enumerate()
+            .filter_map(|(page, book)| match book {
+                Some(Page::Folded(arena)) if !arena.is_empty() => Some((page, arena)),
+                Some(Page::Folded(_) | Page::Tiles(_)) | None => None,
+            })
+            .collect();
+        let &(page, fewest) = arenas.iter().min_by_key(|(_, arena)| arena.held_bytes())?;
+        let lying = self.lying_on(page);
+        let mut free: Vec<Vec<(u32, u32)>> =
+            arenas.iter().filter(|&&(other, _)| other != page).map(|(_, arena)| arena.free.clone()).collect();
+        let holds = lying.iter().all(|&(_, place)| {
+            let takes = Takes::lying_at(place, fewest);
+            free.iter_mut().any(|runs| run_taken(runs, takes).is_some())
+        });
+        (holds && lying.len() == fewest.held.len()).then_some((page, lying))
+    }
+
+    /// Each held tile that lies on page `page`: its name, and its place
+    /// there.
+    fn lying_on(&self, page: usize) -> Vec<(TileAt, TileAt)> {
+        let mut lying = Vec::new();
+        for (named, book) in self.pages.iter().enumerate() {
+            let Some(slots) = book.as_ref().and_then(Page::slots) else {
+                continue;
+            };
+            for (slot, &word) in slots.lying.iter().enumerate() {
+                let place = TileAt::of_word(word).filter(|place| usize::from(place.page) == page);
+                if let Some(place) = place.filter(|_| slots.holds[slot] > 0) {
+                    lying.push((TileAt { page: named as u16, slot: slot as u16 }, place));
+                }
+            }
+        }
+        lying
+    }
+
+    /// Moves each tile `lying` names off page `page` — one of folded
+    /// tiles — to the first other such page with a run that holds it
+    /// ([`Pool::folded_room`]), its slot's book saying it lies there
+    /// ([`Pool::lies_at`]), and hands the engine's thread the copies of
+    /// their bytes.
+    fn empties_the_folded_page(&mut self, engine: &Engine, page: usize, lying: &[(TileAt, TileAt)]) {
+        let mut moves = Vec::new();
+        for &(named, from) in lying {
+            let (first, takes, stamp) = match &self.pages[page] {
+                Some(Page::Folded(arena)) => {
+                    let first = lies_from(from);
+                    (first, Takes::lying_at(from, arena), arena.stamps[first as usize])
+                }
+                Some(Page::Tiles(_)) | None => unreachable!("a page of folded tiles"),
+            };
+            let to = self.folded_room(takes, stamp, Some(page)).expect("a run counted to hold it");
+            if let Some(Page::Folded(arena)) = &mut self.pages[page] {
+                arena.let_go(first);
+            }
+            self.lies_at(named, to.word());
+            moves.push((from, to, takes.granules()));
+        }
+        let handed = Sent((engine.clone(), self.buffers.clone(), moves));
+        engine.posted(move || {
+            let (engine, pages, moves) = handed.taken();
+            let mut encoder = engine
+                .device()
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            let at = |place: TileAt| u64::from(lies_from(place)) * GRANULE_BYTES;
+            for (from, to, granules) in moves {
+                let (off, into) = (&pages[usize::from(from.page)], &pages[usize::from(to.page)]);
+                encoder.copy_buffer_to_buffer(off, at(from), into, at(to), u64::from(granules) * GRANULE_BYTES);
+            }
+            engine.queue.submit([encoder.finish()]);
+            Some(())
+        });
+    }
+
     /// The tiles a fold is next handed — held, lying as they are, and
     /// handed to none as they are ([`Slots::to_fold`]), on a page that is
     /// not the pool's room ([`Pool::room_page`]) —, a page's before
@@ -661,7 +777,9 @@ impl Pool {
     /// that page is the room from here and the tiles of the one that
     /// was are next ([`Pool::rooms_on_the_page_ahead`]); and with none
     /// to fold, what the last settle could not give back goes: a page
-    /// whose last tile lying on it was let go since. What a rest asks
+    /// whose last tile lying on it was let go since, and one of folded
+    /// tiles whose tiles the others' gaps hold
+    /// ([`Pool::gathers_the_folded_pages`]). What a rest asks
     /// of a pool, the cels' (`gpu_engine_pool_fold`) and the pictures'
     /// (`Pictures::folds_at_rest`) alike.
     ///
@@ -680,6 +798,7 @@ impl Pool {
         }
         if tiles.is_empty() {
             self.gives_back_where_no_tile_lies(engine);
+            self.gathers_the_folded_pages(engine);
         }
         // SAFETY: the function's contract is that one's.
         unsafe { self.folds_unwaited(engine, fold, &tiles, told) }
@@ -728,7 +847,7 @@ impl Pool {
                     continue;
                 };
                 let takes = Takes::of(folded.granules(index));
-                let Some(to) = self.folded_room(takes, stamp) else {
+                let Some(to) = self.folded_room(takes, stamp, None) else {
                     self.next_again(at);
                     left = true;
                     continue;
@@ -794,12 +913,14 @@ impl Pool {
     }
 
     /// A place for a tile of `stamp` that takes `takes`, on the first page
-    /// of folded tiles with a run that holds it; none where no page made
-    /// has one. A page just made has: it is a tile's bytes at least.
-    fn folded_room(&mut self, takes: Takes, stamp: u64) -> Option<TileAt> {
+    /// of folded tiles with a run that holds it — but page `off`, the one
+    /// a tile moves off ([`Pool::gathers_the_folded_pages`]) —; none where
+    /// no page made has one. A page just made has: it is a tile's bytes at
+    /// least.
+    fn folded_room(&mut self, takes: Takes, stamp: u64, off: Option<usize>) -> Option<TileAt> {
         let mut arenas = self.pages.iter_mut().enumerate().filter_map(|(page, book)| match book {
-            Some(Page::Folded(arena)) => Some((page, arena)),
-            Some(Page::Tiles(_)) | None => None,
+            Some(Page::Folded(arena)) if Some(page) != off => Some((page, arena)),
+            Some(Page::Folded(_) | Page::Tiles(_)) | None => None,
         });
         arenas.find_map(|(page, arena)| {
             let first = arena.taken(takes, stamp)?;
