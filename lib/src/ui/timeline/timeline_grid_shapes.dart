@@ -7,6 +7,7 @@ import 'package:gpu_engine/gpu_engine.dart' show gpuGridDrawnOnCpu;
 
 import '../../core/sync_image_upload.dart';
 import '../../native/lost_screen.dart' show ScreenStandsSeen;
+import 'timeline_grid_screen.dart' show TimelineGridScreenSlot;
 import 'timeline_grid_tile_ops.dart';
 
 /// The device pixels a grid op stream is written in: [devicePixelRatio] to
@@ -62,19 +63,43 @@ void paintTimelineGridShapes(
     return;
   }
   final ops = writer.build();
-  debugGridShapesWritten?.add((ops: ops, pixels: pixels));
-  // With its clear rim ([_rim]) round it.
-  _drawn.lay(
-    canvas,
-    _Asked(left, top, width, height, ops),
-    onto: Rect.fromLTWH(
-      origin.dx + (left - _rim) / dpr,
-      origin.dy + (top - _rim) / dpr,
-      (width + 2 * _rim) / dpr,
-      (height + 2 * _rim) / dpr,
-    ),
+  // From the device pixel the screen would lay its first on, where a row
+  // under a slot paints ([_onTheScreensPixel]); with its clear rim ([_rim])
+  // round it.
+  final at = switch (TimelineGridScreenSlot.deviceOf(canvas, origin)) {
+    final standing? => origin + _onTheScreensPixel(standing) / dpr,
+    null => origin,
+  };
+  final onto = Rect.fromLTWH(
+    at.dx + (left - _rim) / dpr,
+    at.dy + (top - _rim) / dpr,
+    (width + 2 * _rim) / dpr,
+    (height + 2 * _rim) / dpr,
   );
+  debugGridShapesWritten?.add((ops: ops, pixels: pixels, onto: onto));
+  _drawn.lay(canvas, _Asked(left, top, width, height, ops), onto: onto);
 }
+
+/// How far a stream's first pixel, standing at device [standing] in the
+/// view, is from the one the screen would lay it on: the pixel ⌈x − ½⌉
+/// along each axis — of those whose centres a tile holds, the first, and
+/// the one each pixel of it samples (lay.wgsl, `covered` and R1's nearest).
+///
+/// 🚨SO A STAND-IN IS ITS TILE AT EVERY FRACTION OF A PIXEL (card
+/// a-fast-vertical-timeline-scroll-paints-row-pictures-a-notch-behind-their-
+/// labels, 검증 t13 at 0.9: once rimmed, a stand-in still parted from its
+/// tile by up to 15/255 at a slanted edge and a corner, the flat paper
+/// alike). Laid where a fraction of a pixel puts it, the compositor picks
+/// each pixel's in floating point and the screen in fixed point, and where
+/// a pixel's centre falls on, or by a hair beside, a line between two of
+/// the stream's, they pick each its neighbour: the same on a flat paper,
+/// a step on an edge. Laid on whole pixels, each pixel is one of the
+/// stream's, the one the screen takes. The rim stays: a row's layer moves
+/// with a scroll it is not painted again for, by any fraction.
+Offset _onTheScreensPixel(Offset standing) => Offset(
+  (standing.dx - 0.5).ceilToDouble() - standing.dx,
+  (standing.dy - 0.5).ceilToDouble() - standing.dy,
+);
 
 /// The clear device pixels a picture of [paintTimelineGridShapes] is laid
 /// with round what its box reaches.
@@ -93,11 +118,13 @@ void paintTimelineGridShapes(
 /// pixel its edge cuts is of the rim — clear, so mixing it changes nothing.
 const _rim = 1;
 
-/// Each stream [paintTimelineGridShapes] drew and the pixels it was written
-/// in, in order, while a test holds a list here: what a painter asked the
-/// raster for.
+/// Each stream [paintTimelineGridShapes] drew, the pixels it was written
+/// in, and where on the canvas its picture was laid, rim and all — in
+/// order, while a test holds a list here: what a painter asked the raster
+/// for.
 @visibleForTesting
-List<({Int32List ops, TimelineGridPixels pixels})>? debugGridShapesWritten;
+List<({Int32List ops, TimelineGridPixels pixels, Rect onto})>?
+debugGridShapesWritten;
 
 final _drawn = _CpuPictures();
 

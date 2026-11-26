@@ -20,6 +20,8 @@ import 'package:anicel/src/ui/timeline/timeline_frame_geometry.dart';
 import 'package:anicel/src/ui/timeline/timeline_frame_span_layout.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_metrics.dart'
     show timelineLayerRowHeight;
+import 'package:anicel/src/ui/timeline/timeline_grid_screen.dart'
+    show TimelineGridScreenSlot;
 import 'package:anicel/src/ui/timeline/timeline_grid_shapes.dart'
     show paintTimelineGridShapes, timelineGridPixelsFrom;
 import 'package:anicel/src/ui/timeline/timeline_grid_tile_ops.dart';
@@ -360,6 +362,66 @@ void main() {
         );
       }
     }
+  });
+
+  testWidgets('shapes a row under a slot draws are laid from the device '
+      'pixel the screen would lay their first on — ⌈x − ½⌉ — one of theirs '
+      'to one of the view\'s', (tester) async {
+    tester.view
+      ..physicalSize = const Size(300, 200)
+      ..devicePixelRatio = 1.5;
+    addTearDown(tester.view.reset);
+    // The stream counted from a fifth of a logical pixel along its row, the
+    // row 10.3 and 3 in: its first pixel at the view's device 15.75 and 4.5
+    // — a fraction along, and a centre on the line down.
+    const origin = Offset(0.2, 0);
+    const box = Rect.fromLTWH(2, 3, 6, 5);
+    final written = listenToGridShapes().streams;
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Stack(
+          children: [
+            Positioned(
+              left: 10.3,
+              top: 3,
+              width: 40,
+              height: 20,
+              child: TimelineGridScreenSlot(
+                child: CustomPaint(
+                  painter: _Shapes(
+                    (canvas) => paintTimelineGridShapes(
+                      canvas,
+                      box: box,
+                      pixels: (origin: origin, devicePixelRatio: 1.5),
+                      write: (writer) => writer.fillRect(
+                        3,
+                        4,
+                        9,
+                        8,
+                        timelineGridPackRgba(const Color(0xffff0000)),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final onto = written.single.onto;
+    // In the view's device pixels: the row's corner, 15.45 and 4.5, on.
+    final laid = (onto.topLeft + const Offset(10.3, 3)) * 1.5;
+    // Its first pixel, the box's ⌊(2 − 0.2) × 1.5⌋ = 2 and ⌊3 × 1.5⌋ = 4
+    // along, less the rim — from 16 and 4, not 15.75 and 4.5.
+    expect(laid.dx, moreOrLessEquals(16 + 2 - 1));
+    expect(laid.dy, moreOrLessEquals(4 + 4 - 1));
+    // One of its pixels to one of the view's: the box's 2 to ⌈11.7⌉ and 4
+    // to 12, and the rim.
+    expect(onto.width * 1.5, moreOrLessEquals(10 + 2));
+    expect(onto.height * 1.5, moreOrLessEquals(8 + 2));
   });
 
   test('a picture the raster keeps is laid again only for the stream it was '
@@ -737,3 +799,16 @@ void main() {
 }
 
 Canvas _canvas() => Canvas(ui.PictureRecorder());
+
+/// A painter that draws by [_paint].
+class _Shapes extends CustomPainter {
+  _Shapes(this._paint);
+
+  final void Function(Canvas canvas) _paint;
+
+  @override
+  void paint(Canvas canvas, Size size) => _paint(canvas);
+
+  @override
+  bool shouldRepaint(_Shapes oldDelegate) => false;
+}
