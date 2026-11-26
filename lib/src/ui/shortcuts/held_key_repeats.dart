@@ -1,0 +1,141 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+import '../../native/os_key_repeat.dart';
+import '../../services/flutter_test_run.dart';
+import '../../services/input/modifier_keys.dart';
+
+/// 🚨A KEY HELD REPEATS BY THE APP'S OWN CLOCK, ON EVERY DEVICE — what a
+/// shortcut held down does again and again until it is let go
+/// (`EditorShortcutManager`).
+///
+/// 🔬WHY NOT THE OS'S REPEATS (card a-held-flip-key-steps-once-on-the-ipad,
+/// H100 「플립 단축키 꾹 눌러도 플립 계속 진행안되고 한번이동하고 끝」,
+/// 2026-11-27): an iPad's engine sends a key's press and its release and
+/// nothing between (`FlutterEmbedderKeyResponder.mm` — a second press of a
+/// key held is dropped), while Windows', macOS', Linux' and Android's send
+/// the OS's repeats. Read from those, a key held walked on four and stepped
+/// once on the fifth. So the OS's repeats of a key this holds are taken as
+/// said and answered by nothing, and these are the repeats on every device
+/// alike (절대명령 2).
+///
+/// 🗣️a-held-flip-key-steps-once-on-the-ipad-Q1 = app-os-pace (유저
+/// 2026-11-27, 「반복은 2번으로. 그게 근본적인 좋은 구조로 보여서.」): at the
+/// pace the OS's keyboard settings set ([OsKeyRepeat]), read as each key is
+/// held; where the OS says none — an iPad's, which no app may read —
+/// [unsaid].
+final class HeldKeyRepeats {
+  HeldKeyRepeats._();
+
+  /// The pace where the OS says none: Windows' own defaults, half a second
+  /// before the first repeat and thirty a second from then on.
+  static const KeyRepeatPace unsaid = (
+    repeats: true,
+    delay: Duration(milliseconds: 500),
+    interval: Duration(microseconds: 33333),
+  );
+
+  /// Stands in for what the OS says of its pace, in a test — where the OS
+  /// is the machine's that runs it, and says nothing ([unsaid]) unless set.
+  @visibleForTesting
+  static Future<KeyRepeatPace?> Function()? debugOsPace;
+
+  static Future<KeyRepeatPace?> _osPace() =>
+      debugOsPace?.call() ??
+      (underFlutterTest ? Future.value() : OsKeyRepeat.read());
+
+  static _Held? _held;
+
+  /// Whether [event] is one of these repeats, not the OS's.
+  static bool isOurs(KeyEvent event) =>
+      event is KeyRepeatEvent && identical(event, _held?.repeat);
+
+  /// Whether [event] is the OS's repeat of the key held here — said by these
+  /// already.
+  static bool isTheOsRepeatOfTheKeyHeld(KeyEvent event) =>
+      event is KeyRepeatEvent &&
+      !isOurs(event) &&
+      event.physicalKey == _held?.down.physicalKey;
+
+  /// [down] pressed a shortcut: it is held from now, and [act] is handed
+  /// its repeats until it is let go — or until one of them presses nothing
+  /// ([act] answers false). A key pressed after it is held in its place, as
+  /// a keyboard repeats the last key pressed.
+  ///
+  /// ⚠️The delay is counted from the OS's answer: a channel's few
+  /// milliseconds on Android and the Mac.
+  static void hold(KeyDownEvent down, bool Function(KeyRepeatEvent) act) {
+    letGo();
+    final held = _Held(down, act);
+    _held = held;
+    unawaited(
+      _osPace().then((said) {
+        final pace = said ?? unsaid;
+        if (!identical(_held, held)) {
+          return;
+        }
+        if (!pace.repeats) {
+          letGo();
+          return;
+        }
+        held.timer = Timer(pace.delay, () {
+          held.timer = Timer.periodic(pace.interval, (_) => _repeat(held));
+          _repeat(held);
+        });
+      }),
+    );
+  }
+
+  /// [event] — any key's — reached the shortcuts: a key pressed is held in
+  /// the place of the one held ([hold] says whether it is), and the one
+  /// held let go stops repeating.
+  static void heard(KeyEvent event) {
+    if (event is KeyDownEvent ||
+        (event is KeyUpEvent && event.physicalKey == _held?.down.physicalKey)) {
+      letGo();
+    }
+  }
+
+  /// No key is held any more.
+  static void letGo() {
+    _held?.timer?.cancel();
+    _held = null;
+  }
+
+  static void _repeat(_Held held) {
+    if (!identical(_held, held)) {
+      return;
+    }
+    // A release the shortcuts never heard — taken by a gate, or lost with
+    // the window — still lets it go.
+    final key = held.down.physicalKey;
+    if (!ModifierKeys.keyboard.physicalKeysPressed.contains(key)) {
+      letGo();
+      return;
+    }
+    final repeat = KeyRepeatEvent(
+      physicalKey: key,
+      logicalKey: ModifierKeys.keyboard.lookUpLayout(key) ??
+          held.down.logicalKey,
+      character: held.down.character,
+      timeStamp: held.down.timeStamp + held.since.elapsed,
+      deviceType: held.down.deviceType,
+    );
+    held.repeat = repeat;
+    if (!held.act(repeat) && identical(_held, held)) {
+      letGo();
+    }
+  }
+}
+
+final class _Held {
+  _Held(this.down, this.act);
+
+  final KeyDownEvent down;
+  final bool Function(KeyRepeatEvent) act;
+  final Stopwatch since = Stopwatch()..start();
+  Timer? timer;
+  KeyRepeatEvent? repeat;
+}

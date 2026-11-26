@@ -58,11 +58,14 @@ void main() {
         // device_battery.dart kernel32, for the same reason (I-103-Q1),
         // windows_key_state.dart user32 again, for the held keys (I-61), and
         // device_description.dart the OS's own (advapi32, libc, the process
-        // for sysctl), for what the feedback forms are told (I-139).
+        // for sysctl), for what the feedback forms are told (I-139), and
+        // os_key_repeat.dart user32 and GNOME's gio, for the pace a key held
+        // repeats at (a-held-flip-key-steps-once-on-the-ipad-Q1).
         if (name == 'windows_screen_reader.dart' ||
             name == 'device_battery.dart' ||
             name == 'windows_key_state.dart' ||
-            name == 'device_description.dart') {
+            name == 'device_description.dart' ||
+            name == 'os_key_repeat.dart') {
           continue;
         }
         final source = file.readAsStringSync();

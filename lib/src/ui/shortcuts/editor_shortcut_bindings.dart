@@ -7,6 +7,7 @@ import '../debug/key_trace.dart';
 import 'brush_actions.dart';
 import 'editor_action_registry.dart';
 import 'focused_text_field.dart';
+import 'held_key_repeats.dart';
 import 'lone_modifiers.dart';
 import 'panel_actions.dart';
 import 'sheet_arrow.dart';
@@ -950,10 +951,10 @@ class EditorShortcutManager extends ShortcutManager {
   /// key runs one: a button, a menu.
   static KeyEvent? _actingFor;
 
-  /// Whether the action running now runs for a key held — the OS's repeat
-  /// of it, not a press. 🗣️the-standing-canvas-composes-a-frame-twice-
-  /// before-its-picture-Q4 = 1: a step pressed is lined up, a step repeated
-  /// is not (`StandsWithItsPicture.inTurn`).
+  /// Whether the action running now runs for a key held — a repeat of it
+  /// ([HeldKeyRepeats]), not a press. 🗣️the-standing-canvas-composes-a-
+  /// frame-twice-before-its-picture-Q4 = 1: a step pressed is lined up, a
+  /// step repeated is not (`StandsWithItsPicture.inTurn`).
   static bool get actsForARepeat => _actingFor is KeyRepeatEvent;
 
   @override
@@ -968,6 +969,31 @@ class EditorShortcutManager extends ShortcutManager {
       KeyTrace.answered(event, 'held');
       return held;
     }
+    // A key held repeats by the app's clock, on every device alike: the
+    // OS's repeats of it — none on an iPad — are said already.
+    if (HeldKeyRepeats.isTheOsRepeatOfTheKeyHeld(event)) {
+      KeyTrace.answered(event, 'repeated by the app (handled)');
+      return KeyEventResult.handled;
+    }
+    if (event is KeyRepeatEvent && !HeldKeyRepeats.isOurs(event)) {
+      KeyTrace.answered(event, 'an OS repeat of no key held (ignored)');
+      return KeyEventResult.ignored;
+    }
+    HeldKeyRepeats.heard(event);
+    final result = _run(context, event);
+    if (event is KeyDownEvent && result == KeyEventResult.handled) {
+      HeldKeyRepeats.hold(
+        event,
+        (repeat) =>
+            context.mounted &&
+            handleKeypress(context, repeat) == KeyEventResult.handled,
+      );
+    }
+    return result;
+  }
+
+  /// Runs the shortcut [event] presses, if any, and tells the inspector.
+  KeyEventResult _run(BuildContext context, KeyEvent event) {
     final before = _actingFor;
     _actingFor = event;
     final KeyEventResult result;

@@ -19,6 +19,7 @@ import android.system.Os
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import com.myoun.gpu_engine.PenPoints
 import io.flutter.FlutterInjector
@@ -259,8 +260,31 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+        // a-held-flip-key-steps-once-on-the-ipad-Q1 (user 2026-11-27,
+        // app-os-pace): the pace the app repeats a key held at - Android's
+        // own (lib/src/native/os_key_repeat.dart).
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "anicel/key_repeat",
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "read" -> result.success(keyRepeatPace())
+                else -> result.notImplemented()
+            }
+        }
         wearPictureCursors(flutterEngine)
         OsInput.wire(flutterEngine)
+    }
+
+    // The pace as OsKeyRepeat.paceOf reads it, in milliseconds: how long a
+    // key is held before its first repeat, and between its repeats.
+    //
+    // UNVERIFIED-ON-DEVICE: authored on the Windows workstation.
+    private fun keyRepeatPace(): Map<String, Any> {
+        return mapOf(
+            "delay" to ViewConfiguration.getKeyRepeatTimeout(),
+            "interval" to ViewConfiguration.getKeyRepeatDelay(),
+        )
     }
 
     // The battery as DeviceBattery.readingOf reads it - "percent", and

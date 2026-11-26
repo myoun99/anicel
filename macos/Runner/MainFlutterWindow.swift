@@ -1176,6 +1176,21 @@ class MainFlutterWindow: NSWindow {
       }
     }
 
+    // a-held-flip-key-steps-once-on-the-ipad-Q1 (user 2026-11-27,
+    // app-os-pace): the pace the app repeats a key held at — the Mac's own
+    // keyboard settings (lib/src/native/os_key_repeat.dart).
+    let keyRepeatChannel = FlutterMethodChannel(
+      name: "anicel/key_repeat",
+      binaryMessenger: flutterViewController.engine.binaryMessenger)
+    keyRepeatChannel.setMethodCallHandler { call, result in
+      switch call.method {
+      case "read":
+        result(MainFlutterWindow.keyRepeatPace())
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+
     // I-106: the stages Dart runs — [face files, name] — and the first
     // frame, which this embedder has no hook for
     // (lib/src/native/launch_splash.dart says why).
@@ -1214,6 +1229,17 @@ class MainFlutterWindow: NSWindow {
   /// already full) — or nil on a Mac that has none.
   ///
   /// UNVERIFIED-ON-DEVICE: authored on the Windows workstation.
+  /// The pace as `OsKeyRepeat.paceOf` reads it, in milliseconds: how long
+  /// a key is held before its first repeat, and between its repeats.
+  ///
+  /// UNVERIFIED-ON-DEVICE: authored on the Windows workstation.
+  static func keyRepeatPace() -> [String: Any] {
+    return [
+      "delay": NSEvent.keyRepeatDelay * 1000,
+      "interval": NSEvent.keyRepeatInterval * 1000,
+    ]
+  }
+
   static func batteryReading() -> [String: Any]? {
     let snapshot = IOPSCopyPowerSourcesInfo().takeRetainedValue()
     let sources = IOPSCopyPowerSourcesList(snapshot).takeRetainedValue() as Array
