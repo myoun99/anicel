@@ -199,6 +199,8 @@ final class _GridScreen {
           slot.markNeedsPaint();
         }
       }
+      // And one the new frame up lacks, laid elsewhere than the one before.
+      _askRowsTheFrameUpLacks();
     },
   );
 
@@ -229,15 +231,9 @@ final class _GridScreen {
 
   /// A scroll around the grid moved what the view shows of its box [along]
   /// [axis], since the frame last laid out: the box asks again the rows the
-  /// frame up will not hold ([_RenderGridScreen._askRowsTheFrameUpLacks]).
-  /// ⛔Not while a frame is laid out or painted (there it may not).
+  /// frame up will not hold ([_askRowsTheFrameUpLacks]).
   void scrolled(Axis axis, double along) {
-    final (box, up) = (_box, _up);
-    if (box == null ||
-        up == null ||
-        !shows ||
-        SchedulerBinding.instance.schedulerPhase ==
-            SchedulerPhase.persistentCallbacks) {
+    if (!_mayAskRows) {
       return;
     }
     if (_scrolledBy == Offset.zero) {
@@ -247,8 +243,37 @@ final class _GridScreen {
       );
     }
     _scrolledBy += offsetAlong(axis, along: along, across: 0);
-    box._askRowsTheFrameUpLacks(up, _scrolledBy);
+    _askRowsTheFrameUpLacks();
   }
+
+  /// 🚨ASKED AS EITHER SIDE OF THE QUESTION MOVES — what the view will show
+  /// (a scroll, [scrolled]) and the frame up (a frame the GPU finished goes
+  /// up, [EngineScreenTexture]'s putUp): the box asks again each row that
+  /// lays and that the frame up will not hold
+  /// ([_RenderGridScreen._askRowsTheFrameUpLacks]).
+  ///
+  /// 🗣️Card a-fast-vertical-timeline-scroll-paints-row-pictures-a-notch-
+  /// behind-their-labels ⓐ again (검증 2026-11-27 00:04, at 1.5): the first
+  /// step back up after steps down, and the row it brought in at the top
+  /// stood cut for a frame where the frame up began. ↩️Asked at the scroll
+  /// alone: the frame up then, laid higher before the steps down, held the
+  /// row; the one laid at the last step down went up between the step and
+  /// its frame, and the row, held by the one before, was asked by none.
+  void _askRowsTheFrameUpLacks() {
+    if (_mayAskRows) {
+      _box!._askRowsTheFrameUpLacks(_up!, _scrolledBy);
+    }
+  }
+
+  /// Whether the rows may be asked again ([_askRowsTheFrameUpLacks]): a box
+  /// shows the screen with a frame up — ⛔and not while a frame is laid out
+  /// or painted (there it may not).
+  bool get _mayAskRows =>
+      _box != null &&
+      _up != null &&
+      shows &&
+      SchedulerBinding.instance.schedulerPhase !=
+          SchedulerPhase.persistentCallbacks;
 
   /// How far the scrolls around the grid have moved what the view shows of
   /// its box since the frame last laid out ([scrolled]).
@@ -439,7 +464,9 @@ class _RenderGridScreen extends RenderBox {
   Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
 
   /// 🚨A ROW THE FRAME UP HOLDS NOT DRAWS ITSELF IN THE FRAME A SCROLL BRINGS
-  /// IT IN ([_GridScreen.scrolled]): told the scroll as it moves, before the
+  /// IT IN ([_GridScreen.scrolled]), or a frame up laid elsewhere goes up
+  /// before ([_GridScreen._askRowsTheFrameUpLacks]): told the scroll as it
+  /// moves, before the
   /// frame is laid out, the box asks again each row that lays and that what
   /// the view will show of it — what it shows now, [scrolledBy] on — reaches
   /// past where the frame up was laid. Painted in that frame, the row asks

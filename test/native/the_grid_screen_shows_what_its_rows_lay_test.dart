@@ -556,6 +556,69 @@ void main() {
     await tester.pump();
     expect(row.answers.last, isTrue, reason: 'the frame up holds it now');
   });
+
+  testWidgets('🚨a row a scroll back brings in, held by the frame up as the '
+      'scroll came, draws itself in that frame once a frame laid further on '
+      'goes up before it (card a-fast-vertical-timeline-scroll-paints-row-'
+      'pictures-a-notch-behind-their-labels ⓐ again) — in a scroll of '
+      '${slivers ? 'slivers' : 'one child'}', (tester) async {
+    // 검증 11-27 00:04, at 1.5: the first step back up after steps down, and
+    // the row it brought in at the top stood cut for a frame where the frame
+    // up began. The frame up as the step came — laid higher, before the
+    // steps down — held it; the one laid at the last step down went up
+    // between the step and its frame, and holds it not.
+    aSmallView(tester);
+    var holding = false;
+    final gates = <Completer<GpuWaited?>>[];
+    debugOpenEngineScreen = (_, width, height) async {
+      surface = shownSurfaceOf(width, height);
+      surfaces.add(surface);
+      return ScreenTexture.debugOnSurface(
+        surface,
+        done: () {
+          if (!holding) {
+            return Future.value();
+          }
+          gates.add(Completer<GpuWaited?>());
+          return gates.last.future;
+        },
+      );
+    };
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    // 30 down a viewport 100 tall: in the view, and on the frame up.
+    final row = _Row(() => tile);
+    await tester.pumpWidget(
+      aGrid(
+        row,
+        scroll: scroll,
+        axis: Axis.vertical,
+        top: 30,
+        slivers: slivers,
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(row.answers.last, isTrue, reason: '⛔premise: on the frame up');
+    holding = true;
+
+    // A step down past what the frame up has room for: laid again lower,
+    // the GPU still at it.
+    scroll.jumpTo(150);
+    await tester.pump();
+    expect(gates, hasLength(1), reason: '⛔premise: laid again, on the GPU');
+    final paints = row.paints;
+
+    // Back up, the frame up as the step comes laid higher: the row is on it.
+    // The GPU finishes the one laid lower before the step's frame.
+    scroll.jumpTo(0);
+    gates.first.complete();
+    await tester.pump();
+    final up = tester.layers.whereType<TextureLayer>().single.rect;
+    expect(up.top, greaterThan(40), reason: '⛔premise: up, laid lower');
+    expect(row.paints, paints + 1, reason: 'asked again in that frame');
+    expect(row.answers.last, isFalse, reason: 'the frame up has it not');
+  });
   }
 
   for (final axis in Axis.values) {
