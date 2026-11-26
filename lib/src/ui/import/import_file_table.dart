@@ -200,8 +200,8 @@ typedef ImportRowLabel = ({LayerMark mark, bool asked});
 /// 래스터라이즈를 한 번에 · 불리언 칸은 레이어 비지블처럼 끌어서 일괄로 ·
 /// 고르기는 레이어 패널의 선택 로직을 그대로(선 줄 하나만 미리보기)」. So a
 /// row is picked as a rail row is, by the rail's own code: a press STANDS
-/// on it ([standing] — the preview's) and empties the selection when it
-/// lands outside it, a press let go empties it, a drag off the controls
+/// on it ([standing] — the preview's), a press let go empties the
+/// selection, a drag off the controls
 /// sweeps one ([LayerRowDragTarget.selectOnly] over [picked]), and a
 /// cell's press acts on the rows the press acts on ([rowsActedOnWithin]).
 /// The switch and the on/off cells act on the press and paint the rows a
@@ -471,16 +471,6 @@ class _ImportFileTableState extends State<ImportFileTable> {
         },
         onSelectEnd: () => widget.picked.end(),
       );
-
-  /// A press on [path]'s row: it stands there, and a press OUTSIDE the
-  /// selection lets it go — `Standing.standOnRow`'s T10 rule, for this
-  /// list's rows.
-  void _stand(String path) {
-    if (!widget.picked.rows.value.contains(path)) {
-      widget.picked.clear();
-    }
-    widget.onStand(path);
-  }
 
   /// Every row selected (H91 ①: 「모두 선택」).
   void _pickAll() => widget.picked.rows.value = _paths;
@@ -818,9 +808,12 @@ class _ImportFileTableState extends State<ImportFileTable> {
       fireOn: PressFire.down,
       child: InstantTapRegion(
         pressSeeksFor: AppInput.timelineCellPressSeeks,
+        // ⛔Not `Standing.standOnRow`'s clear on a press outside the
+        // selection: here it had nothing left to do — the let-go below
+        // empties it, and a drag from outside starts a fresh one.
         onTap: (_) {
           if (widget.enabled) {
-            _stand(row.path);
+            widget.onStand(row.path);
           }
         },
         onSettledTap: (_) {
