@@ -376,6 +376,32 @@ void main() {
     expect(stoodOn(), 1);
   });
 
+  testWidgets('a picture IN/OUT leave out is named in the ink of what is off, '
+      'where the head stays — the export preview\'s law', (tester) async {
+    final files = await writeFolder(tester);
+    await open(tester, [files['A1']!]);
+    await settleLoadedPages(tester);
+    bool off() => tester
+        .widget<BrushCanvasPanel>(find.byType(BrushCanvasPanel))
+        .documentAbsent;
+    expect(off(), isFalse, reason: '⛔전제: the whole run comes in');
+
+    await keepImportSpan(tester, 2, 3);
+    await tester.pump();
+
+    expect(plate(tester), 'A1.png', reason: 'IN/OUT walk no head');
+    expect(off(), isTrue, reason: 'A1 does not come in');
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('transport-step-forward')),
+    );
+    expect(
+      await settleAsync(tester, () => plate(tester) == 'A2.png'),
+      isTrue,
+    );
+    expect(off(), isFalse, reason: 'A2 comes in');
+  });
+
   testWidgets('a row that only registers is no run: the preview shows its '
       'own file', (tester) async {
     final files = await writeFolder(tester);

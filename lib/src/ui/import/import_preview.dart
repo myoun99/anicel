@@ -344,9 +344,19 @@ class _ImportPreviewState extends State<ImportPreview>
     final run = _loadedRun;
     // A run's plate names the picture stood on (the mockup: 「A2.png ·
     // 2 / 3」); anything else's, its file.
-    final path = run != null && shown != null
-        ? run[_page.clamp(0, run.length - 1)]
-        : _loadedPath;
+    final stood = _page.clamp(0, run == null ? 0 : run.length - 1);
+    final path = run != null && shown != null ? run[stood] : _loadedPath;
+    // A picture of the run IN/OUT leave out is no picture that comes in: the
+    // head stays on it, and the plate names it in the ink of what is off —
+    // the export preview's law for a still its run does not write, on the
+    // same panel (F-289 mock, bda949282). ⛔The head is not walked into the
+    // span: no preview moves it when IN/OUT do.
+    final kept = _kept(frameCount);
+    final absent =
+        run != null &&
+        shown != null &&
+        widget.rangeEditable &&
+        (stood < kept.first || stood > kept.last);
     final sound = _sound != null;
     return DocumentPreviewPanel(
       keyPrefix: 'import-preview',
@@ -369,6 +379,7 @@ class _ImportPreviewState extends State<ImportPreview>
       documentName: path == null
           ? null
           : widget.session.repository.requireProject().shownNameOfMedia(path),
+      documentAbsent: absent,
       face: switch (_sound) {
         final peaks? => (viewport) => _soundFace(viewport, peaks, frameCount),
         null => null,
