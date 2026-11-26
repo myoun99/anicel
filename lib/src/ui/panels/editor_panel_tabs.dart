@@ -1007,7 +1007,11 @@ class _PanelTabButton extends StatelessWidget {
     // The selected tab's fill is a ground of its own, over the sheet, and
     // its hover lights in place on it ([LiveSheet.overAGroundOfItsOwn] —
     // its band still on the sheet) — the foot of the panel, and the one tab
-    // a hover still costs an image. ↩️An InkWell
+    // a hover still costs an image (🗣️관제 2026-11-24 19:2x, card an-ink-
+    // well-repaints-its-material-for-a-hover-it-lays-no-ink-for: 「선택된
+    // 위쪽 탭은 그대로」 — the weighing of an outlined face's, which 유저
+    // answered 「그대로」 the same day: a-hover-in-a-capsule-or-a-dock-takes-
+    // the-regions-image-again-Q1, `iconButtonLayerOf`). ↩️An InkWell
     // under a press claim, which repainted the strip's picture for every
     // tab's hover. Manual trigger: hover tooltips still work, but no
     // long-press recognizer competes with drag lifts.

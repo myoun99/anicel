@@ -432,6 +432,15 @@ Color? inkWellOverlay({Color? focus, Color? hover}) =>
 /// ↩️It said so by standing on [AppColors.surface] alone until Q12: the
 /// ground is read now ([FaceGround]) — and where it is no one colour, the
 /// edge is a stroke, as it was.
+///
+/// 🗣️a-hover-in-a-capsule-or-a-dock-takes-the-regions-image-again-Q1 (유저
+/// 2026-11-24, 「그대로」): so an outlined face's hover is its own
+/// picture's — its inside, filled at rest, hides a sheet laid under it —
+/// and a pointer going onto or off one takes its still region's image
+/// again, once: a brush group's tab, the blend mode plate, a group icon's
+/// cell, a setting's source, a pill strip's pill (`SharedFace`). ⛔Not
+/// laid over it, tinting its words, nor its edge stroked again: the
+/// answer's two others.
 ShapeDecoration iconButtonLayerOf(
   ShapeBorder shape,
   Color? overlay, {
