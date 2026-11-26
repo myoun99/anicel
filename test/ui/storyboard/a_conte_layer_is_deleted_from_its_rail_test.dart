@@ -6,10 +6,11 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/storyboard_tab_host.dart';
 
 import '../../helpers/app_shortcuts.dart';
 import '../../helpers/home_page_probes.dart';
-import '../../helpers/screens_left_of_the_engine.dart';
+import '../../helpers/until_the_panel_pictures_land.dart';
 
 /// 🗣️H76 (card no-conte-layer-shows-the-add-button): 「콘티에서 콘티
 /// 레이어를 지우면 콘티 행의 + 버튼이 아니라 빈 공간이 된다」 — the way
@@ -17,8 +18,6 @@ import '../../helpers/screens_left_of_the_engine.dart';
 /// selects its row (a press stands on it, in both rails), Delete asks, and
 /// what the window confirms takes the cut's conte layer.
 void main() {
-  itsTestsLeaveScreensOfTheEngine({ScreensLeft.ofAShot});
-
   EditorSessionManager sessionOf(WidgetTester tester) =>
       tester.widget<EditorWorkspace>(find.byType(EditorWorkspace)).session;
 
@@ -82,6 +81,12 @@ void main() {
       kinds(session),
       isNot(contains(LayerKind.storyboard)),
       reason: 'the conte layer went with its row',
+    );
+    await untilThePanelPicturesLand(
+      tester,
+      tester
+          .widget<StoryboardTabHost>(find.byType(StoryboardTabHost))
+          .thumbnails!,
     );
   });
 }
