@@ -787,27 +787,16 @@ typedef CelPixelWalk = ({List<TileCoord> tiles, SelectionClip? clip});
   int threshold = 0,
 }) {
   final pass = _passOf(surface, channel, value, restore, selector, threshold);
-  final ledger = EngineTileLedger.instance;
   return _overwrite(
     pass,
     surface,
     walk,
     ways: (
       done: (overwritten) => overwritten,
-      onTheEngine: (walked, mask) => _landed(
-        surface,
-        ledger.held(
-          (hold) => _ran(
-            hold,
-            ledger.pool,
-            walked,
-            mask,
-            pass,
-            by: EngineCelPixels.pass.run,
-          ),
-        ),
-        pass,
-      ),
+      onTheEngine: (walked, clip) {
+        final record = CelPassLandsAgain._(walked, pass, clip);
+        return _landed(surface, record._run(), pass, record);
+      },
     ),
   );
 }
@@ -840,20 +829,24 @@ overwriteCelPixelsOnceTold({
     walk,
     ways: (
       done: Future.value,
-      onTheEngine: (walked, mask) async => _landed(
-        surface,
-        await ledger.heldTill(
-          (hold) => _ran(
-            hold,
-            ledger.pool,
-            walked,
-            mask,
-            pass,
-            by: EngineCelPixels.pass.ran,
+      onTheEngine: (walked, clip) async {
+        final mask = clip?.maskOnEngine();
+        return _landed(
+          surface,
+          await ledger.heldTill(
+            (hold) => _ran(
+              hold,
+              ledger.pool,
+              walked,
+              mask,
+              pass,
+              by: EngineCelPixels.pass.ran,
+            ),
           ),
-        ),
-        pass,
-      ),
+          pass,
+          CelPassLandsAgain._(walked, pass, clip),
+        );
+      },
     ),
   );
 }
@@ -863,11 +856,11 @@ overwriteCelPixelsOnceTold({
 typedef _Overwritten = ({BitmapSurface surface, CelPixelRestore? restore});
 
 /// The two ways [_overwrite] ends — [done] with a pass it made itself, or
-/// [onTheEngine] over the tiles walked and the mask they lie under — each
-/// answering as its caller does: at once, or once told.
+/// [onTheEngine] over the tiles walked and the selection whose mask they
+/// lie under — each answering as its caller does: at once, or once told.
 typedef _Ways<P> = ({
   P Function(_Overwritten overwritten) done,
-  P Function(List<_Walked> walked, GpuMask? mask) onTheEngine,
+  P Function(List<_Walked> walked, SelectionClip? clip) onTheEngine,
 });
 
 /// [pass] over [surface] wherever [walk] reaches — in Dart off the engine,
@@ -888,7 +881,7 @@ P _overwrite<P>(
   if (walked.isEmpty) {
     return ways.done((surface: surface, restore: null));
   }
-  return ways.onTheEngine(walked, walk.clip?.maskOnEngine());
+  return ways.onTheEngine(walked, walk.clip);
 }
 
 /// The pass [overwriteCelPixels] states, its asserts said.
@@ -989,30 +982,20 @@ List<_Walked> _walkedOf(BitmapSurface surface, CelPixelWalk walk) => [
 /// them a run at a time, so the compression is never written twice (the
 /// card's fork ②, from when the kernel was C's: the kernel speaks the
 /// bytes, Dart compresses). [passed] is what the kernel left of [surface]'s
-/// tiles; freed here.
+/// tiles, landed as [record] lands it and kept made again by it; freed
+/// here.
 ({BitmapSurface surface, CelPixelRestore? restore}) _landed(
   BitmapSurface surface,
   GpuCelPassed passed,
   _Pass pass,
+  CelPassLandsAgain record,
 ) {
-  final ledger = EngineTileLedger.instance;
   try {
     _keepWhatTheyHeld(passed.runs, pass);
-    // Nothing under a tile is asked: a pass's landing compares with nothing
-    // (`Passed::land` has why).
-    final asks = <TileAsk>[
-      for (final (:column, :row) in passed.tiles)
-        (column: column, row: row, under: null),
-    ];
-    final landed = ledger.land(
-      asks,
-      by: (pool, cel, asked) =>
-          passed.land(pool, cel, asks.length - asked.length, asked),
-      ofTheHand: true,
-    );
     final rebuilt = <TileCoord, BitmapTile>{
-      for (final (at, (change: _, :tile)) in landed.indexed)
-        TileCoord(x: asks[at].column, y: asks[at].row): ?tile,
+      for (final (:coord, landed: (change: _, :tile))
+          in record._land(passed, kept: true))
+        coord: ?tile,
     };
     return (
       surface: surface.withRebuiltTiles(rebuilt),
@@ -1020,6 +1003,103 @@ List<_Walked> _walkedOf(BitmapSurface surface, CelPixelWalk walk) => [
     );
   } finally {
     passed.free();
+  }
+}
+
+/// A pass's landing — [_pass] over [_walked], under [_clip]'s mask where
+/// there is one — and that very pass made again ([LandsAgain]) on the
+/// engine the app stands on once the one it was made on is gone: a colour
+/// verb's, its undo's.
+///
+/// 🗣️유저 2026-11-21 (cel-originals-are-held-twice-in-ram-and-on-the-gpu-Q4):
+/// 「Q2 대로 끝까지 — 기록이 있는 타일은 RAM 사본을 안 만든다」 · 「최대한
+/// 사본안만드는게 중요」. It runs the WHOLE walk again, whichever of its
+/// tiles were lost: an undo's recipe is addressed by the pixels that take
+/// part along the walk, in its order ([_TileRewrite]) — a walk of fewer
+/// tiles would read another tile's values. ⚖️What it keeps alive beside:
+/// the tiles it walked as they were — those it changed, which the ledger
+/// keeps as long as the tiles it landed on (`_Slot.under`,
+/// engine_tile_ledger.dart), and the rest, the cel's still till it is
+/// drawn on — and the value or the recipe, a few bytes or the undo's own.
+/// ↩️Till 2026-11-26 a rest copied each tile it landed, and one lost
+/// before then read as nothing: it was landed on no tile.
+final class CelPassLandsAgain implements LandsAgain {
+  CelPassLandsAgain._(this._walked, _Pass pass, this._clip)
+    : _pass = (
+        channel: pass.channel,
+        tileSize: pass.tileSize,
+        value: pass.value,
+        restore: pass.restore,
+        selector: pass.selector,
+        threshold: pass.threshold,
+        // Made again, it tells no recipe: its first run did.
+        builder: null,
+      );
+
+  final List<_Walked> _walked;
+  final _Pass _pass;
+  final SelectionClip? _clip;
+
+  /// The pass on the engine the app has, waited for: what the kernel left
+  /// of the walk, for [_land] to land.
+  GpuCelPassed _run() {
+    final ledger = EngineTileLedger.instance;
+    return ledger.held(
+      (hold) => _ran(
+        hold,
+        ledger.pool,
+        _walked,
+        _clip?.maskOnEngine(),
+        _pass,
+        by: EngineCelPixels.pass.run,
+      ),
+    );
+  }
+
+  /// [passed]'s tiles landed, each over the tile it was walked from — this
+  /// kept with each tile it makes where [kept] — with where each lies.
+  List<({TileCoord coord, LandedTile landed})> _land(
+    GpuCelPassed passed, {
+    required bool kept,
+  }) {
+    final walked = {for (final one in _walked) one.coord: one.tile};
+    final coords = [
+      for (final (:column, :row) in passed.tiles) TileCoord(x: column, y: row),
+    ];
+    final asks = <TileAsk>[
+      for (final coord in coords)
+        (column: coord.x, row: coord.y, under: walked[coord]),
+    ];
+    final ledger = EngineTileLedger.instance;
+    final landed = ledger.land(
+      asks,
+      by: (pool, cel, asked) =>
+          passed.land(pool, cel, asks.length - asked.length, asked),
+      ofTheHand: true,
+      again: kept ? this : null,
+    );
+    return [
+      for (final (at, coord) in coords.indexed)
+        (coord: coord, landed: landed[at]),
+    ];
+  }
+
+  @override
+  List<LandedTile> again(List<TileAsk> asks) {
+    final passed = _run();
+    try {
+      final landed = {
+        for (final (:coord, :landed) in _land(passed, kept: false))
+          coord: landed,
+      };
+      return [
+        for (final (:column, :row, under: _) in asks)
+          landed[TileCoord(x: column, y: row)] ??
+              (change: GpuChange.same, tile: null),
+      ];
+    } finally {
+      passed.free();
+    }
   }
 }
 
