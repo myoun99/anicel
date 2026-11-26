@@ -239,6 +239,11 @@ for i in 1 2 3; do
   ran "$D" bare "00000000000000f$i" $((100 - i)) ""
 done
 for i in 4 5; do built "$D" tests "00000000000000b$i" $((100 - i)); done
+# Seven of a library and three that run after them: the two that go are
+# none of the eight the library keeps.
+for i in 1 2 3 4 5 6 7; do built "$D" mix "000000000000ee0$i" $((200 - i)); done
+for i in 8 9; do ran "$D" mix "000000000000ee0$i" $((200 - i)) .exe; done
+ran "$D" mix 000000000000ee10 190 .exe
 (cd "$LANE" && FAKE_SECONDS=0 FAKE_BUILD="debug/deps/many-00000000000000a9.d \
   debug/deps/libmany-00000000000000a9.rlib" bash tool/cargo_turn.sh test) \
   2>"$TMP/floor.err"
@@ -268,6 +273,10 @@ check "one of no extension as well" \
     && [ -e "$D/bare-00000000000000f3" ]; echo $?)"
 check "and its library's builds stay" \
   "$([ "$(ls "$D" | grep -c '00000000000000b[45]')" -eq 6 ]; echo $?)"
+check "and the ones taken out leave the library its eight" \
+  "$([ "$(ls "$D" | grep -c '^\(lib\)\?mix-000000000000ee0[1-7]')" -eq 21 ] \
+    && [ -z "$(ls "$D" | grep '000000000000ee0[89]')" ] \
+    && [ -e "$D/mix-000000000000ee10.exe" ]; echo $?)"
 check "the floor says what it took, and the size before and after" \
   "$(awk '/the floor took [0-9]+ build/ { if ($9 - $12 >= 10) ok = 1 }
     END { exit !ok }' "$TMP/floor.err"; echo $?)"
