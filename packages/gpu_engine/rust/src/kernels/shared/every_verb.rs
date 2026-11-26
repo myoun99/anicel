@@ -119,7 +119,7 @@ const ON_THEIR_CALLERS: [(&str, &str); 21] = [
 /// hand on the device — each named, under why: its body was read for it
 /// (2026-11-14), and a verb that comes after is read for it before it is
 /// written here.
-const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 14] = [
+const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 15] = [
     (
         "throws the composite's own switch (`Composite::window`), an atomic of its own: the \
          screen throws it on the UI's thread at each show, where a frame is built",
@@ -274,6 +274,13 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 14] = [
          nothing waits for the engine's thread — and no device is asked. The paint that asks for \
          a tile's word bakes it (a-grid-row-paints-its-cells-on-a-canvas-beside-its-tiles-Q3)",
         &["gpu_engine_word_whole", "gpu_engine_word_raster", "gpu_engine_letters_cover"],
+    ),
+    (
+        "draws a grid op stream on the CPU into its caller's bytes, where it is called \
+         (`grid::drawn_on_cpu`, the pass's bytes by `grid/cpu.rs`): no device is asked — a frame \
+         draws a stand-in and a grip in its paint (card a-fast-vertical-timeline-scroll-paints-\
+         row-pictures-a-notch-behind-their-labels Q3)",
+        &["gpu_engine_grid_cpu_draw"],
     ),
 ];
 
