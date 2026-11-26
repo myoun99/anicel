@@ -29,7 +29,7 @@ use super::source_scan::{Verb, hands_out_bytes, verbs};
 /// The verbs handed the engine that stay on their caller's thread, each
 /// with why: none takes the device in hand, and none hands the engine's
 /// thread anything it waits for.
-const ON_THEIR_CALLERS: [(&str, &str); 21] = [
+const ON_THEIR_CALLERS: [(&str, &str); 22] = [
     ("gpu_engine_adapter_name", "the adapter's own word of itself: no device is asked"),
     (
         "gpu_engine_video_memory",
@@ -87,6 +87,12 @@ const ON_THEIR_CALLERS: [(&str, &str); 21] = [
         "the engine's own ledger of its submits, under a lock of its own (`Submits`): no device \
          is asked, and it is read after the device went, when the engine's thread may answer \
          nothing",
+    ),
+    (
+        "gpu_engine_pictures_variant",
+        "throws the pictures' own switch (`Pictures::made_under`), an atomic of its own: no \
+         device is asked, and the screen throws it on the UI's thread at each show, where a \
+         frame is built",
     ),
     (
         "gpu_engine_timed",
