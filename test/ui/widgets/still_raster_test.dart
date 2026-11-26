@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/onion_skin_settings.dart';
+import 'package:anicel/src/native/lost_screen.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/tools_panel.dart';
 import 'package:anicel/src/ui/debug/measurement_mode.dart';
@@ -975,6 +976,29 @@ void main() {
       capturePixelAt(tester, tinted, probe),
       isNot(capturePixelAt(tester, untinted, probe)),
     );
+  });
+
+  // 검증 2026-11-26 09:17 (the-screen-stands-again-but-the-apps-own-
+  // pictures-do-not): an image of the old context draws empty, and the
+  // panels stood bare till something in them moved.
+  testWidgets('the screen standing again in a context made anew takes the '
+      'image again, nothing in the region moved', (tester) async {
+    addTearDown(LostScreen.debugForget);
+    await _pump(tester, _box());
+    await _untilImage(tester);
+    final region = _region(tester);
+    final taken = region.debugCaptureCount;
+
+    LostScreen.debugStandAgain((
+      reason: 0x300E,
+      seenAt: DateTime(2026, 11, 26, 9, 15),
+      by: ScreenGoneBy.engine,
+    ));
+    await tester.pump();
+    expect(region.debugDrawnFromImage, isFalse, reason: 'the old one went');
+    await _untilImage(tester);
+    expect(region.debugDrawnFromImage, isTrue);
+    expect(region.debugCaptureCount, taken + 1, reason: 'taken anew');
   });
 
   testWidgets('a still region asks where it sits cheaply, and fully only '

@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import '../debug/measurement_mode.dart';
 import '../effective_device_pixel_ratio.dart';
 import '../look_only_frames.dart' show aClockLooksInThisFrame;
+import '../../native/lost_screen.dart';
 import 'raster_grid_fit.dart';
 import 'static_raster.dart';
 
@@ -331,12 +332,18 @@ class RenderStillRaster extends RenderProxyBox {
     StaticRaster.ensureFrameClock();
     StillRaster.census.add(this);
     MeasurementMode.showRepaints.addListener(_restart);
+    // 🚨THE SCREEN STOOD AGAIN IN A CONTEXT MADE ANEW (board
+    // the-screen-stands-again-but-the-apps-own-pictures-do-not, 검증
+    // 2026-11-26 09:17): an image baked in the old one draws empty — the
+    // panels stood as their bare plates till something in them moved.
+    LostScreen.stoodAgain.addListener(_restart);
   }
 
   @override
   void detach() {
     StillRaster.census.remove(this);
     MeasurementMode.showRepaints.removeListener(_restart);
+    LostScreen.stoodAgain.removeListener(_restart);
     _layer?._drop();
     super.detach();
   }
@@ -346,6 +353,7 @@ class RenderStillRaster extends RenderProxyBox {
     _clipLayer.layer = null;
     StillRaster.census.remove(this);
     MeasurementMode.showRepaints.removeListener(_restart);
+    LostScreen.stoodAgain.removeListener(_restart);
     super.dispose();
   }
 

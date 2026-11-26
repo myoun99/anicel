@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/native/lost_screen.dart';
 import 'package:anicel/src/ui/widgets/static_raster.dart';
 
 /// Counts its own paints. The whole point of [StaticRaster] is that this
@@ -165,6 +166,40 @@ void main() {
       1,
       reason: 'ten ancestor repaints, and the panel was baked once',
     );
+  });
+
+  testWidgets('the screen standing again in a context made anew bakes '
+      'again, nothing in the child moved', (tester) async {
+    addTearDown(LostScreen.debugForget);
+    final counter = <int>[0];
+    await tester.pumpWidget(
+      _host(
+        StaticRaster(
+          debugLabel: 'test',
+          child: CustomPaint(painter: _CountingPainter(counter: counter)),
+        ),
+      ),
+    );
+    final raster = tester.renderObject<RenderStaticRaster>(
+      find.byType(StaticRaster),
+    );
+    final baked = raster.captureCount;
+    expect(baked, greaterThan(0), reason: 'nothing baked proves nothing');
+
+    LostScreen.debugStandAgain((
+      reason: 0x300E,
+      seenAt: DateTime(2026, 11, 26, 9, 15),
+      by: ScreenGoneBy.engine,
+    ));
+    await tester.pump();
+
+    expect(
+      raster.captureCount,
+      baked + 1,
+      reason: 'the old image was made in the context that went, and draws '
+          'empty in the new one',
+    );
+    expect(counter[0], 2, reason: 'the child painted into the new bake');
   });
 
   testWidgets('the child re-bakes when it genuinely changes', (tester) async {
