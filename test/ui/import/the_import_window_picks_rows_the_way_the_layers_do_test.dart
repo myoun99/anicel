@@ -41,8 +41,8 @@ void main() {
       List<List<String>> modePicks,
     })
   >
-  pumpTable(WidgetTester tester) async {
-    final picked = RowSpanSelection<String>(ValueNotifier(const []));
+  pumpTable(WidgetTester tester, {List<String> selected = const []}) async {
+    final picked = RowSpanSelection<String>(ValueNotifier(selected));
     addTearDown(picked.rows.dispose);
     final stood = <String>[];
     final bake = {for (final file in files) pathOf(file): false};
@@ -268,6 +268,58 @@ void main() {
       [for (final file in files) table.bake[pathOf(file)]],
       everyElement(isFalse),
     );
+  });
+
+  testWidgets('🚨the room around a choice cell\'s button is the ROW\'s — a '
+      'drag from it sweeps rows, as a rail row is grabbed anywhere but a '
+      'button (H1)', (tester) async {
+    final table = await pumpTable(tester);
+    Offset besideTheChip(String file) {
+      final chip = tester.getRect(
+        find.byKey(ValueKey<String>('import-cell-mode-${pathOf(file)}')),
+      );
+      return Offset(chip.left - 2, chip.center.dy);
+    }
+
+    final start = besideTheChip('a.png');
+    final end = besideTheChip('c.png');
+    final mouse = await tester.startGesture(
+      start,
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    for (var step = 1; step <= 6; step += 1) {
+      await mouse.moveTo(Offset.lerp(start, end, step / 6)!);
+      await tester.pump();
+    }
+    await mouse.up();
+    await tester.pump();
+
+    expect(table.picked.rows.value, [
+      pathOf('a.png'),
+      pathOf('b.png'),
+      pathOf('c.png'),
+    ]);
+  });
+
+  testWidgets('🚨a selected row that has left the list is no row a press '
+      'acts on — what disappears never keeps the selection', (tester) async {
+    final table = await pumpTable(
+      tester,
+      selected: [pathOf('a.png'), pathOf('gone.png'), pathOf('b.png')],
+    );
+
+    final mouse = await tester.startGesture(
+      tester.getCenter(bakeOf('a.png')),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    await mouse.up();
+    await tester.pump();
+
+    expect(table.bake[pathOf('a.png')], isTrue);
+    expect(table.bake[pathOf('b.png')], isTrue);
+    expect(table.bake.containsKey(pathOf('gone.png')), isFalse);
   });
 
   testWidgets('「모두 선택」 selects every row', (tester) async {

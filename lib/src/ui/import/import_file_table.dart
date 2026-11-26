@@ -456,14 +456,27 @@ class _ImportFileTableState extends State<ImportFileTable> {
   /// The rows' paths, in the order they are drawn — what a sweep spans.
   List<String> get _paths => [for (final row in widget.rows) row.path];
 
+  /// The selection as the list draws it: its rows that are still here.
+  /// 🚨What disappears never keeps the selection (the rail's law) — said
+  /// HERE, where the selection is read, so a row that leaves the list by
+  /// any road (a landed import, a folder's rows) is no row a press acts
+  /// on. ↩️The window took landed settings rows out of the selection by
+  /// hand (dd9842e66), one road of several.
+  List<String> get _selected {
+    final drawn = _paths.toSet();
+    return [
+      for (final path in widget.picked.rows.value)
+        if (drawn.contains(path)) path,
+    ];
+  }
+
   /// The select drag's hooks: a row is in the selection by its path, and a
   /// sweep starts there ([RowSpanSelection]). Read at the event, so one set
   /// serves every build.
   late final TimelineRowDragHooks _sweepHooks =
       TimelineRowDragHooks.selectOnly(
         isInRowSelection: (subject) =>
-            subject is FileRowSubject &&
-            widget.picked.rows.value.contains(subject.path),
+            subject is FileRowSubject && _selected.contains(subject.path),
         onSelectBegin: (subject) {
           if (subject is FileRowSubject) {
             widget.picked.begin(subject.path);
@@ -475,9 +488,13 @@ class _ImportFileTableState extends State<ImportFileTable> {
   /// Every row selected (H91 ①: 「모두 선택」).
   void _pickAll() => widget.picked.rows.value = _paths;
 
+  /// [_selected] read once a build, for every row the build lays.
+  List<String> _selectedAsBuilt = const [];
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    _selectedAsBuilt = _selected;
     final metrics = _ImportTableMetrics.of(
       context,
       rows: widget.rows,
@@ -624,9 +641,9 @@ class _ImportFileTableState extends State<ImportFileTable> {
   /// only the rows stood beside the scrollbar lane.
   ///
   /// [toggle] and [cell] are handed the width the line keeps for them and
-  /// stand as that box themselves: a row's controls stand as the rail's
-  /// slots ([layerRailSlot]), so a press on one is the control's and a
-  /// press beside them sweeps rows (H91).
+  /// stand as that box themselves: a row's switch stands as the rail's
+  /// slot ([layerRailSlot]), and a press anywhere but a button sweeps rows
+  /// (H91).
   Widget _tableLine(
     _ImportTableMetrics metrics, {
     required Widget Function(double width) toggle,
@@ -730,7 +747,7 @@ class _ImportFileTableState extends State<ImportFileTable> {
     TextStyle? ink(TextStyle? style) =>
         style == null ? null : layerRowNameStyleFor(style, shown: on);
     final dim = ink(_dimStyle(theme));
-    final selected = widget.picked.rows.value;
+    final selected = _selectedAsBuilt;
     final isSelected = selected.contains(row.path);
     final standing = widget.standing == row.path;
     final targets = rowsActedOnWithin(selected, row.path);
@@ -1128,12 +1145,14 @@ class _OptionCell extends StatelessWidget {
     // ([TextMeasure] does not carry the OS's bold-text setting, which a
     // `Text` merges in).
     //
-    // The cell stands as a rail slot ([layerRailSlot]): a press on it is
-    // its control's, never the start of a sweep of rows (H91).
-    return layerRailSlot(
-      Axis.horizontal,
-      width,
-      Padding(
+    // ⛔Not marked a rail slot ([layerRailSlot]): its button holds its own
+    // press against a sweep of rows ([ControlPressClaim]), and the room
+    // around the button is no button — 「버튼 요소가 아닌 부분만」 (H1) is
+    // where a row is grabbed. A rail's buttons fill their slots; a cell's
+    // chip does not.
+    return SizedBox(
+      width: width,
+      child: Padding(
         padding: EdgeInsets.symmetric(
           horizontal: column.keepsRoomFor == null
               ? 0

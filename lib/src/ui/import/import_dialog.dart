@@ -1016,19 +1016,6 @@ class _ImportDialogState extends State<ImportDialog> {
   /// The selection moved: its rows and the cells they speak for redraw.
   void _pickedChanged() => setState(() {});
 
-  /// [gone] rows out of the selection: what leaves the list leaves the
-  /// selection — the rail's own law (「what disappears never keeps the
-  /// selection」).
-  void _unpick(Set<String> gone) {
-    final kept = [
-      for (final row in _picked.rows.value)
-        if (!gone.contains(row)) row,
-    ];
-    if (kept.length != _picked.rows.value.length) {
-      _picked.rows.value = kept;
-    }
-  }
-
   /// [paths] and [picked] taken in — what the window opens on, and what the
   /// door brings it after ([_takenFromTheDoor]), by the one law.
   void _takeIn(List<String> paths, List<FolderGrant> picked) {
@@ -1377,7 +1364,6 @@ class _ImportDialogState extends State<ImportDialog> {
       };
       _files.removeWhere(landed.contains);
       final settingsDone = tally.done.where(_settingsRows.holds).toList();
-      _unpick({...landed, ...settingsDone});
       _settingsRows.landed(settingsDone);
       _status = tally.warnings.isEmpty
           ? _Sentence(AppText.strings.imStatusNothing)
