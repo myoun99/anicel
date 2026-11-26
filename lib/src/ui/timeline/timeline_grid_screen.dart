@@ -12,6 +12,7 @@ import '../../native/screen_texture.dart';
 import '../engine_screen_texture.dart';
 import '../layout/device_grid.dart';
 import '../widgets/still_raster.dart';
+import 'axis_turn.dart' show offsetAlong;
 import 'timeline_grid_tile_picture.dart';
 import '../listenable_rebind.dart';
 
@@ -245,9 +246,7 @@ final class _GridScreen {
         (_) => _scrolledBy = Offset.zero,
       );
     }
-    _scrolledBy += axis == Axis.horizontal
-        ? Offset(along, 0)
-        : Offset(0, along);
+    _scrolledBy += offsetAlong(axis, along: along, across: 0);
     box._askRowsTheFrameUpLacks(up, _scrolledBy);
   }
 
