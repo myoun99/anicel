@@ -129,6 +129,20 @@ void main() {
     );
   }
 
+  testWidgets('🚨it takes the device\'s IME as it is: the keyboard is told '
+      'suggestions are on, so Android does not make it a password field '
+      '(H102)', (tester) async {
+    tester.testTextInput.log.clear();
+    await pumpField(tester, said([run('a')]));
+
+    final told = tester.testTextInput.log.lastWhere(
+      (call) => call.method == 'TextInput.setClient',
+    );
+    final configuration =
+        (told.arguments as List<Object?>)[1]! as Map<Object?, Object?>;
+    expect(configuration['enableSuggestions'], isTrue);
+  });
+
   testWidgets('🚨its lines are the canvas\'s: each as tall as its own '
       'letters — no strut holds a line of small letters up', (tester) async {
     // A large line over a small one. A stock field's strut is the height
