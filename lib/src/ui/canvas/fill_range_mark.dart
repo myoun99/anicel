@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
 
+import '../../native/lost_screen.dart';
 import '../../services/canvas_flood_fill.dart'
     show FillRangeCover, FloodFillRegion;
 import 'display_resample.dart';
@@ -94,18 +95,34 @@ final class FillRangeMark {
 /// cells, as the alpha checkerboard's (`paintAlphaCheckerboard`), so the
 /// mark lies on the row's grid at every zoom and in the frame's one
 /// picture. Nearest, for the same reason as that one's.
-final Paint _checkerPaint = Paint()
-  ..shader = ui.ImageShader(
-    _checkerTile(),
-    TileMode.repeated,
-    TileMode.repeated,
-    Float64List(16)
-      ..[0] = 1
-      ..[5] = 1
-      ..[10] = 1
-      ..[15] = 1,
-    filterQuality: FilterQuality.none,
-  );
+///
+/// 🚨MADE AGAIN EACH TIME THE SCREEN STANDS AGAIN IN A CONTEXT MADE ANEW
+/// (board the-screen-stands-again-but-the-apps-own-pictures-do-not, 검증
+/// 2026-11-26): its tile was drawn in the context that went, and draws
+/// empty in the new one — as the alpha checkerboard's.
+Paint get _checkerPaint {
+  final stood = LostScreen.stoodAgain.value;
+  if (_checker case final made? when _checkerMadeAfter == stood) {
+    return made;
+  }
+  _checker?.shader?.dispose();
+  _checkerMadeAfter = stood;
+  return _checker = Paint()
+    ..shader = ui.ImageShader(
+      _checkerTile(),
+      TileMode.repeated,
+      TileMode.repeated,
+      Float64List(16)
+        ..[0] = 1
+        ..[5] = 1
+        ..[10] = 1
+        ..[15] = 1,
+      filterQuality: FilterQuality.none,
+    );
+}
+
+Paint? _checker;
+ScreenStoodAgain? _checkerMadeAfter;
 
 /// One period of the mark: two by two cells of eight, white where row +
 /// column is even and black where it is odd, each at half opacity — 「밑 색이
