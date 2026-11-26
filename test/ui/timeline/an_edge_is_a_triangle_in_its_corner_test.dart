@@ -324,6 +324,45 @@ void main() {
     expect(written.single.ops[2], timelineGridQ8(box.top * ratio));
   });
 
+  test('a picture the raster keeps is laid again only for the stream it was '
+      'drawn of — the same grip on the same pixels in another colour is '
+      'drawn anew', () async {
+    const ratio = 1.5;
+    const box = Rect.fromLTWH(10.3, 4.2, 8, 13);
+    Future<Uint8List> painted(Color color) async {
+      final recorder = ui.PictureRecorder();
+      paintBlockEdgeGrip(
+        Canvas(recorder)..scale(ratio),
+        (
+          box: box,
+          edge: TimelineBlockEdge.end,
+          paperCorner: 6.0,
+          color: color,
+        ),
+        axis: Axis.horizontal,
+        pixels: timelineGridPixelsFrom(box, ratio),
+      );
+      final image = recorder.endRecording().toImageSync(30, 30);
+      final bytes = await image.toByteData();
+      image.dispose();
+      return bytes!.buffer.asUint8List();
+    }
+
+    const rest = Color(0xffc02020);
+    final atRest = await painted(rest);
+    expect(atRest.any((byte) => byte != 0), isTrue, reason: '⛔premise');
+    // A hover inks the grip it rests on: its stream is another colour on
+    // the very pixels the one at rest was drawn on.
+    final hovered = await painted(const Color(0xff2020c0));
+    expect(
+      hovered,
+      isNot(atRest),
+      reason: 'a grip that changed its colour is laid in it — not as the '
+          'picture kept of its pixels',
+    );
+    expect(await painted(rest), atRest, reason: 'and back at rest, as it was');
+  });
+
   test('the dense rows answer a press in the box and ONLY in the box — the '
       'rest of the edge cell stays the cell\'s (유저 답 (가))', () {
     const cell = 24.0;
