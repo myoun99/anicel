@@ -13,6 +13,7 @@ import '../../models/brush_stamp_image.dart';
 import '../../models/canvas_point.dart';
 import '../../models/dirty_region.dart';
 import '../../models/tile_coord.dart';
+import '../../native/lost_screen.dart' show ScreenStandsSeen;
 import '../../services/canvas_selection.dart';
 import '../../services/resample/resample_kernel.dart';
 import '../../services/stamp_carry.dart';
@@ -448,9 +449,23 @@ final class FloatResampleShown {
   /// [tiles]' picture through the door every tile takes ([pictureOf]),
   /// made the first time a canvas that draws pictures asks: a host with no
   /// composite behind it.
-  ui.Image get picture => _picture ??= pictureOf(
-    StraightRgbaRows(dab.stamp!.rgba, landing.width, landing.height),
-  );
+  ///
+  /// 🚨THE SCREEN STOOD AGAIN IN A CONTEXT MADE ANEW (board
+  /// the-screen-stands-again-but-the-apps-own-pictures-do-not, 검증
+  /// 2026-11-26): one made before draws empty after,
+  /// and is made again.
+  ui.Image get picture {
+    if (_picture case final made? when _stands.stoodSince) {
+      DeferredImageDisposer.instance.retire(made);
+      _picture = null;
+    }
+    return _picture ??= pictureOf(
+      StraightRgbaRows(dab.stamp!.rgba, landing.width, landing.height),
+    );
+  }
+
+  /// What this has seen of the screen standing again.
+  final _stands = ScreenStandsSeen();
 
   /// Test seam: whether [picture] has been made.
   @visibleForTesting

@@ -7,6 +7,7 @@ import '../../../core/sync_image_upload.dart';
 import '../../../models/bitmap_tile.dart';
 import '../../../models/dirty_region.dart';
 import '../../../models/tile_coord.dart';
+import '../../../native/lost_screen.dart' show ScreenStandsSeen;
 import '../../../services/bitmap_surface_geometry.dart' show tilesOfRegion;
 import '../deferred_image_disposal.dart';
 import '../display_resample.dart' show drawImageRectOnThePixelGrid;
@@ -137,14 +138,15 @@ class CelTextLanding implements LandingPreview {
   /// The picture of [straight] — rgba of [region], a row its width —
   /// through the door every tile takes ([pictureOf]), so its bytes are the
   /// bytes the landed tiles are pictured to; and those bytes as tiles.
+  ///
+  /// Made only for a canvas that asks, as one [CelTextLanding.standing] is:
+  /// [straight] is kept, so a picture made before the screen stood again is
+  /// made again ([picture]).
   factory CelTextLanding.of(DirtyRegion region, Uint8List straight) =>
-      CelTextLanding(
-        picture: pictureOf(
-          StraightRgbaRows(straight, region.width, region.height),
-        ),
-        tiles: tilesOfRegion(region, straight),
-        left: region.left,
-        top: region.top,
+      CelTextLanding.standing(
+        region,
+        tilesOfRegion(region, straight),
+        () => straight,
       );
 
   final int _width;
@@ -152,9 +154,26 @@ class CelTextLanding implements LandingPreview {
   final Uint8List Function()? _straight;
   Image? _picture;
 
-  Image get picture => _picture ??= pictureOf(
-    StraightRgbaRows(_straight!(), _width, _height),
-  );
+  ///
+  /// 🚨THE SCREEN STOOD AGAIN IN A CONTEXT MADE ANEW (board
+  /// the-screen-stands-again-but-the-apps-own-pictures-do-not, 검증
+  /// 2026-11-26): one made before draws empty after,
+  /// and is made again from the bytes it was made of. ⚖️One handed in
+  /// whole ([CelTextLanding.new]) has no bytes to be made again from, and
+  /// stands — a test's.
+  Image get picture {
+    if ((_picture, _straight) case (final made?, _?)
+        when _stands.stoodSince) {
+      DeferredImageDisposer.instance.retire(made);
+      _picture = null;
+    }
+    return _picture ??= pictureOf(
+      StraightRgbaRows(_straight!(), _width, _height),
+    );
+  }
+
+  /// What this has seen of the screen standing again.
+  final _stands = ScreenStandsSeen();
 
   /// [picture]'s bytes as tiles, where they stand: what the engine lays
   /// ([heldTiles]).

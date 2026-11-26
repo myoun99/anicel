@@ -14,6 +14,7 @@ import '../../models/dirty_region.dart';
 import '../../models/tile_coord.dart';
 import '../../native/app_gpu_engine.dart' show drawnByTheEngineAlone;
 import '../../native/engine_tile_ledger.dart';
+import '../../native/lost_screen.dart' show ScreenStandsSeen;
 import '../../services/brush_live_stroke_rasterizer.dart'
     show
         ActiveStrokePixelSource,
@@ -315,6 +316,7 @@ class ActiveStrokeOverlayModel extends ChangeNotifier {
   /// source gives up what it holds: a pen-up's promotion takes the tiles
   /// out of it.
   void pictureOwed() {
+    _letGoOfTheOldScreens();
     final source = _owedFrom;
     if (source == null) {
       return;
@@ -649,6 +651,7 @@ class ActiveStrokeOverlayModel extends ChangeNotifier {
     required int revision,
     required BitmapTile landing,
   }) {
+    _letGoOfTheOldScreens();
     if (_shown[coord]?.revision != revision) {
       return null;
     }
@@ -677,6 +680,36 @@ class ActiveStrokeOverlayModel extends ChangeNotifier {
     _clearTiles();
     dropStaged();
     super.dispose();
+  }
+
+  /// What this has seen of the screen standing again.
+  final _stands = ScreenStandsSeen();
+
+  /// 🚨THE SCREEN STOOD AGAIN IN A CONTEXT MADE ANEW (board
+  /// the-screen-stands-again-but-the-apps-own-pictures-do-not, 검증
+  /// 2026-11-26): every picture shown was made in the
+  /// context that went and draws empty in the new one — each is let go, and
+  /// pictured again from its tile when next read ([_imageAt]); pen-up then
+  /// hands the cel the new one. ⚖️A picture with no tile — the stroke-only
+  /// road, a host's or a test's (the app pre-blends every stroke, R27 #4) —
+  /// keeps no bytes to be pictured again from, and stands.
+  void _letGoOfTheOldScreens() {
+    if (!_stands.stoodSince) {
+      return;
+    }
+    for (final coord in _shown.keys.toList()) {
+      final shown = _shown[coord]!;
+      final image = shown.image;
+      if (image != null && shown.tile != null) {
+        DeferredImageDisposer.instance.retire(image);
+        _shown[coord] = (
+          image: null,
+          tile: shown.tile,
+          landed: shown.landed,
+          revision: shown.revision,
+        );
+      }
+    }
   }
 
   void _clearTiles() {
