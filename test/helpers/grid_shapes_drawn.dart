@@ -43,16 +43,30 @@ final class GridShapesDrawn {
   List<DrawnGridShape> get grips => _of(TimelineGridTileOp.grip);
 
   /// The rounded boxes filled ([TimelineGridTileOp.rrectFill]) — a block's
-  /// paper, and the lines drawn on it.
+  /// paper, and the lines drawn on it — an in-between mark aside ([marks]).
   List<DrawnGridShape> get fills => _of(TimelineGridTileOp.rrectFill);
 
-  /// The rings ([TimelineGridTileOp.rrectRing]).
+  /// The rings ([TimelineGridTileOp.rrectRing]), an in-between mark aside.
   List<DrawnGridShape> get rings => _of(TimelineGridTileOp.rrectRing);
+
+  /// The in-between marks: a box filled or ringed as round as it is narrow
+  /// (`InbetweenMarkOps.inbetweenMark`), to a q8 step — a letter of its block (F-297),
+  /// set aside where a spy holds a row's boxes to its substrate, as the
+  /// canvas spies set a stadium aside (`isInbetweenMarkShape`).
+  List<DrawnGridShape> get marks => [
+    for (final shape in shapes)
+      if (_isMark(shape)) shape,
+  ];
 
   List<DrawnGridShape> _of(int op) => [
     for (final shape in shapes)
-      if (shape.op == op) shape,
+      if (shape.op == op && !_isMark(shape)) shape,
   ];
+
+  static bool _isMark(DrawnGridShape shape) =>
+      (shape.op == TimelineGridTileOp.rrectFill ||
+          shape.op == TimelineGridTileOp.rrectRing) &&
+      (shape.radius * 2 - shape.rect.shortestSide).abs() <= 1 / 256;
 
   void clear() => streams.clear();
 }

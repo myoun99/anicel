@@ -81,7 +81,7 @@ const _roundedInFlutter = [
   // A folded row's strip: its blocks are its own, no row's tiles.
   'lib/src/ui/timeline/collapsed_row_overlay.dart',
   // The mark of the flip window, the folded strip and the sheet; a row's
-  // is the grid's (writeInbetweenMark).
+  // is the grid's (InbetweenMarkOps.inbetweenMark).
   'lib/src/ui/timeline/inbetween_mark_painter.dart',
   // A repeat pattern's span, laid over the tiles.
   'lib/src/ui/timeline/timeline_run_end_handles.dart',

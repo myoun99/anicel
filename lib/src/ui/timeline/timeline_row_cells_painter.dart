@@ -1641,7 +1641,8 @@ class TimelineRowCellsPainter extends CustomPainter
     final model = cellModelAt(frameIndex);
     final mark = model.mark;
     if (mark != null) {
-      // The mark its tile bakes, from its span's start ([writeInbetweenMark]).
+      // The mark its tile bakes, from its span's start
+      // ([InbetweenMarkOps.inbetweenMark]).
       final place = inbetweenMarkLayoutFor(frameIndex);
       final span = timelineFrameWindowSpanFor(frameCellExtent);
       final spanStart = math.max(0, frameIndex) ~/ span * span;
@@ -1653,8 +1654,7 @@ class TimelineRowCellsPainter extends CustomPainter
         canvas,
         box: inbetweenMarkShape(place).outerRect,
         pixels: pixels,
-        write: (writer) => writeInbetweenMark(
-          writer,
+        write: (writer) => writer.inbetweenMark(
           mark,
           place,
           color: foregroundInkFor(model),

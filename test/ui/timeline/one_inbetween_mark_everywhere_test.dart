@@ -392,7 +392,7 @@ void main() {
         final marks = [
           for (var at = 0; at < drawn.streams.length; at += 1)
             if (drawn.shapesOf(at) case [final only]
-                when (only.radius * 2 - only.rect.shortestSide).abs() <= _q8)
+                when drawn.marks.contains(only))
               drawn.streams[at],
         ];
         final where = '$axis, $dotMark';
@@ -958,7 +958,7 @@ void main() {
 /// filled one.
 /// What a surface lays on a canvas: its marks — drawn by hand where no tile
 /// shows the surface ([paintInbetweenMark]), and by the grid's CPU raster on
-/// a row ([writeInbetweenMark]), there to a q8 step ([_q8]) — and the
+/// a row ([InbetweenMarkOps.inbetweenMark]), there to a q8 step ([_q8]) — and the
 /// boxes of its words.
 class _Laid implements Canvas {
   _Laid() : _grid = listenToGridShapes();
@@ -968,16 +968,13 @@ class _Laid implements Canvas {
 
   List<_LaidMark> get marks => [
     ..._byHand,
-    for (final shape in _grid.shapes)
-      if ((shape.op == TimelineGridTileOp.rrectFill ||
-              shape.op == TimelineGridTileOp.rrectRing) &&
-          (shape.radius * 2 - shape.rect.shortestSide).abs() <= _q8)
-        (
-          center: shape.rect.center,
-          size: shape.rect.size,
-          color: shape.color,
-          line: shape.line,
-        ),
+    for (final shape in _grid.marks)
+      (
+        center: shape.rect.center,
+        size: shape.rect.size,
+        color: shape.color,
+        line: shape.line,
+      ),
   ];
 
   final paragraphs = <Rect>[];

@@ -19,7 +19,7 @@ import '../text/word_bake.dart';
 import '../text/word_condensation.dart';
 import '../quiet_turns.dart';
 import 'axis_turn.dart' show endAlong, offsetAlong, sizeAlong, startAlong;
-import 'inbetween_mark_painter.dart' show writeInbetweenMark;
+import 'inbetween_mark_painter.dart' show InbetweenMarkOps;
 import 'timeline_frame_window.dart';
 import '../text/laid_out_glyph.dart';
 import 'timeline_grid_tile_ops.dart';
@@ -1565,8 +1565,7 @@ class TimelineGridTileStore {
       final model = painter.cellModelAt(frameIndex);
       final mark = model.mark;
       if (mark != null) {
-        writeInbetweenMark(
-          writer,
+        writer.inbetweenMark(
           mark,
           painter.inbetweenMarkLayoutFor(frameIndex),
           color: painter.foregroundInkFor(model),
