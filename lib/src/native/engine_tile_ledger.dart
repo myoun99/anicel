@@ -109,11 +109,12 @@ import 'tiles_stood_on.dart';
 /// ⛔Not a full pool's: the slot it lets go has to have its bytes here
 /// first, or what the slot held is gone ([_moveBytesHere]) — a slot is
 /// given back only so.
-/// ⏳What has no record is copied still — a pixel pass's, a blur's, a
-/// plug-in's tile, the letters' plates' and an import's (Q4: 「기록이 생길
-/// 때까지 지금처럼 사본을 뜹니다」; their records are ⓢ4's, with what an undo
-/// holds). ↩️A stamp's — a paste's, a box's, a fill's, a text's — was
-/// among them till 2026-11-26 (`StampLandsAgain`).
+/// ⏳What has no record is copied still — a pixel pass's, a plug-in's
+/// tile, the letters' plates' and an import's (Q4: 「기록이 생길 때까지
+/// 지금처럼 사본을 뜹니다」; their records are ⓢ4's, with what an undo
+/// holds). ↩️A stamp's — a paste's, a box's, a fill's, a text's — and a
+/// blur's were among them till 2026-11-26 (`StampLandsAgain`, a
+/// `StrokeLandsAgain` that holds the cel it rubbed).
 ///
 /// The pages nobody holds are given back ([respondToMemoryPressure],
 /// [byteBudget] falling under them) — the slots of tiles collected let go
