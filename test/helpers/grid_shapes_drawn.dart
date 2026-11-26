@@ -26,16 +26,16 @@ typedef DrawnGridShape = ({
 final class GridShapesDrawn {
   GridShapesDrawn._(this.streams);
 
-  final List<({Int32List ops, TimelineGridPixels pixels, Rect onto})> streams;
+  final List<({Int32List ops, TimelineGridPixels pixels})> streams;
 
   /// Every shape drawn, stream by stream and op by op.
   List<DrawnGridShape> get shapes => [
-    for (final (:ops, :pixels, onto: _) in streams) ..._shapesOf(ops, pixels),
+    for (final (:ops, :pixels) in streams) ..._shapesOf(ops, pixels),
   ];
 
   /// The shapes of the [index]th stream drawn — one picture laid.
   List<DrawnGridShape> shapesOf(int index) {
-    final (:ops, :pixels, onto: _) = streams[index];
+    final (:ops, :pixels) = streams[index];
     return [..._shapesOf(ops, pixels)];
   }
 
@@ -74,7 +74,7 @@ final class GridShapesDrawn {
 /// Listens to what the painters draw through the grid's CPU raster for
 /// the rest of this test.
 GridShapesDrawn listenToGridShapes() {
-  final streams = <({Int32List ops, TimelineGridPixels pixels, Rect onto})>[];
+  final streams = <({Int32List ops, TimelineGridPixels pixels})>[];
   debugGridShapesWritten = streams;
   addTearDown(() => debugGridShapesWritten = null);
   return GridShapesDrawn._(streams);

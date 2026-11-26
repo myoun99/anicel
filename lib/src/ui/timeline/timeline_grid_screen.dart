@@ -905,21 +905,6 @@ class TimelineGridScreenSlot extends SingleChildRenderObjectWidget {
     return slot != null && slot._lays ? slot : null;
   }
 
-  /// Where [point] of [canvas] — a canvas the row under a slot is painting
-  /// on — stands in the view's device pixels as this frame lays it: null
-  /// where no slot in a view paints its row. ⚠️The canvas is the slot's
-  /// own layer's (it is a repaint boundary, and its row pushes none).
-  static Offset? deviceOf(Canvas canvas, Offset point) {
-    final slot = _RenderGridScreenSlot._painting;
-    final view = slot?.owner?.rootNode;
-    if (slot == null || view == null) {
-      return null;
-    }
-    final toView = slot.getTransformTo(view)
-      ..multiply(Matrix4.fromFloat64List(canvas.getTransform()));
-    return MatrixUtils.transformPoint(toView, point);
-  }
-
   /// A slot on no screen, for a row a test paints by hand: it takes the
   /// row's tiles as a slot on a screen takes them — its own
   /// [TimelineGridScreenLaying.lay], held till the row paints through it
