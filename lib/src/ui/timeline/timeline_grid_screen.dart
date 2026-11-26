@@ -52,6 +52,13 @@ class TimelineGridScreenHost extends StatefulWidget {
 
   final Widget child;
 
+  /// What of the frame up a grid's screen in the scene — [layer] — showed
+  /// as the scene was last built, in its box's pixels: null where all of it
+  /// ([_RenderGridScreen._shownPart]).
+  @visibleForTesting
+  static Path? debugShownOnly(TextureLayer layer) =>
+      (layer as _ScreenLayer)._shownOnly;
+
   @override
   State<TimelineGridScreenHost> createState() => _TimelineGridScreenHostState();
 }
@@ -683,6 +690,47 @@ class _RenderGridScreen extends RenderBox {
     };
   }
 
+  /// What of the frame up, laid [at], the scene shows: all of it but what
+  /// a row draws itself over it — every part it laid that the frame up does
+  /// not show ([TimelineGridScreenLaying.lay]), and the whole of a row that
+  /// lays nothing here — or null where no row draws anything itself.
+  ///
+  /// 🚨WHAT A ROW DRAWS ITSELF, THE FRAME UP DOES NOT SHOW UNDER IT (card
+  /// a-fast-vertical-timeline-scroll-paints-row-pictures-a-notch-behind-
+  /// their-labels, 검증 t15 at 0.9, measured: a stand-in parted from its
+  /// tile by up to 12/255 at its slanted edges, its corners and its foot,
+  /// the flat paper alike). A row the frame up holds in part draws itself
+  /// whole — a row is not laid in part — and drew over the frame up's
+  /// picture of it: the pixels its shapes cover in part were laid twice
+  /// (one at its right edge, 72 over the tile's 65 on a ground of 31: the
+  /// same paper of 74 at 0.79 over itself). Under a stand-in lies what lies
+  /// under a tile — the sheet — and the two are one picture laid once.
+  /// ↩️Laid on whole device pixels (9dfb49d80): nearest sampling picks the
+  /// same pixel wherever a fraction puts it, and nothing changed.
+  /// ⚠️Even-odd: a row's parts and the rows touch, and none overlaps.
+  Path? _shownPart(Rect at) {
+    Path? only;
+    for (final slot in _screen._slots) {
+      if (!slot.attached || !slot.hasSize) {
+        continue;
+      }
+      final drawn = slot._lays
+          ? slot._drawnItself
+          : [Offset.zero & slot.size];
+      if (drawn.isEmpty) {
+        continue;
+      }
+      only ??= Path()
+        ..fillType = PathFillType.evenOdd
+        ..addRect(at);
+      final toBox = slot.getTransformTo(this);
+      for (final rect in drawn) {
+        only.addRect(MatrixUtils.transformRect(toBox, rect));
+      }
+    }
+    return only;
+  }
+
   /// Whether a row that lays here stands elsewhere on this box than where
   /// the screen last laid it ([_RenderGridScreenSlot._standing]).
   ///
@@ -870,12 +918,26 @@ class _ScreenLayer extends TextureLayer {
   @override
   bool get alwaysNeedsAddToScene => true;
 
+  /// What of the frame up the rows cover with what they draw themselves,
+  /// cut out of it as it was last added ([_RenderGridScreen._shownPart]):
+  /// null where it was added whole, or not at all.
+  Path? _shownOnly;
+
   @override
   void addToScene(ui.SceneBuilder builder) {
-    _shown = _box._composited();
-    if (_shown != null) {
-      super.addToScene(builder);
+    final shown = _shown = _box._composited();
+    _shownOnly = null;
+    if (shown == null) {
+      return;
     }
+    final only = _shownOnly = _box._shownPart(shown.at);
+    if (only == null) {
+      super.addToScene(builder);
+      return;
+    }
+    builder.pushClipPath(only);
+    super.addToScene(builder);
+    builder.pop();
   }
 }
 
@@ -1081,6 +1143,7 @@ class _RenderGridScreenSlot extends RenderProxyBox
       picture.letGo();
     }
     _laid.clear();
+    _drawnItself.clear();
   }
 
   void _leave() {
@@ -1108,9 +1171,17 @@ class _RenderGridScreenSlot extends RenderProxyBox
         : [for (final rect in rects) ?_within(tile, rect)]) {
       part.picture.hold();
       _laid.add(part);
+      if (!up) {
+        _drawnItself.add(part.onto);
+      }
     }
     return up;
   }
+
+  /// What of the row its last paint drew itself over what it laid — the
+  /// parts the frame up did not show ([lay]), in the row's own pixels: the
+  /// frame up is not shown under them ([_RenderGridScreen._shownPart]).
+  final List<Rect> _drawnItself = [];
 
   /// Whether the frame up shows [of] — laid since a lay it shows. A slot on
   /// no screen answers as a test made it

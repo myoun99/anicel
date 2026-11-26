@@ -557,6 +557,74 @@ void main() {
     expect(row.answers.last, isTrue, reason: 'the frame up holds it now');
   });
 
+  testWidgets('🚨the frame up is not shown under a row that draws itself — '
+      'one it holds in part (card a-fast-vertical-timeline-scroll-paints-'
+      'row-pictures-a-notch-behind-their-labels, t15) — in a scroll of '
+      '${slivers ? 'slivers' : 'one child'}', (tester) async {
+    // 검증 t15 at 0.9, measured: a row the frame up held in part drew
+    // itself whole over the frame up's picture of it, and the pixels its
+    // shapes cover in part were laid twice — up to 12/255 at its slanted
+    // edges, its corners and its foot.
+    aSmallView(tester);
+    var holding = false;
+    final gates = <Completer<GpuWaited?>>[];
+    debugOpenEngineScreen = (_, width, height) async {
+      surface = shownSurfaceOf(width, height);
+      surfaces.add(surface);
+      return ScreenTexture.debugOnSurface(
+        surface,
+        done: () {
+          if (!holding) {
+            return Future.value();
+          }
+          gates.add(Completer<GpuWaited?>());
+          return gates.last.future;
+        },
+      );
+    };
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    // 170 down: across the bottom edge of the frame up, laid to 178.
+    final row = _Row(() => tile);
+    await tester.pumpWidget(
+      aGrid(
+        row,
+        scroll: scroll,
+        axis: Axis.vertical,
+        top: 170,
+        slivers: slivers,
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    final whole = tester.layers.whereType<TextureLayer>().single;
+    expect(whole.rect.bottom, 178, reason: '⛔premise: holds it in part');
+    expect(TimelineGridScreenHost.debugShownOnly(whole), isNull);
+    holding = true;
+
+    scroll.jumpTo(90);
+    await tester.pump();
+    expect(row.answers.last, isFalse, reason: '⛔premise: it draws itself');
+    final up = tester.layers.whereType<TextureLayer>().single;
+    expect(up.rect.bottom, 178, reason: '⛔premise: the frame up as it was');
+    final only = TimelineGridScreenHost.debugShownOnly(up);
+    expect(only, isNotNull, reason: 'cut out where the row draws');
+    expect(only!.contains(const Offset(40, 174)), isFalse, reason: 'its row');
+    expect(only.contains(const Offset(40, 120)), isTrue, reason: 'the rest');
+
+    gates.last.complete();
+    await tester.pump();
+    await tester.pump();
+    expect(row.answers.last, isTrue, reason: '⛔premise: up now');
+    expect(
+      TimelineGridScreenHost.debugShownOnly(
+        tester.layers.whereType<TextureLayer>().single,
+      ),
+      isNull,
+      reason: 'no row draws itself: the frame up whole',
+    );
+  });
+
   testWidgets('🚨a row a scroll back brings in, held by the frame up as the '
       'scroll came, draws itself in that frame once a frame laid further on '
       'goes up before it (card a-fast-vertical-timeline-scroll-paints-row-'
