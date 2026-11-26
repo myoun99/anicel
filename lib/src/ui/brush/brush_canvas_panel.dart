@@ -2168,11 +2168,12 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
                   repaint:
                       _idleAnts,
                   viewport: _viewShown,
+                  // No box is open over an idle selection.
                   committed: (
-                    region: idleSelection,
+                    shape: idleSelection == null
+                        ? null
+                        : AntsStanding(idleSelection),
                     told: _antsTold,
-                    // No box is open over an idle selection.
-                    throughTheBox: false,
                   ),
                   screenOffset:
                       Offset.zero,

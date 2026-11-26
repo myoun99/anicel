@@ -3901,7 +3901,12 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
           // layer alone) is the same description drawn here instead —
           // one painting code path, two mount points.
           if (drawnHere.isNotEmpty) _floatPreview(drawnHere, context),
-          _antsLayer(displayShape, region, chrome),
+          _antsLayer(
+            _antsShape(displayShape, region, [
+              for (final (_, paint) in floatPaints) paint,
+            ]),
+            chrome,
+          ),
           // R16-①: the CONFIRM button — in the pill under the box
           // (↩️「while there is something to confirm」: F-585, below).
           //
@@ -4138,7 +4143,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     ]);
   }
 
-  Positioned _antsLayer(CanvasSelectionRegion? displayShape, CanvasSelectionRegion? region, SelectionTransformChrome? chrome) {
+  Positioned _antsLayer(AntsShape? shape, SelectionTransformChrome? chrome) {
     // H79: the handle the hand is on is drawn as big as it is taken — told
     // past the ants, which take no press, by a listener that takes none
     // either.
@@ -4146,14 +4151,67 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       child: MarkUnderHand<int>(
         takes: (local) => chrome == null ? null : boxHandleAt(chrome, local),
         builder: (context, underHand) =>
-            _antsPainted(displayShape, region, chrome, underHand),
+            _antsPainted(shape, chrome, underHand),
       ),
     );
   }
 
-  Widget _antsPainted(
+  /// The selection as the ants show it: [region] standing, or as the open
+  /// box shows it — [displayShape], a region anew ([_displayShape]) — and,
+  /// while the box only moves what it holds, [region] moved as the floats'
+  /// pixels are ([_theFloatsMoveBy]).
+  ///
+  /// 🚨★★★**THE ANTS ARE THE SELECTION'S.** The box draws itself (the
+  /// chrome), so a shape that is not a selection gets no ants — which is
+  /// F-108, said in the one place that draws them rather than as a guard
+  /// bolted onto each.
+  AntsShape? _antsShape(
     CanvasSelectionRegion? displayShape,
     CanvasSelectionRegion? region,
+    List<SelectionFloatPaint> floats,
+  ) {
+    if (!_hasSelection || displayShape == null || region == null) {
+      return null;
+    }
+    if (identical(displayShape, region)) {
+      return AntsStanding(region);
+    }
+    final by = _theFloatsMoveBy(floats);
+    return by == null
+        ? AntsThroughTheBox(displayShape)
+        : AntsMovedByTheBox(standing: region, by: by, region: displayShape);
+  }
+
+  /// While the open box only MOVES what it holds — no resample: every
+  /// float drawn as its own pixels ([SelectionFloatPaint.surface]) at one
+  /// offset of whole canvas pixels, the rounded landing's
+  /// ([_floatDrawCanvasOffset]) — that offset; null where it does more,
+  /// or nothing is drawn so.
+  CanvasPoint? _theFloatsMoveBy(List<SelectionFloatPaint> floats) {
+    switch (floatWarp.carry) {
+      case null:
+      case AffineCarry(:final affine) when affine.isPureTranslation:
+        break;
+      case _:
+        return null;
+    }
+    CanvasPoint? by;
+    for (final float in floats) {
+      final at = float.surfaceOffset;
+      if (float.resampled != null ||
+          float.surface == null ||
+          at.x != at.x.roundToDouble() ||
+          at.y != at.y.roundToDouble() ||
+          (by != null && at != by)) {
+        return null;
+      }
+      by = at;
+    }
+    return by;
+  }
+
+  Widget _antsPainted(
+    AntsShape? shape,
     SelectionTransformChrome? chrome,
     ValueListenable<int?> underHand,
   ) {
@@ -4162,17 +4220,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
           painter: SelectionAntsPainter(
             repaint: _ants,
             viewport: widget.viewport,
-            // 🚨★★★**THE ANTS ARE THE SELECTION'S.** The box draws itself
-            // (the chrome below), so a shape that is not a selection gets
-            // no ants — which is F-108, said in the one place that draws
-            // them rather than as a guard bolted onto each.
-            committed: (
-              region: _hasSelection ? displayShape : null,
-              told: widget.antsTold,
-              // The selection as the open box carries it is a region anew
-              // ([_displayShape]); with none open it is the selection.
-              throughTheBox: !identical(displayShape, region),
-            ),
+            committed: (shape: shape, told: widget.antsTold),
             // I-38 (유저 2026-09-16): 「변형도구 사용시 기존의 실루엣을
             // 초록색 선으로 보여줌. **확정시 사라짐.** 즉 변형중에는
             // 보이도록」.

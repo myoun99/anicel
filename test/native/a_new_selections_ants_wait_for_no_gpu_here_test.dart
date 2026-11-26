@@ -52,7 +52,14 @@ void main() {
   }) => SelectionAntsPainter(
     repaint: const AlwaysStoppedAnimation<double>(0),
     viewport: CanvasViewport(),
-    committed: (region: region, told: told, throughTheBox: throughTheBox),
+    committed: (
+      shape: switch (region) {
+        null => null,
+        final region when throughTheBox => AntsThroughTheBox(region),
+        final region => AntsStanding(region),
+      },
+      told: told,
+    ),
     screenOffset: Offset.zero,
     marqueeShapes: const [],
     openTrails: const [],

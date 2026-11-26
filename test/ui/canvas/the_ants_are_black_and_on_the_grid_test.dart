@@ -69,12 +69,13 @@ void main() {
   }) async {
     final told = AntsOnceTold((_) => Future<void>.value());
     addTearDown(told.dispose);
-    told.upFor(region);
+    final shape = region == null ? null : AntsStanding(region);
+    told.upOf(shape);
     await Future<void>.value();
     return SelectionAntsPainter(
       repaint: AlwaysStoppedAnimation<double>(turn),
       viewport: CanvasViewport(zoom: zoom),
-      committed: (region: region, told: told, throughTheBox: false),
+      committed: (shape: shape, told: told),
       screenOffset: screenOffset,
       marqueeShapes: const [],
       openTrails: const [],

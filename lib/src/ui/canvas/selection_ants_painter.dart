@@ -17,15 +17,82 @@ import '../timeline/memo_token.dart';
 import 'box_chrome.dart';
 import 'canvas_viewport_offset.dart';
 
-/// The committed selection a painter's ants go round — [region], none
-/// while there is none — and what says whose ants are up ([told]).
-/// [throughTheBox]: [region] is the selection as an open box shows it this
-/// frame ([AntsOnceTold.upThroughTheBox]), not the selection standing.
-typedef CommittedAnts = ({
-  CanvasSelectionRegion? region,
-  AntsOnceTold told,
-  bool throughTheBox,
-});
+/// The committed selection a painter's ants go round — [shape], none while
+/// there is none — and what says whose ants are up ([told]).
+typedef CommittedAnts = ({AntsShape? shape, AntsOnceTold told});
+
+/// The committed selection as the screen shows it this frame — equal where
+/// the same is shown the same way, so a painter built again for it does not
+/// repaint.
+sealed class AntsShape {
+  const AntsShape();
+
+  /// The selection as it stands on the screen this frame.
+  CanvasSelectionRegion get region;
+}
+
+/// The selection standing: its ants are up once its runs are told
+/// ([AntsOnceTold]).
+final class AntsStanding extends AntsShape {
+  const AntsStanding(this.region);
+
+  @override
+  final CanvasSelectionRegion region;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AntsStanding && other.region == region;
+
+  @override
+  int get hashCode => Object.hash(AntsStanding, region);
+}
+
+/// The selection as an open box shows it ([region], a region anew): up as
+/// it stands, in the frame the box moves it.
+final class AntsThroughTheBox extends AntsShape {
+  const AntsThroughTheBox(this.region);
+
+  @override
+  final CanvasSelectionRegion region;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AntsThroughTheBox && other.region == region;
+
+  @override
+  int get hashCode => Object.hash(AntsThroughTheBox, region);
+}
+
+/// The selection as an open box that only MOVES it shows it: [standing]
+/// moved [by] whole canvas pixels — the offset the box's floats are drawn
+/// at, their own pixels unresampled — and [region] where the box shows it,
+/// up as [AntsThroughTheBox] is where [standing]'s runs are not told.
+final class AntsMovedByTheBox extends AntsShape {
+  const AntsMovedByTheBox({
+    required this.standing,
+    required this.by,
+    required this.region,
+  });
+
+  final CanvasSelectionRegion standing;
+  final CanvasPoint by;
+
+  @override
+  final CanvasSelectionRegion region;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AntsMovedByTheBox &&
+      other.standing == standing &&
+      other.by == by &&
+      other.region == region;
+
+  @override
+  int get hashCode => Object.hash(standing, by, region);
+}
+
+/// The ants up: [region]'s outline moved [by] canvas pixels.
+typedef AntsUp = ({CanvasSelectionRegion region, CanvasPoint by});
 
 /// 🚨★WHOSE ANTS ARE UP: a selection's whose runs are told (card
 /// the-ui-isolate-still-waits-for-the-gpu-in-places W3 「선택 런」, -Q1 ·
@@ -45,7 +112,7 @@ typedef CommittedAnts = ({
 /// Runs refused ahead are told all the same: their readers are answered as
 /// they were, and refused as they were.
 ///
-/// 🚨⛔NOT the selection through an open box ([upThroughTheBox]): its ants
+/// 🚨⛔NOT the selection through an open box ([AntsThroughTheBox]): its ants
 /// are up in the frame the box moves it, walked as it stands — waited for,
 /// as they were. 🗣️관제 2026-11-26 on H84 (card a-rotated-transform-drags-
 /// slower-than-an-unrotated-one): the box and what it moves are drawn in
@@ -53,6 +120,14 @@ typedef CommittedAnts = ({
 /// 무조건 걸린다」 — ants a frame behind the pixels they go round are that.
 /// That shape stays up as the session lands or is taken back, till
 /// the standing one's runs are told — or at once, where they were.
+///
+/// 🚨★A box that only MOVES the selection ([AntsMovedByTheBox]) moves its
+/// told outline by the offset its pixels are drawn at, in their frame: no
+/// region anew, no wait for the GPU a step (관제 2026-11-26, from the H84
+/// investigation's 「pure move」 row). On the pixel grid, walking pixels —
+/// F-591 (유저 2026-11-15): 「변형중에 선택도구 개미행렬 형태가 벡터로
+/// 돌아감. 비트맵이니까 픽셀 따라서 격자여야하는데」 — and by the ROUNDED
+/// offset the pixels take, where the box's shape walked a fractional move.
 ///
 /// Held by what builds the ants, for every painter it builds in turn — a
 /// painter is built anew every frame.
@@ -62,9 +137,9 @@ class AntsOnceTold extends ChangeNotifier {
   /// How a region's runs are asked ahead — done once they are told.
   final Future<void> Function(CanvasSelectionRegion region) _asks;
 
-  /// The region whose ants are up, and which asking told it — or the last
-  /// one whose answer is moot, so none older is put up.
-  CanvasSelectionRegion? _up;
+  /// The ants up, and which asking told them — or the last one whose
+  /// answer is moot, so none older is put up.
+  AntsUp? _up;
   int _upAsAsked = 0;
 
   /// The standing selection told last: up again at once, its runs at hand.
@@ -76,16 +151,32 @@ class AntsOnceTold extends ChangeNotifier {
 
   bool _gone = false;
 
-  /// The region whose ants are up while [standing] is the selection:
+  static final _still = CanvasPoint(x: 0, y: 0);
+
+  /// The ants up while [shape] is the selection on the screen.
+  AntsUp? upOf(AntsShape? shape) => switch (shape) {
+    null => _forget(),
+    AntsStanding(:final region) => _upStanding(region),
+    AntsThroughTheBox(:final region) => _putUp(region, _still),
+    AntsMovedByTheBox(:final standing, :final by, :final region) =>
+      identical(standing, _told)
+          ? _putUp(standing, by)
+          : _putUp(region, _still),
+  };
+
+  /// None up, and nothing asked before comes back up.
+  AntsUp? _forget() {
+    _told = null;
+    _up = _asked = null;
+    _upAsAsked = _askings;
+    return null;
+  }
+
   /// [standing] once its runs are told, asked here the first time it is
-  /// handed.
-  CanvasSelectionRegion? upFor(CanvasSelectionRegion? standing) {
-    if (standing == null) {
-      _told = null;
-      return _putUp(null);
-    }
-    if (identical(standing, _up) || identical(standing, _told)) {
-      return _putUp(standing);
+  /// handed; the ants up before meanwhile.
+  AntsUp? _upStanding(CanvasSelectionRegion standing) {
+    if (identical(standing, _up?.region) || identical(standing, _told)) {
+      return _putUp(standing, _still);
     }
     if (!identical(standing, _asked)) {
       _ask(standing);
@@ -93,18 +184,11 @@ class AntsOnceTold extends ChangeNotifier {
     return _up;
   }
 
-  /// [shown] — the selection as an open box shows it this frame — up as it
-  /// stands, in the frame the box moves it.
-  CanvasSelectionRegion upThroughTheBox(CanvasSelectionRegion shown) {
-    _putUp(shown);
-    return shown;
-  }
-
-  /// [region] up, and whatever was asked before it moot.
-  CanvasSelectionRegion? _putUp(CanvasSelectionRegion? region) {
-    _up = _asked = region;
+  /// [region] moved [by] up, and whatever was asked before it moot.
+  AntsUp _putUp(CanvasSelectionRegion region, CanvasPoint by) {
+    _asked = region;
     _upAsAsked = _askings;
-    return region;
+    return _up = (region: region, by: by);
   }
 
   void _ask(CanvasSelectionRegion region) {
@@ -114,7 +198,8 @@ class AntsOnceTold extends ChangeNotifier {
       if (_gone || asking <= _upAsAsked) {
         return;
       }
-      _up = _told = region;
+      _up = (region: region, by: _still);
+      _told = region;
       _upAsAsked = asking;
       notifyListeners();
     }
@@ -172,7 +257,7 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
   final CommittedAnts? committed;
 
   /// [committed]'s region.
-  CanvasSelectionRegion? get committedRegion => committed?.region;
+  CanvasSelectionRegion? get committedRegion => committed?.shape?.region;
 
   /// 🚨★★★**WHERE THE SESSION STARTED**, drawn while a transform is live and
   /// gone the moment it is confirmed (I-38).
@@ -311,15 +396,15 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
   /// ↩️Till 2026-11-16 each point was mapped here every tick and the dashes
   /// cut from the screen path a native path each
   /// (pixel-ants-cost-a-frame-while-moving).
-  void _paintCommitted(
-    Canvas canvas,
-    CanvasSelectionRegion region,
-    double phase,
-  ) {
-    final contours = region.pixelContours;
+  ///
+  /// [up]'s move — whole canvas pixels ([AntsMovedByTheBox]) — is laid on the
+  /// canvas side of the view, as the floats it goes round are.
+  void _paintCommitted(Canvas canvas, AntsUp up, double phase) {
+    final contours = up.region.pixelContours;
     final toScreen =
         (Matrix4.translationValues(screenOffset.dx, screenOffset.dy, 0)
-              ..multiply(viewportTransformMatrix(viewport)))
+              ..multiply(viewportTransformMatrix(viewport))
+              ..translateByDouble(up.by.x, up.by.y, 0, 1))
             .storage;
     final dashes = antsDashes.marchedBy(phase).scaledBy(1 / viewport.zoom);
     paintCutOutline(
@@ -358,12 +443,10 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
     // standing anew keeps the last told one up till its own are —
     // 🗣️I-69-Q4ⓒ: late is fine, only what is done is shown. ⛔A session's
     // shape through an open box is up in its own frame, with the pixels the
-    // box moves (H84).
+    // box moves (H84) — a move's, the told outline moved as they are.
     final up = switch (committed) {
       null => null,
-      (:final region?, :final told, throughTheBox: true) =>
-        told.upThroughTheBox(region),
-      (:final region, :final told, throughTheBox: _) => told.upFor(region),
+      (:final shape, :final told) => told.upOf(shape),
     };
     if (up != null) {
       // 🚨THE SELECTION'S OUTLINE WALKS THE PIXELS, not the polygon (F-65,
@@ -483,7 +566,7 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
   @override
   Object get props => (
     viewport,
-    committedRegion,
+    committed?.shape,
     ByIdentity(committed?.told),
     startShape,
     screenOffset,

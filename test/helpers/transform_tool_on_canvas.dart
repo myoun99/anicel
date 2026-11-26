@@ -62,12 +62,15 @@ BrushDab _dab(double x, double y) => BrushDab(
 
 /// The Transform tool in hand over a cel with ink under
 /// [transformToolSquare] — or with none at all — and, when [selected], that
-/// square selected.
+/// square selected. [runsAskedAhead] is the panel's
+/// ([BrushCanvasPanel.runsAskedAhead]): time stands still here, and the
+/// engine's answer never comes.
 Future<TransformToolOnCanvas> pumpTransformTool(
   WidgetTester tester, {
   TransformToolOptions options = TransformToolOptions.defaults,
   bool selected = true,
   bool inked = true,
+  Future<void> Function(CanvasSelectionRegion region)? runsAskedAhead,
 }) async {
   final frameKeys = BrushCanvasFixture.createFrameKeys();
   final coordinator = BrushCanvasFixture.createCoordinator(
@@ -99,6 +102,7 @@ Future<TransformToolOnCanvas> pumpTransformTool(
             selectionCommands: commands,
             viewport: seedFromRender(tester, CanvasViewport()),
             transformOptions: transform,
+            runsAskedAhead: runsAskedAhead,
           ),
         ),
       ),
