@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart' show GpuRefused, debugWaitsHere;
+import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/services/canvas_selection_region.dart';
 import 'package:anicel/src/services/canvas_selection_shape.dart';
@@ -208,6 +209,73 @@ void main() {
       await tell(landed);
       expect(heard, hasLength(2), reason: 'the landing told');
       expect(antsPainted(antsOf(landed, told)), second);
+    });
+
+    // 🗣️-Q5 (유저 2026-11-26, 「픽셀을 따른다(같이 세움)」): with the pixels.
+    group('by the pixels on the screen', () {
+      SelectionAntsPainter antsWith(AntsShape shape) => SelectionAntsPainter(
+        repaint: const AlwaysStoppedAnimation<double>(0),
+        viewport: CanvasViewport(),
+        committed: (shape: shape, told: told),
+        screenOffset: Offset.zero,
+        marqueeShapes: const [],
+        openTrails: const [],
+      );
+
+      test('🚨up once every float shows the one selection; what was up while '
+          'one shows none yet, or they show the box\'s steps apart', () async {
+        final standing = aRect(10);
+        antsPainted(antsOf(standing, told));
+        await tell(standing);
+        final b = aRect(50);
+        AntsWithThePixels pixels(List<CanvasSelectionRegion?> shown) =>
+            AntsWithThePixels(region: b, shown: shown, standing: standing);
+
+        expect(antsPainted(antsWith(pixels([b, null]))), first);
+        expect(antsPainted(antsWith(pixels([b, aRect(30)]))), first);
+        expect(antsPainted(antsWith(pixels([b, b]))), second);
+      });
+
+      test('floats drawn as their own pixels move the standing ants by where '
+          'they are drawn — once told; till then, what was up', () async {
+        final standing = aRect(10);
+        final shape = AntsWithThePixels(
+          region: aRect(50),
+          shown: const [null],
+          standing: standing,
+          by: CanvasPoint(x: 5, y: 0),
+        );
+        expect(antsPainted(antsWith(shape)), isNull, reason: 'untold: none');
+
+        antsPainted(antsOf(standing, told));
+        await tell(standing);
+        expect(antsPainted(antsWith(shape)), first.shift(const Offset(5, 0)));
+      });
+
+      // 🗣️공통 2026-11-26: -Q5 read for a box with no pixels.
+      test('nothing floating: the box\'s shape asked ahead and up once told, '
+          'the standing one still told', () async {
+        final standing = aRect(10);
+        antsPainted(antsOf(standing, told));
+        await tell(standing);
+        final moved = aRect(50);
+        final shape = AntsWithThePixels(
+          region: moved,
+          shown: const [],
+          standing: standing,
+        );
+
+        expect(antsPainted(antsWith(shape)), first, reason: 'a beat late');
+        expect(asked.containsKey(moved), isTrue, reason: 'asked ahead');
+        await tell(moved);
+        expect(heard, hasLength(2), reason: 'a frame is asked');
+        expect(antsPainted(antsWith(shape)), second);
+        expect(
+          antsPainted(antsOf(standing, told)),
+          first,
+          reason: 'taken back: the standing one at once',
+        );
+      });
     });
 
     test('a selection gone takes its ants at once, and none asked before '

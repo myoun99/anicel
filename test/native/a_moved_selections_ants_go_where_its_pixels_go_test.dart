@@ -1,10 +1,15 @@
 import 'dart:async' show Completer;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart' show debugWaitsHere;
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/native/engine_stamp_pictures.dart';
+import 'package:anicel/src/services/bitmap_surface_geometry.dart'
+    show bitmapSurfaceContentBounds;
+import 'package:anicel/src/ui/brush/brush_canvas_panel.dart'
+    show BrushCanvasPanel;
 import 'package:anicel/src/services/canvas_selection_region.dart';
 import 'package:anicel/src/services/canvas_selection_shape.dart';
 import 'package:anicel/src/services/viewport_transform_matrix.dart';
@@ -419,11 +424,7 @@ void main() {
         first(env.commands);
         await tester.pump();
         expect(shownWith(tester), isNull, reason: '⛔premise: none shown');
-        expect(
-          outlinesPainted(antsOnScreen(tester)),
-          [near(outlineOf(square, antsOnScreen(tester)))],
-          reason: 'what was up stays up till the first resample is shown',
-        );
+        expectWithThePixels(tester);
 
         await stepsWithThePixels(tester, () async => then(env.commands));
       });
@@ -479,6 +480,130 @@ void main() {
         expect(shownWith(tester), isNull, reason: 'the move\'s own pixels');
         expect(floatsDrawnBy(tester), CanvasPoint(x: tx, y: 0));
         expectWithThePixels(tester);
+      });
+    }
+
+    // 🗣️공통 2026-11-26: 「한 프레임 보이는 건 무조건 걸린다」 — a turn about an
+    // anchor off the middle moves the floats' own pixels by its whole-pixel
+    // shift before its first resample is shown.
+    testWidgets('a turn about an anchor off the middle: till its first '
+        'resample, the ants go where the floats\' own pixels are drawn', (
+      tester,
+    ) async {
+      final env = await toldSquare(tester);
+      env.commands.editTransformValues(
+        (now) =>
+            now.copyWith(rotationDegrees: 30, anchorX: -30, anchorY: -30),
+      );
+      await tester.pump();
+      expect(shownWith(tester), isNull, reason: '⛔premise: none shown');
+      final by = floatsDrawnBy(tester);
+      expect(
+        by,
+        isNot(CanvasPoint(x: 0, y: 0)),
+        reason: '⛔premise: the anchor\'s shift moves the pixels',
+      );
+
+      expect(outlinesPainted(antsOnScreen(tester)), [
+        near(outlineOf(square, antsOnScreen(tester), by: by)),
+      ]);
+      await caughtUp(tester);
+    });
+
+    // 🗣️공통 2026-11-26, -Q5 read for a box with no pixels: a walk to
+    // another frame lets the float go and keeps the box (F-164).
+    testWidgets('a box with nothing floating asks its shape ahead and puts '
+        'it up once told, a beat late — waiting for the GPU at no step', (
+      tester,
+    ) async {
+      final env = await toldSquare(tester);
+      env.commands.editTransformValues((now) => now.copyWith(tx: 10));
+      await tester.pump();
+      await tester.pump();
+      final panel = tester.widget<BrushCanvasPanel>(
+        find.byType(BrushCanvasPanel),
+      );
+      panel.coordinator!.selectFrame(panel.availableFrameKeys[1]);
+      // The host builds its panel anew as it walks.
+      tester.element(find.byType(BrushCanvasPanel)).markNeedsBuild();
+      await tester.pump();
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('transform-resample-preview')),
+        findsNothing,
+        reason: '⛔premise: nothing floats on the empty frame',
+      );
+      expect(env.commands.transformActive, isTrue, reason: '⛔premise');
+
+      for (final tx in [20.0, 30.0]) {
+        final up = outlinesPainted(antsOnScreen(tester));
+        final waits = debugWaitsHere;
+        env.commands.editTransformValues((now) => now.copyWith(tx: tx));
+        await tester.pump();
+        expect(
+          outlinesPainted(antsOnScreen(tester)),
+          up,
+          reason: 'what was up, till the box\'s shape is told',
+        );
+        expect(
+          await settleAsync(
+            tester,
+            () => !listEquals(outlinesPainted(antsOnScreen(tester)), up),
+          ),
+          isTrue,
+          reason: 'told: up',
+        );
+        final ants = antsOnScreen(tester);
+        expect(debugWaitsHere, waits, reason: 'a wait for the GPU at a step');
+        expect(outlinesPainted(ants), [
+          near(outlineOf(ants.committedRegion!, ants)),
+        ]);
+      }
+    });
+
+    // What the box shows is what lands: every point of the quad or the grid
+    // moved by one delta moves the float's own pixels by it — no resample.
+    for (final (mode, points) in [
+      (TransformMode.perspective, 4),
+      (TransformMode.mesh, 16),
+    ]) {
+      testWidgets('${mode.name}: every point moved by one delta draws the '
+          'float where the confirm lands it', (tester) async {
+        final env = await toldSquare(tester, mode: mode);
+        final panel = tester.widget<BrushCanvasPanel>(
+          find.byType(BrushCanvasPanel),
+        );
+        final coordinator = panel.coordinator!;
+        final before = bitmapSurfaceContentBounds(
+          coordinator.currentSurfaceOf(coordinator.activeFrameKey),
+        )!;
+        for (var point = 0; point < points; point += 1) {
+          env.commands.editWarpPoint(
+            point,
+            (now) => CanvasPoint(x: now.x + 7, y: now.y + 3),
+          );
+        }
+        await tester.pump();
+        await tester.pump();
+        expect(shownWith(tester), isNull, reason: '⛔premise: a move');
+        final drawn = floatsDrawnBy(tester);
+        expectWithThePixels(tester);
+
+        env.commands.applyTransform();
+        await tester.pump();
+        await tester.pump();
+        final landed = bitmapSurfaceContentBounds(
+          coordinator.currentSurfaceOf(coordinator.activeFrameKey),
+        )!;
+        expect(
+          CanvasPoint(
+            x: (landed.left - before.left).toDouble(),
+            y: (landed.top - before.top).toDouble(),
+          ),
+          CanvasPoint(x: 7, y: 3),
+          reason: '⛔premise: the confirm moved the pixels by the delta',
+        );
+        expect(drawn, CanvasPoint(x: 7, y: 3), reason: 'drawn where it lands');
       });
     }
 

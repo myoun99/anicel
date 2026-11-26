@@ -46,6 +46,12 @@ sealed class StampCarry {
   /// up to [within].
   BrushDab through(BrushDab stamp, {SelectionVisibleRect? visible});
 
+  /// [stamp] where the mapping only MOVES it — its own picture at another
+  /// centre, by the decision [through] lands it by — or null where the
+  /// mapping does more. What a screen drawing the stamp's own pixels asks:
+  /// where they go is where they land.
+  BrushDab? movedWholesale(BrushDab stamp);
+
   /// [region] — standing on the canvas — through the mapping: a selection
   /// goes where its pixels go ([through]).
   ///
@@ -68,6 +74,12 @@ final class AffineCarry extends StampCarry {
   @override
   BrushDab through(BrushDab stamp, {SelectionVisibleRect? visible}) =>
       transformStampDab(stamp, affine, mode: mode, visible: visible ?? within);
+
+  /// A move is the affine's own short circuit ([transformStampDab]).
+  @override
+  BrushDab? movedWholesale(BrushDab stamp) => affine.isPureTranslation
+      ? transformStampDab(stamp, affine, mode: mode)
+      : null;
 
   @override
   CanvasSelectionRegion regionThrough(CanvasSelectionRegion region) =>
@@ -98,6 +110,12 @@ final class QuadCarry extends StampCarry {
         mode: mode,
         visible: visible ?? within,
       );
+
+  /// Every corner moved by one delta: the quad transform's own short
+  /// circuit, asked of the same corners ([transformStampDabThroughQuad]).
+  @override
+  BrushDab? movedWholesale(BrushDab stamp) =>
+      stampDabMovedWholesale(stamp, base, corners);
 
   /// A quad too degenerate to warp through moves no pixel ([through]), and
   /// so no selection.
@@ -139,11 +157,7 @@ final class MeshCarry extends StampCarry {
     // box ([_over]) restates the drag with a residue of its own (measured
     // on the default 3×3: sixteen different deltas where there was one),
     // and another cel's picture was resampled for a move.
-    final moved = stampDabMovedWholesale(
-      stamp,
-      meshRestGrid(base, columns: columns, rows: rows),
-      points,
-    );
+    final moved = movedWholesale(stamp);
     if (moved != null) {
       return moved;
     }
@@ -158,6 +172,15 @@ final class MeshCarry extends StampCarry {
       visible: visible ?? within,
     );
   }
+
+  /// The whole grid dragged by one delta, asked of the box's own grid
+  /// ([through]).
+  @override
+  BrushDab? movedWholesale(BrushDab stamp) => stampDabMovedWholesale(
+    stamp,
+    meshRestGrid(base, columns: columns, rows: rows),
+    points,
+  );
 
   /// Each outline of [region] through the grid's cells, as [through]
   /// carries a pixel: a triangle of a cell at a time, split by its
