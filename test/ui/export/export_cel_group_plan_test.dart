@@ -494,6 +494,36 @@ void main() {
     expect(built.cels.first.baseLayer.id.value, 'k1');
   });
 
+  test('a lone free attach row\'s unnamed cel is filed once under its '
+      'BASE\'s name — the name it goes out as (H88)', () {
+    // 🗣️H88 Q1 「기준 이름 + 셀 이름」: the free attach row of the second
+    // BOOK goes out as BOOK, so its unnamed cel is the first BOOK\'s again.
+    final rider = Layer(
+      id: const LayerId('k2-r'),
+      name: 'BOOK+1',
+      kind: LayerKind.image,
+      frames: [frame('r1', unnamed: true)],
+      mark: key,
+      attachedToLayerId: const LayerId('k2'),
+      attachedMode: AttachedMode.free,
+      timeline: exposed([frame('r1', unnamed: true)]),
+    );
+    final built = plan(
+      [
+        image('k1', 'BOOK', frame('p1', unnamed: true)),
+        image('k2', 'BOOK', frame('p2', name: '2')),
+        rider,
+      ],
+      spec: const CelsExportSpec(),
+      overrides: ExportProjectOverrides().withCelsDelta(
+        const CutId('cut'),
+        ExportCelsCutDelta().withLayerOverride(const LayerId('k2'), false),
+      ),
+    );
+    expect(files(built), ['_BOOK.png']);
+    expect(built.cels.single.baseLayer.id.value, 'k1');
+  });
+
   test('…and ONCE per CUT: another cut\'s unnamed BG is another picture', () {
     final project = Project(
       id: const ProjectId('project'),
