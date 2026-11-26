@@ -14,11 +14,19 @@ import '../services/persistence/provider_documents.dart';
 /// 통일하고싶음」): Android says here what another app opened Anicel with or
 /// shared with it — the file that started the app as well as one that
 /// reached it running (`MainActivity.hand`).
+///
+/// `open-door-files-app` (tapping-an-anicel-file-in-the-files-app-opens-an-
+/// empty-project, 유저 2026-11-26: 「… 전플랫폼도 확인해서」): the iPad says
+/// here what the Files app opened Anicel with, and the Mac what Finder did
+/// (`HandedFilesDoor` in each runner) — held, as Android holds them, until
+/// the first frame.
 abstract final class HandedFiles {
   /// The platforms' channel and its method, spelled again in
-  /// `flutter_window.cpp` and `MainActivity.kt`;
-  /// `a_file_opened_again_joins_the_running_window_test` and
-  /// `a_file_another_app_hands_goes_through_the_door_test` read them.
+  /// `flutter_window.cpp`, `MainActivity.kt`, the iPad's `AppDelegate.swift`
+  /// and the Mac's `MainFlutterWindow.swift`;
+  /// `a_file_opened_again_joins_the_running_window_test`,
+  /// `a_file_another_app_hands_goes_through_the_door_test` and
+  /// `a_file_the_files_app_hands_goes_through_the_door_test` read them.
   static const channel = MethodChannel('anicel/handed_files');
   static const openMethod = 'open';
 
@@ -40,12 +48,13 @@ abstract final class HandedFiles {
 
   /// What the platform said, as the door takes it — one entry per file,
   /// said two ways: the Windows runner says a PATH, as a drop or a launch
-  /// argument is one ([handedPath]); Android says an ITEM, as its picker
-  /// answers one ([FolderPicker.itemGrant]) — a path, or a document with no
-  /// path behind it (PICK-7) — and a file, since neither 「다음으로 열기」
-  /// nor 「공유」 hands a folder. A document is remembered by its own name,
-  /// as a pick's is: every step after has only its URI. What names neither
-  /// is dropped.
+  /// argument is one ([handedPath]); Android and the Apple runners say an
+  /// ITEM, as their pickers answer one ([FolderPicker.itemGrant]) — a path
+  /// (on Apple with the bookmark that reopens it), or a document with no
+  /// path behind it (PICK-7) — and a file, since nothing that opens Anicel
+  /// with something or shares with it hands a folder. A document is
+  /// remembered by its own name, as a pick's is: every step after has only
+  /// its URI. What names neither is dropped.
   static List<FolderGrant> _grantsOf(List<Object?> handed) {
     final grants = <FolderGrant>[];
     for (final file in handed) {

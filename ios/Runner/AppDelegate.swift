@@ -38,6 +38,12 @@ import UniformTypeIdentifiers
   /// carried-media reads stream out of it between saves.
   private var scopedItems: [String: URL] = [:]
 
+  /// What the Files app opens Anicel with ([HandedFilesDoor]) — held here
+  /// because the engine keeps its scene delegates weakly.
+  lazy var handedFiles = HandedFilesDoor(grant: { [unowned self] url in
+    self.grantPayload(for: url)
+  })
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -77,6 +83,10 @@ import UniformTypeIdentifiers
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    let handedRegistrar = engineBridge.pluginRegistry.registrar(
+      forPlugin: "AnicelHandedFiles")!
+    handedFiles.stand(messenger: handedRegistrar.messenger())
+    handedRegistrar.addSceneDelegate(handedFiles)
     let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "QaPen")
     penChannel = FlutterMethodChannel(
       name: "qa_pen/ios", binaryMessenger: registrar!.messenger())
@@ -804,6 +814,92 @@ private final class DocumentPickerDelegate: NSObject, UIDocumentPickerDelegate {
   }
 }
 
+/// open-door-files-app (tapping-an-anicel-file-in-the-files-app-opens-an-
+/// empty-project, 유저 2026-11-26: 「아이패드에서 애니셀파일을 ios 파일앱으로
+/// 직접클릭하면 … 해당파일 읽는게아니라 그냥 새 앱 기동되서 빈
+/// 초기프로젝트야. 전플랫폼도 확인해서」): what the Files app opens Anicel
+/// with goes through the one door a pick goes through — said on the channel
+/// Android and the Windows runner say their handed files on
+/// (lib/src/native/handed_files.dart), each file as a pick says it
+/// (`grantPayload`: its scope opened, its bookmark minted), held until the
+/// first frame: before it nothing in Dart hears the channel, as on Android
+/// (`MainActivity.hand`).
+///
+/// iOS says the file one of two ways: to the scene connecting when Anicel
+/// was not running, in its connection options; to the scene already up,
+/// in `scene(_:openURLContexts:)`. The FlutterSceneDelegate the Info.plist
+/// names hands both to the engine's scene delegates
+/// (`addSceneDelegate`), as a plugin hears them — this is one.
+///
+/// A handed file is answered as handled, so the engine does not also send
+/// it to Dart as a route (deep linking is on unless the Info.plist turns it
+/// off) — on Android `flutter_deeplinking_enabled` is off for that.
+///
+/// test/architecture/a_file_the_files_app_hands_goes_through_the_door_test.dart
+/// reads these.
+///
+/// UNVERIFIED-ON-DEVICE like the rest of this file: CI runs no iOS start —
+/// the TestFlight build answers, the Files app tapped with Anicel running
+/// and with it not.
+final class HandedFilesDoor: NSObject, FlutterSceneLifeCycleDelegate {
+  init(grant: @escaping (URL) -> [String: Any?]) {
+    self.grant = grant
+  }
+
+  private let handedFilesChannel = "anicel/handed_files"
+  private let openHanded = "open"
+  private let grant: (URL) -> [String: Any?]
+  private var handedFiles: FlutterMethodChannel?
+  private var heldForTheFirstFrame: [[String: Any?]]? = []
+
+  func stand(messenger: FlutterBinaryMessenger) {
+    handedFiles = FlutterMethodChannel(
+      name: handedFilesChannel, binaryMessenger: messenger)
+  }
+
+  @objc(scene:willConnectToSession:options:)
+  func scene(
+    _ scene: UIScene, willConnectTo session: UISceneSession,
+    options connectionOptions: UIScene.ConnectionOptions?
+  ) -> Bool {
+    return hand(connectionOptions?.urlContexts ?? [])
+  }
+
+  @objc(scene:openURLContexts:)
+  func scene(
+    _ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>
+  ) -> Bool {
+    return hand(URLContexts)
+  }
+
+  /// Called by `AnicelViewController` once Flutter has drawn.
+  func firstFrame() {
+    guard let held = heldForTheFirstFrame else { return }
+    heldForTheFirstFrame = nil
+    if !held.isEmpty {
+      handedFiles?.invokeMethod(openHanded, arguments: held)
+    }
+  }
+
+  private func hand(_ contexts: Set<UIOpenURLContext>) -> Bool {
+    var items: [[String: Any?]] = []
+    for url in contexts.map({ $0.url }) where url.isFileURL {
+      if let granted = grant(url)["items"] as? [[String: Any?]] {
+        items.append(contentsOf: granted)
+      }
+    }
+    if items.isEmpty {
+      return false
+    }
+    if heldForTheFirstFrame != nil {
+      heldForTheFirstFrame?.append(contentsOf: items)
+    } else {
+      handedFiles?.invokeMethod(openHanded, arguments: items)
+    }
+    return true
+  }
+}
+
 /// The app's Flutter view controller, subclassed for one reason: to give
 /// up the home indicator.
 ///
@@ -827,6 +923,14 @@ private final class DocumentPickerDelegate: NSObject, UIDocumentPickerDelegate {
 /// Pencil interaction above; needs one iPad build to confirm the
 /// storyboard picks this class up.
 class AnicelViewController: FlutterViewController {
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    // What the Files app handed before Flutter drew (HandedFilesDoor).
+    setFlutterViewDidRenderCallback {
+      (UIApplication.shared.delegate as? AppDelegate)?.handedFiles.firstFrame()
+    }
+  }
+
   override var prefersHomeIndicatorAutoHidden: Bool {
     return true
   }

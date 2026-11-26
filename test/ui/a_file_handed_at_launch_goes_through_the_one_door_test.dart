@@ -373,6 +373,49 @@ void main() {
     await closeTheNotice();
   });
 
+  // open-door-files-app (tapping-an-anicel-file-in-the-files-app-opens-an-
+  // empty-project, 유저 2026-11-26: 「직접 클릭하면 앱은 열리는데 해당파일
+  // 읽는게아니라 … 빈 초기프로젝트야」): the iPad's Files app and the Mac's
+  // Finder hand their files on the same channel, each as the Apple pickers
+  // say one — a path and the bookmark that reopens it.
+  testWidgets('🎯a project the Files app hands opens in a tab of its own, '
+      'remembered by the bookmark it came with', (tester) async {
+    final path = '${spelled(folder.path)}/Tapped.anicel';
+    final seed = EditorSessionManager(initialProject: createDefaultProject());
+    await tester.runAsync(
+      () => seed.projectDoor.saveProjectToFile(
+        path,
+        asked: SaveAsked.byAPerson,
+      ),
+    );
+    seed.dispose();
+    const bookmark = 'Ym9va21hcms=';
+
+    await pumpApp(tester, HomePage(initialProject: createDefaultProject()));
+    await tester.pumpAndSettle();
+    final projects = tester
+        .widget<EditorTopStrip>(find.byType(EditorTopStrip))
+        .projects;
+    expect(projects.sessions, hasLength(1), reason: 'CONTROL: the empty one');
+
+    await platformSays(tester, [
+      {'path': path, 'bookmark': bookmark},
+    ]);
+    await settleBehindTheWaitWindow(
+      tester,
+      () => projects.sessions.length == 2,
+    );
+    await tester.pumpAndSettle();
+
+    expect(projects.sessions, hasLength(2));
+    expect(find.text('Tapped'), findsWidgets, reason: 'its tab, by its name');
+    expect(
+      AppRecent.projects.value.entries.first.folderBookmark,
+      bookmark,
+      reason: 'on Apple a path alone is refused after relaunch',
+    );
+  });
+
   testWidgets('nothing handed, nothing opened and nothing said', (
     tester,
   ) async {
