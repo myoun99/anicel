@@ -2605,6 +2605,7 @@ fn a_picture_is_put_where_both_pools_name_the_stand_in_for_a_page_given_back() {
         mask: None,
         stamps: None,
         variant: 0,
+        told: None,
     };
     let page = engine.device().create_buffer(&wgpu::BufferDescriptor {
         label: Some("a picture's page"),

@@ -485,8 +485,10 @@ fn a_telling_is_the_same_whatever_lies_off_the_tile() {
 // weigh's telling — read here off a weigh of another frame, the frame's own
 // telling another —, in either row of the picture; a tile the weigh did not
 // tell, as its plan tells it; and every tile so where the weigh was over
-// another extent. The picture made of it keeps its tiles under those
-// tellings (`Kept::make`).
+// another extent, or made its pictures under another composite variant
+// (`Pictures::made_under`) — the weigh's again where both are under one.
+// The picture made of it keeps its tiles under those tellings
+// (`Kept::make`).
 #[test]
 fn a_picture_is_told_by_its_weigh_where_the_weigh_told_it() {
     let (pool, at) = stored(&[tile(1), tile(2), tile(3), tile(4)]);
@@ -515,6 +517,22 @@ fn a_picture_is_told_by_its_weigh_where_the_weigh_told_it() {
         plan.tellings(&tiles, narrower),
         tiles.map(|tile| own(tile, narrower)),
         "its own, the weigh over another extent"
+    );
+    let other = Plan { variant: 1, ..plan };
+    assert_eq!(
+        other.tellings(&tiles, PAGE),
+        tiles.map(|tile| other.made_of(tile, PAGE)),
+        "its own, made under a variant the weigh was not"
+    );
+    pictures.made_under(1);
+    let (_, under) = Kept::tiles_made(&weighed.plan(&pool, Some(&stamps)), PAGE, &pictures).expect("weighed");
+    pictures.made_under(0);
+    let weighed_under = Plan { variant: 1, ..weighed.plan(&pool, Some(&stamps)) };
+    let theirs_under: Vec<_> = tiles[..2].iter().map(|&tile| weighed_under.made_of(tile, PAGE)).collect();
+    assert_eq!(
+        Plan { told: Some(&under), ..other }.tellings(&tiles[..2], PAGE),
+        theirs_under,
+        "the weigh's, weighed and made under one variant"
     );
     let Rig { engine, composite } = rig();
     let held = [theirs((0, 1)), theirs((2, 0)), own((3, 0), PAGE)];
