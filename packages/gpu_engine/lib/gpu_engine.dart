@@ -5055,11 +5055,18 @@ final class GpuCelPixels {
 
   /// [liftPicture] with no wait: the cel's tiles read where [pool] holds
   /// them now, the lift handed to the engine's thread, and its picture
-  /// told once the GPU has said whether it took any — null where it
-  /// took nothing (rust/src/kernels/cel_pixel/abi.rs,
-  /// `gpu_engine_cel_pixels_lift_picture_unwaited`). Fails as
-  /// [GpuRefused] where the lift failed.
-  Future<GpuStampPicture?> lifted(
+  /// handed out here, at once — the pixels it takes, which every call to
+  /// the engine after this one finds laid; all clear where it takes none —
+  /// and `took` told once the GPU has said whether it took any
+  /// (rust/src/kernels/cel_pixel/abi.rs,
+  /// `gpu_engine_cel_pixels_lift_picture_unwaited`). `took` fails as
+  /// [GpuRefused] where the lift failed, and the picture fails what reads
+  /// it.
+  ///
+  /// 🗣️the-first-stretch-of-a-box-waits-for-the-lift-to-answer
+  /// (2026-11-26): ↩️the picture came with `took`, after the GPU's word —
+  /// and the box's first step, asked before then, lifted again and waited.
+  ({GpuStampPicture picture, Future<bool> took}) lifted(
     GpuPool pool,
     int x0,
     int y0,
@@ -5071,10 +5078,11 @@ final class GpuCelPixels {
     required int width,
     required int height,
   }) {
-    final told = Completer<GpuStampPicture?>();
+    final told = Completer<bool>();
     final out = malloc<Pointer<rust.StampPicture>>()..value = nullptr;
+    final took = malloc<Bool>()..value = false;
     _lifts.handing(
-      (told: told, engine: _engine, out: out, width: width, height: height),
+      (told: told, engine: _engine, took: took),
       (number) => using((arena) {
         rust.celPixelsLiftPictureUnwaited(
           _pixels,
@@ -5088,46 +5096,39 @@ final class GpuCelPixels {
           _engine._its(mask)._mask,
           whole,
           out,
+          took,
           _lifts.told,
           number,
         );
         return 1;
       }),
     );
-    return told.future;
+    final made = out.value;
+    malloc.free(out);
+    return (
+      picture: GpuStampPicture._kept(_engine, made, width, height),
+      took: told.future,
+    );
   }
 
   /// The lifts on their way ([lifted]), each told by its number once the
-  /// GPU has said whether it took any — or that it failed —, its picture
-  /// written to [out] first.
+  /// GPU has said whether it took any — or that it failed —, whether it
+  /// took any written to [took] first.
   static final _lifts =
-      _Told<
-        ({
-          Completer<GpuStampPicture?> told,
-          GpuEngine engine,
-          Pointer<Pointer<rust.StampPicture>> out,
-          int width,
-          int height,
-        })
-      >((_, lift, lifted) {
-        final made = lift.out.value;
-        malloc.free(lift.out);
+      _Told<({Completer<bool> told, GpuEngine engine, Pointer<Bool> took})>((
+        _,
+        lift,
+        lifted,
+      ) {
+        final took = lift.took.value;
+        malloc.free(lift.took);
         if (!lifted) {
           lift.told.completeError(
             _toldRefused(lift.engine, 'a lift failed'),
           );
           return;
         }
-        lift.told.complete(
-          made == nullptr
-              ? null
-              : GpuStampPicture._kept(
-                  lift.engine,
-                  made,
-                  lift.width,
-                  lift.height,
-                ),
-        );
+        lift.told.complete(took);
       });
 
   void free() => rust.celPixelsFree(_given.letGo());

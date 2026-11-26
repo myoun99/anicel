@@ -23,13 +23,13 @@ use crate::device::{Engine, let_go};
 use crate::fail;
 use crate::kernels::composite::abi::MaskPlane;
 use crate::kernels::composite::{Named, TileSet};
-use crate::kernels::dab::abi::{StampPicture, kept, reported, told_body};
+use crate::kernels::dab::abi::{StampPicture, kept, kept_unlaid, picture_bytes, reported, told_body};
 use crate::kernels::effects::KeyRun;
 use crate::kernels::mask::Mask;
 use crate::kernels::pool::{Cel, Pool};
 
 use super::ink::{Ink, InkBox, TileInk};
-use super::lift::{Lift, Lifted};
+use super::lift::Lift;
 use super::{CelPixels, Channel, Held, Incoming, Passed, Selector, Told, Verb, run_then};
 
 /// The words a walked tile's answer takes: its column and row, then its
@@ -195,17 +195,27 @@ pub unsafe extern "C" fn gpu_engine_cel_pixels_lift_picture(
 /// [`gpu_engine_cel_pixels_lift_picture`] with no wait for its caller: the
 /// cel's tiles read where `pool` holds them now, the lift handed to the
 /// engine's thread — which waits for no GPU either (`Lift::lifted_then`) —
-/// and `told` called with `number` from a thread of the engine's once the
-/// GPU has said whether it took any, `out` written first: the picture it
-/// took, its caller's to free, or null where it took nothing — and null
-/// with `told` false where the lift failed.
+/// and its picture written to `out` here, at once, its caller's to free:
+/// the pixels the lift takes, laid by its body before any body handed the
+/// engine after this one reads them — all clear where it takes nothing.
+/// `told` is called with `number` from a thread of the engine's once the
+/// GPU has said whether it took any, `took` written first: true where the
+/// lift ran — `took` whether it took any —, false where it failed, and the
+/// picture fails what reads it ([`StampPicture`]).
 ///
 /// 🚨WHY UNWAITED: `gpu_engine_stamp_finish_unwaited` has it — a box at
 /// rest cuts its cels ahead of the press, and waits for nothing.
 ///
+/// 🗣️the-first-stretch-of-a-box-waits-for-the-lift-to-answer (브러시/렌더링
+/// 2026-11-25 · 캔버스 베이스 11-26): AND THE PICTURE GOES WITH IT. ↩️It went
+/// with `told`, after the GPU's word — and the first step of the box that
+/// warped it, asked before then, lifted the cel again and waited for that
+/// word on the UI's thread (🔬S5_BA cut 352 · 62 rows, the box's first read
+/// 914–923 ms, 11-26 01:13).
+///
 /// # Safety
 /// As [`gpu_engine_cel_pixels_lift_picture`]'s, `kernels` and `mask` let
-/// go of after this; `out` is live till `told` is called, and `told` is
+/// go of after this; `took` is live till `told` is called, and `told` is
 /// one any thread may call.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
@@ -221,33 +231,41 @@ pub unsafe extern "C" fn gpu_engine_cel_pixels_lift_picture_unwaited(
     mask: *const MaskPlane,
     whole: bool,
     out: *mut *mut StampPicture,
+    took: *mut bool,
     told: extern "C" fn(u64, bool),
     number: u64,
 ) {
     // SAFETY: see the function's contract.
-    let (engine, pool) = unsafe { (&*engine, &*pool) };
+    let (engine, pool, size) = unsafe { (&*engine, &*pool, (*mask).mask().size) };
     // SAFETY: see the function's contract.
     let cel = unsafe { cel_of(pool, (x0, y0, columns, rows), tiles) };
-    let lift = move |engine: &Engine, pages: &[wgpu::Buffer], then: Box<dyn FnOnce(Option<_>) + Send>| {
+    let (picture, slot) = kept_unlaid(engine, (size.width, size.height));
+    let lift = move |engine: &Engine, pages: &[wgpu::Buffer], then: Box<dyn FnOnce(Option<bool>) + Send>| {
         // SAFETY: each is let go of on this thread, after this (the
         // function's contract).
         let (kernels, mask) = unsafe { (&*kernels, (*mask).mask()) };
-        let size = (mask.size.width, mask.size.height);
-        let sized = move |lifted: Option<Lifted>| then(lifted.map(|lifted| (lifted, size)));
-        kernels.lift.lifted_then(engine, pages, &cel, &mask, whole, sized);
-    };
-    let answer = move |engine: &Engine, lifted: Option<(Lifted, (u32, u32))>| {
-        let ran = lifted.is_some();
-        let picture = match lifted {
-            Some((Lifted { rgba, anything: true }, size)) => kept(engine, Some(rgba), size),
-            _ => std::ptr::null_mut(),
+        let laid = |pixels: Option<wgpu::Buffer>| {
+            // 🗣️브러시/렌더링 2026-11-26 ③: the picture is counted as the
+            // bytes of its box where it is handed out — so the buffer laid
+            // holds just those, or the census goes astray by the padding.
+            let counted = picture_bytes((mask.size.width, mask.size.height));
+            debug_assert!(
+                pixels.as_ref().is_none_or(|pixels| pixels.size() == counted),
+                "the lift laid a buffer of other bytes than its picture is counted at",
+            );
+            let _ = slot.set(pixels);
         };
-        // SAFETY: live till `told` is called (the function's contract).
-        unsafe { *out = picture };
-        ran
+        kernels.lift.lifted_then(engine, pages, &cel, &mask, whole, laid, then);
     };
+    let answer = move |_: &Engine, anything: Option<bool>| {
+        // SAFETY: live till `told` is called (the function's contract).
+        unsafe { *took = anything == Some(true) };
+        anything.is_some()
+    };
+    // SAFETY: see the function's contract.
+    unsafe { *out = picture };
     // SAFETY: what `lift` holds is let go of on the engine's thread, after
-    // it; `out` and `told` are the function's contract.
+    // it; `took` and `told` are the function's contract.
     engine.posted(unsafe { told_body(engine, pool.pages(), (told, number), lift, answer) });
 }
 

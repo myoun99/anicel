@@ -19,6 +19,7 @@ mod finished_tests;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 
 use super::blur::{Blurs, Cover};
 use super::landing::{self, Asked, Finished, Laid, Landed, Over};
@@ -1111,8 +1112,42 @@ fn byte_of(change: Change) -> u8 {
 /// A stamp's picture kept on the GPU: a selection moved lands the same one
 /// at each step of the drag, its upload once.
 pub struct StampPicture {
-    pixels: wgpu::Buffer,
+    /// Its pixels: laid as it is made — or, a picture a lift hands out
+    /// before its body has run ([`kept_unlaid`]), by that body on the
+    /// engine's thread, before any body handed there after it reads them.
+    /// `None` laid where that lift failed.
+    pixels: PictureSlot,
     size: (u32, u32),
+}
+
+/// Where a stamp's picture's pixels lie, once they are laid: what a lift
+/// that waits for nothing hands its caller before its body lays them
+/// ([`kept_unlaid`]).
+///
+/// 🗣️the-first-stretch-of-a-box-waits-for-the-lift-to-answer (브러시/렌더링
+/// 2026-11-26 ①): ONE field — laid and lifted, laid and failed, or not laid
+/// yet, which is no answer but a broken order ([`StampPicture::boxed`]). A
+/// body runs on whichever of the engine's threads has the turn, so the slot
+/// is one that thread lays and the next reads.
+pub(crate) type PictureSlot = Arc<OnceLock<Option<wgpu::Buffer>>>;
+
+impl StampPicture {
+    /// Its pixels in their box — what every body that reads it reads them
+    /// by. A failure where the lift that was to lay them failed; a louder
+    /// one where they are read before its body ran: the engine runs a body
+    /// handed it with no wait before every one handed after it (device.rs
+    /// `EngineThread::stands_aside` — a posted body keeps its turn), so
+    /// that is the order broken, not a lift that failed.
+    fn boxed(&self) -> Option<Boxed<'_>> {
+        match self.pixels.get() {
+            Some(Some(pixels)) => Some(Boxed { pixels, size: self.size }),
+            Some(None) => fail("the lift that was to make this picture failed"),
+            None => {
+                debug_assert!(false, "a picture read before the lift that lays it ran");
+                fail("a picture was read before the lift that lays it ran: the engine's order broke")
+            }
+        }
+    }
 }
 
 /// The bytes of every stamp's picture the app keeps, counted where they are
@@ -1195,7 +1230,9 @@ pub unsafe extern "C" fn gpu_engine_stamp_picture_carried(
             return std::ptr::null_mut();
         }
         let map = ResampleMap::new(inverse, radius_floor, sampled, columns, rows);
-        let boxed = Boxed { pixels: &picture.pixels, size: picture.size };
+        let Some(boxed) = picture.boxed() else {
+            return std::ptr::null_mut();
+        };
         let window = Window { at: (left as i32, top as i32), size: (width, height) };
         kept(engine, landing.carried(engine, &boxed, map.as_ref(), window), (width, height))
     })
@@ -1251,7 +1288,9 @@ pub unsafe extern "C" fn gpu_engine_stamp_picture_meshed(
             return std::ptr::null_mut();
         };
         let mesh = MeshGrid { columns, rows, source: source.to_vec(), destination: destination.to_vec() };
-        let boxed = Boxed { pixels: &picture.pixels, size: picture.size };
+        let Some(boxed) = picture.boxed() else {
+            return std::ptr::null_mut();
+        };
         let window = Window { at: (left, top), size: (width, height) };
         let at = (source_left, source_top);
         let made = landing.meshed(engine, &mesh, (&boxed, at), window, (radius_floor, sampled));
@@ -1266,7 +1305,26 @@ pub(crate) fn kept(engine: &Engine, pixels: Option<wgpu::Buffer>, size: (u32, u3
         return std::ptr::null_mut();
     };
     let counted = Counted::among(&STAMP_PICTURE_BYTES, pixels.size());
-    engine.hands_counted(StampPicture { pixels, size }, counted)
+    engine.hands_counted(StampPicture { pixels: Arc::new(OnceLock::from(Some(pixels))), size }, counted)
+}
+
+/// A picture of `size` whose pixels are not made yet: handed out where its
+/// caller is, with no turn of the engine's thread — what lays them, a body
+/// handed there next (cel_pixel/abi.rs,
+/// `gpu_engine_cel_pixels_lift_picture_unwaited`),
+/// lays them in the slot beside it. Counted as the bytes a picture of
+/// `size` holds ([`picture_bytes`]), as the buffer laid holds (that body
+/// says so).
+pub(crate) fn kept_unlaid(engine: &Engine, size: (u32, u32)) -> (*mut StampPicture, PictureSlot) {
+    let pixels = PictureSlot::default();
+    let counted = Counted::among(&STAMP_PICTURE_BYTES, picture_bytes(size));
+    (engine.hands_counted(StampPicture { pixels: pixels.clone(), size }, counted), pixels)
+}
+
+/// The bytes a picture of `size` holds, straight RGBA8 row after row — and
+/// never none, as a binding holds something (lift.rs).
+pub(crate) fn picture_bytes((width, height): (u32, u32)) -> u64 {
+    (u64::from(width) * u64::from(height) * 4).max(4)
 }
 
 /// `picture`'s pixels at `into`, row after row, once the GPU has made them:
@@ -1285,7 +1343,10 @@ pub unsafe extern "C" fn gpu_engine_stamp_picture_read(
     // SAFETY: see the function's contract.
     let (engine, picture) = unsafe { (&*engine, &*picture) };
     engine.on_thread(|| {
-        let Some(read) = engine.read_buffer(&picture.pixels) else {
+        let Some(boxed) = picture.boxed() else {
+            return false;
+        };
+        let Some(read) = engine.read_buffer(boxed.pixels) else {
             return false;
         };
         // SAFETY: see the function's contract; a picture's buffer is its box.
@@ -1371,7 +1432,9 @@ pub unsafe extern "C" fn gpu_engine_stamp_land(
         // SAFETY: see the function's contract.
         let mask = unsafe { mask.as_ref() }.map(MaskPlane::mask);
         let laid = Laid { opacity, mode, mask: mask.as_ref() };
-        let boxed = Boxed { pixels: &picture.pixels, size: picture.size };
+        let Some(boxed) = picture.boxed() else {
+            return -1;
+        };
         let source = Source::Picture { picture: &boxed, at: (left, top), within };
         let landed = landing.land(engine, (composite, pool, Cel(cel)), &source, &asked, &laid);
         // SAFETY: see the function's contract.
@@ -1492,7 +1555,9 @@ pub unsafe extern "C" fn gpu_engine_stamp_finish_unwaited(
         let (landing, composite, picture, mask) = unsafe { (&*landing, &*composite, &*picture, mask.as_ref()) };
         let mask = mask.map(MaskPlane::mask);
         let laid = Laid { opacity, mode, mask: mask.as_ref() };
-        let boxed = Boxed { pixels: &picture.pixels, size: picture.size };
+        let Some(boxed) = picture.boxed() else {
+            return then(None);
+        };
         let source = Source::Picture { picture: &boxed, at: (left, top), within };
         landing.finished_then(engine, (composite, pages), &source, &asked, &laid, then);
     };

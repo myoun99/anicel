@@ -152,19 +152,25 @@ abstract final class EngineStampPictures {
     required GpuStampPicture Function() lift,
   }) => _keptAs(picture, make: lift, id: id);
 
-  /// [lifted] with no picture yet: a stamp named [id], the size of the
-  /// [box] it was taken over, whose picture [told] brings once the GPU has
-  /// taken it (`GpuCelPixels.lifted`) — and which [lift] takes, waited
-  /// for, should it be asked for before then, or on the next engine.
+  /// [lifted] with no word from the GPU yet: a stamp named [id], the size
+  /// of the [box] it was taken over, whose picture is the one the engine
+  /// handed out as it took the lift ([GpuCelPixels.lifted]) — and which
+  /// [lift] takes, waited for, where none was taken ([lifted] null), where
+  /// the lift is told refused, and on the next engine.
   ///
   /// 🗣️opening-a-transform-box-holds-the-ui-over-half-a-second (브러시/렌더링
   /// 2026-11-25 ⓑ1): a lift that knows what it takes without asking the GPU
   /// whether it took any — every inked tile under it taken whole
-  /// (`liftTakingWholeTiles`) — has nothing to wait for at the press. Its
-  /// picture is taken from then on, and what asks for it first — a warp's
-  /// first step, a landing — waits only where it has not come yet.
+  /// (`liftTakingWholeTiles`) — has nothing to wait for at the press.
+  ///
+  /// 🗣️the-first-stretch-of-a-box-waits-for-the-lift-to-answer (2026-11-26):
+  /// NOR DOES WHAT ASKS FOR ITS PICTURE FIRST — a warp's first step, a
+  /// landing: the engine laid it before them. ↩️The picture came with the
+  /// GPU's word, and a step asked before it lifted again through [lift],
+  /// waited for (🔬S5_BA cut 352 · 62 rows: the box's first read 914–923
+  /// ms, 11-26 01:13).
   static BrushStampImage liftedLater(
-    Future<GpuStampPicture?> told, {
+    ({GpuStampPicture picture, Future<bool> took})? lifted, {
     required String id,
     required ({int left, int top, int width, int height}) box,
     required GpuStampPicture Function() lift,
@@ -177,16 +183,20 @@ abstract final class EngineStampPictures {
       rgba: _readBack,
       keep: (made) {
         _makes[made] = lift;
-        // A told lift refused leaves the picture to [lift], whose waited
+        if (lifted == null) {
+          return;
+        }
+        final (:picture, :took) = lifted;
+        pictures[made] = picture;
+        // A lift told refused leaves the picture to [lift], whose waited
         // door says why where it is asked.
         unawaited(
-          told
-              .then((picture) {
-                if (picture != null) {
-                  pictures[made] ??= picture;
-                }
-              })
-              .catchError((Object _) {}, test: (e) => e is GpuRefused),
+          took.catchError((Object _) {
+            if (identical(pictures[made], picture)) {
+              pictures[made] = null;
+            }
+            return false;
+          }, test: (e) => e is GpuRefused),
         );
       },
     );

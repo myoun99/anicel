@@ -465,14 +465,14 @@ TilesTakenWhole? liftTakingWholeTiles({
   final id = 'lift-stamp-$liftId';
   final BrushStampImage stamp;
   if (_gathersOnTheEngine(surface)) {
-    final told = _gatherOnEngine(
+    final lifted = _gatherOnEngine(
       surface: surface,
       clip: clip,
       takeWholePixels: takeWholePixels,
       by: EngineCelPixels.pass.lifted,
     );
     stamp = EngineStampPictures.liftedLater(
-      told ?? Future.value(),
+      lifted,
       id: id,
       box: box,
       lift: _orClear(_liftWaitedFor(surface, clip, takeWholePixels), box),
@@ -641,17 +641,17 @@ Future<SelectionLiftDabs?> buildSelectionLiftDabsOnceTold({
     return null;
   }
   final (:clip, :box, :takeWholePixels) = read;
-  final picture = await _gatherOnEngine(
+  final lifted = _gatherOnEngine(
     surface: surface,
     clip: clip,
     takeWholePixels: takeWholePixels,
     by: EngineCelPixels.pass.lifted,
   );
-  if (picture == null) {
+  if (lifted == null || !await lifted.took) {
     return null;
   }
   final stamp = _keptOnEngine(
-    picture,
+    lifted.picture,
     box,
     _liftWaitedFor(surface, clip, takeWholePixels),
     'lift-stamp-$liftId',

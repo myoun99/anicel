@@ -566,7 +566,8 @@ unsafe fn lifted_pixels(own: &Own, picture: *const StampPicture, width: u32, hei
 }
 
 /// A lift of the one tile `tiles` names under `mask`, asked with no wait
-/// and told by `number`: where its picture is written.
+/// and told by `number`: its picture, and where whether it took any is
+/// written.
 ///
 /// # Safety
 /// `own` came from [`open`]; `kernels` and `mask` are live on its engine.
@@ -576,9 +577,9 @@ unsafe fn lift(
     tiles: &[u32; 1],
     mask: *const MaskPlane,
     number: u64,
-) -> Box<*mut StampPicture> {
-    let mut out = out_of();
-    // SAFETY: see the function's contract; `out` is live till it is told.
+) -> (*mut StampPicture, Box<bool>) {
+    let (mut out, mut took) = (std::ptr::null_mut(), Box::new(false));
+    // SAFETY: see the function's contract; `took` is live till it is told.
     unsafe {
         gpu_engine_cel_pixels_lift_picture_unwaited(
             kernels,
@@ -591,17 +592,21 @@ unsafe fn lift(
             tiles.as_ptr(),
             mask,
             true,
-            &mut *out,
+            &mut out,
+            &mut *took,
             told,
             number,
         );
     }
-    out
+    (out, took)
 }
 
 // A lift asked with no wait takes what a waited one takes — the picture
 // of the mask's box —, takes nothing where the mask covers no ink, told
-// it ran, and waits for no turn of the engine's thread.
+// it ran, and waits for no turn of the engine's thread. Its picture is
+// handed out at once, and what reads it — a body handed behind the lift's
+// — reads the pixels the lift laid, the GPU's word on it still to come
+// (the-first-stretch-of-a-box-waits-for-the-lift-to-answer, 2026-11-26).
 #[test]
 fn a_lift_asked_with_no_wait_takes_what_a_waited_one_takes() {
     // SAFETY: as the first test's; the kernels, the mask and each picture
@@ -618,29 +623,35 @@ fn a_lift_asked_with_no_wait_takes_what_a_waited_one_takes() {
         );
         assert_eq!(took, 1, "{}", last_error());
         let number = numbered();
-        let out = lift(&own, kernels, &tiles, mask, number);
+        let (out, took) = lift(&own, kernels, &tiles, mask, number);
+        assert!(!out.is_null(), "its picture handed out at once");
+        let ours = lifted_pixels(&own, out, box_of.0, box_of.1);
         assert_eq!(told_within(number, LONG), Some(true), "{}", last_error());
-        assert!(!out.is_null(), "it took the mask's box");
-        let (theirs, ours) = (
-            lifted_pixels(&own, waited, box_of.0, box_of.1),
-            lifted_pixels(&own, *out, box_of.0, box_of.1),
-        );
+        assert!(*took, "told it took some");
+        let theirs = lifted_pixels(&own, waited, box_of.0, box_of.1);
         assert_eq!(ours[..4], UNDER, "the cel's pixels");
         assert!(theirs == ours, "the picture a waited lift takes");
         // No tile under the mask: nothing taken, and told it ran.
         let (none, number) = ([NO_TILE], numbered());
-        let nothing = lift(&own, kernels, &none, mask, number);
+        let (nothing, took) = lift(&own, kernels, &none, mask, number);
         assert_eq!(told_within(number, LONG), Some(true), "{}", last_error());
-        assert!(nothing.is_null(), "null written where it took nothing");
+        assert!(!*took, "told it took none");
+        assert!(!nothing.is_null(), "a picture handed out all the same");
+        let clear = lifted_pixels(&own, nothing, box_of.0, box_of.1);
+        assert!(clear.iter().all(|&byte| byte == 0), "all clear where it took nothing");
         // And no turn of the engine's thread waited for.
         gpu_engine_stand_still(own.engine, 2_000);
         let (started, number) = (Instant::now(), numbered());
-        let standing = lift(&own, kernels, &tiles, mask, number);
+        let (standing, _took) = lift(&own, kernels, &tiles, mask, number);
         let took = started.elapsed();
         assert!(took < Duration::from_millis(1_000), "waited {took:?} for the engine's thread");
         assert_eq!(told_within(number, Duration::ZERO), None, "not told while the thread stands");
+        assert!(!standing.is_null(), "handed out while the thread stands");
+        // Read behind the stand and the lift's body: the pixels it laid.
+        let behind = lifted_pixels(&own, standing, box_of.0, box_of.1);
+        assert!(behind == theirs, "the pixels the lift laid, read behind its body");
         assert_eq!(told_within(number, LONG), Some(true), "{}", last_error());
-        for picture in [waited, *out, *standing] {
+        for picture in [waited, out, nothing, standing] {
             gpu_engine_stamp_picture_free(picture);
         }
         gpu_engine_mask_free(mask);

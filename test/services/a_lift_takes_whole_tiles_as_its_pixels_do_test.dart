@@ -15,6 +15,7 @@ import 'package:anicel/src/models/brush_dab_sequence.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/tile_coord.dart';
+import 'package:anicel/src/native/engine_stamp_pictures.dart';
 import 'package:anicel/src/services/bitmap_surface_brush_commit.dart';
 import 'package:anicel/src/services/bitmap_surface_geometry.dart'
     show bitmapSurfaceContentBounds;
@@ -437,5 +438,37 @@ void main() {
       reason: "⛔premise: the pixels' road waits for each cel",
     );
     expect(waited, lessThanOrEqualTo(1));
+  });
+
+  test("🎯what first asks for the picture of a lift taken whole — a box's "
+      'first stretch — waits for no GPU, and has the pixels it took '
+      '(the-first-stretch-of-a-box-waits-for-the-lift-to-answer)', () {
+    final surface = artwork();
+    final region = rect(-140, -140, 360, 360);
+    final stamp = liftTakingWholeTiles(
+      region: region,
+      surface: surface,
+      liftId: 'first-stretch',
+    )!.lift!.stampDab.stamp!;
+    final before = debugWaitsHere;
+
+    EngineStampPictures.of(stamp);
+
+    expect(
+      debugWaitsHere - before,
+      0,
+      reason: '↩️it lifted again through the waited door, and waited for '
+          "the GPU's word on it (914–923 ms on S5_BA cut 352, 11-26)",
+    );
+    final pixels = buildSelectionLiftDabs(
+      region: region,
+      surface: surface,
+      liftId: 'first-stretch-pixels',
+    )!.stampDab.stamp!;
+    expect(
+      stamp.rgba,
+      pixels.rgba,
+      reason: "the pixels the engine laid as it took it: the pixels' road's",
+    );
   });
 }

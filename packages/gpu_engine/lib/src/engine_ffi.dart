@@ -1958,6 +1958,7 @@ external int celPixelsLiftPicture(
     Pointer<MaskPlane>,
     Bool,
     Pointer<Pointer<StampPicture>>,
+    Pointer<Bool>,
     Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
     Uint64,
   )
@@ -1974,6 +1975,7 @@ external void celPixelsLiftPictureUnwaited(
   Pointer<MaskPlane> mask,
   bool whole,
   Pointer<Pointer<StampPicture>> out,
+  Pointer<Bool> took,
   Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
   int number,
 );

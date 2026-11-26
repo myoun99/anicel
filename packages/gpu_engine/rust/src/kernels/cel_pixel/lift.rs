@@ -72,16 +72,21 @@ impl Lift {
         self.run_by(engine, pool, cel, mask, whole, (self.pages.per_pass(), most))
     }
 
-    /// [`Self::run`], the body that asks waiting for no GPU: `then` is
-    /// told what the selection took on a thread of the engine's once the
-    /// GPU has said whether it took any ([`Engine::read_buffer_then`]) — or
-    /// nothing where the lift failed, and at once, here, where the walk
-    /// met no tile or nothing was submitted.
+    /// [`Self::run`], the body that asks waiting for no GPU: `laid` is
+    /// handed the box's pixels here, as they are submitted — the GPU makes
+    /// them before anything submitted after —, or nothing where the lift
+    /// failed; and `then` is told whether it took any on a thread of the
+    /// engine's once the GPU has said ([`Engine::read_buffer_then`]) —
+    /// nothing where the lift failed, and at once, here, where the walk met
+    /// no tile or nothing was submitted.
     ///
     /// 🗣️opening-a-transform-box-holds-the-ui-over-half-a-second
     /// (브러시/렌더링 2026-11-20): a box at rest lifts the cels it frames
     /// ahead of the press, and each lift waited for that word on the
-    /// UI's thread (`Write::changed_then` has the numbers).
+    /// UI's thread (`Write::changed_then` has the numbers). 🗣️the-first-
+    /// stretch-of-a-box-waits-for-the-lift-to-answer (2026-11-26): and the
+    /// first step that warped the picture waited for it again — the pixels
+    /// go before the word now.
     pub(crate) fn lifted_then(
         &self,
         engine: &Engine,
@@ -89,15 +94,23 @@ impl Lift {
         cel: &TileSet,
         mask: &Mask,
         whole: bool,
-        then: impl FnOnce(Option<Lifted>) + Send + 'static,
+        laid: impl FnOnce(Option<wgpu::Buffer>),
+        then: impl FnOnce(Option<bool>) + Send + 'static,
     ) {
         let cut = most(engine, mask).map(|most| (self.pages.per_pass(), most));
         match cut.and_then(|cut| self.submitted_by(engine, pool, cel, mask, whole, cut)) {
-            None => then(None),
-            Some((rgba, None)) => then(Some(Lifted { rgba, anything: false })),
-            Some((rgba, Some(flag))) => engine.read_buffer_then(&flag, move |read| {
-                then(read.map(|flag| Lifted { rgba, anything: le_words(flag)[0] != 0 }));
-            }),
+            None => {
+                laid(None);
+                then(None);
+            }
+            Some((rgba, None)) => {
+                laid(Some(rgba));
+                then(Some(false));
+            }
+            Some((rgba, Some(flag))) => {
+                laid(Some(rgba));
+                engine.read_buffer_then(&flag, move |read| then(read.map(|flag| le_words(flag)[0] != 0)));
+            }
         }
     }
 
