@@ -595,6 +595,7 @@ class FloatResamplePreview {
     if (key == null) {
       _dirty = false;
       if (_resampled != null || _shown != null) {
+        _unshow();
         discard();
       }
       return;
@@ -623,7 +624,7 @@ class FloatResamplePreview {
     // The resample is kept: it is what the confirm lands ([warped]).
     if (identical(stamp, warp.float?.stamp)) {
       _telling = null;
-      _letGoOfTheShown();
+      _unshow();
       return;
     }
     unawaited(_show(dab, _host.selectionAskedAhead()));
@@ -701,6 +702,22 @@ class FloatResamplePreview {
     // runs, which is the same defect in a debug build that the assert
     // guard prevents in a release one.
     assert(_recordResampledFloat(null));
+  }
+
+  /// Lets go of what is shown as the box stops resampling, and asks the
+  /// screen to show what it shows now — the float's own pixels.
+  ///
+  /// ↩️Till 2026-11-26 nothing was asked: a turn typed back to a move kept
+  /// the turn's pixels on the screen, and its ants with them, till
+  /// something else built — and a host drawing the picture drew one let
+  /// go of (found by the -Q5 pins, `a_moved_selections_ants_go_where_its_
+  /// pixels_go_test.dart`).
+  void _unshow() {
+    if (_shown == null) {
+      return;
+    }
+    _letGoOfTheShown();
+    _host.previewChanged();
   }
 
   /// Lets go of what is shown, and of its picture if one was made.

@@ -1,3 +1,5 @@
+import 'dart:async' show Completer;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart' show debugWaitsHere;
@@ -241,12 +243,17 @@ void main() {
       return floats.single.resampled?.selection;
     }
 
-    /// This frame's ants go round what its pixels are shown with — the
-    /// standing selection, up as it was, till a resample is shown.
+    /// This frame's ants go round what its pixels are shown with — where no
+    /// resample is shown, the standing selection where its own pixels are.
     void expectWithThePixels(WidgetTester tester) {
       final ants = antsOnScreen(tester);
+      final shown = shownWith(tester);
       expect(outlinesPainted(ants), [
-        near(outlineOf(shownWith(tester) ?? square, ants)),
+        near(
+          shown == null
+              ? outlineOf(square, ants, by: floatsDrawnBy(tester))
+              : outlineOf(shown, ants),
+        ),
       ]);
     }
 
@@ -320,11 +327,13 @@ void main() {
     Future<TransformToolOnCanvas> toldSquare(
       WidgetTester tester, {
       TransformMode mode = TransformMode.normal,
+      Future<void> Function(CanvasSelectionRegion region)? runsAskedAhead,
     }) async {
       final env = await pumpTransformTool(
         tester,
         options: TransformToolOptions(mode: mode),
         selected: false,
+        runsAskedAhead: runsAskedAhead,
       );
       env.commands.setRegion(square);
       await tester.pump();
@@ -417,6 +426,59 @@ void main() {
         );
 
         await stepsWithThePixels(tester, () async => then(env.commands));
+      });
+    }
+
+    testWidgets('a resample laid before its selection\'s runs are told is '
+        'shown once they are, pixels and ants in one frame', (tester) async {
+      // The square's own runs as the panel asks them; the box's, held.
+      final held = Completer<void>();
+      final env = await toldSquare(
+        tester,
+        runsAskedAhead: (region) => identical(region, square)
+            ? region.askRunsAhead()
+            : held.future.then((_) => region.askRunsAhead()),
+      );
+      env.commands.editTransformValues(
+        (now) => now.copyWith(rotationDegrees: 30),
+      );
+      await tester.pump();
+      // Long past a laying, every frame on the way with the pixels.
+      await lendBothClocks(
+        tester,
+        rounds: 30,
+        everyFrame: () => expectWithThePixels(tester),
+      );
+      expect(shownWith(tester), isNull, reason: 'untold: none shown');
+
+      held.complete();
+      final shown = await caughtUp(tester);
+      expect(shown, same(antsOnScreen(tester).committedRegion));
+    });
+
+    // A move, and the box back where it stood.
+    for (final tx in [5.0, 0.0]) {
+      testWidgets('a turn typed back to a move by $tx: the frame still '
+          'showing the turn\'s pixels shows its ants, and the next the '
+          'move\'s own', (tester) async {
+        final env = await toldSquare(tester);
+        env.commands.editTransformValues(
+          (now) => now.copyWith(rotationDegrees: 30),
+        );
+        await tester.pump();
+        final turned = await caughtUp(tester);
+
+        env.commands.editTransformValues(
+          (now) => now.copyWith(rotationDegrees: 0, tx: tx),
+        );
+        await tester.pump();
+        expect(shownWith(tester), same(turned), reason: '⛔premise: shown');
+        expectWithThePixels(tester);
+        await tester.pump();
+
+        expect(shownWith(tester), isNull, reason: 'the move\'s own pixels');
+        expect(floatsDrawnBy(tester), CanvasPoint(x: tx, y: 0));
+        expectWithThePixels(tester);
       });
     }
 
