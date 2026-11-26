@@ -849,38 +849,43 @@ void main() {
       );
     });
 
-    testWidgets('an outlined face paints its own inside, over the ground '
-        'it stands on', (tester) async {
+    // 🗣️card a-hover-in-a-capsule-or-a-dock-takes-the-regions-image-again-Q3
+    // (유저 2026-11-26, 「채움까지 불빛 층에」). ↩️Q1 (11-24) had it paint its
+    // own inside, in place.
+    testWidgets('an outlined face lays its inside on the sheet, its hover '
+        'over it — the pixels it paints in place', (tester) async {
       final mouse = await mouseOf(tester);
-      // The ground is painted in the sheet: an inside laid under it would
-      // not be seen, and an outlined face's edge is that inside's.
-      Widget surface(Widget Function(Widget child) sheet) => sheet(
-        ColoredBox(
-          color: AppColors.surface,
-          child: Align(
-            alignment: Alignment.topLeft,
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: AppIconButton(
-                keyValue: 'edged',
-                tooltip: 'Edged',
-                icon: const Icon(Icons.draw),
-                outlined: true,
-                onPressed: () {},
-              ),
-            ),
+      final face = Align(
+        alignment: Alignment.topLeft,
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: AppIconButton(
+            keyValue: 'edged',
+            tooltip: 'Edged',
+            icon: const Icon(Icons.draw),
+            outlined: true,
+            onPressed: () {},
           ),
         ),
       );
+      // In place, on the ground painted around it; on the sheet, on the
+      // ground the sheet paints under its looks ([LiveSheet.ground]).
       final inPlace = await looksOf(
         tester,
         mouse,
-        surface((child) => LiveSheet.inPlace(child: child)),
+        LiveSheet.inPlace(
+          child: ColoredBox(color: AppColors.surface, child: face),
+        ),
       );
       final onSheet = await looksOf(
         tester,
         mouse,
-        surface((child) => LiveSheet(child: child)),
+        LiveSheet(ground: AppColors.surface, child: face),
+      );
+      expect(
+        LiveSheet.underOf(tester.element(find.byType(AppIconButton)))?.debugLaid,
+        1,
+        reason: 'laid on the sheet at rest',
       );
       expect(
         apart(tester, inPlace.rest, inPlace.hovered).over,

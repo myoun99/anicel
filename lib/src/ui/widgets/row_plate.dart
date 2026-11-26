@@ -1,6 +1,7 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import 'live_sheet.dart' show HoldsLooksInPlace;
 import 'named.dart';
 
 /// A row's PLATE in one box: its fixed size, its ground and borders, the
@@ -72,7 +73,16 @@ class RowPlate extends SingleChildRenderObjectWidget implements NamesItself {
   }
 }
 
-class RenderRowPlate extends RenderShiftedBox with SemanticsAnnotationsMixin {
+/// 🚨WHAT STANDS IN IT PAINTS ITS OWN LOOKS ([HoldsLooksInPlace]): a row's
+/// ground is painted in place — its plate, and the panel's under it (the
+/// timeline's) — so a look laid on a sheet beyond it lay under that ground
+/// and was seen nowhere. 🔬Every face in the timeline's rows, master
+/// 11-26: lit, its hover on the dock's sheet, and not one pixel of it on
+/// screen (card a-timeline-rows-hover-is-hidden-under-its-plate) — the
+/// sheet's law, 「what something is painted over in place stands aside」.
+class RenderRowPlate extends RenderShiftedBox
+    with SemanticsAnnotationsMixin
+    implements HoldsLooksInPlace {
   RenderRowPlate({
     required Size extent,
     required EdgeInsets insets,

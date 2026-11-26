@@ -97,6 +97,15 @@ mixin PressFace on RenderBox, PressClaim, SummonsTooltip
   @protected
   ShapeDecoration? get stateLayer;
 
+  /// [stateLayer] — for tests: a face whose layer has ink at rest is a
+  /// FILLED face, its inside laid on the sheet at rest too ([_sheetDraws]).
+  @visibleForTesting
+  ShapeDecoration? get debugStateLayer => stateLayer;
+
+  /// Whether a sheet under the face draws its state layer — for tests.
+  @visibleForTesting
+  bool get debugLaysOnSheet => _laidStateLayer.onSheet;
+
   late final IconButtonLayer _stateLayerPaint = IconButtonLayer(
     markNeedsPaint,
   );
@@ -120,20 +129,19 @@ mixin PressFace on RenderBox, PressClaim, SummonsTooltip
   /// region holds, and a pointer passing over the face takes no image.
   ///
   /// 🗣️a-hover-in-a-capsule-or-a-dock-takes-the-regions-image-again-Q3
-  /// (유저 2026-11-26, 「채움까지 불빛 층에」): a FILLED plate's inside — the
-  /// selected panel tab's, the shown project's (`RailPlateButton.fill`) — is
-  /// laid on the sheet with its hover over it, so a pointer onto or off one
-  /// takes no image either.
+  /// (유저 2026-11-26, 「채움까지 불빛 층에」): a FILLED face's inside too —
+  /// a filled plate's (the selected panel tab's, the shown project's,
+  /// `RailPlateButton.fill`), an outlined face's ([SuperellipseFace], its
+  /// edge drawn by that fill) — is laid on the sheet with its hover over
+  /// it, so a pointer onto or off one takes no image either. ↩️Q1 (11-24,
+  /// 「그대로」) kept such an inside in the face's own picture.
   ///
-  /// ⛔Not yet an outlined face's ([SuperellipseFace], filled at rest, its
-  /// edge drawn by that fill): laid there, it vanished wherever its host
-  /// paints a ground in place over the sheet — 🔬the timeline rows' blend
-  /// chips, under their row's plate (`RowPlate`), app pixels against master
-  /// 11-26. It paints its own inside, and pays an image a hover, until the
-  /// rows' ground is the sheet's (card a-hover-in-a-capsule-or-a-dock-takes-
-  /// the-regions-image-again, 11-26).
+  /// ⚠️It is seen only where nothing opaque stands between it and the sheet
+  /// — the sheet's law ([LiveSheet]), which a row's ground broke until its
+  /// contents stood aside (`RowPlate`; `every_look_on_a_sheet_is_seen_test`
+  /// holds the app to it).
   bool _sheetDraws(ShapeDecoration? layer) =>
-      _laidStateLayer.onSheet && layer != null && layer is! SuperellipseFace;
+      _laidStateLayer.onSheet && layer != null;
 
   /// The state layer at [rect] in the face's own picture — nothing where
   /// the sheet under the face draws it.
@@ -154,9 +162,9 @@ mixin PressFace on RenderBox, PressClaim, SummonsTooltip
   ///
   /// 🚨A layer with no ink is no look: a clear face at rest lays nothing,
   /// and a sheet with nothing laid asks nothing of any frame ([LiveSheet]) —
-  /// the frames of a stroke among them. ⚠️A filled plate lays its inside at
+  /// the frames of a stroke among them. ⚠️A filled face lays its inside at
   /// rest too (Q3, [_sheetDraws]): its sheet asks where it stands after
-  /// every frame drawn, one transform a plate.
+  /// every frame drawn, one transform a face.
   ShapeDecoration? _stateLayerOnTheSheet() {
     final layer = stateLayer;
     return _sheetDraws(layer) && layer?.color != null ? layer : null;

@@ -64,23 +64,16 @@ void main() {
     return null;
   }
 
-  /// Every face standing in a canvas capsule, by its region.
-  ///
-  /// ⚠️But an outlined plate ([RenderRailPlateFace] — the brush pill's blend
-  /// mode): its hover is the colour of its own opaque inside (유저
-  /// a-live-dock-frame-costs-a-whole-draw-Q12, 11-08), which a sheet under
-  /// it cannot show — card
-  /// a-hover-in-a-capsule-or-a-dock-takes-the-regions-image-again-Q1. A
-  /// clear one — the view pill's colour swatches — lights on the sheet.
+  /// Every face standing in a canvas capsule, by its region — the outlined
+  /// plate among them (the brush pill's blend mode): its inside and its
+  /// hover over it are laid on the sheet whole (🗣️card
+  /// a-hover-in-a-capsule-or-a-dock-takes-the-regions-image-again-Q3, 유저
+  /// 2026-11-26 「채움까지 불빛 층에」). ↩️Q1 (11-24) left it out.
   Map<RenderStillRaster, List<RenderBox>> capsuleFaces(WidgetTester tester) {
     final faces = <RenderStillRaster, List<RenderBox>>{};
     for (final element in find.byWidgetPredicate((_) => true).evaluate()) {
       final box = element.renderObject;
       if (box is! RenderBox || box is! PressFace || !box.attached) {
-        continue;
-      }
-      if (box is RenderRailPlateFace &&
-          box.spec.shape?.side != BorderSide.none) {
         continue;
       }
       final region = regionOf(box);
@@ -105,6 +98,16 @@ void main() {
         'capsule:canvas-view-pill',
         'capsule:canvas-brush-pill',
       ]),
+    );
+    expect(
+      [
+        for (final face in faces.values.expand((inIt) => inIt))
+          if (face case RenderRailPlateFace(:final spec)
+              when spec.shape?.side != BorderSide.none)
+            face,
+      ],
+      isNotEmpty,
+      reason: '⛔전제: an outlined plate (the blend mode) is walked',
     );
 
     var hovered = 0;

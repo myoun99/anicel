@@ -123,25 +123,28 @@ void main() {
     expect(taken[_right], lessThanOrEqualTo(2));
   });
 
-  /// The filled plates standing on [looks] — whose insides a sheet holds at
+  /// The filled faces standing on [looks] — whose insides a sheet holds at
   /// rest (Q3 of card a-hover-in-a-capsule-or-a-dock-takes-the-regions-
-  /// image-again: the shown project's tab, [RailPlateButton.fill]).
-  int filledOn(LiveLooks looks) => [
-    for (final element in find.byType(RailPlateButton).evaluate())
-      if (identical(LiveSheet.underOf(element), looks) &&
-          (element.renderObject! as RenderRailPlateFace).spec.fill != null)
-        element,
-  ].length;
+  /// image-again: the shown project's tab, an outlined button).
+  int filledOn(LiveLooks looks) => {
+    for (final element in find.byWidgetPredicate((_) => true).evaluate())
+      if (element.renderObject case final PressFace face
+          when face.debugLaysOnSheet &&
+              !face.debugState.hovered &&
+              face.debugStateLayer?.color != null &&
+              identical(LiveSheet.underOf(element), looks))
+        face,
+  }.length;
 
   testWidgets('🎯a strip no pointer is on has no look laid but the insides '
-      'of its filled plates — its sheets ask no more of a frame', (
+      'of its filled faces — its sheets ask no more of a frame', (
     tester,
   ) async {
     final mouse = await pumpPage(tester);
     final onStrips = [
       for (final face
           in find.byType(RailGlyphButton, skipOffstage: true).evaluate())
-        if (LiveSheet.underOf(face) != null) face,
+        if ((face.renderObject! as PressFace).debugLaysOnSheet) face,
     ];
     expect(onStrips.length, greaterThan(12), reason: 'the strips hold tools');
     int laidAround(Element face) =>
@@ -154,7 +157,7 @@ void main() {
           tester.element(find.byKey(const ValueKey<String>('project-tab-0'))),
         )!,
       ),
-      1,
+      greaterThanOrEqualTo(1),
       reason: '⛔전제: the shown tab is filled',
     );
     for (final face in onStrips) {
@@ -343,8 +346,10 @@ void main() {
     await tester.pump();
     // The outline lies over the button: a look on the sheet over the
     // strip would lie over the outline.
-    expect(LiveSheet.underOf(tester.element(offered)), isNull);
-    expect(LiveSheet.overOf(tester.element(offered)), isNull);
+    expect(
+      tester.renderObject<PressFace>(offered).debugLaysOnSheet,
+      isFalse,
+    );
     // What is carried is offered nothing, and is on its strip's sheet yet.
     expect(LiveSheet.overOf(tester.element(band)), isNotNull);
     await lift.up();

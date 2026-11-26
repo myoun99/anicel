@@ -439,17 +439,15 @@ Color? inkWellOverlay({Color? focus, Color? hover}) =>
 ///
 /// 🗣️a-hover-in-a-capsule-or-a-dock-takes-the-regions-image-again-Q3 (유저
 /// 2026-11-26, 「채움까지 불빛 층에」): a filled face's inside is laid on the
-/// sheet under it, its hover over it there (`PressFace._sheetDraws`), so a
-/// pointer going onto or off one takes no image of its still region —
-/// built so far for the filled plates ([fill]). ⚠️An outlined face — a
+/// sheet under it, its hover over it there (`PressFace._sheetDraws`) — a
 /// brush group's tab, the blend mode plate, a group icon's cell, a
-/// setting's source — still paints its own inside and pays an image a
-/// hover: laid on the sheet, it vanished under a host's ground painted in
-/// place (the timeline rows', `PressFace._sheetDraws` has the 🔬). ↩️Q1
-/// (11-24, 「그대로」) kept every such inside in the face's own picture.
-/// ⛔Not laid over the face, tinting its words, nor its edge stroked again:
-/// Q1's two others, and Q3's. A `FaceInkWell` (a pill strip's pill,
-/// `SharedFace`) paints its own too: it is no `PressFace`.
+/// setting's source, the selected panel tab, the shown project's — so a
+/// pointer going onto or off one takes no image of its still region.
+/// ↩️Q1 (11-24, 「그대로」) kept that inside in the face's own picture and
+/// paid the image, once a hover. ⛔Not laid over the face, tinting its
+/// words, nor its edge stroked again: Q1's two others, and Q3's. A
+/// `FaceInkWell` (a pill strip's pill, `SharedFace`) paints its own: it is
+/// no `PressFace`.
 ShapeDecoration iconButtonLayerOf(
   ShapeBorder shape,
   Color? overlay, {
