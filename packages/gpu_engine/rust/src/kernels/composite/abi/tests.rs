@@ -1271,13 +1271,14 @@ fn a_compose_is_told_by_the_stamps_as_it_was_called() {
     }
 }
 
-// A plan weighed is told by what it was weighed as where the pool's stamps
-// are those it was weighed on (`Planned::told_on`): the weigh's tellings,
-// each the plan's own; none on another pool — one of no page as the first
-// is, a solid told by its pool alone —; and none once a slot of a page it
-// was weighed on is handed out, that page's stamps others since.
+// A plan weighed is laid, as a compose lays it, with what it was weighed as
+// where the pool's stamps are those it was weighed on (`Plan::told`): the
+// weigh's tellings, each the plan's own; none on another pool — one of no
+// page as the first is, a solid told by its pool alone —; and none once a
+// slot of a page it was weighed on is handed out, that page's stamps
+// others since.
 #[test]
-fn a_plan_is_told_as_it_was_weighed_on_the_stamps_it_was_weighed_on_alone() {
+fn a_plan_is_laid_as_it_was_weighed_on_the_stamps_it_was_weighed_on_alone() {
     let engine = rig().engine;
     let mut pool = Pool::new(engine, u64::MAX).expect("pool");
     let other = Pool::new(engine, u64::MAX).expect("another pool");
@@ -1288,29 +1289,39 @@ fn a_plan_is_told_as_it_was_weighed_on_the_stamps_it_was_weighed_on_alone() {
         let solid = planned();
         let extent = [0, 0, TILE as i32, TILE as i32];
         gpu_engine_plan_solid(solid, 0xff00_00ff, 0, 0, 10, 10);
-        assert!((*solid).told_on(&pool.taken()).is_none(), "weighed by none yet");
+        assert!(!told_as_weighed(solid, &pool), "weighed by none yet");
         gpu_engine_plan_weigh(solid, engine, &pool, extent.as_ptr(), told_nothing, 0);
         done_here(engine).expect("weighed");
-        assert!((*solid).told_on(&pool.taken()).is_some(), "on the pool it was weighed on");
-        assert!((*solid).told_on(&other.taken()).is_none(), "on another of no page either");
+        assert!(told_as_weighed(solid, &pool), "on the pool it was weighed on");
+        assert!(!told_as_weighed(solid, &other), "on another of no page either");
         gpu_engine_plan_free(solid);
 
         let at = pool.store(engine, cel, &[&tile(51, true), &tile(52, false)]).expect("store");
         let (plan, extent) = side_by_side(engine, &at);
         gpu_engine_plan_weigh(plan, engine, &pool, extent.as_ptr(), told_nothing, 0);
         done_here(engine).expect("weighed");
-        let told = (*plan).told_on(&pool.taken()).expect("on the stamps it was weighed on");
         (*plan).laid_as_taken(&pool.taken(), |laid| {
+            let told = laid.told.expect("on the stamps it was weighed on");
             for tile in [(0, 0), (1, 0)] {
-                let of = told.tellings.of(tile).expect("a tile it lays on");
+                let of = told.of(tile).expect("a tile it lays on");
                 assert!(of.is_some() && *of == laid.made_of(tile, extent), "{tile:?}: the plan's own telling");
             }
         });
         pool.store(engine, cel, &[&tile(53, true)]).expect("store");
-        assert!((*plan).told_on(&pool.taken()).is_none(), "a slot of its page handed out since");
+        assert!(!told_as_weighed(plan, &pool), "a slot of its page handed out since");
         gpu_engine_plan_free(plan);
         done_here(engine).expect("let go");
     }
+}
+
+/// Whether `plan`, laid on `pool` as it is taken — as a compose lays it —,
+/// is handed what it was told by as it was weighed ([`Plan::told`]).
+///
+/// # Safety
+/// `plan` is live.
+unsafe fn told_as_weighed(plan: *const Planned, pool: &Pool) -> bool {
+    // SAFETY: see the function's contract.
+    unsafe { &*plan }.laid_as_taken(&pool.taken(), |laid| laid.told.is_some())
 }
 
 // A compose behind a weigh of its plan is told by the stamps as it was

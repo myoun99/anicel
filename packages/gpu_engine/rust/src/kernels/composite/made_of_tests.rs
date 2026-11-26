@@ -485,7 +485,8 @@ fn a_telling_is_the_same_whatever_lies_off_the_tile() {
 // weigh's telling — read here off a weigh of another frame, the frame's own
 // telling another —, in either row of the picture; a tile the weigh did not
 // tell, as its plan tells it; and every tile so where the weigh was over
-// another extent.
+// another extent. The picture made of it keeps its tiles under those
+// tellings (`Kept::make`).
 #[test]
 fn a_picture_is_told_by_its_weigh_where_the_weigh_told_it() {
     let (pool, at) = stored(&[tile(1), tile(2), tile(3), tile(4)]);
@@ -515,6 +516,11 @@ fn a_picture_is_told_by_its_weigh_where_the_weigh_told_it() {
         tiles.map(|tile| own(tile, narrower)),
         "its own, the weigh over another extent"
     );
+    let Rig { engine, composite } = rig();
+    let held = [theirs((0, 1)), theirs((2, 0)), own((3, 0), PAGE)];
+    assert_eq!(pictures.keeps(&held), [false; 3], "premise: weighing keeps nothing");
+    let _kept = Kept::made_in(engine, composite, &plan, PAGE, None, &pictures, composite.widest()).expect("kept");
+    assert_eq!(pictures.keeps(&held), [true; 3], "its picture's tiles kept under the tellings it was made by");
 }
 
 // A tile is told by nothing where its plan cannot name all it is made of:
