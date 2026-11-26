@@ -223,6 +223,12 @@ Future<void> main(List<String> handedAtLaunch) async {
   // first frame (a-lost-gpu-leaves-the-window-unpainted): what the shell
   // does then reads it whenever the shell is up to.
   LostScreen.listen();
+  // And every picture the screen held recorded again once it stands in a
+  // context made anew (the-screen-stands-again-but-the-apps-own-pictures-
+  // do-not, 2026-11-26): each holder lets go of its own images where it
+  // hears it, and a picture recorded before still draws them — so every
+  // render object paints again, as a palette switch has it paint.
+  LostScreen.stoodAgain.addListener(rederiveEverything);
   // And the thread that draws the screen standing in the driver, which no
   // device says (a-real-gpu-reset-went-unheard-on-the-main-pc): every
   // frame handed over is watched from the first. HERE for the reason of

@@ -1158,7 +1158,7 @@ class TimelineGridTileStore {
   /// and the next project sets the same words.
   ///
   /// 🚨ONE PER PROCESS, as the tiles are and the words a screen bakes
-  /// ([BakedWords.debugForgetEveryBake], which this is the second of — a
+  /// ([BakedWords.forgetEveryBake], which this is the second of — a
   /// third is [BakeOnceLru]'s to hold): a word a test baked stood baked in
   /// every later test of the process, where a span that was to WAIT for
   /// its word was baked in its ask — 🔬11-23 (board

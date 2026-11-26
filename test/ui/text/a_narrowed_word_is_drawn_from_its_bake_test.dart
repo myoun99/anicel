@@ -646,7 +646,7 @@ void main() {
       reason: 'the premise: its painter waits, the bake in flight',
     );
 
-    BakedWords.instance.debugForgetEveryBake();
+    BakedWords.instance.forgetEveryBake();
     BakedWords.instance.quietTurns = QuietTurns.instance;
     expect(BakedWords.instance.debugWaitingWords, 0, reason: 'nobody waits');
 

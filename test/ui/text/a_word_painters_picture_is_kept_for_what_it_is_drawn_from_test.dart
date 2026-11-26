@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/native/lost_screen.dart';
 import 'package:anicel/src/ui/text/word_bake.dart';
 import 'package:anicel/src/ui/text/word_condensation.dart';
 
@@ -100,6 +101,49 @@ void main() {
     paintOnce(_KeptWords(null, painted));
     paintOnce(_KeptWords(null, painted));
     expect(painted.value, 6, reason: 'no answer paints at every paint');
+  });
+
+  testWidgets('🚨the screen standing again in a context made anew lets go of '
+      'every kept picture and every bake — the word is baked anew', (
+    tester,
+  ) async {
+    addTearDown(LostScreen.debugForget);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final painted = ValueNotifier(0);
+    _KeptWords row() => _KeptWords(
+      'a row over a screen that stood again',
+      painted,
+      word: _word('ねこ'),
+      fit: narrowed,
+    );
+    await tester.pumpWidget(showing(row()));
+    await pumpUntilAWordBakeLands(tester);
+    paintOnce(row());
+    final kept = painted.value;
+    paintOnce(row());
+    expect(painted.value, kept, reason: 'premise: its picture is kept');
+    expect(BakedWords.instance.imageBytes, greaterThan(0), reason: 'premise');
+
+    LostScreen.debugStandAgain((
+      reason: 0x300E,
+      seenAt: DateTime(2026, 11, 26, 9, 15),
+      by: ScreenGoneBy.engine,
+    ));
+
+    expect(
+      BakedWords.instance.imageBytes,
+      0,
+      reason: 'every bake was uploaded in the context that went',
+    );
+    paintOnce(row());
+    expect(
+      painted.value,
+      kept + 1,
+      reason: 'the kept picture drew those bakes, and draws empty now',
+    );
+    await pumpUntilAWordBakeLands(tester);
+    expect(BakedWords.instance.imageBytes, greaterThan(0), reason: 'anew');
   });
 
   testWidgets('the pixels a bake is cut for are in what a picture is drawn '

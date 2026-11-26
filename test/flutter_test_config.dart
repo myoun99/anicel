@@ -171,8 +171,8 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   tearDown(TimelineGridTileStore.instance.debugForgetEveryWord);
   // So are the baked words, and a bake a test left in flight never lands
   // in the next: its word stood waited for in every test after
-  // ([BakedWords.debugForgetEveryBake] has the measurement).
-  tearDown(BakedWords.instance.debugForgetEveryBake);
+  // ([BakedWords.forgetEveryBake] has the measurement).
+  tearDown(BakedWords.instance.forgetEveryBake);
   // So is the allowance's factor, and a session sets it as it is made — to
   // what this machine's RAM gives the automatic allowance, not 1: a budget
   // a later test made on its own then held that many times its share and
