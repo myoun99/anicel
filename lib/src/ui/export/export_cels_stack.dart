@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../../models/layer.dart';
+import '../input/control_press_claim.dart';
 import '../text/app_strings.dart';
+import '../theme/app_theme.dart' show AppColors, AppCursors;
 import '../timeline/layer_label_controls.dart';
 import '../timeline/layer_rail_columns.dart' show LayerTypeButton;
 import '../widgets/app_scrollbar.dart';
 import '../widgets/ellipsis_text.dart';
 import '../widgets/settings_rows.dart';
+import 'export_cel_group_plan.dart' show exportCelsCanNumber;
 import 'export_cels_board.dart';
 
 /// One line of the attach column: a row of the stack the list stands on,
@@ -35,6 +38,7 @@ class ExportCelsStack extends StatefulWidget {
     required this.row,
     required this.lines,
     required this.onSwitched,
+    this.onAxisPicked,
   });
 
   /// The row the list stands on — the base its lines mark; null in a
@@ -48,7 +52,17 @@ class ExportCelsStack extends StatefulWidget {
   /// while an export runs.
   final void Function(Layer layer, bool on)? onSwitched;
 
-  /// The slot that leads every line and marks the base.
+  /// A line's 「기준」 seat, pressed: its row picked to number the cels of
+  /// the stack — offered on a line the files hold that can
+  /// ([exportCelsCanNumber]). Null where no line is picked (the film's
+  /// column), and while an export runs.
+  ///
+  /// 🗣️H89 (유저 2026-11-26): 「출력창 셀탭 기준레이어 바꿀수있게」 — Q1
+  /// 「눌러 고르기 + 기본값도 고침」.
+  final void Function(Layer layer)? onAxisPicked;
+
+  /// The slot that leads every line and marks the row that numbers the
+  /// stack's cels.
   static const double baseSlotWidth = 28;
 
   @override
@@ -153,6 +167,13 @@ class _ExportCelsStackState extends State<ExportCelsStack> {
     final scheme = Theme.of(context).colorScheme;
     final row = widget.row;
     final isBase = row is ExportCelsLayerRow && layer.id == row.layer.id;
+    final isAxis = row is ExportCelsLayerRow && layer.id == row.axis;
+    final pick = widget.onAxisPicked;
+    final picks =
+        row is ExportCelsLayerRow &&
+        on &&
+        exportCelsCanNumber(layer) &&
+        pick != null;
     final onSwitched = widget.onSwitched;
     final idValue = layer.id.value;
     return Container(
@@ -165,24 +186,21 @@ class _ExportCelsStackState extends State<ExportCelsStack> {
         leading: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // The base's slot stands on every line, the word on the base's
-            // alone.
+            // The 기준 seat stands on every line: the word on the row that
+            // numbers the cels, and — faint, to be pressed — on every row
+            // that could; the pick is told by its colour alone.
             SizedBox(
               width: ExportCelsStack.baseSlotWidth,
-              child: isBase
-                  ? FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        AppText.strings.exSelBase,
-                        key: ValueKey<String>(
-                          'export-cels-stack-base-$idValue',
-                        ),
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
+              child: isAxis || picks
+                  ? _axisSeat(
+                      idValue,
+                      isAxis: isAxis,
+                      onPressed: picks ? () => pick(layer) : null,
+                      ink: isAxis
+                          ? scheme.onSurfaceVariant
+                          : scheme.onSurfaceVariant.withValues(
+                              alpha: AppColors.offAlpha,
+                            ),
                     )
                   : null,
             ),
@@ -201,6 +219,36 @@ class _ExportCelsStackState extends State<ExportCelsStack> {
         onChanged: onSwitched == null
             ? null
             : (bool next) => onSwitched(layer, next),
+      ),
+    );
+  }
+
+  /// The 「기준」 word of a line's seat, in [ink] — a press on it picking
+  /// the line where [onPressed] is given.
+  Widget _axisSeat(
+    String idValue, {
+    required bool isAxis,
+    required Color ink,
+    required VoidCallback? onPressed,
+  }) {
+    final word = FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Text(
+        AppText.strings.exSelBase,
+        key: isAxis
+            ? ValueKey<String>('export-cels-stack-base-$idValue')
+            : null,
+        style: TextStyle(fontSize: 11, color: ink),
+      ),
+    );
+    return ControlPressClaim(
+      onPressed: onPressed,
+      child: InkWell(
+        key: ValueKey<String>('export-cels-stack-axis-$idValue'),
+        mouseCursor: onPressed == null ? MouseCursor.defer : AppCursors.press,
+        onTap: silentPress(onPressed),
+        child: word,
       ),
     );
   }

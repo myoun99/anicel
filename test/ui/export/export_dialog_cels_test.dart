@@ -765,6 +765,92 @@ void main() {
     expect(tester.exportPreviewLine, 'A1.png · 1 / 2');
   });
 
+  // 🗣️H89 (유저 2026-11-26): 「출력창 셀탭 기준레이어 바꿀수있게. 그리고
+  // 어태치 프리 두개 설정되있는데 타이밍기준이 기준레이어인채로 정해져있는데
+  // 프리로 기준 바뀌도록」 — Q1 「눌러 고르기 + 기본값도 고침」.
+  testWidgets('🚨the attach column\'s 기준 seat picks the row that numbers the '
+      'cels — a row exception while it is not the rules\' — and with the '
+      'base off the topmost free row numbers them', (tester) async {
+    Layer free(String id, String name, List<Frame> frames) => Layer(
+      id: LayerId(id),
+      name: name,
+      frames: frames,
+      mark: key,
+      attachedToLayerId: const LayerId('a'),
+      attachedMode: AttachedMode.free,
+      timeline: {
+        for (var i = 0; i < frames.length; i += 1)
+          i: TimelineExposure.drawing(frames[i].id, length: 1),
+      },
+    );
+    final session = inkEveryCel(
+      EditorSessionManager(
+        initialProject: Project(
+          id: const ProjectId('project'),
+          name: 'Project',
+          cameraSize: const CanvasSize(width: 32, height: 18),
+          tracks: [
+            Track(
+              id: const TrackId('track'),
+              name: 'Track',
+              cuts: [
+                Cut(
+                  id: cut1,
+                  name: 'CUT1',
+                  duration: 4,
+                  canvasSize: const CanvasSize(width: 8, height: 8),
+                  layers: [
+                    drawing('a', 'A', [frame('f1'), frame('f2')]),
+                    free('r', 'A+1', [frame('r7'), frame('r8')]),
+                    free('s', 'A+2', [frame('s5')]),
+                    createCameraLayer(cutId: cut1),
+                  ],
+                ),
+              ],
+            ),
+          ],
+          createdAt: DateTime.utc(2026),
+        ),
+      ),
+    );
+    Finder seat(String id) =>
+        find.byKey(ValueKey<String>('export-cels-stack-axis-$id'));
+    Finder marked(String id) =>
+        find.byKey(ValueKey<String>('export-cels-stack-base-$id'));
+    await pumpCels(tester, session);
+    await standOn(tester, 'a');
+    expect(marked('a'), findsOneWidget);
+    for (final id in ['a', 'r', 's']) {
+      expect(seat(id), findsOneWidget, reason: '$id can number them');
+    }
+    expect(tester.celsBoardBlocksOf('a'), [('1', true), ('2', true)]);
+
+    await tester.pressInCelsBoard(seat('r'));
+    expect(deltaOf(session)?.axisPicks, {
+      const LayerId('a'): const LayerId('r'),
+    });
+    expect(marked('r'), findsOneWidget);
+    expect(marked('a'), findsNothing);
+    expect(tester.celsBoardBlocksOf('a'), [('7', true), ('8', true)]);
+    expect(
+      shown(tester, 'export-cels-label-picker'),
+      AppText.strings.exSelCustom,
+    );
+
+    await tester.pressInCelsBoard(seat('a'));
+    expect(
+      deltaOf(session)?.axisPicks ?? const {},
+      isEmpty,
+      reason: 'the base is the rules\' own answer',
+    );
+    expect(marked('a'), findsOneWidget);
+
+    await tester.pressCelsStackSwitch('a');
+    expect(marked('s'), findsOneWidget, reason: 'the topmost free row');
+    expect(tester.celsBoardBlocksOf('a'), [('5', true)]);
+    expect(seat('a'), findsNothing, reason: 'a line the files do not hold');
+  });
+
   testWidgets('🚨every line switched off: the row stays, off with no file, '
       'and is still stood on — its switch puts the base back', (
     tester,

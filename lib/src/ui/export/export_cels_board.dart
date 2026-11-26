@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/path_names.dart' show fileNameOfPath;
 import '../../models/export_cel_kind.dart';
 import '../../models/layer.dart';
+import '../../models/layer_id.dart';
 import '../canvas/guide_overlay.dart' show guideColorOf;
 import '../input/control_press_claim.dart';
 import '../text/app_strings.dart';
@@ -73,6 +74,10 @@ final class ExportCelsLayerRow extends ExportCelsBoardRow {
 
   @override
   String get idValue => layer.id.value;
+
+  /// The row of the stack that numbers its cels ([exportCelsAxisOf]) — the
+  /// row its files' drawings are, the base while it files none.
+  LayerId get axis => sheets.firstOrNull?.row.id ?? layer.id;
 
   @override
   String get name => layer.name;

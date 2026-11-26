@@ -726,6 +726,29 @@ class ExportDialogState extends State<ExportDialog> {
       onSwitched: _isExporting
           ? null
           : (layer, on) => _toggleCelRows(cut, [layer], on),
+      onAxisPicked: switch (row) {
+        final ExportCelsLayerRow stack when !_isExporting =>
+          (layer) => _pickCelAxis(cut, stack, layer),
+        _ => null,
+      },
+    );
+  }
+
+  /// [layer] picked to number the cels of the stack [row] is — kept as the
+  /// hand's answer only where it is not the rules'
+  /// ([exportCelsAxisByTheRules]), as a row's switch is ([_toggleCelRows]).
+  void _pickCelAxis(Cut cut, ExportCelsLayerRow row, Layer layer) {
+    final base = row.layer;
+    final ruled = exportCelsAxisByTheRules(
+      exportCelsStackPictures(cut, base, {
+        for (final held in _celsSelectionOf(cut).celLayers) held.id,
+      }),
+      base,
+    );
+    _editCelDelta(
+      cut.id,
+      (delta) =>
+          delta.withAxisPick(base.id, layer.id == ruled.id ? null : layer.id),
     );
   }
 

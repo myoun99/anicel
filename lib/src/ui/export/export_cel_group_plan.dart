@@ -467,13 +467,20 @@ Iterable<_CelBundle> _celBundlesOf(
     if (!exportCelsHeadsAStack(base, layers, cut.run.spec)) {
       continue;
     }
-    final pictures = _bundlePictures(cut.cut, base, selectedIds);
+    final pictures = exportCelsStackPictures(cut.cut, base, selectedIds);
     if (pictures.isEmpty) {
       continue;
     }
     yield _bundleOf(
       cut.cut,
-      (axis: _bundleAxis(pictures, base), filedAs: base.name),
+      (
+        axis: exportCelsAxisOf(
+          pictures,
+          base,
+          picked: cut.delta?.axisPicks[base.id],
+        ),
+        filedAs: base.name,
+      ),
       {for (final layer in pictures) layer.id},
       paperIds,
     );
@@ -564,7 +571,11 @@ _BundleIn? _shownIn(List<_BundleIn> group, FrameId frameId) => group
 
 /// [base]'s own stack, filtered to what the selection keeps: the base
 /// itself and the rows attached to it, in cut order.
-List<Layer> _bundlePictures(Cut cut, Layer base, Set<LayerId> selectedIds) {
+List<Layer> exportCelsStackPictures(
+  Cut cut,
+  Layer base,
+  Set<LayerId> selectedIds,
+) {
   final riderIds = {
     for (final rider in attachedLayersOf(base.id, cut.layers)) rider.id,
   };
@@ -576,16 +587,46 @@ List<Layer> _bundlePictures(Cut cut, Layer base, Set<LayerId> selectedIds) {
   ];
 }
 
-/// The layer whose frames number the bundle's cels: the base — EXCEPT when
-/// a FREE attach row is the bundle's only picture, and then it is that row
-/// (its own frames, its own name). 유저 2026-09-09: 「여러개 선택되면
-/// 기준레이어 따라가고 프리부속 단독이면 단독 기준」.
-Layer _bundleAxis(List<Layer> pictures, Layer base) {
-  if (pictures.length != 1) {
+/// Whether [layer] can number a stack's cels: a row of frames of its own —
+/// the base, or a FREE attach row. A synced attach row's cels are its
+/// base's, one for one.
+bool exportCelsCanNumber(Layer layer) => !isSyncedAttachedLayer(layer);
+
+/// The row of [pictures] — the stack [base] heads, as the files hold it, in
+/// cut order — that numbers its cels: the one [picked] for it, while it is
+/// among them and can ([exportCelsCanNumber]); else the rules'
+/// ([exportCelsAxisByTheRules]).
+///
+/// 🗣️H89 (유저 2026-11-26): 「출력창 셀탭 기준레이어 바꿀수있게」 — Q1
+/// 「눌러 고르기 + 기본값도 고침」.
+Layer exportCelsAxisOf(
+  List<Layer> pictures,
+  Layer base, {
+  LayerId? picked,
+}) =>
+    pictures.firstWhereOrNull(
+      (layer) => layer.id == picked && exportCelsCanNumber(layer),
+    ) ??
+    exportCelsAxisByTheRules(pictures, base);
+
+/// The row of [pictures] that numbers the stack's cels where none is
+/// picked: the base — but, the base not among them, the TOPMOST free attach
+/// row that is, its own frames. A stack of synced rows alone is numbered by
+/// its base, whose cels they are.
+///
+/// 유저 2026-09-09: 「여러개 선택되면 기준레이어 따라가고 프리부속 단독이면
+/// 단독 기준」. 🗣️H89 (11-26): 「어태치 프리 두개 설정되있는데 타이밍기준이
+/// 기준레이어인채로 정해져있는데 프리로 기준 바뀌도록」. ↩️Two free attach
+/// rows with the base off were numbered by the base; a free row numbered
+/// only when it was the one picture.
+Layer exportCelsAxisByTheRules(List<Layer> pictures, Layer base) {
+  if (pictures.any((layer) => layer.id == base.id)) {
     return base;
   }
-  final lone = pictures.single;
-  return isAttachedLayer(lone) && !isSyncedAttachedLayer(lone) ? lone : base;
+  return pictures.lastWhereOrNull(
+        (layer) => isAttachedLayer(layer) && exportCelsCanNumber(layer),
+      ) ??
+      base;
 }
 
 /// The drawings of [axis] that are cels, each with what it is called on its

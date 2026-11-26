@@ -296,6 +296,95 @@ void main() {
     expect(files(together), ['A1.png', 'A2.png']);
   });
 
+  // 🗣️H89 (유저 2026-11-26): 「어태치 프리 두개 설정되있는데 타이밍기준이
+  // 기준레이어인채로 정해져있는데 프리로 기준 바뀌도록」 · 「기준레이어
+  // 바꿀수있게」 — Q1 「눌러 고르기 + 기본값도 고침」.
+  group('the row that numbers a stack\'s cels', () {
+    Layer free(String id, String name, List<Frame> frames) => Layer(
+      id: LayerId(id),
+      name: name,
+      frames: frames,
+      mark: key,
+      attachedToLayerId: const LayerId('a'),
+      attachedMode: AttachedMode.free,
+      timeline: exposed(frames),
+    );
+    // Bottom-up, as a cut holds its rows: `s` stands over `r`.
+    List<Layer> stack() => [
+      base('a', 'A', [frame('f1'), frame('f2')]),
+      free('r', 'A+1', [frame('r7'), frame('r8')]),
+      free('s', 'A+2', [frame('s5')]),
+    ];
+    ExportProjectOverrides picked(String axis) =>
+        ExportProjectOverrides().withCelsDelta(
+          const CutId('cut'),
+          ExportCelsCutDelta().withAxisPick(
+            const LayerId('a'),
+            LayerId(axis),
+          ),
+        );
+
+    test('the base while it is in the files; with it off, the TOPMOST free '
+        'row the files hold — two of them no more the base\'s', () {
+      expect(files(plan(stack())), ['A1.png', 'A2.png']);
+      final baseOff = plan(stack(), spec: attach);
+      expect(baseOff.cels.map((task) => task.baseLayer.id.value).toSet(), {
+        's',
+      });
+      expect(files(baseOff), ['A5.png'], reason: 'filed under its base (H88)');
+    });
+
+    test('a row picked numbers them — the base\'s cels or a lower free '
+        'row\'s — while the files hold it', () {
+      expect(
+        files(plan(stack(), spec: attach, overrides: picked('r'))),
+        ['A7.png', 'A8.png'],
+      );
+      expect(
+        files(plan(stack(), overrides: picked('s'))),
+        ['A5.png'],
+      );
+      expect(
+        files(
+          plan(
+            stack(),
+            overrides: ExportProjectOverrides().withCelsDelta(
+              const CutId('cut'),
+              ExportCelsCutDelta()
+                  .withAxisPick(const LayerId('a'), const LayerId('r'))
+                  .withLayerOverride(const LayerId('r'), false),
+            ),
+          ),
+        ),
+        ['A1.png', 'A2.png'],
+        reason: 'a row the files do not hold numbers nothing',
+      );
+    });
+
+    test('a synced row is never the one: its cels are its base\'s', () {
+      final synced = Layer(
+        id: const LayerId('c'),
+        name: 'A색',
+        frames: [frame('c1'), frame('c2')],
+        mark: key,
+        attachedToLayerId: const LayerId('a'),
+        attachedMode: AttachedMode.synced,
+        baseFrameLinks: {
+          const FrameId('f1'): const FrameId('c1'),
+          const FrameId('f2'): const FrameId('c2'),
+        },
+      );
+      final layers = [base('a', 'A', [frame('f1'), frame('f2')]), synced];
+      expect(exportCelsCanNumber(synced), isFalse);
+      expect(
+        plan(layers, overrides: picked('c')).cels
+            .map((task) => task.baseLayer.id.value)
+            .toSet(),
+        {'a'},
+      );
+    });
+  });
+
   test('paper rides every cel and is never a bundle of its own', () {
     final paperRow = Layer(
       id: const LayerId('p'),
