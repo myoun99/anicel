@@ -1142,10 +1142,11 @@ impl Composite {
     /// took.
     ///
     /// ⚠️A place is a FRESH slot, put on by the run's last pass itself
-    /// (to_tiles.wgsl), so a page `onto` names is bound to be put on: a
+    /// (to_tiles.wgsl), so the page a place is on is bound to be put on: a
     /// run fails, nothing submitted, where its plan lays rows from one —
     /// a binding read and one put on are one buffer, which the device
-    /// refuses in one pass. ↩️Till 2026-11-26 the run's tiles were copied
+    /// refuses in one pass. The other pages `onto` names are bound by
+    /// none of its passes. ↩️Till 2026-11-26 the run's tiles were copied
     /// onto their places after it, a copy a tile, and such a page was
     /// allowed (a halving stage read the stage above it off the pool it
     /// was kept in so, till 2026-11-19; no plan lays rows from the
@@ -1812,8 +1813,16 @@ impl Composite {
         budget: Budget,
     ) -> Option<usize> {
         let page_count = plan.pages.len();
+        // 🚨BY THE PAGES ITS PLACES ARE ON, the ones bound to put on — not
+        // every page the pictures' pool has (card
+        // a-warm-picture-composites-six-times-slower-on-the-galaxy-tab,
+        // 관제 2026-11-26 14:06): a page given back is the engine's stand-in
+        // in both pools' pages (`Engine::no_page`), so a picture of a cel
+        // pool that had given one back, put on a pictures' pool that had
+        // too, was refused — S5_BA cut 352 on build 13baeeeb6, the canvas
+        // stopped there.
         if let Target::Placed(onto) = target
-            && onto.pages.iter().any(|page| plan.pages.contains(page))
+            && onto.at.iter().any(|at| plan.pages.contains(&onto.pages[usize::from(at.page)]))
         {
             return fail("a picture is put onto a page its plan lays rows from");
         }

@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 
 use super::{
     Batch, Budget, BufferChain, Compiled, Composite, DEPTH, KeyChain, Laid, NO_EDGE, Plan, Step,
-    TILE, TILE_TEXELS, TileAt, TileSet, WHOLE, check_depth, cut,
+    TILE, TILE_BYTES, TILE_TEXELS, TileAt, TileSet, WHOLE, check_depth, cut,
 };
 use crate::device::Engine;
 use crate::kernels::blend::mode::{
@@ -2562,6 +2562,47 @@ fn a_picture_is_put_onto_no_page_its_plan_reads() {
     let ran = composite.run_onto(engine, &plan, &[(0, 0)], NO_EDGE, onto, composite.widest());
     assert!(ran.is_none());
     assert_eq!(crate::last_error(), "a picture is put onto a page its plan lays rows from");
+}
+
+// A page given back is the engine's stand-in in a pool's pages
+// (`Engine::no_page`): a picture put onto a pool that names it, of a plan
+// whose own pool names it too, is put — on the page its place is on, the
+// one it binds to put on —, the run's tile at its place and nothing beside
+// it (관제 2026-11-26 14:06: S5_BA cut 352 was refused so on build
+// 13baeeeb6, and the canvas stopped there).
+#[test]
+fn a_picture_is_put_where_both_pools_name_the_stand_in_for_a_page_given_back() {
+    let Rig { engine, composite } = rig();
+    let mut pool = Pool::default();
+    let sets = vec![pool.set(55, (0, 0), (1, 1), |_, _| Some(0))];
+    let mut pages = pool.upload(engine);
+    pages.push(engine.no_page());
+    let steps = [row(0, (0, 0), WHOLE, NORMAL)];
+    let plan = Plan {
+        pages: &pages,
+        sets: &sets,
+        keys: &[],
+        matrices: &[],
+        chains: &[],
+        steps: &steps,
+        mask: None,
+        stamps: None,
+    };
+    let page = engine.device().create_buffer(&wgpu::BufferDescriptor {
+        label: Some("a picture's page"),
+        size: 2 * TILE_BYTES,
+        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+        mapped_at_creation: false,
+    });
+    let onto_pages = [engine.no_page(), page.clone()];
+    let onto = super::Placed { pages: &onto_pages, at: &[TileAt { page: 1, slot: 1 }] };
+    composite.run_onto(engine, &plan, &[(0, 0)], NO_EDGE, onto, composite.widest()).expect("put");
+    let ran = composite.run(engine, &plan, &[(0, 0)], NO_EDGE, composite.widest()).expect("run");
+    let (put, tile) = (read_buffer(engine, &page), TILE_BYTES as usize);
+    let ran = read_buffer(engine, &ran.out);
+    assert!(ran.iter().any(|&byte| byte != 0), "premise: the row lays something");
+    assert!(put[tile..] == ran[..], "its place: the run's tile");
+    assert!(put[..tile].iter().all(|&byte| byte == 0), "and nothing beside it");
 }
 
 // A step's bit is its own past the first word of steps: forty rows, two on
