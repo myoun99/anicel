@@ -285,9 +285,40 @@ void main() {
       expect(find.text('37 / 96'), findsOneWidget);
     });
 
-    testWidgets('a still shows one of one', (tester) async {
-      await pump(tester, frameCount: 1);
-      expect(find.text('1 / 1'), findsOneWidget);
+    // 🗣️H92 (유저 2026-11-26) 「이미지면 아래 재생바 안뜨게」 · Q1 「자리는
+    // 남기고 비운다」. ↩️A still showed `1 / 1` over controls standing off.
+    testWidgets('a still is the bar\'s height, rows and all, with nothing in '
+        'it', (tester) async {
+      for (final range in [null, span(0, 0)]) {
+        await pump(tester, frameCount: 2, range: range);
+        final moving = tester.getSize(find.byType(TransportBar)).height;
+        expect(find.byKey(k('track')), findsOneWidget, reason: '⛔premise');
+
+        await pump(tester, frameCount: 1, range: range);
+        expect(
+          tester.getSize(find.byType(TransportBar)).height,
+          moving,
+          reason: 'range: $range',
+        );
+        expect(find.byKey(k('still')), findsOneWidget);
+        for (final suffix in [
+          'track',
+          'position',
+          'first',
+          'step-back',
+          'play',
+          'step-forward',
+          'last',
+          'mute',
+          'volume',
+          'in',
+          'out',
+          'range',
+        ]) {
+          expect(find.byKey(k(suffix)), findsNothing, reason: suffix);
+        }
+        expect(find.byType(AudioLevelMeter), findsNothing);
+      }
     });
 
     // 🗣️F-71-Q1 (유저 2026-11-05) 「타임라인 룰러 선택을 따른다」.
@@ -451,28 +482,14 @@ void main() {
       expect(ticks(tester), isEmpty);
     });
 
-    testWidgets('a source with one frame has nowhere to seek to', (
-      tester,
-    ) async {
-      final seeks = <int>[];
-      await pump(tester, frameCount: 1, onSeek: seeks.add);
-      await tester.tapAt(along(tester, 'track', 0.9));
-      await tester.dragFrom(along(tester, 'track', 0.1), const Offset(120, 0));
-      expect(seeks, isEmpty);
-    });
-
-    testWidgets('a track that may not seek stands off, as one with one frame '
-        'does', (tester) async {
+    testWidgets('a track that may not seek stands off', (tester) async {
       List<int> inks() => [
         for (final rect in drawn(tester, 'track')) rect.color,
       ];
-      await pump(tester, frameCount: 1);
+      await pump(tester, frameCount: 10, currentFrame: 4, onSeek: null);
       final off = inks();
       await pump(tester, frameCount: 10, currentFrame: 4);
       expect(inks(), isNot(off), reason: 'a track that seeks is drawn live');
-
-      await pump(tester, frameCount: 10, currentFrame: 4, onSeek: null);
-      expect(inks(), off);
     });
   });
 
@@ -542,23 +559,21 @@ void main() {
       }
     });
 
-    testWidgets('a source with one frame, or a bar that may not seek, leaves '
-        'all four where they are, off', (tester) async {
-      for (final (frameCount, onSeek) in [(1, _ignoreFrame), (10, null)]) {
-        await pump(
-          tester,
-          frameCount: frameCount,
-          currentFrame: frameCount ~/ 2,
-          onSeek: onSeek,
-          onStep: onSeek,
+    testWidgets('a bar that may not seek leaves all four where they are, '
+        'off', (tester) async {
+      await pump(
+        tester,
+        frameCount: 10,
+        currentFrame: 5,
+        onSeek: null,
+        onStep: null,
+      );
+      for (final suffix in ['first', 'step-back', 'step-forward', 'last']) {
+        expect(
+          tester.appIconButton(find.byKey(k(suffix))).onPressed,
+          isNull,
+          reason: suffix,
         );
-        for (final suffix in ['first', 'step-back', 'step-forward', 'last']) {
-          expect(
-            tester.appIconButton(find.byKey(k(suffix))).onPressed,
-            isNull,
-            reason: '$frameCount frame(s): $suffix',
-          );
-        }
       }
     });
   });
