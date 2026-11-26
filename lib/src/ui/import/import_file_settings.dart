@@ -1,6 +1,7 @@
 import '../../models/import/import_destination.dart';
 import '../../models/kept_span.dart';
 import '../../models/layer_kind.dart';
+import '../../models/layer_mark.dart';
 import '../../models/media_asset.dart';
 import '../../services/import/import_layer_spot.dart';
 import '../text/app_strings.dart';
@@ -83,6 +84,7 @@ class ImportFileSettings {
     // file holds, so a PSD comes in as its stack unless the row says merge.
     this.psd = PsdPlaceMode.expand,
     this.pictureKind = LayerKind.bornOfOnePicture,
+    this.mark = LayerMark.none,
     this.inFrame = 0,
     this.outFrame,
     this.movieParts = MovieParts.pictureAndSound,
@@ -132,6 +134,15 @@ class ImportFileSettings {
   /// as its cels allow, as a cut folder's row does (F-429).
   final LayerKind pictureKind;
 
+  /// The colour label every row the file makes comes in wearing — no label
+  /// unless the row picks one, as an imported row always came in; the
+  /// window seeds an untouched row with what its name says
+  /// ([labelOfPickedPicture]).
+  ///
+  /// 🗣️H96 (유저 2026-11-26): 「임포트창에 색라벨 만들어서 레이어로 생성될때
+  /// 활성화해서 정해서 임포트할수있게 … 생 기본은 라벨없음 그대로」.
+  final LayerMark mark;
+
   /// The trim, in source frames/pages. [outFrame] null means "to the end",
   /// which is what an un-trimmed source is — storing the last index would
   /// go stale the moment the count is read.
@@ -167,6 +178,7 @@ class ImportFileSettings {
     MediaFitMode? fit,
     PsdPlaceMode? psd,
     LayerKind? pictureKind,
+    LayerMark? mark,
     int? inFrame,
     int? outFrame,
     bool clearOut = false,
@@ -183,6 +195,7 @@ class ImportFileSettings {
     fit: fit ?? this.fit,
     psd: psd ?? this.psd,
     pictureKind: pictureKind ?? this.pictureKind,
+    mark: mark ?? this.mark,
     inFrame: inFrame ?? this.inFrame,
     outFrame: clearOut ? null : (outFrame ?? this.outFrame),
     movieParts: movieParts ?? this.movieParts,
@@ -201,6 +214,7 @@ class ImportFileSettings {
       other.fit == fit &&
       other.psd == psd &&
       other.pictureKind == pictureKind &&
+      other.mark == mark &&
       other.inFrame == inFrame &&
       other.outFrame == outFrame &&
       other.movieParts == movieParts &&
@@ -217,6 +231,7 @@ class ImportFileSettings {
     fit,
     psd,
     pictureKind,
+    mark,
     inFrame,
     outFrame,
     movieParts,

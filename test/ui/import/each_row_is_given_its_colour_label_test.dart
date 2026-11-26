@@ -1,0 +1,197 @@
+// EACH ROW IS GIVEN ITS COLOUR LABEL (H96). 🗣️유저 2026-11-26: 「임포트창에
+// 색라벨 만들어서 레이어로 생성될때 활성화해서 정해서 임포트할수있게. 그러고
+// s를 작감으로 한다던가 우리가 알아낸 규칙으로 기본값 지정시켜주도록. 생
+// 기본은 라벨없음 그대로」.
+//
+// A row of the import window wears the timeline rail's own label chip after
+// its switch: it starts where the naming rules put it, is picked with the
+// rail's own picker — for the selection when the pressed row is in it — and
+// lands on the row the file makes. A row that makes no row wears it off.
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_mark.dart';
+import 'package:anicel/src/models/layer_process.dart';
+import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/import/import_dialog.dart';
+import 'package:anicel/src/ui/timeline/layer_label_controls.dart'
+    show LayerMarkChip;
+
+import '../../helpers/named_finders.dart';
+import '../../helpers/settle_async.dart';
+import '../../helpers/solid_png_fixture.dart';
+import '../../helpers/temp_dir.dart';
+import '../../helpers/wait_window.dart';
+
+void main() {
+  late Directory tempDir;
+
+  setUp(() async {
+    tempDir = await Directory.systemTemp.createTemp('anicel-h96-window');
+  });
+
+  tearDown(() => deleteTempQuietly(tempDir));
+
+  /// `A1s` · `B1` · `C1` · `_BG` in a 원화 folder, by name.
+  Future<Map<String, String>> aKeyFolder(WidgetTester tester) async =>
+      (await tester.runAsync(() async {
+        final folder = await Directory(
+          '${tempDir.path}${Platform.pathSeparator}csm_13_085_gen',
+        ).create();
+        return {
+          for (final (index, name) in ['A1s', 'B1', 'C1', '_BG'].indexed)
+            name: await writeSolidPng(
+              folder,
+              '$name.png',
+              rgba: 0x10203000 + index * 0x10 + 0xF,
+            ),
+        };
+      }))!;
+
+  Finder chipOf(String path) => find.byWidgetPredicate(
+    (widget) => widget is LayerMarkChip && widget.layerId == LayerId(path),
+  );
+
+  LayerMarkChip chip(WidgetTester tester, String path) =>
+      tester.widget<LayerMarkChip>(chipOf(path));
+
+  /// A flyout's open or close, played out: the preview beside the table
+  /// keeps drawing, so the window never settles.
+  Future<void> flyout(WidgetTester tester) async {
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+  }
+
+  Future<EditorSessionManager> open(
+    WidgetTester tester,
+    List<String> paths, {
+    bool poolOnly = false,
+  }) async {
+    tester.view.physicalSize = const Size(1400, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final s = EditorSessionManager(initialProject: createDefaultProject());
+    addTearDown(s.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ImportDialog(
+            session: s,
+            initialPaths: paths,
+            poolOnly: poolOnly,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(
+      await settleAsync(
+        tester,
+        () => paths.every((path) => chipOf(path).evaluate().isNotEmpty),
+        step: const Duration(milliseconds: 50),
+      ),
+      isTrue,
+      reason: '⛔fixture: every row is up',
+    );
+    return s;
+  }
+
+  Future<List<Layer>> place(WidgetTester tester, EditorSessionManager s) async {
+    final before = {for (final layer in s.requireActiveCut.layers) layer.id};
+    List<Layer> added() => [
+      for (final layer in s.requireActiveCut.layers)
+        if (!before.contains(layer.id)) layer,
+    ];
+    await tester.tap(find.byKey(const ValueKey<String>('import-run-button')));
+    await pumpPastTheWaitWindow(tester);
+    await settleAsync(tester, () => added().isNotEmpty);
+    await tester.pumpAndSettle();
+    return added();
+  }
+
+  const keyDrawing = LayerMark(process: LayerProcess.key);
+  const keyCorrected = LayerMark(
+    process: LayerProcess.key,
+    revise: LayerRevise.animationDirector,
+  );
+
+  testWidgets('each row starts where its name puts it — the folder\'s 원화, '
+      'its s 작감, no label for what is no cel — and its row lands so', (
+    tester,
+  ) async {
+    final files = await aKeyFolder(tester);
+    final s = await open(tester, files.values.toList());
+
+    expect(chip(tester, files['A1s']!).mark, keyCorrected);
+    expect(chip(tester, files['B1']!).mark, keyDrawing);
+    expect(chip(tester, files['_BG']!).mark, LayerMark.none);
+    for (final path in files.values) {
+      expect(chip(tester, path).isVisible, isTrue, reason: path);
+    }
+
+    final added = await place(tester, s);
+    LayerMark landed(String name) =>
+        added.singleWhere((layer) => layer.name == name).mark;
+    expect(landed('A1s'), keyCorrected);
+    expect(landed('B1'), keyDrawing);
+    expect(landed('_BG'), LayerMark.none);
+  });
+
+  testWidgets('a label picked on a selected row is picked for the selection '
+      '— and the row left out of it keeps its own', (tester) async {
+    final files = await aKeyFolder(tester);
+    final s = await open(tester, files.values.toList());
+
+    for (final name in ['A1s', 'B1']) {
+      await tester.tap(
+        find.byKey(ValueKey<String>('import-name-${files[name]}')),
+      );
+      await tester.pump();
+    }
+    await tester.tap(find.named('import-layer-mark-${files['A1s']}'));
+    await flyout(tester);
+    await tester.tap(
+      find.byKey(const ValueKey<String>('layer-mark-option-none')),
+    );
+    await flyout(tester);
+
+    expect(chip(tester, files['A1s']!).mark, LayerMark.none);
+    expect(chip(tester, files['B1']!).mark, LayerMark.none);
+    expect(chip(tester, files['C1']!).mark, keyDrawing, reason: 'not selected');
+
+    final added = await place(tester, s);
+    expect({for (final layer in added) layer.name: layer.mark}, {
+      'A1s': LayerMark.none,
+      'B1': LayerMark.none,
+      'C1': keyDrawing,
+      '_BG': LayerMark.none,
+    });
+  });
+
+  testWidgets('a row that makes no row — every row of a pool\'s door — wears '
+      'its label off, and a press on it opens nothing', (tester) async {
+    final files = await aKeyFolder(tester);
+    await open(tester, [files['A1s']!], poolOnly: true);
+
+    expect(chip(tester, files['A1s']!).isVisible, isFalse);
+    expect(
+      chip(tester, files['A1s']!).mark,
+      keyCorrected,
+      reason: 'its slot kept, its label said',
+    );
+    await tester.tap(
+      find.named('import-layer-mark-${files['A1s']}'),
+      warnIfMissed: false,
+    );
+    await flyout(tester);
+    expect(
+      find.byKey(const ValueKey<String>('layer-mark-option-none')),
+      findsNothing,
+    );
+  });
+}

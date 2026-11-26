@@ -16,6 +16,7 @@ import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
+import '../../models/layer_mark.dart';
 import '../../models/layer_section_defaults.dart' show nextSeLayerName;
 import '../../models/media_asset.dart';
 import '../../models/new_row_placement.dart';
@@ -53,6 +54,7 @@ class ImportArrival {
     required this.displayName,
     required this.projectFps,
     this.spot,
+    this.mark = LayerMark.none,
   });
 
   /// The cut the layers join, or null when this import brings its own.
@@ -80,6 +82,11 @@ class ImportArrival {
   /// that is not a drop. The gate has already checked it: frames bound for
   /// a row that takes none never get this far.
   final ImportLayerSpot? spot;
+
+  /// The colour label every row this import makes comes in wearing
+  /// ([ImportLanding.land]) — the import window's answer for the file
+  /// (🗣️H96), none from every entrance that asks none.
+  final LayerMark mark;
 
   /// The one line the undo stack shows for this import, whichever way it
   /// lands.
@@ -121,6 +128,7 @@ class ImportArrival {
     displayName: displayName,
     projectFps: projectFps,
     spot: spot,
+    mark: mark,
   ).._cutId = _cutId;
 }
 
@@ -165,6 +173,7 @@ class ImportLanding {
     ImportDestination destination, {
     required String path,
     ImportLayerSpot? spot,
+    LayerMark mark = LayerMark.none,
   }) {
     final Cut? targetCut;
     switch (destination) {
@@ -189,7 +198,12 @@ class ImportLanding {
         return null;
       }
     }
-    return _arrival(targetCut: targetCut, path: path, spot: spot);
+    return _arrival(
+      targetCut: targetCut,
+      path: path,
+      spot: spot,
+      mark: mark,
+    );
   }
 
   /// A SOUND's gate. Its place is the track's SE rows: let go on an SE row's
@@ -223,6 +237,7 @@ class ImportLanding {
     required Cut? targetCut,
     required String path,
     required ImportLayerSpot? spot,
+    LayerMark mark = LayerMark.none,
   }) {
     final source = normalizedMediaPath(path);
     return ImportArrival(
@@ -239,6 +254,7 @@ class ImportLanding {
       ),
       projectFps: _project.repository.requireProject().fps,
       spot: spot,
+      mark: mark,
     );
   }
 
@@ -310,6 +326,10 @@ class ImportLanding {
           ? (picturedPanels: const {})
           : null;
     }
+    // Every row the import makes wears the label its file was given.
+    final made = [
+      for (final layer in layers) layer.copyWith(mark: arrival.mark),
+    ];
     if (arrival.targetCut != null) {
       // A drop's spot aims the new rows — above the active row (inside it,
       // where it is a folder: [newRowPlacementOn]), or at the gap the
@@ -333,9 +353,9 @@ class ImportLanding {
       // The batch's own top rows join; rows an imported folder holds keep
       // pointing at it.
       final rows = folderId == null
-          ? layers
+          ? made
           : [
-              for (final layer in layers)
+              for (final layer in made)
                 if (layer.folderId == null)
                   layer.copyWith(folderId: folderId)
                 else
@@ -365,7 +385,7 @@ class ImportLanding {
         layerId: arrival.mint.nextLayerId(),
         canvasSize: arrival.canvasSize,
       ),
-      layers: layers,
+      layers: made,
       duration: duration,
     );
     // A drop on the storyboard's frames names the new cut's place on the

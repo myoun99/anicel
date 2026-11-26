@@ -10,6 +10,8 @@ import '../text/app_strings.dart';
 import '../../controllers/default_project_helpers.dart'
     show newProjectToImportInto;
 import '../../core/progress_share.dart';
+import '../../models/import/cut_folder_parse.dart'
+    show labelOfPickedPicture;
 import '../../models/import/import_warning.dart';
 import '../../models/import/picture_run.dart';
 import '../../models/kept_span.dart';
@@ -43,7 +45,8 @@ import '../dialogs/cloud_wait.dart';
 import '../editor_session_manager.dart';
 import '../open_projects.dart';
 import '../session/trimmed_pieces.dart' show TrimmedPieces;
-import '../timeline/layer_label_controls.dart' show layerKindDisplayName;
+import '../timeline/layer_label_controls.dart'
+    show LayerMarkEdit, layerKindDisplayName;
 import '../widgets/ellipsis_text.dart';
 import 'import_file_settings.dart';
 import 'import_file_table.dart';
@@ -639,16 +642,24 @@ class _ImportDialogState extends State<ImportDialog> {
   /// changed under a press in another.
   ImportFileSettings get _seed => seedImportSettings(spot: widget.spot);
 
-  /// What an untouched row of [path] answers: [_seed], with the span, the
-  /// fit and the kind of one picture the pool entry's PRESET says when the
-  /// pool holds [path] ([MediaPreset]) — a placement copies its file's
-  /// preset as it is made, and the row is where the window asks what the
-  /// placement is.
+  /// What an untouched row of [path] answers: [_seed], wearing the colour
+  /// label its name says (🗣️H96: 「s를 작감으로 한다던가 우리가 알아낸
+  /// 규칙으로 기본값」 — [labelOfPickedPicture]), with the span, the fit and
+  /// the kind of one picture the pool entry's PRESET says when the pool
+  /// holds [path] ([MediaPreset]) — a placement copies its file's preset as
+  /// it is made, and the row is where the window asks what the placement
+  /// is.
   ImportFileSettings _seedFor(String path) {
+    final named = _seed.copyWith(
+      mark: labelOfPickedPicture(
+        mediaFileName(path),
+        folderName: mediaParentFolderName(path),
+      ),
+    );
     final preset = _poolEntryFor(path)?.preset;
     return preset == null
-        ? _seed
-        : _seed.copyWith(
+        ? named
+        : named.copyWith(
             inFrame: preset.inFrame,
             outFrame: preset.outFrame,
             fit: preset.fit,
@@ -1180,6 +1191,26 @@ class _ImportDialogState extends State<ImportDialog> {
     }
     _settingsRows.switchRows(keys.where(_settingsRows.holds), on);
   }
+
+  /// [key]'s colour label ([ImportFileTable.labelOf]) — a file's answer,
+  /// asked where its row makes a row of pictures; a settings row says none.
+  ImportRowLabel? _rowLabel(String key) => _settingsRows.holds(key)
+      ? null
+      : (mark: _settingsFor(key).mark, asked: _asksLabel(key));
+
+  /// Whether [path]'s row makes a row to wear a colour label: a placed
+  /// picture's — a sound lands on the SE rows, a file only registered lands
+  /// nowhere, and frames dropped on a row make none.
+  bool _asksLabel(String path) =>
+      _placing(path) && _placesPicture(path) && widget.spot is! RowFramesSpot;
+
+  /// [edit] made to the colour label of the rows [keys] that are asked one,
+  /// each on its own ([LayerMarkEdit]).
+  void _editRowLabels(Iterable<String> keys, LayerMarkEdit edit) =>
+      _setSettings(
+        keys.where(_asksLabel),
+        (settings) => settings.copyWith(mark: edit(settings.mark)),
+      );
 
   /// Importing, or waiting on a document's bytes after a pick — either way
   /// the sources are not to be changed or run from under it.
@@ -2014,6 +2045,7 @@ class _ImportDialogState extends State<ImportDialog> {
         rasterize: bake,
         fit: settings.fit,
         pictureKind: settings.pictureKind,
+        mark: settings.mark,
         copyIntoProject: carry,
         inFrame: settings.inFrame,
         outFrame: settings.outFrame,
@@ -2043,6 +2075,7 @@ class _ImportDialogState extends State<ImportDialog> {
     rasterize: into.settings.bake,
     fit: into.settings.fit,
     pictureKind: into.settings.pictureKind,
+    mark: into.settings.mark,
     copyIntoProject: into.settings.mode == ImportFileMode.keepInside,
     inFrame: into.settings.inFrame,
     outFrame: into.settings.outFrame,
@@ -2305,6 +2338,7 @@ class _ImportDialogState extends State<ImportDialog> {
         path: path,
         destination: into.settings.into,
         fit: into.settings.fit,
+        mark: into.settings.mark,
         spot: into.spot,
         onReading: fileReport.reading,
       );
@@ -2647,6 +2681,8 @@ class _ImportDialogState extends State<ImportDialog> {
     selected: _selected,
     switchOf: _rowSwitch,
     onSwitched: _switchRows,
+    labelOf: _rowLabel,
+    onLabelEdited: _editRowLabels,
     onRowTap: (path) => setState(() {
       if (!_selected.remove(path)) {
         _selected.add(path);

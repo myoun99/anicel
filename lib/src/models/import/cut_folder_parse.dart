@@ -863,18 +863,22 @@ CutFolderParseResult parseCutFolder({
 }
 
 /// The colour label a picture named [fileName] comes in wearing when it is
-/// picked from the folder named [folderName] — the folder's stage and the
-/// correction its letters name, read by the folder's own parse
-/// ([CutFolderParseResult.markOf]); NO label where neither speaks.
+/// picked from the folder named [folderName] (null: a picture in none) —
+/// the folder's stage and the correction its letters name, read by the
+/// folder's own parse ([CutFolderParseResult.markOf]); NO label where
+/// neither speaks.
 ///
 /// 🗣️H96 (유저 2026-11-26): 「임포트창에 색라벨 만들어서 … s를 작감으로
 /// 한다던가 우리가 알아낸 규칙으로 기본값 지정시켜주도록. 생 기본은 라벨없음
 /// 그대로」. A picture that is no cel (rule E: `_BG`, `_BOOK2`) is one the
 /// rules give no label to — as an imported layer has always come in
 /// (H96-Q2 asks whether it stays so).
-LayerMark labelOfPickedPicture(String fileName, {required String folderName}) {
+LayerMark labelOfPickedPicture(
+  String fileName, {
+  required String? folderName,
+}) {
   final parsed = parseCutFolder(
-    folderName: folderName,
+    folderName: folderName ?? '',
     entries: [CutFolderEntry(fileName)],
   );
   final cel = parsed.layers.singleOrNull;

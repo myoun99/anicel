@@ -7,8 +7,15 @@ import '../text/app_strings.dart';
 import '../text/pixel_size_label.dart';
 import '../text/text_measure.dart';
 import '../theme/app_theme.dart';
+import '../../models/layer_id.dart';
+import '../../models/layer_mark.dart';
 import '../timeline/layer_label_controls.dart'
-    show layerRowNameStyleFor, layerSectionLabelSlotWidth;
+    show
+        LayerMarkChip,
+        LayerMarkEdit,
+        layerLabelSlotWidth,
+        layerRowNameStyleFor,
+        layerSectionLabelSlotWidth;
 import '../widgets/anchored_popup.dart';
 import '../widgets/app_scrollbar.dart';
 import '../widgets/boolean_dot.dart';
@@ -167,6 +174,10 @@ class ImportFileRow {
 /// pressed ([on]), and whether that is the row's to change at all.
 typedef ImportRowSwitch = ({bool on, bool locked});
 
+/// What a row's colour label says: the label its rows come in wearing
+/// ([mark]), and whether the row makes a row to wear it at all ([asked]).
+typedef ImportRowLabel = ({LayerMark mark, bool asked});
+
 class ImportFileTable extends StatefulWidget {
   const ImportFileTable({
     super.key,
@@ -177,6 +188,8 @@ class ImportFileTable extends StatefulWidget {
     this.enabled = true,
     this.switchOf,
     this.onSwitched,
+    this.labelOf,
+    this.onLabelEdited,
   });
 
   final List<ImportFileRow> rows;
@@ -201,9 +214,28 @@ class ImportFileTable extends StatefulWidget {
   /// ([importRowsPressedWith]).
   final void Function(Iterable<String> paths, bool on)? onSwitched;
 
+  /// The colour label after a row's switch — the timeline rail's own chip
+  /// and picker ([LayerMarkChip]), in the slot the rail keeps it in — null
+  /// for a row with no label to say. A row that makes no row
+  /// ([ImportRowLabel.asked] false: a sound, a file only registered) wears
+  /// its label OFF, as a hidden layer's, and is not pressed; its slot is
+  /// kept on every row and over the header, label or none.
+  ///
+  /// 🗣️H96 (유저 2026-11-26): 「임포트창에 색라벨 만들어서 레이어로
+  /// 생성될때 활성화해서 정해서 임포트할수있게」.
+  final ImportRowLabel? Function(String path)? labelOf;
+
+  /// [edit] made to the label of [paths] — the rows a press on one speaks
+  /// for ([importRowsPressedWith]).
+  final void Function(Iterable<String> paths, LayerMarkEdit edit)?
+  onLabelEdited;
+
   /// The switch's slot: the timeline rail's section band, where the export
   /// window's cels list wears its own row switch.
   static const double switchWidth = layerSectionLabelSlotWidth;
+
+  /// The colour label's slot: the rail's own, right after its section band.
+  static const double labelWidth = layerLabelSlotWidth;
 
   /// Below this much room a name is no longer READ, and the name is the
   /// row's subject. The fixed columns used to take whatever they were given
@@ -346,6 +378,7 @@ class _ImportTableMetrics {
 
   double get _fixedWidth =>
       ImportFileTable.switchWidth +
+      ImportFileTable.labelWidth +
       modifiedWidth +
       sizeWidth +
       resolutionWidth +
@@ -453,6 +486,7 @@ class _ImportFileTableState extends State<ImportFileTable> {
   Widget _tableLine(
     _ImportTableMetrics metrics, {
     Widget? toggle,
+    Widget? label,
     required Widget name,
     required Widget modified,
     required Widget size,
@@ -464,6 +498,11 @@ class _ImportFileTableState extends State<ImportFileTable> {
         width: ImportFileTable.switchWidth,
         height: metrics.lineHeight,
         child: toggle,
+      ),
+      SizedBox(
+        width: ImportFileTable.labelWidth,
+        height: metrics.lineHeight,
+        child: label,
       ),
       Expanded(child: name),
       SizedBox(
@@ -557,6 +596,10 @@ class _ImportFileTableState extends State<ImportFileTable> {
           child: _tableLine(
             metrics,
             toggle: switched == null ? null : _switch(row, switched, metrics),
+            label: switch (widget.labelOf?.call(row.path)) {
+              null => null,
+              final said => _label(row, said, on: on),
+            },
             name: Row(
               children: [
                 Flexible(
@@ -623,6 +666,26 @@ class _ImportFileTableState extends State<ImportFileTable> {
               on,
             )
           : null,
+    );
+  }
+
+  /// [row]'s colour label: the rail's chip, for every row a press on it
+  /// speaks for — off and unpressed on a row that makes no row.
+  Widget _label(ImportFileRow row, ImportRowLabel said, {required bool on}) {
+    final edit = widget.onLabelEdited;
+    final pressable = widget.enabled && said.asked && edit != null;
+    return IgnorePointer(
+      ignoring: !pressable,
+      child: LayerMarkChip(
+        keyPrefix: 'import',
+        layerId: LayerId(row.path),
+        mark: said.mark,
+        isVisible: on && said.asked,
+        onMarkSelected: (_, change) => edit?.call(
+          importRowsPressedWith(widget.selected, row.path),
+          change,
+        ),
+      ),
     );
   }
 
