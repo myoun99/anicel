@@ -558,10 +558,20 @@ impl Pool {
     /// now; what was handed before reads the page it lay on, by a hold of
     /// its own on that buffer. ⛔The page emptied takes none of the tiles
     /// moved, and goes before any place it gave up is handed out.
+    ///
+    /// 🚨AGAIN ONLY WHERE THE LAST PAGE WENT: one that was not emptied
+    /// ends the gathering. 🔬2026-11-27, a mutant that let a tile move
+    /// onto its own page: the page never emptied, the loop asked it again
+    /// without end, each round handing the engine's thread more copies —
+    /// the main PC's commit limit (about 101 GB) went, and its services
+    /// with it.
     fn gathers_the_folded_pages(&mut self, engine: &Engine) {
         while let Some((page, lying)) = self.folded_page_to_empty() {
             self.empties_the_folded_page(engine, page, &lying);
             self.gives_back_where_no_tile_lies(engine);
+            if self.pages[page].is_some() {
+                return;
+            }
         }
     }
 
