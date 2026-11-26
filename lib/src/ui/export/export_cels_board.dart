@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../../core/path_names.dart' show fileNameOfPath;
 import '../../models/export_cel_kind.dart';
 import '../../models/layer.dart';
-import '../../models/layer_id.dart';
 import '../canvas/guide_overlay.dart' show guideColorOf;
 import '../input/control_press_claim.dart';
 import '../text/app_strings.dart';
@@ -54,26 +53,26 @@ sealed class ExportCelsBoardRow {
 final class ExportCelsLayerRow extends ExportCelsBoardRow {
   const ExportCelsLayerRow({
     required this.layer,
-    required this.base,
     required super.state,
     required this.sheets,
   });
 
-  /// The row its files stand on — the stack's base, or the free attach row
-  /// that is the stack's only picture, whose name and frames they take.
+  /// The stack's base: what the row IS — where the list stands, what the
+  /// attach column opens, what it is called — whichever row of the stack
+  /// its files' cels are.
+  ///
+  /// 🗣️H88 (유저 2026-11-26): 「어태치면 A+3 이런식으로 뜨는데 그게아니고
+  /// 기준레이어 이름 따라가도록」 — Q1 「기준 이름 + 셀 이름」. ↩️A row whose
+  /// only picture was a free attach row was that row, and wore its name.
   final Layer layer;
 
-  /// The stack's base: what the row IS — where the list stands, what the
-  /// attach column opens — whichever row its files stand on.
-  final LayerId base;
-
-  /// The drawings of [layer] the plan files — none while the stack holds
-  /// no picture.
+  /// The drawings the plan files of the stack — none while it holds no
+  /// picture.
   @override
   final List<ExportCelSheet> sheets;
 
   @override
-  String get idValue => base.value;
+  String get idValue => layer.id.value;
 
   @override
   String get name => layer.name;

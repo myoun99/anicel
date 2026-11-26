@@ -670,7 +670,7 @@ class ExportDialogState extends State<ExportDialog> {
       folderColumns: _celFolderColumns(plan, cut),
       layerFolderOf: naming.layerFolder
           ? (row) => switch (row) {
-              // The folder its files are named into: the axis's
+              // The folder its files are named into: the stack base's
               // ([ExportCelFileNamer.uniqueFileName]'s layerName).
               ExportCelsLayerRow(:final layer) => naming.layerFolderOf(
                 layer.name,
@@ -779,7 +779,7 @@ class ExportDialogState extends State<ExportDialog> {
     if (on && row is ExportCelsLayerRow) {
       _toggleCelRows(cut, [
         for (final layer in cut.layers)
-          if (layer.id == row.base) layer,
+          if (layer.id == row.layer.id) layer,
       ], true);
     }
   }

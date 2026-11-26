@@ -266,10 +266,11 @@ void main() {
     expect(files(built), ['A1.png', 'A3.png']);
   });
 
-  test('a FREE rider alone in its bundle is its own axis: its frames, its '
-      'name', () {
+  test('a FREE rider alone in its bundle is its own axis: its frames — '
+      'filed under its base\'s name', () {
     // 유저 2026-09-09: 「여러개 선택되면 기준레이어 따라가고 프리부속 단독이면
-    // 단독 기준」.
+    // 단독 기준」. 🗣️H88 (유저 2026-11-26): 「기준레이어 이름 따라가도록. 즉
+    // A3」 — Q1 「기준 이름 + 셀 이름」.
     final baseA = base('a', 'A', [frame('f1'), frame('f2')]);
     final free = Layer(
       id: const LayerId('shadow'),
@@ -286,7 +287,7 @@ void main() {
 
     final alone = plan([baseA, free], spec: attach);
     expect(alone.cels.map((task) => task.baseLayer.name).toSet(), {'Ashadow'});
-    expect(files(alone), ['Ashadow1.png', 'Ashadow2.png']);
+    expect(files(alone), ['A1.png', 'A2.png']);
     expect(names(alone.cels.first.members), ['Ashadow']);
 
     // With the base on too, the base is the axis again.

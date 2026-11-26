@@ -152,7 +152,7 @@ class _ExportCelsStackState extends State<ExportCelsStack> {
     final (:layer, :on) = line;
     final scheme = Theme.of(context).colorScheme;
     final row = widget.row;
-    final isBase = row is ExportCelsLayerRow && layer.id == row.base;
+    final isBase = row is ExportCelsLayerRow && layer.id == row.layer.id;
     final onSwitched = widget.onSwitched;
     final idValue = layer.id.value;
     return Container(
