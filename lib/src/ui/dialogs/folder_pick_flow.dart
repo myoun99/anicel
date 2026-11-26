@@ -49,36 +49,6 @@ Future<String?> pickFolderForUser(
 bool folderPickNeedsStorageGrant(String operatingSystem) =>
     operatingSystem == 'android';
 
-/// PICK-6: whether a CANCELLED folder pick might really be a person looking
-/// for Google Drive, which no folder window can give them.
-///
-/// On Apple the Open button is DEAD in Drive: the delegate never fires, so
-/// the app receives a plain cancel and cannot tell the two apart. On
-/// Android Drive is not even LISTED — the system's folder window shows only
-/// the providers that can hand over a folder, and Drive's cannot (Google's
-/// own tracker, issue 135636079) — so a person looking for it can only
-/// cancel. 🪦Android was left out until 2026-09-27 on the belief that its
-/// window lists Drive and answers `noFilesystemPath` for it; that answer
-/// only ever comes from a provider that DOES hand over a folder with no
-/// path behind it, and it keeps its own notice.
-///
-/// Its own predicate, not borrowed from one that names the same platforms
-/// for another reason — that would leave this silently wrong the day either
-/// answer moves.
-bool folderPickCancelMayBeDrive(String operatingSystem) =>
-    operatingSystem == 'ios' ||
-    operatingSystem == 'macos' ||
-    operatingSystem == 'android';
-
-/// What the Drive notice tells a person on [operatingSystem] to use instead:
-/// where a folder CAN come from there — iCloud Drive and Dropbox on Apple
-/// (실측 2026-08-13, iPhone), this device on Android, where a sync app can
-/// keep a Drive folder.
-String folderPickDriveNoticeFor(String operatingSystem) =>
-    operatingSystem == 'android'
-    ? AppText.strings.folderPickDriveNoticeAndroid
-    : AppText.strings.folderPickDriveNotice;
-
 /// Test seam for the OS the flow branches on.
 ///
 /// The gate's whole job is to keep an Android user out of a picker that
@@ -91,20 +61,6 @@ String? debugOperatingSystemOverride;
 
 String get _operatingSystem =>
     debugOperatingSystemOverride ?? Platform.operatingSystem;
-
-/// Whether the Drive notice has already been shown this session.
-///
-/// Once, not once per picker: it is the same fact wherever folder mode
-/// survives, and a user who has read it does not need it again on the next
-/// import.
-///
-/// ⚠️Reset in `test/flutter_test_config.dart` — a top-level left true by one
-/// test would silence the notice for every file after it.
-@visibleForTesting
-bool debugDriveNoticeShown = false;
-
-bool get _driveNoticeShown => debugDriveNoticeShown;
-set _driveNoticeShown(bool value) => debugDriveNoticeShown = value;
 
 /// The same flow, keeping the whole grant.
 ///
@@ -128,7 +84,7 @@ Future<FolderGrant?> pickFolderGrantForUser(
   if (!context.mounted) {
     return null;
   }
-  return _spokenFor(context, grant, folderMode: true);
+  return _spokenFor(context, grant);
 }
 
 /// PICK-5: the same flow for FILES, keeping the grants whole.
@@ -903,7 +859,6 @@ Future<bool> _storageGrantCleared(BuildContext context) async {
 Future<FolderGrant?> _spokenFor(
   BuildContext context,
   FolderGrant grant, {
-  bool folderMode = false,
   bool acceptsDocuments = false,
 }) async {
   switch (grant.status) {
@@ -916,26 +871,14 @@ Future<FolderGrant?> _spokenFor(
       await _showNoFilesystemPathNotice(context);
       return null;
     case FolderPickStatus.cancelled:
-      // Backing out is not an event — except in the one case the app cannot
-      // see. Google Drive gives no folder to any folder window — Open is
-      // dead in it on Apple, and on Android it is not listed at all — so a
-      // person who went looking for it arrives here looking exactly like
-      // someone who changed their mind ([folderPickCancelMayBeDrive]).
-      //
-      // Said ONCE per session, and only where it can happen: a real cancel
-      // costs the user one line they can ignore, and the alternative is
-      // never telling them at all.
-      if (folderMode &&
-          !_driveNoticeShown &&
-          folderPickCancelMayBeDrive(_operatingSystem)) {
-        _driveNoticeShown = true;
-        await showAppNotice(
-          context,
-          windowKey: const ValueKey<String>('folder-pick-drive-notice'),
-          title: AppText.strings.commonNotice,
-          message: folderPickDriveNoticeFor(_operatingSystem),
-        );
-      }
+      // 🗣️유저 2026-11-26 (cancelling-the-open-folder-picker-shows-the-
+      // google-drive-folder-warning-Q1): 「취소면 아무 안내도 없음」 —
+      // backing out is not an event, a folder pick's among them. ↩️A
+      // cancelled FOLDER pick on iOS · macOS · Android said once a session
+      // that Google Drive gives no folder (PICK-6, 08-14; Android 09-27):
+      // a person looking for Drive arrives here as one who changed their
+      // mind, and read as Drive refusing a cancel. Such a person is now
+      // told nothing — the cost the answer took.
       return null;
     case FolderPickStatus.noFilesystemPath:
       await _showNoFilesystemPathNotice(context);

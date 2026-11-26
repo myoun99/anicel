@@ -685,14 +685,6 @@ enum AppStrings {
   String get folderNoPathTitle => _s('folderNoPathTitle');
   String get folderStorageOffTitle => _s('folderStorageOffTitle');
   String get folderPickUnavailable => _s('folderPickUnavailable');
-
-  /// PICK-6: shown once per session when a FOLDER pick comes back cancelled
-  /// on Apple. Google Drive greys out Open in folder mode, and the app
-  /// cannot tell that apart from a real cancel — the delegate is never
-  /// called — so this is the only moment left to say it.
-  String get folderPickDriveNotice => _s('folderPickDriveNotice');
-  String get folderPickDriveNoticeAndroid =>
-      _s('folderPickDriveNoticeAndroid');
   String get recentProjectsTitle => _s('recentProjectsTitle');
   String get recentReconnect => _s('recentReconnect');
   String get sortAscending => _s('sortAscending');
@@ -2735,12 +2727,6 @@ enum AppStrings {
     'folderNoPathTitle': 'This location has no folder path',
     'folderStorageOffTitle': 'Storage access is off',
     'folderPickUnavailable': 'The folder picker could not be opened.',
-    'folderPickDriveNotice':
-        'Google Drive cannot hand over a folder. Use iCloud Drive, Dropbox, '
-        'or this device.',
-    'folderPickDriveNoticeAndroid':
-        'Google Drive cannot hand over a folder. Use a folder on this device '
-        '— a sync app (Autosync …) can keep a Drive folder there.',
     'recentProjectsTitle': 'Recent projects',
     'recentReconnect': 'Reconnect',
     'sortAscending': 'Ascending',
@@ -4319,13 +4305,6 @@ enum AppStrings {
     'folderNoPathTitle': 'この場所にはフォルダーパスがありません',
     'folderStorageOffTitle': 'ストレージへのアクセスがオフです',
     'folderPickUnavailable': 'フォルダー選択を開けませんでした。',
-    'folderPickDriveNotice':
-        'Google ドライブはフォルダーを渡せません。iCloud Drive・Dropbox・'
-        'この端末をお使いください。',
-    'folderPickDriveNoticeAndroid':
-        'Google ドライブはフォルダーを渡せません。この端末のフォルダーを'
-        'お使いください — 同期アプリ（Autosync など）でドライブのフォルダーを'
-        '端末に置けます。',
     'recentProjectsTitle': '最近使ったプロジェクト',
     'recentReconnect': '再接続',
     'sortAscending': '昇順',
@@ -6293,13 +6272,6 @@ enum AppStrings {
     'folderNoPathTitle': '이 위치에는 폴더 경로가 없습니다',
     'folderStorageOffTitle': '저장소 접근이 꺼져 있습니다',
     'folderPickUnavailable': '폴더 선택 창을 열지 못했습니다.',
-    'folderPickDriveNotice':
-        '구글 드라이브는 폴더를 넘겨주지 못합니다. iCloud Drive·Dropbox·'
-        '이 기기를 사용하세요.',
-    'folderPickDriveNoticeAndroid':
-        '구글 드라이브는 폴더를 넘겨주지 못합니다. 이 기기의 폴더를 '
-        '사용하세요 — 동기화 앱(Autosync 등)으로 드라이브 폴더를 이 기기에 '
-        '둘 수 있습니다.',
     'recentProjectsTitle': '최근 프로젝트',
     'recentReconnect': '다시 연결',
     'sortAscending': '오름차순',
@@ -8295,13 +8267,6 @@ enum AppStrings {
     'folderNoPathTitle': "Cet emplacement n'a pas de chemin de dossier",
     'folderStorageOffTitle': "L'accès au stockage est désactivé",
     'folderPickUnavailable': "Impossible d'ouvrir le sélecteur de dossier.",
-    'folderPickDriveNotice':
-        'Google Drive ne peut pas fournir de dossier. Utilisez iCloud Drive, '
-        'Dropbox ou cet appareil.',
-    'folderPickDriveNoticeAndroid':
-        'Google Drive ne peut pas fournir de dossier. Utilisez un dossier de '
-        'cet appareil — une app de synchronisation (Autosync …) peut y garder '
-        'un dossier Drive.',
     'recentProjectsTitle': 'Projets récents',
     'recentReconnect': 'Reconnecter',
     'sortAscending': 'Croissant',
@@ -10427,11 +10392,6 @@ enum AppStrings {
     'folderNoPathTitle': '此位置没有文件夹路径',
     'folderStorageOffTitle': '存储访问已关闭',
     'folderPickUnavailable': '无法打开文件夹选择器。',
-    'folderPickDriveNotice':
-        'Google 云端硬盘无法提供文件夹。请使用 iCloud Drive、Dropbox 或本设备。',
-    'folderPickDriveNoticeAndroid':
-        'Google 云端硬盘无法提供文件夹。请使用本设备上的文件夹 — 同步应用'
-        '（Autosync 等）可以把云端硬盘文件夹放到本设备上。',
     'recentProjectsTitle': '最近的项目',
     'recentReconnect': '重新连接',
     'sortAscending': '升序',

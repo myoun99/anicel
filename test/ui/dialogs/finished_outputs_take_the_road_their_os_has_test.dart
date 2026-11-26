@@ -36,7 +36,6 @@ void main() {
 
   tearDown(() {
     debugOperatingSystemOverride = null;
-    debugDriveNoticeShown = false;
     AppStorage.debugAllFilesAccessOverride = null;
     FolderPicker.debugFolderPicker = null;
     FolderPicker.debugFileExporter = null;
@@ -169,9 +168,6 @@ void main() {
     tester,
   ) async {
     androidWindows(folderBackedOut: true);
-    // What a backed-out folder window says about Google Drive is said once
-    // a session, and is its own law's (`folder_pick_drive_notice_test`).
-    debugDriveNoticeShown = true;
 
     await handOver(tester, [file, folder]);
     await letGo(tester);

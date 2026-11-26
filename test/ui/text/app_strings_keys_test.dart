@@ -267,8 +267,6 @@ void main() {
     'folderNoPathTitle': (s) => s.folderNoPathTitle,
     'folderStorageOffTitle': (s) => s.folderStorageOffTitle,
     'folderPickUnavailable': (s) => s.folderPickUnavailable,
-    'folderPickDriveNotice': (s) => s.folderPickDriveNotice,
-    'folderPickDriveNoticeAndroid': (s) => s.folderPickDriveNoticeAndroid,
     'recentProjectsTitle': (s) => s.recentProjectsTitle,
     'recentReconnect': (s) => s.recentReconnect,
     'sortAscending': (s) => s.sortAscending,

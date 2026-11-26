@@ -49,7 +49,6 @@ void main() {
 
   tearDown(() {
     debugOperatingSystemOverride = null;
-    debugDriveNoticeShown = false;
     AppStorage.debugAllFilesAccessOverride = null;
     FolderPicker.debugFolderPicker = null;
     FolderPicker.debugFileExporter = null;
