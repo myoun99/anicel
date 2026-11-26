@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter_gpu/gpu.dart' as gpu;
 
 import '../../core/sync_image_upload.dart';
+import '../../native/lost_screen.dart' show ScreenStandsSeen;
 import 'deferred_image_disposal.dart';
 
 /// A tile's picture as it is drawn: [source], one tile's worth of [image].
@@ -118,6 +119,7 @@ class TilePages {
   /// The context pages are written with, read once; null where there is
   /// none, or once a write failed.
   gpu.GpuContext? get _gpu {
+    _forgetTheOldScreens();
     if (!_asked) {
       _asked = true;
       try {
@@ -131,6 +133,31 @@ class TilePages {
 
   gpu.GpuContext? _context;
   bool _asked = false;
+
+  /// What this has seen of the screen standing again.
+  final _stands = ScreenStandsSeen();
+
+  /// 🚨THE SCREEN STOOD AGAIN IN A CONTEXT MADE ANEW (board
+  /// the-screen-stands-again-but-the-apps-own-pictures-do-not, 검증
+  /// 2026-11-26): the context was the one that went, and
+  /// every page a texture of it — the context is asked for again, the
+  /// pages open take no more, and writes not submitted are not. Every tile
+  /// is written again, so pages start small again, as at a launch.
+  void _forgetTheOldScreens() {
+    if (!_stands.stoodSince) {
+      return;
+    }
+    _asked = false;
+    _context = null;
+    for (final page in _open.values) {
+      page.close();
+    }
+    _open.clear();
+    _nextSide.clear();
+    _writes = null;
+    _staging = null;
+    _staged = 0;
+  }
 
   /// The page each tile size is being written into.
   final Map<int, _Page> _open = {};
