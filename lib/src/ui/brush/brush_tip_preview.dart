@@ -10,6 +10,7 @@ import '../../models/brush_tip_mask.dart';
 import '../../services/brush_tip_thumbnails.dart';
 import '../canvas/raster_picture.dart';
 import '../repaint_props.dart';
+import '../widgets/drawn_again_when_the_screen_stands.dart';
 import '../widgets/superellipse_clip.dart';
 
 /// A small synchronous preview of a brush tip for preset lists.
@@ -216,7 +217,8 @@ typedef BrushTipGridLook = ({
 /// inside the paint that asks: previews appear in list rows and picker
 /// grids by the dozen, and an async decode per cell would make the whole
 /// panel flicker as it scrolled.
-class RenderBrushTipGrid extends RenderBox {
+class RenderBrushTipGrid extends RenderBox
+    with DrawnAgainWhenTheScreenStands {
   RenderBrushTipGrid(this._look);
 
   BrushTipGridLook _look;
@@ -226,8 +228,7 @@ class RenderBrushTipGrid extends RenderBox {
       return;
     }
     _look = value;
-    _dropDrawing();
-    markNeedsPaint();
+    drawAgainOnTheNewScreen();
   }
 
   ui.Image? _drawing;
@@ -252,6 +253,12 @@ class RenderBrushTipGrid extends RenderBox {
   void dispose() {
     _dropDrawing();
     super.dispose();
+  }
+
+  @override
+  void drawAgainOnTheNewScreen() {
+    _dropDrawing();
+    markNeedsPaint();
   }
 
   void _dropDrawing() {

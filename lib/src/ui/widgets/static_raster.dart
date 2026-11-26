@@ -8,7 +8,7 @@ import 'package:flutter/widgets.dart';
 import '../debug/measurement_mode.dart';
 import '../effective_device_pixel_ratio.dart';
 import '../debug/repaint_cause.dart';
-import '../../native/lost_screen.dart';
+import 'drawn_again_when_the_screen_stands.dart';
 import 'raster_grid_fit.dart';
 
 /// Bakes its child into ONE image and blits that until the child actually
@@ -343,7 +343,8 @@ enum StandDownReason {
       this == StandDownReason.captureFailed;
 }
 
-class RenderStaticRaster extends RenderProxyBox {
+class RenderStaticRaster extends RenderProxyBox
+    with DrawnAgainWhenTheScreenStands {
   RenderStaticRaster({
     required this.debugLabel,
     required bool enabled,
@@ -532,18 +533,12 @@ class RenderStaticRaster extends RenderProxyBox {
     // A re-attached surface has not painted where it now lives.
     _hasEverPainted = false;
     MeasurementMode.showRepaints.addListener(_bakeAgain);
-    // 🚨THE SCREEN STOOD AGAIN IN A CONTEXT MADE ANEW (board
-    // the-screen-stands-again-but-the-apps-own-pictures-do-not, 검증
-    // 2026-11-26 09:17): an image baked in the old one draws empty — the
-    // panels stood as their bare plates till something in them moved.
-    LostScreen.stoodAgain.addListener(_bakeAgain);
   }
 
   @override
   void detach() {
     StaticRaster.census.remove(this);
     MeasurementMode.showRepaints.removeListener(_bakeAgain);
-    LostScreen.stoodAgain.removeListener(_bakeAgain);
     _dropRaster();
     super.detach();
   }
@@ -553,10 +548,12 @@ class RenderStaticRaster extends RenderProxyBox {
     _clipLayer.layer = null;
     StaticRaster.census.remove(this);
     MeasurementMode.showRepaints.removeListener(_bakeAgain);
-    LostScreen.stoodAgain.removeListener(_bakeAgain);
     _dropRaster();
     super.dispose();
   }
+
+  @override
+  void drawAgainOnTheNewScreen() => _bakeAgain();
 
   void _bakeAgain() {
     _dropRaster();
