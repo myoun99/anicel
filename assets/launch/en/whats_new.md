@@ -5,10 +5,13 @@
 - **Handles that are easier to grab** — The transform box's corners and grid points, a path's handles, the lane graph's key handles, the pressure curve's points and a guide's handles are small at rest, and grow to the area that grabs them (16px) while the pointer is over them or holds them.
 - **Numbered runs named in the import window** — A row that gathers a numbered run shows the run's span in its name, such as "B1–B5", instead of in the option cell.
 - **When the app dies while saving** — If the app dies during Save As, the next launch asks whether to open the file it left in a new tab. That tab has no place to save to yet, so its next save starts with the save window.
+- **A colour label cell in the import window** — Each row that will make a layer has its colour label set before it comes in. It starts from the stage in the folder's name and the correction letters in the picture's name (a1s → animation director, and so on), upper or lower case alike. A correction whose stage is unknown comes in as LO animation director, a picture that is no cel such as _BG as LO material, and one no rule speaks for comes in with no label.
+- **Picking rows in the import window** — Rows are picked the way the layer rail picks its own. Drag to pick several rows, change a cell on all the picked rows at once, and drag across an on/off cell to switch many rows as layer visibility does. The preview shows the one row stood on, and "Select all" sits in the header's empty slot.
+- **Opening files on iPad and Mac** — Tapping a .anicel file in the iPad's Files app or the Mac's Finder opens that file.
 
 ## Improved
 
-- **Opening the transform box** — Tiles the selection covers whole are lifted as they are, with no pixel work, so opening it across many frames no longer waits for the GPU.
+- **Opening the transform box** — Tiles the selection covers whole are lifted as they are, with no pixel work, so opening it across many frames no longer waits for the GPU. The first stretch after it opens no longer waits for the lift either.
 - **While rotating or scaling** — The transform preview no longer waits for the GPU.
 - **The wait window at launch** — The wait window stays until the drawing engine has compiled everything. The slow stretch after it went away is gone; in exchange, a first launch that has to compile shows the wait window a little longer.
 - **The canvas at 50–100%** — At these zooms the canvas samples bilinearly, which draws the screen more lightly.
@@ -22,6 +25,10 @@
 - **When the drawing engine stalls** — If the drawing engine makes no progress for more than 30 seconds, the app no longer stays frozen: it opens the graphics engine again and says it restarted.
 - **The cel tab's final output list** — It shows only the files that will really be written, so the attach arrows are gone.
 - **Debug window** — The input inspector shows the raw input the OS handed the window, beside what the app heard.
+- **Moving to another layer** — A move that changes what the canvas shows, such as moving to another layer while the active layer is soloed, waits until the picture of the layer it goes to is ready, and then the layer, its eyes and the screen move together — the same rule the playhead follows when it waits for the next picture.
+- **Opening a folder** — A folder is imported exactly as if the files inside it were picked together.
+- **Previews of a still picture** — In the import window, the viewer and the export window, a preview of a single picture leaves the playbar under it empty. Its place stays, so the picture does not move when a movie is picked.
+- **Names and base in the export window's cel tab** — The cel tab's rows and files are called by the stack's base (cel 3 of A's free attach is A3, not A+33). Press the "Base" slot to pick the layer that numbers the cels; with the base turned off, the topmost free attach layer numbers them.
 
 ## Fixed
 
@@ -30,3 +37,5 @@
 - On Android, the app restarted when a keyboard came back from sleep, or when the HDR screen, DeX or bold text setting changed.
 - On Android, the app died when the save or open picker covered it, or when going Home during playback.
 - In the export window's cel tab, the paper was laid without the transform effect even with layer effects on. Rows now sit where the movie and image tabs put them.
+- While a selection was moved or transformed, its marching ants moved apart from the picture on the screen, and a selection confirmed at a fractional position landed one pixel off its picture. The ants and the selection now follow where the picture is drawn.
+- On Android, iPad and Mac, cancelling the folder picker showed a notice that Google Drive cannot hand over a folder. Cancelling now shows nothing.
