@@ -2318,14 +2318,79 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// mesh maps the LIFTED pixels, so what is selected afterwards is the
   /// warped outline」, nobody's order), and a quad too degenerate to warp
   /// through made it the quad, where neither moved a pixel so.
-  CanvasSelectionRegion _regionThroughOpenBox(CanvasSelectionRegion region) =>
-      floatWarp.carry?.regionThrough(region) ??
-      // Nothing to resample: at most a move, which the pixels make whole —
-      // the box's anchor, which no carry holds (TransformValues.isIdentity).
-      switch (_box) {
-        null => region,
-        final box => region.mapped(box.affine.apply),
-      };
+  ///
+  /// 🚨A box that only MOVES lands its pixels at their centre rounded to a
+  /// whole top-left ([BrushStampImage.landingRect]), so the selection goes
+  /// by that same whole offset ([_theFloatsLandBy]). ↩️It went by the
+  /// box's numbers: a typed X of 3.4 landed the pixels 3 over and the
+  /// selection, its pixels taken by their centres, 4 — one pixel off what
+  /// it held, its ants stepping off the pixels as the landing's runs were
+  /// told (W3 move lane, 2026-11-26).
+  CanvasSelectionRegion _regionThroughOpenBox(CanvasSelectionRegion region) {
+    if (_theFloatsLandBy() case final by?) {
+      return region.translated(dx: by.x, dy: by.y);
+    }
+    return floatWarp.carry?.regionThrough(region) ??
+        // Nothing to resample: at most a move, which the pixels make whole —
+        // the box's anchor, which no carry holds (TransformValues.isIdentity).
+        switch (_box) {
+          null => region,
+          final box => region.mapped(box.affine.apply),
+        };
+  }
+
+  /// Whether the open box only MOVES what it holds: no carry to resample
+  /// through, or an affine one that is a translation alone.
+  bool get _boxOnlyMoves => switch (floatWarp.carry) {
+    null => true,
+    AffineCarry(:final affine) => affine.isPureTranslation,
+    _ => false,
+  };
+
+  /// The whole canvas pixels a box that only MOVES lands every float by,
+  /// from where its stamp stands ([_landingMove]) — null where the box
+  /// does more, there is no float, or two land by different ones.
+  CanvasPoint? _theFloatsLandBy() {
+    final affine = _transform;
+    final floats = _session?.floats;
+    if (affine == null || floats == null || !_boxOnlyMoves) {
+      return null;
+    }
+    CanvasPoint? by;
+    for (final float in floats) {
+      final picture = float.stamp.stamp;
+      if (picture == null) {
+        return null;
+      }
+      final from = float.stamp.center;
+      final at = _landingMove(
+        picture,
+        from: from,
+        to: CanvasPoint(x: from.x + affine.appliedTx, y: from.y + affine.appliedTy),
+      );
+      if (by != null && at != by) {
+        return null;
+      }
+      by = at;
+    }
+    return by;
+  }
+
+  /// How far [picture] lands at [to] from where it lands at [from]: the
+  /// blend's own rounding of each centre to a whole top-left
+  /// ([BrushStampImage.landingRect]).
+  static CanvasPoint _landingMove(
+    BrushStampImage picture, {
+    required CanvasPoint from,
+    required CanvasPoint to,
+  }) {
+    final lands = picture.landingRect(to);
+    final stood = picture.landingRect(from);
+    return CanvasPoint(
+      x: (lands.left - stood.left).toDouble(),
+      y: (lands.top - stood.top).toDouble(),
+    );
+  }
 
   /// Escape: discards the open transform. A session under it reverts
   /// whole — the picture returns byte-exactly.
@@ -3821,13 +3886,10 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     // .landingRect]) — and a typed X/Y may be a fraction. The surface was
     // built at that rounding of [from]; it is drawn at that rounding of
     // where the move takes the stamp, which is where the confirm lands it.
-    final lands = picture.landingRect(
-      CanvasPoint(x: to.x + dragged.x, y: to.y + dragged.y),
-    );
-    final built = picture.landingRect(from);
-    return CanvasPoint(
-      x: (lands.left - built.left).toDouble(),
-      y: (lands.top - built.top).toDouble(),
+    return _landingMove(
+      picture,
+      from: from,
+      to: CanvasPoint(x: to.x + dragged.x, y: to.y + dragged.y),
     );
   }
 
@@ -4188,12 +4250,8 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// ([_floatDrawCanvasOffset]) — that offset; null where it does more,
   /// or nothing is drawn so.
   CanvasPoint? _theFloatsMoveBy(List<SelectionFloatPaint> floats) {
-    switch (floatWarp.carry) {
-      case null:
-      case AffineCarry(:final affine) when affine.isPureTranslation:
-        break;
-      case _:
-        return null;
+    if (!_boxOnlyMoves) {
+      return null;
     }
     CanvasPoint? by;
     for (final float in floats) {

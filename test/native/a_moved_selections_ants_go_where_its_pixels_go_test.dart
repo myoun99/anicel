@@ -136,8 +136,8 @@ void main() {
   });
 
   // A move typed as a fraction: the pixels land at the rounded offset
-  // (`BrushStampImage.landingRect`); the box's shape takes its pixels by
-  // centre a fraction over — a pixel off them, here.
+  // (`BrushStampImage.landingRect`); a selection moved the fraction would
+  // take its pixels by centre a pixel off them, here.
   final fractional = CanvasSelectionRegion.shape(
     CanvasSelectionShape.rect(
       left: 300.3,
@@ -165,12 +165,43 @@ void main() {
     expect(by, CanvasPoint(x: 3, y: 0), reason: '⛔premise: rounded');
     final onThePixels = outlineOf(fractional, ants, by: by);
     expect(
-      outlineOf(ants.committedRegion!, ants),
+      outlineOf(fractional.translated(dx: 3.4, dy: 0), ants),
       isNot(near(onThePixels)),
       reason: '⛔premise: the fraction walked lies off the pixels',
     );
 
     expect(outlinesPainted(ants), [near(onThePixels)]);
+    expect(
+      outlineOf(ants.committedRegion!, ants),
+      near(onThePixels),
+      reason: 'the box\'s shape, where the confirm puts it',
+    );
+  });
+
+  testWidgets('🚨a fractional move lands the selection on its pixels\' '
+      'rounded offset, its ants not stepping as it is told', (tester) async {
+    final env = await pumpTransformTool(
+      tester,
+      selected: false,
+      runsAskedAhead: toldAtOnce,
+    );
+    final commands = env.commands;
+    commands.setRegion(fractional);
+    await tester.pump();
+    await tester.pump();
+    commands.editTransformValues((now) => now.copyWith(tx: 3.4));
+    await tester.pump();
+    await tester.pump();
+    final moving = antsOnScreen(tester);
+    final onThePixels = outlineOf(fractional, moving, by: floatsDrawnBy(tester));
+
+    commands.confirmPendingMove();
+    await tester.pump();
+    await tester.pump();
+    final landed = antsOnScreen(tester);
+    expect(landed.committedRegion, same(commands.region));
+    expect(outlineOf(commands.region!, landed), near(onThePixels));
+    expect(outlinesPainted(landed), [near(onThePixels)]);
   });
 
   // ⛔A move alone: a turn resamples, and its ants are the box's shape.
