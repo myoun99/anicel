@@ -16,6 +16,7 @@ import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/tile_coord.dart';
+import 'package:anicel/src/native/lost_screen.dart';
 import 'package:anicel/src/services/bitmap_surface_brush_commit.dart';
 import 'package:anicel/src/services/brush_tip_stamp_cache.dart';
 import 'package:anicel/src/ui/brush/brush_stroke_preview.dart';
@@ -179,6 +180,57 @@ void main() {
     final raw = tester.widget<RawImage>(find.byType(RawImage));
     expect(raw.image?.width, rasterWidth);
     expect(raw.image?.height, 24);
+  });
+
+  testWidgets('🚨the screen standing again in a context made anew lets go '
+      'of every sample, and a row takes its own again', (tester) async {
+    addTearDown(LostScreen.debugForget);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final cache = BrushStrokePreviewCache.instance;
+    final settings = BrushSettings();
+    final rasterWidth = brushStrokePreviewRasterWidth(120, 1);
+    final before = (await tester.runAsync(
+      () => cache.ensure(settings, rasterWidth, 24),
+    ))!;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 120,
+            height: 24,
+            child: BrushStrokePreview(settings: settings),
+          ),
+        ),
+      ),
+    );
+    bool shows(BrushStrokeSample sample) =>
+        find.byType(RawImage).evaluate().isNotEmpty &&
+        tester
+            .widget<RawImage>(find.byType(RawImage))
+            .image!
+            .isCloneOf(sample.image);
+    expect(shows(before), isTrue);
+
+    LostScreen.debugStandAgain((
+      reason: 0x300E,
+      seenAt: DateTime(2026, 11, 26, 9, 15),
+      by: ScreenGoneBy.engine,
+    ));
+
+    expect(
+      cache.sampleBytes,
+      0,
+      reason: 'every sample was uploaded in the context that went',
+    );
+    final cameAgain = await tester.runAsync(
+      () => pollUntil(() async {
+        await tester.pump();
+        final now = cache.sampleFor(settings, rasterWidth, 24);
+        return now != null && shows(now);
+      }),
+    );
+    expect(cameAgain, isTrue, reason: 'the row asked, and shows the new one');
   });
 
   testWidgets('a COLD row mounts blank (layout held) and pops the image '

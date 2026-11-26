@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../../models/brush_settings.dart';
+import '../../native/lost_screen.dart';
 import '../effective_device_pixel_ratio.dart';
 import 'brush_stroke_preview_cache.dart';
 
@@ -76,10 +77,27 @@ class _BrushStrokePreviewState extends State<BrushStrokePreview> {
   int _sampleHeight = 0;
 
   @override
+  void initState() {
+    super.initState();
+    LostScreen.stoodAgain.addListener(_takeAgain);
+  }
+
+  @override
   void dispose() {
+    LostScreen.stoodAgain.removeListener(_takeAgain);
     _sample?.image.dispose();
     super.dispose();
   }
+
+  /// 🚨THE SCREEN STOOD AGAIN IN A CONTEXT MADE ANEW (board
+  /// the-screen-stands-again-but-the-apps-own-pictures-do-not, 검증
+  /// 2026-11-26): our clone was uploaded in the context that went and draws
+  /// empty — the row asks the cache, which let go of its own, again.
+  void _takeAgain() => setState(() {
+    _sample?.image.dispose();
+    _sample = null;
+    _sampleSettings = null;
+  });
 
   void _adopt(
     BrushStrokeSample sample,

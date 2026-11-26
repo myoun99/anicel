@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/laid_whole.dart';
 import '../../models/brush_settings.dart';
+import '../../native/lost_screen.dart';
 import '../effective_device_pixel_ratio.dart';
 import 'brush_stroke_preview.dart';
 import 'brush_stroke_preview_cache.dart';
@@ -92,14 +93,25 @@ class _BrushStrokeLivePreviewState extends State<BrushStrokeLivePreview> {
   );
 
   @override
+  void initState() {
+    super.initState();
+    LostScreen.stoodAgain.addListener(_askAgain);
+  }
+
+  @override
   void dispose() {
+    LostScreen.stoodAgain.removeListener(_askAgain);
     _bakes.shown?.image?.dispose();
     _bakes.drop();
     super.dispose();
   }
 
+  /// The screen stood again: what is up was made in the context that went
+  /// and draws empty, so it is no longer of what is asked ([_StrokeAsked]).
+  void _askAgain() => setState(() {});
+
   Future<void> _bake(_Bake bake) async {
-    final (settings, width, height) = bake.of;
+    final (settings, width, height, _) = bake.of;
     final rasterize =
         widget.rasterize ?? BrushStrokePreviewCache.instance.rasterizeUncached;
     final BrushStrokeSample sample;
@@ -144,6 +156,7 @@ class _BrushStrokeLivePreviewState extends State<BrushStrokeLivePreview> {
           widget.settings,
           brushStrokePreviewRasterWidth(width.toDouble(), devicePixelRatio),
           (height * devicePixelRatio).round(),
+          LostScreen.stoodAgain.value,
         ));
         final shown = _bakes.shown?.image;
         if (shown == null) {
@@ -168,9 +181,15 @@ class _BrushStrokeLivePreviewState extends State<BrushStrokeLivePreview> {
   }
 }
 
-/// A stroke asked for: the settings, and the pixel width and height of the
-/// box it fills.
-typedef _StrokeAsked = (BrushSettings, int, int);
+/// A stroke asked for: the settings, the pixel width and height of the box
+/// it fills, and the last time the screen stood again.
+///
+/// 🚨THE SCREEN STOOD AGAIN IN A CONTEXT MADE ANEW (board
+/// the-screen-stands-again-but-the-apps-own-pictures-do-not, 검증
+/// 2026-11-26): an image made before draws empty after, so a stroke asked
+/// for since is not one baked before — and [LaidWhole] bakes it anew by its
+/// own law, the old one standing till the new is whole.
+typedef _StrokeAsked = (BrushSettings, int, int, ScreenStoodAgain?);
 
 /// One stroke being baked, and — once it is — its image, owned here.
 class _Bake {

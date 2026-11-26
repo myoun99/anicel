@@ -15,6 +15,7 @@ import '../../models/brush_edit_canvas_input_settings.dart';
 import '../../models/brush_settings.dart';
 import '../../models/canvas_point.dart';
 import '../../models/rgba_image_bytes.dart';
+import '../../native/lost_screen.dart';
 import '../../services/brush_dab_coverage.dart';
 import '../../services/brush_dab_interpolator.dart';
 import '../../services/brush_dab_share.dart';
@@ -44,7 +45,9 @@ import 'brush_tool_state.dart';
 /// image bakes ALPHA only (premultiplied white) and rows tint it with
 /// their theme color at paint time, so one entry serves every theme.
 class BrushStrokePreviewCache {
-  BrushStrokePreviewCache._();
+  BrushStrokePreviewCache._() {
+    LostScreen.stoodAgain.addListener(clear);
+  }
 
   static final BrushStrokePreviewCache instance = BrushStrokePreviewCache._();
 
@@ -229,8 +232,12 @@ class BrushStrokePreviewCache {
     worker.busy = false;
   }
 
-  /// Test hook: drops every cached image.
-  @visibleForTesting
+  /// Drops every cached image.
+  ///
+  /// 🚨THE SCREEN STOOD AGAIN IN A CONTEXT MADE ANEW (board
+  /// the-screen-stands-again-but-the-apps-own-pictures-do-not, 검증
+  /// 2026-11-26): every sample was uploaded in the context that went, and
+  /// draws empty in the new one — the next ask rasterizes it again.
   void clear() {
     for (final entry in _store.entries) {
       entry.value.image.dispose();
