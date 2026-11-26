@@ -5,6 +5,7 @@ import 'app_icon_button.dart';
 import 'ellipsis_text.dart';
 import 'settings_rows.dart' show settingsHelpTooltip;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderProxyBox;
 
 import '../theme/app_scroll_behavior.dart';
 
@@ -182,6 +183,11 @@ class AppWindow extends StatelessWidget {
   final GestureDragUpdateCallback? onTitleDrag;
 
   /// A fixed width, or null to size between [minWidth] and [maxWidth].
+  ///
+  /// A fixed width is the LEAST the window takes: it widens to what its
+  /// footer's actions need to say their words on one line each — the widest
+  /// one's, times their count, since the footer splits evenly — as far as
+  /// the screen leaves it room ([_WideEnoughForItsWords]).
   final double? width;
   final double minWidth;
   final double maxWidth;
@@ -253,29 +259,36 @@ class AppWindow extends StatelessWidget {
       insetPadding: onTitleDrag == null ? null : EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       child: ConstrainedBox(
-        constraints: BoxConstraints(
-          minWidth: width ?? minWidth,
-          maxWidth: width ?? maxWidth,
-        ),
-        child: SizedBox(
-          height: height,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _titleBar(context, theme),
-              if (tabs.isNotEmpty) _tabBar(theme),
-              if (height != null)
-                Expanded(child: scrollBody ? _scrolled(body) : body)
-              else if (scrollBody)
-                Flexible(child: _scrolled(body))
-              else
-                Flexible(child: body),
-              if (actions.isNotEmpty ||
-                  leadingActions.isNotEmpty ||
-                  footerNote != null)
-                _footer(theme),
-            ],
+        constraints: switch (width) {
+          final least? => BoxConstraints(minWidth: least),
+          null => BoxConstraints(minWidth: minWidth, maxWidth: maxWidth),
+        },
+        child: _WideEnoughForItsWords(
+          widens: width != null,
+          child: SizedBox(
+            height: height,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _LendsNoWidth(child: _titleBar(context, theme)),
+                if (tabs.isNotEmpty) _LendsNoWidth(child: _tabBar(theme)),
+                if (height != null)
+                  Expanded(
+                    child: _LendsNoWidth(
+                      child: scrollBody ? _scrolled(body) : body,
+                    ),
+                  )
+                else if (scrollBody)
+                  Flexible(child: _LendsNoWidth(child: _scrolled(body)))
+                else
+                  Flexible(child: _LendsNoWidth(child: body)),
+                if (actions.isNotEmpty ||
+                    leadingActions.isNotEmpty ||
+                    footerNote != null)
+                  _footer(theme),
+              ],
+            ),
           ),
         ),
       ),
@@ -408,7 +421,7 @@ class AppWindow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (footerNote != null) ...[
-            footerNote,
+            _LendsNoWidth(child: footerNote),
             if (actions.isNotEmpty) const SizedBox(height: 8),
           ],
           if (leadingActions.isNotEmpty)
@@ -435,13 +448,52 @@ class AppWindow extends StatelessWidget {
         AppWindowActionButton(action),
         const SizedBox(width: 8),
       ],
-      Expanded(child: footerBetween ?? const SizedBox.shrink()),
+      Expanded(
+        child: _LendsNoWidth(child: footerBetween ?? const SizedBox.shrink()),
+      ),
       for (final action in actions) ...[
         const SizedBox(width: 8),
         AppWindowActionButton(action),
       ],
     ],
   );
+}
+
+/// the-movie-rate-window-buttons-overflow-their-words (검증 2026-11-26,
+/// 윈도 · 일본어): the movie rate window's four answers, split evenly over
+/// the width its count gave it, broke onto two and three lines. A window
+/// handed a width takes at least that, and as much more as its footer's
+/// actions need to say their words on one line ([AppWindow.width]) — what
+/// the footer alone asks: nothing else in the window lends its width
+/// ([_LendsNoWidth]), or a sentence on one line would be the window's
+/// width. A window sized between its least and most stands as it did.
+class _WideEnoughForItsWords extends StatelessWidget {
+  const _WideEnoughForItsWords({required this.widens, required this.child});
+
+  final bool widens;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      widens ? IntrinsicWidth(child: child) : child;
+}
+
+/// A part of a window that asks no width of it ([_WideEnoughForItsWords]):
+/// laid out at whatever width the window takes, it says none of its own.
+class _LendsNoWidth extends SingleChildRenderObjectWidget {
+  const _LendsNoWidth({required Widget super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderLendsNoWidth();
+}
+
+class _RenderLendsNoWidth extends RenderProxyBox {
+  @override
+  double computeMinIntrinsicWidth(double height) => 0;
+
+  @override
+  double computeMaxIntrinsicWidth(double height) => 0;
 }
 
 /// One [AppWindowAction] as a window's footer draws it — public for the
