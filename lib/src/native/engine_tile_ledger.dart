@@ -109,12 +109,14 @@ import 'tiles_stood_on.dart';
 /// ⛔Not a full pool's: the slot it lets go has to have its bytes here
 /// first, or what the slot held is gone ([_moveBytesHere]) — a slot is
 /// given back only so.
-/// ⏳What has no record is copied still — a plug-in's tile, the letters'
-/// plates' and an import's (Q4: 「기록이 생길 때까지 지금처럼 사본을
-/// 뜹니다」; their records are ⓢ4's, with what an undo holds). ↩️A
-/// stamp's — a paste's, a box's, a fill's, a text's —, a blur's and a
-/// pixel pass's were among them till 2026-11-26 (`StampLandsAgain`, a
-/// `StrokeLandsAgain` that holds the cel it rubbed, `CelPassLandsAgain`).
+/// ⏳What has no record is copied still — an import's (Q4: 「기록이 생길
+/// 때까지 지금처럼 사본을 뜹니다」; its record is ⓢ4's, with what an undo
+/// holds). ↩️A stamp's — a paste's, a box's, a fill's, a text's —, a
+/// blur's and a pixel pass's were among them till 2026-11-26
+/// (`StampLandsAgain`, a `StrokeLandsAgain` that holds the cel it rubbed,
+/// `CelPassLandsAgain`); a plug-in's tile and the letters' plates' till
+/// 2026-11-27 — pictures made whole, each made again by its maker on the
+/// next engine ([landWhole]).
 ///
 /// The pages nobody holds are given back ([respondToMemoryPressure],
 /// [byteBudget] falling under them) — the slots of tiles collected let go
@@ -709,8 +711,9 @@ final GpuEngine _engine;
   /// FNK_02 opened (검증 11-20): the pool's most the same to the decimal
   /// with and without 「a store puts no fold off」, 1,442.6 MB.
   /// ⚠️The copies at rest are put off by every landing still
-  /// ([_copyHereOnceTheHandRests]): each makes tiles to copy, and nothing
-  /// measured says what a picture's landing costs them.
+  /// ([_copyHereOnceTheHandRests]) — a picture made whole among them,
+  /// which makes none to copy ([landWhole]) —, and nothing measured says
+  /// what a picture's landing costs them.
   ///
   /// ↩️It took the cel whose pages it landed on till 2026-11-19: every
   /// caller named [landedCel], since what lands has pages of its own, and
@@ -1023,6 +1026,11 @@ final GpuEngine _engine;
   /// (`EngineLetters`), what a plug-in's step made (`GpuFxPlugin`). No
   /// hand's, either: each is made as a frame is ([land]).
   ///
+  /// 🚨AND ITS MAKER MAKES IT AGAIN ON THE NEXT ENGINE: A REST COPIES IT
+  /// NOT ([_MadeByItsMaker]) — 🗣️유저 2026-11-21
+  /// (cel-originals-are-held-twice-in-ram-and-on-the-gpu-Q4): 「최대한
+  /// 사본안만드는게 중요」, by Q2's 「잃으면 다시 그린다」.
+  ///
   /// ⚠️One at the second, not the third (캔버스 베이스 2026-11-15): the
   /// plug-in's landing spelled the plate's steps token for token, and all
   /// that differs between the two is what [land] takes already ([by]) —
@@ -1041,7 +1049,12 @@ final GpuEngine _engine;
         for (var across = 0; across < columns; across++)
           (column: x0 + across, row: y0 + down, under: null),
     ];
-    final landed = land(asks, by: by, ofTheHand: false);
+    final landed = land(
+      asks,
+      by: by,
+      ofTheHand: false,
+      again: _MadeByItsMaker(),
+    );
     return {
       for (final (at, (:column, :row, under: _)) in asks.indexed)
         TileCoord(x: column, y: row): landed[at].tile!,
@@ -2043,6 +2056,26 @@ abstract interface class LandsAgain {
   /// landed on — made on the engine the app stands on now: what it makes
   /// of each, in order. Refused as that engine refuses.
   List<LandedTile> again(List<TileAsk> asks);
+}
+
+/// What a picture made whole ([EngineTileLedger.landWhole]) is made again
+/// by: its maker, on the next engine, as that engine's frames ask it — the
+/// letters' plate by the letters the next engine opens with
+/// (`appEngineFrameTools`, an LRU of plates each), a plug-in's step by the
+/// build opened there: a step is kept under a sample that names its build
+/// (`FxPluginRun`'s `==`), so no frame asks one past its engine. A bake
+/// reads back what it rendered (`ExportFrameRenderer`), not these tiles.
+/// So nothing is made here: read all the same past its engine, each reads
+/// as what it landed on — none. One a landing, so a tile read is made with
+/// its own landing's alone ([EngineTileLedger._lostWith]).
+///
+/// ↩️Till 2026-11-27 a rest copied each: bytes held beside the engine's,
+/// read by nobody once it went.
+final class _MadeByItsMaker implements LandsAgain {
+  @override
+  List<LandedTile> again(List<TileAsk> asks) => [
+    for (final _ in asks) (change: GpuChange.cleared, tile: null),
+  ];
 }
 
 /// How a landed tile's landing is made again, where the tile lies in it,

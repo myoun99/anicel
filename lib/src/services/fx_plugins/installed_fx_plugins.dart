@@ -135,8 +135,10 @@ class InstalledFxPlugins extends ChangeNotifier {
   /// it changed.
   ///
   /// What a build made is not let go here: a step kept past its recording
-  /// is bytes of this process (`FxPluginStages`), under a sample that names
-  /// its build — asked for by none once the build is another.
+  /// is tiles of the engine it ran on (`FxPluginStages`), under a sample
+  /// that names its build — asked for by none once the build is another,
+  /// and so copied nowhere (`EngineTileLedger.landWhole`). ↩️Bytes of this
+  /// process till 2026-11-15.
   late final StandsOnTheAppsEngine _onTheAppsEngine = StandsOnTheAppsEngine(
     letGo: _openEachAgain,
   );
