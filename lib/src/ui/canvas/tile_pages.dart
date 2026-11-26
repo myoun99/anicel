@@ -154,6 +154,10 @@ class TilePages {
     }
     _open.clear();
     _nextSide.clear();
+    // ⚖️Submitted on the context that went, they would throw at the first
+    // page drawn, and no page would be written for the rest of the run. No
+    // test sees it — a test's context does not go, and the mutant lived
+    // (2026-11-26).
     _writes = null;
     _staging = null;
     _staged = 0;
