@@ -63,17 +63,35 @@ void paintTimelineGridShapes(
   }
   final ops = writer.build();
   debugGridShapesWritten?.add((ops: ops, pixels: pixels));
+  // With its clear rim ([_rim]) round it.
   _drawn.lay(
     canvas,
     _Asked(left, top, width, height, ops),
     onto: Rect.fromLTWH(
-      origin.dx + left / dpr,
-      origin.dy + top / dpr,
-      width / dpr,
-      height / dpr,
+      origin.dx + (left - _rim) / dpr,
+      origin.dy + (top - _rim) / dpr,
+      (width + 2 * _rim) / dpr,
+      (height + 2 * _rim) / dpr,
     ),
   );
 }
+
+/// The clear device pixels a picture of [paintTimelineGridShapes] is laid
+/// with round what its box reaches.
+///
+/// 🚨SO WHERE A FRAME LAYS IT, NO PIXEL OF ITS IS COVERED IN PART (card
+/// a-fast-vertical-timeline-scroll-paints-row-pictures-a-notch-behind-their-
+/// labels, 검증 t12 at 0.9: a stand-in's block parted from its tile by
+/// 8–31/255 down its left column and along its bottom row, nothing moved).
+/// A picture stands on the canvas a fraction of a device pixel off the
+/// view's wherever a span's start is — and moves with its row's layer on a
+/// scroll it is not painted again for — so its edge cuts a pixel, and the
+/// compositor covers that pixel in part and mixes it with what lies under.
+/// The screen lays a tile on the pixels whose centres it holds, each one
+/// wholly (lay.wgsl). Rimmed, every pixel of the box's is wholly in the
+/// picture wherever it stands, sampled as the screen samples it, and the
+/// pixel its edge cuts is of the rim — clear, so mixing it changes nothing.
+const _rim = 1;
 
 /// Each stream [paintTimelineGridShapes] drew and the pixels it was written
 /// in, in order, while a test holds a list here: what a painter asked the
@@ -105,7 +123,7 @@ final class _Asked {
   @override
   final int hashCode;
 
-  int get size => width * height * 4;
+  int get size => (width + 2 * _rim) * (height + 2 * _rim) * 4;
 
   @override
   bool operator ==(Object other) {
@@ -151,24 +169,10 @@ final class _CpuPictures {
     if (kept != null) {
       _bytes -= asked.size;
     }
-    final image =
-        kept ??
-        pictureOf(
-          StraightRgbaRows(
-            gpuGridDrawnOnCpu(
-              asked.ops,
-              x: asked.x,
-              y: asked.y,
-              width: asked.width,
-              height: asked.height,
-            ),
-            asked.width,
-            asked.height,
-          ),
-        );
+    final image = kept ?? _pictureOf(asked);
     canvas.drawImageRect(
       image,
-      Rect.fromLTWH(0, 0, asked.width.toDouble(), asked.height.toDouble()),
+      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
       onto,
       // A 1:1 blit: a picture's pixel is a device pixel where it is laid.
       Paint()..filterQuality = FilterQuality.none,
@@ -182,6 +186,25 @@ final class _CpuPictures {
     while (_bytes > _mostBytes) {
       _letGoOf(1);
     }
+  }
+
+  /// The raster's pixels of [asked], with its clear rim round them.
+  static ui.Image _pictureOf(_Asked asked) {
+    final (width, height) = (asked.width, asked.height);
+    final drawn = gpuGridDrawnOnCpu(
+      asked.ops,
+      x: asked.x,
+      y: asked.y,
+      width: width,
+      height: height,
+    );
+    final rimmedWidth = width + 2 * _rim;
+    final rimmed = Uint8List(rimmedWidth * (height + 2 * _rim) * 4);
+    for (var row = 0; row < height; row += 1) {
+      final at = ((row + _rim) * rimmedWidth + _rim) * 4;
+      rimmed.setRange(at, at + width * 4, drawn, row * width * 4);
+    }
+    return pictureOf(StraightRgbaRows(rimmed, rimmedWidth, height + 2 * _rim));
   }
 
   /// The [count] kept longest unasked, let go of.

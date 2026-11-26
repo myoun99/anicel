@@ -21,7 +21,7 @@ import 'package:anicel/src/ui/timeline/timeline_frame_span_layout.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_metrics.dart'
     show timelineLayerRowHeight;
 import 'package:anicel/src/ui/timeline/timeline_grid_shapes.dart'
-    show timelineGridPixelsFrom;
+    show paintTimelineGridShapes, timelineGridPixelsFrom;
 import 'package:anicel/src/ui/timeline/timeline_grid_tile_ops.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_edit_chrome.dart'
     show
@@ -322,6 +322,44 @@ void main() {
     await painted(const Offset(0.2, 0));
     expect(written.single.ops[1], timelineGridQ8((box.left - 0.2) * ratio));
     expect(written.single.ops[2], timelineGridQ8(box.top * ratio));
+  });
+
+  test('shapes drawn in the frame standing a fraction of a device pixel off '
+      'the canvas\'s are laid as the screen lays a tile — every pixel the '
+      'pixel its centre is on, none of theirs covered in part', () async {
+    // The canvas's device pixels are the shapes' moved by a fraction along
+    // each axis, as a row's layer is moved by a scroll.
+    const dx = 10.4;
+    const dy = 10.7;
+    const red = Color(0xffff0000);
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder)..translate(dx, dy);
+    paintTimelineGridShapes(
+      canvas,
+      box: const Rect.fromLTWH(2, 3, 6, 5),
+      pixels: (origin: Offset.zero, devicePixelRatio: 1),
+      write: (writer) => writer.fillRect(2, 3, 6, 5, timelineGridPackRgba(red)),
+    );
+    final image = recorder.endRecording().toImageSync(30, 30);
+    final bytes = (await image.toByteData())!.buffer.asUint8List();
+    image.dispose();
+    // The screen's nearest pixel: the shapes' one under the centre.
+    bool inside(int pixel, double moved, int from, int to) {
+      final under = (pixel + 0.5 - moved).floor();
+      return under >= from && under < to;
+    }
+
+    for (var y = 0; y < 30; y += 1) {
+      for (var x = 0; x < 30; x += 1) {
+        final at = (y * 30 + x) * 4;
+        final filled = inside(x, dx, 2, 8) && inside(y, dy, 3, 8);
+        expect(
+          bytes.sublist(at, at + 4),
+          filled ? [255, 0, 0, 255] : [0, 0, 0, 0],
+          reason: '($x, $y)',
+        );
+      }
+    }
   });
 
   test('a picture the raster keeps is laid again only for the stream it was '
