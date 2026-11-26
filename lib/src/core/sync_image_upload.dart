@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import '../native/lost_screen.dart' show ScreenStandsSeen;
 import 'rgba_premultiply.dart';
 
 /// One rgba8888 image's worth of bytes that can become a picture, readable
@@ -122,7 +123,9 @@ final class StraightRgbaRows implements PictureBytes {
 /// Availability is a runtime probe (one 1×1 upload), not a platform check:
 /// the question is what THIS engine can do, and an Impeller engine that
 /// answers no mid-run (a lost context) takes the picture road for the
-/// rest of the run rather than throw on a paint path.
+/// rest of the run rather than throw on a paint path — till the screen
+/// stands again in a context made anew, which is asked again (board
+/// the-screen-stands-again-but-the-apps-own-pictures-do-not, 2026-11-26).
 ///
 /// It lives in `core/` so the runtime-path report can name it without
 /// `services/` reaching up into `ui/`.
@@ -144,14 +147,28 @@ ui.Image pictureOf(PictureBytes bytes) {
 
 /// Whether [pictureOf] UPLOADS on this engine (Impeller) or DRAWS (Skia).
 /// The parity test's oracle; the door itself is the same call either way.
-bool get pictureOfUploads => _uploadsPremultiplied ??= _probe();
+bool get pictureOfUploads {
+  if (_uploadsStands.stoodSince) {
+    _uploadsPremultiplied = null;
+  }
+  return _uploadsPremultiplied ??= _probe();
+}
 
 bool? _uploadsPremultiplied;
 
+/// What the door has seen of the screen standing again.
+final _uploadsStands = ScreenStandsSeen();
+
 /// A test's answer to the probe — the test runner draws (Skia), so an
 /// engine that uploads is one it is told it is; null asks the probe again.
+///
+/// A stand already seen is taken in: the answer stands till the screen
+/// stands after it — a stand an earlier test left does not ask the probe.
 @visibleForTesting
-set debugPictureOfUploads(bool? uploads) => _uploadsPremultiplied = uploads;
+set debugPictureOfUploads(bool? uploads) {
+  _uploadsStands.stoodSince;
+  _uploadsPremultiplied = uploads;
+}
 
 ui.Image? _uploadOrNull(Uint8List premultiplied, int width, int height) {
   try {
