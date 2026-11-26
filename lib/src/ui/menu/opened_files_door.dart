@@ -59,21 +59,7 @@ SortedOpen sortOpened(List<FolderGrant> handed) {
   final settings = <FolderGrant>[];
   final fxPlugins = <FolderGrant>[];
   final refused = <String>[];
-  final folders = <FolderGrant>[];
-  final unlisted = <String>[];
-  final picked = <FolderGrant>[];
-  for (final grant in handed) {
-    final folder = grant.kind == GrantKind.folder ? grant.path : null;
-    final files = folder == null ? [grant] : filesDirectlyIn(folder);
-    if (files == null) {
-      unlisted.add(folder!);
-    } else {
-      if (folder != null) {
-        folders.add(grant);
-      }
-      picked.addAll(files);
-    }
-  }
+  final (:picked, :folders, :unlisted) = _openFolders(handed);
   for (final grant in picked) {
     final named = grant.document?.uri ?? grant.path;
     if (named == null) {
@@ -115,6 +101,33 @@ SortedOpen sortOpened(List<FolderGrant> handed) {
     folders: folders,
     unlisted: unlisted,
   );
+}
+
+/// [handed] with each folder in it opened: its files in its place
+/// ([filesDirectlyIn]), its grant among the [folders] — or its path among
+/// the [unlisted], where it cannot be listed.
+({
+  List<FolderGrant> picked,
+  List<FolderGrant> folders,
+  List<String> unlisted,
+})
+_openFolders(List<FolderGrant> handed) {
+  final picked = <FolderGrant>[];
+  final folders = <FolderGrant>[];
+  final unlisted = <String>[];
+  for (final grant in handed) {
+    final folder = grant.kind == GrantKind.folder ? grant.path : null;
+    final files = folder == null ? [grant] : filesDirectlyIn(folder);
+    if (files == null) {
+      unlisted.add(folder!);
+    } else {
+      if (folder != null) {
+        folders.add(grant);
+      }
+      picked.addAll(files);
+    }
+  }
+  return (picked: picked, folders: folders, unlisted: unlisted);
 }
 
 /// The files directly inside [folder] — a folder inside it brings nothing
