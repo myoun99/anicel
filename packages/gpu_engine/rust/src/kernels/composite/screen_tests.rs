@@ -940,7 +940,7 @@ fn a_canvas_keeps_no_tile_nothing_lays_on_and_shows_nothing_there() {
     assert_eq!(there(kept.named()), there(&set));
     assert_eq!(kept.bytes(), 8 * TILE_BYTES, "8 of 15 tiles");
     assert_eq!(
-        Kept::tiles_made(&plan, PAGE, &Pictures::sized(15).expect("a pool")),
+        Kept::tiles_made(&plan, PAGE, &Pictures::sized(15).expect("a pool")).map(|(tiles, _)| tiles),
         Some(8),
         "weighed before it is made as it is kept"
     );
@@ -1012,7 +1012,7 @@ fn a_solid_lays_the_tiles_it_meets_and_a_buffer_lays_nothing_of_its_own() {
     let held: Vec<(i32, i32)> = kept.named().placed_under(None).map(|(tile, _)| tile).collect();
     assert_eq!(held, [(0, 0), (1, 0), (4, 2)]);
     assert_eq!(
-        Kept::tiles_made(&plan, PAGE, &Pictures::sized(15).expect("a pool")),
+        Kept::tiles_made(&plan, PAGE, &Pictures::sized(15).expect("a pool")).map(|(tiles, _)| tiles),
         Some(held.len()),
         "weighed as it is kept"
     );

@@ -90,6 +90,7 @@ impl Frame {
             mask: None,
             stamps,
             variant: 0,
+            told: None,
         }
     }
 
@@ -101,7 +102,7 @@ impl Frame {
         let Rig { engine, composite } = rig();
         let stamps = pool.stamps();
         let plan = self.plan(pool, told.then_some(&stamps));
-        let ahead = Kept::tiles_made(&plan, PAGE, pictures).expect("weighed");
+        let (ahead, _) = Kept::tiles_made(&plan, PAGE, pictures).expect("weighed");
         let kept = Kept::made_in(engine, composite, &plan, PAGE, None, pictures, composite.widest()).expect("kept");
         assert_eq!(kept.bytes(), ahead as u64 * TILE_BYTES, "weighed ahead as what it comes to weigh");
         kept
@@ -113,7 +114,7 @@ impl Frame {
     fn ahead(&self, pool: &Pool, pictures: &Pictures, told: bool) -> usize {
         let stamps = pool.stamps();
         let holds = pictures.idle_bytes();
-        let tiles = Kept::tiles_made(&self.plan(pool, told.then_some(&stamps)), PAGE, pictures).expect("weighed");
+        let (tiles, _) = Kept::tiles_made(&self.plan(pool, told.then_some(&stamps)), PAGE, pictures).expect("weighed");
         assert_eq!(pictures.idle_bytes(), holds, "weighing holds nothing and makes no page");
         tiles
     }
@@ -477,6 +478,43 @@ fn a_telling_is_the_same_whatever_lies_off_the_tile() {
     let paper = told(&frame(), &pool, (3, 0), PAGE).expect("told");
     assert_eq!(told(&frame(), &pool, (1, 1), PAGE), Some(paper.clone()), "the paper alone, wherever it lies");
     assert_ne!(told(&frame(), &pool, (3, 1), [0, 0, 500, 250]), Some(paper), "but for the extent's part on it");
+}
+
+// A picture is told by what its tiles were told by as it was weighed
+// (`Plan::tellings`), handed with its plan: a tile the weigh told, by the
+// weigh's telling — read here off a weigh of another frame, the frame's own
+// telling another —, in either row of the picture; a tile the weigh did not
+// tell, as its plan tells it; and every tile so where the weigh was over
+// another extent.
+#[test]
+fn a_picture_is_told_by_its_weigh_where_the_weigh_told_it() {
+    let (pool, at) = stored(&[tile(1), tile(2), tile(3), tile(4)]);
+    let stamps = pool.stamps();
+    let side = TILE as i32;
+    let mark = Step::Solid { colour: 9, rect: [0, side, 10, side + 10] };
+    let weighed = Frame::of([at[0], at[1]], at[2]).with(|frame| frame.steps[0] = mark);
+    let frame = Frame::of([at[0], at[1]], at[3]);
+    let pictures = Pictures::sized(SLOTS).expect("a pool");
+    let (_, tellings) = Kept::tiles_made(&weighed.plan(&pool, Some(&stamps)), PAGE, &pictures).expect("weighed");
+    let tiles = [(0, 1), (2, 0), (3, 0)];
+    for tile in &tiles[..2] {
+        let (theirs, own) = (told(&weighed, &pool, *tile, PAGE), told(&frame, &pool, *tile, PAGE));
+        assert!(theirs.is_some() && theirs != own, "premise: {tile:?} told apart by the two frames");
+    }
+    let plan = Plan { told: Some(&tellings), ..frame.plan(&pool, Some(&stamps)) };
+    let theirs = |tile| told(&weighed, &pool, tile, PAGE);
+    let own = |tile, extent| told(&frame, &pool, tile, extent);
+    assert_eq!(
+        plan.tellings(&tiles, PAGE),
+        [theirs((0, 1)), theirs((2, 0)), own((3, 0), PAGE)],
+        "the weigh's where it told the tile, the plan's own where it laid nothing on it"
+    );
+    let narrower = [0, 0, 4 * side, 2 * side - 1];
+    assert_eq!(
+        plan.tellings(&tiles, narrower),
+        tiles.map(|tile| own(tile, narrower)),
+        "its own, the weigh over another extent"
+    );
 }
 
 // A tile is told by nothing where its plan cannot name all it is made of:

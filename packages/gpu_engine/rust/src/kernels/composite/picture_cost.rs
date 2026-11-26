@@ -277,6 +277,7 @@ fn what_a_picture_made_at_the_canvas_costs() {
                 mask: None,
                 stamps: None,
                 variant: 0,
+                told: None,
             };
             // The tiles the plan lays on in its world, as a picture's are
             // (kept.rs, `Kept::made_in`).

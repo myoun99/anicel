@@ -109,6 +109,7 @@ impl Shown {
                 mask: None,
                 stamps: None,
                 variant: 0,
+                told: None,
             };
             return Shown::of(engine, composite, &nothing, extent);
         }
@@ -170,6 +171,7 @@ impl Shown {
             mask: None,
             stamps: None,
             variant: 0,
+            told: None,
         };
         Shown::of(engine, composite, &plan, extent)
     }
