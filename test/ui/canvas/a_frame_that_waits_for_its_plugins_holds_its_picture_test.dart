@@ -1203,7 +1203,7 @@ void main() {
     appGpuEngine.debugForgetKernels();
     expect(composite.chainsAreToCome, isTrue, reason: '⛔premise');
     return (
-      tools: (composite: composite, letters: letters),
+      tools: EngineFrameTools(composite: composite, letters: letters),
       built: debugKernelsCompiledHere,
     );
   }

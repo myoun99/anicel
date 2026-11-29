@@ -131,7 +131,7 @@ void main() {
 
   EngineFramePictureStore<String> storeOf() {
     final store = EngineFramePictureStore<String>(
-      tools: () async => (
+      tools: () async => EngineFrameTools(
         composite: engine.composite,
         letters: engine.letters,
       ),
@@ -889,7 +889,7 @@ void main() {
       'none', () async {
     final before = GpuScreen.liveBytes;
     final store = EngineFramePictureStore<String>(
-      tools: () async => (
+      tools: () async => EngineFrameTools(
         composite: engine.composite,
         letters: engine.letters,
       ),
@@ -916,7 +916,10 @@ void main() {
       final store = EngineFramePictureStore<String>(
         tools: () async {
           opened += 1;
-          return (composite: engine.composite, letters: engine.letters);
+          return EngineFrameTools(
+            composite: engine.composite,
+            letters: engine.letters,
+          );
         },
       );
       addTearDown(store.dispose);
@@ -988,7 +991,10 @@ void main() {
         },
       );
       addTearDown(store.dispose);
-      final tools = (composite: engine.composite, letters: engine.letters);
+      final tools = EngineFrameTools(
+        composite: engine.composite,
+        letters: engine.letters,
+      );
       // A turn asked of tools still to come ...
       final first = store.lay('a', frameOf(cel(5)));
       store.letGoWithItsTools();
@@ -1022,7 +1028,7 @@ void main() {
       opening.first.completeError(StateError('the engine let go'));
       await pumpEventQueue();
       opening.last.complete(
-        (composite: engine.composite, letters: engine.letters),
+        EngineFrameTools(composite: engine.composite, letters: engine.letters),
       );
 
       expect(await first, isNull);
