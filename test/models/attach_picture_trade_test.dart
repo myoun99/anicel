@@ -5,6 +5,7 @@ import 'package:anicel/src/models/cel_rekey.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/timeline_coverage.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_run_behavior.dart';
 
@@ -154,6 +155,38 @@ void main() {
 
     test('⚠️Mine: a cel two blocks show trades once', () {
       expect(traded(['a', 'a'], at: 0), trade('a', 'x0'));
+    });
+  });
+
+  group('🎯H111: the block a hand holds, and the frame it holds it at', () {
+    /// Blocks of [length] frames from each of [starts].
+    List<TimelineDrawingBlock> blocks(List<int> starts, {int length = 2}) => [
+      for (final start in starts)
+        TimelineDrawingBlock(
+          startIndex: start,
+          entry: TimelineExposure.drawing(FrameId('h$start'), length: length),
+        ),
+    ];
+
+    test('the block the grab stands on, at the grab — any cell of it', () {
+      expect(blockHeldAt(blocks([0, 2, 4]), 0), (held: 0, at: 0));
+      expect(blockHeldAt(blocks([0, 2, 4]), 3), (held: 1, at: 3));
+      expect(blockHeldAt(blocks([0, 2, 4]), 5), (held: 2, at: 5));
+    });
+
+    test('with no grab named, the first block at its start', () {
+      expect(blockHeldAt(blocks([3, 5]), null), (held: 0, at: 3));
+    });
+
+    test('⚠️Mine: a grab on a cell none covers holds the nearest block by '
+        'its nearest cell, the earlier of two as near', () {
+      // Blocks on 0–1 and 6–7: cells 2 to 5 are empty.
+      expect(blockHeldAt(blocks([0, 6]), 2), (held: 0, at: 1));
+      expect(blockHeldAt(blocks([0, 6]), 5), (held: 1, at: 6));
+      // Blocks on 0–1 and 5–6: frame 3 is two cells from either.
+      expect(blockHeldAt(blocks([0, 5]), 3), (held: 0, at: 1));
+      expect(blockHeldAt(blocks([4, 6]), 1), (held: 0, at: 4));
+      expect(blockHeldAt(blocks([4, 6]), 9), (held: 1, at: 7));
     });
   });
 

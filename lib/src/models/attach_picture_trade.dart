@@ -4,7 +4,8 @@ import 'cel_rekey.dart';
 import 'frame_id.dart';
 import 'layer.dart';
 import 'layer_id.dart';
-import 'timeline_coverage.dart' show coveringDrawingBlockAt;
+import 'timeline_coverage.dart'
+    show TimelineDrawingBlock, coveringDrawingBlockAt;
 import 'timeline_repeat.dart' show ghostFreeTimeline;
 
 /// The PICTURES a rows' hop on the same frames trades inside one attach
@@ -165,6 +166,30 @@ picturesTradedInBlocks({
     start: landed.first.taker.start,
     endExclusive: landed.last.taker.endExclusive,
   );
+}
+
+/// Which of [blocks] — a row's blocks of a span, in their order, one at
+/// least — a hand that went down on frame [grab] holds, and the frame it
+/// holds it at: the block the grab stands on, at the grab. With no grab
+/// named, by a caller that has no pointer, the first block at its start.
+/// What [picturesTradedInBlocks] counts the hand from (H111).
+///
+/// ⚠️Mine: a grab on a cell none of them covers — an empty cell of the
+/// span, or another row's block beside this row's gap — holds the nearest
+/// of them by its nearest cell, the earlier of two as near.
+({int held, int at}) blockHeldAt(List<TimelineDrawingBlock> blocks, int? grab) {
+  final frame = grab ?? blocks.first.startIndex;
+  var hand = (held: 0, at: blocks.first.startIndex);
+  int? nearest;
+  for (final (index, block) in blocks.indexed) {
+    final cell = frame.clamp(block.startIndex, block.endIndexExclusive - 1);
+    final away = (cell - frame).abs();
+    if (nearest == null || away < nearest) {
+      nearest = away;
+      hand = (held: index, at: cell);
+    }
+  }
+  return hand;
 }
 
 /// [row]'s cel for the base's [baseCel]: its link on a synced row, the cel

@@ -900,7 +900,7 @@ class FrameRangeMoveDrag {
   /// The frame the hand went down on, on the span's own axis — null for a
   /// caller that has no pointer, which holds the span by the start of its
   /// first block. Where a trade of pictures counts the hand from
-  /// ([_handOn], H111).
+  /// ([blockHeldAt], H111).
   final int? _grabbedFrame;
 
   /// The row a step's row hop is measured FROM — and the row a step with no
@@ -2128,7 +2128,7 @@ class FrameRangeMoveDrag {
     required int frameDelta,
   }) {
     final blocks = _blocksWholeIn(_selectionBefore, from);
-    final (:held, :at) = _handOn(blocks);
+    final (:held, :at) = blockHeldAt(blocks, _grabbedFrame);
     return picturesTradedInBlocks(
       from: from.id,
       cels: [for (final block in blocks) block.frameId],
@@ -2136,27 +2136,6 @@ class FrameRangeMoveDrag {
       onto: landing,
       at: at + frameDelta,
     );
-  }
-
-  /// Which of [blocks] — a row's, of the span — the hand holds, and the
-  /// frame it holds it at: the block the grab stands on, at the grab
-  /// ([_grabbedFrame]). ⚠️Mine: a grab on a cell none of them covers — an
-  /// empty cell of the span, or another row's block beside this row's gap
-  /// — holds the nearest of them by its nearest cell, the earlier of two as
-  /// near.
-  ({int held, int at}) _handOn(List<TimelineDrawingBlock> blocks) {
-    final grab = _grabbedFrame ?? blocks.first.startIndex;
-    var hand = (held: 0, at: blocks.first.startIndex);
-    int? nearest;
-    for (final (index, block) in blocks.indexed) {
-      final cell = grab.clamp(block.startIndex, block.endIndexExclusive - 1);
-      final away = (cell - grab).abs();
-      if (nearest == null || away < nearest) {
-        nearest = away;
-        hand = (held: index, at: cell);
-      }
-    }
-    return hand;
   }
 
   /// The span's rows that give pictures: those that hold a whole block of
