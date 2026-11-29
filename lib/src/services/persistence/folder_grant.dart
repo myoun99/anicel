@@ -485,9 +485,22 @@ abstract final class FolderPicker {
 
   /// Whether [operatingSystem] has a SAVE WINDOW THAT ANSWERS WITH A PATH
   /// and makes nothing — which is what lets a file be asked its place
-  /// before it exists ([pickSaveDestination]). The desktops have one, macOS
-  /// among them. iOS has none (Apple never built it), and Android's makes
-  /// the file the moment a place is picked.
+  /// before it exists ([pickSaveDestination]), and then be written there,
+  /// straight. The desktops have one, macOS among them.
+  ///
+  /// 🗣️THE LAW IS THE TWO FACTS BELOW, NOT A LIST OF PLATFORMS (H112-Q5,
+  /// 유저 2026-11-30: 「데스크톱은 0바이트 안만들어도 되니까 지금대로.
+  /// 0바이트를 만들수밖에 없는 구조인 ios랑 안드만 만들고 옮기는걸로
+  /// 통일한단거야」): a file is made first and moved onto its place only
+  /// where no save window gives the place before it exists (iOS), or where
+  /// the one that does makes the file, empty, the moment it is picked
+  /// (Android). Everywhere else it is asked first and written where the
+  /// window said. Android's one file is made in full BEFORE its window
+  /// opens, as the iPad's is, rather than into what the window made
+  /// (H112-Q4, 유저 2026-11-30: 「아이패드랑 통일한다는 규칙으로서」).
+  /// ↩️macOS made its file in a room and moved it onto the answer
+  /// (cf28c8677), so that nothing was made beside it; its writers now make
+  /// nothing there instead.
   ///
   /// 🚨A DIFFERENT QUESTION from [grantsAreScoped], and macOS is the
   /// platform that answers yes to both: its window answers with a path, and
@@ -504,9 +517,21 @@ abstract final class FolderPicker {
   /// the picked path, as it does for every sandboxed app that saves through
   /// it.
   static bool aSaveWindowAnswersAPathOn(String operatingSystem) =>
+      _aSaveWindowGivesThePlaceFirstOn(operatingSystem) &&
+      !_itsSaveWindowMakesTheFileOn(operatingSystem);
+
+  /// Whether [operatingSystem] has a window that gives a file its place
+  /// before the file exists. Apple never built one for iOS.
+  static bool _aSaveWindowGivesThePlaceFirstOn(String operatingSystem) =>
       operatingSystem == 'windows' ||
       operatingSystem == 'linux' ||
-      operatingSystem == 'macos';
+      operatingSystem == 'macos' ||
+      operatingSystem == 'android';
+
+  /// Whether that window MAKES the file — empty — the moment a place is
+  /// picked: Android's (`ACTION_CREATE_DOCUMENT`, [exportFile]).
+  static bool _itsSaveWindowMakesTheFileOn(String operatingSystem) =>
+      operatingSystem == 'android';
 
   /// [aSaveWindowAnswersAPathOn] on the machine the app runs on — what
   /// [pickSaveDestination] checks before it opens one.

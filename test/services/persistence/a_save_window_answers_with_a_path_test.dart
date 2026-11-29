@@ -24,7 +24,8 @@ void main() {
     FolderPicker.debugOperatingSystem = null;
   });
 
-  test('the desktops have one — macOS among them; iOS and Android do not', () {
+  test('the desktops have one — macOS among them; iOS has no window that '
+      'gives the place first, and Android\'s makes the file (H112-Q5)', () {
     for (final os in const ['windows', 'linux', 'macos']) {
       expect(FolderPicker.aSaveWindowAnswersAPathOn(os), isTrue, reason: os);
     }

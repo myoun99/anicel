@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:gpu_engine/gpu_engine.dart' show GpuShown;
 
+import '../../core/path_names.dart';
 import 'still_frame_bytes.dart';
 
 /// What one export run did: [processed] tasks were attempted (fewer than the
@@ -62,10 +63,7 @@ class PngSequenceExportService {
       if (frame != null) {
         final bytes = await before.of(frame, encoderFor?.call(index));
         if (bytes != null) {
-          await _write(
-            bytes,
-            '$directoryPath${Platform.pathSeparator}${fileNameFor(index)}',
-          );
+          await _write(bytes, directoryPath, fileNameFor(index));
           written += 1;
         }
       }
@@ -75,11 +73,16 @@ class PngSequenceExportService {
     return (written: written, processed: processed);
   }
 
-  /// Writes [bytes] as the file at [path].
-  Future<void> _write(List<int> bytes, String path) async {
-    final file = File(path);
-    // File names may carry subfolders (per-cut/per-layer cels).
-    await file.parent.create(recursive: true);
+  /// Writes [bytes] as [name] in [directory]. The folders [name] carries
+  /// are made — a cel filed under its cut and its layer — and [directory]
+  /// is the caller's, standing: a lone file's is the folder its save window
+  /// answered in, around which nothing is made or looked for (H112-Q5: on
+  /// macOS that answer is all the sandbox lets the app touch).
+  Future<void> _write(List<int> bytes, String directory, String name) async {
+    final file = File('$directory${Platform.pathSeparator}$name');
+    if (fileNameOfPath(name) != name) {
+      await file.parent.create(recursive: true);
+    }
     await file.writeAsBytes(bytes, flush: true);
   }
 }

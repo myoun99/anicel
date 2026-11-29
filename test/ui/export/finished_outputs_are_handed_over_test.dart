@@ -511,10 +511,9 @@ void main() {
     });
 
     testWidgets('🎯macOS asks ONE file its save window first, as Windows '
-        'does — and the file, made in the run\'s room, is MOVED onto the '
-        'place the window answered, under the name given there', (
-      tester,
-    ) async {
+        'does — and writes it STRAIGHT at the place the window answered, '
+        'under the name given there (H112-Q5, 유저 2026-11-30: 「데스크톱은 '
+        '0바이트 안만들어도 되니까 지금대로」)', (tester) async {
       final windows = desktopWindows(saveAs: 'renamed.png');
       final state = await open(tester, 'macos');
       await showTab(tester, 'image');
@@ -527,15 +526,13 @@ void main() {
       expect(windows.folders, isEmpty);
       expect(windows.madeWhenAsked.single, isEmpty);
       expect(filesWrittenUnder(placed), ['renamed.png']);
-      expect(leftIn(outbox()), isEmpty, reason: 'the room keeps nothing');
+      expect(leftIn(outbox()), isEmpty, reason: 'it wrote straight there');
       expect(status(tester), AppText.strings.exDoneFile('renamed.png'));
     });
 
-    testWidgets('macOS: the place is the one path the app may write, so the '
-        'WRITERS are pointed at the run\'s room — a video\'s encoder is '
-        'handed a path there, under the name the file will wear', (
-      tester,
-    ) async {
+    testWidgets('macOS: a video is encoded AT the path the window answers, '
+        'as on Windows — ↩️its encoder was pointed at the run\'s room, and '
+        'the file moved onto the place after', (tester) async {
       desktopWindows(saveAs: 'rush.mp4');
       List<String>? encoderArguments;
       final state = await open(
@@ -552,40 +549,50 @@ void main() {
       await tester.runAsync(state.export);
       await tester.pump();
 
-      final room = outbox().path.replaceAll(r'\', '/');
-      final handed = encoderArguments!.last.replaceAll(r'\', '/');
-      expect(handed, startsWith('$room/'));
-      expect(handed, endsWith('/rush.mp4'));
+      expect(encoderArguments!.last, '${placed.path}/rush.mp4');
       expect(leftIn(outbox()), isEmpty);
     });
 
-    testWidgets('macOS: a run that is STOPPED puts nothing at the place — '
-        'what it had made so far goes with its room', (tester) async {
-      desktopWindows(saveAs: 'rush.mp4');
-      late ExportDialogState state;
-      state = await open(
-        tester,
-        'macos',
-        video: VideoExportService(
-          processStarter: (executable, arguments) async {
-            // What an encoder leaves when it is cut short: a file begun.
-            File(arguments.last).writeAsStringSync('half a movie');
-            return FakeFfmpegProcess(
-              onFrame: (framesSoFar) {
-                if (framesSoFar >= 1) {
-                  state.cancelExport();
-                }
-              },
-            );
-          },
-        ),
-      );
+    group('🚨nothing is made around the place a save window answered — on '
+        'macOS that path is all the sandbox lets the app touch', () {
+      // The window always answers in a folder that stands. One that does
+      // not stands in for the sandbox's refusal here: a writer that made
+      // the folder its file is written in would be seen making it.
+      testWidgets('a picture', (tester) async {
+        desktopWindows(saveAs: 'gone/renamed.png');
+        final state = await open(tester, 'macos');
+        await showTab(tester, 'image');
 
-      await tester.runAsync(state.export);
-      await tester.pump();
+        await tester.runAsync(state.export);
+        await tester.pump();
 
-      expect(filesWrittenUnder(placed), isEmpty);
-      expect(leftIn(outbox()), isEmpty);
+        expect(Directory('${placed.path}/gone').existsSync(), isFalse);
+      });
+
+      testWidgets('a video', (tester) async {
+        desktopWindows(saveAs: 'gone/rush.mp4');
+        List<String>? encoderArguments;
+        final state = await open(
+          tester,
+          'macos',
+          video: VideoExportService(
+            processStarter: (executable, arguments) async {
+              encoderArguments = arguments;
+              return FakeFfmpegProcess();
+            },
+          ),
+        );
+
+        await tester.runAsync(state.export);
+        await tester.pump();
+
+        expect(
+          encoderArguments!.last,
+          '${placed.path}/gone/rush.mp4',
+          reason: '⛔premise: the run reached its encoder',
+        );
+        expect(Directory('${placed.path}/gone').existsSync(), isFalse);
+      });
     });
 
     testWidgets('backing out of the save window runs nothing — and says '

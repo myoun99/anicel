@@ -383,11 +383,11 @@ HandOverRoad handOverRoadFor(
 /// platform lets it be asked.
 ///
 /// - ONE FILE is asked first where a save window answers with a path and
-///   makes nothing ([FolderPicker.aSaveWindowAnswersAPathOn]): the
-///   desktops, macOS among them (유저: 「맥도 그럼 윈도랑 통일할수있으면
-///   통일」). Android's save window makes the file the moment a place is
-///   picked, and iOS has no window that asks before: 「ios는 어차피 먼저
-///   위치지정이 안된단거지」.
+///   makes nothing ([FolderPicker.aSaveWindowAnswersAPathOn], which keeps
+///   the law H112-Q5 set): the desktops, macOS among them (유저: 「맥도
+///   그럼 윈도랑 통일할수있으면 통일」). Android's save window makes the
+///   file the moment a place is picked, and iOS has no window that asks
+///   before: 「ios는 어차피 먼저 위치지정이 안된단거지」.
 /// - SEVERAL are asked a folder first everywhere — iOS too (H112-Q1, 유저
 ///   2026-11-30: 「단일파일은 일반저장, 복수는 폴더쪽」), though its folder
 ///   window cannot reach Google Drive: the order line says so where that is
@@ -421,21 +421,6 @@ bool aFolderWindowMissesGoogleDriveOn(String operatingSystem) =>
 /// [aFolderWindowMissesGoogleDriveOn] on the machine the app runs on.
 bool get aFolderWindowMissesGoogleDriveHere =>
     aFolderWindowMissesGoogleDriveOn(_operatingSystem);
-
-/// Whether a file asked its place through the save window is MADE
-/// ELSEWHERE AND MOVED ONTO IT on this machine, instead of written where it
-/// was told.
-///
-/// Where the pick is a grant — macOS's sandbox — the answer is the one path
-/// the app may write: no folder made around it, no temp file beside it. The
-/// writers do both, so the file is made in the run's room and one move puts
-/// it where the window said ([moveFileOnto]). Windows and Linux write
-/// straight at the place: a move there is a second copy across volumes for
-/// nothing.
-///
-/// ⚠️UNVERIFIED ON DEVICE: written on the Windows workstation
-/// ([FolderPicker.aSaveWindowAnswersAPathOn]).
-bool get aPlacedFileIsMovedOntoItsPlaceHere => FolderPicker.grantsAreScoped;
 
 /// The two windows [askWhereOutputsGo] opens, as functions: a folder
 /// window, and a save window offering a name — each answering null when
@@ -1008,12 +993,11 @@ Future<void> _showStorageGrantNotice(BuildContext context) {
 ///
 /// So the roads are the same and the reasons are the ones already written
 /// down: desktop has a save panel, so [pickSaveFileForUser] answers
-/// with a path and this writes there — or, where that path is the one the
-/// sandbox lets it write (macOS), makes the file in a room of its own and
-/// moves it there ([_writtenOnto]). iOS has none — Apple never built one —
-/// and Android's makes the file the moment a place is picked, so there the
-/// file is written into the app container FIRST and [exportFileForUser]
-/// moves it where the picker says.
+/// with a path and this writes there, macOS's among them (H112-Q5,
+/// [FolderPicker.aSaveWindowAnswersAPathOn]). iOS has none — Apple never
+/// built one — and Android's makes the file the moment a place is picked,
+/// so there the file is written into the app container FIRST and
+/// [exportFileForUser] moves it where the picker says.
 ///
 /// ⛔The container copy is deleted on the desktop road and MOVED on the
 /// scoped one, so neither leaves a second copy behind (유저 08-27: 「사본
@@ -1047,9 +1031,13 @@ Future<String?> handWrittenFileToUser(
       return null;
     }
     // Straight to the destination — the desktop law, and the reason Save
-    // As stopped staging and moving (a cross-volume rename cannot work) —
-    // where the place allows it ([_writtenOnto]).
-    return await _writtenOnto(picked, write) ? picked : null;
+    // As stopped staging and moving (a cross-volume rename cannot work). A
+    // write that failed leaves nothing of its own there.
+    if (await write(picked)) {
+      return picked;
+    }
+    _discardQuietly(File(picked));
+    return null;
   }
   final grant = await placeStagedFileForUser(
     context,
@@ -1061,48 +1049,12 @@ Future<String?> handWrittenFileToUser(
   return grant?.path ?? grant?.document?.uri;
 }
 
-/// [write] at [place], where the save window answered: straight there — or,
-/// where that path is all the place allows, no temp file beside it and no
-/// folder around it ([aPlacedFileIsMovedOntoItsPlaceHere], macOS's
-/// sandbox), made in a room of its own and moved onto it, as the export
-/// window's lone file is. Whether a file stands at [place] after. A write
-/// that failed leaves nothing of its own: straight there, what it made at
-/// [place] is swept ([_discardQuietly]) — in a room, it goes with the room,
-/// and whatever stood at [place] before was never touched.
-///
-/// ⛔Not merged with that run's `_madeInARoomAndMovedOnto`: the SECOND
-/// room-and-move, and the rule of three holds — the run's room is its
-/// outbox, read by everything the run writes. The third merges them.
-Future<bool> _writtenOnto(
-  String place,
-  Future<bool> Function(String path) write,
-) async {
-  if (!aPlacedFileIsMovedOntoItsPlaceHere) {
-    if (await write(place)) {
-      return true;
-    }
-    _discardQuietly(File(place));
-    return false;
-  }
-  final room = Directory.systemTemp.createTempSync('anicel_stage_');
-  try {
-    final made = File('${room.path}/${fileNameOfPath(place)}');
-    if (!await write(made.path) || !made.existsSync()) {
-      return false;
-    }
-    moveFileOnto(made.path, place);
-    return true;
-  } finally {
-    _discardStaging(room);
-  }
-}
-
 /// Whether [handWrittenFileToUser] writes its file into the app FIRST, for
 /// the OS picker to place after — where no save window asks the place
 /// before it is made (iOS, Android: [FolderPicker.aSaveWindowAnswersAPath],
 /// the law [outputsAskedTheirPlaceFirst] answers the export window's one
 /// file by). Read through the picker's own OS, as the save window it opens
-/// and the move onto its answer are ([aPlacedFileIsMovedOntoItsPlaceHere]).
+/// is.
 ///
 /// A caller that says what its write is doing asks it here, so its words
 /// follow the road the door takes: on this road a finished write is READY,

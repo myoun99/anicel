@@ -28,7 +28,6 @@ import '../../models/xdts_viewer_sheet.dart';
 import '../sheet/sheet_image_cache.dart' show SheetImageRun, readSheetImage;
 import '../../services/persistence/app_export_settings.dart';
 import '../../services/persistence/app_export_settings_store.dart';
-import '../../services/persistence/move_into_folder.dart';
 import '../../services/persistence/session_scratch.dart';
 import '../editor_session_manager.dart';
 import '../frame_shots.dart' show pictureOfShot;
@@ -210,20 +209,16 @@ class ExportDialogState extends State<ExportDialog> {
 
   /// The path the run under way WRITES its one file at, when it was asked a
   /// place for one ([ExportToFile]); null for every other run. The place
-  /// itself — or, where the place may only be moved onto
-  /// ([aPlacedFileIsMovedOntoItsPlaceHere]), the same name in the room the
-  /// run was given ([_runOutbox]), from which [_madeInARoomAndMovedOnto]
-  /// carries it there.
+  /// itself, on every platform that asks one (H112-Q5,
+  /// [outputsAskedTheirPlaceFirst]) — and nothing is made around it
+  /// ([_folderReadyFor]).
   ///
   /// ⛔READ ONLY WHERE A RUN WRITES ([_joinLocation], [_runImageExport],
   /// [_exportCurrentFrame]). [_destination] stays after its run ends, so a
   /// name field or a preview plate that read this would go on showing the
   /// last run's name — they say what the form names ([_singleFileName]).
   String? get _placedFile => switch (_destination) {
-    ExportToFile(:final path) => switch (_runOutbox) {
-      final room? => '$room${Platform.pathSeparator}${fileNameOfPath(path)}',
-      null => path,
-    },
+    ExportToFile(:final path) => path,
     _ => null,
   };
 
@@ -237,9 +232,8 @@ class ExportDialogState extends State<ExportDialog> {
   bool _presetsOpen = true;
   bool _queueOpen = true;
 
-  /// Where the run under way writes when what it makes is carried off
-  /// afterwards — handed over, or moved onto the one place it may be put
-  /// ([_madeInARoomAndMovedOnto]): a folder of its own in this run's room
+  /// Where the run under way writes when what it makes is handed over
+  /// afterwards: a folder of its own in this run's room
   /// ([SessionScratch.outboxFolder]). Null for a run that writes where it
   /// was told.
   String? _runOutbox;
@@ -2201,6 +2195,17 @@ class ExportDialogState extends State<ExportDialog> {
   String _joinLocation(String name) =>
       _placedFile ?? '$_outputDirectory${Platform.pathSeparator}$name';
 
+  /// Makes the folder [path] is written in — one its name carries, a cut's
+  /// (I-153) — save for the place a save window answered ([_placedFile]):
+  /// that folder stands, and on macOS the answer is all the sandbox lets
+  /// the app touch, so nothing is made or looked for around it (H112-Q5,
+  /// [outputsAskedTheirPlaceFirst]).
+  Future<void> _folderReadyFor(String path) async {
+    if (path != _placedFile) {
+      await File(path).parent.create(recursive: true);
+    }
+  }
+
   /// Test seam: hears every step a run reports, which the bar — counted in
   /// its own pixels, and laid out only when a frame is drawn — cannot show
   /// a test while the run is under way.
@@ -2281,8 +2286,7 @@ class ExportDialogState extends State<ExportDialog> {
   }
 
   /// [run] where the destination sends it: into [_location] — its lone file
-  /// at the place it was asked, or made in a room and moved there where
-  /// that is all the place allows ([_placedFile]) — or, handing over, into
+  /// at the place it was asked ([_placedFile]) — or, handing over, into
   /// an outbox of its own, answered with the run's sentence so the caller
   /// hands the outbox over when its time comes (at once for Export, after
   /// the last job for the queue). A run that was stopped or failed leaves
@@ -2291,12 +2295,7 @@ class ExportDialogState extends State<ExportDialog> {
     Future<String> Function() run,
   ) async {
     await debugHoldEachRun?.call();
-    final destination = _destination;
-    if (destination is ExportToFile && aPlacedFileIsMovedOntoItsPlaceHere) {
-      final message = await _madeInARoomAndMovedOnto(destination.path, run);
-      return (message: message, outbox: null);
-    }
-    if (destination is! ExportHandOver) {
+    if (_destination is! ExportHandOver) {
       return (message: await run(), outbox: null);
     }
     final outbox = _freshOutbox();
@@ -2313,34 +2312,6 @@ class ExportDialogState extends State<ExportDialog> {
       rethrow;
     } finally {
       _runOutbox = null;
-    }
-  }
-
-  /// [run]'s one file, made in a room of the run's own and then moved onto
-  /// [place] — where the place is the one path the app may write, with no
-  /// folder to make around it and no temp file to put beside it (macOS's
-  /// sandbox, [aPlacedFileIsMovedOntoItsPlaceHere]). The writers each do
-  /// one or the other; a move does neither.
-  ///
-  /// A run that was stopped, or that made no file, moves nothing. The room
-  /// goes either way — and with it a file the move could not place, which
-  /// the run then ends on as its failure.
-  Future<String> _madeInARoomAndMovedOnto(
-    String place,
-    Future<String> Function() run,
-  ) async {
-    final room = _freshOutbox();
-    _runOutbox = room;
-    try {
-      final message = await run();
-      final made = File(_placedFile!);
-      if (!_cancelRequested && made.existsSync()) {
-        moveFileOnto(made.path, place);
-      }
-      return message;
-    } finally {
-      _runOutbox = null;
-      _discardOutboxes([room]);
     }
   }
 
@@ -2999,7 +2970,7 @@ class ExportDialogState extends State<ExportDialog> {
     final file = File(
       _joinLocation(_singleFileName(ExportTab.conte, 'pdf')),
     );
-    await file.parent.create(recursive: true);
+    await _folderReadyFor(file.path);
     await file.writeAsBytes(bytes, flush: true);
     _reportProgress(pages.length + 1, pages.length + 1);
     // Named as written: the sentence once said 'conte.pdf' whatever was
@@ -3069,7 +3040,7 @@ class ExportDialogState extends State<ExportDialog> {
         _singleFileName(ExportTab.conte, ExportStillFormat.psd.fileExtension),
       ),
     );
-    await file.parent.create(recursive: true);
+    await _folderReadyFor(file.path);
     await file.writeAsBytes(bytes, flush: true);
     _reportProgress(total, total);
     return AppText.strings.exDoneConteDocument(
@@ -3117,7 +3088,7 @@ class ExportDialogState extends State<ExportDialog> {
     // A cut's film stands in its cut's folder as its cels do — a folder no
     // file of the run has made yet (I-153: the project scope always has
     // one). ↩️A film into a folder wrote nothing.
-    await File(path).parent.create(recursive: true);
+    await _folderReadyFor(path);
     final (:format, :sizeMode, :layerFx, :withSound) = film;
     final alphaVideo = format.wantsAlpha;
     final renderer = ExportFrameRenderer.forFormat(
@@ -3586,7 +3557,7 @@ class ExportDialogState extends State<ExportDialog> {
       ),
     );
     final file = File(_joinLocation('$name.jsx'));
-    await file.parent.create(recursive: true);
+    await _folderReadyFor(file.path);
     await file.writeAsString(writeAeScript(script), flush: true);
   }
 
@@ -3630,7 +3601,7 @@ class ExportDialogState extends State<ExportDialog> {
       cutStartFrame: _trackStartOf(cut),
     );
     final file = File(_joinLocation(sheet.fileName));
-    await file.parent.create(recursive: true);
+    await _folderReadyFor(file.path);
     await file.writeAsString(content, flush: true);
     if (inkFace != null) {
       await _writeXdtsInk(
@@ -3726,7 +3697,7 @@ class ExportDialogState extends State<ExportDialog> {
     for (final clip in schedule) {
       await store.ensureFor(clip.filePath);
     }
-    await File(path).parent.create(recursive: true);
+    await _folderReadyFor(path);
     return writeExportAudioMixWav(
       schedule: schedule,
       rate: _session.projectSettings.projectFrameRate,
