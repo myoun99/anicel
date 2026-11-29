@@ -329,7 +329,12 @@ class _BottomBarBuild {
     // Items keep the key string of the button they stand in for,
     // which is the flyout's own convention — a test that pressed 1:1
     // gains a menu-open tap and nothing else.
-    final settingsEntries = _settingsEntries(fold);
+    //
+    // 🚨BUILT AS IT OPENS. The pill is not built again as the zoom moves
+    // (H108: the token carries no zoom), so a list made with the pill
+    // kept the 1:1 it had then — 「nothing to do」 at 100%, and a Fit
+    // after it could not light it.
+    List<PanelFlyoutEntry> settingsEntries() => _settingsEntries(fold);
 
     final row = Row(
       mainAxisSize: MainAxisSize.min,
@@ -388,7 +393,7 @@ class _BottomBarBuild {
                 key: const ValueKey<String>('canvas-viewport-settings'),
                 tooltip: AppText.strings.panelSettings,
                 padding: const EdgeInsets.all(6),
-                entriesBuilder: () => settingsEntries,
+                entriesBuilder: settingsEntries,
                 child: const Icon(Icons.tune, size: 16),
               ),
             ],
