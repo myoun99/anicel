@@ -260,7 +260,8 @@ void main() {
 
   // What a panel stands in may scroll along the frames' axis too — a dock's
   // list of panels down, a panel's own body — and it is the nearest
-  // scrollable above a ruler.
+  // scrollable above a ruler. And a ruler may follow a scroll across its
+  // frames as well, nearer the grip than the one along them.
   testWidgets('🚨a grip on a ruler pans the frames the ruler follows — not '
       'the scrollable its panel stands in, the nearest above it — and '
       'counts what they went', (tester) async {
@@ -268,6 +269,8 @@ void main() {
     addTearDown(framesScroll.dispose);
     final around = ScrollController();
     addTearDown(around.dispose);
+    final across = ScrollController();
+    addTearDown(across.dispose);
     final counted = <int>[];
     await tester.pumpWidget(
       MaterialApp(
@@ -294,32 +297,43 @@ void main() {
                           child: ScrollFollower(
                             controller: framesScroll,
                             axisDirection: AxisDirection.right,
-                            child: Stack(
-                              children: [
-                                Positioned(
-                                  left: 250,
-                                  width: 12,
-                                  top: 0,
-                                  bottom: 0,
-                                  child: WholeFramesGrip(
-                                    axis: Axis.horizontal,
-                                    cellExtent: 10,
-                                    onBegin: () => true,
-                                    onUpdate: counted.add,
-                                    onEnd: () {},
-                                    onCancel: () {},
+                            child: ScrollFollower(
+                              controller: across,
+                              axisDirection: AxisDirection.down,
+                              child: Stack(
+                                children: [
+                                  Positioned(
+                                    left: 250,
+                                    width: 12,
+                                    top: 0,
+                                    bottom: 0,
+                                    child: WholeFramesGrip(
+                                      axis: Axis.horizontal,
+                                      cellExtent: 10,
+                                      onBegin: () => true,
+                                      onUpdate: counted.add,
+                                      onEnd: () {},
+                                      onCancel: () {},
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),
                         SizedBox(
-                          height: 100,
+                          height: 80,
                           child: SingleChildScrollView(
                             controller: framesScroll,
                             scrollDirection: Axis.horizontal,
-                            child: const SizedBox(width: 2000, height: 100),
+                            child: const SizedBox(width: 2000, height: 80),
+                          ),
+                        ),
+                        SizedBox(
+                          height: 20,
+                          child: SingleChildScrollView(
+                            controller: across,
+                            child: const SizedBox(width: 300, height: 500),
                           ),
                         ),
                       ],
@@ -345,6 +359,7 @@ void main() {
 
     expect(framesScroll.offset, 20);
     expect(around.offset, 0);
+    expect(across.offset, 0);
     expect(counted.last, 6, reason: '40 of the hand and 20 of the frames');
     await gesture.up();
     await tester.pump();
