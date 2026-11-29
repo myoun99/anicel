@@ -16,7 +16,7 @@
 - **The wait window at launch** — The wait window stays until the drawing engine has compiled everything. The slow stretch after it went away is gone; in exchange, a first launch that has to compile shows the wait window a little longer.
 - **The canvas at 50–100%** — At these zooms the canvas samples bilinearly, which draws the screen more lightly.
 - **Effect plug-ins** — A plug-in run no longer holds the drawing engine, so other drawing does not wait behind it. Run again on the same frame, it redraws only what the changed places reach, and the steps the plug-in overwrites are not made.
-- **Cel memory** — A tile with a stroke record keeps no separate RAM copy, so drawn cels use less memory. Pastes, moves, confirmed transforms, fills, erased selections and pictures made from text now do the same, and are no longer copied into RAM when you pause. The pictures stay as they are.
+- **Cel memory** — A tile with a stroke record keeps no separate RAM copy, so drawn cels use less memory. Pastes, moves, confirmed transforms, fills, erased selections, blurs, colour edits (Replace colour, Clear pixels, Binarize, Delete colour, Keep colour), effect plug-in results, and pictures made from text, cel number tags and .clip vector layers now do the same, and are no longer copied into RAM when you pause. The pictures stay as they are.
 - **Deleting a colour across many blocks** — The cel work done ahead no longer stops the screen waiting for the GPU.
 - **When playback runs short of memory** — If a cut does not fit in the playback room, pictures outside the stretch that fits from the playhead on (such as the part already played) are let go ahead of time to make room for the ones coming up.
 - **Moving the pointer** — Less is redrawn when the pointer moves over scrollbars, the dock, colour swatches, the palette, a timeline lane's key buttons and the brush list's cells.
@@ -30,6 +30,10 @@
 - **Previews of a still picture** — In the import window, the viewer and the export window, a preview of a single picture leaves the playbar under it empty. Its place stays, so the picture does not move when a movie is picked.
 - **Previewing a numbered run in the import window** — A picture of the run outside IN/OUT has its name shown in the colour of what is off, as a picture that does not come in. The playhead stays where it is, as in the export window's preview.
 - **Names and base in the export window's cel tab** — The cel tab's rows and files are called by the stack's base (cel 3 of A's free attach is A3, not A+33). Press the "Base" slot to pick the layer that numbers the cels; with the base turned off, the topmost free attach layer numbers them.
+- **Holding a shortcut** — On iPad too, a shortcut held down — flip, brush size, undo and the like — keeps repeating. The repeat rate follows each OS's keyboard setting; on iPad it is 30 times a second after 0.5 seconds.
+- **VRAM tidied while you pause** — While you pause, the gaps in the cel tiles are gathered and the emptied pages given back, so less VRAM is used after erasing or moving a picture.
+- **Dragging the end line** — Drag the end line to the edge of the view and the timeline, the X-sheet and the conte scroll along.
+- **Dragging a large transform box** — While a large transform box across many frames is dragged, only one redraw runs at a time and the ones already passed are skipped: fewer stalls, and less memory.
 
 ## Fixed
 
@@ -45,3 +49,6 @@
 - Dragging a key handle on a lane graph (the speed graph and others) shrank it back on the drag's first step. It now stays large while held.
 - Hovering the mouse over the buttons on a timeline layer row, such as the eye and the lock, showed no hover. Outlined buttons such as the blend mode chip now show their hover too.
 - On Android, such as a Galaxy Tab, Japanese (kana) typed into the Text tool from a hardware keyboard came out in Latin letters. The tool now uses the device's input method as it is, as the other text fields do.
+- At 90% display scale, scrolling the timeline fast vertically drew the block corner grips of a row that had just come in faintly for a frame or two.
+- On Android, such as a Galaxy Tab, importing pictures named by number alone (0001, 0002) from Google Drive gave the layer a name other than the picture's. The layer now takes the name of the picture you picked.
+- Each save grew the file by what the save before it had left behind.

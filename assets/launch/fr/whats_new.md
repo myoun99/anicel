@@ -16,7 +16,7 @@
 - **La fenêtre d'attente au lancement** — La fenêtre d'attente reste jusqu'à ce que le moteur de dessin ait tout compilé. Le moment de lenteur qui suivait sa fermeture disparaît ; en contrepartie, un premier lancement qui doit compiler garde la fenêtre d'attente un peu plus longtemps.
 - **Le canevas entre 50 et 100 %** — À ces zooms, le canevas est échantillonné en bilinéaire, ce qui allège le dessin de l'écran.
 - **Plugins d'effets** — L'exécution d'un plugin ne retient plus le moteur de dessin : les autres dessins ne l'attendent plus. Relancé sur la même image, il ne redessine que ce que les endroits modifiés atteignent, et les étapes que le plugin recouvre ne sont pas produites.
-- **La mémoire des cellulos** — Une tuile qui a un enregistrement de trait ne garde pas de copie en RAM à part : les cellulos dessinés utilisent moins de mémoire. Les collages, déplacements, transformations validées, remplissages, sélections effacées et images issues de texte font désormais de même : ils ne sont plus copiés en RAM quand vous faites une pause. Les images restent identiques.
+- **La mémoire des cellulos** — Une tuile qui a un enregistrement de trait ne garde pas de copie en RAM à part : les cellulos dessinés utilisent moins de mémoire. Les collages, déplacements, transformations validées, remplissages, sélections effacées, flous, retouches de couleur (Remplacer la couleur, Effacer les pixels, Binariser, Supprimer la couleur, Conserver la couleur), résultats des plugins d'effets, ainsi que les images issues de texte, d'étiquettes de numéro de cellulo et de calques vectoriels .clip font désormais de même : ils ne sont plus copiés en RAM quand vous faites une pause. Les images restent identiques.
 - **Supprimer une couleur sur plusieurs blocs** — Le travail fait à l'avance sur les cellulos n'arrête plus l'écran en attendant le GPU.
 - **Quand la lecture manque de mémoire** — Si un plan ne tient pas dans la place de lecture, les images hors du passage qui tient à partir de la tête de lecture (comme la partie déjà jouée) sont libérées à l'avance pour faire place à celles qui arrivent.
 - **En déplaçant le pointeur** — Moins de choses sont redessinées quand le pointeur passe sur les barres de défilement, le dock, les échantillons de couleur, la palette, les boutons de clé d'une piste de la timeline et les cases de la liste des brosses.
@@ -30,6 +30,10 @@
 - **Aperçu d'une image fixe** — Dans la fenêtre d'importation, la visionneuse et la fenêtre d'export, l'aperçu d'une seule image laisse vide la barre de lecture en dessous. Sa place reste, si bien que l'image ne bouge pas quand on choisit une vidéo.
 - **Aperçu d'une série numérotée dans la fenêtre d'importation** — Une image de la série hors de IN/OUT affiche son nom dans la couleur de ce qui est désactivé : elle n'est pas importée. La tête de lecture reste où elle est, comme dans l'aperçu de la fenêtre d'export.
 - **Noms et base dans l'onglet cellulos de la fenêtre d'export** — Les lignes et les fichiers de l'onglet cellulos portent le nom de la base de la pile (le cellulo 3 de l'attache libre de A s'appelle A3, et non A+33). Appuyez sur la place « Base » pour choisir le calque qui numérote les cellulos ; base désactivée, c'est le calque d'attache libre le plus haut qui les numérote.
+- **Raccourci maintenu** — Sur iPad aussi, un raccourci maintenu (flip, taille du pinceau, annuler, etc.) se répète. La vitesse de répétition suit le réglage clavier de chaque OS ; sur iPad, 30 fois par seconde après 0,5 seconde.
+- **VRAM rangée pendant la pause** — Pendant que vous faites une pause, les vides des tuiles de cellulos sont regroupés et les pages vidées sont rendues : moins de VRAM utilisée après avoir effacé ou déplacé une image.
+- **Glisser la ligne de fin** — Glissez la ligne de fin jusqu'au bord de la vue : la timeline, la X-sheet et le conte défilent avec elle.
+- **Glisser une grande boîte de transformation** — Pendant qu'on glisse une grande boîte de transformation sur plusieurs images, un seul redessin s'exécute à la fois et ceux déjà dépassés sont sautés : moins de blocages, et moins de mémoire.
 
 ## Corrections
 
@@ -45,3 +49,6 @@
 - Faire glisser la poignée d'une clé sur un graphe de piste (le graphe de vitesse, entre autres) la faisait rapetisser dès le premier pas. Elle reste maintenant grande tant qu'on la tient.
 - Survoler à la souris les boutons d'une ligne de calque de la timeline, comme l'œil et le cadenas, n'affichait aucun survol. Les boutons à simple contour, comme la puce du mode de fusion, affichent maintenant eux aussi leur survol.
 - Sur Android, par exemple sur une Galaxy Tab, le japonais (kana) saisi dans l'outil Texte depuis un clavier physique sortait en lettres latines. L'outil utilise maintenant la méthode de saisie de l'appareil telle quelle, comme les autres champs de texte.
+- À une échelle d'affichage de 90 %, en faisant défiler vite la timeline à la verticale, les poignées d'angle des blocs d'une ligne qui venait d'entrer se dessinaient pâles pendant une ou deux images.
+- Sur Android, par exemple sur une Galaxy Tab, importer depuis Google Drive des images nommées par un simple numéro (0001, 0002) donnait au calque un autre nom que celui de l'image. Le calque prend maintenant le nom de l'image choisie.
+- Chaque enregistrement faisait grossir le fichier de ce que l'enregistrement précédent avait laissé.
