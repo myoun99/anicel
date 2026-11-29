@@ -378,7 +378,19 @@ bool _recordResampledFloat(BrushDab? dab) {
 
 /// A resample being laid for the screen ([FloatResamplePreview._layings]):
 /// what it belongs to, and the resample.
-typedef _Laying = ({_ResampleKey key, BrushDab dab});
+///
+/// 🚨AN OBJECT, BECAUSE WHICH LAYING IS ON ITS WAY IS ASKED BY IDENTITY
+/// ([FloatResamplePreview._lay]). ↩️It was a record, and a record has no
+/// identity to ask: an AOT build unboxes it, and `identical` of a laying
+/// with itself said no — every turn of a box laid one resample and showed
+/// none, the one on its way never let go of (H108, measured on the
+/// Surface in profile, 2026-11-30; the JIT the tests run in said yes).
+final class _Laying {
+  _Laying(this.key, this.dab);
+
+  final _ResampleKey key;
+  final BrushDab dab;
+}
 
 /// What a cached resample belongs to: the mode, the source stamp, and the
 /// warp's numbers.
@@ -668,7 +680,7 @@ class FloatResamplePreview {
     final dab = _warp()._resample(visible: _askedWithin)!;
     _resampled = (key: key, dab: dab);
     assert(_recordResampledFloat(dab));
-    final laying = (key: key, dab: dab);
+    final laying = _Laying(key, dab);
     unawaited(_lay(laying, _host.selectionAskedAhead()));
     return laying;
   }
