@@ -633,8 +633,10 @@ class StoryboardRangeMoveCallbacks {
   final bool Function(LayerId layerId, int frame) onBegin;
 
   /// [targetLayerId] is the sibling row the pointer has reached — null
-  /// means it never left the row it started on, which is every step of a
-  /// strip drag (a cut has exactly one storyboard row to be on).
+  /// means it never left the row it started on. A strip drag names the row
+  /// at the SEAT of its cut's conte group the hand is over (H75).
+  /// ↩️「which is every step of a strip drag (a cut has exactly one
+  /// storyboard row to be on)」 — true until the conte group's seats (I-73).
   final void Function(int frameDelta, LayerId? targetLayerId) onUpdate;
   final VoidCallback onEnd;
   final VoidCallback onCancel;
