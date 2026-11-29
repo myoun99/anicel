@@ -337,13 +337,17 @@ void main() {
   // only a whole block's length on.
   group('🎯the block the hand holds goes to the block under the hand (H111)',
       () {
-    /// [frames] and frame 0 of a new drawing row, each block two frames
-    /// long.
-    LayerId twoFrameRow(EditorSessionManager s, List<int> frames) {
+    /// [frames] and frame 0 of a new drawing row, each block [length]
+    /// frames long.
+    LayerId longRow(
+      EditorSessionManager s,
+      List<int> frames, {
+      int length = 2,
+    }) {
       final row = drawingRow(s, frames);
       for (final frame in [0, ...frames].reversed) {
         s.selectFrameIndex(frame);
-        s.edgeDrag.setCommaForTimelineCursor(2);
+        s.edgeDrag.setCommaForTimelineCursor(length);
       }
       s.selectFrameIndex(0);
       return row;
@@ -357,10 +361,10 @@ void main() {
       late LayerId base;
       late LayerId mirror;
       final s = sessionOf((s) {
-        base = twoFrameRow(s, [2, 4]);
+        base = longRow(s, [2, 4]);
         mirror = mirrorsOn(s, base, 1).single;
         s.selectLayer(base);
-        plain = twoFrameRow(s, [2]);
+        plain = longRow(s, [2]);
       });
       expect(
         [
@@ -506,6 +510,53 @@ void main() {
       s.rangeMove.endFrameRangeMoveDrag();
 
       expect([for (final at in [0, 2, 4]) redAt(s, mirror, at)], before);
+    });
+
+    test('rows landing on blocks of different reach: the selection stands '
+        'over every block that took a picture', () {
+      late LayerId mirror;
+      late LayerId otherMirror;
+      late LayerId otherBase;
+      late LayerId lower;
+      late LayerId upper;
+      final s = sessionOf((s) {
+        final base = longRow(s, [2, 4]);
+        mirror = mirrorsOn(s, base, 1).single;
+        otherBase = longRow(s, [], length: 6);
+        otherMirror = mirrorsOn(
+          s,
+          otherBase,
+          1,
+          placement: AttachedPlacement.below,
+        ).single;
+        s.selectLayer(otherBase);
+        lower = longRow(s, []);
+        upper = longRow(s, []);
+      });
+      final order = [for (final row in sectionedLayerOrder(s.layers)) row.id];
+      final at = order.indexOf(mirror);
+      expect(
+        order.sublist(at, at + 5),
+        [mirror, otherMirror, otherBase, lower, upper],
+        reason: '⛔전제: each source three rows over a mirror',
+      );
+      expect(shownRow(s, otherMirror).timeline[0]!.length, 6, reason: '전제');
+      final (a, b) = (redAt(s, lower, 0), redAt(s, upper, 0));
+      final (m, n) = (redAt(s, mirror, 2), redAt(s, otherMirror, 0));
+      sweep(s, upper, from: 0, to: 1, over: lower);
+
+      // Two frames on, the hand stands on the mirror's block on 2–3 and
+      // on the other mirror's one block, 0–5.
+      carry(s, lower, grab: 0, frames: 2, onto: mirror);
+      expect(shownMoves(s), isNotEmpty);
+      expect(s.frameRangeSelection.value!.startIndex, 0);
+      expect(s.frameRangeSelection.value!.endIndexExclusive, 6);
+      s.rangeMove.endFrameRangeMoveDrag();
+
+      expect(redAt(s, mirror, 2), a);
+      expect(redAt(s, otherMirror, 0), b);
+      expect(redAt(s, lower, 0), m);
+      expect(redAt(s, upper, 0), n);
     });
 
     test('with no frame named — a caller with no pointer — the span is held '
