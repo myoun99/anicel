@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -83,6 +84,7 @@ Widget floorPillHarness({
   CanvasFloorBand? floorLeftRailBand,
   String? documentName,
   CanvasTransportBand? transport,
+  ValueListenable<double>? sweptWidth,
 }) {
   final frameKeys = BrushCanvasFixture.createFrameKeys();
   final panel = BrushCanvasPanel(
@@ -125,24 +127,67 @@ Widget floorPillHarness({
     ],
     bottomBarHostToken: leadingCount,
   );
+  final placed = onFloor
+      ? CanvasFloorInsets(
+          insets: floorCover,
+          leftRailBand: floorLeftRailBand,
+          leftPill: leftPill,
+          child: panel,
+        )
+      : panel;
   return MaterialApp(
     home: Scaffold(
       body: Center(
-        child: SizedBox(
-          width: width,
-          height: 420,
-          child: onFloor
-              ? CanvasFloorInsets(
-                  insets: floorCover,
-                  leftRailBand: floorLeftRailBand,
-                  leftPill: leftPill,
-                  child: panel,
-                )
-              : panel,
-        ),
+        child: sweptWidth == null
+            ? SizedBox(width: width, height: 420, child: placed)
+            : ValueListenableBuilder<double>(
+                valueListenable: sweptWidth,
+                builder: (_, swept, child) =>
+                    SizedBox(width: swept, height: 420, child: child),
+                child: placed,
+              ),
       ),
     ),
   );
+}
+
+/// The pill swept through [widths] on ONE mount, each width answered by
+/// [look] — the panel stays, only the room it is given changes.
+///
+/// ⚖️Why one mount (보드/인프라 2026-11-30, card
+/// consult-on-refactoring-and-test-trimming-with-anisched-Q4 「추천대로」 —
+/// the suite's two slowest tests, 93 s and 80 s): the pill folds by the
+/// width its LayoutBuilder is handed now and by nothing it remembers
+/// (viewport_bottom_bar_build.dart, `constraints.maxWidth`), and a
+/// `pumpWidget` per width never mounted it afresh either — the same types
+/// updated the same elements. What a width cost was a new coordinator and
+/// frame keys built for it. ⛔The 1px step through the band where clusters
+/// shed stays: that is the sweeps' own decision.
+Future<void> sweepThe(
+  WidgetTester tester,
+  ValueNotifier<double> width,
+  Iterable<double> widths,
+  void Function(double width) look,
+) async {
+  for (final at in widths) {
+    width.value = at;
+    await tester.pumpAndSettle();
+    // The sweep is only as good as the room it really gave: a pill held at
+    // one wide width would pass every look.
+    expect(tester.getSize(find.byType(BrushCanvasPanel)).width, at);
+    look(at);
+  }
+}
+
+/// [from] to [to], [step] apart — the widths a sweep stops at.
+Iterable<double> widthsFrom(
+  double from,
+  double to,
+  double Function(double width) step,
+) sync* {
+  for (var width = from; width <= to; width += step(width)) {
+    yield width;
+  }
 }
 
 void main() {
@@ -1241,16 +1286,19 @@ void main() {
     // 152..172px band with three host controls, 228..248px with six.
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.binding.setSurfaceSize(const Size(1200, 500));
+    final swept = ValueNotifier<double>(60);
+    addTearDown(swept.dispose);
 
-    Future<void> pumpAt(double width, int leadingCount) async {
+    Future<void> mountWith(int leadingCount) async {
       final frameKeys = BrushCanvasFixture.createFrameKeys();
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: Center(
-              child: SizedBox(
-                width: width,
-                height: 420,
+              child: ValueListenableBuilder<double>(
+                valueListenable: swept,
+                builder: (_, width, child) =>
+                    SizedBox(width: width, height: 420, child: child),
                 child: BrushCanvasPanel(
                   coordinator: BrushCanvasFixture.createCoordinator(
                     frameKeys: frameKeys,
@@ -1325,20 +1373,22 @@ void main() {
       // 🚨From under the pill's LAST shape, Fit and the gear (a panel under
       // 103px — the timesheet's rail below a 438px window): there all it
       // can do is get smaller. ↩️From 120 it never looked.
-      for (
-        var width = 60.0;
-        width <= 620.0;
-        width += scale > 1 ? 4 : (width < 340 ? 1 : 8)
-      ) {
-        await pumpAt(width, leadingCount);
-        for (final key in escapees(leadingCount)) {
-          bad.add('${width.toInt()}px: $key');
-        }
-        final exception = tester.takeException();
-        if (exception != null) {
-          bad.add('${width.toInt()}px: $exception');
-        }
-      }
+      swept.value = 60;
+      await mountWith(leadingCount);
+      await sweepThe(
+        tester,
+        swept,
+        widthsFrom(60, 620, (width) => scale > 1 ? 4 : (width < 340 ? 1 : 8)),
+        (width) {
+          for (final key in escapees(leadingCount)) {
+            bad.add('${width.toInt()}px: $key');
+          }
+          final exception = tester.takeException();
+          if (exception != null) {
+            bad.add('${width.toInt()}px: $exception');
+          }
+        },
+      );
       expect(
         bad,
         isEmpty,
@@ -1360,6 +1410,8 @@ void main() {
     // and cannot be seen or pressed.
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.binding.setSurfaceSize(const Size(1200, 600));
+    final swept = ValueNotifier<double>(120);
+    addTearDown(swept.dispose);
 
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     for (final (scale, leadingCount) in const [
@@ -1370,43 +1422,48 @@ void main() {
     ]) {
       tester.platformDispatcher.textScaleFactorTestValue = scale;
       final bad = <String>[];
-      for (
-        var width = 120.0;
-        width <= 900.0;
-        width += scale > 1 ? 4 : (width < 620 ? 1 : 8)
-      ) {
-        await tester.pumpWidget(
-          floorPillHarness(
-            width: width,
-            onFloor: true,
-            leadingCount: leadingCount,
-          ),
-        );
-        await tester.pumpAndSettle();
-        final capsule = find.byKey(const ValueKey<String>('canvas-view-pill'));
-        expect(capsule, findsOneWidget);
-        final box = tester.getRect(capsule);
-        for (final key in <String>[
-          'canvas-viewport-fit',
-          'canvas-viewport-settings',
-          'canvas-viewport-zoom-label',
-          ...floorPillKeys,
-          for (var i = 0; i < leadingCount; i += 1) 'probe-leading-$i',
-        ]) {
-          final finder = find.byKey(ValueKey<String>(key));
-          if (finder.evaluate().isEmpty) {
-            continue; // folded, which is the correct way to not fit
-          }
-          final rect = tester.getRect(finder);
-          if (rect.left < box.left - 0.5 || rect.right > box.right + 0.5) {
-            bad.add('${width.toInt()}px: $key');
-          }
-        }
-        final exception = tester.takeException();
-        if (exception != null) {
-          bad.add('${width.toInt()}px: $exception');
-        }
-      }
+      swept.value = 120;
+      await tester.pumpWidget(
+        floorPillHarness(
+          width: 120,
+          onFloor: true,
+          leadingCount: leadingCount,
+          sweptWidth: swept,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await sweepThe(
+        tester,
+        swept,
+        widthsFrom(120, 900, (width) => scale > 1 ? 4 : (width < 620 ? 1 : 8)),
+        (width) {
+            final capsule = find.byKey(
+              const ValueKey<String>('canvas-view-pill'),
+            );
+            expect(capsule, findsOneWidget);
+            final box = tester.getRect(capsule);
+            for (final key in <String>[
+              'canvas-viewport-fit',
+              'canvas-viewport-settings',
+              'canvas-viewport-zoom-label',
+              ...floorPillKeys,
+              for (var i = 0; i < leadingCount; i += 1) 'probe-leading-$i',
+            ]) {
+              final finder = find.byKey(ValueKey<String>(key));
+              if (finder.evaluate().isEmpty) {
+                continue; // folded, which is the correct way to not fit
+              }
+              final rect = tester.getRect(finder);
+              if (rect.left < box.left - 0.5 || rect.right > box.right + 0.5) {
+                bad.add('${width.toInt()}px: $key');
+              }
+            }
+            final exception = tester.takeException();
+            if (exception != null) {
+              bad.add('${width.toInt()}px: $exception');
+            }
+        },
+      );
       expect(
         bad,
         isEmpty,
