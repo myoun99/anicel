@@ -5,6 +5,7 @@ import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/brush_history_policy.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/conte_group.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame.dart';
@@ -12,6 +13,7 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/pill_subject.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/property_track.dart';
@@ -21,11 +23,14 @@ import 'package:anicel/src/models/timeline_frame_range.dart';
 import 'package:anicel/src/models/timeline_repeat.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track.dart';
+import 'package:anicel/src/models/track_conte_row.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/transform_track.dart';
+import 'package:anicel/src/models/working_panel.dart';
 import 'package:anicel/src/services/brush_frame_edit_session_store.dart';
 import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 
 import '../../helpers/a_cel_of_one_tile.dart';
 
@@ -803,6 +808,63 @@ void main() {
       s.cells.deleteCellAtCurrentFrame();
 
       expect(shown(s, c1), [10, 0, 0]);
+    });
+
+    // The conte panel's own rail: the row of the SEAT that row rides at,
+    // stood on at the cut's frame [ownFrame] — cut 3 starts at 24.
+    void standOnTheRail(EditorSessionManager s, LayerId row, int ownFrame) =>
+        s.standOnRow(
+          LayerRowAddress(
+            trackConteRowId(
+              const TrackId('track'),
+              seat: conteSeatOf(s.requireActiveCut, row)!,
+            ),
+          ),
+          panel: WorkingPanel.storyboard,
+          globalFrameIndex: 24 + ownFrame,
+        );
+
+    test('🎯the conte PANEL\'s Delete, stood on a row riding the conte, '
+        'empties the picture its block shows — the timeline\'s delete on '
+        'that cell (H75)', () {
+      final s = rig();
+      s.selectCut(const CutId('cut-3'));
+      standUpTheCanvas(s);
+      paint(s, c1, 0, 10);
+      paint(s, c1, 1, 20);
+      final blocks = s.requireActiveCut.layers.first.timeline;
+      standOnTheRail(s, c1, 2);
+      expect(s.activeLayerId, c1, reason: '⛔전제');
+      expect(s.workingPanel, WorkingPanel.storyboard, reason: '⛔전제');
+
+      final panel = StoryboardToolbarPanelContext(s);
+      expect(panel.deleteSubject, PillSubject.cells);
+      panel.deleteSelectionSubject();
+
+      expect(shown(s, c1), [10, 0, 0]);
+      expect(
+        s.requireActiveCut.layers.first.timeline,
+        blocks,
+        reason: 'the conte keeps every block — a picture went, no block',
+      );
+    });
+
+    test('⛔it is dark over a block that shows no picture, and the press '
+        'takes nothing', () {
+      final s = rig();
+      s.selectCut(const CutId('cut-3'));
+      standUpTheCanvas(s);
+      paint(s, c1, 0, 10);
+      standOnTheRail(s, c1, 4);
+      expect(s.activeLayerId, c1, reason: '⛔전제');
+      final steps = s.historyManager.undoCount;
+
+      final panel = StoryboardToolbarPanelContext(s);
+      expect(panel.deleteSubject, PillSubject.nothing);
+      panel.deleteSelectionSubject();
+
+      expect(shown(s, c1), [10, 0, 0]);
+      expect(s.historyManager.undoCount, steps);
     });
 
     test('the pictures of many cels, on many rows, go in one undo step', () {

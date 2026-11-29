@@ -1479,6 +1479,21 @@ class StoryboardToolbarPanelContext
     if (_bandClaimsThePress) {
       return PillSubject.nothing;
     }
+    // 🗣️H75 (유저 2026-11-27): 「그림교체라던가 잘라내기나 … 싱크나 프리나
+    // 그런데서 하는것들 … 다 콘티 레이어에서도 사용가능하게」. A projection
+    // row stood on is the timeline's cell (I-73, [_projectedCell]), so its
+    // delete is the cell's, as its clipboard is: the block under the
+    // playhead — and on a row riding the conte whose blocks are the conte's,
+    // the PICTURE of that block (H101-Q1).
+    // ↩️This rail's cursor answered there too. It names a block of the
+    // row's OWN ([StoryboardCursor.storyboardCursorBlockOrNull]), and a
+    // synced row has none — the button sat dark over a picture the
+    // timeline's delete takes.
+    if (_projectedCell != null) {
+      return session.cells.canDeleteCellAtCurrentFrame
+          ? PillSubject.cells
+          : PillSubject.nothing;
+    }
     return session.storyboardCursor.canDeleteBlockAtStoryboardCursor
         ? PillSubject.cells
         : PillSubject.nothing;
@@ -1496,6 +1511,10 @@ class StoryboardToolbarPanelContext
       return;
     }
     if (_bandClaimsThePress) {
+      return;
+    }
+    if (_projectedCell != null) {
+      session.cells.deleteCellAtCurrentFrame();
       return;
     }
     session.storyboardCursor.deleteBlockAtStoryboardCursor();
