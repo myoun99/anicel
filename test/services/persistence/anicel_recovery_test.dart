@@ -16,6 +16,7 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/persistence/anicel_file_service.dart';
 import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart';
+import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
 import '../../helpers/temp_dir.dart';
 
 /// R24-D1 torn-tail recovery — rebuilt 2026-09-23, when the append stopped
@@ -66,6 +67,13 @@ void main() {
 
   /// A saved file with two cels + one incremental append (k2 edited),
   /// returning the path and the healthy layout for reference.
+  ///
+  /// ⚠️The file as a save that edited k2 leaves it AFTER ITS APPEND AND
+  /// BEFORE IT PACKS ITS TAIL (H110) — the stretch in which every crash
+  /// these tests tear it at can happen; once packed, the file holds one
+  /// directory and nothing before it to fall back on. The append is the
+  /// bytes that very save writes, taken from the same save run whole on a
+  /// copy.
   Future<(String, AnicelZipLayout, BrushFrameStore)> buildAppendedFile({
     String name = 'torn.anicel',
   }) async {
@@ -80,11 +88,35 @@ void main() {
       brushFrameStore: store,
       filePath: path,
     );
+    final whole = '${directory.path}/whole-$name';
+    File(path).copySync(whole);
     store.storeBakedSurface(key('f2'), inked(9));
     await service.save(
       project: project,
       brushFrameStore: store,
-      filePath: path,
+      filePath: whole,
+    );
+    final written = parseAnicelZipLayoutFile(whole);
+    Uint8List bytesOf(String entryName) {
+      final entry = written.entryNamed(entryName)!;
+      final raf = File(whole).openSync();
+      try {
+        raf.setPositionSync(entry.dataOffset);
+        return raf.readSync(entry.length);
+      } finally {
+        raf.closeSync();
+      }
+    }
+
+    final edited = anicelCelEntryName(key('f2'));
+    appendAnicelEntries(
+      path: path,
+      newEntries: {
+        edited: bytesOf(edited),
+        anicelProjectEntryNameCompressed: bytesOf(
+          anicelProjectEntryNameCompressed,
+        ),
+      },
     );
     return (path, parseAnicelZipLayoutFile(path), store);
   }

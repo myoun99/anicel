@@ -1108,15 +1108,23 @@ AnicelZipLayout appendAnicelEntries({
 /// save found them). Moving it would hand
 /// that reader whatever the next round wrote there. Its hole waits for the
 /// first save after the reader lets go — deferred, not given up.
+///
+/// 🚨Every span that starts in front of [from] stays where it is as well:
+/// only what lies at or behind it is pushed down, into the dead bytes
+/// behind the last span that stays. The whole file is [from] zero — the
+/// save whose garbage passed the ratio. Every other save packs only what
+/// it wrote itself (`AnicelFileService._saveIncremental`, H110).
 ({List<AnicelCompactionMove> moves, int end}) planAnicelPushDown(
   List<AnicelLiveSpan> live, {
   Set<int> staying = const {},
+  int from = 0,
 }) {
   final sorted = [...live]..sort((a, b) => a.offset.compareTo(b.offset));
   final moves = <AnicelCompactionMove>[];
   var cursor = 0;
   for (final span in sorted) {
-    if (!staying.contains(span.offset) &&
+    if (span.offset >= from &&
+        !staying.contains(span.offset) &&
         span.offset > cursor &&
         cursor + span.size <= span.offset) {
       moves.add((from: span.offset, to: cursor, size: span.size));
@@ -1175,26 +1183,39 @@ List<List<AnicelCompactionMove>> anicelCompactionRounds(
 /// The crash contract keeps the file safe from the save; [readers] keeps
 /// the session safe from it ([AnicelReaders]).
 ///
-/// [onProgress] hears the fraction of the moving bytes copied so far.
+/// Only the entries at or behind [from] move ([planAnicelPushDown]'s
+/// `from`): zero packs the whole file.
+///
+/// [onProgress] hears the fraction of the moving bytes copied so far,
+/// before each copy — from zero, and short of the end.
 Future<AnicelZipLayout> compactAnicelInPlace({
   required String path,
   required AnicelZipLayout layout,
   required AnicelReaders readers,
+  int from = 0,
   void Function(double fraction)? onProgress,
 }) async {
-  final plan = _pushDownOf(layout, holding: readers.holding);
+  final plan = _pushDownOf(layout, holding: readers.holding, from: from);
   final total = plan.moves.fold<int>(0, (sum, move) => sum + move.size);
   var copied = 0;
   var entries = layout.entries;
   var committedDirectory = layout.centralDirectoryOffset;
+  // The records of the directory last committed. The cut writes the same
+  // records lower down — no entry moves after the last round — so they are
+  // built once: every save gets here (H110), and at 1500 cuts they are
+  // 56 MB (🔬packing a save's tail, 231,662 entries on the Surface: 0.47–
+  // 0.60 s built twice, 0.36–0.42 s built once — one run each).
+  Uint8List? central;
   final raf = File(path).openSync(mode: FileMode.append);
   try {
     final buffer = Uint8List(_streamChunkBytes);
     for (final round in anicelCompactionRounds(plan.moves)) {
       for (final move in round) {
+        // Told before each copy, as a streamed entry tells each read: what
+        // is done never reaches the end here — the caller's step does, once.
+        onProgress?.call(copied / total);
         _copyDown(raf, move, buffer);
         copied += move.size;
-        onProgress?.call(copied / total);
       }
       _durable(raf);
       final movedTo = {for (final move in round) move.from: move.to};
@@ -1206,19 +1227,33 @@ Future<AnicelZipLayout> compactAnicelInPlace({
           else
             entry,
       ];
-      committedDirectory = _commitDirectoryAtTheEnd(raf, entries);
+      central = _centralDirectoryBytes(entries);
+      committedDirectory = _commitDirectoryAtTheEnd(
+        raf,
+        central,
+        entryCount: entries.length,
+      );
       await readers.move(moved);
     }
 
     // The cut: the directory comes down to where the live bytes end, and
-    // everything behind it goes.
-    final directory = _directoryBytes(entries, centralOffset: plan.end);
+    // everything behind it goes. Built only when it comes down.
     if (plan.end < committedDirectory) {
+      final records = central ?? _centralDirectoryBytes(entries);
+      final directory = _closedAt(
+        records,
+        entryCount: entries.length,
+        centralOffset: plan.end,
+      );
       if (plan.end + directory.length > committedDirectory) {
         // Its new home reaches into the committed directory itself — commit
         // once more at the end first, so the one written over is no longer
         // the newest.
-        committedDirectory = _commitDirectoryAtTheEnd(raf, entries);
+        committedDirectory = _commitDirectoryAtTheEnd(
+          raf,
+          records,
+          entryCount: entries.length,
+        );
       }
       raf.setPositionSync(plan.end);
       _write(raf, directory);
@@ -1237,10 +1272,12 @@ Future<AnicelZipLayout> compactAnicelInPlace({
 }
 
 /// The push-down of [layout]'s entries, each span its local header and
-/// data — the entries in [holding] where they are.
+/// data — the entries in [holding], and those in front of [from], where
+/// they are.
 ({List<AnicelCompactionMove> moves, int end}) _pushDownOf(
   AnicelZipLayout layout, {
   required Set<String> holding,
+  required int from,
 }) => planAnicelPushDown(
   [
     for (final entry in layout.entries)
@@ -1253,6 +1290,7 @@ Future<AnicelZipLayout> compactAnicelInPlace({
     for (final entry in layout.entries)
       if (holding.contains(entry.name)) entry.localHeaderOffset,
   },
+  from: from,
 );
 
 /// [entry] as it reads once its span has moved to [to]; the move is noted
@@ -1303,15 +1341,17 @@ void _copyDown(
   }
 }
 
-/// A round's commit: a directory over [entries] written at the end of the
-/// file and made durable. Answers where it starts.
+/// A round's commit: a directory of [central] — the records of
+/// [entryCount] entries — written at the end of the file and made durable.
+/// Answers where it starts.
 int _commitDirectoryAtTheEnd(
   RandomAccessFile raf,
-  List<AnicelZipEntry> entries,
-) {
+  Uint8List central, {
+  required int entryCount,
+}) {
   final at = raf.lengthSync();
   raf.setPositionSync(at);
-  _write(raf, _directoryBytes(entries, centralOffset: at));
+  _write(raf, _closedAt(central, entryCount: entryCount, centralOffset: at));
   _durable(raf);
   return at;
 }
@@ -1327,19 +1367,30 @@ void _durable(RandomAccessFile raf) => raf.flushSync();
 Uint8List _directoryBytes(
   List<AnicelZipEntry> entries, {
   required int centralOffset,
-}) {
-  final central = _centralDirectoryBytes(entries);
-  return (BytesBuilder(copy: false)
-        ..add(central)
-        ..add(
-          _eocdBytes(
-            entryCount: entries.length,
-            centralLength: central.length,
-            centralOffset: centralOffset,
-          ),
-        ))
-      .takeBytes();
-}
+}) => _closedAt(
+  _centralDirectoryBytes(entries),
+  entryCount: entries.length,
+  centralOffset: centralOffset,
+);
+
+/// [central] — the records of [entryCount] entries, which read the same
+/// wherever the directory starts — and the records that close it, as it
+/// reads starting at [centralOffset].
+Uint8List _closedAt(
+  Uint8List central, {
+  required int entryCount,
+  required int centralOffset,
+}) =>
+    (BytesBuilder(copy: false)
+          ..add(central)
+          ..add(
+            _eocdBytes(
+              entryCount: entryCount,
+              centralLength: central.length,
+              centralOffset: centralOffset,
+            ),
+          ))
+        .takeBytes();
 
 /// 🧪Hears every change a save makes to the project file, in the order it
 /// makes them.
