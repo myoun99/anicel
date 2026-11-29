@@ -276,7 +276,7 @@ void main() {
             id: const LayerId('book'),
             name: 'BOOK',
             kind: LayerKind.image,
-            mark: const LayerMark(process: LayerProcess.layout),
+            mark: const LayerMark(process: LayerProcess.art),
             frames: const [],
           ),
           Layer(id: const LayerId('b'), name: 'B', frames: const []),

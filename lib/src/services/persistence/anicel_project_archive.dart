@@ -66,6 +66,19 @@ String projectDisplayName(String path) {
       : file;
 }
 
+/// v39 (2026-11-30, H103 — 유저: 「미술 색라벨 부활」): a colour label has
+/// 美術 again — `LayerProcess.art`, written `"process": "art"`, and a 用紙
+/// label may be the paper of it (`"paperOf": "art"`). A v38 build knows no
+/// such word: the label opens there as no label at all, its revise gone
+/// with it, and the next save makes that the truth — and nothing said. The
+/// bump turns that into a refusal ([decodeAnicelProjectDocument]).
+///
+/// ⚠️No older shape was read for it, and it did not move the floor
+/// ([anicelOldestReadFormatVersion]): 유저 H103-Q7 「라벨은 그대로 둔다」 —
+/// a row that v35 carried from 美術 to LO stays LO, and a document that
+/// labels nothing 美術 is one at THIS version too, so a v38 file is such a
+/// document. Carrying one over rewrites its number and nothing else.
+///
 /// v38 (2026-11-16, I-175 — 유저: 「레이어의 어태치 접기/펼치기버튼을
 /// 위아래로 나눠서 위 펼치기 아래 펼치기 이렇게 두개 두고싶음」): a base
 /// folds each side of its attach group on its own — `foldedAttaches`, the
@@ -595,7 +608,7 @@ String projectDisplayName(String path) {
 /// is DELETED (R20-E3) and the v2 raw-cel reader retired with the format
 /// bump: no production file of either version exists (user-confirmed);
 /// legacy entries are simply ignored.
-const int anicelFormatVersion = 38;
+const int anicelFormatVersion = 39;
 
 /// The oldest format this build reads. A file below it is turned away at
 /// the door, by its number ([decodeAnicelProjectDocument]).

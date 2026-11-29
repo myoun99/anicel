@@ -532,34 +532,51 @@ void main() {
     );
   });
 
-  test('an image row stays out of the CELL field even with its sheet '
-      'toggle ON — layerTakesSheetCelColumn is the ONE gate (D24)', () {
+  test('🗣️H103: a book of one picture stays out of the CELL field with its '
+      'sheet toggle ON, image row or animation row — one of more is written '
+      'there, and an image row under another label is a cel '
+      '(layerTakesSheetCelColumn is the ONE gate, D24)', () {
+    // 유저 2026-11-30: 「이미지레이어 … 애니메이션레이어이랑 동일 규칙 적용.
+    // 즉 셀로서 등장. 거기서 색라벨이 미술쪽이면 북으로서 등장」 · Q4 「북이긴
+    // 한데, 타임시트 자체는 셀쪽에 적힘」.
+    const art = LayerMark(process: LayerProcess.art);
+    Layer row(
+      String name, {
+      LayerKind kind = LayerKind.animation,
+      LayerMark mark = LayerMark.none,
+      int pictures = 1,
+    }) => Layer(
+      id: LayerId(name),
+      name: name,
+      kind: kind,
+      mark: mark,
+      frames: [
+        for (var i = 0; i < pictures; i += 1)
+          Frame(id: FrameId('$name-$i'), duration: 1, strokes: const []),
+      ],
+      timeline: {
+        for (var i = 0; i < pictures; i += 1)
+          i: TimelineExposure.drawing(FrameId('$name-$i'), length: 1),
+      },
+    );
     final cut = _cut();
-    final withImage = Cut(
+    final withPictures = Cut(
       id: cut.id,
       name: cut.name,
       duration: cut.duration,
       canvasSize: cut.canvasSize,
       layers: [
         ...cut.layers,
-        Layer(
-          id: const LayerId('bg'),
-          name: 'BG',
-          kind: LayerKind.image,
-          onTimesheet: true,
-          frames: [
-            Frame(id: const FrameId('bg-cel'), duration: 1, strokes: const []),
-          ],
-          timeline: const {
-            0: TimelineExposure.drawing(FrameId('bg-cel'), length: 1),
-          },
-        ),
+        row('BG', kind: LayerKind.image, mark: art),
+        row('HOLD', mark: art),
+        row('BOOK', mark: art, pictures: 2),
+        row('STILL', kind: LayerKind.image),
       ],
     );
 
     final content = buildXdtsContent(
       half: XdtsSheetHalf.genga,
-      cut: withImage,
+      cut: withPictures,
       cutLabel: '3',
       unnamedMark: InbetweenMark.two,
     );
@@ -571,11 +588,7 @@ void main() {
     final cellHeader = (timeTable['timeTableHeaders'] as List<dynamic>)
         .cast<Map<String, dynamic>>()
         .firstWhere((header) => header['fieldId'] == 0);
-    expect(
-      cellHeader['names'],
-      ['A'],
-      reason: 'a picture row is never a cel, whatever its toggle says',
-    );
+    expect(cellHeader['names'], ['A', 'BOOK', 'STILL']);
   });
 
   test('🚨an ATTACH row takes no CELL column either — it has no sheet '

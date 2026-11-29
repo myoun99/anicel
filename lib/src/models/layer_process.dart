@@ -32,14 +32,14 @@ sealed class LabelStep {
   String get abbreviation;
 }
 
-/// 공정 — 대분류(용지·콘티)와 셀 안의 작업 단계를 한 벌로 둡니다.
+/// 공정 — 대분류(용지·콘티·미술)와 셀 안의 작업 단계를 한 벌로 둡니다.
 ///
-/// 🗣️美術 은 없습니다(F-578, 유저 2026-11-10: 「색라벨의 미술이란 공정
-/// 없앨까 생각중. 어차피 이 미술(원도) 그림은, 레이아웃작업자가 그리고, 그걸
-/// 레이아웃연출/레이아웃작감등이 수정하는거라 공정을 나눌 필요가 없음」) —
-/// BG · BOOK 은 LO 로 태어나고 종류 아이콘으로 구분합니다(F-578-Q1).
-/// ↩️미술은 BG 와 BOOK 을 나누지 않는 한 항목이었습니다(유저 08-27: 「BG랑
-/// BOOK이랑 나누지말라고. 美術라는. 미술이라는 항목으로 합치고」).
+/// 🗣️美術 이 돌아왔습니다(H103, 유저 2026-11-30: 「미술 색라벨 부활 … 색라벨
+/// 첫번째 미술 아가리가 아니라 미술LO가 되도록. 실제 보이는 글자도 미술LO라고
+/// 써지도록」). 미술은 BG 와 BOOK 을 나누지 않는 한 항목입니다(유저 08-27:
+/// 「BG랑 BOOK이랑 나누지말라고. 美術라는. 미술이라는 항목으로 합치고」).
+/// ↩️F-578(유저 2026-11-10: 「색라벨의 미술이란 공정 없앨까 생각중 … 공정을
+/// 나눌 필요가 없음」)이 지웠고, 그동안 BG · BOOK 은 LO 로 태어났습니다.
 enum LayerProcess implements LabelStep {
   /// 用紙 — 그림이 아니라 종이. ⚠️TVPaint 스샷에는 「TAP」으로 되어 있지만
   /// 유저 정정(2026-08-27): 「그게아니라 **용지**로 하자. 이름. 用紙」.
@@ -47,6 +47,10 @@ enum LayerProcess implements LabelStep {
   /// ([LabelStep]).
   paper('paper', 'Paper', 'PAP'),
   conte('conte', 'Storyboard', 'SB'),
+
+  /// 美術 — BG 와 BOOK. Its 소재 is written 「미술LO」 (`LayerMark.shownStep`),
+  /// and it offers what LO offers ([revisesFor]).
+  art('art', 'Art', 'ART'),
   layout('layout', 'Layout', 'LO'),
   roughKey('rough-key', 'Rough Key', 'RK'),
   key('key', 'Key', 'KEY'),
@@ -143,6 +147,11 @@ List<LayerRevise> revisesFor(LayerProcess process) => switch (process) {
   // 콘티는 감독이 고칩니다 — 유저: 「콘티는 총 공정은 콘티, 콘티 감독수정,
   // 콘티 총감독 수정 아마 3가지임」.
   LayerProcess.conte => const [LayerRevise.director, LayerRevise.chiefDirector],
+  // 미술은 LO 의 것 그대로 — LO 의 목록을 참조하므로 LO 가 바뀌면 같이
+  // 바뀝니다(🗣️H103-Q1, 유저 2026-11-30: 「LO공정에 있는 모든것. 소재만 LO로
+  // 바뀌는것임. 미술은 LO라는 큰 공정 다음은 미술작업자가 따로 작업하는것이라
+  // 그럼」).
+  LayerProcess.art => revisesFor(LayerProcess.layout),
   // 동화와 시아게는 여섯에 더해 자기 검사를 하나씩 답니다.
   LayerProcess.inbetween => const [..._drawingRevises, LayerRevise.inbetweenCheck],
   LayerProcess.finish => const [..._drawingRevises, LayerRevise.cellCheck],

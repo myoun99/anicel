@@ -1339,11 +1339,13 @@ List<PanelFlyoutEntry> layerMarkFlyoutEntries({
       // 소재(上がり) first — 그 공정의 작업본이다. 이것이 「수정 없음」 자리를
       // 대신한다. 용지는 소재 대신 용지-LO 가 그 자리에 선다([labelsOf]).
       // ↩️용지는 하위 없이 고르는 항목 하나였다(F-578 까지).
+      // 미술의 소재는 「소재」가 아니라 LO 로 적힌다([LayerMark.shownStep] —
+      // H103, 유저 2026-11-30: 「실제 보이는 글자도 미술LO라고 써지도록」).
       submenuBuilder: () => [
         for (final option in labelsOf(process))
           PanelFlyoutItem(
             keyValue: 'layer-mark-option-${option.keySlug}',
-            label: switch (option.step) {
+            label: switch (option.shownStep) {
               null => AppText.strings.tlLayerMarkSource,
               final step => layerStepLabel(step),
             },
@@ -1909,9 +1911,15 @@ String layerStepAbbrev(LabelStep step) =>
 ///
 /// ⚠️It lives beside the accessors rather than on [LayerMark] for the same
 /// reason they do: the model cannot see the string tables.
+///
+/// The second word is the step as it is WRITTEN ([LayerMark.shownStep]):
+/// 미술's 소재 reads 「미술 · LO」.
 ({String process, String step}) layerMarkChipText(LayerMark mark) => (
   process: mark.process == null ? '' : layerStepAbbrev(mark.process!),
-  step: mark.step == null ? '' : layerStepAbbrev(mark.step!),
+  step: switch (mark.shownStep) {
+    null => '',
+    final step => layerStepAbbrev(step),
+  },
 );
 
 /// The unabbreviated reading — tooltips and the flyout.

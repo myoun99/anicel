@@ -882,7 +882,9 @@ CutFolderParseResult parseCutFolder({
 /// stage is the stage a new animation row is born in
 /// ([CutFolderParseResult.markOf]). 🗣️H96-Q2:
 /// 「LO 소재」 — a background or a BOOK is the layout artist's picture, as
-/// the cut folder's import laid it ([LayerMark.bornOfKind]).
+/// the cut folder's import laid it ([LayerMark.bornOfKind]) — which is
+/// written 미술LO since 美術 came back to the labels (H103, 유저 2026-11-30,
+/// Q2: 「미술LO 로 시작」).
 LayerMark labelOfPickedPicture(
   String fileName, {
   required String? folderName,

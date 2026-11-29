@@ -120,11 +120,12 @@ void main() {
     process: LayerProcess.key,
     revise: LayerRevise.animationDirector,
   );
-  // 🗣️H96-Q2: a background is LO 소재.
-  const layoutPicture = LayerMark(process: LayerProcess.layout);
+  // 🗣️H96-Q2: a background is LO 소재 — written 미술LO, the label a new
+  // image row is born with (H103).
+  const layoutPicture = LayerMark(process: LayerProcess.art);
 
   testWidgets('each row starts where its name puts it — the folder\'s 원화, '
-      'its s 작감, a background LO 소재 — and its row lands so', (
+      'its s 작감, a background 미술LO — and its row lands so', (
     tester,
   ) async {
     final files = await aKeyFolder(tester);

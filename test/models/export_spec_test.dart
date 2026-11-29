@@ -74,7 +74,7 @@ void main() {
       // 유저 2026-10-06: 「기본값은 셀/미술/시트 체크 나머진 해제」.
       expect(spec.kinds, {
         ExportCelKind.cel,
-        ExportCelKind.image,
+        ExportCelKind.art,
         ExportCelKind.timesheet,
       });
       expect(spec.label, const LayerMark(process: LayerProcess.key));
@@ -272,19 +272,19 @@ void main() {
     test('a kind is turned on or off one at a time, and a kind the JSON '
         'names that nobody knows is dropped', () {
       const spec = CelsExportSpec();
-      expect(spec.withKind(ExportCelKind.image, false).kinds, {
+      expect(spec.withKind(ExportCelKind.art, false).kinds, {
         ExportCelKind.cel,
         ExportCelKind.timesheet,
       });
       expect(spec.withKind(ExportCelKind.direction, true).kinds, {
         ExportCelKind.cel,
-        ExportCelKind.image,
+        ExportCelKind.art,
         ExportCelKind.timesheet,
         ExportCelKind.direction,
       });
       expect(spec.withKind(ExportCelKind.timesheet, false).kinds, {
         ExportCelKind.cel,
-        ExportCelKind.image,
+        ExportCelKind.art,
       });
       expect(spec.withKind(ExportCelKind.cel, true), spec);
       expect(
@@ -315,7 +315,7 @@ void main() {
         {
           ExportCelKind.cel: '',
           ExportCelKind.conte: '',
-          ExportCelKind.image: '_',
+          ExportCelKind.art: '_',
           ExportCelKind.direction: '_',
           ExportCelKind.timesheet: '_',
           ExportCelKind.envelope: '_',
@@ -324,16 +324,16 @@ void main() {
       );
       final typed = naming
           .withPrefix(ExportCelKind.cel, 'k')
-          .withPrefix(ExportCelKind.image, '');
+          .withPrefix(ExportCelKind.art, '');
       expect(typed.prefixOf(ExportCelKind.cel), 'k');
-      expect(typed.prefixOf(ExportCelKind.image), '');
+      expect(typed.prefixOf(ExportCelKind.art), '');
       expect(typed.prefixOf(ExportCelKind.direction), '_');
       expect(typed, isNot(naming));
       expect(ExportCelNaming.fromJson(typed.toJson()), typed);
       expect(
         typed
             .withPrefix(ExportCelKind.cel, '')
-            .withPrefix(ExportCelKind.image, '_'),
+            .withPrefix(ExportCelKind.art, '_'),
         naming,
         reason: 'typing a kind\'s own prefix back is the default again',
       );

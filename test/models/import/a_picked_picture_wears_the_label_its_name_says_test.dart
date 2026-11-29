@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/import/cut_folder_parse.dart';
+import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
 
@@ -60,13 +61,17 @@ void main() {
     );
   });
 
-  // 🗣️H96-Q2 (유저 2026-11-26): 「LO 소재」.
-  test('a background or a BOOK — no cel — comes in LO 소재, whatever its '
-      'folder\'s stage, and in a folder of none', () {
-    const layout = LayerMark(process: LayerProcess.layout);
-    expect(labelOf('_BG.png', 'csm_13_085_gen'), layout);
-    expect(labelOf('_BOOK2.png', 'csm_13_085_gen'), layout);
-    expect(labelOf('_BG.png', 'Downloads'), layout);
+  // 🗣️H96-Q2 (유저 2026-11-26): 「LO 소재」 — the label a new picture row
+  // is born with, which is 미술LO since H103 (유저 2026-11-30, Q2: 「미술LO
+  // 로 시작」).
+  test('a background or a BOOK — no cel — comes in 미술LO, as a new image '
+      'row is born, whatever its folder\'s stage, and in a folder of none',
+      () {
+    const born = LayerMark(process: LayerProcess.art);
+    expect(LayerMark.bornOfKind(LayerKind.image), born);
+    expect(labelOf('_BG.png', 'csm_13_085_gen'), born);
+    expect(labelOf('_BOOK2.png', 'csm_13_085_gen'), born);
+    expect(labelOf('_BG.png', 'Downloads'), born);
   });
 
   test('a name the rules read nothing in comes in with no label', () {

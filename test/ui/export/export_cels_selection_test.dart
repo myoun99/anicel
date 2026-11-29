@@ -21,7 +21,7 @@ import 'package:anicel/src/ui/export/export_cels_selection.dart';
 void main() {
   const withDirection = {
     ExportCelKind.cel,
-    ExportCelKind.image,
+    ExportCelKind.art,
     ExportCelKind.direction,
   };
   const key = LayerMark(process: LayerProcess.key);
@@ -30,6 +30,11 @@ void main() {
     revise: LayerRevise.animationDirector,
   );
   const layout = LayerMark(process: LayerProcess.layout);
+  const art = LayerMark(process: LayerProcess.art);
+  const artAd = LayerMark(
+    process: LayerProcess.art,
+    revise: LayerRevise.animationDirector,
+  );
   const paper = LayerMark.paper(LayerProcess.key);
 
   Layer layer(
@@ -248,15 +253,20 @@ void main() {
   group('the kinds come first', () {
     const conte = LayerMark(process: LayerProcess.conte);
 
-    test('which kind a row is: a direction row, the conte row, an image '
-        'row (F-578), and every other drawing row a cel — an attach row of '
+    test('🗣️H103: which kind a row is: a direction row, the conte row, a '
+        'picture row labelled 美術 — whatever its layer kind — and every '
+        'other drawing row a cel, an image row among them; an attach row of '
         'its BASE\'s kind, and the rows that export nothing of none', () {
+      // 유저 2026-11-30: 「셀출력도 이거 그대로 규칙적용」 · Q3 「애니메이션과
+      // 똑같이 — 셀」 · Q4 「셀출력에서도 미술을 눌러야 나오는것」.
+      // ↩️F-578: an image row was its own kind by its LAYER kind.
       final layers = [
         layer('a'),
         layer('still', kind: LayerKind.image),
-        layer('bg', kind: LayerKind.image),
+        layer('bg', kind: LayerKind.image, mark: art),
+        layer('book', mark: artAd),
         layer('bgc', attachedTo: 'bg', mark: keyAd),
-        layer('ac', attachedTo: 'a', mark: layout),
+        layer('ac', attachedTo: 'a', mark: art),
         layer('s', kind: LayerKind.storyboard, mark: conte),
         layer('inst', kind: LayerKind.instruction),
         layer('p', mark: paper),
@@ -271,9 +281,10 @@ void main() {
         },
         {
           'a': ExportCelKind.cel,
-          'still': ExportCelKind.image,
-          'bg': ExportCelKind.image,
-          'bgc': ExportCelKind.image,
+          'still': ExportCelKind.cel,
+          'bg': ExportCelKind.art,
+          'book': ExportCelKind.art,
+          'bgc': ExportCelKind.art,
           'ac': ExportCelKind.cel,
           's': ExportCelKind.conte,
           'inst': ExportCelKind.direction,
@@ -285,54 +296,138 @@ void main() {
       );
     });
 
-    test('🗣️F-578 이미지: an image row wears the label as a cel does, and '
-        'what rides it is of its kind — and none goes out while the kind is '
-        'off', () {
-      // 유저 2026-11-10: 「해당 공정에서 발생한걸 내보낸다」 — the LO filter
-      // takes LO's BG/BOOK. ↩️F-289: 美術 rows went out whatever the label.
+    test('🗣️H103-Q6 미술: the filter picks the 美術 label it is about, as it '
+        'picks its paper — 미술LO for LO and ラフ原, the 美術 of its correction '
+        'whatever its stage, and none from 原画 on', () {
+      // 유저 2026-11-30: 「용지와 같은 법」 · 「lo이후단계. 즉 원화에서는
+      // 할일없음. 근데 lo말고 러프원인 곳도 있으니까 러프원이랑 lo랑 동일하게
+      // 보이도록 하자. 미술LO이고 필터러프원일때 … 미술LO인게 뜨도록」.
+      // ↩️F-578: an image row passed by its own LO label.
       final layers = [
         layer('a'),
         layer('ad', mark: keyAd),
-        layer('bg', kind: LayerKind.image, mark: layout),
+        layer('lo', mark: layout),
+        layer('bg', kind: LayerKind.image, mark: art),
         layer('bgc', attachedTo: 'bg', mark: keyAd),
-        layer('book', kind: LayerKind.image, mark: keyAd),
+        layer('bgad', kind: LayerKind.image, mark: artAd),
+        layer('book', mark: art),
       ];
-      expect(cels(layers), ['a']);
-      expect(cels(layers, spec: const CelsExportSpec(label: layout)), ['bg']);
+      List<String> picked(LayerMark label) =>
+          cels(layers, spec: CelsExportSpec(label: label));
+
+      expect(picked(key), ['a'], reason: '원화에서는 할일없음');
+      expect(picked(layout), ['lo', 'bg', 'book']);
       expect(
-        cels(layers, spec: const CelsExportSpec(label: keyAd)),
-        ['ad', 'bgc', 'book'],
-        reason: 'an attach row by its OWN mark, whatever its base wears',
+        picked(const LayerMark(process: LayerProcess.roughKey)),
+        ['bg', 'book'],
+        reason: '러프원이랑 lo랑 동일하게',
+      );
+      expect(
+        picked(
+          const LayerMark(
+            process: LayerProcess.layout,
+            revise: LayerRevise.animationDirector,
+          ),
+        ),
+        ['bgad'],
+      );
+      expect(
+        picked(keyAd),
+        ['ad', 'bgc', 'bgad'],
+        reason: 'the correction\'s 美術 whatever its stage — and an attach '
+            'row by its OWN mark, whatever its base wears',
+      );
+      expect(picked(const LayerMark(process: LayerProcess.inbetween)), isEmpty);
+      expect(
+        picked(
+          const LayerMark(
+            process: LayerProcess.inbetween,
+            revise: LayerRevise.inbetweenCheck,
+          ),
+        ),
+        isEmpty,
+        reason: 'a correction 美術 does not offer names no 美術 label',
+      );
+      expect(picked(art), ['bg', 'book'], reason: 'a 美術 label is itself');
+      expect(picked(artAd), ['bgad']);
+      expect(picked(LayerMark.none), isEmpty);
+
+      expect(
+        cels(
+          layers,
+          spec: const CelsExportSpec(kinds: {ExportCelKind.cel}, label: layout),
+        ),
+        ['lo'],
+        reason: '셀출력에서도 미술을 눌러야 나오는것',
       );
       expect(
         cels(
           layers,
-          spec: const CelsExportSpec(kinds: {ExportCelKind.image}, label: keyAd),
+          spec: const CelsExportSpec(kinds: {ExportCelKind.art}, label: keyAd),
         ),
-        ['bgc', 'book'],
+        ['bgc', 'bgad'],
+        reason: 'what rides a 美術 row is of its kind',
       );
       expect(
         cels(layers, spec: const CelsExportSpec(attach: false, label: keyAd)),
-        ['ad', 'book'],
+        ['ad', 'bgad'],
         reason: '어태치 is asked of every row that rides one',
       );
+    });
+
+    test('artLabelPickedBy: every label a picture row is picked by names '
+        'the one 美術 label it is about, or none', () {
+      // A 用紙 label picks no row — a paper row is applied, never picked.
+      final about = {
+        for (final label in everyLayerMark())
+          if (label.process != LayerProcess.paper)
+            label.keySlug: artLabelPickedBy(label)?.keySlug,
+      }..removeWhere((_, picked) => picked == null);
+      const corrections = [
+        LayerRevise.direction,
+        LayerRevise.animationDirector,
+        LayerRevise.chiefAnimationDirector,
+        LayerRevise.director,
+        LayerRevise.chiefDirector,
+        LayerRevise.actionAnimationDirector,
+      ];
+      expect(revisesFor(LayerProcess.art), corrections);
+      expect(about, {
+        for (final stage in const [
+          LayerProcess.art,
+          LayerProcess.layout,
+          LayerProcess.roughKey,
+        ])
+          LayerMark(process: stage).keySlug: art.keySlug,
+        for (final process in LayerProcess.values)
+          if (process != LayerProcess.paper)
+            for (final revise in revisesFor(process))
+              if (corrections.contains(revise))
+                LayerMark(process: process, revise: revise).keySlug:
+                    LayerMark(process: LayerProcess.art, revise: revise).keySlug,
+      });
     });
 
     test('셀: with the kind off no cel row goes out, whatever it wears', () {
       final layers = [
         layer('a'),
+        layer('lo', mark: layout),
         layer('ad', mark: keyAd),
-        layer('bg', kind: LayerKind.image),
-        layer('bgad', kind: LayerKind.image, mark: keyAd),
+        layer('still', kind: LayerKind.image, mark: layout),
+        layer('bg', kind: LayerKind.image, mark: art),
+        layer('bgad', kind: LayerKind.image, mark: artAd),
       ];
       expect(
-        cels(layers, spec: const CelsExportSpec(kinds: {ExportCelKind.image})),
+        cels(
+          layers,
+          spec: const CelsExportSpec(kinds: {ExportCelKind.art}, label: layout),
+        ),
         ['bg'],
       );
       expect(
         cels(
           layers,
-          spec: const CelsExportSpec(kinds: {ExportCelKind.image}, label: keyAd),
+          spec: const CelsExportSpec(kinds: {ExportCelKind.art}, label: keyAd),
         ),
         ['bgad'],
       );
@@ -361,14 +456,18 @@ void main() {
 
     test('the hand cannot bring back a row whose kind is off — and its '
         'answer is still there when the kind comes back', () {
-      final layers = [layer('a'), layer('ad', mark: keyAd), layer('bg', kind: LayerKind.image)];
+      final layers = [
+        layer('a'),
+        layer('ad', mark: keyAd),
+        layer('bg', kind: LayerKind.image, mark: art),
+      ];
       final delta = ExportCelsCutDelta()
           .withLayerOverride(const LayerId('ad'), true)
           .withLayerOverride(const LayerId('bg'), true);
       expect(
         cels(
           layers,
-          spec: const CelsExportSpec(kinds: {ExportCelKind.image}),
+          spec: const CelsExportSpec(kinds: {ExportCelKind.art}),
           delta: delta,
         ),
         ['bg'],
@@ -381,7 +480,7 @@ void main() {
       final layers = [
         layer('a', folder: 'f'),
         createFolderLayer(id: const LayerId('f'), name: 'F'),
-        layer('bg', kind: LayerKind.image, folder: 'g'),
+        layer('bg', kind: LayerKind.image, mark: art, folder: 'g'),
         createFolderLayer(id: const LayerId('g'), name: 'G'),
         layer('ac', attachedTo: 'a', mark: keyAd),
         layer('inst', kind: LayerKind.instruction),
@@ -396,7 +495,7 @@ void main() {
       ];
       expect(listed(const CelsExportSpec()), ['a', 'f', 'bg', 'g', 'ac']);
       expect(
-        listed(const CelsExportSpec(kinds: {ExportCelKind.image})),
+        listed(const CelsExportSpec(kinds: {ExportCelKind.art})),
         ['bg', 'g'],
         reason: 'a kind that is off takes its rows — and the folder that '
             'held only those — out of the list',
@@ -465,6 +564,7 @@ void main() {
       layer('a'),
       layer('lo', mark: layout),
       layer('bg', kind: LayerKind.image),
+      layer('book', mark: art),
       layer('p', mark: paper),
       layer('hidden', isVisible: false),
       layer('dir', kind: LayerKind.instruction),
@@ -489,6 +589,7 @@ void main() {
         'a',
         'lo',
         'bg',
+        'book',
         'p',
         'hidden',
         'dir',
@@ -503,7 +604,11 @@ void main() {
         film(spec: const CelsExportSpec(kinds: {ExportCelKind.video})),
         {'a', 'bg', 'p', 'hidden'},
       );
-      expect(film(spec: const CelsExportSpec(label: layout)), {'lo'});
+      expect(
+        film(spec: const CelsExportSpec(label: layout)),
+        {'lo', 'book'},
+        reason: 'the LO filter is about 미술LO too (H103-Q6)',
+      );
     });
 
     test('the cels\' answers do not reach it; its own do', () {

@@ -38,10 +38,11 @@ import '../../helpers/export_cels_alone.dart';
 void main() {
   const key = LayerMark(process: LayerProcess.key);
   const layout = LayerMark(process: LayerProcess.layout);
+  const art = LayerMark(process: LayerProcess.art);
   const paper = LayerMark.paper(LayerProcess.key);
   const withDirection = {
     ExportCelKind.cel,
-    ExportCelKind.image,
+    ExportCelKind.art,
     ExportCelKind.direction,
   };
   // 디렉션 alone: the drawing filters off, the direction kind written.
@@ -88,16 +89,17 @@ void main() {
   );
 
   /// An IMAGE row holding [cel], wearing 원화 上がり — the label the
-  /// default spec exports, which an image row answers to as a cel does
-  /// (F-578).
-  Layer image(String id, String name, Frame cel) => Layer(
-    id: LayerId(id),
-    name: name,
-    kind: LayerKind.image,
-    frames: [cel],
-    mark: key,
-    timeline: exposed([cel]),
-  );
+  /// default spec exports, and a cel of the export as every row not
+  /// labelled 美術 is (H103-Q3); with [mark] a 美術 label, an art row.
+  Layer image(String id, String name, Frame cel, {LayerMark mark = key}) =>
+      Layer(
+        id: LayerId(id),
+        name: name,
+        kind: LayerKind.image,
+        frames: [cel],
+        mark: mark,
+        timeline: exposed([cel]),
+      );
 
   Project projectWith(List<Layer> layers, {CameraInstructionSet? defs}) =>
       Project(
@@ -550,7 +552,7 @@ void main() {
     final built = plan(layers, spec: const CelsExportSpec());
     expect(
       files(built),
-      ['_BG.png', '_BOOKBOOK1.png'],
+      ['BG.png', 'BOOKBOOK1.png'],
       reason: 'a named image cel is layer + frame name, as every cel is',
     );
     expect(built.cels.first.celName, isEmpty);
@@ -563,7 +565,7 @@ void main() {
           ),
         ),
       ),
-      ['_BG.png', '_BOOK1.png'],
+      ['BG.png', 'BOOK1.png'],
       reason:
           'with the label switched off, the layer\'s name is still the '
           'unnamed cel\'s only name — a file must have one',
@@ -579,7 +581,7 @@ void main() {
       image('k2', 'BOOK', frame('p2', unnamed: true)),
       image('k3', 'BOOK', frame('p3', name: '2')),
     ], spec: const CelsExportSpec());
-    expect(files(built), ['_BOOK.png', '_BOOK2.png']);
+    expect(files(built), ['BOOK.png', 'BOOK2.png']);
     expect(built.cels.first.baseLayer.id.value, 'k1');
   });
 
@@ -609,7 +611,7 @@ void main() {
         ExportCelsCutDelta().withLayerOverride(const LayerId('k2'), false),
       ),
     );
-    expect(files(built), ['_BOOK.png']);
+    expect(files(built), ['BOOK.png']);
     expect(built.cels.single.baseLayer.id.value, 'k1');
   });
 
@@ -648,7 +650,7 @@ void main() {
       ),
     );
     // Each in its cut's folder: the project scope holds it (I-153).
-    expect(files(built), ['C1/_C1_BG.png', 'C2/_C2_BG.png']);
+    expect(files(built), ['C1/C1_BG.png', 'C2/C2_BG.png']);
   });
 
   test('⛔the unnamed cel that IS the layer is the one the row SHOWS — a 겸용 '
@@ -668,7 +670,7 @@ void main() {
         timeline: exposed([mine]),
       ),
     ], spec: const CelsExportSpec());
-    expect(files(built), ['_BG.png']);
+    expect(files(built), ['BG.png']);
     expect(built.cels.single.baseFrame.id.value, 'mine');
   });
 
@@ -676,23 +678,25 @@ void main() {
       'naming says otherwise, a cel with none; a folder never wears it', () {
     // 유저 2026-10-06: 「접두사는 각각 _로하거나 커스텀으로 텍스트 지정가능 …
     // 기본값은 셀:없음, 미술:_, 디렉션:_, 시트:_, 컷봉투:_」.
+    // The LO filter: 미술LO goes out with LO's work (H103-Q6).
     final layers = [
-      base('a', 'A', [frame('f1')]),
-      image('bg', 'BG', frame('b1')),
+      base('a', 'A', [frame('f1')], mark: layout),
+      image('bg', 'BG', frame('b1'), mark: art),
     ];
-    List<String> filesWith(ExportCelNaming naming) =>
-        files(plan(layers, spec: CelsExportSpec(naming: naming)));
+    List<String> filesWith(ExportCelNaming naming) => files(
+      plan(layers, spec: CelsExportSpec(label: layout, naming: naming)),
+    );
 
     expect(filesWith(const ExportCelNaming()), ['A1.png', '_BG1.png']);
     expect(
-      filesWith(const ExportCelNaming().withPrefix(ExportCelKind.image, '')),
+      filesWith(const ExportCelNaming().withPrefix(ExportCelKind.art, '')),
       ['A1.png', 'BG1.png'],
     );
     expect(
       filesWith(
         const ExportCelNaming()
             .withPrefix(ExportCelKind.cel, 'x-')
-            .withPrefix(ExportCelKind.image, 'bg_'),
+            .withPrefix(ExportCelKind.art, 'bg_'),
       ),
       ['x-A1.png', 'bg_BG1.png'],
     );
@@ -901,17 +905,35 @@ void main() {
     expect(keyOf(plain), keyOf(plan(layers).cels.single));
   });
 
-  test('이미지: an image row makes a bundle of its own (F-578)', () {
+  test('미술: a row labelled 美術 makes a bundle of its own, of the 미술 '
+      'kind whatever its layer kind — and an image row wearing another '
+      'label a cel\'s (H103)', () {
     final layers = [
-      base('a', 'A', [frame('f1')]),
-      image('bg', 'BG', frame('b1')),
+      base('a', 'A', [frame('f1')], mark: layout),
+      image('bg', 'BG', frame('b1'), mark: art),
+      base('book', 'BOOK', [frame('k1')], mark: art),
+      image('still', 'STILL', frame('s1'), mark: layout),
     ];
-    expect(files(plan(layers)), ['A1.png', '_BG1.png']);
+    expect(
+      files(plan(layers, spec: const CelsExportSpec(label: layout))),
+      ['A1.png', '_BG1.png', '_BOOK1.png', 'STILL1.png'],
+    );
     expect(
       files(
-        plan(layers, spec: const CelsExportSpec(kinds: {ExportCelKind.cel})),
+        plan(
+          layers,
+          spec: const CelsExportSpec(
+            kinds: {ExportCelKind.cel},
+            label: layout,
+          ),
+        ),
       ),
-      ['A1.png'],
+      ['A1.png', 'STILL1.png'],
+    );
+    expect(
+      files(plan(layers)),
+      isEmpty,
+      reason: 'the 原画 filter is about no 美術 label (H103-Q6)',
     );
   });
 
@@ -1190,8 +1212,8 @@ void main() {
     };
 
     const everyCel = {
-      '_BG1.png': 'c1 / p1',
-      '_BG2.png': 'c2 / p1',
+      'BG1.png': 'c1 / p1',
+      'BG2.png': 'c2 / p1',
       'A1.png': 'c1 / p1',
       'A2.png': 'c2 / p1',
     };
@@ -1274,7 +1296,7 @@ void main() {
           spec: const CelsExportSpec(),
         );
         expect(
-          stacks(built)['_BG1.png'],
+          stacks(built)['BG1.png'],
           'c1 / p1',
           reason: 'standing on $standingOn',
         );
@@ -1361,8 +1383,8 @@ void main() {
       );
 
       expect(stacks(bare), {
-        '_BG1.png': 'c1 / ',
-        '_BG2.png': 'c2 / ',
+        'BG1.png': 'c1 / ',
+        'BG2.png': 'c2 / ',
         'A1.png': 'c1 / ',
         'A2.png': 'c2 / ',
       });
@@ -1390,7 +1412,7 @@ void main() {
             ],
         },
         {
-          'c2-bg': ['_BG1.png', '_BG2.png'],
+          'c2-bg': ['BG1.png', 'BG2.png'],
           'c2-a': ['A1.png', 'A2.png'],
         },
       );
@@ -1418,8 +1440,8 @@ void main() {
       expect(
         {for (final task in built.cels) task.fileName: task.skipped},
         {
-          '_BG1.png': false,
-          '_BG2.png': false,
+          'BG1.png': false,
+          'BG2.png': false,
           'A1.png': true,
           'A2.png': false,
         },
@@ -1842,11 +1864,26 @@ void main() {
     });
 
     test('a row of a kind that is off has no sheet at all', () {
-      final built = plan(
-        [base('a', 'A', [frame('f1')]), image('bg', 'BG', frame('b1'))],
-        spec: const CelsExportSpec(kinds: {ExportCelKind.cel}),
+      final layers = [
+        base('a', 'A', [frame('f1')], mark: layout),
+        image('bg', 'BG', frame('b1'), mark: art),
+      ];
+      expect(
+        answers(
+          plan(
+            layers,
+            spec: const CelsExportSpec(
+              kinds: {ExportCelKind.cel},
+              label: layout,
+            ),
+          ),
+        ),
+        {'A 1': 'written'},
       );
-      expect(answers(built), {'A 1': 'written'});
+      expect(
+        answers(plan(layers, spec: const CelsExportSpec(label: layout))),
+        {'A 1': 'written', 'BG 1': 'written'},
+      );
     });
 
     // export-four-tabs ② (유저 2026-10-09): the list is FILE rows, so the

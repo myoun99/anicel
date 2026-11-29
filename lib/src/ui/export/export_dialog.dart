@@ -4445,7 +4445,7 @@ class ExportDialogState extends State<ExportDialog> {
       case ExportCelKind.video ||
           ExportCelKind.cel ||
           ExportCelKind.conte ||
-          ExportCelKind.image ||
+          ExportCelKind.art ||
           ExportCelKind.direction:
         return null;
     }

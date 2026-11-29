@@ -398,6 +398,21 @@ void main() {
     expect(anicelFormatVersion, greaterThan(37));
   });
 
+  // H103 (format 39): a colour label has 美術 again (`"process": "art"`, and
+  // a 用紙 label `"paperOf": "art"`). A v38 build names no such process: the
+  // label opens there as none and its next save makes that the truth,
+  // nothing said — so a file this build writes says a number a v38 build
+  // refuses as newer. No older shape went for it (유저 H103-Q7: 「라벨은
+  // 그대로 둔다」), so a v38 file is read here.
+  test('🚨a file that may hold a 美術 label says a format a v38 build '
+      'refuses as newer — and a v38 file still opens', () {
+    expect(anicelFormatVersion, greaterThan(38));
+    expect(
+      decodeAnicelProjectDocument(documentSaying(38)).project,
+      isNotNull,
+    );
+  });
+
   test('a newer formatVersion refuses to load with a clear error', () {
     final bytes = buildAnicelArchiveBytes(
       project: createDefaultProject(),

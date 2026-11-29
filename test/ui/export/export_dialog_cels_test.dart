@@ -39,7 +39,7 @@ import 'package:anicel/src/ui/export/export_preview_panel.dart';
 import 'package:anicel/src/ui/export/export_settings_modules.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/timeline/layer_label_controls.dart'
-    show LayerMarkPlates, layerMarkColor;
+    show LayerMarkPlates, layerMarkColor, layerStepLabel;
 import 'package:anicel/src/ui/timeline/layer_rail_columns.dart'
     show LayerTypeButton;
 import 'package:anicel/src/ui/timeline/layer_timeline_display_adapter.dart';
@@ -361,7 +361,7 @@ void main() {
     // The kinds' defaults: 셀 and 미술. The filters': 기준 and 부속 on, 시트
     // off. And the label reads its own name — nothing has left its rule.
     expect(pill(tester, 'export-cels-kind-cel').selected, isTrue);
-    expect(pill(tester, 'export-cels-kind-image').selected, isTrue);
+    expect(pill(tester, 'export-cels-kind-art').selected, isTrue);
     expect(pill(tester, 'export-cels-kind-conte').selected, isFalse);
     expect(pill(tester, 'export-cels-kind-direction').selected, isFalse);
     expect(pill(tester, 'export-cels-select-base').selected, isTrue);
@@ -1210,7 +1210,8 @@ void main() {
       ExportCelKind.cel: strings.exCels,
       // The conte ROW's word (콘티) — not the sheet panel's (콘티 용지).
       ExportCelKind.conte: strings.tlKindStoryboard,
-      ExportCelKind.image: strings.tlKindImage,
+      // The 미술 LABEL's own word — the kind is the rows that wear it (H103-Q5).
+      ExportCelKind.art: layerStepLabel(LayerProcess.art),
       ExportCelKind.direction: strings.exSelDirection,
       // A document wears its panel's name.
       ExportCelKind.timesheet: strings.panelTimesheet,
@@ -1353,9 +1354,9 @@ void main() {
     expect(state.debugSpecs.cels.applyPaper, isFalse);
     expect(pill(tester, 'export-cels-apply-paper').selected, isFalse);
 
-    await tapKey(tester, 'export-cels-kind-image');
+    await tapKey(tester, 'export-cels-kind-art');
     expect(state.debugSpecs.cels.kinds, {ExportCelKind.cel});
-    expect(pill(tester, 'export-cels-kind-image').selected, isFalse);
+    expect(pill(tester, 'export-cels-kind-art').selected, isFalse);
   });
 
   testWidgets('🗣️접두사: a text field a kind in the naming module — what is '
@@ -1377,7 +1378,7 @@ void main() {
       {
         ExportCelKind.cel: '',
         ExportCelKind.conte: '',
-        ExportCelKind.image: '_',
+        ExportCelKind.art: '_',
         ExportCelKind.direction: '_',
         ExportCelKind.timesheet: '_',
         ExportCelKind.envelope: '_',
@@ -1390,9 +1391,9 @@ void main() {
     expect(state.debugSpecs.cels.naming.prefixOf(ExportCelKind.cel), 'k_');
     expect(tester.exportPreviewLine, 'k_A1.png · 1 / 2');
 
-    await tester.enterText(field(ExportCelKind.image), '');
+    await tester.enterText(field(ExportCelKind.art), '');
     await tester.pump();
-    expect(state.debugSpecs.cels.naming.prefixOf(ExportCelKind.image), '');
+    expect(state.debugSpecs.cels.naming.prefixOf(ExportCelKind.art), '');
 
     // The field typed in last pulled the column to itself.
     final reset = find.descendant(
@@ -1405,7 +1406,7 @@ void main() {
     await tester.pump();
     expect(state.debugSpecs.cels.naming, const ExportCelNaming());
     expect(typedIn(ExportCelKind.cel), '');
-    expect(typedIn(ExportCelKind.image), '_');
+    expect(typedIn(ExportCelKind.art), '_');
     expect(tester.exportPreviewLine, 'A1.png · 1 / 2');
   });
 

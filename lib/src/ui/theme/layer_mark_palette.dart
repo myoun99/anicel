@@ -35,6 +35,9 @@ import '../../models/layer_process.dart';
 /// ([resolveLayerMarkColor]).
 const Map<LayerProcess, int> _processColors = {
   LayerProcess.conte: 0xFFD1BAF7,
+  // 「BG는 파랑색이었고」 (the quote above) — 美術's blue, back with its label
+  // (H103, 유저 2026-11-30). ↩️It went out with 美術 (F-578, 11-10).
+  LayerProcess.art: 0xFF6BB3F7,
   LayerProcess.layout: 0xFFFFFDF7,
   LayerProcess.roughKey: 0xFFAEFCF2,
   LayerProcess.key: 0xFFB5FDB0,
