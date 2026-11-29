@@ -175,11 +175,12 @@ void main() {
   ) async {
     await loadTheAppFaces();
     final widths = <AppLanguage, double>{};
-    // ⚠️No language's strip is under the least now — the least is asked of
-    // [ExportCelsBoard.rulesWidthFor] below. ↩️Korean on the AE Script tab
-    // was, until 「이미지」 took 「미술」's pill (F-578-Q4: 174.6 against
-    // 168, measured); the Cels tab's before it, until the film joined its
-    // documents' strip (I-151) and stood that one wider.
+    // ⚠️The least is asked of [ExportCelsBoard.rulesWidthFor] below, not
+    // of a language's strip. ↩️Korean on the AE Script tab was under it
+    // (168, measured) until 「이미지」 took 「미술」's pill (F-578-Q4: 174.6);
+    // 「미술」 has the pill back since H103 (2026-11-30) and that strip was
+    // not measured again. The Cels tab's was under it before, until the
+    // film joined its documents' strip (I-151) and stood that one wider.
     final tabs = {
       AppLanguage.ja: ExportTab.cels,
     };

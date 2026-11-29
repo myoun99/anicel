@@ -97,7 +97,8 @@ void main() {
     // A screen whose half (F-337) is room for the render queue beside the
     // least the preview takes (the Cels list with its attach column), so
     // the drawer stays open. ↩️1960, until 「이미지」 stood the rules wider
-    // than 「Art」 did (F-578-Q4).
+    // than 「Art」 did (F-578-Q4); the pill reads 「Art」 again since H103,
+    // and the wider screen is room for it as well.
     await tester.binding.setSurfaceSize(const Size(2040, 930));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     theTreeGoesFirst(tester);
