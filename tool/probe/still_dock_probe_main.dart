@@ -34,6 +34,15 @@
 //
 // `StaticRaster` is left as it ships: on Impeller it paints through already.
 //
+// WHAT AN IMAGE COSTS TO TAKE (card dock-pixels-differ-…, 11-30: a picture
+// cut wherever it shares a pixel is drawn in more pieces): it adds a line to
+// <EDGE_OUT>/takes.jsonl for every frame a region took its image in, and
+// for the frame after it, where the image is first drawn — the frame's
+// number, how many regions took (one a frame, as the regions take them; 0
+// in the frame after), the phase, and the frame's build, raster and whole
+// span from its vsync to its raster's end, in milliseconds. A frame that
+// took none and follows none is not written.
+//
 // It reads and turns the regions' test hooks (`@visibleForTesting`) — the
 // only switch there is for their images, and the only record of what they
 // took — so each such line says so to the analyzer.
@@ -43,6 +52,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show FrameTiming;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -78,8 +88,57 @@ final class _Probe {
   var _stood = '';
   var _since = DateTime.now();
 
-  void start() =>
-      Timer.periodic(const Duration(milliseconds: 250), (_) => _look());
+  /// The frames to write in takes.jsonl, not yet timed: how many regions
+  /// took their image in each, by the frame's number.
+  final _took = <int, int>{};
+  var _takenEver = 0;
+
+  void start() {
+    Timer.periodic(const Duration(milliseconds: 250), (_) => _look());
+    _takenEver = StillRaster.censusCaptures;
+    WidgetsBinding.instance
+      ..addPersistentFrameCallback(_countTakes)
+      ..addTimingsCallback(_timeTakes);
+  }
+
+  /// Called once the frame is drawn: after the binding's own callback,
+  /// which draws it and was added before this.
+  void _countTakes(Duration _) {
+    final frame =
+        WidgetsBinding.instance.platformDispatcher.frameData.frameNumber;
+    final ever = StillRaster.censusCaptures;
+    final took = ever - _takenEver;
+    _takenEver = ever;
+    if (took > 0) {
+      _took[frame] = took;
+      _took.putIfAbsent(frame + 1, () => 0);
+    }
+  }
+
+  void _timeTakes(List<FrameTiming> timings) {
+    double millis(Duration time) => time.inMicroseconds / 1000;
+    final lines = StringBuffer();
+    for (final timing in timings) {
+      final took = _took.remove(timing.frameNumber);
+      if (took != null) {
+        lines.writeln(
+          jsonEncode({
+            'frame': timing.frameNumber,
+            'took': took,
+            'phase': _phase,
+            'build': millis(timing.buildDuration),
+            'raster': millis(timing.rasterDuration),
+            'span': millis(timing.totalSpan),
+          }),
+        );
+      }
+    }
+    if (lines.isNotEmpty) {
+      File(
+        '${out.path}/takes.jsonl',
+      ).writeAsStringSync(lines.toString(), mode: FileMode.append);
+    }
+  }
 
   void _look() {
     // A frame at every look: a region shows the image it took from the
