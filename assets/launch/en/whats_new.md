@@ -52,3 +52,4 @@
 - At 90% display scale, scrolling the timeline fast vertically drew the block corner grips of a row that had just come in faintly for a frame or two.
 - On Android, such as a Galaxy Tab, importing pictures named by number alone (0001, 0002) from Google Drive gave the layer a name other than the picture's. The layer now takes the name of the picture you picked.
 - Each save grew the file by what the save before it had left behind.
+- In a dock at rest, the end rows of the layer bar's vertical scrollbar thumb showed in a different colour than while it moves (at a fractional UI scale such as 0.9).

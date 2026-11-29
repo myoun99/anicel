@@ -52,3 +52,4 @@
 - À une échelle d'affichage de 90 %, en faisant défiler vite la timeline à la verticale, les poignées d'angle des blocs d'une ligne qui venait d'entrer se dessinaient pâles pendant une ou deux images.
 - Sur Android, par exemple sur une Galaxy Tab, importer depuis Google Drive des images nommées par un simple numéro (0001, 0002) donnait au calque un autre nom que celui de l'image. Le calque prend maintenant le nom de l'image choisie.
 - Chaque enregistrement faisait grossir le fichier de ce que l'enregistrement précédent avait laissé.
+- Dans un dock au repos, les rangées d'extrémité du curseur de la barre de défilement verticale de la barre des calques apparaissaient d'une autre couleur que pendant le mouvement (à une échelle d'interface fractionnaire comme 0,9).
