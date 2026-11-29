@@ -6,6 +6,7 @@ import '../../models/layer_id.dart';
 import '../../models/project.dart';
 import '../../services/cut_frame_composite_plan.dart'
     show clipBaseOf, clipsToLayerBelow;
+import '../../services/project_lookup.dart' show layerAnywhereOrNull;
 import '../../services/project_tree_editor.dart';
 import 'session_roles.dart';
 
@@ -303,6 +304,37 @@ class VisibilitySolo {
   /// them on — three sinks, one law.
   Layer Function(Layer) _eyeRestoredTo(bool visible) => (layer) =>
       layer.isVisible == visible ? layer : layer.copyWith(isVisible: visible);
+
+  /// 🗣️H114 (유저 2026-11-30: 「레이어 솔로인 상태로 다른레이어 비지블
+  /// 바꾸거나 레전드헤더의 전부 표시 이런거 누르면 솔로 빠져나오게」, and on
+  /// a-visibility-change-ends-the-solo-Q1: 「지금 보이는 그대로 두고 솔로
+  /// 모드만 끈다」 · 「어차피 언두로 돌아갈수있으니 문제없음」): an eye set by
+  /// hand ends the solo, the eyes it shows kept.
+  ///
+  /// 🚨THE KEPT EYES ARE AN EDIT, AND THE HAND'S STEP CARRIES THEM. The
+  /// solo's eyes were never in history (F-125) nor in the file (F-153) —
+  /// the document's eyes are still those from before it. So the file's eyes
+  /// go back here ([exitVisibilitySolo]) and the ones the solo showed
+  /// otherwise are handed to the caller, to write inside the undo step of
+  /// the hand's press: one undo then puts back the eyes from before the
+  /// solo, which is what the user's 「언두로 돌아갈 수 있으니」 counts on.
+  /// Empty with no solo up.
+  Map<LayerId, bool> endKeepingTheEyesItShows() {
+    final snapshot = _visibilitySoloSnapshot;
+    if (snapshot == null) {
+      return const {};
+    }
+    final project = _project.repository.requireProject();
+    final shown = {
+      for (final MapEntry(key: id, value: before) in snapshot.entries)
+        // A row deleted during the solo has no eye to keep.
+        if (layerAnywhereOrNull(project, id)?.isVisible case final now?
+            when now != before)
+          id: now,
+    };
+    exitVisibilitySolo();
+    return shown;
+  }
 
   void exitVisibilitySolo() {
     _layerVisibilitySoloEnabled = false;
