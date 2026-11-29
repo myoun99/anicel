@@ -157,8 +157,7 @@ final class _Probe {
     if (markAt == null) {
       return;
     }
-    final ratio = WidgetsBinding.instance.platformDispatcher.views.first
-        .devicePixelRatio;
+    final ratio = _ratio();
     final regions = _regions(markAt, ratio);
     final stood = jsonEncode([
       for (final region in regions)
@@ -225,10 +224,7 @@ final class _Probe {
     if (into == null) {
       return false;
     }
-    final side =
-        _mark /
-        WidgetsBinding.instance.platformDispatcher.views.first
-            .devicePixelRatio;
+    final side = _mark / _ratio();
     into.insert(
       OverlayEntry(
         builder: (_) => Positioned(
@@ -247,6 +243,19 @@ final class _Probe {
     );
     return true;
   }
+
+  /// How many device pixels a logical one is, as the app is laid out: the
+  /// view's own ratio times the UI scale (`scaledViewConfiguration`).
+  /// ↩️The platform view's alone: at a UI scale of 0.9 the mark came out
+  /// 7.2 pixels a side — the compare found none — and every region's box a
+  /// ninth too big, its first column told at 1273 for the screen's 1147
+  /// (검증/서피스 2026-11-30).
+  static double _ratio() => WidgetsBinding
+      .instance
+      .renderViews
+      .first
+      .configuration
+      .devicePixelRatio;
 
   Offset? _markAt() {
     final box = _markKey.currentContext?.findRenderObject();
