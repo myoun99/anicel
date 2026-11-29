@@ -234,11 +234,7 @@ Future<({Map<TileCoord, BitmapTile> tiles, int unread})> clipVectorTiles(
   ClipCelTarget target, {
   ClipStoredMask? mask,
 }) async {
-  var surface = BitmapSurface(
-    canvasSize: target.wall.canvas,
-    pasteboardReach: target.wall.reach,
-    tileSize: target.tileSize,
-  );
+  var surface = _pictureOn(target);
   GpuEngine? drawnOn;
   final unread = await onAWorkerAsking<BrushDabSequence, bool, int>((stroke) {
     drawnOn ??= appGpuEngine;
@@ -250,10 +246,18 @@ Future<({Map<TileCoord, BitmapTile> tiles, int unread})> clipVectorTiles(
   if (drawn.isEmpty || engine == null) {
     return (tiles: const <TileCoord, BitmapTile>{}, unread: unread);
   }
-  final tiles = await _throughTheLayer(drawn, target, mask);
+  final layer = ClipLayerLandsAgain._(bodies, offset, target, mask);
+  final tiles = await _throughTheLayer(drawn, layer);
   await engine.done();
   return (tiles: tiles, unread: unread);
 }
+
+/// The picture a layer's strokes are drawn on: empty, on [target]'s cel.
+BitmapSurface _pictureOn(ClipCelTarget target) => BitmapSurface(
+  canvasSize: target.wall.canvas,
+  pasteboardReach: target.wall.reach,
+  tileSize: target.tileSize,
+);
 
 /// Test seam: called as a drawn layer's picture is about to land through
 /// its alpha and mask ([_throughTheLayer]) — where a device that goes is
@@ -262,67 +266,122 @@ Future<({Map<TileCoord, BitmapTile> tiles, int unread})> clipVectorTiles(
 void Function()? debugBeforeTheLayerLands;
 
 /// [drawn] — a layer's strokes as the engine laid them — landed where they
-/// lie through [target]'s alpha and [mask] ([GpuComposite.land]): a tile of
-/// the cel's for each, inked and the engine's alone, with no wait for the
-/// GPU; [drawn]'s tiles let go then ([EngineTileLedger.retire]), as
-/// [_withStroke] lets go of what a stroke lay over.
+/// lie through [layer]'s alpha and mask ([ClipLayerLandsAgain._landed]): a
+/// tile of the cel's for each, inked and the engine's alone, with no wait
+/// for the GPU, and [layer] kept with each as how it is made again.
 ///
 /// The mask is read on a worker ([clipMaskPlaneOver]) — over what [drawn]
 /// reaches of the canvas, where it shows what lies past its box.
-///
-/// ⚠️ONE ROAD, WHATEVER THE ALPHA AND THE MASK: a layer at its whole alpha
-/// with no mask lands as any other does — laid once more, at whole.
 Future<Map<TileCoord, BitmapTile>> _throughTheLayer(
   Map<TileCoord, BitmapTile> drawn,
-  ClipCelTarget target,
-  ClipStoredMask? mask,
+  ClipLayerLandsAgain layer,
 ) async {
-  final ledger = EngineTileLedger.instance;
+  final mask = layer._mask;
   final plane = mask == null
       ? null
-      : await onAWorker(_planeOf(mask, _reachOf(drawn.keys, target)));
+      : await onAWorker(_planeOf(mask, _reachOf(drawn.keys, layer._target)));
   debugBeforeTheLayerLands?.call();
   if (plane != null && plane.bytes.isEmpty) {
     // A box of no pixel that hides what lies past it: nothing shows.
-    drawn.values.forEach(ledger.retire);
+    drawn.values.forEach(EngineTileLedger.instance.retire);
     return const {};
   }
-  final composite = appGpuComposite;
-  final under = plane == null
-      ? null
-      : GpuMask(
-          composite,
-          plane.bytes,
-          x: plane.left,
-          y: plane.top,
-          width: plane.width,
-          height: plane.height,
-        );
   final coords = drawn.keys.toList();
-  try {
-    final landed = ledger.held((hold) {
-      final picture = hold.gridOf(BrushFrameKey.noCel, drawn);
-      return ledger.land(
-        [for (final at in coords) (column: at.x, row: at.y, under: null)],
-        // An import's raster: no hand's.
-        ofTheHand: false,
-        by: (pool, cel, asked) => composite.land(
-          pool,
-          cel,
-          picture,
-          asked,
-          opacity: (target.alpha * 65535).round(),
-          mode: GpuBlend.normal,
-          mask: under,
-        ),
-      );
-    });
-    drawn.values.forEach(ledger.retire);
-    return {
-      for (final (at, coord) in coords.indexed) coord: landed[at].tile!,
-    };
-  } finally {
-    under?.free();
+  final landed = layer._landed(
+    drawn,
+    [for (final at in coords) (column: at.x, row: at.y, under: null)],
+    plane,
+    kept: true,
+  );
+  return {
+    for (final (at, coord) in coords.indexed) coord: landed[at].tile!,
+  };
+}
+
+/// A vector layer's landing through its alpha and mask, and that very
+/// landing made again ([LandsAgain]) on the engine the app stands on once
+/// the one it was made on is gone: the layer's strokes drawn again from
+/// [_bodies] as the import drew them ([_strokesOf] · [_withStroke]) and
+/// landed through the layer as they were ([_landed]).
+///
+/// 🗣️유저 2026-11-21 (cel-originals-are-held-twice-in-ram-and-on-the-gpu-Q4):
+/// 「Q2 대로 끝까지 — 기록이 있는 타일은 RAM 사본을 안 만든다」 · 「최대한
+/// 사본안만드는게 중요」. ⚖️What it keeps alive beside: the layer's bodies
+/// and its mask as the file stores them, for as long as the tiles it stands
+/// for — 🔬4.7% of the bytes of the copies they were (main PC, 2026-11-30:
+/// 31 vector layers of three files, 0.02–8.1% each; no sample had a masked
+/// one). ↩️Till 2026-11-30 a rest copied each.
+final class ClipLayerLandsAgain implements LandsAgain {
+  ClipLayerLandsAgain._(this._bodies, this._offset, this._target, this._mask);
+
+  final List<Uint8List> _bodies;
+  final ({int x, int y}) _offset;
+  final ClipCelTarget _target;
+  final ClipStoredMask? _mask;
+
+  /// [drawn] landed on [asks] through the layer's alpha and [plane]
+  /// ([GpuComposite.land]), waited for — this kept with each tile it makes
+  /// where [kept]; [drawn]'s tiles let go then ([EngineTileLedger.retire]),
+  /// as [_withStroke] lets go of what a stroke lay over.
+  ///
+  /// ⚠️ONE ROAD, WHATEVER THE ALPHA AND THE MASK: a layer at its whole alpha
+  /// with no mask lands as any other does — laid once more, at whole.
+  List<LandedTile> _landed(
+    Map<TileCoord, BitmapTile> drawn,
+    List<TileAsk> asks,
+    ClipMaskPlane? plane, {
+    required bool kept,
+  }) {
+    final ledger = EngineTileLedger.instance;
+    final composite = appGpuComposite;
+    final under = plane == null
+        ? null
+        : GpuMask(
+            composite,
+            plane.bytes,
+            x: plane.left,
+            y: plane.top,
+            width: plane.width,
+            height: plane.height,
+          );
+    try {
+      final landed = ledger.held((hold) {
+        final picture = hold.gridOf(BrushFrameKey.noCel, drawn);
+        return ledger.land(
+          asks,
+          // An import's raster: no hand's.
+          ofTheHand: false,
+          by: (pool, cel, asked) => composite.land(
+            pool,
+            cel,
+            picture,
+            asked,
+            opacity: (_target.alpha * 65535).round(),
+            mode: GpuBlend.normal,
+            mask: under,
+          ),
+          again: kept ? this : null,
+        );
+      });
+      drawn.values.forEach(ledger.retire);
+      return landed;
+    } finally {
+      under?.free();
+    }
+  }
+
+  @override
+  List<LandedTile> again(List<TileAsk> asks) {
+    var picture = _pictureOn(_target);
+    for (final stroke in _strokesOf(_bodies, _offset)) {
+      picture = _withStroke(picture, stroke);
+    }
+    final drawn = picture.tiles;
+    final mask = _mask;
+    final plane = mask == null
+        ? null
+        : clipMaskPlaneOver(mask, _reachOf(drawn.keys, _target));
+    return _landed(drawn, asks, plane, kept: false);
   }
 }
 
@@ -390,16 +449,29 @@ BitmapSurface _withStroke(BitmapSurface picture, BrushDabSequence stroke) {
 Future<int> Function(Future<bool> Function(BrushDabSequence stroke) land)
 _strokesLaid(List<Uint8List> bodies, ({int x, int y}) offset) => (land) async {
   var unread = 0;
-  for (final body in bodies) {
-    final read = parseClipVectorBody(body);
-    unread += read.unread;
-    for (final stroke in read.strokes) {
-      final dabs = clipVectorDabs(stroke, offset);
-      await land(BrushDabSequence(dabs, stroke.opacity));
-    }
+  for (final stroke in _strokesOf(bodies, offset, unread: (n) => unread += n)) {
+    await land(stroke);
   }
   return unread;
 };
+
+/// [bodies]' strokes, each laid along by the pen ([clipVectorDabs]) and
+/// moved by [offset], in the file's order — and [unread] told each body's
+/// records of a kind this reader does not draw: what the worker plans
+/// ([_strokesLaid]) and a layer made again draws ([ClipLayerLandsAgain]).
+Iterable<BrushDabSequence> _strokesOf(
+  List<Uint8List> bodies,
+  ({int x, int y}) offset, {
+  void Function(int unread)? unread,
+}) sync* {
+  for (final body in bodies) {
+    final read = parseClipVectorBody(body);
+    unread?.call(read.unread);
+    for (final stroke in read.strokes) {
+      yield BrushDabSequence(clipVectorDabs(stroke, offset), stroke.opacity);
+    }
+  }
+}
 
 /// [stroke]'s dabs, moved by [offset] and laid along it the way the pen
 /// lays them — what [clipVectorTiles] has a worker plan: the stroke's
