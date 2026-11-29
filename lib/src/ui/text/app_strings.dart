@@ -1740,6 +1740,11 @@ enum AppStrings {
   /// explanation this window carries: the user asked for it by name.
   String get exOrderAsksFirst => _s('exOrderAsksFirst');
   String get exOrderAsksAfter => _s('exOrderAsksAfter');
+
+  /// [exOrderAsksFirst] where a folder is asked whose window cannot reach
+  /// Google Drive — a warning, which the line may carry (H112-Q2, 유저
+  /// 2026-11-30: 「…드라이브에 못내보냅니다 이런식으로? 메시지는 맡길게」).
+  String get exOrderAsksFirstOffDrive => _s('exOrderAsksFirstOffDrive');
   String exSeMuxed(String codec) =>
       _s('exSeMuxedTemplate').replaceAll('{codec}', codec);
   String get exVectorPdf => _s('exVectorPdf');
@@ -3382,6 +3387,8 @@ enum AppStrings {
     'exFileLabel': 'File',
     'exOrderAsksFirst': 'Asks where first, then exports',
     'exOrderAsksAfter': 'Exports first, then asks where',
+    'exOrderAsksFirstOffDrive':
+        'Asks where first, then exports · Google Drive cannot be chosen',
     'exSeMuxedTemplate': 'SE muxed · {codec}',
     'exVectorPdf': 'Vector PDF',
     'exFxOn': 'FX on',
@@ -5227,6 +5234,7 @@ enum AppStrings {
     'exFileLabel': 'ファイル',
     'exOrderAsksFirst': '場所を指定してから書き出します',
     'exOrderAsksAfter': '書き出したあとに場所を指定します',
+    'exOrderAsksFirstOffDrive': '場所を指定してから書き出します・Google ドライブには書き出せません',
     'exSeMuxedTemplate': 'SE多重化 · {codec}',
     'exVectorPdf': 'ベクターPDF',
     'exFxOn': 'FXオン',
@@ -7201,6 +7209,7 @@ enum AppStrings {
     'exFileLabel': '파일',
     'exOrderAsksFirst': '위치를 지정하고 출력합니다',
     'exOrderAsksAfter': '출력한 후 위치를 지정합니다',
+    'exOrderAsksFirstOffDrive': '위치를 지정하고 출력합니다 · 구글 드라이브로는 출력할 수 없습니다',
     'exSeMuxedTemplate': 'SE 먹싱 · {codec}',
     'exVectorPdf': '벡터 PDF',
     'exFxOn': 'FX 켬',
@@ -9314,6 +9323,8 @@ enum AppStrings {
     'exFileLabel': 'Fichier',
     'exOrderAsksFirst': 'Choisit l’emplacement, puis exporte',
     'exOrderAsksAfter': 'Exporte, puis choisit l’emplacement',
+    'exOrderAsksFirstOffDrive':
+        'Choisit l’emplacement, puis exporte · Google Drive ne peut pas être choisi',
     'exSeMuxedTemplate': 'SE intégré · {codec}',
     'exVectorPdf': 'PDF vectoriel',
     'exFxOn': 'FX activés',
@@ -11252,6 +11263,7 @@ enum AppStrings {
     'exFileLabel': '文件',
     'exOrderAsksFirst': '先指定位置，再导出',
     'exOrderAsksAfter': '导出后再指定位置',
+    'exOrderAsksFirstOffDrive': '先指定位置，再导出 · 无法导出到 Google 云端硬盘',
     'exSeMuxedTemplate': 'SE 已封装 · {codec}',
     'exVectorPdf': '矢量 PDF',
     'exFxOn': 'FX 开',

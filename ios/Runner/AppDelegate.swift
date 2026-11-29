@@ -536,10 +536,12 @@ import UniformTypeIdentifiers
   /// file under its final name first — a caller whose staged name differs
   /// from its suggestedName gets the staged name on this platform.
   ///
-  /// SEVERAL at once since drive-folder-windows-Q1 (유저 2026-09-27: 「내보내기가
-  /// 끝나면 드라이브로 넘긴다 — 파일 창을 거쳐」): an export that hands its
-  /// outputs over when it is done passes them all, files and folders alike,
-  /// to ONE picker.
+  /// A LIST since drive-folder-windows-Q1 (유저 2026-09-27: 「내보내기가 끝나면
+  /// 드라이브로 넘긴다 — 파일 창을 거쳐」), and an export hands it ONE file
+  /// since H112-Q1 (유저 2026-11-30: 「단일파일은 일반저장, 복수는 폴더쪽」):
+  /// several go to a folder window, which replaces a file of the same name.
+  /// ↩️An export passed all its outputs, files and folders alike, to ONE
+  /// picker here — and iOS kept a copy beside each same name.
   ///
   /// [grants]: Save As needs the destination's bookmark — it is what lets
   /// every later save write there with no UI at all — so its answer takes

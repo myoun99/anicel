@@ -486,17 +486,29 @@ class MainActivity : FlutterActivity() {
         }
         pendingPickResult = result
         pendingExportSource = sourcePath
+        val title = suggestedName ?: java.io.File(sourcePath).name
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
-            // The project's own type is not one the system knows, and an
-            // unknown type makes some providers refuse to create at all.
-            type = "application/octet-stream"
-            putExtra(
-                Intent.EXTRA_TITLE,
-                suggestedName ?: java.io.File(sourcePath).name,
-            )
+            type = documentTypeOf(title)
+            putExtra(Intent.EXTRA_TITLE, title)
         }
         launch(intent, exportRequestCode, result)
+    }
+
+    // The type the window makes [name]'s document as: its extension's, by
+    // the system's own table. H112 (the Galaxy Tab): told "any bytes" for
+    // every file, a provider takes the WHOLE name for the name - "1.png"
+    // beside a 1.png became "1.png (1)" - and greys out the real 1.png in
+    // the list, a file of another type.
+    //
+    // The project's own type is not one the system knows, and an unknown
+    // type makes some providers refuse to create at all - so a name whose
+    // extension the table lacks is made as any bytes, as every name was.
+    private fun documentTypeOf(name: String): String {
+        val extension = name.substringAfterLast('.', "").lowercase()
+        return android.webkit.MimeTypeMap.getSingleton()
+            .getMimeTypeFromExtension(extension)
+            ?: "application/octet-stream"
     }
 
     // Moves the staged bytes onto the document the user just created, and

@@ -745,6 +745,7 @@ void main() {
     'exFileLabel': (s) => s.exFileLabel,
     'exOrderAsksFirst': (s) => s.exOrderAsksFirst,
     'exOrderAsksAfter': (s) => s.exOrderAsksAfter,
+    'exOrderAsksFirstOffDrive': (s) => s.exOrderAsksFirstOffDrive,
     'exVectorPdf': (s) => s.exVectorPdf,
     'exFxOn': (s) => s.exFxOn,
     'exFxOff': (s) => s.exFxOff,

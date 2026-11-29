@@ -327,19 +327,24 @@ enum HandOver {
 
 /// The windows that can take finished outputs.
 enum HandOverRoad {
-  /// iOS's export picker: any number, files and folders alike, and the mode
-  /// that reaches Google Drive (실측 2026-08-13 — folder mode does not).
+  /// iOS's export picker: ONE file, and the mode that reaches Google Drive
+  /// (실측 2026-08-13 — folder mode does not).
   exportPicker,
 
   /// Android's save window: ONE file, anywhere a document can be made —
   /// Google Drive included.
   saveWindow,
 
-  /// A folder window, and the outputs moved there: Android's road for
-  /// SEVERAL finished outputs, which only a queue ends on — several jobs of
-  /// one file each (F-221-Q5, 유저 2026-10-06: 「큐가 끝날때 한번 위치
-  /// 묻는건 어떻지?」). No Android window places more than one file, and
-  /// its folder window does not list Google Drive.
+  /// A folder window, and the outputs moved there: the road for SEVERAL
+  /// finished outputs, which only a queue ends on — several jobs of one
+  /// file each (F-221-Q5, 유저 2026-10-06: 「큐가 끝날때 한번 위치 묻는건
+  /// 어떻지?」). Neither mobile's folder window reaches Google Drive
+  /// ([aFolderWindowMissesGoogleDriveOn]).
+  ///
+  /// ↩️iOS handed several over through its export picker until H112-Q1
+  /// (유저 2026-11-30: 「단일파일은 일반저장, 복수는 폴더쪽」): that window
+  /// reaches Drive, and it replaces no file of the same name — iOS keeps
+  /// both, and the app cannot touch what stood there.
   folderWindow,
 }
 
@@ -361,8 +366,9 @@ HandOverRoad handOverRoadFor(
   String operatingSystem, {
   required bool oneFile,
 }) => switch (operatingSystem) {
+  'ios' || 'android' when !oneFile => HandOverRoad.folderWindow,
   'ios' => HandOverRoad.exportPicker,
-  'android' => oneFile ? HandOverRoad.saveWindow : HandOverRoad.folderWindow,
+  'android' => HandOverRoad.saveWindow,
   _ => throw StateError(
     '$operatingSystem is asked where outputs go before they are made; '
     'nothing is handed over there.',
@@ -382,22 +388,39 @@ HandOverRoad handOverRoadFor(
 ///   통일」). Android's save window makes the file the moment a place is
 ///   picked, and iOS has no window that asks before: 「ios는 어차피 먼저
 ///   위치지정이 안된단거지」.
-/// - SEVERAL are asked a folder first everywhere but iOS, whose folder
-///   window cannot reach Google Drive — there everything is made first and
-///   handed over (F-221-Q2).
+/// - SEVERAL are asked a folder first everywhere — iOS too (H112-Q1, 유저
+///   2026-11-30: 「단일파일은 일반저장, 복수는 폴더쪽」), though its folder
+///   window cannot reach Google Drive: the order line says so where that is
+///   so ([aFolderWindowMissesGoogleDriveOn]). ↩️iOS made several first and
+///   handed them over (F-221-Q2), which reached Drive and replaced no file
+///   of the same name.
 ///
 /// Pure over the OS name, as [handOverRoadFor] is, so every platform's
 /// answer is pinned from the workstation this is written on.
 bool outputsAskedTheirPlaceFirst(
   String operatingSystem, {
   required bool oneFile,
-}) => oneFile
-    ? FolderPicker.aSaveWindowAnswersAPathOn(operatingSystem)
-    : operatingSystem != 'ios';
+}) => !oneFile || FolderPicker.aSaveWindowAnswersAPathOn(operatingSystem);
 
 /// [outputsAskedTheirPlaceFirst] on the machine the app runs on.
 bool outputsAskedTheirPlaceFirstHere({required bool oneFile}) =>
     outputsAskedTheirPlaceFirst(_operatingSystem, oneFile: oneFile);
+
+/// Whether a folder window on [operatingSystem] cannot reach Google Drive:
+/// iOS's folder mode will not open a Drive folder (실측 2026-08-13), and
+/// Android's tree window does not list Drive at all. A desktop's lists the
+/// folder its Drive client keeps on disk.
+///
+/// What the export window's order line warns of where several outputs are
+/// asked a folder (H112-Q2, 유저 2026-11-30: 「아이패드판이나 그런쪽엔
+/// 셀출력같은 폴더피커쓰는곳에서 … 드라이브에 못내보냅니다 이런식으로?」).
+/// Pure over the OS name, as [outputsAskedTheirPlaceFirst] is.
+bool aFolderWindowMissesGoogleDriveOn(String operatingSystem) =>
+    operatingSystem == 'ios' || operatingSystem == 'android';
+
+/// [aFolderWindowMissesGoogleDriveOn] on the machine the app runs on.
+bool get aFolderWindowMissesGoogleDriveHere =>
+    aFolderWindowMissesGoogleDriveOn(_operatingSystem);
 
 /// Whether a file asked its place through the save window is MADE
 /// ELSEWHERE AND MOVED ONTO IT on this machine, instead of written where it
@@ -491,9 +514,16 @@ OutputPlaceWindows _systemPlaceWindows(BuildContext context) => (
 /// The caller owns [paths] afterwards: gone when [HandOver.placed] (moved,
 /// or poured and theirs to clear), and theirs to let go when
 /// [HandOver.declined].
+///
+/// [onLoneFileLanded] hears the name ONE file landed under — the window's
+/// to choose, not the app's: a name typed over in Android's save window,
+/// or the one iOS gives a copy it keeps beside a file of the same name
+/// (H112, the Galaxy Tab: the run's sentence named the file it had made,
+/// not the one that stood there).
 Future<HandOver> handOverFilesForUser(
   BuildContext context, {
   required List<String> paths,
+  void Function(String name)? onLoneFileLanded,
 }) async {
   // What a hand-over that failed half way left where it was made — the
   // rest is where the user put it.
@@ -507,6 +537,17 @@ Future<HandOver> handOverFilesForUser(
     () => _placedThroughItsRoad(context, left()),
     anythingLeft: () => left().isNotEmpty,
   );
+  // A grant is the answer of a window that places ONE file
+  // ([HandOverRoad.exportPicker], [HandOverRoad.saveWindow]); a folder
+  // window answers its folder, under which every name stands as made.
+  final landed = switch (placed) {
+    FolderGrant(document: ProviderDocument(:final name)) => name,
+    FolderGrant(:final path?) => fileNameOfPath(path),
+    _ => null,
+  };
+  if (landed != null) {
+    onLoneFileLanded?.call(landed);
+  }
   return placed == null ? HandOver.declined : HandOver.placed;
 }
 

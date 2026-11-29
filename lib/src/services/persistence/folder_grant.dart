@@ -677,11 +677,14 @@ abstract final class FolderPicker {
     return renamed;
   }
 
-  /// [exportFile] for SEVERAL finished outputs at once — files and folders
-  /// — in ONE picker: iOS's export mode takes a list, and it is the mode
-  /// that reaches Google Drive (drive-folder-windows-Q1, 유저 2026-09-27:
-  /// 「내보내기가 끝나면 드라이브로 넘긴다 — 파일 창을 거쳐」). The sources
-  /// are MOVED on success. Granted, or the cancel / unavailable it met.
+  /// [exportFile] for finished outputs: iOS's export mode, the mode that
+  /// reaches Google Drive (drive-folder-windows-Q1, 유저 2026-09-27:
+  /// 「내보내기가 끝나면 드라이브로 넘긴다 — 파일 창을 거쳐」), handed ONE
+  /// file — several are a folder window's (H112-Q1, 유저 2026-11-30:
+  /// 「단일파일은 일반저장, 복수는 폴더쪽」; ↩️it took them all in one picker,
+  /// which replaced no file of the same name). The source is MOVED on
+  /// success, and the grant names where it landed. Granted, or the cancel /
+  /// unavailable it met.
   static Future<FolderGrant> exportFiles(List<String> sourcePaths) async {
     final override = debugFilesExporter;
     if (override != null) {

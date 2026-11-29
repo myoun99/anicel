@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/core/path_names.dart';
+import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
@@ -179,22 +180,39 @@ void main() {
           .onPressed !=
       null;
 
-  /// The iOS export picker: moves whatever it is handed into [placed],
-  /// writing down what it was handed — once it has been backed out of
-  /// [backedOut] times.
-  List<List<String>> iosPickerPlaces({int backedOut = 0}) {
+  /// The iOS export picker — ONE file's window (H112-Q1): moves what it is
+  /// handed into [placed], writing down what it was handed — once it has
+  /// been backed out of [backedOut] times — and answers where it landed:
+  /// under [keptAs] where it keeps it beside a file of the same name, as
+  /// iOS does.
+  List<List<String>> iosPickerPlaces({int backedOut = 0, String? keptAs}) {
     final handed = <List<String>>[];
     FolderPicker.debugFilesExporter = (sourcePaths) async {
       handed.add(namesOf(sourcePaths));
       if (handed.length <= backedOut) {
         return const FolderGrant.cancelled();
       }
-      for (final source in sourcePaths) {
-        moveIntoFolder(source, placed.path);
-      }
-      return FolderGrant.granted(path: placed.path);
+      final source = sourcePaths.single;
+      final landed = '${placed.path}/${keptAs ?? fileNameOfPath(source)}';
+      moveFileOnto(source, landed);
+      return FolderGrant.granted(path: landed, kind: GrantKind.file);
     };
     return handed;
+  }
+
+  /// A mobile's folder window — SEVERAL outputs' (H112-Q1) — answering
+  /// [placed] once it has been backed out of [backedOut] times: how many
+  /// times it opened, and where it was told to open.
+  List<String?> folderWindowPlaces({int backedOut = 0}) {
+    AppStorage.debugAllFilesAccessOverride = true;
+    final opened = <String?>[];
+    FolderPicker.debugFolderPicker = ({String? initialDirectory}) async {
+      opened.add(initialDirectory);
+      return opened.length <= backedOut
+          ? const FolderGrant.cancelled()
+          : FolderGrant.granted(path: placed.path);
+    };
+    return opened;
   }
 
   /// Starts [run] and comes back once [reached] — in real time, as a run
@@ -312,6 +330,34 @@ void main() {
       expect(madeWhenAsked, isEmpty);
       expect(filesWrittenUnder(placed), ['Cut_0001.png', 'Cut_0002.png']);
       expect(leftIn(outbox()), isEmpty);
+    });
+
+    testWidgets('🎯iOS asks a FOLDER first for several files too, and the run '
+        'writes straight into it — a file of the same name REPLACED, which '
+        'its export picker never did (H112-Q1, 유저 2026-11-30: 「단일파일은 '
+        '일반저장, 복수는 폴더쪽」)', (tester) async {
+      final handed = iosPickerPlaces();
+      File('${placed.path}/Cut_0001.png').writeAsStringSync('old');
+      List<String>? madeWhenAsked;
+      FolderPicker.debugFolderPicker = ({String? initialDirectory}) async {
+        madeWhenAsked = leftIn(outbox());
+        return FolderGrant.granted(path: placed.path);
+      };
+      final state = await open(tester, 'ios');
+      await pickExportStill(tester, ExportStillFormat.png);
+
+      await tester.runAsync(state.export);
+      await tester.pump();
+
+      expect(madeWhenAsked, isEmpty, reason: 'asked before anything was made');
+      expect(handed, isEmpty, reason: 'several are no export picker\'s');
+      expect(filesWrittenUnder(placed), ['Cut_0001.png', 'Cut_0002.png']);
+      expect(
+        File('${placed.path}/Cut_0001.png').lengthSync(),
+        isNot('old'.length),
+        reason: 'the file of the same name is the picture now',
+      );
+      expect(leftIn(outbox()), isEmpty, reason: 'it wrote straight there');
     });
 
     testWidgets('a queue asks each job its folder when it is QUEUED, and '
@@ -607,30 +653,50 @@ void main() {
 
   group('asked AFTERWARDS, where a place can only be asked of what is '
       'made', () {
-    testWidgets('🎯iOS: the outputs are made first and handed to ONE export '
+    /// The Image tab: the one file its run writes.
+    Future<void> imageTab(WidgetTester tester) async {
+      await tester.tap(find.byKey(const ValueKey<String>('export-tab-image')));
+      await tester.pump();
+    }
+
+    testWidgets('🎯iOS: ONE file is made first and handed to its export '
         'picker — the mode that reaches Google Drive — and the room keeps '
-        'none of them', (tester) async {
+        'none of it', (tester) async {
       final handed = iosPickerPlaces();
       final state = await open(tester, 'ios');
-      await pickExportStill(tester, ExportStillFormat.png);
+      await imageTab(tester);
 
       await tester.runAsync(state.export);
       await tester.pump();
 
       expect(handed, [
-        ['Cut_0001.png', 'Cut_0002.png'],
+        ['Cut.png'],
       ]);
-      expect(filesWrittenUnder(placed), ['Cut_0001.png', 'Cut_0002.png']);
+      expect(filesWrittenUnder(placed), ['Cut.png']);
       expect(leftIn(outbox()), isEmpty);
-      expect(status(tester), isNot(AppText.strings.exHandOverDeclined));
+      expect(status(tester), AppText.strings.exDoneFile('Cut.png'));
+    });
+
+    testWidgets('🎯the line names the file as it LANDED — iOS keeps it beside '
+        'a file of the same name under a name of its own, and the line said '
+        'the name it was made under (H112)', (tester) async {
+      iosPickerPlaces(keptAs: 'Cut 2.png');
+      final state = await open(tester, 'ios');
+      await imageTab(tester);
+
+      await tester.runAsync(state.export);
+      await tester.pump();
+
+      expect(filesWrittenUnder(placed), ['Cut 2.png']);
+      expect(status(tester), AppText.strings.exDoneFile('Cut 2.png'));
     });
 
     testWidgets('🎯a hand-over the user backs out of is ASKED about, the '
-        'outputs still in the run\'s room — and 다시 고르기 hands them to '
-        'the same window, where they are placed (F-221-Q6)', (tester) async {
+        'output still in the run\'s room — and 다시 고르기 hands it to the '
+        'same window, where it is placed (F-221-Q6)', (tester) async {
       final handed = iosPickerPlaces(backedOut: 1);
       final state = await open(tester, 'ios');
-      await pickExportStill(tester, ExportStillFormat.png);
+      await imageTab(tester);
 
       final (whole: exporting) = await begun(
         tester,
@@ -640,17 +706,16 @@ void main() {
 
       expect(find.byKey(question), findsOneWidget);
       expect(namesOf(filesWrittenUnder(outbox())), [
-        'Cut_0001.png',
-        'Cut_0002.png',
+        'Cut.png',
       ], reason: 'backing out let nothing go');
       await tapKey(tester, 'hand-over-pending-pick-again');
       await ended(tester, exporting);
 
       expect(handed, [
-        ['Cut_0001.png', 'Cut_0002.png'],
-        ['Cut_0001.png', 'Cut_0002.png'],
+        ['Cut.png'],
+        ['Cut.png'],
       ]);
-      expect(filesWrittenUnder(placed), ['Cut_0001.png', 'Cut_0002.png']);
+      expect(filesWrittenUnder(placed), ['Cut.png']);
       expect(leftIn(outbox()), isEmpty);
       expect(status(tester), isNot(AppText.strings.exHandOverDeclined));
     });
@@ -659,7 +724,7 @@ void main() {
         'says so', (tester) async {
       final handed = iosPickerPlaces(backedOut: everyTime);
       final state = await open(tester, 'ios');
-      await pickExportStill(tester, ExportStillFormat.png);
+      await imageTab(tester);
 
       final (whole: exporting) = await begun(
         tester,
@@ -683,7 +748,7 @@ void main() {
         throw const FileSystemException('the picker lost them');
       };
       final state = await open(tester, 'ios');
-      await pickExportStill(tester, ExportStillFormat.png);
+      await imageTab(tester);
 
       final (whole: exporting) = await begun(
         tester,
@@ -709,7 +774,10 @@ void main() {
     });
 
     testWidgets('Android places ONE output through the save window, once it '
-        'is made', (tester) async {
+        'is made — and the line names it as the window made it (H112, the '
+        'Galaxy Tab: beside a Cut.png it stood as 「Cut (1).png」)', (
+      tester,
+    ) async {
       AppStorage.debugAllFilesAccessOverride = true;
       final saved = <String>[];
       var askedFolder = 0;
@@ -722,76 +790,102 @@ void main() {
         String? suggestedName,
       }) async {
         saved.add(fileNameOfPath(sourcePath));
-        moveIntoFolder(sourcePath, placed.path);
-        return FolderGrant.granted(path: placed.path, kind: GrantKind.file);
+        final landed = '${placed.path}/Cut (1).png';
+        moveFileOnto(sourcePath, landed);
+        return FolderGrant.granted(path: landed, kind: GrantKind.file);
       };
       final state = await open(tester, 'android');
-      await tester.tap(find.byKey(const ValueKey<String>('export-tab-image')));
-      await tester.pump();
+      await imageTab(tester);
 
       await tester.runAsync(state.export);
       await tester.pump();
 
       expect(askedFolder, 0, reason: 'one file is not asked a folder');
       expect(saved, ['Cut.png']);
-      expect(filesWrittenUnder(placed), saved);
+      expect(filesWrittenUnder(placed), ['Cut (1).png']);
+      expect(status(tester), AppText.strings.exDoneFile('Cut (1).png'));
       expect(leftIn(outbox()), isEmpty);
     });
 
-    testWidgets('a queue hands every job\'s outputs over in ONE window once '
-        'the last job is done', (tester) async {
-      final handed = iosPickerPlaces();
-      final state = await open(tester, 'ios');
-      await pickExportStill(tester, ExportStillFormat.png);
-      await tapKey(tester, 'export-queue-add-button');
-      expect(handed, isEmpty, reason: 'queued without being asked');
-      await tester.ensureVisible(
-        find.byKey(const ValueKey<String>('export-naming-base-field')),
-      );
-      await tester.enterText(
-        find.byKey(const ValueKey<String>('export-naming-base-field')),
-        'shot',
-      );
-      await tester.pump();
-      await tapKey(tester, 'export-queue-add-button');
+    /// Counts the windows that take ONE file — Android's save window, iOS's
+    /// export picker — which the several outputs of a queue never open.
+    int Function() oneFileWindowsCounted() {
+      var opened = 0;
+      FolderPicker.debugFileExporter = ({
+        required String sourcePath,
+        String? suggestedName,
+      }) async {
+        opened += 1;
+        return const FolderGrant.cancelled();
+      };
+      FolderPicker.debugFilesExporter = (sourcePaths) async {
+        opened += 1;
+        return const FolderGrant.cancelled();
+      };
+      return () => opened;
+    }
 
-      await tester.runAsync(state.runQueue);
-      await tester.pump();
-
-      expect(handed, [
-        ['Cut_0001.png', 'Cut_0002.png', 'shot_0001.png', 'shot_0002.png'],
-      ]);
-      expect(leftIn(outbox()), isEmpty);
-    });
-
-    testWidgets('🚨two jobs that each made a file of ONE name hand them over '
-        'under names of their own — the later is bumped as a run bumps its '
-        'own, where it would have landed on the earlier and left one', (
-      tester,
+    /// The window on [os] with a queue of two single files, a job each —
+    /// the Image tab's, and the Sequence tab's trimmed to one frame.
+    Future<ExportDialogState> twoSingleFiles(
+      WidgetTester tester,
+      String os,
     ) async {
-      final handed = iosPickerPlaces();
-      final state = await open(tester, 'ios');
-      await tester.tap(find.byKey(const ValueKey<String>('export-tab-image')));
-      await tester.pump();
+      final state = await open(tester, os);
+      await imageTab(tester);
       await tapKey(tester, 'export-queue-add-button');
-      await tapKey(tester, 'export-queue-add-button');
-
-      await tester.runAsync(state.runQueue);
+      await tester.tap(
+        find.byKey(const ValueKey<String>('export-tab-sequence')),
+      );
       await tester.pump();
+      await pickExportStill(tester, ExportStillFormat.png);
+      await tester.typeExportRange(inFrame: '2');
+      await tapKey(tester, 'export-queue-add-button');
+      return state;
+    }
 
-      expect(handed, [
-        ['Cut.png', 'Cut_2.png'],
-      ]);
-      expect(filesWrittenUnder(placed), ['Cut.png', 'Cut_2.png']);
-      expect(leftIn(outbox()), isEmpty);
-    });
+    for (final os in const ['android', 'ios']) {
+      testWidgets('🎯$os: a queue of single files hands them over in ONE '
+          'folder window once the last is done — the window for one file '
+          'takes one, and these are two (F-221-Q5; iOS since H112-Q1, 유저 '
+          '2026-11-30: 「복수는 폴더쪽」)', (tester) async {
+        final folders = folderWindowPlaces();
+        final oneFileWindows = oneFileWindowsCounted();
+        final state = await twoSingleFiles(tester, os);
+        expect(folders, isEmpty, reason: 'one file each: nothing asked first');
+
+        await tester.runAsync(state.runQueue);
+        await tester.pump();
+
+        expect(folders, hasLength(1));
+        expect(oneFileWindows(), 0);
+        expect(filesWrittenUnder(placed), ['Cut.png', 'Cut_0001.png']);
+        expect(leftIn(outbox()), isEmpty);
+      });
+
+      testWidgets('🚨$os: two jobs that each made a file of ONE name hand '
+          'them over under names of their own — the later is bumped as a '
+          'run bumps its own, where it would have landed on the earlier and '
+          'left one', (tester) async {
+        folderWindowPlaces();
+        final state = await open(tester, os);
+        await imageTab(tester);
+        await tapKey(tester, 'export-queue-add-button');
+        await tapKey(tester, 'export-queue-add-button');
+
+        await tester.runAsync(state.runQueue);
+        await tester.pump();
+
+        expect(filesWrittenUnder(placed), ['Cut.png', 'Cut_2.png']);
+        expect(leftIn(outbox()), isEmpty);
+      });
+    }
 
     testWidgets('names that differ only by CASE are one name on the disks '
         'these land on: the later is bumped all the same', (tester) async {
-      final handed = iosPickerPlaces();
+      folderWindowPlaces();
       final state = await open(tester, 'ios');
-      await tester.tap(find.byKey(const ValueKey<String>('export-tab-image')));
-      await tester.pump();
+      await imageTab(tester);
       await tapKey(tester, 'export-queue-add-button');
       await tester.ensureVisible(
         find.byKey(const ValueKey<String>('export-file-name-field')),
@@ -806,92 +900,32 @@ void main() {
       await tester.runAsync(state.runQueue);
       await tester.pump();
 
-      expect(handed, [
-        ['Cut.png', 'cut_2.png'],
-      ]);
-    });
-
-    testWidgets('Android: the same two reach the folder its window answers '
-        'as TWO files', (tester) async {
-      AppStorage.debugAllFilesAccessOverride = true;
-      FolderPicker.debugFolderPicker = ({String? initialDirectory}) async =>
-          FolderGrant.granted(path: placed.path);
-      final state = await open(tester, 'android');
-      await tester.tap(find.byKey(const ValueKey<String>('export-tab-image')));
-      await tester.pump();
-      await tapKey(tester, 'export-queue-add-button');
-      await tapKey(tester, 'export-queue-add-button');
-
-      await tester.runAsync(state.runQueue);
-      await tester.pump();
-
-      expect(filesWrittenUnder(placed), ['Cut.png', 'Cut_2.png']);
-      expect(leftIn(outbox()), isEmpty);
-    });
-
-    testWidgets('Android: a queue of single files hands them over in ONE '
-        'folder window once the last is done — the save window takes one '
-        'file, and these are two', (tester) async {
-      AppStorage.debugAllFilesAccessOverride = true;
-      final folders = <String?>[];
-      var saved = 0;
-      FolderPicker.debugFolderPicker = ({String? initialDirectory}) async {
-        folders.add(initialDirectory);
-        return FolderGrant.granted(path: placed.path);
-      };
-      FolderPicker.debugFileExporter = ({
-        required String sourcePath,
-        String? suggestedName,
-      }) async {
-        saved += 1;
-        return FolderGrant.granted(path: sourcePath, kind: GrantKind.file);
-      };
-      final state = await open(tester, 'android');
-      await tester.tap(find.byKey(const ValueKey<String>('export-tab-image')));
-      await tester.pump();
-      await tapKey(tester, 'export-queue-add-button');
-      await tester.tap(
-        find.byKey(const ValueKey<String>('export-tab-sequence')),
-      );
-      await tester.pump();
-      await pickExportStill(tester, ExportStillFormat.png);
-      await tester.typeExportRange(inFrame: '2');
-      await tapKey(tester, 'export-queue-add-button');
-      expect(folders, isEmpty, reason: 'one file each: nothing asked first');
-
-      await tester.runAsync(state.runQueue);
-      await tester.pump();
-
-      expect(folders, hasLength(1));
-      expect(saved, 0);
-      expect(filesWrittenUnder(placed), ['Cut.png', 'Cut_0001.png']);
-      expect(leftIn(outbox()), isEmpty);
+      expect(filesWrittenUnder(placed), ['Cut.png', 'cut_2.png']);
     });
 
     testWidgets('🎯a queue whose hand-over is backed out of is asked ONCE, '
-        'for every job\'s outputs — 다시 고르기 hands them all to one window '
-        'again', (tester) async {
-      final handed = iosPickerPlaces(backedOut: 1);
-      final state = await open(tester, 'ios');
-      await pickExportStill(tester, ExportStillFormat.png);
-      await tapKey(tester, 'export-queue-add-button');
-      await tester.tap(find.byKey(const ValueKey<String>('export-tab-image')));
-      await tester.pump();
-      await tapKey(tester, 'export-queue-add-button');
+        'for every job\'s outputs — 다시 고르기 opens the one window again', (
+      tester,
+    ) async {
+      final folders = folderWindowPlaces(backedOut: 1);
+      final state = await twoSingleFiles(tester, 'ios');
 
       final (whole: running) = await begun(
         tester,
         state.runQueue,
-        () => handed.length == 1,
+        () => folders.length == 1,
       );
 
       expect(find.byKey(question), findsOneWidget);
+      expect(namesOf(filesWrittenUnder(outbox())), [
+        'Cut.png',
+        'Cut_0001.png',
+      ], reason: 'backing out let nothing go');
       await tapKey(tester, 'hand-over-pending-pick-again');
       await ended(tester, running);
 
-      const all = ['Cut.png', 'Cut_0001.png', 'Cut_0002.png'];
-      expect(handed, [all, all]);
-      expect(filesWrittenUnder(placed), all);
+      expect(folders, hasLength(2));
+      expect(filesWrittenUnder(placed), ['Cut.png', 'Cut_0001.png']);
       expect(leftIn(outbox()), isEmpty);
       expect(status(tester), isNot(AppText.strings.exHandOverDeclined));
     });
@@ -899,7 +933,7 @@ void main() {
     testWidgets('a queue let go at that question says so', (tester) async {
       final handed = iosPickerPlaces(backedOut: everyTime);
       final state = await open(tester, 'ios');
-      await pickExportStill(tester, ExportStillFormat.png);
+      await imageTab(tester);
       await tapKey(tester, 'export-queue-add-button');
 
       final (whole: running) = await begun(
@@ -964,40 +998,66 @@ void main() {
   });
 
   group('the order line beside Export says which this export takes', () {
-    testWidgets('a desktop asks first; iOS asks afterwards', (tester) async {
+    testWidgets('a desktop asks first, several or one — and warns of nothing: '
+        'its folder window lists the Drive its client keeps on disk', (
+      tester,
+    ) async {
       await open(tester, 'windows');
       expect(orderLine(tester), AppText.strings.exOrderAsksFirst);
-      await tester.pumpWidget(const SizedBox.shrink());
-
-      await open(tester, 'ios');
-      expect(orderLine(tester), AppText.strings.exOrderAsksAfter);
-    });
-
-    testWidgets('Android: a folder is asked first, one file afterwards — the '
-        'line follows what the tab writes', (tester) async {
-      await open(tester, 'android');
-      expect(
-        orderLine(tester),
-        AppText.strings.exOrderAsksAfter,
-        reason: 'the tab opens on a video — one file',
-      );
-
       await pickExportStill(tester, ExportStillFormat.png);
       expect(orderLine(tester), AppText.strings.exOrderAsksFirst);
-
-      await tester.tap(find.byKey(const ValueKey<String>('export-tab-image')));
-      await tester.pump();
-      expect(orderLine(tester), AppText.strings.exOrderAsksAfter);
     });
+
+    for (final os in const ['android', 'ios']) {
+      testWidgets('$os: one file afterwards, several a folder first — and '
+          'the line says Google Drive cannot be chosen there (H112-Q2, 유저 '
+          '2026-11-30: 「…드라이브에 못내보냅니다 이런식으로? 메시지는 '
+          '맡길게」)', (tester) async {
+        await open(tester, os);
+        expect(
+          orderLine(tester),
+          AppText.strings.exOrderAsksAfter,
+          reason: 'the tab opens on a video — one file',
+        );
+
+        await pickExportStill(tester, ExportStillFormat.png);
+        expect(orderLine(tester), AppText.strings.exOrderAsksFirstOffDrive);
+
+        await tester.tap(
+          find.byKey(const ValueKey<String>('export-tab-image')),
+        );
+        await tester.pump();
+        expect(orderLine(tester), AppText.strings.exOrderAsksAfter);
+      });
+    }
 
     testWidgets('the COUNT decides, not the format: stills trimmed to one '
         'frame are one file, and Android asks afterwards', (tester) async {
       await open(tester, 'android');
       await pickExportStill(tester, ExportStillFormat.png);
-      expect(orderLine(tester), AppText.strings.exOrderAsksFirst);
+      expect(orderLine(tester), AppText.strings.exOrderAsksFirstOffDrive);
 
       await tester.typeExportRange(inFrame: '2');
       expect(orderLine(tester), AppText.strings.exOrderAsksAfter);
+    });
+
+    test('the warning is written in every language the app speaks', () {
+      final english = AppStrings.of(AppLanguage.en);
+      for (final language in AppLanguage.values) {
+        final strings = AppStrings.of(language);
+        expect(
+          strings.exOrderAsksFirstOffDrive,
+          startsWith(strings.exOrderAsksFirst),
+          reason: 'the order first, in ${language.name}',
+        );
+        if (language != AppLanguage.en) {
+          expect(
+            strings.exOrderAsksFirstOffDrive,
+            isNot(english.exOrderAsksFirstOffDrive),
+            reason: 'in ${language.name}',
+          );
+        }
+      }
     });
   });
 }

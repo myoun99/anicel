@@ -34,12 +34,9 @@ import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/services/persistence/app_export_settings.dart';
-import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/services/persistence/session_scratch.dart';
 import 'package:anicel/src/ui/canvas/canvas_viewport_gesture_layer.dart';
 import 'package:anicel/src/ui/canvas/flip_hud_controller.dart';
-import 'package:anicel/src/ui/dialogs/folder_pick_flow.dart'
-    show debugOperatingSystemOverride;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/export/export_dialog.dart';
 import 'package:anicel/src/ui/export/export_format_availability.dart';
@@ -66,8 +63,7 @@ import '../../helpers/temp_dir.dart';
 import '../../helpers/the_tree_goes_first.dart';
 
 /// A movie run that writes one byte where the movie goes, at once — so a
-/// movie is handed over as every tab's files are, and held there as they
-/// are.
+/// movie run is over the moment the hold lets it go, as every tab's is.
 class _AMovieOfOneByte extends VideoExportService {
   @override
   Future<ExportWriteSummary> exportVideo({
@@ -96,13 +92,13 @@ class _AMovieOfOneByte extends VideoExportService {
 /// reader.
 typedef _Taker = ({Element holder, String key, String also, String said});
 
-/// The export window under test: its state, how many times it has handed
-/// its files over, the answer that lets the hand-over held go, what it
-/// edits the papers with, the editor's actions its keys reached and the
-/// keys the editor's held keys were asked about.
+/// The export window under test: its state, how many runs it has held
+/// where they start, what lets the run held go, what it edits the papers
+/// with, the editor's actions its keys reached and the keys the editor's
+/// held keys were asked about.
 typedef _Window = ({
   ExportDialogState state,
-  int Function() handedOver,
+  int Function() runsHeld,
   void Function() release,
   PaperEditing editing,
   List<String> invoked,
@@ -139,9 +135,6 @@ void main() {
 
   tearDown(() {
     AppExport.settings.value = AppExportSettings();
-    debugOperatingSystemOverride = null;
-    FolderPicker.debugOperatingSystem = null;
-    FolderPicker.debugFilesExporter = null;
     deleteTempQuietly(Directory(SessionScratch.outboxFolder()));
     deleteTempQuietly(temp);
   });
@@ -553,18 +546,13 @@ void main() {
   ];
 
   /// The window over a fresh session on a surface it opens its drawers
-  /// in, its runs handed over as iOS hands them: a run stays under way
-  /// until the window's release answers the hand-over. It edits the
-  /// sheets' papers as the editor's does, under the editor's keys (I-127).
+  /// in, every run held where it starts until the window's release lets it
+  /// go ([ExportDialogState.debugHoldEachRun]) — its place [temp], whichever
+  /// window asks. It edits the sheets' papers as the editor's does, under
+  /// the editor's keys (I-127).
   Future<_Window> openWindow(WidgetTester tester) async {
-    debugOperatingSystemOverride = 'ios';
-    FolderPicker.debugOperatingSystem = 'ios';
-    final held = Completer<FolderGrant>();
-    var handedOver = 0;
-    FolderPicker.debugFilesExporter = (paths) {
-      handedOver += 1;
-      return held.future;
-    };
+    final held = Completer<void>();
+    var holding = 0;
     final s = session();
     addTearDown(s.dispose);
     final editing = paperEditingKit(s);
@@ -579,6 +567,7 @@ void main() {
         home: Scaffold(
           body: ExportDialog(
             session: s,
+            exportDirectoryPicker: () async => temp.path,
             formatAvailability: ExportFormatAvailability.permissive(),
             videoExportService: _AMovieOfOneByte(),
             keys: road,
@@ -588,17 +577,22 @@ void main() {
       ),
     );
     await tester.pump();
+    final state = tester.state<ExportDialogState>(find.byType(ExportDialog))
+      ..debugHoldEachRun = () {
+        holding += 1;
+        return held.future;
+      };
     return (
-      state: tester.state<ExportDialogState>(find.byType(ExportDialog)),
-      handedOver: () => handedOver,
-      release: () => held.complete(FolderGrant.granted(path: temp.path)),
+      state: state,
+      runsHeld: () => holding,
+      release: held.complete,
       editing: editing,
       invoked: invoked,
       held: keysHeld,
     );
   }
 
-  /// Runs what [start] starts in [window], holds it at its hand-over and
+  /// Runs what [start] starts in [window], holds it where it starts and
   /// reads the window then: nothing in it takes a press that would change
   /// the run, and Cancel and the bar stand in its footer — and once the
   /// run is let go, they leave it again.
@@ -613,7 +607,7 @@ void main() {
     late Future<void> whole;
     await tester.runAsync(() async {
       whole = start();
-      expect(await pollUntil(() => window.handedOver() == 1), isTrue);
+      expect(await pollUntil(() => window.runsHeld() == 1), isTrue);
     });
     await tester.pump();
     await tester.pump();
@@ -711,18 +705,18 @@ void main() {
     );
     final job = column.queue.jobs.single;
 
-    // Each refused at once: one that ran would wait on the hand-over held.
+    // Each refused at once: one that ran would wait on the hold.
     late Future<void> whole;
     await tester.runAsync(() async {
       whole = window.state.export();
-      expect(await pollUntil(() => window.handedOver() == 1), isTrue);
+      expect(await pollUntil(() => window.runsHeld() == 1), isTrue);
       await patiently(window.state.export());
       await patiently(window.state.runQueue());
     });
     column.onRestore!(job);
     await tester.pump();
 
-    expect(window.handedOver(), 1);
+    expect(window.runsHeld(), 1);
     expect(column.queue.jobs.single.status, ExportJobStatus.queued);
 
     await tester.runAsync(() async {
@@ -730,7 +724,7 @@ void main() {
       await whole;
     });
     await tester.pump();
-    expect(window.handedOver(), 1);
+    expect(window.runsHeld(), 1);
   });
 
   // I-127: the window takes the editor's tool keys and its undo — which
@@ -756,7 +750,7 @@ void main() {
     late Future<void> whole;
     await tester.runAsync(() async {
       whole = window.state.export();
-      expect(await pollUntil(() => window.handedOver() == 1), isTrue);
+      expect(await pollUntil(() => window.runsHeld() == 1), isTrue);
     });
     await tester.pump();
     await tester.pump();
@@ -826,7 +820,7 @@ void main() {
     late Future<void> whole;
     await tester.runAsync(() async {
       whole = window.state.export();
-      expect(await pollUntil(() => window.handedOver() == 1), isTrue);
+      expect(await pollUntil(() => window.runsHeld() == 1), isTrue);
     });
     await tester.pump();
     await step();

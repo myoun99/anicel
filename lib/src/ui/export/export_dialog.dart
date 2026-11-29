@@ -2207,6 +2207,17 @@ class ExportDialogState extends State<ExportDialog> {
   @visibleForTesting
   void Function(int completed, int total)? debugOnProgress;
 
+  /// Test seam: holds every run where it starts — under way, its Cancel and
+  /// its bar standing, nothing written yet — until what it answers is done.
+  /// A test that reads the window while a run is in flight holds it here.
+  ///
+  /// ↩️Such a test held its run at iOS's hand-over, which every export took
+  /// there; since H112-Q1 several outputs are asked a folder first on iOS
+  /// too, and a road is no hold — which window opens, and when, is the
+  /// door's.
+  @visibleForTesting
+  Future<void> Function()? debugHoldEachRun;
+
   void _reportProgress(int completed, int total) {
     debugOnProgress?.call(completed, total);
     if (mounted) {
@@ -2279,6 +2290,7 @@ class ExportDialogState extends State<ExportDialog> {
   Future<({String message, String? outbox})> _runIntoDestination(
     Future<String> Function() run,
   ) async {
+    await debugHoldEachRun?.call();
     final destination = _destination;
     if (destination is ExportToFile && aPlacedFileIsMovedOntoItsPlaceHere) {
       final message = await _madeInARoomAndMovedOnto(destination.path, run);
@@ -2352,16 +2364,38 @@ class ExportDialogState extends State<ExportDialog> {
   /// about it, and opens the window again for what is left, before it
   /// answers here ([placedOrLetGo]). Only a failure with nothing left to
   /// place still ends the run on the failure.
-  Future<String?> _handOverOutboxes(List<String> outboxes) async {
+  ///
+  /// [sentence] is what the run said of its outputs. A lone file the window
+  /// placed under a name of its own is named as it landed there
+  /// ([handOverFilesForUser]'s `onLoneFileLanded`) — the name it was made
+  /// under, which the sentence carries, swapped for it (H112, the Galaxy
+  /// Tab: 「1.png (1)」 stood in the folder and the line said 「1.png」).
+  Future<String?> _handOverOutboxes(
+    List<String> outboxes, {
+    String? sentence,
+  }) async {
     try {
       final outputs = _outputsUnderNamesOfTheirOwn(outboxes);
       if (outputs.isEmpty || !mounted) {
         return null;
       }
-      final handed = await handOverFilesForUser(context, paths: outputs);
-      return handed == HandOver.declined
-          ? AppText.strings.exHandOverDeclined
-          : null;
+      String? landedAs;
+      final handed = await handOverFilesForUser(
+        context,
+        paths: outputs,
+        onLoneFileLanded: (name) => landedAs = name,
+      );
+      if (handed == HandOver.declined) {
+        return AppText.strings.exHandOverDeclined;
+      }
+      final made = fileNameOfPath(outputs.first);
+      return switch ((sentence, landedAs)) {
+        (final said?, final landed?) when landed != made => said.replaceAll(
+          made,
+          landed,
+        ),
+        _ => null,
+      };
     } on Object catch (error) {
       return AppText.strings.exFailed(error);
     } finally {
@@ -2459,7 +2493,8 @@ class ExportDialogState extends State<ExportDialog> {
       if (outbox == null) {
         return ran.message;
       }
-      return await _handOverOutboxes([outbox]) ?? ran.message;
+      return await _handOverOutboxes([outbox], sentence: ran.message) ??
+          ran.message;
     });
   }
 
@@ -3788,9 +3823,23 @@ class ExportDialogState extends State<ExportDialog> {
     );
   }
 
-  /// Whether this tab's run is asked its place before it makes its files.
-  bool get _asksWhereFirst =>
-      outputsAskedTheirPlaceFirstHere(oneFile: _loneOutputName() != null);
+  /// The order line's sentence: whether this tab's run is asked its place
+  /// before it makes its files — and, where several are asked a folder
+  /// whose window cannot reach Google Drive, that they cannot go there
+  /// (H112-Q2, 유저 2026-11-30: 「위치 지정하고 내보냅니다 이 메시지 있는쪽에
+  /// 추가로 … 드라이브에 못내보냅니다 이런식으로? 메시지는 맡길게」). One
+  /// sentence the line swaps for another, never a line of its own that
+  /// comes and goes.
+  String get _orderSentence {
+    final strings = AppText.strings;
+    final oneFile = _loneOutputName() != null;
+    if (!outputsAskedTheirPlaceFirstHere(oneFile: oneFile)) {
+      return strings.exOrderAsksAfter;
+    }
+    return !oneFile && aFolderWindowMissesGoogleDriveHere
+        ? strings.exOrderAsksFirstOffDrive
+        : strings.exOrderAsksFirst;
+  }
 
   /// The ONE file this tab's run hands over, by the name a field or a rule
   /// gives it — or null when it hands over several, or a folder, or
@@ -4114,10 +4163,7 @@ class ExportDialogState extends State<ExportDialog> {
   /// ([AppStrings.exOrderAsksFirst]) — not a precedent for a caption under
   /// a control.
   Widget _footerBetween(ThemeData theme) {
-    final strings = AppText.strings;
-    final order = _asksWhereFirst
-        ? strings.exOrderAsksFirst
-        : strings.exOrderAsksAfter;
+    final order = _orderSentence;
     return LayoutBuilder(
       builder: (context, room) => Row(
         children: [
