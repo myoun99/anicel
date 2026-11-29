@@ -75,7 +75,7 @@ class LayerSwitchVerbs {
   }) {
     _project.historyManager.runAsOneStep('Set layer visibility', () {
       if (endsTheSolo) {
-        final kept = _solo.endKeepingTheEyesItShows();
+        final kept = _solo.endKeepingTheEyesItShows(_eyeOnWhereARow);
         for (final visible in const [false, true]) {
           _controllers.layerController.setLayersVisible(
             layerIds: [
@@ -90,6 +90,14 @@ class LayerSwitchVerbs {
     });
     _changes.notifyChanged();
   }
+
+  /// [isLayerEyeOn] where [layerId] is a row of the project still — null
+  /// where it is gone.
+  bool? _eyeOnWhereARow(LayerId layerId) =>
+      layerAnywhereOrNull(_project.repository.requireProject(), layerId) ==
+          null
+      ? null
+      : isLayerEyeOn(layerId);
 
   /// The row's property-lane twirl, and [laneId]'s group inside it — the
   /// row's own, undone as its fold is (F-360). ⚠️No session notify: the

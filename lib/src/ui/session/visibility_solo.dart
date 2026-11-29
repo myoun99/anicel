@@ -6,7 +6,6 @@ import '../../models/layer_id.dart';
 import '../../models/project.dart';
 import '../../services/cut_frame_composite_plan.dart'
     show clipBaseOf, clipsToLayerBelow;
-import '../../services/project_lookup.dart' show layerAnywhereOrNull;
 import '../../services/project_tree_editor.dart';
 import 'session_roles.dart';
 
@@ -319,18 +318,20 @@ class VisibilitySolo {
   /// the hand's press: one undo then puts back the eyes from before the
   /// solo, which is what the user's 「언두로 돌아갈 수 있으니」 counts on.
   /// Empty with no solo up.
-  Map<LayerId, bool> endKeepingTheEyesItShows() {
+  ///
+  /// [eyeNow] is what each row's eye shows right now — the session's one
+  /// live reader of it (`LayerSwitchVerbs.isLayerEyeOn`), null for a row
+  /// deleted during the solo, which has no eye to keep.
+  Map<LayerId, bool> endKeepingTheEyesItShows(
+    bool? Function(LayerId id) eyeNow,
+  ) {
     final snapshot = _visibilitySoloSnapshot;
     if (snapshot == null) {
       return const {};
     }
-    final project = _project.repository.requireProject();
     final shown = {
       for (final MapEntry(key: id, value: before) in snapshot.entries)
-        // A row deleted during the solo has no eye to keep.
-        if (layerAnywhereOrNull(project, id)?.isVisible case final now?
-            when now != before)
-          id: now,
+        if (eyeNow(id) case final now? when now != before) id: now,
     };
     exitVisibilitySolo();
     return shown;
