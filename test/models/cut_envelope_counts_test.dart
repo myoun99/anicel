@@ -104,6 +104,11 @@ void main() {
     );
 
     expect(layerTakesSheetCelColumn(timed), isTrue, reason: 'its timing');
+    expect(
+      layerMarksSheetBook(timed),
+      isFalse,
+      reason: 'a book written in a column is not marked between them too',
+    );
     expect(rows.map((row) => row.name), ['A']);
   });
 

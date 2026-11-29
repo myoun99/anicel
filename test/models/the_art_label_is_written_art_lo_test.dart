@@ -14,7 +14,8 @@ import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/text/model_vocabulary.dart';
 import 'package:anicel/src/ui/timeline/layer_label_controls.dart'
-    show layerMarkChipText;
+    show layerMarkChipText, layerMarkFlyoutEntries;
+import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 
 void main() {
   const art = LayerMark(process: LayerProcess.art);
@@ -90,6 +91,27 @@ void main() {
     speak(AppLanguage.en);
     expect(layerMarkChipText(art), (process: 'ART', step: 'LO'));
     expect(art.displayName, 'Art Layout');
+  });
+
+  test('the popover lists 美術\'s 소재 as LO — every other stage\'s first '
+      'row reads 上がり, and 用紙\'s the stage it is the paper of', () {
+    speak(AppLanguage.ko);
+    final strings = AppText.strings;
+    final firstRows = {
+      for (final entry in layerMarkFlyoutEntries(onSelected: (_) {}))
+        if (entry case PanelFlyoutItem(
+          :final keyValue,
+          :final submenuBuilder?,
+        ))
+          keyValue: (submenuBuilder().first as PanelFlyoutItem).label,
+    };
+    expect(firstRows, {
+      for (final process in LayerProcess.values)
+        'layer-mark-stage-${process.jsonValue}': switch (process) {
+          LayerProcess.art || LayerProcess.paper => '레이아웃',
+          _ => strings.tlLayerMarkSource,
+        },
+    });
   });
 
   test('用紙 is the paper of 美術 too, written 用紙 over 美術', () {
