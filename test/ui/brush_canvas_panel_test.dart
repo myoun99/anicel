@@ -190,6 +190,27 @@ Iterable<double> widthsFrom(
   }
 }
 
+/// Which of [keys] the pill still holds while it is drawn smaller than its
+/// own size.
+///
+/// 🐛Since the pill took the page strip's law (08e58d6b1, 2026-10-14) a row
+/// the fold under-budgets no longer runs off the capsule — it is shown
+/// whole, smaller — so a clip check cannot see a mis-budget any more: with
+/// `_gearWidth` or `_essentialBudget` at 0 both sweeps stayed green
+/// (보드/인프라 2026-11-30, measured). The ladder is what keeps that shrink
+/// for the last shape alone, Fit and the gear, which never fold; a row
+/// shrunk with anything else still on it was promised room it did not have.
+List<String> heldWhileShrunk(WidgetTester tester, Iterable<String> keys) {
+  final fit = find.byKey(const ValueKey<String>('canvas-viewport-fit'));
+  if (tester.getRect(fit).width >= tester.getSize(fit).width - 0.01) {
+    return const <String>[];
+  }
+  return <String>[
+    for (final key in keys)
+      if (find.byKey(ValueKey<String>(key)).evaluate().isNotEmpty) key,
+  ];
+}
+
 void main() {
   testWidgets('renders embedded canvas without temporary debug controls', (
     tester,
@@ -1213,6 +1234,16 @@ void main() {
         lessThanOrEqualTo(pill.right + 0.5),
         reason: 'Fit clipped off the pill at $width',
       );
+      // Since 08e58d6b1 the band shows up as a pill shrunk with the leading
+      // controls still on it, not as Fit past the clip — see heldWhileShrunk.
+      expect(
+        heldWhileShrunk(tester, [
+          'canvas-viewport-zoom-label',
+          for (var i = 0; i < 7; i += 1) 'probe-leading-$i',
+        ]),
+        isEmpty,
+        reason: 'the pill kept them and shrank at $width',
+      );
       expect(
         tester.takeException(),
         isNull,
@@ -1383,6 +1414,13 @@ void main() {
           for (final key in escapees(leadingCount)) {
             bad.add('${width.toInt()}px: $key');
           }
+          for (final key in heldWhileShrunk(tester, [
+            'canvas-viewport-zoom-label',
+            ...floorPillKeys,
+            for (var i = 0; i < leadingCount; i += 1) 'probe-leading-$i',
+          ])) {
+            bad.add('${width.toInt()}px: $key shown smaller');
+          }
           final exception = tester.takeException();
           if (exception != null) {
             bad.add('${width.toInt()}px: $exception');
@@ -1395,7 +1433,7 @@ void main() {
         reason:
             'at $scale×, with $leadingCount host controls, the pill pushed '
             'something '
-            'outside its own clip',
+            'outside its own clip, or kept it and shrank',
       );
     }
   });
@@ -1437,31 +1475,37 @@ void main() {
         swept,
         widthsFrom(120, 900, (width) => scale > 1 ? 4 : (width < 620 ? 1 : 8)),
         (width) {
-            final capsule = find.byKey(
-              const ValueKey<String>('canvas-view-pill'),
-            );
-            expect(capsule, findsOneWidget);
-            final box = tester.getRect(capsule);
-            for (final key in <String>[
-              'canvas-viewport-fit',
-              'canvas-viewport-settings',
-              'canvas-viewport-zoom-label',
-              ...floorPillKeys,
-              for (var i = 0; i < leadingCount; i += 1) 'probe-leading-$i',
-            ]) {
-              final finder = find.byKey(ValueKey<String>(key));
-              if (finder.evaluate().isEmpty) {
-                continue; // folded, which is the correct way to not fit
-              }
-              final rect = tester.getRect(finder);
-              if (rect.left < box.left - 0.5 || rect.right > box.right + 0.5) {
-                bad.add('${width.toInt()}px: $key');
-              }
+          final capsule = find.byKey(
+            const ValueKey<String>('canvas-view-pill'),
+          );
+          expect(capsule, findsOneWidget);
+          final box = tester.getRect(capsule);
+          final held = <String>[
+            'canvas-viewport-zoom-label',
+            ...floorPillKeys,
+            for (var i = 0; i < leadingCount; i += 1) 'probe-leading-$i',
+          ];
+          for (final key in <String>[
+            'canvas-viewport-fit',
+            'canvas-viewport-settings',
+            ...held,
+          ]) {
+            final finder = find.byKey(ValueKey<String>(key));
+            if (finder.evaluate().isEmpty) {
+              continue; // folded, which is the correct way to not fit
             }
-            final exception = tester.takeException();
-            if (exception != null) {
-              bad.add('${width.toInt()}px: $exception');
+            final rect = tester.getRect(finder);
+            if (rect.left < box.left - 0.5 || rect.right > box.right + 0.5) {
+              bad.add('${width.toInt()}px: $key');
             }
+          }
+          for (final key in heldWhileShrunk(tester, held)) {
+            bad.add('${width.toInt()}px: $key shown smaller');
+          }
+          final exception = tester.takeException();
+          if (exception != null) {
+            bad.add('${width.toInt()}px: $exception');
+          }
         },
       );
       expect(
@@ -1470,7 +1514,7 @@ void main() {
         reason:
             'at $scale×, with $leadingCount host controls, the floor pill '
             'pushed '
-            'something outside its own clip',
+            'something outside its own clip, or kept it and shrank',
       );
     }
   });
