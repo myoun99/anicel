@@ -1313,8 +1313,10 @@ void main() {
     // it never sheds, so a budget that does not count it promises room the
     // pill has already spent. This sweep is what turned `_essentialBudget`
     // from a number someone added up into a number someone measured — put
-    // it back to its pre-gear 60 and the gear leaves the capsule in a
-    // 152..172px band with three host controls, 228..248px with six.
+    // it back to its pre-gear 60 and the gear left the capsule in a
+    // 152..172px band with three host controls, 228..248px with six. Since
+    // 08e58d6b1 the same 60 keeps the three and shrinks the pill instead,
+    // at 158..165px (measured 2026-11-30) — heldWhileShrunk is what sees it.
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.binding.setSurfaceSize(const Size(1200, 500));
     final swept = ValueNotifier<double>(60);
