@@ -1200,12 +1200,9 @@ Future<AnicelZipLayout> compactAnicelInPlace({
   var copied = 0;
   var entries = layout.entries;
   var committedDirectory = layout.centralDirectoryOffset;
-  // The records of the directory last committed. The cut writes the same
-  // records lower down — no entry moves after the last round — so they are
-  // built once: every save gets here (H110), and at 1500 cuts they are
-  // 56 MB (🔬packing a save's tail, 231,662 entries on the Surface: 0.47–
-  // 0.60 s built twice, 0.36–0.42 s built once — one run each).
-  Uint8List? central;
+  // The records of the directory last committed — the ones the cut writes
+  // again lower down ([_cutDownTo]).
+  _DirectoryRecords? committedRecords;
   final raf = File(path).openSync(mode: FileMode.append);
   try {
     final buffer = Uint8List(_streamChunkBytes);
@@ -1227,40 +1224,19 @@ Future<AnicelZipLayout> compactAnicelInPlace({
           else
             entry,
       ];
-      central = _centralDirectoryBytes(entries);
-      committedDirectory = _commitDirectoryAtTheEnd(
-        raf,
-        central,
-        entryCount: entries.length,
-      );
+      committedRecords = _recordsOf(entries);
+      committedDirectory = _commitDirectoryAtTheEnd(raf, committedRecords);
       await readers.move(moved);
     }
 
-    // The cut: the directory comes down to where the live bytes end, and
-    // everything behind it goes. Built only when it comes down.
+    // The cut, when the directory comes down — built only then.
     if (plan.end < committedDirectory) {
-      final records = central ?? _centralDirectoryBytes(entries);
-      final directory = _closedAt(
-        records,
-        entryCount: entries.length,
-        centralOffset: plan.end,
+      committedDirectory = _cutDownTo(
+        raf,
+        plan.end,
+        committedRecords ?? _recordsOf(entries),
+        committedDirectory,
       );
-      if (plan.end + directory.length > committedDirectory) {
-        // Its new home reaches into the committed directory itself — commit
-        // once more at the end first, so the one written over is no longer
-        // the newest.
-        committedDirectory = _commitDirectoryAtTheEnd(
-          raf,
-          records,
-          entryCount: entries.length,
-        );
-      }
-      raf.setPositionSync(plan.end);
-      _write(raf, directory);
-      _durable(raf);
-      _truncate(raf, plan.end + directory.length);
-      _durable(raf);
-      committedDirectory = plan.end;
     }
   } finally {
     raf.closeSync();
@@ -1341,19 +1317,42 @@ void _copyDown(
   }
 }
 
-/// A round's commit: a directory of [central] — the records of
-/// [entryCount] entries — written at the end of the file and made durable.
-/// Answers where it starts.
+/// A round's commit: a directory of [records] written at the end of the
+/// file and made durable. Answers where it starts.
 int _commitDirectoryAtTheEnd(
   RandomAccessFile raf,
-  Uint8List central, {
-  required int entryCount,
-}) {
+  _DirectoryRecords records,
+) {
   final at = raf.lengthSync();
   raf.setPositionSync(at);
-  _write(raf, _closedAt(central, entryCount: entryCount, centralOffset: at));
+  _write(raf, _closedAt(records, centralOffset: at));
   _durable(raf);
   return at;
+}
+
+/// The cut (deleting-save-compacts-Q1): a directory of [records] comes down
+/// to [end], where the live bytes end, and the file is cut behind it.
+/// Answers where the directory now starts.
+///
+/// [committed] is where the newest directory starts. A new home reaching
+/// into it would write over the one directory a crash could open, so one
+/// more is committed at the end first.
+int _cutDownTo(
+  RandomAccessFile raf,
+  int end,
+  _DirectoryRecords records,
+  int committed,
+) {
+  final directory = _closedAt(records, centralOffset: end);
+  if (end + directory.length > committed) {
+    _commitDirectoryAtTheEnd(raf, records);
+  }
+  raf.setPositionSync(end);
+  _write(raf, directory);
+  _durable(raf);
+  _truncate(raf, end + directory.length);
+  _durable(raf);
+  return end;
 }
 
 /// A durability barrier: what was written before it reaches the disk before
@@ -1367,26 +1366,31 @@ void _durable(RandomAccessFile raf) => raf.flushSync();
 Uint8List _directoryBytes(
   List<AnicelZipEntry> entries, {
   required int centralOffset,
-}) => _closedAt(
-  _centralDirectoryBytes(entries),
-  entryCount: entries.length,
-  centralOffset: centralOffset,
-);
+}) => _closedAt(_recordsOf(entries), centralOffset: centralOffset);
 
-/// [central] — the records of [entryCount] entries, which read the same
-/// wherever the directory starts — and the records that close it, as it
-/// reads starting at [centralOffset].
-Uint8List _closedAt(
-  Uint8List central, {
-  required int entryCount,
-  required int centralOffset,
-}) =>
+/// A central directory's records over some entries, and how many: they read
+/// the same wherever the directory starts — only the records closing it say
+/// where ([_closedAt]).
+///
+/// Kept by [compactAnicelInPlace] from its last commit for the cut, which
+/// writes the same records lower down: every save gets there (H110), and at
+/// 1500 cuts they are 56 MB. 🔬Packing a save's tail, 231,662 entries on
+/// the Surface: 0.47–0.60 s built twice, 0.36–0.42 s built once (one run
+/// each).
+typedef _DirectoryRecords = ({Uint8List bytes, int count});
+
+_DirectoryRecords _recordsOf(List<AnicelZipEntry> entries) =>
+    (bytes: _centralDirectoryBytes(entries), count: entries.length);
+
+/// [records] and the records that close them, as the directory reads
+/// starting at [centralOffset].
+Uint8List _closedAt(_DirectoryRecords records, {required int centralOffset}) =>
     (BytesBuilder(copy: false)
-          ..add(central)
+          ..add(records.bytes)
           ..add(
             _eocdBytes(
-              entryCount: entryCount,
-              centralLength: central.length,
+              entryCount: records.count,
+              centralLength: records.bytes.length,
               centralOffset: centralOffset,
             ),
           ))

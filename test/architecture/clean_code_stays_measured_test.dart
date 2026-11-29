@@ -1245,7 +1245,16 @@ void main() {
   /// into the import window as its files): `planCutFolderImport` went with
   /// the cut-folder import it planned. 🔬`clean_code_diff` against master
   /// (`eab51b356`) names that one gone and nothing added.
-  const wideSignatures = 464;
+  ///
+  /// ⚠️464 → 465 on 2026-11-30, one named (H110 — every save packs what it
+  /// wrote down over the directory it superseded): `compactAnicelInPlace`
+  /// (four → five) is told `from`, where the push-down starts — the whole
+  /// file for the save past the ratio, the save's own tail for every other.
+  /// ⛔Not folded into `readers`: who reads the file while it moves, and
+  /// which spans the save found, are two questions, and one record
+  /// answering both is the invented kind. 🔬`clean_code_diff` against
+  /// master (`d181f894a`) names that one added and nothing gone.
+  const wideSignatures = 465;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took

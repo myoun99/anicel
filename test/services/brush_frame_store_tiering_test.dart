@@ -16,6 +16,8 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/persistence/anicel_file_service.dart';
+import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart';
+import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
 import 'package:anicel/src/services/persistence/scratch_cel_files.dart';
 
 import '../helpers/cels_kept_in_a_file.dart';
@@ -407,7 +409,7 @@ void main() {
   });
 
   test('INCREMENTAL save appends ONLY the dirty cel: the clean cel keeps '
-      'its exact data offset and the file grows (garbage retained)', () async {
+      'its exact data offset, and the hole in front of it stays', () async {
     final directory = await Directory.systemTemp.createTemp('qa-incr-save');
     deleteAfterSessionEnds(directory);
     const service = AnicelFileService();
@@ -443,17 +445,26 @@ void main() {
       firstRefs[k1]!.dataOffset,
       reason: 'an append never moves existing entry data',
     );
-    expect(
-      secondRefs[k2]!.dataOffset,
-      isNot(firstRefs[k2]!.dataOffset),
-      reason: 'the dirty cel re-wrote as a NEW shadowing entry',
+    // ⚠️Not 「a new offset」 and 「the file grows」 since H110: the save
+    // packs what it wrote down over what it left dead behind the entries it
+    // found, so the edited cel lands where its last version was. A silent
+    // full rewrite is told apart all the same — it would not keep the
+    // manifest the whole write put IN FRONT of the cels, dead since and the
+    // ratio's to take, so it would come out shorter. That the edited cel
+    // was written anew is the read below.
+    final whole = '${directory.path}/whole.anicel';
+    await service.save(
+      project: project,
+      brushFrameStore: BrushFrameStore()
+        ..storeBakedSurface(k1, s1)
+        ..storeBakedSurface(k2, s2Edited),
+      filePath: whole,
     );
     expect(
       File(path).lengthSync(),
-      greaterThan(firstLength + 500),
-      reason:
-          'incremental = append (shadowed entry retained as garbage) — a '
-          'silent full rewrite would land near the original size',
+      greaterThan(File(whole).lengthSync()),
+      reason: 'a silent full rewrite would come out the length of a whole '
+          'write (first $firstLength)',
     );
 
     final result = await const AnicelFileService().open(filePath: path);
@@ -574,38 +585,71 @@ void main() {
       );
     }
 
+    // A cel three tiles big IN FRONT of the one kept. Clearing it leaves
+    // its bytes dead in front of a cel that stays — past half the file —
+    // so that save packs the whole file. ⚠️Not one cel drawn save after
+    // save, as this test was until H110: each save packs its own tail now,
+    // so that makes no garbage for the ratio to see.
+    final big = key(frame: 'a-big');
+    final bigSurface = noisySurface(100);
+    final bigTile = bigSurface.tiles[TileCoord(x: 0, y: 0)]!;
     final path = '${directory.path}/compact.anicel';
     final project = createDefaultProject();
-    final lengths = <int>[];
-    var latestSeed = 0;
-    for (var i = 0; i < 4; i += 1) {
-      latestSeed = 100 + i;
-      store.storeBakedSurface(k, noisySurface(latestSeed));
-      await service.save(
-        project: project,
-        brushFrameStore: store,
-        filePath: path,
-      );
-      lengths.add(File(path).lengthSync());
-    }
-
-    var shrank = false;
-    for (var i = 1; i < lengths.length; i += 1) {
-      shrank = shrank || lengths[i] < lengths[i - 1];
-    }
+    store.storeBakedSurface(
+      big,
+      BitmapSurface(
+        canvasSize: const CanvasSize(
+          width: 2 * defaultCelTileSize,
+          height: 2 * defaultCelTileSize,
+        ),
+        tileSize: defaultCelTileSize,
+        tiles: {
+          TileCoord(x: 0, y: 0): bigTile,
+          TileCoord(x: 1, y: 0): noisySurface(101).tiles.values.single,
+          TileCoord(x: 0, y: 1): noisySurface(102).tiles.values.single,
+        },
+      ),
+    );
+    store.storeBakedSurface(k, noisySurface(103));
+    await service.save(
+      project: project,
+      brushFrameStore: store,
+      filePath: path,
+    );
+    final whole = parseAnicelZipLayoutFile(path);
     expect(
-      shrank,
-      isTrue,
-      reason:
-          'some save must have compacted (shrunk) the file: $lengths — '
-          'appends alone only ever grow it',
+      whole.entryNamed(anicelCelEntryName(big))!.localHeaderOffset,
+      lessThan(whole.entryNamed(anicelCelEntryName(k))!.localHeaderOffset),
+      reason: '⛔fixture: the big cel lies in front of the one kept',
+    );
+    final before = File(path).lengthSync();
+
+    store.storeBakedSurface(
+      big,
+      BitmapSurface(
+        canvasSize: canvasSize,
+        tileSize: defaultCelTileSize,
+        tiles: const {},
+      ),
+    );
+    await service.save(
+      project: project,
+      brushFrameStore: store,
+      filePath: path,
+    );
+
+    expect(
+      File(path).lengthSync(),
+      lessThan(before * 2 ~/ 3),
+      reason: 'the save past the ratio packed the whole file — packing its '
+          'own tail alone leaves the big hole where it is',
     );
     final result = await service.open(filePath: path);
     final store2 = BrushFrameStore()..restoreFromFile(result.cels);
     expect(
       store2.bakedSurfaceOrNull(k)!.tiles[TileCoord(x: 0, y: 0)]!.pixels,
-      noisySurface(latestSeed).tiles[TileCoord(x: 0, y: 0)]!.pixels,
-      reason: 'compaction preserves the latest pixels',
+      noisySurface(103).tiles[TileCoord(x: 0, y: 0)]!.pixels,
+      reason: 'compaction preserves the pixels of the cel it moved',
     );
   });
 
