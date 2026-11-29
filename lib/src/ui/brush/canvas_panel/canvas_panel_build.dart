@@ -123,9 +123,17 @@ class _PanelBuild {
       child: AppScrollbarLaneScope(
         lane: _state._lane,
         child: _CanvasEditorPanelShell(
-          rightStripBar: _state._shellBars.memoizedRightStripBar(),
-          horizontalStripBar: _state._shellBars.memoizedHorizontalStripBar(),
-          bottomBar: _state._shellBars.memoizedBottomBar(),
+          // What they show is the view the picture stands at (H108): built
+          // again as it stands at another.
+          rightStripBar: _onThePicture(
+            (_, _) => _state._shellBars.memoizedRightStripBar(),
+          ),
+          horizontalStripBar: _onThePicture(
+            (_, _) => _state._shellBars.memoizedHorizontalStripBar(),
+          ),
+          bottomBar: _onThePicture(
+            (_, _) => _state._shellBars.memoizedBottomBar(),
+          ),
           transport: _state.widget.transport,
           leftPill: _state._floor?.leftPill,
           onLeftPillLaidOut: _state._rememberLeftPillBeside,

@@ -72,8 +72,14 @@ class _CanvasPanelShellBars {
   void _ensureShellBars() {
     final viewportSize = _state._viewportState._resolvedEditorViewportSize();
     final panLimit = _state._viewportState._panLimit;
+    // 🗣️H108 (유저 2026-11-30, 「알약만 움직였다 … 통일하는건 기본」): what the
+    // bars show is the view the canvas's picture stands at, and what their
+    // hand moves is the view as it is (`_CanvasViewportPanbar`).
+    final shown = _state._viewShown;
+    final live = _state._viewportState._viewport;
     final panbarsToken = (
-      viewport: _state._viewportState._viewport,
+      viewport: shown,
+      live: live,
       viewportSize: viewportSize,
       canvasSize: _state.widget.canvasSize,
       // F-77: the panbars capture whether there is a view to operate, so a
@@ -121,7 +127,7 @@ class _CanvasPanelShellBars {
       // holds. That is safe only because `zoom` is now the ONLY thing it
       // reads off it; a second read added without adding it here brings
       // back a stale readout.
-      zoom: _state._viewportState._viewport.zoom,
+      zoom: shown.zoom,
       canvasSize: _state.widget.canvasSize,
       rotation: _state.widget.allowViewRotation,
       // F-77: the steps, the readout and the list's zoom items capture
@@ -179,7 +185,8 @@ class _CanvasPanelShellBars {
       #rightStrip,
       panbarsToken,
       () => CanvasViewportVerticalScrollbar(
-        viewport: _state._viewportState._viewport,
+        viewport: shown,
+        live: live,
         editorViewportSize: viewportSize,
         canvasSize: _state.widget.canvasSize,
         limit: panLimit,
@@ -193,7 +200,8 @@ class _CanvasPanelShellBars {
       #bottomStrip,
       panbarsToken,
       () => CanvasViewportHorizontalScrollbar(
-        viewport: _state._viewportState._viewport,
+        viewport: shown,
+        live: live,
         editorViewportSize: viewportSize,
         canvasSize: _state.widget.canvasSize,
         limit: panLimit,
@@ -217,8 +225,13 @@ class _CanvasPanelShellBars {
     drivenByViewKeys: _state._viewCommands != null,
     leading: _state.widget.bottomBarLeading,
     hostSettings: _state.widget.bottomBarSettings,
-    viewport: _state._viewportState._viewport,
-    liveViewport: _state._viewportState.viewportNotifier,
+    viewport: _state._viewShown,
+    shownViewport: _ViewShown(
+      _state._viewportState.viewportNotifier,
+      _state._pictureUp,
+      () => _state._zoomScale.toDevice(_state._viewShown),
+    ),
+    live: () => _state._viewportState._viewport,
     canvasSize: _state.widget.canvasSize,
     paperColor: _state.widget.paperColor,
     paperNone: _state.widget.paperNone,
@@ -294,5 +307,35 @@ class _CanvasPanelShellBars {
   /// absolute.
   void _setZoomFromLabel(double zoom) {
     _state._viewportState._zoomToAroundCenter(zoom);
+  }
+}
+
+/// The view the canvas's picture stands at, in the device units the view
+/// is kept in ([_CanvasViewportBottomBar.shownViewport]) — told as the view
+/// moves, by the notifier it is kept in ([_view]), and as the picture
+/// stands at another ([PictureUpView]): a frame up drawn through another.
+///
+/// Of the notifier the bar was built with, as the bar's signal was: one
+/// listener is taken off the notifier it was put on.
+final class _ViewShown implements ValueListenable<CanvasViewport?> {
+  _ViewShown(this._view, this._picture, this._shown);
+
+  final Listenable _view;
+  final Listenable _picture;
+  final CanvasViewport Function() _shown;
+
+  @override
+  CanvasViewport? get value => _shown();
+
+  @override
+  void addListener(VoidCallback listener) {
+    _view.addListener(listener);
+    _picture.addListener(listener);
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    _view.removeListener(listener);
+    _picture.removeListener(listener);
   }
 }

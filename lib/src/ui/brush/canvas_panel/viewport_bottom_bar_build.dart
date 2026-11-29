@@ -254,12 +254,12 @@ class _BottomBarBuild {
         const PanelFlyoutDivider(),
         PanelFlyoutRow(
           keyValue: 'canvas-settings-view-row',
-          listenable: _bar.liveViewport,
+          listenable: _bar.shownViewport,
           builder: (_) => Row(
             mainAxisSize: MainAxisSize.min,
             children: _viewControlsFor(
               _zoomScale.fromDevice(
-                _bar.liveViewport.value ?? CanvasViewport(),
+                _bar.shownViewport.value ?? CanvasViewport(),
               ),
             ),
           ),
@@ -359,7 +359,7 @@ class _BottomBarBuild {
                 CanvasViewport?,
                 (double, bool, bool)
               >(
-                valueListenable: _bar.liveViewport,
+                valueListenable: _bar.shownViewport,
                 // ⚠️`null` is "not framed yet", and the identity it
                 // resolves to has no rotation or flip — so the slice
                 // is the same three values either way.
@@ -444,10 +444,12 @@ class _BottomBarBuild {
           width: _rotationReadoutWidth,
           textStyle: const TextStyle(fontSize: 11),
           onDragDelta: _bar.onRotateByDrag!,
+          // The angle typed, from the view as it is: what it shows is the
+          // one the picture stands at ([_CanvasViewportBottomBar.viewport]).
           onEditSubmit: (text) {
             final parsed = columnValueOf(text);
             if (parsed != null && _bar.onRotateByDrag != null) {
-              _bar.onRotateByDrag!(parsed - viewport.rotationDegrees);
+              _bar.onRotateByDrag!(parsed - _live.rotationDegrees);
             }
           },
         ),
@@ -531,6 +533,10 @@ class _BottomBarBuild {
   /// The zoom as the readout says it, in percent.
   double get _displayPercent => _zoomScale.display(_bar.viewport.zoom) * 100;
 
+  /// The view as it is ([_CanvasViewportBottomBar.live]) — what the
+  /// readouts' hand moves.
+  CanvasViewport get _live => _bar.live();
+
   /// Whether the 1:1 — the button and its row in the settings list — would
   /// change the view: it puts back the zoom alone ([_bar.onReset]), so it
   /// would where the readout says anything but 100% (F-583).
@@ -579,8 +585,14 @@ class _BottomBarBuild {
       // ⛔No second bound here. `_zoomToAroundCenter` lands every absolute
       // zoom verb in display units, so the readout, the ± buttons and a
       // typed value all stop at the same number this label shows.
-      onDragDelta: (units) =>
-          _bar.onZoomSet(_zoomScale.render((displayPercent + units) / 100)),
+      // A scrub's steps, each from the view as it is: from what is shown,
+      // a step taken while the picture trails a zoom started again from
+      // where it stands.
+      onDragDelta: (units) => _bar.onZoomSet(
+        _zoomScale.render(
+          (_zoomScale.display(_live.zoom) * 100 + units) / 100,
+        ),
+      ),
       onEditSubmit: (text) {
         final parsed = columnValueOf(text);
         if (parsed != null) {

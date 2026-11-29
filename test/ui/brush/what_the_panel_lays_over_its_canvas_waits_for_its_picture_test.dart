@@ -17,8 +17,11 @@ import 'package:anicel/src/ui/canvas/stage_planes_painter.dart';
 import 'package:anicel/src/ui/canvas/text/cel_text_tool_layer.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
+import 'package:anicel/src/ui/widgets/drag_value_label.dart';
 
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
+import '../../helpers/canvas_pill.dart';
+import '../../helpers/number_pad_keyboard.dart';
 
 /// A picture that stands at [at] — where it is named — whatever the view;
 /// asked last with the view [asked].
@@ -49,10 +52,14 @@ void main() {
     _APicture picture, {
     CanvasTool tool = CanvasTool.brush,
     CanvasSelectionCommands? selection,
+    ValueNotifier<CanvasViewport?>? keptIn,
+    CanvasViewport? standsAt,
   }) async {
     final laid = <String, CanvasViewport>{};
-    final view = ValueNotifier<CanvasViewport?>(zoomed);
-    addTearDown(view.dispose);
+    final view = keptIn ?? ValueNotifier<CanvasViewport?>(zoomed);
+    if (keptIn == null) {
+      addTearDown(view.dispose);
+    }
     final brush = ValueNotifier(BrushToolState.defaults.copyWith(tool: tool));
     addTearDown(brush.dispose);
     PictureUpView? clock;
@@ -87,7 +94,7 @@ void main() {
     );
     expect(clock, isNotNull, reason: '⛔premise: the canvas finds its clock');
     clock!.carriedBy(picture);
-    picture.at = drawnFor;
+    picture.at = standsAt ?? drawnFor;
     clock!.moved();
     await tester.pump();
     return (laid: laid, clock: clock!);
@@ -198,6 +205,143 @@ void main() {
     stand(picture, clock);
     await tester.pump();
     expect(layer(), picture.asked, reason: 'laid again');
+  });
+
+  group('🚨the bars round the canvas show the view its picture stands at, '
+      'and their hand moves the view as it is (H108)', () {
+    // 🗣️유저 2026-11-30: 「캔버스 확대축소해도 캔버스 안바뀌는데 캔버스 스크롤
+    // 알약만 움직엿다던가 하는 통일안된점 … 통일하는건 기본」.
+    String zoomReadout(WidgetTester tester) => tester
+        .widget<DragValueLabel>(
+          find.byKey(const ValueKey<String>('canvas-viewport-zoom-label')),
+        )
+        .text;
+    Finder panbar(String axis) =>
+        find.byKey(ValueKey<String>('canvas-viewport-$axis-scrollbar'));
+
+    testWidgets('the panbars and the zoom readout, and again once it stands '
+        'at another', (tester) async {
+      final picture = _APicture();
+      final (laid: _, :clock) = await standOn(tester, picture);
+      CanvasViewport across() => tester
+          .widget<CanvasViewportHorizontalScrollbar>(
+            find.byType(CanvasViewportHorizontalScrollbar),
+          )
+          .viewport;
+      CanvasViewport along() => tester
+          .widget<CanvasViewportVerticalScrollbar>(
+            find.byType(CanvasViewportVerticalScrollbar),
+          )
+          .viewport;
+
+      expect(across(), drawnFor);
+      expect(along(), drawnFor);
+      final trailing = zoomReadout(tester);
+
+      stand(picture, clock);
+      await tester.pump();
+      expect(across(), picture.asked, reason: 'shown again');
+      expect(along(), picture.asked);
+      expect(zoomReadout(tester), isNot(trailing));
+    });
+
+    /// A drag of the horizontal panbar from its middle, in [steps] —
+    /// what the view kept in [view] is after it.
+    Future<CanvasViewport> dragAcross(
+      WidgetTester tester,
+      List<double> steps,
+    ) async {
+      final view = ValueNotifier<CanvasViewport?>(zoomed);
+      addTearDown(view.dispose);
+      await standOn(tester, _APicture(), keptIn: view);
+      final hand = await tester.startGesture(
+        tester.getCenter(panbar('horizontal')),
+      );
+      for (final step in steps) {
+        await hand.moveBy(Offset(step, 0));
+        await tester.pump();
+      }
+      await hand.up();
+      await tester.pump();
+      return view.value!;
+    }
+
+    testWidgets('a drag of a panbar while the picture trails a zoom keeps '
+        'the zoom, and pans by the drag', (tester) async {
+      final dragged = await dragAcross(tester, const [10, 10, 10]);
+      expect(
+        dragged.zoom,
+        zoomed.zoom,
+        reason: 'built from the view shown, it put the zoom back',
+      );
+      expect(dragged.panY, zoomed.panY);
+      expect(dragged.panX, lessThan(zoomed.panX), reason: 'panned');
+
+      // Each step by how far it moved: the bar shown says the same offsets
+      // through the whole drag, and taken from them again and again the
+      // drag ran ahead of the hand.
+      final inTwo = await dragAcross(tester, const [10, 20]);
+      expect(inTwo, dragged);
+    });
+
+    testWidgets("a scrub of the zoom readout steps from the view's zoom as it "
+        'is', (tester) async {
+      final view = ValueNotifier<CanvasViewport?>(zoomed);
+      addTearDown(view.dispose);
+      await standOn(tester, _APicture(), keptIn: view);
+
+      await tester.drag(
+        find.byKey(const ValueKey<String>('canvas-viewport-zoom-label')),
+        const Offset(12, 0),
+      );
+      await tester.pump();
+      expect(
+        view.value!.zoom,
+        allOf(greaterThan(zoomed.zoom), lessThan(zoomed.zoom + 1)),
+        reason: 'from the zoom shown it went back to it, and on from there',
+      );
+    });
+
+    testWidgets("an angle typed is the view's as it is", (tester) async {
+      final view = ValueNotifier<CanvasViewport?>(zoomed);
+      addTearDown(view.dispose);
+      await standOn(
+        tester,
+        _APicture(),
+        keptIn: view,
+        standsAt: drawnFor.copyWith(rotationDegrees: 10),
+      );
+      if (!tester.any(
+        find.byKey(const ValueKey<String>('canvas-viewport-rotation-label')),
+      )) {
+        await openViewSettings(tester);
+      }
+      expect(
+        find.text('10.00°'),
+        findsOneWidget,
+        reason: '⛔premise: the angle shown is the picture\'s',
+      );
+      await tester.tap(
+        find.byKey(
+          const ValueKey<String>('canvas-viewport-rotation-label-edit'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await openThePadsKeyboard(tester);
+      await tester.enterText(
+        find.byKey(
+          const ValueKey<String>('canvas-viewport-rotation-label-input'),
+        ),
+        '30',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(
+        view.value!.rotationDegrees,
+        closeTo(30, 1e-9),
+        reason: 'from the angle shown it turned by 20',
+      );
+    });
   });
 
   testWidgets("on the editing canvas the frame's picture carries them", (
