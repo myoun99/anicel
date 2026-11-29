@@ -2262,9 +2262,13 @@ impl Turns {
 /// shared device's submits wait for that test (`testing::submitting`), the
 /// thread that submits standing in its job as long as the test runs — no
 /// step of the engine's, and no GPU stopped. So a body behind it is not
-/// taken back in a window where one was up, at its end or its start — one
-/// let go just before the window's end leaves its submit no time to step
-/// ([`EngineThread::run_lent_within`]). 🔬2026-11-26, a probe of what each
+/// taken back while one is up, nor while a submit that waited for one is
+/// not through: let go, the turn leaves that submit still to make, and the
+/// driver may take longer over it than the limit (`testing::WAITED_SUBMITS`
+/// has the 🔬 of 2026-11-30) ([`EngineThread::run_lent_within`]). ↩️Till
+/// 2026-11-30 a window where one was up, at its end or its start, was held
+/// — one let go just before the window's end left its submit that window
+/// to step in, and a heavy machine's driver took longer. 🔬2026-11-26, a probe of what each
 /// thread was in at a take-back, the limit at 3 s: the shared engine's
 /// thread in a submit 9–21 s; a crate run whole that a heavy machine made
 /// twice as long, 652 red of 1,303 behind the 30 s limit, and the same
@@ -2611,11 +2615,9 @@ impl EngineThread {
             self.hands(job);
         }
         let mut steps = self.steps();
-        let mut held = held_for_a_test(self.number);
         while waited.recv_timeout(limit) == Err(mpsc::RecvTimeoutError::Timeout) {
             let since = std::mem::replace(&mut steps, self.steps());
-            let was_held = std::mem::replace(&mut held, held_for_a_test(self.number));
-            if since != steps || held || was_held {
+            if since != steps || held_for_a_test(self.number) {
                 continue;
             }
             let taken_back = begins.compare_exchange(LENT, TAKEN_BACK, Ordering::AcqRel, Ordering::Acquire);
