@@ -2211,7 +2211,18 @@ void main() {
   /// (`a74dcef17`) names this one and no other class. ⛔Not split to fit:
   /// ⛔ONE CUT — the tiles' road stands beside the pixels' road it answers
   /// for, as the box at rest's cuts do.
-  const longClasses = 89;
+  ///
+  /// ⚠️89 → 90 on 2026-11-30, ONE name: `StoryboardToolbarPanelContext`
+  /// crossed (595 → 611) when the conte panel's Delete came to answer a
+  /// projection row stood on with the timeline's cell (H75, 유저 2026-11-27
+  /// 「다 콘티 레이어에서도 사용가능하게」 · H101-Q1 「싱크 행의 지우기 = 그
+  /// 블록의 그림 비우기」): a rung more on its delete ladder. 🔬
+  /// `clean_code_diff` against master (`6a93cd411`) names this one and no
+  /// other class. It stood at 614 first: the gate and the press each walked
+  /// the ladder, the rung written in both — they read one walk now
+  /// (`_deleteRung`). ⛔Not split further to fit: a rung asks the bands and
+  /// the row this panel stands on, which are the class's own.
+  const longClasses = 90;
 
   late CleanCodeScan scan;
   setUpAll(() {
