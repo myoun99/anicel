@@ -33,14 +33,26 @@ Map<FrameId, FrameId> picturesHungInBlocks(
   required int from,
   int? until,
 }) {
-  final cels = [
-    ?coveringDrawingBlockAt(shown.timeline, from)?.entry.frameId,
-    for (final MapEntry(key: start, value: block)
-        in ghostFreeTimeline(shown).entries)
-      if (start > from && (until == null || start < until)) ?block.frameId,
-  ];
+  final cels = celsOfBlocksIn(shown, from: from, until: until);
   return {
     for (final (index, cel) in cels.take(drawings.length).indexed)
       cel: drawings[index],
   };
 }
+
+/// The cels of the blocks a span on [shown] means, in the blocks' order:
+/// the block shown at [from], then every block starting after it and
+/// before [until] — to the row's end, with no selection. What a paste
+/// hangs pictures in ([picturesHungInBlocks]) and what a cut empties them
+/// of, on a row whose blocks are not its own to lift.
+///
+/// 🗣️H101 (유저 2026-11-27): 「싱크레이어 블록도 잘라내기 가능하게. 블록
+/// 그림교체랑 비슷한규칙 … 싱크 잘라내기는 그림교체 규칙대로 블록의 그림만
+/// 없애고 잘라낸다거나」 — the blocks a cut takes the pictures out of are the
+/// ones a paste over the same span would hang them in.
+List<FrameId> celsOfBlocksIn(Layer shown, {required int from, int? until}) => [
+  ?coveringDrawingBlockAt(shown.timeline, from)?.entry.frameId,
+  for (final MapEntry(key: start, value: block)
+      in ghostFreeTimeline(shown).entries)
+    if (start > from && (until == null || start < until)) ?block.frameId,
+];

@@ -239,31 +239,29 @@ void main() {
       expect(rowOf(s, other).timeline[5]?.length, 1);
     });
 
-    test('the row itself takes no paste, and its blocks are not its own to '
-        'cut — stood on or swept, the cut is dark and pressed changes '
-        'nothing', () {
+    // ↩️It pinned the cut dark here too, stood on or swept (I-71). A cut
+    // takes the PICTURES out of the row's blocks now (H101, 유저 2026-11-27:
+    // 「싱크레이어 블록도 잘라내기 가능하게」) — pinned where a canvas stands to take
+    // them out, `a_synced_row_takes_a_pasted_picture_test`.
+    test('the row itself takes no paste, and a cut there lifts no block of '
+        'its base', () {
       final (:s, :base, :mirror, other: _) = baseMirrorAndAnEmptyRow();
       copyTheRunOf(s, mirror);
-      final swept = s.frameRangeSelection.value;
-      expect(swept, isNotNull, reason: '⛔전제');
+      expect(s.frameRangeSelection.value, isNotNull, reason: '⛔전제');
 
       expect(clipboardOf(s).canPasteIndependentFrameAtCurrentFrame, isFalse);
       expect(clipboardOf(s).canPasteLinkedFrameAtCurrentFrame, isFalse);
-      expect(clipboardOf(s).canCutRunAtCurrentFrame, isFalse, reason: 'swept');
 
-      final steps = s.historyManager.undoCount;
       clipboardOf(s).cutRunAtCurrentFrame();
-      expect(s.frameRangeSelection.value, swept, reason: 'not let go');
-      expect(s.historyManager.undoCount, steps);
       expect(blocksOf(s, base), {0: ('X', 10), 2: ('Y', 20)});
 
       s.clearFrameRangeSelection();
       standOn(s, mirror, 0);
-      expect(clipboardOf(s).canCutRunAtCurrentFrame, isFalse, reason: 'stood');
+      clipboardOf(s).cutRunAtCurrentFrame();
+      expect(blocksOf(s, base), {0: ('X', 10), 2: ('Y', 20)});
       expect(clipboardOf(s).canCopyFrameAtCurrentFrame, isTrue);
     });
   });
-
   group('② a linked paste onto another row keeps the names', () {
     test('each named drawing is born there wearing its name, with the '
         'picture copied — one undo', () {

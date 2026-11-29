@@ -563,11 +563,16 @@ void main() {
       expect(shown(s, plain).last, 10, reason: 'it pasted, and did not ask');
     });
 
-    test('🚨a cut banks a synced row\'s pictures and lifts nothing off it: '
-        'its blocks are its base\'s', () {
+    // 🗣️H101 (유저 2026-11-27): 「싱크레이어 블록도 잘라내기 가능하게. 블록
+    // 그림교체랑 비슷한규칙 … 블록의 그림만 없애고 잘라낸다거나」. ↩️F-545 ⑦ read
+    // 「잘라내기는 싱크 행을 담되 거기서 지우는 건 없다」: it banked the row's
+    // pictures and left them where they were.
+    test('🚨a cut banks a synced row and takes the pictures out of the '
+        'blocks it swept: the blocks stay, they are its base ones', () {
       final s = rig();
       sweep(s, [plain, m1], from: 0, to: 2);
       expect(s.clipboard.canCutRunAtCurrentFrame, isTrue);
+      final steps = s.historyManager.undoCount;
 
       s.clipboard.cutRunAtCurrentFrame();
 
@@ -578,8 +583,104 @@ void main() {
         isEmpty,
         reason: 'it stores no timeline',
       );
-      expect(shown(s, m1), [100, 110, 120]);
+      expect(shown(s, m1), [0, 110, 120]);
       expect(shown(s, plain), [20, 30]);
+      expect(shown(s, base), [70, 80, 90]);
+      expect(s.historyManager.undoCount, steps + 1, reason: 'one step');
+
+      s.undo();
+      expect(shown(s, m1), [100, 110, 120]);
+      expect(shown(s, plain), [10, 20, 30]);
+    });
+  });
+
+  group('a cut on a synced row takes the pictures of its blocks (H101)', () {
+    test('stood on, the block under the cursor: its picture goes to the '
+        'board and the block stands empty — one undo', () {
+      final s = rig();
+      stand(s, m1, 3);
+      expect(s.clipboard.canCutRunAtCurrentFrame, isTrue);
+      final steps = s.historyManager.undoCount;
+
+      s.clipboard.cutRunAtCurrentFrame();
+
+      expect(s.clipboard.bankedRowLayerIds, [m1]);
+      expect(shown(s, m1), [100, 0, 120]);
+      expect(shown(s, base), [70, 80, 90], reason: 'the base is not cut');
+      expect(s.historyManager.undoCount, steps + 1);
+
+      s.undo();
+      expect(shown(s, m1), [100, 110, 120]);
+    });
+
+    test('what it took lands by the law of the row it is pasted on: a '
+        'block on a row of its own blocks, a picture in a synced one', () {
+      final s = rig();
+      stand(s, m1, 3);
+      s.clipboard.cutRunAtCurrentFrame();
+
+      stand(s, plain, 8);
+      s.clipboard.pasteIndependentFrameAtCurrentFrame();
+      expect(shown(s, plain), [10, 20, 30, 110]);
+
+      stand(s, m2, 0);
+      s.clipboard.pasteIndependentFrameAtCurrentFrame();
+      expect(shown(s, m2), [110, 140, 150]);
+    });
+
+    test('swept, every block the band reaches — and the selection is let '
+        'go, as a cut lets it go on any row', () {
+      final s = rig();
+      sweep(s, [m1], from: 1, to: 4);
+      expect(s.clipboard.canCutRunAtCurrentFrame, isTrue);
+
+      s.clipboard.cutRunAtCurrentFrame();
+
+      expect(shown(s, m1), [0, 0, 120]);
+      expect(s.frameRangeSelection.value, isNull);
+    });
+
+    test('dark where the blocks hold no picture to take, stood on or '
+        'swept: a press there changes nothing and banks nothing', () {
+      final s = rig(blank: {m1});
+      stand(s, m1, 0);
+      expect(s.clipboard.canCopyFrameAtCurrentFrame, isTrue, reason: '⛔전제');
+      expect(s.clipboard.canCutRunAtCurrentFrame, isFalse, reason: 'stood');
+      final steps = s.historyManager.undoCount;
+      s.clipboard.cutRunAtCurrentFrame();
+      expect(s.historyManager.undoCount, steps);
+      expect(s.clipboard.bankedRowLayerIds, isEmpty);
+
+      sweep(s, [m1], from: 0, to: 2);
+      expect(s.clipboard.canCutRunAtCurrentFrame, isFalse, reason: 'swept');
+
+      sweep(s, [m1], from: 0, to: 4);
+      expect(
+        s.clipboard.canCutRunAtCurrentFrame,
+        isTrue,
+        reason: 'the band reaches a block that holds one',
+      );
+
+      // And where no canvas stands to take one out, as none is hung.
+      s.pixelEditing.coordinator = null;
+      expect(s.clipboard.canCutRunAtCurrentFrame, isFalse, reason: 'canvas');
+    });
+
+    test('a row riding the conte is cut by the same law (H75)', () {
+      final s = rig();
+      s.selectCut(const CutId('cut-3'));
+      standUpTheCanvas(s);
+      paint(s, c1, 0, 10);
+      paint(s, c1, 1, 20);
+      stand(s, c1, 2);
+      expect(s.clipboard.canCutRunAtCurrentFrame, isTrue);
+
+      s.clipboard.cutRunAtCurrentFrame();
+
+      expect(shown(s, c1), [10, 0, 0]);
+      stand(s, c2, 0);
+      s.clipboard.pasteIndependentFrameAtCurrentFrame();
+      expect(shown(s, c2), [20, 0, 0]);
     });
   });
 }

@@ -613,20 +613,77 @@ class FrameClipboard implements BringsMedia {
     if (!canCopyAt(place)) {
       return false;
     }
-    // A SYNCED attach row's blocks are its BASE's, shown again — it has none
-    // of its own to lift, selected or stood on. ↩️Stood on, the line below
-    // already said so; with a SELECTION the button was lit (🧪2026-10-06):
-    // the press lifted nothing, let the selection go and banked the copy — a
-    // 복사 wearing the cut's name. The copy is lit there (I-71), and is what
-    // that press was.
-    if (isSyncedAttachedLayer(layer)) {
-      return false;
+    // 🗣️H101 (유저 2026-11-27): 「싱크레이어 블록도 잘라내기 가능하게. 블록
+    // 그림교체랑 비슷한규칙 … 싱크 잘라내기는 그림교체 규칙대로 블록의 그림만
+    // 없애고 잘라낸다거나 … 붙여넣기하면 블록 생기는거라던가」. A SYNCED attach
+    // row's blocks are its BASE's, shown again — it has none of its own to
+    // lift — so what a cut takes out of it is the PICTURES in the blocks
+    // the press names ([_picturesACutEmpties]): lit where one of them shows
+    // something, selected or stood on.
+    // ↩️It was dark there (I-71, 🧪2026-10-06): the press lifted nothing,
+    // let the selection go and banked the copy — a 복사 wearing the cut's
+    // name. It still is where no picture is there to take.
+    final band = place._band;
+    if (band == null && !isSyncedAttachedLayer(layer)) {
+      return _controllers.timelineController.blockStandsOn(
+        layer.id,
+        at: place._index,
+      );
     }
-    return place._band != null ||
-        _controllers.timelineController.blockStandsOn(
-          layer.id,
-          at: place._index,
-        );
+    return _seatsOf(place).any(
+      (seat) =>
+          !isSyncedAttachedLayer(seat) ||
+          _picturesACutEmpties(place, seat).isNotEmpty,
+    );
+  }
+
+  /// The cels whose pictures a cut at [place] empties on [row], a SYNCED
+  /// attach row: the ones in the blocks the press names there — those a
+  /// paste over the same span hangs pictures in ([celsOfBlocksIn]) — that
+  /// show something. Asked of the store's own word for an empty cel, which
+  /// thaws none. None where no canvas stands to take a picture out of a
+  /// cel, as none is hung without one ([_picturesTakenOn]).
+  List<FrameId> _picturesACutEmpties(ClipboardPlace place, Layer row) {
+    final cut = _project.activeCutOrNull;
+    if (cut == null || _pixelEditing.coordinator == null) {
+      return const [];
+    }
+    final band = place._band;
+    final from = band == null ? place._index : band.startOn(row.id);
+    final store = _renderCaches.brushFrameStore;
+    return [
+      for (final cel in celsOfBlocksIn(
+        attachedRowAsShown(row, cut.layers),
+        from: from,
+        until: from + (band?.length ?? 1),
+      ).toSet())
+        if (store.celHasRenderableContent(
+          _project.brushFrameKeyForCut(cut, row.id, cel),
+        ))
+          cel,
+    ];
+  }
+
+  /// Takes the pictures out of [cels] of [row] — each left a blank, as a
+  /// copy of a blank block hangs one (F-545 ④, [_hangPicturesOn]). The
+  /// blocks, their cels, names and exposures stay: they are the base's.
+  void _emptyPictures(LayerId row, List<FrameId> cels) {
+    final coordinator = _pixelEditing.coordinator;
+    final cut = _project.activeCutOrNull;
+    if (coordinator == null || cut == null) {
+      return;
+    }
+    for (final cel in cels) {
+      _project.historyManager.execute(
+        CelPictureReplaceCommand(
+          coordinator: coordinator,
+          frameKey: _project.brushFrameKeyForCut(cut, row, cel),
+          picture: BitmapSurface(canvasSize: cut.canvasSize),
+          cacheInvalidationSink: _renderCaches.cacheInvalidationHub,
+          description: 'Cut frames',
+        ),
+      );
+    }
   }
 
   void cutRunAtCurrentFrame() => cutAt(timelinePlace);
@@ -651,6 +708,13 @@ class FrameClipboard implements BringsMedia {
     // every ROW lifted is banked (below), and the DRAWING a standing cut
     // lifts is on the board, to come back. What stays behind is the block's
     // commas — as they do when the same block is copied.
+    // What the cut empties on the rows whose blocks are their base's — read
+    // off the row as the press found it, before anything is lifted.
+    final emptied = {
+      for (final seat in _seatsOf(place))
+        if (isSyncedAttachedLayer(seat))
+          seat.id: _picturesACutEmpties(place, seat),
+    };
     _bank(place: place, frame: frame, clip: _clipToBank(place, frame));
     // 🚨결정 14 ②ⓐ — the lift takes every row the copy just banked, in ONE
     // undo. ⛔It reads the CLIPBOARD's rows rather than re-resolving the
@@ -695,6 +759,14 @@ class FrameClipboard implements BringsMedia {
         ],
         description: 'Cut frames',
       );
+      // And the pictures of a row whose blocks are its base's (H101) — of
+      // the rows banked alone, by the same law.
+      for (final MapEntry(key: row, value: cels) in emptied.entries) {
+        if (banked.contains(row) && cels.isNotEmpty) {
+          _emptyPictures(row, cels);
+          cutMoved = true;
+        }
+      }
       if (band != null) {
         for (final row in _copiedFrame?.rows ?? const <_CopiedRow>[]) {
           if (row.keys case final keys?) {
