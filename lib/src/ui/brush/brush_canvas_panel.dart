@@ -4667,7 +4667,6 @@ class _CanvasViewportBottomBar extends StatelessWidget {
     this.drivenByViewKeys = false,
     this.leading = const <Widget>[],
     this.hostSettings = const <PanelFlyoutEntry>[],
-    required this.viewport,
     required this.canvasSize,
     required this.paperColor,
     required this.paperNone,
@@ -4729,11 +4728,6 @@ class _CanvasViewportBottomBar extends StatelessWidget {
   /// ten, which is the whole reason a verb moves here.
   final List<PanelFlyoutEntry> hostSettings;
 
-  /// The view the canvas's picture stands at — what the readout shows,
-  /// with the canvas (🗣️H108, 유저 2026-11-30: 「캔버스 확대축소해도 캔버스
-  /// 안바뀌는데 캔버스 스크롤 알약만 움직엿다 … 통일하는건 기본」).
-  final CanvasViewport viewport;
-
   // ⛔The pill does NOT take the viewport's SIZE. It never read it, and
   // taking it tied the pill's memo to a number that changes on every frame
   // of a window resize (유저, R3 #14).
@@ -4776,9 +4770,15 @@ class _CanvasViewportBottomBar extends StatelessWidget {
   /// its 현재 색 반영 button (see [ColorSwatchButton.currentColorOf]).
   final int Function() currentColorOf;
 
-  /// The SAME view as [viewport], as a signal the settings list can hold.
-  /// The field is what this bar draws with; the listenable is what the
-  /// overlay route redraws on.
+  /// The view the canvas's picture stands at — every view value the bar
+  /// shows is read through it (the zoom readout and 1:1, the turn and the
+  /// flips, the settings list), with the canvas.
+  ///
+  /// 🗣️H108 (유저 2026-11-30: 「캔버스 확대축소해도 캔버스 안바뀌는데 캔버스
+  /// 스크롤 알약만 움직엿다 … 통일하는건 기본」). ⛔A SIGNAL, NOT A FIELD: the
+  /// pill is memoized on what it captures, and a view captured there throws
+  /// it away on every frame of a zoom — or of a picture catching one up.
+  /// ↩️The zoom was a field beside it, the one the memo token carried.
   ///
   /// ⚠️Nullable, because the owner may not have framed the view yet — and
   /// "not framed" resolves to the IDENTITY, which depends on the effective
@@ -4787,8 +4787,8 @@ class _CanvasViewportBottomBar extends StatelessWidget {
 
   /// The view as it is, asked as the hand moves it — what a drag of a
   /// readout and a typed angle are written on, as every other act on the
-  /// view is: [viewport] and [shownViewport] are the view the canvas's
-  /// picture stands at, which trails it through a zoom, a turn or a flip
+  /// view is: [shownViewport] is the view the canvas's picture stands at,
+  /// which trails it through a zoom, a turn or a flip
   /// till the GPU has finished the frame drawn for it (H108,
   /// `_CanvasViewportPanbar`).
   final CanvasViewport Function() live;
@@ -4881,7 +4881,7 @@ class CanvasViewportHorizontalScrollbar extends StatelessWidget {
   final CanvasViewport viewport;
 
   /// The view a drag of the bar moves ([_CanvasViewportPanbar.live]).
-  final CanvasViewport live;
+  final CanvasViewport Function() live;
   final Size editorViewportSize;
   final CanvasSize canvasSize;
   final ({Rect rect, Rect window})? limit;
@@ -4919,7 +4919,7 @@ class CanvasViewportVerticalScrollbar extends StatelessWidget {
   final CanvasViewport viewport;
 
   /// The view a drag of the bar moves ([_CanvasViewportPanbar.live]).
-  final CanvasViewport live;
+  final CanvasViewport Function() live;
   final Size editorViewportSize;
   final CanvasSize canvasSize;
   final ({Rect rect, Rect window})? limit;
@@ -4953,7 +4953,7 @@ class CanvasViewportVerticalScrollbar extends StatelessWidget {
 /// ⛔NOT ONE VIEW FOR BOTH. Every other act on the view — the wheel, a
 /// pinch, a pan, the keys, the zoom steps — moves the view as it is, and so
 /// does a drag here: by how far the hand moved the thumb since it last
-/// said ([_CanvasViewportPanbarState._reported]). Built from the view
+/// asked ([_CanvasViewportPanbarState._asked]). Built from the view
 /// shown, a drag through a zoom the picture had not caught up with put
 /// that zoom back, and the frame drawn for it went up after all.
 class _CanvasViewportPanbar extends StatefulWidget {
@@ -4973,9 +4973,10 @@ class _CanvasViewportPanbar extends StatefulWidget {
   /// The view the bar shows: the one the canvas's picture stands at.
   final CanvasViewport viewport;
 
-  /// The view a drag of the bar moves: the view as it is — [viewport]
-  /// itself wherever the picture stands at it.
-  final CanvasViewport live;
+  /// The view a drag of the bar moves: the view as it is, asked as each
+  /// step comes — two can come in one frame, before the bar is built again
+  /// (`tester.drag` does), and read off a field the second undid the first.
+  final CanvasViewport Function() live;
   final Size editorViewportSize;
   final CanvasSize canvasSize;
 
@@ -4992,10 +4993,9 @@ class _CanvasViewportPanbar extends StatefulWidget {
 }
 
 class _CanvasViewportPanbarState extends State<_CanvasViewportPanbar> {
-  /// Where the drag in hand last put the thumb — an offset of the bar as it
-  /// was shown then, through the view it was shown for — and null between
+  /// The view the drag in hand last asked of the bar shown — null between
   /// drags.
-  ({double offset, CanvasViewport shown})? _reported;
+  CanvasViewport? _asked;
 
   CanvasViewportPanMetrics _metricsOf(CanvasViewport viewport) =>
       CanvasViewportPanMetrics(
@@ -5006,19 +5006,31 @@ class _CanvasViewportPanbarState extends State<_CanvasViewportPanbar> {
         limit: widget.limit,
       );
 
-  /// The thumb put at [next] of the bar [shown] draws: the view as it is
-  /// moved as far. Where the view shown is not the one the drag last said
-  /// through — a picture that caught up with a zoom under the hand — the
-  /// bar's offsets are of another span, and the drag goes on from here.
+  /// The thumb put at [next] of the bar [shown] draws: the view as it is,
+  /// panned as far as the view the bar asks for now is from the one the
+  /// drag last asked for — or from the view shown, where that is of another
+  /// span (a picture that caught up with a zoom under the hand).
+  ///
+  /// ⛔VIEWS, NOT OFFSETS. An offset is of the span its bar was drawn for,
+  /// and a pan grows and shrinks that span ([CanvasViewportPanMetrics]): two
+  /// steps' offsets taken one from the other moved the view by less than
+  /// the hand (found by `main_canvas_brush_embedding_test`'s 1:1 pins).
+  /// Where the view as it is is the one shown, what the bar asks for is
+  /// what it gets, to the bit.
   void _moved(CanvasViewportPanMetrics shown, double next) {
-    final reported = _reported;
-    final from = reported != null && _sameSpan(reported.shown, shown.viewport)
-        ? reported.offset
-        : shown.scrollOffset;
-    _reported = (offset: next, shown: shown.viewport);
-    final live = _metricsOf(widget.live);
+    final asked = shown.viewportForScroll(next);
+    final last = _asked;
+    final from = last != null && _sameSpan(last, shown.viewport)
+        ? last
+        : shown.viewport;
+    _asked = asked;
+    final live = widget.live();
+    // Along the bar's own axis alone: across it, what the picture did
+    // meanwhile is no move of the hand's.
     widget.onViewportChanged(
-      live.viewportForScroll(live.scrollOffset + next - from),
+      widget.axis == Axis.horizontal
+          ? live.copyWith(panX: asked.panX + (live.panX - from.panX))
+          : live.copyWith(panY: asked.panY + (live.panY - from.panY)),
     );
   }
 
@@ -5028,7 +5040,7 @@ class _CanvasViewportPanbarState extends State<_CanvasViewportPanbar> {
       a.copyWith(panX: 0, panY: 0) == b.copyWith(panX: 0, panY: 0);
 
   void _ended() {
-    _reported = null;
+    _asked = null;
     widget.onViewportChangeEnd?.call();
   }
 

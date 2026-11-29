@@ -221,7 +221,7 @@ void main() {
             children: [
               CanvasViewportHorizontalScrollbar(
                 viewport: viewport,
-                live: viewport,
+                live: () => viewport,
                 editorViewportSize: const Size(100, 100),
                 canvasSize: const CanvasSize(width: 300, height: 300),
                 onViewportChanged: (next) => setState(() => viewport = next),
@@ -230,7 +230,7 @@ void main() {
                 height: 100,
                 child: CanvasViewportVerticalScrollbar(
                   viewport: viewport,
-                  live: viewport,
+                  live: () => viewport,
                   editorViewportSize: const Size(100, 100),
                   canvasSize: const CanvasSize(width: 300, height: 300),
                   onViewportChanged: (next) => setState(() => viewport = next),
@@ -277,7 +277,7 @@ void main() {
               height: 14,
               child: CanvasViewportHorizontalScrollbar(
                 viewport: viewport,
-                live: viewport,
+                live: () => viewport,
                 editorViewportSize: editorViewportSize,
                 canvasSize: canvasSize,
                 onViewportChanged: (next) => setState(() => viewport = next),
@@ -333,7 +333,7 @@ void main() {
               height: trackHeight,
               child: CanvasViewportVerticalScrollbar(
                 viewport: viewport,
-                live: viewport,
+                live: () => viewport,
                 editorViewportSize: editorViewportSize,
                 canvasSize: canvasSize,
                 onViewportChanged: (next) => setState(() => viewport = next),
@@ -378,7 +378,7 @@ void main() {
             children: [
               CanvasViewportHorizontalScrollbar(
                 viewport: viewport,
-                live: viewport,
+                live: () => viewport,
                 editorViewportSize: const Size(100, 100),
                 canvasSize: const CanvasSize(width: 300, height: 300),
                 onViewportChanged: (next) => setState(() => viewport = next),
@@ -387,7 +387,7 @@ void main() {
                 height: 100,
                 child: CanvasViewportVerticalScrollbar(
                   viewport: viewport,
-                  live: viewport,
+                  live: () => viewport,
                   editorViewportSize: const Size(100, 100),
                   canvasSize: const CanvasSize(width: 300, height: 300),
                   onViewportChanged: (next) => setState(() => viewport = next),
@@ -447,7 +447,7 @@ void main() {
             children: [
               CanvasViewportHorizontalScrollbar(
                 viewport: viewport,
-                live: viewport,
+                live: () => viewport,
                 editorViewportSize: const Size(300, 300),
                 canvasSize: const CanvasSize(width: 100, height: 100),
                 onViewportChanged: (next) => setState(() => viewport = next),
@@ -456,7 +456,7 @@ void main() {
                 height: 100,
                 child: CanvasViewportVerticalScrollbar(
                   viewport: viewport,
-                  live: viewport,
+                  live: () => viewport,
                   editorViewportSize: const Size(300, 300),
                   canvasSize: const CanvasSize(width: 100, height: 100),
                   onViewportChanged: (next) => setState(() => viewport = next),

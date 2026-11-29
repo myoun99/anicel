@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/app_input_settings.dart';
+import 'package:anicel/src/models/project_background.dart';
 import 'package:anicel/src/ui/widgets/superellipse_clip.dart';
 import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/brush/brush_edit_cache_invalidation_sink.dart';
@@ -50,6 +51,7 @@ void main() {
     required List<int> panelBuilds,
     required List<BitmapSurfacePainter?> painters,
     required ActiveStrokeOverlayModel overlay,
+    int paper = ProjectBackground.defaultPaperArgb,
   }) async {
     final frameKeys = BrushCanvasFixture.createFrameKeys();
     await tester.pumpWidget(
@@ -65,6 +67,7 @@ void main() {
             // the overlay and the panel hands a surface painter down — i.e.
             // the one the drawing floor actually runs in.
             activeStrokeOverlayModel: overlay,
+            paperColor: paper,
             // ⚠️NO `viewport:` PARAMETER. `build` re-applies a non-null one
             // whenever it differs from the last value the panel published,
             // so a fixture that pins it CLOBBERS the pan on every frame —
@@ -166,17 +169,23 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('zooming DOES rebuild the pill — the readout is in it', (
-    tester,
-  ) async {
-    // The other half of the contract, and the reason this is not just
-    // "delete the viewport from the token": the pill prints the zoom, so a
-    // zoom must invalidate it. A memo that never breaks is a stale bar.
+  testWidgets('zooming reaches the readout — through its signal, the pill '
+      'kept', (tester) async {
+    // The other half of the contract: the pill prints the zoom, so a zoom
+    // must reach it. A memo that never breaks is a stale bar.
     //
     // The zoom arrives through the READOUT now — the ± steps went with
     // 유저 확정 2026-08-13 (줌은 드래그 숫자 하나) — which makes this test say
-    // what its name always claimed: the thing being typed into is the thing
-    // that must not be served stale.
+    // what it claims: the thing being typed into is the thing that must not
+    // be served stale.
+    //
+    // ↩️It reached it by throwing the pill away: the memo token carried the
+    // zoom, and this pinned that the pill was built again. H108
+    // (2026-11-30) read the zoom through the signal the turn and the flips
+    // already were (`shownViewport`, the view the canvas's picture stands
+    // at) — a picture catching a zoom up tells no build of the panel, and a
+    // token carrying it threw the pill away on every frame of a zoom as a
+    // whole viewport had on every frame of a pan.
     final overlay = ActiveStrokeOverlayModel();
     addTearDown(overlay.dispose);
     theTreeGoesFirst(tester);
@@ -202,14 +211,23 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
 
-    // LIVENESS — an entry that never committed would leave the token where
-    // it was and prove nothing about the memo.
-    expect(find.text('250.00%'), findsOneWidget);
+    expect(find.text('250.00%'), findsOneWidget, reason: 'not served stale');
     expect(
       identical(pillBody(tester), before),
-      isFalse,
-      reason: 'the zoom readout changed, so the bar must be rebuilt',
+      isTrue,
+      reason: 'the readout follows its signal, and the pill is kept',
     );
+
+    // ⛔CONTROL — the probe sees a pill thrown away: what the bar captures
+    // (the paper colour, F-114's lesson) builds it again.
+    await pumpPanel(
+      tester,
+      panelBuilds: panelBuilds,
+      painters: painters,
+      overlay: overlay,
+      paper: 0xFF102030,
+    );
+    expect(identical(pillBody(tester), before), isFalse);
   });
 
   testWidgets('a panel rebuild hands the layer stack the SAME surface '

@@ -76,10 +76,8 @@ class _CanvasPanelShellBars {
     // bars show is the view the canvas's picture stands at, and what their
     // hand moves is the view as it is (`_CanvasViewportPanbar`).
     final shown = _state._viewShown;
-    final live = _state._viewportState._viewport;
     final panbarsToken = (
       viewport: shown,
-      live: live,
       viewportSize: viewportSize,
       canvasSize: _state.widget.canvasSize,
       // F-77: the panbars capture whether there is a view to operate, so a
@@ -97,8 +95,8 @@ class _CanvasPanelShellBars {
       // CAPTURES, AND NOTHING IT READS THROUGH A SIGNAL.
       //
       // Rotation and the two flips left with the controls that lit them.
-      // Their row is a [PanelFlyoutRow] over `liveViewport`: it rebuilds on
-      // that notifier while the list is open, and reads `liveViewport.value`
+      // Their row is a [PanelFlyoutRow] over `shownViewport`: it rebuilds on
+      // that signal while the list is open, and reads `shownViewport.value`
       // when the list opens. A copy here would be a slower way of asking
       // the same object. (Measured: dragging the rotation readout inside
       // the open list moves the angle with this token untouched.)
@@ -123,11 +121,11 @@ class _CanvasPanelShellBars {
       // panel title, one field over: the cure had been applied to the field
       // that got caught rather than to the rule.
       //
-      // ⚠️So the bar can be handed a stale `viewport` object while the memo
-      // holds. That is safe only because `zoom` is now the ONLY thing it
-      // reads off it; a second read added without adding it here brings
-      // back a stale readout.
-      zoom: shown.zoom,
+      // ↩️The ZOOM followed the turn out (H108, 2026-11-30): the readout and
+      // the 1:1 read it through `shownViewport` too, the view the canvas's
+      // picture stands at. Carried here, it threw the pill away on every
+      // frame of a zoom, and — as the view the picture stands at — on every
+      // frame the picture caught one up, which no build of this panel tells.
       canvasSize: _state.widget.canvasSize,
       rotation: _state.widget.allowViewRotation,
       // F-77: the steps, the readout and the list's zoom items capture
@@ -186,7 +184,7 @@ class _CanvasPanelShellBars {
       panbarsToken,
       () => CanvasViewportVerticalScrollbar(
         viewport: shown,
-        live: live,
+        live: _live,
         editorViewportSize: viewportSize,
         canvasSize: _state.widget.canvasSize,
         limit: panLimit,
@@ -201,7 +199,7 @@ class _CanvasPanelShellBars {
       panbarsToken,
       () => CanvasViewportHorizontalScrollbar(
         viewport: shown,
-        live: live,
+        live: _live,
         editorViewportSize: viewportSize,
         canvasSize: _state.widget.canvasSize,
         limit: panLimit,
@@ -225,13 +223,12 @@ class _CanvasPanelShellBars {
     drivenByViewKeys: _state._viewCommands != null,
     leading: _state.widget.bottomBarLeading,
     hostSettings: _state.widget.bottomBarSettings,
-    viewport: _state._viewShown,
     shownViewport: _ViewShown(
       _state._viewportState.viewportNotifier,
       _state._pictureUp,
       () => _state._zoomScale.toDevice(_state._viewShown),
     ),
-    live: () => _state._viewportState._viewport,
+    live: _live,
     canvasSize: _state.widget.canvasSize,
     paperColor: _state.widget.paperColor,
     paperNone: _state.widget.paperNone,
@@ -293,6 +290,11 @@ class _CanvasPanelShellBars {
       _state._viewportState._rotateStep(clockwise: false);
 
   void _rotateCwFromBar() => _state._viewportState._rotateStep(clockwise: true);
+
+  /// The view as it is, asked as a bar's hand moves it — every bar's
+  /// (`_CanvasViewportPanbar.live`, [_CanvasViewportBottomBar.live]): not a
+  /// value its memo would keep.
+  CanvasViewport _live() => _state._viewportState._viewport;
 
   void _setViewportDuringPanbarDrag(CanvasViewport viewport) {
     _state._rebuild(() => _state._viewportState._viewport = viewport.clamped());

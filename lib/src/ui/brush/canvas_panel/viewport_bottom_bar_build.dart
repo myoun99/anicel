@@ -342,9 +342,9 @@ class _BottomBarBuild {
           ],
           <Widget>[
             _fitButton(),
-            if (fold.showReset) _resetButton(),
+            if (fold.showReset) _onTheZoom(_resetButton),
             if (fold.showZoomSteps) _zoomOutButton(),
-            if (!fold.cramped) _zoomReadout(),
+            if (!fold.cramped) _onTheZoom(_zoomReadout),
             if (fold.showZoomSteps) _zoomInButton(),
           ],
           if (fold.showViewControls)
@@ -444,8 +444,9 @@ class _BottomBarBuild {
           width: _rotationReadoutWidth,
           textStyle: const TextStyle(fontSize: 11),
           onDragDelta: _bar.onRotateByDrag!,
-          // The angle typed, from the view as it is: what it shows is the
-          // one the picture stands at ([_CanvasViewportBottomBar.viewport]).
+          // The angle typed, from the view as it is: what it shows is
+          // the one the picture stands at
+          // ([_CanvasViewportBottomBar.shownViewport]).
           onEditSubmit: (text) {
             final parsed = columnValueOf(text);
             if (parsed != null && _bar.onRotateByDrag != null) {
@@ -530,8 +531,23 @@ class _BottomBarBuild {
     resets: true,
   );
 
-  /// The zoom as the readout says it, in percent.
-  double get _displayPercent => _zoomScale.display(_bar.viewport.zoom) * 100;
+  /// The zoom as the readout says it, in percent — of the view the canvas's
+  /// picture stands at, asked of the signal the turn and the flips are read
+  /// through ([_CanvasViewportBottomBar.shownViewport]).
+  double get _displayPercent {
+    final shown = _bar.shownViewport.value ?? CanvasViewport();
+    return _zoomScale.display(_zoomScale.fromDevice(shown).zoom) * 100;
+  }
+
+  /// [build] again as the zoom [_displayPercent] says changes — the readout
+  /// and the 1:1, which follow the view on their own as the turn row does:
+  /// the memo token carries no zoom (H108).
+  Widget _onTheZoom(Widget Function() build) =>
+      SlicedValueListenableBuilder<CanvasViewport?, double>(
+        valueListenable: _bar.shownViewport,
+        slice: (_) => _displayPercent,
+        builder: (_, _) => build(),
+      );
 
   /// The view as it is ([_CanvasViewportBottomBar.live]) — what the
   /// readouts' hand moves.

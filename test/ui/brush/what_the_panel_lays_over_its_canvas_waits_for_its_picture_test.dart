@@ -213,16 +213,30 @@ void main() {
     // 알약만 움직엿다던가 하는 통일안된점 … 통일하는건 기본」.
     String zoomReadout(WidgetTester tester) => tester
         .widget<DragValueLabel>(
-          find.byKey(const ValueKey<String>('canvas-viewport-zoom-label')),
+          find.ancestor(
+            of: find.byKey(
+              const ValueKey<String>('canvas-viewport-zoom-label'),
+            ),
+            matching: find.byType(DragValueLabel),
+          ),
         )
         .text;
     Finder panbar(String axis) =>
         find.byKey(ValueKey<String>('canvas-viewport-$axis-scrollbar'));
 
+    // A frame drawn at another zoom than the view's: [zoomed] is kept in
+    // device pixels, and the test's three of them to a pixel make it the
+    // zoom [drawnFor] is drawn at in the panel's units.
+    final drawnZoomedIn = drawnFor.copyWith(zoom: 2);
+
     testWidgets('the panbars and the zoom readout, and again once it stands '
         'at another', (tester) async {
       final picture = _APicture();
-      final (laid: _, :clock) = await standOn(tester, picture);
+      final (laid: _, :clock) = await standOn(
+        tester,
+        picture,
+        standsAt: drawnZoomedIn,
+      );
       CanvasViewport across() => tester
           .widget<CanvasViewportHorizontalScrollbar>(
             find.byType(CanvasViewportHorizontalScrollbar),
@@ -234,8 +248,8 @@ void main() {
           )
           .viewport;
 
-      expect(across(), drawnFor);
-      expect(along(), drawnFor);
+      expect(across(), drawnZoomedIn);
+      expect(along(), drawnZoomedIn);
       final trailing = zoomReadout(tester);
 
       stand(picture, clock);
@@ -253,7 +267,12 @@ void main() {
     ) async {
       final view = ValueNotifier<CanvasViewport?>(zoomed);
       addTearDown(view.dispose);
-      await standOn(tester, _APicture(), keptIn: view);
+      await standOn(
+        tester,
+        _APicture(),
+        keptIn: view,
+        standsAt: drawnZoomedIn,
+      );
       final hand = await tester.startGesture(
         tester.getCenter(panbar('horizontal')),
       );
@@ -274,21 +293,30 @@ void main() {
         zoomed.zoom,
         reason: 'built from the view shown, it put the zoom back',
       );
-      expect(dragged.panY, zoomed.panY);
-      expect(dragged.panX, lessThan(zoomed.panX), reason: 'panned');
+      expect(dragged.panY, zoomed.panY, reason: 'across the bar, no move');
 
       // Each step by how far it moved: the bar shown says the same offsets
       // through the whole drag, and taken from them again and again the
       // drag ran ahead of the hand.
       final inTwo = await dragAcross(tester, const [10, 20]);
       expect(inTwo, dragged);
+      // ⚠️Measured from a drag, not from [zoomed]: a view the bar's span
+      // does not hold is put back in it at the first step, as it always
+      // was.
+      final further = await dragAcross(tester, const [10, 10, 10, 10]);
+      expect(further.panX, lessThan(dragged.panX), reason: 'panned');
     });
 
     testWidgets("a scrub of the zoom readout steps from the view's zoom as it "
         'is', (tester) async {
       final view = ValueNotifier<CanvasViewport?>(zoomed);
       addTearDown(view.dispose);
-      await standOn(tester, _APicture(), keptIn: view);
+      await standOn(
+        tester,
+        _APicture(),
+        keptIn: view,
+        standsAt: drawnZoomedIn,
+      );
 
       await tester.drag(
         find.byKey(const ValueKey<String>('canvas-viewport-zoom-label')),
