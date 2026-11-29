@@ -895,7 +895,7 @@ class _StillLayer extends OffsetLayer {
       _owner._standDown = StillStandDown.unlocatable;
       return false;
     }
-    final layout = _Strata.layoutOf(this, _moving);
+    final layout = _Strata.layoutOf(this, _moving, fit);
     _owner._tickRefusals = layout.refusals;
     final signature = layout.refusals.isEmpty
         ? _signatureOf(layout.live.contains)
@@ -1393,10 +1393,12 @@ class _Strata {
   /// strata at every tick [live] says is drawn live, each picture in the
   /// lowest stratum it can be drawn in ([_lay]) — with a refusal where a
   /// live tick stands under a layer whose effect is the GROUP's (a fade, a
-  /// filter, a mask): cut there, the group would be drawn as parts.
+  /// filter, a mask): cut there, the group would be drawn as parts. What
+  /// each reaches is told on the device pixels of [fit] ([_reach]).
   static _Layout layoutOf(
     ContainerLayer region,
     bool Function(TickSceneLayer tick) live,
+    RasterGridFit fit,
   ) {
     final strata = <List<_Leaf>>[[]];
     final ticks = <_Tick>[];
@@ -1427,7 +1429,7 @@ class _Strata {
           ticks.add((
             tick: layer,
             path: List.of(path),
-            reach: _reach(toRegion, layer.offset & layer.size, clip),
+            reach: _reach(toRegion, layer.offset & layer.size, clip, fit),
           ));
           drawnLive.add(layer);
           strata.add([]);
@@ -1435,7 +1437,7 @@ class _Strata {
           final leaf = (
             picture: layer,
             path: List.of(path),
-            reach: _reach(toRegion, layer.canvasBounds, clip),
+            reach: _reach(toRegion, layer.canvasBounds, clip, fit),
             within: null,
           );
           _lay(leaf, strata, ticks, strata.length - 1);
@@ -1528,6 +1530,21 @@ class _Strata {
   /// timesheet's image was 3600×18984 — which the engine would not take.
   /// ⚠️The price is a picture drawn once more for each piece, in the image
   /// only.
+  ///
+  /// 🚨AND WHERE IT TOUCHES A PICTURE OVER THAT TICK, AT THAT PICTURE'S BOX
+  /// (11-30, card dock-pixels-differ-between-runs-at-one-scroll-position-
+  /// on-the-surface): the law once more — the piece inside the box stays
+  /// over that picture, in its stratum, and the pieces around it go on
+  /// down from there. ↩️A picture that touched one stayed with it whole.
+  /// Told on whole device pixels ([_reach]), what stands edge to edge
+  /// inside a pixel touches, and whole, the timeline dock's image grew
+  /// from 1.64 to 2.51 times its region at a ratio of 0.9, 1.1 or 1.35;
+  /// cut, it is 1.69 there, and the images of the whole workspace are 3–4%
+  /// smaller at every ratio than they were told by the boxes and kept
+  /// whole. ⚠️In more pieces: 124 pictures over 23 images became 176 at a
+  /// ratio the boxes land on whole pixels at, 197 where they do not
+  /// (🔬the workspace in a test, 1600×900, at 0.9 · 1 · 1.1 · 1.25 · 1.35 ·
+  /// 1.5).
   static void _lay(
     _Leaf leaf,
     List<List<_Leaf>> strata,
@@ -1536,14 +1553,23 @@ class _Strata {
   ) {
     var at = from;
     if (leaf.path.every(_splits)) {
-      while (at > 0 &&
-          !strata[at].any((above) => _touch(leaf.reach, above.reach))) {
+      while (at > 0) {
+        // What it is drawn after here and shares a pixel with: a picture
+        // already in this stratum, or else the tick under it.
+        final above = strata[at]
+            .where((above) => _touch(leaf.reach, above.reach))
+            .firstOrNull
+            ?.reach;
         final tick = ticks[at - 1].reach;
-        if (_touch(leaf.reach, tick)) {
-          final inside = leaf.reach.intersect(tick);
+        final over = above ?? (_touch(leaf.reach, tick) ? tick : null);
+        if (over != null) {
+          final inside = leaf.reach.intersect(over);
+          if (inside == leaf.reach) {
+            break;
+          }
           strata[at].add(_cut(leaf, inside));
           for (final rest in _around(leaf.reach, inside)) {
-            _lay(_cut(leaf, rest), strata, ticks, at - 1);
+            _lay(_cut(leaf, rest), strata, ticks, above == null ? at - 1 : at);
           }
           return;
         }
@@ -1570,11 +1596,35 @@ class _Strata {
       Rect.fromLTRB(hole.right, hole.top, whole.right, hole.bottom),
   ];
 
-  /// What [bounds], put in the region by [toRegion], can show of it: where
-  /// they land, cut to [clip] — empty where nothing of them shows.
-  static Rect _reach(Matrix4 toRegion, Rect bounds, Rect clip) {
+  /// What [bounds], put in the region by [toRegion], can show of it: the
+  /// device pixels they land on, cut to [clip] — whole pixels, outward, in
+  /// the region's own units ([fit]) — empty where nothing of them shows.
+  ///
+  /// 🚨WHOLE DEVICE PIXELS, SO TWO THAT SHARE ONE TOUCH ([_touch]) — card
+  /// a-fast-vertical-timeline-scroll-paints-row-pictures-a-notch-behind-
+  /// their-labels, the frames at rest (검증 t12–t16 at 0.9): the timeline's
+  /// layer bar stands beside the frame grid's screen, their boxes edge to
+  /// edge at 411.3 device pixels, and the thumb's edge is in pixel 411 with
+  /// the screen's first column. ↩️Where they landed, as they are laid out:
+  /// boxes edge to edge overlap nowhere, so the thumb went down under the
+  /// screen's tick ([_lay]) and the dock's image showed that pixel the
+  /// screen's alone, where the dock drawn live — after its first scroll —
+  /// shows the thumb's edge over it: 45/56/57 at rest before a scroll,
+  /// 54/62/65 ever after. 🔬A picture after a live tick, edge to edge with
+  /// it at 51.3: that pixel 77/125/53 drawn live, 23/179/53 from the image;
+  /// at a whole pixel, the same. 🗣️유저 2026-11-07 (dock-pixels-differ-
+  /// between-runs-at-one-scroll-position-on-the-surface-Q2): 「원인을 재서
+  /// 그림 가장자리를 라이브와 맞춘다」.
+  static Rect _reach(
+    Matrix4 toRegion,
+    Rect bounds,
+    Rect clip,
+    RasterGridFit fit,
+  ) {
     final reach = MatrixUtils.transformRect(toRegion, bounds).intersect(clip);
-    return reach.isEmpty ? Rect.zero : reach;
+    return reach.isEmpty
+        ? Rect.zero
+        : fit.logicalOf(fit.devicePixelsOf(reach));
   }
 
   /// [clip] cut again to what [layer] clips its children to, from where it
