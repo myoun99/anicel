@@ -16,8 +16,9 @@
 ///
 /// ⛔ONE LAW, NOT ONE A HOLDER: the shape tool's area and its stroke (the
 /// brush edit view's shape show), a screen's texture (`ScreenTexture`),
-/// the brush in hand drawn as a stroke (`BrushStrokeLivePreview`) and a
-/// text in hand (`CelTextSession`) are holders of it. The shape show wrote
+/// the brush in hand drawn as a stroke (`BrushStrokeLivePreview`), a
+/// text in hand (`CelTextSession`) and a float resampled in an open box
+/// (`FloatResamplePreview`, H108 2026-11-30) are holders of it. The shape show wrote
 /// it out twice, line for line, until the screen made a third
 /// (2026-11-12); the stroke and the text had each written it out again
 /// (a-float-in-hand-draws-the-frame-as-it-stands ③④, 2026-11-12) — kept

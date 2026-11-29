@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:gpu_engine/gpu_engine.dart' show GpuRefused;
 
+import '../../core/laid_whole.dart';
 import '../../core/sync_image_upload.dart' show StraightRgbaRows, pictureOf;
 import '../../models/bitmap_surface.dart';
 import '../../models/bitmap_tile.dart';
@@ -375,6 +376,10 @@ bool _recordResampledFloat(BrushDab? dab) {
   return true;
 }
 
+/// A resample being laid for the screen ([FloatResamplePreview._layings]):
+/// what it belongs to, and the resample.
+typedef _Laying = ({_ResampleKey key, BrushDab dab});
+
 /// What a cached resample belongs to: the mode, the source stamp, and the
 /// warp's numbers.
 ///
@@ -516,7 +521,9 @@ class FloatResamplePreview {
   /// The open box over THIS float, as the layer holds it right now.
   final FloatWarp Function() _warp;
 
-  /// The newest resample, keyed by what it belongs to.
+  /// The newest resample, keyed by what it belongs to — begun, whether or
+  /// not the engine has said what its tiles are: what the confirm lands
+  /// ([warped]).
   ({_ResampleKey key, BrushDab dab})? _resampled;
 
   /// The newest resample whose tiles the engine has said it laid, as the
@@ -525,15 +532,34 @@ class FloatResamplePreview {
   /// and its tiles cannot belong to two resamples. Null where the float's
   /// own pixels show it: a move ([_runIfIdle]).
   ///
-  /// It stays shown while the next is being laid ([_telling]), a step
+  /// It stays shown while the next is being laid ([_layings]), a step
   /// behind [_resampled]: a guard demanding the two agree would hide the
   /// preview the whole time a laying is on its way — as it hid it, a
   /// decode at a time, when the screen was handed a picture.
   FloatResampleShown? _shown;
 
-  /// The resample being laid for the screen, till the engine says what its
-  /// tiles are ([_show]) — none where none is on its way.
-  BrushDab? _telling;
+  /// 🚨★★★THE NEWEST RESAMPLE ASKED FOR, LAID WHOLE, ONE ON ITS WAY AT A
+  /// TIME — the one law a screen's frames, a shape, a stroke and a text in
+  /// hand are laid by ([LaidWhole]): asked for while one is being laid, a
+  /// resample is not begun, and the newest asked is begun once that one is
+  /// told — the GPU's pace, whatever the hand's.
+  ///
+  /// 🗣️H108 (유저 2026-11-30, a-big-transform-freezes-and-the-canvas-stops-
+  /// following): 「변형중 소재 안왔을때 그냥 이동하면 하던거 취소하도록? 이미
+  /// 원래 그렇게 되있긴할텐데 즉 확실히 백그라운드에서 작동하게?」. ↩️Every
+  /// frame the hand moved in began a resample and its laying on the engine,
+  /// and one told after a newer was begun was let go of unseen — once the
+  /// GPU had made it: what was asked was never given up, so a box over a big
+  /// picture queued a frame's work for each frame of the hand, and the
+  /// canvas's own frames — a zoom's — stood behind them all.
+  late final LaidWhole<_ResampleKey, _Laying> _layings = LaidWhole(
+    begin: _begin,
+    holds: (laying, key) => laying.key == key,
+  );
+
+  /// The window the resample asked for last is of ([_runIfIdle]) — what
+  /// [_begin] resamples within, in the ask that begins it.
+  SelectionVisibleRect? _askedWithin;
 
   /// What the screen shows of the warp — the newest resample — or null
   /// while it shows none.
@@ -545,8 +571,10 @@ class FloatResamplePreview {
   final AfterFrameOnce _frame = AfterFrameOnce();
 
   /// Whether what is shown is what the box asks for now: none asked for
-  /// since ([schedule]), and none on its way to the screen ([_telling]).
-  bool get caughtUp => !_dirty && _telling == null;
+  /// since ([schedule]), and none on its way to the screen ([_layings]) — a
+  /// laying told while a newer was asked asks again ([_lay]), and one given
+  /// up is not begun again till it is asked for again.
+  bool get caughtUp => !_dirty && _layings.laying == null;
 
   /// Ask for the preview to catch up.
   ///
@@ -557,19 +585,23 @@ class FloatResamplePreview {
     _frame.ask(_runIfIdle);
   }
 
-  /// Coalescing is the whole design. One resample a frame ([_frame]): every
-  /// pointer move before it ends only sets the dirty flag, and the job runs
-  /// the LAST state rather than each intermediate one. Without it a drag
-  /// would run one full-canvas resample per pointer event and fall further
-  /// behind with every frame.
+  /// Coalescing is the whole design. One ask a frame ([_frame]): every
+  /// pointer move before it ends only sets the dirty flag, and the job asks
+  /// for the LAST state rather than each intermediate one — begun at once
+  /// where none is on its way, else once the one on its way is told
+  /// ([_layings]). Without it a drag would run one full-canvas resample per
+  /// pointer event and fall further behind with every frame.
   ///
   /// ↩️One upload at a time was the gate — the resample shown waited on
   /// its decode, and the next ran when that ended — until the screen took
-  /// the resample's tiles: nothing is decoded for it now, so nothing paces
-  /// the hand but the frame. 「THE GATE IS EXACTLY THE UPLOAD'S LIFETIME,
-  /// and it is released structurally」 — a refused decode had left it
-  /// closed for ever, the handles and ants at 60 fps over pixels that
-  /// stopped.
+  /// the resample's tiles (2026-11-12): nothing was decoded for it then, and
+  /// nothing paced the hand but the frame — nor the GPU, which was handed a
+  /// frame's resample and laying at every frame however long each took
+  /// (H108, [_layings]). 「THE GATE IS EXACTLY THE UPLOAD'S LIFETIME, and
+  /// it is released structurally」 — a refused decode had left it closed
+  /// for ever, the handles and ants at 60 fps over pixels that stopped: a
+  /// laying refused, or whose tiles were not put, is given up
+  /// ([LaidWhole.layingGivenUp]).
   ///
   /// It also degrades honestly. On a machine with no native engine the
   /// Dart reference is roughly fifteen times slower, so the preview
@@ -580,6 +612,7 @@ class FloatResamplePreview {
     if (!_dirty) {
       return;
     }
+    _dirty = false;
     // The PREVIEW clips to the viewport (ABI 26). A whole-picture
     // transform is millions of pixels and the screen holds under one, so
     // most of every pointer move used to go into pixels nobody could see.
@@ -593,25 +626,17 @@ class FloatResamplePreview {
     final warp = _warp();
     final key = warp._resampleKey(visible: visible);
     if (key == null) {
-      _dirty = false;
-      if (_resampled != null || _shown != null) {
+      if (_resampled != null || _shown != null || _layings.wanted != null) {
         _unshow();
         discard();
       }
       return;
     }
-    if (_resampled?.key == key) {
-      _dirty = false;
+    // What was last begun, and nothing on its way: up already, or refused
+    // — not begun again till the box asks for something else.
+    if (_resampled?.key == key && _layings.laying == null) {
       return;
     }
-    _dirty = false;
-    final dab = warp._resample(visible: visible);
-    final stamp = dab?.stamp;
-    if (dab == null || stamp == null) {
-      return;
-    }
-    _resampled = (key: key, dab: dab);
-    assert(_recordResampledFloat(dab));
     // 🚨A MOVE IS NOT UPLOADED (a-drag-in-an-open-box-resamples-a-move,
     // 2026-10-16). A warp that only moves the float — a translation, or a
     // quad or grid dragged whole — hands back the float's own picture at
@@ -622,19 +647,38 @@ class FloatResamplePreview {
     // ↩️Only the drag that OPENS a box knew this (`MoveDrag` skipped the
     // schedule); a drag inside an open box, and a typed X/Y, uploaded.
     // The resample is kept: it is what the confirm lands ([warped]).
-    if (identical(stamp, warp.float?.stamp)) {
-      _telling = null;
+    // Asked of the carry before anything is begun: a move asks the GPU
+    // for nothing, and a laying on its way is let go of.
+    final float = warp.float;
+    final moved = float == null ? null : warp.carry?.movedWholesale(float);
+    if (moved != null) {
+      _resampled = (key: key, dab: moved);
+      assert(_recordResampledFloat(moved));
       _unshow();
       return;
     }
-    unawaited(_show(dab, _host.selectionAskedAhead()));
+    _askedWithin = visible;
+    _layings.ask(key);
   }
 
-  /// [dab] laid for the screen as the layer lays a float — on a surface of
-  /// its own, by the engine, with no wait for the GPU ([FloatWarpHost.
+  /// The resample [key] is of — the box as it stands, asked a moment ago
+  /// ([_runIfIdle]) — begun on the engine and laid for the screen
+  /// ([_lay]).
+  _Laying _begin(_ResampleKey key) {
+    final dab = _warp()._resample(visible: _askedWithin)!;
+    _resampled = (key: key, dab: dab);
+    assert(_recordResampledFloat(dab));
+    final laying = (key: key, dab: dab);
+    unawaited(_lay(laying, _host.selectionAskedAhead()));
+    return laying;
+  }
+
+  /// [laying] laid for the screen as the layer lays a float — on a surface
+  /// of its own, by the engine, with no wait for the GPU ([FloatWarpHost.
   /// laidOnceTold]) — and shown once the engine says what its tiles are,
-  /// unless a newer resample was asked for meanwhile ([_telling]). Where
-  /// its tiles are not put after all, it is resampled again.
+  /// unless it was let go of meanwhile; then the newest asked for since is
+  /// begun ([LaidWhole]). Where its tiles are not put after all, it is
+  /// resampled again.
   ///
   /// 🗣️a-rotated-transform-drags-slower-than-an-unrotated-one (H84, 유저
   /// 2026-11-25 「회전하면 사각ui조차도 프레임 떨어져서 느림. 즉 회전한
@@ -647,40 +691,47 @@ class FloatResamplePreview {
   ///
   /// 🗣️유저 2026-11-26 (card the-ui-isolate-still-waits-for-the-gpu-in-
   /// places-Q5 = 「픽셀을 따른다(같이 세움)」): the selection where the box
-  /// took it as [dab] was resampled ([selection]) is shown with it, its runs
-  /// asked together with the laying — so the ants go round it in the frame
-  /// these pixels are shown, and wait for no GPU.
-  Future<void> _show(BrushDab dab, SelectionAskedAhead? selection) async {
-    _telling = dab;
+  /// took it as [laying] was resampled ([selection]) is shown with it, its
+  /// runs asked together with the laying — so the ants go round it in the
+  /// frame these pixels are shown, and wait for no GPU.
+  Future<void> _lay(_Laying laying, SelectionAskedAhead? selection) async {
     final BitmapSurface laid;
     try {
-      laid = await _host.laidOnceTold(dab, unput: () => _unput(dab));
+      laid = await _host.laidOnceTold(
+        laying.dab,
+        unput: () => _unput(laying.dab),
+      );
     } on GpuRefused {
-      if (identical(_telling, dab)) {
-        _telling = null;
+      if (identical(_layings.laying, laying) && _layings.layingGivenUp()) {
+        schedule();
       }
       return;
     }
     await selection?.told;
-    if (!identical(_telling, dab)) {
+    if (!identical(_layings.laying, laying)) {
       return;
     }
-    _telling = null;
-    _shown?._letGo();
-    _shown = FloatResampleShown.laid(
-      dab,
-      laid.tiles,
-      selection: selection?.region,
-    );
-    _host.previewChanged();
+    if (_layings.laid() != null) {
+      _shown?._letGo();
+      _shown = FloatResampleShown.laid(
+        laying.dab,
+        laid.tiles,
+        selection: selection?.region,
+      );
+      _host.previewChanged();
+    }
+    if (_layings.behind) {
+      schedule();
+    }
   }
 
-  /// What [_show] does where [dab]'s tiles were not put after all: what
+  /// What [_lay] does where [dab]'s tiles were not put after all: what
   /// was made of them is forgotten, and the box's values resampled again.
   void _unput(BrushDab dab) {
-    if (identical(_telling, dab)) {
-      _telling = null;
+    if (_layings.laying case final laying? when identical(laying.dab, dab)) {
+      _layings.layingGivenUp();
     } else if (identical(_shown?.dab, dab)) {
+      _layings.drop();
       _letGoOfTheShown();
     } else {
       return;
@@ -695,7 +746,7 @@ class FloatResamplePreview {
   void discard() {
     _dirty = false;
     _resampled = null;
-    _telling = null;
+    _layings.drop();
     _letGoOfTheShown();
     // The hook holds a whole resampled cel. Letting it outlive the session
     // that made it would keep that buffer resident for as long as the app
@@ -704,8 +755,9 @@ class FloatResamplePreview {
     assert(_recordResampledFloat(null));
   }
 
-  /// Lets go of what is shown as the box stops resampling, and asks the
-  /// screen to show what it shows now — the float's own pixels.
+  /// Lets go of what is shown as the box stops resampling, and of the
+  /// laying on its way, if any, and asks the screen to show what it shows
+  /// now — the float's own pixels.
   ///
   /// ↩️Till 2026-11-26 nothing was asked: a turn typed back to a move kept
   /// the turn's pixels on the screen, and its ants with them, till
@@ -713,6 +765,7 @@ class FloatResamplePreview {
   /// go of (found by the -Q5 pins, `a_moved_selections_ants_go_where_its_
   /// pixels_go_test.dart`).
   void _unshow() {
+    _layings.drop();
     if (_shown == null) {
       return;
     }

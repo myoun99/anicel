@@ -388,7 +388,8 @@ void main() {
   // 🧭관제 2026-11-11 18:47 (a-float-premultiplies-in-the-c-each-step):
   // 「플로트를 엔진에 놓아 … Flutter 표시용 디코드 자체를 없애는 쪽」 — and
   // one resample a frame, the last the hand asked for, where one upload at
-  // a time had paced it.
+  // a time had paced it — and one on its way at a time, the GPU's pace
+  // (H108, 2026-11-30: `LaidWhole`).
   group('what an open box shows, a frame at a time', () {
     FloatWarp scaled(double by) => FloatWarp(
       box: box(scale: by),
@@ -447,10 +448,13 @@ void main() {
       expect(EngineStampPictures.debugReadBack, readBefore + 1);
     });
 
-    testWidgets('an answer for a resample the box has moved past is not '
-        'shown, and the one before stays till the next is told', (
-      tester,
-    ) async {
+    // 🗣️H108 (유저 2026-11-30): 「변형중 소재 안왔을때 그냥 이동하면 하던거
+    // 취소하도록? … 확실히 백그라운드에서 작동하게?」 — the one law
+    // (`LaidWhole`). ↩️Each ask began a resample and its laying, and one the
+    // box had moved past was let go of once told: the GPU made them all.
+    testWidgets('🚨a resample asked for while one is being laid is not '
+        'begun: the newest asked is, once that one is told — and the one '
+        'before stays shown till then', (tester) async {
       var now = scaled(2);
       final host = _Host()..lays = _HeldLayings();
       final preview = FloatResamplePreview(host, () => now);
@@ -467,25 +471,35 @@ void main() {
       now = scaled(3);
       preview.schedule();
       await tester.pump();
-      now = scaled(4);
-      preview.schedule();
-      await tester.pump();
-      expect(layings.asked, 3);
-      expect(preview.caughtUp, isFalse, reason: 'two on their way');
+      expect(layings.asked, 2, reason: 'begun: none was on its way');
+      for (final by in [4.0, 5.0]) {
+        now = scaled(by);
+        preview.schedule();
+        await tester.pump();
+      }
+      expect(layings.asked, 2, reason: 'one is on its way');
+      expect(preview.caughtUp, isFalse);
       expect(preview.shown, same(firstShown), reason: 'till one is told');
+
+      final between = layings.answer(1);
+      await tester.pump();
+      expect(
+        preview.shown!.tiles,
+        same(between.tiles),
+        reason: 'whole, and nearer the box than what stood',
+      );
+      await tester.pump();
+      expect(layings.asked, 3, reason: 'the newest begun, and none between');
+      expect(
+        debugLastResampledFloat!.stamp!.height,
+        20 * 5,
+        reason: 'the box as it is now',
+      );
 
       final newest = layings.answer(2);
       await tester.pump();
       expect(preview.shown!.tiles, same(newest.tiles));
       expect(preview.caughtUp, isTrue);
-
-      layings.answer(1);
-      await tester.pump();
-      expect(
-        preview.shown!.tiles,
-        same(newest.tiles),
-        reason: 'the box moved past it',
-      );
     });
 
     testWidgets('a laying the engine refuses leaves the one before shown, '
@@ -508,6 +522,18 @@ void main() {
 
       expect(preview.shown!.tiles, same(first.tiles));
       expect(preview.caughtUp, isTrue, reason: 'nothing is on its way');
+
+      preview.schedule();
+      await tester.pump();
+      expect(
+        layings.asked,
+        2,
+        reason: 'not begun again till the box asks for something else',
+      );
+      now = scaled(4);
+      preview.schedule();
+      await tester.pump();
+      expect(layings.asked, 3);
     });
 
     testWidgets('a resample whose tiles were not put after all is asked '
