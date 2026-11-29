@@ -21,6 +21,7 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/media_asset.dart';
+import 'package:anicel/src/services/persistence/provider_documents.dart';
 import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/import/import_dialog.dart';
@@ -717,6 +718,51 @@ void main() {
       [for (final layer in added) layer.frames.length],
       unorderedEquals([2, 2, 1]),
       reason: 'a layer for each run, and one for the picture alone',
+    );
+  });
+
+  // 🗣️H113 (유저 2026-11-30): 「임포트시 파일이름 앞이 셀이름같은거 없이
+  // 번호만 있으면 한레이어로 안묶임 … 숫자가 연결되있으면 연결되도록」 —
+  // the user's names, numbers alone, as Drive on Android hands them in:
+  // each a working copy in a folder of the app's own, named by the moment
+  // it was made ([ProviderDocuments.adoptAsWorkingCopy]).
+  testWidgets('🚨H113: 0001 · 0002 · 0003 handed in from a provider run as '
+      'one row and one layer, named by the picture picked — not by the '
+      "working copy's folder", (tester) async {
+    final copies = (await tester.runAsync(() async {
+      Future<String> copied(String name, int rgba) async {
+        final staged = await writeSolidPng(tempDir, '$name.png', rgba: rgba);
+        return ProviderDocuments.adoptAsWorkingCopy(
+          ProviderDocument(uri: 'content://drive/$name', name: '$name.png'),
+          staged,
+        );
+      }
+
+      return [
+        await copied('0001', 0x112233FF),
+        await copied('0002', 0x445566FF),
+        await copied('0003', 0x778899FF),
+      ];
+    }))!;
+    addTearDown(() => copies.forEach(ProviderDocuments.letGo));
+    expect(
+      {for (final copy in copies) mediaParentFolderName(copy)},
+      hasLength(3),
+      reason: '⛔fixture: each copy alone in a folder of its own',
+    );
+    final s = await open(tester, copies, runs: [copies.first]);
+    expect(
+      nameOf(tester, copies.first),
+      AppText.strings.imRunSpan('0001', '0003', 3),
+    );
+
+    final added = await place(tester, s);
+
+    expect(added, hasLength(1), reason: 'one layer for the whole run');
+    expect(added.single.name, '0001');
+    expect(
+      [for (final frame in added.single.frames) frame.name],
+      ['0001', '0002', '0003'],
     );
   });
 

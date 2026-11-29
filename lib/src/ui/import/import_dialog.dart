@@ -661,7 +661,7 @@ class _ImportDialogState extends State<ImportDialog> {
     final named = _seed.copyWith(
       mark: labelOfPickedPicture(
         mediaFileName(path),
-        folderName: mediaParentFolderName(path),
+        folderName: _personsFolderOf(path),
       ),
     );
     final preset = _poolEntryFor(path)?.preset;
@@ -708,12 +708,27 @@ class _ImportDialogState extends State<ImportDialog> {
         run: pictureRunOf(
           mediaFileName(path),
           at.keys,
-          folderName: mediaParentFolderName(path),
+          folderName: _personsFolderOf(path),
         ),
         at: at,
       );
     });
   }
+
+  /// The name of the folder [path] is the person's picture in — what its
+  /// label and its run are named by where its name says nothing — or null
+  /// for a provider's document, read through a working copy in a folder of
+  /// the app's own ([ProviderDocuments.documentBehind]) whose name is the
+  /// moment the copy was made.
+  ///
+  /// 🗣️H113 (유저 2026-11-30): 「번호만 있으면 … 숫자가 연결되있으면
+  /// 연결되도록」 — `0001` · `0002` picked from Drive on Android ran as one
+  /// layer named `1764432000000001`; a run with no folder is named by the
+  /// picture picked ([pictureRunOf]).
+  static String? _personsFolderOf(String path) =>
+      ProviderDocuments.documentBehind(path) == null
+      ? mediaParentFolderName(path)
+      : null;
 
   /// The pictures [path] can run with, each at its path by its name: the
   /// files of its folder, and the files handed in with it whose name its
