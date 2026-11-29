@@ -22,6 +22,7 @@ import 'package:anicel/src/ui/timeline/timeline_beat_lines.dart'
         timelineRowPaperExtent;
 import 'package:anicel/src/ui/timeline/timeline_grid_sheet.dart';
 
+import '../../helpers/grid_shapes_drawn.dart';
 import '../../helpers/named_finders.dart';
 import 'timeline_cell_probe.dart';
 
@@ -183,17 +184,27 @@ void main() {
           window.startIndex,
           window.endIndexExclusive,
         );
+        // The row hands its boxes to the grid's raster, its tile's ops (card
+        // a-fast-vertical-timeline-scroll-paints-row-pictures-a-notch-
+        // behind-their-labels, Q3) — and a box a kind laid on the canvas
+        // itself would be one of its own all the same, so both roads are
+        // read.
+        final drawn = listenToGridShapes();
         final spy = _BoxSpy();
         painter.paint(spy, const Size(2000, 28));
-        // The row paints span by span (its tiles, or their classic stand-in
-        // while they land), so its paper arrives cut at the span edges — the
+        final boxes = [
+          ...spy.boxes,
+          for (final fill in drawn.fills) fill.rect,
+        ];
+        // The row paints span by span (its tiles, or their stand-in while
+        // they land), so its paper arrives cut at the span edges — the
         // lines are what must come out exactly: the substrate's, and none
         // of the kind's own. A box thinner than a cell is a line — than the
         // narrowest the axis lays: a cell is its zoom give or take a pixel
         // (F-220), and a cut opens at 19.2 (F-403), where a one-frame block
         // is 19 wide.
         final lines = {
-          for (final box in spy.boxes)
+          for (final box in boxes)
             if (box.width < painter.frameCellExtent.floorToDouble()) box,
         };
         if (lines.difference({
@@ -204,7 +215,7 @@ void main() {
         // And not one box reaches the row's last pixel: that is the sheet's
         // seam, under the row.
         final paperExtent = timelineRowPaperExtent(painter.crossAxisExtent);
-        if (spy.boxes.any((box) => box.bottom > paperExtent)) {
+        if (boxes.any((box) => box.bottom > paperExtent)) {
           strays.add('${kind.name} (seam)');
         }
         if (painter.resolvedCellStyleFor(2).background.a == 0) {
