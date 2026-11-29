@@ -161,7 +161,8 @@ class _StoryboardCameraRow extends KeptPiece
     select: (layer, anchor, head, _) =>
         select.onDrag(layerId: layer, anchorIndex: anchor, headIndex: head),
     clear: select.onClear,
-    beginMove: (layer) => select.move?.onBegin(layer) ?? false,
+    beginMove: (layer, ownFrame) =>
+        select.move?.onBegin(layer, ownFrame) ?? false,
     moveBy: (frameDelta) => select.move?.onUpdate(frameDelta, null),
     endMove: select.move?.onEnd ?? _noMove,
     cancelMove: select.move?.onCancel ?? _noMove,

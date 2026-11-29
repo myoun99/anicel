@@ -6,31 +6,45 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/timeline_run_behavior.dart';
 
 /// F-330 · I-98: a rows' hop on the same frames inside an attach group
 /// trades their pictures — each row's cel for the base's cel, by the law a
 /// move's landed-on blocks go back by.
 void main() {
-  group('🎯F-546: a drag\'s blocks and the blocks they land on', () {
+  // 🗣️H111 (유저 2026-11-30): 「지금 코마수로 따져서 그만큼 이동하면
+  // 블록교체엿던거같은데, 쓸데없이 복잡하고 싱크어태치행의 블록 그림교체에서
+  // 이상하게 작동하니 심플하게 커서가 다른블록에 닿으면」. ↩️The first block
+  // carried went to the block standing where its start had come to.
+  group('🎯F-546 · H111: a drag\'s blocks and the blocks they land on', () {
     const from = LayerId('from');
     const onto = LayerId('onto');
-    final row = Layer(
-      id: onto,
-      name: 'onto',
-      frames: const [],
-      timeline: {
-        for (final start in [0, 2, 4])
-          start: TimelineExposure.drawing(FrameId('x$start'), length: 2),
-      },
+    Layer rowOf(Map<int, TimelineExposure> timeline) =>
+        Layer(id: onto, name: 'onto', frames: const [], timeline: timeline);
+    final row = rowOf({
+      for (final start in [0, 2, 4])
+        start: TimelineExposure.drawing(FrameId('x$start'), length: 2),
+    });
+
+    ({List<CelPictureMove> moves, int start, int endExclusive})? landed(
+      List<String> cels, {
+      required int at,
+      int held = 0,
+      Layer? on,
+    }) => picturesTradedInBlocks(
+      from: from,
+      cels: [for (final cel in cels) FrameId(cel)],
+      held: held,
+      onto: on ?? row,
+      at: at,
     );
 
-    List<CelPictureMove> traded(List<String> cels, {required int at}) =>
-        picturesTradedInBlocks(
-          from: from,
-          cels: [for (final cel in cels) FrameId(cel)],
-          onto: row,
-          at: at,
-        );
+    List<CelPictureMove> traded(
+      List<String> cels, {
+      required int at,
+      int held = 0,
+      Layer? on,
+    }) => landed(cels, at: at, held: held, on: on)?.moves ?? const [];
 
     List<CelPictureMove> trade(String cel, String taker) => [
       (
@@ -47,8 +61,8 @@ void main() {
       ),
     ];
 
-    test('each trades with a block from the landing on, the first the one '
-        'the landing stands in', () {
+    test('the block held trades with the block the hand stands on, on any '
+        'cell of it — the ones after it with the blocks after', () {
       expect(traded(['a', 'b'], at: 2), [
         ...trade('a', 'x2'),
         ...trade('b', 'x4'),
@@ -59,13 +73,83 @@ void main() {
       ]);
     });
 
-    test('until the blocks run out, or the cels', () {
+    test('held by a later block, the ones before it trade with the blocks '
+        'before the one the hand stands on', () {
+      expect(traded(['a', 'b'], held: 1, at: 2), [
+        ...trade('a', 'x0'),
+        ...trade('b', 'x2'),
+      ]);
+      expect(traded(['a', 'b', 'c'], held: 1, at: 3), [
+        ...trade('a', 'x0'),
+        ...trade('b', 'x2'),
+        ...trade('c', 'x4'),
+      ]);
+    });
+
+    test('one that would land past either end of the blocks stays', () {
       expect(traded(['a', 'b'], at: 4), trade('a', 'x4'));
+      expect(traded(['a', 'b'], held: 1, at: 1), trade('b', 'x0'));
       expect(traded(['a'], at: 0), trade('a', 'x0'));
     });
 
-    test('nothing where no block stands', () {
+    test('with them, the frames the blocks landed on reach — first start to '
+        'last end, of those that took one', () {
+      ({int start, int endExclusive}) reach(
+        List<String> cels, {
+        required int at,
+        int held = 0,
+      }) {
+        final trade = landed(cels, at: at, held: held)!;
+        return (start: trade.start, endExclusive: trade.endExclusive);
+      }
+
+      expect(reach(['a'], at: 3), (start: 2, endExclusive: 4));
+      expect(reach(['a', 'b'], at: 1), (start: 0, endExclusive: 4));
+      expect(
+        reach(['a', 'b'], at: 5),
+        (start: 4, endExclusive: 6),
+        reason: 'the one past the end took none',
+      );
+      expect(reach(['a', 'b'], held: 1, at: 0), (start: 0, endExclusive: 2));
+    });
+
+    test('nothing where the hand stands on no block: the blocks further on '
+        'take none', () {
+      expect(landed(['a'], at: 6), isNull);
       expect(traded(['a'], at: 6), isEmpty);
+      final gapped = rowOf({
+        for (final start in [2, 6])
+          start: TimelineExposure.drawing(FrameId('y$start'), length: 2),
+      });
+      expect(traded(['a'], at: 0, on: gapped), isEmpty, reason: 'before');
+      expect(traded(['a'], at: 4, on: gapped), isEmpty, reason: 'between');
+      expect(traded(['a'], at: 7, on: gapped), trade('a', 'y6'));
+    });
+
+    test('a hand on a ghost stands on the block that casts it: a tail\'s '
+        'before it, a lead-in\'s after', () {
+      const tail = TimelineRunEdgeGhost(
+        side: TimelineRunEdgeSide.end,
+        mode: TimelineRunEdgeMode.hold,
+      );
+      const leadIn = TimelineRunEdgeGhost(
+        side: TimelineRunEdgeSide.start,
+        mode: TimelineRunEdgeMode.hold,
+      );
+      final held = rowOf(const {
+        0: TimelineExposure.drawing(FrameId('z2'), length: 2, ghostOf: leadIn),
+        2: TimelineExposure.drawing(FrameId('z2'), length: 2),
+        4: TimelineExposure.drawing(FrameId('z4'), length: 2),
+        6: TimelineExposure.drawing(FrameId('z4'), length: 2, ghostOf: tail),
+      });
+      expect(traded(['a', 'b'], at: 1, on: held), [
+        ...trade('a', 'z2'),
+        ...trade('b', 'z4'),
+      ]);
+      expect(traded(['a', 'b'], held: 1, at: 7, on: held), [
+        ...trade('a', 'z2'),
+        ...trade('b', 'z4'),
+      ]);
     });
 
     test('⚠️Mine: a cel two blocks show trades once', () {

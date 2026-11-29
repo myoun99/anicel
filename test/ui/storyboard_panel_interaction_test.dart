@@ -1969,7 +1969,7 @@ void main() {
               },
           onClear: () {},
           move: StoryboardRangeMoveCallbacks(
-            onBegin: (_) => true,
+            onBegin: (_, _) => true,
             onUpdate: (_, targetLayerId) => landings.add(targetLayerId),
             onEnd: () {},
             onCancel: () {},
@@ -2015,6 +2015,80 @@ void main() {
       await dragFrom(4, up);
       expect(landings, isNotEmpty);
       expect(landings.last, synced, reason: 'the hand went up to it');
+    });
+
+    // 🗣️H111 (유저 2026-11-30): 「심플하게 커서가 다른블록에 닿으면」 — a
+    // trade of pictures asks the block under the hand, so a move is told the
+    // frame it was grabbed at: on the panels, a frame of the cut's OWN axis,
+    // the axis the strip's selection is stated on.
+    testWidgets('🎯a move on the panels is told the frame it was grabbed '
+        'at, on its cut\'s own axis (H111)', (tester) async {
+      const conte = LayerId('sb-b');
+      final stripSelection = ValueNotifier<TimelineFrameRangeSelection?>(
+        const TimelineFrameRangeSelection(
+          layerId: conte,
+          startIndex: 0,
+          endIndexExclusive: 24,
+        ),
+      );
+      addTearDown(stripSelection.dispose);
+      final grabs = <(LayerId, int)>[];
+
+      await _pumpStoryboardPanel(
+        tester,
+        _singleTrackProject([
+          _cut(
+            'cut-a',
+            name: 'Cut A',
+            layers: [_animationLayer('anim-a'), _storyboardLayer('sb-a')],
+          ),
+          _cut(
+            'cut-b',
+            name: 'Cut B',
+            layers: [_animationLayer('anim-b'), _storyboardLayer(conte.value)],
+          ),
+        ]),
+        activeCutId: const CutId('cut-b'),
+        onCutSelected: (_) {},
+        stripSelect: StoryboardStripSelectCallbacks(
+          selection: stripSelection,
+          onDrag:
+              ({
+                required LayerId layerId,
+                required int anchorIndex,
+                required int headIndex,
+                LayerId? headLayerId,
+              }) {},
+          onClear: () {},
+          move: StoryboardRangeMoveCallbacks(
+            onBegin: (layerId, frame) {
+              grabs.add((layerId, frame));
+              return true;
+            },
+            onUpdate: (_, _) {},
+            onEnd: () {},
+            onCancel: () {},
+          ),
+        ),
+      );
+
+      final blockB = cutBlockScreenRect(tester, 'cut-b');
+      final conteRow = conteRowRect(tester, 'track-a');
+      final gesture = await tester.startGesture(
+        Offset(blockB.left + 8 * 5 + 4, conteRow.center.dy),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+      await gesture.moveBy(const Offset(8 * 4.0, 0));
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      expect(
+        grabs,
+        [(conte, 5)],
+        reason: 'the sixth frame of cut B — the track\'s thirtieth',
+      );
     });
 
     testWidgets('the range selection draws the timeline\'s ONE band across '

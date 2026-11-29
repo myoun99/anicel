@@ -254,7 +254,11 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
       onMoveBegin: (_, frame) {
         final strip = _stripAt(frame);
         return strip != null &&
-            (stripSelect.move?.onBegin(strip.layer.id) ?? false);
+            (stripSelect.move?.onBegin(
+                  strip.layer.id,
+                  conteRowOwnFrameAt(strip.entry, frame),
+                ) ??
+                false);
       },
       // 🗣️H75 (유저 2026-11-24): 「콘티레이어도 동일하게 싱크어태치랑 블록
       // 그림교체라던가 가능하게. 제발 이런거 별개규칙 만들지않고 통일」 — the

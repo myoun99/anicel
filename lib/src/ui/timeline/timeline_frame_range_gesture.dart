@@ -95,7 +95,9 @@ class TimelineRangeMoveCallbacks {
   /// hop a step asks for is "this row lands on the row under the
   /// pointer" — measuring it from the selection's anchor instead made the
   /// hop wrong whenever the two differed (select upward, grab the block).
-  final bool Function(LayerId grabLayerId) onBegin;
+  /// [grabFrame] is the frame it went down on, on the selection's axis:
+  /// where a trade of pictures counts the hand from (H111).
+  final bool Function(LayerId grabLayerId, int grabFrame) onBegin;
   final void Function({required int frameDelta, LayerId? targetLayerId})
   onUpdate;
   final VoidCallback onEnd;
@@ -158,14 +160,15 @@ class TimelineRangeMoveRowResolver {
   }
 
   /// Begins the move of the layer [row] belongs to — a lane row answers
-  /// with its layer ([TimelineRowAddress.owningLayerId]).
-  bool begin(TimelineRowAddress row) {
+  /// with its layer ([TimelineRowAddress.owningLayerId]) — grabbed at
+  /// [frame].
+  bool begin(TimelineRowAddress row, int frame) {
     final callbacks = session;
     final layerId = row.owningLayerId;
     if (callbacks == null || layerId == null) {
       return false;
     }
-    final accepted = callbacks.onBegin(layerId);
+    final accepted = callbacks.onBegin(layerId, frame);
     _source = accepted ? row : null;
     return accepted;
   }

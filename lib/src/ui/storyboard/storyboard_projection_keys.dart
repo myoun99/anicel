@@ -218,7 +218,8 @@ mixin _StoryboardProjectionKeys on Widget {
     onTapClear: (_) => sweeps.clear(),
     onMoveBegin: (_, frame) {
       final at = _layerAt(frame, upper: upper);
-      return at != null && sweeps.beginMove(at.layer);
+      return at != null &&
+          sweeps.beginMove(at.layer, at.reach.ownFrameAt(frame));
     },
     // A cut holds one layer a row shows, and a lane's keys move along it:
     // there is nowhere sideways to land.
@@ -569,7 +570,7 @@ class _StoryboardProjectionLaneRow extends StatelessWidget
     select: (layer, anchor, head, headCrossOffset) =>
         lanes.onSelectUpdate(layer, laneId, anchor, head, headCrossOffset),
     clear: lanes.onTapClear,
-    beginMove: (_) => lanes.onMoveBegin(),
+    beginMove: (_, _) => lanes.onMoveBegin(),
     moveBy: lanes.onMoveUpdate,
     endMove: lanes.onMoveEnd,
     cancelMove: lanes.onMoveCancel,
@@ -587,7 +588,7 @@ typedef _ProjectionSweeps = ({
   void Function(LayerId layer, int anchor, int head, double headCrossOffset)
   select,
   VoidCallback clear,
-  bool Function(LayerId layer) beginMove,
+  bool Function(LayerId layer, int ownFrame) beginMove,
   ValueChanged<int> moveBy,
   VoidCallback endMove,
   VoidCallback cancelMove,

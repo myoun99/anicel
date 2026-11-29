@@ -89,7 +89,7 @@ void main() {
                 onClear: () {},
                 move: TimelineRangeMoveCallbacks(
                   holds: (_) => false,
-                  onBegin: (grabbed) {
+                  onBegin: (grabbed, _) {
                     begins.add(grabbed);
                     return true;
                   },

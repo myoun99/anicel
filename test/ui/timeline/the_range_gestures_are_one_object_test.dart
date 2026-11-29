@@ -40,6 +40,7 @@ void main() {
 
   TimelineFrameRangeHooks rangeHooks({
     ValueListenable<TimelineFrameRangeSelection?>? selection,
+    bool Function(LayerId grabLayerId, int grabFrame)? onBegin,
   }) => TimelineFrameRangeHooks(
     selection: selection ?? ValueNotifier<TimelineFrameRangeSelection?>(null),
     onSelectUpdate:
@@ -47,7 +48,7 @@ void main() {
     onClear: () {},
     move: TimelineRangeMoveCallbacks(
       holds: (_) => false,
-      onBegin: (_) => true,
+      onBegin: onBegin ?? (_, _) => true,
       onUpdate: ({required frameDelta, targetLayerId}) {},
       onEnd: () {},
       onCancel: () {},
@@ -119,7 +120,13 @@ void main() {
   test('range hooks wired: the cells callbacks come from the shared '
       'builder and the resolver carries the session', () {
     final resolver = TimelineRangeMoveRowResolver();
-    final range = rangeHooks();
+    final begun = <(LayerId, int)>[];
+    final range = rangeHooks(
+      onBegin: (row, frame) {
+        begun.add((row, frame));
+        return true;
+      },
+    );
     final gestures = TimelineGridRangeGestures(
       hooks: () => hooks(rangeHooks: range, laneRange: laneHooks()),
       metrics: () => TimelineGridMetrics.defaults,
@@ -131,9 +138,12 @@ void main() {
     expect(callbacks, isNotNull);
     expect(resolver.session, same(range.move));
     expect(
-      callbacks!.onMoveBegin(const LayerRowAddress(LayerId('a')), 0),
+      callbacks!.onMoveBegin(const LayerRowAddress(LayerId('a')), 7),
       isTrue,
     );
+    // 🗣️H111 (유저 2026-11-30): the frame the press stood on goes with its
+    // row — a trade of pictures asks the block under the hand.
+    expect(begun, [(const LayerId('a'), 7)]);
     expect(gestures.laneRangeFor(rows(), band: null), isNotNull);
   });
 

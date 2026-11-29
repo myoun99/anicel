@@ -1201,8 +1201,7 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                       // machine, entered on the track axis (its sources commit
                       // to the global layer either way).
                       move: StoryboardRangeMoveCallbacks(
-                        onBegin: (layerId) =>
-                            _session.rangeMove.beginTrackRangeMoveDrag(layerId),
+                        onBegin: _session.rangeMove.beginTrackRangeMoveDrag,
                         onUpdate: (frameDelta, targetLayerId) =>
                             _session.rangeMove.updateFrameRangeMoveDrag(
                               frameDelta: frameDelta,
