@@ -154,11 +154,20 @@ void main() {
 
     expect(session.dragPreview.value, isNotNull, reason: 'the line\'s drag');
     expect(tester.getTopLeft(line).dx, greaterThan(lineBefore));
-    expect(
-      [for (final position in scrollers) position.pixels],
-      before,
-      reason: 'neither of the sheet\'s axes moved',
-    );
+    // ↩️「neither of the sheet's axes moved」, till the line's own drag
+    // followed the edge (H104, 유저 2026-11-30: 「엔드라인 드래그로 옮길때
+    // 타임라인이 스크롤 안따라감?」): a finger that reaches the view's edge
+    // pans the frames ON, the way it pulls — and a scroller that took the
+    // finger would carry them BACK with it.
+    for (final (index, position) in scrollers.indexed) {
+      expect(
+        position.pixels,
+        position.axis == Axis.horizontal
+            ? greaterThanOrEqualTo(before[index])
+            : before[index],
+        reason: 'no scroller of the sheet took the finger',
+      );
+    }
 
     await finger.up();
     await tester.pumpAndSettle();

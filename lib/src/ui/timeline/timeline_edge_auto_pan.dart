@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+import '../layout/device_grid_scroll_controller.dart' show ScrollFollower;
 import '../panels/panel_collapsed_scope.dart';
 import 'axis_turn.dart' show extentAlong, partAlong;
 import 'timeline_grid_tile_store.dart';
@@ -433,11 +434,95 @@ void edgeAutoPanOvershoot(ScrollController controller, double delta) {
   if (delta == 0 || !controller.hasClients) {
     return;
   }
-  final position = controller.position;
+  _overshotBy(controller.position, delta);
+}
+
+/// The one tail ([edgeAutoPanOvershoot]): [position] panned by [delta],
+/// floored at its start and held by no end — and how far it went.
+double _overshotBy(ScrollPosition position, double delta) {
   final target = math.max(0.0, position.pixels + delta);
-  if (target != position.pixels) {
-    controller.jumpTo(target);
+  final moved = target - position.pixels;
+  if (moved != 0) {
+    position.jumpTo(target);
   }
+  return moved;
+}
+
+/// The edge pan of a drag of something that stands ON THE FRAMES WHEREVER
+/// THEY ARE SHOWN — in the scrollable they scroll in, or on a ruler that
+/// follows it from outside ([ScrollFollower]) — the grip an end line and a
+/// ruler's marker are dragged by (`WholeFramesGrip`): reaching into the
+/// edge band of the frames' view pans them, and what they went is returned
+/// to be folded into the drag's travel, as [edgeAutoPanApply]'s is.
+///
+/// 🗣️H104 (유저 2026-11-30): 「엔드라인 드래그로 옮길때 타임라인이 스크롤
+/// 안따라감?」 — the grip counted the hand's travel and panned nothing.
+///
+/// 🚨PAST THE LAST BUILT CELL, as a ruler's scrub goes ([edgeAutoPanOvershoot])
+/// and not held to the built end as a block's grip is ([edgeAutoPanApply]):
+/// a frame axis is endless (UI-R12 #16) — its cells are built because they
+/// are shown — and an end line is pulled to where no frame is built yet.
+/// 🔬The conte panel, its end line 60px short of the view's edge (11-30, a
+/// test): 6px of built frames past the view, so held to them the pull
+/// scrolled 6px and stopped.
+///
+/// 🚨NOT THE NEAREST SCROLLABLE ABOVE A RULER: a ruler stands in no
+/// scrollable of its frames' axis, and the nearest above it is whatever its
+/// panel stands in — a dock's list of panels, a panel's own body. What the
+/// hand is over there scrolls with the one the ruler follows.
+/// ⚠️[edgeAutoPanApply] itself still takes the nearest: a dock's edge counts
+/// on finding none (`DockEdgeSplitter`), and none of its other drags stands
+/// on a follower.
+double edgeAutoPanApplyToFrames({
+  required BuildContext context,
+  required Offset globalPosition,
+  required Axis axis,
+}) {
+  final frames = _framesScrolledUnder(context, axis);
+  final viewport = frames?.viewport;
+  if (frames == null || viewport is! RenderBox || !viewport.hasSize) {
+    return 0;
+  }
+  return _overshotBy(
+    frames.position,
+    edgeAutoPanDelta(
+      partAlong(axis, viewport.globalToLocal(globalPosition)),
+      extentAlong(axis, viewport.size),
+    ),
+  );
+}
+
+/// The scroll the frames under [context] move by along [axis], and the box
+/// of its view ([edgeAutoPanApplyToFrames]): what a [ScrollFollower] above
+/// [context] follows, or the nearest scrollable above where none stands
+/// nearer — null where there is neither.
+({ScrollPosition position, RenderObject? viewport})? _framesScrolledUnder(
+  BuildContext context,
+  Axis axis,
+) {
+  final nearest = Scrollable.maybeOf(context, axis: axis);
+  final follower = ScrollFollower.above(context, axis);
+  // A scrollable inside the follower is nearer the hand than what the
+  // follower follows.
+  if (follower == null ||
+      (nearest != null &&
+          !identical(Scrollable.maybeOf(follower.at, axis: axis), nearest))) {
+    return nearest == null
+        ? null
+        : (
+            position: nearest.position,
+            viewport: nearest.context.findRenderObject(),
+          );
+  }
+  final followed = follower.controller;
+  if (followed.positions.length != 1) {
+    return null;
+  }
+  final position = followed.position;
+  return (
+    position: position,
+    viewport: position.context.notificationContext?.findRenderObject(),
+  );
 }
 
 /// One axis of a grid's reveal: the scrollable that runs it, how long one

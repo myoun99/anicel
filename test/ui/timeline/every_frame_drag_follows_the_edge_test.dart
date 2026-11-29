@@ -30,6 +30,11 @@ void main() {
     'lib/src/ui/timeline/layer_row_drag.dart': 'the rail row drag (D42)',
     'lib/src/ui/timeline/timeline_frame_range_gesture.dart':
         'the range select/move gesture (D42)',
+    // H104 (유저 2026-11-30): 「엔드라인 드래그로 옮길때 타임라인이 스크롤
+    // 안따라감?」 — the behaviour is pinned by real pulls
+    // (`a_whole_frames_grip_follows_the_edge_test`); here it joins the list.
+    'lib/src/ui/timeline/timeline_cut_end_handle.dart':
+        'the end lines and a marker of a ruler — H104',
   };
 
   for (final entry in dragFiles.entries) {
