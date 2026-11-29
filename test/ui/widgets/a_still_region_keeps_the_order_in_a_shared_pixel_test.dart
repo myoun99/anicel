@@ -189,11 +189,13 @@ void main() {
     const ratio = 0.9;
     tester.view.devicePixelRatio = ratio;
     addTearDown(tester.view.resetDevicePixelRatio);
-    // A picture most of the region wide, edge to edge inside a pixel with
-    // a narrow one that stands over the tick.
+    // A narrow picture wholly inside the tick's box, so it stays over the
+    // tick whole — and after it one from the region's left edge, half of
+    // it outside the tick's box, edge to edge with the narrow one inside a
+    // pixel (137 × 0.9 is 123.3).
     await tester.pumpWidget(
       aRegion([
-        aTick(from: 150),
+        aTick(from: 100),
         aPicture(red, from: 137, to: 160),
         aPicture(yellow, from: 0, to: 137),
       ]),
@@ -207,8 +209,10 @@ void main() {
       still.rasterBytes,
       lessThan(box * 1.4),
       reason:
-          'the ground and the wide picture once, and the narrow one over the '
-          'tick — whole over the tick, the wide one is in the image twice '
+          'under the tick the ground and the wide picture up to the tick\'s '
+          'box, over it the rest of that one and the narrow one — kept whole '
+          'with the narrow one, the wide one is over the tick from the '
+          'region\'s edge '
           '(${(still.rasterBytes / box).toStringAsFixed(2)} of the region)',
     );
   });
