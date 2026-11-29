@@ -225,7 +225,7 @@ class _CanvasPanelSelection {
         // 「불가능하면 그냥 무시」 — nothing of this cel under the outline.
         continue;
       }
-      final (:lift, :holed, float: _) = cut;
+      final _Cut(:lift, :holed) = cut;
       // The cel this canvas edits floats in the live row's slot; a cel it
       // does not edit, in a slot of its own the composite draws in its row.
       final ownSlot = under.live ? null : SelectionFloatOverlay(null);
@@ -319,7 +319,7 @@ class _CanvasPanelSelection {
         : coordinator.deriveSurfaceWith([lift.eraseDab], key: under.key);
     return lift == null || holed == null
         ? null
-        : (lift: lift, holed: holed, float: null);
+        : _Cut(lift: lift, holed: holed, float: null);
   }
 
   /// [under]'s cut where its lift took every inked tile of [surface] whole
@@ -342,7 +342,7 @@ class _CanvasPanelSelection {
       return null;
     }
     final taken = whole.taken;
-    return (
+    return _Cut(
       lift: lift,
       holed: surface.copyWith(
         tiles: {
@@ -552,7 +552,7 @@ class _CanvasPanelSelection {
               );
         cut = lift == null || holed == null
             ? null
-            : (lift: lift, holed: holed, float: null);
+            : _Cut(lift: lift, holed: holed, float: null);
       } on GpuRefused {
         return run == _ahead.run;
       }
@@ -683,11 +683,22 @@ typedef _Underfoot = ({
 /// with its hole ([_CanvasPanelSelection._cut]), and the float's surface
 /// where the cut laid it already ([_CanvasPanelSelection._cutOfWholeTiles])
 /// — null: laid as it floats.
-typedef _Cut = ({
-  SelectionLiftDabs lift,
-  BitmapSurface holed,
-  BitmapSurface? float,
-});
+/// A cel cut through an outline: the lift's dabs, the picture with its
+/// hole, and the float of tiles taken whole.
+///
+/// 🚨AN OBJECT, BECAUSE THE FLOAT LAID AHEAD IS THE VERY CUT'S, ASKED BY
+/// IDENTITY ([_CanvasPanelSelection._floatAtThePress]). ↩️It was a record,
+/// and a record has no identity to ask: compiled ahead of time `identical`
+/// said no to the very cut, so the float laid while the box rested was
+/// never the one the press lifted, and it was laid again at the press
+/// (H108's measure found the shape, 2026-11-30; the JIT the tests run in
+/// said yes).
+final class _Cut {
+  _Cut({required this.lift, required this.holed, required this.float});
+  final SelectionLiftDabs lift;
+  final BitmapSurface holed;
+  final BitmapSurface? float;
+}
 
 /// A cel cut ahead of the press ([_CanvasPanelSelection.boxAtRest]):
 /// through [region], where its row stood ([placement]), with [options], on

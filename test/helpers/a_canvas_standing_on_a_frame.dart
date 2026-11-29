@@ -455,7 +455,7 @@ Map<TileCoord, BitmapTile> tilesOfColorOver(
 /// The premultiplied RGBA [frame] lays over [world], a canvas pixel [zoom]
 /// to a side, on the engine ([opensTheEnginesScreens]).
 Uint8List pixelsOfFrame(StackedFrame frame, ui.Rect world, {double zoom = 1}) {
-  final (:composite, :letters) = appEngineFrameToolsOpen!;
+  final EngineFrameTools(:composite, :letters) = appEngineFrameToolsOpen!;
   final screen = EngineStackScreen(composite, letters);
   try {
     unawaited(screen.compose(frame));

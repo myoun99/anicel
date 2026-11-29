@@ -1214,10 +1214,13 @@ abstract final class _StrataPacking {
       );
     }
     final widest = whole.reduce((a, b) => b.from.width > a.from.width ? b : a);
+    // 🚨BY ITS STRATUM, ONE A PART: a part is a record, and a record has no
+    // identity to ask — compiled ahead of time `identical` told the widest
+    // apart from itself (H108's measure found the shape, 2026-11-30).
     final widths = <double>{widest.from.width};
     var beside = widest.from.width;
     for (final part in whole) {
-      if (!identical(part, widest)) {
+      if (part.stratum != widest.stratum) {
         beside += part.from.width;
         widths.add(beside);
       }
@@ -1245,7 +1248,7 @@ abstract final class _StrataPacking {
     double room,
   ) => [
     for (final part in parts)
-      if (identical(part, widest) ||
+      if (part.stratum == widest.stratum ||
           part.from.width <= room ||
           (part.from.width / 2).ceilToDouble() > room)
         part

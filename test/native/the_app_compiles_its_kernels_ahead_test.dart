@@ -149,7 +149,7 @@ void main() {
   Future<int> builtHereShowing(
     List<CompositeNode<CanvasStackRow>> nodes,
   ) async {
-    final (:composite, :letters) = appEngineFrameToolsOpen!;
+    final EngineFrameTools(:composite, :letters) = appEngineFrameToolsOpen!;
     final screen = EngineStackScreen(composite, letters);
     addTearDown(screen.free);
     final target = ScreenTexture.surfaceOf(appGpuEngine, view.$1, view.$2);

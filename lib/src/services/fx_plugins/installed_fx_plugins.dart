@@ -266,9 +266,13 @@ class InstalledFxPlugins extends ChangeNotifier {
       return const FxPluginDeclined();
     }
     final kept = await _service.keep(bundle);
+    // 🚨BY ITS ID, NOT BY IDENTITY: an [InstalledFxPlugin] is a record, and a
+    // record has no identity to ask — compiled ahead of time, `identical`
+    // said no to the very one, so the old plugin stayed listed with its
+    // files gone (H108's measure found the shape, 2026-11-30).
     _plugins = List.unmodifiable([
       for (final plugin in _plugins)
-        if (identical(plugin, previous)) kept else plugin,
+        if (plugin.description.id == description.id) kept else plugin,
       if (previous == null) kept,
     ]);
     if (previous != null) {
@@ -311,7 +315,8 @@ class InstalledFxPlugins extends ChangeNotifier {
     }
     _plugins = List.unmodifiable([
       for (final plugin in _plugins)
-        if (!identical(plugin, gone)) plugin,
+        // By its id, as [install] replaces one.
+        if (plugin.description.id != id) plugin,
     ]);
     _letGo(id);
     notifyListeners();

@@ -478,9 +478,13 @@ const Set<String> _imageExtensions = {'png', 'jpg', 'jpeg', 'webp', 'bmp'};
   final latest = sorted.last;
   return (
     latest: latest,
+    // 🚨BY PLACE, NOT BY IDENTITY: the latest is the last, and a revision
+    // may be a record, which has no identity to ask — compiled ahead of
+    // time `identical` told the latest apart from itself, and it was listed
+    // among its own older files (H108's measure found the shape,
+    // 2026-11-30).
     olderFiles: [
-      for (final older in sorted)
-        if (!identical(older, latest)) fileOf(older),
+      for (final older in sorted.take(sorted.length - 1)) fileOf(older),
     ],
   );
 }

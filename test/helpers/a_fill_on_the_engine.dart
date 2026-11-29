@@ -85,7 +85,7 @@ FillPictureOver fillPictureOfRows(
 
   final cels = {for (final (at, row) in rows.indexed) keyOf(at): row.cel};
   return (box) {
-    final (:composite, :letters) = appEngineFrameToolsOpen!;
+    final EngineFrameTools(:composite, :letters) = appEngineFrameToolsOpen!;
     return fillPictureOf(
       stackedFrameOf(
         [

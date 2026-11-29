@@ -784,7 +784,7 @@ class EngineFramePictureStore<K extends Object> {
   }
 
   EngineFramePicture _aPicture() {
-    final (:composite, :letters) = toolsOpen!;
+    final EngineFrameTools(:composite, :letters) = toolsOpen!;
     return EngineFramePicture._(EngineStackScreen(composite, letters));
   }
 

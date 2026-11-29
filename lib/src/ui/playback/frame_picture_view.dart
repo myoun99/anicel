@@ -1367,7 +1367,7 @@ class _FramePictureViewState extends State<FramePictureView>
   /// [frame] composed on this view's own screen, where it or its live rows
   /// moved since it last was.
   EngineStackScreen _screenStoodOn(StackedFrame frame) {
-    final (:composite, :letters) = _store.toolsOpen!;
+    final EngineFrameTools(:composite, :letters) = _store.toolsOpen!;
     final screen = _standingOn ??= EngineStackScreen(composite, letters);
     if (!identical(_composedOn, frame) || _standingMoved) {
       PictureWrites.wrote(PictureWrite.whole);
