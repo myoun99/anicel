@@ -840,9 +840,10 @@ class RangeSelections {
   /// 상태는 존재함 … 삭제가능하도록」). ↩️Both verbs read the one collector,
   /// so the retime law was answering the delete's question too.
   ///
-  /// The row a delete passes over is the one holding no blocks of its own —
-  /// the row the same press refuses with no band
-  /// ([CellVerbs.canDeleteCellAtCurrentFrame]): a band or none, one answer.
+  /// The row passed over here is the one holding no blocks of its own, a
+  /// SYNCED attach row: its blocks are its base's, and what a delete takes
+  /// from it — band or none, one answer — is their pictures
+  /// ([FrameClipboard.picturesADeleteEmptiesUnderTheBand], H101-Q1).
   Map<LayerId, List<int>>? selectionBlocksToDeleteByLayer() =>
       _cutLocalBlockStartsByLayer(passesOver: _holdsNoBlocksOfItsOwn) ??
       trackSelectionBlockStartsByLayer();

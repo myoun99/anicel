@@ -125,7 +125,9 @@ void main() {
       count: 1,
       why:
           'a block the copy found blank hangs in a synced row\'s cel as a '
-          'picture with nothing on it — no text to lose (F-545)',
+          'picture with nothing on it, and a cut or a delete there leaves '
+          'one — the picture is taken whole, no text to keep '
+          '(F-545 · H101)',
     ),
     'lib/src/ui/timeline/merge_layer_rows.dart': (
       count: 1,
