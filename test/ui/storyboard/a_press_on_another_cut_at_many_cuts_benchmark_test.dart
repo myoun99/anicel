@@ -17,6 +17,7 @@ import '../../helpers/opened_session.dart';
 import '../../helpers/semantics_as_the_app_runs.dart';
 import '../../helpers/storyboard_host.dart';
 import '../../helpers/wait_window.dart';
+import '../storyboard_cut_block_probe.dart';
 
 /// What a press on ANOTHER cut in the conte's cut row costs, at growing cut
 /// counts — a-shift-click-over-cuts-hangs-the-app-at-1500-cuts (F-534,
@@ -36,7 +37,9 @@ import '../../helpers/wait_window.dart';
 /// itself (0.97 · 2.6 · 18.1 s) — the head's mirror walk asking each family
 /// member's place anew, and each member written by a project rebuild of its
 /// own. After both were fixed: 0.1–0.3 s at every count, the twirl
-/// 0.96 · 0.36 · 0.75 s (the first file carries the warm-up).
+/// 0.96 · 0.36 · 0.75 s (the first file carries the warm-up). The drag over
+/// three cuts with the lanes shut is flat too: down 0.25–0.36 s (the stand
+/// on the cut pressed), each move 0.15 s at most, let go 12 ms at most.
 ///
 /// Run it alone, on files made for it:
 ///   `flutter test` this file
@@ -87,6 +90,58 @@ void main() {
     }
   }
 
+  /// The cut row's own hand for several cuts — it reads no Shift: pressed
+  /// on the first cut's band, dragged to the third's in eight moves, let
+  /// go. F-534's third Surface run (11-30 17:48, the lanes folded): the cut
+  /// row changed once, 1.27 s after the hand let go.
+  Future<void> dragOverThree(
+    WidgetTester tester,
+    EditorSessionManager session,
+    String where,
+  ) async {
+    final layout = storyboardActiveTrackLayout(session);
+    final from = cutBlockBandCenter(tester, layout[0].cutId.value);
+    // Just inside the third cut, not at its middle: a middle near the
+    // view's end stands in its edge band, and the strip pans under the hand
+    // (`edgeAutoPanDelta`) — the drag then reaches a fourth cut.
+    final to = Offset(
+      cutBlockScreenRect(tester, layout[2].cutId.value).left + 8,
+      from.dy,
+    );
+    final down = Stopwatch()..start();
+    final gesture = await tester.startGesture(from);
+    await tester.pump();
+    down.stop();
+    final moves = <String>[];
+    for (var step = 1; step <= 8; step += 1) {
+      final move = Stopwatch()..start();
+      await gesture.moveTo(Offset.lerp(from, to, step / 8)!);
+      await tester.pump();
+      move.stop();
+      moves.add(ms(move));
+    }
+    final up = Stopwatch()..start();
+    await gesture.up();
+    await tester.pump();
+    up.stop();
+    final settle = Stopwatch()..start();
+    final frames = await tester.pumpAndSettle();
+    settle.stop();
+    final picked = [
+      for (final cut in session.storyboardRows.storyboardSelectedCutIds)
+        layout.indexWhere((entry) => entry.cutId == cut),
+    ];
+    // ignore: avoid_print
+    print(
+      '$where cuts=${layout.length} drag over three cuts: down ${ms(down)} '
+      'ms · moves ${moves.join(' · ')} ms · let go ${ms(up)} ms · settle '
+      '${ms(settle)} ms ($frames frames) · picked the cuts at $picked '
+      'of the track (-1: another track)',
+    );
+    session.clearStoryboardCutSelection();
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('a press on another cut in the app vs the cut count', (
     tester,
   ) async {
@@ -126,6 +181,7 @@ void main() {
       );
       final session = projects.active;
       await pressInTurn(tester, session, 'app');
+      await dragOverThree(tester, session, 'app');
       // F-534's Surface run pressed the conte row's レーンを展開 before the
       // Shift+click, and the app stopped answering there too.
       final conte = conteHeadFamilyAt(
