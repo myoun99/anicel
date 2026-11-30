@@ -1210,13 +1210,13 @@ class _FramePictureViewState extends State<FramePictureView>
   _stepOfItsFrame;
 
   /// Writes the step this paint found for its frame, which it draws
-  /// ([_stepOfItsFrame]).
+  /// ([_stepOfItsFrame]) — found anew by each paint ([_catchUp]), so
+  /// written by the one that found it or by none.
   void _writeTheStepOfItsFrame() {
     final step = _stepOfItsFrame;
     if (step == null) {
       return;
     }
-    _stepOfItsFrame = null;
     _held = step.now;
     _writeIn(step.key, step.live, step.dirty);
   }

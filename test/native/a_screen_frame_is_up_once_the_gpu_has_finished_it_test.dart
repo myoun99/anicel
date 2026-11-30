@@ -1262,5 +1262,50 @@ void main() {
       gates.last.complete();
       await tester.pump();
     });
+
+    testWidgets('a float moved and moved back while a frame is on the GPU '
+        'lays nothing: the paint that draws the next frame finds what '
+        'moved since the picture was written, not what a paint before it '
+        'found', (tester) async {
+      final (:gates, :hold) = aGpuHeld();
+      final float = SelectionFloatOverlay(null);
+      addTearDown(float.dispose);
+      await standOver(tester, float);
+      final counted = MeasurementMode.debugWindow.value;
+      addTearDown(() => MeasurementMode.debugWindow.value = counted);
+      MeasurementMode.debugWindow.value = true;
+      int written() {
+        final (:inPlace, :copied, :whole) = PictureWrites.counted;
+        return inPlace + copied + whole;
+      }
+
+      float.value = redAt(0);
+      await tester.pump();
+      hold();
+      // A step the frame drawn for it holds, on the GPU.
+      final there = redAt(1);
+      float.value = there;
+      await tester.pump();
+      expect(gates, hasLength(1), reason: '⛔premise: a frame is on the GPU');
+      final before = written();
+
+      float.value = redAt(2);
+      await tester.pump();
+      float.value = there;
+      await tester.pump();
+      gates.last.complete();
+      await tester.pump();
+      await tester.pump();
+
+      expect(written() - before, 0, reason: 'a step no longer there was laid');
+      for (final gate in gates) {
+        if (!gate.isCompleted) {
+          gate.complete();
+        }
+      }
+      await tester.pump();
+      final last = await shotOf(tester, screen);
+      expect(redOn(last, 1) && !redOn(last, 2), isTrue);
+    });
   });
 }
