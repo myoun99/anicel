@@ -376,7 +376,7 @@ class CanvasSelectionLayer extends StatefulWidget {
   final ValueChanged<bool>? onDragActiveChanged;
 
   /// Raised while a drag that reads a finger as its MODIFIER is in progress
-  /// — a transform handle's, a shape being drawn — which is where touch
+  /// — a transform handle's, a move's, a marquee's — which is where touch
   /// must also stand down: see the touch branch of [_handlePointerDown] for
   /// why an extra finger there neither cancels nor navigates.
   /// ↩️It was `onTransformDragActiveChanged` while the transform handle was
@@ -1098,18 +1098,24 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
 
   /// Whether the drag in hand reads a finger laid down beside it as the
   /// MODIFIER, rather than as the navigate signal that cancels it: a
-  /// transform handle's, and a shape being drawn.
+  /// transform handle's, a move's, and a marquee's — a shape drawn, and a
+  /// box or a lasso traced by any tool.
   ///
   /// 🗣️유저 답 I-69-Q5 메모 (2026-10-08): 「태블릿은 지금 다른거 하던거처럼
   /// 수정자. 즉 터치. 기본적으로 데스크톱의 쉬프트나 컨트롤등 수정자키는
   /// 태블릿에선 터치임. 다만 태블릿 이런거 구분두지않고 그냥 터치면
   /// 수정자란뜻」.
   ///
-  /// ⚠️A shape dragged BY a finger takes one only once it is a gesture of
+  /// ↩️A marquee took one under the shape tool alone until 2026-11-30 —
+  /// that answer's scope, not a rule: 유저 (H120, iPad) 「손가락 모디파이어
+  /// 되는데 올가미툴만 안되. 터치하면 사라져」 — a selection's, a cut's or
+  /// a fill's lasso was cancelled by the finger its Shift reads.
+  ///
+  /// ⚠️A marquee dragged BY a finger takes one only once it is a gesture of
   /// its own ([MarqueeDrag.byTouch]): until it has gone the touch commit
   /// slop the second finger is what it always was, the pair becoming a
   /// screen gesture — or every two-finger zoom begun on the canvas with
-  /// this tool in hand would draw a shape instead.
+  /// this tool in hand would trace a marquee instead.
   bool get _dragTakesAModifierTouch {
     final drag = _drag;
     return drag is TransformDrag ||
@@ -1120,22 +1126,21 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
               byTouch: drag.byTouch,
             )) ||
         (drag is MarqueeDrag &&
-            _aShapeTakesAModifierTouch(
+            _aMarqueeTakesAModifierTouch(
               byTouch: drag.byTouch,
               travel: drag.screenTravel,
             ));
   }
 
-  /// [_dragTakesAModifierTouch] for a shape — drawn [byTouch] or not,
+  /// [_dragTakesAModifierTouch] for a marquee — traced [byTouch] or not,
   /// [travel] along on screen: asked of the drag in hand, and at a press,
   /// of the drag it starts.
-  bool _aShapeTakesAModifierTouch({
+  bool _aMarqueeTakesAModifierTouch({
     required bool byTouch,
     required double travel,
   }) =>
-      widget.tool == CanvasSelectionTool.drawShape &&
-      (!byTouch ||
-          travel >= InteractiveBrushEditCanvasView.kTouchStrokeCommitSlop);
+      !byTouch ||
+      travel >= InteractiveBrushEditCanvasView.kTouchStrokeCommitSlop;
 
   /// Whether the shape being drawn keeps its ratio NOW: the tool's switch,
   /// turned the other way round while the modifier is held — Shift, or the
@@ -2827,8 +2832,8 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       // MODIFIER — neither cancel nor navigate. 유저 08-13 asked only that
       // it stop cancelling; 09-22 gave it the meaning. ⚠️The reasoning of
       // both decisions lives on [_aModifierFinger] — read it before moving
-      // this. A shape being drawn takes it the same way (I-69-Q5,
-      // [_dragTakesAModifierTouch]).
+      // this. A move and a marquee take it the same way (I-136, I-69-Q5,
+      // H120 — [_dragTakesAModifierTouch]).
       if (event.kind == PointerDeviceKind.touch && !_dragTakesAModifierTouch) {
         setState(() => _endDrag(cancelled: true, notify: true));
         _syncAnts();
@@ -2908,7 +2913,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
         ModifierKeys.isShiftPressed ||
             _aModifierFingerBeside(
               event.pointer,
-              taken: _aShapeTakesAModifierTouch(byTouch: byTouch, travel: 0),
+              taken: _aMarqueeTakesAModifierTouch(byTouch: byTouch, travel: 0),
             ),
       );
       setState(() {

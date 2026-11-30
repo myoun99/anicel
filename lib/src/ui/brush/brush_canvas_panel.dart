@@ -1235,7 +1235,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   bool _selectionDragActive = false;
 
   /// True while a drag that takes a finger as its MODIFIER is in progress
-  /// — a transform handle's, a shape being drawn. Narrower than
+  /// — a transform handle's, a move's, a marquee's. Narrower than
   /// [_selectionDragActive] on purpose: it is the only state in which
   /// touch is locked out of the viewport as well.
   bool _modifierTouchDragActive = false;
