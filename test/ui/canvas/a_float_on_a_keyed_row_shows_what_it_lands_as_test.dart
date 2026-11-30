@@ -1362,6 +1362,7 @@ void main() {
       await hand.moveTo(first);
       await settle(tester);
       final there = shownLanding(tester);
+      final atFirst = await composite(tester);
 
       final ledger = EngineTileLedger.instance;
       final waited = ledger.debugLandingsWaited;
@@ -1375,14 +1376,31 @@ void main() {
       );
       await settle(tester);
       expect(
+        ledger.debugLandingsWaited - waited,
+        0,
+        reason: 'nor of where it stopped, its texts laid over it',
+      );
+      expect(
         identical(shownLanding(tester), there),
         isFalse,
         reason: 'the landing of where the hand stopped came up by itself',
+      );
+      final carried = await composite(tester);
+      expect(
+        _apart(atFirst, carried),
+        greaterThan(0),
+        reason: '⛔CONTROL: where it stopped shows apart from where it was',
       );
       await hand.up();
       await settle(tester);
       await windowBehind(tester, () async => commands.applyTransform());
       await settle(tester);
+      expect(
+        _apart(carried, await composite(tester)),
+        0,
+        reason: 'the row SHOWS where the hand stopped as it lands there — '
+            'told it came up, not only asked',
+      );
     });
   }
 }
