@@ -80,7 +80,8 @@ void main() {
   }
 
   /// The flag is painted in the markers' band — over [inBand], never over
-  /// [pastBand] — in the line's red.
+  /// [pastBand] (by the pole, in the numbers' half, where a flag the ruler's
+  /// whole breadth would reach) — in the line's red.
   void expectFlownIn(
     WidgetTester tester,
     Finder flag, {
@@ -120,7 +121,7 @@ void main() {
       tester,
       flag,
       inBand: onTheFlag(box, Axis.horizontal),
-      pastBand: Offset(box.left + 3, box.bottom - 2),
+      pastBand: Offset(box.left + 2, box.top + box.height * 0.75),
     );
 
     final stoodOn = session.currentFrameIndex;
@@ -221,7 +222,7 @@ void main() {
       tester,
       flag,
       inBand: onTheFlag(box, Axis.vertical),
-      pastBand: Offset(box.right - 3, box.top + 3),
+      pastBand: Offset(box.left + box.width * 0.75, box.top + 2),
     );
 
     final stoodOn = session.currentFrameIndex;
@@ -258,7 +259,7 @@ void main() {
       tester,
       flag,
       inBand: onTheFlag(box, Axis.horizontal),
-      pastBand: Offset(box.left + 3, box.bottom - 2),
+      pastBand: Offset(box.left + 2, box.top + box.height * 0.75),
     );
 
     final stoodOn = session.playheadCursors.trackFrameNow();
