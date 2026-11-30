@@ -24,6 +24,12 @@ import 'package:anicel/src/models/track_conte_row.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart';
+import 'package:anicel/src/ui/timeline/lane_graph.dart'
+    show LaneGraph, LaneGraphsView;
+import 'package:anicel/src/ui/timeline/property_lane_model.dart'
+    show laneGroupKey;
+import 'package:anicel/src/ui/timeline/transform_lane_policy.dart'
+    show transformGroupHeaderLane;
 
 import '../storyboard_conte_row_probe.dart';
 import '../../helpers/storyboard_host.dart';
@@ -290,6 +296,34 @@ void main() {
         isFalse,
         reason: 'the hand is on the riding row\'s own lane',
       );
+    });
+
+    testWidgets('a sweep down into the room of the riding row\'s open '
+        'graph, past its lanes, still selects that row alone', (tester) async {
+      final (:s, rider: _, conte: _) = await open(tester);
+      s.railView.laneGraphs.value = LaneGraphsView(
+        open: {
+          laneGroupKey(
+            trackConteRowId(_trackId, seat: 1),
+            transformGroupHeaderLane.laneId,
+          ): const LaneGraph(),
+        },
+      );
+      await tester.pumpAndSettle();
+      final rider = conteRowRect(tester, _riderRow);
+      final conte = conteRowRect(tester, _trackId.value);
+
+      await sweep(
+        tester,
+        rider,
+        from: 1,
+        across: 2,
+        down: conte.top - 4 - rider.center.dy,
+      );
+
+      final selection = s.frameRangeSelection.value;
+      expect(selection?.coversLayer(const LayerId('cut-1-over')), isTrue);
+      expect(selection!.coversLayer(const LayerId('cut-1-conte')), isFalse);
     });
 
     testWidgets('…and on past its lanes onto the conte, both rows', (
