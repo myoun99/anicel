@@ -213,6 +213,12 @@ void main() {
       reason: 'the screen made anew has put none up: the picture left up '
           'stands — not the floor under it',
     );
+    expect(
+      ScreenTexture.liveBytes,
+      oneScreen,
+      reason: 'on the texture left up, its own from here: none is opened '
+          'beside it (EngineScreenTexture.took)',
+    );
 
     await upIn(tester, next);
     expect(

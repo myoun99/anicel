@@ -108,6 +108,37 @@ final class EngineScreenTexture {
         texture.height >= height;
   }
 
+  /// 🚨A BOX THAT TAKES ANOTHER'S PLACE TAKES ITS TEXTURE: [left] — one the
+  /// box before this one left showing its frame ([PicturesLeftUp]) — is
+  /// this box's own from here on where it is the very one that would be
+  /// opened now ([_toOpen]). Nothing is opened, and what it shows stands
+  /// till this box's own frame is up on it ([ScreenTexture.present]: the
+  /// last frame put up stands meanwhile). False where it is not — another
+  /// size, one being opened already, the box not asking — and [left] is
+  /// the caller's still.
+  ///
+  /// 🗣️유저 2026-12-01 (card a-conte-scrub-over-a-cut-ol-reset-the-gpu-
+  /// driver-on-the-main-pc): 「이 ol부분 자주 무겁거나 튕기는거같은데」 ·
+  /// 「코드보고도 원인 진단가능하다고 생각하니 그런부분 알아서 해줘」.
+  /// ↩️It stood on what was left and opened a texture of its own beside
+  /// it, the one left freed once its own showed a frame. 🔬A step across
+  /// the middle of an O.L — the cut stood on passing from one of its two
+  /// to the other, the partner's unit keyed by its cut — opened a screen
+  /// the size of the canvas and freed one (브러시/렌더링's probe and 공통's
+  /// whole-app run, no window, 12-01: three surfaces of 4608×3584, 198 MB
+  /// opened and 198 MB let go at each crossing) — as the screens that take
+  /// each other's place at a cut a run crosses and at Play and Stop do
+  /// ([PicturesLeftUp]).
+  bool took(ScreenTexture left) {
+    if (_stopped ||
+        _texture != null ||
+        _toOpen != (left.width, left.height)) {
+      return false;
+    }
+    _texture = left..putUp = _putUp;
+    return true;
+  }
+
   /// [draw] presented on the texture open, [draw] told its size, as drawn
   /// for [drawnFor] — and the layer of the frame up on it, laid at [place]:
   /// the one drawn, once the GPU has finished it — put up as [upTogether]
@@ -317,8 +348,10 @@ final class PicturesLeftUp {
   }
 
   /// The picture left up this frame for a screen of the canvas's picture
-  /// that has none up, now that screen's to free — null where none was, or
-  /// more than one, or it was left on an engine the app has let go.
+  /// that has none up, now that screen's — its own to draw on where it is
+  /// the texture it would open ([EngineScreenTexture.took]), else its to
+  /// stand on and free —: null where none was, or more than one, or it was
+  /// left on an engine the app has let go.
   ScreenTexture? take() {
     if (_left.length != 1 ||
         !identical(_left.single.engine, appGpuEngineOpen.value)) {

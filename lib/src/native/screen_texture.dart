@@ -384,6 +384,16 @@ sealed class ScreenTexture {
   );
   int _asked = 0;
 
+  /// The number the frame asked of this screen last was asked by
+  /// ([present]) — 0 where none was. A box that takes the screen over from
+  /// another (`EngineScreenTexture.took`) tells its own frames by it: the
+  /// ones asked after.
+  int get askedLast => _asked;
+
+  /// The number the frame up was asked by ([askedLast]) — 0 where none is
+  /// up.
+  int get shownAsked => _frames.shown?.asked ?? 0;
+
   /// Since the draw of the frame begun last began, and how long that draw
   /// took ([upMicros]).
   final Stopwatch _sinceItsDraw = Stopwatch();

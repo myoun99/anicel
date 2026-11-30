@@ -1684,6 +1684,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
       _tellTheOverlays();
     },
     letGo: () {
+      _tookOver = null;
       _letGoOfTheStandIn();
       markNeedsPaint();
       _tellTheOverlays();
@@ -1702,6 +1703,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   void _standOn(ScreenTexture outgrown) {
     final standIn = _standIn;
     _standIn = outgrown;
+    _tookOver = null;
     unawaited(standIn?.free());
   }
 
@@ -1723,24 +1725,83 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   /// box grew past ([_standOn]).
   ScreenTexture? _standIn;
 
-  /// Whether this box's own texture shows a frame.
-  bool get _ownUp => _shownThrough.texture?.showsAFrame ?? false;
+  /// The texture this box took over from the box before it
+  /// ([EngineScreenTexture.took]), and the number of the last frame asked
+  /// of it till then ([ScreenTexture.askedLast]): a frame up on it by that
+  /// number or one before is the picture left up, not this box's own
+  /// ([_ownUp]). ⛔By the number, not by what the frame was drawn for: a
+  /// frame the box before it had asked for and the GPU had not finished
+  /// goes up after the taking, and is no more this box's.
+  ({ScreenTexture texture, int through})? _tookOver;
+
+  /// Whether this box's own texture shows a frame of this box's.
+  bool get _ownUp {
+    final texture = _shownThrough.texture;
+    if (texture == null || !texture.showsAFrame) {
+      return false;
+    }
+    final tookOver = _tookOver;
+    return tookOver == null ||
+        !identical(tookOver.texture, texture) ||
+        texture.shownAsked > tookOver.through;
+  }
+
+  /// This box's own texture, where what is up on it is still the picture
+  /// the box before it left ([_tookOver]): stood on as one left up beside
+  /// it is ([_standIn]).
+  ScreenTexture? get _leftOnOwn {
+    final texture = _shownThrough.texture;
+    return texture != null && texture.showsAFrame && !_ownUp ? texture : null;
+  }
 
   /// The texture this box's picture is seen through now: its own once it
   /// has put one up, else the picture it stands in on.
   ScreenTexture? get _seenThrough =>
       _ownUp ? _shownThrough.texture : _standIn ?? _shownThrough.texture;
 
+  /// Whether the overlays are still to be told of a picture taken
+  /// ([_takeWhatIsLeftUp]): told at the paint that shows it, as one taken
+  /// there is.
+  bool _tookUntold = false;
+
+  /// The canvas's picture left up this frame ([PicturesLeftUp]) is this
+  /// box's, where it has neither a texture nor a picture to stand on: its
+  /// own texture where it is the one it would open
+  /// ([EngineScreenTexture.took]) — nothing is opened then —, else what it
+  /// stands on till its own shows a frame ([_standIn]).
+  void _takeWhatIsLeftUp() {
+    if (_shownThrough.texture != null || _standIn != null) {
+      return;
+    }
+    final left = _leftUp?.take();
+    if (left == null) {
+      return;
+    }
+    if (_shownThrough.took(left)) {
+      _tookOver = (texture: left, through: left.askedLast);
+    } else {
+      _standIn = left;
+    }
+    _tookUntold = true;
+    markNeedsPaint();
+  }
+
   /// The picture left up for this box, laid where it was drawn for — while
   /// this box has put none up of its own, its picture made or not yet: a
-  /// cut coming in that makes its own has none at its first paint.
+  /// cut coming in that makes its own has none at its first paint. On the
+  /// texture it took over ([_leftOnOwn]), or on one beside its own.
   Layer? _standingIn(Offset offset) {
-    var standIn = _standIn;
+    var standIn = _standIn ?? _leftOnOwn;
     if (standIn == null) {
+      // One left after this box was sized, its own texture still to come.
       standIn = _standIn = _leftUp?.take();
       if (standIn == null) {
         return null;
       }
+      _tookUntold = true;
+    }
+    if (_tookUntold) {
+      _tookUntold = false;
       _tellTheOverlays();
     }
     return EngineScreenTexture.layerOf(standIn, _placeAt(offset));
@@ -1763,6 +1824,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
     final leftUp = _leftUp;
     final standIn = _standIn;
     _standIn = null;
+    _tookOver = null;
     if (leftUp == null) {
       _shownThrough.stop();
       unawaited(standIn?.free());
@@ -1806,7 +1868,8 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   /// the view as it is where this box shows none.
   @override
   CanvasViewport standingFor(CanvasViewport now) {
-    final shownFor = _drawsAnything || _standIn != null ? _shownFor() : null;
+    final standsIn = _standIn != null || _leftOnOwn != null;
+    final shownFor = _drawsAnything || standsIn ? _shownFor() : null;
     if (shownFor == null) {
       return now;
     }
@@ -1987,6 +2050,9 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
     // (frame-timing-overlay-hides-the-canvas): the grid's slots' law
     // (`_RenderGridScreenSlot.attach`). A box come anew has nothing wanted
     // yet, and asks as it is sized ([performResize]).
+    if (hasSize) {
+      _takeWhatIsLeftUp();
+    }
     unawaited(_shownThrough.open());
   }
 
@@ -2006,9 +2072,12 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   }
 
   /// Asks for a texture as big as what the box holds wants
-  /// ([_ScreenHolds.wanted]).
+  /// ([_ScreenHolds.wanted]) — the one the box before it left up, where it
+  /// is that ([_takeWhatIsLeftUp]): a box come anew is sized in the frame
+  /// the one it takes the place of was taken off, after it.
   void _wantAsHeld() {
     _shownThrough.wanted = _holds.wanted;
+    _takeWhatIsLeftUp();
     unawaited(_shownThrough.open());
   }
 
