@@ -8,7 +8,8 @@ import 'mirrored_field_command.dart';
 /// .openStaffFolds`) onto [cutIds] — each cut's own: a 겸용 sibling keeps
 /// its own, as it is a window's memory of the cut, not the picture's.
 class UpdateCutStaffFoldsCommand
-    extends MirroredFieldCommand<CutId, Set<LayerProcess>> {
+    extends MirroredFieldCommand<CutId, Set<LayerProcess>>
+    with MirroredOneByOne<CutId, Set<LayerProcess>> {
   UpdateCutStaffFoldsCommand({
     required super.repository,
     required this.cutIds,

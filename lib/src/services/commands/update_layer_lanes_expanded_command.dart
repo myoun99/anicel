@@ -1,6 +1,4 @@
-import '../../models/cut_id.dart';
-import '../../models/layer_id.dart';
-import '../project_repository.dart';
+import '../../models/layer.dart';
 import 'link_mirrored_layer_field_command.dart';
 
 /// Twirls a row's property lanes open or shut (`Layer.lanesExpanded`) — on
@@ -29,15 +27,7 @@ class UpdateLayerLanesExpandedCommand
          ofTheCameraHead: true,
        );
 
-  static void _write(
-    ProjectRepository repository, {
-    required CutId cutId,
-    required LayerId layerId,
-    required bool value,
-  }) => repository.updateLayer(
-    layerId: layerId,
-    update: (layer) => layer.lanesExpanded == value
-        ? layer
-        : layer.copyWith(lanesExpanded: value),
-  );
+  static Layer _write(Layer layer, bool value) => layer.lanesExpanded == value
+      ? layer
+      : layer.copyWith(lanesExpanded: value);
 }

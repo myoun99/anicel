@@ -19,7 +19,8 @@ RulerMarkers rulerMarkersOf(Project project, RulerMarkerHolder holder) =>
 /// its own timing; nothing carries a cut's into the timeline's or back
 /// (I-169-Q2: 「움직인다고 동기화되서 같이움직이지도않음」).
 class UpdateRulerMarkersCommand
-    extends MirroredFieldCommand<RulerMarkerHolder, RulerMarkers> {
+    extends MirroredFieldCommand<RulerMarkerHolder, RulerMarkers>
+    with MirroredOneByOne<RulerMarkerHolder, RulerMarkers> {
   UpdateRulerMarkersCommand({
     required super.repository,
     required this.holder,

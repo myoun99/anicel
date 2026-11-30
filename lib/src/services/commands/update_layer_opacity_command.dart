@@ -1,6 +1,4 @@
-import '../../models/cut_id.dart';
-import '../../models/layer_id.dart';
-import '../project_repository.dart';
+import '../../models/layer.dart';
 import 'link_mirrored_layer_field_command.dart';
 
 /// Sets a layer's STATIC opacity — mirrored across its link group, like its
@@ -41,14 +39,6 @@ class UpdateLayerOpacityCommand extends LinkMirroredLayerFieldCommand<double> {
          ofTheCameraHead: true,
        );
 
-  static void _writeOpacity(
-    ProjectRepository repository, {
-    required CutId cutId,
-    required LayerId layerId,
-    required double value,
-  }) => repository.updateLayer(
-    layerId: layerId,
-    update: (layer) =>
-        layer.opacity == value ? layer : layer.copyWith(opacity: value),
-  );
+  static Layer _writeOpacity(Layer layer, double value) =>
+      layer.opacity == value ? layer : layer.copyWith(opacity: value);
 }

@@ -29,7 +29,6 @@ import '../models/layer.dart';
 import '../models/layer_effect.dart';
 import '../models/layer_id.dart';
 import '../models/layer_kind.dart';
-import '../models/layer_mark.dart';
 import '../models/media_asset.dart';
 import '../models/exposure_memo.dart';
 import '../models/timeline_repeat.dart';
@@ -56,7 +55,8 @@ import '../models/track_transitions.dart'
     show drawnFrameCountOf, transitionHandlesByCut;
 import '../models/transition_geometry.dart' show CutTransitionHandles;
 import '../models/track_id.dart';
-import 'project_lookup.dart' show attachedMirrorGroupOf, requireMemoBlockAt;
+import 'project_lookup.dart'
+    show attachedMirrorGroupOf, layerAnywhereOrNull, requireMemoBlockAt;
 import 'project_tree_editor.dart';
 import '../core/inserted_at.dart';
 import '../core/mapped_or_same.dart';
@@ -1000,21 +1000,28 @@ class ProjectRepository {
     _mutate(_layer, layerId, update);
   }
 
+  /// [updateLayer] for every layer [updates] names, as ONE write: one walk
+  /// of the project and one settling ([updateLayersAnywhere]).
+  void updateLayers(Map<LayerId, Layer Function(Layer layer)> updates) {
+    if (updates.isEmpty) {
+      return;
+    }
+    updateProject((project) {
+      final next = updateLayersAnywhere(project, updates);
+      if (next == null) {
+        final missing = updates.keys.where(
+          (id) => layerAnywhereOrNull(project, id) == null,
+        );
+        throw StateError('Layer not found: ${missing.join(', ')}');
+      }
+      return next;
+    });
+  }
+
   // The layer-flag updates below route through the ANYWHERE lookup (cut
   // layers + the tracks' SE rows): layer ids are globally unique, and
   // track-owned SE layers must reach the same commands. The cutId
   // parameter stays for API stability but no longer scopes the search.
-
-  void updateLayerName({
-    required CutId cutId,
-    required LayerId layerId,
-    required String name,
-  }) {
-    updateLayer(
-      layerId: layerId,
-      update: (layer) => layer.copyWith(name: name),
-    );
-  }
 
   void updateLayerTimesheet({
     // Unread — the write is layer-addressed; null from gap-state flips of
@@ -1037,17 +1044,6 @@ class ProjectRepository {
     updateLayer(
       layerId: layerId,
       update: (layer) => layer.copyWith(clipsToBelow: clipsToBelow),
-    );
-  }
-
-  void updateLayerMark({
-    required CutId cutId,
-    required LayerId layerId,
-    required LayerMark mark,
-  }) {
-    updateLayer(
-      layerId: layerId,
-      update: (layer) => layer.copyWith(mark: mark),
     );
   }
 

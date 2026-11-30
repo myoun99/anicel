@@ -1,7 +1,5 @@
-import '../../models/cut_id.dart';
 import '../../models/fx_basis.dart';
-import '../../models/layer_id.dart';
-import '../project_repository.dart';
+import '../../models/layer.dart';
 import 'link_mirrored_layer_field_command.dart';
 
 /// Sets what a layer's TRANSFORM reads its keys by ([Layer.transformBasis],
@@ -26,15 +24,8 @@ class UpdateLayerTransformBasisCommand
          write: _writeBasis,
        );
 
-  static void _writeBasis(
-    ProjectRepository repository, {
-    required CutId cutId,
-    required LayerId layerId,
-    required FxBasis value,
-  }) => repository.updateLayer(
-    layerId: layerId,
-    update: (layer) => layer.transformBasis == value
-        ? layer
-        : layer.copyWith(transformBasis: value),
-  );
+  static Layer _writeBasis(Layer layer, FxBasis value) =>
+      layer.transformBasis == value
+      ? layer
+      : layer.copyWith(transformBasis: value);
 }

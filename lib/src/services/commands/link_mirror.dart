@@ -225,16 +225,51 @@ List<({CutId cutId, LayerId layerId})> headMirrorTargets(
   required CutId cutId,
   required LayerId layerId,
   bool cameraHead = false,
-}) => _closedFrom(
-  project,
-  cutId: cutId,
-  layerId: layerId,
-  next: (at) => [
-    ...linkMirrorTargets(project, cutId: at.cutId, layerId: at.layerId),
-    ...conteHeadTargets(project, at.layerId),
-    if (cameraHead) ...cameraHeadTargets(project, at.layerId),
-  ],
-);
+}) {
+  final conteHeads = _onceAFamily((row) => conteHeadTargets(project, row));
+  final cameraHeads = _onceAFamily(
+    (row) => cameraHeadTargets(project, row),
+  );
+  return _closedFrom(
+    project,
+    cutId: cutId,
+    layerId: layerId,
+    next: (at) => [
+      ...linkMirrorTargets(project, cutId: at.cutId, layerId: at.layerId),
+      ...conteHeads(at.layerId),
+      if (cameraHead) ...cameraHeads(at.layerId),
+    ],
+  );
+}
+
+/// [rowsOf] — [conteHeadTargets] or [cameraHeadTargets] — asked once a
+/// FAMILY by one walk ([_closedFrom]), not once a row: empty for a row
+/// whose answer the walk already holds.
+///
+/// Each answer ([_rowsAtOnePlace]) names the row asked, then every other
+/// cut's row at its place — and each of THOSE answers with every cut's row
+/// at that place: the same rows, whichever of them is asked. So past the
+/// row asked and one row its answer names, the rest add nothing.
+///
+/// 🔬a-shift-click-over-cuts-hangs-the-app-at-1500-cuts (2026-11-30): every
+/// row of a conte family was asked, each answer a walk of every cut — the
+/// cut count squared, on a twirl of the conte row's lanes and on every
+/// build of them (a group's rasterize asks its bake, `takeFxToBake`). A
+/// press on another cut with the lanes down held the app 0.25 s at 20 cuts,
+/// 1.2 s at 100 and 8.8 s at 300 (a test build, S5_BA's copies).
+List<({CutId cutId, LayerId layerId})> Function(LayerId row) _onceAFamily(
+  List<({CutId cutId, LayerId layerId})> Function(LayerId row) rowsOf,
+) {
+  final answered = <LayerId>{};
+  return (row) {
+    if (!answered.add(row)) {
+      return const [];
+    }
+    final rows = rowsOf(row);
+    answered.addAll([for (final other in rows.skip(2)) other.layerId]);
+    return rows;
+  };
+}
 
 /// ([cutId], [layerId]) and every address [next] reaches from it, and from
 /// those, the row itself first and each address once.
@@ -340,17 +375,21 @@ List<({CutId cutId, LayerId layerId})> deleteMirrorTargets(
   Project project, {
   required CutId cutId,
   required LayerId layerId,
-}) => _ridesAConte(project, layerId)
-    ? _closedFrom(
-        project,
-        cutId: cutId,
-        layerId: layerId,
-        next: (at) => [
-          ...selvesInEveryCut(project, cutId: at.cutId, layerId: at.layerId),
-          ...conteHeadTargets(project, at.layerId),
-        ],
-      )
-    : selvesInEveryCut(project, cutId: cutId, layerId: layerId);
+}) {
+  if (!_ridesAConte(project, layerId)) {
+    return selvesInEveryCut(project, cutId: cutId, layerId: layerId);
+  }
+  final conteHeads = _onceAFamily((row) => conteHeadTargets(project, row));
+  return _closedFrom(
+    project,
+    cutId: cutId,
+    layerId: layerId,
+    next: (at) => [
+      ...selvesInEveryCut(project, cutId: at.cutId, layerId: at.layerId),
+      ...conteHeads(at.layerId),
+    ],
+  );
+}
 
 /// Whether [layerId] is a row of its track's conte structure.
 bool _ridesAConte(Project project, LayerId layerId) =>

@@ -13,7 +13,8 @@ import 'mirrored_field_command.dart';
 /// A 겸용 pair shows ONE physical cel in two places, so a property of the
 /// picture — its drawing guides, its colour label — is one answer for both.
 /// [read] is the field's getter on a cut, [write] its repository setter.
-class LinkedCutFieldCommand<T> extends MirroredFieldCommand<CutId, T> {
+class LinkedCutFieldCommand<T> extends MirroredFieldCommand<CutId, T>
+    with MirroredOneByOne<CutId, T> {
   LinkedCutFieldCommand({
     required super.repository,
     required this.cutIds,

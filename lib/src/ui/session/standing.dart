@@ -36,8 +36,7 @@ import '../../services/commands/link_mirror.dart'
     show headMirrorTargets;
 import '../../services/commands/update_layer_attach_folds_command.dart';
 import '../../services/commands/update_layer_collapsed_command.dart';
-import '../../services/project_lookup.dart'
-    show cutIdOfLayer, layerAnywhereOrNull;
+import '../../services/project_lookup.dart' show cutIdOfLayer;
 import 'playback_rig.dart';
 import 'rail_view.dart';
 import 'active_cut_controllers.dart';
@@ -1479,6 +1478,11 @@ class Standing {
   /// went to rides ([attachSide], I-175 — that side alone opens). ↩️The
   /// attach group's was a write of its own on the rail's view until F-360,
   /// and the folders' reached the link group alone.
+  ///
+  /// Every row in ONE write ([ProjectRepository.updateLayers]), as the
+  /// fold's own command writes them: a conte row's fold is its row's in
+  /// every cut of the track (a-shift-click-over-cuts-hangs-the-app-at-1500-
+  /// cuts, 2026-11-30).
   void _openFold(LayerId row, {AttachedPlacement? attachSide}) {
     final repository = _project.repository;
     final project = repository.requireProject();
@@ -1487,26 +1491,16 @@ class Standing {
     if (cutId == null) {
       return;
     }
-    for (final use in headMirrorTargets(project, cutId: cutId, layerId: row)) {
-      if (attachSide == null) {
-        UpdateLayerCollapsedCommand.writeCollapsed(
-          repository,
-          cutId: use.cutId,
-          layerId: use.layerId,
-          value: false,
-        );
-        continue;
-      }
-      final folded =
-          layerAnywhereOrNull(project, use.layerId)?.foldedAttaches ??
-          const <AttachedPlacement>{};
-      UpdateLayerAttachFoldsCommand.writeFoldedAttaches(
-        repository,
-        cutId: use.cutId,
-        layerId: use.layerId,
-        value: folded.difference({attachSide}),
-      );
-    }
+    final uses = headMirrorTargets(project, cutId: cutId, layerId: row);
+    repository.updateLayers({
+      for (final use in uses)
+        use.layerId: (layer) => attachSide == null
+            ? UpdateLayerCollapsedCommand.writeCollapsed(layer, false)
+            : UpdateLayerAttachFoldsCommand.writeFoldedAttaches(
+                layer,
+                layer.foldedAttaches.difference({attachSide}),
+              ),
+    });
     _railView.readFolds(repository.currentProject);
   }
 

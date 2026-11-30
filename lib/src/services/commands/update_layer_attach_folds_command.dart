@@ -1,8 +1,6 @@
 import '../../core/collection_equality.dart' show setEquals;
 import '../../models/attached_placement.dart';
-import '../../models/cut_id.dart';
-import '../../models/layer_id.dart';
-import '../project_repository.dart';
+import '../../models/layer.dart';
 import 'link_mirrored_layer_field_command.dart';
 
 /// Folds or opens the SIDES of a base's attach group (`Layer.foldedAttaches`,
@@ -25,15 +23,10 @@ class UpdateLayerAttachFoldsCommand
 
   /// [value] on ONE row: the setter the mirror walks — and the reveal's,
   /// which opens a side outside history (`Standing`'s attach walk).
-  static void writeFoldedAttaches(
-    ProjectRepository repository, {
-    required CutId cutId,
-    required LayerId layerId,
-    required Set<AttachedPlacement> value,
-  }) => repository.updateLayer(
-    layerId: layerId,
-    update: (layer) => setEquals(layer.foldedAttaches, value)
-        ? layer
-        : layer.copyWith(foldedAttaches: Set.unmodifiable(value)),
-  );
+  static Layer writeFoldedAttaches(
+    Layer layer,
+    Set<AttachedPlacement> value,
+  ) => setEquals(layer.foldedAttaches, value)
+      ? layer
+      : layer.copyWith(foldedAttaches: Set.unmodifiable(value));
 }
