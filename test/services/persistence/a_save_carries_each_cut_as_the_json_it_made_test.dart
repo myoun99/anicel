@@ -34,7 +34,10 @@ void main() {
 
   /// Two timelines; the open one with a track of three cuts and a track of
   /// none — named in Korean and with an emoji, so the bytes are UTF-8 the
-  /// whole way. [tag] keeps one test's cuts from being another's.
+  /// whole way, and with what JSON escapes (a quote, a tab, a control, a
+  /// lone surrogate): a cut's JSON is written straight to bytes, and those
+  /// must be the bytes the string would have made. [tag] keeps one test's
+  /// cuts from being another's.
   Project aProject(String tag) {
     Track track(String id, List<String> cuts) => createDefaultTrack(
       trackId: TrackId('$tag-$id'),
@@ -43,7 +46,7 @@ void main() {
         for (final cut in cuts)
           createDefaultCut(
             cutId: CutId('$tag-$cut'),
-            name: '컷 $cut 🎬',
+            name: '컷 $cut 🎬 "\t\u0001\uD800',
             layerId: LayerId('$tag-$cut-row'),
           ),
       ],

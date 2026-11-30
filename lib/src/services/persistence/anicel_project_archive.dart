@@ -1127,8 +1127,20 @@ final SignedMemo<int, Uint8List> _cutJson = SignedMemo('anicel cut json');
 Uint8List _cutJsonOf(Cut cut) => _cutJson.resolve(
   cut,
   anicelFormatVersion,
-  () => utf8.encode(jsonEncode(cut.toJson())),
+  () => _jsonBytesOf(cut.toJson()),
 );
+
+/// [value] as `jsonEncode` writes it, as UTF-8 — written as bytes from the
+/// start, with no string between: the very bytes of
+/// `utf8.encode(jsonEncode(value))`.
+///
+/// 🔬1500 cuts (76.8 MB of JSON, F-534, 12-01): 0.78–0.89 s through the
+/// string, 0.50–0.55 s straight — the first save after an open makes them
+/// all (-Q2), on the screen's isolate.
+Uint8List _jsonBytesOf(Object? value) =>
+    _jsonAsUtf8.convert(value) as Uint8List;
+
+final _jsonAsUtf8 = JsonUtf8Encoder();
 
 /// The project as its manifest is written, in the pieces a save carries
 /// across to the isolate that writes it: the project with no cuts in its
@@ -1399,7 +1411,7 @@ void _writeJsonOpening(BytesBuilder out, Object? value, Set<Object> opened) {
           out.addByte(comma);
         }
         out
-          ..add(utf8.encode(jsonEncode(key)))
+          ..add(_jsonBytesOf(key))
           ..addByte(0x3A);
         _writeJsonOpening(out, item, opened);
       }
@@ -1414,7 +1426,7 @@ void _writeJsonOpening(BytesBuilder out, Object? value, Set<Object> opened) {
       }
       out.addByte(0x5D);
     default:
-      out.add(utf8.encode(jsonEncode(value)));
+      out.add(_jsonBytesOf(value));
   }
 }
 
