@@ -9,7 +9,6 @@ import 'timeline_cut_end_handle.dart';
 import 'timeline_drag_preview.dart';
 import 'timeline_frame_geometry.dart' show TimelineFrameGeometryHandle;
 import 'timeline_frame_header_row.dart';
-import 'timeline_frame_range_policy.dart';
 import 'timeline_grid_metrics.dart';
 import 'timeline_ruler_cut_end_boundary.dart';
 import 'timeline_ruler_norishiro_boundary.dart';
@@ -32,6 +31,7 @@ class TimelineFrameRuler extends StatelessWidget {
     this.dragPreview,
     this.previewCutId,
     this.movieEndUnder,
+    this.endLineDrag,
     this.noriShiro,
     this.axis = Axis.horizontal,
     this.playhead,
@@ -70,6 +70,11 @@ class TimelineFrameRuler extends StatelessWidget {
   /// (the storyboard): the ruler's end line rides every drag that moves it
   /// with the strip's (F-18, F-119). Null on a ruler whose end is one cut's.
   final int Function(TimelineDragPreview preview)? movieEndUnder;
+
+  /// The end line's drag — the active cut's end, or the movie's — that the
+  /// ruler holds its line by as the frames do (H106, [RulerEndLine]); null
+  /// flies the flag held by none.
+  final EndLineDrag? endLineDrag;
 
   /// How many frames the cut is DRAWN for — its 尺 plus the のりしろ a
   /// transition span crossing one of its boundaries asks for — and the word
@@ -138,29 +143,15 @@ class TimelineFrameRuler extends StatelessWidget {
               metrics: metrics,
               axis: axis,
             ),
-            if (dragPreview != null &&
-                (previewCutId != null || movieEndUnder != null))
-              ValueListenableBuilder<TimelineDragPreview?>(
-                valueListenable: dragPreview,
-                builder: (context, preview, _) => TimelineRulerCutEndBoundary(
-                  left: timelineCutEndBoundaryX(
-                    playbackFrameCount: timelineCutEndPreviewFrameCount(
-                      preview: preview,
-                      cutId: previewCutId,
-                      movieEndUnder: movieEndUnder,
-                      playbackFrameCount: playbackFrameCount,
-                    ),
-                    metrics: metrics,
-                  ),
-                ),
-              )
-            else
-              TimelineRulerCutEndBoundary(
-                left: timelineCutEndBoundaryX(
-                  playbackFrameCount: playbackFrameCount,
-                  metrics: metrics,
-                ),
-              ),
+            RulerEndLine(
+              playbackFrameCount: playbackFrameCount,
+              metrics: metrics,
+              dragPreview: dragPreview,
+              cutId: previewCutId,
+              movieEndUnder: movieEndUnder,
+              drag: endLineDrag,
+              axis: axis,
+            ),
           ],
         ),
       ],

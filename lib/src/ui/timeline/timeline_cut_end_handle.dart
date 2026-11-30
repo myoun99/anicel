@@ -10,11 +10,24 @@ import 'axis_turn.dart';
 import '../widgets/owning_axis_grip.dart';
 import '../widgets/ellipsis_text.dart' show HoverGoesUnder;
 
+/// The four verbs an END LINE is dragged by — the timeline's (a trim of
+/// the active cut's end, [TimelineCutEndDragCallbacks]) and the conte
+/// panel's (the movie's end, `StoryboardMovieEndCallbacks`) — handed to
+/// every grip a line is held by: the frames', and the ruler's (H106).
+abstract interface class EndLineDrag {
+  bool Function() get onBegin;
+
+  /// Reports the cumulative whole-frame delta since drag start.
+  ValueChanged<int> get onUpdate;
+  VoidCallback get onEnd;
+  VoidCallback get onCancel;
+}
+
 /// The timeline end-line drag's session hooks (UI-R18 #14): the red
 /// cut-end boundary line grows a grip that end-trims the ACTIVE cut —
 /// the storyboard end-grip's timeline sibling, riding the same session
 /// channel (live preview, ONE undo on release).
-class TimelineCutEndDragCallbacks {
+class TimelineCutEndDragCallbacks implements EndLineDrag {
   const TimelineCutEndDragCallbacks({
     required this.cutId,
     required this.onBegin,
@@ -27,11 +40,13 @@ class TimelineCutEndDragCallbacks {
   /// boundary position resolves its previewed duration by this id.
   final CutId cutId;
 
+  @override
   final bool Function() onBegin;
-
-  /// Reports the cumulative whole-frame delta since drag start.
+  @override
   final ValueChanged<int> onUpdate;
+  @override
   final VoidCallback onEnd;
+  @override
   final VoidCallback onCancel;
 }
 
@@ -154,13 +169,10 @@ class TimelineCutEndDragHandle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final grip = WholeFramesGrip(
+    final grip = WholeFramesGrip.endLine(
       axis: axis,
       cellExtent: cellExtent,
-      onBegin: callbacks.onBegin,
-      onUpdate: callbacks.onUpdate,
-      onEnd: callbacks.onEnd,
-      onCancel: callbacks.onCancel,
+      drag: callbacks,
     );
 
     final dragPreview = this.dragPreview;
@@ -222,6 +234,19 @@ class WholeFramesGrip extends StatefulWidget {
     this.cursor,
     this.child,
   });
+
+  /// The grip an END LINE is held by: its [drag]'s verbs, its cursor.
+  WholeFramesGrip.endLine({
+    super.key,
+    required this.axis,
+    required this.cellExtent,
+    required EndLineDrag drag,
+    this.child,
+  }) : onBegin = drag.onBegin,
+       onUpdate = drag.onUpdate,
+       onEnd = drag.onEnd,
+       onCancel = drag.onCancel,
+       cursor = null;
 
   final Axis axis;
   final double cellExtent;

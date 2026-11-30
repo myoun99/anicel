@@ -73,7 +73,7 @@ import 'theme/app_theme.dart';
 import 'timeline/timeline_frame_axis_follower.dart';
 import 'timeline/layer_label_controls.dart';
 import 'timeline/timeline_cut_end_handle.dart'
-    show WholeFramesGrip, timelineCutEndPreviewFrameCount;
+    show EndLineDrag, WholeFramesGrip, timelineCutEndPreviewFrameCount;
 import 'timeline/layer_rail_columns.dart';
 import 'timeline/berth_row.dart' show BerthRow;
 import 'timeline/rail_eyes.dart'
@@ -497,7 +497,7 @@ class StoryboardCutMoveCallbacks {
 /// MOVIE's final length — the project's trailing gap past the last cut —
 /// never the cuts themselves (session begin/update/end/cancelMovieEndDrag;
 /// live preview through the drag channel, ONE undo on release).
-class StoryboardMovieEndCallbacks {
+class StoryboardMovieEndCallbacks implements EndLineDrag {
   const StoryboardMovieEndCallbacks({
     required this.onBegin,
     required this.onUpdate,
@@ -505,11 +505,13 @@ class StoryboardMovieEndCallbacks {
     required this.onCancel,
   });
 
+  @override
   final bool Function() onBegin;
-
-  /// Reports the cumulative whole-frame delta since drag start.
+  @override
   final ValueChanged<int> onUpdate;
+  @override
   final VoidCallback onEnd;
+  @override
   final VoidCallback onCancel;
 }
 
@@ -2957,6 +2959,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
                       contentFrames: frame.totalFrames,
                       movieEndUnder: _movieEndUnder,
                       dragPreview: widget.dragPreview,
+                      movieEnd: widget.movieEnd,
                       markers: widget.rulerMarkers,
                       playhead: frame.playheadListenable,
                       frameReadySignal: widget.frameReadySignal,
@@ -2997,6 +3000,7 @@ class _StoryboardRuler extends StatelessWidget {
     required this.contentFrames,
     required this.movieEndUnder,
     this.dragPreview,
+    this.movieEnd,
     this.markers,
     required this.playhead,
     required this.frameReadySignal,
@@ -3024,6 +3028,10 @@ class _StoryboardRuler extends StatelessWidget {
 
   /// The panel's drag channel; null keeps the ruler's end line committed.
   final ValueListenable<TimelineDragPreview?>? dragPreview;
+
+  /// The movie end's drag ([StoryboardPanel.movieEnd]) — the ruler's end
+  /// line is held by it as the strips' is (H106); null holds it by none.
+  final StoryboardMovieEndCallbacks? movieEnd;
 
   /// The open timeline's markers ([StoryboardPanel.rulerMarkers]).
   final RulerMarkerHooks? markers;
@@ -3084,6 +3092,7 @@ class _StoryboardRuler extends StatelessWidget {
             // the movie's end, not the end line's alone).
             dragPreview: dragPreview,
             movieEndUnder: movieEndUnder,
+            endLineDrag: movieEnd,
             markers: markers,
             leadingFrameSpacerWidth: 0,
             trailingFrameSpacerWidth: 0,
@@ -5267,13 +5276,10 @@ class _StoryboardEndLineHandle extends StatelessWidget {
         child: child!,
       ),
       // F-445: the timeline's end line's grip ([WholeFramesGrip]).
-      child: WholeFramesGrip(
+      child: WholeFramesGrip.endLine(
         axis: Axis.horizontal,
         cellExtent: pixelsPerFrame,
-        onBegin: movieEnd.onBegin,
-        onUpdate: movieEnd.onUpdate,
-        onEnd: movieEnd.onEnd,
-        onCancel: movieEnd.onCancel,
+        drag: movieEnd,
       ),
     );
   }
