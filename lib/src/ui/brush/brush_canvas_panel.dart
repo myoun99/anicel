@@ -28,6 +28,7 @@ import '../../services/bitmap_surface_geometry.dart'
     show bitmapSurfaceContentBounds, celTextPlateSurface, rememberInkOf;
 import '../../services/bitmap_surface_brush_commit.dart'
     show materializeBrushDabSequenceOnBitmapSurface, materializeStampOnceTold;
+import '../../native/engine_stamp_pictures.dart' show EngineStampPictures;
 import '../../services/brush_stroke_blend.dart'
     show bitmapSurfaceRegionPixels;
 import '../../services/brush_stroke_commit_data.dart';

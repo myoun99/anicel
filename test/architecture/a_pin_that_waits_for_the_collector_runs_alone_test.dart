@@ -375,6 +375,11 @@ void main() {
         // its finalizer alone, and only the collector runs it. The lift's
         // other pins stay in the crowd.
         'test/native/a_lift_cut_to_its_ink_lets_its_mask_go_test.dart',
+        // a-transform-box-that-ended-keeps-its-mask-and-pictures-alive ⓑ
+        // (12-01): a confirmed box's pictures go once their slots are let
+        // go of, by their finalizer alone, and only the collector runs it.
+        // The let-go's own pins stay in the crowd.
+        'test/ui/canvas/a_confirmed_box_lets_go_of_its_pictures_test.dart',
       ],
       unledgered:
           'Adding the tag takes a file OUT of the main run — cheap to do by '

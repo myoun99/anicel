@@ -381,35 +381,39 @@ class _CanvasPanelLift {
       final historyManager = _state.widget.historyManager;
       final doors = _selectionDoors();
       final landed = <BrushFrameKey, Command>{};
+      final laid = <BrushDab>[];
       for (final (i, cel) in session.cels.indexed) {
-        landed.putIfAbsent(
-          coordinator.frameStore.canonicalKeyOf(cel.key),
-          () => BrushLiftMoveHistoryCommand(
-            coordinator: coordinator,
-            frameKey: cel.key,
-            // ⛔THE LIVE SURFACE IS THE PRE-LIFT PICTURE NOW. It used to be a
-            // snapshot taken before the erase and held for the whole
-            // session, outside every budget; there is nothing to take a
-            // snapshot of ahead of time when the session writes nothing.
-            preLiftSurface: coordinator.currentSurfaceOf(cel.key),
-            landingDabs: _landingOf(cel, stampDabs[i]),
-            cacheInvalidationSink: _state.widget.cacheInvalidationSink,
-            // 🚨THE SELECTION TRAVELS WITH THE PIXELS. 유저 2026-08-27:
-            // 「언두 하면 그림만 돌리는게아니라 선택도 이전 선택으로
-            // 되돌리기」 — a transform moves the outline as much as the
-            // drawing, and one confirm has to come back as one undo. It
-            // rides the FIRST cel's landing, once: one outline, one step.
-            //
-            // 🚨★★★**THE SELECTION THE SESSION OPENED WITH, NOT THE ONE
-            // STANDING NOW** (F-231 ②, 유저 2026-09-29: 「언두하면 선택도구
-            // 개미행렬 라인이 과거로 안돌아가고 그것만 남아있는데」). This
-            // read the channel here, at the confirm — after the box had
-            // already moved the region onto the landed pixels — so the undo
-            // "restored" the moved outline and only the pixels went back.
-            regionBefore: i == 0 ? session.userSelection : null,
-            readRegion: i == 0 ? doors.read : null,
-            restoreRegion: i == 0 ? doors.restore : null,
-          ),
+        final key = coordinator.frameStore.canonicalKeyOf(cel.key);
+        if (landed.containsKey(key)) {
+          continue;
+        }
+        final landing = _landingOf(cel, stampDabs[i]);
+        laid.add(landing.last);
+        landed[key] = BrushLiftMoveHistoryCommand(
+          coordinator: coordinator,
+          frameKey: cel.key,
+          // ⛔THE LIVE SURFACE IS THE PRE-LIFT PICTURE NOW. It used to be a
+          // snapshot taken before the erase and held for the whole
+          // session, outside every budget; there is nothing to take a
+          // snapshot of ahead of time when the session writes nothing.
+          preLiftSurface: coordinator.currentSurfaceOf(cel.key),
+          landingDabs: landing,
+          cacheInvalidationSink: _state.widget.cacheInvalidationSink,
+          // 🚨THE SELECTION TRAVELS WITH THE PIXELS. 유저 2026-08-27:
+          // 「언두 하면 그림만 돌리는게아니라 선택도 이전 선택으로
+          // 되돌리기」 — a transform moves the outline as much as the
+          // drawing, and one confirm has to come back as one undo. It
+          // rides the FIRST cel's landing, once: one outline, one step.
+          //
+          // 🚨★★★**THE SELECTION THE SESSION OPENED WITH, NOT THE ONE
+          // STANDING NOW** (F-231 ②, 유저 2026-09-29: 「언두하면 선택도구
+          // 개미행렬 라인이 과거로 안돌아가고 그것만 남아있는데」). This
+          // read the channel here, at the confirm — after the box had
+          // already moved the region onto the landed pixels — so the undo
+          // "restored" the moved outline and only the pixels went back.
+          regionBefore: i == 0 ? session.userSelection : null,
+          readRegion: i == 0 ? doors.read : null,
+          restoreRegion: i == 0 ? doors.restore : null,
         );
       }
       if (historyManager == null) {
@@ -417,18 +421,41 @@ class _CanvasPanelLift {
         for (final landing in landed.values) {
           landing.execute();
         }
-        return;
+      } else {
+        historyManager.executeAsOneStep(
+          landed.values.first.description,
+          _range.landingsPerCel(session, landed, carry).values.toList(),
+        );
       }
-      historyManager.executeAsOneStep(
-        landed.values.first.description,
-        _range.landingsPerCel(session, landed, carry).values.toList(),
-      );
+      _letGoOfWhatItLaid(session, laid);
     }
 
     if (_state.mounted) {
       _state._rebuild(run);
     } else {
       run();
+    }
+  }
+
+  /// Lets go of the pictures of what [session]'s confirm laid — [laid], its
+  /// own cels' stamps, and each row's of the range it reached — and of
+  /// what they were made of on the engine ([EngineStampPictures.letGo]),
+  /// once its step has asked every landing of them.
+  ///
+  /// 🗣️a-transform-box-that-ended-keeps-its-mask-and-pictures-alive ⓑ
+  /// (브러시/렌더링 2026-12-01 07:57 ③): 「놓는 때 = 그 확정의 마지막 착지를
+  /// 청한 뒤」 — not after the first: a confirm behind the wait window asks
+  /// a row's landing at a time ([_ConfirmRange.ahead]), and the step lands
+  /// what was asked ahead. The engine lets a picture go on its thread
+  /// behind every landing asked before it.
+  static void _letGoOfWhatItLaid(_MoveSession session, List<BrushDab> laid) {
+    for (final dab in [
+      ...laid,
+      for (final work in session.range.values) ?work.stamp,
+    ]) {
+      if (dab.stamp case final stamp?) {
+        EngineStampPictures.letGo(stamp);
+      }
     }
   }
 
@@ -696,30 +723,29 @@ class _ConfirmRange {
           _state.widget.selectionMaskOptions?.value ??
           SelectionMaskOptions.none,
     );
+    if (lift == null) {
+      return (from: surface, landing: null, stamp: null);
+    }
+    // ⚠️The SAME mapping the standing cel's float went through, on this
+    // cel's own pixels — affine, quad or mesh, whichever the box was doing
+    // ([StampCarry]). A pure translation still costs nothing: the carry
+    // moves the centre.
+    final stamp = carry == null
+        ? lift.stampDab
+        : stampInArtwork(
+            carry.through(stampOnCanvas(lift.stampDab, placement)),
+            placement,
+          );
     return (
       from: surface,
-      landing: lift == null
-          ? null
-          : BrushLiftMoveHistoryCommand(
-              coordinator: coordinator,
-              frameKey: row.key,
-              preLiftSurface: surface,
-              landingDabs: _landingDabs(
-                lift.eraseDab,
-                // ⚠️The SAME mapping the standing cel's float went through,
-                // on this cel's own pixels — affine, quad or mesh,
-                // whichever the box was doing ([StampCarry]). A pure
-                // translation still costs nothing: the carry moves the
-                // centre.
-                carry == null
-                    ? lift.stampDab
-                    : stampInArtwork(
-                        carry.through(stampOnCanvas(lift.stampDab, placement)),
-                        placement,
-                      ),
-              ),
-              cacheInvalidationSink: _state.widget.cacheInvalidationSink,
-            ),
+      landing: BrushLiftMoveHistoryCommand(
+        coordinator: coordinator,
+        frameKey: row.key,
+        preLiftSurface: surface,
+        landingDabs: _landingDabs(lift.eraseDab, stamp),
+        cacheInvalidationSink: _state.widget.cacheInvalidationSink,
+      ),
+      stamp: stamp,
     );
   }
 
@@ -834,11 +860,13 @@ typedef _RangeRow = ({
   LayerPlacement? placement,
 });
 
-/// What a row of the range lands as — null when its cel lands nothing —
-/// and the picture it was worked out from, the only one it may land on.
+/// What a row of the range lands as — null when its cel lands nothing —,
+/// the stamp that landing lays, and the picture it was worked out from, the
+/// only one it may land on.
 typedef _RowWork = ({
   BitmapSurface from,
   BrushLiftMoveHistoryCommand? landing,
+  BrushDab? stamp,
 });
 
 /// One cel an open move session holds lifted: which cel, the erase that
