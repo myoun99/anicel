@@ -1001,39 +1001,20 @@ class AnicelFileService {
     required String projectIdValue,
     required Set<String> Function(AnicelZipLayout layout) namesLeaving,
   }) {
-    final (:names, :dataOffsets, :lengths) = cleanRefsToVerify;
     final AnicelZipLayout layout;
     try {
       // Where the clean refs read is vouched for: an entry whose header
       // sits where one of them would have it is not read again — and is
       // still asked below, by its name and length, like every other.
-      layout = parseAnicelZipLayoutFile(filePath, vouched: {...dataOffsets});
+      layout = parseAnicelZipLayoutFile(
+        filePath,
+        vouched: {...cleanRefsToVerify.dataOffsets},
+      );
     } on FormatException {
       return null; // Torn tail — the whole write is the recovery.
     }
-    // The refs' claim — "my bytes are already in this file" — is verified
-    // against the file itself before anything appends, because path
-    // equality is not proof. Every cel this append will NOT write must be
-    // in the layout exactly where its ref says: a name present at the
-    // wrong offset or length means the file was replaced out from under
-    // the refs (the pre-F-14 Save As placeholder did exactly that to the
-    // live project), and appending onto it would silently drop every
-    // clean cel. Replacing is the full rewrite's job, so a mismatch
-    // answers null.
-    //
-    // 🔬Found by place — one entry has its bytes at an offset — and then
-    // asked its name: the map by 209-character names took 0.09 s of every
-    // save at 1500 cuts, 187,673 of them (F-534, 11-30).
-    final entriesAt = {
-      for (final entry in layout.entries) entry.dataOffset: entry,
-    };
-    for (final (index, name) in names.indexed) {
-      final there = entriesAt[dataOffsets[index]];
-      if (there == null ||
-          there.name != name ||
-          there.length != lengths[index]) {
-        return null;
-      }
+    if (!_cleanRefsAreWhereTheySay(layout, cleanRefsToVerify)) {
+      return null;
     }
     // With zero clean refs the check above proved nothing — a fresh
     // project's cels are all dirty, so the soundness precondition passed
@@ -1044,7 +1025,7 @@ class AnicelFileService {
     // manifest read and its project id compared — on the ordinary save
     // the verified refs already prove ownership, and project.json can be
     // megabytes this path must not decode every Ctrl+S.
-    if (names.isEmpty &&
+    if (cleanRefsToVerify.names.isEmpty &&
         !_targetIsThisProject(
           filePath: filePath,
           layout: layout,
@@ -1063,6 +1044,37 @@ class AnicelFileService {
       garbageRatio: _compactionGarbageRatio,
     );
     return (layout: layout, leaving: leaving, compact: compact);
+  }
+
+  /// The refs' claim — "my bytes are already in this file" — verified
+  /// against the file itself before anything appends, because path
+  /// equality is not proof. Every cel this append will NOT write must be
+  /// in [layout] exactly where its ref says: a name present at the wrong
+  /// offset or length means the file was replaced out from under the refs
+  /// (the pre-F-14 Save As placeholder did exactly that to the live
+  /// project), and appending onto it would silently drop every clean cel.
+  /// Replacing is the full rewrite's job, so a mismatch answers false.
+  ///
+  /// 🔬Found by place — one entry has its bytes at an offset — and then
+  /// asked its name: the map by 209-character names took 0.09 s of every
+  /// save at 1500 cuts, 187,673 of them (F-534, 11-30).
+  static bool _cleanRefsAreWhereTheySay(
+    AnicelZipLayout layout,
+    _CleanRefs clean,
+  ) {
+    final (:names, :dataOffsets, :lengths) = clean;
+    final entriesAt = {
+      for (final entry in layout.entries) entry.dataOffset: entry,
+    };
+    for (final (index, name) in names.indexed) {
+      final there = entriesAt[dataOffsets[index]];
+      if (there == null ||
+          there.name != name ||
+          there.length != lengths[index]) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /// Appends only the dirty cels (+ a superseding project.json), and packs
