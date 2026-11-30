@@ -257,6 +257,9 @@ typedef _OnTheTexture = ({
 abstract interface class _FrameFeed {
   /// Writes what moved since the paint before into what is shown, before
   /// it is shown: what this frame's paint moves is what this frame shows.
+  /// What it lays on the canvas for this view alone it lays in [_show],
+  /// which a paint asks only where it draws a frame: one lay a frame of
+  /// the screen's, not one a paint.
   void _catchUp();
 
   /// Whether there is a frame to show — a picture, or [asItStands] — and
@@ -1127,8 +1130,24 @@ class _FramePictureViewState extends State<FramePictureView>
   /// 2026-11-03: the main PC gained 28 → 22 ms; on the Surface Pro 11 frames
   /// past 16.7 ms went 89 → 144 at 100%, the step's work landing in the next
   /// frame's way). 🚨The main PC does not speak for the Surface here.
+  ///
+  /// 🚨★★★ONE STEP A FRAME SHOWN, NOT ONE A PAINT, INTO A PICTURE OF THIS
+  /// VIEW'S OWN ([_stepOfItsFrame]) — the law a stroke's dabs go on by
+  /// (`_BrushEditOverlay.stepPendingOverlayDabs`, 2026-11-23), for every
+  /// change of the live rows. 🗣️유저 2026-11-20 (card a-transform-drag-over-
+  /// folder-rows-draws-a-frame-in-a-third-of-a-second): 「첫프레임이멈추는걸
+  /// 고치려면 이게아니라 근본적으로 안무겁게 작동하게 하는게 맞지않을까?」.
+  /// A frame goes up once the GPU has finished it ([ScreenTexture.present],
+  /// 2026-11-12), one at a time, and a paint that finds one on its way
+  /// draws none — ↩️and wrote its step all the same, till 2026-11-30: a
+  /// float dragged moves at each sample, each paint laid the canvas where
+  /// it moved, and the lays stood in a line on the GPU the frame in flight
+  /// and every one after it waited behind (🔬Surface Pro 11, 검증/서피스
+  /// 2026-11-30, a box over 29 rows of S5_BA cut 352: one frame of the drag
+  /// 6.2 s behind 87 lays, each a pass of 54 ms on its GPU).
   @override
   void _catchUp() {
+    _stepOfItsFrame = null;
     final live = _live;
     final key = _showing;
     if (live == null || _shown == null || key == null) {
@@ -1160,11 +1179,60 @@ class _FramePictureViewState extends State<FramePictureView>
       _standing.whole = true;
       return;
     }
+    if (dirty != null &&
+        !dirty.isEmpty &&
+        _goesInWithItsFrame(key, moved.now)) {
+      _stepOfItsFrame = (key: key, live: live, now: moved.now, dirty: dirty);
+      return;
+    }
     _held = moved.now;
     if (dirty == null || dirty.isEmpty) {
       return;
     }
     _writeIn(key, live, dirty);
+  }
+
+  /// The step this paint found for a picture of this view's own
+  /// ([_goesInWithItsFrame]): it goes in where the paint draws a frame
+  /// ([_show]). Where it draws none — one is on the GPU still — the
+  /// picture holds what it held ([_held]), and the paint that draws the
+  /// next finds the step again, with all that moved meanwhile, as one.
+  ({
+    FramePictureKey key,
+    StackedFrame live,
+    LiveSurfaceTokens now,
+    Rect dirty,
+  })?
+  _stepOfItsFrame;
+
+  /// Whether the step that leaves the picture shown holding the live rows
+  /// as [now] tells them waits for the frame that draws it: where the
+  /// picture is this view's own before the step and after it
+  /// ([FramePictureKey.standingOn]) — what the live rows show that no cel
+  /// stores, a float in hand, a stroke in flight.
+  ///
+  /// ⛔Not a step into the picture a key of the frame answers with, nor
+  /// the one that takes a picture to such a key or from it: every screen
+  /// of that frame shows it, a walk counts it made and a shot reads it, as
+  /// it is — and the key it is kept under moved already where the frame's
+  /// did ([_look]). Those go in at the paint that finds them. ⛔Nor a
+  /// frame that waits for its plugins: its writes go one at a time
+  /// ([_writeThrough]).
+  bool _goesInWithItsFrame(FramePictureKey key, LiveSurfaceTokens now) {
+    final to = _keptUnder(key, now);
+    return !_waits && to.standingFor != null && to == _keptAs;
+  }
+
+  /// Writes the step this paint found for its frame, which it draws
+  /// ([_stepOfItsFrame]).
+  void _writeTheStepOfItsFrame() {
+    final step = _stepOfItsFrame;
+    if (step == null) {
+      return;
+    }
+    _stepOfItsFrame = null;
+    _held = step.now;
+    _writeIn(step.key, step.live, step.dirty);
   }
 
   /// Writes the live rows' change at [dirty] into the picture of [key]
@@ -1240,6 +1308,9 @@ class _FramePictureViewState extends State<FramePictureView>
     _cutOnScreen = _showing?.cutId ?? _cutOnScreen;
     _pictures.putOnScreen();
     final (:viewport, :devicePixelRatio, :corner, :holding) = on;
+    // Before the picture is read: a step that cannot go in draws the frame
+    // as it stands from here ([_writeIn]).
+    _writeTheStepOfItsFrame();
     final shown = _drawnPicture;
     if (shown != null) {
       shown.show(

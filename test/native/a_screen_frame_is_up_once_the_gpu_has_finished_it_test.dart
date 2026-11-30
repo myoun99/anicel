@@ -31,6 +31,8 @@ import 'package:anicel/src/ui/canvas/bitmap_surface_painter.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/canvas/picture_up_view.dart';
 import 'package:anicel/src/ui/canvas/selection_float_overlay.dart';
+import 'package:anicel/src/ui/debug/measurement_mode.dart';
+import 'package:anicel/src/ui/debug/picture_writes.dart';
 import 'package:anicel/src/ui/debug/screen_asked.dart';
 import 'package:anicel/src/ui/engine_screen_texture.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
@@ -1195,6 +1197,63 @@ void main() {
       expect(gates, hasLength(2), reason: 'a frame put up drew another');
       final last = await shotOf(tester, screen);
       expect(redOn(last, 2) && !redOn(last, 0), isTrue, reason: 'the newest');
+    });
+
+    // 🗣️유저 2026-11-20 (card a-transform-drag-over-folder-rows-draws-a-
+    // frame-in-a-third-of-a-second): 「첫프레임이멈추는걸 고치려면 이게아니라
+    // 근본적으로 안무겁게 작동하게 하는게 맞지않을까?」. 🔬Surface Pro 11
+    // (검증/서피스 2026-11-30, a box over 29 rows of S5_BA cut 352): one
+    // frame of the drag waited 6.2 s for 87 lays of the canvas the paints
+    // before it had asked, each a pass of 54 ms on that GPU.
+    testWidgets('🚨the steps of a drag while a frame is on the GPU are laid '
+        'on nothing — what they moved goes into the picture once, by the '
+        'paint that draws the next frame', (tester) async {
+      final (:gates, :hold) = aGpuHeld();
+      final float = SelectionFloatOverlay(null);
+      addTearDown(float.dispose);
+      await standOver(tester, float);
+      final counted = MeasurementMode.debugWindow.value;
+      addTearDown(() => MeasurementMode.debugWindow.value = counted);
+      MeasurementMode.debugWindow.value = true;
+      int written() {
+        final (:inPlace, :copied, :whole) = PictureWrites.counted;
+        return inPlace + copied + whole;
+      }
+
+      hold();
+      float.value = redAt(0);
+      await tester.pump();
+      expect(gates, hasLength(1), reason: '⛔premise: a frame is on the GPU');
+      final before = written();
+      expect(before, greaterThan(0), reason: '⛔premise: its step was laid');
+
+      for (final at in [1.0, 2.0, 3.0]) {
+        float.value = redAt(at);
+        await tester.pump();
+      }
+      expect(gates, hasLength(1), reason: '⛔premise: still that frame');
+      expect(
+        written() - before,
+        0,
+        reason: 'a step was laid while the frame before it was on the GPU',
+      );
+
+      gates.last.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(gates, hasLength(2), reason: '⛔premise: the next frame is drawn');
+      expect(written() - before, 1, reason: 'the three steps, laid as one');
+
+      gates.last.complete();
+      for (var frame = 0; frame < 3; frame++) {
+        await tester.pump();
+      }
+      final last = await shotOf(tester, screen);
+      expect(
+        redOn(last, 3) && ![0, 1, 2].any((at) => redOn(last, at)),
+        isTrue,
+        reason: 'the picture holds the float where it is, and nowhere it was',
+      );
     });
   });
 }
