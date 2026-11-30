@@ -526,13 +526,22 @@ class _ShapeToolSettings extends StatelessWidget {
           ),
         SettingsSwitchRow(
           tileKey: const ValueKey<String>('shape-tool-ratio-lock-switch'),
-          label: strings.shapeToolRatioLock,
+          label: _ratioLockLabel(strings),
           value: _options.ratioLock,
           onChanged: (value) => _set(_options.copyWith(ratioLock: value)),
         ),
       ],
     );
   }
+
+  /// The ratio lock named by what it keeps on the tile chosen
+  /// (`ratioKeptEnd`): a line keeps its angle to 45° steps, so there it is
+  /// 「각도 스냅」. 🗣️유저 2026-11-30 (H116, 갤탭): 「직선그리기 비율고정
+  /// 이거 텍스트 잘못되지않았나? 각도 스냅 이런게 맞지않나?」
+  String _ratioLockLabel(AppStrings strings) =>
+      state.drawShape == CanvasShapeKind.line
+      ? strings.shapeToolAngleSnap
+      : strings.shapeToolRatioLock;
 
   /// 「그리기」: the line, or the inside — asked only under a tile with an
   /// inside (see the class).

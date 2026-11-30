@@ -8,6 +8,7 @@ import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/paint_tool_state_notifier.dart';
 import 'package:anicel/src/ui/brush/tool_choice.dart';
 import 'package:anicel/src/ui/brush/tool_settings_panel.dart';
+import 'package:anicel/src/ui/text/app_strings.dart' show AppText;
 import 'package:anicel/src/ui/widgets/pill_strip.dart';
 import 'package:anicel/src/ui/widgets/settings_rows.dart';
 
@@ -485,6 +486,27 @@ void main() {
         expect(tools.value.shapeOptions.ratioLock, isTrue);
         expect(row(tester, 'ratio-lock').value, isTrue);
       }
+    });
+
+    // 🗣️H116 (유저 2026-11-30, 갤탭): 「직선그리기 비율고정 이거 텍스트
+    // 잘못되지않았나? 각도 스냅 이런게 맞지않나?」 — a line's lock keeps its
+    // angle (`ratioKeptEnd`), a box's or an ellipse's its sides.
+    testWidgets('the ratio lock reads 「각도 스냅」 on the line tile and '
+        '「비율 고정」 on a box\'s or an ellipse\'s', (tester) async {
+      final strings = AppText.strings;
+      for (final (shape, label) in [
+        (CanvasShapeKind.line, strings.shapeToolAngleSnap),
+        (CanvasShapeKind.rect, strings.shapeToolRatioLock),
+        (CanvasShapeKind.ellipse, strings.shapeToolRatioLock),
+      ]) {
+        await pump(tester, shapeTool(shape: shape));
+        expect(row(tester, 'ratio-lock').label, label, reason: '$shape');
+      }
+      expect(
+        strings.shapeToolAngleSnap,
+        isNot(strings.shapeToolRatioLock),
+        reason: 'premise: two words',
+      );
     });
   });
 }
