@@ -90,6 +90,9 @@ List<CelPictureMove>? picturesTradedInAttachGroup({
 /// and the blocks they land on hand theirs back to the blocks they left, in
 /// order, as a move's landed-on blocks go ([landedOnGoBackTo]). One that
 /// would land past either end of the row's blocks stays where it is.
+/// With them, the frames the blocks landed on reach on [onto], first start
+/// to last end: where a selection that follows the pictures stands. Null
+/// where the hand stands on no block, or none of [cels] lands on one.
 ///
 /// 🗣️F-628 (유저 2026-12-01, 관제의 되읽기에 「이해한대로 맞아」): on its
 /// own row, blocks 1 · 2 carried one block on leave the pictures [3 · 1 · 2]
@@ -97,9 +100,6 @@ List<CelPictureMove>? picturesTradedInAttachGroup({
 /// to the place they left. ↩️Each carried block traded with the block it
 /// landed on, so the one carried onto the other gave twice — the drag held
 /// as no trade, and nothing moved.
-/// With them, the frames the blocks landed on reach on [onto], first start
-/// to last end: where a selection that follows the pictures stands. Null
-/// where the hand stands on no block, or none of [cels] lands on one.
 ///
 /// 🗣️H111 (유저 2026-11-30): 「프레임블록 이동 규칙? 서로 블록 교체되는거,
 /// 지금 코마수로 따져서 그만큼 이동하면 블록교체엿던거같은데, 쓸데없이
@@ -164,30 +164,42 @@ picturesTradedInBlocks({
   final hung = <FrameId, FrameId>{
     for (final (:taker, :cel) in landed) taker.cel: cel,
   };
+  return (
+    moves: _picturesTradedByHanging(hung, from: from, onto: onto.id),
+    start: landed.first.taker.start,
+    endExclusive: landed.last.taker.endExclusive,
+  );
+}
+
+/// The moves [hung] — each block of [onto] a carried block lands on, to the
+/// cel of row [from] it takes the picture of — make: each carried picture
+/// to the block it lands on, and the blocks landed on handing theirs back
+/// to the blocks the run left ([landedOnGoBackTo]).
+List<CelPictureMove> _picturesTradedByHanging(
+  Map<FrameId, FrameId> hung, {
+  required LayerId from,
+  required LayerId onto,
+}) {
   // A block landed on itself — on its own row, the hand on its own block —
   // keeps its picture: no move. ↩️It traded with itself twice, a cel giving
   // twice, which only the drag's refusal of that kept from showing.
   final given = <FrameId>{};
   final arrivals = [
     for (final MapEntry(key: taker, value: cel) in hung.entries)
-      if ((from, cel) != (onto.id, taker) && given.add(cel))
+      if ((from, cel) != (onto, taker) && given.add(cel))
         (cel: cel, taker: taker),
   ];
   final back = landedOnGoBackTo(
     sources: [for (final (:cel, taker: _) in arrivals) (from, cel)],
-    targets: [for (final (:taker, cel: _) in arrivals) (onto.id, taker)],
+    targets: [for (final (:taker, cel: _) in arrivals) (onto, taker)],
   );
-  return (
-    moves: [
-      for (final (:cel, :taker) in arrivals) ...[
-        (fromRow: from, fromCel: cel, toRow: onto.id, toCel: taker),
-        if (back[(onto.id, taker)] case (final row, final home)?)
-          (fromRow: onto.id, fromCel: taker, toRow: row, toCel: home),
-      ],
+  return [
+    for (final (:cel, :taker) in arrivals) ...[
+      (fromRow: from, fromCel: cel, toRow: onto, toCel: taker),
+      if (back[(onto, taker)] case (final row, final home)?)
+        (fromRow: onto, fromCel: taker, toRow: row, toCel: home),
     ],
-    start: landed.first.taker.start,
-    endExclusive: landed.last.taker.endExclusive,
-  );
+  ];
 }
 
 /// Which of [blocks] — a row's blocks of a span, in their order, one at
