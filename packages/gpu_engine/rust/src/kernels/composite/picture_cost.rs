@@ -22,6 +22,13 @@
 //! holds past the page (its rows' content, 유저 2026-08-15 「페이스트보드도
 //! 룰러할때 보이게」), by 512 tiles a walk; and the same with the BG moved
 //! by part of a pixel, Nearest, as the frames of its key between take it.
+//! And a cut of many rows of a few tiles each (card a-transform-drag-over-
+//! folder-rows-draws-a-frame-in-a-third-of-a-second, 2026-12-01): 68 rows,
+//! each a box of a sixth of the canvas's tiles — 🔬the fullest cels of
+//! S5_BA cut 352's 68 rows hold 2,651 tiles of the 16,320 that 68 rows over
+//! its canvas's 240 are —, as they are, and with three of them under a hand:
+//! each in a buffer with a float of four tiles over it, closed where it is
+//! ([`Step::CloseInPlace`]) — 🗣️유저 (the card): 「변형한다해도 행 두세개정도」.
 //!
 //! What it says of a picture: the median of its walks and the GPU's work
 //! after them (wall), the time they took to return (their CPU — planning
@@ -35,6 +42,7 @@ use crate::last_error;
 use crate::kernels::blend::mode::NORMAL;
 use crate::kernels::composite::tests::{Rig, rig, row, with_map};
 use crate::kernels::composite::{Placed, Plan, Step, TILE, TILE_BYTES, TileAt, TileSet, WHOLE};
+use crate::kernels::effects::blur::TileRect;
 use crate::kernels::fold::cost::KINDS;
 use crate::kernels::fold::tests::tile_of;
 use crate::kernels::shared::{ResampleMap, ResampleMode, tiles_a_page, words_buffer};
@@ -161,6 +169,66 @@ fn posed() -> ResampleMap {
     ResampleMap::new(inverse, 1.0, ResampleMode::Nearest, width, height).expect("a pose that lands")
 }
 
+/// The rows of the cut of many (S5_BA cut 352's).
+const MANY: usize = 68;
+/// A row's box of tiles there, across and down: a sixth of the canvas's.
+const A_BOX: (u32, u32) = (13, 11);
+/// One row in this many is under a hand, the eleventh of each: apart, as
+/// the rows a hand holds are among a cut's.
+const A_HAND_IN: usize = 23;
+
+/// [`MANY`] rows, each a box of [`A_BOX`] painted tiles somewhere on the
+/// canvas — the same tiles, a box's worth read by every row: what a walk
+/// pays is by its steps, whoever's words they read — and after them, for
+/// each row a hand may hold, a float of four tiles two in from its corner.
+fn many_rows(engine: &Engine) -> (Vec<wgpu::Buffer>, Vec<TileSet>) {
+    let (across, down) = A_BOX;
+    let (pages, boxed) = sets_of(engine, &[(across, down, 0, 0, across * down)]);
+    let (columns, rows) = canvas_tiles();
+    let tiles = &boxed[0].tiles;
+    let mut sets: Vec<TileSet> = (0..MANY as u32)
+        .map(|row| TileSet {
+            x0: ((row * 7) % (columns - across + 1)) as i32,
+            y0: ((row * 5) % (rows - down + 1)) as i32,
+            columns: across,
+            rows: down,
+            tiles: tiles.clone(),
+        })
+        .collect();
+    for held in (0..MANY).filter(|row| row % A_HAND_IN == 11) {
+        let float = TileSet {
+            x0: sets[held].x0 + 2,
+            y0: sets[held].y0 + 2,
+            columns: 2,
+            rows: 2,
+            tiles: tiles[..4].to_vec(),
+        };
+        sets.push(float);
+    }
+    (pages, sets)
+}
+
+/// The paper and the rows of [`many_rows`]' `sets`, the first `hands` of
+/// those a hand may hold in a buffer each, under its float, closed where
+/// it is over the row's own tiles.
+fn many_steps(sets: &[TileSet], hands: usize) -> Vec<Step> {
+    let (width, height) = CANVAS;
+    let mut steps = vec![Step::Solid { colour: PAPER, rect: [0, 0, width as i32, height as i32] }];
+    for at in 0..MANY {
+        let drawn = row(at, (0, 0), WHOLE, NORMAL);
+        if at % A_HAND_IN != 11 || at / A_HAND_IN >= hands {
+            steps.push(drawn);
+            continue;
+        }
+        let own = &sets[at];
+        let over = TileRect { x0: own.x0, y0: own.y0, columns: own.columns, rows: own.rows };
+        let float = row(MANY + at / A_HAND_IN, (0, 0), WHOLE, NORMAL);
+        let closed = Step::CloseInPlace { over, matrix: None, opacity: WHOLE, mode: NORMAL };
+        steps.extend([Step::Open, drawn, float, closed]);
+    }
+    steps
+}
+
 /// The median of `times`.
 fn middle(mut times: Vec<f64>) -> f64 {
     times.sort_by(f64::total_cmp);
@@ -224,6 +292,15 @@ fn what_a_picture_made_at_the_canvas_costs() {
         sets.push(set);
     }
     let (cut_pages, cut_sets) = sets_of(engine, &CUT_346_SETS);
+    let (many_pages, many_sets) = many_rows(engine);
+    let many = |name, hands| Scene {
+        name,
+        pages: &many_pages,
+        sets: &many_sets,
+        steps: many_steps(&many_sets, hands),
+        extent: canvas,
+        a_walk: usize::MAX,
+    };
     let paper = Step::Solid { colour: PAPER, rect: canvas };
     let rows_as_they_are: Vec<Step> = (0..ROWS).map(|set| row(set, (0, 0), WHOLE, NORMAL)).collect();
     let mut one_posed = rows_as_they_are.clone();
@@ -247,6 +324,8 @@ fn what_a_picture_made_at_the_canvas_costs() {
         cut("cut 346 as planned, by 512", cut_346((-471.0, -529.0))),
         cut("cut 346, BG by a part px", cut_346((-458.9, -520.6))),
         Scene { a_walk: usize::MAX, ..cut("cut 346 as planned, one walk", cut_346((-471.0, -529.0))) },
+        many("68 rows of a sixth each", 0),
+        many("68 of a sixth, 3 in a hand", 3),
     ];
     // Where a picture's tiles go: a pictures' page of [`A_WALK`] slots
     // after another, made once — as many as the widest world takes.
