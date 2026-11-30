@@ -11,6 +11,7 @@ import 'package:anicel/src/ui/storyboard_tab_host.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/home_page_probes.dart';
 import '../../helpers/semantics_as_the_app_runs.dart';
+import '../../helpers/settle_async.dart';
 import '../../helpers/wait_window.dart';
 
 /// What turning to the conte view costs, at growing cut counts —
@@ -53,12 +54,13 @@ void main() {
   String ms(Duration elapsed) =>
       (elapsed.inMicroseconds / 1000).toStringAsFixed(1);
 
-  /// Both clocks lent for [window] of real time; the frames asked for on
-  /// the way, and when the last of them was; when each picture landed.
+  /// Both clocks lent for [rounds] — a window ([lendBothClocks]); the
+  /// frames that asked for another on the way, and when the last of them
+  /// was; when each picture landed.
   Future<({int frames, Duration last, List<Duration> landings})> watch(
-    WidgetTester tester,
-    Duration window,
-  ) async {
+    WidgetTester tester, {
+    required int rounds,
+  }) async {
     final thumbnails = tester
         .widget<StoryboardTabHost>(find.byType(StoryboardTabHost))
         .thumbnails!;
@@ -68,17 +70,16 @@ void main() {
     thumbnails.landed.addListener(heard);
     var frames = 0;
     var last = Duration.zero;
-    while (clock.elapsed < window) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 20)),
-      );
-      final asked = tester.binding.hasScheduledFrame;
-      await tester.pump();
-      if (asked) {
-        frames += 1;
-        last = clock.elapsed;
-      }
-    }
+    await lendBothClocks(
+      tester,
+      rounds: rounds,
+      everyFrame: () {
+        if (tester.binding.hasScheduledFrame) {
+          frames += 1;
+          last = clock.elapsed;
+        }
+      },
+    );
     thumbnails.landed.removeListener(heard);
     return (frames: frames, last: last, landings: landings);
   }
@@ -121,7 +122,7 @@ void main() {
         final turning = Stopwatch()..start();
         await showStoryboardPanel(tester);
         turning.stop();
-        final after = await watch(tester, const Duration(seconds: 30));
+        final after = await watch(tester, rounds: 1500);
         final landed = after.landings;
         final gaps = [
           for (var i = 1; i < landed.length; i += 1) landed[i] - landed[i - 1],
@@ -129,7 +130,7 @@ void main() {
         // ignore: avoid_print
         print(
           'cuts=$cuts turn#$turn: the turn ${ms(turning.elapsed)} ms · '
-          'then ${after.frames} frames over 30 s, the last at '
+          'then ${after.frames} frames over 1500 rounds, the last at '
           '${ms(after.last)} ms · ${landed.length} pictures landed'
           '${landed.isEmpty ? '' : ', the first at ${ms(landed.first)} ms, '
                     'the last at ${ms(landed.last)} ms'}'
