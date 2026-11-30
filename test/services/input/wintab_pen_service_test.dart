@@ -52,19 +52,19 @@ void main() {
     );
   });
 
-  test('the canvas pointer mappings default right=eyedropper/wheel=none '
-      'and round-trip (PEN-7a; I-15 moved the pan to Space)', () {
+  test('the canvas pointer mappings default right=eyedropper/wheel=pan '
+      'and round-trip (PEN-7a; I-183 gave the wheel the pan again)', () {
     const defaults = AppInputSettings();
     expect(defaults.canvasRightClick.action, CanvasPointerAction.eyedropper);
     expect(
       defaults.canvasRightClick.release,
       CanvasPointerRelease.returnToTool,
     );
-    // 🗣️I-15: 「휠클릭은 왜 남아있는거지? 잔재 삭제해주고」.
-    expect(defaults.canvasWheelClick.action, CanvasPointerAction.none);
+    // 🗣️I-183: 「기본값 없음인데 손바닥으로 두자」.
+    expect(defaults.canvasWheelClick.action, CanvasPointerAction.pan);
     expect(
       AppInputSettings.fromJson(const {}).canvasWheelClick.action,
-      CanvasPointerAction.none,
+      CanvasPointerAction.pan,
     );
     // Old settings files (no field) get the defaults.
     expect(

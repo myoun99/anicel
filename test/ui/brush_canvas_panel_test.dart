@@ -17,6 +17,7 @@ import 'package:anicel/src/ui/brush/brush_edit_cache_invalidation_sink.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/drawing_cursor.dart';
 import 'package:anicel/src/ui/brush/tool_cursor_look.dart';
+import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/brush_edit_canvas_input_settings.dart';
 import 'package:anicel/src/ui/canvas/canvas_view_hold.dart';
 import 'package:anicel/src/ui/canvas/canvas_viewport_gesture_layer.dart';
@@ -2543,10 +2544,18 @@ void main() {
     });
 
     testWidgets('🗣️I-15: the held pan drags the view without an editable '
-        'frame — and the wheel click, unmapped by default, drags nothing', (
+        'frame — and the wheel click, mapped to 「없음」, drags nothing', (
       tester,
     ) async {
       addTearDown(() => CanvasViewHold.held.value = null);
+      addTearDown(
+        () => AppInput.settings.value = AppInputSettings.testCorpusBaseline,
+      );
+      AppInput.settings.value = AppInput.settings.value.copyWith(
+        canvasWheelClick: const CanvasPointerMapping(
+          action: CanvasPointerAction.none,
+        ),
+      );
       final viewports = <CanvasViewport>[];
       await tester.pumpWidget(
         blankPanel(
@@ -2567,7 +2576,7 @@ void main() {
       }
 
       await dragWith(kMiddleMouseButton);
-      expect(viewports, isEmpty, reason: '「잔재 삭제」: the wheel pans nothing');
+      expect(viewports, isEmpty, reason: '「없음」: the wheel pans nothing');
 
       CanvasViewHold.held.value = ViewHold.pan;
       await dragWith(kPrimaryButton);

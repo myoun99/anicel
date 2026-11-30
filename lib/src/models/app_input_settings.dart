@@ -37,12 +37,7 @@ class AppInputSettings {
     this.canvasRightClick = const CanvasPointerMapping(
       action: CanvasPointerAction.eyedropper,
     ),
-    // 🗣️I-15 (유저 2026-09-11): 「기본값을 휠클릭이 아니라 스페이스바로 이동」,
-    // then 「휠클릭은 왜 남아있는거지? 잔재 삭제해주고」 — the pan's default is
-    // the held Space; the wheel click pans only when mapped to.
-    this.canvasWheelClick = const CanvasPointerMapping(
-      action: CanvasPointerAction.none,
-    ),
+    this.canvasWheelClick = defaultCanvasWheelClick,
     this.canvasPenTail = const CanvasPointerMapping(
       action: CanvasPointerAction.eraser,
     ),
@@ -251,6 +246,18 @@ class AppInputSettings {
     [50, 75, 100, 125, 150, 200, 300, 400],
     [10, 25, 50, 75, 100, 125, 150, 200, 300, 400],
   ];
+
+  /// What the wheel click does on the canvas until someone maps it.
+  ///
+  /// 🗣️I-15 (유저 2026-09-11): 「기본값을 휠클릭이 아니라 스페이스바로 이동」,
+  /// then 「휠클릭은 왜 남아있는거지? 잔재 삭제해주고」 — it went to `none`,
+  /// the held Space being the pan's default.
+  /// 🗣️I-183 (유저 2026-11-30): 「지금 캔버스 휠클릭 기본값 없음인데
+  /// 손바닥으로 두자. 설정쪽 말하는것임」 — it is the pan again, beside the
+  /// held Space. The settings files that kept the old default follow it
+  /// (`AppInputSettingsStore`).
+  static const CanvasPointerMapping defaultCanvasWheelClick =
+      CanvasPointerMapping(action: CanvasPointerAction.pan);
 
   /// The TEST-CORPUS baseline (see test/flutter_test_config.dart): the
   /// corpus was written under touch-as-pen — timeline touch EDITS and
@@ -468,7 +475,7 @@ class AppInputSettings {
     ),
     canvasWheelClick: CanvasPointerMapping.fromJson(
       json['canvasWheelClick'],
-      fallback: const CanvasPointerMapping(action: CanvasPointerAction.none),
+      fallback: defaultCanvasWheelClick,
     ),
     canvasPenTail: CanvasPointerMapping.fromJson(
       json['canvasPenTail'],

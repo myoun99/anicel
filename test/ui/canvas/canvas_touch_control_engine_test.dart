@@ -268,10 +268,15 @@ void main() {
     }
 
     expect(await drag(kPrimaryButton), isNull, reason: 'the tool has it');
+    AppInput.settings.value = AppInput.settings.value.copyWith(
+      canvasWheelClick: const CanvasPointerMapping(
+        action: CanvasPointerAction.none,
+      ),
+    );
     expect(
       await drag(kMiddleMouseButton),
       isNull,
-      reason: '「잔재 삭제」: unmapped by default, the wheel pans nothing',
+      reason: 'mapped to 「없음」, the wheel pans nothing',
     );
     AppInput.settings.value = AppInput.settings.value.copyWith(
       canvasWheelClick: const CanvasPointerMapping(

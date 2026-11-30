@@ -165,10 +165,12 @@ void main() {
     expect(canvasPressPans(0), isFalse, reason: 'a hover presses nothing');
   });
 
-  test('a button pans when its canvas mapping says so — and the wheel no '
-      'longer does by default (「잔재 삭제」)', () {
-    expect(canvasPressPans(kMiddleMouseButton), isFalse);
+  test('a button pans when its canvas mapping says so — the wheel by '
+      'default (I-183 「손바닥으로 두자」)', () {
+    expect(canvasPressPans(kMiddleMouseButton), isTrue);
     expect(canvasPressPans(kSecondaryMouseButton), isFalse);
+    map(wheel: CanvasPointerAction.none);
+    expect(canvasPressPans(kMiddleMouseButton), isFalse);
     map(wheel: CanvasPointerAction.pan);
     expect(canvasPressPans(kMiddleMouseButton), isTrue);
     expect(canvasPressPans(kSecondaryMouseButton), isFalse);
@@ -189,7 +191,7 @@ void main() {
 
   test('a press a mapped button claims draws only when the mapping '
       'erases', () {
-    // The defaults: right = the eyedropper hold, wheel = nothing.
+    // The defaults: right = the eyedropper hold, wheel = the pan.
     expect(draws(kSecondaryMouseButton), isFalse);
     expect(draws(kMiddleMouseButton), isFalse);
     expect(
