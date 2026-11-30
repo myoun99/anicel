@@ -33,9 +33,14 @@ class TvppClipConversion {
 ///    it still starts a block, whose cel simply stays empty.
 ///
 /// Re-exposed drawings are stored as separate, pixel-identical images in
-/// the file, and import as separate cels: in TVPaint they ARE separate
-/// images (editing one never edits the other), so collapsing them the
-/// way the export's `images[]` manifest suggests would invent a link.
+/// the file. Each image slot is a drawing of its own here — no pixel is
+/// read yet — and the bake makes ONE cel of a layer's drawings that share
+/// the name typed for them and their picture (`TvpPicturesOfTypedNames`,
+/// 🗣️tvpp-repeats-of-one-name-come-in-as-1-1-Q1 유저 2026-12-01 「같은 그림은
+/// 한 셀 · 다른 그림은 다음 숫자」). ↩️Till then they imported as separate
+/// cels — 「in TVPaint they ARE separate images (editing one never edits
+/// the other), so collapsing them would invent a link」 — and a name typed
+/// again came in as 「1-1」.
 TvppClipConversion convertTvppClip(
   TvppClip clip, {
   required int clipIndex,

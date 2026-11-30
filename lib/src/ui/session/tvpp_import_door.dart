@@ -19,9 +19,12 @@ import '../../core/progress_share.dart';
 import '../../core/turns.dart';
 import '../../core/worker_count.dart';
 import '../../models/app_frame_grid_settings.dart';
+import '../../models/brush_frame_key.dart';
 import '../../models/canvas_size.dart';
 import '../../models/cut.dart';
 import '../../models/cut_camera.dart';
+import '../../models/cut_id.dart';
+import '../../models/layer.dart';
 import '../../models/media_asset.dart' show normalizedMediaPath;
 import '../../models/import/tvpp_convert.dart';
 import '../../models/import/tvpp_parse.dart';
@@ -32,8 +35,10 @@ import '../../models/track_id.dart';
 import '../../models/track_se_migration.dart';
 import '../../services/diagnostics/memory_black_box.dart';
 import '../../services/import/media_import_planner.dart';
+import '../../services/import/picture_print.dart';
 import '../../services/import/raster_cel_import.dart';
 import '../../services/import/tvp_import_planner.dart';
+import '../../services/import/tvp_typed_names.dart';
 import '../../services/import/tile_cutter.dart';
 import '../../services/import/tvpp_raster_decoder.dart';
 import '../../services/layer_pose_matrix.dart' show LayerPlacement;
@@ -52,6 +57,12 @@ import 'project_file_door.dart';
 import 'render_caches.dart';
 import 'session_roles.dart';
 import '../../models/import/import_warning.dart';
+
+/// A cel cut into its tiles on its worker, and the print of the pixels it
+/// was cut from ([TvppImportDoor.decodeEach]'s `printed`).
+typedef PrintedCel = ({AnicelLaidCel cel, PicturePrint print});
+
+bool _printsNone(int index) => false;
 
 /// The TVPaint project door.
 class TvppImportDoor {
@@ -101,6 +112,9 @@ class TvppImportDoor {
   /// from the last one that stood alone, streams side by side
   /// ([_Decoding.inOrder]). A worker is sent a record, or what a picture is
   /// made of, never a picture's pixels.
+  ///
+  /// A cel [printed] names lands with the print of its pixels, folded on
+  /// its worker as they are cut ([PrintedCel]).
   @visibleForTesting
   static Future<void> decodeEach(
     List<(TvpImportPlan, Cut, PlannedCelBake, TvppSlot)> work, {
@@ -109,12 +123,14 @@ class TvppImportDoor {
     required Future<void> Function(int index, CelLay lay, Object decoded)
     landed,
     required bool Function() stopped,
+    bool Function(int index) printed = _printsNone,
   }) async {
     final decoding = _Decoding(
       Turns(atOnce),
       windowOf: windowOf,
       landed: landed,
       stopped: stopped,
+      printed: printed,
     );
     await Future.wait([
       for (var i = 0; i < work.length; i += 1)
@@ -153,13 +169,15 @@ class TvppImportDoor {
     Uint8List window, {
     required TvppSlot slot,
     required CelLay lay,
+    required bool printed,
   }) {
     final windowSlot = _inTheWindow(slot);
     final size = lay.picture;
     final layout = lay.layout;
     final cut = tileCutOf(lay.cut);
+    final into = printed ? _printedInto : _cutInto;
     return onAWorker<Object>(
-      () => _cutInto(
+      () => into(
         layout,
         cut,
         size.width,
@@ -179,12 +197,14 @@ class TvppImportDoor {
   static Future<Object> _drawOnWorker(
     TvppTileSources sources, {
     required CelLay lay,
+    required bool printed,
   }) {
     final size = lay.picture;
     final layout = lay.layout;
     final cut = tileCutOf(lay.cut);
+    final into = printed ? _printedInto : _cutInto;
     return onAWorker<Object>(
-      () => _cutInto(
+      () => into(
         layout,
         cut,
         size.width,
@@ -236,6 +256,28 @@ class TvppImportDoor {
     } on TvppRasterDecodeException catch (error) {
       return error;
     }
+  }
+
+  /// [_cutInto], and the print of the rows as they went by ([PrintedCel]).
+  static Object _printedInto(
+    CelLayout layout,
+    TileCut cut,
+    int width,
+    void Function(RowSink row) feed,
+  ) {
+    final printer = PicturePrinter();
+    final decoded = _cutInto(
+      layout,
+      cut,
+      width,
+      (row) => feed((y, rgba) {
+        printer.add(y, rgba);
+        row(y, rgba);
+      }),
+    );
+    return decoded is AnicelLaidCel
+        ? (cel: decoded, print: printer.print)
+        : decoded;
   }
 
   /// Lands one decoded cel — or answers why it could not be landed.
@@ -347,6 +389,10 @@ class TvppImportDoor {
     bool Function()? isCancelled,
   }) async {
     final work = _tvppBakeWork(read._plans);
+    final pictures = {
+      for (final (plan, _) in read._plans)
+        plan.cut.id: TvpPicturesOfTypedNames(plan.typedNames),
+    };
     var bakedSoFar = 0;
     // 🚨READ BY OFFSET, ONE SLOT AT A TIME.
     //
@@ -380,12 +426,10 @@ class TvppImportDoor {
         }),
         landed: (index, lay, decoded) async {
           final (_, bakedCut, bake, _) = work[index];
-          final unread = await _landCel(
-            decoded,
-            lay: lay,
-            cut: bakedCut,
-            bake: bake,
-          );
+          final own = _ownPictureOf(decoded, bake, pictures[bake.cutId]!);
+          final unread = own == null
+              ? null
+              : await _landCel(own, lay: lay, cut: bakedCut, bake: bake);
           if (unread != null) {
             warnings.add(unread);
           }
@@ -393,14 +437,66 @@ class TvppImportDoor {
           onProgress?.call(bakedSoFar / work.length);
         },
         stopped: () => isCancelled?.call() ?? false,
+        printed: (index) {
+          final (_, _, bake, _) = work[index];
+          return pictures[bake.cutId]!.prints(bake.frameId);
+        },
       );
       MaterializeCancelled.throwIf(isCancelled);
+      _settleTypedNames(pictures);
     } finally {
       await reader.close();
       // The staged copy outlives the decode now, because the decode
       // reads FROM it. It was deleted the moment the bytes were in hand
       // back when the whole file was held in memory.
       unawaited(FolderPicker.letGoOfStagedCopy(source));
+    }
+  }
+
+  /// What [bake]'s drawing lands of [decoded]: the cel it was cut into, or
+  /// why it would not decode — or null where its print says another drawing
+  /// of its name was read with its picture first. It IS that drawing
+  /// ([TvpPicturesOfTypedNames.settled]), and its tiles are given back.
+  static Object? _ownPictureOf(
+    Object decoded,
+    PlannedCelBake bake,
+    TvpPicturesOfTypedNames pictures,
+  ) {
+    if (decoded is! PrintedCel) {
+      return decoded;
+    }
+    if (pictures.landsFirst(bake.frameId, decoded.print)) {
+      return decoded.cel;
+    }
+    freeLaidCel(decoded.cel);
+    return null;
+  }
+
+  /// Each cut's rows that name drawings alike made cels of the pictures the
+  /// bake read ([TvpPicturesOfTypedNames.settled]), each cel's picture
+  /// under its own key — one write of the cut's rows, not an edit: the
+  /// session is in no tab yet and holds nothing to undo.
+  void _settleTypedNames(Map<CutId, TvpPicturesOfTypedNames> pictures) {
+    final store = _renderCaches.brushFrameStore;
+    for (final MapEntry(key: cutId, value: ofTheCut) in pictures.entries) {
+      final cut = _project.cutById(cutId);
+      if (cut == null || ofTheCut.namesNoneAlike) {
+        continue;
+      }
+      final layers = <Layer>[];
+      final moves = <(BrushFrameKey, BrushFrameKey)>[];
+      for (final layer in cut.layers) {
+        final settled = ofTheCut.settled(layer);
+        layers.add(settled.layer);
+        for (final (from, to) in settled.moves) {
+          moves.add((
+            _project.brushFrameKeyForCut(cut, layer.id, from),
+            _project.brushFrameKeyForCut(cut, layer.id, to),
+          ));
+        }
+      }
+      store.rekeyFrames(moves);
+      _project.repository.setCutLayers(cutId: cutId, layers: layers);
     }
   }
 
@@ -439,12 +535,16 @@ class _Decoding {
     required this.windowOf,
     required this.landed,
     required this.stopped,
+    required this.printed,
   });
 
   final Turns turns;
   final Future<Uint8List> Function(TvppSlot slot) windowOf;
   final Future<void> Function(int index, CelLay lay, Object decoded) landed;
   final bool Function() stopped;
+
+  /// Whether cel `index` lands with its print ([PrintedCel]).
+  final bool Function(int index) printed;
 
   /// A stop was asked for: no more is read, and what a worker still hands
   /// back is given back unlaid.
@@ -463,6 +563,7 @@ class _Decoding {
       await windowOf(slot),
       slot: slot,
       lay: lay,
+      printed: printed(index),
     );
     if (decoded is TvppNeedsThePictureBefore) {
       _afterTheOneBefore[slot] = (index: index, lay: lay);
@@ -535,7 +636,11 @@ class _Decoding {
             return;
           }
           final decoded = shown is TvppTileSources
-              ? await TvppImportDoor._drawOnWorker(shown, lay: lay)
+              ? await TvppImportDoor._drawOnWorker(
+                  shown,
+                  lay: lay,
+                  printed: printed(index),
+                )
               : shown ?? const TvppNeedsThePictureBefore();
           await _land(index, lay, decoded);
         }),
@@ -592,6 +697,8 @@ class _Decoding {
     if (_halted) {
       if (decoded is AnicelLaidCel) {
         freeLaidCel(decoded);
+      } else if (decoded is PrintedCel) {
+        freeLaidCel(decoded.cel);
       }
       return;
     }
