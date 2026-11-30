@@ -24,9 +24,9 @@ import '../../helpers/wait_window.dart';
 /// `tool/cut_clone_project.dart`) is opened in the app and the conte view
 /// turned to twice, back to the timeline between: the turn on the pumped
 /// clock, and then a window on both clocks — the panel pictures are laid by
-/// the real engine — watching for the last frame anything asked for, as
-/// the Surface's run watched the screen for its last change. Read the
-/// ratios, not the absolutes: a debug build on a shared machine.
+/// the real engine — watching when each picture lands, as the Surface's
+/// run watched the screen for its last change. Read the ratios, not the
+/// absolutes: a debug build on a shared machine.
 ///
 /// 🔬What it found (2026-11-30; 20 · 100 · 300 cuts): nothing grows with
 /// the cut count. The turn 0.9–1.8 s; the first picture 4.3–5.8 s after the
@@ -54,10 +54,9 @@ void main() {
   String ms(Duration elapsed) =>
       (elapsed.inMicroseconds / 1000).toStringAsFixed(1);
 
-  /// Both clocks lent for [rounds] — a window ([lendBothClocks]); the
-  /// frames that asked for another on the way, and when the last of them
-  /// was; when each picture landed.
-  Future<({int frames, Duration last, List<Duration> landings})> watch(
+  /// Both clocks lent for [rounds] — a window ([lendBothClocks]) — and when
+  /// each picture landed on the way.
+  Future<List<Duration>> landingsOver(
     WidgetTester tester, {
     required int rounds,
   }) async {
@@ -68,20 +67,9 @@ void main() {
     final landings = <Duration>[];
     void heard() => landings.add(clock.elapsed);
     thumbnails.landed.addListener(heard);
-    var frames = 0;
-    var last = Duration.zero;
-    await lendBothClocks(
-      tester,
-      rounds: rounds,
-      everyFrame: () {
-        if (tester.binding.hasScheduledFrame) {
-          frames += 1;
-          last = clock.elapsed;
-        }
-      },
-    );
+    await lendBothClocks(tester, rounds: rounds);
     thumbnails.landed.removeListener(heard);
-    return (frames: frames, last: last, landings: landings);
+    return landings;
   }
 
   testWidgets('turning to the conte view vs the cut count', (tester) async {
@@ -122,16 +110,14 @@ void main() {
         final turning = Stopwatch()..start();
         await showStoryboardPanel(tester);
         turning.stop();
-        final after = await watch(tester, rounds: 1500);
-        final landed = after.landings;
+        final landed = await landingsOver(tester, rounds: 1500);
         final gaps = [
           for (var i = 1; i < landed.length; i += 1) landed[i] - landed[i - 1],
         ]..sort();
         // ignore: avoid_print
         print(
           'cuts=$cuts turn#$turn: the turn ${ms(turning.elapsed)} ms · '
-          'then ${after.frames} frames over 1500 rounds, the last at '
-          '${ms(after.last)} ms · ${landed.length} pictures landed'
+          'over 1500 rounds after it ${landed.length} pictures landed'
           '${landed.isEmpty ? '' : ', the first at ${ms(landed.first)} ms, '
                     'the last at ${ms(landed.last)} ms'}'
           '${gaps.isEmpty ? '' : ', between them ${ms(gaps.first)} · '
