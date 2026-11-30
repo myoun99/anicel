@@ -8949,11 +8949,15 @@ void main() {
         expect(asked, isNotEmpty, reason: 'two fingers on a still canvas');
       });
 
-      testWidgets('beside any OTHER drag a finger is still the sign to let '
-          'go: a selection being traced is dropped', (tester) async {
+      // 🗣️H120 (유저 2026-11-30, iPad): 「손가락 모디파이어 되는데
+      // 올가미툴만 안되. 터치하면 사라져」. ↩️Till then a finger beside a
+      // selection being traced was the sign to let go, and dropped it.
+      testWidgets('beside a selection being traced a finger is its Shift as '
+          'beside a shape: the selection is made, not dropped', (
+        tester,
+      ) async {
         final env = await pumpSelectionPanel(tester);
         final origin = tester.getTopLeft(find.byKey(layerKey));
-        final before = env.history.undoCount;
 
         final pen = await tester.startGesture(
           origin + const Offset(100, 100),
@@ -8974,8 +8978,11 @@ void main() {
         await finger.up();
         await tester.pump();
 
-        expect(env.commands.region, isNull, reason: 'nothing was selected');
-        expect(env.history.undoCount, before);
+        expect(
+          env.commands.region,
+          isNotNull,
+          reason: 'the selection traced beside the finger was made',
+        );
       });
 
       testWidgets('the switch is the shape tool\'s: the fill tool\'s shape '
