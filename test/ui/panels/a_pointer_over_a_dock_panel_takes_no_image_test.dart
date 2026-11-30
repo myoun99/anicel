@@ -10,9 +10,11 @@ import 'package:anicel/src/services/brush_preset_file_service.dart';
 import 'package:anicel/src/services/brush_tip_library_service.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/panels/tool_size_preset_panel.dart';
+import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/static_raster.dart';
 import 'package:anicel/src/ui/widgets/still_raster.dart';
 
+import '../../helpers/app_faces.dart';
 import '../../helpers/named_finders.dart';
 import '../../helpers/project_scratch_folder.dart';
 import '../../helpers/rail_group_button.dart';
@@ -30,6 +32,19 @@ const _size = Size(1600, 1000);
 const _away = Offset(800, 500);
 
 void main() {
+  // 🚨IN THE APP'S OWN FACES: what [lights] counts is the part of a face
+  // its words leave to its hover, and in the test font a word is a block —
+  // an onion skin's number a block ten pixels a side in a face fourteen
+  // by sixteen, its hover the two or three rows over and under it. Which
+  // of the two was the platform's rasteriser's to say: 27 pixels on
+  // Windows, 18 on Linux, the line between them at 19.5 — bundle PR 1506's
+  // one red (2026-11-30, card bundle-pr-1506-a-dock-onion-test-leaves-an-
+  // engine-screen-on-linux; the engine's screen that test left was its
+  // body failing midway). The app's faces are what the app draws, on
+  // every platform: its pages wear the app's theme (`buildAppTheme`), which
+  // names them, and the faces are loaded (`loadTheAppFaces`).
+  setUpAll(loadTheAppFaces);
+
   setUp(() {
     StillRaster.debugCachePaysOverride = true;
     StaticRaster.debugCapturePaysOverride = false;
@@ -73,9 +88,9 @@ void main() {
     await tester.binding.setSurfaceSize(_size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      const RepaintBoundary(
+      RepaintBoundary(
         key: _capture,
-        child: MaterialApp(home: HomePage()),
+        child: MaterialApp(theme: buildAppTheme(), home: const HomePage()),
       ),
     );
     await tester.pumpAndSettle();
@@ -195,9 +210,12 @@ void main() {
     final inside = box.deflate(2);
     expect(
       changedIn(inside, rest, lit),
-      // A number lights about a quarter of its box: its words and its
-      // corners keep the rest.
-      greaterThan(inside.width * inside.height / 6),
+      // A face lights but for its words, set in the app's faces (the head
+      // of `main`): 🔬on Windows 85 % of an onion skin's number, 88 % of a
+      // brush, 95 % of a size preset (2026-11-30). ↩️The line was a sixth
+      // of the inside, set by a number in the test font — a block that
+      // left its hover a quarter.
+      greaterThan(inside.width * inside.height / 2),
       reason: 'the hover of the face at $box is seen',
     );
     await mouse.moveTo(_away);
@@ -243,6 +261,7 @@ void main() {
       RepaintBoundary(
         key: _capture,
         child: MaterialApp(
+          theme: buildAppTheme(),
           home: HomePage(
             presetFileService: BrushPresetFileService(
               filePath: '${directory.path}/brush_presets.json',
