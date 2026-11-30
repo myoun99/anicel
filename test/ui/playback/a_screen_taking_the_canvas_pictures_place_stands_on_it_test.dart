@@ -287,8 +287,8 @@ void main() {
       renderSnappedViewport(view, 1),
       reason: 'what is drawn over the canvas stands where the picture up '
           'was drawn — on a texture taken over as on one beside the '
-          'screen\'s own (_leftOnOwn) — not at the view as it is, over a '
-          'picture of another zoom',
+          'screen\'s own (PictureSeenThrough.standsIn) — not at the view '
+          'as it is, over a picture of another zoom',
     );
 
     await upIn(tester, next);
