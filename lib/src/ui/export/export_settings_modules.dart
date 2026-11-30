@@ -9,8 +9,10 @@ import '../../models/export_format_selection.dart';
 import '../../models/export_size_mode.dart';
 import '../../models/export_spec.dart';
 import '../../models/layer_mark.dart';
+import '../../models/layer_process.dart';
 import '../theme/app_theme.dart';
-import '../timeline/layer_label_controls.dart' show layerMarkChipText;
+import '../timeline/layer_label_controls.dart'
+    show layerMarkChipText, layerStepLabel;
 import '../widgets/app_window.dart';
 import '../text/app_strings.dart';
 import '../text/pixel_size_label.dart';
@@ -1321,8 +1323,10 @@ String exportCelKindLabel(ExportCelKind kind) => switch (kind) {
   // The conte ROW's word (콘티), not the sheet panel's (콘티 용지): the kind
   // is the row's drawings, written as cels are.
   ExportCelKind.conte => AppText.strings.tlKindStoryboard,
-  // The image ROW's word too — the kind is the image rows (F-578-Q4).
-  ExportCelKind.image => AppText.strings.tlKindImage,
+  // The 미술 LABEL's own word — the kind is the rows that wear it (H103-Q5,
+  // 유저 2026-11-30: 「이름을 「미술」로 되돌린다」). ↩️The image row's word,
+  // while the kind was the image rows (F-578-Q4).
+  ExportCelKind.art => layerStepLabel(LayerProcess.art),
   ExportCelKind.direction => AppText.strings.exSelDirection,
   ExportCelKind.timesheet => AppText.strings.panelTimesheet,
   ExportCelKind.envelope => AppText.strings.panelEnvelope,

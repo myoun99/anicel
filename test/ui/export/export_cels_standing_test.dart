@@ -195,8 +195,10 @@ void main() {
       expect(of(underNone, 'e').sheets, isEmpty, reason: 'E holds none');
     });
 
+    // 🗣️H88 (유저 2026-11-26): 「기준레이어 이름 따라가도록」 — Q1 「기준
+    // 이름 + 셀 이름」.
     test('a free attach row that is its stack\'s only picture lends the row '
-        'its name and its drawings — the row stays its base\'s', () {
+        'its drawings — the row stays its base\'s, and its name', () {
       final rows = board(
         film(),
         delta: ExportCelsCutDelta().withLayerOverride(
@@ -205,8 +207,16 @@ void main() {
         ),
       ).rows;
       final a = of(rows, 'a');
-      expect(a.name, 'A_r');
+      expect(a.name, 'A');
       expect(names(a.sheets), ['1', '2']);
+      expect(
+        {
+          for (final sheet in a.sheets.whereType<ExportCelSheet>())
+            sheet.row.name,
+        },
+        {'A_r'},
+        reason: 'the drawings are the rider\'s',
+      );
       expect(ids(rows), ['c', 'b', 'a', 'l'], reason: 'one row a stack');
     });
 

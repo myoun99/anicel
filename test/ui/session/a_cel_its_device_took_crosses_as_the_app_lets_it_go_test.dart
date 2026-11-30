@@ -14,6 +14,7 @@ import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart'
     show letTheGoneAppGpuEngineGo;
+import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/playback/frame_demand.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,6 +26,16 @@ import '../../helpers/the_apps_engine_let_go.dart';
 /// 않고 새 장치를 열어 사본으로 되살린다」 — and what the device took of a
 /// cel is told as every other emptying is, as the app lets it go
 /// (`BrushFrameStore.recordWhatWentWithTheDevice`).
+///
+/// 🗣️cel-originals-are-held-twice-in-ram-and-on-the-gpu-Q4 (유저): 「장치를
+/// 잃는다는게 애초에 별로 일어날 일도 아니라서 다시그리는거는 문제없음.
+/// 최대한 사본안만드는게 중요」 — a stroke's tiles keep its landing as their
+/// record, and the device takes none of them: the next engine makes them
+/// again. What a device still takes is a tile read before the app lets it
+/// go, with no engine to make it on (`EngineTileLedger._makesAgain`): it
+/// reads as the picture it landed on, and its cel's crossing is told then.
+/// ↩️Till 2026-11-26 (a stamp's landing kept as its tiles' record) a
+/// stroke's tiles had none, and the device took every cel not yet copied.
 ///
 /// ⚠️Each test loses the app's engine: the tests after it find the next.
 void main() {
@@ -95,8 +106,10 @@ void main() {
     return s;
   }
 
-  testWidgets('a cel that held nothing but what the device took is told '
-      'crossed to empty as the app lets the device go', (tester) async {
+  testWidgets('a cel whose strokes the engine alone held is drawn again on '
+      'the next engine, no crossing told, as the app lets the device go', (
+    tester,
+  ) async {
     await tester.runAsync(() async {
       final s = twoInkedCels();
       addTearDown(s.dispose);
@@ -111,9 +124,19 @@ void main() {
 
       theAppsEngineLostAndLetGo();
 
-      expect(cels.celContentRevision.value, told + 1);
-      expect(cels.celsLastCrossed, both);
-      expect(both.map(cels.celHasRenderableContent), [false, false]);
+      expect(cels.celContentRevision.value, told);
+      expect(both.map(cels.celHasRenderableContent), [true, true]);
+      for (final cel in both) {
+        expect(
+          cels
+              .bakedSurfaceOrNull(cel)!
+              .tiles
+              .values
+              .any((tile) => tile.pixels.any((byte) => byte != 0)),
+          isTrue,
+          reason: 'its ink made again on the next engine',
+        );
+      }
     });
   });
 
@@ -137,7 +160,11 @@ void main() {
         for (final sheet in sheets) sheet.celContentRevision.value,
       ];
 
-      theAppsEngineLostAndLetGo();
+      theAppsEngineLost();
+      for (final sheet in sheets) {
+        readBeforeTheAppLetsGo(sheet, cel);
+      }
+      letTheGoneAppGpuEngineGo();
 
       expect(
         [for (final sheet in sheets) sheet.celContentRevision.value],
@@ -168,7 +195,9 @@ void main() {
         reason: '⛔premise: kept over its row',
       );
 
-      theAppsEngineLostAndLetGo();
+      theAppsEngineLost();
+      readBeforeTheAppLetsGo(s.renderCaches.brushFrameStore, celOf(s, 'b'));
+      letTheGoneAppGpuEngineGo();
 
       expect(frames.keyOf(second).signature.nodes, isEmpty);
     });
@@ -202,6 +231,16 @@ void main() {
       expect(cels.celHasRenderableContent(b), isFalse);
     });
   });
+}
+
+/// Reads every tile of [cel] in [store] once the device is gone and before
+/// the app lets it go: with no engine to make them on, each reads as the
+/// picture it landed on (`EngineTileLedger._makesAgain`) — what the device
+/// still takes of a cel.
+void readBeforeTheAppLetsGo(BrushFrameStore store, BrushFrameKey cel) {
+  for (final tile in store.bakedSurfaceOrNull(cel)!.tiles.values) {
+    tile.pixels;
+  }
 }
 
 /// [s]'s cel [frame] of the row `layer`.

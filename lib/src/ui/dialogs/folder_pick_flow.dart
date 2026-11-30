@@ -11,6 +11,7 @@ import '../../services/persistence/app_export_settings.dart'
 import '../../services/persistence/folder_grant.dart';
 import '../../services/persistence/move_into_folder.dart';
 import '../../services/persistence/provider_documents.dart';
+import '../../services/persistence/session_scratch.dart';
 import '../text/app_strings.dart';
 import '../text/model_vocabulary.dart';
 import '../widgets/app_window.dart';
@@ -48,36 +49,6 @@ Future<String?> pickFolderForUser(
 bool folderPickNeedsStorageGrant(String operatingSystem) =>
     operatingSystem == 'android';
 
-/// PICK-6: whether a CANCELLED folder pick might really be a person looking
-/// for Google Drive, which no folder window can give them.
-///
-/// On Apple the Open button is DEAD in Drive: the delegate never fires, so
-/// the app receives a plain cancel and cannot tell the two apart. On
-/// Android Drive is not even LISTED — the system's folder window shows only
-/// the providers that can hand over a folder, and Drive's cannot (Google's
-/// own tracker, issue 135636079) — so a person looking for it can only
-/// cancel. 🪦Android was left out until 2026-09-27 on the belief that its
-/// window lists Drive and answers `noFilesystemPath` for it; that answer
-/// only ever comes from a provider that DOES hand over a folder with no
-/// path behind it, and it keeps its own notice.
-///
-/// Its own predicate, not borrowed from one that names the same platforms
-/// for another reason — that would leave this silently wrong the day either
-/// answer moves.
-bool folderPickCancelMayBeDrive(String operatingSystem) =>
-    operatingSystem == 'ios' ||
-    operatingSystem == 'macos' ||
-    operatingSystem == 'android';
-
-/// What the Drive notice tells a person on [operatingSystem] to use instead:
-/// where a folder CAN come from there — iCloud Drive and Dropbox on Apple
-/// (실측 2026-08-13, iPhone), this device on Android, where a sync app can
-/// keep a Drive folder.
-String folderPickDriveNoticeFor(String operatingSystem) =>
-    operatingSystem == 'android'
-    ? AppText.strings.folderPickDriveNoticeAndroid
-    : AppText.strings.folderPickDriveNotice;
-
 /// Test seam for the OS the flow branches on.
 ///
 /// The gate's whole job is to keep an Android user out of a picker that
@@ -90,20 +61,6 @@ String? debugOperatingSystemOverride;
 
 String get _operatingSystem =>
     debugOperatingSystemOverride ?? Platform.operatingSystem;
-
-/// Whether the Drive notice has already been shown this session.
-///
-/// Once, not once per picker: it is the same fact wherever folder mode
-/// survives, and a user who has read it does not need it again on the next
-/// import.
-///
-/// ⚠️Reset in `test/flutter_test_config.dart` — a top-level left true by one
-/// test would silence the notice for every file after it.
-@visibleForTesting
-bool debugDriveNoticeShown = false;
-
-bool get _driveNoticeShown => debugDriveNoticeShown;
-set _driveNoticeShown(bool value) => debugDriveNoticeShown = value;
 
 /// The same flow, keeping the whole grant.
 ///
@@ -127,7 +84,7 @@ Future<FolderGrant?> pickFolderGrantForUser(
   if (!context.mounted) {
     return null;
   }
-  return _spokenFor(context, grant, folderMode: true);
+  return _spokenFor(context, grant);
 }
 
 /// PICK-5: the same flow for FILES, keeping the grants whole.
@@ -345,7 +302,15 @@ Future<FolderGrant?> exportFileForUser(
   }
   // A document is a place the bytes LANDED (PICK-7: poured in through the
   // provider), not a refusal.
-  return _spokenFor(context, grant, acceptsDocuments: true);
+  final placed = await _spokenFor(context, grant, acceptsDocuments: true);
+  if (placed == null || !context.mounted) {
+    return placed;
+  }
+  return _placedWithItsSuffix(
+    context,
+    placed,
+    suggestedName ?? fileNameOfPath(sourcePath),
+  );
 }
 
 /// What became of finished outputs handed to the user
@@ -362,19 +327,24 @@ enum HandOver {
 
 /// The windows that can take finished outputs.
 enum HandOverRoad {
-  /// iOS's export picker: any number, files and folders alike, and the mode
-  /// that reaches Google Drive (실측 2026-08-13 — folder mode does not).
+  /// iOS's export picker: ONE file, and the mode that reaches Google Drive
+  /// (실측 2026-08-13 — folder mode does not).
   exportPicker,
 
   /// Android's save window: ONE file, anywhere a document can be made —
   /// Google Drive included.
   saveWindow,
 
-  /// A folder window, and the outputs moved there: Android's road for
-  /// SEVERAL finished outputs, which only a queue ends on — several jobs of
-  /// one file each (F-221-Q5, 유저 2026-10-06: 「큐가 끝날때 한번 위치
-  /// 묻는건 어떻지?」). No Android window places more than one file, and
-  /// its folder window does not list Google Drive.
+  /// A folder window, and the outputs moved there: the road for SEVERAL
+  /// finished outputs, which only a queue ends on — several jobs of one
+  /// file each (F-221-Q5, 유저 2026-10-06: 「큐가 끝날때 한번 위치 묻는건
+  /// 어떻지?」). Neither mobile's folder window reaches Google Drive
+  /// ([aFolderWindowMissesGoogleDriveOn]).
+  ///
+  /// ↩️iOS handed several over through its export picker until H112-Q1
+  /// (유저 2026-11-30: 「단일파일은 일반저장, 복수는 폴더쪽」): that window
+  /// reaches Drive, and it replaces no file of the same name — iOS keeps
+  /// both, and the app cannot touch what stood there.
   folderWindow,
 }
 
@@ -396,8 +366,9 @@ HandOverRoad handOverRoadFor(
   String operatingSystem, {
   required bool oneFile,
 }) => switch (operatingSystem) {
+  'ios' || 'android' when !oneFile => HandOverRoad.folderWindow,
   'ios' => HandOverRoad.exportPicker,
-  'android' => oneFile ? HandOverRoad.saveWindow : HandOverRoad.folderWindow,
+  'android' => HandOverRoad.saveWindow,
   _ => throw StateError(
     '$operatingSystem is asked where outputs go before they are made; '
     'nothing is handed over there.',
@@ -412,42 +383,44 @@ HandOverRoad handOverRoadFor(
 /// platform lets it be asked.
 ///
 /// - ONE FILE is asked first where a save window answers with a path and
-///   makes nothing ([FolderPicker.aSaveWindowAnswersAPathOn]): the
-///   desktops, macOS among them (유저: 「맥도 그럼 윈도랑 통일할수있으면
-///   통일」). Android's save window makes the file the moment a place is
-///   picked, and iOS has no window that asks before: 「ios는 어차피 먼저
-///   위치지정이 안된단거지」.
-/// - SEVERAL are asked a folder first everywhere but iOS, whose folder
-///   window cannot reach Google Drive — there everything is made first and
-///   handed over (F-221-Q2).
+///   makes nothing ([FolderPicker.aSaveWindowAnswersAPathOn], which keeps
+///   the law H112-Q5 set): the desktops, macOS among them (유저: 「맥도
+///   그럼 윈도랑 통일할수있으면 통일」). Android's save window makes the
+///   file the moment a place is picked, and iOS has no window that asks
+///   before: 「ios는 어차피 먼저 위치지정이 안된단거지」.
+/// - SEVERAL are asked a folder first everywhere — iOS too (H112-Q1, 유저
+///   2026-11-30: 「단일파일은 일반저장, 복수는 폴더쪽」), though its folder
+///   window cannot reach Google Drive: the order line says so where that is
+///   so ([aFolderWindowMissesGoogleDriveOn]). ↩️iOS made several first and
+///   handed them over (F-221-Q2), which reached Drive and replaced no file
+///   of the same name.
 ///
 /// Pure over the OS name, as [handOverRoadFor] is, so every platform's
 /// answer is pinned from the workstation this is written on.
 bool outputsAskedTheirPlaceFirst(
   String operatingSystem, {
   required bool oneFile,
-}) => oneFile
-    ? FolderPicker.aSaveWindowAnswersAPathOn(operatingSystem)
-    : operatingSystem != 'ios';
+}) => !oneFile || FolderPicker.aSaveWindowAnswersAPathOn(operatingSystem);
 
 /// [outputsAskedTheirPlaceFirst] on the machine the app runs on.
 bool outputsAskedTheirPlaceFirstHere({required bool oneFile}) =>
     outputsAskedTheirPlaceFirst(_operatingSystem, oneFile: oneFile);
 
-/// Whether a file asked its place through the save window is MADE
-/// ELSEWHERE AND MOVED ONTO IT on this machine, instead of written where it
-/// was told.
+/// Whether a folder window on [operatingSystem] cannot reach Google Drive:
+/// iOS's folder mode will not open a Drive folder (실측 2026-08-13), and
+/// Android's tree window does not list Drive at all. A desktop's lists the
+/// folder its Drive client keeps on disk.
 ///
-/// Where the pick is a grant — macOS's sandbox — the answer is the one path
-/// the app may write: no folder made around it, no temp file beside it. The
-/// writers do both, so the file is made in the run's room and one move puts
-/// it where the window said ([moveFileOnto]). Windows and Linux write
-/// straight at the place: a move there is a second copy across volumes for
-/// nothing.
-///
-/// ⚠️UNVERIFIED ON DEVICE: written on the Windows workstation
-/// ([FolderPicker.aSaveWindowAnswersAPathOn]).
-bool get aPlacedFileIsMovedOntoItsPlaceHere => FolderPicker.grantsAreScoped;
+/// What the export window's order line warns of where several outputs are
+/// asked a folder (H112-Q2, 유저 2026-11-30: 「아이패드판이나 그런쪽엔
+/// 셀출력같은 폴더피커쓰는곳에서 … 드라이브에 못내보냅니다 이런식으로?」).
+/// Pure over the OS name, as [outputsAskedTheirPlaceFirst] is.
+bool aFolderWindowMissesGoogleDriveOn(String operatingSystem) =>
+    operatingSystem == 'ios' || operatingSystem == 'android';
+
+/// [aFolderWindowMissesGoogleDriveOn] on the machine the app runs on.
+bool get aFolderWindowMissesGoogleDriveHere =>
+    aFolderWindowMissesGoogleDriveOn(_operatingSystem);
 
 /// The two windows [askWhereOutputsGo] opens, as functions: a folder
 /// window, and a save window offering a name — each answering null when
@@ -526,9 +499,16 @@ OutputPlaceWindows _systemPlaceWindows(BuildContext context) => (
 /// The caller owns [paths] afterwards: gone when [HandOver.placed] (moved,
 /// or poured and theirs to clear), and theirs to let go when
 /// [HandOver.declined].
+///
+/// [onLoneFileLanded] hears the name ONE file landed under — the window's
+/// to choose, not the app's: a name typed over in Android's save window,
+/// or the one iOS gives a copy it keeps beside a file of the same name
+/// (H112, the Galaxy Tab: the run's sentence named the file it had made,
+/// not the one that stood there).
 Future<HandOver> handOverFilesForUser(
   BuildContext context, {
   required List<String> paths,
+  void Function(String name)? onLoneFileLanded,
 }) async {
   // What a hand-over that failed half way left where it was made — the
   // rest is where the user put it.
@@ -542,6 +522,17 @@ Future<HandOver> handOverFilesForUser(
     () => _placedThroughItsRoad(context, left()),
     anythingLeft: () => left().isNotEmpty,
   );
+  // A grant is the answer of a window that places ONE file
+  // ([HandOverRoad.exportPicker], [HandOverRoad.saveWindow]); a folder
+  // window answers its folder, under which every name stands as made.
+  final landed = switch (placed) {
+    FolderGrant(document: ProviderDocument(:final name)) => name,
+    FolderGrant(:final path?) => fileNameOfPath(path),
+    _ => null,
+  };
+  if (landed != null) {
+    onLoneFileLanded?.call(landed);
+  }
   return placed == null ? HandOver.declined : HandOver.placed;
 }
 
@@ -693,9 +684,10 @@ Future<bool> _wouldPickAgain(BuildContext context, {Object? failed}) async {
 ///    about it.
 ///
 /// ⚠️Where the pick is a GRANT (macOS's sandbox) the answer is taken as it
-/// stands, bare name and all: the path the window answered is the one path
-/// the app may write, and the same name with a suffix is a file it was
-/// never handed ([FolderPicker.aSaveWindowAnswersAPathOn]).
+/// stands: the path the window answered is the one path the app may write,
+/// and the same name with a suffix is a file it was never handed
+/// ([FolderPicker.picksAreSandboxed]). The suffix is the window's there —
+/// it is told the type ([_typesTheWindowIsTold]).
 ///
 /// ⛔THE ONE DOOR TO THE SAVE WINDOW. ↩️There was a barer one beside it
 /// (`pickSaveDestinationForUser`: the pick, said out loud, and no more),
@@ -717,7 +709,10 @@ Future<FolderGrant?> pickSaveFileForUser(
     // The type's name is the app's word, so it speaks the app's language
     // (F-273) — the window around it is the system's, and speaks its own.
     acceptedTypeGroups: [
-      for (final group in acceptedTypeGroups)
+      for (final group in _typesTheWindowIsTold(
+        acceptedTypeGroups,
+        suggestedName,
+      ))
         group.labelledFor(AppText.language),
     ],
   );
@@ -729,44 +724,132 @@ Future<FolderGrant?> pickSaveFileForUser(
   if (picked == null || !context.mounted) {
     return null;
   }
-  final suffix = _suffixOf(suggestedName);
-  if (suffix.isEmpty ||
-      picked.toLowerCase().endsWith(suffix.toLowerCase()) ||
-      FolderPicker.grantsAreScoped) {
+  final suffixed = FolderPicker.picksAreSandboxed
+      ? null
+      : _withItsSuffix(picked, suggestedName);
+  if (suffixed == null) {
     return grant;
   }
-  final suffixed = '$picked$suffix';
-  if (File(suffixed).existsSync()) {
-    final strings = AppText.strings;
-    final replace = await askConfirm(
-      context,
-      ConfirmQuestion(
-        keys: (
-          window: const ValueKey<String>('save-as-replace-dialog'),
-          decline: const ValueKey<String>('save-as-replace-cancel'),
-          accept: const ValueKey<String>('save-as-replace-confirm'),
-        ),
-        title: strings.replaceFileTitle,
-        titleIcon: Icons.save_as_outlined,
-        message: strings.replaceFileMessageTemplate.replaceAll(
-          '{name}',
-          fileNameOfPath(suffixed),
-        ),
-      ),
-      accept: ConfirmChoice(
-        strings.commonReplace,
-        emphasis: AppWindowActionEmphasis.danger,
-      ),
-    );
-    if (replace != true || !context.mounted) {
-      return null;
-    }
+  if (!await _mayTake(context, suffixed)) {
+    return null;
   }
   return FolderGrant.granted(
     path: suffixed,
     bookmark: grant!.bookmark,
     kind: GrantKind.file,
   );
+}
+
+/// The file types [pickSaveFileForUser]'s window is told: the caller's, or
+/// — where the caller named none and the pick is a GRANT (macOS) — the type
+/// of [suggestedName]'s extension.
+///
+/// H73 (유저 2026-11-24: 「전플랫폼 통일식으로 해결」): a name typed bare
+/// ends in the extension of what is written. Where the pick is a path the
+/// app appends it after the window answers ([_withItsSuffix]); a grant is
+/// the one path the app may write (cf28c8677), so there the WINDOW has to:
+/// macOS's save panel appends the extension of the type it is told, and an
+/// export of one picture or movie told it none. ⛔Not handed to Windows or
+/// Linux: their window only filters by it, and what it lists is not this
+/// round's to change.
+List<XTypeGroup> _typesTheWindowIsTold(
+  List<XTypeGroup> named,
+  String suggestedName,
+) {
+  final suffix = _suffixOf(suggestedName);
+  if (named.isNotEmpty ||
+      suffix.isEmpty ||
+      !FolderPicker.picksAreSandboxed) {
+    return named;
+  }
+  final extension = suffix.substring(1);
+  return [XTypeGroup(label: extension.toUpperCase(), extensions: [extension])];
+}
+
+/// What a save window [placed] [suggestedName]'s file as — renamed to end
+/// in [suggestedName]'s extension where the name the user typed left it
+/// out, as [pickSaveFileForUser] names what it is about to write.
+///
+/// 🗣️H73 (유저 2026-11-24): 「갤탭에서 다른이름저장통해 png같은거 저장시
+/// 확장자지우고 이름지정해서 저장하면 윈도우처럼 자동으로 확장자 안붙음.
+/// 전플랫폼 통일식으로 해결」 — Android's save window makes the document
+/// under the name typed, extension or not; the app names it, not the OS.
+///
+/// ⚠️What a GRANT placed ([FolderPicker.picksAreSandboxed]) stands as it
+/// is, as [pickSaveFileForUser] takes one: it is the one file the app was
+/// handed. Its suffix is the window's: iOS's places the file under its own
+/// name, and macOS's panel is told the type and appends it (`exportFile`,
+/// macos/Runner/MainFlutterWindow.swift). A taken name the user does not
+/// replace leaves the file under the name typed — what stood there is not
+/// written over.
+Future<FolderGrant> _placedWithItsSuffix(
+  BuildContext context,
+  FolderGrant placed,
+  String suggestedName,
+) async {
+  if (placed.document case final document?) {
+    final name = _withItsSuffix(document.name, suggestedName);
+    if (name == null) {
+      return placed;
+    }
+    final renamed = await FolderPicker.renameDocument(document, name);
+    return renamed == null ? placed : FolderGrant.providerDocument(renamed);
+  }
+  final path = placed.path;
+  final suffixed = path == null || FolderPicker.picksAreSandboxed
+      ? null
+      : _withItsSuffix(path, suggestedName);
+  if (suffixed == null || !await _mayTake(context, suffixed)) {
+    return placed;
+  }
+  try {
+    File(path!).renameSync(suffixed);
+  } on FileSystemException {
+    return placed;
+  }
+  return FolderGrant.granted(path: suffixed, kind: GrantKind.file);
+}
+
+/// [picked] — the name, or the path, a save window answered with — ending
+/// in the extension [suggestedName] ends in: what is being written decides
+/// it, not what was typed. Null when it ends in it already, or there is
+/// none to end in.
+String? _withItsSuffix(String picked, String suggestedName) {
+  final suffix = _suffixOf(suggestedName);
+  return suffix.isEmpty || picked.toLowerCase().endsWith(suffix.toLowerCase())
+      ? null
+      : '$picked$suffix';
+}
+
+/// Whether [suffixed] — a name the app made, not one the window asked
+/// about — may be written: nothing stands there, or the user said to
+/// replace it (F-14).
+Future<bool> _mayTake(BuildContext context, String suffixed) async {
+  if (!File(suffixed).existsSync()) {
+    return true;
+  }
+  final strings = AppText.strings;
+  final replace = await askConfirm(
+    context,
+    ConfirmQuestion(
+      keys: (
+        window: const ValueKey<String>('save-as-replace-dialog'),
+        decline: const ValueKey<String>('save-as-replace-cancel'),
+        accept: const ValueKey<String>('save-as-replace-confirm'),
+      ),
+      title: strings.replaceFileTitle,
+      titleIcon: Icons.save_as_outlined,
+      message: strings.replaceFileMessageTemplate.replaceAll(
+        '{name}',
+        fileNameOfPath(suffixed),
+      ),
+    ),
+    accept: ConfirmChoice(
+      strings.commonReplace,
+      emphasis: AppWindowActionEmphasis.danger,
+    ),
+  );
+  return replace == true && context.mounted;
 }
 
 /// The extension [name] ends in, its dot included — empty for a name that
@@ -802,7 +885,6 @@ Future<bool> _storageGrantCleared(BuildContext context) async {
 Future<FolderGrant?> _spokenFor(
   BuildContext context,
   FolderGrant grant, {
-  bool folderMode = false,
   bool acceptsDocuments = false,
 }) async {
   switch (grant.status) {
@@ -815,26 +897,14 @@ Future<FolderGrant?> _spokenFor(
       await _showNoFilesystemPathNotice(context);
       return null;
     case FolderPickStatus.cancelled:
-      // Backing out is not an event — except in the one case the app cannot
-      // see. Google Drive gives no folder to any folder window — Open is
-      // dead in it on Apple, and on Android it is not listed at all — so a
-      // person who went looking for it arrives here looking exactly like
-      // someone who changed their mind ([folderPickCancelMayBeDrive]).
-      //
-      // Said ONCE per session, and only where it can happen: a real cancel
-      // costs the user one line they can ignore, and the alternative is
-      // never telling them at all.
-      if (folderMode &&
-          !_driveNoticeShown &&
-          folderPickCancelMayBeDrive(_operatingSystem)) {
-        _driveNoticeShown = true;
-        await showAppNotice(
-          context,
-          windowKey: const ValueKey<String>('folder-pick-drive-notice'),
-          title: AppText.strings.commonNotice,
-          message: folderPickDriveNoticeFor(_operatingSystem),
-        );
-      }
+      // 🗣️유저 2026-11-26 (cancelling-the-open-folder-picker-shows-the-
+      // google-drive-folder-warning-Q1): 「취소면 아무 안내도 없음」 —
+      // backing out is not an event, a folder pick's among them. ↩️A
+      // cancelled FOLDER pick on iOS · macOS · Android said once a session
+      // that Google Drive gives no folder (PICK-6, 08-14; Android 09-27):
+      // a person looking for Drive arrives here as one who changed their
+      // mind, and read as Drive refusing a cancel. Such a person is now
+      // told nothing — the cost the answer took.
       return null;
     case FolderPickStatus.noFilesystemPath:
       await _showNoFilesystemPathNotice(context);
@@ -923,12 +993,11 @@ Future<void> _showStorageGrantNotice(BuildContext context) {
 ///
 /// So the roads are the same and the reasons are the ones already written
 /// down: desktop has a save panel, so [pickSaveFileForUser] answers
-/// with a path and this writes there — or, where that path is the one the
-/// sandbox lets it write (macOS), makes the file in a room of its own and
-/// moves it there ([_writtenOnto]). iOS has none — Apple never built one —
-/// and Android's makes the file the moment a place is picked, so there the
-/// file is written into the app container FIRST and [exportFileForUser]
-/// moves it where the picker says.
+/// with a path and this writes there, macOS's among them (H112-Q5,
+/// [FolderPicker.aSaveWindowAnswersAPathOn]). iOS has none — Apple never
+/// built one — and Android's makes the file the moment a place is picked,
+/// so there the file is written into the app container FIRST and
+/// [exportFileForUser] moves it where the picker says.
 ///
 /// ⛔The container copy is deleted on the desktop road and MOVED on the
 /// scoped one, so neither leaves a second copy behind (유저 08-27: 「사본
@@ -962,9 +1031,13 @@ Future<String?> handWrittenFileToUser(
       return null;
     }
     // Straight to the destination — the desktop law, and the reason Save
-    // As stopped staging and moving (a cross-volume rename cannot work) —
-    // where the place allows it ([_writtenOnto]).
-    return await _writtenOnto(picked, write) ? picked : null;
+    // As stopped staging and moving (a cross-volume rename cannot work). A
+    // write that failed leaves nothing of its own there.
+    if (await write(picked)) {
+      return picked;
+    }
+    _discardQuietly(File(picked));
+    return null;
   }
   final grant = await placeStagedFileForUser(
     context,
@@ -976,48 +1049,12 @@ Future<String?> handWrittenFileToUser(
   return grant?.path ?? grant?.document?.uri;
 }
 
-/// [write] at [place], where the save window answered: straight there — or,
-/// where that path is all the place allows, no temp file beside it and no
-/// folder around it ([aPlacedFileIsMovedOntoItsPlaceHere], macOS's
-/// sandbox), made in a room of its own and moved onto it, as the export
-/// window's lone file is. Whether a file stands at [place] after. A write
-/// that failed leaves nothing of its own: straight there, what it made at
-/// [place] is swept ([_discardQuietly]) — in a room, it goes with the room,
-/// and whatever stood at [place] before was never touched.
-///
-/// ⛔Not merged with that run's `_madeInARoomAndMovedOnto`: the SECOND
-/// room-and-move, and the rule of three holds — the run's room is its
-/// outbox, read by everything the run writes. The third merges them.
-Future<bool> _writtenOnto(
-  String place,
-  Future<bool> Function(String path) write,
-) async {
-  if (!aPlacedFileIsMovedOntoItsPlaceHere) {
-    if (await write(place)) {
-      return true;
-    }
-    _discardQuietly(File(place));
-    return false;
-  }
-  final room = Directory.systemTemp.createTempSync('anicel_stage_');
-  try {
-    final made = File('${room.path}/${fileNameOfPath(place)}');
-    if (!await write(made.path) || !made.existsSync()) {
-      return false;
-    }
-    moveFileOnto(made.path, place);
-    return true;
-  } finally {
-    _discardStaging(room);
-  }
-}
-
 /// Whether [handWrittenFileToUser] writes its file into the app FIRST, for
 /// the OS picker to place after — where no save window asks the place
 /// before it is made (iOS, Android: [FolderPicker.aSaveWindowAnswersAPath],
 /// the law [outputsAskedTheirPlaceFirst] answers the export window's one
 /// file by). Read through the picker's own OS, as the save window it opens
-/// and the move onto its answer are ([aPlacedFileIsMovedOntoItsPlaceHere]).
+/// is.
 ///
 /// A caller that says what its write is doing asks it here, so its words
 /// follow the road the door takes: on this road a finished write is READY,
@@ -1072,10 +1109,19 @@ Future<FolderGrant?> placeStagedFileForUser(
   required Future<bool> Function(String stagingPath) write,
   bool keepsSavingThere = false,
 }) async {
-  // Its own directory so the cleanup below cannot reach anything else.
-  final stagingDirectory = Directory.systemTemp.createTempSync(
-    'anicel_stage_',
-  );
+  // Its own directory so the cleanup below cannot reach anything else —
+  // in this run's outbox, not the temp: a run that ends while the window
+  // is up leaves what it staged where the next launch looks for it
+  // ([SessionScratch.takeSavesLeftByRunsThatEnded]).
+  // 🗣️a-picker-over-the-app-crashes-the-gles-raster-on-1103-Q1 (유저
+  // 2026-11-25): 「앱죽으면 권고대로. 열겟습니까? 예 아니오. 아니오하면
+  // 버리게?」 ↩️It was `anicel_stage_` in the temp, and a run killed with
+  // the window up left a whole project there that nothing ever looked for
+  // — and the window had already made its 0-byte file at the place picked.
+  final stagingDirectory = Directory(
+    '${SessionScratch.outboxFolder()}${Platform.pathSeparator}'
+    'stage-${DateTime.now().microsecondsSinceEpoch}',
+  )..createSync(recursive: true);
   // 🚨EVERY WAY OUT TAKES THE ONE CLEANUP, A THROW INCLUDED (2026-10-08).
   // It was written out on each road that returned, so a writer or a window
   // that THREW left the whole staged file in the temp for good — the

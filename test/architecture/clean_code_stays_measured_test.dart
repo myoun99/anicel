@@ -1218,7 +1218,43 @@ void main() {
   /// master (`98c519c3d`) names those three added and nothing gone. ⛔Not
   /// folded into the span or the clock to fit: the pull is how a sound's
   /// frames are counted, the hearer is the window's — two questions.
-  const wideSignatures = 461;
+  ///
+  /// ⚠️461 → 463 on 2026-11-25, two named as the rule above asks (card
+  /// the-ui-isolate-still-waits-for-the-gpu-in-places W3 「색 편집 패스」):
+  /// `overwriteCelPixelsOnceTold` (seven) is `overwriteCelPixels`' told
+  /// sibling, its parameters the very ones, as
+  /// `buildSelectionLiftDabsOnceTold`'s are its waited one's; `_passOf`
+  /// (six) is the pass both of them state, its asserts said once.
+  /// 🔬`clean_code_diff` against the lane's base (`041e46271`) names those
+  /// two added and nothing gone. ⛔Not bundled into a record to fit: the
+  /// parameters are the verb's own — the channel, the value or the recipe,
+  /// the selector, the cut —, the public door's as named arguments.
+  ///
+  /// ⚠️463 → 465 on 2026-11-26, two named as the rule above asks (H79 —
+  /// 유저 2026-11-24: 「평소엔 작다가(인식박스크기는 동일) 호버되있거나
+  /// 조작중에 인식박스크기만큼 커지도록 … 싹다적용」): every handle the app
+  /// draws is the one mark. `paintHandleMark` (seven — the canvas, where,
+  /// its shape, whether the hand is on it, and the host's fill, line and
+  /// line's width) took what six painters each spelled; `paintBoxChrome`
+  /// (four → five) is told which handle the hand is on. 🔬`clean_code_diff`
+  /// against master (`c9ce54528`) names those two added and nothing gone.
+  /// ⛔Not folded to fit: the colours are each host's (a guide wears its
+  /// own, a point in hand the accent), the shape and the hand the mark's.
+  ///
+  /// ⚠️465 → 464 on 2026-11-26, following one down (H93 — a folder comes
+  /// into the import window as its files): `planCutFolderImport` went with
+  /// the cut-folder import it planned. 🔬`clean_code_diff` against master
+  /// (`eab51b356`) names that one gone and nothing added.
+  ///
+  /// ⚠️464 → 465 on 2026-11-30, one named (H110 — every save packs what it
+  /// wrote down over the directory it superseded): `compactAnicelInPlace`
+  /// (four → five) is told `from`, where the push-down starts — the whole
+  /// file for the save past the ratio, the save's own tail for every other.
+  /// ⛔Not folded into `readers`: who reads the file while it moves, and
+  /// which spans the save found, are two questions, and one record
+  /// answering both is the invented kind. 🔬`clean_code_diff` against
+  /// master (`d181f894a`) names that one added and nothing gone.
+  const wideSignatures = 465;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
@@ -1652,7 +1688,40 @@ void main() {
   /// each deleted a staged copy by hand took the one
   /// `FolderPicker.letGoOfStagedCopy`. 🔬`clean_code_diff` against master
   /// (`3b7c14714`) names it gone.
-  const longBodies = 393;
+  ///
+  /// ⚠️393 → 394 on 2026-11-25, one named as the rule above asks (card
+  /// opening-a-transform-box-holds-the-ui-over-half-a-second, 관제
+  /// 2026-11-25): `_CanvasPanelSelection._cutOneAhead` crossed sixty
+  /// (57 → 79) when a cel whose inked tiles the outline takes whole came
+  /// to be cut by its tiles there too (`liftTakingWholeTiles`) — on a mask
+  /// read already, the told doors beside it on the rest. 🔬`clean_code_diff`
+  /// against master (`a74dcef17`, at 393 — on its ceiling) names this one
+  /// and no other body. ⛔Not split to fit: the told doors' hole asks to be
+  /// forgotten through the very entry the cut is kept in, a closure over a
+  /// variable the method sets after them — a seam would hand that entry
+  /// across, and the two roads end in the one keeping. The tiles' road's
+  /// choice was taken out (`_wholeTilesAhead`, 관제 2026-11-25 18:2x: 「떼어
+  /// 보고 나아지면 하나 도로 내려라」), 79 → 70: it reads better, and what
+  /// is left over sixty is the told doors' own.
+  ///
+  /// ⚠️394 → 395 on 2026-11-26, one named as the rule above asks (H79, the
+  /// handle the hand is on drawn as big as it is taken):
+  /// `CelTextToolLayerState.build` crossed sixty carrying the hand over
+  /// the text's box (`MarkUnderHand`) round the layer that takes its
+  /// presses. `CanvasSelectionLayerState._antsPainted` is
+  /// `_antsLayer`'s body under a new name, the hand put round it.
+  /// 🔬`clean_code_diff` against master (`c9ce54528`) named those, and
+  /// `InteractiveCanvasBuild._overlayStack`, which went back under when
+  /// the guides and their hand became a step of their own (`_guides`).
+  ///
+  /// ⚠️395 → 392 on 2026-11-26, following three down (H93 — a folder
+  /// comes into the import window as its files):
+  /// `CutFolderImportDoor.importCutFolder` and `_FolderPlan._land` went with
+  /// the cut-folder import, and `_ImportDialogState._optionColumn` went back
+  /// under with the room it kept for a folder layer's span. 🔬
+  /// `clean_code_diff` against master (`eab51b356`) names those three gone
+  /// and nothing added.
+  const longBodies = 392;
   /// ⚠️52 → 53 on 2026-09-09, and the offender is named because the rule
   /// above says a session that pushes one up reads what it added.
   ///
@@ -2132,7 +2201,28 @@ void main() {
   /// told picture into. 🔬`clean_code_diff` against master (`714123138`)
   /// names this one and no other class. ⛔Not split to fit: whether it is
   /// dropped, parking or let go are its own fields, read beside them.
-  const longClasses = 88;
+  ///
+  /// ⚠️88 → 89 on 2026-11-25, ONE name: `_CanvasPanelSelection` crossed
+  /// (579 → 663) when a lift whose outline takes a cel's inked tiles whole
+  /// came to cut it by those tiles (card opening-a-transform-box-holds-the-
+  /// ui-over-half-a-second, 관제 2026-11-25: 「법은 타일 단위로 … 모든 선택에
+  /// 같은 코드」) — `_cutOfWholeTiles` beside `_cut`, which the press and
+  /// the box at rest both take. 🔬`clean_code_diff` against master
+  /// (`a74dcef17`) names this one and no other class. ⛔Not split to fit:
+  /// ⛔ONE CUT — the tiles' road stands beside the pixels' road it answers
+  /// for, as the box at rest's cuts do.
+  ///
+  /// ⚠️89 → 90 on 2026-11-30, ONE name: `StoryboardToolbarPanelContext`
+  /// crossed (595 → 611) when the conte panel's Delete came to answer a
+  /// projection row stood on with the timeline's cell (H75, 유저 2026-11-27
+  /// 「다 콘티 레이어에서도 사용가능하게」 · H101-Q1 「싱크 행의 지우기 = 그
+  /// 블록의 그림 비우기」): a rung more on its delete ladder. 🔬
+  /// `clean_code_diff` against master (`6a93cd411`) names this one and no
+  /// other class. It stood at 614 first: the gate and the press each walked
+  /// the ladder, the rung written in both — they read one walk now
+  /// (`_deleteRung`). ⛔Not split further to fit: a rung asks the bands and
+  /// the row this panel stands on, which are the class's own.
+  const longClasses = 90;
 
   late CleanCodeScan scan;
   setUpAll(() {

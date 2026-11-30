@@ -18,6 +18,7 @@ import 'package:anicel/src/ui/brush/transform_tool_options.dart';
 import 'package:anicel/src/ui/canvas/canvas_selection_layer.dart';
 import 'package:anicel/src/ui/canvas/canvas_touch_contacts.dart';
 import 'package:anicel/src/ui/canvas/selection_float_overlay.dart';
+import '../../helpers/ants_told_here.dart';
 import '../../helpers/wait_window.dart' show windowBehind;
 
 /// 🗣️I-136 (유저 2026-10-27): 「카메라 이동할때나 fx의 트랜스폼
@@ -98,6 +99,7 @@ void main() {
                 ),
                 onLiftConfirmed: (token, stamps, carry) => carries.add(carry),
                 onLiftReverted: (_) {},
+                antsTold: antsToldHere(),
               ),
             ),
           ),

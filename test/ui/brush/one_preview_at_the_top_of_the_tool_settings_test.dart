@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/brush_settings.dart';
 import 'package:anicel/src/models/brush_stamp_image.dart';
 import 'package:anicel/src/models/cut_piece.dart';
+import 'package:anicel/src/native/lost_screen.dart';
 import 'package:anicel/src/services/canvas_read_source.dart';
 import 'package:anicel/src/services/canvas_flood_fill.dart';
 import 'package:anicel/src/services/canvas_selection.dart';
@@ -240,6 +241,35 @@ void main() {
     );
     expect(other.debugDisposed, isTrue, reason: 'it owns what it baked');
     expect(bakes.asked, [1, 2], reason: '1 is up — nothing to bake');
+  });
+
+  testWidgets('🚨the screen standing again in a context made anew bakes the '
+      'stroke again, nothing in the brush moved', (tester) async {
+    addTearDown(LostScreen.debugForget);
+    final bakes = _GatedBakes();
+    await _pumpLive(tester, bakes);
+    final first = await bakes.finish(tester, 0);
+
+    LostScreen.debugStandAgain((
+      reason: 0x300E,
+      seenAt: DateTime(2026, 11, 26, 9, 15),
+      by: ScreenGoneBy.engine,
+    ));
+    await tester.pump();
+    expect(
+      bakes.asked,
+      [1, 1],
+      reason: 'made in the context that went, it draws empty in the new one',
+    );
+    expect(
+      tester.widget<RawImage>(find.byType(RawImage)).image,
+      same(first),
+      reason: 'what stood stays up till the new one is whole',
+    );
+
+    final again = await bakes.finish(tester, 1);
+    expect(tester.widget<RawImage>(find.byType(RawImage)).image, same(again));
+    expect(first.debugDisposed, isTrue, reason: 'it owns what it baked');
   });
 
   testWidgets('a bake that fails leaves the stroke up, and bakes the newest '

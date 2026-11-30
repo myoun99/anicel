@@ -104,7 +104,7 @@ void main() {
         onClear: () {},
         move: TimelineRangeMoveCallbacks(
           holds: (_) => false,
-          onBegin: (_) => false,
+          onBegin: (_, _) => false,
           onUpdate: ({required frameDelta, targetLayerId}) {},
           onEnd: () {},
           onCancel: () {},

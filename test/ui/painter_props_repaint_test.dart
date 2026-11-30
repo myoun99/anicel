@@ -51,7 +51,7 @@ SelectionAntsPainter _ants(
 }) => SelectionAntsPainter(
   repaint: const AlwaysStoppedAnimation<double>(0),
   viewport: CanvasViewport(),
-  committedRegion: null,
+  committed: null,
   screenOffset: Offset.zero,
   marqueeShapes: shapes,
   openTrails: trails,
@@ -177,7 +177,7 @@ void main() {
       SelectionAntsPainter box(List<int> inHand) => SelectionAntsPainter(
         repaint: const AlwaysStoppedAnimation<double>(0),
         viewport: CanvasViewport(),
-        committedRegion: null,
+        committed: null,
         screenOffset: Offset.zero,
         marqueeShapes: const [],
         openTrails: const [],

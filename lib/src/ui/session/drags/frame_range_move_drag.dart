@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show ValueNotifier, listEquals;
 import 'dart:collection' show SplayTreeMap;
+import 'dart:math' as math;
 
 import '../../../models/attach_picture_trade.dart';
 import '../../../models/attached_layer_resolve.dart'
@@ -157,11 +158,12 @@ LayerId _seatRowOf(ProjectAccess project, LayerId id) =>
 typedef _AttachTrade = ({List<Layer> group, List<FrameId> baseCels});
 
 /// The pictures a step trades ([BlockMoveDragPreview.picturesMoved]), and
-/// where the selection goes with them: onto [rows], [shift] frames along.
+/// where the selection goes with them: onto [rows], over the frames of
+/// [span] — the blocks the pictures went to.
 typedef _PictureTrade = ({
   List<CelPictureMove> moves,
   List<LayerId> rows,
-  int shift,
+  ({int start, int endExclusive}) span,
 });
 
 /// [span]'s [_AttachTrade] — null when its rows are not all of one attach
@@ -491,6 +493,7 @@ class FrameRangeMoveDrag {
     required TimelineFrameRangeSelection selectionBefore,
     required TrackFrameRangeSelection? trackSelectionBefore,
     required LayerId? grabLayerId,
+    required int? grabFrame,
     required ({Layer layer, int groupStart})? singleRow,
     required List<({Layer commit, int offset})>? multiSources,
     required List<BandLane> laneRiders,
@@ -511,6 +514,7 @@ class FrameRangeMoveDrag {
        _selectionBefore = selectionBefore,
        _trackSelectionBefore = trackSelectionBefore,
        _grabbedRow = grabLayerId,
+       _grabbedFrame = grabFrame,
        _singleRow = singleRow,
        _multiSources = multiSources,
        _laneRiders = laneRiders,
@@ -535,6 +539,7 @@ class FrameRangeMoveDrag {
   static FrameRangeMoveDrag? beginOnTrackAxis({
     required FrameRangeMoveRoles roles,
     LayerId? grabLayerId,
+    int? grabFrame,
   }) {
     final live = roles.selection.trackFrameRangeSelection.value;
     if (live == null) {
@@ -560,6 +565,7 @@ class FrameRangeMoveDrag {
       selectionBefore: span,
       trackSelectionBefore: live,
       grabLayerId: grabLayerId,
+      grabFrame: grabFrame,
       singleRow: null,
       multiSources: sources,
       laneRiders: lanes,
@@ -578,13 +584,15 @@ class FrameRangeMoveDrag {
   /// guard would make partial rect drops ambiguous).
   /// [grabLayerId] = the row the pointer went down on (R27 #8); null falls
   /// back to the selection's anchor row (the callers that have no pointer,
-  /// e.g. tests of a single-row move).
+  /// e.g. tests of a single-row move). [grabFrame] = the frame it went down
+  /// on ([_grabbedFrame]).
   static FrameRangeMoveDrag? begin({
     required FrameRangeMoveRoles roles,
     required RowSpans rowSpans,
     required FoldersAndAttachments folders,
     required RangeSelections rangeSelections,
     LayerId? grabLayerId,
+    int? grabFrame,
   }) {
     final span = roles.selection.frameRangeSelection.value;
     if (span == null || !rangeSelections.rangeSelectionEligible(span.layerId)) {
@@ -620,6 +628,7 @@ class FrameRangeMoveDrag {
               attachTrade,
               folders: folders,
               grabLayerId: grabLayerId,
+              grabFrame: grabFrame,
             )
           : null;
     }
@@ -628,6 +637,7 @@ class FrameRangeMoveDrag {
       selectionBefore: span,
       trackSelectionBefore: null,
       grabLayerId: grabLayerId ?? span.layerId,
+      grabFrame: grabFrame,
       singleRow: subjects.singleRow,
       multiSources: subjects.multiSources,
       laneRiders: lanes,
@@ -785,6 +795,7 @@ class FrameRangeMoveDrag {
     _AttachTrade? attachTrade, {
     required FoldersAndAttachments folders,
     required LayerId? grabLayerId,
+    required int? grabFrame,
   }) {
     final bases = [
       for (final id in span.spanLayerIds)
@@ -799,6 +810,7 @@ class FrameRangeMoveDrag {
       selectionBefore: span,
       trackSelectionBefore: null,
       grabLayerId: grabLayerId ?? span.layerId,
+      grabFrame: grabFrame,
       singleRow: null,
       multiSources: const [],
       laneRiders: const [],
@@ -884,6 +896,12 @@ class FrameRangeMoveDrag {
   /// counts its hop among the rows of an attach group (F-330), where a
   /// mirror is a row.
   final LayerId? _grabbedRow;
+
+  /// The frame the hand went down on, on the span's own axis — null for a
+  /// caller that has no pointer, which holds the span by the start of its
+  /// first block. Where a trade of pictures counts the hand from
+  /// ([blockHeldAt], H111).
+  final int? _grabbedFrame;
 
   /// The row a step's row hop is measured FROM — and the row a step with no
   /// frame delta has come back to: the row grabbed, or the selection's
@@ -2007,7 +2025,11 @@ class FrameRangeMoveDrag {
         for (final row in _selectionBefore.spanLayerIds)
           group[group.indexOf(row) + hop],
       ],
-      shift: 0,
+      // A hop on the same frames: the rows' blocks are the ones it left.
+      span: (
+        start: _selectionBefore.startIndex,
+        endExclusive: _selectionBefore.endIndexExclusive,
+      ),
     );
   }
 
@@ -2051,10 +2073,11 @@ class FrameRangeMoveDrag {
     if (hops == null) {
       return null;
     }
-    final moves = [
+    final trades = [
       for (final (:row, :landing) in hops)
-        ..._picturesTradedOn(landing, from: row, frameDelta: frameDelta),
+        ?_picturesTradedOn(landing, from: row, frameDelta: frameDelta),
     ];
+    final moves = [for (final trade in trades) ...trade.moves];
     final givers = {for (final move in moves) (move.fromRow, move.fromCel)};
     return moves.isEmpty ||
             givers.length != moves.length ||
@@ -2063,7 +2086,16 @@ class FrameRangeMoveDrag {
         : (
             moves: moves,
             rows: [for (final (:landing, row: _) in hops) landing.id],
-            shift: frameDelta,
+            // The selection stands on the blocks the pictures went to,
+            // every row's. ↩️It rode the hand, frame for frame — which
+            // stood it across two blocks once a step short of a block's
+            // length traded (H111).
+            span: (
+              start: trades.map((trade) => trade.start).reduce(math.min),
+              endExclusive: trades
+                  .map((trade) => trade.endExclusive)
+                  .reduce(math.max),
+            ),
           );
   }
 
@@ -2085,19 +2117,23 @@ class FrameRangeMoveDrag {
     return hops;
   }
 
-  /// What the blocks of the span on [from] trade on [landing], [frameDelta]
-  /// frames along.
-  List<CelPictureMove> _picturesTradedOn(
+  /// What the blocks of the span on [from] trade on [landing], the hand
+  /// [frameDelta] frames along: the block it holds goes to the block it has
+  /// come to stand on ([picturesTradedInBlocks], H111). Null where none
+  /// trades.
+  ({List<CelPictureMove> moves, int start, int endExclusive})?
+  _picturesTradedOn(
     Layer landing, {
     required Layer from,
     required int frameDelta,
   }) {
     final blocks = _blocksWholeIn(_selectionBefore, from);
+    final (:held, :at) = blockHeldAt(blocks, _grabbedFrame);
     return picturesTradedInBlocks(
       from: from.id,
       cels: [for (final block in blocks) block.frameId],
       onto: landing,
-      at: blocks.first.startIndex + frameDelta,
+      hand: (held: held, at: at + frameDelta),
     );
   }
 
@@ -2154,9 +2190,13 @@ class FrameRangeMoveDrag {
       );
     }
     _slideSelectionOutline(
-      _selectionBefore,
+      TimelineFrameRangeSelection(
+        layerId: _selectionBefore.layerId,
+        startIndex: trade.span.start,
+        endIndexExclusive: trade.span.endExclusive,
+      ),
       landedLayerId: landedOn,
-      shift: trade.shift,
+      shift: 0,
       layerIds: trade.rows,
     );
   }

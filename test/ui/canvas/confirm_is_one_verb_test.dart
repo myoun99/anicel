@@ -29,6 +29,7 @@ import 'package:anicel/src/ui/home_page.dart';
 
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/panel_finders.dart';
+import '../../helpers/settle_async.dart';
 import '../../helpers/wait_window.dart'
     show waitOutTheWaitWindow, windowBehind;
 import '../../helpers/surface_rgba_in_place.dart';
@@ -323,10 +324,17 @@ void main() {
       visibleCanvasPoint(tester),
       kind: PointerDeviceKind.stylus,
     );
-    // The flood is worked out at the tap and lands after its frame
-    // (`_BrushEditFill`), so the frames settled land it.
-    // ↩️It waited six rounds of real time beside, while the flood was
+    // The flood is asked at the tap, told on the engine's thread and lands
+    // in the frame it is told (`_BrushEditFill`): real time, beside the
+    // frames.
+    // ↩️It was worked out at the tap, and the frames settled landed it
+    // (till 2026-11-25); before that it waited six rounds of real time,
     // worked out off the frame.
+    expect(
+      await settleAsync(tester, () => inkIn(pixelsOf(tester, frameA)) > 0),
+      isTrue,
+      reason: '⛔premise: the flood was told',
+    );
     await tester.pumpAndSettle();
     final filled = pixelsOf(tester, frameA);
     expect(inkIn(filled), greaterThan(0), reason: '⛔CONTROL: the bucket filled');

@@ -209,6 +209,82 @@ fn a_stream_the_pass_refuses_draws_nothing_and_says_why() {
     assert!(bytes.iter().all(|&byte| byte == 0));
 }
 
+/// The `size` pixels of `ops` from `at` drawn on the CPU through the ABI
+/// into `capacity` bytes of 7s: whether it drew, and the bytes.
+fn drawn_on_cpu_at(
+    (x, y): (i32, i32),
+    (width, height): (u32, u32),
+    ops: &[i32],
+    capacity: usize,
+) -> (bool, Vec<u8>) {
+    let mut bytes = vec![7; capacity];
+    // SAFETY: `ops` holds its length and `bytes` its capacity.
+    let ok =
+        unsafe { gpu_engine_grid_cpu_draw(x, y, width, height, ops.as_ptr(), ops.len(), bytes.as_mut_ptr(), capacity) };
+    (ok, bytes)
+}
+
+/// [`drawn_on_cpu_at`] from the stream's first pixel.
+fn drawn_on_cpu(size: (u32, u32), ops: &[i32], capacity: usize) -> (bool, Vec<u8>) {
+    drawn_on_cpu_at((0, 0), size, ops, capacity)
+}
+
+// A paper's rounded box at a fractional place, a ring left open on one side
+// and a grip on it, each half seen: what the CPU draws through the ABI is
+// what the pass draws, byte for byte (the random tiles of cpu_tests.rs hold
+// the raster itself to the pass).
+#[test]
+fn a_stream_drawn_on_the_cpu_through_the_abi_is_the_passs() {
+    let ops = [
+        &[5, 77, 140, 2900, 2100, 1536, 15, rgba(240, 236, 220, 255)][..],
+        &[6, -300, 90, 2400, 1800, 1024, 15, 384, 4, rgba(90, 90, 90, 200)],
+        &[7, 1500, 900, 1800, 1300, 1536, 256, 2, rgba(0, 0, 0, 97)],
+    ]
+    .concat();
+    let size = (12, 9);
+    let (ok, pass) = drawn(size, &ops, &[]);
+    assert!(ok, "{}", last_error());
+    let (ok, cpu) = drawn_on_cpu(size, &ops, 12 * 9 * 4);
+    assert!(ok, "{}", last_error());
+    assert_eq!(cpu, pass);
+    assert!(cpu.chunks(4).any(|pixel| pixel[3] != 0 && pixel[3] != 255), "an edge is drawn");
+    // A window from anywhere — inside the tile, past its edges either way
+    // — is those pixels of a wider one: a pixel's ops are its own place's.
+    let (ok, wide) = drawn_on_cpu_at((-4, -4), (20, 17), &ops, 20 * 17 * 4);
+    assert!(ok, "{}", last_error());
+    assert!(at(&wide, 20, 3, 6)[3] != 0, "the ring reaches past the tile's left");
+    for (x, y, width, height) in [(3, 2, 5, 4), (-2, -1, 6, 5), (9, 6, 6, 6), (0, 0, 12, 9)] {
+        let (ok, window) = drawn_on_cpu_at((x, y), (width, height), &ops, (width * height * 4) as usize);
+        assert!(ok, "{}", last_error());
+        for row in 0..height {
+            for column in 0..width {
+                let (px, py) = ((x + 4) as u32 + column, (y + 4) as u32 + row);
+                let i = ((row * width + column) * 4) as usize;
+                assert_eq!(window[i..i + 4], at(&wide, 20, px, py), "({px}, {py}) of the window from ({x}, {y})");
+            }
+        }
+    }
+}
+
+#[test]
+fn what_the_cpu_cannot_draw_writes_nothing_and_says_why() {
+    let white = rgba(255, 255, 255, 255);
+    let (ok, bytes) = drawn_on_cpu((2, 2), &[GLYPH, 0, 0, 0, 0, 1, 1, white], 16);
+    assert!(!ok);
+    assert!(last_error().contains("has no atlas"), "{}", last_error());
+    assert_eq!(bytes, [7; 16]);
+    let (ok, bytes) = drawn_on_cpu((2, 2), &[FILL_RECT, 0, 0, 1, 1, white], 12);
+    assert!(!ok);
+    assert!(last_error().contains("is 16 bytes, not 12"), "{}", last_error());
+    assert_eq!(bytes, [7; 12]);
+    let (ok, _) = drawn_on_cpu((1 << 16, 1 << 16), &[], 0);
+    assert!(!ok);
+    assert!(last_error().contains("past a length"), "{}", last_error());
+    let (ok, bytes) = drawn_on_cpu((1, 1), &[], 4);
+    assert!(ok, "none over clear: {}", last_error());
+    assert_eq!(bytes, [0; 4]);
+}
+
 #[test]
 fn letters_past_the_atlas_are_refused_with_why() {
     let side = ATLAS_SIDE;

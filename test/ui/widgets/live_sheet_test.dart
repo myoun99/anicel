@@ -206,6 +206,46 @@ void main() {
       }
     });
 
+    // 🚨A filled plate lays its inside at rest and a face in it its hover
+    // over that (card a-hover-in-a-capsule-or-a-dock-takes-the-regions-
+    // image-again-Q3 — the shown project's tab and its ✕): laid in the
+    // order they came to show, the fill laid last hid the hover.
+    testWidgets('the look of a box lies under the look of one standing in '
+        'it, whichever was laid first', (tester) async {
+      Widget surface(Color? outer) => LiveSheet(
+        child: Stack(
+          children: [
+            Positioned(
+              left: 10,
+              top: 10,
+              child: _Lamp(outer, size: const Size(60, 40)),
+            ),
+            const Positioned(
+              left: 10,
+              top: 10,
+              child: Padding(
+                padding: EdgeInsets.all(10),
+                child: Padding(
+                  padding: EdgeInsets.zero,
+                  child: _Lamp(_red, size: Size(20, 20)),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+      // The one in it lit first, the box after it.
+      await pump(tester, surface(null));
+      await pump(tester, surface(_blue));
+      final bytes = await captureBytes(tester);
+      expect(
+        at(tester, bytes, const Offset(30, 30)),
+        _red,
+        reason: 'the deeper look over the shallower',
+      );
+      expect(at(tester, bytes, const Offset(15, 15)), _blue);
+    });
+
     testWidgets('is drawn where its box stands and as large — through an '
         'offset, a shift and a scale', (tester) async {
       Widget surface(Widget Function(Widget child) sheet) => sheet(
@@ -809,38 +849,43 @@ void main() {
       );
     });
 
-    testWidgets('an outlined face paints its own inside, over the ground '
-        'it stands on', (tester) async {
+    // 🗣️card a-hover-in-a-capsule-or-a-dock-takes-the-regions-image-again-Q3
+    // (유저 2026-11-26, 「채움까지 불빛 층에」). ↩️Q1 (11-24) had it paint its
+    // own inside, in place.
+    testWidgets('an outlined face lays its inside on the sheet, its hover '
+        'over it — the pixels it paints in place', (tester) async {
       final mouse = await mouseOf(tester);
-      // The ground is painted in the sheet: an inside laid under it would
-      // not be seen, and an outlined face's edge is that inside's.
-      Widget surface(Widget Function(Widget child) sheet) => sheet(
-        ColoredBox(
-          color: AppColors.surface,
-          child: Align(
-            alignment: Alignment.topLeft,
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: AppIconButton(
-                keyValue: 'edged',
-                tooltip: 'Edged',
-                icon: const Icon(Icons.draw),
-                outlined: true,
-                onPressed: () {},
-              ),
-            ),
+      final face = Align(
+        alignment: Alignment.topLeft,
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: AppIconButton(
+            keyValue: 'edged',
+            tooltip: 'Edged',
+            icon: const Icon(Icons.draw),
+            outlined: true,
+            onPressed: () {},
           ),
         ),
       );
+      // In place, on the ground painted around it; on the sheet, on the
+      // ground the sheet paints under its looks ([LiveSheet.ground]).
       final inPlace = await looksOf(
         tester,
         mouse,
-        surface((child) => LiveSheet.inPlace(child: child)),
+        LiveSheet.inPlace(
+          child: ColoredBox(color: AppColors.surface, child: face),
+        ),
       );
       final onSheet = await looksOf(
         tester,
         mouse,
-        surface((child) => LiveSheet(child: child)),
+        LiveSheet(ground: AppColors.surface, child: face),
+      );
+      expect(
+        LiveSheet.underOf(tester.element(find.byType(AppIconButton)))?.debugLaid,
+        1,
+        reason: 'laid on the sheet at rest',
       );
       expect(
         apart(tester, inPlace.rest, inPlace.hovered).over,

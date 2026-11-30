@@ -272,7 +272,7 @@ class AudioStreamingWindow {
     final read = _read;
     final readThere = read == null
         ? null
-        : sameAround((center: read.center, reads: read.reads));
+        : sameAround(_AskedWindows(center: read.center, reads: read.reads));
     if (read != null && readThere != null) {
       final armed = armedBy(readThere, read.windows, read.center);
       if (armed is OutputArmed) {
@@ -295,7 +295,7 @@ class AudioStreamingWindow {
   /// [plan]'s windows read on a worker for [device], around [center] — the
   /// latest asked: what lands for an earlier ask is not kept.
   void _ask(WindowedUploadPlan plan, QaAudioDevice device, int center) {
-    final asked = _asked = (center: center, reads: plan.reads);
+    final asked = _asked = _AskedWindows(center: center, reads: plan.reads);
     unawaited(_land(asked, device));
   }
 
@@ -361,7 +361,17 @@ typedef _ReadWindows = ({
 
 /// The windows a move asked for and has not had yet: [reads], around
 /// [center].
-typedef _AskedWindows = ({int center, List<StreamWindowRead> reads});
+///
+/// 🚨AN OBJECT, BECAUSE THE LATEST ASKED IS TOLD BY IDENTITY
+/// ([AudioStreamingWindow._land]). ↩️It was a record, and a record has no
+/// identity to ask: compiled ahead of time `identical` said no to the very
+/// ask, so no window read ever landed (H108's measure found the shape,
+/// 2026-11-30; the JIT the tests run in said yes).
+final class _AskedWindows {
+  _AskedWindows({required this.center, required this.reads});
+  final int center;
+  final List<StreamWindowRead> reads;
+}
 
 /// [reads] read on a worker into buffers of [device]'s own, which this
 /// isolate takes over — all a window's move asks of the thread that draws

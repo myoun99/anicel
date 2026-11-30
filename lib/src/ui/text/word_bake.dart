@@ -14,6 +14,7 @@ import '../../core/lru.dart';
 import '../../models/rgba_image_bytes.dart';
 import '../../native/engine_faces.dart';
 import '../../native/engine_word.dart';
+import '../../native/lost_screen.dart';
 import '../../services/straight_rgba_image.dart' show uploadRawRgba;
 import '../look_only_frames.dart';
 import '../quiet_turns.dart';
@@ -785,7 +786,9 @@ final Expando<HashedOnce<InlineSpan>> _inklessOf = Expando();
 /// The words a screen has baked ([paintBakedWord]) — the app's one cache
 /// of them, as images, and when one lands.
 final class BakedWords {
-  BakedWords._();
+  BakedWords._() {
+    LostScreen.stoodAgain.addListener(_bakeEveryWordAgain);
+  }
 
   static final BakedWords instance = BakedWords._();
 
@@ -802,8 +805,20 @@ final class BakedWords {
     retire: (image) => image?.dispose(),
   );
 
+  /// 🚨THE SCREEN STOOD AGAIN IN A CONTEXT MADE ANEW (board
+  /// the-screen-stands-again-but-the-apps-own-pictures-do-not, 검증
+  /// 2026-11-26): every bake was uploaded in the context that went, and a
+  /// kept picture ([RepaintOnWordBakes.pictureKey]) draws them — both draw
+  /// empty in the new one. Both are let go, and the painters painted again
+  /// then (`main.dart`) bake their words anew.
+  void _bakeEveryWordAgain() {
+    forgetEveryBake();
+    RepaintOnWordBakes.clearKeptPictures();
+  }
+
   /// Every bake forgotten — landed, in flight and waited for — as a new
-  /// process would have none.
+  /// process would have none: the screen stood again
+  /// ([_bakeEveryWordAgain]), or a test ended.
   ///
   /// 🚨ONE PER PROCESS, as the timeline's tile store is: a bake waits on
   /// the clocks of the test that asked for it, and one in flight when that
@@ -813,8 +828,7 @@ final class BakedWords {
   /// of another file run first left 51 words waiting, and the vertical
   /// column's settle stood its whole 60 s twice a test. A test ends with
   /// none (`flutter_test_config.dart`).
-  @visibleForTesting
-  void debugForgetEveryBake() {
+  void forgetEveryBake() {
     // ⚖️Gives back what the landed bakes hold (their images, disposed by
     // the store's retire): the store made below holds none of them, and
     // left here they wait for no one. No test sees it — its mutant lived

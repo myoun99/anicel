@@ -30,7 +30,8 @@ void moveIntoFolder(String source, String folder) {
 /// staged file becomes (`ProviderDocuments.adoptAsWorkingCopy`) — to be
 /// joined when a third came. It came 2026-10-07: the lone file of an export
 /// made in the run's room for a place it may only be moved onto (F-221,
-/// macOS).
+/// macOS). ↩️That third went 2026-11-30 — macOS writes the file where its
+/// save window answered (H112-Q5) — and the one spelling stays the two's.
 void moveFileOnto(String source, String target) {
   final file = File(source);
   try {

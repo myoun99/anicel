@@ -46,8 +46,10 @@ import '../../helpers/cels_parked_cold.dart';
 /// * Q9 「화면 그대로(지금)」: a picture of the screen (no 레이어 FX to ask)
 ///   keeps both switches.
 /// * Q7 「참조 fx 만 따른다」 — 「트랜스폼은 기본만켬에서 빠진다고 몇번이나
-///   말했잖아」: a cel goes out on its paper — its reference fx moves it under
-///   켬 and 기본만 켬, its transform never.
+///   말했잖아」, and H87 (11-26) 「셀탭에서 변형fx가 안먹힌채로 용지가 적용되,
+///   레이어 fx켬인데도」: a cel's row is laid as every tab lays it — its
+///   reference fx moves it under 켬 and 기본만 켬, its transform under 켬
+///   alone. ↩️Its transform moved it never, a cel tab's law of its own.
 void main() {
   const canvas = CanvasSize(width: 32, height: 32);
   const cutId = CutId('cut');
@@ -425,8 +427,8 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('🚨a cel goes out on its paper — its reference fx moves it '
-      'under 켬 and 기본만 켬, its transform never', (tester) async {
+  testWidgets("🚨a cel's row moves by its reference fx under 켬 and 기본만 "
+      '켬, and by its transform under 켬 alone (Q7 · H87)', (tester) async {
     await tester.runAsync(() async {
       final session = sessionOf(
         row: (layer) => layer.copyWith(
@@ -445,7 +447,7 @@ void main() {
         ),
       );
       for (final (fx, ink) in [
-        (ExportLayerFx.on, (13, 10)),
+        (ExportLayerFx.on, (13, 15)),
         (ExportLayerFx.basic, (13, 10)),
         (ExportLayerFx.off, (10, 10)),
       ]) {

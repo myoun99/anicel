@@ -21,6 +21,7 @@ import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
+import '../../models/layer_mark.dart';
 import '../../models/media_asset.dart';
 import '../../models/media_reference.dart';
 import '../../models/movie_cel.dart';
@@ -243,7 +244,10 @@ class ProjectImportDoors {
   /// stamps nothing and registers nothing ([placementRegisters]). A NEW cut is
   /// made at the file's own size. One undo step; the baked cels display
   /// through the ordinary store paths. Returns false when nothing imported
-  /// — including when the row a drop aimed at ([spot]) takes no frames.
+  /// — including when the row a drop aimed at ([spot]) takes no frames. A
+  /// file that could not be READ throws what kept it, as the PSD expand
+  /// does ([importPsdExpanded]): ↩️it answered false too, and the window
+  /// said only that it could not import it (H72-R3, 2026-11-25).
   Future<bool> importImageFile({
     required String path,
     required ImportDestination destination,
@@ -254,6 +258,9 @@ class ProjectImportDoors {
     /// What ONE picture comes in as — an image layer holding over the cut,
     /// or an animation layer's one cel ([placesAStill]).
     LayerKind pictureKind = LayerKind.bornOfOnePicture,
+
+    /// The colour label the row comes in wearing ([ImportArrival.mark]).
+    LayerMark mark = LayerMark.none,
     int? lengthFrames,
     int inFrame = 0,
     int? outFrame,
@@ -274,22 +281,21 @@ class ProjectImportDoors {
   }) async {
     // The destination gate runs BEFORE any decode: a refused import must
     // not have images to leak.
-    final gate = _landing.arriveAt(destination, path: path, spot: spot);
+    final gate = _landing.arriveAt(
+      destination,
+      path: path,
+      spot: spot,
+      mark: mark,
+    );
     if (gate == null) {
       return false;
     }
-    final Uint8List bytes;
-    try {
-      bytes = await readHeldMediaBytes(_holdBytes, path, onRead: onReading);
-    } on Object {
-      return false;
-    }
-    final List<DecodedImageFrame> allFrames;
-    try {
-      allFrames = await decodeImageFrames(bytes);
-    } on Object {
-      return false;
-    }
+    final bytes = await readHeldMediaBytes(
+      _holdBytes,
+      path,
+      onRead: onReading,
+    );
+    final allFrames = await decodeImageFrames(bytes);
     if (allFrames.isEmpty) {
       return false;
     }
@@ -455,6 +461,7 @@ class ProjectImportDoors {
       settings.into,
       path: files.first.path,
       spot: spot,
+      mark: settings.mark,
     );
     if (gate == null) {
       return false;
@@ -584,6 +591,10 @@ class ProjectImportDoors {
     required String path,
     required ImportDestination destination,
     MediaFitMode fit = MediaFitMode.born,
+
+    /// The colour label every row of the stack comes in wearing
+    /// ([ImportArrival.mark]).
+    LayerMark mark = LayerMark.none,
     int? lengthFrames,
     ImportLayerSpot? spot,
 
@@ -593,7 +604,12 @@ class ProjectImportDoors {
   }) async {
     // Same order as the image path: the destination gate runs before any
     // read, so a refused import never has pixels to leak.
-    final gate = _landing.arriveAt(destination, path: path, spot: spot);
+    final gate = _landing.arriveAt(
+      destination,
+      path: path,
+      spot: spot,
+      mark: mark,
+    );
     if (gate == null) {
       return null;
     }
@@ -673,6 +689,9 @@ class ProjectImportDoors {
 
     /// What a span of ONE page comes in as ([placesAStill]).
     LayerKind pictureKind = LayerKind.bornOfOnePicture,
+
+    /// See [importImageFile]'s.
+    LayerMark mark = LayerMark.none,
     int inFrame = 0,
     int? outFrame,
     void Function(int done, int total)? onRenderProgress,
@@ -691,7 +710,12 @@ class ProjectImportDoors {
   }) async {
     // The destination gate runs BEFORE any native work — a refused
     // import must not have opened a document to leak.
-    final gate = _landing.arriveAt(destination, path: path, spot: spot);
+    final gate = _landing.arriveAt(
+      destination,
+      path: path,
+      spot: spot,
+      mark: mark,
+    );
     if (gate == null) {
       return false;
     }
@@ -887,7 +911,12 @@ class ProjectImportDoors {
     }
     // The destination gate runs BEFORE the movie opens — a refused import
     // must not have a document to leak.
-    final gate = _landing.arriveAt(settings.into, path: path, spot: spot);
+    final gate = _landing.arriveAt(
+      settings.into,
+      path: path,
+      spot: spot,
+      mark: settings.mark,
+    );
     if (gate == null) {
       return false;
     }
@@ -1115,7 +1144,8 @@ class ProjectImportDoors {
   /// Where it shows each picture is [referenceLetGo]'s (F-374-Q7): its
   /// reference fx's move carried into the row's own transform and the
   /// pictures laid where the file is laid — or, where that transform cannot
-  /// carry it, each laid where the fx stands it at its position, a cel
+  /// carry it or the file stands still away from its lay (🗣️H86 「키 없이」),
+  /// each laid where the fx stands it at its position, a cel
   /// apiece wherever the picture or the move changes (「움직이는 참조는
   /// 움직이는 프레임마다 한 장」), the file laid whole past the wall
   /// (F-374-Q8) — each place the uses show a still at a picture of its own
@@ -1243,7 +1273,9 @@ class ProjectImportDoors {
   );
 
   /// RASTERIZE a STILL reference whose move a transform cannot carry
-  /// (F-374-Q7 ②③): every cel takes its picture where the row shows it —
+  /// (F-374-Q7 ②③), or which stands still away from where it was laid
+  /// (🗣️H86, 유저 2026-11-26 「그림자체를 그곳에 … 키 없이 되잖아」): every
+  /// cel takes its picture where the row shows it —
   /// the one place its fx stands the file ([referenceMoveAt]) — IN PLACE,
   /// and the reference goes, as ONE undo step that gives the pictures back
   /// ([SwapLayerReferenceCommand]: a new cel would sweep a 겸용 sibling's

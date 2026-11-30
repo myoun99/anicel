@@ -14,6 +14,7 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/playback/stacked_frame_picture.dart'
     show FramePictureKey;
+import 'package:anicel/src/ui/shortcuts/held_key_repeats.dart';
 import 'package:anicel/src/ui/storyboard_tab_host.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timeline/timeline_lane_rows.dart';
@@ -26,6 +27,7 @@ import '../../helpers/named_finders.dart';
 import '../../helpers/panel_finders.dart'
     show mainCanvasPanel, visibleCanvasPoint;
 import '../../helpers/settle_async.dart';
+import '../../helpers/until_the_panel_pictures_land.dart';
 
 /// the-standing-canvas-composes-a-frame-twice-before-its-picture-Q1 = B
 /// (유저 2026-11-18): on the editor's own canvas, a seek and a scrub to a
@@ -33,6 +35,9 @@ import '../../helpers/settle_async.dart';
 /// timeline draws it — on the frame shown, and it goes with the picture
 /// (`StandsWithItsPicture`). Let go of mid-wait, a scrub lands on the
 /// frame the hand let go on.
+/// The pace a test's OS says — none, so the app's own.
+const _unsaid = HeldKeyRepeats.unsaid;
+
 void main() {
   /// Whether every picture the canvas standing on [frame] shows is there.
   bool shown(EditorSessionManager session, int frame) {
@@ -358,6 +363,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(session.activeCutId, second);
     expect(keyed(), {into});
+    // The storyboard's pictures land before the test ends: one still laid
+    // then is never freed (card a-lay-that-ends-after-its-screen-is-freed-
+    // makes-one-nobody-frees, 2026-11-26 — 🔬a busy machine's gate left the
+    // shot of a lane cell, `frameOnTheEngine.showOn`; one is still to come
+    // here on an idle machine too).
+    await untilThePanelPicturesLand(
+      tester,
+      tester.widget<StoryboardTabHost>(find.byType(StoryboardTabHost))
+          .thumbnails!,
+    );
   });
 
   /// The frames [session]'s playhead stands on from now, in turn.
@@ -403,11 +418,12 @@ void main() {
     final stood = framesStoodOn(session);
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
-    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowRight);
+    // Held past the first repeats, with no word from the OS (an iPad's).
+    await tester.pump(_unsaid.delay + _unsaid.interval * 3);
     expect(
       session.standsWithItsPicture.waitsFor.value,
       1,
-      reason: 'premise: the press waits for frame 1',
+      reason: 'premise: the press waits for frame 1, through its repeats',
     );
     await theMoveLands(tester, session);
     await tester.pump();
@@ -416,6 +432,30 @@ void main() {
     await tester.pump();
 
     expect(stood, [1], reason: 'let go, it stands where it came');
+  });
+
+  testWidgets('🎯the flip key held walks on where the OS sends no repeats '
+      '— an iPad (H100) — and stands once let go', (tester) async {
+    final session = await twoDrawnFrames(tester);
+    final stood = framesStoodOn(session);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
+    await theMoveLands(tester, session);
+    expect(stood, [1], reason: 'premise: the press walked one');
+    expect(
+      await settleAsync(
+        tester,
+        () => session.currentFrameIndex >= 2,
+        step: _unsaid.interval,
+      ),
+      isTrue,
+      reason: 'held, it walks on with no repeat from the OS',
+    );
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    final letGo = session.currentFrameIndex;
+    await tester.pump(_unsaid.delay * 2);
+    expect(session.currentFrameIndex, letGo, reason: 'let go, it stands');
   });
 
   testWidgets('🗣️a key pressed while a move waits acts once it lands, where '

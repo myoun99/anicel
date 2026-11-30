@@ -778,30 +778,55 @@ bool layerKindEligibleForTimesheetToggle(LayerKind kind) => !kind.groupsLayers;
 bool layerCarriesTimesheetToggle(Layer layer) =>
     layerKindEligibleForTimesheetToggle(layer.kind) && !isAttachedLayer(layer);
 
-/// D24: whether this layer prints a cel column — the ONE gate the
-/// printed timesheet, the cut envelope's cel counts and the XDTS export
-/// all read (three inline copies of `animation && onTimesheet` used to
-/// drift apart). The real sheets keep BG/BOOK picture rows out of the
-/// cel columns, so the image kind never qualifies regardless of its
-/// sheet flag — the flag itself STAYS meaningful on image rows: D24
-/// 후반's 끼움 표시 reads it ([layerMarksSheetBook]).
+/// 🚨THE SHEET'S PICTURE ROWS ANSWER TO ONE LAW, BY THEIR COLOUR LABEL
+/// (H103, 유저 2026-11-30): 「타임시트는 이미지레이어고 시트올리기on에
+/// 액션란쪽 색라벨? lo나 러프원이나 그런거? 애니메이션레이어이랑 동일 규칙
+/// 적용. 즉 셀로서 등장. 거기서 색라벨이 미술쪽이면 북으로서 등장. 앞으로
+/// 이걸 기본규칙으로. 셀출력도 이거 그대로 규칙적용」 — an animation row and
+/// an image row with the sheet switch on are one family here, and nothing
+/// below asks which of the two a row is:
 ///
-/// 🚨IT IS THE SWITCH'S LAW PLUS TWO WORDS: a row can only print what it
-/// can switch, so this asks [layerCarriesTimesheetToggle] FIRST rather
-/// than re-deciding who is eligible. That is what an attach row's column
-/// was: nothing clears `onTimesheet` when a row is attached, so a gate
-/// that never asked gave every attach row a column — a synced one printed
-/// an EMPTY column (its timing lives on its base), a free one printed its
-/// own cel numbers, and the envelope counted both, while the rail showed
-/// no switch to turn any of it off.
+/// · a label the sheet counts ([celStageOf]) — a CEL: a column in its block
+///   ([layerTakesSheetCelColumn] · [layerTakesTheCelBlock]);
+/// · 美術, whatever its correction — a BOOK ([layerIsSheetBook]): marked
+///   between the columns while it holds one picture ([layerMarksSheetBook]),
+///   written in a column of its own when it holds more;
+/// · the conte's and the paper's — nothing.
 ///
-/// And a row the sheet counts at all ([celStageOf]): a conte- or
-/// paper-labelled cel row prints in no block (F-578).
-bool layerTakesSheetCelColumn(Layer layer) =>
+/// 🚨A ROW CAN ONLY PRINT WHAT IT CAN SWITCH, so this asks
+/// [layerCarriesTimesheetToggle] FIRST rather than re-deciding who is
+/// eligible. That is what an attach row's column was: nothing clears
+/// `onTimesheet` when a row is attached, so a gate that never asked gave
+/// every attach row a column — a synced one printed an EMPTY column (its
+/// timing lives on its base), a free one printed its own cel numbers, and
+/// the envelope counted both, while the rail showed no switch to turn any
+/// of it off.
+///
+/// ↩️The column was an ANIMATION row's and the book an IMAGE row's (D24:
+/// 「the real sheets keep BG/BOOK picture rows out of the cel columns」),
+/// each gate spelling its kind.
+bool _sheetReadsPictureRow(Layer layer) =>
     layerCarriesTimesheetToggle(layer) &&
-    layer.kind == LayerKind.animation &&
-    layer.onTimesheet &&
-    celStageOf(layer) != null;
+    (layer.kind == LayerKind.animation || layer.kind == LayerKind.image) &&
+    layer.onTimesheet;
+
+/// D24: whether this layer prints a cel column — the ONE gate the printed
+/// timesheet, the cut envelope's cel counts and the XDTS export all read
+/// (three inline copies of `animation && onTimesheet` used to drift apart):
+/// a picture row of the sheet's ([_sheetReadsPictureRow]) that is a cel, or
+/// a book of more pictures than one.
+///
+/// 🗣️H103-Q4 (유저 2026-11-30), of a row labelled 美術: 「북이긴 한데,
+/// 타임시트 자체는 셀쪽에 적힘. 셀로서 숫자를 세는것도 아니고 셀출력에서도
+/// 미술을 눌러야 나오는것. 즉 일반적으론 북 취급. 왜냐하면 bg나 북에서
+/// 타이밍을 적는 일이 있기때문」 — the column is where its timing is
+/// written; it is counted under no stage ([celStageOf]).
+/// ↩️A conte- or paper-labelled cel row printed in the ACTION block (until
+/// F-578).
+bool layerTakesSheetCelColumn(Layer layer) =>
+    _sheetReadsPictureRow(layer) &&
+    (celStageOf(layer) != null ||
+        (layerIsSheetBook(layer) && !laneHoldsOnePictureAtMost(layer)));
 
 /// F-406: whether this layer's cel column is the timesheet's CELL block's
 /// rather than its ACTION block's — a row whose colour label is 動画 or
@@ -818,8 +843,9 @@ bool layerTakesTheCelBlock(Layer layer) => switch (celStageOf(layer)) {
 /// whatever its revise — or null for a row the sheet does not count: 原画
 /// ([LayerProcess.key]) for the ACTION block's rows — LO, ラフ原, 原画 and a
 /// row with no label —, 動画 ([LayerProcess.inbetween]) and 仕上げ
-/// ([LayerProcess.finish]) for the CELL block's, and none for the conte's
-/// and the paper's.
+/// ([LayerProcess.finish]) for the CELL block's, and none for the conte's,
+/// the paper's and a book's (美術 — 「셀로서 숫자를 세는것도 아니고」,
+/// H103-Q4).
 ///
 /// 🗣️F-498 (유저 2026-10-29): 「원화 세는건 타임시트용지패널이랑 맞추고
 /// (액션란이 원화), 동화도 그거 맞추고(셀란. 이 경우는 색라벨이 동화쪽일때만.
@@ -829,9 +855,10 @@ bool layerTakesTheCelBlock(Layer layer) => switch (celStageOf(layer)) {
 /// 애니메이션레이어도 마찬가지임. 그런것들 법 통일」, Q5: 「라벨없음도 액션란
 /// 취급인걸로 ok. 액션란 취급인건 컷봉투의 원화 갯수 샌다던가 그런거도 다 법
 /// 통일하는거 잊지말고」 — a cel row's column and its block
-/// ([layerTakesSheetCelColumn] · [layerTakesTheCelBlock]), an image row's
-/// book ([layerMarksSheetBook]), the XDTS export and the cut envelope's
-/// counts (`cutEnvelopeCelCounts`) read this one answer.
+/// ([layerTakesSheetCelColumn] · [layerTakesTheCelBlock]), the XDTS export
+/// and the cut envelope's counts (`cutEnvelopeCelCounts`) read this one
+/// answer, of an image row as of an animation row (H103-Q3, 유저
+/// 2026-11-30: 「애니메이션과 똑같이 — 셀」).
 /// ↩️The envelope counted every cel row's drawings as 原画 and estimated its
 /// 動画 off them (until F-498). ↩️Every label but 動画 and 仕上げ was 原画: a
 /// conte- or paper-labelled cel row printed in the ACTION block (until
@@ -843,26 +870,33 @@ LayerProcess? celStageOf(Layer layer) => switch (layer.mark.process) {
   LayerProcess.key => LayerProcess.key,
   LayerProcess.inbetween => LayerProcess.inbetween,
   LayerProcess.finish => LayerProcess.finish,
-  LayerProcess.conte || LayerProcess.paper => null,
+  LayerProcess.conte || LayerProcess.paper || LayerProcess.art => null,
 };
 
-/// D24 후반: whether this layer marks a BOOK on the sheet — an image row
-/// the ACTION block counts ([celStageOf]), whatever its name, with its
-/// sheet switch on: the cel column's law with the image row's words.
+/// Whether this layer is a BOOK on the sheet: a picture row of the sheet's
+/// ([_sheetReadsPictureRow]) labelled 美術, whatever its correction and
+/// whatever its name — the label says it, and the layer kind is not asked.
 ///
-/// 🗣️F-578 (유저 2026-11-10): 「이미지레이어고 타임시트on이면 북으로
-/// 인식하게 하는게 제일 확실한듯」, and the books lie by the ACTION block's
-/// law (「레이아웃,러프원,원화 이외 공정이면 북쪽에 안넣음」 — a paper-
-/// labelled row is not a book, Q3; one with no label is, Q5).
-/// ⛔Never by the name BG/BOOK (유저 2026-09-26). ↩️It was an image row
-/// labelled 美術, whatever its revise (09-26: 「이름 bg든 북이든 구별없이
-/// 이미지레이어면서 미술이면 수정공정뭐던간에 북표시하는거 잊지말고」), until
-/// F-578 took 美術 out of the labels.
+/// 🗣️H103 (유저 2026-11-30): 「색라벨이 미술쪽이면 북으로서 등장」.
+/// ⛔Never by the name BG/BOOK (유저 2026-09-26: 「이름 bg든 북이든 구별없이
+/// … 미술이면 수정공정뭐던간에 북표시하는거 잊지말고」).
+/// ↩️It was an image row the ACTION block counts, one with no label among
+/// them (F-578, 유저 2026-11-10: 「이미지레이어고 타임시트on이면 북으로
+/// 인식」), while 美術 was out of the labels; and before that an IMAGE row
+/// labelled 美術 (09-26).
+bool layerIsSheetBook(Layer layer) =>
+    _sheetReadsPictureRow(layer) && layer.mark.process == LayerProcess.art;
+
+/// D24 후반: whether this layer's book is MARKED between the sheet's cel
+/// columns — a book ([layerIsSheetBook]) that holds one picture, as an
+/// image row always does ([laneHoldsOnePictureAtMost]); a book of more is
+/// written in a column of its own ([layerTakesSheetCelColumn]).
+///
+/// 🗣️H103-Q4 (유저 2026-11-30): 「애니메이션레이어인데 미술라벨인데
+/// 토메(1장홀드)면 이미지레이어랑 동일하게. 북쪽에 적히도록. 이런 규칙이나
+/// 법 알기쉽게 통일하고 단순화」.
 bool layerMarksSheetBook(Layer layer) =>
-    layerCarriesTimesheetToggle(layer) &&
-    layer.kind == LayerKind.image &&
-    layer.onTimesheet &&
-    celStageOf(layer) == LayerProcess.key;
+    layerIsSheetBook(layer) && laneHoldsOnePictureAtMost(layer);
 
 /// Whether this layer's lines print on paper — an SE row with its sheet
 /// switch on: the timesheet's SE column, the XDTS export and the conte
@@ -894,6 +928,24 @@ TimelineExposure? authoredBlockOf(Layer layer) {
 
 /// Whether [layer]'s lane holds an authored block ([authoredBlockOf]).
 bool rowHoldsABlock(Layer layer) => authoredBlockOf(layer) != null;
+
+/// Whether [layer]'s lane holds no more than ONE authored block — a 止め,
+/// one picture held (H103-Q4, 유저 2026-11-30: 「토메(1장홀드)」): what an
+/// image row is by its kind ([LayerKind.holdsSingleCel]) and an animation
+/// row by what it holds. The lane's blocks, not its bank's cels
+/// ([authoredBlockOf]'s reason) — two blocks of one cel are two.
+bool laneHoldsOnePictureAtMost(Layer layer) {
+  var blocks = 0;
+  for (final exposure in layer.timeline.values) {
+    if (exposure.isDrawing && !exposure.ghost) {
+      blocks += 1;
+      if (blocks > 1) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
 
 /// Whether [layer] is a PICTURE row with no picture — an image row whose
 /// lane holds no block (F-98, 유저 2026-09-12: 「이미지 레이어도 프레임이

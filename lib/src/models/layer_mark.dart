@@ -79,12 +79,12 @@ class LayerMark {
   /// 레이어는 미술 소재, 애니메이션 레이어는 LO 소재」 — the kind's stage, as its
   /// 소재. The kinds the user did not name are born unlabelled.
   ///
-  /// 🗣️F-578 (유저 2026-11-10): an image row is born LO 소재 like an
-  /// animation row — 美術 is gone, its pictures being the layout artist's
-  /// ([LayerProcess]). ↩️It was born 美術 소재 (F-76).
+  /// 🗣️H103-Q2 (유저 2026-11-30): 「미술LO 로 시작」 — an image row is born
+  /// 美術 again, its 소재 ([shownStep]). ↩️It was born LO 소재 like an
+  /// animation row while 美術 was out of the labels (F-578, 유저 2026-11-10).
   static LayerMark bornOfKind(LayerKind kind) => switch (kind) {
     LayerKind.storyboard => const LayerMark(process: LayerProcess.conte),
-    LayerKind.image ||
+    LayerKind.image => const LayerMark(process: LayerProcess.art),
     LayerKind.animation => const LayerMark(process: LayerProcess.layout),
     LayerKind.folder ||
     LayerKind.se ||
@@ -110,6 +110,20 @@ class LayerMark {
     final LayerRevise correction => correction,
     _ => null,
   };
+
+  /// The second axis AS IT IS WRITTEN — the chip, the popover and the
+  /// label's name read this: [step], and for 美術's 소재 the LO stage.
+  ///
+  /// 🗣️H103 (유저 2026-11-30): 「색라벨 첫번째 미술 아가리가 아니라 미술LO가
+  /// 되도록. 실제 보이는 글자도 미술LO라고 써지도록」, Q1: 「소재만 LO로
+  /// 바뀌는것임」. Null for every other 소재, which the popover names
+  /// 上がり and the chip writes nothing for.
+  ///
+  /// ⚠️What is WRITTEN, not what is held: 美術's 소재 still holds no [step],
+  /// so a filter and a file say it as every stage's 소재 is said.
+  LabelStep? get shownStep => step == null && process == LayerProcess.art
+      ? LayerProcess.layout
+      : step;
 
   /// 리테이크 번호 1–9. ⚠️언제나 값이 있다 — 기본은 [firstTake].
   ///
@@ -144,7 +158,7 @@ class LayerMark {
   /// Japanese vertical writing reads right to left (유저 2026-08-27). The
   /// widget does that with two columns; this getter only says what text.
   String get processText => process?.abbreviation ?? '';
-  String get stepText => step?.abbreviation ?? '';
+  String get stepText => shownStep?.abbreviation ?? '';
 
   /// The unabbreviated reading, for tooltips and the flyout.
   String get displayName {
@@ -152,7 +166,7 @@ class LayerMark {
     if (stage == null) {
       return '';
     }
-    final second = step;
+    final second = shownStep;
     return second == null
         ? stage.displayName
         : '${stage.displayName} ${second.displayName}';
@@ -263,6 +277,9 @@ List<LayerMark> everyLayerMark() => [
 /// 발생하는것도.」 — built from the two lists, so a stage or a correction
 /// added later is a paper too. There is no 用紙 소재, and 용지-LO comes first
 /// where a 소재 would (「용지는 용지-소재가 아니라 용지-LO 이런식으로」).
+///
+/// 美術 lists as every stage does — its 소재, written 「미술LO」
+/// ([LayerMark.shownStep]), and then LO's corrections ([revisesFor], H103-Q1).
 List<LayerMark> labelsOf(LayerProcess process) => switch (process) {
   LayerProcess.paper => [
     for (final stage in [
@@ -310,10 +327,10 @@ enum StaffHolder {
 }
 
 /// Who keeps [process]'s staff — null for 用紙, which is nobody's work
-/// (유저 2026-10-05, F-291: 「용지라는 스태프는 없음」). The label keeps it.
-/// ↩️美術 had none either (유저 2026-10-28, F-291: 「컷 설정의 미술 항목 전부
-/// 삭제. 작업자나 연출이나 포함해서 미술이란 항목 통째로. 필요없음」) until
-/// F-578 took 美術 out of the labels too.
+/// (유저 2026-10-05, F-291: 「용지라는 스태프는 없음」), and for 美術
+/// (유저 2026-10-28, F-291: 「컷 설정의 미술 항목 전부 삭제. 작업자나
+/// 연출이나 포함해서 미술이란 항목 통째로. 필요없음」). The labels keep both
+/// — 美術 back among them since H103 (2026-11-30), its staff still nobody's.
 ///
 /// 🗣️유저 2026-10-08 (F-291-Q1): 「원화 작업자나 시아게는 컷마다 다름 …
 /// 공통적인 부분인 제목/화수/회사로고/표지그림등만 남겨두고, 스태프는 콘티만
@@ -321,7 +338,7 @@ enum StaffHolder {
 /// stage's name and a cut's own name stood over it (09-25: 작품 설정에는
 /// 기본값, 컷 설정에는 컷별 이름).
 StaffHolder? staffHolderOf(LayerProcess process) => switch (process) {
-  LayerProcess.paper => null,
+  LayerProcess.paper || LayerProcess.art => null,
   LayerProcess.conte => StaffHolder.work,
   _ => StaffHolder.cut,
 };

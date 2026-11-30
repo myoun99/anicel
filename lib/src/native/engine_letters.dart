@@ -35,7 +35,8 @@ import 'engine_tile_ledger.dart';
 /// pool keeps (`TileHold.slotsOf`): the engine's raster put in the pool's
 /// slots, the engine's alone, as a stroke's result lands
 /// ([EngineTileLedger.land]) — kept here by the letters, laid by the plan
-/// as any row's tiles are.
+/// as any row's tiles are, and copied nowhere: the letters the next engine
+/// opens with make their own ([EngineTileLedger.landWhole]).
 ///
 /// 🚨★NOT READ BACK (the-ui-thread-never-enters-the-driver B1-c,
 /// 2026-11-15; 🗣️유저 「근본적으로 고치는게 젤 좋으니까」, 관제 relaying): a

@@ -370,6 +370,7 @@ class BrushCanvasPanel extends StatefulWidget {
     this.fillGradient,
     this.shapeFillDabsFor,
     this.shapeFillRangeFor,
+    this.runsAskedAhead,
     this.selectionMaskOptions,
     this.transformOptions,
     this.selectionCommands,
@@ -1007,6 +1008,14 @@ class BrushCanvasPanel extends StatefulWidget {
   /// the shape fill at once, gradient or not.
   final FillRange? Function(CanvasSelectionRegion area)? shapeFillRangeFor;
 
+  /// What a region this panel shows asks ahead of a frame reading it — done
+  /// once its runs are told, with no wait for the GPU here
+  /// (`CanvasSelectionRegion.askRunsAhead`, which it is where null): the
+  /// shape tool's area while it is dragged, the selection's ants
+  /// ([AntsOnceTold]). A test that holds time still hands its own, as it
+  /// does [fillRangeAt].
+  final Future<void> Function(CanvasSelectionRegion region)? runsAskedAhead;
+
   /// R26 (C2): the Select tool's lift-time mask knobs — read at lift, and
   /// turned by the pill under a finished selection (I-165). Null/absent
   /// keeps the classic byte-preserving hard mask.
@@ -1289,6 +1298,11 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     vsync: this,
     duration: const Duration(milliseconds: 600),
   );
+
+  /// Whose ants are up — the selection's, drawn by the idle ants or by the
+  /// selection layer, whichever is mounted: one at a time, so a tool that
+  /// swaps them shows the one up without asking again.
+  late final _antsTold = AntsOnceTold(_runsAskedAhead);
 
   /// The stage's outer surfaces, RESOLVED: this panel's own parameters when
   /// it was given them, otherwise the shell's [CanvasStageColors] — and
@@ -1795,6 +1809,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     _line.unbind();
     _pictureUp.dispose();
     _idleAnts.dispose();
+    _antsTold.dispose();
     _selectionFloat.dispose();
     _toolCursorHover.dispose();
     _penPose.dispose();
@@ -2125,7 +2140,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     return _PanelBuild(this).build(context);
   }
 
-  Positioned _idleSelectionAnts(CanvasSelectionRegion idleSelection) {
+  Positioned _idleSelectionAnts(CanvasSelectionRegion? idleSelection) {
     return Positioned.fill(
       key: const ValueKey<String>(
         'canvas-idle-selection-ants',
@@ -2153,8 +2168,13 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
                   repaint:
                       _idleAnts,
                   viewport: _viewShown,
-                  committedRegion:
-                      idleSelection,
+                  // No box is open over an idle selection.
+                  committed: (
+                    shape: idleSelection == null
+                        ? null
+                        : AntsStanding(idleSelection),
+                    told: _antsTold,
+                  ),
                   screenOffset:
                       Offset.zero,
                   marqueeShapes:
@@ -2332,6 +2352,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
                   },
               maskOptions:
                   widget.selectionMaskOptions,
+              antsTold: _antsTold,
             ),
         ),
       ))),
@@ -3009,6 +3030,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       },
       blend: blend,
       selection: () => answer()?.within,
+      ready: () => true,
     );
   }
 
@@ -3212,8 +3234,32 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
             ),
       blend: blend,
       selection: _selectionSeat.clipNow,
+      ready: region == null ? () => true : _toldOnceAsked(region),
     );
   }
+
+  /// Whether [area]'s runs are told — asked ahead the first time it is
+  /// asked ([BrushCanvasPanel.runsAskedAhead]), so a shape the hand only
+  /// passed over asks nothing.
+  bool Function() _toldOnceAsked(CanvasSelectionRegion area) {
+    var told = false;
+    var asked = false;
+    return () {
+      if (!asked) {
+        asked = true;
+        unawaited(
+          _runsAskedAhead(area).then(
+            (_) => told = true,
+            onError: (Object _) => told = true,
+          ),
+        );
+      }
+      return told;
+    };
+  }
+
+  Future<void> _runsAskedAhead(CanvasSelectionRegion region) =>
+      widget.runsAskedAhead?.call(region) ?? region.askRunsAhead();
 
   /// What the shape tool lays where it does not draw with the brush, as
   /// the area it covers — [onTheRow] being the traced path in the row's
@@ -4621,7 +4667,6 @@ class _CanvasViewportBottomBar extends StatelessWidget {
     this.drivenByViewKeys = false,
     this.leading = const <Widget>[],
     this.hostSettings = const <PanelFlyoutEntry>[],
-    required this.viewport,
     required this.canvasSize,
     required this.paperColor,
     required this.paperNone,
@@ -4643,7 +4688,8 @@ class _CanvasViewportBottomBar extends StatelessWidget {
     required this.onStagePlanesSettled,
     required this.onViewportChanged,
     required this.onViewportChangeEnd,
-    required this.liveViewport,
+    required this.shownViewport,
+    required this.live,
     required this.viewEnabled,
     required this.onZoomSet,
     required this.onZoomIn,
@@ -4681,8 +4727,6 @@ class _CanvasViewportBottomBar extends StatelessWidget {
   /// the gear is one button whether the list behind it holds three rows or
   /// ten, which is the whole reason a verb moves here.
   final List<PanelFlyoutEntry> hostSettings;
-
-  final CanvasViewport viewport;
 
   // ⛔The pill does NOT take the viewport's SIZE. It never read it, and
   // taking it tied the pill's memo to a number that changes on every frame
@@ -4726,14 +4770,28 @@ class _CanvasViewportBottomBar extends StatelessWidget {
   /// its 현재 색 반영 button (see [ColorSwatchButton.currentColorOf]).
   final int Function() currentColorOf;
 
-  /// The SAME view as [viewport], as a signal the settings list can hold.
-  /// The field is what this bar draws with; the listenable is what the
-  /// overlay route redraws on.
+  /// The view the canvas's picture stands at — every view value the bar
+  /// shows is read through it (the zoom readout and 1:1, the turn and the
+  /// flips, the settings list), with the canvas.
+  ///
+  /// 🗣️H108 (유저 2026-11-30: 「캔버스 확대축소해도 캔버스 안바뀌는데 캔버스
+  /// 스크롤 알약만 움직엿다 … 통일하는건 기본」). ⛔A SIGNAL, NOT A FIELD: the
+  /// pill is memoized on what it captures, and a view captured there throws
+  /// it away on every frame of a zoom — or of a picture catching one up.
+  /// ↩️The zoom was a field beside it, the one the memo token carried.
   ///
   /// ⚠️Nullable, because the owner may not have framed the view yet — and
   /// "not framed" resolves to the IDENTITY, which depends on the effective
   /// ratio and therefore cannot be stored anywhere.
-  final ValueListenable<CanvasViewport?> liveViewport;
+  final ValueListenable<CanvasViewport?> shownViewport;
+
+  /// The view as it is, asked as the hand moves it — what a drag of a
+  /// readout and a typed angle are written on, as every other act on the
+  /// view is: [shownViewport] is the view the canvas's picture stands at,
+  /// which trails it through a zoom, a turn or a flip
+  /// till the GPU has finished the frame drawn for it (H108,
+  /// `_CanvasViewportPanbar`).
+  final CanvasViewport Function() live;
 
   final ValueChanged<CanvasViewport> onViewportChanged;
   final VoidCallback onViewportChangeEnd;
@@ -4810,6 +4868,7 @@ class CanvasViewportHorizontalScrollbar extends StatelessWidget {
   const CanvasViewportHorizontalScrollbar({
     super.key,
     required this.viewport,
+    required this.live,
     required this.editorViewportSize,
     required this.canvasSize,
     this.limit,
@@ -4817,7 +4876,12 @@ class CanvasViewportHorizontalScrollbar extends StatelessWidget {
     this.onViewportChangeEnd,
     this.enabled = true,
   });
+
+  /// The view the bar shows ([_CanvasViewportPanbar.viewport]).
   final CanvasViewport viewport;
+
+  /// The view a drag of the bar moves ([_CanvasViewportPanbar.live]).
+  final CanvasViewport Function() live;
   final Size editorViewportSize;
   final CanvasSize canvasSize;
   final ({Rect rect, Rect window})? limit;
@@ -4828,6 +4892,7 @@ class CanvasViewportHorizontalScrollbar extends StatelessWidget {
   Widget build(BuildContext context) => _CanvasViewportPanbar(
     axis: Axis.horizontal,
     viewport: viewport,
+    live: live,
     editorViewportSize: editorViewportSize,
     canvasSize: canvasSize,
     limit: limit,
@@ -4841,6 +4906,7 @@ class CanvasViewportVerticalScrollbar extends StatelessWidget {
   const CanvasViewportVerticalScrollbar({
     super.key,
     required this.viewport,
+    required this.live,
     required this.editorViewportSize,
     required this.canvasSize,
     this.limit,
@@ -4848,7 +4914,12 @@ class CanvasViewportVerticalScrollbar extends StatelessWidget {
     this.onViewportChangeEnd,
     this.enabled = true,
   });
+
+  /// The view the bar shows ([_CanvasViewportPanbar.viewport]).
   final CanvasViewport viewport;
+
+  /// The view a drag of the bar moves ([_CanvasViewportPanbar.live]).
+  final CanvasViewport Function() live;
   final Size editorViewportSize;
   final CanvasSize canvasSize;
   final ({Rect rect, Rect window})? limit;
@@ -4859,6 +4930,7 @@ class CanvasViewportVerticalScrollbar extends StatelessWidget {
   Widget build(BuildContext context) => _CanvasViewportPanbar(
     axis: Axis.vertical,
     viewport: viewport,
+    live: live,
     editorViewportSize: editorViewportSize,
     canvasSize: canvasSize,
     limit: limit,
@@ -4868,10 +4940,27 @@ class CanvasViewportVerticalScrollbar extends StatelessWidget {
   );
 }
 
-class _CanvasViewportPanbar extends StatelessWidget {
+/// 🚨★★★THE BAR SHOWS THE VIEW THE CANVAS'S PICTURE STANDS AT, AND ITS DRAG
+/// MOVES THE VIEW AS IT IS — the one clock of what stands on the canvas
+/// (`PictureUpView`), and the hand's acts on the view.
+///
+/// 🗣️H108 (유저 2026-11-30): 「캔버스 확대축소해도 캔버스 안바뀌는데 캔버스
+/// 스크롤 알약만 움직엿다던가 하는 통일안된점 … 일단 굳어도 되는데 통일하는건
+/// 기본」. Through a zoom, a turn or a flip the picture stands as it was
+/// drawn till the GPU has finished the next (`panSince`), and the bar went
+/// with the view — ahead of the picture by as long as the GPU was behind.
+///
+/// ⛔NOT ONE VIEW FOR BOTH. Every other act on the view — the wheel, a
+/// pinch, a pan, the keys, the zoom steps — moves the view as it is, and so
+/// does a drag here: by how far the hand moved the thumb since it last
+/// asked ([_CanvasViewportPanbarState._asked]). Built from the view
+/// shown, a drag through a zoom the picture had not caught up with put
+/// that zoom back, and the frame drawn for it went up after all.
+class _CanvasViewportPanbar extends StatefulWidget {
   const _CanvasViewportPanbar({
     required this.axis,
     required this.viewport,
+    required this.live,
     required this.editorViewportSize,
     required this.canvasSize,
     required this.limit,
@@ -4880,7 +4969,14 @@ class _CanvasViewportPanbar extends StatelessWidget {
     required this.enabled,
   });
   final Axis axis;
+
+  /// The view the bar shows: the one the canvas's picture stands at.
   final CanvasViewport viewport;
+
+  /// The view a drag of the bar moves: the view as it is, asked as each
+  /// step comes — two can come in one frame, before the bar is built again
+  /// (`tester.drag` does), and read off a field the second undid the first.
+  final CanvasViewport Function() live;
   final Size editorViewportSize;
   final CanvasSize canvasSize;
 
@@ -4893,15 +4989,66 @@ class _CanvasViewportPanbar extends StatelessWidget {
   final bool enabled;
 
   @override
-  Widget build(BuildContext context) {
-    final isHorizontal = axis == Axis.horizontal;
-    final metrics = CanvasViewportPanMetrics(
-      axis: axis,
-      viewport: viewport,
-      editorViewportSize: editorViewportSize,
-      canvasSize: canvasSize,
-      limit: limit,
+  State<_CanvasViewportPanbar> createState() => _CanvasViewportPanbarState();
+}
+
+class _CanvasViewportPanbarState extends State<_CanvasViewportPanbar> {
+  /// The view the drag in hand last asked of the bar shown — null between
+  /// drags.
+  CanvasViewport? _asked;
+
+  CanvasViewportPanMetrics _metricsOf(CanvasViewport viewport) =>
+      CanvasViewportPanMetrics(
+        axis: widget.axis,
+        viewport: viewport,
+        editorViewportSize: widget.editorViewportSize,
+        canvasSize: widget.canvasSize,
+        limit: widget.limit,
+      );
+
+  /// The thumb put at [next] of the bar [shown] draws: the view as it is,
+  /// panned as far as the view the bar asks for now is from the one the
+  /// drag last asked for — or from the view shown, where that is of another
+  /// span (a picture that caught up with a zoom under the hand).
+  ///
+  /// ⛔VIEWS, NOT OFFSETS. An offset is of the span its bar was drawn for,
+  /// and a pan grows and shrinks that span ([CanvasViewportPanMetrics]): two
+  /// steps' offsets taken one from the other moved the view by less than
+  /// the hand (found by `main_canvas_brush_embedding_test`'s 1:1 pins).
+  /// Where the view as it is is the one shown, what the bar asks for is
+  /// what it gets, to the bit.
+  void _moved(CanvasViewportPanMetrics shown, double next) {
+    final asked = shown.viewportForScroll(next);
+    final last = _asked;
+    final from = last != null && _sameSpan(last, shown.viewport)
+        ? last
+        : shown.viewport;
+    _asked = asked;
+    final live = widget.live();
+    // Along the bar's own axis alone: across it, what the picture did
+    // meanwhile is no move of the hand's.
+    widget.onViewportChanged(
+      widget.axis == Axis.horizontal
+          ? live.copyWith(panX: asked.panX + (live.panX - from.panX))
+          : live.copyWith(panY: asked.panY + (live.panY - from.panY)),
     );
+  }
+
+  /// Whether two views lay the canvas on a bar's span alike: all but the
+  /// pan, which is what the bar moves.
+  static bool _sameSpan(CanvasViewport a, CanvasViewport b) =>
+      a.copyWith(panX: 0, panY: 0) == b.copyWith(panX: 0, panY: 0);
+
+  void _ended() {
+    _asked = null;
+    widget.onViewportChangeEnd?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final axis = widget.axis;
+    final isHorizontal = axis == Axis.horizontal;
+    final metrics = _metricsOf(widget.viewport);
     return sizedAlong(
       axis,
       key: ValueKey<String>(
@@ -4919,10 +5066,9 @@ class _CanvasViewportPanbar extends StatelessWidget {
         // The whole lane pans relatively: the canvas panbar has always
         // been a grab-anywhere 1:1 surface, not a jump-to-tap track.
         lanePress: AppScrollbarLanePress.relativeDrag,
-        enabled: enabled,
-        onOffsetChanged: (next) =>
-            onViewportChanged(metrics.viewportForScroll(next)),
-        onChangeEnd: onViewportChangeEnd,
+        enabled: widget.enabled,
+        onOffsetChanged: (next) => _moved(metrics, next),
+        onChangeEnd: _ended,
       ),
     );
   }

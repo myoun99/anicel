@@ -125,7 +125,7 @@ void main() {
       await pumpPanel(tester, controller: controller, contentHeight: 500);
 
       final lane = tester.getRect(find.byType(AppControllerScrollbar));
-      final thumb = tester.getRect(find.byType(AnimatedContainer));
+      final thumb = tester.getRect(find.byType(AppScrollbarThumbFace));
       expect(lane.right, viewportWidth, reason: 'the area\'s own right');
       expect([thumb.left, thumb.right], [lane.left, lane.right]);
     });
@@ -143,7 +143,7 @@ void main() {
       );
 
       final lane = tester.getRect(find.byType(AppControllerScrollbar));
-      final thumb = tester.getRect(find.byType(AnimatedContainer));
+      final thumb = tester.getRect(find.byType(AppScrollbarThumbFace));
       expect(lane.bottom, viewportHeight, reason: 'the area\'s own bottom');
       expect([thumb.top, thumb.bottom], [lane.top, lane.bottom]);
     });

@@ -15,6 +15,8 @@ import '../../input/value_control_pointers.dart' show controlOwnsTap;
 import '../../shortcuts/focused_text_field.dart';
 import '../../text/canvas_letter_faces.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/handle_mark.dart';
+import '../box_press.dart' show boxHandleAt;
 import '../canvas_drag_in_flight.dart';
 import '../canvas_press.dart';
 import '../canvas_touch_contacts.dart';
@@ -450,6 +452,16 @@ class _CelTextToolLayerState extends State<CelTextToolLayer> {
     );
   }
 
+  /// The held box's handle a press at [local] takes ([celTextHeldChrome]).
+  int? _handleAt(Offset local) => switch (celTextHeldChrome(
+    _tool,
+    widget.stage,
+    wearsTheBox: _wearsTheBox,
+  )) {
+    final chrome? => boxHandleAt(chrome, local),
+    null => null,
+  };
+
   @override
   Widget build(BuildContext context) {
     final session = _tool.session;
@@ -468,27 +480,33 @@ class _CelTextToolLayerState extends State<CelTextToolLayer> {
                     (session == null || (letters != null && !_wearsTheBox))
                 ? SystemMouseCursors.text
                 : MouseCursor.defer,
-            child: Listener(
-              key: const ValueKey<String>('cel-text-tool-layer'),
-              behavior: HitTestBehavior.opaque,
-              onPointerHover: (_) => _askTheHand(),
-              onPointerDown: _pointerDown,
-              onPointerMove: _pointerMove,
-              onPointerUp: _pointerUp,
-              onPointerCancel: _pointerCancel,
-              child: CustomPaint(
-                painter: CelTextChromePainter(
-                  tool: _tool,
-                  stage: widget.stage,
-                  restingBoxes: cel == null || picture == null
-                      ? const []
-                      : _tool.onCanvas.restingBoxesOn(cel.key, picture),
-                  tracedBox: _tracedBox,
-                  caretLit: _caretLit,
-                  color: AppColors.accent,
-                  wearsTheBox: _wearsTheBox,
+            // H79: the handle the hand is on is drawn as big as it is
+            // taken.
+            child: MarkUnderHand<int>(
+              takes: _handleAt,
+              builder: (context, underHand) => Listener(
+                key: const ValueKey<String>('cel-text-tool-layer'),
+                behavior: HitTestBehavior.opaque,
+                onPointerHover: (_) => _askTheHand(),
+                onPointerDown: _pointerDown,
+                onPointerMove: _pointerMove,
+                onPointerUp: _pointerUp,
+                onPointerCancel: _pointerCancel,
+                child: CustomPaint(
+                  painter: CelTextChromePainter(
+                    tool: _tool,
+                    stage: widget.stage,
+                    restingBoxes: cel == null || picture == null
+                        ? const []
+                        : _tool.onCanvas.restingBoxesOn(cel.key, picture),
+                    tracedBox: _tracedBox,
+                    caretLit: _caretLit,
+                    color: AppColors.accent,
+                    wearsTheBox: _wearsTheBox,
+                    handleUnderHand: underHand,
+                  ),
+                  child: const SizedBox.expand(),
                 ),
-                child: const SizedBox.expand(),
               ),
             ),
           ),

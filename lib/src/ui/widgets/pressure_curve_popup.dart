@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/material.dart';
 
 import '../input/control_press_claim.dart';
@@ -10,6 +10,7 @@ import '../theme/app_theme.dart';
 import 'anchored_popup.dart';
 import 'ellipsis_text.dart';
 import 'field_slider.dart';
+import 'handle_mark.dart';
 import 'icon_button_box.dart' show resetWearsAccent;
 import 'kept_tail_row.dart';
 import 'setting_source_button.dart';
@@ -669,11 +670,16 @@ class _PressureCurveGraphState extends State<PressureCurveGraph> {
                   recognizer.onEnd = (_) => _letGo();
                 }
               : null,
-          child: CustomPaint(
-            painter: _CurveGraphPainter(
-              points: _points,
-              enabled: widget.enabled,
-              accent: AppColors.accent,
+          // H79: the point the hand is on is drawn as big as it is taken.
+          child: MarkUnderHand<int>(
+            takes: (local) => widget.enabled ? _pointAt(box, local) : null,
+            builder: (context, underHand) => CustomPaint(
+              painter: _CurveGraphPainter(
+                points: _points,
+                enabled: widget.enabled,
+                accent: AppColors.accent,
+                underHand: underHand,
+              ),
             ),
           ),
         );
@@ -691,29 +697,11 @@ class _PressureCurveGraphState extends State<PressureCurveGraph> {
     // (the graph switched off under the hand) leaves nothing in it.
     _endDrag();
     final local = details.localPosition;
-    // Grab the nearest point within reach, else add one at the press.
-    //
-    // ⛔14 and the remove slack below stay ABSOLUTE across every strip size.
-    // They are the reach of a finger, not a fraction of the box — scaling
-    // them with the strip would be a rule nobody asked for.
-    const grabRadius = 14.0;
-    int? nearest;
-    var nearestDistance = double.infinity;
-    for (var i = 0; i < _points.length; i += 1) {
-      final point = _points[i];
-      final position = Offset(
-        point.x * box.width,
-        (1.0 - point.y) * box.height,
-      );
-      final distance = (position - local).distance;
-      if (distance < nearestDistance) {
-        nearestDistance = distance;
-        nearest = i;
-      }
-    }
-    if (nearest != null && nearestDistance <= grabRadius) {
+    // Grab the point the press takes, else add one at the press.
+    final taken = _pointAt(box, local);
+    if (taken != null) {
       setState(() {
-        _dragIndex = nearest;
+        _dragIndex = taken;
         _dragRemoved = false;
       });
       return;
@@ -723,6 +711,32 @@ class _PressureCurveGraphState extends State<PressureCurveGraph> {
     }
     _insertPointAt(box, local);
   }
+
+  /// The point a press at [local] takes — the nearest of those whose mark
+  /// takes it (H79, [handleMarkTakes]) — or null.
+  ///
+  /// ⛔The reach and the remove slack below stay ABSOLUTE across every
+  /// strip size. They are the reach of a finger, not a fraction of the box
+  /// — scaling them with the strip would be a rule nobody asked for.
+  /// ↩️The reach was 14px round each point, 「the nearest within reach」.
+  int? _pointAt(Size box, Offset local) {
+    int? nearest;
+    var nearestDistance = double.infinity;
+    for (var i = 0; i < _points.length; i += 1) {
+      final position = _onStrip(box, _points[i]);
+      final distance = (position - local).distance;
+      if (handleMarkTakes(HandleMarkShape.square, position, local) &&
+          distance < nearestDistance) {
+        nearestDistance = distance;
+        nearest = i;
+      }
+    }
+    return nearest;
+  }
+
+  /// Where [point] stands on a strip [box] big.
+  static Offset _onStrip(Size box, BrushCurvePoint point) =>
+      Offset(point.x * box.width, (1.0 - point.y) * box.height);
 
   /// Inserts a point at [local]'s x between its neighbours and starts
   /// dragging it; nothing happens outside the endpoints or where the
@@ -808,15 +822,19 @@ class _PressureCurveGraphState extends State<PressureCurveGraph> {
 }
 
 class _CurveGraphPainter extends CustomPainter {
-  const _CurveGraphPainter({
+  _CurveGraphPainter({
     required this.points,
     required this.enabled,
     required this.accent,
-  });
+    required this.underHand,
+  }) : super(repaint: underHand);
 
   final List<BrushCurvePoint> points;
   final bool enabled;
   final Color accent;
+
+  /// The point the hand is on, by its place among [points].
+  final ValueListenable<int?> underHand;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -839,7 +857,7 @@ class _CurveGraphPainter extends CustomPainter {
     );
 
     Offset at(BrushCurvePoint point) =>
-        Offset(point.x * size.width, (1.0 - point.y) * size.height);
+        _PressureCurveGraphState._onStrip(size, point);
     if (enabled) {
       // The line joining the points, under the curve they pull — Clip
       // Studio's graph draws it, and it is what shows a point bending the
@@ -871,15 +889,16 @@ class _CurveGraphPainter extends CustomPainter {
     canvas.drawPath(path, curvePaint);
 
     if (enabled) {
-      final handleFill = Paint()..color = accent;
-      final handleStroke = Paint()
-        ..color = AppColors.surface
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1;
-      for (final point in points) {
-        final rect = Rect.fromCenter(center: at(point), width: 7, height: 7);
-        canvas.drawRect(rect, handleFill);
-        canvas.drawRect(rect, handleStroke);
+      for (final (index, point) in points.indexed) {
+        paintHandleMark(
+          canvas,
+          at(point),
+          shape: HandleMarkShape.square,
+          underHand: index == underHand.value,
+          fill: accent,
+          ink: AppColors.surface,
+          inkWidth: 1,
+        );
       }
     }
   }

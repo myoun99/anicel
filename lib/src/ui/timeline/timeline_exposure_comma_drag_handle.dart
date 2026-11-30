@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
@@ -13,6 +11,9 @@ import 'timeline_cell_style.dart';
 import 'timeline_exposure_comma_drag_policy.dart';
 import 'timeline_frame_span_layout.dart';
 import 'timeline_frame_geometry.dart';
+import 'timeline_grid_shapes.dart';
+import 'timeline_grid_tile_ops.dart';
+import 'timeline_tile_raster_source.dart' show TimelineRowGrip;
 import 'timeline_zoom_limits.dart';
 import '../effective_device_pixel_ratio.dart';
 import '../widgets/owning_axis_grip.dart';
@@ -137,17 +138,17 @@ double blockEdgeGripCornerRadius(
   crossExtent: extentAcross(axis, box.size) / _gripCrossShare,
 ).x;
 
-/// A grip triangle's ROUND END: the corner of the paper under it, and how
-/// far past that circle its ink reaches ([blockEdgeGripPath]).
+/// The [grip]'s triangle inside its box: the right angle in the block's
+/// corner, the two legs along the block's own edges, and the corner cut by
+/// the PAPER'S OWN CIRCLE — the triangle is the paper's corner, inked —
+/// written as the grid's grip op ([TimelineGridTileOpWriter.grip]) in the
+/// device [pixels]. A tile's grips, a stand-in's and the chrome's are
+/// written here alone, and drawn by the grid's raster alone
+/// ([paintBlockEdgeGrip]).
 ///
-/// [paperCorner] is that paper's radius — the block's own
+/// Its paper corner is the radius of the paper under it — the block's own
 /// ([blockEdgeGripCornerRadius]); the storyboard's cut plate rounds by the
 /// same law, so a grip in its band wears the plate's corner too.
-typedef BlockEdgeGripRound = ({double paperCorner, double bleed});
-
-/// The grip's triangle inside its [box]: the right angle in the block's
-/// corner, the two legs along the block's own edges, and the corner cut by
-/// the PAPER'S OWN CIRCLE — the triangle is the paper's corner, inked.
 ///
 /// 🚨유저 2026-09-23: 「모서리 호버하니까 티나는데 오른쪽 엣지라면 모서리의
 /// 오른쪽윗부분에 흰 블록 배경 보이거든? 이거 모서리랑 블록이랑 모서리가
@@ -165,112 +166,44 @@ typedef BlockEdgeGripRound = ({double paperCorner, double bleed});
 ///    lit. 🧪Measured through the tile rasterizer's reference at 1×/1.5×/2×:
 ///    a hovered mark on the white paper wore a light rim along its round end
 ///    at every ratio — the paper's white leaking up to a quarter strength.
-///    [BlockEdgeGripRound.bleed] grows the ROUND END ONLY by that much — one
-///    device pixel is the paper's whole edge ramp — so the mark covers the
-///    paper's edge pixels outright and its own edge falls on the row's
-///    ground. The straight legs stay exactly on the block's edges: there the
-///    next cell's grid line and the row above sit a pixel away, and a bleed
-///    would ink them.
+///    The op's bleed grows the ROUND END ONLY by that much — one device
+///    pixel is the paper's whole edge ramp — so the mark covers the paper's
+///    edge pixels outright and its own edge falls on the row's ground. The
+///    straight legs stay exactly on the block's edges: there the next cell's
+///    grid line and the row above sit a pixel away, and a bleed would ink
+///    them.
 ///
 /// Stated along the frame axis and across it, so the X-sheet reads it turned
 /// on its side like every other mark ([blockEdgeGripRightAngle]).
-Path blockEdgeGripPath(
-  Rect box, {
-  required TimelineBlockEdge edge,
+///
+/// ↩️`blockEdgeGripPath` drew it too, a Dart path with a conic for its round
+/// end, for the chrome, the widget grips and a row's untiled stretch: a
+/// second rounding of the corner the op rounds (card a-fast-vertical-
+/// timeline-scroll-paints-row-pictures-a-notch-behind-their-labels Q3).
+void writeBlockEdgeGrip(
+  TimelineGridTileOpWriter writer,
+  TimelineRowGrip grip, {
   required Axis axis,
-  required BlockEdgeGripRound round,
+  required TimelineGridPixels pixels,
 }) {
-  final corner = blockEdgeGripRightAngle(box, edge: edge, axis: axis);
-  final start = edge == TimelineBlockEdge.start;
-  // (u, v): how far in from the block's corner — along the frame axis, and
-  // across the row.
-  Offset at(Offset uv) =>
-      corner +
-      offsetAlong(
-        axis,
-        along: start ? uv.dx : -uv.dx,
-        across: start ? -uv.dy : uv.dy,
-      );
-  final legAlong = extentAlong(axis, box.size);
-  final legAcross = extentAcross(axis, box.size);
-  final path = Path();
-  if (legAlong <= 0 || legAcross <= 0) {
-    return path;
-  }
-  void moveTo(Offset uv) => path.moveTo(at(uv).dx, at(uv).dy);
-  void lineTo(Offset uv) => path.lineTo(at(uv).dx, at(uv).dy);
-  final alongEnd = Offset(legAlong, 0);
-  final acrossEnd = Offset(0, legAcross);
-
-  final radius = round.paperCorner;
-  final reach = radius + round.bleed;
-  if (radius <= 0 || reach >= radius * math.sqrt2) {
-    // No paper corner to follow — or a bleed wide enough to swallow it.
-    moveTo(alongEnd);
-    lineTo(acrossEnd);
-    lineTo(Offset.zero);
-    path.close();
-    return path;
-  }
-  final center = Offset(radius, radius);
-  // Where the circle meets each leg, the same distance in from the corner.
-  final inset = radius - math.sqrt(reach * reach - radius * radius);
-  // The minor arc of the circle from [from] to [to], as the conic that IS it:
-  // the tangents' meeting point for control, the half-angle's cosine for
-  // weight. With no bleed that is the corner itself and √½.
-  void arcTo(Offset from, Offset to) {
-    final toMid = (from + to) / 2 - center;
-    final control = center + toMid * (reach * reach / toMid.distanceSquared);
-    path.conicTo(
-      at(control).dx,
-      at(control).dy,
-      at(to).dx,
-      at(to).dy,
-      toMid.distance / reach,
-    );
-  }
-
-  // Where the hypotenuse crosses the circle: t runs from the along leg's end
-  // (0) to the across leg's end (1).
-  Offset onHypotenuse(double t) =>
-      Offset(legAlong * (1 - t), legAcross * t);
-  final p = legAlong - radius;
-  final qa = legAlong * legAlong + legAcross * legAcross;
-  final qb = -2 * (legAlong * p + legAcross * radius);
-  final qc = p * p + radius * radius - reach * reach;
-  final disc = qb * qb - 4 * qa * qc;
-  final root = disc > 0 ? math.sqrt(disc) : 0.0;
-  final enters = onHypotenuse((-qb - root) / (2 * qa));
-  final leaves = onHypotenuse((-qb + root) / (2 * qa));
-
-  final alongEndCut = legAlong < inset;
-  final acrossEndCut = legAcross < inset;
-  if (!alongEndCut && !acrossEndCut) {
-    moveTo(alongEnd);
-    lineTo(acrossEnd);
-    lineTo(Offset(0, inset));
-    arcTo(Offset(0, inset), Offset(inset, 0));
-  } else if (!acrossEndCut) {
-    // The along leg is shorter than the paper's round: the circle takes the
-    // tip, and the hypotenuse runs from where it leaves the paper.
-    moveTo(enters);
-    lineTo(acrossEnd);
-    lineTo(Offset(0, inset));
-    arcTo(Offset(0, inset), enters);
-  } else if (!alongEndCut) {
-    moveTo(alongEnd);
-    lineTo(leaves);
-    arcTo(leaves, Offset(inset, 0));
-  } else if (disc > 0 && enters.dy >= 0 && leaves.dx >= 0) {
-    // Both legs inside the round: only the sliver the circle keeps.
-    moveTo(enters);
-    lineTo(leaves);
-    arcTo(leaves, enters);
-  } else {
-    return path;
-  }
-  path.close();
-  return path;
+  final (:box, :edge, :paperCorner, :color) = grip;
+  final (:origin, devicePixelRatio: dpr) = pixels;
+  final angle = blockEdgeGripRightAngle(box, edge: edge, axis: axis);
+  final right = angle.dx == box.right;
+  final bottom = angle.dy == box.bottom;
+  final local = box.shift(-origin);
+  writer.grip(
+    Rect.fromLTRB(
+      local.left * dpr,
+      local.top * dpr,
+      local.right * dpr,
+      local.bottom * dpr,
+    ),
+    // The round end's one-device-pixel bleed.
+    round: (paperCorner: paperCorner * dpr, bleed: 1),
+    cornerMask: 1 << ((right ? 1 : 0) + (bottom ? 2 : 0)),
+    rgba: timelineGridPackRgba(color),
+  );
 }
 
 /// Quiet at rest, full on hover, accent while dragging — state carried by
@@ -341,9 +274,12 @@ Color timelineBlockGripColor(BlockEdgeGripInk ink, TimelineBlockFace on) {
       : look.ink;
 }
 
-/// Draws one grip's [triangle] ([blockEdgeGripPath]) in its ink, on the
-/// block it stands [on] ([timelineBlockGripColor]). THE drawing source,
-/// shared by the widget grip and the dense rows' row-wide chrome painter.
+/// Draws one [grip] ([writeBlockEdgeGrip]) in its colour — its ink on the
+/// block it stands on ([timelineBlockGripColor]) — in this frame
+/// ([paintTimelineGridShapes]), in the device [pixels]: its paper's, or
+/// those its box starts in ([timelineGridPixelsFrom]). THE drawing source,
+/// shared by the widget grip, the chrome painter and a row's untiled
+/// stretch.
 ///
 /// ⛔No outline arm (2026-08-17). R9 #11 wrapped the bar in the text's
 /// white outline so a resting grip read on a busy block; #1104 took the
@@ -352,19 +288,22 @@ Color timelineBlockGripColor(BlockEdgeGripInk ink, TimelineBlockFace on) {
 /// visibility answer now, for the grip exactly as for the writing.
 void paintBlockEdgeGrip(
   Canvas canvas,
-  Path triangle,
-  BlockEdgeGripInk ink, {
-  TimelineBlockFace on = blockEdgeGripOnPaper,
-}) {
-  canvas.drawPath(triangle, Paint()..color = timelineBlockGripColor(ink, on));
-}
+  TimelineRowGrip grip, {
+  required Axis axis,
+  required TimelineGridPixels pixels,
+}) => paintTimelineGridShapes(
+  canvas,
+  box: grip.box,
+  pixels: pixels,
+  write: (writer) =>
+      writeBlockEdgeGrip(writer, grip, axis: axis, pixels: pixels),
+);
 
 /// Where a grip's right angle stands in its [box]: the block's corner its
 /// [edge] is. The start edge's is the box's LEADING end on its FAR side (the
 /// timeline's bottom-left, the X-sheet's top-right), the end edge's the
-/// TRAILING end on the NEAR side (top-right, bottom-left) — the one law the
-/// grip's path ([blockEdgeGripPath]) and its tile op
-/// ([TimelineGridTileOpWriter.grip]) both stand on.
+/// TRAILING end on the NEAR side (top-right, bottom-left) — what the grip's
+/// op stands on ([writeBlockEdgeGrip]).
 Offset blockEdgeGripRightAngle(
   Rect box, {
   required TimelineBlockEdge edge,
@@ -399,7 +338,8 @@ class BlockEdgeGripPainter extends CustomPainter with RepaintOnProps {
   /// The block the grip stands on ([timelineBlockGripColor]).
   final TimelineBlockFace on;
 
-  /// For the round end's one-device-pixel bleed ([blockEdgeGripPath]).
+  /// The device pixels the grip is drawn on, and its round end's bleed of
+  /// one ([writeBlockEdgeGrip]).
   final double devicePixelRatio;
 
   /// The LIVE frame-axis geometry, for the round end: the block's corner
@@ -420,21 +360,18 @@ class BlockEdgeGripPainter extends CustomPainter with RepaintOnProps {
     final box = Offset.zero & size;
     paintBlockEdgeGrip(
       canvas,
-      blockEdgeGripPath(
-        box,
+      (
+        box: box,
         edge: edge,
-        axis: axis,
-        round: (
-          paperCorner: blockEdgeGripCornerRadius(
-            box,
-            axis: axis,
-            frameCellExtent: geometry.value.frameCellExtent,
-          ),
-          bleed: 1 / devicePixelRatio,
+        paperCorner: blockEdgeGripCornerRadius(
+          box,
+          axis: axis,
+          frameCellExtent: geometry.value.frameCellExtent,
         ),
+        color: timelineBlockGripColor(ink, on),
       ),
-      ink,
-      on: on,
+      axis: axis,
+      pixels: timelineGridPixelsFrom(box, devicePixelRatio),
     );
   }
 

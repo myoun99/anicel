@@ -19,8 +19,10 @@ import 'timeline_repeat.dart' show ghostFreeTimeline;
 /// (`picturesTradedInAttachGroup`, F-330 · I-98). A PICTURE row holding its
 /// picture takes a paste by this too, its one block taking the clip's first
 /// (F-593, 유저 2026-11-15: 「어태치 싱크레이어에 붙여넣기 작동시키듯이
-/// 그림교체방식으로」 — `blocksLandAsPicturesOn`). A block dragged onto
-/// either picks by this too (`picturesTradedInBlocks`, F-546 · F-593-Q1).
+/// 그림교체방식으로」 — `blocksLandAsPicturesOn`). A block DRAGGED onto
+/// either trades with the block under the hand (`picturesTradedInBlocks`,
+/// F-546 · F-593-Q1 · H111) — a paste has a cursor, a drag a hand on one
+/// of its blocks.
 ///
 /// [shown] is the row as a cut shows it (`attachedRowAsShown`). A cursor on a
 /// hold's ghost stands on the drawing it shows, as a copy there does (F-140);
@@ -31,14 +33,26 @@ Map<FrameId, FrameId> picturesHungInBlocks(
   required int from,
   int? until,
 }) {
-  final cels = [
-    ?coveringDrawingBlockAt(shown.timeline, from)?.entry.frameId,
-    for (final MapEntry(key: start, value: block)
-        in ghostFreeTimeline(shown).entries)
-      if (start > from && (until == null || start < until)) ?block.frameId,
-  ];
+  final cels = celsOfBlocksIn(shown, from: from, until: until);
   return {
     for (final (index, cel) in cels.take(drawings.length).indexed)
       cel: drawings[index],
   };
 }
+
+/// The cels of the blocks a span on [shown] means, in the blocks' order:
+/// the block shown at [from], then every block starting after it and
+/// before [until] — to the row's end, with no selection. What a paste
+/// hangs pictures in ([picturesHungInBlocks]) and what a cut empties them
+/// of, on a row whose blocks are not its own to lift.
+///
+/// 🗣️H101 (유저 2026-11-27): 「싱크레이어 블록도 잘라내기 가능하게. 블록
+/// 그림교체랑 비슷한규칙 … 싱크 잘라내기는 그림교체 규칙대로 블록의 그림만
+/// 없애고 잘라낸다거나」 — the blocks a cut takes the pictures out of are the
+/// ones a paste over the same span would hang them in.
+List<FrameId> celsOfBlocksIn(Layer shown, {required int from, int? until}) => [
+  ?coveringDrawingBlockAt(shown.timeline, from)?.entry.frameId,
+  for (final MapEntry(key: start, value: block)
+      in ghostFreeTimeline(shown).entries)
+    if (start > from && (until == null || start < until)) ?block.frameId,
+];

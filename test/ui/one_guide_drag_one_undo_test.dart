@@ -260,6 +260,39 @@ void main() {
     expect(verbs.activeCutGuidesForDisplay, verbs.activeCutGuides);
   });
 
+  // 🗣️유저 2026-11-24 (H79): 「평소엔 작다가(인식박스크기는 동일)
+  // 호버되있거나 조작중에 인식박스크기만큼 커지도록 … 싹다적용」 · H79-Q1
+  // 「동그란 점도 같이」.
+  testWidgets('🎯a guide handle a mouse is over is drawn as big as it is '
+      'taken, and off it, small again', (tester) async {
+    final s = await guideToolApp(tester);
+    final editLayer = find.byType(GuideEditLayer);
+    final press = visibleCanvasPoint(tester);
+    final local = press - tester.getTopLeft(editLayer);
+    final origin = tester
+        .widget<GuideEditLayer>(editLayer)
+        .viewport
+        .viewportToCanvas(ViewportPoint(x: local.dx, y: local.dy));
+    s.cutVerbs.setActiveCutGuides(oneSymmetry(origin: origin));
+    await tester.pumpAndSettle();
+    final overlay = find.byWidgetPredicate(
+      (widget) =>
+          widget is CustomPaint && widget.painter is GuideOverlayPainter,
+    );
+    final grown = _drawsCircle(local, 7.25);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: press + const Offset(60, 60));
+    addTearDown(mouse.removePointer);
+    await tester.pump();
+    expect(overlay, isNot(grown), reason: 'at rest');
+    await mouse.moveTo(press + const Offset(6, 4));
+    await tester.pump();
+    expect(overlay, grown);
+    await mouse.moveTo(press + const Offset(60, 60));
+    await tester.pump();
+    expect(overlay, isNot(grown));
+  });
+
   test('⛔a drag that ends where it began still lets go of the preview', () {
     final s = session();
     final verbs = s.cutVerbs;
@@ -294,3 +327,14 @@ void main() {
     );
   });
 }
+
+/// What paints a circle of [radius] at [at] among the rest —
+/// `paints..circle` reads only the next circle drawn, and the mark the hand
+/// is on is not the first.
+PaintPattern _drawsCircle(Offset at, double radius) => paints
+  ..something(
+    (method, arguments) =>
+        method == #drawCircle &&
+        ((arguments[0] as Offset) - at).distance < 0.01 &&
+        ((arguments[1] as double) - radius).abs() < 1e-6,
+  );

@@ -373,11 +373,11 @@ class CelsExportSpec extends ExportTabSpec {
     this.videoSizeMode = ExportSizeMode.camera,
   });
 
-  /// 유저 2026-10-06: 「기본값은 셀/미술/시트 체크 나머진 해제」 — 미술 is the
-  /// image kind since F-578-Q4.
+  /// 유저 2026-10-06: 「기본값은 셀/미술/시트 체크 나머진 해제」. ↩️미술 was
+  /// the image kind between F-578-Q4 and H103-Q5.
   static const Set<ExportCelKind> defaultKinds = {
     ExportCelKind.cel,
-    ExportCelKind.image,
+    ExportCelKind.art,
     ExportCelKind.timesheet,
   };
 
@@ -394,8 +394,9 @@ class CelsExportSpec extends ExportTabSpec {
 
   /// The ONE colour label an export is about — process × revise picked as a
   /// single item (「원화 작감」, 「LO 上がり」…; 유저: 「색라벨은 하나야. 공정이랑
-  /// 수정 나누지않고」). A cel or an image row exports only when its own mark
-  /// wears this label (F-578); the take component of this value is not
+  /// 수정 나누지않고」). A cel exports only when its own mark wears this
+  /// label (F-578), an art row when it wears the 미술 label this one picks
+  /// (`labelFilterPicks`, H103-Q6); the take component of this value is not
   /// consulted — [take] is.
   ///
   /// The other kinds do not answer to it: a conte or a direction row is its
@@ -866,14 +867,14 @@ class AeScriptExportSpec extends ExportTabSpec {
   static const Set<ExportCelKind> rowKinds = {
     ExportCelKind.cel,
     ExportCelKind.conte,
-    ExportCelKind.image,
+    ExportCelKind.art,
     ExportCelKind.direction,
   };
 
-  /// The cels and the images, and the directions over them as guides: what a
+  /// The cels and the art, and the directions over them as guides: what a
   /// comp is made of.
   static const CelsExportSpec defaultCels = CelsExportSpec(
-    kinds: {ExportCelKind.cel, ExportCelKind.image, ExportCelKind.direction},
+    kinds: {ExportCelKind.cel, ExportCelKind.art, ExportCelKind.direction},
   );
 
   /// How the tab picks its cels — a Cels spec's picking, the rest left at

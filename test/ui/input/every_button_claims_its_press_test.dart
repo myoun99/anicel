@@ -87,16 +87,16 @@ void main() {
     // rows'. Why no claim goes on the V row's body is said where it is
     // built (`_StoryboardLabelShell._surface`).
     //
-    // 🚨THE ROW'S DRAG IS ITS REORDER, and the reorder listener sits ABOVE
-    // it. `ReorderableListView` puts a `ReorderableDragStartListener` around
-    // the whole row, so the claim's absorbers — mounted INSIDE — take the
-    // arena first and the library could no longer be reordered at all
-    // (measured: three `brush_preset_panel_test` cases went red the moment
-    // this row was wrapped).
-    'brush-preset-chip-': 'its drag is its own verb (a reorder)',
-    // And a brush's tip in its tips' strip, in that list's own grid: the
+    // ↩️A brush's row stood here — its drag is its reorder, and a claim
+    // around the carry took the arena first — till the carry went INSIDE
+    // its plate (유저 2026-11-25, card a-hover-in-a-capsule-or-a-dock-takes-
+    // the-regions-image-again-Q2 「투명 판으로」): a claimed press now, as a
+    // palette's place is.
+    //
+    // 🚨A brush's tip in its tips' strip, in that list's own grid: the
     // strip's drag is how the tips are put in order (F-176-Q3 「끌어서
-    // 순서」).
+    // 순서」), and the grid carries the whole cell — a claim inside it would
+    // take the arena first and the strip could no longer be reordered.
     'brush-tip-turn-at-': 'its drag is its own verb (a reorder)',
     // ⛔GRID SURFACES, not buttons. Each covers a whole region and exists so
     // that a press ANYWHERE lands somewhere; claiming one would mean the

@@ -378,7 +378,10 @@ void main() {
     panel.copyFrame();
     expect(session.cutClipboard.holdsCuts, isTrue, reason: 'not the cel');
     expect(panel.canSelectRowSpan, isTrue, reason: 'D40: the cuts\' span');
-    session.storyboardCursor.deleteBlockAtStoryboardCursor();
+    // Pressed as the button presses it, down the panel's ladder to the
+    // block under the cursor. ↩️It called the cursor's delete itself, and a
+    // rung that pressed nothing stayed green (H101, 2026-11-30).
+    panel.deleteSelectionSubject();
     expect(
       session.repository.requireProject().tracks.single.cuts.map(
         (cut) => cut.id.value,

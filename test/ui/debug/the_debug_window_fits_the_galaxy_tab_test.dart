@@ -3,7 +3,7 @@ import 'dart:ui' show FrameTiming;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gpu_engine/gpu_engine.dart' show GpuPlaceTook;
+import 'package:gpu_engine/gpu_engine.dart' show GpuPlaceTook, GpuPlaceWhose;
 
 import 'package:anicel/src/native/qa_memory.dart';
 import 'package:anicel/src/native/screen_texture.dart';
@@ -108,8 +108,9 @@ Future<void> _openAtItsLongest(WidgetTester tester, Size size) async {
   MeasurementMode.debugWindow.value = true;
   await tester.pump();
 
+  // Every kind, asks among them: their lines fill as the places' do.
   GpuPlaceTook place(int at) => (
-    gpu: at.isEven,
+    whose: GpuPlaceWhose.values[at % GpuPlaceWhose.values.length],
     place: 'packages/gpu_engine/rust/src/kernels/composite/a_place_$at.rs:'
         '${1000 + at}',
     times: 125,
@@ -118,7 +119,12 @@ Future<void> _openAtItsLongest(WidgetTester tester, Size size) async {
     groups: 123456,
   );
   EngineStages.wentUp((draw: 12345, finish: 234567, show: 3456, went: null), [
-    for (var at = 0; at < EngineStages.placesShown + 4; at += 1) place(at),
+    for (
+      var at = 0;
+      at < 3 * (EngineStages.placesShown + EngineStages.asksShown);
+      at += 1
+    )
+      place(at),
   ]);
   FrameStats.debugFeed([
     for (var at = 0; at < 120; at += 1)

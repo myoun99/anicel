@@ -21,6 +21,7 @@ import 'package:anicel/src/ui/timeline/timeline_frame_span_layout.dart'
     show timelineFrameSpanRect;
 import 'package:anicel/src/ui/timeline/timeline_row_cells_painter.dart';
 
+import '../../helpers/grid_shapes_drawn.dart';
 import '../../helpers/run_edge_fixtures.dart';
 import 'timeline_cell_probe.dart' show isInbetweenMarkShape;
 import 'timeline_frame_geometry_probe.dart';
@@ -565,11 +566,21 @@ void _grid43Round() {
 }
 
 /// Every line and every filled box a painter asks for, with its colour and
-/// in the order asked — a mark aside ([isInbetweenMarkShape]).
+/// in the order asked — a mark aside ([isInbetweenMarkShape]) — the boxes a
+/// row draws through the grid's raster after those of the canvas
+/// ([listenToGridShapes]); [order] is the canvas's alone.
 class _PaintSpy implements Canvas {
+  _PaintSpy() : _drawn = listenToGridShapes();
+
+  final GridShapesDrawn _drawn;
   final lines = <({Offset from, Offset to, Color color})>[];
-  final fills = <({Rect rect, Color color})>[];
+  final _fills = <({Rect rect, Color color})>[];
   final order = <String>[];
+
+  List<({Rect rect, Color color})> get fills => [
+    ..._fills,
+    for (final shape in _drawn.fills) (rect: shape.rect, color: shape.color),
+  ];
 
   @override
   void drawLine(Offset p1, Offset p2, Paint paint) {
@@ -579,7 +590,7 @@ class _PaintSpy implements Canvas {
 
   @override
   void drawRect(Rect rect, Paint paint) {
-    fills.add((rect: rect, color: paint.color));
+    _fills.add((rect: rect, color: paint.color));
     order.add('fill');
   }
 
@@ -588,7 +599,7 @@ class _PaintSpy implements Canvas {
     if (isInbetweenMarkShape(rrect)) {
       return;
     }
-    fills.add((rect: rrect.outerRect, color: paint.color));
+    _fills.add((rect: rrect.outerRect, color: paint.color));
     order.add('fill');
   }
 

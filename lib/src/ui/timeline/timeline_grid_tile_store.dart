@@ -19,13 +19,14 @@ import '../text/word_bake.dart';
 import '../text/word_condensation.dart';
 import '../quiet_turns.dart';
 import 'axis_turn.dart' show endAlong, offsetAlong, sizeAlong, startAlong;
-import 'inbetween_mark_painter.dart' show inbetweenMarkRingWidth;
+import 'inbetween_mark_painter.dart' show InbetweenMarkOps;
 import 'timeline_frame_window.dart';
 import '../text/laid_out_glyph.dart';
 import 'timeline_grid_tile_ops.dart';
 import 'timeline_grid_tile_picture.dart';
 import 'timeline_tile_raster_source.dart';
-import 'timeline_exposure_comma_drag_handle.dart' show blockEdgeGripRightAngle;
+import 'timeline_exposure_comma_drag_handle.dart'
+    show blockEdgeGripRightAngle, writeBlockEdgeGrip;
 import '../../core/bake_once_lru.dart';
 import '../../core/lru.dart';
 import '../../services/playback/let_go_wanted_latest.dart';
@@ -1158,7 +1159,7 @@ class TimelineGridTileStore {
   /// and the next project sets the same words.
   ///
   /// 🚨ONE PER PROCESS, as the tiles are and the words a screen bakes
-  /// ([BakedWords.debugForgetEveryBake], which this is the second of — a
+  /// ([BakedWords.forgetEveryBake], which this is the second of — a
   /// third is [BakeOnceLru]'s to hold): a word a test baked stood baked in
   /// every later test of the process, where a span that was to WAIT for
   /// its word was baked in its ask — 🔬11-23 (board
@@ -1463,30 +1464,12 @@ class TimelineGridTileStore {
   ) {
     final writer = TimelineGridTileOpWriter();
     final painter = request.painter;
-    final axis = painter.axis;
-    final dpr = request.devicePixelRatio;
-    final toLocal = offsetAlong(
-      axis,
-      along: -startAlong(axis, painter.cellRectFor(request.spanStartIndex)),
-      across: 0,
+    final pixels = (
+      origin: timelineSpanOrigin(painter, request.spanStartIndex),
+      devicePixelRatio: request.devicePixelRatio,
     );
     for (final grip in grips) {
-      final box = grip.box;
-      final angle = blockEdgeGripRightAngle(box, edge: grip.edge, axis: axis);
-      final right = angle.dx == box.right;
-      final bottom = angle.dy == box.bottom;
-      final local = box.shift(toLocal);
-      writer.grip(
-        Rect.fromLTRB(
-          local.left * dpr,
-          local.top * dpr,
-          local.right * dpr,
-          local.bottom * dpr,
-        ),
-        round: (paperCorner: grip.paperCorner * dpr, bleed: 1),
-        cornerMask: 1 << ((right ? 1 : 0) + (bottom ? 2 : 0)),
-        rgba: timelineGridPackRgba(grip.color),
-      );
+      writeBlockEdgeGrip(writer, grip, axis: painter.axis, pixels: pixels);
     }
     return writer.build();
   }
@@ -1582,17 +1565,14 @@ class TimelineGridTileStore {
       final model = painter.cellModelAt(frameIndex);
       final mark = model.mark;
       if (mark != null) {
-        final place = painter.inbetweenMarkLayoutFor(frameIndex);
-        final center = place.center + toLocal;
         writer.inbetweenMark(
           mark,
-          Rect.fromCenter(
-            center: center * dpr,
-            width: place.size.width * dpr,
-            height: place.size.height * dpr,
+          painter.inbetweenMarkLayoutFor(frameIndex),
+          color: painter.foregroundInkFor(model),
+          pixels: (
+            origin: timelineSpanOrigin(painter, spanStartIndex),
+            devicePixelRatio: dpr,
           ),
-          rgba: timelineGridPackRgba(painter.foregroundInkFor(model)),
-          devicePixelRatio: dpr,
         );
         continue;
       }
@@ -2119,6 +2099,18 @@ Int32List timelineGridSubstrateOps({
   return writer.build();
 }
 
+/// Where the pixels of a tile of [painter]'s span from [spanStartIndex] are
+/// counted from, on the row: the span's first cell, across the row from
+/// its side.
+Offset timelineSpanOrigin(
+  TimelineTileRasterSource painter,
+  int spanStartIndex,
+) => offsetAlong(
+  painter.axis,
+  along: startAlong(painter.axis, painter.cellRectFor(spanStartIndex)),
+  across: 0,
+);
+
 /// The writer-append form of [timelineGridSubstrateOps], of the [substrate]
 /// [painter] answered for the span from [spanStartIndex] — the store reads
 /// it once an ask, keeps it beside the tile, and appends the foreground
@@ -2130,11 +2122,7 @@ void timelineGridEmitSubstrate(
   required int spanStartIndex,
   required double devicePixelRatio,
 }) {
-  final toLocal = offsetAlong(
-    painter.axis,
-    along: -startAlong(painter.axis, painter.cellRectFor(spanStartIndex)),
-    across: 0,
-  );
+  final toLocal = -timelineSpanOrigin(painter, spanStartIndex);
   // 🚨D43-2 재개 (유저 2026-08-22: 「아직도 레이어행에만 그리드 없거든?」)
   // taught this: the emitter is a SECOND reader of the painter's contract,
   // and the painter's own tests stay green when it drops an answer. So it
@@ -2174,48 +2162,6 @@ void timelineGridEmitSubstrate(
   }
   for (final ring in substrate.rings) {
     _emitRing(writer, ring.rect.shift(toLocal), ring, devicePixelRatio);
-  }
-}
-
-extension on TimelineGridTileOpWriter {
-  /// An in-between mark as tile ops over [disc], its box in tile pixels —
-  /// the shape [paintInbetweenMark] draws on the classic pass
-  /// ([inbetweenMarkShape]), where the painter lays it: mark 1 ringed
-  /// [inbetweenMarkRingWidth] wide at [devicePixelRatio], mark 2 filled.
-  void inbetweenMark(
-    InbetweenMark mark,
-    Rect disc, {
-    required int rgba,
-    required double devicePixelRatio,
-  }) {
-    // A rounded rect as round as it is narrow: the disc, and the stadium a
-    // narrowed one is.
-    switch (mark) {
-      case InbetweenMark.one:
-        rrectRing(
-          (
-            x: disc.left,
-            y: disc.top,
-            width: disc.width,
-            height: disc.height,
-            radius: disc.shortestSide / 2,
-            cornerMask: 15,
-          ),
-          lineWidth: inbetweenMarkRingWidth * devicePixelRatio,
-          openMask: 0,
-          rgba: rgba,
-        );
-      case InbetweenMark.two:
-        rrectFill(
-          disc.left,
-          disc.top,
-          disc.width,
-          disc.height,
-          disc.shortestSide / 2,
-          15,
-          rgba,
-        );
-    }
   }
 }
 

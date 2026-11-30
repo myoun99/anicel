@@ -145,6 +145,7 @@ void main() {
       pictures: () => pictures,
       cut: () => cutStood.value,
       cutById: cutWith,
+      stoodOn: (cut, _) => cut,
       frame: () => frame.value,
       placement: () => OnionSkinPlacement.inPlace,
     );
@@ -646,6 +647,7 @@ void main() {
       pictures: () => s.pictures,
       cut: () => cut,
       cutById: cutWith,
+      stoodOn: (cut, _) => cut,
       frame: () => frame.value,
       placement: () => OnionSkinPlacement.inPlace,
     )..shownBy(tester);

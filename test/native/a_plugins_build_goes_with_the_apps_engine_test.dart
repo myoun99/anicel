@@ -145,7 +145,7 @@ void main() {
     );
     return made == null
         ? null
-        : fxPluginTilesPixels(over, made).sublist(0, 4);
+        : fxPluginTilesPixels(over, made.tiles).sublist(0, 4);
   }
 
   test('a build goes with the engine it was opened on: it is let go, the '

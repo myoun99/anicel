@@ -17,8 +17,8 @@ import '../../helpers/import_warnings.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/solid_png_fixture.dart';
 import '../../helpers/staged_carry.dart';
+import '../../helpers/import_rows.dart';
 import '../../helpers/temp_dir.dart';
-import '../../helpers/text_finders.dart';
 import '../../helpers/wait_window.dart';
 
 /// PICK-7 in the import window: a file picked from Google Drive on Android —
@@ -252,13 +252,13 @@ void main() {
     // row's middle is no longer in the window (↩️it was pressed there until
     // the place column kept its room, F-582-Q1, and the press fell on the
     // barrier and closed the window).
-    for (final path in [copy, local]) {
-      final name = find.byKey(ValueKey<String>('import-name-$path'));
-      await tester.ensureVisible(name);
-      await tester.pump();
-      await tester.tap(name);
-      await settleLoadedPages(tester);
-    }
+    // Swept as the layer rail's rows are (H91).
+    await tester.ensureVisible(
+      find.byKey(ValueKey<String>('import-name-$copy')),
+    );
+    await tester.pump();
+    await sweepImportRows(tester, from: copy, to: local);
+    await settleLoadedPages(tester);
     await tester.ensureVisible(fileCell(local));
     await tester.pumpAndSettle();
     await tester.tap(fileCell(local));
@@ -398,60 +398,6 @@ void main() {
     });
   });
 
-  testWidgets('a Drive file handed in beside a cut folder is named on the '
-      'folder\'s left-out row — its copy come after the folder was read too', (
-    tester,
-  ) async {
-    const notes = ProviderDocument(uri: uri, name: 'notes.png');
-    final sep = Platform.pathSeparator;
-    final (cel, bytes) = (await tester.runAsync(
-      () async => (
-        await writeSolidPng(temp, 'csm_13_069_lo${sep}A1.png'),
-        await writeSolidPng(temp, 'doc.png'),
-      ),
-    ))!;
-    documents[uri] = bytes;
-    holdCopy = Completer<bool>();
-    // What the door's pick keeps for the steps that have only the URI.
-    ProviderDocuments.remember(notes);
-    final s = EditorSessionManager(initialProject: createDefaultProject());
-    addTearDown(s.dispose);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: ImportDialog(
-            session: s,
-            picked: [
-              FolderGrant.granted(
-                path: File(cel).parent.path,
-                kind: GrantKind.folder,
-              ),
-              const FolderGrant.providerDocument(notes),
-            ],
-          ),
-        ),
-      ),
-    );
-    List<ImportFileRow> rows() =>
-        tester.widget<ImportFileTable>(find.byType(ImportFileTable)).rows;
-
-    expect(
-      await settleAsync(tester, () => rows().any((r) => r.path == 'folder:A')),
-      isTrue,
-      reason: 'premise: the folder is read while the copy is held',
-    );
-    expect(copiedTo, hasLength(1), reason: 'premise: the copy is under way');
-    holdCopy!.complete(true);
-
-    expect(
-      await settleAsync(
-        tester,
-        () => rows().last.name.split(' · ').contains('notes.png'),
-      ),
-      isTrue,
-    );
-  });
-
   // 🗣️H71 (유저 2026-11-24): 「안드 파일임포트시 a1만열리고 그 뒤 a2부터
   // a18까지 연결임포트가 안됨. 파일은 구글드라이브에 있는 png파일염」 —
   // each copy is in a folder of its own, so no copy's folder lists the rest.
@@ -497,26 +443,23 @@ void main() {
     String pathOf(FolderGrant grant) =>
         grant.path ?? ProviderDocuments.workingCopyOf(grant.document!.uri)!;
 
-    /// What [path]'s row says of its run, once it says A1–A[count] — or
-    /// what it says when it never does.
+    /// What [path]'s row's name says of its run (🗣️H95), once it says
+    /// A1–A[count] — or what it says when it never does.
     Future<String?> says(WidgetTester tester, String path, int count) async {
-      String? option() {
-        final text = find.descendant(
-          of: find.byKey(ValueKey<String>('import-cell-option-$path')),
-          matching: find.anyText(),
-        );
-        return text.evaluate().isEmpty
+      String? named() {
+        final name = find.byKey(ValueKey<String>('import-name-$path'));
+        return name.evaluate().isEmpty
             ? null
-            : tester.widget<Text>(text.first).data;
+            : tester.widget<Text>(name).data;
       }
 
       final span = AppText.strings.imRunSpan('A1', 'A$count', count);
       await settleAsync(
         tester,
-        () => option() == span,
+        () => named() == span,
         step: const Duration(milliseconds: 50),
       );
-      return option();
+      return named();
     }
 
     /// Whether the first of [grants]' row says the run of them all once

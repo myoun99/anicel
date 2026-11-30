@@ -254,12 +254,12 @@ class _BottomBarBuild {
         const PanelFlyoutDivider(),
         PanelFlyoutRow(
           keyValue: 'canvas-settings-view-row',
-          listenable: _bar.liveViewport,
+          listenable: _bar.shownViewport,
           builder: (_) => Row(
             mainAxisSize: MainAxisSize.min,
             children: _viewControlsFor(
               _zoomScale.fromDevice(
-                _bar.liveViewport.value ?? CanvasViewport(),
+                _bar.shownViewport.value ?? CanvasViewport(),
               ),
             ),
           ),
@@ -329,7 +329,12 @@ class _BottomBarBuild {
     // Items keep the key string of the button they stand in for,
     // which is the flyout's own convention — a test that pressed 1:1
     // gains a menu-open tap and nothing else.
-    final settingsEntries = _settingsEntries(fold);
+    //
+    // 🚨BUILT AS IT OPENS. The pill is not built again as the zoom moves
+    // (H108: the token carries no zoom), so a list made with the pill
+    // kept the 1:1 it had then — 「nothing to do」 at 100%, and a Fit
+    // after it could not light it.
+    List<PanelFlyoutEntry> settingsEntries() => _settingsEntries(fold);
 
     final row = Row(
       mainAxisSize: MainAxisSize.min,
@@ -342,9 +347,9 @@ class _BottomBarBuild {
           ],
           <Widget>[
             _fitButton(),
-            if (fold.showReset) _resetButton(),
+            if (fold.showReset) _onTheZoom(_resetButton),
             if (fold.showZoomSteps) _zoomOutButton(),
-            if (!fold.cramped) _zoomReadout(),
+            if (!fold.cramped) _onTheZoom(_zoomReadout),
             if (fold.showZoomSteps) _zoomInButton(),
           ],
           if (fold.showViewControls)
@@ -359,7 +364,7 @@ class _BottomBarBuild {
                 CanvasViewport?,
                 (double, bool, bool)
               >(
-                valueListenable: _bar.liveViewport,
+                valueListenable: _bar.shownViewport,
                 // ⚠️`null` is "not framed yet", and the identity it
                 // resolves to has no rotation or flip — so the slice
                 // is the same three values either way.
@@ -388,7 +393,7 @@ class _BottomBarBuild {
                 key: const ValueKey<String>('canvas-viewport-settings'),
                 tooltip: AppText.strings.panelSettings,
                 padding: const EdgeInsets.all(6),
-                entriesBuilder: () => settingsEntries,
+                entriesBuilder: settingsEntries,
                 child: const Icon(Icons.tune, size: 16),
               ),
             ],
@@ -444,10 +449,13 @@ class _BottomBarBuild {
           width: _rotationReadoutWidth,
           textStyle: const TextStyle(fontSize: 11),
           onDragDelta: _bar.onRotateByDrag!,
+          // The angle typed, from the view as it is: what it shows is
+          // the one the picture stands at
+          // ([_CanvasViewportBottomBar.shownViewport]).
           onEditSubmit: (text) {
             final parsed = columnValueOf(text);
             if (parsed != null && _bar.onRotateByDrag != null) {
-              _bar.onRotateByDrag!(parsed - viewport.rotationDegrees);
+              _bar.onRotateByDrag!(parsed - _live.rotationDegrees);
             }
           },
         ),
@@ -528,8 +536,27 @@ class _BottomBarBuild {
     resets: true,
   );
 
-  /// The zoom as the readout says it, in percent.
-  double get _displayPercent => _zoomScale.display(_bar.viewport.zoom) * 100;
+  /// The zoom as the readout says it, in percent — of the view the canvas's
+  /// picture stands at, asked of the signal the turn and the flips are read
+  /// through ([_CanvasViewportBottomBar.shownViewport]).
+  double get _displayPercent {
+    final shown = _bar.shownViewport.value ?? CanvasViewport();
+    return _zoomScale.display(_zoomScale.fromDevice(shown).zoom) * 100;
+  }
+
+  /// [build] again as the zoom [_displayPercent] says changes — the readout
+  /// and the 1:1, which follow the view on their own as the turn row does:
+  /// the memo token carries no zoom (H108).
+  Widget _onTheZoom(Widget Function() build) =>
+      SlicedValueListenableBuilder<CanvasViewport?, double>(
+        valueListenable: _bar.shownViewport,
+        slice: (_) => _displayPercent,
+        builder: (_, _) => build(),
+      );
+
+  /// The view as it is ([_CanvasViewportBottomBar.live]) — what the
+  /// readouts' hand moves.
+  CanvasViewport get _live => _bar.live();
 
   /// Whether the 1:1 — the button and its row in the settings list — would
   /// change the view: it puts back the zoom alone ([_bar.onReset]), so it
@@ -579,8 +606,14 @@ class _BottomBarBuild {
       // ⛔No second bound here. `_zoomToAroundCenter` lands every absolute
       // zoom verb in display units, so the readout, the ± buttons and a
       // typed value all stop at the same number this label shows.
-      onDragDelta: (units) =>
-          _bar.onZoomSet(_zoomScale.render((displayPercent + units) / 100)),
+      // A scrub's steps, each from the view as it is: from what is shown,
+      // a step taken while the picture trails a zoom started again from
+      // where it stands.
+      onDragDelta: (units) => _bar.onZoomSet(
+        _zoomScale.render(
+          (_zoomScale.display(_live.zoom) * 100 + units) / 100,
+        ),
+      ),
       onEditSubmit: (text) {
         final parsed = columnValueOf(text);
         if (parsed != null) {

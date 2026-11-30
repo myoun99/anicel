@@ -339,10 +339,11 @@ final class _Kept implements FxPluginRunner {
   int? reach(Float64List values, FxPluginMoment moment) => 0;
 
   @override
-  Future<FxPluginTiles?> render({
+  Future<FxPluginMade?> render({
     required FxPluginInput input,
     required Float64List values,
     required FxPluginMoment moment,
+    FxPluginSince? since,
   }) async => null;
 
   @override

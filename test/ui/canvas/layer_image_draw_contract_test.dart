@@ -392,7 +392,11 @@ void main() {
 /// media/media_pool_pictures — a pool picture drawn into the icon view's
 /// box and the 배치 프리셋 window's canvas (`paintPoolPicture`, one draw for
 /// the two): a thumbnail that owns its quality on its own paint.
-const int _knownRawDraws = 19;
+/// **20** on 2026-11-26 (a-fast-vertical-timeline-scroll-paints-row-
+/// pictures-a-notch-behind-their-labels Q3): +1 in
+/// timeline/timeline_grid_shapes — what the grid's CPU raster drew of a
+/// stand-in or a grip, laid 1:1 on the device pixels it was counted on.
+const int _knownRawDraws = 20;
 
 final RegExp _rawImageDraw = RegExp(
   r'\.drawImage\(|\.drawImageRect\(|\.drawImageNine\(|\.drawAtlas\(|'

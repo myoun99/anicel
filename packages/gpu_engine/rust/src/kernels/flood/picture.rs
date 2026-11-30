@@ -108,6 +108,7 @@ impl Shown {
                 steps: &[],
                 mask: None,
                 stamps: None,
+                variant: 0,
             };
             return Shown::of(engine, composite, &nothing, extent);
         }
@@ -168,14 +169,15 @@ impl Shown {
             steps: &steps,
             mask: None,
             stamps: None,
+            variant: 0,
         };
         Shown::of(engine, composite, &plan, extent)
     }
 
     /// It as the picture a fill floods, in the grid's pixels.
-    pub(crate) fn picture(&self) -> Picture<'_> {
+    pub(crate) fn picture(&self) -> Picture {
         Picture {
-            tiles: &self.out,
+            tiles: self.out.clone(),
             across: self.across,
             down: self.down,
             inside: self.inside,

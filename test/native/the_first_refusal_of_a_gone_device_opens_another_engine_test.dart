@@ -150,7 +150,13 @@ void main() {
     } on GpuRefused catch (refused) {
       late = refused;
     }
-    expect(late, isA<GpuReadFailed>(), reason: '⛔premise: refused');
+    // Of a gone device: its read, or — the engine closed once its ledger
+    // was through — the closed engine's refusal, which says so as well.
+    expect(
+      late,
+      isA<GpuRefused>().having((r) => r.ofAGoneDevice, 'ofAGoneDevice', true),
+      reason: '⛔premise: refused',
+    );
     await heard(late!);
     expect((asked, startedAgain, tellings), (1, 1, 0));
 

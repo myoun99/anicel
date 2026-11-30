@@ -5,11 +5,16 @@
 
 use std::sync::OnceLock;
 
+use std::time::Duration;
+
+use super::SelectionRuns;
 use super::super::abi::{
     SelectionMasks, gpu_engine_selection_masks_new, gpu_engine_selection_runs,
     gpu_engine_selection_runs_free, gpu_engine_selection_runs_read,
+    gpu_engine_selection_runs_unwaited,
 };
 use crate::device::Engine;
+use crate::kernels::pool::folded_tests::{numbered, told, told_within};
 use crate::testing::{first_engine, last_error};
 
 struct Rig {
@@ -49,10 +54,82 @@ fn rect(left: f64, top: f64, right: f64, bottom: f64) -> Vec<[f64; 2]> {
     vec![[left, top], [right, top], [right, bottom], [left, bottom]]
 }
 
+/// The longest a selection's runs are waited to be told.
+const RUNS: Duration = Duration::from_secs(30);
+
 /// What the engine reads back for `steps` over the box at `at`, `width` ×
 /// `height` — each row's runs, a start and an end in turn — or the error
-/// it refused with.
+/// it refused with: by the door its caller waits at, and the same by the
+/// one it does not (`gpu_engine_selection_runs_unwaited`), refused where
+/// the other is.
 fn runs_of(
+    steps: &[(u32, Vec<[f64; 2]>)],
+    at: (i32, i32),
+    size: (u32, u32),
+) -> Result<Vec<Vec<u32>>, String> {
+    let waited = waited_runs(steps, at, size);
+    let told = told_runs(steps, at, size);
+    assert_eq!(told.as_ref(), waited.as_ref().ok(), "the told runs are the waited ones");
+    waited
+}
+
+/// [`runs_of`] by the door with no wait for its caller: none where it was
+/// refused.
+fn told_runs(
+    steps: &[(u32, Vec<[f64; 2]>)],
+    at: (i32, i32),
+    (width, height): (u32, u32),
+) -> Option<Vec<Vec<u32>>> {
+    let Rig { engine, masks } = rig();
+    let (words, points) = spelled(steps);
+    let (number, mut out, mut count) = (numbered(), std::ptr::null_mut(), usize::MAX);
+    // SAFETY: the kernels were compiled on `engine`; each slice holds what
+    // it is said to; `out` and `count` outlive the telling.
+    unsafe {
+        gpu_engine_selection_runs_unwaited(
+            *masks,
+            *engine,
+            words.as_ptr(),
+            words.len(),
+            points.as_ptr(),
+            points.len(),
+            at.0,
+            at.1,
+            width,
+            height,
+            &raw mut out,
+            &raw mut count,
+            told,
+            number,
+        );
+    }
+    let read = told_within(number, RUNS).expect("the runs told");
+    assert_eq!(read, !out.is_null(), "told {read} of {out:?}");
+    // SAFETY: as the door wrote them.
+    (!out.is_null()).then(|| unsafe { read_and_free(out, height, count) })
+}
+
+/// The runs `runs` holds over a box `height` rows high, `count` ends,
+/// row by row — freed.
+///
+/// # Safety
+/// `runs` came from a door of the runs' and holds `count` ends.
+unsafe fn read_and_free(runs: *mut SelectionRuns, height: u32, count: usize) -> Vec<Vec<u32>> {
+    let mut offsets = vec![u32::MAX; height as usize + 1];
+    let mut ends = vec![u32::MAX; count];
+    // SAFETY: `offsets` holds a word a row and one more, `ends` the count
+    // written; the runs are freed once.
+    unsafe {
+        gpu_engine_selection_runs_read(runs, offsets.as_mut_ptr(), ends.as_mut_ptr());
+        gpu_engine_selection_runs_free(runs);
+    }
+    assert_eq!(offsets[0], 0, "the first row starts the runs");
+    assert_eq!(offsets[height as usize] as usize, count, "the last row ends them");
+    offsets.windows(2).map(|row| ends[row[0] as usize..row[1] as usize].to_vec()).collect()
+}
+
+/// [`runs_of`] by the door its caller waits at.
+fn waited_runs(
     steps: &[(u32, Vec<[f64; 2]>)],
     at: (i32, i32),
     (width, height): (u32, u32),
@@ -80,17 +157,8 @@ fn runs_of(
     if runs.is_null() {
         return Err(last_error());
     }
-    let mut offsets = vec![u32::MAX; height as usize + 1];
-    let mut ends = vec![u32::MAX; count];
-    // SAFETY: `offsets` holds a word a row and one more, `ends` the count
-    // written; the runs are freed once.
-    unsafe {
-        gpu_engine_selection_runs_read(runs, offsets.as_mut_ptr(), ends.as_mut_ptr());
-        gpu_engine_selection_runs_free(runs);
-    }
-    assert_eq!(offsets[0], 0, "the first row starts the runs");
-    assert_eq!(offsets[height as usize] as usize, count, "the last row ends them");
-    Ok(offsets.windows(2).map(|row| ends[row[0] as usize..row[1] as usize].to_vec()).collect())
+    // SAFETY: as the door wrote them.
+    Ok(unsafe { read_and_free(runs, height, count) })
 }
 
 /// A rectangle holds the pixels whose centres lie inside it — from (1, 1)
@@ -173,10 +241,18 @@ fn a_box_past_the_reach_is_refused() {
 #[test]
 fn the_runs_come_back_after_one_wait() {
     use crate::device::gpu_engine_waits_here;
+    let (steps, want) = ([(REPLACE, rect(1.0, 1.0, 5.0, 3.0))], [vec![], vec![1, 5], vec![1, 5], vec![]]);
     let waits = gpu_engine_waits_here();
-    let runs = runs_of(&[(REPLACE, rect(1.0, 1.0, 5.0, 3.0))], (0, 0), (8, 4));
-    assert_eq!(runs.unwrap(), [vec![], vec![1, 5], vec![1, 5], vec![]]);
+    assert_eq!(waited_runs(&steps, (0, 0), (8, 4)).unwrap(), want);
     assert_eq!(gpu_engine_waits_here(), waits + 1);
+    // 🚨And told, after none here (card
+    // the-ui-isolate-still-waits-for-the-gpu-in-places W3 「선택 런」).
+    assert_eq!(told_runs(&steps, (0, 0), (8, 4)).unwrap(), want);
+    // What a body handed over counts here once it has run, and it may still
+    // be running as it tells: a call behind it, on the same thread, is
+    // answered once it has.
+    rig().engine.on_thread(|| ());
+    assert_eq!(gpu_engine_waits_here(), waits + 1, "a caller told its runs waits for no GPU, nor its body");
 }
 
 /// What the kernels keep between folds is counted, stays as much from one

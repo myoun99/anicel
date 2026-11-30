@@ -27,6 +27,8 @@ import 'package:anicel/src/ui/storyboard_panel.dart' show StoryboardPanel;
 import 'package:anicel/src/ui/storyboard_playhead_mapping.dart'
     show seekStoryboardGlobalFrame;
 import 'package:anicel/src/ui/timeline/timeline_double_tap.dart';
+import 'package:anicel/src/ui/widgets/rail_glyph_button.dart'
+    show RailPlateButton;
 
 import '../../helpers/named_finders.dart';
 import '../../helpers/storyboard_host.dart';
@@ -356,7 +358,7 @@ void main() {
         key('storyboard-lane-$which-key-$rowId-position');
 
     bool lit(WidgetTester tester, String which) =>
-        tester.widget<InkWell>(arrow(which)).onTap != null;
+        tester.widget<RailPlateButton>(arrow(which)).onPressed != null;
 
     (CutId?, int) stood(EditorSessionManager session) =>
         (session.activeCutId, session.currentFrameIndex);

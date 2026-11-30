@@ -118,7 +118,7 @@ extension LayerMarkWords on LayerMark {
       return '';
     }
     final name = stage.labelFor(language);
-    final second = step;
+    final second = shownStep;
     return second == null ? name : '$name ${second.labelFor(language)}';
   }
 }

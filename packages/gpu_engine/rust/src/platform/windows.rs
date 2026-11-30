@@ -531,7 +531,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
             dxc_path: r"C:\nowhere\dxcompiler.dll".into(),
         };
         let instance = wgpu::Instance::new(desc);
-        assert!(super::super::adapters(&instance).is_empty());
+        assert_eq!(super::super::adapters(&instance).map(|adapters| adapters.len()), Some(0));
     }
 
     // The test binary is the module here, so the engine's own lookup

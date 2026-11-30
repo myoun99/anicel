@@ -160,6 +160,7 @@ pub(crate) fn lettered(engine: &Engine, composite: &Composite, covered: &Covered
         steps: &steps,
         mask: None,
         stamps: None,
+        variant: 0,
     };
     let done = composite.run(engine, &plan, &tiles, NO_EDGE, composite.widest())?;
     Some(done.out)

@@ -11,10 +11,9 @@ import '../../services/editing/layer_standing_after_change.dart'
 import '../../services/history_manager.dart';
 import '../../services/project_repository.dart';
 import '../timeline/property_lane_model.dart' show TimelineDisplayRow;
-import '../timeline/timeline_row_span_resolver.dart'
-    show resolveSelectionSpanOverAddresses;
 import 'session_roles.dart';
 import 'range_selections.dart';
+import 'row_span_selection.dart';
 
 /// The ROW SELECTION — the rows the user swept in the rail, the anchor the
 /// sweep started from, and what folding a group does to it — as its own
@@ -58,9 +57,6 @@ class RowSelection {
   final HistoryManager _history;
 
 
-  /// Where the live row-select drag started; null between drags.
-  TimelineRowAddress? _rowSelectionAnchor;
-
   /// ⑨ (user, 2026-08-12): 「레이어에도 선택 시스템 — 첫 드래그가 선택
   /// (1개/여러 개), 그 다음이 드래그. 타임라인 프레임과 **완전히 같은 순서**」.
   ///
@@ -75,6 +71,11 @@ class RowSelection {
   /// edit then does to it.
   final ValueNotifier<List<TimelineRowAddress>> rowSelection =
       ValueNotifier<List<TimelineRowAddress>>(const []);
+
+  /// The sweep that grows [rowSelection] — the one the import window's
+  /// file rows are swept by too (H91).
+  late final RowSpanSelection<TimelineRowAddress> _sweep =
+      RowSpanSelection<TimelineRowAddress>(rowSelection);
 
   void dispose() => rowSelection.dispose();
 
@@ -108,8 +109,7 @@ class RowSelection {
   /// the cells' rule, transposed (their range gesture's `isInSelection`).
   void beginRowSelection(TimelineRowAddress anchor) {
     _rangeSelections.claimSelection(TimelineSelectionKind.rows);
-    _rowSelectionAnchor = anchor;
-    rowSelection.value = [anchor];
+    _sweep.begin(anchor);
   }
 
   /// Grows the live selection to [rowDelta] rows from its anchor, through
@@ -120,26 +120,10 @@ class RowSelection {
 
   /// [updateRowSelection] over a rail's rows by their addresses — the
   /// storyboard's, which are no one stack's display rows (F-322).
-  void updateRowSelectionOver(List<TimelineRowAddress> rows, int rowDelta) {
-    final anchor = _rowSelectionAnchor;
-    if (anchor == null) {
-      return;
-    }
-    final span = resolveSelectionSpanOverAddresses(
-      rows: rows,
-      anchor: anchor,
-      rowDelta: rowDelta,
-    );
-    // A move inside a row spans what it spanned: a new list of the same
-    // rows would tell every listener the selection moved.
-    if (span.isNotEmpty && !listEquals(span, rowSelection.value)) {
-      rowSelection.value = span;
-    }
-  }
+  void updateRowSelectionOver(List<TimelineRowAddress> rows, int rowDelta) =>
+      _sweep.over(rows, rowDelta);
 
-  void endRowSelection() {
-    _rowSelectionAnchor = null;
-  }
+  void endRowSelection() => _sweep.end();
 
   /// 🗣️F-322: the selected conte rows follow their rows to the seats an
   /// edit moved them to — a drag, a delete, an undo — and a row the edit
@@ -162,12 +146,7 @@ class RowSelection {
     }
   }
 
-  void clearRowSelection() {
-    _rowSelectionAnchor = null;
-    if (rowSelection.value.isNotEmpty) {
-      rowSelection.value = const [];
-    }
-  }
+  void clearRowSelection() => _sweep.clear();
 
   /// 🚨H6 (유저 2026-08-21) — THE FOLD LAW'S OTHER HALF.
   ///
@@ -212,13 +191,16 @@ class RowSelection {
   /// starts outside one is an ordinary single-row move, and ⑨ already made
   /// that press a fresh SELECT rather than a move. Only layer rows count:
   /// lanes and headers ride their layer, they do not re-order.
-  Set<LayerId> rowSelectionCarriedBy(LayerId movingId) {
-    final ids = <LayerId>{
-      for (final row in rowSelection.value)
-        if (row is LayerRowAddress) row.layerId,
-    };
-    return ids.contains(movingId) ? ids : const <LayerId>{};
-  }
+  Set<LayerId> rowSelectionCarriedBy(LayerId movingId) =>
+      _selectedLayerRows.contains(movingId)
+      ? rowsActedOnBy(movingId)
+      : const <LayerId>{};
+
+  /// The selected rows that are layer rows.
+  Set<LayerId> get _selectedLayerRows => {
+    for (final row in rowSelection.value)
+      if (row is LayerRowAddress) row.layerId,
+  };
 
   /// The rows a press on [pressedId] acts on: the whole selection when the
   /// pressed row is in it, that row alone when it is not.
@@ -228,13 +210,12 @@ class RowSelection {
   /// 누르면 선택한것들 래스터라이즈하고, 밖의 레이어를 래스터라이즈버튼누르면
   /// 그 밖에있는것만 래스터라이즈. 앞으로 비슷한 상황에서 선택관련해서
   /// 동작할거있으면 이걸 기본으로」). It is the answer the row drag already
-  /// gives ([rowSelectionCarriedBy]), so it asks that rather than restating
-  /// it. ⚠️What a press does to the selection ITSELF is not part of the
-  /// rule — the user did not say — so nothing here touches [rowSelection].
-  Set<LayerId> rowsActedOnBy(LayerId pressedId) {
-    final carried = rowSelectionCarriedBy(pressedId);
-    return carried.isEmpty ? {pressedId} : carried;
-  }
+  /// gives ([rowSelectionCarriedBy]) and the import window's cells give
+  /// (H91), so every one of them asks [rowsActedOnWithin]. ⚠️What a press
+  /// does to the selection ITSELF is not part of the rule — the user did not
+  /// say — so nothing here touches [rowSelection].
+  Set<LayerId> rowsActedOnBy(LayerId pressedId) =>
+      rowsActedOnWithin(_selectedLayerRows, pressedId);
 
   /// The layer a verb on the row [rowId] acts on: a storyboard projection
   /// row's row in hand ([projectionRowInHand]) — the row the selection and

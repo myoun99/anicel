@@ -12,6 +12,7 @@ import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/services/media/video_decode_worker.dart';
 import 'package:anicel/src/services/pdf/pdf_render_service.dart';
 import 'package:anicel/src/services/persistence/folder_grant.dart';
+import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/dialogs/app_progress_dialog.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/import/import_dialog.dart';
@@ -32,6 +33,7 @@ import '../../helpers/staged_carry.dart';
 import '../../helpers/stand_in_movie.dart';
 import '../../helpers/temp_dir.dart';
 import '../../helpers/wait_window.dart';
+import '../../helpers/import_rows.dart';
 import '../../helpers/import_span.dart';
 import '../../helpers/text_finders.dart';
 
@@ -69,8 +71,8 @@ Future<bool> _emptied(File file) async {
 
 /// The import/placement window: the table shows what each source becomes,
 /// its cells answer with filled defaults, and Import runs the session
-/// verbs. A cut folder's rows have a file of their own
-/// (`a_cut_folder_comes_in_as_rows_of_the_import_window_test`).
+/// verbs. A folder's files have a file of their own
+/// (`a_folder_comes_in_as_its_files_test`).
 void main() {
   late Directory tempDir;
 
@@ -117,49 +119,6 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
-
-  testWidgets('🎯a cut folder counts its scans into the run\'s % (F-282-Q1)', (
-    tester,
-  ) async {
-    final s = EditorSessionManager(initialProject: createDefaultProject());
-    addTearDown(s.dispose);
-    final folderPath = await tester.runAsync(() async {
-      const root = 'upn_02_064_lo';
-      final sep = Platform.pathSeparator;
-      for (final scan in ['A1', 'A2', 'A3']) {
-        await writePng('$root$sep$scan.png');
-      }
-      return '${tempDir.path}$sep$root';
-    });
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: ImportDialog(session: s, initialPaths: [folderPath!]),
-        ),
-      ),
-    );
-    await tester.pump();
-
-    await tester.tap(find.byKey(const ValueKey<String>('import-run-button')));
-    await tester.pump();
-    await tester.pump();
-    final window = find.byType(AppProgressDialog);
-    expect(window, findsOneWidget);
-    final progress = tester.widget<AppProgressDialog>(window).progress;
-    final counted = <double>[];
-    progress.addListener(() {
-      if (progress.value case final fraction?) {
-        counted.add(fraction);
-      }
-    });
-    await pumpPastTheWaitWindow(tester);
-
-    expect(
-      counted.where((fraction) => fraction > 0 && fraction < 1),
-      isNotEmpty,
-      reason: 'its scans were counted on the way, not only its end',
-    );
-  });
 
   testWidgets('🗣️F-494: the window\'s line names what a file is going '
       'through — a picture read in, its bytes held — and lets go once it is '
@@ -871,15 +830,9 @@ void main() {
       final c = await tester.runAsync(() => writePng('c.png'));
       await pump(tester, [a!, b!, c!]);
 
-      // The NAME: the row's centre is a cell, and pressing a cell answers
-      // its question; the row's left end is its switch (F-595 ②).
-      Future<void> selectRow(String path) async {
-        await tester.tap(find.byKey(ValueKey<String>('import-name-$path')));
-        await tester.pump();
-      }
-
-      await selectRow(a);
-      await selectRow(b);
+      // Swept as the layer rail's rows are (H91). ↩️A tap on each name
+      // toggled it into the selection.
+      await sweepImportRows(tester, from: a, to: b);
       await pickCell(tester, column: 'file', path: a, option: 'reference');
 
       expect(cellText(tester, 'file', a), 'Link');
@@ -1162,8 +1115,11 @@ void main() {
         )
         .enabled;
 
-    testWidgets('a still keeps its IN/OUT row, off — a range that cannot '
-        'act is a control that lies', (tester) async {
+    // 🗣️H92-Q1 (유저 2026-11-26): 「자리는 남기고 비운다」 — the bar a still
+    // stands over keeps its height and holds nothing ([TransportBar]).
+    // ↩️Its IN/OUT row stood there, off.
+    testWidgets('a still keeps the bar\'s place and shows none of it — no '
+        'IN/OUT, no buttons', (tester) async {
       final s = EditorSessionManager(initialProject: createDefaultProject());
       addTearDown(s.dispose);
       final png = await tester.runAsync(() => writePng('a.png'));
@@ -1182,14 +1138,18 @@ void main() {
         findsOneWidget,
       );
       expect(
-        rangeIsOn(tester),
-        isFalse,
+        find.byKey(const ValueKey<String>('transport-still')),
+        findsOneWidget,
+        reason: 'the bar keeps its place rather than blinking in and out',
+      );
+      expect(
+        find.byKey(const ValueKey<String>('transport-in')),
+        findsNothing,
         reason: 'one frame has no span to choose',
       );
       expect(
         find.byKey(const ValueKey<String>('transport-play')),
-        findsOneWidget,
-        reason: 'the bar itself stays, inert, rather than blinking in and out',
+        findsNothing,
       );
     });
 
@@ -1304,6 +1264,14 @@ void main() {
 
     // Pages three and four of five.
     await keepImportSpan(tester, 3, 4);
+    expect(
+      tester
+          .widget<BrushCanvasPanel>(find.byType(BrushCanvasPanel))
+          .documentAbsent,
+      isFalse,
+      reason: 'the plate names the PDF, which comes in whatever its span — '
+          'only a run\'s names a picture IN/OUT leave out',
+    );
 
     await tester.tap(find.byKey(const ValueKey<String>('import-run-button')));
     final lines = watchTheLine(tester);
@@ -2023,8 +1991,18 @@ void main() {
       Finder inNotice(String text) =>
           find.descendant(of: notice, matching: find.text(text));
       expect(inNotice(AppText.strings.imLeftBehind), findsOneWidget);
+      // H72-R3: the reason is what kept them from being read — the same
+      // for both, so said once.
       expect(
-        inNotice('Could not be imported. (2)'),
+        find.descendant(
+          of: notice,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Text &&
+                (widget.data ?? '').startsWith('Could not read the file — ') &&
+                (widget.data ?? '').endsWith(' (2)'),
+          ),
+        ),
         findsOneWidget,
         reason: 'the reason said once, not once a file',
       );
@@ -2133,29 +2111,6 @@ void main() {
       );
     });
 
-    testWidgets('F-370-Q1: what a cut folder\'s import said of no one file is '
-        'a line of the notice\'s own sentence', (tester) async {
-      final folder = await tester.runAsync(() async {
-        final sep = Platform.pathSeparator;
-        await writePng('scans${sep}A1.png');
-        return '${tempDir.path}${sep}scans';
-      });
-      final notice = await warningsAfterImporting(tester, [folder!]);
-
-      expect(
-        find.descendant(
-          of: notice,
-          matching: find.text(
-            [
-              AppText.strings.imLeftBehind,
-              'No cut number found in the folder name.',
-            ].join('\n'),
-          ),
-        ),
-        findsOneWidget,
-      );
-    });
-
     testWidgets('F-370-Q1: a Photoshop file with no layers to keep is named '
         'under what was said of it', (tester) async {
       final flat = await tester.runAsync(() async {
@@ -2212,40 +2167,8 @@ void main() {
       expect(inNotice('conte'), findsOneWidget);
     });
 
-    testWidgets('F-370-Q1: a cut folder gone before Import is said as a line '
-        'of the notice\'s own sentence', (tester) async {
-      final folder = await tester.runAsync(() async {
-        final sep = Platform.pathSeparator;
-        await writePng('gone_01_002_lo${sep}A1.png');
-        return '${tempDir.path}${sep}gone_01_002_lo';
-      });
-      final notice = await warningsAfterImporting(
-        tester,
-        [folder!],
-        // Moved away rather than deleted: a recursive delete in test/ sits
-        // in one of the two seats (a_temp_dir_cleans_itself_up_in_one_place)
-        // and the folder is gone from where it was picked all the same.
-        asked: () => tester.runAsync(
-          () => Directory(folder).rename('$folder-moved'),
-        ),
-      );
-
-      expect(
-        find.descendant(
-          of: notice,
-          matching: find.text(
-            [
-              AppText.strings.imLeftBehind,
-              'Could not read that folder.',
-            ].join('\n'),
-          ),
-        ),
-        findsOneWidget,
-      );
-    });
-
     testWidgets('F-370-Q1: a file its door could not open is named under '
-        'corrupt or locked', (tester) async {
+        'what kept it from opening (H72-R3)', (tester) async {
       addTearDown(PdfRenderService.debugResetForTests);
       // A PDF that will not open — locked, say: its renderer throws.
       PdfRenderService.debugOpenerOverride = (_) async =>
@@ -2264,8 +2187,12 @@ void main() {
       Finder inNotice(String text) =>
           find.descendant(of: notice, matching: find.text(text));
 
+      // ↩️It said 「corrupt or password-locked」 of whatever threw.
       expect(
-        inNotice('Could not be opened — corrupt or password-locked. (1)'),
+        inNotice(
+          'Could not read the file — FormatException: a password is needed '
+          '(1)',
+        ),
         findsOneWidget,
       );
       expect(inNotice('locked.pdf'), findsOneWidget);

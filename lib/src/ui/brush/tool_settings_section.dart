@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
 
 import '../../core/set_toggle.dart';
-import '../input/control_press_claim.dart';
 import '../widgets/content_scrollbar.dart';
 import '../theme/app_theme.dart';
 import '../widgets/field_slider.dart' show FieldSlider;
+import '../widgets/rail_glyph_button.dart' show RailPlateButton;
 
 /// THE shell a tool's settings section wears inside the tool settings panel.
 ///
@@ -151,8 +151,15 @@ List<Widget> toolSettingsGroup(
 /// The header of a GROUP of settings inside a section — the CSP category
 /// rule: a small header over each group, a hairline separating it from the
 /// group above — and what folds the group away and opens it again: a press
-/// on it, on the app's one press law ([ControlPressClaim]), wearing the
+/// on it, on the app's one press law (`ControlPressClaim`), wearing the
 /// export window's arrows.
+///
+/// 🚨A CLEAR PLATE, as a list's door is (`PanelFlyoutTrigger`): its hover
+/// fills its shape under the words, on the sheet the panel stands on — and
+/// the dock keeps its image (card an-ink-well-repaints-its-material-for-a-
+/// hover-it-lays-no-ink-for, 2026-11-25). ↩️An [InkWell], whose highlight
+/// had the panel's [Material] paint again, one image a hover — its hover a
+/// square, where every corner of the app is [AppShapes]'.
 ///
 /// The brush's settings wrote it (theirs went with I-141); the text tool's
 /// are grouped the same way (글자 · 상자, the layout 유저 took on
@@ -193,26 +200,24 @@ class ToolSettingsGroupHeader extends StatelessWidget {
                 color: theme.colorScheme.outlineVariant,
               ),
             ),
-          ControlPressClaim(
+          RailPlateButton(
+            tooltip: '',
             onPressed: fold.onToggle,
-            child: InkWell(
-              mouseCursor: AppCursors.press,
-              onTap: silentPress(fold.onToggle),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      label,
-                      style: theme.textTheme.labelSmall?.copyWith(color: dim),
-                    ),
+            shape: AppShapes.container(AppShapes.wellRadius),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    label,
+                    style: theme.textTheme.labelSmall?.copyWith(color: dim),
                   ),
-                  Icon(
-                    fold.folded ? Icons.chevron_right : Icons.expand_more,
-                    size: 14,
-                    color: dim,
-                  ),
-                ],
-              ),
+                ),
+                Icon(
+                  fold.folded ? Icons.chevron_right : Icons.expand_more,
+                  size: 14,
+                  color: dim,
+                ),
+              ],
             ),
           ),
         ],

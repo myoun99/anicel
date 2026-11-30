@@ -64,21 +64,16 @@ void main() {
     return null;
   }
 
-  /// Every face standing in a canvas capsule, by its region.
-  ///
-  /// ⚠️But a plate ([RenderRailPlateFace] — the brush pill's blend mode):
-  /// its hover is the colour of its own opaque inside (유저
-  /// a-live-dock-frame-costs-a-whole-draw-Q12, 11-08), which a sheet under
-  /// it cannot show — card
-  /// a-hover-in-a-capsule-or-a-dock-takes-the-regions-image-again-Q1.
+  /// Every face standing in a canvas capsule, by its region — the outlined
+  /// plate among them (the brush pill's blend mode): its inside and its
+  /// hover over it are laid on the sheet whole (🗣️card
+  /// a-hover-in-a-capsule-or-a-dock-takes-the-regions-image-again-Q3, 유저
+  /// 2026-11-26 「채움까지 불빛 층에」). ↩️Q1 (11-24) left it out.
   Map<RenderStillRaster, List<RenderBox>> capsuleFaces(WidgetTester tester) {
     final faces = <RenderStillRaster, List<RenderBox>>{};
     for (final element in find.byWidgetPredicate((_) => true).evaluate()) {
       final box = element.renderObject;
       if (box is! RenderBox || box is! PressFace || !box.attached) {
-        continue;
-      }
-      if (box is RenderRailPlateFace) {
         continue;
       }
       final region = regionOf(box);
@@ -103,6 +98,16 @@ void main() {
         'capsule:canvas-view-pill',
         'capsule:canvas-brush-pill',
       ]),
+    );
+    expect(
+      [
+        for (final face in faces.values.expand((inIt) => inIt))
+          if (face case RenderRailPlateFace(:final spec)
+              when spec.shape?.side != BorderSide.none)
+            face,
+      ],
+      isNotEmpty,
+      reason: '⛔전제: an outlined plate (the blend mode) is walked',
     );
 
     var hovered = 0;
@@ -137,6 +142,33 @@ void main() {
       }
     }
     expect(hovered, greaterThan(15), reason: 'faces were hovered');
+  });
+
+  testWidgets('🎯a pointer going onto each colour swatch of the view pill '
+      'takes the pill\'s image no more (card an-ink-well-repaints-its-'
+      'material-for-a-hover-it-lays-no-ink-for, 11-25 — ↩️an InkWell on a '
+      'Material: one image each)', (tester) async {
+    final mouse = await pumpPage(tester);
+    final mainCanvas = find.byKey(
+      const ValueKey<String>('main-canvas-brush-host'),
+    );
+    for (final name in const ['paper', 'pasteboard', 'backdrop']) {
+      final swatch = tester.renderObject<RenderBox>(
+        find.descendant(
+          of: mainCanvas,
+          matching: find.byKey(ValueKey<String>('canvas-$name-color-button')),
+        ),
+      );
+      final region = regionOf(swatch)!;
+      expect(region.debugLabel, 'capsule:canvas-view-pill', reason: name);
+      final before = region.debugCaptureCount;
+      await mouse.moveTo(swatch.localToGlobal(swatch.size.center(Offset.zero)));
+      await frames(tester, 2);
+      expect(region.debugDrawnFrom, isNotNull, reason: '$name, on it');
+      await mouse.moveTo(_away);
+      await frames(tester, 30);
+      expect(region.debugCaptureCount, before, reason: name);
+    }
   });
 
   testWidgets('every face of a capsule lights where it stands', (tester) async {
@@ -183,7 +215,10 @@ void main() {
         _ => null,
       };
       if (!(face as PressFace).debugState.hovered || ink == null) {
-        // Covered there, or dead: a dead face shows no hover.
+        // Covered there, or dead: a dead face shows no hover. A plate's
+        // hover lies under what it holds — a swatch's colour covers it.
+        await mouse.moveTo(_away);
+        await frames(tester, 2);
         continue;
       }
       lit += 1;

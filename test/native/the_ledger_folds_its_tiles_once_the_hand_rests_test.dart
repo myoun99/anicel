@@ -64,12 +64,14 @@ void main() {
       debugTilesAPage: aPage,
     );
   });
-  // ⚠️The ledger's pool is not freed with its test: a tile collected after
-  // it lets its slot go there (the ledger's finalizer), in a later test.
+  // The ledger is freed with its test: a tile collected after lets go of
+  // nothing (`GpuPool.release`; card a-test-file-of-two-engines-a-test-
+  // grows-past-the-8-gb-cut).
   tearDown(() {
     kept.clear();
     EngineTileLedger.foldsAtRest = false;
     compiled.free();
+    ledger.free();
     engine.close();
   });
 
@@ -126,6 +128,7 @@ void main() {
     expect(await ledger.foldABatch(), isTrue);
 
     final bare = EngineTileLedger(engine, debugTilesAPage: aPage);
+    addTearDown(bare.free);
     aPageLanded(5, by: bare);
     expect(await bare.foldABatch(), isFalse);
     await engine.done();
@@ -179,6 +182,7 @@ void main() {
       foldKernels: () => kernels,
       debugTilesAPage: aPage,
     );
+    addTearDown(other.free);
     final stored = [for (var at = 0; at < 2 * aPage; at++) aTileOfItsOwn()];
     kept.addAll(stored);
     other.held((hold) => hold.slotsOf(EngineTileLedger.landedCel, stored));
@@ -214,6 +218,7 @@ void main() {
 
     setUp(() {
       answered = _Answered(engine, debugTilesAPage: aPage);
+      addTearDown(answered.free);
       EngineTileLedger.foldsAtRest = true;
     });
 

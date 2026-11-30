@@ -1,3 +1,4 @@
+import '../../models/cut.dart' show Cut;
 import '../../models/cut_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_folder.dart';
@@ -83,8 +84,70 @@ class VisibilitySolo {
     if (activeId == null || snapshot == null) {
       return;
     }
-    final stack = _project.layers;
-    final (:keepShown, :heldByIt) = _rowsTheSoloShows(stack, activeId);
+    // ↩️Two history batches stood here (2026-08-29: 「Two batches, not one
+    // per row: Solo hides most of the stack and shows a few, and each side
+    // is one undo step rather than a screenful」). F-125 took the solo out of
+    // history altogether — see [_layerVisibilitySoloEnabled].
+    _writeEyes(
+      _flipsStandingOn(
+        _project.layers,
+        _project.activeCutOrNull,
+        activeId,
+        before: _eyeBeforeIn(snapshot),
+      ),
+    );
+  }
+
+  /// 🗣️H98 (유저 2026-11-26: 「레이어이동도 재생헤드가 진짜 그림 준비되면
+  /// 이동하는거랑 같은법 적용해서 준비되면 이동하도록? 레이어솔로하고
+  /// 다른레이어 이동하는 상황이라던가」): [cut] as the canvas shows it standing
+  /// on [row] — the eyes the solo gives its rows there, written nowhere —
+  /// what a move to [row] waits for the picture of (`StandsWithItsPicture`).
+  /// [cut] itself where no row is named, the solo is not up in it, or it
+  /// would flip no eye there.
+  Cut cutStoodOn(Cut cut, LayerId? row) {
+    final snapshot = _visibilitySoloSnapshot;
+    if (row == null ||
+        snapshot == null ||
+        cut.id != _visibilitySoloCutId ||
+        cut.layers.byId(row) == null) {
+      return cut;
+    }
+    final flips = _flipsStandingOn(
+      cut.layers,
+      cut,
+      row,
+      // A copy, so nothing is written down.
+      before: _eyeBeforeIn({...snapshot}),
+    );
+    if (flips.isEmpty) {
+      return cut;
+    }
+    return cut.copyWith(
+      layers: [
+        for (final layer in cut.layers)
+          switch (flips[layer.id]) {
+            final shown? => _eyeRestoredTo(shown)(layer),
+            null => layer,
+          },
+      ],
+    );
+  }
+
+  /// A row's eye from before the solo: [snapshot]'s, where it has one;
+  /// else the row's own, which [snapshot] keeps from then on.
+  bool Function(Layer layer) _eyeBeforeIn(Map<LayerId, bool> snapshot) =>
+      (layer) => snapshot.putIfAbsent(layer.id, () => layer.isVisible);
+
+  /// The eyes the solo flips standing on [activeId] among [stack], the rows
+  /// of [cut]: each row's eye from before the solo as [before] answers it.
+  Map<LayerId, bool> _flipsStandingOn(
+    List<Layer> stack,
+    Cut? cut,
+    LayerId activeId, {
+    required bool Function(Layer layer) before,
+  }) {
+    final (:keepShown, :heldByIt) = _rowsTheSoloShows(stack, cut, activeId);
     // ⛔ONE pass, and the eye is read ONCE per row. Splitting the two
     // batches into two comprehensions read the row's own eye twice, and
     // `hidden_folder_is_hidden_test`'s downward ratchet caught it — that
@@ -92,20 +155,16 @@ class VisibilitySolo {
     // "is this row shown" is a place a hidden folder can be forgotten.
     final flips = <LayerId, bool>{};
     for (final layer in stack.where((row) => row.kind.hasPictureEye)) {
-      final before = snapshot.putIfAbsent(layer.id, () => layer.isVisible);
+      final was = before(layer);
       final shouldShow = heldByIt.contains(layer.id)
-          ? before
+          ? was
           : keepShown.contains(layer.id);
       if (layer.isVisible == shouldShow) {
         continue;
       }
       flips[layer.id] = shouldShow;
     }
-    // ↩️Two history batches stood here (2026-08-29: 「Two batches, not one
-    // per row: Solo hides most of the stack and shows a few, and each side
-    // is one undo step rather than a screenful」). F-125 took the solo out of
-    // history altogether — see [_layerVisibilitySoloEnabled].
-    _writeEyes(flips);
+    return flips;
   }
 
   /// The rows the solo shows standing on [activeId]: those it turns on
@@ -113,6 +172,7 @@ class VisibilitySolo {
   /// had before it ([heldByIt]).
   ({Set<LayerId> keepShown, Set<LayerId> heldByIt}) _rowsTheSoloShows(
     List<Layer> stack,
+    Cut? cut,
     LayerId activeId,
   ) {
     // 🚨F-470 (유저 2026-10-25): 「클리핑 기능이 작동하는 레이어에 솔로시 지금
@@ -122,7 +182,6 @@ class VisibilitySolo {
     // has pixels, so the base is soloed with it — the composite's own base
     // ([clipBaseOf]), and none of the rows that clip to it besides.
     final active = stack.byId(activeId);
-    final cut = _project.activeCutOrNull;
     final soloed = [
       activeId,
       if (active != null && cut != null && clipsToLayerBelow(active))
@@ -244,6 +303,39 @@ class VisibilitySolo {
   /// them on — three sinks, one law.
   Layer Function(Layer) _eyeRestoredTo(bool visible) => (layer) =>
       layer.isVisible == visible ? layer : layer.copyWith(isVisible: visible);
+
+  /// 🗣️H114 (유저 2026-11-30: 「레이어 솔로인 상태로 다른레이어 비지블
+  /// 바꾸거나 레전드헤더의 전부 표시 이런거 누르면 솔로 빠져나오게」, and on
+  /// a-visibility-change-ends-the-solo-Q1: 「지금 보이는 그대로 두고 솔로
+  /// 모드만 끈다」 · 「어차피 언두로 돌아갈수있으니 문제없음」): an eye set by
+  /// hand ends the solo, the eyes it shows kept.
+  ///
+  /// 🚨THE KEPT EYES ARE AN EDIT, AND THE HAND'S STEP CARRIES THEM. The
+  /// solo's eyes were never in history (F-125) nor in the file (F-153) —
+  /// the document's eyes are still those from before it. So the file's eyes
+  /// go back here ([exitVisibilitySolo]) and the ones the solo showed
+  /// otherwise are handed to the caller, to write inside the undo step of
+  /// the hand's press: one undo then puts back the eyes from before the
+  /// solo, which is what the user's 「언두로 돌아갈 수 있으니」 counts on.
+  /// Empty with no solo up.
+  ///
+  /// [eyeNow] is what each row's eye shows right now — the session's one
+  /// live reader of it (`LayerSwitchVerbs.isLayerEyeOn`), null for a row
+  /// deleted during the solo, which has no eye to keep.
+  Map<LayerId, bool> endKeepingTheEyesItShows(
+    bool? Function(LayerId id) eyeNow,
+  ) {
+    final snapshot = _visibilitySoloSnapshot;
+    if (snapshot == null) {
+      return const {};
+    }
+    final shown = {
+      for (final MapEntry(key: id, value: before) in snapshot.entries)
+        if (eyeNow(id) case final now? when now != before) id: now,
+    };
+    exitVisibilitySolo();
+    return shown;
+  }
 
   void exitVisibilitySolo() {
     _layerVisibilitySoloEnabled = false;

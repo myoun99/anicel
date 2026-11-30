@@ -97,16 +97,18 @@ typedef RegionShot = ({GpuShown frame, ui.Rect over});
 
 /// A row of a label-group cel ([ExportFrameRenderer.renderCelGroup]): the
 /// row and the cut it is a row of, its drawing there, the effects it
-/// wears, and where its file's picture stands on the paper — its reference
-/// fx alone, null for every other row.
+/// wears, and where its pixels land — the one placement every tab lays a
+/// row with ([layerPlacementAt]), of the row as the tab's 레이어 FX keeps it
+/// ([layerAsOutput]): 켬 its transform and reference fx, 기본만 켬 the
+/// reference fx alone, 끔 neither.
 ///
-/// 🗣️I-65-Q7 (유저 2026-10-25): 「참조 fx 만 따른다」 — 「트랜스폼은 기본만켬에서
-/// 빠진다고 몇번이나 말했잖아」: a cel goes out on its paper, so the row's
-/// transform never moves it; the reference fx says where a file's picture
-/// stands on that paper, so it is the paper's, and the tab's 레이어 FX keeps
-/// it as every tab's does ([layerAsOutput] — 켬 · 기본만 켬 keep it, 끔
-/// lays the picture where its pixels are). ↩️A cel left it out under all
-/// three.
+/// 🗣️the-cel-tab-export-lays-the-paper-without-the-transform-fx (H87, 유저
+/// 2026-11-26): 「셀탭에서 변형fx가 안먹힌채로 용지가 적용되, 레이어 fx켬인데도」
+/// — on I-65-Q7 (유저 2026-10-25): 「참조 fx 만 따른다」 · 「트랜스폼은
+/// 기본만켬에서 빠진다고 몇번이나 말했잖아」. ↩️Q7 was read as 「the transform
+/// never moves a cel」 under all three, a law of the cel tab's own; it is
+/// the one law, which drops the transform under 기본만 켬 and 끔. ↩️Before
+/// Q7 a cel left the reference fx out under all three too.
 typedef _CelRow = ({
   Cut cut,
   Layer layer,
@@ -336,9 +338,6 @@ class ExportFrameRenderer {
   /// (I-127 — its undo), and a cut changed is another cut. ↩️Keyed by its
   /// id, a preview drew the cut as it was when first drawn.
   final Expando<Cut> _fxStrippedByCut = Expando<Cut>('fx-stripped cut');
-
-  /// The cuts [_onPaper] has laid out, each by the cut it lays.
-  final Expando<Cut> _onPaperByCut = Expando<Cut>('cut on paper');
 
   /// The cut as this RENDER should see it: every row as the window's
   /// 레이어 FX keeps it ([layerAsOutput] — the choice expressed as DATA,
@@ -2069,9 +2068,9 @@ class ExportFrameRenderer {
           blocks: chainBlocksOf(cut, layer),
           worn: chainWornAs(cut, layer),
         ),
-        placement: layerMoveWithinAt(
-          cut: _onPaper(cut),
-          layer: _asOutput(layer),
+        placement: layerPlacementAt(
+          cut: _cutForRender(cut),
+          layer: _layerForRender(layer),
           frameIndex: firstExposure,
         ),
       ));
@@ -2139,11 +2138,14 @@ class ExportFrameRenderer {
   /// device runs it ([_pluginsOf]) at the frame the cel is sampled at
   /// ([frameIndex], [celGroupFirstExposure]), and each whose chain reads
   /// rows of its cut reading them ([withTheRowsTheyRead]) as the cel lays
-  /// its own: on paper ([_onPaper]).
+  /// its own: as the tab's 레이어 FX keeps each ([_cutForRender]).
   ///
   /// 🗣️I-132-Q26 a (유저 2026-10-29): 「셀처럼 종이 그대로 읽는다」 — the cel
-  /// the map's row exposes there, where it is drawn on its paper, at its
-  /// own strength (Q24 b); a folder as what it holds (Q25 a).
+  /// the map's row exposes there, where it is laid as a cel lays its own
+  /// rows, at its own strength (Q24 b); a folder as what it holds (Q25 a).
+  /// ↩️「종이 그대로」 was the map's row with no transform under any 레이어
+  /// FX, while a cel was laid so (H87, 2026-11-26): 「셀처럼」 follows the
+  /// cel.
   List<CompositeNode<CanvasStackRow>> _celStack(
     List<CompositeNode<_CelLaid>> stack, {
     required int frameIndex,
@@ -2173,7 +2175,7 @@ class ExportFrameRenderer {
       effectsOf: _effectsOf,
       drawnOf: (row, by) => switch (cutOf[by]) {
         final cut? => switch (rowAsRead(
-          cut: _onPaper(cut),
+          cut: _cutForRender(cut),
           row: row,
           frameIndex: frameIndex,
         )) {
@@ -2181,7 +2183,7 @@ class ExportFrameRenderer {
             cut,
             frameIndex,
             read,
-            stackCut: _onPaper(cut),
+            stackCut: _cutForRender(cut),
           ),
           null => null,
         },
@@ -2198,17 +2200,6 @@ class ExportFrameRenderer {
         // Its folder's ([nameTagRows]).
         CanvasNameTagRow() => const [],
       };
-
-  /// [cut] as a cel lays its rows: as the window's 레이어 FX keeps each
-  /// ([_asOutput]), on its paper — no row's transform moving it, only
-  /// reference fx ([layerMoveWithinAt]) — at its static strength, as
-  /// [_celGroupOf] lays a member.
-  Cut _onPaper(Cut cut) => _onPaperByCut[cut] ??= cut.copyWith(
-    layers: [
-      for (final layer in cut.layers)
-        _asOutput(layer).copyWith(transformEnabled: false),
-    ],
-  );
 
   /// What the hand laid over a cel, one pass over another in [passes]'
   /// order — the guides under the camera's work. Null where nothing is.

@@ -21,6 +21,7 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/media_asset.dart';
+import 'package:anicel/src/services/persistence/provider_documents.dart';
 import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/import/import_dialog.dart';
@@ -38,6 +39,7 @@ import '../../helpers/settle_async.dart';
 import '../../helpers/solid_png_fixture.dart';
 import '../../helpers/temp_dir.dart';
 import '../../helpers/wait_window.dart';
+import '../../helpers/import_rows.dart';
 import '../../helpers/import_span.dart';
 import '../../helpers/text_finders.dart';
 
@@ -75,9 +77,16 @@ void main() {
         .data!;
   }
 
+  /// What a row's name reads — a run's row's is the span it brings (🗣️H95).
+  String nameOf(WidgetTester tester, String path) => tester
+      .widget<Text>(find.byKey(ValueKey<String>('import-name-$path')))
+      .data!;
+
   /// The window on [paths], once the pictures each of [runs] runs with are
   /// measured — every picked path, unless the test names fewer: a run is
-  /// known when its sizes are (F-392). The window is [width] wide: past
+  /// known when its sizes are (F-392), and then its name says its span or,
+  /// left alone, its option cell asks the kind of one picture. The window is
+  /// [width] wide: past
   /// what its two zones ask together, the list is laid out as wide as it
   /// asks to be rather than as wide as the window lets it.
   Future<EditorSessionManager> open(
@@ -103,7 +112,9 @@ void main() {
       await settleAsync(
         tester,
         () => (runs ?? paths).every(
-          (path) => cellText(tester, 'option', path) != '—',
+          (path) =>
+              nameOf(tester, path) != mediaFileNameParts(path).name ||
+              cellText(tester, 'option', path) != '—',
         ),
         step: const Duration(milliseconds: 50),
       ),
@@ -128,8 +139,12 @@ void main() {
     return added();
   }
 
-  testWidgets('the row says the run it would bring, and a picture alone in '
-      'its symbol is asked the kind of one picture', (tester) async {
+  // 🗣️H95 (유저 2026-11-26): 「이름엔 B3이렇게 되있는데 옵션에 B1-B5 이렇게
+  // 되있으니 알기힘듬. 이 묶인걸 옵션행에 두는게아니라 그냥 이름행에서
+  // 대체되도록」.
+  testWidgets('the row is named by the run it would bring — its option cell '
+      'says nothing of it — and a picture alone in its symbol is asked the '
+      'kind of one picture', (tester) async {
     final files = await writeFolder(tester);
     await open(
       tester,
@@ -138,9 +153,10 @@ void main() {
     );
 
     expect(
-      cellText(tester, 'option', files['A1']!),
+      nameOf(tester, files['A1']!),
       AppText.strings.imRunSpan('A1', 'A3', 3),
     );
+    expect(cellText(tester, 'option', files['A1']!), '—');
     expect(
       cellText(tester, 'option', files['B1']!),
       layerKindDisplayName(LayerKind.bornOfOnePicture),
@@ -162,7 +178,7 @@ void main() {
     }))!;
     final s = await open(tester, [files.first]);
     expect(
-      cellText(tester, 'option', files.first),
+      nameOf(tester, files.first),
       AppText.strings.imRunSpan('1', '2', 2),
     );
 
@@ -193,11 +209,11 @@ void main() {
       runs: [files['A1']!, files['A5']!],
     );
     expect(
-      cellText(tester, 'option', files['A1']!),
+      nameOf(tester, files['A1']!),
       AppText.strings.imRunSpan('A1', 'A2', 2),
     );
     expect(
-      cellText(tester, 'option', files['A5']!),
+      nameOf(tester, files['A5']!),
       AppText.strings.imRunSpan('A4', 'A5', 2),
     );
     expect(
@@ -227,23 +243,24 @@ void main() {
   // ↩️「a run's word is never cut — its column is as wide as the widest word
   // a row says」 (I-76). 🗣️F-582, 유저 2026-11-10: 「옵션행이 길이에 따라
   // 커져서 임포트창이 커지는데, 해당 옵션행은 고정길이로 둬서 길어지면 …
-  // 생략. 풀네임은 호버해서 툴팁으로 알도록」 — the option column keeps one
-  // room whatever the files are named.
+  // 생략. 풀네임은 호버해서 툴팁으로 알도록」 — the table keeps one room
+  // whatever the files are named; since H95 the span is the row's name,
+  // cut where the name's room ends.
   testWidgets('🚨a run of long names widens nothing: its span is cut where '
-      'the option column\'s room ends and says its whole on a hover, and a '
-      'span the room holds is whole (F-582)', (tester) async {
+      'the name\'s room ends and says its whole on a hover, and a span the '
+      'room holds is whole (F-582 · H95)', (tester) async {
     const long = 'background_street_night_take';
     final (short, wide) = (await tester.runAsync(() async {
-      await writeSolidPng(tempDir, 'ABCD123.png');
+      await writeSolidPng(tempDir, 'A2.png');
       await writeSolidPng(tempDir, '${long}0002.png');
       return (
-        await writeSolidPng(tempDir, 'ABCD1.png'),
+        await writeSolidPng(tempDir, 'A1.png'),
         await writeSolidPng(tempDir, '${long}0001.png'),
       );
     }))!;
     RenderParagraph spanOf(String path) => tester.renderObject(
       find.descendant(
-        of: find.byKey(ValueKey<String>('import-cell-option-$path')),
+        of: find.byKey(ValueKey<String>('import-name-$path')),
         matching: find.anyRichText(),
       ),
     );
@@ -256,7 +273,6 @@ void main() {
         tester.element(list),
         rows: table.rows,
         columns: table.columns,
-        leadWidth: table.leadWidth,
       );
     }
 
@@ -264,11 +280,7 @@ void main() {
     // list is as wide as the window lets it, whatever its rows say.
     const roomy = 3000.0;
     await open(tester, [short], width: roomy);
-    expect(
-      cellText(tester, 'option', short),
-      AppText.strings.imRunSpan('ABCD1', 'ABCD123', 2),
-      reason: '⛔전제: a word longer than either answer\'s',
-    );
+    expect(nameOf(tester, short), AppText.strings.imRunSpan('A1', 'A2', 2));
     expect(listWidth(), asked(), reason: '⛔전제: as wide as it asks to be');
     expect(spanOf(short).didExceedMaxLines, isFalse, reason: 'it fits');
     final width = listWidth();
@@ -276,7 +288,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await open(tester, [short, wide], width: roomy);
     final whole = AppText.strings.imRunSpan('${long}0001', '${long}0002', 2);
-    expect(cellText(tester, 'option', wide), whole);
+    expect(nameOf(tester, wide), whole);
     expect(listWidth(), asked(), reason: '⛔전제: as wide as it asks to be');
     expect(listWidth(), width, reason: 'the list is no wider for the run');
     expect(spanOf(short).didExceedMaxLines, isFalse);
@@ -288,7 +300,7 @@ void main() {
     await tester.pump();
     await mouse.moveTo(
       tester.getCenter(
-        find.byKey(ValueKey<String>('import-cell-option-$wide')),
+        find.byKey(ValueKey<String>('import-name-$wide')),
       ),
     );
     await tester.pump();
@@ -365,6 +377,45 @@ void main() {
     expect(stoodOn(), 1);
   });
 
+  testWidgets('a picture IN/OUT leave out is named in the ink of what is off, '
+      'where the head stays — the export preview\'s law', (tester) async {
+    final files = await writeFolder(tester);
+    await open(tester, [files['A1']!]);
+    await settleLoadedPages(tester);
+    bool off() => tester
+        .widget<BrushCanvasPanel>(find.byType(BrushCanvasPanel))
+        .documentAbsent;
+    expect(off(), isFalse, reason: '⛔전제: the whole run comes in');
+
+    await keepImportSpan(tester, 2, 3);
+    await tester.pump();
+
+    expect(plate(tester), 'A1.png', reason: 'IN/OUT walk no head');
+    expect(off(), isTrue, reason: 'A1 does not come in');
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('transport-step-forward')),
+    );
+    expect(
+      await settleAsync(tester, () => plate(tester) == 'A2.png'),
+      isTrue,
+    );
+    expect(off(), isFalse, reason: 'A2 comes in');
+
+    await keepImportSpan(tester, 1, 2);
+    await tester.pump();
+    expect(plate(tester), 'A2.png', reason: 'IN/OUT walk no head');
+    expect(off(), isFalse, reason: 'A2 still comes in');
+    await tester.tap(
+      find.byKey(const ValueKey<String>('transport-step-forward')),
+    );
+    expect(
+      await settleAsync(tester, () => plate(tester) == 'A3.png'),
+      isTrue,
+    );
+    expect(off(), isTrue, reason: 'OUT lowered past A3: it does not come in');
+  });
+
   testWidgets('a row that only registers is no run: the preview shows its '
       'own file', (tester) async {
     final files = await writeFolder(tester);
@@ -395,7 +446,7 @@ void main() {
     await keepImportSpan(tester, 2, 3);
 
     expect(
-      cellText(tester, 'option', files['A1']!),
+      nameOf(tester, files['A1']!),
       AppText.strings.imRunSpan('A2', 'A3', 2),
     );
     final added = await place(tester, s);
@@ -410,12 +461,12 @@ void main() {
     final files = await writeFolder(tester);
     await open(tester, [files['A1']!]);
     await keepImportSpan(tester, 2, 2);
-    expect(cellText(tester, 'option', files['A1']!), 'A2');
+    expect(nameOf(tester, files['A1']!), 'A2');
 
     await keepImportSpan(tester, 2, 3);
 
     expect(
-      cellText(tester, 'option', files['A1']!),
+      nameOf(tester, files['A1']!),
       AppText.strings.imRunSpan('A2', 'A3', 2),
     );
   });
@@ -426,7 +477,7 @@ void main() {
     final s = await open(tester, [files['A1']!]);
     await keepImportSpan(tester, 2, 2);
 
-    expect(cellText(tester, 'option', files['A1']!), 'A2');
+    expect(nameOf(tester, files['A1']!), 'A2');
     expect(
       cellText(tester, 'bake', files['A1']!),
       AppText.strings.commonOff,
@@ -515,7 +566,7 @@ void main() {
     );
 
     expect(
-      cellText(tester, 'option', files['A1']!),
+      nameOf(tester, files['A1']!),
       AppText.strings.imRunSpan('A1', 'A3', 3),
     );
     for (final brought in ['A2', 'A3']) {
@@ -530,6 +581,46 @@ void main() {
 
     expect(added, hasLength(1));
     expect(added.single.frames, hasLength(2));
+  });
+
+  // 🗣️two-picks-of-one-numbered-run-import-as-one-row (H90, 유저
+  // 2026-11-26): 「a2랑 a3 동시임포트해도 a1-a5 이런식으로 하나로 묶이게?」 —
+  // two pictures picked from the middle of a run their folder holds whole
+  // are one row, the run's, and bring it once.
+  testWidgets('🚨two pictures picked from the middle of a run stand as ONE '
+      'row — the whole run\'s, A1–A5 — and bring it once (H90)', (
+    tester,
+  ) async {
+    final files = (await tester.runAsync(() async {
+      return {
+        for (final (index, name) in ['A1', 'A2', 'A3', 'A4', 'A5'].indexed)
+          name: await writeSolidPng(
+            tempDir,
+            '$name.png',
+            rgba: 0x10203000 + index * 0x10 + 0xF,
+          ),
+      };
+    }))!;
+    final s = await open(
+      tester,
+      [files['A2']!, files['A3']!],
+      runs: [files['A2']!],
+    );
+
+    expect(
+      nameOf(tester, files['A2']!),
+      AppText.strings.imRunSpan('A1', 'A5', 5),
+    );
+    expect(
+      find.byKey(ValueKey<String>('import-cell-option-${files['A3']}')),
+      findsNothing,
+      reason: 'A3 is A2\'s row\'s — no row of its own',
+    );
+
+    final added = await place(tester, s);
+
+    expect(added, hasLength(1));
+    expect(added.single.frames, hasLength(5));
   });
 
   // 🗣️H71 (유저 2026-11-24): 「안드 파일임포트시 a1만열리고 그 뒤 a2부터
@@ -558,7 +649,7 @@ void main() {
     );
 
     expect(
-      cellText(tester, 'option', files['A1']!),
+      nameOf(tester, files['A1']!),
       AppText.strings.imRunSpan('A1', 'A3', 3),
     );
     for (final brought in ['A2', 'A3']) {
@@ -573,6 +664,106 @@ void main() {
 
     expect(added, hasLength(1), reason: 'one layer for the whole run');
     expect([for (final frame in added.single.frames) frame.name], ['1', '3']);
+  });
+
+  // 🗣️H71-Q1 (유저 2026-11-25): 「여러장 골랐을땐 윈도처럼 각 파일 인식해서
+  // 묶을것들은 묶도록 되면됨」 — what Windows makes of one folder's mix,
+  // made of the same mix handed in a document at a time.
+  testWidgets('🚨a mix handed in together, each alone in its folder, is told '
+      "apart as a folder's is: each run one row, a picture alone its own "
+      '(H71-Q1)', (tester) async {
+    final files = (await tester.runAsync(() async {
+      Future<String> alone(String name, int rgba) async => writeSolidPng(
+        await Directory('${tempDir.path}/$name').create(),
+        '$name.png',
+        rgba: rgba,
+      );
+      return {
+        'A1': await alone('A1', 0x112233FF),
+        'A2': await alone('A2', 0x445566FF),
+        'B1': await alone('B1', 0x778899FF),
+        'B2': await alone('B2', 0x99AABBFF),
+        'C': await alone('C', 0xCCDDEEFF),
+      };
+    }))!;
+    final s = await open(
+      tester,
+      [for (final path in files.values) path],
+      runs: [files['A1']!, files['B1']!, files['C']!],
+    );
+
+    expect(
+      nameOf(tester, files['A1']!),
+      AppText.strings.imRunSpan('A1', 'A2', 2),
+    );
+    expect(
+      nameOf(tester, files['B1']!),
+      AppText.strings.imRunSpan('B1', 'B2', 2),
+    );
+    expect(
+      cellText(tester, 'option', files['C']!),
+      layerKindDisplayName(LayerKind.bornOfOnePicture),
+    );
+    for (final brought in ['A2', 'B2']) {
+      expect(
+        find.byKey(ValueKey<String>('import-cell-option-${files[brought]}')),
+        findsNothing,
+        reason: "$brought is its run's first row's",
+      );
+    }
+
+    final added = await place(tester, s);
+
+    expect(
+      [for (final layer in added) layer.frames.length],
+      unorderedEquals([2, 2, 1]),
+      reason: 'a layer for each run, and one for the picture alone',
+    );
+  });
+
+  // 🗣️H113 (유저 2026-11-30): 「임포트시 파일이름 앞이 셀이름같은거 없이
+  // 번호만 있으면 한레이어로 안묶임 … 숫자가 연결되있으면 연결되도록」 —
+  // the user's names, numbers alone, as Drive on Android hands them in:
+  // each a working copy in a folder of the app's own, named by the moment
+  // it was made ([ProviderDocuments.adoptAsWorkingCopy]).
+  testWidgets('🚨H113: 0001 · 0002 · 0003 handed in from a provider run as '
+      'one row and one layer, named by the picture picked — not by the '
+      "working copy's folder", (tester) async {
+    final copies = (await tester.runAsync(() async {
+      Future<String> copied(String name, int rgba) async {
+        final staged = await writeSolidPng(tempDir, '$name.png', rgba: rgba);
+        return ProviderDocuments.adoptAsWorkingCopy(
+          ProviderDocument(uri: 'content://drive/$name', name: '$name.png'),
+          staged,
+        );
+      }
+
+      return [
+        await copied('0001', 0x112233FF),
+        await copied('0002', 0x445566FF),
+        await copied('0003', 0x778899FF),
+      ];
+    }))!;
+    addTearDown(() => copies.forEach(ProviderDocuments.letGo));
+    expect(
+      {for (final copy in copies) mediaParentFolderName(copy)},
+      hasLength(3),
+      reason: '⛔fixture: each copy alone in a folder of its own',
+    );
+    final s = await open(tester, copies, runs: [copies.first]);
+    expect(
+      nameOf(tester, copies.first),
+      AppText.strings.imRunSpan('0001', '0003', 3),
+    );
+
+    final added = await place(tester, s);
+
+    expect(added, hasLength(1), reason: 'one layer for the whole run');
+    expect(added.single.name, '0001');
+    expect(
+      [for (final frame in added.single.frames) frame.name],
+      ['0001', '0002', '0003'],
+    );
   });
 
   testWidgets('the row answers for the pictures it brings: sent to the pool, '
@@ -696,10 +887,8 @@ void main() {
         [files['A1']!, files['B1']!],
         runs: [files['A1']!],
       );
-      for (final path in [files['A1']!, files['B1']!]) {
-        await tester.tap(find.byKey(ValueKey<String>('import-name-$path')));
-        await tester.pump();
-      }
+      // Swept as the layer rail's rows are (H91).
+      await sweepImportRows(tester, from: files['A1']!, to: files['B1']!);
       // A selected row's name wears the accent.
       final off = AppColors.accent.withValues(alpha: AppColors.offAlpha);
 

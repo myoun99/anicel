@@ -56,6 +56,14 @@ Cut _cut(List<Layer> layers) => Cut(
 
 const _inbetween = LayerMark(process: LayerProcess.inbetween);
 const _finish = LayerMark(process: LayerProcess.finish);
+const _art = LayerMark(process: LayerProcess.art);
+
+/// The first [count] pictures of the row [rowId] names ([_layer]'s frame
+/// ids), each shown once, in order.
+Map<int, TimelineExposure> _shown(String rowId, int count) => {
+  for (var index = 1; index <= count; index += 1)
+    index - 1: TimelineExposure.drawing(FrameId('$rowId$index'), length: 1),
+};
 
 void main() {
   test('rows are the timesheet\'s cel rows, in stack order', () {
@@ -70,19 +78,68 @@ void main() {
     expect(rows.map((row) => row.genga), [3, 2]);
   });
 
-  test('a BG picture row is not a cel', () {
+  test('🗣️H103: a book is not a cel — a row labelled 美術, image row or '
+      'animation row, marked between the columns or written in one', () {
+    // 유저 2026-11-30 (Q4): 「셀로서 숫자를 세는것도 아니고」. BG/BOOK are
+    // not cels (user, 2026-08-06) — by their label now, not their kind.
+    final timed = _layer(
+      'BOOK',
+      mark: _art,
+      frames: 2,
+      timeline: _shown('BOOK', 2),
+    );
     final rows = cutEnvelopeCelCounts(
       _cut([
         _layer('A', frames: 3),
-        _layer('BG', kind: LayerKind.image, frames: 1),
+        _layer(
+          'BG',
+          kind: LayerKind.image,
+          mark: _art,
+          frames: 1,
+          timeline: _shown('BG', 1),
+        ),
+        _layer('HOLD', mark: _art, frames: 1, timeline: _shown('HOLD', 1)),
+        timed,
+      ]),
+    );
+
+    expect(layerTakesSheetCelColumn(timed), isTrue, reason: 'its timing');
+    expect(
+      layerMarksSheetBook(timed),
+      isFalse,
+      reason: 'a book written in a column is not marked between them too',
+    );
+    expect(rows.map((row) => row.name), ['A']);
+  });
+
+  test('🗣️H103-Q3: an image row that is not labelled 美術 is a cel as an '
+      'animation row is — one drawing, the picture its lane shows', () {
+    // 유저 2026-11-30: 「애니메이션레이어이랑 동일 규칙 적용. 즉 셀로서 등장」.
+    // ↩️F-578: an image row was the book, and no cel.
+    final rows = cutEnvelopeCelCounts(
+      _cut([
+        _layer('A', frames: 3),
+        // Its bank holds a 겸용 cut's picture of the row too (F-98).
+        _layer(
+          'STILL',
+          kind: LayerKind.image,
+          frames: 2,
+          timeline: _shown('STILL', 1),
+        ),
+        _layer('EMPTY', kind: LayerKind.image, frames: 1),
+        _layer(
+          'PAINT',
+          kind: LayerKind.image,
+          mark: _finish,
+          frames: 1,
+          timeline: _shown('PAINT', 1),
+        ),
       ]),
     );
 
     expect(
-      rows.map((row) => row.name),
-      ['A'],
-      reason: 'the sheet gate already excludes picture rows — BG/BOOK are '
-          'not cels (user, 2026-08-06)',
+      [for (final row in rows) (row.name, row.genga, row.douga, row.shiage)],
+      [('A', 3, 0, 0), ('STILL', 1, 0, 0), ('EMPTY', 0, 0, 0), ('PAINT', 0, 0, 1)],
     );
   });
 
@@ -169,12 +226,14 @@ void main() {
       expect(rows.single.douga, 0, reason: '動画 is no longer estimated');
     });
 
-    test('🗣️F-578: a row counts where the sheet prints it — 原画 for LO, '
-        'ラフ原, 原画 and no label, 動画 and 仕上げ for theirs, nowhere for '
-        'the conte\'s and the paper\'s', () {
+    test('🗣️F-578 · H103: a row counts where the sheet prints it — 原画 for '
+        'LO, ラフ原, 原画 and no label, 動画 and 仕上げ for theirs, nowhere '
+        'for the conte\'s, the paper\'s and 美術 — an image row as an '
+        'animation row', () {
       // 유저 2026-11-10: 「레이아웃,러프원,원화 이외 공정이면 북쪽에 안넣음.
       // 이건 애니메이션레이어도 마찬가지임」 · Q5 「라벨없음도 액션란 취급 …
-      // 컷봉투의 원화 갯수 샌다던가 그런거도 다 법 통일」.
+      // 컷봉투의 원화 갯수 샌다던가 그런거도 다 법 통일」 · 2026-11-30
+      // (H103): 「이미지레이어 … 애니메이션레이어이랑 동일 규칙 적용」.
       const counted = <LayerProcess?, (int, int, int)?>{
         null: (1, 0, 0),
         LayerProcess.layout: (1, 0, 0),
@@ -184,31 +243,43 @@ void main() {
         LayerProcess.finish: (0, 0, 1),
         LayerProcess.conte: null,
         LayerProcess.paper: null,
+        LayerProcess.art: null,
       };
       expect(counted.keys, containsAll(LayerProcess.values));
-      for (final process in [null, ...LayerProcess.values]) {
-        final layer = _layer(
-          'A',
-          mark: process == null ? LayerMark.none : labelsOf(process).first,
-          frames: 1,
-        );
-        final rows = cutEnvelopeCelCounts(_cut([layer]));
+      for (final kind in const [LayerKind.animation, LayerKind.image]) {
+        for (final process in [null, ...LayerProcess.values]) {
+          final layer = _layer(
+            'A',
+            kind: kind,
+            mark: process == null ? LayerMark.none : labelsOf(process).first,
+            frames: 1,
+            timeline: _shown('A', 1),
+          );
+          final rows = cutEnvelopeCelCounts(_cut([layer]));
+          final reason = '$kind $process';
 
-        expect(
-          [for (final row in rows) (row.genga, row.douga, row.shiage)],
-          [?counted[process]],
-          reason: '$process',
-        );
-        expect(
-          layerTakesSheetCelColumn(layer),
-          counted[process] != null,
-          reason: '$process: the envelope and the sheet read one law',
-        );
-        expect(
-          layerTakesSheetCelColumn(layer) && !layerTakesTheCelBlock(layer),
-          counted[process]?.$1 == 1,
-          reason: '$process: 原画 is the ACTION block',
-        );
+          expect(
+            [for (final row in rows) (row.genga, row.douga, row.shiage)],
+            [?counted[process]],
+            reason: reason,
+          );
+          expect(celStageOf(layer) != null, counted[process] != null);
+          expect(
+            layerTakesSheetCelColumn(layer),
+            counted[process] != null,
+            reason: '$reason: the envelope and the sheet read one law',
+          );
+          expect(
+            layerTakesSheetCelColumn(layer) && !layerTakesTheCelBlock(layer),
+            counted[process]?.$1 == 1,
+            reason: '$reason: 原画 is the ACTION block',
+          );
+          expect(
+            layerMarksSheetBook(layer),
+            process == LayerProcess.art,
+            reason: '$reason: one picture of 美術 is the book',
+          );
+        }
       }
     });
   });

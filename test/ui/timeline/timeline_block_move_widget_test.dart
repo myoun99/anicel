@@ -105,6 +105,9 @@ metrics: metrics,
     void Function(List<TimelineRowAddress>)? onSpanRows,
     VoidCallback? onClear,
     bool Function()? onMoveBegin,
+
+    /// The row and the frame a move was grabbed at (H111).
+    void Function(LayerId grabLayerId, int grabFrame)? onMoveGrab,
     void Function({required int frameDelta, LayerId? targetLayerId})?
     onMoveUpdate,
     VoidCallback? onMoveEnd,
@@ -125,7 +128,10 @@ metrics: metrics,
       onClear: onClear ?? () {},
       move: TimelineRangeMoveCallbacks(
         holds: (_) => false,
-        onBegin: onMoveBegin == null ? (_) => true : (_) => onMoveBegin(),
+        onBegin: (grabLayerId, grabFrame) {
+          onMoveGrab?.call(grabLayerId, grabFrame);
+          return onMoveBegin?.call() ?? true;
+        },
         onUpdate: onMoveUpdate ?? ({required frameDelta, targetLayerId}) {},
         onEnd: onMoveEnd ?? () {},
         onCancel: () {},
@@ -652,7 +658,7 @@ rangeHooks: TimelineFrameRangeHooks(
               onClear: () {},
               move: TimelineRangeMoveCallbacks(
                 holds: (_) => false,
-                onBegin: (_) => true,
+                onBegin: (_, _) => true,
                 // The session's row-change preview: the SOURCE row loses
                 // its blocks — its SE overlays (labels/marks) vanish, so
                 // the row's Stack children count CHANGES mid-drag.
@@ -935,6 +941,7 @@ metrics: const TimelineGridMetrics(
     tester,
   ) async {
     final moveUpdates = <(int, LayerId?)>[];
+    final grabs = <(LayerId, int)>[];
     var ended = 0;
     final cursor = ValueNotifier<int>(0);
     final selection = ValueNotifier<TimelineFrameRangeSelection?>(
@@ -953,6 +960,7 @@ metrics: const TimelineGridMetrics(
         cursor: cursor,
         rangeHooks: hooks(
           selection: selection,
+          onMoveGrab: (row, frame) => grabs.add((row, frame)),
           onMoveUpdate: ({required frameDelta, targetLayerId}) =>
               moveUpdates.add((frameDelta, targetLayerId)),
           onMoveEnd: () => ended += 1,
@@ -970,6 +978,9 @@ metrics: const TimelineGridMetrics(
     await gesture.moveBy(const Offset(96, 0));
     await tester.pump();
     expect(moveUpdates.last, (2, const LayerId('layer-a')));
+    // 🗣️H111 (유저 2026-11-30): the move is told the cell it was grabbed
+    // at — a trade of pictures asks the block under the hand.
+    expect(grabs, [(const LayerId('layer-a'), 1)]);
 
     // One row down: layer B becomes the target.
     await gesture.moveBy(const Offset(0, 52));
@@ -1303,6 +1314,7 @@ layers: [blockLayer('layer-a')],
       '(Axis policy)', (tester) async {
     final selectUpdates = <(LayerId, int, int)>[];
     final moveUpdates = <(int, LayerId?)>[];
+    final grabs = <(LayerId, int)>[];
     final cursor = ValueNotifier<int>(0);
     final selection = ValueNotifier<TimelineFrameRangeSelection?>(null);
     addTearDown(cursor.dispose);
@@ -1326,6 +1338,7 @@ rangeHooks: hooks(
               selection: selection,
               onSelectUpdate: (layerId, anchor, head) =>
                   selectUpdates.add((layerId, anchor, head)),
+              onMoveGrab: (row, frame) => grabs.add((row, frame)),
               onMoveUpdate: ({required frameDelta, targetLayerId}) =>
                   moveUpdates.add((frameDelta, targetLayerId)),
             ),),
@@ -1369,6 +1382,18 @@ layers: [blockLayer('layer-a'), blockLayer('layer-b', start: 10)],
     await move.up();
     await tester.pump();
     expect(moveUpdates.last, (0, const LayerId('layer-b')));
+    expect(grabs, [(const LayerId('layer-a'), 0)]);
+
+    // 🗣️H111 (유저 2026-11-30): grabbed two frame rows down, the move is
+    // told that frame — down the sheet as along the timeline.
+    final lower = await tester.startGesture(
+      start + Offset(0, rowExtent * 2),
+      kind: PointerDeviceKind.mouse,
+    );
+    await lower.moveBy(Offset(columnExtent, 0));
+    await lower.up();
+    await tester.pump();
+    expect(grabs.last, (const LayerId('layer-a'), 2));
   });
 
 

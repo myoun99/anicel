@@ -9,6 +9,7 @@ import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart'
     show
         AppKernels,
+        debugAppGpuEngineAskedFor,
         debugAppGpuEngineDone,
         debugAppShaderFolder,
         debugOpenAppGpuEngineHere,
@@ -23,6 +24,7 @@ import 'package:anicel/src/services/memory_allowance.dart';
 import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart';
 import 'package:anicel/src/services/persistence/open_project_file.dart';
 import 'package:anicel/src/services/persistence/app_support_path.dart';
+import 'package:anicel/src/services/persistence/scratch_file.dart';
 import 'package:anicel/src/services/persistence/session_scratch.dart';
 import 'package:anicel/src/services/persistence/app_documents.dart';
 import 'package:anicel/src/services/persistence/folder_grant.dart';
@@ -41,6 +43,7 @@ import '../tool/machine_cache.dart';
 import 'helpers/a_shown_surface.dart';
 import 'helpers/screens_left_of_the_engine.dart';
 import 'helpers/temp_dir.dart';
+import 'helpers/the_apps_engine_let_go.dart' show theAppsEngineLostAndLetGo;
 
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   // 🚨★★★**THE RUN'S TEMP IS ITS OWN, AND IT IS EMPTY WHEN THE RUN ENDS**
@@ -168,8 +171,8 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   tearDown(TimelineGridTileStore.instance.debugForgetEveryWord);
   // So are the baked words, and a bake a test left in flight never lands
   // in the next: its word stood waited for in every test after
-  // ([BakedWords.debugForgetEveryBake] has the measurement).
-  tearDown(BakedWords.instance.debugForgetEveryBake);
+  // ([BakedWords.forgetEveryBake] has the measurement).
+  tearDown(BakedWords.instance.forgetEveryBake);
   // So is the allowance's factor, and a session sets it as it is made — to
   // what this machine's RAM gives the automatic allowance, not 1: a budget
   // a later test made on its own then held that many times its share and
@@ -257,6 +260,32 @@ void startATestFile() {
   // config from the engine, which it reaches all the same since Q24
   // (gpu_adapter_choice.dart says why, and why that is the law).
   debugGpuAdapterChoice = GpuAdapterChoice.first;
+  // 🚨A FILE STARTS WITH NO APP ENGINE ASKED FOR, AS A FILE ALONE DOES (card
+  // bundled-files-run-the-gpu-device-out, 공통 · 보드/인프라 2026-11-23,
+  // carried here 11-24) — neither one whose device is gone nor one that
+  // stands. A file alone starts in a new process, where this lets go of
+  // nothing. In a bundle: 🔬a file that lost the app's engine on purpose and
+  // ended with it lost (a_lay_the_gpu_did_not_lay_is_answered_with_why) —
+  // 「a device that is gone is gone for its process」
+  // (the_apps_engine_let_go.dart) — left the files behind it red with 「the
+  // graphics device is gone: Destroyed」; and 🔬an engine a file left standing opened the
+  // grids' screens of the next (they open only where the app has an engine
+  // — engine_screen_texture.dart, `_toOpen`):
+  // the_link_window_answers_for_cuts_and_rows asked one 26112 px wide behind
+  // the_composite_and_the_landing_compile_off_this_isolate, past the
+  // device's side, and was green alone. Lost before it is let go: an engine
+  // is never closed (letTheGoneAppGpuEngineGo says why), and a lost one's
+  // device is destroyed (`Device::destroy`, rust/src/device.rs) — one left
+  // open would stand beside the next file's. ⛔Not theAppHasNoEngineYet: its
+  // premise `expect` runs outside a test where [testExecutable] calls this.
+  // ⛔Not at each test's end: a test may lean on the engine its file's test
+  // before it opened or lost.
+  if (debugAppGpuEngineAskedFor) {
+    theAppsEngineLostAndLetGo();
+  }
+  // A file starts with no removal handed off before it, as a file alone
+  // does (ScratchFile.debugForgetWhatIsLettingGo says why).
+  ScratchFile.debugForgetWhatIsLettingGo();
   // Each screen notes where it was made, for what each test is asked of
   // the screens it made as it ends (testExecutable).
   GpuScreen.debugNoteWhereMade = true;
@@ -332,6 +361,7 @@ void startATestFile() {
   // PICK-6: export is the one picker with a side effect on disk (it MOVES
   // the file), so a leaked seam here does more than return a wrong path.
   FolderPicker.debugFileExporter = null;
+  FolderPicker.debugDocumentRenamer = null;
   FolderPicker.debugFilesExporter = null;
   FolderPicker.debugSaveDestinationPicker = null;
   FolderPicker.debugOperatingSystem = null;
@@ -371,9 +401,6 @@ void startATestFile() {
   // Same hazard, same fix: the flow's platform seam decides whether a pick
   // has to clear Android's storage grant first.
   debugOperatingSystemOverride = null;
-  // PICK-6: once-per-session, so a file that leaves it true silences the
-  // notice for every file after it.
-  debugDriveNoticeShown = false;
   AppStorage.debugAllFilesAccessOverride = null;
   // 🚨SET rather than reset, as is the one after it. Carrying
   // a file secures its bytes in an isolate so a big movie stops freezing

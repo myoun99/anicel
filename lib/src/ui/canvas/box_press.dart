@@ -1,7 +1,7 @@
 import 'dart:ui' show Offset;
 
-import 'box_chrome.dart'
-    show boxCrossFootprint, boxHandleFootprint, boxTangentCovers;
+import '../widgets/handle_mark.dart';
+import 'box_chrome.dart' show SelectionTransformChrome, boxCrossFootprint;
 
 /// What a press on a transform box takes hold of.
 enum BoxPress {
@@ -43,10 +43,10 @@ typedef BoxPressHit = ({BoxPress press, int handle});
 /// stops them doing, because nothing clamps it.
 ///
 /// 🚨★★★**AND WHAT YOU DO NOT SEE, YOU DO NOT GRAB** (F-262, 유저
-/// 2026-10-02: 「보이는 만큼 존재하도록」). The cross and a handle are taken
-/// on what the chrome draws of them ([boxCrossFootprint],
-/// [boxHandleFootprint]) and nowhere round it: a press beside one is the
-/// move or the turn that lives there.
+/// 2026-10-02: 「보이는 만큼 존재하도록」). The cross is taken on what the
+/// chrome draws of it ([boxCrossFootprint]), a handle and a knob in the box
+/// the hand turns them as big as (H79, [handleMarkTakes]) — and nowhere
+/// round them: a press beside one is the move or the turn that lives there.
 ///
 /// 🚨★★★**OUTSIDE THE BOX IS THE ROTATION.** 유저 2026-09-22: 「우선
 /// **사각형 밖 조작은 회전으로 통하도록**. 지금 있는 **회전 꼭짓점은
@@ -73,12 +73,12 @@ BoxPressHit? boxPressAt(
     return (press: BoxPress.anchor, handle: -1);
   }
   for (var index = 0; index < handles.length; index += 1) {
-    if (boxHandleFootprint(handles[index]).contains(press)) {
+    if (handleMarkTakes(HandleMarkShape.square, handles[index], press)) {
       return (press: BoxPress.handle, handle: index);
     }
   }
   for (var index = tangents.length - 1; index >= 0; index -= 1) {
-    if (boxTangentCovers(tangents[index], press)) {
+    if (handleMarkTakes(HandleMarkShape.disc, tangents[index], press)) {
       return (press: BoxPress.tangent, handle: index);
     }
   }
@@ -86,4 +86,20 @@ BoxPressHit? boxPressAt(
     return (press: BoxPress.inside, handle: -1);
   }
   return turns && onStage(press) ? (press: BoxPress.turn, handle: -1) : null;
+}
+
+/// The handle of [chrome] a press at [press] would take — by its place
+/// among [SelectionTransformChrome.handles] — through the one order
+/// ([boxPressAt]): null where it takes none, the cross drawn over them
+/// included.
+int? boxHandleAt(SelectionTransformChrome chrome, Offset press) {
+  final hit = boxPressAt(
+    press,
+    anchor: chrome.anchor,
+    handles: chrome.handles,
+    inside: (_) => false,
+    onStage: (_) => false,
+    turns: false,
+  );
+  return hit?.press == BoxPress.handle ? hit!.handle : null;
 }

@@ -9,11 +9,11 @@
 
 use fx_wgsl::{Cut, Frame};
 
-use super::{Plugin, PluginMade, Tiled};
+use super::{Over, Plugin, PluginMade, Since, Tiled};
 use crate::device::{Engine, let_go};
 use crate::fail;
 use crate::kernels::chain::{ChainRead, Kept};
-use crate::kernels::dab::abi::reported;
+use crate::kernels::dab::abi::{reported, told_body};
 use crate::kernels::dab::landing::placed;
 use crate::kernels::effects::blur::TileRect;
 use crate::kernels::pool::{Cel, Pool};
@@ -211,16 +211,33 @@ pub unsafe extern "C" fn gpu_engine_plugin_reach(
 /// tiles, and its rows' as the layers its layer values name, by slot — at
 /// `picture`'s (left, top, width, height), the input and the output alike,
 /// in the plug-in's pixels: the paper's, which lie `at` (two words) from
-/// the tiles' grid. Returns what it made on the device, the chain's
-/// rectangle of tiles — written to `rect` (column, row, columns, rows) —
-/// clear past the picture and wherever its alpha is 0, for the app to land
-/// ([`gpu_engine_plugin_made_land`]); null where a value does not fit, the
-/// picture has a negative side, no plan ran through `read`, the run was cut
-/// or the device failed (the last error says). The values and moment are
-/// as `gpu_engine_plugin_reach` takes them; each pixel's share is `share`,
+/// the tiles' grid; with no wait for its caller, the run handed to the
+/// engine's thread, which waits for none of it either — each batch's cut
+/// read there unwaited ([`Plugin::render_tiled_then`]). `told` is called
+/// with `number` from a thread of the engine's once the last batch's cut
+/// is read, `out`, `rect` and `far` written first: what the run made on
+/// the device, its caller's to land ([`gpu_engine_plugin_made_land`]) and
+/// to free, the chain's rectangle of tiles — (column, row, columns, rows),
+/// clear past the picture and wherever its alpha is 0 — and how far the
+/// picture read; or null, and `told` false, where no plan ran through
+/// `read`, the run was cut or the device failed. False where a value does
+/// not fit or the picture has a negative side (the last error says):
+/// nothing is handed over, and `told` is not called. Where `changed` is
+/// not null, its four words are the tiles (column, row, columns, rows)
+/// whose input or rows changed since a run over the same picture, values
+/// and moment that read `far_before` — what it wrote to `far` —, and the
+/// rectangle written is of the tiles drawn again ([`Since`]): the rest are
+/// as that run made them. The values and moment are as
+/// `gpu_engine_plugin_reach` takes them; each pixel's share is `share`,
 /// however many there are — for a plugin opened not to be cut, what its
-/// chunks are sized for alone. ⚠️Waits for the GPU a batch of chunks at a
-/// time, the cut read after each: the app asks it on a worker.
+/// chunks are sized for alone.
+///
+/// 🚨WHY UNWAITED (card the-first-stroke-on-a-frame-come-to-runs-its-
+/// plugins-once, 관제 2026-11-25): `chunked_then` in mod.rs has it — a run
+/// held the engine's thread for each batch's cut, and every body handed
+/// the engine meanwhile stood behind it. ↩️Till 2026-11-25 the run waited
+/// on the engine's thread and its caller with it — the app asked it on a
+/// worker (`gpu_engine_plugin_render_read`).
 ///
 /// 🗣️an-endless-plugin-stalls-the-app-Q19 (유저 2026-11-10 16:36): 「화소
 /// 하나의 몫으로 고정하고, 그리기를 덩어리로 나눠 넘긴다」 — ↩️the share was
@@ -234,12 +251,15 @@ pub unsafe extern "C" fn gpu_engine_plugin_reach(
 /// [`Op::Read`]: crate::kernels::chain::Op::Read
 ///
 /// # Safety
-/// `plugin`, `engine` and `read` are live, `plugin` opened on `engine`;
-/// `picture` holds four words, `at` two, `values` `4 * count` doubles,
-/// `kinds` `count`, `moment` four and `rect` four writable words.
+/// `plugin`, `engine` and `read` are live, `plugin` opened on `engine`,
+/// and `plugin` and `read` live till `told` is called; `picture` holds four
+/// words, `at` two, `values` `4 * count` doubles, `kinds` `count`,
+/// `moment` four and `changed` four or is null; `rect` four writable words,
+/// `far` one and `out` one, each live till `told` is called; and `told`
+/// is one any thread may call.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
-pub unsafe extern "C" fn gpu_engine_plugin_render_read(
+pub unsafe extern "C" fn gpu_engine_plugin_render_read_unwaited(
     plugin: *const Plugin,
     engine: *const Engine,
     read: *const ChainRead,
@@ -250,14 +270,23 @@ pub unsafe extern "C" fn gpu_engine_plugin_render_read(
     count: usize,
     moment: *const f64,
     share: u32,
+    changed: *const i32,
+    far_before: u32,
     rect: *mut i32,
-) -> *mut PluginMade {
+    far: *mut u32,
+    out: *mut *mut PluginMade,
+    told: extern "C" fn(u64, bool),
+    number: u64,
+) -> bool {
     // SAFETY: see the function's contract.
-    let (plugin, engine, read, picture, at, values, kinds, moment) = unsafe {
+    let since = unsafe { changed.cast::<[i32; 4]>().as_ref() }.map(|&[x0, y0, columns, rows]| Since {
+        changed: TileRect { x0, y0, columns: columns.max(0) as u32, rows: rows.max(0) as u32 },
+        far: far_before,
+    });
+    // SAFETY: see the function's contract.
+    let (engine, picture, at, values, kinds, moment) = unsafe {
         (
-            &*plugin,
             &*engine,
-            &*read,
             *picture.cast::<[i32; 4]>(),
             *at.cast::<[i32; 2]>(),
             std::slice::from_raw_parts(values, 4 * count),
@@ -265,27 +294,63 @@ pub unsafe extern "C" fn gpu_engine_plugin_render_read(
             *moment.cast::<[f64; 4]>(),
         )
     };
-    engine.on_thread(|| {
-        let made = area(picture)
-            .and_then(|_| Asked::new(values, kinds, moment))
-            .and_then(|asked| {
-                let Kept { tiles, rect, rows } = read.kept()?;
-                let frame = asked.frame(picture, share, &[], &[]);
-                let rows: Vec<Tiled> =
-                    rows.iter().map(|tiles| Tiled { tiles: tiles.buffer(), rect }).collect();
-                match plugin.render_tiled(engine, &frame, at, Tiled { tiles: tiles.buffer(), rect }, &rows)? {
-                    Ok(tiles) => Some(PluginMade { rect, tiles }),
-                    Err(Cut) => fail(format!("the plugin spent each pixel's share of {share} and was cut")),
-                }
+    let Some(asked) = area(picture).and_then(|_| Asked::new(values, kinds, moment)) else {
+        return false;
+    };
+    let run = move |engine: &Engine, _: &[wgpu::Buffer], then: Box<dyn FnOnce(Option<PluginMade>) + Send>| {
+        // SAFETY: each lives till `told` is called (the function's
+        // contract).
+        let (plugin, read) = unsafe { (&*plugin, &*read) };
+        let Some(kept) = read.kept() else {
+            return then(None);
+        };
+        let over = Asking { kept, asked, picture, share };
+        plugin.render_tiled_then(engine, over, at, since, move |_, ran| {
+            then(match ran {
+                None => None,
+                Some(Ok(made)) => Some(made),
+                Some(Err(Cut)) => fail(format!("the plugin spent each pixel's share of {share} and was cut")),
             });
+        });
+    };
+    let answer = move |engine: &Engine, made: Option<PluginMade>| {
         let Some(made) = made else {
-            return std::ptr::null_mut();
+            // SAFETY: live till `told` is called (the function's contract).
+            unsafe { *out = std::ptr::null_mut() };
+            return false;
         };
         let TileRect { x0, y0, columns, rows } = made.rect;
-        // SAFETY: `rect` holds four writable words.
-        unsafe { *rect.cast::<[i32; 4]>() = [x0, y0, columns as i32, rows as i32] };
-        engine.hands(made)
-    })
+        // SAFETY: live till `told` is called (the function's contract).
+        unsafe {
+            *rect.cast::<[i32; 4]>() = [x0, y0, columns as i32, rows as i32];
+            *far = made.far;
+            *out = engine.hands(made);
+        }
+        true
+    };
+    // SAFETY: what `run` holds lives till `told` is called; `out`, `rect`,
+    // `far` and `told` are the function's contract.
+    engine.posted(unsafe { told_body(engine, &[], (told, number), run, answer) });
+    true
+}
+
+/// What a run asked through the C ABI runs over ([`Over`]): what its read
+/// kept of the chain, and its values and moment at `picture`, each
+/// pixel's share `share`.
+struct Asking {
+    kept: Kept,
+    asked: Asked,
+    picture: [i32; 4],
+    share: u32,
+}
+
+impl Over for Asking {
+    fn over<T>(&self, run: impl FnOnce(&Frame<'_>, Tiled, &[Tiled]) -> T) -> T {
+        let Kept { tiles, rect, rows } = &self.kept;
+        let frame = self.asked.frame(self.picture, self.share, &[], &[]);
+        let rows: Vec<Tiled> = rows.iter().map(|tiles| Tiled { tiles: tiles.buffer(), rect: *rect }).collect();
+        run(&frame, Tiled { tiles: tiles.buffer(), rect: *rect }, &rows)
+    }
 }
 
 /// Puts each of `made`'s tiles that `asks` names — its column and row on
@@ -334,7 +399,7 @@ pub unsafe extern "C" fn gpu_engine_plugin_made_land(
 }
 
 /// # Safety
-/// `made` came from `gpu_engine_plugin_render_read`.
+/// `made` came from `gpu_engine_plugin_render_read_unwaited`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gpu_engine_plugin_made_free(made: *mut PluginMade) {
     // SAFETY: see the function's contract.

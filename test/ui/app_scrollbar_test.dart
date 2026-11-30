@@ -307,10 +307,11 @@ void main() {
     });
 
     Color? thumbColour(WidgetTester tester) {
-      final thumb = tester.widget<AnimatedContainer>(
-        find.byKey(const ValueKey<String>('app-scrollbar-thumb')),
-      );
-      return (thumb.decoration as ShapeDecoration?)?.color;
+      return tester
+          .renderObject<RenderAppScrollbarThumb>(
+            find.byKey(const ValueKey<String>('app-scrollbar-thumb')),
+          )
+          .color;
     }
 
     double thumbThickness(WidgetTester tester, Axis axis) => extentAcross(
@@ -328,11 +329,11 @@ void main() {
           find.byKey(const ValueKey<String>('app-scrollbar-lane')),
         );
         expect(thumbThickness(tester, axis), extentAcross(axis, lane.size));
-        final thumb = tester.widget<AnimatedContainer>(
+        final thumb = tester.renderObject<RenderAppScrollbarThumb>(
           find.byKey(const ValueKey<String>('app-scrollbar-thumb')),
         );
         expect(
-          (thumb.decoration! as ShapeDecoration).shape,
+          thumb.shape,
           AppShapes.control(extentAcross(axis, lane.size)),
         );
       });

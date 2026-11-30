@@ -276,9 +276,15 @@ void main() {
         findsOneWidget,
       );
     }
-    expect(tester.widget<Text>(keyed('export-cels-name-a')).data, 'A_r');
-    expect(find.named('export-cels-layer-attach-arrow-a'), findsOneWidget);
-    expect(find.named('export-cels-layer-attach-arrow-b'), findsNothing);
+    // 🗣️H88 Q1 「기준 이름 + 셀 이름」: a lone free attach row's file row is
+    // called by its base.
+    expect(tester.widget<Text>(keyed('export-cels-name-a')).data, 'A');
+    // 🗣️H88 (유저 2026-11-26): 「최종 셀 출력 리스트에 어태치아이콘 넣는것도
+    // 의미없잖아」 — a lone free attach row's file wears no arrow; its seat
+    // stands (the name above starts where every rail starts it).
+    for (final id in ['a', 'b']) {
+      expect(find.named('export-cels-layer-attach-arrow-$id'), findsNothing);
+    }
   });
 
   // export-four-tabs (유저 2026-10-09): 「접기 펼치기 없이 한 행만 보이면되」.
@@ -863,7 +869,7 @@ void main() {
       'has no room for its ends — and says its whole name on hover while it '
       'is no file', (tester) async {
     const withDirection = CelsExportSpec(
-      kinds: {ExportCelKind.cel, ExportCelKind.image, ExportCelKind.direction},
+      kinds: {ExportCelKind.cel, ExportCelKind.art, ExportCelKind.direction},
     );
     await pumpBoard(tester, spec: withDirection);
     expect(tester.celsBoardBlocksOf('dir'), [('T.U', true)]);

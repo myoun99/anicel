@@ -82,6 +82,13 @@ final class _Room implements PictureRoom {
     asked.add((bytes: bytes, step: step));
     return has(step);
   }
+
+  @override
+  void letGoPastTheWindow({
+    required int bytes,
+    required int step,
+    required int from,
+  }) {}
 }
 
 /// 🚨A picture asked for ahead is on its way from the ask, and asks its

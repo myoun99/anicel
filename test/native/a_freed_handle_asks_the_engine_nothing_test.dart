@@ -1,5 +1,6 @@
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,7 +10,6 @@ import 'package:anicel/src/native/app_gpu_engine.dart';
 
 import '../helpers/a_shown_surface.dart';
 import '../helpers/source_body.dart';
-import '../helpers/source_ledger.dart';
 
 /// A FREED HANDLE ASKS THE ENGINE NOTHING (관제 2026-11-24): what the
 /// engine handed an object is asked through one holder, which refuses it
@@ -130,6 +130,82 @@ void main() {
     expect(live.bytes, isA<int>(), reason: '⛔CONTROL: a live one answers');
   });
 
+  // The four whose free was more than a pointer let go at the call (card
+  // every-freed-handle-is-refused-by-name, 관제 2026-11-24: their pins
+  // first).
+  test('every ask of a freed mask is refused by name — of it, and of a plan '
+      'that names it', () {
+    final composite = GpuComposite(appGpuEngine);
+    addTearDown(composite.free);
+    final plan = GpuPlan(appGpuEngine);
+    addTearDown(plan.free);
+    GpuMask maskOf() =>
+        GpuMask(composite, Uint8List(4), x: 0, y: 0, width: 2, height: 2);
+    final live = maskOf();
+    addTearDown(live.free);
+    final freed = maskOf()..free();
+    final refused = throwsA(_refusedAsFreed('a mask'));
+
+    expect(freed.read, refused, reason: 'read');
+    expect(() => plan.mask(freed), refused, reason: 'named by a plan');
+    expect(freed.free, refused, reason: 'free');
+    expect(live.read(), hasLength(4), reason: '⛔CONTROL: a live one answers');
+  });
+
+  test('every ask of a freed grid batch is refused by name, and of a freed '
+      'grid picture — made or not', () {
+    final batch = GpuGridBatch(appGpuEngine);
+    final unmade = batch.picture(2, 2)!..free();
+    final made = batch.picture(2, 2)!;
+    expect(made.read(), hasLength(16), reason: '⛔CONTROL: made, it answers');
+    made.free();
+    final picture = throwsA(_refusedAsFreed('a grid picture'));
+
+    expect(unmade.read, picture, reason: 'read, unmade');
+    expect(unmade.free, picture, reason: 'free, unmade');
+    expect(made.read, picture, reason: 'read, made');
+    expect(made.free, picture, reason: 'free, made');
+
+    expect(batch.keptBytes, isA<int>(), reason: '⛔CONTROL: a live batch');
+    batch.free();
+    final refused = throwsA(_refusedAsFreed('a grid batch'));
+    expect(() => batch.keptBytes, refused, reason: 'keptBytes');
+    expect(batch.letGoKept, refused, reason: 'letGoKept');
+    expect(batch.free, refused, reason: 'free');
+  });
+
+  test('every ask of a freed plan is refused by name at once, and a weigh on '
+      'its way still answers — the engine lets go of it after', () async {
+    final pool = GpuPool(appGpuEngine, 1 << 30);
+    addTearDown(pool.free);
+    final freed = GpuPlan(appGpuEngine)..free();
+    final refused = throwsA(_refusedAsFreed('a plan'));
+
+    expect(() => freed.steps, refused, reason: 'steps');
+    expect(freed.keys, refused, reason: 'keys');
+    expect(
+      () => freed.tilesMade(pool, (0, 0, 256, 256)),
+      refused,
+      reason: 'tilesMade',
+    );
+    expect(freed.free, refused, reason: 'free');
+
+    var letGo = 0;
+    GpuPlan.debugLetGo = () => letGo += 1;
+    addTearDown(() => GpuPlan.debugLetGo = null);
+    GpuPlan(appGpuEngine).free();
+    expect(letGo, 1, reason: '⛔CONTROL: with no weigh out, at the call');
+
+    letGo = 0;
+    final weighed = GpuPlan(appGpuEngine);
+    final tiles = weighed.tilesMade(pool, (0, 0, 256, 256));
+    weighed.free();
+    expect(() => weighed.steps, refused, reason: 'freed with a weigh out');
+    expect(letGo, 0, reason: 'the weigh on its way still reads it');
+    expect(await tiles, isA<int>(), reason: 'the weigh on its way answers');
+    expect(letGo, 1, reason: 'let go of once it has');
+  });
+
   final source = File(
     'packages/gpu_engine/lib/gpu_engine.dart',
   ).readAsStringSync().replaceAll('\r\n', '\n');
@@ -145,8 +221,7 @@ void main() {
     );
   });
 
-  test('every object the engine frees holds what it was handed so, outside '
-      'the ledger — and every ledger entry is still one', () {
+  test('every object the engine frees holds what it was handed so', () {
     final freed = {
       for (final declared in RegExp(
         r'^(?:\w+ )*class (Gpu\w+)',
@@ -159,66 +234,27 @@ void main() {
       containsAll(['GpuPool', 'GpuScreen', 'GpuSurface']),
       reason: '⛔premise: the scan finds what is freed',
     );
-    expectSetMatchesLedger(
+    expect(
       [
         for (final MapEntry(key: owner, value: body) in freed.entries)
           if (!body.contains('_Held<')) owner,
       ],
-      _notYetHeld.keys,
-      unledgered: 'hold what the engine handed it in a `_Held`, its pointer '
+      isEmpty,
+      reason: 'hold what the engine handed it in a `_Held`, its pointer '
           'asked through `ofIt` and freed through `letGo`, as the pool and '
           'the screen do',
-      paidOff: 'these are held so now — take them off the ledger',
     );
-    expectEveryEntrySaysWhy(_notYetHeld);
+    expect(
+      [
+        for (final MapEntry(key: owner, value: body) in freed.entries)
+          if (body.contains('_Held<') && !body.contains('.letGo()')) owner,
+      ],
+      isEmpty,
+      reason: 'a holder its free does not let go of answers a freed one as '
+          'a live one — the free takes the pointer through `letGo`',
+    );
   });
 }
-
-/// What the engine frees and asks still past the holder: a freed one's ask
-/// reaches the engine. 🚨Debt, each to be brought under [_Held]'s law (card
-/// every-freed-handle-is-refused-by-name) — not a list of exceptions.
-final _notYetHeld = <String, String>{
-  for (final owner in [
-    'GpuBlurs',
-    'GpuCelPassed',
-    'GpuCelPixels',
-    'GpuChainRead',
-    'GpuComposite',
-    'GpuComposited',
-    'GpuCover',
-    'GpuExport',
-    'GpuFaces',
-    'GpuFinished',
-    'GpuFloodPicture',
-    'GpuFloods',
-    'GpuFold',
-    'GpuGridLay',
-    'GpuHeldChains',
-    'GpuInk',
-    'GpuLetters',
-    'GpuPlugin',
-    'GpuPluginMade',
-    'GpuReadout',
-    'GpuSelectionMasks',
-    'GpuShown',
-    'GpuStampLanding',
-    'GpuStroke',
-    'GpuSurface',
-    'GpuWord',
-  ])
-    owner: _notYet,
-  'GpuPlan': 'its free waits for the weighs on their way, which still read '
-      'it — a holder for it lets go after them, not at the call',
-  'GpuMask': 'its free detaches the finalizer that would free it again: '
-      'that goes with the let-go',
-  'GpuGridBatch': 'two pointers, the tiles and the sounds, each freed: one '
-      'holder each',
-  'GpuGridPicture': 'made at its batch\'s flush, null till then: what the '
-      'holder holds is set after it is made',
-};
-
-const _notYet = 'not yet under the holder — a freed one is asked through to '
-    'the engine';
 
 /// A refusal of an ask of [what] once it was freed — by its words, so a
 /// refusal for anything else is not taken for it.

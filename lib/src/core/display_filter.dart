@@ -54,8 +54,8 @@ import 'dart:ui' as ui;
 /// asks it too (🗣️I-120-Q26, 유저 2026-11-07 「굽기를 화면에 맞춘다」 —
 /// `raster_cel_import.dart`, a service, which may not reach into `ui/`).
 /// The engine's screen reads this answer, not a threshold of its own
-/// (brush/rendering, I-120 11-08 00:00: `none` is its Nearest, the rest
-/// its Blend).
+/// (`gpuSamplingOf`: `none` is its Nearest, `low` its Bilinear, `medium`
+/// its Blend — 유저 2026-11-25 Q16).
 ui.FilterQuality filterQualityForDisplayScale(double scale) => scale <= 0.5
     ? ui.FilterQuality.medium
     : scale < 1

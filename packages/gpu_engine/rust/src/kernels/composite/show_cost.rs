@@ -92,7 +92,7 @@ fn what_a_screen_drawn_whole_costs() {
     // (2026-11-23, this device).
     for said in [false, true] {
         let shown = |name: &str, pages: &[wgpu::Buffer], sets: &[TileSet], steps: &[Step]| {
-            let plan = Plan { pages, sets, keys: &[], matrices: &[], chains: &[], steps, mask: None, stamps: None };
+            let plan = Plan { pages, sets, keys: &[], matrices: &[], chains: &[], steps, mask: None, stamps: None, variant: 0 };
             let [ms] = timed([&mut || {
                 composite.show(engine, &plan, &surface, whole, composite.widest()).expect("show");
             }]);

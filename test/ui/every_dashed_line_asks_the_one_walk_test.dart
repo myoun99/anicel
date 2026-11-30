@@ -42,7 +42,7 @@ void main() {
     SelectionAntsPainter ants(double turn) => SelectionAntsPainter(
       repaint: AlwaysStoppedAnimation<double>(turn),
       viewport: CanvasViewport(zoom: 1),
-      committedRegion: null,
+      committed: null,
       screenOffset: Offset.zero,
       marqueeShapes: [
         CanvasSelectionShape([

@@ -10,6 +10,7 @@ import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/models/composite_tree.dart';
+import 'package:anicel/src/native/engine_frame_tools.dart' show EngineFrameTools;
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame.dart';
@@ -423,7 +424,7 @@ void main() {
       'lays one of: one picture a key', (tester) async {
     final (:run, :store, live: _) = standing(anOverlay());
     await theCelsRead(tester, run);
-    final (:composite, :letters) = store.toolsOpen!;
+    final EngineFrameTools(:composite, :letters) = store.toolsOpen!;
     final key = run.pictures.keyOfStack(treeOf(), frame);
     final drawn = run.pictures.drawingNow(treeOf(), frame).frame;
     final screen = EngineStackScreen(composite, letters);

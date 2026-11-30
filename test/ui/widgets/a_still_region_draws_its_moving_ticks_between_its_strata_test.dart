@@ -104,6 +104,28 @@ class _Mark extends CustomPainter {
   bool shouldRepaint(_Mark oldDelegate) => oldDelegate.at != at;
 }
 
+/// Painted after the tick: a mark over the tick's box, one beside it and
+/// one under it.
+class _After extends CustomPainter {
+  const _After();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = _cover;
+    canvas
+      // See-through: drawn in two pieces' places it would show twice.
+      ..drawRect(
+        const Rect.fromLTWH(20, 0, 30, 20),
+        Paint()..color = _cover.withAlpha(0x80),
+      )
+      ..drawRect(const Rect.fromLTWH(210, 10, 20, 20), paint)
+      ..drawRect(const Rect.fromLTWH(180, 150, 30, 30), paint);
+  }
+
+  @override
+  bool shouldRepaint(_After oldDelegate) => false;
+}
+
 /// A region of still ground with a tick across its top — [wrap] put around
 /// the tick, [after] painted over everything once the tick is.
 Widget _regionWith(
@@ -966,6 +988,58 @@ void main() {
       inInclusiveRange(_onceBytes(tester) + 1, _onceBytes(tester, beside: 10)),
       reason: 'the column over the tick is a part of its own, beside the '
           'ground\'s',
+    );
+  });
+
+  testWidgets('🚨a picture painted after a live tick in the region\'s own '
+      'picture stays over the tick only in the tick\'s box, and the region '
+      'drawn from its pieces is the region as it paints (card a-hover-in-a-'
+      'capsule-or-a-dock-takes-the-regions-image-again, 11-25 — ↩️all of it '
+      'stayed over, a part the region\'s size)', (tester) async {
+    final at = ValueNotifier<double>(0);
+    addTearDown(at.dispose);
+    // Painted in the region's picture, so it reaches the region's whole
+    // box: a mark over the tick's box, which the tick moves under, and the
+    // others in the pieces around it.
+    Widget region(Key key) => _regionWith(
+      at,
+      key: key,
+      after: const Positioned.fill(child: CustomPaint(painter: _After())),
+    );
+    await _pump(tester, region(const ValueKey('image')));
+    await _moveUntilStill(tester, at);
+    expect(_region(tester).debugDrawnFromImage, isTrue, reason: '⛔premise');
+    expect(_region(tester).debugLiveTicks, hasLength(1), reason: '⛔premise');
+    final ratio = tester.view.devicePixelRatio;
+    // The region, and the tick's box under it.
+    final once =
+        ((_width * ratio).ceil() + 1) *
+        (((_height + 40) * ratio).ceil() + 2) *
+        4;
+    expect(
+      _region(tester).rasterBytes,
+      lessThanOrEqualTo(once),
+      reason: 'over the tick, the tick\'s box of the picture and no more',
+    );
+    at.value = 25;
+    await tester.pump();
+    final fromStrata = await captureBytes(tester);
+
+    StillRaster.debugCachePaysOverride = false;
+    await _pump(tester, region(const ValueKey('painted')));
+    await tester.pumpAndSettle();
+    final painted = await captureBytes(tester);
+    final result = compareRasters(
+      fromStrata,
+      painted,
+      width: (parityCaptureWidth * ratio).round(),
+      tolerance: parityRoundingTolerance,
+    );
+    expect(
+      result.over,
+      lessThanOrEqualTo(parityTieBudget),
+      reason: '${result.over} beyond the floor, worst ${result.worst}, in '
+          '${result.where}: ${result.samples}',
     );
   });
 

@@ -103,11 +103,13 @@ Future<BrushSurfaceMaterialization> materializeStampOnceTold({
   if (asked == null) {
     return _materialized(surface, const []);
   }
-  final landed = await EngineTileLedger.instance.landOnceTold(
-    asked.asks,
-    by: lays(asked.clip, selection?.maskOnEngine()).told,
-    unput: unput,
-  );
+  // A box at rest cutting ahead: no hand's landing.
+  final landed = await StampLandsAgain._(
+    lays,
+    asked.clip,
+    selection,
+    ofTheHand: false,
+  )._landOnceTold(asked.asks, unput: unput);
   return _materialized(
     surface,
     _placedOf(asked.coords, landed, surface.tileSize),
@@ -242,13 +244,72 @@ List<PlacedTile> _stampOnEngine(
   if (asked == null) {
     return const [];
   }
-  final landed = EngineTileLedger.instance.land(
-    asked.asks,
-    by: lays(asked.clip, within?.maskOnEngine()).waited,
+  final landed = StampLandsAgain._(
+    lays,
+    asked.clip,
+    within,
     ofTheHand: true,
-    compared: true,
-  );
+  )._land(asked.asks, kept: true);
   return _placedOf(asked.coords, landed, surface.tileSize);
+}
+
+/// A stamp's landing — [_lays]'s, over the [_clip] of it the pasteboard's
+/// wall leaves, under [_within]'s mask where there is one — and that very
+/// landing made again ([LandsAgain]) on the engine the app stands on once
+/// the one it was made on is gone: a paste's, a box's, a fill's, a
+/// selection's erase, a text's, a stroke's buffer.
+///
+/// 🗣️유저 2026-11-21 (cel-originals-are-held-twice-in-ram-and-on-the-gpu-Q4):
+/// 「Q2 대로 끝까지 — 기록이 있는 타일은 RAM 사본을 안 만든다」 · 「최대한
+/// 사본안만드는게 중요」. What it holds is what the landing was made of and
+/// nothing of an engine's: [_lays] asks the engine the app has at each call
+/// for the stamp's picture — made there as the last one made it
+/// (`EngineStampPictures` — a lift's, a carry's, a mesh's), or its mask's
+/// coverage (`EngineSelectionMasks.keptFor` — a fill's), or handed up from
+/// its bytes —, and the selection's mask is made there as this one's was.
+/// ⚖️What it keeps alive beside: a stamp whose bytes are here (a paste's, a
+/// text's, a stroke's buffer) as long as the tiles it stands for — the
+/// bytes of its landing's box, where their copies were those of every tile
+/// it changed, each whole. ↩️Till 2026-11-26 a rest copied each.
+final class StampLandsAgain implements LandsAgain {
+  StampLandsAgain._(
+    this._lays,
+    this._clip,
+    this._within, {
+    required bool ofTheHand,
+  }) : _ofTheHand = ofTheHand;
+
+  final _Lays Function(DirtyRegion clip, GpuMask? mask) _lays;
+  final DirtyRegion _clip;
+  final SelectionClip? _within;
+
+  /// Whether a hand at work landed it ([EngineTileLedger.land]).
+  final bool _ofTheHand;
+
+  /// The landing of [asks], each over the tile it names, waited for — this
+  /// kept with each tile it makes where [kept].
+  List<LandedTile> _land(List<TileAsk> asks, {required bool kept}) =>
+      EngineTileLedger.instance.land(
+        asks,
+        by: _lays(_clip, _within?.maskOnEngine()).waited,
+        ofTheHand: _ofTheHand,
+        compared: true,
+        again: kept ? this : null,
+      );
+
+  /// [_land] with no wait for the GPU ([EngineTileLedger.landOnceTold]).
+  Future<List<LandedTile>> _landOnceTold(
+    List<TileAsk> asks, {
+    required void Function() unput,
+  }) => EngineTileLedger.instance.landOnceTold(
+    asks,
+    by: _lays(_clip, _within?.maskOnEngine()).told,
+    unput: unput,
+    again: this,
+  );
+
+  @override
+  List<LandedTile> again(List<TileAsk> asks) => _land(asks, kept: false);
 }
 
 /// What a stamp over [landing] asks of [surface]: the `clip` of it the
@@ -439,23 +500,23 @@ Map<TileCoord, BitmapTile?> stampLaidOver(
     return {...unders};
   }
   final coords = unders.keys.toList();
-  final landed = EngineTileLedger.instance.land(
-    [
-      for (final coord in coords)
-        (column: coord.x, row: coord.y, under: unders[coord]),
-    ],
-    by: _picture(
+  final landed = StampLandsAgain._(
+    (clip, mask) => _picture(
       EngineStampPictures.of(stamp),
       landing,
       clip,
       opacity: 65535,
       mode: engineBlendModeOf(BrushBlendMode.color, erase: false),
-      mask: null,
-    ).waited,
+      mask: mask,
+    ),
+    clip,
+    null,
     // A cel's texts laid: a picture made as its frame is, no hand's.
     ofTheHand: false,
-    compared: true,
-  );
+  )._land([
+    for (final coord in coords)
+      (column: coord.x, row: coord.y, under: unders[coord]),
+  ], kept: true);
   return {
     for (final (at, coord) in coords.indexed)
       coord: landed[at].change == GpuChange.same

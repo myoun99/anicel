@@ -100,7 +100,24 @@ void main() {
     expect(
       check,
       contains("natives=('0006 acquireLatestHardwareBuffer' "
-          "'0007 hardwareBufferReadSignal')"),
+          "'0007 hardwareBufferReadSignal'\n"
+          "  '0008 anicel 0008' '0009 anicel 0009')"),
+    );
+    // 0008 and 0009 name nothing to the embedding: their words are the ones
+    // their natives say once (read_fences_gles.cc · rasterizer.cc).
+    expect(
+      File(
+        'tool/flutter_engine/3.47.4/0008-android-a-gl-texture-tells-'
+        'its-producer-when-the-gpu-has-read-it.patch',
+      ).readAsStringSync(),
+      contains('"anicel 0008: GL reads are told by fences"'),
+    );
+    expect(
+      File(
+        'tool/flutter_engine/3.47.4/0009-android-a-gles-snapshot-with-no-'
+        'surface-waits-for-one-to-draw-it.patch',
+      ).readAsStringSync(),
+      contains('"anicel 0009: a snapshot waits for a surface to draw it"'),
     );
     expect(check, contains(r'grep -qa "${native#* }" "$lib"'));
   });

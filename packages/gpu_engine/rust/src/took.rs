@@ -41,6 +41,17 @@ use std::time::{Duration, Instant};
 pub(crate) enum Whose {
     /// The engine's thread's, in a body: all of it.
     Cpu,
+    /// A caller's, asking a call of the engine's thread and waiting for
+    /// its answer: from handing it over to the answer, the call's turn
+    /// behind the bodies before it and its body both
+    /// (`EngineThread::run_lent`).
+    ///
+    /// 🗣️관제 2026-11-25 13:17 (card
+    /// the-ui-isolate-still-waits-for-the-gpu-in-places-Q2): what a call
+    /// waits for its answer, at the most, where it is asked — whether a
+    /// limit on that wait would cut one that was to come, which is what
+    /// each answer to Q2 costs.
+    Ask,
     /// The GPU's, of one submit, by its own clock: from its first command
     /// to its last ([`crate::clock`]).
     Gpu,
@@ -50,6 +61,7 @@ impl Whose {
     fn name(self) -> &'static str {
         match self {
             Self::Cpu => "cpu",
+            Self::Ask => "ask",
             Self::Gpu => "gpu",
         }
     }
@@ -119,6 +131,14 @@ impl Took {
         }
     }
 
+    /// The call asked `by` there [`Self::begun`] its wait on this thread,
+    /// answered: what its caller waited is its own ([`Whose::Ask`]).
+    pub(crate) fn answered(&self, asked: Option<Instant>, by: &'static Location<'static>) {
+        if let Some(asked) = asked {
+            self.add(Whose::Ask, by, micros(asked.elapsed()), 0);
+        }
+    }
+
     /// The GPU's clock said it took `long` over the submit made `by` there,
     /// of `groups` workgroups in all ([`crate::clock`]) — read after it,
     /// and waited for by no thread. Told nothing while the engine is not
@@ -131,8 +151,9 @@ impl Took {
     }
 
     /// What each place took since this was last asked, a line each, the
-    /// bodies' before the submits', by file and line:
-    /// `cpu|gpu <file>:<line> times=<n> micros=<n> longest=<n> groups=<n>`
+    /// bodies' before the asks' and those before the submits', by file and
+    /// line:
+    /// `cpu|ask|gpu <file>:<line> times=<n> micros=<n> longest=<n> groups=<n>`
     /// — taken, so the next asked says what was taken after.
     pub(crate) fn told(&self) -> String {
         let places = std::mem::take(&mut *self.places());
@@ -197,6 +218,19 @@ mod tests {
         took.times(false);
         took.times(true);
         assert_eq!(took.told(), "", "what it took before the switch went is forgotten");
+    }
+
+    #[test]
+    fn a_calls_wait_is_told_as_an_ask_between_the_bodies_and_the_submits() {
+        let took = timed();
+        let here = Location::caller();
+        took.stamped(here, Duration::from_micros(1), 0);
+        took.answered(took.begun(), here);
+        took.ended(took.begun(), here);
+        let told = took.told();
+        let kinds: Vec<_> = told.lines().map(|line| &line[..3]).collect();
+        assert_eq!(kinds, ["cpu", "ask", "gpu"], "{told}");
+        assert_eq!(Took::default().begun(), None, "untimed, no ask is begun");
     }
 
     #[test]
@@ -269,6 +303,23 @@ mod tests {
         engine.queue.submit([]);
         crate::testing::done_here(&engine).expect("the GPU done");
         assert_eq!(told_by(&engine), "", "an untimed submit is told of no one");
+    }
+
+    #[test]
+    fn a_call_lent_to_a_timed_engines_thread_is_told_as_an_ask_where_it_was_called() {
+        let turn = crate::testing::a_device_of_its_own();
+        let engine = timed_engine(&turn);
+        let waits = std::time::Duration::from_millis(20);
+        let line = line!() + 1;
+        engine.on_thread(|| std::thread::sleep(waits));
+        let told = told_by(&engine);
+        let place = format!("ask {}:{line} ", file!());
+        assert_eq!(figure(&told, &place, "times"), 1, "{told}");
+        assert!(figure(&told, &place, "longest") >= 20_000, "it waited its body out: {told}");
+        // SAFETY: a live engine.
+        unsafe { crate::device::gpu_engine_timed(&raw const engine, false) };
+        engine.on_thread(|| ());
+        assert!(!told_by(&engine).contains("ask "), "an untimed call is told of no one");
     }
 
     /// What `told` says the GPU took at `place`, by `name` — and where the

@@ -19,7 +19,8 @@ import '../../helpers/opened_session.dart';
 /// — and the range cut into stamp pieces, a first tap and its repeats, for
 /// each read source, inside the canvas and let out past it. Prints FILLON
 /// lines; run with `--dart-define=BRUSH_LAB_PROFILE=true` for the picture
-/// and the flood apart (`fill.picture` · `fill.flood`).
+/// apart (`fill.picture`). ↩️The flood had a probe of its own
+/// (`fill.flood`) till it was told (2026-11-25).
 ///
 /// 🗣️유저 2026-10-27: 「성능같은거 측정할때 … S5_BA파일의 컷352로 측정해줘 …
 /// 측정할땐 비지블 다 on해서 최대한 무겁게해서」 — every row of the cut is
@@ -88,7 +89,7 @@ void main() {
           for (final at in points) {
             for (final tap in ['first', 'again', 'again', 'again']) {
               final press = Stopwatch()..start();
-              final range = fillPressedOn(session, at, options: options);
+              final range = await fillPressedOn(session, at, options: options);
               press.stop();
               final pieces = Stopwatch()..start();
               final dabs = range?.dabsIn(0xFF3366CC) ?? const [];

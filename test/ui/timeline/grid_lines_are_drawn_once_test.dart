@@ -15,6 +15,7 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/timeline/timeline_beat_lines.dart';
 import 'package:anicel/src/ui/home_page.dart';
 
+import '../../helpers/grid_shapes_drawn.dart';
 import 'timeline_cell_probe.dart';
 
 /// F-3, F-7 and I-44 — **one boundary, one line, one colour.**
@@ -133,26 +134,35 @@ void main() {
     // 2026-09-24) — and not one reaches the row's last pixel, which is the
     // sheet's seam.
     final row = timelineRowCellsPainterFor(tester, drawingId.value);
+    // The row hands its boxes to the grid's raster, its tile's ops (card
+    // a-fast-vertical-timeline-scroll-paints-row-pictures-a-notch-behind-
+    // their-labels, Q3) — and a box it laid on the canvas itself would be
+    // one of its own all the same, so both roads are read.
+    final rowDrawn = listenToGridShapes();
     final rowSpy = _FillSpy();
     row.paint(rowSpy, const Size(600, 28));
+    final rowFills = [
+      ...rowSpy.fills,
+      for (final fill in rowDrawn.fills) (rect: fill.rect, color: fill.color),
+    ];
     final window = row.visibleFrameWindow();
     final substrate = row.substrateIn(
       window.startIndex,
       window.endIndexExclusive,
     );
-    expect(rowSpy.fills, isNotEmpty, reason: 'fixture premise: a block');
+    expect(rowFills, isNotEmpty, reason: 'fixture premise: a block');
     // The row paints span by span, so its paper arrives cut at the span
     // edges; its LINES — the boxes thinner than a cell — are exactly the
     // substrate's.
     expect(
       {
-        for (final fill in rowSpy.fills)
+        for (final fill in rowFills)
           if (fill.rect.width < row.frameCellExtent) fill.rect,
       },
       {for (final line in substrate.lines) line.rect},
       reason: 'a line of the row\'s own would be a box of its own',
     );
-    for (final fill in rowSpy.fills) {
+    for (final fill in rowFills) {
       expect(
         fill.rect.bottom,
         lessThanOrEqualTo(timelineRowPaperExtent(row.crossAxisExtent)),

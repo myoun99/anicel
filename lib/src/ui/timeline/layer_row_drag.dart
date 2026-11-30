@@ -238,6 +238,29 @@ final class LaneRowSubject extends LayerRowDragSubject {
   int get hashCode => Object.hash(LaneRowSubject, layerId, laneId);
 }
 
+/// A row of the import window's file list, as a SELECTION anchor — swept
+/// as a rail row is and never re-ordered, so, as a [LaneRowSubject], it
+/// raises no caret anywhere.
+///
+/// 🗣️H91 (유저 2026-11-26): 「고르기는 레이어 패널의 선택 로직을 그대로」 —
+/// the drag that sweeps its rows is the rail's own
+/// ([LayerRowDragTarget.selectOnly]).
+final class FileRowSubject extends LayerRowDragSubject {
+  const FileRowSubject(this.path);
+
+  final String path;
+
+  @override
+  bool sharesLaneWith(LayerRowDragSubject other) => false;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) || other is FileRowSubject && other.path == path;
+
+  @override
+  int get hashCode => Object.hash(FileRowSubject, path);
+}
+
 /// T5: what a row drag's subject is CALLED in the selection's own words.
 ///
 /// The two vocabularies existed side by side — the drag names a subject, the
@@ -273,6 +296,8 @@ TimelineRowAddress timelineRowAddressOfDragSubject(
   ),
   // A file is not a row: no surface asks a selection about one.
   MediaPlacementSubject() => throw StateError('a pool file is not a row'),
+  // The import window names its rows by their paths, not by addresses.
+  FileRowSubject() => throw StateError('an import row is no rail row'),
 };
 
 /// A row drag in flight, as the rails draw it.
@@ -333,6 +358,49 @@ class TimelineRowDragHooks {
     this.acceptsPlacement,
     this.rowsActedOnBy,
   });
+
+  /// The hooks of a surface whose rows only SELECT — each a
+  /// [LayerRowDragTarget.selectOnly] — so no move begins there: nothing in
+  /// flight to show and nothing to commit, and a move hook asked anyway
+  /// fails loud ([_noMove]). 🗣️H91: the import window's file rows
+  /// (「고르기는 레이어 패널의 선택 로직을 그대로」).
+  TimelineRowDragHooks.selectOnly({
+    required this.isInRowSelection,
+    required this.onSelectBegin,
+    required this.onSelectEnd,
+  }) : drag = _noRowDrag,
+       onBegin = _moveNothing,
+       onUpdate = _caretNowhere,
+       onRowTarget = _onNoRow,
+       onTrackUpdate = null,
+       onEffectUpdate = _chainNowhere,
+       onEnd = _endNothing,
+       onCancel = _endNothing,
+       onPlacementHover = null,
+       onPlacementLeave = null,
+       acceptsPlacement = null,
+       rowsActedOnBy = null;
+
+  static final ValueListenable<LayerRowDragState?> _noRowDrag =
+      ValueNotifier<LayerRowDragState?>(null);
+
+  /// A move asked of a surface whose rows cannot begin one — every row a
+  /// [LayerRowDragTarget.selectOnly], whose shape takes no destination. It
+  /// says what was asked rather than dropping it without a word.
+  static Never _noMove(String asked) =>
+      throw StateError('a select-only surface moves no row: $asked');
+  static void _moveNothing(LayerRowDragSubject subject) =>
+      _noMove('begin $subject');
+  static void _caretNowhere(
+    List<Layer> displayLayers,
+    int slot, {
+    RowPointer? pointer,
+  }) => _noMove('a caret at $slot, the pointer $pointer');
+  static void _onNoRow(List<Layer> displayLayers, int slot, LayerId id) =>
+      _noMove('a drop on $id');
+  static void _chainNowhere(LayerId id, List<EffectId> effects, int slot) =>
+      _noMove('a chain slot $slot');
+  static void _endNothing() => _noMove('an end');
 
   final ValueListenable<LayerRowDragState?> drag;
 
@@ -445,6 +513,8 @@ String _keyOf(LayerRowDragSubject subject) => switch (subject) {
   LaneRowSubject(:final layerId, :final laneId) => '${layerId.value}:$laneId',
   // A file is never a row's subject — here for the same reason.
   MediaPlacementSubject() => 'placement',
+  // Select-only, as a lane is.
+  FileRowSubject(:final path) => path,
 };
 
 /// The caret's thickness and colour, shared by every rail that draws one.

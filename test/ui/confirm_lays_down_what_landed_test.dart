@@ -100,7 +100,7 @@ void main() {
               viewport: atRenderOne,
               activeStrokeOverlayModel: overlay,
               // A square sixty-four wide around wherever it is flooded from.
-              fillRangeAt: (point, _) {
+              fillRangeAt: (point, _) async {
                 const side = 64;
                 return FillRange.over(
                   FloodFillRegion(

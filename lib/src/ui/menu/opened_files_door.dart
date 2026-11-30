@@ -27,15 +27,28 @@ typedef SortedOpen = ({
   List<FolderGrant> settings,
   List<FolderGrant> fxPlugins,
   List<String> refused,
+  List<FolderGrant> folders,
+  List<String> unlisted,
 });
 
 /// [handed] sorted by the one judgement: a project opens in a tab, a
-/// picture · movie · sound · PDF, a FOLDER (a cut folder) and a settings
-/// file come in through the import window, a brush goes to the brush
-/// library, a font
-/// to this device's fonts, a program's shortcut files into a preset, a
-/// palette into the palettes and an fx plugin into this device's plugins —
-/// and what nothing opens is named.
+/// picture · movie · sound · PDF and a settings file come in through the
+/// import window, a brush goes to the brush library, a font to this
+/// device's fonts, a program's shortcut files into a preset, a palette into
+/// the palettes and an fx plugin into this device's plugins — and what
+/// nothing opens is named.
+///
+/// A FOLDER is the files directly inside it, each sorted as it would be
+/// were they picked together ([filesDirectlyIn]); its grant is kept in
+/// `folders` for the token the run reads them under, and one that cannot be
+/// listed is named in `unlisted`.
+///
+/// 🗣️H93 (유저 2026-11-26): 「폴더열기로 할 시 지금 컷 규칙 뭔가 지정해서
+/// 열텐데, 그거말고 그냥 여러파일선택 임포트를 폴더전체로 확장시킨느낌으로
+/// 작동해서 규칙 따로 안두고 파일열기 로직 그대로 사용하도록. 진짜 단순하게
+/// 폴더 모든내용 선택해서 임포트한단게 끝」 · Q1: 「그 폴더 바로 안의
+/// 파일만」. ↩️A folder came in as a cut FOLDER: parsed by the delivery
+/// rules into the layers of one cut, through a door of its own.
 SortedOpen sortOpened(List<FolderGrant> handed) {
   final projects = <ProjectPick>[];
   final media = <FolderGrant>[];
@@ -46,13 +59,10 @@ SortedOpen sortOpened(List<FolderGrant> handed) {
   final settings = <FolderGrant>[];
   final fxPlugins = <FolderGrant>[];
   final refused = <String>[];
-  for (final grant in handed) {
+  final (:picked, :folders, :unlisted) = _openFolders(handed);
+  for (final grant in picked) {
     final named = grant.document?.uri ?? grant.path;
     if (named == null) {
-      continue;
-    }
-    if (grant.kind == GrantKind.folder) {
-      media.add(grant);
       continue;
     }
     switch (openedAs(named)) {
@@ -88,8 +98,69 @@ SortedOpen sortOpened(List<FolderGrant> handed) {
     settings: settings,
     fxPlugins: fxPlugins,
     refused: refused,
+    folders: folders,
+    unlisted: unlisted,
   );
 }
+
+/// [handed] with each folder in it opened: its files in its place
+/// ([filesDirectlyIn]), its grant among the [folders] — or its path among
+/// the [unlisted], where it cannot be listed.
+({
+  List<FolderGrant> picked,
+  List<FolderGrant> folders,
+  List<String> unlisted,
+})
+_openFolders(List<FolderGrant> handed) {
+  final picked = <FolderGrant>[];
+  final folders = <FolderGrant>[];
+  final unlisted = <String>[];
+  for (final grant in handed) {
+    final folder = grant.kind == GrantKind.folder ? grant.path : null;
+    final files = folder == null ? [grant] : filesDirectlyIn(folder);
+    if (files == null) {
+      unlisted.add(folder!);
+    } else {
+      if (folder != null) {
+        folders.add(grant);
+      }
+      picked.addAll(files);
+    }
+  }
+  return (picked: picked, folders: folders, unlisted: unlisted);
+}
+
+/// The files directly inside [folder] — a folder inside it brings nothing
+/// (H93-Q1) — as a drop hands each ([handedPath]), by name; null where it
+/// cannot be listed.
+List<FolderGrant>? filesDirectlyIn(String folder) {
+  final List<String> files;
+  try {
+    files = [
+      for (final entry in Directory(folder).listSync())
+        if (entry is File) entry.path,
+    ];
+  } on FileSystemException {
+    return null;
+  }
+  files.sort((a, b) {
+    final byName = a.toLowerCase().compareTo(b.toLowerCase());
+    return byName != 0 ? byName : a.compareTo(b);
+  });
+  return [for (final file in files) handedPath(file)];
+}
+
+/// What of [sorted] comes in through the import window: the media — and a
+/// settings file too, its settings rows of it (🗣️I-142-Q6: 「임포트 창에
+/// 설정 파일의 행으로」 — 「최대한 통일하고싶은게 이유」) — with the grant of
+/// each folder they came from, for its token alone; nothing where none of
+/// it does.
+List<FolderGrant> intoTheImportWindow(SortedOpen sorted) => [
+  ...sorted.media,
+  ...sorted.settings,
+  if (sorted.media.isNotEmpty || sorted.settings.isNotEmpty)
+    ...sorted.folders,
+];
 
 /// 「파일 열기」's pick: every kind some door takes, several at once — a
 /// file nothing takes is named by the pick itself, and a document with no
@@ -186,9 +257,12 @@ final class OpenedFilesDoor {
         return;
       }
     }
-    final said = _intoTheLibraries(sorted)
-        ? await bringBehindTheWaitWindow(context, () => _bringAll(sorted))
-        : const <String>[];
+    final said = [
+      for (final folder in sorted.unlisted)
+        AppText.strings.imUnreadable(ProviderDocuments.nameOf(folder)),
+      if (_intoTheLibraries(sorted))
+        ...await bringBehindTheWaitWindow(context, () => _bringAll(sorted)),
+    ];
     if (!context.mounted) {
       return;
     }
@@ -203,10 +277,7 @@ final class OpenedFilesDoor {
         return;
       }
     }
-    // A settings file comes in through the import window too, its settings
-    // rows of it (🗣️I-142-Q6: 「임포트 창에 설정 파일의 행으로」 —
-    // 「최대한 통일하고싶은게 이유」).
-    final intoTheWindow = [...sorted.media, ...sorted.settings];
+    final intoTheWindow = intoTheImportWindow(sorted);
     if (intoTheWindow.isNotEmpty) {
       await importWindow(intoTheWindow, toPool: toPool);
       if (!context.mounted) {

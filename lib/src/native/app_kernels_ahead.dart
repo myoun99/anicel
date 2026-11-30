@@ -12,12 +12,13 @@ import 'engine_strokes.dart';
 import 'engine_tile_ledger.dart';
 
 /// Every set of kernels the app compiles ahead of its first use, off this
-/// isolate: what a hand needs all at once, the engine compiling on as many
-/// threads as the device has cores (`CompilerTurn`, rust/src/device.rs),
-/// then the rest one after another, so that a set asked for by what needs
-/// it now — a frame with an effect chain — finds the most of the engine's
-/// threads free; a grid's, which no row waits for, comes behind what a
-/// hand needs ([appGpuGridKernels]).
+/// isolate, the app held behind its wait window till all are through
+/// ([appEngineGetsReady]; 🗣️유저 2026-11-25 Q17): what a hand needs all at
+/// once, the engine compiling on as many threads as the device has cores
+/// (`CompilerTurn`, rust/src/device.rs), then the rest one after another,
+/// so that a set asked for by what needs it now — a frame with an effect
+/// chain — finds the most of the engine's threads free; a grid's, which no
+/// row waits for, comes behind what a hand needs ([appGpuGridKernels]).
 ///
 /// ↩️All one after another till 2026-11-13, the engine compiling one at a
 /// time. 🗣️유저 2026-11-13
@@ -68,10 +69,9 @@ import 'engine_tile_ledger.dart';
 /// scan behind them; a blur stroke before the list was through stopped the
 /// app 7.0–10.1 s (`EngineStrokes.warmBlurStrips`).
 Future<void> compileAppKernelsAhead() async {
-  final EngineFrameTools tools;
   try {
     final engine = await openAppGpuEngine();
-    tools = await engine.whileCompilesApartWait(() async {
+    final tools = await engine.whileCompilesApartWait(() async {
       final opened = appEngineFrameTools;
       await Future.wait<void>([
         // The ledger's scan is its own; the engine keeps the kernel it is
@@ -88,26 +88,26 @@ Future<void> compileAppKernelsAhead() async {
       ]);
       return opened;
     });
+    await appGpuGridKernels.warm();
+    await tools.composite.compileChains();
+    await EngineStrokes.warmBlurStrips();
+    await appGpuExportKernels.warm();
+    await appGpuFoldKernels.warm();
+    // A rest that came before these folded nothing, and none comes again
+    // while a project is only looked at
+    // (`EngineTileLedger.theFoldKernelsCame`).
+    EngineTileLedger.opened?.theFoldKernelsCame();
   } finally {
-    // What a hand needs is compiled — or will not be, which whoever asked
-    // for this list hears: the app is let go either way. Held on, it could
-    // not be saved from.
+    // The list is compiled — or will not be, which whoever asked for it
+    // hears: the app is let go either way. Held on, it could not be saved
+    // from.
     _getsReady.value = false;
   }
-  await appGpuGridKernels.warm();
-  await tools.composite.compileChains();
-  await EngineStrokes.warmBlurStrips();
-  await appGpuExportKernels.warm();
-  await appGpuFoldKernels.warm();
-  // A rest that came before these folded nothing, and none comes again
-  // while a project is only looked at
-  // (`EngineTileLedger.theFoldKernelsCame`).
-  EngineTileLedger.opened?.theFoldKernelsCame();
 }
 
-/// Whether the app still gets ready what a hand needs of its engine: from
-/// a launch's word that it does ([holdTheAppForItsEngine]) till the kernels
-/// a hand needs are compiled, or will not be.
+/// Whether the app still gets ready what it needs of its engine: from a
+/// launch's word that it does ([holdTheAppForItsEngine]) till all
+/// [compileAppKernelsAhead] compiles is compiled, or will not be.
 ///
 /// 🗣️gpu-canonical-store-Q15 (유저 2026-11-11): 「준비가 끝난 뒤에 그림을
 /// 띄운다 — 그때까지 고리」 · 「애초에 타임라인같은거도 포함해서 고리띄우고
@@ -121,10 +121,22 @@ Future<void> compileAppKernelsAhead() async {
 /// handed file's door among them ([onceTheAppIsLetGo],
 /// 🗣️gpu-canonical-store-Q17 · Q18).
 ///
-/// 🗣️관제 2026-11-11 08:25: 「「준비가 끝난」 = 손이 쓰는 커널 전부, 블러
-/// 묶음 넷까지(그래야 고리가 걷힌 뒤 어느 도구도 안 멈춘다) … 띠 여섯은
-/// 가벼운 길이 같은 그림을 그리니 기다리지 않는다」 — what
-/// [compileAppKernelsAhead] compiles under its hold, and no more.
+/// 🗣️유저 2026-11-25 (card the-galaxy-tab-canvas-went-slow-on-build-1095
+/// Q17, 「전부 끝낸 뒤 연다」): ready is ALL [compileAppKernelsAhead]
+/// compiles — what a hand needs, then the grids', the effect chains', the
+/// blur brush's strips, the export's and the fold's —, so no compile of
+/// that list shares the cores with the app once it is let go. A plan's own
+/// composite passes are no part of it: what they are is known once the
+/// picture is. ⚠️The wait window stands longer at a first launch, and at
+/// the first after an update that changes the kernels — the Galaxy Tab's
+/// how long is not measured yet; 🔬on the Surface Pro 11 the strips alone
+/// were 7 s and more (11-11) —; a launch after it reads them from the disk
+/// (`appShaderFolder`).
+///
+/// ↩️Till then (🗣️관제 2026-11-11 08:25: 「「준비가 끝난」 = 손이 쓰는 커널
+/// 전부, 블러 묶음 넷까지(그래야 고리가 걷힌 뒤 어느 도구도 안 멈춘다) … 띠
+/// 여섯은 가벼운 길이 같은 그림을 그리니 기다리지 않는다」) the app was let go
+/// once what a hand needs was compiled, the rest compiling behind it.
 /// 🔬Surface Pro 11, 11-11 07:17: ready 1.20–1.79 s after the canvas could
 /// first show (7.1–7.6 s into a launch).
 ///

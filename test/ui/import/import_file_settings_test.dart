@@ -288,7 +288,7 @@ void main() {
     });
 
     // I-76: a run's layer stands for many files, and a layer's reference
-    // names one — so the run is baked, as the cut folder it comes from is.
+    // names one — so the run is baked.
     // F-282 (시안 ④): what comes in is the span its IN/OUT keep, one picture
     // when they stand on the same one.
     test('a run whose span keeps two pictures or more is baked; one picture '
@@ -475,7 +475,7 @@ void main() {
       expect(lands(MediaAssetKind.image, settings: defaults), isFalse);
     });
 
-    test('a cut folder\'s row is asked the places in THIS project', () {
+    test('the places in THIS project are a layer and a new cut', () {
       expect(ImportDestination.inThisProject, [
         ImportDestination.activeCutLayer,
         ImportDestination.newCut,

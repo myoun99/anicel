@@ -45,6 +45,38 @@ patch=$(tr -d '[:space:]' < "$here/android_patch")
 stamp=$(tr -d '[:space:]' < "$sdk/bin/cache/engine.stamp")
 version="1.0.0-$stamp-anicel.$patch"
 
+# 🗣️관제 2026-11-24 15:0x (card every-platform-knows-the-screen-was-read):
+# the rename is tried again for a while before the lay dies. On the 0008
+# bake (2026-11-24) it was refused, Permission denied, on arm64's and arm's
+# library just copied into the Dropbox folder, and went through when the
+# lay was run again — a run nobody should have to remember. One the tries
+# do not get through dies naming who holds the folder, as far as this side
+# of the mount can see.
+tries=${LAY_TRIES:-10}
+pause=${LAY_PAUSE:-3}
+rename_in() { # <beside> <place>
+  local try why
+  why=$(mktemp)
+  for ((try = 1; try <= tries; try++)); do
+    mv "$1" "$2" 2> "$why" && { rm -f "$why"; return 0; }
+    [ "$try" -lt "$tries" ] && sleep "$pause"
+  done
+  echo "lay_android: $1 could not be renamed to $2 in $tries tries:" \
+    "$(cat "$why")" >&2
+  rm -f "$why"
+  local holders
+  holders=$(lsof +D "$1" 2> /dev/null | tail -n +2 || true)
+  if [ -n "$holders" ]; then
+    echo "lay_android: it is held by:" >&2
+    echo "$holders" >&2
+  else
+    echo "lay_android: no process on this side holds it — on a Windows" \
+      "drive the holder is a Windows process (Resource Monitor's" \
+      "Associated Handles names it); the folder is left as it is" >&2
+  fi
+  exit 1
+}
+
 poms=()
 for pom in "$out"/flutter_embedding_*.pom "$out"/armeabi_v7a_*.pom \
   "$out"/arm64_v8a_*.pom "$out"/x86_64_*.pom; do
@@ -79,6 +111,6 @@ for pom in "${poms[@]}"; do
     > "$beside/$name-$version.pom"
   cp "$jar" "$beside/$name-$version.jar"
   rm -rf "$place"
-  mv "$beside" "$place"
+  rename_in "$beside" "$place"
   echo "laid io.flutter:$name:$version"
 done

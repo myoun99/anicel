@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/ui/import/import_file_table.dart';
+import 'package:anicel/src/ui/session/row_span_selection.dart';
 import 'package:anicel/src/ui/media/media_pool_panel.dart';
 
 /// A body with a FLOOR — laid out at no less than its minimum, scrolled
@@ -72,11 +73,14 @@ void main() {
           resolution: '1920×1080',
         ),
     ];
+    final picked = RowSpanSelection<String>(ValueNotifier(const []));
+    addTearDown(picked.rows.dispose);
     final table = ImportFileTable(
       rows: rows,
       columns: const [],
-      selected: const {},
-      onRowTap: (_) {},
+      picked: picked,
+      standing: null,
+      onStand: (_) {},
     );
     final list = find
         .ancestor(

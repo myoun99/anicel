@@ -27,10 +27,13 @@ import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/timeline/axis_turn.dart';
 import 'package:anicel/src/ui/timeline/timeline_exposure_comma_drag_handle.dart'
-    show blockEdgeGripRightAngle;
+    show blockEdgeGripRightAngle, writeBlockEdgeGrip;
+import 'package:anicel/src/ui/timeline/timeline_frame_window.dart'
+    show timelineFrameWindowSpanFor;
 import 'package:anicel/src/ui/timeline/timeline_cell_exposure_state.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_screen.dart'
     show TimelineGridScreenTile;
+import 'package:anicel/src/ui/timeline/timeline_grid_tile_ops.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_tile_picture.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_tile_store.dart';
 import 'package:anicel/src/ui/timeline/timeline_orientation.dart';
@@ -41,6 +44,7 @@ import 'package:anicel/src/ui/timeline/timeline_tile_raster_source.dart'
 
 import '../../helpers/a_shown_surface.dart';
 import '../../helpers/draw_on_current_frame.dart';
+import '../../helpers/grid_shapes_drawn.dart';
 import '../../helpers/named_finders.dart';
 import '../../helpers/poll_until.dart';
 import '../../helpers/tiles_laid.dart';
@@ -301,35 +305,25 @@ void main() {
         // Outside a screen the row draws its cells itself, and its grips
         // with them, as its tile bakes them.
         final inks = {for (final grip in grips) grip.color.toARGB32()};
-        final itself = TestRecordingCanvas();
-        painter.paint(itself, size);
+        final itself = listenToGridShapes();
+        painter.paint(TestRecordingCanvas(), size);
         expect(
-          {
-            for (final call in itself.invocations)
-              if (call.invocation.memberName == #drawPath)
-                (call.invocation.positionalArguments[1] as Paint).color
-                    .toARGB32(),
-          },
+          {for (final grip in itself.grips) grip.color.toARGB32()},
           containsAll(inks),
           reason: 'drawing its cells itself, the row draws its grips',
         );
 
         // The chrome takes their pointer and draws none of them.
         final chrome = timelineRowChromePainter(tester, 'r1', prefix: prefix)!;
-        final canvas = TestRecordingCanvas();
+        final chromeDrawn = listenToGridShapes();
         chrome.paint(
-          canvas,
+          TestRecordingCanvas(),
           tester.getSize(timelineRowChromeFinder('r1', prefix: prefix)),
         );
         expect(
           [
-            for (final call in canvas.invocations)
-              if (call.invocation.memberName == #drawPath &&
-                  inks.contains(
-                    (call.invocation.positionalArguments[1] as Paint).color
-                        .toARGB32(),
-                  ))
-                call,
+            for (final grip in chromeDrawn.grips)
+              if (inks.contains(grip.color.toARGB32())) grip,
           ],
           isEmpty,
           reason: 'the chrome draws no grip over its paper',
@@ -338,70 +332,81 @@ void main() {
     }
   }
 
+  // Two blocks of six on a row of twelve, each with both its grips, at a
+  // zoom and a ratio that put no cell edge on a device pixel.
+  final windowLayer = Layer(
+    id: const LayerId('w'),
+    name: 'w',
+    frames: const [],
+    timeline: {
+      0: const TimelineExposure.drawing(FrameId('w1'), length: 6),
+      6: const TimelineExposure.drawing(FrameId('w2'), length: 6),
+    },
+  );
+  TimelineRowPaperGrips windowGrips() => TimelineRowPaperGrips(
+    resolver: TimelineRowChromeResolver(
+      gripBlocks: const [
+        (
+          ordinal: 0,
+          startIndex: 0,
+          endIndexExclusive: 6,
+          startGrip: true,
+          endGrip: true,
+        ),
+        (
+          ordinal: 1,
+          startIndex: 6,
+          endIndexExclusive: 12,
+          startGrip: true,
+          endGrip: true,
+        ),
+      ],
+      gripIdScope: 'w',
+      layer: null,
+      baseLayer: null,
+      crossAxisExtent: 27,
+      axis: Axis.horizontal,
+      includeRunEdges: false,
+    ),
+    state: ValueNotifier((hovered: null, dragging: null)),
+    gripGround: const Color(0xFFF2BDB7),
+  );
+  // One answer for every paint: a host hands the same one each time.
+  TimelineCellExposureState windowStates(Layer _, int frame) =>
+      frame % 6 == 0
+      ? TimelineCellExposureState.drawingStart
+      : TimelineCellExposureState.held;
+  TimelineRowCellsPainter windowRow(
+    TimelineRowPaperGrips grips, {
+    double window = 0,
+    int startIndex = 0,
+  }) => TimelineRowCellsPainter(
+    axis: Axis.horizontal,
+    layer: windowLayer,
+    geometry: testFrameGeometry(
+      frameCellExtent: 19.3,
+      frameStartIndex: startIndex,
+      frameEndIndexExclusive: 12,
+      leadingFrameSpacerWidth: window,
+    ),
+    crossAxisExtent: 28,
+    exposureStateForLayer: windowStates,
+    colorScheme: const ColorScheme.dark(),
+    baseTextStyle: const TextStyle(fontSize: 11),
+    tileStore: TimelineGridTileStore.instance,
+    devicePixelRatio: 0.9,
+    paperGrips: grips,
+  );
+
   // ⛔Asked in the tile's own pixels, not on the row: a row's cells stand
   // where its window has moved them, and the window moves as the view
   // scrolls — every tile of every row would bake again at each move.
   test('a window that moves the cells under a tile bakes it no more', () async {
     final store = TimelineGridTileStore.instance..clear();
     addTearDown(store.clear);
-    final layer = Layer(
-      id: const LayerId('w'),
-      name: 'w',
-      frames: const [],
-      timeline: {
-        0: const TimelineExposure.drawing(FrameId('w1'), length: 6),
-        6: const TimelineExposure.drawing(FrameId('w2'), length: 6),
-      },
-    );
-    final grips = TimelineRowPaperGrips(
-      resolver: TimelineRowChromeResolver(
-        gripBlocks: const [
-          (
-            ordinal: 0,
-            startIndex: 0,
-            endIndexExclusive: 6,
-            startGrip: true,
-            endGrip: true,
-          ),
-          (
-            ordinal: 1,
-            startIndex: 6,
-            endIndexExclusive: 12,
-            startGrip: true,
-            endGrip: true,
-          ),
-        ],
-        gripIdScope: 'w',
-        layer: null,
-        baseLayer: null,
-        crossAxisExtent: 27,
-        axis: Axis.horizontal,
-        includeRunEdges: false,
-      ),
-      state: ValueNotifier((hovered: null, dragging: null)),
-      gripGround: const Color(0xFFF2BDB7),
-    );
-    // One answer for both: a host hands the same one at every paint.
-    TimelineCellExposureState states(Layer _, int frame) => frame % 6 == 0
-        ? TimelineCellExposureState.drawingStart
-        : TimelineCellExposureState.held;
+    final grips = windowGrips();
     TimelineRowCellsPainter row({required double window}) =>
-        TimelineRowCellsPainter(
-          axis: Axis.horizontal,
-          layer: layer,
-          geometry: testFrameGeometry(
-            frameCellExtent: 19.3,
-            frameEndIndexExclusive: 12,
-            leadingFrameSpacerWidth: window,
-          ),
-          crossAxisExtent: 28,
-          exposureStateForLayer: states,
-          colorScheme: const ColorScheme.dark(),
-          baseTextStyle: const TextStyle(fontSize: 11),
-          tileStore: store,
-          devicePixelRatio: 0.9,
-          paperGrips: grips,
-        );
+        windowRow(grips, window: window);
     TimelineGridTilePicture? asked(TimelineRowCellsPainter painter) =>
         store.tileFor(
           painter: painter,
@@ -427,6 +432,271 @@ void main() {
       reason: 'the tile shows the span as it did: its grips stand in it '
           'where they stood',
     );
+  });
+
+  // 🗣️Card a-fast-vertical-timeline-scroll-paints-row-pictures-a-notch-
+  // behind-their-labels Q3: what a frame draws itself — a span's paper
+  // while its tile is not up, and its grips — is the tile's bytes, so it
+  // is counted from where the tile is: its span's start, wherever the
+  // window starts.
+  test('a span the row draws itself is counted from its span\'s start, its '
+      'paper and its grips, when the window starts inside it', () {
+    TimelineGridTileStore.instance.clear();
+    addTearDown(TimelineGridTileStore.instance.clear);
+    final drawn = listenToGridShapes();
+    final row = windowRow(windowGrips(), startIndex: 3);
+    final laid = tilesLaidBy(
+      () => row.paint(
+        Canvas(PictureRecorder()),
+        const Size(12 * 19.3, 28),
+      ),
+      shownUp: false,
+    );
+    expect(
+      [laid, drawn.fills, drawn.grips],
+      everyElement(isNotEmpty),
+      reason: '⛔premise: the span is laid, and the frame up does not show '
+          'it yet — the row draws its paper and its grips itself',
+    );
+    expect(
+      timelineFrameWindowSpanFor(19.3),
+      greaterThan(12),
+      reason: '⛔premise: one span, from frame 0 — the window starts at 3',
+    );
+    expect(
+      {for (final stream in drawn.streams) stream.pixels.origin},
+      {timelineSpanOrigin(row, 0)},
+      reason: 'counted from the window\'s first cell, a picture stands a '
+          'device pixel off its tile at 0.9 and the paper parts from it',
+    );
+  });
+
+  // 🗣️The same card, 검증 t14–t16 at 0.9: a stand-in's grips parted from
+  // their tiles' by up to 15/255 — the start grip down the frames' first
+  // column, the end grip along its top row in two rows of five. What the
+  // row draws was cut smooth at its stretch's edges, and a pixel an edge
+  // crossed kept part of what lay under it; its tile has that pixel whole.
+  /// The pixels [row] draws itself that part from its [spans]' tiles laid
+  /// as the screen lays them — on the pixels whose centres a tile holds,
+  /// each the pixel of its under the centre (lay.wgsl) — the row standing
+  /// [off] the view's whole pixels. No screen is open to lay on here, so
+  /// the row draws all it shows.
+  Future<List<String>> apartFromItsTiles(
+    TimelineRowCellsPainter row,
+    List<(int, int)> spans, {
+    required double ratio,
+    required (double, double) off,
+  }) async {
+    const ground = 0x20;
+    final across = row.crossAxisExtent * ratio;
+    // Each tile's stream — its paper, its marks, its grips — from its span's
+    // start, drawn as long as its cells (`TimelineGridTileStore._emit`).
+    final tiles = <({double from, double long, int wide, Uint8List pixels})>[];
+    for (final (start, end) in spans) {
+      final writer = TimelineGridTileOpWriter()
+        ..append(
+          timelineGridSubstrateOps(
+            painter: row,
+            spanStartIndex: start,
+            spanEndIndexExclusive: end,
+            devicePixelRatio: ratio,
+          ),
+        )
+        ..append(
+          await TimelineGridTileStore.instance.debugForegroundOps(
+            painter: row,
+            spanStartIndex: start,
+            spanEndIndexExclusive: end,
+            devicePixelRatio: ratio,
+          ),
+        );
+      for (final grip in row.gripsIn(start, end)) {
+        writeBlockEdgeGrip(
+          writer,
+          grip,
+          axis: Axis.horizontal,
+          pixels: (
+            origin: timelineSpanOrigin(row, start),
+            devicePixelRatio: ratio,
+          ),
+        );
+      }
+      final from = row.cellRectFor(start).left * ratio;
+      final long = row.cellRectFor(end - 1).right * ratio - from;
+      tiles.add((
+        from: from,
+        long: long,
+        wide: long.ceil(),
+        pixels: gpuGridDrawnOnCpu(
+          writer.build(),
+          width: long.ceil(),
+          height: across.ceil(),
+        ),
+      ));
+    }
+
+    final end = row.cellRectFor(spans.last.$2 - 1).right;
+    final width = (end * ratio).ceil() + 22;
+    final height = across.ceil() + 21;
+    final (left, top) = (10 + off.$1, 10 + off.$2);
+    final recorder = PictureRecorder();
+    final canvas = Canvas(recorder)
+      ..drawRect(
+        Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+        Paint()..color = const Color(0xFF202020),
+      )
+      ..translate(left, top)
+      ..scale(ratio);
+    row.paint(canvas, Size(end, row.crossAxisExtent));
+    final image = recorder.endRecording().toImageSync(width, height);
+    final own = (await image.toByteData())!.buffer.asUint8List();
+    image.dispose();
+
+    final apart = <String>[];
+    for (var y = 0; y < height; y += 1) {
+      for (var x = 0; x < width; x += 1) {
+        final (along, down) = (x + 0.5 - left, y + 0.5 - top);
+        final tile = down < 0 || down >= across
+            ? null
+            : tiles.where((tile) {
+                final on = along - tile.from;
+                return on >= 0 && on < tile.long;
+              }).firstOrNull;
+        final at = tile == null
+            ? 0
+            : (down.floor() * tile.wide + (along - tile.from).floor()) * 4;
+        final alpha = tile == null ? 0.0 : tile.pixels[at + 3] / 255;
+        for (var channel = 0; channel < 3; channel += 1) {
+          final laid = tile == null
+              ? ground
+              : (tile.pixels[at + channel] * alpha + ground * (1 - alpha))
+                    .round();
+          final drew = own[(y * width + x) * 4 + channel];
+          if ((drew - laid).abs() > 3) {
+            apart.add('($x, $y): drew $drew, its tile $laid');
+            break;
+          }
+        }
+      }
+    }
+    return apart;
+  }
+
+  test('a span the row draws itself is its tile, pixel for pixel, wherever '
+      'it stands on the view\'s pixels: cut at its edges as the screen cuts '
+      'a tile — a pixel whole where its centre is on it, or not at all', () async {
+    final row = windowRow(windowGrips());
+    expect(
+      row.gripsIn(0, 12),
+      hasLength(4),
+      reason: '⛔premise: two blocks, both grips',
+    );
+    // The row standing a fraction of a device pixel off the view's: its
+    // first column and its top row crossed by an edge (0.3 · 0.2 · 0.4), a
+    // pixel's centre past its last cell's end (0.6), and on whole pixels.
+    for (final off in const [
+      (0.0, 0.0),
+      (0.3, 0.2),
+      (0.3, 0.4),
+      (0.6, 0.6),
+      (0.3, 0.8),
+    ]) {
+      expect(
+        await apartFromItsTiles(row, const [(0, 12)], ratio: 0.9, off: off),
+        isEmpty,
+        reason: 'standing $off off whole pixels',
+      );
+    }
+  });
+
+  // A grip is as long as it is at 100% whatever the zoom
+  // (`timelineBlockEdgeGripPlacement`), so on cells narrower than it its box
+  // runs over cells — and over a span's edge, where its block starts a
+  // frame before one. Each span's tile holds its part, counted from that
+  // span's start.
+  test('a grip whose box crosses a span\'s edge is drawn a part in either '
+      'span, cut at the edge, as its two tiles hold it — not whole in '
+      'both', () async {
+    const cell = 4.0;
+    final span = timelineFrameWindowSpanFor(cell);
+    final before = span - 1;
+    final row = TimelineRowCellsPainter(
+      axis: Axis.horizontal,
+      layer: Layer(
+        id: const LayerId('x'),
+        name: 'x',
+        frames: const [],
+        timeline: {
+          0: TimelineExposure.drawing(const FrameId('x1'), length: before),
+          before: TimelineExposure.drawing(
+            const FrameId('x2'),
+            length: span + 1,
+          ),
+        },
+      ),
+      geometry: testFrameGeometry(
+        frameCellExtent: cell,
+        frameStartIndex: 0,
+        frameEndIndexExclusive: 2 * span,
+      ),
+      crossAxisExtent: 28,
+      exposureStateForLayer: (_, frame) => frame == 0 || frame == before
+          ? TimelineCellExposureState.drawingStart
+          : TimelineCellExposureState.held,
+      colorScheme: const ColorScheme.dark(),
+      baseTextStyle: const TextStyle(fontSize: 11),
+      tileStore: TimelineGridTileStore.instance,
+      devicePixelRatio: 1,
+      paperGrips: TimelineRowPaperGrips(
+        resolver: TimelineRowChromeResolver(
+          gripBlocks: [
+            (
+              ordinal: 0,
+              startIndex: 0,
+              endIndexExclusive: before,
+              startGrip: true,
+              endGrip: true,
+            ),
+            (
+              ordinal: 1,
+              startIndex: before,
+              endIndexExclusive: 2 * span,
+              startGrip: true,
+              endGrip: true,
+            ),
+          ],
+          gripIdScope: 'x',
+          layer: null,
+          baseLayer: null,
+          crossAxisExtent: 27,
+          axis: Axis.horizontal,
+          includeRunEdges: false,
+        ),
+        state: ValueNotifier((hovered: null, dragging: null)),
+        gripGround: const Color(0xFFF2BDB7),
+      ),
+    );
+    final edge = row.cellRectFor(span).left;
+    expect(
+      [
+        for (final grip in row.gripsIn(0, span))
+          if (grip.box.left < edge && grip.box.right > edge) grip,
+      ],
+      hasLength(1),
+      reason: '⛔premise: one grip\'s box lies over the edge of the spans',
+    );
+    for (final off in const [(0.0, 0.0), (0.3, 0.4)]) {
+      expect(
+        await apartFromItsTiles(
+          row,
+          [(0, span), (span, 2 * span)],
+          ratio: 1,
+          off: off,
+        ),
+        isEmpty,
+        reason: 'standing $off off whole pixels',
+      );
+    }
   });
 
   testWidgets('the pointer coming to rest on a grip inks it on the screen in '

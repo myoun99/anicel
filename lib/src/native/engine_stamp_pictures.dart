@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
@@ -151,6 +152,56 @@ abstract final class EngineStampPictures {
     required GpuStampPicture Function() lift,
   }) => _keptAs(picture, make: lift, id: id);
 
+  /// [lifted] with no word from the GPU yet: a stamp named [id], the size
+  /// of the [box] it was taken over, whose picture is the one the engine
+  /// handed out as it took the lift ([GpuCelPixels.lifted]) — and which
+  /// [lift] takes, waited for, where none was taken ([lifted] null), where
+  /// the lift is told refused, and on the next engine.
+  ///
+  /// 🗣️opening-a-transform-box-holds-the-ui-over-half-a-second (브러시/렌더링
+  /// 2026-11-25 ⓑ1): a lift that knows what it takes without asking the GPU
+  /// whether it took any — every inked tile under it taken whole
+  /// (`liftTakingWholeTiles`) — has nothing to wait for at the press.
+  ///
+  /// 🗣️the-first-stretch-of-a-box-waits-for-the-lift-to-answer (2026-11-26):
+  /// NOR DOES WHAT ASKS FOR ITS PICTURE FIRST — a warp's first step, a
+  /// landing: the engine laid it before them. ↩️The picture came with the
+  /// GPU's word, and a step asked before it lifted again through [lift],
+  /// waited for (🔬S5_BA cut 352 · 62 rows: the box's first read 914–923
+  /// ms, 11-26 01:13).
+  static BrushStampImage liftedLater(
+    ({GpuStampPicture picture, Future<bool> took})? lifted, {
+    required String id,
+    required ({int left, int top, int width, int height}) box,
+    required GpuStampPicture Function() lift,
+  }) {
+    final pictures = _of;
+    return _withoutBytes(
+      id: id,
+      width: box.width,
+      height: box.height,
+      rgba: _readBack,
+      keep: (made) {
+        _makes[made] = lift;
+        if (lifted == null) {
+          return;
+        }
+        final (:picture, :took) = lifted;
+        pictures[made] = picture;
+        // A lift told refused leaves the picture to [lift], whose waited
+        // door says why where it is asked.
+        unawaited(
+          took.catchError((Object _) {
+            if (identical(pictures[made], picture)) {
+              pictures[made] = null;
+            }
+            return false;
+          }, test: (e) => e is GpuRefused),
+        );
+      },
+    );
+  }
+
   /// What [make] makes on the engine, as a stamp named [id] whose bytes are
   /// read from there the first time they are asked for — and which [make]
   /// makes again on the next engine ([_makes]): its numbers are its own
@@ -170,15 +221,20 @@ abstract final class EngineStampPictures {
       id: id,
       width: picture.width,
       height: picture.height,
-      rgba: (made) {
-        debugReadBack += 1;
-        return of(made).pixels();
-      },
+      rgba: _readBack,
       keep: (made) {
         _of[made] = picture;
         _makes[made] = make;
       },
     );
+  }
+
+  /// The bytes of [made], a stamp kept on the engine, read back from there —
+  /// what [lifted]'s, [liftedLater]'s and [_made]'s stamps answer the first
+  /// time anything asks for their bytes.
+  static Uint8List _readBack(BrushStampImage made) {
+    debugReadBack += 1;
+    return of(made).pixels();
   }
 
   /// The stamps made of a mask rather than of a picture (stamp.rs

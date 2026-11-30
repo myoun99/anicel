@@ -27,7 +27,7 @@ void main() {
 
   /// ★A NEW WARNING ADDS ITS KEY HERE. The keys are the raising sites'
   /// own — `psd*` the Photoshop reader and its layer plan, `folder*` the
-  /// cut folder's parse and plan, `tvp*`/`tvpp*` the TVPaint planner,
+  /// cut folder's parse, `tvp*`/`tvpp*` the TVPaint planner,
   /// parser and converter, three the .tvpp door itself, `clip*` the CLIP
   /// STUDIO planner and door, `brushPack*` · `abr*` · `sut*` · `tvpx*` the
   /// brush file readers' refusals (F-273) and `brushNothingImportable` the
@@ -48,7 +48,6 @@ void main() {
     'psdCmyk',
     'psdLab',
     'psdBlend',
-    'folderNothing',
     'folderNoCutNumber',
     'tvpNoFile',
     'tvpMuted',
@@ -204,7 +203,6 @@ void main() {
     // ★A NEW SENTENCE THE WINDOW SAYS OF A FILE ADDS ITSELF HERE.
     final ofAFile = <String, String Function(AppStrings, String)>{
       'imUnreadable': (s, name) => s.imUnreadable(name),
-      'imCorrupt': (s, name) => s.imCorrupt(name),
       'imPagesFailed': (s, name) => s.imPagesFailed(name, 2),
       'imFramesFailed': (s, name) => s.imFramesFailed(name, 2),
       'imNoPdfRenderer': (s, name) => s.imNoPdfRenderer(name),

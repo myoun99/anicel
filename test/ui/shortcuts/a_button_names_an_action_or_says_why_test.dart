@@ -175,6 +175,8 @@ const ledger = <String, Why>{
   "debug/debug_window.dart | 'debug-window-reset'": Why.inAWindow,
   "debug/debug_window.dart | 'debug-window-copy'": Why.inAWindow,
   "debug/debug_window.dart | 'debug-window-repaints'": Why.inAWindow,
+  "debug/debug_window.dart | 'debug-window-tent-window'": Why.inAWindow,
+  "debug/debug_window.dart | 'debug-window-composite-variant'": Why.inAWindow,
   "debug/debug_window.dart | 'debug-window-close'": Why.inAWindow,
   "debug/input_inspector.dart | 'input-inspector-clear'": Why.inAWindow,
   "debug/input_inspector.dart | 'input-inspector-close'": Why.inAWindow,
@@ -190,6 +192,8 @@ const ledger = <String, Why>{
       Why.inAWindow,
   "dialogs/memory_settings_section.dart | 'memory-allowance-automatic'":
       Why.inAWindow,
+  // The import window's 「모두 선택」 (H91): its list's rows, in its window.
+  "import/import_file_table.dart | 'import-select-all'": Why.inAWindow,
   // The ⌨ of a row and of the search by key (I-168): one button, built by
   // `_recordButton`.
   'shortcuts/shortcut_settings_dialog.dart | keyValue': Why.inAWindow,

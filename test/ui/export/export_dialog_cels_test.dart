@@ -39,7 +39,7 @@ import 'package:anicel/src/ui/export/export_preview_panel.dart';
 import 'package:anicel/src/ui/export/export_settings_modules.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/timeline/layer_label_controls.dart'
-    show LayerMarkPlates, layerMarkColor;
+    show LayerMarkPlates, layerMarkColor, layerStepLabel;
 import 'package:anicel/src/ui/timeline/layer_rail_columns.dart'
     show LayerTypeButton;
 import 'package:anicel/src/ui/timeline/layer_timeline_display_adapter.dart';
@@ -361,7 +361,7 @@ void main() {
     // The kinds' defaults: 셀 and 미술. The filters': 기준 and 부속 on, 시트
     // off. And the label reads its own name — nothing has left its rule.
     expect(pill(tester, 'export-cels-kind-cel').selected, isTrue);
-    expect(pill(tester, 'export-cels-kind-image').selected, isTrue);
+    expect(pill(tester, 'export-cels-kind-art').selected, isTrue);
     expect(pill(tester, 'export-cels-kind-conte').selected, isFalse);
     expect(pill(tester, 'export-cels-kind-direction').selected, isFalse);
     expect(pill(tester, 'export-cels-select-base').selected, isTrue);
@@ -765,6 +765,92 @@ void main() {
     expect(tester.exportPreviewLine, 'A1.png · 1 / 2');
   });
 
+  // 🗣️H89 (유저 2026-11-26): 「출력창 셀탭 기준레이어 바꿀수있게. 그리고
+  // 어태치 프리 두개 설정되있는데 타이밍기준이 기준레이어인채로 정해져있는데
+  // 프리로 기준 바뀌도록」 — Q1 「눌러 고르기 + 기본값도 고침」.
+  testWidgets('🚨the attach column\'s 기준 seat picks the row that numbers the '
+      'cels — a row exception while it is not the rules\' — and with the '
+      'base off the topmost free row numbers them', (tester) async {
+    Layer free(String id, String name, List<Frame> frames) => Layer(
+      id: LayerId(id),
+      name: name,
+      frames: frames,
+      mark: key,
+      attachedToLayerId: const LayerId('a'),
+      attachedMode: AttachedMode.free,
+      timeline: {
+        for (var i = 0; i < frames.length; i += 1)
+          i: TimelineExposure.drawing(frames[i].id, length: 1),
+      },
+    );
+    final session = inkEveryCel(
+      EditorSessionManager(
+        initialProject: Project(
+          id: const ProjectId('project'),
+          name: 'Project',
+          cameraSize: const CanvasSize(width: 32, height: 18),
+          tracks: [
+            Track(
+              id: const TrackId('track'),
+              name: 'Track',
+              cuts: [
+                Cut(
+                  id: cut1,
+                  name: 'CUT1',
+                  duration: 4,
+                  canvasSize: const CanvasSize(width: 8, height: 8),
+                  layers: [
+                    drawing('a', 'A', [frame('f1'), frame('f2')]),
+                    free('r', 'A+1', [frame('r7'), frame('r8')]),
+                    free('s', 'A+2', [frame('s5')]),
+                    createCameraLayer(cutId: cut1),
+                  ],
+                ),
+              ],
+            ),
+          ],
+          createdAt: DateTime.utc(2026),
+        ),
+      ),
+    );
+    Finder seat(String id) =>
+        find.byKey(ValueKey<String>('export-cels-stack-axis-$id'));
+    Finder marked(String id) =>
+        find.byKey(ValueKey<String>('export-cels-stack-base-$id'));
+    await pumpCels(tester, session);
+    await standOn(tester, 'a');
+    expect(marked('a'), findsOneWidget);
+    for (final id in ['a', 'r', 's']) {
+      expect(seat(id), findsOneWidget, reason: '$id can number them');
+    }
+    expect(tester.celsBoardBlocksOf('a'), [('1', true), ('2', true)]);
+
+    await tester.pressInCelsBoard(seat('r'));
+    expect(deltaOf(session)?.axisPicks, {
+      const LayerId('a'): const LayerId('r'),
+    });
+    expect(marked('r'), findsOneWidget);
+    expect(marked('a'), findsNothing);
+    expect(tester.celsBoardBlocksOf('a'), [('7', true), ('8', true)]);
+    expect(
+      shown(tester, 'export-cels-label-picker'),
+      AppText.strings.exSelCustom,
+    );
+
+    await tester.pressInCelsBoard(seat('a'));
+    expect(
+      deltaOf(session)?.axisPicks ?? const {},
+      isEmpty,
+      reason: 'the base is the rules\' own answer',
+    );
+    expect(marked('a'), findsOneWidget);
+
+    await tester.pressCelsStackSwitch('a');
+    expect(marked('s'), findsOneWidget, reason: 'the topmost free row');
+    expect(tester.celsBoardBlocksOf('a'), [('5', true)]);
+    expect(seat('a'), findsNothing, reason: 'a line the files do not hold');
+  });
+
   testWidgets('🚨every line switched off: the row stays, off with no file, '
       'and is still stood on — its switch puts the base back', (
     tester,
@@ -1124,7 +1210,8 @@ void main() {
       ExportCelKind.cel: strings.exCels,
       // The conte ROW's word (콘티) — not the sheet panel's (콘티 용지).
       ExportCelKind.conte: strings.tlKindStoryboard,
-      ExportCelKind.image: strings.tlKindImage,
+      // The 미술 LABEL's own word — the kind is the rows that wear it (H103-Q5).
+      ExportCelKind.art: layerStepLabel(LayerProcess.art),
       ExportCelKind.direction: strings.exSelDirection,
       // A document wears its panel's name.
       ExportCelKind.timesheet: strings.panelTimesheet,
@@ -1267,9 +1354,9 @@ void main() {
     expect(state.debugSpecs.cels.applyPaper, isFalse);
     expect(pill(tester, 'export-cels-apply-paper').selected, isFalse);
 
-    await tapKey(tester, 'export-cels-kind-image');
+    await tapKey(tester, 'export-cels-kind-art');
     expect(state.debugSpecs.cels.kinds, {ExportCelKind.cel});
-    expect(pill(tester, 'export-cels-kind-image').selected, isFalse);
+    expect(pill(tester, 'export-cels-kind-art').selected, isFalse);
   });
 
   testWidgets('🗣️접두사: a text field a kind in the naming module — what is '
@@ -1291,7 +1378,7 @@ void main() {
       {
         ExportCelKind.cel: '',
         ExportCelKind.conte: '',
-        ExportCelKind.image: '_',
+        ExportCelKind.art: '_',
         ExportCelKind.direction: '_',
         ExportCelKind.timesheet: '_',
         ExportCelKind.envelope: '_',
@@ -1304,9 +1391,9 @@ void main() {
     expect(state.debugSpecs.cels.naming.prefixOf(ExportCelKind.cel), 'k_');
     expect(tester.exportPreviewLine, 'k_A1.png · 1 / 2');
 
-    await tester.enterText(field(ExportCelKind.image), '');
+    await tester.enterText(field(ExportCelKind.art), '');
     await tester.pump();
-    expect(state.debugSpecs.cels.naming.prefixOf(ExportCelKind.image), '');
+    expect(state.debugSpecs.cels.naming.prefixOf(ExportCelKind.art), '');
 
     // The field typed in last pulled the column to itself.
     final reset = find.descendant(
@@ -1319,7 +1406,7 @@ void main() {
     await tester.pump();
     expect(state.debugSpecs.cels.naming, const ExportCelNaming());
     expect(typedIn(ExportCelKind.cel), '');
-    expect(typedIn(ExportCelKind.image), '_');
+    expect(typedIn(ExportCelKind.art), '_');
     expect(tester.exportPreviewLine, 'A1.png · 1 / 2');
   });
 

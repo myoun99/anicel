@@ -1,5 +1,9 @@
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:anicel/src/native/lost_screen.dart';
+import 'package:anicel/src/services/canvas_flood_fill.dart';
+import 'package:anicel/src/ui/canvas/fill_range_mark.dart';
 import 'package:anicel/src/ui/canvas/paper_background.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +22,44 @@ void main() {
     final canvas = _CountingCanvas();
     paintAlphaCheckerboard(canvas, const Rect.fromLTWH(0, 0, 4000, 3000));
     expect(canvas.drawCalls, 1);
+  });
+
+  test('🚨each checker is made again when the screen stands again in a '
+      'context made anew — its tile, drawn before, draws empty after', () {
+    addTearDown(LostScreen.debugForget);
+    final mark = FillRangeMark(
+      FillRange.over(
+        FloodFillRegion(
+          left: 0,
+          top: 0,
+          width: 2,
+          height: 2,
+          mask: Uint8List(4)..fillRange(0, 4, 255),
+        ),
+      ).coveredWithin(null)!,
+    );
+    final canvas = _ShaderCanvas();
+    List<ui.Shader?> paintBoth() {
+      canvas.shaders.clear();
+      paintAlphaCheckerboard(canvas, const Rect.fromLTWH(0, 0, 64, 64));
+      mark.paint(canvas);
+      return [...canvas.shaders];
+    }
+
+    final [paper, fill] = paintBoth();
+    final [paperAgain, fillAgain] = paintBoth();
+    expect(paperAgain, same(paper), reason: 'made once, not at each paint');
+    expect(fillAgain, same(fill), reason: 'made once, not at each paint');
+
+    LostScreen.debugStandAgain((
+      reason: 0x300E,
+      seenAt: DateTime(2026, 11, 26, 9, 15),
+      by: ScreenGoneBy.engine,
+    ));
+
+    final [paperAnew, fillAnew] = paintBoth();
+    expect(paperAnew, isNot(same(paper)));
+    expect(fillAnew, isNot(same(fill)));
   });
 
   testWidgets('cells of eight from the origin, grey where row + column is '
@@ -78,6 +120,21 @@ void main() {
       );
     }
   });
+}
+
+/// The shader of every paint laid over the whole clip; everything else is
+/// a no-op.
+class _ShaderCanvas implements ui.Canvas {
+  final shaders = <ui.Shader?>[];
+
+  @override
+  Rect getLocalClipBounds() => const Rect.fromLTWH(0, 0, 4000, 3000);
+
+  @override
+  void drawPaint(Paint paint) => shaders.add(paint.shader);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
 }
 
 /// Counts every draw under a clip as wide as the picture; everything else

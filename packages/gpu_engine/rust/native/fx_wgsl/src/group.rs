@@ -67,14 +67,7 @@ pub(crate) fn check(module: &Module, render: &EntryPoint, info: &FunctionInfo, p
             "a barrier is met by the whole group: it stands where every invocation goes alike (Q6 ⓐ)",
         ));
     }
-    let shared: Vec<Handle<naga::GlobalVariable>> = module
-        .global_variables
-        .iter()
-        .filter(|(handle, global)| {
-            global.space == AddressSpace::WorkGroup && crate::check::is_plugins(module.global_variables.get_span(*handle), plugin)
-        })
-        .map(|(handle, _)| handle)
-        .collect();
+    let shared = shared_of(module, plugin);
     let bytes: u64 = shared
         .iter()
         .map(|&global| u64::from(module.types[module.global_variables[global].ty].inner.size(module.to_ctx())).next_multiple_of(16))
@@ -91,6 +84,19 @@ pub(crate) fn check(module: &Module, render: &EntryPoint, info: &FunctionInfo, p
     }
     let walk = Intervals { module, render, info, plugin, shared: &shared };
     walk.block(&function.body, vec![Interval::default(); shared.len()], &mut Exits::default()).map(|_| ())
+}
+
+/// The plugin's own shared memory: its workgroup variables, which the
+/// host's `anicel_host_group_cut` is not among.
+pub(crate) fn shared_of(module: &Module, plugin: &str) -> Vec<Handle<naga::GlobalVariable>> {
+    module
+        .global_variables
+        .iter()
+        .filter(|(handle, global)| {
+            global.space == AddressSpace::WorkGroup && crate::check::is_plugins(module.global_variables.get_span(*handle), plugin)
+        })
+        .map(|(handle, _)| handle)
+        .collect()
 }
 
 /// ⓐ: every loop that waits at a barrier is left by the group together.

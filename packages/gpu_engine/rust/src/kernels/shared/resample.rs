@@ -5,7 +5,7 @@
 //! output's centre (gpu-int-spec-canvas 1b (1/4) R1). Only + − × ÷ on
 //! doubles, which IEEE fixes on every device.
 
-/// R1's three modes, resample.wgsl's ids (2 is the copy any of them takes).
+/// R1's four modes, resample.wgsl's ids (2 is the copy any of them takes).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ResampleMode {
     /// The tent mean.
@@ -16,6 +16,16 @@ pub(crate) enum ResampleMode {
     /// 100% and over, as the app's `FilterQuality.none` is today (canvas
     /// base, gpu-int-spec-canvas 11-05 21:39).
     Nearest = 3,
+    /// Blend's tent at its floor, however much a pixel spans: the four
+    /// words round where its centre lands, at a floor of one — the screen's
+    /// over 50% and under 100%, as the app's `FilterQuality.low` is.
+    /// 🗣️유저 2026-11-25 (card the-galaxy-tab-canvas-went-slow-on-build-1095
+    /// Q16, 「50% ~ 100% 는 쌍선형으로 바꾼다」): a 1 px line between two
+    /// screen pixels' centres there may thin or blink, for the quarter of
+    /// the GPU's time a tent as wide as the pixel took (RTX 4080, x0.63).
+    /// ↩️It was Blend till then, as the engine took every filter but `none`
+    /// (I-120 11-08).
+    Bilinear = 4,
 }
 
 /// The destination-to-source map in the kernel's integers.
@@ -288,7 +298,8 @@ impl ResampleModes {
     pub(crate) const ALL: Self = Self(
         1 << ResampleMode::Blend as u32
             | 1 << ResampleMode::Pick as u32
-            | 1 << ResampleMode::Nearest as u32,
+            | 1 << ResampleMode::Nearest as u32
+            | 1 << ResampleMode::Bilinear as u32,
     );
 
     /// These and the mode of `words`, a map's as [`ResampleMap::words`]
@@ -302,11 +313,12 @@ impl ResampleModes {
         }
     }
 
-    /// resample.wgsl's overrides for these modes.
+    /// resample.wgsl's overrides for these modes: Bilinear is Blend's tent,
+    /// compiled in with it.
     pub(crate) fn constants(self) -> [(&'static str, f64); 3] {
         let has = |mode: ResampleMode| f64::from(self.0 >> mode as u32 & 1);
         [
-            ("resample_with_blend", has(ResampleMode::Blend)),
+            ("resample_with_blend", has(ResampleMode::Blend).max(has(ResampleMode::Bilinear))),
             ("resample_with_pick", has(ResampleMode::Pick)),
             ("resample_with_nearest", has(ResampleMode::Nearest)),
         ]
@@ -471,6 +483,7 @@ mod tests {
         assert_eq!(mode(moved, ResampleMode::Blend), COPY);
         assert_eq!(mode(moved, ResampleMode::Pick), COPY);
         assert_eq!(mode(moved, ResampleMode::Nearest), COPY);
+        assert_eq!(mode(moved, ResampleMode::Bilinear), COPY);
         // One part off a whole-pixel move each — a step of 2^-20 is one unit.
         let unit = 1.0 / 1_048_576.0;
         let under_q36 = 1.0 / (1u64 << 38) as f64;
@@ -494,8 +507,9 @@ mod tests {
     }
 
     // A pass's modes are its maps' mode words: a whole-pixel move asked of
-    // any mode is the copy every pass holds, and adds none; the three
-    // others together are every mode, each its own override.
+    // any mode is the copy every pass holds, and adds none; the four
+    // others together are every mode, each but Bilinear its own override —
+    // Bilinear's is Blend's, whose tent it is.
     #[test]
     fn a_map_adds_its_mode_word_to_a_pass_s_modes() {
         let moved = |mode| ResampleMap::new(IDENTITY, 1.0, mode, 10, 10).unwrap();
@@ -504,14 +518,16 @@ mod tests {
             ResampleMap::new(inverse, 1.0, mode, 10, 10).unwrap()
         };
         let none = ResampleModes::default();
-        for mode in [ResampleMode::Blend, ResampleMode::Pick, ResampleMode::Nearest] {
+        let modes = [ResampleMode::Blend, ResampleMode::Pick, ResampleMode::Nearest, ResampleMode::Bilinear];
+        for mode in modes {
             assert_eq!(none.with(&moved(mode).words()), none, "{mode:?}");
         }
         let of = |mode| none.with(&turned(mode).words()).constants().map(|(_, on)| on);
         assert_eq!(of(ResampleMode::Blend), [1.0, 0.0, 0.0]);
         assert_eq!(of(ResampleMode::Pick), [0.0, 1.0, 0.0]);
         assert_eq!(of(ResampleMode::Nearest), [0.0, 0.0, 1.0]);
-        let every = [ResampleMode::Blend, ResampleMode::Pick, ResampleMode::Nearest]
+        assert_eq!(of(ResampleMode::Bilinear), [1.0, 0.0, 0.0]);
+        let every = modes
             .into_iter()
             .fold(none, |modes, mode| modes.with(&turned(mode).words()));
         assert_eq!(every, ResampleModes::ALL);

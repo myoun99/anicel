@@ -588,8 +588,8 @@ String takeLetters(File records, String reader, DateTime now) {
 }
 
 /// [letters] as a session reads them: who wrote each, on which card, when,
-/// the words and the card's screenshots in [shotsDir] ([shotsFor]) — then
-/// how to answer.
+/// the words and the card's screenshots in [shotsDir] (the folder read once,
+/// [shotNames]) — then how to answer.
 String lettersText(
   List<BoardLetter> letters,
   String reader, {
@@ -599,6 +599,7 @@ String lettersText(
   final out = StringBuffer()
     ..writeln('📨 보드에 「$reader」 앞으로 남은 전달 ${letters.length}건'
         '${unmarked == null ? ' — 읽음으로 표시했습니다.' : ''}');
+  final shots = shotNames(shotsDir);
   for (final letter in letters) {
     final card = letter.card;
     final when = letter.entry.ts.length >= 16
@@ -609,7 +610,7 @@ String lettersText(
       ..writeln('━ ${letter.entry.from} → ${letter.entry.to} · 카드 ${card.id}'
           '${card.title.isEmpty ? '' : ' 「${card.title}」'} · $when')
       ..writeln(letter.entry.text);
-    for (final line in shotLines(shotsFor(shotsDir, card.id))) {
+    for (final line in shotLines(shotsOf(shots, card.id))) {
       out.writeln(line);
     }
   }

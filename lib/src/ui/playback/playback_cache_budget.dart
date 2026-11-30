@@ -124,6 +124,18 @@ class PlaybackCacheBudgetEnforcer {
     laterThan: step,
   );
 
+  /// Lets go of every picture wanted later than [last] — the end of the
+  /// window the room holds (`FramePictures.windowOf`, whose [steps] are
+  /// when each picture in it is wanted) — and of every one wanted by no
+  /// step, by the one order, never one a screen shows.
+  void letGoPast({required Map<FramePictureKey, int> steps, required int last}) {
+    pictures.enforceBudget(
+      maxBytes: 0,
+      wantedAt: (key) => steps[key],
+      laterThan: last,
+    );
+  }
+
   /// How much of the line a borrower may hold: all of it, less what
   /// [enforce] never takes back — what a screen shows.
   int lendableBytes() => math.max(0, maxBytes - pictures.pinnedBytes);

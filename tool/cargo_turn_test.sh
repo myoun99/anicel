@@ -18,6 +18,8 @@
 # one back (2026-11-14) · before the turn is let go, each crate keeps its
 # last 8 builds in every folder of builds, and what was just built, a crate
 # of one build, `build/` and the hook's copies stay (the same day) · a
+# crate's builds that run keep its newest alone, and the floor says what it
+# took with the size before and after (2026-11-26) · a
 # cargo waits out the machine's measurement window holding no place, and
 # the hook's --hold does not wait (2026-11-17).
 #
@@ -198,10 +200,18 @@ check "and runs no cargo" "$([ ! -s "$LOG" ]; echo $?)"
 # 11 (the-shared-crate-target-never-shrinks-itself, 2026-11-14). A floor
 # under every folder of builds, laid before the turn is let go: eight
 # builds of a crate stand, a run builds a ninth, and the oldest goes alone.
-built() { # folder crate hash minutes-ago: a build, as cargo leaves one
+built() { # folder crate hash minutes-ago: a library's build, as cargo leaves one
   local f
-  for f in "$2-$3.d" "lib$2-$3.rlib" "$2-$3.pdb" "$2-$3"; do
+  for f in "$2-$3.d" "lib$2-$3.rlib" "lib$2-$3.rmeta"; do
     : > "$1/$f"
+    touch -d "$4 minutes ago" "$1/$f"
+  done
+  mkdir -p "${1%/*}/.fingerprint/$2-$3"
+}
+ran() { # folder crate hash minutes-ago ext: a build that runs, a MB a file
+  local f
+  for f in "$2-$3.d" "$2-$3$5" "$2-$3.pdb"; do
+    head -c 1048576 /dev/zero > "$1/$f"
     touch -d "$4 minutes ago" "$1/$f"
   done
   mkdir -p "${1%/*}/.fingerprint/$2-$3"
@@ -219,32 +229,57 @@ built "$D" few 00000000000000c1 5000
 built "$X" sample 00000000000000e9 1
 # A crate's library builds and its test binary's, nine between them: one
 # crate, which a library's lib<crate> files alone would split in two.
-for i in 1 2 3 4 5 6 7 8 9; do
-  if [ "$i" -le 5 ]; then set -- "aaa-00000000000000d$i.d" "libaaa-00000000000000d$i.rlib"
-  else set -- "aaa-00000000000000d$i.d" "aaa-00000000000000d$i.exe" "aaa-00000000000000d$i.pdb"; fi
-  for f in "$@"; do : > "$D/$f"; touch -d "$((100 - i)) minutes ago" "$D/$f"; done
+for i in 1 2 3 4 5 6 7 8; do built "$D" aaa "00000000000000d$i" $((100 - i)); done
+ran "$D" aaa 00000000000000d9 91 .exe
+# 12 (the-main-pc-c-drive-keeps-filling-up, 2026-11-26). A crate's builds
+# that run keep its newest alone, a Windows .exe or a binary of no
+# extension, and do not count against the eight its library keeps.
+for i in 1 2 3; do
+  ran "$D" tests "00000000000000b$i" $((100 - i)) .exe
+  ran "$D" bare "00000000000000f$i" $((100 - i)) ""
 done
-set --
+for i in 4 5; do built "$D" tests "00000000000000b$i" $((100 - i)); done
+# Seven of a library and three that run after them: the two that go are
+# none of the eight the library keeps.
+for i in 1 2 3 4 5 6 7; do built "$D" mix "000000000000ee0$i" $((200 - i)); done
+for i in 8 9; do ran "$D" mix "000000000000ee0$i" $((200 - i)) .exe; done
+ran "$D" mix 000000000000ee10 190 .exe
 (cd "$LANE" && FAKE_SECONDS=0 FAKE_BUILD="debug/deps/many-00000000000000a9.d \
   debug/deps/libmany-00000000000000a9.rlib" bash tool/cargo_turn.sh test) \
-  2>/dev/null
+  2>"$TMP/floor.err"
 check "a ninth build takes out the oldest, its files and its fingerprint" \
   "$([ -z "$(ls "$D" | grep 00000000000000a1)" ] \
     && [ ! -e "$WANT_TARGET/debug/.fingerprint/many-00000000000000a1" ]; echo $?)"
 check "and only the oldest" \
-  "$([ "$(ls "$D" | grep -c '^\(lib\)\?many-00000000000000a[2-8]')" -eq 28 ] \
+  "$([ "$(ls "$D" | grep -c '^\(lib\)\?many-00000000000000a[2-8]')" -eq 21 ] \
     && [ -d "$WANT_TARGET/debug/.fingerprint/many-00000000000000a2" ]; echo $?)"
 check "what the run just built stays" \
   "$([ -e "$D/many-00000000000000a9.d" ] && [ -e "$D/libmany-00000000000000a9.rlib" ]; echo $?)"
 check "a crate's library and its test binary are one crate's builds" \
   "$([ -z "$(ls "$D" | grep 00000000000000d1)" ] \
-    && [ "$(ls "$D" | grep -c 00000000000000d2)" -eq 2 ]; echo $?)"
+    && [ "$(ls "$D" | grep -c 00000000000000d2)" -eq 3 ]; echo $?)"
 check "a crate of one build stays, however old" \
-  "$([ "$(ls "$D" | grep -c 00000000000000c1)" -eq 4 ]; echo $?)"
+  "$([ "$(ls "$D" | grep -c 00000000000000c1)" -eq 3 ]; echo $?)"
 check "an example folder keeps its last eight as well" \
   "$([ -z "$(ls "$X" | grep 00000000000000e1)" ] \
-    && [ "$(ls "$X" | grep -c 'sample-00000000000000e[2-9]')" -eq 32 ]; echo $?)"
+    && [ "$(ls "$X" | grep -c 'sample-00000000000000e[2-9]')" -eq 24 ]; echo $?)"
 check "build/ is not touched" "$([ -e "$B/out" ]; echo $?)"
+check "a crate's builds that run keep its newest alone" \
+  "$([ -z "$(ls "$D" | grep '00000000000000b[12]')" ] \
+    && [ "$(ls "$D" | grep -c 00000000000000b3)" -eq 3 ] \
+    && [ ! -e "$WANT_TARGET/debug/.fingerprint/tests-00000000000000b1" ]; echo $?)"
+check "one of no extension as well" \
+  "$([ -z "$(ls "$D" | grep '00000000000000f[12]')" ] \
+    && [ -e "$D/bare-00000000000000f3" ]; echo $?)"
+check "and its library's builds stay" \
+  "$([ "$(ls "$D" | grep -c '00000000000000b[45]')" -eq 6 ]; echo $?)"
+check "and the ones taken out leave the library its eight" \
+  "$([ "$(ls "$D" | grep -c '^\(lib\)\?mix-000000000000ee0[1-7]')" -eq 21 ] \
+    && [ -z "$(ls "$D" | grep '000000000000ee0[89]')" ] \
+    && [ -e "$D/mix-000000000000ee10.exe" ]; echo $?)"
+check "the floor says what it took, and the size before and after" \
+  "$(awk '/the floor took [0-9]+ build/ { if ($9 - $12 >= 10) ok = 1 }
+    END { exit !ok }' "$TMP/floor.err"; echo $?)"
 H="${WANT_TARGET}-hook"
 HD="$H/x86_64-pc-windows-msvc/release/deps"
 mkdir -p "$HD" "$H/copies/0123456789abcdef/key"
@@ -255,7 +290,7 @@ done
 : | (cd "$LANE" && bash tool/cargo_turn.sh --folder hook --hold) >/dev/null 2>&1
 check "a target's folder in the hook's floors too, after a --hold" \
   "$([ -z "$(ls "$HD" | grep 00000000000000f1)" ] \
-    && [ "$(ls "$HD" | grep -c '^\(lib\)\?fx-')" -eq 32 ]; echo $?)"
+    && [ "$(ls "$HD" | grep -c '^\(lib\)\?fx-')" -eq 24 ]; echo $?)"
 check "and the hook's copies are not touched" \
   "$([ -e "$H/copies/0123456789abcdef/key/engine.dll" ]; echo $?)"
 

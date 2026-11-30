@@ -52,6 +52,36 @@ impl MaskRuns {
     /// read whole however few of it the runs fill. ↩️The offsets were read
     /// first and then as many ends as they said, a wait each (L2e).
     pub(crate) fn read(&self, engine: &Engine, folded: &Folded, size: MaskBox) -> Option<SelectionRuns> {
+        let (copied, laid) = self.submitted(engine, folded, size)?;
+        laid.runs_of(&engine.read_buffer(&copied)?)
+    }
+
+    /// [`Self::read`] with no wait for its caller, who goes on: `then` is
+    /// told the runs on a thread of the engine's once the GPU has written
+    /// them ([`Engine::read_buffer_then`]) — or nothing, by the last error
+    /// there.
+    pub(crate) fn read_then(
+        &self,
+        engine: &Engine,
+        folded: &Folded,
+        size: MaskBox,
+        then: impl FnOnce(Option<SelectionRuns>) + Send + 'static,
+    ) {
+        let Some((copied, laid)) = self.submitted(engine, folded, size) else {
+            return then(None);
+        };
+        engine.read_buffer_then(&copied, move |read| {
+            then(match read {
+                Some(read) => laid.runs_of(read),
+                None => fail("the runs' copy could not be mapped"),
+            });
+        });
+    }
+
+    /// `folded`'s runs over `size`, counted, laid and copied into one
+    /// buffer — the offsets, then the room for the ends —, submitted: what
+    /// [`Self::read`] and [`Self::read_then`] read, and how it is laid.
+    fn submitted(&self, engine: &Engine, folded: &Folded, size: MaskBox) -> Option<(wgpu::Buffer, Laid)> {
         let rows = size.height;
         // A binding holds a word at least: a box no edge crosses still has
         // room for one.
@@ -69,7 +99,12 @@ impl MaskRuns {
         let counted = whole(&[(0, words), (1, &folded.plane), (2, &offsets)]);
         let laid = whole(&[(0, words), (2, &offsets)]);
         let put = whole(&[(0, words), (1, &folded.plane), (2, &offsets), (3, &ends)]);
-        let readback = engine.readback(offset_bytes + room * 4);
+        let copied = engine.device().create_buffer(&wgpu::BufferDescriptor {
+            label: Some("runs read"),
+            size: offset_bytes + room * 4,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC,
+            mapped_at_creation: false,
+        });
         let mut encoder = engine
             .device()
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
@@ -82,14 +117,27 @@ impl MaskRuns {
                 Encoded { pipeline: &self.put, bound: put, groups: a_row },
             ],
         );
-        encoder.copy_buffer_to_buffer(&offsets, 0, &readback, 0, offset_bytes);
-        encoder.copy_buffer_to_buffer(&ends, 0, &readback, offset_bytes, room * 4);
+        encoder.copy_buffer_to_buffer(&offsets, 0, &copied, 0, offset_bytes);
+        encoder.copy_buffer_to_buffer(&ends, 0, &copied, offset_bytes, room * 4);
         engine.queue.submit([encoder.finish()]);
-        let mut read = vec![0; (offset_bytes + room * 4) as usize];
-        engine.mapped_into(&readback, &mut read)?;
-        let mut offsets = le_words(&read);
+        Some((copied, Laid { rows, room: room_words }))
+    }
+}
+
+/// How a runs' copy is laid: the box's rows — their offsets first, a word
+/// more than the rows — and the room for the ends after them.
+struct Laid {
+    rows: u32,
+    room: u32,
+}
+
+impl Laid {
+    /// The runs `read` holds, laid so.
+    fn runs_of(&self, read: &[u8]) -> Option<SelectionRuns> {
+        let Self { rows, room } = *self;
+        let mut offsets = le_words(read);
         let total = offsets[rows as usize];
-        if total > room_words {
+        if total > room {
             return fail(format!("{total} runs' ends past the room of {room}"));
         }
         let mut ends = offsets.split_off(rows as usize + 1);

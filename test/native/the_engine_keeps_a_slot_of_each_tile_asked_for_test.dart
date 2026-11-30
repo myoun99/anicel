@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ffi';
 import 'dart:typed_data';
 
@@ -260,6 +261,28 @@ void main() {
     expect(ledger.slotOf(two), isNull);
     expect(ledger.pool.bytes, 2 * page);
     expect(ledger.slotCount, rest.length + 2);
+  });
+
+  test('🚨a hold through an answer told later lets go of nothing it has '
+      'till the answer is through', () async {
+    final ledger = EngineTileLedger(appGpuEngine, byteBudget: 0);
+    final one = tileOf(7);
+    ledger.held((hold) => hold.slotsOf(a, [one]));
+    final rest = tilesOfTheirOwn(ledger.pool.bytes ~/ gpuTileBytes - 1);
+    ledger.held((hold) => hold.slotsOf(a, rest));
+    final told = Completer<void>();
+
+    final through = ledger.heldTill((hold) async {
+      hold.slotsOf(a, [one]);
+      await told.future;
+    });
+    ledger.held((hold) => hold.slotsOf(b, [tileOf(8)]));
+
+    expect(ledger.slotOf(one), isNotNull, reason: 'a hold had it');
+    told.complete();
+    await through;
+    ledger.held((hold) => hold.slotsOf(c, tilesOfTheirOwn(rest.length + 1)));
+    expect(ledger.slotOf(one), isNull, reason: 'no hold has it now');
   });
 
   // 🔬What it is for: the Surface, FNK_02 cut 59 as the onion's ghosts were

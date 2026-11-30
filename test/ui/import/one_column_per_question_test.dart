@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/media_asset.dart' show mediaFileNameParts;
 import 'package:anicel/src/ui/import/import_file_table.dart';
+import 'package:anicel/src/ui/session/row_span_selection.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/widgets/app_tooltip.dart';
 import 'package:anicel/src/ui/widgets/boolean_dot.dart';
@@ -61,11 +62,15 @@ void main() {
   }
 
   Future<
-    ({List<({List<String> paths, Object? value})> picks, List<String> taps})
+    ({
+      List<({List<String> paths, Object? value})> picks,
+      List<String> taps,
+      RowSpanSelection<String> picked,
+    })
   >
   pumpTable(
     WidgetTester tester, {
-    Set<String> selected = const {},
+    List<String> selected = const [],
     bool enabled = true,
     bool onlyOneAnswer = false,
     List<ImportFileRow>? rows,
@@ -75,6 +80,8 @@ void main() {
   }) async {
     final q = question(onlyOneAnswer: onlyOneAnswer);
     final taps = <String>[];
+    final picked = RowSpanSelection<String>(ValueNotifier(selected));
+    addTearDown(picked.rows.dispose);
     final shownRows =
         rows ?? [row('a.png'), row('b.png'), row('c.wav', resolution: '—')];
     final columns = [q.column, ...extra];
@@ -103,9 +110,10 @@ void main() {
                 child: ImportFileTable(
                   rows: shownRows,
                   columns: columns,
-                  selected: selected,
+                  picked: picked,
+                  standing: null,
                   enabled: enabled,
-                  onRowTap: taps.add,
+                  onStand: taps.add,
                 ),
               ),
             ),
@@ -114,7 +122,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    return (picks: q.picks, taps: taps);
+    return (picks: q.picks, taps: taps, picked: picked);
   }
 
   Finder cell(String id, String file) =>

@@ -95,6 +95,26 @@ void main() {
       expect(plan.moves, isEmpty);
       expect(plan.end, 0);
     });
+
+    test('🚨H110: a plan FROM somewhere leaves every span in front of it '
+        'where it is, hole or not — and packs what is behind it against '
+        'the last of them', () {
+      // A 100-byte hole near the front (a shadowed cel) that the span
+      // behind it would fit, the save's found entries ending at 240, then
+      // 140 dead (the directory it superseded) and what it wrote.
+      final plan = planAnicelPushDown(const [
+        (offset: 0, size: 50),
+        (offset: 150, size: 90),
+        (offset: 380, size: 30),
+        (offset: 410, size: 20),
+      ], from: 380);
+
+      expect(plan.moves, const [
+        (from: 380, to: 240, size: 30),
+        (from: 410, to: 270, size: 20),
+      ], reason: "the front hole is the ratio's, not this save's");
+      expect(plan.end, 290);
+    });
   });
 
   group('the rounds', () {

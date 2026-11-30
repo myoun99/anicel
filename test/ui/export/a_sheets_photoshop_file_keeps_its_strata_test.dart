@@ -631,11 +631,14 @@ void main() {
       FolderPicker.debugOperatingSystem = 'ios';
       final handed = <String>[];
       FolderPicker.debugFilesExporter = (sources) async {
-        for (final source in sources) {
-          handed.add(fileNameOfPath(source));
-          moveIntoFolder(source, temp.path);
-        }
-        return FolderGrant.granted(path: temp.path);
+        final name = fileNameOfPath(sources.single);
+        handed.add(name);
+        moveIntoFolder(sources.single, temp.path);
+        // Where the one file landed, as the export picker answers.
+        return FolderGrant.granted(
+          path: '${temp.path}/$name',
+          kind: GrantKind.file,
+        );
       };
       addTearDown(() {
         debugOperatingSystemOverride = null;

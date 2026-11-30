@@ -627,11 +627,16 @@ class StoryboardRangeMoveCallbacks {
     required this.onCancel,
   });
 
-  final bool Function(LayerId layerId) onBegin;
+  /// [frame] is the frame the pointer went down on, on the axis the row's
+  /// selection is stated in — the track's for an S row, the cut's own for
+  /// the strip (the timeline's `TimelineRangeMoveCallbacks.onBegin`).
+  final bool Function(LayerId layerId, int frame) onBegin;
 
   /// [targetLayerId] is the sibling row the pointer has reached — null
-  /// means it never left the row it started on, which is every step of a
-  /// strip drag (a cut has exactly one storyboard row to be on).
+  /// means it never left the row it started on. A strip drag names the row
+  /// at the SEAT of its cut's conte group the hand is over (H75).
+  /// ↩️「which is every step of a strip drag (a cut has exactly one
+  /// storyboard row to be on)」 — true until the conte group's seats (I-73).
   final void Function(int frameDelta, LayerId? targetLayerId) onUpdate;
   final VoidCallback onEnd;
   final VoidCallback onCancel;
@@ -3888,7 +3893,7 @@ TimelineRangeGestureCallbacks _storyboardBandCallbacks({
           spanRows: railSweepAt?.call(row, headCrossOffset) ?? const [],
         ),
     onTapClear: (_) => select.onClear(),
-    onMoveBegin: (_, _) => select.move?.onBegin(layerId) ?? false,
+    onMoveBegin: (_, frame) => select.move?.onBegin(layerId, frame) ?? false,
     onMoveUpdate: (frameDelta, rowDelta) => select.move?.onUpdate(
       frameDelta,
       resolveBlockMoveTargetLayer(rows: rows, source: row, rowDelta: rowDelta),

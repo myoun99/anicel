@@ -70,7 +70,7 @@ TimelineRangeGestureCallbacks timelineGridRangeCallbacks({
     // fallback [LaneRowAddress] documents — and its rows count from it.
     // Refusing here is what made "grab the band on an fx row" do nothing
     // at all.
-    onMoveBegin: (row, _) => rangeMove.begin(row),
+    onMoveBegin: rangeMove.begin,
     onMoveUpdate: rangeMove.update,
     onMoveEnd: rangeMove.end,
     onMoveCancel: rangeMove.cancel,

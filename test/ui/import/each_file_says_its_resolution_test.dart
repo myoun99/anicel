@@ -8,8 +8,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/services/media/video_decode_worker.dart';
 import 'package:anicel/src/services/pdf/pdf_render_service.dart';
+import 'package:anicel/src/services/persistence/folder_grant.dart'
+    show GrantKind, handedPath;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/import/import_dialog.dart';
+import 'package:anicel/src/ui/menu/opened_files_door.dart'
+    show intoTheImportWindow, sortOpened;
 
 import '../../helpers/fake_pdf_document.dart';
 import '../../helpers/fake_video_backend.dart';
@@ -135,16 +139,33 @@ void main() {
     );
   });
 
-  testWidgets('a file the window does not list is never read — a loose '
-      'movie dropped with a folder is set aside, and its decoder never '
-      'opened', (tester) async {
+  // ↩️Until H93 the case was a loose movie dropped beside a cut folder,
+  // which the folder set aside; a folder is its files now, and what it
+  // does not list is what lies in a folder of its own.
+  testWidgets('a file the window does not list is never read — a movie in '
+      'a folder inside the opened one, and its decoder never opened', (
+    tester,
+  ) async {
     final backend = FakeVideoBackend();
     debugVideoDecodeBackend = backend;
     final folder = Directory(
       '${tempDir.path}${Platform.pathSeparator}c001',
     )..createSync();
-    final movie = write('cut.mp4', standInMovieBytes);
-    await open(tester, [folder.path, movie]);
+    final sub = Directory('${folder.path}${Platform.pathSeparator}sub')
+      ..createSync();
+    File(
+      '${sub.path}${Platform.pathSeparator}cut.mp4',
+    ).writeAsBytesSync(standInMovieBytes);
+    await tester.runAsync(() => writeSolidPng(folder, 'A1.png'));
+    // What the one door hands the window of the folder.
+    final handed = [
+      for (final grant in intoTheImportWindow(
+        sortOpened([handedPath(folder.path)]),
+      ))
+        if (grant.kind == GrantKind.file) grant.path!,
+    ];
+    expect(handed, hasLength(1), reason: '⛔premise: the picture alone');
+    await open(tester, handed);
 
     await lendBothClocks(tester, rounds: 10, step: step);
     expect(backend.openedAt, isEmpty);

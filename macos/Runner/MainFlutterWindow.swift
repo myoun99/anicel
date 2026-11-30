@@ -229,8 +229,22 @@ final class PathGrantHandler {
     }
     let source = URL(fileURLWithPath: sourcePath)
     let panel = NSSavePanel()
-    panel.nameFieldStringValue = suggestedName ?? source.lastPathComponent
+    let name = suggestedName ?? source.lastPathComponent
+    panel.nameFieldStringValue = name
     panel.canCreateDirectories = true
+    // H73 (user 2026-11-24: "the extension is not added like on Windows —
+    // solve it the same way on every platform"): what is written decides
+    // the extension — the name Dart suggests — and a name typed bare still
+    // ends in it. Everywhere else the APP appends it after the window
+    // answers (`_withItsSuffix`, folder_pick_flow.dart); here it cannot:
+    // the sandbox grants the one URL the panel answered, and the same name
+    // with a suffix is a file the app was never handed (cf28c8677). So the
+    // panel is told the type and appends it itself. Left unset where the
+    // name has no extension, as `pickFiles` leaves an empty filter unset.
+    let suffix = URL(fileURLWithPath: name).pathExtension
+    if !suffix.isEmpty, let type = UTType(filenameExtension: suffix) {
+      panel.allowedContentTypes = [type]
+    }
     let complete: (NSApplication.ModalResponse) -> Void = { [weak self] response in
       guard response == .OK, let destination = panel.url else {
         result(["status": "cancelled"])
@@ -310,7 +324,9 @@ final class PathGrantHandler {
   /// Takes the scope and mints a bookmark. The path it reports is an
   /// ordinary POSIX path — once the scope is open the sandbox extension
   /// applies process-wide, so the Dart save stack keeps using `dart:io`.
-  private func grantPayload(for url: URL, requiringScope: Bool = false)
+  /// Not private: what Finder hands says its files with it too
+  /// ([HandedFilesDoor]).
+  func grantPayload(for url: URL, requiringScope: Bool = false)
     -> [String: Any?]
   {
     let opened = url.startAccessingSecurityScopedResource()
@@ -1004,6 +1020,69 @@ final class LaunchSplash {
   }
 }
 
+/// open-door-files-app (tapping-an-anicel-file-in-the-files-app-opens-an-
+/// empty-project, 유저 2026-11-26: 「… 전플랫폼도 확인해서」): what Finder
+/// opens Anicel with — a double-click, 「다음으로 열기」, a drop on the Dock
+/// icon — goes through the one door a pick goes through, said on the
+/// channel Android and the Windows runner say their handed files on
+/// (lib/src/native/handed_files.dart), each file as a pick says it
+/// (`PathGrantHandler.grantPayload`), held until the first frame Dart says
+/// on `anicel/launch` (the one first-frame hook this embedder has): before
+/// it nothing in Dart hears the channel, as on Android
+/// (`MainActivity.hand`). Finder does not put the file in the launch's
+/// arguments, as Windows does: AppKit says it to the app delegate, and
+/// FlutterAppDelegate hands it to its lifecycle delegates — this is one.
+///
+/// test/architecture/a_file_the_files_app_hands_goes_through_the_door_test.dart
+/// reads these.
+///
+/// UNVERIFIED-ON-DEVICE: authored on the Windows workstation like the rest
+/// of this file. Needs one macOS build: a project double-clicked with
+/// Anicel running and with it not.
+final class HandedFilesDoor: NSObject, FlutterAppLifecycleDelegate {
+  init(
+    messenger: FlutterBinaryMessenger,
+    grant: @escaping (URL) -> [String: Any?]
+  ) {
+    handedFiles = FlutterMethodChannel(
+      name: handedFilesChannel, binaryMessenger: messenger)
+    self.grant = grant
+  }
+
+  private let handedFilesChannel = "anicel/handed_files"
+  private let openHanded = "open"
+  private let handedFiles: FlutterMethodChannel
+  private let grant: (URL) -> [String: Any?]
+  private var heldForTheFirstFrame: [[String: Any?]]? = []
+
+  @objc(handleOpenURLs:)
+  func handleOpenURLs(_ urls: [URL]) -> Bool {
+    var items: [[String: Any?]] = []
+    for url in urls where url.isFileURL {
+      if let granted = grant(url)["items"] as? [[String: Any?]] {
+        items.append(contentsOf: granted)
+      }
+    }
+    if items.isEmpty {
+      return false
+    }
+    if heldForTheFirstFrame != nil {
+      heldForTheFirstFrame?.append(contentsOf: items)
+    } else {
+      handedFiles.invokeMethod(openHanded, arguments: items)
+    }
+    return true
+  }
+
+  func firstFrame() {
+    guard let held = heldForTheFirstFrame else { return }
+    heldForTheFirstFrame = nil
+    if !held.isEmpty {
+      handedFiles.invokeMethod(openHanded, arguments: held)
+    }
+  }
+}
+
 class MainFlutterWindow: NSWindow {
   private let penStreamHandler = PenSidecarStreamHandler()
 
@@ -1018,6 +1097,9 @@ class MainFlutterWindow: NSWindow {
   /// channel keeps no strong reference, and this object owns the open
   /// security scopes.
   private let pathGrantHandler = PathGrantHandler()
+
+  /// Held here: FlutterAppDelegate keeps its lifecycle delegates weakly.
+  private var handedFilesDoor: HandedFilesDoor?
 
   override func awakeFromNib() {
     // Before the engine starts: starting it is the wait the splash covers.
@@ -1070,6 +1152,15 @@ class MainFlutterWindow: NSWindow {
       handler.handle(call, host: self, result)
     }
 
+    // What Finder opens Anicel with (HandedFilesDoor) — heard from before
+    // the launch finishes, which is when AppKit says a double-clicked file.
+    let handedFilesDoor = HandedFilesDoor(
+      messenger: flutterViewController.engine.binaryMessenger,
+      grant: { url in handler.grantPayload(for: url) })
+    self.handedFilesDoor = handedFilesDoor
+    (NSApp.delegate as? FlutterAppLifecycleProvider)?
+      .addApplicationLifecycleDelegate(handedFilesDoor)
+
     // I-103-Q1: the battery the top strip shows — the one question
     // DeviceBattery asks every platform. A Mac without one answers nil, and
     // the strip keeps no place for it.
@@ -1080,6 +1171,21 @@ class MainFlutterWindow: NSWindow {
       switch call.method {
       case "read":
         result(MainFlutterWindow.batteryReading())
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+
+    // a-held-flip-key-steps-once-on-the-ipad-Q1 (user 2026-11-27,
+    // app-os-pace): the pace the app repeats a key held at — the Mac's own
+    // keyboard settings (lib/src/native/os_key_repeat.dart).
+    let keyRepeatChannel = FlutterMethodChannel(
+      name: "anicel/key_repeat",
+      binaryMessenger: flutterViewController.engine.binaryMessenger)
+    keyRepeatChannel.setMethodCallHandler { call, result in
+      switch call.method {
+      case "read":
+        result(MainFlutterWindow.keyRepeatPace())
       default:
         result(FlutterMethodNotImplemented)
       }
@@ -1105,6 +1211,7 @@ class MainFlutterWindow: NSWindow {
         self?.ignoresMouseEvents = false
         // After the window shows, so the screen is never left with neither.
         self?.launchSplash.close()
+        self?.handedFilesDoor?.firstFrame()
         result(nil)
       default:
         result(FlutterMethodNotImplemented)
@@ -1122,6 +1229,17 @@ class MainFlutterWindow: NSWindow {
   /// already full) — or nil on a Mac that has none.
   ///
   /// UNVERIFIED-ON-DEVICE: authored on the Windows workstation.
+  /// The pace as `OsKeyRepeat.paceOf` reads it, in milliseconds: how long
+  /// a key is held before its first repeat, and between its repeats.
+  ///
+  /// UNVERIFIED-ON-DEVICE: authored on the Windows workstation.
+  static func keyRepeatPace() -> [String: Any] {
+    return [
+      "delay": NSEvent.keyRepeatDelay * 1000,
+      "interval": NSEvent.keyRepeatInterval * 1000,
+    ]
+  }
+
   static func batteryReading() -> [String: Any]? {
     let snapshot = IOPSCopyPowerSourcesInfo().takeRetainedValue()
     let sources = IOPSCopyPowerSourcesList(snapshot).takeRetainedValue() as Array

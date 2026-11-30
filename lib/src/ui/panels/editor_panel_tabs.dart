@@ -400,8 +400,16 @@ class _EditorPanelTabsState extends State<EditorPanelTabs> {
             // is still hit-testable but permanently covered: a long-press
             // aimed at the sheet's last row switched the panel instead.
             child: ClipRect(
-              child: ColoredBox(
-                color: colorScheme.surface,
+              // 🚨THE PANEL STANDS ON A SHEET THAT PAINTS ITS GROUND
+              // ([LiveSheet.ground]): what a pointer lights in the panel is
+              // laid under what the panel holds, and the dock keeps its
+              // image (card an-ink-well-repaints-its-material-for-a-hover-
+              // it-lays-no-ink-for, 2026-11-25). ↩️The ground was a
+              // [ColoredBox] in the dock's picture, and no sheet lay on it:
+              // a pointer onto each onion skin number or palette place took
+              // the dock's image again.
+              child: LiveSheet(
+                ground: colorScheme.surface,
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
@@ -996,10 +1004,14 @@ class _PanelTabButton extends StatelessWidget {
     // A CLEAR PLATE (card a-hover-in-a-capsule-or-a-dock-takes-the-regions-
     // image-again, 2026-11-24): its hover is laid on the strip's sheet, so a
     // pointer going onto a tab behind another takes no image of its dock.
-    // The selected tab's fill is a ground of its own, over the sheet, and
-    // its hover lights in place on it ([LiveSheet.overAGroundOfItsOwn] —
-    // its band still on the sheet) — the foot of the panel, and the one tab
-    // a hover still costs an image. ↩️An InkWell
+    // The selected tab is a FILLED plate, its fill laid on the same sheet
+    // with its hover over it (🗣️a-hover-in-a-capsule-or-a-dock-takes-the-
+    // regions-image-again-Q3, 유저 2026-11-26: 「채움까지 불빛 층에」,
+    // [RailPlateButton.fill]) — so going onto the front tab takes no image
+    // either, by the code every tab's hover goes by. ↩️Its fill was a ground
+    // of its own over the sheet and its hover lit in place on it, the one
+    // tab a hover still cost an image (관제 11-24 「선택된 위쪽 탭은 그대로」
+    // and Q1 「그대로」 the same day — Q3 reopened Q1). ↩️An InkWell
     // under a press claim, which repainted the strip's picture for every
     // tab's hover. Manual trigger: hover tooltips still work, but no
     // long-press recognizer competes with drag lifts.
@@ -1015,6 +1027,7 @@ class _PanelTabButton extends StatelessWidget {
         tooltip: label,
         onPressed: onPressed,
         shape: _shape(),
+        fill: selected ? colorScheme.surface : null,
         // The band is CUT by the tab's shape, the way every other grip in
         // the app is cut by the panel it belongs to: the tab's rounded
         // corners cut it, so it reads as the tab's own edge.
@@ -1048,20 +1061,15 @@ class _PanelTabButton extends StatelessWidget {
         ),
       ),
     );
-    if (!selected) {
-      return plate;
-    }
     // THE SELECTED TAB IS THE PANEL'S FOOT, not a chip lying on the sill.
     // It wears the body's own fill and rounds only the corners AWAY from
     // the body, so the seam between them disappears and the panel reads as
     // one shape that grows out of its buttons — which is what the sill was
     // for. Its neighbours are bare, so the fill still says which one is on,
     // alongside the accent glyph and the band on the edge facing the WINDOW
-    // rather than along the seam the panel wants invisible.
-    return DecoratedBox(
-      decoration: ShapeDecoration(color: colorScheme.surface, shape: _shape()),
-      child: LiveSheet.overAGroundOfItsOwn(child: plate),
-    );
+    // rather than along the seam the panel wants invisible — its plate's
+    // [RailPlateButton.fill].
+    return plate;
   }
 }
 

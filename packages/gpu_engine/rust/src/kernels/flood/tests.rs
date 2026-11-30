@@ -142,7 +142,7 @@ fn gap_closed_inside(
     let Rig { engine, flood, masks } = rig();
     let tiles = tiles(engine, (across, down), colour);
     let picture = Picture {
-        tiles: &tiles,
+        tiles,
         across,
         down,
         inside,
@@ -161,7 +161,7 @@ fn flooded(
     let Rig { engine, flood, .. } = rig();
     let tiles = tiles(engine, (across, down), colour);
     let picture = Picture {
-        tiles: &tiles,
+        tiles,
         across,
         down,
         inside,
@@ -352,7 +352,7 @@ fn a_seed_off_the_box_or_a_box_off_the_grid_is_refused() {
     let Rig { engine, flood, .. } = rig();
     let tiles = tiles(engine, (1, 1), |_, _| [0, 0, 0, 255]);
     let picture = |left, top, right, bottom| Picture {
-        tiles: &tiles,
+        tiles: tiles.clone(),
         across: 1,
         down: 1,
         inside: Extent {

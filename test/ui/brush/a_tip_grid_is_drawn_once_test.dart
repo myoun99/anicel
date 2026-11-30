@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/brush_tip_entry.dart'
     show brushTipThumbnailSide;
+import 'package:anicel/src/native/lost_screen.dart';
 import 'package:anicel/src/ui/brush/brush_tip_preview.dart';
 
 /// 🚨A SAMPLED TIP'S GRID IS DRAWN ONCE AND PLACED 1:1 EVERY FRAME
@@ -92,6 +93,42 @@ void main() {
       expect(worst, lessThanOrEqualTo(3));
     });
   }
+
+  testWidgets('🚨the screen standing again in a context made anew lets the '
+      'old drawing go, and the grid is drawn again', (tester) async {
+    addTearDown(LostScreen.debugForget);
+    await tester.pumpWidget(_icon(picture, ink: ink, extent: 24));
+    final grid = tester.renderObject<RenderBrushTipGrid>(
+      find.byType(BrushTipMaskPreview),
+    );
+    final first = grid.debugDrawing!;
+
+    LostScreen.debugStandAgain((
+      reason: 0x300E,
+      seenAt: DateTime(2026, 11, 26, 9, 15),
+      by: ScreenGoneBy.engine,
+    ));
+    expect(
+      first.debugDisposed,
+      isTrue,
+      reason: 'made in the context that went',
+    );
+    await tester.pump();
+    final again = grid.debugDrawing;
+    expect(again, isNot(same(first)));
+    expect(grid, paints..drawImageRect(image: again));
+
+    await tester.pumpWidget(const SizedBox());
+    expect(tester.takeException(), isNull);
+    LostScreen.debugStandAgain((
+      reason: 0x300E,
+      seenAt: DateTime(2026, 11, 26, 9, 16),
+      by: ScreenGoneBy.engine,
+    ));
+    // A grid gone hears nothing more: heard, it would ask a disposed render
+    // object to paint, and the notifier reports what that throws.
+    expect(again!.debugDisposed, isTrue, reason: 'premise: it went with it');
+  });
 
   testWidgets('a new look, a new size and leaving each let the old drawing '
       'go', (tester) async {

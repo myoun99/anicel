@@ -43,6 +43,18 @@
 // `flutter` command already under way: a batch that runs has to be able
 // to end.
 //
+// 🔨BUILT BEFORE IT OPENS (card a-measurement-window-holds-its-own-openers-
+// cargo, 관제 2026-11-26 on 보드/인프라's reading): the window holds its
+// opener's runs too — its `flutter test` in the line, its crate's cargo,
+// its land's gates. The brush's window that day (02:35–02:47) lost its
+// first ten minutes to its own measuring build, held by cargo_turn. Letting
+// the opener's runs through was weighed and refused: a run would have to
+// name itself the opener, a new state no run has, and that one name would
+// answer both 「who opened it」 and 「who goes by」 — anyone who gave it
+// would go by. So what a measurement needs is built before the window
+// opens, and measured with what was built, outside the line; the window
+// says so as it opens ([kBuildBeforeTheWindow]).
+//
 // ⚠️TWO READERS, NOT THREE: tool/measure_window.sh reads the same file for
 // the shell, and says the same words.
 import 'dart:io';
@@ -50,6 +62,12 @@ import 'dart:io';
 /// The window's file in the machine's line folder (`queueFolder`): its
 /// deadline in whole seconds since the epoch, a tab, and who opened it.
 const kWindowFile = 'window';
+
+/// What the window tells its opener as it opens (🔨BUILT BEFORE IT OPENS).
+const kBuildBeforeTheWindow =
+    'test_queue: its opener\'s runs wait too — build what the measurement '
+    'needs (a crate\'s cargo, a test build) before opening, and measure '
+    'with what was built, outside the line';
 
 /// An open window: who opened it, and when it closes by itself.
 typedef MeasureWindow = ({String who, DateTime until});
@@ -168,7 +186,9 @@ int windowCommand(
   }
   say('test_queue: the measurement window is open till '
       '${_clock(window.until)} (${window.who}) — what runs runs to its end, '
-      'and nothing new starts. In the line now:');
+      'and nothing new starts.');
+  say(kBuildBeforeTheWindow);
+  say('In the line now:');
   describe(line).forEach(say);
   return 0;
 }

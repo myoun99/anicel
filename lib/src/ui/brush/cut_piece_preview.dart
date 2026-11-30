@@ -9,6 +9,7 @@ import '../../models/brush_blend_mode.dart';
 import '../../models/cut_piece.dart';
 import '../repaint_props.dart';
 import '../timeline/memo_token.dart';
+import '../widgets/drawn_again_when_the_screen_stands.dart';
 
 /// Decodes the held piece ONCE and hands the image to [builder], null until
 /// the decode lands.
@@ -46,7 +47,8 @@ class CutPieceImageHost extends StatefulWidget {
   State<CutPieceImageHost> createState() => _CutPieceImageHostState();
 }
 
-class _CutPieceImageHostState extends State<CutPieceImageHost> {
+class _CutPieceImageHostState extends State<CutPieceImageHost>
+    with ShownAgainWhenTheScreenStands<CutPieceImageHost> {
   ui.Image? _image;
 
   /// Bumped per request, so a decode that lands after the piece changed (or
@@ -70,6 +72,14 @@ class _CutPieceImageHostState extends State<CutPieceImageHost> {
       unawaited(_decode());
     }
   }
+
+  /// 🚨THE SCREEN STOOD AGAIN IN A CONTEXT MADE ANEW (board
+  /// the-screen-stands-again-but-the-apps-own-pictures-do-not, 검증
+  /// 2026-11-26): the piece was decoded in the context that went and draws
+  /// empty in the new one — it is decoded again, and the old let go once
+  /// the new lands, as at any new piece.
+  @override
+  void drawAgainOnTheNewScreen() => unawaited(_decode());
 
   Future<void> _decode() async {
     final piece = widget.piece;

@@ -1385,4 +1385,86 @@ void main() {
       expect(moves, [CanvasPoint(x: 230, y: 150)]);
     });
   });
+
+  /// 🚨★★★**THE HANDLE OR THE KNOB THE HAND IS ON IS DRAWN AS BIG AS IT IS
+  /// TAKEN** (H79) — a mouse over the row's box, as the hand is.
+  ///
+  /// 🗣️유저 2026-11-24: 「평소엔 작다가(인식박스크기는 동일) 호버되있거나
+  /// 조작중에 인식박스크기만큼 커지도록 … 싹다적용」 · H79-Q1 「동그란 점도
+  /// 같이」.
+  group('under the hand (H79)', () {
+    Finder chrome() => find.descendant(
+      of: find.byKey(const ValueKey<String>('row-transform-box')),
+      matching: find.byType(CustomPaint),
+    );
+
+    Future<TestGesture> mouseAt(WidgetTester tester, Offset at) async {
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: at);
+      addTearDown(mouse.removePointer);
+      await tester.pump();
+      return mouse;
+    }
+
+    testWidgets('🎯a corner a mouse is over is drawn as big as it is taken, '
+        'and off it, small again', (tester) async {
+      await pumpBox(tester, box(scales: []));
+      final grown = Rect.fromCenter(
+        center: const Offset(300, 250),
+        width: 14.5,
+        height: 14.5,
+      );
+      final mouse = await mouseAt(tester, const Offset(250, 200));
+      expect(chrome(), isNot(_drawsRect(grown)), reason: 'at rest');
+      await mouse.moveTo(const Offset(306, 256));
+      await tester.pump();
+      expect(chrome(), _drawsRect(grown));
+      await mouse.moveTo(const Offset(250, 200));
+      await tester.pump();
+      expect(chrome(), isNot(_drawsRect(grown)));
+    });
+
+    testWidgets("🎯a path's knob a mouse is over is drawn as big as it is "
+        'taken', (tester) async {
+      await pumpBox(
+        tester,
+        box(
+          tangents: [
+            (
+              at: CanvasPoint(x: 20, y: 20),
+              ahead: (at: CanvasPoint(x: 50, y: 20), landing: into([])),
+              behind: null,
+            ),
+          ],
+        ),
+      );
+      final mouse = await mouseAt(tester, const Offset(250, 200));
+      expect(
+        chrome(),
+        isNot(_drawsCircle(const Offset(50, 20), 7)),
+        reason: 'at rest',
+      );
+      await mouse.moveTo(const Offset(55, 24));
+      await tester.pump();
+      expect(chrome(), _drawsCircle(const Offset(50, 20), 7));
+    });
+  });
 }
+
+/// What paints a rect of [rect] among the rest — `paints..rect` reads only
+/// the next rect drawn, and the mark the hand is on is not the first.
+PaintPattern _drawsRect(Rect rect) => paints
+  ..something(
+    (method, arguments) => method == #drawRect && arguments.first == rect,
+  );
+
+/// What paints a circle of [radius] at [at] among the rest —
+/// `paints..circle` reads only the next circle drawn, and the mark the hand
+/// is on is not the first.
+PaintPattern _drawsCircle(Offset at, double radius) => paints
+  ..something(
+    (method, arguments) =>
+        method == #drawCircle &&
+        ((arguments[0] as Offset) - at).distance < 0.01 &&
+        ((arguments[1] as double) - radius).abs() < 1e-6,
+  );

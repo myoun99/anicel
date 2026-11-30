@@ -445,6 +445,11 @@ const _imageHolders = <String, String>{
   // census-misses-bake-once-images). Three held pictures nothing counted,
   // counted since:
   'lib/src/ui/text/word_bake.dart → _images': 'counted:imageBytes',
+  // 🆕2026-11-26 (card a-fast-vertical-timeline-scroll-paints-row-pictures-
+  // a-notch-behind-their-labels Q3): the shapes a frame draws itself on the
+  // grid's CPU raster, kept to be laid again.
+  'lib/src/ui/timeline/timeline_grid_shapes.dart → _kept':
+      'counted:keptShapeBytes',
   'lib/src/ui/brush/brush_stroke_preview_cache.dart → _store':
       'counted:sampleBytes',
   // ↩️The timeline's tiles were the third (`timeline_grid_tile_store.dart`,

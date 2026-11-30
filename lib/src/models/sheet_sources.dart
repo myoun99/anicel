@@ -66,8 +66,9 @@ class SheetSources {
       drawnFrameCount: drawnFrameCount,
       clipToSheet: clipToSheet,
       // Cel columns: ONE gate shared with the envelope and the XDTS export
-      // ([layerTakesSheetCelColumn], D24) — image rows answer false, a
-      // nameless held picture prints nothing.
+      // ([layerTakesSheetCelColumn], D24) — a book of one picture answers
+      // false ([layerMarksSheetBook]), a nameless held picture prints
+      // nothing.
       celLayers: [
         for (final layer in cut.layers)
           if (layerTakesSheetCelColumn(layer)) layer,
@@ -217,8 +218,10 @@ typedef SheetBooks = ({int boundary, List<SheetBookName> books});
 typedef SheetBookName = ({String row, String? picture});
 
 /// The books [layers] (bottom to top, the cut's order) mark on a sheet,
-/// left to right: every image row [layerMarksSheetBook] answers for, at
-/// the boundary of the cel columns below it.
+/// left to right: every row [layerMarksSheetBook] answers for — a 美術 row
+/// of one picture, image row or animation row (H103) — at the boundary of
+/// the cel columns below it. A book of more pictures is one of those
+/// columns itself ([layerTakesSheetCelColumn]).
 ///
 /// ⛔None under the first cel column — 유저 2026-09-25
 /// (timesheet-edge-books-Q1): 「업계에서 보통 A셀 밑, 셀 맨 밑은
@@ -240,9 +243,9 @@ List<SheetBooks> sheetBooksOf(List<Layer> layers) {
 }
 
 /// [layer]'s book names: its own, and the cel number of the picture it
-/// holds. An image row holds one picture a cut ([LayerKind.holdsSingleCel])
-/// — the one its lane shows ([authoredBlockOf]); its bank may hold other
-/// cuts' as well.
+/// holds. A marked book holds one picture a cut
+/// ([laneHoldsOnePictureAtMost]) — the one its lane shows
+/// ([authoredBlockOf]); its bank may hold other cuts' as well.
 SheetBookName sheetBookNameOf(Layer layer) {
   final shown = authoredBlockOf(layer)?.frameId;
   final picture = shown == null ? null : layer.frameById(shown);

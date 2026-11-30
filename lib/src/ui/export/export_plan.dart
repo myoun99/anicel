@@ -9,7 +9,7 @@ import '../../models/export_spec.dart' show ExportScopeKind;
 import '../../models/layer_kind.dart';
 import '../../models/project.dart';
 import '../../models/se_audio_spans.dart';
-import '../../models/se_sound.dart';
+import '../../models/layer.dart';
 import '../../models/storyboard_timeline_layout.dart';
 import '../../models/track.dart';
 import '../../services/project_lookup.dart' show cutPositionOf;
@@ -229,13 +229,13 @@ List<ExportFrameTask> exportFramesBefore(
 /// mix renders through the same mixer, which is the whole point: what the
 /// preview played is what the file holds.
 /// One span, trimmed into the exported window [audibleStart, audibleEnd)
-/// — or null when the window closed before it opened. The row's volume is
-/// read at the frames the trimmed span sounds, as playback reads it
-/// ([ScheduledAudioClip.ofSpan]).
+/// — or null when the window closed before it opened. The row's sound is
+/// read at the frames the trimmed span sounds and its filters over the
+/// span, as playback reads them ([ScheduledAudioClip.ofSpan]).
 ScheduledAudioClip? _trimmedExportClip(
   SeAudioSpan span, {
   required _ExportWindow at,
-  required SeSound sound,
+  required Layer row,
 }) {
   if (at.audibleEnd <= at.audibleStart) {
     return null;
@@ -247,7 +247,7 @@ ScheduledAudioClip? _trimmedExportClip(
     // The clip's offset trim seeks past the skipped file head on top of
     // any range clipping.
     clippedLead: at.audibleStart - at.spanExportStart,
-    sound: sound,
+    row: row,
   );
 }
 
@@ -298,7 +298,7 @@ Iterable<ScheduledAudioClip> _cutOwnedSpans(_ExportBlock block) sync* {
           audibleStart: math.max(block.start, offsetFrames),
           audibleEnd: math.min(block.end, offsetFrames + span.lengthFrames),
         ),
-        sound: layer.seSound,
+        row: layer,
       );
       if (clip != null) {
         yield clip;
@@ -450,7 +450,7 @@ Iterable<ScheduledAudioClip> _trackOwnedSpans(
           audibleStart: math.max(block.start, exportPos),
           audibleEnd: math.min(runEnd, exportPos + span.lengthFrames),
         ),
-        sound: layer.seSound,
+        row: layer,
       );
       if (clip != null) {
         yield clip;

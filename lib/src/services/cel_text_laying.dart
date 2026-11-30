@@ -34,7 +34,6 @@
 /// (float-warp-resamples-in-the-c-engine (1)(2), 2026-11-11).
 library;
 
-import 'dart:math' as math;
 import 'dart:typed_data';
 
 import '../core/floor_math.dart';
@@ -329,10 +328,8 @@ bool _holdsColourBehindNothing(BitmapTile tile) => tile.readPixels((_, view) {
   Map<TileCoord, BitmapTile> plate,
   int tileSize,
 ) => _stamps[plate] ??= () {
-  final left = plate.keys.map((coord) => coord.x).reduce(math.min);
-  final top = plate.keys.map((coord) => coord.y).reduce(math.min);
-  final right = plate.keys.map((coord) => coord.x).reduce(math.max);
-  final bottom = plate.keys.map((coord) => coord.y).reduce(math.max);
+  final (firstX: left, lastX: right, firstY: top, lastY: bottom) =
+      tileRangeOf(plate.keys)!;
   final width = (right - left + 1) * tileSize;
   final height = (bottom - top + 1) * tileSize;
   const bytes = BitmapTile.bytesPerPixel;

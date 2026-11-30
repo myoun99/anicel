@@ -1203,7 +1203,7 @@ void main() {
     appGpuEngine.debugForgetKernels();
     expect(composite.chainsAreToCome, isTrue, reason: '⛔premise');
     return (
-      tools: (composite: composite, letters: letters),
+      tools: EngineFrameTools(composite: composite, letters: letters),
       built: debugKernelsCompiledHere,
     );
   }
@@ -1872,10 +1872,11 @@ final class _DrawsOverTheStroke implements FxPluginRunner {
   int? reach(Float64List values, FxPluginMoment moment) => 0;
 
   @override
-  Future<FxPluginTiles?> render({
+  Future<FxPluginMade?> render({
     required FxPluginInput input,
     required Float64List values,
     required FxPluginMoment moment,
+    FxPluginSince? since,
   }) async {
     final pixels = fxPluginInputPixels(input);
     if (pixels == null) {
@@ -1886,7 +1887,7 @@ final class _DrawsOverTheStroke implements FxPluginRunner {
           pixels[at + 1] == colour[1] &&
           pixels[at + 2] == colour[2] &&
           pixels[at + 3] == colour[3]) {
-        return fxPluginTilesOf(input, pixels);
+        return (tiles: fxPluginTilesOf(input, pixels), far: 0);
       }
     }
     return null;
@@ -1913,10 +1914,11 @@ final class _ShiftsByItsFrame implements FxPluginRunner {
       moment.frameIndex + 1;
 
   @override
-  Future<FxPluginTiles?> render({
+  Future<FxPluginMade?> render({
     required FxPluginInput input,
     required Float64List values,
     required FxPluginMoment moment,
+    FxPluginSince? since,
   }) {
     renders += 1;
     return ShiftingFxPlugin(

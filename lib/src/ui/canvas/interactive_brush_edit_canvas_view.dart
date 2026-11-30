@@ -115,11 +115,19 @@ Duration shapeShowFrameShare = const Duration(microseconds: 4000);
 /// had moved, or 확정 laying them again, took the selection's ramp a second
 /// time (brush-fidelity-Q11). ↩️Till 2026-11-14 the ghost's pieces came
 /// through the door cut on the CPU, and laid through no selection.
+///
+/// 🚨[ready] says whether what the pieces read is at hand: a frame lays none
+/// of them till it is, and asking it may be what asks for it (card
+/// the-ui-isolate-still-waits-for-the-gpu-in-places-Q4 = A — the area's
+/// runs, told with no wait for the GPU here). The last whole shape stays up
+/// meanwhile (I-69-Q4ⓒ: a LATE shape, never a half one); a landing lays
+/// them all the same, waiting for what it reads.
 typedef ShapeArea = ({
   Object shape,
   Iterable<BrushDab> Function() pieces,
   BrushBlendMode blend,
   SelectionClip? Function() selection,
+  bool Function() ready,
 });
 
 /// The fill's gradient knobs and the sub colour — the rail swatch's back
@@ -1009,14 +1017,12 @@ class _InteractiveBrushEditCanvasViewState
   ({List<BrushDab> dabs, BitmapSurface base, List<PromotedStrokeTile> tiles})?
   _pendingFill;
 
-  /// The pointer whose press holds the fill, where it came down — what its
-  /// mark's checker is pushed from (F-568) — and the range it covers where
-  /// the press is now (I-160): null while the seed reaches nothing. The
-  /// lift lays that range ([_BrushEditFill.lift]).
+  /// The press that holds the fill ([_FillPress]). The lift lays its range
+  /// ([_BrushEditFill.lift]).
   ///
   /// One value — see the second-finger branch, which is where a press stops
   /// being this fill's gesture.
-  ({int pointer, CanvasPoint from, FillRange? range})? _fillPress;
+  _FillPress? _fillPress;
 
   /// A range picked with the gradient on (I-160), held for the press that
   /// lays its gradient — and that press's drag, from where it landed to

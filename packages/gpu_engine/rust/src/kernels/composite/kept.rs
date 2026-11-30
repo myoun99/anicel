@@ -101,6 +101,13 @@ fn unplaced_over([left, top, right, bottom]: [i32; 4]) -> Option<TileSet> {
     TileSet::unplaced((left, top), (right.abs_diff(left), bottom.abs_diff(top)))
 }
 
+/// The tiles the pixels `extent` meet that `plan` lays anything on
+/// ([`Plan::lays_on`]), row by row: what a picture made over them runs.
+pub(super) fn laid_on(plan: &Plan, extent: [i32; 4]) -> Option<Vec<(i32, i32)>> {
+    let grid = unplaced_over(extent)?.grid();
+    Some(grid.into_iter().filter(|&tile| plan.lays_on(tile)).collect())
+}
+
 impl Kept {
     /// `plan` composited over the pixels `extent`, [left, top, right,
     /// bottom), nothing past it, and kept.
@@ -152,14 +159,21 @@ impl Kept {
     ///
     /// ⚠️As the pool stands: a picture on its way to it is told by nothing
     /// yet, and the tiles this one will hold of it are counted as made.
+    ///
+    /// ↩️ITS TELLINGS STAY HERE (card
+    /// a-warm-picture-composites-six-times-slower-on-the-galaxy-tab,
+    /// 2026-11-26): from 0f908b6e7 to 4553e805e the weigh left them on its
+    /// plan for the making, told again by nothing where the pool had not
+    /// moved, and none ever reached one — the app plans a frame afresh to
+    /// weigh it and again to lay it, each plan let go of once used
+    /// (layer_stack_engine_screen.dart: `bytesToMake` and `_laid`, each
+    /// through `_planned`). 🔬Main PC, CSM 14 cut 346: 0 of 36 pictures
+    /// made were handed one, 1.4 ms of telling a picture as before. A
+    /// telling handed across plans needs them told apart by what they hold.
     pub(crate) fn tiles_made(plan: &Plan, extent: [i32; 4], pictures: &Pictures) -> Option<usize> {
-        let set = unplaced_over(extent)?;
-        let made_of: Vec<Option<MadeOf>> = set
-            .grid()
-            .into_iter()
-            .filter(|&tile| plan.lays_on(tile))
-            .map(|tile| plan.made_of(tile, extent))
-            .collect();
+        let plan = &Plan { variant: pictures.variant(), ..*plan };
+        let made_of: Vec<Option<MadeOf>> =
+            laid_on(plan, extent)?.into_iter().map(|tile| plan.made_of(tile, extent)).collect();
         let kept = pictures.keeps(&made_of);
         Some(run_for(&made_of, |tile| kept[tile]).into_iter().filter(|&(tile, first)| tile == first).count())
     }
@@ -228,6 +242,7 @@ impl Kept {
         tiles: &[(i32, i32)],
         budget: Budget,
     ) -> Option<()> {
+        let plan = &Plan { variant: self.pictures.variant(), ..*plan };
         let made_of: Vec<Option<MadeOf>> =
             tiles.iter().map(|&tile| plan.made_of(tile, self.extent)).collect();
         let kept = self.pictures.held_as(engine, &made_of)?;
@@ -421,5 +436,6 @@ pub(crate) fn plan<'a>(tiles: Tiles<'a>, steps: &'a [Step]) -> Plan<'a> {
         steps,
         mask: None,
         stamps: None,
+        variant: 0,
     }
 }

@@ -13,6 +13,7 @@ import 'package:anicel/src/ui/brush/canvas_selection_commands.dart';
 import 'package:anicel/src/ui/canvas/canvas_selection_layer.dart';
 import 'package:anicel/src/ui/canvas/selection_drag.dart';
 
+import '../../helpers/ants_told_here.dart';
 import '../../helpers/brush_canvas_fixture.dart';
 import '../../helpers/device_viewport.dart';
 
@@ -68,6 +69,7 @@ void main() {
                         log.add('asked');
                         return celAnswer;
                       },
+                antsTold: antsToldHere(),
               ),
             ),
           ),

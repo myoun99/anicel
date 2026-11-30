@@ -1,0 +1,177 @@
+import 'dart:typed_data';
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/widgets/live_sheet.dart';
+import 'package:anicel/src/ui/widgets/press_face.dart';
+import 'package:anicel/src/ui/widgets/rail_glyph_button.dart';
+import 'package:anicel/src/ui/widgets/row_plate.dart';
+
+import '../../helpers/rail_group_button.dart';
+
+/// THE SHEET'S LAW, HELD OVER THE APP ([LiveSheet]): a look a face lays on
+/// a sheet is drawn UNDER all the sheet holds, so nothing opaque may stand
+/// between the face and its sheet — or the look is seen nowhere.
+///
+/// 🔬Card a-timeline-rows-hover-is-hidden-under-its-plate (master 11-26):
+/// every face in the timeline's rows laid its hover on the dock's sheet,
+/// under its row's plate and the timeline's ground — lit, and not one
+/// pixel of it on screen; and an outlined face laid there whole (Q3 of
+/// card a-hover-in-a-capsule-or-a-dock-takes-the-regions-image-again)
+/// vanished, edge and all.
+const _capture = ValueKey<String>('every-look-capture');
+const _size = Size(1600, 1000);
+const _away = Offset(790, 990);
+
+/// What paints an opaque ground of its own — over a sheet beyond it.
+String? _opaque(RenderObject box) => switch (box) {
+  RenderPhysicalModel(:final color) when color.a == 1 => 'a physical model',
+  RenderPhysicalShape(:final color) when color.a == 1 => 'a physical shape',
+  RenderRowPlate(:final decoration?) when (decoration.color?.a ?? 0) == 1 =>
+    'a row plate',
+  RenderDecoratedBox(
+    position: DecorationPosition.background,
+    :final decoration,
+  )
+      when switch (decoration) {
+        BoxDecoration(:final color?) => color.a == 1,
+        ShapeDecoration(:final color?) => color.a == 1,
+        _ => false,
+      } =>
+    'a decorated box',
+  _ when box.runtimeType.toString() == '_RenderColoredBox' => 'a coloured box',
+  _ => null,
+};
+
+void main() {
+  Future<TestGesture> pumpPage(WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(_size);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      const RepaintBoundary(
+        key: _capture,
+        child: MaterialApp(home: HomePage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: _away);
+    addTearDown(mouse.removePointer);
+    return mouse;
+  }
+
+  /// Every face on a sheet, and what opaque stands between it and that
+  /// sheet's host — none, by the law.
+  Map<String, List<String>> hiddenFaces(WidgetTester tester) {
+    final hidden = <String, List<String>>{};
+    for (final element in find.byWidgetPredicate((_) => true).evaluate()) {
+      final face = element.renderObject;
+      if (face is! RenderBox || face is! PressFace || !face.attached) {
+        continue;
+      }
+      if (!face.debugLaysOnSheet) {
+        continue;
+      }
+      final between = <String>[];
+      var above = face.parent;
+      while (above != null &&
+          above.runtimeType.toString() != '_RenderHost') {
+        if (_opaque(above) case final what?) {
+          between.add(what);
+        }
+        above = above.parent;
+      }
+      if (above != null && between.isNotEmpty) {
+        hidden['${face.runtimeType} at ${face.localToGlobal(Offset.zero)}'] =
+            between;
+      }
+    }
+    return hidden;
+  }
+
+  testWidgets('🎯nothing opaque stands between a face and the sheet it lays '
+      'its look on — at rest, with the tool settings and the brushes open, '
+      'and with two projects', (tester) async {
+    await pumpPage(tester);
+    expect(hiddenFaces(tester), isEmpty, reason: 'at rest');
+    expect(
+      find.byType(RowPlate),
+      findsWidgets,
+      reason: '⛔전제: the timeline\'s rows are walked',
+    );
+    await pressToolSettingsButton(tester);
+    await tester.pumpAndSettle();
+    expect(hiddenFaces(tester), isEmpty, reason: 'the tool settings');
+    await tester.tap(find.byKey(const ValueKey<String>('panel-tab-brushes')));
+    await tester.pumpAndSettle();
+    expect(hiddenFaces(tester), isEmpty, reason: 'the brushes');
+    for (final key in const ['top-strip-project-button', 'menu-file-new']) {
+      await tester.tap(find.byKey(ValueKey<String>(key)));
+      await tester.pumpAndSettle();
+    }
+    expect(hiddenFaces(tester), isEmpty, reason: 'two projects');
+  });
+
+  testWidgets('🎯a face in a timeline row lights where it stands', (
+    tester,
+  ) async {
+    final mouse = await pumpPage(tester);
+
+    Future<Uint8List> shot() async {
+      for (var frame = 0; frame < 6; frame += 1) {
+        tester.binding.scheduleFrame();
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      late ByteData data;
+      await tester.runAsync(() async {
+        final image = await tester
+            .renderObject<RenderRepaintBoundary>(find.byKey(_capture))
+            .toImage();
+        data = (await image.toByteData())!;
+        image.dispose();
+      });
+      return data.buffer.asUint8List();
+    }
+
+    final faces = tester
+        .renderObjectList<RenderRailGlyphFace>(
+          find.descendant(
+            of: find.byType(RowPlate),
+            matching: find.byType(RailGlyphButton),
+          ),
+        )
+        .where((face) => face.attached)
+        .take(4)
+        .toList();
+    expect(faces, isNotEmpty, reason: '⛔전제: the rows hold glyphs');
+    for (final face in faces) {
+      final box = face.localToGlobal(Offset.zero) & face.size;
+      await mouse.moveTo(_away);
+      final rest = await shot();
+      await mouse.moveTo(box.center);
+      final lit = await shot();
+      expect(face.debugState.hovered, isTrue, reason: '⛔전제: $box');
+      expect(face.debugLayerInk, isNotNull, reason: '⛔전제: $box has ink');
+      var changed = 0;
+      for (var y = box.top.ceil(); y < box.bottom.floor(); y += 1) {
+        for (var x = box.left.ceil(); x < box.right.floor(); x += 1) {
+          final i = (y * _size.width.toInt() + x) * 4;
+          if ((rest[i] - lit[i]).abs() > 1 ||
+              (rest[i + 1] - lit[i + 1]).abs() > 1 ||
+              (rest[i + 2] - lit[i + 2]).abs() > 1) {
+            changed += 1;
+          }
+        }
+      }
+      expect(
+        changed,
+        greaterThan(box.width * box.height / 4),
+        reason: 'the hover of the row face at $box is seen',
+      );
+    }
+  });
+}

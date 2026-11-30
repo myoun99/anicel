@@ -279,8 +279,8 @@ void main() {
     /// Hands `line.wav` over on [os], the save window answering [place]:
     /// the names the save window was asked, the paths the write was
     /// handed, what the picker that places a made file was handed, and
-    /// where the door says the file is. The write makes its file when
-    /// [makes], and says it did when [writes].
+    /// where the door says the file is. The write makes its file, and says
+    /// it did when [writes].
     Future<
       ({
         List<String> asked,
@@ -289,12 +289,7 @@ void main() {
         String? placed,
       })
     >
-    handOver(
-      WidgetTester tester,
-      String os, {
-      bool writes = true,
-      bool makes = true,
-    }) async {
+    handOver(WidgetTester tester, String os, {bool writes = true}) async {
       FolderPicker.debugOperatingSystem = os;
       final asked = <String>[];
       FolderPicker.debugSaveDestinationPicker =
@@ -314,9 +309,7 @@ void main() {
         suggestedName: 'line.wav',
         write: (path) async {
           written.add(path);
-          if (makes) {
-            File(path).writeAsStringSync('the take');
-          }
+          File(path).writeAsStringSync('the take');
           return writes;
         },
       );
@@ -332,35 +325,20 @@ void main() {
       for (final entity in folder.listSync()) fileNameOfPath(entity.path),
     ];
 
-    testWidgets('🎯a Mac asks its save window FIRST, as Windows does — and '
-        'makes the file in a room of its own, then moves it onto the one '
-        'path its sandbox may write: nothing beside it, and no room left '
+    testWidgets('🎯a Mac asks its save window FIRST and writes the file '
+        'straight where it said, as Windows does — nothing beside it '
         '(F-221 ③, 유저 2026-10-06: 「맥도 그럼 윈도랑 통일할수있으면 '
-        '통일」)', (tester) async {
-      final handed = await handOver(tester, 'macos');
+        '통일」 · H112-Q5, 2026-11-30: 「데스크톱은 0바이트 안만들어도 되니까 '
+        '지금대로」)', (tester) async {
+      for (final os in const ['macos', 'windows']) {
+        final handed = await handOver(tester, os);
 
-      expect(handed.asked, ['line.wav'], reason: 'its save window');
-      expect(handed.offered, isEmpty, reason: 'no picker places it after');
-      expect(handed.placed, place);
-      expect(handed.written.single, isNot(place), reason: 'made elsewhere');
-      expect(
-        Directory(folderOfPath(handed.written.single)).existsSync(),
-        isFalse,
-        reason: 'the room goes',
-      );
-      expect(File(place).readAsStringSync(), 'the take');
-      expect(standing(), ['line.wav'], reason: 'nothing beside it');
-    });
-
-    testWidgets('Windows writes it straight where its save window said', (
-      tester,
-    ) async {
-      final handed = await handOver(tester, 'windows');
-
-      expect(handed.asked, ['line.wav']);
-      expect(handed.written, [place]);
-      expect(handed.placed, place);
-      expect(standing(), ['line.wav']);
+        expect(handed.asked, ['line.wav'], reason: '$os: its save window');
+        expect(handed.offered, isEmpty, reason: '$os: no picker after');
+        expect(handed.written, [place], reason: '$os: straight there');
+        expect(handed.placed, place, reason: os);
+        expect(standing(), ['line.wav'], reason: '$os: nothing beside it');
+      }
     });
 
     testWidgets('the iPad has no window that asks before, so the file is '
@@ -372,34 +350,15 @@ void main() {
       expect(handed.written.single, isNot(place));
     });
 
-    testWidgets('a write that fails leaves nothing of its own on either '
-        'road — and on the Mac\'s, a file that stood at the place was never '
-        'touched', (tester) async {
-      final straight = await handOver(tester, 'windows', writes: false);
-      expect(straight.written, [place], reason: '⛔premise: straight there');
-      expect(straight.placed, isNull);
-      expect(standing(), isEmpty, reason: 'what it made there is swept');
+    testWidgets('a write that fails leaves nothing of its own at the place '
+        '— on a Mac as on Windows', (tester) async {
+      for (final os in const ['macos', 'windows']) {
+        final failed = await handOver(tester, os, writes: false);
 
-      File(place).writeAsStringSync('the take before');
-      final moved = await handOver(tester, 'macos', writes: false);
-      expect(moved.placed, isNull);
-      expect(File(place).readAsStringSync(), 'the take before');
-      expect(standing(), ['line.wav']);
-      expect(
-        Directory(folderOfPath(moved.written.single)).existsSync(),
-        isFalse,
-        reason: 'the room goes with what it made',
-      );
-    });
-
-    testWidgets('a write that says it made the file but made none hands '
-        'nothing over on the Mac\'s road — there is nothing to move, and '
-        'nothing is thrown', (tester) async {
-      final handed = await handOver(tester, 'macos', makes: false);
-
-      expect(handed.written, hasLength(1), reason: '⛔premise: it was asked');
-      expect(handed.placed, isNull);
-      expect(standing(), isEmpty);
+        expect(failed.written, [place], reason: '⛔premise: straight there');
+        expect(failed.placed, isNull, reason: os);
+        expect(standing(), isEmpty, reason: '$os: what it made is swept');
+      }
     });
   });
 }

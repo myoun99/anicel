@@ -29,7 +29,7 @@ use super::source_scan::{Verb, hands_out_bytes, verbs};
 /// The verbs handed the engine that stay on their caller's thread, each
 /// with why: none takes the device in hand, and none hands the engine's
 /// thread anything it waits for.
-const ON_THEIR_CALLERS: [(&str, &str); 21] = [
+const ON_THEIR_CALLERS: [(&str, &str); 22] = [
     ("gpu_engine_adapter_name", "the adapter's own word of itself: no device is asked"),
     (
         "gpu_engine_video_memory",
@@ -89,6 +89,12 @@ const ON_THEIR_CALLERS: [(&str, &str); 21] = [
          nothing",
     ),
     (
+        "gpu_engine_pictures_variant",
+        "throws the pictures' own switch (`Pictures::made_under`), an atomic of its own: no \
+         device is asked, and the screen throws it on the UI's thread at each show, where a \
+         frame is built",
+    ),
+    (
         "gpu_engine_timed",
         "throws the engine's own switch (`Took::times`): no device is asked, and the \
          statistics throw it on the UI's thread, where a frame is built",
@@ -119,7 +125,12 @@ const ON_THEIR_CALLERS: [(&str, &str); 21] = [
 /// hand on the device — each named, under why: its body was read for it
 /// (2026-11-14), and a verb that comes after is read for it before it is
 /// written here.
-const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 13] = [
+const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 15] = [
+    (
+        "throws the composite's own switch (`Composite::window`), an atomic of its own: the \
+         screen throws it on the UI's thread at each show, where a frame is built",
+        &["gpu_engine_composite_windowed"],
+    ),
     (
         "the table of what Flutter's GPU has still to read of a screen's texture, under a \
          lock of its own that nothing holds past the table: Flutter's raster thread and \
@@ -194,6 +205,7 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 13] = [
             "gpu_engine_selection_masks_bytes",
             "gpu_engine_readout_bytes",
             "gpu_engine_selection_runs_read",
+            "gpu_engine_flood_read",
             "gpu_engine_run_contours_read",
             "gpu_engine_pool_bytes",
             "gpu_engine_pool_ahead_bytes",
@@ -268,6 +280,13 @@ const NO_HAND_ON_THE_DEVICE: [(&str, &[&str]); 13] = [
          nothing waits for the engine's thread — and no device is asked. The paint that asks for \
          a tile's word bakes it (a-grid-row-paints-its-cells-on-a-canvas-beside-its-tiles-Q3)",
         &["gpu_engine_word_whole", "gpu_engine_word_raster", "gpu_engine_letters_cover"],
+    ),
+    (
+        "draws a grid op stream on the CPU into its caller's bytes, where it is called \
+         (`grid::drawn_on_cpu`, the pass's bytes by `grid/cpu.rs`): no device is asked — a frame \
+         draws a stand-in and a grip in its paint (card a-fast-vertical-timeline-scroll-paints-\
+         row-pictures-a-notch-behind-their-labels Q3)",
+        &["gpu_engine_grid_cpu_draw"],
     ),
 ];
 

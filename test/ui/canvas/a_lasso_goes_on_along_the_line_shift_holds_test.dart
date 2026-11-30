@@ -14,6 +14,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/ants_told_here.dart';
+
 /// 🗣️I-121 (유저 2026-10-21): 「스냅 발생하면 쉬프트 떼기 전까지는 같은스냅」
 /// — a lasso is a path the hand draws as a stroke is (I-110), so the line a
 /// hold kept goes on through it too: the layer hands its drag the line, and
@@ -56,6 +58,7 @@ void main() {
                 onShapeCommitted: (before, after) {},
                 onDrawShape: (copies) => drawn.add(copies.single),
                 shiftLine: line,
+                antsTold: antsToldHere(),
               ),
             ),
           ),

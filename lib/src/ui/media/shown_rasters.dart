@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart' show VoidCallback;
 
 import '../../core/once_a_microtask.dart';
+import '../../native/lost_screen.dart' show ScreenStandsSeen;
 import '../../services/playback/let_go_wanted_latest.dart';
 import '../../services/straight_rgba_image.dart' show decodedImageStillWanted;
 import 'viewer_raster_budget.dart';
@@ -157,7 +158,31 @@ class ShownRasters<K extends Object, A extends Object> {
 
   /// The raster [key] has, at whatever look it landed — a blurrier render
   /// of the SAME page is not a lie about which frame this is.
-  ui.Image? imageOf(K key) => _held[key]?.image;
+  ui.Image? imageOf(K key) {
+    _letGoOfTheOldScreens();
+    return _held[key]?.image;
+  }
+
+  /// What this has seen of the screen standing again.
+  final _stands = ScreenStandsSeen();
+
+  /// 🚨THE SCREEN STOOD AGAIN IN A CONTEXT MADE ANEW (board
+  /// the-screen-stands-again-but-the-apps-own-pictures-do-not, 검증
+  /// 2026-11-26): every picture held was made in the context that went and
+  /// draws empty in the new one — each is let go, and a render still out
+  /// lands nowhere ([turnAway]); the surface asks again as it draws.
+  /// ⛔Not [clear]: what these are pictures of has not gone.
+  void _letGoOfTheOldScreens() {
+    if (!_stands.stoodSince) {
+      return;
+    }
+    turnAway();
+    for (final held in _held.values) {
+      held.image.dispose();
+    }
+    _held.clear();
+    _report(extraBytes);
+  }
 
   /// [key]'s picture was just used: the last to go among those wanted alike
   /// where the surface counts by use ([usedAt]).
@@ -171,6 +196,7 @@ class ShownRasters<K extends Object, A extends Object> {
   /// stays as old as it was, so it is the first to go once the width asked
   /// for is in.
   ui.Image? sharpestOf(bool Function(K key) samePicture) {
+    _letGoOfTheOldScreens();
     ui.Image? sharpest;
     for (final MapEntry(:key, value: held) in _held.entries) {
       if (samePicture(key) &&
@@ -193,7 +219,10 @@ class ShownRasters<K extends Object, A extends Object> {
   bool get pending => rendering || _wanted.isNotEmpty;
 
   /// Whether [key] is ready to draw at [at].
-  bool readyAt(K key, A at) => _held[key]?.at == at;
+  bool readyAt(K key, A at) {
+    _letGoOfTheOldScreens();
+    return _held[key]?.at == at;
+  }
 
   /// Forgets every refusal, so the next ask goes out — the play tick's
   /// retry clock, and a turn of the page by hand.

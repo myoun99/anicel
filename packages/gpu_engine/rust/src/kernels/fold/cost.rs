@@ -128,6 +128,7 @@ fn laying<'a>(
             steps,
             mask: None,
             stamps: None,
+            variant: 0,
         };
         composite.run(engine, &plan, &tiles, NO_EDGE, composite.widest()).expect("composite");
     }

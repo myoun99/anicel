@@ -33,10 +33,10 @@ void main() {
             itemKey: (index) => ValueKey<String>('cell-$index'),
             onDragStart: (_) => onDragStart(),
             onReorder: (_, _) {},
-            itemBuilder: (context, index) => ColoredBox(
+            itemBuilder: (context, index, carry) => carry(ColoredBox(
               color: Colors.blue,
               child: Center(child: Text('$index')),
-            ),
+            )),
           ),
         ),
       ),

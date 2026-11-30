@@ -192,12 +192,15 @@ void main() {
         onStretch: told.add,
       );
 
+      // Last, what it wrote packed down over what it superseded — every
+      // append does that (H110).
       expect(stretchesIn(told), [
         SaveStretch.cels,
         SaveStretch.checking,
         SaveStretch.media,
         SaveStretch.conforms,
         SaveStretch.fonts,
+        SaveStretch.compacting,
       ]);
       expectEachStretchCounted(told);
     });
@@ -221,7 +224,11 @@ void main() {
         onStretch: told.add,
       );
 
-      expect(stretchesIn(told), [SaveStretch.checking, SaveStretch.media]);
+      expect(stretchesIn(told), [
+        SaveStretch.checking,
+        SaveStretch.media,
+        SaveStretch.compacting,
+      ]);
     });
 
     test('🎯the save that drops what it carried packs the file, and says '
@@ -271,7 +278,11 @@ void main() {
       );
 
       expect(whole, [SaveStretch.cels], reason: 'the whole write');
-      expect(appended, [SaveStretch.cels], reason: 'the append');
+      expect(
+        appended,
+        [SaveStretch.cels, SaveStretch.compacting],
+        reason: 'the append',
+      );
     });
   });
 

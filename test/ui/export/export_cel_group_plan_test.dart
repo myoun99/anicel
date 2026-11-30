@@ -38,10 +38,11 @@ import '../../helpers/export_cels_alone.dart';
 void main() {
   const key = LayerMark(process: LayerProcess.key);
   const layout = LayerMark(process: LayerProcess.layout);
+  const art = LayerMark(process: LayerProcess.art);
   const paper = LayerMark.paper(LayerProcess.key);
   const withDirection = {
     ExportCelKind.cel,
-    ExportCelKind.image,
+    ExportCelKind.art,
     ExportCelKind.direction,
   };
   // 디렉션 alone: the drawing filters off, the direction kind written.
@@ -88,16 +89,17 @@ void main() {
   );
 
   /// An IMAGE row holding [cel], wearing 원화 上がり — the label the
-  /// default spec exports, which an image row answers to as a cel does
-  /// (F-578).
-  Layer image(String id, String name, Frame cel) => Layer(
-    id: LayerId(id),
-    name: name,
-    kind: LayerKind.image,
-    frames: [cel],
-    mark: key,
-    timeline: exposed([cel]),
-  );
+  /// default spec exports, and a cel of the export as every row not
+  /// labelled 美術 is (H103-Q3); with [mark] a 美術 label, an art row.
+  Layer image(String id, String name, Frame cel, {LayerMark mark = key}) =>
+      Layer(
+        id: LayerId(id),
+        name: name,
+        kind: LayerKind.image,
+        frames: [cel],
+        mark: mark,
+        timeline: exposed([cel]),
+      );
 
   Project projectWith(List<Layer> layers, {CameraInstructionSet? defs}) =>
       Project(
@@ -266,10 +268,11 @@ void main() {
     expect(files(built), ['A1.png', 'A3.png']);
   });
 
-  test('a FREE rider alone in its bundle is its own axis: its frames, its '
-      'name', () {
+  test('a FREE rider alone in its bundle is its own axis: its frames — '
+      'filed under its base\'s name', () {
     // 유저 2026-09-09: 「여러개 선택되면 기준레이어 따라가고 프리부속 단독이면
-    // 단독 기준」.
+    // 단독 기준」. 🗣️H88 (유저 2026-11-26): 「기준레이어 이름 따라가도록. 즉
+    // A3」 — Q1 「기준 이름 + 셀 이름」.
     final baseA = base('a', 'A', [frame('f1'), frame('f2')]);
     final free = Layer(
       id: const LayerId('shadow'),
@@ -286,13 +289,102 @@ void main() {
 
     final alone = plan([baseA, free], spec: attach);
     expect(alone.cels.map((task) => task.baseLayer.name).toSet(), {'Ashadow'});
-    expect(files(alone), ['Ashadow1.png', 'Ashadow2.png']);
+    expect(files(alone), ['A1.png', 'A2.png']);
     expect(names(alone.cels.first.members), ['Ashadow']);
 
     // With the base on too, the base is the axis again.
     final together = plan([baseA, free]);
     expect(together.cels.map((task) => task.baseLayer.name).toSet(), {'A'});
     expect(files(together), ['A1.png', 'A2.png']);
+  });
+
+  // 🗣️H89 (유저 2026-11-26): 「어태치 프리 두개 설정되있는데 타이밍기준이
+  // 기준레이어인채로 정해져있는데 프리로 기준 바뀌도록」 · 「기준레이어
+  // 바꿀수있게」 — Q1 「눌러 고르기 + 기본값도 고침」.
+  group('the row that numbers a stack\'s cels', () {
+    Layer free(String id, String name, List<Frame> frames) => Layer(
+      id: LayerId(id),
+      name: name,
+      frames: frames,
+      mark: key,
+      attachedToLayerId: const LayerId('a'),
+      attachedMode: AttachedMode.free,
+      timeline: exposed(frames),
+    );
+    // Bottom-up, as a cut holds its rows: `s` stands over `r`.
+    List<Layer> stack() => [
+      base('a', 'A', [frame('f1'), frame('f2')]),
+      free('r', 'A+1', [frame('r7'), frame('r8')]),
+      free('s', 'A+2', [frame('s5')]),
+    ];
+    ExportProjectOverrides picked(String axis) =>
+        ExportProjectOverrides().withCelsDelta(
+          const CutId('cut'),
+          ExportCelsCutDelta().withAxisPick(
+            const LayerId('a'),
+            LayerId(axis),
+          ),
+        );
+
+    test('the base while it is in the files; with it off, the TOPMOST free '
+        'row the files hold — two of them no more the base\'s', () {
+      expect(files(plan(stack())), ['A1.png', 'A2.png']);
+      final baseOff = plan(stack(), spec: attach);
+      expect(baseOff.cels.map((task) => task.baseLayer.id.value).toSet(), {
+        's',
+      });
+      expect(files(baseOff), ['A5.png'], reason: 'filed under its base (H88)');
+    });
+
+    test('a row picked numbers them — the base\'s cels or a lower free '
+        'row\'s — while the files hold it', () {
+      expect(
+        files(plan(stack(), spec: attach, overrides: picked('r'))),
+        ['A7.png', 'A8.png'],
+      );
+      expect(
+        files(plan(stack(), overrides: picked('s'))),
+        ['A5.png'],
+      );
+      expect(
+        files(
+          plan(
+            stack(),
+            overrides: ExportProjectOverrides().withCelsDelta(
+              const CutId('cut'),
+              ExportCelsCutDelta()
+                  .withAxisPick(const LayerId('a'), const LayerId('r'))
+                  .withLayerOverride(const LayerId('r'), false),
+            ),
+          ),
+        ),
+        ['A1.png', 'A2.png'],
+        reason: 'a row the files do not hold numbers nothing',
+      );
+    });
+
+    test('a synced row is never the one: its cels are its base\'s', () {
+      final synced = Layer(
+        id: const LayerId('c'),
+        name: 'A색',
+        frames: [frame('c1'), frame('c2')],
+        mark: key,
+        attachedToLayerId: const LayerId('a'),
+        attachedMode: AttachedMode.synced,
+        baseFrameLinks: {
+          const FrameId('f1'): const FrameId('c1'),
+          const FrameId('f2'): const FrameId('c2'),
+        },
+      );
+      final layers = [base('a', 'A', [frame('f1'), frame('f2')]), synced];
+      expect(exportCelsCanNumber(synced), isFalse);
+      expect(
+        plan(layers, overrides: picked('c')).cels
+            .map((task) => task.baseLayer.id.value)
+            .toSet(),
+        {'a'},
+      );
+    });
   });
 
   test('paper rides every cel and is never a bundle of its own', () {
@@ -460,7 +552,7 @@ void main() {
     final built = plan(layers, spec: const CelsExportSpec());
     expect(
       files(built),
-      ['_BG.png', '_BOOKBOOK1.png'],
+      ['BG.png', 'BOOKBOOK1.png'],
       reason: 'a named image cel is layer + frame name, as every cel is',
     );
     expect(built.cels.first.celName, isEmpty);
@@ -473,7 +565,7 @@ void main() {
           ),
         ),
       ),
-      ['_BG.png', '_BOOK1.png'],
+      ['BG.png', 'BOOK1.png'],
       reason:
           'with the label switched off, the layer\'s name is still the '
           'unnamed cel\'s only name — a file must have one',
@@ -489,8 +581,38 @@ void main() {
       image('k2', 'BOOK', frame('p2', unnamed: true)),
       image('k3', 'BOOK', frame('p3', name: '2')),
     ], spec: const CelsExportSpec());
-    expect(files(built), ['_BOOK.png', '_BOOK2.png']);
+    expect(files(built), ['BOOK.png', 'BOOK2.png']);
     expect(built.cels.first.baseLayer.id.value, 'k1');
+  });
+
+  test('a lone free attach row\'s unnamed cel is filed once under its '
+      'BASE\'s name — the name it goes out as (H88)', () {
+    // 🗣️H88 Q1 「기준 이름 + 셀 이름」: the free attach row of the second
+    // BOOK goes out as BOOK, so its unnamed cel is the first BOOK\'s again.
+    final rider = Layer(
+      id: const LayerId('k2-r'),
+      name: 'BOOK+1',
+      kind: LayerKind.image,
+      frames: [frame('r1', unnamed: true)],
+      mark: key,
+      attachedToLayerId: const LayerId('k2'),
+      attachedMode: AttachedMode.free,
+      timeline: exposed([frame('r1', unnamed: true)]),
+    );
+    final built = plan(
+      [
+        image('k1', 'BOOK', frame('p1', unnamed: true)),
+        image('k2', 'BOOK', frame('p2', name: '2')),
+        rider,
+      ],
+      spec: const CelsExportSpec(),
+      overrides: ExportProjectOverrides().withCelsDelta(
+        const CutId('cut'),
+        ExportCelsCutDelta().withLayerOverride(const LayerId('k2'), false),
+      ),
+    );
+    expect(files(built), ['BOOK.png']);
+    expect(built.cels.single.baseLayer.id.value, 'k1');
   });
 
   test('…and ONCE per CUT: another cut\'s unnamed BG is another picture', () {
@@ -528,7 +650,7 @@ void main() {
       ),
     );
     // Each in its cut's folder: the project scope holds it (I-153).
-    expect(files(built), ['C1/_C1_BG.png', 'C2/_C2_BG.png']);
+    expect(files(built), ['C1/C1_BG.png', 'C2/C2_BG.png']);
   });
 
   test('⛔the unnamed cel that IS the layer is the one the row SHOWS — a 겸용 '
@@ -548,7 +670,7 @@ void main() {
         timeline: exposed([mine]),
       ),
     ], spec: const CelsExportSpec());
-    expect(files(built), ['_BG.png']);
+    expect(files(built), ['BG.png']);
     expect(built.cels.single.baseFrame.id.value, 'mine');
   });
 
@@ -556,23 +678,25 @@ void main() {
       'naming says otherwise, a cel with none; a folder never wears it', () {
     // 유저 2026-10-06: 「접두사는 각각 _로하거나 커스텀으로 텍스트 지정가능 …
     // 기본값은 셀:없음, 미술:_, 디렉션:_, 시트:_, 컷봉투:_」.
+    // The LO filter: 미술LO goes out with LO's work (H103-Q6).
     final layers = [
-      base('a', 'A', [frame('f1')]),
-      image('bg', 'BG', frame('b1')),
+      base('a', 'A', [frame('f1')], mark: layout),
+      image('bg', 'BG', frame('b1'), mark: art),
     ];
-    List<String> filesWith(ExportCelNaming naming) =>
-        files(plan(layers, spec: CelsExportSpec(naming: naming)));
+    List<String> filesWith(ExportCelNaming naming) => files(
+      plan(layers, spec: CelsExportSpec(label: layout, naming: naming)),
+    );
 
     expect(filesWith(const ExportCelNaming()), ['A1.png', '_BG1.png']);
     expect(
-      filesWith(const ExportCelNaming().withPrefix(ExportCelKind.image, '')),
+      filesWith(const ExportCelNaming().withPrefix(ExportCelKind.art, '')),
       ['A1.png', 'BG1.png'],
     );
     expect(
       filesWith(
         const ExportCelNaming()
             .withPrefix(ExportCelKind.cel, 'x-')
-            .withPrefix(ExportCelKind.image, 'bg_'),
+            .withPrefix(ExportCelKind.art, 'bg_'),
       ),
       ['x-A1.png', 'bg_BG1.png'],
     );
@@ -781,17 +905,35 @@ void main() {
     expect(keyOf(plain), keyOf(plan(layers).cels.single));
   });
 
-  test('이미지: an image row makes a bundle of its own (F-578)', () {
+  test('미술: a row labelled 美術 makes a bundle of its own, of the 미술 '
+      'kind whatever its layer kind — and an image row wearing another '
+      'label a cel\'s (H103)', () {
     final layers = [
-      base('a', 'A', [frame('f1')]),
-      image('bg', 'BG', frame('b1')),
+      base('a', 'A', [frame('f1')], mark: layout),
+      image('bg', 'BG', frame('b1'), mark: art),
+      base('book', 'BOOK', [frame('k1')], mark: art),
+      image('still', 'STILL', frame('s1'), mark: layout),
     ];
-    expect(files(plan(layers)), ['A1.png', '_BG1.png']);
+    expect(
+      files(plan(layers, spec: const CelsExportSpec(label: layout))),
+      ['A1.png', '_BG1.png', '_BOOK1.png', 'STILL1.png'],
+    );
     expect(
       files(
-        plan(layers, spec: const CelsExportSpec(kinds: {ExportCelKind.cel})),
+        plan(
+          layers,
+          spec: const CelsExportSpec(
+            kinds: {ExportCelKind.cel},
+            label: layout,
+          ),
+        ),
       ),
-      ['A1.png'],
+      ['A1.png', 'STILL1.png'],
+    );
+    expect(
+      files(plan(layers)),
+      isEmpty,
+      reason: 'the 原画 filter is about no 美術 label (H103-Q6)',
     );
   });
 
@@ -1070,8 +1212,8 @@ void main() {
     };
 
     const everyCel = {
-      '_BG1.png': 'c1 / p1',
-      '_BG2.png': 'c2 / p1',
+      'BG1.png': 'c1 / p1',
+      'BG2.png': 'c2 / p1',
       'A1.png': 'c1 / p1',
       'A2.png': 'c2 / p1',
     };
@@ -1154,7 +1296,7 @@ void main() {
           spec: const CelsExportSpec(),
         );
         expect(
-          stacks(built)['_BG1.png'],
+          stacks(built)['BG1.png'],
           'c1 / p1',
           reason: 'standing on $standingOn',
         );
@@ -1241,8 +1383,8 @@ void main() {
       );
 
       expect(stacks(bare), {
-        '_BG1.png': 'c1 / ',
-        '_BG2.png': 'c2 / ',
+        'BG1.png': 'c1 / ',
+        'BG2.png': 'c2 / ',
         'A1.png': 'c1 / ',
         'A2.png': 'c2 / ',
       });
@@ -1270,7 +1412,7 @@ void main() {
             ],
         },
         {
-          'c2-bg': ['_BG1.png', '_BG2.png'],
+          'c2-bg': ['BG1.png', 'BG2.png'],
           'c2-a': ['A1.png', 'A2.png'],
         },
       );
@@ -1298,8 +1440,8 @@ void main() {
       expect(
         {for (final task in built.cels) task.fileName: task.skipped},
         {
-          '_BG1.png': false,
-          '_BG2.png': false,
+          'BG1.png': false,
+          'BG2.png': false,
           'A1.png': true,
           'A2.png': false,
         },
@@ -1722,11 +1864,26 @@ void main() {
     });
 
     test('a row of a kind that is off has no sheet at all', () {
-      final built = plan(
-        [base('a', 'A', [frame('f1')]), image('bg', 'BG', frame('b1'))],
-        spec: const CelsExportSpec(kinds: {ExportCelKind.cel}),
+      final layers = [
+        base('a', 'A', [frame('f1')], mark: layout),
+        image('bg', 'BG', frame('b1'), mark: art),
+      ];
+      expect(
+        answers(
+          plan(
+            layers,
+            spec: const CelsExportSpec(
+              kinds: {ExportCelKind.cel},
+              label: layout,
+            ),
+          ),
+        ),
+        {'A 1': 'written'},
       );
-      expect(answers(built), {'A 1': 'written'});
+      expect(
+        answers(plan(layers, spec: const CelsExportSpec(label: layout))),
+        {'A 1': 'written', 'BG 1': 'written'},
+      );
     });
 
     // export-four-tabs ② (유저 2026-10-09): the list is FILE rows, so the

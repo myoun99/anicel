@@ -40,7 +40,11 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const side = 128;
   const canvas = CanvasSize(width: 512, height: 512);
-  final ledger = EngineTileLedger.instance;
+  // ⚠️Asked as a test first reads it, not as the file is declared: bundled,
+  // every file declares before any test, and each file starts on no app
+  // engine (startATestFile) — a ledger asked here is the engine's let go
+  // (card bundled-files-run-the-gpu-device-out, 보드/인프라 2026-11-25).
+  late final ledger = EngineTileLedger.instance;
 
   tearDown(() => debugSelectionLiftInDart = false);
 

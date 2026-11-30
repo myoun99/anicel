@@ -192,13 +192,59 @@ class ScrollFollower extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => _LandedOnTheGrid(
+  Widget build(BuildContext context) => _Followed(
     controller: controller,
     axis: axisDirectionToAxis(axisDirection),
-    grid: DeviceGrid.of(context),
-    landing: _Landing.follows,
-    child: child,
+    child: _LandedOnTheGrid(
+      controller: controller,
+      axis: axisDirectionToAxis(axisDirection),
+      grid: DeviceGrid.of(context),
+      landing: _Landing.follows,
+      child: child,
+    ),
   );
+
+  /// The nearest follower of a scrollable along [axis] above [context] —
+  /// where it stands, and the controller of what it follows — or null
+  /// where [context] stands in none. Asked by a drag that pans what is
+  /// under the hand (`edgeAutoPanApplyToFrames`): on a ruler that is the
+  /// scrollable the ruler follows, and no scrollable above the ruler.
+  static ({BuildContext at, ScrollController controller})? above(
+    BuildContext context,
+    Axis axis,
+  ) {
+    var element = context.getElementForInheritedWidgetOfExactType<_Followed>();
+    while (element != null) {
+      final followed = element.widget as _Followed;
+      if (followed.axis == axis) {
+        return (at: element, controller: followed.controller);
+      }
+      Element? parent;
+      element.visitAncestorElements((ancestor) {
+        parent = ancestor;
+        return false;
+      });
+      element = parent?.getElementForInheritedWidgetOfExactType<_Followed>();
+    }
+    return null;
+  }
+}
+
+/// What a [ScrollFollower] follows, told to what stands in it
+/// ([ScrollFollower.above]). Read at a pointer's move and depended on by
+/// nothing, so it tells nobody of a change.
+class _Followed extends InheritedWidget {
+  const _Followed({
+    required this.controller,
+    required this.axis,
+    required super.child,
+  });
+
+  final ScrollController controller;
+  final Axis axis;
+
+  @override
+  bool updateShouldNotify(_Followed oldWidget) => false;
 }
 
 /// Content INSIDE a scrolled body that stands still in its view while the

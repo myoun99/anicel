@@ -13,6 +13,34 @@ import 'cel_text_press.dart';
 import 'cel_text_stage.dart';
 import 'cel_text_tool.dart';
 
+/// What the box of the text in [tool]'s hand wears on the panel [stage]
+/// shows it on — null with none in hand. Drawn by [CelTextChromePainter],
+/// and asked where the hand is (H79).
+///
+/// A text held by its letters is typed into: nothing of it is sized or
+/// turned, so it wears neither the handles nor the cross — until the hand
+/// takes the box ([CelTextChromePainter.wearsTheBox]).
+SelectionTransformChrome? celTextHeldChrome(
+  CelTextTool tool,
+  CelTextStage stage, {
+  required bool wearsTheBox,
+}) {
+  final session = tool.session;
+  if (session == null) {
+    return null;
+  }
+  final layout = session.shown.layout;
+  final byBox = tool.letters == null || wearsTheBox;
+  return (
+    box: [for (final corner in layout.boxCorners) stage.onPanel(corner)],
+    handles: [
+      if (byBox)
+        for (final handle in celTextHandlesOf(layout)) stage.onPanel(handle),
+    ],
+    anchor: byBox ? stage.onPanel(celTextCrossOf(tool, layout)) : null,
+  );
+}
+
 /// WHAT THE TEXT TOOL DRAWS OVER THE CANVAS (R9-rest) — the three states
 /// of a text's box in the drawing 유저 took on 2026-10-06:
 ///
@@ -49,6 +77,7 @@ class CelTextChromePainter extends CustomPainter with RepaintOnProps {
     required this.caretLit,
     required this.color,
     this.wearsTheBox = false,
+    this.handleUnderHand,
     // ⚠️The cross is told of on a line of its own: carrying it draws this
     // again and wakes nobody else (`CelTextTool.carryCross`). So is the
     // text a hand carries (`CelTextTool.shownInHand`, F-344).
@@ -58,6 +87,7 @@ class CelTextChromePainter extends CustomPainter with RepaintOnProps {
            tool.crossCarried,
            tool.shownInHand,
            caretLit,
+           ?handleUnderHand,
          ]),
        );
 
@@ -78,6 +108,10 @@ class CelTextChromePainter extends CustomPainter with RepaintOnProps {
   /// Whether the hand holds the box of a text held by its letters
   /// ([celTextHandWearsTheBox]).
   final bool wearsTheBox;
+
+  /// Which of the held box's handles the hand is on, by its place among
+  /// them (H79, `MarkUnderHand`).
+  final ValueListenable<int?>? handleUnderHand;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -109,31 +143,21 @@ class CelTextChromePainter extends CustomPainter with RepaintOnProps {
     if (letters != null) {
       _paintLetters(canvas, layout, letters);
     }
-    // A text held by its letters is typed into: nothing of it is sized or
-    // turned, so it wears neither the handles nor the cross — until the
-    // hand takes the box.
-    final byBox = letters == null || wearsTheBox;
-    _paintBox(
+    paintBoxChrome(
       canvas,
-      layout.boxCorners,
-      handles: byBox ? celTextHandlesOf(layout) : const [],
-      cross: byBox ? celTextCrossOf(tool, layout) : null,
+      celTextHeldChrome(tool, stage, wearsTheBox: wearsTheBox)!,
+      color: color,
+      underHand: handleUnderHand?.value,
     );
   }
 
-  /// A box on the artwork, with [handles] and its [cross], as the panel
-  /// shows it.
-  void _paintBox(
-    Canvas canvas,
-    List<Offset> corners, {
-    List<Offset> handles = const [],
-    Offset? cross,
-  }) => paintBoxChrome(
+  /// A box on the artwork, as the panel shows it.
+  void _paintBox(Canvas canvas, List<Offset> corners) => paintBoxChrome(
     canvas,
     (
       box: [for (final corner in corners) stage.onPanel(corner)],
-      handles: [for (final handle in handles) stage.onPanel(handle)],
-      anchor: cross == null ? null : stage.onPanel(cross),
+      handles: const [],
+      anchor: null,
     ),
     color: color,
   );

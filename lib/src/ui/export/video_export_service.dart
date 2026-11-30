@@ -813,7 +813,7 @@ class _GifFile implements _FrameSink {
   /// was laid with, and the pixels under the cut (over_ground.wgsl,
   /// clear.wgsl): three bytes and a bit a pixel.
   late final _FramePixels<_GifPixels> _pixels = _FramePixels(
-    (frame) => (
+    (frame) => _GifPixels(
       rgb: appGpuExport
           .overGround(
             frame,
@@ -859,7 +859,7 @@ class _GifFile implements _FrameSink {
     final pixels = _pixels.of(frame);
     if (!identical(pixels, _sent)) {
       _sent = pixels;
-      final (:rgb, :clear) = pixels;
+      final _GifPixels(:rgb, :clear) = pixels;
       final picture = (
         TransferableTypedData.fromList([rgb]),
         clear == null ? null : TransferableTypedData.fromList([clear]),
@@ -914,7 +914,17 @@ typedef _GifJob = ({SendPort answers, _Gif gif});
 /// A picture of a GIF as the engine reads it back ([_GifFile._pixels]):
 /// three bytes a pixel, and where the GIF keeps a clear colour a bit a
 /// pixel for the clear ones — pixel i bit i % 8 of byte i ~/ 8.
-typedef _GifPixels = ({Uint8List rgb, Uint8List? clear});
+///
+/// 🚨AN OBJECT, BECAUSE A HELD FRAME IS TOLD BY IDENTITY
+/// ([_GifFile._sent]). ↩️It was a record, and a record has no identity to
+/// ask: compiled ahead of time `identical` said no to the very picture, so
+/// a held frame was sent to the writer again (H108's measure found the
+/// shape, 2026-11-30; the JIT the tests run in said yes).
+final class _GifPixels {
+  _GifPixels({required this.rgb, required this.clear});
+  final Uint8List rgb;
+  final Uint8List? clear;
+}
 
 /// [_GifPixels] on its way to [_writeGif].
 typedef _GifPicture = (TransferableTypedData, TransferableTypedData?);

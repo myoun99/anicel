@@ -4,8 +4,8 @@
 //
 // Its own object since round 8 (G4-2, 2026-09-08). It is the file door
 // that did not leave with the others in G1: the image/PSD/PDF doors
-// ([ProjectImportDoors]), the delivery folder ([CutFolderImportDoor]) and
-// the .anicel ([ProjectFileDoor]) all moved out then, and this one stayed
+// ([ProjectImportDoors]), the delivery folder's (gone with H93) and the
+// .anicel ([ProjectFileDoor]) all moved out then, and this one stayed
 // behind as the longest member on the session.
 
 import 'dart:async' show unawaited;

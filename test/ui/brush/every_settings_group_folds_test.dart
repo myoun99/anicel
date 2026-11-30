@@ -10,6 +10,8 @@ import 'package:anicel/src/ui/brush/tool_settings_panel.dart';
 import 'package:anicel/src/ui/brush/tool_settings_section.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
+import 'package:anicel/src/ui/widgets/rail_glyph_button.dart'
+    show RailPlateButton, RenderRailPlateFace;
 
 /// 🗣️F-418-Q10 (유저 2026-10-20) — a: 「모든 그룹 머리가 접힌다」. A press
 /// on a group's header folds the group and opens it again, each tool's its
@@ -64,6 +66,30 @@ void main() {
       await pumpTool(tester, CanvasTool.text);
       expect(byKey('text-tool-font'), findsOneWidget);
       expect(byKey('text-tool-rotation'), findsOneWidget);
+
+      // 🚨A clear plate, its hover laid on the sheet the panel stands on —
+      // the dock keeps its image (card an-ink-well-repaints-its-material-
+      // for-a-hover-it-lays-no-ink-for, 2026-11-25). ↩️An InkWell, whose
+      // highlight had the panel's Material paint again.
+      final plate = tester.renderObject(
+        find.ancestor(
+          of: headerOf(strings.textToolLetters),
+          matching: find.byType(RailPlateButton),
+        ),
+      );
+      expect(plate, isA<RenderRailPlateFace>());
+      expect(
+        (plate as RenderRailPlateFace).spec.shape?.side,
+        BorderSide.none,
+        reason: 'a clear plate',
+      );
+      expect(
+        find.descendant(
+          of: find.byType(ToolSettingsGroupHeader),
+          matching: find.byType(InkWell),
+        ),
+        findsNothing,
+      );
 
       await tester.tap(headerOf(strings.textToolLetters));
       await tester.pump();

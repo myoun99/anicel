@@ -46,9 +46,10 @@ dex_of() {
   mv "$scratch/dex_$name/classes.dex" "$scratch/$name.dex"
 }
 
-# pack <out> <dex dir in it> <lib dir in it> <dex> <abi=patched|0006|stock>…
-# — patched is 0006 · 0007's native; the stock one holds `readSignal`, as
-# the stock engine's strings do.
+# pack <out> <dex dir in it> <lib dir in it> <dex>
+#   <abi=patched|0008|0007|0006|stock>…
+# — patched is 0006 · 0007 · 0008 · 0009's native; the stock one holds
+# `readSignal`, as the stock engine's strings do.
 pack() {
   local out=$1 dexdir=$2 libdir=$3 dex=$4
   local tree="$scratch/tree_$(basename "$1")"
@@ -59,6 +60,12 @@ pack() {
     mkdir -p "$tree/$libdir/${abi%%=*}"
     case "${abi#*=}" in
     patched)
+      printf 'ELF io/flutter/view/TextureRegistry$HardwareBufferConsumer\0acquireLatestHardwareBuffer\0hardwareBufferReadSignal\0anicel 0008: GL reads are told by fences\0anicel 0009: a snapshot waits for a surface to draw it\0' \
+        > "$tree/$libdir/${abi%%=*}/libflutter.so" ;;
+    0008)
+      printf 'ELF io/flutter/view/TextureRegistry$HardwareBufferConsumer\0acquireLatestHardwareBuffer\0hardwareBufferReadSignal\0anicel 0008: GL reads are told by fences\0' \
+        > "$tree/$libdir/${abi%%=*}/libflutter.so" ;;
+    0007)
       printf 'ELF io/flutter/view/TextureRegistry$HardwareBufferConsumer\0acquireLatestHardwareBuffer\0hardwareBufferReadSignal\0' \
         > "$tree/$libdir/${abi%%=*}/libflutter.so" ;;
     0006)
@@ -206,7 +213,7 @@ pack "$scratch/mixed.aab" base/dex base/lib "$scratch/good.dex" \
   arm64-v8a=patched armeabi-v7a=stock x86_64=patched
 said=$(bash "$check" "$scratch/mixed.aab" 2>&1) && fail "a stock ABI passed"
 [ "$(echo "$said" | grep -c 'carries no patch')" -eq 1 ] &&
-  echo "$said" | grep -q "armeabi-v7a's libflutter.so carries no patch 0006 0007" ||
+  echo "$said" | grep -q "armeabi-v7a's libflutter.so carries no patch 0006 0007 0008 0009" ||
   fail "the stock ABI is not named alone: $said"
 passed=$((passed + 1))
 
@@ -216,8 +223,29 @@ pack "$scratch/mixed_0006.aab" base/dex base/lib "$scratch/good.dex" \
   arm64-v8a=patched armeabi-v7a=patched x86_64=0006
 said=$(bash "$check" "$scratch/mixed_0006.aab" 2>&1) && fail "an ABI of 0006 alone passed"
 [ "$(echo "$said" | grep -c 'carries no patch')" -eq 1 ] &&
-  echo "$said" | grep -q "x86_64's libflutter.so carries no patch 0007$" ||
+  echo "$said" | grep -q "x86_64's libflutter.so carries no patch 0007 0008 0009$" ||
   fail "the ABI of 0006 alone is not named alone: $said"
+passed=$((passed + 1))
+
+# 6c — one ABI on 0007's native, from before the GL texture told its reads:
+# named by that ABI and the two after it.
+pack "$scratch/mixed_0007.aab" base/dex base/lib "$scratch/good.dex" \
+  arm64-v8a=patched armeabi-v7a=0007 x86_64=patched
+said=$(bash "$check" "$scratch/mixed_0007.aab" 2>&1) && fail "an ABI of 0007 passed"
+[ "$(echo "$said" | grep -c 'carries no patch')" -eq 1 ] &&
+  echo "$said" | grep -q "armeabi-v7a's libflutter.so carries no patch 0008 0009$" ||
+  fail "the ABI of 0007 is not named alone: $said"
+passed=$((passed + 1))
+
+# 6d — one ABI on 0008's native, from before a GLES snapshot waited for a
+# surface (1103's crash, board a-picker-over-the-app-crashes-the-gles-raster-
+# on-1103): named by that ABI and 0009 alone.
+pack "$scratch/mixed_0008.aab" base/dex base/lib "$scratch/good.dex" \
+  arm64-v8a=0008 armeabi-v7a=patched x86_64=patched
+said=$(bash "$check" "$scratch/mixed_0008.aab" 2>&1) && fail "an ABI of 0008 passed"
+[ "$(echo "$said" | grep -c 'carries no patch')" -eq 1 ] &&
+  echo "$said" | grep -q "arm64-v8a's libflutter.so carries no patch 0009$" ||
+  fail "the ABI of 0008 is not named alone: $said"
 passed=$((passed + 1))
 
 # 7 — a release with no libflutter.so at all is refused.

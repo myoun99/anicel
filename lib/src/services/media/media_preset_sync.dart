@@ -1,9 +1,9 @@
 import '../../models/canvas_point.dart';
 import '../../models/canvas_size.dart';
 import '../../models/frame_id.dart';
-import '../../models/import/cut_folder_edits.dart' show CutFolderEdits;
 import '../../models/layer.dart';
 import '../../models/layer_kind.dart';
+import '../../models/layer_kind_choices.dart' show layerKindHolds;
 import '../../models/media_asset.dart';
 import '../../models/media_reference.dart';
 import '../../models/movie_cel.dart' show isMovieReference;
@@ -126,7 +126,7 @@ final class MediaSyncPlace {
   final LayerKind? kind;
 
   /// How many cels the row holds — an image's row holds one
-  /// ([CutFolderEdits.holds]).
+  /// ([layerKindHolds]).
   final int cels;
 
   /// A sound block's name tag (`Frame.seName`) and its words (`Frame.name`),
@@ -158,7 +158,7 @@ final class MediaSyncPlace {
   /// 고를 수 없다」).
   bool canSetAt(Set<MediaSyncField> asked) =>
       !partsFrom(asked).contains(MediaSyncField.kind) ||
-      CutFolderEdits.holds(placed.kind, cels);
+      layerKindHolds(placed.kind, cels);
 
   bool _partsAt(MediaSyncField field) => switch (field) {
     MediaSyncField.start => _anyBut(starts, placed.start),

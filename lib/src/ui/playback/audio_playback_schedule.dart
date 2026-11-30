@@ -57,23 +57,28 @@ class ScheduledAudioClip {
   /// export plan's own header says the mix must be "the SAME schedule
   /// shape playback consumes", which was a promise kept by hand twice).
   ///
-  /// The ROW's sound ([SeSound]) is laid in HERE, so no consumer ever
+  /// The ROW's sound ([Layer.seSound]) is laid in HERE, so no consumer ever
   /// re-consults the layer: a keyed volume becomes the entry's [volume]
   /// line and a keyed pan its two sides' lines ([panLeftLine],
   /// [panRightLine]), read off the row at the frames the entry sounds —
   /// [clippedLead] frames into the span — and its total multiplies into
-  /// the [gain]; its sound's filters come as [filters], over the whole span.
-  /// As it is HEARD ([SeSound.heard]): its group switched off, its keys
-  /// and its pan are not.
+  /// the [gain]; the row's sound filters come as [filters], over the whole
+  /// span. As it is HEARD ([SeSound.heard]): its group switched off, its
+  /// keys and its pan are not.
+  ///
+  /// ↩️Till 2026-11-25 the caller handed the row's sound and its filters
+  /// in apart, and the export walk handed the sound alone: a セリフ preset
+  /// played through its effects and was written without them (board
+  /// `audio-fx-second-effect-and-presets`). The row is handed now, and
+  /// both are read off it here.
   factory ScheduledAudioClip.ofSpan(
     SeAudioSpan span, {
     required int startFrame,
     required int endFrameExclusive,
     required int clippedLead,
-    required SeSound sound,
-    ScheduledFilters? filters,
+    required Layer row,
   }) {
-    final heard = sound.heard;
+    final heard = row.seSound.heard;
     final first = span.startFrame + clippedLead;
     final frames = endFrameExclusive - startFrame;
     List<ScheduledGainPoint> line(double Function(double time) at) =>
@@ -92,7 +97,7 @@ class ScheduledAudioClip {
       panRightLine: heard.isPanKeyed
           ? line((time) => equalPowerPanGains(heard.panAt(time)).right)
           : const [],
-      filters: filters,
+      filters: _filtersOver(span, row),
     );
   }
 
@@ -382,8 +387,7 @@ ScheduledAudioClip? _spanInWindow(
     startFrame: startFrame,
     endFrameExclusive: endFrameExclusive,
     clippedLead: clippedLead,
-    sound: layer.seSound,
-    filters: _filtersOver(span, layer),
+    row: layer,
   );
 }
 

@@ -13,7 +13,7 @@ use crate::kernels::timeline::wave::{WavePeaks, WaveTile, WaveView, Waved};
 use crate::platform::surface_format;
 
 use super::lay::{GridLay, Laid};
-use super::{ATLAS_SIDE, Drawn, GridPicture, GridTile, Put};
+use super::{ATLAS_SIDE, Drawn, GridPicture, GridTile, Put, drawn_on_cpu};
 
 /// The tile pass, compiled here for the pictures it draws
 /// (`gpu_engine_grid_pictures_new`) on the calling thread
@@ -48,6 +48,47 @@ pub extern "C" fn gpu_engine_grid_atlas_side() -> u32 {
 pub unsafe extern "C" fn gpu_engine_grid_most_side(grid: *const GridTile) -> u32 {
     // SAFETY: see the function's contract.
     unsafe { &*grid }.most_side()
+}
+
+/// `count` words of `ops` drawn on the CPU, on the calling thread with no
+/// engine — the `width` × `height` pixels of the stream from (`x`, `y`),
+/// straight RGBA8 row by row, into `bytes` — for what a frame must show
+/// before its tile is up: the stand-in and the grips (`drawn_on_cpu`).
+/// False, with nothing written, for a stream the pass refuses, a letter,
+/// or `capacity` that is not the picture's; see the last error.
+///
+/// # Safety
+/// `ops` holds `count` words and `bytes` holds `capacity`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_grid_cpu_draw(
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+    ops: *const i32,
+    count: usize,
+    bytes: *mut u8,
+    capacity: usize,
+) -> bool {
+    let ops = if count == 0 {
+        &[][..]
+    } else {
+        // SAFETY: see the function's contract.
+        unsafe { std::slice::from_raw_parts(ops, count) }
+    };
+    let Some(drawn) = drawn_on_cpu((x, y), width, height, ops) else {
+        return false;
+    };
+    if drawn.len() != capacity {
+        return fail(format!(
+            "a picture {width} × {height} is {} bytes, not {capacity}",
+            drawn.len()
+        ))
+        .unwrap_or(false);
+    }
+    // SAFETY: `bytes` holds `capacity`, which is the picture's length.
+    unsafe { std::ptr::copy_nonoverlapping(drawn.as_ptr(), bytes, capacity) };
+    true
 }
 
 /// # Safety

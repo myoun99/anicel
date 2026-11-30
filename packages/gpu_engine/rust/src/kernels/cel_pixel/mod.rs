@@ -276,7 +276,8 @@ impl CelPixels {
     }
 
     /// `run`, its passes binding `per_pass` pages and taking `most` tiles at
-    /// most — a smaller device's passes, which the tests take.
+    /// most — a smaller device's passes, which the tests take. Its three
+    /// steps, the counts and the runs read back between them, waited for.
     fn run_by(
         &self,
         engine: &Engine,
@@ -284,8 +285,37 @@ impl CelPixels {
         cel: &TileSet,
         mask: Option<&Mask>,
         verb: &Verb,
-        (per_pass, most): (usize, usize),
+        sizes: (usize, usize),
     ) -> Option<Passed> {
+        let counted = match self.counted(engine, pool, cel, mask, verb, sizes)? {
+            Counting::Done(passed) => return Some(passed),
+            Counting::Asked(counted) => counted,
+        };
+        let counts = engine.read_buffer(&counted.counts)?;
+        match self.applied(engine, pool, mask, verb, counted, &counts)? {
+            Applying::Undone(passed) => {
+                engine.wait()?;
+                Some(passed)
+            }
+            Applying::Asked(applied) => {
+                let put = engine.read_buffer(&applied.put)?;
+                Some(applied.passed(&put))
+            }
+        }
+    }
+
+    /// The pass's first step: the tiles walked, and how many of each one's
+    /// pixels take part and runs they make counted on the GPU — or, where
+    /// the walk is empty, what the pass left.
+    fn counted(
+        &self,
+        engine: &Engine,
+        pool: &[wgpu::Buffer],
+        cel: &TileSet,
+        mask: Option<&Mask>,
+        verb: &Verb,
+        (per_pass, most): (usize, usize),
+    ) -> Option<Counting> {
         cut_by(&self.pages, (per_pass, most))?;
         verb.checked()?;
         let walk = walk(cel, pool.len(), mask)?;
@@ -294,7 +324,7 @@ impl CelPixels {
         made(engine, out_bytes)?;
         let out = plane(engine, "cel pixels out", out_bytes);
         if walk.is_empty() {
-            return Some(Passed { tiles, out, touched: Vec::new(), runs: Vec::new() });
+            return Some(Counting::Done(Passed { tiles, out, touched: Vec::new(), runs: Vec::new() }));
         }
         // Under a mask a pass reaches no more tile rows than it takes tiles,
         // as it is given the mask's rows they lie on. No test lays a band
@@ -319,7 +349,22 @@ impl CelPixels {
             .collect();
         encode_on(engine, &mut encoder, &counted);
         engine.queue.submit([encoder.finish()]);
-        let (touched, runs): (Vec<u32>, Vec<u32>) = le_words(&engine.read_buffer(&counts)?)
+        Some(Counting::Asked(Counted { tiles, out, walk, cut, counts }))
+    }
+
+    /// The pass's second step, `counts` read back from [`Self::counted`]'s:
+    /// the verb applied, its runs put — or, for an undo, which puts none,
+    /// what the pass left once the GPU is done.
+    fn applied(
+        &self,
+        engine: &Engine,
+        pool: &[wgpu::Buffer],
+        mask: Option<&Mask>,
+        verb: &Verb,
+        Counted { tiles, out, walk, cut, counts: _ }: Counted,
+        counts: &[u8],
+    ) -> Option<Applying> {
+        let (touched, runs): (Vec<u32>, Vec<u32>) = le_words(counts)
             .chunks_exact(2)
             .map(|two| (two[0], two[1]))
             .unzip();
@@ -362,11 +407,116 @@ impl CelPixels {
         encode_on(engine, &mut encoder, &applied);
         engine.queue.submit([encoder.finish()]);
         if verb.is_undo() {
-            engine.wait()?;
-            return Some(Passed { tiles, out, touched, runs: Vec::new() });
+            return Some(Applying::Undone(Passed { tiles, out, touched, runs: Vec::new() }));
         }
-        let runs = lengths(&le_words(&engine.read_buffer(&put)?), &touched, &runs, &starts);
-        Some(Passed { tiles, out, touched, runs })
+        Some(Applying::Asked(Applied { tiles, out, touched, runs, starts, put }))
+    }
+}
+
+/// [`CelPixels::run`] with no wait for the GPU here, nor on the engine's
+/// thread, where it runs: `then` told — from a thread of the engine's —
+/// what the pass left once the GPU has said, or nothing where it failed.
+/// The counts and the runs are each read back ([`Engine::read_back`]), the next
+/// step taken on the engine's thread once they are; an undo's pass is told
+/// once the GPU is done with it ([`Engine::done_then`]).
+///
+/// # Safety
+/// What `held` holds is alive, and in no other thread's hands, till `then`
+/// is told.
+pub(crate) unsafe fn run_then<H: Held>(
+    engine: &Engine,
+    pool: &[wgpu::Buffer],
+    cel: &TileSet,
+    held: H,
+    then: Told,
+) {
+    // SAFETY: see the function's contract.
+    let (pass, mask, verb) = unsafe { held.held() };
+    let counted = most(engine, mask.as_ref(), &verb).and_then(|most| {
+        let sizes = (pass.pages.per_pass(), most);
+        pass.counted(engine, pool, cel, mask.as_ref(), &verb, sizes)
+    });
+    let counted = match counted {
+        None => return then(None),
+        Some(Counting::Done(passed)) => return then(Some(passed)),
+        Some(Counting::Asked(counted)) => counted,
+    };
+    let (pool, counts) = (pool.to_vec(), counted.counts.clone());
+    engine.read_back(&counts, move |engine, counts| {
+        let Some(counts) = counts else {
+            return then(None);
+        };
+        // SAFETY: see the function's contract.
+        let (pass, mask, verb) = unsafe { held.held() };
+        match pass.applied(engine, &pool, mask.as_ref(), &verb, counted, &counts) {
+            None => then(None),
+            Some(Applying::Undone(passed)) => {
+                // Told once the GPU is done, as the waited pass returns once
+                // it has waited: a device that refuses the undo's work is told
+                // with it. ⚠️No test tells it from one told at once (mutant
+                // R3, 11-25): what reads its new pixels is queued behind it.
+                engine.done_then(move |done| then(done.map_or_else(fail, |()| Some(passed))));
+            }
+            Some(Applying::Asked(applied)) => {
+                let put = applied.put.clone();
+                engine.read_back(&put, move |_, put| {
+                    then(put.map(|put| applied.passed(&put)));
+                });
+            }
+        }
+    });
+}
+
+/// What a pass with no wait for its caller is told ([`run_then`]).
+pub(crate) type Told = Box<dyn FnOnce(Option<Passed>) + Send>;
+
+/// What a pass with no wait for its caller holds of its caller's till it
+/// is told ([`run_then`]): the pass, the mask it runs under, and its verb.
+pub(crate) trait Held: Send + 'static {
+    /// # Safety
+    /// What it holds is alive, and in no other thread's hands.
+    unsafe fn held(&self) -> (&CelPixels, Option<Mask<'_>>, Verb<'_>);
+}
+
+/// [`CelPixels::counted`]'s answer: the counts asked for, or — the walk
+/// empty — what the pass left.
+enum Counting {
+    Done(Passed),
+    Asked(Counted),
+}
+
+/// A pass whose counts are on their way back ([`CelPixels::counted`]): what
+/// its next step reads.
+struct Counted {
+    tiles: Vec<(i32, i32)>,
+    out: wgpu::Buffer,
+    walk: Vec<Walked>,
+    cut: Vec<Run>,
+    counts: wgpu::Buffer,
+}
+
+/// [`CelPixels::applied`]'s answer: its runs asked for, or — an undo's,
+/// which puts none — what the pass left.
+enum Applying {
+    Undone(Passed),
+    Asked(Applied),
+}
+
+/// A pass whose runs are on their way back ([`CelPixels::applied`]).
+struct Applied {
+    tiles: Vec<(i32, i32)>,
+    out: wgpu::Buffer,
+    touched: Vec<u32>,
+    runs: Vec<u32>,
+    starts: Vec<(u32, u32)>,
+    put: wgpu::Buffer,
+}
+
+impl Applied {
+    /// What the pass left, `put` read back from [`Self::put`].
+    fn passed(self, put: &[u8]) -> Passed {
+        let runs = lengths(&le_words(put), &self.touched, &self.runs, &self.starts);
+        Passed { tiles: self.tiles, out: self.out, touched: self.touched, runs }
     }
 }
 

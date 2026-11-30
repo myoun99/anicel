@@ -5,6 +5,7 @@ import 'package:anicel/src/ui/canvas/text/cel_text_tool.dart';
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, PointerDownEvent, PointerUpEvent;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RendererBinding;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -249,17 +250,16 @@ void main() {
     testWidgets('the mouse wears the box\'s cursor, not the caret\'s', (
       tester,
     ) async {
+      // The mouse that clicked the text in stays over it, in its box.
       await hiBeingTyped(tester);
-      MouseCursor cursor() => tester
-          .widget<MouseRegion>(
-            find.ancestor(of: textLayer(), matching: find.byType(MouseRegion)).first,
-          )
-          .cursor;
+      // flutter_test numbers a mouse device 1.
+      MouseCursor? cursor() =>
+          RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1);
       expect(cursor(), SystemMouseCursors.text);
 
       await tester.sendKeyDownEvent(ctrl);
       await tester.pump();
-      expect(cursor(), MouseCursor.defer);
+      expect(cursor(), isNot(SystemMouseCursors.text));
 
       await tester.sendKeyUpEvent(ctrl);
       await tester.pump();

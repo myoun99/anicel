@@ -2,7 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:gpu_engine/gpu_engine.dart'
-    show GpuColour, GpuFloodPicture, GpuMask, GpuPaint;
+    show GpuColour, GpuFilled, GpuFloodPicture, GpuMask, GpuPaint;
 
 import '../core/floor_math.dart';
 import '../models/dirty_region.dart';
@@ -737,7 +737,7 @@ typedef FillRangeCover = ({
 /// What a canvas asks for the fill's range at [point] — [fillRangeAt] with
 /// the host's cut, frame and knobs — and every copy [symmetry] makes of it.
 typedef FillRangeAt =
-    FillRange? Function(CanvasPoint point, SymmetryShape? symmetry);
+    Future<FillRange?> Function(CanvasPoint point, SymmetryShape? symmetry);
 
 /// The picture a fill reads over [box] of the space its seed is in: what
 /// the screen shows there with the paper left out, kept on the engine
@@ -772,7 +772,13 @@ typedef FillPictureOver = GpuFloodPicture? Function(DirtyRegion box);
 ///
 /// [onOpenRegion] is told when an open range is laid ([FillRange.dabsIn]),
 /// not here: a press that rests on an open region has filled nothing yet.
-FillRange? fillRangeAt({
+///
+/// 🚨TOLD, NOT WAITED FOR (card the-ui-isolate-still-waits-for-the-gpu-in-
+/// places W3, 공통 2026-11-25): every copy's flood is asked of the engine
+/// at once and the range comes when the last is told ([GpuFloods.filled])
+/// — the UI's thread waits for none of the GPU's rounds. ↩️Till 2026-11-25
+/// each copy was flooded in turn, the UI standing for every round of each.
+Future<FillRange?> fillRangeAt({
   required CanvasSize canvasSize,
   required FillPictureOver pictureOver,
   required CanvasPoint point,
@@ -782,7 +788,7 @@ FillRange? fillRangeAt({
   SymmetryShape? symmetry,
   void Function()? onOpenRegion,
   PasteboardReach pasteboardReach = PasteboardReach.whole,
-}) {
+}) async {
   // With no pasteboard (I-109) there is nothing past the paper to fill
   // into: the fill is the canvas's, as it is with the apron off — a region
   // at the paper's edge is not refused as open.
@@ -841,15 +847,15 @@ FillRange? fillRangeAt({
   if (picture == null) {
     return null;
   }
-  final parts = <FloodFillRegion>[];
-  final reached = <FloodFillRegion>[];
+  final List<GpuFilled> filled;
   try {
-    for (final (:x, :y) in seeds) {
-      // Finished as one sheet where the picture lies — every piece is cut
-      // from that one mask.
-      final (:left, :top, :width, :height, :mask) = labProbe(
-        'fill.flood',
-        () => EngineFloods.kernels.fill(
+    // Finished as one sheet where the picture lies — every piece is cut
+    // from that one mask. ⚠️Every copy told before the picture goes, a
+    // refused one among them (`eagerError` off): one still on its way
+    // reads it.
+    filled = await Future.wait([
+      for (final (:x, :y) in seeds)
+        EngineFloods.kernels.filled(
           picture,
           x,
           y,
@@ -858,37 +864,40 @@ FillRange? fillRangeAt({
           expand: options.expandPx,
           antiAlias: options.antiAlias,
         ),
-      );
-      final part = FloodFillRegion(
-        left: left,
-        top: top,
-        width: width,
-        height: height,
-        mask: mask,
-      );
-      reached.add(part);
-      if (extended) {
-        // Leak detection: a flood that reached the apron's outer wall
-        // means the region is OPEN (nothing bounded it before the wall).
-        // Refuse the fill — the raster analogue of Flash refusing to fill
-        // an unclosed shape.
-        //
-        // Judged per COPY: one copy landing in open space says nothing
-        // about the others, and dropping the whole fill because a mirror
-        // missed would make the symmetry's own copies veto the seed's.
-        final hitTheWall =
-            left <= box.left ||
-            top <= box.top ||
-            left + width >= box.rightExclusive ||
-            top + height >= box.bottomExclusive;
-        if (hitTheWall) {
-          continue;
-        }
-      }
-      parts.add(part);
-    }
+    ]);
   } finally {
     picture.free();
+  }
+  final parts = <FloodFillRegion>[];
+  final reached = <FloodFillRegion>[];
+  for (final (:left, :top, :width, :height, :mask) in filled) {
+    final part = FloodFillRegion(
+      left: left,
+      top: top,
+      width: width,
+      height: height,
+      mask: mask,
+    );
+    reached.add(part);
+    if (extended) {
+      // Leak detection: a flood that reached the apron's outer wall
+      // means the region is OPEN (nothing bounded it before the wall).
+      // Refuse the fill — the raster analogue of Flash refusing to fill
+      // an unclosed shape.
+      //
+      // Judged per COPY: one copy landing in open space says nothing
+      // about the others, and dropping the whole fill because a mirror
+      // missed would make the symmetry's own copies veto the seed's.
+      final hitTheWall =
+          left <= box.left ||
+          top <= box.top ||
+          left + width >= box.rightExclusive ||
+          top + height >= box.bottomExclusive;
+      if (hitTheWall) {
+        continue;
+      }
+    }
+    parts.add(part);
   }
   // The notice is the OPEN-region one only when a flood actually hit the
   // wall.

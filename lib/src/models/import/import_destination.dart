@@ -1,7 +1,7 @@
 /// Where an import lands (§2's three destinations).
 ///
-/// A model since F-429: a cut folder's rows are answered it too
-/// (`CutFolderEdits.into`), and the answers are the model's.
+/// A model since F-429, when a cut folder's rows were answered it too —
+/// the answers are the model's.
 enum ImportDestination {
   /// A layer in the ACTIVE cut.
   activeCutLayer,
@@ -21,10 +21,9 @@ enum ImportDestination {
   /// window opens the project and lands the file there as [newCut].
   newProject;
 
-  /// The destinations inside THIS project — what a cut folder's row is
-  /// asked (F-429-Q1: 「레이어당 하나하나 새 컷 만들어서 넣는다거나 새
-  /// 레이어 정한다거나」). A new project is a FILE's answer (I-156-Q1:
-  /// 「파일마다 프로젝트 하나」).
+  /// The destinations inside THIS project — a file's answers where the
+  /// window has no tabs to open a new project in, which is a FILE's answer
+  /// (I-156-Q1: 「파일마다 프로젝트 하나」).
   static const List<ImportDestination> inThisProject = [
     activeCutLayer,
     newCut,
@@ -37,7 +36,7 @@ enum ImportDestination {
 
 /// [into] where there is a cut open to put a layer in, and a new cut where
 /// a layer was asked for and there is none — the ONE answer for a file the
-/// import window lists and a cut folder's row alike (유저 2026-09-12:
+/// import window lists (유저 2026-09-12:
 /// 「액티브 컷이 없는 상태에서 캔버스 떨구면 새 컷 고정」).
 ImportDestination importDestinationGiven(
   ImportDestination into, {

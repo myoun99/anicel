@@ -2,9 +2,9 @@
 // 임포트시, 기본값 지금 비율유지 늘림 이건거같은데 기본값은 원본크기로」.
 //
 // The fit a file starts on is ONE name's ([MediaFitMode.born]) wherever it
-// is not said. The window's rows read it (`import_file_settings_test.dart`)
-// and a cut folder's rows do (`media_import_planner_test.dart`); so do the
-// three doors that take a fit — asked here with none said, on a canvas
+// is not said. The window's rows read it (`import_file_settings_test.dart`);
+// so do the three doors that take a fit — asked here with none said, on a
+// canvas
 // twice the file's size, where 「비율 유지 늘림」 would stand it doubled.
 import 'dart:io';
 import 'dart:typed_data';

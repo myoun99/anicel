@@ -10,6 +10,7 @@ import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/tile_coord.dart';
+import 'package:anicel/src/native/lost_screen.dart';
 import 'package:anicel/src/ui/canvas/bitmap_surface_painter.dart';
 import 'package:anicel/src/ui/canvas/bitmap_tile_image_cache.dart';
 import 'package:anicel/src/ui/canvas/chained_picture.dart';
@@ -316,6 +317,38 @@ void main() {
       pictures.cache.releasePicture(tile);
     }
     expect(pages.bytes, 128 * 128 * 4, reason: 'its last slot died');
+  }, skip: noFlutterGpu != null);
+
+  test('🚨the screen standing again in a context made anew lets every page '
+      'go once its slots are let go, and a tile is written into a new one', () {
+    addTearDown(LostScreen.debugForget);
+    final pages = TilePages();
+    final pictures = picturesIn(pages);
+    final tiles = surfaceOf(6).tiles.values.toList();
+    final before = pictures.cache.pictureFor(tiles.first) as TileSlot;
+    pictures.cache.pictureFor(tiles.last);
+    const firstPage = 64 * 64 * 4;
+    expect(pages.bytes, firstPage, reason: 'premise: one page, room left');
+
+    LostScreen.debugStandAgain((
+      reason: 0x300E,
+      seenAt: DateTime(2026, 11, 26, 9, 15),
+      by: ScreenGoneBy.engine,
+    ));
+
+    final again = pictures.cache.pictureFor(tiles.first);
+    expect(again, isA<TileSlot>(), reason: 'the new context writes pages');
+    expect(
+      again.image,
+      isNot(same(before.image)),
+      reason: 'a page of the context that went takes no more slots',
+    );
+    expect(
+      pages.bytes,
+      firstPage,
+      reason: 'the old page went with its last slot; the new one is the size '
+          'a first page is',
+    );
   }, skip: noFlutterGpu != null);
 
   test('drawn reduced, a tile in a slot leaves it for a picture of its own '

@@ -686,10 +686,11 @@ final class _DrawsOnlyOverInk implements FxPluginRunner {
   int? reach(Float64List values, FxPluginMoment moment) => 0;
 
   @override
-  Future<FxPluginTiles?> render({
+  Future<FxPluginMade?> render({
     required FxPluginInput input,
     required Float64List values,
     required FxPluginMoment moment,
+    FxPluginSince? since,
   }) async {
     renders += 1;
     final pixels = fxPluginInputPixels(input);
@@ -711,7 +712,7 @@ final class _DrawsOnlyOverInk implements FxPluginRunner {
                     pixels[i + 1] != paper[1] ||
                     pixels[i + 2] != paper[2]);
     }
-    return drawsIt ? fxPluginTilesOf(input, pixels) : null;
+    return drawsIt ? (tiles: fxPluginTilesOf(input, pixels), far: 0) : null;
   }
 
   @override

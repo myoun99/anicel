@@ -392,10 +392,11 @@ Future<R> _reportingProgress<R>(
 /// Two save paths:
 ///  - INCREMENTAL (the normal autosave/manual-save path): only cels
 ///    edited since the last save append to the existing file, shadowing
-///    their old entries by stable name. Superseded bytes stay as garbage
-///    until garbage passes [_compactionGarbageRatio] — and then the same
-///    save pushes the live bytes down over it and cuts the tail, in place
-///    ([compactAnicelInPlace]).
+///    their old entries by stable name. Each save pushes what it wrote down
+///    over the directory and manifest it superseded and cuts the tail, in
+///    place ([compactAnicelInPlace]); the cels' superseded bytes stay as
+///    garbage until garbage passes [_compactionGarbageRatio] — and then
+///    the same save pushes the whole file's live bytes down over it.
 ///  - FULL (first save, save-as, or a tail that does not parse): the
 ///    archive rebuilds whole into a temp sibling then renames over the
 ///    target — atomic, and what heals a file a crash left torn.
@@ -1017,10 +1018,11 @@ class AnicelFileService {
     return (layout: layout, leaving: leaving, compact: compact);
   }
 
-  /// Appends only the dirty cels (+ a superseding project.json) — and, when
-  /// garbage has passed the ratio, packs the file down in place in the same
-  /// save. Returns the refs to adopt, or null when the file needs a full
-  /// rewrite instead (unparseable tail, or refs it does not back).
+  /// Appends only the dirty cels (+ a superseding project.json), and packs
+  /// what it wrote down over the directory and manifest it superseded —
+  /// the whole file, when garbage has passed the ratio — in place in the
+  /// same save. Returns the refs to adopt, or null when the file needs a
+  /// full rewrite instead (unparseable tail, or refs it does not back).
   Future<Map<BrushFrameKey, AnicelCelFileRef>?> _saveIncremental({
     required Project project,
     required ({
@@ -1112,10 +1114,7 @@ class AnicelFileService {
         // drops a big asset it IS the wait.
         final progress = _SaveProgress(
           reportsProgress ? port : null,
-          1 +
-              works.length +
-              streamed.length * anicelAppendStreamPasses +
-              (compact ? 1 : 0),
+          1 + works.length + streamed.length * anicelAppendStreamPasses + 1,
         );
         final projectEntry = buildAnicelProjectEntry(
           project: project,
@@ -1127,9 +1126,13 @@ class AnicelFileService {
         final blobs = _resolvedBlobs(works, progress);
         final appended = appendAnicelEntries(
           path: filePath,
+          // The manifest LAST: every save supersedes it, so the next save
+          // finds it dead right behind the cels this one wrote — inside
+          // the tail that save packs (H110), not a hole left in front of
+          // cels that stay.
           newEntries: {
-            projectEntry.name: projectEntry.bytes,
             for (final (_, name, blob) in blobs) name: blob.bytes,
+            projectEntry.name: projectEntry.bytes,
           },
           removeNames: leaving,
           streamedEntries: [
@@ -1141,20 +1144,28 @@ class AnicelFileService {
         // Before anything is written over, every ref a dirty cel holds into
         // the file moves to its new home; then each round's moves are
         // announced the same way.
-        var written = appended;
-        if (compact) {
-          Future<void> moveRefs(Map<int, AnicelRelocation> moved) =>
-              _askToMoveRefs(port!, moved);
-          await moveRefs(_rehomedRefs(appended, heldByDirtyCels));
-          progress.stretch(SaveStretch.compacting);
-          written = await compactAnicelInPlace(
-            path: filePath,
-            layout: appended,
-            readers: (move: moveRefs, holding: heldEntries),
-            onProgress: progress.within,
-          );
-          progress.step();
-        }
+        //
+        // 🗣️EVERY SAVE packs what it wrote down over what it left dead
+        // behind the entries it found (H110, 유저 2026-11-30: 「저장시
+        // 규격데이터? 계속 늘어나는건 어떻게됫지?」): the directory it
+        // superseded, and its manifest. 🔬Left there, each save grew the
+        // file by its whole directory — +72.7 MB a save at 1500 cuts with
+        // their 원화, where [_compactionGarbageRatio] is ~470 saves away
+        // (F-534, 11-04). Only the save whose garbage passed the ratio packs
+        // the whole file: a hole near the front moves everything behind it,
+        // 6–13 minutes there.
+        Future<void> moveRefs(Map<int, AnicelRelocation> moved) =>
+            _askToMoveRefs(port!, moved);
+        await moveRefs(_rehomedRefs(appended, heldByDirtyCels));
+        progress.stretch(SaveStretch.compacting);
+        final written = await compactAnicelInPlace(
+          path: filePath,
+          layout: appended,
+          readers: (move: moveRefs, holding: heldEntries),
+          from: compact ? 0 : layout.centralDirectoryOffset,
+          onProgress: progress.within,
+        );
+        progress.step();
         progress.finish();
         return _refsForBlobs(blobs, appended: written, filePath: filePath);
       }),

@@ -70,27 +70,25 @@ class ExportCelsListing {
   /// took it back within the hour.
   List<ExportCelsLayerRow> layerRows(Iterable<ExportCelSheet> sheets) {
     final layers = cut.layers;
-    // A stack's files stand on its bundle's axis: its base, or the free
-    // attach row that is its only picture.
-    final byBase = <LayerId, ({Layer axis, List<ExportCelSheet> files})>{};
+    // A stack's files are its base's, whichever of its rows their cels are
+    // (🗣️H88).
+    final byBase = <LayerId, List<ExportCelSheet>>{};
     for (final sheet in sheets) {
       final base = attachGroupBaseOf(sheet.row, layers) ?? sheet.row.id;
-      (byBase[base] ??= (axis: sheet.row, files: [])).files.add(sheet);
+      (byBase[base] ??= []).add(sheet);
     }
     return [
       for (final layer in horizontalLayerDisplayOrder(layers))
         if (exportCelsHeadsAStack(layer, layers, spec))
-          if (byBase[layer.id] case final stack?)
+          if (byBase[layer.id] case final files?)
             ExportCelsLayerRow(
-              layer: stack.axis,
-              base: layer.id,
-              state: exportRowState(stack.files),
-              sheets: stack.files,
+              layer: layer,
+              state: exportRowState(files),
+              sheets: files,
             )
           else if (_listsEmpty(layer))
             ExportCelsLayerRow(
               layer: layer,
-              base: layer.id,
               state: BooleanMix.off,
               sheets: const [],
             ),
@@ -127,7 +125,7 @@ class ExportCelsListing {
   /// row a filter leaves out is not offered, and comes back with the filter.
   List<Layer> stackOf(ExportCelsBoardRow row, ExportCelsSelection rules) =>
       switch (row) {
-        ExportCelsLayerRow(:final base) => [
+        ExportCelsLayerRow(layer: Layer(id: final base)) => [
           for (final layer in horizontalLayerDisplayOrder(cut.layers))
             if (layer.id == base ||
                 (layer.attachedToLayerId == base && rules.includes(layer)))

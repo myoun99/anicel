@@ -13,6 +13,10 @@ import 'package:anicel/src/ui/widgets/still_raster.dart';
 /// (2026-11-24): a dock's tab behind another is a clear plate, its hover
 /// laid on the strip's sheet — a pointer going onto it leaves the dock drawn
 /// from its image, and what it lights is seen where it stands.
+///
+/// 🗣️Q3 of that card (유저 2026-11-26, 「채움까지 불빛 층에」): the front
+/// tab too — a FILLED plate, its fill laid on the same sheet with its hover
+/// over it, by the code every tab goes by.
 const _capture = ValueKey<String>('tabs-capture');
 const _tabs = ['one', 'two', 'three'];
 
@@ -87,14 +91,15 @@ void main() {
     return (mouse: mouse, chosen: chosen);
   }
 
-  testWidgets('🎯a pointer going onto a tab behind another leaves its dock '
-      'drawn from its image, and takes none again', (tester) async {
+  testWidgets('🎯a pointer going onto any tab — the front one as those '
+      'behind it — leaves its dock drawn from its image, and takes none '
+      'again', (tester) async {
     final (:mouse, chosen: _) = await pumpDock(tester);
     final region = tester.renderObject<RenderStillRaster>(
       find.byType(StillRaster),
     );
     final before = region.debugCaptureCount;
-    for (final id in ['two', 'three']) {
+    for (final id in _tabs) {
       await mouse.moveTo(tester.getCenter(tab(id)));
       await frames(tester, 3);
       expect(region.debugDrawnFrom, isNotNull, reason: 'on the tab $id');
@@ -138,6 +143,20 @@ void main() {
     }
 
     final rest = await shot();
+    // The front tab is the panel's foot: filled with the body's colour at
+    // rest, laid on the sheet as it was painted in its own picture.
+    final front = tester.getRect(tab('one'));
+    final surface = Theme.of(tester.element(tab('one'))).colorScheme.surface;
+    final at = ((front.top + 15).floor() * 600 + (front.left + 4).floor()) * 4;
+    expect(
+      [rest[at], rest[at + 1], rest[at + 2]],
+      [
+        (surface.r * 255).round(),
+        (surface.g * 255).round(),
+        (surface.b * 255).round(),
+      ],
+      reason: 'the front tab at $front wears its fill',
+    );
     for (final id in _tabs) {
       final box = tester.getRect(tab(id));
       await mouse.moveTo(box.center);

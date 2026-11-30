@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/main.dart';
 import 'package:anicel/src/services/persistence/session_scratch.dart';
+import '../../helpers/no_rooms_of_runs.dart';
 
 /// 🚨★★★**A ROOM STILL STANDING AT LAUNCH BELONGED TO A RUN THAT DIED, AND
 /// IT GOES.** The app container's per-run room holds staged media on its
@@ -32,23 +33,7 @@ import 'package:anicel/src/services/persistence/session_scratch.dart';
 /// room with no lock at all counts as ended, and a lock nobody holds does
 /// too.
 void main() {
-  Directory root() => Directory(SessionScratch.rootFolder());
-
-  setUp(() {
-    if (root().existsSync()) {
-      root().deleteSync(recursive: true);
-    }
-  });
-
-  tearDown(() {
-    SessionScratch.deleteThisRunsFolder();
-    try {
-      root().deleteSync(recursive: true);
-    } on Object {
-      // A handle this test failed to release would keep Windows from
-      // deleting the folder; the test that failed is the report.
-    }
-  });
+  eachTestStartsWithNoRoomsOfRuns();
 
   Directory endedRun(String name, {bool withLock = true}) {
     final folder = Directory('${SessionScratch.rootFolder()}/$name');

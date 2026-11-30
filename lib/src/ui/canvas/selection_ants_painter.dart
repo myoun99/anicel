@@ -1,6 +1,7 @@
+import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/material.dart';
 
 import '../../models/canvas_point.dart';
@@ -16,6 +17,300 @@ import '../timeline/memo_token.dart';
 import 'box_chrome.dart';
 import 'canvas_viewport_offset.dart';
 
+/// The committed selection a painter's ants go round — [shape], none while
+/// there is none — and what says whose ants are up ([told]).
+typedef CommittedAnts = ({AntsShape? shape, AntsOnceTold told});
+
+/// The committed selection as the screen shows it this frame — equal where
+/// the same is shown the same way, so a painter built again for it does not
+/// repaint.
+sealed class AntsShape {
+  const AntsShape();
+
+  /// The selection as it stands on the screen this frame.
+  CanvasSelectionRegion get region;
+}
+
+/// The selection standing: its ants are up once its runs are told
+/// ([AntsOnceTold]).
+final class AntsStanding extends AntsShape {
+  const AntsStanding(this.region);
+
+  @override
+  final CanvasSelectionRegion region;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AntsStanding && other.region == region;
+
+  @override
+  int get hashCode => Object.hash(AntsStanding, region);
+}
+
+/// The selection as an open box shows it ([region], a region anew): up as
+/// it stands, in the frame the box moves it.
+final class AntsThroughTheBox extends AntsShape {
+  const AntsThroughTheBox(this.region);
+
+  @override
+  final CanvasSelectionRegion region;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AntsThroughTheBox && other.region == region;
+
+  @override
+  int get hashCode => Object.hash(AntsThroughTheBox, region);
+}
+
+/// The selection as an open box that only MOVES it shows it: [standing]
+/// moved [by] whole canvas pixels — the offset the box's floats are drawn
+/// at, their own pixels unresampled — and [region] where the box shows it,
+/// up as [AntsThroughTheBox] is where [standing]'s runs are not told.
+final class AntsMovedByTheBox extends AntsShape {
+  const AntsMovedByTheBox({
+    required this.standing,
+    required this.by,
+    required this.region,
+  });
+
+  final CanvasSelectionRegion standing;
+  final CanvasPoint by;
+
+  @override
+  final CanvasSelectionRegion region;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AntsMovedByTheBox &&
+      other.standing == standing &&
+      other.by == by &&
+      other.region == region;
+
+  @override
+  int get hashCode => Object.hash(standing, by, region);
+}
+
+/// The selection as an open box that does more than move what it holds
+/// shows it, by the pixels on the screen: [region] where the box takes it
+/// now; for each float, the selection its resample on the screen was shown
+/// with ([shown], `FloatResampleShown.selection`) — null for one drawn as
+/// its own pixels —; and where every float is drawn as its own pixels at
+/// one offset of whole canvas pixels, that offset ([by]) and the selection
+/// it moves ([standing]). Nothing floating, [shown] is empty.
+final class AntsWithThePixels extends AntsShape {
+  const AntsWithThePixels({
+    required this.region,
+    required this.shown,
+    required this.standing,
+    this.by,
+  });
+
+  @override
+  final CanvasSelectionRegion region;
+
+  final List<CanvasSelectionRegion?> shown;
+  final CanvasSelectionRegion standing;
+  final CanvasPoint? by;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AntsWithThePixels &&
+      other.region == region &&
+      listEquals(other.shown, shown) &&
+      other.standing == standing &&
+      other.by == by;
+
+  @override
+  int get hashCode =>
+      Object.hash(region, Object.hashAll(shown), standing, by);
+}
+
+/// The ants up: [region]'s outline moved [by] canvas pixels.
+typedef AntsUp = ({CanvasSelectionRegion region, CanvasPoint by});
+
+/// 🚨★WHOSE ANTS ARE UP: a selection's whose runs are told (card
+/// the-ui-isolate-still-waits-for-the-gpu-in-places W3 「선택 런」, -Q1 ·
+/// -Q3 = A: what a reader will ask of the GPU is told before it asks, and
+/// the UI's thread waits for no GPU). A selection the ants are handed asks
+/// its runs ahead ([CanvasSelectionRegion.askRunsAhead]), and no frame walks
+/// its outline till they are told: the last one told stays up meanwhile,
+/// none where there was none — 🗣️I-69-Q4ⓒ: a LATE one, never one waited
+/// for — and from the frame after they are told, its own. Handed none,
+/// none is up at once, with nothing to wait for, and nothing asked before
+/// comes back up.
+///
+/// ↩️Till 2026-11-26 a new selection's ants walked its outline in the frame
+/// it stood in, before its runs were told, and that walk waited on the UI's
+/// thread for the GPU (`EngineSelectionMasks.runs`).
+///
+/// Runs refused ahead are told all the same: their readers are answered as
+/// they were, and refused as they were.
+///
+/// 🚨⛔NOT the selection through an open box ([AntsThroughTheBox]): its ants
+/// are up in the frame the box moves it, walked as it stands — waited for,
+/// as they were. 🗣️관제 2026-11-26 on H84 (card a-rotated-transform-drags-
+/// slower-than-an-unrotated-one): the box and what it moves are drawn in
+/// the same frame through the same transform, and 「한 프레임 보이는 건
+/// 무조건 걸린다」 — ants a frame behind the pixels they go round are that.
+/// That shape stays up as the session lands or is taken back, till
+/// the standing one's runs are told — or at once, where they were.
+///
+/// 🚨★A box that RESAMPLES what it holds — a turn, a scale, a flip, 퍼스,
+/// 메쉬 — puts its ants up with its pixels ([AntsWithThePixels]): the
+/// selection where the box took it as the resample shown was asked, its
+/// runs asked together with that resample's laying and up in the frame
+/// those pixels are — once every float shows the same one; till then what
+/// was up stays up.
+/// 🗣️유저 2026-11-26 13:33 (card the-ui-isolate-still-waits-for-the-gpu-in-
+/// places-Q5 = 「픽셀을 따른다(같이 세움)」): ants and pixels together a beat
+/// behind the box's frame while the hand drags — only the frame follows it
+/// at once — and no wait for the GPU; all three meet when the hand stops.
+/// ↩️Till then such a box's ants were [AntsThroughTheBox], H84's above:
+/// in the box's frame, a frame AHEAD of the resampled pixels, each step a
+/// wait for the GPU to walk a region anew.
+///
+/// 🗣️공통 2026-11-26 (-Q5's lane): where no resample is shown yet, the
+/// floats' own pixels are drawn at the box's whole-pixel move, so the ants
+/// are the standing selection moved by it — a move's law ([_movedUp]) —
+/// told, or what was up stays: 「한 프레임 보이는 건 무조건 걸린다」, and
+/// pixels moved under ants that stayed are that frame.
+///
+/// 🗣️공통 2026-11-26 — -Q5's answer applied to a box with NO pixels (a
+/// walk to another frame lets the float go and keeps the box, F-164):
+/// nothing to go with, so the box's shape is asked ahead and up once told,
+/// a beat late, with no wait for the GPU — the card's law, at the cost the
+/// user took in -Q5. 공통's reading, not the user's: reversible.
+/// ↩️It was walked in the box's frame, a wait for the GPU each step.
+///
+/// 🚨★A box that only MOVES the selection ([AntsMovedByTheBox]) moves its
+/// told outline by the offset its pixels are drawn at, in their frame: no
+/// region anew, no wait for the GPU a step (관제 2026-11-26, from the H84
+/// investigation's 「pure move」 row). On the pixel grid, walking pixels —
+/// F-591 (유저 2026-11-15): 「변형중에 선택도구 개미행렬 형태가 벡터로
+/// 돌아감. 비트맵이니까 픽셀 따라서 격자여야하는데」 — and by the ROUNDED
+/// offset the pixels take, where the box's shape walked a fractional move.
+///
+/// Held by what builds the ants, for every painter it builds in turn — a
+/// painter is built anew every frame.
+class AntsOnceTold extends ChangeNotifier {
+  AntsOnceTold(this._asks);
+
+  /// How a region's runs are asked ahead — done once they are told.
+  final Future<void> Function(CanvasSelectionRegion region) _asks;
+
+  /// The ants up, and which asking told them — or the last one whose
+  /// answer is moot, so none older is put up.
+  AntsUp? _up;
+  int _upAsAsked = 0;
+
+  /// The standing selection told last: up again at once, its runs at hand.
+  CanvasSelectionRegion? _told;
+
+  /// The region asked last, and how many askings there have been.
+  CanvasSelectionRegion? _asked;
+  int _askings = 0;
+
+  bool _gone = false;
+
+  static final _still = CanvasPoint(x: 0, y: 0);
+
+  /// The ants up while [shape] is the selection on the screen.
+  AntsUp? upOf(AntsShape? shape) => switch (shape) {
+    null => _forget(),
+    AntsStanding(:final region) => _upOnceTold(region, standing: true),
+    AntsThroughTheBox(:final region) => _putUp(region, _still),
+    AntsMovedByTheBox(:final standing, :final by, :final region) =>
+      _movedUp(standing, by) ?? _putUp(region, _still),
+    AntsWithThePixels() => _upWithThePixels(shape),
+  };
+
+  /// [standing] moved [by], where its runs are told.
+  AntsUp? _movedUp(CanvasSelectionRegion standing, CanvasPoint by) =>
+      identical(standing, _told) ? _putUp(standing, by) : null;
+
+  /// The ants of [shape]'s pixels: the selection every float's resample was
+  /// shown with, or the standing one where the floats' own pixels are; what
+  /// was up while they show the box's steps apart; nothing floating, the
+  /// box's shape once told.
+  AntsUp? _upWithThePixels(AntsWithThePixels shape) {
+    final AntsWithThePixels(:region, :shown, :standing, :by) = shape;
+    if (shown.isEmpty) {
+      return _upOnceTold(region, standing: false);
+    }
+    final first = shown.first;
+    if (shown.any((each) => each != first)) {
+      return _up;
+    }
+    if (first != null) {
+      return _putUp(first, _still);
+    }
+    return (by == null ? null : _movedUp(standing, by)) ?? _up;
+  }
+
+  /// [region]'s runs asked ahead as these ants ask them: done once they are
+  /// told — or refused, and then their readers are answered as they were.
+  Future<void> askedAhead(CanvasSelectionRegion region) =>
+      _asks(region).then((_) {}, onError: (Object _) {});
+
+  /// None up, and nothing asked before comes back up.
+  AntsUp? _forget() {
+    _told = null;
+    _up = _asked = null;
+    _upAsAsked = _askings;
+    return null;
+  }
+
+  /// [region] once its runs are told, asked here the first time it is
+  /// handed; the ants up before meanwhile. Told, it is remembered as the
+  /// standing selection where it is one ([standing]).
+  AntsUp? _upOnceTold(
+    CanvasSelectionRegion region, {
+    required bool standing,
+  }) {
+    if (identical(region, _up?.region) || identical(region, _told)) {
+      return _putUp(region, _still);
+    }
+    if (!identical(region, _asked)) {
+      _ask(region, standing: standing);
+    }
+    return _up;
+  }
+
+  /// [region] moved [by] up, and whatever was asked before it moot.
+  AntsUp _putUp(CanvasSelectionRegion region, CanvasPoint by) {
+    _asked = region;
+    _upAsAsked = _askings;
+    return _up = (region: region, by: by);
+  }
+
+  void _ask(CanvasSelectionRegion region, {required bool standing}) {
+    _asked = region;
+    final asking = _askings += 1;
+    void told() {
+      if (_gone || asking <= _upAsAsked) {
+        return;
+      }
+      _up = (region: region, by: _still);
+      if (standing) {
+        _told = region;
+      }
+      _upAsAsked = asking;
+      notifyListeners();
+    }
+
+    unawaited(
+      _asks(region).then((_) => told(), onError: (Object _) => told()),
+    );
+  }
+
+  @override
+  void dispose() {
+    _gone = true;
+    super.dispose();
+  }
+}
+
 /// Marching ants: dashed outlines whose dash phase rides the animation.
 ///
 /// R28-S: extracted from the selection layer so the SAME ants can be
@@ -26,7 +321,7 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
   SelectionAntsPainter({
     required Animation<double> repaint,
     required this.viewport,
-    required this.committedRegion,
+    required this.committed,
     this.startShape,
     required this.screenOffset,
     required this.marqueeShapes,
@@ -37,19 +332,27 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
     this.cursor,
     this.transformChrome,
     this.handlesInHand = const [],
+    this.handleUnderHand,
     this.sessionHasChanges = false,
   }) : _phase = repaint,
        super(
-         repaint: cursor == null
-             ? repaint
-             : Listenable.merge(<Listenable>[repaint, cursor]),
+         repaint: Listenable.merge(<Listenable>[
+           repaint,
+           ?cursor,
+           ?handleUnderHand,
+           ?committed?.told,
+         ]),
        );
 
   final Animation<double> _phase;
   final CanvasViewport viewport;
 
-  /// The committed selection — its composite outline is the ants.
-  final CanvasSelectionRegion? committedRegion;
+  /// The committed selection — its composite outline is the ants, once its
+  /// runs are told ([AntsOnceTold]). Null: this painter draws none.
+  final CommittedAnts? committed;
+
+  /// [committed]'s region.
+  CanvasSelectionRegion? get committedRegion => committed?.shape?.region;
 
   /// 🚨★★★**WHERE THE SESSION STARTED**, drawn while a transform is live and
   /// gone the moment it is confirmed (I-38).
@@ -131,6 +434,11 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
   /// (F-586, `BoxWarp.inHand`).
   final List<int> handlesInHand;
 
+  /// Which of [transformChrome]'s handles the hand is on, by its place
+  /// among them (H79, `MarkUnderHand`) — a listenable for [cursor]'s
+  /// reason.
+  final ValueListenable<int?>? handleUnderHand;
+
   /// R16-① TVP grammar: RED silhouette while the move session holds
   /// unconfirmed changes, GREEN when confirmed/untouched.
   final bool sessionHasChanges;
@@ -183,15 +491,15 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
   /// ↩️Till 2026-11-16 each point was mapped here every tick and the dashes
   /// cut from the screen path a native path each
   /// (pixel-ants-cost-a-frame-while-moving).
-  void _paintCommitted(
-    Canvas canvas,
-    CanvasSelectionRegion region,
-    double phase,
-  ) {
-    final contours = region.pixelContours;
+  ///
+  /// [up]'s move — whole canvas pixels ([AntsMovedByTheBox]) — is laid on the
+  /// canvas side of the view, as the floats it goes round are.
+  void _paintCommitted(Canvas canvas, AntsUp up, double phase) {
+    final contours = up.region.pixelContours;
     final toScreen =
         (Matrix4.translationValues(screenOffset.dx, screenOffset.dy, 0)
-              ..multiply(viewportTransformMatrix(viewport)))
+              ..multiply(viewportTransformMatrix(viewport))
+              ..translateByDouble(up.by.x, up.by.y, 0, 1))
             .storage;
     final dashes = antsDashes.marchedBy(phase).scaledBy(1 / viewport.zoom);
     paintCutOutline(
@@ -225,8 +533,18 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
       );
     }
 
-    final committed = committedRegion;
-    if (committed != null) {
+    // 🚨The ants of a standing selection whose runs are told, and no other
+    // (card the-ui-isolate-still-waits-for-the-gpu-in-places W3): one
+    // standing anew keeps the last told one up till its own are —
+    // 🗣️I-69-Q4ⓒ: late is fine, only what is done is shown. ⛔A session's
+    // shape through an open box is up in its own frame, with the pixels the
+    // box moves (H84) — a move's, the told outline moved as they are; a
+    // resample's, the selection told with the resample shown (-Q5).
+    final up = switch (committed) {
+      null => null,
+      (:final shape, :final told) => told.upOf(shape),
+    };
+    if (up != null) {
       // 🚨THE SELECTION'S OUTLINE WALKS THE PIXELS, not the polygon (F-65,
       // 유저: 「선택 커밋될떈 픽셀에 제대로 안착한 상태로. 지금은 **변형되는
       // 픽셀 범위와 개미행렬 위치가 다르다**」) — and so it does while a
@@ -245,7 +563,7 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
       // 상관없는데」 was read as covering it. That sentence is about a
       // selection still being DRAWN — the marquee and the open trails below,
       // which keep `pathIn`.
-      _paintCommitted(canvas, committed, phase);
+      _paintCommitted(canvas, up, phase);
     }
     if (marqueeShapes.isNotEmpty) {
       // Copies UNION, the same way the committed fold does — two copies
@@ -316,6 +634,7 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
         chrome,
         color: _sessionColor,
         inHand: handlesInHand,
+        underHand: handleUnderHand?.value,
       );
     }
   }
@@ -343,7 +662,8 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
   @override
   Object get props => (
     viewport,
-    committedRegion,
+    committed?.shape,
+    ByIdentity(committed?.told),
     startShape,
     screenOffset,
     ByList(marqueeShapes),
@@ -359,6 +679,7 @@ class SelectionAntsPainter extends CustomPainter with RepaintOnProps {
     ByIdentity(cursor),
     transformChrome,
     ByList(handlesInHand),
+    ByIdentity(handleUnderHand),
     sessionHasChanges,
   );
 }

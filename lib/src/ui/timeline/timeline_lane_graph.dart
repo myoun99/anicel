@@ -37,6 +37,7 @@ import '../widgets/app_icon_button.dart'
     show AppIconButton, AppIconButtonSize;
 import '../widgets/dock_edge_splitter.dart' show DockEdgeSplitter;
 import '../widgets/ellipsis_text.dart';
+import '../widgets/handle_mark.dart';
 import '../widgets/owning_axis_grip.dart' show OwningAxisGrip;
 import '../widgets/pill_strip.dart' show PillItem, PillStrip;
 import 'axis_turn.dart'
@@ -721,8 +722,34 @@ class _LaneGraphPictureState extends State<LaneGraphPicture> {
   /// What a press picks on its lines.
   _LaneGraphPicks get _picks => _LaneGraphPicks(widget);
 
+  /// The handle a press at [position] takes — a key's, then the box's
+  /// where its anchor point does not take it ([_pick]'s order) — named as
+  /// the painter names it.
+  Object? _handleUnderHandAt(Offset position) {
+    final size = context.size!;
+    if (_painter.handleAt(position, size) case final handle?) {
+      return laneGraphHandleName(handle);
+    }
+    return widget.lanes == null || _pivotTakenAt(position) != null
+        ? null
+        : _painter.pickedIn(size).handleAt(position);
+  }
+
   @override
   Widget build(BuildContext context) {
+    // H79: the handle the hand is on is drawn as big as it is taken.
+    final picture = MarkUnderHand<Object>(
+      takes: _handleUnderHandAt,
+      builder: _picture,
+    );
+    final lanes = widget.lanes;
+    if (lanes == null || lanes.onSelectRows == null) {
+      return picture;
+    }
+    return Stack(fit: StackFit.expand, children: [_ground(lanes), picture]);
+  }
+
+  Widget _picture(BuildContext context, ValueListenable<Object?> underHand) {
     final painter = _painter = TimelineLaneGraphPainter(
       own: widget.own,
       guests: widget.guests,
@@ -734,8 +761,9 @@ class _LaneGraphPictureState extends State<LaneGraphPicture> {
       transformBox: widget.transformBox,
       pivot: _pivot ?? laneGraphBoxMiddle,
       toolsReach: widget.toolsReach,
+      underHand: underHand,
     );
-    final picture = HitGate(
+    return HitGate(
       admits: _takesPressAt,
       child: OwningAxisGrip(
         axis: null,
@@ -747,11 +775,6 @@ class _LaneGraphPictureState extends State<LaneGraphPicture> {
         ),
       ),
     );
-    final lanes = widget.lanes;
-    if (lanes == null || lanes.onSelectRows == null) {
-      return picture;
-    }
-    return Stack(fit: StackFit.expand, children: [_ground(lanes), picture]);
   }
 
   /// Its GROUND, under the picture: wherever no handle, key, line or the
@@ -906,12 +929,17 @@ class _LaneGraphPictureState extends State<LaneGraphPicture> {
     if (lanes == null || _painter.handleAt(position, size) != null) {
       return;
     }
-    if (_painter.pickedIn(size).handleAt(position) case final handle?) {
-      setState(() => _keyInHand = _boxTaken(handle, position, size));
-      return;
-    }
+    // ⚠️THE ANCHOR POINT IS ON TOP, SO IT IS GRABBED FIRST — as the
+    // canvas's cross is (`boxPressAt`): it is drawn over the box's
+    // handles, and a handle is taken in 16px round it (H79), which reaches
+    // an anchor point a key's half cell off the edge. ↩️The handles were
+    // asked first, when each was taken on its 9px alone.
     if (_pivotTakenAt(position) case final pivot?) {
       _pivotGrab = pivot - position;
+      return;
+    }
+    if (_painter.pickedIn(size).handleAt(position) case final handle?) {
+      setState(() => _keyInHand = _boxTaken(handle, position, size));
       return;
     }
     final key = _keyTakenAt(position);
@@ -2017,13 +2045,13 @@ const double _laneGraphSpare = 0.12;
 const double _laneGraphStroke = 2;
 const DashPattern _laneGraphGuestDashes = DashPattern(on: 6, off: 4);
 
-/// A handle's circle and its ink, and its stem's width (the mock's, 5판).
-const double _laneGraphHandleRadius = 4.5;
+/// A handle's ink, and its stem's width (the mock's, 5판). Its disc is the
+/// one mark every handle wears (H79, [paintHandleMark]).
 const double _laneGraphHandleStroke = 1.6;
 
-/// How wide a handle of the box round the keys picked is drawn (I-3 ⑥):
-/// as wide as a key's handle.
-const double _laneGraphBoxHandleSide = 2 * _laneGraphHandleRadius;
+/// How wide the anchor point of the box round the keys picked is drawn: as
+/// wide as a handle at rest.
+const double _laneGraphPivotSide = handleMarkSide;
 const double _laneGraphStemStroke = 1;
 
 /// How finely a line is read between two keys for its range, and between
@@ -2357,6 +2385,20 @@ typedef LaneGraphHandle = ({
   ({double from, double to}) across,
 });
 
+/// What names [handle] from one picture to the next — its line's lane, its
+/// key's frame and which way it leans — where the hand on it is told (H79):
+/// a pull moves it, and the picture is drawn anew.
+///
+/// ⛔Not its [EaseSide]: that is what a pull writes, so the handle in hand
+/// was named anew by the first step of its drag and drawn small again
+/// (검증 2026-11-26: the speed graph's key knob, 16px pressed, 10px moved).
+Object laneGraphHandleName(LaneGraphHandle handle) => (
+  handle.line.layer.id,
+  handle.line.lane.laneId,
+  handle.frame,
+  handle.leaving,
+);
+
 /// What pulling [handle] to [position] writes (I-89 ③): its side's
 /// influence and its speed, read back off the segment as the graph — laid
 /// along by [frames] — draws it. A value graph reads them off the
@@ -2419,14 +2461,21 @@ class TimelineLaneGraphPainter extends CustomPainter {
     this.transformBox = true,
     this.pivot = laneGraphBoxMiddle,
     this.toolsReach,
+    this.underHand,
   }) : super(
          repaint: Listenable.merge([
            frameAxis.geometry,
            ?frameAxis.windowBucket,
            ?selection,
            ?toolsReach,
+           ?underHand,
          ]),
        );
+
+  /// The handle the hand is on (H79, [MarkUnderHand]) — by its
+  /// [laneGraphHandleName], or the [LaneGraphBoxHandle] of the box round
+  /// the keys picked.
+  final ValueListenable<Object?>? underHand;
 
   final List<LaneGraphLine> own;
   final List<LaneGraphLine> guests;
@@ -2592,7 +2641,7 @@ class TimelineLaneGraphPainter extends CustomPainter {
       canvas.drawLine(handle.key, handle.at, stem);
     }
     final ring = selectedLaneKeyRing;
-    pickedIn(size).paint(canvas);
+    pickedIn(size).paint(canvas, underHand: underHand?.value);
     for (final key in keys) {
       paintKeyMark(
         canvas,
@@ -2604,15 +2653,17 @@ class TimelineLaneGraphPainter extends CustomPainter {
         ring: _picks(key) ? ring : null,
       );
     }
-    final fill = Paint()..color = AppColors.surface;
-    final ink = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = _laneGraphHandleStroke
-      ..color = AppColors.accent;
+    final hand = underHand?.value;
     for (final handle in handles) {
-      canvas
-        ..drawCircle(handle.at, _laneGraphHandleRadius, fill)
-        ..drawCircle(handle.at, _laneGraphHandleRadius, ink);
+      paintHandleMark(
+        canvas,
+        handle.at,
+        shape: HandleMarkShape.disc,
+        underHand: hand != null && laneGraphHandleName(handle) == hand,
+        fill: AppColors.surface,
+        ink: AppColors.accent,
+        inkWidth: _laneGraphHandleStroke,
+      );
     }
     if (box case final box?) {
       paintDashedOutline(
@@ -2624,15 +2675,13 @@ class TimelineLaneGraphPainter extends CustomPainter {
     }
   }
 
-  /// The handle a press at [position] takes on a picture [size] big — on
-  /// its circle and its ink ([_drawnLastAt]).
-  LaneGraphHandle? handleAt(Offset position, Size size) {
-    const reach = _laneGraphHandleRadius + _laneGraphHandleStroke / 2;
-    return _drawnLastAt(
-      handlesIn(size),
-      (handle) => (handle.at - position).distance <= reach,
-    );
-  }
+  /// The handle a press at [position] takes on a picture [size] big — in
+  /// the disc the hand turns it as big as (H79, [handleMarkTakes]) —
+  /// ([_drawnLastAt]).
+  LaneGraphHandle? handleAt(Offset position, Size size) => _drawnLastAt(
+    handlesIn(size),
+    (handle) => handleMarkTakes(HandleMarkShape.disc, handle.at, position),
+  );
 
   /// The key a press at [position] picks on a picture [size] big (I-3) —
   /// in the box its mark is drawn in, stood a quarter turn on the X-sheet
@@ -3098,11 +3147,11 @@ class LaneGraphPicked {
     return at != null && _pivotRect(at).contains(position) ? at : null;
   }
 
-  /// The square the anchor point standing [at] is drawn in — a handle's.
+  /// The square the anchor point standing [at] is drawn in.
   static Rect _pivotRect(Offset at) => Rect.fromCenter(
     center: at,
-    width: _laneGraphBoxHandleSide,
-    height: _laneGraphBoxHandleSide,
+    width: _laneGraphPivotSide,
+    height: _laneGraphPivotSide,
   );
 
   /// The box round [keys] — null for fewer than two keys: a key of two
@@ -3123,8 +3172,9 @@ class LaneGraphPicked {
   }
 
   /// The [box] in the rings' ink, its eight handles on it — filled in the
-  /// same ink (I-3 ⑥, AE's transform box) — and its anchor point.
-  void paint(Canvas canvas) {
+  /// same ink (I-3 ⑥, AE's transform box), the one [underHand] names as big
+  /// as it is taken (H79) — and its anchor point.
+  void paint(Canvas canvas, {Object? underHand}) {
     final round = box;
     if (round == null) {
       return;
@@ -3137,9 +3187,14 @@ class LaneGraphPicked {
         ..strokeWidth = ring.width
         ..color = ring.color,
     );
-    final ink = Paint()..color = ring.color;
     for (final handle in laneGraphBoxHandles) {
-      canvas.drawRect(_handleRect(handle, round), ink);
+      paintHandleMark(
+        canvas,
+        laneGraphBoxHandleAt(handle, round, _axis),
+        shape: HandleMarkShape.square,
+        underHand: handle == underHand,
+        fill: ring.color,
+      );
     }
     // ⚠️Mine: AE's anchor point is a ring crossed by two lines; this one is
     // drawn so, in the ring's ink, as wide as a handle.
@@ -3154,9 +3209,10 @@ class LaneGraphPicked {
       ..drawLine(pivot.topCenter, pivot.bottomCenter, stroke);
   }
 
-  /// The handle of the [box] a press at [position] takes (I-3 ⑥) — on the
-  /// square drawn of it ([TimelineLaneGraphPainter._drawnLastAt]); null off
-  /// them, and where there is no box.
+  /// The handle of the [box] a press at [position] takes (I-3 ⑥) — in the
+  /// box the hand turns it as big as (H79, [handleMarkTakes]) —
+  /// ([TimelineLaneGraphPainter._drawnLastAt]); null off them, and where
+  /// there is no box.
   LaneGraphBoxHandle? handleAt(Offset position) {
     final round = box;
     if (round == null) {
@@ -3164,16 +3220,13 @@ class LaneGraphPicked {
     }
     return TimelineLaneGraphPainter._drawnLastAt(
       laneGraphBoxHandles,
-      (handle) => _handleRect(handle, round).contains(position),
+      (handle) => handleMarkTakes(
+        HandleMarkShape.square,
+        laneGraphBoxHandleAt(handle, round, _axis),
+        position,
+      ),
     );
   }
-
-  /// The square [handle] is drawn in on the box [round].
-  Rect _handleRect(LaneGraphBoxHandle handle, Rect round) => Rect.fromCenter(
-    center: laneGraphBoxHandleAt(handle, round, _axis),
-    width: _laneGraphBoxHandleSide,
-    height: _laneGraphBoxHandleSide,
-  );
 
   /// The key picked nearest [position] where it is inside the [box] — what
   /// a press there takes in hand: of a line of two numbers, the number

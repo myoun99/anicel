@@ -18,6 +18,7 @@ import '../canvas/bitmap_tile_image_cache.dart';
 import '../editor_session_manager.dart';
 import '../playback/frame_picture_view.dart' show LiveCelScreen;
 import '../text/word_bake.dart';
+import '../timeline/timeline_grid_shapes.dart' show TimelineGridShapes;
 import '../timeline/timeline_grid_tile_store.dart';
 import '../widgets/static_raster.dart';
 import '../widgets/still_raster.dart';
@@ -523,6 +524,9 @@ MemoryCensus collectMemoryCensus(Iterable<EditorSessionManager> sessions) {
         // And what the batch that draws them keeps between frames: the
         // words' atlas, the planes, the waves' unders.
         (name: 'grid batch', bytes: AppGpuGridBatch.keptGridBytes),
+        // And the pictures of what a frame draws itself of them, kept to be
+        // laid again — a grip's, a cold span's stand-in.
+        (name: 'drawn shapes', bytes: TimelineGridShapes.keptShapeBytes),
       ],
     ),
   ];

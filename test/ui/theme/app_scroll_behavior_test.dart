@@ -237,20 +237,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      Size thumbSize() => tester.getSize(
-        find.descendant(of: appBar(), matching: find.byType(AnimatedContainer)),
+      final thumb = find.descendant(
+        of: appBar(),
+        matching: find.byType(AppScrollbarThumbFace),
       );
+      Size thumbSize() => tester.getSize(thumb);
+      // What the screen shows, settled.
       Color thumbColor() =>
-          (tester
-                      .widget<AnimatedContainer>(
-                        find.descendant(
-                          of: appBar(),
-                          matching: find.byType(AnimatedContainer),
-                        ),
-                      )
-                      .decoration!
-                  as ShapeDecoration)
-              .color!;
+          tester.renderObject<RenderAppScrollbarThumb>(thumb).shown;
 
       final atRest = thumbSize();
       expect(thumbColor(), AppColors.hairlineStrong);

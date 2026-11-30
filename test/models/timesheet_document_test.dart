@@ -329,7 +329,7 @@ void main() {
                 id: const LayerId('book'),
                 name: 'BOOK',
                 kind: LayerKind.image,
-                mark: const LayerMark(process: LayerProcess.layout),
+                mark: const LayerMark(process: LayerProcess.art),
                 frames: [
                   Frame(
                     id: const FrameId('book-f'),
@@ -352,28 +352,79 @@ void main() {
       });
     });
 
-    test('an image row stays off the ACTION block even with its sheet '
-        'toggle ON — the toggle is reserved for the 끼움 표시, not a cel '
-        'column (D24)', () {
+    test('🗣️H103: a row labelled 美術 that holds one picture stays off the '
+        'ACTION block with its sheet toggle ON — the toggle is the 끼움 '
+        '표시\'s there (D24) — image row and animation row alike; with more '
+        'pictures it is written in an ACTION column, and an image row under '
+        'another label is a column as an animation row is', () {
+      // 유저 2026-11-30: 「타임시트는 이미지레이어고 시트올리기on에 액션란쪽
+      // 색라벨? … 애니메이션레이어이랑 동일 규칙 적용. 즉 셀로서 등장. 거기서
+      // 색라벨이 미술쪽이면 북으로서 등장」 · Q4 「북이긴 한데, 타임시트 자체는
+      // 셀쪽에 적힘 … bg나 북에서 타이밍을 적는 일이 있기때문」 · 「토메
+      // (1장홀드)면 이미지레이어랑 동일하게. 북쪽에 적히도록」.
+      // ↩️D24 · F-578: an image row was never a column, whatever it wore.
+      const art = LayerMark(process: LayerProcess.art);
+      Frame cel(String id) =>
+          Frame(id: FrameId(id), duration: 1, name: id, strokes: const []);
       final document = _document(
         _cut(
           layers: [
             _layer('A'),
-            _layer('BG', kind: LayerKind.image, onTimesheet: true),
+            _layer(
+              'BG',
+              kind: LayerKind.image,
+              mark: art,
+              frames: [cel('bg1')],
+              timeline: const {
+                0: TimelineExposure.drawing(FrameId('bg1'), length: 1),
+              },
+            ),
+            _layer(
+              'HOLD',
+              mark: art,
+              frames: [cel('h1')],
+              timeline: const {
+                0: TimelineExposure.drawing(FrameId('h1'), length: 48),
+              },
+            ),
+            _layer(
+              'BOOK',
+              mark: art,
+              frames: [cel('k1'), cel('k2')],
+              timeline: const {
+                0: TimelineExposure.drawing(FrameId('k1'), length: 12),
+                12: TimelineExposure.drawing(FrameId('k2'), length: 12),
+              },
+            ),
+            _layer(
+              'STILL',
+              kind: LayerKind.image,
+              mark: const LayerMark(process: LayerProcess.layout),
+              frames: [cel('s1')],
+              timeline: const {
+                0: TimelineExposure.drawing(FrameId('s1'), length: 1),
+              },
+            ),
+            _layer(
+              'PAINT',
+              kind: LayerKind.image,
+              mark: const LayerMark(process: LayerProcess.finish),
+            ),
           ],
         ),
       );
 
-      final actionLayers = document.columns
-          .where((column) => column.kind == TimesheetColumnKind.action)
-          .map((column) => column.layerName)
-          .whereType<String>();
+      List<String> columnsOf(TimesheetColumnKind kind) => [
+        for (final column in document.columns)
+          if (column.kind == kind) ?column.layerName,
+      ];
       expect(
-        actionLayers,
-        ['A'],
-        reason: 'layerTakesSheetCelColumn is the ONE gate — a picture row '
-            'is never a cel, whatever its toggle says',
+        columnsOf(TimesheetColumnKind.action),
+        ['A', 'BOOK', 'STILL'],
+        reason: 'layerTakesSheetCelColumn is the ONE gate',
       );
+      expect(columnsOf(TimesheetColumnKind.cel), ['PAINT']);
+      expect(document.books, [(boundary: 1, label: 'BGbg1,HOLDh1')]);
     });
 
     /// 🚨AN ATTACH ROW IS NOT A COLUMN. It is a display accessory of its

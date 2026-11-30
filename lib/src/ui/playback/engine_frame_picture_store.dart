@@ -626,6 +626,9 @@ class EngineFramePictureStore<K extends Object> {
 
   void releasePin(K key) => _pins.release(key);
 
+  /// Whether a screen holds [key]'s picture ([retainPin]).
+  bool isPinned(K key) => _pins.isPinned(key);
+
   /// The bytes of every pinned key's picture — what the screen holds.
   int get pinnedBytes {
     var total = 0;
@@ -781,7 +784,7 @@ class EngineFramePictureStore<K extends Object> {
   }
 
   EngineFramePicture _aPicture() {
-    final (:composite, :letters) = toolsOpen!;
+    final EngineFrameTools(:composite, :letters) = toolsOpen!;
     return EngineFramePicture._(EngineStackScreen(composite, letters));
   }
 

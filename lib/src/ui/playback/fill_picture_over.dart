@@ -28,7 +28,7 @@ import 'frame_pictures.dart';
 /// ⛔ONE DOOR, a canvas's and a test's that presses a fill on a session: a
 /// test that spelled the canvas's call again pinned its own spelling
 /// (mutants FD23 · FD25 lived, 2026-11-12).
-FillRange? fillRangeOn(
+Future<FillRange?> fillRangeOn(
   EditorSessionManager session,
   CanvasPoint point, {
   required FloodFillOptions options,

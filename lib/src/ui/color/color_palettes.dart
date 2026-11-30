@@ -32,7 +32,7 @@ import '../dialogs/settings_file_export.dart';
 import '../input/control_press_claim.dart';
 import '../input/second_click_window.dart';
 import '../text/app_strings.dart' show AppText;
-import '../theme/app_theme.dart' show AppColors, AppCursors, AppShapes;
+import '../theme/app_theme.dart' show AppColors, AppShapes;
 import '../theme/disabled_ink.dart';
 import '../widgets/app_icon_button.dart';
 import '../widgets/color_swatch_button.dart' show showColorPickerPopup;
@@ -41,6 +41,7 @@ import '../widgets/inline_edit_field.dart';
 import '../widgets/owning_draggable.dart';
 import '../widgets/panel_flyout.dart';
 import '../widgets/pill_strip.dart';
+import '../widgets/rail_glyph_button.dart' show RailPlateButton;
 import '../widgets/stand_on_reorder_list.dart';
 import 'color_hex.dart';
 import 'color_status_bar.dart';
@@ -456,21 +457,25 @@ class _PlaceState extends State<_Place> {
     }
     final at = widget.at;
     final color = widget.color;
-    // ⚠️The carry sits INSIDE the claim, and the order is the point: the
-    // deeper recogniser is offered the first move first, and both take
-    // the pointer on it — a claim outside wins it and the carry never
-    // starts; inside, the carry wins it and the claim still fires from
-    // the raw lift ([ControlPressClaim]).
-    final claimed = ControlPressClaim(
+    // ⚠️The carry sits INSIDE the claim — the plate's — and the order is
+    // the point: the deeper recogniser is offered the first move first,
+    // and both take the pointer on it — a claim outside wins it and the
+    // carry never starts; inside, the carry wins it and the claim still
+    // fires from the raw lift ([ControlPressClaim]).
+    //
+    // 🚨A CLEAR PLATE, as a colour swatch is: its hover fills its shape
+    // under the circle, on the sheet the panel stands on — and the dock
+    // keeps its image (card an-ink-well-repaints-its-material-for-a-hover-
+    // it-lays-no-ink-for, 2026-11-25). ↩️An [InkWell], whose highlight had
+    // the panel's [Material] paint again: a pointer onto each place took
+    // the dock's image again.
+    final claimed = RailPlateButton(
+      tooltip: '',
       onPressed: _press,
-      child: InkWell(
-        mouseCursor: AppCursors.press,
-        customBorder: const CircleBorder(),
-        onTap: silentPress(_press),
-        child: at == null || color == null
-            ? circle
-            : _carrying(circle, color, at),
-      ),
+      shape: AppShapes.container(widget.extent / 2),
+      child: at == null || color == null
+          ? circle
+          : _carrying(circle, color, at),
     );
     if (at == null) {
       return claimed;
@@ -776,26 +781,25 @@ class _ColorPalettesPanelState extends State<ColorPalettesPanel> {
     void fold() => _change(
       (now) => now.withFolded(palette.id, folded: !palette.folded),
     );
-    // ⚠️The grip sits INSIDE the claim, as a place's carry does: the deeper
-    // recogniser is offered the first move first.
-    return ControlPressClaim(
+    // ⚠️The grip sits INSIDE the claim — the plate's — as a place's carry
+    // does: the deeper recogniser is offered the first move first.
+    //
+    // 🚨A CLEAR PLATE, as a list's door is (`PanelFlyoutTrigger`): its hover
+    // fills its shape under the name, on the sheet the panel stands on —
+    // and the dock keeps its image (card an-ink-well-repaints-its-material-
+    // for-a-hover-it-lays-no-ink-for, 2026-11-25). ↩️An [InkWell], whose
+    // highlight had the panel's [Material] paint again.
+    return RailPlateButton(
+      key: ValueKey<String>('palette-${palette.id}-name'),
+      tooltip: '',
       onPressed: fold,
-      child: InkWell(
-        key: ValueKey<String>('palette-${palette.id}-name'),
-        mouseCursor: AppCursors.press,
-        customBorder: AppShapes.container(AppShapes.wellRadius),
-        onTap: silentPress(fold),
-        child: grip(
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2),
-              child: EllipsisText(
-                palette.name,
-                style: style,
-                maxLines: 1,
-              ),
-            ),
+      shape: AppShapes.container(AppShapes.wellRadius),
+      child: grip(
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: EllipsisText(palette.name, style: style, maxLines: 1),
           ),
         ),
       ),

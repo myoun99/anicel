@@ -32,6 +32,7 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/a_fill_on_a_session.dart';
+import '../../helpers/poll_until.dart';
 import '../../helpers/settle_async.dart';
 
 /// 🚨★WHAT A FRAME'S CHAINS PUT IS HELD WHERE ITS SCREEN STANDS
@@ -294,7 +295,7 @@ void main() {
       addTearDown(pressed.dispose);
       drawn(pressed);
       expect(
-        fillPressedOn(pressed, CanvasPoint(x: 30, y: 2)),
+        await patiently(fillPressedOn(pressed, CanvasPoint(x: 30, y: 2))),
         isNotNull,
         reason: '⛔premise: it read a picture',
       );
@@ -308,7 +309,7 @@ void main() {
       await shown(stood, drawn(stood));
       final both = stood.playbackRig.framePictures;
       expect(both.heldNodes.heldBytes, held, reason: '⛔premise: the same put');
-      fillPressedOn(stood, CanvasPoint(x: 30, y: 2));
+      await patiently(fillPressedOn(stood, CanvasPoint(x: 30, y: 2)));
       expect(both.heldNodes.heldBytes, held);
     });
   });

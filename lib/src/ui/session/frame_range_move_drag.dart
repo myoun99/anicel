@@ -108,11 +108,13 @@ class FrameRangeMoveDragVerbs {
   }
 
   /// A range-move drag on the TRACK axis — the storyboard's S rows.
-  /// [grabLayerId] = the row the pointer went down on (R27 #8).
-  bool beginTrackRangeMoveDrag([LayerId? grabLayerId]) => _take(
+  /// [grabLayerId] = the row the pointer went down on (R27 #8), [grabFrame]
+  /// the frame, on the track's axis.
+  bool beginTrackRangeMoveDrag([LayerId? grabLayerId, int? grabFrame]) => _take(
     FrameRangeMoveDrag.beginOnTrackAxis(
       roles: _roles,
       grabLayerId: grabLayerId,
+      grabFrame: grabFrame,
     ),
   );
 
@@ -138,13 +140,18 @@ class FrameRangeMoveDragVerbs {
   /// Starts moving the CURRENT cut-local frame-range selection; false when
   /// there is none (or its row stands down, or the span holds nothing but
   /// empty cells).
-  bool beginFrameRangeMoveDrag([LayerId? grabLayerId]) => _take(
+  ///
+  /// [grabLayerId] is the row the pointer went down on and [grabFrame] the
+  /// frame, on the cut's own axis: where a trade of pictures counts the
+  /// hand from (H111). Null from a caller that has no pointer.
+  bool beginFrameRangeMoveDrag([LayerId? grabLayerId, int? grabFrame]) => _take(
     FrameRangeMoveDrag.begin(
       roles: _roles,
       rowSpans: _rowSpans,
       folders: _folders,
       rangeSelections: _rangeSelections,
       grabLayerId: grabLayerId,
+      grabFrame: grabFrame,
     ),
   );
 

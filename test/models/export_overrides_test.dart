@@ -201,6 +201,42 @@ void main() {
       );
     });
 
+    // 🗣️H89 (유저 2026-11-26): 「출력창 셀탭 기준레이어 바꿀수있게」.
+    test('a stack\'s picked axis is a row exception — 「커스텀」, round-tripped '
+        'in one order, dropped by a filter press and by Reset', () {
+      final delta = ExportCelsCutDelta()
+          .withAxisPick(const LayerId('b'), const LayerId('b-r'))
+          .withAxisPick(const LayerId('a'), const LayerId('a-r'));
+      expect(delta.axisPicks, {
+        const LayerId('a'): const LayerId('a-r'),
+        const LayerId('b'): const LayerId('b-r'),
+      });
+      expect(delta.hasRowExceptions, isTrue);
+      expect(delta.leavesTheRules, isTrue);
+      expect(delta.isEmpty, isFalse, reason: 'a picked axis persists');
+      final json = delta.toJson();
+      expect(json['axisPicks'], {'a': 'a-r', 'b': 'b-r'});
+      expect((json['axisPicks'] as Map).keys, ['a', 'b']);
+      expect(ExportCelsCutDelta.fromJson(json), delta);
+      expect(
+        ExportCelsCutDelta.fromJson(json).hashCode,
+        delta.hashCode,
+      );
+      expect(
+        delta.withAxisPick(const LayerId('a'), null).axisPicks.keys,
+        [const LayerId('b')],
+      );
+      expect(delta.withoutRowExceptions().axisPicks, isEmpty);
+      expect(delta.backOnTheRules().axisPicks, isEmpty);
+      expect(
+        delta,
+        isNot(ExportCelsCutDelta().withAxisPick(
+          const LayerId('a'),
+          const LayerId('a-r'),
+        )),
+      );
+    });
+
     test('all of it round-trips, written in one order whatever order the '
         'hand worked in', () {
       ExportCelsCutDelta made(List<String> order) {

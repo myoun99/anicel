@@ -28,6 +28,14 @@ void main() {
       for (final MapEntry(key: id, value: job)
           in jobsOf(file.readAsLinesSync()).entries) {
         if (!job.contains('runs-on: windows')) continue;
+        // The parity list as one action (2026-11-30) runs it whole: a
+        // Windows job asking it there would run what reaches the package,
+        // where no line below could see it.
+        expect(
+          job,
+          isNot(contains('uses: ./.github/actions/engine-tests')),
+          reason: '$path:$id runs the whole parity list on a Windows runner',
+        );
         if (job.contains('uses: ./.github/actions/test-shard')) {
           held.add('$path:$id');
           expect(

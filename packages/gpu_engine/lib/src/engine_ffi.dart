@@ -82,7 +82,7 @@ final class RunContours extends Opaque {}
 
 final class FloodPicture extends Opaque {}
 
-final class FloodFilled extends Opaque {}
+final class FloodRead extends Opaque {}
 
 /// `VerbSpec` (rust/src/kernels/cel_pixel/abi.rs), field by field.
 final class VerbSpec extends Struct {
@@ -890,6 +890,41 @@ external Pointer<SelectionRuns> selectionRuns(
 );
 
 @Native<
+  Void Function(
+    Pointer<SelectionMasks>,
+    Pointer<Engine>,
+    Pointer<Uint32>,
+    Size,
+    Pointer<Double>,
+    Size,
+    Int32,
+    Int32,
+    Uint32,
+    Uint32,
+    Pointer<Pointer<SelectionRuns>>,
+    Pointer<UintPtr>,
+    Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
+    Uint64,
+  )
+>(symbol: 'gpu_engine_selection_runs_unwaited')
+external void selectionRunsUnwaited(
+  Pointer<SelectionMasks> masks,
+  Pointer<Engine> engine,
+  Pointer<Uint32> program,
+  int programLength,
+  Pointer<Double> points,
+  int pointsLength,
+  int x,
+  int y,
+  int width,
+  int height,
+  Pointer<Pointer<SelectionRuns>> out,
+  Pointer<UintPtr> ends,
+  Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
+  int number,
+);
+
+@Native<
   Void Function(Pointer<SelectionRuns>, Pointer<Uint32>, Pointer<Uint32>)
 >(symbol: 'gpu_engine_selection_runs_read')
 external void selectionRunsRead(
@@ -1224,6 +1259,16 @@ external void compositeChains(
   Pointer<Engine> engine,
 );
 
+@Native<Void Function(Pointer<Composite>, Bool)>(
+  symbol: 'gpu_engine_composite_windowed',
+)
+external void compositeWindowed(Pointer<Composite> composite, bool windowed);
+
+@Native<Void Function(Pointer<Engine>, Uint32)>(
+  symbol: 'gpu_engine_pictures_variant',
+)
+external void picturesVariant(Pointer<Engine> engine, int variant);
+
 @Native<Void Function(Pointer<Composite>)>(symbol: 'gpu_engine_composite_free')
 external void compositeFree(Pointer<Composite> composite);
 
@@ -1368,6 +1413,23 @@ external void screenCompose(
   Pointer<Pool> pool,
   Pointer<Planned> plan,
   Pointer<Int32> changed,
+);
+
+@Native<
+  Void Function(
+    Pointer<Composite>,
+    Pointer<Engine>,
+    Pointer<Pool>,
+    Pointer<Planned>,
+    Pointer<Int32>,
+  )
+>(symbol: 'gpu_engine_composite_run_chains')
+external void compositeRunChains(
+  Pointer<Composite> composite,
+  Pointer<Engine> engine,
+  Pointer<Pool> pool,
+  Pointer<Planned> plan,
+  Pointer<Int32> extent,
 );
 
 @Native<
@@ -1827,6 +1889,39 @@ external Pointer<CelPassed> celPixelsRun(
 );
 
 @Native<
+  Void Function(
+    Pointer<CelPixels>,
+    Pointer<Engine>,
+    Pointer<Pool>,
+    Int32,
+    Int32,
+    Uint32,
+    Uint32,
+    Pointer<Uint32>,
+    Pointer<MaskPlane>,
+    Pointer<VerbSpec>,
+    Pointer<Pointer<CelPassed>>,
+    Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
+    Uint64,
+  )
+>(symbol: 'gpu_engine_cel_pixels_run_unwaited')
+external void celPixelsRunUnwaited(
+  Pointer<CelPixels> pixels,
+  Pointer<Engine> engine,
+  Pointer<Pool> pool,
+  int x0,
+  int y0,
+  int columns,
+  int rows,
+  Pointer<Uint32> tiles,
+  Pointer<MaskPlane> mask,
+  Pointer<VerbSpec> spec,
+  Pointer<Pointer<CelPassed>> out,
+  Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
+  int number,
+);
+
+@Native<
   Int32 Function(
     Pointer<CelPixels>,
     Pointer<Engine>,
@@ -1868,6 +1963,7 @@ external int celPixelsLiftPicture(
     Pointer<MaskPlane>,
     Bool,
     Pointer<Pointer<StampPicture>>,
+    Pointer<Bool>,
     Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
     Uint64,
   )
@@ -1884,6 +1980,7 @@ external void celPixelsLiftPictureUnwaited(
   Pointer<MaskPlane> mask,
   bool whole,
   Pointer<Pointer<StampPicture>> out,
+  Pointer<Bool> took,
   Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
   int number,
 );
@@ -1990,7 +2087,7 @@ external Pointer<FloodPicture> floodPicturePosed(
 external void floodPictureFree(Pointer<FloodPicture> picture);
 
 @Native<
-  Pointer<FloodFilled> Function(
+  Void Function(
     Pointer<Floods>,
     Pointer<Engine>,
     Pointer<FloodPicture>,
@@ -2000,10 +2097,12 @@ external void floodPictureFree(Pointer<FloodPicture> picture);
     Uint32,
     Uint32,
     Bool,
-    Pointer<Int32>,
+    Pointer<Pointer<FloodRead>>,
+    Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
+    Uint64,
   )
->(symbol: 'gpu_engine_flood_run')
-external Pointer<FloodFilled> floodRun(
+>(symbol: 'gpu_engine_flood_fill_unwaited')
+external void floodFillUnwaited(
   Pointer<Floods> floods,
   Pointer<Engine> engine,
   Pointer<FloodPicture> picture,
@@ -2013,23 +2112,23 @@ external Pointer<FloodFilled> floodRun(
   int gap,
   int expand,
   bool antiAlias,
+  Pointer<Pointer<FloodRead>> out,
+  Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
+  int number,
+);
+
+@Native<Pointer<Uint8> Function(Pointer<FloodRead>, Pointer<Int32>)>(
+  symbol: 'gpu_engine_flood_read',
+)
+external Pointer<Uint8> floodRead(
+  Pointer<FloodRead> read,
   Pointer<Int32> covers,
 );
 
-@Native<
-  Bool Function(Pointer<Engine>, Pointer<FloodFilled>, Pointer<Uint8>, Size)
->(symbol: 'gpu_engine_flood_filled_read')
-external bool floodFilledRead(
-  Pointer<Engine> engine,
-  Pointer<FloodFilled> filled,
-  Pointer<Uint8> bytes,
-  int capacity,
-);
-
-@Native<Void Function(Pointer<FloodFilled>)>(
-  symbol: 'gpu_engine_flood_filled_free',
+@Native<Void Function(Pointer<FloodRead>)>(
+  symbol: 'gpu_engine_flood_read_free',
 )
-external void floodFilledFree(Pointer<FloodFilled> filled);
+external void floodReadFree(Pointer<FloodRead> read);
 
 @Native<Uint64 Function()>(symbol: 'gpu_engine_flood_bytes')
 external int floodBytes();
@@ -2280,7 +2379,7 @@ external int pluginReach(
 );
 
 @Native<
-  Pointer<PluginMade> Function(
+  Bool Function(
     Pointer<Plugin>,
     Pointer<Engine>,
     Pointer<ChainRead>,
@@ -2292,9 +2391,15 @@ external int pluginReach(
     Pointer<Double>,
     Uint32,
     Pointer<Int32>,
+    Uint32,
+    Pointer<Int32>,
+    Pointer<Uint32>,
+    Pointer<Pointer<PluginMade>>,
+    Pointer<NativeFunction<Void Function(Uint64, Bool)>>,
+    Uint64,
   )
->(symbol: 'gpu_engine_plugin_render_read')
-external Pointer<PluginMade> pluginRenderRead(
+>(symbol: 'gpu_engine_plugin_render_read_unwaited')
+external bool pluginRenderReadUnwaited(
   Pointer<Plugin> plugin,
   Pointer<Engine> engine,
   Pointer<ChainRead> read,
@@ -2305,7 +2410,13 @@ external Pointer<PluginMade> pluginRenderRead(
   int count,
   Pointer<Double> moment,
   int share,
+  Pointer<Int32> changed,
+  int farBefore,
   Pointer<Int32> rect,
+  Pointer<Uint32> far,
+  Pointer<Pointer<PluginMade>> out,
+  Pointer<NativeFunction<Void Function(Uint64, Bool)>> told,
+  int number,
 );
 
 @Native<
@@ -2373,6 +2484,29 @@ external int gridAtlasSide();
 
 @Native<Uint32 Function(Pointer<Grid>)>(symbol: 'gpu_engine_grid_most_side')
 external int gridMostSide(Pointer<Grid> grid);
+
+@Native<
+  Bool Function(
+    Int32,
+    Int32,
+    Uint32,
+    Uint32,
+    Pointer<Int32>,
+    Size,
+    Pointer<Uint8>,
+    Size,
+  )
+>(symbol: 'gpu_engine_grid_cpu_draw')
+external bool gridCpuDraw(
+  int x,
+  int y,
+  int width,
+  int height,
+  Pointer<Int32> ops,
+  int count,
+  Pointer<Uint8> bytes,
+  int capacity,
+);
 
 @Native<
   Bool Function(

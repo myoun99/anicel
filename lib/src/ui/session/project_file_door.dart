@@ -1096,6 +1096,10 @@ class ProjectFileDoor {
   /// copy of a cloud file that refused a direct read, where saves still
   /// have to go back to the real one.
   ///
+  /// [placeless] binds it to [ProjectFileRead.path] with no place a save
+  /// goes back to ([ProjectFile.holdNoPlace]) — a save a run that ended
+  /// left behind (-Q2 유저 2026-11-26: 「저장 안 된 새 프로젝트처럼 연다」).
+  ///
   /// 🚨A session bound elsewhere counts as UNSAVED. The archive it is
   /// reading its cels out of is a temp the app made, so a save is what puts
   /// those pixels back at the address the user knows.
@@ -1107,7 +1111,7 @@ class ProjectFileDoor {
   /// FormatException that refused an overlay fed through the
   /// whole-archive arm. ⛔The rename is the point: one name was answering
   /// 「which file do I save back to」 and 「is this a recovery」 at once.
-  void settle(ProjectFileRead read) {
+  void settle(ProjectFileRead read, {bool placeless = false}) {
     assert(
       _file.path == null && !_project.historyManager.canUndo,
       'a file settles only into the session born for it — see '
@@ -1148,6 +1152,9 @@ class ProjectFileDoor {
       // carry a name of its own, whose bytes the next save takes (F-550-Q2).
       unsaved: read.bindTo != null || healed || result.carriesNamedAnew,
     );
+    if (placeless) {
+      _file.holdNoPlace();
+    }
     warmAudioConforms();
     // RELINK-2: the first of the three refresh moments. A project opened
     // on a machine that does not have its referenced media has to SAY so —

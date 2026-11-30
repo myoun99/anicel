@@ -53,6 +53,17 @@ abstract interface class PictureRoom {
   /// letting go of pictures wanted LATER than it — never of one wanted
   /// sooner, nor of one a screen shows. False when that leaves no room.
   bool makeRoomFor({required int bytes, required int step});
+
+  /// Where the room holds less than every step wanted: lets go of every
+  /// picture past the window it holds — the steps from the playhead on as
+  /// far as their pictures fit, one still to come from [from] on weighed
+  /// as [bytes] —, never of one wanted at or before [step] (the walk's
+  /// own), nor of one a screen shows.
+  void letGoPastTheWindow({
+    required int bytes,
+    required int step,
+    required int from,
+  });
 }
 
 /// The one maker of playback's pictures (the AE RAM-preview green bar
@@ -517,6 +528,22 @@ class PlaybackPrerenderScheduler {
         return;
       }
       final step = (lead + reached) % length;
+      // 🗣️WHAT LIES PAST THE WINDOW IS LET GO AS IT FALLS PAST IT, THE ROOM
+      // LEFT OR NOT (card cut-346-plays-with-frames-missing-on-the-galaxy-
+      // tab, Q4 = drop, 유저 2026-11-26: 「근데 지금대로로 하면 소재가
+      // 실시간재생만큼 안따라와서 버벅인다고 하는건데 이걸이해못해?
+      // 버벅이는데 앞에 초록띠인구간이 있는게 의문이란거야. 버벅이지 않으면
+      // 말도안해」 · 「말한대로도 하자. 초록띠 앞에 남는건 사용자입장에서도
+      // 의문일거야. 나랑 같은생각 하는사람 많을테니」). Where the room holds
+      // less than every step, the pictures past what it holds go before the
+      // walk makes its next — by the one order, a second time to let go
+      // beside the room running out. ↩️They went only as the room ran out:
+      // a lap's pictures stood green ahead of a run that waited for every
+      // picture it showed (🔬main PC, 11-26, a copy of the user's cut 346
+      // under the Galaxy Tab's 2040 MB: at most 32 of its 83 held, the
+      // lap before's among them, while the playhead went as fast as the
+      // walk made pictures).
+      room?.letGoPastTheWindow(bytes: pictureBytes, step: step, from: lead);
       final madeRoom =
           room?.makeRoomFor(bytes: pictureBytes, step: step) ?? true;
       // 🚨WHAT A RUN WAITS FOR IS MADE WHATEVER THE ROOM: an allowance with

@@ -127,7 +127,6 @@ import 'session/media_grant_ledger.dart';
 import 'session/media_pool.dart';
 import 'session/import_landing.dart';
 import 'session/project_import_doors.dart';
-import 'session/cut_folder_import_door.dart';
 import 'session/tvpp_import_door.dart';
 import 'session/clip_import_door.dart';
 import 'session/audio_clips.dart';
@@ -1171,7 +1170,12 @@ class EditorSessionManager extends ChangeNotifier
   /// ⛔Not a cut switch and a seek one after the other: a seek asked while
   /// the switch waits is a move in the cut still stood in, and replaces it.
   @override
-  void goToCut(CutId cutId, int frame, {VoidCallback? stand}) {
+  void goToCut(
+    CutId cutId,
+    int frame, {
+    VoidCallback? stand,
+    LayerId? onRow,
+  }) {
     standsWithItsPicture.moveTo(
       frame,
       () {
@@ -1182,8 +1186,13 @@ class EditorSessionManager extends ChangeNotifier
         (stand ?? () => _standOnFrame(frame))();
       },
       inCut: cutId,
+      onRow: onRow,
     );
   }
+
+  @override
+  void goToRow(LayerId row, VoidCallback seat) =>
+      standsWithItsPicture.moveToRow(row, seat);
 
   TimelineRowAddress get currentRow => standing.currentRow;
 
@@ -2620,7 +2629,7 @@ class EditorSessionManager extends ChangeNotifier
   late final FoldersAndAttachments folders = FoldersAndAttachments(project: this, selection: this, changes: this, controllers: activeCutControllers, layerIds: layerIds, activeCut: _activeCutEdits, handOffOnFolderFold: standing.handOffCurrentRowOnFolderFold, keepStandingShown: standing.keepStandingShown, layerVerbs: layerVerbs);
 
   // The layer switches (Round 6): eye, mute, audio, blend mode, target kind.
-  late final LayerSwitchVerbs layerSwitches = LayerSwitchVerbs(project: this, selection: this, changes: this, frameIds: this, controllers: activeCutControllers);
+  late final LayerSwitchVerbs layerSwitches = LayerSwitchVerbs(project: this, selection: this, changes: this, frameIds: this, controllers: activeCutControllers, solo: visibilitySolo);
 
   /// AUDIO-PRO R3: mid-run schedule refresh, fired by the history
   /// listener — every mix switch is an edit and undoes (mute, the Total,
@@ -2840,7 +2849,7 @@ class EditorSessionManager extends ChangeNotifier
     dragPreview: dragPreview,
   );
 
-  // --- Media import (R3b): stills, GIF sequences, cut folders -------------
+  // --- Media import (R3b): stills, GIF sequences --------------------------
 
   // ── the landing and the file doors: their own objects ────────────────
   //
@@ -2874,16 +2883,6 @@ class EditorSessionManager extends ChangeNotifier
     pool: mediaPool,
     conforms: audioConformStore,
     frameRate: () => projectSettings.projectFrameRate,
-    holdBytes: projectFile.holdMediaBytes,
-  );
-
-  late final CutFolderImportDoor cutFolderDoor = CutFolderImportDoor(
-    project: this,
-    selection: this,
-    changes: this,
-    renderCaches: renderCaches,
-    timeline: this,
-    landing: importLanding,
     holdBytes: projectFile.holdMediaBytes,
   );
 
@@ -4070,6 +4069,7 @@ class EditorSessionManager extends ChangeNotifier
     pictures: () => playbackRig.framePictures,
     cut: () => activeCutOrNull,
     cutById: cutById,
+    stoodOn: (cut, row) => visibilitySolo.cutStoodOn(cut, row),
     frame: () => activeCutControllers.timelineController.currentFrameIndex,
     placement: () => onionSkin.settings.value.placement,
   );

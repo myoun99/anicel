@@ -7,6 +7,7 @@ import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/services/straight_rgba_image.dart';
 import 'package:anicel/src/models/brush_stamp_image.dart';
 import 'package:anicel/src/models/cut_piece.dart';
+import 'package:anicel/src/native/lost_screen.dart';
 import 'package:anicel/src/ui/brush/cut_piece_preview.dart';
 import 'package:anicel/src/services/canvas_read_source.dart';
 import 'package:anicel/src/services/canvas_flood_fill.dart';
@@ -540,6 +541,39 @@ void main() {
       // callback needs is not something this test should pretend to know.
       await settleAsync(tester, () => seen.last);
       expect(seen.last, isTrue, reason: 'and the decode arrives right after');
+    });
+
+    testWidgets('🚨the screen standing again in a context made anew decodes '
+        'the piece again, nothing in it moved', (tester) async {
+      addTearDown(LostScreen.debugForget);
+      final images = <ui.Image?>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SizedBox(
+            width: 80,
+            height: 80,
+            child: CutPieceImageHost(
+              piece: pieceWithDot(),
+              builder: (context, image) {
+                images.add(image);
+                return const SizedBox.expand();
+              },
+            ),
+          ),
+        ),
+      );
+      await settleAsync(tester, () => images.last != null);
+      final first = images.last!;
+
+      LostScreen.debugStandAgain((
+        reason: 0x300E,
+        seenAt: DateTime(2026, 11, 26, 9, 15),
+        by: ScreenGoneBy.engine,
+      ));
+      await settleAsync(tester, () => images.last != first);
+
+      expect(images.last, isNotNull, reason: 'decoded in the new context');
+      expect(first.debugDisposed, isTrue, reason: 'the old let go once landed');
     });
   });
 }

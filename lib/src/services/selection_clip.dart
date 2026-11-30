@@ -80,6 +80,36 @@ sealed class SelectionClip {
   /// lets through.
   bool mayCover(DirtyRegion pixels);
 
+  /// Whether this clip takes every pixel of [pixels] WHOLE — false where
+  /// any of them it takes part of, or none of: a pixel takes whole where
+  /// its byte is 255, or any byte at all where [anyByte] (a lift that takes
+  /// a pixel it covers at all wholly — `takeWholePixels`).
+  ///
+  /// Read off [maskFor], the one maker of what a selection takes: not a
+  /// second reckoning of the outline, which would be the CPU's fold of a
+  /// selection beside the engine's (this file's ↩️ of 2026-11-14).
+  bool takesWhole(DirtyRegion pixels, {required bool anyByte}) {
+    final box = this.box;
+    if (box == null ||
+        pixels.left < box.left ||
+        pixels.top < box.top ||
+        pixels.rightExclusive > box.left + box.width ||
+        pixels.bottomExclusive > box.top + box.height) {
+      return false;
+    }
+    final mask = maskFor(
+      left: pixels.left,
+      top: pixels.top,
+      width: pixels.rightExclusive - pixels.left,
+      height: pixels.bottomExclusive - pixels.top,
+    );
+    return _everyByteAtLeast(mask, anyByte ? 1 : 255);
+  }
+
+  /// Whether [maskFor] answers with nothing asked of the GPU — what the
+  /// engine made of this clip read here already, or never made there.
+  bool get readsHere;
+
   /// How much of each pixel of the box `[left, left+width) × [top, top+height)`
   /// the selection takes, a byte each, row by row.
   Uint8List maskFor({
@@ -122,6 +152,9 @@ final class _OutlineClip extends SelectionClip {
     feather: 0,
     antiAlias: false,
   );
+
+  @override
+  bool get readsHere => true;
 
   @override
   Uint8List maskFor({
@@ -190,7 +223,11 @@ final class _ReadClip extends SelectionClip {
   /// verb's Dart pass, a lift's Dart walk, an erase read as a picture),
   /// which the app does not take; read again a window each, a selection's
   /// inverse would be its wall read back a tile each.
-  late final Uint8List _read = maskOnEngine().read();
+  Uint8List get _read => _readBytes ??= maskOnEngine().read();
+  Uint8List? _readBytes;
+
+  @override
+  bool get readsHere => _readBytes != null;
 
   @override
   Uint8List maskFor({
@@ -223,4 +260,31 @@ final class _ReadClip extends SelectionClip {
     }
     return mask;
   }
+}
+
+/// Whether every byte of [bytes] is at least [least] — 1 or 255 —, four at
+/// a time where it can ([SelectionClip.takesWhole] reads a whole tile's
+/// window of a mask).
+bool _everyByteAtLeast(Uint8List bytes, int least) {
+  assert(least == 1 || least == 255, 'a word is told only of these two');
+  // No zero byte among the four: the classic test, with no carry out.
+  bool fourAtLeast(int word) => least == 255
+      ? word == 0xFFFFFFFF
+      : (word - 0x01010101) & ~word & 0x80808080 == 0;
+  final words = bytes.lengthInBytes ~/ 4;
+  var at = 0;
+  if (bytes.offsetInBytes % 4 == 0) {
+    for (final word in bytes.buffer.asUint32List(bytes.offsetInBytes, words)) {
+      if (!fourAtLeast(word)) {
+        return false;
+      }
+    }
+    at = words * 4;
+  }
+  for (; at < bytes.length; at += 1) {
+    if (bytes[at] < least) {
+      return false;
+    }
+  }
+  return true;
 }

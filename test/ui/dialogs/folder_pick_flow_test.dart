@@ -110,20 +110,29 @@ void main() {
     }
   });
 
-  test('finished outputs reach the user by the window their OS has: iOS — '
-      'the export picker, any number; Android — the save window for one '
-      'file, a folder window for several', () {
-    for (final oneFile in const [true, false]) {
+  test('finished outputs reach the user by the window their COUNT takes: '
+      'one file — the OS\'s own window for one (iOS\'s export picker, '
+      'Android\'s save window); several — a folder window, on both (H112-Q1, '
+      '유저 2026-11-30: 「단일파일은 일반저장, 복수는 폴더쪽」)', () {
+    expect(handOverRoadFor('ios', oneFile: true), HandOverRoad.exportPicker);
+    expect(handOverRoadFor('android', oneFile: true), HandOverRoad.saveWindow);
+    for (final os in const ['ios', 'android']) {
       expect(
-        handOverRoadFor('ios', oneFile: oneFile),
-        HandOverRoad.exportPicker,
+        handOverRoadFor(os, oneFile: false),
+        HandOverRoad.folderWindow,
+        reason: os,
       );
     }
-    expect(handOverRoadFor('android', oneFile: true), HandOverRoad.saveWindow);
-    expect(
-      handOverRoadFor('android', oneFile: false),
-      HandOverRoad.folderWindow,
-    );
+  });
+
+  test('a folder window misses Google Drive on the two mobiles, and on no '
+      'desktop — where the order line warns of it', () {
+    for (final os in const ['ios', 'android']) {
+      expect(aFolderWindowMissesGoogleDriveOn(os), isTrue, reason: os);
+    }
+    for (final os in const ['windows', 'macos', 'linux']) {
+      expect(aFolderWindowMissesGoogleDriveOn(os), isFalse, reason: os);
+    }
   });
 
   test('⛔a desktop has no road for finished outputs — it is asked before '
@@ -146,15 +155,23 @@ void main() {
 
   test('the ORDER is the OS\'s. ONE file is asked first where a save window '
       'answers with a path — the desktops, macOS among them — and SEVERAL '
-      'everywhere but iOS', () {
+      'everywhere, iOS too (H112-Q1)', () {
     for (final os in const ['windows', 'linux', 'macos']) {
       expect(outputsAskedTheirPlaceFirst(os, oneFile: true), isTrue);
-      expect(outputsAskedTheirPlaceFirst(os, oneFile: false), isTrue);
     }
-    expect(outputsAskedTheirPlaceFirst('android', oneFile: false), isTrue);
-    expect(outputsAskedTheirPlaceFirst('android', oneFile: true), isFalse);
-    for (final oneFile in const [true, false]) {
-      expect(outputsAskedTheirPlaceFirst('ios', oneFile: oneFile), isFalse);
+    for (final os in const ['windows', 'linux', 'macos', 'android', 'ios']) {
+      expect(
+        outputsAskedTheirPlaceFirst(os, oneFile: false),
+        isTrue,
+        reason: os,
+      );
+    }
+    for (final os in const ['android', 'ios']) {
+      expect(
+        outputsAskedTheirPlaceFirst(os, oneFile: true),
+        isFalse,
+        reason: os,
+      );
     }
   });
 

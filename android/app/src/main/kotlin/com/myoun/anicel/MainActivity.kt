@@ -16,8 +16,10 @@ import android.provider.OpenableColumns
 import android.provider.Settings
 import android.system.ErrnoException
 import android.system.Os
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import com.myoun.gpu_engine.PenPoints
 import io.flutter.FlutterInjector
@@ -224,6 +226,22 @@ class MainActivity : FlutterActivity() {
                         }.start()
                     }
                 }
+                // H73: a document a save window made, called by the name Dart
+                // says (the extension the user's name left out). What the
+                // name is, is Dart's (folder_pick_flow.dart, the one place);
+                // this only renames. Off the main thread: a provider may
+                // answer slowly. Unavailable when the provider refuses.
+                "renameDocument" -> {
+                    val uri = call.argument<String>("uri")
+                    val name = call.argument<String>("name")
+                    if (uri.isNullOrEmpty() || name.isNullOrEmpty()) {
+                        result.success(mapOf("status" to "unavailable"))
+                    } else {
+                        Thread {
+                            answerOnMain(result, renamedDocument(Uri.parse(uri), name))
+                        }.start()
+                    }
+                }
                 else -> result.notImplemented()
             }
         }
@@ -242,7 +260,31 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+        // a-held-flip-key-steps-once-on-the-ipad-Q1 (user 2026-11-27,
+        // app-os-pace): the pace the app repeats a key held at - Android's
+        // own (lib/src/native/os_key_repeat.dart).
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "anicel/key_repeat",
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "read" -> result.success(keyRepeatPace())
+                else -> result.notImplemented()
+            }
+        }
         wearPictureCursors(flutterEngine)
+        OsInput.wire(flutterEngine)
+    }
+
+    // The pace as OsKeyRepeat.paceOf reads it, in milliseconds: how long a
+    // key is held before its first repeat, and between its repeats.
+    //
+    // UNVERIFIED-ON-DEVICE: authored on the Windows workstation.
+    private fun keyRepeatPace(): Map<String, Any> {
+        return mapOf(
+            "delay" to ViewConfiguration.getKeyRepeatTimeout(),
+            "interval" to ViewConfiguration.getKeyRepeatDelay(),
+        )
     }
 
     // The battery as DeviceBattery.readingOf reads it - "percent", and
@@ -285,6 +327,7 @@ class MainActivity : FlutterActivity() {
     // test finds nothing there and exits every region the pen was over,
     // exactly as a real leave would.
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        OsInput.pen(ev)
         val handled = super.dispatchGenericMotionEvent(ev)
         if (ev.actionMasked == MotionEvent.ACTION_HOVER_EXIT &&
             ev.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS
@@ -299,6 +342,18 @@ class MainActivity : FlutterActivity() {
             }
         }
         return handled
+    }
+
+    // H85: every touch and key the window is handed, as Android said it,
+    // for the input inspector's OS lines (OsInput) - and on, untouched.
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        OsInput.pen(ev)
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        OsInput.key(event)
+        return super.dispatchKeyEvent(event)
     }
 
     // PICK-2: the path grant. The Result waits here the same way the mic
@@ -431,17 +486,29 @@ class MainActivity : FlutterActivity() {
         }
         pendingPickResult = result
         pendingExportSource = sourcePath
+        val title = suggestedName ?: java.io.File(sourcePath).name
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
-            // The project's own type is not one the system knows, and an
-            // unknown type makes some providers refuse to create at all.
-            type = "application/octet-stream"
-            putExtra(
-                Intent.EXTRA_TITLE,
-                suggestedName ?: java.io.File(sourcePath).name,
-            )
+            type = documentTypeOf(title)
+            putExtra(Intent.EXTRA_TITLE, title)
         }
         launch(intent, exportRequestCode, result)
+    }
+
+    // The type the window makes [name]'s document as: its extension's, by
+    // the system's own table. H112 (the Galaxy Tab): told "any bytes" for
+    // every file, a provider takes the WHOLE name for the name - "1.png"
+    // beside a 1.png became "1.png (1)" - and greys out the real 1.png in
+    // the list, a file of another type.
+    //
+    // The project's own type is not one the system knows, and an unknown
+    // type makes some providers refuse to create at all - so a name whose
+    // extension the table lacks is made as any bytes, as every name was.
+    private fun documentTypeOf(name: String): String {
+        val extension = name.substringAfterLast('.', "").lowercase()
+        return android.webkit.MimeTypeMap.getSingleton()
+            .getMimeTypeFromExtension(extension)
+            ?: "application/octet-stream"
     }
 
     // Moves the staged bytes onto the document the user just created, and
@@ -671,6 +738,16 @@ class MainActivity : FlutterActivity() {
     // A document with no filesystem path, as Dart receives it: the URI the
     // provider answers to, and the name and size it gives. Either may be
     // missing - a provider is not obliged to say.
+    private fun renamedDocument(uri: Uri, name: String): Map<String, Any?> {
+        val renamed = try {
+            DocumentsContract.renameDocument(contentResolver, uri, name)
+        } catch (_: Exception) {
+            null
+        } ?: return mapOf("status" to "unavailable")
+        takePersistable(renamed, writable = true)
+        return mapOf("status" to "granted", "items" to listOf(documentItem(renamed)))
+    }
+
     private fun documentItem(uri: Uri): Map<String, Any?> {
         var name: String? = null
         var size: Long? = null

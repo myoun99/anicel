@@ -4,7 +4,6 @@ library;
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:anicel/src/core/on_a_worker.dart';
 import 'package:anicel/src/models/app_gpu_settings.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
@@ -15,6 +14,7 @@ import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/native/engine_letters.dart';
 import 'package:anicel/src/native/gpu_fx_plugin.dart';
+import 'package:anicel/src/native/plan_plugins.dart' show EngineFxPluginInput;
 import 'package:anicel/src/services/fx_plugins/fx_plugin_library_service.dart';
 import 'package:anicel/src/services/fx_plugins/installed_fx_plugins.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -147,7 +147,7 @@ void main() {
     );
     final input = spreadInput();
     expect(input.picture, (left: -side, top: 0, width: side + 1, height: side));
-    final made = (await invert.render(
+    final (tiles: made, :far) = (await invert.render(
       input: input,
       values: Float64List(0),
       moment: moment,
@@ -156,6 +156,7 @@ void main() {
       TileCoord(x: -1, y: 0),
       TileCoord(x: 0, y: 0),
     }, reason: 'the tiles it lies on');
+    expect(far, 0, reason: 'each pixel read its own');
     final drawn = fxPluginTilesPixels(input, made);
     for (var y = 0; y < side; y += 1) {
       for (var x = 0; x <= side; x += 1) {
@@ -167,6 +168,44 @@ void main() {
         );
       }
     }
+  });
+
+  test('since a run before it, it makes the tiles within its reach of what '
+      'changed alone, and says how far it read', () async {
+    final blur = opened(fxPluginFixture('blur'), _blurOf());
+    final input = spreadInput();
+    final radius = Float64List.fromList([2, 0, 0, 0]);
+    final whole = (await blur.render(
+      input: input,
+      values: radius,
+      moment: moment,
+    ))!;
+    expect(whole.far, 2, reason: 'its radius');
+
+    final since = (await blur.render(
+      input: input,
+      values: radius,
+      moment: moment,
+      since: (changed: (firstX: 0, lastX: 0, firstY: 0, lastY: 0), far: 2),
+    ))!;
+
+    expect(since.tiles.keys, {TileCoord(x: -1, y: 0), TileCoord(x: 0, y: 0)});
+    final far = (await blur.render(
+      input: input,
+      values: radius,
+      moment: moment,
+      since: (changed: (firstX: 5, lastX: 6, firstY: 0, lastY: 0), far: 300),
+    ))!;
+    expect(far.tiles, isEmpty, reason: 'nothing changed under its tiles');
+    expect(far.far, 300, reason: 'the far it was told');
+    final near = (await blur.render(
+      input: input,
+      values: radius,
+      moment: moment,
+      since: (changed: (firstX: 0, lastX: 0, firstY: 0, lastY: 0), far: 0),
+    ))!;
+    expect(near.tiles.keys, {TileCoord(x: 0, y: 0)}, reason: 'none round it');
+    expect(near.far, 2, reason: 'the more of the two runs');
   });
 
   test('every kind of parameter reaches it as the spec says its '
@@ -207,7 +246,7 @@ void main() {
         -1, 0, 0, 0, // layer
       ]),
       moment: moment,
-    ))!;
+    ))!.tiles;
     final drawn = fxPluginTilesPixels(input, made);
     // A word in two pixels, its low half then its high, each in red and
     // green.
@@ -240,6 +279,18 @@ void main() {
       pluginShare: FxPluginShare.tenThousand,
     );
     expect(endless.reach(values, moment), isNull, reason: 'cut');
+  });
+
+  test('a value past what the plugin reads is refused as the run is '
+      'asked, and draws nothing', () async {
+    final blur = opened(fxPluginFixture('blur'), _blurOf());
+    Future<FxPluginMade?> drawn(double radius) => blur.render(
+      input: clearInput(4, 4),
+      values: Float64List.fromList([radius, 0, 0, 0]),
+      moment: moment,
+    );
+    expect(await drawn(2), isNotNull, reason: '⛔CONTROL: a value it reads');
+    expect(await drawn(1e9), isNull, reason: 'past an i32 in Q.16');
   });
 
   test('a layer it reads is the one its value names, where the canvas '
@@ -275,7 +326,7 @@ void main() {
       input: input,
       values: Float64List.fromList([0, 0, 0, 0]),
       moment: moment,
-    ))!;
+    ))!.tiles;
     final drawn = fxPluginTilesPixels(input, made);
     List<int> at(int x, int y) =>
         drawn.sublist((y * side + x) * 4, (y * side + x) * 4 + 4);
@@ -299,7 +350,7 @@ void main() {
     // them was cut first.
     final blur = opened(fxPluginFixture('blur'), _blurOf());
     final endless = opened(fxPluginFixture('endless'), _blurOf());
-    Future<FxPluginTiles?> drawn(GpuFxPlugin plugin, int side) =>
+    Future<FxPluginMade?> drawn(GpuFxPlugin plugin, int side) =>
         plugin.render(
           input: clearInput(side, side),
           values: Float64List.fromList([2, 0, 0, 0]),
@@ -343,43 +394,48 @@ void main() {
 
   /// 🧭관제 2026-11-12 08:5x (float-warp-resamples-in-the-c-engine): a box
   /// dragged over a row under a device plugin held the UI thread for each
-  /// run — 72–94 ms p50, 🔬Surface Pro 11. ⚠️The suite runs every worker's
-  /// job here (`debugWorkersRunHere`), so these turn it off: the road the
-  /// app takes. What the run made lands with no wait (`GpuPluginMade.land`).
-  group('🚨a run goes on a worker (GpuPluginRenderer)', () {
-    late bool corpus;
-    setUp(() => corpus = debugWorkersRunHere);
-    tearDown(() => debugWorkersRunHere = corpus);
-
+  /// run — 72–94 ms p50, 🔬Surface Pro 11. The run is told by the engine
+  /// (`GpuPlugin.rendered`), on no worker: the isolate that asks waits for
+  /// none of it, and nor does the engine's thread — the engine's tests hold
+  /// that (rust/src/kernels/plugin/abi_tests.rs). What the run made lands
+  /// with no wait (`GpuPluginMade.land`).
+  group('🚨a run is told, waited for by none (GpuPlugin.rendered)', () {
     GpuFxPlugin anInvert() =>
         opened(fxPluginFixture('invert'), fxPluginDescriptionOf('a.invert'));
 
     test('the isolate that asks waits for the GPU none of the times it '
         'runs and lands what it made', () async {
       final invert = anInvert();
-      Future<int> waited() async {
-        final input = spreadInput();
-        final before = debugWaitsHere;
-        expect(
-          await invert.render(
-            input: input,
-            values: Float64List(0),
-            moment: moment,
-          ),
-          isNotNull,
-        );
-        return debugWaitsHere - before;
-      }
-
-      debugWorkersRunHere = true;
-      expect(await waited(), greaterThan(0), reason: '⛔CONTROL: run here');
-      debugWorkersRunHere = false;
-      expect(await waited(), 0);
+      // The engine's pace is measured at its first plug-in's run, with
+      // waits of its own (the engine's `Pace`, 관제 2026-11-11): a run
+      // before, so this one is a run as every other is.
+      await invert.render(
+        input: spreadInput(),
+        values: Float64List(0),
+        moment: moment,
+      );
+      final input = spreadInput() as EngineFxPluginInput;
+      var before = debugWaitsHere;
+      expect(
+        await invert.render(
+          input: input,
+          values: Float64List(0),
+          moment: moment,
+        ),
+        isNotNull,
+      );
+      expect(debugWaitsHere - before, 0);
+      before = debugWaitsHere;
+      input.read.reader.pixels((0, 0, 1, 1));
+      expect(
+        debugWaitsHere - before,
+        greaterThan(0),
+        reason: '⛔CONTROL: a wait for the GPU here is counted',
+      );
     });
 
     test('closed while a run is on its way, it is let go once the run has '
         'ended — the run drew', () async {
-      debugWorkersRunHere = false;
       final invert = anInvert();
       final input = spreadInput();
       final drawing = invert.render(
@@ -389,7 +445,7 @@ void main() {
       );
       invert.close();
       expect(invert.debugLetGo, isFalse, reason: 'not under the run');
-      final made = (await drawing)!;
+      final made = (await drawing)!.tiles;
       expect(invert.debugLetGo, isTrue, reason: 'once it has ended');
       expect(fxPluginTilesPixels(input, made).sublist(0, 4), inverted(0));
       expect(
@@ -416,7 +472,7 @@ void main() {
         input: input,
         values: Float64List(0),
         moment: moment,
-      ))!;
+      ))!.tiles;
       return fxPluginTilesPixels(input, made).sublist(0, 4);
     }
 
@@ -456,7 +512,7 @@ void main() {
         fxPluginFileOf(description, source: _spin),
         confirm: (_, {required replacing}) async => true,
       );
-      Future<FxPluginTiles?> drawn() => plugins.runnerFor(description)!.render(
+      Future<FxPluginMade?> drawn() => plugins.runnerFor(description)!.render(
         input: clearInput(1, 1),
         values: Float64List(0),
         moment: moment,
@@ -474,14 +530,14 @@ void main() {
       expect(reach(), 0);
     });
 
-    test('🚨a frame that asks for a plugin is answered at once: its build is '
-        'opened off this isolate, which compiles nothing of it', () async {
-      // 🗣️관제 2026-11-12 22:25 (an-endless-plugin-stalls-the-app ④): the
-      // app's route, not a test's that compiles here.
+    /// [description]'s invert installed, then loaded as the app loads it:
+    /// its build opened off this isolate, which compiles nothing of it.
+    Future<InstalledFxPlugins> loadedAsTheAppLoads(
+      FxPluginDescription description,
+    ) async {
       AppKernels.debugCompileHere = false;
       addTearDown(() => AppKernels.debugCompileHere = true);
       final library = FxPluginLibraryService(directoryPath: '${room.path}/fx');
-      final description = fxPluginDescriptionOf('a.invert');
       final installing = InstalledFxPlugins(service: library);
       await installing.install(
         fxPluginFileOf(description, source: fxPluginFixture('invert')),
@@ -491,6 +547,15 @@ void main() {
       final plugins = InstalledFxPlugins(service: library);
       addTearDown(plugins.dispose);
       await plugins.load();
+      return plugins;
+    }
+
+    test('🚨a frame that asks for a plugin is answered at once: its build is '
+        'opened off this isolate, which compiles nothing of it', () async {
+      // 🗣️관제 2026-11-12 22:25 (an-endless-plugin-stalls-the-app ④): the
+      // app's route, not a test's that compiles here.
+      final description = fxPluginDescriptionOf('a.invert');
+      final plugins = await loadedAsTheAppLoads(description);
 
       final compiledHere = debugKernelsCompiledHere;
       final runner = plugins.runnerFor(description)!;
@@ -510,6 +575,27 @@ void main() {
       );
       expect(debugKernelsCompiledHere, compiledHere);
       expect(await firstPixel(runner), inverted(0));
+    });
+
+    test("on the app's route, what changed since a run before it reaches its "
+        'build', () async {
+      final description = fxPluginDescriptionOf('a.invert');
+      final runner = (await loadedAsTheAppLoads(description)).runnerFor(
+        description,
+      )!;
+      final toCome = runner.toCome;
+      expect(toCome, isNotNull, reason: "⛔premise: the app's route");
+      await toCome;
+
+      final made = (await runner.render(
+        input: spreadInput(),
+        values: Float64List(0),
+        moment: moment,
+        since: (changed: (firstX: 5, lastX: 6, firstY: 0, lastY: 0), far: 300),
+      ))!;
+
+      expect(made.tiles, isEmpty, reason: 'nothing changed under its tiles');
+      expect(made.far, 300, reason: 'the far it was told');
     });
   });
 }

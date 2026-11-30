@@ -202,7 +202,8 @@ enum AppStrings {
   String get launchStageFirstFrame => _s('launchStageFirstFrame');
 
   /// The line of the wait window a launch stands behind once its first
-  /// screen is drawn, till what a hand needs of the engine is compiled —
+  /// screen is drawn, till all the app compiles ahead of the engine is
+  /// compiled (`appEngineGetsReady`) —
   /// under [launchStageApp], the stage it is still in, as its title
   /// (🗣️유저 2026-11-11: 「그냥 여는중? 뭐 그런 로딩 안내창있잖아. 그거
   /// 공용창 띄워서 입력 막게하는게 베스트」).
@@ -268,6 +269,11 @@ enum AppStrings {
   /// The disclosure heading over the files a notice is about (유저
   /// 2026-08-29: 「해당 파일들이라는 항목으로 접기 펼치기 가능하게」).
   String get commonAffectedFiles => _s('commonAffectedFiles');
+  String get commonYes => _s('commonYes');
+  String get commonNo => _s('commonNo');
+  String get leftSaveTitle => _s('leftSaveTitle');
+  String leftSaveAsk(String name) =>
+      _s('leftSaveAskTemplate').replaceAll('{name}', name);
 
   /// F-10: the title of the shared notice window that replaced the
   /// bottom-of-screen message strip.
@@ -409,9 +415,6 @@ enum AppStrings {
   /// 레이어 이름이나 프레임 이름이란 텍스트 필요없음」.
   String get editNameAction => _s('editNameAction');
   String get renameLayerEmpty => _s('renameLayerEmpty');
-  /// The import window's cut name field — the rename window no longer
-  /// wears it.
-  String get renameCutField => _s('renameCutField');
   String get renameCutEmpty => _s('renameCutEmpty');
 
   /// A drawing guide's name — the label the overlay paints over its axis,
@@ -682,14 +685,6 @@ enum AppStrings {
   String get folderNoPathTitle => _s('folderNoPathTitle');
   String get folderStorageOffTitle => _s('folderStorageOffTitle');
   String get folderPickUnavailable => _s('folderPickUnavailable');
-
-  /// PICK-6: shown once per session when a FOLDER pick comes back cancelled
-  /// on Apple. Google Drive greys out Open in folder mode, and the app
-  /// cannot tell that apart from a real cancel — the delegate is never
-  /// called — so this is the only moment left to say it.
-  String get folderPickDriveNotice => _s('folderPickDriveNotice');
-  String get folderPickDriveNoticeAndroid =>
-      _s('folderPickDriveNoticeAndroid');
   String get recentProjectsTitle => _s('recentProjectsTitle');
   String get recentReconnect => _s('recentReconnect');
   String get sortAscending => _s('sortAscending');
@@ -1745,6 +1740,11 @@ enum AppStrings {
   /// explanation this window carries: the user asked for it by name.
   String get exOrderAsksFirst => _s('exOrderAsksFirst');
   String get exOrderAsksAfter => _s('exOrderAsksAfter');
+
+  /// [exOrderAsksFirst] where a folder is asked whose window cannot reach
+  /// Google Drive — a warning, which the line may carry (H112-Q2, 유저
+  /// 2026-11-30: 「…드라이브에 못내보냅니다 이런식으로? 메시지는 맡길게」).
+  String get exOrderAsksFirstOffDrive => _s('exOrderAsksFirstOffDrive');
   String exSeMuxed(String codec) =>
       _s('exSeMuxedTemplate').replaceAll('{codec}', codec);
   String get exVectorPdf => _s('exVectorPdf');
@@ -1798,6 +1798,7 @@ enum AppStrings {
   /// NOT here — they are `commonCancel`, `commonResize`, `commonNameField`
   /// and `panelTimeline`, which already say them.
   String get imImport => _s('imImport');
+  String get imSelectAll => _s('imSelectAll');
   String get imFile => _s('imFile');
   String get imInto => _s('imInto');
   String get imFit => _s('imFit');
@@ -1809,17 +1810,8 @@ enum AppStrings {
   String get imSize => _s('imSize');
   String get imResolution => _s('imResolution');
 
-  /// Where what a cut folder leaves out goes: nowhere — the 넣을 곳 of the
-  /// row that names it (F-429).
+  /// Where a settings row answered so goes: nowhere — its 넣을 곳 (I-142).
   String get imExcluded => _s('imExcluded');
-
-  /// A cut folder's 넣을 곳: the folder lands as ONE cut, every row a new
-  /// layer of it (F-429-Q1).
-  String get imFolderAsOneCut => _s('imFolderAsOneCut');
-
-  /// A cut folder's 넣을 곳: each row where its own 넣을 곳 says — a new layer
-  /// of the open cut, or a cut of its own (F-429-Q1).
-  String get imFolderPerRow => _s('imFolderPerRow');
 
   /// The placement strip and the window's title when it places one file, and
   /// the words for a pill that cannot be used from where the window opened.
@@ -1915,10 +1907,6 @@ enum AppStrings {
   String get imStepReading => _s('imStepReading');
   String get imStepCarrying => _s('imStepCarrying');
   String get imStepRasterizing => _s('imStepRasterizing');
-  String get imFolderGone => _s('imFolderGone');
-  String imFolderUnreadable(String reason) =>
-      _s('imFolderUnreadableTemplate').replaceAll('{reason}', reason);
-  String get imCutFolderUnreadable => _s('imCutFolderUnreadable');
   String imUnreadable(String name) =>
       _s('imUnreadableTemplate').replaceAll('{name}', name);
 
@@ -1928,8 +1916,6 @@ enum AppStrings {
       _s('imLacksPictureTemplate')
           .replaceAll('{name}', name)
           .replaceAll('{number}', '$number');
-  String imCorrupt(String name) =>
-      _s('imCorruptTemplate').replaceAll('{name}', name);
   String imPagesFailed(String name, int count) => _s(
     'imPagesFailedTemplate',
   ).replaceAll('{name}', name).replaceAll('{n}', '$count');
@@ -2497,6 +2483,11 @@ enum AppStrings {
     'commonRefresh': 'Refresh',
     'commonClose': 'Close',
     'commonAffectedFiles': 'Affected files',
+    'commonYes': 'Yes',
+    'commonNo': 'No',
+    'leftSaveTitle': 'Project not saved',
+    'leftSaveAskTemplate':
+        'The app closed while {name} was being saved. Open it?',
     'commonNotice': 'Notice',
     'tlSharedColourEdit': 'Color Edit',
     'exportNoCuts': 'This project has no cuts to export yet.',
@@ -2572,7 +2563,6 @@ enum AppStrings {
     'editNameAction': 'Edit name',
     'editNoteAction': 'Edit note',
     'renameLayerEmpty': 'Layer name cannot be empty.',
-    'renameCutField': 'Cut name',
     'renameCutEmpty': 'Cut name cannot be empty.',
     'renameGuideTitle': 'Rename guide',
     'renameGuideField': 'Guide name',
@@ -2742,12 +2732,6 @@ enum AppStrings {
     'folderNoPathTitle': 'This location has no folder path',
     'folderStorageOffTitle': 'Storage access is off',
     'folderPickUnavailable': 'The folder picker could not be opened.',
-    'folderPickDriveNotice':
-        'Google Drive cannot hand over a folder. Use iCloud Drive, Dropbox, '
-        'or this device.',
-    'folderPickDriveNoticeAndroid':
-        'Google Drive cannot hand over a folder. Use a folder on this device '
-        '— a sync app (Autosync …) can keep a Drive folder there.',
     'recentProjectsTitle': 'Recent projects',
     'recentReconnect': 'Reconnect',
     'sortAscending': 'Ascending',
@@ -3403,6 +3387,8 @@ enum AppStrings {
     'exFileLabel': 'File',
     'exOrderAsksFirst': 'Asks where first, then exports',
     'exOrderAsksAfter': 'Exports first, then asks where',
+    'exOrderAsksFirstOffDrive':
+        'Asks where first, then exports · Google Drive cannot be chosen',
     'exSeMuxedTemplate': 'SE muxed · {codec}',
     'exVectorPdf': 'Vector PDF',
     'exFxOn': 'FX on',
@@ -3440,6 +3426,7 @@ enum AppStrings {
     'exCanvasTemplate': 'Canvas {size}',
     'exCanvasPerCut': 'Canvas (per cut)',
     'imImport': 'Import',
+    'imSelectAll': 'Select all',
     'imFile': 'File',
     'imInto': 'Into',
     'imFit': 'Fit',
@@ -3447,8 +3434,6 @@ enum AppStrings {
     'imSize': 'Size',
     'imResolution': 'Resolution',
     'imExcluded': 'Excluded',
-    'imFolderAsOneCut': 'Cut',
-    'imFolderPerRow': 'Custom',
     'imPlaceTitleTemplate': 'Place — {name}',
     'imModeKeep': 'Keep',
     'imModeReference': 'Link',
@@ -3503,13 +3488,8 @@ enum AppStrings {
     'imStepReading': 'Reading the file…',
     'imStepCarrying': 'Keeping the file inside the project…',
     'imStepRasterizing': 'Rasterizing into cels…',
-    'imFolderGone': 'That folder is gone.',
-    'imFolderUnreadableTemplate': 'Could not read the folder: {reason}',
-    'imCutFolderUnreadable': 'Could not read that folder.',
     'imUnreadableTemplate': '{name}: could not read the file.',
     'imLacksPictureTemplate': '{name}: the file has no picture {number}.',
-    'imCorruptTemplate':
-        '{name}: could not be opened — corrupt or password-locked.',
     'imPagesFailedTemplate':
         '{name}: {n} page(s) failed to render — their cels stay empty.',
     'imFramesFailedTemplate':
@@ -4059,6 +4039,10 @@ enum AppStrings {
     'commonRefresh': '更新',
     'commonClose': '閉じる',
     'commonAffectedFiles': '該当ファイル',
+    'commonYes': 'はい',
+    'commonNo': 'いいえ',
+    'leftSaveTitle': '保存されていないプロジェクト',
+    'leftSaveAskTemplate': '{name} の保存中にアプリが終了しました。開きますか？',
     'commonNotice': 'お知らせ',
     'tlSharedColourEdit': '色編集',
     'exportNoCuts': 'このプロジェクトには書き出せるカットがありません。',
@@ -4131,7 +4115,6 @@ enum AppStrings {
     'editNameAction': '名前の編集',
     'editNoteAction': 'メモの編集',
     'renameLayerEmpty': 'レイヤー名を空にはできません。',
-    'renameCutField': 'カット名',
     'renameCutEmpty': 'カット名を空にはできません。',
     'renameGuideTitle': 'ガイド名の変更',
     'renameGuideField': 'ガイド名',
@@ -4329,13 +4312,6 @@ enum AppStrings {
     'folderNoPathTitle': 'この場所にはフォルダーパスがありません',
     'folderStorageOffTitle': 'ストレージへのアクセスがオフです',
     'folderPickUnavailable': 'フォルダー選択を開けませんでした。',
-    'folderPickDriveNotice':
-        'Google ドライブはフォルダーを渡せません。iCloud Drive・Dropbox・'
-        'この端末をお使いください。',
-    'folderPickDriveNoticeAndroid':
-        'Google ドライブはフォルダーを渡せません。この端末のフォルダーを'
-        'お使いください — 同期アプリ（Autosync など）でドライブのフォルダーを'
-        '端末に置けます。',
     'recentProjectsTitle': '最近使ったプロジェクト',
     'recentReconnect': '再接続',
     'sortAscending': '昇順',
@@ -5164,7 +5140,6 @@ enum AppStrings {
     'importWarning.layerMaskNotApplied': '{name}: レイヤーマスクは適用しませんでした。',
     'importWarning.lockNotImported': '{name}: ロックを外して読み込みました。',
     'importWarning.psdBlend': '{name}: 描画モード「{mode}」に相当するものがありません — 通常にしました。',
-    'importWarning.folderNothing': 'このフォルダーに取り込めるセルや画像はありませんでした。',
     'importWarning.folderNoCutNumber': 'フォルダー名にカット番号が見つかりません。',
     'importWarning.tvpNoFile': '{name}: フレーム{frame}のインスタンスがファイル名を持ちません — そのセルは空のままです。',
     'importWarning.tvpMuted': '{file}: トラックはミュートでした — 音はそのまま繋いでいます。',
@@ -5259,6 +5234,7 @@ enum AppStrings {
     'exFileLabel': 'ファイル',
     'exOrderAsksFirst': '場所を指定してから書き出します',
     'exOrderAsksAfter': '書き出したあとに場所を指定します',
+    'exOrderAsksFirstOffDrive': '場所を指定してから書き出します・Google ドライブには書き出せません',
     'exSeMuxedTemplate': 'SE多重化 · {codec}',
     'exVectorPdf': 'ベクターPDF',
     'exFxOn': 'FXオン',
@@ -5296,6 +5272,7 @@ enum AppStrings {
     'exCanvasTemplate': 'キャンバス {size}',
     'exCanvasPerCut': 'キャンバス（カットごと）',
     'imImport': 'インポート',
+    'imSelectAll': 'すべて選択',
     'imFile': 'ファイル',
     'imInto': '配置先',
     'imFit': 'フィット',
@@ -5303,8 +5280,6 @@ enum AppStrings {
     'imSize': 'サイズ',
     'imResolution': '解像度',
     'imExcluded': '除外',
-    'imFolderAsOneCut': 'カット',
-    'imFolderPerRow': 'カスタム',
     'imPlaceTitleTemplate': '配置 — {name}',
     'imModeKeep': '埋め込み',
     'imModeReference': 'リンク',
@@ -5352,13 +5327,8 @@ enum AppStrings {
     'imStepReading': 'ファイルを読み込み中…',
     'imStepCarrying': 'ファイルをプロジェクトに埋め込み中…',
     'imStepRasterizing': 'セルにラスタライズ中…',
-    'imFolderGone': 'そのフォルダーは見つかりません。',
-    'imFolderUnreadableTemplate': 'フォルダーを読めませんでした: {reason}',
-    'imCutFolderUnreadable': 'そのフォルダーを読めませんでした。',
     'imUnreadableTemplate': '{name}: ファイルを読めませんでした。',
     'imLacksPictureTemplate': '{name}: このファイルには{number}番目の画像がありません。',
-    'imCorruptTemplate':
-        '{name}: 開けませんでした — 破損しているか、パスワードで保護されています。',
     'imPagesFailedTemplate':
         '{name}: {n}ページを描画できませんでした — そのセルは空のままです。',
     'imFramesFailedTemplate':
@@ -5826,6 +5796,7 @@ enum AppStrings {
     'tlLayerTake': 'テイク',
     'layerProcess.paper': '用紙',
     'layerProcess.conte': 'コンテ',
+    'layerProcess.art': '美術',
     'layerProcess.layout': 'レイアウト',
     'layerProcess.rough-key': 'ラフ原',
     'layerProcess.key': '原画',
@@ -5833,6 +5804,7 @@ enum AppStrings {
     'layerProcess.finish': '仕上げ',
     'layerProcessAbbrev.paper': '用紙',
     'layerProcessAbbrev.conte': 'コンテ',
+    'layerProcessAbbrev.art': '美術',
     'layerProcessAbbrev.layout': 'LO',
     'layerProcessAbbrev.rough-key': 'ラフ原',
     'layerProcessAbbrev.key': '原画',
@@ -6037,6 +6009,10 @@ enum AppStrings {
     'commonRefresh': '새로고침',
     'commonClose': '닫기',
     'commonAffectedFiles': '해당 파일들',
+    'commonYes': '예',
+    'commonNo': '아니오',
+    'leftSaveTitle': '저장되지 않은 프로젝트',
+    'leftSaveAskTemplate': '{name}을(를) 저장하던 중 앱이 종료되었습니다. 열겠습니까?',
     'commonNotice': '알림',
     'tlSharedColourEdit': '색 편집',
     'exportNoCuts': '이 프로젝트에는 출력할 컷이 없습니다.',
@@ -6109,7 +6085,6 @@ enum AppStrings {
     'editNameAction': '이름 편집',
     'editNoteAction': '메모 편집',
     'renameLayerEmpty': '레이어 이름은 비울 수 없습니다.',
-    'renameCutField': '컷 이름',
     'renameCutEmpty': '컷 이름은 비울 수 없습니다.',
     'renameGuideTitle': '가이드 이름 변경',
     'renameGuideField': '가이드 이름',
@@ -6307,13 +6282,6 @@ enum AppStrings {
     'folderNoPathTitle': '이 위치에는 폴더 경로가 없습니다',
     'folderStorageOffTitle': '저장소 접근이 꺼져 있습니다',
     'folderPickUnavailable': '폴더 선택 창을 열지 못했습니다.',
-    'folderPickDriveNotice':
-        '구글 드라이브는 폴더를 넘겨주지 못합니다. iCloud Drive·Dropbox·'
-        '이 기기를 사용하세요.',
-    'folderPickDriveNoticeAndroid':
-        '구글 드라이브는 폴더를 넘겨주지 못합니다. 이 기기의 폴더를 '
-        '사용하세요 — 동기화 앱(Autosync 등)으로 드라이브 폴더를 이 기기에 '
-        '둘 수 있습니다.',
     'recentProjectsTitle': '최근 프로젝트',
     'recentReconnect': '다시 연결',
     'sortAscending': '오름차순',
@@ -7150,7 +7118,6 @@ enum AppStrings {
     'importWarning.layerMaskNotApplied': '{name}: 레이어 마스크는 적용하지 않았습니다.',
     'importWarning.lockNotImported': '{name}: 잠금을 푼 채로 가져왔습니다.',
     'importWarning.psdBlend': '{name}: 블렌드 모드 "{mode}" 에 해당하는 것이 없습니다 — 보통으로 설정했습니다.',
-    'importWarning.folderNothing': '이 폴더에 가져올 수 있는 셀이나 그림이 없습니다.',
     'importWarning.folderNoCutNumber': '폴더 이름에서 컷 번호를 찾지 못했습니다.',
     'importWarning.tvpNoFile': '{name}: {frame}프레임의 인스턴스가 파일 이름을 갖고 있지 않습니다 — 그 셀은 빈 채로 둡니다.',
     'importWarning.tvpMuted': '{file}: 트랙이 뮤트 상태였습니다 — 소리는 그대로 연결합니다.',
@@ -7244,6 +7211,7 @@ enum AppStrings {
     'exFileLabel': '파일',
     'exOrderAsksFirst': '위치를 지정하고 출력합니다',
     'exOrderAsksAfter': '출력한 후 위치를 지정합니다',
+    'exOrderAsksFirstOffDrive': '위치를 지정하고 출력합니다 · 구글 드라이브로는 출력할 수 없습니다',
     'exSeMuxedTemplate': 'SE 먹싱 · {codec}',
     'exVectorPdf': '벡터 PDF',
     'exFxOn': 'FX 켬',
@@ -7281,6 +7249,7 @@ enum AppStrings {
     'exCanvasTemplate': '캔버스 {size}',
     'exCanvasPerCut': '캔버스(컷마다)',
     'imImport': '임포트',
+    'imSelectAll': '모두 선택',
     'imFile': '파일',
     'imInto': '넣을 곳',
     'imFit': '맞춤',
@@ -7288,8 +7257,6 @@ enum AppStrings {
     'imSize': '크기',
     'imResolution': '해상도',
     'imExcluded': '제외',
-    'imFolderAsOneCut': '컷',
-    'imFolderPerRow': '커스텀',
     'imPlaceTitleTemplate': '배치 — {name}',
     'imModeKeep': '품기',
     'imModeReference': '참조',
@@ -7337,12 +7304,8 @@ enum AppStrings {
     'imStepReading': '파일을 읽는 중…',
     'imStepCarrying': '파일을 프로젝트에 품는 중…',
     'imStepRasterizing': '셀로 래스터라이즈하는 중…',
-    'imFolderGone': '그 폴더가 없어졌습니다.',
-    'imFolderUnreadableTemplate': '폴더를 읽지 못했습니다: {reason}',
-    'imCutFolderUnreadable': '그 폴더를 읽지 못했습니다.',
     'imUnreadableTemplate': '{name}: 파일을 읽지 못했습니다.',
     'imLacksPictureTemplate': '{name}: 이 파일에는 {number}번째 그림이 없습니다.',
-    'imCorruptTemplate': '{name}: 열 수 없습니다 — 손상됐거나 암호로 잠겨 있습니다.',
     'imPagesFailedTemplate': '{name}: {n}쪽을 그리지 못했습니다 — 그 셀은 비어 있습니다.',
     'imFramesFailedTemplate':
         '{name}: {n}프레임을 디코드하지 못했습니다 — 그 셀은 비어 있습니다.',
@@ -7805,6 +7768,7 @@ enum AppStrings {
     'tlLayerTake': '테이크',
     'layerProcess.paper': '용지',
     'layerProcess.conte': '콘티',
+    'layerProcess.art': '미술',
     'layerProcess.layout': '레이아웃',
     'layerProcess.rough-key': '러프원화',
     'layerProcess.key': '원화',
@@ -7812,6 +7776,7 @@ enum AppStrings {
     'layerProcess.finish': '시아게',
     'layerProcessAbbrev.paper': '용지',
     'layerProcessAbbrev.conte': '콘티',
+    'layerProcessAbbrev.art': '미술',
     'layerProcessAbbrev.layout': 'LO',
     'layerProcessAbbrev.rough-key': '러프원',
     'layerProcessAbbrev.key': '원화',
@@ -8026,6 +7991,12 @@ enum AppStrings {
     'commonRefresh': 'Actualiser',
     'commonClose': 'Fermer',
     'commonAffectedFiles': 'Fichiers concernés',
+    'commonYes': 'Oui',
+    'commonNo': 'Non',
+    'leftSaveTitle': 'Projet non enregistré',
+    'leftSaveAskTemplate':
+        "L'application s'est fermée pendant l'enregistrement de {name}. "
+        "L'ouvrir ?",
     'commonNotice': 'Avis',
     'tlSharedColourEdit': 'Édition couleur',
     'exportNoCuts': 'Ce projet ne contient aucun plan à exporter.',
@@ -8102,7 +8073,6 @@ enum AppStrings {
     'editNameAction': 'Modifier le nom',
     'editNoteAction': 'Modifier la note',
     'renameLayerEmpty': 'Le nom du calque ne peut pas être vide.',
-    'renameCutField': 'Nom du plan',
     'renameCutEmpty': 'Le nom du plan ne peut pas être vide.',
     'renameGuideTitle': 'Renommer le repère',
     'renameGuideField': 'Nom du repère',
@@ -8310,13 +8280,6 @@ enum AppStrings {
     'folderNoPathTitle': "Cet emplacement n'a pas de chemin de dossier",
     'folderStorageOffTitle': "L'accès au stockage est désactivé",
     'folderPickUnavailable': "Impossible d'ouvrir le sélecteur de dossier.",
-    'folderPickDriveNotice':
-        'Google Drive ne peut pas fournir de dossier. Utilisez iCloud Drive, '
-        'Dropbox ou cet appareil.',
-    'folderPickDriveNoticeAndroid':
-        'Google Drive ne peut pas fournir de dossier. Utilisez un dossier de '
-        'cet appareil — une app de synchronisation (Autosync …) peut y garder '
-        'un dossier Drive.',
     'recentProjectsTitle': 'Projets récents',
     'recentReconnect': 'Reconnecter',
     'sortAscending': 'Croissant',
@@ -9220,8 +9183,6 @@ enum AppStrings {
     'importWarning.psdBlend':
         '{name} : le mode de fusion « {mode} » n\'a pas d\'équivalent — réglé '
         'sur normal.',
-    'importWarning.folderNothing':
-        'Ce dossier ne contient ni cellulo ni image importable.',
     'importWarning.folderNoCutNumber':
         'Aucun numéro de plan dans le nom du dossier.',
     'importWarning.tvpNoFile':
@@ -9366,6 +9327,8 @@ enum AppStrings {
     'exFileLabel': 'Fichier',
     'exOrderAsksFirst': 'Choisit l’emplacement, puis exporte',
     'exOrderAsksAfter': 'Exporte, puis choisit l’emplacement',
+    'exOrderAsksFirstOffDrive':
+        'Choisit l’emplacement, puis exporte · Google Drive ne peut pas être choisi',
     'exSeMuxedTemplate': 'SE intégré · {codec}',
     'exVectorPdf': 'PDF vectoriel',
     'exFxOn': 'FX activés',
@@ -9403,6 +9366,7 @@ enum AppStrings {
     'exCanvasTemplate': 'Canevas {size}',
     'exCanvasPerCut': 'Canevas (par plan)',
     'imImport': 'Importer',
+    'imSelectAll': 'Tout sélectionner',
     'imFile': 'Fichier',
     'imInto': 'Vers',
     'imFit': 'Ajuster',
@@ -9410,8 +9374,6 @@ enum AppStrings {
     'imSize': 'Taille',
     'imResolution': 'Résolution',
     'imExcluded': 'Exclu',
-    'imFolderAsOneCut': 'Plan',
-    'imFolderPerRow': 'Personnalisé',
     'imPlaceTitleTemplate': 'Placer — {name}',
     'imModeKeep': 'Intégrer',
     'imModeReference': 'Lier',
@@ -9466,13 +9428,8 @@ enum AppStrings {
     'imStepReading': 'Lecture du fichier…',
     'imStepCarrying': 'Intégration du fichier au projet…',
     'imStepRasterizing': 'Pixellisation en cellulos…',
-    'imFolderGone': 'Ce dossier n’existe plus.',
-    'imFolderUnreadableTemplate': 'Impossible de lire le dossier : {reason}',
-    'imCutFolderUnreadable': 'Impossible de lire ce dossier.',
     'imUnreadableTemplate': '{name} : impossible de lire le fichier.',
     'imLacksPictureTemplate': '{name} : le fichier n’a pas d’image n° {number}.',
-    'imCorruptTemplate':
-        '{name} : impossible à ouvrir — fichier corrompu ou protégé par mot de passe.',
     'imPagesFailedTemplate':
         '{name} : {n} page(s) non rendue(s) — elles restent vides.',
     'imFramesFailedTemplate':
@@ -9953,6 +9910,7 @@ enum AppStrings {
     'tlLayerTake': 'Prise',
     'layerProcess.paper': 'Papier',
     'layerProcess.conte': 'Storyboard',
+    'layerProcess.art': 'Décors',
     'layerProcess.layout': 'Layout',
     'layerProcess.rough-key': 'Clé brute',
     'layerProcess.key': 'Animation clé',
@@ -10102,6 +10060,7 @@ enum AppStrings {
     // its own is fr-zh-strings-fall-back-to-english-Q1.
     'layerProcessAbbrev.paper': 'PAP',
     'layerProcessAbbrev.conte': 'SB',
+    'layerProcessAbbrev.art': 'ART',
     'layerProcessAbbrev.layout': 'LO',
     'layerProcessAbbrev.rough-key': 'RK',
     'layerProcessAbbrev.key': 'KEY',
@@ -10191,6 +10150,10 @@ enum AppStrings {
     'commonRefresh': '刷新',
     'commonClose': '关闭',
     'commonAffectedFiles': '相关文件',
+    'commonYes': '是',
+    'commonNo': '否',
+    'leftSaveTitle': '未保存的项目',
+    'leftSaveAskTemplate': '保存 {name} 时应用已关闭。要打开吗？',
     'commonNotice': '提示',
     'tlSharedColourEdit': '颜色编辑',
     'exportNoCuts': '此项目暂无可导出的镜头。',
@@ -10261,7 +10224,6 @@ enum AppStrings {
     'editNameAction': '编辑名称',
     'editNoteAction': '编辑备注',
     'renameLayerEmpty': '图层名称不能为空。',
-    'renameCutField': '镜头名称',
     'renameCutEmpty': '镜头名称不能为空。',
     'renameGuideTitle': '重命名参考线',
     'renameGuideField': '参考线名称',
@@ -10447,11 +10409,6 @@ enum AppStrings {
     'folderNoPathTitle': '此位置没有文件夹路径',
     'folderStorageOffTitle': '存储访问已关闭',
     'folderPickUnavailable': '无法打开文件夹选择器。',
-    'folderPickDriveNotice':
-        'Google 云端硬盘无法提供文件夹。请使用 iCloud Drive、Dropbox 或本设备。',
-    'folderPickDriveNoticeAndroid':
-        'Google 云端硬盘无法提供文件夹。请使用本设备上的文件夹 — 同步应用'
-        '（Autosync 等）可以把云端硬盘文件夹放到本设备上。',
     'recentProjectsTitle': '最近的项目',
     'recentReconnect': '重新连接',
     'sortAscending': '升序',
@@ -11228,7 +11185,6 @@ enum AppStrings {
     'importWarning.layerMaskNotApplied': '{name}：未应用图层蒙版。',
     'importWarning.lockNotImported': '{name}：已解除锁定后导入。',
     'importWarning.psdBlend': '{name}：混合模式“{mode}”没有对应项——已设为正常。',
-    'importWarning.folderNothing': '该文件夹中没有可导入的赛璐珞或图片。',
     'importWarning.folderNoCutNumber': '文件夹名中找不到镜头编号。',
     'importWarning.tvpNoFile': '{name}：第 {frame} 帧的实例没有文件名——该赛璐珞保持为空。',
     'importWarning.tvpMuted': '{file}：该轨道处于静音——声音仍然链接。',
@@ -11313,6 +11269,7 @@ enum AppStrings {
     'exFileLabel': '文件',
     'exOrderAsksFirst': '先指定位置，再导出',
     'exOrderAsksAfter': '导出后再指定位置',
+    'exOrderAsksFirstOffDrive': '先指定位置，再导出 · 无法导出到 Google 云端硬盘',
     'exSeMuxedTemplate': 'SE 已封装 · {codec}',
     'exVectorPdf': '矢量 PDF',
     'exFxOn': 'FX 开',
@@ -11350,6 +11307,7 @@ enum AppStrings {
     'exCanvasTemplate': '画布 {size}',
     'exCanvasPerCut': '画布（按镜头）',
     'imImport': '导入',
+    'imSelectAll': '全选',
     'imFile': '文件',
     'imInto': '放入',
     'imFit': '适配',
@@ -11357,8 +11315,6 @@ enum AppStrings {
     'imSize': '大小',
     'imResolution': '分辨率',
     'imExcluded': '已排除',
-    'imFolderAsOneCut': '镜头',
-    'imFolderPerRow': '自定义',
     'imPlaceTitleTemplate': '放置 — {name}',
     'imModeKeep': '内嵌',
     'imModeReference': '链接',
@@ -11402,12 +11358,8 @@ enum AppStrings {
     'imStepReading': '正在读取文件…',
     'imStepCarrying': '正在将文件内嵌到项目…',
     'imStepRasterizing': '正在栅格化为赛璐珞…',
-    'imFolderGone': '该文件夹已不存在。',
-    'imFolderUnreadableTemplate': '无法读取文件夹：{reason}',
-    'imCutFolderUnreadable': '无法读取该文件夹。',
     'imUnreadableTemplate': '{name}：无法读取文件。',
     'imLacksPictureTemplate': '{name}：该文件没有第 {number} 张图片。',
-    'imCorruptTemplate': '{name}：无法打开 — 文件已损坏或受密码保护。',
     'imPagesFailedTemplate': '{name}：{n} 页渲染失败 — 这些页保持空白。',
     'imFramesFailedTemplate': '{name}：{n} 帧解码失败 — 这些格保持空白。',
     'imNoPdfRendererTemplate': '{name}：此版本没有 PDF 渲染器。',
@@ -11986,6 +11938,7 @@ enum AppStrings {
     'tlLayerTakeNumber': '镜次 {n}',
     'layerProcess.paper': '用纸',
     'layerProcess.conte': '分镜',
+    'layerProcess.art': '美术',
     'layerProcess.layout': '设计稿',
     'layerProcess.rough-key': '粗原画',
     'layerProcess.key': '原画',
@@ -11993,6 +11946,7 @@ enum AppStrings {
     'layerProcess.finish': '上色',
     'layerProcessAbbrev.paper': '用纸',
     'layerProcessAbbrev.conte': '分镜',
+    'layerProcessAbbrev.art': '美术',
     'layerProcessAbbrev.layout': 'LO',
     'layerProcessAbbrev.rough-key': '粗原',
     'layerProcessAbbrev.key': '原画',

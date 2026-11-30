@@ -248,10 +248,11 @@ void main() {
         }
       }
       places.sort();
+      // ↩️TestFlight, the Mac build and Linux's engine job each ran it as a
+      // step of their own till the Apple engine tests came as the fourth
+      // (2026-11-30): one action now, which all of them use.
       expect(places, [
-        '.github/workflows/linux-release.yml',
-        '.github/workflows/macos-developer-id.yml',
-        '.github/workflows/testflight.yml',
+        '.github/actions/engine-tests/action.yml',
         '.github/workflows/windows-arm64-release.yml',
       ]);
     });
@@ -341,6 +342,10 @@ void main() {
         // tile lets go of the tile it landed on once its copy is here, and
         // only the collector can say it did.
         'test/native/a_landed_tile_lets_go_of_the_tile_under_it_test.dart',
+        // a-test-file-of-two-engines-a-test-grows-past-the-8-gb-cut (11-25):
+        // a tile collected after its ledger was freed lets go of nothing,
+        // and only the collector brings its finalizer.
+        'test/native/an_engine_let_go_closes_once_its_ledger_is_through_test.dart',
         // a-lifted-row-painter-holds-a-reclaimed-hole (11-12): a lifted row's
         // painter lets go of the hole a memory warning took, and the picture
         // cannot say so — it draws the same pixels either way.

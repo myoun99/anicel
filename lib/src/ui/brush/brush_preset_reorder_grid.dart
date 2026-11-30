@@ -125,8 +125,22 @@ class BrushPresetReorderGrid extends StatefulWidget {
   final int itemCount;
 
   /// The cell's content. It keeps its own tap handling — a press that does
-  /// not move is a pick, exactly as it was in the list.
-  final Widget Function(BuildContext context, int index) itemBuilder;
+  /// not move is a pick, exactly as it was in the list — and lays the
+  /// grid's [carry] around what a drag lifts: its whole self, or its face
+  /// inside a plate that claims its press.
+  ///
+  /// ⚠️THE CELL PLACES THE CARRY, for the order is the point: a claim
+  /// outside the carry takes the pointer on its first move and the carry
+  /// never starts; inside, the carry wins that move and the claim still
+  /// fires from the raw lift (`ControlPressClaim`, as a palette's place
+  /// does — card a-hover-in-a-capsule-or-a-dock-takes-the-regions-image-
+  /// again-Q2, 유저 2026-11-25 「투명 판으로」).
+  final Widget Function(
+    BuildContext context,
+    int index,
+    Widget Function(Widget face) carry,
+  )
+  itemBuilder;
 
   /// A stable identity per index, so a cell ANIMATES to its new place
   /// instead of being rebuilt there.
@@ -320,6 +334,63 @@ class _BrushPresetReorderGridState extends State<BrushPresetReorderGrid> {
     super.dispose();
   }
 
+  /// [face] of the cell at [index], carried by a drag — F-126: a pen lifts
+  /// it on its first move, as a mouse does ([OwningDraggable]) — or [face]
+  /// itself where nothing reorders.
+  Widget _carrying(Widget face, int index) {
+    if (widget.onReorder == null) {
+      return face;
+    }
+    // The face's own room, for the feedback: laid in the overlay, it has
+    // none of its cell's.
+    return LayoutBuilder(
+      builder: (faceContext, room) => OwningDraggable<int>(
+        // 🚨★★★F-138 (유저 확정 2026-09-18, `F-138-Q1` 답 ①): 「브러시처럼
+        // **서있어야 하는곳**은 누른 상자 벗어나면 시작으로」. A preset cell is
+        // a thing you STAND on — pressing it picks the brush — so a pen's
+        // tremor must stay a press. The predicate reads the face's own box.
+        stillOnTheThing: (global) => pointerIsStillOn(faceContext, global),
+        data: index,
+        dragAnchorStrategy: childDragAnchorStrategy,
+        // Carried over whatever the pointer passes: it stands on no one
+        // colour (Q12, [FaceGround]).
+        feedback: FaceGround(
+          ground: null,
+          child: Material(
+            color: Colors.transparent,
+            child: ConstrainedBox(
+              constraints: room,
+              child: Opacity(opacity: 0.85, child: face),
+            ),
+          ),
+        ),
+        // ⛔The SPACE stays and only the CONTENT changes (「자리는 항상
+        // 예약하고 내용만 바꾼다」): the face keeps its room so nothing after
+        // it jumps, and shows the gap the drop is aiming at.
+        //
+        // ⚠️It is a bare box rather than a dimmed copy of the face, and that
+        // is not cosmetic: `Draggable` BUILDS the feedback as a second
+        // subtree, so a copy would put every key inside the face into the
+        // tree twice.
+        childWhenDragging: const SizedBox.expand(),
+        onDragStarted: () {
+          setState(() {
+            _carried = widget.itemKey(index);
+            _targetIndex = index;
+          });
+          widget.onDragStart?.call(index);
+        },
+        // Let go on nothing — called whether or not this cell is still
+        // built (a sprung group rebuilds the list).
+        onDraggableCanceled: (_, _) => _endDrag(accepted: false),
+        // Dropped on some OTHER target: nothing moves here. After our own
+        // drop this finds the drag already over.
+        onDragCompleted: () => _endDrag(accepted: false),
+        child: face,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
@@ -385,12 +456,6 @@ class _BrushPresetReorderGridState extends State<BrushPresetReorderGrid> {
           // `AnimatedPositioned`: that one is a `Positioned` underneath, which
           // has no render object, so `tester.getCenter` — and anything else
           // that measures a cell — would find nothing to measure.
-          final child = SizedBox(
-            key: widget.itemKey(index),
-            width: cellWidth,
-            height: widget.cellHeight,
-            child: carried ? null : widget.itemBuilder(context, index),
-          );
           return AnimatedPositioned(
             key: ValueKey<Key>(widget.itemKey(index)),
             duration: relaidOut ? Duration.zero : brushPresetReorderDuration,
@@ -399,66 +464,18 @@ class _BrushPresetReorderGridState extends State<BrushPresetReorderGrid> {
             top: top,
             width: cellWidth,
             height: widget.cellHeight,
-            child: widget.onReorder == null
-                ? child
-                // F-126: a pen lifts a cell on its first move, as a mouse
-                // does ([OwningDraggable]).
-                : Builder(
-                    // 🚨★★★F-138 (유저 확정 2026-09-18, `F-138-Q1` 답 ①):
-                    // 「브러시처럼 **서있어야 하는곳**은 누른 상자 벗어나면
-                    // 시작으로」. A preset cell is a thing you STAND on —
-                    // pressing it picks the brush — so a pen's tremor must
-                    // stay a press. ⛔The Builder is here for its CONTEXT:
-                    // the predicate needs the cell's own box, and a const
-                    // widget cannot reach one.
-                    builder: (cellContext) => OwningDraggable<int>(
-                      stillOnTheThing: (global) =>
-                          pointerIsStillOn(cellContext, global),
-                      data: index,
-                      dragAnchorStrategy: childDragAnchorStrategy,
-                      // Carried over whatever the pointer passes: it stands
-                      // on no one colour (Q12, [FaceGround]).
-                      feedback: FaceGround(
-                        ground: null,
-                        child: Material(
-                          color: Colors.transparent,
-                          child: SizedBox(
-                            width: cellWidth,
-                            height: widget.cellHeight,
-                            child: Opacity(opacity: 0.85, child: child),
-                          ),
-                        ),
-                      ),
-                      // ⛔The SPACE stays and only the CONTENT changes (「자리는
-                      // 항상 예약하고 내용만 바꾼다」): the slot keeps the cell's
-                      // exact size so nothing after it jumps, and shows the gap
-                      // the drop is aiming at.
-                      //
-                      // ⚠️It is a bare box rather than a dimmed copy of the
-                      // row, and that is not cosmetic: `Draggable` BUILDS the
-                      // feedback as a second subtree, so a copy would put every
-                      // key inside the row — the cell's own tap key included —
-                      // into the tree twice.
-                      childWhenDragging: SizedBox(
-                        width: cellWidth,
-                        height: widget.cellHeight,
-                      ),
-                      onDragStarted: () {
-                        setState(() {
-                          _carried = widget.itemKey(index);
-                          _targetIndex = index;
-                        });
-                        widget.onDragStart?.call(index);
-                      },
-                      // Let go on nothing — called whether or not this cell
-                      // is still built (a sprung group rebuilds the list).
-                      onDraggableCanceled: (_, _) => _endDrag(accepted: false),
-                      // Dropped on some OTHER target: nothing moves here.
-                      // After our own drop this finds the drag already over.
-                      onDragCompleted: () => _endDrag(accepted: false),
-                      child: child,
+            child: SizedBox(
+              key: widget.itemKey(index),
+              width: cellWidth,
+              height: widget.cellHeight,
+              child: carried
+                  ? null
+                  : widget.itemBuilder(
+                      context,
+                      index,
+                      (face) => _carrying(face, index),
                     ),
-                  ),
+            ),
           );
         }
 

@@ -138,7 +138,9 @@ void main() {
 
   // Columns red, blue, red, three to a pixel: the pixel's centre lands on
   // the blue, which nearest lays; pick votes by colour, and the two reds
-  // outweigh it; the tent mixes them.
+  // outweigh it; the tent mixes them. Bilinear (유저 2026-11-25 Q16) weighs
+  // the two words round the centre a side, and the centre is a blue's own:
+  // blue alone, where the tent, as wide as the pixel spans, takes the reds.
   test('each sampling samples by its own', () {
     const red = [255, 0, 0, 255];
     const blue = [0, 0, 255, 255];
@@ -159,6 +161,7 @@ void main() {
     expect(sampled(GpuSampling.nearest), blue);
     expect(sampled(GpuSampling.pick), red);
     expect(sampled(GpuSampling.blend), isNot(anyOf([equals(red), blue])));
+    expect(sampled(GpuSampling.bilinear), blue);
   });
 
   // Off a whole-pixel move — R1 copies one, in any mode, by any floor: a

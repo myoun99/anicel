@@ -78,6 +78,21 @@ Layer? storyboardLayerForCut(Cut cut) {
   return null;
 }
 
+/// Whether [cut] holds a conte: a base ([storyboardLayerForCut]) with a
+/// panel on it ([rowHoldsABlock]).
+///
+/// 🗣️H76 (유저 2026-11-24: 「콘티에서 콘티레이어 삭제하면 콘티행 +버튼말고
+/// 그냥 빈공간되는데 로직 그냥 콘티레이어가 없으면 +버튼이도록 구조적으로
+/// 심플하게 설정」; -Q1 11-25: it was 「콘티 블록(패널)을 전부 골라
+/// 지웠다」). A base whose panels are all deleted stays, as a picture row
+/// emptied does (F-98) — and is no conte to the eye, so the ONE answer the
+/// ＋ is drawn, pressed and filled by is this, never whether the row is
+/// there. ↩️The ＋ asked for the row, so an emptied one showed bare ground.
+bool cutHoldsConte(Cut cut) {
+  final base = storyboardLayerForCut(cut);
+  return base != null && rowHoldsABlock(base);
+}
+
 /// Every conte base on [cut] — one in every reachable state, more only
 /// where something already went wrong.
 List<Layer> storyboardLayersOfCut(Cut cut) => [

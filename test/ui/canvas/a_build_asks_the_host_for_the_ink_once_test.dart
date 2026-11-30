@@ -6,6 +6,8 @@ import 'package:anicel/src/models/pasteboard_bounds.dart';
 import 'package:anicel/src/ui/brush/canvas_selection_commands.dart';
 import 'package:anicel/src/ui/canvas/canvas_selection_layer.dart';
 
+import '../../helpers/ants_told_here.dart';
+
 /// 🗣️관제 2026-11-20 (card opening-a-transform-box-holds-the-ui-over-
 /// half-a-second, ⓑ): the host's ink bounds walk every cel the box frames
 /// — over S5_BA cut 352's 62 rows, a walk the box at rest and its pill
@@ -22,6 +24,7 @@ void main() {
     CanvasSelectionTool tool,
   ) async {
     final commands = CanvasSelectionCommands();
+    final antsTold = antsToldHere();
     var asked = 0;
     Widget layer() => MaterialApp(
       home: Scaffold(
@@ -48,6 +51,7 @@ void main() {
               onLiftRequested: (_) => null,
               onLiftConfirmed: (_, _, _) {},
               onLiftReverted: (_) {},
+              antsTold: antsTold,
             ),
           ),
         ),

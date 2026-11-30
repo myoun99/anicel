@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:ui' show Rect;
 
 import 'package:flutter/foundation.dart';
@@ -31,10 +32,23 @@ typedef LiveShape = ({CanvasSelectionRegion region, bool implicit});
 
 /// [region] as a [LiveShape] — none for no region: nothing is implicit
 /// about nothing, so clearing always clears both.
+///
+/// 🚨A shape that stands asks its runs ahead
+/// (`CanvasSelectionRegion.askRunsAhead`, card the-ui-isolate-still-waits-
+/// for-the-gpu-in-places-Q3 = A): its ants, a lift of it and a clip by it
+/// read them, with no wait for the GPU here from the frame after. Here,
+/// where each of its two holders makes it ([CanvasSelectionCommands
+/// .setRegion] and the layer that owns the box), so none stands unasked.
 LiveShape? liveShapeOf(
   CanvasSelectionRegion? region, {
   bool implicit = false,
-}) => region == null ? null : (region: region, implicit: implicit);
+}) {
+  if (region == null) {
+    return null;
+  }
+  unawaited(region.askRunsAhead());
+  return (region: region, implicit: implicit);
+}
 
 /// The transform box's warp points as the tool settings list them (F-586):
 /// each one's displacement from where it rests, in the order a list reads a

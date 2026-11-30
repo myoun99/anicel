@@ -648,7 +648,7 @@ _Hooks _hooksHeardBy(List<String> heard) {
       onClear: () => selection.value = null,
       move: TimelineRangeMoveCallbacks(
         holds: (_) => false,
-        onBegin: (layerId) {
+        onBegin: (layerId, _) {
           heard.add('move ${layerId.value}');
           return true;
         },

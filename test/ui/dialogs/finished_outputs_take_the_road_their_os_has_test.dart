@@ -36,7 +36,6 @@ void main() {
 
   tearDown(() {
     debugOperatingSystemOverride = null;
-    debugDriveNoticeShown = false;
     AppStorage.debugAllFilesAccessOverride = null;
     FolderPicker.debugFolderPicker = null;
     FolderPicker.debugFileExporter = null;
@@ -48,15 +47,24 @@ void main() {
   /// own still waits for the user.
   HandOver? handed;
 
+  /// The name the hand-over heard ONE file landed under — null when it
+  /// heard none.
+  String? landed;
+
   /// Hands [paths] over from a mounted context and answers what came of it.
   Future<HandOver?> handOver(WidgetTester tester, List<String> paths) async {
     handed = null;
+    landed = null;
     await tester.pumpWidget(
       MaterialApp(
         home: Builder(
           builder: (context) => TextButton(
             onPressed: () async {
-              handed = await handOverFilesForUser(context, paths: paths);
+              handed = await handOverFilesForUser(
+                context,
+                paths: paths,
+                onLoneFileLanded: (name) => landed = name,
+              );
             },
             child: const Text('hand over'),
           ),
@@ -169,9 +177,6 @@ void main() {
     tester,
   ) async {
     androidWindows(folderBackedOut: true);
-    // What a backed-out folder window says about Google Drive is said once
-    // a session, and is its own law's (`folder_pick_drive_notice_test`).
-    debugDriveNoticeShown = true;
 
     await handOver(tester, [file, folder]);
     await letGo(tester);
@@ -191,5 +196,61 @@ void main() {
     expect(windows.saved, isEmpty);
     expect(windows.askedFolder, hasLength(1));
     expect(File('${picked.path}/CUT001/0001.png').readAsStringSync(), 'b');
+    expect(landed, isNull, reason: 'a folder window names no lone file');
+  });
+
+  /// iOS's windows, counted: the export picker — which keeps a copy beside
+  /// a file of the same name under a name of its own, as iOS does — and
+  /// the folder window answering [picked].
+  ({List<List<String>> exported, List<String?> askedFolder}) iosWindows() {
+    debugOperatingSystemOverride = 'ios';
+    final exported = <List<String>>[];
+    final askedFolder = <String?>[];
+    FolderPicker.debugFilesExporter = (sourcePaths) async {
+      exported.add(sourcePaths);
+      final kept = '${picked.path}/frame_0001 2.png';
+      File(sourcePaths.single).renameSync(kept);
+      return FolderGrant.granted(path: kept, kind: GrantKind.file);
+    };
+    FolderPicker.debugFolderPicker = ({String? initialDirectory}) async {
+      askedFolder.add(initialDirectory);
+      return FolderGrant.granted(path: picked.path);
+    };
+    return (exported: exported, askedFolder: askedFolder);
+  }
+
+  testWidgets('🎯iOS: ONE file goes through the export picker, and the name '
+      'it landed under is heard — the window\'s, not the one it was made '
+      'under (H112)', (tester) async {
+    final windows = iosWindows();
+
+    expect(await handOver(tester, [file]), HandOver.placed);
+
+    expect(windows.exported, [
+      [file],
+    ]);
+    expect(windows.askedFolder, isEmpty);
+    expect(landed, 'frame_0001 2.png');
+  });
+
+  testWidgets('🎯iOS: SEVERAL outputs are asked ONE folder window and moved '
+      'into it — the export picker, which replaces no file of the same '
+      'name, never opens (H112-Q1, 유저 2026-11-30: 「복수는 폴더쪽」)', (
+    tester,
+  ) async {
+    File('${picked.path}/frame_0001.png').writeAsStringSync('old');
+    final windows = iosWindows();
+
+    expect(await handOver(tester, [file, folder]), HandOver.placed);
+
+    expect(windows.askedFolder, hasLength(1));
+    expect(windows.exported, isEmpty);
+    expect(
+      File('${picked.path}/frame_0001.png').readAsStringSync(),
+      'a',
+      reason: 'the file of the same name is replaced',
+    );
+    expect(File('${picked.path}/CUT001/0001.png').readAsStringSync(), 'b');
+    expect(landed, isNull);
   });
 }

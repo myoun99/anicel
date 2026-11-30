@@ -35,6 +35,7 @@ import 'package:anicel/src/services/canvas_selection_shape.dart';
 import 'package:anicel/src/services/playback/playback_scope.dart';
 import 'package:anicel/src/services/selection_lift.dart'
     show debugSelectionLiftsBuilt;
+import 'package:anicel/src/services/viewport_transform_matrix.dart';
 import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/brush/brush_preset_panel.dart';
 import 'package:anicel/src/ui/brush/brush_press.dart';
@@ -42,6 +43,9 @@ import 'package:anicel/src/ui/brush/brush_tool_state.dart' show CanvasTool;
 import 'package:anicel/src/ui/brush/canvas_selection_commands.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 import 'package:anicel/src/ui/canvas/canvas_selection_layer.dart';
+import 'package:anicel/src/ui/canvas/selection_ants_painter.dart';
+import 'package:anicel/src/ui/canvas/selection_float_overlay.dart'
+    show SelectionFloatPaint;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
@@ -56,6 +60,7 @@ import '../../helpers/poll_until.dart' show pollUntil;
 import '../../helpers/project_scratch_folder.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/surface_rgba_in_place.dart';
+import '../../helpers/transform_tool_on_canvas.dart' show antsOnScreen;
 import '../../helpers/until_the_brushes_land.dart';
 
 /// F-329 — A FRAME RANGE ACROSS ROWS IS LIFTED, EVERY ROW, WHILE THE BOX IS
@@ -374,6 +379,40 @@ void main() {
     await openTheBox(tester);
 
     expect(ledger.debugInkScans - scans, 1);
+  });
+
+  /// 🗣️opening-a-transform-box-holds-the-ui-over-half-a-second (관제
+  /// 2026-11-25): a box opened on nothing selected frames the ink under it,
+  /// so its outline takes every inked tile of each cel whole — and the
+  /// press cuts each by its tiles (`liftTakingWholeTiles`), asking the GPU
+  /// for the outline's mask once between them. ↩️Each cel's lift, hole and
+  /// float were the engine's doors, each waited for: 168 waits over 62 rows,
+  /// 478–690 ms (S5_BA cut 352, 메인 PC 테스트 VM).
+  testWidgets('🎯a box pressed at once on nothing selected cuts its cels by '
+      'their tiles: the press waits for the GPU once, not at each cel', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyT);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    final commands = tester
+        .widget<CanvasSelectionLayer>(find.byType(CanvasSelectionLayer).first)
+        .selectionCommands!;
+    final lifts = debugSelectionLiftsBuilt;
+    final waits = debugWaitsHere;
+
+    commands.beginTransform();
+
+    expect(
+      debugSelectionLiftsBuilt - lifts,
+      2,
+      reason: '⛔premise: the press cut both cels, none cut ahead',
+    );
+    expect(debugWaitsHere - waits, lessThanOrEqualTo(1));
+    await tester.pumpAndSettle();
+    expect(commands.transformActive, isTrue);
   });
 
   /// 🗣️opening-a-transform-box-holds-the-ui-over-half-a-second-Q1 (유저
@@ -800,6 +839,111 @@ void main() {
 
       expect(store.reclaimableViewCount, views);
     });
+  });
+
+  /// 🗣️유저 2026-11-26 13:33 (card the-ui-isolate-still-waits-for-the-gpu-
+  /// in-places-Q5 = 「픽셀을 따른다(같이 세움)」): a turn's ants go up with
+  /// the pixels it shows — over a range, once every row's float shows the
+  /// same step of the box; till then what was up stays up.
+  testWidgets('🚨a range turned shows its ants with every row\'s resample, '
+      'in the frame the last row\'s is shown', (tester) async {
+    await pump(tester);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyT);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    final commands = tester
+        .widget<CanvasSelectionLayer>(find.byType(CanvasSelectionLayer).first)
+        .selectionCommands!;
+    final both = CanvasSelectionRegion.shape(
+      CanvasSelectionShape.rect(left: 10, top: 10, right: 120, bottom: 100),
+    );
+    commands.setRegion(both);
+    await tester.pump();
+    await tester.pump();
+    commands.beginTransform();
+    await tester.pump();
+
+    List<SelectionFloatPaint> floats() {
+      final live = tester
+          .widget<FramePictureView>(find.byType(FramePictureView).first)
+          .live!;
+      return [
+        ?live.floatOverlay?.value,
+        for (final lifted in live.liftedRows.values) ?lifted.float?.value,
+      ];
+    }
+
+    SelectionAntsPainter ants() => antsOnScreen(tester);
+    Rect outlineOf(CanvasSelectionRegion region) => region.pixelContours.path
+        .transform(viewportTransformMatrix(ants().viewport).storage)
+        .getBounds();
+    List<Rect> painted() {
+      final paths = <Rect>[];
+      expect(
+        (Canvas canvas) => ants().paint(canvas, const Size(1700, 900)),
+        paints..everything((method, arguments) {
+          final paint = arguments.length > 1 ? arguments[1] : null;
+          if (method == #drawPath &&
+              paint is Paint &&
+              paint.style == PaintingStyle.stroke &&
+              paint.color == const Color(0xFFFFFFFF)) {
+            paths.add((arguments.first as Path).getBounds());
+          }
+          return true;
+        }),
+      );
+      return paths;
+    }
+
+    expect(
+      await settleAsync(tester, () => painted().isNotEmpty),
+      isTrue,
+      reason: '⛔premise: the range\'s selection told',
+    );
+    expect(floats(), hasLength(2), reason: '⛔premise: both rows float');
+    // What every row's resample shown was shown with, while they agree.
+    var agreed = both;
+    void expectWithThePixels() {
+      final shown = {for (final float in floats()) float.resampled?.selection};
+      if (shown.length == 1 && shown.single != null) {
+        agreed = shown.single!;
+      }
+      final outline = outlineOf(agreed);
+      expect(painted(), [
+        predicate<Rect>(
+          (bounds) =>
+              (bounds.left - outline.left).abs() < 0.01 &&
+              (bounds.top - outline.top).abs() < 0.01 &&
+              (bounds.right - outline.right).abs() < 0.01 &&
+              (bounds.bottom - outline.bottom).abs() < 0.01,
+          'near $outline',
+        ),
+      ]);
+    }
+
+    // ⚠️No count of the GPU's waits here: the frames this app draws make the
+    // brush tips' thumbnails too, each a wait (see the box at rest's run).
+    for (final turn in [30.0, 45.0]) {
+      commands.editTransformValues(
+        (now) => now.copyWith(rotationDegrees: turn),
+      );
+      await tester.pump();
+      expectWithThePixels();
+      expect(
+        await settleAsync(
+          tester,
+          () => identical(agreed, ants().committedRegion),
+          everyFrame: expectWithThePixels,
+        ),
+        isTrue,
+        reason: 'every row\'s resample of the turn shown',
+      );
+    }
+    await windowBehind(tester, () async => commands.applyTransform());
+    // The ants of a selection march for ever: let it go, and settle.
+    commands.setRegion(null);
+    await tester.pumpAndSettle();
   });
 
   /// 🗣️F-615-Q1 asked what a press starting a new outline does to a range

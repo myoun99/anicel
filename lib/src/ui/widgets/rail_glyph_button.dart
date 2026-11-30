@@ -581,7 +581,12 @@ class RenderRailPlateFace extends RenderProxyBox
   @override
   ShapeDecoration? get stateLayer => switch (_spec.shape) {
     null => null,
-    final shape => iconButtonLayerOf(shape, _overlay, ground: _spec.ground),
+    final shape => iconButtonLayerOf(
+      shape,
+      _overlay,
+      ground: _spec.ground,
+      fill: _spec.fill,
+    ),
   };
 
   @override
@@ -634,6 +639,7 @@ final class RailPlateSpec implements FaceSpec<RailPlateSpec> {
     required this.focus,
     required this.focusInk,
     required this.ground,
+    this.fill,
   });
 
   final String tooltip;
@@ -662,6 +668,9 @@ final class RailPlateSpec implements FaceSpec<RailPlateSpec> {
   /// fills its inside with.
   final Color? ground;
 
+  /// A filled plate's own inside ([RailPlateButton.fill]).
+  final Color? fill;
+
   bool get enabled => onPressed != null;
 
   /// The plate lays itself out — the face is its size.
@@ -677,6 +686,7 @@ final class RailPlateSpec implements FaceSpec<RailPlateSpec> {
           (focus == IconButtonFocus.shown) &&
       other.focusInk == focusInk &&
       other.ground == ground &&
+      other.fill == fill &&
       other.enabled == enabled &&
       other.textDirection == textDirection;
 
@@ -702,6 +712,7 @@ final class RailPlateSpec implements FaceSpec<RailPlateSpec> {
     focus,
     focusInk,
     ground,
+    fill,
   );
 }
 
@@ -727,6 +738,7 @@ class RailPlateButton extends SingleChildRenderObjectWidget
     this.semanticLabel,
     this.shape,
     this.focus,
+    this.fill,
   });
 
   /// What a finder calls this plate — a name, as a [RailGlyphButton.name]
@@ -753,6 +765,12 @@ class RailPlateButton extends SingleChildRenderObjectWidget
   /// toolbar's name cell, whose [KeyboardPress] stands above this. Null for
   /// a rail's plate, which takes no focus at all (board `F-450-Q2`).
   final IconButtonFocus? focus;
+
+  /// A FILLED plate's own inside at rest, its hover over it — the selected
+  /// panel tab, the panel's foot — laid with them on the sheet under the
+  /// plate (🗣️a-hover-in-a-capsule-or-a-dock-takes-the-regions-image-again-Q3,
+  /// `iconButtonLayerOf`). Null for a clear plate.
+  final Color? fill;
 
   @override
   RenderRailPlateFace createRenderObject(BuildContext context) =>
@@ -787,6 +805,7 @@ class RailPlateButton extends SingleChildRenderObjectWidget
     focus: focus,
     focusInk: Theme.of(context).focusColor,
     ground: FaceGround.of(context),
+    fill: fill,
   );
 }
 

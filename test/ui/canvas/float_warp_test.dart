@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gpu_engine/gpu_engine.dart' show GpuRefused;
 
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/brush_dab.dart';
@@ -10,6 +12,8 @@ import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/dirty_region.dart';
+import 'package:anicel/src/models/pasteboard_bounds.dart';
+import 'package:anicel/src/native/engine_stamp_pictures.dart';
 import 'package:anicel/src/services/brush_stroke_blend.dart'
     show bitmapSurfaceRegionPixels;
 import 'package:anicel/src/services/canvas_selection.dart';
@@ -17,8 +21,12 @@ import 'package:anicel/src/services/straight_rgba_image.dart'
     show straightRgbaOf;
 import 'package:anicel/src/services/stamp_carry.dart';
 import 'package:anicel/src/ui/brush/transform_tool_options.dart';
+import 'package:anicel/src/ui/canvas/canvas_selection_layer.dart'
+    show floatSurfaceOnceTold;
 import 'package:anicel/src/ui/canvas/float_warp.dart';
 import 'package:anicel/src/ui/canvas/transform_box.dart';
+
+import '../../helpers/settle_async.dart';
 
 /// Where the open box puts the float, read without a selection layer
 /// around it: [FloatWarp]'s geometry, and the [FloatResamplePreview] that
@@ -287,6 +295,7 @@ void main() {
       addTearDown(preview.discard);
       preview.schedule();
       await tester.pump();
+      await shownOnceTold(tester, preview);
       expect(
         preview.shown,
         isNotNull,
@@ -300,6 +309,26 @@ void main() {
       expect(preview.shown, isNull);
     });
 
+    testWidgets('a scale still being laid as the box only moves again is '
+        'never shown', (tester) async {
+      var now = over(box(scale: 2));
+      final host = _Host()..lays = _HeldLayings();
+      final preview = FloatResamplePreview(host, () => now);
+      addTearDown(preview.discard);
+      preview.schedule();
+      await tester.pump();
+      expect(host.lays!.asked, 1, reason: '⛔premise: the scale is laid');
+
+      now = over(box(tx: 40, ty: 30));
+      preview.schedule();
+      await tester.pump();
+      expect(preview.caughtUp, isTrue, reason: 'a move waits for nothing');
+      host.lays!.answer(0);
+      await tester.pump();
+
+      expect(preview.shown, isNull);
+    });
+
     testWidgets('🚨the resample shown holds itself as tiles where it lands '
         '— what the engine lays (flip lane ⓐ-2)', (tester) async {
       final now = over(box(scale: 2));
@@ -307,6 +336,7 @@ void main() {
       addTearDown(preview.discard);
       preview.schedule();
       await tester.pump();
+      await shownOnceTold(tester, preview);
 
       final FloatResampleShown(:dab, :landing, :tiles) = preview.shown!;
       final stamp = dab.stamp!;
@@ -335,12 +365,31 @@ void main() {
 
       expect(preview.shown, isNull);
     });
+
+    testWidgets('a resample being laid as the box ends is never shown', (
+      tester,
+    ) async {
+      final host = _Host()..lays = _HeldLayings();
+      final preview = FloatResamplePreview(host, () => over(box(scale: 2)));
+      addTearDown(preview.discard);
+      preview.schedule();
+      await tester.pump();
+      expect(host.lays!.asked, 1, reason: '⛔premise: it is being laid');
+
+      preview.discard();
+      host.lays!.answer(0);
+      await tester.pump();
+
+      expect(preview.shown, isNull);
+      expect(preview.caughtUp, isTrue);
+    });
   });
 
   // 🧭관제 2026-11-11 18:47 (a-float-premultiplies-in-the-c-each-step):
   // 「플로트를 엔진에 놓아 … Flutter 표시용 디코드 자체를 없애는 쪽」 — and
   // one resample a frame, the last the hand asked for, where one upload at
-  // a time had paced it.
+  // a time had paced it — and one on its way at a time, the GPU's pace
+  // (H108, 2026-11-30: `LaidWhole`).
   group('what an open box shows, a frame at a time', () {
     FloatWarp scaled(double by) => FloatWarp(
       box: box(scale: by),
@@ -364,14 +413,158 @@ void main() {
       expect(preview.caughtUp, isFalse);
       await tester.pump();
 
-      expect(preview.caughtUp, isTrue);
       expect(
         debugLastResampledFloat!.stamp!.height,
         20 * 3,
         reason: 'the box as it is when the frame ends — the wall cuts its '
             'width, not its height',
       );
+      await shownOnceTold(tester, preview);
       expect(preview.shown!.dab, same(debugLastResampledFloat));
+    });
+
+    // 🗣️H84 (유저 2026-11-25 「회전하면 사각ui조차도 프레임 떨어져서 느림 …
+    // 싹다통일」): the resample is laid for the screen as the float's own
+    // surface is, and nothing of it comes back here.
+    testWidgets('🚨a step of a scaled box reads nothing of its resample '
+        'back — its tiles are laid on the engine', (tester) async {
+      final preview = FloatResamplePreview(_Host(), () => scaled(2));
+      addTearDown(preview.discard);
+      final readBefore = EngineStampPictures.debugReadBack;
+      preview.schedule();
+      await tester.pump();
+      await shownOnceTold(tester, preview);
+      final shown = preview.shown!;
+
+      expect(EngineStampPictures.debugReadBack, readBefore);
+      expect(shown.tiles, isNotEmpty);
+      expect(
+        shown.tiles.values.every((tile) => !tile.hasItsBytesHere),
+        isTrue,
+        reason: 'the engine holds them',
+      );
+      // CONTROL: what does ask for the resample's bytes is counted.
+      shown.dab.stamp!.rgba;
+      expect(EngineStampPictures.debugReadBack, readBefore + 1);
+    });
+
+    // 🗣️H108 (유저 2026-11-30): 「변형중 소재 안왔을때 그냥 이동하면 하던거
+    // 취소하도록? … 확실히 백그라운드에서 작동하게?」 — the one law
+    // (`LaidWhole`). ↩️Each ask began a resample and its laying, and one the
+    // box had moved past was let go of once told: the GPU made them all.
+    testWidgets('🚨a resample asked for while one is being laid is not '
+        'begun: the newest asked is, once that one is told — and the one '
+        'before stays shown till then', (tester) async {
+      var now = scaled(2);
+      final host = _Host()..lays = _HeldLayings();
+      final preview = FloatResamplePreview(host, () => now);
+      addTearDown(preview.discard);
+      final layings = host.lays!;
+
+      preview.schedule();
+      await tester.pump();
+      final first = layings.answer(0);
+      await tester.pump();
+      final firstShown = preview.shown!;
+      expect(firstShown.tiles, same(first.tiles));
+
+      now = scaled(3);
+      preview.schedule();
+      await tester.pump();
+      expect(layings.asked, 2, reason: 'begun: none was on its way');
+      for (final by in [4.0, 5.0]) {
+        now = scaled(by);
+        preview.schedule();
+        await tester.pump();
+      }
+      expect(layings.asked, 2, reason: 'one is on its way');
+      expect(preview.caughtUp, isFalse);
+      expect(preview.shown, same(firstShown), reason: 'till one is told');
+
+      final between = layings.answer(1);
+      await tester.pump();
+      expect(
+        preview.shown!.tiles,
+        same(between.tiles),
+        reason: 'whole, and nearer the box than what stood',
+      );
+      await tester.pump();
+      expect(layings.asked, 3, reason: 'the newest begun, and none between');
+      expect(
+        debugLastResampledFloat!.stamp!.height,
+        20 * 5,
+        reason: 'the box as it is now',
+      );
+
+      final newest = layings.answer(2);
+      await tester.pump();
+      expect(preview.shown!.tiles, same(newest.tiles));
+      expect(preview.caughtUp, isTrue);
+    });
+
+    testWidgets('a laying the engine refuses leaves the one before shown, '
+        'and the preview caught up', (tester) async {
+      var now = scaled(2);
+      final host = _Host()..lays = _HeldLayings();
+      final preview = FloatResamplePreview(host, () => now);
+      addTearDown(preview.discard);
+      final layings = host.lays!;
+      preview.schedule();
+      await tester.pump();
+      final first = layings.answer(0);
+      await tester.pump();
+
+      now = scaled(3);
+      preview.schedule();
+      await tester.pump();
+      layings.refuse(1);
+      await tester.pump();
+
+      expect(preview.shown!.tiles, same(first.tiles));
+      expect(preview.caughtUp, isTrue, reason: 'nothing is on its way');
+
+      preview.schedule();
+      await tester.pump();
+      expect(
+        layings.asked,
+        2,
+        reason: 'not begun again till the box asks for something else',
+      );
+      now = scaled(4);
+      preview.schedule();
+      await tester.pump();
+      expect(layings.asked, 3);
+    });
+
+    testWidgets('a resample whose tiles were not put after all is asked '
+        'again', (tester) async {
+      // One float, as a session holds it: the box's values ask for the
+      // resample already made of it.
+      final lifted = float();
+      final host = _Host()..lays = _HeldLayings();
+      final preview = FloatResamplePreview(
+        host,
+        () => FloatWarp(
+          box: box(scale: 2),
+          float: lifted,
+          options: TransformToolOptions.defaults,
+          pasteboard: wall,
+        ),
+      );
+      addTearDown(preview.discard);
+      final layings = host.lays!;
+
+      preview.schedule();
+      await tester.pump();
+      layings.answer(0);
+      await tester.pump();
+      expect(preview.shown, isNotNull);
+
+      layings.unput(0);
+      expect(preview.shown, isNull);
+      expect(preview.caughtUp, isFalse);
+      await tester.pump();
+      expect(layings.asked, 2, reason: 'resampled and laid again');
     });
 
     testWidgets('🚨the resample shown is pictured for no one till a canvas '
@@ -380,6 +573,7 @@ void main() {
       addTearDown(preview.discard);
       preview.schedule();
       await tester.pump();
+      await shownOnceTold(tester, preview);
       final shown = preview.shown!;
 
       expect(shown.debugPictured, isFalse);
@@ -414,6 +608,7 @@ void main() {
       Future<ui.Image> pictured() async {
         preview.schedule();
         await tester.pump();
+        await shownOnceTold(tester, preview);
         return preview.shown!.picture;
       }
 
@@ -438,12 +633,76 @@ void main() {
   });
 }
 
+/// Lends both clocks till [preview] shows what its box asks for now: the
+/// engine tells the laying on the real one.
+Future<void> shownOnceTold(
+  WidgetTester tester,
+  FloatResamplePreview preview,
+) async {
+  expect(
+    await settleAsync(tester, () => preview.caughtUp),
+    isTrue,
+    reason: 'the engine tells what it laid',
+  );
+}
+
 class _Host implements FloatWarpHost {
   SelectionVisibleRect? visible;
+
+  /// Layings the test answers itself; null: the layer's own, on the engine.
+  _HeldLayings? lays;
 
   @override
   SelectionVisibleRect? previewVisibleRect() => visible;
 
   @override
   void previewChanged() {}
+
+  @override
+  Future<BitmapSurface> laidOnceTold(
+    BrushDab resampled, {
+    required void Function() unput,
+  }) =>
+      lays?.ask(unput) ??
+      floatSurfaceOnceTold(
+        resampled,
+        const PasteboardWall(
+          CanvasSize(width: 1000, height: 1000),
+          PasteboardReach.none,
+        ),
+        unput: unput,
+      );
+
+  @override
+  SelectionAskedAhead? selectionAskedAhead() => null;
+}
+
+/// Layings asked of a host, answered — or said not put — when and in the
+/// order the test says.
+class _HeldLayings {
+  final _asked = <({Completer<BitmapSurface> told, void Function() unput})>[];
+
+  int get asked => _asked.length;
+
+  Future<BitmapSurface> ask(void Function() unput) {
+    final told = Completer<BitmapSurface>();
+    _asked.add((told: told, unput: unput));
+    return told.future;
+  }
+
+  /// The [at]th laying told: a surface of its own.
+  BitmapSurface answer(int at) {
+    final laid = BitmapSurface(
+      canvasSize: const CanvasSize(width: 1000, height: 1000),
+    );
+    _asked[at].told.complete(laid);
+    return laid;
+  }
+
+  /// The [at]th laying refused, as an engine refuses one.
+  void refuse(int at) =>
+      _asked[at].told.completeError(GpuRefused('refused for the test'));
+
+  /// The [at]th laying's tiles said not put after all.
+  void unput(int at) => _asked[at].unput();
 }

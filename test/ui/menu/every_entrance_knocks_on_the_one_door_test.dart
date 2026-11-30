@@ -119,9 +119,10 @@ void main() {
     );
   });
 
-  testWidgets('「폴더 열기」 hands the folder over — a cut folder, into the '
-      'window', (tester) async {
+  testWidgets('「폴더 열기」 hands the folder over — its files, into the '
+      'window (H93)', (tester) async {
     final cut = Directory('${folder.path}/upn_02_063_lo')..createSync();
+    await tester.runAsync(() => writeSolidPng(cut, 'B1.png'));
     await pumpApp(tester);
     FolderPicker.debugFolderPicker = ({initialDirectory}) async =>
         FolderGrant.granted(path: spelled(cut.path));
@@ -129,8 +130,15 @@ void main() {
     await tapKey(tester, 'top-strip-project-button');
     await tapToTheWindow(tester, 'menu-file-open-folder');
 
-    expect(handed(tester), [spelled(cut.path)]);
-    expect(window(tester).picked.single.kind, GrantKind.folder);
+    expect(
+      handed(tester),
+      [spelled('${cut.path}/B1.png'), spelled(cut.path)],
+      reason: 'its file — and its grant, for the token',
+    );
+    expect([for (final grant in window(tester).picked) grant.kind], [
+      GrantKind.file,
+      GrantKind.folder,
+    ]);
   });
 
   testWidgets('🎯the media panel\'s ＋ picks FIRST, and the window it opens '
@@ -276,9 +284,11 @@ void main() {
       expect(handed(tester), [a1], reason: 'a new window, on the new pick');
     });
 
-    testWidgets('「폴더 추가」 is 「폴더 열기」\'s pick, into the window that '
-        'stands', (tester) async {
+    // ↩️Until H93 the folder took the window over as its source.
+    testWidgets('「폴더 추가」 is 「폴더 열기」\'s pick, and its files join the '
+        'window that stands (H93)', (tester) async {
       final cut = Directory('${folder.path}/upn_02_063_lo')..createSync();
+      await tester.runAsync(() => writeSolidPng(cut, 'B1.png'));
       await openOn(tester, await picture(tester, 'A1.png'));
       FolderPicker.debugFolderPicker = ({initialDirectory}) async =>
           FolderGrant.granted(path: spelled(cut.path));
@@ -287,15 +297,13 @@ void main() {
       await settleLoadedPages(tester);
 
       expect(find.byType(ImportDialog), findsOneWidget);
-      expect(
-        tester
-            .widget<Text>(
-              find.byKey(const ValueKey<String>('import-source-line')),
-            )
-            .data,
-        spelled(cut.path),
-        reason: 'a folder is the import, as one opened with files is',
-      );
+      for (final name in ['A1.png', 'B1.png']) {
+        expect(
+          find.byKey(ValueKey<String>('import-row-$name')),
+          findsOneWidget,
+          reason: '$name is listed in the one window',
+        );
+      }
     });
   });
 }

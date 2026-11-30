@@ -33,6 +33,7 @@ import 'package:anicel/src/ui/timeline/timeline_instruction_row_visual.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_edit_chrome.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_run_labels_painter.dart';
 
+import '../../helpers/grid_shapes_drawn.dart';
 import '../../helpers/timeline_host.dart';
 import 'timeline_frame_geometry_probe.dart';
 import 'timeline_row_chrome_probe.dart';
@@ -190,20 +191,17 @@ void main() {
           ),
         );
 
-    /// Each grip's ink as a paint lays it, by the block it stands on.
+    /// Each grip's ink as a paint lays it, by the block it stands on — its
+    /// op's, as the grid's raster draws it.
     Map<int, Set<int>> inksByBlock(TimelineRowEditChromePainter painter) {
-      final canvas = TestRecordingCanvas();
-      painter.paint(canvas, const Size(8 * 24, 28));
-      final paths = [
-        for (final call in canvas.invocations)
-          if (call.invocation.memberName == #drawPath)
-            call.invocation.positionalArguments[1] as Paint,
-      ];
+      final drawn = listenToGridShapes();
+      painter.paint(TestRecordingCanvas(), const Size(8 * 24, 28));
+      final laid = drawn.grips;
       final grips = painter.targets.whereType<TimelineRowGripTarget>();
-      expect(paths, hasLength(grips.length), reason: 'premise: one a grip');
+      expect(laid, hasLength(grips.length), reason: 'premise: one a grip');
       final inks = <int, Set<int>>{};
       for (final (index, grip) in grips.indexed) {
-        (inks[grip.blockStartIndex] ??= {}).add(paths[index].color.toARGB32());
+        (inks[grip.blockStartIndex] ??= {}).add(laid[index].color.toARGB32());
       }
       return inks;
     }
@@ -449,15 +447,11 @@ void main() {
           paper: layerMarkColor(layer.mark),
           ground: null,
         ));
-        final canvas = TestRecordingCanvas();
-        painter.paint(canvas, const Size(16, 15));
-        final drawn = canvas.invocations.firstWhere(
-          (call) => call.invocation.memberName == #drawPath,
-        );
-        final paint = drawn.invocation.positionalArguments[1] as Paint;
-        // As ARGB: a Paint keeps its colour in 32 bits.
+        final drawn = listenToGridShapes();
+        painter.paint(TestRecordingCanvas(), const Size(16, 15));
+        // As ARGB: an op keeps its colour in 32 bits.
         expect(
-          paint.color.toARGB32(),
+          drawn.grips.single.color.toARGB32(),
           timelineBlockGripColor(BlockEdgeGripInk.rest, painter.on).toARGB32(),
           reason: 'it paints the block it stands on',
         );

@@ -148,12 +148,26 @@ void main() {
     double top = 20,
     double long = 60,
     Axis axis = Axis.horizontal,
+    bool slivers = false,
   }) {
     final slotted = TimelineGridScreenSlot(
       key: slot,
       clip: clip,
       child: CustomPaint(painter: row),
     );
+    // A scroll of slivers — the timeline's — takes a step into where its
+    // content stands as it lays it out; a single child's, at once.
+    Widget scrolling(Widget content) => slivers
+        ? CustomScrollView(
+            controller: scroll,
+            scrollDirection: axis,
+            slivers: [SliverToBoxAdapter(child: content)],
+          )
+        : SingleChildScrollView(
+            controller: scroll,
+            scrollDirection: axis,
+            child: content,
+          );
     return Directionality(
       textDirection: TextDirection.ltr,
       child: Align(
@@ -164,10 +178,8 @@ void main() {
             axis,
             along: viewport,
             across: 100,
-            child: SingleChildScrollView(
-              controller: scroll,
-              scrollDirection: axis,
-              child: sizedAlong(
+            child: scrolling(
+              sizedAlong(
                 axis,
                 along: content,
                 across: 100,
@@ -480,6 +492,202 @@ void main() {
       reason: 'the frame up shows it now, and the row was asked again',
     );
   });
+
+  for (final slivers in [false, true]) {
+  testWidgets('🚨a row a scroll brings past where the frame up was laid draws '
+      'itself in that frame, though it laid long before — and stops once a '
+      'frame up holds it (card a-fast-vertical-timeline-scroll-paints-row-'
+      'pictures-a-notch-behind-their-labels ⓐ) — in a scroll of '
+      '${slivers ? 'slivers' : 'one child'}', (tester) async {
+    // 검증 11-26 22:52: a step of the wheel, and the row it brought in at
+    // the edge stood without its blocks for a frame, cut where the frame up
+    // ended. It had laid while out of the view — on no screen's pixels, the
+    // screen holding only what the view shows and its room — and, scrolled
+    // in, painted nothing, so it went on answering that the frame up showed
+    // it.
+    aSmallView(tester);
+    var holding = false;
+    final gates = <Completer<GpuWaited?>>[];
+    debugOpenEngineScreen = (_, width, height) async {
+      surface = shownSurfaceOf(width, height);
+      surfaces.add(surface);
+      return ScreenTexture.debugOnSurface(
+        surface,
+        done: () {
+          if (!holding) {
+            return Future.value();
+          }
+          gates.add(Completer<GpuWaited?>());
+          return gates.last.future;
+        },
+      );
+    };
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    // 250 down a viewport 100 tall: past the screen's room below it.
+    final row = _Row(() => tile);
+    await tester.pumpWidget(
+      aGrid(
+        row,
+        scroll: scroll,
+        axis: Axis.vertical,
+        top: 250,
+        slivers: slivers,
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(
+      row.answers.last,
+      isTrue,
+      reason: '⛔premise: laid out of the view, the row takes itself as up',
+    );
+    final paints = row.paints;
+    holding = true;
+
+    scroll.jumpTo(200);
+    await tester.pump();
+    expect(gates, hasLength(1), reason: '⛔premise: laid again, on the GPU');
+    expect(row.paints, paints + 1, reason: 'asked again in that frame');
+    expect(row.answers.last, isFalse, reason: 'the frame up has it not');
+
+    gates.last.complete();
+    await tester.pump();
+    await tester.pump();
+    expect(row.answers.last, isTrue, reason: 'the frame up holds it now');
+  });
+
+  testWidgets('🚨the frame up is not shown under a row that draws itself — '
+      'one it holds in part (card a-fast-vertical-timeline-scroll-paints-'
+      'row-pictures-a-notch-behind-their-labels, t15) — in a scroll of '
+      '${slivers ? 'slivers' : 'one child'}', (tester) async {
+    // 검증 t15 at 0.9, measured: a row the frame up held in part drew
+    // itself whole over the frame up's picture of it, and the pixels its
+    // shapes cover in part were laid twice — up to 12/255 at its slanted
+    // edges, its corners and its foot.
+    aSmallView(tester);
+    var holding = false;
+    final gates = <Completer<GpuWaited?>>[];
+    debugOpenEngineScreen = (_, width, height) async {
+      surface = shownSurfaceOf(width, height);
+      surfaces.add(surface);
+      return ScreenTexture.debugOnSurface(
+        surface,
+        done: () {
+          if (!holding) {
+            return Future.value();
+          }
+          gates.add(Completer<GpuWaited?>());
+          return gates.last.future;
+        },
+      );
+    };
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    // 170 down: across the bottom edge of the frame up, laid to 178.
+    final row = _Row(() => tile);
+    await tester.pumpWidget(
+      aGrid(
+        row,
+        scroll: scroll,
+        axis: Axis.vertical,
+        top: 170,
+        slivers: slivers,
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    final whole = tester.layers.whereType<TextureLayer>().single;
+    expect(whole.rect.bottom, 178, reason: '⛔premise: holds it in part');
+    expect(TimelineGridScreenHost.debugShownOnly(whole), isNull);
+    holding = true;
+
+    scroll.jumpTo(90);
+    await tester.pump();
+    expect(row.answers.last, isFalse, reason: '⛔premise: it draws itself');
+    final up = tester.layers.whereType<TextureLayer>().single;
+    expect(up.rect.bottom, 178, reason: '⛔premise: the frame up as it was');
+    final only = TimelineGridScreenHost.debugShownOnly(up);
+    expect(only, isNotNull, reason: 'cut out where the row draws');
+    expect(only!.contains(const Offset(40, 174)), isFalse, reason: 'its row');
+    expect(only.contains(const Offset(40, 120)), isTrue, reason: 'the rest');
+
+    gates.last.complete();
+    await tester.pump();
+    await tester.pump();
+    expect(row.answers.last, isTrue, reason: '⛔premise: up now');
+    expect(
+      TimelineGridScreenHost.debugShownOnly(
+        tester.layers.whereType<TextureLayer>().single,
+      ),
+      isNull,
+      reason: 'no row draws itself: the frame up whole',
+    );
+  });
+
+  testWidgets('🚨a row a scroll back brings in, held by the frame up as the '
+      'scroll came, draws itself in that frame once a frame laid further on '
+      'goes up before it (card a-fast-vertical-timeline-scroll-paints-row-'
+      'pictures-a-notch-behind-their-labels ⓐ again) — in a scroll of '
+      '${slivers ? 'slivers' : 'one child'}', (tester) async {
+    // 검증 11-27 00:04, at 1.5: the first step back up after steps down, and
+    // the row it brought in at the top stood cut for a frame where the frame
+    // up began. The frame up as the step came — laid higher, before the
+    // steps down — held it; the one laid at the last step down went up
+    // between the step and its frame, and holds it not.
+    aSmallView(tester);
+    var holding = false;
+    final gates = <Completer<GpuWaited?>>[];
+    debugOpenEngineScreen = (_, width, height) async {
+      surface = shownSurfaceOf(width, height);
+      surfaces.add(surface);
+      return ScreenTexture.debugOnSurface(
+        surface,
+        done: () {
+          if (!holding) {
+            return Future.value();
+          }
+          gates.add(Completer<GpuWaited?>());
+          return gates.last.future;
+        },
+      );
+    };
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    // 30 down a viewport 100 tall: in the view, and on the frame up.
+    final row = _Row(() => tile);
+    await tester.pumpWidget(
+      aGrid(
+        row,
+        scroll: scroll,
+        axis: Axis.vertical,
+        top: 30,
+        slivers: slivers,
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(row.answers.last, isTrue, reason: '⛔premise: on the frame up');
+    holding = true;
+
+    // A step down past what the frame up has room for: laid again lower,
+    // the GPU still at it.
+    scroll.jumpTo(150);
+    await tester.pump();
+    expect(gates, hasLength(1), reason: '⛔premise: laid again, on the GPU');
+    final paints = row.paints;
+
+    // Back up, the frame up as the step comes laid higher: the row is on it.
+    // The GPU finishes the one laid lower before the step's frame.
+    scroll.jumpTo(0);
+    gates.first.complete();
+    await tester.pump();
+    final up = tester.layers.whereType<TextureLayer>().single.rect;
+    expect(up.top, greaterThan(40), reason: '⛔premise: up, laid lower');
+    expect(row.paints, paints + 1, reason: 'asked again in that frame');
+    expect(row.answers.last, isFalse, reason: 'the frame up has it not');
+  });
+  }
 
   for (final axis in Axis.values) {
     testWidgets('🚨a scroll ${axis.name} and back, a step a frame, has what '
@@ -1295,6 +1503,13 @@ void main() {
     expect(second.paints, 1, reason: '⛔premise: it came, and painted');
     expect(second.laidLast, isFalse, reason: 'laid where nothing shows it');
     expect(first.paints, painted);
+    // Drawing itself whole, the frame up is not shown under it where the
+    // frame up reaches it (검증 t15: laid twice there).
+    final up = tester.layers.whereType<TextureLayer>().single;
+    expect(up.rect.right, greaterThan(240), reason: '⛔premise: reaches it');
+    final only = TimelineGridScreenHost.debugShownOnly(up);
+    expect(only?.contains(const Offset(240, 25)), isFalse, reason: 'the row');
+    expect(only?.contains(const Offset(150, 25)), isTrue, reason: 'the rest');
     expect(
       held.fingerprint(),
       fingerprintBytes(screenOf([(20, 80, red), (80, 140, green)])),

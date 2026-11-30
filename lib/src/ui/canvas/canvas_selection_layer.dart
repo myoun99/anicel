@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart'
@@ -8,6 +9,7 @@ import 'package:flutter/scheduler.dart'
 import '../../core/identity_memo.dart';
 import '../../core/point_bounds.dart';
 import '../../models/bitmap_surface.dart';
+import '../../models/bitmap_tile.dart' show BitmapTile;
 import '../../models/brush_dab.dart';
 import '../../models/brush_dab_sequence.dart';
 import '../../models/brush_stamp_image.dart';
@@ -15,6 +17,7 @@ import '../../models/canvas_point.dart';
 import '../../models/canvas_shape_kind.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/drawing_guide.dart';
+import '../../models/tile_coord.dart';
 import '../../models/transform_values.dart';
 import '../../models/viewport_point.dart';
 import 'dart:math' as math;
@@ -42,8 +45,10 @@ import '../text/app_strings.dart' show AppText;
 import '../timeline/memo_token.dart';
 import '../widgets/app_icon_button.dart';
 import '../widgets/flip_glyph.dart';
+import '../widgets/handle_mark.dart';
 import 'box_chrome.dart' show SelectionTransformChrome;
 import 'box_on_screen.dart';
+import 'box_press.dart' show boxHandleAt;
 import 'canvas_drag_in_flight.dart';
 import 'canvas_touch_contacts.dart';
 import 'float_warp.dart';
@@ -121,14 +126,27 @@ Future<BitmapSurface> floatSurfaceOnceTold(
   return laid.surface;
 }
 
+/// [floatSurfaceOf] of a lift that took [tiles] whole, where they lie on
+/// the canvas: those very tiles on a surface of their own on [pasteboard]
+/// — what their stamp lands as there, with no pixel laid
+/// (`liftTakingWholeTiles`).
+BitmapSurface floatSurfaceOfTiles(
+  Map<TileCoord, BitmapTile> tiles,
+  PasteboardWall pasteboard,
+) {
+  debugFloatSurfacesMade += 1;
+  return _floatGround(pasteboard).copyWith(tiles: tiles);
+}
+
 /// What a float is laid on: a surface of its own on [pasteboard], bare.
 BitmapSurface _floatGround(PasteboardWall pasteboard) => BitmapSurface(
   canvasSize: pasteboard.canvas,
   pasteboardReach: pasteboard.reach,
 );
 
-/// How many floats' surfaces [floatSurfaceOf] laid — a test's count of
-/// what a press lays that a box at rest laid already.
+/// How many floats' surfaces [floatSurfaceOf] — or [floatSurfaceOfTiles] —
+/// laid: a test's count of what a press lays that a box at rest laid
+/// already.
 @visibleForTesting
 int debugFloatSurfacesMade = 0;
 
@@ -179,7 +197,13 @@ class CanvasSelectionLayer extends StatefulWidget {
     this.onTransformOptionsChanged,
     this.maskOptions,
     this.oneFingerAction,
+    required this.antsTold,
   });
+
+  /// Whose ants are up — the host's, so the ants it draws while this layer
+  /// is not mounted hand over to this layer's and back with no asking
+  /// again.
+  final AntsOnceTold antsTold;
 
   /// The host's own one-finger answer — a finger drives this layer only
   /// where that answer is draw ([AppInput.toolAcceptsPointer]). Null = the
@@ -720,8 +744,17 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
 
   /// The implicit whole-picture shape of the cel you stand on
   /// ([CanvasSelectionShape.wholePicture], from the host's ink bounds).
-  /// Lifting it lifts the whole picture (the tool guard upstream already
-  /// refuses the MOVE tool when the cel has no picture at all).
+  /// Lifting it lifts the whole picture — and on a cel with no picture at
+  /// all it is the canvas, a box at rest whose handles a press takes
+  /// nothing by ([_canEditTransform], the quiet refusal of 피드백 ⑦).
+  ///
+  /// 🗣️the-first-stretch-of-a-box-waits-for-the-lift-to-answer-Q1 (유저
+  /// 2026-11-26, 「지금 그대로」): that box stays — its handles shown, and
+  /// grown under the hand, a drag moving nothing. ⛔Not its handles drawn
+  /// flat, nor the box drawn not at all: the answer's two others.
+  /// ↩️「The tool guard upstream refuses the MOVE tool when the cel has no
+  /// picture」 — so said until #971 (fb6931336, 08-13) moved that refusal
+  /// off the tool switch onto the edit, and this box came within reach.
   ///
   /// [ink] is the host's ink bounds as a build asked them once — else they
   /// are asked here.
@@ -2018,6 +2051,26 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     setState(() {});
   }
 
+  @override
+  Future<BitmapSurface> laidOnceTold(
+    BrushDab resampled, {
+    required void Function() unput,
+  }) => floatSurfaceOnceTold(resampled, widget.pasteboard, unput: unput);
+
+  /// The selection as the box shows it now ([_displayShape]) — the one
+  /// region the ants are handed for the box as it stands — its runs asked
+  /// as the ants ask them ([AntsOnceTold.askedAhead]).
+  @override
+  SelectionAskedAhead? selectionAskedAhead() {
+    final region = _region;
+    final shown = _hasSelection
+        ? _displayShape(_transform, region, floatWarp.warpCorners)
+        : null;
+    return shown == null
+        ? null
+        : (region: shown, told: widget.antsTold.askedAhead(shown));
+  }
+
   /// Closes the transform box.
   ///
   /// ⛔**ONLY ONCE NOTHING RIDES IT** ([_OpenBox]). A session under the box
@@ -2288,14 +2341,99 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// mesh maps the LIFTED pixels, so what is selected afterwards is the
   /// warped outline」, nobody's order), and a quad too degenerate to warp
   /// through made it the quad, where neither moved a pixel so.
-  CanvasSelectionRegion _regionThroughOpenBox(CanvasSelectionRegion region) =>
-      floatWarp.carry?.regionThrough(region) ??
-      // Nothing to resample: at most a move, which the pixels make whole —
-      // the box's anchor, which no carry holds (TransformValues.isIdentity).
-      switch (_box) {
-        null => region,
-        final box => region.mapped(box.affine.apply),
-      };
+  ///
+  /// 🚨A box that only MOVES lands its pixels at their centre rounded to a
+  /// whole top-left ([BrushStampImage.landingRect]), so the selection goes
+  /// by that same whole offset ([_theFloatsLandBy]). ↩️It went by the
+  /// box's numbers: a typed X of 3.4 landed the pixels 3 over and the
+  /// selection, its pixels taken by their centres, 4 — one pixel off what
+  /// it held, its ants stepping off the pixels as the landing's runs were
+  /// told (W3 move lane, 2026-11-26).
+  CanvasSelectionRegion _regionThroughOpenBox(CanvasSelectionRegion region) {
+    if (_theFloatsLandBy() case final by?) {
+      return region.translated(dx: by.x, dy: by.y);
+    }
+    return floatWarp.carry?.regionThrough(region) ??
+        // Nothing to resample: at most a move, which the pixels make whole —
+        // the box's anchor, which no carry holds (TransformValues.isIdentity).
+        switch (_box) {
+          null => region,
+          final box => region.mapped(box.affine.apply),
+        };
+  }
+
+  /// Whether the open box only MOVES what it holds: no carry to resample
+  /// through, or an affine one that is a translation alone.
+  bool get _boxOnlyMoves => switch (floatWarp.carry) {
+    null => true,
+    AffineCarry(:final affine) => affine.isPureTranslation,
+    _ => false,
+  };
+
+  /// Where the open box takes [stamp]'s centre when it only MOVES it — by
+  /// the decision its landing goes by ([StampCarry.movedWholesale]: an
+  /// affine's translation, or every point of a quad or a grid moved by one
+  /// delta), or the box's own move where nothing resamples — or null where
+  /// it does more. Where the float's own pixels are drawn and where the
+  /// selection lands both read it.
+  ///
+  /// ↩️Till 2026-11-26 the landing read the affine's move alone: a quad or a
+  /// grid moved whole by a fraction drew and landed its pixels at the
+  /// rounded offset and its selection by the fraction, one pixel off them
+  /// (measured on the -Q5 follow-up: X 3.4 → pixels 3, selection 4).
+  CanvasPoint? _whereTheBoxMoves(BrushDab stamp) {
+    final carry = floatWarp.carry;
+    if (carry != null) {
+      return carry.movedWholesale(stamp)?.center;
+    }
+    final affine = _transform;
+    return affine == null
+        ? null
+        : CanvasPoint(
+            x: stamp.center.x + affine.appliedTx,
+            y: stamp.center.y + affine.appliedTy,
+          );
+  }
+
+  /// The whole canvas pixels a box that only MOVES lands every float by,
+  /// from where its stamp stands ([_landingMove]) — null where the box
+  /// does more, there is no float, or two land by different ones.
+  CanvasPoint? _theFloatsLandBy() {
+    final floats = _session?.floats;
+    if (floats == null) {
+      return null;
+    }
+    CanvasPoint? by;
+    for (final float in floats) {
+      final picture = float.stamp.stamp;
+      final to = _whereTheBoxMoves(float.stamp);
+      if (picture == null || to == null) {
+        return null;
+      }
+      final at = _landingMove(picture, from: float.stamp.center, to: to);
+      if (by != null && at != by) {
+        return null;
+      }
+      by = at;
+    }
+    return by;
+  }
+
+  /// How far [picture] lands at [to] from where it lands at [from]: the
+  /// blend's own rounding of each centre to a whole top-left
+  /// ([BrushStampImage.landingRect]).
+  static CanvasPoint _landingMove(
+    BrushStampImage picture, {
+    required CanvasPoint from,
+    required CanvasPoint to,
+  }) {
+    final lands = picture.landingRect(to);
+    final stood = picture.landingRect(from);
+    return CanvasPoint(
+      x: (lands.left - stood.left).toDouble(),
+      y: (lands.top - stood.top).toDouble(),
+    );
+  }
 
   /// Escape: discards the open transform. A session under it reverts
   /// whole — the picture returns byte-exactly.
@@ -2473,6 +2611,15 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// — the host commits the ERASE (origin vanishes) and hands back the
   /// stamp, which floats until the session confirms. False = nothing
   /// under the shape to move.
+  ///
+  /// 🗣️유저 2026-11-26 (a-box-drag-on-an-empty-selection-does-nothing-Q1:
+  /// 「지금대로 — 안 움직인다」): a selection with no ink under it does not
+  /// move — its box does not drag, its outline stays, its ✓ stays dim —
+  /// through every entrance this door serves (a drag inside the box,
+  /// Ctrl+T, a handle, the tool settings' numbers, the walk to the next
+  /// cel). ⛔Not a convenience rule: the source search (11-25, `git log
+  /// -S`) found nobody had ordered it, so it was asked, and this is the
+  /// answer.
   ///
   /// A shape is lifted whenever no session floats it: from a USER selection
   /// (marquee commit, shape channel apply) until a Move interaction lifts
@@ -3766,30 +3913,37 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     // ⚠️Read off the AFFINE, not off the drag: the move lives there now,
     // so this is also what carries it between drags — the stamp no longer
     // moves and the drift below is zero until a warp folds into it.
+    //
+    // 🚨A box that only moves the float — 퍼스 or 메쉬 points moved by one
+    // delta as much as a translation — moves it where its landing does
+    // ([StampCarry.movedWholesale], the decision `through` lands it by).
+    // ↩️Till 2026-11-26 only the affine's move was read here: a quad or a
+    // grid moved whole drew the float where it stood and landed it moved
+    // (공통's -Q5 lane, item 4).
     final affine = _transform;
-    final dragged = affine == null
-        ? CanvasPoint(x: 0, y: 0)
-        : CanvasPoint(x: affine.appliedTx, y: affine.appliedTy);
+    final at = float.stamp.center;
+    final moved = _whereTheBoxMoves(float.stamp);
+    final dragged = switch ((moved, affine)) {
+      (final moved?, _) => CanvasPoint(x: moved.x - at.x, y: moved.y - at.y),
+      (null, final affine?) => CanvasPoint(
+        x: affine.appliedTx,
+        y: affine.appliedTy,
+      ),
+      (null, null) => CanvasPoint(x: 0, y: 0),
+    };
     final from = float.surfaceCentre;
-    final to = float.stamp.center;
     final picture = float.surfaceStamp;
     if (from == null || picture == null) {
       return dragged;
     }
+    final to = moved ?? CanvasPoint(x: at.x + dragged.x, y: at.y + dragged.y);
     // 🚨WHERE IT LANDS, NOT WHERE THE NUMBERS SAY (a-drag-in-an-open-box-
     // resamples-a-move, 2026-10-16). A stamp lands at its centre rounded to
     // a whole top-left — the blend's own rounding ([BrushStampImage
     // .landingRect]) — and a typed X/Y may be a fraction. The surface was
     // built at that rounding of [from]; it is drawn at that rounding of
     // where the move takes the stamp, which is where the confirm lands it.
-    final lands = picture.landingRect(
-      CanvasPoint(x: to.x + dragged.x, y: to.y + dragged.y),
-    );
-    final built = picture.landingRect(from);
-    return CanvasPoint(
-      x: (lands.left - built.left).toDouble(),
-      y: (lands.top - built.top).toDouble(),
-    );
+    return _landingMove(picture, from: from, to: to);
   }
 
   @override
@@ -3862,7 +4016,12 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
           // layer alone) is the same description drawn here instead —
           // one painting code path, two mount points.
           if (drawnHere.isNotEmpty) _floatPreview(drawnHere, context),
-          _antsLayer(displayShape, region, chrome),
+          _antsLayer(
+            _antsShape(displayShape, region, [
+              for (final (_, paint) in floatPaints) paint,
+            ]),
+            chrome,
+          ),
           // R16-①: the CONFIRM button — in the pill under the box
           // (↩️「while there is something to confirm」: F-585, below).
           //
@@ -4099,18 +4258,93 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     ]);
   }
 
-  Positioned _antsLayer(CanvasSelectionRegion? displayShape, CanvasSelectionRegion? region, SelectionTransformChrome? chrome) {
+  Positioned _antsLayer(AntsShape? shape, SelectionTransformChrome? chrome) {
+    // H79: the handle the hand is on is drawn as big as it is taken — told
+    // past the ants, which take no press, by a listener that takes none
+    // either.
     return Positioned.fill(
-      child: IgnorePointer(
+      child: MarkUnderHand<int>(
+        takes: (local) => chrome == null ? null : boxHandleAt(chrome, local),
+        builder: (context, underHand) =>
+            _antsPainted(shape, chrome, underHand),
+      ),
+    );
+  }
+
+  /// The selection as the ants show it: [region] standing, or as the open
+  /// box shows it — [displayShape], a region anew ([_displayShape]) — and,
+  /// while the box only moves what it holds, [region] moved as the floats'
+  /// pixels are ([_theFloatsMoveBy]); while it does more, or nothing
+  /// floats, by the pixels on the screen ([AntsWithThePixels]).
+  ///
+  /// 🚨★★★**THE ANTS ARE THE SELECTION'S.** The box draws itself (the
+  /// chrome), so a shape that is not a selection gets no ants — which is
+  /// F-108, said in the one place that draws them rather than as a guard
+  /// bolted onto each.
+  ///
+  /// 🗣️유저 2026-11-26 (card the-ui-isolate-still-waits-for-the-gpu-in-
+  /// places-Q5 = 「픽셀을 따른다(같이 세움)」): a box that does more than
+  /// move — or a float still drawn resampled as it stops doing more — puts
+  /// the ants up with the pixels; and, 공통's reading of it (see
+  /// [AntsOnceTold]), a box with nothing floating asks its shape ahead.
+  AntsShape? _antsShape(
+    CanvasSelectionRegion? displayShape,
+    CanvasSelectionRegion? region,
+    List<SelectionFloatPaint> floats,
+  ) {
+    if (!_hasSelection || displayShape == null || region == null) {
+      return null;
+    }
+    if (identical(displayShape, region)) {
+      return AntsStanding(region);
+    }
+    final by = _theFloatsMoveBy(floats);
+    if (floats.isEmpty ||
+        !_boxOnlyMoves ||
+        floats.any((float) => float.resampled != null)) {
+      return AntsWithThePixels(
+        region: displayShape,
+        shown: [for (final float in floats) float.resampled?.selection],
+        standing: region,
+        by: by,
+      );
+    }
+    return by == null
+        ? AntsThroughTheBox(displayShape)
+        : AntsMovedByTheBox(standing: region, by: by, region: displayShape);
+  }
+
+  /// Where every float is drawn as its own pixels
+  /// ([SelectionFloatPaint.surface]) at one offset of whole canvas pixels,
+  /// the rounded landing's ([_floatDrawCanvasOffset]) — the open box only
+  /// moving what it holds, or showing no resample of it yet — that offset;
+  /// null where nothing is drawn so.
+  CanvasPoint? _theFloatsMoveBy(List<SelectionFloatPaint> floats) {
+    CanvasPoint? by;
+    for (final float in floats) {
+      final at = float.surfaceOffset;
+      if (float.surface == null ||
+          at.x != at.x.roundToDouble() ||
+          at.y != at.y.roundToDouble() ||
+          (by != null && at != by)) {
+        return null;
+      }
+      by = at;
+    }
+    return by;
+  }
+
+  Widget _antsPainted(
+    AntsShape? shape,
+    SelectionTransformChrome? chrome,
+    ValueListenable<int?> underHand,
+  ) {
+    return IgnorePointer(
         child: CustomPaint(
           painter: SelectionAntsPainter(
             repaint: _ants,
             viewport: widget.viewport,
-            // 🚨★★★**THE ANTS ARE THE SELECTION'S.** The box draws itself
-            // (the chrome below), so a shape that is not a selection gets
-            // no ants — which is F-108, said in the one place that draws
-            // them rather than as a guard bolted onto each.
-            committedRegion: _hasSelection ? displayShape : null,
+            committed: (shape: shape, told: widget.antsTold),
             // I-38 (유저 2026-09-16): 「변형도구 사용시 기존의 실루엣을
             // 초록색 선으로 보여줌. **확정시 사라짐.** 즉 변형중에는
             // 보이도록」.
@@ -4189,6 +4423,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
             // warp's own points first among its handles, each at its place
             // in the warp's offsets ([BoxOnScreen.transformChrome]).
             handlesInHand: _box?.warp.inHand ?? const [],
+            handleUnderHand: underHand,
             // 🚨★★★**THE SAME VALUE THE CONFIRM BUTTON WEARS**, which is
             // the whole of H28 (「the box says the same thing the ants
             // say」). ↩️It read `_movePending && _sessionHasChanges` until
@@ -4206,7 +4441,6 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
           ),
           child: const SizedBox.expand(),
         ),
-      ),
     );
   }
 

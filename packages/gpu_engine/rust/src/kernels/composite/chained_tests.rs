@@ -148,6 +148,7 @@ impl Laying {
             steps,
             mask,
             stamps: None,
+            variant: 0,
         }
     }
 
@@ -197,7 +198,7 @@ impl Laying {
         let rig = rig();
         let stored = Stored { pages: &self.pages, sets: &self.sets };
         let tiles = Lent::alone(tiles);
-        let put = chain().run(rig.engine, &rig.composite, stored, tiles, rect, ops).expect("chain");
+        let put = chain().run(rig.engine, &rig.composite, stored, Some(tiles), rect, ops).expect("chain");
         self.held.push(put.clone());
         self.laid(put.buffer().clone(), rect)
     }
@@ -293,6 +294,34 @@ fn a_buffer_chained_at_a_mix_crossfades_its_rows_with_what_its_chain_puts() {
     let scope = laying.alone(&rows, RECT);
     let put = laying.through(scope.clone(), RECT, &blurred());
     let read = laying.laid(scope, RECT);
+    let crossfade = [
+        base,
+        Step::Open,
+        row(read, (0, 0), WHOLE - 20000, NORMAL),
+        matrixed(row(put, (0, 0), 20000, PLUS), 0),
+        close(45000, SCREEN, None),
+    ];
+    assert!(got == laying.widest(&[], &crossfade, None));
+}
+
+// A plug-in's put on an adjustment's chain under a whole mix crossfades the
+// scope with what it put, as any chain's: the scope is drawn, though no op
+// of the chain reads it.
+#[test]
+fn a_buffer_chained_at_a_mix_crossfades_its_rows_with_what_its_put_lays() {
+    let mut laying = Laying::new(&[((0, 0), (2, 2)), ((0, 0), (2, 1)), ((-1, 1), (2, 1))]);
+    let base = row(0, (0, 0), WHOLE, NORMAL);
+    let rows = [row(1, (3, -2), 50000, NORMAL), row(2, (-5, 4), 40000, MULTIPLY)];
+    let chains = [Chained {
+        ops: vec![Op::Put(2)],
+        rect: RECT,
+        held: None,
+    }];
+    let closing = mixed(close(45000, SCREEN, Some(0)), 0, 20000);
+    let got = laying.widest(&chains, &[base, Step::Open, rows[0], rows[1], closing], None);
+    let scope = laying.alone(&rows, RECT);
+    let read = laying.laid(scope, RECT);
+    let put = laying.row_by_hand(2, RECT, &[Op::Put(2)]);
     let crossfade = [
         base,
         Step::Open,

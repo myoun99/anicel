@@ -17,7 +17,7 @@ import '../dialogs/app_confirm_dialog.dart';
 import '../dialogs/app_prompt_dialog.dart';
 import '../dialogs/dialog_verb.dart';
 import '../panels/editor_panel_frame.dart';
-import '../theme/app_theme.dart' show AppColors, AppCursors, AppShapes, SuperellipseFace;
+import '../theme/app_theme.dart' show AppColors, AppShapes, SuperellipseFace;
 import '../widgets/app_scrollbar_lane.dart';
 import '../widgets/app_window.dart';
 import '../widgets/content_scrollbar.dart';
@@ -25,6 +25,7 @@ import '../widgets/dock_edge_splitter.dart' show DockSplitterEdges;
 import '../widgets/group_tab.dart';
 import '../widgets/face_ink_well.dart';
 import '../widgets/instant_tap_region.dart';
+import '../widgets/rail_glyph_button.dart' show RailPlateButton;
 import '../widgets/panel_flyout.dart';
 import '../widgets/stand_on_reorder_list.dart';
 import 'brush_group_icon_glyph.dart';
@@ -1006,7 +1007,7 @@ class _BrushPresetPanelState extends State<BrushPresetPanel> {
       onReorder: reorderable
           ? (oldIndex, newIndex) => _handleReorder(visible, oldIndex, newIndex)
           : null,
-      itemBuilder: (context, index) {
+      itemBuilder: (context, index, carry) {
         final preset = visible[index];
         final row = _BrushPresetRow(
           preset: preset,
@@ -1016,6 +1017,7 @@ class _BrushPresetPanelState extends State<BrushPresetPanel> {
           showTipIcon: _showTipIcon,
           showStrokePreview: _showStrokePreview,
           showName: _showName,
+          carry: carry,
         );
         // Every cell its own repaint boundary (H40, 2026-09-24). The cells
         // shared the grid viewport's boundary, so a hover highlight, each
@@ -1351,9 +1353,13 @@ class _BrushPresetRow extends StatelessWidget {
     required this.showTipIcon,
     required this.showStrokePreview,
     required this.showName,
+    required this.carry,
   });
 
   final BrushPreset preset;
+
+  /// What lays a drag around the cell's face ([BrushPresetReorderGrid]).
+  final Widget Function(Widget face) carry;
 
   /// The actions this row is the button of (I-56) — the brush's row of the
   /// shortcut list, in the library of the tool this panel is.
@@ -1386,7 +1392,8 @@ class _BrushPresetRow extends StatelessWidget {
 
   Widget _build(BuildContext context, {required bool selected}) {
     final applied = onApplied;
-    final cell = _cell(context, selected: selected);
+    final pick = applied == null ? null : () => applied(preset);
+    final face = carry(_face(context, selected: selected));
     // 🗣️F-198 (유저 2026-09-27): 「그냥 브라시 그룹 동작하듯이 하라고.
     // **펜다운하면 선택되고** 그런거 싹 다 통일하면 해결이잖아」 — the pick
     // rides the raw pointer the way a group tab's does ([_BrushGroupTab]):
@@ -1394,88 +1401,103 @@ class _BrushPresetRow extends StatelessWidget {
     // travel. It fired on the InkWell's tap before, and a tap is the
     // arena's: whoever wins a press that moves — the list's scroller then,
     // the drag's first-move claim now — kills it.
-    return applied == null
-        ? cell
-        : InstantTapRegion(onTap: (_) => applied(preset), child: cell);
-  }
-
-  Widget _cell(BuildContext context, {required bool selected}) {
-    final colorScheme = Theme.of(context).colorScheme;
+    //
+    // 🚨A CLEAR PLATE, as every dock button is: its hover fills its shape
+    // under the face, on the sheet the panel stands on, and the dock keeps
+    // its image — under a held brush's fill, wholly hidden (🗣️유저
+    // 2026-11-25, card a-hover-in-a-capsule-or-a-dock-takes-the-regions-
+    // image-again-Q2: 「투명 판으로 — 선택된 칸만 호버가 숨는다」). The carry
+    // and the pick sit INSIDE it ([BrushPresetReorderGrid.itemBuilder]).
+    // ↩️An [InkWell], whose highlight had the dock's [Material] paint again:
+    // a pointer over each brush took the dock's image again.
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: brushPresetCellGap),
-      child: Material(
-        color: selected ? colorScheme.surfaceContainerHigh : Colors.transparent,
+      child: RailPlateButton(
+        tooltip: '',
+        // A key's and a screen reader's press: the pointer's pick is
+        // [InstantTapRegion]'s, whose lift hushes this one.
+        onPressed: silentPress(pick),
         shape: AppShapes.container(AppShapes.windowRadius),
-        child: InkWell(
-          mouseCursor: AppCursors.press,
-          // Key kept from the former chip UI so existing flows/tests hold.
-          key: ValueKey<String>('brush-preset-chip-${preset.id.value}'),
-          customBorder: AppShapes.container(AppShapes.windowRadius),
-          // Its ripple and semantics only — the pick is [InstantTapRegion]'s.
-          onTap: silentPress(
-            onApplied == null ? null : () => onApplied!(preset),
-          ),
-          child: SizedBox(
-            // The ALLOTMENT less the gap this cell insets itself by — the
-            // height actually drawn in. ⛔Written out rather than left to
-            // the constraint to clamp: a silent clamp is what hid the two
-            // pixels the name band overflowed by when F-82 was wired up.
-            height:
-                brushPresetRowHeightFor(
-                  showName: showName,
-                  showStrokePreview: showStrokePreview,
-                ) -
-                brushPresetCellGap * 2,
-            child: Row(
-              children: [
-                // The bar is the same box whether the row is held or not;
-                // only its paint changes. A bar that came and went was a
-                // child added and dropped on every pick, laid out again up
-                // the row, each object a semantics update (2026-09-26).
-                SizedBox(
-                  width: _barWidth,
-                  child: Center(
-                    child: SizedBox(
-                      width: 2,
-                      height: 22,
-                      child: DecoratedBox(
-                        key: ValueKey<String>(
-                          'brush-preset-bar-${preset.id.value}',
-                        ),
-                        decoration: selected
-                            ? ShapeDecoration(
-                                color: colorScheme.primary,
-                                shape: AppShapes.container(1),
-                              )
-                            : const BoxDecoration(),
-                      ),
+        child: pick == null
+            ? face
+            : InstantTapRegion(onTap: (_) => pick(), child: face),
+      ),
+    );
+  }
+
+  /// What the cell shows — a held brush's fill under it —, which a drag
+  /// carries.
+  Widget _face(BuildContext context, {required bool selected}) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      // Key kept from the former chip UI so existing flows/tests hold — on
+      // what a drag carries, so the brush in the hand is the one it names.
+      key: ValueKey<String>('brush-preset-chip-${preset.id.value}'),
+      decoration: selected
+          ? ShapeDecoration(
+              color: colorScheme.surfaceContainerHigh,
+              shape: AppShapes.container(AppShapes.windowRadius),
+            )
+          : const BoxDecoration(),
+      child: SizedBox(
+        // The ALLOTMENT less the gap this cell insets itself by — the
+        // height actually drawn in. ⛔Written out rather than left to
+        // the constraint to clamp: a silent clamp is what hid the two
+        // pixels the name band overflowed by when F-82 was wired up.
+        height:
+            brushPresetRowHeightFor(
+              showName: showName,
+              showStrokePreview: showStrokePreview,
+            ) -
+            brushPresetCellGap * 2,
+        child: Row(
+          children: [
+            // The bar is the same box whether the row is held or not;
+            // only its paint changes. A bar that came and went was a
+            // child added and dropped on every pick, laid out again up
+            // the row, each object a semantics update (2026-09-26).
+            SizedBox(
+              width: _barWidth,
+              child: Center(
+                child: SizedBox(
+                  width: 2,
+                  height: 22,
+                  child: DecoratedBox(
+                    key: ValueKey<String>(
+                      'brush-preset-bar-${preset.id.value}',
                     ),
+                    decoration: selected
+                        ? ShapeDecoration(
+                            color: colorScheme.primary,
+                            shape: AppShapes.container(1),
+                          )
+                        : const BoxDecoration(),
                   ),
                 ),
-                if (showTipIcon) ...[
-                  Container(
-                    width: _tipSide,
-                    height: _tipSide,
-                    decoration: SuperellipseFace(
-                      color: colorScheme.surfaceContainerHighest,
-                      edge: AppShapes.container(
-                        AppShapes.wellRadius,
-                        side: BorderSide(color: colorScheme.outlineVariant),
-                      ),
-                    ),
-                    child: BrushTipPreview(
-                      settings: preset.settings,
-                      well: AppShapes.container(AppShapes.wellRadius),
-                    ),
-                  ),
-                  if (showName || showStrokePreview)
-                    const SizedBox(width: _tipGap),
-                ],
-                Expanded(child: _rowBody(colorScheme, selected: selected)),
-                const SizedBox(width: _trailing),
-              ],
+              ),
             ),
-          ),
+            if (showTipIcon) ...[
+              Container(
+                width: _tipSide,
+                height: _tipSide,
+                decoration: SuperellipseFace(
+                  color: colorScheme.surfaceContainerHighest,
+                  edge: AppShapes.container(
+                    AppShapes.wellRadius,
+                    side: BorderSide(color: colorScheme.outlineVariant),
+                  ),
+                ),
+                child: BrushTipPreview(
+                  settings: preset.settings,
+                  well: AppShapes.container(AppShapes.wellRadius),
+                ),
+              ),
+              if (showName || showStrokePreview)
+                const SizedBox(width: _tipGap),
+            ],
+            Expanded(child: _rowBody(colorScheme, selected: selected)),
+            const SizedBox(width: _trailing),
+          ],
         ),
       ),
     );

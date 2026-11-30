@@ -3,18 +3,21 @@
 //! tiles comes back on them at the app's place. The device's run against
 //! the CPU's is tests.rs's.
 
-use super::Plugin;
+use std::time::Duration;
+
 use super::abi::{
     Asked, CHANNELS, FIXED, WHOLE, gpu_engine_plugin_free, gpu_engine_plugin_made_free, gpu_engine_plugin_made_land,
     gpu_engine_plugin_open, gpu_engine_plugin_reach, gpu_engine_plugin_reads_the_moment,
-    gpu_engine_plugin_render_read,
+    gpu_engine_plugin_render_read_unwaited,
 };
+use super::{Plugin, PluginMade};
 use super::tests::hashed;
 use crate::kernels::chain::tests::put_over;
 use crate::kernels::chain::{ChainRead, Kept, each_pixel, picture_bytes};
 use crate::kernels::composite::{Lent, TILE, TILE_BYTES, TileAt};
 use crate::kernels::effects::blur::TileRect;
 use crate::kernels::pool::Pool;
+use crate::kernels::pool::folded_tests::{numbered, told, told_within};
 use crate::kernels::shared::{le_bytes, le_words};
 use crate::testing::{first_engine, last_error, read_buffer};
 
@@ -86,6 +89,13 @@ const MOMENT: [f64; 4] = [7.0, 1.25, 24.0, 0.5];
 /// More than any of these plugins spends.
 const PLENTY: u32 = 1 << 30;
 
+/// What a run that told it failed is answered with ([`Opened::ran`]):
+/// a body handed over unwaited tells only whether it worked.
+const FAILED: &str = "told it failed";
+
+/// As long as a telling is waited for before its test fails.
+const LONG: Duration = Duration::from_secs(120);
+
 /// A plugin opened through the ABI, freed when dropped.
 struct Opened(*mut Plugin);
 
@@ -98,6 +108,76 @@ impl Opened {
 
     fn of(source: &str) -> Self {
         Opened::new(source.as_bytes(), true).expect("the fixture opens")
+    }
+
+    /// [`Self::ran_then`], nothing done between.
+    #[allow(clippy::too_many_arguments)]
+    fn ran(
+        &self,
+        read: &ChainRead,
+        picture: [i32; 4],
+        at: [i32; 2],
+        values: &[f64],
+        kinds: &[u32],
+        share: u32,
+        since: Option<([i32; 4], u32)>,
+    ) -> Result<(*mut PluginMade, [i32; 4], u32), String> {
+        self.ran_then(read, picture, at, values, kinds, share, since, |_| ())
+    }
+
+    /// Its run over `read` at `picture` — handed over with no wait
+    /// ([`gpu_engine_plugin_render_read_unwaited`]), `between` done with
+    /// the number it is told by, and waited for here —, `since` the tiles
+    /// changed since a run that read as far as it says: what it made, its
+    /// caller's to free, and the rect and far it wrote; or the last error
+    /// where it was refused as it was asked, and [`FAILED`] where it told
+    /// it failed.
+    #[allow(clippy::too_many_arguments)]
+    fn ran_then(
+        &self,
+        read: &ChainRead,
+        picture: [i32; 4],
+        at: [i32; 2],
+        values: &[f64],
+        kinds: &[u32],
+        share: u32,
+        since: Option<([i32; 4], u32)>,
+        between: impl FnOnce(u64),
+    ) -> Result<(*mut PluginMade, [i32; 4], u32), String> {
+        let (mut rect, mut far, mut made) = ([0; 4], u32::MAX, std::ptr::null_mut());
+        let (changed, far_before) = since.as_ref().map_or((std::ptr::null(), 0), |(changed, far)| (changed.as_ptr(), *far));
+        let number = numbered();
+        // SAFETY: each holds what its count says and lives till it is
+        // told, the engine is live and the plugin was opened on it.
+        let handed = unsafe {
+            gpu_engine_plugin_render_read_unwaited(
+                self.0,
+                first_engine(),
+                read,
+                picture.as_ptr(),
+                at.as_ptr(),
+                values.as_ptr(),
+                kinds.as_ptr(),
+                kinds.len(),
+                MOMENT.as_ptr(),
+                share,
+                changed,
+                far_before,
+                rect.as_mut_ptr(),
+                &mut far,
+                &mut made,
+                told,
+                number,
+            )
+        };
+        if !handed {
+            return Err(last_error());
+        }
+        between(number);
+        match told_within(number, LONG).expect("it told") {
+            true => Ok((made, rect, far)),
+            false => Err(FAILED.into()),
+        }
     }
 
     fn reach(&self, values: &[f64], kinds: &[u32], share: u32) -> Result<i64, String> {
@@ -138,32 +218,13 @@ impl Opened {
         let [left, top, width, height] = pictures[0].0;
         let told = [left - at[0], top - at[1], width, height];
         let read = ChainRead::kept_as(Kept { tiles: Lent::alone(tiles), rect, rows });
-        let mut made_rect = [0; 4];
-        // SAFETY: each holds what its count says, the engine is live and
-        // the plugin was opened on it.
-        let made = unsafe {
-            gpu_engine_plugin_render_read(
-                self.0,
-                engine,
-                &read,
-                told.as_ptr(),
-                at.as_ptr(),
-                values.as_ptr(),
-                kinds.as_ptr(),
-                kinds.len(),
-                MOMENT.as_ptr(),
-                share,
-                made_rect.as_mut_ptr(),
-            )
-        };
-        if made.is_null() {
-            return Err(last_error());
-        }
+        let (made, made_rect, far) = self.ran(&read, told, at, values, kinds, share, None)?;
         // SAFETY: made above, freed below.
-        let (bytes, at) = unsafe { (read_buffer(engine, &(*made).tiles), (*made).rect) };
+        let (bytes, at, made_far) = unsafe { (read_buffer(engine, &(*made).tiles), (*made).rect, (*made).far) };
         // SAFETY: made above.
         unsafe { gpu_engine_plugin_made_free(made) };
         assert_eq!(made_rect, [at.x0, at.y0, at.columns as i32, at.rows as i32], "the rect it says is its own");
+        assert_eq!(far, made_far, "the far it says is its own");
         assert_eq!(at, rect, "it made the chain's rectangle of tiles");
         let picture = edges(pictures[0].0);
         let mut drawn = vec![0u8; picture_bytes(picture)];
@@ -367,9 +428,38 @@ fn a_pixel_the_render_writes_none_of_is_transparent() {
 }
 
 #[test]
-fn an_endless_render_is_cut_and_says_so() {
+fn an_endless_render_is_cut_and_tells_it_failed() {
+    // That it was cut, not failed on the device, is the run's own word
+    // (tests.rs): a body handed over unwaited tells only whether it worked.
     let drawn = Opened::of(ENDLESS).render(&[([0, 0, 4, 4], vec![0; 16])], &[], &[], 1_000_000);
-    assert_eq!(drawn, Err("the plugin spent each pixel's share of 1000000 and was cut".into()));
+    assert_eq!(drawn, Err(FAILED.into()));
+}
+
+#[test]
+fn a_run_handed_over_lets_a_body_behind_it_go_before_it_is_told() {
+    // 🚨Card the-first-stroke-on-a-frame-come-to-runs-its-plugins-once
+    // (관제 2026-11-25): each batch's cut is read with no wait, so the
+    // engine's thread is a body's handed it behind the run before the run
+    // is told — not the run's till it ends. The run compiled first: a body
+    // waiting for a compile lets the ones behind it by.
+    let engine = first_engine();
+    let rect = TileRect { x0: 0, y0: 0, columns: 1, rows: 1 };
+    let picture = [0, 0, 37, 23];
+    let tiles = put_over(engine, rect, [0, 0, 37, 23], &le_bytes(&hashed(37 * 23, 3))).expect("laid");
+    let read = ChainRead::kept_as(Kept { tiles: Lent::alone(tiles), rect, rows: Vec::new() });
+    let invert = Opened::of(INVERT);
+    let free = |(made, ..): (*mut PluginMade, [i32; 4], u32)| {
+        // SAFETY: made by the run, freed once.
+        unsafe { gpu_engine_plugin_made_free(made) }
+    };
+    free(invert.ran(&read, picture, [0, 0], &[], &[], PLENTY, None).expect("it ran"));
+    let mut told_behind = None;
+    let behind = |number| {
+        engine.on_thread(|| ());
+        told_behind = Some(told_within(number, Duration::ZERO));
+    };
+    free(invert.ran_then(&read, picture, [0, 0], &[], &[], PLENTY, None, behind).expect("it ran"));
+    assert_eq!(told_behind, Some(None), "told only after the body behind it");
 }
 
 #[test]
@@ -396,25 +486,7 @@ fn what_it_made_lands_tile_by_tile_where_it_lies() {
     let tiles = put_over(engine, rect, edges, &le_bytes(&hashed(63, 8))).expect("laid");
     let read = ChainRead::kept_as(Kept { tiles: Lent::alone(tiles), rect, rows: Vec::new() });
     let invert = Opened::of(INVERT);
-    let mut at = [0; 4];
-    // SAFETY: each holds what its count says, the engine is live and the
-    // plugin was opened on it.
-    let made = unsafe {
-        gpu_engine_plugin_render_read(
-            invert.0,
-            engine,
-            &read,
-            picture.as_ptr(),
-            [0, 0].as_ptr(),
-            [].as_ptr(),
-            [].as_ptr(),
-            0,
-            MOMENT.as_ptr(),
-            PLENTY,
-            at.as_mut_ptr(),
-        )
-    };
-    assert!(!made.is_null(), "{}", last_error());
+    let (made, ..) = invert.ran(&read, picture, [0, 0], &[], &[], PLENTY, None).expect("it ran");
     // SAFETY: made above, freed below.
     let whole = read_buffer(engine, unsafe { &(*made).tiles });
     let mut pool = Pool::new(engine, u64::MAX).expect("pool");
@@ -465,4 +537,33 @@ fn what_it_made_lands_tile_by_tile_where_it_lies() {
     assert_eq!(last_error(), "tile (-1, 1) is off the 2 × 2 tiles at (0, 0)");
     // SAFETY: made above.
     unsafe { gpu_engine_plugin_made_free(made) };
+}
+
+#[test]
+fn a_run_since_another_says_the_tiles_it_drew_again_and_how_far_it_read() {
+    // The door's `changed` and `far_before` are the run's `Since`: a blur
+    // of radius 3 over 4 × 3 tiles, its corner tile changed since a run
+    // that read 3, is drawn again a tile round it and says it read 3; told
+    // the run before read 200, two tiles round it and 200; where nothing
+    // changed, over no tile, saying the far it was handed.
+    let engine = first_engine();
+    let rect = TileRect { x0: 0, y0: 0, columns: 4, rows: 3 };
+    let [left, top, right, bottom] = rect.pixels();
+    let picture = [left, top, right - left, bottom - top];
+    let words = hashed((picture[2] * picture[3]) as usize, 5);
+    let tiles = put_over(engine, rect, rect.pixels(), &le_bytes(&words)).expect("laid");
+    let read = ChainRead::kept_as(Kept { tiles: Lent::alone(tiles), rect, rows: Vec::new() });
+    let blur = Opened::of(BLUR);
+    let run = |changed: Option<[i32; 4]>, far_before: u32| {
+        let since = changed.map(|changed| (changed, far_before));
+        let (made, at, far) = blur.ran(&read, picture, [0, 0], &[3.0, 0.0, 0.0, 0.0], &[FIXED], PLENTY, since).expect("it ran");
+        // SAFETY: made above.
+        unsafe { gpu_engine_plugin_made_free(made) };
+        (at, far)
+    };
+    assert_eq!(run(None, 0), ([0, 0, 4, 3], 3), "the whole");
+    assert_eq!(run(Some([3, 2, 1, 1]), 3), ([2, 1, 2, 2], 3), "a tile round the corner");
+    assert_eq!(run(Some([3, 2, 1, 1]), 200), ([1, 0, 3, 3], 200), "two tiles round it");
+    assert_eq!(run(Some([1, 1, 0, 0]), 5), ([0, 0, 0, 0], 5), "nothing changed");
+    assert_eq!(run(Some([1, 1, -2, 1]), 5), ([0, 0, 0, 0], 5), "a negative side is none");
 }

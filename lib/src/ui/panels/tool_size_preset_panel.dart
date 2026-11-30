@@ -4,13 +4,12 @@ import 'package:flutter/material.dart';
 
 import '../brush/brush_value_group.dart' show BrushValueBars;
 import '../dialogs/app_confirm_dialog.dart' show showAppNotice;
-import '../input/control_press_claim.dart';
 import '../text/app_strings.dart';
 import '../text/readout_text.dart' show columnValueOf;
 import '../theme/app_theme.dart';
 import '../widgets/app_icon_button.dart';
-import '../widgets/face_ink_well.dart';
 import '../widgets/number_pad.dart';
+import '../widgets/rail_glyph_button.dart' show RailPlateButton;
 import 'editor_panel_frame.dart';
 
 /// **The tool's sizes, as buttons** (I-2).
@@ -224,43 +223,45 @@ class _SizeCell extends StatelessWidget {
     // guards it was looking for `backgroundColor:` and never saw a
     // `Material(color: selected ? …)`.
     final ink = selected ? AppColors.accent : colorScheme.onSurface;
-    return Material(
-      color: Colors.transparent,
-      child: ControlPressClaim(
-        onPressed: onTap,
-        child: FaceInkWell(
-          edge: AppShapes.control(AppShapes.controlSmall),
-          onTap: silentPress(onTap),
-          // ⛔WIDTH ONLY. Pinning the height too made the column overflow by
-          // whatever the label's line height happened to be — a number that
-          // moves with the app's typeface, so it would have come back the
-          // day the font changed. The dot's box is fixed; the label takes
-          // what it takes.
-          child: SizedBox(
-            width: _cell,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(
-                  height: _cell,
-                  child: Center(
-                    child: Container(
-                      width: math.min(value, _maxDot),
-                      height: math.min(value, _maxDot),
-                      decoration: BoxDecoration(
-                        color: ink,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
+    // 🚨A CLEAR PLATE, as a list's door is (`PanelFlyoutTrigger`): its hover
+    // fills its shape under the dot, on the sheet the panel stands on — and
+    // the dock keeps its image (card an-ink-well-repaints-its-material-for-
+    // a-hover-it-lays-no-ink-for, 2026-11-25). The press is the plate's, as
+    // the claim's was. ↩️A [Material] and a `FaceInkWell`, whose well had
+    // the Material paint again for a hover it laid no ink for, and whose
+    // face painted that hover in the dock's picture.
+    return RailPlateButton(
+      tooltip: '',
+      onPressed: onTap,
+      shape: AppShapes.control(AppShapes.controlSmall),
+      // ⛔WIDTH ONLY. Pinning the height too made the column overflow by
+      // whatever the label's line height happened to be — a number that
+      // moves with the app's typeface, so it would have come back the
+      // day the font changed. The dot's box is fixed; the label takes
+      // what it takes.
+      child: SizedBox(
+        width: _cell,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              height: _cell,
+              child: Center(
+                child: Container(
+                  width: math.min(value, _maxDot),
+                  height: math.min(value, _maxDot),
+                  decoration: BoxDecoration(
+                    color: ink,
+                    shape: BoxShape.circle,
                   ),
                 ),
-                Text(
-                  ToolSizePresetPanel.label(value),
-                  style: TextStyle(fontSize: 10, color: ink),
-                ),
-              ],
+              ),
             ),
-          ),
+            Text(
+              ToolSizePresetPanel.label(value),
+              style: TextStyle(fontSize: 10, color: ink),
+            ),
+          ],
         ),
       ),
     );

@@ -5,6 +5,7 @@ import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/brush_history_policy.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/conte_group.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame.dart';
@@ -12,6 +13,7 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/pill_subject.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/property_track.dart';
@@ -21,11 +23,14 @@ import 'package:anicel/src/models/timeline_frame_range.dart';
 import 'package:anicel/src/models/timeline_repeat.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track.dart';
+import 'package:anicel/src/models/track_conte_row.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/transform_track.dart';
+import 'package:anicel/src/models/working_panel.dart';
 import 'package:anicel/src/services/brush_frame_edit_session_store.dart';
 import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 
 import '../../helpers/a_cel_of_one_tile.dart';
 
@@ -563,11 +568,16 @@ void main() {
       expect(shown(s, plain).last, 10, reason: 'it pasted, and did not ask');
     });
 
-    test('🚨a cut banks a synced row\'s pictures and lifts nothing off it: '
-        'its blocks are its base\'s', () {
+    // 🗣️H101 (유저 2026-11-27): 「싱크레이어 블록도 잘라내기 가능하게. 블록
+    // 그림교체랑 비슷한규칙 … 블록의 그림만 없애고 잘라낸다거나」. ↩️F-545 ⑦ read
+    // 「잘라내기는 싱크 행을 담되 거기서 지우는 건 없다」: it banked the row's
+    // pictures and left them where they were.
+    test('🚨a cut banks a synced row and takes the pictures out of the '
+        'blocks it swept: the blocks stay, they are its base ones', () {
       final s = rig();
       sweep(s, [plain, m1], from: 0, to: 2);
       expect(s.clipboard.canCutRunAtCurrentFrame, isTrue);
+      final steps = s.historyManager.undoCount;
 
       s.clipboard.cutRunAtCurrentFrame();
 
@@ -578,8 +588,301 @@ void main() {
         isEmpty,
         reason: 'it stores no timeline',
       );
-      expect(shown(s, m1), [100, 110, 120]);
+      expect(shown(s, m1), [0, 110, 120]);
       expect(shown(s, plain), [20, 30]);
+      expect(shown(s, base), [70, 80, 90]);
+      expect(s.historyManager.undoCount, steps + 1, reason: 'one step');
+
+      s.undo();
+      expect(shown(s, m1), [100, 110, 120]);
+      expect(shown(s, plain), [10, 20, 30]);
+    });
+  });
+
+  group('a cut on a synced row takes the pictures of its blocks (H101)', () {
+    test('stood on, the block under the cursor: its picture goes to the '
+        'board and the block stands empty — one undo', () {
+      final s = rig();
+      stand(s, m1, 3);
+      expect(s.clipboard.canCutRunAtCurrentFrame, isTrue);
+      final steps = s.historyManager.undoCount;
+
+      s.clipboard.cutRunAtCurrentFrame();
+
+      expect(s.clipboard.bankedRowLayerIds, [m1]);
+      expect(shown(s, m1), [100, 0, 120]);
+      expect(shown(s, base), [70, 80, 90], reason: 'the base is not cut');
+      expect(s.historyManager.undoCount, steps + 1);
+
+      s.undo();
+      expect(shown(s, m1), [100, 110, 120]);
+    });
+
+    test('what it took lands by the law of the row it is pasted on: a '
+        'block on a row of its own blocks, a picture in a synced one', () {
+      final s = rig();
+      stand(s, m1, 3);
+      s.clipboard.cutRunAtCurrentFrame();
+
+      stand(s, plain, 8);
+      s.clipboard.pasteIndependentFrameAtCurrentFrame();
+      expect(shown(s, plain), [10, 20, 30, 110]);
+
+      stand(s, m2, 0);
+      s.clipboard.pasteIndependentFrameAtCurrentFrame();
+      expect(shown(s, m2), [110, 140, 150]);
+    });
+
+    test('swept, every block the band reaches — and the selection is let '
+        'go, as a cut lets it go on any row', () {
+      final s = rig();
+      sweep(s, [m1], from: 1, to: 4);
+      expect(s.clipboard.canCutRunAtCurrentFrame, isTrue);
+
+      s.clipboard.cutRunAtCurrentFrame();
+
+      expect(shown(s, m1), [0, 0, 120]);
+      expect(s.frameRangeSelection.value, isNull);
+    });
+
+    test('dark where the blocks hold no picture to take, stood on or '
+        'swept: a press there changes nothing and banks nothing', () {
+      final s = rig(blank: {m1});
+      stand(s, m1, 0);
+      expect(s.clipboard.canCopyFrameAtCurrentFrame, isTrue, reason: '⛔전제');
+      expect(s.clipboard.canCutRunAtCurrentFrame, isFalse, reason: 'stood');
+      final steps = s.historyManager.undoCount;
+      s.clipboard.cutRunAtCurrentFrame();
+      expect(s.historyManager.undoCount, steps);
+      expect(s.clipboard.bankedRowLayerIds, isEmpty);
+
+      sweep(s, [m1], from: 0, to: 2);
+      expect(s.clipboard.canCutRunAtCurrentFrame, isFalse, reason: 'swept');
+
+      sweep(s, [m1], from: 0, to: 4);
+      expect(
+        s.clipboard.canCutRunAtCurrentFrame,
+        isTrue,
+        reason: 'the band reaches a block that holds one',
+      );
+
+      // And where no canvas stands to take one out, as none is hung.
+      s.pixelEditing.coordinator = null;
+      expect(s.clipboard.canCutRunAtCurrentFrame, isFalse, reason: 'canvas');
+    });
+
+    test('a row riding the conte is cut by the same law (H75)', () {
+      final s = rig();
+      s.selectCut(const CutId('cut-3'));
+      standUpTheCanvas(s);
+      paint(s, c1, 0, 10);
+      paint(s, c1, 1, 20);
+      stand(s, c1, 2);
+      expect(s.clipboard.canCutRunAtCurrentFrame, isTrue);
+
+      s.clipboard.cutRunAtCurrentFrame();
+
+      expect(shown(s, c1), [10, 0, 0]);
+      stand(s, c2, 0);
+      s.clipboard.pasteIndependentFrameAtCurrentFrame();
+      expect(shown(s, c2), [20, 0, 0]);
+    });
+  });
+
+  // 🗣️H101-Q1 (유저 2026-11-30): 「켠다 — 싱크 행의 지우기 = 그 블록의 그림
+  // 비우기」 — the cut's emptying without its bank. ↩️A delete passed a
+  // synced row over and sat dark standing on one (「cel removal is out of v1
+  // scope」, a note no one had decided).
+  group('a delete on a synced row takes the pictures of its blocks '
+      '(H101-Q1)', () {
+    test('stood on, the block under the cursor stands empty, the board '
+        'untouched — one undo', () {
+      final s = rig();
+      stand(s, m1, 3);
+      expect(s.cells.canDeleteCellAtCurrentFrame, isTrue);
+      expect(s.cells.canDeleteCellForSelection, isFalse, reason: 'no band');
+      final steps = s.historyManager.undoCount;
+
+      s.cells.deleteCellAtCurrentFrame();
+
+      expect(shown(s, m1), [100, 0, 120]);
+      expect(shown(s, base), [70, 80, 90], reason: 'the base keeps its own');
+      expect(s.clipboard.bankedRowLayerIds, isEmpty);
+      expect(s.historyManager.undoCount, steps + 1);
+
+      s.undo();
+      expect(shown(s, m1), [100, 110, 120]);
+    });
+
+    test('swept, every block the band reaches, wherever the cursor stands '
+        '— and the selection is let go', () {
+      final s = rig();
+      sweep(s, [m1], from: 1, to: 4);
+      s.selectFrameIndex(8);
+      expect(s.frameRangeSelection.value, isNotNull, reason: '⛔전제');
+      expect(s.cells.canDeleteCellForSelection, isTrue);
+      final steps = s.historyManager.undoCount;
+
+      s.cells.deleteCellAtCurrentFrame();
+
+      expect(shown(s, m1), [0, 0, 120]);
+      expect(s.frameRangeSelection.value, isNull);
+      expect(s.historyManager.undoCount, steps + 1, reason: 'one step');
+    });
+
+    test('a band over a row of its own blocks and a synced row takes the '
+        'blocks of the one and the pictures of the other, in one undo', () {
+      final s = rig();
+      sweep(s, [plain, m1], from: 0, to: 2);
+      final steps = s.historyManager.undoCount;
+
+      s.cells.deleteCellAtCurrentFrame();
+
+      expect(shown(s, plain), [20, 30]);
+      expect(shown(s, m1), [0, 110, 120]);
+      expect(s.historyManager.undoCount, steps + 1);
+
+      s.undo();
+      expect(shown(s, plain), [10, 20, 30]);
+      expect(shown(s, m1), [100, 110, 120]);
+    });
+
+    test('a band over the base and its synced row: the pictures are read '
+        'before the blocks go, and one undo brings both back', () {
+      final s = rig();
+      sweep(s, [base, m1], from: 0, to: 2);
+      final steps = s.historyManager.undoCount;
+
+      s.cells.deleteCellAtCurrentFrame();
+
+      expect(shown(s, base), [80, 90]);
+      expect(shown(s, m1), [110, 120]);
+      expect(s.historyManager.undoCount, steps + 1);
+
+      s.undo();
+      expect(shown(s, base), [70, 80, 90]);
+      expect(shown(s, m1), [100, 110, 120]);
+    });
+
+    test('dark where the blocks hold no picture to take, stood on or '
+        'swept, and where no canvas stands — a press there is no step', () {
+      final s = rig(blank: {m1});
+      stand(s, m1, 0);
+      expect(s.cells.canDeleteCellAtCurrentFrame, isFalse, reason: 'stood');
+      final steps = s.historyManager.undoCount;
+      s.cells.deleteCellAtCurrentFrame();
+      expect(s.historyManager.undoCount, steps);
+
+      sweep(s, [m1], from: 0, to: 2);
+      expect(s.cells.canDeleteCellAtCurrentFrame, isFalse, reason: 'swept');
+      s.cells.deleteCellAtCurrentFrame();
+      expect(s.historyManager.undoCount, steps);
+      expect(s.frameRangeSelection.value, isNotNull, reason: 'none let go');
+
+      sweep(s, [m1], from: 0, to: 4);
+      expect(
+        s.cells.canDeleteCellAtCurrentFrame,
+        isTrue,
+        reason: 'the band reaches a block that holds one',
+      );
+
+      // And where no canvas stands to take one out, as none is hung.
+      s.clearFrameRangeSelection();
+      stand(s, m1, 3);
+      expect(s.cells.canDeleteCellAtCurrentFrame, isTrue, reason: '⛔전제');
+      s.pixelEditing.coordinator = null;
+      expect(s.cells.canDeleteCellAtCurrentFrame, isFalse, reason: 'canvas');
+      sweep(s, [m1], from: 0, to: 4);
+      expect(s.cells.canDeleteCellAtCurrentFrame, isFalse, reason: 'canvas');
+    });
+
+    test('a row riding the conte is emptied by the same law (H75)', () {
+      final s = rig();
+      s.selectCut(const CutId('cut-3'));
+      standUpTheCanvas(s);
+      paint(s, c1, 0, 10);
+      paint(s, c1, 1, 20);
+      stand(s, c1, 2);
+      expect(s.cells.canDeleteCellAtCurrentFrame, isTrue);
+
+      s.cells.deleteCellAtCurrentFrame();
+
+      expect(shown(s, c1), [10, 0, 0]);
+    });
+
+    // The conte panel's own rail: the row of the SEAT that row rides at,
+    // stood on at the cut's frame [ownFrame] — cut 3 starts at 24.
+    void standOnTheRail(EditorSessionManager s, LayerId row, int ownFrame) =>
+        s.standOnRow(
+          LayerRowAddress(
+            trackConteRowId(
+              const TrackId('track'),
+              seat: conteSeatOf(s.requireActiveCut, row)!,
+            ),
+          ),
+          panel: WorkingPanel.storyboard,
+          globalFrameIndex: 24 + ownFrame,
+        );
+
+    test('🎯the conte PANEL\'s Delete, stood on a row riding the conte, '
+        'empties the picture its block shows — the timeline\'s delete on '
+        'that cell (H75)', () {
+      final s = rig();
+      s.selectCut(const CutId('cut-3'));
+      standUpTheCanvas(s);
+      paint(s, c1, 0, 10);
+      paint(s, c1, 1, 20);
+      final blocks = s.requireActiveCut.layers.first.timeline;
+      standOnTheRail(s, c1, 2);
+      expect(s.activeLayerId, c1, reason: '⛔전제');
+      expect(s.workingPanel, WorkingPanel.storyboard, reason: '⛔전제');
+
+      final panel = StoryboardToolbarPanelContext(s);
+      expect(panel.deleteSubject, PillSubject.cells);
+      panel.deleteSelectionSubject();
+
+      expect(shown(s, c1), [10, 0, 0]);
+      expect(
+        s.requireActiveCut.layers.first.timeline,
+        blocks,
+        reason: 'the conte keeps every block — a picture went, no block',
+      );
+    });
+
+    test('⛔it is dark over a block that shows no picture, and the press '
+        'takes nothing', () {
+      final s = rig();
+      s.selectCut(const CutId('cut-3'));
+      standUpTheCanvas(s);
+      paint(s, c1, 0, 10);
+      standOnTheRail(s, c1, 4);
+      expect(s.activeLayerId, c1, reason: '⛔전제');
+      final steps = s.historyManager.undoCount;
+
+      final panel = StoryboardToolbarPanelContext(s);
+      expect(panel.deleteSubject, PillSubject.nothing);
+      panel.deleteSelectionSubject();
+
+      expect(shown(s, c1), [10, 0, 0]);
+      expect(s.historyManager.undoCount, steps);
+    });
+
+    test('the pictures of many cels, on many rows, go in one undo step', () {
+      final s = rig();
+      final steps = s.historyManager.undoCount;
+
+      s.clipboard.emptyPictures({
+        m1: [cel(m1, 0), cel(m1, 1)],
+        m2: [cel(m2, 2)],
+      }, description: 'Delete selected cells');
+
+      expect(shown(s, m1), [0, 0, 120]);
+      expect(shown(s, m2), [130, 140, 0]);
+      expect(s.historyManager.undoCount, steps + 1);
+
+      s.undo();
+      expect(shown(s, m1), [100, 110, 120]);
+      expect(shown(s, m2), [130, 140, 150]);
     });
   });
 }

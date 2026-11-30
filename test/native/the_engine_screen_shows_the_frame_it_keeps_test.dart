@@ -25,6 +25,7 @@ import 'package:anicel/src/native/composite_tree_plan.dart';
 import 'package:anicel/src/native/engine_tile_ledger.dart';
 import 'package:anicel/src/native/screen_texture.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
+import 'package:anicel/src/ui/debug/measurement_mode.dart';
 import 'package:anicel/src/ui/debug/screen_asked.dart';
 import 'package:anicel/src/ui/playback/stacked_frame_picture.dart';
 
@@ -441,7 +442,8 @@ void main() {
   // What a show asked is told for the frame statistics ([ScreenAsked]):
   // the texels it drew — all of a target nothing was drawn on —, the
   // display's scale — the zoom by the device's ratio — and the mode the
-  // display's law picks by it, Blend under 100% and Nearest from it.
+  // display's law picks by it: Blend at 50% and under, Bilinear over it to
+  // 100% (유저 2026-11-25 Q16) and Nearest from it.
   test('a show tells what it asked of the engine: its texels, the '
       'display\'s scale and the mode by it', () async {
     final screen = EngineStackScreen(engine.composite, engine.letters);
@@ -452,7 +454,8 @@ void main() {
     expect(ScreenAsked.last, isNull, reason: 'none shown yet');
 
     for (final (zoom, ratio, size, mode) in const [
-      (0.5, 1.5, (96, 40), GpuSampling.blend),
+      (0.25, 1.5, (24, 10), GpuSampling.blend),
+      (0.5, 1.5, (96, 40), GpuSampling.bilinear),
       (0.5, 2.0, (40, 96), GpuSampling.nearest),
     ]) {
       final (width, height) = size;
@@ -474,6 +477,103 @@ void main() {
         mode: mode,
       ));
     }
+  });
+
+  // The debug window's switch reaches the composite as the screen is shown
+  // (유저 2026-11-25 Q15): thrown, the show's pass with the window is asked
+  // for — a pass of its own to come, so the full one stands in for it —,
+  // and once made it shows what the pass without it showed.
+  test("a show tells its composite the debug window's switch", () async {
+    final screen = EngineStackScreen(engine.composite, engine.letters);
+    addTearDown(screen.free);
+    addTearDown(MeasurementMode.reset);
+    await screen.compose(frameOf(cel(3)));
+    int stoodIn() => engine.composite.engine.compiles.stoodIn;
+
+    // Three quarters: Bilinear, through the window where it is thrown.
+    int shown() {
+      final target = shownSurfaceOf(96, 40);
+      addTearDown(target.free);
+      screen.show(
+        target,
+        (96, 40),
+        viewport: CanvasViewport(zoom: 0.75),
+        devicePixelRatio: 1,
+      );
+      return target.fingerprint();
+    }
+
+    // Shown till a show stands in no more: its own pass, compiled apart,
+    // is made.
+    Future<int> shownByItsOwn() async {
+      final deadline = DateTime.now().add(const Duration(minutes: 2));
+      for (;;) {
+        final before = stoodIn();
+        final fingerprint = shown();
+        if (stoodIn() == before) {
+          return fingerprint;
+        }
+        expect(DateTime.now().isBefore(deadline), isTrue, reason: 'it came');
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    }
+
+    final off = await shownByItsOwn();
+    MeasurementMode.tentWindow.value = true;
+    final before = stoodIn();
+    expect(shown(), off, reason: 'the full pass, standing in');
+    expect(stoodIn(), greaterThan(before), reason: 'its own to come');
+    expect(await shownByItsOwn(), off, reason: 'the window changes no byte');
+  });
+
+  // The debug window's composite variant reaches the engine as a screen is
+  // shown (유저 2026-11-26 Q1): a frame composed after a show under one is
+  // made by its pass — no read, nothing at all — once that pass is made,
+  // the full one standing in for it meanwhile; one composed after a show
+  // under none again is what the first one composed was.
+  test("a show tells the engine the debug window's composite variant", () async {
+    addTearDown(MeasurementMode.reset);
+    int stoodIn() => engine.composite.engine.compiles.stoodIn;
+    // A frame composed on a screen of its own, and shown whole.
+    Future<int> composed() async {
+      final screen = EngineStackScreen(engine.composite, engine.letters);
+      addTearDown(screen.free);
+      await screen.compose(frameOf(cel(3)));
+      final target = shownSurfaceOf(96, 40);
+      addTearDown(target.free);
+      screen.show(
+        target,
+        (96, 40),
+        viewport: CanvasViewport(zoom: 1),
+        devicePixelRatio: 1,
+      );
+      return target.fingerprint();
+    }
+
+    // Composed till its compose stands in no more: the variant's own pass
+    // is made.
+    Future<int> composedByItsOwn() async {
+      final deadline = DateTime.now().add(const Duration(minutes: 2));
+      for (;;) {
+        final before = stoodIn();
+        final fingerprint = await composed();
+        if (stoodIn() == before) {
+          return fingerprint;
+        }
+        expect(DateTime.now().isBefore(deadline), isTrue, reason: 'it came');
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    }
+
+    final none = await composedByItsOwn();
+    MeasurementMode.compositeVariant.value = GpuCompositeVariant.noRead;
+    // Its show tells the engine; the next compose is under it.
+    await composed();
+    final unread = await composedByItsOwn();
+    MeasurementMode.compositeVariant.value = GpuCompositeVariant.none;
+    await composed();
+    expect(unread, isNot(none), reason: 'no read: a part of the pass out');
+    expect(await composed(), none, reason: 'none again: as it was');
   });
 
   // 🚨SHOWN AGAIN ON THE TARGET THAT HOLDS IT, A FRAME IS DRAWN WHERE IT

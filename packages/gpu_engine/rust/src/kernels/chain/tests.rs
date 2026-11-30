@@ -64,7 +64,7 @@ fn chained(tiles: wgpu::Buffer, ops: &[Op]) -> Option<Lent> {
 /// [`chained`], the ops reading `stored` beside the tiles.
 fn chained_over(tiles: wgpu::Buffer, stored: Stored, ops: &[Op]) -> Option<Lent> {
     let rig = composite_rig();
-    chain().run(rig.engine, &rig.composite, stored, Lent::alone(tiles), RECT, ops)
+    chain().run(rig.engine, &rig.composite, stored, Some(Lent::alone(tiles)), RECT, ops)
 }
 
 /// The tiles over `rect` holding `pixels` at `picture`, clear elsewhere:
@@ -283,7 +283,7 @@ fn each_op_puts_into_buffers_taken_again_what_it_puts_into_new_ones() {
     let ran = |op: &Op| {
         let tiles = Lent::alone(tiles_on(&engine, |x, y| spotted(95, x, y)));
         let stored = Stored { pages: std::slice::from_ref(&map_tiles), sets: &sets };
-        let put = chain.run(&engine, &composite, stored, tiles, RECT, std::slice::from_ref(op));
+        let put = chain.run(&engine, &composite, stored, Some(tiles), RECT, std::slice::from_ref(op));
         let bytes = read_buffer(&engine, put.expect("chain").buffer());
         bytes[..TILES.len() * TILE_TEXELS as usize * 4].to_vec()
     };

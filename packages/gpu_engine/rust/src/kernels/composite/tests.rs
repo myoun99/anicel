@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 
 use super::{
     Batch, Budget, BufferChain, Compiled, Composite, DEPTH, KeyChain, Laid, NO_EDGE, Plan, Step,
-    TILE, TILE_TEXELS, TileAt, TileSet, WHOLE, check_depth, cut,
+    TILE, TILE_BYTES, TILE_TEXELS, TileAt, TileSet, WHOLE, check_depth, cut,
 };
 use crate::device::Engine;
 use crate::kernels::blend::mode::{
@@ -243,6 +243,7 @@ impl Scene {
             steps: &self.steps,
             mask: None,
             stamps: None,
+            variant: 0,
         }
     }
 }
@@ -1742,6 +1743,7 @@ fn a_pass_holds_two_levels_to_depth() {
         steps: &steps,
         mask: None,
         stamps: None,
+        variant: 0,
     };
     let run = |levels| {
         let budget = Budget {
@@ -1895,6 +1897,7 @@ fn shown_on(
         steps: &steps,
         mask: None,
         stamps: None,
+        variant: 0,
     };
     composite.show(engine, &plan, texture, rect, composite.widest()).expect("show");
     engine.read_texture(texture).expect("read the surface back")
@@ -1971,6 +1974,7 @@ fn a_timed_walk_s_submit_is_told_of_the_door_that_asked() {
         steps: &steps,
         mask: None,
         stamps: None,
+        variant: 0,
     };
     let texture = surface_on(&engine, SCREEN_SIZE, wgpu::TextureFormat::Rgba8Unorm);
     composite.show(&engine, &plan, &texture, whole_screen(), composite.widest()).expect("show");
@@ -2129,6 +2133,7 @@ fn the_screen_holds_the_canvas_premultiplied() {
         steps: &steps,
         mask: None,
         stamps: None,
+        variant: 0,
     };
     let texture = surface((TILE, TILE), wgpu::TextureFormat::Rgba8Unorm);
     let whole = [0, 0, TILE, TILE];
@@ -2162,6 +2167,7 @@ fn a_surface_is_shown_only_inside_it_and_in_its_formats() {
         steps: &steps,
         mask: None,
         stamps: None,
+        variant: 0,
     };
     let texture = surface(SCREEN_SIZE, wgpu::TextureFormat::Rgba8Unorm);
     let show = |texture: &wgpu::Texture, rect| {
@@ -2197,6 +2203,8 @@ fn a_pass_is_compiled_once_for_its_output_and_modes() {
         modes: ResampleModes::default().with(&turned.words()),
         levels: 1,
         masked: false,
+        windowed: false,
+        variant: 0,
     };
     let composite = &apart().composite;
     let taken = composite.pass(apart().engine, own);
@@ -2215,7 +2223,7 @@ fn a_pass_asked_for_while_what_is_compiled_apart_is_held_comes_once_it_is_let_go
     let turn = a_device_of_its_own();
     let engine = turn.engine();
     let composite = Composite::new(&engine).expect("compile the composite");
-    let own = Compiled { surface: None, modes: ResampleModes::default(), levels: 1, masked: false };
+    let own = Compiled { surface: None, modes: ResampleModes::default(), levels: 1, masked: false, windowed: false, variant: 0 };
     let made = || composite.passes.made(own);
     engine.apart.hold();
     let any = composite.pass(&engine, own);
@@ -2242,7 +2250,7 @@ fn a_pass_that_stands_in_for_its_own_is_counted_and_its_own_compile_too() {
     let turn = a_device_of_its_own();
     let engine = turn.engine();
     let composite = Composite::new(&engine).expect("compile the composite");
-    let own = Compiled { surface: None, modes: ResampleModes::default(), levels: 1, masked: false };
+    let own = Compiled { surface: None, modes: ResampleModes::default(), levels: 1, masked: false, windowed: false, variant: 0 };
     let compiles = || {
         let mut into = [0u64; 6];
         // SAFETY: `engine` is live and `into` holds six words.
@@ -2315,7 +2323,7 @@ fn a_pass_compiled_for_a_plan_composites_as_the_full_one() {
     // The rows scene's maps are all copies and it opens no group and lays
     // nothing under a mask: a pass compiled for no mode, holding one level,
     // with no mask. The masked turn is one level, Blend's, with the mask.
-    let copies = Compiled { surface: None, modes: ResampleModes::default(), levels: 1, masked: false };
+    let copies = Compiled { surface: None, modes: ResampleModes::default(), levels: 1, masked: false, windowed: false, variant: 0 };
     let turned = ResampleModes::default().with(&pose("turn").words());
     let masked_turn = Compiled { modes: turned, masked: true, ..copies };
     let passes = &apart().composite.passes;
@@ -2509,18 +2517,14 @@ fn a_row_lays_nothing_where_it_is_not_live() {
         steps: &steps,
         mask: None,
         stamps: None,
+        variant: 0,
     };
     let tiles = [(0, 0), (1, 0)];
     let whole = composite.run(engine, &plan, &tiles, NO_EDGE, composite.widest());
     let whole = read_buffer(engine, &whole.expect("composite").out);
     let mut laid = super::lay(&steps, &sets, &tiles, 1, 1).expect("lay");
     laid[0].live[1] = false;
-    let out = engine.device().create_buffer(&wgpu::BufferDescriptor {
-        label: Some("test out"),
-        size: 2 * TILE_TEXELS * 4,
-        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC,
-        mapped_at_creation: false,
-    });
+    let out = super::spares::out_of(engine, tiles.len());
     composite
         .walk_laid(
             std::panic::Location::caller(),
@@ -2539,6 +2543,76 @@ fn a_row_lays_nothing_where_it_is_not_live() {
     assert!(culled[..half] == whole[..half], "the live tile");
     assert!(whole[half..].iter().any(|&byte| byte != 0), "the row reaches the second tile");
     assert!(culled[half..].iter().all(|&byte| byte == 0), "the dead tile");
+}
+
+// A picture's tiles are put by the run's last pass itself, on a page it
+// binds to put on (to_tiles.wgsl): onto a page its plan lays rows from as
+// well, the run is refused, nothing submitted — the device refuses one
+// buffer read and put in one pass.
+#[test]
+fn a_picture_is_put_onto_no_page_its_plan_reads() {
+    let Rig { engine, composite } = rig();
+    let mut pool = Pool::default();
+    let sets = vec![pool.set(54, (0, 0), (1, 1), |_, _| Some(0))];
+    let pages = pool.upload(engine);
+    let steps = [row(0, (0, 0), WHOLE, NORMAL)];
+    let plan = Plan {
+        pages: &pages,
+        sets: &sets,
+        keys: &[],
+        matrices: &[],
+        chains: &[],
+        steps: &steps,
+        mask: None,
+        stamps: None,
+        variant: 0,
+    };
+    let onto = super::Placed { pages: &pages, at: &[TileAt { page: 0, slot: 1 }] };
+    let ran = composite.run_onto(engine, &plan, &[(0, 0)], NO_EDGE, onto, composite.widest());
+    assert!(ran.is_none());
+    assert_eq!(crate::last_error(), "a picture is put onto a page its plan lays rows from");
+}
+
+// A page given back is the engine's stand-in in a pool's pages
+// (`Engine::no_page`): a picture put onto a pool that names it, of a plan
+// whose own pool names it too, is put — on the page its place is on, the
+// one it binds to put on —, the run's tile at its place and nothing beside
+// it (관제 2026-11-26 14:06: S5_BA cut 352 was refused so on build
+// 13baeeeb6, and the canvas stopped there).
+#[test]
+fn a_picture_is_put_where_both_pools_name_the_stand_in_for_a_page_given_back() {
+    let Rig { engine, composite } = rig();
+    let mut pool = Pool::default();
+    let sets = vec![pool.set(55, (0, 0), (1, 1), |_, _| Some(0))];
+    let mut pages = pool.upload(engine);
+    pages.push(engine.no_page());
+    let steps = [row(0, (0, 0), WHOLE, NORMAL)];
+    let plan = Plan {
+        pages: &pages,
+        sets: &sets,
+        keys: &[],
+        matrices: &[],
+        chains: &[],
+        steps: &steps,
+        mask: None,
+        stamps: None,
+        variant: 0,
+    };
+    let page = engine.device().create_buffer(&wgpu::BufferDescriptor {
+        label: Some("a picture's page"),
+        size: 2 * TILE_BYTES,
+        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+        mapped_at_creation: false,
+    });
+    let onto_pages = [engine.no_page(), page.clone()];
+    let onto = super::Placed { pages: &onto_pages, at: &[TileAt { page: 1, slot: 1 }] };
+    composite.run_onto(engine, &plan, &[(0, 0)], NO_EDGE, onto, composite.widest()).expect("put");
+    let ran = composite.run(engine, &plan, &[(0, 0)], NO_EDGE, composite.widest()).expect("run");
+    let (put, tile) = (read_buffer(engine, &page), TILE_BYTES as usize);
+    let ran = read_buffer(engine, &ran.out);
+    assert!(ran.iter().any(|&byte| byte != 0), "premise: the row lays something");
+    assert!(put[tile..] == ran[..], "its place: the run's tile");
+    assert!(put[..tile].iter().all(|&byte| byte == 0), "and nothing beside it");
 }
 
 // A step's bit is its own past the first word of steps: forty rows, two on
@@ -2564,6 +2638,7 @@ fn a_row_s_bit_is_its_own_past_a_word_of_steps() {
             steps,
             mask: None,
             stamps: None,
+            variant: 0,
         };
         let done = composite.run(engine, &plan, &[(0, 0), (1, 0)], NO_EDGE, composite.widest());
         read_buffer(engine, &done.expect("composite").out)
@@ -2934,6 +3009,7 @@ fn stamped_on_blue(source: &Source, mode: u32) -> (Vec<u8>, [(i32, i32); 2]) {
         steps: &steps,
         mask: None,
         stamps: None,
+        variant: 0,
     };
     let tiles = [(0, 0), (1, 0)];
     let budget = composite.widest();
@@ -3125,6 +3201,18 @@ fn a_tile_set_read_from_words_holds_each_tile_its_word_names() {
     assert_eq!(set.tiles, vec![Some(far), None, Some(near)]);
 }
 
+/// `source`'s code, its comments left out: each line's, trimmed, the empty
+/// ones dropped — what a pin that reads a shader for what no pixel shows
+/// reads.
+fn code_of(source: &str) -> String {
+    source
+        .lines()
+        .map(|line| line.split("//").next().unwrap_or_default().trim())
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// The pass calls R1 once and blend_laid once (composite.wgsl's ⚠️ above
 /// `step_sampled`): the shader compiler writes each call out whole, and
 /// the pass every plan takes held R1 three times and the blend four, which
@@ -3132,11 +3220,84 @@ fn a_tile_set_read_from_words_holds_each_tile_its_word_names() {
 /// are counted in the code, its comments left out.
 #[test]
 fn the_pass_calls_r1_once_and_the_blend_once() {
-    let code: Vec<&str> = include_str!("composite.wgsl")
-        .lines()
-        .map(|line| line.split("//").next().unwrap_or_default())
-        .collect();
-    let calls = |name: &str| code.iter().map(|line| line.matches(name).count()).sum::<usize>();
+    let code = code_of(include_str!("composite.wgsl"));
+    let calls = |name: &str| code.matches(name).count();
     assert_eq!(calls("resample("), 1);
     assert_eq!(calls("blend_laid("), 1);
+}
+
+/// 🚨THE WINDOW IS BEHIND A BARRIER BOTH WAYS (composite.wgsl's
+/// `stage_row`): every word of a row is in before a tap reads one, and
+/// every tap of the last row is read before the next row's words go in.
+/// A race either way is one no pin of what is laid can be sure to open —
+/// the second did not on the RTX 4080 in any scene here (2026-11-24) —,
+/// and a Mali or an Adreno, what the window was made for (card
+/// the-galaxy-tab-canvas-went-slow-on-build-1095), may run a workgroup's
+/// threads further apart (관제 11-24 22:3x). So the code is read for
+/// them, its comments left out.
+#[test]
+fn the_window_is_behind_a_barrier_both_ways() {
+    let code = code_of(include_str!("composite.wgsl"));
+    assert!(
+        code.contains("if (stage_at != NO_STAGE) {\nworkgroupBarrier();\nstage_at = NO_STAGE;"),
+        "the last row's taps are read before its window is let go of",
+    );
+    assert!(
+        code.contains("}\nworkgroupBarrier();\nstage_box = box;\nstage_at = at;"),
+        "a row's words are all in before its window is read",
+    );
+}
+
+// The composite's switch (🗣️유저 2026-11-25, card
+// the-galaxy-tab-canvas-went-slow-on-build-1095 Q15 — the debug window's):
+// off, a plan's own pass is asked for with no window; thrown, its pass with
+// the window is — the same plan's but for it —, the full one standing in
+// meanwhile; and the screen is R1's either way.
+#[test]
+fn a_composite_switched_to_its_window_asks_for_its_pass_with_it() {
+    let engine = rig().engine;
+    let own = Rig { engine, composite: Composite::new(engine).expect("compile the composite") };
+    let (page, canvas) = composited_canvas();
+    let (_, halved) = cameras()[3];
+    let texture = surface(SCREEN_SIZE, wgpu::TextureFormat::Rgba8Unorm);
+    let show = || shown_on(&own, &page, halved, &texture, whole_screen());
+    let off = show();
+    own.composite.settle();
+    let asked = || own.composite.passes.asked_for();
+    let first = asked();
+    let [without] = first[..] else { panic!("one pass asked for: {first:?}") };
+    assert!(!without.windowed, "off: its pass has no window");
+    // 「기본은 끔」 is the pass that stands in too: what runs while its own
+    // compiles, switch off or on, reads no window.
+    assert!(!Compiled::full(without.surface).windowed, "the full one stands in with no window");
+    own.composite.window(true);
+    let _asks = show();
+    own.composite.settle();
+    let on = show();
+    let with = Compiled { windowed: true, ..without };
+    assert_eq!(asked().iter().filter(|each| **each == with).count(), 1, "{:?}", asked());
+    assert!(own.composite.passes.made(with).is_some_and(|made| Some(made) != own.composite.passes.made(without)));
+    assert!(off == on, "the window changes no byte");
+    assert!(on == screen_by_r1(&halved, &canvas));
+}
+
+/// 🚨THE WINDOW TAKES EVERY ROW THE TENT SAMPLES (composite.wgsl's
+/// `stage_row`, resample.wgsl's `resample_tented`): Bilinear is the
+/// screen's over 50% and under 100% (유저 2026-11-25 Q16), where the window
+/// was made for, and a window that left a tent out would read it as
+/// before, slower — no pin of what is laid sees that. So the one question
+/// both ask is read for in the code, its comments left out. And the window
+/// is read only where the composite's switch is thrown (유저 2026-11-25
+/// Q15, 「기본은 끔」): a pass that read it unasked lays the same bytes, so
+/// that is read for in the code too.
+#[test]
+fn the_window_takes_every_row_the_tent_samples() {
+    let composite = code_of(include_str!("composite.wgsl"));
+    let resample = code_of(crate::kernels::shared::RESAMPLE_WGSL);
+    assert!(composite.contains("if (!resample_tented(map) || !resample_affine(map)) {"), "the window's rows");
+    assert!(resample.contains("if (resample_with_blend && resample_tented(map)) {"), "the tent's");
+    assert!(
+        composite.contains("if (!rowed || !resample_with_blend || !composite_with_window) {"),
+        "the switch's"
+    );
 }

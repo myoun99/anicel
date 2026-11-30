@@ -578,7 +578,7 @@ class _TreePlan {
             picture,
             from: from == null
                 ? null
-                : (source: from, before: effects.sublist(since, at)),
+                : _stepSourceOf(from, effects.sublist(since, at)),
           );
           ops.addAll(ran.ops);
           from = ran.made;
@@ -714,6 +714,17 @@ class _TreePlan {
     },
     PluginEffect(:final effect) => _pluginStep(effect, picture).ops,
   };
+
+  /// What a step's input is made of: [source], the [before] effects run
+  /// over it since, and how far past it they paint.
+  PluginStepSource _stepSourceOf(
+    Object source,
+    List<ResolvedLayerEffect> before,
+  ) => (
+    source: source,
+    before: before,
+    reach: resolveCompositeEffectPlan(before, paper: paper).outsetPixels,
+  );
 
   /// [effect]'s step: the host's, run over [picture] as the chain has come
   /// to it, a round of the plan each ([plugins], 🗣️I-132-Q34 a) — what it

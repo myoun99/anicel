@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
@@ -16,6 +17,7 @@ import '../repaint_props.dart';
 import '../theme/app_theme.dart';
 import '../timeline/memo_token.dart';
 import '../widgets/axis_bar_gesture.dart';
+import '../widgets/handle_mark.dart';
 import 'box_chrome.dart';
 import 'box_press.dart';
 import 'canvas_touch_contacts.dart';
@@ -664,12 +666,29 @@ class _RowTransformBoxState extends State<RowTransformBox> {
           told(event);
         }
       },
-      child: _claimed(_screenCorners),
+      // H79: the handle or the knob the hand is on is drawn as big as it
+      // is taken.
+      child: MarkUnderHand<BoxPressHit>(
+        takes: _markAt,
+        builder: (context, underHand) =>
+            _claimed(_screenCorners, underHand),
+      ),
     );
   }
 
+  /// The handle or the knob a press at [local] takes — null for any other
+  /// press.
+  BoxPressHit? _markAt(Offset local) => switch (_pressAt(local)) {
+    final hit? when hit.press == BoxPress.handle => hit,
+    final hit? when hit.press == BoxPress.tangent => hit,
+    _ => null,
+  };
+
   /// The box over the presses it claims ([_claims]).
-  Widget _claimed(List<Offset> corners) {
+  Widget _claimed(
+    List<Offset> corners,
+    ValueListenable<BoxPressHit?> underHand,
+  ) {
     return HitGate(
       admits: _claims,
       // PEN-13: raw contact tracking for the touch gate — the pan callbacks
@@ -727,6 +746,7 @@ class _RowTransformBoxState extends State<RowTransformBox> {
                 ),
                 tangents: _screenTangents,
                 color: AppColors.accent,
+                underHand: underHand,
               ),
               // A bare CustomPaint sizes to zero under loose constraints;
               // the box must cover (and hit-test across) the whole viewport.
@@ -797,22 +817,37 @@ class _BoxPanGestureRecognizer extends OwningPanGestureRecognizer {
 }
 
 class _RowBoxPainter extends CustomPainter with RepaintOnProps {
-  const _RowBoxPainter({
+  _RowBoxPainter({
     required this.chrome,
     required this.tangents,
     required this.color,
-  });
+    required this.underHand,
+  }) : super(repaint: underHand);
 
   final SelectionTransformChrome chrome;
   final List<BoxTangentChrome> tangents;
   final Color color;
 
+  /// The handle or the knob the hand is on ([MarkUnderHand]).
+  final ValueListenable<BoxPressHit?> underHand;
+
   /// The paths' tangents under the box's own chrome — the order a press
   /// takes them in ([boxPressAt]).
   @override
   void paint(Canvas canvas, Size size) {
-    paintBoxTangents(canvas, tangents, color: color);
-    paintBoxChrome(canvas, chrome, color: color);
+    final hand = underHand.value;
+    paintBoxTangents(
+      canvas,
+      tangents,
+      color: color,
+      underHand: hand?.press == BoxPress.tangent ? hand!.handle : null,
+    );
+    paintBoxChrome(
+      canvas,
+      chrome,
+      color: color,
+      underHand: hand?.press == BoxPress.handle ? hand!.handle : null,
+    );
   }
 
   @override
@@ -822,5 +857,6 @@ class _RowBoxPainter extends CustomPainter with RepaintOnProps {
     ByList(chrome.box),
     ByList(chrome.handles),
     ByList(tangents),
+    ByIdentity(underHand),
   );
 }

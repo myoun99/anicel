@@ -863,6 +863,14 @@ void main() {
       );
     });
 
+    test('a slow request names what it asked: path and query (11-30)', () {
+      expect(
+        slowRequestTarget(Uri.parse('/api/records?since=2026-11-01T00:00')),
+        '/api/records?since=2026-11-01T00:00',
+      );
+      expect(slowRequestTarget(Uri.parse('/api/board')), '/api/board');
+    });
+
     test('🚨the request loop writes it before it answers 500', () {
       final server = File('tool/board_server.dart').readAsStringSync();
       expect(server, contains('_noteFailed(request, e);'));

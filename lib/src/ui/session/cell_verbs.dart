@@ -61,6 +61,11 @@ class CellVerbs {
       // #2) — its blocks, and the transition spans it holds
       // (transition-row-range-in-the-cut).
       _rangeSelections.selectionBlocksToDeleteByLayer() != null ||
+      // 🗣️H101-Q1 (유저 2026-11-30): and the PICTURES of the synced attach
+      // rows it sweeps — their blocks are their base's, so that is what a
+      // delete takes there ([FrameClipboard.
+      // picturesADeleteEmptiesUnderTheBand]).
+      _clipboard.picturesADeleteEmptiesUnderTheBand.isNotEmpty ||
       _selectionTransitionStarts != null ||
       // 🚨F-87 (유저 2026-10-18): and the LANES it swept — an fx header's
       // fx, every other lane's keys ([LaneVerbs.bandLanesToDelete]).
@@ -127,9 +132,15 @@ class CellVerbs {
           ) !=
           null;
     }
-    // SYNCED attach rows: cel removal is out of v1 scope (delete the row
-    // or undo the creation) — cells are display material there. Free
-    // attach rows delete cells like normal (UI-R21 #3).
+    // 🗣️H101-Q1 (유저 2026-11-30): 「켠다 — 싱크 행의 지우기 = 그 블록의 그림
+    // 비우기」. A SYNCED attach row's blocks are its base's — it holds none
+    // of its own to delete — so the press takes the PICTURE out of the
+    // block stood on, as a cut there does: lit where that block shows one
+    // ([FrameClipboard.picturesADeleteEmptiesStanding]). Free attach rows
+    // delete cells like normal (UI-R21 #3).
+    // ↩️It was dark there: 「cel removal is out of v1 scope (delete the row
+    // or undo the creation) — cells are display material there」, a note of
+    // the first attach rows that no one had decided.
     //
     // ↩️SINGLE-CEL (image) rows stood down here too (D22): the covering
     // normalization rebuilt the cel from the same write, so the press only
@@ -137,8 +148,11 @@ class CellVerbs {
     // 레이어도 프레임이 없는 상태는 존재함 … 삭제가능하도록」) gave the row
     // its empty state, and its block deletes by the law every drawing row's
     // does.
-    if (layer == null || isSyncedAttachedLayer(layer)) {
+    if (layer == null) {
       return false;
+    }
+    if (isSyncedAttachedLayer(layer)) {
+      return _clipboard.picturesADeleteEmptiesStanding.isNotEmpty;
     }
 
     return _controllers.timelineController.canDeleteCellAt(
@@ -181,10 +195,22 @@ class CellVerbs {
       }
       return;
     }
+    if (isSyncedAttachedLayer(layer)) {
+      _clipboard.emptyPictures(
+        _clipboard.picturesADeleteEmptiesStanding,
+        description: _deleteStep,
+      );
+      _changes.notifyChanged();
+      return;
+    }
 
     _controllers.timelineController.deleteCellForLayer(layerId: layer.id);
     _changes.notifyChanged();
   }
+
+  /// The undo step a delete files, standing or swept — the name the
+  /// controller gives its own ([TimelineController.deleteBlocksForLayers]).
+  static const _deleteStep = 'Delete selected cells';
 
   /// A live selection routes the delete to EVERY selected block on
   /// EVERY spanned layer (UI-R17 #2/#8) and to the transition spans it
@@ -192,6 +218,9 @@ class CellVerbs {
   /// cells so it clears with the delete.
   /// 🚨F-87 (유저 2026-10-18): and to every LANE it swept, as a range over
   /// that lane deletes — 「fx를 넘어서 뭐든 선택된 대상으로」.
+  /// 🗣️H101-Q1 (유저 2026-11-30): and to the pictures of the synced attach
+  /// rows it swept — read before a block is deleted, off the rows as the
+  /// press found them.
   ///
   /// Whether the band held anything — false leaves the press to the row
   /// stood on.
@@ -199,12 +228,15 @@ class CellVerbs {
     final selectionTargets = _rangeSelections.selectionBlocksToDeleteByLayer();
     final transitionTargets = _selectionTransitionStarts;
     final laneTargets = _laneVerbs.bandLanesToDelete;
+    final pictures = _clipboard.picturesADeleteEmptiesUnderTheBand;
     if (selectionTargets == null &&
         transitionTargets == null &&
-        laneTargets.isEmpty) {
+        laneTargets.isEmpty &&
+        pictures.isEmpty) {
       return false;
     }
-    _project.historyManager.runAsOneStep('Delete selected cells', () {
+    _project.historyManager.runAsOneStep(_deleteStep, () {
+      _clipboard.emptyPictures(pictures, description: _deleteStep);
       if (selectionTargets != null) {
         _controllers.timelineController.deleteBlocksForLayers(
           selectionTargets,

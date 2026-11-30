@@ -128,6 +128,20 @@ void main() {
     expect(openWindow(line), isNull);
   });
 
+  test('🔨opening tells its opener to build first — its own runs wait too '
+      '(a-measurement-window-holds-its-own-openers-cargo)', () {
+    final said = <String>[];
+    int ask(List<String> args) =>
+        windowCommand(line, args, describe: (_) => const [], say: said.add);
+
+    expect(ask(['30', '브러시', '측정']), 0);
+    expect(said, contains(kBuildBeforeTheWindow));
+
+    said.clear();
+    expect(ask(['10', '보드/인프라']), 1);
+    expect(said, isNot(contains(kBuildBeforeTheWindow)));
+  });
+
   group('🔒one window, its opener\'s — a second measurement neither takes '
       'it over nor closes it (a-second-measurement-window-overwrites-the-'
       'first)', () {

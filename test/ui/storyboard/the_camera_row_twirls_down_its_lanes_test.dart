@@ -29,6 +29,8 @@ import 'package:anicel/src/ui/timeline/timeline_lane_rows.dart'
     show TimelineLaneKeyMarker, timelineLaneKeyMarkerSizeOf;
 import 'package:anicel/src/ui/timeline/transform_lane_policy.dart'
     show transformGroupHeaderLane;
+import 'package:anicel/src/ui/widgets/rail_glyph_button.dart'
+    show RailPlateButton;
 
 import '../../helpers/named_finders.dart';
 import '../../helpers/storyboard_host.dart';
@@ -611,7 +613,8 @@ void main() {
         key('storyboard-lane-$which-key-$rowId-$laneId');
 
     bool lit(WidgetTester tester, String which, String laneId) =>
-        tester.widget<InkWell>(arrow(which, laneId)).onTap != null;
+        tester.widget<RailPlateButton>(arrow(which, laneId)).onPressed !=
+        null;
 
     Future<void> press(
       WidgetTester tester,

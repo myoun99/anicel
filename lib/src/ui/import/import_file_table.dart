@@ -3,17 +3,35 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../models/app_input_settings.dart' show AppInput;
+import '../session/row_span_selection.dart';
 import '../text/app_strings.dart';
 import '../text/pixel_size_label.dart';
 import '../text/text_measure.dart';
 import '../theme/app_theme.dart';
+import '../../models/layer_id.dart';
+import '../../models/layer_mark.dart';
 import '../timeline/layer_label_controls.dart'
-    show layerRowNameStyleFor, layerSectionLabelSlotWidth;
+    show
+        LayerMarkChip,
+        LayerMarkEdit,
+        RailSwipeColumnPointer,
+        layerLabelSlotWidth,
+        layerRowNameStyleFor,
+        layerSectionLabelSlotWidth,
+        railSelectedRowColor;
+import '../timeline/layer_rail_columns.dart' show layerRailSlot;
+import '../timeline/layer_row_drag.dart'
+    show FileRowSubject, LayerRowDragTarget, TimelineRowDragHooks;
+import '../timeline/rail_column_swipe.dart';
+import '../timeline/timeline_row_edges.dart';
+import '../timeline/timeline_visible_range.dart';
 import '../widgets/anchored_popup.dart';
+import '../widgets/app_icon_button.dart';
 import '../widgets/app_scrollbar.dart';
 import '../widgets/boolean_dot.dart';
 import '../widgets/ellipsis_text.dart';
-import '../widgets/icon_button_box.dart';
+import '../widgets/instant_tap_region.dart';
 import '../widgets/overflow_scrollers.dart';
 import '../widgets/settings_rows.dart' show settingsHelpTooltip;
 import '../input/control_press_claim.dart';
@@ -101,10 +119,10 @@ class ImportColumn<T> {
 
   /// What a row says for an answer — on its cell, and in the popup its cell
   /// opens — when the row has more to say than the answer's [labelOf]; null
-  /// where it has not. 🗣️I-76-Q1 · F-282 시안 ④: a numbered run's cell names
-  /// the span it brings, 「A2–A3 (2장)」 — picked on the preview, so its one
-  /// answer is that word. F-429-Q5: a cut folder's correction names the
-  /// symbol it rides, 「A에 어태치 (싱크)」.
+  /// where it has not. 🗣️F-282 시안 ④: a cut folder's layer's cell names
+  /// the cels it brings, 「A1–A21 (22장)」, its one answer (a numbered run's
+  /// file row says its span by its name — 🗣️H95). F-429-Q5: a cut folder's
+  /// correction names the symbol it rides, 「A에 어태치 (싱크)」.
   final String? Function(String path, T value)? wordOf;
 
   /// The words this column keeps room for, where its rows say words of
@@ -135,6 +153,12 @@ class ImportColumn<T> {
 
   /// The word [path]'s cell shows.
   String cellWordOf(String path) => wordFor(path, valueOf(path));
+
+  /// Whether [path]'s cell is left ONE answer — the context answered it,
+  /// and the cell shows it locked ([enabledFor]).
+  bool lockedFor(String path) =>
+      answersFor(path).where((option) => enabledFor(path, option)).length <=
+      1;
 }
 
 class ImportFileRow {
@@ -145,15 +169,9 @@ class ImportFileRow {
     required this.modified,
     required this.size,
     required this.resolution,
-    this.lead,
   });
 
   final String path;
-
-  /// What the row wears before its name, in the table's
-  /// [ImportFileTable.leadWidth] — a cut folder's layer row, the timeline
-  /// row's own cells (F-429). Null leaves the room empty.
-  final Widget? lead;
 
   /// The name WITHOUT its extension, which [extension] carries: the name is
   /// what gets cut short when room runs out, the extension never is.
@@ -173,32 +191,55 @@ class ImportFileRow {
 /// pressed ([on]), and whether that is the row's to change at all.
 typedef ImportRowSwitch = ({bool on, bool locked});
 
+/// What a row's colour label says: the label its rows come in wearing
+/// ([mark]), and whether the row makes a row to wear it at all ([asked]).
+typedef ImportRowLabel = ({LayerMark mark, bool asked});
+
+/// 🗣️H91 (유저 2026-11-26): 「임포트 창 — 모두 선택 · 고른 줄들의 넣을 곳 ·
+/// 래스터라이즈를 한 번에 · 불리언 칸은 레이어 비지블처럼 끌어서 일괄로 ·
+/// 고르기는 레이어 패널의 선택 로직을 그대로(선 줄 하나만 미리보기)」. So a
+/// row is picked as a rail row is, by the rail's own code: a press STANDS
+/// on it ([standing] — the preview's), a press let go empties the
+/// selection, a drag off the controls
+/// sweeps one ([LayerRowDragTarget.selectOnly] over [picked]), and a
+/// cell's press acts on the rows the press acts on ([rowsActedOnWithin]).
+/// The switch and the on/off cells act on the press and paint the rows a
+/// drag from them crosses ([RailColumnSwipe]). ↩️A tap toggled a row in
+/// and out of a set, and the preview showed the row toggled in last.
 class ImportFileTable extends StatefulWidget {
   const ImportFileTable({
     super.key,
     required this.rows,
     required this.columns,
-    required this.selected,
-    required this.onRowTap,
+    required this.picked,
+    required this.standing,
+    required this.onStand,
     this.enabled = true,
-    this.leadWidth = 0,
     this.switchOf,
     this.onSwitched,
+    this.labelOf,
+    this.onLabelEdited,
   });
 
   final List<ImportFileRow> rows;
   final List<ImportColumn<Object?>> columns;
-  final Set<String> selected;
-  final ValueChanged<String> onRowTap;
+
+  /// The rows selected, in the order they are drawn.
+  final RowSpanSelection<String> picked;
+
+  /// The row stood on — the one the preview shows.
+  final String? standing;
+
+  /// A press on [path]'s row stands there.
+  final ValueChanged<String> onStand;
   final bool enabled;
 
   /// The switch before a row's name — null for a row with nothing to
-  /// switch — and a row switched off is DRAWN off: the words the table
-  /// draws, and the [ImportFileRow.lead] its owner dims (🗣️F-595 ②, 유저
-  /// 2026-11-16: 「임포트시 이름왼쪽행으로 불리언버튼 만들어서 해제되있으면
-  /// 임포트버튼 눌렀을때 임포트안하도록. 해제하면 물론 해당 행 비활성화표시도
-  /// 같이」). Its slot is kept on every row and over the header, switch or
-  /// none.
+  /// switch — and a row switched off is DRAWN off, every word of it
+  /// (🗣️F-595 ②, 유저 2026-11-16: 「임포트시 이름왼쪽행으로 불리언버튼
+  /// 만들어서 해제되있으면 임포트버튼 눌렀을때 임포트안하도록. 해제하면 물론
+  /// 해당 행 비활성화표시도 같이」). Its slot is kept on every row and over
+  /// the header, switch or none.
   ///
   /// ⛔Its questions stay answerable: 「비활성화표시」 asked for a look, and a
   /// settings row is switched off by its own 넣을 곳 (「제외」) — locked,
@@ -206,17 +247,31 @@ class ImportFileTable extends StatefulWidget {
   final ImportRowSwitch? Function(String path)? switchOf;
 
   /// [paths] switched [on] — the rows a press on one speaks for
-  /// ([importRowsPressedWith]).
+  /// ([rowsActedOnWithin]).
   final void Function(Iterable<String> paths, bool on)? onSwitched;
+
+  /// The colour label after a row's switch — the timeline rail's own chip
+  /// and picker ([LayerMarkChip]), in the slot the rail keeps it in — null
+  /// for a row with no label to say. A row that makes no row
+  /// ([ImportRowLabel.asked] false: a sound, a file only registered) wears
+  /// its label OFF, as a hidden layer's, and is not pressed; its slot is
+  /// kept on every row and over the header, label or none.
+  ///
+  /// 🗣️H96 (유저 2026-11-26): 「임포트창에 색라벨 만들어서 레이어로
+  /// 생성될때 활성화해서 정해서 임포트할수있게」.
+  final ImportRowLabel? Function(String path)? labelOf;
+
+  /// [edit] made to the label of [paths] — the rows a press on one speaks
+  /// for ([rowsActedOnWithin]).
+  final void Function(Iterable<String> paths, LayerMarkEdit edit)?
+  onLabelEdited;
 
   /// The switch's slot: the timeline rail's section band, where the export
   /// window's cels list wears its own row switch.
   static const double switchWidth = layerSectionLabelSlotWidth;
 
-  /// The room before every row's name for its [ImportFileRow.lead] —
-  /// kept on every row and over the header alike, so the names stand in
-  /// one column whether a row wears a lead or not.
-  final double leadWidth;
+  /// The colour label's slot: the rail's own, right after its section band.
+  static const double labelWidth = layerLabelSlotWidth;
 
   /// Below this much room a name is no longer READ, and the name is the
   /// row's subject. The fixed columns used to take whatever they were given
@@ -240,12 +295,10 @@ class ImportFileTable extends StatefulWidget {
     BuildContext context, {
     required List<ImportFileRow> rows,
     required List<ImportColumn<Object?>> columns,
-    double leadWidth = 0,
   }) => _ImportTableMetrics.of(
     context,
     rows: rows,
     columns: columns,
-    leadWidth: leadWidth,
   ).tableWidthFor(nameMinWidth);
 
   /// The width that gives the name [namePreferredWidth].
@@ -253,12 +306,10 @@ class ImportFileTable extends StatefulWidget {
     BuildContext context, {
     required List<ImportFileRow> rows,
     required List<ImportColumn<Object?>> columns,
-    double leadWidth = 0,
   }) => _ImportTableMetrics.of(
     context,
     rows: rows,
     columns: columns,
-    leadWidth: leadWidth,
   ).tableWidthFor(namePreferredWidth);
 
   @override
@@ -271,7 +322,6 @@ class ImportFileTable extends StatefulWidget {
 /// asked those numbers separately, and the name got what was left.
 class _ImportTableMetrics {
   _ImportTableMetrics._({
-    required this.leadWidth,
     required this.modifiedWidth,
     required this.sizeWidth,
     required this.resolutionWidth,
@@ -283,7 +333,6 @@ class _ImportTableMetrics {
     BuildContext context, {
     required List<ImportFileRow> rows,
     required List<ImportColumn<Object?>> columns,
-    required double leadWidth,
   }) {
     final text = TextMeasure(
       context,
@@ -292,7 +341,6 @@ class _ImportTableMetrics {
 
     final chipHeight = text.size('Ag').height + 2 * chipPadV + 2 * chipBorder;
     return _ImportTableMetrics._(
-      leadWidth: leadWidth,
       modifiedWidth:
           text.widest([
             AppText.strings.imModified,
@@ -355,19 +403,18 @@ class _ImportTableMetrics {
   static const double dotSize = 20;
   static const double dotGap = 4;
 
-  final double leadWidth;
   final double modifiedWidth;
   final double sizeWidth;
   final double resolutionWidth;
   final List<double> columnWidths;
   final double rowHeight;
 
-  /// A line's height inside its row's padding — what a lead stands in.
+  /// A line's height inside its row's padding — what a switch stands in.
   double get lineHeight => rowHeight - 2 * rowPadV;
 
   double get _fixedWidth =>
       ImportFileTable.switchWidth +
-      leadWidth +
+      ImportFileTable.labelWidth +
       modifiedWidth +
       sizeWidth +
       resolutionWidth +
@@ -405,14 +452,52 @@ class _ImportFileTableState extends State<ImportFileTable> {
     }
   }
 
+  /// The rows' paths, in the order they are drawn — what a sweep spans.
+  List<String> get _paths => [for (final row in widget.rows) row.path];
+
+  /// The selection as the list draws it: its rows that are still here.
+  /// 🚨What disappears never keeps the selection (the rail's law) — said
+  /// HERE, where the selection is read, so a row that leaves the list by
+  /// any road (a landed import, a folder's rows) is no row a press acts
+  /// on. ↩️The window took landed settings rows out of the selection by
+  /// hand (dd9842e66), one road of several.
+  List<String> get _selected {
+    final drawn = _paths.toSet();
+    return [
+      for (final path in widget.picked.rows.value)
+        if (drawn.contains(path)) path,
+    ];
+  }
+
+  /// The select drag's hooks: a row is in the selection by its path, and a
+  /// sweep starts there ([RowSpanSelection]). Read at the event, so one set
+  /// serves every build.
+  late final TimelineRowDragHooks _sweepHooks =
+      TimelineRowDragHooks.selectOnly(
+        isInRowSelection: (subject) =>
+            subject is FileRowSubject && _selected.contains(subject.path),
+        onSelectBegin: (subject) {
+          if (subject is FileRowSubject) {
+            widget.picked.begin(subject.path);
+          }
+        },
+        onSelectEnd: () => widget.picked.end(),
+      );
+
+  /// Every row selected (H91 ①: 「모두 선택」).
+  void _pickAll() => widget.picked.rows.value = _paths;
+
+  /// [_selected] read once a build, for every row the build lays.
+  List<String> _selectedAsBuilt = const [];
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    _selectedAsBuilt = _selected;
     final metrics = _ImportTableMetrics.of(
       context,
       rows: widget.rows,
       columns: widget.columns,
-      leadWidth: widget.leadWidth,
     );
     // Below the width that keeps every column and a readable name, the
     // table scrolls sideways at that width instead of overflowing — the
@@ -452,7 +537,19 @@ class _ImportFileTableState extends State<ImportFileTable> {
             builder: (context, constraints) => Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(child: _rowList(theme, metrics)),
+                Expanded(
+                  child: RailColumnSwipe<String>(
+                    axis: Axis.vertical,
+                    columns: _swipeColumns(),
+                    rowsIn: (from, to) => _rowsIn(
+                      from,
+                      to,
+                      metrics.rowHeight,
+                      constraints.maxHeight,
+                    ),
+                    child: _rowList(theme, metrics),
+                  ),
+                ),
                 SizedBox(
                   width: ImportFileTable.laneWidth,
                   child: _scrollbar(constraints, metrics),
@@ -465,6 +562,74 @@ class _ImportFileTableState extends State<ImportFileTable> {
     );
   }
 
+  /// The rows a stretch of the list covers, as the swipe reads them — the
+  /// strip's one division ([railRowsAlong]) over the rows the list has
+  /// built, along the list as it stands under the swipe: a sweep scrolls
+  /// nothing, so the scroll is read once a question.
+  List<RailSwipeRow<String>> _rowsIn(
+    double from,
+    double to,
+    double rowHeight,
+    double viewport,
+  ) {
+    final offset = _scroll.hasClients ? _scroll.offset : 0.0;
+    final count = widget.rows.length;
+    final paths = _paths;
+    return [
+      for (final row in railRowsAlong<String>(
+        from: from + offset,
+        to: to + offset,
+        edges: TimelineRowEdges.uniform(count, rowHeight),
+        built: TimelineVisibleRange(
+          startIndex: (offset / rowHeight).floor().clamp(0, count),
+          endIndexExclusive: ((offset + viewport) / rowHeight).ceil().clamp(
+            0,
+            count,
+          ),
+        ),
+        rowAt: (index) => (row: paths[index], id: paths[index]),
+      ))
+        (
+          row: row.row,
+          id: row.id,
+          start: row.start - offset,
+          end: row.end - offset,
+        ),
+    ];
+  }
+
+  /// The swipe's columns: the row's switch, and every on/off question. A
+  /// row with no such control there — no switch, a dash, a locked answer —
+  /// reads null and is passed by, as a tap could not change it either.
+  List<RailToggleColumn<String>> _swipeColumns() {
+    final switchOf = widget.switchOf;
+    final switchRows = widget.onSwitched;
+    if (!widget.enabled) {
+      return const [];
+    }
+    return [
+      if (switchOf != null && switchRows != null)
+        (
+          column: _switchColumn,
+          valueOf: (path) => switch (switchOf(path)) {
+            (:final on, locked: false) => on,
+            _ => null,
+          },
+          toggle: (path) => switchRows([path], !(switchOf(path)?.on ?? true)),
+        ),
+      for (final column in widget.columns)
+        if (column.style == ImportColumnStyle.toggle)
+          (
+            column: column.id,
+            valueOf: (path) =>
+                column.appliesTo(path) && !column.lockedFor(path)
+                ? column.valueOf(path) == true
+                : null,
+            toggle: (path) => column.onPick([path], column.valueOf(path) != true),
+          ),
+    ];
+  }
+
   /// One line of the table — the header and every row alike.
   ///
   /// 🚨THE ALIGNMENT LAW LIVES HERE, and in the box it is laid out in. The
@@ -473,26 +638,30 @@ class _ImportFileTableState extends State<ImportFileTable> {
   /// stop sitting over the values it names. One line was not enough on its
   /// own: the header's line was laid out 16px wider than the rows', because
   /// only the rows stood beside the scrollbar lane.
+  ///
+  /// [toggle] and [cell] are handed the width the line keeps for them and
+  /// stand as that box themselves: a row's switch stands as the rail's
+  /// slot ([layerRailSlot]), and a press anywhere but a button sweeps rows
+  /// (H91).
   Widget _tableLine(
     _ImportTableMetrics metrics, {
-    Widget? toggle,
-    Widget? lead,
+    required Widget Function(double width) toggle,
+    Widget? label,
     required Widget name,
     required Widget modified,
     required Widget size,
     required Widget resolution,
-    required Widget Function(ImportColumn<Object?> column) cell,
+    required Widget Function(ImportColumn<Object?> column, double width) cell,
   }) => Row(
     children: [
       SizedBox(
-        width: ImportFileTable.switchWidth,
         height: metrics.lineHeight,
-        child: toggle,
+        child: toggle(ImportFileTable.switchWidth),
       ),
       SizedBox(
-        width: metrics.leadWidth,
+        width: ImportFileTable.labelWidth,
         height: metrics.lineHeight,
-        child: lead,
+        child: label,
       ),
       Expanded(child: name),
       SizedBox(
@@ -505,10 +674,7 @@ class _ImportFileTableState extends State<ImportFileTable> {
       SizedBox(width: metrics.sizeWidth, child: size),
       SizedBox(width: metrics.resolutionWidth, child: resolution),
       for (var index = 0; index < widget.columns.length; index += 1)
-        SizedBox(
-          width: metrics.columnWidths[index],
-          child: cell(widget.columns[index]),
-        ),
+        cell(widget.columns[index], metrics.columnWidths[index]),
     ],
   );
 
@@ -517,8 +683,22 @@ class _ImportFileTableState extends State<ImportFileTable> {
 
   Widget _headerCells(ThemeData theme, _ImportTableMetrics metrics) {
     final dim = _dimStyle(theme);
+    final live = widget.enabled && widget.rows.isNotEmpty;
     return _tableLine(
       metrics,
+      // H91 ①: 「모두 선택」, over the rows' switches — the header's slot
+      // there stood empty.
+      toggle: (width) => AppIconButton(
+        keyValue: 'import-select-all',
+        tooltip: AppText.strings.imSelectAll,
+        icon: const Icon(Icons.select_all),
+        size: AppIconButtonBox(
+          width: width,
+          height: metrics.lineHeight,
+          iconSize: 14,
+        ),
+        onPressed: live ? _pickAll : null,
+      ),
       name: EllipsisText(
         AppText.strings.commonNameField,
         style: dim,
@@ -536,10 +716,9 @@ class _ImportFileTableState extends State<ImportFileTable> {
         maxLines: 1,
         textAlign: TextAlign.right,
       ),
-      cell: (column) => _HeaderButton(
-        column: column,
-        enabled: widget.enabled && widget.rows.isNotEmpty,
-        paths: [for (final row in widget.rows) row.path],
+      cell: (column, width) => SizedBox(
+        width: width,
+        child: _HeaderButton(column: column, enabled: live, paths: _paths),
       ),
     );
   }
@@ -567,92 +746,162 @@ class _ImportFileTableState extends State<ImportFileTable> {
     TextStyle? ink(TextStyle? style) =>
         style == null ? null : layerRowNameStyleFor(style, shown: on);
     final dim = ink(_dimStyle(theme));
-    final isSelected = widget.selected.contains(row.path);
-    final tap = widget.enabled ? () => widget.onRowTap(row.path) : null;
-    return ControlPressClaim(
-      onPressed: tap,
-      child: InkWell(
-        mouseCursor: AppCursors.press,
-        key: ValueKey<String>('import-row-${row.name}${row.extension}'),
-        onTap: silentPress(tap),
-        child: Container(
-          color: isSelected ? AppColors.accent.withValues(alpha: 0.14) : null,
-          padding: const EdgeInsets.fromLTRB(
-            ImportFileTable._sidePadding,
-            _ImportTableMetrics.rowPadV,
-            ImportFileTable._sidePadding,
-            _ImportTableMetrics.rowPadV,
-          ),
-          child: _tableLine(
-            metrics,
-            toggle: switched == null ? null : _switch(row, switched, metrics),
-            lead: row.lead,
-            name: Row(
-              children: [
-                Flexible(
-                  child: EllipsisText(
-                    row.name,
-                    key: ValueKey<String>('import-name-${row.path}'),
-                    maxLines: 1,
-                    style: ink(
-                      theme.textTheme.labelSmall?.copyWith(
-                        color: isSelected ? AppColors.accent : AppColors.text,
-                      ),
-                    ),
+    final selected = _selectedAsBuilt;
+    final isSelected = selected.contains(row.path);
+    final standing = widget.standing == row.path;
+    final targets = rowsActedOnWithin(selected, row.path);
+    // The rail's two marks (㊴): the wash says where you stand — the row the
+    // preview shows — and the selection's tint, over it, what is selected;
+    // a row can honestly be both.
+    final line = Container(
+      key: ValueKey<String>('import-row-${row.name}${row.extension}'),
+      color: standing ? railSelectedRowColor(theme.colorScheme) : null,
+      foregroundDecoration: isSelected
+          ? BoxDecoration(color: AppColors.accent.withValues(alpha: 0.14))
+          : null,
+      padding: const EdgeInsets.fromLTRB(
+        ImportFileTable._sidePadding,
+        _ImportTableMetrics.rowPadV,
+        ImportFileTable._sidePadding,
+        _ImportTableMetrics.rowPadV,
+      ),
+      child: _tableLine(
+        metrics,
+        toggle: (width) => layerRailSlot(
+          Axis.horizontal,
+          width,
+          switched == null ? null : _switch(row, switched, metrics, targets),
+        ),
+        label: switch (widget.labelOf?.call(row.path)) {
+          null => null,
+          final said => _label(row, said, on: on, targets: targets),
+        },
+        name: Row(
+          children: [
+            Flexible(
+              child: EllipsisText(
+                row.name,
+                key: ValueKey<String>('import-name-${row.path}'),
+                maxLines: 1,
+                style: ink(
+                  theme.textTheme.labelSmall?.copyWith(
+                    color: isSelected ? AppColors.accent : AppColors.text,
                   ),
                 ),
-                Text(row.extension, maxLines: 1, style: dim),
-              ],
+              ),
             ),
-            modified: Text(row.modified, style: dim, maxLines: 1),
-            size: Text(
-              row.size,
-              style: dim,
-              maxLines: 1,
-              textAlign: TextAlign.right,
-            ),
-            resolution: Text(
-              row.resolution,
-              key: ValueKey<String>('import-resolution-${row.path}'),
-              style: dim,
-              maxLines: 1,
-              textAlign: TextAlign.right,
-            ),
-            cell: (column) => _OptionCell(
-              column: column,
-              path: row.path,
-              enabled: widget.enabled,
-              targets: importRowsPressedWith(widget.selected, row.path),
-            ),
-          ),
+            Text(row.extension, maxLines: 1, style: dim),
+          ],
         ),
+        modified: Text(row.modified, style: dim, maxLines: 1),
+        size: Text(
+          row.size,
+          style: dim,
+          maxLines: 1,
+          textAlign: TextAlign.right,
+        ),
+        resolution: Text(
+          row.resolution,
+          key: ValueKey<String>('import-resolution-${row.path}'),
+          style: dim,
+          maxLines: 1,
+          textAlign: TextAlign.right,
+        ),
+        cell: (column, width) => _OptionCell(
+          column: column,
+          path: row.path,
+          width: width,
+          enabled: widget.enabled,
+          targets: targets,
+        ),
+      ),
+    );
+    // The row picks as a rail row does: on the PRESS, its controls too
+    // (「레이어 쪽 버튼은 탭다운」 — a drag from a switch paints the column),
+    // and a press let go empties the selection (「클릭하고 떼면 뭐든
+    // 비우게」) — the layer row's own widgets, gate and all.
+    final picks = PressFireScope(
+      fireOn: PressFire.down,
+      child: InstantTapRegion(
+        pressSeeksFor: AppInput.timelineCellPressSeeks,
+        // ⛔Not `Standing.standOnRow`'s clear on a press outside the
+        // selection: here it had nothing left to do — the let-go below
+        // empties it, and a drag from outside starts a fresh one.
+        onTap: (_) {
+          if (widget.enabled) {
+            widget.onStand(row.path);
+          }
+        },
+        onSettledTap: (_) {
+          if (widget.enabled) {
+            widget.picked.clear();
+          }
+        },
+        child: MouseRegion(cursor: AppCursors.press, child: line),
+      ),
+    );
+    return _HeldRow(
+      key: ValueKey<String>(row.path),
+      builder: (taken, released) => LayerRowDragTarget.selectOnly(
+        subject: FileRowSubject(row.path),
+        rowExtent: metrics.rowHeight,
+        axis: Axis.horizontal,
+        hooks: widget.enabled ? _sweepHooks : null,
+        onSelectCrossed: (rowDelta) => widget.picked.over(_paths, rowDelta),
+        onGripTaken: taken,
+        onGripReleased: released,
+        child: picks,
       ),
     );
   }
 
   /// [row]'s switch: the app's boolean, in the box its slot promises, for
-  /// every row a press on it speaks for.
+  /// [targets] — the rows a press on it acts on — and a drag from it paints
+  /// the rows it crosses ([_swipeColumns]).
   Widget _switch(
     ImportFileRow row,
     ImportRowSwitch switched,
     _ImportTableMetrics metrics,
+    Iterable<String> targets,
   ) {
     final switchRows = widget.onSwitched;
-    return BooleanDotButton(
-      keyValue: 'import-switch-${row.path}',
-      tooltip: AppText.strings.imImport,
-      value: switched.on,
-      size: AppIconButtonBox(
-        width: ImportFileTable.switchWidth,
-        height: metrics.lineHeight,
-        iconSize: 14,
+    return RailSwipeColumnPointer(
+      column: _switchColumn,
+      child: BooleanDotButton(
+        keyValue: 'import-switch-${row.path}',
+        tooltip: AppText.strings.imImport,
+        value: switched.on,
+        size: AppIconButtonBox(
+          width: ImportFileTable.switchWidth,
+          height: metrics.lineHeight,
+          iconSize: 14,
+        ),
+        onChanged: widget.enabled && !switched.locked && switchRows != null
+            ? (bool on) => switchRows(targets, on)
+            : null,
       ),
-      onChanged: widget.enabled && !switched.locked && switchRows != null
-          ? (bool on) => switchRows(
-              importRowsPressedWith(widget.selected, row.path),
-              on,
-            )
-          : null,
+    );
+  }
+
+  /// [row]'s colour label: the rail's chip, for every row a press on it
+  /// speaks for — off and unpressed on a row that makes no row.
+  Widget _label(
+    ImportFileRow row,
+    ImportRowLabel said, {
+    required bool on,
+    required Iterable<String> targets,
+  }) {
+    final edit = widget.onLabelEdited;
+    final pressable = widget.enabled && said.asked && edit != null;
+    return IgnorePointer(
+      ignoring: !pressable,
+      child: LayerMarkChip(
+        keyPrefix: 'import',
+        layerId: LayerId(row.path),
+        mark: said.mark,
+        isVisible: on && said.asked,
+        onMarkSelected: (_, change) => edit?.call(targets, change),
+      ),
     );
   }
 
@@ -670,11 +919,44 @@ class _ImportFileTableState extends State<ImportFileTable> {
       );
 }
 
-/// Which rows a press on [pressed]'s row speaks for: the [selected] rows
-/// when it is one of them, otherwise [pressed] alone — a cell's press, and
-/// the press of any control a row wears before its name ([ImportFileRow.lead]).
-Iterable<String> importRowsPressedWith(Set<String> selected, String pressed) =>
-    selected.contains(pressed) ? selected : [pressed];
+/// The swipe's name for the rows' switch column — the questions' columns
+/// go by their ids ([ImportColumn.id]).
+const Object _switchColumn = #importSwitch;
+
+/// A row the list keeps built while a drag holds it — the rail's A5 law
+/// (`HeldRowPin`: the drag's recognizer lives in the row, and a row the
+/// window slid past let the drag go), said in a list's own words: the
+/// list's keep-alive.
+class _HeldRow extends StatefulWidget {
+  const _HeldRow({super.key, required this.builder});
+
+  final Widget Function(VoidCallback taken, VoidCallback released) builder;
+
+  @override
+  State<_HeldRow> createState() => _HeldRowState();
+}
+
+class _HeldRowState extends State<_HeldRow>
+    with AutomaticKeepAliveClientMixin {
+  bool _held = false;
+
+  @override
+  bool get wantKeepAlive => _held;
+
+  void _hold(bool held) {
+    if (!mounted || _held == held) {
+      return;
+    }
+    _held = held;
+    updateKeepAlive();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.builder(() => _hold(true), () => _hold(false));
+  }
+}
 
 /// The key a column's answer goes by: the enum's name, or the value itself.
 String _optionKey(Object? value) => value is Enum ? value.name : '$value';
@@ -736,12 +1018,16 @@ class _OptionCell extends StatelessWidget {
   const _OptionCell({
     required this.column,
     required this.path,
+    required this.width,
     required this.enabled,
     required this.targets,
   });
 
   final ImportColumn<Object?> column;
   final String path;
+
+  /// The box the line keeps for this cell, which it stands as.
+  final double width;
   final bool enabled;
   final Iterable<String> targets;
 
@@ -751,12 +1037,18 @@ class _OptionCell extends StatelessWidget {
     final key = ValueKey<String>('import-cell-${column.id}-$path');
     if (!column.appliesTo(path)) {
       // Keyed like any other cell: "this question does not apply here" is a
-      // state of the cell, not the absence of one.
-      return Text(
-        '—',
-        key: key,
-        textAlign: TextAlign.center,
-        style: theme.textTheme.labelSmall?.copyWith(color: theme.disabledColor),
+      // state of the cell, not the absence of one. No control, so a press
+      // here is the row's.
+      return SizedBox(
+        width: width,
+        child: Text(
+          '—',
+          key: key,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: theme.disabledColor,
+          ),
+        ),
       );
     }
     final value = column.valueOf(path);
@@ -768,9 +1060,7 @@ class _OptionCell extends StatelessWidget {
     // died 2026-08-14 — a movie's carry chip is a CHOICE now, starting on
     // Reference, so it is not one of the locked ones.
     final answers = column.answersFor(path);
-    final locked =
-        answers.where((option) => column.enabledFor(path, option)).length <=
-        1;
+    final locked = column.lockedFor(path);
     final press = !enabled || locked
         ? null
         : column.style == ImportColumnStyle.toggle
@@ -787,58 +1077,63 @@ class _OptionCell extends StatelessWidget {
     final wordStyle = theme.textTheme.labelSmall?.copyWith(
       color: locked ? theme.disabledColor : null,
     );
-    final cell = Center(
-      child: ControlPressClaim(
-        onPressed: press,
-        child: InkWell(
-          mouseCursor: AppCursors.press,
-          key: key,
-          // The app's own corner, not a circular one: a cell is a well cut
-          // into the row, and every well in this app wears the same shape.
-          customBorder: AppShapes.container(AppShapes.wellRadius),
-          onTap: silentPress(press),
-          child: column.style == ImportColumnStyle.toggle
-              ? Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // The claim above fires the toggle; the ring is only
-                    // its look (enabled, or dead when locked) — the app's
-                    // one boolean, guide-sym ⑥⑧.
-                    BooleanDot(
-                      value: value == true,
-                      enabled: !locked && enabled,
-                      size: _ImportTableMetrics.dotSize,
-                    ),
-                    const SizedBox(width: _ImportTableMetrics.dotGap),
-                    Text(column.cellWordOf(path), style: wordStyle),
-                  ],
-                )
-              : Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: _ImportTableMetrics.chipPadH,
-                    vertical: _ImportTableMetrics.chipPadV,
+    final claim = ControlPressClaim(
+      onPressed: press,
+      child: InkWell(
+        mouseCursor: AppCursors.press,
+        key: key,
+        // The app's own corner, not a circular one: a cell is a well cut
+        // into the row, and every well in this app wears the same shape.
+        customBorder: AppShapes.container(AppShapes.wellRadius),
+        onTap: silentPress(press),
+        child: column.style == ImportColumnStyle.toggle
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // The claim above fires the toggle; the ring is only
+                  // its look (enabled, or dead when locked) — the app's
+                  // one boolean, guide-sym ⑥⑧.
+                  BooleanDot(
+                    value: value == true,
+                    enabled: !locked && enabled,
+                    size: _ImportTableMetrics.dotSize,
                   ),
-                  decoration: ShapeDecoration(
-                    shape: AppShapes.container(
-                      AppShapes.wellRadius,
-                      side: BorderSide(
-                        color: locked
-                            ? theme.dividerColor
-                            : AppColors.hairlineStrong,
-                      ),
+                  const SizedBox(width: _ImportTableMetrics.dotGap),
+                  Text(column.cellWordOf(path), style: wordStyle),
+                ],
+              )
+            : Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: _ImportTableMetrics.chipPadH,
+                  vertical: _ImportTableMetrics.chipPadV,
+                ),
+                decoration: ShapeDecoration(
+                  shape: AppShapes.container(
+                    AppShapes.wellRadius,
+                    side: BorderSide(
+                      color: locked
+                          ? theme.dividerColor
+                          : AppColors.hairlineStrong,
                     ),
-                  ),
-                  // Cut where the column keeps a room and the row says more
-                  // than it holds — the app's one cut, which says its whole
-                  // on hover (F-582).
-                  child: EllipsisText(
-                    column.cellWordOf(path),
-                    maxLines: 1,
-                    style: wordStyle,
                   ),
                 ),
-        ),
+                // Cut where the column keeps a room and the row says more
+                // than it holds — the app's one cut, which says its whole
+                // on hover (F-582).
+                child: EllipsisText(
+                  column.cellWordOf(path),
+                  maxLines: 1,
+                  style: wordStyle,
+                ),
+              ),
       ),
+    );
+    // An on/off cell is a swipe column's button (「불리언 칸은 레이어
+    // 비지블처럼 끌어서 일괄로」): a drag from it paints the rows it crosses.
+    final cell = Center(
+      child: column.style == ImportColumnStyle.toggle
+          ? RailSwipeColumnPointer(column: column.id, child: claim)
+          : claim,
     );
     // A column that keeps a room ([ImportColumn.keepsRoomFor]) holds its
     // chip to it: a word cut to the room wears the chip the room's own word
@@ -848,13 +1143,22 @@ class _OptionCell extends StatelessWidget {
     // there could only cut a word the measure came a hair short of
     // ([TextMeasure] does not carry the OS's bold-text setting, which a
     // `Text` merges in).
-    return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: column.keepsRoomFor == null
-            ? 0
-            : _ImportTableMetrics.gap / 2,
+    //
+    // ⛔Not marked a rail slot ([layerRailSlot]): its button holds its own
+    // press against a sweep of rows ([ControlPressClaim]), and the room
+    // around the button is no button — 「버튼 요소가 아닌 부분만」 (H1) is
+    // where a row is grabbed. A rail's buttons fill their slots; a cell's
+    // chip does not.
+    return SizedBox(
+      width: width,
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: column.keepsRoomFor == null
+              ? 0
+              : _ImportTableMetrics.gap / 2,
+        ),
+        child: cell,
       ),
-      child: cell,
     );
   }
 }

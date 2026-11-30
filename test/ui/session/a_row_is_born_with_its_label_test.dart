@@ -12,7 +12,9 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 ///
 /// F-76 (유저 2026-09-12): 「그리고 콘티패널 생성시 색라벨 기본값을
 /// 콘티소재로. 콘티레이어 생성하면 색라벨 콘티 소재가 되도록. 이미지 레이어는
-/// 미술 소재, 애니메이션 레이어는 LO 소재」.
+/// 미술 소재, 애니메이션 레이어는 LO 소재」 — the image row's 미술LO again
+/// since H103 (유저 2026-11-30, Q2: 「미술LO 로 시작」). ↩️It was born LO
+/// while 美術 was out of the labels (F-578).
 ///
 /// F-133 (유저 2026-09-14): 「+ 종류버튼 통해 어태치 레이어 생성시, 색라벨의
 /// 초기값은 대상 레이어의 색라벨을 이어받음. 현재 서있는 곳을 기준으로
@@ -38,11 +40,11 @@ void main() {
 
   for (final (kind, process) in [
     (LayerKind.storyboard, LayerProcess.conte),
-    (LayerKind.image, LayerProcess.layout),
+    (LayerKind.image, LayerProcess.art),
     (LayerKind.animation, LayerProcess.layout),
   ]) {
-    test('F-76: a ${kind.name} row made from the add button is born '
-        '${process.abbreviation} 소재', () {
+    test('F-76: a ${kind.name} row made from the add button is born wearing '
+        '${process.name}\'s 소재', () {
       final session = freshSession();
 
       session.layerStack.addLayerOfKind(kind);

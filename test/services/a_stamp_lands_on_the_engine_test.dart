@@ -101,7 +101,11 @@ void main() {
     return tile.pixels.sublist(at, at + 4);
   }
 
-  final painted = landed(empty(), [
+  // ⚠️Landed as a test first reads it, not as the file is declared:
+  // bundled, every file declares before any test, and each file starts on
+  // no app engine (startATestFile) — tiles landed here are the engine's let
+  // go (card bundled-files-run-the-gpu-device-out, 보드/인프라 2026-11-25).
+  late final painted = landed(empty(), [
     dabOf(solid(128, 128, const [10, 20, 30, 255]), left: 0, top: 0),
   ]).surface;
 

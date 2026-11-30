@@ -98,8 +98,8 @@ void main() {
   /// the cross — claimed a 16px radius: the free floor was four small
   /// diamonds, and (32.5,32.5) is the middle of one, 17.68px from the TL
   /// corner, the two nearest edge middles and the cross alike. A handle is
-  /// taken on the square drawn for it now (F-262, 유저 2026-10-02: 「보이는
-  /// 만큼 존재하도록」), so most of the box is floor again; the point stays
+  /// taken in the 16px box round it now (H79-Q2, after F-262's 「보이는 만큼
+  /// 존재하도록」), so most of the box is floor again; the point stays
   /// because it is still as far from all of them as a point can be.
   const insideOffTheCross = Offset(32.5, 32.5);
 
@@ -539,7 +539,8 @@ void main() {
   /// ↩️「The answer is not to shrink a radius — those are touch targets」
   /// stood here, and it was this session's reasoning, not the user's. 유저
   /// 2026-10-02 (F-262): 「작동박스가 보이는것보다 큰거같음 … 보이는 만큼
-  /// 존재하도록」 — a handle is the square drawn for it. The pins below keep
+  /// 존재하도록」 — a handle was the square drawn for it, and is the 16px
+  /// box it is drawn as big as under the hand now (H79). The pins below keep
   /// their zoom; they are about the landing, and it is the same one.
   Future<void> moveAtZoom(
     WidgetTester tester, {
@@ -4273,9 +4274,9 @@ void main() {
       await tester.pump();
       final before = chromeOnScreen(tester)!;
 
-      // The bottom-right handle, pressed 4px further down and right — on
-      // the square, off its middle. ↩️It pressed 8px off, inside a 16px
-      // grab radius that is gone (F-262): out there is the turn now.
+      // The bottom-right handle, pressed 4px further down and right — in
+      // its box, off its middle. ↩️It pressed 8px off, inside a 16px grab
+      // radius that is gone (F-262): out there is the turn.
       var index = 0;
       for (var i = 1; i < before.handles.length; i += 1) {
         final candidate = before.handles[i];
@@ -5005,16 +5006,59 @@ void main() {
     });
   });
 
-  /// 🚨★★★**A HANDLE AND THE CROSS ARE TAKEN WHERE THEY ARE DRAWN** (F-262),
-  /// through the layer's own press.
+  /// 🚨★★★**THE HANDLE THE HAND IS ON IS DRAWN AS BIG AS IT IS TAKEN**
+  /// (H79) — through a mouse over the layer, as the hand is.
+  ///
+  /// 🗣️유저 2026-11-24: 「평소엔 작다가(인식박스크기는 동일) 호버되있거나
+  /// 조작중에 인식박스크기만큼 커지도록」.
+  testWidgets('🎯a mouse over a corner draws it as big as it is taken, and '
+      'off it, small again', (tester) async {
+    final env = await pumpSelectionPanel(tester);
+    await dragOnLayer(tester, const Offset(20, 20), const Offset(70, 70));
+    await env.setTool(CanvasTool.move);
+    env.commands.beginTransform();
+    await tester.pump();
+    final corner = chromeOnScreen(tester)!.handles.reduce(
+      (a, b) => a.dx + a.dy <= b.dx + b.dy ? a : b,
+    );
+    // The ants that wear the box — one of them.
+    final ants = find.byWidgetPredicate(
+      (widget) => switch (widget) {
+        CustomPaint(painter: SelectionAntsPainter(:final transformChrome?)) =>
+          transformChrome.handles.isNotEmpty,
+        _ => false,
+      },
+    );
+    expect(ants, findsOneWidget, reason: '⛔전제');
+    final grown = Rect.fromCenter(center: corner, width: 14.5, height: 14.5);
+    final origin = tester.getTopLeft(find.byKey(layerKey));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: origin + corner + const Offset(30, 30));
+    addTearDown(mouse.removePointer);
+    await tester.pump();
+    expect(ants, isNot(_drawsRect(grown)), reason: 'at rest');
+    // In its box and off the square it draws at rest.
+    await mouse.moveTo(origin + corner + const Offset(6, 6));
+    await tester.pump();
+    expect(ants, _drawsRect(grown));
+    await mouse.moveTo(origin + corner + const Offset(30, 30));
+    await tester.pump();
+    expect(ants, isNot(_drawsRect(grown)));
+  });
+
+  /// 🚨★★★**THE CROSS IS TAKEN WHERE IT IS DRAWN** (F-262), **A HANDLE IN
+  /// ITS 16px BOX** (H79), through the layer's own press.
   ///
   /// 🗣️유저 2026-10-02: 「변형도구의 사각형 공통ui, 꼭짓점이나 십자가 등
   /// 작동박스가 보이는것보다 큰거같음. **박스 외 부분 조작하는데도 크기가
-  /// 줄어든다거나 십자가가 움직인다거나.** 보이는 만큼 존재하도록」.
+  /// 줄어든다거나 십자가가 움직인다거나.** 보이는 만큼 존재하도록」 ·
+  /// 2026-11-24 (H79): 「일단 범위 더 크게하고 … 호버되있거나 조작중에
+  /// 인식박스크기만큼 커지도록」 · H79-Q2 「16px」.
   ///
   /// ↩️Each was taken within 16px of its centre. Every press below is
-  /// inside that disc and off what is drawn: it scaled the box, or carried
-  /// the cross, where the user meant the turn or the move that lives there.
+  /// inside that disc and off the handle's box: it scaled the box, or
+  /// carried the cross, where the user meant the turn or the move that
+  /// lives there.
   testWidgets('🚨a press beside a corner or beside the cross is the box\'s own '
       '— the turn outside it, the move inside — and on them it is theirs', (
     tester,
@@ -5032,15 +5076,15 @@ void main() {
       return env.commands.transformValues!;
     }
 
-    // 6px out from the top-left corner (20,20), on the diagonal: outside the
-    // box, so the turn.
-    final outside = await dragged(const Offset(14, 14), const Offset(0, 12));
+    // 9px out from the top-left corner (20,20), on the diagonal: past its
+    // box and outside the box, so the turn.
+    final outside = await dragged(const Offset(11, 11), const Offset(0, 12));
     expect(outside.sx, 1, reason: '유저: 「크기가 줄어든다거나」');
     expect(outside.sy, 1);
     expect(outside.rotationDegrees, isNot(0), reason: '상자 밖은 회전이다');
 
-    // 6px in from the same corner: inside the box, so the move.
-    final inside = await dragged(const Offset(26, 26), const Offset(5, 0));
+    // 9px in from the same corner: inside the box, so the move.
+    final inside = await dragged(const Offset(29, 29), const Offset(5, 0));
     expect(inside, const TransformValues(tx: 5));
 
     // 10px right of the cross at the centre (45,45): past the box its arms
@@ -5048,9 +5092,10 @@ void main() {
     final beside = await dragged(const Offset(55, 45), const Offset(0, 5));
     expect(beside, const TransformValues(ty: 5), reason: '「십자가가 움직인다」');
 
-    // ⛔And ON them, they are still theirs — the corner scales, the cross
-    // is carried, the corner of the cross's box included.
-    final corner = await dragged(const Offset(22, 22), const Offset(-5, -5));
+    // ⛔And ON them, they are still theirs — the corner scales, 7px in its
+    // box off what it draws at rest (H79), and the cross is carried, the
+    // corner of the cross's box included.
+    final corner = await dragged(const Offset(27, 27), const Offset(-5, -5));
     expect(corner.sx, closeTo(1.2, 1e-9));
     expect(corner.sy, closeTo(1.2, 1e-9));
     final cross = await dragged(const Offset(50, 50), const Offset(3, 0));
@@ -9893,3 +9938,10 @@ class _StepsKept extends HistoryManager {
     derivesAfterIt.addAll([for (final one in landings) one.derivesHere]);
   }
 }
+
+/// What paints a rect of [rect] among the rest — `paints..rect` reads only
+/// the next rect drawn, and the mark the hand is on is not the first.
+PaintPattern _drawsRect(Rect rect) => paints
+  ..something(
+    (method, arguments) => method == #drawRect && arguments.first == rect,
+  );

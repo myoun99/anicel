@@ -358,6 +358,13 @@ abstract final class FolderPicker {
   })?
   debugFileExporter;
 
+  /// The same seam for [renameDocument].
+  ///
+  /// ⚠️Reset in `test/flutter_test_config.dart`.
+  @visibleForTesting
+  static Future<FolderGrant> Function(ProviderDocument document, String name)?
+  debugDocumentRenamer;
+
   /// The same seam for [pickSaveDestination].
   ///
   /// ⚠️Reset in `test/flutter_test_config.dart`, like the seams above.
@@ -460,11 +467,40 @@ abstract final class FolderPicker {
   static bool coordinatorForPlatform(String operatingSystem) =>
       operatingSystem == 'ios' || operatingSystem == 'macos';
 
+  /// Whether what a window answers is the ONE file the app may write — the
+  /// same name with a suffix being a file it was never handed: Apple's
+  /// sandbox grants the URL the window answered, and no other (cf28c8677).
+  ///
+  /// 🚨A DIFFERENT QUESTION from [grantsAreScoped]: Android takes scoped
+  /// grants too, but a path its save window answers (All-Files access) is
+  /// the app's to rename — which H73 (유저 2026-11-24, the Galaxy Tab) needs.
+  /// And from [hasFileCoordinator], which names the same two platforms for
+  /// a reason of its own. ↩️It was read off the answer's bookmark, which an
+  /// Apple answer can lack (its bookmark failed, or a placed output's).
+  static bool get picksAreSandboxed => sandboxedForPlatform(_operatingSystem);
+
+  @visibleForTesting
+  static bool sandboxedForPlatform(String operatingSystem) =>
+      operatingSystem == 'ios' || operatingSystem == 'macos';
+
   /// Whether [operatingSystem] has a SAVE WINDOW THAT ANSWERS WITH A PATH
   /// and makes nothing — which is what lets a file be asked its place
-  /// before it exists ([pickSaveDestination]). The desktops have one, macOS
-  /// among them. iOS has none (Apple never built it), and Android's makes
-  /// the file the moment a place is picked.
+  /// before it exists ([pickSaveDestination]), and then be written there,
+  /// straight. The desktops have one, macOS among them.
+  ///
+  /// 🗣️THE LAW IS THE TWO FACTS BELOW, NOT A LIST OF PLATFORMS (H112-Q5,
+  /// 유저 2026-11-30: 「데스크톱은 0바이트 안만들어도 되니까 지금대로.
+  /// 0바이트를 만들수밖에 없는 구조인 ios랑 안드만 만들고 옮기는걸로
+  /// 통일한단거야」): a file is made first and moved onto its place only
+  /// where no save window gives the place before it exists (iOS), or where
+  /// the one that does makes the file, empty, the moment it is picked
+  /// (Android). Everywhere else it is asked first and written where the
+  /// window said. Android's one file is made in full BEFORE its window
+  /// opens, as the iPad's is, rather than into what the window made
+  /// (H112-Q4, 유저 2026-11-30: 「아이패드랑 통일한다는 규칙으로서」).
+  /// ↩️macOS made its file in a room and moved it onto the answer
+  /// (cf28c8677), so that nothing was made beside it; its writers now make
+  /// nothing there instead.
   ///
   /// 🚨A DIFFERENT QUESTION from [grantsAreScoped], and macOS is the
   /// platform that answers yes to both: its window answers with a path, and
@@ -481,9 +517,21 @@ abstract final class FolderPicker {
   /// the picked path, as it does for every sandboxed app that saves through
   /// it.
   static bool aSaveWindowAnswersAPathOn(String operatingSystem) =>
+      _aSaveWindowGivesThePlaceFirstOn(operatingSystem) &&
+      !_itsSaveWindowMakesTheFileOn(operatingSystem);
+
+  /// Whether [operatingSystem] has a window that gives a file its place
+  /// before the file exists. Apple never built one for iOS.
+  static bool _aSaveWindowGivesThePlaceFirstOn(String operatingSystem) =>
       operatingSystem == 'windows' ||
       operatingSystem == 'linux' ||
-      operatingSystem == 'macos';
+      operatingSystem == 'macos' ||
+      operatingSystem == 'android';
+
+  /// Whether that window MAKES the file — empty — the moment a place is
+  /// picked: Android's (`ACTION_CREATE_DOCUMENT`, [exportFile]).
+  static bool _itsSaveWindowMakesTheFileOn(String operatingSystem) =>
+      operatingSystem == 'android';
 
   /// [aSaveWindowAnswersAPathOn] on the machine the app runs on — what
   /// [pickSaveDestination] checks before it opens one.
@@ -633,11 +681,35 @@ abstract final class FolderPicker {
     }, GrantKind.file)).first;
   }
 
-  /// [exportFile] for SEVERAL finished outputs at once — files and folders
-  /// — in ONE picker: iOS's export mode takes a list, and it is the mode
-  /// that reaches Google Drive (drive-folder-windows-Q1, 유저 2026-09-27:
-  /// 「내보내기가 끝나면 드라이브로 넘긴다 — 파일 창을 거쳐」). The sources
-  /// are MOVED on success. Granted, or the cancel / unavailable it met.
+  /// [document] — one a save window made ([exportFile]) — called [name] by
+  /// its provider: the document it is now, or null when the provider would
+  /// not rename it.
+  static Future<ProviderDocument?> renameDocument(
+    ProviderDocument document,
+    String name,
+  ) async {
+    final override = debugDocumentRenamer;
+    final grant = override != null
+        ? await override(document, name)
+        : (await _invoke('renameDocument', {
+            'uri': document.uri,
+            'name': name,
+          }, GrantKind.file)).first;
+    final renamed = grant.document;
+    if (renamed != null) {
+      ProviderDocuments.remember(renamed);
+    }
+    return renamed;
+  }
+
+  /// [exportFile] for finished outputs: iOS's export mode, the mode that
+  /// reaches Google Drive (drive-folder-windows-Q1, 유저 2026-09-27:
+  /// 「내보내기가 끝나면 드라이브로 넘긴다 — 파일 창을 거쳐」), handed ONE
+  /// file — several are a folder window's (H112-Q1, 유저 2026-11-30:
+  /// 「단일파일은 일반저장, 복수는 폴더쪽」; ↩️it took them all in one picker,
+  /// which replaced no file of the same name). The source is MOVED on
+  /// success, and the grant names where it landed. Granted, or the cancel /
+  /// unavailable it met.
   static Future<FolderGrant> exportFiles(List<String> sourcePaths) async {
     final override = debugFilesExporter;
     if (override != null) {

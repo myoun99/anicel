@@ -437,6 +437,31 @@ fn a_hold_keeps_the_buffer_a_read_handed_on_once_the_read_is_gone() {
     assert_eq!(engine.spares.bytes(), beside + 6 * TILE_BYTES, "let go, it is a spare");
 }
 
+// What a chain's put lays, it lays over the whole rectangle (`chain::live`):
+// the row's tiles the chain runs on, and what its ops before the put would
+// put — a blur, a lens blur through a map drawn from a row —, are read by
+// none and none of them is made. A chain of the put alone makes the put's
+// own buffer and nothing more; one with those before it makes no more, and
+// is laid as that is.
+#[test]
+fn a_chain_that_puts_makes_none_of_what_its_put_lays_over() {
+    let turn = a_device_of_its_own();
+    let engine = turn.engine();
+    let composite = Composite::new(&engine).expect("its executor");
+    let own = Own { engine: &engine, composite: &composite };
+    let laying = Laying::on(&engine, &[((0, 0), (2, 2)), ((0, 0), (2, 1)), ((-1, 1), (2, 1))]);
+    let chains = |ops| [Chained { ops, rect: RECT, held: None }];
+    let steps = [row(0, (0, 0), WHOLE, NORMAL), chained(row(1, (0, 0), WHOLE, NORMAL), 0)];
+    let alone = own.run(&laying, &chains(vec![Op::Put(2)]), &steps);
+    assert_eq!(engine.spares.made(), 1, "the put's own, and no copy of the row it runs on");
+    let map = [row(0, (0, 0), WHOLE, NORMAL)];
+    let mut before = across();
+    before.extend(lensed(MapTiles::Drawn(&map)));
+    before.push(Op::Put(2));
+    assert!(own.run(&laying, &chains(before), &steps) == alone, "laid as the put alone is");
+    assert_eq!(engine.spares.made(), 1, "nothing of what comes before it");
+}
+
 // A screen's compose keeps its buffers for its next, which makes none; a
 // compose that runs none first — another screen's, between the two —
 // lets go of none; they are counted among what the engine keeps for no

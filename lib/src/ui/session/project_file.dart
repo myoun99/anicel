@@ -860,9 +860,27 @@ class ProjectFile {
     return null;
   }
 
-  /// The open project's file path; null until first saved/opened (Save
-  /// falls back to Save As).
+  /// The file this session is bound to — the one its saves read what they
+  /// carry forward out of; null until first saved or opened. Whether a
+  /// save may go back THERE is [placeToSave]'s.
   String? get path => _projectFilePath;
+
+  /// Where a save goes with nothing asked — [path], unless it is a file
+  /// with no place: null, and Save asks where as Save As does.
+  ///
+  /// 🗣️a-picker-over-the-app-crashes-the-gles-raster-on-1103-Q2 (유저
+  /// 2026-11-26): 「저장 안 된 새 프로젝트처럼 연다」 — a save a run that
+  /// ended left behind opens bound to that file, which holds its pixels and
+  /// media, and with no place: its name the one it was being saved as, Save
+  /// and the autosave asking where, a close asking to save, as for a new
+  /// project. ⛔Not a null [path]: the save that places it reads what it
+  /// carries forward out of that file.
+  String? get placeToSave => _placeless ? null : _projectFilePath;
+
+  /// Whether [path] is a file the user never placed ([placeToSave]) — set
+  /// by the open that binds it ([holdNoPlace]), cleared by any binding
+  /// after.
+  bool _placeless = false;
 
   /// Whether this project HAS a file on disk and that file is gone.
   ///
@@ -1050,6 +1068,7 @@ class ProjectFile {
     _mediaInFile = mediaInFile;
     _fontsInFile = fontsInFile;
     _projectFilePath = filePath;
+    _placeless = false;
     _nameAfter(filePath);
     _editsInFile = cleanAsOf;
     _forgetFailedCopy();
@@ -1086,6 +1105,7 @@ class ProjectFile {
     _mediaInFile = mediaInFile;
     _fontsInFile = fontsInFile;
     _projectFilePath = filePath;
+    _placeless = false;
     _nameAfter(filePath);
     _fileGeneration += 1;
     invalidateConformStoredBytes();
@@ -1094,6 +1114,14 @@ class ProjectFile {
     _discardedUnsavedWork = false;
     _editsInFile = unsaved ? _noFileHoldsIt : _edits;
     _forgetFailedCopy();
+  }
+
+  /// [path], just opened ([bindToOpenedFile]), is no place a save goes
+  /// back to ([placeToSave]) — and so no memory is clean against it — till
+  /// the save that places it.
+  void holdNoPlace() {
+    _placeless = true;
+    _editsInFile = _noFileHoldsIt;
   }
 
   /// Names the project as the file it is now bound to — so the name the

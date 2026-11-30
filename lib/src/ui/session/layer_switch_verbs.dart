@@ -23,6 +23,7 @@ import '../timeline/layer_label_controls.dart' show layerKindShowsBlendControl;
 import 'active_cut_controllers.dart';
 import 'row_sweep.dart';
 import 'session_roles.dart';
+import 'visibility_solo.dart';
 
 /// THE LAYER SWITCHES — a row's eye, its mute, its audio, its blend mode
 /// (one row or many), the all-rows visibility and SE mute, and a row's
@@ -40,22 +41,63 @@ class LayerSwitchVerbs {
     required ChangeSink changes,
     required FrameIds frameIds,
     required ActiveCutControllers controllers,
+    required VisibilitySolo solo,
   }) : _project = project,
        _selection = selection,
        _changes = changes,
        _frameIds = frameIds,
-       _controllers = controllers;
+       _controllers = controllers,
+       _solo = solo;
 
   final ProjectAccess _project;
   final SelectionAccess _selection;
   final ChangeSink _changes;
   final FrameIds _frameIds;
   final ActiveCutControllers _controllers;
+  final VisibilitySolo _solo;
 
-  void toggleLayerVisibility(LayerId layerId) {
-    _controllers.layerController.toggleLayerVisibility(layerId);
+  void toggleLayerVisibility(LayerId layerId) => _setEyesByHand(
+    endsTheSolo: _rowAnywhere(layerId).kind.hasPictureEye,
+    set: () => _controllers.layerController.toggleLayerVisibility(layerId),
+  );
+
+  /// 🗣️H114 — AN EYE SET BY HAND ENDS THE SOLO, the eyes it shows kept and
+  /// written in the hand's own undo step
+  /// ([VisibilitySolo.endKeepingTheEyesItShows]): one undo puts back the
+  /// eyes from before the solo. Every eye a hand sets comes through here —
+  /// a row's (one row or the selection, the column sweep, a folded group's
+  /// riders, a folder's) and the legend's Show all · Hide all.
+  /// ⛔Not the camera's: its eye is the camera view, which the solo never
+  /// touches (F-363-Q2), so it leaves the solo up.
+  void _setEyesByHand({
+    required bool endsTheSolo,
+    required void Function() set,
+  }) {
+    _project.historyManager.runAsOneStep('Set layer visibility', () {
+      if (endsTheSolo) {
+        final kept = _solo.endKeepingTheEyesItShows(_eyeOnWhereARow);
+        for (final visible in const [false, true]) {
+          _controllers.layerController.setLayersVisible(
+            layerIds: [
+              for (final MapEntry(key: id, value: eye) in kept.entries)
+                if (eye == visible) id,
+            ],
+            visible: visible,
+          );
+        }
+      }
+      set();
+    });
     _changes.notifyChanged();
   }
+
+  /// [isLayerEyeOn] where [layerId] is a row of the project still — null
+  /// where it is gone.
+  bool? _eyeOnWhereARow(LayerId layerId) =>
+      layerAnywhereOrNull(_project.repository.requireProject(), layerId) ==
+          null
+      ? null
+      : isLayerEyeOn(layerId);
 
   /// The row's property-lane twirl, and [laneId]'s group inside it — the
   /// row's own, undone as its fold is (F-360). ⚠️No session notify: the
@@ -141,19 +183,19 @@ class LayerSwitchVerbs {
 
   /// Shows or hides every layer of the active cut — but the camera, whose
   /// eye is the camera view ([LayerKind.hasPictureEye], F-363-Q2).
-  void setAllLayersVisibility(bool visible) {
+  void setAllLayersVisibility(bool visible) => _setEyesByHand(
+    endsTheSolo: true,
     // ⛔ONE undo step for one legend press — the loop used to make one per
     // row, which is 유저's 「일괄로 버튼 조작하고 언두하면 바꼈던 레이어들
     // 다 한번에 언두되야하는데 안됨」 in the place it is easiest to hit.
-    _controllers.layerController.setLayersVisible(
+    set: () => _controllers.layerController.setLayersVisible(
       layerIds: [
         for (final layer in _project.layers)
           if (layer.kind.hasPictureEye && layer.isVisible != visible) layer.id,
       ],
       visible: visible,
-    );
-    _changes.notifyChanged();
-  }
+    ),
+  );
 
   /// The row as the project holds it THIS instant — the one lookup the
   /// live reads below share (cut-owned rows and track fixtures alike).

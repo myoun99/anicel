@@ -36,13 +36,15 @@ class ExportCelsCutDelta {
     Set<ExportCelRef> guidesOver = const {},
     Set<ExportDocumentPage> skippedPages = const {},
     Map<LayerId, bool> filmLayers = const {},
+    Map<LayerId, LayerId> axisPicks = const {},
   }) : layerOverrides = frozenMap(layerOverrides),
        skippedCels = frozenSet(skippedCels),
        directionOver = frozenSet(directionOver),
        cameraOver = frozenSet(cameraOver),
        guidesOver = frozenSet(guidesOver),
        skippedPages = frozenSet(skippedPages),
-       filmLayers = frozenMap(filmLayers);
+       filmLayers = frozenMap(filmLayers),
+       axisPicks = frozenMap(axisPicks);
 
   /// Per-layer forced include(true)/exclude(false), keyed by id — layer
   /// NAMES are not unique, ids are. A non-empty map is what makes the
@@ -110,6 +112,17 @@ class ExportCelsCutDelta {
   /// canvas showed.
   final Map<LayerId, bool> filmLayers;
 
+  /// The row picked to number a stack's cels, by the stack's base — where
+  /// the rules would number them by another (the export's
+  /// `exportCelsAxisByTheRules`).
+  /// A row exception as a switch is: it makes the label button read
+  /// 「커스텀」, and a filter press drops it.
+  ///
+  /// 🗣️H89 (유저 2026-11-26): 「출력창 셀탭 기준레이어 바꿀수있게」 — Q1
+  /// 「눌러 고르기 + 기본값도 고침」: the attach column's 「기준」 seat
+  /// picks.
+  final Map<LayerId, LayerId> axisPicks;
+
   bool get isEmpty =>
       layerOverrides.isEmpty &&
       skippedCels.isEmpty &&
@@ -117,12 +130,14 @@ class ExportCelsCutDelta {
       cameraOver.isEmpty &&
       guidesOver.isEmpty &&
       skippedPages.isEmpty &&
-      filmLayers.isEmpty;
+      filmLayers.isEmpty &&
+      axisPicks.isEmpty;
 
   /// Whether a LAYER of this cut answers by hand rather than by the rules —
   /// what makes the label button read 「커스텀」. A file turned off is no
   /// answer to the rules' question (export-four-tabs ③).
-  bool get hasRowExceptions => layerOverrides.isNotEmpty;
+  bool get hasRowExceptions =>
+      layerOverrides.isNotEmpty || axisPicks.isNotEmpty;
 
   /// Whether this cut has left its rules: a row answered by hand, or a file
   /// turned off — what [backOnTheRules] undoes.
@@ -141,6 +156,7 @@ class ExportCelsCutDelta {
     Set<ExportCelRef>? guidesOver,
     Set<ExportDocumentPage>? skippedPages,
     Map<LayerId, bool>? filmLayers,
+    Map<LayerId, LayerId>? axisPicks,
   }) => ExportCelsCutDelta(
     layerOverrides: layerOverrides ?? this.layerOverrides,
     skippedCels: skippedCels ?? this.skippedCels,
@@ -149,6 +165,7 @@ class ExportCelsCutDelta {
     guidesOver: guidesOver ?? this.guidesOver,
     skippedPages: skippedPages ?? this.skippedPages,
     filmLayers: filmLayers ?? this.filmLayers,
+    axisPicks: axisPicks ?? this.axisPicks,
   );
 
   ExportCelsCutDelta withLayerOverride(LayerId id, bool? include) {
@@ -159,6 +176,18 @@ class ExportCelsCutDelta {
       next[id] = include;
     }
     return _with(layerOverrides: next);
+  }
+
+  /// This delta with [axis] numbering the cels of the stack [base] heads,
+  /// or ([axis] null) left to the rules.
+  ExportCelsCutDelta withAxisPick(LayerId base, LayerId? axis) {
+    final next = Map<LayerId, LayerId>.from(axisPicks);
+    if (axis == null) {
+      next.remove(base);
+    } else {
+      next[base] = axis;
+    }
+    return _with(axisPicks: next);
   }
 
   /// This delta with [id] put into the cut's film, taken out of it, or
@@ -215,11 +244,14 @@ class ExportCelsCutDelta {
     return next;
   }
 
-  /// The row exceptions dropped — the cels' and the film's ([filmLayers]) —
-  /// the rest kept: a filter press re-applies the rule without touching
-  /// which files are written.
-  ExportCelsCutDelta withoutRowExceptions() =>
-      _with(layerOverrides: const {}, filmLayers: const {});
+  /// The row exceptions dropped — the cels', the film's ([filmLayers]) and
+  /// the picked axes ([axisPicks]) — the rest kept: a filter press
+  /// re-applies the rule without touching which files are written.
+  ExportCelsCutDelta withoutRowExceptions() => _with(
+    layerOverrides: const {},
+    filmLayers: const {},
+    axisPicks: const {},
+  );
 
   /// Reset: every row back on the rule and every drawing on. What is laid
   /// over a drawing is no answer to a rule, and stays.
@@ -263,6 +295,13 @@ class ExportCelsCutDelta {
         entry.key.value: entry.value,
     },
     if (skippedCels.isNotEmpty) 'skippedCels': _refsJson(skippedCels),
+    if (axisPicks.isNotEmpty)
+      'axisPicks': {
+        for (final base
+            in axisPicks.keys.toList()
+              ..sort((a, b) => a.value.compareTo(b.value)))
+          base.value: axisPicks[base]!.value,
+      },
     if (filmLayers.isNotEmpty)
       'filmLayers': {
         for (final id
@@ -304,7 +343,12 @@ class ExportCelsCutDelta {
     final over = json['directionOver'] as List<dynamic>? ?? const [];
     final pages = json['skippedPages'] as List<dynamic>? ?? const [];
     final film = json['filmLayers'] as Map<String, dynamic>? ?? const {};
+    final picks = json['axisPicks'] as Map<String, dynamic>? ?? const {};
     return ExportCelsCutDelta(
+      axisPicks: {
+        for (final entry in picks.entries)
+          LayerId(entry.key): LayerId(entry.value as String),
+      },
       skippedPages: {
         for (final page in pages.cast<Map<String, dynamic>>())
           if (ExportCelKind.fromJson(page['document']) case final document?)
@@ -345,7 +389,8 @@ class ExportCelsCutDelta {
           setEquals(other.cameraOver, cameraOver) &&
           setEquals(other.guidesOver, guidesOver) &&
           setEquals(other.skippedPages, skippedPages) &&
-          mapEquals(other.filmLayers, filmLayers);
+          mapEquals(other.filmLayers, filmLayers) &&
+          mapEquals(other.axisPicks, axisPicks);
 
   @override
   int get hashCode => Object.hash(
@@ -360,6 +405,10 @@ class ExportCelsCutDelta {
     Object.hashAllUnordered(skippedPages),
     Object.hashAllUnordered([
       for (final entry in filmLayers.entries)
+        Object.hash(entry.key, entry.value),
+    ]),
+    Object.hashAllUnordered([
+      for (final entry in axisPicks.entries)
         Object.hash(entry.key, entry.value),
     ]),
   );

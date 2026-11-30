@@ -96,9 +96,15 @@ class TransportSound {
 /// readouts at the ends of the button row and the position under it.
 ///
 /// It never learns what is behind the frames: it takes a COUNT and an index
-/// and reports what the hand did. A source with one frame mounts it too —
-/// every control stays where it is, and none of them can go anywhere
-/// (「이미지처럼 대응불가하면 비활성화 해두는정도」).
+/// and reports what the hand did.
+///
+/// 🗣️H92 (유저 2026-11-26): 「이미지면 아래 재생바 안뜨게 한다거나
+/// 다른곳에서도 동일적용되게 통일」 · Q1 「자리는 남기고 비운다」 — a source
+/// with ONE frame is a still: the bar keeps its height, every row of it,
+/// and holds nothing — no track, no buttons, no readout, no sound, no IN
+/// and OUT. Every surface it stands under answers so, by this one count.
+/// ↩️Each control stood there, off (「이미지처럼 대응불가하면 비활성화
+/// 해두는정도」).
 class TransportBar extends StatelessWidget {
   const TransportBar({
     super.key,
@@ -115,8 +121,8 @@ class TransportBar extends StatelessWidget {
     this.keyPrefix = 'transport',
   });
 
-  /// How many frames the source has. One means a still: every control
-  /// still renders, and none of them can go anywhere.
+  /// How many frames the source has. One means a still: the bar is its
+  /// height, empty.
   final int frameCount;
 
   /// How many of those frames make a second — what the readout counts
@@ -222,6 +228,12 @@ class TransportBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (frameCount <= 1) {
+      return SizedBox(
+        key: ValueKey<String>(_key('still')),
+        height: heightIn(context, range: this.range != null),
+      );
+    }
     final digits = '$frameCount'.length;
     String label(int frame) => '${frame + 1}'.padLeft(digits, '0');
     final range = this.range;

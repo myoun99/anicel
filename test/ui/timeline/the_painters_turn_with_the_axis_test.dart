@@ -512,23 +512,31 @@ void main() {
   });
 
   group('BlockEdgeGripPainter', () {
-    Path painted(TimelineBlockEdge edge, Axis axis, Size size) {
-      final spy = _CanvasSpy();
-      BlockEdgeGripPainter(
-        edge: edge,
-        axis: axis,
-        ink: BlockEdgeGripInk.rest,
-        devicePixelRatio: 1,
-        // A 24px cell: the mark's round end is the block's corner there.
-        geometry: ValueNotifier(
-          const TimelineFrameGeometry(
-            frameCellExtent: 24,
-            frameStartIndex: 0,
-            frameEndIndexExclusive: 10,
+    // Whether the grip inks each probe — off its pixels: a grip is drawn
+    // by the grid's raster, a picture of its own.
+    Future<bool Function(Offset)> painted(
+      TimelineBlockEdge edge,
+      Axis axis,
+      Size size,
+    ) async {
+      final pixels = await _rasterize(
+        BlockEdgeGripPainter(
+          edge: edge,
+          axis: axis,
+          ink: BlockEdgeGripInk.rest,
+          devicePixelRatio: 1,
+          // A 24px cell: the mark's round end is the block's corner there.
+          geometry: ValueNotifier(
+            const TimelineFrameGeometry(
+              frameCellExtent: 24,
+              frameStartIndex: 0,
+              frameEndIndexExclusive: 10,
+            ),
           ),
         ),
-      ).paint(spy, size);
-      return spy.paths.single;
+        size,
+      );
+      return (Offset p) => _inked(pixels, size, p.dx.floor(), p.dy.floor());
     }
 
     // A box a third of a 24px cell along and half a 30px row across.
@@ -536,41 +544,41 @@ void main() {
     const across = 15.0;
 
     test('the triangle sits in the corner the axis turns to: the end edge '
-        'top-right on the timeline, bottom-left on the X-sheet', () {
-      final h = painted(
+        'top-right on the timeline, bottom-left on the X-sheet', () async {
+      final h = await painted(
         TimelineBlockEdge.end,
         Axis.horizontal,
         const Size(along, across),
       );
-      expect(h.contains(const Offset(along * 0.8, across * 0.2)), isTrue);
-      expect(h.contains(const Offset(along * 0.2, across * 0.8)), isFalse);
+      expect(h(const Offset(along * 0.8, across * 0.2)), isTrue);
+      expect(h(const Offset(along * 0.2, across * 0.8)), isFalse);
 
-      final v = painted(
+      final v = await painted(
         TimelineBlockEdge.end,
         Axis.vertical,
         const Size(across, along),
       );
-      expect(v.contains(const Offset(across * 0.2, along * 0.8)), isTrue);
-      expect(v.contains(const Offset(across * 0.8, along * 0.2)), isFalse);
+      expect(v(const Offset(across * 0.2, along * 0.8)), isTrue);
+      expect(v(const Offset(across * 0.8, along * 0.2)), isFalse);
     });
 
     test('the start edge bottom-left on the timeline, top-right on the '
-        'X-sheet', () {
-      final h = painted(
+        'X-sheet', () async {
+      final h = await painted(
         TimelineBlockEdge.start,
         Axis.horizontal,
         const Size(along, across),
       );
-      expect(h.contains(const Offset(along * 0.2, across * 0.8)), isTrue);
-      expect(h.contains(const Offset(along * 0.8, across * 0.2)), isFalse);
+      expect(h(const Offset(along * 0.2, across * 0.8)), isTrue);
+      expect(h(const Offset(along * 0.8, across * 0.2)), isFalse);
 
-      final v = painted(
+      final v = await painted(
         TimelineBlockEdge.start,
         Axis.vertical,
         const Size(across, along),
       );
-      expect(v.contains(const Offset(across * 0.8, along * 0.2)), isTrue);
-      expect(v.contains(const Offset(across * 0.2, along * 0.8)), isFalse);
+      expect(v(const Offset(across * 0.8, along * 0.2)), isTrue);
+      expect(v(const Offset(across * 0.2, along * 0.8)), isFalse);
     });
   });
 

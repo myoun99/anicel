@@ -31,17 +31,14 @@ import '../widgets/anchored_popup.dart';
 import '../widgets/ellipsis_text.dart';
 import '../widgets/field_slider.dart';
 import '../widgets/kept_tail_row.dart';
-import '../widgets/live_sheet.dart';
 import '../widgets/rail_glyph_button.dart';
 import '../text/app_strings.dart';
 import '../../models/media_asset.dart' show MediaAssetKind;
 import '../../models/timesheet_info.dart';
 import '../text/place_lines.dart' show celPlaceLine;
 import '../text/text_measure.dart';
-import '../input/control_press_claim.dart';
 import '../open_projects.dart';
 import '../widgets/app_icon_button.dart';
-import '../widgets/app_tooltip.dart';
 import '../widgets/app_window.dart';
 import '../widgets/panel_flyout.dart';
 import '../widgets/setting_source_button.dart';
@@ -1200,51 +1197,28 @@ class _ProjectTab extends StatelessWidget {
       padding: const EdgeInsets.only(left: 10, right: 3),
       child: _nameAndClose(colorScheme),
     );
-    if (!selected) {
-      // 🚨A CLEAR PLATE: its hover is laid on the strip's sheet, under it,
-      // and the strip keeps its image (card an-ink-well-repaints-its-
-      // material-for-a-hover-it-lays-no-ink-for, 2026-11-23). ↩️A
-      // `Material` and an `InkWell`, whose highlight had the Material paint
-      // again — the strip's image taken again at every tab the pointer
-      // crossed.
-      return Padding(
-        padding: around,
-        child: RailPlateButton(
-          key: ValueKey<String>('project-tab-$index'),
-          name: 'project-tab-$index',
-          tooltip: label,
-          onPressed: onSelected,
-          shape: shape,
-          child: content,
-        ),
-      );
-    }
-    // Pressing the shown tab does nothing, so it takes no press at all.
-    const VoidCallback? press = null;
+    // 🚨A PLATE ON THE STRIP'S SHEET: its hover is laid there, under it,
+    // and the strip keeps its image (card an-ink-well-repaints-its-
+    // material-for-a-hover-it-lays-no-ink-for, 2026-11-23). ↩️A `Material`
+    // and an `InkWell`, whose highlight had the Material paint again — the
+    // strip's image taken again at every tab the pointer crossed.
+    //
+    // The shown tab is the same plate FILLED, its fill laid on the sheet
+    // and its ✕'s hover over it there (🗣️a-hover-in-a-capsule-or-a-dock-
+    // takes-the-regions-image-again-Q3, 유저 2026-11-26: 「채움까지 불빛
+    // 층에」) — and pressing it does nothing, so it takes no press at all.
+    // ↩️Its fill was a ground of its own over the sheet, its ✕ lit in place
+    // on it (`LiveSheet.inPlace`).
     return Padding(
       padding: around,
-      child: AppTooltip(
-        message: label,
-        child: Material(
-          color: colorScheme.surfaceContainerHigh,
-          shape: shape,
-          // The shown tab's fill is a ground of its own, painted over the
-          // strip's sheet: its ✕ lights in place, on that ground
-          // ([LiveSheet.inPlace]; `a_pointer_passing_over_a_strip_takes_no_
-          // image_test` holds every button of the strip to being seen).
-          child: LiveSheet.inPlace(
-            child: ControlPressClaim(
-              onPressed: press,
-              child: InkWell(
-                mouseCursor: AppCursors.press,
-                key: ValueKey<String>('project-tab-$index'),
-                customBorder: shape,
-                onTap: silentPress(press),
-                child: content,
-              ),
-            ),
-          ),
-        ),
+      child: RailPlateButton(
+        key: ValueKey<String>('project-tab-$index'),
+        name: 'project-tab-$index',
+        tooltip: label,
+        onPressed: selected ? null : onSelected,
+        shape: shape,
+        fill: selected ? colorScheme.surfaceContainerHigh : null,
+        child: content,
       ),
     );
   }
@@ -1702,7 +1676,7 @@ Future<void> saveProject(
   BuildContext context,
   EditorSessionManager session,
 ) async {
-  final path = session.projectFile.path;
+  final path = session.projectFile.placeToSave;
   if (path == null) {
     await promptSaveProjectAs(context, session);
     return;
@@ -2086,7 +2060,7 @@ Future<void> promptSaveProjectAs(
   final suggested =
       '${sanitizeExportFileComponent(session.repository.requireProject().name)}'
       '$anicelProjectSuffix';
-  final beside = folderOfPath(session.projectFile.path ?? '');
+  final beside = folderOfPath(session.projectFile.placeToSave ?? '');
   // 🚨THE SYNC TWIN, like the open door's pick (`pickFilesToOpen`) — one file
   // asking one question one way. The async spelling stood here and it is
   // documented as unusable from a widget test: 「sync dart:io works under

@@ -436,11 +436,18 @@ Iterable<ExportCelSheet> _celSheetsFor(
 }
 
 /// One bundle before its cels are counted: the layer whose frames number
-/// them, the stack slice each cel composites (pictures + applied paper,
-/// bottom-up), and which of those members are PICTURES — paper is not one,
-/// which is why it cannot keep a cel alive by itself.
+/// them, the name its files are filed under, the stack slice each cel
+/// composites (pictures + applied paper, bottom-up), and which of those
+/// members are PICTURES — paper is not one, which is why it cannot keep a
+/// cel alive by itself.
+///
+/// 🗣️H88 (유저 2026-11-26): 「기준레이어 이름 따라가도록. 즉 A3」 — Q1
+/// 「기준 이름 + 셀 이름」: [filedAs] is the stack's base's name, whichever
+/// row [axis] is. ↩️It was the axis's, so a lone free attach row `A+3`
+/// filed its cel 3 as `A+33`.
 typedef _CelBundle = ({
   Layer axis,
+  String filedAs,
   List<Layer> members,
   Set<LayerId> pictureIds,
 });
@@ -460,25 +467,37 @@ Iterable<_CelBundle> _celBundlesOf(
     if (!exportCelsHeadsAStack(base, layers, cut.run.spec)) {
       continue;
     }
-    final pictures = _bundlePictures(cut.cut, base, selectedIds);
+    final pictures = exportCelsStackPictures(cut.cut, base, selectedIds);
     if (pictures.isEmpty) {
       continue;
     }
-    yield _bundleOf(cut.cut, _bundleAxis(pictures, base), {
-      for (final layer in pictures) layer.id,
-    }, paperIds);
+    yield _bundleOf(
+      cut.cut,
+      (
+        axis: exportCelsAxisOf(
+          pictures,
+          base,
+          picked: cut.delta?.axisPicks[base.id],
+        ),
+        filedAs: base.name,
+      ),
+      {for (final layer in pictures) layer.id},
+      paperIds,
+    );
   }
 }
 
-/// The bundle numbered by [axis] whose pictures are [pictureIds], over the
-/// paper rows [paperIds], bottom-up in [cut]'s order.
+/// The bundle numbered by [named]'s axis and filed under its name whose
+/// pictures are [pictureIds], over the paper rows [paperIds], bottom-up in
+/// [cut]'s order.
 _CelBundle _bundleOf(
   Cut cut,
-  Layer axis,
+  ({Layer axis, String filedAs}) named,
   Set<LayerId> pictureIds,
   Set<LayerId> paperIds,
 ) => (
-  axis: axis,
+  axis: named.axis,
+  filedAs: named.filedAs,
   members: [
     for (final layer in cut.layers)
       if (pictureIds.contains(layer.id) || paperIds.contains(layer.id)) layer,
@@ -530,6 +549,7 @@ _CelBundle? _bundleIn(_CutRun from, _CelBundle bundle, Cut sibling) {
   };
   return (
     axis: axis,
+    filedAs: bundle.filedAs,
     members: [
       for (final layer in sibling.layers)
         if (pictureIds.contains(layer.id) || paperIds.contains(layer.id)) layer,
@@ -551,7 +571,11 @@ _BundleIn? _shownIn(List<_BundleIn> group, FrameId frameId) => group
 
 /// [base]'s own stack, filtered to what the selection keeps: the base
 /// itself and the rows attached to it, in cut order.
-List<Layer> _bundlePictures(Cut cut, Layer base, Set<LayerId> selectedIds) {
+List<Layer> exportCelsStackPictures(
+  Cut cut,
+  Layer base,
+  Set<LayerId> selectedIds,
+) {
   final riderIds = {
     for (final rider in attachedLayersOf(base.id, cut.layers)) rider.id,
   };
@@ -563,16 +587,46 @@ List<Layer> _bundlePictures(Cut cut, Layer base, Set<LayerId> selectedIds) {
   ];
 }
 
-/// The layer whose frames number the bundle's cels: the base — EXCEPT when
-/// a FREE attach row is the bundle's only picture, and then it is that row
-/// (its own frames, its own name). 유저 2026-09-09: 「여러개 선택되면
-/// 기준레이어 따라가고 프리부속 단독이면 단독 기준」.
-Layer _bundleAxis(List<Layer> pictures, Layer base) {
-  if (pictures.length != 1) {
+/// Whether [layer] can number a stack's cels: a row of frames of its own —
+/// the base, or a FREE attach row. A synced attach row's cels are its
+/// base's, one for one.
+bool exportCelsCanNumber(Layer layer) => !isSyncedAttachedLayer(layer);
+
+/// The row of [pictures] — the stack [base] heads, as the files hold it, in
+/// cut order — that numbers its cels: the one [picked] for it, while it is
+/// among them and can ([exportCelsCanNumber]); else the rules'
+/// ([exportCelsAxisByTheRules]).
+///
+/// 🗣️H89 (유저 2026-11-26): 「출력창 셀탭 기준레이어 바꿀수있게」 — Q1
+/// 「눌러 고르기 + 기본값도 고침」.
+Layer exportCelsAxisOf(
+  List<Layer> pictures,
+  Layer base, {
+  LayerId? picked,
+}) =>
+    pictures.firstWhereOrNull(
+      (layer) => layer.id == picked && exportCelsCanNumber(layer),
+    ) ??
+    exportCelsAxisByTheRules(pictures, base);
+
+/// The row of [pictures] that numbers the stack's cels where none is
+/// picked: the base — but, the base not among them, the TOPMOST free attach
+/// row that is, its own frames. A stack of synced rows alone is numbered by
+/// its base, whose cels they are.
+///
+/// 유저 2026-09-09: 「여러개 선택되면 기준레이어 따라가고 프리부속 단독이면
+/// 단독 기준」. 🗣️H89 (11-26): 「어태치 프리 두개 설정되있는데 타이밍기준이
+/// 기준레이어인채로 정해져있는데 프리로 기준 바뀌도록」. ↩️Two free attach
+/// rows with the base off were numbered by the base; a free row numbered
+/// only when it was the one picture.
+Layer exportCelsAxisByTheRules(List<Layer> pictures, Layer base) {
+  if (pictures.any((layer) => layer.id == base.id)) {
     return base;
   }
-  final lone = pictures.single;
-  return isAttachedLayer(lone) && !isSyncedAttachedLayer(lone) ? lone : base;
+  return pictures.lastWhereOrNull(
+        (layer) => isAttachedLayer(layer) && exportCelsCanNumber(layer),
+      ) ??
+      base;
 }
 
 /// The drawings of [axis] that are cels, each with what it is called on its
@@ -744,7 +798,7 @@ Iterable<ExportCelSheet> _axisSheets(
     }
     final refused = !_holdsAPicture(placed, cut.drawn)
         ? ExportCelRefusal.noPicture
-        : _unnamedIsFiledAlready(bundle.axis, drawing.celName, unnamedFiled)
+        : _unnamedIsFiledAlready(bundle, drawing.celName, unnamedFiled)
         ? ExportCelRefusal.sameName
         : null;
     if (refused != null) {
@@ -763,7 +817,7 @@ Iterable<ExportCelSheet> _axisSheets(
           // ([exportCelKindOf]; a lone attach row answers with its base's).
           kind: exportCelKindOf(bundle.axis, cut.cut.layers)!,
           cutName: cut.cutName,
-          labelName: bundle.axis.name,
+          labelName: bundle.filedAs,
           celName: drawing.celName,
         ),
       ),
@@ -808,7 +862,15 @@ ExportCelSheet _refusedSheet(
     refused: why,
     look: _cel(
       (
-        shown: (cut: cut.cut, bundle: _bundleOf(cut.cut, row, {row.id}, {})),
+        shown: (
+          cut: cut.cut,
+          bundle: _bundleOf(
+            cut.cut,
+            (axis: row, filedAs: row.name),
+            {row.id},
+            {},
+          ),
+        ),
         baseFrame: frame,
         frames: <Frame?>[frame],
       ),
@@ -871,9 +933,9 @@ List<ExportCelOverlay> _overlaysOn(_CutRun cut, Layer row, ExportCelRef cel) {
   ];
 }
 
-/// Whether [axis]'s unnamed cel — one called [celName], empty — is one the
-/// cut has filed before; [filed] holds the labels that have, and takes this
-/// one the first time it is asked.
+/// Whether [bundle]'s unnamed cel — one called [celName], empty — is one
+/// the cut has filed before under its name; [filed] holds the names that
+/// have, and takes this one the first time it is asked.
 ///
 /// 🗣️유저 2026-09-25: 「같은 이름 레이어가 존재하고 똑같이 이름없는게 존재하면
 /// 거기서 순서상 첫 블록만. 하나만 출력되면되」. BOOK rows stack under one
@@ -884,10 +946,14 @@ List<ExportCelOverlay> _overlaysOn(_CutRun cut, Layer row, ExportCelRef cel) {
 /// ⛔Not a direction row's: each of its drawings that says nothing is a cel
 /// of its own, and the namer tells them apart (`Direction` ·
 /// `Direction_2`).
-bool _unnamedIsFiledAlready(Layer axis, String celName, Set<String> filed) =>
-    axis.kind != LayerKind.instruction &&
+bool _unnamedIsFiledAlready(
+  _CelBundle bundle,
+  String celName,
+  Set<String> filed,
+) =>
+    bundle.axis.kind != LayerKind.instruction &&
     celName.isEmpty &&
-    !filed.add(axis.name);
+    !filed.add(bundle.filedAs);
 
 /// What each drawing of [axis] is called on its file, null where it writes
 /// none ([_fileCelName]).

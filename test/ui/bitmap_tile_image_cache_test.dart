@@ -7,6 +7,7 @@ import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/tile_coord.dart';
+import 'package:anicel/src/native/lost_screen.dart';
 import 'package:anicel/src/ui/canvas/bitmap_surface_painter.dart';
 import 'package:anicel/src/ui/canvas/bitmap_tile_image_cache.dart';
 import 'package:anicel/src/ui/canvas/tile_picture_budget.dart';
@@ -55,6 +56,29 @@ void main() {
       expect(identical(first, second), isTrue);
       expect(first.image.width, tile.size);
       expect(first.image.height, tile.size);
+    });
+
+    test('🚨the screen standing again in a context made anew lets go of '
+        'every picture held, and a tile asked again is pictured again', () {
+      addTearDown(LostScreen.debugForget);
+      final cache = BitmapTileImageCache();
+      final tile = _gradientTile(coord: TileCoord(x: 0, y: 0));
+      final other = _gradientTile(coord: TileCoord(x: 1, y: 0));
+      final first = cache.pictureFor(tile);
+      cache.pictureFor(other);
+      expect(cache.heldFor(tile), same(first), reason: 'premise: held');
+
+      LostScreen.debugStandAgain((
+        reason: 0x300E,
+        seenAt: DateTime(2026, 11, 26, 9, 15),
+        by: ScreenGoneBy.engine,
+      ));
+
+      expect(cache.heldFor(tile), isNull, reason: 'made in what went');
+      expect(cache.heldFor(other), isNull, reason: 'every one of them');
+      final again = cache.pictureFor(tile);
+      expect(again, isNot(same(first)));
+      expect(cache.heldFor(tile), same(again), reason: 'and kept as before');
     });
 
     // 🗣️uniform-tiles-take-a-pool-slot-each (관제 2026-11-16): a tile of

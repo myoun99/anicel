@@ -155,6 +155,7 @@ impl Planned {
             steps: &self.steps,
             mask: mask.as_ref(),
             stamps,
+            variant: 0,
         };
         run(&plan)
     }
@@ -279,6 +280,7 @@ pub(crate) fn sampling(id: u32) -> Option<ResampleMode> {
         0 => Some(ResampleMode::Blend),
         1 => Some(ResampleMode::Pick),
         3 => Some(ResampleMode::Nearest),
+        4 => Some(ResampleMode::Bilinear),
         _ => fail(format!("no sampling has id {id}")),
     }
 }
@@ -361,10 +363,10 @@ pub unsafe extern "C" fn gpu_engine_plan_matrix(plan: *mut Planned, matrix: *con
 /// effect chain `chain` where one is not -1 (not both: a chain's keys are
 /// its ops), posed by `inverse` — canvas pixel to the row's own,
 /// row-major, the homogeneous row last, over an output of `columns` ×
-/// `rows` pixels, sampled by `sampling` (0 blend, 1 pick, 3 nearest) with
-/// Blend's radius at least `radius_floor` — through colour matrix `matrix`
-/// if not -1, laid at `opacity` (65535 whole) in blend mode `mode`
-/// (blend.wgsl's id).
+/// `rows` pixels, sampled by `sampling` (0 blend, 1 pick, 3 nearest, 4
+/// bilinear) with the tent's radius at least `radius_floor` — through
+/// colour matrix `matrix` if not -1, laid at `opacity` (65535 whole) in
+/// blend mode `mode` (blend.wgsl's id).
 ///
 /// Returns 1 where the row was added, 0 where its pose lands nothing and
 /// so it lays nothing — not added ([`ResampleMap::new`]) — and -1 for a
@@ -1268,6 +1270,34 @@ pub unsafe extern "C" fn gpu_engine_composite_chains(composite: *const Composite
     })
 }
 
+/// Whether `composite`'s passes read what a workgroup's tent taps reach of
+/// a row once, into a window the workgroup shares, from here on
+/// ([`Composite::window`]) — off till this says otherwise: the debug
+/// window's switch. Asks nothing of the engine's thread or the device.
+///
+/// # Safety
+/// `composite` is live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_composite_windowed(composite: *const Composite, windowed: bool) {
+    // SAFETY: see the function's contract.
+    let composite = unsafe { &*composite };
+    composite.window(windowed);
+}
+
+/// The composite variant `engine`'s pictures are made under from here on
+/// (kernels/pool's `Pictures::made_under`) — 0, as their plans lay them, till this says
+/// otherwise: the debug window's switch, each other its pixels wrong.
+/// Asks nothing of the engine's thread or the device.
+///
+/// # Safety
+/// `engine` is live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_pictures_variant(engine: *const Engine, variant: u32) {
+    // SAFETY: see the function's contract.
+    let engine = unsafe { &*engine };
+    engine.pictures.made_under(variant);
+}
+
 /// # Safety
 /// `composite` came from `gpu_engine_composite_new`.
 #[unsafe(no_mangle)]
@@ -1698,6 +1728,35 @@ pub unsafe extern "C" fn gpu_engine_screen_compose(
     });
 }
 
+/// Runs `plan`'s chains as a compose over the pixels `extent` — [left,
+/// top, right, bottom) — runs them first, composited onto nothing
+/// ([`Composite::run_chains`]): what they read for the host kept. Submits
+/// the work as [`gpu_engine_screen_compose`] does.
+///
+/// # Safety
+/// As [`gpu_engine_screen_compose`]'s, with no screen; `extent` holds four
+/// words.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_composite_run_chains(
+    composite: *const Composite,
+    engine: *const Engine,
+    pool: *const Pool,
+    plan: *const Planned,
+    extent: *const i32,
+) {
+    // SAFETY: see the function's contract.
+    let (extent, pool) = unsafe { (*extent.cast::<[i32; 4]>(), (*pool).taken()) };
+    let handed = Sent((composite, engine, plan));
+    // SAFETY: see the function's contract.
+    unsafe { &*engine }.posted(move || {
+        let (composite, engine, plan) = handed.taken();
+        // SAFETY: live till let go of, behind this (the function's
+        // contract).
+        let (composite, engine, plan) = unsafe { (&*composite, &*engine, &*plan) };
+        plan.laid_as_taken(&pool, |plan| composite.run_chains(engine, plan, extent, composite.widest()))
+    });
+}
+
 /// Composites `plan` onto `screen`'s canvas, nothing composed on it yet,
 /// over its tiles that meet the pixels `fresh` — [left, top, right,
 /// bottom) — and copies every other tile `film`'s canvas keeps from it as
@@ -1738,7 +1797,7 @@ pub unsafe extern "C" fn gpu_engine_screen_compose_over(
 /// was, and submits the work, as [`gpu_engine_screen_compose`] does. The
 /// camera is `inverse` — a screen pixel to the canvas's, the affine
 /// `[a, b, c, d, e, f]` — sampled by `sampling` (0 blend, 1 pick, 3
-/// nearest). `target` is a surface's texture or the one a window is drawn
+/// nearest, 4 bilinear). `target` is a surface's texture or the one a window is drawn
 /// on, as `gpu_engine_composite_show`'s is.
 ///
 /// ↩️It took the display's scale too till 2026-11-19: which halving stage

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/cut_id.dart';
 import 'timeline_drag_preview.dart';
+import 'timeline_edge_auto_pan.dart' show edgeAutoPanApplyToFrames;
 import 'timeline_frame_coordinate_policy.dart' show timelineFrameEdge;
 import 'axis_turn.dart';
 import '../widgets/owning_axis_grip.dart';
@@ -254,11 +255,23 @@ class _WholeFramesGripState extends State<WholeFramesGrip> {
     _delta = 0;
   }
 
-  void _update(double delta) {
+  /// 🗣️H104 (유저 2026-11-30): 「엔드라인 드래그로 옮길때 타임라인이 스크롤
+  /// 안따라감?」 — a pull that reaches the view's edge pans the frames, as
+  /// every frame drag's does (F-15), and what it panned is travel of the
+  /// drag: frames moving under a still hand are the hand moving over still
+  /// frames. On a ruler too, which follows its frames from outside their
+  /// scrollable ([edgeAutoPanApplyToFrames]).
+  void _update(DragUpdateDetails details) {
     if (!_dragging) {
       return;
     }
-    _delta += delta;
+    _delta +=
+        details.primaryDelta! +
+        edgeAutoPanApplyToFrames(
+          context: context,
+          globalPosition: details.globalPosition,
+          axis: widget.axis,
+        );
     widget.onUpdate((_delta / widget.cellExtent).round());
   }
 
@@ -299,7 +312,7 @@ class _WholeFramesGripState extends State<WholeFramesGrip> {
           configure: (recognizer) => recognizer
             ..dragStartBehavior = DragStartBehavior.down
             ..onStart = ((_) => _start())
-            ..onUpdate = ((details) => _update(details.primaryDelta!))
+            ..onUpdate = _update
             ..onEnd = ((_) => _end())
             ..onCancel = _cancel,
           child: widget.child,

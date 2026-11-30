@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import '../../core/sync_image_upload.dart';
 import '../../models/bitmap_tile.dart';
 import '../../models/tile_roll.dart';
+import '../../native/lost_screen.dart' show ScreenStandsSeen;
 import '../../native/premultiplied_copy.dart';
 import 'chained_picture.dart';
 import 'deferred_image_disposal.dart';
@@ -119,7 +120,27 @@ class BitmapTileImageCache {
 
   /// The picture held under [key] ([BitmapTile.pixelsKey]), or `null` —
   /// what the budget's walk of the roll ([pictured]) asks.
-  TilePicture? heldUnder(Object key) => _pictures[key];
+  TilePicture? heldUnder(Object key) {
+    _letGoOfTheOldScreens();
+    return _pictures[key];
+  }
+
+  /// What this has seen of the screen standing again.
+  final _stands = ScreenStandsSeen();
+
+  /// 🚨THE SCREEN STOOD AGAIN IN A CONTEXT MADE ANEW (board
+  /// the-screen-stands-again-but-the-apps-own-pictures-do-not, 검증
+  /// 2026-11-26): every picture held was made in the context
+  /// that went and draws empty in the new one — each is let go, and a tile
+  /// asked for again is pictured again.
+  void _letGoOfTheOldScreens() {
+    if (!_stands.stoodSince) {
+      return;
+    }
+    for (final key in [...pictured.alive()]) {
+      releasePictureUnder(key);
+    }
+  }
 
   /// [tile]'s picture: the one it has, or the one made now from its own
   /// bytes through the door and kept — the ONE way a committed tile gets a

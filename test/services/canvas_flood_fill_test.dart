@@ -54,13 +54,13 @@ void main() {
   group('a fill range laid', () {
     test('wraps the region as COLOR STAMP pieces — a region inside one tile '
         'is one, centred on it (R15-⑥: exact bytes, no tip-mask '
-        'resampling)', () {
-      final dab = fillRangeAt(
+        'resampling)', () async {
+      final dab = (await fillRangeAt(
         canvasSize: canvasSize,
         pictureOver: pictureOf(boxOutline()),
         point: CanvasPoint(x: 3, y: 3),
         options: const FloodFillOptions(expandPx: 0, antiAlias: false),
-      )!.dabsIn(0xFF3366CC).single;
+      ))!.dabsIn(0xFF3366CC).single;
 
       expect(dab.size, 2);
       expect(dab.center, CanvasPoint(x: 4, y: 4));
@@ -82,11 +82,11 @@ void main() {
     // (`GpuFloods.liveBytes`; mutants FD07 · FD27 · FD28 lived,
     // 2026-11-12).
     test('a fill leaves nothing of its own on the engine: the picture it '
-        'read and each mask it finished are freed', () {
+        'read and each mask it finished are freed', () async {
       final before = GpuFloods.liveBytes;
       var read = 0;
       final pictureOver = pictureOf(boxOutline());
-      final range = fillRangeAt(
+      final range = await fillRangeAt(
         canvasSize: canvasSize,
         pictureOver: (box) {
           final picture = pictureOver(box);
@@ -101,9 +101,9 @@ void main() {
       expect(GpuFloods.liveBytes, before);
     });
 
-    test('a seed off the canvas fills nothing, and reads no picture', () {
+    test('a seed off the canvas fills nothing, and reads no picture', () async {
       expect(
-        fillRangeAt(
+        await fillRangeAt(
           canvasSize: canvasSize,
           pictureOver: (_) => fail('nothing is pressed: nothing to read'),
           point: CanvasPoint(x: -1, y: 0),
@@ -116,7 +116,7 @@ void main() {
     // cut on the cel's tiles (the area's: `an_area_is_laid_where_it_reaches_
     // test.dart`).
     test('a ring\'s fill is four pieces — a whole tile empty in its middle '
-        'carries nothing — and lays exactly the ring', () {
+        'carries nothing — and lays exactly the ring', () async {
       // Two outlines: a frame round the page, and a box whose inside holds
       // the whole of tile (1, 1) — so the fill between them is a ring with
       // a hole a tile wide.
@@ -129,7 +129,7 @@ void main() {
       }
 
       final pieces =
-          fillRangeAt(
+          (await fillRangeAt(
             canvasSize: canvas,
             pictureOver: fillPictureOfRows([
               fillRow(
@@ -142,7 +142,7 @@ void main() {
             ], canvasSize: canvas),
             point: CanvasPoint(x: 50.5, y: 50.5),
             options: const FloodFillOptions(expandPx: 0, antiAlias: false),
-          )?.dabsIn(0xFF336699) ??
+          ))?.dabsIn(0xFF336699) ??
           const [];
       expect(pieces, hasLength(4), reason: 'rows 0 and 2 whole, row 1 split');
       for (var y = 0; y < canvas.height; y += 1) {
@@ -181,28 +181,28 @@ void main() {
 
       /// How far across a fill pressed at [at] reaches, on a page of
       /// [pixels].
-      int across(
+      Future<int> across(
         Map<(int, int), List<int>> pixels,
         CanvasPoint at,
         FloodFillOptions options,
-      ) => piecesBox(
-        fillRangeAt(
+      ) async => piecesBox(
+        (await fillRangeAt(
           canvasSize: page,
           pictureOver: fillPictureOfRows([
             fillRow(celOfPixels(page, pixels)),
           ], canvasSize: page),
           point: at,
           options: options,
-        )!.dabsIn(0xFF3366CC),
+        ))!.dabsIn(0xFF3366CC),
       ).width;
 
       test('TOLERANCE: a faint wash over half the page fills with the '
-          'clear half within it, and walls a fill that takes none', () {
+          'clear half within it, and walls a fill that takes none', () async {
         final wash = {
           for (var y = 0; y < 32; y += 1)
             for (var x = 16; x < 32; x += 1) (x, y): const [0, 0, 0, 20],
         };
-        int reach(int tolerance) => across(
+        Future<int> reach(int tolerance) => across(
           wash,
           CanvasPoint(x: 4, y: 4),
           FloodFillOptions(
@@ -212,12 +212,12 @@ void main() {
           ),
         );
 
-        expect(reach(32), 32);
-        expect(reach(0), 16);
+        expect(await reach(32), 32);
+        expect(await reach(0), 16);
       });
 
       test('GAP CLOSE: a ring with a pixel out of its wall leaks a plain '
-          'fill to the page\'s edge, and holds one that closes gaps', () {
+          'fill to the page\'s edge, and holds one that closes gaps', () async {
         const black = [0, 0, 0, 255];
         final ring = {
           for (var i = 8; i <= 24; i += 1) ...{
@@ -227,14 +227,14 @@ void main() {
             (24, i): black,
           },
         }..remove((8, 16));
-        int reach(int gap) => across(
+        Future<int> reach(int gap) => across(
           ring,
           CanvasPoint(x: 16, y: 16),
           FloodFillOptions(gapClosePx: gap, expandPx: 0, antiAlias: false),
         );
 
-        expect(reach(0), 32);
-        expect(reach(3), lessThanOrEqualTo(16));
+        expect(await reach(0), 32);
+        expect(await reach(3), lessThanOrEqualTo(16));
       });
     });
 
@@ -256,13 +256,13 @@ void main() {
       );
 
       test('a closed region crossing the canvas edge fills whole, off-canvas '
-          'pixels included', () {
-        final dab = fillRangeAt(
+          'pixels included', () async {
+        final dab = (await fillRangeAt(
           canvasSize: canvasSize,
           pictureOver: pictureOf(boxAcrossLeftEdge()),
           point: CanvasPoint(x: 0, y: 3),
           options: past,
-        )!.dabsIn(0xFF3366CC).single;
+        ))!.dabsIn(0xFF3366CC).single;
 
         // Interior 6×2 at world (-2, 3) → center (1, 4). It crosses the
         // cel grid at x = 0, and a run of neighbouring tiles is ONE piece.
@@ -273,29 +273,29 @@ void main() {
       });
 
       test('the same region WITHOUT the option clips at the canvas edge '
-          '(default boundary unchanged)', () {
-        final dab = fillRangeAt(
+          '(default boundary unchanged)', () async {
+        final dab = (await fillRangeAt(
           canvasSize: canvasSize,
           pictureOver: pictureOf(boxAcrossLeftEdge()),
           point: CanvasPoint(x: 0, y: 3),
           options: const FloodFillOptions(expandPx: 0, antiAlias: false),
-        )!.dabsIn(0xFF3366CC).single;
+        ))!.dabsIn(0xFF3366CC).single;
 
         // Canvas boundary is the wall: interior x in [0, 3] only.
         expect((dab.stamp!.width, dab.stamp!.height), (4, 2));
         expect(dab.center, CanvasPoint(x: 2, y: 4));
       });
 
-      test('an OPEN region refuses to fill and reports the leak', () {
+      test('an OPEN region refuses to fill and reports the leak', () async {
         var leaked = false;
         final dab =
-            fillRangeAt(
+            (await fillRangeAt(
               canvasSize: canvasSize,
               pictureOver: pictureOf(const {}),
               point: CanvasPoint(x: 3, y: 3),
               options: past,
               onOpenRegion: () => leaked = true,
-            )?.dabsIn(0xFF3366CC) ??
+            ))?.dabsIn(0xFF3366CC) ??
             const [];
 
         expect(dab, isEmpty);
@@ -303,15 +303,15 @@ void main() {
       });
 
       test('🚨I-160: an OPEN range says so when it is LAID, not when it is '
-          'flooded — a press resting on it has filled nothing yet', () {
+          'flooded — a press resting on it has filled nothing yet', () async {
         var leaked = 0;
-        final range = fillRangeAt(
+        final range = (await fillRangeAt(
           canvasSize: canvasSize,
           pictureOver: pictureOf(const {}),
           point: CanvasPoint(x: 3, y: 3),
           options: past,
           onOpenRegion: () => leaked += 1,
-        )!;
+        ))!;
 
         expect(range.open, isTrue);
         expect(leaked, 0, reason: 'flooded, not laid');
@@ -330,15 +330,16 @@ void main() {
       });
 
       test('🚨I-160 「연속 채우기」: ranges joined lay as one — an open one '
-          'adds nothing to lay, and is said only when every one was open', () {
+          'adds nothing to lay, and is said only when every one was '
+          'open', () async {
         var leaked = 0;
-        final open = fillRangeAt(
+        final open = (await fillRangeAt(
           canvasSize: canvasSize,
           pictureOver: pictureOf(const {}),
           point: CanvasPoint(x: 3, y: 3),
           options: past,
           onOpenRegion: () => leaked += 1,
-        )!;
+        ))!;
         FillRange square(int left) => FillRange.over(
           FloodFillRegion(
             left: left,
@@ -381,13 +382,13 @@ void main() {
       });
 
       test('the same open tap WITHOUT the option floods to the canvas wall '
-          'as before', () {
-        final dab = fillRangeAt(
+          'as before', () async {
+        final dab = (await fillRangeAt(
           canvasSize: canvasSize,
           pictureOver: pictureOf(const {}),
           point: CanvasPoint(x: 3, y: 3),
           options: const FloodFillOptions(expandPx: 0, antiAlias: false),
-        )!.dabsIn(0xFF3366CC).single;
+        ))!.dabsIn(0xFF3366CC).single;
 
         expect((dab.stamp!.width, dab.stamp!.height), (8, 8));
       });
@@ -395,20 +396,20 @@ void main() {
       /// 🚨I-109: the apron is as wide as the pasteboard in use — at 1.5x
       /// the 8 × 8 canvas's wall stands 2 past each edge, x in [-2, 10).
       group('at the pasteboard\'s size', () {
-        List<BrushDab> fill(
+        Future<List<BrushDab>> fill(
           Set<(int, int)> ink, {
           required CanvasPoint at,
           required PasteboardReach reach,
           void Function()? onOpenRegion,
-        }) =>
-            fillRangeAt(
+        }) async =>
+            (await fillRangeAt(
               canvasSize: canvasSize,
               pictureOver: pictureOf(ink),
               point: at,
               options: past,
               onOpenRegion: onOpenRegion,
               pasteboardReach: reach,
-            )?.dabsIn(0xFF3366CC) ??
+            ))?.dabsIn(0xFF3366CC) ??
             const [];
 
         // 🚨EACH side by itself: a box open past one wall of the apron
@@ -421,9 +422,9 @@ void main() {
           ('bottom', boxFrom(2, 3, 5, 10), CanvasPoint(x: 3, y: 7)),
         ]) {
           test('a box whose wall stands past the pasteboard\'s on the $side '
-              'is open', () {
+              'is open', () async {
             var leaked = false;
-            final dabs = fill(
+            final dabs = await fill(
               ink,
               at: at,
               reach: PasteboardReach.quarter,
@@ -434,27 +435,29 @@ void main() {
           });
         }
 
-        test('a box closed inside it fills, off-canvas pixels included', () {
-          final dab = fill(
+        test('a box closed inside it fills, off-canvas pixels '
+            'included', () async {
+          final dab = (await fill(
             {
               for (var x = -2; x <= 4; x += 1) ...{(x, 2), (x, 5)},
               for (var y = 3; y <= 4; y += 1) ...{(-2, y), (4, y)},
             },
             at: CanvasPoint(x: 0, y: 3),
             reach: PasteboardReach.quarter,
-          ).single;
+          )).single;
           expect((dab.stamp!.width, dab.stamp!.height), (5, 2));
           expect(dab.center, CanvasPoint(x: 1.5, y: 4));
         });
 
-        test('off, the fill beyond the canvas is the fill inside it', () {
+        test('off, the fill beyond the canvas is the fill inside '
+            'it', () async {
           var leaked = false;
-          final dab = fill(
+          final dab = (await fill(
             const {},
             at: CanvasPoint(x: 3, y: 3),
             reach: PasteboardReach.none,
             onOpenRegion: () => leaked = true,
-          ).single;
+          )).single;
           expect((dab.stamp!.width, dab.stamp!.height), (8, 8));
           expect(leaked, isFalse);
         });
@@ -463,17 +466,17 @@ void main() {
 
     test(
       'committed through the stroke funnel the mask lands 1:1 unattenuated',
-      () {
+      () async {
         // The parity pin: hardness=1, opacity/flow=1 and dab size = mask
         // size must reproduce the region EXACTLY on the committed surface —
         // no falloff, no resampling drift.
         final dabs =
-            fillRangeAt(
+            (await fillRangeAt(
               canvasSize: canvasSize,
               pictureOver: pictureOf(boxOutline()),
               point: CanvasPoint(x: 3, y: 3),
               options: const FloodFillOptions(expandPx: 0, antiAlias: false),
-            )?.dabsIn(0xFF3366CC) ??
+            ))?.dabsIn(0xFF3366CC) ??
             const [];
 
         final coordinator = BrushFrameEditingCoordinator(

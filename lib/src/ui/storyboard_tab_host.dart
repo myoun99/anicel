@@ -6,7 +6,6 @@ import '../core/identity_memo.dart';
 import '../models/cut_id.dart';
 import '../models/layer.dart' show LayerStackQueries;
 import '../models/layer_id.dart';
-import '../models/layer_kind.dart' show LayerKind;
 import '../models/timeline_row_address.dart';
 import '../models/track.dart';
 import '../models/track_id.dart';
@@ -925,13 +924,14 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                         onCancel: _session.rangeMove.cancelFrameRangeMoveDrag,
                       ),
                     ),
-                    // D30: the no-layer cut's create affordance — gate and
-                    // dispatch are the session's ONE add-layer pair (T25),
-                    // aimed at the cut the press just activated.
+                    // D30: the create affordance of a cut that holds no
+                    // conte — gate and dispatch are the session's ONE conte
+                    // pair (H76; a new row through the ONE add-layer pair,
+                    // T25), aimed at the cut the press just activated.
                     onCreateStoryboardLayer: (cutId) {
                       if (_session.activeCutOrNull?.id == cutId &&
-                          _session.layerStack.canAddLayerOfKind(LayerKind.storyboard)) {
-                        _session.layerStack.addLayerOfKind(LayerKind.storyboard);
+                          _session.layerStack.cutTakesAConte) {
+                        _session.layerStack.giveTheCutAConte();
                       }
                     },
                     // I-25: a linked cut's name wears the link icon, and the
@@ -1201,8 +1201,7 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                       // machine, entered on the track axis (its sources commit
                       // to the global layer either way).
                       move: StoryboardRangeMoveCallbacks(
-                        onBegin: (layerId) =>
-                            _session.rangeMove.beginTrackRangeMoveDrag(layerId),
+                        onBegin: _session.rangeMove.beginTrackRangeMoveDrag,
                         onUpdate: (frameDelta, targetLayerId) =>
                             _session.rangeMove.updateFrameRangeMoveDrag(
                               frameDelta: frameDelta,

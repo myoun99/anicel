@@ -65,7 +65,8 @@ import '../repaint_props.dart';
 import '../text/word_bake.dart' show RepaintOnWordBakes;
 import 'memo_token.dart';
 import 'timeline_tile_raster_source.dart';
-import 'timeline_exposure_comma_drag_handle.dart' show blockEdgeGripPath;
+import 'timeline_exposure_comma_drag_handle.dart' show paintBlockEdgeGrip;
+import 'timeline_grid_shapes.dart';
 import 'timeline_row_edit_chrome.dart' show TimelineRowPaperGrips;
 
 const String _holdGlyph = timelineHoldGlyph;
@@ -873,7 +874,13 @@ class TimelineRowCellsPainter extends CustomPainter
     // the Dart glyph/dash pass skips them.
     final tiledSpans = <(int, int)>[];
     if (store == null || laying == null || frameCellExtent <= 0) {
-      _paintSubstrate(canvas, window.startIndex, window.endIndexExclusive);
+      // No tile to be: the window is one stretch, its substrate asked once
+      // (I-22 — a frame line inside a block asks no cell of its own).
+      _paintSubstrate(
+        canvas,
+        window,
+        (window.startIndex, window.endIndexExclusive),
+      );
     } else {
       tiledSpans.addAll(_paintTiledSubstrate(canvas, window, store, laying));
     }
@@ -917,11 +924,7 @@ class TimelineRowCellsPainter extends CustomPainter
       // zoom step that crossed a span boundary then drew no block paper
       // for a frame (F-94). `a_row_paints_its_substrate_and_its_glyphs_
       // test` pins it now, with the engine on and the store cold.
-      _paintSubstrate(
-        canvas,
-        math.max(spanStart, window.startIndex),
-        math.min(spanEnd, window.endIndexExclusive),
-      );
+      _paintSubstrate(canvas, window, (spanStart, spanEnd));
     }
     // PREFETCH one span beyond both window edges (scroll warm-up):
     // warming is enough — the raster lands before the crossing reveals
@@ -1122,20 +1125,41 @@ class TimelineRowCellsPainter extends CustomPainter
     }
   }
 
+  /// 🚨WHAT A ROW DRAWS IN A TILE'S STEAD IS CUT AS A TILE IS CUT: the
+  /// canvas cut to the frames [from, to) of the row, HARD — every device
+  /// pixel whose centre the stretch holds, whole, and no other, as the
+  /// screen lays a tile (lay.wgsl, `covered`). Answers the stretch.
+  ///
+  /// 🗣️Card a-fast-vertical-timeline-scroll-paints-row-pictures-a-notch-
+  /// behind-their-labels (검증 t14–t16 at 0.9, measured on the captures and
+  /// on this painter against its tile's stream): a stand-in's grips parted
+  /// from their tiles' by up to 15/255 — the start grip down the frames'
+  /// first column in every row, the end grip along its top row in two rows
+  /// of five, one twice the other. ↩️Cut smooth, a clip's default: the
+  /// engine that ships draws a smooth cut at 4× MSAA, so a pixel the
+  /// stretch's edge crossed kept a quarter or a half of what lay under it,
+  /// where its tile has it whole; a hard cut of a rect it rounds to whole
+  /// pixels (impeller `EntityPassClipStack::RecordClip`). And the paper,
+  /// cut by nothing, stood a pixel past a span's end where that pixel's
+  /// centre was past it.
+  Rect _cutToFrames(Canvas canvas, int from, int to) {
+    final stretch = rectAlong(
+      axis,
+      along: (
+        from: startAlong(axis, cellRectFor(from)),
+        to: startAlong(axis, cellRectFor(to)),
+      ),
+      across: (from: 0, to: crossAxisExtent),
+    );
+    canvas.clipRect(stretch, doAntiAlias: false);
+    return stretch;
+  }
+
   /// One untiled stretch [from, to) of [_paintForegrounds]: its words, and
   /// the sounds' waves over them, as a tile bakes them ([wavesIn]).
   void _paintUntiledForegrounds(Canvas canvas, int from, int to) {
     canvas.save();
-    canvas.clipRect(
-      rectAlong(
-        axis,
-        along: (
-          from: startAlong(axis, cellRectFor(from)),
-          to: startAlong(axis, cellRectFor(to)),
-        ),
-        across: (from: 0, to: crossAxisExtent),
-      ),
-    );
+    _cutToFrames(canvas, from, to);
     final lead = bakedWordGrowingInto(from);
     if (lead != null) {
       _paintCellForeground(canvas, lead);
@@ -1149,20 +1173,28 @@ class TimelineRowCellsPainter extends CustomPainter
   }
 
   /// The grips over [from, to), each in its ink, as a tile bakes them after
-  /// its words ([gripsIn]) — under the stretch's clip, as the tile's own
-  /// edge cuts one that reaches past its span.
+  /// its words ([gripsIn]) — span by span of the tile grid, each grip's
+  /// pixels counted from its span's start and cut at its span's edge, as
+  /// its tile's are ([paintBlockEdgeGrip]).
   void _paintGrips(Canvas canvas, int from, int to) {
-    for (final grip in gripsIn(from, to)) {
-      canvas.drawPath(
-        blockEdgeGripPath(
-          grip.box,
-          edge: grip.edge,
-          axis: axis,
-          // The round end's one-device-pixel bleed, as the chrome drew it.
-          round: (paperCorner: grip.paperCorner, bleed: 1 / devicePixelRatio),
-        ),
-        Paint()..color = grip.color,
+    final span = timelineFrameWindowSpanFor(frameCellExtent);
+    for (
+      var start = math.max(0, from) ~/ span * span;
+      start < to;
+      start += span
+    ) {
+      final first = math.max(from, start);
+      final past = math.min(to, start + span);
+      final pixels = (
+        origin: timelineSpanOrigin(this, start),
+        devicePixelRatio: devicePixelRatio,
       );
+      canvas.save();
+      _cutToFrames(canvas, first, past);
+      for (final grip in gripsIn(first, past)) {
+        paintBlockEdgeGrip(canvas, grip, axis: axis, pixels: pixels);
+      }
+      canvas.restore();
     }
   }
 
@@ -1178,18 +1210,9 @@ class TimelineRowCellsPainter extends CustomPainter
       if (!frameRangesOverlap(sound.startFrame, end, from, to)) {
         continue;
       }
-      final strip = rectAlong(
-        axis,
-        along: (
-          from: startAlong(axis, cellRectFor(sound.startFrame)),
-          to: startAlong(axis, cellRectFor(end)),
-        ),
-        across: (from: 0, to: crossAxisExtent),
-      );
-      canvas
-        ..save()
-        ..clipRect(strip)
-        ..translate(strip.left, strip.top);
+      canvas.save();
+      final strip = _cutToFrames(canvas, sound.startFrame, end);
+      canvas.translate(strip.left, strip.top);
       WaveformPainter(
         peaks: sound.peaks,
         frameRate: row.frameRate,
@@ -1356,51 +1379,53 @@ class TimelineRowCellsPainter extends CustomPainter
     );
   }
 
-  /// The row's dense, mostly-static part over frames [from, to) — exactly
-  /// what the substrate TILES bake ([substrateIn]), so the two paths
-  /// cannot drift.
-  void _paintSubstrate(Canvas canvas, int from, int to) {
-    final substrate = substrateIn(from, to);
-    for (final piece in substrate.paper) {
-      final paint = Paint()..color = piece.color;
-      final radius = piece.radius;
-      if (radius == null) {
-        canvas.drawRect(piece.rect, paint);
-      } else {
-        canvas.drawRRect(radius.toRRect(piece.rect), paint);
-      }
+  /// The row's dense, mostly-static part over the frames of [span] — a
+  /// tile's, or the window where no tile is to be — that [window] shows:
+  /// what its TILE bakes ([substrateIn]), written by the
+  /// tile's own emitter ([timelineGridEmitSubstrate]) and drawn by the
+  /// grid's raster in this frame ([paintTimelineGridShapes]), its pixels
+  /// counted from the span's start as the tile's are: the tile's bytes,
+  /// cut to the stretch as the tile is ([_cutToFrames]).
+  ///
+  /// ↩️It drew the pieces with Dart's drawRect · drawRRect · drawDRRect, a
+  /// second rounding of every corner the tile rounds (card a-fast-vertical-
+  /// timeline-scroll-paints-row-pictures-a-notch-behind-their-labels Q3).
+  void _paintSubstrate(
+    Canvas canvas,
+    ({int startIndex, int endIndexExclusive}) window,
+    (int, int) span,
+  ) {
+    final (spanStart, spanEnd) = span;
+    final from = math.max(spanStart, window.startIndex);
+    final to = math.min(spanEnd, window.endIndexExclusive);
+    if (to <= from) {
+      return;
     }
-    for (final line in substrate.lines) {
-      canvas.drawRect(line.rect, Paint()..color = line.color);
-    }
-    for (final ring in substrate.rings) {
-      _paintRing(canvas, ring);
-    }
-  }
-
-  /// [ring] as a tile lays it (the `rrectRing` op): the band
-  /// its width wide inside its rect, open on the sides it leaves open.
-  static void _paintRing(Canvas canvas, TimelineRowRing ring) {
-    final past = ring.width + 2;
-    final rect = ring.rect;
-    final open = ring.open;
-    final outer = (ring.radius ?? BorderRadius.zero).toRRect(
-      Rect.fromLTRB(
-        rect.left - (open.left ? past : 0),
-        rect.top - (open.top ? past : 0),
-        rect.right + (open.right ? past : 0),
-        rect.bottom + (open.bottom ? past : 0),
+    canvas.save();
+    _cutToFrames(canvas, from, to);
+    paintTimelineGridShapes(
+      canvas,
+      box: rectAlong(
+        axis,
+        along: (
+          from: startAlong(axis, cellRectFor(from)),
+          to: endAlong(axis, cellRectFor(to - 1)),
+        ),
+        across: (from: 0, to: crossAxisExtent),
+      ),
+      pixels: (
+        origin: timelineSpanOrigin(this, spanStart),
+        devicePixelRatio: devicePixelRatio,
+      ),
+      write: (writer) => timelineGridEmitSubstrate(
+        writer,
+        substrateIn(from, to),
+        painter: this,
+        spanStartIndex: spanStart,
+        devicePixelRatio: devicePixelRatio,
       ),
     );
-    canvas
-      ..save()
-      ..clipRect(rect)
-      ..drawDRRect(
-        outer,
-        outer.deflate(ring.width),
-        Paint()..color = ring.color,
-      )
-      ..restore();
+    canvas.restore();
   }
 
   /// The cell's foreground INK — ghost glyphs read quiet near-white,
@@ -1622,11 +1647,25 @@ class TimelineRowCellsPainter extends CustomPainter
     final model = cellModelAt(frameIndex);
     final mark = model.mark;
     if (mark != null) {
-      paintInbetweenMark(
+      // The mark its tile bakes, from its span's start
+      // ([InbetweenMarkOps.inbetweenMark]).
+      final place = inbetweenMarkLayoutFor(frameIndex);
+      final span = timelineFrameWindowSpanFor(frameCellExtent);
+      final spanStart = math.max(0, frameIndex) ~/ span * span;
+      final pixels = (
+        origin: timelineSpanOrigin(this, spanStart),
+        devicePixelRatio: devicePixelRatio,
+      );
+      paintTimelineGridShapes(
         canvas,
-        mark,
-        inbetweenMarkLayoutFor(frameIndex),
-        foregroundInkFor(model),
+        box: inbetweenMarkShape(place).outerRect,
+        pixels: pixels,
+        write: (writer) => writer.inbetweenMark(
+          mark,
+          place,
+          color: foregroundInkFor(model),
+          pixels: pixels,
+        ),
       );
       return;
     }

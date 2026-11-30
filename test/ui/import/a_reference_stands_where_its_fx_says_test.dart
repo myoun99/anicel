@@ -348,9 +348,14 @@ void main() {
       );
     });
 
-    testWidgets('rasterizing keeps the paper where its reference fx stood '
-        'it — the move the row\'s own Position key now (F-374-Q3) — and '
-        'ONE undo gives the reference back', (tester) async {
+    // 🗣️H86 (유저 2026-11-26): 「셀 출력시 용지, 지금 참조fx로 위치옮기고
+    // 래스터라이즈하면 변형fx로 키 만들어서 이전위치에 두는데 그게아니라
+    // 그림자체를 그곳에 두개하면 변형fx로 억지로 키 만들필요도없잖아. 키
+    // 없이 되잖아.」
+    testWidgets('🎯rasterizing a paper its reference fx moved and left '
+        'standing bakes the picture where it stands — no key, the keyed '
+        'door leaves it — and ONE undo gives the reference back (H86 — '
+        '↩️F-374-Q3 keyed it where it was laid)', (tester) async {
       final (s, row) = await placed(tester);
       s.laneVerbs.setLaneValueAt(
         row.id,
@@ -360,6 +365,49 @@ void main() {
         frameIsGlobal: false,
         description: 'Edit Position',
         scaleLinked: false,
+      );
+      final standing = rowOf(s, row);
+
+      s.editingCanvas.rasterizeLayerReferences([row.id]);
+      expect(rowOf(s, row), standing, reason: 'not the keyed door\'s');
+      expect(
+        await tester.runAsync(
+          () => s.importDoors.bakeReferenceAsSeen(
+            cutId: s.requireActiveCut.id,
+            layerId: row.id,
+          ),
+        ),
+        isTrue,
+      );
+
+      final baked = rowOf(s, row);
+      expect(baked.mediaReference, isNull);
+      expect(
+        shown(s, baked),
+        const ui.Rect.fromLTRB(1150, 797, 1250, 857),
+        reason: 'the cel as the row showed it',
+      );
+      expect(baked.transformTrack.isEmpty, isTrue, reason: 'no key');
+
+      s.undo();
+      expect(rowOf(s, row).mediaReference, isNotNull);
+      expect(rowOf(s, row).transformTrack.isEmpty, isTrue);
+      await tester.pump(const Duration(minutes: 1));
+    });
+
+    testWidgets('rasterizing keeps a paper its reference fx MOVES where the fx '
+        'stands it — the move the row\'s own Position keys now (F-374-Q3 · '
+        'H86-Q1 「지금대로」) — and ONE undo gives the reference back', (
+      tester,
+    ) async {
+      final (s, row) = await placed(tester);
+      s.cutCommandCoordinator.updateLayerReferenceFx(
+        layerId: row.id,
+        fx: TransformTrack.empty().copyWith(
+          position: PropertyTrack<CanvasPoint>()
+              .withKey(0, CanvasPoint(x: 1200, y: 827))
+              .withKey(12, CanvasPoint(x: 1260, y: 827)),
+        ),
       );
 
       s.editingCanvas.rasterizeLayerReferences([row.id]);
@@ -375,7 +423,7 @@ void main() {
         baked.transformTrack.position.keys.map(
           (frame, key) => MapEntry(frame, key.value),
         ),
-        {0: CanvasPoint(x: 1200, y: 827)},
+        {0: CanvasPoint(x: 1200, y: 827), 12: CanvasPoint(x: 1260, y: 827)},
       );
       expect(
         layerPlacementAt(
@@ -479,7 +527,9 @@ void main() {
         s,
         row,
         track: TransformTrack.empty().copyWith(position: up(1170)),
-        fx: TransformTrack.empty().copyWith(position: up(1200)),
+        fx: TransformTrack.empty().copyWith(
+          position: up(1200).withKey(12, CanvasPoint(x: 1260, y: 827)),
+        ),
       );
 
       s.editingCanvas.rasterizeLayerReferences([row.id]);
@@ -507,10 +557,9 @@ void main() {
         s,
         row,
         fx: TransformTrack.empty().copyWith(
-          position: PropertyTrack<CanvasPoint>().withKey(
-            0,
-            CanvasPoint(x: 1200, y: 827),
-          ),
+          position: PropertyTrack<CanvasPoint>()
+              .withKey(0, CanvasPoint(x: 1200, y: 827))
+              .withKey(12, CanvasPoint(x: 1260, y: 827)),
         ),
       );
 
@@ -523,7 +572,7 @@ void main() {
         baked.transformTrack.position.keys.map(
           (frame, key) => MapEntry(frame, key.value),
         ),
-        {0: CanvasPoint(x: 1200, y: 827)},
+        {0: CanvasPoint(x: 1200, y: 827), 12: CanvasPoint(x: 1260, y: 827)},
       );
       expect(baked.transformTrack.rotation.isEmpty, isTrue);
       expect(shown(s, baked), const ui.Rect.fromLTRB(1120, 797, 1220, 857));
@@ -1506,7 +1555,7 @@ void main() {
       s.editingCanvas.rasterizeLayerReferences([row.id]);
       expect(rowOf(s, row), baking);
 
-      posed(s, row, track: TransformTrack.empty());
+      posed(s, row, track: TransformTrack.empty(), fx: quarterOverTwo);
       expect(
         wayOf(s, row),
         isA<ReferenceMoveCarried>().having(
@@ -1549,10 +1598,9 @@ void main() {
         s,
         row,
         fx: TransformTrack.empty().copyWith(
-          position: PropertyTrack<CanvasPoint>().withKey(
-            0,
-            CanvasPoint(x: 1200, y: 827),
-          ),
+          position: PropertyTrack<CanvasPoint>()
+              .withKey(0, CanvasPoint(x: 1200, y: 827))
+              .withKey(12, CanvasPoint(x: 1260, y: 827)),
         ),
       );
       posed(
@@ -1577,7 +1625,7 @@ void main() {
         baked.transformTrack.position.keys.map(
           (frame, key) => MapEntry(frame, key.value),
         ),
-        {0: CanvasPoint(x: 1200, y: 827)},
+        {0: CanvasPoint(x: 1200, y: 827), 12: CanvasPoint(x: 1260, y: 827)},
       );
       expect(
         bakedCopy.transformTrack.isEmpty,
@@ -2157,11 +2205,39 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('rasterizing bakes the frames where the movie is laid, and '
-        'its reference fx\'s move becomes the row\'s own keys — the picture '
-        'where it stood (F-374-Q3), one undo for both', (tester) async {
+    testWidgets('🎯rasterizing a movie its reference fx moved and left '
+        'standing bakes the frames where it stands — no key (H86) — one '
+        'undo for both', (tester) async {
       final (s, row, _) = await placed(tester);
       await typed(tester, s, row, '200, 100');
+
+      await rasterized(tester, s, row);
+
+      final baked = s.layerById(row.id)!;
+      expect(baked.mediaReference, isNull);
+      expect(inkAt(s, baked, 0), const ui.Rect.fromLTRB(168, 82, 232, 118));
+      expect(baked.transformTrack.isEmpty, isTrue, reason: 'no key');
+
+      s.undo();
+      expect(s.layerById(row.id)!.mediaReference, isNotNull);
+      expect(s.layerById(row.id)!.transformTrack.isEmpty, isTrue);
+      await tester.pump(const Duration(minutes: 1));
+    });
+
+    testWidgets('rasterizing bakes the frames where a movie its reference fx '
+        'MOVES is laid, and the move becomes the row\'s own keys — the '
+        'picture where it stood (F-374-Q3 · H86-Q1), one undo for both', (
+      tester,
+    ) async {
+      final (s, row, _) = await placed(tester);
+      s.cutCommandCoordinator.updateLayerReferenceFx(
+        layerId: row.id,
+        fx: TransformTrack.empty().copyWith(
+          position: PropertyTrack<CanvasPoint>()
+              .withKey(0, CanvasPoint(x: 200, y: 100))
+              .withKey(12, CanvasPoint(x: 260, y: 100)),
+        ),
+      );
 
       await rasterized(tester, s, row);
 
@@ -2172,7 +2248,7 @@ void main() {
         baked.transformTrack.position.keys.map(
           (frame, key) => MapEntry(frame, key.value),
         ),
-        {0: CanvasPoint(x: 200, y: 100)},
+        {0: CanvasPoint(x: 200, y: 100), 12: CanvasPoint(x: 260, y: 100)},
       );
       expect(
         layerPlacementAt(
@@ -2655,7 +2731,14 @@ void main() {
         for (final frame in s.layerById(row.id)!.frames) frame.filePicture,
       ];
 
-      s.editingCanvas.rasterizeLayerReferences([row.id]);
+      // Fitted to the canvas, the GIF shows at a size other than its lay:
+      // it bakes where it stands, at that size (H86).
+      await tester.runAsync(
+        () => s.importDoors.bakeReferenceAsSeen(
+          cutId: s.requireActiveCut.id,
+          layerId: row.id,
+        ),
+      );
       expect(s.layerById(row.id)!.mediaReference, isNull);
       expect(pictures(), [null, null]);
 

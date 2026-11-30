@@ -37,7 +37,8 @@ const STEP_SOLID: u32 = 5u;
 const STEP_MARK: u32 = 6u;
 
 // One pass: the steps it runs, the stack depth it takes, the output tiles
-// it covers and the words each takes in the plan, where its table of pages
+// it covers and the words each takes in the plan, where in the plan its
+// first output tile's place is (to_tiles.wgsl), where its table of pages
 // is — which binding holds each page
 // of the pool (shared/pages.rs's NO_PAGE where it binds none) — the lowest stack
 // level it holds, the output's pixels, [left, right) × [top, bottom), and
@@ -53,7 +54,7 @@ struct Pass {
   tiles_at: u32,
   tile_words: u32,
   tile_count: u32,
-  out_at: u32,
+  places_at: u32,
   pages_at: u32,
   base: u32,
   left: i32,
@@ -71,13 +72,14 @@ struct Pass {
 @group(0) @binding(0) var<uniform> pass_: Pass;
 // Steps (STEP_WORDS each), then the rows' tile maps, their key chains and
 // colour matrices,
-// their R1 maps, each pass's table of pages, and the output tiles.
+// their R1 maps, each pass's table of pages, the output tiles, and where
+// each is put.
 @group(0) @binding(1) var<storage, read> plan: array<u32>;
-// The stack between passes, two words a level, then the output tiles,
-// then the pass's rows of the mask.
+// The stack between passes, two words a level, then the pass's rows of
+// the mask.
 @group(0) @binding(2) var<storage, read_write> work: array<u32>;
-// The pages, and stored_word, come before this (shared/pages.wgsl and
-// shared/stored.wgsl).
+// The pages, stored_word, and the pages a pass puts on come before this
+// (shared/pages.wgsl, shared/stored.wgsl and shared/page_put.wgsl).
 //__OUTPUT__
 
 // byte.wgsl's host: the pass's rows of the mask are in `work`.
@@ -118,7 +120,25 @@ fn row_keyed(at: u32, word: u32) -> u32 {
 // its R1 map is, where its key chain's list is, whether the plan's mask
 // covers it, and where its colour matrix is. A close: kind, mode, opacity,
 // then nothing up to the last word: where the matrix it closes through is.
+//
+// What the workgroup put in the window of step `at` is read from there
+// (stage_row): the word stored_texel gives, read once for all of them.
+//
+// ⛔NO TAP IS ASKED WHETHER IT FALLS IN THE BOX: every one does
+// (stage_box_of). Asked, a box that missed some would read them as before
+// and only be slower, which no byte pin sees; unasked, it reads wrong
+// words, which the pins do (2026-11-24: the box's place moved off its
+// taps passed every pin while the question stood).
 fn resample_texel(at: u32, x: i32, y: i32) -> u32 {
+  if (at == stage_at) {
+    let across = u32(x - stage_box.x);
+    let down = u32(y - stage_box.y);
+    return stage_words[down * u32(stage_box.z) + across];
+  }
+  return stored_texel(at, x, y);
+}
+
+fn stored_texel(at: u32, x: i32, y: i32) -> u32 {
   if (composite_with_mask && (at & MASK_SOURCE) != 0u) {
     let mask = MaskPlane(pass_.mask_at, pass_.mask_width, pass_.mask_height, pass_.mask_stride);
     return mask_byte_of(mask, u32(x - pass_.mask_left), u32(y - pass_.mask_top)) << 24u;
@@ -174,6 +194,27 @@ const MASK_SOURCE: u32 = 0x80000000u;
 // No test here can see it.
 override composite_with_mask: bool = true;
 
+// Whether the pass reads what a workgroup's tents read of a row once, into
+// its window (stage_row) — the composite's switch, off till it is thrown
+// (mod.rs's `Composite::window`; 유저 2026-11-25 Q15).
+override composite_with_window: bool = false;
+
+// 🔬The composite variant a picture's pass is made under (mod.rs's
+// `Plan::variant`; 🗣️유저 2026-11-26, card
+// a-warm-picture-composites-six-times-slower-on-the-galaxy-tab-Q1): 0,
+// every pixel as its plan lays it; for the debug window's measurement
+// alone, a part of the pass left out and its pixels wrong — what a GPU
+// takes its time on is what leaving that part out gives back. No blend:
+// what a step lays is put on the stack's top as it is. One row: of a
+// tile's rows the first alone is sampled. No read: no step is walked and
+// nothing loaded, each pixel put as nothing. The stored word: a row's
+// pixel is its stored tile's word under it, read with no R1.
+override composite_variant: u32 = 0u;
+const VARIANT_NO_BLEND: u32 = 1u;
+const VARIANT_ONE_ROW: u32 = 2u;
+const VARIANT_NO_READ: u32 = 3u;
+const VARIANT_STORED_WORD: u32 = 4u;
+
 // What step `at` lays at canvas pixel (x, y): what its row shows — nothing
 // where it is no row sampled here (`rowed`) — and the coverage it is laid
 // by, for a row that shows something there and for a range mark
@@ -223,7 +264,12 @@ fn step_sampled(at: u32, x: i32, y: i32, rowed: bool, marked: bool) -> StepSampl
     if (source == 1u && (unmasked || (rowed && sampled.shown.w == 0u))) {
       break;
     }
-    let word = resample(step_map(at), select(at, at | MASK_SOURCE, source == 1u), x, y);
+    var word: u32;
+    if (composite_variant == VARIANT_STORED_WORD && source == 0u) {
+      word = stored_texel(at, x, y);
+    } else {
+      word = resample(step_map(at), select(at, at | MASK_SOURCE, source == 1u), x, y);
+    }
     if (source == 0u) {
       sampled.shown = row_shown(at, word);
     } else {
@@ -277,6 +323,93 @@ fn mark_colour(at: u32, x: i32, y: i32) -> vec4<u32> {
   return blend_unpack8(select(MARK_BLACK, MARK_WHITE, ((column + row) & 1) == 0));
 }
 
+// 🚨WHAT A WORKGROUP'S BLEND READS OF A ROW IT READS ONCE, INTO A WINDOW
+// IT SHARES (card the-galaxy-tab-canvas-went-slow-on-build-1095,
+// 2026-11-24): a pixel's tent reads every source pixel within its reach,
+// and the pixels beside it read most of the same ones — each read through
+// the row's tile map, its page and its keys (stored_texel). Now the
+// workgroup reads the box its pixels' taps fall in once, a thread a word
+// at a time, and each tap reads it from there. The words are
+// stored_texel's, so no byte changes.
+//
+// ⛔THE WINDOW IS 1600 WORDS, 40 × 40: a block of 16 shown at 50%
+// reaches 35 a side; a row whose box is past the window, under about
+// 1/2.25 on a floor of 1, is read as before, every tap through
+// stored_texel (screen_tests.rs pins both sides of that edge).
+const STAGE_WORDS: u32 = 1600u;
+const STAGE_THREADS: u32 = 256u;
+const NO_STAGE: u32 = 0xffffffffu;
+var<workgroup> stage_words: array<u32, STAGE_WORDS>;
+// The step whose row the window holds — NO_STAGE, none — and its box:
+// the first source pixel and the pixels across and down.
+var<private> stage_at: u32 = NO_STAGE;
+var<private> stage_box: vec4<i32>;
+
+// The box round every tap the 16 × 16 pixels from `block` read of a
+// row through `map`, an affine tent (resample_tented): the corners' centres bound all of
+// theirs — a pixel's position is linear in it, and rounded it still runs
+// one way along each side —, and a tap is at most the reach past its
+// centre (resample_blend, and resample_flat inside it). Empty where a
+// corner lands outside the source — the pixels between them land inside
+// — or the box holds more than the window.
+fn stage_box_of(map: ResampleMap, block: vec2<i32>) -> vec4<i32> {
+  var low = vec2<i32>(0x7fffffff);
+  var high = -low;
+  var point: ResamplePoint;
+  for (var corner = 0u; corner < 4u; corner++) {
+    let x = block.x + select(0, 15, (corner & 1u) != 0u);
+    let y = block.y + select(0, 15, (corner & 2u) != 0u);
+    if (!resample_locate(map, x, y, &point)) {
+      return vec4<i32>(0);
+    }
+    low = min(low, resample_centre(point));
+    high = max(high, resample_centre(point));
+  }
+  // An affine map's extent is the same at every pixel.
+  let reach = resample_reach(resample_blend_radius(map, point));
+  let size = high - low + 1 + 2 * reach;
+  if (u32(size.x) * u32(size.y) > STAGE_WORDS) {
+    return vec4<i32>(0);
+  }
+  return vec4<i32>(low - reach, size);
+}
+
+// Puts what the workgroup's pixels read of step `at`'s row into the window,
+// where it is a row sampled here (`rowed`) through an affine tent, and
+// lets go of the row there before. Every thread of the workgroup runs it
+// at every step, with the same values — the barriers wait for them all.
+fn stage_row(at: u32, rowed: bool, block: vec2<i32>, thread: u32) {
+  if (stage_at != NO_STAGE) {
+    // The last row's taps are read before this one's words go in.
+    // ⚠️No pin of what is laid sees it gone (2026-11-24): the race it
+    // closes did not open on the RTX 4080 in any scene here, but a Mali or
+    // an Adreno may run a workgroup's threads further apart — tests.rs
+    // reads the code for it (관제 11-24 22:3x).
+    workgroupBarrier();
+    stage_at = NO_STAGE;
+  }
+  if (!rowed || !resample_with_blend || !composite_with_window) {
+    return;
+  }
+  let map = step_map(at);
+  if (!resample_tented(map) || !resample_affine(map)) {
+    return;
+  }
+  let box = stage_box_of(map, block);
+  let words = u32(box.z * box.w);
+  if (words == 0u) {
+    return;
+  }
+  for (var k = thread; k < words; k += STAGE_THREADS) {
+    let across = i32(k % u32(box.z));
+    let down = i32(k / u32(box.z));
+    stage_words[k] = stored_texel(at, box.x + across, box.y + down);
+  }
+  workgroupBarrier();
+  stage_box = box;
+  stage_at = at;
+}
+
 fn level_at(level: u32, tile: u32, texel: u32) -> u32 {
   return ((level * pass_.tile_count + tile) * TILE_TEXELS + texel) * 2u;
 }
@@ -297,34 +430,46 @@ fn save(level: u32, tile: u32, texel: u32, pixel: vec4<u32>) {
 fn composite(
   @builtin(workgroup_id) group: vec3<u32>,
   @builtin(local_invocation_id) local: vec3<u32>,
+  @builtin(local_invocation_index) thread: u32,
 ) {
   let tile = group.z;
   if (tile >= pass_.tile_count) {
     return;
   }
-  let lx = group.x * 16u + local.x;
-  let ly = group.y * 16u + local.y;
-  let texel = tile_texel(lx, ly);
   let entry = pass_.tiles_at + tile * pass_.tile_words;
-  let x = bitcast<i32>(plan[entry]) * i32(TILE_SIDE) + i32(lx);
-  let y = bitcast<i32>(plan[entry + 1u]) * i32(TILE_SIDE) + i32(ly);
+  // The workgroup's first pixel.
+  let block = vec2<i32>(
+    bitcast<i32>(plan[entry]) * i32(TILE_SIDE) + i32(group.x * 16u),
+    bitcast<i32>(plan[entry + 1u]) * i32(TILE_SIDE) + i32(group.y * 16u),
+  );
+  let texel = tile_texel(group.x * 16u + local.x, group.y * 16u + local.y);
+  let x = block.x + i32(local.x);
+  let y = block.y + i32(local.y);
 
   // stack[i] is level base + i; `top` is the walk's depth less the base.
   var stack: array<vec4<u32>, DEPTH>;
   var top = pass_.depth_in - pass_.base;
-  if (pass_.first == 1u) {
+  let reads = composite_variant != VARIANT_NO_READ;
+  if (pass_.first == 1u || !reads) {
     stack[0] = vec4<u32>(0u);
   } else {
     for (var i = 0u; i <= top; i++) {
       stack[i] = load(pass_.base + i, tile, texel);
     }
   }
-  for (var step = pass_.step_begin; step < pass_.step_end; step++) {
+  var rows_sampled = 0u;
+  let step_end = select(pass_.step_begin, pass_.step_end, reads);
+  for (var step = pass_.step_begin; step < step_end; step++) {
     let at = step * STEP_WORDS;
     let kind = plan[at];
     // A row is sampled only on the output tiles where it reads a stored
     // tile (its bit there, mod.rs's lay); anywhere else it shows nothing.
-    let rowed = kind == STEP_ROW && ((plan[entry + 2u + step / 32u] >> (step % 32u)) & 1u) != 0u;
+    var rowed = kind == STEP_ROW && ((plan[entry + 2u + step / 32u] >> (step % 32u)) & 1u) != 0u;
+    if (composite_variant == VARIANT_ONE_ROW && rowed) {
+      rowed = rows_sampled == 0u;
+      rows_sampled += 1u;
+    }
+    stage_row(at, rowed, block, thread);
     let sampled = step_sampled(at, x, y, rowed, kind == STEP_MARK);
     // What the step lays on the stack's top, by the pass's one call of
     // blend_laid (⚠️ above step_sampled).
@@ -394,7 +539,9 @@ fn composite(
       }
       default: {}
     }
-    if (lays) {
+    if (lays && composite_variant == VARIANT_NO_BLEND) {
+      stack[top] = laid;
+    } else if (lays) {
       stack[top] = blend_laid(mode, opacity, cover, laid, stack[top]);
     }
   }

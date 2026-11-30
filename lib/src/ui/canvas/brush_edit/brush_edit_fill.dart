@@ -1,5 +1,47 @@
 part of '../interactive_brush_edit_canvas_view.dart';
 
+/// The press that holds the fill: its pointer, where it came down — what
+/// its mark's checker is pushed from (F-568) — and where it is now, the
+/// range it covers where the press is now (I-160): null while the seed
+/// reaches nothing —, and the floods asked for it that are still to be
+/// told ([asked]; null where none is).
+final class _FillPress {
+  const _FillPress({
+    required this.pointer,
+    required this.from,
+    required this.at,
+    required this.range,
+    this.asked,
+  });
+
+  final int pointer;
+  final CanvasPoint from;
+  final CanvasPoint at;
+  final FillRange? range;
+  final Future<void>? asked;
+
+  /// How far the press has gone from where it came down.
+  Offset get shift => Offset(at.x - from.x, at.y - from.y);
+
+  /// This press, [at] where it is now with [asked] on their way.
+  _FillPress movedTo(CanvasPoint at, Future<void>? asked) => _FillPress(
+    pointer: pointer,
+    from: from,
+    at: at,
+    range: range,
+    asked: asked,
+  );
+
+  /// This press, holding [range].
+  _FillPress holding(FillRange? range) => _FillPress(
+    pointer: pointer,
+    from: from,
+    at: at,
+    range: range,
+    asked: asked,
+  );
+}
+
 /// THE FILL — a press that holds its range, the dab that carries it, and
 /// the pending commit that lands it — as its own object.
 ///
@@ -43,7 +85,12 @@ class _BrushEditFill implements GradientRangeHold {
     final held = _state._heldForGradient;
     if (held != null) {
       if (_gradientOn) {
-        _state._fillPress = (pointer: pointer, from: at, range: held.range);
+        _state._fillPress = _FillPress(
+          pointer: pointer,
+          from: at,
+          at: at,
+          range: held.range,
+        );
         _drag(held.range, from: at, to: at);
         return;
       }
@@ -54,7 +101,12 @@ class _BrushEditFill implements GradientRangeHold {
     if (_state.widget.fillRangeAt == null) {
       return;
     }
-    _state._fillPress = (pointer: pointer, from: at, range: null);
+    _state._fillPress = _FillPress(
+      pointer: pointer,
+      from: at,
+      at: at,
+      range: null,
+    );
     reach([at]);
   }
 
@@ -79,6 +131,13 @@ class _BrushEditFill implements GradientRangeHold {
   ///
   /// The mark's checker goes with the press at every move, inside one
   /// region as across them ([FillRangeMark.shift]).
+  ///
+  /// 🚨ASKED, NOT WAITED FOR (card the-ui-isolate-still-waits-for-the-gpu-
+  /// in-places W3, 공통 2026-11-25): a move's floods are asked behind the
+  /// press's floods still to be told ([_flooded]), and the mark takes the
+  /// range in the frame its last flood is told — none shown ahead of its
+  /// answer and taken back (관제 11-25). ↩️Till 2026-11-25 every flood was
+  /// waited for here, the UI standing for its rounds.
   void reach(List<CanvasPoint> way) {
     final held = _state._fillPress;
     if (held == null) {
@@ -91,17 +150,51 @@ class _BrushEditFill implements GradientRangeHold {
       _drag(gradient.range, from: drag.from, to: at);
       return;
     }
-    final shift = Offset(at.x - held.from.x, at.y - held.from.y);
     final fillRangeAt = _state.widget.fillRangeAt;
     if (fillRangeAt == null) {
-      _push(shift);
+      _state._fillPress = held.movedTo(at, held.asked);
+      _push(_state._fillPress!.shift);
       return;
     }
     final continuous = _state.widget.fillsContinuously?.call() ?? false;
-    final kept = held.range;
-    var range = kept;
-    for (final point in continuous ? way : [at]) {
-      if (range?.covers(point) ?? false) {
+    final points = continuous ? way : [at];
+    late final Future<void> asked;
+    asked = (held.asked ?? Future<void>.value()).then((_) async {
+      await _flooded(held.pointer, points, continuous, fillRangeAt);
+      final now = _state._fillPress;
+      if (now != null && identical(now.asked, asked)) {
+        _state._fillPress = now.movedTo(now.at, null);
+      }
+    });
+    _state._fillPress = held.movedTo(at, asked);
+    _push(_state._fillPress!.shift);
+  }
+
+  /// The floods at [points] of the press of [pointer], in turn, while it
+  /// holds the fill: each point past what its range reaches flooded and
+  /// told ([FillRangeAt]) — taken in beside the range where the fill is
+  /// [continuous]; where not, in its place, and only where the press is
+  /// now —, and the range marked where its region changed once the last is
+  /// told.
+  Future<void> _flooded(
+    int pointer,
+    List<CanvasPoint> points,
+    bool continuous,
+    FillRangeAt fillRangeAt,
+  ) async {
+    _FillPress? ours() {
+      final held = _state._fillPress;
+      return _state.mounted && held?.pointer == pointer ? held : null;
+    }
+
+    final kept = ours()?.range;
+    for (final point in points) {
+      final held = ours();
+      if (held == null) {
+        return;
+      }
+      final gone = !continuous && !identical(point, held.at);
+      if (gone || (held.range?.covers(point) ?? false)) {
         continue;
       }
       // The seed and the axis come from the same pair the STROKE path
@@ -113,20 +206,47 @@ class _BrushEditFill implements GradientRangeHold {
       // were 「already in the space the pointer is in」.
       final found = _state._press.fillSpendsNothingAt(point)
           ? null
-          : fillRangeAt(point, _state.widget.guides.actingSymmetry);
-      range = !continuous || range == null
-          ? found
-          : found == null
-          ? range
-          : range.joining(found);
+          : await _floodAt(fillRangeAt, point);
+      final now = ours();
+      if (now == null) {
+        return;
+      }
+      final range = now.range;
+      _state._fillPress = now.holding(
+        !continuous || range == null
+            ? found
+            : found == null
+            ? range
+            : range.joining(found),
+      );
     }
-    _state._fillPress = (pointer: held.pointer, from: held.from, range: range);
     // What the range lays is its region: one that did not change (an open
     // region joined, or none found) leaves the mark's outline as it stands.
-    if (!identical(range?.region, kept?.region)) {
-      _mark(range, shift: shift);
-    } else {
-      _push(shift);
+    final held = ours();
+    if (held != null && !identical(held.range?.region, kept?.region)) {
+      _mark(held.range, shift: held.shift);
+    }
+  }
+
+  /// The range the fill's flood at [point] makes, once it is told — none
+  /// where it was refused, the refusal reported as a press's throw is
+  /// ([FlutterError.reportError]): the press goes on holding the fill.
+  Future<FillRange?> _floodAt(
+    FillRangeAt fillRangeAt,
+    CanvasPoint point,
+  ) async {
+    try {
+      return await fillRangeAt(point, _state.widget.guides.actingSymmetry);
+    } catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'the fill',
+          context: ErrorDescription('while a press of the bucket flooded'),
+        ),
+      );
+      return null;
     }
   }
 
@@ -148,7 +268,28 @@ class _BrushEditFill implements GradientRangeHold {
   /// press that lays its gradient; and that press's lift lands the
   /// gradient as it shows — the road a dragged shape lands by
   /// ([ShapeShow.land]).
+  ///
+  /// ⚠️A press whose floods are still to be told lands once they are, in
+  /// the frame the last is ([reach]) — and holds the fill till then: a
+  /// press meanwhile takes none ([press]).
   void lift() {
+    final held = _state._fillPress;
+    final asked = held?.asked;
+    if (held == null || asked == null) {
+      _lifted();
+      return;
+    }
+    unawaited(
+      asked.then((_) {
+        if (_state.mounted && _state._fillPress?.pointer == held.pointer) {
+          _lifted();
+        }
+      }),
+    );
+  }
+
+  /// [lift], every flood of the press told.
+  void _lifted() {
     final held = _state._fillPress;
     _state._fillPress = null;
     final gradient = _state._heldForGradient;
@@ -262,6 +403,8 @@ class _BrushEditFill implements GradientRangeHold {
       pieces: () => range.piecesUnder(gradient),
       blend: input.blendMode,
       selection: () => _state.widget.selectionNow?.call(),
+      // A held range is read whole as it is held.
+      ready: () => true,
     );
   }
 

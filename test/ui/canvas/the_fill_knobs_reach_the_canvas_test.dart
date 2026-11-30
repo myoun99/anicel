@@ -33,6 +33,7 @@ import 'package:anicel/src/ui/home_page.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/boolean_dot_probe.dart';
 import '../../helpers/panel_finders.dart';
+import '../../helpers/poll_until.dart';
 import '../../helpers/rail_group_button.dart';
 
 /// I-160: the fill's knobs — 「연속 채우기」 (Q6) and the gradient (Q3 · Q4)
@@ -281,14 +282,20 @@ void main() {
       ).nonNulls.toList();
       expect(fills, isNotEmpty, reason: '⛔CONTROL');
       for (final fillRangeAt in fills) {
-        final alone = fillRangeAt(press, null)!;
+        // Each flood is told through the engine's port, on the real clock.
+        final alone = (await tester.runAsync(
+          () => patiently(fillRangeAt(press, null)),
+        ))!;
         expect(
           alone.covers(inside),
           isFalse,
           reason: '⛔premise: the loop walls its inside off',
         );
         expect(alone.dabsIn(0xFF3366CC).first.opacity, 0.5);
-        expect(fillRangeAt(press, halfTurn)!.covers(inside), isTrue);
+        final turned = await tester.runAsync(
+          () => patiently(fillRangeAt(press, halfTurn)),
+        );
+        expect(turned!.covers(inside), isTrue);
       }
     });
   });

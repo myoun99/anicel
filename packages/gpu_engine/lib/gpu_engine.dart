@@ -83,11 +83,20 @@ base class GpuRefused extends StateError {
   /// these words (rust/src/device.rs, `Refusals::told`), which each of
   /// those carries on.
   bool get ofAGoneDevice => message.contains(_aGoneDevice);
+
+  /// Whether it was refused because what was asked had been freed — by
+  /// the holder's words ([_Held.ofIt]), read as [ofAGoneDevice] is: its
+  /// words begin with what it was, 'a fold' or 'a plan'.
+  bool get ofAFreedHandle => message.contains(_askedAfterItWasFreed);
 }
 
 /// What the engine says of a device that is gone, wherever it says it
 /// ([GpuRefused.ofAGoneDevice]).
 const _aGoneDevice = 'the graphics device is gone';
+
+/// What a holder says of what was asked after it was freed, wherever it
+/// says it ([GpuRefused.ofAFreedHandle]).
+const _askedAfterItWasFreed = 'was asked after it was freed';
 
 /// A refusal a thread of the engine's told this isolate with no word of
 /// its own — a body handed over unwaited tells only whether it worked —:
@@ -231,7 +240,8 @@ abstract interface class _OfAnEngine {
 
 /// One wgpu device on the adapter Flutter draws with.
 class GpuEngine {
-  GpuEngine._(this._engine, this.adapterLuid);
+  GpuEngine._(Pointer<rust.Engine> engine, this.adapterLuid)
+    : _given = _Held(engine, 'an engine', freedSays: ': $_aGoneDevice');
 
   /// Opens on Flutter's own adapter, so what the engine writes lives on
   /// the GPU that shows it: on Windows the one Flutter names by LUID;
@@ -285,10 +295,20 @@ class GpuEngine {
     rust.keepShadersIn(_bytes(arena, bytes), bytes.length);
   });
 
-  final Pointer<rust.Engine> _engine;
+  /// 🚨Asked only through [_Held.ofIt], as a pool and a screen are: what
+  /// still holds this engine once it is closed — a picture made on it, a
+  /// told answer on its way — is refused by name, and reads no freed
+  /// memory (card a-test-file-of-two-engines-a-test-grows-past-the-8-gb-cut:
+  /// the app closes the engine it let go once its ledger is through,
+  /// `letTheGoneAppGpuEngineGo`). Refused as a gone device's job is
+  /// ([GpuRefused.ofAGoneDevice]): its device is let go, and a job of it
+  /// that ends after the app stands on another is told of no more (board
+  /// a-late-refusal-of-a-let-go-engine-shows-the-restart-window).
+  Pointer<rust.Engine> get _engine => _given.ofIt;
+  final _Held<rust.Engine> _given;
 
   /// Whether [close] has freed it ([_whyNotDone]).
-  bool _closed = false;
+  bool get _closed => _given.freed;
 
   /// The adapter's LUID where Flutter names its adapter by one (Windows).
   final int? adapterLuid;
@@ -455,15 +475,21 @@ class GpuEngine {
   ///
   /// 🗣️gpu-canonical-store-Q11 (유저 2026-11-10): 「RAM 에 사본을 두고 앱을
   /// 유지한다」 — a lost device is not the app's end.
-  bool get isGone => rust.engineGone(_engine);
+  ///
+  /// Closed, it is gone: its device is let go ([close]).
+  bool get isGone => _closed || rust.engineGone(_engine);
 
   /// Whether [close] has been called: nothing of this engine is asked
-  /// after, [isGone] among it.
+  /// after but [isGone], which says it is.
   bool get isClosed => _closed;
 
   /// Why the device went, as far as anything says ([GpuDeviceWent]) —
   /// unsaid while it is there.
-  GpuDeviceWent get wentBy => GpuDeviceWent.of(rust.engineWentBy(_engine));
+  /// Closed, why it went as it was closed ([close]).
+  GpuDeviceWent get wentBy =>
+      _wentAsClosed ?? GpuDeviceWent.of(rust.engineWentBy(_engine));
+
+  GpuDeviceWent? _wentAsClosed;
 
   /// What this engine submitted that the GPU has not said it finished, the
   /// oldest first, after the newest it has — a line each:
@@ -518,6 +544,18 @@ class GpuEngine {
   /// already, it keeps what it has.
   void timesItsPlaces(bool timed) => rust.engineTimed(_engine, timed);
 
+  /// Makes this engine's pictures — a screen's canvas, a frame's picture
+  /// kept for playback — under the composite variant [variant] from here
+  /// on ([GpuCompositeVariant]): [GpuCompositeVariant.none], as their
+  /// plans lay them, till this says otherwise; each other leaves a part of
+  /// the composite's pass out, its pixels wrong, for the debug window to
+  /// tell what a device's GPU takes its time on. A picture made under one
+  /// is kept apart from one made under another (rust/src/kernels/pool,
+  /// `Pictures::made_under`). Asks nothing of the engine's thread or the
+  /// device.
+  void makesPicturesUnder(GpuCompositeVariant variant) =>
+      rust.picturesVariant(_engine, variant.index);
+
   /// What each place of this engine took since this was last asked
   /// ([GpuPlaceTook]) — none while it is not timed ([timesItsPlaces]).
   /// Asks nothing of the engine's thread or the device.
@@ -535,7 +573,7 @@ class GpuEngine {
     for (final line in told.split('\n'))
       if (_placeTook.firstMatch(line) case final said?)
         (
-          gpu: said[1] == 'gpu',
+          whose: GpuPlaceWhose.values.byName(said[1]!),
           place: said[2]!,
           times: int.parse(said[3]!),
           micros: int.parse(said[4]!),
@@ -547,7 +585,7 @@ class GpuEngine {
   /// A line of what the engine's places took. One cut short by the
   /// buffer's room is no line.
   static final RegExp _placeTook = RegExp(
-    r'^(cpu|gpu) (.+:\d+) times=(\d+) micros=(\d+) longest=(\d+) '
+    r'^(cpu|ask|gpu) (.+:\d+) times=(\d+) micros=(\d+) longest=(\d+) '
     r'groups=(\d+)$',
   );
 
@@ -771,14 +809,14 @@ class GpuEngine {
 
   /// Frees the device; every surface must be freed first.
   void close() {
-    _closed = true;
     // A rest on its way would be taken on an engine freed.
     _atRest?.cancel();
     final fill = _fill;
     if (fill != null) {
       rust.fillFree(fill);
     }
-    rust.engineClose(_engine);
+    _wentAsClosed = wentBy;
+    rust.engineClose(_given.letGo());
   }
 }
 
@@ -793,12 +831,12 @@ class GpuEngine {
 class GpuSurface implements _OfAnEngine {
   GpuSurface._(
     this._engine,
-    this._surface,
+    Pointer<rust.Surface> surface,
     this.width,
     this.height,
     this.bgra, {
     required this.asTheDriverChooses,
-  });
+  }) : _given = _Held(surface, 'a surface');
 
   @override
   final GpuEngine _engine;
@@ -881,7 +919,8 @@ class GpuSurface implements _OfAnEngine {
     ),
   );
 
-  final Pointer<rust.Surface> _surface;
+  Pointer<rust.Surface> get _surface => _given.ofIt;
+  final _Held<rust.Surface> _given;
   final int width;
   final int height;
   final bool bgra;
@@ -960,7 +999,7 @@ class GpuSurface implements _OfAnEngine {
   });
 
   /// Frees the surface; Flutter must no longer show it.
-  void free() => rust.surfaceFree(_surface);
+  void free() => rust.surfaceFree(_given.letGo());
 }
 
 /// The side of the tiles a [GpuPool] stores, in texels: a tile is that
@@ -995,16 +1034,28 @@ typedef GpuCompiles = ({
 /// caller's ([polledMicros]).
 typedef GpuWaited = ({int queuedMicros, int polledMicros});
 
+/// Whose time a place of the engine's is (rust/src/took.rs, `Whose`).
+enum GpuPlaceWhose {
+  /// The engine's thread's, in the bodies handed over there.
+  cpu,
+
+  /// A caller's, asking a call of the engine's thread and waiting for its
+  /// answer: from handing it over to the answer, the call's turn behind
+  /// the bodies before it and its body both.
+  ask,
+
+  /// The GPU's, of the submits made there, by its own clock
+  /// ([GpuEngine.clocked]).
+  gpu,
+}
+
 /// What one place of the engine took since it was last asked
-/// ([GpuEngine.took]): whose time it is — the [gpu]'s, of the submits
-/// made there, by its own clock ([GpuEngine.clocked]); else the engine's
-/// thread's, in the bodies handed over there —, the [place] (`file:line`
-/// in the engine's sources), how many
-/// [times], their [micros]econds in all and the [longest] of them, and
-/// the workgroups its submits dispatched in all ([groups]; none for a
-/// body).
+/// ([GpuEngine.took]): [whose] time it is, the [place] (`file:line` in
+/// the engine's sources), how many [times], their [micros]econds in all
+/// and the [longest] of them, and the workgroups its submits dispatched in
+/// all ([groups]; none for a body or an ask).
 typedef GpuPlaceTook = ({
-  bool gpu,
+  GpuPlaceWhose whose,
   String place,
   int times,
   int micros,
@@ -1347,12 +1398,21 @@ class GpuPool implements _OfAnEngine {
 /// had ended a process (card a-pool-release-aborts-on-an-empty-book). The
 /// pool's law till then, the screen's with it ([GpuPool], [GpuScreen]).
 final class _Held<T extends NativeType> {
-  _Held(Pointer<T> pointer, this._what, {void Function()? Function()? asked})
-    : _live = pointer,
-      _asked = asked;
+  _Held(
+    Pointer<T> pointer,
+    this._what, {
+    void Function()? Function()? asked,
+    String freedSays = '',
+  }) : _live = pointer,
+       _asked = asked,
+       _freedSays = freedSays;
 
   /// What it is, as a refusal names it.
   final String _what;
+
+  /// What a refusal of it freed says besides — an engine's, that its
+  /// device is gone ([GpuRefused.ofAGoneDevice]).
+  final String _freedSays;
 
   /// The holder's test seam, told of each ask that reaches the engine — how
   /// a test tells an ask refused from one that went through.
@@ -1368,7 +1428,7 @@ final class _Held<T extends NativeType> {
   Pointer<T> get ofIt {
     final live = _live;
     if (live == null) {
-      throw GpuRefused('$_what was asked after it was freed');
+      throw GpuRefused('$_what $_askedAfterItWasFreed$_freedSays');
     }
     _asked?.call()?.call();
     return live;
@@ -1630,7 +1690,12 @@ List<GpuLanded> _landed(
 /// same would take a page of the pool's for a moment, and a full pool
 /// would let go of tiles to make room for slots nothing keeps.
 final class GpuFinished {
-  GpuFinished._(this._engine, this._finished, this.changes, this.inks) {
+  GpuFinished._(
+    this._engine,
+    Pointer<rust.Finished> finished,
+    this.changes,
+    this.inks,
+  ) : _given = _Held(finished, 'a finish') {
     debugKept += 1;
   }
 
@@ -1639,7 +1704,8 @@ final class GpuFinished {
   static int debugKept = 0;
 
   final GpuEngine _engine;
-  final Pointer<rust.Finished> _finished;
+  Pointer<rust.Finished> get _finished => _given.ofIt;
+  final _Held<rust.Finished> _given;
 
   /// What each tile asked is, in the order they were asked.
   final List<GpuChange> changes;
@@ -1689,7 +1755,7 @@ final class GpuFinished {
 
   void free() {
     debugKept -= 1;
-    rust.finishedFree(_finished);
+    rust.finishedFree(_given.letGo());
   }
 
   /// The finishes on their way, each told by its number once the GPU has
@@ -1770,7 +1836,8 @@ final class GpuBlurs implements _OfAnEngine {
   factory GpuBlurs(GpuEngine engine) =>
       GpuBlurs._(engine, _made(rust.blursNew(engine._engine)));
 
-  GpuBlurs._(this._engine, this._blurs);
+  GpuBlurs._(this._engine, Pointer<rust.Blurs> blurs)
+    : _given = _Held(blurs, 'the blurs');
 
   /// Compiled on [engine] off this isolate, which goes on meanwhile.
   static Future<GpuBlurs> opening(GpuEngine engine) async =>
@@ -1803,7 +1870,8 @@ final class GpuBlurs implements _OfAnEngine {
 
   @override
   final GpuEngine _engine;
-  final Pointer<rust.Blurs> _blurs;
+  Pointer<rust.Blurs> get _blurs => _given.ofIt;
+  final _Held<rust.Blurs> _given;
 
   /// Test seam: whether its next stroke goes by strips — the engine has
   /// their kernels ([compilingStrips]).
@@ -1816,7 +1884,7 @@ final class GpuBlurs implements _OfAnEngine {
   void letGo() => rust.blursLetGo(_blurs);
 
   /// Frees the kernels; before their engine is closed.
-  void free() => rust.blursFree(_blurs);
+  void free() => rust.blursFree(_given.letGo());
 }
 
 /// A blur brush's dab and the box radius it blurs at
@@ -1912,10 +1980,12 @@ class GpuStroke {
     return stroke;
   }
 
-  GpuStroke._(this._engine, this._stroke);
+  GpuStroke._(this._engine, Pointer<rust.Stroke> stroke)
+    : _given = _Held(stroke, 'a stroke');
 
   final GpuEngine _engine;
-  final Pointer<rust.Stroke> _stroke;
+  Pointer<rust.Stroke> get _stroke => _given.ofIt;
+  final _Held<rust.Stroke> _given;
 
   /// The engine its pages are made on.
   GpuEngine get engine => _engine;
@@ -2279,7 +2349,7 @@ class GpuStroke {
   void clear() => rust.strokeClear(_stroke, _engine._engine);
 
   /// Frees the stroke; before its engine is closed.
-  void free() => rust.strokeFree(_stroke);
+  void free() => rust.strokeFree(_given.letGo());
 }
 
 /// A stamp's picture on the GPU, straight RGBA8: a selection moved lands
@@ -2445,10 +2515,12 @@ class GpuStampLanding {
     return landing;
   }
 
-  GpuStampLanding._(this._engine, this._landing);
+  GpuStampLanding._(this._engine, Pointer<rust.StampLanding> landing)
+    : _given = _Held(landing, 'a stamp landing');
 
   final GpuEngine _engine;
-  final Pointer<rust.StampLanding> _landing;
+  Pointer<rust.StampLanding> get _landing => _given.ofIt;
+  final _Held<rust.StampLanding> _given;
 
   /// The engine it lands and carries on.
   GpuEngine get engine => _engine;
@@ -2727,7 +2799,7 @@ class GpuStampLanding {
   );
 
   /// Frees it; before its engine is closed.
-  void free() => rust.stampLandingFree(_landing);
+  void free() => rust.stampLandingFree(_given.letGo());
 }
 
 /// The blends the executor has beside the app's table of 1 to 27 — the C
@@ -2756,7 +2828,11 @@ enum GpuSampling {
   pick(1),
 
   /// The one source pixel where the pixel's centre lands.
-  nearest(3);
+  nearest(3),
+
+  /// The tent at its floor, however much a pixel spans: the four source
+  /// pixels round where its centre lands — Flutter's `FilterQuality.low`.
+  bilinear(4);
 
   const GpuSampling(this.id);
 
@@ -2841,11 +2917,17 @@ typedef GpuLens = ({
 class GpuPlan implements _OfAnEngine {
   /// A plan of nothing, for an executor of [engine]'s to run: what it
   /// names is that engine's ([_OfAnEngine]).
-  GpuPlan(this._engine) : _plan = rust.planNew(_engine._engine);
+  GpuPlan(this._engine)
+    : _given = _Held(rust.planNew(_engine._engine), 'a plan');
 
   @override
   final GpuEngine _engine;
-  final Pointer<rust.Planned> _plan;
+
+  /// The engine's plan, for each ask of it; refused by name once it is
+  /// [free]d ([_Held]) — though the engine lets go of it only once the
+  /// weighs on their way have told ([_letGoOnceWeighed]).
+  Pointer<rust.Planned> get _plan => _given.ofIt;
+  final _Held<rust.Planned> _given;
 
   /// Adds the tile set of [columns] × [rows] canvas tiles whose top-left is
   /// column [x0], row [y0] — [tiles] row by row, null for one with nothing
@@ -3130,14 +3212,15 @@ class GpuPlan implements _OfAnEngine {
   /// meanwhile, it is let go of once that has come.
   Future<int> tilesMade(GpuPool pool, (int, int, int, int) extent) {
     final weighed = Completer<int>();
+    final plan = _plan;
     using(
       (arena) => rust.planWeigh(
-        _plan,
+        plan,
         _engine._engine,
         _engine._its(pool)._pool,
         _rect(arena, extent),
         _weighs.told,
-        _weighs.kept((weighed: weighed, plan: this)),
+        _weighs.kept((weighed: weighed, plan: this, of: plan)),
       ),
     );
     _weighing += 1;
@@ -3147,19 +3230,29 @@ class GpuPlan implements _OfAnEngine {
   /// The weighs on their way ([tilesMade]), and how the engine's thread
   /// tells this isolate one has been weighed: its plan reads the answer
   /// off itself ([_weighed]).
-  static final _weighs = _Told<({Completer<int> weighed, GpuPlan plan})>(
-    (_, asked, told) => asked.plan._weighed(asked.weighed, told: told),
-  );
+  static final _weighs =
+      _Told<
+        ({Completer<int> weighed, GpuPlan plan, Pointer<rust.Planned> of})
+      >(
+        (_, asked, told) =>
+            asked.plan._weighed(asked.weighed, asked.of, told: told),
+      );
 
   /// A weigh of this plan has run ([tilesMade]): [weighed] answered with
   /// the tiles it counted where it was [told] so, with a refusal where it
-  /// was not — and the plan let go of where it was [free]d meanwhile and
-  /// this was the last on its way.
-  void _weighed(Completer<int> weighed, {required bool told}) {
-    final tiles = rust.planWeighed(_plan);
+  /// was not — read off [of], the plan's pointer as it was weighed, which
+  /// is let go of where it was [free]d meanwhile and this was the last on
+  /// its way.
+  void _weighed(
+    Completer<int> weighed,
+    Pointer<rust.Planned> of, {
+    required bool told,
+  }) {
+    final tiles = rust.planWeighed(of);
     _weighing -= 1;
-    if (_freed && _weighing == 0) {
-      rust.planFree(_plan);
+    if (_letGoOnceWeighed case final freed? when _weighing == 0) {
+      _letGoOf(freed);
+      _letGoOnceWeighed = null;
     }
     if (told) {
       weighed.complete(tiles);
@@ -3173,8 +3266,13 @@ class GpuPlan implements _OfAnEngine {
   /// How many weighs of it are on their way ([tilesMade]).
   int _weighing = 0;
 
-  /// Whether it was [free]d while one was.
-  bool _freed = false;
+  /// The plan's pointer where it was [free]d while a weigh was on its way:
+  /// let go of by the last of them ([_weighed]). 🚨The one read of the
+  /// plan past its holder (card every-freed-handle-is-refused-by-name,
+  /// 보드/인프라 2026-11-26): a weigh handed over reads it on the engine's
+  /// thread till it tells, and its answer is read off it after — the
+  /// caller's asks are refused from the free on, the engine's let-go waits.
+  Pointer<rust.Planned>? _letGoOnceWeighed;
 
   /// Takes the plan's steps from step [first] on as the steps a blur map is
   /// drawn from — drawn alone over the blur's rectangle, as they show by
@@ -3340,24 +3438,39 @@ class GpuPlan implements _OfAnEngine {
   /// Lets go of the plan — once its weighs on their way have told, where
   /// any is ([tilesMade]): each reads its answer off the plan.
   void free() {
+    final plan = _given.letGo();
     if (_weighing == 0) {
-      rust.planFree(_plan);
+      _letGoOf(plan);
     } else {
-      _freed = true;
+      _letGoOnceWeighed = plan;
     }
   }
+
+  /// The engine lets go of [plan] — at its [free], or after the last weigh
+  /// on its way ([_weighed]).
+  static void _letGoOf(Pointer<rust.Planned> plan) {
+    debugLetGo?.call();
+    rust.planFree(plan);
+  }
+
+  /// Test seam: called as the engine lets go of a plan ([_letGoOf]) — how a
+  /// test tells a let-go that waited for its weighs from one at the call.
+  @visibleForTesting
+  static void Function()? debugLetGo;
 }
 
 /// The picture an effect chain had come to at a plug-in's step, and the
 /// rows the step reads, kept on the device once the plan that names it ran
 /// ([GpuPlan.chainRead]) — what the plug-in runs over there
-/// ([GpuPluginRenderer.renderRead]).
+/// ([GpuPlugin.rendered]).
 class GpuChainRead implements _OfAnEngine {
-  GpuChainRead(this._engine) : _read = rust.chainReadNew(_engine._engine);
+  GpuChainRead(this._engine)
+    : _given = _Held(rust.chainReadNew(_engine._engine), 'a chain read');
 
   @override
   final GpuEngine _engine;
-  final Pointer<rust.ChainRead> _read;
+  Pointer<rust.ChainRead> get _read => _given.ofIt;
+  final _Held<rust.ChainRead> _given;
 
   /// It as any isolate asks it ([GpuChainReader]) — for as long as it is
   /// not freed.
@@ -3365,7 +3478,7 @@ class GpuChainRead implements _OfAnEngine {
       GpuChainReader._(_engine._engine.address, _read.address);
 
   /// Frees it; a plan that names it keeps its own hold.
-  void free() => rust.chainReadFree(_read);
+  void free() => rust.chainReadFree(_given.letGo());
 }
 
 /// A [GpuChainRead] as any isolate asks it: plain numbers, the engine's
@@ -3383,7 +3496,7 @@ final class GpuChainReader {
   /// plan ran through this read, a chain the tiles asked for do not meet
   /// being no chain run, or it keeps no such row. ⚠️Waits for the GPU — a
   /// test's read, and a test's stand-in plug-in's: the app's run reads the
-  /// tiles where they lie ([GpuPluginRenderer.renderRead]).
+  /// tiles where they lie ([GpuPlugin.rendered]).
   Uint8List? pixels((int, int, int, int) picture, {int? row}) =>
       using((arena) {
         final (left, top, right, bottom) = picture;
@@ -3419,7 +3532,8 @@ class GpuHeldChains implements _OfAnEngine {
   /// the first one's thread. So the app makes one for each engine
   /// (`EngineChainHolds.heldOf`) — 브러시/렌더링, the user asleep; theirs
   /// to overturn.
-  GpuHeldChains(this._engine) : _held = rust.heldNew(_engine._engine);
+  GpuHeldChains(this._engine)
+    : _given = _Held(rust.heldNew(_engine._engine), 'the held chains');
 
   /// The bytes every hold keeps, counted by the engine where a hold keeps
   /// and lets go — on its thread, so one let go of ([letGo]) is counted
@@ -3432,7 +3546,8 @@ class GpuHeldChains implements _OfAnEngine {
   /// The engine whose plans name it.
   GpuEngine get engine => _engine;
 
-  final Pointer<rust.HeldChains> _held;
+  Pointer<rust.HeldChains> get _held => _given.ofIt;
+  final _Held<rust.HeldChains> _given;
 
   /// The bytes it keeps under [id] — none where it keeps nothing.
   int bytesOf(int id) => rust.heldBytesOf(_held, id);
@@ -3445,7 +3560,7 @@ class GpuHeldChains implements _OfAnEngine {
   void letGo(int id) => rust.heldLetGo(_held, id);
 
   /// Frees it; a plan that names it keeps its own hold.
-  void free() => rust.heldFree(_held);
+  void free() => rust.heldFree(_given.letGo());
 }
 
 /// A mask kept on the GPU (rust/src/kernels/composite/abi.rs): a byte a
@@ -3497,7 +3612,8 @@ class GpuMask implements _OfAnEngine, Finalizable {
     return mask;
   }
 
-  GpuMask._(this._engine, this._mask, this._length);
+  GpuMask._(this._engine, Pointer<rust.MaskPlane> mask, this._length)
+    : _given = _Held(mask, 'a mask');
 
   static final NativeFinalizer _freed = NativeFinalizer(
     Native.addressOf<NativeFunction<Void Function(Pointer<rust.MaskPlane>)>>(
@@ -3511,7 +3627,12 @@ class GpuMask implements _OfAnEngine, Finalizable {
 
   @override
   final GpuEngine _engine;
-  final Pointer<rust.MaskPlane> _mask;
+
+  /// The engine's mask, for each ask of it — here, and of a plan or a
+  /// landing that names it —; refused by name once it is [free]d
+  /// ([_Held]).
+  Pointer<rust.MaskPlane> get _mask => _given.ofIt;
+  final _Held<rust.MaskPlane> _given;
 
   /// Its pixels: a byte each over its box.
   final int _length;
@@ -3527,11 +3648,36 @@ class GpuMask implements _OfAnEngine, Finalizable {
     return Uint8List.fromList(bytes.asTypedList(_length));
   });
 
-  /// Frees the mask now; a plan that names it keeps its own hold.
+  /// Frees the mask now; a plan that names it keeps its own hold. Its
+  /// finalizer goes with the let-go: a second free is refused before it
+  /// is detached again.
   void free() {
+    final mask = _given.letGo();
     _freed.detach(this);
-    rust.maskFree(_mask);
+    rust.maskFree(mask);
   }
+}
+
+/// The composite variant an engine's pictures are made under
+/// ([GpuEngine.makesPicturesUnder]), in the order composite.wgsl numbers
+/// them (`composite_variant`): [none] as their plans lay them, and each
+/// other a part of the pass left out for a measurement, its pixels wrong.
+enum GpuCompositeVariant {
+  /// Every pixel as its plan lays it.
+  none,
+
+  /// What a step lays is put on the stack as it is, with no blend.
+  noBlend,
+
+  /// Of a tile's rows the first alone is sampled.
+  oneRow,
+
+  /// No step is walked and nothing read: each pixel put as nothing.
+  noRead,
+
+  /// A row's pixel is its stored tile's word under it, read with no
+  /// resampling.
+  storedWord,
 }
 
 /// The executor: plans of the pool's tiles composited on the GPU.
@@ -3569,11 +3715,13 @@ class GpuComposite implements _OfAnEngine {
     return composite;
   }
 
-  GpuComposite._(this._engine, this._composite);
+  GpuComposite._(this._engine, Pointer<rust.Composite> composite)
+    : _given = _Held(composite, 'a composite');
 
   @override
   final GpuEngine _engine;
-  final Pointer<rust.Composite> _composite;
+  Pointer<rust.Composite> get _composite => _given.ofIt;
+  final _Held<rust.Composite> _given;
 
   /// The engine it composes on.
   GpuEngine get engine => _engine;
@@ -3617,6 +3765,15 @@ class GpuComposite implements _OfAnEngine {
     ),
   );
 
+  /// Whether its passes read what a workgroup's tents read of a row once,
+  /// into a window the workgroup shares, from here on — off till this says
+  /// otherwise. No byte changes either way; a plan's pass with it is
+  /// compiled apart the first time one is asked for, the full one standing
+  /// in meanwhile (rust/src/kernels/composite, `Composite::window`). Asks
+  /// nothing of the engine's thread or the device.
+  void readsThroughAWindow(bool windowed) =>
+      rust.compositeWindowed(_composite, windowed);
+
   /// Composites [plan] of [pool]'s tiles over the output [tiles] — canvas
   /// tile columns and rows — with nothing outside the pixels [extent],
   /// [left, top, right, bottom), and submits the work.
@@ -3647,6 +3804,29 @@ class GpuComposite implements _OfAnEngine {
       throw GpuRefused(_lastError());
     }
     return GpuComposited._(_engine, out, tiles.length);
+  }
+
+  /// Runs [plan]'s chains as a compose of [pool]'s tiles over the pixels
+  /// [extent] — [left, top, right, bottom) — runs them first, and
+  /// composites nothing of what they put: what a chain reads for the host
+  /// is kept ([GpuChainRead]). Submits the work as [GpuScreen.compose]
+  /// does, and ends as it does. Nothing is added to [plan] after.
+  Future<void> runChains(
+    GpuPool pool,
+    GpuPlan plan,
+    (int, int, int, int) extent,
+  ) {
+    using(
+      (arena) => rust.compositeRunChains(
+        _composite,
+        _engine._engine,
+        _engine._its(pool)._pool,
+        _engine._its(plan)._plan,
+        _rect(arena, extent),
+      ),
+    );
+    _engine._composed();
+    return _engine.done();
   }
 
   /// Composites [plan] of [pool]'s tiles onto the pixels [rect] of
@@ -3733,7 +3913,7 @@ class GpuComposite implements _OfAnEngine {
   );
 
   /// Frees the executor; before its engine is closed.
-  void free() => rust.compositeFree(_composite);
+  void free() => rust.compositeFree(_given.letGo());
 }
 
 /// [rect] — [left, top, right, bottom) of a target's pixels — as four
@@ -3952,11 +4132,13 @@ class GpuScreen implements _OfAnEngine {
 
 /// What a run put: its output tiles' pixels, on the GPU.
 class GpuComposited implements _OfAnEngine {
-  GpuComposited._(this._engine, this._composited, this.tiles);
+  GpuComposited._(this._engine, Pointer<rust.Composited> composited, this.tiles)
+    : _given = _Held(composited, 'a composited');
 
   @override
   final GpuEngine _engine;
-  final Pointer<rust.Composited> _composited;
+  Pointer<rust.Composited> get _composited => _given.ofIt;
+  final _Held<rust.Composited> _given;
 
   /// How many output tiles it put.
   final int tiles;
@@ -3972,7 +4154,7 @@ class GpuComposited implements _OfAnEngine {
     tiles,
   );
 
-  void free() => rust.compositedFree(_composited);
+  void free() => rust.compositedFree(_given.letGo());
 }
 
 /// A [GpuComposited] as any isolate reads it: plain numbers, the engine's
@@ -4018,7 +4200,7 @@ class GpuExport implements _OfAnEngine {
   /// The export's passes on [engine], none compiled yet.
   GpuExport(GpuEngine engine)
     : _engine = engine,
-      _export = rust.exportNew(engine._engine);
+      _given = _Held(rust.exportNew(engine._engine), 'an export');
 
   /// The export's passes on [engine], compiled off this isolate for the
   /// frames it makes and for frames shown on surfaces laid [bgra] or not:
@@ -4044,7 +4226,8 @@ class GpuExport implements _OfAnEngine {
 
   @override
   final GpuEngine _engine;
-  final Pointer<rust.Export> _export;
+  Pointer<rust.Export> get _export => _given.ofIt;
+  final _Held<rust.Export> _given;
 
   /// The picture of [width] × [height] from the top-left pixel of
   /// [surface] — a frame as the screen shows it, premultiplied — copied on
@@ -4345,47 +4528,53 @@ class GpuExport implements _OfAnEngine {
   }
 
   /// Frees the passes; before their engine is closed.
-  void free() => rust.exportFree(_export);
+  void free() => rust.exportFree(_given.letGo());
 }
 
 /// A frame as the screen shows it, copied on the GPU for the export's
 /// conversions ([GpuExport.shown]).
 class GpuShown implements _OfAnEngine {
-  GpuShown._(this._engine, this._shown, this.width, this.height);
+  GpuShown._(this._engine, Pointer<rust.Shown> shown, this.width, this.height)
+    : _given = _Held(shown, 'a shown frame');
 
   @override
   final GpuEngine _engine;
-  final Pointer<rust.Shown> _shown;
+  Pointer<rust.Shown> get _shown => _given.ofIt;
+  final _Held<rust.Shown> _given;
 
   /// Its size in pixels: what it was made as.
   final int width;
   final int height;
 
   /// Frees the copy; before its engine is closed.
-  void free() => rust.exportShownFree(_shown);
+  void free() => rust.exportShownFree(_given.letGo());
 }
 
 /// How much of what is laid each pixel of a frame takes, on the GPU
 /// ([GpuExport.cover]).
 class GpuCover implements _OfAnEngine {
-  GpuCover._(this._engine, this._cover);
+  GpuCover._(this._engine, Pointer<rust.Cover> cover)
+    : _given = _Held(cover, 'a cover');
 
   @override
   final GpuEngine _engine;
-  final Pointer<rust.Cover> _cover;
+  Pointer<rust.Cover> get _cover => _given.ofIt;
+  final _Held<rust.Cover> _given;
 
   /// Frees the cover; before its engine is closed.
-  void free() => rust.exportCoverFree(_cover);
+  void free() => rust.exportCoverFree(_given.letGo());
 }
 
 /// What a conversion put: on the GPU until it is mapped, then copied row
 /// by row straight into wherever its writer takes it.
 class GpuReadout implements _OfAnEngine {
-  GpuReadout._(this._engine, this._readout);
+  GpuReadout._(this._engine, Pointer<rust.Readout> readout)
+    : _given = _Held(readout, 'a readout');
 
   @override
   final GpuEngine _engine;
-  final Pointer<rust.Readout> _readout;
+  Pointer<rust.Readout> get _readout => _given.ofIt;
+  final _Held<rust.Readout> _given;
 
   /// The bytes of the buffer every readout was made of, made and not yet
   /// freed: counted by the engine where it makes and frees them. A readout
@@ -4517,7 +4706,7 @@ class GpuReadout implements _OfAnEngine {
     }
   }
 
-  void free() => rust.readoutFree(_readout);
+  void free() => rust.readoutFree(_given.letGo());
 }
 
 /// The box a tile's ink fills: tile-local, the far edges past the last
@@ -4553,13 +4742,15 @@ class GpuFold implements _OfAnEngine {
     return fold;
   }
 
-  GpuFold._(this._engine, this._fold);
+  GpuFold._(this._engine, Pointer<rust.Fold> fold)
+    : _given = _Held(fold, 'a fold');
 
   @override
   final GpuEngine _engine;
-  final Pointer<rust.Fold> _fold;
+  Pointer<rust.Fold> get _fold => _given.ofIt;
+  final _Held<rust.Fold> _given;
 
-  void free() => rust.foldFree(_fold);
+  void free() => rust.foldFree(_given.letGo());
 }
 
 /// The ink scan (rust/src/kernels/cel_pixel/ink.rs): where each of a cel's
@@ -4581,10 +4772,12 @@ class GpuInk {
     return ink;
   }
 
-  GpuInk._(this._engine, this._ink);
+  GpuInk._(this._engine, Pointer<rust.Ink> ink)
+    : _given = _Held(ink, 'an ink');
 
   final GpuEngine _engine;
-  final Pointer<rust.Ink> _ink;
+  Pointer<rust.Ink> get _ink => _given.ofIt;
+  final _Held<rust.Ink> _given;
 
   /// Each tile of the cel of [columns] × [rows] tiles whose top-left is
   /// column [x0], row [y0] — [tiles] of [pool] row by row, null for one it
@@ -4619,7 +4812,7 @@ class GpuInk {
     return _walkedIn(out.asTypedList(capacity), walked);
   });
 
-  void free() => rust.inkFree(_ink);
+  void free() => rust.inkFree(_given.letGo());
 }
 
 /// The first [walked] tiles' ink in [put], as the scan put them.
@@ -4672,7 +4865,8 @@ final class GpuCelPixels {
   factory GpuCelPixels(GpuEngine engine) =>
       GpuCelPixels._(engine, _made(rust.celPixelsNew(engine._engine)));
 
-  GpuCelPixels._(this._engine, this._pixels);
+  GpuCelPixels._(this._engine, Pointer<rust.CelPixels> pixels)
+    : _given = _Held(pixels, 'the cel pixels');
 
   /// Compiled on [engine] off this isolate, which goes on meanwhile.
   static Future<GpuCelPixels> opening(GpuEngine engine) async =>
@@ -4689,7 +4883,8 @@ final class GpuCelPixels {
   }
 
   final GpuEngine _engine;
-  final Pointer<rust.CelPixels> _pixels;
+  Pointer<rust.CelPixels> get _pixels => _given.ofIt;
+  final _Held<rust.CelPixels> _given;
 
   /// A colour verb over the cel of [columns] × [rows] tiles whose top-left
   /// is column [x0], row [y0] — [tiles] of [pool] row by row, null for one
@@ -4708,6 +4903,108 @@ final class GpuCelPixels {
     GpuCelSelector? selector,
     int threshold = 0,
   }) => using((arena) {
+    final passed = rust.celPixelsRun(
+      _pixels,
+      _engine._engine,
+      _engine._its(pool)._pool,
+      x0,
+      y0,
+      columns,
+      rows,
+      _tileWords(arena, columns, rows, tiles),
+      mask == null ? nullptr : _engine._its(mask)._mask,
+      _verbOf(arena, channel, incoming, selector, threshold),
+    );
+    if (passed == nullptr) {
+      throw GpuRefused(_lastError());
+    }
+    return GpuCelPassed._(_engine, passed);
+  });
+
+  /// [run] with no wait: the cel's tiles read where [pool] holds them now,
+  /// the pass handed to the engine's thread — which waits for no GPU
+  /// either —, and what it left told once the GPU has said
+  /// (rust/src/kernels/cel_pixel/abi.rs,
+  /// `gpu_engine_cel_pixels_run_unwaited`): the caller's to free. Fails as
+  /// [GpuRefused] where the pass failed.
+  Future<GpuCelPassed> ran(
+    GpuPool pool,
+    int x0,
+    int y0,
+    int columns,
+    int rows,
+    List<GpuTile?> tiles, {
+    required GpuCelChannel channel,
+    required GpuCelIncoming incoming,
+    GpuMask? mask,
+    GpuCelSelector? selector,
+    int threshold = 0,
+  }) {
+    final told = Completer<GpuCelPassed>();
+    // The verb's words, read on the engine's thread at each of the pass's
+    // steps: let go of once it is told.
+    final arena = Arena(malloc);
+    final out = arena<Pointer<rust.CelPassed>>()..value = nullptr;
+    try {
+      _runs.handing(
+        (told: told, engine: _engine, out: out, arena: arena),
+        (number) {
+          rust.celPixelsRunUnwaited(
+            _pixels,
+            _engine._engine,
+            _engine._its(pool)._pool,
+            x0,
+            y0,
+            columns,
+            rows,
+            _tileWords(arena, columns, rows, tiles),
+            mask == null ? nullptr : _engine._its(mask)._mask,
+            _verbOf(arena, channel, incoming, selector, threshold),
+            out,
+            _runs.told,
+            number,
+          );
+          return 1;
+        },
+      );
+    } catch (_) {
+      arena.releaseAll();
+      rethrow;
+    }
+    return told.future;
+  }
+
+  /// The passes on their way ([ran]), each told by its number once the GPU
+  /// has said — or that it failed —, what it left written to [out] first.
+  static final _runs =
+      _Told<
+        ({
+          Completer<GpuCelPassed> told,
+          GpuEngine engine,
+          Pointer<Pointer<rust.CelPassed>> out,
+          Arena arena,
+        })
+      >((_, run, ran) {
+        final made = run.out.value;
+        run.arena.releaseAll();
+        if (!ran) {
+          run.told.completeError(
+            _toldRefused(run.engine, 'a colour pass failed'),
+          );
+          return;
+        }
+        run.told.complete(GpuCelPassed._(run.engine, made));
+      });
+
+  /// The verb [run] states, in [arena]'s words as the engine reads it
+  /// (rust/src/kernels/cel_pixel/abi.rs, `VerbSpec`).
+  static Pointer<rust.VerbSpec> _verbOf(
+    Arena arena,
+    GpuCelChannel channel,
+    GpuCelIncoming incoming,
+    GpuCelSelector? selector,
+    int threshold,
+  ) {
     Pointer<Uint32> table(Uint32List? words) {
       if (words == null) {
         return nullptr;
@@ -4747,23 +5044,8 @@ final class GpuCelPixels {
         ..step = 0
         ..count = 0;
     }
-    final passed = rust.celPixelsRun(
-      _pixels,
-      _engine._engine,
-      _engine._its(pool)._pool,
-      x0,
-      y0,
-      columns,
-      rows,
-      _tileWords(arena, columns, rows, tiles),
-      mask == null ? nullptr : _engine._its(mask)._mask,
-      spec,
-    );
-    if (passed == nullptr) {
-      throw GpuRefused(_lastError());
-    }
-    return GpuCelPassed._(_engine, passed);
-  });
+    return spec;
+  }
 
   /// What [mask] takes off the cel [run] would walk — a pixel it covers at
   /// all whole where [whole], else its alpha scaled by the coverage —, kept
@@ -4807,11 +5089,18 @@ final class GpuCelPixels {
 
   /// [liftPicture] with no wait: the cel's tiles read where [pool] holds
   /// them now, the lift handed to the engine's thread, and its picture
-  /// told once the GPU has said whether it took any — null where it
-  /// took nothing (rust/src/kernels/cel_pixel/abi.rs,
-  /// `gpu_engine_cel_pixels_lift_picture_unwaited`). Fails as
-  /// [GpuRefused] where the lift failed.
-  Future<GpuStampPicture?> lifted(
+  /// handed out here, at once — the pixels it takes, which every call to
+  /// the engine after this one finds laid; all clear where it takes none —
+  /// and `took` told once the GPU has said whether it took any
+  /// (rust/src/kernels/cel_pixel/abi.rs,
+  /// `gpu_engine_cel_pixels_lift_picture_unwaited`). `took` fails as
+  /// [GpuRefused] where the lift failed, and the picture fails what reads
+  /// it.
+  ///
+  /// 🗣️the-first-stretch-of-a-box-waits-for-the-lift-to-answer
+  /// (2026-11-26): ↩️the picture came with `took`, after the GPU's word —
+  /// and the box's first step, asked before then, lifted again and waited.
+  ({GpuStampPicture picture, Future<bool> took}) lifted(
     GpuPool pool,
     int x0,
     int y0,
@@ -4823,10 +5112,11 @@ final class GpuCelPixels {
     required int width,
     required int height,
   }) {
-    final told = Completer<GpuStampPicture?>();
+    final told = Completer<bool>();
     final out = malloc<Pointer<rust.StampPicture>>()..value = nullptr;
+    final took = malloc<Bool>()..value = false;
     _lifts.handing(
-      (told: told, engine: _engine, out: out, width: width, height: height),
+      (told: told, engine: _engine, took: took),
       (number) => using((arena) {
         rust.celPixelsLiftPictureUnwaited(
           _pixels,
@@ -4840,57 +5130,52 @@ final class GpuCelPixels {
           _engine._its(mask)._mask,
           whole,
           out,
+          took,
           _lifts.told,
           number,
         );
         return 1;
       }),
     );
-    return told.future;
+    final made = out.value;
+    malloc.free(out);
+    return (
+      picture: GpuStampPicture._kept(_engine, made, width, height),
+      took: told.future,
+    );
   }
 
   /// The lifts on their way ([lifted]), each told by its number once the
-  /// GPU has said whether it took any — or that it failed —, its picture
-  /// written to [out] first.
+  /// GPU has said whether it took any — or that it failed —, whether it
+  /// took any written to [took] first.
   static final _lifts =
-      _Told<
-        ({
-          Completer<GpuStampPicture?> told,
-          GpuEngine engine,
-          Pointer<Pointer<rust.StampPicture>> out,
-          int width,
-          int height,
-        })
-      >((_, lift, lifted) {
-        final made = lift.out.value;
-        malloc.free(lift.out);
+      _Told<({Completer<bool> told, GpuEngine engine, Pointer<Bool> took})>((
+        _,
+        lift,
+        lifted,
+      ) {
+        final took = lift.took.value;
+        malloc.free(lift.took);
         if (!lifted) {
           lift.told.completeError(
             _toldRefused(lift.engine, 'a lift failed'),
           );
           return;
         }
-        lift.told.complete(
-          made == nullptr
-              ? null
-              : GpuStampPicture._kept(
-                  lift.engine,
-                  made,
-                  lift.width,
-                  lift.height,
-                ),
-        );
+        lift.told.complete(took);
       });
 
-  void free() => rust.celPixelsFree(_pixels);
+  void free() => rust.celPixelsFree(_given.letGo());
 }
 
 /// What a colour verb left ([GpuCelPixels.run]): freed by its caller.
 final class GpuCelPassed {
-  GpuCelPassed._(this._engine, this._passed);
+  GpuCelPassed._(this._engine, Pointer<rust.CelPassed> passed)
+    : _given = _Held(passed, 'a cel passed');
 
   final GpuEngine _engine;
-  final Pointer<rust.CelPassed> _passed;
+  Pointer<rust.CelPassed> get _passed => _given.ofIt;
+  final _Held<rust.CelPassed> _given;
 
   /// The tiles walked, in the walk's order.
   List<({int column, int row})> get tiles => using((arena) {
@@ -4936,7 +5221,7 @@ final class GpuCelPassed {
     ),
   );
 
-  void free() => rust.celPassedFree(_passed);
+  void free() => rust.celPassedFree(_given.letGo());
 }
 
 /// The picture a fill reads (rust/src/kernels/flood/picture.rs): what a
@@ -5003,7 +5288,8 @@ final class GpuFloodPicture implements _OfAnEngine {
     );
   }
 
-  GpuFloodPicture._(this._engine, this._picture) {
+  GpuFloodPicture._(this._engine, Pointer<rust.FloodPicture> picture)
+    : _given = _Held(picture, 'a flood picture') {
     if (_picture == nullptr) {
       throw GpuRefused(_lastError());
     }
@@ -5011,9 +5297,10 @@ final class GpuFloodPicture implements _OfAnEngine {
 
   @override
   final GpuEngine _engine;
-  final Pointer<rust.FloodPicture> _picture;
+  Pointer<rust.FloodPicture> get _picture => _given.ofIt;
+  final _Held<rust.FloodPicture> _given;
 
-  void free() => rust.floodPictureFree(_picture);
+  void free() => rust.floodPictureFree(_given.letGo());
 }
 
 /// A fill finished ([GpuFloods.fill]): its [mask] — a byte a pixel, row
@@ -5034,7 +5321,8 @@ final class GpuFloods {
   factory GpuFloods(GpuEngine engine) =>
       GpuFloods._(engine, _compiled(engine._engine));
 
-  GpuFloods._(this._engine, this._floods);
+  GpuFloods._(this._engine, Pointer<rust.Floods> floods)
+    : _given = _Held(floods, 'the floods');
 
   /// Compiled on [engine] off this isolate, which goes on meanwhile.
   static Future<GpuFloods> opening(GpuEngine engine) async =>
@@ -5050,14 +5338,20 @@ final class GpuFloods {
   static int get liveBytes => rust.floodBytes();
 
   final GpuEngine _engine;
-  final Pointer<rust.Floods> _floods;
+  Pointer<rust.Floods> get _floods => _given.ofIt;
+  final _Held<rust.Floods> _given;
 
   /// The fill a press at ([x], [y]) of [picture]'s space makes: what it
   /// reaches through pixels within [tolerance] of the one pressed —
   /// closing gaps of [gap] pixels where that is not 0 —, grown [expand]
-  /// pixels and softened past its outline where [antiAlias]. Refused where
-  /// the press is off the picture's box. Waits for the GPU.
-  GpuFilled fill(
+  /// pixels and softened past its outline where [antiAlias]. Flooded,
+  /// finished and read on the engine's thread, which waits for the GPU
+  /// between none of the flood's rounds, and told once its mask is read
+  /// (rust/src/kernels/flood/abi.rs, `gpu_engine_flood_fill_unwaited`).
+  /// Fails as [GpuRefused] where the press is refused — off the picture's
+  /// box among them. ⚠️[picture] is let go of only once it is told.
+  /// ↩️`fill` waited for the GPU till 2026-11-25.
+  Future<GpuFilled> filled(
     GpuFloodPicture picture,
     int x,
     int y, {
@@ -5065,45 +5359,68 @@ final class GpuFloods {
     required int gap,
     required int expand,
     required bool antiAlias,
-  }) => using((arena) {
-    final covers = arena<Int32>(4);
-    final filled = rust.floodRun(
-      _floods,
-      _engine._engine,
-      _engine._its(picture)._picture,
-      x,
-      y,
-      tolerance,
-      gap,
-      expand,
-      antiAlias,
-      covers,
-    );
-    if (filled == nullptr) {
-      throw GpuRefused(_lastError());
-    }
-    try {
-      final [left, top, width, height] = covers.asTypedList(4);
-      final count = width * height;
-      final bytes = arena<Uint8>(_held(count));
-      // ⚠️No test reaches the throw: a read fails only where the device
-      // does.
-      if (!rust.floodFilledRead(_engine._engine, filled, bytes, count)) {
-        throw GpuRefused(_lastError());
-      }
-      return (
-        left: left,
-        top: top,
-        width: width,
-        height: height,
-        mask: Uint8List.fromList(bytes.asTypedList(count)),
+  }) {
+    final told = Completer<GpuFilled>();
+    final out = malloc<Pointer<rust.FloodRead>>()..value = nullptr;
+    _fills.handing((told: told, engine: _engine, out: out), (number) {
+      rust.floodFillUnwaited(
+        _floods,
+        _engine._engine,
+        _engine._its(picture)._picture,
+        x,
+        y,
+        tolerance,
+        gap,
+        expand,
+        antiAlias,
+        out,
+        _fills.told,
+        number,
       );
-    } finally {
-      rust.floodFilledFree(filled);
-    }
+      return 1;
+    });
+    return told.future;
+  }
+
+  /// The fills on their way ([filled]), each told by its number once its
+  /// mask is read — or that it was refused —, what it read written to
+  /// [out] first.
+  static final _fills =
+      _Told<
+        ({
+          Completer<GpuFilled> told,
+          GpuEngine engine,
+          Pointer<Pointer<rust.FloodRead>> out,
+        })
+      >((_, fill, ok) {
+        final read = fill.out.value;
+        malloc.free(fill.out);
+        if (!ok) {
+          fill.told.completeError(_toldRefused(fill.engine, 'a fill failed'));
+          return;
+        }
+        try {
+          fill.told.complete(_readOf(read));
+        } finally {
+          rust.floodReadFree(read);
+        }
+      });
+
+  /// What a fill told [read]: its box and its mask's bytes, copied.
+  static GpuFilled _readOf(Pointer<rust.FloodRead> read) => using((arena) {
+    final covers = arena<Int32>(4);
+    final bytes = rust.floodRead(read, covers);
+    final [left, top, width, height] = covers.asTypedList(4);
+    return (
+      left: left,
+      top: top,
+      width: width,
+      height: height,
+      mask: Uint8List.fromList(bytes.asTypedList(width * height)),
+    );
   }, malloc);
 
-  void free() => rust.floodsFree(_floods);
+  void free() => rust.floodsFree(_given.letGo());
 }
 
 /// A selection's mask made on the engine (rust/src/kernels/mask/abi.rs):
@@ -5114,7 +5431,8 @@ final class GpuSelectionMasks {
   factory GpuSelectionMasks(GpuEngine engine) =>
       GpuSelectionMasks._(engine, _compiled(engine._engine));
 
-  GpuSelectionMasks._(this._engine, this._masks);
+  GpuSelectionMasks._(this._engine, Pointer<rust.SelectionMasks> masks)
+    : _given = _Held(masks, 'the selection masks');
 
   /// Compiled on [engine] off this isolate, which goes on meanwhile.
   static Future<GpuSelectionMasks> opening(GpuEngine engine) async =>
@@ -5124,7 +5442,8 @@ final class GpuSelectionMasks {
       rust.selectionMasksNew(on);
 
   final GpuEngine _engine;
-  final Pointer<rust.SelectionMasks> _masks;
+  Pointer<rust.SelectionMasks> get _masks => _given.ofIt;
+  final _Held<rust.SelectionMasks> _given;
 
   /// The mask of the selection [program] spells over [points] — the
   /// spelling the engine reads (`steps_of`) — on the pixel box [width] ×
@@ -5271,12 +5590,92 @@ final class GpuSelectionMasks {
     if (runs == nullptr) {
       throw GpuRefused(_lastError());
     }
+    return _rowsOf(runs, height, count.value);
+  }, malloc);
+
+  /// [runs] with no wait for the GPU: folded, counted and read on the
+  /// engine's thread, and told once they are read
+  /// (rust/src/kernels/mask/abi.rs, `gpu_engine_selection_runs_unwaited`).
+  /// Fails as [GpuRefused] where the program spells no selection, or a box
+  /// or point lies past the reach. 🚨card
+  /// the-ui-isolate-still-waits-for-the-gpu-in-places W3 「선택 런」.
+  Future<List<Uint32List>> toldRuns({
+    required Uint32List program,
+    required Float64List points,
+    required int x,
+    required int y,
+    required int width,
+    required int height,
+  }) {
+    final told = Completer<List<Uint32List>>();
+    final out = malloc<Pointer<rust.SelectionRuns>>()..value = nullptr;
+    final ends = malloc<UintPtr>();
+    _toldRuns.handing(
+      (told: told, engine: _engine, out: out, ends: ends, height: height),
+      (number) => using((arena) {
+        final words = arena<Uint32>(_held(program.length))
+          ..asTypedList(program.length).setAll(0, program);
+        rust.selectionRunsUnwaited(
+          _masks,
+          _engine._engine,
+          words,
+          program.length,
+          _doubles(arena, points),
+          points.length,
+          x,
+          y,
+          width,
+          height,
+          out,
+          ends,
+          _toldRuns.told,
+          number,
+        );
+        return 1;
+      }, malloc),
+    );
+    return told.future;
+  }
+
+  /// The runs on their way ([toldRuns]), each told by its number once they
+  /// are read — or that they were refused —, what was read written to
+  /// [out] and [ends] first.
+  static final _toldRuns =
+      _Told<
+        ({
+          Completer<List<Uint32List>> told,
+          GpuEngine engine,
+          Pointer<Pointer<rust.SelectionRuns>> out,
+          Pointer<UintPtr> ends,
+          int height,
+        })
+      >((_, asked, ok) {
+        final (runs, count) = (asked.out.value, asked.ends.value);
+        malloc
+          ..free(asked.out)
+          ..free(asked.ends);
+        if (!ok) {
+          asked.told.completeError(
+            _toldRefused(asked.engine, 'a selection\'s runs failed'),
+          );
+          return;
+        }
+        asked.told.complete(_rowsOf(runs, asked.height, count));
+      });
+
+  /// The rows of [runs] over a box [height] rows high, holding [count]
+  /// ends — copied, and [runs] freed: what [runs] and [toldRuns] answer.
+  static List<Uint32List> _rowsOf(
+    Pointer<rust.SelectionRuns> runs,
+    int height,
+    int count,
+  ) => using((arena) {
     try {
       final offsets = arena<Uint32>(height + 1);
-      final ends = arena<Uint32>(_held(count.value));
+      final ends = arena<Uint32>(_held(count));
       rust.selectionRunsRead(runs, offsets, ends);
       final at = offsets.asTypedList(height + 1);
-      final all = Uint32List.fromList(ends.asTypedList(count.value));
+      final all = Uint32List.fromList(ends.asTypedList(count));
       return [
         for (var row = 0; row < height; row += 1)
           Uint32List.sublistView(all, at[row], at[row + 1]),
@@ -5293,16 +5692,18 @@ final class GpuSelectionMasks {
   /// Lets go of what it keeps between its folds.
   void letGo() => rust.selectionMasksLetGo(_masks);
 
-  void free() => rust.selectionMasksFree(_masks);
+  void free() => rust.selectionMasksFree(_given.letGo());
 }
 
 /// The faces letters are set in (rust/src/kernels/letters/glyphs.rs): each
 /// family's files, the families in the order a letter goes down them —
 /// handed over a file at a time ([GpuFacesHanding]).
 class GpuFaces {
-  GpuFaces._(this._faces);
+  GpuFaces._(Pointer<rust.Faces> faces)
+    : _given = _Held(faces, 'the faces');
 
-  final Pointer<rust.Faces> _faces;
+  Pointer<rust.Faces> get _faces => _given.ofIt;
+  final _Held<rust.Faces> _given;
 
   /// These families in the order [order] names them, each by where it
   /// stands in this one — sharing their files, and freed on its own,
@@ -5319,7 +5720,7 @@ class GpuFaces {
     return GpuFaces._(faces);
   }
 
-  void free() => rust.facesFree(_faces);
+  void free() => rust.facesFree(_given.letGo());
 }
 
 /// Where a file's bytes lie on the device: the [length] bytes at [offset]
@@ -5404,9 +5805,10 @@ typedef GpuCluster = ({String text, int x, int y});
 /// rectangle of the grid. Where a shape stands in the layout is the six
 /// floats a, b, c, d, e, f: x' = a·x + c·y + e, y' = b·x + d·y + f.
 class GpuLetters {
-  GpuLetters() : _letters = rust.lettersNew();
+  GpuLetters() : _given = _Held(rust.lettersNew(), 'the letters');
 
-  final Pointer<rust.Lettering> _letters;
+  Pointer<rust.Lettering> get _letters => _given.ofIt;
+  final _Held<rust.Lettering> _given;
 
   /// Begins a pass over the ones before it: its shapes in [colour] —
   /// straight RGBA8, A<<24|B<<16|G<<8|R, its alpha the pass's strength —
@@ -5513,7 +5915,7 @@ class GpuLetters {
     );
   }
 
-  void free() => rust.lettersFree(_letters);
+  void free() => rust.lettersFree(_given.letGo());
 }
 
 /// What is called where the picture of a land on its way was not put —
@@ -5632,9 +6034,10 @@ _clustered(Arena arena, List<GpuCluster> clusters) {
 /// the app says — what the word's bake is averaged from. No GPU is asked:
 /// the raster is the engine's, on the CPU, made within the call.
 class GpuWord {
-  GpuWord() : _word = rust.wordNew();
+  GpuWord() : _given = _Held(rust.wordNew(), 'a word');
 
-  final Pointer<rust.Wording> _word;
+  Pointer<rust.Wording> get _word => _given.ofIt;
+  final _Held<rust.Wording> _given;
 
   /// Adds a run of [clusters] in one style — [size] 64ths of a px,
   /// [weight] a `FontWeight`'s value — where the word's layout set it.
@@ -5689,7 +6092,7 @@ class GpuWord {
     return rastered ? Uint8List.fromList(bytes.asTypedList(count)) : null;
   }, malloc);
 
-  void free() => rust.wordFree(_word);
+  void free() => rust.wordFree(_given.letGo());
 }
 
 /// A word's letters as a frame grid's tile reads them: A8 coverage,
@@ -5699,6 +6102,47 @@ typedef GpuGridLetters = ({Uint8List alpha, int width, int height});
 /// The side of the square atlas a frame grid's batch puts its letters on
 /// (rust/src/kernels/timeline/grid `ATLAS_SIDE`), in pixels.
 final int gpuGridAtlasSide = rust.gridAtlasSide();
+
+/// A frame grid's [ops] drawn on the CPU, on this thread with no engine —
+/// the [width] × [height] pixels of the stream's from ([x], [y]), over
+/// clear, straight RGBA8 row by row: the bytes the grid's pass draws there
+/// (held to them over 600 random tiles,
+/// rust/src/kernels/timeline/grid/cpu_tests.rs). What a frame must show
+/// before its tile is up, the stand-in and the grips.
+///
+/// 🗣️Only that (card a-fast-vertical-timeline-scroll-paints-row-pictures-
+/// a-notch-behind-their-labels Q3, 유저 2026-11-26 「타일은 GPU 셰이더로
+/// 되돌리고, CPU 판은 그 프레임에 그려야 하는 것(대신 그리기 · 손잡이)만」): a
+/// tile drawn here kept the UI waiting 20-30 times as long as the pass.
+///
+/// Throws [GpuRefused] for a stream the pass refuses — the writer's fault,
+/// which refuses one first — or a letter: the CPU holds no atlas.
+Uint8List gpuGridDrawnOnCpu(
+  Int32List ops, {
+  int x = 0,
+  int y = 0,
+  required int width,
+  required int height,
+}) => using((arena) {
+  final count = width * height * 4;
+  final bytes = arena<Uint8>(_held(count));
+  final words = arena<Int32>(_held(ops.length));
+  words.asTypedList(ops.length).setAll(0, ops);
+  final drew = rust.gridCpuDraw(
+    x,
+    y,
+    width,
+    height,
+    words,
+    ops.length,
+    bytes,
+    count,
+  );
+  if (!drew) {
+    throw GpuRefused(_lastError());
+  }
+  return Uint8List.fromList(bytes.asTypedList(count));
+});
 
 /// WHERE A FRAME GRID'S LETTERS LIE on its batch's atlas: each word once,
 /// by its key, on shelves — along a shelf from the left, a shelf as tall
@@ -5799,11 +6243,21 @@ class GpuGridBatch {
   static Pointer<rust.Wave> _wave(Pointer<rust.Engine> on) =>
       rust.waveNew(on);
 
-  GpuGridBatch._(this._engine, this._tiles, this._sounds);
+  GpuGridBatch._(
+    this._engine,
+    Pointer<rust.Grid> tiles,
+    Pointer<rust.Wave> sounds,
+  ) : _givenTiles = _Held(tiles, 'a grid batch'),
+      _givenSounds = _Held(sounds, 'a grid batch');
 
   final GpuEngine _engine;
-  final Pointer<rust.Grid> _tiles;
-  final Pointer<rust.Wave> _sounds;
+
+  /// The engine's two passes, the tiles' and the sounds', each freed: one
+  /// holder each, refused by name once the batch is [free]d ([_Held]).
+  Pointer<rust.Grid> get _tiles => _givenTiles.ofIt;
+  final _Held<rust.Grid> _givenTiles;
+  Pointer<rust.Wave> get _sounds => _givenSounds.ofIt;
+  final _Held<rust.Wave> _givenSounds;
   final _shelves = GpuGridShelves();
 
   /// The longest side of a picture the device makes.
@@ -5918,7 +6372,7 @@ class GpuGridBatch {
           rust.gridPicturesNew(_engine._engine, sizes, pending.length, made),
         );
         for (final (index, picture) in pending.indexed) {
-          _engine._its(picture)._made = made[index];
+          _engine._its(picture)._given = _Held(made[index], 'a grid picture');
         }
         final boxes = arena<Uint32>(_held(4 * puts.length));
         final length = puts.fold(
@@ -6016,8 +6470,8 @@ class GpuGridBatch {
   }
 
   void free() {
-    rust.gridFree(_tiles);
-    rust.waveFree(_sounds);
+    rust.gridFree(_givenTiles.letGo());
+    rust.waveFree(_givenSounds.letGo());
   }
 }
 
@@ -6031,8 +6485,10 @@ class GpuGridPicture implements _OfAnEngine {
   final int width;
   final int height;
 
-  /// Its picture on the engine, once its batch has made it.
-  Pointer<rust.GridPicture>? _made;
+  /// Its picture on the engine: none till its batch makes it, there put
+  /// in a holder of its own — refused by name once it is [free]d, made or
+  /// not ([_Held]).
+  _Held<rust.GridPicture> _given = _Held(nullptr, 'a grid picture');
 
   @override
   GpuEngine get _engine => _batch._engine;
@@ -6040,10 +6496,14 @@ class GpuGridPicture implements _OfAnEngine {
   /// Its picture on the engine: made by flushing its batch where it is not
   /// yet. ⛔No pass is handed a picture its batch holds unmade.
   Pointer<rust.GridPicture> get _picture {
-    if (_made == null) {
+    if (_given.ofIt == nullptr) {
       _batch.flush();
     }
-    return _made ?? (throw GpuRefused('a grid tile its batch did not make'));
+    final made = _given.ofIt;
+    if (made == nullptr) {
+      throw GpuRefused('a grid tile its batch did not make');
+    }
+    return made;
   }
 
   /// Its pixels once the GPU is done — straight RGBA8, row by row.
@@ -6058,11 +6518,11 @@ class GpuGridPicture implements _OfAnEngine {
   });
 
   void free() {
+    final made = _given.letGo();
     _batch._drop(this);
-    if (_made case final made?) {
+    if (made != nullptr) {
       rust.gridPictureFree(made);
     }
-    _made = null;
   }
 }
 
@@ -6104,10 +6564,12 @@ class GpuGridLay {
     return lay;
   };
 
-  GpuGridLay._(this._engine, this._lay);
+  GpuGridLay._(this._engine, Pointer<rust.GridLay> lay)
+    : _given = _Held(lay, 'a grid lay');
 
   final GpuEngine _engine;
-  final Pointer<rust.GridLay> _lay;
+  Pointer<rust.GridLay> get _lay => _given.ofIt;
+  final _Held<rust.GridLay> _given;
 
   /// The pixels [rect] of [target] — (left, top, right, bottom) — clear,
   /// and each of [laid] over the pixels whose centres its `onto` holds, a
@@ -6145,7 +6607,7 @@ class GpuGridLay {
     );
   });
 
-  void free() => rust.gridLayFree(_lay);
+  void free() => rust.gridLayFree(_given.letGo());
 }
 
 /// Where a strip shows its sound, in the integers the waveform pass takes
@@ -6437,6 +6899,14 @@ class SharedTexture {
       }
       return SharedTexture._(id!);
     }
+    if (Platform.isWindows) {
+      // Told on as Android's are: a stock engine never calls it.
+      shim.textureReadsToldTo(
+        Native.addressOf<NativeFunction<Void Function(Int64, Int32, Uint64)>>(
+          rust.screenRead,
+        ),
+      );
+    }
     final id = shim.textureRegister(
       front._handle,
       back?._handle ?? nullptr,
@@ -6460,37 +6930,50 @@ class SharedTexture {
 
   /// How many of this texture's paints Flutter's raster has submitted and
   /// its GPU has not yet read (rust/src/screen_reads.rs) — none where
-  /// Flutter tells nothing: an engine without patch 0007, and every
-  /// platform's texture but Android's.
+  /// Flutter tells nothing: a stock engine, and every platform's texture
+  /// but Android's and Windows' ([untold]).
   int get unread => rust.screenUnread(id);
 
   /// Why this platform's texture can tell no read of Flutter's GPU — [unread]
   /// is then always 0 and a screen draws by its frames alone — in the
   /// adapter's own words, for the frame statistics' `wait` line: null where
-  /// it tells, Android's by patch 0007.
+  /// it tells: Android's by patch 0007, Windows' by patch 0008 where the
+  /// Flutter that runs is Anicel's ([shim.flutterTellsReads]).
   ///
   /// 🗣️관제 2026-11-24 (card every-platform-knows-the-screen-was-read ②,
   /// 유저 11-23 「전플랫폼 최대한 통일하는방향으로」): one law, the Dart
   /// side's (the app's ScreenTurns); an adapter has only how it knows, and
   /// one that cannot says why by name. Each why is read off Flutter 3.47.4's
-  /// source (the card's table, 11-24 11:15). ⚠️Android's GL texture tells
-  /// nothing either (0007's image_external_texture_gl.cc), and is not told
-  /// apart here: no adapter of Android's knows which backend Flutter drew by.
-  static String? get untold => untoldOn(Platform.operatingSystem);
+  /// source (the card's table, 11-24 11:15). Android's GL texture tells too
+  /// since patch 0008, by a fence behind each frame — but on OpenGL ES 2,
+  /// which has no fences, it tells nothing, and that is not told apart
+  /// here: no adapter of Android's knows which context Flutter drew by.
+  static String? get untold => untoldOn(
+    Platform.operatingSystem,
+    flutterTells: Platform.isWindows && shim.flutterTellsReads(),
+  );
 
+  /// [untold] on [os], whose Flutter tells a surface's reads where
+  /// [flutterTells] — asked of Windows' alone, the one adapter whose
+  /// engine may be stock or Anicel's.
   @visibleForTesting
-  static String? untoldOn(String os) => switch (os) {
-    'android' => null,
-    // A surface descriptor's release_callback is called as it is bound,
-    // before the GPU reads it (windows/external_texture_d3d.cc:112-115).
-    'windows' => 'D3D 는 묶을 때 알린다',
-    // Populated once a frame is marked available, told nothing after the
-    // draw (embedder/embedder_external_texture_gl.cc:45 · 203).
-    'linux' => 'FlTextureGL 은 알리지 않는다',
-    // copyPixelBuffer hands a buffer over and is told nothing after.
-    'macos' || 'ios' => 'FlutterTexture 는 알리지 않는다',
-    _ => '알림 없음',
-  };
+  static String? untoldOn(String os, {bool flutterTells = false}) =>
+      switch (os) {
+        'android' => null,
+        // Patch 0008: the descriptor's read_signal, told by a fence behind
+        // the frame (windows/gpu_engine_plugin_c_api.cpp).
+        'windows' when flutterTells => null,
+        // A stock engine's: a surface descriptor's release_callback is
+        // called as it is bound, before the GPU reads it
+        // (windows/external_texture_d3d.cc:112-115).
+        'windows' => 'D3D 는 묶을 때 알린다',
+        // Populated once a frame is marked available, told nothing after
+        // the draw (embedder/embedder_external_texture_gl.cc:45 · 203).
+        'linux' => 'FlTextureGL 은 알리지 않는다',
+        // copyPixelBuffer hands a buffer over and is told nothing after.
+        'macos' || 'ios' => 'FlutterTexture 는 알리지 않는다',
+        _ => '알림 없음',
+      };
 
   /// Shows slot 0 (front) or 1 (back) on the next frame. On Android the
   /// texture's one buffer is what it shows each paint: nothing to tell.
@@ -6541,8 +7024,9 @@ typedef GpuPluginAsked = ({
 /// plugin's instructions, the same on every device, each pixel's its own
 /// (🗣️an-endless-plugin-stalls-the-app-Q19).
 class GpuPlugin {
-  GpuPlugin._(this._engine, this._plugin)
-    : readsTheMoment = rust.pluginReadsTheMoment(_plugin);
+  GpuPlugin._(this._engine, Pointer<rust.Plugin> plugin)
+    : _given = _Held(plugin, 'a plugin'),
+      readsTheMoment = rust.pluginReadsTheMoment(plugin);
 
   /// [source], the plugin's WGSL, checked, counted and compiled on
   /// [engine] — or the refusal's words thrown. Where [cut] is false the
@@ -6581,26 +7065,130 @@ class GpuPlugin {
   });
 
   final GpuEngine _engine;
-  final Pointer<rust.Plugin> _plugin;
+  Pointer<rust.Plugin> get _plugin => _given.ofIt;
+  final _Held<rust.Plugin> _given;
 
   /// Whether the plugin reads the moment — the frame's number or its time
   /// (fx_wgsl's `Kernel::reads_the_moment`): one that does not draws the
   /// same picture of the same values at every frame. Read as it opens.
   final bool readsTheMoment;
 
-  /// It as any isolate runs it over [read] ([GpuPluginRenderer]) — for as
-  /// long as neither is freed. Refused where another engine made [read]
-  /// ([_OfAnEngine]): the worker's job names both by their addresses, and
-  /// this is where they are asked of the engine it is on.
-  GpuPluginRenderer rendererOver(GpuChainRead read) => GpuPluginRenderer._(
-    _plugin.address,
-    _engine._engine.address,
-    _engine._its(read)._read.address,
-  );
+  /// The plugin's picture over what [read] kept of a chain — its tiles,
+  /// and its rows' as the layers its layer values name, by slot — at
+  /// [picture], its place in the plug-in's pixels (the paper's), which lie
+  /// [at] from the tiles' grid; with [asked], each pixel spending no more
+  /// than [share]: the chain's rectangle of tiles on the device, clear
+  /// past the picture and wherever its alpha is 0, told once the last of
+  /// its cuts is read — or why not, as [GpuRefused]: a value past what the
+  /// plugin reads or a side below 0, no plan ran through the read, the run
+  /// cut, or the device failed. A plugin opened not to be cut runs whole,
+  /// in chunks sized as [share]'s are. Refused where another engine made
+  /// [read] ([_OfAnEngine]). Waits for none of it, and nor does the
+  /// engine's thread (rust/src/kernels/plugin/abi.rs,
+  /// `gpu_engine_plugin_render_read_unwaited`): it and [read] are its
+  /// caller's to keep till it is told.
+  ///
+  /// [since] a run before it over the same picture, values and moment, the
+  /// rectangle it made is of the tiles it drew again — the rest are as
+  /// that run made them (the engine's `Since`).
+  Future<GpuPluginMade> rendered(
+    GpuChainRead read,
+    ({int left, int top, int width, int height}) picture,
+    (int, int) at,
+    GpuPluginAsked asked, {
+    required int share,
+    GpuPluginSince? since,
+  }) {
+    _whole(asked);
+    final over = _engine._its(read)._read;
+    final run = (
+      told: Completer<GpuPluginMade>(),
+      engine: _engine,
+      out: malloc<Pointer<rust.PluginMade>>()..value = nullptr,
+      rect: malloc<Int32>(4),
+      far: malloc<Uint32>(),
+    );
+    String? refused;
+    _runs.handing(
+      run,
+      (number) => using((arena) {
+        final (:left, :top, :width, :height) = picture;
+        final place = arena<Int32>(4)
+          ..asTypedList(4).setAll(0, [left, top, width, height]);
+        final (dx, dy) = at;
+        final shift = arena<Int32>(2)..asTypedList(2).setAll(0, [dx, dy]);
+        final changed = switch (since) {
+          null => nullptr.cast<Int32>(),
+          (
+            changed: (:final x0, :final y0, :final columns, :final rows),
+            far: _,
+          ) =>
+            arena<Int32>(4)
+              ..asTypedList(4).setAll(0, [x0, y0, columns, rows]),
+        };
+        if (rust.pluginRenderReadUnwaited(
+          _plugin,
+          _engine._engine,
+          over,
+          place,
+          shift,
+          _doubles(arena, asked.values),
+          _kinds(arena, asked.kinds),
+          asked.kinds.length,
+          _moment(arena, asked),
+          share,
+          changed,
+          since?.far ?? 0,
+          run.rect,
+          run.far,
+          run.out,
+          _runs.told,
+          number,
+        )) {
+          return 1;
+        }
+        refused = _lastError();
+        return 0;
+      }),
+    );
+    if (refused case final why?) {
+      _letGoOf(run);
+      return Future.error(GpuRefused(why));
+    }
+    return run.told.future;
+  }
 
-  /// What [run] of it made ([GpuPluginRenderer.renderRead]), taken in hand
-  /// on the isolate that lands it.
-  GpuPluginMade made(GpuPluginRun run) => GpuPluginMade._(_engine, run);
+  /// The runs on their way ([rendered]), each told by its number once the
+  /// last of its cuts is read — or that it failed —, what it made, its
+  /// rectangle and how far it read written first.
+  static final _runs = _Told<_PluginRun>((_, run, ran) {
+    final made = run.out.value;
+    final [x0, y0, columns, rows] = run.rect.asTypedList(4);
+    final far = run.far.value;
+    _letGoOf(run);
+    if (!ran) {
+      run.told.completeError(
+        _toldRefused(run.engine, "a plug-in's run was cut or failed"),
+      );
+      return;
+    }
+    run.told.complete(
+      GpuPluginMade._(
+        run.engine,
+        made,
+        (x0: x0, y0: y0, columns: columns, rows: rows),
+        far,
+      ),
+    );
+  });
+
+  /// Frees what [run] was written to.
+  static void _letGoOf(_PluginRun run) {
+    malloc
+      ..free(run.out)
+      ..free(run.rect)
+      ..free(run.far);
+  }
 
   /// How far past its input the plugin reaches, in output pixels, for
   /// [asked] — spending no more than [share] — or why not thrown: a value
@@ -6644,87 +7232,49 @@ class GpuPlugin {
       ]);
 
   /// Lets the compiled plugin go; it is asked nothing after.
-  void free() => rust.pluginFree(_plugin);
+  void free() => rust.pluginFree(_given.letGo());
 }
 
-/// A [GpuPlugin] as any isolate runs it over what a chain kept for it
-/// ([GpuPlugin.rendererOver]): plain numbers, the plugin's address, its
-/// engine's and the read's, so it crosses to a worker — where the waits of
-/// a run are that worker's, not the asker's ([debugWaitsHere]).
-final class GpuPluginRenderer {
-  const GpuPluginRenderer._(this._plugin, this._engine, this._read);
+/// What changed of a run's pictures since a run before it over the same
+/// picture, values and moment — the tiles under [changed], whose input or
+/// layers changed, by the first's column and row on the grid and how many
+/// columns and rows — and how far that run read ([GpuPluginMade.far]).
+typedef GpuPluginSince = ({
+  ({int x0, int y0, int columns, int rows}) changed,
+  int far,
+});
 
-  final int _plugin;
-  final int _engine;
-  final int _read;
-
-  /// The plugin's picture over what its read kept of a chain — its tiles,
-  /// and its rows' as the layers its layer values name, by slot — at
-  /// [picture], its place in the plug-in's pixels (the paper's), which lie
-  /// [at] from the tiles' grid; with [asked], each pixel spending no more
-  /// than [share]: the chain's rectangle of tiles on the device, clear
-  /// past the picture and wherever its alpha is 0 — for the isolate that
-  /// lands it ([GpuPlugin.made]) — or why not thrown: a value past what
-  /// the plugin reads, a side below 0, no plan ran through the read, the
-  /// run cut, or the device failed. A plugin opened not to be cut runs
-  /// whole, in chunks sized as [share]'s are. ⚠️Waits for the GPU, a chunk
-  /// at a time.
-  GpuPluginRun renderRead(
-    ({int left, int top, int width, int height}) picture,
-    (int, int) at,
-    GpuPluginAsked asked, {
-    required int share,
-  }) => using((arena) {
-    GpuPlugin._whole(asked);
-    final (:left, :top, :width, :height) = picture;
-    final place = arena<Int32>(4)
-      ..asTypedList(4).setAll(0, [left, top, width, height]);
-    final (dx, dy) = at;
-    final shift = arena<Int32>(2)..asTypedList(2).setAll(0, [dx, dy]);
-    final rect = arena<Int32>(4);
-    final made = rust.pluginRenderRead(
-      Pointer.fromAddress(_plugin),
-      Pointer.fromAddress(_engine),
-      Pointer.fromAddress(_read),
-      place,
-      shift,
-      _doubles(arena, asked.values),
-      GpuPlugin._kinds(arena, asked.kinds),
-      asked.kinds.length,
-      GpuPlugin._moment(arena, asked),
-      share,
-      rect,
-    );
-    if (made == nullptr) {
-      throw GpuRefused(_lastError());
-    }
-    final [x0, y0, columns, rows] = rect.asTypedList(4);
-    return (
-      made: made.address,
-      rect: (x0: x0, y0: y0, columns: columns, rows: rows),
-    );
-  });
-}
-
-/// What a plug-in's run made ([GpuPluginRenderer.renderRead]) as plain
-/// numbers, so it crosses back from the worker: the address of what it
-/// made, and its rectangle of tiles.
-typedef GpuPluginRun = ({
-  int made,
-  ({int x0, int y0, int columns, int rows}) rect,
+/// A plug-in's run on its way ([GpuPlugin.rendered]): what it is told by,
+/// the engine it is on, and where what it made, its rectangle of tiles and
+/// how far its picture read are written.
+typedef _PluginRun = ({
+  Completer<GpuPluginMade> told,
+  GpuEngine engine,
+  Pointer<Pointer<rust.PluginMade>> out,
+  Pointer<Int32> rect,
+  Pointer<Uint32> far,
 });
 
 /// What a plug-in made over a chain's tiles: the straight RGBA8 tiles of
-/// [rect] — the chain's rectangle, its first tile's column and row, and how
-/// many columns and rows of tiles it spans — on the GPU.
+/// [rect] — the chain's rectangle, or of it the tiles a run since another
+/// drew again; its first tile's column and row, and how many columns and
+/// rows of tiles it spans — on the GPU.
 class GpuPluginMade {
-  GpuPluginMade._(this._engine, GpuPluginRun run)
-    : _made = Pointer.fromAddress(run.made),
-      rect = run.rect;
+  GpuPluginMade._(
+    this._engine,
+    Pointer<rust.PluginMade> made,
+    this.rect,
+    this.far,
+  ) : _given = _Held(made, 'what a plugin made');
 
   final GpuEngine _engine;
-  final Pointer<rust.PluginMade> _made;
+  Pointer<rust.PluginMade> get _made => _given.ofIt;
+  final _Held<rust.PluginMade> _given;
   final ({int x0, int y0, int columns, int rows}) rect;
+
+  /// The farthest its picture's pixels asked a picture for from their own,
+  /// across or down — what a run since it is told ([GpuPluginSince]).
+  final int far;
 
   /// The engine that made it — what the app asks before it lands it
   /// (`isTheAppsEngine`): what an engine the app let go made lands nowhere.
@@ -6751,5 +7301,5 @@ class GpuPluginMade {
         ),
       );
 
-  void free() => rust.pluginMadeFree(_made);
+  void free() => rust.pluginMadeFree(_given.letGo());
 }

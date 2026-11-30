@@ -28,7 +28,6 @@ import '../../models/xdts_viewer_sheet.dart';
 import '../sheet/sheet_image_cache.dart' show SheetImageRun, readSheetImage;
 import '../../services/persistence/app_export_settings.dart';
 import '../../services/persistence/app_export_settings_store.dart';
-import '../../services/persistence/move_into_folder.dart';
 import '../../services/persistence/session_scratch.dart';
 import '../editor_session_manager.dart';
 import '../frame_shots.dart' show pictureOfShot;
@@ -210,20 +209,16 @@ class ExportDialogState extends State<ExportDialog> {
 
   /// The path the run under way WRITES its one file at, when it was asked a
   /// place for one ([ExportToFile]); null for every other run. The place
-  /// itself — or, where the place may only be moved onto
-  /// ([aPlacedFileIsMovedOntoItsPlaceHere]), the same name in the room the
-  /// run was given ([_runOutbox]), from which [_madeInARoomAndMovedOnto]
-  /// carries it there.
+  /// itself, on every platform that asks one (H112-Q5,
+  /// [outputsAskedTheirPlaceFirst]) — and nothing is made around it
+  /// ([_folderReadyFor]).
   ///
   /// ⛔READ ONLY WHERE A RUN WRITES ([_joinLocation], [_runImageExport],
   /// [_exportCurrentFrame]). [_destination] stays after its run ends, so a
   /// name field or a preview plate that read this would go on showing the
   /// last run's name — they say what the form names ([_singleFileName]).
   String? get _placedFile => switch (_destination) {
-    ExportToFile(:final path) => switch (_runOutbox) {
-      final room? => '$room${Platform.pathSeparator}${fileNameOfPath(path)}',
-      null => path,
-    },
+    ExportToFile(:final path) => path,
     _ => null,
   };
 
@@ -237,9 +232,8 @@ class ExportDialogState extends State<ExportDialog> {
   bool _presetsOpen = true;
   bool _queueOpen = true;
 
-  /// Where the run under way writes when what it makes is carried off
-  /// afterwards — handed over, or moved onto the one place it may be put
-  /// ([_madeInARoomAndMovedOnto]): a folder of its own in this run's room
+  /// Where the run under way writes when what it makes is handed over
+  /// afterwards: a folder of its own in this run's room
   /// ([SessionScratch.outboxFolder]). Null for a run that writes where it
   /// was told.
   String? _runOutbox;
@@ -670,7 +664,7 @@ class ExportDialogState extends State<ExportDialog> {
       folderColumns: _celFolderColumns(plan, cut),
       layerFolderOf: naming.layerFolder
           ? (row) => switch (row) {
-              // The folder its files are named into: the axis's
+              // The folder its files are named into: the stack base's
               // ([ExportCelFileNamer.uniqueFileName]'s layerName).
               ExportCelsLayerRow(:final layer) => naming.layerFolderOf(
                 layer.name,
@@ -726,6 +720,29 @@ class ExportDialogState extends State<ExportDialog> {
       onSwitched: _isExporting
           ? null
           : (layer, on) => _toggleCelRows(cut, [layer], on),
+      onAxisPicked: switch (row) {
+        final ExportCelsLayerRow stack when !_isExporting =>
+          (layer) => _pickCelAxis(cut, stack, layer),
+        _ => null,
+      },
+    );
+  }
+
+  /// [layer] picked to number the cels of the stack [row] is — kept as the
+  /// hand's answer only where it is not the rules'
+  /// ([exportCelsAxisByTheRules]), as a row's switch is ([_toggleCelRows]).
+  void _pickCelAxis(Cut cut, ExportCelsLayerRow row, Layer layer) {
+    final base = row.layer;
+    final ruled = exportCelsAxisByTheRules(
+      exportCelsStackPictures(cut, base, {
+        for (final held in _celsSelectionOf(cut).celLayers) held.id,
+      }),
+      base,
+    );
+    _editCelDelta(
+      cut.id,
+      (delta) =>
+          delta.withAxisPick(base.id, layer.id == ruled.id ? null : layer.id),
     );
   }
 
@@ -779,7 +796,7 @@ class ExportDialogState extends State<ExportDialog> {
     if (on && row is ExportCelsLayerRow) {
       _toggleCelRows(cut, [
         for (final layer in cut.layers)
-          if (layer.id == row.base) layer,
+          if (layer.id == row.layer.id) layer,
       ], true);
     }
   }
@@ -2178,11 +2195,33 @@ class ExportDialogState extends State<ExportDialog> {
   String _joinLocation(String name) =>
       _placedFile ?? '$_outputDirectory${Platform.pathSeparator}$name';
 
+  /// Makes the folder [path] is written in — one its name carries, a cut's
+  /// (I-153) — save for the place a save window answered ([_placedFile]):
+  /// that folder stands, and on macOS the answer is all the sandbox lets
+  /// the app touch, so nothing is made or looked for around it (H112-Q5,
+  /// [outputsAskedTheirPlaceFirst]).
+  Future<void> _folderReadyFor(String path) async {
+    if (path != _placedFile) {
+      await File(path).parent.create(recursive: true);
+    }
+  }
+
   /// Test seam: hears every step a run reports, which the bar — counted in
   /// its own pixels, and laid out only when a frame is drawn — cannot show
   /// a test while the run is under way.
   @visibleForTesting
   void Function(int completed, int total)? debugOnProgress;
+
+  /// Test seam: holds every run where it starts — under way, its Cancel and
+  /// its bar standing, nothing written yet — until what it answers is done.
+  /// A test that reads the window while a run is in flight holds it here.
+  ///
+  /// ↩️Such a test held its run at iOS's hand-over, which every export took
+  /// there; since H112-Q1 several outputs are asked a folder first on iOS
+  /// too, and a road is no hold — which window opens, and when, is the
+  /// door's.
+  @visibleForTesting
+  Future<void> Function()? debugHoldEachRun;
 
   void _reportProgress(int completed, int total) {
     debugOnProgress?.call(completed, total);
@@ -2247,8 +2286,7 @@ class ExportDialogState extends State<ExportDialog> {
   }
 
   /// [run] where the destination sends it: into [_location] — its lone file
-  /// at the place it was asked, or made in a room and moved there where
-  /// that is all the place allows ([_placedFile]) — or, handing over, into
+  /// at the place it was asked ([_placedFile]) — or, handing over, into
   /// an outbox of its own, answered with the run's sentence so the caller
   /// hands the outbox over when its time comes (at once for Export, after
   /// the last job for the queue). A run that was stopped or failed leaves
@@ -2256,12 +2294,8 @@ class ExportDialogState extends State<ExportDialog> {
   Future<({String message, String? outbox})> _runIntoDestination(
     Future<String> Function() run,
   ) async {
-    final destination = _destination;
-    if (destination is ExportToFile && aPlacedFileIsMovedOntoItsPlaceHere) {
-      final message = await _madeInARoomAndMovedOnto(destination.path, run);
-      return (message: message, outbox: null);
-    }
-    if (destination is! ExportHandOver) {
+    await debugHoldEachRun?.call();
+    if (_destination is! ExportHandOver) {
       return (message: await run(), outbox: null);
     }
     final outbox = _freshOutbox();
@@ -2278,34 +2312,6 @@ class ExportDialogState extends State<ExportDialog> {
       rethrow;
     } finally {
       _runOutbox = null;
-    }
-  }
-
-  /// [run]'s one file, made in a room of the run's own and then moved onto
-  /// [place] — where the place is the one path the app may write, with no
-  /// folder to make around it and no temp file to put beside it (macOS's
-  /// sandbox, [aPlacedFileIsMovedOntoItsPlaceHere]). The writers each do
-  /// one or the other; a move does neither.
-  ///
-  /// A run that was stopped, or that made no file, moves nothing. The room
-  /// goes either way — and with it a file the move could not place, which
-  /// the run then ends on as its failure.
-  Future<String> _madeInARoomAndMovedOnto(
-    String place,
-    Future<String> Function() run,
-  ) async {
-    final room = _freshOutbox();
-    _runOutbox = room;
-    try {
-      final message = await run();
-      final made = File(_placedFile!);
-      if (!_cancelRequested && made.existsSync()) {
-        moveFileOnto(made.path, place);
-      }
-      return message;
-    } finally {
-      _runOutbox = null;
-      _discardOutboxes([room]);
     }
   }
 
@@ -2329,16 +2335,38 @@ class ExportDialogState extends State<ExportDialog> {
   /// about it, and opens the window again for what is left, before it
   /// answers here ([placedOrLetGo]). Only a failure with nothing left to
   /// place still ends the run on the failure.
-  Future<String?> _handOverOutboxes(List<String> outboxes) async {
+  ///
+  /// [sentence] is what the run said of its outputs. A lone file the window
+  /// placed under a name of its own is named as it landed there
+  /// ([handOverFilesForUser]'s `onLoneFileLanded`) — the name it was made
+  /// under, which the sentence carries, swapped for it (H112, the Galaxy
+  /// Tab: 「1.png (1)」 stood in the folder and the line said 「1.png」).
+  Future<String?> _handOverOutboxes(
+    List<String> outboxes, {
+    String? sentence,
+  }) async {
     try {
       final outputs = _outputsUnderNamesOfTheirOwn(outboxes);
       if (outputs.isEmpty || !mounted) {
         return null;
       }
-      final handed = await handOverFilesForUser(context, paths: outputs);
-      return handed == HandOver.declined
-          ? AppText.strings.exHandOverDeclined
-          : null;
+      String? landedAs;
+      final handed = await handOverFilesForUser(
+        context,
+        paths: outputs,
+        onLoneFileLanded: (name) => landedAs = name,
+      );
+      if (handed == HandOver.declined) {
+        return AppText.strings.exHandOverDeclined;
+      }
+      final made = fileNameOfPath(outputs.first);
+      return switch ((sentence, landedAs)) {
+        (final said?, final landed?) when landed != made => said.replaceAll(
+          made,
+          landed,
+        ),
+        _ => null,
+      };
     } on Object catch (error) {
       return AppText.strings.exFailed(error);
     } finally {
@@ -2436,7 +2464,8 @@ class ExportDialogState extends State<ExportDialog> {
       if (outbox == null) {
         return ran.message;
       }
-      return await _handOverOutboxes([outbox]) ?? ran.message;
+      return await _handOverOutboxes([outbox], sentence: ran.message) ??
+          ran.message;
     });
   }
 
@@ -2941,7 +2970,7 @@ class ExportDialogState extends State<ExportDialog> {
     final file = File(
       _joinLocation(_singleFileName(ExportTab.conte, 'pdf')),
     );
-    await file.parent.create(recursive: true);
+    await _folderReadyFor(file.path);
     await file.writeAsBytes(bytes, flush: true);
     _reportProgress(pages.length + 1, pages.length + 1);
     // Named as written: the sentence once said 'conte.pdf' whatever was
@@ -3011,7 +3040,7 @@ class ExportDialogState extends State<ExportDialog> {
         _singleFileName(ExportTab.conte, ExportStillFormat.psd.fileExtension),
       ),
     );
-    await file.parent.create(recursive: true);
+    await _folderReadyFor(file.path);
     await file.writeAsBytes(bytes, flush: true);
     _reportProgress(total, total);
     return AppText.strings.exDoneConteDocument(
@@ -3059,7 +3088,7 @@ class ExportDialogState extends State<ExportDialog> {
     // A cut's film stands in its cut's folder as its cels do — a folder no
     // file of the run has made yet (I-153: the project scope always has
     // one). ↩️A film into a folder wrote nothing.
-    await File(path).parent.create(recursive: true);
+    await _folderReadyFor(path);
     final (:format, :sizeMode, :layerFx, :withSound) = film;
     final alphaVideo = format.wantsAlpha;
     final renderer = ExportFrameRenderer.forFormat(
@@ -3528,7 +3557,7 @@ class ExportDialogState extends State<ExportDialog> {
       ),
     );
     final file = File(_joinLocation('$name.jsx'));
-    await file.parent.create(recursive: true);
+    await _folderReadyFor(file.path);
     await file.writeAsString(writeAeScript(script), flush: true);
   }
 
@@ -3572,7 +3601,7 @@ class ExportDialogState extends State<ExportDialog> {
       cutStartFrame: _trackStartOf(cut),
     );
     final file = File(_joinLocation(sheet.fileName));
-    await file.parent.create(recursive: true);
+    await _folderReadyFor(file.path);
     await file.writeAsString(content, flush: true);
     if (inkFace != null) {
       await _writeXdtsInk(
@@ -3668,7 +3697,7 @@ class ExportDialogState extends State<ExportDialog> {
     for (final clip in schedule) {
       await store.ensureFor(clip.filePath);
     }
-    await File(path).parent.create(recursive: true);
+    await _folderReadyFor(path);
     return writeExportAudioMixWav(
       schedule: schedule,
       rate: _session.projectSettings.projectFrameRate,
@@ -3765,9 +3794,23 @@ class ExportDialogState extends State<ExportDialog> {
     );
   }
 
-  /// Whether this tab's run is asked its place before it makes its files.
-  bool get _asksWhereFirst =>
-      outputsAskedTheirPlaceFirstHere(oneFile: _loneOutputName() != null);
+  /// The order line's sentence: whether this tab's run is asked its place
+  /// before it makes its files — and, where several are asked a folder
+  /// whose window cannot reach Google Drive, that they cannot go there
+  /// (H112-Q2, 유저 2026-11-30: 「위치 지정하고 내보냅니다 이 메시지 있는쪽에
+  /// 추가로 … 드라이브에 못내보냅니다 이런식으로? 메시지는 맡길게」). One
+  /// sentence the line swaps for another, never a line of its own that
+  /// comes and goes.
+  String get _orderSentence {
+    final strings = AppText.strings;
+    final oneFile = _loneOutputName() != null;
+    if (!outputsAskedTheirPlaceFirstHere(oneFile: oneFile)) {
+      return strings.exOrderAsksAfter;
+    }
+    return !oneFile && aFolderWindowMissesGoogleDriveHere
+        ? strings.exOrderAsksFirstOffDrive
+        : strings.exOrderAsksFirst;
+  }
 
   /// The ONE file this tab's run hands over, by the name a field or a rule
   /// gives it — or null when it hands over several, or a folder, or
@@ -4091,10 +4134,7 @@ class ExportDialogState extends State<ExportDialog> {
   /// ([AppStrings.exOrderAsksFirst]) — not a precedent for a caption under
   /// a control.
   Widget _footerBetween(ThemeData theme) {
-    final strings = AppText.strings;
-    final order = _asksWhereFirst
-        ? strings.exOrderAsksFirst
-        : strings.exOrderAsksAfter;
+    final order = _orderSentence;
     return LayoutBuilder(
       builder: (context, room) => Row(
         children: [
@@ -4376,7 +4416,7 @@ class ExportDialogState extends State<ExportDialog> {
       case ExportCelKind.video ||
           ExportCelKind.cel ||
           ExportCelKind.conte ||
-          ExportCelKind.image ||
+          ExportCelKind.art ||
           ExportCelKind.direction:
         return null;
     }

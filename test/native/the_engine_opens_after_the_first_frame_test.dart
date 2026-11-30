@@ -57,7 +57,7 @@ void main() {
     expect(
       RegExp(
         r'Future<void> compileAppKernelsAhead\(\) async \{\s*'
-        r'final EngineFrameTools tools;\s*try \{\s*'
+        r'try \{\s*'
         r'final engine = await openAppGpuEngine\(\);',
       ).hasMatch(list),
       isTrue,
@@ -79,7 +79,8 @@ void main() {
   // 컴파일」), the engine compiling on a thread a core.
   test('the list compiles what a hand needs, all at once, before the grids\', '
       'the chains\' and the blur brush\'s strips — what the engine compiles '
-      'apart held till then, and no longer', () {
+      'apart held till then, and no longer — the app let go past them all',
+      () {
     final list = File(
       'lib/src/native/app_kernels_ahead.dart',
     ).readAsStringSync();
@@ -110,13 +111,17 @@ void main() {
       'await Future.wait<void>([',
       // Where the hold ends.
       RegExp(r'return opened;\s*\}\);'),
-      // 🗣️gpu-canonical-store-Q15 (유저 2026-11-11): 「준비가 끝난 뒤에 그림을
-      // 띄운다 — 그때까지 고리」 — where the app is let go: past what a hand
-      // needs, before what draws itself, and on a throw as well.
-      RegExp(r'\} finally \{[^}]*_getsReady\.value = false;\s*\}'),
       'await appGpuGridKernels.warm();',
       'await tools.composite.compileChains();',
       'await EngineStrokes.warmBlurStrips();',
+      'await appGpuExportKernels.warm();',
+      'await appGpuFoldKernels.warm();',
+      // 🗣️유저 2026-11-25 (card the-galaxy-tab-canvas-went-slow-on-build-1095
+      // Q17, 「전부 끝낸 뒤 연다」) — where the app is let go: past all the
+      // list, and on a throw as well. ↩️Past what a hand needs and before
+      // what draws itself till then (🗣️gpu-canonical-store-Q15, 유저
+      // 2026-11-11: 「준비가 끝난 뒤에 그림을 띄운다 — 그때까지 고리」).
+      RegExp(r'\} finally \{[^}]*_getsReady\.value = false;\s*\}'),
     ];
     final at = [for (final asked in inTurn) list.indexOf(asked)];
     expect(at, everyElement(isNonNegative), reason: '⛔premise: each asked');

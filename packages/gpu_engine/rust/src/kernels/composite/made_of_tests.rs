@@ -89,6 +89,7 @@ impl Frame {
             steps: &self.steps,
             mask: None,
             stamps,
+            variant: 0,
         }
     }
 
@@ -181,6 +182,21 @@ fn a_picture_made_of_the_same_holds_the_tiles_a_rest_folded_by_their_names() {
     let second = frame.kept(&pool, &pictures, true);
     assert_eq!(slots(&second), names, "held by the names the first holds them by");
     assert!(kept_bytes(&first) == read && kept_bytes(&second) == read, "and read as before the rest");
+}
+
+// A tile its plan lays nothing on is none of its picture's — kept as
+// nothing, shown as nothing — and weighed as none ahead, told or not: a
+// frame with no paper is the three tiles its rows lie on.
+#[test]
+fn a_picture_weighs_no_tile_its_plan_lays_nothing_on() {
+    let (pool, at) = stored(&[tile(1), tile(2), tile(3)]);
+    let frame = Frame::of([at[0], at[1]], at[2]).with(|frame| {
+        frame.steps.remove(0);
+    });
+    let pictures = Pictures::sized(SLOTS).expect("a pool");
+    assert_eq!(frame.ahead(&pool, &pictures, false), 3, "told by nothing, the rows' three alone");
+    assert_eq!(frame.ahead(&pool, &pictures, true), 3, "told, the same");
+    assert_eq!(frame.kept(&pool, &pictures, true).bytes(), 3 * TILE_BYTES, "as it is made");
 }
 
 // Weighed before it is made, a picture is the tiles its making runs for —
@@ -445,6 +461,11 @@ fn a_telling_is_the_same_whatever_lies_off_the_tile() {
     let base = told(&frame(), &pool, (0, 0), PAGE).expect("told");
     let same = [
         ("the frame's own row, on another tile", Frame::of([at[0], at[1]], at[3])),
+        // A row that reads nothing here is laid nowhere on the tile: as
+        // much as no row at all, whatever the row before it read.
+        ("no row of the frame's own", frame().with(|frame| {
+            frame.steps.pop();
+        })),
         ("the row's other tile", Frame::of([at[0], at[3]], at[2])),
         ("the paper past the tile", frame().with(|frame| frame.steps[0] = Step::Solid { colour: PAPER, rect: [0, 0, 300, 128] })),
         ("a solid on another tile", frame().with(|frame| frame.steps.push(Step::Solid { colour: 9, rect: [128, 0, 256, 9] }))),
@@ -801,4 +822,56 @@ fn pictures_of_one_held_chain_hold_one_tile() {
     assert_eq!((c[2], third.bytes()), (a[2], 2 * TILE_BYTES), "its own row the first's; the folder's two made");
     ours.let_go(3);
     ours.let_go(4);
+}
+
+// 🔬A picture is made under its pool's composite variant
+// (`Pictures::made_under`; 유저 2026-11-26, card
+// a-warm-picture-composites-six-times-slower-on-the-galaxy-tab-Q1 — the
+// debug window's): none, as made whole; each other its own pass — asked
+// for, and made once it is compiled — and pixels, a part of the pass left
+// out, its tiles told apart from none's: none of none's picture held, as
+// many made as it made. And none again is none's picture, holding its
+// tiles. The frame is the paper, a row of two tiles, the frame's own, and
+// the first row again turned on the page: two rows on the first tile, one
+// of them posed.
+#[test]
+fn a_picture_made_under_a_variant_is_its_own_and_none_is_as_ever() {
+    let Rig { composite, .. } = rig();
+    let (pool, at) = stored(&[tile(1), tile(2), tile(3), tile(4)]);
+    let turned = ResampleMap::new([0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0], 1.0, ResampleMode::Blend, TILE, TILE);
+    let mut posed = row(0);
+    if let Step::Row { map, .. } = &mut posed {
+        *map = turned.expect("a pose that lands");
+    }
+    let frame = Frame::of([at[0], at[1]], at[2]).with(|frame| frame.steps.push(posed));
+    let pictures = Pictures::sized(SLOTS).expect("a pool");
+    let whole = frame.whole(&pool);
+    let none = frame.kept(&pool, &pictures, true);
+    assert!(kept_bytes(&none) == whole, "premise: none, as made whole");
+    for variant in 1..=4 {
+        pictures.made_under(variant);
+        drop(frame.kept(&pool, &pictures, true));
+        composite.settle();
+        let asked = composite.passes.asked_for();
+        assert!(asked.iter().any(|pass| pass.variant == variant), "variant {variant}: its pass asked for");
+        let made = frame.kept(&pool, &pictures, true);
+        assert_eq!(made.bytes(), none.bytes(), "variant {variant}: none of none's tiles held");
+        assert!(kept_bytes(&made) != whole, "variant {variant}: a part of the pass left out");
+    }
+    pictures.made_under(0);
+    let again = frame.kept(&pool, &pictures, true);
+    assert_eq!(again.bytes(), 0, "none again: none's tiles held");
+    assert!(kept_bytes(&again) == whole, "and its picture none's");
+}
+
+/// ⛔The words themselves, never a hash of them alone (`MadeOf`, hashed
+/// once as it is told): two tellings their hash takes for one are two,
+/// and a picture's books keep the one apart from the other.
+#[test]
+fn two_tellings_their_hash_takes_for_one_are_two() {
+    let told = |word: u32| MadeOf { hash: 7, words: std::sync::Arc::from([word].as_slice()) };
+    let (one, other) = (told(1), told(2));
+    assert_ne!(one, other);
+    let books: std::collections::HashMap<MadeOf, u8> = [(one.clone(), 1)].into();
+    assert_eq!((books.get(&one), books.get(&other)), (Some(&1), None));
 }

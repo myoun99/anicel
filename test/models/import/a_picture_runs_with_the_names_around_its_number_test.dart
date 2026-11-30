@@ -44,6 +44,35 @@ void main() {
     expect(suffixed.pictures.first.shown, 'A1s');
   });
 
+  // 🗣️a-number-anywhere-in-a-name-makes-a-run (H94, 유저 2026-11-26):
+  // 「a1 a1_ a2 a3_ 이렇게있으면 a1 a2 묶이고 a1_ a3_ 묶이는 느낌? a1s a2s면
+  // s끼리」 — what stands before the number and after it, the same, is one
+  // run: the user's own names, as they wrote them.
+  test('H94: a1 · a2 run, a1_ · a3_ run apart from them, a1s · a2s apart '
+      'again — a gap in the numbers is no stop', () {
+    const names = [
+      'a1.png',
+      'a1_.png',
+      'a2.png',
+      'a3_.png',
+      'a1s.png',
+      'a2s.png',
+    ];
+
+    for (final (picked, run) in [
+      ('a2.png', ['a1.png', 'a2.png']),
+      ('a1_.png', ['a1_.png', 'a3_.png']),
+      ('a3_.png', ['a1_.png', 'a3_.png']),
+      ('a1s.png', ['a1s.png', 'a2s.png']),
+    ]) {
+      expect(
+        filesOf(pictureRunOf(picked, names, folderName: 'cut')),
+        run,
+        reason: picked,
+      );
+    }
+  });
+
   test('the LAST number is the run\'s, and what only stood between the name '
       'and it falls away', () {
     final run = pictureRunOf('shot_012_0002.png', [

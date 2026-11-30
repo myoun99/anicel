@@ -7,12 +7,14 @@ import 'package:gpu_engine/gpu_engine.dart'
 
 import '../core/rgba_premultiply.dart' show copyRgb;
 import '../models/bitmap_surface.dart';
+import '../models/bitmap_tile.dart' show BitmapTile;
 import '../models/brush_dab.dart';
 import '../models/brush_frame_key.dart';
 import '../models/brush_stamp_image.dart';
 import '../models/brush_tip_shape.dart';
 import '../models/canvas_point.dart';
 import '../models/dirty_region.dart';
+import '../models/tile_coord.dart';
 import '../models/tiles_covering.dart';
 import '../native/app_gpu_engine.dart' show appGpuEngine;
 import '../native/engine_cel_pixels.dart';
@@ -297,20 +299,28 @@ BrushStampImage _keptOnEngine(
   GpuStampPicture? Function() lift,
   String id,
 ) {
-  final (left: _, top: _, :width, :height) = box;
   return EngineStampPictures.lifted(
     picture,
     id: id,
-    // What the cel holds there, clear, should the next engine find none.
-    lift: () =>
-        lift() ??
-        GpuStampPicture(
-          appGpuEngine,
-          Uint8List(width * height * 4),
-          width,
-          height,
-        ),
+    lift: _orClear(lift, box),
   );
+}
+
+/// [lift], or — should the next engine find none — what the cel holds
+/// over [box] then: clear.
+GpuStampPicture Function() _orClear(
+  GpuStampPicture? Function() lift,
+  ({int left, int top, int width, int height}) box,
+) {
+  final (left: _, top: _, :width, :height) = box;
+  return () =>
+      lift() ??
+      GpuStampPicture(
+        appGpuEngine,
+        Uint8List(width * height * 4),
+        width,
+        height,
+      );
 }
 
 /// What a selection takes off a cel: the selection it read
@@ -392,8 +402,191 @@ _readOf(
   return (clip: clip, box: box, takeWholePixels: options.featherPx <= 0);
 }
 
-/// How many lift pairs [buildSelectionLiftDabs] has built — what a test
-/// counts the cels a press cut by.
+/// What a lift takes where every inked tile it meets is taken whole
+/// ([liftTakingWholeTiles]): its pair — null where it takes nothing — and
+/// the very tiles it takes, by where they lie.
+typedef TilesTakenWhole = ({
+  SelectionLiftDabs? lift,
+  Map<TileCoord, BitmapTile> taken,
+});
+
+/// [buildSelectionLiftDabs] where [region] takes every inked tile of
+/// [surface] it meets WHOLE — each tile's ink ([BitmapTile.inkBounds])
+/// taken by every pixel ([SelectionClip.takesWhole]): the pair, and the
+/// tiles themselves, with no pixel worked and nothing asked of the GPU
+/// till its stamp's picture is asked for
+/// ([EngineStampPictures.liftedLater]). Null where any tile is not — or
+/// does not know its ink yet, or the cel carries what is not a tile (a
+/// text, a photo) — and the pixels' road answers.
+///
+/// 🗣️opening-a-transform-box-holds-the-ui-over-half-a-second (관제
+/// 2026-11-25 15:1x): 「법은 타일 단위로: 선택이 타일을 다 덮으면 구멍 = 빈
+/// 타일 · 띄움 = 그 타일 그대로 — 모든 선택에 같은 코드」. A box opened on
+/// nothing selected frames the ink under it, so it is one case of this and
+/// is named nowhere here. The three ways a tile meets it are the wall's
+/// (`_BehindWall` in bitmap_surface_geometry.dart): no ink, untouched; taken
+/// whole, the very tile; crossed, the pixels.
+///
+/// ⛔What the confirm lands is still the pair, and lands what this says:
+/// the erase leaves a tile it takes whole no byte but zero, which the
+/// commit lets go of (브러시/렌더링 2026-11-25 ⓑ2), and the stamp is these
+/// tiles' pixels where they lay.
+///
+/// What it asks of the GPU is the selection's mask, read once for every
+/// cel under it ([SelectionClip.takesWhole]) — what [selectionMaskIsHere]
+/// tells, for what may wait for nothing.
+///
+/// ↩️Every cel was cut by the engine's doors, each waited for — 168 waits
+/// over 62 rows, 478–690 ms of a transform box pressed at once (S5_BA cut
+/// 352 · 36 frames, 메인 PC 테스트 VM, 2026-11-25).
+TilesTakenWhole? liftTakingWholeTiles({
+  required CanvasSelectionRegion region,
+  required BitmapSurface surface,
+  required String liftId,
+  SelectionMaskOptions options = SelectionMaskOptions.none,
+}) {
+  if (surface.texts.isNotEmpty || surface.photos.isNotEmpty) {
+    return null;
+  }
+  final read = _readOf(region, surface, options);
+  if (read == null) {
+    debugSelectionLiftsBuilt += 1;
+    return (lift: null, taken: const {});
+  }
+  final (:clip, :box, :takeWholePixels) = read;
+  final taken = _tilesTakenWhole(surface, clip, box, takeWholePixels);
+  if (taken == null) {
+    return null;
+  }
+  debugSelectionLiftsBuilt += 1;
+  if (taken.isEmpty) {
+    return (lift: null, taken: taken);
+  }
+  final id = 'lift-stamp-$liftId';
+  final BrushStampImage stamp;
+  if (_gathersOnTheEngine(surface)) {
+    final lifted = _gatherOnEngine(
+      surface: surface,
+      clip: clip,
+      takeWholePixels: takeWholePixels,
+      by: EngineCelPixels.pass.lifted,
+    );
+    stamp = EngineStampPictures.liftedLater(
+      lifted,
+      id: id,
+      box: box,
+      lift: _orClear(_liftWaitedFor(surface, clip, takeWholePixels), box),
+    );
+  } else {
+    stamp = BrushStampImage(
+      id: id,
+      width: box.width,
+      height: box.height,
+      rgba: gatherMaskedSurfacePixels(
+        surface: surface,
+        clip: clip,
+        takeWholePixels: takeWholePixels,
+      ).rgba,
+    );
+  }
+  final lift = _pairOf(
+    (clip: clip, box: box, stamp: stamp, takeWholePixels: takeWholePixels),
+    liftId,
+  );
+  return (lift: lift, taken: taken);
+}
+
+/// Whether what [liftTakingWholeTiles] asks of the GPU through [region] at
+/// [options] over [surface] — the selection's mask — is read here already:
+/// what asks it may wait for nothing (a box at rest cutting ahead, whose
+/// turns wait for none — 브러시/렌더링 2026-11-20, b7aba1ce1).
+bool selectionMaskIsHere(
+  CanvasSelectionRegion region,
+  BitmapSurface surface,
+  SelectionMaskOptions options,
+) => SelectionClip.of(
+  region,
+  wall: surface.pasteboard,
+  options: options,
+).readsHere;
+
+/// The tiles of [surface] whose ink [clip] takes whole over [box], by where
+/// they lie — null where a tile with ink there is not taken whole, or does
+/// not know its ink.
+Map<TileCoord, BitmapTile>? _tilesTakenWhole(
+  BitmapSurface surface,
+  SelectionClip clip,
+  ({int left, int top, int width, int height}) box,
+  bool takeWholePixels,
+) {
+  final taken = <TileCoord, BitmapTile>{};
+  final over = DirtyRegion(
+    left: box.left,
+    top: box.top,
+    rightExclusive: box.left + box.width,
+    bottomExclusive: box.top + box.height,
+  );
+  for (final covered in tilesCovering(surface, over)) {
+    final tile = covered.tile;
+    if (!tile.inkBoundsKnown) {
+      return null;
+    }
+    final ink = tile.inkBounds;
+    if (ink == null) {
+      continue;
+    }
+    final inked = DirtyRegion(
+      left: covered.worldLeft + ink.left,
+      top: covered.worldTop + ink.top,
+      rightExclusive: covered.worldLeft + ink.rightExclusive,
+      bottomExclusive: covered.worldTop + ink.bottomExclusive,
+    );
+    if (!_takesTheInkWhole(clip, covered, inked, anyByte: takeWholePixels)) {
+      return null;
+    }
+    taken[covered.coord] = tile;
+  }
+  return taken;
+}
+
+/// Whether [clip] takes whole every pixel of [inked] — the ink of
+/// [covered]'s tile. Where it takes every pixel of the tile its box meets,
+/// it takes them all — asked of the clip once a tile
+/// ([_tilesTakenWholeOf]): every cel under one selection lays its tiles on
+/// the same grid. Else [inked] itself is asked: the box reaches half a
+/// pixel past the outline, so a tile at its edge takes part of the box
+/// whatever its ink.
+bool _takesTheInkWhole(
+  SelectionClip clip,
+  CoveredTile covered,
+  DirtyRegion inked, {
+  required bool anyByte,
+}) {
+  final known = _tilesTakenWholeOf[clip] ??= {};
+  final wholeTile = known[(covered.coord, anyByte)] ??= clip.takesWhole(
+    DirtyRegion(
+      left: covered.left,
+      top: covered.top,
+      rightExclusive: covered.rightExclusive,
+      bottomExclusive: covered.bottomExclusive,
+    ),
+    anyByte: anyByte,
+  );
+  final inside =
+      inked.left >= covered.left &&
+      inked.top >= covered.top &&
+      inked.rightExclusive <= covered.rightExclusive &&
+      inked.bottomExclusive <= covered.bottomExclusive;
+  return inside && (wholeTile || clip.takesWhole(inked, anyByte: anyByte));
+}
+
+/// What each clip was asked of its tiles ([_takesTheTileWhole]), kept as
+/// long as the clip: a clip does not change.
+final _tilesTakenWholeOf = Expando<Map<(TileCoord, bool), bool>>();
+
+/// How many lift pairs [buildSelectionLiftDabs] has built — and
+/// [liftTakingWholeTiles], where it answers: what a test counts the cels a
+/// press cut by.
 @visibleForTesting
 int debugSelectionLiftsBuilt = 0;
 
@@ -448,17 +641,17 @@ Future<SelectionLiftDabs?> buildSelectionLiftDabsOnceTold({
     return null;
   }
   final (:clip, :box, :takeWholePixels) = read;
-  final picture = await _gatherOnEngine(
+  final lifted = _gatherOnEngine(
     surface: surface,
     clip: clip,
     takeWholePixels: takeWholePixels,
     by: EngineCelPixels.pass.lifted,
   );
-  if (picture == null) {
+  if (lifted == null || !await lifted.took) {
     return null;
   }
   final stamp = _keptOnEngine(
-    picture,
+    lifted.picture,
     box,
     _liftWaitedFor(surface, clip, takeWholePixels),
     'lift-stamp-$liftId',

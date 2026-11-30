@@ -59,7 +59,7 @@ pub(crate) mod folded_tests;
 mod tests;
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 
 use crate::device::{Engine, Sent, let_go};
@@ -800,6 +800,43 @@ impl Pool {
     /// the engine's thread on the Surface (FNK_02 cut 59, the onion on,
     /// 2026-11-16 02:4x).
     pub(crate) fn fresh(&mut self, engine: &Engine, cel: Cel) -> Result<TileAt, Full> {
+        let mut place = Vec::with_capacity(1);
+        self.fresh_on_a_page(engine, cel, 1, &mut place)?;
+        Ok(place[0])
+    }
+
+    /// `count` fresh slots of `cel`, held: as many of them, the first, as
+    /// the pool has room for — the books of a store ([`Pool::store`]).
+    pub(crate) fn places(&mut self, engine: &Engine, cel: Cel, count: usize) -> Vec<TileAt> {
+        let mut places = Vec::with_capacity(count);
+        while places.len() < count {
+            if self.fresh_on_a_page(engine, cel, count - places.len(), &mut places).is_err() {
+                break;
+            }
+        }
+        places
+    }
+
+    /// Up to `most` of [`Pool::fresh`]'s slots after `places`, one after
+    /// the other: those the page the first of them is handed from has
+    /// free, the page ahead asked for once they are.
+    ///
+    /// 🚨THE PAGES ASKED A PAGE AT A TIME, NOT A SLOT (card
+    /// a-warm-picture-composites-six-times-slower-on-the-galaxy-tab,
+    /// 2026-11-26): each slot asked every page of the pool whose it is, the
+    /// bytes made and the room left — four walks of them —, and a picture
+    /// of CSM 14 cut 346 took 5.5 ms of the engine's thread for its ~1000
+    /// slots on the main PC, the pictures' pool some 70 pages deep: a third
+    /// of making it. The slots and their stamps come in the same order:
+    /// the page is the first of the cel's with one free either way, and the
+    /// page ahead is asked for before the next is claimed either way.
+    fn fresh_on_a_page(
+        &mut self,
+        engine: &Engine,
+        cel: Cel,
+        most: usize,
+        places: &mut Vec<TileAt>,
+    ) -> Result<(), Full> {
         let own = |page: &Option<Page>| {
             let slots = page.as_ref().and_then(Page::slots);
             slots.is_some_and(|slots| slots.cel == Some(cel) && slots.room() > 0)
@@ -808,26 +845,18 @@ impl Pool {
             Some(page) => page,
             None => self.claimed(engine, cel)?,
         };
-        self.handed += 1;
         let book = self.pages[page].as_mut().and_then(Page::slots_mut).expect("a page found or made is one of tiles");
-        let slot = book.free.pop().expect("a page found or made has a slot free");
-        book.holds[usize::from(slot)] = 1;
-        Arc::make_mut(&mut book.stamps)[usize::from(slot)] = self.handed;
-        self.make_a_page_ahead(engine);
-        Ok(TileAt { page: page as u16, slot })
-    }
-
-    /// `count` fresh slots of `cel`, held: as many of them, the first, as
-    /// the pool has room for — the books of a store ([`Pool::store`]).
-    pub(crate) fn places(&mut self, engine: &Engine, cel: Cel, count: usize) -> Vec<TileAt> {
-        let mut places = Vec::with_capacity(count);
-        while places.len() < count {
-            match self.fresh(engine, cel) {
-                Ok(at) => places.push(at),
-                Err(Full) => break,
-            }
+        let room = book.room();
+        let stamps = Arc::make_mut(&mut book.stamps);
+        for _ in 0..most.min(room) {
+            self.handed += 1;
+            let slot = book.free.pop().expect("a page found or made has a slot free");
+            book.holds[usize::from(slot)] = 1;
+            stamps[usize::from(slot)] = self.handed;
+            places.push(TileAt { page: page as u16, slot });
         }
-        places
+        self.make_a_page_ahead(engine);
+        Ok(())
     }
 
     /// The write of tiles into `places`, held apart from the pool for the
@@ -1313,6 +1342,9 @@ struct Shelf {
     /// What weighs itself by the pool's tiles, each till it is dropped
     /// ([`Pictures::weighed_by`]).
     weighing: Mutex<Vec<Weak<dyn Weighs>>>,
+    /// The composite variant its pictures are made under from here on
+    /// ([`Pictures::made_under`]).
+    variant: AtomicU32,
 }
 
 /// A rest's folds under way ([`Pictures::rests`]): the kernels they run
@@ -1431,6 +1463,29 @@ impl Pictures {
         self.0.books.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// 🔬Its pictures are made under the composite variant `variant` from
+    /// here on — 0, as their plans lay them; each other leaves a part of
+    /// the composite's pass out, its pixels wrong (composite.wgsl's
+    /// `composite_variant`), for the debug window to tell what a device's
+    /// GPU takes its time on. A picture made under one is told apart from
+    /// one made under another (composite's `Plan::variant`).
+    ///
+    /// 🗣️유저 2026-11-26 (card
+    /// a-warm-picture-composites-six-times-slower-on-the-galaxy-tab-Q1, 「지금
+    /// 넣어 1104 에 싣는다 — 디버그 창 스위치, 기본은 끔」): a picture of
+    /// CSM 14 cut 346 took the Galaxy Tab's GPU 142 ms (build 1095) and the
+    /// RTX 4080's 1.45, where the bytes it reads and writes would be ten
+    /// ms or so there — and leaving a part out on the RTX moved it little
+    /// (the blend's share ~0.2 ms), so only the tab tells which part.
+    pub(crate) fn made_under(&self, variant: u32) {
+        self.0.variant.store(variant, Ordering::Relaxed);
+    }
+
+    /// The composite variant its pictures are made under ([`Self::made_under`]).
+    pub(crate) fn variant(&self) -> u32 {
+        self.0.variant.load(Ordering::Relaxed)
+    }
+
     /// A pool of pages of `slots` tiles, for a test to see a picture go on
     /// to its next page.
     #[cfg(test)]
@@ -1501,7 +1556,7 @@ impl Pictures {
         })
     }
 
-    /// `count` fresh slots of `cel`, each held once ([`Pool::fresh`]), and
+    /// `count` fresh slots of `cel`, each held once ([`Pool::places`]), and
     /// the pool's pages as they then are: what a run is put onto. None
     /// held where the pool makes no page more.
     pub(crate) fn fresh(
@@ -1514,17 +1569,12 @@ impl Pictures {
         // batch they wait for ([`Pictures::rests`]).
         self.0.turn.fetch_add(1, Ordering::Relaxed);
         self.with(engine, |pool| {
-            let mut places = Vec::with_capacity(count);
-            while places.len() < count {
-                match pool.fresh(engine, cel) {
-                    Ok(at) => places.push(at),
-                    Err(Full) => {
-                        for &at in &places {
-                            pool.release(at);
-                        }
-                        return fail("the pictures' pool makes no page more");
-                    }
+            let places = pool.places(engine, cel, count);
+            if places.len() < count {
+                for &at in &places {
+                    pool.release(at);
                 }
+                return fail("the pictures' pool makes no page more");
             }
             Some((places, pool.pages().to_vec()))
         })

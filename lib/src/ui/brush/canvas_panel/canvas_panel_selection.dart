@@ -225,7 +225,7 @@ class _CanvasPanelSelection {
         // 「불가능하면 그냥 무시」 — nothing of this cel under the outline.
         continue;
       }
-      final (:lift, :holed) = cut;
+      final _Cut(:lift, :holed) = cut;
       // The cel this canvas edits floats in the live row's slot; a cel it
       // does not edit, in a slot of its own the composite draws in its row.
       final ownSlot = under.live ? null : SelectionFloatOverlay(null);
@@ -296,6 +296,15 @@ class _CanvasPanelSelection {
     if (inArtwork == null) {
       return null;
     }
+    final whole = liftTakingWholeTiles(
+      region: inArtwork,
+      surface: surface,
+      liftId: liftId,
+      options: options,
+    );
+    if (whole != null) {
+      return _cutOfWholeTiles(whole, surface, under);
+    }
     final lift = buildSelectionLiftDabs(
       region: inArtwork,
       surface: surface,
@@ -308,7 +317,44 @@ class _CanvasPanelSelection {
     final holed = lift == null
         ? null
         : coordinator.deriveSurfaceWith([lift.eraseDab], key: under.key);
-    return lift == null || holed == null ? null : (lift: lift, holed: holed);
+    return lift == null || holed == null
+        ? null
+        : _Cut(lift: lift, holed: holed, float: null);
+  }
+
+  /// [under]'s cut where its lift took every inked tile of [surface] whole
+  /// ([liftTakingWholeTiles]) — the tiles' road of [_cut], the press's and
+  /// the box at rest's alike: the picture without those tiles, and their
+  /// float those very tiles where the row lays the cel's grid on the
+  /// canvas's — no pixel worked, nothing waited for. Null where it took
+  /// nothing.
+  ///
+  /// A posed row's float is laid as the pixels' road lays it
+  /// ([_floatAtThePress]): its pixels cross to the canvas off the tiles'
+  /// grid.
+  _Cut? _cutOfWholeTiles(
+    TilesTakenWhole whole,
+    BitmapSurface surface,
+    _Underfoot under,
+  ) {
+    final lift = whole.lift;
+    if (lift == null) {
+      return null;
+    }
+    final taken = whole.taken;
+    return _Cut(
+      lift: lift,
+      holed: surface.copyWith(
+        tiles: {
+          for (final MapEntry(key: coord, value: tile)
+              in surface.tiles.entries)
+            if (!taken.containsKey(coord)) coord: tile,
+        },
+      ),
+      float: under.placement == null
+          ? floatSurfaceOfTiles(taken, _state._stagePasteboard)
+          : null,
+    );
   }
 
   /// [under] cut through [region] as the press lifts it: what the box at
@@ -352,6 +398,9 @@ class _CanvasPanelSelection {
     final laid = ahead?.float;
     if (laid != null && identical(ahead?.cut, cut)) {
       return laid;
+    }
+    if (cut.float case final float?) {
+      return (stampDab: cut.lift.stampDab, surface: float);
     }
     return (
       stampDab: stampOnCanvas(cut.lift.stampDab, under.placement),
@@ -466,43 +515,50 @@ class _CanvasPanelSelection {
     bool stands() =>
         run == _ahead.run &&
         identical(coordinator.currentSurfaceOf(under.key), surface);
+    final inArtwork = regionInArtworkSpace(
+      region: region,
+      placement: under.placement,
+    );
+    final whole = _wholeTilesAhead(inArtwork, surface, liftId);
     _CutAhead? ahead;
     var unput = false;
     final _Cut? cut;
-    try {
-      final inArtwork = regionInArtworkSpace(
-        region: region,
-        placement: under.placement,
-      );
-      final lift = inArtwork == null
-          ? null
-          : await buildSelectionLiftDabsOnceTold(
-              region: inArtwork,
-              surface: surface,
-              liftId: liftId,
-              options: options,
-            );
-      if (!stands()) {
+    if (whole != null) {
+      cut = _cutOfWholeTiles(whole, surface, under);
+    } else {
+      try {
+        final lift = inArtwork == null
+            ? null
+            : await buildSelectionLiftDabsOnceTold(
+                region: inArtwork,
+                surface: surface,
+                liftId: liftId,
+                options: options,
+              );
+        if (!stands()) {
+          return run == _ahead.run;
+        }
+        final holed = lift == null
+            ? null
+            : await coordinator.deriveSurfaceOnceTold(
+                lift.eraseDab,
+                key: under.key,
+                unput: () {
+                  unput = true;
+                  if (identical(_ahead.cuts[under.key], ahead)) {
+                    _ahead.cuts.remove(under.key);
+                  }
+                },
+              );
+        cut = lift == null || holed == null
+            ? null
+            : _Cut(lift: lift, holed: holed, float: null);
+      } on GpuRefused {
         return run == _ahead.run;
       }
-      final holed = lift == null
-          ? null
-          : await coordinator.deriveSurfaceOnceTold(
-              lift.eraseDab,
-              key: under.key,
-              unput: () {
-                unput = true;
-                if (identical(_ahead.cuts[under.key], ahead)) {
-                  _ahead.cuts.remove(under.key);
-                }
-              },
-            );
-      cut = lift == null || holed == null ? null : (lift: lift, holed: holed);
-    } on GpuRefused {
-      return run == _ahead.run;
-    }
-    if (unput || !stands()) {
-      return run == _ahead.run;
+      if (unput || !stands()) {
+        return run == _ahead.run;
+      }
     }
     ahead = _ahead.cuts[under.key] = _CutAhead(
       region: region,
@@ -515,8 +571,36 @@ class _CanvasPanelSelection {
     if (cut == null) {
       return true;
     }
+    // Laid with its cut by the tiles' road ([_cutOfWholeTiles]).
+    if (cut.float case final float?) {
+      ahead.float = (stampDab: cut.lift.stampDab, surface: float);
+      return true;
+    }
     await _ahead.aTurn();
     return _floatAheadOf(run, cut, under, ahead);
+  }
+
+  /// What [_cutOneAhead] cuts of [surface] by its tiles
+  /// ([liftTakingWholeTiles]) — null where it is the told doors' to cut.
+  ///
+  /// The tiles' road only on a mask read here already: a turn of a box at
+  /// rest waits for no GPU (b7aba1ce1), and reading the mask would.
+  TilesTakenWhole? _wholeTilesAhead(
+    CanvasSelectionRegion? inArtwork,
+    BitmapSurface surface,
+    String liftId,
+  ) {
+    final options = _maskOptions;
+    if (inArtwork == null ||
+        !selectionMaskIsHere(inArtwork, surface, options)) {
+      return null;
+    }
+    return liftTakingWholeTiles(
+      region: inArtwork,
+      surface: surface,
+      liftId: liftId,
+      options: options,
+    );
   }
 
   /// [cut]'s float laid ahead of the press into [ahead], as
@@ -595,9 +679,26 @@ typedef _Underfoot = ({
   bool live,
 });
 
-/// A cel's pixels cut through an outline: the lift's dabs, and the picture
-/// with its hole ([_CanvasPanelSelection._cut]).
-typedef _Cut = ({SelectionLiftDabs lift, BitmapSurface holed});
+/// A cel's pixels cut through an outline: the lift's dabs, the picture
+/// with its hole ([_CanvasPanelSelection._cut]), and the float's surface
+/// where the cut laid it already ([_CanvasPanelSelection._cutOfWholeTiles])
+/// — null: laid as it floats.
+/// A cel cut through an outline: the lift's dabs, the picture with its
+/// hole, and the float of tiles taken whole.
+///
+/// 🚨AN OBJECT, BECAUSE THE FLOAT LAID AHEAD IS THE VERY CUT'S, ASKED BY
+/// IDENTITY ([_CanvasPanelSelection._floatAtThePress]). ↩️It was a record,
+/// and a record has no identity to ask: compiled ahead of time `identical`
+/// said no to the very cut, so the float laid while the box rested was
+/// never the one the press lifted, and it was laid again at the press
+/// (H108's measure found the shape, 2026-11-30; the JIT the tests run in
+/// said yes).
+final class _Cut {
+  _Cut({required this.lift, required this.holed, required this.float});
+  final SelectionLiftDabs lift;
+  final BitmapSurface holed;
+  final BitmapSurface? float;
+}
 
 /// A cel cut ahead of the press ([_CanvasPanelSelection.boxAtRest]):
 /// through [region], where its row stood ([placement]), with [options], on

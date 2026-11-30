@@ -60,12 +60,22 @@ class RasterGridFit {
   /// over `Offset(-shift) & (size + shift)` at [scale], its origin on the
   /// device pixel the box begins in — that [logical], in the surface's own
   /// units from its box's corner, reaches: whole pixels, outward.
+  ///
+  /// ⚠️An edge within [_onAPixel] of a whole pixel's is on it: at a ratio
+  /// like 0.9 a pixel's edge put in the surface's units and back
+  /// ([logicalOf]) lands a hair past it (15 / 0.9 × 0.9 is
+  /// 15.000000000000002), and outward from there is a pixel more — one the
+  /// surface shows less of than a colour has a step for.
   Rect devicePixelsOf(Rect logical) => Rect.fromLTRB(
-    ((logical.left + shift.dx) * scale).floorToDouble(),
-    ((logical.top + shift.dy) * scale).floorToDouble(),
-    ((logical.right + shift.dx) * scale).ceilToDouble(),
-    ((logical.bottom + shift.dy) * scale).ceilToDouble(),
+    ((logical.left + shift.dx) * scale + _onAPixel).floorToDouble(),
+    ((logical.top + shift.dy) * scale + _onAPixel).floorToDouble(),
+    ((logical.right + shift.dx) * scale - _onAPixel).ceilToDouble(),
+    ((logical.bottom + shift.dy) * scale - _onAPixel).ceilToDouble(),
   );
+
+  /// How near a whole pixel's edge counts as on it ([devicePixelsOf]): a
+  /// thousandth of a pixel, a quarter of a colour's step at the most.
+  static const double _onAPixel = 1 / 1024;
 
   /// Pixels of the surface's image grid ([devicePixelsOf]), in the
   /// surface's own units from its box's corner — where they land put back

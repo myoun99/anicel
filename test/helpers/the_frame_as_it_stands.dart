@@ -110,7 +110,7 @@ class _OnScreen extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final (:composite, :letters) = appEngineFrameToolsOpen!;
+    final EngineFrameTools(:composite, :letters) = appEngineFrameToolsOpen!;
     final columns = (size.width * devicePixelRatio).ceil();
     final rows = (size.height * devicePixelRatio).ceil();
     final target = shownSurfaceOf(columns, rows);

@@ -46,7 +46,7 @@ use crate::kernels::export::{Picture, Shown};
 use crate::kernels::effects::blur::TileRect;
 use crate::kernels::fill::{gpu_engine_fill_free, gpu_engine_fill_new};
 use crate::kernels::flood::abi::{
-    Filled, gpu_engine_flood_filled_free, gpu_engine_flood_picture_free,
+    FloodRead, gpu_engine_flood_read_free, gpu_engine_flood_picture_free,
     gpu_engine_flood_picture_new, gpu_engine_floods_free, gpu_engine_floods_new,
 };
 use crate::kernels::letters::abi::{
@@ -55,7 +55,6 @@ use crate::kernels::letters::abi::{
     gpu_engine_letters_new,
 };
 use crate::kernels::letters::glyphs_tests::file;
-use crate::kernels::mask::MaskBox;
 use crate::kernels::mask::abi::{
     gpu_engine_run_contours_free, gpu_engine_selection_masks_free, gpu_engine_selection_masks_new,
     gpu_engine_selection_runs_free,
@@ -257,9 +256,9 @@ fn frees() -> [(&'static str, fn(&'static str)); 41] {
                 gpu_engine_pool_free(pool);
             }
         }),
-        ("gpu_engine_flood_filled_free", |name| {
-            let filled = Filled::new(composited().out, MaskBox { width: 1, height: 1 });
-            gives_back(name, first_engine().hands(filled), gpu_engine_flood_filled_free)
+        ("gpu_engine_flood_read_free", |name| {
+            let read = FloodRead { covers: [0, 0, 1, 1], bytes: vec![255] };
+            gives_back(name, hands_bytes(read), gpu_engine_flood_read_free)
         }),
         ("gpu_engine_cel_pixels_free", |name| {
             // SAFETY: the engine is live.
@@ -296,7 +295,7 @@ fn frees() -> [(&'static str, fn(&'static str)); 41] {
         ("gpu_engine_word_free", |name| gives_back(name, gpu_engine_word_new(), gpu_engine_word_free)),
         ("gpu_engine_plugin_made_free", |name| {
             let rect = TileRect { x0: 0, y0: 0, columns: 1, rows: 1 };
-            let made = first_engine().hands(PluginMade { rect, tiles: composited().out });
+            let made = first_engine().hands(PluginMade { rect, tiles: composited().out, far: 0 });
             gives_back(name, made, gpu_engine_plugin_made_free)
         }),
         ("gpu_engine_plugin_free", |name| {

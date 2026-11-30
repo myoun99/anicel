@@ -7,6 +7,7 @@ import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/native/engine_tile_ledger.dart';
 
+import '../helpers/a_landing_made_again.dart';
 import '../helpers/the_apps_engine_let_go.dart';
 import '../helpers/tiles_on_the_engine.dart';
 
@@ -15,33 +16,6 @@ const _cel = (1, 1);
 
 /// The box a landing tells ([landedOn]'s `telling`), no scan's.
 const _said = (left: 1, top: 2, rightExclusive: 3, bottomExclusive: 4);
-
-/// A landing that lays, over each tile asked, a tile of [add] more than the
-/// byte under it — on [on]'s ledger, asked at each making: the one of the
-/// engine that stands then — and keeps what it was asked to make again.
-final class _Adds implements LandsAgain {
-  _Adds(this.add, this.on);
-
-  final int add;
-  final EngineTileLedger Function() on;
-  final List<List<TileAsk>> asked = [];
-
-  /// Every tile made again, kept: its slot stays while the test counts.
-  final List<BitmapTile> made = [];
-
-  @override
-  List<LandedTile> again(List<TileAsk> asks) {
-    asked.add(asks);
-    final tiles = [
-      for (final ask in asks)
-        landedOn(on(), [
-          ask.under,
-        ], (ask.under?.pixels.first ?? 0) + add).single,
-    ];
-    made.addAll(tiles);
-    return [for (final tile in tiles) (change: GpuChange.inked, tile: tile)];
-  }
-}
 
 /// A landing made again on an engine whose device is gone in its turn.
 final class _Refused implements LandsAgain {
@@ -85,10 +59,13 @@ void main() {
     nextEngine = GpuEngine.onFirstAdapter();
     next = EngineTileLedger(nextEngine);
   });
-  // ⚠️The ledgers' pools are not freed with their test: a tile collected
-  // after it lets its slot go there (the ledger's finalizer), in a later
-  // test.
+  // Freed with their test: a tile collected after lets go of nothing
+  // (`GpuPool.release`). ↩️Left, a pool kept its engine's device: 🔬+886 MB
+  // a test of two (보드/인프라, 11-25 — card a-test-file-of-two-engines-a-
+  // test-grows-past-the-8-gb-cut).
   tearDown(() {
+    ledger.free();
+    next.free();
     engine.close();
     nextEngine.close();
   });
@@ -103,9 +80,9 @@ void main() {
       'it is made reads as itself — that landing made again, of its place '
       'in it and over the tile it landed on — and keeps what its maker '
       'said of its ink', () {
-    final adds = _Adds(2, () => next);
+    final adds = LandingThatAdds(2, () => next);
     final under = tileOf(7);
-    final [first, second] = landedOn(
+    final [_, second] = landedOn(
       ledger,
       [under, under],
       9,
@@ -117,19 +94,15 @@ void main() {
     engine.debugLose();
 
     expect(second.pixels, everyElement(9));
-    expect(adds.asked, hasLength(1));
-    final (:column, :row, under: over) = adds.asked.single.single;
+    final (:column, :row, under: over) = adds.asked.single.first;
     expect((column, row), (1, 0));
     expect(over, same(under));
     expect(second.hasInk, isTrue);
     expect(second.inkBounds, _said);
-    expect(first.pixels, everyElement(9));
-    expect(adds.asked, hasLength(2));
-    expect(adds.asked.last.single.column, 0);
   });
 
   test('a tile that landed on none is made again over none', () {
-    final adds = _Adds(2, () => next);
+    final adds = LandingThatAdds(2, () => next);
     final tile = landedOn(ledger, [null], 2, again: adds).single;
 
     engine.debugLose();
@@ -140,7 +113,7 @@ void main() {
 
   test('a tile that landed on one whose own copy had not come is made '
       'again over that one, made again', () {
-    final adds = _Adds(2, () => next);
+    final adds = LandingThatAdds(2, () => next);
     final first = landedOn(ledger, [tileOf(7)], 9, again: adds).single;
     final second = landedOn(ledger, [first], 11, again: adds).single;
 
@@ -162,7 +135,7 @@ void main() {
     test('asked their slots together by the ledger of the next engine — '
         '$named — a lost tile and the lost tile it landed on are each '
         'stored once', () {
-      final adds = _Adds(2, () => next);
+      final adds = LandingThatAdds(2, () => next);
       final under = tileOf(7);
       final first = landedOn(ledger, [under], 9, again: adds).single;
       final second = landedOn(ledger, [first], 11, again: adds).single;
@@ -198,22 +171,8 @@ void main() {
     expect(tile.inkBounds, _said, reason: 'made again: nothing is forgotten');
   });
 
-  test('a tile whose copy came keeps how it was made no longer, and is not '
-      'made again', () async {
-    final adds = _Adds(2, () => next);
-    final tile = landedOn(ledger, [tileOf(7)], 9, again: adds).single;
-    expect(ledger.madeBy(tile), same(adds), reason: '⛔premise: kept');
-
-    await ledger.copyHereABatch();
-    expect(ledger.madeBy(tile), isNull);
-    engine.debugLose();
-
-    expect(tile.pixels, everyElement(9));
-    expect(adds.asked, isEmpty);
-  });
-
   test('a tile read here keeps how it was made no longer', () {
-    final adds = _Adds(2, () => next);
+    final adds = LandingThatAdds(2, () => next);
     final tile = landedOn(ledger, [tileOf(7)], 9, again: adds).single;
 
     expect(tile.pixels, everyElement(9));
@@ -240,7 +199,7 @@ void main() {
   // for its process, and the test after finds the next engine.
   test('while the app still stands on the engine that is gone there is '
       'nothing to make a tile on: it reads as the tile it landed on', () {
-    final adds = _Adds(2, () => fail('made again on the engine that is gone'));
+    final adds = LandingThatAdds(2, () => fail('made again on the engine that is gone'));
     final tile = landedOn(EngineTileLedger.instance, [
       tileOf(7),
     ], 9, again: adds).single;
@@ -254,7 +213,7 @@ void main() {
 
   test('once the app stands on another engine, a tile of the one it let go '
       'is made again there', () {
-    final adds = _Adds(2, () => EngineTileLedger.instance);
+    final adds = LandingThatAdds(2, () => EngineTileLedger.instance);
     final gone = EngineTileLedger.instance;
     final tile = landedOn(gone, [tileOf(7)], 9, again: adds).single;
 

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart';
 import 'package:anicel/src/models/project_background.dart';
+import 'package:anicel/src/native/engine_frame_tools.dart';
 import 'package:anicel/src/ui/playback/engine_frame_picture_store.dart';
 import 'package:anicel/src/ui/playback/stacked_frame_picture.dart';
 
@@ -39,7 +40,7 @@ void main() {
   test('🚨a lay whose device went as the GPU laid it is answered with why, '
       'and nothing is kept under its key', () async {
     final store = EngineFramePictureStore<String>(
-      tools: () async => (
+      tools: () async => EngineFrameTools(
         composite: engine.composite,
         letters: engine.letters,
       ),

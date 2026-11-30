@@ -20,7 +20,8 @@ use super::{Budget, Composite, Plan, Step, meets};
 /// The camera the screen is shown through: `inverse`, screen pixel to
 /// canvas pixel (pixel (x, y) spanning x..x+1) — `[a, b, c, d, e, f]`,
 /// canvas x = a·x + b·y + c, y = d·x + e·y + f — in `mode`, Nearest at
-/// 100% and over and Blend under it (④). Affine: a view pans, zooms, turns
+/// 100% and over, Bilinear under it down to over 50%, and Blend at 50% and
+/// under (④, the app's display law). Affine: a view pans, zooms, turns
 /// and flips, and leans no plane away, so no screen's size bounds its w
 /// (M11, 관제 11-08 16:27).
 ///

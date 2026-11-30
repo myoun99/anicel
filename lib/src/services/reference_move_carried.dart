@@ -28,8 +28,17 @@ typedef ReferenceUse = ({Cut cut, Layer layer});
 /// 유저 2026-10-17: 「①은 스위치를 켜고 키로, ②③만 굽는다」), asked of every
 /// one of [uses] together:
 ///
-/// * a use's move becomes its own transform
-///   ([transformCarryingReferenceMove]) — F-374-Q3's keys, its switch on;
+/// * a use's MOVING file becomes its own transform's
+///   ([transformCarryingReferenceMove]) — F-374-Q3's keys, its switch on,
+///   the picture one where the file was laid (🗣️H86-Q1, 유저 2026-11-26
+///   「권고대로」 — 「지금대로 — 움직임은 트랜스폼 키로」; ↩️a picture a
+///   moving frame, as a movie's are, was the other way asked);
+/// * a use whose file stands STILL away from where it was laid takes the
+///   picture where it stands, at the size it shows — no key
+///   ([standsStillAway]; 🗣️H86, 유저 2026-11-26: 「참조fx로 위치옮기고
+///   래스터라이즈하면 변형fx로 키 만들어서 이전위치에 두는데 그게아니라
+///   그림자체를 그곳에 두개하면 … 키 없이 되잖아」). ↩️Its one pose was
+///   carried as keys too, from F-374-Q3 · Q7 ① (2026-10-17) until H86;
 /// * where a transform cannot carry it, the cels take the picture where
 ///   the use shows it ([ReferenceUseLetGo]'s `asShown`) — a still's fx
 ///   that MOVES it a picture a position, as a movie's frames are taken
@@ -69,24 +78,31 @@ ReferenceMoveCarried referenceLetGo({
         nameIsFree: (_, _) => true,
       ),
   ];
-  final turnsOn = [
-    for (final (use, carry) in carries.indexed)
-      carry is ReferenceCarried &&
-          carry.enabled &&
-          !uses[use].layer.transformEnabled,
-  ];
-  final uncarried = carries.any((carry) => carry is ReferenceUncarried);
-  final movie = uses.any((use) => isMovieReference(use.layer));
-  final showsOthers = othersKeepKeys && turnsOn.contains(true);
-  final keyed = [
-    for (final carry in carries)
-      !showsOthers && carry is ReferenceCarried && (movie || !uncarried),
-  ];
   // How each use shows its file: a row wearing another's fx wears none of
   // its own reference fx's move ([rowAsItWearsItsFile]).
   final shown = [
     for (final use in uses)
       (cut: use.cut, layer: rowAsItWearsItsFile(use.cut, use.layer)),
+  ];
+  // The uses whose cels take the picture where they show it: a move no
+  // transform carries, and a file standing still away from where it was
+  // laid (H86).
+  final bakes = [
+    for (final (use, carry) in carries.indexed)
+      carry is ReferenceUncarried || standsStillAway(shown[use].layer),
+  ];
+  final turnsOn = [
+    for (final (use, carry) in carries.indexed)
+      !bakes[use] &&
+          carry is ReferenceCarried &&
+          carry.enabled &&
+          !uses[use].layer.transformEnabled,
+  ];
+  final movie = uses.any((use) => isMovieReference(use.layer));
+  final showsOthers = othersKeepKeys && turnsOn.contains(true);
+  final keyed = [
+    for (final bake in bakes)
+      !showsOthers && !bake && (movie || !bakes.contains(true)),
   ];
   final on = [
     for (final (use, key) in keyed.indexed) key && turnsOn[use],
@@ -167,6 +183,17 @@ bool _usesApart(List<ReferenceUse> uses) {
   return false;
 }
 
+/// Whether [layer]'s file stands still away from where it was laid — its
+/// reference fx stands it at ONE pose ([referenceMoves] says it does not
+/// move) other than the lay: what RASTERIZE takes as a picture where it
+/// stands, no key (🗣️H86, 유저 2026-11-26 「그림자체를 그곳에 … 키 없이」).
+bool standsStillAway(Layer layer) {
+  final reference = layer.mediaReference;
+  return reference != null &&
+      !referenceMoves(layer) &&
+      reference.poseAt(0) != reference.laid;
+}
+
 /// Whether [layer]'s reference fx moves its picture from frame to frame:
 /// a lane of it keyed more than once.
 bool referenceMoves(Layer layer) =>
@@ -234,7 +261,11 @@ final class ReferenceUncarried extends ReferenceCarry {
 ///
 /// 🗣️F-374-Q3 (유저 2026-10-17, 「움직임을 그 행의 트랜스폼 키로 옮긴다
 /// (추천)」): the pictures stay as the cels hold them — laid where the file
-/// was laid, 1:1 since Q1 — and the fx's keys become the row's. The row
+/// was laid, 1:1 since Q1 — and the fx's keys become the row's.
+/// 🔄RASTERIZE takes this only of a file that MOVES since H86 (유저
+/// 2026-11-26 「그림자체를 그곳에 두개하면 … 키 없이 되잖아」): one standing
+/// still away from its lay takes the picture where it stands
+/// ([standsStillAway], [referenceLetGo]). The row
 /// turns and scales them about where the file was laid, the picture's own
 /// centre on its cels, as the fx turned the picture about its centre: that
 /// place is the row's Anchor Point (none while it is the canvas's centre,

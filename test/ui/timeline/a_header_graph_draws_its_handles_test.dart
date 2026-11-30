@@ -26,8 +26,9 @@ import 'package:anicel/src/ui/timeline/transform_lane_policy.dart'
 ///
 /// A value graph puts a handle on each side of a key that eases toward the
 /// key beside it, on a line of one number (I-89-Q-a), where that side bends
-/// their segment; a press takes one on what is drawn of it (F-262); and a
-/// handle pulled reads its side back off the point the picture draws.
+/// their segment; a press takes one in the 16px disc it is drawn as big as
+/// under the hand (H79, after F-262); and a handle pulled reads its side
+/// back off the point the picture draws.
 void main() {
   /// Rotation: 0 leaves at Easy Ease (and arrives at one from nowhere), 6
   /// arrives at a half-way ease and leaves straight, 12 arrives smooth and
@@ -275,7 +276,7 @@ void main() {
     );
   });
 
-  test('a press takes a handle on what is drawn of it and nowhere round it — '
+  test('a press takes a handle in its 16px disc and nowhere round it — '
       'and where two stand as one, the one drawn last', () {
     final size = sizeFor(Axis.horizontal);
     final own = lineOf('rotation');
@@ -285,8 +286,9 @@ void main() {
     );
     final painter = painterOf([own], guests: [guest]);
     final handle = painter.handlesIn(size).first;
-    // The mock's circle, 4.5 round, and half its 1.6 ink outside it.
-    const reach = 4.5 + 0.8;
+    // 🗣️H79-Q2 「16px」. ↩️The mock's circle, 4.5 round, and half its 1.6
+    // ink outside it (F-262).
+    const reach = 8.0;
 
     expect(painter.handleAt(handle.at, size)?.line, guest);
     expect(
@@ -296,7 +298,7 @@ void main() {
     expect(
       painter.handleAt(handle.at + const Offset(0, reach + 0.05), size),
       isNull,
-      reason: 'F-262: 「보이는 만큼 존재하도록」',
+      reason: 'H79: the disc it is drawn as big as under the hand',
     );
     expect(
       painterOf([own]).handleAt(handle.at, size)?.line,
@@ -339,6 +341,91 @@ void main() {
         ),
     );
   });
+
+  // 🗣️유저 2026-11-24 (H79): 「평소엔 작다가(인식박스크기는 동일)
+  // 호버되있거나 조작중에 인식박스크기만큼 커지도록」 · H79-Q1 「동그란 점도
+  // 같이」.
+  test('🎯the handle the hand is on is drawn as big as it is taken — the '
+      'others at rest', () {
+    final size = sizeFor(Axis.horizontal);
+    final handles = painterOf([lineOf('rotation')]).handlesIn(size);
+    final hand = ValueNotifier<Object?>(laneGraphHandleName(handles.first));
+    addTearDown(hand.dispose);
+    final painter = TimelineLaneGraphPainter(
+      own: [lineOf('rotation')],
+      guests: const [],
+      underHand: hand,
+      frameAxis: (
+        geometry: geometry,
+        windowBucket: bucket,
+        axis: Axis.horizontal,
+        laneExtent: timelineLayerRowHeight,
+        playhead: null,
+        frameCount: 0,
+      ),
+    );
+    // Its disc across 16, its 1.6 ink inside.
+    const grown = (16 - 1.6) / 2;
+    expect(
+      (Canvas canvas) => painter.paint(canvas, size),
+      _drawsCircle(handles.first.at, grown),
+    );
+    expect(
+      (Canvas canvas) => painter.paint(canvas, size),
+      isNot(_drawsCircle(handles.last.at, grown)),
+    );
+  });
+
+  // 🗣️H79 「조작중에 인식박스크기만큼」 — 검증 2026-11-26: the speed graph's
+  // key knob was 16px pressed and 10px once the drag moved it.
+  for (final mode in LaneGraphMode.values) {
+    test('🎯the handle in hand is still the one drawn big once its pull has '
+        'written its side — on the ${mode.name} graph', () {
+      final size = sizeFor(Axis.horizontal);
+      final before = painterOf([
+        lineOf('rotation'),
+      ], mode: mode).handlesIn(size).first;
+      final pulled = Layer(
+        id: layer.id,
+        name: layer.name,
+        frames: const [],
+        transformTrack: track.copyWith(
+          rotation: track.rotation.withKey(
+            before.frame,
+            0,
+            incoming: const EaseSide(),
+            outgoing: const EaseSide(influence: 0.6, speed: 0.5),
+          ),
+        ),
+      );
+      final hand = ValueNotifier<Object?>(laneGraphHandleName(before));
+      addTearDown(hand.dispose);
+      final painter = TimelineLaneGraphPainter(
+        own: [lineOf('rotation', on: pulled)],
+        guests: const [],
+        mode: mode,
+        underHand: hand,
+        frameAxis: (
+          geometry: geometry,
+          windowBucket: bucket,
+          axis: Axis.horizontal,
+          laneExtent: timelineLayerRowHeight,
+          playhead: null,
+          frameCount: 0,
+        ),
+      );
+      final after = painter.handlesIn(size).first;
+      expect(
+        (after.frame, after.leaving, after.at == before.at),
+        (before.frame, before.leaving, false),
+        reason: '⛔전제: the pull moved the very handle',
+      );
+      expect(
+        (Canvas canvas) => painter.paint(canvas, size),
+        _drawsCircle(after.at, (16 - 1.6) / 2),
+      );
+    });
+  }
 
   for (final axis in Axis.values) {
     test('pulled to where it stands, a handle writes what it is — on the '
@@ -787,3 +874,14 @@ void main() {
     });
   });
 }
+
+/// What paints a circle of [radius] at [at] among the rest —
+/// `paints..circle` reads only the next circle drawn, and the mark the hand
+/// is on is not the first.
+PaintPattern _drawsCircle(Offset at, double radius) => paints
+  ..something(
+    (method, arguments) =>
+        method == #drawCircle &&
+        ((arguments[0] as Offset) - at).distance < 0.01 &&
+        ((arguments[1] as double) - radius).abs() < 1e-6,
+  );

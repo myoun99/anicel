@@ -135,8 +135,10 @@ class InstalledFxPlugins extends ChangeNotifier {
   /// it changed.
   ///
   /// What a build made is not let go here: a step kept past its recording
-  /// is bytes of this process (`FxPluginStages`), under a sample that names
-  /// its build — asked for by none once the build is another.
+  /// is tiles of the engine it ran on (`FxPluginStages`), under a sample
+  /// that names its build — asked for by none once the build is another,
+  /// and so copied nowhere (`EngineTileLedger.landWhole`). ↩️Bytes of this
+  /// process till 2026-11-15.
   late final StandsOnTheAppsEngine _onTheAppsEngine = StandsOnTheAppsEngine(
     letGo: _openEachAgain,
   );
@@ -264,9 +266,13 @@ class InstalledFxPlugins extends ChangeNotifier {
       return const FxPluginDeclined();
     }
     final kept = await _service.keep(bundle);
+    // 🚨BY ITS ID, NOT BY IDENTITY: an [InstalledFxPlugin] is a record, and a
+    // record has no identity to ask — compiled ahead of time, `identical`
+    // said no to the very one, so the old plugin stayed listed with its
+    // files gone (H108's measure found the shape, 2026-11-30).
     _plugins = List.unmodifiable([
       for (final plugin in _plugins)
-        if (identical(plugin, previous)) kept else plugin,
+        if (plugin.description.id == description.id) kept else plugin,
       if (previous == null) kept,
     ]);
     if (previous != null) {
@@ -309,7 +315,8 @@ class InstalledFxPlugins extends ChangeNotifier {
     }
     _plugins = List.unmodifiable([
       for (final plugin in _plugins)
-        if (!identical(plugin, gone)) plugin,
+        // By its id, as [install] replaces one.
+        if (plugin.description.id != id) plugin,
     ]);
     _letGo(id);
     notifyListeners();
@@ -344,10 +351,11 @@ final class _Unopened implements FxPluginRunner {
   int? reach(Float64List values, FxPluginMoment moment) => null;
 
   @override
-  Future<FxPluginTiles?> render({
+  Future<FxPluginMade?> render({
     required FxPluginInput input,
     required Float64List values,
     required FxPluginMoment moment,
+    FxPluginSince? since,
   }) async => null;
 
   @override
@@ -407,11 +415,17 @@ final class _Opening implements FxPluginRunner {
       _build.reach(values, moment);
 
   @override
-  Future<FxPluginTiles?> render({
+  Future<FxPluginMade?> render({
     required FxPluginInput input,
     required Float64List values,
     required FxPluginMoment moment,
-  }) => _build.render(input: input, values: values, moment: moment);
+    FxPluginSince? since,
+  }) => _build.render(
+    input: input,
+    values: values,
+    moment: moment,
+    since: since,
+  );
 
   /// Lets its build go — one still to come as it comes.
   @override

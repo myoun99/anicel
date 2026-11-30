@@ -128,6 +128,17 @@ pub(crate) fn a_device_of_its_own() -> DeviceTurn {
     turn
 }
 
+/// Whether the engine whose submits go by `by` is [`first_engine`]'s and a
+/// test has a device of its own up ([`THE_GPU`] held): that engine's
+/// submits wait for the test ([`submitting`]), not for the GPU
+/// (`EngineThread::run_lent_within`). Never for a device of a test's own.
+pub(crate) fn held_for_its_own_device(by: u64) -> bool {
+    let shared = SHARED_SUBMITS.load(Ordering::Acquire);
+    shared != 0
+        && shared == by
+        && matches!(THE_GPU.try_read(), Err(std::sync::TryLockError::WouldBlock))
+}
+
 /// A hold on `turn` — the tests' ([`a_device_of_its_own`]), or one a
 /// test of the turn keeps for itself, where no other test waits.
 pub(crate) fn turn_of(turn: &'static RwLock<()>) -> DeviceTurn {

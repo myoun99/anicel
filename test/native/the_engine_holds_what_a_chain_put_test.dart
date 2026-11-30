@@ -23,6 +23,7 @@ import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/native/engine_chain_holds.dart';
+import 'package:anicel/src/native/engine_frame_tools.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/guide_geometry.dart';
 import 'package:anicel/src/ui/canvas/bitmap_surface_painter.dart';
@@ -214,7 +215,7 @@ void main() {
   /// A store of pictures laid on the engine, let go of at the test's end.
   EngineFramePictureStore<String> aStore() {
     final store = EngineFramePictureStore<String>(
-      tools: () async => (
+      tools: () async => EngineFrameTools(
         composite: engine.composite,
         letters: engine.letters,
       ),

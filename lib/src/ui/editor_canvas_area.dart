@@ -130,6 +130,7 @@ import '../models/transition_geometry.dart' show TransitionVeil;
 import '../models/timeline_row_address.dart'
     show LaneRowAddress, TimelineRowAddress;
 import 'widgets/cursor_notice.dart';
+import 'widgets/handle_mark.dart';
 import 'widgets/tick_layer.dart';
 import 'timeline/transform_lane_editing.dart';
 import 'effective_device_pixel_ratio.dart';
@@ -2134,6 +2135,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
     CanvasSize canvasSize,
     CanvasTool tool,
     BuildContext context,
+    ValueListenable<Object?> handleUnderHand,
   ) {
     final verbs = session.cutVerbs;
     return Positioned.fill(
@@ -2159,6 +2161,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
               color: guideColorOf(context),
               face: appFaceOf(DefaultTextStyle.of(context).style),
               selectedGuideId: shown.picked,
+              handleUnderHand: handleUnderHand,
             ),
           ),
         ),

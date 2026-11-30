@@ -226,7 +226,7 @@ class _CanvasPanelLine {
             painter: SelectionAntsPainter(
               repaint: _state._idleAnts,
               viewport: shown,
-              committedRegion: null,
+              committed: null,
               screenOffset: Offset.zero,
               marqueeShapes: const [],
               openTrails: _endsOnTheirClocks(trails.value, shown),

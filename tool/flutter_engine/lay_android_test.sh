@@ -107,4 +107,47 @@ bash "$lay" "$x64" "$sdk" "$root" > /dev/null || fail "an x86_64 bake was refuse
   fail "no x86_64 library under $want"
 passed=$((passed + 1))
 
+# A mv that refuses the rename its first $refusals times, as the Dropbox
+# folder did on the 0008 bake (2026-11-24).
+shim="$scratch/shim"
+mkdir -p "$shim"
+cat > "$shim/mv" <<'EOF'
+#!/usr/bin/env bash
+count="$SHIM_COUNT"
+n=$(( $(cat "$count" 2> /dev/null || echo 0) + 1 ))
+echo "$n" > "$count"
+if [ "$n" -le "$SHIM_REFUSALS" ]; then
+  echo "mv: cannot move '$1' to '$2': Permission denied" >&2
+  exit 1
+fi
+exec /bin/mv "$@"
+EOF
+chmod +x "$shim/mv"
+
+# 6 — a rename refused a few times is tried again, and lays the mode.
+refused="$scratch/maven_refused"
+PATH="$shim:$PATH" SHIM_COUNT="$scratch/count6" SHIM_REFUSALS=3 \
+  LAY_TRIES=5 LAY_PAUSE=0 bash "$lay" "$out" "$sdk" "$refused" \
+  > /dev/null 2>&1 || fail "a rename refused three times was not tried again"
+[ -f "$refused/io/flutter/flutter_embedding_release/$want/flutter_embedding_release-$want.jar" ] ||
+  fail "the module whose rename was refused was not laid"
+[ -f "$refused/io/flutter/arm64_v8a_release/$want/arm64_v8a_release-$want.jar" ] ||
+  fail "the module after the refused one was not laid"
+passed=$((passed + 1))
+
+# 7 — a rename refused every time dies naming the folder and the refusal,
+# and leaves what it wrote beside its place.
+stuck="$scratch/maven_stuck"
+said=$(PATH="$shim:$PATH" SHIM_COUNT="$scratch/count7" SHIM_REFUSALS=99 \
+  LAY_TRIES=3 LAY_PAUSE=0 bash "$lay" "$out" "$sdk" "$stuck" 2>&1) &&
+  fail "a rename refused every time was laid without a word"
+echo "$said" | grep -q "could not be renamed to .* in 3 tries: mv: cannot move .*Permission denied" ||
+  fail "the death did not say what was refused: $said"
+echo "$said" | grep -q "holds it\|held by" ||
+  fail "the death did not say who holds it: $said"
+[ "$(cat "$scratch/count7")" -eq 3 ] || fail "not tried the three times asked"
+[ -f "$stuck/io/flutter/flutter_embedding_release/$want.laying/flutter_embedding_release-$want.jar" ] ||
+  fail "the folder whose rename was refused was not left as it is"
+passed=$((passed + 1))
+
 echo "lay_android_test: $passed passed"

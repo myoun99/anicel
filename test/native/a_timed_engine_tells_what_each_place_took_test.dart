@@ -34,10 +34,22 @@ void main() {
   /// Work of the engine's: a body on its thread that submits.
   void stores() => pool.store(pool.cel(), [tile], (tile) => tile);
 
+  /// What a timed engine tells of the GPU's own time: something where its
+  /// device has a clock, and nothing at all where it has none
+  /// ([GpuEngine.clocked] — rust/src/took.rs pins the same, `by_the_clock`).
+  /// ↩️Looked for on every device till a Mac's build ran this file first
+  /// (1104, 2026-11-30, card mac-build-1104-the-timed-engine-test-asks-a-
+  /// screen-a-mac-does-not-show): its device stamps nothing between a
+  /// submit's commands, the engine told no GPU time as it says it does,
+  /// and the test was red for it.
+  Matcher theGpusShare() => engine.clocked ? isNotEmpty : isEmpty;
+
   test('what the engine tells is read a line a place, whose time it is '
       'and each figure in its place — and a line cut short is none', () {
     final took = GpuEngine.placesTook(
       'cpu src\\platform\\android.rs:334 times=3 micros=4100 longest=2500 '
+      'groups=0\n'
+      'ask src/kernels/flood/abi.rs:92 times=4 micros=9000 longest=6000 '
       'groups=0\n'
       'gpu src/kernels/composite/screen.rs:412 times=2 micros=28000 '
       'longest=16000 groups=18000\n'
@@ -46,7 +58,7 @@ void main() {
 
     expect(took, [
       (
-        gpu: false,
+        whose: GpuPlaceWhose.cpu,
         place: r'src\platform\android.rs:334',
         times: 3,
         micros: 4100,
@@ -54,7 +66,15 @@ void main() {
         groups: 0,
       ),
       (
-        gpu: true,
+        whose: GpuPlaceWhose.ask,
+        place: 'src/kernels/flood/abi.rs:92',
+        times: 4,
+        micros: 9000,
+        longest: 6000,
+        groups: 0,
+      ),
+      (
+        whose: GpuPlaceWhose.gpu,
         place: 'src/kernels/composite/screen.rs:412',
         times: 2,
         micros: 28000,
@@ -73,11 +93,20 @@ void main() {
 
     engine.timesItsPlaces(true);
     stores();
+    // A call its caller waits for the answer of: an ask — for a screen in
+    // the format this platform's Flutter shows ([ScreenTexture.surfaceOf]:
+    // a Mac's shows no Rgba8Unorm, and the engine refuses one there).
+    ScreenTexture.surfaceOf(engine, 8, 8).free();
     await engine.done();
     final took = engine.took();
 
-    expect(took.where((place) => place.gpu), isNotEmpty, reason: '$took');
-    expect(took.where((place) => !place.gpu), isNotEmpty, reason: '$took');
+    for (final whose in GpuPlaceWhose.values) {
+      expect(
+        took.where((place) => place.whose == whose),
+        whose == GpuPlaceWhose.gpu ? theGpusShare() : isNotEmpty,
+        reason: '$whose: $took',
+      );
+    }
     for (final place in took) {
       expect(place.place, matches(RegExp(r'\.rs:\d+$')));
       expect(place.times, greaterThan(0), reason: '$place');
@@ -120,8 +149,13 @@ void main() {
     expect(told, hasLength(1));
     final (up, took) = told.single;
     expect(up, ScreenTexture.upMicros.last, reason: 'the frame that went up');
-    expect(took.where((place) => place.gpu), isNotEmpty, reason: '$took');
-    expect(took.where((place) => !place.gpu), isNotEmpty, reason: '$took');
+    for (final whose in [GpuPlaceWhose.gpu, GpuPlaceWhose.cpu]) {
+      expect(
+        took.where((place) => place.whose == whose),
+        whose == GpuPlaceWhose.gpu ? theGpusShare() : isNotEmpty,
+        reason: '$whose: $took',
+      );
+    }
 
     ScreenTexture.tookAsItWentUp = null;
     await aFrame();

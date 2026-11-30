@@ -77,20 +77,8 @@ void main() {
     expect(eyesOf(s), {...before, added: true});
   });
 
-  test('⛔an eye clicked by hand while you stand still is not fought: the '
-      'solo follows the layer when it MOVES, not every announcement', () {
-    final s = session();
-    final other = s.layers
-        .firstWhere(
-          (layer) =>
-              layer.id != s.activeLayerId && layer.kind != LayerKind.camera,
-        )
-        .id;
-    soloOf(s).toggleLayerVisibilitySolo();
-    expect(shownIn(s), isNot(contains(other)), reason: 'the premise');
-
-    s.layerSwitches.toggleLayerVisibility(other);
-
-    expect(shownIn(s), contains(other));
-  });
+  // ↩️「An eye clicked by hand while you stand still is not fought」 stood
+  // here (F-327, 2026-10-10). H114 (유저 2026-11-30) took that eye away
+  // from the solo: it ends it, the eyes it shows kept —
+  // `an_eye_set_by_hand_ends_the_solo_test.dart`.
 }

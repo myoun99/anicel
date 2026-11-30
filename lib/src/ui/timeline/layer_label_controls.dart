@@ -1339,11 +1339,13 @@ List<PanelFlyoutEntry> layerMarkFlyoutEntries({
       // 소재(上がり) first — 그 공정의 작업본이다. 이것이 「수정 없음」 자리를
       // 대신한다. 용지는 소재 대신 용지-LO 가 그 자리에 선다([labelsOf]).
       // ↩️용지는 하위 없이 고르는 항목 하나였다(F-578 까지).
+      // 미술의 소재는 「소재」가 아니라 LO 로 적힌다([LayerMark.shownStep] —
+      // H103, 유저 2026-11-30: 「실제 보이는 글자도 미술LO라고 써지도록」).
       submenuBuilder: () => [
         for (final option in labelsOf(process))
           PanelFlyoutItem(
             keyValue: 'layer-mark-option-${option.keySlug}',
-            label: switch (option.step) {
+            label: switch (option.shownStep) {
               null => AppText.strings.tlLayerMarkSource,
               final step => layerStepLabel(step),
             },
@@ -1688,8 +1690,12 @@ class RailSwipeColumnPointer extends DragVerbClaim {
     required super.child,
   });
 
-  /// The column this button stands in — the one a drag from it sweeps.
-  final RailSwipeColumn column;
+  /// The column this button stands in — the one a drag from it sweeps: a
+  /// rail's [RailSwipeColumn], or a list's own name for a column of its own.
+  /// 🗣️H91 (유저 2026-11-26: 「불리언 칸은 레이어 비지블처럼 끌어서 일괄로」):
+  /// the import window's switch and bake cells are swept by this one swipe,
+  /// and its columns are the questions it asks, not a rail's.
+  final Object column;
 
   @override
   RenderRailSwipeColumnPointer createRenderObject(BuildContext context) =>
@@ -1751,7 +1757,7 @@ class RenderRailSwipeColumnPointer extends RenderDragVerbClaim
   RenderRailSwipeColumnPointer(this.column, {required super.behavior});
 
   @override
-  RailSwipeColumn column;
+  Object column;
 }
 
 /// A swipe column standing in its rail slot ([layerRailSlot]): the slot
@@ -1772,7 +1778,7 @@ class RailSwipeColumnSlot extends RowControlSurface {
   }) : column = column.column,
        super(child: column.child!);
 
-  final RailSwipeColumn column;
+  final Object column;
 
   @override
   RenderRailSwipeColumnSlot createRenderObject(BuildContext context) =>
@@ -1795,12 +1801,12 @@ class RenderRailSwipeColumnSlot extends RenderRowControlSurface
   RenderRailSwipeColumnSlot(super.along, this.column);
 
   @override
-  RailSwipeColumn column;
+  Object column;
 }
 
 /// The column a box says a press is in, after its claim has spoken.
 mixin _SaysItsColumn on HoldsDragVerb {
-  RailSwipeColumn get column;
+  Object get column;
 
   @override
   void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
@@ -1813,7 +1819,7 @@ mixin _SaysItsColumn on HoldsDragVerb {
 
 /// The last press a column's button took, as the press itself: the event
 /// before any box's transform, which every box it is handed to shares.
-({PointerEvent down, RailSwipeColumn column})? _columnPressed;
+({PointerEvent down, Object column})? _columnPressed;
 
 /// The column whose button took [down], or null when none did.
 ///
@@ -1823,7 +1829,7 @@ mixin _SaysItsColumn on HoldsDragVerb {
 /// only as unique as whoever numbered the events — a test's come round
 /// again — so a column read off an earlier press would sweep from a button
 /// this press never touched.
-RailSwipeColumn? railSwipeColumnPressedBy(PointerDownEvent down) =>
+Object? railSwipeColumnPressedBy(PointerDownEvent down) =>
     switch (_columnPressed) {
       (down: final pressed, :final column)
           when identical(pressed, down.original ?? down) =>
@@ -1905,9 +1911,15 @@ String layerStepAbbrev(LabelStep step) =>
 ///
 /// ⚠️It lives beside the accessors rather than on [LayerMark] for the same
 /// reason they do: the model cannot see the string tables.
+///
+/// The second word is the step as it is WRITTEN ([LayerMark.shownStep]):
+/// 미술's 소재 reads 「미술 · LO」.
 ({String process, String step}) layerMarkChipText(LayerMark mark) => (
   process: mark.process == null ? '' : layerStepAbbrev(mark.process!),
-  step: mark.step == null ? '' : layerStepAbbrev(mark.step!),
+  step: switch (mark.shownStep) {
+    null => '',
+    final step => layerStepAbbrev(step),
+  },
 );
 
 /// The unabbreviated reading — tooltips and the flyout.

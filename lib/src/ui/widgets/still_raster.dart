@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import '../debug/measurement_mode.dart';
 import '../effective_device_pixel_ratio.dart';
 import '../look_only_frames.dart' show aClockLooksInThisFrame;
+import 'drawn_again_when_the_screen_stands.dart';
 import 'raster_grid_fit.dart';
 import 'static_raster.dart';
 
@@ -212,7 +213,8 @@ enum StillStandDown {
   captureFailed,
 }
 
-class RenderStillRaster extends RenderProxyBox {
+class RenderStillRaster extends RenderProxyBox
+    with DrawnAgainWhenTheScreenStands {
   RenderStillRaster({
     required this.debugLabel,
     required bool enabled,
@@ -349,6 +351,9 @@ class RenderStillRaster extends RenderProxyBox {
     super.dispose();
   }
 
+  @override
+  void drawAgainOnTheNewScreen() => _restart();
+
   void _restart() {
     _layer?._drop();
     markNeedsPaint();
@@ -413,11 +418,13 @@ class RenderStillRaster extends RenderProxyBox {
 typedef _Tick = ({TickSceneLayer tick, List<ContainerLayer> path, Rect reach});
 
 /// A picture of the region's, with the layers between the region and it,
-/// and what of the region it can reach ([_Strata._reach]).
+/// and what of the region it can reach ([_Strata._reach]) — or a piece of
+/// one, drawn only [within] that box of the region ([_Strata._lay]).
 typedef _Leaf = ({
   PictureLayer picture,
   List<ContainerLayer> path,
   Rect reach,
+  Rect? within,
 });
 
 /// The region's layer: it hands the scene either its children or, while
@@ -888,7 +895,7 @@ class _StillLayer extends OffsetLayer {
       _owner._standDown = StillStandDown.unlocatable;
       return false;
     }
-    final layout = _Strata.layoutOf(this, _moving);
+    final layout = _Strata.layoutOf(this, _moving, fit);
     _owner._tickRefusals = layout.refusals;
     final signature = layout.refusals.isEmpty
         ? _signatureOf(layout.live.contains)
@@ -1207,10 +1214,13 @@ abstract final class _StrataPacking {
       );
     }
     final widest = whole.reduce((a, b) => b.from.width > a.from.width ? b : a);
+    // 🚨BY ITS STRATUM, ONE A PART: a part is a record, and a record has no
+    // identity to ask — compiled ahead of time `identical` told the widest
+    // apart from itself (H108's measure found the shape, 2026-11-30).
     final widths = <double>{widest.from.width};
     var beside = widest.from.width;
     for (final part in whole) {
-      if (!identical(part, widest)) {
+      if (part.stratum != widest.stratum) {
         beside += part.from.width;
         widths.add(beside);
       }
@@ -1238,7 +1248,7 @@ abstract final class _StrataPacking {
     double room,
   ) => [
     for (final part in parts)
-      if (identical(part, widest) ||
+      if (part.stratum == widest.stratum ||
           part.from.width <= room ||
           (part.from.width / 2).ceilToDouble() > room)
         part
@@ -1384,12 +1394,14 @@ class _Strata {
 
   /// The pictures [region] paints in the order it paints them, cut into
   /// strata at every tick [live] says is drawn live, each picture in the
-  /// lowest stratum it can be drawn in ([_lowest]) — with a refusal where a
+  /// lowest stratum it can be drawn in ([_lay]) — with a refusal where a
   /// live tick stands under a layer whose effect is the GROUP's (a fade, a
-  /// filter, a mask): cut there, the group would be drawn as parts.
+  /// filter, a mask): cut there, the group would be drawn as parts. What
+  /// each reaches is told on the device pixels of [fit] ([_reach]).
   static _Layout layoutOf(
     ContainerLayer region,
     bool Function(TickSceneLayer tick) live,
+    RasterGridFit fit,
   ) {
     final strata = <List<_Leaf>>[[]];
     final ticks = <_Tick>[];
@@ -1420,7 +1432,7 @@ class _Strata {
           ticks.add((
             tick: layer,
             path: List.of(path),
-            reach: _reach(toRegion, layer.offset & layer.size, clip),
+            reach: _reach(toRegion, layer.offset & layer.size, clip, fit),
           ));
           drawnLive.add(layer);
           strata.add([]);
@@ -1428,9 +1440,10 @@ class _Strata {
           final leaf = (
             picture: layer,
             path: List.of(path),
-            reach: _reach(toRegion, layer.canvasBounds, clip),
+            reach: _reach(toRegion, layer.canvasBounds, clip, fit),
+            within: null,
           );
-          strata[_lowest(leaf, strata, ticks)].add(leaf);
+          _lay(leaf, strata, ticks, strata.length - 1);
         case ContainerLayer():
           final inner = _inside(layer, toRegion);
           final within = _clipped(layer, toRegion, clip);
@@ -1508,28 +1521,113 @@ class _Strata {
   /// Such a mark gets a layer of its own size — the timeline's frame area
   /// edge, cut-end line and out-of-cut wash, and the dock's tab strip
   /// (10-27).
-  static int _lowest(
+  ///
+  /// 🚨WHERE IT TOUCHES A LIVE TICK, IT IS CUT AT THE TICK'S BOX (11-25,
+  /// card a-hover-in-a-capsule-or-a-dock-takes-the-regions-image-again):
+  /// by the same law, the piece of [leaf] inside the box stays over the
+  /// tick, and the pieces around it go on down ([_around]) — each the
+  /// picture drawn within its own box ([_Leaf.within]). ↩️A picture that
+  /// touched a tick anywhere stayed over it whole: the few ops a large
+  /// boundary paints after a scrollbar's sheet made a part of the region's
+  /// whole size for every bar, and with the canvas's two panbars the
+  /// timesheet's image was 3600×18984 — which the engine would not take.
+  /// ⚠️The price is a picture drawn once more for each piece, in the image
+  /// only.
+  ///
+  /// 🚨AND WHERE IT TOUCHES A PICTURE OVER THAT TICK, AT THAT PICTURE'S BOX
+  /// (11-30, card dock-pixels-differ-between-runs-at-one-scroll-position-
+  /// on-the-surface): the law once more — the piece inside the box stays
+  /// over that picture, in its stratum, and the pieces around it go on
+  /// down from there. ↩️A picture that touched one stayed with it whole.
+  /// Told on whole device pixels ([_reach]), what stands edge to edge
+  /// inside a pixel touches, and whole, the timeline dock's image grew
+  /// from 1.64 to 2.51 times its region at a ratio of 0.9, 1.1 or 1.35;
+  /// cut, it is 1.69 there, and the images of the whole workspace are 3–4%
+  /// smaller at every ratio than they were told by the boxes and kept
+  /// whole. ⚠️In more pieces: 124 pictures over 23 images became 176 at a
+  /// ratio the boxes land on whole pixels at, 197 where they do not
+  /// (🔬the workspace in a test, 1600×900, at 0.9 · 1 · 1.1 · 1.25 · 1.35 ·
+  /// 1.5).
+  static void _lay(
     _Leaf leaf,
     List<List<_Leaf>> strata,
     List<_Tick> ticks,
+    int from,
   ) {
-    var at = strata.length - 1;
-    if (!leaf.path.every(_splits)) {
-      return at;
+    var at = from;
+    if (leaf.path.every(_splits)) {
+      while (at > 0) {
+        // What it is drawn after here and shares a pixel with: a picture
+        // already in this stratum, or else the tick under it.
+        final above = strata[at]
+            .where((above) => _touch(leaf.reach, above.reach))
+            .firstOrNull
+            ?.reach;
+        final tick = ticks[at - 1].reach;
+        final over = above ?? (_touch(leaf.reach, tick) ? tick : null);
+        if (over != null) {
+          final inside = leaf.reach.intersect(over);
+          if (inside == leaf.reach) {
+            break;
+          }
+          strata[at].add(_cut(leaf, inside));
+          for (final rest in _around(leaf.reach, inside)) {
+            _lay(_cut(leaf, rest), strata, ticks, above == null ? at - 1 : at);
+          }
+          return;
+        }
+        at -= 1;
+      }
     }
-    while (at > 0 &&
-        !_touch(leaf.reach, ticks[at - 1].reach) &&
-        !strata[at].any((above) => _touch(leaf.reach, above.reach))) {
-      at -= 1;
-    }
-    return at;
+    strata[at].add(leaf);
   }
 
-  /// What [bounds], put in the region by [toRegion], can show of it: where
-  /// they land, cut to [clip] — empty where nothing of them shows.
-  static Rect _reach(Matrix4 toRegion, Rect bounds, Rect clip) {
+  /// The piece of [leaf] drawn within [box].
+  static _Leaf _cut(_Leaf leaf, Rect box) =>
+      (picture: leaf.picture, path: leaf.path, reach: box, within: box);
+
+  /// What of [whole] lies outside [hole], a box of it: the bands above and
+  /// below it as wide as [whole], and those beside it as tall as [hole].
+  static List<Rect> _around(Rect whole, Rect hole) => [
+    if (hole.top > whole.top)
+      Rect.fromLTRB(whole.left, whole.top, whole.right, hole.top),
+    if (hole.bottom < whole.bottom)
+      Rect.fromLTRB(whole.left, hole.bottom, whole.right, whole.bottom),
+    if (hole.left > whole.left)
+      Rect.fromLTRB(whole.left, hole.top, hole.left, hole.bottom),
+    if (hole.right < whole.right)
+      Rect.fromLTRB(hole.right, hole.top, whole.right, hole.bottom),
+  ];
+
+  /// What [bounds], put in the region by [toRegion], can show of it: the
+  /// device pixels they land on, cut to [clip] — whole pixels, outward, in
+  /// the region's own units ([fit]) — empty where nothing of them shows.
+  ///
+  /// 🚨WHOLE DEVICE PIXELS, SO TWO THAT SHARE ONE TOUCH ([_touch]) — card
+  /// a-fast-vertical-timeline-scroll-paints-row-pictures-a-notch-behind-
+  /// their-labels, the frames at rest (검증 t12–t16 at 0.9): the timeline's
+  /// layer bar stands beside the frame grid's screen, their boxes edge to
+  /// edge at 411.3 device pixels, and the thumb's edge is in pixel 411 with
+  /// the screen's first column. ↩️Where they landed, as they are laid out:
+  /// boxes edge to edge overlap nowhere, so the thumb went down under the
+  /// screen's tick ([_lay]) and the dock's image showed that pixel the
+  /// screen's alone, where the dock drawn live — after its first scroll —
+  /// shows the thumb's edge over it: 45/56/57 at rest before a scroll,
+  /// 54/62/65 ever after. 🔬A picture after a live tick, edge to edge with
+  /// it at 51.3: that pixel 77/125/53 drawn live, 23/179/53 from the image;
+  /// at a whole pixel, the same. 🗣️유저 2026-11-07 (dock-pixels-differ-
+  /// between-runs-at-one-scroll-position-on-the-surface-Q2): 「원인을 재서
+  /// 그림 가장자리를 라이브와 맞춘다」.
+  static Rect _reach(
+    Matrix4 toRegion,
+    Rect bounds,
+    Rect clip,
+    RasterGridFit fit,
+  ) {
     final reach = MatrixUtils.transformRect(toRegion, bounds).intersect(clip);
-    return reach.isEmpty ? Rect.zero : reach;
+    return reach.isEmpty
+        ? Rect.zero
+        : fit.logicalOf(fit.devicePixelsOf(reach));
   }
 
   /// [clip] cut again to what [layer] clips its children to, from where it
@@ -1573,7 +1671,7 @@ class _Strata {
   ///
   /// ⚠️What stands over a tick that is always live is taken like the rest: a
   /// frame grid's rows stand over the grid's screen, and a picture reaches its
-  /// boundary's whole box ([_lowest]), so the image holds what of the grid the
+  /// boundary's whole box ([_lay]), so the image holds what of the grid the
   /// dock shows a second time — 1.52 times the dock (11-09). ⛔Drawn as
   /// painted instead, in no image, it costs the raster twice what the part of
   /// the image saves: 🔬a stroke on S5_BA's cut 352 (main PC, profile), p50
@@ -1629,7 +1727,7 @@ class _Strata {
     final parts = <Rect?>[];
     for (final leaves in strata) {
       Rect? reach;
-      for (final (picture: _, path: _, reach: drawn) in leaves) {
+      for (final (picture: _, path: _, reach: drawn, within: _) in leaves) {
         if (!drawn.isEmpty) {
           reach = reach == null ? drawn : reach.expandToInclude(drawn);
         }
@@ -1699,22 +1797,31 @@ class _Strata {
   }
 
   /// [leaves] added as the region had them — each under its layers, pushed
-  /// again where the one before stood under others.
+  /// again where the one before stood under others; a piece of a picture
+  /// under its own clip, around them all ([_lay]).
   static void _addLeaves(ui.SceneBuilder builder, List<_Leaf> leaves) {
     final pushed = <ContainerLayer>[];
     final counted = <bool>[];
-    for (final (:picture, :path, reach: _) in leaves) {
-      var common = 0;
-      while (common < pushed.length &&
-          common < path.length &&
-          identical(pushed[common], path[common])) {
-        common += 1;
-      }
-      while (pushed.length > common) {
+    void popTo(int depth) {
+      while (pushed.length > depth) {
         pushed.removeLast();
         if (counted.removeLast()) {
           builder.pop();
         }
+      }
+    }
+
+    for (final (:picture, :path, reach: _, :within) in leaves) {
+      var common = 0;
+      while (within == null &&
+          common < pushed.length &&
+          common < path.length &&
+          identical(pushed[common], path[common])) {
+        common += 1;
+      }
+      popTo(common);
+      if (within != null) {
+        builder.pushClipRect(within, clipBehavior: Clip.hardEdge);
       }
       for (var i = common; i < path.length; i += 1) {
         pushed.add(path[i]);
@@ -1726,12 +1833,12 @@ class _Strata {
         isComplexHint: picture.isComplexHint,
         willChangeHint: picture.willChangeHint,
       );
-    }
-    for (final pops in counted) {
-      if (pops) {
+      if (within != null) {
+        popTo(0);
         builder.pop();
       }
     }
+    popTo(0);
   }
 
   /// [tick] drawn live, under the layers the region had above it — pushed
@@ -1815,7 +1922,7 @@ class _Strata {
 /// them is a part of the one image the region keeps, so everything that
 /// overlaps is drawn in the order it was painted in, the ticks live in
 /// their places (what touches nothing above it goes lower,
-/// [_Strata._lowest]). ↩️The
+/// [_Strata._lay]). ↩️The
 /// first way drew every tick OVER one image of everything else, and a tick
 /// something painted after it covered had to stay in the image: a picture
 /// layer's bounds are its boundary's whole box, not what it drew, so nearly

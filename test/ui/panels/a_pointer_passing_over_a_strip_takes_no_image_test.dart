@@ -81,25 +81,16 @@ void main() {
     final regions = strips();
     expect(regions.keys, containsAll(const [_left, _right, _top]));
 
-    // ⚠️The SHOWN project's tab aside: a fill of its own, whose ✕ lights in
-    // place on it (`_ProjectTab`) — the strip is taken again for it, as it
-    // was. A tab behind is a clear plate, and keeps the strip's image
-    // (card an-ink-well-repaints-its-material-for-a-hover-it-lays-no-ink-
-    // for; the test below).
-    final tabs = [
-      for (final tab in find
-          .byWidgetPredicate(
-            (widget) =>
-                widget is InkWell &&
-                widget.key is ValueKey<String> &&
-                (widget.key! as ValueKey<String>).value.startsWith(
-                  'project-tab-',
-                ),
-          )
-          .evaluate())
-        tester.getRect(find.byWidget(tab.widget)).inflate(4),
-    ];
-    expect(tabs, isNotEmpty, reason: 'the open project has a tab');
+    // The SHOWN project's tab among them: a filled plate, its fill laid on
+    // the strip's sheet and its ✕'s hover over it (🗣️card a-hover-in-a-
+    // capsule-or-a-dock-takes-the-regions-image-again-Q3, 유저 2026-11-26).
+    // ↩️It stood aside, a fill of its own whose ✕ lit in place on it — the
+    // strip taken again for it.
+    expect(
+      find.byKey(const ValueKey<String>('project-tab-0')),
+      findsOneWidget,
+      reason: 'the open project has a tab',
+    );
 
     final taken = <String, int>{};
     for (final MapEntry(key: label, value: region) in regions.entries) {
@@ -112,9 +103,6 @@ void main() {
         final at = down
             ? Offset(box.center.dx, box.top + along)
             : Offset(box.left + along, box.center.dy);
-        if (tabs.any((tab) => tab.contains(at))) {
-          continue;
-        }
         await mouse.moveTo(at);
         await tester.pump();
         expect(
@@ -135,17 +123,43 @@ void main() {
     expect(taken[_right], lessThanOrEqualTo(2));
   });
 
-  testWidgets('🎯a strip no pointer is on has no look laid — its sheets '
-      'ask nothing of a frame', (tester) async {
+  /// The filled faces standing on [looks] — whose insides a sheet holds at
+  /// rest (Q3 of card a-hover-in-a-capsule-or-a-dock-takes-the-regions-
+  /// image-again: the shown project's tab, an outlined button).
+  int filledOn(LiveLooks looks) => {
+    for (final element in find.byWidgetPredicate((_) => true).evaluate())
+      if (element.renderObject case final PressFace face
+          when face.debugLaysOnSheet &&
+              !face.debugState.hovered &&
+              face.debugStateLayer?.color != null &&
+              identical(LiveSheet.underOf(element), looks))
+        face,
+  }.length;
+
+  testWidgets('🎯a strip no pointer is on has no look laid but the insides '
+      'of its filled faces — its sheets ask no more of a frame', (
+    tester,
+  ) async {
     final mouse = await pumpPage(tester);
     final onStrips = [
       for (final face
           in find.byType(RailGlyphButton, skipOffstage: true).evaluate())
-        if (LiveSheet.underOf(face) != null) face,
+        if ((face.renderObject! as PressFace).debugLaysOnSheet) face,
     ];
     expect(onStrips.length, greaterThan(12), reason: 'the strips hold tools');
     int laidAround(Element face) =>
-        LiveSheet.underOf(face)!.debugLaid + LiveSheet.overOf(face)!.debugLaid;
+        LiveSheet.underOf(face)!.debugLaid -
+        filledOn(LiveSheet.underOf(face)!) +
+        LiveSheet.overOf(face)!.debugLaid;
+    expect(
+      filledOn(
+        LiveSheet.underOf(
+          tester.element(find.byKey(const ValueKey<String>('project-tab-0'))),
+        )!,
+      ),
+      greaterThanOrEqualTo(1),
+      reason: '⛔전제: the shown tab is filled',
+    );
     for (final face in onStrips) {
       expect(laidAround(face), 0, reason: 'at rest');
     }
@@ -155,7 +169,7 @@ void main() {
     final box = tool.renderObject! as RenderBox;
     await mouse.moveTo(box.localToGlobal(box.size.center(Offset.zero)));
     await frames(tester, 2);
-    expect(LiveSheet.underOf(tool)!.debugLaid, 1);
+    expect(laidAround(tool), 1);
 
     await mouse.moveTo(_away);
     await frames(tester, 2);
@@ -221,7 +235,8 @@ void main() {
       expect(region.debugDrawnFromImage, isTrue, reason: '${x - box.left}');
     }
     expect(plate.debugState.hovered, isTrue);
-    expect(LiveSheet.underOf(tester.element(behind))!.debugLaid, 1);
+    // Its hover, beside the shown tab's fill (Q3).
+    expect(LiveSheet.underOf(tester.element(behind))!.debugLaid, 2);
     final hovered = await shot(tester);
     // Before the name, in the tab's own room (its padding of 10): the test
     // font draws each glyph a solid block in the name's colour, over the
@@ -331,8 +346,10 @@ void main() {
     await tester.pump();
     // The outline lies over the button: a look on the sheet over the
     // strip would lie over the outline.
-    expect(LiveSheet.underOf(tester.element(offered)), isNull);
-    expect(LiveSheet.overOf(tester.element(offered)), isNull);
+    expect(
+      tester.renderObject<PressFace>(offered).debugLaysOnSheet,
+      isFalse,
+    );
     // What is carried is offered nothing, and is on its strip's sheet yet.
     expect(LiveSheet.overOf(tester.element(band)), isNotNull);
     await lift.up();

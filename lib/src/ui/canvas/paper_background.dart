@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/widgets.dart';
 
 import '../../models/project_background.dart';
+import '../../native/lost_screen.dart';
 import 'display_resample.dart';
 import 'raster_picture.dart';
 
@@ -126,17 +127,31 @@ void paintAbsentPlane(
 
 /// [_checkerTile] repeated from the origin of whatever space the canvas is
 /// in — the cells' own grid, so they zoom and pan with the artwork.
-final ui.ImageShader _checkerShader = ui.ImageShader(
-  _checkerTile(),
-  TileMode.repeated,
-  TileMode.repeated,
-  Float64List(16)
-    ..[0] = 1
-    ..[5] = 1
-    ..[10] = 1
-    ..[15] = 1,
-  filterQuality: FilterQuality.none,
-);
+///
+/// 🚨MADE AGAIN EACH TIME THE SCREEN STANDS AGAIN IN A CONTEXT MADE ANEW
+/// (board the-screen-stands-again-but-the-apps-own-pictures-do-not, 검증
+/// 2026-11-26): its tile was drawn in the context that went, and draws
+/// empty in the new one.
+ui.ImageShader get _checkerShader {
+  if (_checker case final made? when !_checkerStands.stoodSince) {
+    return made;
+  }
+  _checker?.dispose();
+  return _checker = ui.ImageShader(
+    _checkerTile(),
+    TileMode.repeated,
+    TileMode.repeated,
+    Float64List(16)
+      ..[0] = 1
+      ..[5] = 1
+      ..[10] = 1
+      ..[15] = 1,
+    filterQuality: FilterQuality.none,
+  );
+}
+
+ui.ImageShader? _checker;
+final _checkerStands = ScreenStandsSeen();
 
 /// One period of the checker, drawn once for the process: two cells of
 /// eight by two, white, the two where row + column is odd grey.

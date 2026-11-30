@@ -415,10 +415,11 @@ final class _ShiftsByItsFrame implements FxPluginRunner {
       moment.frameIndex + 1;
 
   @override
-  Future<FxPluginTiles?> render({
+  Future<FxPluginMade?> render({
     required FxPluginInput input,
     required Float64List values,
     required FxPluginMoment moment,
+    FxPluginSince? since,
   }) => ShiftingFxPlugin(
     by: moment.frameIndex + 1,
   ).render(input: input, values: values, moment: moment);

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'anicel_project_archive.dart' show anicelProjectSuffix;
 import 'app_support_path.dart';
 import 'same_file.dart';
 
@@ -248,6 +249,58 @@ class SessionScratch {
       }
     }
     return swept;
+  }
+
+  /// The project files a run that ended was still handing over when it
+  /// went — what Save As staged in its outbox before the window that
+  /// places it answered — moved into THIS run's outbox, a room each, and
+  /// answered by where they stand now. Called before
+  /// [deleteFoldersOfRunsThatEnded] takes the rooms they were in.
+  ///
+  /// 🗣️a-picker-over-the-app-crashes-the-gles-raster-on-1103-Q1 (유저
+  /// 2026-11-25): 「앱죽으면 권고대로. 열겟습니까? 예 아니오. 아니오하면
+  /// 버리게?」 — the launch asks about each. ⚠️Not the recovery the 30-day
+  /// rule was for ([deleteFoldersOfRunsThatEnded]): that room held the cels
+  /// that had cooled, a part of a drawing; this is a whole project file,
+  /// written before the window opened.
+  ///
+  /// ⛔Only project files: what an export staged there is an output with no
+  /// project to open, and goes with its room as before. Moved, not copied:
+  /// a second copy is what 「사본 남으면 진짜 용서안할게」 forbids, and
+  /// the room it leaves is swept next.
+  static List<String> takeSavesLeftByRunsThatEnded() {
+    final taken = <String>[];
+    for (final folder in _foldersOfRunsThatEnded().toList()) {
+      final outbox = Directory('${folder.path}/Outbox');
+      if (!outbox.existsSync()) {
+        continue;
+      }
+      for (final left in outbox.listSync(recursive: true)) {
+        if (left is! File ||
+            !left.path.toLowerCase().endsWith(anicelProjectSuffix)) {
+          continue;
+        }
+        final room = Directory(
+          '${outboxFolder()}/left-${DateTime.now().microsecondsSinceEpoch}'
+          '-${taken.length}',
+        )..createSync(recursive: true);
+        final name = left.uri.pathSegments.last;
+        try {
+          taken.add(left.renameSync('${room.path}/$name').path);
+        } on FileSystemException {
+          // Held by something: it stays where it was, and goes with its
+          // room — the swallow the sweep's own deletes share.
+          room.deleteSync();
+        }
+      }
+    }
+    return taken;
+  }
+
+  /// [path] — one of [takeSavesLeftByRunsThatEnded]'s — and the room it
+  /// was moved into, gone: the 아니오 of the question asked about it.
+  static void discardLeftSave(String path) {
+    _deleteFolder(File(path).parent);
   }
 
   static Iterable<Directory> _foldersOfRunsThatEnded() sync* {

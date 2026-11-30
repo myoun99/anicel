@@ -41,6 +41,44 @@ class ExportCelsSelection {
 bool markWearsLabel(LayerMark mark, LayerMark label) =>
     mark.process == label.process && mark.step == label.step;
 
+/// Whether a filter of [label] picks a row wearing [mark] — the colour
+/// label filter, of a cel and of an art row alike
+/// ([ExportCelKind.wearsTheLabel]): the row's own label ([markWearsLabel]),
+/// and of a 미술 label the one [label] is about ([artLabelPickedBy]).
+bool labelFilterPicks(LayerMark mark, LayerMark label) =>
+    mark.process == LayerProcess.art
+    ? mark.colorLabel == artLabelPickedBy(label)
+    : markWearsLabel(mark, label);
+
+/// The 미술 label a filter of [label] is about — null where it is about
+/// none: a 미술 label itself; the 미술 of the correction it names, whatever
+/// its stage; and 미술LO for LO's and ラフ原's own work.
+///
+/// 🗣️H103-Q6 (유저 2026-11-30): 「용지와 같은 법」 — 「필터가 LO 면 미술LO,
+/// LO작감이면 미술작감, 원화작감이어도 미술작감」 — and, in the user's words:
+/// 「lo이후단계. 즉 원화에서는 할일없음. 근데 lo말고 러프원인 곳도 있으니까
+/// 러프원이랑 lo랑 동일하게 보이도록 하자. 미술LO이고 필터러프원일때
+/// 미술적용하면 미술러프원이 떠야 맞는거지만 그건 없으니 미술LO인게
+/// 뜨도록」. So 原画's own work, and every stage after it, picks none.
+/// ↩️An image row passed by its own LO label while 미술 was out of the
+/// labels (F-578 ⑥: 「LO필터걸면 LO의 bg,북」).
+LayerMark? artLabelPickedBy(LayerMark label) {
+  if (label.process == LayerProcess.art) {
+    return label.colorLabel;
+  }
+  final correction = label.revise;
+  if (correction != null) {
+    return revisesFor(LayerProcess.art).contains(correction)
+        ? LayerMark(process: LayerProcess.art, revise: correction)
+        : null;
+  }
+  return switch (label.process) {
+    LayerProcess.layout ||
+    LayerProcess.roughKey => const LayerMark(process: LayerProcess.art),
+    _ => null,
+  };
+}
+
 /// The kind [layer] exports as ([ExportCelKind]), or null for a row that
 /// exports nothing of its own: the camera, an SE row, a folder — and a
 /// paper row, which is APPLIED ([isExportPaperRow]).
@@ -49,9 +87,12 @@ bool markWearsLabel(LayerMark mark, LayerMark label) =>
 /// the window lists it under its base — so a kind that is off takes a base
 /// and what rides it out of the list together.
 ///
-/// 🗣️F-578 (유저 2026-11-10): an image row is the image kind by its LAYER
-/// kind, whatever it wears — 美術 is gone from the labels. ↩️A drawing row
-/// labelled 美術 was art and an image row with another label a cel.
+/// 🗣️H103 (유저 2026-11-30): 「셀출력도 이거 그대로 규칙적용」 — the sheet's
+/// law (`layerIsSheetBook`): a picture row labelled 美術 is art whatever its
+/// layer kind (Q4: 「셀출력에서도 미술을 눌러야 나오는것」), and every other
+/// one a cel, an image row among them (Q3).
+/// ↩️An image row was the image kind by its LAYER kind, whatever it wore
+/// (F-578, 유저 2026-11-10), while 美術 was out of the labels.
 ExportCelKind? exportCelKindOf(Layer layer, List<Layer> layers) {
   if (!layer.kind.exportsCels || isExportPaperRow(layer)) {
     return null;
@@ -60,8 +101,10 @@ ExportCelKind? exportCelKindOf(Layer layer, List<Layer> layers) {
   return switch (owner?.kind) {
     LayerKind.instruction => ExportCelKind.direction,
     LayerKind.storyboard => ExportCelKind.conte,
-    LayerKind.image => ExportCelKind.image,
-    LayerKind.animation => ExportCelKind.cel,
+    LayerKind.animation || LayerKind.image =>
+      owner!.mark.process == LayerProcess.art
+          ? ExportCelKind.art
+          : ExportCelKind.cel,
     _ => null,
   };
 }
@@ -120,15 +163,16 @@ bool exportCelsHeadsAStack(
 ///    row while [CelsExportSpec.attach]. Attach alone is the parts without
 ///    their base (the base still numbers the cels — the planner's axis). A
 ///    direction row is neither, and passes.
-/// 3. The label — a cel row and an image row stay only when their OWN mark
-///    wears [CelsExportSpec.label]. Attach rows too: 「LO 작감만」 is a row
-///    filter, so a 作監 correction riding a 上がり base is in for 작감 and out
-///    for 上がり, whatever its base wears. 🗣️F-578 (유저 2026-11-10: 「해당
-///    공정에서 발생한걸 내보낸다」): the LO filter takes LO's BG/BOOK, the LO
-///    작감 one the image rows of LO 작감. The other kinds do not answer to
-///    the label — their rows are on while their kind is. ↩️An art row was
-///    art whatever it wore (drawn so in the F-289 mock and confirmed, 유저
-///    2026-10-06: 「확인 넷 다 그대로 ok」).
+/// 3. The label — a cel row and an art row stay only when
+///    [CelsExportSpec.label] picks their OWN mark ([labelFilterPicks]).
+///    Attach rows too: 「LO 작감만」 is a row filter, so a 作監 correction
+///    riding a 上がり base is in for 작감 and out for 上がり, whatever its base
+///    wears. 🗣️F-578 (유저 2026-11-10: 「해당 공정에서 발생한걸 내보낸다」)
+///    and H103-Q6: the LO filter takes 미술LO, the LO 작감 one 미술 작감
+///    ([artLabelPickedBy]). The other kinds do not answer to the label —
+///    their rows are on while their kind is. ↩️An art row was art whatever
+///    it wore (drawn so in the F-289 mock and confirmed, 유저 2026-10-06:
+///    「확인 넷 다 그대로 ok」).
 /// 4. The take — [CelsExportSpec.take], or 「최신」: the highest take among
 ///    rows sharing a name that passed the label.
 /// 5. [delta] wins last, per layer id — the user asked for that row.
@@ -262,15 +306,16 @@ bool _exportsByRule(Layer layer, List<Layer> layers, CelsExportSpec spec) {
 }
 
 /// The colour label filter of [layer], a row of [kind]: a row of a kind
-/// that wears the label ([ExportCelKind.wearsTheLabel]) passes when its OWN
-/// mark wears [CelsExportSpec.label]; the others pass as their kind is on.
-/// The rules ask it ([_exportsByRule]), and the Cels list asks it of a row
-/// with no file ([ExportCelsListing.layerRows]).
+/// that wears the label ([ExportCelKind.wearsTheLabel]) passes when
+/// [CelsExportSpec.label] picks its OWN mark ([labelFilterPicks]); the
+/// others pass as their kind is on. The rules ask it ([_exportsByRule]),
+/// and the Cels list asks it of a row with no file
+/// ([ExportCelsListing.layerRows]).
 bool exportCelsLabelAdmits(
   Layer layer,
   ExportCelKind kind,
   CelsExportSpec spec,
-) => !kind.wearsTheLabel || markWearsLabel(layer.mark, spec.label);
+) => !kind.wearsTheLabel || labelFilterPicks(layer.mark, spec.label);
 
 /// The 시트 filter: off, everything passes; on, a row passes when it — or,
 /// for an attach row, its base — is on the timesheet.

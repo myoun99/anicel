@@ -403,7 +403,7 @@ Future<void> _answer(HttpRequest request) async {
     noteRequestFailure(
       File('${File(_recordsPath).parent.path}/$kSlowRequestLog'),
       '${DateTime.now().toIso8601String()} ${request.method} '
-      '${request.uri.path} ${took.elapsedMilliseconds}ms',
+      '${slowRequestTarget(request.uri)} ${took.elapsedMilliseconds}ms',
     );
   }
 }
@@ -447,6 +447,12 @@ const _kSlowRequest = Duration(milliseconds: 250);
 
 /// Beside [kRequestFailureLog], kept the same way.
 const kSlowRequestLog = '.board_server.slow.log';
+
+/// What a slow request asked for, as [kSlowRequestLog] writes it: the path
+/// AND the query. 11-30: the log read `/api/records 66102ms` and could not
+/// say which `since=` or which card had cost the minute.
+String slowRequestTarget(Uri uri) =>
+    uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
 
 /// The file a request that broke the server leaves its line in, beside the
 /// records — this machine's, like the flags.
@@ -1134,7 +1140,8 @@ document.getElementById('door').addEventListener('submit', function(e){
 /// The records a tool asked for, as the lines they are: one card's (its
 /// questions with it) by [id], or everything stamped at or after [since] —
 /// then the screenshots in [shotsDir] of every card those lines are about,
-/// as [shotLines], because no line names them ([shotsFor]).
+/// as [shotLines], because no line names them — the folder read once
+/// ([shotNames]), not once a card.
 /// Null when it asked for neither — the whole file is not an answer.
 String? recordsAsked(
   BoardRecords records, {
@@ -1156,7 +1163,8 @@ String? recordsAsked(
   })) {
     out.writeln(line);
   }
-  final shots = {for (final card in cards) ...shotsFor(shotsDir, card)};
+  final names = shotNames(shotsDir);
+  final shots = {for (final card in cards) ...shotsOf(names, card)};
   for (final line in shotLines(shots)) {
     out.writeln(line);
   }

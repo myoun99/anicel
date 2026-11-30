@@ -190,33 +190,70 @@ final class ProjectOpenDoor {
       await projects.activate(open);
       return;
     }
+    final opened = await _readInATab(context, path);
+    if (opened == null || !context.mounted) {
+      return;
+    }
+    await _afterOpened(
+      context,
+      pick,
+      session: opened.session,
+      staged: opened.staged,
+    );
+  }
+
+  /// Opens [path], a save a run that ended left behind
+  /// (`SessionScratch.takeSavesLeftByRunsThatEnded`), in a tab of its own
+  /// as a project with no place ([ProjectFile.placeToSave]).
+  ///
+  /// 🗣️a-picker-over-the-app-crashes-the-gles-raster-on-1103-Q2 (유저
+  /// 2026-11-26): 「저장 안 된 새 프로젝트처럼 연다」 — named as it was
+  /// being saved, with no place: Save asks where as Save As does, a close
+  /// asks to save. The read [open] reads; ⛔not in Recents — the file is
+  /// the app's, in a room the next launch sweeps, not one the user placed.
+  Future<void> openWithoutAPlace(BuildContext context, String path) async {
+    final opened = await _readInATab(context, path, placeless: true);
+    if (opened == null || !context.mounted) {
+      return;
+    }
+    await _sayPluginsNotOnDevice(context, opened.session);
+  }
+
+  /// [path] read behind the wait window and adopted in a tab of its own —
+  /// or null, with the tabs as they were, where the read failed (said) or
+  /// was cancelled.
+  Future<({EditorSessionManager session, bool staged})?> _readInATab(
+    BuildContext context,
+    String path, {
+    bool placeless = false,
+  }) async {
     final ({({EditorSessionManager session, bool staged}) value})? opened;
     try {
-      opened = await _openBehindWindow<
-        ({EditorSessionManager session, bool staged})
-      >(context, (wait, report) => _readProject(path, wait, report));
+      opened =
+          await _openBehindWindow<
+            ({EditorSessionManager session, bool staged})
+          >(
+            context,
+            (wait, report) =>
+                _readProject(path, wait, report, placeless: placeless),
+          );
     } on Object catch (error) {
       // The archive's own complaint — a file that would not parse.
       if (context.mounted) {
         showFileError(context, error);
       }
-      return;
+      return null;
     }
     if (opened == null) {
-      return;
+      return null;
     }
     final session = opened.value.session;
     if (!context.mounted) {
       projects.discard(session);
-      return;
+      return null;
     }
     projects.adopt(session);
-    await _afterOpened(
-      context,
-      pick,
-      session: session,
-      staged: opened.value.staged,
-    );
+    return opened.value;
   }
 
   /// The read itself, from wherever the bytes are, and the session born for
@@ -230,8 +267,9 @@ final class ProjectOpenDoor {
   Future<({EditorSessionManager session, bool staged})> _readProject(
     String path,
     CloudWait wait,
-    void Function(double) report,
-  ) async {
+    void Function(double) report, {
+    required bool placeless,
+  }) async {
     final passes = ReadPasses(report);
     final source = await FolderPicker.materializeOpenedFile(
       path,
@@ -255,7 +293,7 @@ final class ProjectOpenDoor {
     );
     final session = projects.prepare(read.project);
     try {
-      session.projectDoor.settle(read);
+      session.projectDoor.settle(read, placeless: placeless);
     } on Object {
       projects.discard(session);
       rethrow;

@@ -91,17 +91,7 @@ jobs:
       # (testflight.yml says the rest); the engine they open is the Rust
       # library this run's build hook builds on this Mac.
       - name: Tests on the Apple-built engine
-        run: |
-          set -euo pipefail
-          bash tool/native_parity_tests.sh > "$RUNNER_TEMP/parity.txt"
-          echo "engine subset: $(wc -l < "$RUNNER_TEMP/parity.txt") of $(find test -name '*_test.dart' | wc -l) files"
-          # Run by the run plan, as every list run goes: the pins that wait
-          # for the collector alone and last (tool/affected_tests.dart).
-          dart tool/affected_tests.dart --files-from "$RUNNER_TEMP/parity.txt" || {
-            status=$?
-            python3 tool/print_mac_crash_reports.py
-            exit $status
-          }
+        uses: ./.github/actions/engine-tests
 
       # Flutter's build first, as on iOS: it writes the configuration the
       # archive reads. Its own signature — "sign to run locally" — is

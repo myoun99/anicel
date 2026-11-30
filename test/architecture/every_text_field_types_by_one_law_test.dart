@@ -62,6 +62,53 @@ final h = CelTextField(controller: c);
       'planted.dart:7',
     ]);
   });
+
+  /// 🚨AND EVERY ONE TAKES THE DEVICE'S IME AS IT IS: none turns its
+  /// suggestions off. 🐛H102 (유저 2026-11-27): kana typed from a keyboard
+  /// on a Galaxy Tab came out Latin in the text tool's field — Android's
+  /// embedder makes a field with `enableSuggestions: false` a visible
+  /// password field (`cel_text_field.dart` says where).
+  test('no text field under lib/ turns its suggestions off', () {
+    expect(
+      [
+        for (final file in dartFilesUnder('lib'))
+          ..._withoutSuggestions(libPath(file), file.readAsStringSync()),
+      ],
+      isEmpty,
+      reason:
+          'leave `enableSuggestions` out: on Android it makes the field a '
+          'password field, where the keyboard types Latin only',
+    );
+  });
+
+  test('the suggestion scan sees a planted field turning them off, and not '
+      'one leaving them on or a comment', () {
+    const planted = '''
+final a = TextField(enableSuggestions: false);
+final b = EditableText(
+  autocorrect: false,
+  enableSuggestions: false,
+);
+final c = TextField(enableSuggestions: true);
+final d = TextField(autocorrect: false);
+// final e = TextField(enableSuggestions: false);
+''';
+    expect(_withoutSuggestions('planted.dart', planted), [
+      'planted.dart:1',
+      'planted.dart:2',
+    ]);
+  });
+}
+
+/// Where [source] builds a text field that turns its suggestions off, as
+/// `path:line`.
+List<String> _withoutSuggestions(String path, String source) {
+  final code = withoutComments(source);
+  return [
+    for (final openAt in _fieldsIn(code))
+      if (namedArgument(code, openAt, 'enableSuggestions') == 'false')
+        '$path:${'\n'.allMatches(code.substring(0, openAt)).length + 1}',
+  ];
 }
 
 /// The `(` of every text field [code] builds.

@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import '../../models/onion_skin_settings.dart';
 import '../text/app_strings.dart';
 import '../theme/app_theme.dart';
-import '../input/control_press_claim.dart';
+import '../widgets/rail_glyph_button.dart' show RailPlateButton;
 import '../widgets/color_swatch_button.dart';
 import '../widgets/field_slider.dart';
 import '../widgets/panel_flyout.dart';
@@ -334,9 +334,16 @@ class _OnionFalloffStripState extends State<_OnionFalloffStrip> {
   /// had been read as the percentage at the bar's floor). Zero is the only
   /// off; a second press brings back the value the peg had.
   ///
-  /// ⛔[ControlPressClaim], like every other button in the app: a press that
-  /// lands here must not become the panel's scroll, and 「released inside」
-  /// is what makes it a click.
+  /// ⛔A claim, like every other button in the app: a press that lands here
+  /// must not become the panel's scroll, and 「released inside」 is what
+  /// makes it a click — the plate's own ([RailPlateButton]).
+  ///
+  /// 🚨A CLEAR PLATE, as a colour swatch is: its hover fills its shape
+  /// under the number, on the sheet the panel stands on — and the dock
+  /// keeps its image (card an-ink-well-repaints-its-material-for-a-hover-
+  /// it-lays-no-ink-for, 2026-11-25). ↩️A [Material] and an [InkWell],
+  /// whose highlight had the Material paint again: a pointer onto each of
+  /// the sixteen numbers took the dock's image again.
   Widget _buildNumber(int column, double width) {
     final target = _pegForColumn(column);
     if (target == null) {
@@ -352,27 +359,21 @@ class _OnionFalloffStripState extends State<_OnionFalloffStrip> {
     final (before, index) = target;
     final shows = _pegAt(_pegsOf(before), index).shows;
     void press() => _toggle(before: before, index: index);
-    return Material(
-      color: Colors.transparent,
-      child: ControlPressClaim(
-        onPressed: press,
-        child: InkWell(
-          mouseCursor: AppCursors.press,
-          key: ValueKey<String>(
-            'onion-peg-switch-${before ? 'before' : 'after'}-${index + 1}',
-          ),
-          customBorder: AppShapes.container(FieldSlider.radiusFor(width)),
-          onTap: silentPress(press),
-          child: Center(
-            child: Text(
-              '${index + 1}',
-              maxLines: 1,
-              overflow: TextOverflow.clip,
-              style: TextStyle(
-                fontSize: 10,
-                color: shows ? AppColors.text : AppColors.textDim,
-              ),
-            ),
+    return RailPlateButton(
+      key: ValueKey<String>(
+        'onion-peg-switch-${before ? 'before' : 'after'}-${index + 1}',
+      ),
+      tooltip: '',
+      onPressed: press,
+      shape: AppShapes.container(FieldSlider.radiusFor(width)),
+      child: Center(
+        child: Text(
+          '${index + 1}',
+          maxLines: 1,
+          overflow: TextOverflow.clip,
+          style: TextStyle(
+            fontSize: 10,
+            color: shows ? AppColors.text : AppColors.textDim,
           ),
         ),
       ),

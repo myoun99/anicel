@@ -26,8 +26,8 @@ import '../../helpers/a_cel_of_one_tile.dart';
 /// 그렇게되면됨. 발견되는것들 알아서 법 통일」.
 ///
 /// A drag with a synced row on either end moves no block: the blocks it
-/// carries trade pictures with the blocks they land on, picked as a paste
-/// picks them.
+/// carries trade pictures with the blocks they land on — the one the hand
+/// holds with the one under the hand, the others beside it (H111).
 void main() {
   setUp(cursorNotices.clear);
 
@@ -325,6 +325,256 @@ void main() {
 
       expect(s.layerById(base)!.timeline[9]?.frameId, cel);
       expect(s.layerById(plain)!.timeline[0], isNull);
+    });
+  });
+
+  // 🗣️H111 (유저 2026-11-30): 「프레임블록 이동 규칙? 서로 블록 교체되는거,
+  // 지금 코마수로 따져서 그만큼 이동하면 블록교체엿던거같은데, 쓸데없이
+  // 복잡하고 싱크어태치행의 블록 그림교체에서 이상하게 작동하니 심플하게 커서가
+  // 다른블록에 닿으면 으로 한다던가?」 — and H111-Q1: 「일반 행은 지금 그대로」.
+  // ↩️The span's first block went to the block standing where its START had
+  // come to, whichever cell the hand held: a block held by its tail traded
+  // only a whole block's length on.
+  group('🎯the block the hand holds goes to the block under the hand (H111)',
+      () {
+    /// [frames] and frame 0 of a new drawing row, each block [length]
+    /// frames long.
+    LayerId longRow(
+      EditorSessionManager s,
+      List<int> frames, {
+      int length = 2,
+    }) {
+      final row = drawingRow(s, frames);
+      for (final frame in [0, ...frames].reversed) {
+        s.selectFrameIndex(frame);
+        s.edgeDrag.setCommaForTimelineCursor(length);
+      }
+      s.selectFrameIndex(0);
+      return row;
+    }
+
+    /// A base's blocks on 0, 2 and 4 under its synced row, and a plain
+    /// row's on 0 and 2 — every block two frames long.
+    ({EditorSessionManager s, LayerId plain, LayerId base, LayerId mirror})
+    rows() {
+      late LayerId plain;
+      late LayerId base;
+      late LayerId mirror;
+      final s = sessionOf((s) {
+        base = longRow(s, [2, 4]);
+        mirror = mirrorsOn(s, base, 1).single;
+        s.selectLayer(base);
+        plain = longRow(s, [2]);
+      });
+      expect(
+        [
+          for (final MapEntry(key: start, value: block)
+              in shownRow(s, mirror).timeline.entries)
+            (start, block.length),
+        ],
+        [(0, 2), (2, 2), (4, 2)],
+        reason: '⛔전제: blocks of two frames',
+      );
+      return (s: s, plain: plain, base: base, mirror: mirror);
+    }
+
+    /// The selection grabbed on [row] at frame [grab] and carried [frames]
+    /// along, onto [onto] — the row it was grabbed on, with none named.
+    void carry(
+      EditorSessionManager s,
+      LayerId row, {
+      required int grab,
+      required int frames,
+      LayerId? onto,
+    }) {
+      expect(
+        s.rangeMove.beginFrameRangeMoveDrag(row, grab),
+        isTrue,
+        reason: '전제',
+      );
+      s.rangeMove.updateFrameRangeMoveDrag(
+        frameDelta: frames,
+        targetLayerId: onto ?? row,
+      );
+    }
+
+    test('held by its last cell, one step on stands the hand on the next '
+        'block and trades with it — and the selection stands on that '
+        'block', () {
+      final (:s, :mirror, base: _, plain: _) = rows();
+      final (m0, m2, m4) = (
+        redAt(s, mirror, 0),
+        redAt(s, mirror, 2),
+        redAt(s, mirror, 4),
+      );
+      final rowsBefore = s.requireActiveCut.layers;
+      sweep(s, mirror, from: 0, to: 1);
+
+      carry(s, mirror, grab: 1, frames: 1);
+      expect(shownMoves(s), isNotEmpty);
+      expect(s.frameRangeSelection.value!.startIndex, 2);
+      expect(s.frameRangeSelection.value!.endIndexExclusive, 4);
+      s.rangeMove.endFrameRangeMoveDrag();
+
+      expect(redAt(s, mirror, 0), m2);
+      expect(redAt(s, mirror, 2), m0);
+      expect(redAt(s, mirror, 4), m4);
+      expect(s.requireActiveCut.layers, rowsBefore);
+      expect(s.frameRangeSelection.value!.startIndex, 2);
+      expect(s.frameRangeSelection.value!.endIndexExclusive, 4);
+    });
+
+    test('a step that leaves the hand on its own block trades nothing', () {
+      final (:s, :mirror, base: _, plain: _) = rows();
+      sweep(s, mirror, from: 2, to: 3);
+
+      carry(s, mirror, grab: 2, frames: 1);
+      expect(shownMoves(s), isEmpty, reason: 'one on, still its own');
+      s.rangeMove.updateFrameRangeMoveDrag(
+        frameDelta: 0,
+        targetLayerId: mirror,
+      );
+      expect(shownMoves(s), isEmpty);
+      s.rangeMove.cancelFrameRangeMoveDrag();
+
+      sweep(s, mirror, from: 2, to: 3);
+      carry(s, mirror, grab: 3, frames: -1);
+      expect(shownMoves(s), isEmpty, reason: 'one back, still its own');
+      s.rangeMove.cancelFrameRangeMoveDrag();
+    });
+
+    test('held by its first cell and carried one frame back, it trades with '
+        'the block before', () {
+      final (:s, :mirror, base: _, plain: _) = rows();
+      final (m0, m2) = (redAt(s, mirror, 0), redAt(s, mirror, 2));
+      sweep(s, mirror, from: 2, to: 3);
+
+      carry(s, mirror, grab: 2, frames: -1);
+      s.rangeMove.endFrameRangeMoveDrag();
+
+      expect(redAt(s, mirror, 0), m2);
+      expect(redAt(s, mirror, 2), m0);
+      expect(s.frameRangeSelection.value!.startIndex, 0);
+      expect(s.frameRangeSelection.value!.endIndexExclusive, 2);
+    });
+
+    test('of two blocks carried, the one held lands under the hand and the '
+        'other on the block beside it', () {
+      final (:s, :plain, :mirror, base: _) = rows();
+      final (a0, a2) = (redAt(s, plain, 0), redAt(s, plain, 2));
+      final (m0, m2, m4) = (
+        redAt(s, mirror, 0),
+        redAt(s, mirror, 2),
+        redAt(s, mirror, 4),
+      );
+      sweep(s, plain, from: 0, to: 3);
+
+      // Held by the second block's last cell, one step on: the hand is on
+      // the mirror's third block.
+      carry(s, plain, grab: 3, frames: 1, onto: mirror);
+      s.rangeMove.endFrameRangeMoveDrag();
+
+      expect(redAt(s, mirror, 2), a0);
+      expect(redAt(s, mirror, 4), a2);
+      expect(redAt(s, plain, 0), m2);
+      expect(redAt(s, plain, 2), m4);
+      expect(redAt(s, mirror, 0), m0);
+      expect(s.frameRangeSelection.value!.startIndex, 2);
+      expect(s.frameRangeSelection.value!.endIndexExclusive, 6);
+    });
+
+    test('the one that would land past the row\'s first block stays, and '
+        'the one held still trades', () {
+      final (:s, :plain, :mirror, base: _) = rows();
+      final (a0, a2) = (redAt(s, plain, 0), redAt(s, plain, 2));
+      final m0 = redAt(s, mirror, 0);
+      sweep(s, plain, from: 0, to: 3);
+
+      // Held by the second block and carried back onto the mirror's first.
+      carry(s, plain, grab: 2, frames: -1, onto: mirror);
+      s.rangeMove.endFrameRangeMoveDrag();
+
+      expect(redAt(s, mirror, 0), a2);
+      expect(redAt(s, plain, 2), m0);
+      expect(redAt(s, plain, 0), a0, reason: 'nowhere to land');
+    });
+
+    test('⛔a hand on no block trades nothing: a mirror\'s block carried '
+        'past the row\'s last is refused, as a move of it is', () {
+      final (:s, :mirror, base: _, plain: _) = rows();
+      final before = [for (final at in [0, 2, 4]) redAt(s, mirror, at)];
+      sweep(s, mirror, from: 4, to: 5);
+
+      carry(s, mirror, grab: 4, frames: 3);
+      expect(shownMoves(s), isEmpty);
+      s.rangeMove.endFrameRangeMoveDrag();
+
+      expect([for (final at in [0, 2, 4]) redAt(s, mirror, at)], before);
+    });
+
+    test('rows landing on blocks of different reach: the selection stands '
+        'over every block that took a picture', () {
+      late LayerId mirror;
+      late LayerId otherMirror;
+      late LayerId otherBase;
+      late LayerId lower;
+      late LayerId upper;
+      final s = sessionOf((s) {
+        final base = longRow(s, [2, 4]);
+        mirror = mirrorsOn(s, base, 1).single;
+        otherBase = longRow(s, [], length: 6);
+        otherMirror = mirrorsOn(
+          s,
+          otherBase,
+          1,
+          placement: AttachedPlacement.below,
+        ).single;
+        s.selectLayer(otherBase);
+        lower = longRow(s, []);
+        upper = longRow(s, []);
+      });
+      final order = [for (final row in sectionedLayerOrder(s.layers)) row.id];
+      final at = order.indexOf(mirror);
+      expect(
+        order.sublist(at, at + 5),
+        [mirror, otherMirror, otherBase, lower, upper],
+        reason: '⛔전제: each source three rows over a mirror',
+      );
+      expect(shownRow(s, otherMirror).timeline[0]!.length, 6, reason: '전제');
+      final (a, b) = (redAt(s, lower, 0), redAt(s, upper, 0));
+      final (m, n) = (redAt(s, mirror, 2), redAt(s, otherMirror, 0));
+      sweep(s, upper, from: 0, to: 1, over: lower);
+
+      // Two frames on, the hand stands on the mirror's block on 2–3 and
+      // on the other mirror's one block, 0–5.
+      carry(s, lower, grab: 0, frames: 2, onto: mirror);
+      expect(shownMoves(s), isNotEmpty);
+      expect(s.frameRangeSelection.value!.startIndex, 0);
+      expect(s.frameRangeSelection.value!.endIndexExclusive, 6);
+      s.rangeMove.endFrameRangeMoveDrag();
+
+      expect(redAt(s, mirror, 2), a);
+      expect(redAt(s, otherMirror, 0), b);
+      expect(redAt(s, lower, 0), m);
+      expect(redAt(s, upper, 0), n);
+    });
+
+    test('with no frame named — a caller with no pointer — the span is held '
+        'by the start of its first block', () {
+      final (:s, :mirror, base: _, plain: _) = rows();
+      final (m0, m2) = (redAt(s, mirror, 0), redAt(s, mirror, 2));
+      sweep(s, mirror, from: 0, to: 1);
+
+      drag(s, mirror, onto: mirror, frames: 1);
+      expect(shownMoves(s), isEmpty, reason: 'frame 1 is its own block');
+      s.rangeMove.updateFrameRangeMoveDrag(
+        frameDelta: 2,
+        targetLayerId: mirror,
+      );
+      s.rangeMove.endFrameRangeMoveDrag();
+
+      expect(redAt(s, mirror, 0), m2);
+      expect(redAt(s, mirror, 2), m0);
     });
   });
 

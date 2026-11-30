@@ -144,7 +144,16 @@ class CelTextField extends StatelessWidget {
       textDirection: TextDirection.ltr,
       rendererIgnoresPointer: true,
       autocorrect: false,
-      enableSuggestions: false,
+      // 🗣️H102 (유저 2026-11-27): 「갤탭에서만 키보드로 일본어 히라가나로
+      // 안써짐? … 그상태그대로 앱으로오면 영어로써짐」. ↩️`enableSuggestions:
+      // false` stood here from the field's first commit (5ec0f261d, no one
+      // asked for it). Android's embedder alone reads that flag, and turns
+      // it into TYPE_TEXT_VARIATION_VISIBLE_PASSWORD (TextInputPlugin
+      // `inputTypeFromTextInputType`: 「both required. Some devices ignore
+      // TYPE_TEXT_FLAG_NO_SUGGESTIONS」) — a password field, where a
+      // keyboard goes to its Latin letters (the keyboards' side is what the
+      // user saw, not read in their source). The field takes the device's
+      // IME as it is, as every other field does.
       smartDashesType: SmartDashesType.disabled,
       smartQuotesType: SmartQuotesType.disabled,
       stylusHandwritingEnabled: false,

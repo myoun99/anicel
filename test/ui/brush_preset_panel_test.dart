@@ -209,6 +209,14 @@ Finder _tab(String idValue) =>
 Finder _row(String idValue) =>
     find.byKey(ValueKey<String>('brush-preset-chip-$idValue'));
 
+/// The fill [idValue]'s row shows under what it shows: a held brush's
+/// colour, or none.
+Color? _rowFill(WidgetTester tester, String idValue) =>
+    switch (tester.widget<DecoratedBox>(_row(idValue)).decoration) {
+      ShapeDecoration(:final color) || BoxDecoration(:final color) => color,
+      _ => null,
+    };
+
 /// Opens the panel's options menu and picks one of the OPEN GROUP's verbs.
 ///
 /// 유저, R4 #10: they moved off the tab's ⋯ corner and into here, so every
@@ -346,22 +354,8 @@ void main() {
       selectedPresetId: const BrushPresetId('preset-marker'),
     );
 
-    final selectedRow = tester.widget<Material>(
-      find
-          .ancestor(of: _row('preset-marker'), matching: find.byType(Material))
-          .first,
-    );
-    final unselectedRow = tester.widget<Material>(
-      find
-          .ancestor(
-            of: _row('preset-calligraphy'),
-            matching: find.byType(Material),
-          )
-          .first,
-    );
-
-    expect(selectedRow.color, isNot(Colors.transparent));
-    expect(unselectedRow.color, Colors.transparent);
+    expect(_rowFill(tester, 'preset-marker'), isNotNull);
+    expect(_rowFill(tester, 'preset-calligraphy'), isNull);
   });
 
   testWidgets('a pick repaints the highlight bar and replaces nothing — the '
@@ -432,15 +426,10 @@ void main() {
       isTrue,
       reason: 'and so is the rail',
     );
-    Color? rowColor(String id) => tester
-        .widget<Material>(
-          find.ancestor(of: _row(id), matching: find.byType(Material)).first,
-        )
-        .color;
-    expect(rowColor('preset-calligraphy'), isNot(Colors.transparent));
+    expect(_rowFill(tester, 'preset-calligraphy'), isNotNull);
     expect(
-      rowColor('preset-marker'),
-      Colors.transparent,
+      _rowFill(tester, 'preset-marker'),
+      isNull,
       reason: 'the highlight moved all the same',
     );
   });

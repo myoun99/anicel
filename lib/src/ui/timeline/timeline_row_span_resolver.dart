@@ -73,17 +73,18 @@ List<TimelineRowAddress> resolveSelectionSpanRows({
 /// [resolveSelectionSpanRows] over the rows a rail draws, named by their
 /// addresses — the storyboard's, whose rows (a camera row, S rows, a V row,
 /// conte rows, their lanes) are no one stack's display rows (F-322).
-List<TimelineRowAddress> resolveSelectionSpanOverAddresses({
-  required List<TimelineRowAddress> rows,
-  required TimelineRowAddress anchor,
+///
+/// Any list of names: 🗣️H91 (유저 2026-11-26) put the import window's file
+/// rows on the same span — 「고르기는 레이어 패널의 선택 로직을 그대로」 —
+/// and a path names its row as an address does ([RowSpanSelection]).
+List<T> resolveSelectionSpanOverAddresses<T>({
+  required List<T> rows,
+  required T anchor,
   required int rowDelta,
 }) {
-  if (rows.isEmpty) {
-    return const [];
-  }
   final anchorIndex = rows.indexOf(anchor);
   if (anchorIndex < 0) {
-    return const [];
+    return <T>[];
   }
   final headIndex = (anchorIndex + rowDelta).clamp(0, rows.length - 1);
   final low = anchorIndex < headIndex ? anchorIndex : headIndex;

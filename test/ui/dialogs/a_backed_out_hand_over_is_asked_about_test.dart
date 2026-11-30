@@ -7,6 +7,7 @@ import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/services/persistence/app_documents.dart';
 import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/services/persistence/move_into_folder.dart';
+import 'package:anicel/src/services/persistence/session_scratch.dart';
 import 'package:anicel/src/ui/dialogs/folder_pick_flow.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 
@@ -48,7 +49,6 @@ void main() {
 
   tearDown(() {
     debugOperatingSystemOverride = null;
-    debugDriveNoticeShown = false;
     AppStorage.debugAllFilesAccessOverride = null;
     FolderPicker.debugFolderPicker = null;
     FolderPicker.debugFileExporter = null;
@@ -133,8 +133,9 @@ void main() {
           handed = await handOverFilesForUser(context, paths: paths),
     );
 
-    /// The iOS export picker, backed out of [backedOut] times and placing
-    /// what it is handed after that — with what it was handed each time.
+    /// The iOS export picker — ONE file's window (H112-Q1) — backed out of
+    /// [backedOut] times and placing what it is handed after that, with
+    /// what it was handed each time.
     List<List<String>> iosPicker({required int backedOut}) {
       debugOperatingSystemOverride = 'ios';
       final asked = <List<String>>[];
@@ -157,7 +158,7 @@ void main() {
     ) async {
       final asked = iosPicker(backedOut: everyTime);
 
-      await handOver(tester, [file, folder]);
+      await handOver(tester, [file]);
 
       expect(find.byKey(question), findsOneWidget);
       expect(find.text(AppText.strings.exHandOverPending), findsOneWidget);
@@ -186,7 +187,6 @@ void main() {
       );
       expect(handed, isNull, reason: 'nothing is answered until the user is');
       expect(File(file).existsSync(), isTrue);
-      expect(File('$folder/0001.png').existsSync(), isTrue);
       expect(asked, hasLength(1));
       await press(tester, discard);
     });
@@ -195,24 +195,23 @@ void main() {
         'outputs — and what it places is placed', (tester) async {
       final asked = iosPicker(backedOut: 1);
 
-      await handOver(tester, [file, folder]);
+      await handOver(tester, [file]);
       await press(tester, pickAgain);
 
       expect(find.byKey(question), findsNothing);
       expect(handed, HandOver.placed);
       expect(asked, [
-        [file, folder],
-        [file, folder],
+        [file],
+        [file],
       ]);
       expect(File('${picked.path}/frame_0001.png').readAsStringSync(), 'a');
-      expect(File('${picked.path}/CUT001/0001.png').readAsStringSync(), 'b');
     });
 
     testWidgets('버리기 declines — the window is not opened again, and what '
         'was made is the caller\'s to let go', (tester) async {
       final asked = iosPicker(backedOut: everyTime);
 
-      await handOver(tester, [file, folder]);
+      await handOver(tester, [file]);
       await press(tester, discard);
 
       expect(find.byKey(question), findsNothing);
@@ -352,28 +351,27 @@ void main() {
         '[버리기]」)', () {
       const failure = FileSystemException('the disk filled');
 
-      /// The iOS export picker, which moves the FIRST of what it is handed
-      /// and then fails, [failing] times — and moves all of it after that.
-      List<List<String>> failingPicker({int failing = 1}) {
+      /// iOS's folder window — several are a folder's (H112-Q1) — answering
+      /// [picked], where a FILE named as the folder handed over stands in
+      /// its way [failing] times: the first output is moved in, and the
+      /// second fails. How many times it opened.
+      int Function() failingFolderWindow({int failing = 1}) {
         debugOperatingSystemOverride = 'ios';
-        final asked = <List<String>>[];
-        FolderPicker.debugFilesExporter = (sourcePaths) async {
-          asked.add([...sourcePaths]);
-          moveIntoFolder(sourcePaths.first, picked.path);
-          if (asked.length <= failing) {
-            throw failure;
-          }
-          for (final source in sourcePaths.skip(1)) {
-            moveIntoFolder(source, picked.path);
+        final inTheWay = File('${picked.path}/CUT001')..writeAsStringSync('x');
+        var opened = 0;
+        FolderPicker.debugFolderPicker = ({String? initialDirectory}) async {
+          opened += 1;
+          if (opened > failing && inTheWay.existsSync()) {
+            inTheWay.deleteSync();
           }
           return FolderGrant.granted(path: picked.path);
         };
-        return asked;
+        return () => opened;
       }
 
       testWidgets('🎯it says why, and 다시 고르기 opens the window for what is '
           'still here — what made it stays where it was put', (tester) async {
-        final asked = failingPicker();
+        final opened = failingFolderWindow();
 
         await handOver(tester, [file, folder]);
 
@@ -381,17 +379,21 @@ void main() {
         expect(
           find.descendant(
             of: find.byKey(question),
-            matching: find.textContaining(AppText.strings.exFailed(failure)),
+            matching: find.textContaining(
+              AppText.strings.exFailed('').trim(),
+            ),
           ),
           findsOneWidget,
           reason: 'the error is said, above the question',
         );
+        expect(
+          File(file).existsSync(),
+          isFalse,
+          reason: 'the first window moved what it could',
+        );
         await press(tester, pickAgain);
 
-        expect(asked, [
-          [file, folder],
-          [folder],
-        ], reason: 'the second window is handed what the first left');
+        expect(opened(), 2);
         expect(handed, HandOver.placed);
         expect(File('${picked.path}/frame_0001.png').readAsStringSync(), 'a');
         expect(File('${picked.path}/CUT001/0001.png').readAsStringSync(), 'b');
@@ -400,7 +402,7 @@ void main() {
       testWidgets('버리기 lets go of what is left — what made it stays', (
         tester,
       ) async {
-        failingPicker(failing: everyTime);
+        failingFolderWindow(failing: everyTime);
 
         await handOver(tester, [file, folder]);
         await press(tester, discard);
@@ -432,7 +434,12 @@ void main() {
 
       testWidgets('a failure that left NOTHING to place is the caller\'s to '
           'say: there is nothing to ask about', (tester) async {
-        failingPicker();
+        // The iOS export picker, which places the one file and then fails.
+        debugOperatingSystemOverride = 'ios';
+        FolderPicker.debugFilesExporter = (sourcePaths) async {
+          moveIntoFolder(sourcePaths.single, picked.path);
+          throw failure;
+        };
         Object? thrown;
 
         await start(tester, (context) async {
@@ -507,6 +514,30 @@ void main() {
       expect(opened, hasLength(2));
       expect(opened.last, opened.first);
       expect(placed?.path, '${picked.path}/take.wav');
+    });
+
+    // 🗣️a-picker-over-the-app-crashes-the-gles-raster-on-1103-Q1 (유저
+    // 2026-11-25): a run that ends while the window is up leaves what it
+    // staged where the next launch looks
+    // (`SessionScratch.takeSavesLeftByRunsThatEnded`).
+    testWidgets("🚨what the window is handed stands in this run's outbox "
+        'while the window is up — not in the temp', (tester) async {
+      saveWindow(backedOut: 1);
+      addTearDown(SessionScratch.deleteThisRunsFolder);
+
+      await start(tester, (context) async {
+        await placeStagedFileForUser(
+          context,
+          suggestedName: 'take.wav',
+          write: writeTake,
+        );
+      });
+
+      expect(
+        File(opened.single.path).parent.parent.path,
+        Directory(SessionScratch.outboxFolder()).path,
+      );
+      await press(tester, pickAgain);
     });
 
     testWidgets('🗣️an export whose window FAILS is asked about too, the '

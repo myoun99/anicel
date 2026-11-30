@@ -142,7 +142,7 @@ void main() {
           onClear: () => heard.clears += 1,
           move: TimelineRangeMoveCallbacks(
             holds: (_) => rowHolds,
-            onBegin: (_) {
+            onBegin: (_, _) {
               heard.begins.add(heard.steps.length);
               return moveBegins;
             },

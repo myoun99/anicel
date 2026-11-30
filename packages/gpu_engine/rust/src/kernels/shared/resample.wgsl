@@ -20,7 +20,9 @@
 // does the way each one reaches into the source:
 //
 // * Blend (RESAMPLE_BLEND) — gathers taps under a tent and takes their
-//   weighted mean. New colours by definition.
+//   weighted mean. New colours by definition. Bilinear
+//   (RESAMPLE_BILINEAR) is the same tent held at its floor, however much
+//   a pixel spans (resample_blend_radius).
 // * Pick (RESAMPLE_PICK) — supersamples the preimage and elects the colour
 //   holding the most of it, copying its 32-bit word through byte for
 //   byte.
@@ -112,6 +114,7 @@ const RESAMPLE_PICK: u32 = 1u;
 // once on the CPU (resample.rs), where the plan reading the map needs it too.
 const RESAMPLE_COPY: u32 = 2u;
 const RESAMPLE_NEAREST: u32 = 3u;
+const RESAMPLE_BILINEAR: u32 = 4u;
 
 // 1 in Q.20, the matrix's scale.
 const RESAMPLE_ONE: i32 = 1048576;
@@ -204,7 +207,8 @@ struct ResampleMap {
   h: i32,
   // Blend's radius floor, Q.16.
   floor: u32,
-  // RESAMPLE_BLEND, RESAMPLE_PICK or RESAMPLE_COPY.
+  // RESAMPLE_BLEND, RESAMPLE_PICK, RESAMPLE_COPY, RESAMPLE_NEAREST or
+  // RESAMPLE_BILINEAR.
   mode: u32,
   // Q.20
   c: Wide,
@@ -261,6 +265,31 @@ fn resample_affine(map: ResampleMap) -> bool {
 // rnd(u, 16) without forming u + 2^15, which passes i32 near the edge.
 fn resample_round16(u: i32) -> i32 {
   return (u >> 16u) + ((u >> 15u) & 1);
+}
+
+// The source pixel `point` lands on, rnd(p, 16) a side: what Nearest
+// reads and the taps of the other modes centre on.
+fn resample_centre(point: ResamplePoint) -> vec2<i32> {
+  return vec2<i32>(resample_round16(point.u), resample_round16(point.v));
+}
+
+// Whether `map` samples by the tent (resample_blend): Blend, or Bilinear.
+fn resample_tented(map: ResampleMap) -> bool {
+  return map.mode == RESAMPLE_BLEND || map.mode == RESAMPLE_BILINEAR;
+}
+
+// The tent at `point` by `map`, a side: its radius, Q.16 — the extent
+// there, floored and capped; Bilinear's the floor alone —, and how many
+// whole source pixels its taps reach past the centre by it
+// (resample_blend; composite.wgsl reads what a workgroup's taps reach by
+// it).
+fn resample_blend_radius(map: ResampleMap, point: ResamplePoint) -> vec2<u32> {
+  let extent = select(point.extent, vec2<u32>(0u), map.mode == RESAMPLE_BILINEAR);
+  return min(max(extent, vec2<u32>(map.floor)), vec2<u32>(RESAMPLE_CEILING));
+}
+
+fn resample_reach(radius: vec2<u32>) -> vec2<i32> {
+  return vec2<i32>((radius + vec2<u32>(0xffffu)) >> vec2<u32>(16u));
 }
 
 // |u| < 2^31: an i32 other than its minimum.
@@ -387,9 +416,9 @@ fn resample_offset(s: i32, shift: u32, position: i32, twice: bool) -> i32 {
 // the-galaxy-tab-canvas-went-slow-on-build-1095: a frame of the screen
 // shown whole at x0.75 took its GPU 53 ms).
 fn resample_blend(map: ResampleMap, source: u32, point: ResamplePoint) -> u32 {
-  let radius = min(max(point.extent, vec2<u32>(map.floor)), vec2<u32>(RESAMPLE_CEILING));
-  let reach = vec2<i32>((radius + vec2<u32>(0xffffu)) >> vec2<u32>(16u));
-  let centre = vec2<i32>(resample_round16(point.u), resample_round16(point.v));
+  let radius = resample_blend_radius(map, point);
+  let reach = resample_reach(radius);
+  let centre = resample_centre(point);
   var red = Wide(0u, 0u);
   var green = Wide(0u, 0u);
   var blue = Wide(0u, 0u);
@@ -612,7 +641,7 @@ fn resample_pick_exact(source: u32, point: ResamplePoint) -> u32 {
   // The spec's ⌈(ext + 2^16) / 2^17⌉ looks one ring more for no value —
   // canvas base let it go for the speed (gpu-int-spec-canvas 16:48).
   let reach = vec2<i32>((point.extent + vec2<u32>(0x1ffffu)) >> vec2<u32>(17u));
-  let centre = vec2<i32>(resample_round16(point.u), resample_round16(point.v));
+  let centre = resample_centre(point);
   var word = 0u;
   if (resample_flat(source, centre, reach, &word)) {
     return word;
@@ -823,7 +852,7 @@ fn resample_pick_sampled(map: ResampleMap, source: u32, point: ResamplePoint) ->
     // billions of cells without changing a comparison.
     let side = 2u * min(vec2<u32>(span), vec2<u32>(128u)) + 1u;
     if (side.x * side.y <= nx * ny
-        && resample_flat(source, vec2<i32>(resample_round16(point.u), resample_round16(point.v)), span, &word)) {
+        && resample_flat(source, resample_centre(point), span, &word)) {
       return word;
     }
   }
@@ -917,14 +946,15 @@ fn resample(map: ResampleMap, source: u32, x: i32, y: i32) -> u32 {
   if (!resample_locate(map, x, y, &point)) {
     return 0u;
   }
-  if (resample_with_blend && map.mode == RESAMPLE_BLEND) {
+  if (resample_with_blend && resample_tented(map)) {
     return resample_blend(map, source, point);
   }
   // Nearest: the word under the spec's point p, floor(p) a side. u is p
   // less a half, so floor(p) is rnd(u, 16) — a centre on a border reads
   // the pixel right of it and under it.
   if (resample_with_nearest && map.mode == RESAMPLE_NEAREST) {
-    return resample_texel(source, resample_round16(point.u), resample_round16(point.v));
+    let centre = resample_centre(point);
+    return resample_texel(source, centre.x, centre.y);
   }
   if (!resample_with_pick) {
     return 0u;

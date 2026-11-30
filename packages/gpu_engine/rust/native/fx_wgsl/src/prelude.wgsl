@@ -34,10 +34,22 @@ struct AnicelFrame {
 @group(0) @binding(2) var<storage, read_write> anicel_host_output: array<u32>;
 @group(0) @binding(3) var<storage, read> anicel_host_values: array<vec4<i32>>;
 @group(0) @binding(4) var<storage, read> anicel_host_rows: array<u32>;
-@group(0) @binding(5) var<storage, read_write> anicel_host_cut: atomic<u32>;
+@group(0) @binding(5) var<storage, read_write> anicel_host_told: AnicelTold;
+
+// What a run tells the host back: whether it was cut, and the farthest any
+// invocation asked a picture for from its own pixel — across or down,
+// whichever is more (frame.rs's `TOLD`). A pixel farther than that from
+// every input pixel that changed asks what it asked before, so draws what
+// it drew (gpu_engine's kernels/plugin, card first-ink ②).
+struct AnicelTold {
+  cut: atomic<u32>,
+  far: atomic<u32>,
+}
 
 var<private> anicel_host_here: vec2<i32>;
 var<private> anicel_host_fuel: u32;
+// The farthest this invocation asked a picture for, which it has told.
+var<private> anicel_host_far: u32;
 // Whether any invocation of this group was cut: what a loop that waits at
 // a barrier breaks on, so the group leaves it together (Q6 ⓐ).
 var<workgroup> anicel_host_group_cut: atomic<u32>;
@@ -60,7 +72,7 @@ fn anicel_host_place(origin: vec2<i32>, size: vec2<i32>, x: i32, y: i32) -> i32 
 // uniformity check refuses.
 fn anicel_host_enter(at: vec3<u32>) {
   anicel_host_here = anicel_host_frame.out_origin + vec2<i32>(at.xy);
-  anicel_host_fuel = select(anicel_host_frame.fuel, 0u, atomicLoad(&anicel_host_cut) != 0u);
+  anicel_host_fuel = select(anicel_host_frame.fuel, 0u, atomicLoad(&anicel_host_told.cut) != 0u);
 }
 
 // Called at the top of every loop of the plugin's with what one turn costs
@@ -70,7 +82,7 @@ fn anicel_host_enter(at: vec3<u32>) {
 fn anicel_host_spend(cost: u32) -> bool {
   if (anicel_host_fuel < cost) {
     anicel_host_fuel = 0u;
-    atomicMax(&anicel_host_cut, 1u);
+    atomicMax(&anicel_host_told.cut, 1u);
     atomicMax(&anicel_host_group_cut, 1u);
     return true;
   }
@@ -102,9 +114,28 @@ fn anicel_here() -> vec2<i32> {
   return anicel_host_here;
 }
 
+// Called first in `anicel_in` and `anicel_row` with the place asked for,
+// wherever it lies: its distance from this invocation's pixel, told where
+// it is the farthest yet. Each side's distance is taken in u32, exact for
+// any two places; the told one is read first, so most invocations of a
+// run that asks alike change no shared word.
+fn anicel_host_ask(x: i32, y: i32) {
+  let here = anicel_host_here;
+  let across = select(u32(here.x) - u32(x), u32(x) - u32(here.x), x >= here.x);
+  let down = select(u32(here.y) - u32(y), u32(y) - u32(here.y), y >= here.y);
+  let far = max(across, down);
+  if (far > anicel_host_far) {
+    anicel_host_far = far;
+    if (far > atomicLoad(&anicel_host_told.far)) {
+      atomicMax(&anicel_host_told.far, far);
+    }
+  }
+}
+
 // The input's pixel at canvas place (x, y); transparent outside the input,
 // as spec 1's `Picture::at` answered None there.
 fn anicel_in(x: i32, y: i32) -> u32 {
+  anicel_host_ask(x, y);
   let at = anicel_host_place(anicel_host_frame.in_origin, anicel_host_frame.in_size, x, y);
   if (at < 0) {
     return 0u;
@@ -115,6 +146,7 @@ fn anicel_in(x: i32, y: i32) -> u32 {
 // The pixel at canvas place (x, y) of the layer in `slot` (a layer value);
 // transparent outside it and for a slot that names no layer.
 fn anicel_row(slot: i32, x: i32, y: i32) -> u32 {
+  anicel_host_ask(x, y);
   if (slot < 0 || slot >= anicel_host_frame.rows) {
     return 0u;
   }

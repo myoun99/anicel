@@ -123,8 +123,14 @@ class _PanelBuild {
       child: AppScrollbarLaneScope(
         lane: _state._lane,
         child: _CanvasEditorPanelShell(
-          rightStripBar: _state._shellBars.memoizedRightStripBar(),
-          horizontalStripBar: _state._shellBars.memoizedHorizontalStripBar(),
+          // The view the picture stands at (H108): the panbars built again
+          // as it stands at another, the pill told by its own signal.
+          rightStripBar: _onThePicture(
+            (_, _) => _state._shellBars.memoizedRightStripBar(),
+          ),
+          horizontalStripBar: _onThePicture(
+            (_, _) => _state._shellBars.memoizedHorizontalStripBar(),
+          ),
           bottomBar: _state._shellBars.memoizedBottomBar(),
           transport: _state.widget.transport,
           leftPill: _state._floor?.leftPill,
@@ -372,8 +378,11 @@ class _PanelBuild {
         // makes "선택하고 다른 툴" legible (R26
         // #18). Purely decorative: the layer
         // above owns all interaction.
-        if (idleSelection != null)
-          _state._idleSelectionAnts(idleSelection),
+        //
+        // In the deck while no selection layer is, drawing nothing while
+        // nothing is selected: the ants up are told the selection is gone
+        // as they are told it came ([AntsOnceTold]).
+        if (!_selectionLayerActive) _state._idleSelectionAnts(idleSelection),
         // I-119: the line from the last stroke's ants. Always in the deck —
         // they draw nothing while there is no line — and keyed, so the
         // tool layers above coming and going never make them anew.

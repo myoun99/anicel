@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/app_input_settings.dart';
+import 'package:anicel/src/models/canvas_viewport.dart';
+import 'package:anicel/src/models/project_background.dart';
 import 'package:anicel/src/ui/widgets/superellipse_clip.dart';
 import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/brush/brush_edit_cache_invalidation_sink.dart';
@@ -12,6 +14,7 @@ import 'package:anicel/src/ui/canvas/bitmap_surface_painter.dart';
 import '../helpers/brush_canvas_fixture.dart';
 import 'brush_canvas_test_helpers.dart';
 import '../helpers/number_pad_keyboard.dart';
+import '../helpers/text_finders.dart';
 import '../helpers/the_tree_goes_first.dart';
 
 /// What a PAN costs the panel beyond the redraw it genuinely owes.
@@ -50,6 +53,8 @@ void main() {
     required List<int> panelBuilds,
     required List<BitmapSurfacePainter?> painters,
     required ActiveStrokeOverlayModel overlay,
+    int paper = ProjectBackground.defaultPaperArgb,
+    ValueNotifier<CanvasViewport?>? viewportController,
   }) async {
     final frameKeys = BrushCanvasFixture.createFrameKeys();
     await tester.pumpWidget(
@@ -65,6 +70,8 @@ void main() {
             // the overlay and the panel hands a surface painter down — i.e.
             // the one the drawing floor actually runs in.
             activeStrokeOverlayModel: overlay,
+            paperColor: paper,
+            viewportController: viewportController,
             // ⚠️NO `viewport:` PARAMETER. `build` re-applies a non-null one
             // whenever it differs from the last value the panel published,
             // so a fixture that pins it CLOBBERS the pan on every frame —
@@ -166,17 +173,23 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('zooming DOES rebuild the pill — the readout is in it', (
-    tester,
-  ) async {
-    // The other half of the contract, and the reason this is not just
-    // "delete the viewport from the token": the pill prints the zoom, so a
-    // zoom must invalidate it. A memo that never breaks is a stale bar.
+  testWidgets('zooming reaches the readout — through its signal, the pill '
+      'kept', (tester) async {
+    // The other half of the contract: the pill prints the zoom, so a zoom
+    // must reach it. A memo that never breaks is a stale bar.
     //
     // The zoom arrives through the READOUT now — the ± steps went with
     // 유저 확정 2026-08-13 (줌은 드래그 숫자 하나) — which makes this test say
-    // what its name always claimed: the thing being typed into is the thing
-    // that must not be served stale.
+    // what it claims: the thing being typed into is the thing that must not
+    // be served stale.
+    //
+    // ↩️It reached it by throwing the pill away: the memo token carried the
+    // zoom, and this pinned that the pill was built again. H108
+    // (2026-11-30) read the zoom through the signal the turn and the flips
+    // already were (`shownViewport`, the view the canvas's picture stands
+    // at) — a picture catching a zoom up tells no build of the panel, and a
+    // token carrying it threw the pill away on every frame of a zoom as a
+    // whole viewport had on every frame of a pan.
     final overlay = ActiveStrokeOverlayModel();
     addTearDown(overlay.dispose);
     theTreeGoesFirst(tester);
@@ -202,14 +215,78 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
 
-    // LIVENESS — an entry that never committed would leave the token where
-    // it was and prove nothing about the memo.
-    expect(find.text('250.00%'), findsOneWidget);
+    expect(find.text('250.00%'), findsOneWidget, reason: 'not served stale');
     expect(
       identical(pillBody(tester), before),
-      isFalse,
-      reason: 'the zoom readout changed, so the bar must be rebuilt',
+      isTrue,
+      reason: 'the readout follows its signal, and the pill is kept',
     );
+
+    // ⛔CONTROL — the probe sees a pill thrown away: what the bar captures
+    // (the paper colour, F-114's lesson) builds it again.
+    await pumpPanel(
+      tester,
+      panelBuilds: panelBuilds,
+      painters: painters,
+      overlay: overlay,
+      paper: 0xFF102030,
+    );
+    expect(identical(pillBody(tester), before), isFalse);
+  });
+
+  testWidgets('a view handed in the place of the one the pill was built '
+      'with reaches the readout', (tester) async {
+    // 🐛The readout hears the notifier the view is kept in as the pill was
+    // built with it, and the memo kept the pill through a host handing
+    // another in its place — the main canvas takes its playback view at
+    // Play. The view moved on the one handed, and the readout went on
+    // saying the zoom of the one before (11-30,
+    // keyboard_zoom_passes_playback_test).
+    final overlay = ActiveStrokeOverlayModel();
+    addTearDown(overlay.dispose);
+    theTreeGoesFirst(tester);
+    final panelBuilds = <int>[0];
+    final painters = <BitmapSurfacePainter?>[];
+    final first = ValueNotifier<CanvasViewport?>(null);
+    final second = ValueNotifier<CanvasViewport?>(null);
+    addTearDown(first.dispose);
+    addTearDown(second.dispose);
+    Future<void> pumpWith(
+      ValueNotifier<CanvasViewport?> view, {
+      int paper = ProjectBackground.defaultPaperArgb,
+    }) => pumpPanel(
+      tester,
+      panelBuilds: panelBuilds,
+      painters: painters,
+      overlay: overlay,
+      paper: paper,
+      viewportController: view,
+    );
+    String readout() => tester
+        .widget<Text>(
+          find.descendant(
+            of: find.byKey(
+              const ValueKey<String>('canvas-viewport-zoom-label'),
+            ),
+            matching: find.anyText(),
+          ),
+        )
+        .data!;
+
+    await pumpWith(first);
+    await pumpWith(second);
+    final before = readout();
+    final now = second.value ?? CanvasViewport();
+    second.value = now.copyWith(zoom: now.zoom * 2);
+    await tester.pumpAndSettle();
+
+    final said = readout();
+    expect(said, isNot(before), reason: 'the zoom of the view handed');
+
+    // ⛔CONTROL — a pill built afresh (what the bar captures, the paper)
+    // says the same: the kept one is not merely other than before.
+    await pumpWith(second, paper: 0xFF102030);
+    expect(readout(), said);
   });
 
   testWidgets('a panel rebuild hands the layer stack the SAME surface '

@@ -1021,6 +1021,17 @@ class StoryboardEditTimelineCells extends StoryboardEditTarget {
   const StoryboardEditTimelineCells();
 }
 
+/// A rung of the storyboard's delete ladder
+/// ([StoryboardToolbarPanelContext._deleteRung]): what a press there names,
+/// and what it does — none where it names nothing.
+typedef _DeleteRung = ({PillSubject subject, void Function()? press});
+
+const _DeleteRung _noDelete = (subject: PillSubject.nothing, press: null);
+
+/// The rung that names cells, deleted by [press].
+_DeleteRung _cellsBy(void Function() press) =>
+    (subject: PillSubject.cells, press: press);
+
 /// The storyboard's context: the standing row crossed with the track-global
 /// playhead. Selections speak first, exactly as they do on the timeline's
 /// ladders — and the selections this panel writes (the cut range, the S-row
@@ -1460,45 +1471,61 @@ class StoryboardToolbarPanelContext
   /// a cut the band did not even cover (transition-row-range-in-the-cut,
   /// 2026-09-26).
   @override
-  PillSubject get deleteSubject {
+  PillSubject get deleteSubject => _deleteRung.subject;
+
+  @override
+  void deleteSelectionSubject() => _deleteRung.press?.call();
+
+  /// The rung of that ladder a press lands on: what it names, and what the
+  /// press does there — nothing where it names nothing.
+  /// ↩️The gate and the press each walked the ladder: a rung was a line to
+  /// write twice, and one written once is a button that names what its
+  /// press does not take.
+  _DeleteRung get _deleteRung {
+    final cells = session.cells;
     if (session.storyboardRows.storyboardSelectedCutIds.isNotEmpty) {
-      return PillSubject.cuts;
+      return (
+        subject: PillSubject.cuts,
+        press: session.deleteSelectionSubject,
+      );
     }
     // The rows rung, second as on the shared ladder (F-359) — its press
     // confirms first ([deletePress]).
     if (session.rowsHoldWhatDeleteTakes) {
-      return PillSubject.layers;
+      return (
+        subject: PillSubject.layers,
+        press: session.deleteSelectionSubject,
+      );
     }
-    if (session.cells.canDeleteCellForSelection) {
-      return PillSubject.cells;
+    if (cells.canDeleteCellForSelection) {
+      return _cellsBy(cells.deleteCellAtCurrentFrame);
     }
     // A live band claims the press even when it holds nothing this panel
     // may delete — the same guard the strip's comma verb already states.
     // Without it a band the collector refuses fell through to the cursor
     // rung, where a TRACK-ROW cursor means "delete the cut".
     if (_bandClaimsThePress) {
-      return PillSubject.nothing;
+      return _noDelete;
     }
-    return session.storyboardCursor.canDeleteBlockAtStoryboardCursor
-        ? PillSubject.cells
-        : PillSubject.nothing;
-  }
-
-  @override
-  void deleteSelectionSubject() {
-    if (session.storyboardRows.storyboardSelectedCutIds.isNotEmpty ||
-        session.rowsHoldWhatDeleteTakes) {
-      session.deleteSelectionSubject();
-      return;
+    // 🗣️H75 (유저 2026-11-27): 「그림교체라던가 잘라내기나 … 싱크나 프리나
+    // 그런데서 하는것들 … 다 콘티 레이어에서도 사용가능하게」. A projection
+    // row stood on is the timeline's cell (I-73, [_projectedCell]), so its
+    // delete is the cell's, as its clipboard is: the block under the
+    // playhead — and on a row riding the conte whose blocks are the conte's,
+    // the PICTURE of that block (H101-Q1).
+    // ↩️This rail's cursor answered there too. It names a block of the
+    // row's OWN ([StoryboardCursor.storyboardCursorBlockOrNull]), and a
+    // synced row has none — the button sat dark over a picture the
+    // timeline's delete takes.
+    if (_projectedCell != null) {
+      return cells.canDeleteCellAtCurrentFrame
+          ? _cellsBy(cells.deleteCellAtCurrentFrame)
+          : _noDelete;
     }
-    if (session.cells.canDeleteCellForSelection) {
-      session.cells.deleteCellAtCurrentFrame();
-      return;
-    }
-    if (_bandClaimsThePress) {
-      return;
-    }
-    session.storyboardCursor.deleteBlockAtStoryboardCursor();
+    final cursor = session.storyboardCursor;
+    return cursor.canDeleteBlockAtStoryboardCursor
+        ? _cellsBy(cursor.deleteBlockAtStoryboardCursor)
+        : _noDelete;
   }
 
   /// A cell band, or one of this rail's own — or a LANE range.

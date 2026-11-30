@@ -50,8 +50,8 @@ void main() {
   setUp(() {
     // The straight road — a save window that answers with a path, written
     // where it said — wherever this runs. A Mac asks the same window and
-    // moves the picture there from a room of its own (a test below), and
-    // the iPad's road is the last test's. (The macOS CI runner, 2026-10-15:
+    // writes there too (the tests below), and the iPad's road is the last
+    // test's. (The macOS CI runner, 2026-10-15:
     // three tests waited on a picker nobody answered — a Mac took the
     // iPad's road then, board mac-one-file-hand-over-still-makes-first.)
     FolderPicker.debugOperatingSystem = 'windows';
@@ -576,6 +576,32 @@ void main() {
     expect(watched.labels, [
       AppText.strings.saveProgressRunning,
     ], reason: 'no picker after it to back out of: SAVING, never READY');
+  });
+
+  testWidgets('🚨nothing is made around the place a Mac\'s save window '
+      'answered — that path is all its sandbox lets the app touch (H112-Q5: '
+      'written there straight)', (tester) async {
+    FolderPicker.debugOperatingSystem = 'macos';
+    final strip = await pumpApp(tester);
+    drawOnCurrentFrame(strip.projects.active);
+    // The window always answers in a folder that stands. One that does not
+    // stands in for the sandbox's refusal: a writer that made the folder
+    // its picture is written in would be seen making it.
+    final gone = '${folder.path}${Platform.pathSeparator}gone';
+    FolderPicker.debugSaveDestinationPicker = ({
+      required String suggestedName,
+      String? initialDirectory,
+    }) async => FolderGrant.granted(
+      path: '$gone${Platform.pathSeparator}frame.png',
+      kind: GrantKind.file,
+    );
+    final said = find.text(AppText.strings.commonNotice);
+
+    await pressRow(tester, 'menu-file-save-as-png');
+    await watchUntil(tester, () => said.evaluate().isNotEmpty);
+
+    expect(said, findsOneWidget, reason: '⛔premise: the write was refused');
+    expect(Directory(gone).existsSync(), isFalse);
   });
 
   testWidgets('🚨where the picker PLACES it (iPad), the write says it is '

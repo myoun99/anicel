@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
-import 'package:flutter/scheduler.dart' show SchedulerBinding;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/widgets.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
@@ -12,6 +12,7 @@ import '../../native/screen_texture.dart';
 import '../engine_screen_texture.dart';
 import '../layout/device_grid.dart';
 import '../widgets/still_raster.dart';
+import 'axis_turn.dart' show offsetAlong;
 import 'timeline_grid_tile_picture.dart';
 import '../listenable_rebind.dart';
 
@@ -51,12 +52,24 @@ class TimelineGridScreenHost extends StatefulWidget {
 
   final Widget child;
 
+  /// What of the frame up a grid's screen in the scene — [layer] — showed
+  /// as the scene was last built, in its box's pixels: null where all of it
+  /// ([_RenderGridScreen._shownPart]).
+  @visibleForTesting
+  static Path? debugShownOnly(TextureLayer layer) =>
+      (layer as _ScreenLayer)._shownOnly;
+
   @override
   State<TimelineGridScreenHost> createState() => _TimelineGridScreenHostState();
 }
 
 class _TimelineGridScreenHostState extends State<TimelineGridScreenHost> {
   final _GridScreen _screen = _GridScreen();
+
+  /// The scrolls around the grid and where each stood when last heard, so
+  /// a step that takes what the view shows past the frame up asks its rows
+  /// again in that frame ([_GridScreen.scrolled]).
+  final Map<ScrollPosition, double?> _scrolls = {};
 
   @override
   void initState() {
@@ -65,7 +78,55 @@ class _TimelineGridScreenHostState extends State<TimelineGridScreenHost> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The nearest scroll's position, heard as it is replaced; those
+    // around it, as they stand.
+    Scrollable.maybeOf(context);
+    final scrolls = <ScrollPosition>[];
+    context.visitAncestorElements((element) {
+      if (element case StatefulElement(state: final ScrollableState scroll)) {
+        scrolls.add(scroll.position);
+      }
+      return true;
+    });
+    _stopHearing();
+    for (final scroll in scrolls) {
+      _scrolls[scroll] = scroll.hasPixels ? scroll.pixels : null;
+      scroll.addListener(_heard);
+    }
+  }
+
+  /// A scroll around the grid moved, or said it did: how far each moved what
+  /// the view shows of the content it scrolls, told to the screen.
+  void _heard() {
+    for (final MapEntry(key: scroll, value: was) in _scrolls.entries) {
+      final now = scroll.hasPixels ? scroll.pixels : null;
+      if (now == was) {
+        continue;
+      }
+      _scrolls[scroll] = now;
+      if (was == null || now == null) {
+        continue;
+      }
+      final direction = scroll.axisDirection;
+      _screen.scrolled(
+        axisDirectionToAxis(direction),
+        axisDirectionIsReversed(direction) ? was - now : now - was,
+      );
+    }
+  }
+
+  void _stopHearing() {
+    for (final scroll in _scrolls.keys) {
+      scroll.removeListener(_heard);
+    }
+    _scrolls.clear();
+  }
+
+  @override
   void dispose() {
+    _stopHearing();
     _screen.stop();
     super.dispose();
   }
@@ -145,6 +206,8 @@ final class _GridScreen {
           slot.markNeedsPaint();
         }
       }
+      // And one the new frame up lacks, laid elsewhere than the one before.
+      _askRowsTheFrameUpLacks();
     },
   );
 
@@ -160,15 +223,68 @@ final class _GridScreen {
   /// tells which lay it shows.
   int _laysMade = 0;
 
-  /// The lay the frame up shows — null where none is up
-  /// ([ScreenTexture.shownFor]).
-  int? get _layUp => switch (_texture) {
+  /// What the frame up was laid for — where, and which lay — null where
+  /// none is up ([ScreenTexture.shownFor]).
+  _LaidFor? get _up => switch (_texture) {
     final texture? when texture.showsAFrame => switch (texture.shownFor) {
-      final _LaidFor up => up.lay,
+      final _LaidFor up => up,
       _ => null,
     },
     _ => null,
   };
+
+  /// The lay the frame up shows — null where none is up.
+  int? get _layUp => _up?.lay;
+
+  /// A scroll around the grid moved what the view shows of its box [along]
+  /// [axis], since the frame last laid out: the box asks again the rows the
+  /// frame up will not hold ([_askRowsTheFrameUpLacks]).
+  void scrolled(Axis axis, double along) {
+    if (!_mayAskRows) {
+      return;
+    }
+    if (_scrolledBy == Offset.zero) {
+      // Laid out again, the box stands where the scroll took it.
+      SchedulerBinding.instance.addPostFrameCallback(
+        (_) => _scrolledBy = Offset.zero,
+      );
+    }
+    _scrolledBy += offsetAlong(axis, along: along, across: 0);
+    _askRowsTheFrameUpLacks();
+  }
+
+  /// 🚨ASKED AS EITHER SIDE OF THE QUESTION MOVES — what the view will show
+  /// (a scroll, [scrolled]) and the frame up (a frame the GPU finished goes
+  /// up, [EngineScreenTexture]'s putUp): the box asks again each row that
+  /// lays and that the frame up will not hold
+  /// ([_RenderGridScreen._askRowsTheFrameUpLacks]).
+  ///
+  /// 🗣️Card a-fast-vertical-timeline-scroll-paints-row-pictures-a-notch-
+  /// behind-their-labels ⓐ again (검증 2026-11-27 00:04, at 1.5): the first
+  /// step back up after steps down, and the row it brought in at the top
+  /// stood cut for a frame where the frame up began. ↩️Asked at the scroll
+  /// alone: the frame up then, laid higher before the steps down, held the
+  /// row; the one laid at the last step down went up between the step and
+  /// its frame, and the row, held by the one before, was asked by none.
+  void _askRowsTheFrameUpLacks() {
+    if (_mayAskRows) {
+      _box!._askRowsTheFrameUpLacks(_up!, _scrolledBy);
+    }
+  }
+
+  /// Whether the rows may be asked again ([_askRowsTheFrameUpLacks]): a box
+  /// shows the screen with a frame up — ⛔and not while a frame is laid out
+  /// or painted (there it may not).
+  bool get _mayAskRows =>
+      _box != null &&
+      _up != null &&
+      shows &&
+      SchedulerBinding.instance.schedulerPhase !=
+          SchedulerPhase.persistentCallbacks;
+
+  /// How far the scrolls around the grid have moved what the view shows of
+  /// its box since the frame last laid out ([scrolled]).
+  Offset _scrolledBy = Offset.zero;
 
   /// Whether rows lay their tiles here at all: a box shows the screen, a
   /// texture is open for it, and the grids' passes are compiled
@@ -354,6 +470,81 @@ class _RenderGridScreen extends RenderBox {
   @override
   Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
 
+  /// 🚨A ROW THE FRAME UP HOLDS NOT DRAWS ITSELF IN THE FRAME A SCROLL BRINGS
+  /// IT IN ([_GridScreen.scrolled]), or a frame up laid elsewhere goes up
+  /// before ([_GridScreen._askRowsTheFrameUpLacks]): told the scroll as it
+  /// moves, before the
+  /// frame is laid out, the box asks again each row that lays and that what
+  /// the view will show of it — what it shows now, [scrolledBy] on — reaches
+  /// past where the frame up was laid. Painted in that frame, the row asks
+  /// whether the frame up holds it ([_upHolds]) and draws itself where not
+  /// ([TimelineGridScreenLaying.lay]).
+  ///
+  /// 🗣️Card a-fast-vertical-timeline-scroll-paints-row-pictures-a-notch-
+  /// behind-their-labels ⓐ (검증 2026-11-26 22:52): a wheel's step, and the
+  /// row it brought in at the edge stood a frame without its blocks, cut
+  /// where the frame up ended. ↩️A row asked only by the lay it was laid
+  /// with: one laid while out of the view — on none of the screen's pixels,
+  /// which hold what the view shows and its room ([_screenRoom]) — and
+  /// scrolled in paints nothing, so it took itself as up till the screen,
+  /// laid again, was.
+  /// ⛔Not asked as the frame is laid out: a box may not read the sizes of
+  /// those around it there, and once painting it may mark no row.
+  void _askRowsTheFrameUpLacks(_LaidFor up, Offset scrolledBy) {
+    final last = _shownLast;
+    if (!attached || last == null) {
+      return;
+    }
+    final shown = last.shift(scrolledBy);
+    // A pixel short of its edges: a row that stands on one is asked again,
+    // and its paint tells on whole device pixels.
+    final held = up.at.deflate(1);
+    for (final slot in _screen._slots) {
+      if (!slot._lays || !slot.attached || !slot.hasSize) {
+        continue;
+      }
+      final row = MatrixUtils.transformRect(
+        slot.getTransformTo(this),
+        Offset.zero & slot.size,
+      ).intersect(shown);
+      if (row.width > 0 &&
+          row.height > 0 &&
+          !(held.left <= row.left &&
+              held.top <= row.top &&
+              held.right >= row.right &&
+              held.bottom >= row.bottom)) {
+        slot.markNeedsPaint();
+      }
+    }
+  }
+
+  /// Whether the frame up was laid where it has what the view shows of
+  /// [slot]'s row now — all of it ([_holdsOn]). False where none is up.
+  bool _upHolds(_RenderGridScreenSlot slot) {
+    final up = _screen._up;
+    if (up == null) {
+      return false;
+    }
+    final view = owner!.rootNode!;
+    final toView = getTransformTo(view);
+    final shown = _inView(toView, _shownRect());
+    // On the whole device pixels it was laid on, as the box's pixels took
+    // it off them ([_composited]).
+    final laid = MatrixUtils.transformRect(toView, up.at);
+    return shown.isEmpty ||
+        _holdsOn(
+          Rect.fromLTRB(
+            laid.left.roundToDouble(),
+            laid.top.roundToDouble(),
+            laid.right.roundToDouble(),
+            laid.bottom.roundToDouble(),
+          ),
+          shown,
+          slot,
+          view,
+        );
+  }
+
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
@@ -390,10 +581,19 @@ class _RenderGridScreen extends RenderBox {
   ({Matrix4 toView, Rect shown}) _measured() {
     final view = owner!.rootNode!;
     final toView = getTransformTo(view);
-    final shown = _inView(toView, _shownRect());
+    final local = _shownLast = _shownRect();
+    final shown = _inView(toView, local);
     _screen.showed(shown, _inView(toView, Offset.zero & size));
     return (toView: toView, shown: shown);
   }
+
+  /// What of this box the view showed, in its own pixels, when it was last
+  /// measured ([_measured]) — as a frame was painted and composited: what
+  /// a scroll since is told against ([_askRowsTheFrameUpLacks]). ⚠️Not
+  /// measured again there: a viewport that lays its content out takes a
+  /// scroll into its transform as it lays out, one that paints it at its
+  /// offset at once.
+  Rect? _shownLast;
 
   /// [rect] taken to the view by [toView], on whole device pixels.
   /// ⚠️Asked empty before it is turned: what no clip left anything of is a
@@ -488,6 +688,47 @@ class _RenderGridScreen extends RenderBox {
       ),
       _ => null,
     };
+  }
+
+  /// What of the frame up, laid [at], the scene shows: all of it but what
+  /// a row draws itself over it — every part it laid that the frame up does
+  /// not show ([TimelineGridScreenLaying.lay]), and the whole of a row that
+  /// lays nothing here — or null where no row draws anything itself.
+  ///
+  /// 🚨WHAT A ROW DRAWS ITSELF, THE FRAME UP DOES NOT SHOW UNDER IT (card
+  /// a-fast-vertical-timeline-scroll-paints-row-pictures-a-notch-behind-
+  /// their-labels, 검증 t15 at 0.9, measured: a stand-in parted from its
+  /// tile by up to 12/255 at its slanted edges, its corners and its foot,
+  /// the flat paper alike). A row the frame up holds in part draws itself
+  /// whole — a row is not laid in part — and drew over the frame up's
+  /// picture of it: the pixels its shapes cover in part were laid twice
+  /// (one at its right edge, 72 over the tile's 65 on a ground of 31: the
+  /// same paper of 74 at 0.79 over itself). Under a stand-in lies what lies
+  /// under a tile — the sheet — and the two are one picture laid once.
+  /// ↩️Laid on whole device pixels (9dfb49d80): nearest sampling picks the
+  /// same pixel wherever a fraction puts it, and nothing changed.
+  /// ⚠️Even-odd: a row's parts and the rows touch, and none overlaps.
+  Path? _shownPart(Rect at) {
+    Path? only;
+    for (final slot in _screen._slots) {
+      if (!slot.attached || !slot.hasSize) {
+        continue;
+      }
+      final drawn = slot._lays
+          ? slot._drawnItself
+          : [Offset.zero & slot.size];
+      if (drawn.isEmpty) {
+        continue;
+      }
+      only ??= Path()
+        ..fillType = PathFillType.evenOdd
+        ..addRect(at);
+      final toBox = slot.getTransformTo(this);
+      for (final rect in drawn) {
+        only.addRect(MatrixUtils.transformRect(toBox, rect));
+      }
+    }
+    return only;
   }
 
   /// Whether a row that lays here stands elsewhere on this box than where
@@ -677,12 +918,26 @@ class _ScreenLayer extends TextureLayer {
   @override
   bool get alwaysNeedsAddToScene => true;
 
+  /// What of the frame up the rows cover with what they draw themselves,
+  /// cut out of it as it was last added ([_RenderGridScreen._shownPart]):
+  /// null where it was added whole, or not at all.
+  Path? _shownOnly;
+
   @override
   void addToScene(ui.SceneBuilder builder) {
-    _shown = _box._composited();
-    if (_shown != null) {
-      super.addToScene(builder);
+    final shown = _shown = _box._composited();
+    _shownOnly = null;
+    if (shown == null) {
+      return;
     }
+    final only = _shownOnly = _box._shownPart(shown.at);
+    if (only == null) {
+      super.addToScene(builder);
+      return;
+    }
+    builder.pushClipPath(only);
+    super.addToScene(builder);
+    builder.pop();
   }
 }
 
@@ -888,6 +1143,7 @@ class _RenderGridScreenSlot extends RenderProxyBox
       picture.letGo();
     }
     _laid.clear();
+    _drawnItself.clear();
   }
 
   void _leave() {
@@ -915,9 +1171,17 @@ class _RenderGridScreenSlot extends RenderProxyBox
         : [for (final rect in rects) ?_within(tile, rect)]) {
       part.picture.hold();
       _laid.add(part);
+      if (!up) {
+        _drawnItself.add(part.onto);
+      }
     }
     return up;
   }
+
+  /// What of the row its last paint drew itself over what it laid — the
+  /// parts the frame up did not show ([lay]), in the row's own pixels: the
+  /// frame up is not shown under them ([_RenderGridScreen._shownPart]).
+  final List<Rect> _drawnItself = [];
 
   /// Whether the frame up shows [of] — laid since a lay it shows. A slot on
   /// no screen answers as a test made it
@@ -929,7 +1193,12 @@ class _RenderGridScreenSlot extends RenderProxyBox
     }
     final since = _laidSince[of] ??= _laidBefore[of] ?? screen._laysMade + 1;
     final up = screen._layUp;
-    final shows = up != null && up >= since;
+    // And laid where it holds the row as it stands now ([_RenderGridScreen
+    // .performLayout]): a lay since which the row was not on its pixels.
+    final shows =
+        up != null &&
+        up >= since &&
+        (_heldByTheFrameUp ??= screen._box?._upHolds(this) ?? false);
     if (!shows) {
       _drawsWhatIsNotUp = true;
     }
@@ -938,6 +1207,10 @@ class _RenderGridScreenSlot extends RenderProxyBox
 
   /// [_laidSince] as the paint before this one left it.
   Map<Object, int> _laidBefore = const {};
+
+  /// Whether the frame up was laid where it holds the row, asked once a
+  /// paint that lays ([_RenderGridScreen._upHolds]).
+  bool? _heldByTheFrameUp;
 
   /// What of [tile] lies within [rect] of the row: that part of its
   /// picture onto that part of the row — null where none does.
@@ -975,6 +1248,7 @@ class _RenderGridScreenSlot extends RenderProxyBox
   void _paintRow(void Function() paint) {
     _letGo();
     _clipRects = null;
+    _heldByTheFrameUp = null;
     _laidBefore = _laidSince;
     _laidSince = {};
     _drawsWhatIsNotUp = false;

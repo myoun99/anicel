@@ -67,13 +67,7 @@ jobs:
       - uses: ./.github/actions/lavapipe
       - uses: ./.github/actions/rust-engine
       - name: Tests on the engine as this runner builds it
-        run: |
-          set -euo pipefail
-          bash tool/native_parity_tests.sh > "$RUNNER_TEMP/parity.txt"
-          echo "engine subset: $(wc -l < "$RUNNER_TEMP/parity.txt") of $(find test -name '*_test.dart' | wc -l) files"
-          # Run by the run plan, as every list run goes: the pins that wait
-          # for the collector alone and last (tool/affected_tests.dart).
-          dart tool/affected_tests.dart --files-from "$RUNNER_TEMP/parity.txt"
+        uses: ./.github/actions/engine-tests
 
   bundle:
     name: Linux bundle

@@ -131,6 +131,65 @@ void main() {
     );
   });
 
+  test('🚨🚨H110: the save that packs only what it wrote — every save that '
+      "is not the ratio's — dies as safely, and moves nothing it found",
+      () async {
+    final path = spreadOutFixture();
+    final beforeBytes = File(path).readAsBytesSync();
+    final before = openedAsTheAppWould(beforeBytes);
+    final found = parseAnicelZipLayoutFile(path);
+    var appendedLength = 0;
+    final recording = await recorded(() async {
+      final appended = appendAnicelEntries(
+        path: path,
+        newEntries: {'e1': filled(30, 77), 'fresh': filled(18, 5)},
+        removeNames: const {'e5'},
+      );
+      appendedLength = File(path).lengthSync();
+      await compactAnicelInPlace(
+        path: path,
+        layout: appended,
+        readers: (move: (_) async {}, holding: const {}),
+        from: found.centralDirectoryOffset,
+      );
+    });
+    final afterBytes = File(path).readAsBytesSync();
+    final after = openedAsTheAppWould(afterBytes);
+    final committingDied = {...after, 'e5': before['e5']!};
+
+    expect(
+      afterBytes.length,
+      lessThan(appendedLength),
+      reason: 'the directory it superseded is gone from the file',
+    );
+    final packed = parseAnicelZipLayoutFile(path);
+    for (final entry in found.entries) {
+      if (entry.name case 'e1' || 'e5') {
+        continue;
+      }
+      expect(
+        packed.entryNamed(entry.name)!.localHeaderOffset,
+        entry.localHeaderOffset,
+        reason: '${entry.name} was found, and the holes in front of it are '
+            "the ratio's to pack",
+      );
+    }
+    var states = 0;
+    for (final state in recording.statesFrom(beforeBytes)) {
+      final opened = openedAsTheAppWould(state);
+      expect(
+        sameContents(opened, before) ||
+            sameContents(opened, after) ||
+            sameContents(opened, committingDied),
+        isTrue,
+        reason: 'stopped after byte $states the file opened as neither '
+            'state: ${opened.keys.toList()..sort()}',
+      );
+      states += 1;
+    }
+    expect(states, greaterThan(0));
+  });
+
   test('🚨a directory whose entries are not where it says is not the last '
       'save — recovery never hands back bytes their own CRC disowns', () {
     // A directory still whole on disk while the bytes it names have been

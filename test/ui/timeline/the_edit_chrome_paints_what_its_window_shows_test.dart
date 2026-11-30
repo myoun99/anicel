@@ -21,6 +21,7 @@ import 'package:anicel/src/ui/timeline/timeline_frame_window.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_edit_chrome.dart';
 
 import '../../helpers/exposure_of.dart';
+import '../../helpers/grid_shapes_drawn.dart';
 import 'timeline_frame_geometry_probe.dart';
 import 'timeline_row_chrome_probe.dart';
 
@@ -73,14 +74,11 @@ void main() {
       devicePixelRatio: 1,
       windowBucket: window,
     );
+    // The boxes of the grips a paint draws, through the grid's raster.
     Iterable<Rect> drawnGrips() {
-      final canvas = TestRecordingCanvas();
-      painter.paint(canvas, const Size(1200 * 24, 28));
-      return [
-        for (final call in canvas.invocations)
-          if (call.invocation.memberName == #drawPath)
-            (call.invocation.positionalArguments.first as Path).getBounds(),
-      ];
+      final drawn = listenToGridShapes();
+      painter.paint(TestRecordingCanvas(), const Size(1200 * 24, 28));
+      return [for (final grip in drawn.grips) grip.rect];
     }
 
     expect(painter.targets, hasLength(600), reason: 'premise: every edge');
