@@ -61,3 +61,6 @@
 - Sur iPad, un export de cellulos ne remplaçait pas un fichier du même nom mais laissait une copie de plus à côté. Un fichier du même nom est désormais remplacé.
 - Sur Android, comme sur une Galaxy Tab, une seule image exportée en PNG arrivait sous un nom comme « 1.png (1) ». Le nom annoncé après l'export d'un seul fichier est désormais celui sous lequel il est vraiment arrivé.
 - Pendant un zoom, une rotation ou un retournement, le zoom et la rotation de la pilule du canevas et les barres de défilement bougeaient en avance alors que l'image du canevas n'avait pas encore changé. Ils suivent désormais l'endroit où l'image du canevas se tient vraiment.
+- Réinstaller un plugin d'effets sous le même nom, ou le supprimer, laissait l'ancien dans la liste alors que ses fichiers avaient été remplacés ou effacés.
+- Un son long est lu par tranches autour de l'endroit où il joue, et une tranche lue n'était jamais utilisée : le son ne jouait pas.
+- À l'import d'un dossier de plan dont le BG ou le BOOK a plusieurs versions, la plus récente figurait aussi dans la liste de ses propres anciennes versions.

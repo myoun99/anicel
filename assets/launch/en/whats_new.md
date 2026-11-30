@@ -61,3 +61,6 @@
 - On iPad, a cel export did not replace a file of the same name but left another copy beside it. A file of the same name is now replaced.
 - On Android, such as a Galaxy Tab, a single picture exported as PNG landed under a name such as "1.png (1)". The name told after a single-file export is now the name it really landed under.
 - While zooming, turning or flipping, the canvas pill's zoom and rotation and the scrollbars moved ahead while the canvas picture had not changed yet. They now follow where the canvas picture really stands.
+- Reinstalling an effect plug-in under the same name, or removing one, left the old one in the list although its files had been replaced or deleted.
+- A long sound is read in stretches around where it plays, and a stretch once read was never used, so the sound did not play.
+- Importing a cut folder whose BG or BOOK has several versions listed the latest version among its own older ones.
