@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_camera.dart';
@@ -215,11 +216,18 @@ void main() {
   });
 
   // The cut row stands on the cut pressed at the DOWN, every device; a
-  // finger's Shift press selects at its release. So the down stands down
-  // for a Shift press — or the finger would stand on the cut first and
-  // select from there.
-  testWidgets("a finger's Shift press on the cut row — a tablet's keyboard "
-      '— selects from S1 too, and stands nowhere', (tester) async {
+  // finger that navigates — the one-finger slot off draw — selects at its
+  // release. So the down stands down for a Shift press, or the finger would
+  // stand on the cut first and select from there.
+  testWidgets("a navigating finger's Shift press on the cut row — a "
+      "tablet's keyboard — selects from S1 too, and stands nowhere", (
+    tester,
+  ) async {
+    final kept = AppInput.settings.value;
+    addTearDown(() => AppInput.settings.value = kept);
+    AppInput.settings.value = kept.copyWith(
+      touchDragOneFinger: CanvasTouchDragAction.flip,
+    );
     final session = await _pump(tester);
     await _press(tester, _s1Row, 2);
     expect(session.playheadCursors.trackFrameNow(), 2, reason: '⛔전제');
