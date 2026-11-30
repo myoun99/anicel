@@ -308,8 +308,17 @@ Iterable<SheetMark> _rules(ConteSheetMetrics m) sync* {
 /// ([ConteSheetMetrics.windowInset]). ↩️Each window was ruled round in the
 /// black's place, the picture where it stood in the black, until the
 /// user's 「그만큼 그림이 작아지는것임 … 괘선은 삭제」 the same day.
+///
+/// 🗣️F-630 (유저 2026-12-01): 「검은 외곽선 미적용시 패널이나 컷 사이에
+/// 가로선이 없음. 이 가로선은 있어야하고」 — with none, a rule across the
+/// picture column between every two rows, where the black's bar between two
+/// windows stood ([_windowsParted]). ↩️I-118's 「괘선은 삭제」 had taken
+/// them with the rules round each window.
 Iterable<SheetMark> _silhouette(ConteSheetMetrics m) sync* {
-  if (!m.outlined) return;
+  if (!m.outlined) {
+    yield* _windowsParted(m);
+    return;
+  }
   yield SheetFill(
     SheetPaintLayer.form,
     rect: Rect.fromLTRB(m.pictureLeft, m.bodyTop, m.actionLeft, m.bodyBottom),
@@ -320,6 +329,21 @@ Iterable<SheetMark> _silhouette(ConteSheetMetrics m) sync* {
       SheetPaintLayer.form,
       rect: m.windowRect(row),
       argb: _paper,
+    );
+  }
+}
+
+/// With no black, the picture column's rule between every two of its rows
+/// — the form's, as the black is: every row is a window, a picture in it
+/// or not.
+Iterable<SheetMark> _windowsParted(ConteSheetMetrics m) sync* {
+  final w = m.ruleWidth;
+  for (var row = 1; row < m.rowsPerPage; row += 1) {
+    final y = m.rowTop(row);
+    yield SheetRule(
+      SheetPaintLayer.form,
+      rect: Rect.fromLTRB(m.pictureLeft, y - w / 2, m.actionLeft, y + w / 2),
+      argb: _rule,
     );
   }
 }
@@ -413,14 +437,16 @@ Iterable<SheetMark> _content(
 /// ([ContePlacedCell.actionRect]) — and under every row no cut takes
 /// (「컷이 없는 공간도 1칸마다 가로선 긋도록. 지금 컷 없으면 가로선
 /// 없으니까」). Content, since where a cut ends is the film's. Not over the
-/// silhouette: its black between two windows parts them already.
+/// picture column: its black, or with none its own rules ([_windowsParted]),
+/// parts every two windows there already.
 Iterable<SheetMark> _rulesAcross(ContePageLayout page) sync* {
   final m = page.metrics;
   if (m.form != ConteSheetForm.digital) return;
   final w = m.ruleWidth;
-  final spans = m.outlined
-      ? [(m.cutColumnLeft, m.pictureLeft), (m.actionLeft, m.bodyRight)]
-      : [(m.cutColumnLeft, m.bodyRight)];
+  final spans = [
+    (m.cutColumnLeft, m.pictureLeft),
+    (m.actionLeft, m.bodyRight),
+  ];
   final ends = [
     for (final band in page.cutBands) band.cutRect.bottom,
     if (page.emptyRowsFrom case final empty?)

@@ -149,11 +149,16 @@ class ConteSheetMetrics {
   /// picture then covers none of (유저 2026-10-21, I-118: 「외곽선 적용은
   /// 외곽선 영역이 추가되니 그만큼 그림이 작아지는것임. 미적용은 외곽선
   /// 영역이 없으니 화면 칸에 맞춰서 그림이 위치하도록. 즉 적용에 비해서
-  /// 커짐」). The cells are laid as the black lays them either way.
+  /// 커짐」). The cells are laid by it, so a window is the camera's shape
+  /// with the black or without (F-630, 유저 2026-12-01: 「칸이랑 그림이랑
+  /// 비율 안맞는거같은데? 그림(카메라비율)에 맞춰서 서식 재구성해야하는거
+  /// 아닌가. 외곽선 관계없이」). ↩️They were laid as the black lays them
+  /// either way, and with none a picture took its cell's width and left a
+  /// pale band under it.
   double get windowInset => outlined ? silhouetteBorder : ruleWidth;
 
   /// The project's camera ratio. Every picture WINDOW is exactly this shape
-  /// and the column is the window plus the silhouette's black — the picture
+  /// and the column is the window plus what stands round it — the picture
   /// keeps the film's shape and the text columns take what is left. A
   /// window of another shape showed the well beside every picture as a pale
   /// sliver (measured 2026-09-25, one of the three lines round a frame).
@@ -167,11 +172,10 @@ class ConteSheetMetrics {
   double get bodyHeight => bodyBottom - bodyTop;
   double get rowHeight => bodyHeight / rowsPerPage;
 
-  /// A window's height where the black stands round it — the measure the
-  /// cells are laid by, black or none.
-  double get windowHeight => rowHeight - 2 * silhouetteBorder;
-  double get pictureWidth =>
-      windowHeight * cameraAspect + 2 * silhouetteBorder;
+  /// A window's height inside what stands round it ([windowInset]) — the
+  /// measure the cells are laid by.
+  double get windowHeight => rowHeight - 2 * windowInset;
+  double get pictureWidth => windowHeight * cameraAspect + 2 * windowInset;
 
   double get cutColumnLeft => bodyLeft;
   double get cutColumnRight => cutColumnLeft + cutColumnWidth;
@@ -394,12 +398,11 @@ ConteCameraPlan conteCameraPlan(
   final screensTall = work.field.height / work.screen.height;
   final rows = (screensTall - 1e-9).ceil().clamp(1, conteCameraPictureRowsMax);
   final scale = _fieldScale(m, work, rows, reach: m.timeLeft);
-  final right =
-      m.pictureLeft + work.field.width * scale + 2 * m.silhouetteBorder;
+  final right = m.pictureLeft + work.field.width * scale + 2 * m.windowInset;
   return (
     pictureRows: rows,
     pictureRight: right,
-    pictureHeight: work.field.height * scale + 2 * m.silhouetteBorder,
+    pictureHeight: work.field.height * scale + 2 * m.windowInset,
     wordsBelow: right >= m.dialogueLeft - 1e-9,
     scale: scale,
   );
@@ -413,8 +416,8 @@ double _fieldScale(
   int pictureRows, {
   required double reach,
 }) {
-  final tallest = pictureRows * m.rowHeight - 2 * m.silhouetteBorder;
-  final widest = reach - m.pictureLeft - 2 * m.silhouetteBorder;
+  final tallest = pictureRows * m.rowHeight - 2 * m.windowInset;
+  final widest = reach - m.pictureLeft - 2 * m.windowInset;
   return [
     m.windowHeight / work.screen.height,
     tallest / work.field.height,
