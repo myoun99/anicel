@@ -471,24 +471,25 @@ _Lays _ofMask(
   );
 }
 
-/// [stamp], its top-left pixel at ([left], [top]), laid at full strength
-/// on [unders] — tiles of [grid]'s cel at their coordinates, null where it
-/// has none — as a picture stamped there lands
-/// ([compositeStrokePixelsOntoBitmapSurface]): what each becomes, the very
-/// tile where no byte of it changed, null where nothing is left.
+/// A stamp where it lies on a cel: its top-left pixel at ([left], [top]).
+typedef PlacedStamp = ({BrushStampImage stamp, int left, int top});
+
+/// [at]'s stamp laid at full strength on [unders] — tiles of [grid]'s cel
+/// at their coordinates, null where it has none — as a picture stamped
+/// there lands ([compositeStrokePixelsOntoBitmapSurface]): what each
+/// becomes, the very tile where no byte of it changed, null where nothing
+/// is left.
 ///
-/// ⚠️Only [unders]' coordinates are laid, however many more [stamp]
+/// ⚠️Only [unders]' coordinates are laid, however many more the stamp
 /// reaches: a caller that already knows what the others become (the texts'
 /// pairs of tiles, cel_text_laying.dart) would otherwise have them laid a
 /// second time over what they became.
 Map<TileCoord, BitmapTile?> stampLaidOver(
   BitmapSurface grid,
-  BrushStampImage stamp, {
-  required int left,
-  required int top,
+  PlacedStamp at, {
   required Map<TileCoord, BitmapTile?> unders,
 }) {
-  final over = _stampOver(grid, stamp, left: left, top: top, unders: unders);
+  final over = _stampOver(grid, at, unders);
   if (over == null) {
     return {...unders};
   }
@@ -506,13 +507,11 @@ Map<TileCoord, BitmapTile?> stampLaidOver(
 /// door alone differs, as [materializeStampOnceTold]'s does.
 Future<Map<TileCoord, BitmapTile?>> stampLaidOverOnceTold(
   BitmapSurface grid,
-  BrushStampImage stamp, {
-  required int left,
-  required int top,
+  PlacedStamp at, {
   required Map<TileCoord, BitmapTile?> unders,
   required void Function() unput,
 }) async {
-  final over = _stampOver(grid, stamp, left: left, top: top, unders: unders);
+  final over = _stampOver(grid, at, unders);
   if (over == null) {
     return {...unders};
   }
@@ -522,17 +521,15 @@ Future<Map<TileCoord, BitmapTile?>> stampLaidOverOnceTold(
   );
 }
 
-/// What [stampLaidOver] asks of the engine: [stamp] at ([left], [top]) as
-/// a picture stamped there lands, over the part of it the pasteboard's
-/// wall leaves, on each of [unders]' coordinates — null where none of it
-/// is left.
+/// What [stampLaidOver] asks of the engine: [at]'s stamp as a picture
+/// stamped there lands, over the part of it the pasteboard's wall leaves,
+/// on each of [unders]' coordinates — null where none of it is left.
 ({StampLandsAgain lands, List<TileAsk> asks})? _stampOver(
   BitmapSurface grid,
-  BrushStampImage stamp, {
-  required int left,
-  required int top,
-  required Map<TileCoord, BitmapTile?> unders,
-}) {
+  PlacedStamp at,
+  Map<TileCoord, BitmapTile?> unders,
+) {
+  final (:stamp, :left, :top) = at;
   final landing = DirtyRegion(
     left: left,
     top: top,

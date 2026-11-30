@@ -1284,7 +1284,15 @@ void main() {
   /// `targetCut`: the cut a file joins and the slot a new one takes are two
   /// answers, and a sound on the SE rows gives neither. 🔬`clean_code_diff`
   /// against master (`85e30eb3d`) names that one added and nothing gone.
-  const wideSignatures = 470;
+  ///
+  /// ⚠️470 → 469 on 2026-11-30, one down and none added (H108 — a float's
+  /// landing is laid with no wait for the GPU): `stampLaidOver` (five →
+  /// three) takes its stamp where it lies as one `PlacedStamp`, the record
+  /// a text's plate already was (`_stampOf`), and its told sibling
+  /// `stampLaidOverOnceTold` and the `_stampOver` both ask through came in
+  /// at four and three. 🔬This test's own scan on the tree both landed in:
+  /// 469.
+  const wideSignatures = 469;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took

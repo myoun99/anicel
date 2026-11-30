@@ -284,9 +284,7 @@ void main() {
       return {
         for (final MapEntry(key: coord, value: tile) in stampLaidOver(
           base,
-          stamp,
-          left: 55,
-          top: 75,
+          (stamp: stamp, left: 55, top: 75),
           unders: unders,
         ).entries)
           if (tile != null && !identical(tile, unders[coord])) coord: tile,

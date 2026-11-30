@@ -565,9 +565,7 @@ void main() {
     expect(
       () => stampLaidOver(
         small,
-        opaqueStamp().stamp!,
-        left: 0,
-        top: 0,
+        (stamp: opaqueStamp().stamp!, left: 0, top: 0),
         unders: const {},
       ),
       throwsStateError,

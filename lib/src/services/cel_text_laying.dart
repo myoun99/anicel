@@ -43,7 +43,7 @@ import '../models/brush_stamp_image.dart';
 import '../models/cel_text.dart';
 import '../models/tile_coord.dart';
 import 'bitmap_surface_brush_commit.dart'
-    show stampLaidOver, stampLaidOverOnceTold;
+    show PlacedStamp, stampLaidOver, stampLaidOverOnceTold;
 
 /// [surface]'s drawing with every text it carries laid over it, bottom to
 /// top — a surface that carries no texts, whose tiles are the cel as shown.
@@ -215,24 +215,8 @@ Map<TileCoord, BitmapTile?> celTilesWithPlatesLaid(
   List<CelTextPixels> plates,
 ) {
   final shown = {...unders};
-  for (final plate in plates) {
-    final asked = _askedOf(shown, plate, grid.tileSize);
-    if (asked.isEmpty) {
-      continue;
-    }
-    final (:stamp, :left, :top) = _stampOf(plate.plate, grid.tileSize);
-    _takeLaid(
-      shown,
-      plate,
-      asked,
-      stampLaidOver(
-        grid,
-        stamp,
-        left: left + plate.dx,
-        top: top + plate.dy,
-        unders: asked,
-      ),
-    );
+  for (final turn in _platesTurns(grid, shown, plates)) {
+    turn.laid = stampLaidOver(grid, turn.at, unders: turn.asked);
   }
   return shown;
 }
@@ -242,9 +226,8 @@ Map<TileCoord, BitmapTile?> celTilesWithPlatesLaid(
 /// at every place it is carried to (H108). [unput] is called where a
 /// plate's tiles were not put after all.
 ///
-/// ⚠️THE ONE FOLD STILL: what each plate is asked ([_askedOf]) and what it
-/// leaves ([_takeLaid]) are the waited fold's own — its door to the engine
-/// alone is another.
+/// ⚠️THE ONE FOLD STILL: its turns are the waited fold's own
+/// ([_platesTurns]) — its door to the engine alone is another.
 Future<Map<TileCoord, BitmapTile?>> celTilesWithPlatesLaidOnceTold(
   BitmapSurface grid,
   Map<TileCoord, BitmapTile?> unders,
@@ -252,27 +235,53 @@ Future<Map<TileCoord, BitmapTile?>> celTilesWithPlatesLaidOnceTold(
   required void Function() unput,
 }) async {
   final shown = {...unders};
+  for (final turn in _platesTurns(grid, shown, plates)) {
+    turn.laid = await stampLaidOverOnceTold(
+      grid,
+      turn.at,
+      unders: turn.asked,
+      unput: unput,
+    );
+  }
+  return shown;
+}
+
+/// THE ONE FOLD's turns over [shown], [plates] bottom → top: each plate
+/// that still has a coordinate to land on ([_askedOf]), as the stamp it
+/// lands as there.
+///
+/// ⚠️A turn's door lands it ([_PlateTurn.laid]) before asking for the
+/// next: [shown] takes what it laid ([_takeLaid]) then, and the plate over
+/// it is asked what it left. [shown] has taken every turn when they end.
+Iterable<_PlateTurn> _platesTurns(
+  BitmapSurface grid,
+  Map<TileCoord, BitmapTile?> shown,
+  List<CelTextPixels> plates,
+) sync* {
   for (final plate in plates) {
     final asked = _askedOf(shown, plate, grid.tileSize);
     if (asked.isEmpty) {
       continue;
     }
     final (:stamp, :left, :top) = _stampOf(plate.plate, grid.tileSize);
-    _takeLaid(
-      shown,
-      plate,
+    final turn = _PlateTurn(
+      (stamp: stamp, left: left + plate.dx, top: top + plate.dy),
       asked,
-      await stampLaidOverOnceTold(
-        grid,
-        stamp,
-        left: left + plate.dx,
-        top: top + plate.dy,
-        unders: asked,
-        unput: unput,
-      ),
     );
+    yield turn;
+    _takeLaid(shown, plate, asked, turn.laid);
   }
-  return shown;
+}
+
+/// A plate's turn in THE ONE FOLD ([_platesTurns]): the stamp it lands as
+/// ([at]) on each of [asked]'s coordinates, over what is there — and what
+/// that made of them ([laid]), put once by the door that landed it.
+final class _PlateTurn {
+  _PlateTurn(this.at, this.asked);
+
+  final PlacedStamp at;
+  final Map<TileCoord, BitmapTile?> asked;
+  late final Map<TileCoord, BitmapTile?> laid;
 }
 
 /// What [plate] still has to land on of [shown]: each coordinate it lays
@@ -431,7 +440,7 @@ bool _holdsColourBehindNothing(BitmapTile tile) => tile.readPixels((_, view) {
 /// [plate] as one picture over the box of its tiles, and where its top-left
 /// pixel lies on the grid — made once for it: a plate is the object it is,
 /// and a text carried lands the same one at each step of the hand.
-({BrushStampImage stamp, int left, int top}) _stampOf(
+PlacedStamp _stampOf(
   Map<TileCoord, BitmapTile> plate,
   int tileSize,
 ) => _stamps[plate] ??= () {
@@ -501,5 +510,5 @@ final Expando<BitmapTile> _laidAlone = Expando<BitmapTile>(
 );
 
 /// Each plate as one picture ([_stampOf]).
-final Expando<({BrushStampImage stamp, int left, int top})> _stamps =
-    Expando<({BrushStampImage stamp, int left, int top})>('celTextPlateStamps');
+final Expando<PlacedStamp> _stamps =
+    Expando<PlacedStamp>('celTextPlateStamps');

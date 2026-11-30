@@ -65,7 +65,7 @@ void main() {
   // One node dragged: a warp no affine makes.
   final bent = [
     for (var i = 0; i < rest.length; i += 1)
-      i == 4 ? CanvasPoint(x: rest[i].x + 5, y: rest[i].y - 3) : rest[i],
+      if (i == 4) CanvasPoint(x: rest[i].x + 5, y: rest[i].y - 3) else rest[i],
   ];
 
   BrushDab turn() => transformStampDab(float, turned);
