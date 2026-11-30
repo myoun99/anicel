@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut_id.dart';
@@ -11,7 +13,12 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/persistence/anicel_file_service.dart';
+import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart';
 import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
+
+import '../../helpers/a_cel_of_one_tile.dart';
+import '../../helpers/cels_parked_cold.dart';
+import '../../helpers/temp_dir.dart';
 
 /// An append's refs to verify — every clean cel's, named as the writer
 /// asks its entry — are listed a stretch at a time, the screen's turn
@@ -91,6 +98,49 @@ void main() {
       await cleanRefsLeftInPlace(elsewhere, dirty: {keyOf(99)}, into: here),
       isNotNull,
       reason: 'a dirty cel is written, wherever it read',
+    );
+  });
+
+  test('🚨a cel in RAM that is neither dirty nor in the file is written — '
+      'the walk asks only the refs, the save asks the rest', () async {
+    final directory = Directory.systemTemp.createTempSync('anicel-clean');
+    addTearDown(() => deleteTempQuietly(directory));
+    final path = '${directory.path}/a.anicel';
+    final project = createDefaultProject();
+    const canvas = CanvasSize(width: 8, height: 8);
+    BrushFrameKey ofProject(int i) => BrushFrameKey(
+      projectId: project.id,
+      trackId: const TrackId('track'),
+      cutId: const CutId('cut'),
+      layerId: const LayerId('layer'),
+      frameId: FrameId('frame-$i'),
+    );
+    const service = AnicelFileService();
+    await service.save(
+      project: project,
+      brushFrameStore: BrushFrameStore()
+        ..storeBakedSurface(ofProject(1), aCelFilled(canvas, [1, 2, 3, 255])),
+      filePath: path,
+    );
+    // Restored, not drawn: in RAM, clean, and read from no file — the
+    // file this project already has holds none of it.
+    final restored = BrushFrameStore()
+      ..restoreBaked({
+        ofProject(2): coldBlobOf(
+          ofProject(2),
+          aCelFilled(canvas, [4, 5, 6, 255]),
+        ),
+      });
+
+    await service.save(
+      project: project,
+      brushFrameStore: restored,
+      filePath: path,
+    );
+
+    expect(
+      [for (final entry in parseAnicelZipLayoutFile(path).entries) entry.name],
+      contains(anicelCelEntryName(ofProject(2))),
     );
   });
 }
