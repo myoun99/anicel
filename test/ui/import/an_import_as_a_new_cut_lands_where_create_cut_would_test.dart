@@ -20,6 +20,8 @@ import 'package:anicel/src/models/track_frame_range.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/import/import_dialog.dart';
+import 'package:anicel/src/ui/import/import_file_settings.dart'
+    show importIntoLabel;
 import 'package:anicel/src/ui/session/cut_placement.dart';
 
 import '../../helpers/settle_async.dart';
@@ -193,11 +195,23 @@ void main() {
     );
     await tester.pump();
     final into = find.byKey(ValueKey<String>('import-cell-into-$path'));
+    // A cell's word is an EllipsisText, which `find.byType(Text)` passes by.
     String said() => tester
-        .widgetList<Text>(find.descendant(of: into, matching: find.byType(Text)))
+        .widgetList<Text>(
+          find.descendant(
+            of: into,
+            matching: find.byWidgetPredicate((widget) => widget is Text),
+          ),
+        )
         .map((text) => text.data)
         .join();
     final before = said();
+    expect(before, isNotEmpty, reason: 'premise: the cell says its answer');
+    expect(
+      before,
+      isNot(importIntoLabel(ImportDestination.newCut)),
+      reason: 'premise: a press of 「새 컷으로」 would change it',
+    );
 
     sweep(s, 2, 6);
     await tester.ensureVisible(into);
