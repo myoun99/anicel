@@ -464,6 +464,55 @@ void main() {
       expect(redAt(s, mirror, 0), m2);
       expect(redAt(s, mirror, 2), m0);
     });
+
+    // 🗣️F-628 (유저 2026-12-01, 관제의 되읽기에 「이해한대로」): a synced
+    // row's blocks 1 · 2 carried one block on — held by either — leave its
+    // pictures as a plain row's move leaves its blocks: [3 · 1 · 2], the
+    // block passed going round to the place they left. ↩️Each carried
+    // block traded with the block it landed on, and the block carried onto
+    // the other carried one gave twice: picture 1 was lost, 3 shown twice.
+    test('🎯two of a row\'s blocks carried one on along it: the one they '
+        'pass goes round to the place they left, as on a plain row — '
+        'held by either (F-628)', () {
+      for (final (grab, frames) in [(2, 2), (0, 2)]) {
+        final (:s, :mirror, base: _, plain: _) = rows();
+        final (m0, m2, m4) = (
+          redAt(s, mirror, 0),
+          redAt(s, mirror, 2),
+          redAt(s, mirror, 4),
+        );
+        expect({m0, m2, m4}, hasLength(3), reason: '전제: three pictures');
+        final rowsBefore = s.requireActiveCut.layers;
+        sweep(s, mirror, from: 0, to: 3);
+
+        carry(s, mirror, grab: grab, frames: frames);
+        s.rangeMove.endFrameRangeMoveDrag();
+
+        expect(
+          [for (final at in [0, 2, 4]) redAt(s, mirror, at)],
+          [m4, m0, m2],
+          reason: 'held at frame $grab',
+        );
+        expect(s.requireActiveCut.layers, rowsBefore, reason: 'no block');
+        expect(s.frameRangeSelection.value!.startIndex, 2);
+        expect(s.frameRangeSelection.value!.endIndexExclusive, 6);
+      }
+    });
+
+    test('carried one back, the block passed goes round to the far '
+        'side', () {
+      final (:s, :mirror, base: _, plain: _) = rows();
+      final before = [for (final at in [0, 2, 4]) redAt(s, mirror, at)];
+      sweep(s, mirror, from: 2, to: 5);
+
+      carry(s, mirror, grab: 2, frames: -1);
+      s.rangeMove.endFrameRangeMoveDrag();
+
+      expect(
+        [for (final at in [0, 2, 4]) redAt(s, mirror, at)],
+        [before[1], before[2], before[0]],
+      );
+    });
   });
 
   group('every row on either end', () {

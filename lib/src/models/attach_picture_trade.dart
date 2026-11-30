@@ -87,8 +87,16 @@ List<CelPictureMove>? picturesTradedInAttachGroup({
 /// [onto] ([blockHeldAt], moved as far as the drag has gone). That one goes
 /// to the block of [onto] the hand stands on, the ones before it to the
 /// blocks before and the ones after to the blocks after, block for block —
-/// and each hands its own back. One that would land past either end of the
-/// row's blocks stays where it is.
+/// and the blocks they land on hand theirs back to the blocks they left, in
+/// order, as a move's landed-on blocks go ([landedOnGoBackTo]). One that
+/// would land past either end of the row's blocks stays where it is.
+///
+/// 🗣️F-628 (유저 2026-12-01, 관제의 되읽기에 「이해한대로 맞아」): on its
+/// own row, blocks 1 · 2 carried one block on leave the pictures [3 · 1 · 2]
+/// — as a plain row's move leaves its blocks: the block passed goes round
+/// to the place they left. ↩️Each carried block traded with the block it
+/// landed on, so the one carried onto the other gave twice — the drag held
+/// as no trade, and nothing moved.
 /// With them, the frames the blocks landed on reach on [onto], first start
 /// to last end: where a selection that follows the pictures stands. Null
 /// where the hand stands on no block, or none of [cels] lands on one.
@@ -156,14 +164,26 @@ picturesTradedInBlocks({
   final hung = <FrameId, FrameId>{
     for (final (:taker, :cel) in landed) taker.cel: cel,
   };
+  // A block landed on itself — on its own row, the hand on its own block —
+  // keeps its picture: no move. ↩️It traded with itself twice, a cel giving
+  // twice, which only the drag's refusal of that kept from showing.
   final given = <FrameId>{};
+  final arrivals = [
+    for (final MapEntry(key: taker, value: cel) in hung.entries)
+      if ((from, cel) != (onto.id, taker) && given.add(cel))
+        (cel: cel, taker: taker),
+  ];
+  final back = landedOnGoBackTo(
+    sources: [for (final (:cel, taker: _) in arrivals) (from, cel)],
+    targets: [for (final (:taker, cel: _) in arrivals) (onto.id, taker)],
+  );
   return (
     moves: [
-      for (final MapEntry(key: taker, value: cel) in hung.entries)
-        if (given.add(cel)) ...[
-          (fromRow: from, fromCel: cel, toRow: onto.id, toCel: taker),
-          (fromRow: onto.id, fromCel: taker, toRow: from, toCel: cel),
-        ],
+      for (final (:cel, :taker) in arrivals) ...[
+        (fromRow: from, fromCel: cel, toRow: onto.id, toCel: taker),
+        if (back[(onto.id, taker)] case (final row, final home)?)
+          (fromRow: onto.id, fromCel: taker, toRow: row, toCel: home),
+      ],
     ],
     start: landed.first.taker.start,
     endExclusive: landed.last.taker.endExclusive,

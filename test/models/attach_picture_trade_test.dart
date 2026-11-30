@@ -155,6 +155,50 @@ void main() {
     test('⚠️Mine: a cel two blocks show trades once', () {
       expect(traded(['a', 'a'], at: 0), trade('a', 'x0'));
     });
+
+    // 🗣️F-628: on their own row, blocks carried onto blocks carried with
+    // them are no landing — the one passed goes round to the place left.
+    group('🎯F-628: carried along their own row', () {
+      CelPictureMove hang(String cel, String taker) => (
+        fromRow: onto,
+        fromCel: FrameId(cel),
+        toRow: onto,
+        toCel: FrameId(taker),
+      );
+      List<CelPictureMove>? along(
+        List<String> cels, {
+        required int at,
+        int held = 0,
+      }) => picturesTradedInBlocks(
+        from: onto,
+        cels: [for (final cel in cels) FrameId(cel)],
+        onto: row,
+        hand: (held: held, at: at),
+      )?.moves;
+
+      test('two carried one on: each goes on, the one passed to the place '
+          'they left — held by either', () {
+        final turn = [
+          hang('x0', 'x2'),
+          hang('x2', 'x4'),
+          hang('x4', 'x0'),
+        ];
+        expect(along(['x0', 'x2'], held: 1, at: 4), turn);
+        expect(along(['x0', 'x2'], at: 2), turn);
+      });
+
+      test('carried one back, the one passed goes round to the far side', () {
+        expect(along(['x2', 'x4'], at: 0), [
+          hang('x2', 'x0'),
+          hang('x0', 'x4'),
+          hang('x4', 'x2'),
+        ]);
+      });
+
+      test('landed on themselves, nothing moves', () {
+        expect(along(['x0', 'x2'], at: 0), isEmpty);
+      });
+    });
   });
 
   group('🎯H111: the block a hand holds, and the frame it holds it at', () {
