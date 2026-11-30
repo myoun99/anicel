@@ -21,6 +21,7 @@ import 'package:anicel/src/ui/theme/app_theme.dart';
 import '../../helpers/app_shortcuts.dart';
 import '../../helpers/fake_playback_transport.dart';
 import '../../helpers/panel_finders.dart';
+import '../../helpers/settle_async.dart';
 import '../../helpers/text_finders.dart';
 
 /// 🚨R6q3 — 유저 2026-08-25, 답 2번: 「키보드 줌도 통과시킨다. 재생 중 줌은
@@ -60,6 +61,28 @@ void main() {
         ),
       )
       .data!;
+
+  /// What the zoom pill says once it says other than [shown]: the zoom the
+  /// canvas's picture stands at, which trails the view till the GPU has
+  /// finished the frame drawn for it (🗣️H108 — `_CanvasViewportPanbar`).
+  /// Waited for in real time, not given a pump: one pump was all it took
+  /// while the pill said the view as it is, and is all it still takes in a
+  /// file's first test, which has no engine to draw the frame on.
+  Future<String> zoomShownPast(
+    WidgetTester tester,
+    String shown, {
+    required String reason,
+  }) async {
+    expect(
+      await settleAsync(
+        tester,
+        () => textOf(tester, 'canvas-viewport-zoom-label') != shown,
+      ),
+      isTrue,
+      reason: reason,
+    );
+    return textOf(tester, 'canvas-viewport-zoom-label');
+  }
 
   Future<void> shifted(WidgetTester tester, LogicalKeyboardKey key) async {
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
@@ -105,11 +128,7 @@ void main() {
       reason: 'zoom is navigation — 「입력 수단과 무관하게 한 법」 with the '
           'wheel and the pinch — and Shift alone was not an input',
     );
-    expect(
-      textOf(tester, 'canvas-viewport-zoom-label'),
-      isNot(before),
-      reason: 'and the view zoomed',
-    );
+    await zoomShownPast(tester, before, reason: 'and the view zoomed');
 
     session.playbackRig.transports.stopAll();
     await tester.pumpAndSettle();
@@ -129,18 +148,25 @@ void main() {
         SingleActivator(LogicalKeyboardKey.keyJ),
       ]);
     await tester.pump();
+    final fitted = textOf(tester, 'canvas-viewport-zoom-label');
     await shifted(tester, LogicalKeyboardKey.keyE);
-    final zoomed = textOf(tester, 'canvas-viewport-zoom-label');
+    final zoomed = await zoomShownPast(
+      tester,
+      fitted,
+      reason: '⛔premise: zoomed off the fit',
+    );
 
     await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
     await tester.pump();
     expect(session.playbackRig.playback.isPlaying, isTrue);
-    expect(
-      textOf(tester, 'canvas-viewport-zoom-label'),
-      isNot(zoomed),
-      reason: 'and the view fitted',
-    );
+    await zoomShownPast(tester, zoomed, reason: 'and the view fitted');
 
+    expect(
+      session.playbackRig.playback.isPlaying,
+      isTrue,
+      reason: '⛔premise: the canvas still plays as the straighten is '
+          'pressed',
+    );
     await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
     await tester.pump();
     expect(session.playbackRig.playback.isPlaying, isFalse);
@@ -170,11 +196,7 @@ void main() {
       isTrue,
       reason: 'the gate knew it for a zoom',
     );
-    expect(
-      textOf(tester, 'canvas-viewport-zoom-label'),
-      isNot(before),
-      reason: 'and the map zoomed',
-    );
+    await zoomShownPast(tester, before, reason: 'and the map zoomed');
 
     session.playbackRig.transports.stopAll();
     await tester.pumpAndSettle();
