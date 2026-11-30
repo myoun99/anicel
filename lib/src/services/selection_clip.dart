@@ -70,6 +70,17 @@ sealed class SelectionClip {
   factory SelectionClip.outline(CanvasSelectionRegion region) =>
       _OutlineClip(region);
 
+  /// Every pixel of [box], whole: what a lift takes over the ink of the
+  /// tiles a selection takes whole (`liftTakingWholeTiles`). Those tiles
+  /// meet no edge of the selection — its mask takes every inked pixel of
+  /// theirs whole —, so this takes what the selection would there, with
+  /// no selection read, over a box of its own: the engine's lift gathers
+  /// over its mask's box (H108, 브러시/렌더링 2026-12-01 03:11 ⓑ — 「전부
+  /// 덮는 마스크 OK」).
+  factory SelectionClip.whole(
+    ({int left, int top, int width, int height}) box,
+  ) => _WholeClip(box);
+
   /// Every pixel this clip can select — the box of the whole reading, what
   /// [maskOnEngine] is made over and a lift takes (`liftSelectionPixels`);
   /// null where it can select none.
@@ -165,6 +176,55 @@ final class _OutlineClip extends SelectionClip {
   }) => _region.maskFor(left: left, top: top, width: width, height: height);
 }
 
+/// A clip whose mask is a byte a pixel over its [box] ([_overItsBox]), the
+/// windows [maskFor] reads cut from it.
+abstract final class _CutFromItsBox extends SelectionClip {
+  /// The mask's bytes over the whole [box], row after row.
+  Uint8List get _overItsBox;
+
+  @override
+  bool mayCover(DirtyRegion pixels) {
+    final box = this.box;
+    return box != null &&
+        pixels.rightExclusive > box.left &&
+        pixels.left < box.left + box.width &&
+        pixels.bottomExclusive > box.top &&
+        pixels.top < box.top + box.height;
+  }
+
+  @override
+  Uint8List maskFor({
+    required int left,
+    required int top,
+    required int width,
+    required int height,
+  }) {
+    final mask = Uint8List(width * height);
+    final box = this.box;
+    if (box == null) {
+      return mask;
+    }
+    final fromX = math.max(left, box.left);
+    final toX = math.min(left + width, box.left + box.width);
+    final fromY = math.max(top, box.top);
+    final toY = math.min(top + height, box.top + box.height);
+    if (toX <= fromX || toY <= fromY) {
+      return mask;
+    }
+    final read = _overItsBox;
+    for (var y = fromY; y < toY; y += 1) {
+      final row = (y - top) * width;
+      mask.setRange(
+        row + fromX - left,
+        row + toX - left,
+        read,
+        (y - box.top) * box.width + fromX - box.left,
+      );
+    }
+    return mask;
+  }
+}
+
 /// A selection read at its softness inside its wall: its mask made on the
 /// engine over its whole box ([maskOnEngine]), and the windows [maskFor]
 /// reads cut from that same mask read back.
@@ -174,7 +234,7 @@ final class _OutlineClip extends SelectionClip {
 /// second maker of one selection, whose 8-bit fold could leave other bytes
 /// than the engine's (board `a-selection-mask-is-built-on-the-cpu-at-every-move`,
 /// L2d).
-final class _ReadClip extends SelectionClip {
+final class _ReadClip extends _CutFromItsBox {
   _ReadClip(
     this._region, {
     required PasteboardWall wall,
@@ -187,16 +247,6 @@ final class _ReadClip extends SelectionClip {
 
   @override
   final ({int left, int top, int width, int height})? box;
-
-  @override
-  bool mayCover(DirtyRegion pixels) {
-    final box = this.box;
-    return box != null &&
-        pixels.rightExclusive > box.left &&
-        pixels.left < box.left + box.width &&
-        pixels.bottomExclusive > box.top &&
-        pixels.top < box.top + box.height;
-  }
 
   /// Over the whole reading's box: the windows [maskFor] reads are cut
   /// from it. On the engine it is passes the UI thread does not wait for,
@@ -223,43 +273,50 @@ final class _ReadClip extends SelectionClip {
   /// verb's Dart pass, a lift's Dart walk, an erase read as a picture),
   /// which the app does not take; read again a window each, a selection's
   /// inverse would be its wall read back a tile each.
-  Uint8List get _read => _readBytes ??= maskOnEngine().read();
+  @override
+  Uint8List get _overItsBox => _readBytes ??= maskOnEngine().read();
   Uint8List? _readBytes;
 
   @override
   bool get readsHere => _readBytes != null;
+}
+
+/// Every pixel of [box] ([SelectionClip.whole]): 255 over it, made on the
+/// engine as a selection of that one rectangle — the one maker of a mask
+/// there ([EngineSelectionMasks.of]), whose passes the UI thread does not
+/// wait for —, and here with nothing to read.
+final class _WholeClip extends _CutFromItsBox {
+  _WholeClip(this.box);
 
   @override
-  Uint8List maskFor({
-    required int left,
-    required int top,
-    required int width,
-    required int height,
-  }) {
-    final mask = Uint8List(width * height);
-    final box = this.box;
-    if (box == null) {
-      return mask;
-    }
-    final fromX = math.max(left, box.left);
-    final toX = math.min(left + width, box.left + box.width);
-    final fromY = math.max(top, box.top);
-    final toY = math.min(top + height, box.top + box.height);
-    if (toX <= fromX || toY <= fromY) {
-      return mask;
-    }
-    final read = _read;
-    for (var y = fromY; y < toY; y += 1) {
-      final row = (y - top) * width;
-      mask.setRange(
-        row + fromX - left,
-        row + toX - left,
-        read,
-        (y - box.top) * box.width + fromX - box.left,
-      );
-    }
-    return mask;
+  final ({int left, int top, int width, int height}) box;
+
+  @override
+  GpuMask _madeOnEngine() {
+    final (:left, :top, :width, :height) = box;
+    return EngineSelectionMasks.of(
+      CanvasSelectionRegion.shape(
+        CanvasSelectionShape.rect(
+          left: left.toDouble(),
+          top: top.toDouble(),
+          right: (left + width).toDouble(),
+          bottom: (top + height).toDouble(),
+        ),
+      ).spelled,
+      box: box,
+      grow: 0,
+      feather: 0,
+      antiAlias: false,
+    );
   }
+
+  @override
+  bool get readsHere => true;
+
+  @override
+  Uint8List get _overItsBox => _whole ??= Uint8List(box.width * box.height)
+    ..fillRange(0, box.width * box.height, 255);
+  Uint8List? _whole;
 }
 
 /// Whether every byte of [bytes] is at least [least] — 1 or 255 —, four at

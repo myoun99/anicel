@@ -3,10 +3,11 @@
 @Timeout(Duration(minutes: 3))
 library;
 
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gpu_engine/gpu_engine.dart' show debugWaitsHere;
+import 'package:gpu_engine/gpu_engine.dart' show GpuSampling, debugWaitsHere;
 
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
@@ -21,7 +22,10 @@ import 'package:anicel/src/services/bitmap_surface_geometry.dart'
     show bitmapSurfaceContentBounds;
 import 'package:anicel/src/services/canvas_selection.dart';
 import 'package:anicel/src/services/canvas_selection_region.dart';
+import 'package:anicel/src/services/resample/resample_kernel.dart'
+    show ResampleMode;
 import 'package:anicel/src/services/selection_lift.dart';
+import 'package:anicel/src/services/stamp_carry.dart';
 import 'package:anicel/src/ui/canvas/canvas_selection_layer.dart'
     show floatSurfaceOf, floatSurfaceOfTiles;
 
@@ -227,6 +231,101 @@ void main() {
         sequence: BrushDabSequence(dabs),
       ).surface;
 
+  /// The box [dab]'s stamp stands over on the canvas.
+  ({int left, int top, int width, int height}) boxOf(BrushDab dab) {
+    final stamp = dab.stamp!;
+    final left = dab.center.x - stamp.width / 2;
+    final top = dab.center.y - stamp.height / 2;
+    expect(left, left.roundToDouble(), reason: 'a lift stands on whole pixels');
+    expect(top, top.roundToDouble(), reason: 'a lift stands on whole pixels');
+    return (
+      left: left.round(),
+      top: top.round(),
+      width: stamp.width,
+      height: stamp.height,
+    );
+  }
+
+  /// 🎯THE STAMP OF TILES TAKEN WHOLE IS THEIR INK, AS FAR PAST IT AS A WARP
+  /// READS, WITHIN THE SELECTION (H108, 브러시/렌더링 2026-12-01 03:11 ·
+  /// 07:4x): the box of [taken]'s ink on the canvas, grown by the farthest
+  /// any resample reads, cut to [selected].
+  ({int left, int top, int width, int height}) cutToTheirInk(
+    Map<TileCoord, BitmapTile> taken,
+    ({int left, int top, int width, int height}) selected,
+  ) {
+    var (left, top, right, bottom) = (1 << 30, 1 << 30, -(1 << 30), -(1 << 30));
+    for (final MapEntry(key: coord, value: tile) in taken.entries) {
+      final ink = tile.inkBounds!;
+      left = math.min(left, coord.x * side + ink.left);
+      top = math.min(top, coord.y * side + ink.top);
+      right = math.max(right, coord.x * side + ink.rightExclusive);
+      bottom = math.max(bottom, coord.y * side + ink.bottomExclusive);
+    }
+    final reach = GpuSampling.values.map((s) => s.reach).reduce(math.max);
+    left = math.max(left - reach, selected.left);
+    top = math.max(top - reach, selected.top);
+    right = math.min(right + reach, selected.left + selected.width);
+    bottom = math.min(bottom + reach, selected.top + selected.height);
+    return (left: left, top: top, width: right - left, height: bottom - top);
+  }
+
+  /// [dab]'s stamp over [box] alone, clear where it stands over none of it.
+  Uint8List windowOf(
+    BrushDab dab,
+    ({int left, int top, int width, int height}) box,
+  ) {
+    final from = boxOf(dab);
+    final rgba = dab.stamp!.rgba;
+    final window = Uint8List(box.width * box.height * 4);
+    for (var y = 0; y < box.height; y += 1) {
+      for (var x = 0; x < box.width; x += 1) {
+        final fromX = box.left + x - from.left;
+        final fromY = box.top + y - from.top;
+        if (fromX < 0 ||
+            fromY < 0 ||
+            fromX >= from.width ||
+            fromY >= from.height) {
+          continue;
+        }
+        window.setRange(
+          (y * box.width + x) * 4,
+          (y * box.width + x) * 4 + 4,
+          rgba,
+          (fromY * from.width + fromX) * 4,
+        );
+      }
+    }
+    return window;
+  }
+
+  /// [got] and [want] hold the same pixels — every tile either holds,
+  /// where the other holds none read as clear.
+  void expectSameLanding(
+    BitmapSurface got,
+    BitmapSurface want, {
+    required String what,
+  }) {
+    Uint8List bytesOf(BitmapSurface surface, TileCoord coord) =>
+        surface.tiles[coord]?.pixels ?? Uint8List(side * side * 4);
+    var inked = 0;
+    for (final coord in {...got.tiles.keys, ...want.tiles.keys}) {
+      final (a, b) = (bytesOf(got, coord), bytesOf(want, coord));
+      for (var i = 0; i < a.length; i += 1) {
+        if (a[i] != b[i]) {
+          fail(
+            '$what: at tile $coord, pixel ${i ~/ 4} channel ${i % 4}, '
+            '${a[i]} where $what lands ${b[i]}',
+          );
+        }
+        if (i % 4 == 3 && a[i] != 0) {
+          inked += 1;
+        }
+      }
+    }
+    expect(inked, greaterThan(0), reason: '⛔premise: $what lands ink');
+  }
+
   for (final MapEntry(key: name, value: regionOf) in takenWhole.entries) {
     for (final options in softnesses) {
       // A feather fades the whole picture's edge, which is its ink's.
@@ -283,8 +382,23 @@ void main() {
           what: 'the float',
           seen: true,
         );
-        expect(lift.stampDab.center, pixels.stampDab.center);
-        expect(lift.stampDab.stamp!.rgba, pixels.stampDab.stamp!.rgba);
+        final cut = cutToTheirInk(tiles.taken, boxOf(pixels.stampDab));
+        expect(boxOf(lift.stampDab), cut, reason: 'it stands over their ink');
+        expect(
+          lift.stampDab.stamp!.rgba,
+          windowOf(pixels.stampDab, cut),
+          reason: "the pixels' road's stamp there",
+        );
+        expect(
+          (lift.eraseDab.center, lift.eraseDab.size),
+          (pixels.eraseDab.center, pixels.eraseDab.size),
+          reason: "the erase is the selection's own",
+        );
+        expect(
+          (lift.eraseDab.stamp!.width, lift.eraseDab.stamp!.height),
+          (pixels.eraseDab.stamp!.width, pixels.eraseDab.stamp!.height),
+          reason: "the erase is the selection's own",
+        );
         expectSamePicture(
           landed(surface, [lift.eraseDab, lift.stampDab]),
           landed(surface, [pixels.eraseDab, pixels.stampDab]),
@@ -293,6 +407,163 @@ void main() {
       });
     }
   }
+
+  // 🎯A MOVE LANDS THE STAMP CUT TO ITS INK AS IT LANDS THE SELECTION'S
+  // WHOLE BOX, TO THE BYTE (H108, 브러시/렌더링 2026-12-01 03:11 — 「항등 ·
+  // 이동은 바이트 같음」): a typed half-pixel move lands each picture's corner
+  // rounded on its own (`BrushStampImage.landingRect`), and the two corners
+  // stand whole pixels apart.
+  for (final MapEntry(key: name, value: regionOf) in takenWhole.entries) {
+    test('🎯$name, a typed half-pixel move: the stamp cut to its ink lands '
+        "what the selection's whole box lands", () {
+      final surface = artwork();
+      final region = regionOf(surface);
+      final cut = liftTakingWholeTiles(
+        region: region,
+        surface: surface,
+        liftId: 'cut',
+      )!.lift!.stampDab;
+      final whole = buildSelectionLiftDabs(
+        region: region,
+        surface: surface,
+        liftId: 'whole',
+      )!.stampDab;
+      final move = AffineCarry(
+        SelectionAffine(pivot: CanvasPoint(x: 0, y: 0), tx: 7.5, ty: -3.5),
+        mode: ResampleMode.blend,
+      );
+      final ground = BitmapSurface(canvasSize: canvas, tileSize: side);
+      expectSameLanding(
+        landed(ground, [move.through(cut)]),
+        landed(ground, [move.through(whole)]),
+        what: "the selection's whole box",
+      );
+    });
+  }
+
+  // 🎯A WARP LANDS THE INK, NOT THE MARQUEE AROUND IT: every selection that
+  // holds the ink, and as far past it as a warp reads, cuts the one stamp
+  // and lands it as one.
+  //
+  // 🔬Not what the whole box lands to the byte — and that was never the
+  // box's own either: R1 reads a picture from its corner, so where the
+  // picture stands moves a tap by a hair. On master two selections around
+  // this very ink, each lifting its whole box, landed apart (a turn and a
+  // stretch, blended: 323–578 pixels by at most 2 · picked: 12–41 by up to
+  // 255 · a perspective: 7,830–9,084 by up to 52 — the ellipse's box
+  // against the lasso's and a marquee's), and the stamp cut to its ink
+  // landed apart from its own whole box by as much (575 · 41 · 8,233 —
+  // Surface Pro 11, 2026-12-01). Cut to the ink, those selections land as
+  // one.
+  final warps = <String, StampCarry Function(BrushDab whole)>{
+    'a turn and a stretch, blended': (_) => AffineCarry(
+      SelectionAffine(
+        pivot: CanvasPoint(x: 110, y: 130),
+        sx: 1.5,
+        sy: 0.75,
+        rotationDegrees: 20,
+        tx: 12,
+        ty: -7,
+      ),
+      mode: ResampleMode.blend,
+    ),
+    'a shrink, a tent many pixels wide': (_) => AffineCarry(
+      SelectionAffine(
+        pivot: CanvasPoint(x: 90, y: 60),
+        sx: 0.3,
+        sy: 0.4,
+        rotationDegrees: -35,
+      ),
+      mode: ResampleMode.blend,
+    ),
+    'a turn, picked': (_) => AffineCarry(
+      SelectionAffine(pivot: CanvasPoint(x: 64, y: 64), rotationDegrees: 33),
+      mode: ResampleMode.pick,
+    ),
+    "a perspective of a selection's box": (whole) {
+      final base = stampCornersOf(whole)!;
+      return QuadCarry(
+        base: base,
+        corners: [
+          CanvasPoint(x: base[0].x - 40, y: base[0].y - 25),
+          base[1],
+          CanvasPoint(x: base[2].x - 60, y: base[2].y - 30),
+          base[3],
+        ],
+        mode: ResampleMode.blend,
+      );
+    },
+  };
+  for (final MapEntry(key: warp, value: carryOf) in warps.entries) {
+    test('🎯$warp: every selection around the ink and as far past it as a '
+        'warp reads lands it as one', () {
+      final surface = artwork();
+      final around = {
+        for (final name in ['an ellipse around it all', 'a lasso around it all'])
+          name: takenWhole[name]!(surface),
+        'a marquee far around it all': rect(-300, -300, 700, 700),
+      };
+      final wholeBoxes = {
+        for (final MapEntry(key: name, value: region) in around.entries)
+          name: buildSelectionLiftDabs(
+            region: region,
+            surface: surface,
+            liftId: 'whole $name',
+          )!.stampDab,
+      };
+      expect(
+        wholeBoxes.values.map(boxOf).toSet(),
+        hasLength(around.length),
+        reason: '⛔premise: each selection has a box of its own',
+      );
+      final carry = carryOf(wholeBoxes.values.first);
+      final ground = BitmapSurface(canvasSize: canvas, tileSize: side);
+      BitmapSurface landingOf(String name) => landed(ground, [
+        carry.through(
+          liftTakingWholeTiles(
+            region: around[name]!,
+            surface: surface,
+            liftId: 'cut $name',
+          )!.lift!.stampDab,
+        ),
+      ]);
+      final first = landingOf(around.keys.first);
+      for (final name in around.keys.skip(1)) {
+        expectSameLanding(
+          landingOf(name),
+          first,
+          what: '$name against ${around.keys.first}',
+        );
+      }
+    });
+  }
+
+  test('⛔premise: a curve around it all cuts its stamp short of the '
+      "selection's box", () {
+    final surface = artwork();
+    for (final name in ['an ellipse around it all', 'a lasso around it all']) {
+      final region = takenWhole[name]!(surface);
+      final cut = boxOf(
+        liftTakingWholeTiles(
+          region: region,
+          surface: surface,
+          liftId: 'cut',
+        )!.lift!.stampDab,
+      );
+      final whole = boxOf(
+        buildSelectionLiftDabs(
+          region: region,
+          surface: surface,
+          liftId: 'whole',
+        )!.stampDab,
+      );
+      expect(
+        cut.width * cut.height,
+        lessThan(whole.width * whole.height),
+        reason: name,
+      );
+    }
+  });
 
   for (final MapEntry(key: name, value: region) in crossing.entries) {
     for (final options in softnesses) {
@@ -445,11 +716,12 @@ void main() {
       '(the-first-stretch-of-a-box-waits-for-the-lift-to-answer)', () {
     final surface = artwork();
     final region = rect(-140, -140, 360, 360);
-    final stamp = liftTakingWholeTiles(
+    final dab = liftTakingWholeTiles(
       region: region,
       surface: surface,
       liftId: 'first-stretch',
-    )!.lift!.stampDab.stamp!;
+    )!.lift!.stampDab;
+    final stamp = dab.stamp!;
     final before = debugWaitsHere;
 
     EngineStampPictures.of(stamp);
@@ -464,10 +736,10 @@ void main() {
       region: region,
       surface: surface,
       liftId: 'first-stretch-pixels',
-    )!.stampDab.stamp!;
+    )!.stampDab;
     expect(
       stamp.rgba,
-      pixels.rgba,
+      windowOf(pixels, boxOf(dab)),
       reason: "the pixels the engine laid as it took it: the pixels' road's",
     );
   });

@@ -55,6 +55,20 @@ void main() {
     ]);
   });
 
+  // 🗣️H108 (브러시/렌더링 2026-12-01 03:11 ⓑ): a clip of every pixel of a box
+  // is what a selection takes only where it takes every inked tile it meets
+  // whole — anywhere else it is a selection with its edge left out.
+  test('🚨a box taken whole is spelled only where a selection takes its '
+      'tiles whole', () {
+    final found = spelling('SelectionClip.whole(');
+    expect(found.scanned, greaterThan(500), reason: 'the scan found lib/src');
+    expect(found.files, [
+      // Where it is declared.
+      'lib/src/services/selection_clip.dart',
+      'lib/src/services/selection_lift.dart',
+    ]);
+  });
+
   test('🚨a piece\'s dab is built by the roads that hand it to the door', () {
     expect(spelling('buildCutStampDab(').files, [
       'lib/src/services/cut_piece_stamp.dart',

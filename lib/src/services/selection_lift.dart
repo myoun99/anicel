@@ -3,7 +3,14 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:gpu_engine/gpu_engine.dart'
-    show GpuColour, GpuMask, GpuPool, GpuStampPicture, GpuTile, gpuTileSide;
+    show
+        GpuColour,
+        GpuMask,
+        GpuPool,
+        GpuSampling,
+        GpuStampPicture,
+        GpuTile,
+        gpuTileSide;
 
 import '../core/rgba_premultiply.dart' show copyRgb;
 import '../models/bitmap_surface.dart';
@@ -240,7 +247,7 @@ BrushStampImage? _liftedStamp({
 }) {
   final box = clip.box!;
   if (_gathersOnTheEngine(surface)) {
-    final lift = _liftWaitedFor(surface, clip, takeWholePixels);
+    final lift = _liftWaitedFor(surface, () => clip, takeWholePixels);
     final picture = lift();
     return picture == null ? null : _keptOnEngine(picture, box, lift, id);
   }
@@ -276,16 +283,25 @@ typedef _LiftsBy<T> =
       required int height,
     });
 
-/// [clip]'s gather off [surface] on the engine, waited for: what takes it
-/// now, and again on the next engine ([_keptOnEngine]).
+/// The gather off [surface] on the engine through what [clip] answers,
+/// waited for: what takes it now, and again on the next engine
+/// ([_keptOnEngine]).
+///
+/// [clip] is asked at each take, not held: a clip made for a lift alone
+/// ([SelectionClip.whole]) is made again there, and its mask goes with it
+/// once the gather is handed on — what keeps this closure (a stamp's
+/// picture, a confirm's record of it) keeps no mask (H108, 브러시/렌더링
+/// 2026-12-01 07:4x ㉠: the engine lets a mask go on its thread behind
+/// every body handed there before — the gather this one handed —, and the
+/// one handed it is a [GpuMask] argument, kept to the call's end).
 GpuStampPicture? Function() _liftWaitedFor(
   BitmapSurface surface,
-  SelectionClip clip,
+  SelectionClip Function() clip,
   bool takeWholePixels,
 ) =>
     () => _gatherOnEngine<GpuStampPicture?>(
       surface: surface,
-      clip: clip,
+      clip: clip(),
       takeWholePixels: takeWholePixels,
       by: EngineCelPixels.pass.liftPicture,
     );
@@ -324,8 +340,10 @@ GpuStampPicture Function() _orClear(
 }
 
 /// What a selection takes off a cel: the selection it read
-/// ([SelectionClip.of]) and its box, the straight-alpha pixels under it as
-/// a stamp, and whether a partly-covered pixel travelled whole.
+/// ([SelectionClip.of]), the box its stamp stands over — the clip's, or
+/// where every inked tile it meets is taken whole, their ink's
+/// ([liftTakingWholeTiles]) —, the straight-alpha pixels under it as that
+/// stamp, and whether a partly-covered pixel travelled whole.
 typedef SelectionPixels = ({
   SelectionClip clip,
   ({int left, int top, int width, int height}) box,
@@ -454,46 +472,102 @@ TilesTakenWhole? liftTakingWholeTiles({
     return (lift: null, taken: const {});
   }
   final (:clip, :box, :takeWholePixels) = read;
-  final taken = _tilesTakenWhole(surface, clip, box, takeWholePixels);
-  if (taken == null) {
+  final whole = _tilesTakenWhole(surface, clip, box, takeWholePixels);
+  if (whole == null) {
     return null;
   }
+  final (:taken, :ink) = whole;
   debugSelectionLiftsBuilt += 1;
-  if (taken.isEmpty) {
+  if (ink == null) {
     return (lift: null, taken: taken);
   }
+  final cut = _asFarAsAWarpReads(ink, box);
   final id = 'lift-stamp-$liftId';
   final BrushStampImage stamp;
   if (_gathersOnTheEngine(surface)) {
     final lifted = _gatherOnEngine(
       surface: surface,
-      clip: clip,
+      clip: SelectionClip.whole(cut),
       takeWholePixels: takeWholePixels,
       by: EngineCelPixels.pass.lifted,
     );
     stamp = EngineStampPictures.liftedLater(
       lifted,
       id: id,
-      box: box,
-      lift: _orClear(_liftWaitedFor(surface, clip, takeWholePixels), box),
+      box: cut,
+      lift: _orClear(
+        _liftWaitedFor(
+          surface,
+          () => SelectionClip.whole(cut),
+          takeWholePixels,
+        ),
+        cut,
+      ),
     );
   } else {
     stamp = BrushStampImage(
       id: id,
-      width: box.width,
-      height: box.height,
+      width: cut.width,
+      height: cut.height,
       rgba: gatherMaskedSurfacePixels(
         surface: surface,
-        clip: clip,
+        clip: SelectionClip.whole(cut),
         takeWholePixels: takeWholePixels,
       ).rgba,
     );
   }
   final lift = _pairOf(
-    (clip: clip, box: box, stamp: stamp, takeWholePixels: takeWholePixels),
+    (clip: clip, box: cut, stamp: stamp, takeWholePixels: takeWholePixels),
     liftId,
   );
   return (lift: lift, taken: taken);
+}
+
+/// The box a lift of whole tiles takes ([liftTakingWholeTiles]): their
+/// [ink], grown by the farthest a warp of it reads ([GpuSampling.reach] —
+/// the lift does not know the mode its box will warp by), within the
+/// selection's [box].
+///
+/// 🗣️H108 (a-big-transform-freezes-and-the-canvas-stops-following,
+/// 브러시/렌더링 2026-12-01 03:11 · 07:4x): 「통째로 든 타일 길의 스탬프는
+/// 그 타일들의 픽셀이다 — 상자는 그 잉크를 휘기가 닿는 거리만큼 넓혀 선택
+/// 상자 안에 둔 것」. 🔬A box opened on nothing selected framed the whole
+/// picture, and every row's stamp was that box — S5_BA cut 352, 56 pictures
+/// each 2848×1729 for an eye or two, 845–1,052 MB cut ahead by a box at
+/// rest (Surface Pro 11, 2026-12-01). Past the ink every pixel of the
+/// selection's box is clear, and a resample reads 0 past its picture, so
+/// the warp of the smaller picture lands the larger's; grown by the reach,
+/// the box a warp lands into ([selectionWarpOutputRect]) still holds every
+/// pixel a read of the ink reaches.
+///
+/// ⛔Not the erase's box: the erase is the selection's own
+/// ([selectionEraseDab]), as are the box, its pivot and its ants.
+({int left, int top, int width, int height}) _asFarAsAWarpReads(
+  DirtyRegion ink,
+  ({int left, int top, int width, int height}) box,
+) {
+  final reach = GpuSampling.values
+      .map((sampling) => sampling.reach)
+      .reduce(math.max);
+  final cut = DirtyRegion(
+    left: ink.left - reach,
+    top: ink.top - reach,
+    rightExclusive: ink.rightExclusive + reach,
+    bottomExclusive: ink.bottomExclusive + reach,
+  ).intersection(
+    DirtyRegion(
+      left: box.left,
+      top: box.top,
+      rightExclusive: box.left + box.width,
+      bottomExclusive: box.top + box.height,
+    ),
+  )!;
+  return (
+    left: cut.left,
+    top: cut.top,
+    width: cut.rightExclusive - cut.left,
+    height: cut.bottomExclusive - cut.top,
+  );
 }
 
 /// Whether what [liftTakingWholeTiles] asks of the GPU through [region] at
@@ -511,15 +585,16 @@ bool selectionMaskIsHere(
 ).readsHere;
 
 /// The tiles of [surface] whose ink [clip] takes whole over [box], by where
-/// they lie — null where a tile with ink there is not taken whole, or does
-/// not know its ink.
-Map<TileCoord, BitmapTile>? _tilesTakenWhole(
+/// they lie, and the box of all their ink on the canvas — null where a tile
+/// with ink there is not taken whole, or does not know its ink.
+({Map<TileCoord, BitmapTile> taken, DirtyRegion? ink})? _tilesTakenWhole(
   BitmapSurface surface,
   SelectionClip clip,
   ({int left, int top, int width, int height}) box,
   bool takeWholePixels,
 ) {
   final taken = <TileCoord, BitmapTile>{};
+  DirtyRegion? all;
   final over = DirtyRegion(
     left: box.left,
     top: box.top,
@@ -545,8 +620,9 @@ Map<TileCoord, BitmapTile>? _tilesTakenWhole(
       return null;
     }
     taken[covered.coord] = tile;
+    all = all?.union(inked) ?? inked;
   }
-  return taken;
+  return (taken: taken, ink: all);
 }
 
 /// Whether [clip] takes whole every pixel of [inked] — the ink of
@@ -653,7 +729,7 @@ Future<SelectionLiftDabs?> buildSelectionLiftDabsOnceTold({
   final stamp = _keptOnEngine(
     lifted.picture,
     box,
-    _liftWaitedFor(surface, clip, takeWholePixels),
+    _liftWaitedFor(surface, () => clip, takeWholePixels),
     'lift-stamp-$liftId',
   );
   return _pairOf(
@@ -685,7 +761,8 @@ SelectionLiftDabs _pairOf(SelectionPixels lifted, String liftId) {
   );
 }
 
-/// The erase that takes [lifted] off the cel it was read from.
+/// The erase that takes [lifted] off the cel it was read from: over the
+/// selection's own box, whatever box its stamp stands over.
 ///
 /// ⛔ONE ERASE. The move's lift leaves its spot through it, and a cut that
 /// takes what it cuts (I-90) takes it through it — so what a piece took is
@@ -700,8 +777,8 @@ SelectionLiftDabs _pairOf(SelectionPixels lifted, String liftId) {
 /// 마스크로 가면 가장자리 화소가 겹치거나 사라진다」, so the two moved
 /// together).
 BrushDab selectionEraseDab(SelectionPixels lifted, {required String id}) {
-  final (:clip, :box, stamp: _, :takeWholePixels) = lifted;
-  final (:left, :top, :width, :height) = box;
+  final (:clip, box: _, stamp: _, :takeWholePixels) = lifted;
+  final (:left, :top, :width, :height) = clip.box!;
   return BrushDab(
     center: CanvasPoint(x: left + width / 2, y: top + height / 2),
     color: 0xFF000000,
