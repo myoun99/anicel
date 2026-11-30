@@ -34,6 +34,16 @@ void main() {
   /// Work of the engine's: a body on its thread that submits.
   void stores() => pool.store(pool.cel(), [tile], (tile) => tile);
 
+  /// What a timed engine tells of the GPU's own time: something where its
+  /// device has a clock, and nothing at all where it has none
+  /// ([GpuEngine.clocked] — rust/src/took.rs pins the same, `by_the_clock`).
+  /// ↩️Looked for on every device till a Mac's build ran this file first
+  /// (1104, 2026-11-30, card mac-build-1104-the-timed-engine-test-asks-a-
+  /// screen-a-mac-does-not-show): its device stamps nothing between a
+  /// submit's commands, the engine told no GPU time as it says it does,
+  /// and the test was red for it.
+  Matcher theGpusShare() => engine.clocked ? isNotEmpty : isEmpty;
+
   test('what the engine tells is read a line a place, whose time it is '
       'and each figure in its place — and a line cut short is none', () {
     final took = GpuEngine.placesTook(
@@ -83,15 +93,17 @@ void main() {
 
     engine.timesItsPlaces(true);
     stores();
-    // A call its caller waits for the answer of: an ask.
-    engine.surface(8, 8, bgra: false).free();
+    // A call its caller waits for the answer of: an ask — for a screen in
+    // the format this platform's Flutter shows ([ScreenTexture.surfaceOf]:
+    // a Mac's shows no Rgba8Unorm, and the engine refuses one there).
+    ScreenTexture.surfaceOf(engine, 8, 8).free();
     await engine.done();
     final took = engine.took();
 
     for (final whose in GpuPlaceWhose.values) {
       expect(
         took.where((place) => place.whose == whose),
-        isNotEmpty,
+        whose == GpuPlaceWhose.gpu ? theGpusShare() : isNotEmpty,
         reason: '$whose: $took',
       );
     }
@@ -140,7 +152,7 @@ void main() {
     for (final whose in [GpuPlaceWhose.gpu, GpuPlaceWhose.cpu]) {
       expect(
         took.where((place) => place.whose == whose),
-        isNotEmpty,
+        whose == GpuPlaceWhose.gpu ? theGpusShare() : isNotEmpty,
         reason: '$whose: $took',
       );
     }
