@@ -1335,6 +1335,7 @@ external int compositeShow(
     Pointer<Composite>,
     Pointer<Engine>,
     Pointer<Texture>,
+    Pointer<Texture>,
     Int32,
     Int32,
   )
@@ -1342,6 +1343,7 @@ external int compositeShow(
 external void compositeMove(
   Pointer<Composite> composite,
   Pointer<Engine> engine,
+  Pointer<Texture> from,
   Pointer<Texture> target,
   int dx,
   int dy,

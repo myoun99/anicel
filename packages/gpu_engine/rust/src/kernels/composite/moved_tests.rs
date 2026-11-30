@@ -1,8 +1,9 @@
 //! A surface's texels moved by whole pixels (moved.rs): every texel that
 //! stays put where the move takes it, word for word, and those it uncovers
-//! left as they were — in bands of rows, down and up alike —; its buffer a
-//! spare, taken again from one move to the next and let go at rest; its
-//! pass compiled where the executor an app shows through is made.
+//! left as they were — in bands of rows, down and up alike —, its own
+//! texels or another surface's; its buffer a spare, taken again from one
+//! move to the next and let go at rest; its pass compiled where the
+//! executor an app shows through is made.
 
 use super::Composite;
 use super::moved::staying;
@@ -38,23 +39,36 @@ const BY: [(i32, i32); 12] = [
 
 /// A surface of `size` made as the app's are — stored to and copied from,
 /// and no more —, every texel a word of its own (the fill's).
-fn filled(engine: &Engine, (width, height): (u32, u32), format: wgpu::TextureFormat) -> wgpu::Texture {
+fn filled(engine: &Engine, size: (u32, u32), format: wgpu::TextureFormat) -> wgpu::Texture {
+    filled_by(engine, size, format, 7)
+}
+
+/// [`filled`], by the fill of `seed`: another seed's differs at every
+/// texel.
+fn filled_by(engine: &Engine, (width, height): (u32, u32), format: wgpu::TextureFormat, seed: u32) -> wgpu::Texture {
     let surface = storage_texture(engine.device(), width, height, format);
-    Fill::new(engine).run(engine, &surface, 7).expect("fill");
+    Fill::new(engine).run(engine, &surface, seed).expect("fill");
     surface
 }
 
 /// `before`, a surface of `width` × `height` read back row after row, as a
 /// move by (`dx`, `dy`) leaves it.
-fn moved_by(before: &[u8], (width, height): (u32, u32), (dx, dy): (i32, i32)) -> Vec<u8> {
+fn moved_by(before: &[u8], size: (u32, u32), by: (i32, i32)) -> Vec<u8> {
+    moved_onto(before, before, size, by)
+}
+
+/// `onto`, a surface of `width` × `height` read back row after row, as the
+/// texels of `from` — another as large, read back so — stored on it moved
+/// by (`dx`, `dy`) leave it.
+fn moved_onto(from: &[u8], onto: &[u8], (width, height): (u32, u32), (dx, dy): (i32, i32)) -> Vec<u8> {
     let (width, height) = (width as i32, height as i32);
     let at = |x: i32, y: i32| ((y * width + x) * 4) as usize;
-    let mut after = before.to_vec();
+    let mut after = onto.to_vec();
     for y in 0..height {
         for x in 0..width {
             let (from_x, from_y) = (x - dx, y - dy);
             if (0..width).contains(&from_x) && (0..height).contains(&from_y) {
-                after[at(x, y)..at(x, y) + 4].copy_from_slice(&before[at(from_x, from_y)..at(from_x, from_y) + 4]);
+                after[at(x, y)..at(x, y) + 4].copy_from_slice(&from[at(from_x, from_y)..at(from_x, from_y) + 4]);
             }
         }
     }
@@ -70,9 +84,30 @@ fn every_move_on(engine: &Engine) {
         for by in BY {
             let surface = filled(engine, SIZE, format);
             let before = engine.read_texture(&surface).expect("read before");
-            composite.moved(engine, &surface, by).expect("the move");
+            composite.moved(engine, &surface, &surface, by).expect("the move");
             let after = engine.read_texture(&surface).expect("read after");
             assert!(after == moved_by(&before, SIZE, by), "{format:?} moved by {by:?}");
+        }
+    }
+}
+
+/// Every move of [`BY`] of one filled surface's texels onto another filled
+/// otherwise, in each format `engine` stores to, leaves the one stored
+/// onto as [`moved_onto`] does — and the one read as it was.
+fn every_move_from_another_on(engine: &Engine) {
+    assert!(stores(engine, wgpu::TextureFormat::Rgba8Unorm), "the premise: a surface to move on");
+    for format in FORMATS.into_iter().filter(|&format| stores(engine, format)) {
+        let composite = Composite::showing(engine, Some(format)).expect("the executor");
+        for by in BY {
+            let from = filled_by(engine, SIZE, format, 11);
+            let onto = filled(engine, SIZE, format);
+            let (read, before) =
+                (engine.read_texture(&from).expect("read"), engine.read_texture(&onto).expect("read before"));
+            assert!(read != before, "the premise: two surfaces that differ");
+            composite.moved(engine, &from, &onto, by).expect("the move");
+            let after = engine.read_texture(&onto).expect("read after");
+            assert!(after == moved_onto(&read, &before, SIZE, by), "{format:?} moved from another by {by:?}");
+            assert!(engine.read_texture(&from).expect("read again") == read, "{format:?}: the one read, by {by:?}");
         }
     }
 }
@@ -80,6 +115,37 @@ fn every_move_on(engine: &Engine) {
 #[test]
 fn a_move_puts_every_texel_that_stays_where_it_goes_word_for_word() {
     every_move_on(first_engine());
+}
+
+// The frame before's texels, stored onto the surface drawn on: what a
+// screen whose camera changed holds on the surface it drew on last, and on
+// no other (the head of moved.rs).
+#[test]
+fn a_move_from_another_surface_stores_its_texels_moved_and_leaves_it_as_it_was() {
+    every_move_from_another_on(first_engine());
+}
+
+// In bands too: none of them stores where another reads, the two surfaces
+// being two.
+#[test]
+fn a_move_from_another_surface_in_bands_is_the_move_whole() {
+    let turn = a_device_of_its_own();
+    every_move_from_another_on(&turn.engine_binding(1 << 16));
+}
+
+// A surface of another size or format holds no frame of this screen's: by
+// name, nothing stored.
+#[test]
+fn a_move_from_a_surface_unlike_the_one_stored_onto_is_refused_by_name() {
+    let engine = first_engine();
+    let format = wgpu::TextureFormat::Rgba8Unorm;
+    let composite = Composite::showing(engine, Some(format)).expect("the executor");
+    let onto = filled(engine, SIZE, format);
+    let before = engine.read_texture(&onto).expect("read before");
+    let smaller = filled_by(engine, (SIZE.0 - 4, SIZE.1), format, 11);
+    assert_eq!(composite.moved(engine, &smaller, &onto, (0, 0)), None, "one of another size");
+    assert!(crate::last_error().contains("are moved onto one of"), "{}", crate::last_error());
+    assert!(engine.read_texture(&onto).expect("read after") == before, "nothing stored");
 }
 
 // A binding of 64 KiB holds 51 rows of [`SIZE`]'s padded 1280 bytes: a
@@ -104,9 +170,9 @@ fn a_move_copies_through_a_spare_taken_again_and_let_go_at_rest() {
     let composite = Composite::showing(&engine, Some(wgpu::TextureFormat::Rgba8Unorm)).expect("the executor");
     let surface = filled(&engine, SIZE, wgpu::TextureFormat::Rgba8Unorm);
     let before = engine.spares.made();
-    composite.moved(&engine, &surface, (5, -3)).expect("the move");
+    composite.moved(&engine, &surface, &surface, (5, -3)).expect("the move");
     assert_eq!(engine.spares.made(), before + 1, "the premise: the move made its buffer");
-    composite.moved(&engine, &surface, (-2, 7)).expect("the next move");
+    composite.moved(&engine, &surface, &surface, (-2, 7)).expect("the next move");
     assert_eq!(engine.spares.made(), before + 1, "taken again");
     assert!(engine.spares.bytes() > 0, "kept while a hand is at work");
     engine.spares.rest();

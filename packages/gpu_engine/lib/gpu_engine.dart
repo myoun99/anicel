@@ -3869,12 +3869,21 @@ class GpuComposite implements _OfAnEngine {
   /// pan takes it before [GpuScreen.show] draws the rest (the app's
   /// `EngineStackScreen.show`). It copies through a buffer the engine
   /// keeps while a hand is at work, as a compose's ([GpuEngine.restsAfter]).
-  void move(GpuSurface target, (int, int) by) {
+  ///
+  /// The texels moved are [from]'s where one is named — another target as
+  /// large, stored alike, left as it is and holding what it was said to
+  /// ([GpuSurface.kept]): the one the frame before was drawn on, where
+  /// [target] holds nothing of it (rust/src/kernels/composite/moved.rs).
+  void move(GpuSurface target, (int, int) by, {GpuSurface? from}) {
     final (dx, dy) = by;
+    // Read, never drawn on: not through [GpuEngine._toDrawOn].
+    final read = from == null ? null : _engine._its(from)._texture;
+    final drawnOn = _engine._toDrawOn(target, null);
     rust.compositeMove(
       _composite,
       _engine._engine,
-      _engine._toDrawOn(target, null),
+      read ?? drawnOn,
+      drawnOn,
       dx,
       dy,
     );
