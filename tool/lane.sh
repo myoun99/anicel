@@ -391,6 +391,45 @@ furnish() {
   # (refusal 6). The engine a lane's tests open is the one its own build
   # hook builds.
   resolve_offline "$p"
+  hook_downloads "$p"
+}
+
+# 🚨WHAT TWO PACKAGES' BUILD HOOKS FETCH IS COPIED FROM THE TRUNK, NOT
+# FETCHED AGAIN (card a-new-lanes-first-test-downloads-pdfium-and-sqlite3,
+# 브러시/렌더링 · 관제 2026-12-01). pdfium_dart's and sqlite3's hooks take a
+# prebuilt library from GitHub into the checkout's
+# .dart_tool/hooks_runner/shared when it is not there, and a lane's
+# .dart_tool is new — so every lane's first `flutter test` fetched both
+# again, unasked (7.2 MB, 1.7 MB), and at 08:25 that day GitHub did not
+# answer and a lane could run no test. Each hook takes what is there:
+# pdfium a file that exists (pdfium_dart 0.2.5, hook/build.dart), sqlite3
+# one whose sha256 is the one the package names (sqlite3 3.3.4,
+# lib/src/hook/description.dart). So the trunk's are copied in, by the
+# names the trunk holds — a release, a hash — and a trunk that holds none
+# is refused as a package not here is (resolve_offline, the law above it).
+# ⛔Not the hooks' other folders beside them (ten hex characters, one per
+# build): what those record names the trunk's paths.
+# ⚠️WHAT THIS CANNOT SEE: a package moved to a release the trunk has not
+# fetched. The name a hook wants is a constant inside the package, so the
+# trunk's older folder is copied, the hook passes it by, and the lane's
+# first test fetches the new one unasked, as before this.
+hook_downloads() {
+  local p="$1" trunk shared kind from to none=
+  trunk="$(cd "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)"
+  shared="$trunk/.dart_tool/hooks_runner/shared"
+  for kind in 'pdfium_dart/build/chromium_*' 'sqlite3/build/download-*'; do
+    local held=("$shared"/$kind)
+    [ -d "${held[0]}" ] || { none="$none ${kind%%/*}"; continue; }
+    for from in "${held[@]}"; do
+      to="$p/.dart_tool/hooks_runner/shared/${from#"$shared"/}"
+      [ -e "$to" ] && continue
+      mkdir -p "$(dirname "$to")" && cp -R "$from" "$to" \
+        || die "could not copy $from into $p"
+    done
+  done
+  [ -z "$none" ] || not_downloaded \
+    "the trunk holds no library fetched by the build hook of:$none — this lane's first \`flutter test\` would fetch it from GitHub" \
+    "${none# }" "$shared" "any one test, run in the trunk: (cd $trunk && flutter test --no-pub <a test file>)"
 }
 
 # ⛔NOTHING HERE DOWNLOADS (관제 2026-11-06, native-memory-safety): a
@@ -460,13 +499,13 @@ cargo_home() {
 # PC has two cargo homes — a session's shell, started before Rust was
 # installed, reads none from the machine's settings and falls back to C: —
 # and a list that does not say which one it read cannot be checked.
-not_downloaded() {  # not_downloaded <head> <missing> <looked in> <command> <log>
+not_downloaded() {  # not_downloaded <head> <missing> <looked in> <command> [<log>]
   die "$1
   A download is the user's to allow, in chat.
   Not here: $2
   Looked in: $3
-  With their yes: $4
-  The whole log: $5"
+  With their yes: $4${5:+
+  The whole log: $5}"
 }
 
 cmd_list() {
