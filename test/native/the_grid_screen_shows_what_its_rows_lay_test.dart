@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
@@ -309,6 +310,46 @@ void main() {
     // one.
     expect(at(80, 50), red);
     expect(at(150, 50), green);
+  });
+
+  // ...and the app's own way is the one it had (관제 2026-11-30, the
+  // guide's pictures taken again on build 1105 with this alone): in the
+  // app the seam makes a texture's layer (`debugLayerOfScreen`, whose
+  // value there is the one this file reads), and the screen hands it what
+  // it added as itself before — where it stands, its id, no filter, no
+  // freeze.
+  testWidgets('🚨in the app the screen goes out as the texture its own '
+      'layer names — where it stands, by its id', (tester) async {
+    aSmallView(tester);
+    expect(
+      File('lib/src/ui/engine_screen_texture.dart').readAsStringSync(),
+      contains('debugLayerOfScreen = TextureLayer.new;'),
+      reason: '⛔전제: the app shows a screen by a texture\'s layer',
+    );
+    final made = <TextureLayer>[];
+    final shows = debugLayerOfScreen;
+    debugLayerOfScreen =
+        ({required rect, required textureId, required filterQuality}) {
+          final layer = TextureLayer(
+            rect: rect,
+            textureId: textureId,
+            filterQuality: filterQuality,
+          );
+          made.add(layer);
+          return layer;
+        };
+    addTearDown(() => debugLayerOfScreen = shows);
+    await tester.pumpWidget(aGrid(_Row(() => tile)));
+    await tester.pump();
+
+    final screen = tester.layers.whereType<TextureLayer>().single;
+    expect(made, isNotEmpty, reason: 'shown through the seam');
+    final added = made.last;
+    expect(
+      (added.rect, added.textureId, added.filterQuality, added.freeze),
+      (screen.rect, screen.textureId, screen.filterQuality, screen.freeze),
+    );
+    expect(screen.rect, const Rect.fromLTWH(-78, -78, 256, 256));
   });
 
   testWidgets('a screen stands under a tick its dock draws live', (
