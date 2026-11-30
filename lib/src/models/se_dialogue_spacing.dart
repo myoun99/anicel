@@ -36,11 +36,17 @@ final class SeDialogueSpacing {
     if (komaPerGlyph != standard.komaPerGlyph) 'seKomaPerGlyph': komaPerGlyph,
   };
 
-  static SeDialogueSpacing fromJson(Map<String, dynamic> json) =>
-      SeDialogueSpacing(
-        offset: (json['seDialogueOffset'] as num?)?.toInt() ?? 0,
-        komaPerGlyph: (json['seKomaPerGlyph'] as num?)?.toInt() ?? 3,
-      );
+  /// 🔬A block that never set them is the ONE [standard] (card
+  /// a-cut-holds-four-thousand-objects-on-the-dart-heap, 2026-11-30): every
+  /// drawing carries a spacing and ignores it ([Frame.seSpacing]), and each
+  /// read back from a file was an object of its own.
+  static SeDialogueSpacing fromJson(Map<String, dynamic> json) {
+    final read = SeDialogueSpacing(
+      offset: (json['seDialogueOffset'] as num?)?.toInt() ?? 0,
+      komaPerGlyph: (json['seKomaPerGlyph'] as num?)?.toInt() ?? 3,
+    );
+    return read == standard ? standard : read;
+  }
 
   @override
   bool operator ==(Object other) =>

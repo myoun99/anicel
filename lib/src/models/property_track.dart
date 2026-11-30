@@ -450,14 +450,29 @@ final class _TrackTime<T> {
 /// freezes it. An empty track means "no animation" — consumers supply
 /// their own default.
 class PropertyTrack<T> {
-  PropertyTrack({Map<int, PropertyKey<T>>? keys})
+  factory PropertyTrack({Map<int, PropertyKey<T>>? keys}) =>
+      keys == null || keys.isEmpty
+      ? PropertyTrack.empty()
+      : PropertyTrack._(keys);
+
+  PropertyTrack._(Map<int, PropertyKey<T>> keys)
     : keys = nonNegativeIndexedCopy(
-        keys ?? const {},
+        keys,
         argumentName: 'keys',
         indexNoun: 'Property key',
       );
 
-  factory PropertyTrack.empty() => PropertyTrack();
+  /// 🔬ONE EMPTY TRACK FOR EACH TYPE, as a model's empty collections are
+  /// one (frozen_collections.dart, 11-11 — card
+  /// a-cut-holds-four-thousand-objects-on-the-dart-heap, 2026-11-30): most
+  /// tracks a file holds key nothing — a row's anchor, position, scale,
+  /// rotation and opacity each one —, and each read back was a track and a
+  /// map of its own. A track's keys never change under it — an edit is a
+  /// new track —, so an empty one is whichever one it is.
+  factory PropertyTrack.empty() =>
+      (_noTracks[T] ??= PropertyTrack<T>._(const {})) as PropertyTrack<T>;
+
+  static final Map<Type, Object> _noTracks = {};
 
   final SplayTreeMap<int, PropertyKey<T>> keys;
 

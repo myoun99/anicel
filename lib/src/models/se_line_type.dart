@@ -55,16 +55,22 @@ enum SeLineType {
 /// block left keeps its answer and gives it back when the block returns,
 /// and only the SE window writes them again, as it showed them.
 final class SeLineTypes {
+  /// 🔬A block that never chose is the ONE [allOn] (card
+  /// a-cut-holds-four-thousand-objects-on-the-dart-heap, 2026-11-30):
+  /// every drawing carries a delivery and ignores it ([Frame.seTypes]), and
+  /// each read back from a file was an object of its own.
   factory SeLineTypes({
     SeLineType own = SeLineType.on,
     Map<CutId, SeLineType> byCut = const {},
-  }) => SeLineTypes._(
-    own,
-    frozenMapOrSame(byCut, {
+  }) {
+    final others = {
       for (final MapEntry(:key, :value) in byCut.entries)
         if (value != own) key: value,
-    }),
-  );
+    };
+    return own == SeLineType.on && others.isEmpty
+        ? allOn
+        : SeLineTypes._(own, frozenMapOrSame(byCut, others));
+  }
 
   const SeLineTypes._(this.own, this.byCut);
 
