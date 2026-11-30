@@ -1012,7 +1012,8 @@ BrushFrameKey anicelCelKeyOfEntryName(String name) {
   if (ids.length != 5) {
     throw FormatException('Not a cel entry name: $name');
   }
-  return anicelCelKeyOf(ids[0], ids[1], ids[2], ids[3], ids[4]);
+  final next = ids.iterator;
+  return anicelCelKeyOf(() => (next..moveNext()).current);
 }
 
 /// What the directory record of the entry [name] tells of its [bytes]

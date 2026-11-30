@@ -638,22 +638,16 @@ typedef _CelHead<T> = ({
   T follows,
 });
 
-/// A cel's key of its five ids, in the order `_ByteWriter.celIdentity`
-/// writes them — each the read's ONE object for its value ([theOne]): a
-/// cel names the rows its document holds. Its head's, and its entry
-/// name's (`anicelCelKeyOfEntryName`).
-BrushFrameKey anicelCelKeyOf(
-  String projectId,
-  String trackId,
-  String cutId,
-  String layerId,
-  String frameId,
-) => BrushFrameKey(
-  projectId: theOne(ProjectId(projectId)),
-  trackId: theOne(TrackId(trackId)),
-  cutId: theOne(CutId(cutId)),
-  layerId: theOne(LayerId(layerId)),
-  frameId: theOne(FrameId(frameId)),
+/// A cel's key of its five ids, [nextId] asked for each in the order
+/// `_ByteWriter.celIdentity` writes them — each the read's ONE object for
+/// its value ([theOne]): a cel names the rows its document holds. Its
+/// head's, and its entry name's (`anicelCelKeyOfEntryName`).
+BrushFrameKey anicelCelKeyOf(String Function() nextId) => BrushFrameKey(
+  projectId: theOne(ProjectId(nextId())),
+  trackId: theOne(TrackId(nextId())),
+  cutId: theOne(CutId(nextId())),
+  layerId: theOne(LayerId(nextId())),
+  frameId: theOne(FrameId(nextId())),
 );
 
 /// What an open keeps of a cel's head besides its key
@@ -1253,13 +1247,7 @@ class _ByteReader {
     if (version > newest || version < oldest) {
       throw FormatException(refusal);
     }
-    final key = anicelCelKeyOf(
-      string(),
-      string(),
-      string(),
-      string(),
-      string(),
-    );
+    final key = anicelCelKeyOf(string);
     final (:canvasSize, :tileSize) = celGeometry();
     return (
       version: version,
