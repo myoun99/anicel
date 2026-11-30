@@ -2132,9 +2132,8 @@ class FrameRangeMoveDrag {
     return picturesTradedInBlocks(
       from: from.id,
       cels: [for (final block in blocks) block.frameId],
-      held: held,
       onto: landing,
-      at: at + frameDelta,
+      hand: (held: held, at: at + frameDelta),
     );
   }
 

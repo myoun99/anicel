@@ -392,10 +392,12 @@ void main() {
         reason: 'onSelectUpdate needs it',
       );
       // ↩️H20: onMoveBegin hands the move's resolver the ROW — its steps
-      // count from it — and the resolver asks the address there.
+      // count from it — and the resolver asks the address there. H111: and
+      // the frame the pointer went down on, so the resolver's own `begin`
+      // is the hook (↩️`rangeMove.begin(row)`, the row alone).
       expect(
         text,
-        contains('rangeMove.begin(row)'),
+        contains('onMoveBegin: rangeMove.begin,'),
         reason:
             'onMoveBegin hands the row on — a builder that keeps one type '
             'test keeps half of the bug',

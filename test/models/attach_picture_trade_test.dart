@@ -35,9 +35,8 @@ void main() {
     }) => picturesTradedInBlocks(
       from: from,
       cels: [for (final cel in cels) FrameId(cel)],
-      held: held,
       onto: on ?? row,
-      at: at,
+      hand: (held: held, at: at),
     );
 
     List<CelPictureMove> traded(

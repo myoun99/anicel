@@ -82,11 +82,13 @@ List<CelPictureMove>? picturesTradedInAttachGroup({
 }
 
 /// The PICTURES a drag trades with the blocks it lands on: [cels] are the
-/// blocks it carries off row [from], in their order, the hand on the
-/// [held]th of them. That one goes to the block of [onto] the hand stands on
-/// at frame [at], the ones before it to the blocks before and the ones after
-/// to the blocks after, block for block — and each hands its own back. One
-/// that would land past either end of the row's blocks stays where it is.
+/// blocks it carries off row [from], in their order, and [hand] the hand
+/// that carries them — on the `held`th of them, standing at frame `at` of
+/// [onto] ([blockHeldAt], moved as far as the drag has gone). That one goes
+/// to the block of [onto] the hand stands on, the ones before it to the
+/// blocks before and the ones after to the blocks after, block for block —
+/// and each hands its own back. One that would land past either end of the
+/// row's blocks stays where it is.
 /// With them, the frames the blocks landed on reach on [onto], first start
 /// to last end: where a selection that follows the pictures stands. Null
 /// where the hand stands on no block, or none of [cels] lands on one.
@@ -115,10 +117,10 @@ List<CelPictureMove>? picturesTradedInAttachGroup({
 picturesTradedInBlocks({
   required LayerId from,
   required List<FrameId> cels,
-  required int held,
   required Layer onto,
-  required int at,
+  required ({int held, int at}) hand,
 }) {
+  final (:held, :at) = hand;
   // A cursor on a hold's ghost stands on the drawing it shows, as a copy
   // there does (F-140); no ghost is a block of the row's.
   final stoodOn = coveringDrawingBlockAt(onto.timeline, at)?.entry.frameId;
