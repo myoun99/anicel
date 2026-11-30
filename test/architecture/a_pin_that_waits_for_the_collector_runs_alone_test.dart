@@ -370,6 +370,11 @@ void main() {
         // goes with the last of them, and only the collector can say that
         // tile went. The store's other pins of it stay in the crowd.
         'test/services/held_bytes_go_with_the_last_tile_that_waits_test.dart',
+        // H108 ③ (12-01): the mask a lift of whole tiles cut to their ink
+        // gathers under goes with its clip once the gather is handed on, by
+        // its finalizer alone, and only the collector runs it. The lift's
+        // other pins stay in the crowd.
+        'test/native/a_lift_cut_to_its_ink_lets_its_mask_go_test.dart',
       ],
       unledgered:
           'Adding the tag takes a file OUT of the main run — cheap to do by '

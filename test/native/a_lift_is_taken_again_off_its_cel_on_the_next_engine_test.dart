@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
+import 'package:anicel/src/models/brush_stamp_image.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/native/engine_stamp_pictures.dart';
@@ -75,5 +76,55 @@ void main() {
       handedUp,
       reason: 'taken again off the cel, not handed up',
     );
+  });
+
+  // 🗣️H108 (브러시/렌더링 2026-12-01 07:4x ②): a lift of whole tiles cut to
+  // their ink keeps its box alone, and the next engine makes the mask it
+  // gathers under again (`SelectionClip.whole`).
+  test('🎯a lift of whole tiles cut to their ink is taken again on the next '
+      'engine as it was taken — its mask made there again', () {
+    // One tile inked only over [20, 91) each way, knowing its ink: clear
+    // past it, so its stamp is cut short of the selection's box.
+    final bytes = Uint8List(side * side * 4);
+    for (var y = 20; y < 91; y += 1) {
+      for (var x = 20; x < 91; x += 1) {
+        final o = (y * side + x) * 4;
+        bytes
+          ..[o] = (x * 3) % 256
+          ..[o + 1] = (y * 5) % 256
+          ..[o + 2] = 200
+          ..[o + 3] = (x + y) % 2 == 0 ? 255 : 128;
+      }
+    }
+    final surface = BitmapSurface(
+      canvasSize: const CanvasSize(width: 256, height: 256),
+      tileSize: side,
+      tiles: {TileCoord(x: 0, y: 0): BitmapTile(size: side, pixels: bytes)},
+    );
+    for (final tile in surface.tiles.values) {
+      tile.inkBounds;
+    }
+    BrushStampImage liftOf(String id) => liftTakingWholeTiles(
+      region: CanvasSelectionRegion.shape(
+        CanvasSelectionShape.rect(left: -40, top: -30, right: 230, bottom: 250),
+      ),
+      surface: surface,
+      liftId: id,
+    )!.lift!.stampDab.stamp!;
+    debugSelectionLiftInDart = true;
+    final asItWas = liftOf('in-dart');
+    debugSelectionLiftInDart = false;
+    expect(
+      asItWas.width * asItWas.height,
+      lessThan(256 * 256),
+      reason: "⛔premise: cut short of the selection's box",
+    );
+    final stamp = liftOf('kept');
+    final first = EngineStampPictures.of(stamp);
+
+    theAppsEngineLostAndLetGo();
+
+    expect(identical(EngineStampPictures.of(stamp), first), isFalse);
+    expect(stamp.rgba, asItWas.rgba);
   });
 }
