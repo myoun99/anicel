@@ -1254,7 +1254,16 @@ void main() {
   /// which spans the save found, are two questions, and one record
   /// answering both is the invented kind. 🔬`clean_code_diff` against
   /// master (`d181f894a`) names that one added and nothing gone.
-  const wideSignatures = 465;
+  ///
+  /// ⚠️465 → 466 on 2026-11-30 (card a-save-of-the-1500-cut-file-holds-
+  /// the-hand-nine-seconds): `appendAnicelEntries` (four → five) is handed
+  /// `found`, the directory the save just judged the file on, instead of
+  /// reading every entry's local header a second time — 0.66–0.85 s a read
+  /// at 1500 cuts warm, 19 s cold. ⛔Not folded into another parameter:
+  /// what the file holds and what the save writes into it are two
+  /// questions. 🔬`clean_code_diff` against master (`edb06ef5a`) names that
+  /// one added and nothing gone.
+  const wideSignatures = 466;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
@@ -1721,7 +1730,19 @@ void main() {
   /// under with the room it kept for a folder layer's span. 🔬
   /// `clean_code_diff` against master (`eab51b356`) names those three gone
   /// and nothing added.
-  const longBodies = 392;
+  ///
+  /// ⚠️392 → 394 on 2026-11-30, the save of the 1500-cut file (card
+  /// a-save-of-the-1500-cut-file-holds-the-hand-nine-seconds):
+  /// `compactAnicelInPlace` crossed sixty letting the cut be the last round's
+  /// commit where its directory lands clear — the branch reads in the loop
+  /// whose rounds it ends, the test for it already a step of its own
+  /// (`_cutClearOf`). `_centralDirectoryBytes` writes every record straight
+  /// into one buffer: the record's fields, its name and its ZIP64 extra in
+  /// the order the format lays them, which split would scatter. 🔬
+  /// `clean_code_diff` against master (`edb06ef5a`) names those two added
+  /// and nothing gone; `AnicelProjectPieces.jsonBytes` went back under when
+  /// laying the cuts in became a step of its own (`_layCutsInto`).
+  const longBodies = 394;
   /// ⚠️52 → 53 on 2026-09-09, and the offender is named because the rule
   /// above says a session that pushes one up reads what it added.
   ///

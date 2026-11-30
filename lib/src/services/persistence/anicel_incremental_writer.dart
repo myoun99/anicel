@@ -1242,25 +1242,16 @@ Future<AnicelZipLayout> compactAnicelInPlace({
       ];
       committedRecords = _recordsOf(entries);
       if (index == rounds.length - 1) {
-        final closing = _eocdBytes(
-          entryCount: committedRecords.count,
-          centralLength: committedRecords.bytes.length,
-          centralOffset: plan.end,
-        );
-        final laid = (
-          from: plan.end,
-          to: plan.end + committedRecords.bytes.length + closing.length,
-        );
-        bool clear(AnicelCompactionMove move) =>
-            move.from >= laid.to || move.from + move.size <= laid.from;
-        if (laid.to <= committedDirectory && round.every(clear)) {
-          _laidAt(
-            raf,
-            plan.end,
-            _closedAt(committedRecords, centralOffset: plan.end),
-          );
+        if (_cutClearOf(
+              round,
+              committedRecords,
+              end: plan.end,
+              committed: committedDirectory,
+            )
+            case final directory?) {
+          _laidAt(raf, plan.end, directory);
           await readers.move(moved);
-          _cutBehind(raf, laid.to);
+          _cutBehind(raf, plan.end + directory.length);
           return AnicelZipLayout(
             entries: entries,
             centralDirectoryOffset: plan.end,
@@ -1392,6 +1383,30 @@ int _cutDownTo(
   _laidAt(raf, end, directory);
   _cutBehind(raf, end + directory.length);
   return end;
+}
+
+/// The directory of [records] as it reads at [end] — when, laid there, it
+/// would write over nothing the directory committed at [committed] still
+/// names: [round]'s sources, nor that directory. Then cutting the file
+/// behind it is [round]'s commit ([compactAnicelInPlace]). Null where it
+/// would.
+Uint8List? _cutClearOf(
+  List<AnicelCompactionMove> round,
+  _DirectoryRecords records, {
+  required int end,
+  required int committed,
+}) {
+  final closing = _eocdBytes(
+    entryCount: records.count,
+    centralLength: records.bytes.length,
+    centralOffset: end,
+  );
+  final reach = end + records.bytes.length + closing.length;
+  bool clear(AnicelCompactionMove move) =>
+      move.from >= reach || move.from + move.size <= end;
+  return reach <= committed && round.every(clear)
+      ? _closedAt(records, centralOffset: end)
+      : null;
 }
 
 /// [directory] written at [end] and made durable — laid, not yet the

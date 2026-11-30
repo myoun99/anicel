@@ -1287,7 +1287,16 @@ final class AnicelProjectPieces {
         'mediaCrcs': sessionFields.mediaCrcs,
       if (sessionFields.resume.isNotEmpty) 'resume': sessionFields.resume,
     };
-    final opened = Set<Object>.identity()..addAll([envelope, project]);
+    final out = BytesBuilder(copy: false);
+    _writeJsonOpening(out, envelope, _layCutsInto(project)..add(envelope));
+    return out.takeBytes();
+  }
+
+  /// [project] — [_shell]'s JSON — with each track's cuts laid in as the
+  /// JSON made of them, each cut still to make made now. Answers the maps
+  /// and lists opened on the way to them.
+  Set<Object> _layCutsInto(Map<String, Object?> project) {
+    final opened = Set<Object>.identity()..add(project);
     final timelines = project['timelines']! as List<Object?>;
     opened.add(timelines);
     for (final (t, timeline) in timelines.indexed) {
@@ -1311,9 +1320,7 @@ final class AnicelProjectPieces {
         ]);
       }
     }
-    final out = BytesBuilder(copy: false);
-    _writeJsonOpening(out, envelope, opened);
-    return out.takeBytes();
+    return opened;
   }
 
   /// The JSON of each cut that was still to make, in [_toMake]'s order —
