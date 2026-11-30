@@ -427,6 +427,38 @@ fn save(level: u32, tile: u32, texel: u32, pixel: vec4<u32>) {
   work[at + 1u] = pair.y;
 }
 
+// The first step from `start` on, under `end`, that the pixels of the output
+// tile at `entry` walk — its bit there (mod.rs's plan_words) — or `end`.
+fn next_walked(entry: u32, start: u32, end: u32) -> u32 {
+  if (start >= end) {
+    return end;
+  }
+  var word = start / 32u;
+  var bits = plan[entry + 2u + word] & (0xffffffffu << (start % 32u));
+  while (bits == 0u) {
+    word++;
+    if (word * 32u >= end) {
+      return end;
+    }
+    bits = plan[entry + 2u + word];
+  }
+  return min(word * 32u + countTrailingZeros(bits), end);
+}
+
+// Whether the output tile at `entry` is one the buffer step `at` closes
+// where it is lays its row on: one of the row's own, the tile rect in the
+// step's words (mod.rs's holds).
+fn step_holds(at: u32, entry: u32) -> bool {
+  let column = plan[entry];
+  let row = plan[entry + 1u];
+  let x0 = plan[at + 3u];
+  let y0 = plan[at + 4u];
+  return bitcast<i32>(column) >= bitcast<i32>(x0)
+    && bitcast<i32>(row) >= bitcast<i32>(y0)
+    && column - x0 < plan[at + 5u]
+    && row - y0 < plan[at + 6u];
+}
+
 @compute @workgroup_size(16, 16, 1)
 fn composite(
   @builtin(workgroup_id) group: vec3<u32>,
@@ -460,13 +492,22 @@ fn composite(
   }
   var rows_sampled = 0u;
   let step_end = select(pass_.step_begin, pass_.step_end, reads);
-  for (var step = pass_.step_begin; step < step_end; step++) {
+  // 🚨A TILE'S PIXELS WALK THE STEPS LIVE ON IT, AND NO OTHER (card
+  // a-transform-drag-over-folder-rows-draws-a-frame-in-a-third-of-a-
+  // second, 2026-11-30): a row is live where it reads a stored tile, a
+  // buffer closed where it is where it lays something, any other step
+  // everywhere (mod.rs's lay and spared). ↩️Every pixel ran every step and
+  // asked each row's bit there: 🔬the fullest cels of S5_BA cut 352's 68
+  // rows hold 2,651 tiles, of the 16,320 that 68 rows over the canvas's
+  // 240 are (the main PC, 2026-11-30).
+  for (
+    var step = next_walked(entry, pass_.step_begin, step_end);
+    step < step_end;
+    step = next_walked(entry, step + 1u, step_end)
+  ) {
     let at = step * STEP_WORDS;
     let kind = plan[at];
-    // A row is sampled only on the output tiles where it reads a stored
-    // tile (its bit there, mod.rs's lay); anywhere else it shows nothing.
-    let live = ((plan[entry + 2u + step / 32u] >> (step % 32u)) & 1u) != 0u;
-    var rowed = kind == STEP_ROW && live;
+    var rowed = kind == STEP_ROW;
     if (composite_variant == VARIANT_ONE_ROW && rowed) {
       rowed = rows_sampled == 0u;
       rows_sampled += 1u;
@@ -506,8 +547,8 @@ fn composite(
       // One closed where it is as the row it is the picture of (mod.rs's
       // Step::CloseInPlace) is rounded so whether it runs a matrix or not
       // — the word its picture composited alone would be stored as — and
-      // laid as that row is: on the output tiles the row holds, its bit
-      // there, and where it shows something.
+      // laid as that row is: on the output tiles the row holds
+      // (step_holds), and where it shows something.
       case STEP_CLOSE, STEP_CLOSE_IN_PLACE: {
         let as_a_row = kind == STEP_CLOSE_IN_PLACE;
         var closed = stack[top];
@@ -523,7 +564,7 @@ fn composite(
         mode = plan[at + 1u];
         opacity = plan[at + 2u];
         laid = closed;
-        lays = !as_a_row || (live && closed.w != 0u);
+        lays = !as_a_row || (step_holds(at, entry) && closed.w != 0u);
       }
       case STEP_CLOSE_ATOP: {
         let closed = stack[top];
