@@ -1179,14 +1179,15 @@ class _FramePictureViewState extends State<FramePictureView>
       _standing.whole = true;
       return;
     }
-    if (dirty != null && !dirty.isEmpty && _showsUnstored(moved.now)) {
+    if (dirty == null || dirty.isEmpty) {
+      _held = moved.now;
+      return;
+    }
+    if (_showsUnstored(moved.now)) {
       _stepOfItsFrame = (key: key, live: live, now: moved.now, dirty: dirty);
       return;
     }
     _held = moved.now;
-    if (dirty == null || dirty.isEmpty) {
-      return;
-    }
     _writeIn(key, live, dirty);
   }
 

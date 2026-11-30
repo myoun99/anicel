@@ -1263,6 +1263,38 @@ void main() {
       await tester.pump();
     });
 
+    testWidgets('a step into a picture another screen shows is in the frame '
+        'its paint draws: written before the picture to show is read, '
+        'which the step moved to a copy', (tester) async {
+      final float = SelectionFloatOverlay(null);
+      addTearDown(float.dispose);
+      await standOver(tester, float, beside: true);
+      final counted = MeasurementMode.debugWindow.value;
+      addTearDown(() => MeasurementMode.debugWindow.value = counted);
+      MeasurementMode.debugWindow.value = true;
+      final before = PictureWrites.counted.copied;
+
+      float.value = redAt(0);
+      await tester.pump();
+
+      expect(
+        PictureWrites.counted.copied - before,
+        1,
+        reason: '⛔premise: the step went into a copy of the picture',
+      );
+      final shot = await shotOfBox(
+        tester,
+        tester.renderObject<RenderBox>(
+          theFrameScreenIn(find.byKey(const ValueKey<String>('frame'))),
+        ),
+      );
+      expect(
+        redOn(shot, 0),
+        isTrue,
+        reason: 'the frame drawn showed the picture without its step',
+      );
+    });
+
     testWidgets('a float moved and moved back while a frame is on the GPU '
         'lays nothing: the paint that draws the next frame finds what '
         'moved since the picture was written, not what a paint before it '
