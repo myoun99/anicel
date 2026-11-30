@@ -652,14 +652,15 @@ fn a_buffer_closed_as_a_row_that_moves_nothing_lays_its_picture_as_the_row() {
     let chains = held_chain(None, false);
     // Its own column of two; then the output's first tile alone, and its
     // last: the output's other tiles lie past it down and right, up and
-    // left.
+    // left. Then the one right of the first — as far across as no tile is
+    // down: a column asked as a row, or a row as a column, holds none of it.
     let one = |x0, y0| TileRect {
         x0,
         y0,
         columns: 1,
         rows: 1,
     };
-    for over in [OWN, one(0, 0), one(1, 1)] {
+    for over in [OWN, one(0, 0), one(1, 1), one(1, 0)] {
         let picture = laying.alone(&held(), over);
         let put = laying.laid(picture, over);
         for matrix in [Some(0), None] {
