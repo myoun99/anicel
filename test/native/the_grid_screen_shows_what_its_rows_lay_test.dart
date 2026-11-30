@@ -687,17 +687,19 @@ void main() {
       aSmallView(tester);
       final gpu = aHeldGpu();
       final row = _Row(() => tile);
-      await tester.pumpWidget(aGrid(row));
+      await tester.pumpWidget(aGrid(row, at: 0.3));
       await tester.pump();
       await tester.pump();
       expect(row.answers.last, isTrue, reason: '⛔premise: shown');
       final paints = row.paints;
       gpu.hold();
 
-      // From the box's start now, 70 long, laying 10 in: on the box, from
-      // 10 to 70 as before.
-      row.inset = 10;
-      await tester.pumpWidget(aGrid(row, at: 0, long: 70));
+      // At 0.1 now, laying 0.2 in, to where it ended: on the box, from 0.3
+      // to 60.3 as before — but for a float, as a window's origin taken off
+      // and added back lands (0.1 + 0.2 is not 0.3).
+      row.inset = 0.2;
+      await tester.pumpWidget(aGrid(row, at: 0.1, long: 60.2));
+      expect(0.1 + 0.2, isNot(0.3), reason: '⛔premise: a float apart');
       expect(row.paints, paints + 1, reason: 'LIVENESS: laid out, painted');
       expect(
         row.answers.last,
