@@ -309,7 +309,7 @@ typedef _CentralBlock = ({ByteData data, Uint8List bytes, int limit});
   _CentralBlock block,
   int cursor, {
   required int fileLength,
-  required int Function(int localOffset) localHeaderLengths,
+  required int Function(int localOffset, int nameLength) localHeaderLengths,
 }) {
   final data = block.data;
   final limit = block.limit;
@@ -349,7 +349,8 @@ typedef _CentralBlock = ({ByteData data, Uint8List bytes, int limit});
     entry: AnicelZipEntry(
       name: name,
       localHeaderOffset: localOffset,
-      dataOffset: localOffset + 30 + localHeaderLengths(localOffset),
+      dataOffset:
+          localOffset + 30 + localHeaderLengths(localOffset, nameLength),
       length: compressedSize,
       crc32: crc,
     ),
@@ -381,10 +382,30 @@ AnicelZipLayout parseAnicelZipLayout(Uint8List bytes) =>
 /// scan window + central directory + 4 bytes per local header) — a
 /// multi-gigabyte project must never load whole just to append a few
 /// cels or list its entries.
-AnicelZipLayout parseAnicelZipLayoutFile(String path) => _readingFile(
+///
+/// [vouched]: where a reader already reads an entry's bytes in this file
+/// (a cel's ref). An entry whose central record puts its header where
+/// such a place would have it — the name and the header's fixed 30 bytes
+/// in front, and the ZIP64 extra this writer lays or none
+/// ([_localZip64ExtraLength]) — takes that place, and its local header is
+/// not read. 🔬F-534 (card a-save-of-the-1500-cut-file-holds-the-hand-
+/// nine-seconds, 11-30): those four bytes were 187,673 reads a save, 0.65 s
+/// of every Ctrl+S at 1500 cuts; read in parallel they still took 0.46 s,
+/// and read in windows, 24 s. ⚠️What is no longer asked of such an entry is
+/// whether its local header was rewritten IN PLACE under a central record
+/// that did not move — no writer does that, and the bytes behind it were
+/// never read here either. A file swapped or rewritten moves the headers,
+/// and every entry that moved is read as before.
+AnicelZipLayout parseAnicelZipLayoutFile(
+  String path, {
+  Set<int> vouched = const {},
+}) => _readingFile(
   path,
-  (length, readAt) =>
-      _parseAnicelZipLayoutFrom(length: length, readAt: readAt),
+  (length, readAt) => _parseAnicelZipLayoutFrom(
+    length: length,
+    readAt: readAt,
+    vouched: vouched,
+  ),
 );
 
 /// [read] over the file at [path]: its length, and reads by seek — what the
@@ -407,10 +428,12 @@ T _readingFile<T>(String path, T Function(int length, _ReadAt readAt) read) {
 /// and four bytes per entry — the reason the file variant can answer
 /// without loading the archive. Whether those bytes come from a buffer
 /// already in hand or from a seek is the only difference between the two
-/// entry points, so it is the only thing they hand in.
+/// entry points, so it is the only thing they hand in — that, and the
+/// places a reader [vouched] for ([parseAnicelZipLayoutFile]).
 AnicelZipLayout _parseAnicelZipLayoutFrom({
   required int length,
   required _ReadAt readAt,
+  Set<int> vouched = const {},
 }) {
   if (length < 22) {
     throw const FormatException('No ZIP end-of-central-directory found.');
@@ -469,7 +492,12 @@ AnicelZipLayout _parseAnicelZipLayoutFrom({
       (data: data, bytes: central, limit: central.length),
       cursor,
       fileLength: length,
-      localHeaderLengths: (localOffset) {
+      localHeaderLengths: (localOffset, nameLength) {
+        for (final extra in const [0, _localZip64ExtraLength]) {
+          if (vouched.contains(localOffset + 30 + nameLength + extra)) {
+            return nameLength + extra;
+          }
+        }
         final localLengths = ByteData.sublistView(readAt(localOffset + 26, 4));
         if (localLengths.lengthInBytes < 4) {
           throw const FormatException('Corrupt central directory.');
@@ -1694,13 +1722,18 @@ Uint8List _uint32(int value) {
   return out.buffer.asUint8List();
 }
 
+/// The one extra a local header of this writer carries: ZIP64's, both
+/// sizes ([_localHeaderBytes]) — a vouched place is asked with it or with
+/// none ([parseAnicelZipLayoutFile]).
+const _localZip64ExtraLength = 20;
+
 Uint8List _localHeaderBytes(String name, int length, int crc) {
   final nameBytes = Uint8List.fromList(name.codeUnits);
   final size64 = length >= anicelZip64FieldLimit;
   // The spec requires a local header's ZIP64 extra to carry BOTH sizes
   // whenever either fixed field is flagged — unlike the central record,
   // where only the flagged fields appear.
-  final extra = size64 ? ByteData(20) : null;
+  final extra = size64 ? ByteData(_localZip64ExtraLength) : null;
   if (extra != null) {
     extra.setUint16(0, _zip64ExtraId, Endian.little);
     extra.setUint16(2, 16, Endian.little); // payload size

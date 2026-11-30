@@ -988,9 +988,13 @@ class AnicelFileService {
     required String projectIdValue,
     required Set<String> Function(AnicelZipLayout layout) namesLeaving,
   }) {
+    final (:names, :dataOffsets, :lengths) = cleanRefsToVerify;
     final AnicelZipLayout layout;
     try {
-      layout = parseAnicelZipLayoutFile(filePath);
+      // Where the clean refs read is vouched for: an entry whose header
+      // sits where one of them would have it is not read again — and is
+      // still asked below, by its name and length, like every other.
+      layout = parseAnicelZipLayoutFile(filePath, vouched: {...dataOffsets});
     } on FormatException {
       return null; // Torn tail — the whole write is the recovery.
     }
@@ -1003,15 +1007,18 @@ class AnicelFileService {
     // live project), and appending onto it would silently drop every
     // clean cel. Replacing is the full rewrite's job, so a mismatch
     // answers null.
-    final entriesByName = {
-      for (final entry in layout.entries) entry.name: entry,
+    //
+    // 🔬Found by place — one entry has its bytes at an offset — and then
+    // asked its name: the map by 209-character names took 0.09 s of every
+    // save at 1500 cuts, 187,673 of them (F-534, 11-30).
+    final entriesAt = {
+      for (final entry in layout.entries) entry.dataOffset: entry,
     };
-    final (:names, :dataOffsets, :lengths) = cleanRefsToVerify;
     for (final (index, name) in names.indexed) {
-      final expected = entriesByName[name];
-      if (expected == null ||
-          expected.dataOffset != dataOffsets[index] ||
-          expected.length != lengths[index]) {
+      final there = entriesAt[dataOffsets[index]];
+      if (there == null ||
+          there.name != name ||
+          there.length != lengths[index]) {
         return null;
       }
     }
