@@ -364,15 +364,8 @@ StampRect? _boundsOf(List<CanvasPoint> ring) {
   if (ring.isEmpty) {
     return null;
   }
-  final bounds = pointsBounds([
-    for (final point in ring) Offset(point.x, point.y),
-  ]);
-  return (
-    left: bounds.left,
-    top: bounds.top,
-    width: bounds.width,
-    height: bounds.height,
-  );
+  final (:left, :top, :right, :bottom) = _spanOf(ring);
+  return (left: left, top: top, width: right - left, height: bottom - top);
 }
 
 /// [from] and the points past it on the way to [to] where the edge crosses

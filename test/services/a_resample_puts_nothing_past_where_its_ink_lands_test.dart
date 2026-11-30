@@ -81,8 +81,10 @@ void main() {
           ? 255
           : null,
     ),
+    // Inside the mesh's first two cells across and down, reach and all, so
+    // a mesh narrows it too: a mesh's window is whole cells.
     'a block inked to its edge': picture(
-      (x, y) => x >= 40 && x < 200 && y >= 30 && y < 150 ? 255 : null,
+      (x, y) => x >= 40 && x < 160 && y >= 30 && y < 120 ? 255 : null,
     ),
   };
 
