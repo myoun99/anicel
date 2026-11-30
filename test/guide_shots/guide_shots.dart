@@ -33,6 +33,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/app_language.dart';
+import 'package:anicel/src/models/app_ui_scale.dart';
 import 'package:anicel/src/models/attached_mode.dart';
 import 'package:anicel/src/models/attached_placement.dart';
 import 'package:anicel/src/models/layer_mark.dart';
@@ -60,10 +61,12 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
+import 'package:anicel/src/ui/effective_device_pixel_ratio.dart';
 import 'package:anicel/src/ui/engine_screen_texture.dart'
     show debugLayerOfScreen;
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
+import 'package:anicel/src/ui/theme/app_scroll_behavior.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_tile_store.dart';
 import 'package:anicel/src/ui/widgets/app_window.dart' show AppWindow;
@@ -230,13 +233,21 @@ Future<void> settleReal(WidgetTester tester, [int rounds = 10]) =>
       step: const Duration(milliseconds: 16),
     );
 
+/// The app on [project], in [language], on a screen [size] × [ratio]
+/// pixels large — the guide's [window] unless another is asked for (the
+/// store's tablets and phones, `store_shots.dart`) — mounted as `main.dart`
+/// mounts it: its scrollbars, and the UI scale ([AppUiScale]) the window's
+/// logical size is divided by ([windowOf]). The scale reaches the root only
+/// under `ScaledTestBinding`; the guide stays at 100%.
 Future<void> pumpApp(
   WidgetTester tester,
   Project project,
-  AppLanguage language,
-) async {
-  tester.view.physicalSize = window * 2;
-  tester.view.devicePixelRatio = 2;
+  AppLanguage language, {
+  Size size = window,
+  double ratio = 2,
+}) async {
+  tester.view.physicalSize = size * ratio;
+  tester.view.devicePixelRatio = ratio;
   addTearDown(tester.view.reset);
   AppText.settings.value = AppLanguageSettings(
     programLanguage: language,
@@ -256,6 +267,11 @@ Future<void> pumpApp(
       child: MaterialApp(
         theme: buildAppTheme(),
         debugShowCheckedModeBanner: false,
+        scrollBehavior: const AppScrollBehavior(),
+        builder: (context, child) => EffectiveDevicePixelRatioScope(
+          uiScale: AppUiScale.value.value,
+          child: child ?? const SizedBox.shrink(),
+        ),
         home: HomePage(initialProject: project),
       ),
     ),
@@ -310,8 +326,19 @@ Future<void> dragGrip(WidgetTester tester, String grip, Offset by) async {
 /// bottom edge.
 Rect bottomDock(WidgetTester tester) {
   final grip = tester.getRect(byKey('dock-resize-bottom'));
-  return Rect.fromLTRB(grip.left, grip.top, grip.right, window.height);
+  return Rect.fromLTRB(
+    grip.left,
+    grip.top,
+    grip.right,
+    windowOf(tester).height,
+  );
 }
+
+/// The window the app is in, in logical pixels: [pumpApp]'s size over the
+/// UI scale.
+Size windowOf(WidgetTester tester) =>
+    tester.view.physicalSize /
+    (tester.view.devicePixelRatio * AppUiScale.value.value);
 
 // ─────────────────────────────── drawing
 
