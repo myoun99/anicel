@@ -90,11 +90,11 @@ void main() {
     // before it said nothing of why, and the wide run went red on it).
     // The scan is one thread wanting ~3 min of the main PC's CPU: 3:00
     // through the queue with the machine half busy beside it, its tester's
-    // CPU 3:06. A crowd only thins its core — 3:34 · 3:35 · 4:20 in
-    // master_check's runs, past 5 min twice in the wide run (CPU 3:31 when
-    // cut), once where a bake shared the machine, and in a lane's affected
-    // run that took 3:09 alone on the same tree. 15 min holds it down to a
-    // fifth of a core; a hang is as red at 15 as at 5.
+    // CPU 3:06. A crowd only thins its core — 2:12 to 4:36 in five of
+    // master_check's six runs of it, past 5 min in the sixth (a bake shared
+    // the machine), twice in the wide run (CPU 3:31 when cut) and in a
+    // lane's affected run that took 3:09 alone on the same tree. 15 min
+    // holds it down to a fifth of a core; a hang is as red at 15 as at 5.
     timeout: const Timeout(Duration(minutes: 15)),
   );
 }
