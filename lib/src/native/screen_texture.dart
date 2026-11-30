@@ -73,6 +73,8 @@ sealed class ScreenTexture {
        _done = done,
        _engine = engine {
     _liveBytes += _bytes;
+    _opened += 1;
+    _came(_openedAt);
   }
 
   /// What every screen open holds, in bytes, for the memory census
@@ -81,6 +83,52 @@ sealed class ScreenTexture {
   static int _liveBytes = 0;
 
   final int _bytes;
+
+  /// 🔬The screens' comings and goings, for the file a loss leaves
+  /// ([lossLine]): how many have been opened and freed in all, and when
+  /// the newest [_comingsKept] of each were, in microseconds since 1970 —
+  /// the clock the engine's submits are told by.
+  ///
+  /// 🗣️유저 2026-12-01 (card a-conte-scrub-over-a-cut-ol-reset-the-gpu-
+  /// driver-on-the-main-pc): 「코드보고도 원인 진단가능하다고 생각하니
+  /// 그런부분 알아서 해줘」 — the driver reset as a scrub reached an O.L,
+  /// 🔬where a Surface opened and freed a screen's three surfaces at every
+  /// frame (검증 12-01 04:17), and the file the loss left said nothing of
+  /// the screens: whether one had just been opened or freed could not be
+  /// read off it.
+  static int _opened = 0;
+  static int _freedInAll = 0;
+  static final List<int> _openedAt = [];
+  static final List<int> _freedAt = [];
+  static const int _comingsKept = 64;
+
+  static void _came(List<int> at) {
+    at.add(DateTime.now().microsecondsSinceEpoch);
+    if (at.length > _comingsKept) {
+      at.removeAt(0);
+    }
+  }
+
+  /// What a loss's file says of the screens — how many stand open and
+  /// their bytes, how many were opened and freed in all and in the two
+  /// seconds before (of the newest [_comingsKept] of each at the most),
+  /// and when the newest of each was, `—` where none:
+  /// `screens open=N bytes=N opened=N freed=N in-2s opened=N freed=N
+  /// last-opened=MICROS last-freed=MICROS`.
+  static String get lossLine =>
+      lossLineAt(DateTime.now().microsecondsSinceEpoch);
+
+  /// [lossLine] as of [nowMicros].
+  @visibleForTesting
+  static String lossLineAt(int nowMicros) {
+    int within(List<int> at) =>
+        at.where((micros) => nowMicros - micros <= 2000000).length;
+    String last(List<int> at) => at.isEmpty ? '—' : '${at.last}';
+    return 'screens open=${_opened - _freedInAll} bytes=$_liveBytes '
+        'opened=$_opened freed=$_freedInAll '
+        'in-2s opened=${within(_openedAt)} freed=${within(_freedAt)} '
+        'last-opened=${last(_openedAt)} last-freed=${last(_freedAt)}';
+  }
 
   /// 🔬What the newest frames of every screen took from their draw to
   /// being put up, part by part ([ScreenUp]), oldest first, [upsKept] of
@@ -530,6 +578,8 @@ sealed class ScreenTexture {
   Future<void> free() {
     _freed = true;
     _liveBytes -= _bytes;
+    _freedInAll += 1;
+    _came(_freedAt);
     return _free();
   }
 

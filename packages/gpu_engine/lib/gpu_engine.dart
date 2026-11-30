@@ -492,10 +492,11 @@ class GpuEngine {
   GpuDeviceWent? _wentAsClosed;
 
   /// What this engine submitted that the GPU has not said it finished, the
-  /// oldest first, after the newest it has — a line each:
+  /// oldest first, after the newest eight it has — a line each:
   /// `submit #N at MICROS FILE:LINE dispatches=N groups=N STATE`, STATE
-  /// `unfinished` or `last-done` — its MICROS on the clock [DateTime.now]'s
-  /// `microsecondsSinceEpoch` reads.
+  /// `unfinished`, or `heard=+MICROS done` — how long after it was made
+  /// the engine heard it finished — the newest of those `last-done`; its
+  /// MICROS on the clock [DateTime.now]'s `microsecondsSinceEpoch` reads.
   /// Asks nothing of the engine's thread or the device: what the app
   /// writes down as a device goes (H63).
   String get unfinishedSubmits => _copiedOut(

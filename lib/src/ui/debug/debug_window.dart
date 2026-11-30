@@ -533,7 +533,12 @@ List<String> budgetLines(Iterable<EditorSessionManager> sessions) {
 /// and only the test seams of one thread's contract stay out.
 List<String> engineLines() {
   final engine = appGpuEngineOpen.value;
-  final unfinished = engine?.unfinishedSubmits ?? '';
+  // Its lines that are of a submit the GPU has not said it finished: the
+  // finished ones it tells before them say how long each was out.
+  final unfinished = (engine?.unfinishedSubmits ?? '')
+      .split('\n')
+      .where((line) => line.endsWith(' unfinished'))
+      .length;
   final limit = QaMemory.appMemoryLimitBytes;
   final grid = DeviceGridAudit.sweep();
   String mb(int? bytes) => bytes == null ? '—' : _DebugText.mb(bytes);
@@ -543,8 +548,7 @@ List<String> engineLines() {
       'ENGINE  ${engine.adapterName}',
       ' state  gone ${engine.isGone ? engine.wentBy.name : 'no'}  '
           'late waits ${engine.waitsPastTheirLimit}  '
-          'unfinished '
-          '${unfinished.isEmpty ? 0 : unfinished.split('\n').length}',
+          'unfinished $unfinished',
     ],
     ' says   picture pages ${mb(engine?.pictureBytes)}  '
         'screens ${mb(GpuScreen.liveBytes)}  '
