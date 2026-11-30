@@ -17,17 +17,6 @@ const _cel = (1, 1);
 /// The box a landing tells ([landedOn]'s `telling`), no scan's.
 const _said = (left: 1, top: 2, rightExclusive: 3, bottomExclusive: 4);
 
-/// A landing made again on an engine whose device is gone in its turn.
-final class _Refused implements LandsAgain {
-  int asked = 0;
-
-  @override
-  List<LandedTile> again(List<TileAsk> asks) {
-    asked += 1;
-    throw GpuRefused('the device is gone');
-  }
-}
-
 /// A landing that, made again, leaves each tile as the one under it.
 final class _LeavesAsItWas implements LandsAgain {
   @override
@@ -183,7 +172,7 @@ void main() {
 
   test('made again on an engine that refuses in its turn, a tile reads as '
       'the tile it landed on, and forgets what its maker said of its ink', () {
-    final refused = _Refused();
+    final refused = LandingRefused();
     final tile = landedOn(ledger, [tileOf(7)], 9, again: refused).single;
     const said = (left: 1, top: 2, rightExclusive: 3, bottomExclusive: 4);
     tile.rememberInkBounds(said);

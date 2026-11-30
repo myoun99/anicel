@@ -31,3 +31,15 @@ final class LandingThatAdds implements LandsAgain {
     return [for (final tile in tiles) (change: GpuChange.inked, tile: tile)];
   }
 }
+
+/// A landing made again on an engine whose device is gone in its turn:
+/// refused, each time it is asked.
+final class LandingRefused implements LandsAgain {
+  int asked = 0;
+
+  @override
+  List<LandedTile> again(List<TileAsk> asks) {
+    asked += 1;
+    throw GpuRefused('the device is gone');
+  }
+}
