@@ -142,6 +142,27 @@ void main() {
     }
   });
 
+  test('…and a cell whose camera moves: its window is the sweep\'s shape, '
+      'its picture filling it, with the black or without', () {
+    final moving = ConteSheetSource(
+      framesPerSecond: 24,
+      cuts: [
+        _cut('A', [_cell(0, 24, camera: conteCameraPan(across: 1))]),
+      ],
+    );
+    for (final outlined in [true, false]) {
+      for (final form in ConteSheetForm.values) {
+        final page = pageIn(form, outlined: outlined, of: moving);
+        final cell = page.cells.single;
+        expectFills(
+          contePictureOf(cell, page.metrics).frame,
+          contePictureSlot(cell, page.metrics),
+          '${form.name} ${outlined ? 'in the black' : 'none'}',
+        );
+      }
+    }
+  });
+
   /// The rules across the body — the cuts' ends and the empty rows'.
   List<SheetRule> cutEnds(List<SheetMark> marks) => [
     for (final rule in marks.whereType<SheetRule>())
