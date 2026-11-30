@@ -23,6 +23,11 @@
 // each after (11-30), 45 s in the tester. No ratchet there resolves types
 // to ride on: the others parse only. It reads `lib` by name, so a lane that
 // changes lib/ runs it in its affected run, and the wide run runs it.
+// 🔬On the main PC it is slower (12-01): 89-124 s under `dart`, 3:00 in
+// the tester through the queue — and ~75 s of the `dart` run is the
+// analyzer building the element model of all the 330 import, kept in
+// memory only: a second pass over the same 330 in the same collection took
+// 14 s. The files asked are not what costs.
 //
 // It is an instrument, so here is what it looks like when it lies:
 //   - it reads the analyzer's STATIC types: a record held as `Object`, a
@@ -80,7 +85,17 @@ void main() {
             'record\'s key.\n${offenders.join('\n')}',
       );
     },
-    timeout: const Timeout(Duration(minutes: 5)),
+    // ⚖️15 MIN, FROM WHAT WAS MEASURED (2026-12-01, card
+    // the-record-identity-scan-times-out-in-the-wide-check — the 5 min
+    // before it said nothing of why, and the wide run went red on it).
+    // The scan is one thread wanting ~3 min of the main PC's CPU: 3:00
+    // through the queue with the machine half busy beside it, its tester's
+    // CPU 3:06. A crowd only thins its core — 3:34 · 3:35 · 4:20 in
+    // master_check's runs, past 5 min twice in the wide run (CPU 3:31 when
+    // cut), once where a bake shared the machine, and in a lane's affected
+    // run that took 3:09 alone on the same tree. 15 min holds it down to a
+    // fifth of a core; a hang is as red at 15 as at 5.
+    timeout: const Timeout(Duration(minutes: 15)),
   );
 }
 
