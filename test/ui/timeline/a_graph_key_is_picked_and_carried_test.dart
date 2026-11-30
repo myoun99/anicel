@@ -508,6 +508,11 @@ void main() {
       'value stays', (tester) async {
     final s = await _pump(tester);
     await _openTheGraph(tester, s);
+    // 🗣️I-182-Q1 (유저 2026-11-30): 「쉬프트선택은 일반툴처럼 a」 — a Shift
+    // press on a key picks from where the timeline stands: the playhead on
+    // the key, the key alone.
+    s.selectFrameIndex(8);
+    await tester.pumpAndSettle();
     final cell = _cellExtent(tester);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
 

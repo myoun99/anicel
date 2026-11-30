@@ -174,6 +174,46 @@ void main() {
     expect(s.currentFrameIndex, 2);
   });
 
+  testWidgets("a finger's press with Shift held — a tablet's keyboard — "
+      'selects as a mouse does', (tester) async {
+    final (:s, :lower, :middle, upper: _) = await threeRows(tester);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await press(
+      tester,
+      cel(tester, middle, 6),
+      kind: PointerDeviceKind.touch,
+    );
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+
+    expect(spanned(s), {lower, middle});
+    expect(s.currentFrameIndex, 2);
+    expect(s.standing.timelineStandingRow, LayerRowAddress(lower));
+  });
+
+  testWidgets("a finger's press beside a resting finger is no Shift press — "
+      'its second finger stays a pinch (I-136)', (tester) async {
+    final (:s, lower: _, :middle, upper: _) = await threeRows(tester);
+    CanvasTouchContacts.noteAppWide(
+      const PointerDownEvent(pointer: 77, kind: PointerDeviceKind.touch),
+    );
+    addTearDown(
+      () => CanvasTouchContacts.noteAppWide(
+        const PointerUpEvent(pointer: 77, kind: PointerDeviceKind.touch),
+      ),
+    );
+
+    await press(
+      tester,
+      cel(tester, middle, 6),
+      kind: PointerDeviceKind.touch,
+    );
+
+    expect(s.frameRangeSelection.value, isNull);
+    expect(s.standing.timelineStandingRow, LayerRowAddress(middle));
+    expect(s.currentFrameIndex, 6);
+  });
+
   testWidgets('a plain press after it stands there and lets the range go, '
       'as every press does (T10)', (tester) async {
     final (:s, lower: _, :middle, :upper) = await threeRows(tester);

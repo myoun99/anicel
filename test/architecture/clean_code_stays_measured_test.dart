@@ -1263,7 +1263,20 @@ void main() {
   /// what the file holds and what the save writes into it are two
   /// questions. 🔬`clean_code_diff` against master (`edb06ef5a`) names that
   /// one added and nothing gone.
-  const wideSignatures = 466;
+  ///
+  /// ⚠️466 → 469 on 2026-11-30, three names (I-182, 유저 2026-11-30:
+  /// 「쉬프트 누른채로 대상 … 선택하면 현재랑 대상이랑 범위선택 … 범위선택
+  /// 가능한 곳 모두」): `updateStoryboardCutSelectionByFrame` — the
+  /// collaborator's and the session's face of it (four → five) — is told
+  /// `anchorRow`, the row a Shift press on the cut row stood on, which the
+  /// band runs from; and the projection rows' `_strip` (four → five) is told
+  /// `onShiftPress`, what its press does where the range layer over it takes
+  /// a Shift press. ⛔Not folded: which track the band is on and which of its
+  /// rows it runs from are two questions (an S row is the track's too), and
+  /// a cell's double click and a Shift press are two presses. 🔬
+  /// `clean_code_diff` against the lane's base (`36975d100`) names those
+  /// three added and nothing gone.
+  const wideSignatures = 469;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
@@ -2243,7 +2256,18 @@ void main() {
   /// the ladder, the rung written in both — they read one walk now
   /// (`_deleteRung`). ⛔Not split further to fit: a rung asks the bands and
   /// the row this panel stands on, which are the class's own.
-  const longClasses = 90;
+  ///
+  /// ⚠️90 → 91 on 2026-11-30, ONE name: `LayerRowDragTargetState` crossed
+  /// (569 → 606) when the rail's row came to take a Shift press (I-182, 유저
+  /// 2026-11-30: 「쉬프트 누른채로 대상레이어 선택하면 현재랑 대상이랑
+  /// 범위선택」): `_begin` is told the press's device and selects from the
+  /// row the rail stands on in place of the move or the select it would
+  /// have begun, and the row lays its Shift press round every pick inside it
+  /// (`_shiftScoped`). 🔬`clean_code_diff` against the lane's base
+  /// (`36975d100`) names this one and no other class. ⛔Not split to fit:
+  /// which half a press takes is `_begin`'s one question, Shift its first
+  /// rung.
+  const longClasses = 91;
 
   late CleanCodeScan scan;
   setUpAll(() {

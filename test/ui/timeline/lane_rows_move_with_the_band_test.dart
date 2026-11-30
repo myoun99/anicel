@@ -386,9 +386,11 @@ void main() {
       // ↩️F-87: isInSelection asks the ROW itself now — the band's
       // `coversRow`, the law the storyboard's rail presses by — so a swept
       // lane is inside the band whether or not its layer's row was swept.
+      // ↩️I-182: of the sweep's anchor — the row pressed, or the one a
+      // Shift press stood on.
       expect(
         text,
-        contains('row.owningLayerId'),
+        contains('anchor.owningLayerId'),
         reason: 'onSelectUpdate needs it',
       );
       // ↩️H20: onMoveBegin hands the move's resolver the ROW — its steps

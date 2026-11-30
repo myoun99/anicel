@@ -174,4 +174,42 @@ void main() {
     expect(band!.contains(1) && band.contains(5), isTrue);
     expect(session.currentFrameIndex, 1);
   });
+
+  testWidgets('Shift held into a drag on a lane sweeps on from where the '
+      'timeline stands — from inside the selection too — and moves no key', (
+    tester,
+  ) async {
+    final session = await _openLanes(tester);
+    await _press(tester, _lane('anchor-point'), 1);
+    expect(session.currentFrameIndex, 1, reason: '⛔전제');
+    // Out of the press before's double-tap window.
+    await tester.pump(const Duration(milliseconds: 500));
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    final from = _at(tester, _lane('scale'), 5);
+    final to = _at(tester, _lane('position'), 3);
+    final mouse = await tester.startGesture(
+      from,
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    for (var step = 1; step <= 6; step += 1) {
+      await mouse.moveTo(Offset.lerp(from, to, step / 6)!);
+      await tester.pump();
+    }
+    await mouse.up();
+    await tester.pumpAndSettle();
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+
+    final lanes = session.cutLocalLaneRangeSelection.value;
+    expect(lanes?.spanLaneIds, ['anchor-point', 'position']);
+    expect(lanes!.contains(1) && lanes.contains(3), isTrue);
+    expect(lanes.contains(4), isFalse);
+    expect(
+      session.requireActiveCut.layers.single.transformTrack.position.keys.keys,
+      [0, 6],
+      reason: 'a Shift drag never moves keys',
+    );
+    expect(session.currentFrameIndex, 1);
+  });
 }

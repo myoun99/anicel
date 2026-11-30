@@ -96,6 +96,9 @@ final _vRow = find.byKey(const ValueKey<String>('storyboard-track-row-t'));
 final _conteRow = find.byKey(
   const ValueKey<String>('storyboard-conte-row-t'),
 );
+final _transitionRow = find.byKey(
+  const ValueKey<String>('storyboard-transition-row-t'),
+);
 
 /// The middle of [frame]'s cell on [strip].
 Offset _at(WidgetTester tester, Finder strip, int frame) => Offset(
@@ -189,6 +192,26 @@ void main() {
     expect(selection?.layerId, _conte);
     expect(selection!.contains(1) && selection.contains(8), isTrue);
     expect(session.playheadCursors.trackFrameNow(), 1);
+  });
+
+  testWidgets('standing on S1, a Shift press on the transition row selects '
+      'from S1 to it, and stands where it stood', (tester) async {
+    final session = await _pump(tester);
+    await _press(tester, _s1Row, 2);
+    expect(session.playheadCursors.trackFrameNow(), 2, reason: '⛔전제');
+    final transition = LayerRowAddress(session.activeTrack.transitionLayer.id);
+
+    await _shiftPress(tester, _transitionRow, 8);
+
+    final band = session.trackFrameRangeSelection.value;
+    expect(band?.anchorRow, const LayerRowAddress(_s1));
+    expect(
+      band?.spanRows,
+      containsAll(<TimelineRowAddress>[const LayerRowAddress(_s1), transition]),
+    );
+    expect(band!.startFrame <= 2 && band.endFrameExclusive > 8, isTrue);
+    expect(session.standing.storyboardStandingRow, const LayerRowAddress(_s1));
+    expect(session.playheadCursors.trackFrameNow(), 2);
   });
 
   testWidgets('a plain press after it stands there and lets the range go '
