@@ -1684,7 +1684,6 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
       _tellTheOverlays();
     },
     letGo: () {
-      _tookOver = null;
       _letGoOfTheStandIn();
       markNeedsPaint();
       _tellTheOverlays();
@@ -1703,7 +1702,6 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   void _standOn(ScreenTexture outgrown) {
     final standIn = _standIn;
     _standIn = outgrown;
-    _tookOver = null;
     unawaited(standIn?.free());
   }
 
@@ -1731,7 +1729,10 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   /// number or one before is the picture left up, not this box's own
   /// ([_ownUp]). ⛔By the number, not by what the frame was drawn for: a
   /// frame the box before it had asked for and the GPU had not finished
-  /// goes up after the taking, and is no more this box's.
+  /// goes up after the taking, and is no more this box's. It is of that
+  /// texture alone ([_ownUp] asks which is open): one opened after — the
+  /// box grown past it, another engine's — is this box's from its first
+  /// frame.
   ({ScreenTexture texture, int through})? _tookOver;
 
   /// Whether this box's own texture shows a frame of this box's.
@@ -1824,7 +1825,6 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
     final leftUp = _leftUp;
     final standIn = _standIn;
     _standIn = null;
-    _tookOver = null;
     if (leftUp == null) {
       _shownThrough.stop();
       unawaited(standIn?.free());
