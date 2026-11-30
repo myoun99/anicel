@@ -1227,8 +1227,14 @@ class _ByteReader {
 
   /// A photo index written by `_ByteWriter.celPhotoIndex` — its length is
   /// for a reader of heads ([AnicelCelBlob.headerLengthOf]), not this one.
+  ///
+  /// A cel with no photo holds the one empty list: an open reads a head a
+  /// cel, most of them naming none (저장 2026-11-30).
   List<String> celPhotoIndex() {
     u32();
-    return [for (var i = u32(); i > 0; i -= 1) longString()];
+    final count = u32();
+    return count == 0
+        ? const []
+        : [for (var i = count; i > 0; i -= 1) longString()];
   }
 }

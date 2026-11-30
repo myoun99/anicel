@@ -22,6 +22,7 @@ import '../media/project_media_sources.dart'
     show ProjectConforms, mediaEntryNamesFor;
 import 'brush_drawing_binary_codec.dart';
 import 'compress_in_worker.dart';
+import 'document_ids.dart';
 import 'anicel_incremental_writer.dart';
 import 'open_project_file.dart';
 import 'same_file.dart';
@@ -1870,6 +1871,9 @@ class AnicelFileService {
         );
         done += projectEntry.length;
         report(doneShare(done, budget));
+        // Here, on the worker: what comes back holds each id once, and
+        // the screen's isolate walks no key for it (저장 2026-11-30).
+        final ids = DocumentIds(document.project);
         final cels = <BrushFrameKey, AnicelCelFileRef>{};
         for (final entry in celEntries) {
           raf.setPositionSync(entry.dataOffset);
@@ -1884,11 +1888,11 @@ class AnicelFileService {
             headerBytes = raf.readSync(headerLength);
           }
           final header = AnicelCelBlob(headerBytes); // Header-only parse.
-          cels[header.key] = AnicelCelFileRef(
+          cels[ids.keyOf(header.key)] = AnicelCelFileRef(
             filePath: filePath,
             dataOffset: entry.dataOffset,
             length: entry.length,
-            canvasSize: header.canvasSize,
+            canvasSize: ids.sizeOf(header.canvasSize),
             tileSize: header.tileSize,
             photoPaths: header.photoPaths,
             showsSomething: header.showsSomething,
