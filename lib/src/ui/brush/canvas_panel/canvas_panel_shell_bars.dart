@@ -126,6 +126,15 @@ class _CanvasPanelShellBars {
       // picture stands at. Carried here, it threw the pill away on every
       // frame of a zoom, and — as the view the picture stands at — on every
       // frame the picture caught one up, which no build of this panel tells.
+      //
+      // 🚨The signal IS captured: the readout hears the notifier the view
+      // is kept in as the pill was built with it ([_ViewShown]), and a host
+      // hands another in its place (`viewportController` — the main canvas,
+      // at Play). Kept by this token without it, the pill heard the one it
+      // was built with no more, and through a run the zoom keys moved the
+      // view while the readout said the zoom before them (11-30,
+      // keyboard_zoom_passes_playback_test).
+      shownIn: _state._viewportState.viewportNotifier,
       canvasSize: _state.widget.canvasSize,
       rotation: _state.widget.allowViewRotation,
       // F-77: the steps, the readout and the list's zoom items capture

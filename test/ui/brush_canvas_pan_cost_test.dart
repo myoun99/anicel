@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/app_input_settings.dart';
+import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/models/project_background.dart';
 import 'package:anicel/src/ui/widgets/superellipse_clip.dart';
 import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
@@ -52,6 +53,7 @@ void main() {
     required List<BitmapSurfacePainter?> painters,
     required ActiveStrokeOverlayModel overlay,
     int paper = ProjectBackground.defaultPaperArgb,
+    ValueNotifier<CanvasViewport?>? viewportController,
   }) async {
     final frameKeys = BrushCanvasFixture.createFrameKeys();
     await tester.pumpWidget(
@@ -68,6 +70,7 @@ void main() {
             // the one the drawing floor actually runs in.
             activeStrokeOverlayModel: overlay,
             paperColor: paper,
+            viewportController: viewportController,
             // ⚠️NO `viewport:` PARAMETER. `build` re-applies a non-null one
             // whenever it differs from the last value the panel published,
             // so a fixture that pins it CLOBBERS the pan on every frame —
@@ -228,6 +231,61 @@ void main() {
       paper: 0xFF102030,
     );
     expect(identical(pillBody(tester), before), isFalse);
+  });
+
+  testWidgets('a view handed in the place of the one the pill was built '
+      'with reaches the readout', (tester) async {
+    // 🐛The readout hears the notifier the view is kept in as the pill was
+    // built with it, and the memo kept the pill through a host handing
+    // another in its place — the main canvas takes its playback view at
+    // Play. The view moved on the one handed, and the readout went on
+    // saying the zoom of the one before (11-30,
+    // keyboard_zoom_passes_playback_test).
+    final overlay = ActiveStrokeOverlayModel();
+    addTearDown(overlay.dispose);
+    theTreeGoesFirst(tester);
+    final panelBuilds = <int>[0];
+    final painters = <BitmapSurfacePainter?>[];
+    final first = ValueNotifier<CanvasViewport?>(null);
+    final second = ValueNotifier<CanvasViewport?>(null);
+    addTearDown(first.dispose);
+    addTearDown(second.dispose);
+    Future<void> pumpWith(
+      ValueNotifier<CanvasViewport?> view, {
+      int paper = ProjectBackground.defaultPaperArgb,
+    }) => pumpPanel(
+      tester,
+      panelBuilds: panelBuilds,
+      painters: painters,
+      overlay: overlay,
+      paper: paper,
+      viewportController: view,
+    );
+    String readout() => tester
+        .widget<Text>(
+          find.descendant(
+            of: find.byKey(
+              const ValueKey<String>('canvas-viewport-zoom-label'),
+            ),
+            matching: find.byType(Text),
+          ),
+        )
+        .data!;
+
+    await pumpWith(first);
+    await pumpWith(second);
+    final before = readout();
+    final now = second.value ?? CanvasViewport();
+    second.value = now.copyWith(zoom: now.zoom * 2);
+    await tester.pumpAndSettle();
+
+    final said = readout();
+    expect(said, isNot(before), reason: 'the zoom of the view handed');
+
+    // ⛔CONTROL — a pill built afresh (what the bar captures, the paper)
+    // says the same: the kept one is not merely other than before.
+    await pumpWith(second, paper: 0xFF102030);
+    expect(readout(), said);
   });
 
   testWidgets('a panel rebuild hands the layer stack the SAME surface '
