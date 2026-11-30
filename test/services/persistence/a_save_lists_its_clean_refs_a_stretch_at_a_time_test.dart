@@ -18,7 +18,7 @@ import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
 
 import '../../helpers/a_cel_of_one_tile.dart';
 import '../../helpers/cels_parked_cold.dart';
-import '../../helpers/temp_dir.dart';
+import '../../helpers/project_scratch_folder.dart';
 
 /// An append's refs to verify — every clean cel's, named as the writer
 /// asks its entry — are listed a stretch at a time, the screen's turn
@@ -104,7 +104,7 @@ void main() {
   test('🚨a cel in RAM that is neither dirty nor in the file is written — '
       'the walk asks only the refs, the save asks the rest', () async {
     final directory = Directory.systemTemp.createTempSync('anicel-clean');
-    addTearDown(() => deleteTempQuietly(directory));
+    deleteAfterSessionEnds(directory);
     final path = '${directory.path}/a.anicel';
     final project = createDefaultProject();
     const canvas = CanvasSize(width: 8, height: 8);
@@ -124,13 +124,8 @@ void main() {
     );
     // Restored, not drawn: in RAM, clean, and read from no file — the
     // file this project already has holds none of it.
-    final restored = BrushFrameStore()
-      ..restoreBaked({
-        ofProject(2): coldBlobOf(
-          ofProject(2),
-          aCelFilled(canvas, [4, 5, 6, 255]),
-        ),
-      });
+    final restored = BrushFrameStore();
+    parkCold(restored, {ofProject(2): aCelFilled(canvas, [4, 5, 6, 255])});
 
     await service.save(
       project: project,
