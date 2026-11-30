@@ -1295,6 +1295,60 @@ void main() {
       );
     });
 
+    testWidgets('🚨a step that leaves the picture the frame\'s — a float put '
+        'down — goes in at the paint that finds it, a frame on the GPU or '
+        'not: every screen of that frame reads that picture as it is', (
+      tester,
+    ) async {
+      final (:gates, :hold) = aGpuHeld();
+      final float = SelectionFloatOverlay(null);
+      addTearDown(float.dispose);
+      await standOver(tester, float);
+      final counted = MeasurementMode.debugWindow.value;
+      addTearDown(() => MeasurementMode.debugWindow.value = counted);
+      MeasurementMode.debugWindow.value = true;
+      int written() {
+        final (:inPlace, :copied, :whole) = PictureWrites.counted;
+        return inPlace + copied + whole;
+      }
+
+      float.value = redAt(0);
+      await tester.pump();
+      hold();
+      float.value = redAt(1);
+      await tester.pump();
+      expect(gates, hasLength(1), reason: '⛔premise: a frame is on the GPU');
+      // A step that waits for its frame, never written.
+      float.value = redAt(2);
+      await tester.pump();
+      final before = written();
+
+      float.value = null;
+      await tester.pump();
+
+      expect(gates, hasLength(1), reason: '⛔premise: still that frame');
+      expect(
+        written() - before,
+        1,
+        reason: 'the picture of the frame\'s key waited for a frame',
+      );
+      gates.last.complete();
+      await tester.pump();
+      await tester.pump();
+      for (final gate in gates) {
+        if (!gate.isCompleted) {
+          gate.complete();
+        }
+      }
+      await tester.pump();
+      final last = await shotOf(tester, screen);
+      expect(
+        [0, 1, 2].any((at) => redOn(last, at)),
+        isFalse,
+        reason: 'the picture holds a float put down',
+      );
+    });
+
     testWidgets('a float moved and moved back while a frame is on the GPU '
         'lays nothing: the paint that draws the next frame finds what '
         'moved since the picture was written, not what a paint before it '
