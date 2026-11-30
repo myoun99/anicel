@@ -167,6 +167,26 @@ void main() {
     storedView(tester).value = asStored(viewport, ratio);
   }
 
+  /// Moves the run into cut 2 at its local frame 0, as a crossing does.
+  ///
+  /// ⚠️A seek, not pumped time: the run's clock does not follow the test's,
+  /// and 400 ms pumped at 10 fps left it in cut 1 — the crossing pins stood
+  /// on a crossing that never happened (found by a mutant, I-183).
+  Future<void> crossIntoCutTwo(
+    WidgetTester tester,
+    EditorSessionManager session,
+  ) async {
+    session.playbackRig.playback.seekToGlobalFrame(4);
+    await tester.pump();
+    await tester.pump();
+    expect(
+      session.playbackRig.playback.position?.cut.id,
+      const CutId('cut-2'),
+      reason: 'LIVENESS — the run stands in cut 2',
+    );
+    expect(session.playbackRig.playback.isActive, isTrue);
+  }
+
   /// Drains the prerender scheduler's debounced warming (the established
   /// EditorCanvasArea test epilogue — its Future.delayed timers cannot be
   /// cancelled by dispose).
@@ -198,8 +218,7 @@ void main() {
     // Pan by hand mid-run, then cross into cut 2 exactly at local 0.
     final panned = paintedViewport(tester).copyWith(panX: 40);
     frameByHand(tester, panned, ratio: ratio);
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump();
+    await crossIntoCutTwo(tester, session);
     expect(
       paintedViewport(tester).panX,
       40,
@@ -275,8 +294,7 @@ void main() {
 
     // Cross into cut 2 EXACTLY at local frame 0 (a wider canvas): the
     // camera's frame is the project's, so the fit is the same one.
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump();
+    await crossIntoCutTwo(tester, session);
     expect(
       paintedViewport(tester).panX,
       fitStart.panX,
@@ -380,8 +398,7 @@ void main() {
       final rig = await pumpArea(tester, cameraView: true);
       final framed = await playAndFrame(tester, rig.session, ratio: rig.ratio);
 
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.pump();
+      await crossIntoCutTwo(tester, rig.session);
       expectFramed(tester, framed, 'entering cut 2 is not fitted again');
       rig.session.playbackRig.playback.stop();
       await tester.pump();
