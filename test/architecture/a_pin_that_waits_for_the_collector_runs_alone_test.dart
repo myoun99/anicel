@@ -248,10 +248,11 @@ void main() {
         }
       }
       places.sort();
+      // ↩️TestFlight, the Mac build and Linux's engine job each ran it as a
+      // step of their own till the Apple engine tests came as the fourth
+      // (2026-11-30): one action now, which all of them use.
       expect(places, [
-        '.github/workflows/linux-release.yml',
-        '.github/workflows/macos-developer-id.yml',
-        '.github/workflows/testflight.yml',
+        '.github/actions/engine-tests/action.yml',
         '.github/workflows/windows-arm64-release.yml',
       ]);
     });

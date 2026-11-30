@@ -1,0 +1,39 @@
+name: Run the tests that open the engine
+description: >
+  The test files that call into the engine's library, chosen by
+  tool/native_parity_tests.sh from what they import, run by the run plan
+  against the engine this job's build hook built on this runner — for a job
+  that has checked out, readied Flutter (pub get) and readied the Rust
+  (./.github/actions/rust-engine). ⛔Not for a Windows runner: it leaves out
+  the files that reach package:gpu_engine and asks its own list
+  (windows-arm64-release.yml).
+
+# ONE STEP FOR EVERY JOB THAT ASKS IT (2026-11-30, board
+# builds-go-out-from-a-head-every-platform-has-checked). TestFlight and the
+# Mac build ran it as a step of their own, word for word, and the Linux
+# bundle's engine job ran the same thing without the crash report; the
+# Apple engine tests run on their own (apple-engine-tests.yml) were to be
+# the fourth copy. They ask one question and must get one answer.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -euo pipefail
+        # The selector is ONE script: Windows ARM64 asks it too, before it
+        # leaves its own out. It exits 1 when it selects nothing, which
+        # fails this step under -e.
+        bash tool/native_parity_tests.sh > "$RUNNER_TEMP/parity.txt"
+        echo "engine subset: $(wc -l < "$RUNNER_TEMP/parity.txt") of $(find test -name '*_test.dart' | wc -l) files"
+        # Run by the run plan, as every list run goes: the pins that wait
+        # for the collector alone and last (tool/affected_tests.dart).
+        # A native crash on a Mac is one line here; its stack is in the
+        # crash report macOS writes beside it, which
+        # `print_mac_crash_reports.py` prints.
+        dart tool/affected_tests.dart --files-from "$RUNNER_TEMP/parity.txt" || {
+          status=$?
+          if [ "$RUNNER_OS" = macOS ]; then
+            python3 tool/print_mac_crash_reports.py
+          fi
+          exit $status
+        }

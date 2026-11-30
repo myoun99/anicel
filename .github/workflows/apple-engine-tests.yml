@@ -1,0 +1,43 @@
+name: Apple engine tests
+
+# The tests that open the engine, on a Mac — the step TestFlight and the Mac
+# build run before they build, asked on its own (2026-11-30, board
+# builds-go-out-from-a-head-every-platform-has-checked: a round is built
+# only from a merged head every platform has checked, so the Apple test
+# comes before the build rather than inside it). The step itself is
+# ./.github/actions/engine-tests, the one all three run.
+#
+# ⛔DISPATCH ONLY: no schedule, no push, no pull_request. A check this put
+# on a PR would stand in merge_check's way, and nightly macOS runners were
+# the likeliest trigger of the 2026-09-01 suspension (testflight.yml).
+# ⛔No signing, no secrets, no build, no upload.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: apple-engine-tests
+  cancel-in-progress: false
+
+env:
+  FLUTTER_VERSION: '3.47.4'
+
+jobs:
+  engine-tests:
+    name: Tests on the Apple-built engine
+    runs-on: macos-latest
+    # TestFlight's bound for the same tests: the Mac build took 43 minutes
+    # over them (run 43724290076).
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - uses: ./.github/actions/rust-engine
+
+      - name: Tests on the Apple-built engine
+        uses: ./.github/actions/engine-tests
