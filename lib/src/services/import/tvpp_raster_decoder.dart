@@ -21,15 +21,11 @@ import 'tile_cutter.dart' show RowSink, TileCutter;
 ///  * `DBOD` records are the whole canvas, row by row.
 ///  * `SRAW` type-64 records are a thumbnail as wide and as tall as the
 ///    head's u32s at 16 and 20 say, a table of `(totalTiles, X)` pairs,
-///    then 64×64 tiles in row-major order (edge tiles truncated). Two tile
-///    encodings exist, selected by X:
-///      X > 0: tile 0 is X bytes of bare rows; after that each tile is a
-///        12-byte copy marker — `(0, 0, srcTile)` of this picture,
-///        `(0, 1, srcTile)` of the picture before ([TvppMakeup]) — or
-///        `u32 size` + rows.
-///      X == 0: every tile is a 12-byte record `(a, anchor, c)`; `c == 0`
-///        is empty, `c > 0` starts a chain — the c bytes belong to the
-///        NEXT tile, then `u32 size` continues tile-by-tile until a zero.
+///    then 64×64 tiles in row-major order (edge tiles truncated). X is
+///    tile 0's size, and a u32 after every tile but the last is the next
+///    one's: a tile of a size is that many bytes of rows, and a tile of
+///    size 0 is a reference `(picture, source)` — tile `source` of this
+///    picture (0) or of the picture before (1) ([TvppMakeup]).
 ///  * v11 and later wrap records in a zlib chain (64KB blocks); v10 stores them
 ///    raw. [readTvppPicture] reads both, by [TvppSlot.compressed].
 class TvppRasterDecodeException implements Exception {
@@ -205,7 +201,7 @@ class TvppTileSources {
 
   /// Where tile [tile]'s rows are read from. The picture after is on the
   /// same grid, and a tile it points at is one of its own grid's
-  /// ([_TileGrid.readSizedTiles]).
+  /// ([_TileGrid.readReference]).
   _Root? _rootAt(int tile) => _roots[tile];
 
   /// How much of its root tile [tile] shows.
@@ -886,7 +882,7 @@ class _TileGrid {
   ///
   /// The pair COUNT varies per file, so the table is read while the first
   /// word still says how many tiles this picture has; X is the last one
-  /// read, and it decides which of the two tile layouts follows.
+  /// read, and it is tile 0's size ([readTiles]).
   int readTileTable() {
     var x = -1;
     while (pb.at + 8 <= record.length && _uint32At(pb.at) == total) {
@@ -931,9 +927,10 @@ class _TileGrid {
   /// "this tile is the same as that one".
   void copyTile(int dst, int src) {
     // ⛔An EQUIVALENT guard, kept as the statement of what the caller
-    // already promises: `readSizedTiles` tests `< total` before it calls,
-    // the source word is unsigned so it cannot be negative, and copying a
-    // tile onto itself writes back the bytes it read. Mutating it away
+    // already promises: `readReference` tests `< total` before it calls,
+    // the source word is unsigned so it cannot be negative, and a tile
+    // that shows itself shows what the walk wrote there — nothing, for
+    // each tile is read once ([readTiles]). Mutating it away
     // leaves the suite green, and that is the honest state (2026-09-05) —
     // it is here for the day a corrupt file reaches this line another way.
     if (dst == src || src < 0 || src >= total) {
@@ -1039,71 +1036,69 @@ class _TileGrid {
     _written.clear();
   }
 
-  /// Layout A (X > 0): tile 0 is [firstTileSize] bytes long, and every
-  /// tile after it is either a 12-byte reference — to an earlier tile
-  /// (0, 0, source), or to the picture before's (0, 1, source) — or a
-  /// 4-byte size followed by its pixels.
-  void readSizedTiles(int firstTileSize) {
-    readTile(0, firstTileSize);
-    for (var t = 1; t < total; t++) {
-      if (pb.at + 12 <= record.length) {
-        final v = ByteData.sublistView(record, pb.at, pb.at + 12);
-        final ofBefore = v.getUint32(4);
-        final source = v.getUint32(8);
-        if (v.getUint32(0) == 0 && ofBefore <= 1 && source < total) {
-          if (ofBefore == 0) {
-            copyTile(t, source);
-          } else {
-            copyFromBefore(t, source);
-          }
-          pb.at += 12;
-          continue;
-        }
+  /// Every tile in turn, tile 0 [firstTileSize] bytes long: a tile of a
+  /// size is that many bytes of its own rows, and a tile of size 0 is a
+  /// reference to another ([readReference]). A u32 after each tile but the
+  /// last is the next one's size.
+  ///
+  /// 🔬ONE GRAMMAR, WHATEVER X (card
+  /// tvpp-later-pictures-come-in-with-tile-holes, 2026-12-01, あるふぁYOU
+  /// read against TVPaint's own export of it). ↩️Till then a record whose
+  /// X was 0 was read as a layout of its own: 12-byte records
+  /// `(a, anchor, c)` whose first two words went unread — the tile left
+  /// empty — and whose `c` began a run of sized tiles. Those two words are
+  /// the tile's reference and `c` the next tile's size: X is tile 0's size
+  /// there too, and 0 says tile 0 is a reference. Left empty, one layer of
+  /// cut 12 came in with 64-pixel holes in its fills in 11 of its 12
+  /// pictures — 28,672–165,120 pixels' alpha off the export; read so, they
+  /// and the 16 of the layer beside it are the export to the pixel. The
+  /// record the old reading found cut short at the end of the picture is
+  /// the last tile's reference: no size follows the last tile.
+  void readTiles(int firstTileSize) {
+    var size = firstTileSize;
+    for (var t = 0; t < total; t += 1) {
+      if (size > 0) {
+        readTile(t, size);
+      } else {
+        readReference(t);
+      }
+      if (t + 1 == total) {
+        return;
       }
       if (pb.at + 4 > record.length) {
         throw const TvppRasterDecodeException('The tile size field is truncated.');
       }
-      final size = _uint32At(pb.at);
+      size = _uint32At(pb.at);
       pb.at += 4;
-      readTile(t, size);
     }
   }
 
-  /// Layout B (X == 0): a 12-byte header whose last word is the next
-  /// tile's size, then a RUN of tiles each followed by the next one's
-  /// size. A zero size means the tile is empty and the run has not
-  /// started yet.
-  void readTileRuns() {
-    var t = 0;
-    while (t < total) {
-      if (pb.at + 12 > record.length) {
-        break; // the encoder truncates its trailing record — measured.
-      }
-      final size = _uint32At(pb.at + 8);
-      pb.at += 12;
-      if (size == 0) {
-        t += 1;
-        continue;
-      }
-      t = _readRunFrom(t + 1, size);
+  /// Tile [t] shown as the tile its reference names: `(0, source)` of this
+  /// picture, `(1, source)` of the picture before.
+  ///
+  /// ⛔No other picture is guessed at: 0 and 1 are all that have been met
+  /// (card tvpp-later-pictures-come-in-with-tile-holes, 2026-12-01), and a
+  /// picture read wrong is refused here rather than shown with holes.
+  void readReference(int t) {
+    if (pb.at + 8 > record.length) {
+      throw const TvppRasterDecodeException('A tile reference is truncated.');
     }
-  }
-
-  /// One run of tiles, starting at [firstIndex] with a tile of
-  /// [firstSize] bytes. Answers the index the outer walk resumes at.
-  int _readRunFrom(int firstIndex, int firstSize) {
-    var ti = firstIndex;
-    var next = firstSize;
-    while (next > 0 && ti < total && pb.at + next <= record.length) {
-      readTile(ti, next);
-      ti += 1;
-      if (pb.at + 4 > record.length) {
-        break;
-      }
-      next = _uint32At(pb.at);
-      pb.at += 4;
+    final picture = _uint32At(pb.at);
+    final source = _uint32At(pb.at + 4);
+    pb.at += 8;
+    if (source >= total) {
+      throw TvppRasterDecodeException('Tile $t shows tile $source of $total.');
     }
-    return ti;
+    switch (picture) {
+      case 0:
+        copyTile(t, source);
+      case 1:
+        copyFromBefore(t, source);
+      default:
+        throw TvppRasterDecodeException(
+          'Tile $t shows a tile of picture $picture.',
+        );
+    }
   }
 }
 
@@ -1125,12 +1120,7 @@ _TileGrid _tiledRows(
     before: before,
   );
   grid.pb.take(grid.thumbnailPixels, null, null);
-  final x = grid.readTileTable();
-  if (x > 0) {
-    grid.readSizedTiles(x);
-  } else {
-    grid.readTileRuns();
-  }
+  grid.readTiles(grid.readTileTable());
   grid.handOn();
   return grid;
 }

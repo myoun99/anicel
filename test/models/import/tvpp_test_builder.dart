@@ -319,14 +319,17 @@ Uint8List dbodRecord(List<int> pixels, int width, int height) {
   return record;
 }
 
-/// A tiled SRAW record for [pixels]. [uniformMode] selects the X == 0
-/// tile encoding (12-byte records with data chains); otherwise the
-/// X > 0 layout (bare first tile, copy markers, sized tiles) is used.
+/// A tiled SRAW record for [pixels]: each tile its own rows or a reference
+/// `(picture, source)`, a u32 size before each tile but the first — 0 for
+/// a reference — and none after the last.
 Uint8List srawRecord(
   List<int> pixels,
   int width,
   int height, {
-  bool uniformMode = false,
+  /// Tile 0 written as a reference too, X == 0 — how TVPaint writes a
+  /// picture whose tile 0 it does not draw anew. Tile 0 then holds no ink
+  /// of its own.
+  bool firstTileAReference = false,
 
   /// Writes a tile-0 size the record does not actually hold, so the
   /// decoder's "the cursor has drifted" check can be driven.
@@ -336,14 +339,14 @@ Uint8List srawRecord(
   /// tall as the canvas's shape makes it.
   (int, int) thumbnail = (96, 67),
 
-  /// Tiles written as a copy of another — `{tile: source}` — whatever the
-  /// two hold, in the X > 0 layout: how a copy between tiles of two sizes
-  /// is driven, which no picture deduped by equality makes.
+  /// Tiles written as a copy of another — `{tile: source}`, the reference
+  /// `(0, source)` — whatever the two hold: how a copy between tiles of
+  /// two sizes is driven, which no picture deduped by equality makes.
   Map<int, int> copies = const {},
 
-  /// Tiles written as the picture before's — `{tile: source}`, the 12-byte
-  /// `(0, 1, source)` of the X > 0 layout (card F-621 ②) — whatever
-  /// [pixels] holds there.
+  /// Tiles written as the picture before's — `{tile: source}`, the
+  /// reference `(1, source)` (card F-621 ②) — whatever [pixels] holds
+  /// there.
   Map<int, int> fromTheLast = const {},
 }) {
   const tile = 64;
@@ -381,79 +384,61 @@ Uint8List srawRecord(
     v & 0xff,
   ];
 
-  if (!uniformMode) {
-    final tile0 = encodeRows(tileRows(0));
-    // Table: (total, X) where X is tile 0's byte size.
-    body.addAll([
-      ...u32(total),
-      ...u32(tile0.length + (corruptFirstTileSize ? 1 : 0)),
-    ]);
-    body.addAll(tile0);
-    for (var t = 1; t < total; t++) {
-      if (copies[t] case final source?) {
-        body.addAll([...u32(0), ...u32(0), ...u32(source)]);
-        continue;
-      }
-      if (fromTheLast[t] case final source?) {
-        body.addAll([...u32(0), ...u32(1), ...u32(source)]);
-        continue;
-      }
-      // TVPaint dedupes identical tiles into copy markers — solid fills
-      // arrive this way, so the encoder must produce them for the
-      // decoder's copy path to be tested at all.
-      var src = -1;
-      final mine = tileRows(t);
-      for (var s = 0; s < t && src < 0; s++) {
-        final other = tileRows(s);
-        if (other.length == mine.length &&
-            List.generate(mine.length, (y) => y).every(
-              (y) =>
-                  other[y].length == mine[y].length &&
-                  List.generate(
-                    mine[y].length,
-                    (x) => x,
-                  ).every((x) => other[y][x] == mine[y][x]),
-            )) {
-          src = s;
-        }
-      }
-      if (src >= 0) {
-        body.addAll([...u32(0), ...u32(0), ...u32(src)]);
-      } else if (tileEmpty(t)) {
-        body.addAll([...u32(0), ...u32(0), ...u32((t ~/ cols) * cols)]);
-      } else {
-        final data = encodeRows(tileRows(t));
-        body.addAll(u32(data.length));
-        body.addAll(data);
+  bool sameTile(int s, int t) {
+    final other = tileRows(s);
+    final mine = tileRows(t);
+    return other.length == mine.length &&
+        List.generate(mine.length, (y) => y).every(
+          (y) =>
+              other[y].length == mine[y].length &&
+              List.generate(
+                mine[y].length,
+                (x) => x,
+              ).every((x) => other[y][x] == mine[y][x]),
+        );
+  }
+
+  /// Tile [t] as the reference it is written as, or none for its own rows.
+  (int, int)? referenceOf(int t) {
+    if (copies[t] case final source?) {
+      return (0, source);
+    }
+    if (fromTheLast[t] case final source?) {
+      return (1, source);
+    }
+    // TVPaint dedupes identical tiles into references — solid fills
+    // arrive this way, so the encoder must produce them for the
+    // decoder's copy path to be tested at all.
+    for (var s = 0; s < t; s++) {
+      if (sameTile(s, t)) {
+        return (0, s);
       }
     }
-  } else {
-    body.addAll([...u32(total), ...u32(0)]);
-    var t = 0;
-    while (t < total) {
-      if (t + 1 < total && !tileEmpty(t + 1)) {
-        // (a, anchor, size): tile t stays empty, the data belongs to
-        // t+1; chain further non-empty neighbours with bare u32 sizes.
-        final first = encodeRows(tileRows(t + 1));
-        body.addAll([
-          ...u32(0),
-          ...u32((t ~/ cols) * cols),
-          ...u32(first.length),
-        ]);
-        body.addAll(first);
-        var ti = t + 2;
-        while (ti < total && !tileEmpty(ti)) {
-          final data = encodeRows(tileRows(ti));
-          body.addAll(u32(data.length));
-          body.addAll(data);
-          ti++;
-        }
-        body.addAll(u32(0)); // chain terminator
-        t = ti;
-      } else {
-        body.addAll([...u32(0), ...u32((t ~/ cols) * cols), ...u32(0)]);
-        t += 1;
-      }
+    // A tile that shows itself shows nothing.
+    return tileEmpty(t) ? (0, t) : null;
+  }
+
+  final tile0 = firstTileAReference ? null : encodeRows(tileRows(0));
+  if (firstTileAReference && referenceOf(0) == null) {
+    throw ArgumentError('Tile 0 holds ink of its own; it is no reference.');
+  }
+  // Table: (total, X) where X is tile 0's byte size — 0, a reference.
+  final x = tile0 == null
+      ? 0
+      : tile0.length + (corruptFirstTileSize ? 1 : 0);
+  body.addAll([...u32(total), ...u32(x)]);
+  for (var t = 0; t < total; t++) {
+    final reference = t == 0 && tile0 != null ? null : referenceOf(t);
+    final data = reference == null
+        ? (t == 0 ? tile0! : encodeRows(tileRows(t)))
+        : null;
+    if (t > 0) {
+      body.addAll(u32(data?.length ?? 0));
+    }
+    if (reference case (final picture, final source)) {
+      body.addAll([...u32(picture), ...u32(source)]);
+    } else {
+      body.addAll(data!);
     }
   }
 
