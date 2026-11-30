@@ -239,14 +239,18 @@ final class _DrawnAsItStands {
 
 /// How a frame screen's box lays its frame on its texture: the view through
 /// `viewport` at `devicePixelRatio`, its corner on the texel `corner`,
-/// and the texels what it holds lies on with the margin a pan spares,
+/// the texels what it holds lies on with the margin a pan spares,
 /// [left, top, right, bottom) — what a frame through another camera draws
-/// alone (`EngineStackScreen.show`'s `holding`).
+/// alone (`EngineStackScreen.show`'s `holding`) —, and the target the
+/// frame before was drawn on, if any ([ScreenTexture.drawnOnLast]): what
+/// this one takes from, where its own holds nothing of it
+/// (`EngineStackScreen.show`'s `last`).
 typedef _OnTheTexture = ({
   CanvasViewport viewport,
   double devicePixelRatio,
   (int, int) corner,
   (int, int, int, int) holding,
+  GpuSurface? last,
 });
 
 /// What a frame screen's box ([_RenderFrameScreen]) asks, in its paint, of
@@ -1294,7 +1298,7 @@ class _FramePictureViewState extends State<FramePictureView>
   ) {
     _cutOnScreen = _showing?.cutId ?? _cutOnScreen;
     _pictures.putOnScreen();
-    final (:viewport, :devicePixelRatio, :corner, :holding) = on;
+    final (:viewport, :devicePixelRatio, :corner, :holding, :last) = on;
     // Before the picture is read: a step that cannot go in draws the frame
     // as it stands from here ([_writeIn]).
     _writeTheStepOfItsFrame();
@@ -1307,6 +1311,7 @@ class _FramePictureViewState extends State<FramePictureView>
         devicePixelRatio: devicePixelRatio,
         corner: corner,
         holding: holding,
+        last: last,
       );
       _standingOn?.free();
       _standingOn = null;
@@ -1321,6 +1326,7 @@ class _FramePictureViewState extends State<FramePictureView>
       devicePixelRatio: devicePixelRatio,
       corner: corner,
       holding: holding,
+      last: last,
     );
   }
 
@@ -2145,7 +2151,11 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   /// (🗣️I-132-Q34 a). Null where it has shown none; [refused] where the
   /// frame waits so.
   ({Layer? layer, bool refused}) _layerNow(Offset offset) {
-    final corner = _cornerOn(_shownThrough.texture!);
+    final texture = _shownThrough.texture!;
+    final corner = _cornerOn(texture);
+    // Read before the frame is presented: its draw is the frame begun last
+    // from there on.
+    final last = texture.drawnOnLast;
     try {
       final layer = _shownThrough.presented(
         (next, size) => _view._show(_asItStands, next, size, (
@@ -2153,6 +2163,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
           devicePixelRatio: _devicePixelRatio,
           corner: corner,
           holding: _holdingOn(corner),
+          last: last,
         )),
         drawnFor: _drawnFor(corner),
         place: _placeAt(offset),

@@ -6,8 +6,10 @@ import 'package:gpu_engine/gpu_engine.dart' show GpuSampling;
 /// through another camera, or where the frame was made again since the
 /// target's last and what the target did not hold once moved
 /// (`EngineStackScreen.show`) —, how many texels its walks drew,
-/// by how many texels it moved what the target held first (null, none),
-/// the display's scale there (`displayScaleOf`) and R1's mode by it.
+/// by how many texels it moved what the target held first (null, none) —
+/// or what the target the frame before was drawn on held, taken onto this
+/// one: by nothing too, where the camera is the same —, the display's
+/// scale there (`displayScaleOf`) and R1's mode by it.
 typedef ScreenAsk = ({
   int columns,
   int rows,

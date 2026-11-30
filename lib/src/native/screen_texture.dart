@@ -266,6 +266,19 @@ sealed class ScreenTexture {
   }) =
       _SurfaceTexture;
 
+  /// [surfaces], by the texture id each is shown by, drawn on in turn — a
+  /// frame on the next of them, shown by that one's id — as the app's
+  /// screens draw on three (`ScreenTurns`): what a test reads a frame back
+  /// from that was drawn on a surface holding another frame's
+  /// ([drawnOnLast]). As [debugOnSurface] in all else.
+  @visibleForTesting
+  factory ScreenTexture.debugInTurn(
+    Map<int, GpuSurface> surfaces, {
+    Future<GpuWaited?> Function()? done,
+    GpuEngine? engine,
+  }) =
+      _SurfaceTexture.inTurn;
+
   final int width;
   final int height;
 
@@ -285,6 +298,14 @@ sealed class ScreenTexture {
   /// [drawnLastFor] tells of, or nothing known: none where it was given up
   /// ([present]), and none of the frame up after it.
   Object? get drawnLastKept => _drawnOnLast?.kept;
+
+  /// The target the frame begun last was drawn on, null where none has
+  /// been: what the next frame takes from, where its own target holds
+  /// nothing of it (`EngineStackScreen.show`'s `last`). Frames are drawn
+  /// one at a time ([_frames]): as the next is begun, the GPU has finished
+  /// this one, or it was given up and holds nothing known
+  /// ([GpuSurface.kept]).
+  GpuSurface? get drawnOnLast => _drawnOnLast;
 
   /// Ends once the GPU has finished what a frame submitted, with how the
   /// wait went ([GpuWaited]): null where a frame is shown as soon as it is
@@ -682,18 +703,37 @@ final class _AlternatedTextures extends ScreenTexture {
 
 final class _SurfaceTexture extends ScreenTexture {
   _SurfaceTexture(
-    this._surface, {
+    GpuSurface surface, {
     int id = 0,
     int? nextId,
     super.done,
     super.engine,
-  }) : _id = ValueNotifier(id),
-       _nextId = nextId ?? id,
-       super(_surface.width, _surface.height, surfaces: 1);
+  }) : _surfaces = [surface],
+       _shownBy = [nextId ?? id],
+       _id = ValueNotifier(id),
+       super(surface.width, surface.height, surfaces: 1);
 
-  final GpuSurface _surface;
+  _SurfaceTexture.inTurn(
+    Map<int, GpuSurface> surfaces, {
+    super.done,
+    super.engine,
+  }) : _surfaces = [...surfaces.values],
+       _shownBy = [...surfaces.keys],
+       _id = ValueNotifier(surfaces.keys.first),
+       super(
+         surfaces.values.first.width,
+         surfaces.values.first.height,
+         surfaces: surfaces.length,
+       );
+
+  /// The surfaces its frames are drawn on, in turn, and the texture id a
+  /// frame drawn on each is shown by.
+  final List<GpuSurface> _surfaces;
+  final List<int> _shownBy;
   final ValueNotifier<int> _id;
-  final int _nextId;
+
+  /// Which of [_surfaces] the frame drawn last is on.
+  int _turn = 0;
 
   @override
   ValueListenable<int> get textureId => _id;
@@ -708,12 +748,13 @@ final class _SurfaceTexture extends ScreenTexture {
 
   @override
   void _draw(void Function(GpuSurface next) draw) {
+    _turn = _framesDrawn % _surfaces.length;
     _framesDrawn += 1;
-    draw(_surface);
+    draw(_surfaces[_turn]);
   }
 
   @override
-  void _show() => _id.value = _nextId;
+  void _show() => _id.value = _shownBy[_turn];
 
   @override
   Future<void> _free() async => _id.dispose();

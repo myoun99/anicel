@@ -46,7 +46,8 @@ class EngineFramePicture extends ChangeNotifier {
 
   /// The picture through [viewport] at [devicePixelRatio] onto [target] of
   /// [size] texels, the view's corner on its texel [corner], what it holds
-  /// on the texels [holding] ([EngineStackScreen.show]).
+  /// on the texels [holding], [last] the target the frame before was drawn
+  /// on ([EngineStackScreen.show]).
   void show(
     GpuSurface target,
     (int, int) size, {
@@ -54,6 +55,7 @@ class EngineFramePicture extends ChangeNotifier {
     required double devicePixelRatio,
     (int, int) corner = (0, 0),
     (int, int, int, int)? holding,
+    GpuSurface? last,
   }) => _screen.show(
     target,
     size,
@@ -61,6 +63,7 @@ class EngineFramePicture extends ChangeNotifier {
     devicePixelRatio: devicePixelRatio,
     corner: corner,
     holding: holding,
+    last: last,
   );
 
   /// 🚨WHAT ITS PLUG-INS' STEPS TOLD as it was made and as each was composed

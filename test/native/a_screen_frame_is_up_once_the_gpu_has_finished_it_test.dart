@@ -464,8 +464,9 @@ void main() {
         );
 
     /// The canvas standing on [nodes] — the cel [key] keeps blue at the
-    /// corner — over [float], in a box of [size], once its picture is
-    /// made: answers how the same canvas is seen through another view.
+    /// corner, or [cel] — over [float], in a box of [size], once its
+    /// picture is made: answers how the same canvas is seen through another
+    /// view.
     ///
     /// On a [canvas] — its clock and what its pictures go up together by —
     /// where one is named: the frame carrying its overlays where it
@@ -479,11 +480,13 @@ void main() {
       bool carries = true,
       bool beside = false,
       CanvasSize? cutAtCanvas,
+      BitmapSurface? cel,
     }) async {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetDevicePixelRatio);
+      final held = cel ?? solid(blue);
       final cels = BrushFrameStore();
-      keepInAFile(cels, {key: solid(blue)});
+      keepInAFile(cels, {key: held});
       final images = LayerFrameImageCache(frameStore: cels);
       addTearDown(images.dispose);
       final store = aStoreOfPictures();
@@ -495,7 +498,7 @@ void main() {
         stackOf: (_) => nodes,
       );
       final LiveRows live = (
-        activeSurfacePainter: painterOf(solid(blue)),
+        activeSurfacePainter: painterOf(held),
         floatOverlay: float,
         liftedRows: const {},
       );
@@ -575,6 +578,22 @@ void main() {
       };
     }
 
+    /// Every screen the canvas opens draws its frames on three surfaces
+    /// in turn, each shown by an id of its own — as the app's are
+    /// (`ScreenTurns`).
+    void screensOnThreeInTurn() {
+      final opener = debugOpenEngineScreen;
+      addTearDown(() => debugOpenEngineScreen = opener);
+      debugOpenEngineScreen = (_, width, height) async {
+        final surfaces = <int, GpuSurface>{};
+        for (var turn = 0; turn < 3; turn++) {
+          final id = shownScreens.length + 1;
+          surfaces[id] = shownScreens[id] = shownSurfaceOf(width, height);
+        }
+        return ScreenTexture.debugInTurn(surfaces);
+      };
+    }
+
     /// Where each layer a screen is shown by from here on was laid, in
     /// the order they were — shown as the app shows them, read back by
     /// none.
@@ -608,6 +627,94 @@ void main() {
       });
       return (gates: gates, hold: () => holding = true);
     }
+
+    // 🗣️유저 2026-11-22 (card the-first-stroke-after-a-file-opens-comes-
+    // late): 「스트로크 첫부분 항상멈칫」. A zoom leaves each of the three
+    // surfaces holding a frame through a camera of its own; at rest, two
+    // of them hold frames through cameras gone, and the two frames after —
+    // a hand's first — are drawn on those. ↩️Each drew all the view holds
+    // (🔬Surface Pro 11, 2026-12-01: 2992 × 1998 texels for a stroke's
+    // first step after a notch of zoom, 491 × 288 for the next stroke's).
+    testWidgets('🚨the frames after a zoom, each on a surface that holds a '
+        'frame through a camera gone, take the frame drawn last and draw '
+        'what moved alone', (tester) async {
+      screensOnThreeInTurn();
+      final float = SelectionFloatOverlay(null);
+      addTearDown(float.dispose);
+      // A cel with ink a tile past the page's far corner: the world its
+      // frame holds reaches past where the float is carried, and stays as
+      // it is at each step — a float carried past it makes the screen
+      // again, all of it (`EngineStackScreen._screenOver`).
+      final past = solid(blue);
+      final reaching = past.copyWith(
+        tiles: {
+          ...past.tiles,
+          TileCoord(x: 1, y: 1): past.tiles[TileCoord(x: 0, y: 0)]!,
+        },
+      );
+      final seenThrough = await standOver(tester, float, cel: reaching);
+      // A frame a zoom, each through a camera of its own: one on each of
+      // the three.
+      for (final zoom in [1.25, 1.5, 2.0]) {
+        ScreenAsked.debugForget();
+        await seenThrough(CanvasViewport(zoom: zoom));
+        final whole = ScreenAsked.last;
+        expect(
+          (whole?.moved, whole?.texels),
+          (null, whole == null ? 0 : whole.columns * whole.rows),
+          reason: '⛔premise: the frame of the zoom to $zoom draws all the '
+              'view holds',
+        );
+      }
+      ScreenAsked.debugForget();
+      await tester.pump();
+      expect(
+        ScreenAsked.last,
+        isNull,
+        reason: '⛔premise: at rest, no frame — two of the three hold '
+            'frames through cameras gone',
+      );
+      final counted = MeasurementMode.debugWindow.value;
+      addTearDown(() => MeasurementMode.debugWindow.value = counted);
+      MeasurementMode.debugWindow.value = true;
+      final before = PictureWrites.counted.inPlace;
+
+      // At rest, a hand: a float taken up and carried, a frame a step —
+      // one float, so each step tells where it moved (a new one each step
+      // is known nowhere, and the frame drawn as it stands).
+      final carried = painterOf(solid(red));
+      final moved = <(int, int)?>[];
+      for (final at in [0.0, 1.0, 2.0]) {
+        ScreenAsked.debugForget();
+        float.value = SelectionFloatPaint(
+          surface: carried,
+          surfaceOffset: CanvasPoint(x: at, y: at),
+        );
+        await tester.pump();
+        final asked = ScreenAsked.last;
+        expect(asked, isNotNull, reason: 'a frame, the float at $at');
+        moved.add(asked!.moved);
+      }
+
+      expect(
+        PictureWrites.counted.inPlace - before,
+        3,
+        reason: '⛔premise: each step went into the picture where it moved',
+      );
+      expect(
+        moved,
+        [(0, 0), (0, 0), null],
+        reason: 'two taken from the frame before, by nothing — the third '
+            'holds its own',
+      );
+      final shot = await shotOf(tester, screen);
+      expect(
+        [redOn(shot, 0), redOn(shot, 4)],
+        [false, true],
+        reason: 'the frame up is the last step\'s: the float at 2, twice '
+            'the size',
+      );
+    });
 
     // 🗣️유저 2026-11-15 (card a-pan-moves-the-overlays-before-the-canvas):
     // 「캔버스 화면 팬으로 움직일때 카메라 오버레이? 위젯이랑 캔버스랑
