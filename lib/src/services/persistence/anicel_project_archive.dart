@@ -1155,24 +1155,16 @@ final class AnicelProjectPieces {
   AnicelProjectPieces._({
     required Project shell,
     required List<List<List<Object>>> cuts,
-    required List<Cut> toMake,
     required Set<String> mediaPaths,
   }) : _shell = shell,
        _cuts = cuts,
-       _toMake = toMake,
        _mediaPaths = mediaPaths;
 
   /// [project] in its pieces: each cut whose JSON this isolate keeps, as
   /// that JSON.
   factory AnicelProjectPieces.of(Project project) {
-    final toMake = <Cut>[];
-    Object pieceOf(Cut cut) {
-      if (_cutJson.keptUnder(cut, anicelFormatVersion) case final made?) {
-        return made;
-      }
-      toMake.add(cut);
-      return cut;
-    }
+    Object pieceOf(Cut cut) =>
+        _cutJson.keptUnder(cut, anicelFormatVersion) ?? cut;
 
     return AnicelProjectPieces._(
       shell: project.copyWith(
@@ -1193,7 +1185,6 @@ final class AnicelProjectPieces {
               [for (final cut in track.cuts) pieceOf(cut)],
           ],
       ],
-      toMake: toMake,
       // Asked of the whole project: a cut's rows name media too.
       mediaPaths: projectMediaPaths(project),
     );
@@ -1207,8 +1198,14 @@ final class AnicelProjectPieces {
   /// ([Uint8List]) or the [Cut] still to make.
   final List<List<List<Object>>> _cuts;
 
-  /// The cuts [_cuts] holds still to make, in the order they stand there.
-  final List<Cut> _toMake;
+  /// The cuts [_cuts] holds still to make, in the order they stand there —
+  /// what would cross as cuts.
+  List<Cut> get _toMake => [
+    for (final tracks in _cuts)
+      for (final cuts in tracks)
+        for (final piece in cuts)
+          if (piece is Cut) piece,
+  ];
 
   final Set<String> _mediaPaths;
 
@@ -1367,7 +1364,6 @@ final class AnicelProjectPieces {
               ],
           ],
       ],
-      toMake: const [],
       mediaPaths: _mediaPaths,
     );
   }
