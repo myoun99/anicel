@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -154,7 +155,20 @@ void main() {
       3,
       reason: 'one cut, and then the screen\'s turn',
     );
+    // What waits behind a frame waits on the event loop: a turn that let
+    // only microtasks in would make every cut before this is heard.
+    int? leftWhenTheScreenTurned;
+    Timer.run(
+      () => leftWhenTheScreenTurned = AnicelProjectPieces.of(
+        project,
+      ).cutsToMake,
+    );
     final pieces = await making;
+    expect(
+      leftWhenTheScreenTurned,
+      greaterThan(0),
+      reason: 'the screen had its turn while cuts were still left',
+    );
     expect(pieces.cutsToMake, 0, reason: 'nothing crosses as a cut');
     expect(AnicelProjectPieces.of(project).cutsToMake, 0, reason: 'kept here');
     expect(pieces.jsonBytes(), wholeJson(project));
