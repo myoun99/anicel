@@ -101,13 +101,7 @@ ConteSheetSource buildConteSheetSource(Project project, {PaperWords? words}) {
         linkedCuts: _othersOfItsGroup(entry.cut, groups),
         project: project,
         noriShiro: noriShiro[entry.cut.id]!,
-        page: (
-          drawnFrames: drawnFrameCountOf(
-            entry.cut,
-            noriShiro[entry.cut.id]!,
-          ),
-          wholeCut: written.wholeCut,
-        ),
+        wholeCut: written.wholeCut,
       ),
     );
   }
@@ -267,8 +261,12 @@ ConteCutSource _cutSource(
   required List<String> linkedCuts,
   required Project project,
   required CutTransitionHandles noriShiro,
-  required _CutOnItsPaper page,
+  required String wholeCut,
 }) {
+  final page = (
+    drawnFrames: drawnFrameCountOf(entry.cut, noriShiro),
+    wholeCut: wholeCut,
+  );
   final cameras = _cellCameras.resolve(
     entry.cut,
     (

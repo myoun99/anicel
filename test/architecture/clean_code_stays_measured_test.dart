@@ -1292,7 +1292,17 @@ void main() {
   /// `stampLaidOverOnceTold` and the `_stampOver` both ask through came in
   /// at four and three. 🔬This test's own scan on the tree both landed in:
   /// 469.
-  const wideSignatures = 469;
+  ///
+  /// ⚠️469 → 470 on 2026-12-01, one named (I-184 — 유저 2026-12-01: 「컷OL
+  /// 있으면 … 일반 길이 밑에 OL길이」): `_cutTotal` (five) sets a cut's
+  /// total and, under it, the length its O.L draws it for — told the slot
+  /// it stands in, the cut whose のりしろ it reads, the live total a length
+  /// drag moves, the rate both lengths count in, and the paper's words.
+  /// ⛔Not folded: the cut's own length and its live one are two answers
+  /// mid-drag, and the rate and the language are two questions of the
+  /// paper. 🔬`clean_code_diff` against the lane's base (`ba15aaf29`)
+  /// names that one added and nothing gone.
+  const wideSignatures = 470;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
