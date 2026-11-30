@@ -203,7 +203,7 @@ void main() {
 
     test('the float through it is what the commit lands', () {
       final open = warp(box(scale: 2));
-      final preview = FloatResamplePreview(_Host(), () => open);
+      final preview = FloatResamplePreview(BoxResamples(_Host()), () => open);
       addTearDown(preview.discard);
 
       final landed = preview.warped()!;
@@ -221,7 +221,7 @@ void main() {
     setUp(() {
       host = _Host();
       final open = warp(box(scale: 2));
-      preview = FloatResamplePreview(host, () => open);
+      preview = FloatResamplePreview(BoxResamples(host), () => open);
       addTearDown(preview.discard);
     });
 
@@ -276,7 +276,7 @@ void main() {
       tester,
     ) async {
       final now = over(box(tx: 40, ty: 30));
-      final preview = FloatResamplePreview(_Host(), () => now);
+      final preview = FloatResamplePreview(BoxResamples(_Host()), () => now);
       addTearDown(preview.discard);
 
       preview.schedule();
@@ -291,7 +291,7 @@ void main() {
     testWidgets('a resample shown for a scale is let go once the box only '
         'moves again', (tester) async {
       var now = over(box(scale: 2));
-      final preview = FloatResamplePreview(_Host(), () => now);
+      final preview = FloatResamplePreview(BoxResamples(_Host()), () => now);
       addTearDown(preview.discard);
       preview.schedule();
       await tester.pump();
@@ -313,7 +313,7 @@ void main() {
         'never shown', (tester) async {
       var now = over(box(scale: 2));
       final host = _Host()..lays = _HeldLayings();
-      final preview = FloatResamplePreview(host, () => now);
+      final preview = FloatResamplePreview(BoxResamples(host), () => now);
       addTearDown(preview.discard);
       preview.schedule();
       await tester.pump();
@@ -332,7 +332,7 @@ void main() {
     testWidgets('🚨the resample shown holds itself as tiles where it lands '
         '— what the engine lays (flip lane ⓐ-2)', (tester) async {
       final now = over(box(scale: 2));
-      final preview = FloatResamplePreview(_Host(), () => now);
+      final preview = FloatResamplePreview(BoxResamples(_Host()), () => now);
       addTearDown(preview.discard);
       preview.schedule();
       await tester.pump();
@@ -356,7 +356,7 @@ void main() {
     testWidgets('a resample asked for as the box ends is never shown — '
         'letting go takes the ask with it', (tester) async {
       final now = over(box(scale: 2));
-      final preview = FloatResamplePreview(_Host(), () => now);
+      final preview = FloatResamplePreview(BoxResamples(_Host()), () => now);
       addTearDown(preview.discard);
       preview.schedule();
 
@@ -370,7 +370,10 @@ void main() {
       tester,
     ) async {
       final host = _Host()..lays = _HeldLayings();
-      final preview = FloatResamplePreview(host, () => over(box(scale: 2)));
+      final preview = FloatResamplePreview(
+        BoxResamples(host),
+        () => over(box(scale: 2)),
+      );
       addTearDown(preview.discard);
       preview.schedule();
       await tester.pump();
@@ -401,7 +404,7 @@ void main() {
     testWidgets('every ask before the frame ends waits for it, and the last '
         'is what runs', (tester) async {
       var now = scaled(2);
-      final preview = FloatResamplePreview(_Host(), () => now);
+      final preview = FloatResamplePreview(BoxResamples(_Host()), () => now);
       addTearDown(preview.discard);
       debugLastResampledFloat = null;
 
@@ -428,7 +431,10 @@ void main() {
     // surface is, and nothing of it comes back here.
     testWidgets('🚨a step of a scaled box reads nothing of its resample '
         'back — its tiles are laid on the engine', (tester) async {
-      final preview = FloatResamplePreview(_Host(), () => scaled(2));
+      final preview = FloatResamplePreview(
+        BoxResamples(_Host()),
+        () => scaled(2),
+      );
       addTearDown(preview.discard);
       final readBefore = EngineStampPictures.debugReadBack;
       preview.schedule();
@@ -457,7 +463,7 @@ void main() {
         'before stays shown till then', (tester) async {
       var now = scaled(2);
       final host = _Host()..lays = _HeldLayings();
-      final preview = FloatResamplePreview(host, () => now);
+      final preview = FloatResamplePreview(BoxResamples(host), () => now);
       addTearDown(preview.discard);
       final layings = host.lays!;
 
@@ -506,7 +512,7 @@ void main() {
         'and the preview caught up', (tester) async {
       var now = scaled(2);
       final host = _Host()..lays = _HeldLayings();
-      final preview = FloatResamplePreview(host, () => now);
+      final preview = FloatResamplePreview(BoxResamples(host), () => now);
       addTearDown(preview.discard);
       final layings = host.lays!;
       preview.schedule();
@@ -543,7 +549,7 @@ void main() {
       final lifted = float();
       final host = _Host()..lays = _HeldLayings();
       final preview = FloatResamplePreview(
-        host,
+        BoxResamples(host),
         () => FloatWarp(
           box: box(scale: 2),
           float: lifted,
@@ -569,7 +575,10 @@ void main() {
 
     testWidgets('🚨the resample shown is pictured for no one till a canvas '
         'draws it', (tester) async {
-      final preview = FloatResamplePreview(_Host(), () => scaled(2));
+      final preview = FloatResamplePreview(
+        BoxResamples(_Host()),
+        () => scaled(2),
+      );
       addTearDown(preview.discard);
       preview.schedule();
       await tester.pump();
@@ -603,7 +612,7 @@ void main() {
     testWidgets('a picture made is let go once its resample is shown no '
         'more — another taking its place, or the box ending', (tester) async {
       var now = scaled(2);
-      final preview = FloatResamplePreview(_Host(), () => now);
+      final preview = FloatResamplePreview(BoxResamples(_Host()), () => now);
       addTearDown(preview.discard);
       Future<ui.Image> pictured() async {
         preview.schedule();
@@ -631,6 +640,152 @@ void main() {
       expect(ended.debugDisposed, isTrue, reason: 'the box ended');
     });
   });
+
+  // 🗣️관제 2026-11-30 (H108): 「플로트 여럿의 리샘플을 한 번에」 — the
+  // screen composited once a round, not once a float.
+  group('🚨the floats under one box are laid as one round', () {
+    ({
+      FloatResamplePreview first,
+      FloatResamplePreview second,
+      _HeldLayings layings,
+      _Host host,
+    })
+    twoUnderOneBox(double Function() byFirst, [double Function()? bySecond]) {
+      final host = _Host()..lays = _HeldLayings();
+      final resamples = BoxResamples(host);
+      FloatResamplePreview under(double Function() by) {
+        final lifted = float();
+        return FloatResamplePreview(
+          resamples,
+          () => FloatWarp(
+            box: box(scale: by()),
+            float: lifted,
+            options: TransformToolOptions.defaults,
+            pasteboard: wall,
+          ),
+        );
+      }
+
+      final first = under(byFirst);
+      final second = under(bySecond ?? byFirst);
+      addTearDown(first.discard);
+      addTearDown(second.discard);
+      return (first: first, second: second, layings: host.lays!, host: host);
+    }
+
+    testWidgets('both are begun in one round, and neither is shown till '
+        'both are told — then both, in one ask of the screen', (tester) async {
+      final (:first, :second, :layings, :host) = twoUnderOneBox(() => 2);
+
+      first.schedule();
+      second.schedule();
+      await tester.pump();
+      expect(layings.asked, 2, reason: 'one resample a float');
+      expect(host.aheadAsked, 1, reason: 'one selection a round');
+
+      layings.answer(1);
+      await tester.pump();
+      expect(first.shown, isNull, reason: 'the round is not whole');
+      expect(second.shown, isNull, reason: 'told, but not whole with it');
+      expect(host.changed, 0);
+      expect(first.caughtUp, isFalse);
+
+      layings.answer(0);
+      await tester.pump();
+      expect(first.shown, isNotNull);
+      expect(second.shown, isNotNull);
+      expect(host.changed, 1, reason: 'both, at once');
+      expect(first.caughtUp && second.caughtUp, isTrue);
+    });
+
+    testWidgets('a round asked for while one is on its way begins for '
+        'neither float till that one is told — then the newest, for '
+        'both', (tester) async {
+      var by = 2.0;
+      final (:first, :second, :layings, host: _) = twoUnderOneBox(() => by);
+      first.schedule();
+      await tester.pump();
+      expect(layings.asked, 2);
+
+      by = 3;
+      second.schedule();
+      await tester.pump();
+      by = 4;
+      first.schedule();
+      await tester.pump();
+      expect(layings.asked, 2, reason: 'a round is on its way');
+
+      layings
+        ..answer(0)
+        ..answer(1);
+      await tester.pump();
+      final shownFirst = first.shown!;
+      await tester.pump();
+      expect(layings.asked, 4, reason: 'the newest round, and none between');
+      expect(first.shown, same(shownFirst), reason: 'till that one is told');
+      expect(
+        debugLastResampledFloat!.stamp!.height,
+        20 * 4,
+        reason: 'the box as it is now',
+      );
+    });
+
+    testWidgets('a float whose resample the engine refuses leaves the round '
+        'before shown for both', (tester) async {
+      var by = 2.0;
+      final (:first, :second, :layings, host: _) = twoUnderOneBox(() => by);
+      first.schedule();
+      await tester.pump();
+      layings
+        ..answer(0)
+        ..answer(1);
+      await tester.pump();
+      final before = (first.shown!, second.shown!);
+
+      by = 3;
+      first.schedule();
+      await tester.pump();
+      layings
+        ..answer(2)
+        ..refuse(3);
+      await tester.pump();
+      expect((first.shown, second.shown), (before.$1, before.$2));
+      expect(first.caughtUp, isTrue, reason: 'nothing is on its way');
+    });
+
+    testWidgets('a float the box stops resampling while a round is on its '
+        'way has the other begun again — what that round began of it is '
+        'never shown', (tester) async {
+      var byFirst = 2.0;
+      final (:first, :second, :layings, host: _) = twoUnderOneBox(
+        () => byFirst,
+        () => 2,
+      );
+      first.schedule();
+      await tester.pump();
+      expect(layings.asked, 2);
+
+      byFirst = 1;
+      first.schedule();
+      await tester.pump();
+      expect(
+        layings.asked,
+        3,
+        reason: 'the second, though nothing it asks changed',
+      );
+
+      layings
+        ..answer(0)
+        ..answer(1);
+      await tester.pump();
+      expect(second.shown, isNull, reason: 'the round let go of');
+      layings.answer(2);
+      await tester.pump();
+      expect(second.shown, isNotNull);
+      expect(first.shown, isNull, reason: 'its own pixels show it');
+      expect(second.caughtUp, isTrue);
+    });
+  });
 }
 
 /// Lends both clocks till [preview] shows what its box asks for now: the
@@ -655,8 +810,14 @@ class _Host implements FloatWarpHost {
   @override
   SelectionVisibleRect? previewVisibleRect() => visible;
 
+  /// How many times the screen was asked to show what changed.
+  int changed = 0;
+
+  /// How many selections were asked ahead — one a round.
+  int aheadAsked = 0;
+
   @override
-  void previewChanged() {}
+  void previewChanged() => changed += 1;
 
   @override
   Future<BitmapSurface> laidOnceTold(
@@ -674,7 +835,10 @@ class _Host implements FloatWarpHost {
       );
 
   @override
-  SelectionAskedAhead? selectionAskedAhead() => null;
+  SelectionAskedAhead? selectionAskedAhead() {
+    aheadAsked += 1;
+    return null;
+  }
 }
 
 /// Layings asked of a host, answered — or said not put — when and in the

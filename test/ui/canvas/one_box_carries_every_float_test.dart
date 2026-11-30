@@ -12,6 +12,7 @@ import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart';
 import 'package:anicel/src/services/bitmap_surface_geometry.dart';
 import 'package:anicel/src/services/canvas_selection.dart';
+import 'package:anicel/src/services/canvas_selection_region.dart';
 import 'package:anicel/src/services/stamp_carry.dart';
 import 'package:anicel/src/ui/brush/canvas_selection_commands.dart';
 import 'package:anicel/src/ui/brush/transform_tool_options.dart';
@@ -71,6 +72,7 @@ void main() {
       List<List<BrushDab>> confirmed,
       List<StampCarry?> carries,
       List<int> reverted,
+      List<CanvasSelectionRegion> antsAsked,
       Future<void> Function() walkOntoAnEmptyCel,
     })
   >
@@ -90,7 +92,8 @@ void main() {
     final confirmed = <List<BrushDab>>[];
     final carries = <StampCarry?>[];
     final reverted = <int>[];
-    final antsTold = antsToldHere();
+    final antsAsked = <CanvasSelectionRegion>[];
+    final antsTold = antsToldHere(asked: antsAsked.add);
     // The cel the layer stands on: one whose rows hold A and B, then — once
     // walked — one with nothing under the outline.
     var frame = 'frame';
@@ -156,6 +159,7 @@ void main() {
       confirmed: confirmed,
       carries: carries,
       reverted: reverted,
+      antsAsked: antsAsked,
       walkOntoAnEmptyCel: () async {
         frame = 'empty';
         await tester.pumpWidget(layer());
@@ -245,6 +249,39 @@ void main() {
     expect(
       (shownB!.resampled!.landing.left, shownB.resampled!.landing.top),
       (260, 110),
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a scale lays EVERY float in ONE round — the box\'s shape '
+      'asked of the ants once for all of them', (tester) async {
+    final env = await pumpLayer(tester);
+    // A selection over both — the box's shape is what the ants go round.
+    env.commands.applyRegion(
+      CanvasSelectionRegion.shape(
+        CanvasSelectionShape.rect(left: 40, top: 40, right: 240, bottom: 140),
+      ),
+    );
+    await tester.pump();
+    env.commands.beginTransform();
+    await tester.pump();
+    final before = env.antsAsked.length;
+    env.commands.editTransformValues((now) => now.copyWith(sx: 2, sy: 2));
+    await tester.pump();
+    await settleAsync(
+      tester,
+      () =>
+          env.slotA.value?.resampled != null &&
+          env.slotB.value?.resampled != null,
+      beat: const Duration(milliseconds: 10),
+    );
+
+    // 🗣️관제 2026-11-30 (H108): 「플로트 여럿의 리샘플을 한 번에」. A round a
+    // float asked it once each, and put the screen together once each.
+    expect(
+      env.antsAsked.length - before,
+      1,
+      reason: 'one round for the box, not one a float',
     );
     await tester.pumpWidget(const SizedBox());
   });

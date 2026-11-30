@@ -2693,22 +2693,26 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     }
     // ⛔THE ONLY PLACE ONE BEGINS, as [_endSession] is the only place one
     // ends. A session is made whole or not at all.
+    final resamples = BoxResamples(this);
     into.session = _MoveSession(
       token: lift.liftToken,
-      floats: [for (final lifted in lift.floats) _floatOf(lifted)],
+      floats: [
+        for (final lifted in lift.floats) _floatOf(lifted, resamples),
+      ],
     );
     return true;
   }
 
   /// [lifted] as this layer floats it, with a resample of its own through
-  /// the one box ([_floatWarpOf]).
-  _Float _floatOf(LiftedFloat lifted) {
+  /// the one box ([_floatWarpOf]) — laid in [resamples]' rounds with every
+  /// other float under it.
+  _Float _floatOf(LiftedFloat lifted, BoxResamples resamples) {
     late final _Float float;
     float = _Float(
       stamp: lifted.stampDab,
       showsOn: lifted.showsOn,
       landsOn: lifted.landsOn,
-      preview: FloatResamplePreview(this, () => _floatWarpOf(float)),
+      preview: FloatResamplePreview(resamples, () => _floatWarpOf(float)),
     );
     // Laid ahead: kept as [_buildFloatSurface] keeps one it laid itself.
     if (lifted.surface case final surface?) {
