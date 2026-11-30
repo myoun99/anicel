@@ -284,11 +284,13 @@ class FloatWarp {
   /// `resample_texel`) — so the whole holds nothing there either, and a
   /// commit landing the window lands all of it.
   ///
-  /// ⛔Not the float's picture cut to its ink: that moves its corner, and
-  /// a box that only moves rounds every float's corner to a whole pixel
-  /// apart — a half-pixel step split a picture's floats by a pixel
-  /// wherever their corners stood either side of 0 (브러시/렌더링
-  /// 2026-12-01 03:16: the rounding is fixed first, carded).
+  /// ⛔Not the float's picture cut to its ink — not yet: that moves its
+  /// corner, and a box that only moves lands every float's corner rounded
+  /// on its own (`BrushStampImage.landingRect`, a half away from 0) — a
+  /// typed half-pixel move would split a picture's floats by a pixel
+  /// wherever their corners stood either side of 0. A hand's move is whole
+  /// pixels already (`TransformBoxLaw.wholePixels`). 브러시/렌더링
+  /// 2026-12-01 03:16: the landing's rounding is fixed first, carded.
   SelectionVisibleRect? _narrowed(SelectionVisibleRect? visible) {
     final ink = this.ink;
     final carry = ink == null ? null : this.carry;
