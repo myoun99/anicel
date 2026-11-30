@@ -310,15 +310,49 @@ void main() {
       expect(selection!.coversLayer(const LayerId('cut-1-conte')), isTrue);
     });
 
+    /// The riding row's first block of cut 1, [0,4), selected — swept
+    /// inside it, off its edges' grips.
+    Future<void> selectTheFirstBlock(
+      WidgetTester tester,
+      EditorSessionManager s,
+      Rect rider,
+    ) async {
+      await sweep(tester, rider, from: 1, across: 1, down: 0);
+      expect(
+        s.frameRangeSelection.value?.coversLayer(const LayerId('cut-1-over')),
+        isTrue,
+        reason: '⛔전제',
+      );
+    }
+
     testWidgets('a block carried down onto the riding row\'s own lane stays '
         'on that row', (tester) async {
-      final (s: _, :rider, conte: _) = await open(tester);
-      await sweep(tester, rider, from: 0, across: 3, down: 0);
+      final (:s, :rider, conte: _) = await open(tester);
+      await selectTheFirstBlock(tester, s, rider);
       final before = rowsOfCut1(tester);
 
-      await sweep(tester, rider, from: 1, across: 0, down: rider.height);
+      await sweep(tester, rider, from: 2, across: 0, down: rider.height);
 
       expect(rowsOfCut1(tester), before);
+    });
+
+    testWidgets('…and carried on past its lanes onto the conte, it trades '
+        'pictures with the panel there', (tester) async {
+      final (:s, :rider, :conte) = await open(tester);
+      await selectTheFirstBlock(tester, s, rider);
+
+      await sweep(
+        tester,
+        rider,
+        from: 2,
+        across: 0,
+        down: conte.center.dy - rider.center.dy,
+      );
+
+      expect(rowsOfCut1(tester), [
+        {0: const FrameId('cut-1-0'), 5: const FrameId('cut-1-over-4')},
+        {0: const FrameId('cut-1-over-0'), 5: const FrameId('cut-1-5')},
+      ]);
     });
   });
 
