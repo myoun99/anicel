@@ -8,6 +8,8 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/ui/canvas/canvas_touch_contacts.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/timeline/timeline_frame_geometry.dart';
+import 'package:anicel/src/ui/timeline/timeline_frame_range_gesture.dart';
 
 import '../../helpers/timeline_host.dart';
 import 'timeline_cell_probe.dart';
@@ -225,5 +227,68 @@ void main() {
     expect(s.frameRangeSelection.value, isNull);
     expect(s.standing.timelineStandingRow, LayerRowAddress(middle));
     expect(s.currentFrameIndex, 6);
+  });
+
+  // A Shift press selects in place of the pick, so its down is no plain
+  // press's — it lets nothing go even where it selects nothing: the conte
+  // row's, its playhead parked in a gap, has no cut to select in.
+  testWidgets('a Shift press that selects nothing lets no selection go', (
+    tester,
+  ) async {
+    const row = LayerRowAddress(LayerId('row'));
+    final geometry = ValueNotifier(
+      const TimelineFrameGeometry(
+        frameCellExtent: 20,
+        frameStartIndex: 0,
+        frameEndIndexExclusive: 20,
+      ),
+    );
+    addTearDown(geometry.dispose);
+    var cleared = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 400,
+              height: 24,
+              child: Stack(
+                children: [
+                  TimelineFrameRangeGestureLayer(
+                    row: row,
+                    geometry: geometry,
+                    crossAxisExtent: 24,
+                    callbacks: TimelineRangeGestureCallbacks(
+                      isInSelection: (_, _) => false,
+                      onSelectUpdate: (_, _, _, _, {required from}) {},
+                      onTapClear: (_) => cleared += 1,
+                      onMoveBegin: (_, _) => false,
+                      onMoveUpdate: (_, _) {},
+                      onMoveEnd: () {},
+                      onMoveCancel: () {},
+                      shiftFrom: () => (row: row, frame: 2),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tapAt(const Offset(150, 12), kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    expect(cleared, 1, reason: '⛔전제: a plain press lets it go');
+
+    cleared = 0;
+    // Out of the press before's double-tap window.
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.tapAt(const Offset(150, 12), kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+
+    expect(cleared, 0);
   });
 }

@@ -214,6 +214,33 @@ void main() {
     expect(session.playheadCursors.trackFrameNow(), 2);
   });
 
+  // The cut row stands on the cut pressed at the DOWN, every device; a
+  // finger's Shift press selects at its release. So the down stands down
+  // for a Shift press — or the finger would stand on the cut first and
+  // select from there.
+  testWidgets("a finger's Shift press on the cut row — a tablet's keyboard "
+      '— selects from S1 too, and stands nowhere', (tester) async {
+    final session = await _pump(tester);
+    await _press(tester, _s1Row, 2);
+    expect(session.playheadCursors.trackFrameNow(), 2, reason: '⛔전제');
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    final finger = await tester.startGesture(
+      _at(tester, _vRow, 18),
+      kind: PointerDeviceKind.touch,
+    );
+    await tester.pump();
+    await finger.up();
+    await tester.pumpAndSettle();
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+
+    final band = session.trackFrameRangeSelection.value;
+    expect(band?.anchorRow, const LayerRowAddress(_s1));
+    expect(band!.startFrame <= 2 && band.endFrameExclusive > 18, isTrue);
+    expect(session.standing.storyboardStandingRow, const LayerRowAddress(_s1));
+    expect(session.playheadCursors.trackFrameNow(), 2);
+  });
+
   testWidgets('a plain press after it stands there and lets the range go '
       '(T10)', (tester) async {
     final session = await _pump(tester);
