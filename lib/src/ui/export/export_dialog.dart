@@ -2032,7 +2032,7 @@ class ExportDialogState extends State<ExportDialog> {
       case ExportTab.sequence:
         final spec = _specs.sequence;
         if (spec.format.isVideo) {
-          return (name: _firstOutputFile().name, absent: false);
+          return (name: _firstOutputFile(), absent: false);
         }
         final length = _sequenceAxisPlan().length;
         if (length == 0) {
@@ -2050,7 +2050,7 @@ class ExportDialogState extends State<ExportDialog> {
             ? (name: 'F${page + 1}', absent: true)
             : (name: _sequenceFileNameFor(page - kept.first), absent: false);
       case ExportTab.image:
-        return (name: _firstOutputFile().name, absent: false);
+        return (name: _firstOutputFile(), absent: false);
       case ExportTab.cels || ExportTab.aeScript:
         final (cut: _, :pages, :at) = _celPages();
         if (at < 0) {
@@ -2093,7 +2093,7 @@ class ExportDialogState extends State<ExportDialog> {
 
   // --- summaries ------------------------------------------------------------
 
-  /// THE FIRST FILE THIS TAB WRITES, and whether more follow.
+  /// THE FIRST FILE THIS TAB WRITES.
   ///
   /// 🚨ONE ANSWER FOR TWO SURFACES (감사 2026-09-09). The preview's name
   /// plate and the naming accordion's summary both say 「what comes out」,
@@ -2106,24 +2106,26 @@ class ExportDialogState extends State<ExportDialog> {
   ///
   /// ⛔The SHAPING stays with each caller — the arrow, the ellipsis, the
   /// empty word. Only the question 「which file」 is answered here.
-  ({String? name, bool more}) _firstOutputFile() {
+  ///
+  /// ↩️It said whether more follow until 2026-11-30. Nothing had read that
+  /// since 57dabaf71 (10-06), and it answered 「several?」 apart from
+  /// [_onlyOutputName] — which a lone digital sheet's ink folder showed.
+  String? _firstOutputFile() {
     if (_tab == ExportTab.conte && _conteSheet().$2.isEmpty) {
-      return (name: null, more: false);
+      return null;
     }
     final lone = _loneFileName();
     if (lone != null) {
-      return (name: lone, more: false);
+      return lone;
     }
     switch (_tab) {
       case ExportTab.cels || ExportTab.aeScript:
-        final written = _celGroupPlan().writtenFileNames;
-        return (name: written.firstOrNull, more: written.length > 1);
+        return _celGroupPlan().writtenFileNames.firstOrNull;
       case ExportTab.conte:
-        final pages = _conteSheet().$2.length;
-        return (name: _contePageFileName(0, pages), more: pages > 1);
+        return _contePageFileName(0, _conteSheet().$2.length);
       case ExportTab.sequence || ExportTab.image:
         // What is left once the lone files are answered: numbered stills.
-        return (name: _sequenceFileNameFor(0), more: true);
+        return _sequenceFileNameFor(0);
     }
   }
 
@@ -3330,14 +3332,7 @@ class ExportDialogState extends State<ExportDialog> {
     final digital = spec.sheetFormat == ExportTimesheetFormat.xdts;
     bool isDigitalSheet(ExportDocumentSheet sheet) =>
         digital && sheet.kind == ExportCelKind.timesheet;
-    // A cut's two digital files share one ink folder
-    // ([xdtsInkFolderName]): the first of them the run writes lays it.
-    final inkedCuts = <CutId>{};
-    final inkingSheets = {
-      for (final sheet in plan.writtenDocuments)
-        if (isDigitalSheet(sheet) && inkedCuts.add(sheet.of.id)) sheet,
-    };
-    final writesInk = spec.writesSheetInk(fps: _projectFps);
+    final inkingSheets = plan.inkingSheets;
     // 🚨THE FILES THAT ARE ON, not every planned one. ↩️The run walked the
     // list the window PREVIEWS, so a cel whose switch was off was counted
     // out of the headline and written all the same (found reading the run
@@ -3414,9 +3409,7 @@ class ExportDialogState extends State<ExportDialog> {
               _AfterFile.whole(
                 () => _writeXdts(
                   sheet,
-                  inkFace: writesInk && inkingSheets.contains(sheet)
-                      ? face
-                      : null,
+                  inkFace: inkingSheets.contains(sheet) ? face : null,
                   viewerSheetFor: spec.viewerSheetFor,
                 ),
               )
@@ -3845,8 +3838,12 @@ class ExportDialogState extends State<ExportDialog> {
             ? _sequenceFileNameFor(0)
             : null;
       case ExportTab.cels:
-        final written = _celGroupPlan().writtenFileNames;
-        return written.length == 1 ? written.single : null;
+        // A digital sheet's ink folder goes out beside it, in no list.
+        final plan = _celGroupPlan();
+        final written = plan.writtenFileNames;
+        return written.length == 1 && plan.inkingSheets.isEmpty
+            ? written.single
+            : null;
       case ExportTab.conte:
         return _conteSheet().$2.length == 1 ? _contePageFileName(0, 1) : null;
       case ExportTab.image:
@@ -4243,7 +4240,7 @@ class ExportDialogState extends State<ExportDialog> {
   }
 
   /// The first file's name alone — what a naming module says in its head.
-  String _patternPreview() => _firstOutputFile().name ?? _nothingToWriteText();
+  String _patternPreview() => _firstOutputFile() ?? _nothingToWriteText();
 
   Widget _presetsZone({required bool open}) {
     if (!open) {

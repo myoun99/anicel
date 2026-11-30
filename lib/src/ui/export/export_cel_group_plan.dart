@@ -275,8 +275,11 @@ String celGroupPreviewKey(
 }
 
 class ExportCelGroupPlan {
-  ExportCelGroupPlan({required this.sheets, this.documents = const []})
-    : cels = [
+  ExportCelGroupPlan({
+    required this.sheets,
+    this.documents = const [],
+    this.writesSheetInk = false,
+  }) : cels = [
         for (final sheet in sheets)
           if (sheet.planned) sheet.look,
       ];
@@ -305,6 +308,34 @@ class ExportCelGroupPlan {
     for (final sheet in documents)
       if (sheet.written) sheet,
   ];
+
+  /// Whether the run writes its digital sheets' ink
+  /// ([CelsExportSpec.writesSheetInk]), in the project the plan is of.
+  final bool writesSheetInk;
+
+  /// The written documents that lay their cut's ink folder beside them
+  /// (`xdtsInkFolderName`) — none where the run writes no ink: a cut's
+  /// digital sheet, the first of its two files the run writes, the two
+  /// sharing one folder.
+  ///
+  /// 🐞ONE answer for the run that lays the folders and for the count of
+  /// what it writes (card
+  /// a-lone-sheet-with-its-ink-folder-is-counted-as-one-file, 11-30): the
+  /// run alone asked it, and a lone sheet written with its ink was asked a
+  /// save window — a folder no list names went out beside the one file the
+  /// window was asked for.
+  Set<ExportDocumentSheet> get inkingSheets {
+    if (!writesSheetInk) {
+      return const {};
+    }
+    final inkedCuts = <CutId>{};
+    return {
+      for (final sheet in writtenDocuments)
+        if (sheet.kind == ExportCelKind.timesheet &&
+            inkedCuts.add(sheet.of.id))
+          sheet,
+    };
+  }
 
   /// The files the export writes, in WRITE order: the cels, then the
   /// documents.
@@ -1149,7 +1180,11 @@ ExportCelGroupPlan buildExportCelGroupPlan({
       _documentsOf(entry, overrides, sheetPagesOf ?? (cut) => 1),
     );
   }
-  return ExportCelGroupPlan(sheets: sheets, documents: documents);
+  return ExportCelGroupPlan(
+    sheets: sheets,
+    documents: documents,
+    writesSheetInk: spec.writesSheetInk(fps: project.fps),
+  );
 }
 
 /// One of a cut's documents before its files are counted: which, the cut it
