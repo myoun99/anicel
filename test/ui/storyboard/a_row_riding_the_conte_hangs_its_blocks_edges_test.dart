@@ -220,6 +220,108 @@ void main() {
     );
   });
 
+  // 🗣️H75 (유저 2026-11-27): 「그림교체라던가 잘라내기나 … 행 간
+  // 선택이라던가. 다 콘티 레이어에서도 사용가능하게」 — the rows a hand on
+  // the panels crosses are the rows the rail draws: a row's lanes twirled
+  // open under it are its own, as a lane is its layer's on the timeline.
+  group('with the riding row\'s lanes twirled open under it', () {
+    Future<({EditorSessionManager s, Rect rider, Rect conte})> open(
+      WidgetTester tester,
+    ) async {
+      final s = await _openStoryboard(tester);
+      s.layerSwitches.toggleLayerLanes(const LayerId('cut-1-over'));
+      await tester.pumpAndSettle();
+      final rider = conteRowRect(tester, _riderRow);
+      final conte = conteRowRect(tester, _trackId.value);
+      expect(
+        conte.top - rider.bottom,
+        greaterThan(20),
+        reason: '⛔전제: a lane between the two rows',
+      );
+      return (s: s, rider: rider, conte: conte);
+    }
+
+    /// A mouse sweep from the riding row's cell [from], [across] frames on
+    /// and then [down] pixels, let go.
+    Future<void> sweep(
+      WidgetTester tester,
+      Rect rider, {
+      required int from,
+      required int across,
+      required double down,
+    }) async {
+      final ppf = _panel(tester).pixelsPerFrame;
+      final gesture = await tester.startGesture(
+        Offset(rider.left + from * ppf + ppf / 2, rider.center.dy),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+      await gesture.moveBy(Offset(across * ppf, 0));
+      await tester.pump();
+      await gesture.moveBy(Offset(0, down));
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
+    }
+
+    /// Cut 1's two rows, frame ids by frame.
+    List<Map<int, FrameId?>> rowsOfCut1(WidgetTester tester) => [
+      for (final id in const ['cut-1-over', 'cut-1-conte'])
+        {
+          for (final entry
+              in _cutById(tester, 'cut-1').layers
+                  .firstWhere((layer) => layer.id == LayerId(id))
+                  .timeline
+                  .entries)
+            entry.key: entry.value.frameId,
+        },
+    ];
+
+    testWidgets('a sweep from the riding row down onto its own lane selects '
+        'that row alone', (tester) async {
+      final (:s, :rider, conte: _) = await open(tester);
+
+      await sweep(tester, rider, from: 1, across: 2, down: rider.height);
+
+      final selection = s.frameRangeSelection.value;
+      expect(selection?.coversLayer(const LayerId('cut-1-over')), isTrue);
+      expect(
+        selection!.coversLayer(const LayerId('cut-1-conte')),
+        isFalse,
+        reason: 'the hand is on the riding row\'s own lane',
+      );
+    });
+
+    testWidgets('…and on past its lanes onto the conte, both rows', (
+      tester,
+    ) async {
+      final (:s, :rider, :conte) = await open(tester);
+
+      await sweep(
+        tester,
+        rider,
+        from: 1,
+        across: 2,
+        down: conte.center.dy - rider.center.dy,
+      );
+
+      final selection = s.frameRangeSelection.value;
+      expect(selection?.coversLayer(const LayerId('cut-1-over')), isTrue);
+      expect(selection!.coversLayer(const LayerId('cut-1-conte')), isTrue);
+    });
+
+    testWidgets('a block carried down onto the riding row\'s own lane stays '
+        'on that row', (tester) async {
+      final (s: _, :rider, conte: _) = await open(tester);
+      await sweep(tester, rider, from: 0, across: 3, down: 0);
+      final before = rowsOfCut1(tester);
+
+      await sweep(tester, rider, from: 1, across: 0, down: rider.height);
+
+      expect(rowsOfCut1(tester), before);
+    });
+  });
+
   testWidgets('🚨each block of a row riding the conte hangs its two edges on '
       'that row — none where the row owns no timing, and none on an edge '
       'the cut\'s end cuts off', (tester) async {

@@ -395,6 +395,15 @@ typedef _RailSweepAt =
       required TimelineRowAddress from,
     });
 
+/// A row of a track's conte group as the rail draws it
+/// ([_StoryboardRailRows._conteDrawnRowsOn]): the [seat] it lies under —
+/// a seat's own row, a lane twirled open under it, or an open graph's
+/// [room] past those lanes — at its [height].
+typedef _ConteDrawnRow = ({int seat, double height, bool room});
+
+/// The rows of a track's conte group, top first, asked at the drag.
+typedef _ConteDrawnRows = List<_ConteDrawnRow> Function();
+
 /// The address a rail slot is stood on by — a row's own, a lane's, or the
 /// conte row's — or null for a row nobody stands on (an open graph's room,
 /// an S slot with no layer).

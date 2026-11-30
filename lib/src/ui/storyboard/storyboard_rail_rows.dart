@@ -1953,6 +1953,32 @@ class _StoryboardRailRows {
     );
   };
 
+  /// [trackId]'s conte group as the rail draws it ([_trackGroupRowGeometry])
+  /// — each seat's row, the lanes twirled open under it, an open graph's
+  /// room — top first: what a hand over the panels names a row by (H75).
+  /// Asked at the drag, of the track as the panel holds it THEN, as
+  /// [_railSweepOn] is.
+  _ConteDrawnRows _conteDrawnRowsOn(TrackId trackId) => () {
+    final track = _trackNamed(trackId);
+    if (track == null) {
+      return const [];
+    }
+    final rows = <_ConteDrawnRow>[];
+    for (final slot in _trackGroupRowGeometry(track)) {
+      final lane = slot.laneRow;
+      final seat =
+          conteRowSeatOf(slot.standRow) ??
+          (lane == null ? null : trackConteRowOf(lane.layerId)?.seat);
+      // The conte rows close the group: past the first, a slot no seat
+      // names is the room of an open graph of the seat above it.
+      final under = seat ?? rows.lastOrNull?.seat;
+      if (under != null) {
+        rows.add((seat: under, height: slot.height, room: seat == null));
+      }
+    }
+    return rows;
+  };
+
   /// The track band's bundle on [lane] of [track] — the S rows' cells' own
   /// ([_storyboardBandCallbacks]), handed to the lane's strip as its band:
   /// a press inside the band on a lane is the band's move (H20). Null where
@@ -3328,7 +3354,7 @@ class _StoryboardRailRows {
           _StoryboardConteRow(
             trackId: track.id,
             seat: seat,
-            seats: seats,
+            drawnRows: _conteDrawnRowsOn(track.id),
             layoutEntries: strip.entries,
             height: _state._rowHeights.conte,
             timelineScale: scale,
