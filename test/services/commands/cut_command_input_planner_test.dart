@@ -2,10 +2,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/cut_sync.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_link_registry.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track.dart';
@@ -146,6 +148,31 @@ void main() {
       expect(plan.layerIdMap.values.toSet(), hasLength(2));
       expect(plan.frameIdMap, isEmpty);
       expect(project.toJson(), before);
+    });
+  });
+
+  group('planCreateSyncedCutCommandInput', () {
+    test('names the new sync the first id no sync of the project holds', () {
+      final source = _cut(id: 'cut-1', layers: [_layer(id: 'layer-1')]);
+      final project = _projectWithCuts([
+        source,
+        for (final id in ['cut-2', 'cut-3', 'cut-4', 'cut-5'])
+          _cut(id: id, layers: const []),
+      ]).copyWith(
+        linkRegistry: LayerLinkRegistry(
+          syncs: [
+            CutSync(id: 'sync-1', cuts: const [CutId('cut-2'), CutId('cut-3')]),
+            CutSync(id: 'sync-3', cuts: const [CutId('cut-4'), CutId('cut-5')]),
+          ],
+        ),
+      );
+
+      final plan = planCreateSyncedCutCommandInput(
+        project: project,
+        sourceCut: source,
+      );
+
+      expect(plan.newSyncId, 'sync-2');
     });
   });
 }
