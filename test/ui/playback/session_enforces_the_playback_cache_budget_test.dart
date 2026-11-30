@@ -17,7 +17,8 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
-import 'package:anicel/src/native/app_gpu_engine.dart' show EnginePictures;
+import 'package:anicel/src/native/app_gpu_engine.dart'
+    show EnginePictures, appGpuEngine;
 import 'package:anicel/src/services/brush_frame_edit_session_store.dart';
 import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
 import 'package:anicel/src/ui/diagnostics/memory_census.dart';
@@ -205,8 +206,25 @@ void main() {
       final line = s.playbackRig.playbackCache;
       final pictures = s.renderCaches.framePictureStore;
       final held = pictures.estimatedBytes;
+      // The slots no picture holds on the page the pictures are on: idle,
+      // and the page's for as long as a picture is on it.
+      final slots = appGpuEngine.pictureBytes - held;
       final idle = EnginePictures.idlePictureBytes;
-      expect(idle, isPositive, reason: 'the premise: a page made');
+      expect(idle, greaterThanOrEqualTo(slots), reason: 'the premise');
+      expect(slots, isPositive, reason: 'the premise: a page made');
+
+      // 🚨WHAT IS IDLE PAST THE SLOTS IS NOT THIS TEST'S TO COUNT ON: the
+      // work buffer the composes above kept (🔬16 bytes) is given back
+      // with everything idle that can go whenever the collector finds a
+      // cel of a project closed before — an earlier test's
+      // (`DrawingEngines.giveBackOnceCollected`, F-505) — and where that
+      // came before these lines nothing was left for a byte under to let
+      // go. ↩️`lessThan(idle)` took the buffer for there: red on a Mac's
+      // full run twice (2026-11-20, 11-30), and 🔬on Windows two runs of
+      // three once the test stood 1.5 s before this line, the collector's
+      // three give-backs told by the engine's own places. From here to the
+      // end nothing waits, so none comes between the steps: each reads
+      // what its move left, whichever the collector had left it.
 
       // The line at what is held and what is idle: all of it stays.
       line.debugSetPlaybackCacheBudgetBytes(held + idle);
@@ -214,11 +232,11 @@ void main() {
       expect(EnginePictures.idlePictureBytes, idle);
 
       // A byte under: the pictures stay, their page with them, and of
-      // what is idle the rest goes.
+      // what is idle the rest goes — the slots alone are left.
       line.debugSetPlaybackCacheBudgetBytes(held + idle - 1);
       s.cacheShare = 0.25;
       expect(pictures.estimatedBytes, held, reason: 'the premise');
-      expect(EnginePictures.idlePictureBytes, lessThan(idle));
+      expect(EnginePictures.idlePictureBytes, slots);
 
       // Under the pictures: they go, and the page no picture is on now.
       line.debugSetPlaybackCacheBudgetBytes(0);
