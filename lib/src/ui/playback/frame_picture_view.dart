@@ -13,7 +13,8 @@ import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/composite_tree.dart';
 import '../../models/cut_id.dart';
-import '../../models/pasteboard_bounds.dart' show PasteboardReach;
+import '../../models/pasteboard_bounds.dart'
+    show PasteboardBounds, PasteboardReach;
 import '../../models/project_background.dart' show ProjectBackground;
 import '../../native/app_gpu_engine.dart' show FrameKernelsToCome;
 import '../../native/app_kernels_ahead.dart' show appEngineGetsReady;
@@ -35,12 +36,13 @@ import '../canvas/canvas_layer_stack_view.dart'
         waitsForItsPlugins;
 import '../canvas/picture_up_view.dart';
 import '../canvas/shown_cels.dart' show ShownCels;
+import '../canvas/stage_planes_painter.dart' show StagePlanesPainter;
 import '../canvas/viewport_canvas_transform.dart' show renderSnappedViewport;
 import '../debug/picture_writes.dart';
 import '../effective_device_pixel_ratio.dart';
 import '../engine_screen_texture.dart';
 import '../picture_seen_through.dart';
-import 'camera_shot.dart' show canvasCutOnScreen;
+import 'camera_shot.dart' show canvasCutOnScreen, regionOnScreen;
 import 'engine_frame_picture_store.dart';
 import 'frame_pictures.dart';
 import 'frame_wait_mark.dart';
@@ -116,6 +118,7 @@ class FramePictureView extends StatefulWidget {
     this.drawnLive = const {},
     this.ground,
     this.cutAtCanvas,
+    this.planesUnder,
     this.carriesTheOverlays = false,
   });
 
@@ -211,6 +214,33 @@ class FramePictureView extends StatefulWidget {
   /// switch pin, 10-31). Null: nothing is cut.
   final CanvasSize? cutAtCanvas;
 
+  /// 🚨THE STAGE'S PLANES THIS VIEW LAYS UNDER ITS PICTURE, where the unit
+  /// it is of is thinned as one — a cut of the film's inside an O.L
+  /// (`CanvasTrackStackView`): its pasteboard, a colour that hides what
+  /// lies under it, and nothing else of the stage. Each frame is asked of
+  /// the engine over that colour ([EngineStackScreen.show]'s ground): once
+  /// such a frame is up the texture is the pasteboard and the picture as
+  /// ONE image, cut where the pasteboard ends, and what thins the unit
+  /// thins a texture. Till one is — nothing up, or a frame laid over no
+  /// ground: this view's last, or one left up for it — this view paints
+  /// the planes under it by their painter, as the unit did.
+  ///
+  /// 🗣️유저 2026-12-01 (card a-conte-scrub-over-a-cut-ol-reset-the-gpu-
+  /// driver-on-the-main-pc): 「이 ol부분 자주 무겁거나 튕기는거같은데」.
+  /// ↩️The planes were a painter beside this view in its unit, whatever
+  /// its weight: thinned as one, the two overlap, so Flutter laid both on
+  /// a layer the size of the panel at every frame of an O.L (🔬검증/서피스
+  /// 12-01, a cut's view, no screen opened or freed meanwhile: the raster
+  /// thread's p95 21.5–23.9 ms a frame inside an O.L, 4.0 outside; a fade
+  /// — a veil over a unit not thinned — 4.3–4.7).
+  ///
+  /// ⚠️A colour that hides what is under it, so a frame holding it shows
+  /// the same over whatever the box that shows it lies on: one left up
+  /// for the editing canvas's box (`PicturesLeftUp`) stands on that
+  /// panel's own pasteboard, and a see-through colour would lie twice
+  /// there.
+  final StagePlanesPainter? planesUnder;
+
   /// Whether what is drawn over the canvas stands on this view's frame up
   /// ([PictureUpView]): the canvas's frame, seen through the panel's view.
   ///
@@ -245,13 +275,15 @@ final class _DrawnAsItStands {
 /// alone (`EngineStackScreen.show`'s `holding`) —, and the target the
 /// frame before was drawn on, if any ([ScreenTexture.drawnOnLast]): what
 /// this one takes from, where its own holds nothing of it
-/// (`EngineStackScreen.show`'s `last`).
+/// (`EngineStackScreen.show`'s `last`) — over `ground`, 0 where over
+/// none (`EngineStackScreen.show`'s `ground`).
 typedef _OnTheTexture = ({
   CanvasViewport viewport,
   double devicePixelRatio,
   (int, int) corner,
   (int, int, int, int) holding,
   GpuSurface? last,
+  int ground,
 });
 
 /// What a frame screen's box ([_RenderFrameScreen]) asks, in its paint, of
@@ -1299,7 +1331,8 @@ class _FramePictureViewState extends State<FramePictureView>
   ) {
     _cutOnScreen = _showing?.cutId ?? _cutOnScreen;
     _pictures.putOnScreen();
-    final (:viewport, :devicePixelRatio, :corner, :holding, :last) = on;
+    final (:viewport, :devicePixelRatio, :corner, :holding, :last, :ground) =
+        on;
     // Before the picture is read: a step that cannot go in draws the frame
     // as it stands from here ([_writeIn]).
     _writeTheStepOfItsFrame();
@@ -1313,6 +1346,7 @@ class _FramePictureViewState extends State<FramePictureView>
         corner: corner,
         holding: holding,
         last: last,
+        ground: ground,
       );
       _standingOn?.free();
       _standingOn = null;
@@ -1328,6 +1362,7 @@ class _FramePictureViewState extends State<FramePictureView>
       corner: corner,
       holding: holding,
       last: last,
+      ground: ground,
     );
   }
 
@@ -1490,6 +1525,7 @@ class _FramePictureViewState extends State<FramePictureView>
     asItStands: _waits || _standsBare ? _asItStands : _live ?? _asItStands,
     ground: widget.ground,
     cutAtCanvas: widget.cutAtCanvas,
+    planesUnder: widget.planesUnder,
     viewport: widget.viewport,
     devicePixelRatio: EffectiveDevicePixelRatio.of(context),
     panel: null,
@@ -1584,8 +1620,21 @@ _ScreenHolds _holdsOver((int, int) sides, Rect panel) {
 
 /// What a frame of a view's screen was drawn for: the view it was drawn
 /// through, as every painter under it snaps it ([renderSnappedViewport]),
-/// and the texel of the screen the view's corner stood on.
-typedef _DrawnFor = ({CanvasViewport viewport, (int, int) corner});
+/// the texel of the screen the view's corner stood on, and the ground it
+/// holds under its picture ([_LaidOver]) — null where it was laid over
+/// none.
+typedef _DrawnFor = ({
+  CanvasViewport viewport,
+  (int, int) corner,
+  _LaidOver? over,
+});
+
+/// The ground a frame holds under its picture
+/// ([FramePictureView.planesUnder]): the colour, as the engine takes one
+/// ([gpuColourOf]), and the region of the canvas it is the plane of —
+/// the frame holds it across every texel, and is cut there by whichever
+/// box shows it.
+typedef _LaidOver = ({int ground, Rect region});
 
 /// The box a [FramePictureView] shows its frame in.
 class _FrameScreen extends LeafRenderObjectWidget {
@@ -1595,6 +1644,7 @@ class _FrameScreen extends LeafRenderObjectWidget {
     required this.asItStands,
     required this.ground,
     required this.cutAtCanvas,
+    required this.planesUnder,
     required this.viewport,
     required this.devicePixelRatio,
     required this.panel,
@@ -1609,6 +1659,9 @@ class _FrameScreen extends LeafRenderObjectWidget {
   final StackedFrame? asItStands;
   final Color? ground;
   final CanvasSize? cutAtCanvas;
+
+  /// [FramePictureView.planesUnder].
+  final StagePlanesPainter? planesUnder;
   final CanvasViewport viewport;
   final double devicePixelRatio;
   final Listenable repaint;
@@ -1646,6 +1699,15 @@ class _FrameScreen extends LeafRenderObjectWidget {
 /// [_FrameScreen.ground] lies under it across the box; the texture is cut
 /// to the box, and to [_FrameScreen.cutAtCanvas] where one is named, and
 /// not the ground.
+///
+/// 🚨THE PLANES UNDER IT ARE LAID BY WHAT THE FRAME UP HOLDS, ASKED AT
+/// EACH PAINT ([_FrameScreen.planesUnder]): a frame laid over its ground
+/// ([_DrawnFor]'s `over`) is the planes and the picture as one image, cut
+/// at that ground's region — whichever box shows it, this one or one that
+/// took it over; one laid over none, and no frame at all, have this box's
+/// planes painted under them. A frame goes up a frame of the app's or
+/// more after it is asked, and a box takes over what another left up: the
+/// planes are never missing under a picture, and never twice.
 ///
 /// 🚨★★★THE FRAME UP STANDS WHERE IT WAS DRAWN FOR, AND A PAN MOVES IT WITH
 /// THE VIEW ([_standingFrom]) — the frame grid's law on the canvas
@@ -1870,6 +1932,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   StackedFrame? _asItStands;
   Color? _ground;
   CanvasSize? _cutAtCanvas;
+  StagePlanesPainter? _planesUnder;
   late CanvasViewport _viewport;
   double _devicePixelRatio = 1;
   Listenable? _repaint;
@@ -1880,6 +1943,9 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
         !identical(screen.asItStands, _asItStands) ||
         screen.ground != _ground ||
         screen.cutAtCanvas != _cutAtCanvas ||
+        // The planes' colour and place: where the view lays them is the
+        // view's, which moves below.
+        _laidOverBy(screen.planesUnder) != _over ||
         screen.devicePixelRatio != _devicePixelRatio;
     final moved = !identical(screen.viewport, _viewportOrNull);
     final shifted = screen.panel != _panel;
@@ -1890,6 +1956,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
     _asItStands = screen.asItStands;
     _ground = screen.ground;
     _cutAtCanvas = screen.cutAtCanvas;
+    _planesUnder = screen.planesUnder;
     _viewportOrNull = screen.viewport;
     _viewport = screen.viewport;
     _devicePixelRatio = screen.devicePixelRatio;
@@ -2062,7 +2129,12 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
     if (texture == null || drawnFor is! _DrawnFor || held == null) {
       return false;
     }
-    final (:viewport, corner: (cornerX, cornerY)) = drawnFor;
+    final (:viewport, corner: (cornerX, cornerY), :over) = drawnFor;
+    // Laid over another ground, or over none: another frame at every
+    // texel.
+    if (over != _over) {
+      return false;
+    }
     final ratio = _devicePixelRatio;
     final now = renderSnappedViewport(_viewport, ratio);
     if (viewport.copyWith(panX: now.panX, panY: now.panY) != now) {
@@ -2091,7 +2163,26 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   _DrawnFor _drawnFor((int, int) corner) => (
     viewport: renderSnappedViewport(_viewport, _devicePixelRatio),
     corner: corner,
+    over: _over,
   );
+
+  /// The ground a frame drawn now is laid over: this box's planes'
+  /// ([_laidOverBy]) — null where it lays none.
+  _LaidOver? get _over => _laidOverBy(_planesUnder);
+
+  /// The ground [planes] are, laid by the engine under a frame: their
+  /// pasteboard's colour over the region it is the plane of
+  /// (`StagePlanesPainter._layOnTheCanvas`).
+  static _LaidOver? _laidOverBy(StagePlanesPainter? planes) {
+    final pasteboard = planes?.pasteboard;
+    if (planes == null || pasteboard == null) {
+      return null;
+    }
+    return (
+      ground: gpuColourOf(pasteboard.color.toARGB32()),
+      region: planes.canvasSize.pasteboardAt(planes.pasteboardReach).rect,
+    );
+  }
 
   /// Where the frame up on the screen stands, this box painting from
   /// [offset]: where it was drawn for ([_DrawnFor]) — its view's corner on
@@ -2135,6 +2226,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
           corner: corner,
           holding: _holdingOn(corner),
           last: last,
+          ground: _over?.ground ?? 0,
         )),
         drawnFor: _drawnFor(corner),
         place: _placeAt(offset),
@@ -2172,6 +2264,15 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
       _letGoOfTheStandIn();
     }
     final shown = _seen.ownUp ? layer : _standingIn(offset) ?? layer;
+    // What the frame up holds under its picture, where one is up.
+    final held = shown == null ? null : _shownFor()?.over;
+    if (_planesUnder case final planes? when held == null) {
+      context.canvas
+        ..save()
+        ..translate(offset.dx, offset.dy);
+      planes.paint(context.canvas, size);
+      context.canvas.restore();
+    }
     if (shown == null) {
       return;
     }
@@ -2185,17 +2286,11 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
       offset,
     ) {
       context.pushClipRect(true, offset, Offset.zero & size, (context, offset) {
-        final canvasSize = _cutAtCanvas;
-        if (canvasSize == null) {
+        final cut = _cutOf(held);
+        if (cut == null) {
           context.addLayer(shown);
           return;
         }
-        // Where the picture stands: through a zoom, as it was drawn.
-        final cut = canvasCutOnScreen(
-          canvasSize,
-          standingFor(_viewport),
-          _devicePixelRatio,
-        );
         context.pushClipPath(
           true,
           offset,
@@ -2206,5 +2301,27 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
         );
       });
     }, offset);
+  }
+
+  /// Where what is shown is cut, the frame up holding [held] under its
+  /// picture — where the picture stands: through a zoom, as it was drawn
+  /// ([standingFor]). At the canvas where one is named
+  /// ([_FrameScreen.cutAtCanvas]); else, a frame that holds its ground,
+  /// where that ground's plane ends — every texel of it holds the ground,
+  /// and the plane is a place on the canvas —, its edge anti-aliased as
+  /// the plane's own is where it is painted (`paintStagePlane`). Null:
+  /// nowhere.
+  ({List<Offset> corners, Clip behavior})? _cutOf(_LaidOver? held) {
+    final standing = standingFor(_viewport);
+    if (_cutAtCanvas case final canvasSize?) {
+      return canvasCutOnScreen(canvasSize, standing, _devicePixelRatio);
+    }
+    if (held == null) {
+      return null;
+    }
+    return (
+      corners: regionOnScreen(held.region, standing, _devicePixelRatio),
+      behavior: Clip.antiAlias,
+    );
   }
 }

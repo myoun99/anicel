@@ -225,6 +225,12 @@ final class EngineStackScreen {
   /// rust/src/kernels/composite/moved.rs has the measure). ⛔Not frames
   /// drawn on the two at rest, ahead of a hand: a stroke begun as a pinch
   /// ends would wait behind them all the same.
+  ///
+  /// 🚨OVER [ground], THE FRAME AND THAT COLOUR ARE ONE PICTURE ON
+  /// [target] ([GpuScreen.show]'s — 0 lays none): a frame over another
+  /// ground is another frame at every texel, so one a target holds over
+  /// another serves this show with nothing ([_movedBy]) and is drawn
+  /// again.
   void show(
     GpuSurface target,
     (int, int) size, {
@@ -233,13 +239,20 @@ final class EngineStackScreen {
     (int, int) corner = (0, 0),
     (int, int, int, int)? holding,
     GpuSurface? last,
+    int ground = 0,
   }) {
     final screen =
         _screen ??
         (throw StateError('a screen is shown before a frame is laid on it'));
     final scale = displayScaleOf(viewport.zoom, devicePixelRatio);
-    final through = _throughOf(viewport, devicePixelRatio, corner, size);
-    final (:inverse, :mode, size: _, at: _) = through;
+    final through = _throughOf(
+      viewport,
+      devicePixelRatio,
+      corner,
+      size,
+      ground,
+    );
+    final (:inverse, :mode, size: _, at: _, ground: _) = through;
     final (columns, rows) = size;
     final asked = _within(holding ?? (0, 0, columns, rows), size);
     // Read before the draw, which forgets it.
@@ -260,7 +273,13 @@ final class EngineStackScreen {
       MeasurementMode.compositeVariant.value,
     );
     for (final rect in drawn) {
-      screen.show(target, inverse: inverse, sampling: mode, rect: rect);
+      screen.show(
+        target,
+        inverse: inverse,
+        sampling: mode,
+        rect: rect,
+        ground: ground,
+      );
     }
     // A move of its own uncovers texels it draws: a show that drew none
     // moved none, or took the frame before as it is.
@@ -455,12 +474,14 @@ final class EngineStackScreen {
 /// ([GpuScreen.show]): a texel to the canvas's pixel, the mode it is read
 /// in, and the target's texels, columns by rows — and [at], the texel the
 /// view's corner stands on less the pan's whole device pixels
-/// ([_throughOf]).
+/// ([_throughOf]) — and the [ground] the frame is laid over there, 0
+/// where over none: what a texel shown through it holds.
 typedef _Through = ({
   List<double> inverse,
   GpuSampling mode,
   (int, int) size,
   (int, int) at,
+  int ground,
 });
 
 /// What a target keeps of a screen's frame ([GpuSurface.kept]): whose, as of
@@ -485,8 +506,8 @@ double _onTheGrid(double value) =>
     (value * _cameraSteps).roundToDouble() / _cameraSteps;
 
 /// The camera through [viewport] at [devicePixelRatio] onto a target of
-/// [size] texels, the view's corner on its texel [corner]
-/// ([EngineStackScreen.show]).
+/// [size] texels, the view's corner on its texel [corner], the frame
+/// laid over [ground] ([EngineStackScreen.show]).
 ///
 /// 🚨ON THE ENGINE'S GRID, ITS PAN WHOLE TEXELS OF IT: every entry is one
 /// the engine reads as it is ([_onTheGrid]), and what moves with the pan
@@ -509,6 +530,7 @@ _Through _throughOf(
   double devicePixelRatio,
   (int, int) corner,
   (int, int) size,
+  int ground,
 ) {
   final snapped = renderSnappedViewport(viewport, devicePixelRatio);
   final camera = viewportInverseTransformMatrix(snapped).storage;
@@ -540,6 +562,7 @@ _Through _throughOf(
     mode: gpuSamplingOf(filterQualityForDisplayScale(scale)),
     size: size,
     at: (atX, atY),
+    ground: ground,
   );
 }
 
@@ -547,12 +570,15 @@ _Through _throughOf(
 /// texel of [b] reads what the one of [a] that many back did
 /// ([_throughOf]) — (0, 0) where they are one camera, and null where some
 /// texel of [b] reads what none of [a] does, a part of a texel off it or
-/// turned or scaled. The mode is not asked — it is the scale's, which the
-/// inverse holds.
+/// turned or scaled, or laid over another ground. The mode is not asked
+/// — it is the scale's, which the inverse holds.
 (int, int)? _movedBy(_Through a, _Through b) {
   final [aa, ab, ac, ad, ae, af] = a.inverse;
   final [ba, bb, bc, bd, be, bf] = b.inverse;
-  if (a.size != b.size || aa != ba || ab != bb || ad != bd || ae != be) {
+  if (a.size != b.size || a.ground != b.ground) {
+    return null;
+  }
+  if (aa != ba || ab != bb || ad != bd || ae != be) {
     return null;
   }
   final (fromX, fromY) = a.at;

@@ -199,7 +199,8 @@ class _LiveCelScreenState extends State<LiveCelScreen> implements _FrameFeed {
     (int, int) size,
     _OnTheTexture on,
   ) {
-    final (:viewport, :devicePixelRatio, :corner, :holding, :last) = on;
+    final (:viewport, :devicePixelRatio, :corner, :holding, :last, ground: _) =
+        on;
     final screen = _screen();
     if (_held == null) {
       final lay = _wholeLays += 1;
@@ -275,6 +276,7 @@ class _LiveCelScreenState extends State<LiveCelScreen> implements _FrameFeed {
       asItStands: _frame,
       ground: null,
       cutAtCanvas: null,
+      planesUnder: null,
       viewport: widget.viewport,
       devicePixelRatio: EffectiveDevicePixelRatio.of(context),
       panel: widget.panel,
