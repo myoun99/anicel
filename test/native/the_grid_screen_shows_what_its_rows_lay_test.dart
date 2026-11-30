@@ -42,6 +42,8 @@ void main() {
   late TimelineGridTilePicture tile;
   // The same, for the one case that lets go of it as its store would.
   late TimelineGridTilePicture letGoOf;
+  // The same again: a tile baked anew for a span, as an edit's is.
+  late TimelineGridTilePicture bakedAnew;
   // The screen opened last, every one opened, and the sizes they were asked.
   late GpuSurface surface;
   final surfaces = <GpuSurface>[];
@@ -69,10 +71,12 @@ void main() {
     final engine = await openAppGpuEngine();
     tile = tileOn(engine);
     letGoOf = tileOn(engine);
+    bakedAnew = tileOn(engine);
   });
   tearDownAll(() {
     debugOpenEngineScreen = opener;
     tile.letGo();
+    bakedAnew.letGo();
   });
   setUp(() {
     debugOpenEngineScreen = (_, width, height) async {
@@ -129,8 +133,8 @@ void main() {
     (236, 296, green),
   ];
 
-  /// A grid of [row], 60 × 10 at (10, 20) — [long] across where that is
-  /// named, of none where it is null —,
+  /// A grid of [row], 60 × 10 at (10, 20) — [long] across and [at] along
+  /// where those are named, of none where it is null —,
   /// [content] across inside a scroll driven by [scroll]: a viewport
   /// [viewport] across, 20 in from the view's left edge, so what is shown
   /// stands where the viewport's clip puts it, not the view's. The row is
@@ -148,6 +152,7 @@ void main() {
     double left = 20,
     double top = 20,
     double long = 60,
+    double at = 10,
     Axis axis = Axis.horizontal,
     bool slivers = false,
   }) {
@@ -189,7 +194,7 @@ void main() {
                     children: [
                       if (row != null)
                         Positioned(
-                          left: 10,
+                          left: at,
                           top: top,
                           width: long,
                           height: 10,
@@ -576,6 +581,130 @@ void main() {
       isTrue,
       reason: 'the frame up shows it now, and the row was asked again',
     );
+  });
+
+  // 🗣️Card a-zoom-in-frame-lays-a-rows-cells-off-its-end-line (검증/서피스
+  // 11-24, S5_BA's cut 352): an Alt+wheel step in on the timeline, and for
+  // a frame a row's cells stood as wide as before the step, from where the
+  // step scrolled the axis to — some 170 px short of the end line. The step
+  // laid its spans anew under the names they had — their frames — and the
+  // row took the frame up, laid before the step at the width before it, as
+  // showing them; it went up at the box's place, which the scroll had
+  // moved.
+  group('🚨a row that lays something else than it laid draws it itself '
+      'till a frame up shows it (card a-zoom-in-frame-lays-a-rows-cells-off-'
+      'its-end-line)', () {
+    /// The GPU, finishing at once till the test holds it: then each lay
+    /// waits on a gate of its own.
+    ({List<Completer<GpuWaited?>> gates, void Function() hold}) aHeldGpu() {
+      var holding = false;
+      final gates = <Completer<GpuWaited?>>[];
+      debugOpenEngineScreen = (_, width, height) async {
+        surface = shownSurfaceOf(width, height);
+        surfaces.add(surface);
+        return ScreenTexture.debugOnSurface(
+          surface,
+          done: () {
+            if (!holding) {
+              return Future.value();
+            }
+            gates.add(Completer<GpuWaited?>());
+            return gates.last.future;
+          },
+        );
+      };
+      return (gates: gates, hold: () => holding = true);
+    }
+
+    for (final (what, change) in <(
+      String,
+      Future<void> Function(
+        WidgetTester tester,
+        _Row row,
+        void Function(TimelineGridTilePicture) bake,
+      ),
+    )>[
+      (
+        'its tile stretched along the row — a zoom step\'s',
+        (tester, row, _) => tester.pumpWidget(aGrid(row, long: 90)),
+      ),
+      (
+        'another part of its tile — a span a zoom step cut otherwise',
+        (tester, row, _) async =>
+            row.layFrom(const Rect.fromLTWH(0, 0, 60, 20)),
+      ),
+      (
+        'another tile — a span an edit baked anew',
+        (tester, row, bake) async {
+          bake(bakedAnew);
+          row.layFrom(const Rect.fromLTWH(0, 0, 120, 20));
+        },
+      ),
+    ]) {
+      testWidgets(what, (tester) async {
+        aSmallView(tester);
+        final gpu = aHeldGpu();
+        var laid = tile;
+        final row = _Row(() => laid);
+        await tester.pumpWidget(aGrid(row));
+        await tester.pump();
+        await tester.pump();
+        expect(
+          row.answers.last,
+          isTrue,
+          reason: '⛔premise: the frame up shows what the row lays',
+        );
+        final paints = row.paints;
+        gpu.hold();
+
+        await change(tester, row, (baked) => laid = baked);
+        await tester.pump();
+        expect(row.paints, greaterThan(paints), reason: 'LIVENESS: painted');
+        expect(gpu.gates, isNotEmpty, reason: '⛔premise: its lay is held');
+        expect(
+          row.answers.last,
+          isFalse,
+          reason: '🚨the frame up shows what the row laid before — it draws '
+              'what it lays now itself',
+        );
+
+        for (final gate in [...gpu.gates]) {
+          gate.complete();
+        }
+        await tester.pump();
+        await tester.pump();
+        expect(row.answers.last, isTrue, reason: 'the frame up shows it now');
+      });
+    }
+
+    // What a scroll of the timeline does as it crosses into another window
+    // of frames: the row's box stands elsewhere, and its cells where they
+    // stood (`TimelineFrameGeometry.windowedAt`). Taken as something else,
+    // every crossing would draw the row's cells as well, a frame of them.
+    testWidgets('and one laid out elsewhere that lays the same where it laid '
+        'it on the screen\'s box — a window of frames moved — draws '
+        'nothing itself', (tester) async {
+      aSmallView(tester);
+      final gpu = aHeldGpu();
+      final row = _Row(() => tile);
+      await tester.pumpWidget(aGrid(row));
+      await tester.pump();
+      await tester.pump();
+      expect(row.answers.last, isTrue, reason: '⛔premise: shown');
+      final paints = row.paints;
+      gpu.hold();
+
+      // From the box's start now, 70 long, laying 10 in: on the box, from
+      // 10 to 70 as before.
+      row.inset = 10;
+      await tester.pumpWidget(aGrid(row, at: 0, long: 70));
+      expect(row.paints, paints + 1, reason: 'LIVENESS: laid out, painted');
+      expect(
+        row.answers.last,
+        isTrue,
+        reason: 'the frame up shows what it lays, where it lays it',
+      );
+    });
   });
 
   for (final slivers in [false, true]) {
@@ -1913,6 +2042,9 @@ class _Row extends CustomPainter {
     _changed.value += 1;
   }
 
+  /// How far in along the row it lays its tile, to the row's end.
+  double inset = 0;
+
   /// Whether its last paint could lay its tile.
   bool laidLast = false;
 
@@ -1929,10 +2061,11 @@ class _Row extends CustomPainter {
     laidLast = laying != null;
     if (_from case final from?) {
       for (var laid = 0; laid < times; laid += 1) {
-        if (laying?.lay(
-              (picture: _tile(), from: from, onto: Offset.zero & size),
-              of: laid,
-            )
+        if (laying?.lay((
+              picture: _tile(),
+              from: from,
+              onto: Rect.fromLTRB(inset, 0, size.width, size.height),
+            ))
             case final up?) {
           answers.add(up);
         }

@@ -1015,10 +1015,7 @@ class TimelineRowCellsPainter extends CustomPainter
       ),
       across: (from: 0, to: crossAxisExtent),
     );
-    return laying.lay(
-      (picture: tile.picture, from: src, onto: dst),
-      of: (from, to),
-    );
+    return laying.lay((picture: tile.picture, from: src, onto: dst));
   }
 
   /// The tile grid's spans under [window], in order (`shown`), and the one
