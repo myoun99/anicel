@@ -9,7 +9,8 @@
 // as the app looks on a Windows PC, and re-writes the key tables of
 // `<lang>/shortcuts.md` from the app's shortcut list (how, and why, is at the
 // head of guide_shortcut_table.dart). The suite skips them: they write pages
-// and pictures and check nothing.
+// and pictures, and check only that a picture holds every screen of the
+// engine's it shows (`_capture`).
 //
 // One entry file per language (`ko_test.dart` …), so one language's pages
 // are re-made on their own:
@@ -25,7 +26,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show RenderBox, RenderRepaintBoundary;
+import 'package:flutter/rendering.dart'
+    show ContainerLayer, RenderBox, RenderRepaintBoundary, TextureLayer;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
@@ -58,9 +60,12 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
+import 'package:anicel/src/ui/engine_screen_texture.dart'
+    show debugLayerOfScreen;
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
+import 'package:anicel/src/ui/timeline/timeline_grid_tile_store.dart';
 import 'package:anicel/src/ui/widgets/app_window.dart' show AppWindow;
 import 'package:anicel/src/ui/widgets/content_scrollbar.dart';
 import 'package:anicel/src/ui/widgets/empty_state_text.dart';
@@ -71,6 +76,7 @@ import '../helpers/named_finders.dart';
 import '../helpers/panel_finders.dart';
 import '../helpers/project_scratch_folder.dart' show deleteAfterSessionEnds;
 import '../helpers/settle_async.dart';
+import '../ui/timeline/tile_store_idle.dart';
 import 'guide_shortcut_table.dart';
 
 import '../helpers/rail_group_button.dart';
@@ -93,10 +99,67 @@ Future<void> loadMonospace() =>
 final shotKey = GlobalKey();
 const window = Size(1920, 1080);
 
-Future<ui.Image> _capture(WidgetTester tester, {double ratio = 1}) {
+/// The window at [ratio] — with every screen of the engine's it shows in
+/// it.
+///
+/// 🚨A PICTURE THAT DOES NOT HOLD A SCREEN IS NOT TAKEN (card
+/// guide-shots-show-the-timeline-with-no-blocks, 유저 2026-11-30: 「대사의
+/// se블록이 비어있는데? 흰색이아니고? … 같은문제 다른데서도 확인」): a
+/// frame grid lays its blocks on a screen of the engine's, which a test
+/// shows only read back ([debugLayerOfScreen]) — and the pictures of five
+/// builds, 1091 to 1105, showed every block with no body: the grid's
+/// screen went in as the texture it is in the app, of which a test shows
+/// nothing. Each screen the picture is built with is asked whether it
+/// went in read back.
+Future<ui.Image> _capture(WidgetTester tester, {double ratio = 1}) async {
   final boundary =
       shotKey.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-  return boundary.toImage(pixelRatio: ratio);
+  final readBack = <int>{};
+  final shows = debugLayerOfScreen;
+  debugLayerOfScreen =
+      ({required rect, required textureId, required filterQuality}) {
+        final layer = shows(
+          rect: rect,
+          textureId: textureId,
+          filterQuality: filterQuality,
+        );
+        if (layer is! TextureLayer) {
+          readBack.add(textureId);
+        }
+        return layer;
+      };
+  final ui.Image image;
+  try {
+    image = await boundary.toImage(pixelRatio: ratio);
+  } finally {
+    debugLayerOfScreen = shows;
+  }
+  final unseen = [
+    for (final screen in _screensUnder(boundary.debugLayer!))
+      if (!screen.rect.isEmpty && !readBack.contains(screen.textureId))
+        screen.textureId,
+  ];
+  if (unseen.isNotEmpty) {
+    image.dispose();
+    throw StateError(
+      'the screens $unseen of the engine\'s went into the picture as '
+      'textures, of which a test shows nothing — what they show would be '
+      'shot empty',
+    );
+  }
+  return image;
+}
+
+/// The textures shown under [layer]: the screens of the engine's.
+Iterable<TextureLayer> _screensUnder(ContainerLayer layer) sync* {
+  for (var child = layer.firstChild; child != null;) {
+    if (child is TextureLayer) {
+      yield child;
+    } else if (child is ContainerLayer) {
+      yield* _screensUnder(child);
+    }
+    child = child.nextSibling;
+  }
 }
 
 Future<void> _write(ui.Image image, String name) async {
@@ -104,13 +167,15 @@ Future<void> _write(ui.Image image, String name) async {
   File('$outDir/$name.png').writeAsBytesSync(data!.buffer.asUint8List());
 }
 
-/// The window, or [rect] of it (logical pixels), as `<lang>/<name>.png`.
+/// The window, or [rect] of it (logical pixels), as `<lang>/<name>.png`
+/// — once every frame grid has its tiles in ([gridsLaid]).
 Future<void> shot(
   WidgetTester tester,
   String name, {
   Rect? rect,
   double ratio = 1,
 }) async {
+  await gridsLaid(tester);
   await tester.runAsync(() async {
     final full = await _capture(tester, ratio: ratio);
     if (rect == null) {
@@ -136,6 +201,17 @@ Future<void> shot(
     );
     await _write(cut, name);
   });
+}
+
+/// Every frame grid's tiles in: asked of the grids' store — idle is its
+/// word ([tileStoreIdle]) — and a frame on, in which each row lays what
+/// landed for it.
+///
+/// 🗣️guide-shots-show-the-timeline-with-no-blocks ②: a picture waited by
+/// rounds ([settleReal]) and asked no grid whether its tiles were in.
+Future<void> gridsLaid(WidgetTester tester) async {
+  await tileStoreIdle(TimelineGridTileStore.instance, tester: tester);
+  await tester.pump();
 }
 
 Future<void> settle(WidgetTester tester, [int frames = 10]) async {
