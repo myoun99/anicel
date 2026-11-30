@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../models/canvas_size.dart';
 import '../models/cut.dart';
 import '../models/cut_metadata.dart';
+import '../models/project_frame_rate.dart'
+    show durationSecondsAndFrames, framesOfSecondsAndFrames;
 import '../models/timeline_coverage.dart' show TimelineBlockEdge;
 import 'cut/cut_note_dialog.dart';
 import 'dialogs/cut_settings_window.dart';
@@ -310,11 +312,15 @@ List<PanelFlyoutEntry> cutMenuEntries(
   ];
 }
 
-/// The active cut's END LINE as a number: a row's frame count as a
-/// list's rows hold one (the camera path's, `camera_path_settings_rows`)
-/// — dragged, stepped, or typed on its pencil's number pad (I-134) — at
-/// the frame the line stands after, as the ruler counts it. Dark with no
-/// cut active (gap parking), in its place.
+/// The active cut's END LINE as a number: where the cut's length ends, so
+/// read as every length reads (`timelineDurationLabel`) — the bare count,
+/// or under the ruler's seconds view its seconds and its koma in boxes of
+/// their own with a `+` between (I-24) — each a row's number as a list's
+/// rows hold one (the camera path's, `camera_path_settings_rows`):
+/// dragged, stepped, or typed on its pencil's number pad (I-134). Dark with
+/// no cut active (gap parking), in its place.
+///
+/// 🗣️R27 #3 (유저): 「프레임이라고 해서 뒤에 f붙이지마. 그냥 숫자만」.
 ///
 /// 🗣️H105 (유저 2026-11-30): 「엔드라인을 숫자로 직접 변경할수있게. 컷 버튼
 /// 안」. What it writes is the line's own drag ([EdgeDragVerbs
@@ -323,24 +329,35 @@ List<PanelFlyoutEntry> cutMenuEntries(
 /// follows it live, as it follows the line dragged.
 PanelFlyoutRow _endLineRow(EditorSessionManager session) {
   final scrub = _EndLineScrub(session);
+  final view = session.panelViews.rulerView;
   return PanelFlyoutRow(
     keyValue: 'cut-end-line-row',
     label: AppText.strings.cutEndLine,
-    listenable: Listenable.merge([session, session.dragPreview]),
+    listenable: Listenable.merge([session, session.dragPreview, view]),
     builder: (_) {
       final end = scrub.end;
-      return DragValueLabel(
-        keyValue: 'cut-end-line',
-        text: end == null ? '' : '${end}f',
-        unitsPerPixel: 1 / 8,
-        width: 40,
-        digitsOnly: true,
-        steps: true,
-        enabled: end != null,
-        onOperationStart: scrub.start,
-        onDragDelta: scrub.move,
-        onOperationEnd: scrub.finish,
-        onEditSubmit: scrub.type,
+      if (!view.value.seconds) {
+        return scrub.box('cut-end-line', end, frames: 1, frameOf: (n) => n);
+      }
+      final fps = session.projectSettings.projectFrameRate.countingBase;
+      final (:seconds, frames: koma) = durationSecondsAndFrames(end ?? 0, fps);
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          scrub.box(
+            'cut-end-line-seconds',
+            end == null ? null : seconds,
+            frames: fps,
+            frameOf: (typed) => framesOfSecondsAndFrames(typed, koma, fps),
+          ),
+          const Text('+'),
+          scrub.box(
+            'cut-end-line-koma',
+            end == null ? null : koma,
+            frames: 1,
+            frameOf: (typed) => framesOfSecondsAndFrames(seconds, typed, fps),
+          ),
+        ],
       );
     },
   );
@@ -368,6 +385,27 @@ class _EndLineScrub {
             playbackFrameCount: cut.duration,
           );
   }
+
+  /// One number of the line's, [shown]: a drag's unit is [frames] frames,
+  /// and a typed number is the frame [frameOf] makes of it.
+  DragValueLabel box(
+    String keyValue,
+    int? shown, {
+    required int frames,
+    required int Function(int typed) frameOf,
+  }) => DragValueLabel(
+    keyValue: keyValue,
+    text: shown == null ? '' : '$shown',
+    unitsPerPixel: 1 / 8,
+    width: 40,
+    digitsOnly: true,
+    steps: true,
+    enabled: shown != null,
+    onOperationStart: start,
+    onDragDelta: (units) => move(units * frames),
+    onOperationEnd: finish,
+    onEditSubmit: (typed) => type(typed, frameOf),
+  );
 
   void start() => _travel = 0;
 
@@ -397,13 +435,13 @@ class _EndLineScrub {
     _travel = 0;
   }
 
-  void type(String typed) {
-    final frame = int.tryParse(typed.trim());
+  void type(String typed, int Function(int typed) frameOf) {
+    final number = int.tryParse(typed.trim());
     final from = end;
-    if (frame == null || from == null) {
+    if (number == null || from == null) {
       return;
     }
-    move((frame - from).toDouble());
+    move((frameOf(number) - from).toDouble());
     finish();
   }
 }

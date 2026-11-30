@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/ui/cut_command_group.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/timeline/frame_ruler_view.dart';
 import 'package:anicel/src/ui/timeline/timeline_drag_preview.dart';
 import 'package:anicel/src/ui/widgets/drag_value_label.dart';
 
@@ -34,13 +35,14 @@ void main() {
     return session;
   }
 
-  /// The number box whose face is keyed [box].
-  DragValueLabel theBox(WidgetTester tester) => tester.widget<DragValueLabel>(
-    find.ancestor(
-      of: find.byKey(const ValueKey<String>(box)),
-      matching: find.byType(DragValueLabel),
-    ),
-  );
+  /// The number box whose face is keyed [key].
+  DragValueLabel theBox(WidgetTester tester, [String key = box]) =>
+      tester.widget<DragValueLabel>(
+        find.ancestor(
+          of: find.byKey(ValueKey<String>(key)),
+          matching: find.byType(DragValueLabel),
+        ),
+      );
 
   testWidgets('🎯the box says the frame the active cut ends after, and a '
       'frame typed there is where it ends — one undo takes it back', (
@@ -50,7 +52,7 @@ void main() {
     final cut = session.activeCutOrNull!.id;
     final before = session.activeCutOrNull!.duration;
     final steps = session.historyManager.undoCount;
-    expect(theBox(tester).text, '${before}f');
+    expect(theBox(tester).text, '$before');
     expect(theBox(tester).enabled, isTrue);
 
     await typeOnThePad(tester, box, '${before + 6}');
@@ -58,12 +60,12 @@ void main() {
     expect(session.cutById(cut)!.duration, before + 6);
     expect(session.historyManager.undoCount, steps + 1);
     expect(session.dragPreview.value, isNull, reason: 'no drag left open');
-    expect(theBox(tester).text, '${before + 6}f');
+    expect(theBox(tester).text, '${before + 6}');
 
     session.undo();
     await tester.pump();
     expect(session.cutById(cut)!.duration, before);
-    expect(theBox(tester).text, '${before}f');
+    expect(theBox(tester).text, '$before');
   });
 
   testWidgets('a frame typed shorter takes the end in; the same frame '
@@ -102,7 +104,7 @@ void main() {
     }
 
     expect(session.dragPreview.value, isA<CutTrimDragPreview>());
-    expect(theBox(tester).text, '${before + 4}f', reason: 'live');
+    expect(theBox(tester).text, '${before + 4}', reason: 'live');
     expect(
       session.cutById(cut)!.duration,
       before,
@@ -114,5 +116,39 @@ void main() {
     expect(session.cutById(cut)!.duration, before + 4);
     expect(session.historyManager.undoCount, steps + 1);
     expect(session.dragPreview.value, isNull);
+  });
+
+  testWidgets('🎯under the ruler\'s seconds view the line reads as every '
+      'length does — its seconds and its koma, each a number of its own '
+      '(I-24) — and either sets where it stands', (tester) async {
+    final session = await openTheCutMenu(tester);
+    final cut = session.activeCutOrNull!.id;
+    final fps = session.projectSettings.projectFrameRate.countingBase;
+    await typeOnThePad(tester, box, '${fps + 3}');
+
+    session.panelViews.rulerView.value = FrameRulerView.secondsPlusFrames;
+    await tester.pump();
+    expect(find.byKey(const ValueKey<String>(box)), findsNothing);
+    expect(theBox(tester, '$box-seconds').text, '1');
+    expect(theBox(tester, '$box-koma').text, '3');
+
+    await typeOnThePad(tester, '$box-koma', '5');
+    expect(session.cutById(cut)!.duration, fps + 5, reason: 'the koma');
+    await typeOnThePad(tester, '$box-seconds', '2');
+    expect(session.cutById(cut)!.duration, 2 * fps + 5, reason: 'seconds');
+
+    // A drag on the seconds moves the line a second a unit.
+    final hand = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey<String>('$box-seconds'))),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    await hand.moveBy(const Offset(8, 0));
+    await tester.pump();
+    await tester.pump();
+    expect(theBox(tester, '$box-seconds').text, '3', reason: 'live');
+    await hand.up();
+    await tester.pumpAndSettle();
+    expect(session.cutById(cut)!.duration, 3 * fps + 5);
   });
 }

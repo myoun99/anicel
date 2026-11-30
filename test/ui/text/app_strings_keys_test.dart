@@ -484,6 +484,7 @@ void main() {
     'fxPluginShareHundredMillion': (s) => s.fxPluginShareHundredMillion,
     'fxPluginShareUncut': (s) => s.fxPluginShareUncut,
     'cutCommands': (s) => s.cutCommands,
+    'cutEndLine': (s) => s.cutEndLine,
     'mediaActions': (s) => s.mediaActions,
     'mediaPoolEmpty': (s) => s.mediaPoolEmpty,
     'mediaRename': (s) => s.mediaRename,
