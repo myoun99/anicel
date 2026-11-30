@@ -108,11 +108,12 @@ class VolatileScratchFiles {
   ///
   /// ⚠️The name only has to be unique within one run's room, and the room
   /// is already unique per run ([SessionScratch]) — so a counter is
-  /// enough, and there is nothing to record or to fall out of sync. That
-  /// is the difference from the cooled cels, whose names are DERIVED from
-  /// the archive entry so a crash can still say which picture they were:
-  /// an undo payload has no such second life, so its name means nothing
-  /// on purpose.
+  /// enough, and there is nothing to record or to fall out of sync. An undo
+  /// payload has no second life, so its name means nothing on purpose.
+  /// ↩️The cooled cels' names were DERIVED from the archive entry, so a
+  /// crash could still say which picture they were; that recovery went
+  /// 09-10, and their names are a count as well now — a long key's had
+  /// grown past what Windows allows one name (`ScratchCelFiles.newPath`).
   ///
   /// ⛔**Statics are per-isolate in Dart**, as [SessionScratch] warns: a
   /// worker that called this would number from zero inside its own copy

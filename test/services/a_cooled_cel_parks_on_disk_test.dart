@@ -85,6 +85,33 @@ void main() {
     );
   });
 
+  // 🗣️Card a-cel-with-a-long-key-will-not-park (저장 2026-12-01): S5_BA's
+  // 「…-attach-mirror-…」 rows name a cel in 248 characters, and its park
+  // wore that name — past the 255 Windows allows one name once the write's
+  // neighbour was added. The room refused it, a refusal stands the whole
+  // pass down, and 129 of cut 352's 413 cels stayed in RAM.
+  test('🚨 a cel of a long key parks: the room does not name it by its '
+      'key', () async {
+    final store = BrushFrameStore()..hotCelByteBudget = 0;
+    final long = BrushFrameKey(
+      projectId: const ProjectId('p'),
+      trackId: const TrackId('t'),
+      cutId: const CutId('c'),
+      layerId: LayerId('attach-mirror-default-layer-' * 10),
+      frameId: const FrameId('f1'),
+    );
+    final drawn = inked(3);
+    store.storeBakedSurface(long, drawn);
+    store.storeBakedSurface(key('f2'), inked(5));
+    await store.drainCooling();
+
+    expect(store.isCelCold(long), isTrue, reason: 'parked, not refused');
+    expect(
+      store.bakedSurfaceOrNull(long)!.tiles[TileCoord(x: 0, y: 0)]!.pixels,
+      drawn.tiles[TileCoord(x: 0, y: 0)]!.pixels,
+    );
+  });
+
   // 🗣️Card a-pasteboard-undo-runs-on-the-ui-thread: what a cel lets go is
   // removed off the UI thread ([ScratchFile.letGo]), whenever the machine
   // gets to it — so no park may wear a name an earlier one wore, or that

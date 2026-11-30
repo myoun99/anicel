@@ -43,33 +43,46 @@ import 'session_scratch.dart';
 /// again wrote the same name twice (card
 /// a-pasteboard-undo-runs-on-the-ui-thread).
 ///
+/// ↩️**AND NOW IT IS THE PARK'S NUMBER ALONE** ([newPath], 2026-12-01, card
+/// a-cel-with-a-long-key-will-not-park) — nothing of the cel's. 🔬A key is
+/// as long as its ids, and ids grow: S5_BA's 「…-attach-mirror-default-
+/// layer-67-attach-mirror-…」 rows name a cel in 248 characters, so its park
+/// was 251 at the run's 285th, and the write's neighbour (`.part`) 256 —
+/// past the 255 Windows allows one name. The room refused it (errno 123),
+/// a refusal stands the whole pass down, and 129 of cut 352's 413 cels
+/// stayed in RAM, 155 MB (Surface, no window). The name had nothing left
+/// to say: the crash it spoke to went 09-10, and every park's path is in
+/// its ref.
+///
+/// The parks keep a folder of their own: the carried media's list reads
+/// the room's top (`MediaStagingStore.list`), and a parked cel is not a
+/// carried file.
+///
 /// ⚠️The file mechanics are [ScratchFile]'s, shared with the volatile
 /// room: what makes this store different is the ROOM and the type, not
 /// how a byte reaches disk.
 class ScratchCelFiles {
   const ScratchCelFiles._();
 
-  /// A name no other store's files will wear — one per store that cools.
+  /// A file no park has worn yet — a new one each call, whichever store
+  /// asks: the run's count of parks names it. [workedOutAhead] marks the
+  /// bytes a step works out ahead, which are no cel's until the move takes
+  /// them: the room can tell them from a cel's own park.
   ///
   /// 🚨★★★The room is the RUN's, and a run holds a store per open project
   /// (I-7, 유저 2026-09-26) — plus a conte, an envelope and a timesheet ink
-  /// store in each. [entryName] is unique per cel only WITHIN a store: two
-  /// untitled projects share a project id, and the ink stores' keys are
-  /// constants. Without this prefix one tab's cooling overwrote another's
-  /// parked cel, and its drop deleted it — unsaved work, gone.
-  static String newNamespace() => 's${_namespaces++}';
-
-  static int _namespaces = 0;
-
-  /// A file no park has worn yet for [entryName]'s bytes in the store that
-  /// owns [namespace] — a new one each call. [entryName] is the cel's
-  /// archive entry name, already base64url.
+  /// store in each. ↩️Each store wore a prefix of its own (e1ee0713f) while
+  /// the name was its cel's: two untitled projects share a project id and
+  /// the ink stores' keys are constants, and one tab's cooling overwrote
+  /// another's parked cel, and its drop deleted it — unsaved work, gone. One
+  /// count for every store answers that by itself.
   ///
-  /// ⚠️Asked on the isolate that owns the store, as [newNamespace] is: a
-  /// worker counts from nothing, so its names would be that isolate's
-  /// again. A worker that parks is handed its path (`remakeKeptCelInWorker`).
-  static String newPath(String namespace, String entryName) =>
-      '${SessionScratch.stagedFolder()}/$namespace-$entryName.${_parks++}.cel';
+  /// ⚠️Asked on the isolate that owns the store: a worker counts from
+  /// nothing, so its names would be that isolate's again. A worker that
+  /// parks is handed its path (`remakeKeptCelInWorker`).
+  static String newPath({bool workedOutAhead = false}) =>
+      '${SessionScratch.stagedFolder()}/cels/${_parks++}'
+      '${workedOutAhead ? '-ahead' : ''}.cel';
 
   static int _parks = 0;
 
@@ -79,8 +92,7 @@ class ScratchCelFiles {
   /// 🚨A refusal is not an error to throw: the caller is the cooling pass,
   /// and a cel that cannot be parked has to STAY HOT rather than be
   /// dropped. Every other outcome here loses a drawing.
-  static String? write(String namespace, String entryName, Uint8List bytes) =>
-      ScratchFile.write(newPath(namespace, entryName), bytes);
+  static String? write(Uint8List bytes) => ScratchFile.write(newPath(), bytes);
 
   /// The blob at [path], or null when it will not read — a torn write, a
   /// file somebody removed under us.

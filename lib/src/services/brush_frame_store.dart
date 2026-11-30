@@ -29,7 +29,6 @@ import 'persistence/brush_drawing_binary_codec.dart';
 import 'persistence/compress_in_worker.dart';
 import 'persistence/open_project_file.dart';
 import 'persistence/anicel_incremental_writer.dart' show AnicelRelocation;
-import 'persistence/anicel_project_archive.dart' show anicelCelEntryName;
 import 'persistence/scratch_cel_files.dart';
 import 'persistence/scratch_file.dart';
 import 'persistence/thaw_in_worker.dart';
@@ -424,10 +423,7 @@ class BrushFrameStore {
         // ⛔Never the name the cel is parked under: these bytes are not the
         // cel's until the move takes them ([ScratchCelFiles.newPath]) — and
         // the room can tell what was worked out ahead from what was not.
-        parkAt: ScratchCelFiles.newPath(
-          _scratchNamespace,
-          '${anicelCelEntryName(key)}-ahead',
-        ),
+        parkAt: ScratchCelFiles.newPath(workedOutAhead: true),
         wasBehind: standsBehind,
       );
       ahead.answers[ref] = cut == null
@@ -980,9 +976,6 @@ class BrushFrameStore {
 
   final Map<BrushFrameKey, BitmapSurface> _bakedSurfaces = {};
 
-  /// This store's own prefix in the scratch room — see
-  /// [ScratchCelFiles.newNamespace] for whose cels it keeps apart.
-  final String _scratchNamespace = ScratchCelFiles.newNamespace();
   final Map<BrushFrameKey, AnicelCelFileRef> _coldCels = {};
   final Map<BrushFrameKey, AnicelCelFileRef> _fileCels = {};
 
@@ -1566,11 +1559,7 @@ class BrushFrameStore {
       return ahead;
     }
     try {
-      final path = ScratchCelFiles.write(
-        _scratchNamespace,
-        anicelCelEntryName(key),
-        _readFileRefBytes(kept.ref),
-      );
+      final path = ScratchCelFiles.write(_readFileRefBytes(kept.ref));
       return path == null ? null : _nowInTheRoom(_heldAt(path, kept.ref));
     } on Object {
       return null;
@@ -1763,10 +1752,7 @@ class BrushFrameStore {
         if (blob == null) {
           return;
         }
-        final path = ScratchCelFiles.newPath(
-          _scratchNamespace,
-          anicelCelEntryName(key),
-        );
+        final path = ScratchCelFiles.newPath();
         if (!await onAWorker(_writingToTheRoom(path, blob.bytes)) ||
             !identical(_kept(key)?.ref, ref)) {
           ScratchFile.letGo(path);
@@ -2275,8 +2261,7 @@ class BrushFrameStore {
   /// as long as the room stays unwritable. A test found that as a
   /// 30-second hang; a user would have found it as a hot device.
   bool _storeCold(BrushFrameKey key, AnicelCelBlob blob) {
-    final name = anicelCelEntryName(key);
-    final path = ScratchCelFiles.write(_scratchNamespace, name, blob.bytes);
+    final path = ScratchCelFiles.write(blob.bytes);
     if (path == null) {
       return false;
     }
@@ -3300,10 +3285,7 @@ class BrushFrameStore {
       key,
       blob,
       laidOn(size, reach: _pasteboardReach),
-      parkAt: ScratchCelFiles.newPath(
-        _scratchNamespace,
-        anicelCelEntryName(key),
-      ),
+      parkAt: ScratchCelFiles.newPath(),
     )) {
       case (blob: final copy, path: final path?, was: _):
         _keepCopy(key, (ref: _parkedRef(path, copy), parked: true));
@@ -3927,10 +3909,7 @@ class BrushFrameStore {
       key,
       blob,
       remake,
-      parkAt: ScratchCelFiles.newPath(
-        _scratchNamespace,
-        anicelCelEntryName(key),
-      ),
+      parkAt: ScratchCelFiles.newPath(),
       wasBehind: wasBehind,
     );
     if (remade == null) {
