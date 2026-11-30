@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../models/canvas_size.dart';
 import '../models/cut.dart';
 import '../models/cut_metadata.dart';
+import '../models/timeline_coverage.dart' show TimelineBlockEdge;
 import 'cut/cut_note_dialog.dart';
 import 'dialogs/cut_settings_window.dart';
 import 'editor_command_actions.dart';
@@ -18,6 +19,9 @@ import 'shortcuts/editor_action_registry.dart';
 import 'shortcuts/editor_shortcut_scope.dart';
 import 'text/app_strings.dart';
 import 'timeline/layer_name_commands.dart' show renameActiveCutWithDialog;
+import 'timeline/timeline_cut_end_handle.dart'
+    show timelineCutEndPreviewFrameCount;
+import 'widgets/drag_value_label.dart';
 import 'widgets/command_pill.dart';
 import 'widgets/panel_flyout.dart';
 import 'timeline/layer_label_controls.dart'
@@ -261,6 +265,7 @@ List<PanelFlyoutEntry> cutMenuEntries(
       icon: Icons.tune,
       onSelected: () => unawaited(_editCutSettings(context, session)),
     ),
+    _endLineRow(session),
     // ↩️It wore the window's title, 「Canvas size」; it wears its action's
     // name, as every row does.
     PanelFlyoutItem(
@@ -303,6 +308,104 @@ List<PanelFlyoutEntry> cutMenuEntries(
     // delete (T24 유저 2026-08-13) — see the build method for why the
     // objection that kept it there expired.
   ];
+}
+
+/// The active cut's END LINE as a number: a row's frame count as a
+/// list's rows hold one (the camera path's, `camera_path_settings_rows`)
+/// — dragged, stepped, or typed on its pencil's number pad (I-134) — at
+/// the frame the line stands after, as the ruler counts it. Dark with no
+/// cut active (gap parking), in its place.
+///
+/// 🗣️H105 (유저 2026-11-30): 「엔드라인을 숫자로 직접 변경할수있게. 컷 버튼
+/// 안」. What it writes is the line's own drag ([EdgeDragVerbs
+/// .beginCutEdgeDrag] on the cut's end): one undo a drag or a typed
+/// number, and every end line — the ruler's, the frames', the sheet's —
+/// follows it live, as it follows the line dragged.
+PanelFlyoutRow _endLineRow(EditorSessionManager session) {
+  final scrub = _EndLineScrub(session);
+  return PanelFlyoutRow(
+    keyValue: 'cut-end-line-row',
+    label: AppText.strings.cutEndLine,
+    listenable: Listenable.merge([session, session.dragPreview]),
+    builder: (_) {
+      final end = scrub.end;
+      return DragValueLabel(
+        keyValue: 'cut-end-line',
+        text: end == null ? '' : '${end}f',
+        unitsPerPixel: 1 / 8,
+        width: 40,
+        digitsOnly: true,
+        steps: true,
+        enabled: end != null,
+        onOperationStart: scrub.start,
+        onDragDelta: scrub.move,
+        onOperationEnd: scrub.finish,
+        onEditSubmit: scrub.type,
+      );
+    },
+  );
+}
+
+/// One operation of the end line's number box on the active cut: a scrub
+/// that begins the line's drag on its first whole frame and lets it go at
+/// the end, or a typed frame taken as one drag there and back.
+class _EndLineScrub {
+  _EndLineScrub(this.session);
+
+  final EditorSessionManager session;
+  double _travel = 0;
+  bool _dragging = false;
+
+  /// The frame the active cut's end line stands after — the drag's preview
+  /// while one is in hand; null with no cut active.
+  int? get end {
+    final cut = session.activeCutOrNull;
+    return cut == null
+        ? null
+        : timelineCutEndPreviewFrameCount(
+            preview: session.dragPreview.value,
+            cutId: cut.id,
+            playbackFrameCount: cut.duration,
+          );
+  }
+
+  void start() => _travel = 0;
+
+  void move(double units) {
+    final cut = session.activeCutOrNull;
+    if (cut == null) {
+      return;
+    }
+    if (!_dragging) {
+      _dragging = session.edgeDrag.beginCutEdgeDrag(
+        cutId: cut.id,
+        edge: TimelineBlockEdge.end,
+      );
+      if (!_dragging) {
+        return;
+      }
+    }
+    _travel += units;
+    session.edgeDrag.updateCutEdgeDrag(_travel.round());
+  }
+
+  void finish() {
+    if (_dragging) {
+      _dragging = false;
+      session.edgeDrag.endCutEdgeDrag();
+    }
+    _travel = 0;
+  }
+
+  void type(String typed) {
+    final frame = int.tryParse(typed.trim());
+    final from = end;
+    if (frame == null || from == null) {
+      return;
+    }
+    move((frame - from).toDouble());
+    finish();
+  }
 }
 
 class _CutCommandGroupState extends State<CutCommandGroup> {
