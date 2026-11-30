@@ -4,7 +4,8 @@ import 'timeline_frame_range_gesture.dart';
 import '../../models/timeline_frame_range.dart';
 import 'timeline_row_edges.dart';
 import 'timeline_row_span_resolver.dart';
-import 'timeline_section_runs.dart' show timelineRowDeltaAt;
+import 'timeline_section_runs.dart'
+    show timelineRowDeltaAt, timelineRowsAt;
 
 /// 🚨★★★ONE LAW FOR BOTH GRIDS' RANGE GESTURES.
 ///
@@ -78,6 +79,8 @@ TimelineRangeGestureCallbacks timelineGridRangeCallbacks({
     onMoveUpdate: rangeMove.update,
     onMoveEnd: rangeMove.end,
     onMoveCancel: rangeMove.cancel,
+    pointerRowsAt: (row, crossOffset) =>
+        timelineRowsAt(dragRows(), dragEdges(), row, crossOffset),
     // D42: EVERY range drag (select or move) takes the A5 grip — the host
     // that windows its rows pins the held one through these.
     onGripTaken: onGripTaken,

@@ -395,6 +395,12 @@ typedef _RailSweepAt =
       required TimelineRowAddress from,
     });
 
+/// Where a pointer stands across the rail from a row, in its drawn rows
+/// ([_StoryboardRailRows.pointerRowsAtOnRail]) — what a move's row steps
+/// count (`TimelineRangeGestureCallbacks.pointerRowsAt`).
+typedef _PointerRowsAt =
+    double Function(TimelineRowAddress row, double crossOffset);
+
 /// A row of a track's conte group as the rail draws it
 /// ([_StoryboardRailRows._conteDrawnRowsOn]): the [seat] it lies under —
 /// a seat's own row, a lane twirled open under it, or an open graph's
@@ -3895,6 +3901,7 @@ TimelineFrameRangeGestureLayer _storyboardRowRangeGestureLayer({
   required StoryboardSeSelectCallbacks select,
   required _RailSweepAt? railSweepAt,
   required List<TimelineDisplayRow> rows,
+  _PointerRowsAt? pointerRowsAt,
 }) => TimelineFrameRangeGestureLayer(
   key: key,
   row: LayerRowAddress(layer.id),
@@ -3905,6 +3912,7 @@ TimelineFrameRangeGestureLayer _storyboardRowRangeGestureLayer({
     select: select,
     railSweepAt: railSweepAt,
     rows: rows,
+    pointerRowsAt: pointerRowsAt,
   ),
 );
 
@@ -3924,6 +3932,7 @@ TimelineRangeGestureCallbacks _storyboardBandCallbacks({
   required StoryboardSeSelectCallbacks select,
   required _RailSweepAt? railSweepAt,
   required List<TimelineDisplayRow> rows,
+  _PointerRowsAt? pointerRowsAt,
 }) {
   final layerId = row.owningLayerId!;
   return TimelineRangeGestureCallbacks(
@@ -3950,6 +3959,7 @@ TimelineRangeGestureCallbacks _storyboardBandCallbacks({
     onMoveEnd: () => select.move?.onEnd(),
     onMoveCancel: () => select.move?.onCancel(),
     shiftFrom: select.shiftFrom,
+    pointerRowsAt: pointerRowsAt,
   );
 }
 
@@ -4324,10 +4334,14 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
     this.seSelect,
     this.railSweepAt,
     this.moveRows = const [],
+    this.pointerRowsAt,
   });
 
   /// The rail's sweep from a pressed row ([_RailSweepAt]).
   final _RailSweepAt? railSweepAt;
+
+  /// Where a move's hand stands across the rail ([_PointerRowsAt]).
+  final _PointerRowsAt? pointerRowsAt;
 
   final int trackIndex;
   final int slot;
@@ -4450,6 +4464,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
     seSelect != null,
     railSweepAt != null,
     ByList([for (final row in moveRows) row.address]),
+    pointerRowsAt != null,
   );
 
   /// 🚨THE BLOCKS' PIECES ARE BUILT FOR THE PANEL'S WINDOW
@@ -4831,6 +4846,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
     select: seSelect,
     railSweepAt: railSweepAt,
     rows: moveRows,
+    pointerRowsAt: pointerRowsAt,
   );
 
   Positioned _pressLayer(

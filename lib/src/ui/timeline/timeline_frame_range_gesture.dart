@@ -229,7 +229,24 @@ class TimelineRangeGestureCallbacks {
     this.onGripTaken,
     this.onGripReleased,
     this.shiftFrom,
+    this.pointerRowsAt,
   });
+
+  /// Where a pointer [crossOffset] pixels from [row]'s top stands, in the
+  /// rows the mount draws, counted from that top — fractional inside a row,
+  /// and the room an open graph stands past its lanes no row
+  /// ([TimelineRowEdges.rowsAt]): what a MOVE's row steps count, as the
+  /// rail's row drag counts its own (`LayerRowDragTarget.pointerRowsAt`).
+  ///
+  /// R9 #25 for the move: this layer knows its own row's height and no
+  /// other's. ↩️The move counted every row as tall as the one pressed, so a
+  /// block carried past an open graph — taller than its lanes (I-89 ③) —
+  /// landed rows past the hand: on the timeline and on the conte, the row
+  /// under the one it was let go on.
+  ///
+  /// Null counts every row as tall as [row].
+  final double Function(TimelineRowAddress row, double crossOffset)?
+  pointerRowsAt;
 
   /// Where a SHIFT press on this row selects from ([aPressHoldsShift] —
   /// 🗣️I-182, 유저 2026-11-30: 「쉬프트 누른채로 … 현재랑 대상이랑
@@ -396,6 +413,11 @@ class _TimelineFrameRangeGestureLayerState
   @override
   double get _dragRowExtent => widget.crossAxisExtent;
 
+  @override
+  double _pointerRowsAt(double crossOffset) =>
+      widget.callbacks.pointerRowsAt?.call(_dragRow, crossOffset) ??
+      crossOffset / _dragRowExtent;
+
   void _startDrag(Offset localPosition, {required PointerDeviceKind? kind}) {
     _scrolledMain = 0;
     _scrolledCross = 0;
@@ -419,7 +441,7 @@ class _TimelineFrameRangeGestureLayerState
     if (insideSelection && widget.callbacks.onMoveBegin(row, frame)) {
       setState(() {
         _mode = _RangeDragMode.move;
-        _beginMoveSteps();
+        _beginMoveSteps(_crossOffsetAt(localPosition));
       });
       widget.callbacks.onGripTaken?.call(row);
       return;
@@ -1024,6 +1046,12 @@ class _TimelineLaneRangeGestureLayerState
   @override
   double get _dragRowExtent => widget.crossAxisExtent;
 
+  /// A band's rows count from this lane (H20), where its mount draws them.
+  @override
+  double _pointerRowsAt(double crossOffset) =>
+      _bandMoving?.pointerRowsAt?.call(_rowAddress, crossOffset) ??
+      crossOffset / _dragRowExtent;
+
   /// 🚨H20: a press inside a BAND that holds this lane row is that band's
   /// move, as a press on any of its cells is — the band carries what each
   /// of its rows holds, wherever it is grabbed. ↩️The press began the lane
@@ -1046,7 +1074,7 @@ class _TimelineLaneRangeGestureLayerState
         (_pressedInLaneSelection(frame) && widget.callbacks.onMoveBegin())) {
       _mode = _RangeDragMode.move;
       _bandMoving = bandMoves ? band : null;
-      _beginMoveSteps();
+      _beginMoveSteps(_crossOffsetAt(localPosition));
       widget.callbacks.onGripTaken?.call(_rowAddress);
       return;
     }
@@ -1308,6 +1336,11 @@ mixin _RangeDragFirstStep {
   /// The row's extent across it.
   double get _dragRowExtent;
 
+  /// Where a pointer [crossOffset] from the pressed row's top stands, in
+  /// rows from that top as they are drawn
+  /// ([TimelineRangeGestureCallbacks.pointerRowsAt]).
+  double _pointerRowsAt(double crossOffset);
+
   /// D42: what the edge auto-pan has scrolled since the press, per axis.
   /// SELECT is position-based and `localPosition` rides the pointer-down
   /// hit-test transform — it does not see content scrolled after the down,
@@ -1383,12 +1416,16 @@ mixin _RangeDragFirstStep {
   int _lastFrames = 0;
   int _lastRows = 0;
 
-  /// A MOVE starts from where it was pressed.
-  void _beginMoveSteps() {
+  /// Where a MOVE was pressed across its row, from the row's top.
+  double _movePressedCross = 0;
+
+  /// A MOVE starts from where it was pressed, [pressedCross] across its row.
+  void _beginMoveSteps(double pressedCross) {
     _mainDelta = 0;
     _crossDelta = 0;
     _lastFrames = 0;
     _lastRows = 0;
+    _movePressedCross = pressedCross;
   }
 
   /// A MOVE step: [details] joined to the travel since the press and to
@@ -1413,11 +1450,16 @@ mixin _RangeDragFirstStep {
       frameCellExtent: _dragCellExtent,
     );
     // R27 #12: the row axis has a deadband — a horizontal sweep's wobble
-    // must not hand the step to the row-change path.
+    // must not hand the step to the row-change path. Counted in the rows as
+    // drawn (R9 #25), so for rows of one height it is the pixels over it.
     final rows = acrossRows
         ? timelineRowStepDelta(
-            accumulatedDelta: _crossDelta + _scrolledCross,
-            rowExtent: _dragRowExtent,
+            accumulatedDelta:
+                _pointerRowsAt(
+                  _movePressedCross + _crossDelta + _scrolledCross,
+                ) -
+                _pointerRowsAt(_movePressedCross),
+            rowExtent: 1,
           )
         : 0;
     _noteMoveSteps(frames, rows);

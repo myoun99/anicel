@@ -1995,6 +1995,7 @@ class _StoryboardRailRows {
             select: select,
             railSweepAt: _railSweepOn(track.id),
             rows: _seMoveRows(track),
+            pointerRowsAt: pointerRowsAtOnRail,
           );
   }
 
@@ -2098,6 +2099,11 @@ class _StoryboardRailRows {
         );
         return anchorAt < 0 ? 0 : table.edges.rowsAt(anchorAt, offset);
       };
+
+  /// [pointerRowsFrom] asked of [row] at [crossOffset] — the reading a
+  /// move's row steps count on this rail ([_PointerRowsAt]).
+  double pointerRowsAtOnRail(TimelineRowAddress row, double crossOffset) =>
+      pointerRowsFrom(row)(crossOffset);
 
   /// How far past [anchor]'s label its two lines stand
   /// ([LayerRowDragTarget.linesBeyond]): to where its unit begins and
@@ -3355,6 +3361,7 @@ class _StoryboardRailRows {
             trackId: track.id,
             seat: seat,
             drawnRows: _conteDrawnRowsOn(track.id),
+            pointerRowsAt: pointerRowsAtOnRail,
             layoutEntries: strip.entries,
             height: _state._rowHeights.conte,
             timelineScale: scale,
@@ -3403,6 +3410,7 @@ class _StoryboardRailRows {
     KeptPiece seRow(int slot, Layer? layer) => _StoryboardSeRow(
       railSweepAt: _railSweepOn(track.id),
       moveRows: moveRows,
+      pointerRowsAt: pointerRowsAtOnRail,
       trackIndex: index,
       slot: slot,
       layer: layer,

@@ -42,7 +42,8 @@ import 'row_control_surface.dart';
 import 'still_row.dart';
 import 'timeline_edge_auto_pan.dart' show edgeAutoPanApply;
 import 'timeline_row_edges.dart';
-import 'timeline_section_runs.dart' show timelineRowDeltaAt;
+import 'timeline_section_runs.dart'
+    show timelineRowDeltaAt, timelineRowsAt;
 
 /// WHAT a row drag is moving. Two kinds share the gesture, the caret and
 /// the device policy; what differs is the list they are re-ordering, and
@@ -1713,10 +1714,8 @@ _RowReach _rowReach(
   List<TimelineDisplayRow> Function() dragRows,
   TimelineRowEdges Function() dragEdges,
 ) => (
-  pointerRowsAt: (offset) {
-    final index = dragRows().indexWhere((row) => row.address == address);
-    return index < 0 ? 0 : dragEdges().rowsAt(index, offset);
-  },
+  pointerRowsAt: (offset) =>
+      timelineRowsAt(dragRows(), dragEdges(), address, offset),
   selectRowDeltaAt: (offset) =>
       timelineRowDeltaAt(dragRows(), dragEdges(), address, offset),
   linesBeyond: () {

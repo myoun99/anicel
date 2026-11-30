@@ -53,6 +53,7 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
     required this.trackId,
     required this.seat,
     this.drawnRows,
+    this.pointerRowsAt,
     required this.layoutEntries,
     required this.height,
     required this.timelineScale,
@@ -82,6 +83,11 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
   /// this row for another lands on ([_rowAtSeatFrom], [_rowAtSeatOver]).
   /// Null: a strip that stands alone, with no row beside it to land on.
   final _ConteDrawnRows? drawnRows;
+
+  /// Where a move's hand stands across the rail, in its drawn rows
+  /// ([_PointerRowsAt]) — what [_rowAtSeatFrom] is handed the steps of.
+  /// Null counts every row as tall as this one.
+  final _PointerRowsAt? pointerRowsAt;
 
   /// The track's cuts as this step lays them — the V row's own list, so a
   /// cut's panels ride its trim and its move with the block above them.
@@ -314,6 +320,7 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
       onMoveEnd: stripSelect.move?.onEnd ?? _noMove,
       onMoveCancel: stripSelect.move?.onCancel ?? _noMove,
       shiftFrom: stripSelect.shiftFrom,
+      pointerRowsAt: pointerRowsAt,
     );
   }
 
@@ -372,6 +379,7 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
     trackId,
     seat,
     drawnRows != null,
+    pointerRowsAt != null,
     ByList(layoutEntries),
     height,
     timelineScale.pixelsPerFrame,
