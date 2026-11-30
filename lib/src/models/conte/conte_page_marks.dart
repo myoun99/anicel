@@ -393,7 +393,7 @@ Iterable<SheetMark> _content(
   for (final cell in page.cells) {
     yield* _cell(m, source, cell, words);
   }
-  yield* _times(page, source, liveFramesOf);
+  yield* _times(page, source, liveFramesOf, words);
 
   yield SheetWords(
     SheetPaintLayer.content,
@@ -699,10 +699,20 @@ Iterable<SheetMark> _pictureColumnPaper(
 /// 패널(우리로 치면 콘티블록)의 길이도 써져있거든? 그 다음 마지막 블록에
 /// 컷 전체 길이 … 블록이 하나면 사실상 컷길이랑 블록길이랑 겹치니까
 /// 그럴땐 블록길이 안보이게」).
+///
+/// 🗣️I-184 (유저 2026-12-01, 관제의 되읽기에 「이해한대로 맞아」): 「컷OL
+/// 있으면 … 일반 길이 밑에 OL길이 … 윗줄에 텍스트 아랫줄에 OL포함길이
+/// 적기로 … 아래 페이지에 계산하는건 OL길이 말고 일반길이 기준으로 계산.
+/// 콘티 총 길이도 당연하고」: under the total of a cut its O.L draw past its
+/// conte, the word ([ConteWords.olLength]) and the length it is drawn for
+/// — 「(2+12)」, the timesheet's second length (F-227) — and the cut's own
+/// length stays the one the page's and the book's totals add. ⚠️Mine: both
+/// at the block length's size, the word in its grey.
 Iterable<SheetMark> _times(
   ContePageLayout page,
   ConteSheetSource source,
   ConteLiveLength? liveFramesOf,
+  ConteWords words,
 ) sync* {
   final m = page.metrics;
   final fps = source.framesPerSecond;
@@ -721,6 +731,9 @@ Iterable<SheetMark> _times(
     final totalHere =
         isLast &&
         page.cutBands.any((band) => band.cutId == cell.cutId && band.showsLength);
+    final drawnUnder = totalHere && !cut.noriShiro.isEmpty;
+    // The total stands on the two lines under it, where they are.
+    final totalBottom = slot.bottom - (drawnUnder ? 2 * _smallLine : 0);
     if (cut.cells.length > 1) {
       // The last block ends where the cut does, so a length drag moves it.
       final blockFrames = isLast
@@ -731,7 +744,7 @@ Iterable<SheetMark> _times(
         text: secondsPlusFramesLabel(blockFrames, fps),
         // Above the total when the total stands under it.
         slot: totalHere
-            ? Rect.fromLTRB(slot.left, slot.top, slot.right, slot.bottom - 12)
+            ? Rect.fromLTRB(slot.left, slot.top, slot.right, totalBottom - 12)
             : slot,
         size: 7,
         argb: _blockLength,
@@ -744,7 +757,7 @@ Iterable<SheetMark> _times(
       yield SheetWords(
         SheetPaintLayer.content,
         text: secondsPlusFramesLabel(total, fps),
-        slot: slot,
+        slot: Rect.fromLTRB(slot.left, slot.top, slot.right, totalBottom),
         size: 9,
         argb: _ink,
         bold: true,
@@ -753,8 +766,43 @@ Iterable<SheetMark> _times(
         fit: SheetWordsFit.oneLine,
       );
     }
+    if (drawnUnder) {
+      yield SheetWords(
+        SheetPaintLayer.content,
+        text: words.olLength,
+        slot: Rect.fromLTRB(
+          slot.left,
+          slot.top,
+          slot.right,
+          slot.bottom - _smallLine,
+        ),
+        size: 7,
+        argb: _blockLength,
+        h: SheetAlign.center,
+        v: SheetAlign.end,
+        // A word wider than the slim column is set smaller, as the head's
+        // 「TIME」 over it is.
+        fit: SheetWordsFit.shrink,
+      );
+      // The live length plus the のりしろ: a length drag moves it with the
+      // total, as the timesheet's (timelineDrawnEndPreviewFrameCount).
+      final drawn = cut.noriShiro.drawnFrames(total);
+      yield SheetWords(
+        SheetPaintLayer.content,
+        text: '(${secondsPlusFramesLabel(drawn, fps)})',
+        slot: slot,
+        size: 7,
+        argb: _ink,
+        h: SheetAlign.center,
+        v: SheetAlign.end,
+        fit: SheetWordsFit.oneLine,
+      );
+    }
   }
 }
+
+/// The pitch of a 7pt line in the time column.
+const double _smallLine = 9;
 
 /// The page's running total: the lengths of the cuts that END on it, each
 /// read live.

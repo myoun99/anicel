@@ -14,6 +14,8 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/models/transition_geometry.dart'
+    show CutTransitionHandles;
 import 'package:anicel/src/ui/conte/conte_sheet_builder.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 
@@ -57,9 +59,9 @@ void main() {
     );
   }
 
-  /// The cells of each cut — cuts `1` (two cells, 12 and 12) and `2` on
-  /// frames 0–23 and 24–47 — under [transitions] on the track's axis.
-  List<List<ConteCellSource>> cellsOf(
+  /// The cuts — `1` (two cells, 12 and 12) and `2` on frames 0–23 and
+  /// 24–47 — under [transitions] on the track's axis.
+  List<ConteCutSource> cutsOf(
     Map<int, InstructionEvent> transitions, {
     String? word = olWord,
   }) {
@@ -83,14 +85,17 @@ void main() {
         ),
       ],
     );
-    return [
-      for (final cut in buildConteSheetSource(
-        project,
-        words: word == null ? null : (ol: word, wholeCut: '全尺'),
-      ).cuts)
-        cut.cells,
-    ];
+    return buildConteSheetSource(
+      project,
+      words: word == null ? null : (ol: word, wholeCut: '全尺'),
+    ).cuts;
   }
+
+  /// The cells of each of [cutsOf].
+  List<List<ConteCellSource>> cellsOf(
+    Map<int, InstructionEvent> transitions, {
+    String? word = olWord,
+  }) => [for (final cut in cutsOf(transitions, word: word)) cut.cells];
 
   /// The join lines each cell of each cut writes.
   List<List<List<String>>> linesOf(
@@ -189,6 +194,37 @@ void main() {
       })[0][0],
       ['WI (0+2)', 'FI (0+2)'],
     );
+  });
+
+  test('🎯I-184: each cut carries the のりしろ its O.L ask of it — the one '
+      'its sheet\'s drawn length counts — and a fade asks none', () {
+    // An O.L of 12 on frames 18–29 crosses the join at 24: six frames past
+    // the cut it leaves, six before the one it enters.
+    expect(
+      [
+        for (final cut in cutsOf({
+          18: const InstructionEvent(instructionId: 'ol', length: 12),
+        }))
+          cut.noriShiro,
+      ],
+      [
+        const CutTransitionHandles(head: 0, tail: 6),
+        const CutTransitionHandles(head: 6, tail: 0),
+      ],
+    );
+    for (final transitions in [
+      <int, InstructionEvent>{},
+      {
+        0: const InstructionEvent(instructionId: 'fi', length: 6),
+        40: const InstructionEvent(instructionId: 'fo', length: 8),
+      },
+    ]) {
+      expect(
+        [for (final cut in cutsOf(transitions)) cut.noriShiro],
+        [CutTransitionHandles.none, CutTransitionHandles.none],
+        reason: '$transitions',
+      );
+    }
   });
 
   test("with no word given, an O.L is the program's word", () {

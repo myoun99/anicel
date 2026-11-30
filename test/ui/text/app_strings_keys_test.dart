@@ -1247,6 +1247,7 @@ void main() {
     'cnCutHead': (s) => s.cnCutHead,
     'cnCutTail': (s) => s.cnCutTail,
     'cnWholeCut': (s) => s.cnWholeCut,
+    'cnOlLength': (s) => s.cnOlLength,
     'sheetPrintEpisode': (s) => s.sheetPrintEpisode,
     'sheetPrintTitle': (s) => s.sheetPrintTitle,
     'sheetPrintScene': (s) => s.sheetPrintScene,

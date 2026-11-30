@@ -28,9 +28,13 @@ import '../../models/track_frame_range.dart' show frameRangesOverlap;
 import '../../models/track.dart';
 import '../../models/track_id.dart';
 import '../../models/track_transitions.dart'
-    show drawnFrameCountsOf, transitionSpanOfEvent;
+    show drawnFrameCountOf, transitionHandlesByCut, transitionSpanOfEvent;
 import '../../models/transition_geometry.dart'
-    show TransitionSides, oneSidedSpanAppliesToCut, transitionSidesOf;
+    show
+        CutTransitionHandles,
+        TransitionSides,
+        oneSidedSpanAppliesToCut,
+        transitionSidesOf;
 import '../../models/transition_names.dart'
     show transitionCutsJoined, transitionRowNamedByItsCuts, writtenCutName;
 import '../text/app_strings.dart';
@@ -73,7 +77,7 @@ ConteSheetSource buildConteSheetSource(Project project, {PaperWords? words}) {
   final panels = _panelsOnTheirTracks(layout, cellsOf);
   final groups = LinkedCutGroups(project);
   final transitions = _transitionsOf(project, olWord: written.ol);
-  final drawnFrames = drawnFrameCountsOf(project);
+  final noriShiro = transitionHandlesByCut(project);
   final cuts = <ConteCutSource>[];
   for (final (index, entry) in layout.indexed) {
     final track = project.tracks.firstWhere(
@@ -96,8 +100,12 @@ ConteSheetSource buildConteSheetSource(Project project, {PaperWords? words}) {
         ),
         linkedCuts: _othersOfItsGroup(entry.cut, groups),
         project: project,
+        noriShiro: noriShiro[entry.cut.id]!,
         page: (
-          drawnFrames: drawnFrames[entry.cut.id]!,
+          drawnFrames: drawnFrameCountOf(
+            entry.cut,
+            noriShiro[entry.cut.id]!,
+          ),
           wholeCut: written.wholeCut,
         ),
       ),
@@ -258,6 +266,7 @@ ConteCutSource _cutSource(
   required _CutTransitions transitions,
   required List<String> linkedCuts,
   required Project project,
+  required CutTransitionHandles noriShiro,
   required _CutOnItsPaper page,
 }) {
   final cameras = _cellCameras.resolve(
@@ -301,6 +310,7 @@ ConteCutSource _cutSource(
     cameraRoom:
         entry.cut.metadata.conteCameraRoom ??
         project.timesheetInfo.conteCameraRoom,
+    noriShiro: noriShiro,
   );
 }
 

@@ -1205,6 +1205,7 @@ enum AppStrings {
   String get cnCutHead => _s('cnCutHead');
   String get cnCutTail => _s('cnCutTail');
   String get cnWholeCut => _s('cnWholeCut');
+  String get cnOlLength => _s('cnOlLength');
 
   /// What the timesheet PRINTS — read from the NOTATION language's table,
   /// not the program's (`timesheetWordsIn`): its header boxes' labels, and
@@ -3979,6 +3980,7 @@ enum AppStrings {
     'cnCutHead': 'Cut head',
     'cnCutTail': 'Cut tail',
     'cnWholeCut': 'Full cut',
+    'cnOlLength': 'Incl. O.L',
     'sheetPrintEpisode': 'Ep.no',
     'sheetPrintTitle': 'Title',
     'sheetPrintScene': 'Scene',
@@ -5951,6 +5953,7 @@ enum AppStrings {
     'cnCutHead': 'カット頭',
     'cnCutTail': 'カット尻',
     'cnWholeCut': '全尺',
+    'cnOlLength': 'O.L 含む尺',
     'sheetPrintEpisode': '話数',
     'sheetPrintTitle': 'タイトル',
     'sheetPrintScene': 'シーン',
@@ -7928,6 +7931,7 @@ enum AppStrings {
     'cnCutHead': '컷 앞',
     'cnCutTail': '컷 뒤',
     'cnWholeCut': '컷 전체',
+    'cnOlLength': 'O.L 포함 길이',
     'sheetPrintEpisode': '화수',
     'sheetPrintTitle': '제목',
     'sheetPrintScene': '씬',
@@ -10100,6 +10104,7 @@ enum AppStrings {
     'cnCutHead': 'Début de plan',
     'cnCutTail': 'Fin de plan',
     'cnWholeCut': 'Plan entier',
+    'cnOlLength': 'Avec O.L',
     'sheetPrintEpisode': 'Ép.',
     'sheetPrintTitle': 'Titre',
     'sheetPrintScene': 'Scène',
@@ -11997,6 +12002,7 @@ enum AppStrings {
     'cnCutHead': '镜头开头',
     'cnCutTail': '镜头结尾',
     'cnWholeCut': '全长',
+    'cnOlLength': '含 O.L 时长',
     'sheetPrintEpisode': '话数',
     'sheetPrintTitle': '标题',
     'sheetPrintScene': '场景',

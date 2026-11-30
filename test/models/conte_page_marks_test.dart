@@ -5,10 +5,13 @@ import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/conte/conte_page_marks.dart';
 import 'package:anicel/src/models/conte/conte_sheet_layout.dart';
 import 'package:anicel/src/models/conte/conte_sheet_source.dart';
+import 'package:anicel/src/models/conte/conte_words.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/project_frame_rate.dart';
 import 'package:anicel/src/models/sheet_marks.dart';
 import 'package:anicel/src/models/sheet_paint_layer.dart';
+import 'package:anicel/src/models/transition_geometry.dart'
+    show CutTransitionHandles;
 import 'package:anicel/src/ui/conte/conte_words_in.dart';
 
 import '../helpers/conte_camera.dart';
@@ -24,13 +27,18 @@ import '../helpers/conte_camera.dart';
 ConteCellSource _cell(int start, int end) =>
     ConteCellSource(startFrame: start, endFrameExclusive: end, pictureFrame: 0);
 
-ConteCutSource _cut(String id, List<ConteCellSource> cells) => ConteCutSource(
+ConteCutSource _cut(
+  String id,
+  List<ConteCellSource> cells, {
+  CutTransitionHandles noriShiro = CutTransitionHandles.none,
+}) => ConteCutSource(
   cameraRoom: ConteCameraRoom.grows,
   cutId: CutId(id),
   name: id,
   durationFrames: cells.last.endFrameExclusive,
   cumulativeEndFrames: cells.last.endFrameExclusive,
   cells: cells,
+  noriShiro: noriShiro,
 );
 
 final _ja = conteWordsIn(AppLanguage.ja);
@@ -386,6 +394,189 @@ void main() {
         for (final word in dragged.where(inTheColumn)) word.text,
       ];
       expect(times, ['1+0', '0+12', '2+12', '4+0', '1+6']);
+    });
+  });
+
+  group('🎯I-184: under the total of a cut its O.L draw past its conte, '
+      'the word and the length the のりしろ make it', () {
+    // 🗣️I-184 (유저 2026-12-01, 관제의 되읽기에 「이해한대로 맞아」): 「컷OL
+    // 있으면 … 일반 길이 밑에 OL길이 … 윗줄에 텍스트 아랫줄에 OL포함길이
+    // … 아래 페이지에 계산하는건 OL길이 말고 일반길이 기준으로 계산. 콘티
+    // 총 길이도 당연하고」.
+    final olSource = ConteSheetSource(
+      framesPerSecond: 24,
+      cuts: [
+        // Three blocks, 3+0 — an O.L leaving it asks 12 frames past it.
+        _cut(
+          'A',
+          [_cell(0, 24), _cell(24, 36), _cell(36, 72)],
+          noriShiro: const CutTransitionHandles(head: 0, tail: 12),
+        ),
+        // One block, 1+6 — one arriving asks 12 before it.
+        _cut(
+          'B',
+          [_cell(0, 30)],
+          noriShiro: const CutTransitionHandles(head: 12, tail: 0),
+        ),
+        // No O.L.
+        _cut('C', [_cell(0, 24)]),
+      ],
+    );
+    final olPage = layoutConteSheet(olSource).single;
+    final om = olPage.metrics;
+    bool inTheColumn(SheetWords word) =>
+        word.slot.left >= om.timeLeft - 0.001 &&
+        word.slot.top >= om.bodyTop - 0.001 &&
+        word.slot.bottom <= om.bodyBottom + 0.001;
+    List<SheetWords> columnOf(
+      ConteWords words, {
+      ConteLiveLength? liveFramesOf,
+    }) => [
+      for (final word in contePageMarks(
+        olPage,
+        olSource,
+        words: words,
+        liveFramesOf: liveFramesOf,
+      ).whereType<SheetWords>())
+        if (inTheColumn(word)) word,
+    ];
+    final column = columnOf(_ja);
+
+    test('the word over 「(3+12)」 under the cut\'s own 3+0 — and a cut with '
+        'no O.L prints its length alone', () {
+      expect(column.map((word) => word.text), [
+        '1+0',
+        '0+12',
+        '1+12',
+        '3+0',
+        'O.L 含む尺',
+        '(3+12)',
+        '1+6',
+        'O.L 含む尺',
+        '(1+18)',
+        '1+0',
+      ]);
+    });
+
+    test('top to bottom: the last block, the total, the word, the drawn '
+        'length — none over another, the drawn length on the column\'s foot '
+        'where the total stands without one', () {
+      final [_, _, lastBlock, total, word, drawn, ...] = column;
+      expect(word.slot.bottom, lessThanOrEqualTo(drawn.slot.bottom - 7));
+      expect(total.slot.bottom, lessThanOrEqualTo(word.slot.bottom - 7));
+      expect(lastBlock.slot.bottom, lessThanOrEqualTo(total.slot.bottom - 10));
+      final alone = column.last;
+      expect(
+        drawn.slot.bottom - om.rowTop(3),
+        closeTo(alone.slot.bottom - om.rowTop(5), 1e-9),
+        reason: 'each on its rows\' foot',
+      );
+      expect(
+        alone.slot.bottom,
+        closeTo(om.rowTop(5) - om.timeInset, 1e-9),
+        reason: 'a cut with no O.L keeps its total where it stood',
+      );
+    });
+
+    test('the total stays the big bold number; the two lines are small, the '
+        'word in the block length\'s grey and set smaller where it is wider '
+        'than the column, the length in ink on one line', () {
+      final [firstBlock, _, _, total, word, drawn, ...] = column;
+      expect(total.bold, isTrue);
+      expect(total.size, 9);
+      for (final line in [word, drawn]) {
+        expect(line.bold, isFalse, reason: line.text);
+        expect(line.size, 7, reason: line.text);
+        expect(line.h, SheetAlign.center, reason: line.text);
+      }
+      expect(word.argb, firstBlock.argb);
+      expect(word.fit, SheetWordsFit.shrink);
+      expect(drawn.argb, total.argb);
+      expect(drawn.fit, SheetWordsFit.oneLine);
+    });
+
+    test('the word is the notation language\'s', () {
+      String wordIn(AppLanguage language) =>
+          columnOf(conteWordsIn(language))[4].text;
+      expect(wordIn(AppLanguage.ja), 'O.L 含む尺');
+      expect(wordIn(AppLanguage.ko), 'O.L 포함 길이');
+      for (final language in AppLanguage.values) {
+        expect(wordIn(language), contains('O.L'), reason: '$language');
+      }
+    });
+
+    test('a length drag moves the drawn length with the total', () {
+      final dragged = columnOf(
+        _ja,
+        liveFramesOf: (cutId) => cutId == 'A' ? 96 : null,
+      );
+      expect(
+        [for (final word in dragged) word.text],
+        [
+          '1+0',
+          '0+12',
+          '2+12',
+          '4+0',
+          'O.L 含む尺',
+          '(4+12)',
+          '1+6',
+          'O.L 含む尺',
+          '(1+18)',
+          '1+0',
+        ],
+      );
+    });
+
+    test('the page\'s total and the book\'s add the cuts\' own lengths — '
+        'the のりしろ nowhere', () {
+      final pageTotal = contePageMarks(olPage, olSource, words: _ja)
+          .whereType<SheetWords>()
+          .firstWhere((word) => word.slot == om.pageTotalSlot);
+      // 72 + 30 + 24 = 126 frames.
+      expect(pageTotal.text, '5+6');
+      expect(
+        conteLiveTotalOf(
+          olPage,
+          olSource,
+          (cutId) => cutId == 'A' ? 96 : null,
+        ),
+        '6+6',
+      );
+      final book = layoutConteBook(olSource);
+      final cover = contePageMarks(book.first, olSource, words: _ja);
+      expect(
+        cover.whereType<SheetWords>().map((word) => word.text),
+        contains('3cut      0:05+6'),
+      );
+    });
+
+    test('the lines go with the total: a page the cut does not end on '
+        'prints neither', () {
+      final long = ConteSheetSource(
+        framesPerSecond: 24,
+        cuts: [
+          _cut(
+            'D',
+            [
+              for (var index = 0; index < 6; index += 1)
+                _cell(index * 12, index * 12 + 12),
+            ],
+            noriShiro: const CutTransitionHandles(head: 0, tail: 12),
+          ),
+        ],
+      );
+      final pages = layoutConteSheet(long);
+      expect(pages, hasLength(2), reason: 'fixture: six blocks, five rows');
+      List<String> textsOn(ContePageLayout page) => [
+        for (final word in contePageMarks(
+          page,
+          long,
+          words: _ja,
+        ).whereType<SheetWords>())
+          if (inTheColumn(word)) word.text,
+      ];
+      expect(textsOn(pages.first), isNot(contains('O.L 含む尺')));
+      expect(textsOn(pages.last), ['0+12', '3+0', 'O.L 含む尺', '(3+12)']);
     });
   });
 
