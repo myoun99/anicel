@@ -30,6 +30,7 @@ import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../../core/path_names.dart';
+import '../../core/screens_turn.dart';
 import '../../core/signed_memo.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/cut.dart';
@@ -1121,6 +1122,14 @@ Uint8List buildAnicelProjectJsonBytes({
 /// its own.
 final SignedMemo<int, Uint8List> _cutJson = SignedMemo('anicel cut json');
 
+/// [cut]'s JSON, as UTF-8 — kept on this isolate ([_cutJson]), made now
+/// where it is not.
+Uint8List _cutJsonOf(Cut cut) => _cutJson.resolve(
+  cut,
+  anicelFormatVersion,
+  () => utf8.encode(jsonEncode(cut.toJson())),
+);
+
 /// The project as its manifest is written, in the pieces a save carries
 /// across to the isolate that writes it: the project with no cuts in its
 /// tracks, each cut as the JSON this isolate already made of it — or, the
@@ -1136,9 +1145,12 @@ final SignedMemo<int, Uint8List> _cutJson = SignedMemo('anicel cut json');
 /// since the JSON was made: a cut drawn on is a new cut, so it is made;
 /// every other cut is bytes already made, copied across as bytes.
 ///
-/// 🚨[keep] closes the circle: the cuts made in the save's isolate come back
-/// and are kept HERE, on the cuts this side holds. Without it every save is
-/// a first one.
+/// 🚨A save makes its cuts HERE before they cross ([madeHere]), kept on the
+/// cuts this side holds: made in the save's isolate they would die with
+/// it, and every save would be a first one. ↩️Till 2026-11-30 the save's
+/// isolate made them and handed them back to be kept — and the cuts it
+/// made crossed to it as cuts, the copy that stood the screen still on the
+/// first save after an open (1.9 s at 1500 cuts, F-534).
 final class AnicelProjectPieces {
   AnicelProjectPieces._({
     required Project shell,
@@ -1231,7 +1243,7 @@ final class AnicelProjectPieces {
   }
 
   /// The manifest's JSON as UTF-8, each cut still to make made here and
-  /// kept on this isolate ([made] reads them back).
+  /// kept on this isolate.
   ///
   /// 🚨THE SAME BYTES the whole project made in one `jsonEncode`: the cuts'
   /// own and everything around them are each `jsonEncode`d and laid side by
@@ -1310,11 +1322,7 @@ final class AnicelProjectPieces {
           for (final piece in _cuts[t][k])
             switch (piece) {
               final Uint8List made => made,
-              final Cut cut => _cutJson.resolve(
-                cut,
-                anicelFormatVersion,
-                () => utf8.encode(jsonEncode(cut.toJson())),
-              ),
+              final Cut cut => _cutJsonOf(cut),
               _ => throw StateError('a cut piece is bytes or a cut'),
             },
         ]);
@@ -1323,18 +1331,45 @@ final class AnicelProjectPieces {
     return opened;
   }
 
-  /// The JSON of each cut that was still to make, in [_toMake]'s order —
-  /// read on the isolate that ran [jsonBytes].
-  List<Uint8List> get made => [
-    for (final cut in _toMake) _cutJson.keptUnder(cut, anicelFormatVersion)!,
-  ];
-
-  /// [made] — the JSON the save's isolate made — kept here, on the cuts
-  /// this side holds, so the next save carries them as bytes.
-  void keep(List<Uint8List> made) {
-    for (final (index, cut) in _toMake.indexed) {
-      _cutJson.resolve(cut, anicelFormatVersion, () => made[index]);
+  /// These pieces with each cut still to make made on THIS isolate and
+  /// kept here — a stretch of [stretch] at a time, the screen taking its
+  /// turn between two ([theScreensTurn]) — so only bytes cross.
+  ///
+  /// 🔬F-534 (card a-save-of-the-1500-cut-file-holds-the-hand-nine-seconds,
+  /// 11-30): on the first save after an open — and the first autosave —
+  /// the 1500 cuts crossed as cuts, copied with the screen standing still
+  /// (the longest stall 1.9 s of a 6.5 s save), and the save's isolate then
+  /// made them (1.4 s). 🗣️-Q2 (유저 2026-11-30): the first save makes them,
+  /// not the open — so they are made here, between frames.
+  Future<AnicelProjectPieces> madeHere({
+    Duration stretch = const Duration(milliseconds: 8),
+  }) async {
+    final clock = Stopwatch()..start();
+    for (final cut in _toMake) {
+      _cutJsonOf(cut);
+      if (clock.elapsed >= stretch) {
+        await theScreensTurn();
+        clock.reset();
+      }
     }
+    return AnicelProjectPieces._(
+      shell: _shell,
+      cuts: [
+        for (final tracks in _cuts)
+          [
+            for (final cuts in tracks)
+              [
+                for (final piece in cuts)
+                  switch (piece) {
+                    final Cut cut => _cutJsonOf(cut),
+                    _ => piece,
+                  },
+              ],
+          ],
+      ],
+      toMake: const [],
+      mediaPaths: _mediaPaths,
+    );
   }
 }
 

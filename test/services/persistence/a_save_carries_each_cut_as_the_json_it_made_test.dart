@@ -138,7 +138,29 @@ void main() {
     );
   });
 
-  group('what the save\'s isolate made is kept on this side', () {
+  /// 🔬F-534: the cuts not made yet crossed to the save's isolate as cuts,
+  /// copied with the screen standing still.
+  test('🎯the cuts not made yet are made HERE, a stretch at a time — the '
+      'screen taking its turn between two — and what crosses is bytes',
+      () async {
+    final project = aProject('stretches');
+
+    final making = AnicelProjectPieces.of(project).madeHere(
+      stretch: Duration.zero,
+    );
+
+    expect(
+      AnicelProjectPieces.of(project).cutsToMake,
+      3,
+      reason: 'one cut, and then the screen\'s turn',
+    );
+    final pieces = await making;
+    expect(pieces.cutsToMake, 0, reason: 'nothing crosses as a cut');
+    expect(AnicelProjectPieces.of(project).cutsToMake, 0, reason: 'kept here');
+    expect(pieces.jsonBytes(), wholeJson(project));
+  });
+
+  group('what a save made is kept on this side, for the next', () {
     late String path;
     late BrushFrameStore store;
 
@@ -172,7 +194,7 @@ void main() {
       expect(
         AnicelProjectPieces.of(first).cutsToMake,
         0,
-        reason: 'the whole write made every cut in its isolate',
+        reason: 'the whole write made every cut here, and kept it',
       );
 
       final changed = oneCutRenamed(first, '두 번째 저장');
@@ -192,7 +214,7 @@ void main() {
       expect(
         AnicelProjectPieces.of(changed).cutsToMake,
         0,
-        reason: 'the append made the renamed cut in its isolate',
+        reason: 'the append made the renamed cut here, and kept it',
       );
       final layout = parseAnicelZipLayoutFile(path);
       final entry = layout.projectEntry()!;

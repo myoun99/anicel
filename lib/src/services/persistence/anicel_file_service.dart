@@ -603,9 +603,6 @@ class AnicelFileService {
     final dirtySets = [for (final store in stores) store.dirtyCelKeysSinceSave];
     final dirty = <BrushFrameKey>{for (final set in dirtySets) ...set};
     final saveDirectory = folderOfPath(filePath);
-    // ⛔The project itself never crosses to a writer's isolate — its pieces
-    // do, each cut already made carried as its JSON ([AnicelProjectPieces]).
-    final pieces = AnicelProjectPieces.of(project);
     // Made once, for both roads: what leaves the file and what is written
     // into it are asked of the same list.
     final carried = _carriedKinds(
@@ -742,6 +739,10 @@ class AnicelFileService {
         stores[index].holdParksForSave(snapshots[index].cold.values),
     ];
     try {
+      // ⛔The project itself never crosses to a writer's isolate — its
+      // pieces do, each cut as its JSON, made here first where it was not
+      // ([AnicelProjectPieces.madeHere]).
+      final pieces = await AnicelProjectPieces.of(project).madeHere();
       if (sound) {
         final adopted = await _saveIncremental(
           pieces: pieces,
@@ -833,7 +834,8 @@ class AnicelFileService {
   /// half of it waiting). ⚠️Two, not all: a cel under way holds its copy and
   /// its stream on its worker, 40 MB for a whole-canvas cel.
   ///
-  /// 🚨A cel in RAM is the save's one stretch of work on the UI isolate —
+  /// 🚨A cel in RAM is a stretch of the save's work on the UI isolate (the
+  /// cuts not made yet are the other — [AnicelProjectPieces.madeHere]) —
   /// its tiles are the engine's, which only this isolate reads — so after
   /// each one the screen gets its turn (a frame, the save window's spinner
   /// its next step) before the next is taken (F-304: 「멈추는게 아니라 뭔가
@@ -1147,7 +1149,7 @@ class AnicelFileService {
     // in its settings is unsendable), and every Save from the menu failed.
     final reportsProgress = onProgress != null || onStretch != null;
 
-    final saved = await _reportingProgress(
+    return _reportingProgress(
       onProgress,
       onStretch: onStretch,
       onMoveRefs: onMoveRefs,
@@ -1238,17 +1240,9 @@ class AnicelFileService {
         );
         progress.step();
         progress.finish();
-        return (
-          refs: _refsForBlobs(blobs, appended: written, filePath: filePath),
-          made: pieces.made,
-        );
+        return _refsForBlobs(blobs, appended: written, filePath: filePath);
       }),
     );
-    if (saved == null) {
-      return null;
-    }
-    pieces.keep(saved.made);
-    return saved.refs;
   }
 
   /// Where each ref a dirty cel holds into the file goes before the
@@ -1554,7 +1548,7 @@ class AnicelFileService {
     // it only touched the disk after the isolate returned.
     final Map<BrushFrameKey, AnicelCelFileRef> refs;
     try {
-      final written = await _writeArchiveInIsolate(
+      refs = await _writeArchiveInIsolate(
         tempPath: tempPath,
         // The refs name the file the bytes will be READ from: [filePath]
         // once the rename below has run, the temp itself when the caller is
@@ -1569,8 +1563,6 @@ class AnicelFileService {
         onProgress: onProgress,
         onStretch: onStretch,
       );
-      pieces.keep(written.made);
-      refs = written.refs;
     } on Object {
       if (temp.existsSync()) {
         temp.deleteSync();
@@ -1687,11 +1679,8 @@ class AnicelFileService {
   }
 
   /// The archive write itself, off the UI isolate. Returns only the refs —
-  /// the bytes never cross the port — and the cut JSON it made
-  /// ([AnicelProjectPieces.made]).
-  static Future<
-    ({Map<BrushFrameKey, AnicelCelFileRef> refs, List<Uint8List> made})
-  >
+  /// the bytes never cross the port.
+  static Future<Map<BrushFrameKey, AnicelCelFileRef>>
   _writeArchiveInIsolate({
     required String tempPath,
     required String filePath,
@@ -1805,21 +1794,18 @@ class AnicelFileService {
         final written = {
           for (final entry in layout.entries) entry.name: entry,
         };
-        return (
-          refs: <BrushFrameKey, AnicelCelFileRef>{
-            for (final entry in geometry.entries)
-              entry.key: AnicelCelFileRef(
-                filePath: filePath,
-                dataOffset: written[entry.value.name]!.dataOffset,
-                length: entry.value.length,
-                canvasSize: entry.value.canvasSize,
-                tileSize: entry.value.tileSize,
-                photoPaths: entry.value.photoPaths,
-                showsSomething: entry.value.showsSomething,
-              ),
-          },
-          made: pieces.made,
-        );
+        return <BrushFrameKey, AnicelCelFileRef>{
+          for (final entry in geometry.entries)
+            entry.key: AnicelCelFileRef(
+              filePath: filePath,
+              dataOffset: written[entry.value.name]!.dataOffset,
+              length: entry.value.length,
+              canvasSize: entry.value.canvasSize,
+              tileSize: entry.value.tileSize,
+              photoPaths: entry.value.photoPaths,
+              showsSomething: entry.value.showsSomething,
+            ),
+        };
       }),
     );
   }
