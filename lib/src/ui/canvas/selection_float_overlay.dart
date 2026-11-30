@@ -49,6 +49,7 @@ class SelectionFloatPaint implements LandingPreview {
     this.resampled,
     this.clip,
     this.lands,
+    this.landingUp,
   }) : surfaceOffset = surfaceOffset ?? CanvasPoint(x: 0, y: 0);
 
   /// The float's own surface (a pure MOVE: the translation is byte-exact, so
@@ -69,6 +70,12 @@ class SelectionFloatPaint implements LandingPreview {
   /// What this float lands as ([FloatLanding]) — null where nothing lands
   /// it here: a host with no composite behind it, a layer mounted alone.
   final FloatLanding? lands;
+
+  /// The landing of [lands]' cel that was up as this paint was made
+  /// ([FloatLandsOn.landingUp]) — what makes a paint another once a landing
+  /// laid with no wait for the GPU comes up, so its row asks again what the
+  /// cel shows ([shownOn]).
+  final LandingPreview? landingUp;
 
   bool get isEmpty => surface == null && resampled == null;
 
@@ -255,7 +262,8 @@ class SelectionFloatPaint implements LandingPreview {
           other.surfaceOffset.y == surfaceOffset.y &&
           identical(other.resampled, resampled) &&
           other.clip == clip &&
-          _landsAlike(other.lands, lands);
+          _landsAlike(other.lands, lands) &&
+          identical(other.landingUp, landingUp);
 
   @override
   int get hashCode => Object.hash(
@@ -267,6 +275,7 @@ class SelectionFloatPaint implements LandingPreview {
     identityHashCode(lands?.on),
     identityHashCode(lands?.stamp.stamp),
     lands?.stamp.center,
+    identityHashCode(landingUp),
   );
 }
 
@@ -292,7 +301,22 @@ abstract interface class FloatLandsOn {
   ///
   /// ⚠️Made once for each place a hand carries the float to, and let go of
   /// by the lift that made it, once it is shown no more.
+  ///
+  /// 🚨THE LAST ONE LAID WHOLE, the newest asked laid meanwhile with no
+  /// wait for the GPU (`LaidWhole`, H108): asked where the hand is, it may
+  /// answer where the hand was — [landingCameUp] tells when another is up.
   LandingPreview? landingShown(BrushDab stamp);
+
+  /// The landing of the cel that is up now — what [landingShown] answers,
+  /// read with nothing asked or laid.
+  LandingPreview? get landingUp;
+
+  /// Told whenever another landing of the cel comes up ([landingUp]).
+  Listenable get landingCameUp;
+
+  /// Whether the landing up is of the place [landingShown] was asked last,
+  /// none on its way — what a test waits for after a hand carried a float.
+  bool get landingCaughtUp;
 }
 
 /// What a float lands as: the stamp it shows, as a dab on the canvas, and

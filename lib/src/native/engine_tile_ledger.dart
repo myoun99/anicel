@@ -727,6 +727,7 @@ final GpuEngine _engine;
     bool compared = false,
     LandsAgain? again,
   }) => held((hold) {
+    debugLandingsWaited += 1;
     final asked = _askedOf(hold, asks);
     List<GpuLanded> landOf(List<GpuTileAsk> asked) =>
         by(pool, _cels.putIfAbsent(landedCel, pool.cel), asked);
@@ -751,6 +752,11 @@ final GpuEngine _engine;
     }
     return _adoptedOf(asks, landed, compared: compared, again: again);
   });
+
+  /// How many landings were waited for ([land]) — what a hand's preview
+  /// that lays with no wait for the GPU leaves where it was (H108).
+  @visibleForTesting
+  int debugLandingsWaited = 0;
 
   /// [asks] as the engine takes them: each over the slot of the tile it
   /// names, held by [hold] on the pages of what lands.

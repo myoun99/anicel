@@ -42,7 +42,8 @@ import '../models/bitmap_tile.dart';
 import '../models/brush_stamp_image.dart';
 import '../models/cel_text.dart';
 import '../models/tile_coord.dart';
-import 'bitmap_surface_brush_commit.dart' show stampLaidOver;
+import 'bitmap_surface_brush_commit.dart'
+    show stampLaidOver, stampLaidOverOnceTold;
 
 /// [surface]'s drawing with every text it carries laid over it, bottom to
 /// top — a surface that carries no texts, whose tiles are the cel as shown.
@@ -59,14 +60,59 @@ BitmapSurface celSurfaceWithTextsLaid(BitmapSurface surface) {
   if (cached != null) {
     return cached;
   }
-  final shown = celTilesWithPlatesLaid(
+  return _keptLaid(
     surface,
-    {
-      for (final coord in celTextPlatesOver(surface)!.keys)
-        coord: surface.tileAt(coord),
-    },
-    [for (final text in surface.texts) (plate: text.plate, dx: 0, dy: 0)],
+    celTilesWithPlatesLaid(
+      surface,
+      _undersOfItsTexts(surface),
+      _platesOfItsTexts(surface),
+    ),
   );
+}
+
+/// [celSurfaceWithTextsLaid] with no wait for the GPU
+/// ([celTilesWithPlatesLaidOnceTold]): the cel a hand's preview of a
+/// landing shows (H108). [unput] is called where a plate's tiles were not
+/// put after all.
+Future<BitmapSurface> celSurfaceWithTextsLaidOnceTold(
+  BitmapSurface surface, {
+  required void Function() unput,
+}) async {
+  if (surface.texts.isEmpty) {
+    return surface;
+  }
+  final cached = _laidSurfaces[surface];
+  if (cached != null) {
+    return cached;
+  }
+  return _keptLaid(
+    surface,
+    await celTilesWithPlatesLaidOnceTold(
+      surface,
+      _undersOfItsTexts(surface),
+      _platesOfItsTexts(surface),
+      unput: unput,
+    ),
+  );
+}
+
+/// The drawing's tile at each coordinate [surface]'s texts reach.
+Map<TileCoord, BitmapTile?> _undersOfItsTexts(BitmapSurface surface) => {
+  for (final coord in celTextPlatesOver(surface)!.keys)
+    coord: surface.tileAt(coord),
+};
+
+/// [surface]'s texts as plates, bottom to top, none moved.
+List<CelTextPixels> _platesOfItsTexts(BitmapSurface surface) => [
+  for (final text in surface.texts) (plate: text.plate, dx: 0, dy: 0),
+];
+
+/// [surface] carrying no texts, [shown]'s tiles in place of its own: what
+/// it shows, kept for it ([_laidSurfaces]).
+BitmapSurface _keptLaid(
+  BitmapSurface surface,
+  Map<TileCoord, BitmapTile?> shown,
+) {
   final result = surface.withTexts(const []).withRebuiltTiles({
     for (final MapEntry(:key, :value) in shown.entries)
       key: ?value,
@@ -170,28 +216,89 @@ Map<TileCoord, BitmapTile?> celTilesWithPlatesLaid(
 ) {
   final shown = {...unders};
   for (final plate in plates) {
-    final asked = plate.dx == 0 && plate.dy == 0
-        ? _unknownUnderItsTiles(shown, plate.plate)
-        : _underItsMove(shown, plate, grid.tileSize);
+    final asked = _askedOf(shown, plate, grid.tileSize);
     if (asked.isEmpty) {
       continue;
     }
     final (:stamp, :left, :top) = _stampOf(plate.plate, grid.tileSize);
-    final laid = stampLaidOver(
-      grid,
-      stamp,
-      left: left + plate.dx,
-      top: top + plate.dy,
-      unders: asked,
+    _takeLaid(
+      shown,
+      plate,
+      asked,
+      stampLaidOver(
+        grid,
+        stamp,
+        left: left + plate.dx,
+        top: top + plate.dy,
+        unders: asked,
+      ),
     );
-    for (final MapEntry(:key, :value) in laid.entries) {
-      shown[key] = value;
-      if (plate.dx == 0 && plate.dy == 0 && value != null) {
-        _remember(asked[key], plate.plate[key]!, value);
-      }
-    }
   }
   return shown;
+}
+
+/// [celTilesWithPlatesLaid] with no wait for the GPU
+/// ([stampLaidOverOnceTold]): what a hand's preview of a landing asks for
+/// at every place it is carried to (H108). [unput] is called where a
+/// plate's tiles were not put after all.
+///
+/// ⚠️THE ONE FOLD STILL: what each plate is asked ([_askedOf]) and what it
+/// leaves ([_takeLaid]) are the waited fold's own — its door to the engine
+/// alone is another.
+Future<Map<TileCoord, BitmapTile?>> celTilesWithPlatesLaidOnceTold(
+  BitmapSurface grid,
+  Map<TileCoord, BitmapTile?> unders,
+  List<CelTextPixels> plates, {
+  required void Function() unput,
+}) async {
+  final shown = {...unders};
+  for (final plate in plates) {
+    final asked = _askedOf(shown, plate, grid.tileSize);
+    if (asked.isEmpty) {
+      continue;
+    }
+    final (:stamp, :left, :top) = _stampOf(plate.plate, grid.tileSize);
+    _takeLaid(
+      shown,
+      plate,
+      asked,
+      await stampLaidOverOnceTold(
+        grid,
+        stamp,
+        left: left + plate.dx,
+        top: top + plate.dy,
+        unders: asked,
+        unput: unput,
+      ),
+    );
+  }
+  return shown;
+}
+
+/// What [plate] still has to land on of [shown]: each coordinate it lays
+/// on whose answer is not known, with what is under it.
+Map<TileCoord, BitmapTile?> _askedOf(
+  Map<TileCoord, BitmapTile?> shown,
+  CelTextPixels plate,
+  int tileSize,
+) => plate.dx == 0 && plate.dy == 0
+    ? _unknownUnderItsTiles(shown, plate.plate)
+    : _underItsMove(shown, plate, tileSize);
+
+/// [shown] with what [plate] made of [asked] ([laid]), each pair kept
+/// where the plate was not moved ([_remember]).
+void _takeLaid(
+  Map<TileCoord, BitmapTile?> shown,
+  CelTextPixels plate,
+  Map<TileCoord, BitmapTile?> asked,
+  Map<TileCoord, BitmapTile?> laid,
+) {
+  for (final MapEntry(:key, :value) in laid.entries) {
+    shown[key] = value;
+    if (plate.dx == 0 && plate.dy == 0 && value != null) {
+      _remember(asked[key], plate.plate[key]!, value);
+    }
+  }
 }
 
 /// What [plate], not moved, still has to land on of [shown]: each

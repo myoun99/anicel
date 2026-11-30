@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show ChangeNotifier, Listenable;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/bitmap_surface.dart';
@@ -595,4 +596,13 @@ class _Cel implements FloatLandsOn {
 
   @override
   LandingPreview? landingShown(BrushDab stamp) => landing;
+
+  @override
+  LandingPreview? get landingUp => landing;
+
+  @override
+  final Listenable landingCameUp = ChangeNotifier();
+
+  @override
+  bool get landingCaughtUp => true;
 }

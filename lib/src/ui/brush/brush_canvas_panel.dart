@@ -22,11 +22,12 @@ import '../../services/input/pen_pose.dart';
 import '../../services/input/pen_sidecars.dart';
 import '../../services/cel_source_effect_pass.dart';
 import '../../services/cel_surface_as_shown.dart';
-import '../../services/cel_text_laying.dart' show celSurfaceWithTextsLaid;
+import '../../services/cel_text_laying.dart'
+    show celSurfaceWithTextsLaid, celSurfaceWithTextsLaidOnceTold;
 import '../../services/bitmap_surface_geometry.dart'
     show bitmapSurfaceContentBounds, celTextPlateSurface, rememberInkOf;
 import '../../services/bitmap_surface_brush_commit.dart'
-    show materializeBrushDabSequenceOnBitmapSurface;
+    show materializeBrushDabSequenceOnBitmapSurface, materializeStampOnceTold;
 import '../../services/brush_stroke_blend.dart'
     show bitmapSurfaceRegionPixels;
 import '../../services/brush_stroke_commit_data.dart';
@@ -125,8 +126,10 @@ import '../../services/layer_pose_matrix.dart' show placedRectBounds;
 import 'brush_canvas_defaults.dart';
 import 'brush_tool_state.dart';
 import '../../core/dev_profile.dart';
+import '../../core/laid_whole.dart';
 import '../../core/progress_share.dart';
 import '../../core/screens_turn.dart';
+import '../../core/telling.dart';
 import 'canvas_selection_commands.dart';
 import 'cel_text_commands.dart';
 import 'text_tool_options.dart';

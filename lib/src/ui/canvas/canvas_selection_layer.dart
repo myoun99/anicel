@@ -1379,6 +1379,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   void dispose() {
     widget.selectionCommands?.removeListener(_adoptChannelRegion);
     widget.selectionCommands?.unbind(this);
+    _hearLandings(const {});
     if (_drag != null) {
       _notifyDragActive(false);
     }
@@ -1422,7 +1423,10 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       cancelTransform: _cancelTransform,
       applyRegion: applyCommittedRegion,
       movePending: () => _movePending,
-      floatsCaughtUp: () => _floats.every((float) => float.preview.caughtUp),
+      floatsCaughtUp: () => _floats.every(
+        (float) =>
+            float.preview.caughtUp && (float.landsOn?.landingCaughtUp ?? true),
+      ),
       // The THIRD caller with the button's old wiring, and the worst of
       // them: `home_page.dart` binds this to `HistoryManager
       // .onBeforeUndoRedo`, which every undo and redo runs
@@ -2738,6 +2742,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
         // them would be promising something the commit will not deliver.
         clip: pasteboard,
         lands: _landsAs(float, shown.dab),
+        landingUp: float.landsOn?.landingUp,
       );
     }
     // ↩️`_drag is MoveDrag` stood here too, from when a move was its own
@@ -2762,6 +2767,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
             center: CanvasPoint(x: centre.x + offset.x, y: centre.y + offset.y),
           ),
         ),
+        landingUp: float.landsOn?.landingUp,
       );
     }
     return SelectionFloatPaint();
@@ -2798,6 +2804,10 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       overlay.value = null;
     }
     _shownOn = shownOn;
+    _hearLandings({
+      for (final (_, paint) in paints)
+        if (paint.lands?.on case final on?) on.landingCameUp,
+    });
   }
 
   /// Takes back every float this layer handed out ([_landOpenSession]).
@@ -2806,6 +2816,31 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       overlay.value = null;
     }
     _shownOn = {};
+    _hearLandings(const {});
+  }
+
+  /// What tells of a landing coming up on the cels the floats shown land
+  /// on ([FloatLandsOn.landingCameUp]), each heard.
+  Set<Listenable> _heard = {};
+
+  /// Hears [tellings] and no other: a landing laid with no wait for the GPU
+  /// (H108) comes up after the paint that asked for it was handed out, and
+  /// its row shows it once a paint carrying it is ([SelectionFloatPaint.
+  /// landingUp]). Told after a laying is whole — never inside a build.
+  void _hearLandings(Set<Listenable> tellings) {
+    for (final telling in _heard.difference(tellings)) {
+      telling.removeListener(_aLandingCameUp);
+    }
+    for (final telling in tellings.difference(_heard)) {
+      telling.addListener(_aLandingCameUp);
+    }
+    _heard = tellings;
+  }
+
+  void _aLandingCameUp() {
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   CanvasPoint _toCanvas(Offset local) =>

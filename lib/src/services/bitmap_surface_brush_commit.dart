@@ -488,6 +488,51 @@ Map<TileCoord, BitmapTile?> stampLaidOver(
   required int top,
   required Map<TileCoord, BitmapTile?> unders,
 }) {
+  final over = _stampOver(grid, stamp, left: left, top: top, unders: unders);
+  if (over == null) {
+    return {...unders};
+  }
+  return _placedOver(unders, over.lands._land(over.asks, kept: true));
+}
+
+/// [stampLaidOver] with no wait for the GPU ([StampLandsAgain.
+/// _landOnceTold]): a landing a hand's preview asks for at every place it
+/// is carried to, which waiting would stand behind all the GPU was handed
+/// before it (H108). [unput] is called where its tiles were not put after
+/// all.
+///
+/// ⚠️NOT A SECOND WAY TO THE PIXELS: asked ([_stampOver]) and placed
+/// ([_placedOver]) as the waited road asks and places them — the engine's
+/// door alone differs, as [materializeStampOnceTold]'s does.
+Future<Map<TileCoord, BitmapTile?>> stampLaidOverOnceTold(
+  BitmapSurface grid,
+  BrushStampImage stamp, {
+  required int left,
+  required int top,
+  required Map<TileCoord, BitmapTile?> unders,
+  required void Function() unput,
+}) async {
+  final over = _stampOver(grid, stamp, left: left, top: top, unders: unders);
+  if (over == null) {
+    return {...unders};
+  }
+  return _placedOver(
+    unders,
+    await over.lands._landOnceTold(over.asks, unput: unput),
+  );
+}
+
+/// What [stampLaidOver] asks of the engine: [stamp] at ([left], [top]) as
+/// a picture stamped there lands, over the part of it the pasteboard's
+/// wall leaves, on each of [unders]' coordinates — null where none of it
+/// is left.
+({StampLandsAgain lands, List<TileAsk> asks})? _stampOver(
+  BitmapSurface grid,
+  BrushStampImage stamp, {
+  required int left,
+  required int top,
+  required Map<TileCoord, BitmapTile?> unders,
+}) {
   final landing = DirtyRegion(
     left: left,
     top: top,
@@ -497,33 +542,41 @@ Map<TileCoord, BitmapTile?> stampLaidOver(
   drawnByTheEngineAlone(grid.tileSize);
   final clip = landing.intersection(grid.pasteboard.region);
   if (clip == null) {
-    return {...unders};
+    return null;
   }
-  final coords = unders.keys.toList();
-  final landed = StampLandsAgain._(
-    (clip, mask) => _picture(
-      EngineStampPictures.of(stamp),
-      landing,
+  return (
+    lands: StampLandsAgain._(
+      (clip, mask) => _picture(
+        EngineStampPictures.of(stamp),
+        landing,
+        clip,
+        opacity: 65535,
+        mode: engineBlendModeOf(BrushBlendMode.color, erase: false),
+        mask: mask,
+      ),
       clip,
-      opacity: 65535,
-      mode: engineBlendModeOf(BrushBlendMode.color, erase: false),
-      mask: mask,
+      null,
+      // A cel's texts laid: a picture made as its frame is, no hand's.
+      ofTheHand: false,
     ),
-    clip,
-    null,
-    // A cel's texts laid: a picture made as its frame is, no hand's.
-    ofTheHand: false,
-  )._land([
-    for (final coord in coords)
-      (column: coord.x, row: coord.y, under: unders[coord]),
-  ], kept: true);
-  return {
-    for (final (at, coord) in coords.indexed)
-      coord: landed[at].change == GpuChange.same
-          ? unders[coord]
-          : landed[at].tile,
-  };
+    asks: [
+      for (final MapEntry(key: coord, value: under) in unders.entries)
+        (column: coord.x, row: coord.y, under: under),
+    ],
+  );
 }
+
+/// What each of [unders] became under a landing that [landed] answers, in
+/// their order: the very tile where no byte of it changed, null where
+/// nothing is left.
+Map<TileCoord, BitmapTile?> _placedOver(
+  Map<TileCoord, BitmapTile?> unders,
+  List<LandedTile> landed,
+) => {
+  for (final (at, MapEntry(key: coord, value: under))
+      in unders.entries.indexed)
+    coord: landed[at].change == GpuChange.same ? under : landed[at].tile,
+};
 
 /// Composites a pre-rasterized straight-alpha stroke buffer onto [surface]
 /// within [bounds].

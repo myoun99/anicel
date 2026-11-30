@@ -1313,6 +1313,78 @@ void main() {
       reason: 'the last landing is let go once the box lands',
     );
   });
+
+  // ── A landing waits for no turn of the engine's thread. ──
+
+  // H108 (a-big-transform-freezes-and-the-canvas-stops-following,
+  // 2026-11-30): each landing was made waited at every place the box was
+  // shown at, and stood in the line of all the GPU was handed — 1.2 to 3 s
+  // at a time over S5_BA cut 352 with every eye on.
+  //
+  // ⚠️Counted, not timed: a test's screen is read back as each frame of it
+  // is laid (`GpuSurface.read`), which waits for the engine's thread as no
+  // screen of the app does — a frame pumped here waits however the landing
+  // was laid.
+
+  // A text over the float: its plates are laid over the landing
+  // (celSurfaceWithTextsLaid) — by the same door.
+  Future<Rect> sheetUnderAText(WidgetTester tester, Offset c) async {
+    await clickAt(tester, c.dx, c.dy);
+    await typeText(tester, 'hi');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await pumpFrames(tester);
+    expect(celOf(tester).texts, hasLength(1), reason: '⛔fixture: a text');
+    final under = Rect.fromLTWH(c.dx - 96, c.dy - 96, 192, 192);
+    await lay(tester, textToolKey, under, (x, y) => sheet(under, x, y));
+    await settle(tester);
+    return under.inflate(60);
+  }
+
+  for (final (scene, keyed, laid) in [
+    ('on a keyed row', true, artOverSheet),
+    ('under a text', false, sheetUnderAText),
+  ]) {
+    testWidgets('🚨a float carried $scene lands where it is carried with no '
+        'wait for the GPU, and the landing of where it stopped comes up by '
+        'itself', (tester) async {
+      final c = await open(tester, projectOf(_Rows.live, keyed: keyed));
+      final region = await laid(tester, c);
+      final step = holdIn(tester, region);
+      final first = step + handFor(tester, 40, 30);
+      final second = step + handFor(tester, 46, 34);
+      final commands = await select(tester, _Rows.live, region);
+
+      final hand = await tester.startGesture(
+        step,
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+      await hand.moveTo(first);
+      await settle(tester);
+      final there = shownLanding(tester);
+
+      final ledger = EngineTileLedger.instance;
+      final waited = ledger.debugLandingsWaited;
+      await hand.moveTo(second);
+      await pumpFrames(tester, 2);
+
+      expect(
+        ledger.debugLandingsWaited - waited,
+        0,
+        reason: 'no landing of where the hand carried it was waited for',
+      );
+      await settle(tester);
+      expect(
+        identical(shownLanding(tester), there),
+        isFalse,
+        reason: 'the landing of where the hand stopped came up by itself',
+      );
+      await hand.up();
+      await settle(tester);
+      await windowBehind(tester, () async => commands.applyTransform());
+      await settle(tester);
+    });
+  }
 }
 
 /// How many pixels of [a] and [b] are apart at all.
