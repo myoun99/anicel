@@ -22,7 +22,7 @@ void main() {
   group('BrushStampImage.landingRect', () {
     test('is the integer top-left ROUNDED from the centre, one stamp size '
         'wide and tall', () {
-      // width 3: 5 - 1.5 = 3.5 rounds AWAY from zero to 4; height 4: 5 - 2
+      // width 3: 5 - 1.5 = 3.5, a half, lands right at 4; height 4: 5 - 2
       // = 3 exactly.
       expect(
         stamp(width: 3, height: 4).landingRect(CanvasPoint(x: 5, y: 5)),
@@ -47,13 +47,40 @@ void main() {
       }
     });
 
-    test('lands in the PASTEBOARD too: negative coordinates round the same '
-        'way', () {
-      // -1.5 - 1 = -2.5 rounds away from zero to -3.
+    test('lands in the PASTEBOARD too: a negative half lands right, as a '
+        'positive one does', () {
+      // -1.5 - 1 = -2.5 lands at -2, not away from zero at -3; -2 - 1 = -3
+      // exactly.
       expect(
         stamp(width: 2, height: 2).landingRect(CanvasPoint(x: -1.5, y: -2)),
-        DirtyRegion(left: -3, top: -3, rightExclusive: -1, bottomExclusive: -1),
+        DirtyRegion(left: -2, top: -3, rightExclusive: 0, bottomExclusive: -1),
       );
+    });
+
+    test('🚨a move lands every stamp the same whole pixels on, either side '
+        'of zero', () {
+      // Corners a whole pixel apart, across zero: by `round()` -0.5 landed
+      // at -1 and 0.5 at 1, so a typed half moved two stamps of one
+      // picture by different pixels.
+      final image = stamp(width: 1, height: 1);
+      DirtyRegion at(double corner) =>
+          image.landingRect(CanvasPoint(x: corner + 0.5, y: corner + 0.5));
+      const apart = [
+        [-3.5, -1.5, -0.5, 0.5, 2.5],
+        [-2.0, -1.0, 0.0, 1.0, 3.0],
+      ];
+      for (final corners in apart) {
+        for (final move in const [-2.5, -1.5, -0.5, 0.5, 1.0, 2.5]) {
+          final moved = {
+            for (final corner in corners)
+              (
+                at(corner + move).left - at(corner).left,
+                at(corner + move).top - at(corner).top,
+              ),
+          };
+          expect(moved, hasLength(1), reason: '$corners by $move: $moved');
+        }
+      }
     });
   });
 

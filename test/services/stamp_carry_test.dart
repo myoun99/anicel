@@ -329,8 +329,9 @@ void main() {
       /// [dab]'s pixel at canvas ([x], [y]) — clear off its stamp.
       List<int> pixelAt(BrushDab dab, int x, int y) {
         final made = dab.stamp!;
-        final col = x - (dab.center.x - made.width / 2).round();
-        final row = y - (dab.center.y - made.height / 2).round();
+        final landing = made.landingRect(dab.center);
+        final col = x - landing.left;
+        final row = y - landing.top;
         if (col < 0 || row < 0 || col >= made.width || row >= made.height) {
           return const [0, 0, 0, 0];
         }
@@ -391,8 +392,9 @@ void main() {
               );
             }
             final made = carried.stamp!;
-            final left = (carried.center.x - made.width / 2).round();
-            final top = (carried.center.y - made.height / 2).round();
+            final landing = made.landingRect(carried.center);
+            final left = landing.left;
+            final top = landing.top;
             expect(left, greaterThanOrEqualTo(wall.left), reason: why);
             expect(
               top + made.height,
@@ -464,7 +466,7 @@ void main() {
           ).through(picture);
 
           final made = carried.stamp!;
-          final top = (carried.center.y - made.height / 2).round();
+          final top = made.landingRect(carried.center).top;
           final (near, far) = under
               ? (top + made.height, top)
               : (top, top + made.height);
@@ -501,7 +503,7 @@ void main() {
         ).through(float);
 
         final made = carried.stamp!;
-        final top = (carried.center.y - made.height / 2).round();
+        final top = made.landingRect(carried.center).top;
         expect(top + made.height, wall.bottom);
         var lowest = 0;
         for (var y = 0; y < made.height; y += 1) {

@@ -681,8 +681,8 @@ void main() {
     );
     final stamp = previewed!.stamp!;
     final previewBytes = Uint8List.fromList(stamp.rgba);
-    final left = (previewed.center.x - stamp.width / 2).round();
-    final top = (previewed.center.y - stamp.height / 2).round();
+    final landing = stamp.landingRect(previewed.center);
+    final (left, top) = (landing.left, landing.top);
 
     await windowBehind(tester, () async => env.commands.applyTransform());
     await tester.pump();
@@ -9515,8 +9515,8 @@ void main() {
     final stamp = previewed!.stamp!;
     expect(
       (
-        left: (previewed.center.x - stamp.width / 2).round(),
-        top: (previewed.center.y - stamp.height / 2).round(),
+        left: stamp.landingRect(previewed.center).left,
+        top: stamp.landingRect(previewed.center).top,
         width: stamp.width,
         height: stamp.height,
       ),

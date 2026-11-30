@@ -92,9 +92,18 @@ class BrushStampImage {
   /// Pasteboard coordinates are negative and land the same way; the clip
   /// against a wall is the CALLER's decision (pasteboard for the commit,
   /// canvas for the fill's settling bounds), not this rect's.
+  ///
+  /// 🚨A half lands right and down, wherever it is (브러시/렌더링
+  /// 2026-12-01 03:16, H108): `round()` sent a half AWAY from zero, so a
+  /// corner at -0.5 landed at -1 and one at 0.5 at 1 — two stamps a pixel
+  /// apart moved by a typed half landed two apart across zero, which
+  /// splits a picture once each of its floats keeps only its own ink. A
+  /// move now lands every stamp the same whole pixels on. ⛔Not
+  /// `(x + 0.5).floor()`: the sum rounds before the floor, and
+  /// 0.49999999999999994 + 0.5 is 1.
   DirtyRegion landingRect(CanvasPoint center) {
-    final left = (center.x - width / 2).round();
-    final top = (center.y - height / 2).round();
+    final left = _halfUp(center.x - width / 2);
+    final top = _halfUp(center.y - height / 2);
     return DirtyRegion(
       left: left,
       top: top,
@@ -144,4 +153,10 @@ class BrushStampImage {
   @override
   String toString() =>
       'BrushStampImage(id: $id, width: $width, height: $height)';
+}
+
+/// [x] to the nearest whole, a half up ([BrushStampImage.landingRect]).
+int _halfUp(double x) {
+  final whole = x.floor();
+  return x - whole >= 0.5 ? whole + 1 : whole;
 }
