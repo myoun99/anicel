@@ -1295,53 +1295,48 @@ class _LaneGraphPicks {
     );
   }
 
-  /// [line]'s key on [frame] picked with Shift held: the lanes' own sweep
-  /// from where the panel stands — its row, at the playhead — to the key's
-  /// cell ([TimelineLaneRangeCallbacks.shiftFrom]), as a Shift press on
-  /// every range selects. Nowhere stood, the key's cell alone.
+  /// [line]'s key on [frame] picked ON TO what is picked, with Shift held:
+  /// the lane selection widened to the key's cell — its frames to the
+  /// key's, its lanes to the key's, as the box picks rows ([heldBy]) — a
+  /// key picked already staying picked. With nothing picked, the key's cell
+  /// alone. Held into a drag, what is picked is carried one way alone
+  /// (`_carryTo`) — no range taken first.
   ///
-  /// 🗣️I-182-Q1 (유저 2026-11-30): 「쉬프트선택은 일반툴처럼 a」 — one Shift
-  /// law for every range, a press inside what is picked picking anew.
-  /// ↩️graph-key-pick-rest-Q1 (10-22) widened what was picked to the key:
-  /// 「사각형을 그 키까지 넓힌다」.
+  /// 🗣️I-182-Q3 (유저 2026-11-30): 「그래프는 AE 와 같게」 — AE's Shift-click
+  /// adds the key to what is picked (Adobe's help, read 11-30), here the
+  /// rectangle the lanes pick widened to it (🗣️graph-key-pick-rest-Q1,
+  /// 유저 2026-10-22: 「사각형을 그 키까지 넓힌다」). ↩️I-182 (64f1f7637)
+  /// picked from where the panel stands to the key, as every other range's
+  /// Shift press does (-Q1): the graph alone keeps AE's.
   ///
-  /// Of the lines a cut, it is counted in the frames of the cut the panel
-  /// stands in — the key's lane there — held to them, as a sweep on a cut's
-  /// lane is held to the cut it began in (`CameraRowReach.ownFrameAt`).
+  /// Of the lines a cut, the key's frame is counted in the frames of the
+  /// cut the pick began in, as a box is ([_ownFrameOf]).
   void onTo(LaneGraphLine line, int frame) {
     final lanes = picture.lanes!;
-    final from = lanes.shiftFrom?.call();
-    if (from == null) {
+    final picked = lanes.selection.value;
+    if (picked == null || lanes.onSelectRows == null) {
       cellOf(line, frame);
       return;
     }
-    final anchor = _laneInTheCutAt(line, from.frame) ?? line;
-    lanes.onSelectUpdate(
-      anchor.layer.id,
-      anchor.lane.laneId,
-      _ownFrameOf(anchor, from.frame),
-      _ownFrameOf(anchor, TimelineLaneGraphPainter._timeOf(line, frame)),
-      0,
-      from: from.row,
+    final anchor = [...picture.own, ...picture.guests]
+        .where(
+          (each) =>
+              each.layer.id == picked.layerId &&
+              each.lane.laneId == picked.laneId,
+        )
+        .firstOrNull;
+    final drawn = TimelineLaneGraphPainter._timeOf(line, frame);
+    final at = anchor == null ? drawn : _ownFrameOf(anchor, drawn);
+    lanes.onSelectRows!(
+      {
+        for (final lane in picked.spanLaneIds)
+          LaneRowAddress(picked.layerId, lane),
+        LaneRowAddress(line.layer.id, line.lane.laneId),
+      }.toList(),
+      math.min(picked.startIndex, at),
+      math.max(picked.endIndexExclusive - 1, at),
     );
   }
-
-  /// [line]'s lane as the cut whose frames reach the graph's [frame] draws
-  /// it — [line] itself where the lines are no cut's; null where no cut's
-  /// line of the lane reaches there.
-  LaneGraphLine? _laneInTheCutAt(LaneGraphLine line, int frame) =>
-      line.reach == null
-      ? line
-      : [...picture.own, ...picture.guests]
-            .where(
-              (each) =>
-                  each.lane.laneId == line.lane.laneId &&
-                  TimelineLaneGraphPainter._reaches(
-                    each,
-                    frame - TimelineLaneGraphPainter._shiftOf(each),
-                  ),
-            )
-            .firstOrNull;
 
   /// Every key of [line] picked: its lane's cells from its first key to its
   /// last, the way the box picks the keys it holds ([heldBy]).
