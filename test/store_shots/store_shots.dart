@@ -76,13 +76,11 @@ Future<void> dropInATab(
     [copy],
     at: tester.getCenter(find.byType(EditorWorkspace)),
   );
-  // A whole storyboard is hundreds of megabytes: a minute is not enough.
   expect(
     await settleAsync(
       tester,
       () => projects.sessions.length == tabs &&
           find.byType(AppProgressDialog).evaluate().isEmpty,
-      patience: const Duration(minutes: 15),
       beat: const Duration(milliseconds: 1),
       step: const Duration(milliseconds: 50),
     ),
