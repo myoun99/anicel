@@ -940,6 +940,7 @@ void main() {
         Future<void> Function(CanvasViewport viewport) setViewport,
         ValueNotifier<TransformToolOptions> transformOptions,
         BrushEditCacheInvalidationSink cacheSink,
+        ValueNotifier<BrushToolState> brush,
       })
       env,
     ) async {
