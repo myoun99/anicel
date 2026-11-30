@@ -24,14 +24,11 @@ import 'package:anicel/src/models/track_conte_row.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart';
-import 'package:anicel/src/ui/timeline/lane_graph.dart'
-    show LaneGraph, LaneGraphsView;
-import 'package:anicel/src/ui/timeline/property_lane_model.dart'
-    show laneGroupKey;
 import 'package:anicel/src/ui/timeline/transform_lane_policy.dart'
     show transformGroupHeaderLane;
 
 import '../storyboard_conte_row_probe.dart';
+import '../../helpers/named_finders.dart';
 import '../../helpers/storyboard_host.dart';
 import '../timeline/timeline_row_chrome_probe.dart';
 
@@ -300,18 +297,22 @@ void main() {
 
     testWidgets('a sweep down into the room of the riding row\'s open '
         'graph, past its lanes, still selects that row alone', (tester) async {
-      final (:s, rider: _, conte: _) = await open(tester);
-      s.railView.laneGraphs.value = LaneGraphsView(
-        open: {
-          laneGroupKey(
-            trackConteRowId(_trackId, seat: 1),
-            transformGroupHeaderLane.laneId,
-          ): const LaneGraph(),
-        },
+      final (:s, rider: _, conte: lanesOpen) = await open(tester);
+      await tester.tap(
+        find.named(
+          'storyboard-lane-group-graph-'
+          '${trackConteRowId(_trackId, seat: 1).value}-'
+          '${transformGroupHeaderLane.laneId}',
+        ),
       );
       await tester.pumpAndSettle();
       final rider = conteRowRect(tester, _riderRow);
       final conte = conteRowRect(tester, _trackId.value);
+      expect(
+        conte.top,
+        greaterThan(lanesOpen.top + 30),
+        reason: '⛔전제: the graph stands open under the lanes',
+      );
 
       await sweep(
         tester,
