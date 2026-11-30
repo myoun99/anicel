@@ -16,6 +16,14 @@
 // What asks identity holds an OBJECT (a class); what a value answers is
 // asked by its key — an id, a place.
 //
+// ⚖️NOT IN test/architecture (관제 2026-11-30: the main PC's landing gate
+// timed it out at 5 min — every landing runs that folder). It resolves the
+// types of every file under lib/ that calls `identical(` — 329 of them:
+// 🔬22 s under `dart` on the Surface, 2.3 of them the first file, ~60 ms
+// each after (11-30), 45 s in the tester. No ratchet there resolves types
+// to ride on: the others parse only. It reads `lib` by name, so a lane that
+// changes lib/ runs it in its affected run, and the wide run runs it.
+//
 // It is an instrument, so here is what it looks like when it lies:
 //   - it reads the analyzer's STATIC types: a record held as `Object`, a
 //     type parameter or `dynamic` and handed to `identical` is not seen
