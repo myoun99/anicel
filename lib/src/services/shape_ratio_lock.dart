@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../core/alike_maths.dart';
 import '../models/canvas_point.dart';
 import '../models/canvas_shape_kind.dart';
 import '../models/shape_tool_options.dart';
@@ -61,7 +62,7 @@ CanvasPoint ratioKeptEnd({
     return _eightWays[round ~/ 45];
   }
   final radians = round * math.pi / 180;
-  return (x: math.cos(radians), y: math.sin(radians));
+  return (x: alikeCos(radians), y: alikeSin(radians));
 }
 
 /// The eight ways 45° apart, from +x round through +y.
