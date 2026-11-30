@@ -84,17 +84,19 @@ class CanvasTouchContacts {
   static bool aFingerDownBesides(int? pointer) =>
       _appWide.any((finger) => finger != pointer);
 
-  /// Whether Shift is held at all, asked BETWEEN presses — by the key
-  /// ([ModifierKeys], which on Windows asks Windows) or by a finger resting
-  /// on the glass ([aFingerDownBesides]): what the line Shift holds past a
-  /// stroke asks for as long as it keeps one (`ShiftLine`, F-592).
+  /// Whether Shift is held at all — by the key ([ModifierKeys], which on
+  /// Windows asks Windows) or by a finger resting on the glass beside the
+  /// press [besides], if one is down ([aFingerDownBesides]). Asked BETWEEN
+  /// presses by what the line Shift holds past a stroke, for as long as it
+  /// keeps one (`ShiftLine`, F-592), and by the line run from the last
+  /// stroke while the hand aims and lands it (`_CanvasPanelLine`, H119).
   ///
   /// ⚠️Any finger, whatever a stroke's switch says of one
   /// ([aFingerHoldsAStrokesShift]): that is the next press's to say, of the
   /// stroke it starts. ↩️The canvas panel and the timesheet's layer each
   /// spelled this at a finger's lift, and each heard the keyboard beside it.
-  static bool shiftIsHeld() =>
-      ModifierKeys.isShiftPressed || aFingerDownBesides(null);
+  static bool shiftIsHeld({int? besides}) =>
+      ModifierKeys.isShiftPressed || aFingerDownBesides(besides);
 
   /// Whether a finger beside [pointer] holds a STROKE'S Shift: one resting
   /// on the glass ([aFingerDownBesides]), behind the switch that gives a

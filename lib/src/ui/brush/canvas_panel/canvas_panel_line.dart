@@ -123,7 +123,7 @@ class _CanvasPanelLine {
     _show(
       !inForce.value || hand == null || _state._strokeActive
           ? null
-          : _lineTo(hand),
+          : _lineTo(hand, besides: _press?.pointer),
     );
   }
 
@@ -156,7 +156,9 @@ class _CanvasPanelLine {
       return;
     }
     _press = null;
-    final line = event is PointerUpEvent ? _lineTo(event.localPosition) : null;
+    final line = event is PointerUpEvent
+        ? _lineTo(event.localPosition, besides: press.pointer)
+        : null;
     final copies = drawnCopiesOf(line, guideCarriesOf(_state.widget.guides));
     if (copies == null) {
       _show(null);
@@ -174,8 +176,10 @@ class _CanvasPanelLine {
   ///
   /// The drag is the tool's own, begun where no press began it: it has no
   /// pointer (the hand only hovers) and no region to put back, and a line
-  /// has no lock for the guides and the zoom to make.
-  DrawnShapePath? _lineTo(Offset hand) {
+  /// has no lock for the guides and the zoom to make. [besides] is the
+  /// press that lands it, once there is one: no finger of its own is its
+  /// Shift.
+  DrawnShapePath? _lineTo(Offset hand, {int? besides}) {
     final viewport = _state._viewportState._viewport;
     final drag = MarqueeDrag(
       pointer: -1,
@@ -188,7 +192,10 @@ class _CanvasPanelLine {
       viewport.viewportOffsetToCanvas(hand),
       // 「물론 쉬프트누르면 스냅 작동」: the shape tool's Shift, its eight
       // ways. The brush keeps no 「비율 고정」 of its own to flip.
-      keepsRatio: ModifierKeys.isShiftPressed,
+      // ↩️The key alone till 2026-11-30: a finger on the glass is the
+      // shape tool line's Shift (I-69-Q5, 유저 10-08 「그냥 터치면
+      // 수정자」), and this is that line (H119).
+      keepsRatio: CanvasTouchContacts.shiftIsHeld(besides: besides),
     );
     return drag.path();
   }
