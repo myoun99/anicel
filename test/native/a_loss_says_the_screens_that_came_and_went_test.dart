@@ -73,9 +73,7 @@ void main() {
   });
 
   test("the app's engine says its screens after its submits", () async {
-    final engine = appGpuEngine;
-    addTearDown(() => engine.debugLose(forMemory: true));
-    addTearDown(letTheGoneAppGpuEngineGo);
+    expect(appGpuEngine.isGone, isFalse, reason: '⛔premise: it is open');
     final lines = appGpuEngineLossLines;
     expect(lines.first, startsWith('engine gone=false'));
     expect(line.hasMatch(lines.last), isTrue, reason: lines.last);
