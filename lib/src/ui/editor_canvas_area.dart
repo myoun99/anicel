@@ -22,7 +22,6 @@ import '../models/rows_as_printed.dart'
     show EyeOnThePage, trackAsPrinted;
 import '../models/pasteboard_bounds.dart';
 import '../models/canvas_viewport.dart';
-import '../models/cut.dart' show Cut;
 import '../models/layer_id.dart';
 import '../models/key_path_walk.dart' show KeyPathKnob, keyPathKnobs;
 import '../models/project_background.dart';
@@ -455,86 +454,6 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
   final ActiveStrokeOverlayModel _activeStrokeOverlay =
       ActiveStrokeOverlayModel();
 
-  /// D12: the cut playback currently stands IN — the fit token's
-  /// identity half, kept on the RUN's own clock. 🚨It was the boundary's
-  /// ONLY crossing signal while the session's follow was quiet (R12-B); the
-  /// follow lands the cut through the session's notify since I-57 ②, but
-  /// the fit still turns on the run's crossing itself, tick-exact: the
-  /// cursor/row channels suppress the equal values a crossing publishes
-  /// (local 0 on entry, the unchanged verb row), so a token read off them
-  /// would go stale and the next unrelated notify would land a fit mid-cut
-  /// (adversarial review). Kept by [_syncPlaybackFitCut]'s per-tick int
-  /// comparison against the cached entry interval: the position resolve
-  /// (which allocates) runs once per cut CROSSING, never per frame
-  /// (old-tablet law), and the notifier fires on the crossing only.
-  final ValueNotifier<Cut?> _playbackFitCut = ValueNotifier<Cut?>(null);
-  int _playbackFitStart = 0;
-  int _playbackFitEnd = -1;
-
-  /// R6q2 (유저 확정 08-18): playback's OWN framing — a second view object
-  /// that stands in front of [_canvasViewport] for as long as it plays, so
-  /// the fit never costs the user their framing.
-  ///
-  /// 🎯**Two framings are two OBJECTS, not one field taking turns.** This
-  /// used to be a save-mutate-restore: playback wrote the fit into the
-  /// document's own viewport, having copied the old value aside to write
-  /// back on stop. Three things came free from making it a separate object
-  /// the panel is handed instead (유저 08-22, 「좀 더 근본적인 해결법은 혹시
-  /// 있나? 한프레임 늦추면 뭔가 시간적인 느낌이 이상해지지않을까」):
-  ///
-  ///  * **No frame of lag.** The fit was a WRITE, writes are illegal during
-  ///    build, so it went out on a post-frame callback whose `setState`
-  ///    cost a second frame. Handing over an EMPTY view plus the rect to
-  ///    fit (`BrushCanvasPanel.unframedFit`) makes the fit a read, and the
-  ///    first frame of playback is already fitted.
-  ///  * **Nothing to put back.** Stopping is swapping this object out.
-  ///    The old restore ran only if `mounted` and the camera toggle still
-  ///    agreed — conditions under which a user's framing could quietly not
-  ///    come back.
-  ///  * **A save taken mid-playback keeps the user's framing**, because the
-  ///    fit was never in the object that gets saved.
-  ///
-  /// ⚠️`null` in here is "playback has not framed yet", which is what makes
-  /// D13 work: a pan during playback writes THIS object, taking over from
-  /// the fit exactly as it takes over from the identity on a fresh canvas.
-  /// [_syncPlaybackFitCut] re-arms it (back to null) on each cut entry, so
-  /// every cut still gets the fit the way the token used to give it.
-  final ValueNotifier<CanvasViewport?> _playbackViewport = ValueNotifier(null);
-
-  void _syncPlaybackFitCut() {
-    final playback = widget.session.playbackRig.playback;
-    final global = playback.isActive
-        ? playback.globalFrameIndexListenable.value
-        : null;
-    if (global != null &&
-        global >= _playbackFitStart &&
-        global < _playbackFitEnd) {
-      return;
-    }
-    final position = global == null ? null : playback.position;
-    if (position == null) {
-      // A playlist GAP or no playback: no cut to fit — the request goes
-      // null (never reframes), and the NEXT cut entry is a token change
-      // even when the run loops back into the same cut.
-      _playbackFitStart = 0;
-      _playbackFitEnd = -1;
-      if (_playbackFitCut.value != null) {
-        _playbackFitCut.value = null;
-      }
-      return;
-    }
-    _playbackFitStart = position.globalFrameIndex - position.localFrameIndex;
-    _playbackFitEnd = _playbackFitStart + position.cut.duration;
-    if (!identical(_playbackFitCut.value, position.cut)) {
-      _playbackFitCut.value = position.cut;
-      // ★Entering a cut re-arms the fit, which is what the old per-cut
-      // token bought: a pan taken during the previous cut does not follow
-      // the playhead into this one. Emptying the view IS the re-arm — the
-      // panel resolves an unframed view to `unframedFit`.
-      _playbackViewport.value = null;
-    }
-  }
-
   /// The framing playback stands in front of the user's with, or null when
   /// it is not standing there at all.
   ///
@@ -543,7 +462,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
   /// of a hole and then away again is the flicker the fit exists to avoid —
   /// so this asks whether playback is RUNNING, not whether it is inside a
   /// cut. The camera frame is the project's, so every cut fits the same
-  /// rect anyway; what changes per cut is only the re-arm above.
+  /// rect anyway.
   ///
   /// 유저 확정 08-18 (R6q2): camera view OFF never fits — the user's framing
   /// is the framing.
@@ -588,19 +507,13 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
   void initState() {
     super.initState();
     final playback = widget.session.playbackRig.playback;
-    playback.globalFrameIndexListenable.addListener(_syncPlaybackFitCut);
-    playback.isActiveListenable.addListener(_syncPlaybackFitCut);
     playback.globalFrameIndexListenable.addListener(_followTheRun);
   }
 
   @override
   void dispose() {
     final playback = widget.session.playbackRig.playback;
-    playback.globalFrameIndexListenable.removeListener(_syncPlaybackFitCut);
-    playback.isActiveListenable.removeListener(_syncPlaybackFitCut);
     playback.globalFrameIndexListenable.removeListener(_followTheRun);
-    _playbackFitCut.dispose();
-    _playbackViewport.dispose();
     _activeStrokeOverlay.dispose();
     super.dispose();
   }
