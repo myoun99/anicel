@@ -495,11 +495,18 @@ fn composite(
   // asked each row's bit there: 🔬the fullest cels of S5_BA cut 352's 68
   // rows hold 2,651 tiles, of the 16,320 that 68 rows over the canvas's
   // 240 are (the main PC, 2026-11-30).
-  for (
-    var step = next_walked(entry, pass_.step_begin, step_end);
-    step < step_end;
-    step = next_walked(entry, step + 1u, step_end)
-  ) {
+  //
+  // A step's own bit is asked where the walk stands, and the steps after a
+  // dead one are passed over in one go (next_walked). ↩️Each step was found
+  // through next_walked, a live one too: 🔬the screen's show — one row,
+  // live nearly everywhere — took 39–45 ms over a drag's 60 frames where
+  // it had taken 29–30 (the main PC, 2026-12-01, S5_BA cut 352).
+  for (var step = pass_.step_begin; step < step_end; step++) {
+    if (((plan[entry + 2u + step / 32u] >> (step % 32u)) & 1u) == 0u) {
+      // The next live one, less the one the loop steps by.
+      step = next_walked(entry, step + 1u, step_end) - 1u;
+      continue;
+    }
     let at = step * STEP_WORDS;
     let kind = plan[at];
     var rowed = kind == STEP_ROW;
