@@ -229,21 +229,24 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
               conteRowOwnFrameAt(strip.entry, frame),
             );
       },
-      onSelectUpdate: (_, anchorIndex, headIndex, headCrossOffset) {
-        final strip = _stripAt(anchorIndex);
-        if (strip == null) {
-          return;
-        }
-        stripSelect.onDrag(
-          layerId: strip.layer.id,
-          anchorIndex: conteRowOwnFrameAt(strip.entry, anchorIndex),
-          headIndex: conteRowOwnFrameAt(strip.entry, headIndex),
-          headLayerId: _rowAtSeatFrom(
-            strip.layer.id,
-            (headCrossOffset / height).floor(),
-          ),
-        );
-      },
+      // The span runs from this row whichever row [from] names: the
+      // panels' select is the anchor cut's own, over its seats.
+      onSelectUpdate:
+          (_, anchorIndex, headIndex, headCrossOffset, {required from}) {
+            final strip = _stripAt(anchorIndex);
+            if (strip == null) {
+              return;
+            }
+            stripSelect.onDrag(
+              layerId: strip.layer.id,
+              anchorIndex: conteRowOwnFrameAt(strip.entry, anchorIndex),
+              headIndex: conteRowOwnFrameAt(strip.entry, headIndex),
+              headLayerId: _rowAtSeatFrom(
+                strip.layer.id,
+                (headCrossOffset / height).floor(),
+              ),
+            );
+          },
       // The cells' press already seeks into the cut, so the tap only drops
       // the selection (R10: standing is handled by the press here).
       onTapClear: (_) => stripSelect.onClear(),
@@ -276,6 +279,7 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
       },
       onMoveEnd: stripSelect.move?.onEnd ?? _noMove,
       onMoveCancel: stripSelect.move?.onCancel ?? _noMove,
+      shiftFrom: stripSelect.shiftFrom,
     );
   }
 
@@ -415,6 +419,9 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
               frameAt: (local) => _frameAtX(local.dx),
               onRowFramePress: _pressed,
               onEdit: edit,
+              onShiftTap: stripSelect?.shiftFrom == null
+                  ? null
+                  : standDownForTheRange,
             ),
           // Mounted UNDER the grips so the edges keep priority.
           if (stripGesture != null) _gestureSlot(shown, stripGesture),

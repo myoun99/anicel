@@ -435,6 +435,7 @@ void main() {
                 required TrackId trackId,
                 required int anchorGlobalFrame,
                 required int headGlobalFrame,
+                TimelineRowAddress? anchorRow,
                 List<TimelineRowAddress> spanRows = const [],
               }) {
                 dragSteps.add((trackId, anchorGlobalFrame, headGlobalFrame));
@@ -509,6 +510,7 @@ void main() {
                 required TrackId trackId,
                 required int anchorGlobalFrame,
                 required int headGlobalFrame,
+                TimelineRowAddress? anchorRow,
                 List<TimelineRowAddress> spanRows = const [],
               }) {
                 spans.add(spanRows);
@@ -568,6 +570,7 @@ void main() {
                 required TrackId trackId,
                 required int anchorGlobalFrame,
                 required int headGlobalFrame,
+                TimelineRowAddress? anchorRow,
                 List<TimelineRowAddress> spanRows = const [],
               }) {
                 dragSteps.add((anchorGlobalFrame, headGlobalFrame));
@@ -635,6 +638,7 @@ void main() {
                 required TrackId trackId,
                 required int anchorGlobalFrame,
                 required int headGlobalFrame,
+                TimelineRowAddress? anchorRow,
                 List<TimelineRowAddress> spanRows = const [],
               }) => selectDrags += 1,
           onClear: () => selection.value = null,
@@ -709,6 +713,7 @@ void main() {
                 required TrackId trackId,
                 required int anchorGlobalFrame,
                 required int headGlobalFrame,
+                TimelineRowAddress? anchorRow,
                 List<TimelineRowAddress> spanRows = const [],
               }) {},
           onClear: () {
@@ -756,6 +761,7 @@ void main() {
                 required TrackId trackId,
                 required int anchorGlobalFrame,
                 required int headGlobalFrame,
+                TimelineRowAddress? anchorRow,
                 List<TimelineRowAddress> spanRows = const [],
               }) {},
           onClear: () => selection.value = null,
@@ -1793,6 +1799,7 @@ void main() {
                 required TrackId trackId,
                 required int anchorGlobalFrame,
                 required int headGlobalFrame,
+                TimelineRowAddress? anchorRow,
                 List<TimelineRowAddress> spanRows = const [],
               }) {
                 dragSteps.add((anchorGlobalFrame, headGlobalFrame));
@@ -1857,6 +1864,7 @@ void main() {
                 required TrackId trackId,
                 required int anchorGlobalFrame,
                 required int headGlobalFrame,
+                TimelineRowAddress? anchorRow,
                 List<TimelineRowAddress> spanRows = const [],
               }) {
                 cutDrags.add((anchorGlobalFrame, headGlobalFrame));
@@ -2112,6 +2120,7 @@ void main() {
                 required TrackId trackId,
                 required int anchorGlobalFrame,
                 required int headGlobalFrame,
+                TimelineRowAddress? anchorRow,
                 List<TimelineRowAddress> spanRows = const [],
               }) {},
           onClear: () => selection.value = null,

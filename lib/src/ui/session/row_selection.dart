@@ -112,6 +112,17 @@ class RowSelection {
     _sweep.begin(anchor);
   }
 
+  /// A SHIFT press on [pressed] begins the selection from [standing], the
+  /// row its rail stands on (🗣️I-182, [RowSpanSelection.beginFrom]) —
+  /// inside the selection or out of it: the press selects, it never moves.
+  void beginRowSelectionFrom(
+    TimelineRowAddress standing,
+    TimelineRowAddress pressed,
+  ) {
+    _rangeSelections.claimSelection(TimelineSelectionKind.rows);
+    _sweep.beginFrom(standing, pressed);
+  }
+
   /// Grows the live selection to [rowDelta] rows from its anchor, through
   /// the SAME law the cell span uses — the rail's own drawn row list, so a
   /// row that is visible is selectable and a new row kind needs no wiring.

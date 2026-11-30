@@ -1,4 +1,5 @@
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, PointerDownEvent, PointerUpEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
@@ -24,6 +25,7 @@ import 'package:anicel/src/ui/timeline/timeline_grid_metrics.dart'
     show timelineLayerRowHeight;
 import 'package:anicel/src/ui/timeline/timeline_grid_range_callbacks.dart'
     show timelineGridLaneRangeCallbacks;
+import 'package:anicel/src/ui/canvas/canvas_touch_contacts.dart';
 import 'package:anicel/src/ui/dashed_path.dart' show antsColour;
 import 'package:anicel/src/ui/timeline/timeline_lane_graph.dart';
 import 'package:anicel/src/ui/timeline/transform_lane_policy.dart'
@@ -117,6 +119,9 @@ void main() {
     final selection = ValueNotifier<TimelineLaneSelection?>(null);
     tearDownAll(selection.dispose);
 
+    /// Where the panel stands, for a Shift press (I-182).
+    RangeShiftFrom? standing;
+
     String rowsOf(List<LaneRowAddress> rows) => [
       for (final row in rows) '${row.layerId.value}:${row.laneId}',
     ].join(',');
@@ -153,8 +158,17 @@ void main() {
               mode: LaneGraphMode.value,
               lanes: TimelineLaneRangeCallbacks(
                 selection: selection,
-                onSelectUpdate: (layer, lane, anchor, head, across) =>
-                    heard.add('pick ${layer.value} $lane'),
+                // A pick of a cell of its own lane, or a Shift press's
+                // from where the panel stands.
+                onSelectUpdate:
+                    (layer, lane, anchor, head, across, {required from}) =>
+                        heard.add(
+                          from == LaneRowAddress(layer, lane) && anchor == head
+                              ? 'pick ${layer.value} $lane'
+                              : 'pick ${layer.value} $lane $anchor-$head '
+                                    'from ${rowsOf([from as LaneRowAddress])}',
+                        ),
+                shiftFrom: () => standing,
                 onSelectRows: (rows, anchor, head) =>
                     heard.add('rows ${rowsOf(rows)} $anchor-$head'),
                 onTapAt: (_, _, _) => heard.add('stand'),
@@ -259,7 +273,10 @@ void main() {
     });
 
     group('Shift and Alt (graph-key-pick-rest)', () {
-      tearDown(() => selection.value = null);
+      tearDown(() {
+        selection.value = null;
+        standing = null;
+      });
 
       /// Where [layer]'s [laneId] line is drawn on [frame].
       Offset onTheLine(
@@ -297,22 +314,23 @@ void main() {
         await tester.pump(const Duration(milliseconds: 500));
       }
 
-      // 🗣️graph-key-pick-rest-Q1 (유저 2026-10-22): 「사각형을 그 키까지
-      // 넓힌다」.
-      testWidgets('with Shift held, a press on a key widens what is picked '
-          'to it — its lanes and its frames, as a box picks them — and a '
-          'key picked already stays picked', (tester) async {
+      // 🗣️I-182-Q1 (유저 2026-11-30): 「쉬프트선택은 일반툴처럼 a」 —
+      // from where the panel stands to the key, as every range's Shift
+      // press. ↩️graph-key-pick-rest-Q1 (10-22) widened what was picked to
+      // it: 「사각형을 그 키까지 넓힌다」.
+      testWidgets('with Shift held, a press on a key selects from where the '
+          'panel stands to it — inside what is picked too, anew', (
+        tester,
+      ) async {
         final heard = <String>[];
         await pump(
           tester,
           heard,
           own: [lineOf(both, 'rotation'), lineOf(both, 'opacity')],
         );
-        selection.value = const TimelineLaneSelection(
-          layerId: LayerId('c'),
-          laneId: 'rotation',
-          startIndex: 0,
-          endIndexExclusive: 1,
+        standing = (
+          row: const LaneRowAddress(LayerId('c'), 'rotation'),
+          frame: 6,
         );
         await press(tester, keyOn(tester, 'opacity', 12));
         expect(heard, ['pick c opacity'], reason: '⛔전제: no Shift, its own');
@@ -320,17 +338,7 @@ void main() {
         heard.clear();
         await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
         await press(tester, keyOn(tester, 'opacity', 12));
-        expect(heard, ['rows c:rotation,c:opacity 0-12']);
-
-        heard.clear();
-        selection.value = const TimelineLaneSelection(
-          layerId: LayerId('c'),
-          laneId: 'opacity',
-          startIndex: 12,
-          endIndexExclusive: 13,
-        );
-        await press(tester, keyOn(tester, 'rotation', 0));
-        expect(heard, ['rows c:opacity,c:rotation 0-12'], reason: 'back');
+        expect(heard, ['pick c opacity 6-12 from c:rotation']);
 
         heard.clear();
         selection.value = const TimelineLaneSelection(
@@ -341,8 +349,45 @@ void main() {
           laneIds: ['rotation', 'opacity'],
         );
         await press(tester, keyOn(tester, 'rotation', 0));
-        expect(heard, ['rows c:rotation,c:opacity 0-12']);
+        expect(
+          heard,
+          ['pick c rotation 6-0 from c:rotation'],
+          reason: 'what is picked does not widen — the press selects anew',
+        );
+
+        heard.clear();
+        standing = null;
+        await press(tester, keyOn(tester, 'opacity', 4));
+        expect(heard, ['pick c opacity'], reason: 'nowhere stood: its own');
         await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      });
+
+      testWidgets("a pen's press on a key beside a resting finger is the "
+          'Shift press', (tester) async {
+        final heard = <String>[];
+        await pump(
+          tester,
+          heard,
+          own: [lineOf(both, 'rotation'), lineOf(both, 'opacity')],
+        );
+        standing = (
+          row: const LaneRowAddress(LayerId('c'), 'rotation'),
+          frame: 6,
+        );
+        CanvasTouchContacts.noteAppWide(
+          const PointerDownEvent(pointer: 77, kind: PointerDeviceKind.touch),
+        );
+        addTearDown(
+          () => CanvasTouchContacts.noteAppWide(
+            const PointerUpEvent(pointer: 77, kind: PointerDeviceKind.touch),
+          ),
+        );
+        await tester.tapAt(
+          keyOn(tester, 'opacity', 12),
+          kind: PointerDeviceKind.stylus,
+        );
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(heard, ['pick c opacity 6-12 from c:rotation']);
       });
 
       testWidgets('with Alt held, a press on a line picks every key of its '
@@ -373,8 +418,8 @@ void main() {
         expect(heard, ['rows c:rotation 0-16']);
       });
 
-      testWidgets('of the lines a cut, a key widened on to from another cut '
-          'is counted in the frames of the cut the pick began in — held to '
+      testWidgets('of the lines a cut, a key Shift-pressed in another cut is '
+          'counted in the frames of the cut the panel stands in — held to '
           'them, as a box is', (tester) async {
         final heard = <String>[];
         await pump(
@@ -385,11 +430,9 @@ void main() {
             lineOf(falling, 'rotation', reach: (start: 10, end: 20)),
           ],
         );
-        selection.value = const TimelineLaneSelection(
-          layerId: LayerId('b'),
-          laneId: 'rotation',
-          startIndex: 0,
-          endIndexExclusive: 1,
+        standing = (
+          row: const LaneRowAddress(LayerId('b'), 'rotation'),
+          frame: 4,
         );
         final dsOwnEight = painterOf(tester)
             .keysIn(size)
@@ -401,7 +444,7 @@ void main() {
         await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
         await press(tester, dsOwnEight);
         await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-        expect(heard, ['rows b:rotation,d:rotation 0-9']);
+        expect(heard, ['pick b rotation 4-9 from b:rotation']);
       });
     });
 

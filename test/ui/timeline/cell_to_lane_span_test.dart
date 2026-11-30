@@ -15,6 +15,17 @@ import 'package:anicel/src/ui/timeline/transform_lane_policy.dart';
 /// conte-sweep-leaves-the-lanes-out-Q1: 「띠 하나로 — 레인 선택을 따로
 /// 세우지 않는다(타임라인도)」).
 void main() {
+  /// The span over the rows a rail draws, named by their addresses — what
+  /// every sweep slices ([resolveSelectionSpanOverAddresses]).
+  List<TimelineRowAddress> sliced({
+    required List<TimelineDisplayRow> rows,
+    required TimelineRowAddress anchor,
+    required int rowDelta,
+  }) => resolveSelectionSpanOverAddresses(
+    rows: [for (final row in rows) row.address],
+    anchor: anchor,
+    rowDelta: rowDelta,
+  );
   const a = LayerId('layer-a');
 
   group('the span a cell drag sweeps into its own lanes', () {
@@ -49,7 +60,7 @@ void main() {
       final rows = rowsWithLanes();
       for (var step = 1; step <= transformLaneDisplayOrder.length; step += 1) {
         expect(
-          resolveSelectionSpanRows(
+          sliced(
             rows: rows,
             anchor: const LayerRowAddress(a),
             rowDelta: step,
@@ -65,7 +76,7 @@ void main() {
     });
 
     test('past the lane group the span reaches the next LAYER row', () {
-      final span = resolveSelectionSpanRows(
+      final span = sliced(
         rows: rowsWithLanes(),
         anchor: const LayerRowAddress(a),
         rowDelta: transformLaneDisplayOrder.length + 1,

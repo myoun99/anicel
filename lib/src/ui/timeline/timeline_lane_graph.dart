@@ -2,7 +2,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/gestures.dart'
-    show DragDownDetails, DragGestureRecognizer, DragStartBehavior;
+    show
+        DragDownDetails,
+        DragGestureRecognizer,
+        DragStartBehavior,
+        PointerDeviceKind;
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
@@ -29,6 +33,7 @@ import '../dashed_path.dart'
         dashesAlong,
         paintDashedOutline;
 import '../input/hit_gate.dart' show HitGate;
+import '../input/shift_press.dart' show aPressHoldsShift;
 import '../input/timeline_edit_pan.dart';
 import '../layout/device_grid_scroll_controller.dart' show ScrollStill;
 import '../text/app_strings.dart' show AppStrings, AppText;
@@ -768,10 +773,14 @@ class _LaneGraphPictureState extends State<LaneGraphPicture> {
       child: OwningAxisGrip(
         axis: null,
         configure: _configure,
-        child: CustomPaint(
-          painter: painter,
-          foregroundPainter: _keyInHand?.snapLine,
-          child: const SizedBox.expand(),
+        // The press's device, heard before the drag's own down ([_pick]).
+        child: Listener(
+          onPointerDown: (event) => _pressKind = event.kind,
+          child: CustomPaint(
+            painter: painter,
+            foregroundPainter: _keyInHand?.snapLine,
+            child: const SizedBox.expand(),
+          ),
         ),
       ),
     );
@@ -892,6 +901,10 @@ class _LaneGraphPictureState extends State<LaneGraphPicture> {
     return _painter.curveAt(position, context.size!);
   }
 
+  /// The device of the press under way: the drag's own down names none,
+  /// and a Shift press is told by it ([aPressHoldsShift], 🗣️I-182).
+  PointerDeviceKind _pressKind = PointerDeviceKind.mouse;
+
   // A drag the platform cancels once it has started ends as a release does
   // — the recogniser's own rule, and every drag's here (a lane's scrub, a
   // canvas box): what it showed is written.
@@ -952,7 +965,7 @@ class _LaneGraphPictureState extends State<LaneGraphPicture> {
       return;
     }
     final (:line, :frame, part: _, at: _, mark: _) = key;
-    if (ModifierKeys.isShiftPressed) {
+    if (aPressHoldsShift(_pressKind)) {
       _picks.onTo(line, frame);
     } else if (!laneSelectionPicksKey(
       lanes.selection.value,
@@ -1270,46 +1283,65 @@ class _LaneGraphPicks {
 
   /// [line]'s cell on [frame] picked — the lane selection its row's band
   /// makes there.
-  void cellOf(LaneGraphLine line, int frame) => picture.lanes!.onSelectUpdate(
-    line.layer.id,
-    line.lane.laneId,
-    frame,
-    frame,
-    0,
-  );
+  void cellOf(LaneGraphLine line, int frame) {
+    final lane = LaneRowAddress(line.layer.id, line.lane.laneId);
+    picture.lanes!.onSelectUpdate(
+      lane.layerId,
+      lane.laneId,
+      frame,
+      frame,
+      0,
+      from: lane,
+    );
+  }
 
-  /// [line]'s key on [frame] picked ON TO what is picked, with Shift held
-  /// (🗣️graph-key-pick-rest-Q1, 유저 2026-10-22: 「사각형을 그 키까지
-  /// 넓힌다」): the lane selection widened to the key's cell — its frames
-  /// to the key's, its lanes to the key's, as the box picks rows
-  /// ([heldBy]) — a key picked already staying picked. With nothing
-  /// picked, the key's cell alone.
+  /// [line]'s key on [frame] picked with Shift held: the lanes' own sweep
+  /// from where the panel stands — its row, at the playhead — to the key's
+  /// cell ([TimelineLaneRangeCallbacks.shiftFrom]), as a Shift press on
+  /// every range selects. Nowhere stood, the key's cell alone.
+  ///
+  /// 🗣️I-182-Q1 (유저 2026-11-30): 「쉬프트선택은 일반툴처럼 a」 — one Shift
+  /// law for every range, a press inside what is picked picking anew.
+  /// ↩️graph-key-pick-rest-Q1 (10-22) widened what was picked to the key:
+  /// 「사각형을 그 키까지 넓힌다」.
+  ///
+  /// Of the lines a cut, it is counted in the frames of the cut the panel
+  /// stands in — the key's lane there — held to them, as a sweep on a cut's
+  /// lane is held to the cut it began in (`CameraRowReach.ownFrameAt`).
   void onTo(LaneGraphLine line, int frame) {
     final lanes = picture.lanes!;
-    final picked = lanes.selection.value;
-    if (picked == null || lanes.onSelectRows == null) {
+    final from = lanes.shiftFrom?.call();
+    if (from == null) {
       cellOf(line, frame);
       return;
     }
-    final anchor = [...picture.own, ...picture.guests]
-        .where(
-          (each) =>
-              each.layer.id == picked.layerId &&
-              each.lane.laneId == picked.laneId,
-        )
-        .firstOrNull;
-    final drawn = TimelineLaneGraphPainter._timeOf(line, frame);
-    final at = anchor == null ? drawn : _ownFrameOf(anchor, drawn);
-    lanes.onSelectRows!(
-      {
-        for (final lane in picked.spanLaneIds)
-          LaneRowAddress(picked.layerId, lane),
-        LaneRowAddress(line.layer.id, line.lane.laneId),
-      }.toList(),
-      math.min(picked.startIndex, at),
-      math.max(picked.endIndexExclusive - 1, at),
+    final anchor = _laneInTheCutAt(line, from.frame) ?? line;
+    lanes.onSelectUpdate(
+      anchor.layer.id,
+      anchor.lane.laneId,
+      _ownFrameOf(anchor, from.frame),
+      _ownFrameOf(anchor, TimelineLaneGraphPainter._timeOf(line, frame)),
+      0,
+      from: from.row,
     );
   }
+
+  /// [line]'s lane as the cut whose frames reach the graph's [frame] draws
+  /// it — [line] itself where the lines are no cut's; null where no cut's
+  /// line of the lane reaches there.
+  LaneGraphLine? _laneInTheCutAt(LaneGraphLine line, int frame) =>
+      line.reach == null
+      ? line
+      : [...picture.own, ...picture.guests]
+            .where(
+              (each) =>
+                  each.lane.laneId == line.lane.laneId &&
+                  TimelineLaneGraphPainter._reaches(
+                    each,
+                    frame - TimelineLaneGraphPainter._shiftOf(each),
+                  ),
+            )
+            .firstOrNull;
 
   /// Every key of [line] picked: its lane's cells from its first key to its
   /// last, the way the box picks the keys it holds ([heldBy]).

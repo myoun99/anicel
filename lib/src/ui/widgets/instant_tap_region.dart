@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../input/control_press_claim.dart' show noteAnOwnedLift;
+import '../input/shift_press.dart';
 import '../input/value_control_pointers.dart';
 
 /// A primary tap that does NOT wait out the double-tap window.
@@ -34,6 +35,7 @@ class InstantTapRegion extends SingleChildRenderObjectWidget {
     required Widget super.child,
     this.onPressDown,
     this.onSettledTap,
+    this.onShiftTap,
     this.pressSeeksFor,
     this.behavior = HitTestBehavior.deferToChild,
   });
@@ -70,6 +72,24 @@ class InstantTapRegion extends SingleChildRenderObjectWidget {
   /// can use both: the down is the pick, the settled release is the tap.
   final void Function(Offset localPosition)? onSettledTap;
 
+  /// The primary action of a SHIFT press ([aPressHoldsShift], judged at the
+  /// down), in place of [onTap] and at its moment: the range from where you
+  /// stand to where it landed (🗣️I-182). It neither picks nor clears — so
+  /// its release is no [onSettledTap], which would empty the range it just
+  /// made. Null: the press's of the [ShiftPressScope] around the region, and
+  /// with none, Shift changes nothing here.
+  final void Function(Offset localPosition)? onShiftTap;
+
+  /// [onShiftTap], or the scope's around [context].
+  void Function(Offset localPosition)? _shiftTapIn(BuildContext context) {
+    final own = onShiftTap;
+    if (own != null) {
+      return own;
+    }
+    final scoped = ShiftPressScope.of(context);
+    return scoped == null ? null : (_) => scoped();
+  }
+
   /// Whether [kind] may act on the DOWN. Defaults to "everything but a
   /// finger"; the timeline passes its own gate, which follows the
   /// touch-scroll preference.
@@ -82,13 +102,13 @@ class InstantTapRegion extends SingleChildRenderObjectWidget {
 
   @override
   RenderInstantTapRegion createRenderObject(BuildContext context) =>
-      RenderInstantTapRegion(this);
+      RenderInstantTapRegion(this, shiftTap: _shiftTapIn(context));
 
   @override
   void updateRenderObject(
     BuildContext context,
     RenderInstantTapRegion renderObject,
-  ) => renderObject.wear(this);
+  ) => renderObject.wear(this, shiftTap: _shiftTapIn(context));
 }
 
 /// [InstantTapRegion]'s one box: the press it tracks and the callbacks it
@@ -96,12 +116,24 @@ class InstantTapRegion extends SingleChildRenderObjectWidget {
 /// tab reopens (card frame-panels-build-in-one-frame, 2026-10-25). The
 /// callbacks are the region's as last built, as a state's `widget` was.
 class RenderInstantTapRegion extends RenderProxyBoxWithHitTestBehavior {
-  RenderInstantTapRegion(this._region) : super(behavior: _region.behavior);
+  RenderInstantTapRegion(
+    this._region, {
+    required void Function(Offset localPosition)? shiftTap,
+  }) : _shiftTap = shiftTap,
+       super(behavior: _region.behavior);
 
   InstantTapRegion _region;
 
-  void wear(InstantTapRegion value) {
+  /// What a Shift press does here ([InstantTapRegion.onShiftTap]) — null
+  /// where Shift changes nothing.
+  void Function(Offset localPosition)? _shiftTap;
+
+  void wear(
+    InstantTapRegion value, {
+    required void Function(Offset localPosition)? shiftTap,
+  }) {
     _region = value;
+    _shiftTap = shiftTap;
     behavior = value.behavior;
   }
 
@@ -120,6 +152,10 @@ class RenderInstantTapRegion extends RenderProxyBoxWithHitTestBehavior {
   /// the release.
   bool _travelled = false;
 
+  /// Whether this pointer's press is a Shift press — asked once, at the
+  /// down ([InstantTapRegion.onShiftTap]).
+  bool _shift = false;
+
   /// Whether this pointer's [InstantTapRegion.onTap] already ran on the
   /// down. The release reads it to decide whether the primary action is
   /// still owed — a finger's is, a pen's is not.
@@ -136,7 +172,13 @@ class RenderInstantTapRegion extends RenderProxyBoxWithHitTestBehavior {
     _downAt = null;
     _downLocal = null;
     _travelled = false;
+    _shift = false;
   }
+
+  /// The press's primary action: [InstantTapRegion.onShiftTap] for a Shift
+  /// press, else [InstantTapRegion.onTap].
+  void Function(Offset localPosition) _actionOf({required bool shift}) =>
+      shift ? _shiftTap ?? _region.onTap : _region.onTap;
 
   @override
   void handleEvent(PointerEvent event, HitTestEntry entry) {
@@ -182,10 +224,11 @@ class RenderInstantTapRegion extends RenderProxyBoxWithHitTestBehavior {
     _downAt = event.position;
     _downLocal = event.localPosition;
     _travelled = false;
+    _shift = _shiftTap != null && aPressHoldsShift(event.kind);
     _actedOnDown = _actsOnDown(event.kind);
     _region.onPressDown?.call(event.localPosition);
     if (_actedOnDown) {
-      _region.onTap(event.localPosition);
+      _actionOf(shift: _shift)(event.localPosition);
     }
   }
 
@@ -211,14 +254,16 @@ class RenderInstantTapRegion extends RenderProxyBoxWithHitTestBehavior {
     // stays inside it (F-238), and its release is no tap.
     final travelled = _travelled || pointerDragTookAStep(event.pointer);
     final actedOnDown = _actedOnDown;
+    final shift = _shift;
     _forget();
     // A finger that stayed put still owes the primary action, which the
     // down deliberately withheld from it.
     if (!actedOnDown && !travelled) {
-      _region.onTap(local);
+      _actionOf(shift: shift)(local);
     }
-    // And whoever acted, a press that did not travel was a TAP.
-    if (!travelled) {
+    // And whoever acted, a press that did not travel was a TAP — but not
+    // a Shift press's, whose action was to select.
+    if (!travelled && !shift) {
       _region.onSettledTap?.call(local);
     }
   }

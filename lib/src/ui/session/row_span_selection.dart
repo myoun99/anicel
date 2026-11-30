@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../timeline/timeline_row_span_resolver.dart'
-    show resolveSelectionSpanOverAddresses;
+    show resolveSelectionSpanOverAddresses, resolveSelectionSweepFrom;
 
 /// The rows a select drag sweeps, from the row it was pressed on to the row
 /// it has reached, held as a list a surface draws its selection from.
@@ -16,26 +16,38 @@ class RowSpanSelection<T> {
   /// What is selected, in the order the rows are drawn.
   final ValueNotifier<List<T>> rows;
 
-  /// Where the live drag started; null between drags. A record, so a row
-  /// type that can be null still has an answer for 「no drag」.
-  ({T row})? _anchor;
+  /// Where the live drag's span starts, and the row its hand pressed —
+  /// one row but for a Shift press's ([beginFrom]); null between drags. A
+  /// record, so a row type that can be null still has an answer for 「no
+  /// drag」.
+  ({T row, T pressed})? _anchor;
 
   /// A press OUTSIDE the selection starts a fresh one at [anchor].
   void begin(T anchor) {
-    _anchor = (row: anchor);
+    _anchor = (row: anchor, pressed: anchor);
     rows.value = [anchor];
   }
 
-  /// Grows the live selection to [rowDelta] rows from its anchor over the
-  /// rows the surface [drawn] ([resolveSelectionSpanOverAddresses]).
+  /// A SHIFT press on [pressed] (🗣️I-182: 「현재랑 대상이랑 범위선택」): the
+  /// span runs from [standing] — the row you stand on — and the hand's
+  /// travel is still counted from the row it pressed. What it selects is
+  /// [over]'s to say, the next ask.
+  void beginFrom(T standing, T pressed) =>
+      _anchor = (row: standing, pressed: pressed);
+
+  /// Grows the live selection to [rowDelta] rows from the row pressed, over
+  /// the rows the surface [drawn] ([resolveSelectionSpanOverAddresses]),
+  /// from its anchor — the row pressed itself where the anchor is not
+  /// drawn ([resolveSelectionSweepFrom]).
   void over(List<T> drawn, int rowDelta) {
     final anchor = _anchor;
     if (anchor == null) {
       return;
     }
-    final span = resolveSelectionSpanOverAddresses(
+    final (anchor: _, :span) = resolveSelectionSweepFrom(
       rows: drawn,
-      anchor: anchor.row,
+      from: anchor.row,
+      pressed: anchor.pressed,
       rowDelta: rowDelta,
     );
     // A move inside a row spans what it spanned: a new list of the same

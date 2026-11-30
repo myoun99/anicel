@@ -244,6 +244,12 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
     onSelectBegin: (subject) => _session.rowSelectionVerbs.beginRowSelection(
       timelineRowAddressOfDragSubject(subject),
     ),
+    // 🗣️I-182: Shift selects from the row the timeline stands on.
+    onShiftSelectBegin: (subject) =>
+        _session.rowSelectionVerbs.beginRowSelectionFrom(
+          _session.standing.timelineStandingRow,
+          timelineRowAddressOfDragSubject(subject),
+        ),
     onSelectEnd: _session.rowSelectionVerbs.endRowSelection,
     // I-39: what a picked-up row carries, named at the pointer.
     rowsActedOnBy: _session.rowSelectionVerbs.rowsActedOnBy,
@@ -287,6 +293,13 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
   void _standOnLaneRow(LayerId layerId, String laneId) {
     _session.standOnRow(LaneRowAddress(layerId, laneId));
   }
+
+  /// Where a Shift press on the timeline's frames selects from (🗣️I-182):
+  /// the cel it stands on — the standing row, at the playhead.
+  RangeShiftFrom _shiftFrom() => (
+    row: _session.standing.timelineStandingRow,
+    frame: _session.currentFrameIndex,
+  );
 
   // ⛔The host's own lane-span head walk is GONE (C②): the grid resolves
   // the head lane off the display rows it draws, so a hand-kept lane list
@@ -767,6 +780,7 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
                     spanRows: spanRows,
                   ),
               onClear: _session.clearFrameRangeSelection,
+              shiftFrom: _shiftFrom,
               move: TimelineRangeMoveCallbacks(
                 holds: _session.rangeMove.grabHolds,
                 onBegin: _session.rangeMove.beginFrameRangeMoveDrag,
@@ -794,6 +808,7 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
               // of it that falls inside the window, on the window's own
               // numbers.
               selection: _session.cutLocalLaneRangeSelection,
+              shiftFrom: _shiftFrom,
               // C②: the span arrives resolved by the grid, off the rows it
               // actually draws — the host's own lane-list walk retired with
               // it.

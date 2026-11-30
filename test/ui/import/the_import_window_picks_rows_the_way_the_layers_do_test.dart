@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/media_asset.dart' show mediaFileNameParts;
 import 'package:anicel/src/ui/import/import_file_table.dart';
@@ -169,6 +170,29 @@ void main() {
 
     expect(table.stood.last, pathOf('d.png'));
     expect(table.picked.rows.value, isEmpty);
+  });
+
+  // 🗣️I-182 (유저 2026-11-30): 「쉬프트 누른채로 대상 … 선택하면 현재랑
+  // 대상이랑 범위선택」 — the window's rows as the rail's.
+  testWidgets('a Shift press selects from the row the window stands on to '
+      'the row pressed, and stands where it stood', (tester) async {
+    final table = await pumpTable(tester);
+    await tester.tap(nameOf('b.png'));
+    await tester.pump();
+    expect(table.stood.last, pathOf('b.png'), reason: '⛔premise');
+    final stands = table.stood.length;
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.tap(nameOf('d.png'), kind: PointerDeviceKind.mouse);
+    await tester.pump();
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+
+    expect(table.picked.rows.value, [
+      pathOf('b.png'),
+      pathOf('c.png'),
+      pathOf('d.png'),
+    ]);
+    expect(table.stood, hasLength(stands), reason: 'it stands nowhere');
   });
 
   testWidgets('🚨a cell pressed INSIDE the selection answers for every '

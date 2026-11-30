@@ -42,6 +42,17 @@ List<TimelineDisplayRow> _railRows() {
 }
 
 void main() {
+  /// The span over the rows a rail draws, named by their addresses — what
+  /// every sweep slices ([resolveSelectionSpanOverAddresses]).
+  List<TimelineRowAddress> sliced({
+    required List<TimelineDisplayRow> rows,
+    required TimelineRowAddress anchor,
+    required int rowDelta,
+  }) => resolveSelectionSpanOverAddresses(
+    rows: [for (final row in rows) row.address],
+    anchor: anchor,
+    rowDelta: rowDelta,
+  );
   final rows = _railRows();
   const aRow = LayerRowAddress(LayerId('A'));
   const header = LaneRowAddress(LayerId('A'), 'transform');
@@ -63,7 +74,7 @@ void main() {
     // 유저: 「레이어부터 포지션까지 선택하면 트랜스폼헤더만 선택범위에서 빠진다」.
     // The header sat between the layer domain and the lane domain and fell
     // through both; sliced off the drawn list it simply cannot.
-    expect(resolveSelectionSpanRows(rows: rows, anchor: aRow, rowDelta: 2), [
+    expect(sliced(rows: rows, anchor: aRow, rowDelta: 2), [
       aRow,
       header,
       position,
@@ -75,17 +86,17 @@ void main() {
     // to one row, because the model walk it was matched against does not
     // contain the clone at all.
     expect(
-      resolveSelectionSpanRows(rows: rows, anchor: transition, rowDelta: 1),
+      sliced(rows: rows, anchor: transition, rowDelta: 1),
       [transition, camera],
     );
     expect(
-      resolveSelectionSpanRows(rows: rows, anchor: transition, rowDelta: -3),
+      sliced(rows: rows, anchor: transition, rowDelta: -3),
       [aRow, header, position, transition],
     );
   });
 
   test('a HEADER anchors a span too — no row kind is a second-class anchor', () {
-    expect(resolveSelectionSpanRows(rows: rows, anchor: header, rowDelta: 2), [
+    expect(sliced(rows: rows, anchor: header, rowDelta: 2), [
       header,
       position,
       transition,
@@ -95,7 +106,7 @@ void main() {
   test('an upward drag still reads in display order', () {
     // The selection is a run of rows on screen, not a direction of travel:
     // every consumer walks it top-to-bottom.
-    expect(resolveSelectionSpanRows(rows: rows, anchor: camera, rowDelta: -2), [
+    expect(sliced(rows: rows, anchor: camera, rowDelta: -2), [
       position,
       transition,
       camera,
@@ -103,14 +114,14 @@ void main() {
   });
 
   test('the delta clamps at the ends instead of dropping the span', () {
-    expect(resolveSelectionSpanRows(rows: rows, anchor: aRow, rowDelta: 99), [
+    expect(sliced(rows: rows, anchor: aRow, rowDelta: 99), [
       aRow,
       header,
       position,
       transition,
       camera,
     ]);
-    expect(resolveSelectionSpanRows(rows: rows, anchor: camera, rowDelta: -99), [
+    expect(sliced(rows: rows, anchor: camera, rowDelta: -99), [
       aRow,
       header,
       position,
@@ -123,7 +134,7 @@ void main() {
     // A folded-away row: refusing here is right, because the drag never
     // started on anything the user can see.
     expect(
-      resolveSelectionSpanRows(
+      sliced(
         rows: rows,
         anchor: const LayerRowAddress(LayerId('hidden')),
         rowDelta: 1,
@@ -131,7 +142,7 @@ void main() {
       isEmpty,
     );
     expect(
-      resolveSelectionSpanRows(rows: const [], anchor: aRow, rowDelta: 1),
+      sliced(rows: const [], anchor: aRow, rowDelta: 1),
       isEmpty,
     );
   });

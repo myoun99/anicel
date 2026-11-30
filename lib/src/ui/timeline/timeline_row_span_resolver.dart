@@ -17,7 +17,7 @@ import 'property_lane_model.dart';
 /// ↩️A select drag had a resolver of its own beside this one, for the lane
 /// its head could stop on (R27 #14's lane tail). One band (유저 2026-10-25)
 /// left that drag nothing to read but the rows it swept
-/// ([resolveSelectionSpanRows]), so it went.
+/// ([resolveSelectionSpanOverAddresses]), so it went.
 LayerId? resolveBlockMoveTargetLayer({
   required List<TimelineDisplayRow> rows,
   required TimelineRowAddress source,
@@ -60,19 +60,10 @@ LayerId? resolveBlockMoveTargetLayer({
 /// Returns the inclusive run from [anchor] to the row [rowDelta] away,
 /// always in display order (a drag upward returns top-to-bottom too). Empty
 /// when the anchor is not on screen, which is the one honest "no span".
-List<TimelineRowAddress> resolveSelectionSpanRows({
-  required List<TimelineDisplayRow> rows,
-  required TimelineRowAddress anchor,
-  required int rowDelta,
-}) => resolveSelectionSpanOverAddresses(
-  rows: [for (final row in rows) row.address],
-  anchor: anchor,
-  rowDelta: rowDelta,
-);
-
-/// [resolveSelectionSpanRows] over the rows a rail draws, named by their
-/// addresses — the storyboard's, whose rows (a camera row, S rows, a V row,
-/// conte rows, their lanes) are no one stack's display rows (F-322).
+///
+/// Over the rows a surface draws, named by their addresses: a grid's display
+/// rows, and the storyboard's — a camera row, S rows, a V row, conte rows,
+/// their lanes, no one stack's display rows (F-322).
 ///
 /// Any list of names: 🗣️H91 (유저 2026-11-26) put the import window's file
 /// rows on the same span — 「고르기는 레이어 패널의 선택 로직을 그대로」 —
@@ -92,6 +83,53 @@ List<T> resolveSelectionSpanOverAddresses<T>({
   return rows.sublist(low, high + 1);
 }
 
+/// A sweep that runs FROM a row other than the one pressed: a Shift
+/// press's, from the row the surface stands on (🗣️I-182, 유저 2026-11-30:
+/// 「현재랑 대상이랑 범위선택」) — [resolveSelectionSpanOverAddresses] from
+/// [from], the hand's travel still counted from the row it pressed
+/// ([pressed], [rowDelta] rows on). Where either is not drawn, the sweep is
+/// [pressed]'s own, as every sweep is.
+///
+/// [anchor] is the row the span ran from: what the selection names as its
+/// anchor, one decision with the span it heads.
+({T anchor, List<T> span}) resolveSelectionSweepFrom<T>({
+  required List<T> rows,
+  required T from,
+  required T pressed,
+  required int rowDelta,
+}) {
+  final (:anchor, rowDelta: reach) = resolveSweepFrom(
+    rows: rows,
+    from: from,
+    pressed: pressed,
+    rowDelta: rowDelta,
+  );
+  return (
+    anchor: anchor,
+    span: resolveSelectionSpanOverAddresses(
+      rows: rows,
+      anchor: anchor,
+      rowDelta: reach,
+    ),
+  );
+}
+
+/// Where [resolveSelectionSweepFrom]'s sweep runs from, and how many rows
+/// on from it the hand has reached — the form a lane's sweep takes, whose
+/// anchor says which lane group the span may stay inside.
+({T anchor, int rowDelta}) resolveSweepFrom<T>({
+  required List<T> rows,
+  required T from,
+  required T pressed,
+  required int rowDelta,
+}) {
+  final fromIndex = rows.indexOf(from);
+  final pressedIndex = rows.indexOf(pressed);
+  return fromIndex >= 0 && pressedIndex >= 0
+      ? (anchor: from, rowDelta: rowDelta + pressedIndex - fromIndex)
+      : (anchor: pressed, rowDelta: rowDelta);
+}
+
 /// 🚨B4-④ (2026-08-17) — where a LANE-anchored select drag has reached,
 /// once it leaves the anchor layer's own lane group.
 ///
@@ -108,7 +146,8 @@ List<T> resolveSelectionSpanOverAddresses<T>({
 /// keeps the drag (per-lane key selection); the moment the head crosses out
 /// — any other layer's row, any other layer's lane, the anchor layer's own
 /// cells row — the drag JOINS the cells law, carrying the same
-/// display-row slice ([resolveSelectionSpanRows]) every cells drag reports.
+/// display-row slice ([resolveSelectionSpanOverAddresses]) every cells drag
+/// reports.
 ///
 /// Null also when the anchor is not on screen or the delta is zero — both
 /// mean "the lane law owns the step", never "refuse".

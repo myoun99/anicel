@@ -1898,12 +1898,13 @@ class _StoryboardRailRows {
   /// The group's rows in VISUAL order with their heights — mirrored from
   /// [_seStripRowsForTrack] and [_stripRowsForTrack] row for row. A new
   /// row kind must land in both, or the band drifts off its rows.
-  /// R9 #25 — what a select-drag pressed on [anchorRow] has swept: every
-  /// row from the anchor's to the one its pointer is over, in the order
-  /// this rail DRAWS them, lanes and all — the slice the timeline's grids
-  /// hand over ([resolveSelectionSpanOverAddresses]).
+  /// R9 #25 — what a select-drag pressed on [pressedRow] has swept: every
+  /// row from [from]'s — the pressed one, or the row a Shift press stood on
+  /// (I-182) — to the one its pointer is over, in the order this rail DRAWS
+  /// them, lanes and all — the slice the timeline's grids hand over
+  /// ([resolveSelectionSweepFrom]).
   ///
-  /// [crossOffset] is the pointer's cross-axis distance from the ANCHOR
+  /// [crossOffset] is the pointer's cross-axis distance from the PRESSED
   /// row's top (negative above it), handed up raw by the shared gesture.
   /// It resolves against [_trackGroupRowGeometry] — the very table the
   /// band painter uses — so the row the selection reaches and the row the
@@ -1927,7 +1928,8 @@ class _StoryboardRailRows {
   /// 🚨Asked at the drag, of the track [trackId] names as the panel holds
   /// it THEN ([_trackNamed]): a kept row drags with the lookup it was
   /// built with.
-  _RailSweepAt _railSweepOn(TrackId trackId) => (anchorRow, crossOffset) {
+  _RailSweepAt _railSweepOn(TrackId trackId) =>
+      (pressedRow, crossOffset, {required from}) {
     final track = _trackNamed(trackId);
     if (track == null) {
       return null;
@@ -1937,15 +1939,16 @@ class _StoryboardRailRows {
     final swept = _sweptOver(
       [for (final slot in geometry) slot.row ?? slot.laneRow],
       [for (final slot in geometry) slot.height],
-      anchor: anchorRow,
+      anchor: pressedRow,
       crossOffset: crossOffset,
     );
     if (swept == null) {
       return null;
     }
-    return resolveSelectionSpanOverAddresses(
+    return resolveSelectionSweepFrom(
       rows: swept.rows,
-      anchor: anchorRow,
+      from: from,
+      pressed: pressedRow,
       rowDelta: swept.rowDelta,
     );
   };
@@ -2156,21 +2159,54 @@ class _StoryboardRailRows {
       band: band,
       selection: host.selection,
       onSelectUpdate:
-          (layerId, laneId, anchorIndex, headIndex, headCrossOffset) {
-            final anchor = LaneRowAddress(layerId, laneId);
+          (
+            pressedLayerId,
+            pressedLaneId,
+            anchorIndex,
+            headIndex,
+            headCrossOffset, {
+            required from,
+          }) {
+            final pressed = LaneRowAddress(pressedLayerId, pressedLaneId);
             final sweep = _laneSweepOver(
               track,
-              anchor: anchor,
+              anchor: pressed,
               headCrossOffset: headCrossOffset,
               projection: projection,
             );
+            // 🗣️I-182: from the row a Shift press stood on, where it did —
+            // but a projection row's lanes name one cut's layer, so theirs
+            // runs from the lane pressed.
+            final (:anchor, :rowDelta) = projection != null
+                ? (anchor: pressed, rowDelta: sweep.rowDelta)
+                : resolveSweepFrom(
+                    rows: sweep.rows,
+                    from: from,
+                    pressed: pressed,
+                    rowDelta: sweep.rowDelta,
+                  );
+            if (anchor is! LaneRowAddress) {
+              // From a row of cells: the track band's sweep, from it.
+              final swept = _railSweepOn(
+                track.id,
+              )(pressed, headCrossOffset, from: from);
+              _state.widget.seSelect?.onDrag(
+                layerId: pressedLayerId,
+                anchorGlobalFrame: anchorIndex,
+                headGlobalFrame: headIndex,
+                anchorRow: swept?.anchor ?? pressed,
+                spanRows: swept?.span ?? const [],
+              );
+              return;
+            }
+            final LaneRowAddress(:layerId, :laneId) = anchor;
             final escalation = projection != null
                 ? null
                 : resolveLaneSpanEscalationOverAddresses(
                     rows: sweep.rows,
                     layerId: layerId,
                     laneId: laneId,
-                    rowDelta: sweep.rowDelta,
+                    rowDelta: rowDelta,
                   );
             if (escalation == null) {
               host.onSelectUpdate(
@@ -2188,7 +2224,7 @@ class _StoryboardRailRows {
                         rows: sweep.rows,
                         layerId: layerId,
                         laneId: laneId,
-                        rowDelta: sweep.rowDelta,
+                        rowDelta: rowDelta,
                       ) ??
                       laneId,
                 ),
@@ -2237,6 +2273,7 @@ class _StoryboardRailRows {
       onMoveUpdate: host.onMoveUpdate,
       onMoveEnd: host.onMoveEnd,
       onMoveCancel: host.onMoveCancel,
+      shiftFrom: host.shiftFrom,
     );
   }
 

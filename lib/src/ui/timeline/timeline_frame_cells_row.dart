@@ -14,6 +14,7 @@ import '../../models/project_frame_rate.dart';
 import '../../models/timeline_row_address.dart';
 import '../../models/transition_geometry.dart'
     show transitionEditableInCut, transitionMarkOf;
+import '../input/shift_press.dart' show standDownForTheRange;
 import '../media/media_asset_drop_target.dart';
 import '../widgets/named.dart';
 import 'axis_turn.dart' show partAlong;
@@ -703,6 +704,7 @@ class TimelineFrameCellsRow extends StatelessWidget {
     onSelectLayer: onSelectLayer,
     onSelectFrame: onSelectFrame,
     onSettledPress: onSettledPress,
+    onShiftPress: rangeGesture?.shiftFrom == null ? null : standDownForTheRange,
     onActivateCell: layerKindOpensCellEditorOnDoubleTap(layer.kind)
         ? onActivateCell
         : null,

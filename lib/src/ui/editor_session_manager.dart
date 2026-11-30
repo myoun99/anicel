@@ -1315,11 +1315,13 @@ class EditorSessionManager extends ChangeNotifier
     required int anchorGlobalFrame,
     required int headGlobalFrame,
     TrackId? trackId,
+    TimelineRowAddress? anchorRow,
     List<TimelineRowAddress> spanRows = const [],
   }) => rangeSelections.updateStoryboardCutSelectionByFrame(
     anchorGlobalFrame: anchorGlobalFrame,
     headGlobalFrame: headGlobalFrame,
     trackId: trackId,
+    anchorRow: anchorRow,
     spanRows: spanRows,
   );
   @override

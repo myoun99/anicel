@@ -1850,6 +1850,10 @@ Widget timelineRowCellsPaintArea({
   /// press landing inside a selection is the start of a MOVE — and
   /// something still has to clear when that press does not become one.
   VoidCallback? onSettledPress,
+
+  /// 🗣️I-182: what a SHIFT press does in place of the pick
+  /// ([InstantTapRegion.onShiftTap]). Null: it picks as any press does.
+  void Function(Offset localPosition)? onShiftPress,
   void Function(LayerId layerId, int frameIndex)? onActivateCell,
   ValueListenable<int>? windowBucket,
   TimelineNextPage? Function()? nextPage,
@@ -1924,6 +1928,7 @@ Widget timelineRowCellsPaintArea({
     // And when the press turned out to be a tap, the selection goes —
     // 유저: 「클릭하고 떼면 뭐든 비우게」.
     onSettledTap: onSettledPress == null ? null : (_) => onSettledPress(),
+    onShiftTap: onShiftPress,
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () {},

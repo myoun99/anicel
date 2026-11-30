@@ -14,6 +14,7 @@ library;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import '../../models/layer_kind.dart';
 
@@ -23,6 +24,7 @@ import '../../models/layer_id.dart';
 import '../../models/timeline_row_address.dart';
 import '../../models/track_conte_row.dart' show trackIdOfConteRow;
 import '../../models/track_id.dart';
+import '../input/shift_press.dart';
 import '../input/timeline_edit_pan.dart';
 import '../theme/app_theme.dart' show AppShapes;
 import '../widgets/drag_chip.dart';
@@ -352,6 +354,7 @@ class TimelineRowDragHooks {
     required this.onCancel,
     this.isInRowSelection,
     this.onSelectBegin,
+    this.onShiftSelectBegin,
     this.onSelectEnd,
     this.onPlacementHover,
     this.onPlacementLeave,
@@ -367,6 +370,7 @@ class TimelineRowDragHooks {
   TimelineRowDragHooks.selectOnly({
     required this.isInRowSelection,
     required this.onSelectBegin,
+    this.onShiftSelectBegin,
     required this.onSelectEnd,
   }) : drag = _noRowDrag,
        onBegin = _moveNothing,
@@ -469,6 +473,13 @@ class TimelineRowDragHooks {
   /// is: the span is a slice of what the RAIL draws, so the host closes over
   /// its own row list rather than every rail teaching this widget its order.
   final void Function(LayerRowDragSubject subject)? onSelectBegin;
+
+  /// The select's anchor where a SHIFT press begins it ([aPressHoldsShift]):
+  /// the row the rail stands on, the travel still counted from [subject]
+  /// (🗣️I-182, `RowSpanSelection.beginFrom`). A Shift press selects
+  /// inside the selection too — it never moves. Its update and release are
+  /// the select's own. Null: Shift changes nothing on this rail.
+  final void Function(LayerRowDragSubject subject)? onShiftSelectBegin;
 
   /// ⑨: the select drag's release. The span STAYS — this only closes the
   /// anchor, so the next press decides afresh whether it is inside.
@@ -785,7 +796,11 @@ class _LayerRowDragTargetState extends State<LayerRowDragTarget> {
   /// itself ([LayerRowDragTarget.selectRowDeltaAt]).
   double _pressOffset = 0;
 
-  void _begin(Offset localPosition, {required Offset globalPosition}) {
+  void _begin(
+    Offset localPosition, {
+    required Offset globalPosition,
+    required PointerDeviceKind? kind,
+  }) {
     // 🚨H1 (유저 2026-08-21): 「버튼쪽 탭다운해서 움직이면 선택범위
     // 작동해버리는데 … 버튼쪽 클릭하면 선택범위 작동 안 하도록. 그 외 부분.
     // 레이어이름영역이나 그 외 버튼 요소가 아닌 부분만 작동하도록」.
@@ -821,6 +836,17 @@ class _LayerRowDragTargetState extends State<LayerRowDragTarget> {
     // (their range gesture's `isInSelection`). A drag that changed its mind halfway
     // would be a row moving because the selection happened to grow under it.
     final inSelection = _hooks.isInRowSelection?.call(widget.subject);
+    // 🗣️I-182: a Shift press selects from the row you stand on, wherever it
+    // lands — the selection's own rows too (a move would lift them).
+    final shiftBegin = _hooks.onShiftSelectBegin;
+    if (shiftBegin != null &&
+        inSelection != null &&
+        kind != null &&
+        aPressHoldsShift(kind)) {
+      _selecting = true;
+      shiftBegin(widget.subject);
+      return;
+    }
     // 🚨A row that cannot be reordered ALWAYS takes the select half — the
     // ban is on moving, not on selecting (F-16). ⛔Without this the two
     // questions ride one flag again, just one layer down.
@@ -1056,8 +1082,27 @@ class _LayerRowDragTargetState extends State<LayerRowDragTarget> {
           ],
         );
       },
-      child: _gestures(child: widget.child),
+      child: _gestures(child: _shiftScoped(widget.child)),
     );
+  }
+
+  /// [child] with this row's Shift press around it ([ShiftPressScope]):
+  /// wherever the row's pick lands, a Shift press there selects from the row
+  /// the rail stands on to this one (🗣️I-182) rather than standing here.
+  /// Only on a rail that takes one, for a row that takes part in its
+  /// selection.
+  Widget _shiftScoped(Widget child) =>
+      _hooks.onShiftSelectBegin == null ||
+          _hooks.isInRowSelection?.call(widget.subject) == null
+      ? child
+      : ShiftPressScope(onShiftPress: _shiftPress, child: child);
+
+  /// A Shift press that did not drag: the select it would have begun, over
+  /// no travel, released.
+  void _shiftPress() {
+    _hooks.onShiftSelectBegin?.call(widget.subject);
+    widget.onSelectCrossed?.call(0);
+    _hooks.onSelectEnd?.call();
   }
 
   /// [drag] as this row shows it.
@@ -1121,8 +1166,11 @@ class _LayerRowDragTargetState extends State<LayerRowDragTarget> {
   // scrolls (UI-R22 #6) — the edit pans' one set-up ([TimelineEditPan]).
   Widget _gestures({required Widget child}) => TimelineEditPan(
     debugOwner: this,
-    onStart: (details) =>
-        _begin(details.localPosition, globalPosition: details.globalPosition),
+    onStart: (details) => _begin(
+      details.localPosition,
+      globalPosition: details.globalPosition,
+      kind: details.kind,
+    ),
     onUpdate: _update,
     // ⑨: a SELECT drag ends its own way. Falling through to the move's end
     // would run the DROP COMMIT for a gesture that never proposed a drop.
