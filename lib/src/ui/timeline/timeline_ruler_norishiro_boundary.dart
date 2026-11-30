@@ -44,16 +44,12 @@ class TimelineRulerNoriShiro extends StatelessWidget {
   final Axis axis;
 
   @override
-  Widget build(BuildContext context) {
-    final dragPreview = this.dragPreview;
-    if (dragPreview == null || (cutId == null && movieEndUnder == null)) {
-      return _markUnder(null);
-    }
-    return ValueListenableBuilder<TimelineDragPreview?>(
-      valueListenable: dragPreview,
-      builder: (context, preview, _) => _markUnder(preview),
-    );
-  }
+  Widget build(BuildContext context) => underTheEndsDrag(
+    dragPreview: dragPreview,
+    cutId: cutId,
+    movieEndUnder: movieEndUnder,
+    builder: _markUnder,
+  );
 
   /// The mark as [preview] leaves it (null: nothing in flight).
   TimelineRulerNoriShiroBoundary _markUnder(TimelineDragPreview? preview) {

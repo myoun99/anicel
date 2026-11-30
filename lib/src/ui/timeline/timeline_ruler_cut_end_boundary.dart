@@ -88,16 +88,12 @@ class RulerEndLine extends StatelessWidget {
   final Axis axis;
 
   @override
-  Widget build(BuildContext context) {
-    final dragPreview = this.dragPreview;
-    if (dragPreview == null || (cutId == null && movieEndUnder == null)) {
-      return _standingUnder(null);
-    }
-    return ValueListenableBuilder<TimelineDragPreview?>(
-      valueListenable: dragPreview,
-      builder: (context, preview, _) => _standingUnder(preview),
-    );
-  }
+  Widget build(BuildContext context) => underTheEndsDrag(
+    dragPreview: dragPreview,
+    cutId: cutId,
+    movieEndUnder: movieEndUnder,
+    builder: _standingUnder,
+  );
 
   /// The line, its flag and its grip as [preview] leaves them.
   Widget _standingUnder(TimelineDragPreview? preview) {

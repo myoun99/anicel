@@ -93,6 +93,26 @@ int timelineCutEndPreviewFrameCount({
   return playbackFrameCount;
 }
 
+/// [builder] under the drag in flight, wherever one can move the end it
+/// reads — a trim of [cutId], or on a surface whose end is the movie's,
+/// whatever [movieEndUnder] says — and once, with none in flight,
+/// otherwise. A ruler's end line (`RulerEndLine`) and its のりしろ mark
+/// (`TimelineRulerNoriShiro`) ride a drag by it.
+Widget underTheEndsDrag({
+  required ValueListenable<TimelineDragPreview?>? dragPreview,
+  required CutId? cutId,
+  required int Function(TimelineDragPreview preview)? movieEndUnder,
+  required Widget Function(TimelineDragPreview? preview) builder,
+}) {
+  if (dragPreview == null || (cutId == null && movieEndUnder == null)) {
+    return builder(null);
+  }
+  return ValueListenableBuilder<TimelineDragPreview?>(
+    valueListenable: dragPreview,
+    builder: (context, preview, _) => builder(preview),
+  );
+}
+
 /// The DRAWN-end frame count a boundary consumer should display: the same
 /// answer as [timelineCutEndPreviewFrameCount] plus the のりしろ handle.
 ///

@@ -11,6 +11,8 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
+import 'package:anicel/src/ui/timeline/axis_turn.dart'
+    show extentAcross, offsetAlong;
 import 'package:anicel/src/ui/timeline/ruler_marker_layer.dart'
     show rulerMarkerBandShare;
 import 'package:anicel/src/ui/timeline/timeline_cut_end_handle.dart';
@@ -72,12 +74,13 @@ void main() {
 
   /// A point on the flag itself: by its pole, halfway down the markers'
   /// band, whichever way [axis] runs.
-  Offset onTheFlag(Rect flag, Axis axis) {
-    const halfBand = rulerMarkerBandShare / 2;
-    return axis == Axis.horizontal
-        ? Offset(flag.left + 3, flag.top + flag.height * halfBand)
-        : Offset(flag.left + flag.width * halfBand, flag.top + 3);
-  }
+  Offset onTheFlag(Rect flag, Axis axis) =>
+      flag.topLeft +
+      offsetAlong(
+        axis,
+        along: 3,
+        across: extentAcross(axis, flag.size) * rulerMarkerBandShare / 2,
+      );
 
   /// The flag is painted in the markers' band — over [inBand], never over
   /// [pastBand] (by the pole, in the numbers' half, where a flag the ruler's
