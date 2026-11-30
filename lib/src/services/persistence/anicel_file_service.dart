@@ -219,11 +219,55 @@ typedef _Streamed = ({AnicelStreamedEntry entry, SaveStretch stretch});
 /// them took 939 ms of the screen's isolate to send — each record an object
 /// the send copies. A name is a string, which crosses as it is, and the
 /// numbers cross as one block each.
-typedef _CleanRefs = ({
+typedef CleanRefs = ({
   List<String> names,
   Int64List dataOffsets,
   Int64List lengths,
 });
+
+/// The refs an append leaves where they are — every clean cel's, each
+/// named as the writer will ask its entry (`_cleanRefsAreWhereTheySay`)
+/// — or null where a clean cel reads another file than [into]: no append
+/// is sound then. Scalars only, resolved here: what crosses to the writer
+/// cannot be the refs' map, whose hot sibling is native-backed.
+///
+/// 🔬Walked a stretch at a time, the screen's turn between
+/// ([theScreensTurn]): at 1500 cuts it is 187,673 refs, each asked its
+/// file and named — 0.30–0.57 s that stood the screen still in ONE
+/// stretch with the snapshot before it, 0.63–0.67 s an unchanged save
+/// (F-534, 11-30). ⚠️Only the snapshot is walked — copies taken with the
+/// parks' hold before the first await — so a turn lets nothing in that
+/// it reads.
+Future<CleanRefs?> cleanRefsLeftInPlace(
+  Map<BrushFrameKey, AnicelCelFileRef> fileRefs, {
+  required Set<BrushFrameKey> dirty,
+  required String into,
+  Duration stretch = const Duration(milliseconds: 8),
+}) async {
+  final names = <String>[];
+  final dataOffsets = <int>[];
+  final lengths = <int>[];
+  final clock = Stopwatch()..start();
+  for (final MapEntry(:key, value: ref) in fileRefs.entries) {
+    if (!dirty.contains(key)) {
+      if (!namesTheSameFile(ref.filePath, into)) {
+        return null;
+      }
+      names.add(anicelCelEntryName(key));
+      dataOffsets.add(ref.dataOffset);
+      lengths.add(ref.length);
+    }
+    if (clock.elapsedMicroseconds >= stretch.inMicroseconds) {
+      await theScreensTurn();
+      clock.reset();
+    }
+  }
+  return (
+    names: names,
+    dataOffsets: Int64List.fromList(dataOffsets),
+    lengths: Int64List.fromList(lengths),
+  );
+}
 
 /// Counts a save's entries as they land, inside the writing isolate, and
 /// pushes the running fraction back out through [port].
@@ -670,6 +714,9 @@ class AnicelFileService {
     // 🔬Asked of the snapshot's own maps, key by key — not of a set of every
     // key and a set of the refs here, made again each save: 277,125 keys
     // each for one drawn cel at 1500 cuts (F-534, 11-30).
+    //
+    // The cels in RAM are asked here; the refs, the many, by the walk that
+    // also lists them for the writer to verify ([cleanRefsLeftInPlace]).
     final everyKey = [baked.hot.keys, baked.cold.keys, baked.fileRefs.keys];
     bool holds(BrushFrameKey key) =>
         baked.hot.containsKey(key) ||
@@ -681,10 +728,12 @@ class AnicelFileService {
           (ref != null && namesTheSameFile(ref.filePath, filePath));
     }
 
-    final sound =
+    final mayAppend =
         !rewriteWhole &&
         File(filePath).existsSync() &&
-        everyKey.every((keys) => keys.every(writtenOrHere));
+        [baked.hot.keys, baked.cold.keys].every(
+          (keys) => keys.every(writtenOrHere),
+        );
 
     /// 🚨★★★**WHAT THE SAVE COULD NOT CARRY FORWARD.**
     ///
@@ -744,11 +793,19 @@ class AnicelFileService {
       // pieces do, each cut as its JSON, made here first where it was not
       // ([AnicelProjectPieces.madeHere]).
       final pieces = await AnicelProjectPieces.of(project).madeHere();
-      if (sound) {
+      final clean = mayAppend
+          ? await cleanRefsLeftInPlace(
+              baked.fileRefs,
+              dirty: dirty,
+              into: filePath,
+            )
+          : null;
+      if (clean != null) {
         final adopted = await _saveIncremental(
           pieces: pieces,
           projectIdValue: project.id.value,
           baked: baked,
+          cleanRefsToVerify: clean,
           dirty: dirty,
           filePath: filePath,
           saveDirectory: saveDirectory,
@@ -1000,7 +1057,7 @@ class AnicelFileService {
   static ({AnicelZipLayout layout, Set<String> leaving, bool compact})?
   _layoutSafeToAppendOnto({
     required String filePath,
-    required _CleanRefs cleanRefsToVerify,
+    required CleanRefs cleanRefsToVerify,
     required String projectIdValue,
     required Set<String> Function(AnicelZipLayout layout) namesLeaving,
   }) {
@@ -1063,7 +1120,7 @@ class AnicelFileService {
   /// save at 1500 cuts, 187,673 of them (F-534, 11-30).
   static bool _cleanRefsAreWhereTheySay(
     AnicelZipLayout layout,
-    _CleanRefs clean,
+    CleanRefs clean,
   ) {
     final (:names, :dataOffsets, :lengths) = clean;
     final entriesAt = {
@@ -1096,6 +1153,9 @@ class AnicelFileService {
       Map<BrushFrameKey, AnicelCelFileRef> fileRefs,
     })
     baked,
+
+    /// The refs the append leaves where they are ([cleanRefsLeftInPlace]).
+    required CleanRefs cleanRefsToVerify,
     required Set<BrushFrameKey> dirty,
     required String filePath,
     required String saveDirectory,
@@ -1118,21 +1178,6 @@ class AnicelFileService {
     required void Function(Map<int, AnicelRelocation> moved) onMoveRefs,
   }) async {
     final (:works, :removedNames) = await _dirtyCelWork(dirty, baked);
-    // Scalars only, resolved HERE: the isolate closure must not capture
-    // [baked] — its hot surfaces are native-backed and cannot cross.
-    final clean = [
-      for (final ref in baked.fileRefs.entries)
-        if (!dirty.contains(ref.key) &&
-            namesTheSameFile(ref.value.filePath, filePath))
-          ref,
-    ];
-    final cleanRefsToVerify = (
-      names: [for (final ref in clean) anicelCelEntryName(ref.key)],
-      dataOffsets: Int64List.fromList([
-        for (final ref in clean) ref.value.dataOffset,
-      ]),
-      lengths: Int64List.fromList([for (final ref in clean) ref.value.length]),
-    );
     // 🚨Refs a DIRTY cel still holds into this file — a rekeyed cel keeps
     // pointing at the bytes of its old name (`rekeyFrames`), and this save
     // takes that name out of the directory. The push-down may write over
