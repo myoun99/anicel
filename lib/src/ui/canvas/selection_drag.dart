@@ -3,6 +3,7 @@ import 'dart:ui' show Offset;
 import '../../models/canvas_point.dart';
 import '../../models/canvas_shape_kind.dart';
 import '../../models/drawing_guide.dart';
+import '../../models/shape_tool_options.dart' show ShapeToolOptions;
 import '../../services/canvas_selection.dart';
 import '../../services/canvas_selection_region.dart';
 import '../../services/guide_geometry.dart'
@@ -222,17 +223,24 @@ final class MarqueeDrag extends SelectionDrag {
   };
 
   /// The hand has moved to [at]. With [keepsRatio] the shape ends where
-  /// its ratio is kept instead ([ratioKeptEnd]) — asked at every move, so
-  /// it can come and go under the hand; a shape that is the hand's own
-  /// path has none to keep, and goes where its lock takes it, [shift]
-  /// being whether Shift is held now ([StrokeLock.follow]).
+  /// its ratio is kept instead ([ratioKeptEnd]), a line's angle in steps
+  /// of [lineStep] — asked at every move, so it can come and go under the
+  /// hand; a shape that is the hand's own path has none to keep, and goes
+  /// where its lock takes it, [shift] being whether Shift is held now
+  /// ([StrokeLock.follow]).
   void update(
     CanvasPoint at, {
     bool keepsRatio = false,
+    int lineStep = ShapeToolOptions.defaultSnapAngle,
     bool shift = false,
   }) {
     _current = keepsRatio
-        ? ratioKeptEnd(from: start, to: at, shape: shapeKind)
+        ? ratioKeptEnd(
+            from: start,
+            to: at,
+            shape: shapeKind,
+            lineStep: lineStep,
+          )
         : at;
     final lock = _lock;
     if (lock != null) {

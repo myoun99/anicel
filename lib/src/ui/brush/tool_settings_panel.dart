@@ -530,16 +530,40 @@ class _ShapeToolSettings extends StatelessWidget {
           value: _options.ratioLock,
           onChanged: (value) => _set(_options.copyWith(ratioLock: value)),
         ),
+        if (_onTheLineTile && _options.ratioLock) _snapAngleRow(strings),
       ],
     );
   }
+
+  /// Whether the tile chosen is the line.
+  bool get _onTheLineTile => state.drawShape == CanvasShapeKind.line;
+
+  /// The angle the line's snap steps by, slid or typed in whole degrees —
+  /// standing under the switch while it is on, on the line tile alone.
+  /// 🗣️H118 (유저 2026-11-30): 「스냅 체크하면 각도 등장해서 각도 따로
+  /// 설정할수있게」 — Q1 「숫자 칸: 1°~90° 를 직접 적는다」 · Q2 「직선
+  /// 도형만」; a row that stands only where what is chosen leaves it
+  /// something to say (F-478-Q1).
+  Widget _snapAngleRow(AppStrings strings) => ToolSettingRow.bar(
+    label: strings.shapeToolSnapAngle,
+    bar: FieldSlider.cell(
+      key: const ValueKey<String>('shape-tool-snap-angle'),
+      label: strings.shapeToolSnapAngle,
+      value: _options.snapAngle.toDouble(),
+      min: ShapeToolOptions.fewestSnapDegrees.toDouble(),
+      max: ShapeToolOptions.mostSnapDegrees.toDouble(),
+      divisions:
+          ShapeToolOptions.mostSnapDegrees - ShapeToolOptions.fewestSnapDegrees,
+      unit: '°',
+      onChanged: (value) => _set(_options.copyWith(snapAngle: value.round())),
+    ),
+  );
 
   /// The ratio lock named by what it keeps on the tile chosen
   /// (`ratioKeptEnd`): a line keeps its angle to 45° steps, so there it is
   /// 「각도 스냅」. 🗣️유저 2026-11-30 (H116, 갤탭): 「직선그리기 비율고정
   /// 이거 텍스트 잘못되지않았나? 각도 스냅 이런게 맞지않나?」
-  String _ratioLockLabel(AppStrings strings) =>
-      state.drawShape == CanvasShapeKind.line
+  String _ratioLockLabel(AppStrings strings) => _onTheLineTile
       ? strings.shapeToolAngleSnap
       : strings.shapeToolRatioLock;
 

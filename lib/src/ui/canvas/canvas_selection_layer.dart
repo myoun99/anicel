@@ -17,6 +17,7 @@ import '../../models/canvas_point.dart';
 import '../../models/canvas_shape_kind.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/drawing_guide.dart';
+import '../../models/shape_tool_options.dart' show ShapeToolOptions;
 import '../../models/tile_coord.dart';
 import '../../models/transform_values.dart';
 import '../../models/viewport_point.dart';
@@ -154,6 +155,10 @@ int debugFloatSurfacesMade = 0;
 /// ([CanvasSelectionLayer.shapeKeepsRatio]): off.
 bool _keepsNoRatio() => false;
 
+/// The step a kept line takes for a host that sets none
+/// ([CanvasSelectionLayer.shapeSnapAngle]): the eight ways.
+int _snapsTheEightWays() => ShapeToolOptions.defaultSnapAngle;
+
 /// The P9 selection interaction layer, mounted over the canvas while a
 /// selection tool is active (Photoshop/CSP language):
 ///
@@ -184,6 +189,7 @@ class CanvasSelectionLayer extends StatefulWidget {
     this.onDrawShape,
     this.onDrawShapeDragged,
     this.shapeKeepsRatio = _keepsNoRatio,
+    this.shapeSnapAngle = _snapsTheEightWays,
     this.onPressNeedsCel,
     this.guides,
     this.shiftLine,
@@ -333,6 +339,11 @@ class CanvasSelectionLayer extends StatefulWidget {
   /// (H40 ②, `BrushCanvasPanel.structureOf`): the first shape after the
   /// switch moved was drawn by the switch as it had stood.
   final bool Function() shapeKeepsRatio;
+
+  /// The step a line kept by [shapeKeepsRatio] takes, in degrees from the
+  /// level (`ShapeToolOptions.snapAngle`, H118) — asked as the shape is
+  /// drawn, for [shapeKeepsRatio]'s reason.
+  final int Function() shapeSnapAngle;
 
   /// Asks the host for a cel to draw on, for a press of the SHAPE tool on a
   /// frame that has none: true when one was made, false when none could be
@@ -3251,6 +3262,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
         ..update(
           _toCanvas(point.localPosition),
           keepsRatio: _shapeKeepsRatioNow,
+          lineStep: widget.shapeSnapAngle(),
           shift: _shiftHeld,
         );
 

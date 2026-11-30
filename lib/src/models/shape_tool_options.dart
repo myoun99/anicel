@@ -50,10 +50,21 @@ class ShapeToolOptions {
     this.antiAlias = true,
     this.corners = ShapeCorners.sharp,
     this.ratioLock = false,
+    this.snapAngle = defaultSnapAngle,
   });
 
   /// The tool's own line width before anyone has set one, in canvas pixels.
   static const double defaultSize = 4;
+
+  /// The angle a kept line steps by before anyone has set one, and where
+  /// nothing sets one (the line from the last stroke): an eighth of a turn,
+  /// the eight ways.
+  static const int defaultSnapAngle = 45;
+
+  /// The angles [snapAngle] takes, in whole degrees — 유저 답 H118-Q1:
+  /// 「숫자 칸: 1°~90° 를 직접 적는다」.
+  static const int fewestSnapDegrees = 1;
+  static const int mostSnapDegrees = 90;
 
   final ShapePart part;
 
@@ -73,9 +84,17 @@ class ShapeToolOptions {
   final ShapeCorners corners;
 
   /// 「비율 고정」: a rectangle is a square, an ellipse a circle, and a line
-  /// keeps to steps of 45° (유저 답 I-69-Q5: 「설정 스위치 + Shift」 — the
-  /// modifier held turns this the other way round for as long as it is).
+  /// keeps to steps of [snapAngle] (유저 답 I-69-Q5: 「설정 스위치 + Shift」
+  /// — the modifier held turns this the other way round for as long as it
+  /// is).
   final bool ratioLock;
+
+  /// The step a kept line's angle takes, in whole degrees from the level:
+  /// it ends on the nearest multiple of it (`ratioKeptEnd`). 🗣️H118 (유저
+  /// 2026-11-30): 「스냅 체크하면 각도 등장해서 각도 따로 설정할수있게」 —
+  /// Q1 「숫자 칸: 1°~90°」 · Q2 「직선 도형만」: the shape tool's line, and
+  /// no other Shift's.
+  final int snapAngle;
 
   /// Whether what the tool lays is drawn with the brush in hand: a line, of
   /// the brush type. Everything else is the tool's own.
@@ -90,6 +109,7 @@ class ShapeToolOptions {
     bool? antiAlias,
     ShapeCorners? corners,
     bool? ratioLock,
+    int? snapAngle,
   }) => ShapeToolOptions(
     part: part ?? this.part,
     type: type ?? this.type,
@@ -98,6 +118,7 @@ class ShapeToolOptions {
     antiAlias: antiAlias ?? this.antiAlias,
     corners: corners ?? this.corners,
     ratioLock: ratioLock ?? this.ratioLock,
+    snapAngle: snapAngle ?? this.snapAngle,
   );
 
   Map<String, Object?> toJson() => {
@@ -108,6 +129,7 @@ class ShapeToolOptions {
     'antiAlias': antiAlias,
     'corners': corners.name,
     'ratioLock': ratioLock,
+    'snapAngle': snapAngle,
   };
 
   /// The options [json] holds, or null when it holds none. 🚨Every part
@@ -123,6 +145,7 @@ class ShapeToolOptions {
     final opacity = json['opacity'];
     final antiAlias = json['antiAlias'];
     final ratioLock = json['ratioLock'];
+    final snapAngle = json['snapAngle'];
     return ShapeToolOptions(
       part: ShapePart.values.asNameMap()[json['part']] ?? fresh.part,
       type: ShapeLineType.values.asNameMap()[json['type']] ?? fresh.type,
@@ -136,6 +159,12 @@ class ShapeToolOptions {
       corners:
           ShapeCorners.values.asNameMap()[json['corners']] ?? fresh.corners,
       ratioLock: ratioLock is bool ? ratioLock : fresh.ratioLock,
+      snapAngle:
+          snapAngle is int &&
+              snapAngle >= fewestSnapDegrees &&
+              snapAngle <= mostSnapDegrees
+          ? snapAngle
+          : fresh.snapAngle,
     );
   }
 
@@ -149,9 +178,18 @@ class ShapeToolOptions {
           other.opacity == opacity &&
           other.antiAlias == antiAlias &&
           other.corners == corners &&
-          other.ratioLock == ratioLock;
+          other.ratioLock == ratioLock &&
+          other.snapAngle == snapAngle;
 
   @override
-  int get hashCode =>
-      Object.hash(part, type, size, opacity, antiAlias, corners, ratioLock);
+  int get hashCode => Object.hash(
+    part,
+    type,
+    size,
+    opacity,
+    antiAlias,
+    corners,
+    ratioLock,
+    snapAngle,
+  );
 }

@@ -8660,6 +8660,27 @@ void main() {
         expect(inkAt(line.coordinator, 215, 229), 0);
       });
 
+      // 🗣️H118 (유저 2026-11-30): 「스냅 체크하면 각도 등장해서 각도 따로
+      // 설정할수있게」 — the step is the tool's, the line's alone.
+      testWidgets('a line keeps to the steps of the angle the tool sets: '
+          'dragged at 26.6°, at 30° in steps of 30', (tester) async {
+        final line = await pumpSelectionPanel(
+          tester,
+          tool: CanvasTool.shape,
+          shapeKind: CanvasShapeKind.line,
+          shapeOptions: kept.copyWith(snapAngle: 30),
+        );
+        await dragOnLayer(
+          tester,
+          const Offset(100, 200),
+          const Offset(200, 250),
+        );
+        await tester.pump();
+        expect(inkAt(line.coordinator, 195, 255), isNonZero, reason: '30°');
+        expect(inkAt(line.coordinator, 195, 247), 0, reason: 'not as dragged');
+        expect(inkAt(line.coordinator, 170, 270), 0, reason: 'nor at 45°');
+      });
+
       // 🗣️H117 (유저 2026-11-30, 갤탭): 「각도스냅 체크해도 스냅안되고 다시
       // 체크해제하면 오히려 되고」 — the first shape after the switch moved
       // was drawn by the switch as it had stood: the panel rebuilds for its

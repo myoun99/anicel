@@ -9,10 +9,12 @@ import 'package:anicel/src/ui/brush/paint_tool_state_notifier.dart';
 import 'package:anicel/src/ui/brush/tool_choice.dart';
 import 'package:anicel/src/ui/brush/tool_settings_panel.dart';
 import 'package:anicel/src/ui/text/app_strings.dart' show AppText;
+import 'package:anicel/src/ui/widgets/field_slider.dart';
 import 'package:anicel/src/ui/widgets/pill_strip.dart';
 import 'package:anicel/src/ui/widgets/settings_rows.dart';
 
 import '../../helpers/boolean_dot_probe.dart';
+import '../../helpers/number_pad_keyboard.dart';
 
 /// I-69 — the shape tool's own settings, as 유저 answered them
 /// (2026-10-08): Q1 「일반」 · Q5 「설정 스위치 + Shift」 · Q7 「새
@@ -48,6 +50,7 @@ void main() {
       expect(fresh.ratioLock, isFalse);
       expect(fresh.opacity, 1);
       expect(fresh.size, ShapeToolOptions.defaultSize);
+      expect(fresh.snapAngle, 45, reason: 'the eight ways');
     });
 
     test('are written and read back whole', () {
@@ -59,6 +62,7 @@ void main() {
         antiAlias: false,
         corners: ShapeCorners.round,
         ratioLock: true,
+        snapAngle: 15,
       );
       expect(ShapeToolOptions.fromJson(set.toJson()), set);
       expect(set, isNot(const ShapeToolOptions()));
@@ -75,6 +79,7 @@ void main() {
         fresh.copyWith(antiAlias: false),
         fresh.copyWith(corners: ShapeCorners.round),
         fresh.copyWith(ratioLock: true),
+        fresh.copyWith(snapAngle: 30),
       ]) {
         expect(other, isNot(fresh));
         expect(ShapeToolOptions.fromJson(other.toJson()), other);
@@ -91,6 +96,7 @@ void main() {
         'antiAlias': 'yes',
         'corners': 'round',
         'ratioLock': true,
+        'snapAngle': 91,
       })!;
       expect(read.part, ShapePart.line, reason: 'a name nobody knows');
       expect(read.type, ShapeLineType.plain);
@@ -99,6 +105,7 @@ void main() {
       expect(read.antiAlias, isTrue, reason: 'not a switch');
       expect(read.corners, ShapeCorners.round);
       expect(read.ratioLock, isTrue);
+      expect(read.snapAngle, 45, reason: 'past 90°');
     });
 
     test('what is not a set of options at all reads as none', () {
@@ -507,6 +514,56 @@ void main() {
         isNot(strings.shapeToolRatioLock),
         reason: 'premise: two words',
       );
+    });
+
+    // 🗣️H118 (유저 2026-11-30): 「스냅 체크하면 각도 등장해서 각도 따로
+    // 설정할수있게」 — Q1 「숫자 칸: 1°~90° 를 직접 적는다」 · Q2 「직선
+    // 도형만」.
+    testWidgets('the snap\'s angle stands under the switch while it is on, '
+        'on the line tile alone — and what is typed in it is the tool\'s', (
+      tester,
+    ) async {
+      final angle = find.byKey(const ValueKey<String>('shape-tool-snap-angle'));
+      const locked = ShapeToolOptions(ratioLock: true);
+      for (final (shape, options, stands) in [
+        (CanvasShapeKind.line, const ShapeToolOptions(), false),
+        (CanvasShapeKind.line, locked, true),
+        (CanvasShapeKind.rect, locked, false),
+        (CanvasShapeKind.ellipse, locked, false),
+      ]) {
+        await pump(tester, shapeTool(shape: shape, options: options));
+        expect(
+          angle,
+          stands ? findsOneWidget : findsNothing,
+          reason: '${shape.name}, the switch ${options.ratioLock}',
+        );
+      }
+
+      final tools = await pump(
+        tester,
+        shapeTool(shape: CanvasShapeKind.line, options: locked),
+      );
+      expect(
+        tester.widget<FieldSlider>(angle).value,
+        ShapeToolOptions.defaultSnapAngle,
+      );
+      await tester.tap(
+        find.descendant(
+          of: angle,
+          matching: find.byKey(const ValueKey<String>('field-slider-type')),
+        ),
+      );
+      await tester.pump();
+      await openThePadsKeyboard(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('field-slider-type-input')),
+        '30',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+
+      expect(tools.value.shapeOptions.snapAngle, 30);
+      expect(tools.value.shapeOptions.ratioLock, isTrue, reason: 'kept');
     });
   });
 }

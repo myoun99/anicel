@@ -2079,6 +2079,7 @@ enum AppStrings {
   String get shapeToolCornersRound => _s('shapeToolCornersRound');
   String get shapeToolRatioLock => _s('shapeToolRatioLock');
   String get shapeToolAngleSnap => _s('shapeToolAngleSnap');
+  String get shapeToolSnapAngle => _s('shapeToolSnapAngle');
   /// A built-in brush's or group's name, by its `builtin-*` id — written ONCE,
   /// when the library makes the built-ins. 유저 2026-09-15
   /// (brush-preset-names-language-Q1): 「만들 때 그 언어로 적는다」. From then
@@ -3591,6 +3592,7 @@ enum AppStrings {
     'shapeToolCornersRound': 'Round',
     'shapeToolRatioLock': 'Lock ratio',
     'shapeToolAngleSnap': 'Angle snap',
+    'shapeToolSnapAngle': 'Angle',
     'brBrushesTitle': 'Brushes',
     'brGroupNameField': 'Group name',
     'commonCreate': 'Create',
@@ -5429,6 +5431,7 @@ enum AppStrings {
     'shapeToolCornersRound': '丸',
     'shapeToolRatioLock': '比率を固定',
     'shapeToolAngleSnap': '角度スナップ',
+    'shapeToolSnapAngle': '角度',
     'brBrushesTitle': 'ブラシ',
     'brGroupNameField': 'グループ名',
     'commonCreate': '作成',
@@ -7403,6 +7406,7 @@ enum AppStrings {
     'shapeToolCornersRound': '둥글게',
     'shapeToolRatioLock': '비율 고정',
     'shapeToolAngleSnap': '각도 스냅',
+    'shapeToolSnapAngle': '각도',
     'brBrushesTitle': '브러시',
     'brGroupNameField': '그룹 이름',
     'commonCreate': '만들기',
@@ -9535,6 +9539,7 @@ enum AppStrings {
     'shapeToolCornersRound': 'Arrondis',
     'shapeToolRatioLock': 'Verrouiller les proportions',
     'shapeToolAngleSnap': 'Cran d’angle',
+    'shapeToolSnapAngle': 'Angle',
     'brBrushesTitle': 'Brosses',
     'brGroupNameField': 'Nom du groupe',
     'commonCreate': 'Créer',
@@ -11457,6 +11462,7 @@ enum AppStrings {
     'shapeToolCornersRound': '圆角',
     'shapeToolRatioLock': '锁定比例',
     'shapeToolAngleSnap': '角度吸附',
+    'shapeToolSnapAngle': '角度',
     'brBrushesTitle': '画笔',
     'brGroupNameField': '组名称',
     'commonCreate': '创建',
