@@ -1051,9 +1051,12 @@ class _TileGrid {
   /// there too, and 0 says tile 0 is a reference. Left empty, one layer of
   /// cut 12 came in with 64-pixel holes in its fills in 11 of its 12
   /// pictures — 28,672–165,120 pixels' alpha off the export; read so, they
-  /// and the 16 of the layer beside it are the export to the pixel. The
-  /// record the old reading found cut short at the end of the picture is
-  /// the last tile's reference: no size follows the last tile.
+  /// and the 16 of the layer beside it are the export to the pixel. Over
+  /// the material's 37 work files (3,034 pictures) 182 pictures of 20
+  /// layers in 14 files read otherwise, each with more ink and none with
+  /// less; cut 17's B, 142,080–189,696 pixels' alpha off, is now none off.
+  /// The record the old reading found cut short at the end of the picture
+  /// is the last tile's reference: no size follows the last tile.
   void readTiles(int firstTileSize) {
     var size = firstTileSize;
     for (var t = 0; t < total; t += 1) {
