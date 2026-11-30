@@ -679,6 +679,66 @@ fn the_screen_shows_its_canvas_as_the_composite_shown_through_the_camera() {
     }
 }
 
+/// `screen` shown through `camera` over `ground` across `rect` of a surface
+/// holding nothing before, the surface read back.
+fn shown_over(screen: &Screen, camera: Camera, ground: u32, rect: [u32; 4]) -> Vec<u8> {
+    let Rig { engine, composite } = rig();
+    let texture = surface(SCREEN, wgpu::TextureFormat::Rgba8Unorm);
+    screen.show_over(ground, engine, composite, camera, &texture, rect, composite.widest()).expect("show");
+    engine.read_texture(&texture).expect("read the surface back")
+}
+
+// A screen shown over a ground holds its canvas laid over that colour as
+// one picture — the engine's one law for a row laid over another: at its
+// own pixels (the camera at 100%, Nearest) it is what a canvas with that
+// colour for its paper under the same rows shows, texel for texel, an
+// opaque ground and a see-through one; where the canvas holds nothing —
+// past its page — it is the ground, premultiplied as the app's one
+// premultiply leaves it. Over a colour of no alpha it is the screen shown:
+// nothing is laid under. And of the surface only `rect` is written, the
+// ground with it.
+#[test]
+fn a_screen_shown_over_a_ground_is_its_canvas_laid_over_that_colour() {
+    let Rig { engine, composite } = rig();
+    let budget = composite.widest();
+    // The page and what the camera sees past it.
+    let world = [0, 0, CANVAS.0 as i32 + SCREEN.0 as i32, CANVAS.1 as i32 + SCREEN.1 as i32];
+    let (pages, set, _) = composite_of(noise(29), CANVAS);
+    let mut screen = Screen::new(world, 1.0).expect("screen");
+    screen.compose(engine, composite, &laid(&pages, &set), world, budget).expect("compose");
+    // The page's last pixels on the screen, and 24 × 18 past them.
+    let (left, top) = (CANVAS.0 as f64 - 40.0, CANVAS.1 as f64 - 30.0);
+    let camera = Camera { inverse: [1.0, 0.0, left, 0.0, 1.0, top], mode: ResampleMode::Nearest };
+    let whole = [0, 0, SCREEN.0, SCREEN.1];
+    let bare = shown_by(&screen, camera);
+    let texel_at = |shown: &[u8], x: u32, y: u32| {
+        let at = ((y * SCREEN.0 + x) * 4) as usize;
+        u32::from_le_bytes(shown[at..at + 4].try_into().expect("a texel"))
+    };
+    assert!(bare.chunks(4).any(|texel| texel[3] != 0 && texel[3] != 255), "the premise: see-through ink is on it");
+    assert_eq!(texel_at(&bare, 60, 44), 0, "the premise: nothing is past the page");
+    for ground in [0xff40_80c0u32, 0x8040_80c0] {
+        let over = shown_over(&screen, camera, ground, whole);
+        let steps = [Step::Solid { colour: ground, rect: world }, row(ResampleMap::moved(0, 0))];
+        let mut on_paper = Screen::new(world, 1.0).expect("screen");
+        let paper = plan(Tiles { pages: &pages, set: &set }, &steps);
+        on_paper.compose(engine, composite, &paper, world, budget).expect("compose");
+        assert!(over == shown_by(&on_paper, camera), "over {ground:#010x}");
+        assert!(over != bare, "over {ground:#010x}");
+        assert_eq!(texel_at(&over, 60, 44), premultiplied(&[ground])[0], "past the page, over {ground:#010x}");
+        // A part of the surface: that part's texels, and nothing past it.
+        let part = [8, 6, 50, 46];
+        let in_part = shown_over(&screen, camera, ground, part);
+        for (x, y) in (0..SCREEN.1).flat_map(|y| (0..SCREEN.0).map(move |x| (x, y))) {
+            let inside = inside(part.map(|edge| edge as i32), x as i32, y as i32);
+            let want = if inside { texel_at(&over, x, y) } else { 0 };
+            assert_eq!(texel_at(&in_part, x, y), want, "({x}, {y}) over {ground:#010x}");
+        }
+    }
+    assert!(shown_over(&screen, camera, 0, whole) == bare);
+    assert!(shown_over(&screen, camera, 0x00ff_ffff, whole) == bare, "a colour of no alpha is no ground");
+}
+
 // The first composite lays the canvas whole, whatever it is told changed;
 // after it an empty change composites nothing — a plan of other pixels
 // leaves the canvas as it was.

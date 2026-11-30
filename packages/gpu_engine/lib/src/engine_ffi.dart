@@ -1464,6 +1464,7 @@ external void screenComposeOver(
     Uint32,
     Pointer<Texture>,
     Pointer<Uint32>,
+    Uint32,
   )
 >(symbol: 'gpu_engine_screen_show')
 external void screenShow(
@@ -1474,6 +1475,7 @@ external void screenShow(
   int sampling,
   Pointer<Texture> target,
   Pointer<Uint32> rect,
+  int ground,
 );
 
 @Native<Pointer<Export> Function(Pointer<Engine>)>(

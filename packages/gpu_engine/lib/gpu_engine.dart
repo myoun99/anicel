@@ -4055,6 +4055,12 @@ class GpuScreen implements _OfAnEngine {
   /// reduction costs). ↩️It took the display's scale too till then, for
   /// the halving stage it read under 1/16.
   ///
+  /// [ground] is a colour the canvas is laid over across [rect] —
+  /// straight, `A<<24 | B<<16 | G<<8 | R`, its alpha its strength — so
+  /// the surface holds the two as one picture, laid by the law the
+  /// composite lays a row by; 0 lays none (the engine's
+  /// `Screen::show_over` has why).
+  ///
   /// 🚨WHY IT DID NOT SHOW IS THE NEXT [GpuEngine.done]'S of this isolate
   /// — the one its frame is put up by (`ScreenTexture.present`), asked in
   /// the turn the frame is drawn: a done asked after another body handed
@@ -4064,6 +4070,7 @@ class GpuScreen implements _OfAnEngine {
     required List<double> inverse,
     required GpuSampling sampling,
     required (int, int, int, int) rect,
+    int ground = 0,
   }) {
     if (inverse.length != 6) {
       throw ArgumentError('an inverse of ${inverse.length}, not 6');
@@ -4077,6 +4084,7 @@ class GpuScreen implements _OfAnEngine {
         sampling.id,
         _engine._toDrawOn(target, rect),
         _edges(arena, rect),
+        ground,
       ),
     );
   }

@@ -1798,7 +1798,9 @@ pub unsafe extern "C" fn gpu_engine_screen_compose_over(
 /// camera is `inverse` — a screen pixel to the canvas's, the affine
 /// `[a, b, c, d, e, f]` — sampled by `sampling` (0 blend, 1 pick, 3
 /// nearest, 4 bilinear). `target` is a surface's texture or the one a window is drawn
-/// on, as `gpu_engine_composite_show`'s is.
+/// on, as `gpu_engine_composite_show`'s is. `ground` is the colour the
+/// canvas is laid over across `rect` — straight RGBA8, A<<24|B<<16|G<<8|R,
+/// its alpha its strength — and 0 lays none ([`Screen::show_over`]).
 ///
 /// ↩️It took the display's scale too till 2026-11-19: which halving stage
 /// the screen read under 1/16 ([`Screen::show`]).
@@ -1817,6 +1819,7 @@ pub unsafe extern "C" fn gpu_engine_screen_show(
     sampling_id: u32,
     target: *const wgpu::Texture,
     rect: *const u32,
+    ground: u32,
 ) {
     // SAFETY: see the function's contract.
     let (inverse, rect) = unsafe { (*inverse.cast::<[f64; 6]>(), *rect.cast::<[u32; 4]>()) };
@@ -1828,7 +1831,9 @@ pub unsafe extern "C" fn gpu_engine_screen_show(
         // contract).
         let (screen, composite, engine, target) = unsafe { (&*screen, &*composite, &*engine, &*target) };
         let camera = Camera { inverse, mode: sampling(sampling_id)? };
-        let shown = screen.with(|screen| screen.show(engine, composite, camera, target, rect, composite.widest()));
+        let shown = screen.with(|screen| {
+            screen.show_over(ground, engine, composite, camera, target, rect, composite.widest())
+        });
         shown.map(drop)
     });
 }
