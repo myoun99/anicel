@@ -13,6 +13,7 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -92,12 +93,25 @@ Project _project() => Project(
 final _s1Row = find.byKey(const ValueKey<String>('storyboard-se-row-0-1'));
 final _s2Row = find.byKey(const ValueKey<String>('storyboard-se-row-0-2'));
 final _s3Row = find.byKey(const ValueKey<String>('storyboard-se-row-0-3'));
-
-/// The middle of [frame]'s cell on [strip].
-Offset _at(WidgetTester tester, Finder strip, int frame) => Offset(
-  tester.getRect(strip).left + _cell * frame + _cell / 2,
-  tester.getCenter(strip).dy,
+/// S3's name tag header lane — the one of its lanes left standing while
+/// the group's graph is open, over them (I-89 ③).
+final _s3Header = find.byKey(
+  const ValueKey<String>('storyboard-se-lane-row-0-3-$seNameTagGroupLaneId'),
 );
+
+/// [frame]'s column on [strip], [across] of the way down it.
+Offset _at(
+  WidgetTester tester,
+  Finder strip,
+  int frame, [
+  double across = .5,
+]) {
+  final rect = tester.getRect(strip);
+  return Offset(
+    tester.getRect(_s3Row).left + _cell * frame + _cell / 2,
+    rect.top + rect.height * across,
+  );
+}
 
 List<int> _sounds(EditorSessionManager s, LayerId id) => s
     .activeTrack
@@ -107,10 +121,20 @@ List<int> _sounds(EditorSessionManager s, LayerId id) => s
     .keys
     .toList();
 
+/// Where each S row's sounds stand, top to bottom.
+List<List<int>> _laid(EditorSessionManager s) => [
+  for (final id in [_s3, _s2, _s1]) _sounds(s, id),
+];
+
 void main() {
-  /// The panels with S3's name tag lanes open and their graph under them,
-  /// taller than the lanes — S3's sound selected, swept inside it.
-  Future<EditorSessionManager> open(WidgetTester tester) async {
+  /// The panels with S3's name tag lanes open and — where [graph] — their
+  /// graph under them, taller than the lanes; S3's sound selected, swept
+  /// inside it — on down into its name tag's header lane, where [band].
+  Future<EditorSessionManager> open(
+    WidgetTester tester, {
+    bool graph = true,
+    bool band = false,
+  }) async {
     final s = await pumpStoryboardHost(
       tester,
       _project(),
@@ -123,20 +147,23 @@ void main() {
       find.named('storyboard-lane-group-toggle-S3-$seNameTagGroupLaneId'),
     );
     await tester.pumpAndSettle();
-    final lanes = tester.getRect(_s2Row).top - tester.getRect(_s3Row).bottom;
-    s.railView.laneGraphs.value = LaneGraphsView(
-      open: {
-        laneGroupKey(_s3, seNameTagGroupLaneId): LaneGraph(
-          extent: lanes + 6 * tester.getRect(_s3Row).height,
-        ),
-      },
-    );
-    await tester.pumpAndSettle();
-    expect(
-      tester.getRect(_s2Row).top - tester.getRect(_s3Row).bottom,
-      greaterThan(lanes + 4 * tester.getRect(_s3Row).height),
-      reason: '⛔전제: the graph stands in room past S3\'s lanes',
-    );
+    if (graph) {
+      final lanes =
+          tester.getRect(_s2Row).top - tester.getRect(_s3Row).bottom;
+      s.railView.laneGraphs.value = LaneGraphsView(
+        open: {
+          laneGroupKey(_s3, seNameTagGroupLaneId): LaneGraph(
+            extent: lanes + 6 * tester.getRect(_s3Row).height,
+          ),
+        },
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(_s2Row).top - tester.getRect(_s3Row).bottom,
+        greaterThan(lanes + 4 * tester.getRect(_s3Row).height),
+        reason: '⛔전제: the graph stands in room past S3\'s lanes',
+      );
+    }
 
     final mouse = await tester.startGesture(
       _at(tester, _s3Row, 0),
@@ -145,25 +172,42 @@ void main() {
     await tester.pump();
     await mouse.moveBy(const Offset(_cell, 0));
     await tester.pump();
+    if (band) {
+      await mouse.moveTo(_at(tester, _s3Header, 1));
+      await tester.pump();
+    }
     await mouse.up();
     await tester.pumpAndSettle();
     expect(s.trackFrameRangeSelection.value, isNotNull, reason: '⛔전제');
+    if (band) {
+      expect(
+        s.trackFrameRangeSelection.value?.spanRows,
+        contains(const LaneRowAddress(_s3, seNameTagGroupLaneId)),
+        reason: '⛔전제: the band holds S3\'s header lane',
+      );
+    }
     return s;
   }
 
-  /// S3's sound pressed and carried straight down onto [onto]'s middle,
-  /// let go there.
-  Future<void> carry(WidgetTester tester, Finder onto) async {
-    final from = _at(tester, _s3Row, 1);
+  /// A press on [from], [pressed] of the way down it, carried straight
+  /// down to [onto], [letGo] of the way down it, and let go there.
+  Future<void> carry(
+    WidgetTester tester,
+    Finder onto, {
+    Finder? from,
+    double pressed = .5,
+    double letGo = .5,
+  }) async {
+    final at = _at(tester, from ?? _s3Row, 1, pressed);
     final mouse = await tester.startGesture(
-      from,
+      at,
       kind: PointerDeviceKind.mouse,
     );
     await tester.pump();
-    final to = tester.getCenter(onto).dy;
-    await mouse.moveTo(Offset(from.dx, (from.dy + to) / 2));
+    final to = _at(tester, onto, 1, letGo).dy;
+    await mouse.moveTo(Offset(at.dx, (at.dy + to) / 2));
     await tester.pump();
-    await mouse.moveTo(Offset(from.dx, to));
+    await mouse.moveTo(Offset(at.dx, to));
     await tester.pump();
     await mouse.up();
     await tester.pumpAndSettle();
@@ -189,4 +233,36 @@ void main() {
     expect(_sounds(s, _s2), [10]);
     expect(_sounds(s, _s3), isEmpty);
   });
+
+  // H20: a band over S3 and its lanes, pressed on a lane, counts its rows
+  // from that lane — in the rows as the rail draws them, so the same carry
+  // lands as it does with the graph shut. The lane is the group's header,
+  // over its open graph. Pressed low in it and let go high in S2, the carry
+  // falls short of S2 by R27 #12's deadband either way.
+  for (final (pressed, letGo, s2) in [
+    (.5, .5, [0, 10]),
+    (.9, .4, null),
+  ]) {
+    testWidgets('a band over S3 and its lanes, carried by its header lane '
+        '— pressed $pressed down it and let go $letGo down S2, past the '
+        'graph — lands as with the graph shut', (tester) async {
+      Future<List<List<int>>> carried({required bool graph}) async {
+        final s = await open(tester, graph: graph, band: true);
+        await carry(
+          tester,
+          _s2Row,
+          from: _s3Header,
+          pressed: pressed,
+          letGo: letGo,
+        );
+        return _laid(s);
+      }
+
+      final laid = await carried(graph: true);
+      expect(laid, await carried(graph: false));
+      if (s2 != null) {
+        expect(laid[1], unorderedEquals(s2), reason: 'S2 took the sound');
+      }
+    });
+  }
 }
