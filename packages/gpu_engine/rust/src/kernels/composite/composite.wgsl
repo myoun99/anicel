@@ -496,11 +496,22 @@ fn composite(
   // rows hold 2,651 tiles, of the 16,320 that 68 rows over the canvas's
   // 240 are (the main PC, 2026-11-30).
   //
-  // A step's own bit is asked where the walk stands, and the steps after a
-  // dead one are passed over in one go (next_walked). ↩️Each step was found
-  // through next_walked, a live one too: 🔬the screen's show — one row,
-  // live nearly everywhere — took 39–45 ms over a drag's 60 frames where
-  // it had taken 29–30 (the main PC, 2026-12-01, S5_BA cut 352).
+  // A step's own bit is asked where the walk stands — what a pixel paid a
+  // step before —, and the steps after a dead one are passed over in one
+  // go (next_walked).
+  //
+  // 🔬What it bought (picture_cost.rs on the GPU's clock, the RTX 4080,
+  // a binary of each side run in turn four times over, 2026-12-01): a
+  // picture of 68 rows of a sixth of the canvas each 4.8–5.1 ms → 3.4–3.6,
+  // with three of them under a hand 4.9–5.6 → 3.9–4.1; five canvas-wide
+  // rows, cut 346 and a screen drawn whole (show_cost.rs) as they were,
+  // within what the runs spread over.
+  // ⚠️NOT EXPLAINED: the transform probe's show — one row, live nearly
+  // everywhere — read a third slower with the walk three times that day
+  // (at its fastest 8.7 → 11.9 ms over a drag's 60 frames, some 140 tiles
+  // a frame), whether a live step was found through next_walked or as it
+  // is now, and show_cost.rs sees none of it. Weigh it on a device before
+  // taking it for the walk's.
   for (var step = pass_.step_begin; step < step_end; step++) {
     if (((plan[entry + 2u + step / 32u] >> (step % 32u)) & 1u) == 0u) {
       // The next live one, less the one the loop steps by.
