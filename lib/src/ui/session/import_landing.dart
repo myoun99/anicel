@@ -26,6 +26,7 @@ import '../../models/timeline_empty_gaps.dart' show emptyGapsBetween;
 import '../../models/timeline_repeat.dart' show rederiveRunBehaviors;
 import '../../services/commands/cut_command_input_planner.dart'
     show planAddLayersCommandInput;
+import '../../services/commands/cut_insertion.dart' show CutLanding;
 import '../../services/commands/import_media_command.dart';
 import '../../services/commands/track_se_layer_commands.dart';
 import '../../services/commands/update_layer_timeline_command.dart';
@@ -34,6 +35,7 @@ import '../../services/editing/default_cut_helpers.dart'
 import '../../services/import/import_layer_spot.dart';
 import '../../services/import/media_import_planner.dart';
 import '../../services/project_lookup.dart' show projectLayerIdValues;
+import 'cut_placement.dart';
 import 'layer_id_mint.dart';
 import 'session_roles.dart';
 
@@ -55,6 +57,7 @@ class ImportArrival {
     required this.projectFps,
     this.spot,
     this.mark = LayerMark.none,
+    this.newCutLanding,
   });
 
   /// The cut the layers join, or null when this import brings its own.
@@ -87,6 +90,11 @@ class ImportArrival {
   /// ([ImportLanding.land]) — the import window's answer for the file
   /// (🗣️H96), none from every entrance that asks none.
   final LayerMark mark;
+
+  /// Where the new cut this import makes lands ([ImportLanding
+  /// .newCutLanding]) — asked at the gate, before any read, so the place
+  /// is the one the import began at. Null where it makes no cut.
+  final CutLanding? newCutLanding;
 
   /// The one line the undo stack shows for this import, whichever way it
   /// lands.
@@ -129,6 +137,7 @@ class ImportArrival {
     projectFps: projectFps,
     spot: spot,
     mark: mark,
+    newCutLanding: newCutLanding,
   ).._cutId = _cutId;
 }
 
@@ -148,18 +157,21 @@ class ImportLanding {
     required TimelineAccess timeline,
     required LayerIdMint layerIds,
     required bool Function(LayerId layerId) acceptsPlacedFrames,
+    required CutPlacement placement,
   }) : _project = project,
        _selection = selection,
        _frameIds = frameIds,
        _timeline = timeline,
        _layerIds = layerIds,
-       _acceptsPlacedFrames = acceptsPlacedFrames;
+       _acceptsPlacedFrames = acceptsPlacedFrames,
+       _placement = placement;
 
   final ProjectAccess _project;
   final SelectionAccess _selection;
   final FrameIds _frameIds;
   final TimelineAccess _timeline;
   final LayerIdMint _layerIds;
+  final CutPlacement _placement;
 
   /// Which rows take dropped frames — the session's one answer.
   final bool Function(LayerId layerId) _acceptsPlacedFrames;
@@ -176,6 +188,7 @@ class ImportLanding {
     LayerMark mark = LayerMark.none,
   }) {
     final Cut? targetCut;
+    CutLanding? landing;
     switch (destination) {
       case ImportDestination.activeCutLayer:
         targetCut = _project.activeCutOrNull;
@@ -184,6 +197,10 @@ class ImportLanding {
         }
       case ImportDestination.newCut:
         targetCut = null;
+        landing = newCutLanding(spot);
+        if (landing == null) {
+          return null;
+        }
       // A landing lands in its own project: the import window opens the new
       // one and lands the file there as a new cut (I-156).
       case ImportDestination.newProject:
@@ -203,8 +220,31 @@ class ImportLanding {
       path: path,
       spot: spot,
       mark: mark,
+      newCutLanding: landing,
     );
   }
+
+  /// Where a NEW cut this import makes lands: where a drop on the
+  /// storyboard put it ([NewCutSpot]), and from every other entrance where
+  /// the Create Cut button's new cut would ([CutPlacement
+  /// .landingOfANewCut]) — the range, the parked playhead, right of the
+  /// active cut. Null where a new cut has no place, as the button is then
+  /// off: the gate refuses the import, and the import window cannot be
+  /// answered 「새 컷으로」.
+  ///
+  /// 🗣️H107 (유저 2026-11-30): 「새 컷 규칙의 일부를 그대로 … 그 일부가
+  /// 현재컷 다음에 생기는것 이라던가」, -Q2 「새 컷 버튼의 자리 규칙 전부
+  /// (길이만 임포트 것)」 — its name the file's (-Q1). ↩️Every entrance but
+  /// a drop appended at the track's end.
+  CutLanding? newCutLanding(ImportLayerSpot? spot) => spot is NewCutSpot
+      ? (
+          trackId: _selection.selectedTrackId,
+          index: spot.index,
+          leadingGapFrames: spot.leadingGapFrames,
+        )
+      : _placement.landingOfANewCut(
+          _project.cutCommandCoordinator.newCutIndexOn,
+        );
 
   /// A SOUND's gate. Its place is the track's SE rows: let go on an SE row's
   /// cell ([SeCellSpot]) it needs that row on this track and no cut at all —
@@ -238,9 +278,11 @@ class ImportLanding {
     required String path,
     required ImportLayerSpot? spot,
     LayerMark mark = LayerMark.none,
+    CutLanding? newCutLanding,
   }) {
     final source = normalizedMediaPath(path);
     return ImportArrival(
+      newCutLanding: newCutLanding,
       targetCut: targetCut,
       canvasSize:
           targetCut?.canvasSize ??
@@ -388,22 +430,18 @@ class ImportLanding {
       layers: made,
       duration: duration,
     );
-    // A drop on the storyboard's frames names the new cut's place on the
-    // track ([NewCutSpot]); every other entrance appends, as it always has.
-    final spot = arrival.spot;
-    final at = spot is NewCutSpot ? spot : null;
+    // Where the gate placed it ([newCutLanding]): only a gate that let a new
+    // cut through gets here.
+    final landing =
+        arrival.newCutLanding ??
+        (throw StateError('a new cut lands where its gate placed it'));
     _project.historyManager.execute(
       ImportMediaCommand(
         repository: _project.repository,
         editingSession: _timeline.editingSession,
-        trackId: _selection.selectedTrackId,
-        newCuts: [
-          if (at == null)
-            cut
-          else
-            cut.copyWith(leadingGapFrames: at.leadingGapFrames),
-        ],
-        newCutIndex: at?.index,
+        trackId: landing.trackId,
+        newCuts: [cut.copyWith(leadingGapFrames: landing.leadingGapFrames)],
+        newCutIndex: landing.index,
         assetAdditions: assets,
         description: description,
       ),

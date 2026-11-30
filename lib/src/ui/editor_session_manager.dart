@@ -2866,6 +2866,7 @@ class EditorSessionManager extends ChangeNotifier
     timeline: this,
     layerIds: layerIds,
     acceptsPlacedFrames: acceptsPlacedFrames,
+    placement: cutPlacement,
   );
 
   /// A trimmed file carried in as only its span ([TrimmedPieces]).
