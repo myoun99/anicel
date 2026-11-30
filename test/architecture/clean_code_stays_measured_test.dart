@@ -1276,7 +1276,15 @@ void main() {
   /// a cell's double click and a Shift press are two presses. 🔬
   /// `clean_code_diff` against the lane's base (`36975d100`) names those
   /// three added and nothing gone.
-  const wideSignatures = 469;
+  ///
+  /// ⚠️469 → 470 on 2026-11-30, one named (H107 — 유저 -Q2: an import as a
+  /// new cut takes 「새 컷 버튼의 자리 규칙 전부」): `ImportLanding._arrival`
+  /// (four → five) is handed `newCutLanding`, where the new cut goes, asked
+  /// at the gate before any read as the cut it joins is. ⛔Not folded into
+  /// `targetCut`: the cut a file joins and the slot a new one takes are two
+  /// answers, and a sound on the SE rows gives neither. 🔬`clean_code_diff`
+  /// against master (`85e30eb3d`) names that one added and nothing gone.
+  const wideSignatures = 470;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
