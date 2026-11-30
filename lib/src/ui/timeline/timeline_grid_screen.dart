@@ -923,6 +923,14 @@ class _ScreenLayer extends TextureLayer {
   /// null where it was added whole, or not at all.
   Path? _shownOnly;
 
+  /// 🚨SHOWN AS EVERY SCREEN OF THE ENGINE'S IS
+  /// ([EngineScreenTexture.shownOver]) — the texture in the app, and in a
+  /// test, which shows none, the screen read back. ↩️It added the texture
+  /// itself (`super.addToScene`): a capture of a test — the guide's
+  /// pictures (`test/guide_shots`) — showed every block a row laid here
+  /// with no body, its words alone over the panel (card
+  /// guide-shots-show-the-timeline-with-no-blocks, 유저 2026-11-30: 「대사의
+  /// se블록이 비어있는데? 흰색이아니고?」).
   @override
   void addToScene(ui.SceneBuilder builder) {
     final shown = _shown = _box._composited();
@@ -931,13 +939,13 @@ class _ScreenLayer extends TextureLayer {
       return;
     }
     final only = _shownOnly = _box._shownPart(shown.at);
-    if (only == null) {
-      super.addToScene(builder);
-      return;
+    if (only != null) {
+      builder.pushClipPath(only);
     }
-    builder.pushClipPath(only);
-    super.addToScene(builder);
-    builder.pop();
+    EngineScreenTexture.shownOver(shown.at, shown.id).addToScene(builder);
+    if (only != null) {
+      builder.pop();
+    }
   }
 }
 

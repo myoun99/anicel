@@ -267,6 +267,50 @@ void main() {
     expect(shown.textureId, 0);
   });
 
+  // 🗣️guide-shots-show-the-timeline-with-no-blocks (유저 2026-11-30:
+  // 「대사의 se블록이 비어있는데? 흰색이아니고?」): the guide's pictures
+  // showed every block a row laid on its screen with no body. The screen
+  // added its texture itself, of which a test shows nothing — not the
+  // screen read back, as the canvas's is ([EngineScreenTexture.shownOver]).
+  testWidgets('🚨a picture taken of the view shows what its rows lay on the '
+      'screen', (tester) async {
+    aSmallView(tester);
+    // Its screen opened as the run opens every screen: one a test reads
+    // back ([shownScreens]).
+    debugOpenEngineScreen = opener;
+    final view = GlobalKey();
+    final row = _Row(() => tile);
+    await tester.pumpWidget(
+      RepaintBoundary(key: view, child: aGrid(row)),
+    );
+    await tester.pump();
+    // Painted again once the frame up shows what it lays, the row draws
+    // none of it itself: the screen has all of it to show.
+    row.layFrom(const Rect.fromLTWH(0, 0, 120, 20));
+    await tester.pump();
+    expect(row.answers.last, isTrue, reason: '⛔전제: the frame up shows it');
+
+    final pixels = (await tester.runAsync(() async {
+      final image =
+          await (view.currentContext!.findRenderObject()!
+                  as RenderRepaintBoundary)
+              .toImage(pixelRatio: 2);
+      final bytes = await image.toByteData();
+      image.dispose();
+      return bytes!;
+    }))!;
+    List<int> at(int x, int y) => [
+      for (var channel = 0; channel < 4; channel++)
+        pixels.getUint8((y * 300 + x) * 4 + channel),
+    ];
+
+    // The row stands at the view's (30, 20), 60 × 10: red over its left
+    // half, green over its right — two of the picture's pixels a logical
+    // one.
+    expect(at(80, 50), red);
+    expect(at(150, 50), green);
+  });
+
   testWidgets('a screen stands under a tick its dock draws live', (
     tester,
   ) async {

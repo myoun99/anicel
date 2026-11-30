@@ -158,14 +158,22 @@ final class EngineScreenTexture {
   static Layer layerOf(
     ScreenTexture texture,
     FramePlace place,
-  ) => debugLayerOfScreen(
-    rect:
-        place.from(texture.shownFor) &
+  ) => shownOver(
+    place.from(texture.shownFor) &
         Size(
           texture.width / place.devicePixelRatio,
           texture.height / place.devicePixelRatio,
         ),
-    textureId: texture.textureId.value,
+    texture.textureId.value,
+  );
+
+  /// The layer showing the frame up of the texture [textureId] over [rect]
+  /// — every screen of the engine's, the canvas's and the frame grids',
+  /// through the one seam a test reads a screen back by
+  /// ([debugLayerOfScreen]): `flutter test` shows no texture.
+  static Layer shownOver(Rect rect, int textureId) => debugLayerOfScreen(
+    rect: rect,
+    textureId: textureId,
     filterQuality: FilterQuality.none,
   );
 
