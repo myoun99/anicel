@@ -1354,6 +1354,7 @@ Future<void> effectsShots(WidgetTester tester) async {
   s.selectFrameIndex(9);
   await settleReal(tester, 4);
   await barToItsStart(tester);
+  await rowsToTheirStart(tester);
 }
 
 /// The bar's Fx button brought in and pressed: the bar scrolls once it runs
@@ -1373,6 +1374,36 @@ Future<void> barToItsStart(WidgetTester tester) async {
       .map((e) => (e as StatefulElement).state as ScrollableState)
       .firstWhere((s) => s.position.axis == Axis.horizontal);
   bar.position.jumpTo(0);
+  await settleReal(tester, 4);
+}
+
+/// The timeline's rows and frames scrolled back to their start, where the
+/// scene found them: a lane brought in scrolls them ([WidgetTester
+/// .ensureVisible]) and its row shut leaves them there, and a linked cut
+/// made, looked at on the storyboard and undone leaves the rows a row down.
+///
+/// 🗣️guide-shots-show-the-timeline-with-no-blocks ⑤ (관제 2026-11-30: the
+/// sound picture's Camera row cut off at the top): the frames stood one on
+/// from the effects' lanes, and the rows a row down from the layer kinds,
+/// in every picture after them — the folder's, the conte layer's and the
+/// sound's.
+Future<void> rowsToTheirStart(WidgetTester tester) async {
+  final scrollers = {
+    for (final row in [
+      byHandle('timeline-layer-row-$ballLayer'),
+      byHandle('timeline-row-$ballLayer-cells'),
+    ])
+      for (final element in find
+          .ancestor(of: row.first, matching: find.byType(Scrollable))
+          .evaluate())
+        (element as StatefulElement).state as ScrollableState,
+  };
+  if (scrollers.isEmpty) {
+    throw StateError('the timeline\'s rows were not found to scroll back');
+  }
+  for (final scroll in scrollers) {
+    scroll.position.jumpTo(scroll.position.minScrollExtent);
+  }
   await settleReal(tester, 4);
 }
 
@@ -1451,6 +1482,7 @@ Future<void> layerKindShots(WidgetTester tester) async {
   await settleReal(tester);
   s.selectCut(cut1);
   await undoAll();
+  await rowsToTheirStart(tester);
 }
 
 /// Escape until no menu is left open: a drawer shuts before its menu.
