@@ -23,7 +23,8 @@ import '../../helpers/a_session_of_painted_rows.dart';
 ///
 /// THE MATRIX, CLOSED BY ONE CODE: every block verb the timeline's pill and
 /// hand give — copy, cut, paste, linked paste and delete, standing and on a
-/// selected block; a drag across rows and along one; a sweep across rows —
+/// selected block; a drag across rows — onto the plain row and inside
+/// its own attach group — and along one; a sweep across rows —
 /// pressed on each row of the CONTE's family (the conte, a row synced on
 /// it, a row riding it free) answers what it answers on the same row of a
 /// DRAWING's family (the drawing, its synced row, its free row): the same
@@ -224,11 +225,17 @@ void main() {
   final verbs =
       <
         String,
-        String Function(EditorSessionManager s, LayerId it, LayerId plain)
+        String Function(
+          EditorSessionManager s,
+          LayerId it,
+          LayerId plain,
+          LayerId synced,
+        )
       >{
         'copy standing on its first block, paste standing on its last': (
           s,
           it,
+          _,
           _,
         ) {
           standOn(s, it, 0);
@@ -239,7 +246,7 @@ void main() {
           pill(s).pasteIndependentFrame();
           return 'copy $copy paste $paste';
         },
-        'cut standing on its second block': (s, it, _) {
+        'cut standing on its second block': (s, it, _, _) {
           standOn(s, it, 4);
           final cut = pill(s).canCutRun;
           pill(s).cutRun();
@@ -249,6 +256,7 @@ void main() {
           s,
           it,
           plain,
+          _,
         ) {
           standOn(s, plain, 0);
           pill(s).copyFrame();
@@ -261,6 +269,7 @@ void main() {
           s,
           it,
           plain,
+          _,
         ) {
           standOn(s, plain, 0);
           pill(s).copyFrame();
@@ -269,7 +278,7 @@ void main() {
           pill(s).pasteLinkedFrame();
           return 'linked $paste';
         },
-        'delete standing on its second block': (s, it, _) {
+        'delete standing on its second block': (s, it, _, _) {
           standOn(s, it, 4);
           final press = pill(s).deletePress();
           press?.call();
@@ -279,6 +288,7 @@ void main() {
           s,
           it,
           plain,
+          _,
         ) {
           select(s, it, 0, 3);
           final copy = pill(s).canCopyFrame;
@@ -288,36 +298,56 @@ void main() {
           pill(s).pasteIndependentFrame();
           return 'copy $copy paste $paste';
         },
-        'its second block selected and cut': (s, it, _) {
+        'its second block selected and cut': (s, it, _, _) {
           select(s, it, 4, 7);
           final cut = pill(s).canCutRun;
           pill(s).cutRun();
           return 'cut $cut';
         },
-        'its second block selected and deleted': (s, it, _) {
+        'its second block selected and deleted': (s, it, _, _) {
           select(s, it, 4, 7);
           final press = pill(s).deletePress();
           press?.call();
           return 'delete ${press != null}';
         },
-        'the plain row\'s first block dragged onto it': (s, it, plain) {
+        'the plain row\'s first block dragged onto it': (s, it, plain, _) {
           select(s, plain, 0, 3);
           return 'grabbed ${dragged(s, plain, onto: it)}';
         },
-        'its first block dragged onto the plain row': (s, it, plain) {
+        'its first block dragged onto the plain row': (s, it, plain, _) {
           select(s, it, 0, 3);
           return 'grabbed ${dragged(s, it, onto: plain)}';
         },
-        'its first block dragged along it, four frames on': (s, it, _) {
+        // 🗣️F-330 (유저 2026-10-10) · I-98 (10-14): a hop inside one attach
+        // group trades the pictures — 「내부 그림만 바꿔치기 하는 느낌」.
+        'its first block dragged onto its family\'s synced row': (
+          s,
+          it,
+          _,
+          synced,
+        ) {
+          select(s, it, 0, 3);
+          return 'grabbed ${dragged(s, it, onto: synced)}';
+        },
+        'its family\'s synced row\'s first block dragged onto it': (
+          s,
+          it,
+          _,
+          synced,
+        ) {
+          select(s, synced, 0, 3);
+          return 'grabbed ${dragged(s, synced, onto: it)}';
+        },
+        'its first block dragged along it, four frames on': (s, it, _, _) {
           select(s, it, 0, 3);
           return 'grabbed ${dragged(s, it, onto: it, frames: 4)}';
         },
-        'a sweep from it onto the plain row': (s, it, plain) {
+        'a sweep from it onto the plain row': (s, it, plain, _) {
           s.clearTimelineSelections();
           sweep(s, it, from: 0, to: 4, over: plain);
           return 'swept';
         },
-        'a sweep from the plain row onto it': (s, it, plain) {
+        'a sweep from the plain row onto it': (s, it, plain, _) {
           s.clearTimelineSelections();
           sweep(s, plain, from: 0, to: 4, over: it);
           return 'swept';
@@ -335,7 +365,12 @@ void main() {
   }) {
     final (:s, :rows) = familyOn(base);
     final pictures = picturesOf(s, rows);
-    final lit = verbs[verb]!(s, rows[role]!, rows['plain']!);
+    final lit = verbs[verb]!(
+      s,
+      rows[role]!,
+      rows['plain']!,
+      rows['synced']!,
+    );
     return '$lit\n${answerOf(s, rows, pictures, kind: kind)}';
   }
 
