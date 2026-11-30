@@ -988,12 +988,18 @@ AnicelZipLayout appendAnicelEntries({
   required Map<String, Uint8List> newEntries,
   Set<String> removeNames = const {},
   List<AnicelStreamedEntry> streamedEntries = const [],
+
+  /// [path]'s layout as the caller just parsed it, nothing written since —
+  /// a save that judged the file on it hands it on rather than have the
+  /// directory read twice. 🔬F-534 (11-30): 0.66–0.85 s a read warm, 19 s
+  /// cold — a read of every entry's local header, 187,678 of them.
+  AnicelZipLayout? found,
 }) {
   final file = File(path);
   // Tail-only parse: the append must not scale with file size. ⚠️Strict —
   // it refuses a file whose directory is not its last byte (a save that
   // did not finish), and the caller's answer to that is the whole write.
-  final layout = parseAnicelZipLayoutFile(path);
+  final layout = found ?? parseAnicelZipLayoutFile(path);
   final committedEnd = file.lengthSync();
 
   final streamedNames = {for (final entry in streamedEntries) entry.name};
@@ -1180,6 +1186,15 @@ List<List<AnicelCompactionMove>> anicelCompactionRounds(
 /// may the next round write over the bytes they left. Last, the directory
 /// moves down to where the live bytes end and the file is cut behind it.
 ///
+/// 🔬THE LAST ROUND'S COMMIT IS THE CUT ITSELF where the cut's directory
+/// lands clear of every byte the committed directory still names — the
+/// last round's sources and that directory: the cut's directory is laid at
+/// the end of the live bytes, the readers move, and cutting the file behind
+/// it is the commit. Elsewhere the round commits at the end first, as every
+/// round before it does. F-534 (11-30): a save that changed nothing wrote
+/// the 43.7 MB directory three times — the append's, the round's and the
+/// cut's; it writes it twice.
+///
 /// The crash contract keeps the file safe from the save; [readers] keeps
 /// the session safe from it ([AnicelReaders]).
 ///
@@ -1203,10 +1218,11 @@ Future<AnicelZipLayout> compactAnicelInPlace({
   // The records of the directory last committed — the ones the cut writes
   // again lower down ([_cutDownTo]).
   _DirectoryRecords? committedRecords;
+  final rounds = anicelCompactionRounds(plan.moves);
   final raf = File(path).openSync(mode: FileMode.append);
   try {
     final buffer = Uint8List(_streamChunkBytes);
-    for (final round in anicelCompactionRounds(plan.moves)) {
+    for (final (index, round) in rounds.indexed) {
       for (final move in round) {
         // Told before each copy, as a streamed entry tells each read: what
         // is done never reaches the end here — the caller's step does, once.
@@ -1225,6 +1241,32 @@ Future<AnicelZipLayout> compactAnicelInPlace({
             entry,
       ];
       committedRecords = _recordsOf(entries);
+      if (index == rounds.length - 1) {
+        final closing = _eocdBytes(
+          entryCount: committedRecords.count,
+          centralLength: committedRecords.bytes.length,
+          centralOffset: plan.end,
+        );
+        final laid = (
+          from: plan.end,
+          to: plan.end + committedRecords.bytes.length + closing.length,
+        );
+        bool clear(AnicelCompactionMove move) =>
+            move.from >= laid.to || move.from + move.size <= laid.from;
+        if (laid.to <= committedDirectory && round.every(clear)) {
+          _laidAt(
+            raf,
+            plan.end,
+            _closedAt(committedRecords, centralOffset: plan.end),
+          );
+          await readers.move(moved);
+          _cutBehind(raf, laid.to);
+          return AnicelZipLayout(
+            entries: entries,
+            centralDirectoryOffset: plan.end,
+          );
+        }
+      }
       committedDirectory = _commitDirectoryAtTheEnd(raf, committedRecords);
       await readers.move(moved);
     }
@@ -1347,12 +1389,25 @@ int _cutDownTo(
   if (end + directory.length > committed) {
     _commitDirectoryAtTheEnd(raf, records);
   }
+  _laidAt(raf, end, directory);
+  _cutBehind(raf, end + directory.length);
+  return end;
+}
+
+/// [directory] written at [end] and made durable — laid, not yet the
+/// file's: until the file is cut behind it ([_cutBehind]) the file still
+/// ends in the directory a crash opens.
+void _laidAt(RandomAccessFile raf, int end, Uint8List directory) {
   raf.setPositionSync(end);
   _write(raf, directory);
   _durable(raf);
-  _truncate(raf, end + directory.length);
+}
+
+/// The file cut to [length] — just behind a directory [_laidAt] laid, which
+/// this makes the file's.
+void _cutBehind(RandomAccessFile raf, int length) {
+  _truncate(raf, length);
   _durable(raf);
-  return end;
 }
 
 /// A durability barrier: what was written before it reaches the disk before
@@ -1574,60 +1629,78 @@ Uint8List _localHeaderBytes(String name, int length, int crc) {
   return out.takeBytes();
 }
 
+/// The central directory's records over [entries], written straight into
+/// one buffer of their size.
+///
+/// 🔬F-534 (11-30): a save builds the directory twice — 187,678 records,
+/// 43.7 MB at 1500 cuts — and each record was three small buffers of its
+/// own, laid end to end at the last.
 Uint8List _centralDirectoryBytes(List<AnicelZipEntry> entries) {
-  final central = BytesBuilder(copy: false);
+  // ZIP64 Extended Information: only the fields that read 0xFFFFFFFF in
+  // the fixed record appear, in the spec's order — uncompressed size,
+  // compressed size, local header offset.
+  //
+  // This used to REFUSE an entry past 4GB ("the writer does not emit ZIP64
+  // sizes") — 유저 08-26 (Q-save-4gb-carry): the format stretches instead,
+  // see [anicelZip64FieldLimit]. The sentinel law still holds: a silently
+  // truncated size would be a file that opens and reads the wrong bytes,
+  // so an oversize field moves WHOLE into the extra.
+  int payloadOf(AnicelZipEntry entry) =>
+      (entry.length >= anicelZip64FieldLimit ? 16 : 0) +
+      (entry.localHeaderOffset >= anicelZip64FieldLimit ? 8 : 0);
+  var size = 0;
   for (final entry in entries) {
-    final nameBytes = Uint8List.fromList(entry.name.codeUnits);
-    // This used to REFUSE an entry past 4GB ("the writer does not emit
-    // ZIP64 sizes") — 유저 08-26 (Q-save-4gb-carry): the format stretches
-    // instead, see [anicelZip64FieldLimit]. The sentinel law still holds:
-    // a silently truncated size would be a file that opens and reads the
-    // wrong bytes, so an oversize field moves WHOLE into the extra.
+    final payload = payloadOf(entry);
+    size += 46 + entry.name.length + (payload > 0 ? 4 + payload : 0);
+  }
+  final bytes = Uint8List(size);
+  final record = ByteData.sublistView(bytes);
+  var at = 0;
+  for (final entry in entries) {
+    final name = entry.name;
     final size64 = entry.length >= anicelZip64FieldLimit;
     final offset64 = entry.localHeaderOffset >= anicelZip64FieldLimit;
-    // ZIP64 Extended Information: only the fields that read 0xFFFFFFFF
-    // in the fixed record appear, in the spec's order — uncompressed
-    // size, compressed size, local header offset.
-    final payload = (size64 ? 16 : 0) + (offset64 ? 8 : 0);
-    final extra = payload > 0 ? ByteData(4 + payload) : null;
-    if (extra != null) {
-      extra.setUint16(0, _zip64ExtraId, Endian.little);
-      extra.setUint16(2, payload, Endian.little);
-      var at = 4;
+    final payload = payloadOf(entry);
+    final extraLength = payload > 0 ? 4 + payload : 0;
+    record
+      ..setUint32(at, _centralSignature, Endian.little)
+      ..setUint16(at + 4, 20, Endian.little) // version made by
+      ..setUint16(at + 6, size64 || offset64 ? 45 : 20, Endian.little)
+      // flags (8), method STORE (10), time/date (12): zero
+      ..setUint32(at + 16, entry.crc32, Endian.little)
+      ..setUint32(at + 20, size64 ? _zip32Max : entry.length, Endian.little)
+      ..setUint32(at + 24, size64 ? _zip32Max : entry.length, Endian.little)
+      ..setUint16(at + 28, name.length, Endian.little)
+      ..setUint16(at + 30, extraLength, Endian.little)
+      ..setUint32(
+        at + 42,
+        offset64 ? _zip32Max : entry.localHeaderOffset,
+        Endian.little,
+      );
+    at += 46;
+    // A name's code units, a byte each — as `Uint8List.fromList` lays them.
+    for (var i = 0; i < name.length; i += 1) {
+      bytes[at + i] = name.codeUnitAt(i);
+    }
+    at += name.length;
+    if (payload > 0) {
+      record
+        ..setUint16(at, _zip64ExtraId, Endian.little)
+        ..setUint16(at + 2, payload, Endian.little);
+      var field = at + 4;
       if (size64) {
-        extra.setUint64(at, entry.length, Endian.little); // uncompressed
-        extra.setUint64(at + 8, entry.length, Endian.little); // compressed
-        at += 16;
+        record
+          ..setUint64(field, entry.length, Endian.little) // uncompressed
+          ..setUint64(field + 8, entry.length, Endian.little); // compressed
+        field += 16;
       }
       if (offset64) {
-        extra.setUint64(at, entry.localHeaderOffset, Endian.little);
+        record.setUint64(field, entry.localHeaderOffset, Endian.little);
       }
-    }
-    final record = ByteData(46);
-    record.setUint32(0, _centralSignature, Endian.little);
-    record.setUint16(4, 20, Endian.little); // version made by
-    record.setUint16(6, size64 || offset64 ? 45 : 20, Endian.little);
-    record.setUint16(8, 0, Endian.little);
-    record.setUint16(10, 0, Endian.little); // method STORE
-    record.setUint32(12, 0, Endian.little); // time/date
-    record.setUint32(16, entry.crc32, Endian.little);
-    record.setUint32(20, size64 ? _zip32Max : entry.length, Endian.little);
-    record.setUint32(24, size64 ? _zip32Max : entry.length, Endian.little);
-    record.setUint16(28, nameBytes.length, Endian.little);
-    record.setUint16(30, extra?.lengthInBytes ?? 0, Endian.little);
-    record.setUint32(
-      42,
-      offset64 ? _zip32Max : entry.localHeaderOffset,
-      Endian.little,
-    );
-    central
-      ..add(record.buffer.asUint8List())
-      ..add(nameBytes);
-    if (extra != null) {
-      central.add(extra.buffer.asUint8List());
+      at += extraLength;
     }
   }
-  return central.takeBytes();
+  return bytes;
 }
 
 /// The end of the archive: a ZIP64 record + locator when the plain one

@@ -27,9 +27,12 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../../core/path_names.dart';
+import '../../core/signed_memo.dart';
 import '../../models/brush_frame_key.dart';
+import '../../models/cut.dart';
 import '../../models/media_asset.dart'
     show
         MediaCarry,
@@ -1053,11 +1056,8 @@ class AnicelSessionFields {
   static const AnicelSessionFields none = AnicelSessionFields();
 }
 
-/// The entry a save should WRITE: the compressed one, always.
-///
-/// The bytes are a codec byte followed by the payload — the same shape a
-/// cel blob's tail has, through the same [compressAnicelPayload], so zstd
-/// and the deflate floor are chosen in ONE place for both.
+/// The entry a save should WRITE: the compressed one, always — through
+/// [AnicelProjectPieces.entry], which a save calls on the pieces it carried.
 ///
 /// An old file keeps an uncompressed `project.json`, and the reader takes
 /// that too — so such a file is refused by its format number, not as 「not
@@ -1068,20 +1068,11 @@ class AnicelSessionFields {
   String? saveDirectory,
   Map<String, String> mediaEntryNames = const {},
   AnicelSessionFields sessionFields = AnicelSessionFields.none,
-}) {
-  final compressed = compressAnicelPayload(
-    buildAnicelProjectJsonBytes(
-      project: project,
-      saveDirectory: saveDirectory,
-      mediaEntryNames: mediaEntryNames,
-      sessionFields: sessionFields,
-    ),
-  );
-  return (
-    name: anicelProjectEntryNameCompressed,
-    bytes: Uint8List.fromList([compressed.codec, ...compressed.bytes]),
-  );
-}
+}) => AnicelProjectPieces.of(project).entry(
+  saveDirectory: saveDirectory,
+  mediaEntryNames: mediaEntryNames,
+  sessionFields: sessionFields,
+);
 
 /// The manifest bytes an entry holds — decompressed when the entry is the
 /// compressed one, handed back as-is when it is an old `project.json`.
@@ -1107,60 +1098,286 @@ Uint8List decodeAnicelProjectEntryBytes(String name, Uint8List bytes) {
   return decompressAnicelPayload(bytes.first, Uint8List.sublistView(bytes, 1));
 }
 
-/// writes down what it is handed.
+/// The manifest's JSON, as UTF-8 — what [buildAnicelProjectEntry]
+/// compresses. [AnicelProjectPieces.jsonBytes] has how it is made.
 Uint8List buildAnicelProjectJsonBytes({
   required Project project,
   String? saveDirectory,
-
-  /// The entry each medium inside the archive is stored under — the names
-  /// the archive HOLDS, handed in.
-  ///
-  /// 🚨Not derived here. A framed entry's name carries its suffix, and this
-  /// used to derive every name from the path alone: from framing's arrival
-  /// (2026-08-31) to 2026-09-24 the manifest named the unframed entry while
-  /// the archive held the framed one, so a reopened project looked for media
-  /// the file did not have — and refused to save once the original was gone.
   Map<String, String> mediaEntryNames = const {},
-
-  /// What the session keeps beside the project — kept out of `project` on
-  /// purpose, see [AnicelSessionFields].
   AnicelSessionFields sessionFields = AnicelSessionFields.none,
-}) {
-  final mediaRelativePaths = <String, String>{};
-  final mediaEntries = <String, String>{};
-  for (final path in projectMediaPaths(project)) {
-    // Two ways for the project to find its media again, and which one
-    // applies is a property of the asset, not of the project: what lives
-    // INSIDE travels with the file and can never be lost or moved, while
-    // what stays outside is a path that may or may not still resolve.
-    // Inside wins where both could describe the same asset — the copy the
-    // project carries is the one it is sure of.
-    final inside = mediaEntryNames[path];
-    if (inside != null) {
-      mediaEntries[path] = inside;
-      continue;
+}) => AnicelProjectPieces.of(project).jsonBytes(
+  saveDirectory: saveDirectory,
+  mediaEntryNames: mediaEntryNames,
+  sessionFields: sessionFields,
+);
+
+/// The JSON each cut makes, kept on the cut — on THIS isolate, each has its
+/// own — under the format it was made for.
+///
+/// ⚠️Kept on the cut OBJECT ([SignedMemo] keeps by identity): a cut is an
+/// immutable model, so the same object always writes the same JSON, and a
+/// cut that changed is a new object — an equal cut rebuilt is made again.
+/// The signature is the format, so a build that writes another one makes
+/// its own.
+final SignedMemo<int, Uint8List> _cutJson = SignedMemo('anicel cut json');
+
+/// The project as its manifest is written, in the pieces a save carries
+/// across to the isolate that writes it: the project with no cuts in its
+/// tracks, each cut as the JSON this isolate already made of it — or, the
+/// first time, as the cut itself — and the media it names.
+///
+/// 🔬F-534 (card a-save-of-the-1500-cut-file-holds-the-hand-nine-seconds,
+/// 11-30, measured read-only on the file): the manifest is 76.9 MB of JSON
+/// and 99.97% of it is cuts. Every save carried the whole [Project] into
+/// its isolate, and that copy is made on the isolate that SENDS it — 1.2 to
+/// 1.8 s of the 3.1 s the screen stood still before the save's window drew
+/// (1,157 ms of 1,441 ms on a 2 ms timer) — and the isolate then wrote all
+/// 76.9 MB again (1.4 to 2.2 s). Now what crosses is only what changed
+/// since the JSON was made: a cut drawn on is a new cut, so it is made;
+/// every other cut is bytes already made, copied across as bytes.
+///
+/// 🚨[keep] closes the circle: the cuts made in the save's isolate come back
+/// and are kept HERE, on the cuts this side holds. Without it every save is
+/// a first one.
+final class AnicelProjectPieces {
+  AnicelProjectPieces._({
+    required Project shell,
+    required List<List<List<Object>>> cuts,
+    required List<Cut> toMake,
+    required Set<String> mediaPaths,
+  }) : _shell = shell,
+       _cuts = cuts,
+       _toMake = toMake,
+       _mediaPaths = mediaPaths;
+
+  /// [project] in its pieces: each cut whose JSON this isolate keeps, as
+  /// that JSON.
+  factory AnicelProjectPieces.of(Project project) {
+    final toMake = <Cut>[];
+    Object pieceOf(Cut cut) {
+      if (_cutJson.keptUnder(cut, anicelFormatVersion) case final made?) {
+        return made;
+      }
+      toMake.add(cut);
+      return cut;
     }
-    if (saveDirectory != null) {
-      final relative = _relativeTo(path, saveDirectory);
-      if (relative != null) {
-        mediaRelativePaths[path] = relative;
+
+    return AnicelProjectPieces._(
+      shell: project.copyWith(
+        timelines: [
+          for (final timeline in project.timelines)
+            timeline.copyWith(
+              tracks: [
+                for (final track in timeline.tracks)
+                  track.copyWith(cuts: const []),
+              ],
+            ),
+        ],
+      ),
+      cuts: [
+        for (final timeline in project.timelines)
+          [
+            for (final track in timeline.tracks)
+              [for (final cut in track.cuts) pieceOf(cut)],
+          ],
+      ],
+      toMake: toMake,
+      // Asked of the whole project: a cut's rows name media too.
+      mediaPaths: projectMediaPaths(project),
+    );
+  }
+
+  /// The project with every track's cuts taken out — what the manifest
+  /// holds beside the cuts.
+  final Project _shell;
+
+  /// Timeline by timeline, track by track, each cut: its JSON as made
+  /// ([Uint8List]) or the [Cut] still to make.
+  final List<List<List<Object>>> _cuts;
+
+  /// The cuts [_cuts] holds still to make, in the order they stand there.
+  final List<Cut> _toMake;
+
+  final Set<String> _mediaPaths;
+
+  /// How many cuts these pieces still have to make — none, for a project
+  /// whose every cut this isolate has made before.
+  @visibleForTesting
+  int get cutsToMake => _toMake.length;
+
+  /// The manifest entry: [jsonBytes], compressed.
+  ///
+  /// The bytes are a codec byte followed by the payload — the same shape a
+  /// cel blob's tail has, through the same [compressAnicelPayload], so zstd
+  /// and the deflate floor are chosen in ONE place for both.
+  ({String name, Uint8List bytes}) entry({
+    String? saveDirectory,
+    Map<String, String> mediaEntryNames = const {},
+    AnicelSessionFields sessionFields = AnicelSessionFields.none,
+  }) {
+    final compressed = compressAnicelPayload(
+      jsonBytes(
+        saveDirectory: saveDirectory,
+        mediaEntryNames: mediaEntryNames,
+        sessionFields: sessionFields,
+      ),
+    );
+    return (
+      name: anicelProjectEntryNameCompressed,
+      bytes: Uint8List(1 + compressed.bytes.length)
+        ..[0] = compressed.codec
+        ..setRange(1, 1 + compressed.bytes.length, compressed.bytes),
+    );
+  }
+
+  /// The manifest's JSON as UTF-8, each cut still to make made here and
+  /// kept on this isolate ([made] reads them back).
+  ///
+  /// 🚨THE SAME BYTES the whole project made in one `jsonEncode`: the cuts'
+  /// own and everything around them are each `jsonEncode`d and laid side by
+  /// side as that one call lays them — opening only the containers the
+  /// cuts stand in; every other value is one call of its own.
+  Uint8List jsonBytes({
+    String? saveDirectory,
+
+    /// The entry each medium inside the archive is stored under — the
+    /// names the archive HOLDS, handed in.
+    ///
+    /// 🚨Not derived here. A framed entry's name carries its suffix, and
+    /// this used to derive every name from the path alone: from framing's
+    /// arrival (2026-08-31) to 2026-09-24 the manifest named the unframed
+    /// entry while the archive held the framed one, so a reopened project
+    /// looked for media the file did not have — and refused to save once
+    /// the original was gone.
+    Map<String, String> mediaEntryNames = const {},
+
+    /// What the session keeps beside the project — kept out of `project`
+    /// on purpose, see [AnicelSessionFields].
+    AnicelSessionFields sessionFields = AnicelSessionFields.none,
+  }) {
+    final mediaRelativePaths = <String, String>{};
+    final mediaEntries = <String, String>{};
+    for (final path in _mediaPaths) {
+      // Two ways for the project to find its media again, and which one
+      // applies is a property of the asset, not of the project: what lives
+      // INSIDE travels with the file and can never be lost or moved, while
+      // what stays outside is a path that may or may not still resolve.
+      // Inside wins where both could describe the same asset — the copy
+      // the project carries is the one it is sure of.
+      final inside = mediaEntryNames[path];
+      if (inside != null) {
+        mediaEntries[path] = inside;
+        continue;
+      }
+      if (saveDirectory != null) {
+        final relative = _relativeTo(path, saveDirectory);
+        if (relative != null) {
+          mediaRelativePaths[path] = relative;
+        }
       }
     }
+    final project = _shell.toJson();
+    final envelope = <String, Object?>{
+      'formatVersion': anicelFormatVersion,
+      'project': project,
+      if (mediaRelativePaths.isNotEmpty) 'mediaPaths': mediaRelativePaths,
+      if (mediaEntries.isNotEmpty) 'mediaEntries': mediaEntries,
+      if (sessionFields.grants.isNotEmpty) 'grants': sessionFields.grants,
+      if (sessionFields.mediaCrcs.isNotEmpty)
+        'mediaCrcs': sessionFields.mediaCrcs,
+      if (sessionFields.resume.isNotEmpty) 'resume': sessionFields.resume,
+    };
+    final opened = Set<Object>.identity()..addAll([envelope, project]);
+    final timelines = project['timelines']! as List<Object?>;
+    opened.add(timelines);
+    for (final (t, timeline) in timelines.indexed) {
+      final timelineJson = timeline! as Map<String, Object?>;
+      final tracks = timelineJson['tracks']! as List<Object?>;
+      opened.addAll([timelineJson, tracks]);
+      for (final (k, track) in tracks.indexed) {
+        final trackJson = track! as Map<String, Object?>;
+        opened.add(trackJson);
+        trackJson['cuts'] = _MadeCuts([
+          for (final piece in _cuts[t][k])
+            switch (piece) {
+              final Uint8List made => made,
+              final Cut cut => _cutJson.resolve(
+                cut,
+                anicelFormatVersion,
+                () => utf8.encode(jsonEncode(cut.toJson())),
+              ),
+              _ => throw StateError('a cut piece is bytes or a cut'),
+            },
+        ]);
+      }
+    }
+    final out = BytesBuilder(copy: false);
+    _writeJsonOpening(out, envelope, opened);
+    return out.takeBytes();
   }
-  return Uint8List.fromList(
-    utf8.encode(
-      jsonEncode({
-        'formatVersion': anicelFormatVersion,
-        'project': project.toJson(),
-        if (mediaRelativePaths.isNotEmpty) 'mediaPaths': mediaRelativePaths,
-        if (mediaEntries.isNotEmpty) 'mediaEntries': mediaEntries,
-        if (sessionFields.grants.isNotEmpty) 'grants': sessionFields.grants,
-        if (sessionFields.mediaCrcs.isNotEmpty)
-          'mediaCrcs': sessionFields.mediaCrcs,
-        if (sessionFields.resume.isNotEmpty) 'resume': sessionFields.resume,
-      }),
-    ),
-  );
+
+  /// The JSON of each cut that was still to make, in [_toMake]'s order —
+  /// read on the isolate that ran [jsonBytes].
+  List<Uint8List> get made => [
+    for (final cut in _toMake) _cutJson.keptUnder(cut, anicelFormatVersion)!,
+  ];
+
+  /// [made] — the JSON the save's isolate made — kept here, on the cuts
+  /// this side holds, so the next save carries them as bytes.
+  void keep(List<Uint8List> made) {
+    for (final (index, cut) in _toMake.indexed) {
+      _cutJson.resolve(cut, anicelFormatVersion, () => made[index]);
+    }
+  }
+}
+
+/// A track's cuts as JSON already made: written as `jsonEncode` writes a
+/// list of them.
+final class _MadeCuts {
+  const _MadeCuts(this.pieces);
+
+  final List<Uint8List> pieces;
+}
+
+/// [value] as `jsonEncode` writes it, as UTF-8 — opening only the maps and
+/// lists in [opened] to lay in the [_MadeCuts] they hold.
+void _writeJsonOpening(BytesBuilder out, Object? value, Set<Object> opened) {
+  const comma = 0x2C;
+  switch (value) {
+    case _MadeCuts(:final pieces):
+      out.addByte(0x5B);
+      for (final (index, piece) in pieces.indexed) {
+        if (index > 0) {
+          out.addByte(comma);
+        }
+        out.add(piece);
+      }
+      out.addByte(0x5D);
+    case final Map<Object?, Object?> map when opened.contains(map):
+      out.addByte(0x7B);
+      for (final (index, MapEntry(:key, value: item))
+          in map.entries.indexed) {
+        if (index > 0) {
+          out.addByte(comma);
+        }
+        out
+          ..add(utf8.encode(jsonEncode(key)))
+          ..addByte(0x3A);
+        _writeJsonOpening(out, item, opened);
+      }
+      out.addByte(0x7D);
+    case final List<Object?> list when opened.contains(list):
+      out.addByte(0x5B);
+      for (final (index, item) in list.indexed) {
+        if (index > 0) {
+          out.addByte(comma);
+        }
+        _writeJsonOpening(out, item, opened);
+      }
+      out.addByte(0x5D);
+    default:
+      out.add(utf8.encode(jsonEncode(value)));
+  }
 }
 
 /// Builds the .anicel bytes whole, IN MEMORY.
