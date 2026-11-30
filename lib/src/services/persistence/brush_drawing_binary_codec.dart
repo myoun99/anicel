@@ -15,6 +15,7 @@ import 'package:ffi/ffi.dart' show malloc;
 
 import 'anicel_payload_codec.dart';
 import '../../core/on_a_worker.dart';
+import '../../core/read_each_once.dart';
 import '../../models/bitmap_surface.dart';
 import '../../models/bitmap_tile.dart';
 import '../../models/brush_frame_key.dart';
@@ -1197,14 +1198,16 @@ class _ByteReader {
     }
     return (
       version: version,
+      // Each the read's ONE object for its value ([theOne]): a cel names
+      // the rows its document holds, and every cel of a file its size.
       key: BrushFrameKey(
-        projectId: ProjectId(string()),
-        trackId: TrackId(string()),
-        cutId: CutId(string()),
-        layerId: LayerId(string()),
-        frameId: FrameId(string()),
+        projectId: theOne(ProjectId(string())),
+        trackId: theOne(TrackId(string())),
+        cutId: theOne(CutId(string())),
+        layerId: theOne(LayerId(string())),
+        frameId: theOne(FrameId(string())),
       ),
-      canvasSize: CanvasSize(width: u32(), height: u32()),
+      canvasSize: theOne(CanvasSize(width: u32(), height: u32())),
       tileSize: u16(),
       follows: follows(version),
     );

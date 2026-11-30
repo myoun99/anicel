@@ -1,3 +1,4 @@
+import '../core/read_each_once.dart';
 import 'frame_id.dart';
 import 'media_asset.dart' show normalizedMediaPath;
 
@@ -78,7 +79,7 @@ class AudioClip {
   factory AudioClip.fromJson(Map<String, dynamic> json) {
     return AudioClip(
       filePath: json['file'] as String,
-      frameId: FrameId(json['frame'] as String),
+      frameId: theOne(FrameId(json['frame'] as String)),
       offsetFrames: json['offset'] as int? ?? 0,
       gain: (json['gain'] as num?)?.toDouble() ?? 1.0,
       clipped: json['clipped'] as bool? ?? false,

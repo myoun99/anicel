@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../../core/on_a_worker.dart';
+import '../../core/read_each_once.dart';
 import '../../core/path_names.dart' show folderOfPath, pathInFolder;
 import '../../core/progress_share.dart';
 import '../../core/screens_turn.dart';
@@ -22,7 +23,6 @@ import '../media/project_media_sources.dart'
     show ProjectConforms, mediaEntryNamesFor;
 import 'brush_drawing_binary_codec.dart';
 import 'compress_in_worker.dart';
-import 'document_ids.dart';
 import 'anicel_incremental_writer.dart';
 import 'open_project_file.dart';
 import 'same_file.dart';
@@ -1863,17 +1863,24 @@ class AnicelFileService {
         // ([anicelOldestReadFormatVersion]) would stop at its first cel in
         // words that name nothing — the refusal by its number comes first,
         // as the whole-archive parse's does (`parseAnicelArchiveBytes`).
-        final document = decodeAnicelProjectDocument(
-          decodeAnicelProjectEntryBytes(
-            projectEntry.name,
-            raf.readSync(projectEntry.length),
+        //
+        // 🔬ONE read ([OneRead]) of the document and of every cel's head,
+        // here on the worker: a cel names its row by the id object the
+        // document holds it by, so what comes back holds each id once and
+        // the screen's isolate walks no key for it (저장 2026-11-30). An
+        // id the document does not hold — a sheet's ink, a cel no row
+        // draws — is as its cel wrote it.
+        final read = OneRead();
+        final document = read.reading(
+          () => decodeAnicelProjectDocument(
+            decodeAnicelProjectEntryBytes(
+              projectEntry.name,
+              raf.readSync(projectEntry.length),
+            ),
           ),
         );
         done += projectEntry.length;
         report(doneShare(done, budget));
-        // Here, on the worker: what comes back holds each id once, and
-        // the screen's isolate walks no key for it (저장 2026-11-30).
-        final ids = DocumentIds(document.project);
         final cels = <BrushFrameKey, AnicelCelFileRef>{};
         for (final entry in celEntries) {
           raf.setPositionSync(entry.dataOffset);
@@ -1887,12 +1894,13 @@ class AnicelFileService {
             raf.setPositionSync(entry.dataOffset);
             headerBytes = raf.readSync(headerLength);
           }
-          final header = AnicelCelBlob(headerBytes); // Header-only parse.
-          cels[ids.keyOf(header.key)] = AnicelCelFileRef(
+          // Header-only parse.
+          final header = read.reading(() => AnicelCelBlob(headerBytes));
+          cels[header.key] = AnicelCelFileRef(
             filePath: filePath,
             dataOffset: entry.dataOffset,
             length: entry.length,
-            canvasSize: ids.sizeOf(header.canvasSize),
+            canvasSize: header.canvasSize,
             tileSize: header.tileSize,
             photoPaths: header.photoPaths,
             showsSomething: header.showsSomething,

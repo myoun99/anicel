@@ -20,10 +20,10 @@ import '../../helpers/project_scratch_folder.dart';
 /// Card a-cut-holds-four-thousand-objects-on-the-dart-heap (2026-11-30):
 /// an open read each cel's head into five ids of its own and a canvas size
 /// of its own, beside the same ids the document held — a third of what a
-/// cut weighed on the heap. A cel's key now names the document's rows by
-/// the document's own objects (`DocumentIds`), on the worker that reads
-/// them (저장 2026-11-30 21:08: on the screen's isolate it would walk
-/// every key there).
+/// cut weighed on the heap. The document and every cel's head are ONE
+/// read now (`OneRead`), so a cel's key names the document's rows by the
+/// document's own objects — on the worker that reads them (저장 2026-11-30
+/// 21:08: on the screen's isolate it would walk every key there).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -84,6 +84,11 @@ void main() {
     expect(identical(ownKey.cutId, openedCut.id), isTrue);
     expect(identical(ownKey.layerId, openedRow.id), isTrue);
     expect(identical(ownKey.frameId, openedRow.frames.first.id), isTrue);
+    expect(
+      identical(openedRow.timeline[0]!.frameId, openedRow.frames.first.id),
+      isTrue,
+      reason: 'a block names its drawing by the id the drawing holds',
+    );
 
     final sheetKey = opened.cels.keys.firstWhere((key) => key == sheet);
     expect(

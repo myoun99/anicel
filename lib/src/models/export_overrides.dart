@@ -1,5 +1,6 @@
 import '../core/collection_equality.dart';
 import '../core/frozen_collections.dart';
+import '../core/read_each_once.dart';
 import 'cut_id.dart';
 import 'export_cel_kind.dart';
 import 'frame_id.dart';
@@ -267,8 +268,8 @@ class ExportCelsCutDelta {
   };
 
   static ExportCelRef _refFromJson(Map<String, dynamic> json) => (
-    row: LayerId(json['row'] as String),
-    cel: FrameId(json['cel'] as String),
+    row: theOne(LayerId(json['row'] as String)),
+    cel: theOne(FrameId(json['cel'] as String)),
   );
 
   /// One spelling whatever order the hand worked in, so a saved file does
@@ -347,7 +348,9 @@ class ExportCelsCutDelta {
     return ExportCelsCutDelta(
       axisPicks: {
         for (final entry in picks.entries)
-          LayerId(entry.key): LayerId(entry.value as String),
+          theOne(LayerId(entry.key)): theOne(
+            LayerId(entry.value as String),
+          ),
       },
       skippedPages: {
         for (final page in pages.cast<Map<String, dynamic>>())
@@ -360,12 +363,12 @@ class ExportCelsCutDelta {
       },
       layerOverrides: {
         for (final entry in raw.entries)
-          LayerId(entry.key): entry.value as bool,
+          theOne(LayerId(entry.key)): entry.value as bool,
       },
       skippedCels: _refsFromJson(json['skippedCels']),
       filmLayers: {
         for (final entry in film.entries)
-          LayerId(entry.key): entry.value as bool,
+          theOne(LayerId(entry.key)): entry.value as bool,
       },
       cameraOver: _refsFromJson(json['cameraOver']),
       guidesOver: _refsFromJson(json['guidesOver']),
@@ -485,10 +488,12 @@ class ExportProjectOverrides {
     final excluded = json['excludedCuts'] as List<dynamic>? ?? const [];
     final deltas = json['celsCutDeltas'] as Map<String, dynamic>? ?? const {};
     return ExportProjectOverrides(
-      excludedCutIds: {for (final id in excluded) CutId(id as String)},
+      excludedCutIds: {
+        for (final id in excluded) theOne(CutId(id as String)),
+      },
       celsCutDeltas: {
         for (final entry in deltas.entries)
-          CutId(entry.key): ExportCelsCutDelta.fromJson(
+          theOne(CutId(entry.key)): ExportCelsCutDelta.fromJson(
             entry.value as Map<String, dynamic>,
           ),
       },

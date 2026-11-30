@@ -1,5 +1,6 @@
 import '../core/collection_equality.dart' show mapEquals;
 import '../core/frozen_collections.dart';
+import '../core/read_each_once.dart';
 import 'cut_id.dart';
 import 'se_dialogue_spacing.dart';
 
@@ -117,7 +118,7 @@ final class SeLineTypes {
       own: SeLineType.fromJson(json['seType']),
       byCut: {
         for (final MapEntry(:key, :value) in byCut.entries)
-          CutId(key): SeLineType.fromJson(value),
+          theOne(CutId(key)): SeLineType.fromJson(value),
       },
     );
   }

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../core/collection_equality.dart';
 import '../core/frozen_collections.dart';
+import '../core/read_each_once.dart';
 import '../core/unit_direction.dart';
 import 'canvas_point.dart';
 import 'string_id.dart';
@@ -13,7 +14,7 @@ final class GuideId extends StringId {
   const GuideId(super.value);
 
   factory GuideId.fromJson(Map<String, dynamic> json) =>
-      GuideId(json['value'] as String);
+      theOne(GuideId(json['value'] as String));
 }
 
 /// The guide families. The library panel groups by this, and the two act
