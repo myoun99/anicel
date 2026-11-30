@@ -5,10 +5,13 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/attached_mode.dart';
 import 'package:anicel/src/models/attached_placement.dart';
+import 'package:anicel/src/models/conte_group.dart' show storyboardLayerForCut;
 import 'package:anicel/src/models/exposure_memo.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/storyboard_coverage.dart';
+import 'package:anicel/src/models/timeline_coverage.dart'
+    show TimelineBlockEdge;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 import 'package:anicel/src/ui/widgets/cursor_notice.dart';
@@ -31,6 +34,14 @@ import '../../helpers/a_session_of_painted_rows.dart';
 /// buttons lit, the same blocks, the same pictures in them, the same memos
 /// on them, the same band, the same row stood on. A rule that left the
 /// conte out would split the two here.
+///
+/// 🗣️F-629 (유저 2026-12-01): 「콘티레이어 아직도 블록 규칙 사본존재하네.
+/// 최대한 일반레이어랑 똑같이 … 블록 여러개 선택후 엣지조절시 일반레이어처럼
+/// 일괄조작 안되고 엣지 누른 블록만 조절됨」 — the EDGES join the matrix, by
+/// both doors the conte's family is gripped through: its rows on the
+/// timeline, and the panels' grips, against a drawing's family on the
+/// timeline. ⚠️The conte's own LEADING edges on the panels are the cut's
+/// (유저 2026-08-02) and stand out of it (F-629-Q1).
 ///
 /// The answers are said by ROLE — which row of the family, which block,
 /// whose picture — not by id, so the two families compare.
@@ -216,8 +227,83 @@ void main() {
     return true;
   }
 
+  /// What a grip on the panels on [edge] of [row]'s block at [start]
+  /// begins, as the panels' edges begin it (`_StoryboardPanelEdges`): on
+  /// the conte a trailing edge is its panel's comma and the last one the
+  /// cut's own end; on a row riding it, its own block's edge.
+  bool panelGrip(
+    EditorSessionManager s,
+    LayerId row,
+    int start,
+    TimelineBlockEdge edge,
+  ) {
+    final cut = s.requireActiveCut;
+    if (storyboardLayerForCut(cut)?.id != row) {
+      return s.edgeDrag.beginStripRowEdgeDrag(
+        cutId: cut.id,
+        layerId: row,
+        blockStartIndex: start,
+        edge: edge,
+      );
+    }
+    expect(edge, TimelineBlockEdge.end, reason: 'F-629-Q1');
+    final last = shownRow(s, row).timeline.keys.reduce(math.max);
+    return start == last
+        ? s.edgeDrag.beginCutEdgeDrag(cutId: cut.id, edge: edge)
+        : s.edgeDrag.beginStoryboardCommaDrag(
+            cutId: cut.id,
+            blockStartIndex: start,
+          );
+  }
+
+  /// A hand on [edge] of [row]'s block at [start], carried [frames] on and
+  /// let go — on the panels where [onThePanels] and the row is the conte's
+  /// family's, else on the timeline; whether it could be gripped.
+  bool edgeDragged(
+    EditorSessionManager s,
+    LayerId row,
+    int start,
+    TimelineBlockEdge edge, {
+    required int frames,
+    bool onThePanels = false,
+  }) {
+    final edges = s.edgeDrag;
+    if (onThePanels && s.layerById(row)!.kind == LayerKind.storyboard) {
+      if (!panelGrip(s, row, start, edge)) {
+        return false;
+      }
+      edges.updateCutEdgeDrag(frames);
+      edges.endCutEdgeDrag();
+      return true;
+    }
+    if (!edges.beginExposureEdgeDrag(
+      layerId: row,
+      blockStartIndex: start,
+      edge: edge,
+    )) {
+      return false;
+    }
+    edges.updateExposureEdgeDrag(frames);
+    edges.endExposureEdgeDrag();
+    return true;
+  }
+
+  /// [row]'s last block's start.
+  int lastOf(EditorSessionManager s, LayerId row) =>
+      shownRow(s, row).timeline.keys.reduce(math.max);
+
   ToolbarPanelContext pill(EditorSessionManager s) =>
       TimelineToolbarPanelContext(s);
+
+  /// The pill [row] is pressed through: the panels' for the conte's family
+  /// where [onThePanels], else the timeline's.
+  ToolbarPanelContext pillFor(
+    EditorSessionManager s,
+    LayerId row, {
+    required bool onThePanels,
+  }) => onThePanels && s.layerById(row)!.kind == LayerKind.storyboard
+      ? StoryboardToolbarPanelContext(s)
+      : pill(s);
 
   /// Each verb pressed with [it] the row of the role under test and
   /// [plain] the plain row beside the family; it says which buttons were
@@ -352,20 +438,146 @@ void main() {
           sweep(s, plain, from: 0, to: 4, over: it);
           return 'swept';
         },
+        for (final panels in [false, true]) ...{
+          'its second block\'s trailing edge dragged two on, standing'
+              '${panels ? ' — on the panels' : ''}': (s, it, _, _) {
+            standOn(s, it, 4);
+            final ok = edgeDragged(
+              s,
+              it,
+              4,
+              TimelineBlockEdge.end,
+              frames: 2,
+              onThePanels: panels,
+            );
+            return 'gripped $ok';
+          },
+          'its first two blocks selected, the first\'s trailing edge dragged '
+              'two on${panels ? ' — on the panels' : ''}': (s, it, _, _) {
+            select(s, it, 0, 7);
+            final ok = edgeDragged(
+              s,
+              it,
+              0,
+              TimelineBlockEdge.end,
+              frames: 2,
+              onThePanels: panels,
+            );
+            return 'gripped $ok';
+          },
+          'its last blocks selected, the last\'s trailing edge dragged one '
+              'on${panels ? ' — on the panels, the cut\'s end' : ''}': (
+            s,
+            it,
+            _,
+            _,
+          ) {
+            select(s, it, 4, s.requireActiveCut.duration - 1);
+            final ok = edgeDragged(
+              s,
+              it,
+              lastOf(s, it),
+              TimelineBlockEdge.end,
+              frames: 1,
+              onThePanels: panels,
+            );
+            return 'gripped $ok';
+          },
+          'a band over it and the plain row, its first block\'s trailing '
+              'edge dragged one on${panels ? ' — on the panels' : ''}': (
+            s,
+            it,
+            plain,
+            _,
+          ) {
+            s.clearTimelineSelections();
+            sweep(s, it, from: 0, to: 4, over: plain);
+            final ok = edgeDragged(
+              s,
+              it,
+              0,
+              TimelineBlockEdge.end,
+              frames: 1,
+              onThePanels: panels,
+            );
+            return 'gripped $ok';
+          },
+          // Longer, not shorter: a conte's cut rides its row's end
+          // (F-91), which a drawing's cut does not — [answerOf] reads past
+          // the cut, never short of it.
+          'its first two blocks selected, comma 5'
+              '${panels ? ' — on the panels' : ''}': (s, it, _, _) {
+            select(s, it, 0, 7);
+            final bar = pillFor(s, it, onThePanels: panels);
+            final lit = bar.canSetComma;
+            bar.setComma(5);
+            return 'comma $lit';
+          },
+          'its second block selected, X'
+              '${panels ? ' — on the panels' : ''}': (s, it, _, _) {
+            select(s, it, 4, 7);
+            final bar = pillFor(s, it, onThePanels: panels);
+            final lit = bar.canBlankExposure;
+            bar.blankExposure();
+            return 'x $lit';
+          },
+        },
+        'its first two blocks selected, the second\'s leading edge dragged '
+            'one back': (s, it, _, _) {
+          select(s, it, 0, 7);
+          final ok = edgeDragged(
+            s,
+            it,
+            4,
+            TimelineBlockEdge.start,
+            frames: -1,
+          );
+          return 'gripped $ok';
+        },
       };
+
+  /// THE CONTE'S OWN RULES — the cells where the conte answers what a
+  /// drawing does not, each because someone said so: what is pressed
+  /// there instead, said as what it lights and leaves.
+  ///
+  /// 🗣️F-107 (유저 2026-09-12): 「콘티레이어에선 불가능한 버튼 비활성화.
+  /// 우선 프레임의 x버튼」 — an X makes an empty cell, which a covering row
+  /// has none of: on the conte the X is dark and nothing moves, by either
+  /// panel's pill. (Its free row is no covering row, and its synced row
+  /// answers as a drawing's.)
+  final kept = <(String, String), String Function(
+    EditorSessionManager s,
+    LayerId it,
+    LayerId plain,
+    LayerId synced,
+  )>{
+    for (final verb in verbs.keys)
+      if (verb.startsWith('its second block selected, X'))
+        (verb, 'base'): (s, it, _, _) {
+          select(s, it, 4, 7);
+          return 'x false';
+        },
+  };
 
   /// [verb] pressed on the row of [role] of the family on [base]: what was
   /// lit, then what shows — the base's rows read as a base of [kind] holds
-  /// them ([answerOf]).
+  /// them ([answerOf]). [instead] presses that in its place.
   String answer(
     LayerId Function(EditorSessionManager s, List<int> frames) base,
     String verb,
     String role, {
     LayerKind? kind,
+    String Function(
+      EditorSessionManager s,
+      LayerId it,
+      LayerId plain,
+      LayerId synced,
+    )?
+    instead,
   }) {
     final (:s, :rows) = familyOn(base);
     final pictures = picturesOf(s, rows);
-    final lit = verbs[verb]!(
+    final lit = (instead ?? verbs[verb]!)(
       s,
       rows[role]!,
       rows['plain']!,
@@ -388,6 +600,11 @@ void main() {
       LayerKind.animation,
     );
     expect(
+      conte.s.layerById(conte.rows['free']!)!.kind,
+      LayerKind.storyboard,
+      reason: 'the row riding the conte is gripped on the panels',
+    );
+    expect(
       answerOf(conte.s, conte.rows, picturesOf(conte.s, conte.rows)),
       answerOf(drawing.s, drawing.rows, picturesOf(drawing.s, drawing.rows)),
     );
@@ -396,6 +613,16 @@ void main() {
   for (final verb in verbs.keys) {
     group(verb, () {
       for (final role in roles.skip(1)) {
+        final instead = kept[(verb, role)];
+        if (instead != null) {
+          test('on the conte\'s $role row, the conte\'s own rule', () {
+            expect(
+              answer(conteRow, verb, role),
+              answer(conteRow, verb, role, instead: instead),
+            );
+          });
+          continue;
+        }
         test('on the conte\'s $role row as on a drawing\'s', () {
           expect(
             answer(conteRow, verb, role),
