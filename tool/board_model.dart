@@ -514,17 +514,31 @@ String boardShotsDir(File records) => '${records.parent.path}/board-shots';
 /// the records a tool asks for, a letter (card card-shots-unseen-by-sessions,
 /// 11-04: a session read F-558 as having no screenshot because only the page
 /// asked).
-List<String> shotsFor(String shotsDir, String id) {
+List<String> shotsFor(String shotsDir, String id) =>
+    shotsOf(shotNames(shotsDir), id);
+
+/// Every screenshot in [shotsDir], by file name, sorted — the folder read
+/// once, for a reader that asks about many cards to pick each one's from
+/// ([shotsOf]).
+/// 🚨11-30: `/api/records?since=` and a session's letters listed the folder
+/// once A CARD — 1,265 files, about 10ms a time — and the board, which answers
+/// one request at a time, stood 66s and 58s behind two such asks. Measured on
+/// the live records: `since=2026-11-01` (1,683 cards) 18.6s → 1.2s, a
+/// since of this afternoon (40 cards) 695ms → 51ms.
+List<String> shotNames(String shotsDir) {
   final dir = Directory(shotsDir);
   if (!dir.existsSync()) return const [];
-  final out = <String>[];
-  for (final f in dir.listSync()) {
-    final name = f.path.split(RegExp(r'[\\/]')).last;
-    if (name.startsWith('$id-') && name.endsWith('.png')) out.add(name);
-  }
-  out.sort();
-  return out;
+  return [
+    for (final f in dir.listSync())
+      if (f.path.endsWith('.png')) f.path.split(RegExp(r'[\\/]')).last,
+  ]..sort();
 }
+
+/// Card [id]'s screenshots among [names] ([shotNames]), in their order.
+List<String> shotsOf(Iterable<String> names, String id) => [
+      for (final name in names)
+        if (name.startsWith('$id-')) name,
+    ];
 
 /// [shots] as a session reads them in text: one line each, the picture's
 /// address on the server that holds the records.
