@@ -93,12 +93,16 @@ void main() {
       kind: PointerDeviceKind.mouse,
     );
     await tester.pump();
-    await hand.moveBy(const Offset(24, 0));
-    await tester.pump();
-    await tester.pump();
+    // Two moves, a frame apart: each is the hand's travel since the last,
+    // and the line goes the whole way.
+    for (final _ in [1, 2]) {
+      await hand.moveBy(const Offset(16, 0));
+      await tester.pump();
+      await tester.pump();
+    }
 
     expect(session.dragPreview.value, isA<CutTrimDragPreview>());
-    expect(theBox(tester).text, '${before + 3}f', reason: 'live');
+    expect(theBox(tester).text, '${before + 4}f', reason: 'live');
     expect(
       session.cutById(cut)!.duration,
       before,
@@ -107,7 +111,7 @@ void main() {
 
     await hand.up();
     await tester.pumpAndSettle();
-    expect(session.cutById(cut)!.duration, before + 3);
+    expect(session.cutById(cut)!.duration, before + 4);
     expect(session.historyManager.undoCount, steps + 1);
     expect(session.dragPreview.value, isNull);
   });
