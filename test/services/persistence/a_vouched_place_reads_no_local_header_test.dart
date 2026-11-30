@@ -1,7 +1,22 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/bitmap_surface.dart';
+import 'package:anicel/src/models/bitmap_tile.dart';
+import 'package:anicel/src/models/brush_frame_key.dart';
+import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/tile_coord.dart';
+import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/services/brush_frame_store.dart';
+import 'package:anicel/src/services/persistence/anicel_file_service.dart';
 import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart';
+import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
+import 'package:anicel/src/services/persistence/save_stretch.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/temp_dir.dart';
@@ -28,6 +43,28 @@ void main() {
   Uint8List filled(int length, int seed) => Uint8List.fromList(
     List<int>.generate(length, (i) => (i * seed + 1) & 0xFF),
   );
+
+  BrushFrameKey celKey(String frame) => BrushFrameKey(
+    projectId: const ProjectId('p'),
+    trackId: const TrackId('t'),
+    cutId: const CutId('c'),
+    layerId: const LayerId('l'),
+    frameId: FrameId(frame),
+  );
+
+  BitmapSurface surface(int seed) {
+    const side = defaultCelTileSize;
+    return BitmapSurface(
+      canvasSize: const CanvasSize(width: side, height: side),
+      tileSize: side,
+      tiles: {
+        TileCoord(x: 0, y: 0): BitmapTile(
+          size: side,
+          pixels: filled(side * side * 4, seed),
+        ),
+      },
+    );
+  }
 
   /// Three entries — the middle one the test looks at — with the middle
   /// one's local header garbled where its name length sits.
@@ -107,5 +144,51 @@ void main() {
     );
 
     expect(vouched.entryNamed(middle.name)!.dataOffset, middle.dataOffset);
+  });
+
+  /// And the save is the reader that vouches: its clean cels' refs.
+  test('🎯a save reads no local header of a clean cel — and so does not ask '
+      'whether one was rewritten in place', () async {
+    const service = AnicelFileService();
+    final path = '${directory.path}/saved.anicel';
+    final project = createDefaultProject().copyWith(
+      id: const ProjectId('p'),
+    );
+    final store = BrushFrameStore()
+      ..storeBakedSurface(celKey('f1'), surface(3))
+      ..storeBakedSurface(celKey('f2'), surface(5));
+    await service.save(
+      project: project,
+      brushFrameStore: store,
+      filePath: path,
+    );
+    final f1 = parseAnicelZipLayoutFile(
+      path,
+    ).entryNamed(anicelCelEntryName(celKey('f1')))!;
+    final raf = File(path).openSync(mode: FileMode.append);
+    try {
+      raf
+        ..setPositionSync(f1.localHeaderOffset + 26)
+        ..writeFromSync(const [0x40, 0x00]);
+    } finally {
+      raf.closeSync();
+    }
+
+    store.storeBakedSurface(celKey('f2'), surface(9));
+    final stretches = <SaveStretch>[];
+    await service.save(
+      project: project,
+      brushFrameStore: store,
+      filePath: path,
+      onStretch: stretches.add,
+    );
+
+    expect(
+      stretches,
+      contains(SaveStretch.compacting),
+      reason:
+          'read, the garbled header would have put f1 somewhere its ref '
+          'does not read, and the save would have written the file whole',
+    );
   });
 }
