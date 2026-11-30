@@ -2269,8 +2269,9 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
                   _drawTracedShape,
               onDrawShapeDragged:
                   _showTracedShape,
-              shapeKeepsRatio:
-                  _brush.shapeOptions.ratioLock,
+              // Asked as the shape is drawn: this panel does not rebuild for
+              // the switch (H117).
+              shapeKeepsRatio: () => _brush.shapeOptions.ratioLock,
               // 🚨WHOEVER HEARS THE PRESS ASKS FOR THE CEL, AND ONLY ONE
               // DOES (I-10) — the text layer's door too. Content that is not
               // one cel answers with the cel under the press (F-420).

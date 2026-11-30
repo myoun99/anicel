@@ -124,6 +124,7 @@ void main() {
       Future<void> Function(CanvasViewport viewport) setViewport,
       ValueNotifier<TransformToolOptions> transformOptions,
       BrushEditCacheInvalidationSink cacheSink,
+      ValueNotifier<BrushToolState> brush,
     })
   >
   pumpSelectionPanel(
@@ -292,6 +293,7 @@ void main() {
       },
       transformOptions: transformOptions,
       cacheSink: cacheSink,
+      brush: brush,
     );
   }
 
@@ -8655,6 +8657,46 @@ void main() {
         expect(inkAt(line.coordinator, 219, 204), isNonZero);
         expect(inkAt(line.coordinator, 219, 205), 0, reason: 'with no rise');
         expect(inkAt(line.coordinator, 215, 229), 0);
+      });
+
+      // 🗣️H117 (유저 2026-11-30, 갤탭): 「각도스냅 체크해도 스냅안되고 다시
+      // 체크해제하면 오히려 되고」 — the first shape after the switch moved
+      // was drawn by the switch as it had stood: the panel rebuilds for its
+      // tool and shape alone (H40 ②), and the switch was read at its build.
+      testWidgets('🚨the switch moved reaches the very next shape — on, then '
+          'off again — with the panel standing', (tester) async {
+        final env = await pumpSelectionPanel(
+          tester,
+          tool: CanvasTool.shape,
+          shapeOptions: free,
+        );
+        Future<void> switchTo(ShapeToolOptions options) async {
+          env.brush.value = env.brush.value.copyWith(shapeOptions: options);
+          await tester.pump();
+        }
+
+        await switchTo(kept);
+        await dragOnLayer(
+          tester,
+          const Offset(100, 100),
+          const Offset(200, 150),
+        );
+        await tester.pump();
+        expect(env.coordinator, isASquare(), reason: 'on: the first shape');
+
+        await switchTo(free);
+        await dragOnLayer(
+          tester,
+          const Offset(300, 100),
+          const Offset(400, 150),
+        );
+        await tester.pump();
+        expect(
+          inkAt(env.coordinator, 350, 150),
+          isNonZero,
+          reason: 'off again: the next shape as dragged',
+        );
+        expect(inkAt(env.coordinator, 350, 199), 0);
       });
 
       testWidgets('with the switch off a shape is as it was dragged', (

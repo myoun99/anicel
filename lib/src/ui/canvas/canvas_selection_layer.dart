@@ -150,6 +150,10 @@ BitmapSurface _floatGround(PasteboardWall pasteboard) => BitmapSurface(
 @visibleForTesting
 int debugFloatSurfacesMade = 0;
 
+/// The 「비율 고정」 switch of a host that has none
+/// ([CanvasSelectionLayer.shapeKeepsRatio]): off.
+bool _keepsNoRatio() => false;
+
 /// The P9 selection interaction layer, mounted over the canvas while a
 /// selection tool is active (Photoshop/CSP language):
 ///
@@ -179,7 +183,7 @@ class CanvasSelectionLayer extends StatefulWidget {
     this.onFillOutline,
     this.onDrawShape,
     this.onDrawShapeDragged,
-    this.shapeKeepsRatio = false,
+    this.shapeKeepsRatio = _keepsNoRatio,
     this.onPressNeedsCel,
     this.guides,
     this.shiftLine,
@@ -321,7 +325,14 @@ class CanvasSelectionLayer extends StatefulWidget {
   /// laid on the glass — turns it the other way round for as long as it is
   /// held. Read by no other verb: a selection's Shift held at the press is
   /// its combine mode, and a lasso's pressed during the drag its 45° lock.
-  final bool shapeKeepsRatio;
+  ///
+  /// 🚨ASKED AS THE SHAPE IS DRAWN, NOT HANDED AS IT STOOD (H117, 유저
+  /// 2026-11-30 on a Galaxy Tab: 「각도스냅 체크해도 스냅안되고 다시
+  /// 체크해제하면 오히려 되고」). ↩️It was a value the host read at its
+  /// build, and the canvas panel rebuilds for its tool and shape alone
+  /// (H40 ②, `BrushCanvasPanel.structureOf`): the first shape after the
+  /// switch moved was drawn by the switch as it had stood.
+  final bool Function() shapeKeepsRatio;
 
   /// Asks the host for a cel to draw on, for a press of the SHAPE tool on a
   /// frame that has none: true when one was made, false when none could be
@@ -1134,7 +1145,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// held before the press and pressed during the drag are one question.
   bool get _shapeKeepsRatioNow =>
       widget.tool == CanvasSelectionTool.drawShape &&
-      widget.shapeKeepsRatio != _shiftHeld;
+      widget.shapeKeepsRatio() != _shiftHeld;
 
   /// Whether the drag's Shift is held now — the key, or the finger the drag
   /// reads as one ([_dragTakesAModifierTouch]).
