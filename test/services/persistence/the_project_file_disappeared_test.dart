@@ -369,23 +369,19 @@ void main() {
       // f2 drawn on and parked in the run's room — its only copy — and the
       // park taken away. f3 drawn after it, so f2 is the one the budget
       // sends out (the cel last drawn stays).
-      final room = Directory(SessionScratch.stagedFolder());
-      List<FileSystemEntity> inTheRoom() => [
-        for (final entity in room.listSync(recursive: true))
-          if (entity is File) entity,
-      ];
-      final before = {for (final file in inTheRoom()) file.path};
       store.hotCelByteBudget = 0;
       store.storeBakedSurface(key('p', 'f2'), inked(9));
       store.storeBakedSurface(key('p', 'f3'), inked(11));
       await store.drainCooling();
-      expect(store.isCelCold(key('p', 'f2')), isTrue, reason: 'premise');
-      final parks = [
-        for (final file in inTheRoom())
-          if (!before.contains(file.path)) file,
-      ];
-      expect(parks, hasLength(1), reason: 'premise: f2 parked, and only f2');
-      parks.single.deleteSync();
+      final park = File(
+        store.bakedSnapshotForSave().cold[key('p', 'f2')]!.filePath,
+      );
+      expect(
+        park.parent.path,
+        startsWith(SessionScratch.stagedFolder()),
+        reason: 'premise: f2 parked in the run\'s room',
+      );
+      park.deleteSync();
 
       expect(
         await savedAgain(store, path),
