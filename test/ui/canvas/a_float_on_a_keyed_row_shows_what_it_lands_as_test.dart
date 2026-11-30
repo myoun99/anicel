@@ -1340,68 +1340,96 @@ void main() {
     return under.inflate(60);
   }
 
+  // Carried two ways: by the hand, a drag showing its own surface — a new
+  // painter at every build —, and by the box's values, a warp showing the
+  // one resample it made. ⚠️The warp's paint stays the same paint till
+  // something in it changes: its row is drawn again for a landing that came
+  // up only where the paint carries it (`SelectionFloatPaint.landingUp`).
   for (final (scene, keyed, laid) in [
     ('on a keyed row', true, artOverSheet),
     ('under a text', false, sheetUnderAText),
   ]) {
-    testWidgets('🚨a float carried $scene lands where it is carried with no '
-        'wait for the GPU, and the landing of where it stopped comes up by '
-        'itself', (tester) async {
-      final c = await open(tester, projectOf(_Rows.live, keyed: keyed));
-      final region = await laid(tester, c);
-      final step = holdIn(tester, region);
-      final first = step + handFor(tester, 40, 30);
-      final second = step + handFor(tester, 46, 34);
-      final commands = await select(tester, _Rows.live, region);
+    for (final warped in [false, true]) {
+      final how = warped ? 'warped' : 'carried';
+      testWidgets('🚨a float $how $scene lands where it is $how with no '
+          'wait for the GPU, and the landing of where it stopped comes up '
+          'by itself', (tester) async {
+        final c = await open(tester, projectOf(_Rows.live, keyed: keyed));
+        final region = await laid(tester, c);
+        final step = holdIn(tester, region);
+        // Asked with the text tool in hand, as [carry]'s are.
+        final places = {
+          for (final (dx, dy) in const [(40.0, 30.0), (46.0, 34.0)])
+            (dx, dy): step + handFor(tester, dx, dy),
+        };
+        final commands = await select(tester, _Rows.live, region);
+        TestGesture? hand;
+        // Where the float is carried to, by (dx, dy).
+        Future<void> carryBy(double dx, double dy) async {
+          if (warped) {
+            commands.editTransformValues(
+              (now) => now.copyWith(tx: dx, ty: dy, sx: 1.25, sy: 1.25),
+            );
+            await tester.pump();
+            return;
+          }
+          final held = hand ??= await tester.startGesture(
+            step,
+            kind: PointerDeviceKind.mouse,
+          );
+          await tester.pump();
+          await held.moveTo(places[(dx, dy)]!);
+        }
 
-      final hand = await tester.startGesture(
-        step,
-        kind: PointerDeviceKind.mouse,
-      );
-      await tester.pump();
-      await hand.moveTo(first);
-      await settle(tester);
-      final there = shownLanding(tester);
-      final atFirst = await composite(tester);
+        if (warped) {
+          await pressCtrl(tester, LogicalKeyboardKey.keyT);
+          commands.beginTransform();
+          await settle(tester);
+        }
+        await carryBy(40, 30);
+        await settle(tester);
+        final there = shownLanding(tester);
+        final atFirst = await composite(tester);
 
-      final ledger = EngineTileLedger.instance;
-      final waited = ledger.debugLandingsWaited;
-      await hand.moveTo(second);
-      await pumpFrames(tester, 2);
+        final ledger = EngineTileLedger.instance;
+        final waited = ledger.debugLandingsWaited;
+        await carryBy(46, 34);
+        await pumpFrames(tester, 2);
 
-      expect(
-        ledger.debugLandingsWaited - waited,
-        0,
-        reason: 'no landing of where the hand carried it was waited for',
-      );
-      await settle(tester);
-      expect(
-        ledger.debugLandingsWaited - waited,
-        0,
-        reason: 'nor of where it stopped, its texts laid over it',
-      );
-      expect(
-        identical(shownLanding(tester), there),
-        isFalse,
-        reason: 'the landing of where the hand stopped came up by itself',
-      );
-      final carried = await composite(tester);
-      expect(
-        _apart(atFirst, carried),
-        greaterThan(0),
-        reason: '⛔CONTROL: where it stopped shows apart from where it was',
-      );
-      await hand.up();
-      await settle(tester);
-      await windowBehind(tester, () async => commands.applyTransform());
-      await settle(tester);
-      expect(
-        _apart(carried, await composite(tester)),
-        0,
-        reason: 'the row SHOWS where the hand stopped as it lands there — '
-            'told it came up, not only asked',
-      );
-    });
+        expect(
+          ledger.debugLandingsWaited - waited,
+          0,
+          reason: 'no landing of where it was carried was waited for',
+        );
+        await settle(tester);
+        expect(
+          ledger.debugLandingsWaited - waited,
+          0,
+          reason: 'nor of where it stopped, its texts laid over it',
+        );
+        expect(
+          identical(shownLanding(tester), there),
+          isFalse,
+          reason: 'the landing of where it stopped came up by itself',
+        );
+        final carried = await composite(tester);
+        expect(
+          _apart(atFirst, carried),
+          greaterThan(0),
+          reason: '⛔CONTROL: where it stopped shows apart from where it was',
+        );
+        await hand?.up();
+        await settle(tester);
+        await windowBehind(tester, () async => commands.applyTransform());
+        await settle(tester);
+        expect(
+          _apart(carried, await composite(tester)),
+          0,
+          reason: 'the row SHOWS where it stopped as it lands there — told '
+              'it came up, not only asked',
+        );
+      });
+    }
   }
 }
 
