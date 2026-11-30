@@ -5,7 +5,8 @@ import '../../models/cut_id.dart';
 import '../repaint_props.dart';
 import '../theme/app_theme.dart';
 import 'axis_turn.dart';
-import 'ruler_marker_layer.dart' show rulerMarkerBandShare;
+import 'ruler_marker_layer.dart'
+    show rulerMarkerBandShare, rulerMarkerNotchShare;
 import 'timeline_cut_end_boundary_line.dart';
 import 'timeline_cut_end_handle.dart';
 import 'timeline_drag_preview.dart';
@@ -137,16 +138,26 @@ class RulerEndLine extends StatelessWidget {
   }
 }
 
-/// The flag's outline in a [box] the grip's size: a pennant from its pole —
-/// the box's near edge, where the line stands — to a point at the far edge,
-/// over the markers' band of the ruler's breadth.
+/// The flag's outline in a [box] the grip's size: from its pole — the
+/// box's near edge, where the line stands — to the far edge, over the
+/// markers' band of the ruler's breadth, the tail of a marker's ribbon cut
+/// into its fly ([rulerMarkerNotchShare]): the markers' flag, flown.
+///
+/// ↩️A pennant (▶) first: where the line stands on a second — a cut of 24
+/// or 48 frames — the next second's number stood under the flag's slanted
+/// edge and showed past it. A swallowtail covers its pole's side whole.
 Path rulerEndFlagOutline(Axis axis, Size box) {
   final along = extentAlong(axis, box);
   final band = extentAcross(axis, box) * rulerMarkerBandShare;
   Offset at(double along, double across) =>
       offsetAlong(axis, along: along, across: across);
-  return Path()
-    ..addPolygon([at(0, 0), at(along, band / 2), at(0, band)], true);
+  return Path()..addPolygon([
+    at(0, 0),
+    at(along, 0),
+    at(along * (1 - rulerMarkerNotchShare), band / 2),
+    at(along, band),
+    at(0, band),
+  ], true);
 }
 
 /// The end line's flag, in the line's red ([rulerEndFlagOutline]). Public

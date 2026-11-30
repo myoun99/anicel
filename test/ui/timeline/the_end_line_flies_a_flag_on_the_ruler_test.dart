@@ -123,6 +123,16 @@ void main() {
       inBand: onTheFlag(box, Axis.horizontal),
       pastBand: Offset(box.left + 2, box.top + box.height * 0.75),
     );
+    // A marker's tail cut into its fly (I-169-Q4 「모양 통일」).
+    expectFlownIn(
+      tester,
+      flag,
+      inBand: onTheFlag(box, Axis.horizontal),
+      pastBand: Offset(
+        box.right - 1,
+        box.top + box.height * rulerMarkerBandShare / 2,
+      ),
+    );
 
     final stoodOn = session.currentFrameIndex;
     final steps = session.historyManager.undoCount;
