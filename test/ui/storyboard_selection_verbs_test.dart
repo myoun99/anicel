@@ -190,8 +190,13 @@ void main() {
         anchorGlobalFrame: 9,
         headGlobalFrame: 9,
       );
+      // Pressed as the button presses it: the panel's ladder walks to the
+      // cuts rung. ↩️It called the cut verb itself, and a rung that pressed
+      // nothing stayed green (H101, 2026-11-30).
+      final panel = StoryboardToolbarPanelContext(session);
+      expect(panel.deleteSubject, PillSubject.cuts);
 
-      session.cutVerbs.deleteActiveCut();
+      panel.deleteSelectionSubject();
 
       expect(
         session.repository.requireProject().tracks.single.cuts.map(
