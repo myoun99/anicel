@@ -447,16 +447,11 @@ fn next_walked(entry: u32, start: u32, end: u32) -> u32 {
 
 // Whether the output tile at `entry` is one the buffer step `at` closes
 // where it is lays its row on: one of the row's own, the tile rect in the
-// step's words (mod.rs's holds).
+// step's words (mod.rs's holds). A tile left of the rect or above it is
+// past any count across or down: the difference wraps.
 fn step_holds(at: u32, entry: u32) -> bool {
-  let column = plan[entry];
-  let row = plan[entry + 1u];
-  let x0 = plan[at + 3u];
-  let y0 = plan[at + 4u];
-  return bitcast<i32>(column) >= bitcast<i32>(x0)
-    && bitcast<i32>(row) >= bitcast<i32>(y0)
-    && column - x0 < plan[at + 5u]
-    && row - y0 < plan[at + 6u];
+  return plan[entry] - plan[at + 3u] < plan[at + 5u]
+    && plan[entry + 1u] - plan[at + 4u] < plan[at + 6u];
 }
 
 @compute @workgroup_size(16, 16, 1)
