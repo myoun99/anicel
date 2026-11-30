@@ -1302,7 +1302,18 @@ void main() {
   /// mid-drag, and the rate and the language are two questions of the
   /// paper. 🔬`clean_code_diff` against the lane's base (`ba15aaf29`)
   /// names that one added and nothing gone.
-  const wideSignatures = 470;
+  ///
+  /// ⚠️470 → 471 on 2026-12-01, one named (card
+  /// conte-row-carry-skips-the-graph-room-unpinned — a block carried past an
+  /// open graph lands a row short of the hand): `_storyboardBandCallbacks`
+  /// (four → five) is told `pointerRowsAt`, where the hand stands among the
+  /// rows the S rail draws, a graph's room no row, as the timeline's band
+  /// is. ⛔Not folded into `rows`: the rows a move walks to land (the S
+  /// rows and their lanes) and the rows the rail draws under the hand are
+  /// two questions — an open graph is room in the second and nothing in
+  /// the first. 🔬`clean_code_diff` against master (`08ea48562`), the
+  /// lane rebased on it, names that one added and nothing gone.
+  const wideSignatures = 471;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
