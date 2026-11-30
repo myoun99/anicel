@@ -283,6 +283,10 @@ final GpuEngine _engine;
   /// block every tile of a colour holds ([BitmapTile.pixelsKey]).
   final Expando<_Place> _places = Expando<_Place>('engineTilePlaces');
 
+  /// What each tile the engine alone holds keeps while it does ([_Keeps]),
+  /// held by the tile: its slot reads it there.
+  final Expando<_Keeps> _keeps = Expando<_Keeps>('engineTileKeeps');
+
   /// The slot [tile] has now, or null: never stored, or let go since — its
   /// colour's, for a tile of one colour.
   _Slot? _slotNow(BitmapTile tile) => _places[tile.pixelsKey]?.slot;
@@ -628,9 +632,12 @@ final GpuEngine _engine;
   /// how its landing is made again ([_Slot.made]).
   BitmapTile _adopted(GpuTile at, {BitmapTile? under, _Made? made}) {
     final tile = BitmapTile.onEngine(size: gpuTileSide, on: this);
-    _give(tile, at)
-      ..under = under
-      ..made = made;
+    final slot = _give(tile, at);
+    if (under != null || made != null) {
+      slot
+        ..under = under
+        ..made = made;
+    }
     return tile;
   }
 
@@ -644,7 +651,7 @@ final GpuEngine _engine;
       place = _places[key] = _Place();
       _letGoWithKey.attach(key, place);
     }
-    final slot = place.slot = _Slot(key, at, place);
+    final slot = place.slot = _Slot(key, at, place, _keeps);
     _stored.add(slot);
     _slotCount += 1;
     return slot;
@@ -2115,17 +2122,50 @@ final class _Place {
   _Slot? slot;
 }
 
+/// What a tile the engine alone holds keeps while it does — the tile it
+/// landed on, how its landing is made again, what it was told it is
+/// beside that ([_Slot.under], [_Slot.made], [_Slot.told]) — held by the
+/// tile, never by its slot ([EngineTileLedger._keeps]).
+///
+/// 🚨THE TILE UNDER MAY KEEP THE VERY TILE THAT KEEPS IT (관제 2026-12-01,
+/// card a-transform-box-that-ended-keeps-its-mask-and-pictures-alive): what
+/// is laid over a tile is kept beside it, keyed by it (cel_text_laying's
+/// laid pairs). A slot is held whatever its tile — by the ledger's list of
+/// slots ([EngineTileLedger._stored]), and by its place, which its key's
+/// finalizer holds —, so the tile under, kept on the slot, kept what was
+/// laid over it, the slot's own tile, and the finalizer that lets the
+/// slot go never came: neither tile went, nor what each keeps beside it.
+/// 🔬The Surface, S5_BA cut 352, a transform box opened and cancelled five
+/// times, a full collection after each: a selection mask and the pictures
+/// of a stamp kept a box, 54–123 MB, by the float's tiles text was laid
+/// over (a heap read, the stamps held through a slot). Held by the tile,
+/// what it keeps goes with it, whatever keeps the tile: two tables keyed
+/// by tiles hold each other's tiles only while one of them is held.
+/// 🗣️브러시/렌더링 (2026-12-01 06:0x, the same card): nothing reads what a
+/// collected tile kept — each reader holds the tile it asks of —, and
+/// keeping it on the place would hold it as the slot did.
+/// ↩️Till then it was the slot's own fields, since the slot kept them.
+final class _Keeps {
+  BitmapTile? under;
+  _Made? made;
+  GpuChange? told;
+}
+
 /// A slot a key has here — a tile, or a colour's block
 /// ([BitmapTile.pixelsKey]) —, its key held weakly: being stored must not
 /// keep a tile, or a colour, alive.
 final class _Slot {
-  _Slot(Object key, this.at, this.place) : key = WeakReference(key);
+  _Slot(Object key, this.at, this.place, this._keeps)
+    : key = WeakReference(key);
 
   final WeakReference<Object> key;
   final GpuTile at;
 
   /// Its key's place, which holds it till it is let go.
   final _Place place;
+
+  /// Its ledger's, where its tile's [_Keeps] are, held by the tile.
+  final Expando<_Keeps> _keeps;
 
   /// Its tile, where the engine holds the only copy of that tile's pixels
   /// ([BitmapTile.isOnlyOnEngine]) — null for a tile collected or one whose
@@ -2140,30 +2180,53 @@ final class _Slot {
     _ => null,
   };
 
+  /// What its tile keeps, where it keeps any — none for a tile collected.
+  _Keeps? get _kept {
+    final key = this.key.target;
+    return key == null ? null : _keeps[key];
+  }
+
+  /// [_kept], made where there is none yet: asked only of a tile the
+  /// engine alone holds, which is its own key — never a colour's block,
+  /// which every tile of the colour shares ([BitmapTile.pixelsKey]).
+  _Keeps get _keeping {
+    final key = this.key.target!;
+    assert(
+      onlyOnEngineOf(key) != null,
+      'only a tile the engine alone holds keeps anything',
+    );
+    return _keeps[key] ??= _Keeps();
+  }
+
   /// The tile [onlyOnEngine] landed on — null where it landed on none, or
   /// was not landed — kept while the engine holds the only copy of its
   /// pixels: what it reads as where a device goes with them
   /// (`EngineTileLedger._layThePictureUnder`). Let go once its bytes are
   /// here, and with the slot.
-  BitmapTile? under;
+  BitmapTile? get under => _kept?.under;
+  set under(BitmapTile? under) => _keeping.under = under;
 
   /// How the landing that made [onlyOnEngine] is made again, where it said
   /// ([LandsAgain]) — what the tile reads as before [under], should the
   /// device go with its pixels (`EngineTileLedger._makesAgain`). Kept and
   /// let go as [under] is.
-  _Made? made;
+  _Made? get made => _kept?.made;
+  set made(_Made? made) => _keeping.made = made;
 
   /// What [onlyOnEngine] was told it is beside [under]
   /// (`EngineTileLedger.toldOf`) — what a compared landing would have left
   /// in its place (`EngineTileLedger.toldInPlaceOf`). Kept and let go as
   /// [under] is: the tile it was told the same as is [under].
-  GpuChange? told;
+  GpuChange? get told => _kept?.told;
+  set told(GpuChange? told) => _keeping.told = told;
 
-  /// Its tile's bytes are here: none of them is its to keep any longer.
+  /// Its tile's bytes are here, or it is let go: none of them is its to
+  /// keep any longer — nor the next slot its tile is given's.
   void keepsNothing() {
-    under = null;
-    made = null;
-    told = null;
+    final key = this.key.target;
+    if (key != null) {
+      _keeps[key] = null;
+    }
   }
 
   /// Let go already — by its key's finalizer, a full pool or a give-back.
