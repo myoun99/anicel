@@ -25,8 +25,9 @@ import '../../helpers/temp_dir.dart';
 ///
 /// Each save packs what it wrote down over what it left dead behind the
 /// entries it found — the directory and the manifest it superseded — and
-/// cuts the tail ([compactAnicelInPlace]'s `from`). The holes in front of
-/// what it found stay the ratio's.
+/// cuts the tail ([compactAnicelInPlace]'s `from`) — into the holes in
+/// front of what it found first, where one fits (card
+/// the-next-save-writes-new-cels-into-the-holes-old-ones-left, 11-30).
 void main() {
   late Directory directory;
   late String path;
@@ -65,8 +66,8 @@ void main() {
       parseAnicelZipLayoutFile(path).centralDirectoryOffset;
 
   /// A store of three cels, saved whole and then once appended — the
-  /// manifest the whole write put in front of the cels is a hole there
-  /// from then on, the ratio's to take.
+  /// manifest the whole write put in front of the cels is the hole the
+  /// next one goes into.
   Future<BrushFrameStore> savedTwice() async {
     final store = BrushFrameStore();
     for (var i = 0; i < 3; i += 1) {
@@ -95,8 +96,8 @@ void main() {
   test('🚨drawing on the same cel save after save leaves the file the length '
       'it was', () async {
     final store = await savedTwice();
-    // Its first picture lies in front of the cels that stay — a hole the
-    // ratio's, not this save's. From the next save on it lies in the tail.
+    // Its first picture lies in front of the cels that stay; each picture
+    // after it goes into the hole the one before it left.
     store.storeBakedSurface(key('f0'), aCelFilled(canvas, [10, 1, 1, 255]));
     final settled = await saved(store);
 

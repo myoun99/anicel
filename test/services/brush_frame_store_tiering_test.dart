@@ -18,6 +18,7 @@ import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/persistence/anicel_file_service.dart';
 import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart';
 import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
+import 'package:anicel/src/services/persistence/save_stretch.dart';
 import 'package:anicel/src/services/persistence/scratch_cel_files.dart';
 
 import '../helpers/cels_kept_in_a_file.dart';
@@ -409,7 +410,7 @@ void main() {
   });
 
   test('INCREMENTAL save appends ONLY the dirty cel: the clean cel keeps '
-      'its exact data offset, and the hole in front of it stays', () async {
+      'its exact data offset', () async {
     final directory = await Directory.systemTemp.createTemp('qa-incr-save');
     deleteAfterSessionEnds(directory);
     const service = AnicelFileService();
@@ -433,10 +434,12 @@ void main() {
     final s2Edited = inkSurface(seed: 9);
     store.storeBakedSurface(k2, s2Edited);
     expect(store.dirtyCelKeysSinceSave, {k2});
+    final stretches = <SaveStretch>[];
     await service.save(
       project: project,
       brushFrameStore: store,
       filePath: path,
+      onStretch: stretches.add,
     );
 
     final secondRefs = store.bakedSnapshotForSave().fileRefs;
@@ -445,26 +448,16 @@ void main() {
       firstRefs[k1]!.dataOffset,
       reason: 'an append never moves existing entry data',
     );
-    // ⚠️Not 「a new offset」 and 「the file grows」 since H110: the save
-    // packs what it wrote down over what it left dead behind the entries it
-    // found, so the edited cel lands where its last version was. A silent
-    // full rewrite is told apart all the same — it would not keep the
-    // manifest the whole write put IN FRONT of the cels, dead since and the
-    // ratio's to take, so it would come out shorter. That the edited cel
-    // was written anew is the read below.
-    final whole = '${directory.path}/whole.anicel';
-    await service.save(
-      project: project,
-      brushFrameStore: BrushFrameStore()
-        ..storeBakedSurface(k1, s1)
-        ..storeBakedSurface(k2, s2Edited),
-      filePath: whole,
-    );
+    // ⚠️Not 「a new offset」 and not 「the file grows」: what the save wrote
+    // goes where its last version and the old manifest lay (H110, and the
+    // holes card 11-30) — the very shape a whole write leaves. A silent
+    // full rewrite is told apart by the stretch only the incremental save
+    // has: pushing down what it wrote. That the edited cel was written anew
+    // is the read below.
     expect(
-      File(path).lengthSync(),
-      greaterThan(File(whole).lengthSync()),
-      reason: 'a silent full rewrite would come out the length of a whole '
-          'write (first $firstLength)',
+      stretches,
+      contains(SaveStretch.compacting),
+      reason: 'the save was incremental (first $firstLength bytes)',
     );
 
     final result = await const AnicelFileService().open(filePath: path);

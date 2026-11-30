@@ -1091,9 +1091,10 @@ AnicelZipLayout appendAnicelEntries({
   return AnicelZipLayout(entries: all, centralDirectoryOffset: centralOffset);
 }
 
-/// The push-down, planned whole: every live span slides down into the dead
-/// bytes in front of it, in file order — which spans move where, and where
-/// the live bytes end once they have.
+/// The push-down, planned whole: every live span that moves goes into a
+/// hole in front or slides down into the dead bytes in front of it, in
+/// file order — which spans move where, and where the live bytes end once
+/// they have.
 ///
 /// 🗣️유저 2026-09-23 (deleting-save-compacts-Q1) chose 「한 번에 밀어
 /// 내리기」 over the per-save budget (「점진 — 저장마다 예산(16MB)만큼」), so
@@ -1120,17 +1121,48 @@ AnicelZipLayout appendAnicelEntries({
 /// behind the last span that stays. The whole file is [from] zero — the
 /// save whose garbage passed the ratio. Every other save packs only what
 /// it wrote itself (`AnicelFileService._saveIncremental`, H110).
+///
+/// 🗣️AND WHAT IT WROTE GOES INTO THE HOLES IN FRONT FIRST (card
+/// the-next-save-writes-new-cels-into-the-holes-old-ones-left, 유저
+/// 2026-11-30: 「쓰레기 이거 그냥 매번 밀어내리기는 힘들단 결론이었나?
+/// 못하는건가? 프로들은?」). Packing only its own tail left the old copy of
+/// a cel edited near the front dead until the ratio's save moved
+/// everything behind it. Now a span behind [from] goes into the smallest
+/// hole in front of the spans that stay that it fits whole — the copy it
+/// superseded among them — and slides down only when none fits. Those
+/// holes are bytes the committed directory does not name, as the dead
+/// bytes a slide lands on are, and lie wholly in front of every span that
+/// moves, so no move of a round lands on bytes another is leaving.
+/// ↩️It was tried at the append first (11-30, this card): a hole is only
+/// a hole once a directory has let go of it, so the append never saw the
+/// copies its own save superseded — the manifest went to the front, the
+/// next one to the tail, and the file swung by a directory every save.
+/// ⚠️The BIGGEST span picks first. 🔬In file order the cel a save wrote
+/// took the hole the superseded manifest left, the manifest after it fit
+/// nowhere and stayed in the tail with the old directory in front of it:
+/// +1396 bytes for a 154-byte cel (`a_save_does_not_grow_the_file_by_its_
+/// old_directory_test`). A small span still fits what the big ones leave,
+/// or slides where the old directory was.
 ({List<AnicelCompactionMove> moves, int end}) planAnicelPushDown(
   List<AnicelLiveSpan> live, {
   Set<int> staying = const {},
   int from = 0,
 }) {
   final sorted = [...live]..sort((a, b) => a.offset.compareTo(b.offset));
+  final intoHoles = _intoTheHoles(
+    _holesInFrontOf(sorted, from),
+    [
+      for (final span in sorted)
+        if (span.offset >= from && !staying.contains(span.offset)) span,
+    ],
+  );
   final moves = <AnicelCompactionMove>[];
   var cursor = 0;
   for (final span in sorted) {
-    if (span.offset >= from &&
-        !staying.contains(span.offset) &&
+    final moving = span.offset >= from && !staying.contains(span.offset);
+    if (intoHoles[span.offset] case final hole?) {
+      moves.add((from: span.offset, to: hole, size: span.size));
+    } else if (moving &&
         span.offset > cursor &&
         cursor + span.size <= span.offset) {
       moves.add((from: span.offset, to: cursor, size: span.size));
@@ -1140,6 +1172,55 @@ AnicelZipLayout appendAnicelEntries({
     }
   }
   return (moves: moves, end: cursor);
+}
+
+/// The holes between [sorted]'s spans that start in front of [from] — none
+/// when [from] is zero, where everything slides.
+List<AnicelLiveSpan> _holesInFrontOf(List<AnicelLiveSpan> sorted, int from) {
+  final holes = <AnicelLiveSpan>[];
+  var cursor = 0;
+  for (final span in sorted) {
+    if (span.offset >= from) {
+      break;
+    }
+    if (span.offset > cursor) {
+      holes.add((offset: cursor, size: span.offset - cursor));
+    }
+    cursor = span.offset + span.size;
+  }
+  return holes;
+}
+
+/// Where each of [moving] goes among [holes], by the offset it leaves: the
+/// smallest hole it fits whole, the biggest span first. One no hole fits
+/// is absent — it slides.
+Map<int, int> _intoTheHoles(
+  List<AnicelLiveSpan> holes,
+  List<AnicelLiveSpan> moving,
+) {
+  final room = [...holes];
+  final biggestFirst = [...moving]
+    ..sort((a, b) {
+      final bySize = b.size.compareTo(a.size);
+      return bySize != 0 ? bySize : a.offset.compareTo(b.offset);
+    });
+  final placed = <int, int>{};
+  for (final span in biggestFirst) {
+    int? best;
+    for (var i = 0; i < room.length; i += 1) {
+      if (room[i].size >= span.size &&
+          (best == null || room[i].size < room[best].size)) {
+        best = i;
+      }
+    }
+    if (best == null) {
+      continue;
+    }
+    final hole = room[best];
+    placed[span.offset] = hole.offset;
+    room[best] = (offset: hole.offset + span.size, size: hole.size - span.size);
+  }
+  return placed;
 }
 
 /// [moves] cut into rounds, each ending where the next move would land on
@@ -1155,7 +1236,9 @@ List<List<AnicelCompactionMove>> anicelCompactionRounds(
   final rounds = <List<AnicelCompactionMove>>[];
   var round = <AnicelCompactionMove>[];
   // The first move of [round] whose vacated bytes end after the current
-  // destination starts. Destinations only climb, so it only advances.
+  // destination starts. A slide's destination only climbs, so it only
+  // advances; a hole's lies in front of every move's bytes, so it never
+  // waits ([planAnicelPushDown]).
   var watch = 0;
   for (final move in moves) {
     while (watch < round.length &&

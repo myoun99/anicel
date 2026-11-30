@@ -290,22 +290,22 @@ void main() {
       brushFrameStore: store,
       filePath: path,
     );
-    final firstLength = File(path).lengthSync();
-
     // Drawn on f2 only: the other three stay clean refs into this file.
     store.storeBakedSurface(key('p', 'f2'), inked(9));
+    final stretches = <SaveStretch>[];
     final lost = await service.save(
       project: project,
       brushFrameStore: store,
       filePath: path,
+      onStretch: stretches.add,
     );
 
     expect(
-      File(path).lengthSync(),
-      greaterThan(firstLength),
+      stretches,
+      contains(SaveStretch.compacting),
       reason:
-          'fixture: the second save APPENDED — the old f2 stays behind as '
-          'dead bytes — rather than rewriting the file',
+          'fixture: the second save APPENDED — pushing down what it wrote '
+          'is its alone — rather than rewriting the file',
     );
     expect(
       lost,
