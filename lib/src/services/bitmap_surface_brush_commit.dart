@@ -98,7 +98,7 @@ Future<BrushSurfaceMaterialization> materializeStampOnceTold({
     throw ArgumentError.value(dab, 'dab', 'is no stamp');
   }
   drawnByTheEngineAlone(surface.tileSize);
-  final (:landing, :lays) = _layingOf(dab, stamp);
+  final (:landing, :lays, :laid) = _layingOf(dab, stamp);
   final asked = _stampAsks(surface, landing, selection);
   if (asked == null) {
     return _materialized(surface, const []);
@@ -108,7 +108,7 @@ Future<BrushSurfaceMaterialization> materializeStampOnceTold({
     lays,
     asked.clip,
     selection,
-    laid: stamp,
+    laid: laid,
     ofTheHand: false,
   )._landOnceTold(asked.asks, unput: unput);
   return _materialized(
@@ -191,15 +191,22 @@ List<PlacedTile> _stampDabOnEngine(
   BrushStampImage stamp,
   SelectionClip? selection,
 ) {
-  final (:landing, :lays) = _layingOf(dab, stamp);
-  return _stampOnEngine(surface, landing, selection, lays, laid: stamp);
+  return _stampOnEngine(surface, _layingOf(dab, stamp), selection);
 }
+
+/// Where a stamp lands, how the engine lays it over the `clip` of that it
+/// is handed, under the `mask` it is handed if any — and the stamp whose
+/// picture it lays, where it lays one (`StampLandsAgain.again`).
+typedef _Laying = ({
+  DirtyRegion landing,
+  _Lays Function(DirtyRegion clip, GpuMask? mask) lays,
+  BrushStampImage? laid,
+});
 
 /// Where [dab]'s [stamp] lands, and how the engine lays it over the
 /// `clip` of that it is handed, under the `mask` it is handed if any: a
 /// picture, or a mask under its paint.
-({DirtyRegion landing, _Lays Function(DirtyRegion clip, GpuMask? mask) lays})
-_layingOf(BrushDab dab, BrushStampImage stamp) {
+_Laying _layingOf(BrushDab dab, BrushStampImage stamp) {
   final landing = stamp.landingRect(dab.center);
   final opacity = (dab.opacity * 65535).round();
   final mode = engineBlendModeOf(BrushBlendMode.color, erase: dab.erase);
@@ -221,6 +228,7 @@ _layingOf(BrushDab dab, BrushStampImage stamp) {
             mode: mode,
             mask: mask,
           ),
+    laid: stamp,
   );
 }
 
@@ -230,28 +238,26 @@ _layingOf(BrushDab dab, BrushStampImage stamp) {
 /// ([EngineTileLedger.landOnceTold]).
 typedef _Lays = ({LandedBy waited, FinishedBy told});
 
-/// A stamp over [landing], what the pasteboard's wall leaves of it — a
-/// selection dropped past the stage's edge keeps its pixels there —, laid
-/// on [surface] as [lays] says for that `clip`, under [within]'s mask where
-/// there is one: the tiles it changes, a blank one where none is left.
-/// [lays] is asked only where something of the stamp can land; [laid] is
-/// the stamp whose picture it lays, where it lays one.
+/// A stamp over [laying]'s landing, what the pasteboard's wall leaves of
+/// it — a selection dropped past the stage's edge keeps its pixels there —,
+/// laid on [surface] as [laying] says for that `clip`, under [within]'s
+/// mask where there is one: the tiles it changes, a blank one where none
+/// is left. How it lays is asked only where something of the stamp can
+/// land.
 List<PlacedTile> _stampOnEngine(
   BitmapSurface surface,
-  DirtyRegion landing,
+  _Laying laying,
   SelectionClip? within,
-  _Lays Function(DirtyRegion clip, GpuMask? mask) lays, {
-  BrushStampImage? laid,
-}) {
-  final asked = _stampAsks(surface, landing, within);
+) {
+  final asked = _stampAsks(surface, laying.landing, within);
   if (asked == null) {
     return const [];
   }
   final landed = StampLandsAgain._(
-    lays,
+    laying.lays,
     asked.clip,
     within,
-    laid: laid,
+    laid: laying.laid,
     ofTheHand: true,
   )._land(asked.asks, kept: true);
   return _placedOf(asked.coords, landed, surface.tileSize);
@@ -648,16 +654,19 @@ BrushSurfaceMaterialization compositeStrokePixelsOntoBitmapSurface({
   // in its mode.
   final tiles = _stampOnEngine(
     surface,
-    bounds,
-    selection,
-    (clip, mask) => _picture(
-      GpuStampPicture(appGpuEngine, strokePixels, width, height),
-      bounds,
-      clip,
-      opacity: 65535,
-      mode: engineBlendModeOf(blendMode, erase: erase),
-      mask: mask,
+    (
+      landing: bounds,
+      lays: (clip, mask) => _picture(
+        GpuStampPicture(appGpuEngine, strokePixels, width, height),
+        bounds,
+        clip,
+        opacity: 65535,
+        mode: engineBlendModeOf(blendMode, erase: erase),
+        mask: mask,
+      ),
+      laid: null,
     ),
+    selection,
   );
   return _materialized(surface, tiles);
 }

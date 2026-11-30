@@ -41,8 +41,8 @@ import '../../helpers/wait_window.dart' show windowBehind;
 /// history clear. So this reads what the engine's census reads, with the
 /// control that the box held pictures while it was open.
 void main() {
-  testWidgets('🎯once a turned box is confirmed, the engine holds the pictures '
-      'it held before the box', (tester) async {
+  testWidgets('🎯once a turned box is confirmed over a range, the engine holds '
+      'the pictures it held before the box', (tester) async {
     const canvasSize = CanvasSize(width: 1024, height: 1024);
     final frameKeys = BrushCanvasFixture.createFrameKeys();
     final coordinator = BrushFrameEditingCoordinator(
@@ -57,8 +57,10 @@ void main() {
     final transformOptions = ValueNotifier(TransformToolOptions.defaults);
     addTearDown(transformOptions.dispose);
 
-    // A 400×300 opaque picture in the middle of the cel.
-    coordinator.commitSourceStroke(
+    // A 400×300 opaque picture in the middle of the cel stood on, and of
+    // the cel the range reaches past it: each lands as its own, the one
+    // stood on by its float, the other by its row's work.
+    void drawAPicture() => coordinator.commitSourceStroke(
       sourceDabs: [
         for (var y = 382.0; y <= 642; y += 20)
           for (var x = 332.0; x <= 692; x += 20)
@@ -75,6 +77,10 @@ void main() {
             ),
       ],
     );
+    coordinator.selectFrame(frameKeys[1]);
+    drawAPicture();
+    coordinator.selectFrame(frameKeys.first);
+    drawAPicture();
 
     await tester.pumpWidget(
       MaterialApp(
@@ -91,6 +97,8 @@ void main() {
             selectionCommands: commands,
             viewport: seedFromRender(tester, CanvasViewport(zoom: 0.5)),
             transformOptions: transformOptions,
+            // A function: the ladder the session hands in.
+            transformTargetKeys: () => [frameKeys[0], frameKeys[1]],
           ),
         ),
       ),
@@ -119,6 +127,7 @@ void main() {
     await settle();
     await tester.runAsync(collectGarbage);
     final before = GpuStampPicture.liveBytes;
+    final theRangesCel = coordinator.currentSurfaceOf(frameKeys[1]);
 
     commands.beginTransform();
     await tester.pump();
@@ -138,6 +147,11 @@ void main() {
     await settle();
     expect(commands.transformActive, isFalse, reason: 'Enter closed it');
     expect(history.undoCount, 1, reason: 'the confirm landed as a step');
+    expect(
+      identical(coordinator.currentSurfaceOf(frameKeys[1]), theRangesCel),
+      isFalse,
+      reason: 'control: the cel the range reaches landed in that step',
+    );
 
     await tester.runAsync(
       () => collectGarbageUntil(() => GpuStampPicture.liveBytes <= before),
