@@ -558,6 +558,39 @@ void main() {
           throwsArgumentError,
         );
       });
+
+      test('🚨a rect reaching the horizon lands without bound — no window '
+          'is told for it (H108, 2026-12-01)', () {
+        final carry = QuadCarry(base: box, corners: pinchedTo(2), mode: mode);
+        final there = solveHomography(box, pinchedTo(2))!;
+        double w(double x, double y) => there[6] * x + there[7] * y + there[8];
+        // ⛔premise: the box's own bottom is in front, a row two pixels
+        // past it is not.
+        expect(w(1350, 810) * w(1350, 701), greaterThan(0));
+        expect(w(1350, 815) * w(1350, 701), lessThan(0));
+
+        expect(
+          carry.landsWithin((left: 1300, top: 720, width: 60, height: 95)),
+          isNull,
+        );
+        // CONTROL: in front of it, the rect lands where its corners go.
+        final lands = carry.landsWithin((
+          left: 1300,
+          top: 720,
+          width: 60,
+          height: 40,
+        ))!;
+        for (final corner in cornersOfStampRect((
+          left: 1300,
+          top: 720,
+          width: 60,
+          height: 40,
+        ))) {
+          final landed = applyHomography(there, corner);
+          expect(landed.x, inInclusiveRange(lands.left, lands.right));
+          expect(landed.y, inInclusiveRange(lands.top, lands.bottom));
+        }
+      });
     });
   });
 

@@ -27,6 +27,7 @@ import 'package:anicel/src/ui/canvas/float_warp.dart';
 import 'package:anicel/src/ui/canvas/transform_box.dart';
 
 import '../../helpers/settle_async.dart';
+import '../../helpers/window_of_the_whole.dart';
 
 /// Where the open box puts the float, read without a selection layer
 /// around it: [FloatWarp]'s geometry, and the [FloatResamplePreview] that
@@ -643,6 +644,96 @@ void main() {
 
   // 🗣️관제 2026-11-30 (H108): 「플로트 여럿의 리샘플을 한 번에」 — the
   // screen composited once a round, not once a float.
+  /// H108 (2026-12-01): a box opened on nothing selected frames every
+  /// row's ink, and each row's float is that whole box — an eye resampled
+  /// as a picture the size of the screen. What the ink of a float is
+  /// (`_Float.ink`), the float's warp narrows its resample to.
+  group('🚨a float is resampled where its ink lands', () {
+    // A 200×120 picture standing at (0, -10)–(200, 110), inked in one 8×8
+    // block: (10, -6)–(18, 2) on the canvas.
+    final sparse = BrushDab(
+      center: CanvasPoint(x: 100, y: 50),
+      color: 0xFF000000,
+      size: 1,
+      opacity: 1,
+      flow: 1,
+      hardness: 1,
+      tipShape: BrushTipShape.square,
+      pressure: 1,
+      sequence: 0,
+      stamp: BrushStampImage(
+        id: 'sparse',
+        width: 200,
+        height: 120,
+        rgba: Uint8List.fromList([
+          for (var y = 0; y < 120; y += 1)
+            for (var x = 0; x < 200; x += 1)
+              ...(x >= 10 && x < 18 && y >= 4 && y < 12
+                  ? [x * 9, y * 13, 90, 255]
+                  : [0, 0, 0, 0]),
+        ]),
+      ),
+    );
+    const ink = (left: 10.0, top: -6.0, width: 8.0, height: 8.0);
+    final open = DirtyRegion(
+      left: -500,
+      top: -500,
+      rightExclusive: 1000,
+      bottomExclusive: 1000,
+    );
+    FloatWarp turned({StampRect? ink}) => FloatWarp(
+      box: TransformBox(
+        affine: SelectionAffine(
+          pivot: CanvasPoint(x: 100, y: 50),
+          sx: 1.3,
+          sy: 1.3,
+          rotationDegrees: 25,
+        ),
+        baseWidth: 200,
+        baseHeight: 120,
+      ),
+      float: sparse,
+      ink: ink,
+      options: TransformToolOptions.defaults,
+      pasteboard: open,
+    );
+    FloatResamplePreview previewOf(FloatWarp Function() warp) {
+      final preview = FloatResamplePreview(BoxResamples(_Host()), warp);
+      addTearDown(preview.discard);
+      return preview;
+    }
+
+    test('what the commit lands is the window where the ink lands — the '
+        'whole\'s bytes, and the whole holds nothing past it', () {
+      final whole = previewOf(turned).warped()!;
+      final narrowed = previewOf(() => turned(ink: ink)).warped()!;
+
+      final (:within, :differing, :pastIt) = windowOfTheWhole(
+        whole,
+        narrowed,
+      );
+      expect(within, isTrue);
+      expect(differing, 0);
+      expect(pastIt, 0);
+      expect(
+        narrowed.stamp!.width * 4,
+        lessThan(whole.stamp!.width),
+        reason: 'an 8 px block grown by the reach, not the 200 px picture',
+      );
+    });
+
+    testWidgets('the resample shown is the one the commit lands', (
+      tester,
+    ) async {
+      final preview = previewOf(() => turned(ink: ink));
+      preview.schedule();
+      await tester.pump();
+      await shownOnceTold(tester, preview);
+
+      expect(preview.warped(), same(preview.shown!.dab));
+    });
+  });
+
   group('🚨the floats under one box are laid as one round', () {
     ({
       FloatResamplePreview first,

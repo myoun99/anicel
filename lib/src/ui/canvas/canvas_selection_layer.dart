@@ -25,6 +25,8 @@ import 'dart:math' as math;
 
 import '../../models/app_input_settings.dart';
 import '../../services/bitmap_surface_brush_commit.dart';
+import '../../services/bitmap_surface_geometry.dart'
+    show bitmapSurfaceContentBounds;
 import '../../services/canvas_selection.dart';
 import '../../services/canvas_selection_region.dart';
 import '../../services/command.dart' show WorkAhead;
@@ -606,7 +608,51 @@ class _Float {
   /// The stamp IMAGE [surface] was materialized from — the identity
   /// [_CanvasSelectionLayerState._buildFloatSurface] reuses the surface by.
   BrushStampImage? surfaceStamp;
+
+  /// Where [stamp]'s picture holds anything, on the canvas: the ink of
+  /// [surface], that picture laid where [surfaceCentre] stood, carried to
+  /// where [stamp] stands now — null where [stamp] carries another picture,
+  /// none is laid, or a tile of it does not know its ink yet (nothing is
+  /// asked of the GPU for it): then all of the picture is resampled
+  /// (`FloatWarp.ink`).
+  StampRect? get ink {
+    final picture = stamp.stamp;
+    final laid = surface;
+    final laidAt = surfaceCentre;
+    if (picture == null ||
+        laid == null ||
+        laidAt == null ||
+        !identical(picture, surfaceStamp)) {
+      return null;
+    }
+    final read = _inkRead;
+    final inked = identical(read?.of, laid)
+        ? read!.ink
+        : (_inkRead = (of: laid, ink: _inkKnownOf(laid))).ink;
+    if (inked == null) {
+      return null;
+    }
+    return (
+      left: inked.left + stamp.center.x - laidAt.x,
+      top: inked.top + stamp.center.y - laidAt.y,
+      width: (inked.rightExclusive - inked.left).toDouble(),
+      height: (inked.bottomExclusive - inked.top).toDouble(),
+    );
+  }
+
+  /// What [ink] last read, and off which surface.
+  ({BitmapSurface of, _Ink? ink})? _inkRead;
 }
+
+/// A surface's ink, on the canvas ([bitmapSurfaceContentBounds]).
+typedef _Ink = ({int left, int top, int rightExclusive, int bottomExclusive});
+
+/// [surface]'s ink where every tile of it knows its own — else null: what
+/// a tile does not know yet is not asked of the GPU here.
+_Ink? _inkKnownOf(BitmapSurface surface) =>
+    surface.tiles.values.every((tile) => tile.inkBoundsKnown)
+    ? bitmapSurfaceContentBounds(surface)
+    : null;
 
 /// The open transform box as this layer holds it: the box, and the move
 /// session riding it — or none, when a walk carried the box onto a cel
@@ -1961,15 +2007,19 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// the box, the rect it stands on and the tool's knobs, read at the call.
   FloatWarp get floatWarp => _warpOf(_box);
 
-  /// [floatWarp] over one [float] — what its preview resamples.
-  FloatWarp _floatWarpOf(_Float float) => _warpOf(_box, float: float.stamp);
+  /// [floatWarp] over one [float] — what its preview resamples, up to where
+  /// its ink lands ([_Float.ink]).
+  FloatWarp _floatWarpOf(_Float float) =>
+      _warpOf(_box, float: float.stamp, ink: float.ink);
 
-  FloatWarp _warpOf(TransformBox? box, {BrushDab? float}) => FloatWarp(
-    box: box,
-    float: float,
-    options: widget.transformOptions,
-    pasteboard: widget.pasteboard.region,
-  );
+  FloatWarp _warpOf(TransformBox? box, {BrushDab? float, StampRect? ink}) =>
+      FloatWarp(
+        box: box,
+        float: float,
+        ink: ink,
+        options: widget.transformOptions,
+        pasteboard: widget.pasteboard.region,
+      );
 
   /// [box] as the screen shows it now — its handles, what a press lands
   /// on and the chrome over it, read at the call. See [BoxOnScreen].

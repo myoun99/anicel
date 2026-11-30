@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_stamp_image.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
@@ -24,6 +25,7 @@ import 'package:anicel/src/ui/canvas/selection_float_overlay.dart';
 import '../../helpers/ants_told_here.dart';
 import '../../helpers/settle_async.dart';
 import '../../helpers/wait_window.dart' show windowBehind;
+import '../../helpers/window_of_the_whole.dart';
 
 /// I-37 — ONE BOX CARRIES EVERY FLOAT.
 ///
@@ -79,7 +81,10 @@ void main() {
   pumpLayer(
     WidgetTester tester, {
     TransformMode mode = TransformMode.normal,
+    BrushDab? first,
+    BitmapSurface Function(BrushDab dab)? laidOf,
   }) async {
+    final firstDab = first ?? a;
     final commands = CanvasSelectionCommands();
     // ⚠️Disposed only after the layer is gone: an unmount lands what floats
     // and takes back what it showed, into these.
@@ -124,16 +129,16 @@ void main() {
                         liftToken: 7,
                         floats: [
                           (
-                            stampDab: a,
+                            stampDab: firstDab,
                             showsOn: slotA,
                             landsOn: null,
-                            surface: null,
+                            surface: laidOf?.call(firstDab),
                           ),
                           (
                             stampDab: b,
                             showsOn: slotB,
                             landsOn: null,
-                            surface: null,
+                            surface: laidOf?.call(b),
                           ),
                         ],
                       ),
@@ -321,6 +326,74 @@ void main() {
       (env.slotA.value, env.slotB.value),
       (null, null),
       reason: 'a landed session\'s floats leave their slots',
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('🚨each float is resampled where ITS ink lands, and the '
+      'confirm lands that — the ink read off the surface it was laid on '
+      '(H108, 2026-12-01)', (tester) async {
+    // A 120×80 picture over (40..160, 40..120), inked in one 8×8 block at
+    // (50..58, 46..54): an eye in a float the size of the box.
+    final eye = BrushDab(
+      center: CanvasPoint(x: 100, y: 80),
+      color: 0xFF000000,
+      size: 1,
+      opacity: 1,
+      flow: 1,
+      hardness: 1,
+      tipShape: BrushTipShape.square,
+      pressure: 1,
+      sequence: 0,
+      stamp: BrushStampImage(
+        id: 'eye',
+        width: 120,
+        height: 80,
+        rgba: Uint8List.fromList([
+          for (var y = 0; y < 80; y += 1)
+            for (var x = 0; x < 120; x += 1)
+              ...(x >= 10 && x < 18 && y >= 6 && y < 14
+                  ? [x * 9, y * 13, 90, 255]
+                  : [0, 0, 0, 0]),
+        ]),
+      ),
+    );
+    final pasteboard = canvasSize.pasteboardAt(PasteboardReach.whole);
+    final env = await pumpLayer(
+      tester,
+      first: eye,
+      laidOf: (dab) {
+        final laid = floatSurfaceOf(dab, pasteboard);
+        rememberInkOf([laid]);
+        return laid;
+      },
+    );
+    env.commands.beginTransform();
+    await tester.pump();
+    env.commands.editTransformValues((now) => now.copyWith(sx: 1.5, sy: 1.5));
+    await tester.pump();
+    await windowBehind(tester, () async => env.commands.applyTransform());
+    await tester.pump();
+
+    final [landedEye, landedB] = env.confirmed.single;
+    // The whole of it through the same scale about the box's middle.
+    final whole = AffineCarry(
+      SelectionAffine(pivot: CanvasPoint(x: 140, y: 90), sx: 1.5, sy: 1.5),
+      mode: TransformToolOptions.defaults.resampleMode,
+    ).through(eye);
+    final (:within, :differing, :pastIt) = windowOfTheWhole(whole, landedEye);
+    expect(within, isTrue);
+    expect(differing, 0, reason: 'the whole\'s own bytes');
+    expect(pastIt, 0, reason: 'nothing of it is left behind');
+    expect(
+      landedEye.stamp!.width * 2,
+      lessThan(whole.stamp!.width),
+      reason: 'the eye grown by the reach, not the 120 px picture',
+    );
+    expect(
+      (landedB.stamp!.width, landedB.stamp!.height),
+      (60, 60),
+      reason: 'a float inked to its edges is resampled whole',
     );
     await tester.pumpWidget(const SizedBox());
   });

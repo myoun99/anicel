@@ -42,9 +42,19 @@ sealed class StampCarry {
   final SelectionVisibleRect? within;
 
   /// [stamp] — standing on the canvas — through the mapping. [visible]
-  /// narrows the work to what a PREVIEW shows; a landing asks for all of it,
-  /// up to [within].
+  /// narrows the work to what a PREVIEW shows, or to where the stamp's ink
+  /// lands ([landsWithin]) — which holds all of what it puts anything on, so
+  /// a landing may ask for that too —; else all of it, up to [within].
   BrushDab through(BrushDab stamp, {SelectionVisibleRect? visible});
+
+  /// The canvas rect every pixel standing in [rect] lands within through
+  /// the mapping, or null where the mapping cannot bound it — then a
+  /// resample is asked for all of it.
+  ///
+  /// What a float's resample is narrowed to (`FloatWarp`): its ink, grown
+  /// by the farthest a read reaches. Outside that, every read the resample
+  /// makes is of nothing, and it puts nothing there.
+  SelectionVisibleRect? landsWithin(StampRect rect);
 
   /// [stamp] where the mapping only MOVES it — its own picture at another
   /// centre, by the decision [through] lands it by — or null where the
@@ -80,6 +90,12 @@ final class AffineCarry extends StampCarry {
   BrushDab? movedWholesale(BrushDab stamp) => affine.isPureTranslation
       ? transformStampDab(stamp, affine, mode: mode)
       : null;
+
+  /// [rect]'s corners where the affine takes them: it takes a rect to the
+  /// parallelogram they span.
+  @override
+  SelectionVisibleRect landsWithin(StampRect rect) =>
+      _spanOf(cornersOfStampRect(rect).map(affine.apply));
 
   @override
   CanvasSelectionRegion regionThrough(CanvasSelectionRegion region) =>
@@ -125,6 +141,28 @@ final class QuadCarry extends StampCarry {
     return h == null
         ? region
         : region.mapped((point) => applyHomography(h, point));
+  }
+
+  /// [rect]'s corners where the homography takes them, all of them in front
+  /// of its horizon — the rect lands inside the quad they make. Null where
+  /// one is not: a rect reaching the horizon lands without end (the
+  /// landing's own `_quadLanding`), and so where the quad is too degenerate
+  /// to warp through.
+  @override
+  SelectionVisibleRect? landsWithin(StampRect rect) {
+    final h = solveHomography(base, corners);
+    if (h == null) {
+      return null;
+    }
+    double w(CanvasPoint point) => h[6] * point.x + h[7] * point.y + h[8];
+    // The box's own corners stand in front of the horizon, as the quad
+    // they go to shows them.
+    final front = w(base.first).sign;
+    final own = cornersOfStampRect(rect);
+    if (own.any((corner) => w(corner) * front <= 0)) {
+      return null;
+    }
+    return _spanOf(own.map((corner) => applyHomography(h, corner)));
   }
 }
 
@@ -203,6 +241,31 @@ final class MeshCarry extends StampCarry {
         ];
       });
 
+  /// Every node of the cells [rect] meets, where the grid — grown to cover
+  /// it ([_over]) — takes them: each of a cell's two triangles lands inside
+  /// what its corners span, whichever way the grid folds over.
+  @override
+  SelectionVisibleRect landsWithin(StampRect rect) {
+    final over = _over(rect);
+    final (left, top) = _cellUnits(
+      over,
+      CanvasPoint(x: rect.left, y: rect.top),
+    );
+    final (right, bottom) = _cellUnits(
+      over,
+      CanvasPoint(x: rect.left + rect.width, y: rect.top + rect.height),
+    );
+    final firstColumn = left.floor().clamp(0, over.columns - 1);
+    final lastColumn = right.ceil().clamp(firstColumn + 1, over.columns);
+    final firstRow = top.floor().clamp(0, over.rows - 1);
+    final lastRow = bottom.ceil().clamp(firstRow + 1, over.rows);
+    return _spanOf([
+      for (var row = firstRow; row <= lastRow; row += 1)
+        for (var column = firstColumn; column <= lastColumn; column += 1)
+          over.points[row * (over.columns + 1) + column],
+    ]);
+  }
+
   /// The grid, grown by whole cells until it covers the rect [own] — a
   /// stamp's, or a selection's outline's.
   ///
@@ -280,6 +343,20 @@ final class MeshCarry extends StampCarry {
     }
     return CanvasPoint(x: x, y: y);
   }
+}
+
+/// The rect [points] span ([pointsBounds]), as a resample is narrowed to
+/// one ([StampCarry.landsWithin]).
+SelectionVisibleRect _spanOf(Iterable<CanvasPoint> points) {
+  final bounds = pointsBounds([
+    for (final point in points) Offset(point.x, point.y),
+  ]);
+  return (
+    left: bounds.left,
+    top: bounds.top,
+    right: bounds.right,
+    bottom: bounds.bottom,
+  );
 }
 
 /// The rect [ring]'s points span; null where it has none.

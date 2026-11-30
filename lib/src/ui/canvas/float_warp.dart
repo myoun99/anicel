@@ -18,6 +18,7 @@ import '../../native/lost_screen.dart' show ScreenStandsSeen;
 import '../../services/canvas_selection.dart';
 import '../../services/canvas_selection_region.dart';
 import '../../services/resample/resample_kernel.dart';
+import '../../services/resample/selection_resample.dart' show resampleSampling;
 import '../../services/stamp_carry.dart';
 import '../brush/transform_tool_options.dart';
 import 'after_frame_once.dart';
@@ -61,6 +62,7 @@ class FloatWarp {
     required this.float,
     required this.options,
     required this.pasteboard,
+    this.ink,
   });
 
   /// The open box, or null when no box is up.
@@ -90,6 +92,10 @@ class FloatWarp {
   /// The float THIS warp resamples — one of the session's — or null when
   /// only the box is asked about (its chrome, its carry).
   final BrushDab? float;
+
+  /// Where [float]'s picture holds anything, on the canvas — its ink —, or
+  /// null where that is not known: then all of the picture is resampled.
+  final StampRect? ink;
 
   /// Which of 일반/퍼스/메쉬 is armed, and how pixels are resampled.
   final TransformToolOptions options;
@@ -243,16 +249,63 @@ class FloatWarp {
       // the right picture and the resampler has nothing to do.
       return null;
     }
-    // The window is PART of the key. A preview asks for one and a commit
-    // does not, so the commit can never be handed the preview's window by
-    // a cache hit — which matters, because a window holds only the pixels
-    // on screen and landing it would drop the rest of the picture.
-    if (visible != null) {
+    // The window is PART of the key. A preview asks for the screen's and a
+    // commit does not, so the commit can never be handed the preview's
+    // window by a cache hit — which matters, because the screen's window
+    // holds only the pixels on screen and landing it would drop the rest
+    // of the picture. Where the ink lands ([_narrowed]) is in both.
+    final within = _narrowed(visible);
+    if (within != null) {
       shape.write(
-        '|v${visible.left},${visible.top},${visible.right},${visible.bottom}',
+        '|v${within.left},${within.top},${within.right},${within.bottom}',
       );
     }
     return _ResampleKey(options.resampleMode, stamp, shape.toString());
+  }
+
+  /// [visible] — what a preview shows of the canvas, or null for all of
+  /// it — narrowed to where [ink] lands through the open warp, grown first
+  /// by the farthest a read reaches (`GpuSampling.reach` — the screen's own
+  /// law for what a pixel changed can change, `_texelsReading`): what of
+  /// the warp's output can hold anything at all
+  /// ([StampCarry.landsWithin]). [visible] as it is where the ink is not
+  /// known, or the warp cannot bound where it lands.
+  ///
+  /// 🗣️H108 (a-big-transform-freezes-and-the-canvas-stops-following,
+  /// 2026-12-01 — 「원인은 찾는 대로 고친다」): a box opened on nothing
+  /// selected frames every row's ink, and each row's float is that whole
+  /// box — S5_BA cut 352, 56 floats each 2848×1729 for an eye or two: 11.5%
+  /// of the tiles a turn landed held any ink, and its resamples held 4.5–
+  /// 5.7 GB of pictures at once (Surface Pro 11). The window keeps the
+  /// whole output's grid and its matrix ([_carriedOnEngine]), so what it
+  /// holds is the whole's to the byte; past it every tap reads nothing —
+  /// the lift writes 0 where it took no ink (cel_pixel/lift.wgsl) and a
+  /// resample reads 0 past its picture (shared/resample.wgsl
+  /// `resample_texel`) — so the whole holds nothing there either, and a
+  /// commit landing the window lands all of it.
+  ///
+  /// ⛔Not the float's picture cut to its ink: that moves its corner, and
+  /// a box that only moves rounds every float's corner to a whole pixel
+  /// apart — a half-pixel step split a picture's floats by a pixel
+  /// wherever their corners stood either side of 0 (브러시/렌더링
+  /// 2026-12-01 03:16: the rounding is fixed first, carded).
+  SelectionVisibleRect? _narrowed(SelectionVisibleRect? visible) {
+    final ink = this.ink;
+    final carry = ink == null ? null : this.carry;
+    if (ink == null || carry == null) {
+      return visible;
+    }
+    final reach = resampleSampling(options.resampleMode).reach;
+    final lands = carry.landsWithin((
+      left: ink.left - reach,
+      top: ink.top - reach,
+      width: ink.width + 2 * reach,
+      height: ink.height + 2 * reach,
+    ));
+    if (lands == null || visible == null) {
+      return lands ?? visible;
+    }
+    return _meet(lands, visible);
   }
 
   /// What the open warp does, as a mapping any stamp on the canvas can be
@@ -310,26 +363,23 @@ class FloatWarp {
     if (pending == null) {
       return null;
     }
-    return carry?.through(pending, visible: _withinPasteboard(visible));
+    return carry?.through(
+      pending,
+      visible: _withinPasteboard(_narrowed(visible)),
+    );
   }
 
   /// [visible] cut down to the pasteboard, or the whole pasteboard when
   /// the caller wants everything.
   SelectionVisibleRect _withinPasteboard(SelectionVisibleRect? visible) {
     final wall = pasteboard;
-    final left = wall.left.toDouble();
-    final top = wall.top.toDouble();
-    final right = wall.rightExclusive.toDouble();
-    final bottom = wall.bottomExclusive.toDouble();
-    if (visible == null) {
-      return (left: left, top: top, right: right, bottom: bottom);
-    }
-    return (
-      left: math.max(visible.left, left),
-      top: math.max(visible.top, top),
-      right: math.min(visible.right, right),
-      bottom: math.min(visible.bottom, bottom),
+    final whole = (
+      left: wall.left.toDouble(),
+      top: wall.top.toDouble(),
+      right: wall.rightExclusive.toDouble(),
+      bottom: wall.bottomExclusive.toDouble(),
     );
+    return visible == null ? whole : _meet(visible, whole);
   }
 
   /// The mesh's outer boundary ring (top row → right column → bottom row
@@ -352,6 +402,14 @@ class FloatWarp {
     ];
   }
 }
+
+/// What [a] and [b] both cover.
+SelectionVisibleRect _meet(SelectionVisibleRect a, SelectionVisibleRect b) => (
+  left: math.max(a.left, b.left),
+  top: math.max(a.top, b.top),
+  right: math.min(a.right, b.right),
+  bottom: math.min(a.bottom, b.bottom),
+);
 
 /// The float the transform preview last resampled.
 ///
@@ -718,10 +776,11 @@ class FloatResamplePreview {
 
   /// The cached resample, or a fresh one — what every COMMIT path calls.
   ///
-  /// Deliberately asks for no window. The preview clips to the viewport
-  /// and its cache entry is keyed on that, so this cannot hit it: the
-  /// commit gets the whole picture or computes it, and never lands a
-  /// rectangle of one.
+  /// Deliberately asks for no window of the screen's. The preview clips to
+  /// the viewport and its cache entry is keyed on that, so this cannot hit
+  /// it: the commit gets the whole picture or computes it, and never lands
+  /// a rectangle of one. Where the float's ink lands is asked of both
+  /// ([FloatWarp._narrowed]) — that rectangle holds all of the picture.
   BrushDab? warped() {
     final warp = _warp();
     final key = warp._resampleKey();
