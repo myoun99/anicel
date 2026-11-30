@@ -942,8 +942,23 @@ import '../../tool/refactor/clone_scan.dart';
 /// the band beside the grip. The two finders of the band's blocks that
 /// came in at 81 (`heldSpanOn`, `keptSpanOn`) share one walk
 /// (`_spanOn`) and differ only in which blocks they pick.
+/// 79 → 80 (2026-11-30, H75 ① — a hand on the conte's panels counts the
+/// rows the rail draws, a riding row's lanes and rooms with them). Named:
+///
+///     44 tokens
+///       lib/src/ui/storyboard/storyboard_conte_row.dart
+///         _StoryboardConteRow._rowAtSeatOver
+///       lib/src/ui/timeline/layer_drop_policy.dart  resolveTrackSeDrop
+///
+/// A candidate and not a clone: what they share is the scaffold — find
+/// where one stands in a list, nothing where it is not, then hand the list
+/// to a named reader. One reads which drawn row a hand is over by the
+/// rail's heights (`rowIndexForCrossOffset`); the other turns an S row's
+/// drop slot into where it lands in the stack (`modelInsertionForSlot`).
+/// Not one algorithm, so nothing to share. 🔬`clones.dart` on the lane
+/// over master (`85e30eb3d`, at 79): this one added, none gone.
 void main() {
-  const ceiling = 79;
+  const ceiling = 80;
 
   test(
     'clone candidates across bodies do not grow past the round\'s count',
