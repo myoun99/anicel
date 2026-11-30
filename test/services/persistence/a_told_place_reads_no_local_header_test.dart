@@ -17,16 +17,17 @@ import 'package:anicel/src/services/persistence/anicel_file_service.dart';
 import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart';
 import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
 import 'package:anicel/src/services/persistence/save_stretch.dart';
+import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/temp_dir.dart';
 
 /// 🔬F-534 (card a-save-of-the-1500-cut-file-holds-the-hand-nine-seconds,
 /// 11-30): a save read four bytes of every local header — 187,673 reads,
-/// 0.65 s of each Ctrl+S at 1500 cuts. Where a reader already reads an
-/// entry's bytes, and the directory puts that entry's header where such a
-/// place would have it, the place is taken and the header is not read
-/// ([parseAnicelZipLayoutFile]'s `vouched`).
+/// 0.65 s of each Ctrl+S at 1500 cuts — and an open read them too (card
+/// a-cold-open-of-the-1500-cut-file-reads-every-cel-twice, 20 s of an open
+/// from a cold disk). A directory record of this writer tells where its
+/// entry's data begins, and the header is not read.
 ///
 /// What tells a header unread from one read: each test rewrites the name
 /// length of one local header IN PLACE, under a directory that did not
@@ -35,7 +36,7 @@ void main() {
   late Directory directory;
 
   setUp(() async {
-    directory = await Directory.systemTemp.createTemp('anicel-vouched');
+    directory = await Directory.systemTemp.createTemp('anicel-told');
   });
 
   tearDown(() => deleteTempQuietly(directory));
@@ -66,20 +67,14 @@ void main() {
     );
   }
 
-  /// Three entries — the middle one the test looks at — with the middle
-  /// one's local header garbled where its name length sits.
-  ({String path, AnicelZipEntry middle}) garbled() {
-    final path = '${directory.path}/vouched.anicel';
-    writeAnicelArchiveFile(
-      path: path,
-      entries: [
-        for (var i = 0; i < 3; i += 1)
-          (name: 'cels/entry-$i.celz', bytes: filled(100 + i, i + 3)),
-      ],
-    );
-    final middle = parseAnicelZipLayoutFile(path).entryNamed(
-      'cels/entry-1.celz',
-    )!;
+  String fileOf(String name) => '${directory.path}/$name.anicel';
+
+  final names = [for (var i = 0; i < 3; i += 1) 'cels/entry-$i.celz'];
+
+  /// The middle entry of the file at [path] as its directory names it,
+  /// before its local header is garbled where its name length sits.
+  AnicelZipEntry garbleTheMiddle(String path) {
+    final middle = parseAnicelZipLayoutFile(path).entryNamed(names[1])!;
     final raf = File(path).openSync(mode: FileMode.append);
     try {
       raf
@@ -88,65 +83,74 @@ void main() {
     } finally {
       raf.closeSync();
     }
-    return (path: path, middle: middle);
+    return middle;
   }
 
-  test('🎯a vouched place is taken — its local header is not read', () {
-    final (:path, :middle) = garbled();
-
-    final unvouched = parseAnicelZipLayoutFile(path);
-    expect(
-      unvouched.entryNamed(middle.name)!.dataOffset,
-      isNot(middle.dataOffset),
-      reason: 'premise: read, the garbled header moves the bytes',
+  test('🎯a told place is taken — its local header is not read', () {
+    final path = fileOf('told');
+    writeAnicelArchiveFile(
+      path: path,
+      entries: [
+        for (final (i, name) in names.indexed)
+          (name: name, bytes: filled(100 + i, i + 3)),
+      ],
     );
 
-    final vouched = parseAnicelZipLayoutFile(
-      path,
-      vouched: {middle.dataOffset},
-    );
-    expect(vouched.entryNamed(middle.name)!.dataOffset, middle.dataOffset);
-    expect(
-      [for (final entry in vouched.entries) entry.name],
-      [for (final entry in unvouched.entries) entry.name],
-      reason: 'every other entry is read as before',
-    );
-  });
-
-  test('a place the directory\'s header does not lead to is not taken', () {
-    final (:path, :middle) = garbled();
-
-    final layout = parseAnicelZipLayoutFile(
-      path,
-      vouched: {middle.dataOffset + 1},
-    );
+    final middle = garbleTheMiddle(path);
 
     expect(
-      layout.entryNamed(middle.name)!.dataOffset,
       parseAnicelZipLayoutFile(path).entryNamed(middle.name)!.dataOffset,
-      reason: 'a place one byte off is no reader\'s: the header is read',
+      middle.dataOffset,
     );
   });
 
-  test('a header with this writer\'s ZIP64 extra is vouched for too', () {
+  test('another writer\'s record tells nothing — its local header is read',
+      () {
+    final path = fileOf('foreign');
+    final archive = Archive();
+    for (final (i, name) in names.indexed) {
+      archive.add(
+        ArchiveFile.bytes(name, filled(100 + i, i + 3))
+          ..compression = CompressionType.none,
+      );
+    }
+    File(path).writeAsBytesSync(ZipEncoder().encodeBytes(archive));
+
+    final middle = garbleTheMiddle(path);
+
+    expect(
+      parseAnicelZipLayoutFile(path).entryNamed(middle.name)!.dataOffset,
+      isNot(middle.dataOffset),
+      reason: 'read, the garbled header moves the bytes',
+    );
+  });
+
+  test('a header with this writer\'s ZIP64 extra is told with it', () {
     anicelZip64FieldLimit = 64;
     addTearDown(() => anicelZip64FieldLimit = anicelZip64FieldLimitShipped);
-    final (:path, :middle) = garbled();
+    final path = fileOf('zip64');
+    writeAnicelArchiveFile(
+      path: path,
+      entries: [
+        for (final (i, name) in names.indexed)
+          (name: name, bytes: filled(100 + i, i + 3)),
+      ],
+    );
+
+    final middle = garbleTheMiddle(path);
+
     expect(
       middle.dataOffset - middle.localHeaderOffset,
       30 + middle.name.length + 20,
       reason: 'premise: the entry carries the extra',
     );
-
-    final vouched = parseAnicelZipLayoutFile(
-      path,
-      vouched: {middle.dataOffset},
+    expect(
+      parseAnicelZipLayoutFile(path).entryNamed(middle.name)!.dataOffset,
+      middle.dataOffset,
     );
-
-    expect(vouched.entryNamed(middle.name)!.dataOffset, middle.dataOffset);
   });
 
-  /// And the save is the reader that vouches: its clean cels' refs.
+  /// And the save: what it wrote tells, its clean cels' records too.
   test('🎯a save reads no local header of a clean cel — and so does not ask '
       'whether one was rewritten in place', () async {
     const service = AnicelFileService();

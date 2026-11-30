@@ -1063,13 +1063,7 @@ class AnicelFileService {
   }) {
     final AnicelZipLayout layout;
     try {
-      // Where the clean refs read is vouched for: an entry whose header
-      // sits where one of them would have it is not read again — and is
-      // still asked below, by its name and length, like every other.
-      layout = parseAnicelZipLayoutFile(
-        filePath,
-        vouched: {...cleanRefsToVerify.dataOffsets},
-      );
+      layout = parseAnicelZipLayoutFile(filePath);
     } on FormatException {
       return null; // Torn tail — the whole write is the recovery.
     }
@@ -1860,6 +1854,51 @@ class AnicelFileService {
   /// only where the head says it is longer.
   static const int _celHeadRead = 4096;
 
+  /// How much of [entry] an open reads: nothing where its directory record
+  /// tells what the open keeps of it ([AnicelZipEntry.summary]), its head
+  /// where it does not.
+  static int _headReadOf(AnicelZipEntry entry) =>
+      entry.summary == null ? math.min(entry.length, _celHeadRead) : 0;
+
+  /// The key and the head of the cel in [entry], as an open keeps them —
+  /// told by its directory record where it tells them, read off [raf]
+  /// where it does not.
+  ///
+  /// 🔬F-534 (card a-cold-open-of-the-1500-cut-file-reads-every-cel-twice,
+  /// 12-01): a head read a cel, 187,673 of them, was 19.5 s of an open
+  /// from a cold disk.
+  static ({BrushFrameKey key, AnicelCelSummary head}) _celHeadOf(
+    AnicelZipEntry entry,
+    RandomAccessFile raf,
+  ) {
+    if (entry.summary case final summary?) {
+      return (
+        key: anicelCelKeyOfEntryName(entry.name),
+        head: AnicelCelBlob.summaryRead(summary),
+      );
+    }
+    raf.setPositionSync(entry.dataOffset);
+    var headerBytes = raf.readSync(math.min(entry.length, _celHeadRead));
+    // A cel's photo index can outgrow the first read (I-97) — many photos,
+    // or long paths — and its head says how long it is.
+    final headerLength = AnicelCelBlob.headerLengthOf(headerBytes);
+    if (headerLength > headerBytes.length) {
+      raf.setPositionSync(entry.dataOffset);
+      headerBytes = raf.readSync(headerLength);
+    }
+    // Header-only parse.
+    final header = AnicelCelBlob(headerBytes);
+    return (
+      key: header.key,
+      head: (
+        canvasSize: header.canvasSize,
+        tileSize: header.tileSize,
+        showsSomething: header.showsSomething,
+        photoPaths: header.photoPaths,
+      ),
+    );
+  }
+
   /// Opens [filePath].
   ///
   /// 🪦It took a recovery `overlayPath` to lay over the base until
@@ -1890,13 +1929,13 @@ class AnicelFileService {
       }
       final celEntries = [
         for (final entry in layout.entries)
-          if (entry.name.endsWith('.celz')) entry,
+          if (isAnicelCelEntryName(entry.name)) entry,
       ];
       // What this read reads of the file — the project's entry and each
-      // cel's head — counted for the window's bar (F-608-Q2).
+      // cel's head it reads — counted for the window's bar (F-608-Q2).
       final budget = celEntries.fold(
         projectEntry.length,
-        (sum, entry) => sum + math.min(entry.length, _celHeadRead),
+        (sum, entry) => sum + _headReadOf(entry),
       );
       var done = 0;
       report(doneShare(done, budget));
@@ -1928,29 +1967,17 @@ class AnicelFileService {
         report(doneShare(done, budget));
         final cels = <BrushFrameKey, AnicelCelFileRef>{};
         for (final entry in celEntries) {
-          raf.setPositionSync(entry.dataOffset);
-          var headerBytes = raf.readSync(
-            math.min(entry.length, _celHeadRead),
-          );
-          // A cel's photo index can outgrow the first read (I-97) — many
-          // photos, or long paths — and its head says how long it is.
-          final headerLength = AnicelCelBlob.headerLengthOf(headerBytes);
-          if (headerLength > headerBytes.length) {
-            raf.setPositionSync(entry.dataOffset);
-            headerBytes = raf.readSync(headerLength);
-          }
-          // Header-only parse.
-          final header = read.reading(() => AnicelCelBlob(headerBytes));
-          cels[header.key] = AnicelCelFileRef(
+          final (:key, :head) = read.reading(() => _celHeadOf(entry, raf));
+          cels[key] = AnicelCelFileRef(
             filePath: filePath,
             dataOffset: entry.dataOffset,
             length: entry.length,
-            canvasSize: header.canvasSize,
-            tileSize: header.tileSize,
-            photoPaths: header.photoPaths,
-            showsSomething: header.showsSomething,
+            canvasSize: head.canvasSize,
+            tileSize: head.tileSize,
+            photoPaths: head.photoPaths,
+            showsSomething: head.showsSomething,
           );
-          done += math.min(entry.length, _celHeadRead);
+          done += _headReadOf(entry);
           report(doneShare(done, budget));
         }
         return (document: document, cels: cels);

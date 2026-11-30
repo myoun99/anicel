@@ -638,6 +638,33 @@ typedef _CelHead<T> = ({
   T follows,
 });
 
+/// A cel's key of its five ids, in the order `_ByteWriter.celIdentity`
+/// writes them — each the read's ONE object for its value ([theOne]): a
+/// cel names the rows its document holds. Its head's, and its entry
+/// name's (`anicelCelKeyOfEntryName`).
+BrushFrameKey anicelCelKeyOf(
+  String projectId,
+  String trackId,
+  String cutId,
+  String layerId,
+  String frameId,
+) => BrushFrameKey(
+  projectId: theOne(ProjectId(projectId)),
+  trackId: theOne(TrackId(trackId)),
+  cutId: theOne(CutId(cutId)),
+  layerId: theOne(LayerId(layerId)),
+  frameId: theOne(FrameId(frameId)),
+);
+
+/// What an open keeps of a cel's head besides its key
+/// ([AnicelCelBlob.summary]).
+typedef AnicelCelSummary = ({
+  CanvasSize canvasSize,
+  int tileSize,
+  bool showsSomething,
+  List<String> photoPaths,
+});
+
 AnicelCelEntry decodeCelEntry(Uint8List bytes) {
   final reader = _ByteReader(bytes);
   final (:key, :canvasSize, :tileSize, follows: photos, version: _) =
@@ -761,6 +788,30 @@ class AnicelCelBlob {
     _headOf(reader);
     final index = reader.u32();
     return reader.offset + index;
+  }
+
+  /// What an open keeps of this blob's head besides its key — the key its
+  /// entry's name says ([anicelEntrySummaryOf]): its canvas and tile size,
+  /// whether it shows anything, its photo index. Told in the entry's
+  /// directory record, so the open reads no cel (card
+  /// a-cold-open-of-the-1500-cut-file-reads-every-cel-twice).
+  Uint8List get summary =>
+      (_ByteWriter()
+            ..celGeometry(canvasSize, tileSize)
+            ..u8(showsSomething ? 1 : 0)
+            ..celPhotoIndex(photoPaths))
+          .takeBytes();
+
+  /// A [summary], read.
+  static AnicelCelSummary summaryRead(Uint8List summary) {
+    final reader = _ByteReader(summary);
+    final (:canvasSize, :tileSize) = reader.celGeometry();
+    return (
+      canvasSize: canvasSize,
+      tileSize: tileSize,
+      showsSomething: reader.u8() != 0,
+      photoPaths: reader.celPhotoIndex(),
+    );
   }
 
   /// The header up to the photo index — read in ONE place, for a blob and
@@ -1033,6 +1084,12 @@ class _ByteWriter {
     string(key.cutId.value);
     string(key.layerId.value);
     string(key.frameId.value);
+    celGeometry(canvasSize, tileSize);
+  }
+
+  /// A cel's canvas and its tile size — its head's, after its key, and
+  /// its summary's ([AnicelCelBlob.summary]).
+  void celGeometry(CanvasSize canvasSize, int tileSize) {
     u32(canvasSize.width);
     u32(canvasSize.height);
     u16(tileSize);
@@ -1196,22 +1253,30 @@ class _ByteReader {
     if (version > newest || version < oldest) {
       throw FormatException(refusal);
     }
+    final key = anicelCelKeyOf(
+      string(),
+      string(),
+      string(),
+      string(),
+      string(),
+    );
+    final (:canvasSize, :tileSize) = celGeometry();
     return (
       version: version,
-      // Each the read's ONE object for its value ([theOne]): a cel names
-      // the rows its document holds, and every cel of a file its size.
-      key: BrushFrameKey(
-        projectId: theOne(ProjectId(string())),
-        trackId: theOne(TrackId(string())),
-        cutId: theOne(CutId(string())),
-        layerId: theOne(LayerId(string())),
-        frameId: theOne(FrameId(string())),
-      ),
-      canvasSize: theOne(CanvasSize(width: u32(), height: u32())),
-      tileSize: u16(),
+      key: key,
+      canvasSize: canvasSize,
+      tileSize: tileSize,
       follows: follows(version),
     );
   }
+
+  /// A cel's canvas and its tile size, as `_ByteWriter.celGeometry` wrote
+  /// them — the canvas the read's ONE object for its value ([theOne]):
+  /// every cel of a file names its size.
+  ({CanvasSize canvasSize, int tileSize}) celGeometry() => (
+    canvasSize: theOne(CanvasSize(width: u32(), height: u32())),
+    tileSize: u16(),
+  );
 
   /// Where a file's picture lies, written by `_ByteWriter.celLaid`.
   DirtyRegion? celLaid() => u8() == 0

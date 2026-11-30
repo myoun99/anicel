@@ -983,7 +983,61 @@ String anicelCelEntryName(BrushFrameKey key) {
     key.frameId.value,
   ].join('\u0000');
   final encoded = base64Url.encode(utf8.encode(joined)).replaceAll('=', '');
-  return 'cels/$encoded.celz';
+  return '$_celEntryFolder$encoded$_celEntryEnding';
+}
+
+const _celEntryFolder = 'cels/';
+const _celEntryEnding = '.celz';
+
+/// Whether [name] names a cel's entry ([anicelCelEntryName]).
+bool isAnicelCelEntryName(String name) => name.endsWith(_celEntryEnding);
+
+/// The key [name] was made of ([anicelCelEntryName]), read back — what an
+/// open takes a cel's key from when its directory record tells the rest:
+/// a record tells it only of a cel named by its own head's key
+/// ([anicelEntrySummaryOf]).
+BrushFrameKey anicelCelKeyOfEntryName(String name) {
+  final ids = utf8
+      .decode(
+        base64Url.decode(
+          base64Url.normalize(
+            name.substring(
+              _celEntryFolder.length,
+              name.length - _celEntryEnding.length,
+            ),
+          ),
+        ),
+      )
+      .split('\u0000');
+  if (ids.length != 5) {
+    throw FormatException('Not a cel entry name: $name');
+  }
+  return anicelCelKeyOf(ids[0], ids[1], ids[2], ids[3], ids[4]);
+}
+
+/// What the directory record of the entry [name] tells of its [bytes]
+/// (`AnicelZipEntry.summary`): a cel's [AnicelCelBlob.summary] — only where
+/// [name] is the one its head's key makes, so the key an open reads off
+/// the name is the head's ([anicelCelKeyOfEntryName]) — and nothing of any
+/// other entry.
+///
+/// ⚠️Bytes that do not read as a cel's head are written as handed and told
+/// nothing: the ZIP layer carries whatever it is given (its own tests hand
+/// it a few bytes under a cel's name), and the reader of such an entry
+/// reads it, as every reader did before any record told.
+Uint8List? anicelEntrySummaryOf(String name, Uint8List bytes) {
+  if (!isAnicelCelEntryName(name)) {
+    return null;
+  }
+  final AnicelCelBlob blob;
+  try {
+    blob = AnicelCelBlob(bytes);
+  } on FormatException {
+    return null;
+  } on RangeError {
+    return null;
+  }
+  return anicelCelEntryName(blob.key) == name ? blob.summary : null;
 }
 
 /// The `project.json` payload bytes — shared verbatim by the full-archive
@@ -1644,7 +1698,7 @@ AnicelArchiveContents parseAnicelArchiveBytes(Uint8List bytes) {
   // entries are ignored — readers deleted, no production file exists.)
   final cels = <AnicelCelBlob>[
     for (final file in archive.files)
-      if (file.isFile && file.name.endsWith('.celz'))
+      if (file.isFile && isAnicelCelEntryName(file.name))
         AnicelCelBlob(file.readBytes()!),
   ];
 

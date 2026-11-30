@@ -39,6 +39,7 @@ class AnicelZipEntry {
     required this.dataOffset,
     required this.length,
     required this.crc32,
+    this.summary,
   });
 
   final String name;
@@ -48,6 +49,12 @@ class AnicelZipEntry {
   final int dataOffset;
   final int length;
   final int crc32;
+
+  /// What the entry's bytes say of themselves that a reader asks without
+  /// them, told in its directory record ([_toldExtraId]) — a cel's
+  /// ([anicelEntrySummaryOf]); null where its writer told none. Carried
+  /// as is wherever the entry is: this layer never reads it.
+  final Uint8List? summary;
 }
 
 /// The parsed tail of a .anicel: every ACTIVE entry (latest central
@@ -87,6 +94,18 @@ const int _zip64LocatorSignature = 0x07064b50;
 
 /// The ZIP64 Extended Information extra field's header id.
 const int _zip64ExtraId = 0x0001;
+
+/// The header id of what this writer tells of an entry in its directory
+/// record ("AN" on disk): how long the entry's local header runs past its
+/// fixed 30 bytes — its name and its extra — and then the entry's
+/// [AnicelZipEntry.summary], if any.
+///
+/// 🔬F-534 (card a-cold-open-of-the-1500-cut-file-reads-every-cel-twice,
+/// 12-01): an open read four bytes of every entry's local header to find
+/// where its data begins, and then the head of every cel for what the
+/// session keeps of it — two random reads a cel, 187,673 cels: 42.7 s from
+/// a cold disk (4.0 s warm), where the directory itself took 0.11 s.
+const int _toldExtraId = 0x4E41;
 
 /// What a plain ZIP field can say. Above these the value is written as
 /// all-ones and the truth moves into a ZIP64 record.
@@ -189,21 +208,26 @@ int anicelZip64FieldLimit = anicelZip64FieldLimitShipped;
   );
 }
 
-/// The ZIP64 extra field (id 0x0001) inside an extra block: where its
-/// payload starts and how long that payload says it is, or null when the
-/// block does not carry one.
+/// The extra field [id] inside an extra block: where its payload starts
+/// and how long that payload says it is, or null when the block does not
+/// carry one.
 ///
-/// ⛔THREE READERS WALKED FOR IT SEPARATELY — the central record's offset
-/// and its size, and a local header's size — and they did not agree on the
-/// bounds: one checked the payload's own declared length before reading a
-/// value out of it and the other only checked the block's end. They share
-/// this walk now, and each states its own bound against BOTH.
-({int at, int length})? _zip64Extra(ByteData data, int start, int end) {
+/// ⛔THREE READERS WALKED FOR THE ZIP64 ONE SEPARATELY — the central
+/// record's offset and its size, and a local header's size — and they did
+/// not agree on the bounds: one checked the payload's own declared length
+/// before reading a value out of it and the other only checked the
+/// block's end. They share this walk now, and each states its own bound
+/// against BOTH.
+({int at, int length})? _extraField(
+  ByteData data,
+  int start,
+  int end, {
+  required int id,
+}) {
   var walk = start;
   while (walk + 4 <= end) {
-    final id = data.getUint16(walk, Endian.little);
     final size = data.getUint16(walk + 2, Endian.little);
-    if (id == _zip64ExtraId) {
+    if (data.getUint16(walk, Endian.little) == id) {
       return (at: walk + 4, length: size);
     }
     walk += 4 + size;
@@ -252,7 +276,7 @@ int _centralZip64Field(
     return fixed;
   }
   final end = extraField.start + extraField.length;
-  final extra = _zip64Extra(data, extraField.start, end);
+  final extra = _extraField(data, extraField.start, end, id: _zip64ExtraId);
   if (extra != null) {
     var at = extra.at;
     if (data.getUint32(cursor + 24, Endian.little) == _zip32Max) {
@@ -277,7 +301,7 @@ int _centralZip64Field(
 /// either is flagged (spec), uncompressed first.
 int? _localZip64CompressedSize(Uint8List extraBytes) {
   final data = ByteData.sublistView(extraBytes);
-  final extra = _zip64Extra(data, 0, extraBytes.length);
+  final extra = _extraField(data, 0, extraBytes.length, id: _zip64ExtraId);
   if (extra == null || extra.length < 16 || extra.at + 16 > extraBytes.length) {
     return null;
   }
@@ -345,16 +369,51 @@ typedef _CentralBlock = ({ByteData data, Uint8List bytes, int limit});
   if (localOffset < 0 || localOffset + 30 > fileLength) {
     throw const FormatException('Corrupt central directory.');
   }
+  final told = _toldOf(block, extraField);
   return (
     entry: AnicelZipEntry(
       name: name,
       localHeaderOffset: localOffset,
       dataOffset:
-          localOffset + 30 + localHeaderLengths(localOffset, nameLength),
+          localOffset +
+          30 +
+          (told?.localLengths ?? localHeaderLengths(localOffset, nameLength)),
       length: compressedSize,
       crc32: crc,
+      summary: told?.summary,
     ),
     nextCursor: cursor + 46 + nameLength + extraLength + commentLength,
+  );
+}
+
+/// What a directory record of this writer tells of its entry
+/// ([_toldExtraId]): how far its local header runs past the fixed 30 bytes,
+/// and its summary — or null where the record tells nothing (another
+/// writer's, or one read back out of local headers by the recovery).
+///
+/// ⚠️What is no longer asked of an entry that tells: whether its local
+/// header was rewritten IN PLACE under a record that still tells the old
+/// length — no writer of this format does that (a save writes a new entry
+/// and a new directory), and a tool that rewrites the archive writes its
+/// own records.
+_Told? _toldOf(
+  _CentralBlock block,
+  ({int start, int length}) extraField,
+) {
+  final end = extraField.start + extraField.length;
+  final told = _extraField(block.data, extraField.start, end, id: _toldExtraId);
+  if (told == null || told.length < 2 || told.at + told.length > end) {
+    return null;
+  }
+  return (
+    localLengths: block.data.getUint16(told.at, Endian.little),
+    summary: told.length == 2
+        ? null
+        : Uint8List.sublistView(
+            block.bytes,
+            told.at + 2,
+            told.at + told.length,
+          ),
   );
 }
 
@@ -379,33 +438,21 @@ AnicelZipLayout parseAnicelZipLayout(Uint8List bytes) =>
     );
 
 /// Parses the layout straight from the FILE with tail-only reads (EOCD
-/// scan window + central directory + 4 bytes per local header) — a
+/// scan window + central directory, and 4 bytes of the local header of an
+/// entry whose record does not tell where its data begins) — a
 /// multi-gigabyte project must never load whole just to append a few
 /// cels or list its entries.
 ///
-/// [vouched]: where a reader already reads an entry's bytes in this file
-/// (a cel's ref). An entry whose central record puts its header where
-/// such a place would have it — the name and the header's fixed 30 bytes
-/// in front, and the ZIP64 extra this writer lays or none
-/// ([_localZip64ExtraLength]) — takes that place, and its local header is
-/// not read. 🔬F-534 (card a-save-of-the-1500-cut-file-holds-the-hand-
-/// nine-seconds, 11-30): those four bytes were 187,673 reads a save, 0.65 s
-/// of every Ctrl+S at 1500 cuts; read in parallel they still took 0.46 s,
-/// and read in windows, 24 s. ⚠️What is no longer asked of such an entry is
-/// whether its local header was rewritten IN PLACE under a central record
-/// that did not move — no writer does that, and the bytes behind it were
-/// never read here either. A file swapped or rewritten moves the headers,
-/// and every entry that moved is read as before.
-AnicelZipLayout parseAnicelZipLayoutFile(
-  String path, {
-  Set<int> vouched = const {},
-}) => _readingFile(
+/// 🪦From 11-30 to 12-01 a save handed in the places its clean cels' refs
+/// read (`vouched`), and an entry whose header sat where such a place
+/// would have it was not read — 🔬F-534: those four bytes were 187,673
+/// reads a save, 0.65 s of every Ctrl+S at 1500 cuts (read in parallel,
+/// still 0.46 s; read in windows, 24 s). Every record this writer writes
+/// tells that place now ([_toldExtraId]), for every reader and the open
+/// too, and the session's word for it went: two answers to one question.
+AnicelZipLayout parseAnicelZipLayoutFile(String path) => _readingFile(
   path,
-  (length, readAt) => _parseAnicelZipLayoutFrom(
-    length: length,
-    readAt: readAt,
-    vouched: vouched,
-  ),
+  (length, readAt) => _parseAnicelZipLayoutFrom(length: length, readAt: readAt),
 );
 
 /// [read] over the file at [path]: its length, and reads by seek — what the
@@ -425,15 +472,14 @@ T _readingFile<T>(String path, T Function(int length, _ReadAt readAt) read) {
 /// THE parse, over any byte source.
 ///
 /// [readAt] is asked for the tail window once, the central directory once,
-/// and four bytes per entry — the reason the file variant can answer
-/// without loading the archive. Whether those bytes come from a buffer
-/// already in hand or from a seek is the only difference between the two
-/// entry points, so it is the only thing they hand in — that, and the
-/// places a reader [vouched] for ([parseAnicelZipLayoutFile]).
+/// and four bytes of each entry its record does not tell the place of —
+/// the reason the file variant can answer without loading the archive.
+/// Whether those bytes come from a buffer already in hand or from a seek
+/// is the only difference between the two entry points, so it is the only
+/// thing they hand in.
 AnicelZipLayout _parseAnicelZipLayoutFrom({
   required int length,
   required _ReadAt readAt,
-  Set<int> vouched = const {},
 }) {
   if (length < 22) {
     throw const FormatException('No ZIP end-of-central-directory found.');
@@ -493,11 +539,6 @@ AnicelZipLayout _parseAnicelZipLayoutFrom({
       cursor,
       fileLength: length,
       localHeaderLengths: (localOffset, nameLength) {
-        for (final extra in const [0, _localZip64ExtraLength]) {
-          if (vouched.contains(localOffset + 30 + nameLength + extra)) {
-            return nameLength + extra;
-          }
-        }
         final localLengths = ByteData.sublistView(readAt(localOffset + 26, 4));
         if (localLengths.lengthInBytes < 4) {
           throw const FormatException('Corrupt central directory.');
@@ -1059,6 +1100,7 @@ AnicelZipLayout appendAnicelEntries({
         dataOffset: writeOffset + header.length,
         length: entry.value.length,
         crc32: crc,
+        summary: anicelEntrySummaryOf(entry.key, entry.value),
       ),
     );
     locals.add((header, entry.value));
@@ -1428,6 +1470,7 @@ AnicelZipEntry _landedAt(
     dataOffset: dataOffset,
     length: entry.length,
     crc32: entry.crc32,
+    summary: entry.summary,
   );
 }
 
@@ -1653,6 +1696,7 @@ AnicelZipLayout writeAnicelArchiveFile({
           dataOffset: offset + header.length,
           length: entry.bytes.length,
           crc32: crc,
+          summary: anicelEntrySummaryOf(entry.name, entry.bytes),
         ),
       );
       offset += header.length + entry.bytes.length;
@@ -1723,8 +1767,7 @@ Uint8List _uint32(int value) {
 }
 
 /// The one extra a local header of this writer carries: ZIP64's, both
-/// sizes ([_localHeaderBytes]) — a vouched place is asked with it or with
-/// none ([parseAnicelZipLayoutFile]).
+/// sizes ([_localHeaderBytes]).
 const _localZip64ExtraLength = 20;
 
 Uint8List _localHeaderBytes(String name, int length, int crc) {
@@ -1779,10 +1822,43 @@ Uint8List _centralDirectoryBytes(List<AnicelZipEntry> entries) {
   int payloadOf(AnicelZipEntry entry) =>
       (entry.length >= anicelZip64FieldLimit ? 16 : 0) +
       (entry.localHeaderOffset >= anicelZip64FieldLimit ? 8 : 0);
+  // What each record tells of its entry ([_toldExtraId]) — every entry,
+  // whoever wrote it: where its data begins is known of each one here,
+  // read or told. ⛔Not where that runs past the sixteen bits it is told
+  // in (another writer's local header may: a name and an extra of up to
+  // 0xFFFF each) — cut short, it would point an open into the middle of
+  // the entry, so that record tells nothing and its reader reads the
+  // header. A summary only where it fits the extra block (0xFFFF bytes,
+  // beside the ZIP64 field): one that does not is left untold, and its
+  // reader reads the entry instead.
+  _Told? toldOf(AnicelZipEntry entry, int payload) {
+    final localLengths = entry.dataOffset - entry.localHeaderOffset - 30;
+    if (localLengths > _zip16Max) {
+      return null;
+    }
+    final summary = entry.summary;
+    return (
+      localLengths: localLengths,
+      summary:
+          summary != null &&
+              (payload > 0 ? 4 + payload : 0) + 6 + summary.length <=
+                  _zip16Max
+          ? summary
+          : null,
+    );
+  }
+
+  int extraLengthOf(int payload, _Told? told) =>
+      (payload > 0 ? 4 + payload : 0) +
+      (told == null ? 0 : 6 + (told.summary?.length ?? 0));
+
   var size = 0;
   for (final entry in entries) {
     final payload = payloadOf(entry);
-    size += 46 + entry.name.length + (payload > 0 ? 4 + payload : 0);
+    size +=
+        46 +
+        entry.name.length +
+        extraLengthOf(payload, toldOf(entry, payload));
   }
   final bytes = Uint8List(size);
   final record = ByteData.sublistView(bytes);
@@ -1792,7 +1868,8 @@ Uint8List _centralDirectoryBytes(List<AnicelZipEntry> entries) {
     final size64 = entry.length >= anicelZip64FieldLimit;
     final offset64 = entry.localHeaderOffset >= anicelZip64FieldLimit;
     final payload = payloadOf(entry);
-    final extraLength = payload > 0 ? 4 + payload : 0;
+    final told = toldOf(entry, payload);
+    final extraLength = extraLengthOf(payload, told);
     record
       ..setUint32(at, _centralSignature, Endian.little)
       ..setUint16(at + 4, 20, Endian.little) // version made by
@@ -1828,11 +1905,26 @@ Uint8List _centralDirectoryBytes(List<AnicelZipEntry> entries) {
       if (offset64) {
         record.setUint64(field, entry.localHeaderOffset, Endian.little);
       }
-      at += extraLength;
+      at += 4 + payload;
+    }
+    if (told != null) {
+      final summary = told.summary;
+      record
+        ..setUint16(at, _toldExtraId, Endian.little)
+        ..setUint16(at + 2, 2 + (summary?.length ?? 0), Endian.little)
+        ..setUint16(at + 4, told.localLengths, Endian.little);
+      at += 6;
+      if (summary != null) {
+        bytes.setRange(at, at + summary.length, summary);
+        at += summary.length;
+      }
     }
   }
   return bytes;
 }
+
+/// What a directory record of this writer tells of its entry.
+typedef _Told = ({int localLengths, Uint8List? summary});
 
 /// The end of the archive: a ZIP64 record + locator when the plain one
 /// cannot say the truth, then always the plain EOCD.
