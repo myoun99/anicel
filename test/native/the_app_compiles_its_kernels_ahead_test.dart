@@ -308,26 +308,27 @@ void main() {
 
   // As a selection's float is carried through a mesh
   // (`EngineStampPictures.meshed`): the mesh's own two passes and the
-  // warp's.
-  test('a float carried through a mesh builds none', () {
+  // warp's — in a body handed the engine's thread unwaited (H108,
+  // 2026-11-30), what it builds this thread's once it has run
+  // ([GpuEngine.done]).
+  test('a float carried through a mesh builds none', () async {
     final float = GpuStampPicture(appGpuEngine, Uint8List(2 * 2 * 4), 2, 2);
+    final before = debugKernelsCompiledHere;
 
-    expect(
-      builtHereBy(
-        () => appGpuStampLanding.meshed(
-          float,
-          at: (0, 0),
-          columns: 1,
-          rows: 1,
-          source: const [0, 0, 2, 0, 0, 2, 2, 2],
-          destination: const [0, 0, 2, 0, 0, 2, 3, 3],
-          radiusFloor: 1,
-          sampling: GpuSampling.blend,
-          window: (0, 0, 4, 4),
-        ),
-      ),
-      0,
+    appGpuStampLanding.meshed(
+      float,
+      at: (0, 0),
+      columns: 1,
+      rows: 1,
+      source: const [0, 0, 2, 0, 0, 2, 2, 2],
+      destination: const [0, 0, 2, 0, 0, 2, 3, 3],
+      radiusFloor: 1,
+      sampling: GpuSampling.blend,
+      window: (0, 0, 4, 4),
     );
+    await appGpuEngine.done();
+
+    expect(debugKernelsCompiledHere - before, 0);
   });
 
   test('the bucket\'s fill builds none', () {

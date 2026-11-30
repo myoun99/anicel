@@ -16,9 +16,9 @@ use super::{
     gpu_engine_finished_inks,
     gpu_engine_finished_land_unwaited, gpu_engine_stamp_finish_mask_unwaited, gpu_engine_stamp_finish_unwaited,
     gpu_engine_stamp_land, gpu_engine_stamp_land_mask, gpu_engine_stamp_landing_free,
-    gpu_engine_stamp_landing_new, gpu_engine_stamp_picture_free, gpu_engine_stamp_picture_new,
-    gpu_engine_stamp_picture_read, gpu_engine_stroke_free, gpu_engine_stroke_new,
-    gpu_engine_stroke_tiles_told_unwaited,
+    gpu_engine_stamp_landing_new, gpu_engine_stamp_picture_carried, gpu_engine_stamp_picture_free,
+    gpu_engine_stamp_picture_meshed, gpu_engine_stamp_picture_new, gpu_engine_stamp_picture_read,
+    gpu_engine_stroke_free, gpu_engine_stroke_new, gpu_engine_stroke_tiles_told_unwaited,
 };
 use crate::device::{Engine, gpu_engine_close, gpu_engine_open_first, gpu_engine_stand_still};
 use crate::kernels::blend::mode::{ERASE, NORMAL};
@@ -33,6 +33,7 @@ use crate::kernels::composite::abi::{
 use crate::kernels::composite::{Composite, NO_TILE, TILE_BYTES, TileAt};
 use crate::kernels::fold::Fold;
 use crate::kernels::pool::folded_tests::{numbered, settled_on, tile, told, told_within};
+use crate::kernels::shared::ResampleMode;
 use crate::kernels::pool::{
     Cel, Pool, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_new, gpu_engine_pool_read,
     gpu_engine_pool_store,
@@ -656,6 +657,62 @@ fn a_lift_asked_with_no_wait_takes_what_a_waited_one_takes() {
         }
         gpu_engine_mask_free(mask);
         gpu_engine_cel_pixels_free(kernels);
+        close(own);
+    }
+}
+
+// A warp — a box's affine or quad and a posed row's crossing (carried), a
+// mesh (meshed) — waits for no turn of the engine's thread: its picture is
+// handed out at once, and what reads it, behind its body, reads the pixels
+// a warp asked of a thread that went on at once lays (H108, card a-big-
+// transform-freezes-and-the-canvas-stops-following, 2026-11-30: seven
+// floats warped at a step of the hand stood the UI's loop up to 119 ms).
+#[test]
+fn a_warp_waits_for_no_turn_of_the_engine_s_thread() {
+    // SAFETY: as the first test's; each picture is let go of after its
+    // last use.
+    unsafe {
+        let own = open();
+        let ink = picture(&own, INK, 4, 2);
+        // Two pixels right and one down, whole pixels: an output's point to
+        // the picture's.
+        let inverse = [1.0, 0.0, -2.0, 0.0, 1.0, -1.0, 0.0, 0.0, 1.0];
+        let blend = ResampleMode::Blend as u32;
+        let carry = || {
+            gpu_engine_stamp_picture_carried(
+                own.landing, own.engine, ink, inverse.as_ptr(), 1.0, blend, 7, 4, 0, 0, 7, 4,
+            )
+        };
+        let rest = [10.0, 20.0, 14.0, 20.0, 10.0, 22.0, 14.0, 22.0];
+        let dragged: [f64; 8] = std::array::from_fn(|i| rest[i] + if i % 2 == 0 { 2.0 } else { 1.0 });
+        let mesh = || {
+            gpu_engine_stamp_picture_meshed(
+                own.landing, own.engine, ink, 10.0, 20.0, 1, 1, rest.as_ptr(), dragged.as_ptr(), 1.0,
+                blend, 12, 21, 4, 2,
+            )
+        };
+        // ⛔premise: the warps' passes compiled — the engine's thread's
+        // work, which stands still below.
+        let (carried, meshed) = (carry(), mesh());
+        let carried_pixels = lifted_pixels(&own, carried, 7, 4);
+        let meshed_pixels = lifted_pixels(&own, meshed, 4, 2);
+        assert!(carried_pixels.chunks(4).any(|pixel| pixel == INK), "⛔CONTROL: the carry lays the ink");
+        assert!(meshed_pixels.chunks(4).all(|pixel| pixel == INK), "⛔CONTROL: the mesh lays it whole");
+        gpu_engine_stand_still(own.engine, 2_000);
+        let started = Instant::now();
+        let (carried_standing, meshed_standing) = (carry(), mesh());
+        let took = started.elapsed();
+        assert!(took < Duration::from_millis(1_000), "waited {took:?} for the engine's thread");
+        assert!(!carried_standing.is_null(), "carried while the thread stands");
+        assert!(!meshed_standing.is_null(), "meshed while the thread stands");
+        // Read behind the stand and the warps' bodies: the pixels they laid.
+        let carried_behind = lifted_pixels(&own, carried_standing, 7, 4);
+        assert!(carried_behind == carried_pixels, "the carry its body laid, read behind it");
+        let meshed_behind = lifted_pixels(&own, meshed_standing, 4, 2);
+        assert!(meshed_behind == meshed_pixels, "the mesh its body laid, read behind it");
+        for picture in [carried, meshed, carried_standing, meshed_standing, ink] {
+            gpu_engine_stamp_picture_free(picture);
+        }
         close(own);
     }
 }
