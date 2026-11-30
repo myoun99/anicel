@@ -1760,11 +1760,6 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   ScreenTexture? get _seenThrough =>
       _ownUp ? _shownThrough.texture : _standIn ?? _shownThrough.texture;
 
-  /// Whether the overlays are still to be told of a picture taken
-  /// ([_takeWhatIsLeftUp]): told at the paint that shows it, as one taken
-  /// there is.
-  bool _tookUntold = false;
-
   /// The canvas's picture left up this frame ([PicturesLeftUp]) is this
   /// box's, where it has neither a texture nor a picture to stand on: its
   /// own texture where it is the one it would open
@@ -1783,7 +1778,6 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
     } else {
       _standIn = left;
     }
-    _tookUntold = true;
     markNeedsPaint();
   }
 
@@ -1791,20 +1785,19 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   /// this box has put none up of its own, its picture made or not yet: a
   /// cut coming in that makes its own has none at its first paint. On the
   /// texture it took over ([_leftOnOwn]), or on one beside its own.
+  ///
+  /// What is drawn over the canvas is told at the paint that stands on
+  /// it, however it was taken — as it was sized, as it was put back, or
+  /// here: the view of the picture up is told once ([_tellTheOverlays]),
+  /// so this box's own coming up through that view tells nothing more.
   Layer? _standingIn(Offset offset) {
-    var standIn = _standIn ?? _leftOnOwn;
+    // The last: one left after this box was sized, its own texture still
+    // to come.
+    final standIn = _standIn ?? _leftOnOwn ?? (_standIn = _leftUp?.take());
     if (standIn == null) {
-      // One left after this box was sized, its own texture still to come.
-      standIn = _standIn = _leftUp?.take();
-      if (standIn == null) {
-        return null;
-      }
-      _tookUntold = true;
+      return null;
     }
-    if (_tookUntold) {
-      _tookUntold = false;
-      _tellTheOverlays();
-    }
+    _tellTheOverlays();
     return EngineScreenTexture.layerOf(standIn, _placeAt(offset));
   }
 

@@ -25,6 +25,8 @@ import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/ui/canvas/bitmap_surface_painter.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/canvas/picture_up_view.dart';
+import 'package:anicel/src/ui/canvas/viewport_canvas_transform.dart'
+    show renderSnappedViewport;
 import 'package:anicel/src/ui/engine_screen_texture.dart' show PicturesLeftUp;
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 import 'package:anicel/src/ui/playback/layer_frame_image_cache.dart';
@@ -128,13 +130,17 @@ void main() {
   );
 
   /// The canvas, one screen on it: [run]'s, by [key] — on its paper where
-  /// [paper] says, as the canvas's own picture is.
+  /// [paper] says, as the canvas's own picture is — through [through]
+  /// where a test names a view, carrying what is drawn over the canvas
+  /// where [carries] says, as the editing canvas's does.
   Widget theCanvas(
     StackRun run,
     Key key, {
     required PictureUpView pictureUp,
     required PicturesLeftUp leftUp,
     bool paper = true,
+    CanvasViewport? through,
+    bool carries = false,
   }) => onAScreen(
     screen,
     size: viewSize,
@@ -148,8 +154,9 @@ void main() {
         key: key,
         picture: frameOf(paper: paper),
         nodes: treeOf(),
-        viewport: view,
+        viewport: through ?? view,
         live: live,
+        carriesTheOverlays: carries,
       ),
     ),
   );
@@ -231,6 +238,126 @@ void main() {
       oneScreen,
       reason: 'up, the picture left up is freed — not kept till the screen '
           'goes',
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('🚨what is drawn over the canvas stands with the picture a '
+      'screen took the place of — drawn through another zoom — till its own '
+      'is up', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final pictureUp = PictureUpView();
+    addTearDown(pictureUp.dispose);
+    final leftUp = PicturesLeftUp();
+    final first = aRunOf(fill);
+    final next = aRunOf(other);
+    await tester.pumpWidget(
+      theCanvas(
+        first,
+        const ValueKey('first'),
+        pictureUp: pictureUp,
+        leftUp: leftUp,
+      ),
+    );
+    await upIn(tester, first);
+    final oneScreen = ScreenTexture.liveBytes;
+
+    // Zoomed since: no pan stands the frame up at this view (`panSince`),
+    // it stands as it was drawn.
+    final zoomed = view.copyWith(zoom: 2);
+    await tester.pumpWidget(
+      theCanvas(
+        next,
+        const ValueKey('next'),
+        pictureUp: pictureUp,
+        leftUp: leftUp,
+        through: zoomed,
+        carries: true,
+      ),
+    );
+    expect(
+      [...onThePage(await shotOf(tester, screen)), ScreenTexture.liveBytes],
+      [...fill, oneScreen],
+      reason: '⛔premise: the picture left up stands, on the texture the '
+          'screen took for its own',
+    );
+    expect(
+      pictureUp.standing(zoomed),
+      renderSnappedViewport(view, 1),
+      reason: 'what is drawn over the canvas stands where the picture up '
+          'was drawn — on a texture taken over as on one beside the '
+          'screen\'s own (_leftOnOwn) — not at the view as it is, over a '
+          'picture of another zoom',
+    );
+
+    await upIn(tester, next);
+    expect(
+      pictureUp.standing(zoomed),
+      renderSnappedViewport(zoomed, 1),
+      reason: 'its own up, they stand with that',
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('🚨a screen that took the place of the canvas\'s picture tells '
+      'what is drawn over the canvas once — its own coming up through the '
+      'same view builds none of it again', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final pictureUp = PictureUpView();
+    addTearDown(pictureUp.dispose);
+    final leftUp = PicturesLeftUp();
+    final first = aRunOf(fill);
+    final next = aRunOf(other);
+    var told = 0;
+    pictureUp.addListener(() => told += 1);
+    await tester.pumpWidget(
+      theCanvas(
+        first,
+        const ValueKey('first'),
+        pictureUp: pictureUp,
+        leftUp: leftUp,
+      ),
+    );
+    await upIn(tester, first);
+    expect(told, 0, reason: '⛔premise: the first carries none of it');
+
+    await tester.pumpWidget(
+      theCanvas(
+        next,
+        const ValueKey('next'),
+        pictureUp: pictureUp,
+        leftUp: leftUp,
+        carries: true,
+      ),
+    );
+    expect(
+      onThePage(await shotOf(tester, screen)),
+      fill,
+      reason: '⛔premise: the picture left up stands',
+    );
+    expect(
+      told,
+      greaterThan(0),
+      reason: '⛔premise: the clock of what is drawn over the canvas has '
+          'been told of it — it is heard here',
+    );
+    told = 0;
+
+    await upIn(tester, next);
+    expect(
+      onThePage(await shotOf(tester, screen)),
+      other,
+      reason: '⛔premise: its own is up',
+    );
+    expect(
+      told,
+      0,
+      reason: 'the picture taken was told as it was stood on '
+          '(_standingIn): the screen\'s own, up through the view that one '
+          'was drawn through, moves nothing — ⛔its overlays built again '
+          'with nothing moved (_tellTheOverlays)',
     );
     await tester.pumpWidget(const SizedBox());
   });
