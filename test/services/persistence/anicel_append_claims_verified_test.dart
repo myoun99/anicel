@@ -474,6 +474,35 @@ void main() {
             'onto, the file would carry another picture as f1',
       );
     });
+
+    test('🚨ANOTHER cel of ours sits at its place, as long as it', () async {
+      final path = '${directory.path}/ours.anicel';
+      final twin = '${directory.path}/twin.anicel';
+      final store = await savedOurs(path);
+      // f2 laid first, with f1's picture: where f1 was, a cel as long.
+      await service.save(
+        project: project,
+        brushFrameStore: BrushFrameStore()
+          ..storeBakedSurface(key('ours', 'f2'), inked(3))
+          ..storeBakedSurface(key('ours', 'f1'), inked(5)),
+        filePath: twin,
+      );
+      final mine = parseAnicelZipLayoutFile(path).entryNamed(f1)!;
+      final there = [
+        for (final entry in parseAnicelZipLayoutFile(twin).entries)
+          if (entry.dataOffset == mine.dataOffset) entry,
+      ].single;
+      expect(there.name, isNot(f1), reason: 'premise: another cel');
+      expect(there.length, mine.length, reason: 'premise: as long');
+
+      expect(
+        await secondSaveOver(store, path, twin),
+        isNot(contains(SaveStretch.compacting)),
+        reason:
+            'what sits where the clean f1 reads is f2: appended onto, the '
+            'file would name f2\'s picture as f1',
+      );
+    });
   });
 
   /// And the claim is asked of THIS file: a byte-for-byte copy of the file

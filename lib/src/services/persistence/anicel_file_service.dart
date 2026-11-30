@@ -466,13 +466,26 @@ class AnicelFileService {
     final snapshots = [
       for (final store in stores) store.bakedSnapshotForSave(),
     ];
+    // Each kind's union, copied only where two stores hold some: the one
+    // store that holds them IS the union. 🔬The copy was the 187,673 refs
+    // of a save at 1500 cuts made twice (F-534, 11-30). Both are only read.
+    Map<BrushFrameKey, V> union<V>(Iterable<Map<BrushFrameKey, V>> kinds) {
+      final holding = [
+        for (final kind in kinds)
+          if (kind.isNotEmpty) kind,
+      ];
+      return holding.length == 1
+          ? holding.single
+          : {for (final kind in holding) ...kind};
+    }
+
     return (
       stores: stores,
       snapshots: snapshots,
       baked: (
-        hot: {for (final s in snapshots) ...s.hot},
-        cold: {for (final s in snapshots) ...s.cold},
-        fileRefs: {for (final s in snapshots) ...s.fileRefs},
+        hot: union([for (final s in snapshots) s.hot]),
+        cold: union([for (final s in snapshots) s.cold]),
+        fileRefs: union([for (final s in snapshots) s.fileRefs]),
       ),
     );
   }
