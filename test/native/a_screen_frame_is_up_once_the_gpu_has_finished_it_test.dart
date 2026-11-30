@@ -1211,7 +1211,7 @@ void main() {
       final (:gates, :hold) = aGpuHeld();
       final float = SelectionFloatOverlay(null);
       addTearDown(float.dispose);
-      await standOver(tester, float);
+      final seenThrough = await standOver(tester, float);
       final counted = MeasurementMode.debugWindow.value;
       addTearDown(() => MeasurementMode.debugWindow.value = counted);
       MeasurementMode.debugWindow.value = true;
@@ -1254,6 +1254,13 @@ void main() {
         isTrue,
         reason: 'the picture holds the float where it is, and nowhere it was',
       );
+
+      // Laid once: a frame drawn for another reason lays none of it again.
+      await seenThrough(CanvasViewport(zoom: 2));
+      expect(gates, hasLength(3), reason: '⛔premise: the zoom drew a frame');
+      expect(written() - before, 1, reason: 'a step laid was laid again');
+      gates.last.complete();
+      await tester.pump();
     });
   });
 }
