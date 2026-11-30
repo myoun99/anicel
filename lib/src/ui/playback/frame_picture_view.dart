@@ -1179,9 +1179,7 @@ class _FramePictureViewState extends State<FramePictureView>
       _standing.whole = true;
       return;
     }
-    if (dirty != null &&
-        !dirty.isEmpty &&
-        _goesInWithItsFrame(key, moved.now)) {
+    if (dirty != null && !dirty.isEmpty && _showsUnstored(moved.now)) {
       _stepOfItsFrame = (key: key, live: live, now: moved.now, dirty: dirty);
       return;
     }
@@ -1192,11 +1190,17 @@ class _FramePictureViewState extends State<FramePictureView>
     _writeIn(key, live, dirty);
   }
 
-  /// The step this paint found for a picture of this view's own
-  /// ([_goesInWithItsFrame]): it goes in where the paint draws a frame
-  /// ([_show]). Where it draws none — one is on the GPU still — the
-  /// picture holds what it held ([_held]), and the paint that draws the
-  /// next finds the step again, with all that moved meanwhile, as one.
+  /// The step this paint found that leaves the picture this view's own
+  /// ([_keptUnder]) — holding what the live rows show that no cel stores,
+  /// a float in hand, a stroke in flight: it goes in where the paint draws
+  /// a frame ([_show]). Where it draws none — one is on the GPU still —
+  /// the picture holds what it held ([_held]), and the paint that draws
+  /// the next finds the step again, with all that moved meanwhile, as one.
+  ///
+  /// ⛔Not a step that leaves the picture under a key of the frame: every
+  /// screen of that frame shows it, a walk counts it made and a shot reads
+  /// it, as it is — and the key it is kept under moved already where the
+  /// frame's did ([_look]). It goes in at the paint that finds it.
   ({
     FramePictureKey key,
     StackedFrame live,
@@ -1204,24 +1208,6 @@ class _FramePictureViewState extends State<FramePictureView>
     Rect dirty,
   })?
   _stepOfItsFrame;
-
-  /// Whether the step that leaves the picture shown holding the live rows
-  /// as [now] tells them waits for the frame that draws it: where the
-  /// picture is this view's own before the step and after it
-  /// ([FramePictureKey.standingOn]) — what the live rows show that no cel
-  /// stores, a float in hand, a stroke in flight.
-  ///
-  /// ⛔Not a step into the picture a key of the frame answers with, nor
-  /// the one that takes a picture to such a key or from it: every screen
-  /// of that frame shows it, a walk counts it made and a shot reads it, as
-  /// it is — and the key it is kept under moved already where the frame's
-  /// did ([_look]). Those go in at the paint that finds them. ⛔Nor a
-  /// frame that waits for its plugins: its writes go one at a time
-  /// ([_writeThrough]).
-  bool _goesInWithItsFrame(FramePictureKey key, LiveSurfaceTokens now) {
-    final to = _keptUnder(key, now);
-    return !_waits && to.standingFor != null && to == _keptAs;
-  }
 
   /// Writes the step this paint found for its frame, which it draws
   /// ([_stepOfItsFrame]).
