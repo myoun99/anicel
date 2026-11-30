@@ -168,12 +168,19 @@ class _InteractiveCanvasBuild {
         session.effectsAndFx.isLayerTransformFxEnabled(activeLayer.id);
     // Camera mode retargets the Fit button at the camera frame's bounds —
     // fitting the cut canvas there framed the wrong rectangle.
-    _fitFocusRect = isCameraLayerActive
-        ? cameraFrameBoundsInCanvas(
-            pose: session.camera.cameraPoseAtCurrentFrame,
-            cameraFrameSize: session.camera.cameraFrameSize,
-          )
-        : null;
+    //
+    // 🗣️I-183-Q1 (유저 2026-12-01, 「카메라 프레임에 맞춘다」): and a run
+    // through the camera view retargets it at the frame the run itself
+    // fits — once a hand's framing of the run stays (I-183), this button is
+    // the way back to it.
+    _fitFocusRect =
+        _state._playbackFramingRect() ??
+        (isCameraLayerActive
+            ? cameraFrameBoundsInCanvas(
+                pose: session.camera.cameraPoseAtCurrentFrame,
+                cameraFrameSize: session.camera.cameraFrameSize,
+              )
+            : null);
     final canvas = RepaintBoundary(
       // D13: the actuation gate's navigation region — the canvas PANEL's
       // rect (viewport gestures, zoom buttons, panbars), measured by the

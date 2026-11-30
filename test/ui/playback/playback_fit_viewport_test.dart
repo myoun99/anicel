@@ -405,5 +405,27 @@ void main() {
       await tester.pump();
       await drainWarming(tester);
     });
+
+    // 🗣️I-183-Q1 (유저 2026-12-01): 「카메라 프레임에 맞춘다」.
+    testWidgets('— and the Fit button takes the run back to the camera frame '
+        'it fits, not to the cut\'s canvas', (tester) async {
+      final rig = await pumpArea(tester, cameraView: true);
+      rig.session.playbackRig.playback.play(scope: PlaybackScope.allCuts);
+      await tester.pump();
+      await tester.pump();
+      final fit = paintedViewport(tester);
+      rig.session.playbackRig.playback.stop();
+      await tester.pump();
+      await playAndFrame(tester, rig.session, ratio: rig.ratio);
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('canvas-viewport-fit')),
+      );
+      await tester.pump();
+      expectFramed(tester, fit, 'the run\'s own fit, the camera frame');
+      rig.session.playbackRig.playback.stop();
+      await tester.pump();
+      await drainWarming(tester);
+    });
   });
 }
