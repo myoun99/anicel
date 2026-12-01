@@ -338,12 +338,35 @@ jobs:
   # (a_file_that_needs_impeller_runs_apart_test) — and the action keeps the
   # folder when the engine's files are new. The same files as a kept build
   # find the library among its copies and keep nothing new.
+  #
+  # 🪟AND THE BUILD HOOKS' DOWNLOADS EVERY OS STARTS FROM (card a-new-lanes-
+  # first-test-downloads-pdfium-and-sqlite3, 공통's reading for 관제
+  # 2026-12-01): the hooks-shared cache is the same rule as the engine's
+  # folder — a pull request's is its own — and with this job on Linux alone
+  # master held no Windows one. So every day's bundle PR began with the six
+  # Windows shards and the Windows app build each fetching pdfium and
+  # sqlite3 from GitHub's releases, and 12-01's first attempt stopped at
+  # 「Failed to download PDFium」. The Windows leg runs the same steps; it
+  # keeps no engine folder (target ''), for no Windows job restores one —
+  # the rust-engine action says why — and through that action it keeps
+  # master's crates.io and DXC caches too.
   engine-target:
-    name: keep the engine build (Linux)
+    name: keep what the next runs start from (${{ matrix.os }})
     needs: scope
     if: github.event_name == 'push' && needs.scope.outputs.app == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
+    strategy:
+      # One OS's keep failing must not cancel the other's.
+      fail-fast: false
+      matrix:
+        include:
+          - os: Linux
+            runner: ubuntu-latest
+            target: keep
+          - os: Windows
+            runner: windows-latest
+            target: ''
     steps:
       - uses: actions/checkout@v5
       - uses: subosito/flutter-action@v2
@@ -358,8 +381,9 @@ jobs:
       - run: flutter pub get
       - uses: ./.github/actions/rust-engine
         with:
-          target: keep
-      - run: |
+          target: ${{ matrix.target }}
+      - shell: bash
+        run: |
           echo test/architecture/the_shards_weigh_files_that_are_there_test.dart \
             > "$RUNNER_TEMP/engine_target_tests.txt"
           dart tool/affected_tests.dart \
