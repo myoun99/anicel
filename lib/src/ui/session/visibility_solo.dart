@@ -40,7 +40,7 @@ class VisibilitySolo {
   /// 🚨THE MODE IS THE SESSION'S, THE SNAPSHOT A CUT'S (F-635, 유저
   /// 2026-12-01: 「콘티패널에서 콘티레이어의 활성레이어 솔로가 다른컷
   /// 콘티레이어 넘어가면 풀림」): leaving a cut puts its eyes back
-  /// ([leaveCut]) and the mode stays up, soloing the row you stand on in
+  /// ([_leaveCut]) and the mode stays up, soloing the row you stand on in
   /// the cut you come to ([syncVisibilitySolo]) — by every door that
   /// changes the cut, a press, a step, a scrub, a command's. A gap has no
   /// row to solo: the mode waits there for the next cut. ↩️Leaving the cut
@@ -80,9 +80,9 @@ class VisibilitySolo {
   }
 
   /// The solo up in [cut] — the cut it was up in left first, its eyes put
-  /// back ([leaveCut]); in none, standing in a gap.
+  /// back ([_leaveCut]); in none, standing in a gap.
   void _upIn(CutId? cut) {
-    leaveCut();
+    _leaveCut();
     if (cut == null) {
       return;
     }
@@ -319,7 +319,7 @@ class VisibilitySolo {
   }
 
   /// What 「put this row's eye back to what the snapshot remembers」 MEANS,
-  /// spelled once. [leaveCut] writes it into the session,
+  /// spelled once. [_leaveCut] writes it into the session,
   /// [projectAsSavedWithoutSolo] into the project being saved and
   /// [layersAsAnEditSees] into the rows an edit asks, where it remembers
   /// them on — three sinks, one law.
@@ -358,14 +358,14 @@ class VisibilitySolo {
 
   void _exitVisibilitySolo() {
     _layerVisibilitySoloEnabled = false;
-    leaveCut();
+    _leaveCut();
   }
 
   /// The cut the solo is up in is left: its eyes go back to the snapshot
   /// (the file and every other cut's picture never see the solo), and the
   /// mode stays as it is — the cut come to is soloed as the move lands
   /// ([syncVisibilitySolo]).
-  void leaveCut() {
+  void _leaveCut() {
     _visibilitySoloCutId = null;
     final snapshot = _visibilitySoloSnapshot;
     _visibilitySoloSnapshot = null;

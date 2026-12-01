@@ -7,6 +7,7 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
+import 'package:anicel/src/models/layer_section_defaults.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/layer_marks.dart';
 import 'package:anicel/src/ui/session/layer_switch_verbs.dart';
@@ -288,6 +289,35 @@ void main() {
     solo.toggleLayerVisibilitySolo();
     expect(allEyesOn(s, firstCutId), isTrue, reason: 'the solo left');
     expect(allEyesOn(s, otherCutId), isTrue);
+  });
+
+  test("🎯a switch that keeps you on the track's S row — every cut shows it, "
+      'so no row moves — keeps the solo up by the same law (F-635)', () {
+    final s = session();
+    final firstCutId = s.requireActiveCut.id;
+    final sRow = seLayerIdForTrack(s.activeTrack.id, 1);
+    s.cutVerbs.createCut();
+    final nextCutId = s.requireActiveCut.id;
+    s.selectLayer(sRow);
+    s.selectCut(firstCutId);
+    s.selectLayer(sRow);
+    visibilitySoloOf(s).toggleLayerVisibilitySolo();
+    expect(
+      [for (final layer in eyeRows(s)) if (layer.isVisible) layer.id],
+      [sRow],
+      reason: '⛔premise: the solo up on S',
+    );
+
+    s.selectCut(nextCutId);
+    expect(s.activeLayerId, sRow, reason: '⛔premise: the switch moves no row');
+    expect(s.visibilitySolo.layerVisibilitySoloEnabled, isTrue);
+    expect(eyeRows(s).length, greaterThan(2), reason: '⛔premise');
+    expect(
+      [for (final layer in eyeRows(s)) if (layer.isVisible) layer.id],
+      [sRow],
+      reason: 'the cut come to, soloed on S',
+    );
+    expect(allEyesOn(s, firstCutId), isTrue, reason: 'the cut left');
   });
 
   /// Two cuts, four frames of gap before the second; the solo put up in

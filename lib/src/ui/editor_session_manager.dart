@@ -3967,12 +3967,13 @@ class EditorSessionManager extends ChangeNotifier
     // Parking in a gap LEAVES the cut, so the row it was on is recorded
     // here too — scrubbing out and back keeps the layer.
     standing.rememberActiveLayerForCut();
-    // The solo's eyes are the cut's: put back before leaving (the selectCut
-    // contract) — the mode waits in the gap for the next cut (F-635).
-    visibilitySolo.leaveCut();
     editingSession.setActiveCutId(null);
     clearFrameRangeSelection();
     activeCutControllers.rebuild();
+    // The solo's eyes are the cut's: the cut left gets them back, and the
+    // mode waits in the gap for the next cut (F-635) — asked as
+    // [Standing.selectCut] asks it.
+    visibilitySolo.syncVisibilitySolo();
   }
 
   /// V-TRACK selection (UI-R18 #6): tapping a V row makes THAT track's
