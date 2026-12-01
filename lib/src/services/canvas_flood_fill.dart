@@ -270,7 +270,7 @@ Iterable<BrushDab> regionFillPieces({
   );
   yield* _dabsOf([
     for (final (at, run) in runs.indexed)
-      _Piece(run, (_) => onEngine.masks[at]),
+      _Piece(run, (_) => onEngine.masks[at], heldHere: 0),
   ], (color: color, gradient: null, opacity: opacity));
 }
 
@@ -981,7 +981,7 @@ final class _Piece {
   /// [run], whose coverage on the engine [_coverage] answers each time it
   /// is asked: an area's is the engine's from the start, cut where it was
   /// finished ([_AreaOnEngine]).
-  _Piece(_Run run, this._coverage)
+  _Piece(_Run run, this._coverage, {required this.heldHere})
     : left = run.box.left,
       top = run.box.top,
       width = run.box.width,
@@ -992,7 +992,9 @@ final class _Piece {
   /// [run] of a mask the CPU holds — a flood's range, read whole for its
   /// mark ([FillRange]): [coverage], the mask's bytes over the run, moved
   /// to the engine the first time the piece is asked there, however often
-  /// it is laid after ([EngineSelectionMasks.keptFor]).
+  /// it is laid after ([EngineSelectionMasks.keptFor]). The bytes stay
+  /// here as long as the piece does, for the engine after this one
+  /// ([heldHere]).
   _Piece.ofBytes(_Run run, Uint8List coverage)
     : this(
         run,
@@ -1007,6 +1009,7 @@ final class _Piece {
             height: piece.height,
           ),
         ),
+        heldHere: coverage.lengthInBytes,
       );
 
   final int left;
@@ -1016,6 +1019,11 @@ final class _Piece {
   final int column;
   final int row;
   final GpuMask Function(_Piece piece) _coverage;
+
+  /// How many bytes its coverage keeps here to be made on an engine again:
+  /// a mask the CPU holds, its bytes over the run; none of an area's,
+  /// which the engine makes of the region's spelling.
+  final int heldHere;
 
   /// Its coverage on the engine the app has.
   GpuMask onEngine() => _coverage(this);
@@ -1163,6 +1171,7 @@ BrushDab _pieceDab(
       // on the same engine (브러시/렌더링 2026-12-01 11:36 — what lets go
       // of a stamp lets go only of one nothing lays again there).
       coverageKeptFor: null,
+      heldHere: piece.heldHere,
       whole: false,
       paint: paint,
       rgba: () => throw StateError(

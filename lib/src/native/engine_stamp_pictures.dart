@@ -13,9 +13,12 @@ import 'engine_selection_masks.dart';
 /// under its paint, a pixel it covers taken wholly where `whole` — and
 /// what that coverage is kept for there ([EngineSelectionMasks.keptFor]),
 /// where letting go of the stamp lets go of it (`coverageKeptFor`).
+/// `heldHere` is how many bytes what makes that coverage holds here to
+/// make it again ([EngineStampPictures.bytesHere]).
 typedef StampOfMask = ({
   GpuMask Function() coverage,
   Object? coverageKeptFor,
+  int heldHere,
   bool whole,
   GpuPaint paint,
 });
@@ -312,7 +315,11 @@ abstract final class EngineStampPictures {
   /// (`selectionEraseDab`): the selection's own mask, laid by the eraser
   /// ([GpuStampLanding.landMask]). [coverageKeptFor] is what [coverage]'s
   /// mask is kept for ([EngineSelectionMasks.keptFor]), which [letGo] lets
-  /// go of; null where the stamp keeps it.
+  /// go of; null where the stamp keeps it. [heldHere] is how many bytes
+  /// [coverage] holds here to make the mask again — a flood's piece keeps
+  /// its share of the mask the CPU read; none where it is made of what
+  /// something else holds and counts (an area's spelling, a selection's
+  /// own mask) —, what a census counts the stamp by ([bytesHere]).
   ///
   /// ↩️Till 2026-11-14 the erase was a picture: the CPU made the
   /// selection's mask, built an RGBA image of it and handed it up, at every
@@ -327,6 +334,7 @@ abstract final class EngineStampPictures {
     required int height,
     required GpuMask Function() coverage,
     required Object? coverageKeptFor,
+    int heldHere = 0,
     required bool whole,
     required GpuPaint paint,
     required Uint8List Function() rgba,
@@ -338,10 +346,23 @@ abstract final class EngineStampPictures {
     keep: (made) => _masks[made] = (
       coverage: coverage,
       coverageKeptFor: coverageKeptFor,
+      heldHere: heldHere,
       whole: whole,
       paint: paint,
     ),
   );
+
+  /// How many bytes are held here for [stamp] now, asked without reading
+  /// any: its own where they are here ([BrushStampImage.bytesHere]), and
+  /// what a stamp made of a mask keeps to make its coverage again
+  /// ([ofMask]'s `heldHere`) — what a census counts a stamp by.
+  ///
+  /// 🔬F-627 (2026-12-02): a bucket's fill held for 확정 keeps a byte a
+  /// pixel of each piece's box here — the flood's mask, cut — beside its
+  /// mask on the engine. ↩️Counted by the stamp's size, four bytes a
+  /// pixel of a picture never made here; by its own bytes alone, none.
+  static int bytesHere(BrushStampImage stamp) =>
+      stamp.bytesHere + (_masks[stamp]?.heldHere ?? 0);
 
   /// What [stamp] is made of on the engine if it is made of a mask
   /// ([ofMask]) — null where it is a picture ([of]).

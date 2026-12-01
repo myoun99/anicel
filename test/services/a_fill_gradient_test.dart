@@ -220,5 +220,21 @@ void main() {
       expect(identical(first, next), isTrue);
       expect(identical(first, coverageOf(range.dabsIn(0xFF336699))), isTrue);
     });
+
+    // F-627 (2026-12-02): what a held fill keeps in RAM — the census
+    // counts its stamps by this ([EngineStampPictures.bytesHere]).
+    test('a piece says the bytes it keeps here: its coverage, a byte a '
+        'pixel of its box', () {
+      final piece = rows([
+        [255, 128, 255],
+        [0, 255, 0],
+      ]).dabsIn(0xFF336699).single.stamp!;
+
+      expect(
+        EngineStampPictures.madeOfMask(piece)!.heldHere,
+        piece.width * piece.height,
+      );
+      expect(EngineStampPictures.bytesHere(piece), piece.width * piece.height);
+    });
   });
 }

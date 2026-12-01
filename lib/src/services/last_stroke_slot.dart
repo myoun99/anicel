@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../models/brush_stamp_image.dart';
+import '../native/engine_stamp_pictures.dart';
 import 'brush_stroke_commit_data.dart';
 import 'cut_piece_slot.dart';
 
@@ -84,10 +85,10 @@ class LastStrokeSlot extends ChangeNotifier {
       )) {
         continue;
       }
-      // What of it is here, asked without its bytes: a picture the engine
+      // What is here for it, asked without its bytes: a picture the engine
       // carried holds them there, and counting must not be what reads
-      // them back.
-      bytes += stamp.bytesHere;
+      // them back — a fill's piece keeps its coverage here.
+      bytes += EngineStampPictures.bytesHere(stamp);
     }
     return bytes;
   }
