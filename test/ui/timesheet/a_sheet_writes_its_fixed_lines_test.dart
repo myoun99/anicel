@@ -196,8 +196,9 @@ void main() {
     test('the same lines in the same order, with no time and no FIX: a '
         'sheet\'s rows are its time — and no 겸용, its header\'s (F-558)', () {
       final work = project();
+      // ↩️F-632: a line to each of its moves, as the conte's.
       expect(pagesOf(work, 0, 3), [
-        ['カット頭 FI', '7f-17f PAN', '31f-41f PAN'],
+        ['カット頭 FI', '7f-17f PAN, 31f-41f PAN'],
         <String>[],
         ['カット尻 FO'],
       ]);
@@ -246,7 +247,7 @@ void main() {
         pagesOf(project(), 0, 3),
       );
       final [first, middle, last] = pagesOf(project(), 0, 3);
-      expect(first.where((line) => line.contains('PAN')), hasLength(2));
+      expect(first, contains('7f-17f PAN, 31f-41f PAN'));
       expect(middle.where((line) => line.contains('PAN')), isEmpty);
       expect(last.where((line) => line.contains('PAN')), isEmpty);
     });
@@ -296,6 +297,105 @@ void main() {
     });
   });
 
+  // 🗣️F-632 (유저 2026-12-01): 「콘티용지패널은 지금처럼 카메라 지시마다
+  // 한줄씩 띄워서 문제없는데(애초에 공간이 작으니), 타임시트 용지패널은
+  // 같은줄에 이어서 쓰도록. 1f-18f PAN, 18f-24f PAN 이런식으로」 · 「이 경우도
+  // 텍스트들 같은줄에. 즉 기본 같은줄임」 · 「트랜지션은 따로야. 카메라만」.
+  group('🎯F-632: a sheet writes its camera on one line', () {
+    test('its moves after one another, a stop between them unwritten', () {
+      final stops = workOf(
+        CutCamera(keyframes: {0: at(0), 5: at(40), 14: at(40), 23: at(80)}),
+      );
+      expect(pagesOf(stops, 0, 1).single, ['1f-6f PAN, 15f-24f PAN']);
+    });
+
+    test('a move alone is its line, as it was', () {
+      expect(
+        pagesOf(workOf(CutCamera(keyframes: {2: at(0), 9: at(40)})), 0, 1),
+        [
+          ['3f-10f PAN'],
+        ],
+      );
+    });
+
+    test('⛔the conte still writes a line to each — the same cut, one cell', () {
+      final conte = buildConteSheetSource(
+        project(cells: const [60]),
+        words: (ol: olWord, wholeCut: ja.wholeCut),
+      ).cuts.first.cells.single.fixedLines.camera;
+      expect(conte.where((line) => line.contains('PAN')), hasLength(2));
+    });
+
+    test('⛔a transition keeps its own line', () {
+      final [first, _, last] = pagesOf(project(), 0, 3);
+      expect(first, hasLength(2), reason: 'カット頭 FI, then the camera');
+      expect(last, ['カット尻 FO']);
+    });
+  });
+
+  // 🗣️유저 2026-12-01: 「그리고 컷ol 타임시트패널얘기인데, 콘티에는 앞컷에
+  // 컷ol적고 뒤에는 안적지만 타임시트는 다르도록. 타임시트는 앞컷도 뒤컷도
+  // 고정텍스트 적음」.
+  group('🎯a cut O.L on the sheets of both its cuts', () {
+    test('the cut it leaves on its last page, the cut it enters on its '
+        'first — the same line', () {
+      final work = project();
+      expect(pagesOf(work, 1, 2), [
+        <String>[],
+        ['c2 × c3 カットO.L'],
+      ]);
+      expect(pagesOf(work, 2, 2), [
+        ['c2 × c3 カットO.L'],
+        <String>[],
+      ]);
+    });
+
+    test('⛔the conte still writes it on the cut it leaves alone (I-93-Q1)', () {
+      final [_, leaves, enters] = [
+        for (final cut in buildConteSheetSource(
+          project(),
+          words: (ol: olWord, wholeCut: ja.wholeCut),
+        ).cuts)
+          [for (final cell in cut.cells) ...cell.fixedLines.transitions],
+      ];
+      expect(leaves, hasLength(1));
+      expect(leaves.single, startsWith('c2 × c3 カットO.L'));
+      expect(enters, isEmpty);
+    });
+
+    test('an O.L out of a gap, which leaves no cut, is written on the sheet '
+        'of the cut it enters — and on no conte', () {
+      final bare = Track(
+        id: track,
+        name: 'Video',
+        cuts: [cutNamed('1').copyWith(leadingGapFrames: 10)],
+      );
+      final gap = Project(
+        id: const ProjectId('sheet-gap'),
+        name: 'Sheet gap',
+        createdAt: DateTime.utc(2026, 12, 2),
+        tracks: [
+          bare.copyWith(
+            transitionLayer: bare.transitionLayer.copyWith(
+              instructions: {
+                8: const InstructionEvent(instructionId: 'ol', length: 4),
+              },
+            ),
+          ),
+        ],
+      );
+      expect(pagesOf(gap, 0, 1), [
+        ['c1 カットO.L'],
+      ]);
+      expect(
+        buildConteSheetSource(
+          gap,
+        ).cuts.single.cells.expand((cell) => cell.fixedLines.transitions),
+        isEmpty,
+      );
+    });
+  });
+
   group('🎯(全尺): a move from the cut\'s first frame to its last', () {
     List<String> written(Map<int, CameraPose> keys) =>
         pagesOf(workOf(CutCamera(keyframes: keys)), 0, 1).single;
@@ -311,8 +411,7 @@ void main() {
 
     test('two moves that meet are not one', () {
       expect(written({0: at(0), 12: at(40), 23: at(0)}), [
-        '1f-13f PAN',
-        '13f-24f PAN',
+        '1f-13f PAN, 13f-24f PAN',
       ]);
     });
 
