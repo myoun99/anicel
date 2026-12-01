@@ -50,6 +50,7 @@ void main() {
       paths: [],
       engine: [],
       budgets: [],
+      stroke: [],
     );
     const row = 'GPU blocks  taken 64.0 MB  handed out 16.0  unused 48.0  in 1';
     expect(memoryColumnLines(reading), contains(row));

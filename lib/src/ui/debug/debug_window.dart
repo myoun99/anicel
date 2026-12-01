@@ -6,6 +6,7 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:gpu_engine/gpu_engine.dart'
     show GpuAllocatorBlocks, GpuCompositeVariant, GpuHeldChains, GpuScreen;
 
+import '../../core/stroke_by_the_span.dart';
 import '../../native/app_gpu_engine.dart' show appGpuEngineOpen;
 import '../../native/engine_tile_ledger.dart';
 import '../../native/qa_memory.dart';
@@ -118,6 +119,7 @@ class _DebugWindowState extends State<DebugWindow> {
       census: collectMemoryCensus(sessions),
       blocks: appGpuEngineOpen.value?.allocatorBlocks,
       budgets: budgetLines(sessions),
+      stroke: StrokeByTheSpan.lines(),
       stages: EngineStages.summary,
       clocked: appGpuEngineOpen.value?.clocked ?? false,
       paths: collectRuntimePathReport(),
@@ -209,6 +211,7 @@ typedef DebugReading = ({
   List<RuntimePathEntry> paths,
   List<String> engine,
   List<String> budgets,
+  List<String> stroke,
 });
 
 /// The window's type and colours: white on near-black, theme-independent,
@@ -768,14 +771,16 @@ List<String> timeLines(DebugReading reading) {
   ];
 }
 
-/// The memory column's lines: the census's, then the pointer, the strokes
-/// and the caches.
+/// The memory column's lines: the census's, what the newest stroke did by
+/// the span — counted with this window shut too ([StrokeByTheSpan]) —,
+/// then the pointer, the strokes and the caches.
 List<String> memoryColumnLines(DebugReading reading) {
   final stats = reading.stats;
   return [
     ...memoryLines(reading.census),
     blocksLine(reading.blocks),
     ...reading.budgets,
+    ...reading.stroke,
     if (stats != null) ...[
       ...FrameStatsLines.stroke(stats),
       ...FrameStatsLines.caches(stats),
