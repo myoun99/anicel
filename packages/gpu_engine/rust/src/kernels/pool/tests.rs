@@ -502,6 +502,29 @@ fn stored_tiles_land_each_in_a_fresh_slot_of_their_cel() {
     assert!(read_back(&pool, &places) == bytes.concat());
 }
 
+// The slots of one asking come the lowest first, whatever order they were
+// let go in — tiles put side by side are one copy (`shared/copies.rs`) —,
+// and each tile lands whole in its own: where its neighbours' slots lie
+// side by side, and past the slots held between them.
+#[test]
+fn a_store_s_slots_come_the_lowest_first_and_each_tile_lands_in_its_own() {
+    let engine = rig().engine;
+    let mut pool = Pool::sized(8, MOST_NAMED, u64::MAX).expect("pool");
+    let cel = pool.cel();
+    let bytes: Vec<Vec<u8>> = (0..12).map(|n| le_bytes(&tile(n))).collect();
+    let tiles: Vec<&[u8]> = bytes.iter().map(Vec::as_slice).collect();
+    let first = pool.store(engine, cel, &tiles[..8]).expect("store");
+    assert_eq!(first, (0..8).map(|slot| at(0, slot)).collect::<Vec<_>>());
+    for slot in [5, 1, 2, 6] {
+        pool.release(at(0, slot)).expect("release");
+    }
+    // Two runs of two: 1 and 2, then 5 and 6 past the two held between.
+    let again = pool.store(engine, cel, &tiles[8..]).expect("store");
+    assert_eq!(again, [at(0, 1), at(0, 2), at(0, 5), at(0, 6)]);
+    let lie = [0, 8, 9, 3, 4, 10, 11, 7].map(|n: usize| bytes[n].clone());
+    assert!(read_back(&pool, &first) == lie.concat());
+}
+
 // A pool full partway stores the tiles before it, keeps them, and stores
 // none past it; a tile not of a tile's bytes is refused, and no slot is
 // taken for any of its store.

@@ -29,8 +29,8 @@ use crate::device::{Engine, let_go};
 use crate::fail;
 use crate::kernels::composite::{GRANULE_BYTES, TILE_BYTES, TileAt};
 use crate::kernels::shared::{
-    Encoded, Given, Kernel, Own, Pages, TILE_WGSL, cut_by, encode_on, encoded, fits, given,
-    le_words, page_table, plane, range, runs, tiles_a_pass, whole,
+    Copied, Encoded, Given, Kernel, Own, Pages, TILE_WGSL, copied, cut_by, encode_on, encoded, fits,
+    given, le_words, page_table, plane, range, runs, tiles_a_pass, whole,
 };
 
 /// The most a folded tile takes (fold.wgsl's FOLD_MOST), in bytes: half a
@@ -97,11 +97,10 @@ impl Folded {
             if !page.usage().contains(wgpu::BufferUsages::COPY_DST) {
                 return fail(format!("page {} is no copy's destination", at.page));
             }
-            copies.push((index as u64 * MOST_FOLDED_BYTES, page, to, u64::from(self.sizes[index]) * 4));
+            let from = (&self.words, index as u64 * MOST_FOLDED_BYTES);
+            copies.push(Copied { from, into: (page, to), bytes: u64::from(self.sizes[index]) * 4 });
         }
-        for (from, page, to, bytes) in copies {
-            encoder.copy_buffer_to_buffer(&self.words, from, page, to, bytes);
-        }
+        copied(encoder, copies);
         Some(())
     }
 }

@@ -827,9 +827,20 @@ impl Pool {
     /// bytes made and the room left — four walks of them —, and a picture
     /// of CSM 14 cut 346 took 5.5 ms of the engine's thread for its ~1000
     /// slots on the main PC, the pictures' pool some 70 pages deep: a third
-    /// of making it. The slots and their stamps come in the same order:
-    /// the page is the first of the cel's with one free either way, and the
-    /// page ahead is asked for before the next is claimed either way.
+    /// of making it. The slots are the same ones either way — the page is
+    /// the first of the cel's with one free, and the page ahead is asked
+    /// for before the next is claimed.
+    ///
+    /// 🚨THE SLOTS OF ONE ASKING, THE LOWEST FIRST (card a-transform-drag-
+    /// over-folder-rows-draws-a-frame-in-a-third-of-a-second ③, 2026-12-02;
+    /// ↩️till then the one let go last first, as a slot asked alone is
+    /// still): what is put in them is tiles lying side by side, and tiles
+    /// put side by side are one copy (`shared/copies.rs`). The slots a
+    /// drag's step takes are those its last step let go, side by side as
+    /// they were handed out — and the last let go first is side by side
+    /// backwards, which no copy goes. 🔬S5_BA cut 352, a box dragged over
+    /// three rows (메인 PC 테스트 VM): 193 tiles put on slots let go took
+    /// 193 copies, 176 of them a slot back from the one before.
     fn fresh_on_a_page(
         &mut self,
         engine: &Engine,
@@ -846,11 +857,12 @@ impl Pool {
             None => self.claimed(engine, cel)?,
         };
         let book = self.pages[page].as_mut().and_then(Page::slots_mut).expect("a page found or made is one of tiles");
-        let room = book.room();
+        let kept = book.free.len() - most.min(book.room());
+        let mut slots = book.free.split_off(kept);
+        slots.sort_unstable();
         let stamps = Arc::make_mut(&mut book.stamps);
-        for _ in 0..most.min(room) {
+        for slot in slots {
             self.handed += 1;
-            let slot = book.free.pop().expect("a page found or made has a slot free");
             book.holds[usize::from(slot)] = 1;
             stamps[usize::from(slot)] = self.handed;
             places.push(TileAt { page: page as u16, slot });

@@ -30,8 +30,8 @@ use crate::fail;
 use crate::kernels::cel_pixel::ink::InkBox;
 use crate::kernels::composite::{TILE_BYTES, TileAt};
 use crate::kernels::shared::{
-    Encoded, Given, INK_BOX_WGSL, NO_PAGE, Own, Pages, TILE_WGSL, cut_by, encode_on, encoded,
-    fits, le_words, page_table, pipeline, plane, range, runs, tiles_a_pass,
+    Copied, Encoded, Given, INK_BOX_WGSL, NO_PAGE, Own, Pages, TILE_WGSL, copied, cut_by, encode_on,
+    encoded, fits, le_words, page_table, pipeline, plane, range, runs, tiles_a_pass,
 };
 
 /// The storage buffers a pass binds besides its pages: what it is given,
@@ -253,14 +253,12 @@ impl Write {
             if !page.usage().contains(wgpu::BufferUsages::COPY_DST) {
                 return fail(format!("page {} is no copy's destination", at.page));
             }
-            copies.push((index as u64 * TILE_BYTES, page, to));
+            copies.push(Copied { from: (put, index as u64 * TILE_BYTES), into: (page, to), bytes: TILE_BYTES });
         }
         let mut encoder = engine
             .device()
             .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        for (from, page, to) in copies {
-            encoder.copy_buffer_to_buffer(put, from, page, to, TILE_BYTES);
-        }
+        copied(&mut encoder, copies);
         engine.queue.submit([encoder.finish()]);
         Some(())
     }

@@ -13,6 +13,7 @@
 // after (gpu-canonical-store 14:51).
 #![cfg_attr(not(test), allow(dead_code, unused_imports))]
 
+mod copies;
 mod counted;
 mod dispatch;
 #[cfg(test)]
@@ -25,6 +26,8 @@ mod every_verb;
 mod one_builder;
 #[cfg(test)]
 mod one_checkout;
+#[cfg(test)]
+mod one_copy_in_runs;
 #[cfg(test)]
 mod one_device_open;
 #[cfg(test)]
@@ -72,6 +75,7 @@ use std::sync::{Arc, OnceLock};
 
 use crate::device::{CompilerTurn, Engine, KernelSource};
 
+pub(crate) use copies::{Copied, copied};
 pub(crate) use counted::Counted;
 pub(crate) use dispatch::{
     Encoded, aligned, bands, buffer_holds, chunks, encode, encode_cleared, encode_on, fits, flat, land_storage_writes, le_bytes, le_words, plane, range, room,
