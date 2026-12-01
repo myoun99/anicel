@@ -20,6 +20,7 @@ import '../models/movie_cel.dart';
 import '../models/pasteboard_bounds.dart';
 import '../models/tile_coord.dart';
 import '../native/drawing_engines.dart';
+import '../native/engine_tile_ledger.dart' show EngineTileLedger;
 import 'bitmap_surface_geometry.dart';
 import 'cel_shells.dart';
 import 'hot_cel_weights.dart';
@@ -2640,10 +2641,7 @@ class BrushFrameStore {
   })
   bakedSnapshotForSave() {
     return (
-      hot: {
-        for (final MapEntry(:key, value: surface) in _bakedSurfaces.entries)
-          if (!_parkIsThere(key)) key: surface,
-      },
+      hot: Map.fromEntries(_hotTheSaveReads),
       cold: {..._coldCels},
       fileRefs: {..._fileCels},
       // The dirty keys WITH their edit marks — what [adoptSavedFile] needs
@@ -2653,6 +2651,22 @@ class BrushFrameStore {
       },
     );
   }
+
+  /// The hot cels a save reads the tiles of ([bakedSnapshotForSave]): each
+  /// but one handed over as its park.
+  Iterable<MapEntry<BrushFrameKey, BitmapSurface>> get _hotTheSaveReads =>
+      _bakedSurfaces.entries.where((entry) => !_parkIsThere(entry.key));
+
+  /// How many tiles of the pictures a save of this store would read lost
+  /// their landing with a device ([EngineTileLedger.lostItsLanding]) — the
+  /// drawing's: a text's plate is baked again from its words.
+  ///
+  /// ⚠️Asked once [EngineTileLedger.readHereWhatWentWithItsDevice] has
+  /// read what a device took: a tile not read yet has no mark.
+  int tilesThatLostTheirLanding() => _hotTheSaveReads
+      .expand((entry) => entry.value.tiles.values)
+      .where(EngineTileLedger.lostItsLanding)
+      .length;
 
   /// Whether [key] is parked and its park's file stands in the room.
   bool _parkIsThere(BrushFrameKey key) {

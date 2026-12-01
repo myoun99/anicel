@@ -186,9 +186,49 @@ class EngineTileLedger implements TilePixelsOnEngine, CelShells {
         atRest: TilesAtRest.app,
       );
       holdTheAppsEngineTill(ledger.letGoOnceThrough);
+      _ofTheApp.add(ledger);
       return ledger;
     });
   }
+
+  /// The app's ledgers not freed yet ([free]): the one it stands on, and
+  /// each it let go till that one is through ([letGoOnceThrough]) — what
+  /// [readHereWhatWentWithItsDevice] asks.
+  static final Set<EngineTileLedger> _ofTheApp = {};
+
+  /// Every tile a ledger of the app alone held on a device that went, read
+  /// here now as a save would read it ([readInto]): made again on the
+  /// engine the app stands on, else the picture it landed on — and then
+  /// [lostItsLanding] says which.
+  ///
+  /// 🗣️Q9 (유저 2026-12-01, card the-screen-stands-again-but-the-apps-own-
+  /// pictures-do-not): 「프로젝트 파일은 두고 따로 남긴 뒤 알린다」 — a save
+  /// that would write a picture without its last strokes is not made over
+  /// the project file. So the reads it would make come first, and whether
+  /// any lost a landing is known before a byte is written (card
+  /// a-restart-save-with-strokes-lost-keeps-the-project-file). ⚠️A tile
+  /// another reader read first — a frame, a rest's copy, the next ledger's
+  /// store — was read by this same [readInto], so its mark is there
+  /// already.
+  static void readHereWhatWentWithItsDevice() {
+    for (final ledger in [..._ofTheApp]) {
+      if (ledger._engine.isGone) {
+        ledger._copyHere([
+          for (final (:tile, slot: _) in ledger._engineAlone) tile,
+        ]);
+      }
+    }
+  }
+
+  /// Whether [tile] was read as the picture it landed on
+  /// ([_layThePictureUnder]): its last strokes went with its device, not
+  /// made again, and a save writes it without them.
+  static bool lostItsLanding(BitmapTile tile) =>
+      _landingsLost[tile] ?? false;
+
+  /// The tiles [lostItsLanding] — by the tile object itself, which the
+  /// cel keeps: no ledger of its own outlives it.
+  static final Expando<bool> _landingsLost = Expando('landingsLost');
 
   /// ⛔Let go with nothing freed: the ledger of an engine the app has let
   /// go is its tiles' still. Each reads through it once more — its own
@@ -646,6 +686,7 @@ final GpuEngine _engine;
   void _layThePictureUnder(BitmapTile tile, _Slot slot, Pointer<Uint8> into) {
     _layBytesOf(slot.under, into.asTypedList(gpuTileBytes));
     tile.forgetInk();
+    _landingsLost[tile] = true;
   }
 
   /// A tile of the slot [at], which it now holds: the only copy of its
@@ -1130,6 +1171,7 @@ final GpuEngine _engine;
       return;
     }
     _freed = true;
+    _ofTheApp.remove(this);
     _atRest?.cancel();
     _atRest = null;
     _foldRest?.cancel();

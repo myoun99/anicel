@@ -832,6 +832,7 @@ enum AppStrings {
   String get screenWentQuitWithoutSaving =>
       _s('screenWentQuitWithoutSaving');
   String get screenWentNotSaved => _s('screenWentNotSaved');
+  String get screenWentStrokesLost => _s('screenWentStrokesLost');
   String get screenWentNotStarted => _s('screenWentNotStarted');
 
   // --- A save its file refused: why, and the failed copy (실패본) the work
@@ -2945,6 +2946,10 @@ enum AppStrings {
     'screenWentNotSaved':
         'Some projects could not be saved, so the program was not '
         'restarted.',
+    'screenWentStrokesLost':
+        'Some of the last strokes could not be recovered. These projects '
+        'were not saved to their files: they were kept aside, and the '
+        'program will ask whether to open them when it starts again.',
     'screenWentNotStarted':
         'The program could not be restarted. Your projects are saved: close '
         'the program and start it again.',
@@ -4490,6 +4495,8 @@ enum AppStrings {
     'screenWentSaveAndRestart': '保存して再起動',
     'screenWentQuitWithoutSaving': '保存せずに終了',
     'screenWentNotSaved': '保存できなかったプロジェクトがあるため、再起動しませんでした。',
+    'screenWentStrokesLost':
+        '最後の描画の一部を復元できませんでした。次のプロジェクトはファイルに保存せず別に残しました。再起動後に開くかどうか確認します。',
     'screenWentNotStarted':
         'プログラムを再起動できませんでした。プロジェクトは保存されています。プログラムを閉じてから起動し直してください。',
     'uiScaleLabel': 'UIの大きさ',
@@ -6472,6 +6479,8 @@ enum AppStrings {
     'screenWentSaveAndRestart': '저장하고 다시 시작',
     'screenWentQuitWithoutSaving': '저장하지 않고 종료',
     'screenWentNotSaved': '저장하지 못한 프로젝트가 있어 다시 시작하지 않았습니다.',
+    'screenWentStrokesLost':
+        '마지막 획 일부를 살리지 못했습니다. 아래 프로젝트는 파일에 저장하지 않고 따로 남겼습니다. 다시 시작하면 열지 묻습니다.',
     'screenWentNotStarted':
         '앱을 다시 시작하지 못했습니다. 프로젝트는 저장되었습니다. 앱을 닫고 다시 시작해 주세요.',
     'uiScaleLabel': 'UI 크기',
@@ -8502,6 +8511,11 @@ enum AppStrings {
     'screenWentNotSaved':
         "Certains projets n'ont pas pu être enregistrés : le programme n'a "
         'pas été redémarré.',
+    'screenWentStrokesLost':
+        "Une partie des derniers traits n'a pas pu être récupérée. Ces "
+        "projets n'ont pas été enregistrés dans leur fichier : ils ont été "
+        'gardés à part, et le programme proposera de les ouvrir au '
+        'redémarrage.',
     'screenWentNotStarted':
         "Le programme n'a pas pu être redémarré. Vos projets sont "
         'enregistrés : fermez le programme puis relancez-le.',
@@ -10564,6 +10578,7 @@ enum AppStrings {
     'screenWentSaveAndRestart': '保存并重新启动',
     'screenWentQuitWithoutSaving': '不保存并退出',
     'screenWentNotSaved': '有项目未能保存，因此没有重新启动程序。',
+    'screenWentStrokesLost': '最后的部分笔画未能恢复。以下项目没有保存到其文件，而是另行保留，重新启动后会询问是否打开。',
     'screenWentNotStarted': '无法重新启动程序。项目已保存，请关闭程序后重新启动。',
     'accent1Help': '用于选区、播放头和已启用的开关。',
     'sheetFormatTitle': '摄影表格式',

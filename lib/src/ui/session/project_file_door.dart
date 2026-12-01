@@ -22,6 +22,7 @@ import '../../models/media_asset.dart' show MediaCarry;
 import '../../models/playback_mode.dart' show defaultPlaybackMode;
 import '../../models/project.dart';
 import '../../models/viewer_ink_keys.dart';
+import '../../native/engine_tile_ledger.dart' show EngineTileLedger;
 import '../../services/brush_frame_store.dart';
 import '../../services/diagnostics/memory_black_box.dart';
 import '../../services/media/media_byte_source.dart';
@@ -566,6 +567,23 @@ class ProjectFileDoor {
 
   /// Every store a cel ref can live in.
   List<BrushFrameStore> get _stores => _renderCaches.celStores;
+
+  /// How many tiles a save of this session would write as the picture they
+  /// landed on, their last strokes gone with a device
+  /// ([EngineTileLedger.lostItsLanding]) — once what went with a device is
+  /// read here as the save would read it
+  /// ([EngineTileLedger.readHereWhatWentWithItsDevice]).
+  ///
+  /// 🗣️Q9 (유저 2026-12-01): 「프로젝트 파일은 두고 따로 남긴 뒤 알린다」 —
+  /// what a restart after the screen went asks before it saves
+  /// (`lost_screen_restart.dart`).
+  int tilesItsSaveWouldLose() {
+    EngineTileLedger.readHereWhatWentWithItsDevice();
+    return _stores.fold(
+      0,
+      (lost, store) => lost + store.tilesThatLostTheirLanding(),
+    );
+  }
 
   /// Writes the CURRENT state to [path] as a complete, standalone archive
   /// and changes NOTHING about this session — no path adoption, no ref
