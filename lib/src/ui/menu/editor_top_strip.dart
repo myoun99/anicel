@@ -1422,7 +1422,8 @@ Future<ProjectPick?> pickProjectFile(
 
 /// Save As.
 ///
-/// Desktop: the system save dialog answers with a PATH — nothing is
+/// Windows and Linux (grants not scoped — [FolderPicker.grantsAreScoped]):
+/// the system save dialog answers with a PATH — nothing is
 /// created, nothing moves — and the save that follows writes it (temp
 /// beside the destination + rename, atomic against whatever it replaces).
 /// The dialog it used to share with the scoped platforms staged a 22-byte
@@ -1431,7 +1432,7 @@ Future<ProjectPick?> pickProjectFile(
 /// volumes) and how a Save As pointed at the LIVE project replaced it with
 /// 22 bytes before the save could read its own cels.
 ///
-/// Scoped platforms (iOS/Android — no save panel exists): [stageArchive]
+/// Scoped platforms (iOS, macOS, Android): [stageArchive]
 /// writes the whole live session into the system temp and the export
 /// picker MOVES that file to wherever the user points it, reporting where
 /// it landed. The picker moves its source over whatever it is pointed at,
@@ -1441,6 +1442,11 @@ Future<ProjectPick?> pickProjectFile(
 /// save meant to fill it (실측 iPhone+Drive, 08-26). What the picker
 /// places is a COMPLETE, CURRENT project — which is why the caller adopts
 /// it rather than writing over it (`placed: true`).
+///
+/// macOS has a save window that answers with a path, and Save As still
+/// does not ask through it: a project goes on being saved where it lands,
+/// and that needs the bookmark its runner mints with the pick
+/// ([FolderPicker.aSaveWindowAnswersAPath]).
 ///
 /// On a scoped platform a destination with no filesystem path (PICK-7,
 /// Drive on Android) is answered with its WORKING COPY — what the picker
