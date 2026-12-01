@@ -1313,7 +1313,23 @@ void main() {
   /// two questions — an open graph is room in the second and nothing in
   /// the first. 🔬`clean_code_diff` against master (`08ea48562`), the
   /// lane rebased on it, names that one added and nothing gone.
-  const wideSignatures = 471;
+  ///
+  /// ⚠️471 → 473 on 2026-12-01, two named (card the-screen-stands-again-
+  /// but-the-apps-own-pictures-do-not — 관제 2026-12-01 09:51: 「기다린 뒤
+  /// 지금의 엔진을 묻는」 자리를 가족으로 닫는다). `_oneShot` (eleven) is
+  /// `frameOnTheEngine`'s own list: the door shoots a frame again on the
+  /// next engine where the one it began on refused it, and the one shot
+  /// takes what the door was handed. ⛔Not folded into a value: that is the
+  /// same eleven spelled a third time, for one maker and one reader; ⛔not
+  /// a closure of the door: the shot's ninety lines would stand under the
+  /// door's loop. `_landed` (four → five) is told the ledger its pass ran
+  /// on, and lands there — it asked the app's again after the wait a pass
+  /// told with none lands across, the next engine's once the app let that
+  /// one go. ⛔Not the record's to keep: made again, it asks the engine the
+  /// app then stands on (`CelPassLandsAgain.again`). 🔬`clean_code_diff`
+  /// against master (`6a030468d`), the lane rebased on it, names those two
+  /// added and nothing gone.
+  const wideSignatures = 473;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
