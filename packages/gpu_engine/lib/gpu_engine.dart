@@ -5542,6 +5542,35 @@ final class GpuSelectionMasks {
     mask._length,
   );
 
+  /// The window of [mask] over the pixel box [width] × [height] whose
+  /// top-left pixel is ([x], [y]) — canvas pixels, a part of [mask]'s own
+  /// box — as a mask of its own, the mask's bytes there: what a verb
+  /// reads of a selection where it reads a part of it (a lift over the
+  /// ink its tiles hold, which gathers over its mask's box, not over the
+  /// selection's whole one). Kept on the GPU as [selection]'s masks are;
+  /// the work is submitted and nothing waits for it. Refused where
+  /// another engine made [mask] ([_OfAnEngine]), and where the window
+  /// holds no pixel or is no part of [mask]'s box.
+  GpuMask window(
+    GpuMask mask, {
+    required int x,
+    required int y,
+    required int width,
+    required int height,
+  }) => GpuMask._kept(
+    _engine,
+    rust.selectionMaskWindow(
+      _masks,
+      _engine._engine,
+      _engine._its(mask)._mask,
+      x,
+      y,
+      width,
+      height,
+    ),
+    width * height,
+  );
+
   /// The AREA [program] spells over [points] on the pixel box [width] ×
   /// [height] whose top-left pixel is ([x], [y]), finished as a fill
   /// finishes what it flooded — grown [expand] generations, softened past

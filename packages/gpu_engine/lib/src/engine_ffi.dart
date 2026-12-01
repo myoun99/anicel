@@ -824,6 +824,27 @@ external Pointer<MaskPlane> selectionMaskCut(
 );
 
 @Native<
+  Pointer<MaskPlane> Function(
+    Pointer<SelectionMasks>,
+    Pointer<Engine>,
+    Pointer<MaskPlane>,
+    Int32,
+    Int32,
+    Int32,
+    Int32,
+  )
+>(symbol: 'gpu_engine_selection_mask_window')
+external Pointer<MaskPlane> selectionMaskWindow(
+  Pointer<SelectionMasks> masks,
+  Pointer<Engine> engine,
+  Pointer<MaskPlane> mask,
+  int x,
+  int y,
+  int width,
+  int height,
+);
+
+@Native<
   Bool Function(
     Pointer<SelectionMasks>,
     Pointer<Engine>,
