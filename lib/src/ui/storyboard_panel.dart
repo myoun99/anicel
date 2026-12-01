@@ -103,6 +103,7 @@ import 'widgets/ellipsis_text.dart';
 import 'widgets/tick_layer.dart';
 import 'timeline/property_lane_model.dart'
     show
+        KeyLineStretch,
         LaneGroupPress,
         LaneStretchWord,
         PropertyLaneEditCallbacks,
@@ -138,7 +139,7 @@ import 'timeline/timeline_lane_rows.dart'
         TimelineLaneKeysLine,
         laneRowFrame,
         timelineHollowKeyFrames,
-        timelineKeysLineSpan,
+        timelineKeysLineStretches,
         timelineLaneKeySpan,
         timelineStretchWordSpan;
 import 'timeline/effect_lane_policy.dart'

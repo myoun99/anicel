@@ -59,9 +59,15 @@ class FlipHudRow {
     this.isGroupHeader = false,
     this.holdsDrawings = true,
     this.showsKindIcon = true,
+    this.keyLineStretches,
   });
 
   final String name;
+
+  /// Where the line between its keys runs, as its row in the panel says
+  /// (`PropertyLaneRow.keyLineStretches` — the camera row's moves), or null
+  /// where it runs from its first key to its last.
+  final List<({int first, int last})>? keyLineStretches;
 
   /// Drives the rail's kind icon — the same [LayerKind] the rails read.
   final LayerKind kind;

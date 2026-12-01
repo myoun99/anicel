@@ -299,8 +299,7 @@ mixin _StoryboardProjectionKeys on Widget {
       );
 
   /// [reach]'s cut's keys inside its own frames and [window]: the line
-  /// between its first and its last, the moves over it, then the marks
-  /// over them.
+  /// between them, the moves over it, then the marks over them.
   List<Widget> _cutKeys(
     CameraRowReach reach,
     ({int startIndex, int endIndexExclusive}) window,
@@ -312,9 +311,9 @@ mixin _StoryboardProjectionKeys on Widget {
     if (layer == null || lane == null) {
       return const [];
     }
-    final line = _line(reach, layer, lane, window);
     return [
-      ?line,
+      for (final span in timelineKeysLineStretches(lane))
+        ?_line(reach, layer, lane, span, window),
       for (final stretch in lane.stretchWords)
         if (_stretchOnTheLine(reach, stretch, window) case final placed?)
           timelineStretchWordSpan(
@@ -396,20 +395,17 @@ mixin _StoryboardProjectionKeys on Widget {
   double _markBand(CameraRowLine line) =>
       line == CameraRowLine.middle ? 1 : _cameraRowLineBand;
 
-  /// The line between [reach]'s cut's first key and its last, clamped to
-  /// the end of its own frames, stepping where its cut changes lines — or
-  /// null while it has no two keys there to join. Its own frames begin at
-  /// its frame 0, before every key.
+  /// The line between [reach]'s cut's keys over one of the stretches it
+  /// runs ([span], [timelineKeysLineStretches]), clamped to the end of its
+  /// own frames, stepping where its cut changes lines — or null where none
+  /// of it is there. Its own frames begin at its frame 0, before every key.
   Widget? _line(
     CameraRowReach reach,
     Layer layer,
     PropertyLaneRow lane,
+    KeyLineStretch span,
     ({int startIndex, int endIndexExclusive}) window,
   ) {
-    final span = timelineKeysLineSpan(lane.keyedFrames);
-    if (span == null) {
-      return null;
-    }
     final from = reach.trackFrameOf(span.first);
     final last = reach.trackFrameOf(span.last);
     final to = math.min(last, reach.mediaEnd - 1);
@@ -419,13 +415,17 @@ mixin _StoryboardProjectionKeys on Widget {
       return null;
     }
     return TimelineFrameSpan(
-      key: ValueKey<String>('storyboard-$_keyName-line-span-${layer.id}'),
+      key: ValueKey<String>(
+        'storyboard-$_keyName-line-span-${layer.id}-${span.first}',
+      ),
       placement: TimelineFrameSpanPlacement(
         startIndex: from,
         endIndexExclusive: to + 1,
       ),
       child: TimelineLaneKeysLine(
-        key: ValueKey<String>('storyboard-$_keyName-line-${layer.id}'),
+        key: ValueKey<String>(
+          'storyboard-$_keyName-line-${layer.id}-${span.first}',
+        ),
         axis: Axis.horizontal,
         cells: to + 1 - from,
         layer: layer,
@@ -444,7 +444,8 @@ mixin _StoryboardProjectionKeys on Widget {
         // there.
         rings: [
           for (final key in timelineHollowKeyFrames(lane))
-            if (reach.trackFrameOf(key) case final at when at <= to)
+            if (reach.trackFrameOf(key) case final at
+                when at >= from && at <= to)
               (cell: at - from, band: _markBand(reach.lineAt(at))),
         ],
       ),

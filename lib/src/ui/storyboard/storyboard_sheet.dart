@@ -151,6 +151,9 @@ class _StoryboardSheet {
           unionKeys: withRuns && trackIdOfCameraRow(layerId) != null
               ? _cameraKeys(track)
               : const [],
+          keyLineStretches: withRuns && trackIdOfCameraRow(layerId) != null
+              ? _cameraLineStretches(track)
+              : null,
         );
       case LaneRowAddress(:final layerId, :final laneId):
         final carried = trackIdOfTransformLaneCarrier(layerId) != null;
@@ -179,16 +182,37 @@ class _StoryboardSheet {
   ];
 
   List<FlipHudRun> _cutCameraKeys(CameraRowReach reach) {
-    final union = cameraUnionHeader(
-      reach.entry.cut.camera.track,
-      defById: _state.widget.project.cameraInstructions.defById,
-    );
+    final union = _cutCameraUnion(reach);
     return [
       for (final frame in union.keyedFrames)
         if (reach.reaches(reach.trackFrameOf(frame)))
           flipHudKeyRun(union, frame, at: reach.trackFrameOf(frame)),
     ];
   }
+
+  /// Where the camera row's line runs on [track], as its strip draws it:
+  /// each cut's ([timelineKeysLineStretches]) from where the cut's own
+  /// frames reach, held to their end.
+  List<KeyLineStretch> _cameraLineStretches(Track track) => [
+    for (final reach in _state._railRows._reachesNow(track))
+      if (reach.entry.cut.layers.cameraLayer != null)
+        for (final span in timelineKeysLineStretches(_cutCameraUnion(reach)))
+          if ((
+                first: reach.trackFrameOf(span.first),
+                last: math.min(
+                  reach.trackFrameOf(span.last),
+                  reach.mediaEnd - 1,
+                ),
+              )
+              case final held
+              when reach.reaches(held.first) && held.last > held.first)
+            held,
+  ];
+
+  PropertyLaneRow _cutCameraUnion(CameraRowReach reach) => cameraUnionHeader(
+    reach.entry.cut.camera.track,
+    defById: _state.widget.project.cameraInstructions.defById,
+  );
 
   int _seSlotOf(Track track, LayerId layerId) {
     for (var slot = 0; slot < _seSlotCount(track); slot += 1) {

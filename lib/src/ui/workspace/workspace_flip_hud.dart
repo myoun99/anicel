@@ -132,6 +132,7 @@ class _WorkspaceFlipHud {
         if (union != null)
           for (final frame in union.keyedFrames) flipHudKeyRun(union, frame),
       ],
+      keyLineStretches: union?.keyLineStretches,
     );
   }
 

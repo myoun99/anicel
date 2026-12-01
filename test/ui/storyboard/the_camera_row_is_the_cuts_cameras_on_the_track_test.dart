@@ -70,7 +70,9 @@ void main() {
   /// A camera keyed at [frames], the keys at [names]' frames named so on
   /// every lane they hold — the name the camera row's union prints — and
   /// at [held]'s its position held where its other lanes are not: the
-  /// union's members disagree there.
+  /// union's members disagree there. A camera held so zooms in key by key,
+  /// so it moves on through the held keys and its line runs through them —
+  /// a camera that stands still has none (「멈춘구간은 선 안긋도록」).
   CutCamera keyed(
     List<int> frames, {
     Map<int, String> names = const {},
@@ -79,7 +81,10 @@ void main() {
     var track = CutCamera(
       keyframes: {
         for (final frame in frames)
-          frame: CameraPose(center: CanvasPoint(x: 320.0 + frame, y: 180)),
+          frame: CameraPose(
+            center: CanvasPoint(x: 320.0 + frame, y: 180),
+            zoom: held.isEmpty ? 1 : 1 + frame / 100,
+          ),
       },
     ).track;
     for (final MapEntry(key: frame, value: name) in names.entries) {
@@ -229,9 +234,24 @@ void main() {
         key('storyboard-camera-lane-key-span-$camera-transform-group-$frame'),
       );
 
+  /// The line between [camera]'s keys from its first, where every camera
+  /// here moves from its first key to its last.
+  Finder lineKey(String camera) => key(
+    'storyboard-camera-line-$camera-${{'a-cam': 0, 'b-cam': 2}[camera]}',
+  );
+
+  /// Every run of the line between [camera]'s keys.
+  Finder linesOf(String camera) => find.byWidgetPredicate(
+    (widget) =>
+        widget is TimelineLaneKeysLine &&
+        (widget.key! as ValueKey<String>).value.startsWith(
+          'storyboard-camera-line-$camera-',
+        ),
+  );
+
   /// The line between [camera]'s keys, as the row hands it its course.
-  TimelineLaneKeysLine lineOf(WidgetTester tester, String camera) => tester
-      .widget<TimelineLaneKeysLine>(key('storyboard-camera-line-$camera'));
+  TimelineLaneKeysLine lineOf(WidgetTester tester, String camera) =>
+      tester.widget<TimelineLaneKeysLine>(lineKey(camera));
 
   /// A painted PATH that runs across from [top] to [bottom] — a line that
   /// steps; a straight one is painted as a line, not a path.
@@ -327,11 +347,35 @@ void main() {
       expect(lineOf(tester, 'b-cam').endsAtKey, isTrue);
       expect(lineOf(tester, 'b-cam').crossFraction, 0.5, reason: 'one line');
       expect(lineOf(tester, 'b-cam').steps, isEmpty);
-      expect(
-        key('storyboard-camera-line-c-cam'),
-        findsNothing,
-        reason: 'no two keys to join',
+      expect(linesOf('c-cam'), findsNothing, reason: 'no two keys to join');
+      expect(linesOf('a-cam'), findsOneWidget, reason: '⛔전제: the finder');
+    });
+
+    // 🗣️유저 2026-12-01: 「멈춘구간은 선 안긋도록」 · 「타임라인행도 끊도록
+    // 통일하자」 — the conte's camera row is the camera row too.
+    testWidgets('🎯a cut\'s camera standing still between two keys has no '
+        'line there — a line over each stretch it moves along', (
+      tester,
+    ) async {
+      final session = await pumpPanel(tester);
+      expect(session.activeCutOrNull?.id, a, reason: '⛔전제');
+      // a's key 20 where its key 12 stands: still from 12 to 20.
+      session.selectFrameIndex(20);
+      session.camera.setCameraKeyframeAtCurrentFrame(
+        CameraPose(center: CanvasPoint(x: 332, y: 180)),
       );
+      await tester.pumpAndSettle();
+
+      expect(linesOf('a-cam'), findsNWidgets(2));
+      final px = ppf(tester);
+      final row = tester.getRect(cameraStrip);
+      final pan = tester.getRect(key('storyboard-camera-line-span-a-cam-0'));
+      final onward = tester.getRect(
+        key('storyboard-camera-line-span-a-cam-20'),
+      );
+      expect(pan.right - row.left, closeTo(13 * px, 0.5), reason: 'to 12');
+      expect(onward.left - row.left, closeTo(20 * px, 0.5), reason: 'at 20');
+      expect(marksOf(tester, 'a-cam'), [0, 12, 20], reason: 'its marks stay');
     });
 
     testWidgets('🚨a key outside its cut\'s own frames is not drawn — the line '
@@ -343,7 +387,9 @@ void main() {
         findsNothing,
         reason: 'a ends at 24; its key at 30 would stand on b',
       );
-      final line = tester.getRect(key('storyboard-camera-line-span-a-cam'));
+      final line = tester.getRect(
+        key('storyboard-camera-line-span-a-cam-0'),
+      );
       final row = tester.getRect(cameraStrip);
       expect(
         line.right - row.left,
@@ -388,7 +434,7 @@ void main() {
         'line nor a mark', (tester) async {
       await pumpPanel(tester, cKeys: [14, 20]);
 
-      expect(key('storyboard-camera-line-c-cam'), findsNothing);
+      expect(linesOf('c-cam'), findsNothing);
       expect(marksOf(tester, 'c-cam'), isEmpty);
     });
 
@@ -439,7 +485,7 @@ void main() {
         ('a-cam', [12, 20]),
         ('b-cam', [6]),
       ]) {
-        final box = tester.getRect(key('storyboard-camera-line-$camera'));
+        final box = tester.getRect(lineKey(camera));
         final gaps = [
           for (final gap in timelineKeysLineGaps(
             lineOf(tester, camera),
@@ -526,11 +572,11 @@ void main() {
       // …and each line is painted as it is handed: a's climbs from the
       // middle to the upper line, b's from the lower to the middle.
       expect(
-        key('storyboard-camera-line-a-cam'),
+        lineKey('a-cam'),
         paints..something(pathBetween(row.height * 0.27, row.height * 0.5)),
       );
       expect(
-        key('storyboard-camera-line-b-cam'),
+        lineKey('b-cam'),
         paints..something(pathBetween(row.height * 0.5, row.height * 0.73)),
       );
 
