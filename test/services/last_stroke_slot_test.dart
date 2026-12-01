@@ -9,8 +9,10 @@ import 'package:anicel/src/models/brush_stamp_image.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/cut_piece.dart';
 import 'package:anicel/src/models/dirty_region.dart';
 import 'package:anicel/src/services/brush_stroke_commit_data.dart';
+import 'package:anicel/src/services/cut_piece_slot.dart';
 import 'package:anicel/src/services/last_stroke_slot.dart';
 
 /// What 확정 holds between strokes (confirm-button) — the pixels to lay
@@ -84,8 +86,10 @@ void main() {
     expect(slot.strokeBytes, 40 + 16, reason: '같은 그림을 찍은 둘은 한 번');
   });
 
-  test('a picture whose bytes are held elsewhere counts by its size, and '
-      'counting is not what reads them', () {
+  // F-627 (2026-12-01): the row is what the app holds in RAM. ↩️Counted
+  // by its size till then, read here or not.
+  test('a picture whose bytes are held elsewhere counts nothing till they '
+      'are read here, and counting is not what reads them', () {
     final slot = LastStrokeSlot();
     addTearDown(slot.dispose);
     var reads = 0;
@@ -100,8 +104,37 @@ void main() {
     );
     slot.hold(BrushStrokeCommitData(sourceDabs: [dab(stamp: carried)]));
 
-    expect(slot.strokeBytes, 24);
+    expect(slot.strokeBytes, 0);
     expect(reads, 0);
+
+    carried.rgba;
+    expect(slot.strokeBytes, 24, reason: 'read here: held here');
+    expect(reads, 1);
+  });
+
+  test('the cut slot\'s own picture, stamped, is counted on that slot\'s '
+      'row and not here — till the slot holds another', () {
+    final slot = LastStrokeSlot();
+    addTearDown(slot.dispose);
+    final cut = CutPieceSlot();
+    addTearDown(cut.dispose);
+    BrushStampImage picture(String id) =>
+        BrushStampImage(id: id, width: 2, height: 2, rgba: Uint8List(16));
+    final piece = picture('piece');
+    cut.hold(CutPiece(image: piece, originLeft: 0, originTop: 0));
+    slot.hold(
+      BrushStrokeCommitData(
+        sourceDabs: [dab(stamp: piece)],
+        strokePixels: Uint8List(40),
+      ),
+    );
+
+    expect(cut.pieceBytes, 16);
+    expect(slot.strokeBytes, 40, reason: 'the piece is the cut slot\'s');
+
+    // One of the same bytes is another picture: held here alone.
+    cut.hold(CutPiece(image: picture('piece'), originLeft: 0, originTop: 0));
+    expect(slot.strokeBytes, 40 + 16);
   });
 
   test('a canvas coming or going is news — the ↵ has to hear it', () async {
