@@ -1847,18 +1847,26 @@ class EditorSessionManager extends ChangeNotifier
   /// ([TrackFrameAxis.localOf], as [selectGlobalFrame] lands it), the row a
   /// switch there lands on ([Standing.layerACutSwitchSeats],
   /// [ActiveCutSpan.rowACutSwitchLandsOn]) and that row's cel there.
+  ///
+  /// ⚠️The frames beside the cut are beside its PLACE on the track — its
+  /// conte, where [TrackFrameAxis.ownerOf] hands the frames to the next
+  /// cut, and where a step leaves from (`TrackAxisWalk`, clamped into it).
+  /// ↩️Counted from its own frame 0 for its 尺, they stood a のりしろ short
+  /// in a cut an O.L arrives into (F-227): the step forward fell inside the
+  /// cut, and the next cut's cel was never thawed; the step back, a のりしろ
+  /// before where it lands (card the-thaw-ahead-misses-the-next-cut-from-
+  /// an-incoming-ol-cut, 2026-12-02).
   Future<void> _thawTheCelsAStepLandsOn(Cut cut) async {
     await playbackRig.prerenderScheduler.untilQuiet();
     if (disposed || activeCutOrNull?.id != cut.id) {
       return;
     }
     final axis = trackFrameAxis();
-    final first = axis.globalOf(cut.id, 0);
-    if (first == null) {
+    final place = axis.entryFor(cut.id);
+    if (place == null) {
       return;
     }
-    final last = first + activeCutSpan.activeCutPlaybackFrameCount - 1;
-    for (final beside in [first - 1, last + 1]) {
+    for (final beside in [place.startFrame - 1, place.endFrame]) {
       final landing = axis.isGap(beside) ? null : axis.localOf(beside);
       final into = landing == null ? null : cutById(landing.cutId);
       if (landing == null || into == null || into.id == cut.id) {
