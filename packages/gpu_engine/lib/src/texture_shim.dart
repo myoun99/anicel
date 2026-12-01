@@ -53,10 +53,23 @@ textureReadsToldTo = _shim
       )
     >('gpu_engine_texture_reads_told_to');
 
+/// Linux', iOS' and macOS': Windows' is told when Flutter has let the
+/// texture go ([textureUnregisterTold]).
 final void Function(int) textureUnregister = _shim
     .lookupFunction<Void Function(Int64), void Function(int)>(
       'gpu_engine_texture_unregister',
     );
+
+/// Windows' alone: takes the texture out of Flutter's hands and tells the
+/// function its id once Flutter reads none of it any more — on Flutter's
+/// raster thread, or the one that asks where Flutter holds no such
+/// texture.
+final void Function(int, Pointer<NativeFunction<Void Function(Int64)>>)
+textureUnregisterTold = _shim
+    .lookupFunction<
+      Void Function(Int64, Pointer<NativeFunction<Void Function(Int64)>>),
+      void Function(int, Pointer<NativeFunction<Void Function(Int64)>>)
+    >('gpu_engine_texture_unregister_told');
 
 /// Windows' alone: what ANGLE's D3D11 sees of a shared handle.
 final bool Function(

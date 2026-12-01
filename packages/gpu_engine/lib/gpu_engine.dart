@@ -7075,15 +7075,53 @@ class SharedTexture {
   /// texture's one buffer is what it shows each paint: nothing to tell.
   bool show(int slot) => Platform.isAndroid || shim.textureShow(id, slot);
 
-  /// Flutter must no longer show the texture: on Linux nothing tells the
-  /// plugin when Flutter stops drawing it (linux/gpu_engine_plugin.cc).
-  void unregister() {
+  /// Flutter must no longer show the texture — done once Flutter reads
+  /// none of it any more, where the platform tells when that is, and at
+  /// once where it does not. 🚨THE SURFACES IT WAS REGISTERED WITH ARE
+  /// FREED AFTER THAT, NEVER BEFORE (the app's `outOfFluttersHands`).
+  ///
+  /// Windows tells: an unregistered texture is let go on Flutter's raster
+  /// thread, and its completion says so
+  /// (flutter_windows_texture_registrar.cc, `UnregisterTexture`). Till
+  /// then Flutter may open a surface's shared handle — at the texture's
+  /// first paint, not as it is registered (external_texture_d3d.cc,
+  /// `handle != last_surface_handle_`) —, and a handle closed under it
+  /// fails to open, or, its value given to a surface made since, opens
+  /// that one. On Linux nothing tells the plugin when Flutter stops
+  /// drawing it (linux/gpu_engine_plugin.cc); ⏳Android's, iOS' and
+  /// macOS' are not read for when they let a buffer go.
+  Future<void> unregister() {
     rust.screenReadsForget(id);
     if (Platform.isAndroid) {
       unawaited(_plugin.invokeMethod<void>('release', {'textureId': id}));
-      return;
+      return Future.value();
+    }
+    if (Platform.isWindows) {
+      return _LetGoByFlutter.of(id);
     }
     shim.textureUnregister(id);
+    return Future.value();
+  }
+}
+
+/// Windows' textures on their way out of Flutter's hands, each done as
+/// Flutter says it reads none of it any more ([SharedTexture.unregister]).
+abstract final class _LetGoByFlutter {
+  static final Map<int, Completer<void>> _going = {};
+
+  /// Told on Flutter's raster thread — or the one that asked, where
+  /// Flutter held no such texture — and heard on this isolate, a turn
+  /// later: it keeps no isolate alive for it.
+  static final NativeCallable<Void Function(Int64)> _told =
+      NativeCallable<Void Function(Int64)>.listener(_heard)
+        ..keepIsolateAlive = false;
+
+  static void _heard(int id) => _going.remove(id)?.complete();
+
+  static Future<void> of(int id) {
+    final going = _going[id] = Completer<void>();
+    shim.textureUnregisterTold(id, _told.nativeFunction);
+    return going.future;
   }
 }
 

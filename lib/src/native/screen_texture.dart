@@ -15,6 +15,7 @@ import 'package:gpu_engine/gpu_engine.dart';
 import '../core/laid_whole.dart';
 import '../core/stroke_by_the_span.dart';
 import '../core/the_longest.dart';
+import 'out_of_flutters_hands.dart';
 import 'screen_turns.dart';
 
 /// A frame of a screen, by the number it was asked for by, and what it was
@@ -807,12 +808,7 @@ final class _AlternatedTextures extends ScreenTexture {
         textures.add(await SharedTexture.register(surface));
       }
     } on Object {
-      for (final texture in textures) {
-        texture.unregister();
-      }
-      for (final surface in surfaces) {
-        surface.free();
-      }
+      unawaited(outOfFluttersHands(textures, surfaces));
       rethrow;
     }
     return _AlternatedTextures._(surfaces, textures, width, height, engine);
@@ -970,13 +966,7 @@ final class _AlternatedTextures extends ScreenTexture {
       SchedulerBinding.instance.cancelFrameCallbackWithId(_tick!);
       _tick = null;
     }
-    for (final texture in _textures) {
-      texture.unregister();
-    }
-    await SchedulerBinding.instance.endOfFrame;
-    for (final surface in _surfaces) {
-      surface.free();
-    }
+    await outOfFluttersHands(_textures, _surfaces);
     _shown.dispose();
   }
 }

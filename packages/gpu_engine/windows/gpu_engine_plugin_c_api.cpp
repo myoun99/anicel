@@ -51,6 +51,15 @@ struct SharedTexture {
   std::atomic<int64_t> id{-1};
 };
 
+// A texture on its way out of Flutter's hands
+// (gpu_engine_texture_unregister_told): freed, and |done| told its |id|,
+// once Flutter says it is.
+struct Going {
+  SharedTexture* texture;
+  int64_t id;
+  void (*done)(int64_t);
+};
+
 std::mutex g_lock;
 std::map<int64_t, std::unique_ptr<SharedTexture>> g_registered;
 
@@ -176,23 +185,34 @@ bool gpu_engine_texture_show(int64_t texture_id, int32_t slot) {
       g_textures, texture_id);
 }
 
-void gpu_engine_texture_unregister(int64_t texture_id) {
+void gpu_engine_texture_unregister_told(int64_t texture_id,
+                                        void (*done)(int64_t)) {
   std::unique_ptr<SharedTexture> texture;
   {
     std::lock_guard<std::mutex> lock(g_lock);
     auto it = g_registered.find(texture_id);
     if (it == g_registered.end()) {
+      // None Flutter holds: nothing of it is read from here on.
+      done(texture_id);
       return;
     }
     texture = std::move(it->second);
     g_registered.erase(it);
   }
   // The raster thread may still read the descriptor until Flutter says it
-  // is done, so it is freed in the completion callback, not here.
+  // is done, so it is freed in the completion callback, not here -- and
+  // |done| is told there: a handle Flutter has not opened yet is opened at
+  // the texture's first paint (external_texture_d3d.cc, handle !=
+  // last_surface_handle_), which may come any time before that.
+  auto* going = new Going{texture.release(), texture_id, done};
   FlutterDesktopTextureRegistrarUnregisterExternalTexture(
       g_textures, texture_id,
-      [](void* user_data) { delete static_cast<SharedTexture*>(user_data); },
-      texture.release());
+      [](void* user_data) {
+        std::unique_ptr<Going> going(static_cast<Going*>(user_data));
+        delete going->texture;
+        going->done(going->id);
+      },
+      going);
 }
 
 bool gpu_engine_inspect_shared(void* handle,
