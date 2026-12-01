@@ -17,6 +17,9 @@ void main() {
         'toString of a rect, read in a failing test',
     'lib/src/models/transform_pose.dart':
         'an assert naming a pose\'s two scale factors',
+    'lib/src/ui/debug/debug_window.dart':
+        'a place in the engine and how many submits made there were not '
+        'finished — a count, in the debug window',
     'lib/src/ui/layout/device_grid_audit.dart':
         'the audit\'s report line, in fractional logical pixels',
     'lib/src/ui/widgets/still_raster.dart':
