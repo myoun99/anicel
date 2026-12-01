@@ -250,7 +250,10 @@ SheetPictureRules sheetRulesRound(Rect frame, Iterable<SheetMark> marks) {
   bool on(double edge, double line) => (edge - line).abs() < touch;
   bool along(double from, double to, double start, double end) =>
       from < end && to > start;
-  SheetRule? over, under, left, right;
+  SheetRule? over;
+  SheetRule? under;
+  SheetRule? left;
+  SheetRule? right;
   for (final rule in marks.whereType<SheetRule>()) {
     final r = rule.rect;
     if (along(r.left, r.right, frame.left, frame.right)) {
