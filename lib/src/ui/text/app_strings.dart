@@ -8403,7 +8403,7 @@ enum AppStrings {
     'memoryItemSheetInk': 'Écriture sur feuille',
     'memoryItemUndo': "Historique d'annulation",
     'memoryItemFramePictures': 'Images composées',
-    'memoryItemBrushTips': 'Pointes de brosse',
+    'memoryItemBrushTips': 'Pointes de pinceau',
     'memoryItemPanelRasters': 'Rasters de panneau',
     'memoryItemViewerPages': 'Pages de la visionneuse',
     'memoryItemImageCache': "Cache d'images",
@@ -9083,7 +9083,7 @@ enum AppStrings {
         'Désactivé, le projet ne change qu\'à l\'enregistrement, et un plantage coûte tout ce qui a suivi.',
     'appContainerTitle': 'Conteneur de l\'application',
     'appContainerHelp':
-        'Ce que l\'application garde en dehors de vos fichiers de projet : réglages et pointes de brosse, les médias et l\'audio qu\'un import a apportés et qu\'aucun enregistrement n\'a encore absorbés, et un journal de diagnostic.',
+        'Ce que l\'application garde en dehors de vos fichiers de projet : réglages et pointes de pinceau, les médias et l\'audio qu\'un import a apportés et qu\'aucun enregistrement n\'a encore absorbés, et un journal de diagnostic.',
     'commonMinutesShort': ' min',
     'exExport': 'Exporter',
     'exAddToQueue': 'Ajouter à la file',
@@ -9253,7 +9253,7 @@ enum AppStrings {
         'rendu peut différer.',
     'importWarning.clipVector':
         '{name} : calque vectoriel — dessiné au stylo rond ; la forme et la '
-        'texture de la brosse ne sont pas reprises.',
+        'texture du pinceau ne sont pas reprises.',
     'importWarning.clipVectorUnread':
         '{name} : {count} traits vectoriels d’un type illisible — non '
         'dessinés.',
@@ -9294,37 +9294,37 @@ enum AppStrings {
         '{name} : un texte composé par cette application — l\'image qu\'en a '
         'faite CLIP STUDIO n\'est pas dans le fichier, ou n\'a pas pu être lue.',
     'importWarning.brushPackUnreadable':
-        'Ce fichier ne peut pas être lu comme un fichier de brosses Anicel.',
+        'Ce fichier ne peut pas être lu comme un fichier de pinceaux Anicel.',
     'importWarning.brushPackNotOurs':
-        'Ce fichier n’est pas un fichier de brosses Anicel.',
+        'Ce fichier n’est pas un fichier de pinceaux Anicel.',
     'importWarning.brushPackNewer':
-        'Ce fichier de brosses a été écrit par une version plus récente '
+        'Ce fichier de pinceaux a été écrit par une version plus récente '
         'd’Anicel (format {version}) ; cette version lit jusqu’au format '
         '{readable}.',
     'importWarning.brushPackEmpty':
-        'Ce fichier de brosses ne contient aucune brosse.',
+        'Ce fichier de pinceaux ne contient aucun pinceau.',
     'importWarning.brushPackDamaged':
-        'Ce fichier de brosses est endommagé et n’a pas pu être lu.',
+        'Ce fichier de pinceaux est endommagé et n’a pas pu être lu.',
     'importWarning.abrTooShort':
         'Fichier trop court pour être un fichier ABR.',
     'importWarning.abrOldVersion':
         'La version ABR {version} (époque de Photoshop 6) n’est pas encore '
-        'prise en charge ; réenregistrez les brosses avec un Photoshop récent.',
+        'prise en charge ; réenregistrez les pinceaux avec un Photoshop récent.',
     'importWarning.abrUnknownVersion':
         'Fichier ABR non pris en charge (version {version}).',
     'importWarning.abrCorruptSection': 'Longueur de section ABR corrompue.',
-    'importWarning.abrNoBrushes': 'Aucune brosse trouvée dans le fichier ABR.',
+    'importWarning.abrNoBrushes': 'Aucun pinceau trouvé dans le fichier ABR.',
     'importWarning.sutUnreadable':
-        'Ce fichier n’est pas une brosse CLIP STUDIO lisible ({error}).',
+        'Ce fichier n’est pas un pinceau CLIP STUDIO lisible ({error}).',
     'importWarning.sutNoBrushData':
-        'Aucune donnée de brosse CLIP STUDIO trouvée dans ce fichier.',
+        'Aucune donnée de pinceau CLIP STUDIO trouvée dans ce fichier.',
     'importWarning.brushNothingImportable':
-        'Le fichier ne contient aucune brosse importable.',
+        'Le fichier ne contient aucun pinceau importable.',
     'importWarning.tvpxNoPanel':
         'Aucun panneau personnalisé TVPaint trouvé dans ce fichier.',
     'fileType.anicel': 'Projet Anicel',
     'fileType.wav': 'Audio WAV',
-    'fileType.anibrush': 'Brosse Anicel',
+    'fileType.anibrush': 'Pinceau Anicel',
     'exclusionReason.processSubfolder': 'sous-dossier de process (archive)',
     'exclusionReason.unrecognized': 'non reconnu',
     'exclusionReason.excludedName': 'nom exclu',
@@ -9540,7 +9540,7 @@ enum AppStrings {
     'toolCutRun': 'Exécuter',
     'toolReadSource': 'Référence',
     'toolReadsEveryVisibleLayer': 'Calques visibles',
-    'brushSettingsTitle': 'Réglages de brosse',
+    'brushSettingsTitle': 'Réglages du pinceau',
     'toolShapeRect': 'Rectangle',
     'toolShapeEllipse': 'Ellipse',
     'toolShapeLasso': 'Lasso',
@@ -9561,15 +9561,15 @@ enum AppStrings {
     'shapeToolRatioLock': 'Verrouiller les proportions',
     'shapeToolAngleSnap': 'Cran d’angle',
     'shapeToolSnapAngle': 'Angle',
-    'brBrushesTitle': 'Brosses',
+    'brBrushesTitle': 'Pinceaux',
     'brGroupNameField': 'Nom du groupe',
     'commonCreate': 'Créer',
-    'brRenameBrush': 'Renommer la brosse',
-    'brBrushNameField': 'Nom de la brosse',
+    'brRenameBrush': 'Renommer le pinceau',
+    'brBrushNameField': 'Nom du pinceau',
     'brGroupNameEmpty': 'Le nom du groupe ne peut pas être vide.',
-    'brBrushNameEmpty': 'Le nom de la brosse ne peut pas être vide.',
+    'brBrushNameEmpty': 'Le nom du pinceau ne peut pas être vide.',
     'brResetLibraryBody':
-        'Remplacer toute la bibliothèque — chaque groupe, pack importé et brosse enregistrée — par les brosses intégrées ?',
+        'Remplacer toute la bibliothèque — chaque groupe, pack importé et pinceau enregistré — par les pinceaux intégrés ?',
     'brSize': 'Taille',
     'brOpacity': 'Opacité',
     'brFlow': 'Débit',
@@ -9637,8 +9637,8 @@ enum AppStrings {
     'brGroupTexture': 'Texture',
     'brGroupCorrection': 'Correction',
     'brGroupInAndOut': 'Début et fin',
-    'brDetailTitle': 'Détails de la brosse',
-    'brResetHeldBrush': 'Rétablir les réglages initiaux de la brosse',
+    'brDetailTitle': 'Détails du pinceau',
+    'brResetHeldBrush': 'Rétablir les réglages initiaux du pinceau',
     'brShowInPanel': 'Afficher dans le panneau',
     'brHideFromPanel': 'Masquer du panneau',
     'shortcutAction.frame-auto-create': "Création auto d'images",
@@ -9721,11 +9721,11 @@ enum AppStrings {
     'builtinBrush.builtin-wet-watercolor': 'Aquarelle mouillée',
     'builtinBrush.builtin-dense-watercolor': 'Aquarelle dense',
     'builtinBrush.builtin-flat-wash': 'Lavis uni',
-    'builtinBrush.builtin-flat-bristle': 'Brosse plate',
+    'builtinBrush.builtin-flat-bristle': 'Pinceau plat',
     'builtinBrush.builtin-gouache': 'Gouache',
     'builtinBrush.builtin-oil-brush': 'Pinceau à l\'huile',
     'builtinBrush.builtin-palette-knife': 'Couteau à peindre',
-    'builtinBrush.builtin-dry-brush': 'Brosse sèche',
+    'builtinBrush.builtin-dry-brush': 'Pinceau sec',
     'builtinBrush.builtin-airbrush': 'Aérographe',
     'builtinBrush.builtin-soft-brush': 'Rond flou',
     'builtinBrush.builtin-grit-spray': 'Spray granuleux',
@@ -9793,9 +9793,9 @@ enum AppStrings {
     'brSaveAsPreset': 'Enregistrer les réglages comme préréglage',
     'brImportBrushes': 'Importer des pinceaux (.abr, .sut, .sutg, .tvpx)',
     'brResetLibrary': 'Réinitialiser la bibliothèque',
-    'brExportSelected': 'Exporter la brosse',
+    'brExportSelected': 'Exporter le pinceau',
     'brExportGroup': 'Exporter le groupe',
-    'brExportNothing': 'Aucune brosse à exporter ici.',
+    'brExportNothing': 'Aucun pinceau à exporter ici.',
     'fileExportPlaceUnchosenTemplate':
         'Impossible de choisir où enregistrer : {error}',
     'settingsExportedTemplate': 'Exporté : « {name} ».',
@@ -9810,12 +9810,12 @@ enum AppStrings {
         'Ce qui va dans Préférences remplace l’actuel — il sera perdu.',
     'imSettingsUnreadable': 'Illisible',
     'brExportNotWrittenTemplate':
-        'Impossible d’écrire le fichier de brosses : {error}',
-    'brExportedOneTemplate': 'Brosse exportée : « {name} ».',
-    'brExportedManyTemplate': '{count} brosses exportées.',
-    'brExportFallbackName': 'Brosses',
+        'Impossible d’écrire le fichier de pinceaux : {error}',
+    'brExportedOneTemplate': 'Pinceau exporté : « {name} ».',
+    'brExportedManyTemplate': '{count} pinceaux exportés.',
+    'brExportFallbackName': 'Pinceaux',
     'brImportUnreadable':
-        'Ce fichier n’a pas pu être lu comme un fichier de brosses.',
+        'Ce fichier n’a pas pu être lu comme un fichier de pinceaux.',
     'brImportPickFailedTemplate': 'Impossible d’ouvrir le fichier : {error}',
     'fontBroughtTemplate': 'Police « {family} » ajoutée à cet appareil.',
     'fxPluginInstallTitle': 'Installer le plug-in FX',
@@ -9834,11 +9834,11 @@ enum AppStrings {
     'fxPluginDelete': 'Supprimer le plug-in',
     'fxPluginsNotOnDeviceTemplate':
         'Plug-ins absents de cet appareil : {names}',
-    'brImportedOneTemplate': '1 brosse importée depuis « {file} ».',
-    'brImportedManyTemplate': '{count} brosses importées depuis « {file} ».',
+    'brImportedOneTemplate': '1 pinceau importé depuis « {file} ».',
+    'brImportedManyTemplate': '{count} pinceaux importés depuis « {file} ».',
     'brImportWarningsTemplate':
         '{summary} ({count} entrées avec des avertissements)',
-    'brTipUnreadable': 'Cette image n’a pas pu être lue comme pointe de brosse.',
+    'brTipUnreadable': 'Cette image n’a pas pu être lue comme pointe de pinceau.',
     'brTipNoShape':
         'Cette image n’a aucune forme visible à utiliser comme pointe.',
     'brTipNotSaved': 'Cette pointe n’a pas pu être enregistrée.',
@@ -10072,7 +10072,7 @@ enum AppStrings {
     'brTextureContrast': 'Contraste',
     'brTextureInvert': 'Inverser',
     'drawingCursorLabel': 'Curseur',
-    'drawingCursorBrush': 'Brosse',
+    'drawingCursorBrush': 'Pinceau',
     'drawingCursorPen': 'Stylo',
     'drawingCursorCrosshair': 'Réticule',
     'mediaRelinkScanning': 'Lecture du dossier…',
