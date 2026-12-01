@@ -30,8 +30,9 @@ class ScratchFile {
   /// short payload from a small one.
   ///
   /// ⚠️The PARENT of the file, not the room — a caller whose name carries
-  /// its own folder (`cels/<name>.celz`) has nowhere to land otherwise,
-  /// and every write silently refuses.
+  /// its own folder has nowhere to land otherwise, and every write silently
+  /// refuses. ↩️The cooled cels' names did till 2026-12-01
+  /// (`cels/<name>.celz`, the cel's archive entry — `ScratchCelFiles`).
   ///
   /// ⚠️**AND THE NEIGHBOUR GOES WITH A REFUSAL.** The refusal path exists
   /// for the disk being full, and the write that fails is exactly the one

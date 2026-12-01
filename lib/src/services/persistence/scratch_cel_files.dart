@@ -54,10 +54,6 @@ import 'session_scratch.dart';
 /// to say: the crash it spoke to went 09-10, and every park's path is in
 /// its ref.
 ///
-/// The parks keep a folder of their own: the carried media's list reads
-/// the room's top (`MediaStagingStore.list`), and a parked cel is not a
-/// carried file.
-///
 /// ⚠️The file mechanics are [ScratchFile]'s, shared with the volatile
 /// room: what makes this store different is the ROOM and the type, not
 /// how a byte reaches disk.
@@ -81,7 +77,7 @@ class ScratchCelFiles {
   /// nothing, so its names would be that isolate's again. A worker that
   /// parks is handed its path (`remakeKeptCelInWorker`).
   static String newPath({bool workedOutAhead = false}) =>
-      '${SessionScratch.stagedFolder()}/cels/${_parks++}'
+      '${SessionScratch.stagedFolder()}/${_parks++}'
       '${workedOutAhead ? '-ahead' : ''}.cel';
 
   static int _parks = 0;

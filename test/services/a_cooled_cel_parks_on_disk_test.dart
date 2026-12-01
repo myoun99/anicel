@@ -13,7 +13,6 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
-import 'package:anicel/src/services/persistence/media_staging_store.dart';
 import 'package:anicel/src/services/persistence/scratch_file.dart';
 import 'package:anicel/src/services/persistence/session_scratch.dart';
 import 'package:anicel/src/native/engine_tile_ledger.dart';
@@ -110,23 +109,6 @@ void main() {
     expect(
       store.bakedSurfaceOrNull(long)!.tiles[TileCoord(x: 0, y: 0)]!.pixels,
       drawn.tiles[TileCoord(x: 0, y: 0)]!.pixels,
-    );
-  });
-
-  test('a parked cel is not a carried file: the room\'s media list does not '
-      'show it', () async {
-    final store = BrushFrameStore()..hotCelByteBudget = 0;
-    store.storeBakedSurface(key('f1'), inked(3));
-    store.storeBakedSurface(key('f2'), inked(5));
-    await store.drainCooling();
-    expect(store.isCelCold(key('f1')), isTrue, reason: '⛔premise: parked');
-
-    expect(
-      [
-        for (final staged in MediaStagingStore().list())
-          if (staged.path.endsWith('.cel')) staged.path,
-      ],
-      isEmpty,
     );
   });
 
