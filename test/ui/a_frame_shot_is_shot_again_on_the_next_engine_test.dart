@@ -263,6 +263,37 @@ void main() {
     });
   });
 
+  testWidgets('another stands for an engine the app let go, and for its '
+      'own once that is gone and another opens in its place — none for '
+      'the one it stands on, nor for one gone within the time it opens '
+      'no other', (tester) async {
+    await tester.runAsync(() async {
+      final stands = appGpuEngine;
+      expect(await EngineRefusals.anotherStandsFor(stands), isFalse);
+      expect(isTheAppsEngine(stands), isTrue, reason: 'and it is kept');
+
+      theAppsEngineLost();
+      expect(await EngineRefusals.anotherStandsFor(stands), isTrue);
+      final next = appGpuEngineOpen.value!;
+      expect(next, isNot(same(stands)));
+      expect(
+        await EngineRefusals.anotherStandsFor(stands),
+        isTrue,
+        reason: 'let go: whatever the app stands on is another',
+      );
+
+      theAppsEngineLost();
+      expect(
+        await EngineRefusals.anotherStandsFor(next),
+        isFalse,
+        reason: 'within `openAnotherApart` of the last: none is opened',
+      );
+      expect(isTheAppsEngine(next), isTrue, reason: 'the app stays on it');
+      // The test after stands on one that is not gone.
+      letTheGoneAppGpuEngineGo();
+    });
+  });
+
   testWidgets('a refusal of an engine that stands is the shot\'s own: '
       'told, not shot again', (tester) async {
     await tester.runAsync(() async {

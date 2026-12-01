@@ -190,7 +190,8 @@ Future<GpuShown> frameOnTheEngine(
       }
       // The store's tools are the next engine's once the app has let
       // this one go (`RenderCaches`): the same ones are no other to
-      // shoot on, and the refusal is told.
+      // shoot on, and the refusal is told. ⚠️The loop's bound, which no
+      // test reaches: a session's store lets go with its tools.
       final next = await store.tools;
       if (identical(next, tools)) {
         rethrow;

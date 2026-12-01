@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/dart_sources.dart';
@@ -47,6 +49,23 @@ void main() {
       paidOff: 'these ask for it so no more — take them off the list',
       hits: found,
     );
+  });
+
+  test('a shot asks for no engine of the app\'s: its tools\' is the one '
+      'its target is opened on', () {
+    // ⛔A SCAN, BECAUSE NO RUN TELLS THE TWO APART: shot again on the
+    // next engine, a target opened on the app's engine of the moment
+    // comes out the same picture — after an engine opened on the UI
+    // thread with no word, where none was open (`appGpuEngine`).
+    final shots = codeOfLines(
+      File('lib/src/ui/frame_shots.dart').readAsStringSync(),
+    );
+    expect(
+      shots,
+      contains('ScreenTexture.surfaceOf('),
+      reason: '⛔premise: the shot opens its target here',
+    );
+    expect(RegExp(r'\bappGpuEngine\b').allMatches(shots), isEmpty);
   });
 
   test('every ledger entry says why', () {

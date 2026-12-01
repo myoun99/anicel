@@ -175,9 +175,6 @@ abstract final class EngineRefusals {
   /// (🔬the Surface's probe, 12-01: one such refusal at every opening).
   static Future<bool> anotherStandsFor(GpuEngine engine) async {
     if (isTheAppsEngine(engine)) {
-      if (!engine.isGone) {
-        return false;
-      }
       await standOnAnEngineNotGone();
     }
     return !isTheAppsEngine(engine);
