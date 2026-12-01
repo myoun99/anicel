@@ -651,7 +651,7 @@ void main() {
     expect(
       [
         for (final warning in opened.warnings)
-          (warning.key, warning.values['name'] ?? warning.values['file']),
+          (warning.key, namedIn(warning)),
       ],
       unorderedEquals([
         ('clipCelLayers', 'A'),
@@ -698,7 +698,7 @@ void main() {
     expect(
       [
         for (final warning in opened.warnings)
-          (warning.key, warning.values['name']),
+          (warning.key, namedIn(warning)),
       ],
       unorderedEquals([
         ('clipCelLayers', 'A'),
@@ -743,7 +743,7 @@ void main() {
     expect(
       [
         for (final warning in opened.warnings)
-          (warning.key, warning.values['name'] ?? warning.values['file']),
+          (warning.key, namedIn(warning)),
       ],
       unorderedEquals([
         ('clipCelLayers', 'A'),
@@ -775,7 +775,7 @@ void main() {
     expect(
       [
         for (final warning in opened.warnings)
-          (warning.key, warning.values['name'] ?? warning.values['file']),
+          (warning.key, namedIn(warning)),
       ],
       unorderedEquals([
         ('clipCelLayers', 'A'),
@@ -797,7 +797,7 @@ void main() {
     expect(
       [
         for (final warning in opened.warnings)
-          (warning.key, warning.values['name'] ?? warning.values['file']),
+          (warning.key, namedIn(warning)),
       ],
       unorderedEquals([
         ('clipCelLayers', 'A'),
@@ -819,7 +819,7 @@ void main() {
     expect(
       [
         for (final warning in opened.warnings)
-          (warning.key, warning.values['name'] ?? warning.values['file']),
+          (warning.key, namedIn(warning)),
       ],
       unorderedEquals([('clipCelLayers', 'A'), ('clipVector', 'lines')]),
     );

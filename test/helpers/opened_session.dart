@@ -66,6 +66,14 @@ String drawingPlaceIn(EditorSessionManager session, String layerName) {
   ).single;
 }
 
+/// What [warning] names, as its reader sees it: its sentence up to the
+/// colon every template puts after what it names — whichever of its values
+/// that is.
+String namedIn(ImportWarning warning) {
+  final said = warning.english;
+  return said.substring(0, said.indexOf(': '));
+}
+
 /// The session the CLIP STUDIO file at [path] opens as — read and planned,
 /// then born with the project it became and every picture baked into it —
 /// with the warnings the import raised; null when the file is not one. The

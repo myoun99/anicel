@@ -37,8 +37,9 @@ void main() {
   /// A file whose one layer, 「words」 at (5, 6), is a text layer of two
   /// texts: 「Hi」, whose box (10, 20) … (40, 50) CLIP STUDIO drew a
   /// picture of — a 31 × 31 picture inked at its top-left 4 × 4 — and
-  /// 「yo」, which the file holds no picture of.
-  String writeClip() {
+  /// 「yo」, which the file holds no picture of — and whose setting, where
+  /// [yoUnread], will not read.
+  String writeClip({bool yoUnread = false}) {
     final database = clipDatabaseBytes(temp, (db) {
       db.execute(clipSchema);
       for (final column in [
@@ -74,7 +75,9 @@ void main() {
             ),
             clipTextArrayBytes([utf8.encode('yo')]),
             clipTextArrayBytes([
-              clipTextAttributesBytes(box: (x0: 60, y0: 20, x1: 80, y1: 40)),
+              clipTextAttributesBytes(
+                box: yoUnread ? null : (x0: 60, y0: 20, x1: 80, y1: 40),
+              ),
             ]),
           ],
         )
@@ -131,7 +134,7 @@ void main() {
     expect(
       [
         for (final warning in opened.warnings)
-          (warning.key, warning.values['name']),
+          (warning.key, namedIn(warning)),
       ],
       [('clipTextSetHere', drawingPlaceIn(session, 'words'))],
     );
@@ -237,5 +240,20 @@ void main() {
     addTearDown(opened!.session.dispose);
 
     expect(atProgress, [2], reason: 'both texts, as the layer is said done');
+  });
+
+  // 🗣️Card a-tvpaint-picture-that-will-not-read-is-named-by-an-inner-key
+  // (유저 2026-12-01, Q1 「모은다」): what the plan says of a text is said by
+  // the place its cel lands at, as every notice of a drawing is.
+  test('a text whose setting will not read is said by where its cel '
+      'lands', () async {
+    final opened = await openedClip(writeClip(yoUnread: true));
+    final session = opened!.session;
+    addTearDown(session.dispose);
+
+    expect(
+      [for (final warning in opened.warnings) (warning.key, namedIn(warning))],
+      [('clipTextUnread', drawingPlaceIn(session, 'words'))],
+    );
   });
 }
