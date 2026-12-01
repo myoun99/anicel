@@ -187,8 +187,15 @@ void main() {
     };
   }
 
-  setUp(EngineRefusals.debugForget);
-  tearDown(EngineRefusals.debugForget);
+  /// Each test stands on an engine that is not gone and may open another,
+  /// whatever the one before left — and leaves the file after as much.
+  void stoodAnew() {
+    letTheGoneAppGpuEngineGo();
+    EngineRefusals.debugForget();
+  }
+
+  setUp(stoodAnew);
+  tearDown(stoodAnew);
 
   testWidgets('🚨a shot begun as the app lets its engine go — its tools '
       'taken of the one let go — comes out the same picture, shot on the '
@@ -289,8 +296,6 @@ void main() {
         reason: 'within `openAnotherApart` of the last: none is opened',
       );
       expect(isTheAppsEngine(next), isTrue, reason: 'the app stays on it');
-      // The test after stands on one that is not gone.
-      letTheGoneAppGpuEngineGo();
     });
   });
 
