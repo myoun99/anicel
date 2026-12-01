@@ -495,6 +495,32 @@ void main() {
         reason: 'the stack shows the lamp again, in the frame it turned',
       );
     });
+
+    testWidgets('is unseen a frame after its box is hidden by what says '
+        'nothing, and seen again a frame after it shows', (tester) async {
+      Widget surface({required bool offstage}) => LiveSheet(
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: Offstage(offstage: offstage, child: const _Lamp(_red)),
+        ),
+      );
+      await pump(tester, surface(offstage: false));
+      await pump(tester, surface(offstage: true));
+      // The frame the sheet asked for, seeing the box painted by nothing.
+      await tester.pump();
+      expect(
+        at(tester, await captureBytes(tester), const Offset(15, 15)),
+        isNot(_red),
+      );
+
+      await pump(tester, surface(offstage: false));
+      await tester.pump();
+      expect(
+        at(tester, await captureBytes(tester), const Offset(15, 15)),
+        _red,
+      );
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    });
   });
 
   group('a box kept through a move in the tree', () {
