@@ -111,7 +111,13 @@ void main() {
     ]);
     expect(joins.lengths, {const CutId('a'): 10, const CutId('b'): 15});
     expect(joins.crossings, [
-      (from: const CutId('a'), to: const CutId('b'), cel: const FrameId('a-p0')),
+      (
+        from: const CutId('a'),
+        fromRow: const LayerId('a-conte'),
+        to: const CutId('b'),
+        toRow: const LayerId('b-conte'),
+        cel: const FrameId('a-p0'),
+      ),
     ]);
     expect(joins.landed, (cutId: const CutId('b'), start: 0, endExclusive: 5));
     expect(
@@ -166,14 +172,23 @@ void main() {
     expect(move([firstOfB], -6, line: [a, lone]), isNull);
   });
 
-  test('a cel something else in its cut still shows does not cross', () {
+  test('a cel something else in its cut still shows does not cross — '
+      'asked with the lane its row is left', () {
+    Map<int, TimelineExposure>? asked;
     final plan = planConteLineMove(
       line: [a, b],
       band: [firstOfA],
       frameDelta: 11,
-      crossingRefused: (cut, cel) => cel == const FrameId('a-p0'),
+      crossingRefused: (cut, cel, laneAfter) {
+        asked = laneAfter;
+        return cut == const CutId('a') && cel == const FrameId('a-p0');
+      },
     );
     expect(plan, isNull);
+    expect(asked?.values.map((entry) => entry.frameId?.value), [
+      'a-p1',
+      'a-p2',
+    ]);
   });
 
   test('a cut the O.L arrives into keeps its panels after the のりしろ', () {
@@ -215,7 +230,9 @@ void main() {
 
     const crossing = (
       from: CutId('a'),
+      fromRow: LayerId('a-conte'),
       to: CutId('b'),
+      toRow: LayerId('b-conte'),
       cel: FrameId('a-p0'),
     );
 

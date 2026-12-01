@@ -2,6 +2,7 @@ import 'dart:collection';
 
 import 'attached_layer_resolve.dart' show isSyncedAttachedLayer;
 import 'block_run_move.dart';
+import 'cel_rekey.dart' show CelCutCrossing;
 import 'conte_group.dart';
 import 'cut.dart';
 import 'cut_id.dart';
@@ -44,9 +45,6 @@ typedef ConteLineCut = ({CutId cutId, Layer row});
 /// The frames of a cut's own row a band holds there.
 typedef ConteLinePiece = ({CutId cutId, int start, int endExclusive});
 
-/// A cel the move carried into another cut's conte.
-typedef ConteCelCrossing = ({CutId from, CutId to, FrameId cel});
-
 /// What a move of a run of panels along a track's conte leaves.
 class ConteLineMovePlan {
   const ConteLineMovePlan({
@@ -63,7 +61,7 @@ class ConteLineMovePlan {
   final Map<CutId, int> lengths;
 
   /// The cels that changed cut, in the order of the line.
-  final List<ConteCelCrossing> crossings;
+  final List<CelCutCrossing> crossings;
 
   /// Where the run stands now, in its cut's own frames.
   final ConteLinePiece landed;
@@ -78,13 +76,19 @@ typedef _Panel = ({int cut, TimelineDrawingBlock block});
 ///
 /// Null where the move changes nothing, where [band] holds no whole panel
 /// or not one run of them, where it would leave a cut no panel, or where
-/// [crossingRefused] refuses a cel that would change cut (a cel something
-/// else in its cut still shows).
+/// [crossingRefused] refuses a cel that would change cut — asked with the
+/// lane its row would be left (a cel something else in its cut still
+/// shows: a linked cut's lane of the same bank, F-136).
 ConteLineMovePlan? planConteLineMove({
   required List<ConteLineCut> line,
   required List<ConteLinePiece> band,
   required int frameDelta,
-  bool Function(CutId cutId, FrameId cel)? crossingRefused,
+  bool Function(
+    CutId cutId,
+    FrameId cel,
+    Map<int, TimelineExposure> laneAfter,
+  )?
+  crossingRefused,
 }) {
   if (frameDelta == 0) {
     return null;
@@ -126,22 +130,29 @@ ConteLineMovePlan? planConteLineMove({
   if (members.any((cut) => cut.isEmpty)) {
     return null;
   }
-  final crossings = <ConteCelCrossing>[
+  final crossings = <CelCutCrossing>[
     for (var index = runStart; index <= runEnd; index += 1)
       if (panels[index].cut != runCut)
         (
           from: line[panels[index].cut].cutId,
+          fromRow: line[panels[index].cut].row.id,
           to: line[runCut].cutId,
+          toRow: line[runCut].row.id,
           cel: panels[index].block.frameId,
         ),
   ];
-  if (crossings.any(
-    (crossing) => crossingRefused?.call(crossing.from, crossing.cel) ?? false,
-  )) {
-    return null;
-  }
   final rows = _rowsRelaid(line, panels, members, crossings);
-  if (rows == null || rows.isEmpty) {
+  if (rows == null ||
+      rows.isEmpty ||
+      crossings.any(
+        (crossing) =>
+            crossingRefused?.call(
+              crossing.from,
+              crossing.cel,
+              rows[crossing.from]!.timeline,
+            ) ??
+            false,
+      )) {
     return null;
   }
   return ConteLineMovePlan(
@@ -156,8 +167,10 @@ ConteLineMovePlan? planConteLineMove({
       line[runCut],
       members[runCut],
       first: panels[runStart].block,
-      length: panels[runEnd].block.endIndexExclusive -
-          panels[runStart].block.startIndex,
+      length: _lengthOf([
+        for (var index = runStart; index <= runEnd; index += 1)
+          panels[index].block,
+      ]),
     ),
   );
 }
@@ -217,7 +230,7 @@ Map<CutId, Layer>? _rowsRelaid(
   List<ConteLineCut> line,
   List<_Panel> panels,
   List<List<TimelineDrawingBlock>> members,
-  List<ConteCelCrossing> crossings,
+  List<CelCutCrossing> crossings,
 ) {
   final framesById = <FrameId, Frame>{
     for (final cut in line)
@@ -303,17 +316,6 @@ ConteLinePiece _landed(
   return (cutId: cut.cutId, start: start, endExclusive: start + length);
 }
 
-/// A SYNCED rider's cel a crossing carries: off [fromRow] of the cut its
-/// panel left, onto [toRow] — the row at the same seat of the cut the panel
-/// joined.
-typedef ConteRiderCrossing = ({
-  CutId from,
-  LayerId fromRow,
-  CutId to,
-  LayerId toRow,
-  FrameId cel,
-});
-
 /// The rows riding the conte that [crossings] carry cels between, as they
 /// land, and the cels: a SYNCED row's cel goes with the panel it hangs on
 /// (it shows that panel's frames, linked to its cel —
@@ -323,10 +325,10 @@ typedef ConteRiderCrossing = ({
 /// 🗣️Q2 (유저 2026-12-02 → a): 「내려놓지 않는다 — 원래 자리로」 — null where a
 /// cut joined has no synced row at a seat a carried cel hangs on, or where
 /// the cel is one another panel there still shows.
-({Map<LayerId, Layer> rows, List<ConteRiderCrossing> crossings})?
-conteRidersCarried(Map<CutId, Cut> cuts, List<ConteCelCrossing> crossings) {
+({Map<LayerId, Layer> rows, List<CelCutCrossing> crossings})?
+conteRidersCarried(Map<CutId, Cut> cuts, List<CelCutCrossing> crossings) {
   final rows = <LayerId, Layer>{};
-  final carried = <ConteRiderCrossing>[];
+  final carried = <CelCutCrossing>[];
   for (final crossing in crossings) {
     final from = cuts[crossing.from];
     final to = cuts[crossing.to];

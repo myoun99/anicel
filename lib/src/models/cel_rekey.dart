@@ -1,3 +1,4 @@
+import 'cut_id.dart';
 import 'frame_id.dart';
 import 'layer_id.dart';
 
@@ -16,4 +17,18 @@ typedef CelPictureMove = ({
   FrameId fromCel,
   LayerId toRow,
   FrameId toCel,
+});
+
+/// A cel a move carries into ANOTHER CUT (I-73-cross-cut-sweep ②): a
+/// conte panel joining the cut it was dragged into, and the cels the
+/// synced rows riding the conte hang on it. Its pixels are stored under
+/// the cut and the row that own it, so they stay under [from]'s [fromRow]
+/// until the release re-keys them — and until then, whatever shows the cel
+/// on [toRow] reads them there (F-313).
+typedef CelCutCrossing = ({
+  CutId from,
+  LayerId fromRow,
+  CutId to,
+  LayerId toRow,
+  FrameId cel,
 });
