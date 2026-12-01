@@ -143,7 +143,8 @@ TimelineCellsRowFacts timelineCellsRowFacts(
     // step keeps every memo entry. It stays in the record (as a constant
     // null) to say that deliberately.
     geometry: null,
-    crossAxisExtent: grid.metrics.layerRowHeight,
+    // The row's extent on the one ledger — a big row's three rows (I-187).
+    crossAxisExtent: timelineDisplayRowExtent(row, grid.metrics),
     projectFrameRate: hooks.projectFrameRate,
     exposureStateForLayer: hooks.exposureStateForLayer,
     frameNameForLayer: hooks.frameNameForLayer,
@@ -242,7 +243,7 @@ Widget timelineCellsRowFrom(TimelineDisplayRow row, TimelineCellsRowGrid grid) {
     drawnFrameCount: world.drawnFrameCount,
     geometry: grid.geometry,
     windowIsStill: true,
-    crossAxisExtent: grid.metrics.layerRowHeight,
+    crossAxisExtent: timelineDisplayRowExtent(row, grid.metrics),
     exposureStateForLayer: hooks.exposureStateForLayer,
     frameNameForLayer: hooks.frameNameForLayer,
     celContent: hooks.celContent,

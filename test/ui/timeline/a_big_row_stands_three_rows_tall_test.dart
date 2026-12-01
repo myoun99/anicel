@@ -11,6 +11,7 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/input/value_control_pointers.dart';
+import 'package:anicel/src/ui/timeline/timeline_frame_cells_row.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_metrics.dart';
 import 'package:anicel/src/ui/timeline/timeline_orientation.dart';
 import 'package:anicel/src/ui/widgets/row_plate.dart';
@@ -72,6 +73,20 @@ void main() {
     final row = rectOf(tester, 'timeline-layer-row-l3');
     expect(row.height, height * timelineBigRowRows);
     expect(rectOf(tester, 'timeline-row-l3-cells').height, row.height);
+    expect(
+      tester
+          .widget<TimelineFrameCellsRow>(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is TimelineFrameCellsRow &&
+                  widget.layer.id == const LayerId('l3'),
+            ),
+          )
+          .crossAxisExtent,
+      row.height,
+      reason: 'its blocks are drawn the whole row tall — not in a 28 slot '
+          'with the rest of the row empty',
+    );
     expect(
       rectOf(tester, 'timeline-layer-row-l2').top,
       row.bottom,

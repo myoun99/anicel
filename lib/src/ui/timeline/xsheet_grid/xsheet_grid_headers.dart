@@ -40,7 +40,7 @@ class _XSheetGridHeaders {
       layerRowDragWrapper(
         row: entry,
         dragRows: () => _state._dragRows,
-        rowExtent: _state._metrics.layerRowHeight,
+        rowExtent: _state._metrics.layerRowExtent(big: entry.big),
         dragEdges: () => _state._dragEdges,
         axis: Axis.vertical,
         hooks: _state.widget.hooks.rowDragHooks,
