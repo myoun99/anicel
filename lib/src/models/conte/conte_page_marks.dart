@@ -253,14 +253,6 @@ Iterable<SheetMark> _rules(ConteSheetMetrics m) sync* {
   const near = SheetRuleHold.near;
   const far = SheetRuleHold.far;
 
-  // A rule across the body, over its line ([ConteSheetMetrics.ruleOver]).
-  SheetRule over(double y, double left, double right) => SheetRule(
-    SheetPaintLayer.form,
-    rect: m.ruleOver(y, left, right),
-    argb: _rule,
-    hold: far,
-  );
-
   final (cl, cr) = (m.cutColumnLeft, m.cutColumnRight);
   final (left, right) = (m.pictureLeft, m.bodyRight);
   final tableLeft = switch (m.form) {
@@ -274,15 +266,15 @@ Iterable<SheetMark> _rules(ConteSheetMetrics m) sync* {
   };
   if (m.form == ConteSheetForm.analog) {
     yield rule(cl, m.tableTop, cr, m.tableTop + w, near);
-    yield over(m.bodyTop, cl, cr);
+    yield m.lineRuleOver(m.bodyTop, cl, cr);
     yield rule(cr - w, m.tableTop, cr, m.bodyBottom, far);
   }
-  yield over(m.bodyBottom, cl, cr);
+  yield m.lineRuleOver(m.bodyBottom, cl, cr);
   yield rule(cl, m.tableTop, cl + w, m.bodyBottom, near);
 
   // The table: its top and the head's underside, over every column.
   yield rule(tableLeft, m.tableTop, right, m.tableTop + w, near);
-  yield over(m.bodyTop, tableLeft, right);
+  yield m.lineRuleOver(m.bodyTop, tableLeft, right);
   // The picture column's sides are ruled over the head only — below it the
   // silhouette's black is the edge, and these end on the black's own x.
   // With no black they run head to foot, as every other boundary does.
@@ -296,7 +288,25 @@ Iterable<SheetMark> _rules(ConteSheetMetrics m) sync* {
   yield rule(right - w, m.tableTop, right, m.bodyBottom, far);
   // The foot, under the text columns; the silhouette closes the rest — or,
   // with none, the foot runs under the picture too.
-  yield over(m.bodyBottom, m.outlined ? m.actionLeft : left, right);
+  yield m.lineRuleOver(m.bodyBottom, m.outlined ? m.actionLeft : left, right);
+}
+
+extension on ConteSheetMetrics {
+  /// A rule across the body, over its line [y] ([ruleOver]) and held far,
+  /// so the screen widens it away from the row under the line — every line
+  /// across the table is this one mark (F-631: one line across the table,
+  /// the form's and the cuts' alike).
+  SheetRule lineRuleOver(
+    double y,
+    double left,
+    double right, {
+    SheetPaintLayer layer = SheetPaintLayer.form,
+  }) => SheetRule(
+    layer,
+    rect: ruleOver(y, left, right),
+    argb: _rule,
+    hold: SheetRuleHold.far,
+  );
 }
 
 /// The silhouette: ONE black shape down the picture column with a window of
@@ -341,12 +351,7 @@ Iterable<SheetMark> _silhouette(ConteSheetMetrics m) sync* {
 /// ([ConteSheetMetrics.ruleOver] — F-631).
 Iterable<SheetMark> _windowsParted(ConteSheetMetrics m) sync* {
   for (var row = 1; row < m.rowsPerPage; row += 1) {
-    yield SheetRule(
-      SheetPaintLayer.form,
-      rect: m.ruleOver(m.rowTop(row), m.pictureLeft, m.actionLeft),
-      argb: _rule,
-      hold: SheetRuleHold.far,
-    );
+    yield m.lineRuleOver(m.rowTop(row), m.pictureLeft, m.actionLeft);
   }
 }
 
@@ -456,14 +461,9 @@ Iterable<SheetMark> _rulesAcross(ContePageLayout page) sync* {
   for (final y in ends) {
     if (y >= m.bodyBottom - 1e-9) continue;
     for (final (left, right) in spans) {
-      yield SheetRule(
-        SheetPaintLayer.content,
-        // Over the line, as the picture column's are (F-631): one line
-        // across the table.
-        rect: m.ruleOver(y, left, right),
-        argb: _rule,
-        hold: SheetRuleHold.far,
-      );
+      // Over the line, as the picture column's are (F-631): one line
+      // across the table.
+      yield m.lineRuleOver(y, left, right, layer: SheetPaintLayer.content);
     }
   }
 }
