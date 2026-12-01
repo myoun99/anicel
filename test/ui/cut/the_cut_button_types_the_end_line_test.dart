@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/ui/cut_command_group.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/storyboard_playhead_mapping.dart'
+    show seekStoryboardGlobalFrame;
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/widgets/frame_count_field.dart';
 
@@ -129,6 +131,42 @@ void main() {
     await typeOnThePad(tester, '$window-field', '${before - 4}');
     await apply(tester);
     expect(session.cutById(cut)!.duration, before - 4);
+  });
+
+  testWidgets('none applied — a count of 0 — writes nothing, as the N '
+      'commas\' window applies none', (tester) async {
+    final session = await openTheCutMenu(tester);
+    final cut = session.activeCutOrNull!.id;
+    final before = session.activeCutOrNull!.duration;
+    final steps = session.historyManager.undoCount;
+
+    await openTheWindow(tester);
+    await typeOnThePad(tester, '$window-field', '0');
+    await apply(tester);
+
+    expect(session.cutById(cut)!.duration, before);
+    expect(session.historyManager.undoCount, steps);
+  });
+
+  testWidgets('with no cut active — the playhead parked in a gap — the '
+      'button is dark, in its place, and opens nothing', (tester) async {
+    final session = await openTheCutMenu(tester);
+    final past = session.activeCutOrNull!.duration + 12;
+    seekStoryboardGlobalFrame(session, past);
+    expect(session.activeCutOrNull, isNull, reason: '⛔전제: in the gap');
+    await tester.tapAt(Offset.zero);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('cut-menu-button')));
+    await tester.pumpAndSettle();
+
+    final button = find.byKey(const ValueKey<String>('cut-end-line-button'));
+    expect(button, findsOneWidget, reason: 'in its place');
+    await tester.tap(button, warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey<String>('$window-dialog')),
+      findsNothing,
+    );
   });
 
   testWidgets('🎯given as its seconds and its koma (I-24), it sets where the '
