@@ -1,11 +1,18 @@
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' show FrameTiming;
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
+import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/ui/debug/debug_window.dart';
+import 'package:anicel/src/ui/debug/frame_stats.dart';
+import 'package:anicel/src/ui/debug/measurement_mode.dart';
 import 'package:anicel/src/ui/diagnostics/memory_census.dart';
+
+import '../../helpers/app_faces.dart';
 
 /// F-627 (브러시/렌더링 2026-12-01 04:53 · 관제 04:55): a Galaxy Tab's driver
 /// billed 0.8 to 1.2 GB past what the app's census counted of its own, and
@@ -84,5 +91,53 @@ void main() {
     );
     expect(after.reserved, greaterThanOrEqualTo(after.allocated));
     expect(after.blocks, greaterThanOrEqualTo(before.blocks));
+  });
+
+  // Last: the app's engine, once open, stays open for every test after.
+  testWidgets("the window reads the row of the app's engine: none said at "
+      'its first reading, which asks, and what the engine took at the '
+      'next', (tester) async {
+    await loadTheAppFaces();
+    FrameStats.install();
+    addTearDown(() {
+      FrameStats.reset();
+      MeasurementMode.reset();
+    });
+    final engine = (await tester.runAsync(openAppGpuEngine))!;
+    Finder said(Pattern words) => find.descendant(
+      of: find.byKey(DebugWindow.linesKey),
+      matching: find.textContaining(words),
+    );
+
+    await tester.pumpWidget(
+      const MaterialApp(home: DebugWindowHost(child: SizedBox())),
+    );
+    MeasurementMode.debugWindow.value = true;
+    await tester.pump();
+    expect(said('GPU blocks  —'), findsOneWidget, reason: 'none read yet');
+
+    await tester.runAsync(engine.done);
+    // A reading is taken as the statistics publish: one frame told.
+    FrameStats.debugFeed(<FrameTiming>[
+      FrameTiming(
+        vsyncStart: 0,
+        buildStart: 0,
+        buildFinish: 1000,
+        rasterStart: 1000,
+        rasterFinish: 2000,
+        rasterFinishWallTime: 2000,
+      ),
+    ]);
+    FrameStats.publish();
+    await tester.pump();
+    expect(
+      said(
+        Platform.isMacOS || Platform.isIOS
+            ? 'GPU blocks  —'
+            : 'GPU blocks  taken ',
+      ),
+      findsOneWidget,
+      reason: 'the read the first reading began',
+    );
   });
 }
