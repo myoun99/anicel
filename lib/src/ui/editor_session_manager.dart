@@ -798,7 +798,7 @@ class EditorSessionManager extends ChangeNotifier
       position.cutId,
       activeCutControllers.clampedFrameIndex(
         playheadCursors.ownFrameOf(position),
-        frameCount: playbackFrameCountOf(cutById(position.cutId)),
+        cut: position.cutId,
       ),
     );
   }
@@ -907,7 +907,10 @@ class EditorSessionManager extends ChangeNotifier
     selection: this,
     timeline: this,
     editingFrameCursor: editingFrameCursor,
-    playbackFrameCount: () => activeCutSpan.activeCutPlaybackFrameCount,
+    ownFrameCount: (cut) => ownFrameCountOf(
+      repository.requireProject(),
+      cut == null ? null : cutById(cut),
+    ),
     rowTheActiveCutLandsOn: (seat) => switch (activeCutOrNull) {
       null => null,
       final cut => activeCutSpan.rowACutSwitchLandsOn(cut, seat)?.id,
@@ -3400,12 +3403,13 @@ class EditorSessionManager extends ChangeNotifier
       cutLocalLaneRangeSelection.value = span;
       return;
     }
-    final offset = rowAxisOffset(span.layerId);
+    // The cut's window on the track's rows, every one of them alike — from
+    // its own frame 0, a のりしろ before its conte first. ↩️The 尺 from
+    // there fell short of the cut's end by that のりしろ (F-636).
+    final window = trackSe.trackSeWindow;
+    final offset = window.cutStartFrame;
     final start = math.max(span.startIndex, offset);
-    final end = math.min(
-      span.endIndexExclusive,
-      offset + activeCutSpan.activeCutPlaybackFrameCount,
-    );
+    final end = math.min(span.endIndexExclusive, window.cutEndFrameExclusive);
     cutLocalLaneRangeSelection.value = end <= start
         ? null
         : TimelineLaneSelection(
