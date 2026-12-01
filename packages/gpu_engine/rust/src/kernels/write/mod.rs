@@ -242,6 +242,18 @@ impl Write {
         put: &wgpu::Buffer,
         writes: &[(usize, TileAt)],
     ) -> Option<()> {
+        Self::put_on(&mut Encoding::new(engine), pool, put, writes)
+    }
+
+    /// [`Write::put`] encoded on `encoding` after what it holds — what
+    /// made `put`'s tiles —, and submitted with it. Nothing is encoded
+    /// where it fails.
+    pub(crate) fn put_on(
+        encoding: &mut Encoding,
+        pool: &[wgpu::Buffer],
+        put: &wgpu::Buffer,
+        writes: &[(usize, TileAt)],
+    ) -> Option<()> {
         if !put.usage().contains(wgpu::BufferUsages::COPY_SRC) {
             return fail("the tiles put are no copy's source");
         }
@@ -258,11 +270,7 @@ impl Write {
             }
             copies.push(Copied { from: (put, index as u64 * TILE_BYTES), into: (page, to), bytes: TILE_BYTES });
         }
-        let mut encoder = engine
-            .device()
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        copied(&mut encoder, copies);
-        engine.queue.submit([encoder.finish()]);
+        copied(encoding.encoder(), copies);
         Some(())
     }
 }

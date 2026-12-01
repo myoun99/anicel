@@ -342,6 +342,33 @@ fn a_landing_on_its_way_lays_what_a_waited_one_lays() {
     }
 }
 
+// A landing on its way is made and put on one encoder (`Encoding`, card
+// a-transform-drag-over-folder-rows-draws-a-frame-in-a-third-of-a-second ③):
+// one submit, made at the line that hands it to the engine's thread.
+#[test]
+fn a_landing_on_its_way_is_made_and_put_in_one_submit() {
+    // SAFETY: the engine is this test's own, live till its close.
+    unsafe {
+        let own = open();
+        // ⛔premise: the stroke's pages and a pool's page with room made.
+        pile(&own, &[square([0, 0, 64, 64], INK)]);
+        let (landed, _) = land(&own, NO_TILE, WHOLE, std::ptr::null(), Some(731));
+        assert_eq!(landed, 1, "{}", last_error());
+        assert_eq!(done_here(&*own.engine), Ok(()));
+        let before = (*own.engine).queue.submits.kept_now().last().map_or(0, |submit| submit.number);
+        let (landed, at) = land(&own, NO_TILE, WHOLE, std::ptr::null(), Some(732));
+        assert_eq!(landed, 1, "{}", last_error());
+        assert_eq!(done_here(&*own.engine), Ok(()));
+        assert_eq!(was_put(732), Some(true));
+        let made: Vec<_> =
+            (*own.engine).queue.submits.kept_now().into_iter().filter(|submit| submit.number > before).collect();
+        assert_eq!(made.len(), 1, "made and put, one submit: {made:?}");
+        assert!(made[0].by.file().ends_with("abi.rs"), "{made:?}");
+        assert_eq!(pixel(&read(&own, at), 10, 10), INK, "LIVENESS: the picture put");
+        close(own);
+    }
+}
+
 // 🚨A pile's refusal is the stroke's, not the engine's (`Stroke::refuse`):
 // the caller's next done is not broken by it; the stroke's next landing on
 // its way is told not put — and that done is —, a waited one fails with

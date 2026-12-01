@@ -663,7 +663,7 @@ impl Queue {
 /// little it holds and however many go in one submit. 🔬메인 PC, release,
 /// the engine's thread: a copy a command buffer 0.08 to 0.19 ms, 300
 /// copies on one 0.002 ms each; 300 command buffers in one submit 0.10
-/// to 0.12 ms each. A stamp landing's finish was four — the stamp, the
+/// to 0.13 ms each past the first round. A stamp landing's finish was four — the stamp, the
 /// walk that lays it, the compare and the copy read back — 1.73 ms of the
 /// engine's thread a step of a box dragged over three rows (S5_BA cut 352,
 /// 메인 PC 테스트 VM, the GPU's clock off).
@@ -3618,7 +3618,9 @@ mod tests {
     #[test]
     fn an_encoding_submits_its_parts_once_in_their_order_and_a_submit_ahead_of_them_is_told() {
         use super::Encoding;
-        let engine = first_engine();
+        // A device of its own: no other test submits between its counts.
+        let turn = a_device_of_its_own();
+        let engine = &turn.engine();
         let made = |label| {
             engine.device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some(label),
@@ -3627,15 +3629,15 @@ mod tests {
                 mapped_at_creation: false,
             })
         };
-        let (first, second) = (made("first"), made("second"));
+        let (first, second, third) = (made("first"), made("second"), made("third"));
         engine.queue.write_buffer(&first, 0, &[1, 2, 3, 4, 5, 6, 7, 8]);
         done_here(engine).expect("the GPU done");
         let before = engine.queue.submits.kept_now().last().map_or(0, |submit| submit.number);
         let mut encoding = Encoding::new(engine);
         encoding.encoder().copy_buffer_to_buffer(&first, 0, &second, 0, 4);
-        encoding.encoder().copy_buffer_to_buffer(&second, 0, &second, 4, 4);
-        let read = engine.read_buffer_on(&mut encoding, &second).expect("a read");
-        assert_eq!(read, [1, 2, 3, 4, 1, 2, 3, 4], "the second copy reads the first's");
+        encoding.encoder().copy_buffer_to_buffer(&second, 0, &third, 4, 4);
+        let read = engine.read_buffer_on(&mut encoding, &third).expect("a read");
+        assert_eq!(read, [0, 0, 0, 0, 1, 2, 3, 4], "the second copy reads the first's");
         let made_now: Vec<_> =
             engine.queue.submits.kept_now().into_iter().filter(|submit| submit.number > before).collect();
         assert_eq!(made_now.len(), 1, "the copies and the read's, one submit: {made_now:?}");
@@ -3643,7 +3645,7 @@ mod tests {
         let mut encoding = Encoding::new(engine);
         encoding.encoder().copy_buffer_to_buffer(&first, 4, &second, 0, 4);
         drop(encoding);
-        assert_eq!(engine.read_buffer(&second).expect("a read"), [5, 6, 7, 8, 1, 2, 3, 4]);
+        assert_eq!(engine.read_buffer(&second).expect("a read"), [5, 6, 7, 8, 0, 0, 0, 0]);
         if cfg!(debug_assertions) {
             let mut holding = Encoding::new(engine);
             holding.encoder().copy_buffer_to_buffer(&first, 0, &second, 0, 4);

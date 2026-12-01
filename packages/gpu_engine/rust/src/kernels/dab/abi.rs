@@ -27,7 +27,9 @@ use super::mix::{Ground, Step, ground_of};
 use super::stamp::{Gradient, Paint, Shape as GradientShape, Source, StampLanding};
 use super::stroke::{Stroke, ground_of_rubs};
 use super::{Dab, Edge, Paper, RoundProfile, Shape, Texture, Turn};
-use crate::device::{Engine, Sent, hands_bytes, let_go, let_go_bytes, let_go_unwaited, on_thread_of};
+use crate::device::{
+    Encoding, Engine, Sent, hands_bytes, let_go, let_go_bytes, let_go_unwaited, on_thread_of,
+};
 use crate::{fail, take_last_error};
 use crate::kernels::cel_pixel::ink::InkBox;
 use crate::kernels::composite::abi::{MaskPlane, sampling};
@@ -918,8 +920,11 @@ pub unsafe extern "C" fn gpu_engine_stroke_land_unwaited(
         let (stroke, composite, mask) = unsafe { (&*stroke, &*composite, mask.as_ref()) };
         let mask = mask.map(MaskPlane::mask);
         let laid = Laid { opacity, mode, mask: mask.as_ref() };
-        let out = stroke.made(engine, (composite, writing.pages()), &asked, &laid)?;
-        writing.put_from(engine, &out, 0..asked.len())
+        let mut encoding = Encoding::new(engine);
+        let out = stroke.made_on(&mut encoding, engine, (composite, writing.pages()), &asked, &laid)?;
+        let put = writing.put_from_on(&mut encoding, engine, &out, 0..asked.len());
+        encoding.submit();
+        put
     };
     // SAFETY: what `put` holds is let go of on the engine's thread, after
     // it; `told` is one any thread may call (the function's contract).

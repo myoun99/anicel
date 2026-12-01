@@ -988,8 +988,10 @@ pub(crate) struct Placed<'a> {
 /// run copies in, the stack levels a pass saves for the next, the output
 /// tiles the last pass puts whole, nothing where a pixel lies outside
 /// (to_tiles.wgsl) — so what an earlier run left is nothing to the next.
-/// And a run is one submit, walked on the engine's thread
-/// ([`Composite::walk`]), so two runs' uses of it never cross.
+/// And a run is walked on the engine's thread, encoded on one encoder
+/// after what its body holds there and ahead of what it holds after
+/// ([`Composite::walk`], [`Encoding`]), so two runs' uses of it never
+/// cross.
 ///
 /// The frame grid's pass and the wave's keep one each of their own, a
 /// batch's words and streams on it (`GridTile::encode`): a batch writes
@@ -1555,6 +1557,8 @@ impl Composite {
     /// `run`, `run_onto`, `show`, each at its own line (`Queue::submit_by`,
     /// device.rs). A canvas composited and the screen drawn are two stages
     /// of a frame (took.rs), and the submit's own line told them as one.
+    /// A walk on a body's encoding ([`Composite::run_on`]) is that body's
+    /// submit's, told at the line that opened it (2026-12-02).
     #[track_caller]
     fn walk(
         &self,

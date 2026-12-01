@@ -9,7 +9,7 @@ use std::thread::ThreadId;
 use std::time::{Duration, Instant};
 
 use super::{Ahead, Full, MOST_NAMED, Pictures, Pool};
-use crate::device::{Engine, NO_PAGE_BYTES};
+use crate::device::{Encoding, Engine, NO_PAGE_BYTES};
 use crate::kernels::blend::mode::NORMAL;
 use crate::kernels::composite::tests::{Rig, mix, rig, row, with_map};
 use crate::kernels::composite::{
@@ -459,6 +459,70 @@ fn a_cel_on_more_pages_than_a_pass_binds_composites_as_in_one_pass() {
             assert!(laid(pages) == all, "{name} at {pages} pages a pass");
         }
     }
+}
+
+// A walk past a pass's pages, posed, has its rows gathered by a walk of
+// their own (`Composite::gathered`): what the walk's encoding holds ahead of
+// it — here the tiles it reads, put — is submitted first, so the gathering
+// reads them and not what lay there before (`Encoding`).
+#[test]
+fn a_walk_s_gathered_rows_read_the_tiles_its_encoding_put_ahead_of_them() {
+    let Rig { engine, composite } = rig();
+    let mut pool = Pool::sized(2, MOST_NAMED, u64::MAX).expect("pool");
+    for _ in 0..3 {
+        let cel = pool.cel();
+        pool.fresh(engine, cel).expect("fresh");
+    }
+    let cel = pool.cel();
+    let places: Vec<TileAt> = (0..4).map(|_| pool.fresh(engine, cel).expect("fresh")).collect();
+    let usage = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC;
+    let put_of = |first: u32| {
+        let words: Vec<u32> = (first..first + 4).flat_map(tile).collect();
+        words_buffer(engine, "tiles put", &words, usage)
+    };
+    let (right, wrong) = (put_of(0), put_of(8));
+    let writes: Vec<(usize, TileAt)> = places.iter().copied().enumerate().collect();
+    let sets = [TileSet {
+        x0: 0,
+        y0: 0,
+        columns: 2,
+        rows: 2,
+        tiles: places.iter().copied().map(Some).collect(),
+    }];
+    let tiles = [(0, 0), (1, 0), (0, 1), (1, 1)];
+    let both = [1.0, 0.0, 0.5, 0.0, 1.0, 0.5, 0.0, 0.0, 1.0];
+    let half = ResampleMap::new(both, 1.0, ResampleMode::Blend, TILE, TILE).unwrap();
+    let steps = [with_map(0, half, WHOLE, NORMAL)];
+    let plan = Plan {
+        pages: pool.pages(),
+        sets: &sets,
+        keys: &[],
+        matrices: &[],
+        chains: &[],
+        steps: &steps,
+        mask: None,
+        stamps: None,
+        variant: 0,
+    };
+    let widest = composite.widest();
+    let laid = || {
+        let done = composite.run(engine, &plan, &tiles, NO_EDGE, widest).expect("composite");
+        read_buffer(engine, &done.out)
+    };
+    Write::put(engine, pool.pages(), &right, &writes).expect("put");
+    let all = laid();
+    Write::put(engine, pool.pages(), &wrong, &writes).expect("put");
+    assert!(laid() != all, "the premise: the tiles there before read otherwise");
+    let budget = Budget { pages: 1, ..widest };
+    let done = engine.on_thread(|| {
+        let mut encoding = Encoding::new(engine);
+        Write::put_on(&mut encoding, pool.pages(), &right, &writes)?;
+        let done = composite.run_on(&mut encoding, engine, &plan, &tiles, NO_EDGE, budget);
+        encoding.submit();
+        done
+    });
+    let done = done.expect("composite");
+    assert!(read_buffer(engine, &done.out) == all, "gathered from the tiles put");
 }
 
 /// What a store through the C ABI tells where its tiles' bytes are read
