@@ -334,6 +334,36 @@ void main() {
     expect(allEyesOn(s, next), isTrue);
   });
 
+  test('a command that changes the cut — a new cut, and its undo — keeps the '
+      'solo up by the same law, and the eyes come back whole (F-635)', () {
+    final s = session();
+    final firstCutId = s.requireActiveCut.id;
+    final solo = visibilitySoloOf(s);
+    solo.toggleLayerVisibilitySolo();
+
+    s.cutVerbs.createCut();
+    final newCutId = s.requireActiveCut.id;
+    expect(newCutId, isNot(firstCutId), reason: '⛔premise: a cut come to');
+    expect(s.visibilitySolo.layerVisibilitySoloEnabled, isTrue);
+    final standing = s.activeLayerId!;
+    expect(eyeRows(s).length, greaterThan(1), reason: '⛔premise');
+    for (final layer in eyeRows(s)) {
+      expect(layer.isVisible, layer.id == standing, reason: layer.name);
+    }
+    expect(allEyesOn(s, firstCutId), isTrue, reason: 'the cut left');
+
+    s.undo();
+    expect(s.requireActiveCut.id, firstCutId, reason: '⛔premise: undone');
+    final back = s.activeLayerId!;
+    expect(s.visibilitySolo.layerVisibilitySoloEnabled, isTrue);
+    for (final layer in eyeRows(s)) {
+      expect(layer.isVisible, layer.id == back, reason: layer.name);
+    }
+
+    solo.toggleLayerVisibilitySolo();
+    expect(allEyesOn(s, firstCutId), isTrue, reason: 'the solo left');
+  });
+
   test('a hidden active layer takes no strokes (R4 #1)', () {
     final s = session();
     s.selectFrameIndex(0);
