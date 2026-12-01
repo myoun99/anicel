@@ -45,4 +45,38 @@ void main() {
     final code = script.codeOf('hook_downloads').join('\n');
     expect(code, contains('not_downloaded'));
   });
+
+  // 🚨THE VERSIONS WHOSE HOOKS WERE READ (관제 2026-12-01, the same card).
+  // What lane.sh cannot see is a package moved to a release the trunk has
+  // not fetched: the name a hook wants is a constant inside the package,
+  // so the trunk's older folder is copied, the hook passes it by, and a
+  // lane's first test fetches the new one unasked — that day's symptom
+  // again. So the lock that moves either goes red here, the day it moves —
+  // every suite reads the lock, so the lane that moves it runs this.
+  test('🚨pdfium_dart and sqlite3 are at the versions whose hooks were read',
+      () {
+    final lock = File('pubspec.lock').readAsStringSync();
+    const read = {'pdfium_dart': '0.2.5', 'sqlite3': '3.3.4'};
+    expect(
+      {for (final name in read.keys) name: _locked(lock, name)},
+      read,
+      reason:
+          'a hook at another version may want its library under another '
+          'name — the trunk\'s copy is then passed by, and every lane\'s '
+          'first `flutter test` fetches it from GitHub, unasked. With the '
+          'user\'s yes in chat: run one test in the trunk (it fetches it '
+          'there, once), read the new hook — does it still take a file '
+          'that is there? — and write the version here.',
+    );
+  });
+}
+
+/// The version [lock] holds [name] at.
+String _locked(String lock, String name) {
+  final entry = RegExp(
+    '^  $name:\\r?\\n(?:    .*\\r?\\n)*?    version: "([^"]+)"',
+    multiLine: true,
+  ).firstMatch(lock);
+  expect(entry, isNotNull, reason: 'LIVENESS — the lock names $name');
+  return entry!.group(1)!;
 }

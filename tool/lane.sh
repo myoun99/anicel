@@ -412,7 +412,10 @@ furnish() {
 # ⚠️WHAT THIS CANNOT SEE: a package moved to a release the trunk has not
 # fetched. The name a hook wants is a constant inside the package, so the
 # trunk's older folder is copied, the hook passes it by, and the lane's
-# first test fetches the new one unasked, as before this.
+# first test fetches the new one unasked, as before this. What says so is
+# the pin beside this one's: the lock that moves either package goes red
+# there, the day it moves
+# (test/tool/a_new_lane_takes_the_trunks_hook_downloads_test.dart).
 hook_downloads() {
   local p="$1" trunk shared kind from to none=
   trunk="$(cd "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)"
