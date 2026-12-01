@@ -344,7 +344,7 @@ final class EngineScreenTexture {
 /// canvas stands on another project's picture — and freed as that lets go
 /// of it ([dispose]).
 ///
-/// 🚨ONE KEPT FOR THE WINDOW ([_keeping]): a picture kept for another
+/// 🚨ONE KEPT FOR THE WINDOW ([_TheWindowsOne]): a picture kept for another
 /// canvas lets go of the one kept before — never two at once, whichever
 /// projects they are of. 🗣️유저 2026-12-01 (the same card, Q2): 「창 전체에
 /// 한 장만」 — over one a project (five projects open, 147 MB on the
@@ -374,8 +374,8 @@ final class PicturesLeftUp {
   /// is freed at once.
   bool _disposed = false;
 
-  /// The one whose canvas's picture the window keeps now, if any.
-  static PicturesLeftUp? _keeping;
+  /// Whose canvas's picture the window keeps now ([_TheWindowsOne]).
+  static final _window = _TheWindowsOne();
 
   /// [texture] — up on a screen of the canvas's picture let go of — kept
   /// for the screen that takes its place, till this frame is over.
@@ -442,11 +442,7 @@ final class PicturesLeftUp {
       _freeAll();
       return;
     }
-    final before = _keeping;
-    if (before != null && !identical(before, this)) {
-      before._freeAll();
-    }
-    _keeping = this;
+    _window.keeps(this);
     _left.single.texture.keepOnlyWhatIsUp();
   }
 
@@ -460,8 +456,38 @@ final class PicturesLeftUp {
 
   /// What it kept is the window's no more: taken, or freed.
   void _keepsNoMore() {
-    if (identical(_keeping, this)) {
-      _keeping = null;
+    if (identical(_window.whose, this)) {
+      _window.whose = null;
     }
+  }
+}
+
+/// The one canvas's picture the window keeps ([PicturesLeftUp]): whose it
+/// is, one kept for another canvas letting go of it — and the engine it was
+/// left on taking it along as the app lets that go, as a screen's own
+/// texture goes ([EngineScreenTexture]): no screen of the next engine takes
+/// it ([PicturesLeftUp.take]). Heard once, for the app's life: the slot is
+/// the window's, not a project's.
+///
+/// 🗣️브러시/렌더링 2026-12-01, reading the lane that keeps it (㉡): kept past
+/// its engine, it held what the gone engine made — and the ledger counted
+/// it (the Surface's canvas maximized: 36.7 MB) — till its canvas was back
+/// or its project closed.
+final class _TheWindowsOne {
+  _TheWindowsOne() {
+    StandsOnTheAppsEngine(letGo: () => whose?._freeAll()).start();
+  }
+
+  /// The one whose canvas's picture is kept, if any.
+  PicturesLeftUp? whose;
+
+  /// [holder]'s is kept from here on: the one kept before is let go of.
+  void keeps(PicturesLeftUp holder) {
+    final before = whose;
+    if (identical(before, holder)) {
+      return;
+    }
+    before?._freeAll();
+    whose = holder;
   }
 }

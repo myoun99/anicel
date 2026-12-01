@@ -8,6 +8,7 @@ import 'package:anicel/src/ui/engine_screen_texture.dart' show PicturesLeftUp;
 
 import '../helpers/a_canvas_standing_on_a_frame.dart';
 import '../helpers/a_shown_surface.dart';
+import '../helpers/the_apps_engine_let_go.dart';
 
 /// 🗣️유저 2026-12-01 (card a-dark-grey-frame-shows-for-a-moment-on-coming-
 /// back-to-a-tab, Q1): 「떠날 때의 캔버스 그림 한 장을 쥐고 있다가 돌아오면
@@ -267,6 +268,27 @@ void main() {
       await aFrame(tester);
       second.isBack();
       await aFrame(tester);
+      expect(ScreenTexture.liveBytes, before);
+    });
+
+    // ⚠️Last: it loses the app's engine, and what follows finds the next.
+    testWidgets('🚨kept while the canvas is away, it is let go of as the app '
+        'lets go of the engine it was left on — as a screen\'s own texture '
+        'is', (tester) async {
+      final before = ScreenTexture.liveBytes;
+      final leftUp = PicturesLeftUp();
+      addTearDown(leftUp.dispose);
+      leftUp
+        ..left(aScreen()..present((_) {}))
+        ..wentAway();
+      await aFrame(tester);
+      expect(
+        ScreenTexture.liveBytes - before,
+        sheet,
+        reason: '⛔premise: kept while the canvas is away',
+      );
+
+      theAppsEngineLostAndLetGo();
       expect(ScreenTexture.liveBytes, before);
     });
   });
