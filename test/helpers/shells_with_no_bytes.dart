@@ -50,10 +50,21 @@ final class ShellsWithNoBytes implements CelShells {
     if (!holds && !_taken.contains(surface)) {
       return null;
     }
-    // As the ledger says it (`EngineTileLedger.shellOf`): a tile that is
-    // the engine's already stays as it is — a shell's reads what it was
-    // made to read — and a cel of such tiles alone is its own shell.
-    if (surface.tiles.values.every((tile) => tile.isOnEngine)) {
+    // As the ledger says it (`EngineTileLedger.shellOf`): a shell's tile
+    // stays as it is — it reads what it was made to read —, one the engine
+    // alone holds is made a shell in place, and a cel of shells' tiles
+    // alone is its own shell.
+    final alone = [
+      for (final MapEntry(key: at, value: tile) in surface.tiles.entries)
+        if (tile.isOnlyOnEngine) (at: at, tile: tile),
+    ];
+    for (final (:at, :tile) in alone) {
+      tile.keepsItsPixelsBesides(
+        _Held(this, null, () => readAgain().tiles[at]!),
+      );
+    }
+    if (alone.isEmpty &&
+        surface.tiles.values.every((tile) => tile.isOnEngine)) {
       return surface.tiles.isEmpty ? null : surface;
     }
     final shell = surface.copyWith(
@@ -79,20 +90,27 @@ final class ShellsWithNoBytes implements CelShells {
       whole || shell.tiles.values.every((tile) => !tile.isOnEngine);
 }
 
-/// What reads a tile of [ShellsWithNoBytes]'s shells.
+/// What reads a tile of [ShellsWithNoBytes]'s shells. A tile made a shell
+/// in place had no bytes here to hold as the engine's ([_onTheEngine]
+/// null): while [ShellsWithNoBytes.slots] says the engine holds it, it
+/// gives what its cel keeps — the same pixels, its cel kept as it is.
 final class _Held implements TilePixelsKeptBesides {
   _Held(this._engine, this._onTheEngine, this._kept);
 
   final ShellsWithNoBytes _engine;
-  final Uint8List _onTheEngine;
+  final Uint8List? _onTheEngine;
   final BitmapTile Function() _kept;
 
   @override
   void readInto(BitmapTile tile, Pointer<Uint8> into) {
-    final bytes = into.asTypedList(_onTheEngine.length);
-    if (_engine.slots) {
+    final bytes = into.asTypedList(BitmapTile.bytesFor(tile.size));
+    final onTheEngine = _onTheEngine;
+    if (_engine.slots && onTheEngine != null) {
       _engine.readsOfASlot += 1;
-      bytes.setAll(0, _onTheEngine);
+      bytes.setAll(0, onTheEngine);
+    } else if (_engine.slots) {
+      _engine.readsOfASlot += 1;
+      _kept().readPixels((_, view) => bytes.setAll(0, view));
     } else {
       _engine.readsOfTheKept += 1;
       _kept().readPixels((_, view) => bytes.setAll(0, view));

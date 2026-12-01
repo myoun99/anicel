@@ -252,14 +252,7 @@ void main() {
       'no park beside', () async {
     land('f', 4);
     expect(store.isBeingParked(key('f')), isTrue, reason: '⛔premise');
-    final snapshot = store.bakedSnapshotForSave();
-    // As a save wrote it: a stretch of a file, named as an open names one.
-    final saved = keepInAFile(BrushFrameStore(shells: engine), {
-      key('f'): ink(4),
-    })[key('f')]!;
-    store.adoptSavedFile({
-      key('f'): saved,
-    }, dirtyTicksAtSnapshot: snapshot.dirtyTicks);
+    keepAsASaveDoes(store, {key('f'): ink(4)});
 
     await store.drainTiering();
 

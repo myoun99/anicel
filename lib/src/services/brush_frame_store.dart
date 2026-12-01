@@ -1358,7 +1358,9 @@ class BrushFrameStore {
   /// line, a rest being no use of it; the tiles the engine holds are
   /// the shell's from there on, and one it had no room for stays as it
   /// is till a rest after. A rest is asked for as such bytes come here
-  /// ([_aRestLetsItsBytesGo]).
+  /// ([_aRestLetsItsBytesGo]). Nor what made a tile the engine alone
+  /// holds of it: that tile is a shell's from there on, the same one
+  /// ([_holdsWhatARestLetsGo]).
   ///
   /// 🗣️Card cel-originals-are-held-twice-in-ram-and-on-the-gpu: 유저
   /// 2026-11-19 on Q3 「놓는다」, 2026-11-21 02:55 on Q4 「최대한
@@ -1396,7 +1398,7 @@ class BrushFrameStore {
     }
     _letGoOfHeldBytes();
     for (final key in _bakedSurfaces.keys.toList()) {
-      final hot = _withBytesARestLetsGo(key);
+      final hot = _withWhatARestLetsGo(key);
       if (hot != null) {
         // ⛔The rest's alone, not the parking behind's ([_parkALane]):
         // a cel parked away from the canvas goes to the room and leaves
@@ -1409,24 +1411,38 @@ class BrushFrameStore {
     }
   }
 
-  /// [key]'s hot surface where a rest lets go of bytes of it: the cel
-  /// kept, and bytes of it here.
-  BitmapSurface? _withBytesARestLetsGo(BrushFrameKey key) {
+  /// [key]'s hot surface where a rest lets go of something of it: the cel
+  /// kept, and what a rest lets go of in it ([_holdsWhatARestLetsGo]).
+  BitmapSurface? _withWhatARestLetsGo(BrushFrameKey key) {
     final hot = _bakedSurfaces[key];
-    return hot != null && hot.keptTileBytes > 0 && _kept(key) != null
+    return hot != null && _kept(key) != null && _holdsWhatARestLetsGo(hot)
         ? hot
         : null;
   }
 
-  /// The hot cel [key] — kept, with bytes here — made its shell
-  /// ([CelShells.shellOf]) in its place in the line: true where the
+  /// Whether a rest lets go of anything of [hot], its cel kept: its bytes
+  /// here, laid on the engine — or a tile the engine alone holds, made a
+  /// shell in place and keeping nothing of how it was made
+  /// ([CelShells.shellOf]).
+  ///
+  /// 🗣️a-transform-box-that-ended-keeps-its-mask-and-pictures-alive ⓐ
+  /// (관제 2026-12-01 07:40): 「파일·방이 지키는 셀의 엔진만 쥔 타일도 쉼에서
+  /// 껍데기로」. ↩️Till then only bytes here: a confirm saved kept its
+  /// landings' records — and each tile it landed on — for as long as its
+  /// cel stayed hot.
+  static bool _holdsWhatARestLetsGo(BitmapSurface hot) =>
+      hot.keptTileBytes > 0 ||
+      hot.tiles.values.any((tile) => tile.isOnlyOnEngine);
+
+  /// The hot cel [key] — kept, with what a rest lets go of — made its
+  /// shell ([CelShells.shellOf]) in its place in the line: true where the
   /// engine holds a tile of it. As a shell a use took: its tiles are
   /// written down ([_writeDownWhatWaits]), and what keeps them is held
   /// on for them as an edit ends it ([_letTheKeptGo], [_heldOn]).
   bool _becomesItsShell(BrushFrameKey key) {
     final kept = _kept(key);
     final hot = _bakedSurfaces[key];
-    if (kept == null || hot == null || hot.keptTileBytes == 0) {
+    if (kept == null || hot == null || !_holdsWhatARestLetsGo(hot)) {
       return false;
     }
     final canvasSize = kept.ref.canvasSize;
@@ -1475,7 +1491,7 @@ class BrushFrameStore {
   /// through the seconds of rest after it — a rest is asked for by what
   /// is stored or landed on the engine, and nothing was.
   void _aRestLetsItsBytesGo(BrushFrameKey key) {
-    if (_withBytesARestLetsGo(key) != null) {
+    if (_withWhatARestLetsGo(key) != null) {
       _celShells.restBeforeLong();
     }
   }

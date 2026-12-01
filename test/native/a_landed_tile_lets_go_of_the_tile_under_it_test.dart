@@ -4,7 +4,10 @@ library;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
+import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
+import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/native/engine_tile_ledger.dart';
 
 import '../helpers/collect_garbage.dart';
@@ -66,6 +69,28 @@ void main() {
     expect(landed.pixels, everyElement(9));
     await collectGarbageUntil(() => under.target == null);
 
+    expect(under.target, isNull);
+  });
+
+  // 🗣️a-transform-box-that-ended-keeps-its-mask-and-pictures-alive ⓐ
+  // (관제 2026-12-01 07:40 · 브러시/렌더링 08:56): a rest makes a shell of
+  // a tile the engine alone holds of a cel kept as it is, in place — and
+  // its cel's kept bytes say all of it.
+  test('it is let go once what landed on it is made a shell', () async {
+    final (landed, under) = landedOnOne();
+
+    ledger.shellOf(
+      BitmapSurface(
+        canvasSize: CanvasSize(width: gpuTileSide, height: gpuTileSide),
+        tileSize: gpuTileSide,
+        tiles: {TileCoord(x: 0, y: 0): landed},
+      ),
+      readAgain: () => fail('its slot stands: nothing read again'),
+    );
+    await collectGarbageUntil(() => under.target == null);
+
+    expect(landed.isOnlyOnEngine, isFalse, reason: '⛔premise');
+    expect(landed.hasItsBytesHere, isFalse, reason: '⛔premise: not read');
     expect(under.target, isNull);
   });
 

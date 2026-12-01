@@ -114,13 +114,7 @@ void main() {
   /// it: a stretch of a file holding [picture], adopted.
   void savedAs(BitmapSurface picture, {BrushFrameKey? under}) {
     final as = under ?? f;
-    final snapshot = store.bakedSnapshotForSave();
-    final saved = keepInAFile(BrushFrameStore(shells: ShellsWithNoBytes()), {
-      as: picture,
-    })[as]!;
-    store.adoptSavedFile({
-      as: saved,
-    }, dirtyTicksAtSnapshot: snapshot.dirtyTicks);
+    keepAsASaveDoes(store, {as: picture});
     expect(store.isCelFileBacked(as), isTrue, reason: '⛔premise: kept anew');
   }
 

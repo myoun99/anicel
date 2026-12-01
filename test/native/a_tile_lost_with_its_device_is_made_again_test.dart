@@ -3,7 +3,10 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
+import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
+import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/native/engine_tile_ledger.dart';
 
@@ -110,6 +113,37 @@ void main() {
 
     expect(second.pixels, everyElement(11));
     expect(first.pixels, everyElement(9));
+  });
+
+  // 🗣️a-transform-box-that-ended-keeps-its-mask-and-pictures-alive ⓐ
+  // (브러시/렌더링 2026-12-01 08:56 ②): a rest made the tile it landed on
+  // a shell in place — the same tile, kept as the one under it.
+  test('a tile that landed on one made a shell is made again over that '
+      'shell — read where its cel keeps it, not made again', () {
+    final adds = LandingThatAdds(2, () => next);
+    final first = landedOn(ledger, [tileOf(7)], 9, again: adds).single;
+    BitmapSurface aCelOf(BitmapTile tile) => BitmapSurface(
+      canvasSize: CanvasSize(width: gpuTileSide, height: gpuTileSide),
+      tileSize: gpuTileSide,
+      tiles: {TileCoord(x: 0, y: 0): tile},
+    );
+    var readsAgain = 0;
+    ledger.shellOf(
+      aCelOf(first),
+      readAgain: () {
+        readsAgain += 1;
+        return aCelOf(tileOf(9));
+      },
+    );
+    final second = landedOn(ledger, [first], 11, again: adds).single;
+
+    engine.debugLose();
+
+    expect(second.pixels, everyElement(11));
+    expect(adds.asked.single.single.under, same(first));
+    expect(readsAgain, greaterThan(0), reason: 'what its cel keeps was read');
+    expect(first.pixels, everyElement(9));
+    expect(adds.asked, hasLength(1), reason: 'the shell was not made again');
   });
 
   // 🔬Found by reading, before any run (2026-11-19): a tile made again

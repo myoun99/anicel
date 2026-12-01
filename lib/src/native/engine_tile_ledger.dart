@@ -359,9 +359,24 @@ final GpuEngine _engine;
   /// put every tile back on the engine once the walk let go of its cels
   /// (FNK_02 copy, main PC, 11-16).
   ///
-  /// A tile of a colour, one with no slot here and one the engine made stay
-  /// as they are: the first two hold their bytes already, and the last is
-  /// a hot cel's, which keeps no shell. None where no tile is a shell's.
+  /// A tile of a colour, one with no slot here and a shell's already stay
+  /// as they are: the first two hold their bytes already. None where no
+  /// tile is a shell's.
+  ///
+  /// 🚨ONE THE ENGINE ALONE HOLDS IS MADE A SHELL IN PLACE
+  /// ([BitmapTile.keepsItsPixelsBesides]) — the same tile, read through
+  /// the cel's kept bytes from here on, and keeping nothing of how it was
+  /// made, nor the tile it landed on ([_Slot.keepsNothing]): what [surface]
+  /// holds is what the cel is kept as, so its kept bytes say all of it.
+  /// 🗣️a-transform-box-that-ended-keeps-its-mask-and-pictures-alive ⓐ
+  /// (관제 2026-12-01 07:40: 「파일·방이 지키는 셀의 엔진만 쥔 타일도 쉼에서
+  /// 껍데기로 — 기록과 그 아래 타일을 놓는다」; in place, 브러시/렌더링 08:56).
+  /// 🔬A confirm over S5_BA cut 352's 218 cels left 7,538 such tiles, 471
+  /// MB on the engine with what made each held beside it (Surface Pro 11,
+  /// 12-01 08:42). ↩️Till then they stayed as they were — 「a hot cel's,
+  /// which keeps no shell」 — for as long as their cel stayed hot, kept or
+  /// not; and a new tile given the slot left the one a step back held
+  /// with none to read.
   ///
   /// A shell's slots go as freely as any whose bytes are here
   /// ([TilePixelsKeptBesides]): a tile whose slot went reads the cel's kept
@@ -388,6 +403,11 @@ final GpuEngine _engine;
       final slot = _slotNow(tile);
       if (slot == null || !identical(tile.pixelsKey, tile)) {
         tiles[at] = tile;
+      } else if (tile.isOnlyOnEngine) {
+        slot.keepsNothing();
+        tile.keepsItsPixelsBesides(_ShellPixels(this, kept, at));
+        tiles[at] = tile;
+        shelled += 1;
       } else if (tile.isOnEngine) {
         tiles[at] = tile;
         already += 1;

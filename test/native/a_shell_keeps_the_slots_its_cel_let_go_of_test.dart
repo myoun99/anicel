@@ -20,6 +20,7 @@ import 'package:anicel/src/native/tile_blocks.dart';
 import 'package:anicel/src/native/tiles_at_rest.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 
+import '../helpers/cels_kept_in_a_file.dart';
 import '../helpers/cels_parked_cold.dart';
 import '../helpers/poll_until.dart';
 import '../helpers/tiles_on_the_engine.dart';
@@ -586,4 +587,165 @@ void main() {
       expect(ledger.slotCount, count);
     });
   });
+
+  // 🗣️a-transform-box-that-ended-keeps-its-mask-and-pictures-alive ⓐ
+  // (관제 2026-12-01 07:40: 「파일·방이 지키는 셀의 엔진만 쥔 타일도 쉼에서
+  // 껍데기로」; in place, 브러시/렌더링 08:56 — what holds such a tile is not
+  // the cel alone). When a rest asks is the store's
+  // (a_hot_cel_that_is_kept_lets_its_bytes_go_at_a_rest_test.dart); what
+  // it lets go of, the tile under it
+  // (a_landed_tile_lets_go_of_the_tile_under_it_test.dart).
+  group('a tile the engine alone holds —', () {
+    /// A tile of [value] at every byte, as [landedOn] lands one.
+    BitmapTile aTileOf(int value) => BitmapTile.written(
+      size: gpuTileSide,
+      write: (pixels) => pixels.fillRange(0, pixels.length, value),
+    );
+
+    test('🚨is made a shell in place: the same tile, its slot, no slot '
+        'more, and its pixels read from that slot', () async {
+      final ledger = EngineTileLedger(appGpuEngine);
+      final drawn = aTileMarked(3);
+      final alone = ledger.debugOnEngine(drawn);
+      expect(alone.isOnlyOnEngine, isTrue, reason: '⛔premise');
+      final slot = ledger.slotOf(alone);
+      final count = ledger.slotCount;
+      await appGpuEngine.done();
+
+      final shell = ledger.shellOf(
+        aCelOf({left: alone}),
+        readAgain: neverReadAgain,
+      )!;
+
+      expect(shell.tiles[left], same(alone));
+      expect(ledger.slotOf(alone), slot);
+      expect(ledger.slotCount, count);
+      expect(alone.isOnEngine, isTrue);
+      expect(alone.isOnlyOnEngine, isFalse, reason: 'kept besides');
+      expect(ledger.isWhole(shell), isTrue);
+      expect(alone.pixels, drawn.pixels);
+      expect(alone.hasItsBytesHere, isFalse, reason: 'a shell\'s read');
+    });
+
+    test('only it is: one whose bytes are here is kept besides by '
+        'nothing', () {
+      expect(
+        () => aTileMarked(1).keepsItsPixelsBesides(_ReadsNothing()),
+        throwsStateError,
+      );
+    });
+
+    test('🚨its slot goes as a shell\'s does — a full pool lets it go, and '
+        'it reads its cel\'s kept bytes again', () {
+      final ledger = EngineTileLedger(
+        appGpuEngine,
+        byteBudget: 0,
+        roomBatch: 2,
+      );
+      // Landed, as room is made: a ledger of no budget has no page yet.
+      final [first] = landedOn(ledger, [null], 1);
+      final [second] = landedOn(ledger, [null], 2);
+      final cel = aCelOf({left: aTileOf(1), right: aTileOf(2)});
+      var readsAgain = 0;
+      final shell = ledger.shellOf(
+        aCelOf({left: first, right: second}),
+        readAgain: () {
+          readsAgain += 1;
+          return cel;
+        },
+      )!;
+
+      theTwoOldestSlotsGo(ledger);
+
+      expect(ledger.slotOf(first), isNull);
+      expect(ledger.isWhole(shell), isFalse);
+      expect(first.pixels, everyElement(1));
+      expect(second.pixels, everyElement(2));
+      expect(readsAgain, 1);
+    });
+
+    test('🚨a rest copies it here no more — what its cel keeps holds its '
+        'bytes', () async {
+      final ledger = EngineTileLedger(appGpuEngine);
+      final shelled = ledger.debugOnEngine(aTileMarked(1));
+      final notShelled = ledger.debugOnEngine(aTileMarked(2));
+      ledger.shellOf(aCelOf({left: shelled}), readAgain: neverReadAgain);
+
+      while (await ledger.copyHereABatch()) {}
+
+      expect(
+        notShelled.hasItsBytesHere,
+        isTrue,
+        reason: 'control: one the engine alone holds still is copied',
+      );
+      expect(shelled.hasItsBytesHere, isFalse);
+    });
+
+    const key = BrushFrameKey(
+      projectId: ProjectId('p'),
+      trackId: TrackId('t'),
+      cutId: CutId('c'),
+      layerId: LayerId('l'),
+      frameId: FrameId('f'),
+    );
+
+    test('🚨of a cel a save came to keep — hot as a confirm saved leaves '
+        'it —, it is its cel\'s shell at a rest; of one no save keeps, '
+        'it stays as it is', () async {
+      final store = BrushFrameStore();
+      final drawn = aCelOf({left: aTileMarked(5)});
+      store.storeBakedSurface(key, surfaceOnEngine(drawn));
+      final tile = store.hotBakedSurfaceOrNull(key)!.tiles[left]!;
+      expect(tile.isOnlyOnEngine, isTrue, reason: '⛔premise: landed');
+      await appGpuEngine.done();
+
+      store.letGoOfBytesTheEngineHolds();
+      expect(tile.isOnlyOnEngine, isTrue, reason: 'no save keeps it yet');
+
+      keepAsASaveDoes(store, {key: drawn});
+      store.letGoOfBytesTheEngineHolds();
+
+      expect(store.hotBakedSurfaceOrNull(key)!.tiles[left], same(tile));
+      expect(tile.isOnlyOnEngine, isFalse);
+      expect(tile.isOnEngine, isTrue);
+      expect(tile.pixels, drawn.tiles[left]!.pixels);
+      expect(store.hotBakedBytes, 0);
+    });
+
+    // 브러시/렌더링 08:56 ①: what an edit ends is held on for the tiles
+    // its shell wrote down (BrushFrameStore._writeDownWhatWaits).
+    test('🚨drawn over since and saved again, the tile a step back holds '
+        'reads what its cel was kept as at that rest, its slot gone', () {
+      final ledger = EngineTileLedger(
+        appGpuEngine,
+        byteBudget: 0,
+        roomBatch: 2,
+      );
+      final store = BrushFrameStore(shells: ledger);
+      // Two, as the two oldest slots go (theTwoOldestSlotsGo).
+      final [tile, beside] = landedOn(ledger, [null, null], 5);
+      store.storeBakedSurface(key, aCelOf({left: tile, right: beside}));
+      keepAsASaveDoes(store, {
+        key: aCelOf({left: aTileOf(5), right: aTileOf(5)}),
+      });
+      store.letGoOfBytesTheEngineHolds();
+      expect(tile.isOnlyOnEngine, isFalse, reason: '⛔premise: a shell');
+
+      store.storeBakedSurface(key, aCelOf({left: aTileMarked(6)}));
+      keepAsASaveDoes(store, {
+        key: aCelOf({left: aTileMarked(6)}),
+      });
+      theTwoOldestSlotsGo(ledger);
+      expect(ledger.slotOf(tile), isNull, reason: '⛔premise: its slot went');
+
+      expect(tile.pixels, everyElement(5));
+    });
+  });
+}
+
+/// What a tile is kept besides by where nothing reads it.
+final class _ReadsNothing implements TilePixelsKeptBesides {
+  @override
+  void readInto(BitmapTile tile, Pointer<Uint8> into) =>
+      fail('nothing reads it');
 }

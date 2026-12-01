@@ -9,6 +9,7 @@ import 'package:anicel/src/services/persistence/brush_drawing_binary_codec.dart'
 
 import 'cels_parked_cold.dart';
 import 'project_scratch_folder.dart';
+import 'shells_with_no_bytes.dart';
 
 /// [cels] kept in [store] as an opened project keeps them: each a stretch of
 /// a saved file, cold until it is read ([BrushFrameStore.restoreFromFile]).
@@ -45,6 +46,21 @@ Map<BrushFrameKey, AnicelCelFileRef> keepInAFile(
   }
   store.restoreFromFile(refs, pasteboardReach: pasteboardReach);
   return refs;
+}
+
+/// [cels] kept anew in [store] as a save keeps the cels it wrote: each a
+/// stretch of a file holding its picture, named as an open names one
+/// ([keepInAFile], in a store of its own), adopted
+/// ([BrushFrameStore.adoptSavedFile]) with nothing drawn on it since the
+/// save's snapshot. Answers where each is kept.
+Map<BrushFrameKey, AnicelCelFileRef> keepAsASaveDoes(
+  BrushFrameStore store,
+  Map<BrushFrameKey, BitmapSurface> cels,
+) {
+  final snapshot = store.bakedSnapshotForSave();
+  final saved = keepInAFile(BrushFrameStore(shells: ShellsWithNoBytes()), cels);
+  store.adoptSavedFile(saved, dirtyTicksAtSnapshot: snapshot.dirtyTicks);
+  return saved;
 }
 
 /// [cels] kept in [store] as [keepInAFile] keeps them, and their files since
