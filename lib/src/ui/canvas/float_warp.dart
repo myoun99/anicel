@@ -2,7 +2,7 @@ import 'dart:async' show unawaited;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show VoidCallback, visibleForTesting;
 import 'package:gpu_engine/gpu_engine.dart' show GpuRefused;
 
 import '../../core/laid_whole.dart';
@@ -962,8 +962,8 @@ final class BoxResamples {
   }
 
   /// [laying]'s resamples begun on the engine a float a turn — the
-  /// screen's turn before each ([theScreensTurn]), every one of the box the
-  /// round was asked of ([_Asked.resample]) — and laid for the screen as
+  /// screen's turn between two ([_aTurn]), every one of the box the round
+  /// was asked of ([_Asked.resample]) — and laid for the screen as
   /// the layer lays a float — each on a surface of its own, by the engine,
   /// with no wait for the GPU ([FloatWarpHost.laidOnceTold]) — and ALL
   /// shown once the engine says what every one's tiles are, unless the
@@ -991,14 +991,19 @@ final class BoxResamples {
   ) async {
     final List<BitmapSurface> laid;
     try {
-      for (final asked in laying.round.asked) {
-        await theScreensTurn();
-        if (!identical(_layings.laying, laying)) {
-          // Let go of: none begun past here — and what was is still heard
-          // out below, a refusal of it too.
-          break;
+      for (final (at, asked) in laying.round.asked.indexed) {
+        if (at > 0) {
+          await _aTurn();
+          if (!identical(_layings.laying, laying)) {
+            return;
+          }
         }
-        laying.pieces.add(asked.float._begin(asked));
+        final piece = asked.float._begin(asked);
+        // A refusal of it is no one's error once the round is let go of —
+        // between two floats, or with a turn withdrawn ([drop]), the walk
+        // never comes back to hear it; below, it is heard as ever.
+        piece.laid.ignore();
+        laying.pieces.add(piece);
       }
       laid = await Future.wait([for (final piece in laying.pieces) piece.laid]);
     } on GpuRefused {
@@ -1044,10 +1049,23 @@ final class BoxResamples {
     schedule();
   }
 
+  /// The screen's turn between two floats a round begins ([_lay]) —
+  /// withdrawn when everything is let go of ([drop]), so a box gone leaves
+  /// no turn behind; null with none.
+  VoidCallback? _withdrawTurn;
+
+  Future<void> _aTurn() {
+    final (:turn, :withdraw) = aScreensTurnToWithdraw();
+    _withdrawTurn = withdraw;
+    return turn;
+  }
+
   /// Nothing asked for, on its way or standing any more: every session
   /// end, through each float's [FloatResamplePreview.discard].
   void drop() {
     _dirty = false;
     _layings.drop();
+    _withdrawTurn?.call();
+    _withdrawTurn = null;
   }
 }
