@@ -448,7 +448,7 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
     stripSelect != null,
     seSelect != null,
     railSweepAt != null,
-    ByList(moveRows),
+    ByList([for (final row in moveRows) row.address]),
     onCreateStoryboardLayer != null,
     onEditConteBlock != null,
     conteCelContent != null,
