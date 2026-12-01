@@ -703,11 +703,15 @@ void main() {
     });
 
     test('🚨where the room will hold none, the bytes come into the tiles '
-        'themselves — read from the file once, not from the engine', () async {
+        'themselves as its refusal lands — read from the file once, not from '
+        'the engine', () async {
       final tile = await aTileTaken('f');
       refuseTheRoom();
 
       store.storeBakedSurface(key('f'), ink(9));
+      // The write is a worker's: the room says no once it lands
+      // (`BrushFrameStore._heldLands`, 저장 2026-12-01).
+      await store.drainTiering();
 
       expect(store.keptBytesHeldOn, 0);
       expect(tile.hasItsBytesHere, isTrue);
