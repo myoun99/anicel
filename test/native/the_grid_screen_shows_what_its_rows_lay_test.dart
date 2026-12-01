@@ -2134,7 +2134,15 @@ void main() {
         'it', (tester) async {
       final row = _Row(() => tile)..ahead = aTurn;
       final scroll = await standing(tester, row);
+      // Half its tile before the turn: what it lays at the turn, the frame
+      // laid ahead alone holds.
+      row.layFrom(const Rect.fromLTWH(0, 0, 60, 20));
+      for (var frame = 0; frame < 4; frame += 1) {
+        await tester.pump();
+      }
+      expect(row.answers.last, isTrue, reason: '⛔premise: at rest again');
       await layAhead(tester);
+      expect(laidAheadOn(tester), isTrue, reason: '⛔premise: laid ahead');
       holding = true;
       final paints = row.paints;
 
@@ -2340,6 +2348,70 @@ void main() {
       expect(laidAheadOn(tester, bothTurnedTo()), isTrue);
     });
 
+    testWidgets('a row that paints again only once a frame laid after the '
+        'turn is up finds nothing up of the frame laid ahead: that frame '
+        'was laid of what the row laid before the turn', (tester) async {
+      final own = ValueNotifier(0);
+      addTearDown(own.dispose);
+      final row = _Row(() => tile)..ahead = aTurn;
+      final later = _Row(() => tile, changed: own)
+        ..ahead = aTurn
+        ..layFrom(const Rect.fromLTWH(0, 0, 60, 20));
+      final scroll = await standing(tester, row, second: later);
+      await layAhead(tester);
+      expect(
+        laidAheadOn(tester, bothTurnedTo()),
+        isTrue,
+        reason: '⛔premise: laid ahead',
+      );
+      holding = true;
+      scroll.jumpTo(180);
+      await tester.pump();
+      final paints = later.paints;
+      // The other row painted again: a frame laid as both lay goes up.
+      row.layFrom(const Rect.fromLTWH(0, 0, 60, 20));
+      await tester.pump();
+      expect(gates, hasLength(1), reason: '⛔premise: laid again');
+      gates.single.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(later.paints, paints, reason: '⛔premise: not painted since');
+
+      later.layFrom(const Rect.fromLTWH(0, 0, 120, 20));
+      await tester.pump();
+
+      expect(later.answers.last, isFalse, reason: 'it draws itself');
+    });
+
+    testWidgets('nothing is laid ahead while a frame laid is not up yet — '
+        'no row is asked what it lays there — and it is once that frame '
+        'is up', (tester) async {
+      var asked = 0;
+      final row = _Row(() => tile)
+        ..ahead = () {
+          asked += 1;
+          return aTurn();
+        };
+      final scroll = await standing(tester, row);
+      holding = true;
+      // Moved without painting (F-602): laid again where it stands.
+      await tester.pumpWidget(aGrid(row, scroll: scroll, at: 190, top: 30));
+      await tester.pump();
+      expect(gates, hasLength(1), reason: '⛔premise: a frame on the GPU');
+
+      await layAhead(tester);
+
+      expect(asked, 0, reason: 'no row is asked');
+      expect(gates, hasLength(1), reason: 'none is laid ahead');
+
+      gates.single.complete();
+      await tester.pump();
+      await tester.pump();
+      await layAhead(tester);
+      expect(asked, isPositive);
+      expect(gates, hasLength(2), reason: 'laid ahead, on the GPU');
+    });
+
     testWidgets('a grid gone lets go of what its frame laid ahead held', (
       tester,
     ) async {
@@ -2393,16 +2465,21 @@ void main() {
 /// screen takes it ([TimelineGridScreenSlot.laying]) — the whole, till
 /// [layFrom] names another, or none, and paints it again — [times] over.
 class _Row extends CustomPainter {
-  _Row(this._tile, {this.times = 1}) : super(repaint: _changed);
+  _Row(this._tile, {this.times = 1, ValueNotifier<int>? changed})
+    : _changes = changed ?? _changed,
+      super(repaint: changed ?? _changed);
 
   final TimelineGridTilePicture Function() _tile;
   final int times;
   static final ValueNotifier<int> _changed = ValueNotifier(0);
 
+  /// What paints it again: every row's, or one of its own.
+  final ValueNotifier<int> _changes;
+
   Rect? _from = const Rect.fromLTWH(0, 0, 120, 20);
   void layFrom(Rect? value) {
     _from = value;
-    _changed.value += 1;
+    _changes.value += 1;
   }
 
   /// How far in along the row it lays its tile, to the row's end.

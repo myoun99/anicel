@@ -299,18 +299,18 @@ final class _GridScreen {
   bool _layAhead() {
     final box = _box;
     final texture = _texture;
-    // At rest only: the frame up laid where the view stands, holding what
-    // every row lays — not in the frames a turn or a scroll leaves rows
-    // drawing what no frame up holds, nor while a frame is being laid.
+    // Not while a frame laid is not up yet: the texture draws none ahead
+    // of it ([ScreenTexture.drawAhead]), and the rows are not asked for
+    // one. ↩️Not "at rest" besides — a frame up, no lay to come, no row
+    // drawing what is not up (mutants, 12-01): a lay after it lets go of it
+    // whatever it was laid in ([_RenderGridScreen._composited]), and a row
+    // that draws itself for good kept a run from laying any ahead.
     if (box == null ||
         !box.attached ||
         texture == null ||
         !shows ||
         _ahead != null ||
-        _laid == null ||
-        _up == null ||
-        texture.drawnLastFor != texture.shownFor ||
-        _slots.any((slot) => slot._drawsWhatIsNotUp)) {
+        texture.drawnLastFor != texture.shownFor) {
       return false;
     }
     final ahead = box._layAhead(texture, appGpuGridKernels.kept.lay);
@@ -1415,6 +1415,10 @@ abstract interface class TimelineGridScreenDebugSlot {
   /// now, held till it paints again or [letGo].
   List<TimelineGridScreenTile> paintThrough(void Function() paint);
 
+  /// What the row, at its last paint, said it lays where its next page's
+  /// turn stands it ([TimelineGridScreenLaying.laysAhead]) — asked now.
+  TimelineGridScreenAhead? get debugSaidAhead;
+
   /// Lets go of what the row laid.
   void letGo();
 }
@@ -1754,6 +1758,9 @@ class _RenderGridScreenSlot extends RenderProxyBox
     }
     return [..._laid];
   }
+
+  @override
+  TimelineGridScreenAhead? get debugSaidAhead => _aheadOf?.call();
 
   @override
   void letGo() => _letGo();
