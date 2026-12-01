@@ -6,6 +6,7 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_folder.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/services/project_lookup.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/session_row_button_presses.dart';
@@ -434,6 +435,48 @@ void main() {
         ),
         reason: '⛔전제',
       );
+    });
+  });
+
+  group('the BIG ROW (I-187)', () {
+    test('🚨a row stood big in one 겸용 cut is big in the other — and small '
+        'with it — with no undo step', () {
+      final r = _Rig()..linkACut();
+      final big = r.s.railView.bigRowIds;
+      final depth = r.s.historyManager.undoCount;
+
+      r.presses.toggleBigRow(r.twinOf(r.plain));
+      expect(big.value, {r.plain, r.twinOf(r.plain)});
+
+      r.s.selectCut(r.origin);
+      r.presses.toggleBigRow(r.plain);
+      expect(big.value, isEmpty);
+      expect(
+        r.s.historyManager.undoCount,
+        depth,
+        reason: 'view state: 「언두로는 기록안되게」',
+      );
+    });
+
+    test('🚨a 겸용 cut MADE from a cut wears its big rows', () {
+      final r = _Rig();
+      r.presses.toggleBigRow(r.plain);
+      r.linkACut();
+      expect(r.s.railView.bigRowIds.value, {r.plain, r.twinOf(r.plain)});
+    });
+
+    test('🚨a press inside the row selection stands every selected row; '
+        'outside it, its own row alone', () {
+      final r = _Rig();
+      r.s.rowSelection.value = [
+        LayerRowAddress(r.plain),
+        LayerRowAddress(r.base),
+      ];
+      r.presses.toggleBigRow(r.plain);
+      expect(r.s.railView.bigRowIds.value, {r.plain, r.base});
+
+      r.presses.toggleBigRow(r.inFolder);
+      expect(r.s.railView.bigRowIds.value, {r.plain, r.base, r.inFolder});
     });
   });
 }

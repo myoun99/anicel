@@ -243,6 +243,35 @@ void main() {
     });
   });
 
+  group('the rows standing big (I-187)', () {
+    test('round-trip through the JSON', () {
+      final big = {const LayerId('a'), const LayerId('b')};
+      expect(
+        ProjectResume.fromJson(ProjectResume(bigRows: big).toJson()).bigRows,
+        big,
+      );
+      expect(
+        ProjectResume.none.toJson().containsKey('bigRows'),
+        isFalse,
+        reason: 'no row big, as a new project stands them, is not written',
+      );
+    });
+
+    test('🚨a row that cannot be read is dropped ALONE', () {
+      expect(
+        ProjectResume.fromJson({
+          'bigRows': ['a', 7, '', 'b'],
+        }).bigRows,
+        {const LayerId('a'), const LayerId('b')},
+      );
+      expect(
+        ProjectResume.fromJson({'bigRows': 'a'}).bigRows,
+        isEmpty,
+        reason: 'not a list: nothing was saved',
+      );
+    });
+  });
+
   group('each file\'s view in the viewers (F-382)', () {
     test('round-trips through the JSON', () {
       final resume = ProjectResume(
