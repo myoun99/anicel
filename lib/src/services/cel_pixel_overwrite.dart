@@ -795,7 +795,8 @@ typedef CelPixelWalk = ({List<TileCoord> tiles, SelectionClip? clip});
       done: (overwritten) => overwritten,
       onTheEngine: (walked, clip) {
         final record = CelPassLandsAgain._(walked, pass, clip);
-        return _landed(surface, record._run(), pass, record);
+        final ledger = EngineTileLedger.instance;
+        return _landed(surface, record._run(ledger), pass, record, ledger);
       },
     ),
   );
@@ -845,6 +846,7 @@ overwriteCelPixelsOnceTold({
           ),
           pass,
           CelPassLandsAgain._(walked, pass, clip),
+          ledger,
         );
       },
     ),
@@ -984,17 +986,32 @@ List<_Walked> _walkedOf(BitmapSurface surface, CelPixelWalk walk) => [
 /// bytes, Dart compresses). [passed] is what the kernel left of [surface]'s
 /// tiles, landed as [record] lands it and kept made again by it; freed
 /// here.
+///
+/// 🚨LANDED ON THE LEDGER THE PASS RAN ON ([ledger]) — a pass told with
+/// no wait here ([overwriteCelPixelsOnceTold]) lands a wait after it ran,
+/// and the app's ledger is the next engine's once the app let that one
+/// go: what the kernel left there, landed on the next one's pool, is
+/// refused by name as work of two engines, and told as a refusal of the
+/// app's (`EngineRefusals`); on its own it is the let-go engine's, and
+/// told of no more (card the-screen-stands-again-but-the-apps-own-
+/// pictures-do-not, 관제 2026-12-01 09:51: 「기다린 뒤 지금의 엔진을
+/// 묻는」 자리를 가족으로 닫는다). ↩️[CelPassLandsAgain._land] asked the
+/// app's ledger again.
+/// ⚠️NO PIN KEEPS THIS: the app lets go only of an engine whose device
+/// is gone, and a gone device refuses the pass's own wait first — a test
+/// cannot stand between a pass told and its landing.
 ({BitmapSurface surface, CelPixelRestore? restore}) _landed(
   BitmapSurface surface,
   GpuCelPassed passed,
   _Pass pass,
   CelPassLandsAgain record,
+  EngineTileLedger ledger,
 ) {
   try {
     _keepWhatTheyHeld(passed.runs, pass);
     final rebuilt = <TileCoord, BitmapTile>{
       for (final (:coord, landed: (change: _, :tile))
-          in record._land(passed, kept: true))
+          in record._land(passed, on: ledger, kept: true))
         coord: ?tile,
     };
     return (
@@ -1040,26 +1057,25 @@ final class CelPassLandsAgain implements LandsAgain {
   final _Pass _pass;
   final SelectionClip? _clip;
 
-  /// The pass on the engine the app has, waited for: what the kernel left
-  /// of the walk, for [_land] to land.
-  GpuCelPassed _run() {
-    final ledger = EngineTileLedger.instance;
-    return ledger.held(
-      (hold) => _ran(
-        hold,
-        ledger.pool,
-        _walked,
-        _clip?.maskOnEngine(),
-        _pass,
-        by: EngineCelPixels.pass.run,
-      ),
-    );
-  }
+  /// The pass on [ledger]'s engine, waited for: what the kernel left of
+  /// the walk, for [_land] to land there.
+  GpuCelPassed _run(EngineTileLedger ledger) => ledger.held(
+    (hold) => _ran(
+      hold,
+      ledger.pool,
+      _walked,
+      _clip?.maskOnEngine(),
+      _pass,
+      by: EngineCelPixels.pass.run,
+    ),
+  );
 
-  /// [passed]'s tiles landed, each over the tile it was walked from — this
-  /// kept with each tile it makes where [kept] — with where each lies.
+  /// [passed]'s tiles landed [on] the ledger its pass ran on, each over
+  /// the tile it was walked from — this kept with each tile it makes
+  /// where [kept] — with where each lies.
   List<({TileCoord coord, LandedTile landed})> _land(
     GpuCelPassed passed, {
+    required EngineTileLedger on,
     required bool kept,
   }) {
     final walked = {for (final one in _walked) one.coord: one.tile};
@@ -1070,8 +1086,7 @@ final class CelPassLandsAgain implements LandsAgain {
       for (final coord in coords)
         (column: coord.x, row: coord.y, under: walked[coord]),
     ];
-    final ledger = EngineTileLedger.instance;
-    final landed = ledger.land(
+    final landed = on.land(
       asks,
       by: (pool, cel, asked) =>
           passed.land(pool, cel, asks.length - asked.length, asked),
@@ -1086,10 +1101,12 @@ final class CelPassLandsAgain implements LandsAgain {
 
   @override
   List<LandedTile> again(List<TileAsk> asks) {
-    final passed = _run();
+    final ledger = EngineTileLedger.instance;
+    final passed = _run(ledger);
     try {
       final landed = {
-        for (final (:coord, :landed) in _land(passed, kept: false))
+        for (final (:coord, :landed)
+            in _land(passed, on: ledger, kept: false))
           coord: landed,
       };
       return [

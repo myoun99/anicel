@@ -1,7 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:gpu_engine/gpu_engine.dart' show GpuDeviceWent, GpuRefused;
+import 'package:gpu_engine/gpu_engine.dart'
+    show GpuDeviceWent, GpuEngine, GpuRefused;
 
 import '../core/telling.dart';
 import '../services/diagnostics/gpu_loss_log.dart';
@@ -11,7 +12,8 @@ import 'app_gpu_engine.dart'
         appGpuEngineLossLines,
         appGpuEngineOpen,
         appGpuEngineWaitsPastTheirLimit,
-        appGpuEngineWentBy;
+        appGpuEngineWentBy,
+        isTheAppsEngine;
 import 'app_kernels_ahead.dart' show openTheAppsEngineAgain;
 
 /// 🚨A JOB THE GRAPHICS DEVICE REFUSED IS TOLD — ONCE A CAUSE, A RUN.
@@ -150,6 +152,35 @@ abstract final class EngineRefusals {
       _openAnotherIfMay();
     }
     await _opening;
+  }
+
+  /// Whether work of [engine] a refusal ended may be done again, whole:
+  /// the app stands on another engine than [engine] — one opened in its
+  /// place where [engine] is the app's and gone, as a refusal heard of it
+  /// opens one ([standOnAnEngineNotGone]). Not where [engine] is the
+  /// app's and stands, nor where none stands in its place: the refusal
+  /// is the work's own to tell.
+  ///
+  /// 🚨WORK OF ONE ENGINE IS DONE AGAIN ON THE NEXT, NOT GONE ON WITH
+  /// THERE (card the-screen-stands-again-but-the-apps-own-pictures-do-
+  /// not, 관제 2026-12-01 09:51: 「샷이 그림 · 도구 · 표적을 한 엔진에서
+  /// 잡고」 — 🗣️유저 2026-12-01: 「고쳣으면 메시지안뜨고 알아서 재개하는
+  /// 방향성아닌가?」): what it made before the app let its engine go is
+  /// that engine's, and a job of the next that names it is refused
+  /// (`GpuEngine`: 「a job on one engine named what another engine
+  /// made」). ↩️A frame's shot waited between the picture it took and the
+  /// tools it asked for, and showed the one engine's picture on the
+  /// other's target: a conte cell's picture in flight as the app opened
+  /// another engine was refused, and stood stale till its next edit
+  /// (🔬the Surface's probe, 12-01: one such refusal at every opening).
+  static Future<bool> anotherStandsFor(GpuEngine engine) async {
+    if (isTheAppsEngine(engine)) {
+      if (!engine.isGone) {
+        return false;
+      }
+      await standOnAnEngineNotGone();
+    }
+    return !isTheAppsEngine(engine);
   }
 
   static void _hear(Object error) {

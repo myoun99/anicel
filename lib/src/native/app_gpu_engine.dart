@@ -460,7 +460,13 @@ final appGpuCompositeKernels = AppKernels<GpuComposite>(
 /// warmed for the first frame a panel or a file is made of: the lay pass
 /// and every conversion a writer asks, compiled off this isolate
 /// ([GpuExport.opening]).
-GpuExport get appGpuExport => appGpuExportKernels.kept;
+///
+/// 🚨ASKED TO MAKE A FRAME, NEVER TO READ ONE: a frame is read, converted
+/// and laid over by the export that made it ([GpuShown.export]) — what
+/// the app has by the time a writer comes to a frame may be the next
+/// engine's. ↩️A getter of the app's export of now (`appGpuExport`) stood
+/// here, and a dozen readers asked it of frames made before a wait
+/// (`test/architecture/a_frame_is_read_by_its_own_export_test.dart`).
 final appGpuExportKernels = AppKernels<GpuExport>(
   GpuExport.new,
   (engine) => GpuExport.opening(engine, bgra: ScreenTexture.bgra),

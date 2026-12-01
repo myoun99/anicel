@@ -40,7 +40,6 @@ import 'package:anicel/src/models/timeline_run_behavior.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/transform_track.dart';
-import 'package:anicel/src/native/app_gpu_engine.dart' show appGpuExport;
 import 'package:anicel/src/services/brush_frame_store.dart' show CelRead;
 import 'package:anicel/src/services/cut_frame_composite_plan.dart'
     show exposedCelIdAt, referenceMoveAt;
@@ -275,7 +274,7 @@ void main() {
         }
         final (frame: shown, :over) = shot;
         try {
-          final drawn = appGpuExport
+          final drawn = shown.export
               .straight(shown, shown.width, shown.height)
               .take();
           final (x, y) = (over.left.toInt(), over.top.toInt());

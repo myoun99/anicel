@@ -10,6 +10,8 @@ import '../models/canvas_size.dart';
 import '../models/canvas_viewport.dart';
 import '../models/composite_tree.dart';
 import '../native/app_gpu_engine.dart';
+import '../native/engine_frame_tools.dart';
+import '../native/engine_refusals.dart';
 import '../native/screen_texture.dart';
 import '../services/camera_frame_corners.dart' show CameraView;
 import '../services/camera_projection_matrix.dart';
@@ -32,15 +34,28 @@ import 'playback/frame_pictures.dart';
 /// folder does.
 typedef CameraOverlayPass = void Function(ui.Canvas canvas, double rasterScale);
 
-/// The frame [shot] makes on the engine ([frameOnTheEngine]) read back
+/// The frame [shoot] makes on the engine ([frameOnTheEngine]) read back
 /// once as a picture of the caller's own to dispose ([pictureOfLaid]), and
 /// the frame let go.
-Future<ui.Image> pictureOfShot(Future<GpuShown> shot) async {
-  final laid = await shot;
-  try {
-    return pictureOfLaid(appGpuExport, laid);
-  } finally {
-    laid.free();
+///
+/// Shot again where the engine it was made on went before it was read,
+/// and another stands in its place ([EngineRefusals.anotherStandsFor]):
+/// the word that a device is gone comes inside a wait, and the read is
+/// the first one after the frame's last lay (🔬2026-12-01: a device
+/// destroyed as the shot drew over its picture refused nothing till the
+/// read, gone for memory or not).
+Future<ui.Image> pictureOfShot(Future<GpuShown> Function() shoot) async {
+  for (;;) {
+    final laid = await shoot();
+    try {
+      return pictureOfLaid(laid);
+    } on GpuRefused {
+      if (!await EngineRefusals.anotherStandsFor(laid.export.engine)) {
+        rethrow;
+      }
+    } finally {
+      laid.free();
+    }
   }
 }
 
@@ -82,11 +97,11 @@ GpuShown frameOfRows(
   }
 }
 
-/// [laid] — a frame [export] made ([GpuExport.blank]) — read back once as
-/// a picture: what a panel or a preview is handed of a frame made on the
-/// engine.
-ui.Image pictureOfLaid(GpuExport export, GpuShown laid) => pictureOf(
-  PremultipliedRows(export.read(laid).take(), laid.width, laid.height),
+/// [laid] — a frame an export made ([GpuExport.blank]) — read back once
+/// as a picture, by that export ([GpuShown.export]): what a panel or a
+/// preview is handed of a frame made on the engine.
+ui.Image pictureOfLaid(GpuShown laid) => pictureOf(
+  PremultipliedRows(laid.export.read(laid).take(), laid.width, laid.height),
 );
 
 /// [frame]'s one picture of [nodes] ([FramePictures.pictureOf]) shown
@@ -131,6 +146,12 @@ ui.Image pictureOfLaid(GpuExport export, GpuShown laid) => pictureOf(
 /// ⚠️[nodes] are asked of the frame after its movie cels are hydrated
 /// (`MovieCelHydrator.hydrate`): where a movie's picture was laid is part
 /// of where its row lies.
+///
+/// 🚨A SHOT IS WORK OF ONE ENGINE ([_shotWith]) — and shot again, whole,
+/// on the next where that one refused it and another stands in its place
+/// ([EngineRefusals.anotherStandsFor]): the picture it had taken, its
+/// target and its frame are the engine's it began on, let go with the
+/// shot.
 Future<GpuShown> frameOnTheEngine(
   EditorSessionManager session, {
   required FramePictures pictures,
@@ -144,13 +165,71 @@ Future<GpuShown> frameOnTheEngine(
   CameraOverlayPass? over,
   CelLooks? looks,
 }) async {
+  final store = session.renderCaches.framePictureStore;
   final looking = looks ?? CelLooks(session.renderCaches.brushFrameStore);
+  var tools = await store.tools;
+  for (;;) {
+    try {
+      return await _shotWith(
+        tools,
+        session,
+        pictures: pictures,
+        nodes: nodes,
+        frame: frame,
+        page: page,
+        view: view,
+        output: output,
+        ground: ground,
+        cutsToTheCanvas: cutsToTheCanvas,
+        over: over,
+        looks: looking,
+      );
+    } on GpuRefused {
+      if (!await EngineRefusals.anotherStandsFor(tools.composite.engine)) {
+        rethrow;
+      }
+      // The store's tools are the next engine's once the app has let
+      // this one go (`RenderCaches`): the same ones are no other to
+      // shoot on, and the refusal is told.
+      final next = await store.tools;
+      if (identical(next, tools)) {
+        rethrow;
+      }
+      tools = next;
+    }
+  }
+}
+
+/// [frameOnTheEngine]'s one shot, on the engine [tools] are of: its
+/// target is opened there and its frame made by the export there, so
+/// where the app has let that engine go meanwhile — the picture it took
+/// another's by then, or its export — the engine refuses the shot by
+/// name, and none of it is carried over.
+///
+/// ↩️The target was opened on the engine the app had as the shot came to
+/// it (`appGpuEngine`), after the waits the picture and the tools were
+/// taken across: 관제 2026-11-13's 「기다린 뒤 지금의 엔진을 묻는다」, the
+/// one place it was left.
+Future<GpuShown> _shotWith(
+  EngineFrameTools tools,
+  EditorSessionManager session, {
+  required FramePictures pictures,
+  required List<CompositeNode<CanvasStackRow>> nodes,
+  required DemandedPicture frame,
+  required FramePage? page,
+  required CameraView view,
+  required CanvasSize output,
+  required ui.Color ground,
+  required bool cutsToTheCanvas,
+  required CameraOverlayPass? over,
+  required CelLooks looks,
+}) async {
   final picture = await pictures.pictureOf(
     nodes,
     frame,
     shouldAbort: _stays,
     page: page,
-    looks: looking,
+    looks: looks,
   );
   GpuSurface? target;
   GpuShown? shown;
@@ -168,21 +247,20 @@ Future<GpuShown> frameOnTheEngine(
     // a note, not a pin.
     final asItStands = picture == null
         ? await pictures
-              .readInStack(nodes, frame, page: page, looks: looking)
+              .readInStack(nodes, frame, page: page, looks: looks)
               .then(
                 (ahead) => pictures.drawingNow(
                   nodes,
                   frame,
                   page: page,
-                  looks: looking,
+                  looks: looks,
                   ahead: ahead,
                 ),
               )
         : null;
     final onTheRaster = panelViewOnRaster(view, output);
-    final tools = await session.renderCaches.framePictureStore.tools;
     final raster = target = ScreenTexture.surfaceOf(
-      appGpuEngine,
+      tools.composite.engine,
       output.width,
       output.height,
     );

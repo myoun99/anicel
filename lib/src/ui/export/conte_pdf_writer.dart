@@ -14,7 +14,6 @@ import '../../models/conte/conte_sheet_layout.dart';
 import '../../models/conte/conte_sheet_source.dart';
 import '../../models/conte/conte_words.dart';
 import '../../models/sheet_marks.dart';
-import '../../native/app_gpu_engine.dart' show appGpuExport;
 import '../../services/layer_pose_matrix.dart'
     show picturePlacement, placementMatrix;
 import '../conte/conte_fonts.dart';
@@ -112,7 +111,7 @@ class ContePdfPicture {
   /// alpha mask of its own, until card conte-pdf-panels-read-back-twice.
   factory ContePdfPicture.ofFrame(GpuShown frame) {
     final (width, height) = (frame.width, frame.height);
-    if (appGpuExport.opaque(frame, width, height)) {
+    if (frame.export.opaque(frame, width, height)) {
       return ContePdfPicture(
         pixels: rgbOverGroundOf(frame, 0xFF000000),
         width: width,

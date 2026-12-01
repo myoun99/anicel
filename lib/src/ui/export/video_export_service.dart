@@ -13,7 +13,6 @@ import '../../core/screens_turn.dart';
 import '../../services/flutter_test_run.dart';
 import '../../models/export_format_selection.dart';
 import '../../models/project_frame_rate.dart';
-import '../../native/app_gpu_engine.dart' show appGpuExport;
 import '../../native/qa_video_encoder.dart';
 import '../../services/audio/conform_pcm_stream.dart';
 import '../../services/media/media_byte_source.dart' show MediaFileBytes;
@@ -644,7 +643,7 @@ class _OsEncoderFeed implements _FrameSink {
   /// premultiplied rows, which the writer converts itself (ProRes).
   late final _EncoderFeed _feed = switch (encoder.nv12Frame) {
     null => (
-      pixels: _FramePixels((frame) => appGpuExport.read(frame).take()),
+      pixels: _FramePixels((frame) => frame.export.read(frame).take()),
       write: encoder.writeFrame,
     ),
     (:final width, :final height) => _nv12Feed(width, height),
@@ -656,7 +655,7 @@ class _OsEncoderFeed implements _FrameSink {
     final stride = GpuExport.nv12RowBytes(width);
     return (
       pixels: _FramePixels(
-        (frame) => appGpuExport
+        (frame) => frame.export
             .nv12(
               frame,
               frame.width,
@@ -814,7 +813,7 @@ class _GifFile implements _FrameSink {
   /// clear.wgsl): three bytes and a bit a pixel.
   late final _FramePixels<_GifPixels> _pixels = _FramePixels(
     (frame) => _GifPixels(
-      rgb: appGpuExport
+      rgb: frame.export
           .overGround(
             frame,
             frame.width,
@@ -824,7 +823,7 @@ class _GifFile implements _FrameSink {
           )
           .take(),
       clear: _alpha
-          ? appGpuExport
+          ? frame.export
                 .clear(frame, frame.width, frame.height, _gifClearUnder)
                 .take()
           : null,
@@ -1173,7 +1172,7 @@ class _FfmpegPipe implements _FrameSink {
   /// used to carry held it, so a pixel the picture leaves part clear goes
   /// in with the colour it went in with before.
   final _FramePixels<Uint8List> _pixels = _FramePixels(
-    (frame) => appGpuExport.straight(frame, frame.width, frame.height).take(),
+    (frame) => frame.export.straight(frame, frame.width, frame.height).take(),
   );
 
   @override

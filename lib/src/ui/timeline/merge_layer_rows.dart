@@ -10,7 +10,6 @@ import '../../models/frame_id.dart';
 import '../../models/layer_id.dart';
 import '../../models/pasteboard_bounds.dart' show PasteboardWall;
 import '../../models/pill_subject.dart';
-import '../../native/app_gpu_engine.dart' show appGpuExport;
 import '../../services/editing/layer_merge_plan.dart';
 import '../../services/guide_geometry.dart' show GuideTransform;
 import '../../services/import/raster_cel_import.dart' show layCelPicture;
@@ -302,7 +301,7 @@ final class _Laying {
   ) async {
     final shot = await drawn;
     try {
-      final ink = shot == null ? null : inkOfFrame(appGpuExport, shot.frame);
+      final ink = shot == null ? null : inkOfFrame(shot.frame);
       session.layerMerging.layPicture(
         cut,
         rowId,

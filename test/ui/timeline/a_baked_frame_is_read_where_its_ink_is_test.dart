@@ -12,7 +12,8 @@ import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/dirty_region.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart';
 import 'package:anicel/src/models/tile_coord.dart';
-import 'package:anicel/src/native/app_gpu_engine.dart' show appGpuExport;
+import 'package:anicel/src/native/app_gpu_engine.dart'
+    show appGpuExportKernels;
 import 'package:anicel/src/services/guide_geometry.dart' show GuideTransform;
 import 'package:anicel/src/services/import/raster_cel_import.dart'
     show layCelPicture;
@@ -64,15 +65,15 @@ void main() {
   /// A frame the size of the wall with [patches] laid on it, for the
   /// caller to free.
   GpuShown frameOf(List<_Patch> patches) {
-    final frame = appGpuExport.blank(wide, high);
+    final frame = appGpuExportKernels.kept.blank(wide, high);
     for (final patch in patches) {
-      final uploaded = appGpuExport.upload(
+      final uploaded = frame.export.upload(
         patch.rgba,
         patch.width,
         patch.height,
       );
       try {
-        appGpuExport.lay(frame, uploaded, x: patch.x, y: patch.y);
+        frame.export.lay(frame, uploaded, x: patch.x, y: patch.y);
       } finally {
         uploaded.free();
       }
@@ -83,7 +84,7 @@ void main() {
   /// [frame] as the cel a bake lays of it (`merge_layer_rows`): read where
   /// its ink is, laid where that stands.
   Future<BitmapSurface> bakeOf(GpuShown frame) async {
-    final ink = inkOfFrame(appGpuExport, frame);
+    final ink = inkOfFrame(frame);
     if (ink == null) {
       return BitmapSurface(canvasSize: canvas);
     }
@@ -124,7 +125,7 @@ void main() {
   /// The pixels of the wall where what [cel] shows ([shownAt]) is not
   /// [frame]'s own, premultiplied as the engine holds it.
   int shownApart(BitmapSurface cel, GpuShown frame) {
-    final held = appGpuExport.read(frame).take();
+    final held = frame.export.read(frame).take();
     var apart = 0;
     for (var y = 0; y < high; y += 1) {
       for (var x = 0; x < wide; x += 1) {
@@ -222,13 +223,13 @@ void main() {
     await tester.runAsync(() async {
       final frame = frameOf([everyShade(333, 217)]);
       try {
-        final ink = inkOfFrame(appGpuExport, frame)!;
+        final ink = inkOfFrame(frame)!;
         // Row 0 of the patch is clear: the box starts a row under it.
         expect(
           (ink.left, ink.top, ink.pixels.width, ink.pixels.height),
           (333, 218, 256, 255),
         );
-        final whole = appGpuExport.straight(frame, wide, high).take();
+        final whole = frame.export.straight(frame, wide, high).take();
         final cut = Uint8List(256 * 255 * 4);
         for (var row = 0; row < 255; row += 1) {
           final from = ((218 + row) * wide + 333) * 4;
@@ -245,7 +246,7 @@ void main() {
     await tester.runAsync(() async {
       final frame = frameOf(const []);
       try {
-        expect(inkOfFrame(appGpuExport, frame), isNull);
+        expect(inkOfFrame(frame), isNull);
       } finally {
         frame.free();
       }

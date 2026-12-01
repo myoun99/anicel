@@ -20,7 +20,6 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
-import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/services/photoshop/psd_reader.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -380,7 +379,7 @@ void main() {
         ExportSizeMode.canvas,
         guideColor: noGuidesLaid,
       ))!;
-      final picture = pictureOfLaid(appGpuExport, frame);
+      final picture = pictureOfLaid(frame);
       final drawn = (await picture.toByteData(
         format: ui.ImageByteFormat.rawRgba,
       ))!.buffer.asUint8List();

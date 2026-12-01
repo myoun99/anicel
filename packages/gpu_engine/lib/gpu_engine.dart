@@ -4248,6 +4248,9 @@ class GpuExport implements _OfAnEngine {
   Pointer<rust.Export> get _export => _given.ofIt;
   final _Held<rust.Export> _given;
 
+  /// The engine its frames are made on.
+  GpuEngine get engine => _engine;
+
   /// The picture of [width] × [height] from the top-left pixel of
   /// [surface] — a frame as the screen shows it, premultiplied — copied on
   /// the GPU for the conversions: what the canvas shows is what a file is
@@ -4262,7 +4265,7 @@ class GpuExport implements _OfAnEngine {
     if (shown == nullptr) {
       throw GpuRefused(_lastError());
     }
-    return GpuShown._(_engine, shown, width, height);
+    return GpuShown._(this, shown, width, height);
   }
 
   /// A [width] × [height] frame this export makes, laid with [ground] —
@@ -4371,7 +4374,7 @@ class GpuExport implements _OfAnEngine {
     if (shown == nullptr) {
       throw GpuRefused(_lastError());
     }
-    return GpuShown._(_engine, shown, width, height);
+    return GpuShown._(this, shown, width, height);
   }
 
   void _laid(bool laid) {
@@ -4553,11 +4556,24 @@ class GpuExport implements _OfAnEngine {
 /// A frame as the screen shows it, copied on the GPU for the export's
 /// conversions ([GpuExport.shown]).
 class GpuShown implements _OfAnEngine {
-  GpuShown._(this._engine, Pointer<rust.Shown> shown, this.width, this.height)
+  GpuShown._(this.export, Pointer<rust.Shown> shown, this.width, this.height)
     : _given = _Held(shown, 'a shown frame');
 
+  /// The export that made it: what reads it back, converts it and lays
+  /// over it — its own engine's, whichever engine the app has by then.
+  ///
+  /// 🚨A FRAME IS READ BY THE EXPORT THAT MADE IT (card the-screen-stands-
+  /// again-but-the-apps-own-pictures-do-not, 관제 2026-12-01 09:51: 「기다린
+  /// 뒤 지금의 엔진을 묻는」 자리를 「가족으로 닫을 것」). ↩️What read a frame
+  /// asked the app for its export again, after the wait the frame was made
+  /// in: a device gone in between, the app on its next engine, and that
+  /// engine's export was handed the last one's frame — refused by name
+  /// (`a job on one engine named what another engine made`), twelve
+  /// readers of one shape.
+  final GpuExport export;
+
   @override
-  final GpuEngine _engine;
+  GpuEngine get _engine => export._engine;
   Pointer<rust.Shown> get _shown => _given.ofIt;
   final _Held<rust.Shown> _given;
 
