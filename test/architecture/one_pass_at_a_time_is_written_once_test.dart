@@ -115,7 +115,15 @@ const _holders = [
 ];
 
 /// Flags of the shape that are not a pass kept on its way by hand.
-const _notAnotherOnePass = <String, String>{};
+const _notAnotherOnePass = <String, String>{
+  'lib/src/native/app_gpu_engine.dart: _telling':
+      'a notifier telling its words in the order they were said, inside the '
+      'one call that said the first: a word said by a hearer is told as that '
+      'call goes on, before it returns. No future ends a telling — a pass of '
+      '`OnePassAtATime` is one, and its next begins a microtask after, when '
+      '`appGpuEngineOpen` would say an engine other than the one that is '
+      'open to whoever read it in between',
+};
 
 /// Each flag [source] keeps for a pass of its own on its way, by
 /// `path: field`, once a field, comments apart.
