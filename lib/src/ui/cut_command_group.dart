@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../models/canvas_size.dart';
 import '../models/cut.dart';
 import '../models/cut_metadata.dart';
-import '../models/project_frame_rate.dart' show countNumbersOf;
 import '../models/timeline_coverage.dart' show TimelineBlockEdge;
 import 'cut/cut_note_dialog.dart';
 import 'dialogs/cut_settings_window.dart';
@@ -20,11 +19,8 @@ import 'shortcuts/editor_action_registry.dart';
 import 'shortcuts/editor_shortcut_scope.dart';
 import 'text/app_strings.dart';
 import 'timeline/layer_name_commands.dart' show renameActiveCutWithDialog;
-import 'timeline/timeline_cut_end_handle.dart'
-    show timelineCutEndPreviewFrameCount;
-import 'widgets/drag_value_label.dart';
+import 'timeline/frame_count_window.dart' show askFrameCount;
 import 'widgets/command_pill.dart';
-import 'widgets/frame_count_field.dart' show countNumbersJoined;
 import 'widgets/panel_flyout.dart';
 import 'timeline/layer_label_controls.dart'
     show layerMarkColor, layerMarkFlyoutEntries;
@@ -267,7 +263,7 @@ List<PanelFlyoutEntry> cutMenuEntries(
       icon: Icons.tune,
       onSelected: () => unawaited(_editCutSettings(context, session)),
     ),
-    _endLineRow(session),
+    _endLineItem(context, session),
     // ↩️It wore the window's title, 「Canvas size」; it wears its action's
     // name, as every row does.
     PanelFlyoutItem(
@@ -312,129 +308,64 @@ List<PanelFlyoutEntry> cutMenuEntries(
   ];
 }
 
-/// The active cut's END LINE as a number: where the cut's length ends, so
-/// read as every length reads (`timelineDurationLabel`) — the bare count,
-/// or under the ruler's seconds view its seconds and its koma in boxes of
-/// their own with a `+` between (I-24, [countNumbersOf]) — each a row's
-/// number as a list's rows hold one (the camera path's,
-/// `camera_path_settings_rows`):
-/// dragged, stepped, or typed on its pencil's number pad (I-134). Dark with
-/// no cut active (gap parking), in its place.
+/// The active cut's END LINE, asked in a window: where the cut's length
+/// ends, given as every length is given ([askFrameCount] — the bare count,
+/// or its seconds and its koma, I-24), the window opening on where it
+/// stands. Dark with no cut active (gap parking), in its place.
 ///
-/// 🗣️R27 #3 (유저): 「프레임이라고 해서 뒤에 f붙이지마. 그냥 숫자만」.
+/// 🗣️F-633 (유저 2026-12-01): 「컷버튼의 엔드라인 조정버튼, 이건 리스트안
+/// 바로적용버튼이 아니라 확실하게 버튼으로 해서 변경창 띄워서 변경하게하도록.
+/// N코마로 설정 창 최대한 재사용하면서.」 — the N commas' own window.
+/// ↩️It was a number in the row, dragged, stepped or typed on its pencil's
+/// number pad and applied as it moved (H105).
 ///
 /// 🗣️H105 (유저 2026-11-30): 「엔드라인을 숫자로 직접 변경할수있게. 컷 버튼
 /// 안」. What it writes is the line's own drag ([EdgeDragVerbs
-/// .beginCutEdgeDrag] on the cut's end): one undo a drag or a typed
-/// number, and every end line — the ruler's, the frames', the sheet's —
-/// follows it live, as it follows the line dragged.
-PanelFlyoutRow _endLineRow(EditorSessionManager session) {
-  final scrub = _EndLineScrub(session);
-  final view = session.panelViews.rulerView;
-  return PanelFlyoutRow(
-    keyValue: 'cut-end-line-row',
-    label: AppText.strings.cutEndLine,
-    listenable: Listenable.merge([session, session.dragPreview, view]),
-    builder: (_) => Row(
-      mainAxisSize: MainAxisSize.min,
-      children: countNumbersJoined([
-        for (final number in countNumbersOf(
-          scrub.end,
-          inSeconds: view.value.seconds,
-          countingBase: session.projectSettings.projectFrameRate.countingBase,
-        ))
-          scrub.box(
-            'cut-end-line${number.keySuffix}',
-            number.value,
-            frames: number.unit,
-            frameOf: number.countOf,
-          ),
-      ]),
-    ),
-  );
-}
+/// .beginCutEdgeDrag] on the cut's end): one undo, and every end line —
+/// the ruler's, the frames', the sheet's — follows it, as it follows the
+/// line dragged.
+PanelFlyoutItem _endLineItem(
+  BuildContext context,
+  EditorSessionManager session,
+) => PanelFlyoutItem(
+  keyValue: 'cut-end-line-button',
+  label: AppText.strings.cutEndLine,
+  icon: _endLineIcon,
+  enabled: session.activeCutOrNull != null,
+  onSelected: () => unawaited(_askEndLine(context, session)),
+);
 
-/// One operation of the end line's number box on the active cut: a scrub
-/// that begins the line's drag on its first whole frame and lets it go at
-/// the end, or a typed frame taken as one drag there and back.
-class _EndLineScrub {
-  _EndLineScrub(this.session);
+/// ⚠️Mine (F-633): the row wore no glyph while it was a number.
+const _endLineIcon = Icons.last_page;
 
-  final EditorSessionManager session;
-  double _travel = 0;
-  bool _dragging = false;
-
-  /// The frame the active cut's end line stands after — the drag's preview
-  /// while one is in hand; null with no cut active.
-  int? get end {
-    final cut = session.activeCutOrNull;
-    return cut == null
-        ? null
-        : timelineCutEndPreviewFrameCount(
-            preview: session.dragPreview.value,
-            cutId: cut.id,
-            playbackFrameCount: cut.duration,
-          );
+/// The active cut's end line asked for, and moved there by the line's
+/// own drag.
+Future<void> _askEndLine(
+  BuildContext context,
+  EditorSessionManager session,
+) async {
+  final cut = session.activeCutOrNull;
+  if (cut == null) {
+    return;
   }
-
-  /// One number of the line's, [shown]: a drag's unit is [frames] frames,
-  /// and a typed number is the frame [frameOf] makes of it.
-  DragValueLabel box(
-    String keyValue,
-    int? shown, {
-    required int frames,
-    required int Function(int typed) frameOf,
-  }) => DragValueLabel(
-    keyValue: keyValue,
-    text: shown == null ? '' : '$shown',
-    unitsPerPixel: 1 / 8,
-    width: 40,
-    digitsOnly: true,
-    steps: true,
-    enabled: shown != null,
-    onOperationStart: start,
-    onDragDelta: (units) => move(units * frames),
-    onOperationEnd: finish,
-    onEditSubmit: (typed) => type(typed, frameOf),
+  final end = await askFrameCount(
+    context,
+    session,
+    keyPrefix: 'cut-end-line',
+    title: AppText.strings.cutEndLine,
+    titleIcon: _endLineIcon,
+    initialCount: cut.duration,
   );
-
-  void start() => _travel = 0;
-
-  void move(double units) {
-    final cut = session.activeCutOrNull;
-    if (cut == null) {
-      return;
-    }
-    if (!_dragging) {
-      _dragging = session.edgeDrag.beginCutEdgeDrag(
+  if (end == null ||
+      end < 1 ||
+      !session.edgeDrag.beginCutEdgeDrag(
         cutId: cut.id,
         edge: TimelineBlockEdge.end,
-      );
-      if (!_dragging) {
-        return;
-      }
-    }
-    _travel += units;
-    session.edgeDrag.updateCutEdgeDrag(_travel.round());
+      )) {
+    return;
   }
-
-  void finish() {
-    if (_dragging) {
-      _dragging = false;
-      session.edgeDrag.endCutEdgeDrag();
-    }
-    _travel = 0;
-  }
-
-  void type(String typed, int Function(int typed) frameOf) {
-    final number = int.tryParse(typed.trim());
-    final from = end;
-    if (number == null || from == null) {
-      return;
-    }
-    move((frameOf(number) - from).toDouble());
-    finish();
-  }
+  session.edgeDrag.updateCutEdgeDrag(end - cut.duration);
+  session.edgeDrag.endCutEdgeDrag();
 }
 
 class _CutCommandGroupState extends State<CutCommandGroup> {
