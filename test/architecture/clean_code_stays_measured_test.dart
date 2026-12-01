@@ -1347,7 +1347,7 @@ void main() {
   /// (four → five) is told which of an O.L's two cuts write it: the conte
   /// the cut it leaves, the timesheet both. ⛔Not read off the stretches it
   /// writes on (cells or pages): how many there are and whose they are are
-  /// two questions. 🔬`clean_code_diff` against master (`438167e45`) names
+  /// two questions. 🔬`clean_code_diff` against master (`41e3369dd`) names
   /// that one added and nothing gone.
   const wideSignatures = 475;
 
