@@ -104,6 +104,86 @@ void main() {
       expect(seams, isEmpty);
     });
   });
+
+  // 🗣️F-631 (유저 2026-12-01): 「아직도 검은외곽선 꺼도 선이랑 프레임그림
+  // 사이에 여백이 존재함. 좌우는 없는거같은데 위아래에 존재. 제대로
+  // 정수픽셀로 하고있는거맞나 … 근본/구조적으로 해결」 — measured on the
+  // user's shot: a white pixel row over and under every picture, none
+  // beside it.
+  testWidgets('🎯with no black, a picture meets the rules round its window '
+      'on all four sides — the first row, one between, the last — leaving '
+      'no light pixel between, at any zoom', (tester) async {
+    await tester.runAsync(() async {
+      final black = await _solid(640, 360, const Color(0xFF000000));
+      final seams = <String>[];
+      var scans = 0;
+      for (final form in ConteSheetForm.values) {
+        final metrics = ConteSheetMetrics(form: form, outlined: false);
+        final rows = ConteSheetSource(
+          cuts: [
+            ConteCutSource(
+              cutId: const CutId('a'),
+              name: '1',
+              durationFrames: 24 * metrics.rowsPerPage,
+              cumulativeEndFrames: 24 * metrics.rowsPerPage,
+              cells: [
+                for (var row = 0; row < metrics.rowsPerPage; row += 1)
+                  ConteCellSource(
+                    startFrame: 24 * row,
+                    endFrameExclusive: 24 * (row + 1),
+                    pictureFrame: 24 * row,
+                  ),
+              ],
+            ),
+          ],
+        );
+        final laid = layoutConteSheet(rows, metrics: metrics).single;
+        final rule = metrics.ruleWidth;
+        final last = metrics.rowsPerPage - 1;
+        expect(laid.cells, hasLength(metrics.rowsPerPage), reason: 'premise');
+        for (final zoom in const [0.61, 1.0, 1.37, 1.9, 2.46, 3.3]) {
+          final view = renderSnappedViewport(
+            CanvasViewport(zoom: zoom, panX: 11, panY: 7),
+            1,
+          );
+          final shot = await _print(laid, rows, view, black);
+          double x(double paper) => view.panX + view.zoom * paper;
+          double y(double paper) => view.panY + view.zoom * paper;
+          for (final row in [0, last ~/ 2, last]) {
+            final window = contePictureSlot(laid.cells[row], metrics);
+            final midX = x(window.center.dx).round();
+            final midY = y(window.center.dy).round();
+            // Across each side: from the rule's far edge to three pixels
+            // into the picture — every pixel the rule's grey or darker.
+            for (final (side, from, to, across) in [
+              ('left', x(window.left - rule).ceil(), x(window.left).floor() + 3,
+                true),
+              ('right', x(window.right).ceil() - 4,
+                x(window.right + rule).floor() - 1, true),
+              ('top', y(window.top - rule).ceil(), y(window.top).floor() + 3,
+                false),
+              ('bottom', y(window.bottom).ceil() - 4,
+                y(window.bottom + rule).floor() - 1, false),
+            ]) {
+              for (var d = from; d <= to; d += 1) {
+                final value = across ? shot.red(d, midY) : shot.red(midX, d);
+                scans += 1;
+                if (value > 0x40) {
+                  seams.add(
+                    '${form.name} zoom $zoom row $row, $side side, '
+                    'pixel $d: $value',
+                  );
+                }
+              }
+            }
+          }
+        }
+      }
+      black.dispose();
+      expect(scans, greaterThan(500), reason: 'fixture: the edges are read');
+      expect(seams, isEmpty);
+    });
+  });
 }
 
 /// A [width]×[height] picture of one colour — a cell whose whole frame is
