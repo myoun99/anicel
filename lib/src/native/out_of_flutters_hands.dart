@@ -27,11 +27,17 @@ import 'package:gpu_engine/gpu_engine.dart';
 /// tells nothing has ([SharedTexture.unregister] says which). ⚠️Where
 /// there is a surface to free: a screen refused before its first was made
 /// has none a frame could name, and waits for no frame.
+///
+/// 🔬[surfacesGoing] counts what is on its way: Flutter's word is the
+/// platform's, which no `flutter test` reaches, so a build says whether
+/// it comes.
 Future<void> outOfFluttersHands(
   Iterable<SharedTexture> textures,
   Iterable<GpuSurface> surfaces,
 ) async {
   final letGo = [for (final texture in textures) texture.unregister()];
+  final going = surfaces.length;
+  _surfacesGoing += going;
   if (surfaces.isNotEmpty) {
     await SchedulerBinding.instance.endOfFrame;
   }
@@ -39,4 +45,15 @@ Future<void> outOfFluttersHands(
   for (final surface in surfaces) {
     surface.free();
   }
+  _surfacesGoing -= going;
 }
+
+/// How many surfaces are out of the app's hands and not freed yet: on
+/// their way through [outOfFluttersHands], waiting for their frame's
+/// end or for Flutter's word — what the debug window and a loss's file
+/// say of them (`engineLines`, `ScreenTexture.lossLine`). 🔬None, a
+/// frame or two after a screen is let go; a count that stands, and
+/// grows by three at each screen let go, is a word that never came —
+/// video memory never given back.
+int get surfacesGoing => _surfacesGoing;
+int _surfacesGoing = 0;

@@ -33,22 +33,26 @@ void main() {
       'went in ends', (tester) async {
     final texture = _Texture();
     final surface = shownSurfaceOf(4, 4);
+    final going = surfacesGoing;
 
     var done = false;
     unawaited(
       outOfFluttersHands([texture], [surface]).then((_) => done = true),
     );
     expect(texture.unregistered, 1, reason: 'asked in the turn it goes');
+    expect(surfacesGoing, going + 1, reason: 'counted on its way out');
 
     await tester.pump();
     await tester.pump();
     expect(freed(surface), isFalse, reason: 'Flutter may open it yet');
     expect(done, isFalse);
+    expect(surfacesGoing, going + 1, reason: 'till it is freed');
 
     texture.letGo.complete();
     await tester.pump();
     expect(freed(surface), isTrue);
     expect(done, isTrue);
+    expect(surfacesGoing, going, reason: 'freed: on its way no more');
   });
 
   testWidgets('let go by Flutter before the frame is over, it is freed as '

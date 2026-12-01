@@ -128,12 +128,12 @@ sealed class ScreenTexture with _DrawsAhead {
   static ({int opened, int freed}) get comingsInAll =>
       (opened: _opened, freed: _freedInAll);
 
-  /// What a loss's file says of the screens — how many stand open and
-  /// their bytes, how many were opened and freed in all and in the two
-  /// seconds before (of the newest [_comingsKept] of each at the most),
-  /// and when the newest of each was, `—` where none:
-  /// `screens open=N bytes=N opened=N freed=N in-2s opened=N freed=N
-  /// last-opened=MICROS last-freed=MICROS`.
+  /// What a loss's file says of the screens — how many stand open, their
+  /// bytes, the surfaces let go and not freed yet ([surfacesGoing]), how
+  /// many were opened and freed in all and in the two seconds before (the
+  /// newest [_comingsKept] of each), and when the newest of each was, `—`
+  /// where none: `screens open=N bytes=N surfaces-going=N opened=N freed=N
+  /// in-2s opened=N freed=N last-opened=MICROS last-freed=MICROS`.
   static String get lossLine =>
       lossLineAt(DateTime.now().microsecondsSinceEpoch);
 
@@ -145,7 +145,7 @@ sealed class ScreenTexture with _DrawsAhead {
     String last(List<int> at) => at.isEmpty ? '—' : '${at.last}';
     final (:opened, :freed) = comingsInAll;
     return 'screens open=${opened - freed} bytes=$_liveBytes '
-        'opened=$opened freed=$freed '
+        'surfaces-going=$surfacesGoing opened=$opened freed=$freed '
         'in-2s opened=${within(_openedAt)} freed=${within(_freedAt)} '
         'last-opened=${last(_openedAt)} last-freed=${last(_freedAt)}';
   }

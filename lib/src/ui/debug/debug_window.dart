@@ -9,6 +9,7 @@ import 'package:gpu_engine/gpu_engine.dart'
 import '../../core/stroke_by_the_span.dart';
 import '../../native/app_gpu_engine.dart' show appGpuEngineOpen;
 import '../../native/engine_tile_ledger.dart';
+import '../../native/out_of_flutters_hands.dart' show surfacesGoing;
 import '../../native/qa_memory.dart';
 import '../../native/screen_texture.dart' show ScreenTexture;
 import '../../services/memory_allowance.dart';
@@ -734,7 +735,8 @@ List<String> engineLines() {
         'dabs ${StrokeSteps.dabsCounted}  '
         'screens shown ${ScreenAsked.shows}  '
         'app limit ${limit == null ? '—' : '${mb(limit)} MB'}',
-    ' screens open ${opened - freed}  opened $opened  freed $freed',
+    ' screens open ${opened - freed}  opened $opened  freed $freed  '
+        'surfaces going $surfacesGoing',
     ...longestLines(),
     ' watch  raster ${RasterWatch.stood.value == null ? 'drawing' : 'stood'}  '
         'pixel ${ScreenCanary.notSaid.value == null ? 'said' : 'not said'}  '
