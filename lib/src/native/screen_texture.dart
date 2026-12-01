@@ -72,7 +72,7 @@ typedef ScreenFinish = ({int queued, int polled, int heard, int together});
 /// tree the place of the frame before (card
 /// panning-then-pen-jumps-the-android-canvas-a-frame, H68): a texture's
 /// picture changes here by its id alone.
-sealed class ScreenTexture with _DrawsAhead {
+sealed class ScreenTexture with _DrawsAhead, _KeptToWhatIsUp {
   ScreenTexture(
     this.width,
     this.height, {
@@ -92,7 +92,7 @@ sealed class ScreenTexture with _DrawsAhead {
   static int get liveBytes => _liveBytes;
   static int _liveBytes = 0;
 
-  final int _bytes;
+  int _bytes;
 
   /// 🔬The screens' comings and goings, for the file a loss leaves
   /// ([lossLine]): how many have been opened and freed in all, and when
@@ -495,6 +495,7 @@ sealed class ScreenTexture with _DrawsAhead {
     Object? drawnFor,
     Future<void> Function(Future<void> done)? upTogether,
   }) {
+    if (_onlyWhatIsUp) return;
     if (_frames.laying == null && !_surfaceTaken()) {
       // None Flutter is done reading: it is drawn where it is asked for
       // again, once one is — told as a frame up behind ([putUp]).
@@ -525,7 +526,7 @@ sealed class ScreenTexture with _DrawsAhead {
     unawaited(
       (upTogether?.call(finished) ?? finished).then(
         (_) {
-          if (_freed) {
+          if (_freed || _onlyWhatIsUp) {
             return;
           }
           _putUp();
@@ -540,7 +541,7 @@ sealed class ScreenTexture with _DrawsAhead {
           // What the GPU did of a frame it did not finish is not known:
           // the next drawn on its target is drawn whole.
           _drawnOnLast?.kept = null;
-          if (_freed) {
+          if (_freed || _onlyWhatIsUp) {
             return;
           }
           // Given up whether or not anyone is told: a call on no one runs
@@ -680,13 +681,15 @@ mixin _DrawsAhead {
 
   /// Draws a frame ahead for [drawnFor]: false where none is taken — none
   /// free, a frame being drawn ([ScreenTexture.present] draws one at a
-  /// time), or one held already.
+  /// time), one held already, or the screen keeps what is up and no more
+  /// ([ScreenTexture.holdsOnlyWhatIsUp]).
   bool drawAhead(
     void Function(GpuSurface next) draw, {
     required Object drawnFor,
   }) {
     final screen = _screen;
     if (screen._freed ||
+        screen.holdsOnlyWhatIsUp ||
         _ahead != null ||
         screen._frames.laying != null ||
         !_aheadTaken()) {
@@ -774,6 +777,48 @@ final class _Ahead {
 
   final Object drawnFor;
   bool finished = false;
+}
+
+/// 🚨WHAT IS UP, AND NO MORE ([keepOnlyWhatIsUp]): every surface but the
+/// one Flutter shows is let go of — and with it a frame the GPU is still
+/// drawing, which goes up nowhere, and a frame drawn ahead, which was never
+/// up ([_DrawsAhead.letGoOfAhead]) —, and nothing is drawn on it again
+/// ([ScreenTexture.present], [_DrawsAhead.drawAhead] draw nothing, 타임라인/
+/// 콘티 12-01 18:28): a picture kept to be stood on alone (`PicturesLeftUp`,
+/// the canvas's while another tab shows). What it holds is counted down to
+/// that one ([ScreenTexture.liveBytes]).
+///
+/// 🗣️유저 2026-12-01 (card a-dark-grey-frame-shows-for-a-moment-on-coming-
+/// back-to-a-tab, Q1): 「떠날 때의 캔버스 그림 한 장을 쥐고 있다가 돌아오면
+/// 그 위에 선다」 — one picture: 🔬the Surface's canvas maximized is a
+/// screen of 3584×2560, 36.7 MB a surface and 110.1 MB its three (관제
+/// 2026-12-01 14:29: the three are past what was chosen).
+mixin _KeptToWhatIsUp {
+  /// The screen kept: itself.
+  ScreenTexture get _screen;
+
+  /// Keeps what is up and no more — once; nothing where it is freed.
+  void keepOnlyWhatIsUp() {
+    final screen = _screen;
+    if (screen._freed || _onlyWhatIsUp) {
+      return;
+    }
+    _onlyWhatIsUp = true;
+    screen
+      ..letGoOfAhead()
+      .._drawnOnLast = null;
+    final letGo = _letGoOfAllButWhatIsUp() * screen.width * screen.height * 4;
+    screen._bytes -= letGo;
+    ScreenTexture._liveBytes -= letGo;
+  }
+
+  /// Whether it holds what is up and no more ([keepOnlyWhatIsUp]): a
+  /// picture to stand on, never a screen to draw on.
+  bool get holdsOnlyWhatIsUp => _onlyWhatIsUp;
+  bool _onlyWhatIsUp = false;
+
+  /// Lets go of every surface but the one Flutter shows — how many.
+  int _letGoOfAllButWhatIsUp();
 }
 
 /// 🚨A TEXTURE A SURFACE, EACH REGISTERED ONCE, the widget switching between
@@ -956,6 +1001,33 @@ final class _AlternatedTextures extends ScreenTexture {
     }
   }
 
+  /// The surfaces but the one shown let go of as [_free] lets go of all:
+  /// their textures out of Flutter's hands now, the surfaces once the
+  /// frame that may still read them is over. ⚠️[_turns] counts three
+  /// still, and [_textures] holds one: nothing asks them again — [present]
+  /// turns back before it takes a surface, and it is out of [_waiting]
+  /// (브러시/렌더링 12-01 15:41 ㉠).
+  @override
+  int _letGoOfAllButWhatIsUp() {
+    _waiting.remove(this);
+    final up = _textures.indexWhere((texture) => texture.id == _shown.value);
+    final textures = [..._textures]..removeAt(up);
+    final surfaces = [..._surfaces]..removeAt(up);
+    _textures.retainWhere((texture) => !textures.contains(texture));
+    _surfaces.retainWhere((surface) => !surfaces.contains(surface));
+    for (final texture in textures) {
+      texture.unregister();
+    }
+    unawaited(
+      SchedulerBinding.instance.endOfFrame.then((_) {
+        for (final surface in surfaces) {
+          surface.free();
+        }
+      }),
+    );
+    return surfaces.length;
+  }
+
   @override
   Future<void> _free() async {
     _waiting.remove(this);
@@ -1068,6 +1140,11 @@ final class _SurfaceTexture extends ScreenTexture {
 
   @override
   void _releaseAhead() => _aheadTurn = null;
+
+  // A test's surfaces are the test's to free ([_free]): the ones not shown
+  // are counted off, nothing else.
+  @override
+  int _letGoOfAllButWhatIsUp() => _surfaces.length - 1;
 
   @override
   Future<void> _free() async => _id.dispose();

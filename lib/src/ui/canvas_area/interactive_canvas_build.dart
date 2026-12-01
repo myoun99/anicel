@@ -409,6 +409,9 @@ class _InteractiveCanvasBuild {
       viewportController: playbackFraming == null
           ? _state._canvasViewport
           : session.playbackViewport,
+      // The project's, as its framing is: the canvas is made again per
+      // project and per tab it is shown in (I-7).
+      picturesLeftUp: session.canvasPicturesLeftUp,
       // 유저 R2 #14: the pill takes the corner AWAY from the tool
       // strip — the strip is where the hand already is.
       brushToolState: _state.widget.brushToolState,

@@ -114,8 +114,9 @@ final class EngineScreenTexture {
   /// opened now ([_toOpen]). Nothing is opened, and what it shows stands
   /// till this box's own frame is up on it ([ScreenTexture.present]: the
   /// last frame put up stands meanwhile). False where it is not — another
-  /// size, one being opened already, the box not asking — and [left] is
-  /// the caller's still.
+  /// size, one being opened already, the box not asking, one kept to what
+  /// is up and drawn on no more ([ScreenTexture.holdsOnlyWhatIsUp]) — and
+  /// [left] is the caller's still.
   ///
   /// 🗣️유저 2026-12-01 (card a-conte-scrub-over-a-cut-ol-reset-the-gpu-
   /// driver-on-the-main-pc): 「이 ol부분 자주 무겁거나 튕기는거같은데」 ·
@@ -132,6 +133,7 @@ final class EngineScreenTexture {
   bool took(ScreenTexture left) {
     if (_stopped ||
         _texture != null ||
+        left.holdsOnlyWhatIsUp ||
         _toOpen != (left.width, left.height)) {
       return false;
     }
@@ -331,20 +333,82 @@ final class EngineScreenTexture {
 /// it was left in is freed after it. ⚠️Where two were left in one frame,
 /// which stands for which is not known: neither is taken, and the screens
 /// that come show their floor till they are up, as they did.
+///
+/// 🚨AND ACROSS THE CANVAS TAKEN DOWN AND BUILT AGAIN ([wentAway],
+/// [isBack]): the one picture left in the frame the canvas went — another
+/// tab picked, another project's canvas shown — is kept, as no more than
+/// the surface up ([ScreenTexture.keepOnlyWhatIsUp]), till the frame the
+/// canvas is built again in, for the screen that takes its place then;
+/// what no screen takes in that frame is freed after it. Kept by what
+/// outlives the canvas — its project's (`EditorSessionManager`), so no
+/// canvas stands on another project's picture — and freed as that lets go
+/// of it ([dispose]).
+///
+/// 🚨ONE KEPT FOR THE WINDOW ([_keeping]): a picture kept for another
+/// canvas lets go of the one kept before — never two at once, whichever
+/// projects they are of. 🗣️유저 2026-12-01 (the same card, Q2): 「창 전체에
+/// 한 장만」 — over one a project (five projects open, 147 MB on the
+/// Surface), with what that costs: a canvas whose picture another's let go
+/// of comes back on its floor, as before.
+///
+/// 🗣️유저 2026-12-01 (card a-dark-grey-frame-shows-for-a-moment-on-coming-
+/// back-to-a-tab, Q1): 「떠날 때의 캔버스 그림 한 장을 쥐고 있다가 돌아오면
+/// 그 위에 선다」. ↩️It was kept till the frame it was left in was over: a
+/// tab holds the content of the one it shows alone, and the canvas came
+/// back with nothing to stand on — the stage's floor showed for its first
+/// frames (🔬검증/서피스 12-01 03:44: a dark grey frame, 80-110 ms).
+/// ⚠️Not past the frame it is back in: a canvas back on no frame of a cel
+/// shows its paper, and a screen made later would stand on what it showed
+/// before.
 final class PicturesLeftUp {
   final List<({ScreenTexture texture, GpuEngine? engine})> _left = [];
   bool _sweepAsked = false;
+
+  /// Whether the canvas went away in this frame ([wentAway]), and whether
+  /// it was built again in it ([isBack]): what is left is kept only where
+  /// it went and is not back.
+  bool _wentAway = false;
+  bool _isBack = false;
+
+  /// Let go of by what held it ([dispose]): what is left here from then on
+  /// is freed at once.
+  bool _disposed = false;
+
+  /// The one whose canvas's picture the window keeps now, if any.
+  static PicturesLeftUp? _keeping;
 
   /// [texture] — up on a screen of the canvas's picture let go of — kept
   /// for the screen that takes its place, till this frame is over.
   void left(ScreenTexture texture) {
     texture.putUp = null;
-    _left.add((texture: texture, engine: appGpuEngineOpen.value));
-    if (_sweepAsked) {
+    if (_disposed) {
+      unawaited(texture.free());
       return;
     }
-    _sweepAsked = true;
-    SchedulerBinding.instance.addPostFrameCallback((_) => _sweep());
+    _left.add((texture: texture, engine: appGpuEngineOpen.value));
+    _sweepAfterThisFrame();
+  }
+
+  /// The canvas is taken down: the one picture it left up in this frame is
+  /// kept for the screen that takes its place as it is built again
+  /// ([isBack]).
+  void wentAway() {
+    _wentAway = true;
+    _sweepAfterThisFrame();
+  }
+
+  /// The canvas is built again: what it left as it went is the screen's
+  /// that takes its place in this frame ([take]), and freed after it.
+  void isBack() {
+    _isBack = true;
+    _sweepAfterThisFrame();
+  }
+
+  /// What held this lets go of it: what is kept and what is left is freed,
+  /// and what is left from here on is freed as it comes.
+  void dispose() {
+    _disposed = true;
+    _freeAll();
   }
 
   /// The picture left up this frame for a screen of the canvas's picture
@@ -357,14 +421,47 @@ final class PicturesLeftUp {
         !identical(_left.single.engine, appGpuEngineOpen.value)) {
       return null;
     }
+    _keepsNoMore();
     return _left.removeLast().texture;
+  }
+
+  void _sweepAfterThisFrame() {
+    if (_sweepAsked) {
+      return;
+    }
+    _sweepAsked = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) => _sweep());
   }
 
   void _sweep() {
     _sweepAsked = false;
+    final kept = _wentAway && !_isBack && _left.length == 1;
+    _wentAway = false;
+    _isBack = false;
+    if (!kept) {
+      _freeAll();
+      return;
+    }
+    final before = _keeping;
+    if (before != null && !identical(before, this)) {
+      before._freeAll();
+    }
+    _keeping = this;
+    _left.single.texture.keepOnlyWhatIsUp();
+  }
+
+  void _freeAll() {
+    _keepsNoMore();
     for (final (:texture, engine: _) in _left) {
       unawaited(texture.free());
     }
     _left.clear();
+  }
+
+  /// What it kept is the window's no more: taken, or freed.
+  void _keepsNoMore() {
+    if (identical(_keeping, this)) {
+      _keeping = null;
+    }
   }
 }

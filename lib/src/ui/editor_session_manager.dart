@@ -109,6 +109,7 @@ import '../services/history_places.dart';
 import '../services/project_repository.dart';
 import 'audio/audio_conform_store.dart';
 import 'brush/brush_canvas_panel.dart';
+import 'engine_screen_texture.dart' show PicturesLeftUp;
 import 'brush/canvas_selection_commands.dart' show CanvasSelectionDocument;
 // ⑨: the row selection grows through the SAME span law the cell selection
 // uses — the rail's own drawn row list.
@@ -1117,6 +1118,14 @@ class EditorSessionManager extends ChangeNotifier
   /// left.
   final ValueNotifier<CanvasViewport?> canvasViewport = ValueNotifier(null);
 
+  /// Where this project's CANVAS leaves its picture up for the screen
+  /// that takes its place ([PicturesLeftUp]) — the project's for
+  /// [canvasViewport]'s reason: the canvas is made again for the tab on
+  /// screen, and what it showed as it went is kept here, as no more than
+  /// the one surface up, till it is back (유저 2026-12-01, card
+  /// a-dark-grey-frame-shows-for-a-moment-on-coming-back-to-a-tab, Q1).
+  final PicturesLeftUp canvasPicturesLeftUp = PicturesLeftUp();
+
   /// Where this project's canvas is framed while it PLAYS through the camera
   /// view — a second framing that stands in front of [canvasViewport] for as
   /// long as the run lasts; null until somebody frames it, which the canvas
@@ -2012,6 +2021,7 @@ class EditorSessionManager extends ChangeNotifier
     trackFrameRangeSelection.dispose,
     railView.dispose,
     canvasViewport.dispose,
+    canvasPicturesLeftUp.dispose,
     playbackViewport.dispose,
     panelViews.dispose,
     historyPictures.dispose,

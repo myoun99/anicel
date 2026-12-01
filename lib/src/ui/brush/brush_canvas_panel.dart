@@ -326,6 +326,7 @@ class BrushCanvasPanel extends StatefulWidget {
     this.onAutoFrameSettled,
     this.viewport,
     this.viewportController,
+    this.picturesLeftUp,
     this.onViewportChanged,
     this.viewportOverlayBuilder,
     this.viewportControlsBuilder,
@@ -609,6 +610,13 @@ class BrushCanvasPanel extends StatefulWidget {
   /// ⛔A caller that passes this must not also pass [viewport]; the seed
   /// would be ignored, which is worse than an error.
   final ValueNotifier<CanvasViewport?>? viewportController;
+
+  /// Where the canvas's picture is left up for the screen that takes its
+  /// place, OWNED by the caller where it outlives the panel — the
+  /// drawing canvas's project's, which keeps what the panel's screens
+  /// left as it went for the panel built again ([PicturesLeftUp]). The
+  /// panel's own where none is.
+  final PicturesLeftUp? picturesLeftUp;
 
   /// The view as the CALLER holds it, in DEVICE pixels.
   ///
@@ -1215,8 +1223,12 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   final PicturesUpTogether _picturesUp = PicturesUpTogether();
 
   /// Where the canvas's picture is left up for the screen that takes its
-  /// place — at a cut a run crosses, at Play and at Stop ([PicturesLeftUp]).
-  final PicturesLeftUp _picturesLeftUp = PicturesLeftUp();
+  /// place — at a cut a run crosses, at Play and at Stop, and as the
+  /// panel is taken down and built again ([PicturesLeftUp]): the
+  /// owner's ([BrushCanvasPanel.picturesLeftUp]), else the panel's own.
+  PicturesLeftUp get _picturesLeftUp =>
+      widget.picturesLeftUp ?? _ownPicturesLeftUp;
+  final PicturesLeftUp _ownPicturesLeftUp = PicturesLeftUp();
 
   /// The view what stands on the canvas's coordinates is drawn through:
   /// the view its picture stands at, the view being as it is
@@ -1591,6 +1603,9 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   void initState() {
     super.initState();
     _saveKeeper?.up(_landWorkInFlight);
+    // What its screens left as the panel before it went is theirs to
+    // stand on in this frame ([PicturesLeftUp.isBack]).
+    _picturesLeftUp.isBack();
     _hearTheHand();
     _stampPreview.addListener(_showStampGhost);
     // The softness is read where it is used, so nothing rebuilds this panel
@@ -1812,6 +1827,10 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     }
     _line.unbind();
     _pictureUp.dispose();
+    // The owner's keeps what this panel's screens left as it went, for the
+    // panel built again in its place ([PicturesLeftUp.wentAway]); the
+    // panel's own frees it after this frame, as it always did.
+    widget.picturesLeftUp?.wentAway();
     _idleAnts.dispose();
     _antsTold.dispose();
     _selectionFloat.dispose();
