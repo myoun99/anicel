@@ -32,15 +32,20 @@ void main() {
     final b = TvppBuilder()
       ..clipProperties('t')
       ..clipHeader(width: w, height: h)
-      ..layerHead('B', end: 2, count: 3)
-      ..layerExt(const {0: '1', 1: '2', 2: '1'})
+      ..layerHead('B', end: 3, count: 4)
+      ..layerExt(const {0: '1', 1: '1', 2: '1', 3: '1'})
       ..zchkSlot(srawRecord(picture(0x40), w, h))
-      ..zchkSlot(srawRecord(picture(0x80), w, h))
+      // The first 1's picture again: that cel, so it wears no number.
+      ..zchkSlot(srawRecord(picture(0x40), w, h))
       // Named 1 again, and it will not read: no picture to be the first 1
-      // by, so it takes the next number B wears nowhere — 3.
+      // by, so it takes the first number B wears nowhere — 2 once the
+      // repeat is the first 1, where the plan before the pictures said 3.
       ..zchkSlot(
         srawRecord(picture(0xc0), w, h, corruptFirstTileSize: true),
       )
+      // Another picture named 1: 3 — the name the plan gave the one that
+      // will not read.
+      ..zchkSlot(srawRecord(picture(0x80), w, h))
       ..clipConfig();
     final path = '${temp.path}${Platform.pathSeparator}b.tvpp';
     File(path).writeAsBytesSync(b.bytes);
@@ -52,11 +57,16 @@ void main() {
 
     final cut = session.repository.requireProject().tracks.single.cuts.single;
     final row = cut.layers.singleWhere((layer) => layer.name == 'B');
-    final unread = row.frames.singleWhere(
-      (cel) => cel.id == row.timeline[2]!.frameId,
+    String? nameOn(int frame) => row.frames
+        .singleWhere((cel) => cel.id == row.timeline[frame]!.frameId)
+        .name;
+    expect(
+      [for (var frame = 0; frame < 4; frame += 1) nameOn(frame)],
+      ['1', '1', '2', '3'],
+      reason: '⛔premise: the settle names the one that will not read 2, '
+          'and 3 is another picture',
     );
-    expect(unread.name, '3', reason: 'the settle names it');
-    final place = '${cut.name} · B · 3 · ${session.framePlaceLabel(2)}';
+    final place = '${cut.name} · B · 2 · ${session.framePlaceLabel(2)}';
     expect(
       [for (final warning in warnings) (warning.key, warning.values['file'])],
       [('celUnreadable', place)],
