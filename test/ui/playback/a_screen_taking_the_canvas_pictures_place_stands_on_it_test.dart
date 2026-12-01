@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -27,10 +28,12 @@ import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/canvas/picture_up_view.dart';
 import 'package:anicel/src/ui/canvas/viewport_canvas_transform.dart'
     show renderSnappedViewport;
-import 'package:anicel/src/ui/engine_screen_texture.dart' show PicturesLeftUp;
+import 'package:anicel/src/ui/engine_screen_texture.dart'
+    show PicturesLeftUp, debugOpenEngineScreen;
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
 import 'package:anicel/src/ui/playback/layer_frame_image_cache.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
+import '../../helpers/a_shown_surface.dart';
 import '../../helpers/cels_kept_in_a_file.dart';
 import '../../helpers/settle_async.dart';
 
@@ -132,7 +135,8 @@ void main() {
   /// The canvas, one screen on it: [run]'s, by [key] — on its paper where
   /// [paper] says, as the canvas's own picture is — through [through]
   /// where a test names a view, carrying what is drawn over the canvas
-  /// where [carries] says, as the editing canvas's does.
+  /// where [carries] says, as the editing canvas's does — [size] big where
+  /// a test names one.
   Widget theCanvas(
     StackRun run,
     Key key, {
@@ -141,9 +145,10 @@ void main() {
     bool paper = true,
     CanvasViewport? through,
     bool carries = false,
+    Size size = viewSize,
   }) => onAScreen(
     screen,
-    size: viewSize,
+    size: size,
     under: under,
     view: PictureUpViewScope(
       view: pictureUp,
@@ -358,6 +363,103 @@ void main() {
           '(_standingIn): the screen\'s own, up through the view that one '
           'was drawn through, moves nothing — ⛔its overlays built again '
           'with nothing moved (_tellTheOverlays)',
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('🚨a screen too big for the texture left up stands on it beside '
+      'its own — its own open, its frame drawn and not yet up — and lets it '
+      'go once that is up', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final pictureUp = PictureUpView();
+    addTearDown(pictureUp.dispose);
+    final leftUp = PicturesLeftUp();
+    final first = aRunOf(fill);
+    final next = aRunOf(other);
+    await tester.pumpWidget(
+      theCanvas(
+        first,
+        const ValueKey('first'),
+        pictureUp: pictureUp,
+        leftUp: leftUp,
+      ),
+    );
+    await upIn(tester, first);
+    final oneScreen = ScreenTexture.liveBytes;
+
+    // The next screen's texture puts a frame up once the GPU has finished
+    // it, as the app's do — and the test is its GPU: drawn, a frame is not
+    // up till it lets go.
+    final finished = Completer<void>();
+    final opener = debugOpenEngineScreen;
+    addTearDown(() => debugOpenEngineScreen = opener);
+    debugOpenEngineScreen = (_, width, height) async {
+      final surface = shownSurfaceOf(width, height);
+      final id = shownScreens.length + 1;
+      shownScreens[id] = surface;
+      return ScreenTexture.debugOnSurface(
+        surface,
+        id: id,
+        done: () => finished.future.then((_) => null),
+      );
+    };
+    const bigger = Size(8.0 * tileSize, 2.5 * tileSize);
+    await tester.pumpWidget(
+      theCanvas(
+        next,
+        const ValueKey('next'),
+        pictureUp: pictureUp,
+        leftUp: leftUp,
+        size: bigger,
+      ),
+    );
+    expect(
+      await settleAsync(
+        tester,
+        () =>
+            ScreenTexture.liveBytes > oneScreen &&
+            next.pictures.allInHand(treeOf(), frameOf(paper: true)),
+      ),
+      isTrue,
+      reason: '⛔premise: the texture left up is not the one this screen '
+          'would open, so its own is opened beside it — and its frame can '
+          'be drawn',
+    );
+    final beside = ScreenTexture.liveBytes;
+    // Its frame is drawn on its own texture — the cel is opaque, and a
+    // texture nothing is drawn on holds no texel that is — and painted:
+    // the GPU ends none of it.
+    final own = shownScreens.values.last;
+    bool drawnOn() {
+      final texels = own.read();
+      for (var alpha = 3; alpha < texels.length; alpha += 4) {
+        if (texels[alpha] == 0xFF) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    expect(
+      await settleAsync(tester, drawnOn),
+      isTrue,
+      reason: '⛔premise: its frame is drawn on its own texture',
+    );
+    await tester.pump();
+    expect(
+      [...onThePage(await shotOf(tester, screen)), ScreenTexture.liveBytes],
+      [...fill, beside],
+      reason: 'the GPU has not finished its frame: the picture left up '
+          'stands, kept beside its own texture — not what that one holds',
+    );
+
+    finished.complete();
+    await lendBothClocks(tester, rounds: 2);
+    expect(
+      [...onThePage(await shotOf(tester, screen)), ScreenTexture.liveBytes],
+      [...other, beside - oneScreen],
+      reason: 'up, the screen shows its own, and the picture left up is freed',
     );
     await tester.pumpWidget(const SizedBox());
   });
