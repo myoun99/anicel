@@ -7,6 +7,7 @@ import 'package:anicel/src/ui/storyboard_playhead_mapping.dart'
     show seekStoryboardGlobalFrame;
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/widgets/frame_count_field.dart';
+import 'package:anicel/src/ui/widgets/panel_flyout.dart' show PanelFlyoutItem;
 
 import '../../helpers/number_pad_keyboard.dart';
 
@@ -161,6 +162,11 @@ void main() {
 
     final button = find.byKey(const ValueKey<String>('cut-end-line-button'));
     expect(button, findsOneWidget, reason: 'in its place');
+    expect(
+      tester.widget<PopupMenuItem<PanelFlyoutItem>>(button).enabled,
+      isFalse,
+      reason: 'dark',
+    );
     await tester.tap(button, warnIfMissed: false);
     await tester.pumpAndSettle();
     expect(
