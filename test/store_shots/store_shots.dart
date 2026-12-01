@@ -751,7 +751,7 @@ final List<StoreScene> storeScenes = [
     cut: 0,
     stage: LayerProcess.layout,
     frame: 10,
-    row: null,
+    row: 'A',
     arrange: null,
     keeps: const [],
   ),
