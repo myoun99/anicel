@@ -872,14 +872,29 @@ enum LayerKind {
   /// 2026-09-12): 「추가로 디렉션 레이어의 프레임블록이 삭제안됨.
   /// 삭제버튼 활성화안됨. 복사든 뭐든 싹다」, with the block made its span
   /// ([spansRideBlocks]). So the BLOCK verbs ask this too — duplicate, paste,
-  /// the comma retime. ⚠️Blanking an exposure and marking a cell still ask
-  /// [holdsDrawings]: they are the timesheet's X and ● — furniture a
-  /// direction row does not wear.
+  /// the comma retime. ⚠️Blanking an exposure still asks [holdsDrawings],
+  /// and marking a cell [takesInbetweenMarks]: they are the timesheet's X
+  /// and ● — furniture a direction row does not wear.
   ///
   /// ⛔DERIVED, and the derivation is pinned by a test — the same discipline
   /// [bandIsInstructionsOnly] follows, so the two halves cannot drift
   /// apart the way these two just did.
   bool get takesAuthoredCels => holdsDrawings || isDrawingCel;
+
+  /// Whether this row's blocks take INBETWEEN MARKS — the ○ and ●, dots
+  /// inside a CEL's block: its blocks are cels ([isDrawingCel]) and it wears
+  /// the drawing row's furniture ([holdsDrawings]), of which the ● is one
+  /// (R27 #16: a direction row wears none).
+  ///
+  /// 🗣️F-634 (유저 2026-12-01): 「se레이어 블록에 중간나누기 마크
+  /// 찍을수있는데 못찍도록. 이유는 se레이어는 셀이 아님.」 ↩️Marking asked
+  /// [holdsDrawings] alone, which an SE row wears — its X, its grips — though
+  /// its blocks are no cels.
+  ///
+  /// ⛔DERIVED, as the two above are: one answer for the mark's doors and
+  /// for the write that puts down a mark any other row was given
+  /// (`inbetween_marks_normalize.dart`).
+  bool get takesInbetweenMarks => holdsDrawings && isDrawingCel;
 
   /// Whether a row of this kind carries the button that opens how the canvas
   /// shows the camera's path (I-89 ④, 유저 2026-10-12: 「카메라 경로표시

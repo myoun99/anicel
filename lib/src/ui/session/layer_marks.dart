@@ -81,8 +81,13 @@ class LayerMarks {
   /// mark like normal (UI-R21 #3). ⚠️Unlike the exposure verb's, a
   /// SINGLE-CEL row IS markable: a mark is a flag on the cell, not a
   /// change to the covering block.
+  ///
+  /// 🗣️F-634 (유저 2026-12-01): 「se레이어는 셀이 아님」 — a row takes a mark
+  /// where its blocks are cels ([LayerKind.takesInbetweenMarks]), the one
+  /// answer the write holds them to. ↩️It asked [LayerKind.holdsDrawings],
+  /// and an SE row took the ● and ○.
   static bool _markable(Layer layer) =>
-      layer.kind.holdsDrawings && !isSyncedAttachedLayer(layer);
+      layer.kind.takesInbetweenMarks && !isSyncedAttachedLayer(layer);
 
   bool get canToggleMarkForSelection =>
       _markableFramesForSelection().isNotEmpty;
@@ -232,15 +237,5 @@ class LayerMarks {
       return;
     }
     _toggleMarksOf(frames, mark);
-  }
-
-  bool hasMarkForLayer(Layer layer, int frameIndex) {
-    if (!layer.kind.holdsDrawings) {
-      return false;
-    }
-    return _controllers.timelineController.hasMarkAt(
-      layer: layer,
-      frameIndex: frameIndex,
-    );
   }
 }

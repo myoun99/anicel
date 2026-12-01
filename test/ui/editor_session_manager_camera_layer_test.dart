@@ -100,7 +100,7 @@ void main() {
       s.exposureStateForLayer(cameraLayer, 4),
       TimelineCellExposureState.uncovered,
     );
-    expect(s.layerMarks.hasMarkForLayer(cameraLayer, 3), isFalse);
+    expect(s.layerMarks.canToggleMarkAtCurrentFrame, isFalse);
     expect(s.camera.hasCameraKeyframeAtCurrentFrame, isTrue);
 
     s.camera.removeCameraKeyframeAtCurrentFrame();

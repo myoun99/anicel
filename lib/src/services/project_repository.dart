@@ -20,6 +20,7 @@ import '../models/cut_sync_alignment.dart' show projectWithItsSyncsAligned;
 import '../models/drawing_guide.dart';
 import '../models/cut_id.dart';
 import '../models/direction_spans_normalize.dart';
+import '../models/inbetween_marks_normalize.dart';
 import '../models/cut_metadata.dart';
 import '../models/media_viewer_bookmark.dart';
 import '../models/export_overrides.dart';
@@ -361,9 +362,9 @@ class ProjectRepository {
   /// The write-time invariants. First, of every TRACK: its CONTE STRUCTURE
   /// ([projectWithItsContesLaid], F-343) — what a write did to one cut's
   /// conte made the track's, every cut's conte laid from it, and the rows
-  /// it gave a 겸용 pair one layer — so the six below read every conte as it
-  /// stands. Second, of the LINK TABLE: it names only rows that stand
-  /// ([projectWithItsLinksStanding]), so the six below read no dead member.
+  /// it gave a 겸용 pair one layer — so the seven below read every conte as
+  /// it stands. Second, of the LINK TABLE: it names only rows that stand
+  /// ([projectWithItsLinksStanding]), so the seven below read no dead member.
   /// Then, of every cut:
   /// 1. COVERING IMAGE rows ([cutWithCoveringImageRows]): an image
   ///    layer's stored timeline is ONE real 1-frame block at index 0 plus
@@ -411,6 +412,10 @@ class ProjectRepository {
   ///    end put their cameras back themselves (`CamerasFollowTheirEnds`),
   ///    and an undo that restores the whole project starts the memo afresh
   ///    and moves nothing.
+  /// 7. MARKS ON CELS ([cutWithMarksOnItsCels], F-634): a block carries
+  ///    inbetween marks only where its row takes them — of the cut's rows,
+  ///    and of the TRACK's own S rows, which no cut holds. Last, so the
+  ///    ghosts 5 laid carry none either.
   /// Identity-preserving on no-ops, so an already-normal project passes
   /// through untouched.
   Project _normalized(Project project) {
@@ -440,7 +445,7 @@ class ProjectRepository {
   ).project;
 
   /// The tracks' contes laid against [laidAgainst] — not at all when it is
-  /// null — the link table held to the rows that stand, then the six
+  /// null — the link table held to the rows that stand, then the seven
   /// invariants over every cut [memo] does not already hold settled, and
   /// the memo the next write reads.
   static ({Project project, Map<CutId, _Settled> settled}) _settle(
@@ -460,7 +465,7 @@ class ProjectRepository {
         final handles = handlesByCut[cut.id]!;
         final last = memo[cut.id];
         // A cut this write did not touch, whose のりしろ did not move, is the
-        // very instance the last write settled: all six hold.
+        // very instance the last write settled: all seven hold.
         final next =
             last != null && identical(last.cut, cut) && last.handles == handles
             ? cut
@@ -477,7 +482,11 @@ class ProjectRepository {
         );
         return next;
       });
-      return identical(cuts, track.cuts) ? track : track.copyWith(cuts: cuts);
+      // 7 holds of the track's own S rows too ([layerWithTheMarksItTakes]).
+      final seLayers = mappedOrSame(track.seLayers, layerWithTheMarksItTakes);
+      return identical(cuts, track.cuts) && identical(seLayers, track.seLayers)
+          ? track
+          : track.copyWith(cuts: cuts, seLayers: seLayers);
     });
     return (
       project: identical(tracks, project.tracks)
@@ -504,7 +513,7 @@ class ProjectRepository {
 
   static LayerId? _conteRowIdOf(Cut cut) => storyboardLayerForCut(cut)?.id;
 
-  /// The six invariants above, in their stated order, over one cut of
+  /// The seven invariants above, in their stated order, over one cut of
   /// [project] — the project being settled, read for the two things a cut
   /// cannot say alone: the vocabulary a direction block's drawing is named
   /// by, and a linked attach row's group — and over what the [last] write
@@ -559,9 +568,9 @@ class ProjectRepository {
             lastFrame: drawnFrameCount - 1,
             previousLastFrame: previousDrawnFrameCount - 1,
           );
-    return identical(camera, ruled.camera)
-        ? ruled
-        : ruled.copyWith(camera: camera);
+    return cutWithMarksOnItsCels(
+      identical(camera, ruled.camera) ? ruled : ruled.copyWith(camera: camera),
+    );
   }
 
   void updateTimesheetInfo(TimesheetInfo info) {
