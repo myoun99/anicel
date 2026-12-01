@@ -174,6 +174,8 @@ case "${LANE_TEST_FLUTTER:-ok}" in
   commit) [ "$1" = analyze ] && { echo x >> during.txt; git add during.txt; git commit -q -m "during the gates"; } ;;
   together) [ "$1" = analyze ] && { sleep 3; echo "$(basename "$PWD") analyze done" >> "$LANE_TEST_LOG"; } ;;
   red_arch) [ "$1" = test ] && { echo "[E] the red one"; exit 1; } ;;
+  # Every test passed and the run still ended red (the Surface, 12-01).
+  red_quiet) [ "$1" = test ] && { echo "00:42 +689: All tests passed!"; exit 79; } ;;
   red_with) [ "$1" = analyze ] && [ -f breaks.txt ] && exit 1 ;;
 esac
 exit 0
@@ -576,6 +578,7 @@ quiet "$E/home" open tr; commit "$HW/lane-tr" tr.txt "tr"
 : > "$LANE_TEST_LOG"
 O=$(LANE_TEST_FLUTTER=red out "$E/home" land tr)
 has "a red analyze refuses the land" "$O" "analyze is not clean"
+has "and says both gates' exit codes" "$O" "lane: the gates ended analyze=1 · architecture=0"
 check "and analyze ran once" "$(grep -c 'flutter analyze' "$LANE_TEST_LOG")" 1
 quiet "$E/home" open ta; commit "$HW/lane-ta" ta.txt "ta"
 : > "$LANE_TEST_LOG"
@@ -583,6 +586,10 @@ O=$(LANE_TEST_FLUTTER=red_arch out "$E/home" land ta)
 has "a red architecture test refuses the land" "$O" "the architecture gate is red"
 has "and shows what failed" "$O" "[E] the red one"
 check "and the architecture tests ran once" "$(grep -c 'flutter test.* test/architecture' "$LANE_TEST_LOG")" 1
+quiet "$E/home" open tq; commit "$HW/lane-tq" tq.txt "tq"
+O=$(LANE_TEST_FLUTTER=red_quiet out "$E/home" land tq)
+has "an architecture run red with every test passed refuses the land" "$O" "the architecture gate is red"
+has "and says the code it ended with — the one witness of such a run" "$O" "lane: the gates ended analyze=0 · architecture=79"
 
 say "T REFUSAL 8: a lane pays for the crate IT changed — and a stamp made elsewhere does not answer for this machine's GPU"
 cargo_runs() { grep -c "$1 cargo test" "$LANE_TEST_LOG"; }

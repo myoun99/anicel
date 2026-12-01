@@ -1301,6 +1301,14 @@ gates() {
   cp "$out/analyze" "$p/build/lane-analyze.log"
   cp "$out/architecture" "$p/build/lane-architecture.log"
   rm -rf "$out"
+  # A red gate says both exit codes. 저장 2026-12-01 (card
+  # a-gate-red-with-every-test-passing-keeps-no-exit-code): the Surface's
+  # architecture run passed all 689 — 「All tests passed!」 its last line,
+  # no [E] — and flutter test still ended non-zero; the same tree was green
+  # again, and the code, the one witness left, was read and dropped.
+  if [ "$analyzed" -ne 0 ] || [ "$tested" -ne 0 ]; then
+    echo "lane: the gates ended analyze=$analyzed · architecture=$tested" >&2
+  fi
   if [ "$analyzed" -ne 0 ]; then
     tail -20 "$p/build/lane-analyze.log" >&2
     die "analyze is not clean — this is refusal 3; the whole log: $p/build/lane-analyze.log"
