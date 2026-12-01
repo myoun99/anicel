@@ -98,7 +98,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 
-use crate::device::Engine;
+use crate::device::{Encoding, Engine};
 use crate::fail;
 use crate::kernels::blend::BLEND_WGSL;
 use crate::kernels::blend::mode::{NORMAL, PLUS};
@@ -1217,6 +1217,24 @@ impl Composite {
         Some(Composited { out, passes })
     }
 
+    /// [`Composite::run`] encoded on `encoding` after what it holds, and
+    /// submitted with it: a part of a verb's body on the engine's thread
+    /// that encodes more after it (`landing::made_on`).
+    pub(crate) fn run_on(
+        &self,
+        encoding: &mut Encoding,
+        engine: &Engine,
+        plan: &Plan,
+        tiles: &[(i32, i32)],
+        extent: [i32; 4],
+        budget: Budget,
+    ) -> Option<Composited> {
+        let out = spares::out_of(engine, tiles.len());
+        let target = Target::Tiles(&out);
+        let passes = self.walk_here(encoding, engine, plan, tiles, extent, None, &target, budget)?;
+        Some(Composited { out, passes })
+    }
+
     /// [`Composite::run`] for a walk's own use, with no edge — what a
     /// chained step's tiles, or its buffer's steps, are composited into
     /// ([`Composite::made`]): the output one of the engine's spares, its
@@ -1549,7 +1567,12 @@ impl Composite {
         budget: Budget,
     ) -> Option<usize> {
         let by = Location::caller();
-        engine.on_thread(|| self.walk_here(by, engine, plan, tiles, extent, surface, target, budget))
+        engine.on_thread(|| {
+            let mut encoding = Encoding::by(engine, by);
+            let walked = self.walk_here(&mut encoding, engine, plan, tiles, extent, surface, target, budget);
+            encoding.submit();
+            walked
+        })
     }
 
     /// `plan` walked within `budget` on this device, or refused by why not.
@@ -1574,11 +1597,13 @@ impl Composite {
         check_mask(plan)
     }
 
-    /// [`Composite::walk`] on the engine's thread, for the door that asked
-    /// at `by`.
+    /// [`Composite::walk`] on the engine's thread, encoded on `encoding`
+    /// after what it holds. A walk whose rows run first, or are gathered
+    /// first, has them run by walks of their own: what `encoding` holds
+    /// is submitted ahead of them, so they read what it encoded.
     fn walk_here(
         &self,
-        by: &'static Location<'static>,
+        encoding: &mut Encoding,
         engine: &Engine,
         plan: &Plan,
         tiles: &[(i32, i32)],
@@ -1593,6 +1618,7 @@ impl Composite {
         self.checked(plan, budget)?;
         let pages_per_pass = budget.pages;
         if plan.steps.iter().any(runs_first) {
+            encoding.submit();
             let (pages, sets, steps, lent) = self.chained(engine, plan, tiles, budget)?;
             let plan = Plan {
                 pages: &pages,
@@ -1602,7 +1628,7 @@ impl Composite {
                 ..*plan
             };
             // The same door's still: its chains ran, and this is its walk.
-            let walked = self.walk_here(by, engine, &plan, tiles, extent, surface, target, budget);
+            let walked = self.walk_here(encoding, engine, &plan, tiles, extent, surface, target, budget);
             // Held till the walk that reads them is through: a buffer is
             // no spare while a walk has yet to read it ([`spares`]).
             // ⚠️No test tells this from letting go before that walk —
@@ -1613,15 +1639,16 @@ impl Composite {
         }
         let laid = lay(plan.steps, plan.sets, tiles, plan.pages.len(), pages_per_pass)?;
         if laid.iter().all(|each| each.pages.len() <= pages_per_pass) {
-            return self.walk_laid(by, engine, plan, &laid, tiles, extent, surface, target, budget);
+            return self.walk_laid(encoding, engine, plan, &laid, tiles, extent, surface, target, budget);
         }
+        encoding.submit();
         let (pages, sets, laid) = self.gathered(engine, plan, laid, tiles, budget)?;
         let plan = Plan {
             pages: &pages,
             sets: &sets,
             ..*plan
         };
-        self.walk_laid(by, engine, &plan, &laid, tiles, extent, surface, target, budget)
+        self.walk_laid(encoding, engine, &plan, &laid, tiles, extent, surface, target, budget)
     }
 
     /// `laid` with each step reading more pages than a pass binds — a row
@@ -1921,7 +1948,7 @@ impl Composite {
     /// [`Composite::walk`] from the steps as `lay` laid them.
     fn walk_laid(
         &self,
-        by: &'static Location<'static>,
+        encoding: &mut Encoding,
         engine: &Engine,
         plan: &Plan,
         laid: &[Laid],
@@ -2017,9 +2044,7 @@ impl Composite {
         }
         // A binding holds something, even where nothing waits.
         let work = engine.work.of(engine, size.max(16));
-        let mut encoder = engine
-            .device()
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let encoder = encoding.encoder();
         let [left, top, right, bottom] = extent.map(|edge| edge as u32);
         let mut passes = 0;
         for ((run, bound_onto), rows) in runs.into_iter().zip(bands) {
@@ -2090,10 +2115,9 @@ impl Composite {
                     Encoded { pipeline, bound, groups }
                 })
                 .collect();
-            encode_on(engine, &mut encoder, &dispatches);
+            encode_on(engine, encoder, &dispatches);
             passes += dispatches.len();
         }
-        engine.queue.submit_by(by, [encoder.finish()]);
         Some(passes)
     }
 }

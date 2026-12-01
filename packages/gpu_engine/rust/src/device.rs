@@ -601,6 +601,7 @@ impl Queue {
         by: &'static Location<'static>,
         buffers: impl IntoIterator<Item = wgpu::CommandBuffer>,
     ) {
+        ahead_of_none();
         let (queue, buffers): (_, Vec<_>) = (self.queue.clone(), buffers.into_iter().collect());
         let (submits, made) = (self.submits.clone(), self.submits.note(by));
         let took = &self.thread.took;
@@ -648,6 +649,102 @@ impl Queue {
     pub(crate) fn on_submitted_work_done(&self, callback: impl FnOnce() + Send + 'static) {
         self.queue.on_submitted_work_done(callback);
     }
+}
+
+/// The one encoder a verb's body encodes its parts on, one after another,
+/// submitted where the body says ([`Encoding::submit`]) — as made at the
+/// line that opened it, for all that is noted and told of it
+/// ([`Queue::submit_by`]). What it holds when it is let go of is
+/// submitted then, as each part was submitted when it was done before.
+///
+/// 🚨WHY ONE (card a-transform-drag-over-folder-rows-draws-a-frame-in-a-
+/// third-of-a-second ③, 2026-12-02): an encoder's fixed cost — its finish,
+/// and the submit's books of it — is paid by each command buffer, however
+/// little it holds and however many go in one submit. 🔬메인 PC, release,
+/// the engine's thread: a copy a command buffer 0.08 to 0.19 ms, 300
+/// copies on one 0.002 ms each; 300 command buffers in one submit 0.10
+/// to 0.12 ms each. A stamp landing's finish was four — the stamp, the
+/// walk that lays it, the compare and the copy read back — 1.73 ms of the
+/// engine's thread a step of a box dragged over three rows (S5_BA cut 352,
+/// 메인 PC 테스트 VM, the GPU's clock off).
+///
+/// ⚠️ITS PARTS RUN WHEN IT IS SUBMITTED, NOT WHEN THEY ARE ENCODED: what a
+/// part asks of the GPU some other way — a submit of its own, a map, a
+/// write of the queue's — is asked after [`Encoding::submit`], or it runs
+/// ahead of what was encoded before it. And it is a body's: one that
+/// outlived the body would hold the spares it let go of
+/// (`composite/spares.rs`) for a body after it to take and write first.
+pub(crate) struct Encoding<'a> {
+    engine: &'a Engine,
+    by: &'static Location<'static>,
+    encoder: Option<wgpu::CommandEncoder>,
+}
+
+impl<'a> Encoding<'a> {
+    /// An encoding of `engine`'s, as made where this is called.
+    #[track_caller]
+    pub(crate) fn new(engine: &'a Engine) -> Self {
+        Self::by(engine, Location::caller())
+    }
+
+    /// An encoding of `engine`'s, as made at `by`: a door that lends its
+    /// body to the engine's thread, past which `#[track_caller]` carries
+    /// no caller (`Composite::walk`).
+    pub(crate) fn by(engine: &'a Engine, by: &'static Location<'static>) -> Self {
+        Self { engine, by, encoder: None }
+    }
+
+    /// The encoder the next part encodes on.
+    pub(crate) fn encoder(&mut self) -> &mut wgpu::CommandEncoder {
+        let engine = self.engine;
+        self.encoder.get_or_insert_with(|| {
+            HOLDING.with(|holding| holding.set(holding.get() + 1));
+            engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default())
+        })
+    }
+
+    /// Submits what is encoded so far, if anything: what is asked of the
+    /// GPU after this runs after it.
+    pub(crate) fn submit(&mut self) {
+        if let Some(encoder) = self.let_go() {
+            self.engine.queue.submit_by(self.by, [encoder.finish()]);
+        }
+    }
+
+    /// What is encoded so far, this encoding's no more.
+    fn let_go(&mut self) -> Option<wgpu::CommandEncoder> {
+        let encoder = self.encoder.take()?;
+        HOLDING.with(|holding| holding.set(holding.get() - 1));
+        Some(encoder)
+    }
+}
+
+impl Drop for Encoding<'_> {
+    fn drop(&mut self) {
+        // A panic's unwinding submits nothing more: what was encoded is
+        // let go of, as a part that panicked before submitting was.
+        match std::thread::panicking() {
+            true => drop(self.let_go()),
+            false => self.submit(),
+        }
+    }
+}
+
+thread_local! {
+    /// The encodings on this thread holding parts not yet submitted
+    /// ([`Encoding`]): a submit made past one would run ahead of them.
+    static HOLDING: Cell<u32> = const { Cell::new(0) };
+}
+
+/// That no encoding on this thread holds parts a submit made now would run
+/// ahead of — what [`Encoding`] asks of its body, told where it is broken
+/// as a test runs.
+fn ahead_of_none() {
+    debug_assert_eq!(
+        HOLDING.with(Cell::get),
+        0,
+        "a submit while an encoding holds parts unsubmitted: it would run ahead of them",
+    );
 }
 
 impl Engine {
@@ -1179,7 +1276,14 @@ impl Engine {
     /// that was submitted: what a verb hands back to the app (the cel pixel
     /// pass's counts and runs) and what the tests read.
     pub(crate) fn read_buffer(&self, buffer: &wgpu::Buffer) -> Option<Vec<u8>> {
-        let readback = self.staged(buffer, buffer.size());
+        self.read_buffer_on(&mut Encoding::new(self), buffer)
+    }
+
+    /// [`Self::read_buffer`] after what `encoding` holds: its copy encoded
+    /// there, and all of it submitted before the wait.
+    pub(crate) fn read_buffer_on(&self, encoding: &mut Encoding, buffer: &wgpu::Buffer) -> Option<Vec<u8>> {
+        let readback = self.staged_on(encoding, buffer, buffer.size());
+        encoding.submit();
         self.mapped(&readback)
     }
 
@@ -1199,7 +1303,20 @@ impl Engine {
         buffer: &wgpu::Buffer,
         then: impl FnOnce(Option<&[u8]>) + Send + 'static,
     ) {
-        self.map_then(self.staged(buffer, buffer.size()), move |mapped| {
+        self.read_buffer_then_on(&mut Encoding::new(self), buffer, then);
+    }
+
+    /// [`Self::read_buffer_then`] after what `encoding` holds: its copy
+    /// encoded there, and all of it submitted before the map is asked.
+    pub(crate) fn read_buffer_then_on(
+        &self,
+        encoding: &mut Encoding,
+        buffer: &wgpu::Buffer,
+        then: impl FnOnce(Option<&[u8]>) + Send + 'static,
+    ) {
+        let staged = self.staged_on(encoding, buffer, buffer.size());
+        encoding.submit();
+        self.map_then(staged, move |mapped| {
             match mapped.as_ref().ok().and_then(|buffer| buffer.get_mapped_range(..).ok()) {
                 Some(view) => then(Some(&view)),
                 None => then(None),
@@ -1251,12 +1368,17 @@ impl Engine {
     /// A buffer the CPU maps, its copy of `buffer`'s first `size` bytes —
     /// a multiple of 4 — submitted: what [`Self::map`] then maps.
     pub(crate) fn staged(&self, buffer: &wgpu::Buffer, size: u64) -> wgpu::Buffer {
+        let mut encoding = Encoding::new(self);
+        let readback = self.staged_on(&mut encoding, buffer, size);
+        encoding.submit();
+        readback
+    }
+
+    /// [`Self::staged`], its copy encoded on `encoding` — submitted with
+    /// it, not here.
+    pub(crate) fn staged_on(&self, encoding: &mut Encoding, buffer: &wgpu::Buffer, size: u64) -> wgpu::Buffer {
         let readback = self.readback(size);
-        let mut encoder = self
-            .device()
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        encoder.copy_buffer_to_buffer(buffer, 0, &readback, 0, size);
-        self.queue.submit([encoder.finish()]);
+        encoding.encoder().copy_buffer_to_buffer(buffer, 0, &readback, 0, size);
         readback
     }
 
@@ -3487,6 +3609,51 @@ mod tests {
         assert_ne!(on.try_recv().expect("the open ran"), std::thread::current().id());
         // SAFETY: `made` came from `opened`, nothing made on it.
         unsafe { gpu_engine_close(made) };
+    }
+
+    // What an encoding holds is submitted where its body says, all of it
+    // in the order it was encoded — and what is let go of unsubmitted is
+    // submitted then. A submit made past an encoding holding parts would
+    // run ahead of them: a test is told so where it happens.
+    #[test]
+    fn an_encoding_submits_its_parts_once_in_their_order_and_a_submit_ahead_of_them_is_told() {
+        use super::Encoding;
+        let engine = first_engine();
+        let made = |label| {
+            engine.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(label),
+                size: 8,
+                usage: wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            })
+        };
+        let (first, second) = (made("first"), made("second"));
+        engine.queue.write_buffer(&first, 0, &[1, 2, 3, 4, 5, 6, 7, 8]);
+        done_here(engine).expect("the GPU done");
+        let before = engine.queue.submits.kept_now().last().map_or(0, |submit| submit.number);
+        let mut encoding = Encoding::new(engine);
+        encoding.encoder().copy_buffer_to_buffer(&first, 0, &second, 0, 4);
+        encoding.encoder().copy_buffer_to_buffer(&second, 0, &second, 4, 4);
+        let read = engine.read_buffer_on(&mut encoding, &second).expect("a read");
+        assert_eq!(read, [1, 2, 3, 4, 1, 2, 3, 4], "the second copy reads the first's");
+        let made_now: Vec<_> =
+            engine.queue.submits.kept_now().into_iter().filter(|submit| submit.number > before).collect();
+        assert_eq!(made_now.len(), 1, "the copies and the read's, one submit: {made_now:?}");
+        // Let go of holding a part: submitted then.
+        let mut encoding = Encoding::new(engine);
+        encoding.encoder().copy_buffer_to_buffer(&first, 4, &second, 0, 4);
+        drop(encoding);
+        assert_eq!(engine.read_buffer(&second).expect("a read"), [5, 6, 7, 8, 1, 2, 3, 4]);
+        if cfg!(debug_assertions) {
+            let mut holding = Encoding::new(engine);
+            holding.encoder().copy_buffer_to_buffer(&first, 0, &second, 0, 4);
+            let ahead = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| engine.queue.submit([])));
+            let told = ahead.expect_err("a submit ahead of the parts held is told");
+            let said = told.downcast_ref::<String>().map(String::as_str).unwrap_or_default();
+            assert!(said.contains("ahead of them"), "{said}");
+            holding.submit();
+            engine.queue.submit([]);
+        }
     }
 
     #[test]

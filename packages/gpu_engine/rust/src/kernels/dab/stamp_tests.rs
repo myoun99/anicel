@@ -5,7 +5,7 @@
 use std::sync::OnceLock;
 
 use super::{Gradient, Paint, Shape, Source, StampLanding, Stamped, Stamps};
-use crate::device::Engine;
+use crate::device::{Encoding, Engine};
 use crate::kernels::blend::mode::{ERASE, NORMAL};
 use crate::kernels::composite::{Composite, TILE, TILE_BYTES, TileAt};
 use crate::kernels::dab::abi::{
@@ -57,7 +57,7 @@ fn pages(stamped: &Stamped) -> Vec<Vec<u32>> {
 /// `source` stamped from `first_page` on, `per_page` tiles a page.
 fn stamped(source: &Source, first_page: u16, per_page: usize) -> Option<Stamped> {
     let engine = first_engine();
-    stamps().stamp_by(engine, source, first_page, (per_page, room(engine)))
+    stamps().stamp_by(&mut Encoding::new(engine), engine, source, first_page, (per_page, room(engine)))
 }
 
 /// `source` stamped from page 0 on, a page binding no more than `rows` rows
@@ -65,7 +65,7 @@ fn stamped(source: &Source, first_page: u16, per_page: usize) -> Option<Stamped>
 fn stamped_in_rows(source: &Source, rows: u64, row_bytes: u64) -> Option<Stamped> {
     let engine = first_engine();
     let step = u64::from(engine.device().limits().min_storage_buffer_offset_alignment);
-    stamps().stamp_by(engine, source, 0, (usize::MAX, step + rows * row_bytes))
+    stamps().stamp_by(&mut Encoding::new(engine), engine, source, 0, (usize::MAX, step + rows * row_bytes))
 }
 
 /// `mask` stamped in orange, its byte for an alpha.
