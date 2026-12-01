@@ -57,6 +57,91 @@ void main() {
 
       expect(letGo, 1);
     });
+
+    // 🔬2026-12-01 (card a-conte-scrub-over-a-cut-ol-reset-the-gpu-driver-
+    // on-the-main-pc), the whole editor on a drawn cel, its device lost and
+    // the app opening another by the launch's path: a session's caches,
+    // told the engine went, read the cel (`RenderCaches._onTheEngine` →
+    // `BrushFrameStore.recordWhatWentWithTheDevice`), the ledger made its
+    // tile again and the stroke took the next engine by the first ask
+    // (`EngineStrokes.take` → `appGpuEngine`); a frame's view told next
+    // asked for its tools (`openAppGpuEngine`), which said that engine
+    // open there and then — inside the telling of the letting go. Every
+    // screen told after them read an engine open and never heard its own
+    // went: the canvas and the grids kept the textures of the engine let
+    // go, and each frame after was refused — 「a job on one engine named
+    // what another engine made」, 39 of 40 steps, and told as a refusal.
+    test('🚨hears the engine let go though one told before it had the next '
+        'opened, and said open, in its own hearing — a word reaches every '
+        'one of them before the next is told', () async {
+      await openAppGpuEngine();
+      final heard = <String>[];
+      final first = StandsOnTheAppsEngine(
+        letGo: () {
+          heard.add('first: let go');
+          // The next engine opened by the first that asks, with no word
+          // of it — and then asked for by one that waits for its opening.
+          appGpuEngine;
+          unawaited(openAppGpuEngine());
+        },
+        opened: (_) => heard.add('first: opened'),
+      )..start();
+      addTearDown(first.stop);
+      final last = StandsOnTheAppsEngine(
+        letGo: () => heard.add(
+          'last: let go, ${appGpuEngineOpen.value == null ? 'none' : 'one'} '
+          'said open',
+        ),
+        opened: (engine) => heard.add(
+          'last: opened, ${identical(engine, appGpuEngineOpen.value)}',
+        ),
+      )..start();
+      addTearDown(last.stop);
+
+      final gone = theAppsEngineLostAndLetGo();
+      await pumpEventQueue();
+
+      expect(heard, [
+        'first: let go',
+        'last: let go, none said open',
+        'first: opened',
+        'last: opened, true',
+      ]);
+      expect(appGpuEngineOpen.value, isNot(same(gone)));
+      expect(appGpuEngineOpen.value, same(appGpuEngine));
+    });
+
+    test('is told the words said inside a telling in the order they were '
+        'said: the next engine opened, then let go', () async {
+      await openAppGpuEngine();
+      final heard = <String>[];
+      var lettingsGo = 0;
+      final first = StandsOnTheAppsEngine(
+        letGo: () {
+          lettingsGo += 1;
+          if (lettingsGo > 1) {
+            return;
+          }
+          // The next engine said open in this hearing, and gone — let go
+          // — before the hearing is over.
+          appGpuEngine;
+          unawaited(openAppGpuEngine());
+          theAppsEngineLostAndLetGo();
+        },
+      )..start();
+      addTearDown(first.stop);
+      final last = StandsOnTheAppsEngine(
+        letGo: () => heard.add('let go'),
+        opened: (_) => heard.add('opened'),
+      )..start();
+      addTearDown(last.stop);
+
+      theAppsEngineLostAndLetGo();
+      await pumpEventQueue();
+
+      expect(heard, ['let go', 'opened', 'let go']);
+      expect(appGpuEngineOpen.value, isNull);
+    });
   });
 
   group('the texture a box is shown through', () {

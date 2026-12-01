@@ -1,4 +1,5 @@
 import 'dart:async' show FutureOr, unawaited;
+import 'dart:collection' show Queue;
 import 'dart:convert' show LineSplitter;
 import 'dart:ui' show RootIsolateToken;
 
@@ -626,20 +627,52 @@ final _Open _opened = _Open();
 /// word, and what stands on it is let go of all the same
 /// ([StandsOnTheAppsEngine]); a value that goes from null to null tells no
 /// one.
+///
+/// 🚨A WORD REACHES EVERY ONE THAT HEARS BEFORE THE NEXT IS TOLD: one said
+/// while another is being told waits its turn ([_toTell]), and [value] is
+/// the word being told till all have heard it. What hears reads [value]
+/// to know which word it is ([StandsOnTheAppsEngine]), so a word told
+/// inside the telling of another changed what the rest heard.
+/// 🔬2026-12-01 (card a-conte-scrub-over-a-cut-ol-reset-the-gpu-driver-on-
+/// the-main-pc; the whole editor on a drawn cel, its device lost, the app
+/// opening another by the launch's path): a session's caches, told the
+/// engine went, read the cel — the ledger made its tile again and the
+/// stroke took the next engine by the first ask ([appGpuEngine]) — and a
+/// frame's view told next asked for its tools ([openAppGpuEngine]), which
+/// said that engine open there and then. Every screen told after them
+/// read an engine open and never heard its own went: the canvas and the
+/// grids kept the textures of the engine let go, each frame after was
+/// refused (「a job on one engine named what another engine made」, 39 of
+/// 40 steps) and the refusal was told the user.
 final class _Open extends ChangeNotifier
     implements ValueListenable<GpuEngine?> {
   @override
   GpuEngine? get value => _value;
   GpuEngine? _value;
 
-  void opened(GpuEngine engine) {
-    _value = engine;
-    notifyListeners();
-  }
+  /// The words still to tell, the oldest first, and whether one is being
+  /// told now.
+  final Queue<GpuEngine?> _toTell = Queue();
+  bool _telling = false;
 
-  void letGo() {
-    _value = null;
-    notifyListeners();
+  void opened(GpuEngine engine) => _tell(engine);
+
+  void letGo() => _tell(null);
+
+  void _tell(GpuEngine? word) {
+    _toTell.add(word);
+    if (_telling) {
+      return;
+    }
+    _telling = true;
+    try {
+      while (_toTell.isNotEmpty) {
+        _value = _toTell.removeFirst();
+        notifyListeners();
+      }
+    } finally {
+      _telling = false;
+    }
   }
 }
 
