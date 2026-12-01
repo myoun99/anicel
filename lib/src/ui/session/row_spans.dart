@@ -4,9 +4,11 @@ import '../../models/layer_id.dart';
 import '../../models/timeline_frame_range.dart' show exposureBlockAt;
 import '../../models/range_snap.dart';
 import '../../models/timeline_row_address.dart';
+import '../../models/track_conte_row.dart' show trackConteRowOf;
 import '../../models/track_frame_axis.dart';
 import '../../models/track_id.dart';
 import '../../services/playback/playback_frame_mapping.dart';
+import '../storyboard_layer_policy.dart' show conteRowBlockAt;
 import '../timeline/instruction_span_editing.dart';
 import 'folder_bands.dart';
 import 'project_settings.dart';
@@ -151,6 +153,12 @@ class RowSpans {
       case TrackRowAddress():
         return axis.cutBlockAt;
       case LayerRowAddress(:final layerId):
+        // A conte row snaps to its panels, cut by cut (I-73-cross-cut-
+        // sweep) — as a cut's own row snaps to its blocks.
+        if (trackConteRowOf(layerId) case (:final seat, trackId: _)) {
+          return (frame) =>
+              conteRowBlockAt(axis.entries, seat: seat, frame: frame);
+        }
         // Resolved on the row's OWN track: the active-track lookup left
         // every unselected track's sounds snapless.
         final layer = _trackSe.trackSeAnywhere(layerId)?.layer;

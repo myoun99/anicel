@@ -26,7 +26,8 @@ import '../services/commands/update_cut_durations_command.dart';
 import '../services/commands/update_layer_timeline_command.dart';
 import '../services/commands/update_project_trailing_frames_command.dart';
 import '../services/history_manager.dart';
-import '../services/project_lookup.dart' show celBankLanesOf, cutWritingRow;
+import '../services/project_lookup.dart'
+    show celBankLanesOf, cutWritingRow, layerAnywhereOrNull;
 import '../services/project_repository.dart';
 
 part 'timeline/timeline_marks.dart';
@@ -758,6 +759,19 @@ class TimelineController {
     // which is exactly the identity a global row wants.
     for (final layer in _trackSeLayers?.call() ?? const <Layer>[]) {
       if (layer.id == layerId) {
+        return layer;
+      }
+    }
+
+    // A row of ANOTHER cut is found where it is, as the write finds it
+    // (`ProjectRepository.updateLayer` — every cut, every track): a band on
+    // a track's conte row holds each cut's own layer of it
+    // (I-73-cross-cut-sweep, 유저 2026-12-01: 「다른컷간 블록 선택범위
+    // 작동하게」). ↩️The lens's cut alone was asked, so a verb over the
+    // band's other cuts threw.
+    final project = _repository.currentProject;
+    if (project != null) {
+      if (layerAnywhereOrNull(project, layerId) case final layer?) {
         return layer;
       }
     }

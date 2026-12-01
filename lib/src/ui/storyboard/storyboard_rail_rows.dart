@@ -3174,17 +3174,24 @@ class _StoryboardRailRows {
       }
     }
     // The CONTE rows close the group, under the V row and the V row's own
-    // lanes (I-73): one a seat ([_shownConteSeats]). Each is stood on
-    // ([_StoryboardRailSlot.standRow]) — no track-axis select-drag lands on
-    // it — and carries the columns its head does, once a cut holds a layer
-    // at its seat to be that head.
+    // lanes (I-73): one a seat ([_shownConteSeats]). Each is a row of the
+    // track's band, as an S row is — a track-axis select-drag lands on it
+    // and reaches across the cuts — and carries the columns its head does,
+    // once a cut holds a layer at its seat to be that head.
+    //
+    // 🗣️I-73-cross-cut-sweep (유저 2026-12-01): 「다른컷간 블록
+    // 선택범위작동하게 한다는거 싹 다 가능하게 … 진짜 일반 어태치행이랑
+    // 가까워지도록」. ↩️Stood on alone ([_StoryboardRailSlot.standRow]):
+    // no track-axis select-drag landed on it (「컷 클램핑만」, 10-08), so a
+    // sweep down from an S row stopped at the V row. The camera row stays
+    // so (I-73-cross-cut-sweep-Q3: 「카메라 행은 지금처럼 컷 안」).
     for (final seat in _shownConteSeats(track)) {
       final rowId = trackConteRowId(track.id, seat: seat);
       final head = headsWired
           ? _inHand(track, _conteRow(track, seat))?.layer
           : null;
       slots.add((
-        row: null,
+        row: LayerRowAddress(rowId),
         laneRow: null,
         standRow: LayerRowAddress(rowId),
         bandRow: false,
@@ -3491,6 +3498,9 @@ class _StoryboardRailRows {
             onRowFramePress: _state.widget.onRowFramePress,
             stripEdges: _state.widget.stripEdges,
             stripSelect: _state.widget.stripSelect,
+            seSelect: _state.widget.seSelect,
+            railSweepAt: _railSweepOn(track.id),
+            moveRows: _seMoveRows(track),
             onCreateStoryboardLayer: _state.widget.onCreateStoryboardLayer,
             onEditConteBlock: _state.widget.onEditConteBlock,
             conteCelContent: _state.widget.conteCelContent,

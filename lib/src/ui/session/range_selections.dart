@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show ValueNotifier;
 
 import '../../models/attached_layer_resolve.dart' show isSyncedAttachedLayer;
+import '../../models/conte_group.dart' show conteSeatOf;
 import '../../models/held_blocks.dart'
     show HeldBand, HeldRun, heldRunOn, heldSpanOn, keptSpanOn;
 import '../../models/layer.dart';
@@ -16,16 +17,19 @@ import '../../models/timeline_row_address.dart';
 import '../../models/working_panel.dart';
 import '../../models/track_projection_row.dart'
     show projectionRowIdOf, projectionRowUnder;
+import '../../models/track_conte_row.dart' show trackConteRowOf;
 import '../../models/track_frame_range.dart';
 import '../../models/track_id.dart';
 import '../../models/track_transform_lane_carrier.dart';
-import '../storyboard_layer_policy.dart' show projectedLayerInHand;
+import '../storyboard_layer_policy.dart'
+    show conteRowGlobalFrameOf, conteRowPieces, projectedLayerInHand;
 import '../timeline/timeline_row_span_resolver.dart'
     show resolveSelectionSpanOverAddresses;
 import '../timeline/timeline_section_policy.dart';
 import 'playback_rig.dart';
 import 'project_settings.dart';
 import 'row_spans.dart';
+import 'row_written_by_id.dart';
 import 'session_roles.dart';
 import 'track_se_display.dart';
 
@@ -916,20 +920,55 @@ class RangeSelections {
       if (rowLayerId == null) {
         continue;
       }
-      final layer = _project.trackSeGlobalLayerById(rowLayerId);
-      if (layer == null) {
-        continue;
-      }
-      final starts = selectionBlockStarts(
-        layer,
-        selection.startFrame,
-        selection.endFrameExclusive,
-      );
-      if (starts.isNotEmpty) {
-        byLayer[rowLayerId] = starts;
+      for (final piece in _rowPieces(selection, rowLayerId)) {
+        final starts = selectionBlockStarts(
+          piece.layer,
+          piece.start,
+          piece.endExclusive,
+        );
+        if (starts.isNotEmpty) {
+          byLayer[piece.layer.id] = starts;
+        }
       }
     }
     return byLayer.isEmpty ? null : byLayer;
+  }
+
+  /// The layers [selection]'s row [rowLayerId] holds blocks in, each with
+  /// the band's frames on it in its own keys: an S row's one global layer
+  /// over the band as it stands, and a conte row's layer in each cut the
+  /// band reaches, over the frames of it the band covers
+  /// ([conteRowPieces], I-73-cross-cut-sweep).
+  List<({Layer layer, int start, int endExclusive})> _rowPieces(
+    TrackFrameRangeSelection selection,
+    LayerId rowLayerId,
+  ) {
+    if (trackConteRowOf(rowLayerId) case (:final trackId, :final seat)
+        when trackId == selection.trackId) {
+      return [
+        for (final piece in conteRowPieces(
+          _projectSettings.axisForTrack(trackId).entries,
+          seat: seat,
+          start: selection.startFrame,
+          endExclusive: selection.endFrameExclusive,
+        ))
+          (
+            layer: piece.layer,
+            start: piece.start,
+            endExclusive: piece.endExclusive,
+          ),
+      ];
+    }
+    final layer = _project.trackSeGlobalLayerById(rowLayerId);
+    return layer == null
+        ? const []
+        : [
+            (
+              layer: layer,
+              start: selection.startFrame,
+              endExclusive: selection.endFrameExclusive,
+            ),
+          ];
   }
 
   /// THE live band, held for an edit that can move the blocks it holds so
@@ -957,7 +996,7 @@ class RangeSelections {
     final rows = <LayerId, HeldRun>{
       for (final MapEntry(key: id, value: starts)
           in (selectionBlocksToDeleteByLayer() ?? const {}).entries)
-        if (_project.commitLayerById(id) case final layer?)
+        if (_project.rowWrittenById(id) case final layer?)
           id: ?heldRunOn(layer, starts),
     };
     final find = actsOnIt ? heldSpanOn : keptSpanOn;
@@ -987,14 +1026,28 @@ class RangeSelections {
         ),
         rows: rows,
         find: find,
-        // The track's rows key the track's own axis: nothing lies behind it.
-        behind: (_) => 0,
-        committed: _project.commitLayerById,
+        // An S row keys the track's own axis — nothing lies behind it — and
+        // a cut's conte layer its cut's own (I-73-cross-cut-sweep).
+        behind: (id) => _behindOnTrack(onTrack.trackId, id),
+        committed: _project.rowWrittenById,
         write: (span) =>
             _selection.trackFrameRangeSelection.value = onTrack.spanning(span),
       );
     }
     return null;
+  }
+
+  /// How far [id]'s keys run ahead of [trackId]'s axis, as its cuts lie
+  /// now: a cut's conte layer counts from the cut's conte
+  /// ([conteRowGlobalFrameOf]), and every other row of a track's band is
+  /// keyed on the track itself.
+  int _behindOnTrack(TrackId trackId, LayerId id) {
+    for (final entry in _projectSettings.axisForTrack(trackId).entries) {
+      if (conteSeatOf(entry.cut, id) != null) {
+        return -conteRowGlobalFrameOf(entry, 0);
+      }
+    }
+    return 0;
   }
 
   /// [edit], one that can push the band's blocks without acting on them,

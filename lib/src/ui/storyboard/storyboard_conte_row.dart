@@ -65,6 +65,9 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
     this.onRowFramePress,
     this.stripEdges,
     this.stripSelect,
+    this.seSelect,
+    this.railSweepAt,
+    this.moveRows = const [],
     this.onCreateStoryboardLayer,
     this.onEditConteBlock,
     this.conteCelContent,
@@ -134,6 +137,23 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
   /// Range selection on the panels — the cut's own, on the cut's own axis.
   /// Null keeps the row display-only.
   final StoryboardStripSelectCallbacks? stripSelect;
+
+  /// THE TRACK'S BAND on the panels (I-73-cross-cut-sweep) — the S rows'
+  /// own selection ([_storyboardBandCallbacks]): a sweep from this row
+  /// reaches across the cuts and down the rail ([railSweepAt]), and a press
+  /// inside the band moves it over [moveRows]. Null keeps the cut's own
+  /// selection ([stripSelect]).
+  ///
+  /// 🗣️유저 2026-12-01: 「다른컷간 블록 선택범위작동하게 한다는거 싹 다
+  /// 가능하게 … 진짜 일반 어태치행이랑 가까워지도록」.
+  final StoryboardSeSelectCallbacks? seSelect;
+
+  /// What a sweep from this row has swept over the rail
+  /// ([_StoryboardRailRows._railSweepOn]).
+  final _RailSweepAt? railSweepAt;
+
+  /// The rows a move of the band may land on.
+  final List<TimelineDisplayRow> moveRows;
 
   /// D30: pressed on a no-layer cut's CREATE affordance. The gate and the
   /// dispatch both live with the host's session pair
@@ -278,6 +298,15 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
   /// blocks lay over the cut block and shadowed it. They lie under it now,
   /// on a row no cut selection covers.
   TimelineRangeGestureCallbacks? _stripGesture() {
+    if (seSelect case final select?) {
+      return _storyboardBandCallbacks(
+        row: LayerRowAddress(trackConteRowId(trackId, seat: seat)),
+        select: select,
+        railSweepAt: railSweepAt,
+        rows: moveRows,
+        pointerRowsAt: pointerRowsAt,
+      );
+    }
     final stripSelect = this.stripSelect;
     if (stripSelect == null) {
       return null;
@@ -417,6 +446,9 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
     onRowFramePress != null,
     stripEdges != null,
     stripSelect != null,
+    seSelect != null,
+    railSweepAt != null,
+    ByList(moveRows),
     onCreateStoryboardLayer != null,
     onEditConteBlock != null,
     conteCelContent != null,
@@ -486,7 +518,8 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
               frameAt: (local) => _frameAtX(local.dx),
               onRowFramePress: _pressed,
               onEdit: edit,
-              onShiftTap: stripSelect?.shiftFrom == null
+              onShiftTap:
+                  (seSelect?.shiftFrom ?? stripSelect?.shiftFrom) == null
                   ? null
                   : standDownForTheRange,
             ),
