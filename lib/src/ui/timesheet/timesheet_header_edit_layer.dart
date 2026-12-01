@@ -73,8 +73,8 @@ class TimesheetHeaderEditLayer extends StatelessWidget {
                 SheetMemoSide.left => 'timesheet-memo-edit-p$page',
                 SheetMemoSide.right => 'timesheet-memo-right-edit-p$page',
               },
-              box: layout.memoEditBox(page, side),
-              textRect: layout.memoWordsRect(page, side),
+              box: layout.memoEditBox(page, side, face: face),
+              textRect: layout.memoWordsRect(page, side, face: face),
               text: layout.document.memoTextOf(page, side: side),
               style: TimesheetDocumentPainter.wordsStyle(
                 face,

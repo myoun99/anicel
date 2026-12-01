@@ -75,7 +75,7 @@ TimesheetDocument cutSheetDocument(
           pages: pages,
           words: paperWords(session),
         ))
-          lines.writtenIn(words),
+          lines.runOnIn(words),
       ];
     },
     linkedCuts: sheetLinkedCutNames(session.repository.requireProject(), cut),

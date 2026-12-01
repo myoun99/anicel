@@ -15,6 +15,7 @@ import 'layer_process.dart';
 import 'project_frame_rate.dart' show secondsPlusFramesLabel;
 import 'se_dialogue_spacing.dart';
 import 'se_line_type.dart';
+import 'sheet_fixed_lines.dart' show SheetLine;
 import 'sheet_memo_side.dart';
 import 'sheet_paint_layer.dart' show SheetPaintLayer;
 import 'sheet_sources.dart';
@@ -472,7 +473,7 @@ class TimesheetDocument {
     // What each page writes of itself in its memo band (F-542), asked of its
     // caller as the pages stand: `cutSheetDocument` gathers it, the sheet's
     // geometry stays here.
-    List<List<String>> Function(SheetPages pages)? fixedLinesOfPages,
+    List<List<SheetLine>> Function(SheetPages pages)? fixedLinesOfPages,
     // The cuts it is 겸용 with, by name ([linkedCuts]) — the work's, which
     // `cutSheetDocument` reads.
     List<String> linkedCuts = const [],
@@ -748,10 +749,10 @@ class TimesheetDocument {
 
   /// What each page writes of itself over its memos, by page: a conte cell's
   /// fixed lines (`SheetFixedLines`, F-542), never in a memo.
-  final List<List<String>> pageFixedLines;
+  final List<List<SheetLine>> pageFixedLines;
 
   /// The fixed lines on page [page], none where it writes none.
-  List<String> fixedLinesOf(int page) =>
+  List<SheetLine> fixedLinesOf(int page) =>
       page >= 0 && page < pageFixedLines.length
       ? pageFixedLines[page]
       : const [];

@@ -21,6 +21,7 @@ import 'package:anicel/src/models/layer_link_registry.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/property_track.dart';
+import 'package:anicel/src/models/sheet_fixed_lines.dart' show sheetRunOn;
 import 'package:anicel/src/models/sheet_memo_side.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timesheet_document.dart';
@@ -169,7 +170,7 @@ void main() {
       ),
       words: (ol: olWord, wholeCut: ja.wholeCut),
     ))
-      page.writtenIn(ja),
+      [for (final line in page.runOnIn(ja)) line.join(sheetRunOn)],
   ];
 
   /// What each of the pages of cut [index] writes.
@@ -523,8 +524,12 @@ void main() {
         fixedLinesOfPages: (pages) {
           asked = pages;
           return const [
-            ['a'],
-            ['b'],
+            [
+              ['a'],
+            ],
+            [
+              ['b'],
+            ],
           ];
         },
       );
@@ -534,7 +539,9 @@ void main() {
         drawnFrames: document.drawnFrameCount,
       ));
       expect(document.pages, hasLength(2), reason: '⛔전제');
-      expect(document.fixedLinesOf(1), ['b']);
+      expect(document.fixedLinesOf(1), [
+        ['b'],
+      ]);
       expect(document.fixedLinesOf(2), isEmpty);
       expect(document.fixedLinesOf(-1), isEmpty);
     });
@@ -547,11 +554,14 @@ void main() {
             notationLanguage: language,
           );
 
-      List<String> printed() => cutSheetDocument(
-        session,
-        cut: session.repository.requireProject().tracks.single.cuts.first,
-        cutStartFrame: 0,
-      ).fixedLinesOf(0);
+      List<String> printed() => [
+        for (final line in cutSheetDocument(
+          session,
+          cut: session.repository.requireProject().tracks.single.cuts.first,
+          cutStartFrame: 0,
+        ).fixedLinesOf(0))
+          line.join(sheetRunOn),
+      ];
 
       writeIn(AppLanguage.ja);
       expect(printed().first, 'カット頭 FI');
@@ -574,7 +584,9 @@ void main() {
           cut: session.repository.requireProject().tracks.single.cuts.first,
           cutStartFrame: 0,
         ).fixedLinesOf(0),
-        ['1f-24f PAN (컷 전체)'],
+        [
+          ['1f-24f PAN (컷 전체)'],
+        ],
       );
     });
 
@@ -624,7 +636,9 @@ void main() {
         ),
         projectName: 'P',
         fps: 24,
-        fixedLinesOfPages: (_) => lines,
+        fixedLinesOfPages: (_) => [
+          for (final page in lines) [for (final line in page) [line]],
+        ],
       ),
     );
 
@@ -649,14 +663,14 @@ void main() {
         closeTo(TimesheetDocumentPainter.memoColumnGap, 1e-9),
       );
       expect(l.width, closeTo(r.width, 1e-9));
-      expect(layout.memoWordsRect(0, left), l);
-      expect(layout.memoWordsRect(0, right), r);
+      expect(layout.memoWordsRect(0, left, face: _face), l);
+      expect(layout.memoWordsRect(0, right, face: _face), r);
       expect(
-        layout.memoEditBox(0, left),
+        layout.memoEditBox(0, left, face: _face),
         Rect.fromLTRB(band.left, band.top, band.center.dx, band.bottom),
       );
       expect(
-        layout.memoEditBox(0, right),
+        layout.memoEditBox(0, right, face: _face),
         Rect.fromLTRB(band.center.dx, band.top, band.right, band.bottom),
       );
     });
@@ -670,8 +684,8 @@ void main() {
       );
       void flows(int count, List<String> onLeft, List<String> onRight) {
         final layout = layoutWith([lines(count)]);
-        expect(layout.fixedLinesOn(0, left), onLeft, reason: '$count left');
-        expect(layout.fixedLinesOn(0, right), onRight, reason: '$count right');
+        expect(layout.fixedLinesOn(0, left, face: _face), onLeft, reason: '$count left');
+        expect(layout.fixedLinesOn(0, right, face: _face), onRight, reason: '$count right');
       }
 
       flows(3, lines(3), const []);
@@ -681,12 +695,95 @@ void main() {
       flows(20, lines(7), lines(7, from: 7));
     });
 
+    // 🗣️F-632-Q1 (유저 2026-12-02): 「지시 단위로 다음 줄로」 — the words keep
+    // their size, and a camera run on goes on under itself, an instruction
+    // whole, where the side's width runs out.
+    group('🎯a camera run on, broken by its instructions', () {
+      const size = TimesheetDocumentPainter.memoSize;
+
+      /// [pieces] as the one line of page 0's memo.
+      TimesheetDocumentLayout runOn(List<String> pieces) =>
+          TimesheetDocumentLayout(
+            document: TimesheetDocument.fromCut(
+              cut: Cut(
+                id: const CutId('c'),
+                name: '1',
+                layers: const [],
+                duration: 200,
+                canvasSize: const CanvasSize(width: 1920, height: 1080),
+              ),
+              projectName: 'P',
+              fps: 24,
+              fixedLinesOfPages: (_) => [
+                [pieces],
+              ],
+            ),
+          );
+
+      /// How many of the test font's letters, each a square of [size], the
+      /// side holds.
+      int letters() => runOn(const []).memoSideRect(0, left).width ~/ size;
+
+      /// An instruction of [count] letters, its letters [letter].
+      String said(String letter, int count) => letter * count;
+
+      test('⛔전제: the test font sets a letter a square of its size', () {
+        final painter = TextPainter(
+          text: TextSpan(
+            text: 'MMMM',
+            style: TimesheetDocumentPainter.wordsStyle(_face, fontSize: size),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        expect(painter.width, 4 * size);
+        painter.dispose();
+        expect(letters(), greaterThan(8));
+      });
+
+      test('two to a line where three would pass the side', () {
+        final third = letters() ~/ 3;
+        final pieces = [
+          for (final letter in 'ABCDE'.split('')) said(letter, third),
+        ];
+        expect(runOn(pieces).fixedLinesOn(0, left, face: _face), [
+          pieces.take(2).join(sheetRunOn),
+          pieces.skip(2).take(2).join(sheetRunOn),
+          pieces.last,
+        ]);
+      });
+
+      test('all on one line where they fit, as F-632 wrote them', () {
+        final pieces = [said('A', 2), said('B', 2), said('C', 2)];
+        expect(runOn(pieces).fixedLinesOn(0, left, face: _face), [
+          pieces.join(sheetRunOn),
+        ]);
+      });
+
+      test('an instruction wider than the side alone is a line of its own, '
+          'never split', () {
+        final wide = said('W', letters() + 5);
+        final pieces = [said('A', 2), wide, said('B', 2)];
+        expect(runOn(pieces).fixedLinesOn(0, left, face: _face), pieces);
+      });
+
+      test('and the lines it breaks into go on down the right where the left '
+          'runs out (F-542-Q1)', () {
+        final half = letters() ~/ 2;
+        final pieces = [
+          for (var at = 0; at < 9; at += 1) said('${at % 10}', half),
+        ];
+        final layout = runOn(pieces);
+        expect(layout.fixedLinesOn(0, left, face: _face), pieces.take(7));
+        expect(layout.fixedLinesOn(0, right, face: _face), pieces.skip(7));
+      });
+    });
+
     test('🎯a memo stands under the lines over it, and its field opens '
         'there: 「고정텍스트를 위한 공간 만드는거 똑같이」', () {
       final layout = layoutWith([lines(9)]);
       for (final (side, count) in [(left, 7), (right, 2)]) {
         final room = layout.memoSideRect(0, side);
-        final memo = layout.memoWordsRect(0, side);
+        final memo = layout.memoWordsRect(0, side, face: _face);
         expect(
           memo,
           Rect.fromLTRB(
@@ -696,7 +793,7 @@ void main() {
             room.bottom,
           ),
         );
-        final box = layout.memoEditBox(0, side);
+        final box = layout.memoEditBox(0, side, face: _face);
         expect(box.top, memo.top, reason: 'no one types into the lines');
         expect(box.bottom, layout.memoBandRect(0).bottom);
       }
@@ -708,11 +805,11 @@ void main() {
         [],
       ]);
       expect(
-        layout.memoWordsRect(1, left),
+        layout.memoWordsRect(1, left, face: _face),
         layout.memoSideRect(1, left),
       );
       expect(
-        layout.memoWordsRect(0, left),
+        layout.memoWordsRect(0, left, face: _face),
         isNot(layout.memoSideRect(0, left)),
       );
     });
@@ -854,12 +951,12 @@ void main() {
           room.top,
           room.right,
           // One row short, as in 'each line stands in a line of its own'.
-          layout.memoWordsRect(page, left).top - 1,
+          layout.memoWordsRect(page, left, face: _face).top - 1,
         );
       }
 
       Rect theMemo(TimesheetDocumentLayout layout, int page) =>
-          layout.memoWordsRect(page, left);
+          layout.memoWordsRect(page, left, face: _face);
 
       expect(
         await rowsOf(tester, both, rectOf: overTheMemo),
@@ -900,7 +997,7 @@ void main() {
       );
 
       final under = layoutWith([lines(7)], notes: [long]);
-      final memo = under.memoWordsRect(0, left);
+      final memo = under.memoWordsRect(0, left, face: _face);
       expect(memo.height ~/ line, 1, reason: 'the line kept for it');
       final foot = (memo.top + line - under.memoBandRect(0).top).ceil();
       expect(
@@ -942,6 +1039,9 @@ void main() {
     });
   });
 }
+
+/// The face the memo is measured in — the test font's.
+const _face = TextStyle();
 
 bool _sameBytes(Uint8List a, Uint8List b) {
   for (var index = 0; index < a.length; index += 1) {

@@ -181,13 +181,9 @@ List<SheetFixedLines> sheetPageFixedLines(
         ),
   ];
   return _linesOfStretches(
-    // 🗣️F-632 (유저 2026-12-01): 「타임시트 용지패널은 같은줄에 이어서
-    // 쓰도록. 1f-18f PAN, 18f-24f PAN 이런식으로」 · 「이 경우도 텍스트들
-    // 같은줄에. 즉 기본 같은줄임」 — a stop between two moves too; the conte
-    // writes a line to each (「애초에 공간이 작으니」). ↩️A line to each.
-    cameraLinesOf: (page) => page == 0 && cameraLines.isNotEmpty
-        ? [cameraLines.join(', ')]
-        : const [],
+    // A line to each move: the sheet runs them on, one after another
+    // (`SheetFixedLines.runOnIn`, F-632).
+    cameraLinesOf: (page) => page == 0 ? cameraLines : const [],
     transitions: _transitionsWrittenOn(
       entry,
       pages.count,

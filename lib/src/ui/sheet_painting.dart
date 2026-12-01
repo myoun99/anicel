@@ -9,6 +9,7 @@ import '../models/brush_frame_key.dart';
 import '../models/canvas_size.dart';
 import '../models/canvas_viewport.dart';
 import '../models/cel_photo.dart';
+import '../models/sheet_fixed_lines.dart' show SheetLine, sheetRunOn;
 import '../models/sheet_marks.dart';
 import '../models/sheet_paint_layer.dart';
 import 'canvas/display_resample.dart';
@@ -555,19 +556,52 @@ double sheetWordsSize(SheetWords words, SheetTextStyle style) {
   if (words.fit != SheetWordsFit.shrink || words.text.isEmpty) {
     return words.size;
   }
-  final painter = TextPainter(
-    text: TextSpan(
-      text: words.text,
-      style: style(words.size, bold: words.bold, color: Color(words.argb)),
-    ),
-    textDirection: TextDirection.ltr,
-  )..layout();
-  final width = painter.width;
-  painter.dispose();
+  final width = _wordsWidth(
+    words.text,
+    style(words.size, bold: words.bold, color: Color(words.argb)),
+  );
   if (width <= words.slot.width || width <= 0) {
     return words.size;
   }
   return (words.size * words.slot.width / width * 10).floorToDouble() / 10;
+}
+
+/// How wide [text] sets in [style] — what [sheetWordsSize] shrinks a line
+/// to its slot by and [sheetRunOnLines] breaks one at.
+double _wordsWidth(String text, TextStyle style) {
+  final painter = TextPainter(
+    text: TextSpan(text: text, style: style),
+    textDirection: TextDirection.ltr,
+  )..layout();
+  final width = painter.width;
+  painter.dispose();
+  return width;
+}
+
+/// [line]'s pieces run on ([sheetRunOn] between them), as lines no wider
+/// than [width] set in [style]: each broken before the first piece that
+/// would pass it, and a piece never split — one wider than [width] alone
+/// is a line of its own, which its paper shrinks ([SheetWordsFit.shrink]).
+///
+/// 🗣️F-632-Q1 (유저 2026-12-02, 「지시 단위로 다음 줄로」): the words keep
+/// their size, and the line goes on under itself an instruction whole.
+List<String> sheetRunOnLines(
+  SheetLine line, {
+  required double width,
+  required TextStyle style,
+}) {
+  final lines = <String>[];
+  var running = '';
+  for (final piece in line) {
+    final longer = running.isEmpty ? piece : '$running$sheetRunOn$piece';
+    if (running.isNotEmpty && _wordsWidth(longer, style) > width) {
+      lines.add(running);
+      running = piece;
+    } else {
+      running = longer;
+    }
+  }
+  return [...lines, if (running.isNotEmpty) running];
 }
 
 /// The Canvas printer of [SheetMark]s — the screen's and the PNG's (the PDF
