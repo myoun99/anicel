@@ -434,8 +434,16 @@ class _StoryboardRailRows {
   /// projection row's in hand, whose head family a press stands as one, an
   /// S row's and the transition row's own. A row wearing none (a gap) is
   /// one row. 🗣️I-187-Q6 (유저 2026-12-02): 「단다 — 같은 버튼 · 같은 코드」.
-  bool _standsBig(Layer? wears) =>
-      wears != null && _in.bigRowIds.contains(wears.id);
+  bool _standsBig(Layer? wears) => wears != null && _bigNow(wears.id);
+
+  /// Whether the layer [id] stands big NOW: the session's live read
+  /// ([StoryboardPanel.bigRowOf]), as the timeline's sweep reads it, else
+  /// the set this rail was laid from. ⚠️Live because the folded row's head
+  /// is built before this panel is handed the new set — its table is laid
+  /// from the rail as it is ([StoryboardPanel.railNow]) — and stands the
+  /// height that table does.
+  bool _bigNow(LayerId id) =>
+      _state.widget.bigRowOf?.call(id) ?? _in.bigRowIds.contains(id);
 
   /// A row's extent: its kind's [height] ([_StoryboardRowHeights]) and
   /// [timelineBigRowRows] of it while [_standsBig] — the timeline row's own

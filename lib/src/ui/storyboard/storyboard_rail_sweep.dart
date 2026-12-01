@@ -119,9 +119,7 @@ class _StoryboardRailSweep {
       // heads' big-row column, pressed and read on the row in hand.
       // ↩️It carried no column while Q6 was open.
       onToggleBigRow: widget.onToggleBigRow,
-      bigRowOf: (rowId) =>
-          widget.bigRowOf?.call(_held(rowId)) ??
-          widget.bigRowIds.contains(_held(rowId)),
+      bigRowOf: (rowId) => _rows._bigNow(_held(rowId)),
       laneGraphVerbs: _rows._laneGraphVerbs,
       laneGraphsNow: () => switch (widget.laneGraphsNow) {
         final now? => _rows._graphsOnTheRows(now()),
