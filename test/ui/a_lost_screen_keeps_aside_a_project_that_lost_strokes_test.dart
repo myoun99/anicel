@@ -225,6 +225,33 @@ void main() {
     expect(keptAside(), hasLength(1));
   });
 
+  testWidgets('Anicel not started again: the room it let go is taken back '
+      '— and none is made where it held none', (tester) async {
+    final session = EditorSessionManager(
+      initialProject: createDefaultProject(),
+    );
+    addTearDown(session.dispose);
+    expect(session.projectFile.wouldLoseWork(), isFalse, reason: '⛔premise');
+    final started = [
+      LostScreen.askMethod,
+      LostScreen.startAgainMethod,
+      LostScreen.askMethod,
+    ];
+
+    answers.addAll([0, false, 0]);
+    await savedAndStartedAgain(tester, [session]);
+    expect(methods(), started);
+    expect(SessionScratch.debugHoldsItsRoom, isFalse);
+    expect(Directory(SessionScratch.thisRunsFolder()).existsSync(), isFalse);
+
+    said.clear();
+    SessionScratch.ensureThisRunsFolder();
+    answers.addAll([0, false, 0]);
+    await savedAndStartedAgain(tester, [session]);
+    expect(methods(), started);
+    expect(SessionScratch.debugHoldsItsRoom, isTrue);
+  });
+
   testWidgets('one whose tiles\' copies had come loses nothing: saved into '
       'its file as before, and started again with it — nothing kept aside, '
       'nothing said of strokes', (tester) async {
