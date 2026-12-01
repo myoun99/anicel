@@ -20,6 +20,15 @@ import 'screen_turns.dart';
 /// drawn for ([ScreenTexture.present]).
 typedef _Frame = ({int asked, Object? drawnFor});
 
+/// A frame drawn ahead ([ScreenTexture.drawAhead]): what it was drawn for,
+/// and whether the GPU has finished it.
+final class _Ahead {
+  _Ahead(this.drawnFor);
+
+  final Object drawnFor;
+  bool finished = false;
+}
+
 /// 🔬What a frame of a screen took on its way up, in microseconds
 /// ([ScreenTexture.upMicros]): its [draw] — handing it to the engine, on the
 /// thread that builds the app's frames —, the GPU [finish]ing it and this
@@ -590,6 +599,95 @@ sealed class ScreenTexture {
     }
   }
 
+  /// 🚨A FRAME DRAWN AHEAD OF WHERE THE SCREEN WILL STAND, put up the moment
+  /// it stands there ([putUpAhead]) — the frame up from then on, as a frame
+  /// put up is: made without being laid by [present], it stands as what is
+  /// asked for ([LaidWhole.stand]), and a frame being laid meanwhile is let
+  /// go of unseen once whole.
+  ///
+  /// 🔬Card a-page-turn-while-playing-takes-a-long-frame-on-the-surface
+  /// (관제 12-01): a page a playing run turns to was laid in the frame it
+  /// turned in, and up only once the GPU had finished it, so every row of
+  /// that frame drew its cells itself — 53–78 pictures drawn on the CPU and
+  /// sent up in one frame (Surface Pro 11, 150%, S5_BA cut 352), the
+  /// frames that first drew them 21–53 ms in the render pass. Drawn ahead,
+  /// it is up in the frame the turn comes in.
+  ///
+  /// On a surface Flutter does not show, taken out of the turn while it
+  /// holds it ([ScreenTurns.hold]) — none is taken where none is free, nor
+  /// while a frame is being drawn ([present] draws one at a time): false.
+  /// One at a time: a second is false while one is held.
+  bool drawAhead(
+    void Function(GpuSurface next) draw, {
+    required Object drawnFor,
+  }) {
+    if (_freed ||
+        _ahead != null ||
+        _frames.laying != null ||
+        !_aheadTaken()) {
+      return false;
+    }
+    final ahead = _ahead = _Ahead(drawnFor);
+    _drawAhead((next) {
+      draw(next);
+      next.settle();
+    });
+    final done = _done;
+    if (done == null) {
+      ahead.finished = true;
+      return true;
+    }
+    unawaited(
+      done().then(
+        (_) {
+          ahead.finished = true;
+        },
+        onError: (Object error, StackTrace stack) {
+          _report(error, stack);
+          if (identical(_ahead, ahead)) {
+            letGoOfAhead();
+          }
+        },
+      ),
+    );
+    return true;
+  }
+
+  /// What the frame drawn ahead was drawn for, once the GPU has finished
+  /// it — null where none is held, or it is not finished yet.
+  Object? get aheadFor => switch (_ahead) {
+    _Ahead(:final drawnFor, finished: true) => drawnFor,
+    _ => null,
+  };
+
+  /// The frame drawn ahead is up — the one [shownFor] tells from here on
+  /// — where the GPU has finished it: false, and nothing changed, where it
+  /// has not or none is held.
+  bool putUpAhead() {
+    final ahead = _ahead;
+    if (_freed || ahead == null || !ahead.finished) {
+      return false;
+    }
+    _ahead = null;
+    final asked = ++_asked;
+    _frames.stand((asked: asked, drawnFor: ahead.drawnFor), asked);
+    _showAhead();
+    _showsAFrame = true;
+    return true;
+  }
+
+  /// The frame drawn ahead, unseen, is let go of: its surface is drawn on
+  /// in turn again.
+  void letGoOfAhead() {
+    if (_ahead == null) {
+      return;
+    }
+    _ahead = null;
+    _releaseAhead();
+  }
+
+  _Ahead? _ahead;
+
   /// What the finish of the frame up [heard] after its draw began went
   /// to ([ScreenFinish]) — null where the engine kept no word of its wait.
   ScreenFinish? _finishWent(int heard) {
@@ -627,6 +725,19 @@ sealed class ScreenTexture {
 
   /// What was drawn last is what Flutter shows.
   void _show();
+
+  /// Whether a surface a frame drawn ahead can be drawn on is taken and
+  /// held ([drawAhead]) — none waited for.
+  bool _aheadTaken();
+
+  /// [draw] onto the surface held for the frame ahead.
+  void _drawAhead(void Function(GpuSurface next) draw);
+
+  /// What was drawn ahead is what Flutter shows.
+  void _showAhead();
+
+  /// The surface held for the frame ahead is in the turn again.
+  void _releaseAhead();
 
   /// Whether a frame has been presented: till one is, [textureId] shows
   /// nothing drawn.
@@ -748,11 +859,46 @@ final class _AlternatedTextures extends ScreenTexture {
   void _draw(void Function(GpuSurface next) draw) => draw(_surfaces[_next]);
 
   @override
-  void _show() {
-    final texture = _textures[_next];
+  void _show() => _showOn(_next);
+
+  void _showOn(int surface) {
+    final texture = _textures[surface];
     texture.show(0);
     _shown.value = texture.id;
-    _turns.shown(_next, _framesBegun);
+    _turns.shown(surface, _framesBegun);
+  }
+
+  /// The surface held for the frame drawn ahead ([ScreenTurns.hold]).
+  int? _aheadOn;
+
+  // Taken only where one is to be had now: a frame ahead waits for none.
+  @override
+  bool _aheadTaken() {
+    _ticking();
+    if (!_turns.wouldTake(_framesBegun)) {
+      return false;
+    }
+    final surface = _turns.take(_framesBegun)!;
+    _turns.hold(surface);
+    _aheadOn = surface;
+    return true;
+  }
+
+  @override
+  void _drawAhead(void Function(GpuSurface next) draw) =>
+      draw(_surfaces[_aheadOn!]);
+
+  @override
+  void _showAhead() {
+    final surface = _aheadOn!;
+    _aheadOn = null;
+    _showOn(surface);
+  }
+
+  @override
+  void _releaseAhead() {
+    _aheadOn = null;
+    _turns.release();
   }
 
   /// 🚨THE FRAMES OF THE APP'S BEGUN, counted as each begins — what
@@ -865,12 +1011,42 @@ final class _SurfaceTexture extends ScreenTexture {
   @override
   void _draw(void Function(GpuSurface next) draw) {
     _turn = _framesDrawn % _surfaces.length;
+    if (_turn == _aheadTurn) {
+      _turn = (_turn + 1) % _surfaces.length;
+    }
     _framesDrawn += 1;
     draw(_surfaces[_turn]);
   }
 
   @override
   void _show() => _id.value = _shownBy[_turn];
+
+  /// The surface the frame drawn ahead is on: the one after the frame
+  /// drawn last, where there is another.
+  int? _aheadTurn;
+
+  @override
+  bool _aheadTaken() {
+    if (_surfaces.length < 2) {
+      return false;
+    }
+    _aheadTurn = (_turn + 1) % _surfaces.length;
+    return true;
+  }
+
+  @override
+  void _drawAhead(void Function(GpuSurface next) draw) =>
+      draw(_surfaces[_aheadTurn!]);
+
+  @override
+  void _showAhead() {
+    _turn = _aheadTurn!;
+    _aheadTurn = null;
+    _id.value = _shownBy[_turn];
+  }
+
+  @override
+  void _releaseAhead() => _aheadTurn = null;
 
   @override
   Future<void> _free() async => _id.dispose();
