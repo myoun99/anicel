@@ -196,7 +196,7 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
 
   /// The row [rowDelta] rows from this one as the rail draws them
   /// ([drawnRows] — an open graph's room is no row a hand lands on), in the
-  /// cut whose row at this seat is [row] — null where that cut holds none
+  /// cut [row] is a row of ([_rowAtSeatIn]) — null where that cut holds none
   /// there. What a hand over the rows names, as the timeline's rows name
   /// the row under it ([resolveBlockMoveTargetLayer]): a lane lands on its
   /// own seat's row.
@@ -220,8 +220,8 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
 
   /// The row under a hand [crossOffset] from this row's top, by the heights
   /// the rail draws its rows at — the rail's sweep's own reading
-  /// ([rowIndexForCrossOffset], `_sweptOver`) — in the cut whose row at
-  /// this seat is [row].
+  /// ([rowIndexForCrossOffset], `_sweptOver`) — in the cut [row] is a row
+  /// of ([_rowAtSeatIn]).
   LayerId? _rowAtSeatOver(LayerId row, double crossOffset) {
     final rows = drawnRows?.call() ?? const <_ConteDrawnRow>[];
     final at = rows.indexWhere((drawn) => drawn.seat == seat);
@@ -236,11 +236,17 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
     return _rowAtSeatIn(row, rows[under].seat);
   }
 
-  /// The row at [target] of the cut whose row at this seat is [row]; null
-  /// where it holds none there.
+  /// The row at [target] of the cut [row] is a row of, at whichever seat
+  /// ([conteSeatOf]); null where it holds none there.
+  ///
+  /// 🐞유저 2026-12-02: 「콘티레이어 블록 다른행으로 옮기는거 한칸 옮기고 그
+  /// 이상으로 안옮겨지는데」. ↩️The cut was the one whose row at THIS seat was
+  /// [row] — but a move's selection rides the row it hopped onto, so past
+  /// the first hop no cut answered, the hand's row read as none and the
+  /// block went back where it came from.
   LayerId? _rowAtSeatIn(LayerId row, int target) {
     for (final entry in layoutEntries) {
-      if (conteRowAtSeat(entry.cut, seat)?.id == row) {
+      if (conteSeatOf(entry.cut, row) != null) {
         return conteRowAtSeat(entry.cut, target)?.id;
       }
     }
