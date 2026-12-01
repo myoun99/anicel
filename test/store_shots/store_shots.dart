@@ -40,6 +40,7 @@ import 'package:anicel/src/models/app_ui_scale.dart';
 import 'package:anicel/src/models/attached_layer_mount.dart';
 import 'package:anicel/src/models/attached_placement.dart';
 import 'package:anicel/src/models/camera_path_settings.dart';
+import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame.dart';
@@ -49,6 +50,8 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/layer_section_defaults.dart';
+import 'package:anicel/src/models/property_track.dart';
+import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/services/import/import_layer_spot.dart'
     show SeCellSpot;
@@ -56,10 +59,13 @@ import 'package:anicel/src/ui/dialogs/app_progress_dialog.dart';
 import 'package:anicel/src/ui/menu/editor_top_strip.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/open_projects.dart';
+import 'package:anicel/src/ui/text/se_name_tag_paint.dart'
+    show seNameTagExtent;
 
 import '../guide_shots/guide_shots.dart';
 import '../helpers/app_faces.dart';
 import '../helpers/export_preview_probe.dart';
+import '../helpers/name_tags_laid.dart';
 import '../helpers/named_finders.dart';
 import '../helpers/os_file_drop.dart';
 import '../helpers/panel_finders.dart';
@@ -1291,6 +1297,39 @@ Future<void> designBeside(WidgetTester tester) async {
   await settleReal(tester, 10);
 }
 
+/// The name tag of the SE [row] moved into the shot's top left, a margin in
+/// from both edges — the 6% a tag's width budget keeps each side
+/// (`seNameTagWidthBudget`). A tag stands at the shot's centre until its
+/// row's position moves it, and there it covers the picture.
+/// 🗣️유저 2026-12-02: 「se블록 화면에 비출때는 화면 왼쪽위에 두도록」 — the
+/// store card's 「SE 이름표는 왼쪽 위」.
+Future<void> tagInTheTopLeft(WidgetTester tester, LayerId row) async {
+  final s = sessionOf(tester);
+  final tag = nameTagsLaidBy(
+    tester,
+    theCanvasOwnPictures(),
+  ).firstWhere((tag) => tag.layerId == row.value);
+  final drawn = seNameTagExtent(
+    tag,
+    canvasSize: s.requireActiveCut.canvasSize,
+  );
+  final margin = s.camera.cameraFrameSize.width * 0.06;
+  final anchor = tag.content.position!;
+  s.laneVerbs.updateLayerTransformTrack(
+    row,
+    TransformTrack.empty().copyWith(
+      position: PropertyTrack<CanvasPoint>.empty().withKey(
+        0,
+        CanvasPoint(
+          x: anchor.dx + margin - drawn.left,
+          y: anchor.dy + margin - drawn.top,
+        ),
+      ),
+    ),
+  );
+  await settleReal(tester, 10);
+}
+
 /// The pool at work: the preproduction in it, the song placed from it on
 /// S1 of the cut on screen — the track's first, so the cut starts the
 /// track — its waveform opened, and the conte's line menu open on the
@@ -1312,6 +1351,7 @@ Future<void> poolAtWork(WidgetTester tester) async {
   await settleReal(tester, 20);
   await tester.tap(find.named('timeline-lane-toggle-${s1.value}'));
   await settleReal(tester, 10);
+  await tagInTheTopLeft(tester, s1);
   await fit(tester);
   await openThePool(tester);
   await lineMenuOf(tester, media['AHY_CONTE_t12.pdf']!);
