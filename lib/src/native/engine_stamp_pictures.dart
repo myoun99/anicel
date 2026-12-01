@@ -6,12 +6,16 @@ import 'package:gpu_engine/gpu_engine.dart';
 
 import '../models/brush_stamp_image.dart';
 import 'app_gpu_engine.dart';
+import 'engine_selection_masks.dart';
 
 /// What a stamp made of a mask is made of on the engine
 /// ([EngineStampPictures.ofMask]): its coverage as the engine has it, laid
-/// under its paint, a pixel it covers taken wholly where `whole`.
+/// under its paint, a pixel it covers taken wholly where `whole` — and
+/// what that coverage is kept for there ([EngineSelectionMasks.keptFor]),
+/// where letting go of the stamp lets go of it (`coverageKeptFor`).
 typedef StampOfMask = ({
   GpuMask Function() coverage,
+  Object? coverageKeptFor,
   bool whole,
   GpuPaint paint,
 });
@@ -52,7 +56,20 @@ abstract final class EngineStampPictures {
   /// engine made it ([lifted], [carried], [meshed]), and of the picture of
   /// each stamp it was made of there, back to the first: how each is made
   /// stays ([_makes]), so a stamp asked for again is made again ([of]). A
-  /// stamp whose bytes are here, or one made of a mask, keeps what it has.
+  /// stamp whose bytes are here keeps what it has. One made of a mask lets
+  /// go of the mask its coverage is kept as, where it names what that is
+  /// kept for ([ofMask]'s `coverageKeptFor`) — a selection's erase: the
+  /// selection's clip keeps how to make it again.
+  ///
+  /// 🗣️a-transform-box-that-ended-keeps-its-mask-and-pictures-alive (관제
+  /// 2026-12-01 09:39 · 브러시/렌더링 11:36): ↩️「one made of a mask keeps
+  /// what it has」 was ⓑ's reach, not a law — ⓑ measured the pictures the
+  /// engine made; a mask stamp's picture is its mask, whose owner (the
+  /// clip) had no way to let it go. 🔬A confirm kept one a cel: +76 MB of
+  /// masks a confirm, 81.9 → 157.9 (S5_BA cut 352 · 218 cels, Surface Pro
+  /// 11, 08:42 · 08:45) — 436 after two, each held by its cel's clip, which
+  /// the records of the tiles it landed hold through the lift's making
+  /// (11:41), through a save and the history emptied.
   ///
   /// 🗣️a-transform-box-that-ended-keeps-its-mask-and-pictures-alive ⓑ
   /// (관제 2026-12-01 07:40, 브러시/렌더링 07:57): 「확정이 끝난 스탬프의
@@ -69,6 +86,9 @@ abstract final class EngineStampPictures {
   /// tool's piece, whose bytes are here, is laid again by its 확정 and at
   /// every step of a drag — handed up again at each.
   static void letGo(BrushStampImage stamp) {
+    if (_masks[stamp]?.coverageKeptFor case final keptFor?) {
+      EngineSelectionMasks.letGo(keptFor);
+    }
     for (
       BrushStampImage? one = stamp;
       one != null && _makes[one] != null;
@@ -290,7 +310,9 @@ abstract final class EngineStampPictures {
   /// A fill's pieces in their colour or under their gradient
   /// (`canvas_flood_fill.dart`), and a selection's erase
   /// (`selectionEraseDab`): the selection's own mask, laid by the eraser
-  /// ([GpuStampLanding.landMask]).
+  /// ([GpuStampLanding.landMask]). [coverageKeptFor] is what [coverage]'s
+  /// mask is kept for ([EngineSelectionMasks.keptFor]), which [letGo] lets
+  /// go of; null where the stamp keeps it.
   ///
   /// ↩️Till 2026-11-14 the erase was a picture: the CPU made the
   /// selection's mask, built an RGBA image of it and handed it up, at every
@@ -304,6 +326,7 @@ abstract final class EngineStampPictures {
     required int width,
     required int height,
     required GpuMask Function() coverage,
+    required Object? coverageKeptFor,
     required bool whole,
     required GpuPaint paint,
     required Uint8List Function() rgba,
@@ -312,8 +335,12 @@ abstract final class EngineStampPictures {
     width: width,
     height: height,
     rgba: (_) => rgba(),
-    keep: (made) =>
-        _masks[made] = (coverage: coverage, whole: whole, paint: paint),
+    keep: (made) => _masks[made] = (
+      coverage: coverage,
+      coverageKeptFor: coverageKeptFor,
+      whole: whole,
+      paint: paint,
+    ),
   );
 
   /// What [stamp] is made of on the engine if it is made of a mask

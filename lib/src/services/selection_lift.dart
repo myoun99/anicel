@@ -794,6 +794,7 @@ BrushDab selectionEraseDab(SelectionPixels lifted, {required String id}) {
       width: width,
       height: height,
       coverage: clip.maskOnEngine,
+      coverageKeptFor: clip,
       whole: takeWholePixels,
       // The eraser reads no colour: the mask's byte is all it takes.
       paint: const GpuColour(0xFF000000),

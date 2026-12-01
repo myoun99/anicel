@@ -38,16 +38,25 @@ abstract final class EngineSelectionMasks {
   /// [clip]'s mask on the engine the app has — a selection's, a fill
   /// piece's coverage, or an area's pieces' coverages together
   /// (`canvas_flood_fill.dart`): [make]'s the first time it is asked there,
-  /// and let go of with [clip] — what reads a selection on the engine (a
-  /// stroke's landings, a stamp's) asks its clip at each landing,
-  /// and the clip holds what was made, as a stamp holds its picture
-  /// (`EngineStampPictures`).
+  /// and let go of with [clip], or by [letGo] — what reads a selection on
+  /// the engine (a stroke's landings, a stamp's) asks its clip at each
+  /// landing, and the clip holds what was made, as a stamp holds its
+  /// picture (`EngineStampPictures`).
   ///
   /// ↩️Till 2026-11-14 the live stroke kept the one it made and freed it as
   /// it ended, and a stamp's landing made its own: two holders of one mask,
   /// and a fill's pieces would each have made it again.
   static T keptFor<T extends Object>(Object clip, T Function() make) =>
       (_of[clip] ??= make()) as T;
+
+  /// Lets go of what [keptFor] keeps for [clip] on the engine the app has:
+  /// asked for again there, it is made again. The engine lets a mask go on
+  /// its thread behind every job handed there before.
+  ///
+  /// 🗣️a-transform-box-that-ended-keeps-its-mask-and-pictures-alive
+  /// (브러시/렌더링 2026-12-01 11:36): what a confirmed box's erase was laid
+  /// under goes as its pictures went (ⓑ) — `EngineStampPictures.letGo`.
+  static void letGo(Object clip) => _of[clip] = null;
 
   /// Test seam: how many areas have been asked for ([area]).
   @visibleForTesting

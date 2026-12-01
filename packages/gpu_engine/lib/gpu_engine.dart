@@ -3607,8 +3607,8 @@ class GpuMask implements _OfAnEngine, Finalizable {
 
   /// [made] on [engine], [bytes] a byte a pixel: freed by [free], or with
   /// the object where nothing freed it — a selection's mask lives as long
-  /// as the clip that asked for it (the app's `SelectionClip`), as a
-  /// stamp's picture does ([GpuStampPicture]).
+  /// as the clip that asked for it (the app's `SelectionClip`) holds it, as
+  /// a stamp's picture does ([GpuStampPicture]).
   factory GpuMask._kept(
     GpuEngine engine,
     Pointer<rust.MaskPlane> made,

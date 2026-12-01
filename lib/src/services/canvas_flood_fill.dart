@@ -1159,6 +1159,10 @@ BrushDab _pieceDab(
       width: width,
       height: height,
       coverage: piece.onEngine,
+      // ⛔Kept: a piece is laid again at every step a fill is dragged by,
+      // on the same engine (브러시/렌더링 2026-12-01 11:36 — what lets go
+      // of a stamp lets go only of one nothing lays again there).
+      coverageKeptFor: null,
       whole: false,
       paint: paint,
       rgba: () => throw StateError(

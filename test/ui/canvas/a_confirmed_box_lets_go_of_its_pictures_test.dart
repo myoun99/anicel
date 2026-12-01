@@ -3,13 +3,14 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gpu_engine/gpu_engine.dart' show GpuStampPicture;
+import 'package:gpu_engine/gpu_engine.dart' show GpuMask, GpuStampPicture;
 import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_history_policy.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
+import 'package:anicel/src/native/engine_selection_masks.dart';
 import 'package:anicel/src/services/bitmap_surface_geometry.dart';
 import 'package:anicel/src/services/brush_frame_edit_session_store.dart';
 import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
@@ -40,9 +41,13 @@ import '../../helpers/wait_window.dart' show windowBehind;
 /// tiles keep of how they were made — and released by no rest, save or
 /// history clear. So this reads what the engine's census reads, with the
 /// control that the box held pictures while it was open.
+///
+/// 🎯AND THE MASK EACH ERASE WAS LAID UNDER, the selection's, whose clip
+/// keeps how to make it again (관제 09:39 · 브러시/렌더링 11:36): 🔬+76 MB
+/// of masks a confirm on the same scene (08:42 · 08:45), a cel's each.
 void main() {
   testWidgets('🎯once a turned box is confirmed over a range, the engine holds '
-      'the pictures it held before the box', (tester) async {
+      'the pictures and the masks it held before the box', (tester) async {
     const canvasSize = CanvasSize(width: 1024, height: 1024);
     final frameKeys = BrushCanvasFixture.createFrameKeys();
     final coordinator = BrushFrameEditingCoordinator(
@@ -127,6 +132,8 @@ void main() {
     await settle();
     await tester.runAsync(collectGarbage);
     final before = GpuStampPicture.liveBytes;
+    final masksBefore = GpuMask.liveBytes;
+    final masksMade = EngineSelectionMasks.debugMade;
     final theRangesCel = coordinator.currentSurfaceOf(frameKeys[1]);
 
     commands.beginTransform();
@@ -152,10 +159,20 @@ void main() {
       isFalse,
       reason: 'control: the cel the range reaches landed in that step',
     );
+    expect(
+      EngineSelectionMasks.debugMade,
+      greaterThan(masksMade),
+      reason: 'control: its erases were laid under a mask of the selection',
+    );
 
     await tester.runAsync(
-      () => collectGarbageUntil(() => GpuStampPicture.liveBytes <= before),
+      () => collectGarbageUntil(
+        () =>
+            GpuStampPicture.liveBytes <= before &&
+            GpuMask.liveBytes <= masksBefore,
+      ),
     );
     expect(GpuStampPicture.liveBytes, before);
+    expect(GpuMask.liveBytes, masksBefore);
   });
 }

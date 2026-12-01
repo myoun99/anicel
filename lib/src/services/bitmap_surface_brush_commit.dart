@@ -228,7 +228,12 @@ _Laying _layingOf(BrushDab dab, BrushStampImage stamp) {
             mode: mode,
             mask: mask,
           ),
-    laid: stamp,
+    // ⛔A mask lays no picture of its own: its mask is its owner's — a
+    // selection's, laid again on the next engine by the record of every
+    // tile its erase landed —, and letting go of it after each would make
+    // it again for the next (브러시/렌더링 2026-12-01 11:36: what lets go
+    // of a stamp lets go only of one nothing lays again there).
+    laid: ofMask == null ? stamp : null,
   );
 }
 
