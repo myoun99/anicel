@@ -47,12 +47,19 @@ class ScratchFile {
       File(path).parent.createSync(recursive: true);
       final part = File(partPath)..writeAsBytesSync(bytes, flush: true);
       part.renameSync(path);
+      debugWritten?.call(path);
       return path;
     } on Object {
       remove(partPath);
       return null;
     }
   }
+
+  /// Told of each write THIS isolate makes ([write]) once its bytes stand
+  /// under their name — what a pin reads to tell a park written on a worker
+  /// from one written here, and lands an edit through while one is written.
+  @visibleForTesting
+  static void Function(String path)? debugWritten;
 
   /// [write], for [length] bytes that arrive a block at a time and are too
   /// many to hold — a carried movie the room keeps for an undo

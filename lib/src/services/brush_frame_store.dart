@@ -1752,9 +1752,11 @@ class BrushFrameStore {
         if (blob == null) {
           return;
         }
-        final path = ScratchCelFiles.newPath();
-        if (!await onAWorker(_writingToTheRoom(path, blob.bytes)) ||
-            !identical(_kept(key)?.ref, ref)) {
+        final path = await _inTheRoom(blob.bytes);
+        if (path == null) {
+          return;
+        }
+        if (!identical(_kept(key)?.ref, ref)) {
           ScratchFile.letGo(path);
           return;
         }
@@ -2260,13 +2262,50 @@ class BrushFrameStore {
   /// so it fires again immediately, fails again, and spins the isolate for
   /// as long as the room stays unwritable. A test found that as a
   /// 30-second hang; a user would have found it as a hot device.
-  bool _storeCold(BrushFrameKey key, AnicelCelBlob blob) {
-    final path = ScratchCelFiles.write(blob.bytes);
+  ///
+  /// 🔬**WRITTEN ON A WORKER** (`_inTheRoom`, card
+  /// a-park-writes-on-the-ui-thread, 2026-12-01). ↩️It was written on this
+  /// thread, flush and all, since the cold tier left RAM (2d94ad819) — no
+  /// one chose that: the map put it took the place of could not take long.
+  /// 🔬S5_BA cut 352's 413 cels parked one by one on the Surface: p50 4.7 ·
+  /// p90 22 · the longest 101 ms a write here, 3.3 s in all — and the
+  /// cooling is asked after every cel that lands hot, a stroke's or a
+  /// thaw's, so those writes fell between a stroke's events and a playing
+  /// picture's frames. [holdOnAhead] had written to the room on a worker
+  /// since 11-21; this is that road. The write ends after an await, so what
+  /// it wrote is kept only where the cel is still [pressed], kept nowhere
+  /// ([_parksAsPressed]) — else it goes, as an edit during the press already
+  /// made the blob go.
+  Future<bool> _storeCold(
+    BrushFrameKey key,
+    AnicelCelBlob blob, {
+    required BitmapSurface pressed,
+  }) async {
+    final path = await _inTheRoom(blob.bytes);
     if (path == null) {
       return false;
     }
+    if (!_parksAsPressed(key, pressed)) {
+      ScratchFile.letGo(path);
+      return true;
+    }
     _keepCold(key, _parkedRef(path, blob));
     return true;
+  }
+
+  /// Whether the hot cel [key] is still the surface [pressed] was, kept
+  /// nowhere — what a park's blob may be kept for ([_park]).
+  bool _parksAsPressed(BrushFrameKey key, BitmapSurface pressed) =>
+      identical(_bakedSurfaces[key], pressed) && _kept(key) == null;
+
+  /// [blob] parked in the run's room on THIS thread and kept from there —
+  /// the whole store laid at once, before anything is drawn ([restoreBaked]),
+  /// where no park is under way to wait for.
+  void _parkHere(BrushFrameKey key, AnicelCelBlob blob) {
+    final path = ScratchCelFiles.write(blob.bytes);
+    if (path != null) {
+      _keepCold(key, _parkedRef(path, blob));
+    }
   }
 
   /// [ref] — bytes already in the room, under a name of their own
@@ -2616,7 +2655,7 @@ class BrushFrameStore {
   void restoreBaked(
     Map<BrushFrameKey, AnicelCelBlob> cels, {
     PasteboardReach pasteboardReach = PasteboardReach.whole,
-  }) => _restoreAll(cels, _storeCold, pasteboardReach);
+  }) => _restoreAll(cels, _parkHere, pasteboardReach);
 
   /// Replaces the WHOLE store with FILE-BACKED cels (project open,
   /// R22-C): near-zero RAM — every cel reads from the .anicel on first
@@ -3011,9 +3050,8 @@ class BrushFrameStore {
       _coolingStoodDown = true;
       return false;
     }
-    if (identical(_bakedSurfaces[key], surface) &&
-        _kept(key) == null &&
-        !_storeCold(key, blob)) {
+    if (_parksAsPressed(key, surface) &&
+        !await _storeCold(key, blob, pressed: surface)) {
       _coolingStoodDown = true;
       return false;
     }
@@ -4215,6 +4253,16 @@ final class _KeptBytes {
     }
     return from;
   }
+}
+
+/// [bytes] in a new file of the run's room ([ScratchCelFiles.newPath]),
+/// written on a worker: its path, or null where the room refused — the one
+/// road a park takes to the room (`BrushFrameStore._storeCold`,
+/// [BrushFrameStore.holdOnAhead]). The name is made here, where the parks
+/// are counted.
+Future<String?> _inTheRoom(Uint8List bytes) async {
+  final path = ScratchCelFiles.newPath();
+  return await onAWorker(_writingToTheRoom(path, bytes)) ? path : null;
 }
 
 /// Writes [bytes] at [path] in the run's room: whether the room took
