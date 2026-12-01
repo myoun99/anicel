@@ -29,13 +29,13 @@ import 'package:flutter_test/flutter_test.dart';
 /// reason and who takes it out.
 enum ScreensLeft {
   /// A shot's picture — a storyboard cell's, a media raster's
-  /// (frame_shots.dart, `frameOnTheEngine`): it makes its screen and frees
-  /// it after the compose's answer. A widget test ended first; its fake
-  /// clock's zone runs no more, and the `finally` that frees it never
-  /// runs. ✅What took one file out (the spilled sound's): wait for the
-  /// panel's pictures before the test ends
+  /// (frame_shots.dart, `frameOnTheEngine`'s one shot, `_shotWith`): it
+  /// makes its screen and frees it after the compose's answer. A widget
+  /// test ended first; its fake clock's zone runs no more, and the
+  /// `finally` that frees it never runs. ✅What took one file out (the
+  /// spilled sound's): wait for the panel's pictures before the test ends
   /// (test/helpers/until_the_panel_pictures_land.dart).
-  ofAShot('frameOnTheEngine.showOn'),
+  ofAShot('_shotWith.showOn'),
 
   /// A picture the session's store laid (engine_frame_picture_store.dart,
   /// `_lay`): kept by a store whose session the test never ends. ↩️Or its
