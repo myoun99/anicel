@@ -162,6 +162,20 @@ pub enum CreateDeviceError {
     RetDeviceIsNull,
 }
 
+/// ANICEL — not wgpu's: the adapters D3D12 made no device on as they were
+/// last listed ([`Instance::enumerate_adapters`]) — each by its LUID (the
+/// high part in the upper 32 bits), its name and what D3D12 said.
+/// `Adapter::expose` leaves such an adapter out without a word, so to
+/// whoever asked for it an adapter refused a device reads as one that is
+/// not there.
+static REFUSED_ADAPTERS: Mutex<Vec<(u64, String, CreateDeviceError)>> =
+    parking_lot::const_mutex(Vec::new());
+
+/// ANICEL — not wgpu's: what [`REFUSED_ADAPTERS`] holds.
+pub fn refused_adapters() -> Vec<(u64, String, CreateDeviceError)> {
+    REFUSED_ADAPTERS.lock().clone()
+}
+
 impl D3D12Lib {
     fn new() -> Result<Self, libloading::Error> {
         unsafe { DynLib::new("d3d12.dll").map(|lib| Self { lib }) }

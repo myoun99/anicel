@@ -229,6 +229,60 @@ void main() {
     expect(EngineRefusals.wentBy, GpuDeviceWent.unsaid);
   });
 
+  // 🗣️관제 2026-12-01 16:51 (card the-screen-stands-again-but-the-apps-
+  // own-pictures-do-not): 「Q2 는 되살아난 직후에 또 꺼지는 경우의 법이다
+  // … 시계는 선 때에 찍는다」. ↩️The minute was counted from the ask: an
+  // opening that was refused, no device made, kept the next device that
+  // went from being brought back.
+  test('an ask that opened no engine does not count for the minute: a '
+      'device that goes after it is brought back, and the minute is '
+      'counted from the engine that opened', () async {
+    var opensOne = false;
+    opening(() async {
+      if (opensOne) {
+        await openAppGpuEngine();
+      }
+    });
+    theAppsDeviceGone();
+    await heard(GpuReadFailed('a read'));
+    expect(
+      (asked, startedAgain, tellings),
+      (1, 0, 1),
+      reason: '⛔premise: none opened',
+    );
+
+    // The clock stands: the app comes by an engine another way — what
+    // asks for it opens one —, and that one goes.
+    opensOne = true;
+    theAppsDeviceGone();
+    await heardTillTheNextIsOpen(GpuReadFailed('a read'));
+    expect((asked, startedAgain), (2, 1));
+
+    final lost = theAppsEngineLost();
+    await heard(GpuReadFailed('a read'));
+    expect(asked, 2, reason: 'within the minute of one that opened');
+    expect(isTheAppsEngine(lost), isTrue);
+    expect(lost.debugTakeNoted(), isNotNull, reason: '⛔premise');
+  });
+
+  // ⚠️What the minute is there to stop: the app stays on an engine gone
+  // as it was made ready, and every refusal after would open the next —
+  // a wait window and a device at each.
+  test('an engine whose device went as it was made ready counts for '
+      'the minute: that is a device gone again', () async {
+    opening(() async {
+      (await openAppGpuEngine()).debugLose(forMemory: true);
+    });
+    theAppsDeviceGone();
+    await heardTillTheNextIsOpen(GpuReadFailed('a read'));
+    expect(appGpuEngineIsGone, isTrue, reason: '⛔premise: gone as made');
+    expect((asked, startedAgain), (1, 0));
+
+    await heard(GpuRefused('a frame'));
+    await heard(GpuReadFailed('a read'));
+    expect(asked, 1, reason: 'no more within the minute');
+  });
+
   test('an opening that fails leaves the door hearing', () async {
     final escaped = <Object>[];
     var fails = true;

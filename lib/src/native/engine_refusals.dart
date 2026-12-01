@@ -11,6 +11,7 @@ import 'app_gpu_engine.dart'
         appGpuEngineIsGone,
         appGpuEngineLossLines,
         appGpuEngineOpen,
+        appGpuEngineOpeningsRefused,
         appGpuEngineWaitsPastTheirLimit,
         appGpuEngineWentBy,
         isTheAppsEngine;
@@ -75,8 +76,10 @@ import 'app_kernels_ahead.dart' show openTheAppsEngineAgain;
 /// before they were asked of, as the user chose them.
 ///
 /// And where no engine stands in the place of the one let go — none would
-/// open, or its device went as it was made ready — that is told as a
-/// refusal is, the same cause.
+/// open, asked for as long as the app asks ([openTheAppsEngineAgain]), or
+/// its device went as it was made ready — that is told as a refusal is,
+/// the same cause, and what each ask was refused by is written with it
+/// ([appGpuEngineLossLines]).
 abstract final class EngineRefusals {
   /// Tells a cause the first time it is heard this run: the shell shows
   /// its window at each telling (`HomePage`).
@@ -114,7 +117,20 @@ abstract final class EngineRefusals {
   static Future<void> Function() _openAnother = openTheAppsEngineAgain;
 
   /// Another being opened now — till the app stands on it, or on none —
-  /// and when the last one was.
+  /// and when one was last opened.
+  ///
+  /// 🚨THE MINUTE IS COUNTED FROM AN ENGINE THAT OPENED, not from the ask
+  /// for one: Q2's 「1분 안에 또 꺼지면」 is of a device that goes again
+  /// after one was opened in its place (관제 2026-12-01 16:51: 「되살아난
+  /// 직후에 또 꺼지는 경우의 법이다 … 시계는 선 때에 찍는다」). ↩️Stamped
+  /// as the app asked: an opening that was refused, no device made,
+  /// counted as one — one value answering both 「was a device opened」
+  /// and 「did the app ask」.
+  ///
+  /// ⚠️AN ENGINE WHOSE DEVICE WENT AS IT WAS MADE READY COUNTS: that is
+  /// a device gone again. The app stays on it, gone, and every refusal
+  /// after would open the next — a wait window and a device at each,
+  /// which is what the minute is there to stop.
   static Future<void>? _opening;
   static DateTime? _openedAnotherAt;
 
@@ -286,7 +302,6 @@ abstract final class EngineRefusals {
     // screen's device (each 100 ms), so this loss may be heard first — and
     // once it is let go, what the screen's loss writes is of the next.
     _write("the canvas engine's device went");
-    _openedAnotherAt = _now();
     try {
       await _openAnother();
     } finally {
@@ -294,9 +309,17 @@ abstract final class EngineRefusals {
     }
     // Asked of the app's engine, not of what opened it: none is open
     // where one would not open, and one may be gone as it was made ready.
+    if (appGpuEngineOpen.value != null) {
+      _openedAnotherAt = _now();
+    }
     if (appGpuEngineOpen.value == null || appGpuEngineIsGone) {
       _tellTheDeviceGone();
       return;
+    }
+    // What the asks before the one that opened it were refused by, which
+    // no window says ([appGpuEngineLossLines] has each).
+    if (appGpuEngineOpeningsRefused > 0) {
+      _write('the next engine was refused before it stood');
     }
     // The device that went is the app's no more: one that goes after it
     // is another, and a cause of its own.

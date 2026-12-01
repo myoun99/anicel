@@ -168,6 +168,8 @@ impl crate::Instance for super::Instance {
         _surface_hint: Option<&super::Surface>,
     ) -> Vec<crate::ExposedAdapter<super::Api>> {
         let adapters = auxil::dxgi::factory::enumerate_adapters(self.factory.clone());
+        // ANICEL: of this listing alone (`Adapter::expose` notes each).
+        super::REFUSED_ADAPTERS.lock().clear();
 
         adapters
             .into_iter()

@@ -46,6 +46,10 @@ final class MadeOnce<T> {
   /// Whether anything has asked for it: made, failed, or on its way.
   bool get isAsked => _made != null || _failed != null || _making != null;
 
+  /// What its making failed by — what each ask is told from then on —,
+  /// null where none has failed.
+  Object? get failedBy => _failed?.error;
+
   /// What was made, at once where it is — else [make]'s making: the one on
   /// its way, or one begun now.
   Future<T> of(Future<T> Function() make) {

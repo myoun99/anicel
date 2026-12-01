@@ -225,4 +225,102 @@ void main() {
     await pumpEventQueue();
     expect(written(), hasLength(2), reason: 'the one cause, written once');
   });
+
+  // 🔬Card the-screen-stands-again-but-the-apps-own-pictures-do-not
+  // (2026-12-01, the Surface, a driver reset): the engine asked for in place
+  // of the one that went would not open, and the file said 「engine none
+  // open」 and no more — what refused it went to the console alone.
+  group('what an ask for the next engine was refused by is written', () {
+    final refusedLine = RegExp(
+      r'^engine not opened \d\d:\d\d:\d\d\.\d{3}: Bad state: no device today$',
+    );
+
+    /// The app's engine lost, and from then on an opener that refuses
+    /// [refusing] asks and opens at the one after them.
+    void theAppsEngineLostAndTheNextRefused(int refusing) {
+      appGpuEngine.debugLose(forMemory: true);
+      var asks = 0;
+      debugOpenAppGpuEngineHere = true;
+      debugAppGpuEngineOpener = () {
+        asks += 1;
+        if (asks <= refusing) {
+          throw GpuRefused('no device today');
+        }
+        return GpuEngine.onFirstAdapter();
+      };
+      addTearDown(() {
+        debugAppGpuEngineOpener = null;
+        debugOpenAppGpuEngineHere = false;
+        // No test leaves the app on an opening that was refused: each
+        // ask after it would be told that refusal.
+        forgetTheAppsEngineWouldNotOpen();
+      });
+    }
+
+    test('with none standing, under that loss', () async {
+      EngineRefusals.install(
+        openAnother: () async {
+          letTheGoneAppGpuEngineGo();
+          try {
+            await openAppGpuEngine();
+          } on GpuRefused {
+            // Thrown on to the door, on the launch's path: its own pin.
+          }
+        },
+      );
+      theAppsEngineLostAndTheNextRefused(1);
+      hear(GpuRefused('a landing'));
+      await pumpEventQueue();
+      expect(appGpuEngineOpen.value, isNull, reason: '⛔premise: none opened');
+
+      const title =
+          "the canvas engine's device went, and none stands in its place";
+      expect(written().last, endsWith(title));
+      expect(
+        writtenUnder(title),
+        containsAllInOrder(['engine none open', matches(refusedLine)]),
+      );
+    });
+
+    test('and once one stands, as what it was refused before it stood — '
+        'nothing where none was', () async {
+      EngineRefusals.install(
+        openAnother: () async {
+          letTheGoneAppGpuEngineGo();
+          try {
+            await openAppGpuEngine();
+          } on GpuRefused {
+            forgetTheAppsEngineWouldNotOpen();
+            await openAppGpuEngine();
+          }
+        },
+      );
+      theAppsEngineLostAndTheNextRefused(1);
+      hear(GpuRefused('a landing'));
+      await pumpEventQueue();
+      expect(appGpuEngineOpen.value, isNotNull, reason: '⛔premise: it stands');
+
+      const title = 'the next engine was refused before it stood';
+      expect(written(), hasLength(2));
+      expect(written().last, endsWith(title));
+      expect(
+        writtenUnder(title),
+        containsAllInOrder([
+          'engine gone=false went=${GpuDeviceWent.unsaid.name}',
+          matches(refusedLine),
+        ]),
+      );
+
+      // Another loss, a minute on, the next opening at its first ask.
+      EngineRefusals.debugClockOverride = () =>
+          DateTime.now().add(EngineRefusals.openAnotherApart);
+      addTearDown(() => EngineRefusals.debugClockOverride = null);
+      theAppsEngineLostAndTheNextRefused(0);
+      hear(GpuRefused('a landing'));
+      await pumpEventQueue();
+      expect(appGpuEngineIsGone, isFalse, reason: '⛔premise: it stands');
+      expect(written(), hasLength(3), reason: 'that loss, and no more');
+      expect(written().last, endsWith("the canvas engine's device went"));
+    });
+  });
 }

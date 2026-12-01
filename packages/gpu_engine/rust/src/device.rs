@@ -636,15 +636,18 @@ impl Queue {
 }
 
 impl Engine {
-    /// Opens on the adapter whose LUID is `luid`.
+    /// Opens on the adapter whose LUID is `luid` — or says, with none of
+    /// that LUID, what the driver said of its adapters
+    /// ([`platform::adapters_said`]).
     fn open(luid: u64) -> Option<Self> {
         let instance = platform::instance();
-        let adapter = platform::adapters(&instance)?
-            .into_iter()
-            .find(|adapter| platform::adapter_luid(adapter) == Some(luid));
-        match adapter {
-            Some(adapter) => Self::on(adapter),
-            None => fail(format!("no adapter has LUID {luid:#x}")),
+        let mut adapters = platform::adapters(&instance)?;
+        match adapters.iter().position(|adapter| platform::adapter_luid(adapter) == Some(luid)) {
+            Some(at) => Self::on(adapters.swap_remove(at)),
+            None => fail(format!(
+                "no adapter has LUID {luid:#x}: {}",
+                platform::adapters_said(&adapters)
+            )),
         }
     }
 
@@ -4934,6 +4937,38 @@ mod tests {
         let made = opened(|| fail("no adapter here"));
         assert!(made.is_null());
         assert_eq!(last_error(), "no adapter here");
+    }
+
+    // 🔬Card the-screen-stands-again-but-the-apps-own-pictures-do-not
+    // (2026-12-01): the engine asked for after a driver's reset would not
+    // open, and its one word — 「no adapter has LUID …」 — said nothing of
+    // what the driver had answered.
+    #[test]
+    fn an_open_that_finds_no_adapter_of_its_luid_says_what_the_driver_listed() {
+        // No adapter's: a LUID counts what the OS has handed out since it
+        // started, and it hands out none this far.
+        const NO_ADAPTERS: u64 = 0x7fff_ffff_ffff_fff1;
+        // It opens none, but D3D12 makes a device on each adapter it lists.
+        let _turn = a_device_of_its_own();
+        let made = opened(|| Engine::open(NO_ADAPTERS));
+        assert!(made.is_null());
+        let said = last_error();
+        assert!(
+            said.starts_with("no adapter has LUID 0x7ffffffffffffff1: the driver listed "),
+            "{said}"
+        );
+        let instance = crate::platform::instance();
+        let listed = crate::platform::adapters(&instance).expect("the adapters");
+        assert!(!listed.is_empty(), "⛔premise: this machine has an adapter");
+        for adapter in &listed {
+            assert!(said.contains(&adapter.get_info().name), "{said}");
+        }
+        assert!(!said.contains("listed none"), "{said}");
+    }
+
+    #[test]
+    fn with_no_adapter_listed_an_open_says_none_was() {
+        assert!(crate::platform::adapters_said(&[]).starts_with("the driver listed none"));
     }
 
     /// An adapter that gives more of one limit than the defaults, less of

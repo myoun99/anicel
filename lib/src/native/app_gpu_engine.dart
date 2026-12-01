@@ -29,7 +29,22 @@ GpuEngine get appGpuEngine => _its.engine ??= _opener()();
 /// for ([KeptOnTheAppsEngine]). ONE fact, so no two of the three can speak
 /// of different engines.
 final class _AppsEngine {
+  /// [refusals] are what the asks for it before this one were refused by
+  /// ([forgetTheAppsEngineWouldNotOpen]).
+  _AppsEngine([List<String> refusals = const []]) : refusals = [...refusals];
+
   GpuEngine? engine;
+
+  /// What each ask to open it was refused by, a line each with when
+  /// ([openAppGpuEngine]) — written where the app says what its engine
+  /// says as a device goes ([appGpuEngineLossLines]).
+  ///
+  /// 🔬Card the-screen-stands-again-but-the-apps-own-pictures-do-not
+  /// (2026-12-01, the Surface, a driver reset): the engine asked for in
+  /// place of the one whose device went would not open, and the file a
+  /// loss is written in said 「engine none open」 and no more — the
+  /// refusal's words went to the console alone.
+  final List<String> refusals;
 
   /// The engine once [openAppGpuEngine] has opened it and told of it —
   /// handed as itself from then on, not as the future of its opening
@@ -119,15 +134,21 @@ int get appGpuEngineWaitsPastTheirLimit =>
 List<String> get appGpuEngineLossLines {
   final engine = _its.engine;
   if (engine == null) {
-    return ['engine none open', ScreenTexture.lossLine];
+    return ['engine none open', ..._its.refusals, ScreenTexture.lossLine];
   }
   return [
     'engine gone=${engine.isGone} went=${engine.wentBy.name}',
     'engine waits past their limit=${engine.waitsPastTheirLimit}',
+    ..._its.refusals,
     ...const LineSplitter().convert(engine.unfinishedSubmits),
     ScreenTexture.lossLine,
   ];
 }
+
+/// How many asks to open the app's engine were refused — before it
+/// opened, or with none open still ([forgetTheAppsEngineWouldNotOpen]
+/// keeps them across each ask).
+int get appGpuEngineOpeningsRefused => _its.refusals.length;
 
 /// What the OS says of the app's engine's adapter memory
 /// ([GpuEngine.videoMemory]) — null where the app has opened none: asked
@@ -607,7 +628,7 @@ final appGpuFoldKernels = AppKernels<GpuFold>(
 /// with (board two-tests-spend-the-wait-windows-minute-under-load).
 GpuEngine Function() _opener() {
   GpuEngine.keepShadersIn(appShaderFolder());
-  return switch (debugGpuAdapterChoice) {
+  return debugAppGpuEngineOpener ?? switch (debugGpuAdapterChoice) {
     GpuAdapterChoice.flutters => GpuEngine.onFlutterAdapter,
     GpuAdapterChoice.first => GpuEngine.onFirstAdapter,
   };
@@ -704,7 +725,15 @@ String? debugAppShaderFolder;
 Future<GpuEngine> openAppGpuEngine() {
   final its = _its;
   return its.opening.of(() async {
-    final opened = its.engine ?? await _opening();
+    final GpuEngine opened;
+    try {
+      opened = its.engine ?? await _opening();
+    } on Object catch (refused) {
+      // Kept for the file a loss is written in, and thrown on: it ends
+      // where every error of the app's ends.
+      its.refusals.add('engine not opened ${_clock()}: $refused');
+      rethrow;
+    }
     // Asked the other way while this one opened: the app keeps one.
     final engine = its.engine ??= opened;
     if (!identical(engine, opened)) {
@@ -716,6 +745,31 @@ Future<GpuEngine> openAppGpuEngine() {
     }
     return engine;
   });
+}
+
+/// The time of day now, to the millisecond — as a loss's own line says
+/// it (`GpuLossLog`).
+String _clock() => DateTime.now().toIso8601String().substring(11, 23);
+
+/// Forgets that the app's engine would not open, so the next ask opens
+/// anew — nothing where no opening was refused, or an engine is there.
+///
+/// An opening that was refused is kept as an engine is ([MadeOnce]: each
+/// ask after it is told the same refusal), and so is all that was asked
+/// of that engine meanwhile ([KeptOnTheAppsEngine]) — the frames' tools,
+/// a set of kernels —, each with its own refusal. So it is another
+/// engine of the app's that is asked for, nothing kept for it yet: what
+/// the asks before it were refused by goes with it
+/// ([_AppsEngine.refusals]).
+///
+/// For the app asking again for an engine in place of one whose device
+/// went (`openTheAppsEngineAgain`). ⚠️An engine [appGpuEngine] opened
+/// without a word after the refusal is not this one's to tell of: the
+/// opening stays refused, and no screen hears of that engine.
+void forgetTheAppsEngineWouldNotOpen() {
+  if (_its.engine == null && _its.opening.failedBy != null) {
+    _its = _AppsEngine(_its.refusals);
+  }
 }
 
 /// An engine opened off this isolate — or on it, where a test asks
@@ -746,3 +800,9 @@ Future<GpuEngine> _opening() async {
 /// many files (bundled) meets it wherever one asks and the next waits.
 @visibleForTesting
 bool debugOpenAppGpuEngineHere = false;
+
+/// Test seam: how the app's engine is opened, in place of the adapter
+/// [debugGpuAdapterChoice] names — a driver that refuses a device has
+/// nothing to stand in for it but an opener that throws.
+@visibleForTesting
+GpuEngine Function()? debugAppGpuEngineOpener;

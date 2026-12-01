@@ -253,6 +253,26 @@ pub fn adapter_luid(adapter: &wgpu::Adapter) -> Option<u64> {
     Some((u64::from(luid.HighPart as u32) << 32) | u64::from(luid.LowPart))
 }
 
+/// The adapters D3D12 made no device on as they were last listed, each
+/// `name LUID refused a device: what D3D12 said` — its HRESULT.
+///
+/// 🔬Card the-screen-stands-again-but-the-apps-own-pictures-do-not
+/// (2026-12-01, the Surface, a driver reset): the engine the app asked for
+/// in place of the one whose device went would not open, and nothing said
+/// why. wgpu's D3D12 makes a device on each adapter as it lists them and
+/// leaves out, without a word, one D3D12 refuses (vendor/wgpu-hal,
+/// dx12/adapter.rs, `expose`), so such an adapter reads as one that is not
+/// there — 「no adapter has LUID …」. The HRESULT tells a device refused
+/// for one removed (`DXGI_ERROR_DEVICE_REMOVED` · `_RESET`: D3D12's device
+/// is one a process for an adapter, and the engine let go holds the
+/// removed one still) from a driver that is not back yet.
+pub fn refused_adapters() -> Vec<String> {
+    wgpu::hal::dx12::refused_adapters()
+        .into_iter()
+        .map(|(luid, name, said)| format!("{name} {luid:#x} refused a device: {said:?}"))
+        .collect()
+}
+
 /// This process's use of the adapter's local video memory and the budget
 /// the OS gives it there — past it, WDDM moves the process's video memory
 /// out to system memory (F-569, RTX 4080: dedicated 4.9 → 2.4 GB).
