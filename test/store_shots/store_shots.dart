@@ -61,6 +61,7 @@ import '../helpers/panel_finders.dart';
 import '../helpers/rail_group_button.dart';
 import '../helpers/scaled_test_binding.dart';
 import '../helpers/settle_async.dart';
+import 'cut_sheets.dart';
 
 final storeIn = Platform.environment['STORE_IN'] ?? '';
 final storeOut = Platform.environment['STORE_OUT'] ?? 'build/store';
@@ -142,10 +143,18 @@ Future<void> openCut(
 }) async {
   await dropInATab(tester, file, named: named);
   await closeTab(tester, 0);
+  final cuts = sessionOf(tester).repository.requireProject().tracks.first.cuts;
   if (cutNumberOf(file) != null) {
-    final project = sessionOf(tester).repository.requireProject();
-    await nameCut(tester, project.tracks.first.cuts.single.id, file);
+    await nameCut(tester, cuts.single.id, file);
+    return;
   }
+  // A file of many cuts numbers them in their order: the PV's clips were
+  // named (1)_3, 2, 1_(3), 4 — 「콘티용지패널에 컷1이 (1) 3 이런식으로
+  // 되있다거나. 이거 1로 변경한다던가」 (유저 2026-12-01).
+  for (final (i, cut) in cuts.indexed) {
+    sessionOf(tester).cutVerbs.renameCut(cut.id, '${i + 1}');
+  }
+  await settleReal(tester, 4);
 }
 
 /// The cut of [file] brought into the project on screen as a person
@@ -279,16 +288,122 @@ bool _isPaper(String name) => const {'FRAME', 'TAP'}.contains(
   name.toUpperCase(),
 );
 
-/// Which of a cel's rows the others ride: the one shown, with the most
-/// drawings.
+/// Which of a cel's rows the others ride: the one shown, whose drawings
+/// carry the cel's numbers, with the most drawings — a numbered row
+/// before a row of marks, or the sheet prints the marks (4-layout's ACTION
+/// printed ● where the layout's numbers stood).
 int _weightOf(Layer layer) =>
-    (layer.isVisible ? 1 << 20 : 0) + layer.frames.length;
+    (layer.isVisible ? 1 << 20 : 0) +
+    (layer.frames.where((f) => (f.name ?? '').trim().isNotEmpty).length <<
+        10) +
+    layer.frames.length;
+
+/// A row the sheet prints no cel of: not a cel (A, B') nor a cel's part
+/// (A_KAKI) — the user's references (A1, AB, LO, SAN), the art (BG,
+/// BOOK1), the paper — and not a conte row, whose head the track's conte
+/// wears. 「LO는 아마 시트에 올리진 않을 레이어일것임. 셀은 다시말하지만
+/// A,B,C 이런식이니까」; the cuts' own sheets (TDTS) have a column for
+/// their cels alone — cut 56's has A, where its file keeps BG, BG_KAKI
+/// and BOOK1 too.
+bool _offTheSheet(String name) => _celOf(name) == null && !_isConte(name);
+
+/// A run of rows of one [cel] — its repeats and its parts, in a row — and
+/// the one of them the others ride ([base], null where none is the cel's
+/// own row).
+typedef _Run = ({String? cel, int start, int end, int? base});
+
+/// [layers]' runs of one cel, bottom to top; a row of no cel a run alone,
+/// and so is each row [without] names — the other block's, which ends a
+/// run it stands in.
+List<_Run> _runsOf(List<Layer> layers, {Set<LayerId> without = const {}}) {
+  String? celAt(int i) =>
+      without.contains(layers[i].id) ? null : _celOf(layers[i].name);
+  final runs = <_Run>[];
+  for (var start = 0, end = 1; start < layers.length; start = end++) {
+    final cel = celAt(start);
+    while (cel != null && end < layers.length && celAt(end) == cel) {
+      end++;
+    }
+    final bases = [
+      if (cel != null)
+        for (var i = start; i < end; i++)
+          if (_celRow.hasMatch(layers[i].name)) i,
+    ];
+    runs.add((
+      cel: cel,
+      start: start,
+      end: end,
+      base: bases.isEmpty
+          ? null
+          : bases.reduce(
+              (a, b) => _weightOf(layers[b]) > _weightOf(layers[a]) ? b : a,
+            ),
+    ));
+  }
+  return runs;
+}
+
+/// The run each cel prints from: the one whose row is weightiest — a cel
+/// has one column on the sheet (「셀은 기본적으로 같은이름 없으니까」), and
+/// the PV's first cut kept three runs of A apart.
+Set<_Run> _printedRuns(List<Layer> layers, List<_Run> runs) {
+  final best = <String, _Run>{};
+  for (final run in runs) {
+    if (run case (cel: final cel?, start: _, end: _, base: final base?)) {
+      final held = best[cel];
+      if (held == null ||
+          _weightOf(layers[base]) > _weightOf(layers[held.base!])) {
+        best[cel] = run;
+      }
+    }
+  }
+  return best.values.toSet();
+}
+
+/// The key animator's row of [run] where its cut keeps one and [sheet]
+/// says what it is: of the run's own rows but its [_Run.base], the one
+/// that already shows most of the ACTION track as the sheet writes it —
+/// more of it than of the CELL track, and at least half. Only where the
+/// inbetweens are the picture ([stage] fills the CELL block): a key
+/// row there takes the ACTION column its numbers and marks are for.
+int? _keyRowOf(
+  List<Layer> layers,
+  _Run run,
+  CutSheet? sheet,
+  LayerProcess stage,
+) {
+  final action = sheet?.action[run.cel];
+  final cells = sheet?.cells[run.cel];
+  if (action == null || cells == null || run.base == null) return null;
+  if (stage != LayerProcess.inbetween && stage != LayerProcess.finish) {
+    return null;
+  }
+  final written = action.where((e) => e.cel != null).length;
+  int? best;
+  var bestScore = 0;
+  for (var i = run.start; i < run.end; i++) {
+    if (i == run.base || !_celRow.hasMatch(layers[i].name)) continue;
+    final score = agreement(layers[i], action);
+    if (score > bestScore &&
+        score > agreement(layers[i], cells) &&
+        score * 2 >= written) {
+      best = i;
+      bestScore = score;
+    }
+  }
+  return best;
+}
 
 /// [cut] as the work it is would be set up in the app.
 ///
 /// * Every run of rows of one cel — its repeats (A, A, A) and its parts
 ///   (A_KAKI, A_F) — rides one of them as free attach rows: a cel has one
-///   name.
+///   name, and one column on the sheet — another run of it, and every row
+///   that is no cel ([_offTheSheet]), leaves the sheet.
+/// * Where the cut's own [sheet] is at hand, its rows stand as it says
+///   ([_laidBySheet]): the cut runs its length, its memo is the sheet's,
+///   and a key row the file kept beside the inbetweens stands apart in the
+///   ACTION block ([_keyRowOf]).
 /// * The CAM rows go: they are the user's PAN notes, written where TVPaint
 ///   had no camera instruction, and the cut's camera says them.
 /// * Every row wears its process label; the paper (FRAME, TAP) is an image
@@ -305,28 +420,70 @@ int _weightOf(Layer layer) =>
 /// 카메라지시면 삭제하고 아니면 디렉션레이어에 넣고. TAP같은 용지레이어는
 /// 이미지레이어로해버리고」 · 「셀은 기본적으로 같은이름 없으니까 방금식처럼
 /// A가 여러개인건 어태치로 묶어줘」.
-Cut dressCut(Cut cut, LayerProcess stage) {
-  final layers = [
+Cut dressCut(Cut cut, LayerProcess stage, {CutSheet? sheet}) {
+  var layers = [
     for (final layer in cut.layers)
-      if (layer.name.toUpperCase() != 'CAM') layer,
+      if (layer.name.toUpperCase() != 'CAM')
+        layer.copyWith(frames: _namesAsWritten(layer)),
   ];
-  final attach = <int, (LayerId, AttachedPlacement)>{};
-  for (var start = 0, end = 1; start < layers.length; start = end++) {
-    final cel = _celOf(layers[start].name);
-    while (cel != null &&
-        end < layers.length &&
-        _celOf(layers[end].name) == cel) {
-      end++;
+  // The rows of the ACTION block where the picture's rows fill the CELL
+  // block: rows brought from an earlier process keep it (a layout brought
+  // into a finished cut), and a key row the file kept among the
+  // inbetweens moves to the foot of its run — hidden there, so the picture
+  // keeps its order — and joins them.
+  final apart = {
+    if (_fillsTheCells(stage))
+      for (final layer in layers)
+        if (_actionStages.contains(layer.mark.process)) layer.id,
+  };
+  final keyIds = <LayerId>{};
+  for (final run in _printedRuns(layers, _runsOf(layers, without: apart))) {
+    if (_keyRowOf(layers, run, sheet, stage) case final key?) {
+      // The key's own parts — its fill under it, as the file keeps every
+      // row's (cut 30's B_F under its key B) — go with it: left among the
+      // inbetweens, the sheet's numbers would pick their drawings.
+      var foot = key;
+      while (foot > run.start && _partRow.hasMatch(layers[foot - 1].name)) {
+        foot--;
+      }
+      final rows = layers.sublist(foot, key + 1);
+      layers
+        ..removeRange(foot, key + 1)
+        ..insertAll(run.start, rows);
+      keyIds.addAll([for (final row in rows) row.id]);
     }
-    final bases = [
-      for (var i = start; i < end; i++)
-        if (_celRow.hasMatch(layers[i].name)) i,
-    ];
-    if (bases.isEmpty || end - start < 2) continue;
-    final base = bases.reduce(
-      (a, b) => _weightOf(layers[b]) > _weightOf(layers[a]) ? b : a,
-    );
-    for (var i = start; i < end; i++) {
+  }
+  apart.addAll(keyIds);
+  final cells = _runsOf(layers, without: apart);
+  final actions = _runsOf(
+    layers,
+    without: {
+      for (final layer in layers)
+        if (!apart.contains(layer.id)) layer.id,
+    },
+  );
+  final printed = {
+    ..._printedRuns(layers, cells),
+    ..._printedRuns(layers, actions),
+  };
+  if (sheet != null) {
+    final tracks = {
+      for (final run in _printedRuns(layers, cells))
+        run: _fillsTheCells(stage) ? sheet.cells : sheet.action,
+      for (final run in _printedRuns(layers, actions)) run: sheet.action,
+    };
+    layers = _laidBySheet(layers, tracks, sheet.duration);
+  }
+  final attach = <int, (LayerId, AttachedPlacement)>{};
+  final unprinted = <int>{};
+  for (final run in [...cells, ...actions]) {
+    if (run.cel != null && !printed.contains(run)) {
+      unprinted.addAll([for (var i = run.start; i < run.end; i++) i]);
+      continue;
+    }
+    final base = run.base;
+    if (base == null || run.end - run.start < 2) continue;
+    for (var i = run.start; i < run.end; i++) {
       if (i != base) {
         // The list runs bottom to top.
         attach[i] = (
@@ -336,17 +493,24 @@ Cut dressCut(Cut cut, LayerProcess stage) {
       }
     }
   }
-  return cut.copyWith(
+  final laid = sheet == null ? cut : withSheetMemo(cut, sheet);
+  return laid.copyWith(
     layers: [
       for (final (i, layer) in layers.indexed)
         layer.copyWith(
-          mark: _labelOf(layer.name, stage) ?? layer.mark,
+          mark: keyIds.contains(layer.id)
+              ? const LayerMark(process: LayerProcess.key)
+              : apart.contains(layer.id)
+              ? layer.mark
+              : _labelOf(layer.name, stage) ?? layer.mark,
+          onTimesheet: unprinted.contains(i) || _offTheSheet(layer.name)
+              ? false
+              : null,
           kind: _isPaper(layer.name) && layer.frames.length == 1
               ? LayerKind.image
               : _isConte(layer.name)
               ? LayerKind.storyboard
               : null,
-          frames: _namesAsWritten(layer),
           isVisible: _isPaper(layer.name) || _isArt(layer.name) ? true : null,
           opacity: _isArt(layer.name) ? _artOpacity(stage) : null,
           attachedToLayerId: attach[i]?.$1,
@@ -355,6 +519,47 @@ Cut dressCut(Cut cut, LayerProcess stage) {
         ),
     ],
   );
+}
+
+/// Whether [stage]'s rows are the inbetweener's — the CELL block's.
+bool _fillsTheCells(LayerProcess stage) =>
+    stage == LayerProcess.inbetween || stage == LayerProcess.finish;
+
+/// The processes whose rows the ACTION block prints (F-406).
+const _actionStages = {
+  LayerProcess.layout,
+  LayerProcess.roughKey,
+  LayerProcess.key,
+};
+
+/// [layers] standing as their sheet says: each printed run's rows laid by
+/// its cel's track in [tracks] (the CELL block's or the ACTION block's), to
+/// [duration]; every other row held to the sheet's end ([fitTo]).
+List<Layer> _laidBySheet(
+  List<Layer> layers,
+  Map<_Run, Map<String, List<SheetEntry>>> tracks,
+  int duration,
+) {
+  final laid = <int, Layer>{};
+  for (final MapEntry(key: run, value: byCel) in tracks.entries) {
+    final track = byCel[run.cel];
+    if (track == null) continue;
+    final starts = numberStarts(layers[run.base!]);
+    for (var i = run.start; i < run.end; i++) {
+      laid[i] = layBy(layers[i], track, duration, starts);
+    }
+  }
+  return [
+    for (final (i, layer) in layers.indexed)
+      laid[i] ?? fitTo(layer, duration),
+  ];
+}
+
+/// The sheet of the cut named [name] — its number in the MV — where
+/// STORE_IN holds one, as `<number>.tdts`.
+CutSheet? sheetOf(String name) {
+  final file = File('$storeIn${Platform.pathSeparator}$name.tdts');
+  return file.existsSync() ? readCutSheet(file) : null;
 }
 
 /// Every cut of the project on screen put through [change].
@@ -375,8 +580,22 @@ Future<void> changeCuts(
   await settleReal(tester, 10);
 }
 
-Future<void> dress(WidgetTester tester, LayerProcess stage) =>
-    changeCuts(tester, (cut) => dressCut(cut, stage));
+/// Every cut of the project on screen dressed ([dressCut]) by its own
+/// sheet, and as long as that sheet runs.
+Future<void> dress(WidgetTester tester, LayerProcess stage) async {
+  await changeCuts(
+    tester,
+    (cut) => dressCut(cut, stage, sheet: sheetOf(cut.name)),
+  );
+  final s = sessionOf(tester);
+  for (final cut in s.repository.requireProject().tracks.first.cuts) {
+    if (sheetOf(cut.name) case final sheet?) {
+      s.repository.updateCutDuration(cutId: cut.id, duration: sheet.duration);
+    }
+  }
+  s.notifyChanged();
+  await settleReal(tester, 10);
+}
 
 /// The visible row named [name] of the cut on screen, stood on.
 Future<void> standOn(WidgetTester tester, String name) async {
@@ -506,6 +725,9 @@ typedef StoreScene = ({
   LayerProcess stage,
   int frame,
   String? row,
+  // The rows the scene's cut takes in before it is dressed — what its file
+  // lacks (its layout, its background).
+  Future<void> Function(WidgetTester tester)? bring,
   Future<void> Function(WidgetTester tester)? arrange,
   List<String> keeps,
 });
@@ -616,27 +838,10 @@ Future<void> showRows(WidgetTester tester, List<String> names) async {
 /// its painter finished it — its clipping and dodge layers applied, which
 /// its layers kept apart would not show.
 Future<void> bringArt(WidgetTester tester, String psd) async {
-  final s = sessionOf(tester);
-  final cut = s.activeCutOrNull!;
-  final before = {for (final layer in cut.layers) layer.id};
-  s.selectLayer(cut.layers.first.id);
-  await settleReal(tester, 4);
+  final cut = sessionOf(tester).activeCutOrNull!;
   final copy = '${scratch.path}${Platform.pathSeparator}BG.psd';
   File('$storeIn${Platform.pathSeparator}$psd').copySync(copy);
-  await osDrop(tester, [copy], at: visibleCanvasRect(tester).center);
-  Future<void> previewed() async => expect(
-    await settleAsync(
-      tester,
-      () =>
-          byKey('import-run-button').evaluate().isNotEmpty &&
-          byKey('import-preview-loading').evaluate().isEmpty,
-      beat: const Duration(milliseconds: 1),
-      step: const Duration(milliseconds: 50),
-    ),
-    isTrue,
-    reason: 'the import window took $psd in',
-  );
-  await previewed();
+  final before = await _letGoOnTheCanvas(tester, [copy], psd);
   // The file's own row's cell: on a narrow window the column's header sits
   // under a column's resize grip.
   final cell = find.byWidgetPredicate(
@@ -653,33 +858,131 @@ Future<void> bringArt(WidgetTester tester, String psd) async {
   await settleReal(tester, 4);
   await tester.tap(byKey('import-option-option-merge'));
   await settleReal(tester, 4);
-  await previewed();
+  await _previewed(tester, psd);
+  final brought = await _runTheImport(tester, before, psd);
+  await changeRows(
+    tester,
+    cut,
+    (rows) => [
+      for (final row in rows)
+        if (brought.contains(row.id)) row,
+      for (final row in rows)
+        if (!brought.contains(row.id)) row,
+    ],
+  );
+}
+
+/// The layout of the cut on screen brought as a person brings it: one
+/// picture of each of its cels' numbered runs ([picks], of the pictures
+/// in [folder] under [storeIn]) let go on the canvas, each run a row of
+/// that cel's numbers (`A1` … `A21` → A), and the import window run. The
+/// rows are the layout's — hidden, for the picture shows the finished
+/// cels, and labelled LO, so the sheet's ACTION block prints their
+/// numbers by the CELL block's. The rows named [instead] go: the
+/// file drew those cels as one row (cut 12's AB), where the layout keeps
+/// a row for each.
+///
+/// 🗣️store-screenshots-from-alphayou (유저 2026-12-01): 「LO데이터같은건
+/// 유저의 하루에 3번폴더있으니까 여기서 연다던가」 · 「AB라는건 보통안씀.
+/// A,B,C 이런식으로 하나만임. 그래서 AB가있으면 레이어 나눠서 소재 나눠서
+/// A,B 이런식으로 보이게」.
+Future<void> bringLayout(
+  WidgetTester tester,
+  String folder,
+  List<String> picks, {
+  List<String> instead = const [],
+}) async {
+  final cut = sessionOf(tester).activeCutOrNull!;
+  final into = Directory('${scratch.path}${Platform.pathSeparator}$folder')
+    ..createSync(recursive: true);
+  for (final picture
+      in Directory('$storeIn${Platform.pathSeparator}$folder')
+          .listSync()
+          .whereType<File>()) {
+    picture.copySync(
+      '${into.path}${Platform.pathSeparator}${picture.uri.pathSegments.last}',
+    );
+  }
+  final before = await _letGoOnTheCanvas(tester, [
+    for (final pick in picks) '${into.path}${Platform.pathSeparator}$pick',
+  ], folder);
+  final brought = await _runTheImport(tester, before, folder);
+  await changeRows(
+    tester,
+    cut,
+    (rows) => [
+      for (final row in rows)
+        if (brought.contains(row.id))
+          row.copyWith(
+            isVisible: false,
+            mark: const LayerMark(process: LayerProcess.layout),
+          )
+        else if (!instead.contains(row.name))
+          row,
+    ],
+  );
+}
+
+/// [files] let go on the canvas of the cut on screen, stood on its lowest
+/// row, and the import window done reading them ([what]); the rows the
+/// cut held before.
+Future<Set<LayerId>> _letGoOnTheCanvas(
+  WidgetTester tester,
+  List<String> files,
+  String what,
+) async {
+  final s = sessionOf(tester);
+  final rows = s.activeCutOrNull!.layers;
+  s.selectLayer(rows.first.id);
+  await settleReal(tester, 4);
+  await osDrop(tester, files, at: visibleCanvasRect(tester).center);
+  await _previewed(tester, what);
+  return {for (final layer in rows) layer.id};
+}
+
+/// The import window done reading what it took in ([what]): its preview
+/// drawn and its run button there.
+Future<void> _previewed(WidgetTester tester, String what) async => expect(
+  await settleAsync(
+    tester,
+    () =>
+        byKey('import-run-button').evaluate().isNotEmpty &&
+        byKey('import-preview-loading').evaluate().isEmpty,
+    beat: const Duration(milliseconds: 1),
+    step: const Duration(milliseconds: 50),
+  ),
+  isTrue,
+  reason: 'the import window took $what in',
+);
+
+/// The import window run on [what], and the rows it brought into the cut
+/// on screen — those [before] did not hold — once they have landed.
+Future<Set<LayerId>> _runTheImport(
+  WidgetTester tester,
+  Set<LayerId> before,
+  String what,
+) async {
+  final s = sessionOf(tester);
   await tester.tap(byKey('import-run-button'));
-  List<Layer> rows() => s.activeCutOrNull!.layers;
+  Set<LayerId> brought() => {
+    for (final layer in s.activeCutOrNull!.layers)
+      if (!before.contains(layer.id)) layer.id,
+  };
   expect(
     await settleAsync(
       tester,
       () =>
           byKey('import-dialog').evaluate().isEmpty &&
           find.byType(AppProgressDialog).evaluate().isEmpty &&
-          rows().any((layer) => !before.contains(layer.id)),
+          brought().isNotEmpty,
       beat: const Duration(milliseconds: 1),
       step: const Duration(milliseconds: 50),
     ),
     isTrue,
-    reason: '$psd landed',
+    reason: '$what landed',
   );
   await settleReal(tester, 20);
-  await changeRows(
-    tester,
-    cut,
-    (rows) => [
-      for (final row in rows)
-        if (!before.contains(row.id)) row,
-      for (final row in rows)
-        if (before.contains(row.id)) row,
-    ],
-  );
+  return brought();
 }
 
 /// The row stood on ghosting its drawings on either side — the light table
@@ -689,14 +992,25 @@ Future<void> onionOn(WidgetTester tester) async {
   await settleReal(tester, 10);
 }
 
+/// Cut 3 with its layout beside its finished cels — the cut used the
+/// layout's drawings as its inbetweens (`03_動画/A/LOの素材を動画として
+/// 使用.txt`), so the sheet's ACTION block and CELL block write the same
+/// numbers.
+Future<void> cutThreeWithItsLayout(WidgetTester tester) =>
+    bringLayout(tester, '3_LO', const ['A1.png']);
+
 /// The cut the many-cut project shows on its canvas, as it was finished:
 /// its background put under it, its character (hidden in the file) shown,
-/// then dressed as every row is.
+/// and its layout brought in — A and B, where the file drew them as AB.
 Future<void> cutTwelveFinished(WidgetTester tester) async {
   await bringArt(tester, 'AHY_MV_12_BG.psd');
   await showRows(tester, const ['A']);
-  await dress(tester, LayerProcess.finish);
-  await cutsInARow(tester);
+  await bringLayout(
+    tester,
+    '12_LO',
+    const ['A1.png', 'B1.png'],
+    instead: const ['AB'],
+  );
 }
 
 final List<StoreScene> storeScenes = [
@@ -709,6 +1023,7 @@ final List<StoreScene> storeScenes = [
     stage: LayerProcess.finish,
     frame: 10,
     row: 'A',
+    bring: cutThreeWithItsLayout,
     arrange: null,
     keeps: const [],
   ),
@@ -726,9 +1041,11 @@ final List<StoreScene> storeScenes = [
     ],
     cut: 1,
     stage: LayerProcess.finish,
-    frame: 10,
+    // Cut 12's sheet brings B in at 33 and A at 42: both are on by 60.
+    frame: 60,
     row: null,
-    arrange: cutTwelveFinished,
+    bring: cutTwelveFinished,
+    arrange: cutsInARow,
     keeps: const [],
   ),
   (
@@ -740,6 +1057,7 @@ final List<StoreScene> storeScenes = [
     stage: LayerProcess.conte,
     frame: 30,
     row: null,
+    bring: null,
     arrange: conteAtWork,
     keeps: const ['rail-R2'],
   ),
@@ -752,6 +1070,7 @@ final List<StoreScene> storeScenes = [
     stage: LayerProcess.layout,
     frame: 10,
     row: 'A',
+    bring: null,
     arrange: null,
     keeps: const [],
   ),
@@ -764,6 +1083,7 @@ final List<StoreScene> storeScenes = [
     stage: LayerProcess.inbetween,
     frame: 12,
     row: 'D',
+    bring: null,
     arrange: null,
     keeps: const [],
   ),
@@ -776,6 +1096,7 @@ final List<StoreScene> storeScenes = [
     stage: LayerProcess.finish,
     frame: 20,
     row: 'A',
+    bring: null,
     arrange: bigSheet,
     keeps: const ['rail-R2'],
   ),
@@ -788,6 +1109,7 @@ final List<StoreScene> storeScenes = [
     stage: LayerProcess.finish,
     frame: 48,
     row: null,
+    bring: null,
     arrange: cameraPath,
     keeps: const [],
   ),
@@ -800,6 +1122,7 @@ final List<StoreScene> storeScenes = [
     stage: LayerProcess.finish,
     frame: 10,
     row: null,
+    bring: null,
     arrange: null,
     keeps: const [],
   ),
@@ -812,6 +1135,7 @@ final List<StoreScene> storeScenes = [
     stage: LayerProcess.inbetween,
     frame: 15,
     row: 'B',
+    bring: null,
     arrange: onionOn,
     keeps: const [],
   ),
@@ -854,11 +1178,14 @@ void storeShots(AppLanguage language) {
           for (final other in scene.others) {
             await bringCut(tester, other);
           }
-          await dress(tester, scene.stage);
           final s = sessionOf(tester);
           final project = s.repository.requireProject();
           s.selectCut(project.tracks.first.cuts[scene.cut].id);
           await settleReal(tester, 4);
+          if (scene.bring case final bring?) {
+            await bring(tester);
+          }
+          await dress(tester, scene.stage);
           if (scene.row case final row?) {
             await standOn(tester, row);
           }
