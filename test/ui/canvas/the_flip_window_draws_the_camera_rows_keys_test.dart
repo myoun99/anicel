@@ -77,13 +77,34 @@ void main() {
     ],
   );
 
+  /// [project] with cut-0's camera standing still from its key on 8 to 14.
+  Project standingStill() {
+    final work = project();
+    final track = work.tracks.single;
+    return work.copyWith(
+      tracks: [
+        track.copyWith(
+          cuts: [
+            track.cuts.first.copyWith(
+              camera: CutCamera(
+                keyframes: {2: at(20), 8: at(80), 14: at(80)},
+              ),
+            ),
+            ...track.cuts.skip(1),
+          ],
+        ),
+      ],
+    );
+  }
+
   Future<(EditorSessionManager, FlipHudController)> pump(
-    WidgetTester tester,
-  ) async {
+    WidgetTester tester, {
+    Project? work,
+  }) async {
     await tester.binding.setSurfaceSize(const Size(1600, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(home: HomePage(initialProject: project())),
+      MaterialApp(home: HomePage(initialProject: work ?? project())),
     );
     await tester.pumpAndSettle();
     final workspace = tester.widget<EditorWorkspace>(
@@ -132,5 +153,37 @@ void main() {
       reason: 'cut-1 opens on 24; its key on 12 and cut-2\'s are not drawn',
     );
     expect(keysOf(hud).$2, isTrue);
+  });
+
+  // 🗣️유저 2026-12-01: 「멈춘구간은 선 안긋도록」 · 「타임라인행도 끊도록
+  // 통일하자」 — the window's camera row runs its line where its panel's
+  // does.
+  List<({int first, int last})>? lineOf(FlipHudController hud) =>
+      hud.debugSnapshotFor(FlipHudAxis.frame)!.currentRow!.keyLineStretches;
+
+  testWidgets('🎯in the timeline, the camera row\'s line runs along its '
+      'moves, none along its stop', (tester) async {
+    final (session, hud) = await pump(tester, work: standingStill());
+
+    session.standOnRow(const LayerRowAddress(LayerId('cut-0-camera')));
+
+    expect(lineOf(hud), [(first: 2, last: 8)]);
+  });
+
+  testWidgets('🎯in the storyboard, each cut\'s, where the rail lays it on the '
+      'track and held to where the cut reaches', (tester) async {
+    final (session, hud) = await pump(tester, work: standingStill());
+    await showStoryboardPanel(tester);
+
+    session.standOnRow(
+      LayerRowAddress(trackCameraRowId(trackId)),
+      panel: WorkingPanel.storyboard,
+    );
+
+    expect(
+      lineOf(hud),
+      [(first: 2, last: 8), (first: 25, last: 33)],
+      reason: 'cut-1 opens on 24 and moves 1 to 12, past its ten frames',
+    );
   });
 }
