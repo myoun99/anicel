@@ -402,12 +402,14 @@ void main() {
       });
 
       test('🚨refused by the room, the tiles that wait in it are handed its '
-          'bytes as it lands — and nothing is held on', () async {
+          'bytes as it lands — the engine holding none of them by then — and '
+          'nothing is held on', () async {
         final shell = itsShell();
         refuseTheRoom();
 
         drawOn(shell, 9);
         expect(store.keptBytesHeldOn, 1, reason: '⛔premise: on its way');
+        engine.slots = false;
         await store.drainTiering();
 
         expect(store.keptBytesHeldOn, 0);
