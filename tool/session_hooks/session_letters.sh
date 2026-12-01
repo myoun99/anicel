@@ -86,11 +86,25 @@ fi
 # from a file it takes byte for byte.
 quoted="${name//\\/\\\\}"
 quoted="${quoted//\"/\\\"}"
+# WHO ASKS (card two-sessions-answer-to-one-owner-name, 12-01): this
+# session, its machine, and when it registered its 담당 — the name file's
+# time, which board_me writes — so the server hands a name's letters to the
+# one session that holds it (tool/board_letter_holders.dart) and says so to
+# another that asks under the same name. A `stat` that cannot say leaves
+# the time out, and the server then takes the letters as it did before.
+registered=$(stat -c %Y "$NAMES/$sid" 2>/dev/null) || registered=""
+machine="${COMPUTERNAME:-${HOSTNAME:-}}"
+machine="${machine//\\/\\\\}"
+machine="${machine//\"/\\\"}"
 text=$(
   {
     [ -n "$secret" ] && printf 'header = "Authorization: Bearer %s"\n' "$secret"
     printf 'request = "POST"\nget\n'
     printf 'data-urlencode = "to=%s"\n' "$quoted"
+    printf 'data-urlencode = "session=%s"\n' "${sid//\"/}"
+    printf 'data-urlencode = "machine=%s"\n' "$machine"
+    [ -n "$registered" ] && printf 'data-urlencode = "registered=%s"\n' "$registered"
+    printf 'data-urlencode = "when=%s"\n' "$WHEN"
     printf 'url = "%s/letters/take"\n' "${BOARD%/}"
   } | curl -s -f -m 5 -K - 2>/dev/null
 ) || exit 0

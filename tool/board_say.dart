@@ -40,6 +40,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'board_door.dart';
+import 'board_letter_holders.dart';
 import 'board_model.dart';
 
 /// Why this run cannot happen, or null if it can.
@@ -561,11 +562,40 @@ BoardSaid sayToRecords(File records, List<String> lines, DateTime now) {
 /// to get right in bash. The moment a letter is handed to the session it is
 /// for IS the reading of it, and the mark is written by the very function
 /// every other line of the board goes through ([sayToRecords]).
-String takeLetters(File records, String reader, DateTime now) {
-  if (reader.trim().isEmpty) return '';
+///
+/// 🚨ONE NAME, ONE SESSION (board_letter_holders.dart says why): with an
+/// [asker], the name's letters go only to the session that holds it — one
+/// that registered the name earlier than its holder takes none and is told
+/// so, at the start of a turn and never at its end ([atTheEnd]: a block
+/// there would hold every turn of a session that has not yet re-registered)
+/// — and a letter to everyone from before the name was first registered is
+/// not the name's. A hook too old to say who it is ([asker] null) takes as
+/// before, from the name's start where one is kept.
+String takeLetters(
+  File records,
+  String reader,
+  DateTime now, {
+  LetterAsker? asker,
+  bool atTheEnd = false,
+}) {
+  final name = reader.trim();
+  if (name.isEmpty) return '';
+  final holders = readLetterHolders(records);
+  final held = holders[name];
+  var since = held?.since;
+  if (asker != null) {
+    final holder = holderFor(held, asker);
+    if (holder == null) return atTheEnd ? '' : heldByAnotherText(name, held!);
+    if (holder != held) {
+      writeLetterHolders(records, {...holders, name: holder});
+    }
+    since = holder.since;
+  }
   final waiting = [
     for (final letter in lettersOf(readBoard(records)))
-      if (letterWaitsFor(letter.entry, reader.trim())) letter,
+      if (letterWaitsFor(letter.entry, name) &&
+          !_toEveryoneBefore(letter.entry, since))
+        letter,
   ]..sort((a, b) => a.entry.ts.compareTo(b.entry.ts));
   if (waiting.isEmpty) return '';
   // ⚠️No `kind` on a mark: a line's kind is its CARD's kind, and a mark
@@ -576,16 +606,23 @@ String takeLetters(File records, String reader, DateTime now) {
         'id': letter.card.id,
         'at': kReadMark,
         'ref': letter.entry.ts,
-        'from': reader.trim(),
+        'from': name,
       }),
   ], now);
   return lettersText(
     waiting,
-    reader.trim(),
+    name,
     unmarked: marked.refusal,
     shotsDir: boardShotsDir(records),
   );
 }
+
+/// Whether [letter] was left for everyone before [since], the name's first
+/// registration — not that name's letter.
+bool _toEveryoneBefore(BoardLog letter, DateTime? since) =>
+    since != null &&
+    letter.to == kEveryone &&
+    (DateTime.tryParse(letter.ts)?.isBefore(since) ?? false);
 
 /// [letters] as a session reads them: who wrote each, on which card, when,
 /// the words and the card's screenshots in [shotsDir] (the folder read once,

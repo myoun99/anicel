@@ -62,10 +62,17 @@ chk "🚨이름은 명령줄에 없다 — 명령줄에는 옵션뿐이다"     
 chk "묻는 길은 받기 길이다(주소 끝의 빗금은 하나로)"       "$(grep -c '^url = "http://board.test:4321/letters/take"$' "$STUB/stdin")" 1
 chk "🚨비밀값은 명령줄에 없다"                            "$(grep -c 'made-up-secret' "$STUB/argv")" 0
 chk "비밀값은 표준 입력으로 간다"                         "$(grep -c '^header = "Authorization: Bearer made-up-secret"$' "$STUB/stdin")" 1
+# One name, one session (tool/board_letter_holders.dart): who asks goes in
+# beside the name, on standard input as the name does.
+chk "이 세션의 id 를 같이 묻는다"                         "$(grep -c '^data-urlencode = "session=s"$' "$STUB/stdin")" 1
+chk "이름을 등록한 시각 = 이름 파일의 시각(초)"           "$(grep -c "^data-urlencode = \"registered=$(stat -c %Y "$MEM/.session-names/s")\"$" "$STUB/stdin")" 1
+chk "기계 이름을 같이 묻는다"                             "$(grep -c '^data-urlencode = "machine=.' "$STUB/stdin")" 1
+chk "턴의 처음인지를 같이 묻는다"                         "$(grep -c '^data-urlencode = "when=start"$' "$STUB/stdin")" 1
 
 out="$(hook s stop)"
 chk "받은 것이 있으면 · 끝 → 막음 한 줄"                  "$(printf '%s\n' "$out" | grep -c '^{"decision":"block","reason":"📨 ')" 1
 chk "막는 말에 끝내도 된다는 안내가 붙는다"               "$(printf '%s' "$out" | grep -c '그대로 끝내면 됩니다.)"}$')" 1
+chk "턴의 끝인지를 같이 묻는다(끝엔 서버가 막지 않는다)"  "$(grep -c '^data-urlencode = "when=stop"$' "$STUB/stdin")" 1
 
 # --- nothing waiting, or nobody to ask: silent ------------------------------
 : > "$STUB/answer"
