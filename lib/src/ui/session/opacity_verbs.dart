@@ -158,7 +158,7 @@ class OpacityVerbs {
         answer: (start, end, globalFrame) => cutTransitionRampAt(
           cutStart: start,
           cutEnd: end,
-          spans: _transitions.activeTrackTransitionSpans,
+          spans: _transitions.activeTrackCompositedSpans,
           globalFrame: globalFrame,
         ),
       );
@@ -173,7 +173,7 @@ class OpacityVerbs {
         answer: (start, end, globalFrame) => cutTransitionVeilsAt(
           cutStart: start,
           cutEnd: end,
-          spans: _transitions.activeTrackTransitionSpans,
+          spans: _transitions.activeTrackCompositedSpans,
           globalFrame: globalFrame,
         ),
       );
