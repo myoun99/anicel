@@ -653,11 +653,18 @@ enum LayerKind {
   /// paste and link-duplicate — not just the menu.
   final bool isSingletonPerCut;
 
-  /// Whether a row of this kind can be copied to the layer clipboard,
-  /// duplicated or pasted. The camera is a fixture (exactly one per cut) and
-  /// SE rows are track-owned — duplicating either would recreate a shape the
-  /// model retired. Folders stand down in v1: a folder copy has to carry its
-  /// members, which the single-layer payload cannot express.
+  /// Whether a copy of a row of this kind may land BESIDE it in its cut —
+  /// a duplicate, a linked paste ([layerTakesACopyBesideIt]). The camera is
+  /// a fixture (exactly one per cut) and SE rows are track-owned — a copy of
+  /// either in the cut would recreate a shape the model retired. Folders
+  /// stand down in v1: a folder copy has to carry its members, which the
+  /// single-layer payload cannot express.
+  ///
+  /// ↩️It said whether the layer clipboard could hold the row, too. The
+  /// board takes what a delete takes (F-535) — folders with what they hold,
+  /// and S rows, which a paste lands among the track's
+  /// (a-cut-of-a-selected-conte-row-takes-the-frame-Q2) — and asks only
+  /// that the row is no camera (`LayerClipboard`).
   final bool isClipboardCopyable;
 
   /// Whether a row of this kind is its TRACK's fixture — made with the

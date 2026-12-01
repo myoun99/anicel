@@ -11,6 +11,8 @@ import '../../models/layer_effect.dart';
 import '../../models/layer_kind.dart';
 import '../../models/layer_mark.dart';
 import '../../models/media_reference.dart';
+import '../../models/se_name_tag.dart';
+import '../../models/se_sound.dart';
 import '../../models/timeline_exposure.dart';
 import '../../models/transform_track.dart';
 
@@ -27,9 +29,11 @@ import '../../models/transform_track.dart';
 /// - [Layer.folderId]: the target cut has no such folder row;
 /// - the attach linkage ([Layer.attachedToLayerId] and its cell links): a
 ///   copy has no base, so it pastes as a row of its own;
-/// - SE-only state (mute/gain/pan, the on-canvas name tag): SE rows are
-///   track-owned and refuse the clipboard outright
-///   ([LayerKind.isClipboardCopyable]).
+///
+/// ↩️SE-only state (mute, gain/pan, the on-canvas name tag) was left out
+/// too, while SE rows refused the clipboard outright: the row board holds
+/// them now (a-cut-of-a-selected-conte-row-takes-the-frame-Q2), and an S
+/// row pasted back without them would play at another level.
 class LayerCopyPayload {
   LayerCopyPayload({
     required this.name,
@@ -40,6 +44,9 @@ class LayerCopyPayload {
     required Map<int, TimelineExposure> timeline,
     Map<int, InstructionEvent> instructions = const {},
     List<AudioClip> audioClips = const [],
+    this.muted = false,
+    this.seSound = const SeSound(),
+    this.seNameTag,
     this.mediaReference,
     this.blendMode = LayerBlendMode.normal,
     TransformTrack? transformTrack,
@@ -78,6 +85,16 @@ class LayerCopyPayload {
 
   /// Audio clips ride copies so duplicating an SE row keeps its sound.
   final List<AudioClip> audioClips;
+
+  /// The row's speaker ([Layer.muted]), the sound's counterpart of
+  /// [isVisible].
+  final bool muted;
+
+  /// An S row's volume and pan ([Layer.seSound]) and where its name tag
+  /// sits on the canvas ([Layer.seNameTag]) — an S row's own, as its
+  /// [audioClips] are.
+  final SeSound seSound;
+  final SeNameTag? seNameTag;
 
   /// The media reference rides copies so duplicating a referenced layer
   /// keeps its picture (the copy shows the same library asset).
@@ -143,6 +160,9 @@ class LayerCopyPayload {
     timeline: timeline ?? this.timeline,
     instructions: instructions ?? this.instructions,
     audioClips: audioClips,
+    muted: muted,
+    seSound: seSound,
+    seNameTag: seNameTag,
     mediaReference: mediaReference,
     blendMode: blendMode,
     transformTrack: transformTrack,
@@ -169,6 +189,9 @@ LayerCopyPayload copyLayerToPayload(Layer source) {
     timeline: source.timeline,
     instructions: source.instructions,
     audioClips: source.audioClips,
+    muted: source.muted,
+    seSound: source.seSound,
+    seNameTag: source.seNameTag,
     mediaReference: source.mediaReference,
     blendMode: source.blendMode,
     transformTrack: source.transformTrack,

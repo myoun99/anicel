@@ -68,6 +68,7 @@ import 'link_mirror.dart'
         transformTrackOfRow;
 import 'set_layer_attachment_command.dart';
 import 'set_layer_placement_command.dart';
+import 'track_se_layer_commands.dart' show AddTrackSeLayerCommand;
 import 'delete_cut_command.dart';
 import 'delete_layer_command.dart';
 import 'duplicate_cut_command.dart';
@@ -876,6 +877,39 @@ class CutCommandCoordinator {
       minted: plan.frameIdMap,
       handwriting: plan.handwriting,
       picturedPanels: add.picturedPanels,
+    );
+  }
+
+  /// [payload] as an S row of the track [trackId], at [insertionIndex] of
+  /// its S rows: every S row is the track's, so it lands in no cut — and a
+  /// gap takes it as a cut does (`AddTrackSeLayerCommand`).
+  ///
+  /// 🗣️a-cut-of-a-selected-conte-row-takes-the-frame-Q2 (유저 2026-12-01,
+  /// 「둘다 추천대로」 — a): 「S행째 — 보드가 S행도 담는다」.
+  PastedLayer pasteTrackSeRow({
+    required TrackId trackId,
+    required LayerCopyPayload payload,
+    required int insertionIndex,
+  }) {
+    final plan = planPasteLayerCommandInput(
+      project: repository.requireProject(),
+      targetCut: null,
+      payload: payload,
+      insertionIndex: insertionIndex,
+    );
+    historyManager.execute(
+      AddTrackSeLayerCommand(
+        repository: repository,
+        trackId: trackId,
+        layer: plan.layer,
+        insertionIndex: insertionIndex,
+      ),
+    );
+    return (
+      layerId: plan.layer.id,
+      minted: plan.frameIdMap,
+      handwriting: plan.handwriting,
+      picturedPanels: const {},
     );
   }
 
