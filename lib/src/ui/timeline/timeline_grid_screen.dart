@@ -547,8 +547,6 @@ final class _GridScreen {
   /// laid again as the frame's scene is built.
   void _rowChanged() {
     _laid = null;
-    // What it laid ahead was of the rows as they stood ([_ahead]).
-    _letGoOfAhead();
   }
 
   /// Whether rows lay here changed ([shows]): every row asks again whether
@@ -832,8 +830,10 @@ class _RenderGridScreen extends RenderBox {
         _aRowMoved()) {
       // 🚨A LAY LETS GO OF THE FRAME LAID AHEAD ([_GridScreen._ahead]): it
       // was laid of the rows as they stood, where they stood, in a view as
-      // big — and a row moved without painting (F-602), the view outgrew
-      // it, or a texture came, it holds none of them as they are now.
+      // big — and a row painted, one moved without painting (F-602), the
+      // view outgrew it, or a texture came: it holds none of them as they
+      // are now. The one place it is let go of but its turn and its
+      // screen's end ([_GridScreen.stop]).
       screen._letGoOfAhead();
       final window = EngineScreenTexture.windowOf(texture, shown);
       final at = MatrixUtils.inverseTransformRect(toView, window);
@@ -1011,81 +1011,26 @@ class _RenderGridScreen extends RenderBox {
     for (final (slot, _) in rows) {
       slot._standing = slot.getTransformTo(this);
     }
-    final (width, height) = (texture.width, texture.height);
-    final laid = _laidOn(rows, origin, width, height, view);
+    final laid = _laidOn(rows, origin, texture, view);
     texture.present(
-      (next) => lay.lay(next, (0, 0, width, height), laid),
+      (next) => lay.lay(next, (0, 0, texture.width, texture.height), laid),
       drawnFor: (at: drawnFor, lay: ++_screen._laysMade),
     );
   }
 
-  /// What [rows] lay — each its tiles, in its own pixels — on a texture
-  /// [width] × [height] from [origin] in the device pixels of [view]: what
-  /// of them it holds. One way for a lay and a lay ahead ([_layAhead]).
-  static List<GpuGridLaid> _laidOn(
-    List<(_RenderGridScreenSlot, List<TimelineGridScreenTile>)> rows,
-    Offset origin,
-    int width,
-    int height,
-    RenderObject view,
-  ) {
-    final laid = <GpuGridLaid>[];
-    for (final (slot, tiles) in rows) {
-      final slotToView = slot.getTransformTo(view);
-      for (final (:picture, :from, :onto) in tiles) {
-        final at = MatrixUtils.transformRect(slotToView, onto).shift(-origin);
-        if (at.right <= 0 || at.bottom <= 0 || at.left >= width) {
-          continue;
-        }
-        if (at.top >= height) {
-          continue;
-        }
-        laid.add((
-          picture: picture.picture,
-          from: (from.left, from.top, from.right, from.bottom),
-          onto: (at.left, at.top, at.right, at.bottom),
-        ));
-      }
-    }
-    return laid;
-  }
-
   /// The next page's turn laid ahead on [texture] by [lay]
   /// ([_GridScreen._ahead]), drawn where the turn's move will stand the
-  /// view: what each row that lays here says it lays there
-  /// ([TimelineGridScreenLaying.laysAhead]), and what one that says
-  /// nothing lays now — a frame laid ahead holds every row, as every lay
-  /// does. Null where no row says, one that says cannot say yet — its
-  /// tiles not baked —, the rows say different moves, or the texture has
-  /// no surface for it now.
+  /// view: what each row lays there ([_rowsAhead]) — null where the rows
+  /// say no turn ([_saidAhead]), or the texture has no surface for it now.
   _LaidAhead? _layAhead(ScreenTexture texture, GpuGridLay lay) {
     final view = owner!.rootNode!;
     final toView = getTransformTo(view);
     final shown = _inView(toView, _shownRect());
-    if (shown.isEmpty) {
-      return null;
-    }
-    final said = <_RenderGridScreenSlot, TimelineGridScreenAhead>{};
-    for (final slot in _screen._slots) {
-      if (slot._aheadOf case final says?
-          when slot._lays && slot.attached && slot.hasSize) {
-        final ahead = says();
-        if (ahead == null) {
-          return null;
-        }
-        said[slot] = ahead;
-      }
-    }
-    if (said.isEmpty) {
+    final said = shown.isEmpty ? null : _saidAhead(_screen._slots);
+    if (said == null) {
       return null;
     }
     final (:axis, :along, tiles: _) = said.values.first;
-    if (along == 0 ||
-        said.values.any(
-          (ahead) => ahead.axis != axis || ahead.along != along,
-        )) {
-      return null;
-    }
     // After the turn the box stands [moved] back in the view: what shows at
     // a point of the window then shows that far on from it now.
     final moved = offsetAlong(axis, along: along, across: 0);
@@ -1095,48 +1040,11 @@ class _RenderGridScreen extends RenderBox {
         MatrixUtils.transformPoint(toView, moved) -
         MatrixUtils.transformPoint(toView, Offset.zero);
     final number = _screen._laysMade + 1;
-    final laying = <(_RenderGridScreenSlot, List<TimelineGridScreenTile>)>[];
-    final rows = <_RenderGridScreenSlot, _RowAhead>{};
-    final held = <TimelineGridTilePicture>[];
-    for (final slot in _screen._slots) {
-      final ahead = said[slot];
-      if (ahead == null) {
-        if (slot._laid.isNotEmpty) {
-          laying.add((slot, slot._laid));
-        }
-        continue;
-      }
-      final rects = slot._clip?.rectsIn(slot.size);
-      final parts = [
-        for (final tile in ahead.tiles)
-          if (rects == null)
-            tile
-          else
-            for (final rect in rects)
-              ?_RenderGridScreenSlot._within(tile, rect),
-      ];
-      for (final part in parts) {
-        part.picture.hold();
-        held.add(part.picture);
-      }
-      laying.add((slot, parts));
-      final toBox = slot.getTransformTo(this);
-      _LaidOnTheBox onTheBox(TimelineGridScreenTile tile) => (
-        picture: tile.picture,
-        from: tile.from,
-        onTheBox: MatrixUtils.transformRect(toBox, tile.onto),
-        since: number,
-      );
-      rows[slot] = (
-        tiles: [for (final tile in ahead.tiles) onTheBox(tile)],
-        parts: [for (final part in parts) onTheBox(part)],
-      );
-    }
-    final (width, height) = (texture.width, texture.height);
-    final laid = _laidOn(laying, origin, width, height, view);
+    final (:laying, :rows, :held) = _rowsAhead(this, said, number);
+    final laid = _laidOn(laying, origin, texture, view);
     final at = MatrixUtils.inverseTransformRect(toView, window).shift(moved);
     final drawn = texture.drawAhead(
-      (next) => lay.lay(next, (0, 0, width, height), laid),
+      (next) => lay.lay(next, (0, 0, texture.width, texture.height), laid),
       drawnFor: (at: at, lay: number),
     );
     if (!drawn) {
@@ -1211,6 +1119,126 @@ typedef _LaidAhead = ({
   Map<_RenderGridScreenSlot, _RowAhead> rows,
   List<TimelineGridTilePicture> held,
 });
+
+/// Rows and the tiles each lays, in its own pixels ([_laidOn]).
+typedef _RowsLaying =
+    List<(_RenderGridScreenSlot, List<TimelineGridScreenTile>)>;
+
+/// What [rows] lay on [texture] from [origin] in the device pixels of
+/// [view]: what of them it holds. One way for a lay
+/// ([_RenderGridScreen._layAt]) and a lay ahead ([_RenderGridScreen
+/// ._layAhead]).
+List<GpuGridLaid> _laidOn(
+  _RowsLaying rows,
+  Offset origin,
+  ScreenTexture texture,
+  RenderObject view,
+) {
+  final (width, height) = (texture.width, texture.height);
+  final laid = <GpuGridLaid>[];
+  for (final (slot, tiles) in rows) {
+    final slotToView = slot.getTransformTo(view);
+    for (final (:picture, :from, :onto) in tiles) {
+      final at = MatrixUtils.transformRect(slotToView, onto).shift(-origin);
+      if (at.right <= 0 || at.bottom <= 0 || at.left >= width) {
+        continue;
+      }
+      if (at.top >= height) {
+        continue;
+      }
+      laid.add((
+        picture: picture.picture,
+        from: (from.left, from.top, from.right, from.bottom),
+        onto: (at.left, at.top, at.right, at.bottom),
+      ));
+    }
+  }
+  return laid;
+}
+
+/// What each row that lays among [slots] says it lays where the next
+/// page's turn stands it ([TimelineGridScreenLaying.laysAhead]) — null
+/// where none says, one that says cannot say yet (its tiles not baked),
+/// or they say different turns.
+Map<_RenderGridScreenSlot, TimelineGridScreenAhead>? _saidAhead(
+  Iterable<_RenderGridScreenSlot> slots,
+) {
+  final said = <_RenderGridScreenSlot, TimelineGridScreenAhead>{};
+  for (final slot in slots) {
+    if (slot._aheadOf case final says?
+        when slot._lays && slot.attached && slot.hasSize) {
+      final ahead = says();
+      if (ahead == null) {
+        return null;
+      }
+      said[slot] = ahead;
+    }
+  }
+  final first = said.values.firstOrNull;
+  if (first == null ||
+      first.along == 0 ||
+      said.values.any(
+        (ahead) => ahead.axis != first.axis || ahead.along != first.along,
+      )) {
+    return null;
+  }
+  return said;
+}
+
+/// What the rows of [box] lay ahead, as its lay [number]: what each row
+/// [said] says, cut by its clip and held till the frame is up or let go of
+/// — and on the box, as the rows ask of the frame up once it is
+/// ([_RowAhead]) —, and what each row that says nothing lays now: a frame
+/// laid ahead holds every row, as every lay does.
+({
+  _RowsLaying laying,
+  Map<_RenderGridScreenSlot, _RowAhead> rows,
+  List<TimelineGridTilePicture> held,
+})
+_rowsAhead(
+  _RenderGridScreen box,
+  Map<_RenderGridScreenSlot, TimelineGridScreenAhead> said,
+  int number,
+) {
+  final laying = <(_RenderGridScreenSlot, List<TimelineGridScreenTile>)>[];
+  final rows = <_RenderGridScreenSlot, _RowAhead>{};
+  final held = <TimelineGridTilePicture>[];
+  for (final slot in box._screen._slots) {
+    final ahead = said[slot];
+    if (ahead == null) {
+      if (slot._laid.isNotEmpty) {
+        laying.add((slot, slot._laid));
+      }
+      continue;
+    }
+    final rects = slot._clip?.rectsIn(slot.size);
+    final parts = [
+      for (final tile in ahead.tiles)
+        if (rects == null)
+          tile
+        else
+          for (final rect in rects)
+            ?_RenderGridScreenSlot._within(tile, rect),
+    ];
+    for (final part in parts) {
+      part.picture.hold();
+      held.add(part.picture);
+    }
+    laying.add((slot, parts));
+    final toBox = slot.getTransformTo(box);
+    _LaidOnTheBox onTheBox(TimelineGridScreenTile tile) => (
+      picture: tile.picture,
+      from: tile.from,
+      onTheBox: MatrixUtils.transformRect(toBox, tile.onto),
+      since: number,
+    );
+    rows[slot] = (
+      tiles: [for (final tile in ahead.tiles) onTheBox(tile)],
+      parts: [for (final part in parts) onTheBox(part)],
+    );
+  }
+  return (laying: laying, rows: rows, held: held);
+}
 
 /// A grid's screen in the frame's layers, asked what it shows
 /// ([_RenderGridScreen._composited]) as every frame's scene is built — once

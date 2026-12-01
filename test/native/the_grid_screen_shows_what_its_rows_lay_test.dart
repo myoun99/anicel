@@ -140,7 +140,7 @@ void main() {
   /// stands where the viewport's clip puts it, not the view's. The row is
   /// drawn within [clip] where there is one, its slot keyed [slot] — under a
   /// padding of none where it is [padded], another parent with the
-  /// constraints it had.
+  /// constraints it had — and [second], where there is one, 20 below it.
   Widget aGrid(
     _Row? row, {
     ScrollController? scroll,
@@ -155,6 +155,7 @@ void main() {
     double at = 10,
     Axis axis = Axis.horizontal,
     bool slivers = false,
+    _Row? second,
   }) {
     final slotted = TimelineGridScreenSlot(
       key: slot,
@@ -204,6 +205,16 @@ void main() {
                                   child: slotted,
                                 )
                               : slotted,
+                        ),
+                      if (second != null)
+                        Positioned(
+                          left: at,
+                          top: top + 20,
+                          width: long,
+                          height: 10,
+                          child: TimelineGridScreenSlot(
+                            child: CustomPaint(painter: second),
+                          ),
                         ),
                     ],
                   ),
@@ -2050,13 +2061,29 @@ void main() {
     // view's 30, its device 60 — the screen's 176.
     int turnedTo() => fingerprintBytes(screenOf(laidWhole));
 
+    /// ...and with a row 20 below it: the screen's 236.
+    int bothTurnedTo() {
+      final bytes = screenOf(laidWhole);
+      final below = screenOf(laidWhole, top: 236, bottom: 256);
+      for (var at = 0; at < bytes.length; at += 1) {
+        bytes[at] |= below[at];
+      }
+      return fingerprintBytes(bytes);
+    }
+
     /// [row] 190 along — past what the frame up holds, the screen laid to
     /// the box's 178 — standing, at rest.
-    Future<ScrollController> standing(WidgetTester tester, _Row row) async {
+    Future<ScrollController> standing(
+      WidgetTester tester,
+      _Row row, {
+      _Row? second,
+    }) async {
       aSmallView(tester);
       final scroll = ScrollController();
       addTearDown(scroll.dispose);
-      await tester.pumpWidget(aGrid(row, scroll: scroll, at: 190));
+      await tester.pumpWidget(
+        aGrid(row, scroll: scroll, at: 190, second: second),
+      );
       await tester.pump();
       await tester.pump();
       expect(row.answers.last, isTrue, reason: '⛔premise: at rest');
@@ -2068,12 +2095,12 @@ void main() {
       await tester.pump();
     }
 
-    /// Whether a surface but the one up holds the row where [turnedTo] has
-    /// it: laid ahead.
-    bool laidAheadOn(WidgetTester tester) => [
+    /// Whether a surface but the one up holds what [laid] — [turnedTo]
+    /// where none is named — fingerprints: laid ahead.
+    bool laidAheadOn(WidgetTester tester, [int? laid]) => [
       for (final (at, next) in three.indexed)
         if (at != upOf(tester).textureId) next.fingerprint(),
-    ].contains(turnedTo());
+    ].contains(laid ?? turnedTo());
 
     testWidgets('🎯a turn its next page was laid ahead for has it up in the '
         'frame it turns in, where the turn stands it: the row is asked '
@@ -2274,6 +2301,43 @@ void main() {
       baked = true;
       await layAhead(tester);
       expect(laidAheadOn(tester), isTrue);
+    });
+
+    testWidgets('🚨a row that says nothing of a turn — as a wave band does — '
+        'is on the frame laid ahead as it lays now: the frame up the turn '
+        'puts up holds every row, as every lay does', (tester) async {
+      final row = _Row(() => tile)..ahead = aTurn;
+      final band = _Row(() => tile);
+      final scroll = await standing(tester, row, second: band);
+      await layAhead(tester);
+      holding = true;
+      final paints = (row.paints, band.paints);
+
+      scroll.jumpTo(180);
+      await tester.pump();
+
+      final up = upOf(tester);
+      expect(three[up.textureId].fingerprint(), bothTurnedTo());
+      expect(TimelineGridScreenHost.debugShownOnly(up), isNull);
+      expect((row.paints, band.paints), paints, reason: 'none is asked');
+      expect(gates, isEmpty, reason: 'nothing is laid at the turn');
+    });
+
+    testWidgets('one row that cannot say yet keeps every row from being '
+        'laid ahead: a frame laid ahead without it would hold it as it lays '
+        'now, and its next page no more', (tester) async {
+      var baked = false;
+      final row = _Row(() => tile)..ahead = aTurn;
+      final later = _Row(() => tile)..ahead = () => baked ? aTurn() : null;
+      await standing(tester, row, second: later);
+
+      await layAhead(tester);
+      expect(laidAheadOn(tester), isFalse);
+      expect(laidAheadOn(tester, bothTurnedTo()), isFalse);
+
+      baked = true;
+      await layAhead(tester);
+      expect(laidAheadOn(tester, bothTurnedTo()), isTrue);
     });
 
     testWidgets('a grid gone lets go of what its frame laid ahead held', (
