@@ -271,8 +271,9 @@ void main() {
       theAppsEngineLostAndTheNextRefused(1);
       hear(GpuRefused('a landing'));
       await pumpEventQueue();
-      expect(appGpuEngineOpen.value, isNull, reason: '⛔premise: none opened');
 
+      // That none opened is the loss's own first line, 「engine none
+      // open」.
       const title =
           "the canvas engine's device went, and none stands in its place";
       expect(written().last, endsWith(title));

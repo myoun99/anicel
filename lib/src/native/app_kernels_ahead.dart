@@ -70,18 +70,6 @@ import 'engine_tile_ledger.dart';
 /// app 7.0–10.1 s (`EngineStrokes.warmBlurStrips`).
 Future<void> compileAppKernelsAhead() => _lettingTheAppGo(_compileAhead);
 
-/// [readied], the app let go as it ends ([appEngineGetsReady]).
-Future<void> _lettingTheAppGo(Future<void> Function() readied) async {
-  try {
-    await readied();
-  } finally {
-    // The list is compiled — or will not be, which whoever asked for it
-    // hears: the app is let go either way. Held on, it could not be saved
-    // from.
-    _getsReady.value = false;
-  }
-}
-
 /// What [compileAppKernelsAhead] compiles, on the engine it opens.
 Future<void> _compileAhead() async {
   final engine = await openAppGpuEngine();
@@ -111,6 +99,18 @@ Future<void> _compileAhead() async {
   // while a project is only looked at
   // (`EngineTileLedger.theFoldKernelsCame`).
   EngineTileLedger.opened?.theFoldKernelsCame();
+}
+
+/// [readied], the app let go as it ends ([appEngineGetsReady]).
+Future<void> _lettingTheAppGo(Future<void> Function() readied) async {
+  try {
+    await readied();
+  } finally {
+    // The list is compiled — or will not be, which whoever asked for it
+    // hears: the app is let go either way. Held on, it could not be saved
+    // from.
+    _getsReady.value = false;
+  }
 }
 
 /// Whether the app still gets ready what it needs of its engine: from a

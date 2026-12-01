@@ -56,8 +56,15 @@ void main() {
     ).readAsStringSync();
     expect(
       RegExp(
-        r'Future<void> compileAppKernelsAhead\(\) async \{\s*'
-        r'try \{\s*'
+        r'Future<void> compileAppKernelsAhead\(\) =>\s*'
+        r'_lettingTheAppGo\(_compileAhead\);',
+      ).hasMatch(list),
+      isTrue,
+      reason: 'what main asks for is the list, the app let go as it ends',
+    );
+    expect(
+      RegExp(
+        r'Future<void> _compileAhead\(\) async \{\s*'
         r'final engine = await openAppGpuEngine\(\);',
       ).hasMatch(list),
       isTrue,
@@ -121,7 +128,13 @@ void main() {
       // list, and on a throw as well. ↩️Past what a hand needs and before
       // what draws itself till then (🗣️gpu-canonical-store-Q15, 유저
       // 2026-11-11: 「준비가 끝난 뒤에 그림을 띄운다 — 그때까지 고리」).
-      RegExp(r'\} finally \{[^}]*_getsReady\.value = false;\s*\}'),
+      // Whichever list it was handed (`_lettingTheAppGo`): a launch's, or
+      // the one asked again for an engine that would not open (board
+      // the-screen-stands-again-but-the-apps-own-pictures-do-not, 12-01).
+      RegExp(
+        r'try \{\s*await readied\(\);\s*'
+        r'\} finally \{[^}]*_getsReady\.value = false;\s*\}',
+      ),
     ];
     final at = [for (final asked in inTurn) list.indexOf(asked)];
     expect(at, everyElement(isNonNegative), reason: '⛔premise: each asked');
