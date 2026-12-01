@@ -590,6 +590,25 @@ void main() {
       );
     });
 
+    test('🎯and its camera in its moves, one line run on (F-632)', () {
+      final session = EditorSessionManager(
+        initialProject: workOf(
+          CutCamera(keyframes: {0: at(0), 5: at(40), 14: at(40), 23: at(80)}),
+        ),
+      );
+      addTearDown(session.dispose);
+      expect(
+        cutSheetDocument(
+          session,
+          cut: session.repository.requireProject().tracks.single.cuts.first,
+          cutStartFrame: 0,
+        ).fixedLinesOf(0),
+        [
+          ['1f-6f PAN', '15f-24f PAN'],
+        ],
+      );
+    });
+
     // 🗣️F-558 (유저 2026-11-04): 「고정텍스트 on이든 off이든 연관없음. 항상
     // 보여줌. 위치는 헤더의 컷 번호 아래」.
     test('🎯a cut\'s sheet names its 겸용 cuts for its header, whether it '
@@ -764,6 +783,12 @@ void main() {
         final wide = said('W', letters() + 5);
         final pieces = [said('A', 2), wide, said('B', 2)];
         expect(runOn(pieces).fixedLinesOn(0, left, face: _face), pieces);
+        final first = [wide, said('B', 2)];
+        expect(
+          runOn(first).fixedLinesOn(0, left, face: _face),
+          first,
+          reason: 'first, it opens the lines — no empty one over it',
+        );
       });
 
       test('and the lines it breaks into go on down the right where the left '
