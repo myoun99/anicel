@@ -467,7 +467,6 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
             ),
           // Mounted UNDER the grips so the edges keep priority.
           if (stripGesture != null) _gestureSlot(shown, stripGesture),
-          if (stripSelect != null) _selectionBand(stripSelect),
           // THE EDGES ride ABOVE the range gesture so an edge keeps its
           // priority over it; the middles keep the rest.
           if (edges != null)
@@ -707,20 +706,6 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
     ),
   );
 
-  /// D30: the panels' own selection band — the timeline's ONE band
-  /// decoration, drawn from the cut-local selection's own numbers. One
-  /// listener for the ROW, never one a cut (old-tablet law),
-  /// pointer-transparent like every band.
-  Widget _selectionBand(StoryboardStripSelectCallbacks stripSelect) =>
-      Positioned.fill(
-        child: IgnorePointer(
-          child: ValueListenableBuilder<TimelineFrameRangeSelection?>(
-            valueListenable: stripSelect.selection,
-            builder: (context, selection, _) => _rangeBand(selection),
-          ),
-        ),
-      );
-
   /// The cuts that lay cells on this row ([_laysCells]) — or lay none — in
   /// order, each as its frames `[start, endExclusive)` on the track's axis.
   List<({int start, int endExclusive})> _cutSpans({
@@ -736,63 +721,6 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
   /// the ＋'s ([_createButtons], H76).
   bool _laysCells(Cut cut) =>
       seat == 0 ? cutHoldsConte(cut) : conteRowAtSeat(cut, seat) != null;
-
-  /// The panels' range-selection band: the selected panels of the cut whose
-  /// conte layer the selection names — laid where those frames stand on the
-  /// track ([conteRowGlobalFrameOf]) and held inside the cut — or nothing
-  /// when no cut here carries that layer.
-  Widget _rangeBand(TimelineFrameRangeSelection? selection) {
-    if (selection == null || timelineScale.pixelsPerFrame <= 0) {
-      return const SizedBox.shrink();
-    }
-    for (final entry in layoutEntries) {
-      final layer = conteRowAtSeat(entry.cut, seat);
-      if (layer == null || layer.id != selection.layerId) {
-        continue;
-      }
-      final start = math.max(
-        entry.startFrame,
-        conteRowGlobalFrameOf(entry, selection.startIndex),
-      );
-      final end = math.min(
-        entry.endFrame,
-        conteRowGlobalFrameOf(entry, selection.endIndexExclusive),
-      );
-      if (end <= start) {
-        break;
-      }
-      // Laid by its frames' edges, as every piece of the row is.
-      return TimelineFrameSpanLayout(
-        geometry: frameGeometry,
-        crossAxisExtent: height,
-        axis: Axis.horizontal,
-        children: [
-          TimelineFrameSpan(
-            placement: TimelineFrameSpanPlacement(
-              startIndex: start,
-              endIndexExclusive: end,
-            ),
-            child: Semantics(
-              key: const ValueKey<String>('storyboard-strip-range-selection'),
-              label: AppText.strings.tlSelectedPanelRange,
-              container: true,
-              // The band takes the shape of what it selects (F-26): a
-              // panel is a frame block here, round as the timeline's are.
-              // ↩️Square while a conte block lay inside its cut's plate
-              // (유저 2026-09-26: 「블록이 모서리 둥근건 블록 자체」).
-              child: DecoratedBox(
-                decoration: timelineRangeSelectionBandDecorationAt(
-                  cellExtent: timelineScale.pixelsPerFrame,
-                  crossExtent: height,
-                ),
-              ),
-            ),
-          ),
-        ],
-      );
-    }
-    return const SizedBox.shrink();
-  }
 }
 
 /// A CONTE ROW'S EDGES, at its blocks' boundaries — the timeline's chrome

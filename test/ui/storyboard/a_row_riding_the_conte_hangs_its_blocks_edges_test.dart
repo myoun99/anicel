@@ -227,6 +227,74 @@ void main() {
   // 선택이라던가. 다 콘티 레이어에서도 사용가능하게」 — the rows a hand on
   // the panels crosses are the rows the rail draws: a row's lanes twirled
   // open under it are its own, as a lane is its layer's on the timeline.
+  // 🗣️I-73-cross-cut-sweep (유저 2026-12-01): 「컷안의 여러콘티행선택은
+  // 로컬에선 되는데 콘티패널에선 안되. 난 오늘자 19시빌드야」 — what the
+  // sweep selected is what the panels show: the band on every row it covers.
+  for (final (name, fromRider) in [('up', false), ('down', true)]) {
+    testWidgets('🎯a sweep on the panels $name between the conte and the row '
+        'riding it lays the band on both rows', (tester) async {
+      final s = await _openStoryboard(tester);
+      final conteRow = conteRowRect(tester, _trackId.value);
+      final riderRow = conteRowRect(tester, _riderRow);
+      final ppf = _panel(tester).pixelsPerFrame;
+      final (from, to) = fromRider
+          ? (riderRow, conteRow)
+          : (conteRow, riderRow);
+      // Cut 1 covers [0,10): its rider holds its own blocks.
+      final gesture = await tester.startGesture(
+        Offset(from.left + 1 * ppf + ppf / 2, from.center.dy),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+      await gesture.moveBy(Offset(3 * ppf, 0));
+      await tester.pump();
+      await gesture.moveBy(Offset(0, to.center.dy - from.center.dy));
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      final selection = s.frameRangeSelection.value!;
+      expect(
+        [
+          for (final row in const ['cut-1-conte', 'cut-1-over'])
+            selection.coversLayer(LayerId(row)),
+        ],
+        [true, true],
+        reason: '⛔전제: the sweep selected both rows',
+      );
+      final banded = find.byKey(
+        const ValueKey<String>('storyboard-strip-range-selection'),
+      );
+      final bands = [
+        for (var at = 0; at < banded.evaluate().length; at += 1)
+          tester.getRect(banded.at(at)),
+      ];
+      // ONE band over both, as the timeline lays one over the rows a sweep
+      // covers.
+      expect(bands, hasLength(1));
+      final band = bands.single;
+      for (final (row, rect) in [('conte', conteRow), ('rider', riderRow)]) {
+        expect(
+          band.top <= rect.top + 1 && band.bottom >= rect.bottom - 1,
+          isTrue,
+          reason: 'the band runs over the $row row: $band over $rect',
+        );
+      }
+      // Over the frames selected — cut 1 stands at the track's frame 0.
+      expect(
+        band.left,
+        moreOrLessEquals(
+          conteRow.left + selection.startIndex * ppf,
+          epsilon: 1,
+        ),
+      );
+      expect(
+        band.width,
+        moreOrLessEquals(selection.lengthFrames * ppf, epsilon: 1),
+      );
+    });
+  }
+
   group('with the riding row\'s lanes twirled open under it', () {
     Future<({EditorSessionManager s, Rect rider, Rect conte})> open(
       WidgetTester tester,
