@@ -42,10 +42,12 @@ pub(crate) fn in_runs<B: PartialEq>(copies: impl IntoIterator<Item = Copied<B>>)
 /// third-of-a-second ③, 2026-12-02): a tile was a call of its own, and a
 /// call is wgpu's checks and its books of both buffers whatever it copies.
 /// 🔬S5_BA cut 352, three rows under a box dragged 20 steps (메인 PC 테스트
-/// VM): a landing put 193 to 229 tiles a step, 20,828 calls over the run,
-/// where 2,233 runs hold the same bytes — the tiles made lie side by side,
-/// and their places are handed out side by side
-/// (`Pool::fresh_on_a_page`).
+/// VM): a step's landing put 165 to 229 tiles, a call each, and puts
+/// them in 16 to 31 copies — the tiles made lie side by side but for those
+/// that took no slot, and their places are handed out side by side
+/// (`Pool::fresh_on_a_page`). Every copy the run asked of the five sites
+/// — its opening, its reads and its folds, whose tiles' words lie apart,
+/// among them —: 49,820, in 23,301.
 pub(crate) fn copied<'a>(encoder: &mut wgpu::CommandEncoder, copies: impl IntoIterator<Item = Copied<&'a wgpu::Buffer>>) {
     for run in in_runs(copies) {
         encoder.copy_buffer_to_buffer(run.from.0, run.from.1, run.into.0, run.into.1, run.bytes);
