@@ -78,6 +78,12 @@ class BrushStampImage {
   final Uint8List Function()? _read;
   Uint8List? _rgba;
 
+  /// How many of its bytes are held here now: none of a stamp whose
+  /// bytes are held elsewhere ([BrushStampImage.read]) till something
+  /// has asked for them ([rgba]). Asking this reads nothing — what a
+  /// census counts a stamp by (F-627, 2026-12-01).
+  int get bytesHere => _rgba == null ? 0 : width * height * 4;
+
   /// Where this stamp lands for a dab centred at [center]: the stamp's
   /// straight-alpha pixels land 1:1 source-over centered on the dab
   /// (integer top-left from the center, so a lift-then-drop round trip is
