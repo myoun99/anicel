@@ -12,6 +12,7 @@ import 'package:gpu_engine/gpu_engine.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/composite_tree.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame.dart';
@@ -27,11 +28,18 @@ import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/native/engine_refusals.dart';
+import 'package:anicel/src/services/cel_looks.dart';
+import 'package:anicel/src/services/playback/frame_demand.dart';
+import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart'
+    show CanvasStackRow, FramePage;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/export/export_frame_renderer.dart'
     show exportFrameGround;
 import 'package:anicel/src/ui/frame_shots.dart';
 import 'package:anicel/src/ui/panel_pictures.dart';
+import 'package:anicel/src/ui/playback/engine_frame_picture_store.dart'
+    show EngineFramePicture;
+import 'package:anicel/src/ui/playback/frame_pictures.dart';
 
 import '../helpers/a_canvas_standing_on_a_frame.dart';
 import '../helpers/cels_parked_cold.dart';
@@ -141,17 +149,19 @@ void main() {
 
   /// A panel's picture of [cut]'s frame, a blue box drawn over it —
   /// [under] called as the box is drawn: inside the shot, its picture
-  /// shown and laid by then, what is drawn over it still to be.
+  /// shown and laid by then, what is drawn over it still to be. Of
+  /// [pictures], the session's where none are named.
   Future<ui.Image> shot(
     EditorSessionManager session,
     Cut cut, {
     void Function()? under,
+    FramePictures? pictures,
   }) {
     final view = panelView(session, cut, 0, null);
     return pictureOfShot(
       () => frameOnTheEngine(
         session,
-        pictures: session.playbackRig.framePictures,
+        pictures: pictures ?? session.playbackRig.framePictures,
         nodes: session.editingCanvas
             .stackAt(cut: cut, frameIndex: 0, drawingLayerId: null)
             .nodes,
@@ -197,9 +207,9 @@ void main() {
   setUp(stoodAnew);
   tearDown(stoodAnew);
 
-  testWidgets('🚨a shot begun as the app lets its engine go — its tools '
-      'taken of the one let go — comes out the same picture, shot on the '
-      'next', (tester) async {
+  testWidgets('🚨a shot handed its picture as the app lets its engine go '
+      '— the picture of one engine, its target of the next — comes out '
+      'the same picture, shot again on the next', (tester) async {
     await tester.runAsync(() async {
       final (session, cut) = inked();
       final before = await bytesOf(await shot(session, cut));
@@ -208,12 +218,26 @@ void main() {
         greaterThan(2),
         reason: '⛔premise: the ink, the box and the paper are told apart',
       );
+      final was = appGpuEngine;
+      var handed = 0;
 
-      final begun = shot(session, cut);
-      final gone = theAppsEngineLostAndLetGo();
+      final after = await bytesOf(
+        await shot(
+          session,
+          cut,
+          pictures: _HandedAs(
+            session.playbackRig.framePictures,
+            once(() {
+              handed += 1;
+              theAppsEngineLostAndLetGo();
+            }),
+          ),
+        ),
+      );
 
-      expect(await bytesOf(await begun), before);
-      expect(appGpuEngineOpen.value, isNot(same(gone)));
+      expect(handed, 1, reason: '⛔premise: let go as it was handed one');
+      expect(after, before);
+      expect(appGpuEngineOpen.value, isNot(same(was)));
     });
   });
 
@@ -321,4 +345,44 @@ void main() {
       expect(appGpuEngine.isGone, isFalse, reason: '⛔premise: it stands');
     });
   });
+}
+
+/// [_real]'s pictures, [_asHanded] called as each is handed over: in the
+/// wait a shot stands in between its picture and the tools it shows it
+/// with — where the Surface's probe had the app open another engine
+/// (12-01).
+class _HandedAs extends FramePictures {
+  _HandedAs(this._real, this._asHanded)
+    : super(
+        store: _real.store,
+        layerImages: _real.layerImages,
+        stackOf: _real.stackOf,
+        pageOf: _real.pageOf,
+        treeStamp: _real.treeStamp,
+        line: _real.line,
+        quietTurns: _real.quietTurns,
+      );
+
+  final FramePictures _real;
+  final void Function() _asHanded;
+
+  @override
+  Future<EngineFramePicture?> pictureOf(
+    List<CompositeNode<CanvasStackRow>> nodes,
+    DemandedPicture picture, {
+    required bool Function() shouldAbort,
+    FramePage? page,
+    CelLooks? looks,
+  }) async {
+    final handed = await _real.pictureOf(
+      nodes,
+      picture,
+      shouldAbort: shouldAbort,
+      page: page,
+      looks: looks,
+    );
+    expect(handed, isNotNull, reason: '⛔premise: a picture to hand over');
+    _asHanded();
+    return handed;
+  }
 }

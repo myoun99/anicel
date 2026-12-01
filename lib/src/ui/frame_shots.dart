@@ -10,7 +10,6 @@ import '../models/canvas_size.dart';
 import '../models/canvas_viewport.dart';
 import '../models/composite_tree.dart';
 import '../native/app_gpu_engine.dart';
-import '../native/engine_frame_tools.dart';
 import '../native/engine_refusals.dart';
 import '../native/screen_texture.dart';
 import '../services/camera_frame_corners.dart' show CameraView;
@@ -168,17 +167,16 @@ Future<GpuShown> frameOnTheEngine(
   final store = session.renderCaches.framePictureStore;
   final looking = looks ?? CelLooks(session.renderCaches.brushFrameStore);
   for (;;) {
-    // What the shot is of, for a refusal to be asked of its engine: the
-    // tools open as it begins, else the ones it takes. ⚠️Read with no
-    // wait — the shot asks for its picture in the turn it is asked in, as
-    // it did before it was shot again ([_oneShot]). ⚠️Not the ones it
-    // takes where some were open: those are the next engine's once the app
-    // let this one go as the shot waited, and it is this one's refusal.
-    var of = store.toolsOpen;
+    // The tools open as the shot begins: a refusal is asked of their
+    // engine. ⚠️Read with no wait — the shot asks for its picture in the
+    // turn it is asked in, as it did before it was shot again
+    // ([_oneShot]). ⚠️Not the ones the shot takes: those are the next
+    // engine's once the app let this one go as the shot waited, and the
+    // refusal is of this one's picture on that one's target.
+    final began = store.toolsOpen;
     try {
       return await _oneShot(
         session,
-        took: (tools) => of ??= tools,
         pictures: pictures,
         nodes: nodes,
         frame: frame,
@@ -191,10 +189,9 @@ Future<GpuShown> frameOnTheEngine(
         looks: looking,
       );
     } on GpuRefused {
-      // ⚠️None where no tools were open as it began and it was refused
-      // before it took any — an engine opened and gone within the wait
-      // for its first picture: told.
-      final began = of;
+      // ⚠️None open as it began — the app's engine still on its way —
+      // and the refusal is told: of an engine opened and gone within
+      // the one shot.
       if (began == null ||
           !await EngineRefusals.anotherStandsFor(began.composite.engine)) {
         rethrow;
@@ -228,7 +225,6 @@ Future<GpuShown> frameOnTheEngine(
 /// tests left that screen).
 Future<GpuShown> _oneShot(
   EditorSessionManager session, {
-  required void Function(EngineFrameTools tools) took,
   required FramePictures pictures,
   required List<CompositeNode<CanvasStackRow>> nodes,
   required DemandedPicture frame,
@@ -276,7 +272,6 @@ Future<GpuShown> _oneShot(
         : null;
     final onTheRaster = panelViewOnRaster(view, output);
     final tools = await session.renderCaches.framePictureStore.tools;
-    took(tools);
     final raster = target = ScreenTexture.surfaceOf(
       tools.composite.engine,
       output.width,
