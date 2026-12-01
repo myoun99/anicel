@@ -5,8 +5,7 @@ import 'package:flutter/material.dart';
 import '../models/canvas_size.dart';
 import '../models/cut.dart';
 import '../models/cut_metadata.dart';
-import '../models/project_frame_rate.dart'
-    show durationSecondsAndFrames, framesOfSecondsAndFrames;
+import '../models/project_frame_rate.dart' show countNumbersOf;
 import '../models/timeline_coverage.dart' show TimelineBlockEdge;
 import 'cut/cut_note_dialog.dart';
 import 'dialogs/cut_settings_window.dart';
@@ -25,6 +24,7 @@ import 'timeline/timeline_cut_end_handle.dart'
     show timelineCutEndPreviewFrameCount;
 import 'widgets/drag_value_label.dart';
 import 'widgets/command_pill.dart';
+import 'widgets/frame_count_field.dart' show countNumbersJoined;
 import 'widgets/panel_flyout.dart';
 import 'timeline/layer_label_controls.dart'
     show layerMarkColor, layerMarkFlyoutEntries;
@@ -315,8 +315,9 @@ List<PanelFlyoutEntry> cutMenuEntries(
 /// The active cut's END LINE as a number: where the cut's length ends, so
 /// read as every length reads (`timelineDurationLabel`) — the bare count,
 /// or under the ruler's seconds view its seconds and its koma in boxes of
-/// their own with a `+` between (I-24) — each a row's number as a list's
-/// rows hold one (the camera path's, `camera_path_settings_rows`):
+/// their own with a `+` between (I-24, [countNumbersOf]) — each a row's
+/// number as a list's rows hold one (the camera path's,
+/// `camera_path_settings_rows`):
 /// dragged, stepped, or typed on its pencil's number pad (I-134). Dark with
 /// no cut active (gap parking), in its place.
 ///
@@ -334,32 +335,22 @@ PanelFlyoutRow _endLineRow(EditorSessionManager session) {
     keyValue: 'cut-end-line-row',
     label: AppText.strings.cutEndLine,
     listenable: Listenable.merge([session, session.dragPreview, view]),
-    builder: (_) {
-      final end = scrub.end;
-      if (!view.value.seconds) {
-        return scrub.box('cut-end-line', end, frames: 1, frameOf: (n) => n);
-      }
-      final fps = session.projectSettings.projectFrameRate.countingBase;
-      final (:seconds, frames: koma) = durationSecondsAndFrames(end ?? 0, fps);
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
+    builder: (_) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: countNumbersJoined([
+        for (final number in countNumbersOf(
+          scrub.end,
+          inSeconds: view.value.seconds,
+          countingBase: session.projectSettings.projectFrameRate.countingBase,
+        ))
           scrub.box(
-            'cut-end-line-seconds',
-            end == null ? null : seconds,
-            frames: fps,
-            frameOf: (typed) => framesOfSecondsAndFrames(typed, koma, fps),
+            'cut-end-line${number.keySuffix}',
+            number.value,
+            frames: number.unit,
+            frameOf: number.countOf,
           ),
-          const Text('+'),
-          scrub.box(
-            'cut-end-line-koma',
-            end == null ? null : koma,
-            frames: 1,
-            frameOf: (typed) => framesOfSecondsAndFrames(seconds, typed, fps),
-          ),
-        ],
-      );
-    },
+      ]),
+    ),
   );
 }
 

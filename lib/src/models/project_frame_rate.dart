@@ -284,6 +284,59 @@ int framesOfSecondsAndFrames(int seconds, int frames, int framesPerSecond) {
   return seconds * fps + frames;
 }
 
+/// One number a count of frames is given in ([countNumbersOf]): the
+/// [value] it shows — null where there is no count — what its key adds
+/// ([keySuffix]: none, `-seconds`, `-koma`), the frames one step of it
+/// moves ([unit]), and the count a number typed into it makes ([countOf]).
+typedef CountNumber = ({
+  int? value,
+  String keySuffix,
+  int unit,
+  int Function(int typed) countOf,
+});
+
+/// The numbers a [count] of frames is given in: the count itself, or with
+/// [inSeconds] its seconds and its koma at [countingBase] — 🗣️I-24 (유저
+/// 2026-09-14): 「초수랑 코마랑 제대로 칸 나눠서 입력하게하고 사이에 +
+/// 텍스트만 넣기 … 초수+코마 변경은 특히 여러곳에서 쓰일테니 공용화」.
+///
+/// ⛔ONE split for every field a count is typed or dragged in — a window's
+/// count field, the end line's row, the camera path's rows. ↩️The window's
+/// field and the end line's row each split and joined it themselves.
+///
+/// The seconds typed never go below zero, so a koma left stands; a koma
+/// typed counts on into the seconds, both being one count.
+List<CountNumber> countNumbersOf(
+  int? count, {
+  required bool inSeconds,
+  required int countingBase,
+}) {
+  if (!inSeconds) {
+    return [(value: count, keySuffix: '', unit: 1, countOf: (typed) => typed)];
+  }
+  final split = count == null
+      ? null
+      : durationSecondsAndFrames(count, countingBase);
+  final seconds = split?.seconds ?? 0;
+  final koma = split?.frames ?? 0;
+  return [
+    (
+      value: split?.seconds,
+      keySuffix: '-seconds',
+      unit: framesOfSecondsAndFrames(1, 0, countingBase),
+      countOf: (typed) =>
+          framesOfSecondsAndFrames(typed < 0 ? 0 : typed, koma, countingBase),
+    ),
+    (
+      value: split?.frames,
+      keySuffix: '-koma',
+      unit: 1,
+      countOf: (typed) =>
+          framesOfSecondsAndFrames(seconds, typed, countingBase),
+    ),
+  ];
+}
+
 /// The audio pull that keeps every sound's exact FRAME span across a
 /// [from]→[to] rate change, or null when the question does not arise
 /// (EXPORT-AUDIO ④, the RT conform semantics).

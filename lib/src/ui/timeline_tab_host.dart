@@ -716,6 +716,9 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
             onOpenCameraPath: (anchorContext) => showCameraPathSettings(
               anchorContext,
               _session.appSettings.setCameraPathSettings,
+              rulerView: _session.panelViews.rulerView,
+              countingBase:
+                  _session.projectSettings.projectFrameRate.countingBase,
             ),
             // ONE law, two readers: the rail asks whether to go red, the
             // popover asks by how much, and both get the answer from

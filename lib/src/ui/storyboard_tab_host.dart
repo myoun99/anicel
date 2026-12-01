@@ -1144,6 +1144,11 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                         showCameraPathSettings(
                           anchorContext,
                           _session.appSettings.setCameraPathSettings,
+                          rulerView: _session.panelViews.rulerView,
+                          countingBase: _session
+                              .projectSettings
+                              .projectFrameRate
+                              .countingBase,
                         ),
                     onLayerOpacityChanged: _rowPresses.previewOpacity,
                     onLayerOpacityChangeEnd: _rowPresses.commitOpacity,

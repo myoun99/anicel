@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui show PictureRecorder;
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/app_frame_count_settings.dart';
 import 'package:anicel/src/models/audio_clip.dart';
 import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/models/project_frame_rate.dart';
@@ -80,6 +81,11 @@ void main() {
       return heard;
     }
 
+    /// What the strip reads its offset as.
+    String? offsetRead(WidgetTester tester) => tester
+        .widget<Text>(find.byKey(const ValueKey<String>('se-offset-value')))
+        .data;
+
     SeOffsetBandsPainter plays(WidgetTester tester) =>
         tester
                 .widget<CustomPaint>(
@@ -104,7 +110,7 @@ void main() {
       await tester.pump();
 
       expect(plays(tester).leadingFrames, 5, reason: 'live, mid-drag');
-      expect(find.text('5f'), findsOneWidget);
+      expect(offsetRead(tester), '5');
       expect(heard, isEmpty, reason: 'nothing leaves the strip mid-drag');
 
       await finger.up();
@@ -119,8 +125,27 @@ void main() {
       await tester.drag(find.byType(SeOffsetStrip), const Offset(-100, 0));
       await tester.pump();
 
-      expect(find.text('4f'), findsOneWidget);
+      expect(offsetRead(tester), '4');
       expect(heard, isEmpty);
+    });
+
+    // 🗣️R27 #3 (유저): 「프레임이라고 해서 뒤에 f붙이지마. 그냥 숫자만」 —
+    // and in a window a length reads the way its counts are given there
+    // (I-24-open-entry): its seconds and its koma when they are.
+    testWidgets('the offset reads as the bare count, or as seconds+koma when '
+        'the window\'s counts are given that way', (tester) async {
+      addTearDown(
+        () => AppFrameCountSettings.settings.value =
+            const AppFrameCountSettings(),
+      );
+      await pumpStrip(tester, offsetFrames: 30);
+      expect(offsetRead(tester), '30');
+
+      AppFrameCountSettings.settings.value = const AppFrameCountSettings(
+        lastEntry: FrameCountEntry.secondsPlusFrames,
+      );
+      await tester.pump();
+      expect(offsetRead(tester), '1+6');
     });
 
     /// 🗣️the-waveform-is-drawn-on-the-cpu-beside-its-kernel ③ (가) (관제
@@ -253,7 +278,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const ValueKey<String>('se-offset-strip-1')),
-          matching: find.text('6f'),
+          matching: find.text('6'),
         ),
         findsOneWidget,
         reason: 'the strip keeps what it was moved to until OK',

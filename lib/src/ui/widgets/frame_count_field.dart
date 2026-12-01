@@ -28,6 +28,15 @@ import 'window_number.dart';
 ///
 /// Switching the entry shows the same count the other way: 30 frames at 24
 /// fps read `1` + `6`, and back.
+/// [boxes] — the numbers a count is given in ([countNumbersOf]) — with
+/// the `+` between each two (I-24 「사이에 + 텍스트만」).
+List<Widget> countNumbersJoined(List<Widget> boxes) => [
+  for (final (index, box) in boxes.indexed) ...[
+    if (index > 0) const Text('+'),
+    box,
+  ],
+];
+
 class FrameCountField extends StatefulWidget {
   const FrameCountField({
     super.key,
@@ -89,42 +98,33 @@ class _FrameCountFieldState extends State<FrameCountField> {
     widget.onEntryChanged?.call(entry);
   }
 
-  /// The number or numbers the count is given in, as the entry has it.
+  /// The number or numbers the count is given in, as the entry has it
+  /// ([countNumbersOf]).
   Widget _number(String prefix) {
-    final fps = widget.framesPerSecond;
-    final count = widget.count;
-    if (_entry == FrameCountEntry.frames) {
+    final numbers = countNumbersOf(
+      widget.count,
+      inSeconds: _entry == FrameCountEntry.secondsPlusFrames,
+      countingBase: widget.framesPerSecond,
+    );
+    if (numbers case [final count]) {
       return WindowNumber(
         keyValue: '$prefix-field',
-        value: count,
-        onChanged: _set,
+        value: count.value,
+        onChanged: (to) => _set(count.countOf(to)),
       );
     }
-    final split = count == null ? null : durationSecondsAndFrames(count, fps);
-    final seconds = split?.seconds ?? 0;
-    final koma = split?.frames ?? 0;
     return Row(
-      children: [
-        Expanded(
-          child: WindowNumber(
-            keyValue: '$prefix-seconds-field',
-            value: split?.seconds,
-            width: _splitWidth,
-            onChanged: (to) => _set(
-              framesOfSecondsAndFrames(math.max(0, to), koma, fps),
+      children: countNumbersJoined([
+        for (final number in numbers)
+          Expanded(
+            child: WindowNumber(
+              keyValue: '$prefix${number.keySuffix}-field',
+              value: number.value,
+              width: _splitWidth,
+              onChanged: (to) => _set(number.countOf(to)),
             ),
           ),
-        ),
-        const Text('+'),
-        Expanded(
-          child: WindowNumber(
-            keyValue: '$prefix-koma-field',
-            value: split?.frames,
-            width: _splitWidth,
-            onChanged: (to) => _set(framesOfSecondsAndFrames(seconds, to, fps)),
-          ),
-        ),
-      ],
+      ]),
     );
   }
 

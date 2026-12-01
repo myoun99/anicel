@@ -18,6 +18,3 @@ int slidAudioOffset({
   0,
   math.max(0, fileFrames - 1),
 );
-
-/// An offset trim as the person reads it: frames skipped into the file.
-String formatAudioOffset(int offsetFrames) => '${offsetFrames}f';

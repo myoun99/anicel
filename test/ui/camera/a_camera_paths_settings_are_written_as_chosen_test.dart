@@ -2,15 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/camera_path_settings.dart';
 import 'package:anicel/src/ui/camera/camera_path_settings_rows.dart';
+import 'package:anicel/src/ui/timeline/frame_ruler_view.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 import 'package:anicel/src/ui/widgets/pill_strip.dart';
 import '../../helpers/number_pad_keyboard.dart';
 
 /// I-89 ④ — how the canvas shows a camera's path, as rows of a list
 /// ([cameraPathSettingsRows]): what is chosen there is written whole, the
-/// chosen one is the one tinted, and a count of frames reads in frames and
-/// is one at least (유저 2026-10-10: 「점은 1f2f3f 정하는게아니라 커스텀으로
-/// … 6f든 뭐든」).
+/// chosen one is the one tinted, and a count of frames is one at least
+/// (유저 2026-10-10: 「점은 1f2f3f 정하는게아니라 커스텀으로 … 6f든 뭐든」)
+/// and reads as every length reads on the rulers' view — the bare count
+/// (R27 #3: 「프레임이라고 해서 뒤에 f붙이지마. 그냥 숫자만」), or its seconds
+/// and its koma in boxes of their own (I-24).
 ///
 /// The list opens from the camera row's path button (④-Q1, 유저 2026-10-12:
 /// 「카메라 경로표시 설정은 카메라 레이어에 두고싶어. 거기에 버튼으로서」);
@@ -21,9 +24,14 @@ void main() {
   setUp(reset);
   tearDown(reset);
 
-  /// Opens the rows. What they write lands in the list returned, and on the
-  /// live value, as the app's settings write it.
-  Future<List<CameraPathSettings>> open(WidgetTester tester) async {
+  /// Opens the rows, their counts read on [ruler] at 24 a second. What
+  /// they write lands in the list returned, and on the live value, as the
+  /// app's settings write it.
+  Future<List<CameraPathSettings>> open(
+    WidgetTester tester, {
+    ValueNotifier<FrameRulerView>? ruler,
+  }) async {
+    final view = ruler ?? ValueNotifier(FrameRulerView.frames);
     final written = <CameraPathSettings>[];
     await tester.pumpWidget(
       MaterialApp(
@@ -31,10 +39,14 @@ void main() {
           body: Center(
             child: PanelFlyoutTrigger(
               key: const ValueKey<String>('open'),
-              entriesBuilder: () => cameraPathSettingsRows((settings) {
-                written.add(settings);
-                CameraPathSettings.settings.value = settings;
-              }),
+              entriesBuilder: () => cameraPathSettingsRows(
+                (settings) {
+                  written.add(settings);
+                  CameraPathSettings.settings.value = settings;
+                },
+                rulerView: view,
+                countingBase: 24,
+              ),
               child: const Icon(Icons.tune),
             ),
           ),
@@ -89,15 +101,25 @@ void main() {
     );
   });
 
-  testWidgets('a count of frames reads in frames, steps by one, takes what '
-      'is typed — and is one at least', (tester) async {
+  Finder readout(String row, String text) => find.descendant(
+    of: find.byKey(ValueKey<String>('$row-row')),
+    matching: find.text(text),
+  );
+
+  Future<void> type(WidgetTester tester, String box, String text) async {
+    await tap(tester, '$box-edit');
+    await openThePadsKeyboard(tester);
+    await tester.enterText(find.byKey(ValueKey<String>('$box-input')), text);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+  }
+
+  testWidgets('a count of frames reads as the bare count, steps by one, '
+      'takes what is typed — and is one at least', (tester) async {
     await open(tester);
-    Finder readout(String row, String text) => find.descendant(
-      of: find.byKey(ValueKey<String>('$row-row')),
-      matching: find.text(text),
-    );
-    expect(readout('camera-path-tick-every', '1f'), findsOneWidget);
-    expect(readout('camera-path-around', '12f'), findsOneWidget);
+    expect(readout('camera-path-tick-every', '1'), findsOneWidget);
+    expect(readout('camera-path-around', '12'), findsOneWidget);
+    expect(readout('camera-path-around', '12f'), findsNothing);
 
     await tap(tester, 'camera-path-tick-every-step-up');
     await tap(tester, 'camera-path-around-step-down');
@@ -105,25 +127,63 @@ void main() {
       CameraPathSettings.settings.value,
       const CameraPathSettings(tickEvery: 2, around: 11),
     );
-    expect(readout('camera-path-tick-every', '2f'), findsOneWidget);
-    expect(readout('camera-path-around', '11f'), findsOneWidget);
+    expect(readout('camera-path-tick-every', '2'), findsOneWidget);
+    expect(readout('camera-path-around', '11'), findsOneWidget);
 
-    Future<void> type(String row, String text) async {
-      await tap(tester, '$row-edit');
-      await openThePadsKeyboard(tester);
-      await tester.enterText(find.byKey(ValueKey<String>('$row-input')), text);
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pump();
-    }
-
-    await type('camera-path-tick-every', '6');
+    await type(tester, 'camera-path-tick-every', '6');
     expect(CameraPathSettings.settings.value.tickEvery, 6);
-    await type('camera-path-around', '0');
+    await type(tester, 'camera-path-around', '0');
     expect(CameraPathSettings.settings.value.around, 1);
 
-    await type('camera-path-tick-every', '1');
+    await type(tester, 'camera-path-tick-every', '1');
     await tap(tester, 'camera-path-tick-every-step-down');
     expect(CameraPathSettings.settings.value.tickEvery, 1);
+  });
+
+  // As the end line's row reads its length under the rulers' seconds
+  // view: a box of seconds and a box of koma, a `+` between — a step of
+  // the seconds a second, a koma typed counting on into the seconds.
+  testWidgets('under the seconds view a count reads as its seconds and its '
+      'koma, each its own box — and back with the view', (tester) async {
+    final ruler = ValueNotifier(FrameRulerView.secondsPlusFrames);
+    await open(tester, ruler: ruler);
+    for (final (box, text) in [
+      ('camera-path-around-seconds', '0'),
+      ('camera-path-around-koma', '12'),
+      ('camera-path-tick-every-seconds', '0'),
+      ('camera-path-tick-every-koma', '1'),
+    ]) {
+      expect(
+        find.descendant(
+          of: find.byKey(ValueKey<String>(box)),
+          matching: find.text(text),
+        ),
+        findsOneWidget,
+        reason: box,
+      );
+    }
+    expect(readout('camera-path-around', '+'), findsOneWidget);
+
+    await tap(tester, 'camera-path-around-seconds-step-up');
+    expect(CameraPathSettings.settings.value.around, 36);
+    await type(tester, 'camera-path-around-koma', '30');
+    expect(CameraPathSettings.settings.value.around, 54);
+    await type(tester, 'camera-path-around-seconds', '0');
+    expect(CameraPathSettings.settings.value.around, 6);
+    await type(tester, 'camera-path-tick-every-koma', '0');
+    expect(
+      CameraPathSettings.settings.value.tickEvery,
+      1,
+      reason: 'one at least',
+    );
+
+    ruler.value = FrameRulerView.frames;
+    await tester.pump();
+    expect(readout('camera-path-around', '6'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('camera-path-around-koma')),
+      findsNothing,
+    );
   });
 
   testWidgets('a list left open writes from the value as it is at the '
