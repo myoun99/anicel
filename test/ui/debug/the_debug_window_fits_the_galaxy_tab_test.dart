@@ -1,3 +1,4 @@
+import 'dart:developer' show Timeline;
 import 'dart:ui' show FrameTiming;
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import 'package:gpu_engine/gpu_engine.dart' show GpuPlaceTook, GpuPlaceWhose;
 import 'package:anicel/src/native/qa_memory.dart';
 import 'package:anicel/src/native/screen_texture.dart';
 import 'package:anicel/src/ui/debug/debug_window.dart';
+import 'package:anicel/src/ui/debug/engine_behind.dart';
 import 'package:anicel/src/ui/debug/engine_stages.dart';
 import 'package:anicel/src/ui/debug/frame_stats.dart';
 import 'package:anicel/src/ui/debug/measurement_mode.dart';
@@ -126,6 +128,42 @@ Future<void> _openAtItsLongest(WidgetTester tester, Size size) async {
     )
       place(at),
   ]);
+  // The longest frames' rows at their longest: every entry a row shows,
+  // each with wide figures, and every place a long one.
+  final now = Timeline.now;
+  FrameStats.debugRecord([
+    for (var at = 0; at < ScreenTexture.longestKept; at += 1)
+      FrameTiming(
+        vsyncStart: now - 3000,
+        buildStart: now - 2500,
+        buildFinish: now - 500,
+        rasterStart: now,
+        rasterFinish: now + 234567 + at,
+        rasterFinishWallTime: now + 234567 + at,
+      ),
+  ]);
+  String submit(int at, String ended) =>
+      'submit #${1000 + at} at ${123456789 + at} '
+      'packages/gpu_engine/rust/src/kernels/composite/a_place_$at.rs:'
+      '${1000 + at} dispatches=123 groups=123 $ended';
+  for (var at = 0; at < ScreenTexture.longestKept; at += 1) {
+    ScreenTexture.debugWentUp(
+      (draw: 12345, finish: 234567 + at, show: 3456, went: null),
+      submits: [
+        for (var one = 0; one < 8; one += 1)
+          submit(one, 'heard=+${234567 + one} done'),
+      ].join('\n'),
+    );
+  }
+  EngineBehind.debugNow = () => 64;
+  EngineBehind.debugSubmits = () => [
+    for (var one = 0; one < 64; one += 1) submit(one % 5, 'unfinished'),
+  ].join('\n');
+  addTearDown(() {
+    EngineBehind.debugNow = null;
+    EngineBehind.debugSubmits = null;
+    FrameStats.forgetTheLongest();
+  });
   FrameStats.debugFeed([
     for (var at = 0; at < 120; at += 1)
       FrameTiming(
@@ -144,6 +182,19 @@ Future<void> _openAtItsLongest(WidgetTester tester, Size size) async {
   FrameStats.publish();
   await tester.pump();
   expect(_window, findsOneWidget);
+  const premise = '⛔premise: a row of the longest holds all it shows';
+  final [rasters, screens, itsSubmits, behindMost, madeAt] = longestLines();
+  expect('@'.allMatches(rasters), hasLength(longestShown), reason: premise);
+  expect('@'.allMatches(screens), hasLength(longestShown), reason: premise);
+  expect(' +'.allMatches(itsSubmits), hasLength(placesShown), reason: premise);
+  expect('@'.allMatches(behindMost), hasLength(1), reason: premise);
+  expect('×'.allMatches(madeAt), hasLength(placesShown), reason: premise);
+  // Each place as long as a row shows one: cut to its tail.
+  expect(
+    RegExp('[^ ]{$placeShown} \\+').allMatches(itsSubmits),
+    hasLength(placesShown),
+    reason: premise,
+  );
 }
 
 /// The window's lines laid to one row and wider than it — a line that

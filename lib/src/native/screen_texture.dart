@@ -13,6 +13,7 @@ import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:gpu_engine/gpu_engine.dart';
 
 import '../core/laid_whole.dart';
+import '../core/the_longest.dart';
 import 'screen_turns.dart';
 
 /// A frame of a screen, by the number it was asked for by, and what it was
@@ -29,6 +30,15 @@ typedef _Frame = ({int asked, Object? drawnFor});
 /// Where the engine said how its done was waited, [went] says what the
 /// finish went to ([ScreenFinish]).
 typedef ScreenUp = ({int draw, int finish, int show, ScreenFinish? went});
+
+/// 🔬A frame of a screen among the longest the GPU took to finish
+/// ([ScreenTexture.longestUps]): what it took ([up]), when it went up —
+/// microseconds since 1970, the clock the engine's submits are told by —
+/// and what its engine said of its submits then
+/// (`GpuEngine.unfinishedSubmits`: the newest it heard finished, each with
+/// how long it was out, and every one not finished), empty where it had
+/// none to ask.
+typedef ScreenLong = ({ScreenUp up, int atMicros, String submits});
 
 /// 🔬What a frame's finish went to, in microseconds — the four parts it is
 /// made of: its done stood in turn on the engine's thread behind the
@@ -219,19 +229,56 @@ sealed class ScreenTexture {
   /// engine named ([debugOnSurface]).
   final GpuEngine? _engine;
 
-  static void _wentUp(ScreenUp up) {
+  static void _wentUp(ScreenUp up, String Function() submits) {
     _upsCounted += 1;
     _upMicros.add(up);
     if (_upMicros.length > upsKept) {
       _upMicros.removeAt(0);
     }
+    longestUps.tell(
+      up.finish,
+      () => (
+        up: up,
+        atMicros: DateTime.now().microsecondsSinceEpoch,
+        submits: submits(),
+      ),
+    );
   }
 
+  /// What [engine] says of its submits now — nothing where there is
+  /// none to ask.
+  static String _submitsOf(GpuEngine? engine) =>
+      engine == null || engine.isClosed ? '' : engine.unfinishedSubmits;
+
+  /// 🔬The frames of every screen the GPU took the longest to finish
+  /// since they were last forgotten, the longest first ([ScreenLong]):
+  /// kept at each frame put up, whether or not anything times the engine
+  /// — what the debug window says of them, opened after the fact
+  /// (`engineLines`).
+  ///
+  /// 🗣️관제 2026-12-01 (card the-first-stroke-on-a-cel-just-moved-to-
+  /// stalls-a-fifth-of-a-second): 「릴리스 · 창 없이 가를 숫자」. 🔬The
+  /// stall — a fifth of a second on the thread that draws the app's
+  /// screen, four first strokes of nine on a Surface Pro 11 — came only
+  /// with the debug window shut, and [upMicros] holds the newest
+  /// [upsKept] frames: a second or two of them, gone by the time the
+  /// window is opened. Whether a frame of a screen's was as long on the
+  /// GPU then, and what the engine had sent it, is what tells the
+  /// engine's work from Flutter's own.
+  static final TheLongest<ScreenLong> longestUps = TheLongest(longestKept);
+
+  /// How many of the longest are kept.
+  static const int longestKept = 8;
+
   /// Test seam: a frame put up as [up] says — [behind], with a newer one
-  /// asked for meanwhile.
+  /// asked for meanwhile; its engine saying [submits] of its submits.
   @visibleForTesting
-  static void debugWentUp(ScreenUp up, {bool behind = false}) {
-    _wentUp(up);
+  static void debugWentUp(
+    ScreenUp up, {
+    bool behind = false,
+    String submits = '',
+  }) {
+    _wentUp(up, () => submits);
     if (behind) {
       _upsBehindCounted += 1;
     }
@@ -241,6 +288,7 @@ sealed class ScreenTexture {
   @visibleForTesting
   static void debugForgetUps() {
     _upMicros.clear();
+    longestUps.forget();
     _upsCounted = 0;
     _upsBehindCounted = 0;
     surfaceWaits
@@ -535,7 +583,7 @@ sealed class ScreenTexture {
       show: _sinceItsDraw.elapsedMicroseconds - heard,
       went: _finishWent(heard),
     );
-    _wentUp(up);
+    _wentUp(up, () => _submitsOf(_engine));
     final (told, engine) = (tookAsItWentUp, _engine);
     if (told != null && engine != null) {
       told(up, engine.took());
