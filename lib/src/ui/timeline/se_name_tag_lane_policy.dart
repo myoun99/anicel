@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' show Offset;
 
 import '../../models/fx_basis.dart';
+import '../../models/key_line.dart';
 import '../../models/key_mark.dart';
 import '../../models/se_name_tag.dart';
 import '../../models/transform_track.dart';
@@ -175,6 +176,13 @@ Map<int, KeyMark> seNameTagLaneKeyMarks(SeNameTagTrack keys, String laneId) {
   return lens == null ? const {} : keyMarksOf(lens.get(keys));
 }
 
+/// Member lane [laneId]'s line in [keys] ([keyLineStretchesOf]), through
+/// the lens its marks are read through ([seNameTagLaneKeyMarks]).
+List<KeyLineStretch> seNameTagLaneKeyLine(SeNameTagTrack keys, String laneId) {
+  final lens = seNameTagLaneLens(laneId);
+  return lens == null ? const [] : keyLineStretchesOf(lens.get(keys));
+}
+
 /// The name tag's POSE — the S row's transform, which moves its tag: its
 /// keys, the fx's switch, the basis it reads them by and its member lanes.
 ///
@@ -214,6 +222,11 @@ List<PropertyLaneRow> seNameTagPropertyLanes(
           seNameTagLaneKeyMarks(keys, laneId),
         ...pose.track.lanes.map(keyMarksOf),
       ]),
+      keyLineStretches: unionKeyLineStretches([
+        for (final laneId in seNameTagLaneDisplayOrder)
+          seNameTagLaneKeyLine(keys, laneId),
+        ...pose.track.lanes.map(keyLineStretchesOf),
+      ]),
       keyNames: unionKeyNames([
         for (final laneId in seNameTagLaneDisplayOrder)
           ?seNameTagLaneLens(laneId)?.get(keys),
@@ -247,6 +260,7 @@ List<PropertyLaneRow> seNameTagPropertyLanes(
           laneId: laneId,
           label: seNameTagLaneLabel(laneId),
           keyMarks: seNameTagLaneKeyMarks(keys, laneId),
+          keyLineStretches: seNameTagLaneKeyLine(keys, laneId),
           keyNames:
               seNameTagLaneLens(laneId)?.get(keys).namedKeysByFrame ??
               const {},

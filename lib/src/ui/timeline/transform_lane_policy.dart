@@ -7,9 +7,10 @@ import '../../models/canvas_point.dart';
 import '../../models/canvas_size.dart';
 import '../../models/fx_basis.dart';
 import '../../models/cut_camera.dart' show CutCamera;
+import '../../models/key_line.dart';
 import '../../models/key_mark.dart';
 import '../../models/key_range_move.dart'
-    show transformKeyMarkUnion, transformKeyNameUnion;
+    show transformKeyLineUnion, transformKeyMarkUnion, transformKeyNameUnion;
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/property_track.dart';
@@ -111,7 +112,7 @@ PropertyLaneRow transformUnionHeader({
     enabled: enabled,
     basis: basis,
     stretchWords: stretchWords,
-    keyLineStretches: keyLineStretches,
+    keyLineStretches: keyLineStretches ?? transformKeyLineUnion(track),
   );
 }
 
@@ -140,24 +141,12 @@ PropertyLaneRow cameraUnionHeader(
           word: cameraMoveWord(move, defById),
         ),
     ],
-    keyLineStretches: _movingRuns(moves),
+    // The pose its moves are named by, not its lanes one by one: a turn
+    // and a pan on two lanes are one move.
+    keyLineStretches: keyLineRuns([
+      for (final move in moves) (first: move.from, last: move.to),
+    ]),
   );
-}
-
-/// The runs [moves] make, a move that begins where the one before it ends
-/// joined to it: one line along a camera that keeps moving, as it was
-/// before a stop broke it.
-List<KeyLineStretch> _movingRuns(List<CameraMove> moves) {
-  final runs = <KeyLineStretch>[];
-  for (final move in moves) {
-    if (runs.lastOrNull case (:final first, :final last)
-        when last == move.from) {
-      runs.last = (first: first, last: move.to);
-    } else {
-      runs.add((first: move.from, last: move.to));
-    }
-  }
-  return runs;
 }
 
 /// THE CAMERA ROW'S LANES — the member lanes of the camera [track] its
@@ -510,6 +499,7 @@ PropertyLaneRow _lane<T>(
     laneId: id,
     label: label,
     keyMarks: keyMarksOf(track),
+    keyLineStretches: keyLineStretchesOf(track),
     keyNames: track.namedKeysByFrame,
     valueLabel: reading.label,
     scrubValue: scrubValue,

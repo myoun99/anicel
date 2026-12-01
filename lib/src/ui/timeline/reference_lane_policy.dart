@@ -1,5 +1,5 @@
 import '../../models/key_range_move.dart'
-    show transformKeyMarkUnion, transformKeyNameUnion;
+    show transformKeyLineUnion, transformKeyMarkUnion, transformKeyNameUnion;
 import '../../models/media_reference.dart';
 import '../../models/transform_pose.dart';
 import '../../models/transform_track.dart' show TransformTrack;
@@ -114,6 +114,7 @@ PropertyLaneRow referenceGroupHeader(
   laneId: referenceGroupLaneId,
   label: AppText.strings.tlReferenceGroup,
   keyMarks: transformKeyMarkUnion(fx),
+  keyLineStretches: transformKeyLineUnion(fx),
   keyNames: transformKeyNameUnion(fx),
   showsKeyNavigator: false,
   isGroupHeader: true,

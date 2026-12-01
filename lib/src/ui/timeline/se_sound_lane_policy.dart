@@ -1,5 +1,6 @@
 import 'dart:ui' show Offset;
 
+import '../../models/key_line.dart';
 import '../../models/key_mark.dart';
 import '../../models/se_sound.dart';
 import '../text/app_strings.dart' show AppText;
@@ -158,6 +159,10 @@ List<PropertyLaneRow> seSoundPropertyLanes(
       label: AppText.strings.tlAudioGroup,
       // The members' key union, the summary every group header shows.
       keyMarks: unionKeyMarks([keyMarksOf(volume), keyMarksOf(pan)]),
+      keyLineStretches: unionKeyLineStretches([
+        keyLineStretchesOf(volume),
+        keyLineStretchesOf(pan),
+      ]),
       keyNames: unionKeyNames([volume, pan]),
       showsKeyNavigator: false,
       isGroupHeader: true,
@@ -174,6 +179,7 @@ List<PropertyLaneRow> seSoundPropertyLanes(
         laneId: seSoundVolumeLaneId,
         label: AppText.strings.tlSoundVolume,
         keyMarks: keyMarksOf(volume),
+        keyLineStretches: keyLineStretchesOf(volume),
         keyNames: volume.namedKeysByFrame,
         valueLabel: volumeAt == null
             ? null
@@ -197,6 +203,7 @@ List<PropertyLaneRow> seSoundPropertyLanes(
         // Keyed as the Volume is (Q7). ↩️One value (I-140-Q3): nothing to
         // key, no ◀ ◆ ▶.
         keyMarks: keyMarksOf(pan),
+        keyLineStretches: keyLineStretchesOf(pan),
         keyNames: pan.namedKeysByFrame,
         valueLabel: panAt == null
             ? null

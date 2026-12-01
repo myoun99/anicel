@@ -17,6 +17,7 @@ import 'package:anicel/src/ui/canvas/flip_hud_model.dart';
 import 'package:anicel/src/ui/canvas/flip_hud_overlay.dart';
 import 'package:anicel/src/ui/canvas/flip_hud_rows.dart';
 import 'package:anicel/src/ui/timeline/property_lane_model.dart';
+import 'package:anicel/src/ui/timeline/scale_lane_form.dart';
 import 'package:anicel/src/ui/timeline/timeline_cell_style.dart'
     show timelineJoiningLineWidth;
 import 'package:anicel/src/ui/timeline/timeline_frame_span_layout.dart';
@@ -120,14 +121,71 @@ void main() {
       );
     });
 
-    test('⚠️every other lane still runs its first key to its last — the '
-        'words were the camera\'s', () {
-      final union = transformUnionHeader(
-        track: keyed(screenshot).track,
-        expanded: false,
+    // 🗣️Q1 (유저 2026-12-02): 「키 행 전부」 · 「이걸 fx의 기본 규칙으로」.
+    // ↩️Every other lane ran its first key to its last: the words were the
+    // camera's.
+    test('🎯a layer\'s transform header and its lanes break where they stand '
+        'still too', () {
+      final track = keyed(screenshot).track;
+      final union = transformUnionHeader(track: track, expanded: false);
+      expect(timelineKeysLineStretches(union), [
+        (first: 0, last: 5),
+        (first: 14, last: 23),
+      ]);
+      final position = transformPropertyLanes(
+        track,
+        scaleForm: const TwoScales(),
+      ).firstWhere((lane) => lane.laneId == 'position');
+      expect(timelineKeysLineStretches(position), [
+        (first: 0, last: 5),
+        (first: 14, last: 23),
+      ]);
+    });
+
+    test('a lane that says no line runs its first key to its last', () {
+      const lane = PropertyLaneRow(
+        laneId: 'said-nothing',
+        label: '',
+        keyMarks: {0: KeyMark.linear, 5: KeyMark.linear, 9: KeyMark.linear},
       );
-      expect(union.keyLineStretches, isNull);
-      expect(timelineKeysLineStretches(union), [(first: 0, last: 23)]);
+      expect(timelineKeysLineStretches(lane), [(first: 0, last: 9)]);
+    });
+
+    test('a ring stands on the run it is on alone', () {
+      final spans = timelineUnionKeyMarkerSpans(
+        keyPrefix: 'timeline',
+        layer: Layer(
+          id: const LayerId('camera'),
+          name: 'Camera',
+          kind: LayerKind.camera,
+          frames: const [],
+        ),
+        lane: const PropertyLaneRow(
+          laneId: 'transform-group',
+          label: '',
+          keyMarks: {
+            0: KeyMark.linear,
+            5: KeyMark.mixed,
+            9: KeyMark.mixed,
+            14: KeyMark.linear,
+            23: KeyMark.linear,
+          },
+          keyLineStretches: [(first: 0, last: 5), (first: 14, last: 23)],
+        ),
+        crossExtent: 28,
+        axis: Axis.horizontal,
+      );
+      expect(
+        [
+          for (final span in spans.cast<TimelineFrameSpan>())
+            if (span.child case final TimelineLaneKeysLine line) line.rings,
+        ],
+        [
+          [(cell: 5, band: 1.0)],
+          <({int cell, double band})>[],
+        ],
+        reason: 'the ring on 9 stands on no run',
+      );
     });
 
     test('🎯on the timeline: a line span over each run, under the words and '

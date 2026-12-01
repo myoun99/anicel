@@ -357,16 +357,28 @@ void main() {
         'line there — a line over each stretch it moves along', (
       tester,
     ) async {
-      final session = await pumpPanel(tester);
+      // a's position held at 12 — its mark there a ring — …
+      final session = await pumpPanel(
+        tester,
+        held: {
+          'a': {12},
+        },
+      );
       expect(session.activeCutOrNull?.id, a, reason: '⛔전제');
-      // a's key 20 where its key 12 stands: still from 12 to 20.
+      // … and its key 20 where its key 12 stands: still from 12 to 20.
       session.selectFrameIndex(20);
       session.camera.setCameraKeyframeAtCurrentFrame(
-        CameraPose(center: CanvasPoint(x: 332, y: 180)),
+        CameraPose(center: CanvasPoint(x: 332, y: 180), zoom: 1.12),
       );
       await tester.pumpAndSettle();
 
       expect(linesOf('a-cam'), findsNWidgets(2));
+      // The ring on the first run's end stands on that run alone.
+      TimelineLaneKeysLine run(int from) => tester.widget<TimelineLaneKeysLine>(
+        key('storyboard-camera-line-a-cam-$from'),
+      );
+      expect(run(0).rings, [(cell: 12, band: 1.0)]);
+      expect(run(20).rings, isEmpty);
       final px = ppf(tester);
       final row = tester.getRect(cameraStrip);
       final pan = tester.getRect(key('storyboard-camera-line-span-a-cam-0'));

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show Listenable;
 
 import '../../models/fx_basis.dart';
 import '../../models/fx_plugin_description.dart';
+import '../../models/key_line.dart';
 import '../../models/key_mark.dart';
 import '../../models/layer.dart';
 import '../../models/layer_effect.dart';
@@ -227,6 +228,7 @@ List<PropertyLaneRow> effectPropertyLanes(
         // the marks they wear and the names they carry, the same unions the
         // Transform header draws ([unionKeyMarks], [unionKeyNames]).
         keyMarks: unionKeyMarks([for (final lane in lanes) keyMarksOf(lane)]),
+        keyLineStretches: unionKeyLineStretches(lanes.map(keyLineStretchesOf)),
         keyNames: unionKeyNames(lanes),
         showsKeyNavigator: false,
         isGroupHeader: true,
@@ -282,6 +284,7 @@ List<PropertyLaneRow> effectPropertyLanes(
           laneId: effectLaneId(effect.id, spec.id),
           label: spec.labelFor(AppText.language),
           keyMarks: keyMarksOf(keys),
+          keyLineStretches: keyLineStretchesOf(keys),
           keyNames: keys.namedKeysByFrame,
           valueKind: valueKind,
           choices: [

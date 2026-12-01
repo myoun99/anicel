@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show Listenable;
 import '../../models/folder_band_rows.dart';
 import '../../models/frame_id.dart';
 import '../../models/fx_basis.dart';
+import '../../models/key_line.dart' show KeyLineStretch;
 import '../../models/key_mark.dart';
 import '../../models/key_side.dart' show KeyExit, KeySide, KeySidesEdit;
 import '../../models/layer.dart';
@@ -18,6 +19,8 @@ import '../color/color_hex.dart';
 import 'lane_graph.dart' show TimelineGraphSeat;
 import 'timeline_row_filter.dart';
 import 'timeline_section_policy.dart';
+
+export '../../models/key_line.dart' show KeyLineStretch;
 
 /// One property lane under a layer: a NAMED keyed property rendered as its
 /// own timeline row. Deliberately generic — transform lanes (Position/
@@ -146,14 +149,16 @@ class PropertyLaneRow {
   /// (I-73 ⑤); empty on every other lane.
   final List<LaneStretchWord> stretchWords;
 
-  /// Where the line between this lane's keys runs, each stretch from a key
-  /// to a later one — or null where it runs from its first key to its last
-  /// (I-73), the line every key row draws (`timelineKeysLineStretches`).
+  /// Where the line between this lane's keys runs, each run from a key to
+  /// a later one: the stretches its value moves along, read off the track
+  /// its marks are (`keyLineStretchesOf`, `unionKeyLineStretches`) — the
+  /// camera row's, its moves, as its [stretchWords] name them. Null where a
+  /// lane says none: its first key to its last (I-73), every panel's line
+  /// reading the one answer (`timelineKeysLineStretches`).
   ///
   /// 🗣️유저 2026-12-01: 「멈춘구간은 선 안긋도록」 · 「타임라인행도 끊도록
-  /// 통일하자」 — the camera row's: the stretches its camera moves along,
-  /// the ones its [stretchWords] name, and none it stands still along.
-  /// ⚠️Null on every other lane — the words were the camera's.
+  /// 통일하자」, and 2026-12-02 (Q1 「키 행 전부」): 「이걸 fx의 기본
+  /// 규칙으로」.
   final List<KeyLineStretch>? keyLineStretches;
 
   /// See [PropertyLaneValueKind].
@@ -297,9 +302,6 @@ typedef PluginRunFailures = ({
 /// [to] — written in its row's key colour (`timelineStretchWordSpan`).
 typedef LaneStretchWord = ({int from, int to, String word});
 
-/// A stretch the line between a lane's keys runs over, from its key on
-/// [first] to its key on [last], both drawn on.
-typedef KeyLineStretch = ({int first, int last});
 
 /// A lane as a header graph draws it ([PropertyLaneRow.curve]): the numbers
 /// it holds [at] a time — a frame, or a time between two — each drawn in
