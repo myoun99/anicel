@@ -20,6 +20,7 @@ import 'shortcuts/editor_shortcut_scope.dart';
 import 'text/app_strings.dart';
 import 'timeline/layer_name_commands.dart' show renameActiveCutWithDialog;
 import 'timeline/frame_count_window.dart' show askFrameCount;
+import 'timeline/timeline_frame_range_policy.dart' show timelineDurationLabel;
 import 'widgets/command_pill.dart';
 import 'widgets/panel_flyout.dart';
 import 'timeline/layer_label_controls.dart'
@@ -332,9 +333,29 @@ PanelFlyoutItem _endLineItem(
   label: editorActionLabel(EditorActionIds.cutEndLine),
   shortcuts: const [EditorActionIds.cutEndLine],
   icon: _endLineIcon,
+  readout: _endLineReadout(session),
   enabled: session.activeCutOrNull != null,
   onSelected: () => unawaited(_askEndLine(context, session)),
 );
+
+/// The active cut's end line as every length reads
+/// ([timelineDurationLabel]): the bare count, or under the ruler's seconds
+/// view its seconds+koma — what the window opens on, read at the row's end.
+/// ⚠️Mine: none with no cut active, where the row is dark and the window
+/// has nothing to open on.
+///
+/// 🗣️F-633-Q1 (유저 2026-12-01, b): 「보인다 — 줄 끝에 읽기 전용 숫자」 ·
+/// 「표시방식은 지금대로 초+코마 표시버튼의 상태를 따름. 아무튼 읽기전용」.
+String? _endLineReadout(EditorSessionManager session) {
+  final cut = session.activeCutOrNull;
+  return cut == null
+      ? null
+      : timelineDurationLabel(
+          cut.duration,
+          showSeconds: session.panelViews.rulerView.value.seconds,
+          countingBase: session.projectSettings.projectFrameRate.countingBase,
+        );
+}
 
 /// ⚠️Mine (F-633): the row wore no glyph while it was a number.
 const _endLineIcon = Icons.last_page;

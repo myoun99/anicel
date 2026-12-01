@@ -6,6 +6,9 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/storyboard_playhead_mapping.dart'
     show seekStoryboardGlobalFrame;
 import 'package:anicel/src/ui/text/app_strings.dart';
+import 'package:anicel/src/ui/timeline/frame_ruler_view.dart';
+import 'package:anicel/src/ui/timeline/timeline_frame_range_policy.dart'
+    show timelineDurationLabel;
 import 'package:anicel/src/ui/widgets/frame_count_field.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart' show PanelFlyoutItem;
 
@@ -69,6 +72,37 @@ void main() {
         of: find.byKey(const ValueKey<String>('$window-dialog')),
         matching: find.byType(FrameCountField),
       ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('🎯the row reads the end line at its end — the bare count, or '
+      'under the ruler\'s seconds view its seconds+koma — and a press on '
+      'the number opens the window (F-633-Q1)', (tester) async {
+    final session = await openTheCutMenu(tester);
+    final duration = session.activeCutOrNull!.duration;
+    final fps = session.projectSettings.projectFrameRate.countingBase;
+    const readout = ValueKey<String>('cut-end-line-button-readout');
+    String? read() => tester.widget<Text>(find.byKey(readout)).data;
+
+    expect(read(), '$duration');
+
+    await tester.tapAt(Offset.zero);
+    await tester.pumpAndSettle();
+    session.panelViews.rulerView.value = FrameRulerView.secondsPlusFrames;
+    await tester.tap(find.byKey(const ValueKey<String>('cut-menu-button')));
+    await tester.pumpAndSettle();
+
+    expect(
+      read(),
+      timelineDurationLabel(duration, showSeconds: true, countingBase: fps),
+    );
+    expect(read(), isNot('$duration'), reason: '⛔전제: the two read apart');
+
+    await tester.tap(find.byKey(readout));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey<String>('$window-dialog')),
       findsOneWidget,
     );
   });
@@ -162,6 +196,11 @@ void main() {
 
     final button = find.byKey(const ValueKey<String>('cut-end-line-button'));
     expect(button, findsOneWidget, reason: 'in its place');
+    expect(
+      find.byKey(const ValueKey<String>('cut-end-line-button-readout')),
+      findsNothing,
+      reason: 'no cut, no end line to read',
+    );
     expect(
       tester.widget<PopupMenuItem<PanelFlyoutItem>>(button).enabled,
       isFalse,
