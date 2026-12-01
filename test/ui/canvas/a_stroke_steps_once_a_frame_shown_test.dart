@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/stroke_by_the_span.dart';
 import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/brush_correction.dart';
@@ -467,5 +468,105 @@ void main() {
     pen.lift(const Offset(160, 20));
     await tester.pump();
     await tester.pump();
+  });
+
+  // 🔬What the newest stroke did by the span (`StrokeByTheSpan`), told
+  // through the doors the frame statistics count by — with those off:
+  // a line that stands only while nothing reads it is read after.
+  group('the newest stroke by the span, the frame statistics off', () {
+    const span = StrokeByTheSpan.spanMicros;
+    const pressedAt = 3000000;
+    var now = pressedAt;
+
+    setUp(() {
+      now = pressedAt;
+      StrokeByTheSpan.debugMicros = () => now;
+      StrokeByTheSpan.forget();
+      StrokeSteps.forget();
+    });
+    tearDown(() {
+      StrokeByTheSpan.debugMicros = null;
+      StrokeByTheSpan.forget();
+    });
+
+    testWidgets("counts the pen's samples, the dabs queued and the "
+        'steps laid where each fell from the press, and when the pen '
+        'lifted', (tester) async {
+      final overlay = ActiveStrokeOverlayModel(tileSize: 128);
+      addTearDown(overlay.dispose);
+      final pen = await aPenOn(tester, overlay: overlay, together: null);
+      expect(MeasurementMode.debugWindow.value, isFalse, reason: 'premise');
+      expect(
+        StrokeByTheSpan.counted(StrokeDid.queued).first,
+        greaterThan(0),
+        reason: "the press's own dabs",
+      );
+      expect(
+        StrokeByTheSpan.counted(StrokeDid.steps).first,
+        1,
+        reason: 'laid at the frame after the press',
+      );
+
+      now = pressedAt + span * 2;
+      pen.move(const Offset(60, 20));
+      await tester.pump();
+      expect(StrokeByTheSpan.counted(StrokeDid.points)[2], 1);
+      expect(StrokeByTheSpan.counted(StrokeDid.queued)[2], greaterThan(0));
+      expect(StrokeByTheSpan.counted(StrokeDid.steps)[2], 1);
+      for (final what in const [
+        StrokeDid.points,
+        StrokeDid.queued,
+        StrokeDid.steps,
+      ]) {
+        expect(StrokeByTheSpan.counted(what)[1], 0, reason: what.name);
+      }
+
+      now = pressedAt + 260000;
+      pen.lift(const Offset(60, 20));
+      await tester.pump();
+      await tester.pump();
+      expect(StrokeByTheSpan.lines().first, endsWith('lift 260 ms'));
+      expect(
+        StrokeSteps.stepsCounted,
+        0,
+        reason: 'the statistics are off: their own count is none',
+      );
+    });
+
+    testWidgets("counts a step held for a frame of the canvas's "
+        'pictures being drawn — none laid till it is up', (tester) async {
+      final overlay = ActiveStrokeOverlayModel(tileSize: 128);
+      addTearDown(overlay.dispose);
+      final together = PicturesUpTogether();
+      final pen = await aPenOn(
+        tester,
+        overlay: overlay,
+        together: together,
+      );
+      expect(StrokeByTheSpan.counted(StrokeDid.held), everyElement(0));
+
+      final drawn = Completer<void>();
+      unawaited(together.joined(drawn.future));
+      now = pressedAt + span;
+      pen.move(const Offset(60, 20));
+      await tester.pump(const Duration(milliseconds: 8));
+      expect(StrokeByTheSpan.counted(StrokeDid.held)[1], 1);
+      expect(StrokeByTheSpan.counted(StrokeDid.steps)[1], 0);
+
+      drawn.complete();
+      await tester.idle();
+      now = pressedAt + span * 2;
+      await tester.pump(const Duration(milliseconds: 8));
+      expect(
+        StrokeByTheSpan.counted(StrokeDid.steps)[2],
+        1,
+        reason: 'laid at the frame after it is up',
+      );
+      expect(StrokeByTheSpan.counted(StrokeDid.held)[2], 0);
+
+      pen.lift(const Offset(60, 20));
+      await tester.pump();
+      await tester.pump();
+    });
   });
 }

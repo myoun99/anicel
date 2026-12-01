@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/core/stroke_by_the_span.dart';
 import 'package:anicel/src/native/screen_turns.dart';
 
 /// Card the-galaxy-tab-canvas-went-slow-on-build-1095, risk 1 (관제
@@ -76,6 +77,34 @@ void main() {
     expect(screen.take(3), 0);
     expect(counted.waitMicros, 5000);
     expect(screen.waiting, isFalse);
+  });
+
+  // 🔬Card the-first-stroke-on-a-cel-just-moved-to-stalls-a-fifth-of-a-
+  // second (2026-12-01): a line that stood with the debug window shut,
+  // read after by what each span of it did.
+  test('each frame turned back for a surface is counted in the span of '
+      'the newest stroke it fell in — one wait, however often', () {
+    var wall = 1000000;
+    StrokeByTheSpan.debugMicros = () => wall;
+    addTearDown(() {
+      StrokeByTheSpan.debugMicros = null;
+      StrokeByTheSpan.forget();
+    });
+    StrokeByTheSpan.pressed();
+    final screen = turns(2);
+    expect(screen.take(1), 1);
+    screen.shown(1, 1);
+    expect(
+      StrokeByTheSpan.counted(StrokeDid.waited),
+      everyElement(0),
+      reason: 'one taken is none turned back',
+    );
+    expect(screen.take(2), isNull);
+    wall += StrokeByTheSpan.spanMicros;
+    expect(screen.take(2), isNull);
+    expect(screen.take(2), isNull);
+    expect(StrokeByTheSpan.counted(StrokeDid.waited).take(3), [1, 2, 0]);
+    expect(counted.waits, 1);
   });
 
   test('🎯a surface Flutter has still to read of is waited for till it is '

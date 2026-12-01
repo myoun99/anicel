@@ -1,3 +1,5 @@
+import '../core/stroke_by_the_span.dart';
+
 /// 🚨★★WHICH OF A SCREEN'S SURFACES THE NEXT FRAME IS DRAWN ON: one Flutter
 /// can no longer read — none drawn on while Flutter's GPU may still read
 /// what it showed (`ScreenTexture`).
@@ -103,7 +105,9 @@ final class ScreenTurns {
   bool get waiting => _waitingSince != null;
 
   /// The surface the next frame is drawn on, [frame] being the frames of
-  /// the app's begun so far — or null: it waits, and is counted.
+  /// the app's begun so far — or null: it waits, and is counted — each
+  /// time it is turned back so, in the span of the newest stroke it fell
+  /// in ([StrokeByTheSpan]).
   int? take(int frame) {
     _hear();
     final (:free, :unread) = _pick(frame);
@@ -123,6 +127,7 @@ final class ScreenTurns {
       }
       return _took(unread, now);
     }
+    StrokeByTheSpan.did(StrokeDid.waited);
     return null;
   }
 

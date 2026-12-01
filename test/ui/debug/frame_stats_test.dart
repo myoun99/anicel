@@ -1,3 +1,4 @@
+import 'dart:developer' show Timeline;
 import 'dart:io' show File;
 import 'dart:ui' show FrameTiming;
 
@@ -6,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart' show GpuSampling, SharedTexture;
 
 import 'package:anicel/main.dart';
+import 'package:anicel/src/core/stroke_by_the_span.dart';
 import 'package:anicel/src/native/qa_memory.dart';
 import 'package:anicel/src/native/screen_texture.dart';
 import 'package:anicel/src/services/memory_allowance.dart';
@@ -156,6 +158,51 @@ void main() {
     test('ignores frames while the switch is off', () {
       FrameStats.debugRecord(<FrameTiming>[_frame(uiMs: 1, rasterMs: 40)]);
       expect(FrameStats.latest.value, isNull);
+    });
+
+    // 🔬The newest stroke by the span ([StrokeByTheSpan]): counted with
+    // the switch off — what stalls only while nothing reads it.
+    test("a raster finished since the newest stroke's press is counted "
+        'by the span with the switch off — one finished before it is '
+        'not', () {
+      addTearDown(StrokeByTheSpan.forget);
+      StrokeByTheSpan.pressed();
+      FrameTiming finishedAt(int stamp) => FrameTiming(
+        vsyncStart: stamp - 4,
+        buildStart: stamp - 3,
+        buildFinish: stamp - 2,
+        rasterStart: stamp - 1,
+        rasterFinish: stamp,
+        rasterFinishWallTime: stamp,
+      );
+      // A frame is stamped on the clock `Timeline.now` reads; 20 ms on,
+      // so a wall clock that ticks coarsely still reads it past the press.
+      final soon = Timeline.now + 20000;
+      FrameStats.debugRecord([
+        finishedAt(soon),
+        finishedAt(soon - 2000000),
+      ]);
+      expect(
+        StrokeByTheSpan.counted(StrokeDid.rasters).reduce((a, b) => a + b),
+        1,
+      );
+    });
+
+    testWidgets("a frame of the app's built is counted by the span with "
+        'the switch off', (tester) async {
+      StrokeByTheSpan.debugMicros = () => 9000000;
+      addTearDown(() {
+        StrokeByTheSpan.debugMicros = null;
+        StrokeByTheSpan.forget();
+      });
+      StrokeByTheSpan.pressed();
+      // A pump builds a frame where one was asked for.
+      tester.binding.scheduleFrame();
+      await tester.pump();
+      expect(StrokeByTheSpan.counted(StrokeDid.frames).first, 1);
+      tester.binding.scheduleFrame();
+      await tester.pump();
+      expect(StrokeByTheSpan.counted(StrokeDid.frames).first, 2);
     });
 
     test('republishes on the frame clock, not on every frame', () {

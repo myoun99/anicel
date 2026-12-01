@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:gpu_engine/gpu_engine.dart' show GpuCompiles;
 
+import '../../core/stroke_by_the_span.dart';
 import '../../core/the_longest.dart';
 import '../../native/app_gpu_engine.dart' show appGpuEngineOpen;
 import '../../native/screen_texture.dart';
@@ -550,6 +551,7 @@ abstract final class FrameStats {
     // At each frame built, not at each batch of timings: a release build
     // hands those over a few times a second.
     SchedulerBinding.instance.addPersistentFrameCallback((_) {
+      StrokeByTheSpan.did(StrokeDid.frames);
       if (MeasurementMode.debugWindow.value) {
         _readBehind();
       }
@@ -694,6 +696,12 @@ abstract final class FrameStats {
 
   static void _tellTheLongest(List<FrameTiming> timings) {
     for (final timing in timings) {
+      StrokeByTheSpan.didAt(
+        StrokeDid.rasters,
+        _onTheWallClock(
+          timing.timestampInMicroseconds(FramePhase.rasterFinish),
+        ),
+      );
       longestRasters.tell(
         timing.rasterDuration.inMicroseconds,
         () => (

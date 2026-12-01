@@ -13,6 +13,7 @@ import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:gpu_engine/gpu_engine.dart';
 
 import '../core/laid_whole.dart';
+import '../core/stroke_by_the_span.dart';
 import '../core/the_longest.dart';
 import 'screen_turns.dart';
 
@@ -230,6 +231,7 @@ sealed class ScreenTexture with _DrawsAhead {
   final GpuEngine? _engine;
 
   static void _wentUp(ScreenUp up, String Function() submits) {
+    StrokeByTheSpan.did(StrokeDid.up);
     _upsCounted += 1;
     _upMicros.add(up);
     if (_upMicros.length > upsKept) {
@@ -495,6 +497,7 @@ sealed class ScreenTexture with _DrawsAhead {
     Object? drawnFor,
     Future<void> Function(Future<void> done)? upTogether,
   }) {
+    StrokeByTheSpan.did(StrokeDid.asked);
     if (_frames.laying == null && !_surfaceTaken()) {
       // None Flutter is done reading: it is drawn where it is asked for
       // again, once one is — told as a frame up behind ([putUp]).
@@ -513,6 +516,7 @@ sealed class ScreenTexture with _DrawsAhead {
     if (!began) {
       return;
     }
+    StrokeByTheSpan.did(StrokeDid.begun);
     final done = _done;
     if (done == null) {
       // Up in the paint that drew it, which shows it: nobody to tell.

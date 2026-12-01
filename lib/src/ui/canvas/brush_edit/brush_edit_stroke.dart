@@ -309,6 +309,7 @@ class _BrushEditStroke {
     required Duration at,
     required ({bool pressure, bool speed}) read,
   }) {
+    StrokeSteps.sampled();
     // The stabilizer smooths BEFORE clipping/interpolation, so every
     // downstream consumer (overlay, commit, replay) sees one chain — the
     // three-route parity holds by construction (P7). A held sample reaches
