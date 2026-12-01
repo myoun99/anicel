@@ -329,7 +329,8 @@ PanelFlyoutItem _endLineItem(
   EditorSessionManager session,
 ) => PanelFlyoutItem(
   keyValue: 'cut-end-line-button',
-  label: AppText.strings.cutEndLine,
+  label: editorActionLabel(EditorActionIds.cutEndLine),
+  shortcuts: const [EditorActionIds.cutEndLine],
   icon: _endLineIcon,
   enabled: session.activeCutOrNull != null,
   onSelected: () => unawaited(_askEndLine(context, session)),
