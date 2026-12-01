@@ -2304,7 +2304,17 @@ void main() {
   /// (`36975d100`) names this one and no other class. ⛔Not split to fit:
   /// which half a press takes is `_begin`'s one question, Shift its first
   /// rung.
-  const longClasses = 91;
+  ///
+  /// ⚠️91 → 92 on 2026-12-01, ONE name: `BitmapTile` crossed (598 → 618)
+  /// when a rest came to make a shell of a tile the engine alone holds IN
+  /// PLACE (card a-transform-box-that-ended-keeps-its-mask-and-pictures-
+  /// alive ⓐ, 관제 2026-12-01 07:40 · 브러시/렌더링 08:56):
+  /// `keepsItsPixelsBesides`, the one setter of where it reads its pixels
+  /// from, with the word why. 🔬`clean_code_diff` against the lane's base
+  /// (`7657b6d61`) names this one and no other class. ⛔Not split to fit:
+  /// the field it sets is the tile's own, and the guard that only a tile the
+  /// engine alone holds is kept besides stands beside it.
+  const longClasses = 92;
 
   late CleanCodeScan scan;
   setUpAll(() {
