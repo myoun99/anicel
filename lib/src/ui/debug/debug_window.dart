@@ -8,6 +8,7 @@ import 'package:gpu_engine/gpu_engine.dart'
 import '../../native/app_gpu_engine.dart' show appGpuEngineOpen;
 import '../../native/engine_tile_ledger.dart';
 import '../../native/qa_memory.dart';
+import '../../native/screen_texture.dart' show ScreenTexture;
 import '../../services/memory_allowance.dart';
 import '../../services/runtime_path_report.dart';
 import '../diagnostics/memory_census.dart';
@@ -535,15 +536,25 @@ int unfinishedIn(String told) =>
 /// pictures hold by its own count — their pages made, every screen, every
 /// chain held — beside the census's holders of them; the slots of the
 /// app's ledger, the strokes' dabs and the screens' shows in all, the OS's
-/// ceiling for the app; and the watches: the raster thread, the screen's
-/// pixel, the surfaces on the device grid. 🗣️관제 2026-11-24 (the card's
+/// ceiling for the app; the screens open, and how many were opened and
+/// freed in all; and the watches: the raster thread, the screen's pixel,
+/// the surfaces on the device grid. 🗣️관제 2026-11-24 (the card's
 /// list of what nothing showed): 「기본이 싣는 것」 — every one is loaded,
 /// and only the test seams of one thread's contract stay out.
+///
+/// 🗣️관제 2026-12-01 (card the-first-stroke-on-a-cel-just-moved-to-stalls-
+/// a-fifth-of-a-second): a release run with this window shut stalled at
+/// a first stroke, and whether a screen was opened in it could not be
+/// counted — the engine's own tally of its surfaces runs only while this
+/// window times it. The screens' comings are counted at each, timed or
+/// not ([ScreenTexture.comingsInAll]): read here before and after, the
+/// window opened once the stall is over.
 List<String> engineLines() {
   final engine = appGpuEngineOpen.value;
   final unfinished = unfinishedIn(engine?.unfinishedSubmits ?? '');
   final limit = QaMemory.appMemoryLimitBytes;
   final grid = DeviceGridAudit.sweep();
+  final (:opened, :freed) = ScreenTexture.comingsInAll;
   String mb(int? bytes) => bytes == null ? '—' : _DebugText.mb(bytes);
   return [
     if (engine == null) 'ENGINE  —',
@@ -560,6 +571,7 @@ List<String> engineLines() {
         'dabs ${StrokeSteps.dabsCounted}  '
         'screens shown ${ScreenAsked.shows}  '
         'app limit ${limit == null ? '—' : '${mb(limit)} MB'}',
+    ' screens open ${opened - freed}  opened $opened  freed $freed',
     ' watch  raster ${RasterWatch.stood.value == null ? 'drawing' : 'stood'}  '
         'pixel ${ScreenCanary.notSaid.value == null ? 'said' : 'not said'}  '
         'grid on ${grid.onGrid} off ${grid.violations.length} '

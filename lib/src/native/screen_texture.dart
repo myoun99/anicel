@@ -109,6 +109,13 @@ sealed class ScreenTexture {
     }
   }
 
+  /// How many screens have been opened and freed in all since the app
+  /// began: counted at each, whether or not anything times the engine —
+  /// what the debug window says of them, opened after the fact
+  /// (`engineLines`), and what [lossLine] says.
+  static ({int opened, int freed}) get comingsInAll =>
+      (opened: _opened, freed: _freedInAll);
+
   /// What a loss's file says of the screens — how many stand open and
   /// their bytes, how many were opened and freed in all and in the two
   /// seconds before (of the newest [_comingsKept] of each at the most),
@@ -124,8 +131,9 @@ sealed class ScreenTexture {
     int within(List<int> at) =>
         at.where((micros) => nowMicros - micros <= 2000000).length;
     String last(List<int> at) => at.isEmpty ? '—' : '${at.last}';
-    return 'screens open=${_opened - _freedInAll} bytes=$_liveBytes '
-        'opened=$_opened freed=$_freedInAll '
+    final (:opened, :freed) = comingsInAll;
+    return 'screens open=${opened - freed} bytes=$_liveBytes '
+        'opened=$opened freed=$freed '
         'in-2s opened=${within(_openedAt)} freed=${within(_freedAt)} '
         'last-opened=${last(_openedAt)} last-freed=${last(_freedAt)}';
   }
