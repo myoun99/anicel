@@ -51,7 +51,7 @@ import '../../services/persistence/folder_grant.dart'
     show FolderPicker, MadeReport, MaterializeCancelled, WaitReport;
 import '../../services/persistence/provider_documents.dart'
     show ProviderDocuments;
-import '../text/place_lines.dart' show drawingPlaceLines;
+import '../text/place_lines.dart' show drawingNoticesSaid;
 import 'media_pool.dart';
 import 'project_file.dart';
 import 'project_file_door.dart';
@@ -281,8 +281,8 @@ class TvppImportDoor {
         : decoded;
   }
 
-  /// Lands one decoded cel — or answers why it could not be landed, for
-  /// [_unreadNamed] to say once the cel's name is settled.
+  /// Lands one decoded cel — or answers why it could not be landed, to be
+  /// said once the cel's name is settled ([_bakeEveryCel]).
   ///
   /// A blank instance (빈 셀) decodes to zero tiles: the cel stays, its
   /// pixels stay absent — the same shape the drawing store gives an empty
@@ -418,7 +418,7 @@ class TvppImportDoor {
     // One read at a time: a seek and a read are two steps, and a turn that
     // came between them would read another cel's record.
     final reading = Turns(1);
-    final unread = <(PlannedCelBake, String)>[];
+    final notices = <DrawingNotice>[];
     try {
       await decodeEach(
         work,
@@ -434,7 +434,14 @@ class TvppImportDoor {
               ? null
               : await _landCel(own, lay: lay, cut: bakedCut, bake: bake);
           if (why != null) {
-            unread.add((bake, why));
+            notices.add(
+              DrawingNotice(
+                layerId: bake.layerId,
+                frameId: bake.frameId,
+                warning: ImportWarning.celUnreadable(bake.sourceFile, why),
+                namedBy: 'file',
+              ),
+            );
           }
           bakedSoFar += 1;
           onProgress?.call(bakedSoFar / work.length);
@@ -447,7 +454,24 @@ class TvppImportDoor {
       );
       MaterializeCancelled.throwIf(isCancelled);
       _settleTypedNames(pictures);
-      warnings.addAll(_unreadNamed(unread));
+      // Each drawing that would not read, said by the place the timeline
+      // shows it at ([drawingNoticesSaid]).
+      // 🗣️Card a-tvpaint-picture-that-will-not-read-is-named-by-an-inner-key
+      // (관제 2026-12-01: 「이름은 유저가 타임라인에서 보는 말(레이어 이름 ·
+      // 셀 이름 또는 프레임)로」). ↩️A drawing that would not read was said
+      // by the bake's key into the file, `tvpp:<layer>:<stream>:<slot>` —
+      // no word the timeline shows.
+      // ⚠️AFTER [_settleTypedNames]: a drawing with no picture has none to
+      // be another drawing of its name by, so the settle gives it the next
+      // number its row wears nowhere — named as it landed, the notice would
+      // send the person to a cel of another picture.
+      warnings.addAll(
+        drawingNoticesSaid(
+          _project.repository.requireProject(),
+          notices,
+          framePlace: _project.framePlaceLabel,
+        ),
+      );
     } finally {
       await reader.close();
       // The staged copy outlives the decode now, because the decode
@@ -455,34 +479,6 @@ class TvppImportDoor {
       // back when the whole file was held in memory.
       unawaited(FolderPicker.letGoOfStagedCopy(source));
     }
-  }
-
-  /// Each drawing of [unread] that would not read, said by the place the
-  /// timeline shows it at — its cut, its row, its cel and the frames its
-  /// blocks start on — as every list that sends a person to a drawing names
-  /// it ([drawingPlaceLines]).
-  ///
-  /// 🗣️Card a-tvpaint-picture-that-will-not-read-is-named-by-an-inner-key
-  /// (관제 2026-12-01: 「이름은 유저가 타임라인에서 보는 말(레이어 이름 · 셀
-  /// 이름 또는 프레임)로」). ↩️Till then it was said by the bake's key into
-  /// the file, `tvpp:<layer>:<stream>:<slot>` — no word the timeline shows.
-  ///
-  /// ⚠️AFTER [_settleTypedNames]: a drawing that would not read has no
-  /// picture to be another drawing of its name by, so the settle gives it
-  /// the next number its row wears nowhere — named as it landed, the
-  /// notice would send the person to a cel of another picture.
-  List<ImportWarning> _unreadNamed(List<(PlannedCelBake, String)> unread) {
-    final project = _project.repository.requireProject();
-    return [
-      for (final (bake, why) in unread)
-        for (final place in drawingPlaceLines(
-          project,
-          bake.layerId,
-          [bake.frameId],
-          framePlace: _project.framePlaceLabel,
-        ))
-          ImportWarning.celUnreadable(place, why),
-    ];
   }
 
   /// What [bake]'s drawing lands of [decoded]: the cel it was cut into, or

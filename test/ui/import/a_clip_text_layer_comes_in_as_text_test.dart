@@ -133,7 +133,7 @@ void main() {
         for (final warning in opened.warnings)
           (warning.key, warning.values['name']),
       ],
-      [('clipTextSetHere', 'words')],
+      [('clipTextSetHere', drawingPlaceIn(session, 'words'))],
     );
     expect(set, ['yo'], reason: 'only the text the file drew no picture of');
     expect(

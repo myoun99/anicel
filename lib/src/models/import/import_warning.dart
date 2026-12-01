@@ -1,3 +1,6 @@
+import '../frame_id.dart';
+import '../layer_id.dart';
+
 /// Something an import could not do, in words any language can say: the
 /// stable [key] a string table answers, the ENGLISH wording this layer owns,
 /// and the values its placeholders take.
@@ -89,6 +92,42 @@ class ImportWarning {
   /// read the way the plain string they replaced did.
   @override
   String toString() => english;
+}
+
+/// [warning] about one drawing of an import — the cel [frameId] of the row
+/// [layerId] — said, once the project it lands in stands, by the place the
+/// timeline shows it at ([at]): its cut, its row, its cel and the frames
+/// its blocks start on. Till then, and where no row of the project holds
+/// it, its [namedBy] value names it as the file did.
+///
+/// 🗣️유저 2026-12-01 (card
+/// a-tvpaint-picture-that-will-not-read-is-named-by-an-inner-key, Q1 「모은다」):
+/// 「가져오기 알림 중 앱의 타임라인에 자리가 있는 셀을 부르는 것(Clip 의 굽기
+/// 알림 전부 · TVPaint 의 파일 없는 인스턴스)을 이번과 같은 한 줄(컷 · 레이어
+/// · 셀 · 프레임)로 말한다. 원본에만 있고 행이 없는 것(셀 안의 폴더 등)은 원본
+/// 이름 그대로 둔다」. ↩️Each said its drawing as its file did — a layer's name,
+/// 「A / 3」, an instance's frame — which names no cut, and one names no cel.
+final class DrawingNotice {
+  const DrawingNotice({
+    required this.layerId,
+    required this.frameId,
+    required this.warning,
+    this.namedBy = 'name',
+  });
+
+  final LayerId layerId;
+  final FrameId frameId;
+  final ImportWarning warning;
+
+  /// Which of [warning]'s values names the drawing.
+  final String namedBy;
+
+  /// [warning] said of the drawing at [place].
+  ImportWarning at(String place) => ImportWarning(
+    warning.key,
+    warning.template,
+    {...warning.values, namedBy: place},
+  );
 }
 
 /// A file a reader would not take at all, and why — the [reason] said the

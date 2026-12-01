@@ -3,6 +3,7 @@ import 'package:collection/collection.dart' show IterableExtension;
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/frame_id.dart';
+import '../../models/import/import_warning.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_link_registry.dart';
@@ -115,6 +116,26 @@ List<String> drawingPlaceLines(
         celPlaceLine(row.of(frame), framePlace: framePlace),
   ];
 }
+
+/// Each of [notices] said by the place [project] shows its drawing at
+/// ([drawingPlaceLines], [DrawingNotice.at]) — as the file named it where
+/// no row of [project] holds it.
+List<ImportWarning> drawingNoticesSaid(
+  Project project,
+  Iterable<DrawingNotice> notices, {
+  required FramePlaceLabel framePlace,
+}) => [
+  for (final notice in notices)
+    ...switch (drawingPlaceLines(
+      project,
+      notice.layerId,
+      [notice.frameId],
+      framePlace: framePlace,
+    )) {
+      [] => [notice.warning],
+      final places => [for (final place in places) notice.at(place)],
+    },
+];
 
 /// [layerId]'s row as [rowPlaceLine] names it — none for a row [project]
 /// does not hold.

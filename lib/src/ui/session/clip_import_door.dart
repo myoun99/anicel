@@ -48,6 +48,7 @@ import '../../services/persistence/provider_documents.dart'
     show ProviderDocuments;
 import '../../services/persistence/session_scratch.dart';
 import '../text/cel_text_bake.dart' show setCelTextPlate;
+import '../text/place_lines.dart' show drawingNoticesSaid;
 import 'media_pool.dart';
 import 'project_file.dart';
 import 'project_file_door.dart' show ProjectFileDoor;
@@ -361,7 +362,14 @@ final class ClipImportDoor {
     );
     MemoryBlackBox.begin('clip-import');
     try {
-      final warnings = [...read._plan.warnings];
+      final warnings = [
+        ...read._plan.warnings,
+        ...drawingNoticesSaid(
+          _project.repository.requireProject(),
+          read._plan.notices,
+          framePlace: _project.framePlaceLabel,
+        ),
+      ];
       await _bakeEveryCel(
         read,
         warnings: warnings,
@@ -526,7 +534,9 @@ final class ClipImportDoor {
           for (final id in bake.source.vectorData) container.externals[id],
         ];
         if (places.contains(null)) {
-          warnings.add(_unreadable(bake, 'its strokes are not in the file'));
+          warnings.addAll(
+            _unreadable(bake, 'its strokes are not in the file'),
+          );
           continue;
         }
         work.add((
@@ -566,15 +576,18 @@ final class ClipImportDoor {
       }
       final blocks = container.externals[picture.source.blocksId];
       if (blocks == null) {
-        warnings.add(_unreadable(bake, 'its picture is not in the file'));
+        warnings.addAll(_unreadable(bake, 'its picture is not in the file'));
         continue;
       }
       if (!picture.moveOnly && turned.add(bake.source.id)) {
-        warnings.add(
-          ImportWarning(
-            'clipTransform',
-            '{name}: the picture\'s scale or turn is not applied.',
-            {'name': bake.label},
+        warnings.addAll(
+          _of(
+            bake,
+            ImportWarning(
+              'clipTransform',
+              '{name}: the picture\'s scale or turn is not applied.',
+              {'name': bake.label},
+            ),
           ),
         );
       }
@@ -604,7 +617,7 @@ final class ClipImportDoor {
     }
     final place = container.externals[mask.source.blocksId];
     if (place == null) {
-      warnings.add(layerMaskNotApplied(bake.label));
+      warnings.addAll(_of(bake, layerMaskNotApplied(bake.label)));
       return null;
     }
     return (mask: mask, place: place);
@@ -678,12 +691,15 @@ final class ClipImportDoor {
       unread: final int unread,
     )) {
       if (unread > 0) {
-        warnings.add(
-          ImportWarning(
-            'clipVectorUnread',
-            '{name}: {count} vector strokes of a kind this import does not '
-                'read — not drawn.',
-            {'name': item.bake.label, 'count': '$unread'},
+        warnings.addAll(
+          _of(
+            item.bake,
+            ImportWarning(
+              'clipVectorUnread',
+              '{name}: {count} vector strokes of a kind this import does not '
+                  'read — not drawn.',
+              {'name': item.bake.label, 'count': '$unread'},
+            ),
           ),
         );
       }
@@ -691,17 +707,20 @@ final class ClipImportDoor {
       return;
     }
     if (decoded == null) {
-      warnings.add(
-        ImportWarning(
-          'clipNotColour',
-          '{name}: a grey or monochrome layer — not drawn.',
-          {'name': item.bake.label},
+      warnings.addAll(
+        _of(
+          item.bake,
+          ImportWarning(
+            'clipNotColour',
+            '{name}: a grey or monochrome layer — not drawn.',
+            {'name': item.bake.label},
+          ),
         ),
       );
       return;
     }
     if (decoded is! AnicelLaidCel) {
-      warnings.add(_unreadable(item.bake, '$decoded'));
+      warnings.addAll(_unreadable(item.bake, '$decoded'));
       return;
     }
     if (decoded.tiles.isEmpty) {
@@ -756,19 +775,22 @@ final class ClipImportDoor {
         try {
           plate = await setCelTextPlate(text.content, item.wall);
         } on Object catch (error) {
-          warnings.add(_unreadable(item.bake, '$error'));
+          warnings.addAll(_unreadable(item.bake, '$error'));
           continue;
         }
       }
       texts.add(CelText(id: i + 1, content: text.content, plate: plate));
     }
     if (setHere) {
-      warnings.add(
-        ImportWarning(
-          'clipTextSetHere',
-          '{name}: a text is set by this app — CLIP STUDIO\'s picture of it '
-              'is not in the file, or could not be read.',
-          {'name': item.bake.label},
+      warnings.addAll(
+        _of(
+          item.bake,
+          ImportWarning(
+            'clipTextSetHere',
+            '{name}: a text is set by this app — CLIP STUDIO\'s picture of it '
+                'is not in the file, or could not be read.',
+            {'name': item.bake.label},
+          ),
         ),
       );
     }
@@ -792,8 +814,32 @@ final class ClipImportDoor {
     item.bake.frameId,
   );
 
-  ImportWarning _unreadable(ClipCelBake bake, String detail) =>
-      ImportWarning.celUnreadable(bake.label, detail);
+  List<ImportWarning> _unreadable(ClipCelBake bake, String detail) => _of(
+    bake,
+    ImportWarning.celUnreadable(bake.label, detail),
+    namedBy: 'file',
+  );
+
+  /// [warning] about [bake]'s drawing, said by the place the timeline shows
+  /// it at ([drawingNoticesSaid], [DrawingNotice]) — the project stands
+  /// before a picture is baked into it, and a .clip's cels keep the names
+  /// the plan gave them.
+  List<ImportWarning> _of(
+    ClipCelBake bake,
+    ImportWarning warning, {
+    String namedBy = 'name',
+  }) => drawingNoticesSaid(
+    _project.repository.requireProject(),
+    [
+      DrawingNotice(
+        layerId: bake.layerId,
+        frameId: bake.frameId,
+        warning: warning,
+        namedBy: namedBy,
+      ),
+    ],
+    framePlace: _project.framePlaceLabel,
+  );
 }
 
 /// One picture decoded on a worker of its own — its cel, null for a

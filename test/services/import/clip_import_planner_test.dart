@@ -1285,6 +1285,7 @@ void main() {
       String says, {
       int opacity = 256,
       ClipLayerMask? mask,
+      Uint8List? attributes,
     }) {
       nextId += 1;
       return ClipLayer(
@@ -1305,11 +1306,37 @@ void main() {
         render: null,
         original: null,
         originalTransform: null,
-        texts: [(text: says, attributes: clipTextAttributesBytes())],
+        texts: [
+          (text: says, attributes: attributes ?? clipTextAttributesBytes()),
+        ],
         mask: mask,
         children: const [],
       );
     }
+
+    // 🗣️Card a-tvpaint-picture-that-will-not-read-is-named-by-an-inner-key
+    // (유저 2026-12-01, Q1 「모은다」): a notice that calls a cel is said by
+    // the place the cel lands at — so the plan, which no project stands
+    // under yet, keeps it by its cel (`ClipImportDoor` says it).
+    test('what is said of its texts is said of its cel: a notice by the '
+        'row and cel it lands at, none among the file\'s', () {
+      final result = plan(
+        root([
+          letters('words', 'Hi', attributes: clipTextAttributesBytes(box: null)),
+        ]),
+        [timeline(const [])],
+      );
+
+      final bake = result.bakes.single;
+      expect(result.warnings, isEmpty);
+      expect(
+        [
+          for (final notice in result.notices)
+            (notice.warning.key, notice.layerId, notice.frameId),
+        ],
+        [('clipTextUnread', bake.layerId, bake.frameId)],
+      );
+    });
 
     test('outside the cels: a row of its own, its cel its texts — set at '
         'the canvas\'s resolution, and nothing said of a kind not '

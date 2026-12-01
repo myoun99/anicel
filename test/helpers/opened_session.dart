@@ -7,6 +7,7 @@ import 'package:anicel/src/ui/session/project_file_door.dart'
     show readProjectFile;
 import 'package:anicel/src/ui/session/tvpp_import_door.dart'
     show readTvppProject;
+import 'package:anicel/src/ui/text/place_lines.dart' show drawingPlaceLines;
 
 EditorSessionManager _plainSession(Project project) =>
     EditorSessionManager(initialProject: project);
@@ -47,6 +48,22 @@ openedTvpp(
   }
   final session = make(read.project);
   return (session: session, warnings: await session.tvppDoor.bake(read));
+}
+
+/// The one drawing of the row [layerName] in [session]'s first cut, as every
+/// list that sends a person to a drawing names it ([drawingPlaceLines]) —
+/// what an import says of it ([DrawingNotice]).
+String drawingPlaceIn(EditorSessionManager session, String layerName) {
+  final project = session.repository.requireProject();
+  final layer = project.tracks.first.cuts.first.layers.singleWhere(
+    (each) => each.name == layerName,
+  );
+  return drawingPlaceLines(
+    project,
+    layer.id,
+    [layer.frames.single.id],
+    framePlace: session.framePlaceLabel,
+  ).single;
 }
 
 /// The session the CLIP STUDIO file at [path] opens as — read and planned,
