@@ -1011,7 +1011,7 @@ List<_Walked> _walkedOf(BitmapSurface surface, CelPixelWalk walk) => [
     _keepWhatTheyHeld(passed.runs, pass);
     final rebuilt = <TileCoord, BitmapTile>{
       for (final (:coord, landed: (change: _, :tile))
-          in record._land(passed, on: ledger, kept: true))
+          in record._land(passed, ledger: ledger, kept: true))
         coord: ?tile,
     };
     return (
@@ -1070,12 +1070,12 @@ final class CelPassLandsAgain implements LandsAgain {
     ),
   );
 
-  /// [passed]'s tiles landed [on] the ledger its pass ran on, each over
+  /// [passed]'s tiles landed on [ledger], the one its pass ran on, each over
   /// the tile it was walked from — this kept with each tile it makes
   /// where [kept] — with where each lies.
   List<({TileCoord coord, LandedTile landed})> _land(
     GpuCelPassed passed, {
-    required EngineTileLedger on,
+    required EngineTileLedger ledger,
     required bool kept,
   }) {
     final walked = {for (final one in _walked) one.coord: one.tile};
@@ -1086,7 +1086,7 @@ final class CelPassLandsAgain implements LandsAgain {
       for (final coord in coords)
         (column: coord.x, row: coord.y, under: walked[coord]),
     ];
-    final landed = on.land(
+    final landed = ledger.land(
       asks,
       by: (pool, cel, asked) =>
           passed.land(pool, cel, asks.length - asked.length, asked),
@@ -1106,7 +1106,7 @@ final class CelPassLandsAgain implements LandsAgain {
     try {
       final landed = {
         for (final (:coord, :landed)
-            in _land(passed, on: ledger, kept: false))
+            in _land(passed, ledger: ledger, kept: false))
           coord: landed,
       };
       return [
