@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
+import 'package:anicel/src/models/cut.dart';
+import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
@@ -12,6 +14,7 @@ import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
+import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
@@ -34,10 +37,8 @@ void main() {
   const red = [255, 0, 0, 255];
   const blue = [0, 0, 255, 255];
 
-  Project fixture() {
-    final base = createDefaultProject();
-    final track = base.tracks.first;
-    final cut = track.cuts.first;
+  /// [cut] with its drawing row two: [upper] over [lower].
+  Cut withTwoRows(Cut cut, String upper, String lower) {
     final row = cut.layers.firstWhere(layerAcceptsBrushInput);
     Layer named(String id) => row.copyWith(
       id: LayerId(id),
@@ -51,28 +52,51 @@ void main() {
           at: TimelineExposure.drawing(FrameId('$id$at'), length: 1),
       },
     );
+    return cut.copyWith(
+      layers: [
+        for (final layer in cut.layers)
+          if (layer.id == row.id) ...[named(upper), named(lower)] else layer,
+      ],
+    );
+  }
+
+  /// `b` over `a` — and, [twoCuts] asked, a cut after it of `d` over `c`.
+  Project fixture({bool twoCuts = false}) {
+    final base = createDefaultProject();
+    final track = base.tracks.first;
+    final cut = track.cuts.first;
     return base.copyWith(
       tracks: [
         track.copyWith(
           cuts: [
-            cut.copyWith(
-              layers: [
-                for (final layer in cut.layers)
-                  if (layer.id == row.id) ...[named('b'), named('a')]
-                  else
-                    layer,
-              ],
-            ),
+            withTwoRows(cut, 'b', 'a'),
+            if (twoCuts)
+              withTwoRows(
+                createDefaultCut(
+                  cutId: const CutId('two'),
+                  name: '2',
+                  layerId: const LayerId('x'),
+                ),
+                'd',
+                'c',
+              ),
           ],
         ),
       ],
     );
   }
 
-  /// Paints tile ([x], 1) of [cel] whole with [rgba].
-  void paintTile(EditorSessionManager s, String cel, int x, List<int> rgba) {
+  /// Paints tile ([x], 1) of [cel] — of [cut], else the active one — whole
+  /// with [rgba].
+  void paintTile(
+    EditorSessionManager s,
+    String cel,
+    int x,
+    List<int> rgba, {
+    Cut? cut,
+  }) {
     final key = s.brushFrameKeyForCut(
-      s.requireActiveCut,
+      cut ?? s.requireActiveCut,
       LayerId(cel.substring(0, 1)),
       FrameId(cel),
     );
@@ -128,11 +152,12 @@ void main() {
   Future<EditorSessionManager> up(
     WidgetTester tester, {
     required bool solo,
+    bool twoCuts = false,
   }) async {
     await tester.binding.setSurfaceSize(const Size(1700, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
-      MaterialApp(home: HomePage(initialProject: fixture())),
+      MaterialApp(home: HomePage(initialProject: fixture(twoCuts: twoCuts))),
     );
     await tester.pumpAndSettle();
     final s = tester
@@ -144,6 +169,10 @@ void main() {
     for (final at in [0, 1]) {
       paintTile(s, 'a$at', at, red);
       paintTile(s, 'b$at', at + 2, blue);
+      if (s.cutById(const CutId('two')) case final two? when twoCuts) {
+        paintTile(s, 'c$at', at, red, cut: two);
+        paintTile(s, 'd$at', at + 2, blue, cut: two);
+      }
     }
     if (solo) {
       s.visibilitySolo.toggleLayerVisibilitySolo();
@@ -183,6 +212,35 @@ void main() {
       isTrue,
       reason: 'the canvas takes the picture the move waited for, on the '
           'frame it lands in',
+    );
+  });
+
+  // 🎯F-635 (유저 2026-12-01: 「콘티패널에서 콘티레이어의 활성레이어 솔로가
+  // 다른컷 콘티레이어 넘어가면 풀림」): the solo stays up across cuts, so a
+  // move into another cut shows it there soloed on the row it lands on.
+  testWidgets('🎯in the solo, a move into another cut stands where it is '
+      'till the picture there — soloed on the row it lands on — is there, '
+      'and the canvas takes that picture as it lands', (tester) async {
+    final s = await up(tester, solo: true, twoCuts: true);
+
+    s.goToCut(const CutId('two'), 0);
+    await tester.pump();
+
+    expect(s.standsWithItsPicture.waitsFor.value, 0, reason: 'premise');
+    expect(s.activeCutId, isNot(const CutId('two')), reason: 'it stands');
+
+    await theMoveLands(tester, s);
+
+    expect(s.activeCutId, const CutId('two'));
+    expect(s.visibilitySolo.layerVisibilitySoloEnabled, isTrue);
+    final landedOn = s.activeLayerId!.value;
+    expect(eyes(s), {
+      for (final row in ['d', 'c']) row: row == landedOn,
+    }, reason: 'the solo up on $landedOn');
+    expect(
+      showsItsPicture(tester),
+      isTrue,
+      reason: 'the canvas takes the picture the move waited for',
     );
   });
 

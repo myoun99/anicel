@@ -36,8 +36,17 @@ class VisibilitySolo {
   /// naturally, exactly like clicking the eyes by hand (view-ish controller
   /// writes, not undoable). Switching the active layer re-solos;
   /// disengaging restores each eye from the snapshot.
-  /// Leaving the cut exits the mode (restoring first) — the snapshot is
-  /// cut-scoped.
+  ///
+  /// 🚨THE MODE IS THE SESSION'S, THE SNAPSHOT A CUT'S (F-635, 유저
+  /// 2026-12-01: 「콘티패널에서 콘티레이어의 활성레이어 솔로가 다른컷
+  /// 콘티레이어 넘어가면 풀림」): leaving a cut puts its eyes back
+  /// ([leaveCut]) and the mode stays up, soloing the row you stand on in
+  /// the cut you come to ([syncVisibilitySolo]) — by every door that
+  /// changes the cut, a press, a step, a scrub, a command's. A gap has no
+  /// row to solo: the mode waits there for the next cut. ↩️Leaving the cut
+  /// exited the mode; I-57-Q1 (10월) let it — 「솔로도 일단 풀려도 됨.
+  /// 솔로만 상태 기억할지 나중에 판단하고싶음」 — and this card is that
+  /// 「나중에」.
   ///
   /// 🚨★★NO PART OF IT IS AN UNDO STEP (F-125, 유저 2026-09-15: 「비지블
   /// 솔로모드 전환은 언두에 기록안되게. 스트로크하고 솔로모드하고 언두했는데
@@ -62,15 +71,25 @@ class VisibilitySolo {
 
   void toggleLayerVisibilitySolo() {
     if (_layerVisibilitySoloEnabled) {
-      exitVisibilitySolo();
+      _exitVisibilitySolo();
     } else {
       _layerVisibilitySoloEnabled = true;
-      _visibilitySoloCutId = _timeline.editingSession.activeCutId;
-      // Filled by the solo's own pass ([_applyVisibilitySolo]).
-      _visibilitySoloSnapshot = {};
-      _applyVisibilitySolo();
+      _upIn(_timeline.editingSession.activeCutId);
     }
     _changes.notifyChanged();
+  }
+
+  /// The solo up in [cut] — the cut it was up in left first, its eyes put
+  /// back ([leaveCut]); in none, standing in a gap.
+  void _upIn(CutId? cut) {
+    leaveCut();
+    if (cut == null) {
+      return;
+    }
+    _visibilitySoloCutId = cut;
+    // Filled by the solo's own pass ([_applyVisibilitySolo]).
+    _visibilitySoloSnapshot = {};
+    _applyVisibilitySolo();
   }
 
   /// Re-solos to the CURRENT active layer. Each row joins the snapshot with
@@ -103,13 +122,16 @@ class VisibilitySolo {
   /// 다른레이어 이동하는 상황이라던가」): [cut] as the canvas shows it standing
   /// on [row] — the eyes the solo gives its rows there, written nowhere —
   /// what a move to [row] waits for the picture of (`StandsWithItsPicture`).
-  /// [cut] itself where no row is named, the solo is not up in it, or it
-  /// would flip no eye there.
+  /// [cut] itself where no row is named, the solo is not up, or it would
+  /// flip no eye there.
+  ///
+  /// A cut the solo is not up in yet is shown as it will be once the move
+  /// comes to it (F-635, [syncVisibilitySolo]): each row's eye from before
+  /// the solo as the snapshot keeps it — a track's row, which every cut
+  /// shows — else the row's own.
   Cut cutStoodOn(Cut cut, LayerId? row) {
-    final snapshot = _visibilitySoloSnapshot;
     if (row == null ||
-        snapshot == null ||
-        cut.id != _visibilitySoloCutId ||
+        !_layerVisibilitySoloEnabled ||
         cut.layers.byId(row) == null) {
       return cut;
     }
@@ -118,7 +140,7 @@ class VisibilitySolo {
       cut,
       row,
       // A copy, so nothing is written down.
-      before: _eyeBeforeIn({...snapshot}),
+      before: _eyeBeforeIn({...?_visibilitySoloSnapshot}),
     );
     if (flips.isEmpty) {
       return cut;
@@ -297,7 +319,7 @@ class VisibilitySolo {
   }
 
   /// What 「put this row's eye back to what the snapshot remembers」 MEANS,
-  /// spelled once. [exitVisibilitySolo] writes it into the session,
+  /// spelled once. [leaveCut] writes it into the session,
   /// [projectAsSavedWithoutSolo] into the project being saved and
   /// [layersAsAnEditSees] into the rows an edit asks, where it remembers
   /// them on — three sinks, one law.
@@ -313,11 +335,11 @@ class VisibilitySolo {
   /// 🚨THE KEPT EYES ARE AN EDIT, AND THE HAND'S STEP CARRIES THEM. The
   /// solo's eyes were never in history (F-125) nor in the file (F-153) —
   /// the document's eyes are still those from before it. So the file's eyes
-  /// go back here ([exitVisibilitySolo]) and the ones the solo showed
+  /// go back here ([_exitVisibilitySolo]) and the ones the solo showed
   /// otherwise are handed to the caller, to write inside the undo step of
   /// the hand's press: one undo then puts back the eyes from before the
   /// solo, which is what the user's 「언두로 돌아갈 수 있으니」 counts on.
-  /// Empty with no solo up.
+  /// Empty with the solo up in no cut — off, or waiting in a gap.
   ///
   /// [eyeNow] is what each row's eye shows right now — the session's one
   /// live reader of it (`LayerSwitchVerbs.isLayerEyeOn`), null for a row
@@ -325,20 +347,25 @@ class VisibilitySolo {
   Map<LayerId, bool> endKeepingTheEyesItShows(
     bool? Function(LayerId id) eyeNow,
   ) {
-    final snapshot = _visibilitySoloSnapshot;
-    if (snapshot == null) {
-      return const {};
-    }
     final shown = {
-      for (final MapEntry(key: id, value: before) in snapshot.entries)
+      for (final MapEntry(key: id, value: before)
+          in (_visibilitySoloSnapshot ?? const <LayerId, bool>{}).entries)
         if (eyeNow(id) case final now? when now != before) id: now,
     };
-    exitVisibilitySolo();
+    _exitVisibilitySolo();
     return shown;
   }
 
-  void exitVisibilitySolo() {
+  void _exitVisibilitySolo() {
     _layerVisibilitySoloEnabled = false;
+    leaveCut();
+  }
+
+  /// The cut the solo is up in is left: its eyes go back to the snapshot
+  /// (the file and every other cut's picture never see the solo), and the
+  /// mode stays as it is — the cut come to is soloed as the move lands
+  /// ([syncVisibilitySolo]).
+  void leaveCut() {
     _visibilitySoloCutId = null;
     final snapshot = _visibilitySoloSnapshot;
     _visibilitySoloSnapshot = null;
@@ -365,7 +392,8 @@ class VisibilitySolo {
   }
 
   /// Keeps the solo mode consistent after active-layer/cut changes: same
-  /// cut → re-solo to the new active row; different cut → exit (restore).
+  /// cut → re-solo to the new active row; different cut → that cut's eyes
+  /// back, and the solo up in this one (F-635).
   ///
   /// 🚨THIS RUNS AFTER EVERY UNDO THAT MOVES THE DOCUMENT
   /// (`refreshAfterCutCommand`), so nothing it writes may be a step: a
@@ -374,8 +402,9 @@ class VisibilitySolo {
     if (!_layerVisibilitySoloEnabled) {
       return;
     }
-    if (_timeline.editingSession.activeCutId != _visibilitySoloCutId) {
-      exitVisibilitySolo();
+    final cut = _timeline.editingSession.activeCutId;
+    if (cut != _visibilitySoloCutId) {
+      _upIn(cut);
     } else {
       _applyVisibilitySolo();
     }

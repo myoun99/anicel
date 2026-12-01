@@ -1784,7 +1784,7 @@ class EditorSessionManager extends ChangeNotifier
       filterSparesStanding: filterSparesStanding,
     );
     // Layer add/delete/undo may have moved the active row: keep the solo
-    // mode following it (or exit if the command switched cuts).
+    // mode following it (or up in the cut the command switched to, F-635).
     visibilitySolo.syncVisibilitySolo();
     warmActiveCut();
   }
@@ -3967,11 +3967,9 @@ class EditorSessionManager extends ChangeNotifier
     // Parking in a gap LEAVES the cut, so the row it was on is recorded
     // here too — scrubbing out and back keeps the layer.
     standing.rememberActiveLayerForCut();
-    // The visibility solo is cut-scoped: restore the eyes before leaving
-    // (the selectCut contract).
-    if (visibilitySolo.layerVisibilitySoloEnabled) {
-      visibilitySolo.exitVisibilitySolo();
-    }
+    // The solo's eyes are the cut's: put back before leaving (the selectCut
+    // contract) — the mode waits in the gap for the next cut (F-635).
+    visibilitySolo.leaveCut();
     editingSession.setActiveCutId(null);
     clearFrameRangeSelection();
     activeCutControllers.rebuild();
@@ -4112,9 +4110,30 @@ class EditorSessionManager extends ChangeNotifier
     pictures: () => playbackRig.framePictures,
     cut: () => activeCutOrNull,
     cutById: cutById,
-    stoodOn: (cut, row) => visibilitySolo.cutStoodOn(cut, row),
+    stoodOn: _cutAsStoodOn,
     frame: () => activeCutControllers.timelineController.currentFrameIndex,
     placement: () => onionSkin.settings.value.placement,
+  );
+
+  /// [cut] as the canvas shows it standing on [row] — a cut not stood in,
+  /// where a move names no row, on the row a switch to it lands on, asked
+  /// as [Standing.selectCut]'s rebuild asks it: the solo stays up across
+  /// cuts and solos that row there (F-635), and a move into the cut waits
+  /// for that picture, not one the solo will not show.
+  Cut _cutAsStoodOn(Cut cut, LayerId? row) => visibilitySolo.cutStoodOn(
+    cut,
+    row ??
+        (cut.id == editingSession.activeCutId
+            ? null
+            : activeCutSpan
+                  .rowACutSwitchLandsOn(
+                    cut,
+                    standing.layerACutSwitchSeats(
+                      cut.id,
+                      before: activeLayerId,
+                    ),
+                  )
+                  ?.id),
   );
 
   // ── the onion skin: its own object, in its own file ─────────────────
