@@ -1161,6 +1161,7 @@ class LayerMarkChip extends StatelessWidget {
     required this.onMarkSelected,
     this.axis = Axis.horizontal,
     this.isVisible = true,
+    this.writtenOut = false,
   });
 
   /// The chip for [layer]'s row: its id, its mark and its `isVisible`
@@ -1179,6 +1180,7 @@ class LayerMarkChip extends StatelessWidget {
     required void Function(LayerId layerId, LayerMarkEdit edit) onMarkSelected,
     Axis axis = Axis.horizontal,
     bool? isVisible,
+    bool writtenOut = false,
   }) : this(
          key: key,
          keyPrefix: keyPrefix,
@@ -1187,6 +1189,7 @@ class LayerMarkChip extends StatelessWidget {
          onMarkSelected: onMarkSelected,
          axis: axis,
          isVisible: isVisible ?? layer.isVisible,
+         writtenOut: writtenOut,
        );
 
   final String keyPrefix;
@@ -1212,6 +1215,10 @@ class LayerMarkChip extends StatelessWidget {
   /// The rail's own direction — the x-sheet's stood-up column header passes
   /// vertical, where the slot is 14px TALL and the plate wears no text.
   final Axis axis;
+
+  /// Whether the colour plate writes its words unabbreviated — a big row's
+  /// chip, which stands the whole row ([LayerMarkPlate.writtenOut]).
+  final bool writtenOut;
 
   @override
   Widget build(BuildContext context) {
@@ -1304,7 +1311,12 @@ class LayerMarkChip extends StatelessWidget {
           (_) => option,
         ),
       ),
-      child: LayerMarkPlate(mark: mark, isVisible: isVisible, axis: axis),
+      child: LayerMarkPlate(
+        mark: mark,
+        isVisible: isVisible,
+        axis: axis,
+        writtenOut: writtenOut,
+      ),
     );
   }
 }
@@ -1405,6 +1417,7 @@ class LayerMarkPlate extends LeafRenderObjectWidget {
     required this.mark,
     this.isVisible = true,
     this.axis = Axis.horizontal,
+    this.writtenOut = false,
   });
 
   final LayerMark mark;
@@ -1412,6 +1425,10 @@ class LayerMarkPlate extends LeafRenderObjectWidget {
   /// A hidden row's plate wears the rail's 「off」 alpha (F-56).
   final bool isVisible;
   final Axis axis;
+
+  /// Whether the plate writes its words unabbreviated
+  /// ([layerMarkChipText]).
+  final bool writtenOut;
 
   /// The same type the section band's tag wears, one column over.
   static const double _fontSize = 9;
@@ -1476,7 +1493,7 @@ class LayerMarkPlate extends LeafRenderObjectWidget {
       height: SectionBandZone.lineHeight,
       color: timelineTextOnColor(_fill),
     );
-    final (:process, :step) = layerMarkChipText(mark);
+    final (:process, :step) = layerMarkChipText(mark, writtenOut: writtenOut);
     return [
       for (final text in [process, step])
         if (text.isNotEmpty)
@@ -1917,13 +1934,24 @@ String layerStepAbbrev(LabelStep step) =>
 ///
 /// The second word is the step as it is WRITTEN ([LayerMark.shownStep]):
 /// 미술's 소재 reads 「미술 · LO」.
-({String process, String step}) layerMarkChipText(LayerMark mark) => (
-  process: mark.process == null ? '' : layerStepAbbrev(mark.process!),
-  step: switch (mark.shownStep) {
-    null => '',
-    final step => layerStepAbbrev(step),
-  },
-);
+///
+/// [writtenOut] writes both words unabbreviated — a big row's plate, which
+/// has the room (🗣️I-187-Q9 (유저 2026-12-02): 「(나) 줄이지 않은 이름」,
+/// asked of 「다만 띠는 레이어 길이만큼 늘리도록. 그래서 안에 글자가
+/// 늘어나게」).
+({String process, String step}) layerMarkChipText(
+  LayerMark mark, {
+  bool writtenOut = false,
+}) {
+  final word = writtenOut ? layerStepLabel : layerStepAbbrev;
+  return (
+    process: mark.process == null ? '' : word(mark.process!),
+    step: switch (mark.shownStep) {
+      null => '',
+      final step => word(step),
+    },
+  );
+}
 
 /// The unabbreviated reading — tooltips and the flyout.
 String layerMarkLabel(LayerMark mark) => mark.labelFor(AppText.language);

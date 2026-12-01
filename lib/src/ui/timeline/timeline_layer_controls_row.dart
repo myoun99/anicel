@@ -426,12 +426,32 @@ class TimelineLayerControlsRow extends StatelessWidget {
   /// 그림 한 장」 — R1 being 「펼쳐도 컨트롤 줄이 안 움직인다」 — with 「레이어를
   /// 구분짓는 가로선을 제대로 영역 아래에 오게. 지금 시안보면 프레임 그림
   /// 위에있음」.
+  ///
+  /// 🗣️The colour label leaves the first line and stands the whole row in its
+  /// own slot, written out (I-187-Q7 memo, 유저 2026-12-02: 「다만 띠는
+  /// 레이어 길이만큼 늘리도록. 그래서 안에 글자가 늘어나게」; Q9: 「(나)
+  /// 줄이지 않은 이름」). The first line keeps the slot reserved, so nothing
+  /// after it moves.
   Widget _onTheFirstLine(Widget controls) {
     if (!big) return controls;
     final line = metrics.layerRowHeight;
-    return Align(
-      alignment: AlignmentDirectional.topStart,
-      child: acrossBox(axis, line, child: controls),
+    return Stack(
+      children: [
+        Align(
+          alignment: AlignmentDirectional.topStart,
+          child: acrossBox(axis, line, child: controls),
+        ),
+        stripAlong(
+          axis,
+          along: layerRailLabelSlotStart(includeSectionSlot: _hasSectionSlot),
+          alongExtent: layerLabelSlotWidth,
+          child: layerRailSlot(
+            axis,
+            layerLabelSlotWidth,
+            _markChip(writtenOut: true),
+          ),
+        ),
+      ],
     );
   }
 
@@ -656,7 +676,7 @@ class TimelineLayerControlsRow extends StatelessWidget {
   /// the strip above, not a cell in here.
   List<Widget> _leadingCells(BuildContext context) => layerRailLeadingCells(
     axis: axis,
-    includeSectionSlot: _horizontal,
+    includeSectionSlot: _hasSectionSlot,
     bigRow: layerRailBigRowCell(
       name: '$keyPrefix-big-row-${layer.id}',
       axis: axis,
@@ -673,9 +693,14 @@ class TimelineLayerControlsRow extends StatelessWidget {
       onToggle: onToggleLayerTimesheet,
       attachArrowPlacement: attachArrowPlacement,
     ),
-    mark: _markChip(),
+    // A big row's label stands the whole row instead ([_onTheFirstLine]).
+    mark: big ? null : _markChip(),
     typeButton: _typeButton(context),
   );
+
+  /// The sheet keeps no section slot — its band is the strip above the
+  /// headers, not a cell in here.
+  bool get _hasSectionSlot => _horizontal;
 
   /// I-1: a leading toggle COLUMN owns drags that start on it, exactly as
   /// the trailing three do — the strong claim, kept in step with the grid's
@@ -701,7 +726,7 @@ class TimelineLayerControlsRow extends StatelessWidget {
   /// Its plate dims with the eye (F-56), so it reads the eye the way the eye
   /// does — [_visibilityToggle] — a folder above that hides the row included
   /// (F-185: 「색라벨도 동일하게 비활성화색」).
-  Widget _markChip() => RailEyeBuilder(
+  Widget _markChip({bool writtenOut = false}) => RailEyeBuilder(
     layer: layer,
     builder: (context, eye) => LayerMarkChip.forLayer(
       layer,
@@ -709,6 +734,7 @@ class TimelineLayerControlsRow extends StatelessWidget {
       onMarkSelected: onLayerMarkSelected,
       axis: axis,
       isVisible: eye.shown,
+      writtenOut: writtenOut,
     ),
   );
 

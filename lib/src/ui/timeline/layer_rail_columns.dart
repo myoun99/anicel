@@ -84,6 +84,12 @@ const double layerRailLeadingWidth =
     layerTypeSlotWidth +
     layerControlChipGap;
 
+/// Where the colour label's slot begins along a rail row — past the section
+/// slot when the row has one ([layerRailLeadingCells] lays them in this
+/// order). A big row stands its label the whole row from here (I-187-Q9).
+double layerRailLabelSlotStart({required bool includeSectionSlot}) =>
+    includeSectionSlot ? layerSectionLabelSlotWidth : 0;
+
 /// ONE slot, measured along the rail's OWN axis.
 ///
 /// R10 R6: the horizontal rail spends a slot's extent as width, the x-sheet's
