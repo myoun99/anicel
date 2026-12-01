@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import 'zero_bytes.dart';
+
 /// What is counted of the app through a stroke ([StrokeByTheSpan]), a row
 /// each, in the order the rows are written.
 enum StrokeDid {
@@ -90,9 +92,15 @@ abstract final class StrokeByTheSpan {
   /// How long after its press the pen lifted — none till it does.
   static int? _liftedAfter;
 
-  static final List<Int32List> _counted = [
-    for (final _ in StrokeDid.values) Int32List(spans),
-  ];
+  /// What was counted: a row of [spans] for each [StrokeDid], one after
+  /// another.
+  static final Int32List _counted = Int32List(StrokeDid.values.length * spans);
+
+  /// The spans of [what], the first first.
+  static Int32List _row(StrokeDid what) {
+    final from = what.index * spans;
+    return Int32List.sublistView(_counted, from, from + spans);
+  }
 
   /// A stroke was pressed: counted anew from here.
   static void pressed() {
@@ -121,13 +129,13 @@ abstract final class StrokeByTheSpan {
     }
     final span = (micros - at) ~/ spanMicros;
     if (span < spans) {
-      _counted[what.index][span] += times;
+      _row(what)[span] += times;
     }
   }
 
   /// How many of [what] were counted in each span, the first first.
   static List<int> counted(StrokeDid what) =>
-      List.unmodifiable(_counted[what.index]);
+      List.unmodifiable(_row(what));
 
   /// The rows as the debug window writes them: when the pen lifted, then
   /// a row each ([StrokeDid]) — a character a span, `.` where none was
@@ -137,7 +145,7 @@ abstract final class StrokeByTheSpan {
     'STROKE  by ${spanMicros ~/ 1000} ms  '
         'lift ${_liftedAfter == null ? '—' : '${_liftedAfter! ~/ 1000} ms'}',
     for (final what in StrokeDid.values)
-      ' ${what.row.padRight(7)}${_counted[what.index].map(_mark).join()}',
+      ' ${what.row.padRight(7)}${_row(what).map(_mark).join()}',
   ];
 
   static String _mark(int count) => switch (count) {
@@ -150,8 +158,6 @@ abstract final class StrokeByTheSpan {
   static void forget() {
     _pressedAt = null;
     _liftedAfter = null;
-    for (final row in _counted) {
-      row.fillRange(0, spans, 0);
-    }
+    zeroBytes(_counted.buffer.asUint8List());
   }
 }

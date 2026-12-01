@@ -516,7 +516,6 @@ sealed class ScreenTexture with _DrawsAhead {
     if (!began) {
       return;
     }
-    StrokeByTheSpan.did(StrokeDid.begun);
     final done = _done;
     if (done == null) {
       // Up in the paint that drew it, which shows it: nobody to tell.
@@ -558,6 +557,7 @@ sealed class ScreenTexture with _DrawsAhead {
   }
 
   _Frame _begin(int asked) {
+    StrokeByTheSpan.did(StrokeDid.begun);
     final (:draw, :drawnFor) = _beginning!;
     _engine?.timesItsPlaces(tookAsItWentUp != null);
     _sinceItsDraw
@@ -615,16 +615,6 @@ sealed class ScreenTexture with _DrawsAhead {
     );
   }
 
-  static void _report(Object error, StackTrace stack) =>
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stack,
-          library: 'screen texture',
-          context: ErrorDescription('drawing the next frame of a screen'),
-        ),
-      );
-
   /// Whether a surface the next frame can be drawn on is taken — else it
   /// waits for one ([ScreenTurns]).
   bool _surfaceTaken();
@@ -658,6 +648,17 @@ sealed class ScreenTexture with _DrawsAhead {
 
   Future<void> _free();
 }
+
+/// A frame of a screen that could not be drawn or finished, reported by
+/// name ([ScreenTexture.present]).
+void _report(Object error, StackTrace stack) => FlutterError.reportError(
+  FlutterErrorDetails(
+    exception: error,
+    stack: stack,
+    library: 'screen texture',
+    context: ErrorDescription('drawing the next frame of a screen'),
+  ),
+);
 
 /// 🚨A FRAME DRAWN AHEAD OF WHERE A SCREEN WILL STAND, put up the moment it
 /// stands there ([putUpAhead]) — the frame up from then on, as a frame put
@@ -712,7 +713,7 @@ mixin _DrawsAhead {
           ahead.finished = true;
         },
         onError: (Object error, StackTrace stack) {
-          ScreenTexture._report(error, stack);
+          _report(error, stack);
           if (identical(_ahead, ahead)) {
             letGoOfAhead();
           }
