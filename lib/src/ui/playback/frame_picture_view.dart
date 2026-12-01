@@ -1636,6 +1636,20 @@ typedef _DrawnFor = ({
 /// box shows it.
 typedef _LaidOver = ({int ground, Rect region});
 
+/// The ground [planes] are, laid by the engine under a frame: their
+/// pasteboard's colour over the region it is the plane of
+/// (`StagePlanesPainter._layOnTheCanvas`) — null where they lay none.
+_LaidOver? _laidOverBy(StagePlanesPainter? planes) {
+  final pasteboard = planes?.pasteboard;
+  if (planes == null || pasteboard == null) {
+    return null;
+  }
+  return (
+    ground: gpuColourOf(pasteboard.color.toARGB32()),
+    region: planes.canvasSize.pasteboardAt(planes.pasteboardReach).rect,
+  );
+}
+
 /// The box a [FramePictureView] shows its frame in.
 class _FrameScreen extends LeafRenderObjectWidget {
   const _FrameScreen({
@@ -2171,20 +2185,6 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   /// The ground a frame drawn now is laid over: this box's planes'
   /// ([_laidOverBy]) — null where it lays none.
   _LaidOver? get _over => _laidOverBy(_planesUnder);
-
-  /// The ground [planes] are, laid by the engine under a frame: their
-  /// pasteboard's colour over the region it is the plane of
-  /// (`StagePlanesPainter._layOnTheCanvas`).
-  static _LaidOver? _laidOverBy(StagePlanesPainter? planes) {
-    final pasteboard = planes?.pasteboard;
-    if (planes == null || pasteboard == null) {
-      return null;
-    }
-    return (
-      ground: gpuColourOf(pasteboard.color.toARGB32()),
-      region: planes.canvasSize.pasteboardAt(planes.pasteboardReach).rect,
-    );
-  }
 
   /// Where the frame up on the screen stands, this box painting from
   /// [offset]: where it was drawn for ([_DrawnFor]) — its view's corner on

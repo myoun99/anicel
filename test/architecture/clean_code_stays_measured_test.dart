@@ -1329,7 +1329,18 @@ void main() {
   /// app then stands on (`CelPassLandsAgain.again`). 🔬`clean_code_diff`
   /// against master (`6a030468d`), the lane rebased on it, names those two
   /// added and nothing gone.
-  const wideSignatures = 473;
+  ///
+  /// ⚠️473 → 474 on 2026-12-01, one named (card a-conte-scrub-over-a-cut-
+  /// ol-reset-the-gpu-driver-on-the-main-pc Ⓐ). `_throughOf` (four → five)
+  /// is told the ground the frame is laid over: what a texel shown through
+  /// a camera holds is the camera and that ground, and a frame kept on a
+  /// target is told from another by the two as one value (`_Through`).
+  /// ⛔Not a record of its own beside the camera's: what serves a pan or a
+  /// move compares one value, and a ground left out of it would stand a
+  /// frame laid over another colour. 🔬`clean_code_diff` against master
+  /// (`726fcdc29`), the lane rebased on it, names that one added and
+  /// nothing gone.
+  const wideSignatures = 474;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
@@ -2330,7 +2341,21 @@ void main() {
   /// (`7657b6d61`) names this one and no other class. ⛔Not split to fit:
   /// the field it sets is the tile's own, and the guard that only a tile the
   /// engine alone holds is kept besides stands beside it.
-  const longClasses = 92;
+  ///
+  /// ⚠️92 → 93 on 2026-12-01, ONE name: `_RenderFrameScreen` crossed
+  /// (569 → 621) when a cut thinned as one came to hold its pasteboard
+  /// under its picture on the frame it shows (card a-conte-scrub-over-a-
+  /// cut-ol-reset-the-gpu-driver-on-the-main-pc Ⓐ — 유저 2026-12-01: 「이
+  /// ol부분 자주 무겁거나 튕기는거같은데」): the box asks each frame over
+  /// its planes' ground, paints the planes itself only under a frame that
+  /// holds none, and cuts a frame that holds one at that ground's region.
+  /// 🔬`clean_code_diff` against master (`726fcdc29`), the lane rebased on
+  /// it, names this one and no other class. It stood at 635 first: the
+  /// ground's maker stands outside it now (`_laidOverBy`, beside the record
+  /// it makes). ⛔Not split further to fit: what the frame up holds is
+  /// asked in the paint that shows it, and the planes and the cut are that
+  /// paint's two halves, read beside the box's own view and texture.
+  const longClasses = 93;
 
   late CleanCodeScan scan;
   setUpAll(() {
