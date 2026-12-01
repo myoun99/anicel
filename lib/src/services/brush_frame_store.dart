@@ -6,7 +6,6 @@ import 'package:flutter/foundation.dart' show ValueNotifier, visibleForTesting;
 import 'package:gpu_engine/gpu_engine.dart' show GpuReadFailed;
 
 import '../core/in_flight.dart';
-import '../core/on_a_worker.dart';
 import '../core/one_pass_at_a_time.dart';
 import '../core/worker_count.dart';
 import '../models/bitmap_surface.dart';
@@ -1553,9 +1552,9 @@ class BrushFrameStore {
   /// there: its park as it lies — 유저 2026-11-21 on Q6, a cel made hot
   /// keeps its park —, else its stretch of the saved file written to
   /// one, pressed as it is: what was written [ahead] ([holdOnAhead]),
-  /// else read and written here. Null where it is kept nowhere, its
-  /// park's file is gone from the room, the file will not read or the
-  /// room refuses.
+  /// else read here and written behind ([_heldWrittenBehind]). Null where
+  /// it is kept nowhere, its park's file is gone from the room or the
+  /// file will not read.
   ///
   /// What was written ahead is the cel's kept bytes still, whatever ref
   /// names them by now — moved in their file, saved again under another
@@ -1574,11 +1573,74 @@ class BrushFrameStore {
     if (ahead != null) {
       return ahead;
     }
+    final Uint8List bytes;
     try {
-      final path = ScratchCelFiles.write(_readFileRefBytes(kept.ref));
-      return path == null ? null : _nowInTheRoom(_heldAt(path, kept.ref));
+      bytes = _readFileRefBytes(kept.ref);
     } on Object {
       return null;
+    }
+    return _heldWrittenBehind(kept.ref, bytes);
+  }
+
+  /// [bytes] — [ref]'s, read — held on in a new file of the run's room,
+  /// written there on a worker: the ref that names them, at once. Till
+  /// the write lands a read of them reads [bytes] ([_heldOnTheWay]); a
+  /// room that refuses them hands the tiles that wait in them their bytes
+  /// then ([_heldLands]).
+  ///
+  /// 🔬**WRITTEN ON A WORKER** (card
+  /// an-edit-of-a-kept-cel-writes-its-room-copy-on-the-ui-thread, 저장
+  /// 2026-12-01): ↩️it was read and written here, as the edit landed — 🔬an
+  /// edit of each of S5_BA's cut 352's 403 cels kept in the file it opened
+  /// (Surface, no window): p50 2.5–4.9 · p90 5.9–11.2 · the longest 12.5–
+  /// 23.9 ms a cel on this thread, run to run, all but its read (p50 0.1 ms)
+  /// the write; a band of 39 cels over every row confirmed at once, 121–234
+  /// ms — and the app's band confirmed once wrote 51 this way. The read
+  /// stays here: 🗣️저장 on the card, 2026-11-21 11:16, 「읽기는
+  /// 손대는 순간 동기로 — 방 파일에 적는 것만 … 뒤에서」 — the next save
+  /// writes over the stretch a ref no cel keeps named.
+  AnicelCelFileRef _heldWrittenBehind(AnicelCelFileRef ref, Uint8List bytes) {
+    final held = _nowInTheRoom(_heldAt(ScratchCelFiles.newPath(), ref));
+    final written = ScratchFile.writeOnAWorker(held.filePath, bytes);
+    _heldOnTheWay[held.filePath] = (
+      bytes: bytes,
+      landed: _heldLands(held, written),
+    );
+    return held;
+  }
+
+  /// The bytes held on that are written to the room still
+  /// ([_heldWrittenBehind]), by the file they will be: what a read of them
+  /// reads meanwhile ([_heldBlob]), and the landing a drain waits for.
+  final Map<String, ({Uint8List bytes, Future<void> landed})> _heldOnTheWay =
+      {};
+
+  /// [held]'s write [written] lands: where the room refused it, each tile
+  /// that waits in it is handed its bytes ([_hand]) and it is held on no
+  /// more — 유저 on Q6, 「디스크없으면 vram, 없으면 ram」, as the room
+  /// refusing at once did; where nothing holds it on by then, its file
+  /// goes, as it would have gone ([_letGoUnlessKept]).
+  Future<void> _heldLands(
+    AnicelCelFileRef held,
+    Future<String?> written,
+  ) async {
+    bool wrote;
+    try {
+      wrote = await written != null;
+    } on Object {
+      wrote = false;
+    }
+    if (!wrote) {
+      for (final from in [..._heldOn]) {
+        if (identical(from.held, held)) {
+          _hand(from.tiles, () => _readHeld(held));
+          _letGoOfHeld(from);
+        }
+      }
+    }
+    _heldOnTheWay.remove(held.filePath);
+    if (wrote && !_parkedFileKept(held)) {
+      ScratchFile.letGo(held.filePath);
     }
   }
 
@@ -2127,8 +2189,17 @@ class BrushFrameStore {
   /// The picture [held] names in the run's room, behind this store's
   /// wall; null where its file will not read.
   BitmapSurface? _readHeld(AnicelCelFileRef held) {
-    final blob = _readScratchBlob(held);
+    final blob = _heldBlob(held);
     return blob == null ? null : _behind(blob.toSurface());
+  }
+
+  /// The bytes [held] names: those on their way to its file while they
+  /// are ([_heldOnTheWay]), else its file's.
+  AnicelCelBlob? _heldBlob(AnicelCelFileRef held) {
+    final onTheWay = _heldOnTheWay[held.filePath];
+    return onTheWay != null
+        ? AnicelCelBlob(onTheWay.bytes)
+        : _readScratchBlob(held);
   }
 
   /// [key]'s shell ([keepShellOf]) where its kept bytes at [canvasSize] are
@@ -2666,8 +2737,13 @@ class BrushFrameStore {
     _fittedAhead.clear();
   }
 
-  /// Replaces the WHOLE store with loaded cels as COLD-RAM blobs (tests
-  /// and non-file flows), kept behind [pasteboardReach].
+  /// Replaces the WHOLE store with [cels] parked in the run's room on THIS
+  /// thread ([_parkHere]), kept behind [pasteboardReach]: the tests' seed
+  /// (`parkCold`). ↩️Nothing in the app has called it since the open read
+  /// its cels where the file keeps them (R22-C, fdd328bad); 🔢저장
+  /// 2026-12-01 (card
+  /// an-edit-of-a-kept-cel-writes-its-room-copy-on-the-ui-thread) kept it
+  /// for 97 calls in 50 files, which seed a store in one step, no await.
   void restoreBaked(
     Map<BrushFrameKey, AnicelCelBlob> cels, {
     PasteboardReach pasteboardReach = PasteboardReach.whole,
@@ -3209,7 +3285,8 @@ class BrushFrameStore {
   }
 
   /// Completes when no background tiering pass is running (tests): the
-  /// cooling, and the parking behind ([parkBehind]).
+  /// cooling, the parking behind ([parkBehind]), and the writes of what
+  /// an edit holds on ([_heldWrittenBehind]).
   ///
   /// 🪦This used to add 「the scratch-disk spill is gone — the saved
   /// .anicel itself is the disk tier」, which was true while an unsaved
@@ -3219,6 +3296,9 @@ class BrushFrameStore {
   Future<void> drainTiering() async {
     await drainCooling();
     await _parkingSettled();
+    while (_heldOnTheWay.isNotEmpty) {
+      await Future.wait([for (final each in _heldOnTheWay.values) each.landed]);
+    }
   }
 
   /// [surface] stored under [key] as a COPY of the cel [source]
@@ -4272,22 +4352,11 @@ final class _KeptBytes {
 }
 
 /// [bytes] in a new file of the run's room ([ScratchCelFiles.newPath]),
-/// written on a worker: its path, or null where the room refused — the one
-/// road a park takes to the room (`BrushFrameStore._storeCold`,
-/// [BrushFrameStore.holdOnAhead]). The name is made here, where the parks
-/// are counted.
-Future<String?> _inTheRoom(Uint8List bytes) async {
-  final path = ScratchCelFiles.newPath();
-  return await onAWorker(_writingToTheRoom(path, bytes)) ? path : null;
-}
-
-/// Writes [bytes] at [path] in the run's room: whether the room took
-/// them ([ScratchFile.write]).
-///
-/// ⚠️Made HERE, so the closure crosses with [path] and [bytes] alone
-/// (`onAWorkerReporting`'s 🚨).
-bool Function() _writingToTheRoom(String path, Uint8List bytes) =>
-    () => ScratchFile.write(path, bytes) != null;
+/// written on a worker ([ScratchFile.writeOnAWorker]): its path, or null
+/// where the room refused — a park's (`BrushFrameStore._storeCold`,
+/// [BrushFrameStore.holdOnAhead]).
+Future<String?> _inTheRoom(Uint8List bytes) =>
+    ScratchFile.writeOnAWorker(ScratchCelFiles.newPath(), bytes);
 
 /// A cel as a [CelMove] leaves it, with the picture it was worked out [from].
 typedef _MovedCel = ({BitmapSurface from, BitmapSurface moved});
