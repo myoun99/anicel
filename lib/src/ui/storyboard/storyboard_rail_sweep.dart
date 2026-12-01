@@ -115,10 +115,13 @@ class _StoryboardRailSweep {
         final drawn? => _rows._openNow(drawn.twirl),
         null => false,
       },
-      // I-187: this rail's rows wear no big-row button (I-187-Q6 asks
-      // whether they should), so they carry no column.
-      onToggleBigRow: null,
-      bigRowOf: (_) => false,
+      // I-187-Q6 (유저 2026-12-02: 「단다 — 같은 버튼 · 같은 코드」): the
+      // heads' big-row column, pressed and read on the row in hand.
+      // ↩️It carried no column while Q6 was open.
+      onToggleBigRow: widget.onToggleBigRow,
+      bigRowOf: (rowId) =>
+          widget.bigRowOf?.call(_held(rowId)) ??
+          widget.bigRowIds.contains(_held(rowId)),
       laneGraphVerbs: _rows._laneGraphVerbs,
       laneGraphsNow: () => switch (widget.laneGraphsNow) {
         final now? => _rows._graphsOnTheRows(now()),

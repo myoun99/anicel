@@ -602,7 +602,7 @@ class _StoryboardRowsAndLabels {
     return _keptSelectOnly(
       _transitionLabelOf(track),
       LayerRowSubject(track.transitionLayer.id),
-      _state._rowHeights.transition,
+      _state._railRows._transitionExtent(track),
       grip: () => [
         if (_state._railRows._trackNamed(trackId)?.transitionLayer
             case final layer?)
@@ -612,8 +612,14 @@ class _StoryboardRowsAndLabels {
   }
 
   /// [transitionLabelRow]'s label alone, [chromeless] on the folded overlay.
-  Widget _transitionLabel(Track track, {bool chromeless = false}) =>
-      _labelAlone(_transitionLabelOf(track, chromeless: chromeless));
+  ///
+  /// [big] is the folded row's own answer ([_StoryboardFolded]): its table
+  /// is laid from the rail as the session holds it NOW
+  /// ([StoryboardPanel.railNow]), before this panel is handed it, so the
+  /// head stands the height the overlay does. Null asks this rail
+  /// ([_StoryboardRailRows._standsBig]).
+  Widget _transitionLabel(Track track, {bool chromeless = false, bool? big}) =>
+      _labelAlone(_transitionLabelOf(track, chromeless: chromeless, big: big));
 
   /// The transition row's label: THE TIMELINE'S OWN ROW for the track's
   /// transition layer ([_StoryboardRailHead]) — the controls its kind
@@ -635,7 +641,11 @@ class _StoryboardRowsAndLabels {
   /// rail is the predecessor, not a convenience. Everything else the row
   /// can do is a gesture on the strip (grips size the span, a press opens
   /// its term dialog).
-  _RailLabel _transitionLabelOf(Track track, {bool chromeless = false}) {
+  _RailLabel _transitionLabelOf(
+    Track track, {
+    bool chromeless = false,
+    bool? big,
+  }) {
     final widget = _state.widget;
     final layer = track.transitionLayer;
     return (
@@ -647,6 +657,8 @@ class _StoryboardRowsAndLabels {
         active: widget.selectedRow == LayerRowAddress(layer.id),
         fxState: LayerFxState.on,
         metrics: _headMetrics(_state._rowHeights.transition),
+        big: big ?? _state._railRows._standsBig(layer),
+        onToggleBigRow: widget.onToggleBigRow,
         onSelectLayer: widget.onSelectLayer,
         onSettledPress: widget.onSettledPress,
         labelDoubleClick: widget.labelDoubleClick,
@@ -723,7 +735,7 @@ class _StoryboardRowsAndLabels {
     final seats = _state._railRows._shownConteSeats(track);
     final index = seats.indexOf(seat);
     if (hooks == null || index < 0 || conteHeadAt(track.cuts, seat) == null) {
-      final height = _state._rowHeights.conte;
+      final height = _state._railRows._conteExtent(track, seat);
       return _keptSelectOnly(label, subject, height, grip: grip);
     }
     final extent = _state._railRows._conteRowGroupExtent(track, seat);
@@ -788,13 +800,25 @@ class _StoryboardRowsAndLabels {
         ),
   ];
 
-  /// [conteLabelRow]'s label alone, [chromeless] on the folded overlay.
-  Widget _conteLabel(Track track, int seat, {bool chromeless = false}) =>
-      _labelAlone(_conteLabelOf(track, seat, chromeless: chromeless));
+  /// [conteLabelRow]'s label alone, [chromeless] on the folded overlay — and
+  /// [big] the folded row's answer ([_transitionLabel]).
+  Widget _conteLabel(
+    Track track,
+    int seat, {
+    bool chromeless = false,
+    bool? big,
+  }) => _labelAlone(
+    _conteLabelOf(track, seat, chromeless: chromeless, big: big),
+  );
 
   /// The conte row at [seat]'s label: its head, wearing its row in hand
   /// ([_conteHead]), or its slots reserved and empty.
-  _RailLabel _conteLabelOf(Track track, int seat, {bool chromeless = false}) {
+  _RailLabel _conteLabelOf(
+    Track track,
+    int seat, {
+    bool chromeless = false,
+    bool? big,
+  }) {
     final rowId = trackConteRowId(track.id, seat: seat);
     final head = projectionRowInHandOn(
       track.cuts,
@@ -810,7 +834,7 @@ class _StoryboardRowsAndLabels {
             kind: LayerKind.storyboard,
             keyName: conteLabelKeyName(seat),
             name: trackConteRowName(track.cuts, seat: seat),
-            height: _state._rowHeights.conte,
+            height: _state._railRows._conteExtent(track, seat),
           ),
           chromeless: chromeless,
         ),
@@ -818,7 +842,7 @@ class _StoryboardRowsAndLabels {
       );
     }
     return (
-      piece: _conteHead(track, seat, head, chromeless: chromeless),
+      piece: _conteHead(track, seat, head, chromeless: chromeless, big: big),
       wears: (layer: head.row, stack: head.cut.layers),
     );
   }
@@ -849,7 +873,7 @@ class _StoryboardRowsAndLabels {
     return _keptSelectOnly(
       _cameraLabelOf(track),
       LayerRowSubject(trackCameraRowId(trackId)),
-      _state._rowHeights.camera,
+      _state._railRows._cameraExtent(track),
       // Asked at the press, of the track as it stands then: the row is kept
       // while what it shows holds.
       grip: () => [
@@ -865,13 +889,18 @@ class _StoryboardRowsAndLabels {
     );
   }
 
-  /// [cameraLabelRow]'s label alone, [chromeless] on the folded overlay.
-  Widget _cameraLabel(Track track, {bool chromeless = false}) =>
-      _labelAlone(_cameraLabelOf(track, chromeless: chromeless));
+  /// [cameraLabelRow]'s label alone, [chromeless] on the folded overlay —
+  /// and [big] the folded row's answer ([_transitionLabel]).
+  Widget _cameraLabel(Track track, {bool chromeless = false, bool? big}) =>
+      _labelAlone(_cameraLabelOf(track, chromeless: chromeless, big: big));
 
   /// The camera row's label: its head, wearing the camera in hand, or its
   /// slots reserved and empty.
-  _RailLabel _cameraLabelOf(Track track, {bool chromeless = false}) {
+  _RailLabel _cameraLabelOf(
+    Track track, {
+    bool chromeless = false,
+    bool? big,
+  }) {
     final head = _state._railRows._cameraHeadAt(track);
     if (head == null || !_headVerbsWired) {
       return (
@@ -901,6 +930,8 @@ class _StoryboardRowsAndLabels {
           },
         ),
         metrics: _headMetrics(_state._rowHeights.camera),
+        big: big ?? _state._railRows._standsBig(head.layer),
+        onToggleBigRow: widget.onToggleBigRow,
         onSelectLayer: widget.onSelectLayer,
         onSettledPress: widget.onSettledPress,
         labelDoubleClick: widget.labelDoubleClick,
@@ -943,7 +974,7 @@ class _StoryboardRowsAndLabels {
         track.cuts,
         standingIn: _state.widget.activeCutId,
       ),
-      height: _state._rowHeights.camera,
+      height: _state._railRows._cameraExtent(track),
     ),
     chromeless: chromeless,
   );
@@ -1055,6 +1086,7 @@ class _StoryboardRowsAndLabels {
     int seat,
     ({Cut cut, Layer row}) head, {
     bool chromeless = false,
+    bool? big,
   }) {
     final widget = _state.widget;
     final rowId = trackConteRowId(track.id, seat: seat);
@@ -1083,6 +1115,8 @@ class _StoryboardRowsAndLabels {
         },
       ),
       metrics: _headMetrics(_state._rowHeights.conte),
+      big: big ?? _state._railRows._standsBig(head.row),
+      onToggleBigRow: widget.onToggleBigRow,
       onSelectLayer: widget.onSelectLayer,
       onSettledPress: widget.onSettledPress,
       labelDoubleClick: widget.labelDoubleClick,
@@ -1135,7 +1169,7 @@ class _StoryboardRowsAndLabels {
   /// The transition row's strip: the track's spans on the GLOBAL axis, live
   /// through the session's edge-drag form while a grip is held.
   Widget transitionStripRow(Track track, TimelineScale scale) {
-    final height = _state._rowHeights.transition;
+    final height = _state._railRows._transitionExtent(track);
     KeptPiece row(Layer layer) => _StoryboardTransitionRow(
       trackId: track.id,
       layer: _state.widget.transitionRowShown?.call(track, layer) ?? layer,
@@ -1196,13 +1230,18 @@ class _StoryboardRowsAndLabels {
 
   /// [seLabelRow]'s label alone, [chromeless] on the folded overlay — its
   /// height and nothing on it where the slot holds no row, which no slot
-  /// the rail shows does ([_StoryboardRailRows._shownSeSlots]).
-  Widget _seLabel(Track track, int slot, {bool chromeless = false}) =>
-      switch (_trackSeAt(track, slot)) {
+  /// the rail shows does ([_StoryboardRailRows._shownSeSlots]); [big] the
+  /// folded row's answer ([_transitionLabel]).
+  Widget _seLabel(
+    Track track,
+    int slot, {
+    bool chromeless = false,
+    bool? big,
+  }) => switch (_trackSeAt(track, slot)) {
         final layer? => _labelAlone(
-          _seLabelOf(track, slot, layer, chromeless: chromeless),
+          _seLabelOf(track, slot, layer, chromeless: chromeless, big: big),
         ),
-        null => SizedBox(height: _state._rowHeights.se),
+        null => SizedBox(height: _state._railRows._seExtent(track, slot)),
       };
 
   /// The S row at [slot] of [track], [layer]'s: THE TIMELINE'S OWN ROW
@@ -1224,6 +1263,7 @@ class _StoryboardRowsAndLabels {
     int slot,
     Layer layer, {
     bool chromeless = false,
+    bool? big,
   }) {
     final widget = _state.widget;
     return (
@@ -1237,6 +1277,8 @@ class _StoryboardRowsAndLabels {
         active: widget.selectedRow == LayerRowAddress(layer.id),
         fxState: widget.layerFxStateOf?.call(layer.id) ?? LayerFxState.on,
         metrics: _headMetrics(_state._rowHeights.se),
+        big: big ?? _state._railRows._standsBig(layer),
+        onToggleBigRow: widget.onToggleBigRow,
         // The twirl is the SE row's own (F-360), the timeline's — pressed
         // with the row the label stands for at the press ([BerthRow]).
         hasLanes: _state._railRows._seLanes(track, slot).isNotEmpty,

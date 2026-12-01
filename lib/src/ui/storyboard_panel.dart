@@ -736,6 +736,7 @@ typedef StoryboardRailInputs = ({
   Set<TimelineSection> hiddenSections,
   TimelineRowFilter rowFilter,
   Set<LayerId> attachFoldedRowIds,
+  Set<LayerId> bigRowIds,
   LayerFxState Function(LayerId layerId)? layerFxStateOf,
   LayerFxState Function(Track track)? trackFxStateOf,
   CanvasSize? poseDisplaySize,
@@ -827,6 +828,9 @@ class StoryboardPanel extends StatefulWidget {
     this.groupFoldOpenOf,
     this.expandedLaneLayerIds = const {},
     this.onToggleLayerLanes,
+    this.bigRowIds = const {},
+    this.onToggleBigRow,
+    this.bigRowOf,
     this.expandedLaneGroupKeys = const {},
     this.onToggleLaneGroupKey,
     this.laneGroupOpenOf,
@@ -1536,6 +1540,18 @@ class StoryboardPanel extends StatefulWidget {
   final Set<LayerId> expandedLaneLayerIds;
   final ValueChanged<LayerId>? onToggleLayerLanes;
 
+  /// The rows standing BIG and the big-row button's verb — the timeline
+  /// rail's own pair (I-187, `RailView.bigRowIds`). A row stands big while
+  /// the layer it wears does: a conte row's head is every cut's row at its
+  /// seat, which a press stands as one.
+  ///
+  /// 🗣️I-187-Q6 (유저 2026-12-02): 「단다 — 같은 버튼 · 같은 코드」.
+  final Set<LayerId> bigRowIds;
+  final ValueChanged<LayerId>? onToggleBigRow;
+
+  /// A LIVE read of [bigRowIds] — see [layerOnTimesheetOf].
+  final bool Function(LayerId layerId)? bigRowOf;
+
   /// The lane GROUPS twirled open inside those rows, and their twirl — the
   /// timeline rail's own pair, by [laneGroupKey]: a conte row's Transform
   /// and effect groups twirl with the timeline's (I-73 ④ⓔ), in every cut
@@ -1577,6 +1593,7 @@ class StoryboardPanel extends StatefulWidget {
     hiddenSections: hiddenSections,
     rowFilter: rowFilter,
     attachFoldedRowIds: attachFoldedRowIds,
+    bigRowIds: bigRowIds,
     layerFxStateOf: layerFxStateOf,
     trackFxStateOf: trackFxStateOf,
     poseDisplaySize: poseDisplaySize,
@@ -3545,6 +3562,8 @@ class _StoryboardRailHead extends KeptPiece {
     this.laneGraphVerbs,
     this.headsGraph = false,
     this.graphOpen = false,
+    this.big = false,
+    this.onToggleBigRow,
   });
 
   /// The row the head stands for — a conte row's seat
@@ -3631,6 +3650,12 @@ class _StoryboardRailHead extends KeptPiece {
   final bool headsGraph;
   final bool graphOpen;
 
+  /// Whether the row stands BIG, and its big-row button's verb — the
+  /// timeline row's own (I-187-Q6: 「단다 — 같은 버튼 · 같은 코드」), pressed
+  /// on the ROW [rowId] as every verb here is.
+  final bool big;
+  final ValueChanged<LayerId>? onToggleBigRow;
+
   /// What the head shows: its layer's FACE — never which layer, which a
   /// crossing changes — and what the session answers for the row. The eye
   /// is not here: it rides past the keep ([RailEyes]).
@@ -3670,11 +3695,14 @@ class _StoryboardRailHead extends KeptPiece {
     laneGraphVerbs != null,
     headsGraph,
     graphOpen,
+    big,
+    onToggleBigRow != null,
   );
 
   @override
   Widget buildKept(BuildContext context) {
     final doubleClick = labelDoubleClick;
+    final toggleBig = onToggleBigRow;
     final endOpacity = onLayerOpacityChangeEnd;
     final toggleFx = onToggleLayerFx;
     final toggleGroupFold = onToggleGroupFold;
@@ -3740,6 +3768,8 @@ class _StoryboardRailHead extends KeptPiece {
       laneGraphVerbs: laneGraphVerbs,
       headsGraph: headsGraph,
       graphOpen: graphOpen,
+      big: big,
+      onToggleBigRow: toggleBig == null ? null : (_) => toggleBig(rowId),
     );
   }
 }

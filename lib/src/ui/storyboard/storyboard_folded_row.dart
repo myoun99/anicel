@@ -95,16 +95,20 @@ class _StoryboardFolded {
     List<StoryboardTimelineLayoutEntry> entries,
   ) {
     final track = project.tracks[trackIndex];
+    // The head stands as this table lays the row (I-187): the table is the
+    // rail as the session holds it now, the panel's labels the rail it was
+    // last handed.
+    final big = slot.display?.big ?? false;
     if (slot.standRow case final stood?) {
       return switch (trackConteRowOf(stood.layerId)) {
-        final conte? => _conte(track, conte.seat, entries, slot.height),
-        null => _camera(project, track, entries, slot.height),
+        final conte? => _conte(track, conte.seat, entries, slot.height, big),
+        null => _camera(project, track, entries, slot.height, big),
       };
     }
     if (slot.seSlot case final seSlot?) {
-      return _se(track, (index: trackIndex, slot: seSlot), slot.height);
+      return _se(track, (index: trackIndex, slot: seSlot), slot.height, big);
     }
-    return _transition(track, slot.height);
+    return _transition(track, slot.height, big);
   }
 
   _FoldedStrip _conte(
@@ -112,8 +116,10 @@ class _StoryboardFolded {
     int seat,
     List<StoryboardTimelineLayoutEntry> entries,
     double height,
+    bool big,
   ) => (
-    rail: () => _state._rows._conteLabel(track, seat, chromeless: true),
+    rail: () =>
+        _state._rows._conteLabel(track, seat, chromeless: true, big: big),
     frames: (context, geometry) => _StoryboardConteRow(
       trackId: track.id,
       seat: seat,
@@ -134,10 +140,11 @@ class _StoryboardFolded {
     Track track,
     List<StoryboardTimelineLayoutEntry> entries,
     double height,
+    bool big,
   ) {
     final instructions = project.cameraInstructions;
     return (
-      rail: () => _state._rows._cameraLabel(track, chromeless: true),
+      rail: () => _state._rows._cameraLabel(track, chromeless: true, big: big),
       frames: (context, geometry) => _StoryboardCameraRow(
         trackId: track.id,
         reaches: cameraRowReachesOf(
@@ -159,8 +166,10 @@ class _StoryboardFolded {
     Track track,
     ({int index, int slot}) at,
     double height,
+    bool big,
   ) => (
-    rail: () => _state._rows._seLabel(track, at.slot, chromeless: true),
+    rail: () =>
+        _state._rows._seLabel(track, at.slot, chromeless: true, big: big),
     frames: (context, geometry) => _StoryboardSeRow(
       trackIndex: at.index,
       slot: at.slot,
@@ -177,11 +186,12 @@ class _StoryboardFolded {
     ),
   );
 
-  _FoldedStrip _transition(Track track, double height) {
+  _FoldedStrip _transition(Track track, double height, bool big) {
     final widget = _state.widget;
     final transition = track.transitionLayer;
     return (
-      rail: () => _state._rows._transitionLabel(track, chromeless: true),
+      rail: () =>
+          _state._rows._transitionLabel(track, chromeless: true, big: big),
       frames: (context, geometry) => _StoryboardTransitionRow(
         trackId: track.id,
         layer:

@@ -1,0 +1,140 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/cut.dart';
+import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/project.dart';
+import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/track.dart';
+import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/input/value_control_pointers.dart';
+import 'package:anicel/src/ui/timeline/timeline_grid_metrics.dart'
+    show timelineBigRowRows;
+
+import '../../helpers/named_finders.dart';
+import '../../helpers/storyboard_host.dart';
+
+/// 🗣️I-187-Q6 (유저 2026-12-02): 「단다 — 같은 버튼 · 같은 코드」 — the
+/// conte panel's rows wear the timeline row's big-row button, and a row it
+/// stands is three rows tall there too: its label, its strip and every row
+/// under it, by the one set the timeline reads (`RailView.bigRowIds`).
+void main() {
+  setUp(debugClearValueControlPointers);
+  tearDown(debugClearValueControlPointers);
+
+  const trackId = TrackId('t1');
+
+  // Cut a [0, 24), four frames of gap, then b [28, 52) — each with a conte
+  // layer and a camera.
+  Cut cutOf(String id, {int gap = 0}) => Cut(
+    id: CutId(id),
+    name: id,
+    duration: 24,
+    leadingGapFrames: gap,
+    canvasSize: const CanvasSize(width: 640, height: 360),
+    layers: [
+      Layer(
+        id: LayerId('$id-conte'),
+        name: 'Conte',
+        kind: LayerKind.storyboard,
+        frames: const [],
+      ),
+      Layer(
+        id: LayerId('$id-cam'),
+        name: 'Camera',
+        kind: LayerKind.camera,
+        frames: const [],
+      ),
+    ],
+  );
+
+  Future<EditorSessionManager> pumpRail(WidgetTester tester) =>
+      pumpStoryboardHost(
+        tester,
+        Project(
+          id: const ProjectId('big-conte'),
+          name: 'Big conte',
+          createdAt: DateTime.utc(2026, 12, 2),
+          tracks: [
+            Track(
+              id: trackId,
+              name: 'V1',
+              cuts: [cutOf('a'), cutOf('b', gap: 4)],
+            ),
+          ],
+        ),
+        surface: const Size(1600, 900),
+        pixelsPerFrame: 12,
+      );
+
+  Rect rectOfKey(WidgetTester tester, String key) =>
+      tester.getRect(find.byKey(ValueKey<String>(key)));
+
+  testWidgets('🚨the conte row\'s big-row button stands its label and its '
+      'strip three rows tall, every cut\'s conte with it, and stands it '
+      'back', (tester) async {
+    final session = await pumpRail(tester);
+    const label = 'storyboard-conte-label-t1';
+    const strip = 'storyboard-conte-row-t1';
+    final small = rectOfKey(tester, label);
+    expect(
+      rectOfKey(tester, strip).height,
+      small.height,
+      reason: '⛔전제: the label and its strip stand one height',
+    );
+    final button = find.descendant(
+      of: find.byKey(const ValueKey<String>(label)),
+      matching: find.namedWhere(
+        (name) => name.startsWith('storyboard-big-row-'),
+      ),
+    );
+    expect(button, findsOneWidget, reason: 'the timeline row\'s button');
+
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(
+      session.railView.bigRowIds.value,
+      containsAll(const [LayerId('a-conte'), LayerId('b-conte')]),
+      reason: 'the head is one: every cut\'s conte stands with it',
+    );
+    final big = rectOfKey(tester, label);
+    expect(big.height, small.height * timelineBigRowRows);
+    expect(
+      rectOfKey(tester, strip).height,
+      big.height,
+      reason: 'its strip stands with its label',
+    );
+
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(session.railView.bigRowIds.value, isEmpty);
+    expect(rectOfKey(tester, label).height, small.height);
+  });
+
+  testWidgets('a row stood big elsewhere stands big here — the transition '
+      'row, its strip, and the rows under it moved down', (tester) async {
+    final session = await pumpRail(tester);
+    final track = session.repository.requireProject().tracks.first;
+    const label = 'storyboard-transition-label-t1';
+    const strip = 'storyboard-transition-row-t1';
+    const below = 'storyboard-conte-label-t1';
+    final small = rectOfKey(tester, label);
+    final belowTop = rectOfKey(tester, below).top;
+
+    session.railView.bigRowIds.value = {track.transitionLayer.id};
+    await tester.pumpAndSettle();
+
+    final big = rectOfKey(tester, label);
+    expect(big.height, small.height * timelineBigRowRows);
+    expect(rectOfKey(tester, strip).height, big.height);
+    expect(
+      rectOfKey(tester, below).top,
+      belowTop + big.height - small.height,
+      reason: 'the rows under it moved down by what it grew',
+    );
+  });
+}
