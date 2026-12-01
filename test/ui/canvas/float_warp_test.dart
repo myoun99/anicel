@@ -232,7 +232,7 @@ void main() {
       host.visible = (left: -500, top: -500, right: 500, bottom: 500);
 
       preview.schedule();
-      await tester.pump();
+      await pumpTheRound(tester);
 
       expect(
         debugLastResampledFloat!.stamp!.width,
@@ -246,7 +246,7 @@ void main() {
     ) async {
       host.visible = (left: 100, top: -500, right: 500, bottom: 500);
       preview.schedule();
-      await tester.pump();
+      await pumpTheRound(tester);
       expect(
         debugLastResampledFloat!.stamp!.width,
         140 - 100,
@@ -317,7 +317,7 @@ void main() {
       final preview = FloatResamplePreview(BoxResamples(host), () => now);
       addTearDown(preview.discard);
       preview.schedule();
-      await tester.pump();
+      await pumpTheRound(tester);
       expect(host.lays!.asked, 1, reason: '⛔premise: the scale is laid');
 
       now = over(box(tx: 40, ty: 30));
@@ -377,7 +377,7 @@ void main() {
       );
       addTearDown(preview.discard);
       preview.schedule();
-      await tester.pump();
+      await pumpTheRound(tester);
       expect(host.lays!.asked, 1, reason: '⛔premise: it is being laid');
 
       preview.discard();
@@ -415,7 +415,7 @@ void main() {
 
       expect(debugLastResampledFloat, isNull, reason: 'nothing ran yet');
       expect(preview.caughtUp, isFalse);
-      await tester.pump();
+      await pumpTheRound(tester);
 
       expect(
         debugLastResampledFloat!.stamp!.height,
@@ -469,7 +469,7 @@ void main() {
       final layings = host.lays!;
 
       preview.schedule();
-      await tester.pump();
+      await pumpTheRound(tester);
       final first = layings.answer(0);
       await tester.pump();
       final firstShown = preview.shown!;
@@ -477,12 +477,12 @@ void main() {
 
       now = scaled(3);
       preview.schedule();
-      await tester.pump();
+      await pumpTheRound(tester);
       expect(layings.asked, 2, reason: 'begun: none was on its way');
       for (final by in [4.0, 5.0]) {
         now = scaled(by);
         preview.schedule();
-        await tester.pump();
+        await pumpTheRound(tester);
       }
       expect(layings.asked, 2, reason: 'one is on its way');
       expect(preview.caughtUp, isFalse);
@@ -495,7 +495,7 @@ void main() {
         same(between.tiles),
         reason: 'whole, and nearer the box than what stood',
       );
-      await tester.pump();
+      await pumpTheRound(tester);
       expect(layings.asked, 3, reason: 'the newest begun, and none between');
       expect(
         debugLastResampledFloat!.stamp!.height,
@@ -517,13 +517,13 @@ void main() {
       addTearDown(preview.discard);
       final layings = host.lays!;
       preview.schedule();
-      await tester.pump();
+      await pumpTheRound(tester);
       final first = layings.answer(0);
       await tester.pump();
 
       now = scaled(3);
       preview.schedule();
-      await tester.pump();
+      await pumpTheRound(tester);
       layings.refuse(1);
       await tester.pump();
 
@@ -531,7 +531,7 @@ void main() {
       expect(preview.caughtUp, isTrue, reason: 'nothing is on its way');
 
       preview.schedule();
-      await tester.pump();
+      await pumpTheRound(tester);
       expect(
         layings.asked,
         2,
@@ -539,7 +539,7 @@ void main() {
       );
       now = scaled(4);
       preview.schedule();
-      await tester.pump();
+      await pumpTheRound(tester);
       expect(layings.asked, 3);
     });
 
@@ -562,7 +562,7 @@ void main() {
       final layings = host.lays!;
 
       preview.schedule();
-      await tester.pump();
+      await pumpTheRound(tester);
       layings.answer(0);
       await tester.pump();
       expect(preview.shown, isNotNull);
@@ -570,7 +570,7 @@ void main() {
       layings.unput(0);
       expect(preview.shown, isNull);
       expect(preview.caughtUp, isFalse);
-      await tester.pump();
+      await pumpTheRound(tester);
       expect(layings.asked, 2, reason: 'resampled and laid again');
     });
 
@@ -770,7 +770,7 @@ void main() {
 
       first.schedule();
       second.schedule();
-      await tester.pump();
+      await pumpTheRound(tester);
       expect(layings.asked, 2, reason: 'one resample a float');
       expect(host.aheadAsked, 1, reason: 'one selection a round');
 
@@ -795,15 +795,15 @@ void main() {
       var by = 2.0;
       final (:first, :second, :layings, host: _) = twoUnderOneBox(() => by);
       first.schedule();
-      await tester.pump();
+      await pumpTheRound(tester);
       expect(layings.asked, 2);
 
       by = 3;
       second.schedule();
-      await tester.pump();
+      await pumpTheRound(tester);
       by = 4;
       first.schedule();
-      await tester.pump();
+      await pumpTheRound(tester);
       expect(layings.asked, 2, reason: 'a round is on its way');
 
       layings
@@ -811,7 +811,7 @@ void main() {
         ..answer(1);
       await tester.pump();
       final shownFirst = first.shown!;
-      await tester.pump();
+      await pumpTheRound(tester);
       expect(layings.asked, 4, reason: 'the newest round, and none between');
       expect(first.shown, same(shownFirst), reason: 'till that one is told');
       expect(
@@ -826,7 +826,7 @@ void main() {
       var by = 2.0;
       final (:first, :second, :layings, host: _) = twoUnderOneBox(() => by);
       first.schedule();
-      await tester.pump();
+      await pumpTheRound(tester);
       layings
         ..answer(0)
         ..answer(1);
@@ -835,7 +835,7 @@ void main() {
 
       by = 3;
       first.schedule();
-      await tester.pump();
+      await pumpTheRound(tester);
       layings
         ..answer(2)
         ..refuse(3);
@@ -853,12 +853,12 @@ void main() {
         () => 2,
       );
       first.schedule();
-      await tester.pump();
+      await pumpTheRound(tester);
       expect(layings.asked, 2);
 
       byFirst = 1;
       first.schedule();
-      await tester.pump();
+      await pumpTheRound(tester);
       expect(
         layings.asked,
         3,
@@ -876,7 +876,79 @@ void main() {
       expect(first.shown, isNull, reason: 'its own pixels show it');
       expect(second.caughtUp, isTrue);
     });
+
+    // 🗣️H108 (관제 2026-12-01 13:35, a-big-transform-freezes-and-the-canvas-
+    // stops-following — 「원인은 찾는 대로 고친다」): a round's floats are a
+    // walk on the UI isolate, and take the screen's turns as every such walk
+    // does (`theScreensTurn`). 🔬All 56 begun in one turn stopped the UI
+    // isolate 15–47 ms, 3–7 times a box turned (S5_BA cut 352, Surface).
+    testWidgets('🚨its floats are begun a float a turn — the screen has a '
+        'turn before each, none in the frame that asks the round', (
+      tester,
+    ) async {
+      final (:first, second: _, :layings, :host) = twoUnderOneBox(() => 2);
+      first.schedule();
+      await tester.pump();
+      expect(layings.asked, 0, reason: 'none in the frame that asks it');
+      expect(host.aheadAsked, 1, reason: 'its selection, as it is asked');
+
+      final seen = <int>[];
+      void aTurnOfTheScreens() {
+        seen.add(layings.asked);
+        if (layings.asked < 2) {
+          Timer.run(aTurnOfTheScreens);
+        }
+      }
+
+      Timer.run(aTurnOfTheScreens);
+      await tester.binding.delayed(Duration.zero);
+      expect(seen, [1, 2], reason: 'what each turn of the screen saw begun');
+    });
+
+    testWidgets('🚨a round is of the box it was asked of, every float in it '
+        '— however the box moves while they are begun', (tester) async {
+      var by = 2.0;
+      final (:first, :second, :layings, host: _) = twoUnderOneBox(() => by);
+      first.schedule();
+      await tester.pump();
+      Timer.run(() => by = 3);
+      await tester.binding.delayed(Duration.zero);
+      expect(layings.asked, 2, reason: '⛔premise: both begun');
+
+      layings
+        ..answer(0)
+        ..answer(1);
+      await tester.pump();
+      expect(
+        [first.shown!.dab.stamp!.height, second.shown!.dab.stamp!.height],
+        [20 * 2, 20 * 2],
+        reason: 'one box a round — shown at once, two would be two boxes',
+      );
+    });
+
+    testWidgets('a round let go of while its floats are being begun begins '
+        'none past it — and what it began is still heard out, a refusal '
+        'too', (tester) async {
+      final (:first, second: _, :layings, host: _) = twoUnderOneBox(() => 2);
+      first.schedule();
+      await tester.pump();
+      Timer.run(first.discard);
+      await tester.binding.delayed(Duration.zero);
+      expect(layings.asked, 1, reason: 'none begun past the let-go');
+
+      layings.refuse(0);
+      await tester.pump();
+      expect(first.caughtUp, isTrue);
+    });
   });
+}
+
+/// The frame a [FloatResamplePreview.schedule] waits on, and the screen's
+/// turns the round it asks for is begun in, a float a turn
+/// (`theScreensTurn`).
+Future<void> pumpTheRound(WidgetTester tester) async {
+  await tester.pump();
+  await tester.binding.delayed(Duration.zero);
 }
 
 /// Lends both clocks till [preview] shows what its box asks for now: the
