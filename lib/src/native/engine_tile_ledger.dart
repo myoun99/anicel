@@ -14,6 +14,7 @@ import '../models/bitmap_tile.dart';
 import '../models/tile_coord.dart';
 import '../services/cel_shells.dart';
 import 'app_gpu_engine.dart';
+import 'engine_selection_masks.dart';
 import 'tiles_at_rest.dart';
 import 'tiles_stood_on.dart';
 
@@ -554,10 +555,12 @@ final GpuEngine _engine;
     }
     final lost = _lostWith((tile: tile, slot: slot), made.by);
     try {
-      final again = made.by.again([
-        for (final (tile: _, slot: one) in lost)
-          (column: one.made!.column, row: one.made!.row, under: one.under),
-      ]);
+      final again = EngineSelectionMasks.layingAgain(
+        () => made.by.again([
+          for (final (tile: _, slot: one) in lost)
+            (column: one.made!.column, row: one.made!.row, under: one.under),
+        ]),
+      );
       for (final (at, (:tile, slot: one)) in lost.indexed) {
         final (:change, tile: remade) = again[at];
         // The landing left the tile under it as it was: that tile's bytes.

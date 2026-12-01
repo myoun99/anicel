@@ -41,6 +41,11 @@ import '../helpers/the_apps_engine_let_go.dart';
 /// ⛔Only what nothing lays again on that engine (브러시/렌더링 11:36): on
 /// the next one the record of every tile an erase landed lays its mask
 /// again.
+///
+/// 🎯AND ON THE NEXT ONE, WHAT LAYING THEM AGAIN MADE GOES once they are
+/// laid (masks-made-again-after-a-loss-stay-with-the-historys-region):
+/// 🔬kept with a clip the history keeps, 154.1 MB of masks after a loss on
+/// the same scene (12:53).
 void main() {
   const canvas = CanvasSize(width: 8, height: 8);
 
@@ -87,8 +92,9 @@ void main() {
     expect(again.read(), asItWas);
   });
 
-  test('🎯tiles one erase landed, laid again on the next engine, are laid by '
-      'one mask there: the first laid again lets go of none', () {
+  test('🎯tiles one erase landed, laid again on the next engine, are laid as '
+      'they were, and the mask laying them again made there is let go of '
+      'once they are laid — the selection that lives on keeps none', () {
     final clip = theLeftHalf();
     final erase = theEraseOf(clip);
     // Ink over the whole canvas, its left half erased under the selection.
@@ -128,10 +134,17 @@ void main() {
     final made = EngineSelectionMasks.debugMade;
 
     expect([for (final tile in cels) tile.pixels], [asItWas, asItWas]);
+    final laidAgain = EngineSelectionMasks.debugMade;
+    expect(
+      laidAgain,
+      greaterThan(made),
+      reason: 'control: laying them again made the mask there',
+    );
+    clip.maskOnEngine();
     expect(
       EngineSelectionMasks.debugMade,
-      made + 1,
-      reason: 'the second laid by the mask the first made there',
+      laidAgain + 1,
+      reason: 'none kept with the clip: asked, it is made again',
     );
   });
 }

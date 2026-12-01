@@ -38,16 +38,54 @@ abstract final class EngineSelectionMasks {
   /// [clip]'s mask on the engine the app has — a selection's, a fill
   /// piece's coverage, or an area's pieces' coverages together
   /// (`canvas_flood_fill.dart`): [make]'s the first time it is asked there,
-  /// and let go of with [clip], or by [letGo] — what reads a selection on
-  /// the engine (a stroke's landings, a stamp's) asks its clip at each
-  /// landing, and the clip holds what was made, as a stamp holds its
-  /// picture (`EngineStampPictures`).
+  /// and let go of with [clip], or by [letGo], or once what [layingAgain]
+  /// lays that made it is laid — what reads a selection on the engine (a
+  /// stroke's landings, a stamp's) asks its clip at each landing, and the
+  /// clip holds what was made, as a stamp holds its picture
+  /// (`EngineStampPictures`).
   ///
   /// ↩️Till 2026-11-14 the live stroke kept the one it made and freed it as
   /// it ended, and a stamp's landing made its own: two holders of one mask,
   /// and a fill's pieces would each have made it again.
   static T keptFor<T extends Object>(Object clip, T Function() make) =>
-      (_of[clip] ??= make()) as T;
+      (_of[clip] ??= _made(clip, make)) as T;
+
+  static Object _made(Object clip, Object Function() make) {
+    _madeLayingAgain?.add(clip);
+    return make();
+  }
+
+  /// [layAgain] — a landing made again on the engine the app has, the
+  /// device it was made on gone (`EngineTileLedger`) —, and every mask it
+  /// made there to lay it ([keptFor]) let go of once it returns: asked for
+  /// again, each is made again. One asked inside another lets go of what
+  /// it made with the outermost.
+  ///
+  /// 🗣️masks-made-again-after-a-loss-stay-with-the-historys-region (유저
+  /// F-627-Q2: 「지금처럼 다시만드는것으로 문제없음. 리셋이 그리 잦은게아니기때문」
+  /// · 브러시/렌더링 2026-12-01 07:57 ④: what lays a stamp again after a
+  /// landing laid again makes it again): a mask is made again by each
+  /// landing laid again that asks it, as a picture is. 🔬Kept, each stayed
+  /// with its clip — a confirm's, whose selection the history keeps
+  /// (`BrushLiftMoveHistoryCommand.regionBefore`) —: 154.1 MB of masks after
+  /// a loss once two confirms were laid again (S5_BA cut 352, Surface Pro
+  /// 11, 2026-12-01 12:53), 3.8 MB before it.
+  static T layingAgain<T>(T Function() layAgain) {
+    final made = _madeLayingAgain;
+    if (made != null) {
+      return layAgain();
+    }
+    final madeHere = _madeLayingAgain = [];
+    try {
+      return layAgain();
+    } finally {
+      _madeLayingAgain = null;
+      madeHere.forEach(letGo);
+    }
+  }
+
+  /// The clips whose masks [layingAgain] made, while one lays.
+  static List<Object>? _madeLayingAgain;
 
   /// Lets go of what [keptFor] keeps for [clip] on the engine the app has:
   /// asked for again there, it is made again. The engine lets a mask go on

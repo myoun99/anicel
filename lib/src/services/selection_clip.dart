@@ -135,8 +135,9 @@ sealed class SelectionClip {
   /// live stroke (`BrushLiveStrokeRasterizer`), a stamp's landing
   /// (`materializeBrushDabSequenceOnBitmapSurface`) — and kept as long as
   /// this clip ([EngineSelectionMasks.keptFor]), or till a confirmed box
-  /// lets go of the erase laid under it (`EngineStampPictures.letGo`):
-  /// asked again, it is made again.
+  /// lets go of the erase laid under it (`EngineStampPictures.letGo`), or
+  /// till a landing laid again on the next engine that made it is laid
+  /// ([EngineSelectionMasks.layingAgain]): asked again, it is made again.
   ///
   /// ⚠️Only for a clip that [mayCover] some pixel: one that can select none
   /// has no box to make it over.

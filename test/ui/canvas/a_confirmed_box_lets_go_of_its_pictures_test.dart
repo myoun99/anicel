@@ -4,6 +4,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart' show GpuMask, GpuStampPicture;
+import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_history_policy.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
@@ -28,6 +29,7 @@ import '../../helpers/brush_canvas_fixture.dart';
 import '../../helpers/collect_garbage.dart';
 import '../../helpers/device_viewport.dart';
 import '../../helpers/settle_async.dart';
+import '../../helpers/the_apps_engine_let_go.dart';
 import '../../helpers/wait_window.dart' show windowBehind;
 
 /// 🎯A CONFIRMED BOX KEEPS NONE OF ITS PICTURES ON THE ENGINE — what it lifted
@@ -47,6 +49,11 @@ import '../../helpers/wait_window.dart' show windowBehind;
 /// of masks a confirm on the same scene (08:42 · 08:45), a cel's each —
 /// the cel stood on's and each row's of the range, which nothing selected
 /// makes a selection each of its own whole picture.
+///
+/// 🎯AND WHAT LAYING IT AGAIN ON THE NEXT ENGINE MADE, once a device is
+/// lost (masks-made-again-after-a-loss-stay-with-the-historys-region):
+/// 🔬154.1 MB of masks kept after a loss on the same scene (12:53), each
+/// with a clip the history's step keeps.
 void main() {
   testWidgets('🎯once a turned box is confirmed over a range, the engine holds '
       'the pictures and the masks it held before the box', (tester) async {
@@ -64,13 +71,48 @@ void main() {
       'selection that cuts its tiles, its mask goes', (tester) async {
     await confirmATurnedBox(tester, selected: true, overARange: false);
   });
+
+  // Last: a device lost is lost for the process.
+  testWidgets('🎯and laid again on the next engine once its device is lost, '
+      'the masks laying it again made there go — the history keeps the '
+      'selection it was confirmed under, not a mask of it', (tester) async {
+    final cels = await confirmATurnedBox(
+      tester,
+      selected: true,
+      overARange: true,
+    );
+    final tiles = [for (final cel in cels) ...cel.tiles.values];
+    expect(
+      tiles.any((tile) => tile.isOnlyOnEngine),
+      isTrue,
+      reason: '⛔premise: the engine alone holds what the confirm laid',
+    );
+    theAppsEngineLostAndLetGo();
+    await tester.runAsync(collectGarbage);
+    final masksLost = GpuMask.liveBytes;
+    final made = EngineSelectionMasks.debugMade;
+
+    for (final tile in tiles) {
+      expect(tile.pixels, isNotEmpty);
+    }
+    expect(
+      EngineSelectionMasks.debugMade,
+      greaterThan(made),
+      reason: 'control: laying them again made a mask there',
+    );
+    await tester.runAsync(
+      () => collectGarbageUntil(() => GpuMask.liveBytes <= masksLost),
+    );
+    expect(GpuMask.liveBytes, lessThanOrEqualTo(masksLost));
+  });
 }
 
 /// A box opened over a cel's picture — and the next cel's, the range,
 /// where [overARange] —, under a selection around the stood-on one's where
 /// [selected], else framing each cel's own; turned, confirmed, and what the
-/// engine holds of pictures and masks after, against before it opened.
-Future<void> confirmATurnedBox(
+/// engine holds of pictures and masks after, against before it opened —
+/// and the cels it was confirmed over, as it left them.
+Future<List<BitmapSurface>> confirmATurnedBox(
   WidgetTester tester, {
   required bool selected,
   required bool overARange,
@@ -221,4 +263,8 @@ Future<void> confirmATurnedBox(
   );
   expect(GpuStampPicture.liveBytes, before);
   expect(GpuMask.liveBytes, masksBefore);
+  return [
+    for (final key in [frameKeys[0], if (overARange) frameKeys[1]])
+      coordinator.currentSurfaceOf(key),
+  ];
 }
