@@ -14,9 +14,11 @@ import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
+import 'package:anicel/src/models/track_conte_row.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 
+import '../../helpers/named_finders.dart';
 import '../../helpers/storyboard_host.dart';
 
 /// 🐞유저 2026-12-02: 「콘티패널에서 트랜지션레이어 빈공간 선택범위하고
@@ -100,12 +102,49 @@ Offset _at(WidgetTester tester, Finder strip, int frame) => Offset(
   tester.getRect(_s1Row).left + _cell * frame + _cell / 2,
   tester.getCenter(strip).dy,
 );
-Future<EditorSessionManager> _pump(WidgetTester tester) => pumpStoryboardHost(
-  tester,
-  _project(),
-  surface: const Size(1400, 900),
-  pixelsPerFrame: _cell,
+/// The conte's Position lane, twirled down under its row.
+final _positionLane = find.byKey(
+  const ValueKey<String>('storyboard-conte-lane-position-row-t'),
 );
+
+/// The panels, the conte's Transform lanes twirled down so a lane is there
+/// to sweep and to tap.
+Future<EditorSessionManager> _pump(WidgetTester tester) async {
+  final session = await pumpStoryboardHost(
+    tester,
+    _project(),
+    surface: const Size(1400, 900),
+    pixelsPerFrame: _cell,
+  );
+  await tester.tap(find.named('storyboard-lane-toggle-conte-1'));
+  await tester.pumpAndSettle();
+  await tester.tap(
+    find.named(
+      'storyboard-lane-group-toggle-${trackConteRowId(_track).value}-'
+      'transform-group',
+    ),
+  );
+  await tester.pumpAndSettle();
+  expect(_positionLane, findsOneWidget, reason: '⛔전제: a lane to sweep');
+  return session;
+}
+
+/// A mouse drag down the rail's labels from S1's to the cut row's, let go —
+/// the rows between selected.
+Future<void> _sweepLabels(WidgetTester tester) async {
+  final mouse = await tester.startGesture(
+    tester.getCenter(_s1Label),
+    kind: PointerDeviceKind.mouse,
+  );
+  await tester.pump();
+  await mouse.moveTo(tester.getCenter(_vLabel));
+  await tester.pump();
+  await mouse.up();
+  await tester.pumpAndSettle();
+}
+
+final _s1Label = find.byKey(const ValueKey<String>('storyboard-se-label-t-1'));
+final _vLabel = find.byKey(const ValueKey<String>('storyboard-track-label-t'));
 
 Future<void> _press(WidgetTester tester, Finder strip, int frame) async {
   final mouse = await tester.startGesture(
@@ -153,6 +192,7 @@ void main() {
     ('an S row', _s1Row, 1, 4),
     ('the cut row', _vRow, 1, 4),
     ('the conte\'s panels', _conteRow, 1, 4),
+    ('a lane of the conte', _positionLane, 1, 4),
   ];
   // Each row a tap lands on, at a frame no sweep above reaches.
   final tapped = [
@@ -160,6 +200,7 @@ void main() {
     ('a sound on S2', _s2Row, 8),
     ('the cut row', _vRow, 20),
     ('the transition row', _transitionRow, 20),
+    ('a lane of the conte', _positionLane, 20),
   ];
   for (final (selection, sweptRow, from, to) in swept) {
     for (final (target, tappedRow, frame) in tapped) {
@@ -175,5 +216,17 @@ void main() {
         expect(_live(session), isEmpty);
       });
     }
+  }
+  for (final (target, tappedRow, frame) in tapped) {
+    testWidgets('🎯rows selected by their labels, a tap on $target lets '
+        'them go', (tester) async {
+      final session = await _pump(tester);
+      await _sweepLabels(tester);
+      expect(_live(session), ['rows'], reason: '⛔전제: selected');
+
+      await _press(tester, tappedRow, frame);
+
+      expect(_live(session), isEmpty);
+    });
   }
 }
