@@ -305,11 +305,17 @@ final class _GridScreen {
     // drawing what is not up (mutants, 12-01): a lay after it lets go of it
     // whatever it was laid in ([_RenderGridScreen._composited]), and a row
     // that draws itself for good kept a run from laying any ahead.
+    // 🔬Nor between a turn and its rows' paint ([_aheadUp] — what they have
+    // not found yet): they paint in the turn's frame, and the lay that
+    // comes with them lets go of a frame laid before it — one drawn for
+    // nothing at every turn, in the very frame the turn is to be light in
+    // (main PC 12-01: 21 laid ahead over 10 turns, 10 let go of by a lay).
     if (box == null ||
         !box.attached ||
         texture == null ||
         !shows ||
         _ahead != null ||
+        _aheadUp.isNotEmpty ||
         texture.drawnLastFor != texture.shownFor) {
       return false;
     }

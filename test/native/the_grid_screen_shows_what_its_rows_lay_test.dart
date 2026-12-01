@@ -2412,6 +2412,37 @@ void main() {
       expect(gates, hasLength(2), reason: 'laid ahead, on the GPU');
     });
 
+    testWidgets('nothing is laid ahead between a turn and its rows painting '
+        'in it — a lay comes with them that would let it go — and it is '
+        'once they have', (tester) async {
+      var asked = 0;
+      final row = _Row(() => tile)
+        ..ahead = () {
+          asked += 1;
+          return aTurn();
+        };
+      final scroll = await standing(tester, row);
+      await layAhead(tester);
+      expect(laidAheadOn(tester), isTrue, reason: '⛔premise: laid ahead');
+      scroll.jumpTo(180);
+      await tester.pump();
+      asked = 0;
+
+      await layAhead(tester);
+
+      expect(asked, 0, reason: 'no row is asked');
+
+      row.layFrom(const Rect.fromLTWH(0, 0, 120, 20));
+      for (var frame = 0; frame < 4; frame += 1) {
+        await tester.pump();
+      }
+      expect(row.answers.last, isTrue, reason: '⛔premise: at rest again');
+      holding = true;
+      await layAhead(tester);
+      expect(asked, isPositive);
+      expect(gates, hasLength(1), reason: 'laid ahead, on the GPU');
+    });
+
     testWidgets('a grid gone lets go of what its frame laid ahead held', (
       tester,
     ) async {
