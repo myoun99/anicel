@@ -246,6 +246,21 @@ void main() {
     );
   }
 
+  /// The stamp a lift of [region]'s whole box carries — a cut piece's
+  /// ([liftSelectionPixels]); a move's stands over the ink alone.
+  BrushDab wholeBoxOf(
+    CanvasSelectionRegion region,
+    BitmapSurface surface,
+    String id,
+  ) => selectionStampDab(
+    liftSelectionPixels(
+      region: region,
+      surface: surface,
+      options: SelectionMaskOptions.none,
+      stampId: id,
+    )!,
+  );
+
   /// 🎯THE STAMP OF TILES TAKEN WHOLE IS THEIR INK, AS FAR PAST IT AS A WARP
   /// READS, WITHIN THE SELECTION (H108, 브러시/렌더링 2026-12-01 03:11 ·
   /// 07:4x): the box of [taken]'s ink on the canvas, grown by the farthest
@@ -382,7 +397,7 @@ void main() {
           what: 'the float',
           seen: true,
         );
-        final cut = cutToTheirInk(tiles.taken, boxOf(pixels.stampDab));
+        final cut = cutToTheirInk(tiles.taken, boxOf(pixels.eraseDab));
         expect(boxOf(lift.stampDab), cut, reason: 'it stands over their ink');
         expect(
           lift.stampDab.stamp!.rgba,
@@ -423,11 +438,7 @@ void main() {
         surface: surface,
         liftId: 'cut',
       )!.lift!.stampDab;
-      final whole = buildSelectionLiftDabs(
-        region: region,
-        surface: surface,
-        liftId: 'whole',
-      )!.stampDab;
+      final whole = wholeBoxOf(region, surface, 'whole');
       final move = AffineCarry(
         SelectionAffine(pivot: CanvasPoint(x: 0, y: 0), tx: 7.5, ty: -3.5),
         mode: ResampleMode.blend,
@@ -505,11 +516,7 @@ void main() {
       };
       final wholeBoxes = {
         for (final MapEntry(key: name, value: region) in around.entries)
-          name: buildSelectionLiftDabs(
-            region: region,
-            surface: surface,
-            liftId: 'whole $name',
-          )!.stampDab,
+          name: wholeBoxOf(region, surface, 'whole $name'),
       };
       expect(
         wholeBoxes.values.map(boxOf).toSet(),
@@ -550,13 +557,7 @@ void main() {
           liftId: 'cut',
         )!.lift!.stampDab,
       );
-      final whole = boxOf(
-        buildSelectionLiftDabs(
-          region: region,
-          surface: surface,
-          liftId: 'whole',
-        )!.stampDab,
-      );
+      final whole = boxOf(wholeBoxOf(region, surface, 'whole'));
       expect(
         cut.width * cut.height,
         lessThan(whole.width * whole.height),

@@ -81,6 +81,21 @@ sealed class SelectionClip {
     ({int left, int top, int width, int height}) box,
   ) => _WholeClip(box);
 
+  /// What [clip] selects over [box] — a part of its box —, and no more: a
+  /// move's lift over the ink under a selection (`buildSelectionLiftDabs`),
+  /// which gathers over its mask's box, reads the selection there alone.
+  /// Made on the engine as the window of [clip]'s own mask there
+  /// ([EngineSelectionMasks.window]) — the selection's bytes, not a second
+  /// reading of it.
+  ///
+  /// 🗣️H108 (a-transform-drag-reads-the-whole-selection-box, 브러시/렌더링
+  /// 2026-12-01 14:05 — 「들기가 선택 전체 상자가 아니라 잉크가 있는 상자의
+  /// 창을 읽게」).
+  factory SelectionClip.window(
+    SelectionClip clip,
+    ({int left, int top, int width, int height}) box,
+  ) => _WindowClip(clip, box);
+
   /// Every pixel this clip can select — the box of the whole reading, what
   /// [maskOnEngine] is made over and a lift takes (`liftSelectionPixels`);
   /// null where it can select none.
@@ -320,6 +335,33 @@ final class _WholeClip extends _CutFromItsBox {
   Uint8List get _overItsBox => _whole ??= Uint8List(box.width * box.height)
     ..fillRange(0, box.width * box.height, 255);
   Uint8List? _whole;
+}
+
+/// [_of] over [box] alone ([SelectionClip.window]): its mask the window of
+/// [_of]'s on the engine, and here the window [_of] reads.
+final class _WindowClip extends _CutFromItsBox {
+  _WindowClip(this._of, this.box);
+
+  final SelectionClip _of;
+
+  @override
+  final ({int left, int top, int width, int height}) box;
+
+  @override
+  GpuMask _madeOnEngine() =>
+      EngineSelectionMasks.window(_of.maskOnEngine(), box: box);
+
+  @override
+  bool get readsHere => _of.readsHere;
+
+  @override
+  Uint8List get _overItsBox => _read ??= _of.maskFor(
+    left: box.left,
+    top: box.top,
+    width: box.width,
+    height: box.height,
+  );
+  Uint8List? _read;
 }
 
 /// Whether every byte of [bytes] is at least [least] — 1 or 255 —, four at

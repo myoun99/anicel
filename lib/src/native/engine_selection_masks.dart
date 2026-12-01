@@ -153,6 +153,25 @@ abstract final class EngineSelectionMasks {
     );
   }
 
+  /// The part of [mask] — a selection's ([of]) — over [box], a part of its
+  /// own box, as a mask of its own, its bytes there
+  /// (`GpuSelectionMasks.window`): what reads a selection over a part of it
+  /// alone — a lift over the ink under it (`SelectionClip.window`). Nothing
+  /// waits.
+  static GpuMask window(
+    GpuMask mask, {
+    required ({int left, int top, int width, int height}) box,
+  }) {
+    debugMade += 1;
+    return kernels.window(
+      mask,
+      x: box.left,
+      y: box.top,
+      width: box.width,
+      height: box.height,
+    );
+  }
+
   /// The selection [spelled] (`CanvasSelectionRegion.spelled`) over [box]
   /// as its hard mask's runs, a row each — its selected pixels' starts and
   /// ends in turn, columns from the box's left (`GpuSelectionMasks.runs`):

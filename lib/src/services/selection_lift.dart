@@ -233,27 +233,27 @@ T? _gatherOnEngine<T>({
   });
 }
 
-/// What [clip] takes off [surface] over its box as a stamp named [id] —
-/// null where it takes nothing. [clip] selects a pixel at least: its box
-/// is asked of it first ([liftSelectionPixels]). On the engine it stays
+/// What [gather] takes off [surface] over its box as a stamp named [id] —
+/// null where it takes nothing. Its clip selects a pixel at least: its box
+/// is asked of the selection first ([_readOf]). On the engine it stays
 /// there ([EngineStampPictures.lifted]): its bytes are read only by what
 /// asks for them, and the next engine takes it off the same [surface]
 /// again — a value, as it stood when it was taken.
 BrushStampImage? _liftedStamp({
   required BitmapSurface surface,
-  required SelectionClip clip,
+  required _Gather gather,
   required bool takeWholePixels,
   required String id,
 }) {
-  final box = clip.box!;
+  final (:clip, :box) = gather;
   if (_gathersOnTheEngine(surface)) {
-    final lift = _liftWaitedFor(surface, () => clip, takeWholePixels);
+    final lift = _liftWaitedFor(surface, clip, takeWholePixels);
     final picture = lift();
     return picture == null ? null : _keptOnEngine(picture, box, lift, id);
   }
   final gathered = gatherMaskedSurfacePixels(
     surface: surface,
-    clip: clip,
+    clip: clip(),
     takeWholePixels: takeWholePixels,
   );
   if (!gathered.liftedAnything) {
@@ -340,10 +340,10 @@ GpuStampPicture Function() _orClear(
 }
 
 /// What a selection takes off a cel: the selection it read
-/// ([SelectionClip.of]), the box its stamp stands over — the clip's, or
-/// where every inked tile it meets is taken whole, their ink's
-/// ([liftTakingWholeTiles]) —, the straight-alpha pixels under it as that
-/// stamp, and whether a partly-covered pixel travelled whole.
+/// ([SelectionClip.of]), the box its stamp stands over — the clip's for a
+/// cut piece; a move's, the ink under it as far as a warp of it reads
+/// ([_toTheInk], [liftTakingWholeTiles]) —, the straight-alpha pixels under
+/// it as that stamp, and whether a partly-covered pixel travelled whole.
 typedef SelectionPixels = ({
   SelectionClip clip,
   ({int left, int top, int width, int height}) box,
@@ -357,7 +357,10 @@ typedef SelectionPixels = ({
 /// ⛔ONE LIFT. The move's lift and the cut piece (the cut tool, 전체
 /// 잘라내기, 픽셀 복사) each read the selection and gathered under it, the
 /// piece citing the move's law in a comment — the same steps twice, which is
-/// how one marquee comes to take two different sets of pixels.
+/// how one marquee comes to take two different sets of pixels. The move
+/// gathers over the ink under the selection alone ([buildSelectionLiftDabs]
+/// — the card asked it of the lift a box moves); a piece keeps the
+/// selection's box, where it is pasted back from (`CutPiece.originLeft`).
 SelectionPixels? liftSelectionPixels({
   required CanvasSelectionRegion region,
   required BitmapSurface surface,
@@ -365,37 +368,78 @@ SelectionPixels? liftSelectionPixels({
   required String stampId,
 }) {
   final read = _readOf(region, surface, options);
-  if (read == null) {
-    return null;
-  }
-  final (:clip, :box, :takeWholePixels) = read;
-  // Lift the surface pixels under the mask (straight alpha, byte copies).
-  final stamp = _liftedStamp(
-    surface: surface,
-    clip: clip,
-    takeWholePixels: takeWholePixels,
-    id: stampId,
-  );
-  if (stamp == null) {
-    return null;
-  }
-  return (
-    clip: clip,
-    box: box,
-    stamp: stamp,
-    takeWholePixels: takeWholePixels,
-  );
+  return read == null
+      ? null
+      : _lifted(surface, read, (clip: () => read.clip, box: read.box), stampId);
 }
 
-/// What a lift reads of [region] over [surface] at [options] before a
-/// pixel is taken: the selection, its box, and whether a partly-covered
-/// pixel travels whole. Null when the box is empty.
-({
+/// What [read] takes off [surface] through [gather], as the stamp named
+/// [id] — the surface pixels under the mask, straight alpha, byte copies:
+/// null where it takes nothing.
+SelectionPixels? _lifted(
+  BitmapSurface surface,
+  _Read read,
+  _Gather gather,
+  String id,
+) {
+  final (:clip, box: _, :takeWholePixels) = read;
+  final stamp = _liftedStamp(
+    surface: surface,
+    gather: gather,
+    takeWholePixels: takeWholePixels,
+    id: id,
+  );
+  return stamp == null
+      ? null
+      : (
+          clip: clip,
+          box: gather.box,
+          stamp: stamp,
+          takeWholePixels: takeWholePixels,
+        );
+}
+
+/// What a lift gathers through — asked at each take ([_liftWaitedFor]) —
+/// and the box it gathers over, its stamp's.
+typedef _Gather = ({
+  SelectionClip Function() clip,
+  ({int left, int top, int width, int height}) box,
+});
+
+/// What a move's lift of [read] off [surface] gathers: the selection over
+/// the ink of the tiles under its box — as far as a warp of that ink reads
+/// ([_asFarAsAWarpReads], the tiles' road's box) — through that window of
+/// it ([SelectionClip.window]); over its whole box where a tile there does
+/// not know its ink, or none holds any.
+///
+/// 🗣️H108 (a-transform-drag-reads-the-whole-selection-box, 브러시/렌더링
+/// 2026-12-01 14:05 · 관제 14:10 — 「통째 길과 같은 함수」): 🔬a box at
+/// rest over S5_BA cut 352 cut 1,053.4 MB of pictures ahead, each the whole
+/// box a selection framed for an eye or two (Surface Pro 11, 2026-12-01).
+/// Past the ink every pixel the selection takes is clear, and a resample
+/// reads 0 past its picture, so the warp of the smaller picture lands the
+/// larger's — as the tiles' road has it ([liftTakingWholeTiles]).
+_Gather _toTheInk(BitmapSurface surface, _Read read) {
+  final (:clip, :box, takeWholePixels: _) = read;
+  final ink = _inkUnder(surface, box);
+  final cut = ink == null ? box : _asFarAsAWarpReads(ink, box);
+  return cut == box
+      ? (clip: () => clip, box: box)
+      : (clip: () => SelectionClip.window(clip, cut), box: cut);
+}
+
+/// What a lift reads of a selection before a pixel is taken ([_readOf]):
+/// the selection, its box, and whether a partly-covered pixel travels
+/// whole.
+typedef _Read = ({
   SelectionClip clip,
   ({int left, int top, int width, int height}) box,
   bool takeWholePixels,
-})?
-_readOf(
+});
+
+/// What a lift reads of [region] over [surface] at [options] ([_Read]).
+/// Null when the box is empty.
+_Read? _readOf(
   CanvasSelectionRegion region,
   BitmapSurface surface,
   SelectionMaskOptions options,
@@ -523,10 +567,11 @@ TilesTakenWhole? liftTakingWholeTiles({
   return (lift: lift, taken: taken);
 }
 
-/// The box a lift of whole tiles takes ([liftTakingWholeTiles]): their
-/// [ink], grown by the farthest a warp of it reads ([GpuSampling.reach] —
-/// the lift does not know the mode its box will warp by), within the
-/// selection's [box].
+/// The box a move's lift takes — of whole tiles ([liftTakingWholeTiles]),
+/// or through the selection ([_toTheInk]): the [ink] under the
+/// selection's [box], grown by the farthest a warp of it reads
+/// ([GpuSampling.reach] — the lift does not know the mode its box will
+/// warp by), within that box.
 ///
 /// 🗣️H108 (a-big-transform-freezes-and-the-canvas-stops-following,
 /// 브러시/렌더링 2026-12-01 03:11 · 07:4x): 「통째로 든 타일 길의 스탬프는
@@ -593,15 +638,50 @@ bool selectionMaskIsHere(
   ({int left, int top, int width, int height}) box,
   bool takeWholePixels,
 ) {
+  final inkedTiles = _inkedTilesUnder(surface, box);
+  if (inkedTiles == null) {
+    return null;
+  }
   final taken = <TileCoord, BitmapTile>{};
   DirtyRegion? all;
-  final over = DirtyRegion(
-    left: box.left,
-    top: box.top,
-    rightExclusive: box.left + box.width,
-    bottomExclusive: box.top + box.height,
-  );
-  for (final covered in tilesCovering(surface, over)) {
+  for (final (:covered, :inked) in inkedTiles) {
+    if (!_takesTheInkWhole(clip, covered, inked, anyByte: takeWholePixels)) {
+      return null;
+    }
+    taken[covered.coord] = covered.tile;
+    all = all?.union(inked) ?? inked;
+  }
+  return (taken: taken, ink: all);
+}
+
+/// Where the ink of [surface]'s tiles under [box] lies within it — null
+/// where none of it does, or a tile there does not know its ink.
+DirtyRegion? _inkUnder(
+  BitmapSurface surface,
+  ({int left, int top, int width, int height}) box,
+) {
+  final inkedTiles = _inkedTilesUnder(surface, box);
+  if (inkedTiles == null) {
+    return null;
+  }
+  final over = _regionOf(box);
+  DirtyRegion? all;
+  for (final (covered: _, :inked) in inkedTiles) {
+    if (inked.intersection(over) case final under?) {
+      all = all?.union(under) ?? under;
+    }
+  }
+  return all;
+}
+
+/// Each tile of [surface] under [box] that holds ink, and where its ink
+/// lies on the canvas — null where one there does not know its ink.
+List<({CoveredTile covered, DirtyRegion inked})>? _inkedTilesUnder(
+  BitmapSurface surface,
+  ({int left, int top, int width, int height}) box,
+) {
+  final inkedTiles = <({CoveredTile covered, DirtyRegion inked})>[];
+  for (final covered in tilesCovering(surface, _regionOf(box))) {
     final tile = covered.tile;
     if (!tile.inkBoundsKnown) {
       return null;
@@ -610,20 +690,27 @@ bool selectionMaskIsHere(
     if (ink == null) {
       continue;
     }
-    final inked = DirtyRegion(
-      left: covered.worldLeft + ink.left,
-      top: covered.worldTop + ink.top,
-      rightExclusive: covered.worldLeft + ink.rightExclusive,
-      bottomExclusive: covered.worldTop + ink.bottomExclusive,
-    );
-    if (!_takesTheInkWhole(clip, covered, inked, anyByte: takeWholePixels)) {
-      return null;
-    }
-    taken[covered.coord] = tile;
-    all = all?.union(inked) ?? inked;
+    inkedTiles.add((
+      covered: covered,
+      inked: DirtyRegion(
+        left: covered.worldLeft + ink.left,
+        top: covered.worldTop + ink.top,
+        rightExclusive: covered.worldLeft + ink.rightExclusive,
+        bottomExclusive: covered.worldTop + ink.bottomExclusive,
+      ),
+    ));
   }
-  return (taken: taken, ink: all);
+  return inkedTiles;
 }
+
+/// [box] as the region it covers.
+DirtyRegion _regionOf(({int left, int top, int width, int height}) box) =>
+    DirtyRegion.fromXYWH(
+      x: box.left,
+      y: box.top,
+      width: box.width,
+      height: box.height,
+    );
 
 /// Whether [clip] takes whole every pixel of [inked] — the ink of
 /// [covered]'s tile. Where it takes every pixel of the tile its box meets,
@@ -667,8 +754,9 @@ final _tilesTakenWholeOf = Expando<Map<(TileCoord, bool), bool>>();
 int debugSelectionLiftsBuilt = 0;
 
 /// The lift pair for [region] over [surface]: the erase that takes what
-/// [liftSelectionPixels] took ([selectionEraseDab]), and the stamp carrying
-/// it. Null when the selection takes nothing.
+/// the selection takes ([selectionEraseDab]), and the stamp carrying it —
+/// gathered over the ink under it ([_toTheInk]). Null when the selection
+/// takes nothing.
 SelectionLiftDabs? buildSelectionLiftDabs({
   required CanvasSelectionRegion region,
   required BitmapSurface surface,
@@ -676,12 +764,10 @@ SelectionLiftDabs? buildSelectionLiftDabs({
   SelectionMaskOptions options = SelectionMaskOptions.none,
 }) {
   debugSelectionLiftsBuilt += 1;
-  final lifted = liftSelectionPixels(
-    region: region,
-    surface: surface,
-    options: options,
-    stampId: 'lift-stamp-$liftId',
-  );
+  final read = _readOf(region, surface, options);
+  final lifted = read == null
+      ? null
+      : _lifted(surface, read, _toTheInk(surface, read), 'lift-stamp-$liftId');
   return lifted == null ? null : _pairOf(lifted, liftId);
 }
 
@@ -716,10 +802,11 @@ Future<SelectionLiftDabs?> buildSelectionLiftDabsOnceTold({
   if (read == null) {
     return null;
   }
-  final (:clip, :box, :takeWholePixels) = read;
+  final (:clip, box: _, :takeWholePixels) = read;
+  final (clip: over, :box) = _toTheInk(surface, read);
   final lifted = _gatherOnEngine(
     surface: surface,
-    clip: clip,
+    clip: over(),
     takeWholePixels: takeWholePixels,
     by: EngineCelPixels.pass.lifted,
   );
@@ -736,7 +823,7 @@ Future<SelectionLiftDabs?> buildSelectionLiftDabsOnceTold({
     lifted,
     id: 'lift-stamp-$liftId',
     box: box,
-    lift: _orClear(_liftWaitedFor(surface, () => clip, takeWholePixels), box),
+    lift: _orClear(_liftWaitedFor(surface, over, takeWholePixels), box),
   );
   if (!await lifted.took) {
     return null;
@@ -749,10 +836,18 @@ Future<SelectionLiftDabs?> buildSelectionLiftDabsOnceTold({
 
 /// The pair [lifted] makes, named by [liftId]: the erase that takes it
 /// off its cel, and the stamp carrying it at its box.
-SelectionLiftDabs _pairOf(SelectionPixels lifted, String liftId) {
+SelectionLiftDabs _pairOf(SelectionPixels lifted, String liftId) =>
+    SelectionLiftDabs(
+      eraseDab: selectionEraseDab(lifted, id: 'lift-erase-$liftId'),
+      stampDab: selectionStampDab(lifted),
+    );
+
+/// The stamp carrying [lifted] at its box — what a lift pair lands it by
+/// ([_pairOf]).
+BrushDab selectionStampDab(SelectionPixels lifted) {
   final (clip: _, :box, :stamp, takeWholePixels: _) = lifted;
   final (:left, :top, :width, :height) = box;
-  final stampDab = BrushDab(
+  return BrushDab(
     center: CanvasPoint(x: left + width / 2, y: top + height / 2),
     color: 0xFF000000,
     size: math.max(width, height).toDouble(),
@@ -763,10 +858,6 @@ SelectionLiftDabs _pairOf(SelectionPixels lifted, String liftId) {
     pressure: 1,
     sequence: 1,
     stamp: stamp,
-  );
-  return SelectionLiftDabs(
-    eraseDab: selectionEraseDab(lifted, id: 'lift-erase-$liftId'),
-    stampDab: stampDab,
   );
 }
 
