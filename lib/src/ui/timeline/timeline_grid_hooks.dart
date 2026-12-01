@@ -152,6 +152,9 @@ class TimelineGridHooks {
     this.groupFoldOpenOf,
     this.laneGroupOpenOf,
     this.onToggleLayerLanes,
+    this.bigRowIds = const {},
+    this.onToggleBigRow,
+    this.bigRowOf,
     this.lanesForLayer,
     this.unionLaneForLayer,
     this.laneEdit,
@@ -590,6 +593,14 @@ class TimelineGridHooks {
 
   final ValueChanged<LayerId>? onToggleLayerLanes;
 
+  /// The rows standing BIG (I-187, `RailView.bigRowIds`) — view state, like
+  /// the graphs — and their button's press. Null mounts no button.
+  final Set<LayerId> bigRowIds;
+  final ValueChanged<LayerId>? onToggleBigRow;
+
+  /// A LIVE read of [bigRowIds], for the same reason as [laneOpenOf].
+  final bool Function(LayerId layerId)? bigRowOf;
+
   /// The host's lane provider — THE one the display rows were built with.
   /// A lane row re-derives through it when the drag gate hands it a
   /// previewed layer (R10), so the band's keys follow the drag per step
@@ -737,6 +748,7 @@ class TimelineGridHooks {
         attachFoldedRowIds: attachFoldedRowIds,
         activeLayerId: activeLayerId,
         fxEnabledOf: isLayerFxEnabled,
+        bigRowIds: bigRowIds,
       ),
       laneGraphs,
       selection: {...?rowSelection?.value},

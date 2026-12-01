@@ -166,6 +166,18 @@ class RailView {
     LaneGraphsView.none,
   );
 
+  /// The layer rows standing BIG (I-187) — three rows tall, their controls
+  /// on the first.
+  ///
+  /// 🗣️A VIEW SETTING, as the graphs are (유저 I-187 2026-12-01: 「언두로는
+  /// 기록안되게(tvp도 그럼). 대신 상태로는 저장되게」): the file keeps it beside
+  /// the project (`ProjectResume.bigRows`), a press takes no undo step, and
+  /// every use of a linked row and every row of a head stands with it
+  /// (F-302 — [followLinks], [followHeads]).
+  final ValueNotifier<Set<LayerId>> bigRowIds = ValueNotifier(
+    const <LayerId>{},
+  );
+
   // ↩️The STORYBOARD rail kept three twirl sets of its own here — its S
   // rows' lanes (by `seRowKey`), its V rows' lanes (by track id) and the
   // groups under them — session-only, and the S rows' apart from the very
@@ -197,9 +209,9 @@ class RailView {
       return;
     }
     _followed = links;
-    Map<String, V> likeCanonical<V>(Map<String, V> worn) =>
-        _wornLikeCanonical(worn, links);
-    _followGraphs(likeCanonical);
+    Map<K, V> likeCanonical<K, V>(Map<K, V> worn, _RowKeys<K> keys) =>
+        _wornLikeCanonical(worn, links, keys);
+    _follow(likeCanonical);
   }
 
   /// Rows that wear ONE head though no link holds them — a track's conte
@@ -215,8 +227,9 @@ class RailView {
   /// before it), so the rule asks the family: where ANY row has one, every
   /// row has.
   ///
-  /// [families] is read once, and only while a graph is open or a lane
-  /// pinned: it is asked after every history change, a stroke's included.
+  /// [families] is read once, and only while a graph is open, a lane pinned
+  /// or a row big: it is asked after every history change, a stroke's
+  /// included.
   ///
   /// ↩️The folds and the twirls were followed here too, until F-360 — the
   /// row a command makes in a family wears them: a conte row its track's
@@ -225,14 +238,17 @@ class RailView {
   void followHeads(Iterable<List<LayerId>> families) {
     List<List<LayerId>>? read;
     List<List<LayerId>> every() => read ??= families.toList();
-    Map<String, V> acrossFamilies<V>(Map<String, V> worn) =>
-        worn.isEmpty ? worn : _wornAcrossFamilies(worn, every());
-    _followGraphs(acrossFamilies);
+    Map<K, V> acrossFamilies<K, V>(Map<K, V> worn, _RowKeys<K> keys) =>
+        worn.isEmpty ? worn : _wornAcrossFamilies(worn, every(), keys);
+    _follow(acrossFamilies);
   }
 
-  /// What the rail keeps by a row's LANE — its open graphs and its pins —
-  /// made to wear what [wear] says, told only where that changed. ONE rule
-  /// for the two.
+  /// What the rail keeps by a row — its open graphs and its pins, by the
+  /// row's LANE, and whether it stands big, by the ROW (I-187) — made to
+  /// wear what [wear] says, told only where that changed. ONE rule for the
+  /// three: the big rows are the third that follows a row the way the
+  /// graphs do, so the rule took their keys as its parameter
+  /// ([_RowKeys]).
   ///
   /// ↩️The groups open inside a row's lanes were the third — 「ONE rule for
   /// the three, so a group and the graph standing in its lanes cannot
@@ -242,15 +258,18 @@ class RailView {
   /// on every row that is born from another — a new use and a new conte
   /// row take the rows they come from — and on every press, which reaches
   /// both through the same head.
-  void _followGraphs(Map<String, V> Function<V>(Map<String, V> worn) wear) {
+  void _follow(
+    Map<K, V> Function<K, V>(Map<K, V> worn, _RowKeys<K> keys) wear,
+  ) {
     final graphs = laneGraphs.value;
     final followed = graphs.copyWith(
-      open: wear(graphs.open),
-      pinned: wear(_worn(graphs.pinned)).keys.toSet(),
+      open: wear(graphs.open, _byLane),
+      pinned: wear(_worn(graphs.pinned), _byLane).keys.toSet(),
     );
     if (followed != graphs) {
       laneGraphs.value = followed;
     }
+    _tell(bigRowIds, wear(_worn(bigRowIds.value), _byRow).keys.toSet());
   }
 
   /// Every set above, as ONE listenable: what a surface that draws a rail
@@ -269,6 +288,7 @@ class RailView {
     _expandedLaneGroupKeys,
     _twirledTrackIds,
     laneGraphs,
+    bigRowIds,
   ]);
 
   void dispose() {
@@ -279,36 +299,48 @@ class RailView {
     _expandedLaneGroupKeys.dispose();
     _twirledTrackIds.dispose();
     laneGraphs.dispose();
+    bigRowIds.dispose();
   }
 }
 
-/// A set of keys as what its rows wear: each key, worn.
-Map<String, bool> _worn(Set<String> keys) => {
-  for (final key in keys) key: true,
-};
+/// How a set the rail keeps by a row names its rows ([RailView._follow]):
+/// the row a key is of, and the same key on another row.
+typedef _RowKeys<K> = ({
+  LayerId? Function(K key) rowOf,
+  K Function(K key, LayerId row) on,
+});
 
-/// [worn] — what rows wear, by `laneGroupKey` — with every use of a link
-/// group's row wearing what its CANONICAL row wears, lane by lane, and
-/// nothing of its own ([RailView.followLinks]).
-Map<String, V> _wornLikeCanonical<V>(
-  Map<String, V> worn,
+/// Kept by a row's LANE (`laneGroupKey`): the graphs and the pins.
+final _RowKeys<String> _byLane = (
+  rowOf: (key) => parseLaneGroupKey(key)?.layerId,
+  on: (key, row) => laneGroupKey(row, parseLaneGroupKey(key)!.laneId),
+);
+
+/// Kept by the ROW itself: the big rows.
+final _RowKeys<LayerId> _byRow = (rowOf: (row) => row, on: (_, row) => row);
+
+/// A set of keys as what its rows wear: each key, worn.
+Map<K, bool> _worn<K>(Set<K> keys) => {for (final key in keys) key: true};
+
+/// [worn] — what rows wear, by [keys] — with every use of a link group's
+/// row wearing what its CANONICAL row wears, key by key, and nothing of its
+/// own ([RailView.followLinks]).
+Map<K, V> _wornLikeCanonical<K, V>(
+  Map<K, V> worn,
   LayerLinkRegistry links,
+  _RowKeys<K> keys,
 ) {
-  final next = Map<String, V>.of(worn);
+  final next = Map<K, V>.of(worn);
   for (final group in links.groups) {
     final uses = {for (final member in group.members) member.layerId};
-    final canonical = {
-      for (final MapEntry(:key, :value) in worn.entries)
-        if (parseLaneGroupKey(key) case final row?
-            when row.layerId == group.canonical.layerId)
-          row.laneId: value,
-    };
-    next.removeWhere(
-      (key, _) => uses.contains(parseLaneGroupKey(key)?.layerId),
-    );
+    final canonical = [
+      for (final entry in worn.entries)
+        if (keys.rowOf(entry.key) == group.canonical.layerId) entry,
+    ];
+    next.removeWhere((key, _) => uses.contains(keys.rowOf(key)));
     for (final use in uses) {
-      for (final MapEntry(key: laneId, :value) in canonical.entries) {
-        next[laneGroupKey(use, laneId)] = value;
+      for (final MapEntry(:key, :value) in canonical) {
+        next[keys.on(key, use)] = value;
       }
     }
   }
@@ -321,23 +353,27 @@ Map<String, V> _wornLikeCanonical<V>(
 /// row as on the timeline's (I-73 ④ⓔ), and the graphs in their place. A row
 /// a command just made takes on what the others show, so the rows a
 /// projection row draws do not come and go with the cut it stands in.
-Map<String, V> _wornAcrossFamilies<V>(
-  Map<String, V> worn,
+///
+/// What the family wears is gathered by each key as it stands on the
+/// family's first row, so one lane — or the row itself — is one entry
+/// whichever row wore it.
+Map<K, V> _wornAcrossFamilies<K, V>(
+  Map<K, V> worn,
   List<List<LayerId>> families,
+  _RowKeys<K> keys,
 ) {
-  final next = Map<String, V>.of(worn);
+  final next = Map<K, V>.of(worn);
   for (final family in families) {
     final members = family.toSet();
-    final across = <String, V>{};
+    final across = <K, V>{};
     for (final MapEntry(:key, :value) in worn.entries) {
-      if (parseLaneGroupKey(key) case final row?
-          when members.contains(row.layerId)) {
-        across.putIfAbsent(row.laneId, () => value);
+      if (keys.rowOf(key) case final row? when members.contains(row)) {
+        across.putIfAbsent(keys.on(key, family.first), () => value);
       }
     }
     for (final member in family) {
-      for (final MapEntry(key: laneId, :value) in across.entries) {
-        next.putIfAbsent(laneGroupKey(member, laneId), () => value);
+      for (final MapEntry(:key, :value) in across.entries) {
+        next.putIfAbsent(keys.on(key, member), () => value);
       }
     }
   }

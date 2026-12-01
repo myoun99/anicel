@@ -44,6 +44,7 @@ List<RailToggleColumn<TimelineDisplayRow>> timelineSwipeColumns({
   fx: _fx(hooks),
   clip: _clip(hooks),
   timesheet: _timesheet(hooks),
+  bigRow: _bigRow(hooks),
   laneToggle: _laneToggle(hooks),
   graph: _graph(hooks),
   lanePin: _lanePin(hooks),
@@ -88,6 +89,10 @@ typedef RailSwipeHooks = ({
   ValueChanged<LayerId>? onToggleLayerLanes,
   List<PropertyLaneRow> Function(Layer layer)? lanesForLayer,
   bool Function(LayerId layerId) laneOpenOf,
+  // I-187: a row's big-row button, and whether the row stands big — read
+  // live, as the twirl is.
+  ValueChanged<LayerId>? onToggleBigRow,
+  bool Function(LayerId layerId) bigRowOf,
   LaneGraphVerbs? laneGraphVerbs,
   LaneGraphsView Function() laneGraphsNow,
   RailRowHands hands,
@@ -160,6 +165,9 @@ RailSwipeHooks timelineRailSwipeHooks(
   laneOpenOf: (layerId) =>
       hooks.laneOpenOf?.call(layerId) ??
       hooks.expandedLaneLayerIds.contains(layerId),
+  onToggleBigRow: hooks.onToggleBigRow,
+  bigRowOf: (layerId) =>
+      hooks.bigRowOf?.call(layerId) ?? hooks.bigRowIds.contains(layerId),
   laneGraphVerbs: hooks.laneGraphVerbs,
   laneGraphsNow: () => hooks.laneGraphsNow?.call() ?? hooks.laneGraphs,
   hands: handsEveryRow,
@@ -346,6 +354,17 @@ RailToggle<TimelineDisplayRow>? _clip(RailSwipeHooks hooks) {
     valueOf: (row) => !row.isLane && row.layer.kind.takesClipping
         ? hooks.layerClipsOf?.call(row.layer.id) ?? row.layer.clipsToBelow
         : null,
+    toggle: (row) => onToggle(row.layer.id),
+  );
+}
+
+/// I-187: every layer row wears the big-row button, of every kind
+/// (절대명령 2 — rows are not told apart by kind); a lane wears none.
+RailToggle<TimelineDisplayRow>? _bigRow(RailSwipeHooks hooks) {
+  final onToggle = hooks.onToggleBigRow;
+  if (onToggle == null) return null;
+  return (
+    valueOf: (row) => row.isLane ? null : hooks.bigRowOf(row.layer.id),
     toggle: (row) => onToggle(row.layer.id),
   );
 }

@@ -162,6 +162,9 @@ class TimelinePanel extends StatefulWidget {
     this.groupFoldOpenOf,
     this.laneGroupOpenOf,
     this.onToggleLayerLanes,
+    this.bigRowIds = const {},
+    this.onToggleBigRow,
+    this.bigRowOf,
     this.lanesForLayer,
     this.unionLaneForLayer,
     this.laneEdit,
@@ -603,6 +606,11 @@ class TimelinePanel extends StatefulWidget {
   /// Forwarded to the grids — see [TimelineGridHooks.laneGroupOpenOf].
   final bool Function(LayerId layerId, String headerLaneId)? laneGroupOpenOf;
   final ValueChanged<LayerId>? onToggleLayerLanes;
+
+  /// Forwarded to the grids — see [TimelineGridHooks.bigRowIds] (I-187).
+  final Set<LayerId> bigRowIds;
+  final ValueChanged<LayerId>? onToggleBigRow;
+  final bool Function(LayerId layerId)? bigRowOf;
   final List<PropertyLaneRow> Function(Layer layer)? lanesForLayer;
 
   /// The union-summary provider (the CAMERA row's key markers, B4) — see
@@ -815,6 +823,9 @@ class _TimelinePanelState extends State<TimelinePanel> {
       laneOpenOf: widget.laneOpenOf,
       laneGroupOnOf: widget.laneGroupOnOf,
       onToggleLayerLanes: widget.onToggleLayerLanes,
+      bigRowIds: widget.bigRowIds,
+      onToggleBigRow: widget.onToggleBigRow,
+      bigRowOf: widget.bigRowOf,
       lanesForLayer: widget.lanesForLayer,
       unionLaneForLayer: widget.unionLaneForLayer,
       laneEdit: widget.laneEdit,

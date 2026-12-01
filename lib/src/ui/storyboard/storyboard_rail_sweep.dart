@@ -115,6 +115,10 @@ class _StoryboardRailSweep {
         final drawn? => _rows._openNow(drawn.twirl),
         null => false,
       },
+      // I-187: this rail's rows wear no big-row button (I-187-Q6 asks
+      // whether they should), so they carry no column.
+      onToggleBigRow: null,
+      bigRowOf: (_) => false,
       laneGraphVerbs: _rows._laneGraphVerbs,
       laneGraphsNow: () => switch (widget.laneGraphsNow) {
         final now? => _rows._graphsOnTheRows(now()),

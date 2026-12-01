@@ -30,6 +30,7 @@ class TabRailWiring {
     : expandedLaneLayerIds = _session.railView.expandedLaneLayerIds.value,
       expandedLaneGroupKeys = _session.railView.expandedLaneGroupKeys.value,
       laneGraphs = _session.railView.laneGraphs.value,
+      bigRowIds = _session.railView.bigRowIds.value,
       hiddenSections = _session.railView.hiddenSections.value,
       rowFilter = _session.railView.rowFilter.value,
       attachFoldedRowIds =
@@ -53,6 +54,13 @@ class TabRailWiring {
   /// buttons.
   final LaneGraphsView laneGraphs;
   LaneGraphVerbs get laneGraphVerbs => _presses.laneGraphVerbs;
+
+  /// The rows standing big (I-187), their button, and the live read a sweep
+  /// begun on it spreads by.
+  final Set<LayerId> bigRowIds;
+  void toggleBigRow(LayerId pressed) => _presses.toggleBigRow(pressed);
+  bool bigRowNow(LayerId layerId) =>
+      _session.railView.bigRowIds.value.contains(layerId);
 
   /// The SE / camera sections the toolbar's toggles hide.
   final Set<TimelineSection> hiddenSections;

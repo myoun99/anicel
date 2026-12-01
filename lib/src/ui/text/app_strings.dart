@@ -2377,6 +2377,8 @@ enum AppStrings {
   String get railAddToTimesheet => _s('railAddToTimesheet');
   String get railCollapseLanes => _s('railCollapseLanes');
   String get railExpandLanes => _s('railExpandLanes');
+  String get railShowRowBig => _s('railShowRowBig');
+  String get railShowRowSmall => _s('railShowRowSmall');
   String get railOnionSkinOn => _s('railOnionSkinOn');
   String get railOnionSkin => _s('railOnionSkin');
   String get railLaneGraphOn => _s('railLaneGraphOn');
@@ -3851,6 +3853,8 @@ enum AppStrings {
     'railAddToTimesheet': 'Add to timesheet',
     'railCollapseLanes': 'Collapse lanes',
     'railExpandLanes': 'Expand lanes',
+    'railShowRowBig': 'Show the row big',
+    'railShowRowSmall': 'Show the row small',
     'railOnionSkinOn': 'Onion skin (on)',
     'railOnionSkin': 'Onion skin',
     'railLaneGraphOn': 'Graph (on)',
@@ -5790,6 +5794,8 @@ enum AppStrings {
     'railAddToTimesheet': 'シートに載せる',
     'railCollapseLanes': 'レーンを畳む',
     'railExpandLanes': 'レーンを展開',
+    'railShowRowBig': '行を大きく表示',
+    'railShowRowSmall': '行を元の大きさに戻す',
     'railOnionSkinOn': 'オニオンスキン（オン）',
     'railOnionSkin': 'オニオンスキン',
     'railLaneGraphOn': 'グラフ（オン）',
@@ -7768,6 +7774,8 @@ enum AppStrings {
     'railAddToTimesheet': '시트에 올리기',
     'railCollapseLanes': '레인 접기',
     'railExpandLanes': '레인 펼치기',
+    'railShowRowBig': '행 크게 보기',
+    'railShowRowSmall': '행 원래 크기로',
     'railOnionSkinOn': '어니언 스킨 (켜짐)',
     'railOnionSkin': '어니언 스킨',
     'railLaneGraphOn': '그래프 (켜짐)',
@@ -9917,6 +9925,8 @@ enum AppStrings {
     'railAddToTimesheet': 'Mettre sur la feuille',
     'railCollapseLanes': 'Replier les pistes',
     'railExpandLanes': 'Déplier les pistes',
+    'railShowRowBig': 'Agrandir la ligne',
+    'railShowRowSmall': 'Rétablir la taille de la ligne',
     'railOnionSkinOn': "Pelure d'oignon (activée)",
     'railOnionSkin': "Pelure d'oignon",
     'railLaneGraphOn': 'Graphique (activé)',
@@ -11826,6 +11836,8 @@ enum AppStrings {
     'railAddToTimesheet': '放上摄影表',
     'railCollapseLanes': '折叠轨道',
     'railExpandLanes': '展开轨道',
+    'railShowRowBig': '放大显示该行',
+    'railShowRowSmall': '恢复该行大小',
     'railOnionSkinOn': '洋葱皮（开）',
     'railOnionSkin': '洋葱皮',
     'railLaneGraphOn': '图表（开）',

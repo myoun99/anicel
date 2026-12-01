@@ -4242,6 +4242,7 @@ class EditorSessionManager extends ChangeNotifier
     timelineZoom: timelineZoom,
     panelViews: panelViews,
     laneGraphs: railView.laneGraphs,
+    bigRows: railView.bigRowIds,
     hiddenSections: railView.hiddenSections,
     mediaFileViews: mediaFileViews,
   );

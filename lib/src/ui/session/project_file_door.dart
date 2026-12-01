@@ -17,6 +17,7 @@ import 'package:flutter/foundation.dart' show ValueNotifier;
 import '../../models/brush_frame_key.dart';
 import '../../models/conte/conte_ink_keys.dart';
 import '../../models/cut_id.dart';
+import '../../models/layer_id.dart';
 import '../../models/layer_sections.dart' show TimelineSection;
 import '../../models/media_asset.dart' show MediaCarry;
 import '../../models/playback_mode.dart' show defaultPlaybackMode;
@@ -153,6 +154,7 @@ class ProjectFileDoor {
     required TimelineZoomMemory timelineZoom,
     required PanelViewMemory panelViews,
     required ValueNotifier<LaneGraphsView> laneGraphs,
+    required ValueNotifier<Set<LayerId>> bigRows,
     required ValueNotifier<Set<TimelineSection>> hiddenSections,
     required MediaFileViews mediaFileViews,
   }) : _file = file,
@@ -160,6 +162,7 @@ class ProjectFileDoor {
        _timelineZoom = timelineZoom,
        _panelViews = panelViews,
        _laneGraphs = laneGraphs,
+       _bigRows = bigRows,
        _hiddenSections = hiddenSections,
        _mediaFileViews = mediaFileViews,
        _failedCopies = failedCopies,
@@ -197,6 +200,10 @@ class ProjectFileDoor {
   /// Whose header graphs and pinned lanes a save keeps and an open puts
   /// back ([ProjectResume.laneGraphs]) — the rail's (`RailView.laneGraphs`).
   final ValueNotifier<LaneGraphsView> _laneGraphs;
+
+  /// Whose big rows a save keeps and an open puts back
+  /// ([ProjectResume.bigRows], I-187) — the rail's (`RailView.bigRowIds`).
+  final ValueNotifier<Set<LayerId>> _bigRows;
 
   /// Whose hidden SE and camera sections a save keeps and an open puts
   /// back ([ProjectResume.hiddenSections], H77) — the rail's
@@ -957,6 +964,7 @@ class ProjectFileDoor {
     layerAxisOffsets: _panelViews.layerAxisOffsets.awayFromTheStart,
     rulerView: _panelViews.rulerView.value,
     laneGraphs: _laneGraphs.value,
+    bigRows: _bigRows.value,
     hiddenSections: _hiddenSections.value,
     mediaFileViews: _mediaFileViews.views,
   );
@@ -1269,6 +1277,13 @@ class ProjectFileDoor {
     // session, skipping only the ids in use, so a graph kept for a row
     // deleted since would open on the next row minted with its id.
     _laneGraphs.value = _graphsOnRowsOf(project, resume.laneGraphs);
+    // The big rows as they stood (I-187) — each a row the project still
+    // has, for the graphs' reason.
+    final rows = projectLayerIdValues(project);
+    _bigRows.value = {
+      for (final row in resume.bigRows)
+        if (rows.contains(row.value)) row,
+    };
     // Each file the viewers showed, at the page and the framing it was left
     // at (F-382) — set before a viewer is seeded from the project.
     _mediaFileViews.standAt(resume.mediaFileViews);

@@ -1721,6 +1721,9 @@ enum RailSwipeColumn {
   clip,
   timesheet,
 
+  /// A layer row's big-row button (I-187).
+  bigRow,
+
   /// A layer row's twirl of its property lanes.
   laneToggle,
 

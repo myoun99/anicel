@@ -82,7 +82,8 @@ List<TimelineSectionRun> timelineSectionRunsOf<T>(
   return List.unmodifiable(runs);
 }
 
-/// Layer-axis extent of one display row: a row's height — but a row the
+/// Layer-axis extent of one display row: a row's height — a BIG row's
+/// three (I-187, [TimelineGridMetrics.layerRowExtent]) — but a row the
 /// enlarged graph folds ([TimelineDisplayRow.folded]) stands as its thin
 /// strip, and an open graph folded stands as ONE strip, its first lane's:
 /// the mock's 5판 thins a shut group lane by lane and an open graph whole.
@@ -91,7 +92,7 @@ double timelineDisplayRowExtent(
   TimelineGridMetrics metrics,
 ) {
   if (!row.folded) {
-    return metrics.layerRowHeight;
+    return metrics.layerRowExtent(big: row.big);
   }
   return switch (row.graph) {
     final seat? when seat.lanes.first != row.lane?.laneId => 0,

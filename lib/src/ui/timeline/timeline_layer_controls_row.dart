@@ -184,6 +184,8 @@ class TimelineLayerControlsRow extends StatelessWidget {
     this.hasLanes = false,
     this.lanesExpanded = false,
     this.onToggleLanes,
+    this.big = false,
+    this.onToggleBigRow,
     this.depth = 0,
     this.groupFold = noGroupFold,
     this.onToggleGroupFold,
@@ -311,6 +313,11 @@ class TimelineLayerControlsRow extends StatelessWidget {
   final bool lanesExpanded;
   final ValueChanged<LayerId>? onToggleLanes;
 
+  /// Whether the row stands BIG (I-187) — [timelineBigRowRows] rows across
+  /// — and its button's press; null mounts no button.
+  final bool big;
+  final ValueChanged<LayerId>? onToggleBigRow;
+
   /// Folder nesting indent (0 = top level).
   final int depth;
 
@@ -403,10 +410,32 @@ class TimelineLayerControlsRow extends StatelessWidget {
       mainExtent ??
       metrics.layerControlsWidth - metrics.sectionLabelGutterWidth;
 
-  /// The row's cross extent is the layer row height on both surfaces — a
-  /// column is as wide as a row is tall (`xsheet_transposed_metrics_test`).
-  Size get _size =>
-      sizeAlong(axis, along: _mainExtent, across: metrics.layerRowHeight);
+  /// The row's cross extent is the layer row's on both surfaces — a column
+  /// is as wide as a row is tall (`xsheet_transposed_metrics_test`) — a big
+  /// row's three ([TimelineGridMetrics.layerRowExtent]).
+  Size get _size => sizeAlong(
+    axis,
+    along: _mainExtent,
+    across: metrics.layerRowExtent(big: big),
+  );
+
+  /// A BIG row's controls keep its FIRST line, and its plate — the line the
+  /// rows are told apart by with it — stands the whole row.
+  ///
+  /// 🗣️I-187-Q3 (유저 2026-12-02): 「R2 R1 + 그 아래 이 행의 지금 프레임
+  /// 그림 한 장」 — R1 being 「펼쳐도 컨트롤 줄이 안 움직인다」 — with 「레이어를
+  /// 구분짓는 가로선을 제대로 영역 아래에 오게. 지금 시안보면 프레임 그림
+  /// 위에있음」.
+  Widget _onTheFirstLine(Widget controls) {
+    if (!big) return controls;
+    final line = metrics.layerRowHeight;
+    return Align(
+      alignment: AlignmentDirectional.topStart,
+      child: _horizontal
+          ? SizedBox(height: line, child: controls)
+          : SizedBox(width: line, child: controls),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -516,15 +545,17 @@ class TimelineLayerControlsRow extends StatelessWidget {
           // shared skeleton in the shared order at the shared extents,
           // running downward: the same list the rail's rows and the legend
           // above read.
-          child: Flex(
-            direction: axis,
-            crossAxisAlignment: _crossAxisAlignment,
-            children: [
-              ..._leadingCells(context),
-              ?_depthGuides(colorScheme),
-              _nameArea(context, colorScheme),
-              ..._trailingCells(context, colorScheme),
-            ],
+          child: _onTheFirstLine(
+            Flex(
+              direction: axis,
+              crossAxisAlignment: _crossAxisAlignment,
+              children: [
+                ..._leadingCells(context),
+                ?_depthGuides(colorScheme),
+                _nameArea(context, colorScheme),
+                ..._trailingCells(context, colorScheme),
+              ],
+            ),
           ),
         ),
       );
@@ -628,6 +659,16 @@ class TimelineLayerControlsRow extends StatelessWidget {
   List<Widget> _leadingCells(BuildContext context) => layerRailLeadingCells(
     axis: axis,
     includeSectionSlot: _horizontal,
+    bigRow: layerRailBigRowCell(
+      keyPrefix: keyPrefix,
+      axis: axis,
+      idValue: '${layer.id}',
+      big: big,
+      onPressed: switch (onToggleBigRow) {
+        final onToggle? => () => onToggle(layerIdNow(context, layer.id)),
+        null => null,
+      },
+    ),
     laneToggle: _laneToggle(context),
     timesheet: layerRailTimesheetCell(
       keyPrefix: keyPrefix,

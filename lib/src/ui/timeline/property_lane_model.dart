@@ -332,6 +332,7 @@ class TimelineDisplayRow {
     this.layer, {
     required this.layerIndex,
     this.depth = 0,
+    this.big = false,
   }) : lane = null,
        graph = null,
        folded = false;
@@ -342,7 +343,8 @@ class TimelineDisplayRow {
     required this.layerIndex,
     this.graph,
     this.folded = false,
-  }) : depth = 0;
+  }) : depth = 0,
+       big = false;
 
   /// The owning layer. A FOLDER row is just a layer row whose layer is a
   /// folder — there is no representative-member hack any more, which is
@@ -365,6 +367,14 @@ class TimelineDisplayRow {
   /// stands while that graph has the panel. Every header and every layer
   /// row stand whole (the mock's 5판).
   final bool folded;
+
+  /// Whether this LAYER row stands BIG — [timelineBigRowRows] rows tall
+  /// (`TimelineGridMetrics.layerRowExtent`) — by its big-row button.
+  ///
+  /// 🗣️I-187 (유저 2026-12-01): 「레이어를 크게 펼쳐서 보는 버튼 … 언두로는
+  /// 기록안되게(tvp도 그럼). 대신 상태로는 저장되게」 — view state, as a header
+  /// graph is (`RailView.bigRowIds`). A lane is never big.
+  final bool big;
 
   /// This lane as a header graph draws it — the same row, drawn in its
   /// group's graph where [seat] is one, and [folded] where one enlarged
@@ -888,6 +898,9 @@ List<TimelineDisplayRow> buildTimelineDisplayRows({
   LayerId? activeLayerId,
   bool Function(LayerId layerId)? fxEnabledOf,
 
+  /// The rows standing BIG ([TimelineDisplayRow.big]).
+  Set<LayerId> bigRowIds = const {},
+
   /// The MODEL stack, when [layers] is a display-ordered copy: folder
   /// membership is resolved against it so nesting reads the same in every
   /// orientation. Defaults to [layers].
@@ -963,6 +976,7 @@ List<TimelineDisplayRow> buildTimelineDisplayRows({
             ? folders.depthOf(layer.folderId)
             : folders.depthOf((layerById[attachBaseId] ?? layer).folderId) +
                   attachFolderLevelsAbove(layer, modelStack),
+        big: bigRowIds.contains(layer.id),
       ),
     );
     if (!expandedLayerIds.contains(layer.id)) {

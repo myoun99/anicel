@@ -177,6 +177,30 @@ class SessionRowButtonPresses {
         description: 'Toggle group fold',
       );
 
+  /// A row stood BIG, or back (I-187) — across the selection as every
+  /// button on the row is (I-32), and on every use of a linked row and
+  /// every row of its head with it (F-302, as a header graph is).
+  ///
+  /// ⚠️View state: it writes the rail's view, not the project, so the one
+  /// step [RowSelection.pressAcross] opens files nothing — no undo (유저
+  /// I-187: 「언두로는 기록안되게(tvp도 그럼)」).
+  void toggleBigRow(LayerId pressed) => session.rowSelectionVerbs.pressAcross(
+    pressed,
+    valueOf: (id) => _row(id) == null
+        ? null
+        : session.railView.bigRowIds.value.contains(id),
+    flip: _flipBigRow,
+    description: 'Toggle big row',
+  );
+
+  void _flipBigRow(LayerId id) {
+    final big = session.railView.bigRowIds;
+    final everyUse = {id, ...session.rowsFoldingWith(id)};
+    big.value = big.value.contains(id)
+        ? big.value.difference(everyUse)
+        : {...big.value, ...everyUse};
+  }
+
   bool? _lanesOpen(LayerId id) {
     // The V row: no layer, so no layer's lanes to ask about — its button is
     // drawn only while its track has some, and its twirl is its track's.

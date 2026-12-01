@@ -44,6 +44,11 @@ const double timelineFrameCellWidth = 24;
 /// 52 → 28 (same round).
 const double timelineLayerRowHeight = 28;
 
+/// How many rows tall a BIG row stands (I-187): its controls keep the
+/// first, and the rest is the room its picture is drawn in.
+/// 🗣️I-187-Q5 (유저 2026-12-02): 「3배(84)」, asked against 2배(56).
+const int timelineBigRowRows = 3;
+
 /// A layer row's height where it is shown: [timelineLayerRowHeight] and
 /// its name's growth under the OS text size ([timelineLayerRowGrowthIn]) —
 /// 0 at 1×, so nothing drawn at 1× moves.
@@ -285,6 +290,12 @@ class TimelineGridMetrics {
 
   /// Height of each layer row and the frame header row.
   final double layerRowHeight;
+
+  /// A layer row's extent on the layer axis: [layerRowHeight], or
+  /// [timelineBigRowRows] of it on a row its big-row button stands up
+  /// (I-187). The ledger's and the rail row's — one number for the two.
+  double layerRowExtent({required bool big}) =>
+      big ? layerRowHeight * timelineBigRowRows : layerRowHeight;
 
   /// Width of the layer-axis bar's column, at the frame area's far right
   /// ([timelineVerticalScrollbarWidth]).
