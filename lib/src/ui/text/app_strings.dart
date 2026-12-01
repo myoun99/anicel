@@ -10028,7 +10028,7 @@ enum AppStrings {
     'tlKey': 'Clé',
     'shortcutAction.frame-select-row-span': 'Sélectionner toute la ligne',
     'linkWindowUnlink': 'Délier',
-    'linkWindowUnlinkLinkedCut': "Les calques d'une coupe liée se délient avec la coupe",
+    'linkWindowUnlinkLinkedCut': "Les calques d'un plan lié se délient avec le plan",
     'syncedWith': 'Synchronisé avec',
     'linkWindowUnsync': 'Désynchroniser',
     'tlResetGroup': 'Réinitialiser (garde les clés)',
