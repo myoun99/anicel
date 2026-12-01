@@ -231,8 +231,20 @@ impl Screen {
         let Some(laid) = canvas.laid() else {
             return fail("a screen's canvas is kept in no pool");
         };
-        let over = [Step::Solid { colour: ground, rect: rect.map(|edge| edge as i32) }, row(map)];
-        let steps = if ground >> 24 == 0 { &over[1..] } else { &over[..] };
-        composite.show(engine, &plan(laid.as_tiles(), steps), target, rect, budget)
+        let (rows, from) = rows_over(ground, rect, map);
+        composite.show(engine, &plan(laid.as_tiles(), &rows[from..]), target, rect, budget)
     }
+}
+
+/// The rows a screen shown over `ground` across `rect` lays, the lowest
+/// first, and which of them is the first laid: the ground, a solid row,
+/// and over it the screen's one posed by `map` — the screen's one alone
+/// where the ground has no alpha. ⚠️A ground of no alpha laid would change
+/// no texel and no test of bytes: what it costs is a row blended at every
+/// texel of every frame a screen shows, so the rows are counted where they
+/// are made (🔬2026-12-01: the ground laid whatever its alpha, every pin
+/// of bytes stood).
+pub(crate) fn rows_over(ground: u32, rect: [u32; 4], map: ResampleMap) -> ([Step; 2], usize) {
+    let rows = [Step::Solid { colour: ground, rect: rect.map(|edge| edge as i32) }, row(map)];
+    (rows, usize::from(ground >> 24 == 0))
 }

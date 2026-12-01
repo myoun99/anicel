@@ -4,7 +4,7 @@
 //! and against the composite shown through the camera unkept; never
 //! against a CPU copy of a formula (`kernels/mod.rs` has why).
 
-use super::{Camera, Screen, affine, meets, row};
+use super::{Camera, Screen, affine, meets, row, rows_over};
 use crate::device::{Engine, gpu_engine_waits_here};
 use crate::kernels::blend::mode::NORMAL;
 use crate::kernels::composite::abi::{gpu_engine_pictures_give_back, gpu_engine_pictures_idle_bytes};
@@ -737,6 +737,29 @@ fn a_screen_shown_over_a_ground_is_its_canvas_laid_over_that_colour() {
     }
     assert!(shown_over(&screen, camera, 0, whole) == bare);
     assert!(shown_over(&screen, camera, 0x00ff_ffff, whole) == bare, "a colour of no alpha is no ground");
+}
+
+// A screen shown over a colour of no alpha lays its own row alone — the
+// screen shown's plan, at the screen shown's cost — and over any other its
+// ground under that row, across the rect shown. Counted where the rows are
+// made: a ground of no alpha laid changes no texel.
+#[test]
+fn a_ground_of_no_alpha_is_no_row_of_what_a_screen_lays() {
+    let laid = |ground: u32| {
+        let (rows, from) = rows_over(ground, [3, 5, 40, 30], ResampleMap::moved(0, 0));
+        rows[from..].to_vec()
+    };
+    for none in [0, 0x00ff_ffff] {
+        let rows = laid(none);
+        assert!(matches!(rows[..], [Step::Row { .. }]), "over {none:#010x}: {rows:?}");
+    }
+    for ground in [0xff40_80c0u32, 0x0140_80c0] {
+        let rows = laid(ground);
+        let [Step::Solid { colour, rect }, Step::Row { .. }] = rows[..] else {
+            panic!("over {ground:#010x}: {rows:?}");
+        };
+        assert_eq!((colour, rect), (ground, [3, 5, 40, 30]), "over {ground:#010x}");
+    }
 }
 
 // The first composite lays the canvas whole, whatever it is told changed;
