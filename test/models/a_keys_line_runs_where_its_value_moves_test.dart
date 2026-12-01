@@ -47,15 +47,55 @@ void main() {
       expect(keyLineStretchesOf(keyed({4: at(0), 5: at(40)})), isEmpty);
     });
 
-    test('a path that bends between two keys of one place moves', () {
-      final bent = PropertyTrack<CanvasPoint>(
+    test('a place keyed twice stands still on a smooth path — an auto key '
+        'reaches a third of the way to its neighbour, here none', () {
+      final copied = PropertyTrack<CanvasPoint>(
         keys: {
-          0: PropertyKey(CanvasPoint(x: 0, y: 0), path: KeyPath.auto),
-          9: PropertyKey(CanvasPoint(x: 0, y: 0)),
+          0: PropertyKey(CanvasPoint(x: 0, y: 0)),
+          5: PropertyKey(CanvasPoint(x: 9, y: 0), path: KeyPath.auto),
+          14: PropertyKey(CanvasPoint(x: 9, y: 0), path: KeyPath.auto),
+          23: PropertyKey(CanvasPoint(x: 18, y: 0), path: KeyPath.auto),
         },
       );
-      expect(keyLineStretchesOf(bent), [(first: 0, last: 9)]);
+      expect(keyLineStretchesOf(copied), [
+        (first: 0, last: 5),
+        (first: 14, last: 23),
+      ]);
     });
+
+    for (final (side, bent) in [
+      (
+        'ahead of the first',
+        {
+          0: PropertyKey(
+            CanvasPoint(x: 0, y: 0),
+            path: const JoinedPath(degrees: 90, ahead: 4, behind: 4),
+          ),
+          9: PropertyKey(CanvasPoint(x: 0, y: 0)),
+        },
+      ),
+      (
+        'behind the second',
+        {
+          0: PropertyKey(CanvasPoint(x: 0, y: 0)),
+          9: PropertyKey(
+            CanvasPoint(x: 0, y: 0),
+            path: SplitPath(
+              ahead: CanvasPoint(x: 0, y: 0),
+              behind: CanvasPoint(x: 3, y: 3),
+            ),
+          ),
+        },
+      ),
+    ]) {
+      test('a handle placed $side loops the path off the place: it moves',
+          () {
+        expect(
+          keyLineStretchesOf(PropertyTrack<CanvasPoint>(keys: bent)),
+          [(first: 0, last: 9)],
+        );
+      });
+    }
 
     test('a key alone, and no key, has none', () {
       expect(keyLineStretchesOf(keyed({3: at(1)})), isEmpty);

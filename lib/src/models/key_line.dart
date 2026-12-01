@@ -1,6 +1,8 @@
 import 'dart:math' as math;
+import 'dart:ui' show Offset;
 
 import '../core/neighbour_pairs.dart';
+import 'canvas_point.dart';
 import 'property_track.dart';
 
 /// A stretch the line between a row's keys runs over, from its key on
@@ -20,8 +22,10 @@ typedef KeyLineStretch = ({int first, int last});
 ///
 /// ⚠️Mine, as the camera's moves are read (`cameraMoves`): a key that holds
 /// ([KeyExit.hold]) stands still to the next; so does a key whose next one
-/// holds its own value on a straight path, and one whose next is on the
-/// very next frame, which it jumps to rather than moves.
+/// holds its own value, and one whose next is on the very next frame,
+/// which it jumps to rather than moves. Two keys of one place on a path
+/// move only where a handle the hand placed reaches out of one of them
+/// ([_leavesItsPlace]).
 List<KeyLineStretch> keyLineStretchesOf(PropertyTrack<Object?> track) =>
     keyLineRuns([
       for (final (from, to) in neighbourPairs(track.keys.keys.toList()))
@@ -37,7 +41,19 @@ bool _moves(
 }) =>
     frames > 1 &&
     from.outgoing != KeyExit.hold &&
-    (from.value != to.value || from.path.curved || to.path.curved);
+    (from.value != to.value || _leavesItsPlace(from, to));
+
+/// Whether the path between two keys standing on one place leaves it: a
+/// handle reaching out of [from] ahead or out of [to] behind
+/// ([KeyPath.reach]). An auto key's reaches a third of the way to the
+/// key on that side ([KeyPath.auto]) — here, none: a place keyed twice, as
+/// a copied key keys it, stands still.
+bool _leavesItsPlace(PropertyKey<Object?> from, PropertyKey<Object?> to) {
+  final at = from.value;
+  return at is CanvasPoint &&
+      (from.path.reach(ahead: true, at: at, after: at) != Offset.zero ||
+          to.path.reach(ahead: false, at: at, before: at) != Offset.zero);
+}
 
 /// A GROUP's line from its members' ([lanes]): wherever any of them moves.
 /// The ONE line every group header draws, as `unionKeyMarks` is its marks.
