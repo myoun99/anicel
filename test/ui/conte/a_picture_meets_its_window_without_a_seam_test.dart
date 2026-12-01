@@ -9,10 +9,14 @@ import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/models/conte/conte_page_marks.dart';
 import 'package:anicel/src/models/conte/conte_sheet_layout.dart';
 import 'package:anicel/src/models/conte/conte_sheet_source.dart';
+import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/sheet_marks.dart';
 import 'package:anicel/src/ui/canvas/viewport_canvas_transform.dart';
 import 'package:anicel/src/ui/conte/conte_page_painter.dart';
 import 'package:anicel/src/ui/conte/conte_words_in.dart';
+import 'package:anicel/src/ui/export/export_conte_render.dart';
+import 'package:anicel/src/ui/sheet_painting.dart';
 
 /// 🚨A PICTURE MEETS ITS WINDOW'S EDGE AT EVERY ZOOM (F-197).
 ///
@@ -219,6 +223,105 @@ void main() {
       expect(steps, isEmpty);
     });
   });
+
+  _inkYieldsWhereThePictureShows();
+}
+
+/// An export of every row pictured and written on, at [width] pixels — the
+/// preview's way ([renderContePageImage]'s `outputSize`) — read down the
+/// picture column's middle, from the first row's top to the last row's
+/// foot: what shows no picture and no ink there.
+Future<List<String>> _inkedColumnMisses(
+  ConteSheetForm form,
+  int width,
+  ui.Image picture,
+  ui.Image ink,
+) async {
+  final (laid, rows) = _picturedRows(form, inked: true);
+  final m = laid.metrics;
+  final height = (width * m.pageHeight / m.pageWidth).round();
+  // Each picture shows its whole frame of the cut's canvas.
+  SheetPictureOverInk overInk(SheetPicture shown) => (
+    picture: shown,
+    canvas: [
+      shown.frame.topLeft,
+      shown.frame.topRight,
+      shown.frame.bottomRight,
+      shown.frame.bottomLeft,
+    ],
+    canvasToPaper: Matrix4.identity(),
+  );
+  final shot = await renderContePageImage(
+    page: laid,
+    source: rows,
+    pictureFor: (_, _) => picture,
+    inkImageFor: (_) => ink,
+    picturesOverInk: [
+      for (final cell in laid.cells) overInk(contePictureOf(cell, m)),
+    ],
+    outputSize: CanvasSize(width: width, height: height),
+    words: conteWordsIn(AppLanguage.ja),
+  );
+  final bytes = (await shot.toByteData(
+    format: ui.ImageByteFormat.rawRgba,
+  ))!.buffer.asUint8List();
+  shot.dispose();
+  final grid = SheetDeviceGrid.of(Size(width.toDouble(), height.toDouble()), (
+    viewport: null,
+    devicePixelRatio: 1,
+    paper: Size(m.pageWidth, m.pageHeight),
+  ));
+  final column = grid
+      .onDevice(Offset((m.pictureLeft + m.actionLeft) / 2, 0))
+      .dx
+      .round();
+  final top = grid.onDevice(Offset(0, m.rowTop(0))).dy.ceil() + 1;
+  final foot = grid.onDevice(Offset(0, m.rowTop(m.rowsPerPage))).dy.floor();
+  final misses = <String>[];
+  for (var y = top; y < foot - 1; y += 1) {
+    final at = (y * width + column) * 4;
+    // The picture's black and the ink's red have no green; the rule's grey
+    // has 0x40 and the paper's white all. Where two rows' ink meet on a
+    // rule, their edges leave it half showing (measured: 0x20 to 0x22); a
+    // rule the ink yielded to shows more.
+    final (red, green) = (bytes[at], bytes[at + 1]);
+    if (green > _inkEdgeOverRule) {
+      misses.add('${form.name} $width wide, pixel $y: red $red green $green');
+    }
+  }
+  return misses;
+}
+
+/// 🗣️F-631 with F-215 (「on하든off하든 바뀌는게 없어야」): the page's ink
+/// yields where a picture SHOWS, on screen and in an export alike — so
+/// where a picture yields a pixel to its rule, the ink lies over that
+/// rule, as everywhere else on the sheet.
+void _inkYieldsWhereThePictureShows() {
+  testWidgets('with ink over every row, an export\'s picture column is the '
+      'picture or the ink — no rule through the ink, no paper — at every '
+      'scale a preview prints it', (tester) async {
+    await tester.runAsync(() async {
+      final black = await _solid(640, 360, const Color(0xFF000000));
+      final misses = <String>[];
+      for (final form in ConteSheetForm.values) {
+        final (laid, _) = _picturedRows(form);
+        final m = laid.metrics;
+        final band = laid.cells.first.rowBandRect(m);
+        final ink = await _solid(
+          (band.width * m.paperScale).ceil(),
+          (band.height * m.paperScale).ceil(),
+          const Color(0xFFFF0000),
+        );
+        // From a rule of four tenths of a pixel to one of a pixel and more.
+        for (var width = 300; width <= 900; width += 6) {
+          misses.addAll(await _inkedColumnMisses(form, width, black, ink));
+        }
+        ink.dispose();
+      }
+      black.dispose();
+      expect(misses, isEmpty);
+    });
+  });
 }
 
 /// Every hundredth of a zoom from where a rule is a third of a pixel to
@@ -237,11 +340,17 @@ final _zooms = [
 const _darkest = 0x20;
 const _ruleGrey = 0x60;
 
+/// The most green a rule shows under the edges of the ink either side of
+/// it ([_inkedColumnMisses]).
+const _inkEdgeOverRule = 0x28;
+
 /// A page of [form] with no black, a picture in every row — one cut, or
-/// with [cutPerRow] a cut a row, so a cut ends under each.
+/// with [cutPerRow] a cut a row, so a cut ends under each — each row
+/// written on with [inked].
 (ContePageLayout, ConteSheetSource) _picturedRows(
   ConteSheetForm form, {
   bool cutPerRow = false,
+  bool inked = false,
 }) {
   final metrics = ConteSheetMetrics(form: form, outlined: false);
   final count = metrics.rowsPerPage;
@@ -249,6 +358,7 @@ const _ruleGrey = 0x60;
     startFrame: 24 * row - from,
     endFrameExclusive: 24 * (row + 1) - from,
     pictureFrame: 24 * row - from,
+    inkId: inked ? 'ink$row' : null,
   );
   final source = ConteSheetSource(
     cuts: [
