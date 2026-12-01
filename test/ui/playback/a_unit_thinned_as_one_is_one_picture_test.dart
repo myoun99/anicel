@@ -111,6 +111,7 @@ void main() {
     ValueNotifier<int?> frame, {
     int pasteboardArgb = pasteboardArgb,
     bool pasteboardNone = false,
+    ProjectBackground background = ProjectBackground.defaultBackground,
   }) => MaterialApp(
     home: Align(
       alignment: Alignment.topLeft,
@@ -134,6 +135,7 @@ void main() {
             backdropArgb: 0xFF2040C0,
             pasteboardArgb: pasteboardArgb,
             pasteboardNone: pasteboardNone,
+            background: background,
           ),
         ),
       ),
@@ -218,11 +220,12 @@ void main() {
     WidgetTester tester, {
     required String when,
     double share = 1 / 3,
+    List<int> colour = pasteboard,
   }) async {
     final shot = await shotOf(tester, screen);
     expectNear(
       pixel(shot, onScreen(wallOfTheSmall.left + 2, wallOfTheSmall.top + 2)),
-      pasteboard,
+      colour,
       reason: '$when: one pasteboard over the other is the pasteboard',
     );
     expectNear(
@@ -232,7 +235,7 @@ void main() {
       ),
       [
         for (var at = 0; at < 4; at += 1)
-          (backdrop[at] + (pasteboard[at] - backdrop[at]) * share).round(),
+          (backdrop[at] + (colour[at] - backdrop[at]) * share).round(),
       ],
       reason: '$when: past the small cut\'s pasteboard, the wide cut\'s lies '
           'at its share over the floor — there under its picture, and once',
@@ -332,6 +335,38 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('a pasteboard of another colour is laid again under the '
+      'picture: the frame up, laid over the colour it was, stands no more', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final pictures = stageAlone();
+    await itsToolsOpen(tester, pictures.pictures.store);
+    final frame = ValueNotifier<int?>(3);
+    addTearDown(frame.dispose);
+    await tester.pumpWidget(theFilm(pictures, frame));
+    expect(
+      await settleAsync(tester, () => !paintsUnderItsFrame(tester, 'cut-b')),
+      isTrue,
+      reason: '⛔premise: a frame laid over the pasteboard is up',
+    );
+    await expectTheStage(tester, when: '⛔premise');
+
+    await tester.pumpWidget(
+      theFilm(pictures, frame, pasteboardArgb: 0xFF654321),
+    );
+    await lendBothClocks(tester, rounds: 3);
+
+    expect(paintsUnderItsFrame(tester, 'cut-b'), isFalse);
+    await expectTheStage(
+      tester,
+      when: 'the pasteboard another colour',
+      colour: const [0x65, 0x43, 0x21, 0xFF],
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a unit hands its planes to its picture where it is thinned '
       'as one and they are a colour that hides what is under it — whole, '
       'absent or see-through, they stay its painter\'s', (tester) async {
@@ -358,6 +393,21 @@ void main() {
       planesBeside(tester, 'cut-b'),
       isA<StagePlanesPainter>(),
       reason: 'an absent pasteboard is a checkerboard: no colour to lay',
+    );
+    expect(pictureOf(tester, 'cut-b').planesUnder, isNull);
+
+    await tester.pumpWidget(
+      theFilm(
+        pictures,
+        frame,
+        background: const ProjectBackground.color(0xFFFFFFFF, none: true),
+      ),
+    );
+    expect(
+      planesBeside(tester, 'cut-b'),
+      isA<StagePlanesPainter>(),
+      reason: 'an absent paper is a checkerboard among the planes: they are '
+          'not the colour of the pasteboard alone',
     );
     expect(pictureOf(tester, 'cut-b').planesUnder, isNull);
 
