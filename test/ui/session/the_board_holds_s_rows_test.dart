@@ -7,6 +7,7 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/se_name_tag.dart';
 import 'package:anicel/src/models/se_sound.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
+import 'package:anicel/src/services/clipboard/layer_copy_payload.dart';
 import 'package:anicel/src/services/commands/update_layer_timeline_command.dart';
 import 'package:anicel/src/services/project_lookup.dart'
     show projectLayersAnywhere;
@@ -130,8 +131,51 @@ void main() {
         pill(f.s).cutRun();
         expect(sRows(f.s), hasLength(2));
       });
+
+      test('its paste lands it among the track\'s S rows, right above the '
+          'S row stood on', () {
+        final f = aFilm();
+        select(f.s, [f.s1]);
+        pill(f.s).copyFrame();
+        f.s.clearRowSelection();
+        f.s.selectLayer(f.s1);
+
+        expect(pill(f.s).canPasteIndependentFrame, isTrue);
+        pill(f.s).pasteIndependentFrame();
+
+        final rows = sRows(f.s);
+        expect(rows, hasLength(3));
+        expect([rows.first.id, rows.last.id], [f.s1, f.s2]);
+        expect(rows[1].name, rows.first.name);
+      });
     });
   }
+
+  test('two of three S rows cut: the floor keeps one on the track, and the '
+      'hand holds only the one that went', () {
+    final f = aFilm();
+    f.s.layerStack.addSeLane();
+    select(f.s, [f.s1, f.s2]);
+
+    TimelineToolbarPanelContext(f.s).cutRun();
+
+    expect(sRows(f.s), hasLength(2), reason: '⛔전제: the floor of two');
+    f.s.clearRowSelection();
+    rowsOf(f.s).pasteRows();
+    expect(sRows(f.s), hasLength(3), reason: 'one row in hand, not two');
+  });
+
+  test('the payload keeps an S row\'s speaker, sound and tag through a '
+      're-spelling', () {
+    final f = aFilm();
+    final payload = copyLayerToPayload(
+      sRow(f.s, f.s1),
+    ).copyWith(timeline: const {});
+
+    expect(payload.muted, isTrue);
+    expect(payload.seSound.totalVolume, 0.5);
+    expect(payload.seNameTag?.showLine, isFalse);
+  });
 
   group('a paste of an S row', () {
     test('🎯lands among the track\'s S rows right above the S row stood on, '
