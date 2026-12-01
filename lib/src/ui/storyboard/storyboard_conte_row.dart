@@ -179,6 +179,21 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
     return layer == null ? null : (entry: entry, layer: layer);
   }
 
+  /// The row of [entry]'s cut at the seat [from] names, when [from] is this
+  /// track's conte row; null for any other row, and where the cut holds
+  /// none at that seat.
+  LayerId? _rowFrom(
+    TimelineRowAddress? from,
+    StoryboardTimelineLayoutEntry entry,
+  ) {
+    final named = from is LayerRowAddress
+        ? trackConteRowOf(from.layerId)
+        : null;
+    return named == null || named.trackId != trackId
+        ? null
+        : conteRowAtSeat(entry.cut, named.seat)?.id;
+  }
+
   /// The row [rowDelta] rows from this one as the rail draws them
   /// ([drawnRows] — an open graph's room is no row a hand lands on), in the
   /// cut whose row at this seat is [row] — null where that cut holds none
@@ -272,8 +287,12 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
               conteRowOwnFrameAt(strip.entry, frame),
             );
       },
-      // The span runs from this row whichever row [from] names: the
-      // panels' select is the anchor cut's own, over its seats.
+      // The span runs from the row [from] names — this row for a sweep, the
+      // row stood on for a Shift press (I-182: 「현재랑 대상이랑 범위선택」)
+      // — over the anchor cut's seats; from a row that is no seat of this
+      // track's conte, it runs from this row. ↩️It ran from this row
+      // whichever row [from] named (mine, 11-30): a Shift press on the row
+      // riding the conte, the conte stood on, selected the riding row alone.
       onSelectUpdate:
           (_, anchorIndex, headIndex, headCrossOffset, {required from}) {
             final strip = _stripAt(anchorIndex);
@@ -281,7 +300,7 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
               return;
             }
             stripSelect.onDrag(
-              layerId: strip.layer.id,
+              layerId: _rowFrom(from, strip.entry) ?? strip.layer.id,
               anchorIndex: conteRowOwnFrameAt(strip.entry, anchorIndex),
               headIndex: conteRowOwnFrameAt(strip.entry, headIndex),
               headLayerId: _rowAtSeatOver(strip.layer.id, headCrossOffset),
