@@ -41,6 +41,8 @@ jobs:
     # and from cold every run (rust-engine says why its target is not kept):
     # 315 s a build on the Surface against 60 without it (2026-11-08). ↩️It
     # was C's prebuilt engine and an iPad build from source until then.
+    # ↩️Wasmtime left with the spec 1 fx host (fx-plugin-sdk-publish,
+    # 2026-12-02); the 45 stands till a run measures the engine without it.
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5

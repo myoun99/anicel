@@ -100,10 +100,11 @@
 #    the C built, so a lane that changed the C ran them too, and every run
 #    built the lane's engine from the lane's C first (refusal 6) — a key
 #    built from other C would have held the Rust to the wrong answers.
-#    🆕AND THE fx SDK (2026-11-07): its spec crate and its example
-#    (sdk/fx) are the fx tests' source too, so a lane that changed them
-#    runs the crate's tests, and every run builds the example as
-#    WebAssembly first — the module the fx tests open (cmd_crate).
+#    ↩️AND THE fx SDK (2026-11-07 till the spec 1 fx host went —
+#    fx-plugin-sdk-publish, 2026-12-02): its spec crate and its example
+#    (sdk/fx) were the fx tests' source too, so a lane that changed them
+#    ran the crate's tests, and every run built the example as
+#    WebAssembly first — the module the fx tests opened.
 #    The machine's Rust must be on PATH — the main PC keeps it on D:, the
 #    Surface on C:, neither on the default PATH — and a land that cannot
 #    find cargo refuses rather than skipping. `bash tool/lane.sh crate
@@ -921,8 +922,7 @@ host_triple() {
   rustc -vV | tr -d '\r' | sed -n 's/^host: //p'
 }
 
-# What the crate's tests answer to: the crate, the fx SDK its fx tests build
-# (sdk/fx — the spec crate and the example), and what they read from
+# What the crate's tests answer to: the crate, and what they read from
 # outside the crate's tree — the ledger, the movies and the letters'
 # clusters in test/fixtures, the fonts the app ships, and three Dart files a
 # pin holds the Rust to. A lane that changed any of it pays refusal 8
@@ -934,8 +934,9 @@ host_triple() {
 # landed with no crate test run; two lists would part the same way again.
 # ⛔A Rust test that reads one more file outside its tree is refused until
 # it is here (a_land_takes_only_what_its_gates_measured_test.dart walks
-# them).
-CRATE_INPUTS=(packages/gpu_engine/rust sdk/fx test/fixtures assets/fonts
+# them), and one no test reads any more is no input: sdk/fx went when the
+# spec 1 fx host did (fx-plugin-sdk-publish, 2026-12-02).
+CRATE_INPUTS=(packages/gpu_engine/rust test/fixtures assets/fonts
   lib/src/native/qa_pen_points.dart
   lib/src/native/qa_tablet_bridge.dart
   lib/src/services/audio/audio_resample_stream.dart)
@@ -975,29 +976,6 @@ keep_crate_green() {
     >>"$(crate_greens)"
 }
 
-# The Android NDK's clang for the target $2 at the app's minSdk, then its
-# llvm-ar, a line each — or nothing when this machine has no NDK. The SDK
-# is the one Android Studio and Flutter name (ANDROID_HOME, or the trunk's
-# android/local.properties — a lane has none of its own), its newest NDK.
-ndk_tools() {
-  local p="$1" target="$2" sdk ndk bin api cc ar
-  sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
-  [ -n "$sdk" ] || sdk="$(sed -n 's/^sdk\.dir=//p' "$ROOT/android/local.properties" \
-    2>/dev/null | sed 's/\\:/:/g; s/\\\\/\//g; s/\\/\//g' | tr -d '\r')"
-  ndk="$(ls -d "$sdk"/ndk/*/ 2>/dev/null | sort -V | tail -n 1)"
-  bin="$(ls -d "$ndk"toolchains/llvm/prebuilt/*/bin 2>/dev/null | head -n 1)"
-  api="$(sed -n 's/^ *minSdk = \([0-9][0-9]*\).*/\1/p' \
-    "$p/android/app/build.gradle.kts" | head -n 1)"
-  for cc in "$bin/$target$api-clang.cmd" "$bin/$target$api-clang"; do
-    [ -f "$cc" ] && break
-  done
-  for ar in "$bin/llvm-ar.exe" "$bin/llvm-ar"; do
-    [ -f "$ar" ] && break
-  done
-  [ -n "$bin" ] && [ -f "$cc" ] && [ -f "$ar" ] || return 0
-  printf '%s\n%s\n' "$cc" "$ar"
-}
-
 # Whether the crate's library and tests compile for the target $4 — run in
 # the lane $1, green kept by the input $2, written to the log $3.
 # 🗣️ONE LAW, EACH TARGET ITS WAY OF KEEPING IT (공통 · 보드/인프라
@@ -1006,33 +984,26 @@ ndk_tools() {
 # target the engine ships on. fe9f8155b broke four tests behind
 # cfg(target_os = "linux") and "macos", which compile on that target's cargo
 # only — and no gate, CI or land asked any but Windows, so 브러시 found them
-# by hand in WSL. Android is kept here: a check builds the build scripts,
-# and wasmtime's (a dev-dependency) compiles C for the target, so the NDK's
-# clang and llvm-ar are handed over (🔬공통 07:2x: NDK 29, exit 0) — a
-# check, never a run: no Android device is asked. Linux and Apple cannot be:
-# the NDK's clang has Bionic's headers, not glibc's or the SDK's — theirs is
-# a CI runner of their own OS (the card's (A) and (B)).
+# by hand in WSL. Android is kept here — a check, never a run: no Android
+# device is asked. Linux and Apple are a CI runner of their own OS (the
+# card's (A) and (B)); the reason then was that the NDK's clang has Bionic's
+# headers, not glibc's or the SDK's.
+# ↩️THE NDK'S CLANG AND llvm-ar WERE HANDED OVER, and a machine without the
+# NDK refused (🔬공통 07:2x: NDK 29, exit 0), while wasmtime's build script
+# compiled C for the target. No crate compiles C since the spec 1 fx host
+# went (fx-plugin-sdk-publish, 2026-12-02 — no `cc` in the lock), and the
+# check passed with no compiler handed over (31 s, 83 crates, the Surface).
 crate_compiles_for() {
-  local p="$1" input="$2" log="$3" target="$4" green tools cc ar var from kept
+  local p="$1" input="$2" log="$3" target="$4" green from kept
   green="$(crate_green "$input" "compile-$target")"
   if [ -n "$green" ]; then
     echo "lane: crate — the tests compiled for $target here with the same input ($green) — not asked again"
     return 0
   fi
-  tools="$(ndk_tools "$p" "$target")"
-  cc="$(echo "$tools" | sed -n 1p)"
-  ar="$(echo "$tools" | sed -n 2p)"
-  if [ -z "$cc" ]; then
-    echo "lane: crate — no Android NDK here to compile the tests for $target with" \
-      "(ANDROID_HOME, or sdk.dir in $ROOT/android/local.properties, and its ndk/ —" \
-      "Android Studio's SDK Manager installs one)" >&2
-    return 1
-  fi
-  var="$(echo "$target" | tr '-' '_')"
   echo "lane: crate — the tests compile for $target"
   from=$(wc -l <"$log")
   (cd "$p/packages/gpu_engine/rust" \
-    && env "CC_$var=$cc" "AR_$var=$ar" bash "$ROOT/tool/cargo_turn.sh" \
+    && bash "$ROOT/tool/cargo_turn.sh" \
       check --locked --offline --target "$target" --lib --tests) >>"$log" 2>&1 || {
     tail -n +$((from + 1)) "$log" | grep -aqE 'offline mode|--offline was specified' \
       && echo "lane: crate — this machine has not downloaded every crate $target takes" \
@@ -1086,31 +1057,6 @@ cmd_crate() {
       || die "the GPU engine crate's tests do not compile for aarch64-linux-android — this is refusal 8; the whole log: $log"
     return 0
   fi
-  # The fx SDK example as WebAssembly, the module the fx tests open on each
-  # WebAssembly host (native/fx_sdk_example/Cargo.toml says why it is a
-  # crate of its own) — built once, release, for both runs to read (유저
-  # connection-round-checklist-Q11; 관제 2026-11-07: everything that runs
-  # the tests builds it first). It builds in the lane's own target folder
-  # for it, where the tests read it (QA_FX_MODULE, .cargo/config.toml says
-  # why) — `--target-dir`, which wins over the turn's folder; the turn all
-  # the same, as every cargo a tool runs (every_cargo_a_tool_runs_takes_
-  # the_turn_test.dart).
-  # ⛔ITS RED IS NO REFUSAL OF ITS OWN: the tests that open the module
-  # refuse, saying how it is built and what a machine lacks (`rustup target
-  # add`). A refusal here too was that refusal twice, and it refused every
-  # land where no test reads the module — on a machine without the target,
-  # every land (관제 2026-11-07, connection-round-checklist 18:35).
-  # ⚠️The target is not the toolchain file's: that list is what the engine
-  # is built for and ships (tool/crate_notices.dart reads it), and the
-  # engine is never built as WebAssembly.
-  echo "lane: crate — the fx SDK example as WebAssembly"
-  (cd "$p/packages/gpu_engine/rust" \
-    && bash "$ROOT/tool/cargo_turn.sh" build --locked --offline --release \
-      -p fx_sdk_example --target wasm32-unknown-unknown --target-dir "$p/build/fx_wasm") \
-    >>"$log" 2>&1 || {
-    grep -aE '^error|= note' "$log" | head -5 >&2
-    echo "lane: crate — that build is red; the fx tests that open it say so" >&2
-  }
   # Both builds (관제 2026-11-05, gpu-engine-skeleton). A debug build's wgpu
   # turns InstanceFlags::DEBUG on, and on DX12 that compiles every shader
   # with optimizations skipped (wgpu-hal 30, dx12/shader_compilation.rs) —
@@ -1346,9 +1292,6 @@ lane_touched() {
 # says why a stamp does not stand for it.
 crate_gate() {
   local name="$1" p="$2"
-  # sdk/fx: the fx SDK's spec crate and example are the fx tests' source
-  # as well (native/fx_plugin and native/fx_sdk_example build them), and a
-  # lane that changed them alone ran none (2026-11-07).
   if lane_touched "$p" "${CRATE_INPUTS[@]}"; then
     cmd_crate "$name"
   fi

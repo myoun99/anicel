@@ -35,7 +35,9 @@ import 'dart:io';
 /// registry crates (wgpu-hal, symphonia), nor any manifest. Once the hook
 /// no longer ran every time, a lane that changed only those would have run
 /// its tests on its old engine; hence the workspace's every file, and the
-/// manifests of a crate outside it (sdk/fx/anicel-fx, read from rust/).
+/// manifests of a crate outside it. ↩️sdk/fx/anicel-fx was one, read from
+/// rust/, till the spec 1 fx host went (2026-12-02); tool/cargo_turn.sh
+/// says why the engine builds none now.
 List<Uri> readByTheBuild(
   Iterable<Uri> named, {
   required Uri output,

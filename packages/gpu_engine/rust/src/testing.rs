@@ -252,10 +252,11 @@ pub fn last_error() -> String {
 ///
 /// ⛔ONE A CRATE: Rust takes one `#[global_allocator]` in a crate, so every
 /// test of this one counts here, the ink entry's among them (캔버스 베이스,
-/// connection-round-checklist 2026-11-08 00:10). fx_plugin's tests count
-/// the same way in a crate of their own: two, and a third crate that
+/// connection-round-checklist 2026-11-08 00:10). A third crate that
 /// counts is where they move into a test crate of the workspace's, as the
-/// ledger's reader did (브러시/렌더링 00:08).
+/// ledger's reader did (브러시/렌더링 00:08). ↩️fx_plugin's tests counted
+/// the same way in a crate of their own, the second, till the spec 1 fx
+/// host went (fx-plugin-sdk-publish, 2026-12-02).
 struct Counting;
 
 thread_local! {

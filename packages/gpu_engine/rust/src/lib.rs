@@ -56,7 +56,6 @@ pub use audio_device;
 pub use audio_mix;
 pub use compress;
 pub use display;
-pub use fx_plugin;
 // The still decoder (a-raster-import-goes-gpu-cpu-gpu-cpu-Q2, 2026-11-15):
 // `qa_image_decode_jpg_*` are answered here — a JPEG read on the worker
 // that lays it (qa_image_decoder.dart).

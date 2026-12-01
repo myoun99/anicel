@@ -47,8 +47,8 @@ void main() {
     late final gates = codeOf('gates');
 
     test('LIVENESS — analyze with no arguments, the architecture tests, '
-        'and the crate\'s tests of a lane that touched the crate, its '
-        'ledger or the fx SDK', () {
+        'and the crate\'s tests of a lane that touched the crate or what '
+        'they read', () {
       final all = gates.join('\n');
       // Offline (관제 2026-11-06): what the lane resolved from this
       // machine's pub cache, and neither gate resolves it again.
@@ -63,9 +63,9 @@ void main() {
       expect(crate, contains(r'lane_touched "$p" "${CRATE_INPUTS[@]}"; then'));
       expect(
         File('tool/lane.sh').readAsStringSync(),
-        contains('CRATE_INPUTS=(packages/gpu_engine/rust sdk/fx test/fixtures'),
-        reason: 'the crate, the fx SDK, and the ledger with what else the '
-            'tests read from outside the crate',
+        contains('CRATE_INPUTS=(packages/gpu_engine/rust test/fixtures'),
+        reason: 'the crate, and the ledger with what else the tests read '
+            'from outside the crate',
       );
       expect(
         codeOf('crate_input').join('\n'),
@@ -204,8 +204,10 @@ void main() {
     // target's cargo compiles, and no gate asked any but Windows. Run by
     // hand: a lane's `crate` compiled them for Android green, and with an
     // Android test broken, red by name (2026-11-24).
-    test('🚨the crate\'s tests compile for Android too, with the NDK\'s '
-        'clang, whatever the profiles\' greens say', () {
+    // ↩️With the NDK's clang handed over, pinned here, till no crate
+    // compiled C (fx-plugin-sdk-publish, 2026-12-02 — lane.sh says how).
+    test('🚨the crate\'s tests compile for Android too, whatever the '
+        'profiles\' greens say', () {
       final crate = codeOf('cmd_crate');
       const asked =
           r'crate_compiles_for "$p" "$input" "$log" aarch64-linux-android \';
@@ -225,14 +227,6 @@ void main() {
       expect(afterRuns, lessThan(at(crate, 'tests are red in')));
       final check = codeOf('crate_compiles_for');
       expect(
-        at(
-          check,
-          r'&& env "CC_$var=$cc" "AR_$var=$ar" bash "$ROOT/tool/cargo_turn.sh" \',
-        ),
-        isNot(-1),
-        reason: "wasmtime's build script compiles C for the target",
-      );
-      expect(
         at(check, r'check --locked --offline --target "$target" --lib --tests)'),
         isNot(-1),
         reason: 'a check: no Android device is asked, and no download',
@@ -240,11 +234,6 @@ void main() {
       expect(
         at(check, r'keep_crate_green "$input" "compile-$target" "compiled"'),
         isNot(-1),
-      );
-      expect(
-        at(codeOf('ndk_tools'), r'"$p/android/app/build.gradle.kts"'),
-        isNot(-1),
-        reason: "the clang of the app's own minSdk",
       );
     });
 

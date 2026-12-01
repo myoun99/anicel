@@ -33,7 +33,6 @@ audio_device = { path = "native/audio_device" }
 audio_mix = { path = "native/audio_mix" }
 compress = { path = "native/compress" }
 display = { path = "native/display" }
-fx_plugin = { path = "native/fx_plugin" }
 # A GPU fx plugin (fx spec 2): checked and counted there, run here on the
 # engine's device (kernels/plugin).
 fx_wgsl = { path = "native/fx_wgsl" }

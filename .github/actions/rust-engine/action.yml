@@ -32,10 +32,10 @@ runs:
     # OS and Android ABI, against 0.7 GB the repository's 10 GB of caches
     # had left: it would push the Flutter SDKs out, and a cold engine build
     # is under two minutes (95 s on the main PC, 1:44 on the ARM runner).
-    # ⚠️Wasmtime joined the engine with the fx host (native/fx_plugin): a
-    # cold build went from 60 to 315 s on the Surface (2026-11-08), paid by
-    # every job here that builds it — not yet weighed against this choice
-    # (connection-round-checklist H).
+    # ↩️Wasmtime was in the engine with the spec 1 fx host (native/fx_plugin)
+    # from 2026-11-08 till it went (fx-plugin-sdk-publish, 2026-12-02): a
+    # cold build went from 60 to 315 s on the Surface, never weighed against
+    # this choice (connection-round-checklist H).
     - uses: actions/cache@v4
       with:
         path: |
@@ -80,7 +80,7 @@ runs:
     #   hook finds its library among the folder's copies, which it matches
     #   by what the files read — no cargo at all;
     # - other engine files restore the newest folder of the same lock and
-    #   toolchain, so the crates.io crates (Wasmtime, wgpu) are built
+    #   toolchain, so the crates.io crates (wgpu's among them) are built
     #   already. A fresh checkout's files are newer than any build, so cargo
     #   builds the engine's own crates again either way.
     #

@@ -49,6 +49,9 @@
 # it and every crate built on it (fx_plugin, gpu_engine_core and its test
 # binaries) get a name of their own in each checkout and replace nobody's:
 # the hook folder held 160 builds of each, the newest 60 from 60 checkouts.
+# ↩️It was the only one, and went with the spec 1 fx host (fx-plugin-sdk-
+# publish, 2026-12-02). ⛔So a crate the engine builds stays inside the
+# workspace's root: one outside names the engine anew in every checkout.
 #
 # ⛔EVERY CARGO THAT BUILDS INTO THAT FOLDER TAKES IT: the land's crate gate
 # (lane.sh, cmd_crate), the engine's build hook (`--hold`) and every
