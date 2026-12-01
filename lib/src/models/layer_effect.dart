@@ -2,6 +2,7 @@ import 'dart:collection';
 
 import '../core/collection_equality.dart';
 import '../core/frozen_collections.dart';
+import '../core/read_each_once.dart';
 import 'canvas_point.dart';
 import 'canvas_size.dart';
 import 'effect_parameter_spec.dart';
@@ -38,7 +39,7 @@ final class EffectId extends StringId {
   const EffectId(super.value);
 
   factory EffectId.fromJson(Map<String, dynamic> json) =>
-      EffectId(json['value'] as String);
+      theOne(EffectId(json['value'] as String));
 }
 
 /// The effects a layer can carry (R6). Deliberately a SHORT list of things

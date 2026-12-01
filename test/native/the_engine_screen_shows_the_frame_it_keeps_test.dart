@@ -617,30 +617,34 @@ void main() {
       }
     }
 
-    /// Shows [screen] through [camera] on [target]: what it asked of the
-    /// engine — null where it drew nothing ([ScreenAsked]).
+    /// Shows [screen] through [camera] on [target], [last] the target the
+    /// frame before was drawn on, if any: what it asked of the engine —
+    /// null where it drew nothing ([ScreenAsked]).
     ScreenAsk? askedOn(
       GpuSurface target,
       EngineStackScreen screen,
-      Camera camera,
-    ) {
+      Camera camera, {
+      GpuSurface? last,
+    }) {
       ScreenAsked.debugForget();
       screen.show(
         target,
         camera.size,
         viewport: camera.viewport,
         devicePixelRatio: camera.devicePixelRatio,
+        last: last,
       );
       return ScreenAsked.last;
     }
 
-    /// Shows [screen] through [camera] on [target]: the box round the
-    /// texels it drew, columns by rows — null where none.
+    /// Shows [screen] through [camera] on [target], as [askedOn] does: the
+    /// box round the texels it drew, columns by rows — null where none.
     (int, int)? drawnOn(
       GpuSurface target,
       EngineStackScreen screen,
-      Camera camera,
-    ) => switch (askedOn(target, screen, camera)) {
+      Camera camera, {
+      GpuSurface? last,
+    }) => switch (askedOn(target, screen, camera, last: last)) {
       null => null,
       final asked => (asked.columns, asked.rows),
     };
@@ -1392,6 +1396,323 @@ void main() {
 
       expect(drawn, [roomy, null, null, roomy]);
       expect(reported, [failure]);
+    });
+
+    // 🚨WHAT A TARGET HOLDS NOTHING OF, IT TAKES FROM THE ONE THE FRAME
+    // BEFORE WAS DRAWN ON ([EngineStackScreen.show]'s `last`): a screen's
+    // frames go on three targets in turn (`ScreenTurns`), so the one a
+    // frame is drawn on is never the one the frame before was — here each
+    // frame's target is a new one, holding nothing. The frame then is the
+    // one drawn whole, byte for byte, drawn where its tiles were made
+    // again since the frame before alone — what a target drawn on again
+    // draws (the first test of this group), through every camera of it.
+    test('a target that holds nothing of the frame takes it from the one '
+        'the frame before was drawn on — drawn where its tiles were made '
+        'again since alone, the frame drawn whole byte for byte', () async {
+      final lays = [
+        (const [5, 7, 5], inTheFirst),
+        (const [5, 7, 9], inTheSecond),
+        (const [3, 7, 9], rectOf((-100, 10, -90, 20))),
+      ];
+      for (final camera in cameras) {
+        final screen = EngineStackScreen(engine.composite, engine.letters);
+        final (width, height) = camera.size;
+        var last = shownSurfaceOf(width, height);
+        try {
+          await screen.compose(frameOf(celOf(const [5, 5, 5])));
+          expect(
+            drawnOn(last, screen, camera),
+            camera.size,
+            reason: '${camera.name}: all of it, the first time',
+          );
+          final drawn = <(int, int)?>[];
+          for (final (seeds, told) in lays) {
+            final laid = screen.compose(frameOf(celOf(seeds)), changed: told);
+            final target = shownSurfaceOf(width, height);
+            final before = last;
+            last = target;
+            drawn.add(drawnOn(target, screen, camera, last: before));
+            await laid;
+            before.free();
+            expect(
+              target.fingerprint(),
+              whole(screen, camera),
+              reason: '${camera.name}: tiles of the seeds $seeds',
+            );
+          }
+          expect(
+            drawn,
+            camera.drawn ?? isNot(contains(camera.size)),
+            reason: '${camera.name}: what it drew of each tile — where '
+                'not told to the texel, never all of the target',
+          );
+        } finally {
+          last.free();
+          screen.free();
+        }
+      }
+    });
+
+    test('nothing made again since the frame before, a target that holds '
+        'nothing takes it whole and draws nothing — and holds it then, as '
+        'the one before does still', () async {
+      final screen = EngineStackScreen(engine.composite, engine.letters);
+      addTearDown(screen.free);
+      final before = shownSurfaceOf(300, 140);
+      addTearDown(before.free);
+      final target = shownSurfaceOf(300, 140);
+      addTearDown(target.free);
+      await screen.compose(frameOf(celOf(const [5, 7, 9])));
+      expect(drawnOn(before, screen, withRoom), roomy);
+
+      expect(drawnOn(target, screen, withRoom, last: before), isNull);
+
+      expect(target.fingerprint(), whole(screen, withRoom));
+      expect(before.fingerprint(), whole(screen, withRoom));
+      // Each holds the frame: shown again, with a lay since, each draws
+      // where it lay alone.
+      await screen.compose(
+        frameOf(celOf(const [5, 3, 9])),
+        changed: inTheFirst,
+      );
+      expect(drawnOn(target, screen, withRoom), (128, 128));
+      expect(drawnOn(before, screen, withRoom), (128, 128));
+    });
+
+    // A pan by whole texels since the frame before: what that one holds is
+    // stored where the pan takes it, and what it uncovers drawn — one
+    // frame's pan, where a target's own would be three behind.
+    test('panned by whole texels since the frame before, what that one '
+        'holds is stored where the pan takes it — drawn where the pan '
+        'uncovered alone', () async {
+      final (columns, rows) = roomy;
+      const pans = [(7, 0), (0, -5), (13, 9), (-20, -3), (-1, 11)];
+      for (final (name, zoom, ratio, turned, from) in const [
+        ('at rest', 1.0, 1.0, 0.0, (30, 12)),
+        ('shrunk to a half', 0.5, 1.0, 0.0, (30, 12)),
+        ('at one and a half device pixels a pixel', 0.5, 1.5, 0.0, (30, 12)),
+        ('turned a quarter', 1.0, 1.0, 90.0, (158, 12)),
+      ]) {
+        final screen = EngineStackScreen(engine.composite, engine.letters);
+        var last = shownSurfaceOf(columns, rows);
+        try {
+          var (x, y) = from;
+          Camera panned() => (
+            name: '$name, panned to ($x, $y)',
+            viewport: CanvasViewport(
+              zoom: zoom,
+              panX: x / ratio,
+              panY: y / ratio,
+              rotationDegrees: turned,
+            ),
+            devicePixelRatio: ratio,
+            size: roomy,
+            drawn: null,
+          );
+          await screen.compose(frameOf(celOf(const [5, 7, 5])));
+          expect(
+            drawnOn(last, screen, panned()),
+            roomy,
+            reason: '$name: all of it, the first time',
+          );
+          for (final (dx, dy) in pans) {
+            (x, y) = (x + dx, y + dy);
+            final camera = panned();
+            final target = shownSurfaceOf(columns, rows);
+            final before = last;
+            last = target;
+            final asked = askedOn(target, screen, camera, last: before);
+            before.free();
+            expect(asked?.moved, (dx, dy), reason: camera.name);
+            expect(
+              asked?.texels,
+              dx.abs() * rows + (columns - dx.abs()) * dy.abs(),
+              reason: '${camera.name}: what it uncovered alone',
+            );
+            expect(
+              target.fingerprint(),
+              whole(screen, camera),
+              reason: camera.name,
+            );
+          }
+        } finally {
+          last.free();
+          screen.free();
+        }
+      }
+    });
+
+    // 🚨THE CASE THE LAW IS FOR: a camera changed — its frame drawn over
+    // what the view holds alone ([EngineStackScreen.show]'s `holding`) —
+    // and come to rest; the frame after, a stroke's first, is drawn on a
+    // target that holds a frame through a camera gone. It takes what the
+    // frame before's holds and draws the rest of the target, as that one
+    // drawn on again would.
+    test('after a frame through another camera, the next target takes what '
+        'the view held of it and draws the rest alone — never what the '
+        'view holds again', () async {
+      final (columns, rows) = roomy;
+      // Most of the target, as a view with its margin is of its texture.
+      const holding = (10, 6, 290, 134);
+      const heldTexels = 280 * 128;
+      final screen = EngineStackScreen(engine.composite, engine.letters);
+      addTearDown(screen.free);
+      Camera through(double zoom) => (
+        name: 'zoomed to $zoom',
+        viewport: CanvasViewport(zoom: zoom, panX: 30, panY: 12),
+        devicePixelRatio: 1,
+        size: roomy,
+        drawn: null,
+      );
+      ScreenAsk? heldOn(GpuSurface target, Camera camera, GpuSurface? last) {
+        ScreenAsked.debugForget();
+        screen.show(
+          target,
+          camera.size,
+          viewport: camera.viewport,
+          devicePixelRatio: camera.devicePixelRatio,
+          holding: holding,
+          last: last,
+        );
+        return ScreenAsked.last;
+      }
+
+      final targets = [
+        for (var turn = 0; turn < 3; turn++) shownSurfaceOf(columns, rows),
+      ];
+      for (final target in targets) {
+        addTearDown(target.free);
+      }
+      final [first, second, third] = targets;
+      await screen.compose(frameOf(celOf(const [5, 7, 9])));
+      // Three frames of a zoom, a target each in turn: each through a
+      // camera of its own.
+      expect(heldOn(first, through(1), null)?.texels, heldTexels);
+      expect(heldOn(second, through(0.8), first)?.texels, heldTexels);
+      expect(heldOn(third, through(0.5), second)?.texels, heldTexels);
+
+      // At rest, then a stroke: its first two frames, on the two targets
+      // that hold frames through cameras gone.
+      final rest = through(0.5);
+      await screen.compose(
+        frameOf(celOf(const [5, 3, 9])),
+        changed: inTheFirst,
+      );
+      final one = heldOn(first, rest, third);
+      expect(one?.moved, (0, 0), reason: 'taken from the frame before');
+      expect(
+        one?.texels,
+        lessThan(heldTexels ~/ 2),
+        reason: 'the rest of the target and the tile made again, at a half '
+            '— not what the view holds',
+      );
+      expect(
+        one?.texels,
+        greaterThan(columns * rows - heldTexels),
+        reason: '⛔premise: and the tile made again',
+      );
+      expect(first.fingerprint(), whole(screen, rest));
+      expect(EngineStackScreen.heldIn(first.kept), (0, 0, columns, rows));
+
+      await screen.compose(
+        frameOf(celOf(const [5, 3, 1])),
+        changed: inTheSecond,
+      );
+      final two = heldOn(second, rest, first);
+      expect(two?.moved, (0, 0), reason: 'taken from the frame before');
+      expect(
+        two?.texels,
+        lessThan(heldTexels ~/ 4),
+        reason: 'the tile made again alone: the frame before held all',
+      );
+      expect(second.fingerprint(), whole(screen, rest));
+
+      // The third holds its own through this camera: nothing is taken.
+      await screen.compose(
+        frameOf(celOf(const [5, 5, 1])),
+        changed: inTheFirst,
+      );
+      final three = heldOn(third, rest, second);
+      expect(three?.moved, isNull, reason: 'its own, where it lies');
+      expect(third.fingerprint(), whole(screen, rest));
+    });
+
+    // What the frame before's target serves no frame with, nothing is
+    // taken from: one another screen drew on, one drawn on since, one
+    // through another camera, and one behind by more lays than are kept
+    // apart — drawn whole, as with no frame before.
+    test('a frame before that serves none is taken from by none: the '
+        'target is drawn whole', () async {
+      final screen = EngineStackScreen(engine.composite, engine.letters);
+      addTearDown(screen.free);
+      final another = EngineStackScreen(engine.composite, engine.letters);
+      addTearDown(another.free);
+      await screen.compose(frameOf(celOf(const [5, 5, 5])));
+      await another.compose(frameOf(celOf(const [9, 9, 9])));
+      final Camera zoomed = (
+        name: 'zoomed a little',
+        viewport: CanvasViewport(zoom: 1.25),
+        devicePixelRatio: 1,
+        size: roomy,
+        drawn: null,
+      );
+      final befores = <String, Future<void> Function(GpuSurface before)>{
+        'never drawn on': (_) async {},
+        "another screen's frame": (before) async {
+          drawnOn(before, another, withRoom);
+        },
+        'drawn on since': (before) async {
+          drawnOn(before, screen, withRoom);
+          before.fill(7);
+        },
+        'through another camera': (before) async {
+          drawnOn(before, screen, zoomed);
+        },
+        'behind by more lays than are kept apart': (before) async {
+          drawnOn(before, screen, withRoom);
+          await laysOf(screen, const [5, 7, 9], then: screenLaysKeptApart);
+        },
+      };
+      for (final MapEntry(key: name, value: draw) in befores.entries) {
+        final before = shownSurfaceOf(300, 140);
+        final target = shownSurfaceOf(300, 140);
+        try {
+          await draw(before);
+          final asked = askedOn(target, screen, withRoom, last: before);
+          expect(
+            (asked?.columns, asked?.rows, asked?.moved),
+            (300, 140, null),
+            reason: name,
+          );
+          expect(target.fingerprint(), whole(screen, withRoom), reason: name);
+        } finally {
+          before.free();
+          target.free();
+        }
+      }
+    });
+
+    // One target alone — a screen that shows a frame as soon as it is
+    // drawn, a shot's — is the frame before's too: it holds its own or
+    // nothing, and takes nothing from itself.
+    test('a target that is the frame before\'s own is drawn as with no '
+        'frame before', () async {
+      final screen = EngineStackScreen(engine.composite, engine.letters);
+      addTearDown(screen.free);
+      final target = shownSurfaceOf(300, 140);
+      addTearDown(target.free);
+      await screen.compose(frameOf(celOf(const [5, 5, 5])));
+      expect(drawnOn(target, screen, withRoom, last: target), roomy);
+      await screen.compose(
+        frameOf(celOf(const [5, 7, 5])),
+        changed: inTheFirst,
+      );
+      final asked = askedOn(target, screen, withRoom, last: target);
+      expect((asked?.columns, asked?.rows, asked?.moved), (128, 128, null));
+      expect(target.fingerprint(), whole(screen, withRoom));
+      target.fill(7);
+      expect(drawnOn(target, screen, withRoom, last: target), roomy);
+      expect(target.fingerprint(), whole(screen, withRoom));
     });
   });
 }

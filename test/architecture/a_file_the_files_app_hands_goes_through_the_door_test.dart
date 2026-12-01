@@ -90,7 +90,11 @@ void main() {
       RegExp(r'final class HandedFilesDoor\b'),
     );
     expect(door, contains('@objc(handleOpenURLs:)'));
-    expectTheDoor(door, handing: 'func handleOpenURLs(');
+    // Swift's name for that selector (the door's comment says why): round
+    // 1105's Mac build stopped on 'func handleOpenURLs('. What compiles is
+    // the Mac runner's to say (apple-engine-tests.yml).
+    expect(door, isNot(contains('func handleOpenURLs(')));
+    expectTheDoor(door, handing: 'func handleOpen(');
 
     final woken = sourceBodyOf(source, 'override func awakeFromNib()');
     expect(woken, contains('handler.grantPayload(for: url)'));

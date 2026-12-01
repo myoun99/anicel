@@ -5,7 +5,9 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/import/tvpp_parse.dart';
+import 'package:anicel/src/services/import/tvpp_raster_decoder.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'tvpp_slot_rgba.dart';
@@ -72,27 +74,37 @@ void main() {
     expect(parsed.clips[1].audioTracks.single.filePath, endsWith('13.mp4'));
 
     // F_n's six SRAW drawings: opaque-pixel counts measured from the
-    // PNG oracle during the format verification.
+    // PNG oracle during the format verification. Read in order, each over
+    // the one before, as the import reads them — a tile of one may be the
+    // picture before's (card tvpp-later-pictures-come-in-with-tile-holes).
     const oracle = [1158, 1141, 1065, 1174, 1186, 994];
-    final imageSlots = fn.slots
-        .where((s) => s.kind == TvppSlotKind.image)
-        .toList();
-    expect(imageSlots, hasLength(7)); // keyframe + 6
-    for (var i = 0; i < 6; i++) {
-      final rgba = tvppSlotRgba(
+    final size = CanvasSize(width: clip.width, height: clip.height);
+    final opaque = <int>[];
+    TvppTileSources? before;
+    for (final slot in fn.slots) {
+      before = TvppMakeup.of(
         recordBytes: bytes,
-        slot: imageSlots[i + 1],
-        width: clip.width,
-        height: clip.height,
-      )!;
-      var opaque = 0;
-      for (var p = 3; p < rgba.length; p += 4) {
-        if (rgba[p] != 0) {
-          opaque++;
-        }
+        slot: slot,
+        size: size,
+      ).over(before);
+      if (slot.kind != TvppSlotKind.image) {
+        continue;
       }
-      expect(opaque, oracle[i], reason: 'F_n 그림 ${i + 1}');
+      var inked = 0;
+      before!.read(
+        size: size,
+        row: (y, row) {
+          for (var p = 3; p < row.length; p += 4) {
+            if (row[p] != 0) {
+              inked++;
+            }
+          }
+        },
+      );
+      opaque.add(inked);
     }
+    expect(opaque, hasLength(7)); // keyframe + 6
+    expect(opaque.skip(1), oracle);
   });
 
   test('EMS (tvp10.0.16): uncompressed wrapper decodes', () {
@@ -169,4 +181,90 @@ void main() {
     }
     expect(sampled, 10);
   });
+
+  /// Card tvpp-later-pictures-come-in-with-tile-holes (2026-12-01): A of
+  /// this cut came in with holes in its fills from its second picture on —
+  /// a record whose tile 0 is a reference had every reference left empty.
+  test('あるふぁYOU cut 12: every picture of A and B is TVPaint\'s own '
+      'export of it, to the pixel', () {
+    // Google Drive names its own folder in the system's language; the
+    // user's free test material (2026-11-07).
+    final cut = [
+      r'G:\My Drive',
+      r'G:\マイドライブ',
+    ].map((drive) => '$drive\\Creative\\school\\group制作\\あるふぁYOU_MV\\'
+        '02_メインプロダクション\\00_素材\\12').firstWhere(
+      (path) => Directory(path).existsSync(),
+      orElse: () => '',
+    );
+    if (cut.isEmpty) {
+      markTestSkipped('참고 파일 없음 — 로컬 전용 검증');
+      return;
+    }
+    final bytes = File('$cut\\00_作業ファイル\\12_s.tvpp').readAsBytesSync();
+    final clip = parseTvppStructure(bytes).clips.single;
+    final size = CanvasSize(width: clip.width, height: clip.height);
+    for (final (name, pictures) in [('A', 12), ('B', 16)]) {
+      final layer = clip.layers.singleWhere((l) => l.name == name);
+      final rgba = Uint8List(clip.width * clip.height * 4);
+      TvppTileSources? before;
+      var held = 0;
+      for (var k = 0; k < layer.slots.length; k++) {
+        before = TvppMakeup.of(
+          recordBytes: bytes,
+          slot: layer.slots[k],
+          size: size,
+        ).over(before);
+        final answer = File(
+          '$cut\\05_仕上げ（.tga）\\$name\\$name${layer.instanceNames[k]}.tga',
+        );
+        if (layer.slots[k].kind != TvppSlotKind.image || !answer.existsSync()) {
+          continue;
+        }
+        rgba.fillRange(0, rgba.length, 0);
+        before!.read(
+          size: size,
+          row: (y, row) => rgba.setAll(y * clip.width * 4, row),
+        );
+        final tga = answer.readAsBytesSync();
+        expect(
+          _offTheExport(rgba, clip.width, clip.height, tga),
+          (alpha: 0, colour: 0),
+          reason: answer.path,
+        );
+        held += 1;
+      }
+      expect(held, pictures, reason: name);
+    }
+  });
+}
+
+/// How far straight [rgba], [width] × [height], is from TVPaint's export
+/// of it, an uncompressed 32-bit TGA from the bottom up: pixels whose alpha
+/// differs, and pixels inked in both whose colour does.
+({int alpha, int colour}) _offTheExport(
+  Uint8List rgba,
+  int width,
+  int height,
+  Uint8List tga,
+) {
+  expect([tga[2], tga[16], tga[17] & 0x20], [2, 32, 0]);
+  expect((tga[12] | tga[13] << 8, tga[14] | tga[15] << 8), (width, height));
+  var alpha = 0;
+  var colour = 0;
+  for (var y = 0; y < height; y++) {
+    for (var x = 0; x < width; x++) {
+      final i = (y * width + x) * 4;
+      final o = 18 + ((height - 1 - y) * width + x) * 4;
+      if (tga[o + 3] != rgba[i + 3]) {
+        alpha += 1;
+      } else if (rgba[i + 3] != 0 &&
+          (tga[o] != rgba[i + 2] ||
+              tga[o + 1] != rgba[i + 1] ||
+              tga[o + 2] != rgba[i])) {
+        colour += 1;
+      }
+    }
+  }
+  return (alpha: alpha, colour: colour);
 }

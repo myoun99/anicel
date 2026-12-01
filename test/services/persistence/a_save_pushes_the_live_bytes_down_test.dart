@@ -97,23 +97,42 @@ void main() {
     });
 
     test('🚨H110: a plan FROM somewhere leaves every span in front of it '
-        'where it is, hole or not — and packs what is behind it against '
-        'the last of them', () {
-      // A 100-byte hole near the front (a shadowed cel) that the span
-      // behind it would fit, the save's found entries ending at 240, then
-      // 140 dead (the directory it superseded) and what it wrote.
+        'where it is — and what is behind it goes into the holes between '
+        'them first, the smallest it fits, else packs against the last of '
+        'them', () {
+      // A 100-byte hole near the front (a shadowed cel), the save's found
+      // entries ending at 240, then 140 dead (the directory it superseded)
+      // and what it wrote.
       final plan = planAnicelPushDown(const [
         (offset: 0, size: 50),
         (offset: 150, size: 90),
         (offset: 380, size: 30),
-        (offset: 410, size: 20),
+        (offset: 410, size: 120),
+        (offset: 530, size: 20),
       ], from: 380);
 
       expect(plan.moves, const [
-        (from: 380, to: 240, size: 30),
-        (from: 410, to: 270, size: 20),
-      ], reason: "the front hole is the ratio's, not this save's");
-      expect(plan.end, 290);
+        (from: 380, to: 50, size: 30),
+        (from: 410, to: 240, size: 120),
+        (from: 530, to: 80, size: 20),
+      ], reason: 'the 120 fits no hole left in front, so it slides');
+      expect(plan.end, 360);
+    });
+
+    test('🚨the hole a span goes into is the SMALLEST it fits whole', () {
+      final plan = planAnicelPushDown(const [
+        (offset: 100, size: 10),
+        (offset: 140, size: 10),
+        (offset: 200, size: 50),
+        (offset: 260, size: 30),
+      ], from: 260);
+
+      expect(
+        plan.moves,
+        const [(from: 260, to: 110, size: 30)],
+        reason: 'holes of 100, 30 and 50 in front: the 30 takes it',
+      );
+      expect(plan.end, 250);
     });
   });
 
@@ -183,10 +202,43 @@ void main() {
           at += size;
         }
 
-        final plan = planAnicelPushDown(live);
+        // The whole file, or — every save below the ratio (H110) — from
+        // where one of its spans starts.
+        final from = random.nextBool()
+            ? 0
+            : live[random.nextInt(live.length)].offset;
+        final plan = planAnicelPushDown(live, from: from);
         final rounds = anicelCompactionRounds(plan.moves);
 
         expect([for (final round in rounds) ...round], plan.moves);
+        final moved = {for (final move in plan.moves) move.from};
+        final landed = [
+          for (final span in live)
+            if (!moved.contains(span.offset))
+              (from: span.offset, to: span.offset, size: span.size),
+          ...plan.moves,
+        ];
+        for (var i = 0; i < landed.length; i += 1) {
+          expect(
+            landed[i].from >= from || landed[i].to == landed[i].from,
+            isTrue,
+            reason: 'file $file: ${landed[i]} lay in front of $from',
+          );
+          expect(
+            landed[i].to + landed[i].size <= plan.end,
+            isTrue,
+            reason: 'file $file: ${landed[i]} ends past ${plan.end}',
+          );
+          for (var j = 0; j < i; j += 1) {
+            expect(
+              landed[i].to < landed[j].to + landed[j].size &&
+                  landed[j].to < landed[i].to + landed[i].size,
+              isFalse,
+              reason: 'file $file: ${landed[i]} and ${landed[j]} end up on '
+                  'the same bytes',
+            );
+          }
+        }
         for (final round in rounds) {
           for (var i = 0; i < round.length; i += 1) {
             final move = round[i];
@@ -195,7 +247,10 @@ void main() {
               isTrue,
               reason: 'file $file: $move overlaps its own source',
             );
-            for (var j = 0; j < i; j += 1) {
+            for (var j = 0; j < round.length; j += 1) {
+              if (j == i) {
+                continue;
+              }
               final left = round[j];
               final lands = move.to < left.from + left.size &&
                   left.from < move.to + move.size;

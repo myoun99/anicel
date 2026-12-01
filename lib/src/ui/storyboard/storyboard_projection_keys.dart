@@ -123,6 +123,7 @@ mixin _StoryboardProjectionKeys on Widget {
     required Widget keys,
     required void Function(int frame)? onEdit,
     required List<Widget> over,
+    void Function(Offset local)? onShiftPress,
   }) => _storyboardRowBox(
     key: ValueKey<String>('storyboard-$_keyName-row-${trackId.value}'),
     geometry: frameGeometry,
@@ -155,6 +156,7 @@ mixin _StoryboardProjectionKeys on Widget {
             onRowFramePress: onRowFramePress,
             onPressAt: _pressed,
             onEdit: onEdit,
+            onShiftTap: onShiftPress,
           ),
         ...over,
       ],
@@ -203,18 +205,21 @@ mixin _StoryboardProjectionKeys on Widget {
       final at = _layerAt(frame, upper: upper);
       return at != null && sweeps.holds(at.layer, at.reach.ownFrameAt(frame));
     },
-    onSelectUpdate: (_, anchorIndex, headIndex, headCrossOffset) {
-      final at = _layerAt(anchorIndex, upper: upper);
-      if (at == null) {
-        return;
-      }
-      sweeps.select(
-        at.layer,
-        at.reach.ownFrameAt(anchorIndex),
-        at.reach.ownFrameAt(headIndex),
-        headCrossOffset + (upper ? 0 : height / 2),
-      );
-    },
+    // The span runs from this row whichever row [from] names: a sweep
+    // here is its cut's own, as the conte row's is.
+    onSelectUpdate:
+        (_, anchorIndex, headIndex, headCrossOffset, {required from}) {
+          final at = _layerAt(anchorIndex, upper: upper);
+          if (at == null) {
+            return;
+          }
+          sweeps.select(
+            at.layer,
+            at.reach.ownFrameAt(anchorIndex),
+            at.reach.ownFrameAt(headIndex),
+            headCrossOffset + (upper ? 0 : height / 2),
+          );
+        },
     onTapClear: (_) => sweeps.clear(),
     onMoveBegin: (_, frame) {
       final at = _layerAt(frame, upper: upper);
@@ -226,6 +231,7 @@ mixin _StoryboardProjectionKeys on Widget {
     onMoveUpdate: (frameDelta, _) => sweeps.moveBy(frameDelta),
     onMoveEnd: sweeps.endMove,
     onMoveCancel: sweeps.cancelMove,
+    shiftFrom: sweeps.shiftFrom,
   );
 
   /// [upper]'s half of the row, answering only where a cut's own frames
@@ -551,6 +557,7 @@ class _StoryboardProjectionLaneRow extends StatelessWidget
       onEdit: activate == null
           ? null
           : (frame) => activate(projection.rowId, laneId, frame),
+      onShiftPress: lanes?.shiftFrom == null ? null : standDownForTheRange,
       over: [
         if (lanes != null) ..._gestureSlots(_keysOf(lanes)),
       ],
@@ -567,13 +574,20 @@ class _StoryboardProjectionLaneRow extends StatelessWidget
           laneSelectionCoversBandRow(selection, layer, laneId) &&
           selection.contains(ownFrame);
     },
-    select: (layer, anchor, head, headCrossOffset) =>
-        lanes.onSelectUpdate(layer, laneId, anchor, head, headCrossOffset),
+    select: (layer, anchor, head, headCrossOffset) => lanes.onSelectUpdate(
+      layer,
+      laneId,
+      anchor,
+      head,
+      headCrossOffset,
+      from: LaneRowAddress(layer, laneId),
+    ),
     clear: lanes.onTapClear,
     beginMove: (_, _) => lanes.onMoveBegin(),
     moveBy: lanes.onMoveUpdate,
     endMove: lanes.onMoveEnd,
     cancelMove: lanes.onMoveCancel,
+    shiftFrom: lanes.shiftFrom,
   );
 }
 
@@ -592,6 +606,7 @@ typedef _ProjectionSweeps = ({
   ValueChanged<int> moveBy,
   VoidCallback endMove,
   VoidCallback cancelMove,
+  RangeShiftFrom? Function()? shiftFrom,
 });
 
 /// WHAT A PROJECTION ROW'S LANES ARE DRAWN FROM (I-73 ④ⓔ): the row

@@ -253,7 +253,7 @@ pub unsafe extern "C" fn gpu_engine_cel_pixels_lift_picture_unwaited(
                 pixels.as_ref().is_none_or(|pixels| pixels.size() == bytes),
                 "the lift laid a buffer of other bytes than its picture is counted at",
             );
-            let _ = slot.set(pixels);
+            let _ = slot.set(pixels.ok_or_else(|| "the lift that was to make this picture failed".to_owned()));
         };
         kernels.lift.lifted_then(engine, pages, &cel, &mask, whole, laid, then);
     };

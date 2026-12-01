@@ -202,4 +202,82 @@ void main() {
       (cutId: const CutId('b'), layerId: const LayerId('b-x')),
     ]);
   });
+
+  group('a conte family asked once a walk '
+      '(a-shift-click-over-cuts-hangs-the-app-at-1500-cuts)', () {
+    Layer conte(String cut) => Layer(
+      id: LayerId('$cut-conte'),
+      name: 'Conte',
+      kind: LayerKind.storyboard,
+      frames: const [],
+    );
+    Layer x(String id, String cut) => Layer(
+      id: LayerId(id),
+      name: 'X',
+      kind: LayerKind.storyboard,
+      attachedToLayerId: LayerId('$cut-conte'),
+      conteKey: const ConteKey('x'),
+      frames: const [],
+    );
+    Cut cutOf(String id, List<Layer> layers) => Cut(
+      id: CutId(id),
+      name: id,
+      duration: 12,
+      canvasSize: const CanvasSize(width: 640, height: 360),
+      layers: layers,
+    );
+    // Cut a holds two rows of one key — a step's paste, before the laying
+    // gives the second its own (`asOneConteWrite`).
+    final project = Project(
+      id: const ProjectId('project'),
+      name: 'Project',
+      createdAt: DateTime(2020),
+      tracks: [
+        Track(
+          id: _track,
+          name: 'V1',
+          cuts: [
+            cutOf('a', [conte('a'), x('a-x', 'a'), x('a-x-copy', 'a')]),
+            cutOf('b', [conte('b'), x('b-x', 'b')]),
+          ],
+        ),
+      ],
+    );
+    Set<LayerId> ids(List<({CutId cutId, LayerId layerId})> targets) => {
+      for (final target in targets) target.layerId,
+    };
+
+    // The copy's place answers cut b's row, and b's place answers cut a's
+    // FIRST row of the key: a row the copy's own answer never names.
+    test('a head walked from the second row of a key in its cut reaches '
+        'the first, as asking every row did', () {
+      expect(
+        ids(
+          headMirrorTargets(
+            project,
+            cutId: const CutId('a'),
+            layerId: const LayerId('a-x-copy'),
+          ),
+        ),
+        {
+          const LayerId('a-x-copy'),
+          const LayerId('b-x'),
+          const LayerId('a-x'),
+        },
+      );
+    });
+
+    test('a conte row deleted is its row in every cut', () {
+      expect(
+        ids(
+          deleteMirrorTargets(
+            project,
+            cutId: const CutId('b'),
+            layerId: const LayerId('b-x'),
+          ),
+        ),
+        {const LayerId('b-x'), const LayerId('a-x')},
+      );
+    });
+  });
 }

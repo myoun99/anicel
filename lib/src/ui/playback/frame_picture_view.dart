@@ -39,6 +39,7 @@ import '../canvas/viewport_canvas_transform.dart' show renderSnappedViewport;
 import '../debug/picture_writes.dart';
 import '../effective_device_pixel_ratio.dart';
 import '../engine_screen_texture.dart';
+import '../picture_seen_through.dart';
 import 'camera_shot.dart' show canvasCutOnScreen;
 import 'engine_frame_picture_store.dart';
 import 'frame_pictures.dart';
@@ -239,14 +240,18 @@ final class _DrawnAsItStands {
 
 /// How a frame screen's box lays its frame on its texture: the view through
 /// `viewport` at `devicePixelRatio`, its corner on the texel `corner`,
-/// and the texels what it holds lies on with the margin a pan spares,
+/// the texels what it holds lies on with the margin a pan spares,
 /// [left, top, right, bottom) — what a frame through another camera draws
-/// alone (`EngineStackScreen.show`'s `holding`).
+/// alone (`EngineStackScreen.show`'s `holding`) —, and the target the
+/// frame before was drawn on, if any ([ScreenTexture.drawnOnLast]): what
+/// this one takes from, where its own holds nothing of it
+/// (`EngineStackScreen.show`'s `last`).
 typedef _OnTheTexture = ({
   CanvasViewport viewport,
   double devicePixelRatio,
   (int, int) corner,
   (int, int, int, int) holding,
+  GpuSurface? last,
 });
 
 /// What a frame screen's box ([_RenderFrameScreen]) asks, in its paint, of
@@ -257,6 +262,9 @@ typedef _OnTheTexture = ({
 abstract interface class _FrameFeed {
   /// Writes what moved since the paint before into what is shown, before
   /// it is shown: what this frame's paint moves is what this frame shows.
+  /// What it lays on the canvas for this view alone it lays in [_show],
+  /// which a paint asks only where it draws a frame: one lay a frame of
+  /// the screen's, not one a paint.
   void _catchUp();
 
   /// Whether there is a frame to show — a picture, or [asItStands] — and
@@ -1127,8 +1135,24 @@ class _FramePictureViewState extends State<FramePictureView>
   /// 2026-11-03: the main PC gained 28 → 22 ms; on the Surface Pro 11 frames
   /// past 16.7 ms went 89 → 144 at 100%, the step's work landing in the next
   /// frame's way). 🚨The main PC does not speak for the Surface here.
+  ///
+  /// 🚨★★★ONE STEP A FRAME SHOWN, NOT ONE A PAINT, INTO A PICTURE OF THIS
+  /// VIEW'S OWN ([_stepOfItsFrame]) — the law a stroke's dabs go on by
+  /// (`_BrushEditOverlay.stepPendingOverlayDabs`, 2026-11-23), for every
+  /// change of the live rows. 🗣️유저 2026-11-20 (card a-transform-drag-over-
+  /// folder-rows-draws-a-frame-in-a-third-of-a-second): 「첫프레임이멈추는걸
+  /// 고치려면 이게아니라 근본적으로 안무겁게 작동하게 하는게 맞지않을까?」.
+  /// A frame goes up once the GPU has finished it ([ScreenTexture.present],
+  /// 2026-11-12), one at a time, and a paint that finds one on its way
+  /// draws none — ↩️and wrote its step all the same, till 2026-11-30: a
+  /// float dragged moves at each sample, each paint laid the canvas where
+  /// it moved, and the lays stood in a line on the GPU the frame in flight
+  /// and every one after it waited behind (🔬Surface Pro 11, 검증/서피스
+  /// 2026-11-30, a box over 29 rows of S5_BA cut 352: one frame of the drag
+  /// 6.2 s behind 87 lays, each a pass of 54 ms on its GPU).
   @override
   void _catchUp() {
+    _stepOfItsFrame = null;
     final live = _live;
     final key = _showing;
     if (live == null || _shown == null || key == null) {
@@ -1160,11 +1184,47 @@ class _FramePictureViewState extends State<FramePictureView>
       _standing.whole = true;
       return;
     }
-    _held = moved.now;
     if (dirty == null || dirty.isEmpty) {
+      _held = moved.now;
       return;
     }
+    if (_showsUnstored(moved.now)) {
+      _stepOfItsFrame = (key: key, live: live, now: moved.now, dirty: dirty);
+      return;
+    }
+    _held = moved.now;
     _writeIn(key, live, dirty);
+  }
+
+  /// The step this paint found that leaves the picture this view's own
+  /// ([_keptUnder]) — holding what the live rows show that no cel stores,
+  /// a float in hand, a stroke in flight: it goes in where the paint draws
+  /// a frame ([_show]). Where it draws none — one is on the GPU still —
+  /// the picture holds what it held ([_held]), and the paint that draws
+  /// the next finds the step again, with all that moved meanwhile, as one.
+  ///
+  /// ⛔Not a step that leaves the picture under a key of the frame: every
+  /// screen of that frame shows it, a walk counts it made and a shot reads
+  /// it, as it is — and the key it is kept under moved already where the
+  /// frame's did ([_look]). It goes in at the paint that finds it.
+  ({
+    FramePictureKey key,
+    StackedFrame live,
+    LiveSurfaceTokens now,
+    Rect dirty,
+  })?
+  _stepOfItsFrame;
+
+  /// Writes the step this paint found for its frame, which it draws
+  /// ([_stepOfItsFrame]) — found anew by each paint ([_catchUp]), so
+  /// written by the one that found it or by none.
+  void _writeTheStepOfItsFrame() {
+    final step = _stepOfItsFrame;
+    if (step == null) {
+      return;
+    }
+    _held = step.now;
+    _writeIn(step.key, step.live, step.dirty);
   }
 
   /// Writes the live rows' change at [dirty] into the picture of [key]
@@ -1239,7 +1299,10 @@ class _FramePictureViewState extends State<FramePictureView>
   ) {
     _cutOnScreen = _showing?.cutId ?? _cutOnScreen;
     _pictures.putOnScreen();
-    final (:viewport, :devicePixelRatio, :corner, :holding) = on;
+    final (:viewport, :devicePixelRatio, :corner, :holding, :last) = on;
+    // Before the picture is read: a step that cannot go in draws the frame
+    // as it stands from here ([_writeIn]).
+    _writeTheStepOfItsFrame();
     final shown = _drawnPicture;
     if (shown != null) {
       shown.show(
@@ -1249,6 +1312,7 @@ class _FramePictureViewState extends State<FramePictureView>
         devicePixelRatio: devicePixelRatio,
         corner: corner,
         holding: holding,
+        last: last,
       );
       _standingOn?.free();
       _standingOn = null;
@@ -1263,6 +1327,7 @@ class _FramePictureViewState extends State<FramePictureView>
       devicePixelRatio: devicePixelRatio,
       corner: corner,
       holding: holding,
+      last: last,
     );
   }
 
@@ -1629,17 +1694,12 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
       _tellTheOverlays();
     },
     sideStep: _windowed ? _windowSideStep : null,
-    replaced: _standOn,
+    replaced: (outgrown) => _seen.standOn(outgrown),
   );
 
-  /// [outgrown] — the texture this box's picture was seen through, which
-  /// it has grown past — stands in till the one opened in its place shows
-  /// a frame ([_standIn]): that one shows nothing till then.
-  void _standOn(ScreenTexture outgrown) {
-    final standIn = _standIn;
-    _standIn = outgrown;
-    unawaited(standIn?.free());
-  }
+  /// Which texture this box's picture is seen through: its own, or the
+  /// picture it stands on till its own is up.
+  late final PictureSeenThrough _seen = PictureSeenThrough(_shownThrough);
 
   /// The clock of what is drawn over the canvas, where this box carries it.
   PictureUpView? _overlays;
@@ -1650,67 +1710,36 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   /// What its frames go up together with: the canvas's other pictures.
   PicturesUpTogether? _together;
 
-  /// Where the canvas's picture is left up and taken — this box's where its
-  /// picture is the canvas's own, on its paper ([PicturesLeftUp]).
-  PicturesLeftUp? _leftUp;
-
-  /// What is stood on till this box has put a picture up: the canvas's
-  /// that another screen left up ([PicturesLeftUp]), or the texture this
-  /// box grew past ([_standOn]).
-  ScreenTexture? _standIn;
-
-  /// Whether this box's own texture shows a frame.
-  bool get _ownUp => _shownThrough.texture?.showsAFrame ?? false;
-
-  /// The texture this box's picture is seen through now: its own once it
-  /// has put one up, else the picture it stands in on.
-  ScreenTexture? get _seenThrough =>
-      _ownUp ? _shownThrough.texture : _standIn ?? _shownThrough.texture;
+  /// The canvas's picture left up this frame is this box's, where it has
+  /// neither a texture nor a picture to stand on
+  /// ([PictureSeenThrough.takeWhatIsLeftUp]).
+  void _takeWhatIsLeftUp() {
+    if (_seen.takeWhatIsLeftUp()) {
+      markNeedsPaint();
+    }
+  }
 
   /// The picture left up for this box, laid where it was drawn for — while
   /// this box has put none up of its own, its picture made or not yet: a
-  /// cut coming in that makes its own has none at its first paint.
+  /// cut coming in that makes its own has none at its first paint
+  /// ([PictureSeenThrough.stoodOn]).
+  ///
+  /// What is drawn over the canvas is told at the paint that stands on
+  /// it, however it was taken — as it was sized, as it was put back, or
+  /// here: the view of the picture up is told once ([_tellTheOverlays]),
+  /// so this box's own coming up through that view tells nothing more.
   Layer? _standingIn(Offset offset) {
-    var standIn = _standIn;
+    final standIn = _seen.stoodOn();
     if (standIn == null) {
-      standIn = _standIn = _leftUp?.take();
-      if (standIn == null) {
-        return null;
-      }
-      _tellTheOverlays();
+      return null;
     }
+    _tellTheOverlays();
     return EngineScreenTexture.layerOf(standIn, _placeAt(offset));
   }
 
   void _letGoOfTheStandIn() {
-    final standIn = _standIn;
-    if (standIn == null) {
-      return;
-    }
-    _standIn = null;
-    unawaited(standIn.free());
-    _tellTheOverlays();
-  }
-
-  /// Lets go of the screen — what it shows left up for the screen that
-  /// takes its place, where its picture is the canvas's own
-  /// ([PicturesLeftUp]).
-  void _leaveWhatIsUp() {
-    final leftUp = _leftUp;
-    final standIn = _standIn;
-    _standIn = null;
-    if (leftUp == null) {
-      _shownThrough.stop();
-      unawaited(standIn?.free());
-      return;
-    }
-    final own = _shownThrough.stopLeavingItsFrame();
-    if (own != null) {
-      unawaited(standIn?.free());
-    }
-    final left = own ?? standIn;
-    if (left != null) {
-      leftUp.left(left);
+    if (_seen.letGoOfTheStandIn()) {
+      _tellTheOverlays();
     }
   }
 
@@ -1730,7 +1759,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
 
   /// What the frame up was drawn for — null where none is up.
   _DrawnFor? _shownFor() {
-    final texture = _seenThrough;
+    final texture = _seen.now;
     final shownFor = texture?.shownFor;
     return texture != null && texture.showsAFrame && shownFor is _DrawnFor
         ? shownFor
@@ -1742,7 +1771,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   /// the view as it is where this box shows none.
   @override
   CanvasViewport standingFor(CanvasViewport now) {
-    final shownFor = _drawsAnything || _standIn != null ? _shownFor() : null;
+    final shownFor = _drawsAnything || _seen.standsIn ? _shownFor() : null;
     if (shownFor == null) {
       return now;
     }
@@ -1873,7 +1902,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
       _overlays = screen.overlays;
     }
     _together = screen.together;
-    _leftUp = screen.leftUp;
+    _seen.leftUp = screen.leftUp;
     // Where the panel lies over a window moves what it holds, not what is
     // drawn on it: a texture to hold that, and a frame where the one drawn
     // last does not.
@@ -1923,6 +1952,9 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
     // (frame-timing-overlay-hides-the-canvas): the grid's slots' law
     // (`_RenderGridScreenSlot.attach`). A box come anew has nothing wanted
     // yet, and asks as it is sized ([performResize]).
+    if (hasSize) {
+      _takeWhatIsLeftUp();
+    }
     unawaited(_shownThrough.open());
   }
 
@@ -1931,7 +1963,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
     _repaint?.removeListener(markNeedsPaint);
     appEngineGetsReady.removeListener(markNeedsPaint);
     _overlays?.letGoOf(this);
-    _leaveWhatIsUp();
+    _seen.leaveWhatIsUp();
     super.detach();
   }
 
@@ -1942,9 +1974,12 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   }
 
   /// Asks for a texture as big as what the box holds wants
-  /// ([_ScreenHolds.wanted]).
+  /// ([_ScreenHolds.wanted]) — the one the box before it left up, where it
+  /// is that ([_takeWhatIsLeftUp]): a box come anew is sized in the frame
+  /// the one it takes the place of was taken off, after it.
   void _wantAsHeld() {
     _shownThrough.wanted = _holds.wanted;
+    _takeWhatIsLeftUp();
     unawaited(_shownThrough.open());
   }
 
@@ -2087,7 +2122,11 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   /// (🗣️I-132-Q34 a). Null where it has shown none; [refused] where the
   /// frame waits so.
   ({Layer? layer, bool refused}) _layerNow(Offset offset) {
-    final corner = _cornerOn(_shownThrough.texture!);
+    final texture = _shownThrough.texture!;
+    final corner = _cornerOn(texture);
+    // Read before the frame is presented: its draw is the frame begun last
+    // from there on.
+    final last = texture.drawnOnLast;
     try {
       final layer = _shownThrough.presented(
         (next, size) => _view._show(_asItStands, next, size, (
@@ -2095,6 +2134,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
           devicePixelRatio: _devicePixelRatio,
           corner: corner,
           holding: _holdingOn(corner),
+          last: last,
         )),
         drawnFor: _drawnFor(corner),
         place: _placeAt(offset),
@@ -2128,10 +2168,10 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
         ? _layerNow(offset)
         : (layer: _shownThrough.standing(_placeAt(offset)), refused: false);
     _view._waitsAtPaint(refused: refused);
-    if (_ownUp) {
+    if (_seen.ownUp) {
       _letGoOfTheStandIn();
     }
-    final shown = _ownUp ? layer : _standingIn(offset) ?? layer;
+    final shown = _seen.ownUp ? layer : _standingIn(offset) ?? layer;
     if (shown == null) {
       return;
     }

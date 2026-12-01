@@ -174,6 +174,20 @@ int timelineRowDeltaAt(
   return at < 0 ? 0 : edges.rowFrom(at, crossOffset) - at;
 }
 
+/// Where a pointer [crossOffset] from the start of [anchor] stands, in
+/// rows from that start as [edges] put [rows] ([TimelineRowEdges.rowsAt])
+/// — 0 while [anchor] is not drawn. What every drag that carries across
+/// rows counts: a rail row's own drag, a block's move.
+double timelineRowsAt(
+  List<TimelineDisplayRow> rows,
+  TimelineRowEdges edges,
+  TimelineRowAddress anchor,
+  double crossOffset,
+) {
+  final at = rows.indexWhere((row) => row.address == anchor);
+  return at < 0 ? 0 : edges.rowsAt(at, crossOffset);
+}
+
 /// Layer-axis extent of one section run — its rows', and the room among
 /// them ([edges] of the rows [run] was cut from).
 double timelineSectionRunExtent(

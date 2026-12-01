@@ -833,9 +833,18 @@ fn the_abi_meshes_a_picture_into_the_window_of_the_canvas_asked() {
         assert_eq!(wider_words[y * 6 + 5], 0, "nor right of it, row {y}");
         assert_eq!(&wider_words[y * 6 + 1..y * 6 + 5], &placed(4, 2)[y * 4..y * 4 + 4], "row {y}");
     }
+    // A point past R3's reach: the picture is handed out all the same — the
+    // warp waits for nothing (H108, 2026-11-30) — and what reads it is told
+    // why its body made none.
     let far = rest.map(|x| x + 40_000.0);
-    assert!(mesh(&far, (12, 21, 4, 2)).is_null(), "a point past R3's reach");
-    for picture in [handed, put, wider] {
+    let unmade = mesh(&far, (12, 21, 4, 2));
+    assert!(!unmade.is_null(), "handed out at once");
+    let mut into = vec![0u8; 4 * 2 * 4];
+    // SAFETY: the picture is live and `into` holds its box.
+    let read = unsafe { gpu_engine_stamp_picture_read(f.engine, unmade, into.as_mut_ptr()) };
+    assert!(!read, "a picture whose warp made none reads none");
+    assert!(last_error().contains("past the canvas's reach"), "told why: {}", last_error());
+    for picture in [handed, put, wider, unmade] {
         // SAFETY: each came from this file's calls and is let go once.
         unsafe { gpu_engine_stamp_picture_free(picture) };
     }

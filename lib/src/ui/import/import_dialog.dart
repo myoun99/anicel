@@ -3104,6 +3104,9 @@ class _ImportDialogState extends State<ImportDialog> {
         // A file the pool already holds has nothing left to register.
         _IntoThePool() => widget.poolOnly || _poolAnswers(path),
         ImportDestination.activeCutLayer => _hasCutToPlaceIn,
+        // Asked as the gate asks it, as the Create Cut button is lit (H107).
+        ImportDestination.newCut =>
+          widget.session.importLanding.newCutLanding(widget.spot) != null,
         _ => true,
       },
       onPick: (paths, value) => _setSettings(

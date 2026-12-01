@@ -492,10 +492,11 @@ class GpuEngine {
   GpuDeviceWent? _wentAsClosed;
 
   /// What this engine submitted that the GPU has not said it finished, the
-  /// oldest first, after the newest it has — a line each:
+  /// oldest first, after the newest eight it has — a line each:
   /// `submit #N at MICROS FILE:LINE dispatches=N groups=N STATE`, STATE
-  /// `unfinished` or `last-done` — its MICROS on the clock [DateTime.now]'s
-  /// `microsecondsSinceEpoch` reads.
+  /// `unfinished`, or `heard=+MICROS done` — how long after it was made
+  /// the engine heard it finished — the newest of those `last-done`; its
+  /// MICROS on the clock [DateTime.now]'s `microsecondsSinceEpoch` reads.
   /// Asks nothing of the engine's thread or the device: what the app
   /// writes down as a device goes (H63).
   String get unfinishedSubmits => _copiedOut(
@@ -2537,8 +2538,14 @@ class GpuStampLanding {
   /// with [radiusFloor], sampled as [sampling] says: a new picture of the
   /// whole output, or of its [window] — (left, top, width, height), what of
   /// it shows — whose pixels are the whole's there; nothing where the map
-  /// lands nothing. The GPU makes it without this waiting; what lands it,
-  /// or reads it ([GpuStampPicture.pixels]), waits.
+  /// lands nothing. Nothing is waited for — neither the engine's thread nor
+  /// the GPU: the picture is handed out at once, laid by a body handed the
+  /// engine's thread before any handed after it reads it; what lands it, or
+  /// reads it ([GpuStampPicture.pixels]), waits. [GpuRefused] here only
+  /// where the window lies past the output or the engine has no such
+  /// [sampling]; where the device makes no such picture, what lands or
+  /// reads it is refused, and says why (rust/src/kernels/dab/abi.rs,
+  /// `warped_unwaited` — H108, 2026-11-30).
   GpuStampPicture carried(
     GpuStampPicture picture, {
     required List<double> inverse,
@@ -2577,8 +2584,11 @@ class GpuStampLanding {
   /// after row, an x and a y apiece in canvas pixels — by R1 with
   /// [radiusFloor], sampled as [sampling] says: a new picture of [window]
   /// of the canvas — (left, top, width, height) — each pixel by the map of
-  /// the triangle that paints it, nothing where none does (R3). The GPU
-  /// makes it without this waiting; what lands it, or reads it, waits.
+  /// the triangle that paints it, nothing where none does (R3). Nothing is
+  /// waited for, as [carried] says: [GpuRefused] here only where the engine
+  /// has no such [sampling]; where a point or the window is past R3's
+  /// reach, or the device makes no such picture, what lands or reads it is
+  /// refused, and says why.
   GpuStampPicture meshed(
     GpuStampPicture picture, {
     required (double, double) at,
@@ -3860,12 +3870,21 @@ class GpuComposite implements _OfAnEngine {
   /// pan takes it before [GpuScreen.show] draws the rest (the app's
   /// `EngineStackScreen.show`). It copies through a buffer the engine
   /// keeps while a hand is at work, as a compose's ([GpuEngine.restsAfter]).
-  void move(GpuSurface target, (int, int) by) {
+  ///
+  /// The texels moved are [from]'s where one is named — another target as
+  /// large, stored alike, left as it is and holding what it was said to
+  /// ([GpuSurface.kept]): the one the frame before was drawn on, where
+  /// [target] holds nothing of it (rust/src/kernels/composite/moved.rs).
+  void move(GpuSurface target, (int, int) by, {GpuSurface? from}) {
     final (dx, dy) = by;
+    // Read, never drawn on: not through [GpuEngine._toDrawOn].
+    final read = from == null ? null : _engine._its(from)._texture;
+    final drawnOn = _engine._toDrawOn(target, null);
     rust.compositeMove(
       _composite,
       _engine._engine,
-      _engine._toDrawOn(target, null),
+      read ?? drawnOn,
+      drawnOn,
       dx,
       dy,
     );

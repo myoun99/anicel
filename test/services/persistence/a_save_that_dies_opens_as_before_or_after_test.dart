@@ -163,6 +163,12 @@ void main() {
       reason: 'the directory it superseded is gone from the file',
     );
     final packed = parseAnicelZipLayoutFile(path);
+    expect(
+      packed.entryNamed('e1')!.localHeaderOffset,
+      lessThan(found.entryNamed('e3')!.localHeaderOffset),
+      reason: 'fixture: what it wrote went into a hole in front of what it '
+          'found',
+    );
     for (final entry in found.entries) {
       if (entry.name case 'e1' || 'e5') {
         continue;
@@ -170,8 +176,8 @@ void main() {
       expect(
         packed.entryNamed(entry.name)!.localHeaderOffset,
         entry.localHeaderOffset,
-        reason: '${entry.name} was found, and the holes in front of it are '
-            "the ratio's to pack",
+        reason: '${entry.name} was found — what moves takes holes, '
+            "never a found entry's place",
       );
     }
     var states = 0;

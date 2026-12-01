@@ -65,8 +65,9 @@ const double rulerMarkerBandShare = 0.5;
 
 /// How far into its ribbon a marker's notch is cut — the bookmark's tail the
 /// mock-up drew, the same on a point and on a span (I-169-Q4: 「깃발이랑
-/// 동일한 모양으로 옆으로 늘린모양으로. 즉 모양 통일」).
-const double _notchShare = 0.3;
+/// 동일한 모양으로 옆으로 늘린모양으로. 즉 모양 통일」) — and into the end
+/// line's flag, which flies that tail from its pole (H106).
+const double rulerMarkerNotchShare = 0.3;
 
 /// A marker's letters: the SE block's law as it stands
 /// ([DialogueFitText]), a glyph to a frame.
@@ -237,7 +238,9 @@ class _RulerMarkerRibbon extends StatelessWidget {
                       along: (from: 0, to: extentAlong(axis, size)),
                       across: (
                         from: _ribbonInset,
-                        to: extentAcross(axis, size) * (1 - _notchShare),
+                        to:
+                            extentAcross(axis, size) *
+                            (1 - rulerMarkerNotchShare),
                       ),
                     ),
                     child: DialogueFitText(
@@ -283,7 +286,7 @@ Path rulerMarkerOutline(Axis axis, Rect box) {
     at(from, _ribbonInset),
     at(to, _ribbonInset),
     at(to, across),
-    at(along / 2, across * (1 - _notchShare)),
+    at(along / 2, across * (1 - rulerMarkerNotchShare)),
     at(from, across),
   ], true);
 }

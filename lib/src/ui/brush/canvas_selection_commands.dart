@@ -577,7 +577,8 @@ class CanvasSelectionCommands extends ChangeNotifier {
   bool get movePending => _movePending?.call() ?? false;
 
   /// Whether every float the open box carries shows the resample its
-  /// values ask for now ([FloatResamplePreview.caughtUp]) — what a test
+  /// values ask for now ([FloatResamplePreview.caughtUp]), and the landing
+  /// of where it is ([FloatLandsOn.landingCaughtUp]) — what a test
   /// waits for after a warp, rather than a time.
   @visibleForTesting
   bool get debugFloatsCaughtUp => _floatsCaughtUp?.call() ?? true;

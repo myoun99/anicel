@@ -26,12 +26,12 @@ void main() {
 
     final line = RegExp(
       r'^submit #(\d+) at (\d+) (\S+):(\d+) dispatches=(\d+) groups=(\d+) '
-      r'(unfinished|last-done)$',
+      r'(unfinished|heard=\+\d+ done|heard=\+\d+ last-done)$',
     );
     final told = engine.unfinishedSubmits.trimRight().split('\n');
     final said = [for (final each in told) line.firstMatch(each)];
     expect(said, everyElement(isNotNull), reason: told.join('\n'));
-    final done = said.lastWhere((each) => each![7] == 'last-done')!;
+    final done = said.lastWhere((each) => each![7]!.endsWith('last-done'))!;
     expect(int.parse(done[2]!), inInclusiveRange(before, after));
     expect(done[3], endsWith('.rs'));
 

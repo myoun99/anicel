@@ -73,7 +73,7 @@ import 'theme/app_theme.dart';
 import 'timeline/timeline_frame_axis_follower.dart';
 import 'timeline/layer_label_controls.dart';
 import 'timeline/timeline_cut_end_handle.dart'
-    show WholeFramesGrip, timelineCutEndPreviewFrameCount;
+    show EndLineDrag, WholeFramesGrip, timelineCutEndPreviewFrameCount;
 import 'timeline/layer_rail_columns.dart';
 import 'timeline/berth_row.dart' show BerthRow;
 import 'timeline/rail_eyes.dart'
@@ -128,7 +128,8 @@ import 'timeline/timeline_row_span_resolver.dart'
         resolveBlockMoveTargetLayer,
         resolveInGroupHeadLane,
         resolveLaneSpanEscalationOverAddresses,
-        resolveSelectionSpanOverAddresses;
+        resolveSelectionSweepFrom,
+        resolveSweepFrom;
 import 'timeline/timeline_lane_rows.dart'
     show
         LaneKeyWalk,
@@ -176,6 +177,7 @@ import 'input/arena_tap_hold.dart';
 import 'input/control_press_claim.dart' show PressFire, PressFireScope;
 import 'input/hit_gate.dart';
 import 'input/panel_pan.dart';
+import 'input/shift_press.dart' show aPressHoldsShift, standDownForTheRange;
 import 'input/two_axis_drag.dart';
 import 'panels/panel_collapsed_scope.dart';
 import 'timeline/transform_lane_policy.dart'
@@ -236,6 +238,7 @@ import 'timeline/timeline_frame_geometry.dart'
         timelineFrameDrawing;
 import 'timeline/timeline_frame_range_gesture.dart'
     show
+        RangeShiftFrom,
         TimelineFrameRangeGestureLayer,
         TimelineLaneRangeCallbacks,
         TimelineLaneRangeHooks,
@@ -379,16 +382,33 @@ typedef _StoryboardRailSlot = ({
   TimelineGraphSeat? graph,
 });
 
-/// R9 #25: the rows a select-drag pressed on [anchorRow] has swept to a
+/// R9 #25: the rows a select-drag pressed on [pressedRow] has swept to a
 /// pointer [crossOffset] from its top ([_StoryboardRailRows._railSweepOn]) —
-/// every row from the pressed one to the one under the pointer, in the
-/// order the rail draws them — resolved by the PANEL against the heights it
-/// paints. Null keeps the anchor.
+/// every row from [from] (the pressed one, or the row a Shift press stood
+/// on — I-182) to the one under the pointer, in the order the rail draws
+/// them — resolved by the PANEL against the heights it paints, and the row
+/// the span ran from ([resolveSelectionSweepFrom]). Null keeps the anchor.
 typedef _RailSweepAt =
-    List<TimelineRowAddress>? Function(
-      TimelineRowAddress anchorRow,
-      double crossOffset,
-    );
+    ({TimelineRowAddress anchor, List<TimelineRowAddress> span})? Function(
+      TimelineRowAddress pressedRow,
+      double crossOffset, {
+      required TimelineRowAddress from,
+    });
+
+/// Where a pointer stands across the rail from a row, in its drawn rows
+/// ([_StoryboardRailRows.pointerRowsAtOnRail]) — what a move's row steps
+/// count (`TimelineRangeGestureCallbacks.pointerRowsAt`).
+typedef _PointerRowsAt =
+    double Function(TimelineRowAddress row, double crossOffset);
+
+/// A row of a track's conte group as the rail draws it
+/// ([_StoryboardRailRows._conteDrawnRowsOn]): the [seat] it lies under —
+/// a seat's own row, a lane twirled open under it, or an open graph's
+/// [room] past those lanes — at its [height].
+typedef _ConteDrawnRow = ({int seat, double height, bool room});
+
+/// The rows of a track's conte group, top first, asked at the drag.
+typedef _ConteDrawnRows = List<_ConteDrawnRow> Function();
 
 /// The address a rail slot is stood on by — a row's own, a lane's, or the
 /// conte row's — or null for a row nobody stands on (an open graph's room,
@@ -483,7 +503,7 @@ class StoryboardCutMoveCallbacks {
 /// MOVIE's final length — the project's trailing gap past the last cut —
 /// never the cuts themselves (session begin/update/end/cancelMovieEndDrag;
 /// live preview through the drag channel, ONE undo on release).
-class StoryboardMovieEndCallbacks {
+class StoryboardMovieEndCallbacks implements EndLineDrag {
   const StoryboardMovieEndCallbacks({
     required this.onBegin,
     required this.onUpdate,
@@ -491,11 +511,13 @@ class StoryboardMovieEndCallbacks {
     required this.onCancel,
   });
 
+  @override
   final bool Function() onBegin;
-
-  /// Reports the cumulative whole-frame delta since drag start.
+  @override
   final ValueChanged<int> onUpdate;
+  @override
   final VoidCallback onEnd;
+  @override
   final VoidCallback onCancel;
 }
 
@@ -509,7 +531,13 @@ class StoryboardCutSelectCallbacks {
     required this.selectedRange,
     required this.onDrag,
     required this.onClear,
+    this.shiftFrom,
   });
+
+  /// Where a Shift press selects from — the row the panel stands on and the
+  /// playhead's frame ([TimelineRangeGestureCallbacks.shiftFrom], 🗣️I-182).
+  /// Null: Shift changes nothing on the cut row.
+  final RangeShiftFrom? Function()? shiftFrom;
 
   /// The live selection (null = none) — a frame RANGE on the track's
   /// global axis, which blocks tint from directly (they are selected when
@@ -526,11 +554,13 @@ class StoryboardCutSelectCallbacks {
   /// ([StoryboardSeSelectCallbacks.onDrag]'s), which the PANEL resolves
   /// from the heights it paints (R9 #25 — it used to be a row count
   /// computed from one row height, which mis-counted every row of a
-  /// different size).
+  /// different size). [anchorRow] is the row the span runs from where it
+  /// is not the cut row — a Shift press's, from the row stood on (I-182).
   final void Function({
     required TrackId trackId,
     required int anchorGlobalFrame,
     required int headGlobalFrame,
+    TimelineRowAddress? anchorRow,
     List<TimelineRowAddress> spanRows,
   })
   onDrag;
@@ -546,7 +576,12 @@ class StoryboardSeSelectCallbacks {
     required this.onDrag,
     required this.onClear,
     this.move,
+    this.shiftFrom,
   });
+
+  /// Where a Shift press selects from ([StoryboardCutSelectCallbacks.
+  /// shiftFrom]). Null: Shift changes nothing on these rows.
+  final RangeShiftFrom? Function()? shiftFrom;
 
   /// The live selection (null = none), shared with the cut row: the S rows
   /// and the V row are rows of ONE track-axis selection, so starting one
@@ -586,7 +621,14 @@ class StoryboardStripSelectCallbacks {
     required this.onDrag,
     required this.onClear,
     this.move,
+    this.shiftFrom,
   });
+
+  /// Where a Shift press selects from ([StoryboardCutSelectCallbacks.
+  /// shiftFrom]) — its frame on the track's axis, which the mount turns
+  /// into the anchor cut's own as it turns every frame it hands on. Null:
+  /// Shift changes nothing on these rows.
+  final RangeShiftFrom? Function()? shiftFrom;
 
   /// The live cut-local selection (the session's own), so the strip can
   /// answer whether a frame is inside it.
@@ -2923,6 +2965,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
                       contentFrames: frame.totalFrames,
                       movieEndUnder: _movieEndUnder,
                       dragPreview: widget.dragPreview,
+                      movieEnd: widget.movieEnd,
                       markers: widget.rulerMarkers,
                       playhead: frame.playheadListenable,
                       frameReadySignal: widget.frameReadySignal,
@@ -2963,6 +3006,7 @@ class _StoryboardRuler extends StatelessWidget {
     required this.contentFrames,
     required this.movieEndUnder,
     this.dragPreview,
+    this.movieEnd,
     this.markers,
     required this.playhead,
     required this.frameReadySignal,
@@ -2990,6 +3034,10 @@ class _StoryboardRuler extends StatelessWidget {
 
   /// The panel's drag channel; null keeps the ruler's end line committed.
   final ValueListenable<TimelineDragPreview?>? dragPreview;
+
+  /// The movie end's drag ([StoryboardPanel.movieEnd]) — the ruler's end
+  /// line is held by it as the strips' is (H106); null holds it by none.
+  final StoryboardMovieEndCallbacks? movieEnd;
 
   /// The open timeline's markers ([StoryboardPanel.rulerMarkers]).
   final RulerMarkerHooks? markers;
@@ -3050,6 +3098,7 @@ class _StoryboardRuler extends StatelessWidget {
             // the movie's end, not the end line's alone).
             dragPreview: dragPreview,
             movieEndUnder: movieEndUnder,
+            endLineDrag: movieEnd,
             markers: markers,
             leadingFrameSpacerWidth: 0,
             trailingFrameSpacerWidth: 0,
@@ -3760,6 +3809,7 @@ Positioned _storyboardRowPressLayer({
   required StoryboardRowFramePress? onRowFramePress,
   required void Function(int frame)? onEdit,
   void Function(Offset local, int frame)? onPressAt,
+  void Function(Offset local)? onShiftTap,
 }) {
   final cells = (
     frameAt: frameAt,
@@ -3772,6 +3822,7 @@ Positioned _storyboardRowPressLayer({
       behavior: HitTestBehavior.translucent,
       pressSeeksFor: AppInput.timelineCellPressSeeks,
       onPressDown: timelineCellDoubleTapRecord(row: row, cells: cells),
+      onShiftTap: onShiftTap,
       onTap: (localPosition) {
         final frame = frameAt(localPosition);
         if (frame == null) {
@@ -3850,6 +3901,7 @@ TimelineFrameRangeGestureLayer _storyboardRowRangeGestureLayer({
   required StoryboardSeSelectCallbacks select,
   required _RailSweepAt? railSweepAt,
   required List<TimelineDisplayRow> rows,
+  _PointerRowsAt? pointerRowsAt,
 }) => TimelineFrameRangeGestureLayer(
   key: key,
   row: LayerRowAddress(layer.id),
@@ -3860,6 +3912,7 @@ TimelineFrameRangeGestureLayer _storyboardRowRangeGestureLayer({
     select: select,
     railSweepAt: railSweepAt,
     rows: rows,
+    pointerRowsAt: pointerRowsAt,
   ),
 );
 
@@ -3879,19 +3932,24 @@ TimelineRangeGestureCallbacks _storyboardBandCallbacks({
   required StoryboardSeSelectCallbacks select,
   required _RailSweepAt? railSweepAt,
   required List<TimelineDisplayRow> rows,
+  _PointerRowsAt? pointerRowsAt,
 }) {
   final layerId = row.owningLayerId!;
   return TimelineRangeGestureCallbacks(
     isInSelection: (_, frame) =>
         _storyboardRangeCovers(select.selectedRange.value, row, frame),
-    onSelectUpdate: (_, anchorIndex, headIndex, headCrossOffset) =>
-        select.onDrag(
-          layerId: layerId,
-          anchorGlobalFrame: anchorIndex,
-          headGlobalFrame: headIndex,
-          anchorRow: row,
-          spanRows: railSweepAt?.call(row, headCrossOffset) ?? const [],
-        ),
+    onSelectUpdate:
+        (_, anchorIndex, headIndex, headCrossOffset, {required from}) {
+          final swept = railSweepAt?.call(row, headCrossOffset, from: from);
+          // [layerId] names the track; the span runs from the swept anchor.
+          select.onDrag(
+            layerId: layerId,
+            anchorGlobalFrame: anchorIndex,
+            headGlobalFrame: headIndex,
+            anchorRow: swept?.anchor ?? row,
+            spanRows: swept?.span ?? const [],
+          );
+        },
     onTapClear: (_) => select.onClear(),
     onMoveBegin: (_, frame) => select.move?.onBegin(layerId, frame) ?? false,
     onMoveUpdate: (frameDelta, rowDelta) => select.move?.onUpdate(
@@ -3900,6 +3958,8 @@ TimelineRangeGestureCallbacks _storyboardBandCallbacks({
     ),
     onMoveEnd: () => select.move?.onEnd(),
     onMoveCancel: () => select.move?.onCancel(),
+    shiftFrom: select.shiftFrom,
+    pointerRowsAt: pointerRowsAt,
   );
 }
 
@@ -4143,6 +4203,9 @@ class _StoryboardTransitionRow extends KeptPiece
           frameAt: (local) => _storyboardRowFrameAt(frameGeometry, local.dx),
           onRowFramePress: onRowFramePress,
           onEdit: onEditSpan,
+          onShiftTap: this.select?.shiftFrom == null
+              ? null
+              : standDownForTheRange,
         ),
       );
     }
@@ -4271,10 +4334,14 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
     this.seSelect,
     this.railSweepAt,
     this.moveRows = const [],
+    this.pointerRowsAt,
   });
 
   /// The rail's sweep from a pressed row ([_RailSweepAt]).
   final _RailSweepAt? railSweepAt;
+
+  /// Where a move's hand stands across the rail ([_PointerRowsAt]).
+  final _PointerRowsAt? pointerRowsAt;
 
   final int trackIndex;
   final int slot;
@@ -4397,6 +4464,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
     seSelect != null,
     railSweepAt != null,
     ByList([for (final row in moveRows) row.address]),
+    pointerRowsAt != null,
   );
 
   /// 🚨THE BLOCKS' PIECES ARE BUILT FOR THE PANEL'S WINDOW
@@ -4778,6 +4846,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
     select: seSelect,
     railSweepAt: railSweepAt,
     rows: moveRows,
+    pointerRowsAt: pointerRowsAt,
   );
 
   Positioned _pressLayer(
@@ -4793,6 +4862,7 @@ class _StoryboardSeRow extends KeptPiece with _StoryboardRowRunLabels {
     onEdit: onEditSeEntry == null
         ? null
         : (frame) => onEditSeEntry(layer.id, frame),
+    onShiftTap: seSelect?.shiftFrom == null ? null : standDownForTheRange,
   );
 
   Positioned _selectionWash(Layer layer, StoryboardSeSelectCallbacks seSelect) {
@@ -5222,13 +5292,10 @@ class _StoryboardEndLineHandle extends StatelessWidget {
         child: child!,
       ),
       // F-445: the timeline's end line's grip ([WholeFramesGrip]).
-      child: WholeFramesGrip(
+      child: WholeFramesGrip.endLine(
         axis: Axis.horizontal,
         cellExtent: pixelsPerFrame,
-        onBegin: movieEnd.onBegin,
-        onUpdate: movieEnd.onUpdate,
-        onEnd: movieEnd.onEnd,
-        onCancel: movieEnd.onCancel,
+        drag: movieEnd,
       ),
     );
   }
@@ -5455,15 +5522,21 @@ class _StoryboardTrackRow extends KeptPiece {
       // every press is a move press — what the block body did before the
       // row had a range gesture. [onMoveBegin] still refuses gaps.
       isInSelection: (_, frame) => cutSelect == null || _isSelectedAt(frame),
-      onSelectUpdate: (_, anchorIndex, headIndex, headCrossOffset) =>
-          cutSelect?.onDrag(
-            trackId: trackId,
-            anchorGlobalFrame: anchorIndex,
-            headGlobalFrame: headIndex,
-            spanRows:
-                railSweepAt?.call(TrackRowAddress(trackId), headCrossOffset) ??
-                const [],
-          ),
+      onSelectUpdate:
+          (_, anchorIndex, headIndex, headCrossOffset, {required from}) {
+            final swept = railSweepAt?.call(
+              TrackRowAddress(trackId),
+              headCrossOffset,
+              from: from,
+            );
+            cutSelect?.onDrag(
+              trackId: trackId,
+              anchorGlobalFrame: anchorIndex,
+              headGlobalFrame: headIndex,
+              anchorRow: swept?.anchor,
+              spanRows: swept?.span ?? const [],
+            );
+          },
       // A cut press already takes the cut and seeks into it, so the tap
       // only drops the selection (R10: standing is the press's job here).
       onTapClear: (_) => cutSelect?.onClear(),
@@ -5474,6 +5547,7 @@ class _StoryboardTrackRow extends KeptPiece {
       onMoveUpdate: (frameDelta, _) => cutMove?.onUpdate(frameDelta),
       onMoveEnd: cutMove?.onEnd ?? _noMove,
       onMoveCancel: cutMove?.onCancel ?? _noMove,
+      shiftFrom: cutSelect?.shiftFrom,
     );
   }
 
@@ -5493,6 +5567,12 @@ class _StoryboardTrackRow extends KeptPiece {
   /// row's).
   bool _pressDownGated(PointerDownEvent event) {
     if (event.buttons != 0 && (event.buttons & kPrimaryButton) == 0) {
+      return true;
+    }
+    // 🗣️I-182: nor a SHIFT press the range gesture takes — it selects from
+    // where you stand, and standing on the cut pressed would move that
+    // ([standDownForTheRange]).
+    if (cutSelect?.shiftFrom != null && aPressHoldsShift(event.kind)) {
       return true;
     }
     return _isSelectedAt(_frameAtX(event.localPosition.dx));

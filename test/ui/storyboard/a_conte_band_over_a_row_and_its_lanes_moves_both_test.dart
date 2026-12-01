@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/canvas_point.dart';
@@ -239,6 +240,84 @@ void main() {
       reason: 'the rows the rail drew between the press and the pointer',
     );
     expect(band?.spanRows.last, const LaneRowAddress(_s1, 'position'));
+  });
+
+  // 🗣️I-182 (유저 2026-11-30): 「쉬프트 누른채로 대상 … 선택하면 현재랑
+  // 대상이랑 범위선택하는기능. 이는 범위선택가능한 곳 모두」 — the band a sweep from where the conte stands would hold.
+  group('a Shift press', () {
+    Future<void> press(
+      WidgetTester tester,
+      Finder strip,
+      int frame, {
+      bool shift = false,
+    }) async {
+      if (shift) {
+        // Out of the press before's double-tap window.
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      }
+      final mouse = await tester.startGesture(
+        _at(tester, strip, frame),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+      await mouse.up();
+      await tester.pumpAndSettle();
+      if (shift) {
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      }
+    }
+
+    testWidgets("standing on S1's cells, one on its Position lane holds the "
+        'band a sweep there does, and stands where it stood', (tester) async {
+      final session = await _openS1Lanes(tester);
+      await press(tester, _s1Row, 4);
+      expect(
+        session.standing.storyboardStandingRow,
+        const LayerRowAddress(_s1),
+        reason: '⛔전제',
+      );
+      expect(session.playheadCursors.trackFrameNow(), 4, reason: '⛔전제');
+
+      await press(tester, _position, 7, shift: true);
+
+      final band = session.trackFrameRangeSelection.value;
+      expect(band?.startFrame, 4);
+      expect(band?.endFrameExclusive, 8);
+      expect(
+        band?.spanRows,
+        containsAllInOrder(const [
+          LayerRowAddress(_s1),
+          LaneRowAddress(_s1, 'name-tag-group'),
+          LaneRowAddress(_s1, 'position'),
+        ]),
+      );
+      expect(band?.spanRows.last, const LaneRowAddress(_s1, 'position'));
+      expect(
+        session.standing.storyboardStandingRow,
+        const LayerRowAddress(_s1),
+      );
+      expect(session.playheadCursors.trackFrameNow(), 4);
+    });
+
+    testWidgets('standing on a lane, one on a lane of its group selects the '
+        'lanes between', (tester) async {
+      final session = await _openS1Lanes(tester);
+      await press(tester, _anchorPoint, 5);
+      expect(
+        session.standing.storyboardStandingRow,
+        const LaneRowAddress(_s1, 'anchor-point'),
+        reason: '⛔전제',
+      );
+
+      await press(tester, _position, 7, shift: true);
+
+      final lanes = session.laneRangeSelection.value;
+      expect(lanes?.spanLaneIds, ['anchor-point', 'position']);
+      expect(lanes!.contains(5) && lanes.contains(7), isTrue);
+      expect(_positionKeys(session), [5, 7], reason: 'no key moved');
+      expect(session.playheadCursors.trackFrameNow(), 5);
+    });
   });
 
   for (final (pressed, strip) in [

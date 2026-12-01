@@ -1,3 +1,4 @@
+import '../core/read_each_once.dart';
 import 'export_spec.dart';
 import 'string_id.dart';
 
@@ -5,7 +6,7 @@ final class ExportPresetId extends StringId {
   const ExportPresetId(super.value);
 
   factory ExportPresetId.fromJson(Map<String, dynamic> json) =>
-      ExportPresetId(json['value'] as String);
+      theOne(ExportPresetId(json['value'] as String));
 }
 
 /// A named export configuration (창 내 프리셋, 탭별): AUTO RULES only —

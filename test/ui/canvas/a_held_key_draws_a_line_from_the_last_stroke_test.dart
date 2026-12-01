@@ -23,11 +23,14 @@ import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/canvas_selection_commands.dart';
 import 'package:anicel/src/ui/canvas/active_stroke_overlay.dart';
 import 'package:anicel/src/ui/canvas/canvas_line_hold.dart';
+import 'package:anicel/src/ui/canvas/canvas_touch_contacts.dart';
 import 'package:anicel/src/ui/canvas/interactive_brush_edit_canvas_view.dart'
     show debugStrokeDabsLaid;
 import 'package:anicel/src/ui/canvas/canvas_viewport_offset.dart';
 import 'package:anicel/src/ui/canvas/picture_up_view.dart';
 import 'package:anicel/src/ui/canvas/selection_ants_painter.dart';
+import 'package:anicel/src/ui/debug/input_inspector.dart'
+    show InputInspectorHost;
 
 import '../../helpers/brush_canvas_fixture.dart';
 import '../../helpers/device_viewport.dart';
@@ -46,9 +49,11 @@ import '../../helpers/the_tree_goes_first.dart';
 /// a real mouse: it hovers, presses and lets go over the panel.
 void main() {
   const antsKey = ValueKey<String>('line-from-the-last-stroke-ants');
+  const glassKey = ValueKey<String>('glass-beside-the-panel');
   const size = CanvasSize(width: 400, height: 300);
 
   tearDown(() => CanvasLineHold.held.value = false);
+  tearDown(CanvasTouchContacts.reset);
 
   Future<
     ({
@@ -63,6 +68,7 @@ void main() {
     StandingPicture? picture,
     CutGuides? guides,
     ValueNotifier<bool>? rowTakesStrokes,
+    bool glassBeside = false,
   }) async {
     final keys = BrushCanvasFixture.createFrameKeys();
     final coordinator = BrushCanvasFixture.createCoordinator(
@@ -81,10 +87,7 @@ void main() {
       ),
     );
     final viewport = seedFromRender(tester, CanvasViewport());
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: ValueListenableBuilder<bool>(
+    final panel = ValueListenableBuilder<bool>(
             valueListenable: rowTakesStrokes ?? ValueNotifier(true),
             builder: (context, takes, _) => BrushCanvasPanel(
               coordinator: coordinator,
@@ -117,7 +120,32 @@ void main() {
                     },
                   ),
             ),
-          ),
+          );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: !glassBeside
+              ? panel
+              // Under the app's one observer of every pointer, which counts
+              // the fingers resting on the glass ([CanvasTouchContacts]),
+              // and a corner of glass over the panel that is no part of it.
+              : InputInspectorHost(
+                  child: Stack(
+                    children: [
+                      panel,
+                      const Positioned(
+                        right: 0,
+                        bottom: 0,
+                        width: 40,
+                        height: 40,
+                        child: Listener(
+                          key: glassKey,
+                          behavior: HitTestBehavior.opaque,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
         ),
       ),
     );
@@ -623,6 +651,68 @@ void main() {
 
     expect(alphaAt(env.coordinator, 250, 60), isNonZero, reason: 'level');
     expect(alphaAt(env.coordinator, 299, 75), 0, reason: 'not to the hand');
+  });
+
+  // 🗣️H119 (유저 2026-11-30, 갤탭): 「스트로크나 직선이나 … 컴에는 쉬프트로
+  // 스냅하잖아. 이거 터치에선 안되던가?」 — this line is the shape tool's,
+  // whose Shift a finger on the glass holds (I-69-Q5, 유저 2026-10-08:
+  // 「그냥 터치면 수정자」). ↩️It read the key alone.
+  for (final (moment, before) in [
+    ('resting since before the line is aimed', true),
+    ('laid down while it is aimed', false),
+  ]) {
+    testWidgets('🚨a finger on the glass $moment is its Shift as the key is: '
+        'the line keeps to the eight ways, and lands so', (tester) async {
+      final env = await pumpPanel(tester, glassBeside: true);
+      final mouse = await mouseAt(tester, const Offset(10, 10));
+      await stroke(tester, mouse, strokeFrom, strokeEnd);
+      await holdTheKey(tester, true);
+
+      Future<TestGesture> rest() async {
+        final finger = await tester.startGesture(
+          tester.getCenter(find.byKey(glassKey)),
+          kind: PointerDeviceKind.touch,
+          pointer: 9,
+        );
+        await tester.pump();
+        return finger;
+      }
+
+      final early = before ? await rest() : null;
+      await hover(tester, mouse, const Offset(300, 80));
+      final finger = early ?? await rest();
+      await hover(tester, mouse, const Offset(300, 75));
+      expect(antsOf(tester), [line(strokeEnd, const Offset(300, 60))]);
+      await click(tester, mouse, const Offset(300, 75));
+      await finger.up();
+      await tester.pump();
+
+      expect(alphaAt(env.coordinator, 250, 60), isNonZero, reason: 'level');
+      expect(alphaAt(env.coordinator, 299, 75), 0, reason: 'not to the hand');
+    });
+  }
+
+  testWidgets('🚨a finger that lands the line is not its own Shift', (
+    tester,
+  ) async {
+    final env = await pumpPanel(tester, glassBeside: true);
+    final mouse = await mouseAt(tester, const Offset(10, 10));
+    await stroke(tester, mouse, strokeFrom, strokeEnd);
+    await holdTheKey(tester, true);
+    await hover(tester, mouse, const Offset(300, 75));
+    expect(antsOf(tester), [line(strokeEnd, const Offset(300, 75))]);
+
+    final tap = await tester.startGesture(
+      on(tester, const Offset(300, 75)),
+      kind: PointerDeviceKind.touch,
+      pointer: 7,
+    );
+    await tester.pump();
+    await tap.up();
+    await tester.pump();
+
+    expect(alphaAt(env.coordinator, 299, 75), isNonZero, reason: 'to it');
+    expect(alphaAt(env.coordinator, 250, 60), 0, reason: 'not level');
   });
 
   testWidgets('the eraser runs the same line, and erases along it', (

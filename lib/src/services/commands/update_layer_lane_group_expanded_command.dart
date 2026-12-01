@@ -1,6 +1,4 @@
-import '../../models/cut_id.dart';
-import '../../models/layer_id.dart';
-import '../project_repository.dart';
+import '../../models/layer.dart';
 import 'link_mirrored_layer_field_command.dart';
 
 /// Twirls ONE lane group open or shut inside a row's twirl-down — its
@@ -32,20 +30,13 @@ class UpdateLayerLaneGroupExpandedCommand
          write: _writeOf(laneId),
        );
 
-  static LayerFieldWrite<bool> _writeOf(String laneId) =>
-      (
-        ProjectRepository repository, {
-        required CutId cutId,
-        required LayerId layerId,
-        required bool value,
-      }) => repository.updateLayer(
-        layerId: layerId,
-        update: (layer) => layer.expandedLaneGroups.contains(laneId) == value
-            ? layer
-            : layer.copyWith(
-                expandedLaneGroups: value
-                    ? {...layer.expandedLaneGroups, laneId}
-                    : ({...layer.expandedLaneGroups}..remove(laneId)),
-              ),
-      );
+  static LayerFieldWith<bool> _writeOf(String laneId) =>
+      (Layer layer, bool value) =>
+          layer.expandedLaneGroups.contains(laneId) == value
+          ? layer
+          : layer.copyWith(
+              expandedLaneGroups: value
+                  ? {...layer.expandedLaneGroups, laneId}
+                  : ({...layer.expandedLaneGroups}..remove(laneId)),
+            );
 }

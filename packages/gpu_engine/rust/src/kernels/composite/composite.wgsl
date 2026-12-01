@@ -35,6 +35,7 @@ const STEP_CLOSE: u32 = 3u;
 const STEP_CLOSE_ATOP: u32 = 4u;
 const STEP_SOLID: u32 = 5u;
 const STEP_MARK: u32 = 6u;
+const STEP_CLOSE_IN_PLACE: u32 = 7u;
 
 // One pass: the steps it runs, the stack depth it takes, the output tiles
 // it covers and the words each takes in the plan, where in the plan its
@@ -426,6 +427,33 @@ fn save(level: u32, tile: u32, texel: u32, pixel: vec4<u32>) {
   work[at + 1u] = pair.y;
 }
 
+// The first step from `start` on, under `end`, that the pixels of the output
+// tile at `entry` walk — its bit there (mod.rs's plan_words) — or `end`.
+fn next_walked(entry: u32, start: u32, end: u32) -> u32 {
+  if (start >= end) {
+    return end;
+  }
+  var word = start / 32u;
+  var bits = plan[entry + 2u + word] & (0xffffffffu << (start % 32u));
+  while (bits == 0u) {
+    word++;
+    if (word * 32u >= end) {
+      return end;
+    }
+    bits = plan[entry + 2u + word];
+  }
+  return min(word * 32u + countTrailingZeros(bits), end);
+}
+
+// Whether the output tile at `entry` is one the buffer step `at` closes
+// where it is lays its row on: one of the row's own, the tile rect in the
+// step's words (mod.rs's holds). A tile left of the rect or above it is
+// past any count across or down: the difference wraps.
+fn step_holds(at: u32, entry: u32) -> bool {
+  return plan[entry] - plan[at + 3u] < plan[at + 5u]
+    && plan[entry + 1u] - plan[at + 4u] < plan[at + 6u];
+}
+
 @compute @workgroup_size(16, 16, 1)
 fn composite(
   @builtin(workgroup_id) group: vec3<u32>,
@@ -459,12 +487,40 @@ fn composite(
   }
   var rows_sampled = 0u;
   let step_end = select(pass_.step_begin, pass_.step_end, reads);
+  // 🚨A TILE'S PIXELS WALK THE STEPS LIVE ON IT, AND NO OTHER (card
+  // a-transform-drag-over-folder-rows-draws-a-frame-in-a-third-of-a-
+  // second, 2026-11-30): a row is live where it reads a stored tile, a
+  // buffer closed where it is where it lays something, any other step
+  // everywhere (mod.rs's lay and spared). ↩️Every pixel ran every step and
+  // asked each row's bit there: 🔬the fullest cels of S5_BA cut 352's 68
+  // rows hold 2,651 tiles, of the 16,320 that 68 rows over the canvas's
+  // 240 are (the main PC, 2026-11-30).
+  //
+  // A step's own bit is asked where the walk stands — what a pixel paid a
+  // step before —, and the steps after a dead one are passed over in one
+  // go (next_walked).
+  //
+  // 🔬What it bought (picture_cost.rs on the GPU's clock, the RTX 4080,
+  // a binary of each side run in turn four times over, 2026-12-01): a
+  // picture of 68 rows of a sixth of the canvas each 4.8–5.1 ms → 3.4–3.6,
+  // with three of them under a hand 4.9–5.6 → 3.9–4.1; five canvas-wide
+  // rows, cut 346 and a screen drawn whole (show_cost.rs) as they were,
+  // within what the runs spread over.
+  // ⚠️NOT EXPLAINED: the transform probe's show — one row, live nearly
+  // everywhere — read a third slower with the walk three times that day
+  // (at its fastest 8.7 → 11.9 ms over a drag's 60 frames, some 140 tiles
+  // a frame), whether a live step was found through next_walked or as it
+  // is now, and show_cost.rs sees none of it. Weigh it on a device before
+  // taking it for the walk's.
   for (var step = pass_.step_begin; step < step_end; step++) {
+    if (((plan[entry + 2u + step / 32u] >> (step % 32u)) & 1u) == 0u) {
+      // The next live one, less the one the loop steps by.
+      step = next_walked(entry, step + 1u, step_end) - 1u;
+      continue;
+    }
     let at = step * STEP_WORDS;
     let kind = plan[at];
-    // A row is sampled only on the output tiles where it reads a stored
-    // tile (its bit there, mod.rs's lay); anywhere else it shows nothing.
-    var rowed = kind == STEP_ROW && ((plan[entry + 2u + step / 32u] >> (step % 32u)) & 1u) != 0u;
+    var rowed = kind == STEP_ROW;
     if (composite_variant == VARIANT_ONE_ROW && rowed) {
       rowed = rows_sampled == 0u;
       rows_sampled += 1u;
@@ -500,17 +556,28 @@ fn composite(
       }
       // A buffer through its matrix runs on its bytes, rounded as a stored
       // pixel is (mod.rs's Step::Close).
-      case STEP_CLOSE: {
+      //
+      // One closed where it is as the row it is the picture of (mod.rs's
+      // Step::CloseInPlace) is rounded so whether it runs a matrix or not
+      // — the word its picture composited alone would be stored as — and
+      // laid as that row is: on the output tiles the row holds
+      // (step_holds), and where it shows something.
+      case STEP_CLOSE, STEP_CLOSE_IN_PLACE: {
+        let as_a_row = kind == STEP_CLOSE_IN_PLACE;
         var closed = stack[top];
         let matrix = plan[at + 13u];
-        if (matrix != NO_MATRIX) {
-          closed = blend_unpack8(matrix_rgba8(matrix, blend_pack8(closed)));
+        if (as_a_row || matrix != NO_MATRIX) {
+          var word = blend_pack8(closed);
+          if (matrix != NO_MATRIX) {
+            word = matrix_rgba8(matrix, word);
+          }
+          closed = blend_unpack8(word);
         }
         top -= 1u;
         mode = plan[at + 1u];
         opacity = plan[at + 2u];
         laid = closed;
-        lays = true;
+        lays = !as_a_row || (step_holds(at, entry) && closed.w != 0u);
       }
       case STEP_CLOSE_ATOP: {
         let closed = stack[top];

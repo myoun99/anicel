@@ -18,6 +18,7 @@ import 'package:anicel/src/services/persistence/anicel_file_service.dart';
 import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart';
 import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
 import 'package:anicel/src/services/persistence/open_project_file.dart';
+import 'package:anicel/src/services/persistence/save_stretch.dart';
 import 'package:anicel/src/services/persistence/session_scratch.dart';
 import '../../helpers/temp_dir.dart';
 
@@ -289,22 +290,22 @@ void main() {
       brushFrameStore: store,
       filePath: path,
     );
-    final firstLength = File(path).lengthSync();
-
     // Drawn on f2 only: the other three stay clean refs into this file.
     store.storeBakedSurface(key('p', 'f2'), inked(9));
+    final stretches = <SaveStretch>[];
     final lost = await service.save(
       project: project,
       brushFrameStore: store,
       filePath: path,
+      onStretch: stretches.add,
     );
 
     expect(
-      File(path).lengthSync(),
-      greaterThan(firstLength),
+      stretches,
+      contains(SaveStretch.compacting),
       reason:
-          'fixture: the second save APPENDED — the old f2 stays behind as '
-          'dead bytes — rather than rewriting the file',
+          'fixture: the second save APPENDED — pushing down what it wrote '
+          'is its alone — rather than rewriting the file',
     );
     expect(
       lost,
@@ -321,6 +322,90 @@ void main() {
           anicelCelEntryName(key('p', frame)),
       ]),
     );
+  });
+
+  /// The append's count of what it lost is walked over what it wrote
+  /// (🔬F-534, 11-30) — so it is asked both ways: a drawn cel it could not
+  /// read is named, and a key a move left empty is not.
+  group('🚨an APPEND says what it lost (F-72)', () {
+    const service = AnicelFileService();
+    final project = createDefaultProject().copyWith(id: const ProjectId('p'));
+
+    Future<BrushFrameStore> saved(String path, List<String> frames) async {
+      final store = BrushFrameStore();
+      for (final (index, frame) in frames.indexed) {
+        store.storeBakedSurface(key('p', frame), inked(3 + 2 * index));
+      }
+      await service.save(
+        project: project,
+        brushFrameStore: store,
+        filePath: path,
+      );
+      return store;
+    }
+
+    Future<Set<BrushFrameKey>> savedAgain(
+      BrushFrameStore store,
+      String path,
+    ) async {
+      final stretches = <SaveStretch>[];
+      final lost = await service.save(
+        project: project,
+        brushFrameStore: store,
+        filePath: path,
+        onStretch: stretches.add,
+      );
+      expect(
+        stretches,
+        contains(SaveStretch.compacting),
+        reason: 'premise: the save appended',
+      );
+      return lost;
+    }
+
+    test('a drawn cel whose only copy is gone is named', () async {
+      final path = '${directory.path}/appending.anicel';
+      final store = await saved(path, ['f1', 'f2']);
+      // f2 drawn on and parked in the run's room — its only copy — and the
+      // park taken away. f3 drawn after it, so f2 is the one the budget
+      // sends out (the cel last drawn stays).
+      store.hotCelByteBudget = 0;
+      store.storeBakedSurface(key('p', 'f2'), inked(9));
+      store.storeBakedSurface(key('p', 'f3'), inked(11));
+      await store.drainCooling();
+      final park = File(
+        store.bakedSnapshotForSave().cold[key('p', 'f2')]!.filePath,
+      );
+      expect(
+        park.parent.path,
+        startsWith(SessionScratch.stagedFolder()),
+        reason: 'premise: f2 parked in the run\'s room',
+      );
+      park.deleteSync();
+
+      expect(
+        await savedAgain(store, path),
+        {key('p', 'f2')},
+        reason:
+            '⛔what was drawn on f2 went with its park: an append that says '
+            'it lost nothing tells the person the picture is saved',
+      );
+    });
+
+    test('a key a move left empty is not', () async {
+      final path = '${directory.path}/appending.anicel';
+      final store = await saved(path, ['f1', 'f2', 'f3']);
+      // A cut's cels re-homed: f3's entry must go, f9 is written.
+      store.rekeyFrames([(key('p', 'f3'), key('p', 'f9'))]);
+
+      expect(
+        await savedAgain(store, path),
+        isEmpty,
+        reason:
+            'f3 holds nothing any more — the move took its picture to f9, '
+            'which the save wrote — so there was nothing of it to lose',
+      );
+    });
   });
 
   test(

@@ -521,6 +521,14 @@ List<String> budgetLines(Iterable<EditorSessionManager> sessions) {
   ];
 }
 
+/// How many of the submits an engine [told] of
+/// (`GpuEngine.unfinishedSubmits`) the GPU has not said it finished: the
+/// lines that end so. The finished it tells before them, each with how
+/// long it was out, are none of these — ↩️every line was counted, and the
+/// one finished it told read as a submit not finished.
+int unfinishedIn(String told) =>
+    told.split('\n').where((line) => line.endsWith(' unfinished')).length;
+
 /// What the engine says of itself and keeps count of that no other line
 /// shows: its adapter, whether its device went and why, the waits past
 /// their limit, the submits not finished; what it says the frames'
@@ -533,7 +541,7 @@ List<String> budgetLines(Iterable<EditorSessionManager> sessions) {
 /// and only the test seams of one thread's contract stay out.
 List<String> engineLines() {
   final engine = appGpuEngineOpen.value;
-  final unfinished = engine?.unfinishedSubmits ?? '';
+  final unfinished = unfinishedIn(engine?.unfinishedSubmits ?? '');
   final limit = QaMemory.appMemoryLimitBytes;
   final grid = DeviceGridAudit.sweep();
   String mb(int? bytes) => bytes == null ? '—' : _DebugText.mb(bytes);
@@ -543,8 +551,7 @@ List<String> engineLines() {
       'ENGINE  ${engine.adapterName}',
       ' state  gone ${engine.isGone ? engine.wentBy.name : 'no'}  '
           'late waits ${engine.waitsPastTheirLimit}  '
-          'unfinished '
-          '${unfinished.isEmpty ? 0 : unfinished.split('\n').length}',
+          'unfinished $unfinished',
     ],
     ' says   picture pages ${mb(engine?.pictureBytes)}  '
         'screens ${mb(GpuScreen.liveBytes)}  '

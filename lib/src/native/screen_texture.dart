@@ -73,6 +73,8 @@ sealed class ScreenTexture {
        _done = done,
        _engine = engine {
     _liveBytes += _bytes;
+    _opened += 1;
+    _came(_openedAt);
   }
 
   /// What every screen open holds, in bytes, for the memory census
@@ -81,6 +83,52 @@ sealed class ScreenTexture {
   static int _liveBytes = 0;
 
   final int _bytes;
+
+  /// 🔬The screens' comings and goings, for the file a loss leaves
+  /// ([lossLine]): how many have been opened and freed in all, and when
+  /// the newest [_comingsKept] of each were, in microseconds since 1970 —
+  /// the clock the engine's submits are told by.
+  ///
+  /// 🗣️유저 2026-12-01 (card a-conte-scrub-over-a-cut-ol-reset-the-gpu-
+  /// driver-on-the-main-pc): 「코드보고도 원인 진단가능하다고 생각하니
+  /// 그런부분 알아서 해줘」 — the driver reset as a scrub reached an O.L,
+  /// 🔬where a Surface opened and freed a screen's three surfaces at every
+  /// frame (검증 12-01 04:17), and the file the loss left said nothing of
+  /// the screens: whether one had just been opened or freed could not be
+  /// read off it.
+  static int _opened = 0;
+  static int _freedInAll = 0;
+  static final List<int> _openedAt = [];
+  static final List<int> _freedAt = [];
+  static const int _comingsKept = 64;
+
+  static void _came(List<int> at) {
+    at.add(DateTime.now().microsecondsSinceEpoch);
+    if (at.length > _comingsKept) {
+      at.removeAt(0);
+    }
+  }
+
+  /// What a loss's file says of the screens — how many stand open and
+  /// their bytes, how many were opened and freed in all and in the two
+  /// seconds before (of the newest [_comingsKept] of each at the most),
+  /// and when the newest of each was, `—` where none:
+  /// `screens open=N bytes=N opened=N freed=N in-2s opened=N freed=N
+  /// last-opened=MICROS last-freed=MICROS`.
+  static String get lossLine =>
+      lossLineAt(DateTime.now().microsecondsSinceEpoch);
+
+  /// [lossLine] as of [nowMicros].
+  @visibleForTesting
+  static String lossLineAt(int nowMicros) {
+    int within(List<int> at) =>
+        at.where((micros) => nowMicros - micros <= 2000000).length;
+    String last(List<int> at) => at.isEmpty ? '—' : '${at.last}';
+    return 'screens open=${_opened - _freedInAll} bytes=$_liveBytes '
+        'opened=$_opened freed=$_freedInAll '
+        'in-2s opened=${within(_openedAt)} freed=${within(_freedAt)} '
+        'last-opened=${last(_openedAt)} last-freed=${last(_freedAt)}';
+  }
 
   /// 🔬What the newest frames of every screen took from their draw to
   /// being put up, part by part ([ScreenUp]), oldest first, [upsKept] of
@@ -266,6 +314,19 @@ sealed class ScreenTexture {
   }) =
       _SurfaceTexture;
 
+  /// [surfaces], by the texture id each is shown by, drawn on in turn — a
+  /// frame on the next of them, shown by that one's id — as the app's
+  /// screens draw on three (`ScreenTurns`): what a test reads a frame back
+  /// from that was drawn on a surface holding another frame's
+  /// ([drawnOnLast]). As [debugOnSurface] in all else.
+  @visibleForTesting
+  factory ScreenTexture.debugInTurn(
+    Map<int, GpuSurface> surfaces, {
+    Future<GpuWaited?> Function()? done,
+    GpuEngine? engine,
+  }) =
+      _SurfaceTexture.inTurn;
+
   final int width;
   final int height;
 
@@ -285,6 +346,14 @@ sealed class ScreenTexture {
   /// [drawnLastFor] tells of, or nothing known: none where it was given up
   /// ([present]), and none of the frame up after it.
   Object? get drawnLastKept => _drawnOnLast?.kept;
+
+  /// The target the frame begun last was drawn on, null where none has
+  /// been: what the next frame takes from, where its own target holds
+  /// nothing of it (`EngineStackScreen.show`'s `last`). Frames are drawn
+  /// one at a time ([_frames]): as the next is begun, the GPU has finished
+  /// this one, or it was given up and holds nothing known
+  /// ([GpuSurface.kept]).
+  GpuSurface? get drawnOnLast => _drawnOnLast;
 
   /// Ends once the GPU has finished what a frame submitted, with how the
   /// wait went ([GpuWaited]): null where a frame is shown as soon as it is
@@ -314,6 +383,16 @@ sealed class ScreenTexture {
     holds: (laid, asked) => laid.asked == asked,
   );
   int _asked = 0;
+
+  /// The number the frame asked of this screen last was asked by
+  /// ([present]) — 0 where none was. A box that takes the screen over from
+  /// another (`EngineScreenTexture.took`) tells its own frames by it: the
+  /// ones asked after.
+  int get askedLast => _asked;
+
+  /// The number the frame up was asked by ([askedLast]) — 0 where none is
+  /// up.
+  int get shownAsked => _frames.shown?.asked ?? 0;
 
   /// Since the draw of the frame begun last began, and how long that draw
   /// took ([upMicros]).
@@ -509,6 +588,8 @@ sealed class ScreenTexture {
   Future<void> free() {
     _freed = true;
     _liveBytes -= _bytes;
+    _freedInAll += 1;
+    _came(_freedAt);
     return _free();
   }
 
@@ -682,18 +763,37 @@ final class _AlternatedTextures extends ScreenTexture {
 
 final class _SurfaceTexture extends ScreenTexture {
   _SurfaceTexture(
-    this._surface, {
+    GpuSurface surface, {
     int id = 0,
     int? nextId,
     super.done,
     super.engine,
-  }) : _id = ValueNotifier(id),
-       _nextId = nextId ?? id,
-       super(_surface.width, _surface.height, surfaces: 1);
+  }) : _surfaces = [surface],
+       _shownBy = [nextId ?? id],
+       _id = ValueNotifier(id),
+       super(surface.width, surface.height, surfaces: 1);
 
-  final GpuSurface _surface;
+  _SurfaceTexture.inTurn(
+    Map<int, GpuSurface> surfaces, {
+    super.done,
+    super.engine,
+  }) : _surfaces = [...surfaces.values],
+       _shownBy = [...surfaces.keys],
+       _id = ValueNotifier(surfaces.keys.first),
+       super(
+         surfaces.values.first.width,
+         surfaces.values.first.height,
+         surfaces: surfaces.length,
+       );
+
+  /// The surfaces its frames are drawn on, in turn, and the texture id a
+  /// frame drawn on each is shown by.
+  final List<GpuSurface> _surfaces;
+  final List<int> _shownBy;
   final ValueNotifier<int> _id;
-  final int _nextId;
+
+  /// Which of [_surfaces] the frame drawn last is on.
+  int _turn = 0;
 
   @override
   ValueListenable<int> get textureId => _id;
@@ -708,12 +808,13 @@ final class _SurfaceTexture extends ScreenTexture {
 
   @override
   void _draw(void Function(GpuSurface next) draw) {
+    _turn = _framesDrawn % _surfaces.length;
     _framesDrawn += 1;
-    draw(_surface);
+    draw(_surfaces[_turn]);
   }
 
   @override
-  void _show() => _id.value = _nextId;
+  void _show() => _id.value = _shownBy[_turn];
 
   @override
   Future<void> _free() async => _id.dispose();

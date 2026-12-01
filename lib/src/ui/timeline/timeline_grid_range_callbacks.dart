@@ -4,7 +4,8 @@ import 'timeline_frame_range_gesture.dart';
 import '../../models/timeline_frame_range.dart';
 import 'timeline_row_edges.dart';
 import 'timeline_row_span_resolver.dart';
-import 'timeline_section_runs.dart' show timelineRowDeltaAt;
+import 'timeline_section_runs.dart'
+    show timelineRowDeltaAt, timelineRowsAt;
 
 /// 🚨★★★ONE LAW FOR BOTH GRIDS' RANGE GESTURES.
 ///
@@ -43,27 +44,31 @@ TimelineRangeGestureCallbacks timelineGridRangeCallbacks({
       frameIndex,
       rangeHooks.selection.value,
     ),
-    onSelectUpdate: (row, anchorIndex, headIndex, headCrossOffset) {
-      final layerId = row.owningLayerId;
-      if (layerId == null) {
-        return;
-      }
-      final rows = dragRows();
-      // R9 #25: raw pixels in, resolved where the grid paints its rows.
-      final headRowDelta =
-          timelineRowDeltaAt(rows, dragEdges(), row, headCrossOffset);
-      rangeHooks.onSelectUpdate(
-        layerId,
-        anchorIndex,
-        headIndex,
-        // 🚨★ THE SPAN, sliced off what this grid actually drew.
-        spanRows: resolveSelectionSpanRows(
-          rows: rows,
-          anchor: row,
-          rowDelta: headRowDelta,
-        ),
-      );
-    },
+    onSelectUpdate:
+        (row, anchorIndex, headIndex, headCrossOffset, {required from}) {
+          final rows = dragRows();
+          // R9 #25: raw pixels in, resolved where the grid paints its rows.
+          final headRowDelta =
+              timelineRowDeltaAt(rows, dragEdges(), row, headCrossOffset);
+          // 🚨★ THE SPAN, sliced off what this grid actually drew — from the
+          // row a Shift press stood on, where it did (🗣️I-182).
+          final (:anchor, :span) = resolveSelectionSweepFrom(
+            rows: [for (final drawn in rows) drawn.address],
+            from: from,
+            pressed: row,
+            rowDelta: headRowDelta,
+          );
+          final layerId = anchor.owningLayerId;
+          if (layerId == null) {
+            return;
+          }
+          rangeHooks.onSelectUpdate(
+            layerId,
+            anchorIndex,
+            headIndex,
+            spanRows: span,
+          );
+        },
     onTapClear: (_) => rangeHooks.onClear(),
     rowHolds: rangeMove.holdsRow,
     // A lane row begins the move of the layer it belongs to — the
@@ -74,10 +79,13 @@ TimelineRangeGestureCallbacks timelineGridRangeCallbacks({
     onMoveUpdate: rangeMove.update,
     onMoveEnd: rangeMove.end,
     onMoveCancel: rangeMove.cancel,
+    pointerRowsAt: (row, crossOffset) =>
+        timelineRowsAt(dragRows(), dragEdges(), row, crossOffset),
     // D42: EVERY range drag (select or move) takes the A5 grip — the host
     // that windows its rows pins the held one through these.
     onGripTaken: onGripTaken,
     onGripReleased: onGripReleased,
+    shiftFrom: rangeHooks.shiftFrom,
   );
 }
 
@@ -104,15 +112,49 @@ TimelineLaneRangeCallbacks timelineGridLaneRangeCallbacks({
 }) {
   return TimelineLaneRangeCallbacks(
     selection: hostLaneRange.selection,
-    onSelectUpdate: (layerId, laneId, anchorIndex, headIndex, headCrossOffset) {
+    onSelectUpdate:
+        (
+          pressedLayerId,
+          pressedLaneId,
+          anchorIndex,
+          headIndex,
+          headCrossOffset, {
+          required from,
+        }) {
       final rows = dragRows();
-      // R9 #25 on the lane family: raw pixels in, resolved the same way.
-      final headRowDelta = timelineRowDeltaAt(
-        rows,
-        dragEdges(),
-        LaneRowAddress(layerId, laneId),
-        headCrossOffset,
+      final drawn = [for (final row in rows) row.address];
+      final pressed = LaneRowAddress(pressedLayerId, pressedLaneId);
+      // R9 #25 on the lane family: raw pixels in, resolved the same way —
+      // from the row a Shift press stood on, where it did (🗣️I-182).
+      final (:anchor, rowDelta: headRowDelta) = resolveSweepFrom(
+        rows: drawn,
+        from: from,
+        pressed: pressed,
+        rowDelta: timelineRowDeltaAt(
+          rows,
+          dragEdges(),
+          pressed,
+          headCrossOffset,
+        ),
       );
+      if (anchor is! LaneRowAddress) {
+        // From a row of cells: the cells law, from it.
+        final anchorLayer = anchor.owningLayerId;
+        if (anchorLayer != null) {
+          rangeHooks?.onSelectUpdate(
+            anchorLayer,
+            anchorIndex,
+            headIndex,
+            spanRows: resolveSelectionSpanOverAddresses(
+              rows: drawn,
+              anchor: anchor,
+              rowDelta: headRowDelta,
+            ),
+          );
+        }
+        return;
+      }
+      final LaneRowAddress(:layerId, :laneId) = anchor;
       final escalation = rangeHooks == null
           ? null
           : resolveLaneSpanEscalation(
@@ -125,7 +167,6 @@ TimelineLaneRangeCallbacks timelineGridLaneRangeCallbacks({
         // In-group: the head LANE resolves off the SAME drawn rows (C② —
         // the hosts' hand-kept lane lists retired). The addresses and the
         // head lane, each computed ONCE.
-        final drawn = [for (final row in rows) row.address];
         final headLane = resolveInGroupHeadLane(
           rows: drawn,
           layerId: layerId,
@@ -190,6 +231,7 @@ TimelineLaneRangeCallbacks timelineGridLaneRangeCallbacks({
     onGripTaken: onGripTaken,
     onGripReleased: onGripReleased,
     band: band,
+    shiftFrom: hostLaneRange.shiftFrom,
   );
 }
 

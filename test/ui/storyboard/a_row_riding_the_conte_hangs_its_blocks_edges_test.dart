@@ -24,8 +24,11 @@ import 'package:anicel/src/models/track_conte_row.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart';
+import 'package:anicel/src/ui/timeline/transform_lane_policy.dart'
+    show transformGroupHeaderLane;
 
 import '../storyboard_conte_row_probe.dart';
+import '../../helpers/named_finders.dart';
 import '../../helpers/storyboard_host.dart';
 import '../timeline/timeline_row_chrome_probe.dart';
 
@@ -218,6 +221,174 @@ void main() {
       isTrue,
       reason: 'the hand ended on the synced row',
     );
+  });
+
+  // 🗣️H75 (유저 2026-11-27): 「그림교체라던가 잘라내기나 … 행 간
+  // 선택이라던가. 다 콘티 레이어에서도 사용가능하게」 — the rows a hand on
+  // the panels crosses are the rows the rail draws: a row's lanes twirled
+  // open under it are its own, as a lane is its layer's on the timeline.
+  group('with the riding row\'s lanes twirled open under it', () {
+    Future<({EditorSessionManager s, Rect rider, Rect conte})> open(
+      WidgetTester tester,
+    ) async {
+      final s = await _openStoryboard(tester);
+      s.layerSwitches.toggleLayerLanes(const LayerId('cut-1-over'));
+      await tester.pumpAndSettle();
+      final rider = conteRowRect(tester, _riderRow);
+      final conte = conteRowRect(tester, _trackId.value);
+      expect(
+        conte.top - rider.bottom,
+        greaterThan(20),
+        reason: '⛔전제: a lane between the two rows',
+      );
+      return (s: s, rider: rider, conte: conte);
+    }
+
+    /// A mouse sweep from the riding row's cell [from], [across] frames on
+    /// and then [down] pixels, let go.
+    Future<void> sweep(
+      WidgetTester tester,
+      Rect rider, {
+      required int from,
+      required int across,
+      required double down,
+    }) async {
+      final ppf = _panel(tester).pixelsPerFrame;
+      final gesture = await tester.startGesture(
+        Offset(rider.left + from * ppf + ppf / 2, rider.center.dy),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+      await gesture.moveBy(Offset(across * ppf, 0));
+      await tester.pump();
+      await gesture.moveBy(Offset(0, down));
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
+    }
+
+    /// Cut 1's two rows, frame ids by frame.
+    List<Map<int, FrameId?>> rowsOfCut1(WidgetTester tester) => [
+      for (final id in const ['cut-1-over', 'cut-1-conte'])
+        {
+          for (final entry
+              in _cutById(tester, 'cut-1').layers
+                  .firstWhere((layer) => layer.id == LayerId(id))
+                  .timeline
+                  .entries)
+            entry.key: entry.value.frameId,
+        },
+    ];
+
+    testWidgets('a sweep from the riding row down onto its own lane selects '
+        'that row alone', (tester) async {
+      final (:s, :rider, conte: _) = await open(tester);
+
+      await sweep(tester, rider, from: 1, across: 2, down: rider.height);
+
+      final selection = s.frameRangeSelection.value;
+      expect(selection?.coversLayer(const LayerId('cut-1-over')), isTrue);
+      expect(
+        selection!.coversLayer(const LayerId('cut-1-conte')),
+        isFalse,
+        reason: 'the hand is on the riding row\'s own lane',
+      );
+    });
+
+    testWidgets('a sweep down into the room of the riding row\'s open '
+        'graph, past its lanes, still selects that row alone', (tester) async {
+      final (:s, rider: _, conte: lanesOpen) = await open(tester);
+      await tester.tap(
+        find.named(
+          'storyboard-lane-group-graph-'
+          '${trackConteRowId(_trackId, seat: 1).value}-'
+          '${transformGroupHeaderLane.laneId}',
+        ),
+      );
+      await tester.pumpAndSettle();
+      final rider = conteRowRect(tester, _riderRow);
+      final conte = conteRowRect(tester, _trackId.value);
+      expect(
+        conte.top,
+        greaterThan(lanesOpen.top + 30),
+        reason: '⛔전제: the graph stands open under the lanes',
+      );
+
+      await sweep(
+        tester,
+        rider,
+        from: 1,
+        across: 2,
+        down: conte.top - 4 - rider.center.dy,
+      );
+
+      final selection = s.frameRangeSelection.value;
+      expect(selection?.coversLayer(const LayerId('cut-1-over')), isTrue);
+      expect(selection!.coversLayer(const LayerId('cut-1-conte')), isFalse);
+    });
+
+    testWidgets('…and on past its lanes onto the conte, both rows', (
+      tester,
+    ) async {
+      final (:s, :rider, :conte) = await open(tester);
+
+      await sweep(
+        tester,
+        rider,
+        from: 1,
+        across: 2,
+        down: conte.center.dy - rider.center.dy,
+      );
+
+      final selection = s.frameRangeSelection.value;
+      expect(selection?.coversLayer(const LayerId('cut-1-over')), isTrue);
+      expect(selection!.coversLayer(const LayerId('cut-1-conte')), isTrue);
+    });
+
+    /// The riding row's first block of cut 1, [0,4), selected — swept
+    /// inside it, off its edges' grips.
+    Future<void> selectTheFirstBlock(
+      WidgetTester tester,
+      EditorSessionManager s,
+      Rect rider,
+    ) async {
+      await sweep(tester, rider, from: 1, across: 1, down: 0);
+      expect(
+        s.frameRangeSelection.value?.coversLayer(const LayerId('cut-1-over')),
+        isTrue,
+        reason: '⛔전제',
+      );
+    }
+
+    testWidgets('a block carried down onto the riding row\'s own lane stays '
+        'on that row', (tester) async {
+      final (:s, :rider, conte: _) = await open(tester);
+      await selectTheFirstBlock(tester, s, rider);
+      final before = rowsOfCut1(tester);
+
+      await sweep(tester, rider, from: 2, across: 0, down: rider.height);
+
+      expect(rowsOfCut1(tester), before);
+    });
+
+    testWidgets('…and carried on past its lanes onto the conte, it trades '
+        'pictures with the panel there', (tester) async {
+      final (:s, :rider, :conte) = await open(tester);
+      await selectTheFirstBlock(tester, s, rider);
+
+      await sweep(
+        tester,
+        rider,
+        from: 2,
+        across: 0,
+        down: conte.center.dy - rider.center.dy,
+      );
+
+      expect(rowsOfCut1(tester), [
+        {0: const FrameId('cut-1-0'), 5: const FrameId('cut-1-over-4')},
+        {0: const FrameId('cut-1-over-0'), 5: const FrameId('cut-1-5')},
+      ]);
+    });
   });
 
   testWidgets('🚨each block of a row riding the conte hangs its two edges on '

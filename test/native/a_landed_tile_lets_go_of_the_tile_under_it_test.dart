@@ -77,4 +77,30 @@ void main() {
 
     expect(under.target, isNull);
   });
+
+  // 🗣️관제 2026-12-01 (card a-transform-box-that-ended-keeps-its-mask-and-
+  // pictures-alive): what is laid over a tile is kept beside it, keyed by
+  // it — cel_text_laying's laid pairs. 🔬The Surface, S5_BA cut 352, a
+  // transform box opened and cancelled five times: held by the slot of what
+  // landed on it, the float's tile kept the very tile whose slot held it,
+  // and neither went — nor the pictures and the mask the float's tile
+  // keeps, 54–123 MB a box.
+  test('what landed on it goes though it keeps that beside it', () async {
+    // In a call of its own, so neither tile is alive past it.
+    WeakReference<BitmapTile> keptBesideTheOneUnder() {
+      final (landed, under) = landedOnOne();
+      besideIt[under.target!] = landed;
+      return WeakReference(landed);
+    }
+
+    final landed = keptBesideTheOneUnder();
+    await collectGarbageUntil(() => landed.target == null);
+
+    expect(landed.target, isNull);
+  });
 }
+
+/// What a tile keeps beside it, keyed by it, as a laid text's tile is
+/// (`cel_text_laying.dart`): alive for the whole file, so what goes is let
+/// go by the tile it is keyed by, never with the table.
+final Expando<BitmapTile> besideIt = Expando<BitmapTile>('beside it');

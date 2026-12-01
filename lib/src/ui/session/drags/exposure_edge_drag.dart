@@ -58,11 +58,9 @@ typedef ExposureBeginRoles = ({
 TimelineFrameRangeSelection? _bandTheGripActsOn({
   required ExposureBeginRoles beginRoles,
   required ExposureGrip grip,
-  required bool isDrawingBlock,
 }) {
   final live = beginRoles.selection.frameRangeSelection.value;
-  if (!isDrawingBlock ||
-      live == null ||
+  if (live == null ||
       // A row that reshapes never — a movie kept as a reference — is left
       // out of the selection's retime, so a grip on it trims its own block
       // alone rather than retiming every other row and not it.
@@ -82,13 +80,8 @@ TimelineFrameRangeSelection? _bandTheGripActsOn({
 HeldBand? _holdTheBand({
   required ExposureBeginRoles beginRoles,
   required ExposureGrip grip,
-  required bool isDrawingBlock,
 }) {
-  final band = _bandTheGripActsOn(
-    beginRoles: beginRoles,
-    grip: grip,
-    isDrawingBlock: isDrawingBlock,
-  );
+  final band = _bandTheGripActsOn(beginRoles: beginRoles, grip: grip);
   return beginRoles.rangeSelections.holdBand(actsOnIt: band != null);
 }
 
@@ -100,13 +93,8 @@ Map<LayerId, BulkRetimeRow>? _captureBulk({
   required EdgeDragRoles roles,
   required ExposureBeginRoles beginRoles,
   required ExposureGrip grip,
-  required bool isDrawingBlock,
 }) {
-  final live = _bandTheGripActsOn(
-    beginRoles: beginRoles,
-    grip: grip,
-    isDrawingBlock: isDrawingBlock,
-  );
+  final live = _bandTheGripActsOn(beginRoles: beginRoles, grip: grip);
   if (live == null) {
     return null;
   }
@@ -324,14 +312,31 @@ class ExposureEdgeDrag implements EditorDragSession {
       return null;
     }
 
-    // Dragging an edge inside the selection retimes the WHOLE selection
-    // (UI-R17 #3/#8) — every selected block on every spanned layer follows
-    // the delta live, one undo step on release.
+    return _grabbed(
+      roles: roles,
+      beginRoles: beginRoles,
+      layer: layer,
+      grip: grip,
+    );
+  }
+
+  /// [grip] taken on [layer], a row of the ACTIVE cut — the cut whose
+  /// frames the live selection names — as every such grip is taken,
+  /// wherever it was pressed: an edge inside the selection retimes the
+  /// WHOLE selection (UI-R17 #3/#8) — every selected block on every spanned
+  /// layer follows the delta live, one undo step on release — a storyboard
+  /// row in the drag brings its cut's length along (feedback #9), and the
+  /// band follows its blocks (F-619).
+  static ExposureEdgeDrag _grabbed({
+    required EdgeDragRoles roles,
+    required ExposureBeginRoles beginRoles,
+    required Layer layer,
+    required ExposureGrip grip,
+  }) {
     final bulk = _captureBulk(
       roles: roles,
       beginRoles: beginRoles,
       grip: grip,
-      isDrawingBlock: isDrawingBlock,
     );
     return ExposureEdgeDrag._(
       roles: roles,
@@ -341,11 +346,7 @@ class ExposureEdgeDrag implements EditorDragSession {
       blockStart: grip.blockStartIndex,
       bulk: bulk,
       cutSync: _captureCutSync(roles: roles, bulk: bulk, anchor: layer),
-      band: _holdTheBand(
-        beginRoles: beginRoles,
-        grip: grip,
-        isDrawingBlock: isDrawingBlock,
-      ),
+      band: _holdTheBand(beginRoles: beginRoles, grip: grip),
     );
   }
 
@@ -376,12 +377,7 @@ class ExposureEdgeDrag implements EditorDragSession {
     // only (the storyboard's global-keyed grips stand down).
     final bulk = grip.startIsGlobal
         ? null
-        : _captureBulk(
-            roles: roles,
-            beginRoles: beginRoles,
-            grip: grip,
-            isDrawingBlock: true,
-          );
+        : _captureBulk(roles: roles, beginRoles: beginRoles, grip: grip);
     return ExposureEdgeDrag._(
       roles: roles,
       trackSe: beginRoles.trackSe,
@@ -403,11 +399,7 @@ class ExposureEdgeDrag implements EditorDragSession {
       // the band holds, or push them.
       band: grip.startIsGlobal
           ? beginRoles.rangeSelections.holdBand(actsOnIt: false)
-          : _holdTheBand(
-              beginRoles: beginRoles,
-              grip: grip,
-              isDrawingBlock: true,
-            ),
+          : _holdTheBand(beginRoles: beginRoles, grip: grip),
     );
   }
 
@@ -456,9 +448,14 @@ class ExposureEdgeDrag implements EditorDragSession {
   /// holds no such row, the row owns no timing (a SYNCED attach row: its
   /// base's grips move both, W5) or holds no such drawing block of its own.
   ///
-  /// The strip acts on no band: its grips re-time their own block. The band
-  /// is held beside them, followed where the drag moves the blocks it holds
-  /// (F-619-Q1).
+  /// 🗣️F-629 (유저 2026-12-01): 「블록 여럿을 고르고 엣지를 조절하면 일반
+  /// 레이어처럼 한꺼번에 안 되고 누른 블록만 조절된다 · 일반 레이어와 최대한
+  /// 똑같이」 — the strip's selection is the timeline's own object, the
+  /// ACTIVE cut's, so a grip on that cut's rows is taken as the timeline
+  /// takes it ([_grabbed]): inside the selection, the whole of it. ↩️The
+  /// strip acted on no band, every grip re-timing its own block alone.
+  /// Another cut's frames are outside the selection, and its grip re-times
+  /// its own block, the band held beside it (F-619-Q1).
   static ExposureEdgeDrag? beginOnRowOf({
     required EdgeDragRoles roles,
     required ExposureBeginRoles beginRoles,
@@ -479,6 +476,14 @@ class ExposureEdgeDrag implements EditorDragSession {
         !entry.isDrawing ||
         entry.ghost) {
       return null;
+    }
+    if (cut.id == roles.project.activeCutId) {
+      return _grabbed(
+        roles: roles,
+        beginRoles: beginRoles,
+        layer: row,
+        grip: grip,
+      );
     }
     return ExposureEdgeDrag._(
       roles: roles,

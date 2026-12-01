@@ -15,9 +15,13 @@ import 'mirrored_field_command.dart';
 ///
 /// 🚨ONE law for the name, mark and kind commands — three copies of the
 /// same execute/undo walk (the audit's clone scan, 2026-09-03) — and the
-/// blend's and the static opacity's since F-278. [write] is the repository
-/// setter for the field, [read] its getter on a layer. The walk itself is
-/// every shared field's, a cut's too ([MirroredFieldCommand]).
+/// blend's and the static opacity's since F-278. [write] is the field
+/// written on a layer, [read] its getter. The walk itself is every shared
+/// field's, a cut's too ([MirroredFieldCommand]).
+///
+/// Every member is read in ONE walk of the project and written in one
+/// ([ProjectRepository.updateLayers]): a head is worn by a row in every cut
+/// of its track ([headMirrorTargets]).
 class LinkMirroredLayerFieldCommand<T>
     extends MirroredFieldCommand<({CutId cutId, LayerId layerId}), T> {
   LinkMirroredLayerFieldCommand({
@@ -27,7 +31,7 @@ class LinkMirroredLayerFieldCommand<T>
     required super.value,
     required this.fieldName,
     required T Function(Layer layer) read,
-    required LayerFieldWrite<T> write,
+    required LayerFieldWith<T> write,
     this.ofTheHead = true,
     this.ofTheCameraHead = false,
   }) : _read = read,
@@ -37,7 +41,7 @@ class LinkMirroredLayerFieldCommand<T>
   final LayerId layerId;
   final String fieldName;
   final T Function(Layer layer) _read;
-  final LayerFieldWrite<T> _write;
+  final LayerFieldWith<T> _write;
 
   /// Whether the field is part of the row's HEAD — what a track's conte
   /// rows wear as one across its cuts ([headMirrorTargets], I-73): the name,
@@ -74,24 +78,27 @@ class LinkMirroredLayerFieldCommand<T>
       : linkMirrorTargets(project, cutId: cutId, layerId: layerId);
 
   @override
-  T valueOf(Project project, ({CutId cutId, LayerId layerId}) member) =>
-      _read(requireLayerAnywhere(project, member.layerId));
+  List<T> valuesOf(
+    Project project,
+    List<({CutId cutId, LayerId layerId})> members,
+  ) {
+    final rows = layersAnywhereById(project, {
+      for (final member in members) member.layerId,
+    });
+    return [
+      for (final (:layerId, cutId: _) in members)
+        _read(rows[layerId] ?? requireLayerAnywhere(project, layerId)),
+    ];
+  }
 
   @override
-  void writeTo(({CutId cutId, LayerId layerId}) member, T value) => _write(
-    repository,
-    cutId: member.cutId,
-    layerId: member.layerId,
-    value: value,
-  );
+  void writeAll(
+    List<({({CutId cutId, LayerId layerId}) member, T value})> writes,
+  ) => repository.updateLayers({
+    for (final (:member, :value) in writes)
+      member.layerId: (layer) => _write(layer, value),
+  });
 }
 
-/// A repository setter for one layer field, addressed the way the mirror
-/// targets are.
-typedef LayerFieldWrite<T> =
-    void Function(
-      ProjectRepository repository, {
-      required CutId cutId,
-      required LayerId layerId,
-      required T value,
-    });
+/// One layer field written: [layer] with the field at [value].
+typedef LayerFieldWith<T> = Layer Function(Layer layer, T value);

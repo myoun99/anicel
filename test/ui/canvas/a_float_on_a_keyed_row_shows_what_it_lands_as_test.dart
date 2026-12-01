@@ -1313,6 +1313,124 @@ void main() {
       reason: 'the last landing is let go once the box lands',
     );
   });
+
+  // ── A landing waits for no turn of the engine's thread. ──
+
+  // H108 (a-big-transform-freezes-and-the-canvas-stops-following,
+  // 2026-11-30): each landing was made waited at every place the box was
+  // shown at, and stood in the line of all the GPU was handed — 1.2 to 3 s
+  // at a time over S5_BA cut 352 with every eye on.
+  //
+  // ⚠️Counted, not timed: a test's screen is read back as each frame of it
+  // is laid (`GpuSurface.read`), which waits for the engine's thread as no
+  // screen of the app does — a frame pumped here waits however the landing
+  // was laid.
+
+  // A text over the float: its plates are laid over the landing
+  // (celSurfaceWithTextsLaid) — by the same door.
+  Future<Rect> sheetUnderAText(WidgetTester tester, Offset c) async {
+    await clickAt(tester, c.dx, c.dy);
+    await typeText(tester, 'hi');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await pumpFrames(tester);
+    expect(celOf(tester).texts, hasLength(1), reason: '⛔fixture: a text');
+    final under = Rect.fromLTWH(c.dx - 96, c.dy - 96, 192, 192);
+    await lay(tester, textToolKey, under, (x, y) => sheet(under, x, y));
+    await settle(tester);
+    return under.inflate(60);
+  }
+
+  // Carried two ways: by the hand, a drag showing its own surface — a new
+  // painter at every build —, and by the box's values, a warp showing the
+  // one resample it made. ⚠️The warp's paint stays the same paint till
+  // something in it changes: its row is drawn again for a landing that came
+  // up only where the paint carries it (`SelectionFloatPaint.landingUp`).
+  for (final (scene, keyed, laid) in [
+    ('on a keyed row', true, artOverSheet),
+    ('under a text', false, sheetUnderAText),
+  ]) {
+    for (final warped in [false, true]) {
+      final how = warped ? 'warped' : 'carried';
+      testWidgets('🚨a float $how $scene lands where it is $how with no '
+          'wait for the GPU, and the landing of where it stopped comes up '
+          'by itself', (tester) async {
+        final c = await open(tester, projectOf(_Rows.live, keyed: keyed));
+        final region = await laid(tester, c);
+        final step = holdIn(tester, region);
+        // Asked with the text tool in hand, as [carry]'s are.
+        final places = {
+          for (final (dx, dy) in const [(40.0, 30.0), (46.0, 34.0)])
+            (dx, dy): step + handFor(tester, dx, dy),
+        };
+        final commands = await select(tester, _Rows.live, region);
+        TestGesture? hand;
+        // Where the float is carried to, by (dx, dy).
+        Future<void> carryBy(double dx, double dy) async {
+          if (warped) {
+            commands.editTransformValues(
+              (now) => now.copyWith(tx: dx, ty: dy, sx: 1.25, sy: 1.25),
+            );
+            await tester.pump();
+            return;
+          }
+          final held = hand ??= await tester.startGesture(
+            step,
+            kind: PointerDeviceKind.mouse,
+          );
+          await tester.pump();
+          await held.moveTo(places[(dx, dy)]!);
+        }
+
+        if (warped) {
+          await pressCtrl(tester, LogicalKeyboardKey.keyT);
+          commands.beginTransform();
+          await settle(tester);
+        }
+        await carryBy(40, 30);
+        await settle(tester);
+        final there = shownLanding(tester);
+        final atFirst = await composite(tester);
+
+        final ledger = EngineTileLedger.instance;
+        final waited = ledger.debugLandingsWaited;
+        await carryBy(46, 34);
+        await pumpFrames(tester, 2);
+
+        expect(
+          ledger.debugLandingsWaited - waited,
+          0,
+          reason: 'no landing of where it was carried was waited for',
+        );
+        await settle(tester);
+        expect(
+          ledger.debugLandingsWaited - waited,
+          0,
+          reason: 'nor of where it stopped, its texts laid over it',
+        );
+        expect(
+          identical(shownLanding(tester), there),
+          isFalse,
+          reason: 'the landing of where it stopped came up by itself',
+        );
+        final carried = await composite(tester);
+        expect(
+          _apart(atFirst, carried),
+          greaterThan(0),
+          reason: '⛔CONTROL: where it stopped shows apart from where it was',
+        );
+        await hand?.up();
+        await settle(tester);
+        await windowBehind(tester, () async => commands.applyTransform());
+        await settle(tester);
+        expect(
+          _apart(carried, await composite(tester)),
+          0,
+          reason: 'the row SHOWS where it stopped as it lands there — told '
+              'it came up, not only asked',
+        );
+      });
+    }
+  }
 }
 
 /// How many pixels of [a] and [b] are apart at all.

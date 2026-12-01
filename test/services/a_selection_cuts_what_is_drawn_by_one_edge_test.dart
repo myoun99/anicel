@@ -565,9 +565,7 @@ void main() {
     expect(
       () => stampLaidOver(
         small,
-        opaqueStamp().stamp!,
-        left: 0,
-        top: 0,
+        (stamp: opaqueStamp().stamp!, left: 0, top: 0),
         unders: const {},
       ),
       throwsStateError,
@@ -819,6 +817,31 @@ void main() {
         ),
         throwsArgumentError,
       );
+    });
+
+    // What a lift of whole tiles cut to their ink gathers under (H108,
+    // 브러시/렌더링 2026-12-01 03:11 ⓑ): the engine's lift gathers over its
+    // mask's box.
+    test('a clip of every pixel of a box takes each of them whole — on the '
+        'engine and here', () {
+      const box = (left: -7, top: 13, width: 45, height: 30);
+      final clip = SelectionClip.whole(box);
+
+      expect(clip.box, box);
+      expect(clip.readsHere, isTrue);
+      expect(
+        clip.maskOnEngine().read(),
+        Uint8List(45 * 30)..fillRange(0, 45 * 30, 255),
+        reason: 'the engine makes 255 over the box, to its last pixel',
+      );
+      // A window reaching a pixel past the box each way.
+      final window = clip.maskFor(left: -8, top: 12, width: 47, height: 32);
+      for (var y = 0; y < 32; y += 1) {
+        for (var x = 0; x < 47; x += 1) {
+          final inside = x >= 1 && x < 46 && y >= 1 && y < 31;
+          expect(window[y * 47 + x], inside ? 255 : 0, reason: '($x, $y)');
+        }
+      }
     });
 
     test('a region asked for its clip again, at its softness inside its wall, '

@@ -2,12 +2,14 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../../core/on_a_worker.dart';
 import '../../core/path_names.dart' show folderOfPath, pathInFolder;
 import '../../core/progress_share.dart';
+import '../../core/read_each_once.dart';
 import '../../core/screens_turn.dart';
 import '../../models/bitmap_surface.dart';
 import '../../models/brush_frame_key.dart';
@@ -208,6 +210,64 @@ typedef _CarriedKind = ({
 /// An entry a writer streams, and the stretch it is written in
 /// ([_CarriedKind.stretch]).
 typedef _Streamed = ({AnicelStreamedEntry entry, SaveStretch stretch});
+
+/// The clean refs an append must find where they say, as they cross to the
+/// save's isolate: each cel's entry name, where its bytes start and how
+/// long they are — column by column.
+///
+/// 🔬F-534 (11-30): as a list of (name, offset, length) records, 277,125 of
+/// them took 939 ms of the screen's isolate to send — each record an object
+/// the send copies. A name is a string, which crosses as it is, and the
+/// numbers cross as one block each.
+typedef CleanRefs = ({
+  List<String> names,
+  Int64List dataOffsets,
+  Int64List lengths,
+});
+
+/// The refs an append leaves where they are — every clean cel's, each
+/// named as the writer will ask its entry (`_cleanRefsAreWhereTheySay`)
+/// — or null where a clean cel reads another file than [into]: no append
+/// is sound then. Scalars only, resolved here: what crosses to the writer
+/// cannot be the refs' map, whose hot sibling is native-backed.
+///
+/// 🔬Walked a stretch at a time, the screen's turn between
+/// ([theScreensTurn]): at 1500 cuts it is 187,673 refs, each asked its
+/// file and named — 0.30–0.57 s that stood the screen still in ONE
+/// stretch with the snapshot before it, 0.63–0.67 s an unchanged save
+/// (F-534, 11-30). ⚠️Only the snapshot is walked — copies taken with the
+/// parks' hold before the first await — so a turn lets nothing in that
+/// it reads.
+Future<CleanRefs?> cleanRefsLeftInPlace(
+  Map<BrushFrameKey, AnicelCelFileRef> fileRefs, {
+  required Set<BrushFrameKey> dirty,
+  required String into,
+  Duration stretch = const Duration(milliseconds: 8),
+}) async {
+  final names = <String>[];
+  final dataOffsets = <int>[];
+  final lengths = <int>[];
+  final clock = Stopwatch()..start();
+  for (final MapEntry(:key, value: ref) in fileRefs.entries) {
+    if (!dirty.contains(key)) {
+      if (!namesTheSameFile(ref.filePath, into)) {
+        return null;
+      }
+      names.add(anicelCelEntryName(key));
+      dataOffsets.add(ref.dataOffset);
+      lengths.add(ref.length);
+    }
+    if (clock.elapsedMicroseconds >= stretch.inMicroseconds) {
+      await theScreensTurn();
+      clock.reset();
+    }
+  }
+  return (
+    names: names,
+    dataOffsets: Int64List.fromList(dataOffsets),
+    lengths: Int64List.fromList(lengths),
+  );
+}
 
 /// Counts a save's entries as they land, inside the writing isolate, and
 /// pushes the running fraction back out through [port].
@@ -451,13 +511,26 @@ class AnicelFileService {
     final snapshots = [
       for (final store in stores) store.bakedSnapshotForSave(),
     ];
+    // Each kind's union, copied only where two stores hold some: the one
+    // store that holds them IS the union. 🔬The copy was the 187,673 refs
+    // of a save at 1500 cuts made twice (F-534, 11-30). Both are only read.
+    Map<BrushFrameKey, V> union<V>(Iterable<Map<BrushFrameKey, V>> kinds) {
+      final holding = [
+        for (final kind in kinds)
+          if (kind.isNotEmpty) kind,
+      ];
+      return holding.length == 1
+          ? holding.single
+          : {for (final kind in holding) ...kind};
+    }
+
     return (
       stores: stores,
       snapshots: snapshots,
       baked: (
-        hot: {for (final s in snapshots) ...s.hot},
-        cold: {for (final s in snapshots) ...s.cold},
-        fileRefs: {for (final s in snapshots) ...s.fileRefs},
+        hot: union([for (final s in snapshots) s.hot]),
+        cold: union([for (final s in snapshots) s.cold]),
+        fileRefs: union([for (final s in snapshots) s.fileRefs]),
       ),
     );
   }
@@ -588,16 +661,19 @@ class AnicelFileService {
         return;
       }
       for (var index = 0; index < stores.length; index += 1) {
-        final ownKeys = <BrushFrameKey>{
-          ...snapshots[index].hot.keys,
-          ...snapshots[index].cold.keys,
-          ...snapshots[index].fileRefs.keys,
-          ...dirtySets[index],
-        };
+        final snapshot = snapshots[index];
+        // Asked of what the save wrote, key by key — 🔬not a set of every
+        // key the store holds, made again each save: 277,125 of them for
+        // one drawn cel at 1500 cuts (F-534, 11-30).
+        bool owns(BrushFrameKey key) =>
+            snapshot.hot.containsKey(key) ||
+            snapshot.cold.containsKey(key) ||
+            snapshot.fileRefs.containsKey(key) ||
+            dirtySets[index].contains(key);
         stores[index].adoptSavedFile({
           for (final entry in adopted.entries)
-            if (ownKeys.contains(entry.key)) entry.key: entry.value,
-        }, dirtyTicksAtSnapshot: snapshots[index].dirtyTicks);
+            if (owns(entry.key)) entry.key: entry.value,
+        }, dirtyTicksAtSnapshot: snapshot.dirtyTicks);
       }
     }
 
@@ -634,19 +710,30 @@ class AnicelFileService {
     // we would NOT write must already be IN that exact file (a fresh
     // ref). First saves, save-as and test-seeded stores (cold blobs with
     // no refs) all fail this and take the full path.
-    final allKeys = <BrushFrameKey>{
-      ...baked.hot.keys,
-      ...baked.cold.keys,
-      ...baked.fileRefs.keys,
-    };
-    final refsHere = <BrushFrameKey>{
-      for (final entry in baked.fileRefs.entries)
-        if (namesTheSameFile(entry.value.filePath, filePath)) entry.key,
-    };
-    final sound =
+    //
+    // 🔬Asked of the snapshot's own maps, key by key — not of a set of every
+    // key and a set of the refs here, made again each save: 277,125 keys
+    // each for one drawn cel at 1500 cuts (F-534, 11-30).
+    //
+    // The cels in RAM are asked here; the refs, the many, by the walk that
+    // also lists them for the writer to verify ([cleanRefsLeftInPlace]).
+    final everyKey = [baked.hot.keys, baked.cold.keys, baked.fileRefs.keys];
+    bool holds(BrushFrameKey key) =>
+        baked.hot.containsKey(key) ||
+        baked.cold.containsKey(key) ||
+        baked.fileRefs.containsKey(key);
+    bool writtenOrHere(BrushFrameKey key) {
+      final ref = baked.fileRefs[key];
+      return dirty.contains(key) ||
+          (ref != null && namesTheSameFile(ref.filePath, filePath));
+    }
+
+    final mayAppend =
         !rewriteWhole &&
         File(filePath).existsSync() &&
-        allKeys.every((key) => dirty.contains(key) || refsHere.contains(key));
+        [baked.hot.keys, baked.cold.keys].every(
+          (keys) => keys.every(writtenOrHere),
+        );
 
     /// 🚨★★★**WHAT THE SAVE COULD NOT CARRY FORWARD.**
     ///
@@ -657,21 +744,25 @@ class AnicelFileService {
     ///
     /// 🚨An APPEND writes only what changed. Every clean cel stays where it
     /// already is — verified in this very file before a byte went down —
-    /// and comes back with no new ref because it needs none: that is
-    /// [carried]. Counted as「not carried forward」, they told the person on
-    /// every save after the first that N pictures were lost while the file
-    /// held them all (F-72, iPad + Drive, 2026-09-11: two pictures, one
-    /// drawn on —「1장 저장 못 했다」).
+    /// and comes back with no new ref because it needs none: only the cels
+    /// it [wrote] can be lost. Counted as「not carried forward」, they told
+    /// the person on every save after the first that N pictures were lost
+    /// while the file held them all (F-72, iPad + Drive, 2026-09-11: two
+    /// pictures, one drawn on —「1장 저장 못 했다」).
     ///
     /// ⛔Named and returned rather than logged, because the person needs to
     /// be told. A save that quietly wrote fewer cels than it was given is
     /// the shape this repo refuses for media, and a cel is the picture.
+    ///
+    /// 🔬Walked over what was written, not over every key less the clean
+    /// ones: that was two sets of 277,125 keys made for one drawn cel at
+    /// 1500 cuts (F-534, 11-30).
     Set<BrushFrameKey> lost(
       Map<BrushFrameKey, AnicelCelFileRef> adopted, {
-      Set<BrushFrameKey> carried = const {},
+      Iterable<BrushFrameKey>? wrote,
     }) => {
-      for (final key in allKeys)
-        if (!adopted.containsKey(key) && !carried.contains(key)) key,
+      for (final key in wrote ?? everyKey.expand((keys) => keys))
+        if (holds(key) && !adopted.containsKey(key)) key,
     };
 
     /// Every ref into [filePath], in every store, follows its bytes before
@@ -698,10 +789,23 @@ class AnicelFileService {
         stores[index].holdParksForSave(snapshots[index].cold.values),
     ];
     try {
-      if (sound) {
+      // ⛔The project itself never crosses to a writer's isolate — its
+      // pieces do, each cut as its JSON, made here first where it was not
+      // ([AnicelProjectPieces.madeHere]).
+      final pieces = await AnicelProjectPieces.of(project).madeHere();
+      final clean = mayAppend
+          ? await cleanRefsLeftInPlace(
+              baked.fileRefs,
+              dirty: dirty,
+              into: filePath,
+            )
+          : null;
+      if (clean != null) {
         final adopted = await _saveIncremental(
-          project: project,
+          pieces: pieces,
+          projectIdValue: project.id.value,
           baked: baked,
+          cleanRefsToVerify: clean,
           dirty: dirty,
           filePath: filePath,
           saveDirectory: saveDirectory,
@@ -715,20 +819,14 @@ class AnicelFileService {
         );
         if (adopted != null) {
           adoptEach(adopted);
-          return settle(lost(
-            adopted,
-            carried: {
-              for (final key in allKeys)
-                if (!dirty.contains(key)) key,
-            },
-          ));
+          return settle(lost(adopted, wrote: dirty));
         }
         // A torn tail, refs the file does not back, or somebody else's
         // archive → the whole write below.
       }
 
       final adopted = await _saveFull(
-        project: project,
+        pieces: pieces,
         baked: baked,
         dirty: dirty,
         filePath: filePath,
@@ -794,7 +892,8 @@ class AnicelFileService {
   /// half of it waiting). ⚠️Two, not all: a cel under way holds its copy and
   /// its stream on its worker, 40 MB for a whole-canvas cel.
   ///
-  /// 🚨A cel in RAM is the save's one stretch of work on the UI isolate —
+  /// 🚨A cel in RAM is a stretch of the save's work on the UI isolate (the
+  /// cuts not made yet are the other — [AnicelProjectPieces.madeHere]) —
   /// its tiles are the engine's, which only this isolate reads — so after
   /// each one the screen gets its turn (a frame, the save window's spinner
   /// its next step) before the next is taken (F-304: 「멈추는게 아니라 뭔가
@@ -958,7 +1057,7 @@ class AnicelFileService {
   static ({AnicelZipLayout layout, Set<String> leaving, bool compact})?
   _layoutSafeToAppendOnto({
     required String filePath,
-    required List<(String, int, int)> cleanRefsToVerify,
+    required CleanRefs cleanRefsToVerify,
     required String projectIdValue,
     required Set<String> Function(AnicelZipLayout layout) namesLeaving,
   }) {
@@ -968,25 +1067,8 @@ class AnicelFileService {
     } on FormatException {
       return null; // Torn tail — the whole write is the recovery.
     }
-    // The refs' claim — "my bytes are already in this file" — is verified
-    // against the file itself before anything appends, because path
-    // equality is not proof. Every cel this append will NOT write must be
-    // in the layout exactly where its ref says: a name present at the
-    // wrong offset or length means the file was replaced out from under
-    // the refs (the pre-F-14 Save As placeholder did exactly that to the
-    // live project), and appending onto it would silently drop every
-    // clean cel. Replacing is the full rewrite's job, so a mismatch
-    // answers null.
-    final entriesByName = {
-      for (final entry in layout.entries) entry.name: entry,
-    };
-    for (final (name, dataOffset, length) in cleanRefsToVerify) {
-      final expected = entriesByName[name];
-      if (expected == null ||
-          expected.dataOffset != dataOffset ||
-          expected.length != length) {
-        return null;
-      }
+    if (!_cleanRefsAreWhereTheySay(layout, cleanRefsToVerify)) {
+      return null;
     }
     // With zero clean refs the check above proved nothing — a fresh
     // project's cels are all dirty, so the soundness precondition passed
@@ -997,7 +1079,7 @@ class AnicelFileService {
     // manifest read and its project id compared — on the ordinary save
     // the verified refs already prove ownership, and project.json can be
     // megabytes this path must not decode every Ctrl+S.
-    if (cleanRefsToVerify.isEmpty &&
+    if (cleanRefsToVerify.names.isEmpty &&
         !_targetIsThisProject(
           filePath: filePath,
           layout: layout,
@@ -1018,19 +1100,56 @@ class AnicelFileService {
     return (layout: layout, leaving: leaving, compact: compact);
   }
 
+  /// The refs' claim — "my bytes are already in this file" — verified
+  /// against the file itself before anything appends, because path
+  /// equality is not proof. Every cel this append will NOT write must be
+  /// in [layout] exactly where its ref says: a name present at the wrong
+  /// offset or length means the file was replaced out from under the refs
+  /// (the pre-F-14 Save As placeholder did exactly that to the live
+  /// project), and appending onto it would silently drop every clean cel.
+  /// Replacing is the full rewrite's job, so a mismatch answers false.
+  ///
+  /// 🔬Found by place — one entry has its bytes at an offset — and then
+  /// asked its name: the map by 209-character names took 0.09 s of every
+  /// save at 1500 cuts, 187,673 of them (F-534, 11-30).
+  static bool _cleanRefsAreWhereTheySay(
+    AnicelZipLayout layout,
+    CleanRefs clean,
+  ) {
+    final (:names, :dataOffsets, :lengths) = clean;
+    final entriesAt = {
+      for (final entry in layout.entries) entry.dataOffset: entry,
+    };
+    for (final (index, name) in names.indexed) {
+      final there = entriesAt[dataOffsets[index]];
+      if (there == null ||
+          there.name != name ||
+          there.length != lengths[index]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   /// Appends only the dirty cels (+ a superseding project.json), and packs
   /// what it wrote down over the directory and manifest it superseded —
   /// the whole file, when garbage has passed the ratio — in place in the
   /// same save. Returns the refs to adopt, or null when the file needs a
   /// full rewrite instead (unparseable tail, or refs it does not back).
   Future<Map<BrushFrameKey, AnicelCelFileRef>?> _saveIncremental({
-    required Project project,
+    required AnicelProjectPieces pieces,
+
+    /// Whose project this is — what [_targetIsThisProject] asks the file.
+    required String projectIdValue,
     required ({
       Map<BrushFrameKey, BitmapSurface> hot,
       Map<BrushFrameKey, AnicelCelFileRef> cold,
       Map<BrushFrameKey, AnicelCelFileRef> fileRefs,
     })
     baked,
+
+    /// The refs the append leaves where they are ([cleanRefsLeftInPlace]).
+    required CleanRefs cleanRefsToVerify,
     required Set<BrushFrameKey> dirty,
     required String filePath,
     required String saveDirectory,
@@ -1053,14 +1172,6 @@ class AnicelFileService {
     required void Function(Map<int, AnicelRelocation> moved) onMoveRefs,
   }) async {
     final (:works, :removedNames) = await _dirtyCelWork(dirty, baked);
-    // Scalars only, resolved HERE: the isolate closure must not capture
-    // [baked] — its hot surfaces are native-backed and cannot cross.
-    final cleanRefsToVerify = <(String, int, int)>[
-      for (final ref in baked.fileRefs.entries)
-        if (!dirty.contains(ref.key) &&
-            namesTheSameFile(ref.value.filePath, filePath))
-          (anicelCelEntryName(ref.key), ref.value.dataOffset, ref.value.length),
-    ];
     // 🚨Refs a DIRTY cel still holds into this file — a rekeyed cel keeps
     // pointing at the bytes of its old name (`rekeyFrames`), and this save
     // takes that name out of the directory. The push-down may write over
@@ -1086,7 +1197,7 @@ class AnicelFileService {
         final sound = _layoutSafeToAppendOnto(
           filePath: filePath,
           cleanRefsToVerify: cleanRefsToVerify,
-          projectIdValue: project.id.value,
+          projectIdValue: projectIdValue,
           // Everything this save takes out of the directory — cels the
           // project no longer has, media it no longer carries, conforms
           // outside the current settings. Computed once: the judgment
@@ -1116,8 +1227,7 @@ class AnicelFileService {
           reportsProgress ? port : null,
           1 + works.length + streamed.length * anicelAppendStreamPasses + 1,
         );
-        final projectEntry = buildAnicelProjectEntry(
-          project: project,
+        final projectEntry = pieces.entry(
           saveDirectory: saveDirectory,
           mediaEntryNames: mediaEntryNamesFor(mediaToStore),
           sessionFields: sessionFields,
@@ -1139,6 +1249,9 @@ class AnicelFileService {
             for (final entry in streamed)
               _progressed(entry, progress, passes: _appendPasses(entry)),
           ],
+          // The directory the soundness above was judged on — nothing has
+          // been written since.
+          found: layout,
         );
         // The push-down and the cut, here in the isolate that just appended.
         // Before anything is written over, every ref a dirty cel holds into
@@ -1401,7 +1514,7 @@ class AnicelFileService {
   /// byte-identically, hot cels encode — all off the UI isolate. Returns
   /// refs into the finished file for every cel.
   Future<Map<BrushFrameKey, AnicelCelFileRef>> _saveFull({
-    required Project project,
+    required AnicelProjectPieces pieces,
     required ({
       Map<BrushFrameKey, BitmapSurface> hot,
       Map<BrushFrameKey, AnicelCelFileRef> cold,
@@ -1481,7 +1594,7 @@ class AnicelFileService {
         // once the rename below has run, the temp itself when the caller is
         // taking the swap and the bytes stay there until it does.
         filePath: onFullWriteLeftAt == null ? filePath : tempPath,
-        project: project,
+        pieces: pieces,
         saveDirectory: saveDirectory,
         works: works,
         mediaToStore: mediaToStore,
@@ -1607,10 +1720,11 @@ class AnicelFileService {
 
   /// The archive write itself, off the UI isolate. Returns only the refs —
   /// the bytes never cross the port.
-  static Future<Map<BrushFrameKey, AnicelCelFileRef>> _writeArchiveInIsolate({
+  static Future<Map<BrushFrameKey, AnicelCelFileRef>>
+  _writeArchiveInIsolate({
     required String tempPath,
     required String filePath,
-    required Project project,
+    required AnicelProjectPieces pieces,
     required String saveDirectory,
     required List<_CelWork> works,
     required Map<MediaCarry, MediaByteSource> mediaToStore,
@@ -1666,8 +1780,7 @@ class AnicelFileService {
         final layout = writeAnicelArchiveFile(
           path: tempPath,
           entries: () sync* {
-            final projectEntry = buildAnicelProjectEntry(
-              project: project,
+            final projectEntry = pieces.entry(
               saveDirectory: saveDirectory,
               mediaEntryNames: mediaEntryNamesFor(mediaToStore),
               sessionFields: sessionFields,
@@ -1715,11 +1828,17 @@ class AnicelFileService {
           ],
         );
         progress.finish();
+        // 🔬One lookup per cel: by a walk of the entries each, 187,673
+        // walks of 187,678 at 1500 cuts (F-534, 11-30). A whole write
+        // names each entry once.
+        final written = {
+          for (final entry in layout.entries) entry.name: entry,
+        };
         return <BrushFrameKey, AnicelCelFileRef>{
           for (final entry in geometry.entries)
             entry.key: AnicelCelFileRef(
               filePath: filePath,
-              dataOffset: layout.entryNamed(entry.value.name)!.dataOffset,
+              dataOffset: written[entry.value.name]!.dataOffset,
               length: entry.value.length,
               canvasSize: entry.value.canvasSize,
               tileSize: entry.value.tileSize,
@@ -1734,6 +1853,51 @@ class AnicelFileService {
   /// How much of a cel's entry an open reads first for its head — more
   /// only where the head says it is longer.
   static const int _celHeadRead = 4096;
+
+  /// How much of [entry] an open reads: nothing where its directory record
+  /// tells what the open keeps of it ([AnicelZipEntry.summary]), its head
+  /// where it does not.
+  static int _headReadOf(AnicelZipEntry entry) =>
+      entry.summary == null ? math.min(entry.length, _celHeadRead) : 0;
+
+  /// The key and the head of the cel in [entry], as an open keeps them —
+  /// told by its directory record where it tells them, read off [raf]
+  /// where it does not.
+  ///
+  /// 🔬F-534 (card a-cold-open-of-the-1500-cut-file-reads-every-cel-twice,
+  /// 12-01): a head read a cel, 187,673 of them, was 19.5 s of an open
+  /// from a cold disk.
+  static ({BrushFrameKey key, AnicelCelSummary head}) _celHeadOf(
+    AnicelZipEntry entry,
+    RandomAccessFile raf,
+  ) {
+    if (entry.summary case final summary?) {
+      return (
+        key: anicelCelKeyOfEntryName(entry.name),
+        head: AnicelCelBlob.summaryRead(summary),
+      );
+    }
+    raf.setPositionSync(entry.dataOffset);
+    var headerBytes = raf.readSync(math.min(entry.length, _celHeadRead));
+    // A cel's photo index can outgrow the first read (I-97) — many photos,
+    // or long paths — and its head says how long it is.
+    final headerLength = AnicelCelBlob.headerLengthOf(headerBytes);
+    if (headerLength > headerBytes.length) {
+      raf.setPositionSync(entry.dataOffset);
+      headerBytes = raf.readSync(headerLength);
+    }
+    // Header-only parse.
+    final header = AnicelCelBlob(headerBytes);
+    return (
+      key: header.key,
+      head: (
+        canvasSize: header.canvasSize,
+        tileSize: header.tileSize,
+        showsSomething: header.showsSomething,
+        photoPaths: header.photoPaths,
+      ),
+    );
+  }
 
   /// Opens [filePath].
   ///
@@ -1765,13 +1929,13 @@ class AnicelFileService {
       }
       final celEntries = [
         for (final entry in layout.entries)
-          if (entry.name.endsWith('.celz')) entry,
+          if (isAnicelCelEntryName(entry.name)) entry,
       ];
       // What this read reads of the file — the project's entry and each
-      // cel's head — counted for the window's bar (F-608-Q2).
+      // cel's head it reads — counted for the window's bar (F-608-Q2).
       final budget = celEntries.fold(
         projectEntry.length,
-        (sum, entry) => sum + math.min(entry.length, _celHeadRead),
+        (sum, entry) => sum + _headReadOf(entry),
       );
       var done = 0;
       report(doneShare(done, budget));
@@ -1783,38 +1947,37 @@ class AnicelFileService {
         // ([anicelOldestReadFormatVersion]) would stop at its first cel in
         // words that name nothing — the refusal by its number comes first,
         // as the whole-archive parse's does (`parseAnicelArchiveBytes`).
-        final document = decodeAnicelProjectDocument(
-          decodeAnicelProjectEntryBytes(
-            projectEntry.name,
-            raf.readSync(projectEntry.length),
+        //
+        // 🔬ONE read ([OneRead]) of the document and of every cel's head,
+        // here on the worker: a cel names its row by the id object the
+        // document holds it by, so what comes back holds each id once and
+        // the screen's isolate walks no key for it (저장 2026-11-30). An
+        // id the document does not hold — a sheet's ink, a cel no row
+        // draws — is as its cel wrote it.
+        final read = OneRead();
+        final document = read.reading(
+          () => decodeAnicelProjectDocument(
+            decodeAnicelProjectEntryBytes(
+              projectEntry.name,
+              raf.readSync(projectEntry.length),
+            ),
           ),
         );
         done += projectEntry.length;
         report(doneShare(done, budget));
         final cels = <BrushFrameKey, AnicelCelFileRef>{};
         for (final entry in celEntries) {
-          raf.setPositionSync(entry.dataOffset);
-          var headerBytes = raf.readSync(
-            math.min(entry.length, _celHeadRead),
-          );
-          // A cel's photo index can outgrow the first read (I-97) — many
-          // photos, or long paths — and its head says how long it is.
-          final headerLength = AnicelCelBlob.headerLengthOf(headerBytes);
-          if (headerLength > headerBytes.length) {
-            raf.setPositionSync(entry.dataOffset);
-            headerBytes = raf.readSync(headerLength);
-          }
-          final header = AnicelCelBlob(headerBytes); // Header-only parse.
-          cels[header.key] = AnicelCelFileRef(
+          final (:key, :head) = read.reading(() => _celHeadOf(entry, raf));
+          cels[key] = AnicelCelFileRef(
             filePath: filePath,
             dataOffset: entry.dataOffset,
             length: entry.length,
-            canvasSize: header.canvasSize,
-            tileSize: header.tileSize,
-            photoPaths: header.photoPaths,
-            showsSomething: header.showsSomething,
+            canvasSize: head.canvasSize,
+            tileSize: head.tileSize,
+            photoPaths: head.photoPaths,
+            showsSomething: head.showsSomething,
           );
-          done += math.min(entry.length, _celHeadRead);
+          done += _headReadOf(entry);
           report(doneShare(done, budget));
         }
         return (document: document, cels: cels);

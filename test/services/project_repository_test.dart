@@ -1292,6 +1292,20 @@ void main() {
         expect(identical(repository.requireProject(), before), isTrue);
       });
 
+      // One write of many rows ([ProjectRepository.updateLayers] — a head
+      // worn in every cut, a-shift-click-over-cuts-hangs-the-app-at-1500-
+      // cuts) writes none of them for one missing, and names that one.
+      test('layers, anywhere: none written for one missing', () {
+        expect(
+          () => repository.updateLayers({
+            const LayerId('layer-1'): (layer) => layer.copyWith(name: 'B'),
+            const LayerId('layer-x'): (layer) => layer,
+          }),
+          refusesWith('Layer not found: layer-x'),
+        );
+        expect(identical(repository.requireProject(), before), isTrue);
+      });
+
       test('a layer, anywhere', () {
         expect(
           () => repository.updateLayer(

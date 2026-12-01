@@ -11,6 +11,7 @@ import 'package:anicel/src/models/layer_cells_agreement.dart';
 import 'package:anicel/src/models/layer_folder.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/layer_link_registry.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
@@ -348,5 +349,76 @@ void main() {
       isEmpty,
     ], reason: 'one head: open in cut a, open in cut b');
     expect(s.railView.attachFoldedRowIds.value, isEmpty);
+  });
+
+  // A link group's rows wear one head too, and no laying carries a fold
+  // between them: the walk does, in one write since
+  // a-shift-click-over-cuts-hangs-the-app-at-1500-cuts (2026-11-30).
+  test('🚨the walk that opens what hides the row you are taken to opens it '
+      'on every member of its link group', () {
+    Layer row(String id, {String? ridesOn}) => Layer(
+      id: LayerId(id),
+      name: id,
+      attachedToLayerId: ridesOn == null ? null : LayerId(ridesOn),
+      attachedPlacement: AttachedPlacement.below,
+      foldedAttaches: {if (ridesOn == null) AttachedPlacement.below},
+      frames: const [],
+    );
+    Cut cutOf(String id) => Cut(
+      id: CutId(id),
+      name: id,
+      duration: 12,
+      canvasSize: const CanvasSize(width: 640, height: 360),
+      layers: [row('$id-under', ridesOn: '$id-base'), row('$id-base')],
+    );
+    const track = TrackId('t1');
+    final s = sessionOn(
+      Project(
+        id: const ProjectId('link-head'),
+        name: 'Link head',
+        createdAt: DateTime.utc(2026, 11, 30),
+        tracks: [
+          Track(id: track, name: 'V1', cuts: [cutOf('a'), cutOf('b')]),
+        ],
+        linkRegistry: LayerLinkRegistry(
+          groups: [
+            LayerLinkGroup(
+              id: 'bases',
+              members: const [
+                LayerLinkMember(
+                  trackId: track,
+                  cutId: CutId('a'),
+                  layerId: LayerId('a-base'),
+                ),
+                LayerLinkMember(
+                  trackId: track,
+                  cutId: CutId('b'),
+                  layerId: LayerId('b-base'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    const bases = [LayerId('a-base'), LayerId('b-base')];
+    expect(
+      [for (final base in bases) rowOf(s, base).foldedAttaches],
+      [
+        {AttachedPlacement.below},
+        {AttachedPlacement.below},
+      ],
+      reason: '⛔전제: the file folded both',
+    );
+
+    s.standing.standOn(
+      (cut: const CutId('a'), layer: const LayerId('a-under'), frame: 0),
+    );
+
+    expect(s.activeLayerId, const LayerId('a-under'));
+    expect([for (final base in bases) rowOf(s, base).foldedAttaches], [
+      isEmpty,
+      isEmpty,
+    ], reason: 'one head: open in cut a, open in cut b');
   });
 }

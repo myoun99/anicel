@@ -21,7 +21,7 @@ import '../../models/track_id.dart';
 import '../../models/track_transform_lane_carrier.dart';
 import '../storyboard_layer_policy.dart' show projectedLayerInHand;
 import '../timeline/timeline_row_span_resolver.dart'
-    show resolveSelectionSpanRows;
+    show resolveSelectionSpanOverAddresses;
 import '../timeline/timeline_section_policy.dart';
 import 'playback_rig.dart';
 import 'project_settings.dart';
@@ -413,16 +413,19 @@ class RangeSelections {
   ///
   /// [trackId] names the row the drag is on; omitting it means the selected
   /// track (the panel always knows, the session's own callers rarely do).
+  /// [anchorRow] is the row the span runs from where it is not the cut row —
+  /// a Shift press's, from the row the panel stands on (🗣️I-182).
   void updateStoryboardCutSelectionByFrame({
     required int anchorGlobalFrame,
     required int headGlobalFrame,
     TrackId? trackId,
+    TimelineRowAddress? anchorRow,
     List<TimelineRowAddress> spanRows = const [],
   }) {
     final row = trackId ?? _selection.selectedTrackId;
     updateTrackRangeSelection(
       trackId: row,
-      anchorRow: TrackRowAddress(row),
+      anchorRow: anchorRow ?? TrackRowAddress(row),
       anchorGlobalFrame: anchorGlobalFrame,
       headGlobalFrame: headGlobalFrame,
       spanRows: spanRows,
@@ -689,7 +692,7 @@ class RangeSelections {
   /// took the keys alone, and auto name had nothing to number.
   ///
   /// 🚨★★★ [spanRows] — what the drag SWEPT, straight off the rail's own row
-  /// list ([resolveSelectionSpanRows]).
+  /// list ([resolveSelectionSpanOverAddresses]).
   ///
   /// The span used to be re-derived here, out of `cut.layers + seLayers`, and
   /// three kinds of on-screen row are not in that walk: the track-owned

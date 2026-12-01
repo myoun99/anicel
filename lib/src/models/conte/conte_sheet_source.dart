@@ -14,6 +14,7 @@ import '../cut_id.dart';
 import '../frame_id.dart';
 import '../se_line_type.dart';
 import '../sheet_fixed_lines.dart';
+import '../transition_geometry.dart' show CutTransitionHandles;
 import 'conte_camera_room.dart';
 
 /// One panel of a cut, as the sheet reads it.
@@ -179,6 +180,7 @@ class ConteCutSource {
     required this.cells,
     this.dialogue = const [],
     this.cameraRoom = ConteCameraRoom.standard,
+    this.noriShiro = CutTransitionHandles.none,
   }) : assert(cells.length > 0, 'Every cut has at least one cell.');
 
   final CutId cutId;
@@ -198,6 +200,11 @@ class ConteCutSource {
   /// How much of the sheet its cells take where its camera moves — the
   /// cut's own, or the format window's where it has none (I-82-Q1).
   final ConteCameraRoom cameraRoom;
+
+  /// The のりしろ its track's O.L ask of it, before its conte and after it
+  /// — what it is drawn for beyond [durationFrames], as its timesheet
+  /// writes 「2+0 (2+12)」 (F-227).
+  final CutTransitionHandles noriShiro;
 }
 
 /// The whole sheet's content.

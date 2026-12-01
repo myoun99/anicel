@@ -1117,6 +1117,45 @@ class EditorSessionManager extends ChangeNotifier
   /// left.
   final ValueNotifier<CanvasViewport?> canvasViewport = ValueNotifier(null);
 
+  /// Where this project's canvas is framed while it PLAYS through the camera
+  /// view — a second framing that stands in front of [canvasViewport] for as
+  /// long as the run lasts; null until somebody frames it, which the canvas
+  /// resolves to the camera's output frame fitted (`BrushCanvasPanel
+  /// .unframedFit`).
+  ///
+  /// R6q2 (유저 확정 08-18): playback's OWN framing, so the fit never costs
+  /// the user their framing.
+  ///
+  /// 🎯**Two framings are two OBJECTS, not one field taking turns.** This
+  /// used to be a save-mutate-restore: playback wrote the fit into the
+  /// document's own viewport, having copied the old value aside to write
+  /// back on stop. Three things came free from making it a separate object
+  /// the panel is handed instead (유저 08-22, 「좀 더 근본적인 해결법은 혹시
+  /// 있나? 한프레임 늦추면 뭔가 시간적인 느낌이 이상해지지않을까」):
+  ///
+  ///  * **No frame of lag.** The fit was a WRITE, writes are illegal during
+  ///    build, so it went out on a post-frame callback whose `setState`
+  ///    cost a second frame. Handing over an EMPTY view plus the rect to
+  ///    fit makes the fit a read, and the first frame of playback is
+  ///    already fitted.
+  ///  * **Nothing to put back.** Stopping is swapping this object out.
+  ///  * **A save taken mid-playback keeps the user's framing**, because the
+  ///    fit was never in the object that gets saved.
+  ///
+  /// D13 (유저 확정 08-17): 「재생 중 팬·줌 가능」 — a pan during playback
+  /// writes THIS object, taking over from the fit exactly as a first framing
+  /// takes over from the identity on a fresh canvas.
+  ///
+  /// 🗣️I-183 (유저 2026-11-30): 「카메라 재생용 줌 상태를 따로 기억하게? 지금
+  /// 카메라 재생중 팬이나 줌해서 위치바꿔도 매번 초기화되서 fit되는데 바꾸면
+  /// 기억하도록」 — what a hand framed stays for the next run, the next cut
+  /// and the next time the tab comes up. ↩️It was emptied again at every
+  /// run's start and every cut it entered (D12's per-cut fit, 08-18); the
+  /// camera's frame is the project's, so every cut fitted the same rect and
+  /// the emptying only threw the hand's framing away. Kept with the
+  /// project's other framing, for its reason (I-7), and like it, not saved.
+  final ValueNotifier<CanvasViewport?> playbackViewport = ValueNotifier(null);
+
   /// This project's marquee and polygon trace — the app's selection channel
   /// shows it while this project is on screen (I-7; see
   /// [CanvasSelectionDocument]).
@@ -1315,11 +1354,13 @@ class EditorSessionManager extends ChangeNotifier
     required int anchorGlobalFrame,
     required int headGlobalFrame,
     TrackId? trackId,
+    TimelineRowAddress? anchorRow,
     List<TimelineRowAddress> spanRows = const [],
   }) => rangeSelections.updateStoryboardCutSelectionByFrame(
     anchorGlobalFrame: anchorGlobalFrame,
     headGlobalFrame: headGlobalFrame,
     trackId: trackId,
+    anchorRow: anchorRow,
     spanRows: spanRows,
   );
   @override
@@ -1971,6 +2012,7 @@ class EditorSessionManager extends ChangeNotifier
     trackFrameRangeSelection.dispose,
     railView.dispose,
     canvasViewport.dispose,
+    playbackViewport.dispose,
     panelViews.dispose,
     historyPictures.dispose,
     () => unawaited(movieCels.dispose()),
@@ -2864,6 +2906,7 @@ class EditorSessionManager extends ChangeNotifier
     timeline: this,
     layerIds: layerIds,
     acceptsPlacedFrames: acceptsPlacedFrames,
+    placement: cutPlacement,
   );
 
   /// A trimmed file carried in as only its span ([TrimmedPieces]).

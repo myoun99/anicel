@@ -17,6 +17,8 @@ import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/persistence/anicel_file_service.dart';
 import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart';
 import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
+import 'package:anicel/src/services/persistence/same_file.dart';
+import 'package:anicel/src/services/persistence/save_stretch.dart';
 import '../../helpers/temp_dir.dart';
 
 /// The incremental append's claim — "my bytes are already in this file" —
@@ -359,4 +361,189 @@ void main() {
       );
     },
   );
+
+  /// The swapped-archive case once more, the swap a sync client restoring
+  /// another version of OUR file makes: every name is ours, so what tells
+  /// the file apart is where each clean cel sits and how long it is. 🔬Those
+  /// cross to the save's isolate as columns since F-534 (11-30) — names,
+  /// offsets, lengths — so each column is pinned on its own.
+  group('a file holding our cels by name is not appended onto when', () {
+    const service = AnicelFileService();
+    final project = createDefaultProject().copyWith(
+      id: const ProjectId('ours'),
+    );
+    final f1 = anicelCelEntryName(key('ours', 'f1'));
+
+    /// f1 and f2 saved at a path, the file swapped for [twin]'s bytes, f2
+    /// drawn on and saved again: what that save went through. Refusing is
+    /// allowed, as above — appending is not.
+    Future<List<SaveStretch>> secondSaveOver(
+      BrushFrameStore store,
+      String path,
+      String twin,
+    ) async {
+      File(path).writeAsBytesSync(File(twin).readAsBytesSync(), flush: true);
+      store.storeBakedSurface(key('ours', 'f2'), inked(9));
+      final stretches = <SaveStretch>[];
+      try {
+        await service.save(
+          project: project,
+          brushFrameStore: store,
+          filePath: path,
+          onStretch: stretches.add,
+        );
+      } on Object {
+        // Refused: the bytes were swapped outside the save.
+      }
+      return stretches;
+    }
+
+    Future<BrushFrameStore> savedOurs(String path) async {
+      final store = BrushFrameStore()
+        ..storeBakedSurface(key('ours', 'f1'), inked(3))
+        ..storeBakedSurface(key('ours', 'f2'), inked(5));
+      await service.save(
+        project: project,
+        brushFrameStore: store,
+        filePath: path,
+      );
+      return store;
+    }
+
+    test('🚨our cel sits at ANOTHER place, as long as it was', () async {
+      final path = '${directory.path}/ours.anicel';
+      final twin = '${directory.path}/twin.anicel';
+      final store = await savedOurs(path);
+      // The same cels behind a longer manifest: each sits further in.
+      await service.save(
+        project: project.copyWith(
+          name: '${project.name} — a name that moves every cel further in',
+        ),
+        brushFrameStore: BrushFrameStore()
+          ..storeBakedSurface(key('ours', 'f1'), inked(3))
+          ..storeBakedSurface(key('ours', 'f2'), inked(5)),
+        filePath: twin,
+      );
+      final mine = parseAnicelZipLayoutFile(path).entryNamed(f1)!;
+      final theirs = parseAnicelZipLayoutFile(twin).entryNamed(f1)!;
+      expect(theirs.length, mine.length, reason: 'premise: as long');
+      expect(theirs.dataOffset, isNot(mine.dataOffset), reason: 'premise');
+
+      expect(
+        await secondSaveOver(store, path, twin),
+        isNot(contains(SaveStretch.compacting)),
+        reason:
+            'the clean f1 is not where its ref reads: appended onto, the '
+            'file would name bytes that are not f1 as f1',
+      );
+    });
+
+    test('🚨our cel sits at ITS place, of another length', () async {
+      final path = '${directory.path}/ours.anicel';
+      final twin = '${directory.path}/twin.anicel';
+      final store = await savedOurs(path);
+      // f1 inked over a second tile: the same place, longer.
+      final longer = inked(3);
+      await service.save(
+        project: project,
+        brushFrameStore: BrushFrameStore()
+          ..storeBakedSurface(
+            key('ours', 'f1'),
+            BitmapSurface(
+              canvasSize: longer.canvasSize,
+              tileSize: longer.tileSize,
+              tiles: {
+                ...longer.tiles,
+                TileCoord(x: 1, y: 1): inked(4).tiles.values.single,
+              },
+            ),
+          )
+          ..storeBakedSurface(key('ours', 'f2'), inked(5)),
+        filePath: twin,
+      );
+      final mine = parseAnicelZipLayoutFile(path).entryNamed(f1)!;
+      final theirs = parseAnicelZipLayoutFile(twin).entryNamed(f1)!;
+      expect(theirs.dataOffset, mine.dataOffset, reason: 'premise: its place');
+      expect(theirs.length, isNot(mine.length), reason: 'premise');
+
+      expect(
+        await secondSaveOver(store, path, twin),
+        isNot(contains(SaveStretch.compacting)),
+        reason:
+            'the clean f1 there is not the one its ref reads: appended '
+            'onto, the file would carry another picture as f1',
+      );
+    });
+
+    test('🚨ANOTHER cel of ours sits at its place, as long as it', () async {
+      final path = '${directory.path}/ours.anicel';
+      final twin = '${directory.path}/twin.anicel';
+      final store = await savedOurs(path);
+      // f2 laid first, with f1's picture: where f1 was, a cel as long.
+      await service.save(
+        project: project,
+        brushFrameStore: BrushFrameStore()
+          ..storeBakedSurface(key('ours', 'f2'), inked(3))
+          ..storeBakedSurface(key('ours', 'f1'), inked(5)),
+        filePath: twin,
+      );
+      final mine = parseAnicelZipLayoutFile(path).entryNamed(f1)!;
+      final there = [
+        for (final entry in parseAnicelZipLayoutFile(twin).entries)
+          if (entry.dataOffset == mine.dataOffset) entry,
+      ].single;
+      expect(there.name, isNot(f1), reason: 'premise: another cel');
+      expect(there.length, mine.length, reason: 'premise: as long');
+
+      expect(
+        await secondSaveOver(store, path, twin),
+        isNot(contains(SaveStretch.compacting)),
+        reason:
+            'what sits where the clean f1 reads is f2: appended onto, the '
+            'file would name f2\'s picture as f1',
+      );
+    });
+  });
+
+  /// And the claim is asked of THIS file: a byte-for-byte copy of the file
+  /// the refs read passes every column above, and is still another file.
+  test('🚨a save onto a COPY of the file its cels are read from takes each '
+      'one into the copy', () async {
+    const service = AnicelFileService();
+    final project = createDefaultProject().copyWith(
+      id: const ProjectId('ours'),
+    );
+    final first = '${directory.path}/first.anicel';
+    final copy = '${directory.path}/copy.anicel';
+    final store = BrushFrameStore()
+      ..storeBakedSurface(key('ours', 'f1'), inked(3))
+      ..storeBakedSurface(key('ours', 'f2'), inked(5));
+    await service.save(
+      project: project,
+      brushFrameStore: store,
+      filePath: first,
+    );
+    File(copy).writeAsBytesSync(File(first).readAsBytesSync(), flush: true);
+
+    store.storeBakedSurface(key('ours', 'f2'), inked(9));
+    await service.save(
+      project: project,
+      brushFrameStore: store,
+      filePath: copy,
+    );
+
+    final refs = store.bakedSnapshotForSave().fileRefs;
+    expect(refs.keys, contains(key('ours', 'f1')), reason: 'premise');
+    expect(
+      [
+        for (final MapEntry(:key, :value) in refs.entries)
+          if (!namesTheSameFile(value.filePath, copy)) key,
+      ],
+      isEmpty,
+      reason:
+          'appended onto, the copy would carry f1 while the session read '
+          'it from the first file — kept open for a cel the project no '
+          'longer saves into',
+    );
+  });
 }

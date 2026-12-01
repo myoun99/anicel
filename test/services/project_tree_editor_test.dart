@@ -354,6 +354,30 @@ void main() {
     );
   });
 
+  // A conte row's head is written to its row in every cut of the track in
+  // ONE walk (a-shift-click-over-cuts-hangs-the-app-at-1500-cuts,
+  // 2026-11-30): each row by its own update, wherever it lives, and none
+  // of them where one id lives nowhere.
+  test('updateLayersAnywhere edits every layer it names, each its own '
+      'way, and refuses them all for one unknown id', () {
+    final cutRow = project.tracks.first.cuts.first.layers.first;
+    final transition = project.tracks.first.transitionLayer;
+    final edited = updateLayersAnywhere(project, {
+      cutRow.id: (l) => l.copyWith(name: 'Cut row'),
+      transition.id: (l) => l.copyWith(name: 'Transition'),
+    });
+    expect(edited!.tracks.first.cuts.first.layers.first.name, 'Cut row');
+    expect(edited.tracks.first.transitionLayer.name, 'Transition');
+
+    expect(
+      updateLayersAnywhere(project, {
+        cutRow.id: (l) => l.copyWith(name: 'Cut row'),
+        const LayerId('nowhere'): (l) => l,
+      }),
+      isNull,
+    );
+  });
+
   test('updateFrameAnywhere edits the one frame and refuses an unknown id', () {
     // The default project's layer starts without cels: give it one.
     final layer = project.tracks.first.cuts.first.layers.first;

@@ -31,6 +31,8 @@ import 'package:anicel/src/ui/canvas/bitmap_surface_painter.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/canvas/picture_up_view.dart';
 import 'package:anicel/src/ui/canvas/selection_float_overlay.dart';
+import 'package:anicel/src/ui/debug/measurement_mode.dart';
+import 'package:anicel/src/ui/debug/picture_writes.dart';
 import 'package:anicel/src/ui/debug/screen_asked.dart';
 import 'package:anicel/src/ui/engine_screen_texture.dart';
 import 'package:anicel/src/ui/playback/frame_picture_view.dart';
@@ -462,8 +464,9 @@ void main() {
         );
 
     /// The canvas standing on [nodes] — the cel [key] keeps blue at the
-    /// corner — over [float], in a box of [size], once its picture is
-    /// made: answers how the same canvas is seen through another view.
+    /// corner, or [cel] — over [float], in a box of [size], once its
+    /// picture is made: answers how the same canvas is seen through another
+    /// view.
     ///
     /// On a [canvas] — its clock and what its pictures go up together by —
     /// where one is named: the frame carrying its overlays where it
@@ -477,11 +480,13 @@ void main() {
       bool carries = true,
       bool beside = false,
       CanvasSize? cutAtCanvas,
+      BitmapSurface? cel,
     }) async {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetDevicePixelRatio);
+      final held = cel ?? solid(blue);
       final cels = BrushFrameStore();
-      keepInAFile(cels, {key: solid(blue)});
+      keepInAFile(cels, {key: held});
       final images = LayerFrameImageCache(frameStore: cels);
       addTearDown(images.dispose);
       final store = aStoreOfPictures();
@@ -493,7 +498,7 @@ void main() {
         stackOf: (_) => nodes,
       );
       final LiveRows live = (
-        activeSurfacePainter: painterOf(solid(blue)),
+        activeSurfacePainter: painterOf(held),
         floatOverlay: float,
         liftedRows: const {},
       );
@@ -573,6 +578,22 @@ void main() {
       };
     }
 
+    /// Every screen the canvas opens draws its frames on three surfaces
+    /// in turn, each shown by an id of its own — as the app's are
+    /// (`ScreenTurns`).
+    void screensOnThreeInTurn() {
+      final opener = debugOpenEngineScreen;
+      addTearDown(() => debugOpenEngineScreen = opener);
+      debugOpenEngineScreen = (_, width, height) async {
+        final surfaces = <int, GpuSurface>{};
+        for (var turn = 0; turn < 3; turn++) {
+          final id = shownScreens.length + 1;
+          surfaces[id] = shownScreens[id] = shownSurfaceOf(width, height);
+        }
+        return ScreenTexture.debugInTurn(surfaces);
+      };
+    }
+
     /// Where each layer a screen is shown by from here on was laid, in
     /// the order they were — shown as the app shows them, read back by
     /// none.
@@ -606,6 +627,94 @@ void main() {
       });
       return (gates: gates, hold: () => holding = true);
     }
+
+    // 🗣️유저 2026-11-22 (card the-first-stroke-after-a-file-opens-comes-
+    // late): 「스트로크 첫부분 항상멈칫」. A zoom leaves each of the three
+    // surfaces holding a frame through a camera of its own; at rest, two
+    // of them hold frames through cameras gone, and the two frames after —
+    // a hand's first — are drawn on those. ↩️Each drew all the view holds
+    // (🔬Surface Pro 11, 2026-12-01: 2992 × 1998 texels for a stroke's
+    // first step after a notch of zoom, 491 × 288 for the next stroke's).
+    testWidgets('🚨the frames after a zoom, each on a surface that holds a '
+        'frame through a camera gone, take the frame drawn last and draw '
+        'what moved alone', (tester) async {
+      screensOnThreeInTurn();
+      final float = SelectionFloatOverlay(null);
+      addTearDown(float.dispose);
+      // A cel with ink a tile past the page's far corner: the world its
+      // frame holds reaches past where the float is carried, and stays as
+      // it is at each step — a float carried past it makes the screen
+      // again, all of it (`EngineStackScreen._screenOver`).
+      final past = solid(blue);
+      final reaching = past.copyWith(
+        tiles: {
+          ...past.tiles,
+          TileCoord(x: 1, y: 1): past.tiles[TileCoord(x: 0, y: 0)]!,
+        },
+      );
+      final seenThrough = await standOver(tester, float, cel: reaching);
+      // A frame a zoom, each through a camera of its own: one on each of
+      // the three.
+      for (final zoom in [1.25, 1.5, 2.0]) {
+        ScreenAsked.debugForget();
+        await seenThrough(CanvasViewport(zoom: zoom));
+        final whole = ScreenAsked.last;
+        expect(
+          (whole?.moved, whole?.texels),
+          (null, whole == null ? 0 : whole.columns * whole.rows),
+          reason: '⛔premise: the frame of the zoom to $zoom draws all the '
+              'view holds',
+        );
+      }
+      ScreenAsked.debugForget();
+      await tester.pump();
+      expect(
+        ScreenAsked.last,
+        isNull,
+        reason: '⛔premise: at rest, no frame — two of the three hold '
+            'frames through cameras gone',
+      );
+      final counted = MeasurementMode.debugWindow.value;
+      addTearDown(() => MeasurementMode.debugWindow.value = counted);
+      MeasurementMode.debugWindow.value = true;
+      final before = PictureWrites.counted.inPlace;
+
+      // At rest, a hand: a float taken up and carried, a frame a step —
+      // one float, so each step tells where it moved (a new one each step
+      // is known nowhere, and the frame drawn as it stands).
+      final carried = painterOf(solid(red));
+      final moved = <(int, int)?>[];
+      for (final at in [0.0, 1.0, 2.0]) {
+        ScreenAsked.debugForget();
+        float.value = SelectionFloatPaint(
+          surface: carried,
+          surfaceOffset: CanvasPoint(x: at, y: at),
+        );
+        await tester.pump();
+        final asked = ScreenAsked.last;
+        expect(asked, isNotNull, reason: 'a frame, the float at $at');
+        moved.add(asked!.moved);
+      }
+
+      expect(
+        PictureWrites.counted.inPlace - before,
+        3,
+        reason: '⛔premise: each step went into the picture where it moved',
+      );
+      expect(
+        moved,
+        [(0, 0), (0, 0), null],
+        reason: 'two taken from the frame before, by nothing — the third '
+            'holds its own',
+      );
+      final shot = await shotOf(tester, screen);
+      expect(
+        [redOn(shot, 0), redOn(shot, 4)],
+        [false, true],
+        reason: 'the frame up is the last step\'s: the float at 2, twice '
+            'the size',
+      );
+    });
 
     // 🗣️유저 2026-11-15 (card a-pan-moves-the-overlays-before-the-canvas):
     // 「캔버스 화면 팬으로 움직일때 카메라 오버레이? 위젯이랑 캔버스랑
@@ -1195,6 +1304,201 @@ void main() {
       expect(gates, hasLength(2), reason: 'a frame put up drew another');
       final last = await shotOf(tester, screen);
       expect(redOn(last, 2) && !redOn(last, 0), isTrue, reason: 'the newest');
+    });
+
+    // 🗣️유저 2026-11-20 (card a-transform-drag-over-folder-rows-draws-a-
+    // frame-in-a-third-of-a-second): 「첫프레임이멈추는걸 고치려면 이게아니라
+    // 근본적으로 안무겁게 작동하게 하는게 맞지않을까?」. 🔬Surface Pro 11
+    // (검증/서피스 2026-11-30, a box over 29 rows of S5_BA cut 352): one
+    // frame of the drag waited 6.2 s for 87 lays of the canvas the paints
+    // before it had asked, each a pass of 54 ms on that GPU.
+    testWidgets('🚨the steps of a drag while a frame is on the GPU are laid '
+        'on nothing — what they moved goes into the picture once, by the '
+        'paint that draws the next frame', (tester) async {
+      final (:gates, :hold) = aGpuHeld();
+      final float = SelectionFloatOverlay(null);
+      addTearDown(float.dispose);
+      final seenThrough = await standOver(tester, float);
+      final counted = MeasurementMode.debugWindow.value;
+      addTearDown(() => MeasurementMode.debugWindow.value = counted);
+      MeasurementMode.debugWindow.value = true;
+      int written() {
+        final (:inPlace, :copied, :whole) = PictureWrites.counted;
+        return inPlace + copied + whole;
+      }
+
+      hold();
+      float.value = redAt(0);
+      await tester.pump();
+      expect(gates, hasLength(1), reason: '⛔premise: a frame is on the GPU');
+      final before = written();
+      expect(before, greaterThan(0), reason: '⛔premise: its step was laid');
+
+      for (final at in [1.0, 2.0, 3.0]) {
+        float.value = redAt(at);
+        await tester.pump();
+      }
+      expect(gates, hasLength(1), reason: '⛔premise: still that frame');
+      expect(
+        written() - before,
+        0,
+        reason: 'a step was laid while the frame before it was on the GPU',
+      );
+
+      gates.last.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(gates, hasLength(2), reason: '⛔premise: the next frame is drawn');
+      expect(written() - before, 1, reason: 'the three steps, laid as one');
+
+      gates.last.complete();
+      for (var frame = 0; frame < 3; frame++) {
+        await tester.pump();
+      }
+      final last = await shotOf(tester, screen);
+      expect(
+        redOn(last, 3) && ![0, 1, 2].any((at) => redOn(last, at)),
+        isTrue,
+        reason: 'the picture holds the float where it is, and nowhere it was',
+      );
+
+      // Laid once: a frame drawn for another reason lays none of it again.
+      await seenThrough(CanvasViewport(zoom: 2));
+      expect(gates, hasLength(3), reason: '⛔premise: the zoom drew a frame');
+      expect(written() - before, 1, reason: 'a step laid was laid again');
+      gates.last.complete();
+      await tester.pump();
+    });
+
+    testWidgets('a step into a picture another screen shows is in the frame '
+        'its paint draws: written before the picture to show is read, '
+        'which the step moved to a copy', (tester) async {
+      final float = SelectionFloatOverlay(null);
+      addTearDown(float.dispose);
+      await standOver(tester, float, beside: true);
+      final counted = MeasurementMode.debugWindow.value;
+      addTearDown(() => MeasurementMode.debugWindow.value = counted);
+      MeasurementMode.debugWindow.value = true;
+      final before = PictureWrites.counted.copied;
+
+      float.value = redAt(0);
+      await tester.pump();
+
+      expect(
+        PictureWrites.counted.copied - before,
+        1,
+        reason: '⛔premise: the step went into a copy of the picture',
+      );
+      final shot = await shotOfBox(
+        tester,
+        tester.renderObject<RenderBox>(
+          theFrameScreenIn(find.byKey(const ValueKey<String>('frame'))),
+        ),
+      );
+      expect(
+        redOn(shot, 0),
+        isTrue,
+        reason: 'the frame drawn showed the picture without its step',
+      );
+    });
+
+    testWidgets('🚨a step that leaves the picture the frame\'s — a float put '
+        'down — goes in at the paint that finds it, a frame on the GPU or '
+        'not: every screen of that frame reads that picture as it is', (
+      tester,
+    ) async {
+      final (:gates, :hold) = aGpuHeld();
+      final float = SelectionFloatOverlay(null);
+      addTearDown(float.dispose);
+      await standOver(tester, float);
+      final counted = MeasurementMode.debugWindow.value;
+      addTearDown(() => MeasurementMode.debugWindow.value = counted);
+      MeasurementMode.debugWindow.value = true;
+      int written() {
+        final (:inPlace, :copied, :whole) = PictureWrites.counted;
+        return inPlace + copied + whole;
+      }
+
+      float.value = redAt(0);
+      await tester.pump();
+      hold();
+      float.value = redAt(1);
+      await tester.pump();
+      expect(gates, hasLength(1), reason: '⛔premise: a frame is on the GPU');
+      // A step that waits for its frame, never written.
+      float.value = redAt(2);
+      await tester.pump();
+      final before = written();
+
+      float.value = null;
+      await tester.pump();
+
+      expect(gates, hasLength(1), reason: '⛔premise: still that frame');
+      expect(
+        written() - before,
+        1,
+        reason: 'the picture of the frame\'s key waited for a frame',
+      );
+      gates.last.complete();
+      await tester.pump();
+      await tester.pump();
+      for (final gate in gates) {
+        if (!gate.isCompleted) {
+          gate.complete();
+        }
+      }
+      await tester.pump();
+      final last = await shotOf(tester, screen);
+      expect(
+        [0, 1, 2].any((at) => redOn(last, at)),
+        isFalse,
+        reason: 'the picture holds a float put down',
+      );
+    });
+
+    testWidgets('a float moved and moved back while a frame is on the GPU '
+        'lays nothing: the paint that draws the next frame finds what '
+        'moved since the picture was written, not what a paint before it '
+        'found', (tester) async {
+      final (:gates, :hold) = aGpuHeld();
+      final float = SelectionFloatOverlay(null);
+      addTearDown(float.dispose);
+      await standOver(tester, float);
+      final counted = MeasurementMode.debugWindow.value;
+      addTearDown(() => MeasurementMode.debugWindow.value = counted);
+      MeasurementMode.debugWindow.value = true;
+      int written() {
+        final (:inPlace, :copied, :whole) = PictureWrites.counted;
+        return inPlace + copied + whole;
+      }
+
+      float.value = redAt(0);
+      await tester.pump();
+      hold();
+      // A step the frame drawn for it holds, on the GPU.
+      final there = redAt(1);
+      float.value = there;
+      await tester.pump();
+      expect(gates, hasLength(1), reason: '⛔premise: a frame is on the GPU');
+      final before = written();
+
+      float.value = redAt(2);
+      await tester.pump();
+      float.value = there;
+      await tester.pump();
+      gates.last.complete();
+      await tester.pump();
+      await tester.pump();
+
+      expect(written() - before, 0, reason: 'a step no longer there was laid');
+      for (final gate in gates) {
+        if (!gate.isCompleted) {
+          gate.complete();
+        }
+      }
+      await tester.pump();
+      final last = await shotOf(tester, screen);
+      expect(redOn(last, 1) && !redOn(last, 2), isTrue);
     });
   });
 }

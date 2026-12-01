@@ -245,7 +245,7 @@ void main() {
           layers: [folder, member],
           rangeGesture: TimelineRangeGestureCallbacks(
             isInSelection: (_, _) => false,
-            onSelectUpdate: (row, anchor, head, _) =>
+            onSelectUpdate: (row, anchor, head, _, {required from}) =>
                 selects.add((row, anchor, head)),
             onTapClear: (_) {},
             onMoveBegin: (_, _) => false,
@@ -353,7 +353,7 @@ void main() {
           layers: [_layer('a')],
           rangeGesture: TimelineRangeGestureCallbacks(
             isInSelection: (_, _) => inSelection,
-            onSelectUpdate: (_, _, _, _) {},
+            onSelectUpdate: (_, _, _, _, {required from}) {},
             onTapClear: cleared.add,
             onMoveBegin: (_, _) => moves,
             onMoveUpdate: (_, _) {},

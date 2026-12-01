@@ -481,6 +481,16 @@ class _ImportFileTableState extends State<ImportFileTable> {
             widget.picked.begin(subject.path);
           }
         },
+        // 🗣️I-182: Shift selects from the row the window stands on — the
+        // one it previews — as the rail's rows do.
+        onShiftSelectBegin: (subject) {
+          if (subject is FileRowSubject) {
+            widget.picked.beginFrom(
+              widget.standing ?? subject.path,
+              subject.path,
+            );
+          }
+        },
         onSelectEnd: () => widget.picked.end(),
       );
 

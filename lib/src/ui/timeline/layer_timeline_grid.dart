@@ -885,6 +885,7 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
               dragPreview: hooks.dragPreview,
               markers: hooks.rulerMarkers,
               previewCutId: hooks.cutEndDrag?.cutId,
+              endLineDrag: hooks.cutEndDrag,
             ),
           ),
           Positioned.fill(child: _rulerCursorOverlay(viewportWidth)),

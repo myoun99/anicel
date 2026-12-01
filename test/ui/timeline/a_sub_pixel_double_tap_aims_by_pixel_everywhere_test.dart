@@ -84,7 +84,7 @@ void main() {
                       crossAxisExtent: 24,
                       callbacks: TimelineLaneRangeCallbacks(
                         selection: selection,
-                        onSelectUpdate: (_, _, _, _, _) {},
+                        onSelectUpdate: (_, _, _, _, _, {required from}) {},
                         onTapAt: (_, _, _) {},
                         onTapClear: () {},
                         moveLands: (_) => true,

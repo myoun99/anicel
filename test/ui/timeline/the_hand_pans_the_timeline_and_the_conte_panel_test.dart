@@ -97,11 +97,17 @@ void main() {
     expect(s.currentFrameIndex, frameBefore);
   });
 
-  testWidgets('a wheel click mapped to 「손바닥」 pans; left unmapped it does '
-      'nothing', (tester) async {
+  testWidgets('a wheel click mapped to 「손바닥」 pans; mapped to 「없음」 it '
+      'does nothing', (tester) async {
     final s = tallSession();
     await pumpTimeline(tester, s);
 
+    AppInput.settings.value = AppInput.settings.value.copyWith(
+      canvasWheelClick: const CanvasPointerMapping(
+        action: CanvasPointerAction.none,
+      ),
+    );
+    await tester.pump();
     await drag(
       tester,
       gridMiddle(tester),

@@ -1,23 +1,16 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/attached_placement.dart';
-import 'package:anicel/src/models/brush_history_policy.dart';
 import 'package:anicel/src/models/cel_rekey.dart';
-import 'package:anicel/src/models/frame_id.dart';
-import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
-import 'package:anicel/src/models/tile_coord.dart';
-import 'package:anicel/src/services/brush_frame_edit_session_store.dart';
-import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/timeline/timeline_section_policy.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/timeline/timeline_drag_preview.dart';
 import 'package:anicel/src/ui/widgets/cursor_notice.dart';
 
-import '../../helpers/a_cel_of_one_tile.dart';
+import '../../helpers/a_session_of_painted_rows.dart';
 
 /// 🗣️F-546 (유저 2026-11-03): 「일반행 복사해서 다른 어태치싱크행에
 /// 붙여넣을수있듯이. 그게 그림교체로 작동하듯이, 일반행을 어태치싱크행으로
@@ -31,116 +24,11 @@ import '../../helpers/a_cel_of_one_tile.dart';
 void main() {
   setUp(cursorNotices.clear);
 
-  /// A drawing row added over the active one: a new row's cel on frame 0,
-  /// and one on each of [frames].
-  LayerId drawingRow(EditorSessionManager s, List<int> frames) {
-    s.layerStack.addLayerOfKind(LayerKind.animation);
-    final row = s.activeLayer!.id;
-    for (final frame in frames) {
-      s.selectFrameIndex(frame);
-      s.createDrawingAtCurrentFrame();
-    }
-    s.selectFrameIndex(0);
-    return row;
-  }
-
-  /// [count] synced rows on [row], [placement] it.
-  List<LayerId> mirrorsOn(
-    EditorSessionManager s,
-    LayerId row,
-    int count, {
-    AttachedPlacement placement = AttachedPlacement.above,
-  }) {
-    final mirrors = <LayerId>[];
-    for (var n = 0; n < count; n += 1) {
-      s.selectLayer(row);
-      s.folders.addAttachedLayer(placement);
-      mirrors.add(s.activeLayer!.id);
-    }
-    return mirrors;
-  }
-
-  /// A session over rows built by [build], every cel of every row painted
-  /// its own red, the coordinator the canvas would hand the pixel verbs set
-  /// up.
-  EditorSessionManager sessionOf(void Function(EditorSessionManager) build) {
-    final s = EditorSessionManager(initialProject: createDefaultProject());
-    addTearDown(s.dispose);
-    build(s);
-    final cut = s.requireActiveCut;
-    final first = s.layers.firstWhere((row) => row.frames.isNotEmpty);
-    s.pixelEditing.coordinator = BrushFrameEditingCoordinator(
-      initialFrameKey: s.brushFrameKeyForCut(
-        cut,
-        first.id,
-        first.frames.first.id,
-      ),
-      frameStore: s.renderCaches.brushFrameStore,
-      sessionStore: BrushFrameEditSessionStore(canvasSize: cut.canvasSize),
-      historyPolicy: const BrushHistoryPolicy(),
-    );
-    var red = 10;
-    for (final row in s.layers) {
-      for (final frame in row.frames) {
-        paint(s, row.id, frame.id, red);
-        red += 5;
-      }
-    }
-    return s;
-  }
-
-  void sweep(
-    EditorSessionManager s,
-    LayerId row, {
-    required int from,
-    required int to,
-    LayerId? over,
-  }) {
-    s.selectLayer(row);
-    s.updateFrameRangeSelectionDrag(
-      layerId: row,
-      anchorIndex: from,
-      headIndex: to,
-      headLayerId: over,
-    );
-  }
-
-  void drag(
-    EditorSessionManager s,
-    LayerId from, {
-    required LayerId onto,
-    int frames = 0,
-  }) {
-    expect(s.rangeMove.beginFrameRangeMoveDrag(from), isTrue, reason: '전제');
-    s.rangeMove.updateFrameRangeMoveDrag(
-      frameDelta: frames,
-      targetLayerId: onto,
-    );
-  }
-
   List<CelPictureMove> shownMoves(EditorSessionManager s) =>
       switch (s.dragPreview.value) {
         BlockMoveDragPreview(:final picturesMoved) => picturesMoved,
         _ => const [],
       };
-
-  /// The cut's conte (`LayerKind.storyboard`), made where the cut has none,
-  /// with a cel on frame 0 and on each of [frames].
-  LayerId conteRow(EditorSessionManager s, List<int> frames) {
-    if (!s.layers.any((row) => row.kind == LayerKind.storyboard)) {
-      s.layerStack.addLayerOfKind(LayerKind.storyboard);
-    }
-    final conte = s.layers.firstWhere(
-      (row) => row.kind == LayerKind.storyboard,
-    );
-    s.selectLayer(conte.id);
-    for (final frame in [0, ...frames]) {
-      s.selectFrameIndex(frame);
-      s.createDrawingAtCurrentFrame();
-    }
-    s.selectFrameIndex(0);
-    return conte.id;
-  }
 
   /// 🗣️H75 (유저 2026-11-24): 「콘티레이어도 동일하게 싱크어태치랑 블록
   /// 그림교체라던가 가능하게. 제발 이런거 별개규칙 만들지않고 통일」 — the
@@ -576,6 +464,55 @@ void main() {
       expect(redAt(s, mirror, 0), m2);
       expect(redAt(s, mirror, 2), m0);
     });
+
+    // 🗣️F-628 (유저 2026-12-01, 관제의 되읽기에 「이해한대로」): a synced
+    // row's blocks 1 · 2 carried one block on — held by either — leave its
+    // pictures as a plain row's move leaves its blocks: [3 · 1 · 2], the
+    // block passed going round to the place they left. ↩️Each carried
+    // block traded with the block it landed on, and the block carried onto
+    // the other carried one gave twice: picture 1 was lost, 3 shown twice.
+    test('🎯two of a row\'s blocks carried one on along it: the one they '
+        'pass goes round to the place they left, as on a plain row — '
+        'held by either (F-628)', () {
+      for (final (grab, frames) in [(2, 2), (0, 2)]) {
+        final (:s, :mirror, base: _, plain: _) = rows();
+        final (m0, m2, m4) = (
+          redAt(s, mirror, 0),
+          redAt(s, mirror, 2),
+          redAt(s, mirror, 4),
+        );
+        expect({m0, m2, m4}, hasLength(3), reason: '전제: three pictures');
+        final rowsBefore = s.requireActiveCut.layers;
+        sweep(s, mirror, from: 0, to: 3);
+
+        carry(s, mirror, grab: grab, frames: frames);
+        s.rangeMove.endFrameRangeMoveDrag();
+
+        expect(
+          [for (final at in [0, 2, 4]) redAt(s, mirror, at)],
+          [m4, m0, m2],
+          reason: 'held at frame $grab',
+        );
+        expect(s.requireActiveCut.layers, rowsBefore, reason: 'no block');
+        expect(s.frameRangeSelection.value!.startIndex, 2);
+        expect(s.frameRangeSelection.value!.endIndexExclusive, 6);
+      }
+    });
+
+    test('carried one back, the block passed goes round to the far '
+        'side', () {
+      final (:s, :mirror, base: _, plain: _) = rows();
+      final before = [for (final at in [0, 2, 4]) redAt(s, mirror, at)];
+      sweep(s, mirror, from: 2, to: 5);
+
+      carry(s, mirror, grab: 2, frames: -1);
+      s.rangeMove.endFrameRangeMoveDrag();
+
+      expect(
+        [for (final at in [0, 2, 4]) redAt(s, mirror, at)],
+        [before[1], before[2], before[0]],
+      );
+    });
   });
 
   group('every row on either end', () {
@@ -985,26 +922,4 @@ void main() {
       expect(redAt(s, plain, 0), a);
     });
   });
-}
-
-/// [row] as the rail shows it.
-Layer shownRow(EditorSessionManager s, LayerId row) =>
-    s.layers.firstWhere((layer) => layer.id == row);
-
-/// Paints [red] over the first tile of [row]'s cel [cel].
-void paint(EditorSessionManager s, LayerId row, FrameId cel, int red) {
-  final cut = s.requireActiveCut;
-  s.pixelEditing.coordinator!.restoreSurfaceSnapshot(
-    s.brushFrameKeyForCut(cut, row, cel),
-    aCelFilled(cut.canvasSize, [red, 0, 0, 255]),
-  );
-}
-
-/// The red of what [row] shows at [frame], 0 for an empty cel.
-int redAt(EditorSessionManager s, LayerId row, int frame) {
-  final cel = shownRow(s, row).timeline[frame]!.frameId!;
-  final tile = s.pixelEditing.coordinator!
-      .currentSurfaceOf(s.brushFrameKeyForCut(s.requireActiveCut, row, cel))
-      .tileAt(TileCoord(x: 0, y: 0));
-  return tile == null ? 0 : tile.readPixels((_, view) => view[0]);
 }

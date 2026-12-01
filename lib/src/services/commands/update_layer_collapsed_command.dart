@@ -1,6 +1,4 @@
-import '../../models/cut_id.dart';
-import '../../models/layer_id.dart';
-import '../project_repository.dart';
+import '../../models/layer.dart';
 import 'link_mirrored_layer_field_command.dart';
 
 /// Folds or opens a FOLDER's members (`Layer.collapsed`) — mirrored across
@@ -34,14 +32,6 @@ class UpdateLayerCollapsedCommand extends LinkMirroredLayerFieldCommand<bool> {
   /// [value] on ONE row: the setter the mirror walks — and the reveal's,
   /// which opens a folder outside history and reaches the group the same
   /// way (`Standing`'s folder walk).
-  static void writeCollapsed(
-    ProjectRepository repository, {
-    required CutId cutId,
-    required LayerId layerId,
-    required bool value,
-  }) => repository.updateLayer(
-    layerId: layerId,
-    update: (layer) =>
-        layer.collapsed == value ? layer : layer.copyWith(collapsed: value),
-  );
+  static Layer writeCollapsed(Layer layer, bool value) =>
+      layer.collapsed == value ? layer : layer.copyWith(collapsed: value);
 }

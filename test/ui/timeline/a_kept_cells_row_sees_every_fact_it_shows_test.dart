@@ -100,7 +100,7 @@ void main() {
   );
   final rangeGesture = TimelineRangeGestureCallbacks(
     isInSelection: (_, _) => false,
-    onSelectUpdate: (_, _, _, _) {},
+    onSelectUpdate: (_, _, _, _, {required from}) {},
     onTapClear: (_) {},
     onMoveBegin: (_, _) => true,
     onMoveUpdate: (_, _) {},

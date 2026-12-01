@@ -1,37 +1,60 @@
 import '../../models/cut_id.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
+import '../../models/project.dart';
 import '../../models/timeline_exposure.dart';
 import '../project_lookup.dart' show requireLayerAnywhere;
-import '../project_repository.dart';
-import 'link_mirrored_layer_field_command.dart';
+import 'link_mirror.dart' show linkMirrorTargets;
+import 'mirrored_field_command.dart';
 
 /// Changes a layer's kind — and, when it is LINKED, every member of its
 /// group in the same command (kind is a shared property like name/mark:
 /// linked members are "the same layer" seen from different cuts). One
 /// undo step restores every member's previous kind.
-class UpdateLayerKindCommand extends LinkMirroredLayerFieldCommand<LayerKind> {
+///
+/// One member at a time ([MirroredOneByOne]): each cut refuses a second
+/// storyboard row of its own ([ProjectRepository.updateLayerKind]). ↩️It was
+/// a [LinkMirroredLayerFieldCommand] until those wrote every member in one
+/// walk (a-shift-click-over-cuts-hangs-the-app-at-1500-cuts, 2026-11-30) —
+/// a walk that asks no cut.
+class UpdateLayerKindCommand
+    extends
+        MirroredFieldCommand<({CutId cutId, LayerId layerId}), LayerKind>
+    with
+        MirroredOneByOne<({CutId cutId, LayerId layerId}), LayerKind> {
   UpdateLayerKindCommand({
     required super.repository,
-    required super.cutId,
-    required super.layerId,
+    required this.cutId,
+    required this.layerId,
     required LayerKind kind,
-  }) : super(
-         value: kind,
-         fieldName: 'kind',
-         read: (layer) => layer.kind,
-         write: _writeKind,
-         // The kind is what seats a row in a conte group — not something
-         // the group's rows share ([LinkMirroredLayerFieldCommand.ofTheHead]).
-         ofTheHead: false,
-       );
+  }) : super(value: kind);
 
-  static void _writeKind(
-    ProjectRepository repository, {
-    required CutId cutId,
-    required LayerId layerId,
-    required LayerKind value,
-  }) => repository.updateLayerKind(cutId: cutId, layerId: layerId, kind: value);
+  final CutId cutId;
+  final LayerId layerId;
+
+  @override
+  String get description => 'Update layer kind $layerId';
+
+  // The kind is what seats a row in a conte group — not something the
+  // group's rows share ([LinkMirroredLayerFieldCommand.ofTheHead]): the
+  // link group alone.
+  @override
+  List<({CutId cutId, LayerId layerId})> membersOf(Project project) =>
+      linkMirrorTargets(project, cutId: cutId, layerId: layerId);
+
+  @override
+  LayerKind valueOf(
+    Project project,
+    ({CutId cutId, LayerId layerId}) member,
+  ) => requireLayerAnywhere(project, member.layerId).kind;
+
+  @override
+  void writeTo(({CutId cutId, LayerId layerId}) member, LayerKind value) =>
+      repository.updateLayerKind(
+        cutId: member.cutId,
+        layerId: member.layerId,
+        kind: value,
+      );
 
   /// Each member's lane as it stood before the first execute. The write a
   /// kind lands in reshapes the lane of a covering kind — an image's row is

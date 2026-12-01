@@ -329,6 +329,7 @@ void main() {
       String cutHead = 'h',
       String cutTail = 't',
       String wholeCut = 'w',
+      String olLength = 'o',
     }) => ConteWords(
       cut: 'c',
       picture: 'p',
@@ -341,6 +342,7 @@ void main() {
       cutHead: cutHead,
       cutTail: cutTail,
       wholeCut: wholeCut,
+      olLength: olLength,
     );
 
     expect(saying('겸용'), isNot(saying('兼用')));
@@ -348,6 +350,7 @@ void main() {
     expect(saying('겸용'), saying('겸용'));
     expect(saying('겸용'), isNot(saying('겸용', cutHead: '컷 앞')));
     expect(saying('겸용'), isNot(saying('겸용', cutTail: '컷 뒤')));
+    expect(saying('겸용'), isNot(saying('겸용', olLength: 'O.L 포함 길이')));
   });
 
   test('every language has its word', () {

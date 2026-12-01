@@ -253,9 +253,16 @@ fn two_held_over() -> [((i32, i32), (u32, u32)); 5] {
     [((0, 0), (2, 2)), picture, float, picture, float]
 }
 
-/// A buffer of `rows` closed as a row over [`OWN`], unposed.
+/// The pose of the rows here: moved a pixel right. One that stood where
+/// the canvas does would be closed where it is, and take no buffer
+/// (`Step::CloseInPlace`).
+fn nudged() -> ResampleMap {
+    ResampleMap::moved(1, 0)
+}
+
+/// A buffer of `rows` closed as a row over [`OWN`], [`nudged`].
 fn buffer(rows: &[Step]) -> Vec<Step> {
-    let closing = closed_as_a_row(Over::Tiles(OWN), ResampleMap::moved(0, 0));
+    let closing = closed_as_a_row(Over::Tiles(OWN), nudged());
     [&[Step::Open][..], rows, &[closing]].concat()
 }
 
@@ -281,7 +288,7 @@ impl Own<'_> {
         let budget = self.composite.widest();
         let alone = self.composite.run(self.engine, &plan, &tiles_of(OWN), NO_EDGE, budget).expect("alone");
         let put = laying.laid(alone.out, OWN);
-        matrixed(with_map(put, ResampleMap::moved(0, 0), 45000, SCREEN), 0)
+        matrixed(with_map(put, nudged(), 45000, SCREEN), 0)
     }
 }
 

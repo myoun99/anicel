@@ -15,6 +15,7 @@ import 'package:ffi/ffi.dart' show malloc;
 
 import 'anicel_payload_codec.dart';
 import '../../core/on_a_worker.dart';
+import '../../core/read_each_once.dart';
 import '../../models/bitmap_surface.dart';
 import '../../models/bitmap_tile.dart';
 import '../../models/brush_frame_key.dart';
@@ -637,6 +638,27 @@ typedef _CelHead<T> = ({
   T follows,
 });
 
+/// A cel's key of its five ids, [nextId] asked for each in the order
+/// `_ByteWriter.celIdentity` writes them — each the read's ONE object for
+/// its value ([theOne]): a cel names the rows its document holds. Its
+/// head's, and its entry name's (`anicelCelKeyOfEntryName`).
+BrushFrameKey anicelCelKeyOf(String Function() nextId) => BrushFrameKey(
+  projectId: theOne(ProjectId(nextId())),
+  trackId: theOne(TrackId(nextId())),
+  cutId: theOne(CutId(nextId())),
+  layerId: theOne(LayerId(nextId())),
+  frameId: theOne(FrameId(nextId())),
+);
+
+/// What an open keeps of a cel's head besides its key
+/// ([AnicelCelBlob.summary]).
+typedef AnicelCelSummary = ({
+  CanvasSize canvasSize,
+  int tileSize,
+  bool showsSomething,
+  List<String> photoPaths,
+});
+
 AnicelCelEntry decodeCelEntry(Uint8List bytes) {
   final reader = _ByteReader(bytes);
   final (:key, :canvasSize, :tileSize, follows: photos, version: _) =
@@ -760,6 +782,30 @@ class AnicelCelBlob {
     _headOf(reader);
     final index = reader.u32();
     return reader.offset + index;
+  }
+
+  /// What an open keeps of this blob's head besides its key — the key its
+  /// entry's name says ([anicelEntrySummaryOf]): its canvas and tile size,
+  /// whether it shows anything, its photo index. Told in the entry's
+  /// directory record, so the open reads no cel (card
+  /// a-cold-open-of-the-1500-cut-file-reads-every-cel-twice).
+  Uint8List get summary =>
+      (_ByteWriter()
+            ..celGeometry(canvasSize, tileSize)
+            ..u8(showsSomething ? 1 : 0)
+            ..celPhotoIndex(photoPaths))
+          .takeBytes();
+
+  /// A [summary], read.
+  static AnicelCelSummary summaryRead(Uint8List summary) {
+    final reader = _ByteReader(summary);
+    final (:canvasSize, :tileSize) = reader.celGeometry();
+    return (
+      canvasSize: canvasSize,
+      tileSize: tileSize,
+      showsSomething: reader.u8() != 0,
+      photoPaths: reader.celPhotoIndex(),
+    );
   }
 
   /// The header up to the photo index — read in ONE place, for a blob and
@@ -1032,6 +1078,12 @@ class _ByteWriter {
     string(key.cutId.value);
     string(key.layerId.value);
     string(key.frameId.value);
+    celGeometry(canvasSize, tileSize);
+  }
+
+  /// A cel's canvas and its tile size — its head's, after its key, and
+  /// its summary's ([AnicelCelBlob.summary]).
+  void celGeometry(CanvasSize canvasSize, int tileSize) {
     u32(canvasSize.width);
     u32(canvasSize.height);
     u16(tileSize);
@@ -1195,20 +1247,24 @@ class _ByteReader {
     if (version > newest || version < oldest) {
       throw FormatException(refusal);
     }
+    final key = anicelCelKeyOf(string);
+    final (:canvasSize, :tileSize) = celGeometry();
     return (
       version: version,
-      key: BrushFrameKey(
-        projectId: ProjectId(string()),
-        trackId: TrackId(string()),
-        cutId: CutId(string()),
-        layerId: LayerId(string()),
-        frameId: FrameId(string()),
-      ),
-      canvasSize: CanvasSize(width: u32(), height: u32()),
-      tileSize: u16(),
+      key: key,
+      canvasSize: canvasSize,
+      tileSize: tileSize,
       follows: follows(version),
     );
   }
+
+  /// A cel's canvas and its tile size, as `_ByteWriter.celGeometry` wrote
+  /// them — the canvas the read's ONE object for its value ([theOne]):
+  /// every cel of a file names its size.
+  ({CanvasSize canvasSize, int tileSize}) celGeometry() => (
+    canvasSize: theOne(CanvasSize(width: u32(), height: u32())),
+    tileSize: u16(),
+  );
 
   /// Where a file's picture lies, written by `_ByteWriter.celLaid`.
   DirtyRegion? celLaid() => u8() == 0
@@ -1227,8 +1283,14 @@ class _ByteReader {
 
   /// A photo index written by `_ByteWriter.celPhotoIndex` — its length is
   /// for a reader of heads ([AnicelCelBlob.headerLengthOf]), not this one.
+  ///
+  /// A cel with no photo holds the one empty list: an open reads a head a
+  /// cel, most of them naming none (저장 2026-11-30).
   List<String> celPhotoIndex() {
     u32();
-    return [for (var i = u32(); i > 0; i -= 1) longString()];
+    final count = u32();
+    return count == 0
+        ? const []
+        : [for (var i = count; i > 0; i -= 1) longString()];
   }
 }

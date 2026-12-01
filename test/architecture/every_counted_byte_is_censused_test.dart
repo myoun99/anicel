@@ -502,4 +502,12 @@ const _imageHolders = <String, String>{
   'lib/src/ui/canvas/selection_float_overlay.dart → floats':
       'a paint\'s floats: each picture is a float\'s warp preview, owned by '
       'the float (canvas_selection_layer.dart → floats)',
+  'lib/src/ui/canvas/float_warp.dart → _floats':
+      'the floats under one box, whose resamples it lays a round at a '
+      'time: each picture is a float\'s warp preview, owned by the float '
+      '(canvas_selection_layer.dart → floats)',
+  'lib/src/ui/canvas/float_warp.dart → pieces':
+      'a round being laid, a float each — which float shows the resample '
+      'once the round is whole: no picture of its own, the float\'s is '
+      'its warp preview (canvas_selection_layer.dart → floats)',
 };

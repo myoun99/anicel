@@ -308,8 +308,17 @@ Iterable<SheetMark> _rules(ConteSheetMetrics m) sync* {
 /// ([ConteSheetMetrics.windowInset]). ↩️Each window was ruled round in the
 /// black's place, the picture where it stood in the black, until the
 /// user's 「그만큼 그림이 작아지는것임 … 괘선은 삭제」 the same day.
+///
+/// 🗣️F-630 (유저 2026-12-01): 「검은 외곽선 미적용시 패널이나 컷 사이에
+/// 가로선이 없음. 이 가로선은 있어야하고」 — with none, a rule across the
+/// picture column between every two rows, where the black's bar between two
+/// windows stood ([_windowsParted]). ↩️I-118's 「괘선은 삭제」 had taken
+/// them with the rules round each window.
 Iterable<SheetMark> _silhouette(ConteSheetMetrics m) sync* {
-  if (!m.outlined) return;
+  if (!m.outlined) {
+    yield* _windowsParted(m);
+    return;
+  }
   yield SheetFill(
     SheetPaintLayer.form,
     rect: Rect.fromLTRB(m.pictureLeft, m.bodyTop, m.actionLeft, m.bodyBottom),
@@ -320,6 +329,21 @@ Iterable<SheetMark> _silhouette(ConteSheetMetrics m) sync* {
       SheetPaintLayer.form,
       rect: m.windowRect(row),
       argb: _paper,
+    );
+  }
+}
+
+/// With no black, the picture column's rule between every two of its rows
+/// — the form's, as the black is: every row is a window, a picture in it
+/// or not.
+Iterable<SheetMark> _windowsParted(ConteSheetMetrics m) sync* {
+  final w = m.ruleWidth;
+  for (var row = 1; row < m.rowsPerPage; row += 1) {
+    final y = m.rowTop(row);
+    yield SheetRule(
+      SheetPaintLayer.form,
+      rect: Rect.fromLTRB(m.pictureLeft, y - w / 2, m.actionLeft, y + w / 2),
+      argb: _rule,
     );
   }
 }
@@ -393,7 +417,7 @@ Iterable<SheetMark> _content(
   for (final cell in page.cells) {
     yield* _cell(m, source, cell, words);
   }
-  yield* _times(page, source, liveFramesOf);
+  yield* _times(page, source, liveFramesOf, words);
 
   yield SheetWords(
     SheetPaintLayer.content,
@@ -413,14 +437,16 @@ Iterable<SheetMark> _content(
 /// ([ContePlacedCell.actionRect]) — and under every row no cut takes
 /// (「컷이 없는 공간도 1칸마다 가로선 긋도록. 지금 컷 없으면 가로선
 /// 없으니까」). Content, since where a cut ends is the film's. Not over the
-/// silhouette: its black between two windows parts them already.
+/// picture column: its black, or with none its own rules ([_windowsParted]),
+/// parts every two windows there already.
 Iterable<SheetMark> _rulesAcross(ContePageLayout page) sync* {
   final m = page.metrics;
   if (m.form != ConteSheetForm.digital) return;
   final w = m.ruleWidth;
-  final spans = m.outlined
-      ? [(m.cutColumnLeft, m.pictureLeft), (m.actionLeft, m.bodyRight)]
-      : [(m.cutColumnLeft, m.bodyRight)];
+  final spans = [
+    (m.cutColumnLeft, m.pictureLeft),
+    (m.actionLeft, m.bodyRight),
+  ];
   final ends = [
     for (final band in page.cutBands) band.cutRect.bottom,
     if (page.emptyRowsFrom case final empty?)
@@ -703,6 +729,7 @@ Iterable<SheetMark> _times(
   ContePageLayout page,
   ConteSheetSource source,
   ConteLiveLength? liveFramesOf,
+  ConteWords words,
 ) sync* {
   final m = page.metrics;
   final fps = source.framesPerSecond;
@@ -721,6 +748,8 @@ Iterable<SheetMark> _times(
     final totalHere =
         isLast &&
         page.cutBands.any((band) => band.cutId == cell.cutId && band.showsLength);
+    // The total stands on the lines under it, where they are.
+    final totalBottom = slot.bottom - _roomUnderTotal(cut);
     if (cut.cells.length > 1) {
       // The last block ends where the cut does, so a length drag moves it.
       final blockFrames = isLast
@@ -731,7 +760,7 @@ Iterable<SheetMark> _times(
         text: secondsPlusFramesLabel(blockFrames, fps),
         // Above the total when the total stands under it.
         slot: totalHere
-            ? Rect.fromLTRB(slot.left, slot.top, slot.right, slot.bottom - 12)
+            ? Rect.fromLTRB(slot.left, slot.top, slot.right, totalBottom - 12)
             : slot,
         size: 7,
         argb: _blockLength,
@@ -741,20 +770,84 @@ Iterable<SheetMark> _times(
       );
     }
     if (totalHere) {
-      yield SheetWords(
-        SheetPaintLayer.content,
-        text: secondsPlusFramesLabel(total, fps),
-        slot: slot,
-        size: 9,
-        argb: _ink,
-        bold: true,
-        h: SheetAlign.center,
-        v: SheetAlign.end,
-        fit: SheetWordsFit.oneLine,
-      );
+      yield* _cutTotal(slot, cut, total, fps, words);
     }
   }
 }
+
+/// [cut]'s [total] at the foot of [slot], and under it the length its O.L
+/// draws it for.
+///
+/// 🗣️I-184 (유저 2026-12-01, 관제의 되읽기에 「이해한대로 맞아」): 「컷OL
+/// 있으면 … 일반 길이 밑에 OL길이 … 윗줄에 텍스트 아랫줄에 OL포함길이
+/// 적기로 … 아래 페이지에 계산하는건 OL길이 말고 일반길이 기준으로 계산.
+/// 콘티 총 길이도 당연하고」: under the total of a cut its O.L draw past its
+/// conte, the word ([ConteWords.olLength]) and the length it is drawn for
+/// — 「(2+12)」, the timesheet's second length (F-227) — and the cut's own
+/// length stays the one the page's and the book's totals add. ⚠️Mine: both
+/// at the block length's size, the word in its grey.
+Iterable<SheetMark> _cutTotal(
+  Rect slot,
+  ConteCutSource cut,
+  int total,
+  int fps,
+  ConteWords words,
+) sync* {
+  yield SheetWords(
+    SheetPaintLayer.content,
+    text: secondsPlusFramesLabel(total, fps),
+    slot: Rect.fromLTRB(
+      slot.left,
+      slot.top,
+      slot.right,
+      slot.bottom - _roomUnderTotal(cut),
+    ),
+    size: 9,
+    argb: _ink,
+    bold: true,
+    h: SheetAlign.center,
+    v: SheetAlign.end,
+    fit: SheetWordsFit.oneLine,
+  );
+  if (cut.noriShiro.isEmpty) return;
+  yield SheetWords(
+    SheetPaintLayer.content,
+    text: words.olLength,
+    slot: Rect.fromLTRB(
+      slot.left,
+      slot.top,
+      slot.right,
+      slot.bottom - _smallLine,
+    ),
+    size: 7,
+    argb: _blockLength,
+    h: SheetAlign.center,
+    v: SheetAlign.end,
+    // A word wider than the slim column is set smaller, as the head's
+    // 「TIME」 over it is.
+    fit: SheetWordsFit.shrink,
+  );
+  // The live length plus the のりしろ: a length drag moves it with the
+  // total, as the timesheet's (timelineDrawnEndPreviewFrameCount).
+  final drawn = cut.noriShiro.drawnFrames(total);
+  yield SheetWords(
+    SheetPaintLayer.content,
+    text: '(${secondsPlusFramesLabel(drawn, fps)})',
+    slot: slot,
+    size: 7,
+    argb: _ink,
+    h: SheetAlign.center,
+    v: SheetAlign.end,
+    fit: SheetWordsFit.oneLine,
+  );
+}
+
+/// The room [_cutTotal]'s lines under [cut]'s total take, or none.
+double _roomUnderTotal(ConteCutSource cut) =>
+    cut.noriShiro.isEmpty ? 0 : 2 * _smallLine;
+
+/// The pitch of a 7pt line in the time column.
+const double _smallLine = 9;
 
 /// The page's running total: the lengths of the cuts that END on it, each
 /// read live.

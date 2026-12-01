@@ -164,7 +164,7 @@ void main() {
             snap: snap,
             lanes: TimelineLaneRangeCallbacks(
               selection: selection,
-              onSelectUpdate: (_, _, _, _, _) {},
+              onSelectUpdate: (_, _, _, _, _, {required from}) {},
               onTapAt: (_, _, _) {},
               onTapClear: () {},
               onMoveBegin: () => true,

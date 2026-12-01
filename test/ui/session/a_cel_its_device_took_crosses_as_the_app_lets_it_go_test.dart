@@ -1,3 +1,4 @@
+import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -9,18 +10,23 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart'
     show letTheGoneAppGpuEngineGo;
+import 'package:anicel/src/native/engine_tile_ledger.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/playback/frame_demand.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gpu_engine/gpu_engine.dart' show gpuTileSide;
 
+import '../../helpers/a_landing_made_again.dart';
 import '../../helpers/draw_on_current_frame.dart';
 import '../../helpers/the_apps_engine_let_go.dart';
+import '../../helpers/tiles_on_the_engine.dart';
 
 /// 🗣️gpu-canonical-store-Q11 (유저 2026-11-10): 「장치를 잃으면 앱은 꺼지지
 /// 않고 새 장치를 열어 사본으로 되살린다」 — and what the device took of a
@@ -137,6 +143,49 @@ void main() {
           reason: 'its ink made again on the next engine',
         );
       }
+    });
+  });
+
+  testWidgets('a cel no engine makes again is empty, its crossing told, as '
+      'the app lets the device go — not left saying the ink its maker said', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final s = twoInkedCels();
+      addTearDown(s.dispose);
+      final cels = s.renderCaches.brushFrameStore;
+      final a = celOf(s, 'a');
+      // A landing the next engine refuses in its turn — that device gone
+      // too (`EngineTileLedger._makesAgain`) —, its ink said as a landing
+      // says it.
+      final refused = LandingRefused();
+      cels.storeBakedSurface(
+        a,
+        BitmapSurface(canvasSize: canvas, tileSize: gpuTileSide).putTiles([
+          (
+            coord: TileCoord(x: 0, y: 0),
+            tile: landedOn(EngineTileLedger.instance, [
+              null,
+            ], 9, again: refused).single,
+          ),
+        ]),
+      );
+      expect(cels.celHasRenderableContent(a), isTrue, reason: '⛔premise');
+      expect(refused.asked, 0, reason: '⛔premise: said, not read');
+      final told = cels.celContentRevision.value;
+
+      theAppsEngineLostAndLetGo();
+
+      // 🚨ASKED AS THE APP LETS GO, not at whatever read comes first: what
+      // was said of its ink was said of pixels that went
+      // (`BrushFrameStore.recordWhatWentWithTheDevice`), and a cel recorded
+      // by that word stayed 「그려짐」 over the nothing it read as later, no
+      // crossing told (🧟the one mutant 6fa7b46d7's pins let live,
+      // 2026-11-30).
+      expect(refused.asked, 1);
+      expect(cels.celContentRevision.value, told + 1);
+      expect(cels.celsLastCrossed, contains(a));
+      expect(cels.celHasRenderableContent(a), isFalse);
     });
   });
 

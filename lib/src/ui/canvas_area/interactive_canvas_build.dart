@@ -168,12 +168,19 @@ class _InteractiveCanvasBuild {
         session.effectsAndFx.isLayerTransformFxEnabled(activeLayer.id);
     // Camera mode retargets the Fit button at the camera frame's bounds —
     // fitting the cut canvas there framed the wrong rectangle.
-    _fitFocusRect = isCameraLayerActive
-        ? cameraFrameBoundsInCanvas(
-            pose: session.camera.cameraPoseAtCurrentFrame,
-            cameraFrameSize: session.camera.cameraFrameSize,
-          )
-        : null;
+    //
+    // 🗣️I-183-Q1 (유저 2026-12-01, 「카메라 프레임에 맞춘다」): and a run
+    // through the camera view retargets it at the frame the run itself
+    // fits — once a hand's framing of the run stays (I-183), this button is
+    // the way back to it.
+    _fitFocusRect =
+        _state._playbackFramingRect() ??
+        (isCameraLayerActive
+            ? cameraFrameBoundsInCanvas(
+                pose: session.camera.cameraPoseAtCurrentFrame,
+                cameraFrameSize: session.camera.cameraFrameSize,
+              )
+            : null);
     final canvas = RepaintBoundary(
       // D13: the actuation gate's navigation region — the canvas PANEL's
       // rect (viewport gestures, zoom buttons, panbars), measured by the
@@ -217,13 +224,7 @@ class _InteractiveCanvasBuild {
             valueListenable: _state.widget.brushToolState,
             slice: BrushCanvasPanel.structureOf,
             builder: (context, _) => ListenableBuilder(
-              listenable: Listenable.merge([
-                session.standing.currentRowListenable,
-                // D12: the playing cut's identity — fires once per cut
-                // crossing (never per tick), and only the host CONFIG
-                // changes, like everything else on this boundary.
-                _state._playbackFitCut,
-              ]),
+              listenable: session.standing.currentRowListenable,
               builder: (context, _) => _host(
                 context,
                 session,
@@ -265,7 +266,8 @@ class _InteractiveCanvasBuild {
     // ★ONE condition, TWO props, so they can never disagree: while
     // playback frames the view, the panel is handed playback's own
     // view object AND the rect to resolve it against. See
-    // [_playbackViewport] for why this is a swap and not a write.
+    // [EditorSessionManager.playbackViewport] for why this is a swap and
+    // not a write, and why what a hand framed there stays (I-183).
     final playbackFraming = _state._playbackFramingRect();
     // INSIDE the builder, deliberately: the standing row is
     // published without a session notify, so a manipulator gate
@@ -406,7 +408,7 @@ class _InteractiveCanvasBuild {
       // through a `setState` here.
       viewportController: playbackFraming == null
           ? _state._canvasViewport
-          : _state._playbackViewport,
+          : session.playbackViewport,
       // 유저 R2 #14: the pill takes the corner AWAY from the tool
       // strip — the strip is where the hand already is.
       brushToolState: _state.widget.brushToolState,

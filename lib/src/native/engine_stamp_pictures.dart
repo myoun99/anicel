@@ -45,6 +45,43 @@ abstract final class EngineStampPictures {
   static GpuStampPicture of(BrushStampImage stamp) =>
       _of[stamp] ??= _makes[stamp]?.call() ?? _handedUp(stamp);
 
+  /// The stamp each one [carried] or [meshed] was made of.
+  static final Expando<BrushStampImage> _madeOf = Expando();
+
+  /// Lets go of [stamp]'s picture on the engine the app has, where the
+  /// engine made it ([lifted], [carried], [meshed]), and of the picture of
+  /// each stamp it was made of there, back to the first: how each is made
+  /// stays ([_makes]), so a stamp asked for again is made again ([of]). A
+  /// stamp whose bytes are here, or one made of a mask, keeps what it has.
+  ///
+  /// 🗣️a-transform-box-that-ended-keeps-its-mask-and-pictures-alive ⓑ
+  /// (관제 2026-12-01 07:40, 브러시/렌더링 07:57): 「확정이 끝난 스탬프의
+  /// 그림은 놓고 만드는 법만 쥔다」. 🔬What a confirmed box's records kept on
+  /// the engine was these pictures, all of it: 1,771.5 MB a confirm — the
+  /// lifts 1,345.1, the warps 426.4 —, let go of by no rest, save or history
+  /// clear (S5_BA cut 352 · 218 cels, Surface Pro 11, 07:21). Nothing on
+  /// the engine they were made on asks for them again once landed: a redo
+  /// puts the picture its step holds back, and a record lays its stamp
+  /// again only on the next engine (`EngineTileLedger._makesAgain`), whose
+  /// pictures are its own.
+  ///
+  /// ⛔NOT A STAMP SOMETHING LAYS AGAIN (브러시/렌더링 07:57 ②): the stamp
+  /// tool's piece, whose bytes are here, is laid again by its 확정 and at
+  /// every step of a drag — handed up again at each.
+  static void letGo(BrushStampImage stamp) {
+    for (
+      BrushStampImage? one = stamp;
+      one != null && _makes[one] != null;
+      one = _madeOf[one]
+    ) {
+      _of[one] = null;
+    }
+  }
+
+  /// Test seam: whether [stamp] has its picture on the engine the app has.
+  @visibleForTesting
+  static bool debugHolds(BrushStampImage stamp) => _of[stamp] != null;
+
   static GpuStampPicture _handedUp(BrushStampImage stamp) {
     debugHandedUp += 1;
     return GpuStampPicture(
@@ -86,7 +123,7 @@ abstract final class EngineStampPictures {
     (int, int, int, int)? window,
   }) {
     final through = List<double>.unmodifiable(inverse);
-    return _made(
+    final made = _made(
       () => appGpuStampLanding.carried(
         of(stamp),
         inverse: through,
@@ -98,6 +135,8 @@ abstract final class EngineStampPictures {
       ),
       id: id,
     );
+    _madeOf[made] = stamp;
+    return made;
   }
 
   /// [stamp], its top-left pixel at [at] on the canvas, through a mesh as
@@ -117,7 +156,7 @@ abstract final class EngineStampPictures {
   }) {
     final rest = List<double>.unmodifiable(source);
     final dragged = List<double>.unmodifiable(destination);
-    return _made(
+    final made = _made(
       () => appGpuStampLanding.meshed(
         of(stamp),
         at: at,
@@ -131,6 +170,8 @@ abstract final class EngineStampPictures {
       ),
       id: id,
     );
+    _madeOf[made] = stamp;
+    return made;
   }
 
   /// What a selection took off a cel on the engine

@@ -211,6 +211,20 @@ final class EngineStackScreen {
   /// 브러시/렌더링 2026-11-24, card the-galaxy-tab-canvas-went-slow-on-build-
   /// 1095): the Galaxy Tab's 2960 × 1848 with its margin is 6.77M of the
   /// 9.17M its 3584 × 2560 holds.
+  ///
+  /// 🚨WHAT [target] HOLDS NOTHING OF, IT TAKES FROM THE TARGET THE FRAME
+  /// BEFORE WAS DRAWN ON ([last]) where that one holds this screen's frame
+  /// through this camera or its own panned: its texels stored on [target],
+  /// moved as its own would be, and what differs drawn — the frame then the
+  /// one drawn whole, byte for byte, as above. 🗣️유저 2026-11-22 (card
+  /// the-first-stroke-after-a-file-opens-comes-late): 「스트로크 첫부분
+  /// 항상멈칫」. A screen's frames are drawn on three targets in turn
+  /// (`ScreenTurns`): ↩️once a camera had changed and come to rest, two of
+  /// them held frames through cameras gone, and the two frames after — a
+  /// stroke's first — each drew every texel the view holds (🔬
+  /// rust/src/kernels/composite/moved.rs has the measure). ⛔Not frames
+  /// drawn on the two at rest, ahead of a hand: a stroke begun as a pinch
+  /// ends would wait behind them all the same.
   void show(
     GpuSurface target,
     (int, int) size, {
@@ -218,6 +232,7 @@ final class EngineStackScreen {
     required double devicePixelRatio,
     (int, int) corner = (0, 0),
     (int, int, int, int)? holding,
+    GpuSurface? last,
   }) {
     final screen =
         _screen ??
@@ -228,9 +243,14 @@ final class EngineStackScreen {
     final (columns, rows) = size;
     final asked = _within(holding ?? (0, 0, columns, rows), size);
     // Read before the draw, which forgets it.
-    final (:moved, :drawn, :held) = _toShow(target.kept, through, asked);
+    final (:moved, :lent, :drawn, :held) = _toShow(
+      target.kept,
+      last?.kept,
+      through,
+      asked,
+    );
     if (moved != null) {
-      _composite.move(target, moved);
+      _composite.move(target, moved, from: lent ? last : null);
     }
     // The debug window's switches, told each show as a timed engine is told
     // each frame (`ScreenTexture`): the composite and the engine are made
@@ -242,7 +262,8 @@ final class EngineStackScreen {
     for (final rect in drawn) {
       screen.show(target, inverse: inverse, sampling: mode, rect: rect);
     }
-    // A move uncovers texels it draws: a show that drew none moved none.
+    // A move of its own uncovers texels it draws: a show that drew none
+    // moved none, or took the frame before as it is.
     if (drawn.isNotEmpty) {
       // For the frame statistics ([ScreenAsked]).
       ScreenAsked.shown(_asked(moved, drawn, scale, mode));
@@ -257,54 +278,87 @@ final class EngineStackScreen {
       kept is _ShownOn ? kept.held : null;
 
   /// What a show onto a target holding what [kept] says does through the
-  /// camera [through], [holding] the texels its view holds: the move of
-  /// what the target holds — none where it holds nothing of this screen's
-  /// that moves to this camera ([_movedBy]) —, the texels it draws then,
-  /// [left, top, right, bottom) each, and those it holds after. [holding]
-  /// alone, unless the target holds this screen's frame through this
-  /// camera or its own panned; then what it does not hold once moved
-  /// ([_outside]) — what a pan uncovers, and what a show through another
-  /// camera left of it — and those that read a tile made again since: all
-  /// of it held then, and nothing drawn where none of these is.
+  /// camera [through], [holding] the texels its view holds, [last] what the
+  /// target the frame before was drawn on says it holds: the move of what
+  /// the target holds — or, where it holds nothing of this screen's that
+  /// moves to this camera ([_serving]), of what the frame before's does
+  /// ([lent]), by nothing too; none where neither does —, the texels it
+  /// draws then, [left, top, right, bottom) each, and those it holds
+  /// after. [holding] alone, unless one of the two holds this screen's
+  /// frame through this camera or its own panned; then what that one does
+  /// not hold once moved ([_outside]) — what a pan uncovers, and what a
+  /// show through another camera left of it — and those that read a tile
+  /// made again since: all of it held then, and nothing drawn where none
+  /// of these is.
   ({
     (int, int)? moved,
+    bool lent,
     List<(int, int, int, int)> drawn,
     (int, int, int, int) held,
   })
-  _toShow(Object? kept, _Through through, (int, int, int, int) holding) {
+  _toShow(
+    Object? kept,
+    Object? last,
+    _Through through,
+    (int, int, int, int) holding,
+  ) {
     final (columns, rows) = through.size;
     final (fromX, _, toX, _) = holding;
-    final whole = (
-      moved: null,
-      drawn: [if (fromX < toX) holding],
-      held: holding,
-    );
-    if (kept is! _ShownOn || !identical(kept.of, this)) {
-      return whole;
+    final own = _serving(kept, through);
+    final serving = own ?? _serving(last, through);
+    if (serving == null) {
+      return (
+        moved: null,
+        lent: false,
+        drawn: [if (fromX < toX) holding],
+        held: holding,
+      );
     }
-    final by = _movedBy(kept.through, through);
-    final again = by == null ? null : _lays.since(kept.lay);
-    if (by == null || again == null) {
-      return whole;
-    }
+    final (:by, :again, held: (left, top, right, bottom)) = serving;
     final (dx, dy) = by;
-    if (dx.abs() >= columns || dy.abs() >= rows) {
-      return whole;
-    }
     final changed = again.isEmpty
         ? null
         : _texelsReading(_tilesMet(again), through);
-    final still = dx == 0 && dy == 0;
-    final (left, top, right, bottom) = kept.held;
+    final lent = own == null;
+    // Its own, where they lie: nothing to move.
+    final still = !lent && dx == 0 && dy == 0;
     final stillHeld = _within(
       (left + dx, top + dy, right + dx, bottom + dy),
       through.size,
     );
     return (
       moved: still ? null : by,
+      lent: lent,
       drawn: [..._outside(stillHeld, through.size), ?changed],
       held: (0, 0, columns, rows),
     );
+  }
+
+  /// What a target that says it holds [kept] ([GpuSurface.kept]) serves a
+  /// show through [through] with: the whole texels its frame moves by to
+  /// that camera ([_movedBy]), the world pixels made again since it was
+  /// drawn ([_Lays.since]) and the texels it holds of it — null where it
+  /// serves none: nothing known of it, another screen's frame, a frame
+  /// through a camera that is not this one panned by whole texels, one
+  /// panned off the target, or one behind by more lays than are kept apart.
+  ({(int, int) by, Rect again, (int, int, int, int) held})? _serving(
+    Object? kept,
+    _Through through,
+  ) {
+    if (kept is! _ShownOn || !identical(kept.of, this)) {
+      return null;
+    }
+    final by = _movedBy(kept.through, through);
+    final again = by == null ? null : _lays.since(kept.lay);
+    if (by == null || again == null) {
+      return null;
+    }
+    final (columns, rows) = through.size;
+    final (dx, dy) = by;
+    if (dx.abs() >= columns || dy.abs() >= rows) {
+      return null;
+    }
+    return (by: by, again: again, held: kept.held);
   }
 
   /// The ask of a show that moved what its target held by [moved], if at

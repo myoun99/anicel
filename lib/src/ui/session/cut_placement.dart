@@ -1,6 +1,7 @@
 import '../../core/timeline/timeline_defaults.dart';
 import '../../models/track_frame_axis.dart';
 import '../../models/track_id.dart';
+import '../../services/commands/cut_insertion.dart' show CutLanding;
 import 'session_roles.dart';
 
 /// WHERE A NEW CUT LANDS — the one expression behind both the Create Cut
@@ -135,7 +136,9 @@ class CutPlacement {
   /// cell (`EditorSessionManager.frameDropSpot`) — a live range does not
   /// speak, though [cutCreationPlan] asks it first: that ladder is a
   /// BUTTON's, and a button names no frame (유저 2026-09-12: 「타임라인이랑
-  /// 같은 법으로」; measured 2026-09-15: no import path reads a selection).
+  /// 같은 법으로」; measured 2026-09-15: no import path read a selection).
+  /// An import that names no frame asks the button's ladder, range and all
+  /// ([landingOfANewCut], 🗣️H107-Q2 2026-11-30).
   ({int index, int leadingGapFrames}) cutCreationPlanAt(int globalFrame) {
     final axis = _timeline.trackFrameAxis();
     final slot = _slotAt(axis, globalFrame);
@@ -146,4 +149,26 @@ class CutPlacement {
 
   /// The pill button reads THIS — the same sentence the verb runs on.
   bool get canCreateCut => cutCreationPlan != null;
+
+  /// Where a cut that comes from elsewhere lands as a new cut would —
+  /// [cutCreationPlan]'s place, its length left to what comes: a paste, an
+  /// import as a new cut. The active cut's rung is asked of
+  /// [slotRightOfTheActiveCut], where the verb asks it. Null where a new
+  /// cut has no place.
+  ///
+  /// 🗣️H107-Q2 (유저 2026-11-30): an import as a new cut takes 「새 컷
+  /// 버튼의 자리 규칙 전부(길이만 임포트 것)」 — the paste already did.
+  CutLanding? landingOfANewCut(
+    int? Function(TrackId trackId) slotRightOfTheActiveCut,
+  ) {
+    final plan = cutCreationPlan;
+    if (plan == null) {
+      return null;
+    }
+    return (
+      trackId: plan.trackId,
+      index: plan.index ?? slotRightOfTheActiveCut(plan.trackId),
+      leadingGapFrames: plan.leadingGapFrames,
+    );
+  }
 }

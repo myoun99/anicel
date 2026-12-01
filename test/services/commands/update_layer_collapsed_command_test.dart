@@ -54,11 +54,10 @@ void main() {
       requireLayerAnywhere(repository.requireProject(), id);
 
   void write(LayerId id, {required bool collapsed}) =>
-      UpdateLayerCollapsedCommand.writeCollapsed(
-        repository,
-        cutId: cutId,
+      repository.updateLayer(
         layerId: id,
-        value: collapsed,
+        update: (layer) =>
+            UpdateLayerCollapsedCommand.writeCollapsed(layer, collapsed),
       );
 
   test('folding one use folds every use of the row — and no other row', () {

@@ -99,50 +99,70 @@ void main() {
     expect(await store.load(), settings);
   });
 
-  // 🗣️I-15 follow-up (유저 2026-09-11): 「휠클릭은 왜 남아있는거지? 잔재
-  // 삭제해주고」 — the wheel's old default PAN leaves the files that kept it.
-  group("the wheel click's old default pan", () {
+  // 🗣️I-15 (유저 2026-09-11): 「휠클릭은 왜 남아있는거지? 잔재 삭제해주고」,
+  // then I-183 (유저 2026-11-30): 「기본값 없음인데 손바닥으로 두자」 — a
+  // wheel mapping that is the default its file was written under follows the
+  // default; one somebody chose stays.
+  group("the wheel click's default", () {
     late Directory dir;
     setUp(() async {
-      dir = await Directory.systemTemp.createTemp('wheel-remnant');
+      dir = await Directory.systemTemp.createTemp('wheel-default');
     });
     tearDown(() => deleteTempQuietly(dir));
 
     AppInputSettingsStore store() =>
         AppInputSettingsStore(filePath: '${dir.path}/input_settings.json');
 
-    Future<AppInputSettings?> loadVersionOne(CanvasPointerAction wheel) {
+    Future<CanvasPointerAction> loadWritten(
+      int version,
+      CanvasPointerAction wheel,
+    ) async {
       File(store().filePath).writeAsStringSync(
         jsonEncode({
-          'version': 1,
+          'version': version,
           ...AppInputSettings(
             canvasWheelClick: CanvasPointerMapping(action: wheel),
           ).toJson(),
         }),
       );
-      return store().load();
+      return (await store().load())!.canvasWheelClick.action;
     }
 
-    test('leaves a version-1 file: it is the default sitting there', () async {
-      final loaded = await loadVersionOne(CanvasPointerAction.pan);
-      expect(loaded!.canvasWheelClick.action, CanvasPointerAction.none);
+    test('a version-2 file\'s none is the default sitting there — it pans',
+        () async {
+      expect(
+        await loadWritten(2, CanvasPointerAction.none),
+        CanvasPointerAction.pan,
+      );
     });
 
-    test('keeps any other wheel mapping a version-1 file holds', () async {
-      final loaded = await loadVersionOne(CanvasPointerAction.undo);
-      expect(loaded!.canvasWheelClick.action, CanvasPointerAction.undo);
+    test('a version-1 file\'s none was chosen against the pan — it stays',
+        () async {
+      expect(
+        await loadWritten(1, CanvasPointerAction.none),
+        CanvasPointerAction.none,
+      );
     });
 
-    test('from version 2 a file keeps what is mapped, the pan too', () async {
+    test('keeps any other wheel mapping an older file holds', () async {
+      for (final version in [1, 2]) {
+        expect(
+          await loadWritten(version, CanvasPointerAction.undo),
+          CanvasPointerAction.undo,
+        );
+      }
+    });
+
+    test('from version 3 a file keeps what is mapped, none too', () async {
       await store().save(
         const AppInputSettings(
           canvasWheelClick: CanvasPointerMapping(
-            action: CanvasPointerAction.pan,
+            action: CanvasPointerAction.none,
           ),
         ),
       );
       final loaded = await store().load();
-      expect(loaded!.canvasWheelClick.action, CanvasPointerAction.pan);
+      expect(loaded!.canvasWheelClick.action, CanvasPointerAction.none);
     });
   });
 

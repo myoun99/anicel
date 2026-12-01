@@ -52,7 +52,8 @@ import 'timeline/timeline_ruler_cursor_overlay.dart'
 import 'timeline/timeline_exposure_comma_drag_policy.dart'
     show TimelineCommaDragCallbacks;
 import 'storyboard_playhead_mapping.dart';
-import 'timeline/timeline_frame_range_gesture.dart' show TimelineLaneRangeHooks;
+import 'timeline/timeline_frame_range_gesture.dart'
+    show RangeShiftFrom, TimelineLaneRangeHooks;
 import 'timeline/timeline_command_bar.dart';
 import 'timeline/memo_token.dart' show ByIdentity, Kept, keptWhileSame;
 import 'timeline/timeline_view_cluster.dart';
@@ -294,10 +295,26 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
     onSelectBegin: (subject) => _session.rowSelectionVerbs.beginRowSelection(
       timelineRowAddressOfDragSubject(subject),
     ),
+    // 🗣️I-182: Shift selects from the row the conte stands on.
+    onShiftSelectBegin: (subject) =>
+        _session.rowSelectionVerbs.beginRowSelectionFrom(
+          _session.standing.storyboardStandingRow,
+          timelineRowAddressOfDragSubject(subject),
+        ),
     onSelectEnd: _session.rowSelectionVerbs.endRowSelection,
     // I-39: what a picked-up row carries, named at the pointer.
     rowsActedOnBy: _session.rowSelectionVerbs.rowsActedOnBy,
   );
+
+  /// Where a Shift press on the panel's frames selects from (🗣️I-182): the
+  /// row the conte stands on, at the playhead on the track's axis — none
+  /// while the playhead stands on no track.
+  RangeShiftFrom? _shiftFrom() {
+    final frame = _session.playheadCursors.trackFrameNow();
+    return frame == null
+        ? null
+        : (row: _session.standing.storyboardStandingRow, frame: frame);
+  }
 
   // ⛔"To start" (REC1-B) is a free function now
   // ([seekStoryboardPlayheadToTrackStart]): the button that calls it is the
@@ -887,6 +904,7 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                       selectedRange: _session.trackFrameRangeSelection,
                       onDrag: _session.updateStoryboardCutSelectionByFrame,
                       onClear: _session.clearStoryboardCutSelection,
+                      shiftFrom: _shiftFrom,
                     ),
                     // The STRIP's selection is the CUT-LOCAL one — the same
                     // object the timeline uses, on that cut's storyboard layer.
@@ -895,6 +913,7 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                     // active by pressing there.
                     stripSelect: StoryboardStripSelectCallbacks(
                       selection: _session.frameRangeSelection,
+                      shiftFrom: _shiftFrom,
                       onDrag:
                           ({
                             required layerId,
@@ -1002,6 +1021,7 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                       // This rail IS the track's global axis — the master
                       // one — so it reads and writes the span unshifted.
                       selection: _session.laneRangeSelection,
+                      shiftFrom: _shiftFrom,
                       // C②: the span arrives resolved by the PANEL off its
                       // own row geometry — the stale hand-kept walk
                       // (transform lanes for a rail that draws fx lanes,
@@ -1197,6 +1217,7 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                       selectedRange: _session.trackFrameRangeSelection,
                       onDrag: _session.updateTrackRowRangeSelectionByFrame,
                       onClear: _session.clearStoryboardCutSelection,
+                      shiftFrom: _shiftFrom,
                       // Sliding the selection: the timeline's own range-move
                       // machine, entered on the track axis (its sources commit
                       // to the global layer either way).

@@ -1254,7 +1254,66 @@ void main() {
   /// which spans the save found, are two questions, and one record
   /// answering both is the invented kind. 🔬`clean_code_diff` against
   /// master (`d181f894a`) names that one added and nothing gone.
-  const wideSignatures = 465;
+  ///
+  /// ⚠️465 → 466 on 2026-11-30 (card a-save-of-the-1500-cut-file-holds-
+  /// the-hand-nine-seconds): `appendAnicelEntries` (four → five) is handed
+  /// `found`, the directory the save just judged the file on, instead of
+  /// reading every entry's local header a second time — 0.66–0.85 s a read
+  /// at 1500 cuts warm, 19 s cold. ⛔Not folded into another parameter:
+  /// what the file holds and what the save writes into it are two
+  /// questions. 🔬`clean_code_diff` against master (`edb06ef5a`) names that
+  /// one added and nothing gone.
+  ///
+  /// ⚠️466 → 469 on 2026-11-30, three names (I-182, 유저 2026-11-30:
+  /// 「쉬프트 누른채로 대상 … 선택하면 현재랑 대상이랑 범위선택 … 범위선택
+  /// 가능한 곳 모두」): `updateStoryboardCutSelectionByFrame` — the
+  /// collaborator's and the session's face of it (four → five) — is told
+  /// `anchorRow`, the row a Shift press on the cut row stood on, which the
+  /// band runs from; and the projection rows' `_strip` (four → five) is told
+  /// `onShiftPress`, what its press does where the range layer over it takes
+  /// a Shift press. ⛔Not folded: which track the band is on and which of its
+  /// rows it runs from are two questions (an S row is the track's too), and
+  /// a cell's double click and a Shift press are two presses. 🔬
+  /// `clean_code_diff` against the lane's base (`36975d100`) names those
+  /// three added and nothing gone.
+  ///
+  /// ⚠️469 → 470 on 2026-11-30, one named (H107 — 유저 -Q2: an import as a
+  /// new cut takes 「새 컷 버튼의 자리 규칙 전부」): `ImportLanding._arrival`
+  /// (four → five) is handed `newCutLanding`, where the new cut goes, asked
+  /// at the gate before any read as the cut it joins is. ⛔Not folded into
+  /// `targetCut`: the cut a file joins and the slot a new one takes are two
+  /// answers, and a sound on the SE rows gives neither. 🔬`clean_code_diff`
+  /// against master (`85e30eb3d`) names that one added and nothing gone.
+  ///
+  /// ⚠️470 → 469 on 2026-11-30, one down and none added (H108 — a float's
+  /// landing is laid with no wait for the GPU): `stampLaidOver` (five →
+  /// three) takes its stamp where it lies as one `PlacedStamp`, the record
+  /// a text's plate already was (`_stampOf`), and its told sibling
+  /// `stampLaidOverOnceTold` and the `_stampOver` both ask through came in
+  /// at four and three. 🔬This test's own scan on the tree both landed in:
+  /// 469.
+  ///
+  /// ⚠️469 → 470 on 2026-12-01, one named (I-184 — 유저 2026-12-01: 「컷OL
+  /// 있으면 … 일반 길이 밑에 OL길이」): `_cutTotal` (five) sets a cut's
+  /// total and, under it, the length its O.L draws it for — told the slot
+  /// it stands in, the cut whose のりしろ it reads, the live total a length
+  /// drag moves, the rate both lengths count in, and the paper's words.
+  /// ⛔Not folded: the cut's own length and its live one are two answers
+  /// mid-drag, and the rate and the language are two questions of the
+  /// paper. 🔬`clean_code_diff` against the lane's base (`ba15aaf29`)
+  /// names that one added and nothing gone.
+  ///
+  /// ⚠️470 → 471 on 2026-12-01, one named (card
+  /// conte-row-carry-skips-the-graph-room-unpinned — a block carried past an
+  /// open graph lands a row short of the hand): `_storyboardBandCallbacks`
+  /// (four → five) is told `pointerRowsAt`, where the hand stands among the
+  /// rows the S rail draws, a graph's room no row, as the timeline's band
+  /// is. ⛔Not folded into `rows`: the rows a move walks to land (the S
+  /// rows and their lanes) and the rows the rail draws under the hand are
+  /// two questions — an open graph is room in the second and nothing in
+  /// the first. 🔬`clean_code_diff` against master (`08ea48562`), the
+  /// lane rebased on it, names that one added and nothing gone.
+  const wideSignatures = 471;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
@@ -1721,7 +1780,19 @@ void main() {
   /// under with the room it kept for a folder layer's span. 🔬
   /// `clean_code_diff` against master (`eab51b356`) names those three gone
   /// and nothing added.
-  const longBodies = 392;
+  ///
+  /// ⚠️392 → 394 on 2026-11-30, the save of the 1500-cut file (card
+  /// a-save-of-the-1500-cut-file-holds-the-hand-nine-seconds):
+  /// `compactAnicelInPlace` crossed sixty letting the cut be the last round's
+  /// commit where its directory lands clear — the branch reads in the loop
+  /// whose rounds it ends, the test for it already a step of its own
+  /// (`_cutClearOf`). `_centralDirectoryBytes` writes every record straight
+  /// into one buffer: the record's fields, its name and its ZIP64 extra in
+  /// the order the format lays them, which split would scatter. 🔬
+  /// `clean_code_diff` against master (`edb06ef5a`) names those two added
+  /// and nothing gone; `AnicelProjectPieces.jsonBytes` went back under when
+  /// laying the cuts in became a step of its own (`_layCutsInto`).
+  const longBodies = 394;
   /// ⚠️52 → 53 on 2026-09-09, and the offender is named because the rule
   /// above says a session that pushes one up reads what it added.
   ///
@@ -2222,7 +2293,18 @@ void main() {
   /// the ladder, the rung written in both — they read one walk now
   /// (`_deleteRung`). ⛔Not split further to fit: a rung asks the bands and
   /// the row this panel stands on, which are the class's own.
-  const longClasses = 90;
+  ///
+  /// ⚠️90 → 91 on 2026-11-30, ONE name: `LayerRowDragTargetState` crossed
+  /// (569 → 606) when the rail's row came to take a Shift press (I-182, 유저
+  /// 2026-11-30: 「쉬프트 누른채로 대상레이어 선택하면 현재랑 대상이랑
+  /// 범위선택」): `_begin` is told the press's device and selects from the
+  /// row the rail stands on in place of the move or the select it would
+  /// have begun, and the row lays its Shift press round every pick inside it
+  /// (`_shiftScoped`). 🔬`clean_code_diff` against the lane's base
+  /// (`36975d100`) names this one and no other class. ⛔Not split to fit:
+  /// which half a press takes is `_begin`'s one question, Shift its first
+  /// rung.
+  const longClasses = 91;
 
   late CleanCodeScan scan;
   setUpAll(() {

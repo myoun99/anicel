@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart' show ChangeNotifier, Listenable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
@@ -355,4 +356,13 @@ class _Cel implements FloatLandsOn {
     asked += 1;
     return _landing;
   }
+
+  @override
+  LandingPreview? get landingUp => _landing;
+
+  @override
+  final Listenable landingCameUp = ChangeNotifier();
+
+  @override
+  bool get landingCaughtUp => true;
 }

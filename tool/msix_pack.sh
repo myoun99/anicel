@@ -17,10 +17,12 @@
 # Partner Center ▸ the app ▸ Product identity: Package/Identity/Name,
 # Package/Identity/Publisher and Package/Properties/PublisherDisplayName.
 # Every package the Store publishes carries them, so they are written here
-# rather than kept secret. Empty until the user reserves the name.
-store_name=''
-store_publisher=''
-store_publisher_display_name=''
+# rather than kept secret. The user reserved the name on 2026-12-01 (Store
+# ID 9N23RV5H7F6S, publisher display name MYOUN — the developer's name on
+# the site) and handed these three over from that page.
+store_name='MYOUN.Anicel'
+store_publisher='CN=EBBB3139-61E9-4F76-A901-7FDDBBE4398E'
+store_publisher_display_name='MYOUN'
 
 number=$1
 case "$number" in

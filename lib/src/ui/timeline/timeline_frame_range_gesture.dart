@@ -1,8 +1,10 @@
 import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 
 import '../../models/app_input_settings.dart' show AppInput;
 import '../input/eager_pan_gesture_recognizer.dart';
+import '../input/shift_press.dart' show aPressHoldsShift;
 import '../debug/input_inspector.dart' show InputInspector;
 import '../widgets/instant_tap_region.dart' show InstantTapRegion;
 import '../widgets/named.dart';
@@ -113,9 +115,15 @@ class TimelineFrameRangeHooks {
     required this.onSelectUpdate,
     required this.onClear,
     required this.move,
+    this.shiftFrom,
   });
 
   final ValueListenable<TimelineFrameRangeSelection?> selection;
+
+  /// Where a Shift press selects from — the row the panel stands on and the
+  /// playhead's frame ([TimelineRangeGestureCallbacks.shiftFrom], 🗣️I-182).
+  /// Null: Shift changes nothing on these cells.
+  final RangeShiftFrom? Function()? shiftFrom;
 
   /// [headLayerId] is the row under the pointer (UI-R17 #8 — the grid
   /// resolves cross-row drags like it does for moves); null/anchor keeps
@@ -200,6 +208,10 @@ class TimelineRangeMoveRowResolver {
   }
 }
 
+/// Where a Shift press selects from (🗣️I-182): the row a surface stands on
+/// and the frame it stands at, on the gesture's own frame axis.
+typedef RangeShiftFrom = ({TimelineRowAddress row, int frame});
+
 /// The grid-level bundle every cells row mounts (UI-R8): ONE gesture layer
 /// whose pan decides its mode at press — inside the current selection =
 /// MOVE the range, anywhere else = (re)SELECT a range. Taps fall through
@@ -216,7 +228,36 @@ class TimelineRangeGestureCallbacks {
     required this.onMoveCancel,
     this.onGripTaken,
     this.onGripReleased,
+    this.shiftFrom,
+    this.pointerRowsAt,
   });
+
+  /// Where a pointer [crossOffset] pixels from [row]'s top stands, in the
+  /// rows the mount draws, counted from that top — fractional inside a row,
+  /// and the room an open graph stands past its lanes no row
+  /// ([TimelineRowEdges.rowsAt]): what a MOVE's row steps count, as the
+  /// rail's row drag counts its own (`LayerRowDragTarget.pointerRowsAt`).
+  ///
+  /// R9 #25 for the move: this layer knows its own row's height and no
+  /// other's. ↩️The move counted every row as tall as the one pressed, so a
+  /// block carried past an open graph — taller than its lanes (I-89 ③) —
+  /// landed rows past the hand: on the timeline and on the conte, the row
+  /// under the one it was let go on.
+  ///
+  /// Null counts every row as tall as [row].
+  final double Function(TimelineRowAddress row, double crossOffset)?
+  pointerRowsAt;
+
+  /// Where a SHIFT press on this row selects from ([aPressHoldsShift] —
+  /// 🗣️I-182, 유저 2026-11-30: 「쉬프트 누른채로 … 현재랑 대상이랑
+  /// 범위선택」): the row the surface stands on and the frame it stands at.
+  /// A Shift press selects from there to the cell pressed — the select
+  /// drag's own step ([onSelectUpdate]) — and stands nowhere; held into a
+  /// drag it sweeps on from there, inside the selection too (it never
+  /// moves). Asked at the press; null there selects nothing.
+  ///
+  /// Null: Shift changes nothing on this row.
+  final RangeShiftFrom? Function()? shiftFrom;
 
   /// A5/D42 grip seam for surfaces that WINDOW their rows: any drag this
   /// layer is running (select OR move) holds its row, so the mount can pin
@@ -245,12 +286,17 @@ class TimelineRangeGestureCallbacks {
   /// NOT a row count: this layer does not know how tall the other rows
   /// are, and R9 #25 is the bug that guess produced. The mount resolves it
   /// with the heights it paints — see `timeline_row_cross_offset.dart`.
+  ///
+  /// [from] is the row the span runs from: [row] itself, or the row a Shift
+  /// press stood on ([shiftFrom]), [anchorIndex] then its frame. The
+  /// pointer's reach is still measured from [row], the row pressed.
   final void Function(
     TimelineRowAddress row,
     int anchorIndex,
     int headIndex,
-    double headCrossOffset,
-  )
+    double headCrossOffset, {
+    required TimelineRowAddress from,
+  })
   onSelectUpdate;
 
   /// A plain tap on the cells (no drag): clears the selection — the row's
@@ -344,6 +390,11 @@ class _TimelineFrameRangeGestureLayerState
   /// where it was taken.
   late TimelineRowAddress _dragRow = widget.row;
 
+  /// The row a SELECT's span runs from: the one it was pressed on, or a
+  /// Shift press's — the row the surface stands on
+  /// ([TimelineRangeGestureCallbacks.shiftFrom]).
+  late TimelineRowAddress _selectFrom = widget.row;
+
   @override
   int _frameAt(Offset localPosition) => widget.geometry.value.cellAt(
     partAlong(widget.axis, localPosition),
@@ -362,10 +413,19 @@ class _TimelineFrameRangeGestureLayerState
   @override
   double get _dragRowExtent => widget.crossAxisExtent;
 
-  void _startDrag(Offset localPosition) {
+  @override
+  double _pointerRowsAt(double crossOffset) =>
+      widget.callbacks.pointerRowsAt?.call(_dragRow, crossOffset) ??
+      crossOffset / _dragRowExtent;
+
+  void _startDrag(Offset localPosition, {required PointerDeviceKind? kind}) {
     _scrolledMain = 0;
     _scrolledCross = 0;
     final row = _rowNow;
+    if (kind != null && _takesShift(kind)) {
+      _beginShiftSelect(row, localPosition);
+      return;
+    }
     final frame = _frameAt(localPosition);
     final insideSelection = widget.callbacks.isInSelection(row, frame);
     final rowHolds = widget.callbacks.rowHolds?.call(row) ?? false;
@@ -381,13 +441,14 @@ class _TimelineFrameRangeGestureLayerState
     if (insideSelection && widget.callbacks.onMoveBegin(row, frame)) {
       setState(() {
         _mode = _RangeDragMode.move;
-        _beginMoveSteps();
+        _beginMoveSteps(_crossOffsetAt(localPosition));
       });
       widget.callbacks.onGripTaken?.call(row);
       return;
     }
     _mode = _RangeDragMode.select;
     _anchorIndex = frame;
+    _selectFrom = row;
     _beginSelectSteps(localPosition);
     // A SELECT holds its row too: the cross-axis auto-pan can slide the
     // window past the anchor, and an unpinned anchor's recognizer would
@@ -395,6 +456,52 @@ class _TimelineFrameRangeGestureLayerState
     // step ([_selectHeadStepped]).
     widget.callbacks.onGripTaken?.call(row);
   }
+
+  /// Whether a press by [kind] is a Shift press this row takes
+  /// ([TimelineRangeGestureCallbacks.shiftFrom]).
+  bool _takesShift(PointerDeviceKind kind) =>
+      widget.callbacks.shiftFrom != null && aPressHoldsShift(kind);
+
+  /// A Shift press's SELECT (🗣️I-182), held into a drag: from where the
+  /// surface stands to the cell under [localPosition] on [row], shown at
+  /// once and swept on from there. Its press already made the selection, so
+  /// it is no tap ([_dragStepped]). With nowhere stood, nobody's.
+  void _beginShiftSelect(TimelineRowAddress row, Offset localPosition) {
+    _dragStepped = true;
+    final from = widget.callbacks.shiftFrom!();
+    if (from == null) {
+      return;
+    }
+    _dragRow = row;
+    _mode = _RangeDragMode.select;
+    _anchorIndex = from.frame;
+    _selectFrom = from.row;
+    _beginSelectSteps(localPosition);
+    widget.callbacks.onGripTaken?.call(row);
+    _shiftSelect(row, from, localPosition);
+  }
+
+  /// A Shift press that did not drag ([InstantTapRegion.onShiftTap]): the
+  /// select it would have begun, over no travel.
+  void _shiftPress(Offset localPosition) {
+    final from = widget.callbacks.shiftFrom?.call();
+    if (from != null) {
+      _shiftSelect(_rowNow, from, localPosition);
+    }
+  }
+
+  /// The select from [from] to the cell under [localPosition] on [row].
+  void _shiftSelect(
+    TimelineRowAddress row,
+    RangeShiftFrom from,
+    Offset localPosition,
+  ) => widget.callbacks.onSelectUpdate(
+    row,
+    from.frame,
+    _frameAt(localPosition),
+    _crossOffsetAt(localPosition),
+    from: from.row,
+  );
 
   /// The pointer's cross-axis offset from THIS row's top (Excel cross-row
   /// select): it may run past the row's own bounds during the pan, which
@@ -447,7 +554,13 @@ class _TimelineFrameRangeGestureLayerState
         )) {
           return;
         }
-        widget.callbacks.onSelectUpdate(_dragRow, _anchorIndex, head, cross);
+        widget.callbacks.onSelectUpdate(
+          _dragRow,
+          _anchorIndex,
+          head,
+          cross,
+          from: _selectFrom,
+        );
       case _RangeDragMode.move:
         _moveStep(
           details,
@@ -539,9 +652,14 @@ class _TimelineFrameRangeGestureLayerState
           // by starting to scroll over it; its TAP still clears, on the
           // release, exactly as before (UI-R23 feedback #2's rule, which
           // an ungated down would have walked straight back through).
+          //
+          // 🗣️I-182: nor a SHIFT press — it makes the selection itself, from
+          // where the surface stands ([_shiftPress]), and its region has
+          // heard the down before this listener does.
           final row = _rowNow;
           _clearedOnDown =
               AppInput.timelineEditPanDevices.contains(event.kind) &&
+              !_takesShift(event.kind) &&
               !widget.callbacks.isInSelection(
                 row,
                 _frameAt(event.localPosition),
@@ -572,9 +690,15 @@ class _TimelineFrameRangeGestureLayerState
         // The taps that CANNOT see this layer's mode — the cells under it —
         // are told through the pointer instead, once the drag has changed
         // something ([_dragStepped], `pointerDragTookAStep`).
+        //
+        // 🗣️I-182: a SHIFT press selects here, in place of the pick under it
+        // and at the pick's own moment (the cells' press law), and its
+        // release clears nothing.
         child: InstantTapRegion(
           behavior: HitTestBehavior.translucent,
+          pressSeeksFor: AppInput.timelineCellPressSeeks,
           onTap: (_) {},
+          onShiftTap: widget.callbacks.shiftFrom == null ? null : _shiftPress,
           onSettledTap: (_) {
             if (!_clearedOnDown && _mode == _RangeDragMode.none) {
               widget.callbacks.onTapClear(_rowNow);
@@ -584,7 +708,8 @@ class _TimelineFrameRangeGestureLayerState
             debugOwner: this,
             firstStepAt: _firstStepAt,
             draggedAStep: () => _dragStepped,
-            onStart: (details) => _startDrag(details.localPosition),
+            onStart: (details) =>
+                _startDrag(details.localPosition, kind: details.kind),
             onUpdate: _updateDrag,
             onEnd: _endDrag,
             onCancel: _cancelDrag,
@@ -612,7 +737,13 @@ class TimelineLaneRangeHooks {
     required this.onMoveCancel,
     this.onActivateAt,
     this.onCreateKeys,
+    this.shiftFrom,
   });
+
+  /// Where a Shift press on a lane selects from — the row the panel stands
+  /// on and the playhead's frame ([TimelineRangeGestureCallbacks.shiftFrom],
+  /// 🗣️I-182). Null: Shift changes nothing on the lanes.
+  final RangeShiftFrom? Function()? shiftFrom;
 
   /// The session's live LANE selection.
   final ValueListenable<TimelineLaneSelection?> selection;
@@ -698,7 +829,13 @@ class TimelineLaneRangeCallbacks {
     this.onCreateKeys,
     this.onSelectRows,
     this.band,
+    this.shiftFrom,
   });
+
+  /// Where a Shift press on this lane selects from, in place of its pick —
+  /// the cells' [TimelineRangeGestureCallbacks.shiftFrom] (🗣️I-182). Null:
+  /// Shift changes nothing on this lane.
+  final RangeShiftFrom? Function()? shiftFrom;
 
   /// The cells family's bundle on the same rows, whose BAND can hold a lane
   /// row beside its layer's (R27 #14, F-87): a press inside it on this lane
@@ -721,13 +858,18 @@ class TimelineLaneRangeCallbacks {
   /// know the other rows' heights, so the MOUNT that draws them resolves
   /// the offset (the storyboard rail is the mixed-height surface that
   /// made the old uniform row count wrong).
+  ///
+  /// [from] is the row the span runs from: this lane itself, or the row a
+  /// Shift press stood on ([shiftFrom]) — a lane, or a row of cells, whose
+  /// law the span then takes.
   final void Function(
     LayerId layerId,
     String laneId,
     int anchorIndex,
     int headIndex,
-    double headCrossOffset,
-  )
+    double headCrossOffset, {
+    required TimelineRowAddress from,
+  })
   onSelectUpdate;
 
   /// A press on the band: STAND on [frameIndex] of this (layer, lane) —
@@ -872,6 +1014,10 @@ class _TimelineLaneRangeGestureLayerState
   TimelineRowAddress get _rowAddress =>
       LaneRowAddress(widget.layer.id, widget.laneId);
 
+  /// The row a SELECT's span runs from: this lane, or a Shift press's — the
+  /// row the surface stands on ([TimelineLaneRangeCallbacks.shiftFrom]).
+  late TimelineRowAddress _selectFrom = _rowAddress;
+
   @override
   bool _pressedInSelection(int frame) =>
       _pressedInBand(frame) || _pressedInLaneSelection(frame);
@@ -900,14 +1046,24 @@ class _TimelineLaneRangeGestureLayerState
   @override
   double get _dragRowExtent => widget.crossAxisExtent;
 
+  /// A band's rows count from this lane (H20), where its mount draws them.
+  @override
+  double _pointerRowsAt(double crossOffset) =>
+      _bandMoving?.pointerRowsAt?.call(_rowAddress, crossOffset) ??
+      crossOffset / _dragRowExtent;
+
   /// 🚨H20: a press inside a BAND that holds this lane row is that band's
   /// move, as a press on any of its cells is — the band carries what each
   /// of its rows holds, wherever it is grabbed. ↩️The press began the lane
   /// selection beside the band (a mixed sweep stood both), so the keys
   /// went alone and the block stayed.
-  void _startDrag(Offset localPosition) {
+  void _startDrag(Offset localPosition, {required PointerDeviceKind? kind}) {
     _scrolledMain = 0;
     _scrolledCross = 0;
+    if (kind != null && _takesShift(kind)) {
+      _beginShiftSelect(localPosition);
+      return;
+    }
     final frame = _frameAt(localPosition);
     final band = widget.callbacks.band;
     final bandMoves =
@@ -918,15 +1074,58 @@ class _TimelineLaneRangeGestureLayerState
         (_pressedInLaneSelection(frame) && widget.callbacks.onMoveBegin())) {
       _mode = _RangeDragMode.move;
       _bandMoving = bandMoves ? band : null;
-      _beginMoveSteps();
+      _beginMoveSteps(_crossOffsetAt(localPosition));
       widget.callbacks.onGripTaken?.call(_rowAddress);
       return;
     }
     _mode = _RangeDragMode.select;
     _anchorIndex = frame;
+    _selectFrom = _rowAddress;
     _beginSelectSteps(localPosition);
     widget.callbacks.onGripTaken?.call(_rowAddress);
   }
+
+  /// Whether a press by [kind] is a Shift press this lane takes
+  /// ([TimelineLaneRangeCallbacks.shiftFrom]).
+  bool _takesShift(PointerDeviceKind kind) =>
+      widget.callbacks.shiftFrom != null && aPressHoldsShift(kind);
+
+  /// A Shift press's SELECT held into a drag, as the cells layer begins
+  /// one: from where the surface stands to the cell under [localPosition],
+  /// shown at once and swept on from there — no tap, and nobody's with
+  /// nowhere stood. It never moves, inside the band or the lane selection.
+  void _beginShiftSelect(Offset localPosition) {
+    _dragStepped = true;
+    final from = widget.callbacks.shiftFrom!();
+    if (from == null) {
+      return;
+    }
+    _mode = _RangeDragMode.select;
+    _anchorIndex = from.frame;
+    _selectFrom = from.row;
+    _beginSelectSteps(localPosition);
+    widget.callbacks.onGripTaken?.call(_rowAddress);
+    _shiftSelect(from, localPosition);
+  }
+
+  /// A Shift press that did not drag: the select, in place of the pick.
+  void _shiftPress(Offset localPosition) {
+    final from = widget.callbacks.shiftFrom?.call();
+    if (from != null) {
+      _shiftSelect(from, localPosition);
+    }
+  }
+
+  /// The select from [from] to the cell under [localPosition] on this lane.
+  void _shiftSelect(RangeShiftFrom from, Offset localPosition) =>
+      widget.callbacks.onSelectUpdate(
+        widget.layer.id,
+        widget.laneId,
+        from.frame,
+        _frameAt(localPosition),
+        _crossOffsetAt(localPosition),
+        from: from.row,
+      );
 
   /// The pointer's cross-axis offset from THIS lane row's top (R26 #3
   /// cross-row select): raw pixels, not a row count — dividing by this
@@ -979,6 +1178,7 @@ class _TimelineLaneRangeGestureLayerState
           _anchorIndex,
           head,
           cross,
+          from: _selectFrom,
         );
       case _RangeDragMode.move:
         final band = _bandMoving;
@@ -1060,6 +1260,9 @@ class _TimelineLaneRangeGestureLayerState
           widget.laneId,
           _frameAt(localPosition),
         ),
+        // 🗣️I-182: a SHIFT press selects from where the surface stands, in
+        // place of the pick, and its release clears nothing.
+        onShiftTap: widget.callbacks.shiftFrom == null ? null : _shiftPress,
         // H18's clear (below) rides the cells' own release rule now —
         // [InstantTapRegion.onSettledTap], exactly as
         // `timelineRowCellsPaintArea` mounts it — so the double tap can sit
@@ -1108,7 +1311,8 @@ class _TimelineLaneRangeGestureLayerState
             debugOwner: this,
             firstStepAt: _firstStepAt,
             draggedAStep: () => _dragStepped,
-            onStart: (details) => _startDrag(details.localPosition),
+            onStart: (details) =>
+                _startDrag(details.localPosition, kind: details.kind),
             onUpdate: _updateDrag,
             onEnd: _endDrag,
             onCancel: _cancelDrag,
@@ -1131,6 +1335,11 @@ mixin _RangeDragFirstStep {
 
   /// The row's extent across it.
   double get _dragRowExtent;
+
+  /// Where a pointer [crossOffset] from the pressed row's top stands, in
+  /// rows from that top as they are drawn
+  /// ([TimelineRangeGestureCallbacks.pointerRowsAt]).
+  double _pointerRowsAt(double crossOffset);
 
   /// D42: what the edge auto-pan has scrolled since the press, per axis.
   /// SELECT is position-based and `localPosition` rides the pointer-down
@@ -1207,12 +1416,16 @@ mixin _RangeDragFirstStep {
   int _lastFrames = 0;
   int _lastRows = 0;
 
-  /// A MOVE starts from where it was pressed.
-  void _beginMoveSteps() {
+  /// Where a MOVE was pressed across its row, from the row's top.
+  double _movePressedCross = 0;
+
+  /// A MOVE starts from where it was pressed, [pressedCross] across its row.
+  void _beginMoveSteps(double pressedCross) {
     _mainDelta = 0;
     _crossDelta = 0;
     _lastFrames = 0;
     _lastRows = 0;
+    _movePressedCross = pressedCross;
   }
 
   /// A MOVE step: [details] joined to the travel since the press and to
@@ -1237,11 +1450,16 @@ mixin _RangeDragFirstStep {
       frameCellExtent: _dragCellExtent,
     );
     // R27 #12: the row axis has a deadband — a horizontal sweep's wobble
-    // must not hand the step to the row-change path.
+    // must not hand the step to the row-change path. Counted in the rows as
+    // drawn (R9 #25), so for rows of one height it is the pixels over it.
     final rows = acrossRows
         ? timelineRowStepDelta(
-            accumulatedDelta: _crossDelta + _scrolledCross,
-            rowExtent: _dragRowExtent,
+            accumulatedDelta:
+                _pointerRowsAt(
+                  _movePressedCross + _crossDelta + _scrolledCross,
+                ) -
+                _pointerRowsAt(_movePressedCross),
+            rowExtent: 1,
           )
         : 0;
     _noteMoveSteps(frames, rows);

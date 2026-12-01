@@ -17,6 +17,7 @@ import '../../models/canvas_point.dart';
 import '../../models/canvas_shape_kind.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/drawing_guide.dart';
+import '../../models/shape_tool_options.dart' show ShapeToolOptions;
 import '../../models/tile_coord.dart';
 import '../../models/transform_values.dart';
 import '../../models/viewport_point.dart';
@@ -24,6 +25,8 @@ import 'dart:math' as math;
 
 import '../../models/app_input_settings.dart';
 import '../../services/bitmap_surface_brush_commit.dart';
+import '../../services/bitmap_surface_geometry.dart'
+    show bitmapSurfaceContentBounds;
 import '../../services/canvas_selection.dart';
 import '../../services/canvas_selection_region.dart';
 import '../../services/command.dart' show WorkAhead;
@@ -150,6 +153,14 @@ BitmapSurface _floatGround(PasteboardWall pasteboard) => BitmapSurface(
 @visibleForTesting
 int debugFloatSurfacesMade = 0;
 
+/// The 「비율 고정」 switch of a host that has none
+/// ([CanvasSelectionLayer.shapeKeepsRatio]): off.
+bool _keepsNoRatio() => false;
+
+/// The step a kept line takes for a host that sets none
+/// ([CanvasSelectionLayer.shapeSnapAngle]): the eight ways.
+int _snapsTheEightWays() => ShapeToolOptions.defaultSnapAngle;
+
 /// The P9 selection interaction layer, mounted over the canvas while a
 /// selection tool is active (Photoshop/CSP language):
 ///
@@ -179,7 +190,8 @@ class CanvasSelectionLayer extends StatefulWidget {
     this.onFillOutline,
     this.onDrawShape,
     this.onDrawShapeDragged,
-    this.shapeKeepsRatio = false,
+    this.shapeKeepsRatio = _keepsNoRatio,
+    this.shapeSnapAngle = _snapsTheEightWays,
     this.onPressNeedsCel,
     this.guides,
     this.shiftLine,
@@ -321,7 +333,19 @@ class CanvasSelectionLayer extends StatefulWidget {
   /// laid on the glass — turns it the other way round for as long as it is
   /// held. Read by no other verb: a selection's Shift held at the press is
   /// its combine mode, and a lasso's pressed during the drag its 45° lock.
-  final bool shapeKeepsRatio;
+  ///
+  /// 🚨ASKED AS THE SHAPE IS DRAWN, NOT HANDED AS IT STOOD (H117, 유저
+  /// 2026-11-30 on a Galaxy Tab: 「각도스냅 체크해도 스냅안되고 다시
+  /// 체크해제하면 오히려 되고」). ↩️It was a value the host read at its
+  /// build, and the canvas panel rebuilds for its tool and shape alone
+  /// (H40 ②, `BrushCanvasPanel.structureOf`): the first shape after the
+  /// switch moved was drawn by the switch as it had stood.
+  final bool Function() shapeKeepsRatio;
+
+  /// The step a line kept by [shapeKeepsRatio] takes, in degrees from the
+  /// level (`ShapeToolOptions.snapAngle`, H118) — asked as the shape is
+  /// drawn, for [shapeKeepsRatio]'s reason.
+  final int Function() shapeSnapAngle;
 
   /// Asks the host for a cel to draw on, for a press of the SHAPE tool on a
   /// frame that has none: true when one was made, false when none could be
@@ -365,7 +389,7 @@ class CanvasSelectionLayer extends StatefulWidget {
   final ValueChanged<bool>? onDragActiveChanged;
 
   /// Raised while a drag that reads a finger as its MODIFIER is in progress
-  /// — a transform handle's, a shape being drawn — which is where touch
+  /// — a transform handle's, a move's, a marquee's — which is where touch
   /// must also stand down: see the touch branch of [_handlePointerDown] for
   /// why an extra finger there neither cancels nor navigates.
   /// ↩️It was `onTransformDragActiveChanged` while the transform handle was
@@ -584,7 +608,51 @@ class _Float {
   /// The stamp IMAGE [surface] was materialized from — the identity
   /// [_CanvasSelectionLayerState._buildFloatSurface] reuses the surface by.
   BrushStampImage? surfaceStamp;
+
+  /// Where [stamp]'s picture holds anything, on the canvas: the ink of
+  /// [surface], that picture laid where [surfaceCentre] stood, carried to
+  /// where [stamp] stands now — null where [stamp] carries another picture,
+  /// none is laid, or a tile of it does not know its ink yet (nothing is
+  /// asked of the GPU for it): then all of the picture is resampled
+  /// (`FloatWarp.ink`).
+  StampRect? get ink {
+    final picture = stamp.stamp;
+    final laid = surface;
+    final laidAt = surfaceCentre;
+    if (picture == null ||
+        laid == null ||
+        laidAt == null ||
+        !identical(picture, surfaceStamp)) {
+      return null;
+    }
+    final read = _inkRead;
+    final inked = identical(read?.of, laid)
+        ? read!.ink
+        : (_inkRead = (of: laid, ink: _inkKnownOf(laid))).ink;
+    if (inked == null) {
+      return null;
+    }
+    return (
+      left: inked.left + stamp.center.x - laidAt.x,
+      top: inked.top + stamp.center.y - laidAt.y,
+      width: (inked.rightExclusive - inked.left).toDouble(),
+      height: (inked.bottomExclusive - inked.top).toDouble(),
+    );
+  }
+
+  /// What [ink] last read, and off which surface.
+  ({BitmapSurface of, _Ink? ink})? _inkRead;
 }
+
+/// A surface's ink, on the canvas ([bitmapSurfaceContentBounds]).
+typedef _Ink = ({int left, int top, int rightExclusive, int bottomExclusive});
+
+/// [surface]'s ink where every tile of it knows its own — else null: what
+/// a tile does not know yet is not asked of the GPU here.
+_Ink? _inkKnownOf(BitmapSurface surface) =>
+    surface.tiles.values.every((tile) => tile.inkBoundsKnown)
+    ? bitmapSurfaceContentBounds(surface)
+    : null;
 
 /// The open transform box as this layer holds it: the box, and the move
 /// session riding it — or none, when a walk carried the box onto a cel
@@ -1087,18 +1155,24 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
 
   /// Whether the drag in hand reads a finger laid down beside it as the
   /// MODIFIER, rather than as the navigate signal that cancels it: a
-  /// transform handle's, and a shape being drawn.
+  /// transform handle's, a move's, and a marquee's — a shape drawn, and a
+  /// box or a lasso traced by any tool.
   ///
   /// 🗣️유저 답 I-69-Q5 메모 (2026-10-08): 「태블릿은 지금 다른거 하던거처럼
   /// 수정자. 즉 터치. 기본적으로 데스크톱의 쉬프트나 컨트롤등 수정자키는
   /// 태블릿에선 터치임. 다만 태블릿 이런거 구분두지않고 그냥 터치면
   /// 수정자란뜻」.
   ///
-  /// ⚠️A shape dragged BY a finger takes one only once it is a gesture of
+  /// ↩️A marquee took one under the shape tool alone until 2026-11-30 —
+  /// that answer's scope, not a rule: 유저 (H120, iPad) 「손가락 모디파이어
+  /// 되는데 올가미툴만 안되. 터치하면 사라져」 — a selection's, a cut's or
+  /// a fill's lasso was cancelled by the finger its Shift reads.
+  ///
+  /// ⚠️A marquee dragged BY a finger takes one only once it is a gesture of
   /// its own ([MarqueeDrag.byTouch]): until it has gone the touch commit
   /// slop the second finger is what it always was, the pair becoming a
   /// screen gesture — or every two-finger zoom begun on the canvas with
-  /// this tool in hand would draw a shape instead.
+  /// this tool in hand would trace a marquee instead.
   bool get _dragTakesAModifierTouch {
     final drag = _drag;
     return drag is TransformDrag ||
@@ -1109,22 +1183,21 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
               byTouch: drag.byTouch,
             )) ||
         (drag is MarqueeDrag &&
-            _aShapeTakesAModifierTouch(
+            _aMarqueeTakesAModifierTouch(
               byTouch: drag.byTouch,
               travel: drag.screenTravel,
             ));
   }
 
-  /// [_dragTakesAModifierTouch] for a shape — drawn [byTouch] or not,
+  /// [_dragTakesAModifierTouch] for a marquee — traced [byTouch] or not,
   /// [travel] along on screen: asked of the drag in hand, and at a press,
   /// of the drag it starts.
-  bool _aShapeTakesAModifierTouch({
+  bool _aMarqueeTakesAModifierTouch({
     required bool byTouch,
     required double travel,
   }) =>
-      widget.tool == CanvasSelectionTool.drawShape &&
-      (!byTouch ||
-          travel >= InteractiveBrushEditCanvasView.kTouchStrokeCommitSlop);
+      !byTouch ||
+      travel >= InteractiveBrushEditCanvasView.kTouchStrokeCommitSlop;
 
   /// Whether the shape being drawn keeps its ratio NOW: the tool's switch,
   /// turned the other way round while the modifier is held — Shift, or the
@@ -1134,7 +1207,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// held before the press and pressed during the drag are one question.
   bool get _shapeKeepsRatioNow =>
       widget.tool == CanvasSelectionTool.drawShape &&
-      widget.shapeKeepsRatio != _shiftHeld;
+      widget.shapeKeepsRatio() != _shiftHeld;
 
   /// Whether the drag's Shift is held now — the key, or the finger the drag
   /// reads as one ([_dragTakesAModifierTouch]).
@@ -1352,6 +1425,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   void dispose() {
     widget.selectionCommands?.removeListener(_adoptChannelRegion);
     widget.selectionCommands?.unbind(this);
+    _hearLandings(const {});
     if (_drag != null) {
       _notifyDragActive(false);
     }
@@ -1395,7 +1469,10 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       cancelTransform: _cancelTransform,
       applyRegion: applyCommittedRegion,
       movePending: () => _movePending,
-      floatsCaughtUp: () => _floats.every((float) => float.preview.caughtUp),
+      floatsCaughtUp: () => _floats.every(
+        (float) =>
+            float.preview.caughtUp && (float.landsOn?.landingCaughtUp ?? true),
+      ),
       // The THIRD caller with the button's old wiring, and the worst of
       // them: `home_page.dart` binds this to `HistoryManager
       // .onBeforeUndoRedo`, which every undo and redo runs
@@ -1930,15 +2007,19 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// the box, the rect it stands on and the tool's knobs, read at the call.
   FloatWarp get floatWarp => _warpOf(_box);
 
-  /// [floatWarp] over one [float] — what its preview resamples.
-  FloatWarp _floatWarpOf(_Float float) => _warpOf(_box, float: float.stamp);
+  /// [floatWarp] over one [float] — what its preview resamples, up to where
+  /// its ink lands ([_Float.ink]).
+  FloatWarp _floatWarpOf(_Float float) =>
+      _warpOf(_box, float: float.stamp, ink: float.ink);
 
-  FloatWarp _warpOf(TransformBox? box, {BrushDab? float}) => FloatWarp(
-    box: box,
-    float: float,
-    options: widget.transformOptions,
-    pasteboard: widget.pasteboard.region,
-  );
+  FloatWarp _warpOf(TransformBox? box, {BrushDab? float, StampRect? ink}) =>
+      FloatWarp(
+        box: box,
+        float: float,
+        ink: ink,
+        options: widget.transformOptions,
+        pasteboard: widget.pasteboard.region,
+      );
 
   /// [box] as the screen shows it now — its handles, what a press lands
   /// on and the chrome over it, read at the call. See [BoxOnScreen].
@@ -2662,22 +2743,26 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     }
     // ⛔THE ONLY PLACE ONE BEGINS, as [_endSession] is the only place one
     // ends. A session is made whole or not at all.
+    final resamples = BoxResamples(this);
     into.session = _MoveSession(
       token: lift.liftToken,
-      floats: [for (final lifted in lift.floats) _floatOf(lifted)],
+      floats: [
+        for (final lifted in lift.floats) _floatOf(lifted, resamples),
+      ],
     );
     return true;
   }
 
   /// [lifted] as this layer floats it, with a resample of its own through
-  /// the one box ([_floatWarpOf]).
-  _Float _floatOf(LiftedFloat lifted) {
+  /// the one box ([_floatWarpOf]) — laid in [resamples]' rounds with every
+  /// other float under it.
+  _Float _floatOf(LiftedFloat lifted, BoxResamples resamples) {
     late final _Float float;
     float = _Float(
       stamp: lifted.stampDab,
       showsOn: lifted.showsOn,
       landsOn: lifted.landsOn,
-      preview: FloatResamplePreview(this, () => _floatWarpOf(float)),
+      preview: FloatResamplePreview(resamples, () => _floatWarpOf(float)),
     );
     // Laid ahead: kept as [_buildFloatSurface] keeps one it laid itself.
     if (lifted.surface case final surface?) {
@@ -2711,6 +2796,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
         // them would be promising something the commit will not deliver.
         clip: pasteboard,
         lands: _landsAs(float, shown.dab),
+        landingUp: float.landsOn?.landingUp,
       );
     }
     // ↩️`_drag is MoveDrag` stood here too, from when a move was its own
@@ -2735,6 +2821,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
             center: CanvasPoint(x: centre.x + offset.x, y: centre.y + offset.y),
           ),
         ),
+        landingUp: float.landsOn?.landingUp,
       );
     }
     return SelectionFloatPaint();
@@ -2771,6 +2858,10 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       overlay.value = null;
     }
     _shownOn = shownOn;
+    _hearLandings({
+      for (final (_, paint) in paints)
+        if (paint.lands?.on case final on?) on.landingCameUp,
+    });
   }
 
   /// Takes back every float this layer handed out ([_landOpenSession]).
@@ -2779,6 +2870,31 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       overlay.value = null;
     }
     _shownOn = {};
+    _hearLandings(const {});
+  }
+
+  /// What tells of a landing coming up on the cels the floats shown land
+  /// on ([FloatLandsOn.landingCameUp]), each heard.
+  Set<Listenable> _heard = {};
+
+  /// Hears [tellings] and no other: a landing laid with no wait for the GPU
+  /// (H108) comes up after the paint that asked for it was handed out, and
+  /// its row shows it once a paint carrying it is ([SelectionFloatPaint.
+  /// landingUp]). Told after a laying is whole — never inside a build.
+  void _hearLandings(Set<Listenable> tellings) {
+    for (final telling in _heard.difference(tellings)) {
+      telling.removeListener(_aLandingCameUp);
+    }
+    for (final telling in tellings.difference(_heard)) {
+      telling.addListener(_aLandingCameUp);
+    }
+    _heard = tellings;
+  }
+
+  void _aLandingCameUp() {
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   CanvasPoint _toCanvas(Offset local) =>
@@ -2816,8 +2932,8 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       // MODIFIER — neither cancel nor navigate. 유저 08-13 asked only that
       // it stop cancelling; 09-22 gave it the meaning. ⚠️The reasoning of
       // both decisions lives on [_aModifierFinger] — read it before moving
-      // this. A shape being drawn takes it the same way (I-69-Q5,
-      // [_dragTakesAModifierTouch]).
+      // this. A move and a marquee take it the same way (I-136, I-69-Q5,
+      // H120 — [_dragTakesAModifierTouch]).
       if (event.kind == PointerDeviceKind.touch && !_dragTakesAModifierTouch) {
         setState(() => _endDrag(cancelled: true, notify: true));
         _syncAnts();
@@ -2897,7 +3013,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
         ModifierKeys.isShiftPressed ||
             _aModifierFingerBeside(
               event.pointer,
-              taken: _aShapeTakesAModifierTouch(byTouch: byTouch, travel: 0),
+              taken: _aMarqueeTakesAModifierTouch(byTouch: byTouch, travel: 0),
             ),
       );
       setState(() {
@@ -3235,6 +3351,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
         ..update(
           _toCanvas(point.localPosition),
           keepsRatio: _shapeKeepsRatioNow,
+          lineStep: widget.shapeSnapAngle(),
           shift: _shiftHeld,
         );
 

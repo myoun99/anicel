@@ -193,20 +193,42 @@ void main() {
     }
   });
 
-  // A finger landing in the middle of the selection tool's drag is the
-  // navigate signal that cancels it (`_dragTakesAModifierTouch`), so one
-  // resting since before its press is no modifier of it either.
-  testWidgets('⛔a drag that takes no finger — the selection tool\'s — reads '
-      'none as its Shift', (tester) async {
-    await pumpLayer(tester, tool: CanvasSelectionTool.select);
-    final resting = await finger(tester);
-    final hand = await pen(tester, const Offset(100, 100));
-    await through(tester, hand, const [Offset(140, 104), Offset(180, 98)]);
-    await up(tester, hand);
-    await up(tester, resting);
+  // 🗣️H120 (유저 2026-11-30, iPad): 「손가락 모디파이어 되는데 올가미툴만
+  // 안되. 터치하면 사라져」 — every tool's lasso reads a finger as its
+  // Shift, as the shape tool's does (`_dragTakesAModifierTouch`).
+  // ↩️Till then a finger landing in the middle of the selection's, the
+  // cut's or the fill's lasso was the navigate signal that cancelled it,
+  // and one resting since before its press was no modifier of it either.
+  for (final tool in [
+    CanvasSelectionTool.select,
+    CanvasSelectionTool.cut,
+    CanvasSelectionTool.fillShape,
+    CanvasSelectionTool.drawShape,
+  ]) {
+    testWidgets('🚨${tool.name}: a finger laid down in the middle of the '
+        'lasso is its Shift, and takes nothing away', (tester) async {
+      await pumpLayer(tester, tool: tool);
+      final hand = await pen(tester, const Offset(100, 100));
+      final resting = await finger(tester);
+      await through(tester, hand, const [Offset(140, 104), Offset(180, 98)]);
+      await up(tester, hand);
+      await up(tester, resting);
 
-    expect(pressedOnTheLine(), (150.0, 130.0), reason: 'no line kept');
-  });
+      expect(pressedOnTheLine(), (150.0, 100.0), reason: 'the line kept');
+    });
+
+    testWidgets('🚨${tool.name}: laid down before the press, a finger is the '
+        'lasso\'s Shift', (tester) async {
+      await pumpLayer(tester, tool: tool);
+      final resting = await finger(tester);
+      final hand = await pen(tester, const Offset(100, 100));
+      await through(tester, hand, const [Offset(140, 104), Offset(180, 98)]);
+      await up(tester, hand);
+      await up(tester, resting);
+
+      expect(pressedOnTheLine(), (150.0, 100.0), reason: 'the line kept');
+    });
+  }
 
   testWidgets('🚨of two fingers resting, the first lifted leaves the second '
       'holding it', (tester) async {

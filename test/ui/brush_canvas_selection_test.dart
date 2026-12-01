@@ -124,6 +124,7 @@ void main() {
       Future<void> Function(CanvasViewport viewport) setViewport,
       ValueNotifier<TransformToolOptions> transformOptions,
       BrushEditCacheInvalidationSink cacheSink,
+      ValueNotifier<BrushToolState> brush,
     })
   >
   pumpSelectionPanel(
@@ -292,6 +293,7 @@ void main() {
       },
       transformOptions: transformOptions,
       cacheSink: cacheSink,
+      brush: brush,
     );
   }
 
@@ -679,8 +681,8 @@ void main() {
     );
     final stamp = previewed!.stamp!;
     final previewBytes = Uint8List.fromList(stamp.rgba);
-    final left = (previewed.center.x - stamp.width / 2).round();
-    final top = (previewed.center.y - stamp.height / 2).round();
+    final landing = stamp.landingRect(previewed.center);
+    final (left, top) = (landing.left, landing.top);
 
     await windowBehind(tester, () async => env.commands.applyTransform());
     await tester.pump();
@@ -938,6 +940,7 @@ void main() {
         Future<void> Function(CanvasViewport viewport) setViewport,
         ValueNotifier<TransformToolOptions> transformOptions,
         BrushEditCacheInvalidationSink cacheSink,
+        ValueNotifier<BrushToolState> brush,
       })
       env,
     ) async {
@@ -8657,6 +8660,67 @@ void main() {
         expect(inkAt(line.coordinator, 215, 229), 0);
       });
 
+      // 🗣️H118 (유저 2026-11-30): 「스냅 체크하면 각도 등장해서 각도 따로
+      // 설정할수있게」 — the step is the tool's, the line's alone.
+      testWidgets('a line keeps to the steps of the angle the tool sets: '
+          'dragged at 26.6°, at 30° in steps of 30', (tester) async {
+        final line = await pumpSelectionPanel(
+          tester,
+          tool: CanvasTool.shape,
+          shapeKind: CanvasShapeKind.line,
+          shapeOptions: kept.copyWith(snapAngle: 30),
+        );
+        await dragOnLayer(
+          tester,
+          const Offset(100, 200),
+          const Offset(200, 250),
+        );
+        await tester.pump();
+        expect(inkAt(line.coordinator, 195, 255), isNonZero, reason: '30°');
+        expect(inkAt(line.coordinator, 195, 247), 0, reason: 'not as dragged');
+        expect(inkAt(line.coordinator, 170, 270), 0, reason: 'nor at 45°');
+      });
+
+      // 🗣️H117 (유저 2026-11-30, 갤탭): 「각도스냅 체크해도 스냅안되고 다시
+      // 체크해제하면 오히려 되고」 — the first shape after the switch moved
+      // was drawn by the switch as it had stood: the panel rebuilds for its
+      // tool and shape alone (H40 ②), and the switch was read at its build.
+      testWidgets('🚨the switch moved reaches the very next shape — on, then '
+          'off again — with the panel standing', (tester) async {
+        final env = await pumpSelectionPanel(
+          tester,
+          tool: CanvasTool.shape,
+          shapeOptions: free,
+        );
+        Future<void> switchTo(ShapeToolOptions options) async {
+          env.brush.value = env.brush.value.copyWith(shapeOptions: options);
+          await tester.pump();
+        }
+
+        await switchTo(kept);
+        await dragOnLayer(
+          tester,
+          const Offset(100, 100),
+          const Offset(200, 150),
+        );
+        await tester.pump();
+        expect(env.coordinator, isASquare(), reason: 'on: the first shape');
+
+        await switchTo(free);
+        await dragOnLayer(
+          tester,
+          const Offset(300, 100),
+          const Offset(400, 150),
+        );
+        await tester.pump();
+        expect(
+          inkAt(env.coordinator, 350, 150),
+          isNonZero,
+          reason: 'off again: the next shape as dragged',
+        );
+        expect(inkAt(env.coordinator, 350, 199), 0);
+      });
+
       testWidgets('with the switch off a shape is as it was dragged', (
         tester,
       ) async {
@@ -8906,11 +8970,15 @@ void main() {
         expect(asked, isNotEmpty, reason: 'two fingers on a still canvas');
       });
 
-      testWidgets('beside any OTHER drag a finger is still the sign to let '
-          'go: a selection being traced is dropped', (tester) async {
+      // 🗣️H120 (유저 2026-11-30, iPad): 「손가락 모디파이어 되는데
+      // 올가미툴만 안되. 터치하면 사라져」. ↩️Till then a finger beside a
+      // selection being traced was the sign to let go, and dropped it.
+      testWidgets('beside a selection being traced a finger is its Shift as '
+          'beside a shape: the selection is made, not dropped', (
+        tester,
+      ) async {
         final env = await pumpSelectionPanel(tester);
         final origin = tester.getTopLeft(find.byKey(layerKey));
-        final before = env.history.undoCount;
 
         final pen = await tester.startGesture(
           origin + const Offset(100, 100),
@@ -8931,8 +8999,11 @@ void main() {
         await finger.up();
         await tester.pump();
 
-        expect(env.commands.region, isNull, reason: 'nothing was selected');
-        expect(env.history.undoCount, before);
+        expect(
+          env.commands.region,
+          isNotNull,
+          reason: 'the selection traced beside the finger was made',
+        );
       });
 
       testWidgets('the switch is the shape tool\'s: the fill tool\'s shape '
@@ -9444,8 +9515,8 @@ void main() {
     final stamp = previewed!.stamp!;
     expect(
       (
-        left: (previewed.center.x - stamp.width / 2).round(),
-        top: (previewed.center.y - stamp.height / 2).round(),
+        left: stamp.landingRect(previewed.center).left,
+        top: stamp.landingRect(previewed.center).top,
         width: stamp.width,
         height: stamp.height,
       ),

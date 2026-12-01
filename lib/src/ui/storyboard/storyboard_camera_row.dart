@@ -139,6 +139,9 @@ class _StoryboardCameraRow extends KeptPiece
       context,
       keys: _keys(),
       onEdit: onEdit == null ? null : (_) => onEdit(),
+      onShiftPress: stripSelect?.shiftFrom == null
+          ? null
+          : standDownForTheRange,
       over: [
         if (stripSelect case final select?) ...[
           ..._gestureSlots(_cellsOf(select)),
@@ -166,6 +169,7 @@ class _StoryboardCameraRow extends KeptPiece
     moveBy: (frameDelta) => select.move?.onUpdate(frameDelta, null),
     endMove: select.move?.onEnd ?? _noMove,
     cancelMove: select.move?.onCancel ?? _noMove,
+    shiftFrom: select.shiftFrom,
   );
 
   /// The selection's band — the timeline's ONE band decoration — over the

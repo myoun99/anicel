@@ -1205,6 +1205,7 @@ enum AppStrings {
   String get cnCutHead => _s('cnCutHead');
   String get cnCutTail => _s('cnCutTail');
   String get cnWholeCut => _s('cnWholeCut');
+  String get cnOlLength => _s('cnOlLength');
 
   /// What the timesheet PRINTS — read from the NOTATION language's table,
   /// not the program's (`timesheetWordsIn`): its header boxes' labels, and
@@ -1233,6 +1234,7 @@ enum AppStrings {
   /// 레이어 · 프레임은 아이콘 말고 텍스트), so all three need a short word.
   String get tlCut => _s('tlCut');
   String get cutCommands => _s('cutCommands');
+  String get cutEndLine => _s('cutEndLine');
   String get cutSettingsTitle => _s('cutSettingsTitle');
 
   // --- The media pool ---
@@ -2078,6 +2080,8 @@ enum AppStrings {
   String get shapeToolCornersSharp => _s('shapeToolCornersSharp');
   String get shapeToolCornersRound => _s('shapeToolCornersRound');
   String get shapeToolRatioLock => _s('shapeToolRatioLock');
+  String get shapeToolAngleSnap => _s('shapeToolAngleSnap');
+  String get shapeToolSnapAngle => _s('shapeToolSnapAngle');
   /// A built-in brush's or group's name, by its `builtin-*` id — written ONCE,
   /// when the library makes the built-ins. 유저 2026-09-15
   /// (brush-preset-names-language-Q1): 「만들 때 그 언어로 적는다」. From then
@@ -3053,6 +3057,7 @@ enum AppStrings {
     'systemStatusHelp':
         'Which implementation each subsystem is running right now. Fallback paths keep the app working but usually run slower — the names are searchable if you want the details.',
     'cutCommands': 'Cut commands',
+    'cutEndLine': 'End line',
     'cutSettingsTitle': 'Cut settings',
     'mediaActions': 'Media actions',
     'mediaPoolEmpty': 'No media',
@@ -3589,6 +3594,8 @@ enum AppStrings {
     'shapeToolCornersSharp': 'Sharp',
     'shapeToolCornersRound': 'Round',
     'shapeToolRatioLock': 'Lock ratio',
+    'shapeToolAngleSnap': 'Angle snap',
+    'shapeToolSnapAngle': 'Angle',
     'brBrushesTitle': 'Brushes',
     'brGroupNameField': 'Group name',
     'commonCreate': 'Create',
@@ -3973,6 +3980,7 @@ enum AppStrings {
     'cnCutHead': 'Cut head',
     'cnCutTail': 'Cut tail',
     'cnWholeCut': 'Full cut',
+    'cnOlLength': 'Incl. O.L',
     'sheetPrintEpisode': 'Ep.no',
     'sheetPrintTitle': 'Title',
     'sheetPrintScene': 'Scene',
@@ -4823,6 +4831,7 @@ enum AppStrings {
     'shortcutAction.canvas-zoom-in': 'ズームイン',
     'shortcutAction.canvas-zoom-out': 'ズームアウト',
     'cutCommands': 'カット操作',
+    'cutEndLine': 'エンドライン',
     'shortcutAction.cut-new': '新規カット',
     'shortcutAction.cut-rename': 'カット名を変更',
     'shortcutAction.cut-edit-note': 'カットメモを編集',
@@ -5426,6 +5435,8 @@ enum AppStrings {
     'shapeToolCornersSharp': 'シャープ',
     'shapeToolCornersRound': '丸',
     'shapeToolRatioLock': '比率を固定',
+    'shapeToolAngleSnap': '角度スナップ',
+    'shapeToolSnapAngle': '角度',
     'brBrushesTitle': 'ブラシ',
     'brGroupNameField': 'グループ名',
     'commonCreate': '作成',
@@ -5942,6 +5953,7 @@ enum AppStrings {
     'cnCutHead': 'カット頭',
     'cnCutTail': 'カット尻',
     'cnWholeCut': '全尺',
+    'cnOlLength': 'O.L 含む尺',
     'sheetPrintEpisode': '話数',
     'sheetPrintTitle': 'タイトル',
     'sheetPrintScene': 'シーン',
@@ -6804,6 +6816,7 @@ enum AppStrings {
     'shortcutAction.canvas-zoom-in': '확대',
     'shortcutAction.canvas-zoom-out': '축소',
     'cutCommands': '컷 명령',
+    'cutEndLine': '엔드라인',
     'shortcutAction.cut-new': '새 컷',
     'shortcutAction.cut-rename': '컷 이름 변경',
     'shortcutAction.cut-edit-note': '컷 메모 편집',
@@ -7399,6 +7412,8 @@ enum AppStrings {
     'shapeToolCornersSharp': '각지게',
     'shapeToolCornersRound': '둥글게',
     'shapeToolRatioLock': '비율 고정',
+    'shapeToolAngleSnap': '각도 스냅',
+    'shapeToolSnapAngle': '각도',
     'brBrushesTitle': '브러시',
     'brGroupNameField': '그룹 이름',
     'commonCreate': '만들기',
@@ -7916,6 +7931,7 @@ enum AppStrings {
     'cnCutHead': '컷 앞',
     'cnCutTail': '컷 뒤',
     'cnWholeCut': '컷 전체',
+    'cnOlLength': 'O.L 포함 길이',
     'sheetPrintEpisode': '화수',
     'sheetPrintTitle': '제목',
     'sheetPrintScene': '씬',
@@ -8832,6 +8848,7 @@ enum AppStrings {
     'shortcutAction.canvas-zoom-in': 'Zoom avant',
     'shortcutAction.canvas-zoom-out': 'Zoom arrière',
     'cutCommands': 'Commandes de plan',
+    'cutEndLine': 'Ligne de fin',
     'shortcutAction.cut-new': 'Nouveau plan',
     'shortcutAction.cut-rename': 'Renommer le plan',
     'shortcutAction.cut-edit-note': 'Modifier la note du plan',
@@ -9530,6 +9547,8 @@ enum AppStrings {
     'shapeToolCornersSharp': 'Vifs',
     'shapeToolCornersRound': 'Arrondis',
     'shapeToolRatioLock': 'Verrouiller les proportions',
+    'shapeToolAngleSnap': 'Cran d’angle',
+    'shapeToolSnapAngle': 'Angle',
     'brBrushesTitle': 'Brosses',
     'brGroupNameField': 'Nom du groupe',
     'commonCreate': 'Créer',
@@ -10085,6 +10104,7 @@ enum AppStrings {
     'cnCutHead': 'Début de plan',
     'cnCutTail': 'Fin de plan',
     'cnWholeCut': 'Plan entier',
+    'cnOlLength': 'Avec O.L',
     'sheetPrintEpisode': 'Ép.',
     'sheetPrintTitle': 'Titre',
     'sheetPrintScene': 'Scène',
@@ -10877,6 +10897,7 @@ enum AppStrings {
     'shortcutAction.canvas-zoom-in': '放大',
     'shortcutAction.canvas-zoom-out': '缩小',
     'cutCommands': '镜头命令',
+    'cutEndLine': '结束线',
     'shortcutAction.cut-new': '新建镜头',
     'shortcutAction.cut-rename': '重命名镜头',
     'shortcutAction.cut-edit-note': '编辑镜头备注',
@@ -11451,6 +11472,8 @@ enum AppStrings {
     'shapeToolCornersSharp': '尖角',
     'shapeToolCornersRound': '圆角',
     'shapeToolRatioLock': '锁定比例',
+    'shapeToolAngleSnap': '角度吸附',
+    'shapeToolSnapAngle': '角度',
     'brBrushesTitle': '画笔',
     'brGroupNameField': '组名称',
     'commonCreate': '创建',
@@ -11979,6 +12002,7 @@ enum AppStrings {
     'cnCutHead': '镜头开头',
     'cnCutTail': '镜头结尾',
     'cnWholeCut': '全长',
+    'cnOlLength': '含 O.L 时长',
     'sheetPrintEpisode': '话数',
     'sheetPrintTitle': '标题',
     'sheetPrintScene': '场景',

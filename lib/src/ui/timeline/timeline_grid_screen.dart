@@ -893,6 +893,16 @@ class _RenderGridScreen extends RenderBox {
 /// which lay of the rows' tiles it shows ([_GridScreen._laysMade]).
 typedef _LaidFor = ({Rect at, int lay});
 
+/// What a row laid on its grid's screen — the part [from] of [picture],
+/// [onTheBox] — and the lay of the screen it was first laid with there
+/// ([_RenderGridScreenSlot._sinceLaid]).
+typedef _LaidOnTheBox = ({
+  TimelineGridTilePicture picture,
+  Rect from,
+  Rect onTheBox,
+  int since,
+});
+
 /// A grid's screen in the frame's layers, asked what it shows
 /// ([_RenderGridScreen._composited]) as every frame's scene is built — once
 /// every row the frame paints has laid what it lays. So it is added to every
@@ -923,6 +933,14 @@ class _ScreenLayer extends TextureLayer {
   /// null where it was added whole, or not at all.
   Path? _shownOnly;
 
+  /// 🚨SHOWN AS EVERY SCREEN OF THE ENGINE'S IS
+  /// ([EngineScreenTexture.shownOver]) — the texture in the app, and in a
+  /// test, which shows none, the screen read back. ↩️It added the texture
+  /// itself (`super.addToScene`): a capture of a test — the guide's
+  /// pictures (`test/guide_shots`) — showed every block a row laid here
+  /// with no body, its words alone over the panel (card
+  /// guide-shots-show-the-timeline-with-no-blocks, 유저 2026-11-30: 「대사의
+  /// se블록이 비어있는데? 흰색이아니고?」).
   @override
   void addToScene(ui.SceneBuilder builder) {
     final shown = _shown = _box._composited();
@@ -931,13 +949,13 @@ class _ScreenLayer extends TextureLayer {
       return;
     }
     final only = _shownOnly = _box._shownPart(shown.at);
-    if (only == null) {
-      super.addToScene(builder);
-      return;
+    if (only != null) {
+      builder.pushClipPath(only);
     }
-    builder.pushClipPath(only);
-    super.addToScene(builder);
-    builder.pop();
+    EngineScreenTexture.shownOver(shown.at, shown.id).addToScene(builder);
+    if (only != null) {
+      builder.pop();
+    }
   }
 }
 
@@ -1020,9 +1038,20 @@ abstract class TimelineGridScreenClip extends CustomClipper<Path> {
 abstract interface class TimelineGridScreenLaying {
   /// Lays [tile] on the screen this paint, and every paint of the screen
   /// till the row paints again — holding its picture till then — and
-  /// answers whether the frame up already shows what of the row it lays
-  /// ([of]: the same from paint to paint, a span, a band). Where it does
+  /// answers whether the frame up already shows it: that part of that
+  /// picture, where the row lays it on the screen's box. Where it does
   /// not, the row draws that itself as well, till a frame up does.
+  ///
+  /// 🚨WHAT IS LAID, NOT WHAT IT IS CALLED (card a-zoom-in-frame-lays-a-
+  /// rows-cells-off-its-end-line, 검증/서피스 11-24): an Alt+wheel step in,
+  /// and for a frame a row's cells stood as wide as before it, from where
+  /// the step scrolled the axis to — ~170 px short of the end line. A part
+  /// was told by a name the row gave it (`of`, a span's frames), and a
+  /// step that kept a span's frames laid it anew under its old name: the
+  /// row took the frame up, laid at the width before the step, as showing
+  /// it — and that frame went up at the box's place, which the scroll had
+  /// moved. An edit's span baked anew, and a band baked again, went the
+  /// same way.
   ///
   /// 🚨WHAT A ROW STOPS DRAWING IS ON THE FRAME UP, or the row goes on
   /// drawing it (card a-fast-vertical-timeline-scroll-paints-row-pictures-
@@ -1032,7 +1061,7 @@ abstract interface class TimelineGridScreenLaying {
   /// its tile came in, and stood on no frame till the GPU finished the one
   /// that laid it: 🧪the dialogue's ground gone under its words · the cell
   /// bars gone beside their numbers, as a fast scroll came to rest.
-  bool lay(TimelineGridScreenTile tile, {required Object of});
+  bool lay(TimelineGridScreenTile tile);
 }
 
 /// A slot on no screen that a test paints a row through by hand
@@ -1096,9 +1125,10 @@ class _RenderGridScreenSlot extends RenderProxyBox
   /// What the row laid in its last paint.
   final List<TimelineGridScreenTile> _laid = [];
 
-  /// The lay of the screen each part of the row its last paint laid ([of])
-  /// was first laid with: on the frame up once that lay is ([_layUp]).
-  Map<Object, int> _laidSince = {};
+  /// What the row's last paint laid, each on the screen's box, and the lay
+  /// of the screen it was first laid with there: on the frame up once that
+  /// lay is ([_layUp]).
+  List<_LaidOnTheBox> _laidSince = [];
 
   /// Whether the row's last paint laid what the frame up does not show —
   /// and so drew it itself as well, till a frame up does.
@@ -1151,7 +1181,7 @@ class _RenderGridScreenSlot extends RenderProxyBox
     _lays = false;
     // Laid on that screen, by its count: on another, or back on it, the
     // row's parts are laid anew.
-    _laidSince = {};
+    _laidSince = [];
     screen?._unheld.remove(this);
     if (screen != null && screen._slots.remove(this)) {
       screen._rowChanged();
@@ -1163,8 +1193,8 @@ class _RenderGridScreenSlot extends RenderProxyBox
   List<Rect>? _clipRects;
 
   @override
-  bool lay(TimelineGridScreenTile tile, {required Object of}) {
-    final up = _isUp(of);
+  bool lay(TimelineGridScreenTile tile) {
+    final up = _isUp(tile);
     final rects = _clipRects ??= _clip?.rectsIn(size);
     for (final part in rects == null
         ? [tile]
@@ -1183,15 +1213,15 @@ class _RenderGridScreenSlot extends RenderProxyBox
   /// frame up is not shown under them ([_RenderGridScreen._shownPart]).
   final List<Rect> _drawnItself = [];
 
-  /// Whether the frame up shows [of] — laid since a lay it shows. A slot on
-  /// no screen answers as a test made it
+  /// Whether the frame up shows [tile] — laid there since a lay it shows. A
+  /// slot on no screen answers as a test made it
   /// ([TimelineGridScreenSlot.debugSlot]).
-  bool _isUp(Object of) {
+  bool _isUp(TimelineGridScreenTile tile) {
     final screen = _screen;
     if (screen == null) {
       return _debugShownUp;
     }
-    final since = _laidSince[of] ??= _laidBefore[of] ?? screen._laysMade + 1;
+    final since = _sinceLaid(tile, screen);
     final up = screen._layUp;
     // And laid where it holds the row as it stands now ([_RenderGridScreen
     // .performLayout]): a lay since which the row was not on its pixels.
@@ -1205,8 +1235,66 @@ class _RenderGridScreenSlot extends RenderProxyBox
     return shows;
   }
 
+  /// The lay of [screen] that [tile] was first laid with where it stands on
+  /// the screen's box — by this paint, or the one before — or the lay to
+  /// come where neither laid it there.
+  int _sinceLaid(TimelineGridScreenTile tile, _GridScreen screen) {
+    final onTheBox = MatrixUtils.transformRect(
+      _toTheBox ??= getTransformTo(screen._box),
+      tile.onto,
+    );
+    for (final laid in _laidSince) {
+      if (_isLaid(laid, tile, onTheBox)) {
+        return laid.since;
+      }
+    }
+    var since = screen._laysMade + 1;
+    for (final laid in _laidBefore) {
+      if (_isLaid(laid, tile, onTheBox)) {
+        since = laid.since;
+        break;
+      }
+    }
+    _laidSince.add((
+      picture: tile.picture,
+      from: tile.from,
+      onTheBox: onTheBox,
+      since: since,
+    ));
+    return since;
+  }
+
+  /// Whether [laid] is [tile] standing [onTheBox]: the same picture, the
+  /// same part of it, at the same place on the screen's box.
+  ///
+  /// ON THE BOX, not on the row: a frame up stands at the box's place, and
+  /// a scroll that crosses into another window of frames lays the row's box
+  /// elsewhere and its cells where they stood
+  /// (`TimelineFrameGeometry.windowedAt`) — taken as something else, every
+  /// crossing would draw a frame of every row's cells. Within a hair: the
+  /// window's origin is taken off the cells and added back, which is not
+  /// exact for every origin — the hair
+  /// `TimelineFrameGeometry.laysPiecesOutAs` tells the same by.
+  static bool _isLaid(
+    _LaidOnTheBox laid,
+    TimelineGridScreenTile tile,
+    Rect onTheBox,
+  ) {
+    final at = laid.onTheBox;
+    return identical(laid.picture, tile.picture) &&
+        laid.from == tile.from &&
+        (at.left - onTheBox.left).abs() < 1e-6 &&
+        (at.top - onTheBox.top).abs() < 1e-6 &&
+        (at.right - onTheBox.right).abs() < 1e-6 &&
+        (at.bottom - onTheBox.bottom).abs() < 1e-6;
+  }
+
   /// [_laidSince] as the paint before this one left it.
-  Map<Object, int> _laidBefore = const {};
+  List<_LaidOnTheBox> _laidBefore = const [];
+
+  /// How the row stands on the screen's box in the paint under way: taken
+  /// once a paint that lays, as the clip's rects are ([_clipRects]).
+  Matrix4? _toTheBox;
 
   /// Whether the frame up was laid where it holds the row, asked once a
   /// paint that lays ([_RenderGridScreen._upHolds]).
@@ -1248,9 +1336,10 @@ class _RenderGridScreenSlot extends RenderProxyBox
   void _paintRow(void Function() paint) {
     _letGo();
     _clipRects = null;
+    _toTheBox = null;
     _heldByTheFrameUp = null;
     _laidBefore = _laidSince;
-    _laidSince = {};
+    _laidSince = [];
     _drawsWhatIsNotUp = false;
     final screen = _screen;
     screen?._rowChanged();

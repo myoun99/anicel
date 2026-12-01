@@ -161,50 +161,119 @@ class _CanvasPanelLift {
       _landingDabs(cel.eraseDab, stampInArtwork(stampDab, cel.placement));
 
   /// What [key]'s cel will SHOW where [stampDab] — on the canvas — lands
-  /// ([FloatLandsOn.landingShown]): made once for each place a hand carries
-  /// the float to, as the text in hand's landing is
+  /// ([FloatLandsOn.landingShown]): made for each place a hand carries the
+  /// float to, as the text in hand's landing is
   /// (`_CanvasPanelText._landingOf`, F-344-Q3), and let go of once another
   /// takes its place or the session ends.
+  ///
+  /// 🚨THE NEWEST ASKED, LAID WITH NO WAIT FOR THE GPU, THE LAST ONE LAID
+  /// WHOLE STANDING MEANWHILE ([LaidWhole] — the law the float's resample
+  /// is laid by). 🔬H108 (a-big-transform-freezes-and-the-canvas-stops-
+  /// following, 2026-11-30, S5_BA cut 352 with every eye on): ↩️each was
+  /// made here waited, at every resample a box turned showed, and stood in
+  /// the line of all the GPU was handed — 56 floats' resamples: the UI
+  /// stood 1.2 to 3 s at a time. Only the first is made at once: nothing
+  /// is up to stand meanwhile, and a float on a row that keys a colour
+  /// away would show unkeyed till it was.
   LandingPreview? landingShownOn(BrushFrameKey key, BrushDab stampDab) {
     final cel = _session?.celOf(key);
     if (cel == null) {
       return null;
     }
-    final kept = cel.landing;
-    if (kept != null &&
-        identical(kept.stamp.stamp, stampDab.stamp) &&
-        kept.stamp.center == stampDab.center) {
-      return kept.shown;
+    final landings = cel.landings ??= LaidWhole(
+      begin: (stamp) => _laidOnceTold(cel, stamp),
+      holds: (landing, stamp) => landing.isOf(stamp),
+    );
+    if (landings.shown == null) {
+      final landed = _landedOn(cel, stampDab);
+      landings.stand(
+        _CelLanding(stampDab)
+          ..shown = landed == null
+              ? null
+              : _standing(
+                  landed.region,
+                  celSurfaceWithTextsLaid(landed.surface),
+                ),
+        stampDab,
+      );
+    } else {
+      landings.ask(stampDab);
     }
-    cel.letTheLandingGo();
-    final landed = _landedOn(cel, stampDab);
-    final shown = landed == null ? null : _landingPicture(landed);
-    cel.landing = (stamp: stampDab, shown: shown);
-    return shown;
+    return landings.shown!.shown;
   }
 
-  /// The picture of [landed] — the cel as a confirm leaves it — over the
-  /// region it lands in, its texts laid ([celSurfaceWithTextsLaid]): the
-  /// row's chain, its keys and its plugins, runs over it on the engine as it
-  /// runs over the cel.
+  /// Told whenever a landing laid with no wait for the GPU comes up on any
+  /// cel the lift holds ([FloatLandsOn.landingCameUp]).
+  final Telling _landingCameUp = Telling();
+
+  /// The landing of [cel] where [stampDab] lands, begun with no wait for
+  /// the GPU ([_layOnceTold]).
+  _CelLanding _laidOnceTold(_LiftedCel cel, BrushDab stampDab) {
+    final landing = _CelLanding(stampDab);
+    unawaited(_layOnceTold(cel, landing));
+    return landing;
+  }
+
+  /// [landing] laid as [landingShownOn]'s first is — the cel as its confirm
+  /// leaves it ([_landedOn]), its texts laid ([celSurfaceWithTextsLaid]) —
+  /// each by its door with no wait for the GPU, and put up once whole,
+  /// unless the session let it go meanwhile; then the newest asked since is
+  /// begun ([LaidWhole]). One given up — refused, or its tiles not put
+  /// after all — leaves what is up standing.
+  Future<void> _layOnceTold(_LiftedCel cel, _CelLanding landing) async {
+    var givenUp = false;
+    void unput() => givenUp = true;
+    CelTextLanding? shown;
+    try {
+      final landed = await _landedOnceTold(cel, landing.stamp, unput: unput);
+      if (landed != null && !givenUp) {
+        shown = _standing(
+          landed.region,
+          await celSurfaceWithTextsLaidOnceTold(landed.surface, unput: unput),
+        );
+      }
+    } on GpuRefused {
+      givenUp = true;
+    }
+    final landings = cel.landings;
+    if (landings == null || !identical(landings.laying, landing)) {
+      shown?.letGo();
+      return;
+    }
+    if (givenUp) {
+      shown?.letGo();
+      if (landings.layingGivenUp()) {
+        landings.layTheNewest();
+      }
+      return;
+    }
+    landing.shown = shown;
+    final was = landings.shown;
+    if (landings.laid() == null) {
+      shown?.letGo();
+    } else {
+      was?.shown?.letGo();
+      _landingCameUp.tell();
+    }
+    landings.layTheNewest();
+  }
+
+  /// The picture of [shown] — the cel as a confirm leaves it, its texts
+  /// laid — over the [region] it lands in: the row's chain, its keys and
+  /// its plugins, runs over it on the engine as it runs over the cel.
   ///
   /// ↩️Over the whole cel where the row's chain ran a plugin at its head
   /// (🗣️I-132-Q32 b: it may change the cel anywhere), while that plugin ran
   /// on the CPU, over the cel alone — until it was a step of the chain
   /// (float-warp-resamples-in-the-c-engine (2), 2026-11-11).
-  CelTextLanding _landingPicture(
-    ({BitmapSurface surface, DirtyRegion region}) landed,
-  ) {
-    final shown = celSurfaceWithTextsLaid(landed.surface);
-    return CelTextLanding.standing(
-      landed.region,
-      {
-        for (final one in tilesCovering(shown, landed.region))
-          one.coord: one.tile,
-      },
-      () => bitmapSurfaceRegionPixels(shown, landed.region),
-    );
-  }
+  CelTextLanding _standing(DirtyRegion region, BitmapSurface shown) =>
+      CelTextLanding.standing(
+        region,
+        {
+          for (final one in tilesCovering(shown, region)) one.coord: one.tile,
+        },
+        () => bitmapSurfaceRegionPixels(shown, region),
+      );
 
   /// [cel] as it will stand once [stampDab] — on the canvas — lands on it,
   /// and the region of the cel's grid it lands in: what its confirm lands
@@ -220,6 +289,49 @@ class _CanvasPanelLift {
     _LiftedCel cel,
     BrushDab stampDab,
   ) {
+    final asked = _landingAsked(cel, stampDab);
+    if (asked == null) {
+      return null;
+    }
+    final (:holed, :stamp, :region) = asked;
+    return (
+      surface: materializeBrushDabSequenceOnBitmapSurface(
+        surface: holed,
+        sequence: BrushDabSequence([stamp]),
+      ).surface,
+      region: region,
+    );
+  }
+
+  /// [_landedOn] with no wait for the GPU (`materializeStampOnceTold`, the
+  /// same stamp laid by the same kernel — its door alone another). [unput]
+  /// is called where its tiles were not put after all.
+  Future<({BitmapSurface surface, DirtyRegion region})?> _landedOnceTold(
+    _LiftedCel cel,
+    BrushDab stampDab, {
+    required void Function() unput,
+  }) async {
+    final asked = _landingAsked(cel, stampDab);
+    if (asked == null) {
+      return null;
+    }
+    final (:holed, :stamp, :region) = asked;
+    final landed = await materializeStampOnceTold(
+      surface: holed,
+      dab: stamp,
+      unput: unput,
+    );
+    return (surface: landed.surface, region: region);
+  }
+
+  /// What [_landedOn] lays: the stamp of [cel]'s landing where [stampDab]
+  /// lands, on the hole the session holds, over the region of the cel's
+  /// grid it lands in — null where it lands past the pasteboard, or the
+  /// hole cannot be cut.
+  ({BitmapSurface holed, BrushDab stamp, DirtyRegion region})? _landingAsked(
+    _LiftedCel cel,
+    BrushDab stampDab,
+  ) {
     final holed = holedSurfaceFor(cel.key);
     if (holed == null) {
       return null;
@@ -231,13 +343,7 @@ class _CanvasPanelLift {
     if (region == null) {
       return null;
     }
-    return (
-      surface: materializeBrushDabSequenceOnBitmapSurface(
-        surface: holed,
-        sequence: BrushDabSequence([stamp]),
-      ).surface,
-      region: region,
-    );
+    return (holed: holed, stamp: stamp, region: region);
   }
 
   /// 🗣️F-615 — the work a confirm of the session [liftToken] has ahead of
@@ -275,35 +381,39 @@ class _CanvasPanelLift {
       final historyManager = _state.widget.historyManager;
       final doors = _selectionDoors();
       final landed = <BrushFrameKey, Command>{};
+      final laid = <BrushDab>[];
       for (final (i, cel) in session.cels.indexed) {
-        landed.putIfAbsent(
-          coordinator.frameStore.canonicalKeyOf(cel.key),
-          () => BrushLiftMoveHistoryCommand(
-            coordinator: coordinator,
-            frameKey: cel.key,
-            // ⛔THE LIVE SURFACE IS THE PRE-LIFT PICTURE NOW. It used to be a
-            // snapshot taken before the erase and held for the whole
-            // session, outside every budget; there is nothing to take a
-            // snapshot of ahead of time when the session writes nothing.
-            preLiftSurface: coordinator.currentSurfaceOf(cel.key),
-            landingDabs: _landingOf(cel, stampDabs[i]),
-            cacheInvalidationSink: _state.widget.cacheInvalidationSink,
-            // 🚨THE SELECTION TRAVELS WITH THE PIXELS. 유저 2026-08-27:
-            // 「언두 하면 그림만 돌리는게아니라 선택도 이전 선택으로
-            // 되돌리기」 — a transform moves the outline as much as the
-            // drawing, and one confirm has to come back as one undo. It
-            // rides the FIRST cel's landing, once: one outline, one step.
-            //
-            // 🚨★★★**THE SELECTION THE SESSION OPENED WITH, NOT THE ONE
-            // STANDING NOW** (F-231 ②, 유저 2026-09-29: 「언두하면 선택도구
-            // 개미행렬 라인이 과거로 안돌아가고 그것만 남아있는데」). This
-            // read the channel here, at the confirm — after the box had
-            // already moved the region onto the landed pixels — so the undo
-            // "restored" the moved outline and only the pixels went back.
-            regionBefore: i == 0 ? session.userSelection : null,
-            readRegion: i == 0 ? doors.read : null,
-            restoreRegion: i == 0 ? doors.restore : null,
-          ),
+        final key = coordinator.frameStore.canonicalKeyOf(cel.key);
+        if (landed.containsKey(key)) {
+          continue;
+        }
+        final landing = _landingOf(cel, stampDabs[i]);
+        laid.add(landing.last);
+        landed[key] = BrushLiftMoveHistoryCommand(
+          coordinator: coordinator,
+          frameKey: cel.key,
+          // ⛔THE LIVE SURFACE IS THE PRE-LIFT PICTURE NOW. It used to be a
+          // snapshot taken before the erase and held for the whole
+          // session, outside every budget; there is nothing to take a
+          // snapshot of ahead of time when the session writes nothing.
+          preLiftSurface: coordinator.currentSurfaceOf(cel.key),
+          landingDabs: landing,
+          cacheInvalidationSink: _state.widget.cacheInvalidationSink,
+          // 🚨THE SELECTION TRAVELS WITH THE PIXELS. 유저 2026-08-27:
+          // 「언두 하면 그림만 돌리는게아니라 선택도 이전 선택으로
+          // 되돌리기」 — a transform moves the outline as much as the
+          // drawing, and one confirm has to come back as one undo. It
+          // rides the FIRST cel's landing, once: one outline, one step.
+          //
+          // 🚨★★★**THE SELECTION THE SESSION OPENED WITH, NOT THE ONE
+          // STANDING NOW** (F-231 ②, 유저 2026-09-29: 「언두하면 선택도구
+          // 개미행렬 라인이 과거로 안돌아가고 그것만 남아있는데」). This
+          // read the channel here, at the confirm — after the box had
+          // already moved the region onto the landed pixels — so the undo
+          // "restored" the moved outline and only the pixels went back.
+          regionBefore: i == 0 ? session.userSelection : null,
+          readRegion: i == 0 ? doors.read : null,
+          restoreRegion: i == 0 ? doors.restore : null,
         );
       }
       if (historyManager == null) {
@@ -311,18 +421,41 @@ class _CanvasPanelLift {
         for (final landing in landed.values) {
           landing.execute();
         }
-        return;
+      } else {
+        historyManager.executeAsOneStep(
+          landed.values.first.description,
+          _range.landingsPerCel(session, landed, carry).values.toList(),
+        );
       }
-      historyManager.executeAsOneStep(
-        landed.values.first.description,
-        _range.landingsPerCel(session, landed, carry).values.toList(),
-      );
+      _letGoOfWhatItLaid(session, laid);
     }
 
     if (_state.mounted) {
       _state._rebuild(run);
     } else {
       run();
+    }
+  }
+
+  /// Lets go of the pictures of what [session]'s confirm laid — [laid], its
+  /// own cels' stamps, and each row's of the range it reached — and of
+  /// what they were made of on the engine ([EngineStampPictures.letGo]),
+  /// once its step has asked every landing of them.
+  ///
+  /// 🗣️a-transform-box-that-ended-keeps-its-mask-and-pictures-alive ⓑ
+  /// (브러시/렌더링 2026-12-01 07:57 ③): 「놓는 때 = 그 확정의 마지막 착지를
+  /// 청한 뒤」 — not after the first: a confirm behind the wait window asks
+  /// a row's landing at a time ([_ConfirmRange.ahead]), and the step lands
+  /// what was asked ahead. The engine lets a picture go on its thread
+  /// behind every landing asked before it.
+  static void _letGoOfWhatItLaid(_MoveSession session, List<BrushDab> laid) {
+    for (final dab in [
+      ...laid,
+      for (final work in session.range.values) ?work.stamp,
+    ]) {
+      if (dab.stamp case final stamp?) {
+        EngineStampPictures.letGo(stamp);
+      }
     }
   }
 
@@ -590,30 +723,29 @@ class _ConfirmRange {
           _state.widget.selectionMaskOptions?.value ??
           SelectionMaskOptions.none,
     );
+    if (lift == null) {
+      return (from: surface, landing: null, stamp: null);
+    }
+    // ⚠️The SAME mapping the standing cel's float went through, on this
+    // cel's own pixels — affine, quad or mesh, whichever the box was doing
+    // ([StampCarry]). A pure translation still costs nothing: the carry
+    // moves the centre.
+    final stamp = carry == null
+        ? lift.stampDab
+        : stampInArtwork(
+            carry.through(stampOnCanvas(lift.stampDab, placement)),
+            placement,
+          );
     return (
       from: surface,
-      landing: lift == null
-          ? null
-          : BrushLiftMoveHistoryCommand(
-              coordinator: coordinator,
-              frameKey: row.key,
-              preLiftSurface: surface,
-              landingDabs: _landingDabs(
-                lift.eraseDab,
-                // ⚠️The SAME mapping the standing cel's float went through,
-                // on this cel's own pixels — affine, quad or mesh,
-                // whichever the box was doing ([StampCarry]). A pure
-                // translation still costs nothing: the carry moves the
-                // centre.
-                carry == null
-                    ? lift.stampDab
-                    : stampInArtwork(
-                        carry.through(stampOnCanvas(lift.stampDab, placement)),
-                        placement,
-                      ),
-              ),
-              cacheInvalidationSink: _state.widget.cacheInvalidationSink,
-            ),
+      landing: BrushLiftMoveHistoryCommand(
+        coordinator: coordinator,
+        frameKey: row.key,
+        preLiftSurface: surface,
+        landingDabs: _landingDabs(lift.eraseDab, stamp),
+        cacheInvalidationSink: _state.widget.cacheInvalidationSink,
+      ),
+      stamp: stamp,
     );
   }
 
@@ -728,11 +860,13 @@ typedef _RangeRow = ({
   LayerPlacement? placement,
 });
 
-/// What a row of the range lands as — null when its cel lands nothing —
-/// and the picture it was worked out from, the only one it may land on.
+/// What a row of the range lands as — null when its cel lands nothing —,
+/// the stamp that landing lays, and the picture it was worked out from, the
+/// only one it may land on.
 typedef _RowWork = ({
   BitmapSurface from,
   BrushLiftMoveHistoryCommand? landing,
+  BrushDab? stamp,
 });
 
 /// One cel an open move session holds lifted: which cel, the erase that
@@ -772,16 +906,32 @@ class _LiftedCel {
   /// computation.
   BitmapSurface? holed;
 
-  /// What the cel will show where its float was last asked to land
-  /// ([_CanvasPanelLift.landingShownOn]): the stamp it was made for and the
-  /// landing — null where it lands nowhere.
-  ({BrushDab stamp, CelTextLanding? shown})? landing;
+  /// What the cel will show where its float is asked to land
+  /// ([_CanvasPanelLift.landingShownOn]): the place asked last, the one
+  /// being laid, and the one up — null till it is first asked.
+  LaidWhole<BrushDab, _CelLanding>? landings;
 
-  /// The landing last made is shown no more.
+  /// No landing is shown any more, nor laid: one on its way is let go of
+  /// once whole ([_CanvasPanelLift._layOnceTold]).
   void letTheLandingGo() {
-    landing?.shown?.letGo();
-    landing = null;
+    landings?.shown?.shown?.letGo();
+    landings = null;
   }
+}
+
+/// The landing of a lifted cel where its float lands at [stamp] — on the
+/// canvas —, once whole: the cel as its confirm leaves it, its texts laid,
+/// over the region it lands in ([shown]; null where it lands nowhere).
+final class _CelLanding {
+  _CelLanding(this.stamp);
+
+  final BrushDab stamp;
+  CelTextLanding? shown;
+
+  /// Whether this is the landing of a float at [other]: the same pixels at
+  /// the same place.
+  bool isOf(BrushDab other) =>
+      identical(stamp.stamp, other.stamp) && stamp.center == other.center;
 }
 
 /// A lifted cel as the float taken up from it asks after it
@@ -802,4 +952,17 @@ class _CelUnderFloat implements FloatLandsOn {
   @override
   LandingPreview? landingShown(BrushDab stamp) =>
       _lift.landingShownOn(_key, stamp);
+
+  @override
+  LandingPreview? get landingUp =>
+      _lift._session?.celOf(_key)?.landings?.shown?.shown;
+
+  @override
+  Listenable get landingCameUp => _lift._landingCameUp;
+
+  @override
+  bool get landingCaughtUp {
+    final landings = _lift._session?.celOf(_key)?.landings;
+    return landings == null || (landings.laying == null && !landings.behind);
+  }
 }

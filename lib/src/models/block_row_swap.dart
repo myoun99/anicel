@@ -74,18 +74,49 @@ int rowLandedOnGoesBackTo(
   required Set<int> sources,
   required int rowDelta,
 }) {
+  final ordered = [...sources]..sort();
   final targets = {for (final source in sources) source + rowDelta};
-  final entered = [...targets.difference(sources)]..sort();
-  final left = [...sources.difference(targets)]..sort();
-  final place = entered.indexOf(target);
-  if (place >= 0) {
-    return left[place];
+  final home = landedOnGoBackTo(
+    sources: ordered,
+    targets: [for (final source in ordered) source + rowDelta],
+  )[target];
+  if (home != null) {
+    return home;
   }
   var row = target - rowDelta;
   while (targets.contains(row)) {
     row -= rowDelta;
   }
   return row;
+}
+
+/// Where the places a carried run lands on go: each of [targets] the run
+/// did not stand on — of [sources], where it stood — hands its own to a
+/// place of [sources] it no longer stands on, in order, the first entered
+/// to the first left, as blocks passed along one row keep their order on
+/// its other side (F-384-Q1). [sources] and [targets] are parallel, each
+/// in its order along the run, and neither names a place twice.
+///
+/// The one pairing for rows ([rowLandedOnGoesBackTo]) and for the blocks
+/// of a row whose pictures trade (`picturesTradedInBlocks`, F-628).
+Map<T, T> landedOnGoBackTo<T>({
+  required List<T> sources,
+  required List<T> targets,
+}) {
+  final stood = sources.toSet();
+  final landed = targets.toSet();
+  final entered = [
+    for (final target in targets)
+      if (!stood.contains(target)) target,
+  ];
+  final left = [
+    for (final source in sources)
+      if (!landed.contains(source)) source,
+  ];
+  assert(entered.length == left.length, 'one place left for each entered');
+  return {
+    for (final (place, target) in entered.indexed) target: left[place],
+  };
 }
 
 /// [row] taking [returned] back, each on its own frames: a block of the

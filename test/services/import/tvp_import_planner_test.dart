@@ -127,7 +127,9 @@ void main() {
       expect(a.timeline[2]!.frameId, isNot(a.timeline[0]!.frameId));
     });
 
-    test('instance names become cel names; a reused name splits', () {
+    test('instance names become cel names; a name typed again is another '
+        'picture\'s till the bake reads them — the next number, never 3-1',
+        () {
       final result = plan(
         clip(
           layers: [
@@ -136,15 +138,22 @@ void main() {
               block(1, 1, name: ''),
               block(2, 1, name: '3'),
             ]),
+            layer('B', blocks: [
+              block(0, 1, name: '1'),
+              block(1, 1, name: '2'),
+            ]),
           ],
         ),
       );
-      final names = result.cut.layers
-          .firstWhere((l) => l.name == 'A')
-          .frames
-          .map((frame) => frame.name)
-          .toList();
-      expect(names, ['3', null, '3-1']);
+      final a = result.cut.layers.firstWhere((l) => l.name == 'A');
+      expect(a.frames.map((frame) => frame.name), ['3', null, '1']);
+      // 🗣️tvpp-repeats-of-one-name-come-in-as-1-1-Q1: which are one
+      // picture only the bake can say, so the plan hands it the row.
+      expect(result.typedNames.keys, [a.id]);
+      expect(result.typedNames[a.id], [
+        for (final (index, cel) in a.frames.indexed)
+          (cel: cel.id, name: ['3', '', '3'][index]),
+      ]);
     });
 
     test('one bake per drawing, resolved through the caller', () {

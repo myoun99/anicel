@@ -1,7 +1,5 @@
-import '../../models/cut_id.dart';
+import '../../models/layer.dart';
 import '../../models/layer_blend_mode.dart';
-import '../../models/layer_id.dart';
-import '../project_repository.dart';
 import 'link_mirrored_layer_field_command.dart';
 
 /// Sets a layer's composite blend — mirrored across its link group, like
@@ -37,14 +35,6 @@ class UpdateLayerBlendModeCommand
          write: _writeBlendMode,
        );
 
-  static void _writeBlendMode(
-    ProjectRepository repository, {
-    required CutId cutId,
-    required LayerId layerId,
-    required LayerBlendMode value,
-  }) => repository.updateLayer(
-    layerId: layerId,
-    update: (layer) =>
-        layer.blendMode == value ? layer : layer.copyWith(blendMode: value),
-  );
+  static Layer _writeBlendMode(Layer layer, LayerBlendMode value) =>
+      layer.blendMode == value ? layer : layer.copyWith(blendMode: value);
 }

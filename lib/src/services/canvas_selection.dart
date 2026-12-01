@@ -342,10 +342,12 @@ BrushDab _stampThrough(
 /// floor), so it lands without a byte of it coming here, and what does ask
 /// for its bytes reads them from there.
 ///
-/// ⚠️ A WINDOWED result is a PREVIEW. It holds only the pixels asked for,
-/// so committing it would land a rectangle of the picture and drop the
-/// rest. The one caller that clips keys its cache on the window, so the
-/// commit — which asks for no window — cannot be handed one by mistake.
+/// ⚠️ A result windowed to the SCREEN is a PREVIEW. It holds only the
+/// pixels asked for, so committing it would land a rectangle of the
+/// picture and drop the rest. The one caller that clips keys its cache on
+/// the window, so the commit — which asks for no such window — cannot be
+/// handed one by mistake. A window holding where the stamp's ink lands
+/// (`StampCarry.landsWithin`) holds all of it, and the commit asks that.
 BrushDab _carriedOnEngine({
   required BrushDab stampDab,
   required BrushStampImage stamp,

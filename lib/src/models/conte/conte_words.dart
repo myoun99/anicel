@@ -19,6 +19,7 @@ class ConteWords {
     required this.cutHead,
     required this.cutTail,
     required this.wholeCut,
+    required this.olLength,
   });
 
   /// The head of the body's five columns.
@@ -47,6 +48,10 @@ class ConteWords {
   /// cut — 「A-B PAN (全尺)」 (`sheetCameraLine`, F-542).
   final String wholeCut;
 
+  /// What heads the length a cut's のりしろ make it, under the cut's own in
+  /// the time column — 「O.L 含む尺」 over 「(2+12)」 (I-184).
+  final String olLength;
+
   @override
   bool operator ==(Object other) =>
       other is ConteWords &&
@@ -60,7 +65,8 @@ class ConteWords {
       other.linked == linked &&
       other.cutHead == cutHead &&
       other.cutTail == cutTail &&
-      other.wholeCut == wholeCut;
+      other.wholeCut == wholeCut &&
+      other.olLength == olLength;
 
   @override
   int get hashCode => Object.hash(
@@ -75,5 +81,6 @@ class ConteWords {
     cutHead,
     cutTail,
     wholeCut,
+    olLength,
   );
 }

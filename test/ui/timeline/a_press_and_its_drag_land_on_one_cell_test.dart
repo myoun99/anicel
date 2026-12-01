@@ -126,7 +126,8 @@ void main() {
           crossAxisExtent: 24,
           callbacks: TimelineRangeGestureCallbacks(
             isInSelection: (_, _) => false,
-            onSelectUpdate: (_, anchor, _, _) => anchors.add(anchor),
+            onSelectUpdate: (_, anchor, _, _, {required from}) =>
+                anchors.add(anchor),
             onTapClear: (_) {},
             onMoveBegin: (_, _) => false,
             onMoveUpdate: (_, _) {},
@@ -159,7 +160,8 @@ void main() {
           crossAxisExtent: 24,
           callbacks: TimelineLaneRangeCallbacks(
             selection: selection,
-            onSelectUpdate: (_, _, anchor, _, _) => anchors.add(anchor),
+            onSelectUpdate: (_, _, anchor, _, _, {required from}) =>
+                anchors.add(anchor),
             onTapAt: (_, _, _) {},
             onTapClear: () {},
             moveLands: (_) => true,

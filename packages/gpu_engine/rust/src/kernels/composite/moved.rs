@@ -18,6 +18,20 @@
 //! (moved.wgsl), the camera that drew them the one the pan's frame is drawn
 //! through, moved by whole pixels (`EngineStackScreen.show` makes it so).
 //!
+//! 🚨FROM THE SURFACE THE FRAME BEFORE WAS DRAWN ON, where the one drawn on
+//! holds nothing of it (card the-first-stroke-after-a-file-opens-comes-late,
+//! 2026-12-01): a screen draws its frames on three surfaces in turn (the
+//! app's `ScreenTurns`), so once its camera has changed and come to rest
+//! two of them hold frames through cameras gone, and the two frames after
+//! drew every texel their view holds. 🗣️유저 2026-11-22, of that Galaxy Tab:
+//! 「스트로크 첫부분 항상멈칫」 — a stroke after a pinch is those two frames,
+//! 43 ms each there (above). 🔬Surface Pro 11, 검증/서피스 2026-12-01, S5_BA
+//! cut 352 at × 0.53: the first step of a stroke after one notch of zoom
+//! drew 2992 × 1998 texels, 9.4 ms of its GPU, and the next stroke's, the
+//! view as it was, 491 × 288. The frame before holds every texel of them
+//! but what was made again since: its texels are stored onto the surface
+//! drawn on, moved as its own would be.
+//!
 //! 🚨A BAND AT A TIME, the band the move goes away from first: a band is
 //! copied out whole before any of it is stored, and stored onto rows the
 //! bands after it do not read — down, the rows below are stored first.
@@ -64,14 +78,31 @@ pub(super) fn staying(by: i32, side: u32) -> Option<(u32, u32)> {
 }
 
 impl Composite {
-    /// Moves the texels of `surface` by `by` — the one at (x, y) to
-    /// (x + dx, y + dy) — and leaves those the move uncovers as they were;
-    /// submits the work and waits for none of it, as [`Composite::show`]
-    /// does.
-    pub(crate) fn moved(&self, engine: &Engine, surface: &wgpu::Texture, by: (i32, i32)) -> Option<()> {
+    /// Stores the texels of `source` onto `surface` moved by `by` — the one
+    /// at (x, y) at (x + dx, y + dy) — and leaves those of `surface` the
+    /// move does not reach as they were; submits the work and waits for
+    /// none of it, as [`Composite::show`] does. `source` is `surface` itself
+    /// — its own texels moved — or another as large, stored alike: the one
+    /// the frame before was drawn on (the head of this file).
+    pub(crate) fn moved(
+        &self,
+        engine: &Engine,
+        source: &wgpu::Texture,
+        surface: &wgpu::Texture,
+        by: (i32, i32),
+    ) -> Option<()> {
         let Some(token) = storage_format(surface.format()) else {
             return fail(format!("the composite cannot move texels of {:?}", surface.format()));
         };
+        if (source.size(), source.format()) != (surface.size(), surface.format()) {
+            return fail(format!(
+                "texels of a surface of {:?} {:?} are moved onto one of {:?} {:?}",
+                source.size(),
+                source.format(),
+                surface.size(),
+                surface.format(),
+            ));
+        }
         let (dx, dy) = by;
         let (Some((left, right)), Some((top, bottom))) =
             (staying(dx, surface.width()), staying(dy, surface.height()))
@@ -98,7 +129,7 @@ impl Composite {
             let (from, rows) = (band.start, band.end - band.start);
             encoder.copy_texture_to_buffer(
                 wgpu::TexelCopyTextureInfo {
-                    texture: surface,
+                    texture: source,
                     mip_level: 0,
                     origin: wgpu::Origin3d { x: left, y: from, z: 0 },
                     aspect: wgpu::TextureAspect::All,

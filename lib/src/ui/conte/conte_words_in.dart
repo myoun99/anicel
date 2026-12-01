@@ -19,5 +19,6 @@ ConteWords conteWordsIn(AppLanguage notation) {
     cutHead: strings.cnCutHead,
     cutTail: strings.cnCutTail,
     wholeCut: strings.cnWholeCut,
+    olLength: strings.cnOlLength,
   );
 }

@@ -35,11 +35,13 @@ import '../../models/frame_id.dart';
 import '../../models/import/tvp_import_model.dart';
 import '../../models/layer.dart';
 import '../../models/layer_blend_mode.dart';
+import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/timeline_exposure.dart';
 import '../../models/timeline_repeat.dart';
 import 'camera_track.dart';
 import 'media_import_planner.dart' show ImportIdMint, PlannedCelBake;
+import 'tvp_typed_names.dart';
 import '../../models/import/import_warning.dart';
 
 /// One fully-formed cut, the cels to bake into it, and everything the
@@ -49,11 +51,19 @@ class TvpImportPlan {
     required this.cut,
     required this.bakes,
     required this.warnings,
+    this.typedNames = const {},
   });
 
   final Cut cut;
   final List<PlannedCelBake> bakes;
   final List<ImportWarning> warnings;
+
+  /// The rows that name more than one drawing alike: each drawing of the
+  /// row, in the order the timeline first shows it, with the name typed for
+  /// it. Which of them are one picture only their pixels say, so the bake
+  /// settles them ([TvpPicturesOfTypedNames]); till then each is a cel of
+  /// its own, named as another picture would be ([tvpCelsOfTypedNames]).
+  final Map<LayerId, List<TvpTypedCel<FrameId>>> typedNames;
 }
 
 /// Builds the cut for [parsed]. [resolveFile] turns a block's file key
@@ -86,6 +96,7 @@ TvpImportPlan planTvpImport({
 
   final layers = <Layer>[];
   final bakes = <PlannedCelBake>[];
+  final typedNames = <LayerId, List<TvpTypedCel<FrameId>>>{};
 
   // [TvpImportClip.layers] is already bottom-first, and Cut.layers
   // paints in list order (first = bottom), so this loop preserves the
@@ -111,31 +122,20 @@ TvpImportPlan planTvpImport({
       );
       continue;
     }
-    final frames = <Frame>[];
     final timeline = SplayTreeMap<int, TimelineExposure>();
     // The drawing a block shows, keyed by the instance that owns it —
     // this map is what makes a repeat re-expose instead of duplicate.
     final celByInstance = <int, FrameId>{};
-    // How many DRAWINGS have taken each name on this layer, so the second
-    // one can be told from the first. See [_celNameFor].
-    final takenNames = <String, int>{};
+    // Every drawing in the order the timeline first shows it, with the
+    // name typed for it — named once all of them are known.
+    final typed = <TvpTypedCel<FrameId>>[];
 
     for (final block in source.blocks) {
       var frameId = celByInstance[block.sourceIndex];
       if (frameId == null) {
         frameId = mint.nextFrameId(layerId);
         celByInstance[block.sourceIndex] = frameId;
-        frames.add(
-          Frame(
-            id: frameId,
-            duration: 1,
-            strokes: const [],
-            name: _celNameFor(
-              instanceName: block.name,
-              taken: takenNames,
-            ),
-          ),
-        );
+        typed.add((cel: frameId, name: block.name));
         if (block.file.isEmpty) {
           warnings.add(
             ImportWarning(
@@ -170,6 +170,9 @@ TvpImportPlan planTvpImport({
         },
       );
     }
+    if (tvpNamesTypedAgain(typed).isNotEmpty) {
+      typedNames[layerId] = typed;
+    }
 
     // A layer with no blocks is a genuinely empty row in the project
     // file (nothing was hidden by an export option any more) — it keeps
@@ -185,7 +188,7 @@ TvpImportPlan planTvpImport({
         Layer(
           id: layerId,
           name: source.name,
-          frames: frames,
+          frames: _celsOf(typed),
           timeline: _withTvpEdgeMarks(source, timeline),
           isVisible: source.visible,
           opacity: source.opacity,
@@ -265,32 +268,29 @@ TvpImportPlan planTvpImport({
     duration: duration,
   ).copyWith(camera: camera);
 
-  return TvpImportPlan(cut: cut, bakes: bakes, warnings: warnings);
+  return TvpImportPlan(
+    cut: cut,
+    bakes: bakes,
+    warnings: warnings,
+    typedNames: typedNames,
+  );
 }
 
-/// What to call the cel a drawing becomes: the instance name the animator
-/// typed, or nothing. Trustworthy now that the source is the project
-/// file — its name table only lists NAMED instances (measured live:
-/// an unnamed instance simply has no entry) — the deleted JSON door
-/// mixed typed names with TVPaint's own counting in one field.
+/// The cels [typed]'s drawings become, each called by the name the animator
+/// typed for it — or nothing. Trustworthy now that the source is the
+/// project file — its name table only lists NAMED instances (measured live:
+/// an unnamed instance simply has no entry) — the deleted JSON door mixed
+/// typed names with TVPaint's own counting in one field.
 ///
-/// [taken] disambiguates a real name used twice for DIFFERENT drawings:
-/// the second becomes `3-1`, so the sheet still shows what the animator
-/// wrote and the two drawings stay two — this app's law is that two cels
-/// sharing a name in a layer are one drawing.
-String? _celNameFor({
-  required String instanceName,
-  required Map<String, int> taken,
-}) {
-  if (instanceName.isEmpty) {
-    return null;
-  }
-  final already = taken.update(
-    instanceName,
-    (count) => count + 1,
-    ifAbsent: () => 0,
-  );
-  return already == 0 ? instanceName : '$instanceName-$already';
+/// No picture is read yet, so a name typed again is another picture's
+/// ([tvpCelsOfTypedNames]) till the bake says which are one
+/// ([TvpImportPlan.typedNames]).
+List<Frame> _celsOf(List<TvpTypedCel<FrameId>> typed) {
+  final names = tvpCelsOfTypedNames(typed).names;
+  return [
+    for (final (:cel, name: _) in typed)
+      Frame(id: cel, duration: 1, strokes: const [], name: names[cel]),
+  ];
 }
 
 /// TVPaint's edge behaviour as a live run edge. `none` stores nothing —

@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/camera_instruction.dart'
     show InstructionEvent;
@@ -1016,6 +1017,55 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(session.laneRangeSelection.value, isNull);
+    });
+
+    // 🗣️I-182 (유저 2026-11-30): 「쉬프트 누른채로 대상 … 선택하면 현재랑
+    // 대상이랑 범위선택하는기능. 이는 범위선택가능한 곳 모두」.
+    Future<void> shiftTapAt(WidgetTester tester, Offset at) async {
+      // Out of the press before's double-tap window.
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.tapAt(at, kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    }
+
+    testWidgets('a Shift press on a lane selects that lane of the cut stood '
+        'in, from the playhead to the cell pressed, and stands where it '
+        'stood', (tester) async {
+      final session = await pumpPanel(tester);
+      await tester.tapAt(
+        at(tester, 'position', 10),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      expect(session.currentFrameIndex, 10, reason: '⛔전제');
+
+      await shiftTapAt(tester, at(tester, 'position', 16));
+
+      final selection = session.laneRangeSelection.value!;
+      expect(selection.layerId, const LayerId('a-cam'));
+      expect((selection.startIndex, selection.endIndexExclusive), (10, 17));
+      expect(session.storyboardStandingRow, LaneRowAddress(rowId, 'position'));
+      expect(session.currentFrameIndex, 10);
+    });
+
+    testWidgets("a Shift press on the camera row selects the camera's cells "
+        'from the playhead to the cell pressed', (tester) async {
+      final session = await pumpPanel(tester, open: false);
+      final row = tester.getRect(key('storyboard-camera-row-t1'));
+      Offset cell(int frame) =>
+          Offset(row.left + (frame + 0.5) * ppf(tester), row.center.dy);
+      await tester.tapAt(cell(10), kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+      expect(session.currentFrameIndex, 10, reason: '⛔전제');
+
+      await shiftTapAt(tester, cell(16));
+
+      final selection = session.frameRangeSelection.value;
+      expect(selection?.layerId, const LayerId('a-cam'));
+      expect(selection!.contains(10) && selection.contains(16), isTrue);
+      expect(session.currentFrameIndex, 10);
     });
   });
 }

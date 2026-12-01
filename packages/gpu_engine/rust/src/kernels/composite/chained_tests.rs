@@ -618,6 +618,195 @@ fn a_buffer_closed_as_a_row_draws_the_tiles_its_output_reads() {
     }
 }
 
+/// The row [`held`] is held over closed as a buffer that moves nothing, over
+/// its tiles `over`, through `matrix` if any, at 45000 in screen; and its
+/// picture — set `put` — laid by hand as that row is.
+fn unmoved(over: TileRect, matrix: Option<usize>, put: usize) -> (Step, Step) {
+    let stays = ResampleMap::moved(0, 0);
+    let closing = Step::CloseRow {
+        over: Over::Tiles(over),
+        map: stays,
+        matrix,
+        opacity: 45000,
+        mode: SCREEN,
+    };
+    let laid = with_map(put, stays, 45000, SCREEN);
+    (closing, matrix.map_or(laid, |at| matrixed(laid, at)))
+}
+
+// A row that moves nothing, with what a hand holds over it, is closed where
+// it is (Step::CloseInPlace): the bytes of its picture composited alone and
+// laid as the row — rounded as a stored pixel is through a matrix or none,
+// nothing past its own tiles on any side —, on the canvas, in a folder and
+// in one closed through a chain, and cut into passes of one page, one tile
+// and two levels the same.
+#[test]
+fn a_buffer_closed_as_a_row_that_moves_nothing_lays_its_picture_as_the_row() {
+    let mut laying = held_over_a_row();
+    let base = row(0, (0, 0), WHOLE, NORMAL);
+    let narrow = Budget {
+        pages: 1,
+        tiles: 1,
+        levels: 2,
+    };
+    let chains = held_chain(None, false);
+    // Its own column of two; then the output's first tile alone, and its
+    // last: the output's other tiles lie past it down and right, up and
+    // left. Then the one right of the first — as far across as no tile is
+    // down: a column asked as a row, or a row as a column, holds none of it.
+    let one = |x0, y0| TileRect {
+        x0,
+        y0,
+        columns: 1,
+        rows: 1,
+    };
+    for over in [OWN, one(0, 0), one(1, 1), one(1, 0)] {
+        let picture = laying.alone(&held(), over);
+        let put = laying.laid(picture, over);
+        for matrix in [Some(0), None] {
+            let said = format!("{over:?} through {matrix:?}");
+            let (closing, laid) = unmoved(over, matrix, put);
+            let buffer = [&[Step::Open][..], &held(), &[closing]].concat();
+            let by_hand = laying.widest(&[], &[base, laid], None);
+            assert!(by_hand != laying.widest(&[], &[base], None), "{said}: it lays");
+            let on_the_canvas = [&[base][..], &buffer].concat();
+            assert!(laying.widest(&[], &on_the_canvas, None) == by_hand, "{said}");
+            let cut = laying.composited(&[], &on_the_canvas, None, narrow);
+            assert!(cut.expect("composite") == by_hand, "{said}: cut into passes");
+            let folder = |rows: &[Step], closed: Step| [&[base, Step::Open][..], rows, &[closed]].concat();
+            let plain = close(30000, MULTIPLY, None);
+            let in_a_folder = laying.widest(&[], &folder(&[laid], plain), None);
+            assert!(laying.widest(&[], &folder(&buffer, plain), None) == in_a_folder, "{said}: in a folder");
+            let cut = laying.composited(&[], &folder(&buffer, plain), None, narrow);
+            assert!(cut.expect("composite") == in_a_folder, "{said}: in a folder, cut into passes");
+            let through = chained(close(WHOLE, NORMAL, None), 0);
+            let in_a_chained = laying.widest(&chains, &folder(&[laid], through), None);
+            assert!(laying.widest(&chains, &folder(&buffer, through), None) == in_a_chained, "{said}: under a chain");
+        }
+    }
+}
+
+// The walk makes no buffer for it, and none of its steps leaves the walk: a
+// row in a pose keeps its buffer, as one opened on the buffer under it is
+// still refused. Closed where it is, it names a matrix the plan has.
+#[test]
+fn a_buffer_closed_as_a_row_that_moves_nothing_takes_no_buffer_of_its_own() {
+    let laying = held_over_a_row();
+    let base = row(0, (0, 0), WHOLE, NORMAL);
+    let rig = rig();
+    let widest = rig.composite.widest();
+    let buffer = |open, closing| [&[base, open][..], &held(), &[closing]].concat();
+    let walked = |steps: &[Step]| {
+        let plan = laying.plan(&[], steps, None);
+        let (pages, _, steps, lent) = rig.composite.chained(rig.engine, &plan, &TILES, widest)?;
+        Some((pages.len() - laying.pages.len(), steps, lent.len()))
+    };
+    let (closing, _) = unmoved(OWN, Some(0), 0);
+    let (pages, steps, lent) = walked(&buffer(Step::Open, closing)).expect("chained");
+    assert_eq!((pages, lent, steps.len()), (0, 0, 5));
+    let own = |step: &Step| matches!(*step, Step::CloseInPlace { over, matrix: Some(0), opacity: 45000, mode: SCREEN } if over == OWN);
+    assert!(steps.last().is_some_and(own), "{:?}", steps.last());
+    let in_place = [Step::Open, base, steps[4]];
+    assert!(check_depth(&in_place, 1, 0, 1, 0).is_some());
+    assert!(check_depth(&in_place, 1, 0, 0, 0).is_none());
+    let posed = closed_as_a_row(Over::Tiles(OWN), pose("turn"));
+    let (pages, steps, lent) = walked(&buffer(Step::Open, posed)).expect("chained");
+    assert_eq!((pages, lent, steps.len()), (1, 1, 2));
+    assert!(walked(&buffer(Step::OpenOpaque, closing)).is_none());
+}
+
+// A buffer closed where it is is walked on the output tiles where its
+// close lays something, and its steps — the open, its rows, the close — on
+// no other (super::spared): not past its row's own tiles, where even a row
+// in it that reads a tile is let go of, nor on one of them where every row
+// in it is dead and nothing else in it makes a pixel of none — a solid
+// does, and a close through a matrix may, its own too. One a pass opens
+// and another closes is walked everywhere, as it was laid.
+#[test]
+fn a_buffer_closed_where_it_is_is_walked_where_it_lays_something() {
+    let laying = held_over_a_row();
+    let base = row(0, (0, 0), WHOLE, NORMAL);
+    // Live on the output's first tile alone, and on every one.
+    let float = row(2, (0, 0), WHOLE, NORMAL);
+    let picture = row(1, (0, 0), WHOLE, NORMAL);
+    let closed = |matrix| Step::CloseInPlace { over: OWN, matrix, opacity: 45000, mode: SCREEN };
+    let solid = Step::Solid { colour: 0xff20_4060, rect: [0, 0, 256, 256] };
+    let walked = |steps: &[Step], pages_per_pass: usize| {
+        let pages = laying.pages.len();
+        let laid = super::lay(steps, &laying.sets, &TILES, pages, pages_per_pass).expect("lay");
+        let batches = super::cut(&laid, pages_per_pass, 8).expect("cut");
+        let spared = super::spared(&laid, &batches, &TILES);
+        spared.into_iter().map(|each| each.live).collect::<Vec<_>>()
+    };
+    // The output's tiles: (0, 0), (1, 0), (0, 1), (1, 1) — OWN holds the
+    // first and the third.
+    let everywhere = vec![true; 4];
+    let first = vec![true, false, false, false];
+    let own = vec![true, false, true, false];
+    assert_eq!(
+        walked(&[base, Step::Open, float, closed(None)], 3),
+        [everywhere.clone(), first.clone(), first.clone(), first.clone()],
+        "where its rows are dead it is nothing",
+    );
+    assert_eq!(
+        walked(&[base, Step::Open, picture, closed(None)], 3),
+        [everywhere.clone(), own.clone(), own.clone(), own.clone()],
+        "past its row's tiles it lays nothing, whatever reads one there",
+    );
+    assert_eq!(
+        walked(&[base, Step::Open, solid, float, closed(None)], 3),
+        [everywhere.clone(), own.clone(), own.clone(), first.clone(), own.clone()],
+        "a solid makes a pixel of none",
+    );
+    assert_eq!(
+        walked(&[base, Step::Open, float, closed(Some(0))], 3),
+        [everywhere.clone(), own.clone(), first.clone(), own.clone()],
+        "its matrix may make one",
+    );
+    let inner = [Step::Open, float, close(WHOLE, NORMAL, Some(0))];
+    assert_eq!(
+        walked(&[&[base, Step::Open][..], &inner, &[closed(None)]].concat(), 3),
+        [everywhere.clone(), own.clone(), own.clone(), first.clone(), own.clone(), own.clone()],
+        "a matrix in it may make one",
+    );
+    let inner = [Step::Open, float, close(WHOLE, NORMAL, None)];
+    assert_eq!(
+        walked(&[&[base, Step::Open][..], &inner, &[closed(None)]].concat(), 3),
+        [everywhere.clone(), first.clone(), first.clone(), first.clone(), first.clone(), first.clone()],
+        "a buffer in it is nothing where its rows are dead",
+    );
+    // A page a pass: the float's page starts a second pass inside it.
+    assert_eq!(
+        walked(&[base, Step::Open, float, closed(None)], 1),
+        [everywhere.clone(), everywhere.clone(), first.clone(), everywhere.clone()],
+        "cut into passes it is walked as it was laid",
+    );
+}
+
+// What a buffer closed where it is holds besides rows is laid where its
+// rows are dead too: a solid over the row's second tile, where nothing of
+// its rows is, shows there as it does in its picture composited alone.
+#[test]
+fn a_buffer_closed_where_it_is_lays_what_is_in_it_where_its_rows_are_dead() {
+    let mut laying = held_over_a_row();
+    let base = row(0, (0, 0), WHOLE, NORMAL);
+    // The float's one tile is the output's first; the solid is on the
+    // second of the row's own, under it.
+    let rows = [
+        row(2, (0, 0), WHOLE, NORMAL),
+        Step::Solid { colour: 0xc020_4060, rect: [16, 144, 100, 240] },
+    ];
+    let picture = laying.alone(&rows, OWN);
+    let put = laying.laid(picture, OWN);
+    let (closing, laid) = unmoved(OWN, None, put);
+    let buffer = [&[base, Step::Open][..], &rows, &[closing]].concat();
+    let by_hand = laying.widest(&[], &[base, laid], None);
+    let plain = laying.widest(&[], &[base], None);
+    let third = 2 * TILE_BYTES as usize..3 * TILE_BYTES as usize;
+    assert!(by_hand[third.clone()] != plain[third], "the solid shows on the row's second tile");
+    assert!(laying.widest(&[], &buffer, None) == by_hand);
+}
+
 // A buffer closed as a row names a matrix and a chain the plan has, and
 // closes one that is open; one opened on the one under it, which holds
 // what its steps alone do not lay, is refused.

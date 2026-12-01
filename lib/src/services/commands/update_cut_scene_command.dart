@@ -5,7 +5,8 @@ import 'mirrored_field_command.dart';
 
 /// Writes [cutId]'s scene (`CutMetadata.scene`) — the cut's alone: a 겸용
 /// sibling keeps its own, as it keeps its own name.
-class UpdateCutSceneCommand extends MirroredFieldCommand<CutId, String> {
+class UpdateCutSceneCommand extends MirroredFieldCommand<CutId, String>
+    with MirroredOneByOne<CutId, String> {
   UpdateCutSceneCommand({
     required super.repository,
     required this.cutId,

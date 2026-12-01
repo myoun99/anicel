@@ -185,16 +185,8 @@ class CutClipboard implements BringsMedia {
               leadingGapFrames: 0,
             );
     }
-    final plan = _placement.cutCreationPlan;
-    if (plan == null) {
-      return null;
-    }
-    return (
-      trackId: plan.trackId,
-      index:
-          plan.index ??
-          _project.cutCommandCoordinator.newCutIndexOn(plan.trackId),
-      leadingGapFrames: plan.leadingGapFrames,
+    return _placement.landingOfANewCut(
+      _project.cutCommandCoordinator.newCutIndexOn,
     );
   }
 

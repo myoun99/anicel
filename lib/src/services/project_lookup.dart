@@ -340,6 +340,22 @@ Iterable<({Track track, Cut? cut, Layer layer})> projectLayersWithOwners(
   }
 }
 
+/// The layers [layerIds] name, wherever they live, found in ONE walk
+/// ([projectLayersAnywhere]) — each by the first row of that id, as
+/// [layerAnywhereOrNull] finds it; an id no row answers to is absent.
+Map<LayerId, Layer> layersAnywhereById(
+  Project project,
+  Set<LayerId> layerIds,
+) {
+  final found = <LayerId, Layer>{};
+  for (final layer in projectLayersAnywhere(project)) {
+    if (layerIds.contains(layer.id)) {
+      found.putIfAbsent(layer.id, () => layer);
+    }
+  }
+  return found;
+}
+
 Layer requireLayerAnywhere(Project project, LayerId layerId) {
   // The TRANSITION row is track-owned too, and it reaches a cut's row
   // list as a display clone — so an id arriving here from the rows the

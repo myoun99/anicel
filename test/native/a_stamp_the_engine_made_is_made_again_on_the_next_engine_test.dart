@@ -5,10 +5,17 @@ library;
 
 import 'dart:typed_data';
 
+import 'package:anicel/src/models/bitmap_surface.dart';
+import 'package:anicel/src/models/brush_dab.dart';
+import 'package:anicel/src/models/brush_dab_sequence.dart';
 import 'package:anicel/src/models/brush_stamp_image.dart';
+import 'package:anicel/src/models/brush_tip_shape.dart';
+import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/native/engine_stamp_pictures.dart';
+import 'package:anicel/src/services/bitmap_surface_brush_commit.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:gpu_engine/gpu_engine.dart' show GpuSampling;
+import 'package:gpu_engine/gpu_engine.dart' show GpuSampling, gpuTileSide;
 
 import '../helpers/the_apps_engine_let_go.dart';
 
@@ -65,6 +72,72 @@ void main() {
         sampling: GpuSampling.pick,
         window: (0, 0, 6, 4),
       );
+
+  // 🗣️a-transform-box-that-ended-keeps-its-mask-and-pictures-alive ⓑ
+  // (브러시/렌더링 2026-12-01 07:57): a confirmed box's pictures are let go
+  // of, and how each is made stays.
+  test('🎯a stamp the engine made, let go of, is made again where it is '
+      'asked for — and so is each one it was made of there; one whose bytes '
+      'are here keeps its picture', () {
+    final stamp = sixteen();
+    final middle = shifted(stamp);
+    final made = meshed(middle);
+    final asItWas = EngineStampPictures.of(made).pixels();
+    final handed = EngineStampPictures.of(stamp);
+    expect(
+      [made, middle, stamp].every(EngineStampPictures.debugHolds),
+      isTrue,
+      reason: '⛔premise: each has its picture',
+    );
+    final handedUp = EngineStampPictures.debugHandedUp;
+
+    EngineStampPictures.letGo(made);
+
+    expect(EngineStampPictures.debugHolds(made), isFalse);
+    expect(EngineStampPictures.debugHolds(middle), isFalse);
+    expect(
+      identical(EngineStampPictures.of(stamp), handed),
+      isTrue,
+      reason: 'its bytes are here: what lays it again would hand it up again',
+    );
+    expect(EngineStampPictures.of(made).pixels(), asItWas);
+    expect(EngineStampPictures.debugHandedUp, handedUp, reason: 'not handed');
+  });
+
+  test('🎯a landing made again on the next engine lets go of the pictures '
+      'it made there to lay it', () {
+    final stamp = sixteen();
+    final made = shifted(stamp);
+    BitmapSurface landed() => materializeBrushDabSequenceOnBitmapSurface(
+      surface: BitmapSurface(
+        canvasSize: const CanvasSize(width: 8, height: 8),
+        tileSize: gpuTileSide,
+      ),
+      sequence: BrushDabSequence([
+        BrushDab(
+          center: CanvasPoint(x: 2, y: 2),
+          color: 0xFF000000,
+          size: 4,
+          opacity: 1,
+          flow: 1,
+          hardness: 1,
+          tipShape: BrushTipShape.square,
+          pressure: 1,
+          sequence: 0,
+          stamp: made,
+        ),
+      ]),
+    ).surface;
+    final asItWas = landed().tiles.values.single.pixels;
+    expect(asItWas.any((byte) => byte != 0), isTrue, reason: '⛔premise');
+    final tile = landed().tiles.values.single;
+    expect(tile.isOnlyOnEngine, isTrue, reason: '⛔premise: no copy here');
+
+    theAppsEngineLostAndLetGo();
+
+    expect(tile.pixels, asItWas, reason: 'made again on the next engine');
+    expect(EngineStampPictures.debugHolds(made), isFalse);
+  });
 
   test('a stamp the engine made is made again on the next engine as it was '
       'made — of the stamp it was made of, handed up once more, and by the '

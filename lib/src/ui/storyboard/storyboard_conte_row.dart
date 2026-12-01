@@ -52,7 +52,8 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
   const _StoryboardConteRow({
     required this.trackId,
     required this.seat,
-    required this.seats,
+    this.drawnRows,
+    this.pointerRowsAt,
     required this.layoutEntries,
     required this.height,
     required this.timelineScale,
@@ -77,9 +78,16 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
   /// .dart`): 0 the conte, +k the k-th attach row above it, −k below.
   final int seat;
 
-  /// The seats the rail shows, top row first (`_shownConteSeats`) — what a
-  /// hand that leaves this row for another lands on ([_rowAtSeatFrom]).
-  final List<int> seats;
+  /// The rows the track's conte group draws, asked at the drag
+  /// ([_StoryboardRailRows._conteDrawnRowsOn]) — what a hand that leaves
+  /// this row for another lands on ([_rowAtSeatFrom], [_rowAtSeatOver]).
+  /// Null: a strip that stands alone, with no row beside it to land on.
+  final _ConteDrawnRows? drawnRows;
+
+  /// Where a move's hand stands across the rail, in its drawn rows
+  /// ([_PointerRowsAt]) — what [_rowAtSeatFrom] is handed the steps of.
+  /// Null counts every row as tall as this one.
+  final _PointerRowsAt? pointerRowsAt;
 
   /// The track's cuts as this step lays them — the V row's own list, so a
   /// cut's panels ride its trim and its move with the block above them.
@@ -171,16 +179,51 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
     return layer == null ? null : (entry: entry, layer: layer);
   }
 
-  /// The row [rowDelta] seats from this one as the rail shows them
-  /// ([seats]), in the cut whose row at this seat is [row] — null where that
-  /// cut holds none there. What a hand over the rows names, as the
-  /// timeline's rows name the row under it ([resolveBlockMoveTargetLayer]).
+  /// The row [rowDelta] rows from this one as the rail draws them
+  /// ([drawnRows] — an open graph's room is no row a hand lands on), in the
+  /// cut whose row at this seat is [row] — null where that cut holds none
+  /// there. What a hand over the rows names, as the timeline's rows name
+  /// the row under it ([resolveBlockMoveTargetLayer]): a lane lands on its
+  /// own seat's row.
+  ///
+  /// 🗣️H75 (유저 2026-11-27): 「그림교체라던가 잘라내기나 … 행 간
+  /// 선택이라던가. 다 콘티 레이어에서도 사용가능하게」. ↩️It counted the
+  /// seats alone: with a row's lanes twirled open, a hand over them landed
+  /// on the row past them.
   LayerId? _rowAtSeatFrom(LayerId row, int rowDelta) {
-    final at = seats.indexOf(seat);
+    final rows = [
+      for (final drawn in drawnRows?.call() ?? const <_ConteDrawnRow>[])
+        if (!drawn.room) drawn,
+    ];
+    final at = rows.indexWhere((drawn) => drawn.seat == seat);
     if (at < 0) {
       return null;
     }
-    final target = seats[(at + rowDelta).clamp(0, seats.length - 1)];
+    final target = rows[(at + rowDelta).clamp(0, rows.length - 1)].seat;
+    return _rowAtSeatIn(row, target);
+  }
+
+  /// The row under a hand [crossOffset] from this row's top, by the heights
+  /// the rail draws its rows at — the rail's sweep's own reading
+  /// ([rowIndexForCrossOffset], `_sweptOver`) — in the cut whose row at
+  /// this seat is [row].
+  LayerId? _rowAtSeatOver(LayerId row, double crossOffset) {
+    final rows = drawnRows?.call() ?? const <_ConteDrawnRow>[];
+    final at = rows.indexWhere((drawn) => drawn.seat == seat);
+    if (at < 0) {
+      return null;
+    }
+    final under = rowIndexForCrossOffset(
+      crossOffset: crossOffset,
+      anchorIndex: at,
+      heights: [for (final drawn in rows) drawn.height],
+    );
+    return _rowAtSeatIn(row, rows[under].seat);
+  }
+
+  /// The row at [target] of the cut whose row at this seat is [row]; null
+  /// where it holds none there.
+  LayerId? _rowAtSeatIn(LayerId row, int target) {
     for (final entry in layoutEntries) {
       if (conteRowAtSeat(entry.cut, seat)?.id == row) {
         return conteRowAtSeat(entry.cut, target)?.id;
@@ -229,21 +272,21 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
               conteRowOwnFrameAt(strip.entry, frame),
             );
       },
-      onSelectUpdate: (_, anchorIndex, headIndex, headCrossOffset) {
-        final strip = _stripAt(anchorIndex);
-        if (strip == null) {
-          return;
-        }
-        stripSelect.onDrag(
-          layerId: strip.layer.id,
-          anchorIndex: conteRowOwnFrameAt(strip.entry, anchorIndex),
-          headIndex: conteRowOwnFrameAt(strip.entry, headIndex),
-          headLayerId: _rowAtSeatFrom(
-            strip.layer.id,
-            (headCrossOffset / height).floor(),
-          ),
-        );
-      },
+      // The span runs from this row whichever row [from] names: the
+      // panels' select is the anchor cut's own, over its seats.
+      onSelectUpdate:
+          (_, anchorIndex, headIndex, headCrossOffset, {required from}) {
+            final strip = _stripAt(anchorIndex);
+            if (strip == null) {
+              return;
+            }
+            stripSelect.onDrag(
+              layerId: strip.layer.id,
+              anchorIndex: conteRowOwnFrameAt(strip.entry, anchorIndex),
+              headIndex: conteRowOwnFrameAt(strip.entry, headIndex),
+              headLayerId: _rowAtSeatOver(strip.layer.id, headCrossOffset),
+            );
+          },
       // The cells' press already seeks into the cut, so the tap only drops
       // the selection (R10: standing is handled by the press here).
       onTapClear: (_) => stripSelect.onClear(),
@@ -276,6 +319,8 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
       },
       onMoveEnd: stripSelect.move?.onEnd ?? _noMove,
       onMoveCancel: stripSelect.move?.onCancel ?? _noMove,
+      shiftFrom: stripSelect.shiftFrom,
+      pointerRowsAt: pointerRowsAt,
     );
   }
 
@@ -333,7 +378,8 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
   Object? get facts => (
     trackId,
     seat,
-    ByList(seats),
+    drawnRows != null,
+    pointerRowsAt != null,
     ByList(layoutEntries),
     height,
     timelineScale.pixelsPerFrame,
@@ -415,6 +461,9 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
               frameAt: (local) => _frameAtX(local.dx),
               onRowFramePress: _pressed,
               onEdit: edit,
+              onShiftTap: stripSelect?.shiftFrom == null
+                  ? null
+                  : standDownForTheRange,
             ),
           // Mounted UNDER the grips so the edges keep priority.
           if (stripGesture != null) _gestureSlot(shown, stripGesture),

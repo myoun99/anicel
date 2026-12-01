@@ -101,6 +101,68 @@ void main() {
     );
   }
 
+  /// [frame] is [slot], each side within a rounding.
+  void expectFills(Rect frame, Rect slot, String what) {
+    for (final (side, of, to) in [
+      ('left', frame.left, slot.left),
+      ('top', frame.top, slot.top),
+      ('right', frame.right, slot.right),
+      ('bottom', frame.bottom, slot.bottom),
+    ]) {
+      expect(of, closeTo(to, 1e-9), reason: '$what: $side of $frame in $slot');
+    }
+  }
+
+  // 🗣️F-630 (유저 2026-12-01): 「애초에 칸이랑 그림이랑 비율
+  // 안맞는거같은데? 그림(카메라비율)에 맞춰서 서식 재구성해야하는거아닌가.
+  // 외곽선 관계없이 애초에 그런듯」.
+  test('🎯with the black or without, every window is the camera\'s shape '
+      'and a still picture fills it', () {
+    for (final outlined in [true, false]) {
+      for (final form in ConteSheetForm.values) {
+        final page = pageIn(form, outlined: outlined);
+        final m = page.metrics;
+        final what = '${form.name} ${outlined ? 'in the black' : 'none'}';
+        for (var row = 0; row < m.rowsPerPage; row += 1) {
+          final window = m.windowRect(row);
+          expect(
+            window.width / window.height,
+            closeTo(m.cameraAspect, 1e-9),
+            reason: '$what: row $row',
+          );
+        }
+        for (final cell in page.cells) {
+          expectFills(
+            contePictureOf(cell, m).frame,
+            contePictureSlot(cell, m),
+            '$what: ${cell.cutId}${cell.cellIndex}',
+          );
+        }
+      }
+    }
+  });
+
+  test('…and a cell whose camera moves: its window is the sweep\'s shape, '
+      'its picture filling it, with the black or without', () {
+    final moving = ConteSheetSource(
+      framesPerSecond: 24,
+      cuts: [
+        _cut('A', [_cell(0, 24, camera: conteCameraPan(across: 1))]),
+      ],
+    );
+    for (final outlined in [true, false]) {
+      for (final form in ConteSheetForm.values) {
+        final page = pageIn(form, outlined: outlined, of: moving);
+        final cell = page.cells.single;
+        expectFills(
+          contePictureOf(cell, page.metrics).frame,
+          contePictureSlot(cell, page.metrics),
+          '${form.name} ${outlined ? 'in the black' : 'none'}',
+        );
+      }
+    }
+  });
+
   /// The rules across the body — the cuts' ends and the empty rows'.
   List<SheetRule> cutEnds(List<SheetMark> marks) => [
     for (final rule in marks.whereType<SheetRule>())
@@ -261,10 +323,11 @@ void main() {
         // 🗣️유저 2026-10-21 (I-118): 「외곽선 적용은 외곽선 영역이 추가되니
         // 그만큼 그림이 작아지는것임. 미적용은 외곽선 영역이 없으니 화면
         // 칸에 맞춰서 그림이 위치하도록. 즉 적용에 비해서 커짐. 그러니
-        // 그렇게 하고 괘선은 삭제.」
-        test('no black and no rule round a window: a picture takes its cell '
-            'inside the cell\'s rules, larger than in the black, the table '
-            'laid as the black lays it', () {
+        // 그렇게 하고 괘선은 삭제.」 — and F-630 (12-01): 「검은 외곽선
+        // 미적용시 패널이나 컷 사이에 가로선이 없음. 이 가로선은 있어야하고」.
+        test('no black and no rule round a window, a rule between every two: '
+            'a picture takes its cell inside the cell\'s rules, larger than '
+            'in the black', () {
           expect(
             marks.whereType<SheetFill>().where((fill) => fill.argb == _black),
             isEmpty,
@@ -295,17 +358,22 @@ void main() {
                     rule.rect.overlaps(column))
                   rule.rect,
             ],
-            isEmpty,
-            reason: 'no rule stands in the picture column',
+            [
+              for (var row = 1; row < m.rowsPerPage; row += 1)
+                Rect.fromLTRB(
+                  m.pictureLeft,
+                  m.rowTop(row) - w / 2,
+                  m.actionLeft,
+                  m.rowTop(row) + w / 2,
+                ),
+            ],
+            reason: 'across the picture column between every two windows, '
+                'where the black\'s bar stood — none round a window',
           );
           final black = pageIn(form);
           expect(
-            (m.pictureLeft, m.actionLeft, m.rowHeight),
-            (
-              black.metrics.pictureLeft,
-              black.metrics.actionLeft,
-              black.metrics.rowHeight,
-            ),
+            (m.pictureLeft, m.rowHeight),
+            (black.metrics.pictureLeft, black.metrics.rowHeight),
           );
           for (final (index, cell) in page.cells.indexed) {
             expectLargerThanInTheBlack(
@@ -416,8 +484,8 @@ void main() {
       });
     }
 
-    test('in the digital form a cut\'s rule runs across the pictures too — '
-        'nothing parts them else', () {
+    test('in the digital form a cut\'s rule stops at the picture column, as '
+        'in the black — the column\'s own rules part its windows', () {
       final page = pageIn(ConteSheetForm.digital, outlined: false);
       final m = page.metrics;
       expect(
@@ -425,7 +493,7 @@ void main() {
           for (final rule in cutEnds(marksOf(page)))
             (rule.rect.left, rule.rect.right),
         },
-        {(m.cutColumnLeft, m.bodyRight)},
+        {(m.cutColumnLeft, m.pictureLeft), (m.actionLeft, m.bodyRight)},
       );
     });
   });

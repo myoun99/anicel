@@ -10,6 +10,7 @@ import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/export_format_selection.dart';
+import 'package:anicel/src/models/export_spec.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
@@ -18,6 +19,7 @@ import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/models/xdts_sheet_half.dart';
 import 'package:anicel/src/services/persistence/app_documents.dart';
 import 'package:anicel/src/services/persistence/app_export_settings.dart';
 import 'package:anicel/src/services/persistence/folder_grant.dart';
@@ -483,6 +485,62 @@ void main() {
       await tester.pump();
 
       expect(windows.names, ['Cut_0001.png']);
+      expect(windows.folders, isEmpty);
+      expect(filesWrittenUnder(placed), ['only.png']);
+    });
+
+    /// 🐞Found reading the run (card
+    /// a-lone-sheet-with-its-ink-folder-is-counted-as-one-file, 11-30): the
+    /// count read the list's files, and the ink folder the run lays beside
+    /// a digital sheet is in no list.
+    testWidgets('🎯a lone digital sheet written with its ink is NOT one '
+        'file: its ink folder goes beside it, so the folder window is asked',
+        (tester) async {
+      AppExport.settings.value = AppExportSettings(
+        lastSpecs: const ExportTabSpecs(
+          cels: CelsExportSpec(
+            kinds: {ExportCelKind.timesheet},
+            sheetFormat: ExportTimesheetFormat.xdts,
+            sheetInk: true,
+            xdtsHalves: {XdtsSheetHalf.douga},
+          ),
+        ),
+      );
+      final windows = desktopWindows(saveAs: 'only.xdts');
+      final state = await open(tester, 'windows');
+      await showTab(tester, 'cels');
+
+      await tester.runAsync(state.export);
+      await tester.pump();
+
+      expect(windows.names, isEmpty, reason: 'no save window for it');
+      expect(windows.folders, hasLength(1));
+      expect(filesWrittenUnder(placed), [
+        '_TSCut_douga_ts.xdts',
+        '_TSCut_xdts/1.png',
+        '_TSCut_xdts/config.ini',
+      ]);
+    });
+
+    testWidgets('the ink is the digital SHEET\'s: a lone envelope is one '
+        'file however the sheet\'s ink is set', (tester) async {
+      AppExport.settings.value = AppExportSettings(
+        lastSpecs: const ExportTabSpecs(
+          cels: CelsExportSpec(
+            kinds: {ExportCelKind.envelope},
+            sheetFormat: ExportTimesheetFormat.xdts,
+            sheetInk: true,
+          ),
+        ),
+      );
+      final windows = desktopWindows(saveAs: 'only.png');
+      final state = await open(tester, 'windows');
+      await showTab(tester, 'cels');
+
+      await tester.runAsync(state.export);
+      await tester.pump();
+
+      expect(windows.names, hasLength(1));
       expect(windows.folders, isEmpty);
       expect(filesWrittenUnder(placed), ['only.png']);
     });

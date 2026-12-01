@@ -23,7 +23,7 @@ void main() {
 
   /// A recognisable image: transparent canvas, one opaque red block in
   /// tile (1,0), a half-alpha green line crossing tiles, nothing in
-  /// tile 0 (uniform mode cannot express content there).
+  /// tile 0 (written as a reference, it has none of its own).
   List<int> testPixels() {
     final px = List<int>.filled(w * h, 0);
     for (var y = 10; y < 30; y++) {
@@ -224,20 +224,20 @@ void main() {
     });
 
     test('🚨a thumbnail is skipped by the size its head gives, whatever '
-        'the canvas\'s shape — its tiles are read where it ends, in both '
-        'tile modes (card F-608)', () {
+        'the canvas\'s shape — its tiles are read where it ends, whatever '
+        'tile 0 is (card F-608)', () {
       final px = testPixels();
       // 16:9 as the user's file gives it (96 × 54, every tiled record); a
       // 21:9 one and a tall one: no shape is assumed.
       for (final thumbnail in [(96, 54), (96, 41), (54, 96)]) {
-        for (final uniformMode in [false, true]) {
+        for (final firstTileAReference in [false, true]) {
           expectDecodes(
             fileWith(
               srawRecord(
                 px,
                 w,
                 h,
-                uniformMode: uniformMode,
+                firstTileAReference: firstTileAReference,
                 thumbnail: thumbnail,
               ),
             ),
@@ -248,10 +248,10 @@ void main() {
       }
     });
 
-    test('tiled SRAW, uniform mode: 12-byte records with data chains', () {
+    test('tiled SRAW, X == 0: tile 0 a reference, sizes chained', () {
       final px = testPixels();
       expectDecodes(
-        fileWith(srawRecord(px, w, h, uniformMode: true)),
+        fileWith(srawRecord(px, w, h, firstTileAReference: true)),
         px,
         compressed: true,
       );
@@ -318,7 +318,7 @@ void main() {
       for (final record in [
         dbodRecord(px, w, h),
         srawRecord(px, w, h),
-        srawRecord(px, w, h, uniformMode: true),
+        srawRecord(px, w, h, firstTileAReference: true),
       ]) {
         final file = fileWith(record);
         final handed = <int>[];
@@ -386,8 +386,8 @@ void main() {
 
     test('🚨a band is cleared where it was written before the next is read '
         '— a tile the next leaves empty is not the one above it', () {
-      // Uniform mode writes nothing for an empty tile: (1,1) is left as the
-      // band holds it, and the band held (1,0)'s solid fill.
+      // An empty tile shows tile 0, which shows itself — nothing: (1,1) is
+      // left as the band holds it, and the band held (1,0)'s solid fill.
       const width = 194;
       const height = 128;
       final px = List<int>.filled(width * height, 0);
@@ -403,7 +403,7 @@ void main() {
       }
       expect(
         decodedAt(
-          srawRecord(px, width, height, uniformMode: true),
+          srawRecord(px, width, height, firstTileAReference: true),
           width,
           height,
         ),
@@ -411,18 +411,23 @@ void main() {
       );
     });
 
-    test('a copy between tiles of two sizes keeps what both of them cover, '
-        'from the top-left, and nothing past it', () {
+    /// 🔬Card tvpp-later-pictures-come-in-with-tile-holes (2026-12-01): a
+    /// record whose tile 0 is a reference (X == 0) left every reference of
+    /// it empty, and a layer of あるふぁYOU's cut 12 came in with holes in
+    /// its fills — the same references a record of X > 0 was read with.
+    test('🚨a copy between tiles of two sizes keeps what both of them cover, '
+        'from the top-left, and nothing past it — whatever tile 0 is, and '
+        'on the last tile, which no size follows', () {
       // 130 × 70: three columns (the last 2 wide), two rows (the last 6
-      // tall). Tile 2 — the narrow one — copies tile 1, and tile 4 — a
-      // short one — copies tile 2: two columns of tile 1's first six rows.
+      // tall). Tile 2 — the narrow one — copies tile 1, tile 4 — a short
+      // one — copies tile 2: two columns of tile 1's first six rows. Tile
+      // 5, the last, copies tile 1: as much of it again.
       final px = List<int>.filled(w * h, 0);
       for (var y = 0; y < 64; y++) {
         for (var x = 64; x < 128; x++) {
           px[y * w + x] = premulBgra(x, y, 90, 255);
         }
       }
-      final record = srawRecord(px, w, h, copies: {2: 1, 4: 2});
       final expected = [...px];
       for (var y = 0; y < 64; y++) {
         for (var x = 0; x < 2; x++) {
@@ -432,9 +437,63 @@ void main() {
       for (var y = 0; y < 6; y++) {
         for (var x = 0; x < 2; x++) {
           expected[(64 + y) * w + 64 + x] = px[y * w + 64 + x];
+          expected[(64 + y) * w + 128 + x] = px[y * w + 64 + x];
         }
       }
-      expect(decodedAt(record, w, h), expectedRgba(expected));
+      for (final firstTileAReference in [false, true]) {
+        final record = srawRecord(
+          px,
+          w,
+          h,
+          firstTileAReference: firstTileAReference,
+          copies: {2: 1, 4: 2, 5: 1},
+        );
+        expect(
+          decodedAt(record, w, h),
+          expectedRgba(expected),
+          reason: firstTileAReference ? 'X == 0' : 'X > 0',
+        );
+      }
+    });
+
+    test('🚨a reference the record does not hold together is refused — to '
+        'a picture past the one before, to a tile past the grid, cut short '
+        '— never shown as nothing', () {
+      // Nothing inked: tile 5, the last, is the reference (0, 5) in the
+      // last 8 bytes, and its size, 0, in the 4 before them.
+      Uint8List blank() => srawRecord(
+        List<int>.filled(w * h, 0),
+        w,
+        h,
+        firstTileAReference: true,
+      );
+      Uint8List cutShort(Uint8List record, int by) {
+        final cut = Uint8List.fromList(record.sublist(0, record.length - by));
+        ByteData.sublistView(cut).setUint32(4, cut.length - 8);
+        return cut;
+      }
+
+      final ofPictureTwo = blank();
+      ByteData.sublistView(ofPictureTwo).setUint32(ofPictureTwo.length - 8, 2);
+      final pastTheGrid = blank();
+      ByteData.sublistView(pastTheGrid).setUint32(pastTheGrid.length - 4, 6);
+      for (final (record, says) in [
+        (ofPictureTwo, 'Tile 5 shows a tile of picture 2.'),
+        (pastTheGrid, 'Tile 5 shows tile 6 of 6.'),
+        (cutShort(blank(), 4), 'A tile reference is truncated.'),
+        (cutShort(blank(), 10), 'The tile size field is truncated.'),
+      ]) {
+        expect(
+          () => decodedAt(record, w, h),
+          throwsA(
+            isA<TvppRasterDecodeException>().having(
+              (error) => error.message,
+              'message',
+              says,
+            ),
+          ),
+        );
+      }
     });
 
     test('a window of the file reads to the same rows as the file', () {
@@ -495,8 +554,8 @@ void main() {
 
   group('a tile of the picture before (card F-621 ②)', () {
     // The 130 × 70 grid: tiles 0 1 2 over 3 4 5, the right column 2 wide
-    // and the bottom row 6 tall. The rows' first tiles stay empty — the
-    // builder writes an empty tile as a copy of its row's first.
+    // and the bottom row 6 tall. Tile 0 stays empty — a record that writes
+    // it as a reference holds no ink of its own there.
     int shade(int x, int y, int k) => premulBgra(
       (x * 3 + k * 40) & 0xff,
       (y * 5 + k * 70) & 0xff,
@@ -597,6 +656,36 @@ void main() {
     test('read after the picture before, a tile shows its tile — as much of '
         'it as the two cover', () {
       final (:file, :slots) = layerOf(records);
+      expect(inOrder(file, slots), [
+        expectedRgba(first),
+        expectedRgba(second),
+        expectedRgba(third),
+      ]);
+    });
+
+    /// 🔬Card tvpp-later-pictures-come-in-with-tile-holes (2026-12-01):
+    /// TVPaint writes tile 0 of a picture that keeps it as the picture
+    /// before's, `(1, 0)` — X == 0 — and every reference of such a record
+    /// was left empty: holes in the fills of あるふぁYOU's cut 12.
+    test('🚨read after the picture before, a tile shows its tile when tile 0 '
+        "is the picture before's too", () {
+      final (:file, :slots) = layerOf([
+        records[0],
+        srawRecord(
+          second,
+          w,
+          h,
+          firstTileAReference: true,
+          fromTheLast: {0: 0, 1: 1, 2: 1, 5: 4},
+        ),
+        srawRecord(
+          third,
+          w,
+          h,
+          firstTileAReference: true,
+          fromTheLast: {0: 0, 1: 1, 4: 4},
+        ),
+      ]);
       expect(inOrder(file, slots), [
         expectedRgba(first),
         expectedRgba(second),

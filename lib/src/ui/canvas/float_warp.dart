@@ -18,6 +18,7 @@ import '../../native/lost_screen.dart' show ScreenStandsSeen;
 import '../../services/canvas_selection.dart';
 import '../../services/canvas_selection_region.dart';
 import '../../services/resample/resample_kernel.dart';
+import '../../services/resample/selection_resample.dart' show resampleSampling;
 import '../../services/stamp_carry.dart';
 import '../brush/transform_tool_options.dart';
 import 'after_frame_once.dart';
@@ -61,6 +62,7 @@ class FloatWarp {
     required this.float,
     required this.options,
     required this.pasteboard,
+    this.ink,
   });
 
   /// The open box, or null when no box is up.
@@ -90,6 +92,10 @@ class FloatWarp {
   /// The float THIS warp resamples — one of the session's — or null when
   /// only the box is asked about (its chrome, its carry).
   final BrushDab? float;
+
+  /// Where [float]'s picture holds anything, on the canvas — its ink —, or
+  /// null where that is not known: then all of the picture is resampled.
+  final StampRect? ink;
 
   /// Which of 일반/퍼스/메쉬 is armed, and how pixels are resampled.
   final TransformToolOptions options;
@@ -243,16 +249,65 @@ class FloatWarp {
       // the right picture and the resampler has nothing to do.
       return null;
     }
-    // The window is PART of the key. A preview asks for one and a commit
-    // does not, so the commit can never be handed the preview's window by
-    // a cache hit — which matters, because a window holds only the pixels
-    // on screen and landing it would drop the rest of the picture.
-    if (visible != null) {
+    // The window is PART of the key. A preview asks for the screen's and a
+    // commit does not, so the commit can never be handed the preview's
+    // window by a cache hit — which matters, because the screen's window
+    // holds only the pixels on screen and landing it would drop the rest
+    // of the picture. Where the ink lands ([_narrowed]) is in both.
+    final within = _narrowed(visible);
+    if (within != null) {
       shape.write(
-        '|v${visible.left},${visible.top},${visible.right},${visible.bottom}',
+        '|v${within.left},${within.top},${within.right},${within.bottom}',
       );
     }
     return _ResampleKey(options.resampleMode, stamp, shape.toString());
+  }
+
+  /// [visible] — what a preview shows of the canvas, or null for all of
+  /// it — narrowed to where [ink] lands through the open warp, grown first
+  /// by the farthest a read reaches (`GpuSampling.reach` — the screen's own
+  /// law for what a pixel changed can change, `_texelsReading`): what of
+  /// the warp's output can hold anything at all
+  /// ([StampCarry.landsWithin]). [visible] as it is where the ink is not
+  /// known, or the warp cannot bound where it lands.
+  ///
+  /// 🗣️H108 (a-big-transform-freezes-and-the-canvas-stops-following,
+  /// 2026-12-01 — 「원인은 찾는 대로 고친다」): a box opened on nothing
+  /// selected frames every row's ink, and each row's float is that whole
+  /// box — S5_BA cut 352, 56 floats each 2848×1729 for an eye or two: 11.5%
+  /// of the tiles a turn landed held any ink, and its resamples held 4.5–
+  /// 5.7 GB of pictures at once (Surface Pro 11). The window keeps the
+  /// whole output's grid and its matrix ([_carriedOnEngine]), so what it
+  /// holds is the whole's to the byte; past it every tap reads nothing —
+  /// the lift writes 0 where it took no ink (cel_pixel/lift.wgsl) and a
+  /// resample reads 0 past its picture (shared/resample.wgsl
+  /// `resample_texel`) — so the whole holds nothing there either, and a
+  /// commit landing the window lands all of it.
+  ///
+  /// ⛔Not the float's picture cut to its ink — not yet: that moves its
+  /// corner, and a box that only moves lands every float's corner rounded
+  /// on its own (`BrushStampImage.landingRect`, a half away from 0) — a
+  /// typed half-pixel move would split a picture's floats by a pixel
+  /// wherever their corners stood either side of 0. A hand's move is whole
+  /// pixels already (`TransformBoxLaw.wholePixels`). 브러시/렌더링
+  /// 2026-12-01 03:16: the landing's rounding is fixed first, carded.
+  SelectionVisibleRect? _narrowed(SelectionVisibleRect? visible) {
+    final ink = this.ink;
+    final carry = ink == null ? null : this.carry;
+    if (ink == null || carry == null) {
+      return visible;
+    }
+    final reach = resampleSampling(options.resampleMode).reach;
+    final lands = carry.landsWithin((
+      left: ink.left - reach,
+      top: ink.top - reach,
+      width: ink.width + 2 * reach,
+      height: ink.height + 2 * reach,
+    ));
+    if (lands == null || visible == null) {
+      return lands ?? visible;
+    }
+    return _meet(lands, visible);
   }
 
   /// What the open warp does, as a mapping any stamp on the canvas can be
@@ -310,26 +365,23 @@ class FloatWarp {
     if (pending == null) {
       return null;
     }
-    return carry?.through(pending, visible: _withinPasteboard(visible));
+    return carry?.through(
+      pending,
+      visible: _withinPasteboard(_narrowed(visible)),
+    );
   }
 
   /// [visible] cut down to the pasteboard, or the whole pasteboard when
   /// the caller wants everything.
   SelectionVisibleRect _withinPasteboard(SelectionVisibleRect? visible) {
     final wall = pasteboard;
-    final left = wall.left.toDouble();
-    final top = wall.top.toDouble();
-    final right = wall.rightExclusive.toDouble();
-    final bottom = wall.bottomExclusive.toDouble();
-    if (visible == null) {
-      return (left: left, top: top, right: right, bottom: bottom);
-    }
-    return (
-      left: math.max(visible.left, left),
-      top: math.max(visible.top, top),
-      right: math.min(visible.right, right),
-      bottom: math.min(visible.bottom, bottom),
+    final whole = (
+      left: wall.left.toDouble(),
+      top: wall.top.toDouble(),
+      right: wall.rightExclusive.toDouble(),
+      bottom: wall.bottomExclusive.toDouble(),
     );
+    return visible == null ? whole : _meet(visible, whole);
   }
 
   /// The mesh's outer boundary ring (top row → right column → bottom row
@@ -352,6 +404,14 @@ class FloatWarp {
     ];
   }
 }
+
+/// What [a] and [b] both cover.
+SelectionVisibleRect _meet(SelectionVisibleRect a, SelectionVisibleRect b) => (
+  left: math.max(a.left, b.left),
+  top: math.max(a.top, b.top),
+  right: math.min(a.right, b.right),
+  bottom: math.min(a.bottom, b.bottom),
+);
 
 /// The float the transform preview last resampled.
 ///
@@ -376,20 +436,60 @@ bool _recordResampledFloat(BrushDab? dab) {
   return true;
 }
 
-/// A resample being laid for the screen ([FloatResamplePreview._layings]):
-/// what it belongs to, and the resample.
+/// What a round of a box's resamples is of ([BoxResamples._layings]): each
+/// float the box asks a resample of, and what that resample belongs to —
+/// the float by identity, its resample by its key.
+final class _Round {
+  _Round(this.asked);
+
+  final List<({FloatResamplePreview float, _ResampleKey key})> asked;
+
+  @override
+  bool operator ==(Object other) {
+    if (other is! _Round || other.asked.length != asked.length) {
+      return false;
+    }
+    for (var at = 0; at < asked.length; at += 1) {
+      if (!identical(other.asked[at].float, asked[at].float) ||
+          other.asked[at].key != asked[at].key) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hashAll([
+    for (final (:float, :key) in asked)
+      Object.hash(identityHashCode(float), key),
+  ]);
+}
+
+/// A float's resample in a round being laid: the float, the resample, and
+/// the engine's word on its tiles.
+typedef _Piece = ({
+  FloatResamplePreview float,
+  BrushDab dab,
+  Future<BitmapSurface> laid,
+});
+
+/// A round being laid for the screen ([BoxResamples._layings]): what it is
+/// of, and each float's resample in it.
 ///
 /// 🚨AN OBJECT, BECAUSE WHICH LAYING IS ON ITS WAY IS ASKED BY IDENTITY
-/// ([FloatResamplePreview._lay]). ↩️It was a record, and a record has no
+/// ([BoxResamples._lay]). ↩️It was a record, and a record has no
 /// identity to ask: an AOT build unboxes it, and `identical` of a laying
 /// with itself said no — every turn of a box laid one resample and showed
 /// none, the one on its way never let go of (H108, measured on the
 /// Surface in profile, 2026-11-30; the JIT the tests run in said yes).
-final class _Laying {
-  _Laying(this.key, this.dab);
+final class _RoundLaying {
+  _RoundLaying(this.round, this.pieces);
 
-  final _ResampleKey key;
-  final BrushDab dab;
+  final _Round round;
+  final List<_Piece> pieces;
+
+  /// Whether [dab] is one of this round's resamples.
+  bool lays(BrushDab dab) => pieces.any((piece) => identical(piece.dab, dab));
 }
 
 /// What a cached resample belongs to: the mode, the source stamp, and the
@@ -514,7 +614,6 @@ final class FloatResampleShown {
     }
   }
 }
-
 /// A float's RESAMPLED preview while a warp is open (Ctrl+T, a quad, a
 /// mesh): the newest resample of its pending stamp through the warp, as
 /// the screen shows it.
@@ -524,11 +623,15 @@ final class FloatResampleShown {
 /// what lets go of a whole-picture resample (tens of megabytes on a big
 /// cel). The layer keeps the warp's geometry and answers for it ([_warp],
 /// and the window through [FloatWarpHost]); this keeps the resamples, and
-/// the coalescing that makes them.
+/// its box's rounds ([BoxResamples]) the coalescing that makes them.
 class FloatResamplePreview {
-  FloatResamplePreview(this._host, this._warp);
+  FloatResamplePreview(this._box, this._warp) {
+    _box._floats.add(this);
+  }
 
-  final FloatWarpHost _host;
+  /// The rounds this float's resamples are laid in, with every other
+  /// float under the box — and the window they are laid through.
+  final BoxResamples _box;
 
   /// The open box over THIS float, as the layer holds it right now.
   final FloatWarp Function() _warp;
@@ -542,18 +645,184 @@ class FloatResamplePreview {
   /// screen shows it — what the engine lays
   /// (`SelectionFloatPaint.heldTiles`): one field, so its dab, its landing
   /// and its tiles cannot belong to two resamples. Null where the float's
-  /// own pixels show it: a move ([_runIfIdle]).
+  /// own pixels show it: a move ([_asked]).
   ///
-  /// It stays shown while the next is being laid ([_layings]), a step
-  /// behind [_resampled]: a guard demanding the two agree would hide the
-  /// preview the whole time a laying is on its way — as it hid it, a
-  /// decode at a time, when the screen was handed a picture.
+  /// It stays shown while the next round is being laid
+  /// ([BoxResamples._layings]), a step behind [_resampled]: a guard
+  /// demanding the two agree would hide the preview the whole time a
+  /// laying is on its way — as it hid it, a decode at a time, when the
+  /// screen was handed a picture.
   FloatResampleShown? _shown;
 
-  /// 🚨★★★THE NEWEST RESAMPLE ASKED FOR, LAID WHOLE, ONE ON ITS WAY AT A
+  /// What the screen shows of the warp — the newest resample — or null
+  /// while it shows none.
+  FloatResampleShown? get shown => _shown;
+
+  /// Whether what is shown is what the box asks for now
+  /// ([BoxResamples.caughtUp]).
+  bool get caughtUp => _box.caughtUp;
+
+  /// Ask for the preview to catch up — the box's, with every float under
+  /// it ([BoxResamples.schedule]).
+  ///
+  /// Safe to call from inside a setState: it never calls setState itself.
+  void schedule() => _box.schedule();
+
+  /// What the box asks of this float now, through [visible]: the key of
+  /// the resample it asks for, or null where it asks none — the box
+  /// carries it whole, or carries nothing.
+  _ResampleKey? _asked(SelectionVisibleRect? visible) {
+    final warp = _warp();
+    final key = warp._resampleKey(visible: visible);
+    if (key == null) {
+      if (_resampled != null || _shown != null) {
+        _unshow();
+        _resampled = null;
+        assert(_recordResampledFloat(null));
+      }
+      return null;
+    }
+    // 🚨A MOVE IS NOT UPLOADED (a-drag-in-an-open-box-resamples-a-move,
+    // 2026-10-16). A warp that only moves the float — a translation, or a
+    // quad or grid dragged whole — hands back the float's own picture at
+    // another centre (`transformStampDab`, `stampDabMovedWholesale`), and
+    // the float's own pixels already draw that, at that place. Uploading
+    // it again cost a decode of the whole picture per move of the hand, and
+    // on a row that keys a colour away it made every move a new landing.
+    // ↩️Only the drag that OPENS a box knew this (`MoveDrag` skipped the
+    // schedule); a drag inside an open box, and a typed X/Y, uploaded.
+    // The resample is kept: it is what the confirm lands ([warped]).
+    // Asked of the carry before anything is begun: a move asks the GPU
+    // for nothing, and a laying on its way is let go of
+    // ([BoxResamples._runIfIdle]).
+    final float = warp.float;
+    final moved = float == null ? null : warp.carry?.movedWholesale(float);
+    if (moved != null) {
+      _resampled = (key: key, dab: moved);
+      assert(_recordResampledFloat(moved));
+      _unshow();
+      return null;
+    }
+    return key;
+  }
+
+  /// Whether [key] is what was last begun of this float — up already, on
+  /// its way, or refused: not begun again till the box asks for something
+  /// else.
+  bool _begunAs(_ResampleKey key) => _resampled?.key == key;
+
+  /// The resample [key] is of, within [within] — begun on the engine, and
+  /// asked to be laid for the screen ([FloatWarpHost.laidOnceTold]) with
+  /// no wait for the GPU.
+  ///
+  /// 🗣️a-rotated-transform-drags-slower-than-an-unrotated-one (H84, 유저
+  /// 2026-11-25 「회전하면 사각ui조차도 프레임 떨어져서 느림. 즉 회전한
+  /// 상태는 사본인거같은데 싹다통일」): the float's own surface is laid so
+  /// already, ahead of the press. ↩️The preview cut the resample's bytes
+  /// into tiles here (`tilesOfRegion` of `stamp.rgba`): every step of the
+  /// hand once it rotated or scaled waited on the UI's thread for the GPU
+  /// to make the resample, read it back, and handed the same pixels up
+  /// again — a move asked none of it.
+  _Piece _begin(_ResampleKey key, SelectionVisibleRect? within) {
+    final dab = _warp()._resample(visible: within)!;
+    _resampled = (key: key, dab: dab);
+    assert(_recordResampledFloat(dab));
+    return (
+      float: this,
+      dab: dab,
+      laid: _box._host.laidOnceTold(dab, unput: () => _box._unput(this, dab)),
+    );
+  }
+
+  /// [laid] shown in place of what stood.
+  void _show(FloatResampleShown laid) {
+    _shown?._letGo();
+    _shown = laid;
+  }
+
+  /// Lets go of everything: the cache and what is shown, and its box's
+  /// round. Every session end, and the layer's dispose — a resample is the
+  /// size of the selection.
+  void discard() {
+    _resampled = null;
+    _box.drop();
+    _letGoOfTheShown();
+    // The hook holds a whole resampled cel. Letting it outlive the session
+    // that made it would keep that buffer resident for as long as the app
+    // runs, which is the same defect in a debug build that the assert
+    // guard prevents in a release one.
+    assert(_recordResampledFloat(null));
+  }
+
+  /// Lets go of what is shown as the box stops resampling this float, and
+  /// asks the screen to show what it shows now — the float's own pixels.
+  ///
+  /// ↩️Till 2026-11-26 nothing was asked: a turn typed back to a move kept
+  /// the turn's pixels on the screen, and its ants with them, till
+  /// something else built — and a host drawing the picture drew one let
+  /// go of (found by the -Q5 pins, `a_moved_selections_ants_go_where_its_
+  /// pixels_go_test.dart`).
+  void _unshow() {
+    if (_shown == null) {
+      return;
+    }
+    _letGoOfTheShown();
+    _box._host.previewChanged();
+  }
+
+  /// Lets go of what is shown, and of its picture if one was made.
+  void _letGoOfTheShown() {
+    _shown?._letGo();
+    _shown = null;
+  }
+
+  /// The cached resample, or a fresh one — what every COMMIT path calls.
+  ///
+  /// Deliberately asks for no window of the screen's. The preview clips to
+  /// the viewport and its cache entry is keyed on that, so this cannot hit
+  /// it: the commit gets the whole picture or computes it, and never lands
+  /// a rectangle of one. Where the float's ink lands is asked of both
+  /// ([FloatWarp._narrowed]) — that rectangle holds all of the picture.
+  BrushDab? warped() {
+    final warp = _warp();
+    final key = warp._resampleKey();
+    if (key == null) {
+      return null;
+    }
+    final cached = _resampled;
+    if (cached != null && cached.key == key) {
+      return cached.dab;
+    }
+    return warp._resample();
+  }
+}
+
+/// The resamples of the floats under one box, laid in ROUNDS: every float's
+/// newest begun together, and all shown together once the engine has said
+/// what every one's tiles are — the screen composited once a round, not
+/// once a float.
+///
+/// 🗣️관제 2026-11-30 (H108, a-big-transform-freezes-and-the-canvas-stops-
+/// following): 「플로트 여럿의 리샘플을 한 번에」 — under the user's law
+/// 「원인은 찾는 대로 고친다」. ↩️Each float laid its own, one on its way
+/// at a time: the floats under one box were told at as many moments, and
+/// the screen was composited at each. 🔬Surface, profile, S5_BA cut 352
+/// with all 68 eyes, a box turned (56 floats): 3,444 of the engine
+/// thread's 4,704 ms in 56 screen composites, about 3,300 of the GPU's
+/// 4,018 ms compositing, the resamples themselves 507 ms.
+final class BoxResamples {
+  BoxResamples(this._host);
+
+  final FloatWarpHost _host;
+
+  /// The floats under the box, each a preview of its own
+  /// ([FloatResamplePreview]).
+  final List<FloatResamplePreview> _floats = [];
+
+  /// 🚨★★★THE NEWEST ROUND ASKED FOR, LAID WHOLE, ONE ON ITS WAY AT A
   /// TIME — the one law a screen's frames, a shape, a stroke and a text in
   /// hand are laid by ([LaidWhole]): asked for while one is being laid, a
-  /// resample is not begun, and the newest asked is begun once that one is
+  /// round is not begun, and the newest asked is begun once that one is
   /// told — the GPU's pace, whatever the hand's.
   ///
   /// 🗣️H108 (유저 2026-11-30, a-big-transform-freezes-and-the-canvas-stops-
@@ -564,18 +833,14 @@ class FloatResamplePreview {
   /// GPU had made it: what was asked was never given up, so a box over a big
   /// picture queued a frame's work for each frame of the hand, and the
   /// canvas's own frames — a zoom's — stood behind them all.
-  late final LaidWhole<_ResampleKey, _Laying> _layings = LaidWhole(
+  late final LaidWhole<_Round, _RoundLaying> _layings = LaidWhole(
     begin: _begin,
-    holds: (laying, key) => laying.key == key,
+    holds: (laying, round) => laying.round == round,
   );
 
-  /// The window the resample asked for last is of ([_runIfIdle]) — what
+  /// The window the round asked for last is of ([_runIfIdle]) — what
   /// [_begin] resamples within, in the ask that begins it.
   SelectionVisibleRect? _askedWithin;
-
-  /// What the screen shows of the warp — the newest resample — or null
-  /// while it shows none.
-  FloatResampleShown? get shown => _shown;
 
   bool _dirty = false;
 
@@ -583,12 +848,12 @@ class FloatResamplePreview {
   final AfterFrameOnce _frame = AfterFrameOnce();
 
   /// Whether what is shown is what the box asks for now: none asked for
-  /// since ([schedule]), and none on its way to the screen ([_layings]) — a
-  /// laying told while a newer was asked asks again ([_lay]), and one given
-  /// up is not begun again till it is asked for again.
+  /// since ([schedule]), and no round on its way to the screen
+  /// ([_layings]) — one told while a newer was asked asks again ([_lay]),
+  /// and one given up is not begun again till it is asked for again.
   bool get caughtUp => !_dirty && _layings.laying == null;
 
-  /// Ask for the preview to catch up.
+  /// Ask for the floats' preview to catch up.
   ///
   /// Safe to call from inside a setState: it never calls setState itself.
   /// The frame's job does, after the frame.
@@ -635,84 +900,77 @@ class FloatResamplePreview {
     // A selection that already fits gets no window at all, and stays on
     // the path where the commit reuses this very buffer.
     final visible = _host.previewVisibleRect();
-    final warp = _warp();
-    final key = warp._resampleKey(visible: visible);
-    if (key == null) {
-      if (_resampled != null || _shown != null || _layings.wanted != null) {
-        _unshow();
-        discard();
-      }
-      return;
-    }
-    // What was last begun, and nothing on its way: up already, or refused
-    // — not begun again till the box asks for something else.
-    if (_resampled?.key == key && _layings.laying == null) {
-      return;
-    }
-    // 🚨A MOVE IS NOT UPLOADED (a-drag-in-an-open-box-resamples-a-move,
-    // 2026-10-16). A warp that only moves the float — a translation, or a
-    // quad or grid dragged whole — hands back the float's own picture at
-    // another centre (`transformStampDab`, `stampDabMovedWholesale`), and
-    // the float's own pixels already draw that, at that place. Uploading
-    // it again cost a decode of the whole picture per move of the hand, and
-    // on a row that keys a colour away it made every move a new landing.
-    // ↩️Only the drag that OPENS a box knew this (`MoveDrag` skipped the
-    // schedule); a drag inside an open box, and a typed X/Y, uploaded.
-    // The resample is kept: it is what the confirm lands ([warped]).
-    // Asked of the carry before anything is begun: a move asks the GPU
-    // for nothing, and a laying on its way is let go of.
-    final float = warp.float;
-    final moved = float == null ? null : warp.carry?.movedWholesale(float);
-    if (moved != null) {
-      _resampled = (key: key, dab: moved);
-      assert(_recordResampledFloat(moved));
-      _unshow();
+    final asked = [
+      for (final float in _floats)
+        if (float._asked(visible) case final key?) (float: float, key: key),
+    ];
+    final letGoOfOneOnItsWay = _letGoOfWhatHoldsAFloatAskedNone(asked);
+    // What was last begun of each, and no round on its way: up already, or
+    // refused — not begun again till the box asks for something else.
+    if (!letGoOfOneOnItsWay &&
+        _layings.laying == null &&
+        asked.every((asking) => asking.float._begunAs(asking.key))) {
       return;
     }
     _askedWithin = visible;
-    _layings.ask(key);
+    _layings.ask(_Round(asked));
   }
 
-  /// The resample [key] is of — the box as it stands, asked a moment ago
-  /// ([_runIfIdle]) — begun on the engine and laid for the screen
-  /// ([_lay]).
-  _Laying _begin(_ResampleKey key) {
-    final dab = _warp()._resample(visible: _askedWithin)!;
-    _resampled = (key: key, dab: dab);
-    assert(_recordResampledFloat(dab));
-    final laying = _Laying(key, dab);
+  /// A round on its way, or up, that holds a float the box now asks no
+  /// resample of — a move, or the box gone — is let go of: up, its piece
+  /// of that float would show what the box no longer asks, and a round
+  /// that stood would be taken for one the box asks again. Answers whether
+  /// one on its way was: what it began of the floats still asked will never
+  /// be shown, so it is begun again though nothing they ask changed.
+  bool _letGoOfWhatHoldsAFloatAskedNone(
+    List<({FloatResamplePreview float, _ResampleKey key})> asked,
+  ) {
+    if (asked.length == _floats.length) {
+      return false;
+    }
+    bool askedOf(FloatResamplePreview float) =>
+        asked.any((asking) => identical(asking.float, float));
+    bool holdsOneAskedNone(_RoundLaying? laying) =>
+        laying != null &&
+        laying.round.asked.any((piece) => !askedOf(piece.float));
+    final onItsWay = holdsOneAskedNone(_layings.laying);
+    if (onItsWay || holdsOneAskedNone(_layings.shown)) {
+      _layings.drop();
+    }
+    return onItsWay;
+  }
+
+  /// The round [round] — every float's resample, begun on the engine
+  /// together — and laid for the screen ([_lay]).
+  _RoundLaying _begin(_Round round) {
+    final laying = _RoundLaying(round, [
+      for (final (:float, :key) in round.asked) float._begin(key, _askedWithin),
+    ]);
     unawaited(_lay(laying, _host.selectionAskedAhead()));
     return laying;
   }
 
-  /// [laying] laid for the screen as the layer lays a float — on a surface
-  /// of its own, by the engine, with no wait for the GPU ([FloatWarpHost.
-  /// laidOnceTold]) — and shown once the engine says what its tiles are,
-  /// unless it was let go of meanwhile; then the newest asked for since is
-  /// begun ([LaidWhole]). Where its tiles are not put after all, it is
-  /// resampled again.
-  ///
-  /// 🗣️a-rotated-transform-drags-slower-than-an-unrotated-one (H84, 유저
-  /// 2026-11-25 「회전하면 사각ui조차도 프레임 떨어져서 느림. 즉 회전한
-  /// 상태는 사본인거같은데 싹다통일」): the float's own surface is laid so
-  /// already, ahead of the press. ↩️The preview cut the resample's bytes
-  /// into tiles here (`tilesOfRegion` of `stamp.rgba`): every step of the
-  /// hand once it rotated or scaled waited on the UI's thread for the GPU
-  /// to make the resample, read it back, and handed the same pixels up
-  /// again — a move asked none of it.
+  /// [laying]'s resamples laid for the screen as the layer lays a float —
+  /// each on a surface of its own, by the engine, with no wait for the GPU
+  /// ([FloatWarpHost.laidOnceTold]) — and ALL shown once the engine says
+  /// what every one's tiles are, unless the round was let go of meanwhile;
+  /// then the newest asked for since is begun ([LaidWhole]). Where a
+  /// resample's tiles are not put after all, its float is resampled again
+  /// ([_unput]).
   ///
   /// 🗣️유저 2026-11-26 (card the-ui-isolate-still-waits-for-the-gpu-in-
   /// places-Q5 = 「픽셀을 따른다(같이 세움)」): the selection where the box
   /// took it as [laying] was resampled ([selection]) is shown with it, its
   /// runs asked together with the laying — so the ants go round it in the
-  /// frame these pixels are shown, and wait for no GPU.
-  Future<void> _lay(_Laying laying, SelectionAskedAhead? selection) async {
-    final BitmapSurface laid;
+  /// frame these pixels are shown, and wait for no GPU. One selection a
+  /// round: the box carries one.
+  Future<void> _lay(
+    _RoundLaying laying,
+    SelectionAskedAhead? selection,
+  ) async {
+    final List<BitmapSurface> laid;
     try {
-      laid = await _host.laidOnceTold(
-        laying.dab,
-        unput: () => _unput(laying.dab),
-      );
+      laid = await Future.wait([for (final piece in laying.pieces) piece.laid]);
     } on GpuRefused {
       if (identical(_layings.laying, laying) && _layings.layingGivenUp()) {
         schedule();
@@ -724,12 +982,15 @@ class FloatResamplePreview {
       return;
     }
     if (_layings.laid() != null) {
-      _shown?._letGo();
-      _shown = FloatResampleShown.laid(
-        laying.dab,
-        laid.tiles,
-        selection: selection?.region,
-      );
+      for (final (at, piece) in laying.pieces.indexed) {
+        piece.float._show(
+          FloatResampleShown.laid(
+            piece.dab,
+            laid[at].tiles,
+            selection: selection?.region,
+          ),
+        );
+      }
       _host.previewChanged();
     }
     if (_layings.behind) {
@@ -737,76 +998,26 @@ class FloatResamplePreview {
     }
   }
 
-  /// What [_lay] does where [dab]'s tiles were not put after all: what
-  /// was made of them is forgotten, and the box's values resampled again.
-  void _unput(BrushDab dab) {
-    if (_layings.laying case final laying? when identical(laying.dab, dab)) {
+  /// What [_lay] does where [float]'s [dab]'s tiles were not put after
+  /// all: what was made of them is forgotten, and the box's values
+  /// resampled again.
+  void _unput(FloatResamplePreview float, BrushDab dab) {
+    if (_layings.laying case final laying? when laying.lays(dab)) {
       _layings.layingGivenUp();
-    } else if (identical(_shown?.dab, dab)) {
+    } else if (identical(float._shown?.dab, dab)) {
       _layings.drop();
-      _letGoOfTheShown();
+      float._letGoOfTheShown();
     } else {
       return;
     }
-    _resampled = null;
+    float._resampled = null;
     schedule();
   }
 
-  /// Lets go of everything: the cache and what is shown. Every session
-  /// end, and the layer's dispose — a resample is the size of the
-  /// selection.
-  void discard() {
+  /// Nothing asked for, on its way or standing any more: every session
+  /// end, through each float's [FloatResamplePreview.discard].
+  void drop() {
     _dirty = false;
-    _resampled = null;
     _layings.drop();
-    _letGoOfTheShown();
-    // The hook holds a whole resampled cel. Letting it outlive the session
-    // that made it would keep that buffer resident for as long as the app
-    // runs, which is the same defect in a debug build that the assert
-    // guard prevents in a release one.
-    assert(_recordResampledFloat(null));
-  }
-
-  /// Lets go of what is shown as the box stops resampling, and of the
-  /// laying on its way, if any, and asks the screen to show what it shows
-  /// now — the float's own pixels.
-  ///
-  /// ↩️Till 2026-11-26 nothing was asked: a turn typed back to a move kept
-  /// the turn's pixels on the screen, and its ants with them, till
-  /// something else built — and a host drawing the picture drew one let
-  /// go of (found by the -Q5 pins, `a_moved_selections_ants_go_where_its_
-  /// pixels_go_test.dart`).
-  void _unshow() {
-    _layings.drop();
-    if (_shown == null) {
-      return;
-    }
-    _letGoOfTheShown();
-    _host.previewChanged();
-  }
-
-  /// Lets go of what is shown, and of its picture if one was made.
-  void _letGoOfTheShown() {
-    _shown?._letGo();
-    _shown = null;
-  }
-
-  /// The cached resample, or a fresh one — what every COMMIT path calls.
-  ///
-  /// Deliberately asks for no window. The preview clips to the viewport
-  /// and its cache entry is keyed on that, so this cannot hit it: the
-  /// commit gets the whole picture or computes it, and never lands a
-  /// rectangle of one.
-  BrushDab? warped() {
-    final warp = _warp();
-    final key = warp._resampleKey();
-    if (key == null) {
-      return null;
-    }
-    final cached = _resampled;
-    if (cached != null && cached.key == key) {
-      return cached.dab;
-    }
-    return warp._resample();
   }
 }

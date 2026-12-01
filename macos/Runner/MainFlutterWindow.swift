@@ -1037,8 +1037,9 @@ final class LaunchSplash {
 /// reads these.
 ///
 /// UNVERIFIED-ON-DEVICE: authored on the Windows workstation like the rest
-/// of this file. Needs one macOS build: a project double-clicked with
-/// Anicel running and with it not.
+/// of this file; the Mac runner compiles it (apple-engine-tests.yml), and
+/// nobody has run it. Needs one Mac: a project double-clicked with Anicel
+/// running and with it not.
 final class HandedFilesDoor: NSObject, FlutterAppLifecycleDelegate {
   init(
     messenger: FlutterBinaryMessenger,
@@ -1055,8 +1056,15 @@ final class HandedFilesDoor: NSObject, FlutterAppLifecycleDelegate {
   private let grant: (URL) -> [String: Any?]
   private var heldForTheFirstFrame: [[String: Any?]]? = []
 
+  // THE SWIFT NAME IS handleOpen(_:), THE SELECTOR handleOpenURLs: (board
+  // the-mac-build-stops-at-a-swift-name-the-handed-files-door-wears,
+  // 2026-11-30): the header declares `- (BOOL)handleOpenURLs:(NSArray<NSURL*>*)`
+  // with no NS_SWIFT_NAME (FlutterAppLifecycleDelegate.h, 3.47.4), and Swift
+  // drops the "URLs" its [URL] argument already says. Round 1105's Mac build
+  // stopped on the other spelling: "'handleOpenURLs' has been renamed to
+  // 'handleOpen(_:)'". The @objc pins the selector FlutterAppDelegate asks.
   @objc(handleOpenURLs:)
-  func handleOpenURLs(_ urls: [URL]) -> Bool {
+  func handleOpen(_ urls: [URL]) -> Bool {
     var items: [[String: Any?]] = []
     for url in urls where url.isFileURL {
       if let granted = grant(url)["items"] as? [[String: Any?]] {

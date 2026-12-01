@@ -1,7 +1,7 @@
 //! What the GPU tests share.
 
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{OnceLock, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::sync::{OnceLock, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard, TryLockError};
 
 use crate::device::Engine;
 use crate::kernels::composite::TileAt;
@@ -129,14 +129,55 @@ pub(crate) fn a_device_of_its_own() -> DeviceTurn {
 }
 
 /// Whether the engine whose submits go by `by` is [`first_engine`]'s and a
-/// test has a device of its own up ([`THE_GPU`] held): that engine's
-/// submits wait for the test ([`submitting`]), not for the GPU
+/// test has a device of its own up ([`THE_GPU`] held) — or a submit of its
+/// that waited for one is not through yet ([`WAITED_SUBMITS`]): that
+/// engine's submits wait for the test ([`submitting`]), not for the GPU
 /// (`EngineThread::run_lent_within`). Never for a device of a test's own.
 pub(crate) fn held_for_its_own_device(by: u64) -> bool {
     let shared = SHARED_SUBMITS.load(Ordering::Acquire);
     shared != 0
         && shared == by
-        && matches!(THE_GPU.try_read(), Err(std::sync::TryLockError::WouldBlock))
+        && (matches!(THE_GPU.try_read(), Err(TryLockError::WouldBlock))
+            || WAITED_SUBMITS.load(Ordering::Acquire) > 0)
+}
+
+/// [`first_engine`]'s submits that found a test's own device up and waited
+/// for it ([`submitting`]), till each is through: what the test held of
+/// the shared engine's thread outlasts its turn by the submit it held.
+///
+/// 🚨A SUBMIT THAT WAITED FOR A TEST STANDS FOR IT TILL IT IS THROUGH: let
+/// go, the turn leaves that submit still to make — and on a heavy machine
+/// the driver took it longer than the limit a test lends a body by, which
+/// took the shared engine for gone and every test after it red. 🔬Main PC,
+/// 2026-11-30 00:47, a landing gate's crate run in debug: 782 red, the
+/// first told 「it took no step within 100ms, a body asked at
+/// src/device.rs:3897:27 waiting」 (the test of a body behind such a
+/// submit); the same input in release, and in debug again ten minutes
+/// later, green; no driver event. ↩️Till then the turn's own end and one
+/// window past it were all that was held: a submit let go near a window's
+/// end had that window to step in.
+static WAITED_SUBMITS: AtomicU64 = AtomicU64::new(0);
+
+/// A submit's hold on [`THE_GPU`] ([`submitting`]), counted among
+/// [`WAITED_SUBMITS`] till it goes where it waited for a test to take it.
+pub(crate) struct SubmitTurn {
+    _turn: RwLockReadGuard<'static, ()>,
+    waited: bool,
+}
+
+impl SubmitTurn {
+    /// Whether this submit waited for a test's own device.
+    fn waited(&self) -> bool {
+        self.waited
+    }
+}
+
+impl Drop for SubmitTurn {
+    fn drop(&mut self) {
+        if self.waited {
+            WAITED_SUBMITS.fetch_sub(1, Ordering::AcqRel);
+        }
+    }
 }
 
 /// A hold on `turn` — the tests' ([`a_device_of_its_own`]), or one a
@@ -146,10 +187,23 @@ pub(crate) fn turn_of(turn: &'static RwLock<()>) -> DeviceTurn {
 }
 
 /// A submit's hold on [`THE_GPU`] where the engine whose submits go by
-/// `by` is [`first_engine`]'s — none for a device of a test's own.
-pub(crate) fn submitting(by: u64) -> Option<RwLockReadGuard<'static, ()>> {
+/// `by` is [`first_engine`]'s — none for a device of a test's own. One
+/// that finds a test's device up waits for it, counted as it waits
+/// ([`WAITED_SUBMITS`]).
+pub(crate) fn submitting(by: u64) -> Option<SubmitTurn> {
     let shared = SHARED_SUBMITS.load(Ordering::Acquire);
-    (shared != 0 && shared == by).then(|| THE_GPU.read().unwrap_or_else(PoisonError::into_inner))
+    if shared == 0 || shared != by {
+        return None;
+    }
+    let turn = match THE_GPU.try_read() {
+        Ok(turn) => return Some(SubmitTurn { _turn: turn, waited: false }),
+        Err(TryLockError::Poisoned(turn)) => return Some(SubmitTurn { _turn: turn.into_inner(), waited: false }),
+        Err(TryLockError::WouldBlock) => {
+            WAITED_SUBMITS.fetch_add(1, Ordering::AcqRel);
+            THE_GPU.read().unwrap_or_else(PoisonError::into_inner)
+        }
+    };
+    Some(SubmitTurn { _turn: turn, waited: true })
 }
 
 /// `buffer`'s bytes once the GPU is done with all that was submitted — the
@@ -244,4 +298,45 @@ static COUNTING: Counting = Counting;
 #[test]
 fn the_tests_share_one_device() {
     assert!(std::ptr::eq(first_engine(), first_engine()));
+}
+
+// 🚨A submit of the shared engine's that waited for a test's own device
+// holds its thread for that test till it is through, the turn let go or
+// not ([`WAITED_SUBMITS`]) — and no longer: what other tests' submits
+// waited for goes as they go through.
+#[test]
+fn a_submit_that_waited_for_a_tests_own_device_is_the_tests_till_it_is_through() {
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+    let by = first_engine().submits_as();
+    // A submit that found the turn free waited for nothing: the turn is
+    // held again till one comes to it while it is up.
+    let (hold, finish) = loop {
+        let turn = a_device_of_its_own();
+        assert!(held_for_its_own_device(by), "the turn up");
+        let (entered, entering) = mpsc::channel();
+        let (finish, finishing) = mpsc::channel::<()>();
+        let submit = std::thread::spawn(move || {
+            let hold = submitting(by).expect("the shared engine's");
+            entered.send(hold.waited()).expect("the test");
+            let _ = finishing.recv();
+        });
+        std::thread::sleep(Duration::from_millis(200));
+        drop(turn);
+        if entering.recv().expect("the submit") {
+            break (submit, finish);
+        }
+        drop(finish);
+        submit.join().expect("the submit");
+    };
+    assert!(held_for_its_own_device(by), "the turn let go, the submit that waited for it not through");
+    drop(finish);
+    hold.join().expect("the submit");
+    // Other tests' turns and the submits that waited for them hold it as
+    // well, each for a while: it goes in the first gap between them.
+    let since = Instant::now();
+    while held_for_its_own_device(by) {
+        assert!(since.elapsed() < Duration::from_secs(120), "held past every submit through");
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }

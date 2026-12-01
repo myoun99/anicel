@@ -78,7 +78,6 @@ final class EngineWaveBand {
           height / devicePixelRatio,
         ),
       ),
-      of: this,
     );
   }
 

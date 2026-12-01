@@ -161,10 +161,7 @@ PasteLayerCommandInputPlan planPasteLayerCommandInput({
   required int insertionIndex,
 }) {
   final ids = _ProjectIdSnapshot.fromProject(project)..includeCut(targetCut);
-  final newLayerId = LayerId(
-    _firstAvailableId(prefix: 'layer', usedIds: ids.layerIds),
-  );
-  ids.layerIds.add(newLayerId.value);
+  final newLayerId = ids.nextLayerId();
 
   final frameIdMap = <FrameId, FrameId>{};
   for (final frame in payload.frames) {
@@ -342,10 +339,9 @@ planCreateSyncedCutCommandInput({
         layer.id: minted.layerIdMap[layer.id] ?? ids.nextLayerId(),
     },
     newGroupIdBySource: minted.newGroupIdBySource,
-    newSyncId: _firstAvailableId(
-      prefix: 'sync',
-      usedIds: {for (final sync in project.linkRegistry.syncs) sync.id},
-    ),
+    newSyncId: _FreeIds('sync', {
+      for (final sync in project.linkRegistry.syncs) sync.id,
+    }).next(),
   );
 }
 
@@ -783,17 +779,28 @@ String nextFolderName(Cut cut) {
   return 'Folder $number';
 }
 
-String _firstAvailableId({
-  required String prefix,
-  required Set<String> usedIds,
-}) {
-  var candidateNumber = 1;
-  while (true) {
-    final candidate = '$prefix-$candidateNumber';
-    if (!usedIds.contains(candidate)) {
-      return candidate;
+/// THE IDS [prefix] HAS TAKEN, and the first `prefix-N` free among them —
+/// searched from where the last search stopped: every number below it is
+/// taken, since [taken] only grows and the one handed out last was the
+/// first free.
+///
+/// ↩️Each search started at 1, so a cut of L rows copied into a project of
+/// N rows read L × N ids — three cuts duplicated at 1500 cuts took seconds
+/// (card duplicating-three-cuts-takes-three-seconds-at-1500-cuts).
+class _FreeIds {
+  _FreeIds(this.prefix, this.taken);
+
+  final String prefix;
+  final Set<String> taken;
+  int _from = 1;
+
+  String next() {
+    while (taken.contains('$prefix-$_from')) {
+      _from += 1;
     }
-    candidateNumber += 1;
+    final id = '$prefix-$_from';
+    taken.add(id);
+    return id;
   }
 }
 
@@ -828,20 +835,15 @@ class _ProjectIdSnapshot {
   /// since ([nextLinkGroupId]).
   final Set<String> linkGroupIds;
 
+  late final _FreeIds _layers = _FreeIds('layer', layerIds);
+  late final _FreeIds _links = _FreeIds('link', linkGroupIds);
+
   /// A fresh layer id, kept so the next one asked for is another.
-  LayerId nextLayerId() {
-    final id = LayerId(_firstAvailableId(prefix: 'layer', usedIds: layerIds));
-    layerIds.add(id.value);
-    return id;
-  }
+  LayerId nextLayerId() => LayerId(_layers.next());
 
   /// A fresh link-group id, kept likewise: a step that plants several rows
   /// plans a group for each.
-  String nextLinkGroupId() {
-    final id = _firstAvailableId(prefix: 'link', usedIds: linkGroupIds);
-    linkGroupIds.add(id);
-    return id;
-  }
+  String nextLinkGroupId() => _links.next();
 
   void includeCut(Cut cut) {
     for (final layer in cut.layers) {

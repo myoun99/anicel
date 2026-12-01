@@ -1,6 +1,4 @@
-import '../../models/cut_id.dart';
-import '../../models/layer_id.dart';
-import '../project_repository.dart';
+import '../../models/layer.dart';
 import 'link_mirrored_layer_field_command.dart';
 
 /// Renames a layer — and, when it is LINKED, every member of its group
@@ -22,10 +20,6 @@ class UpdateLayerNameCommand extends LinkMirroredLayerFieldCommand<String> {
          ofTheCameraHead: true,
        );
 
-  static void _writeName(
-    ProjectRepository repository, {
-    required CutId cutId,
-    required LayerId layerId,
-    required String value,
-  }) => repository.updateLayerName(cutId: cutId, layerId: layerId, name: value);
+  static Layer _writeName(Layer layer, String value) =>
+      layer.copyWith(name: value);
 }

@@ -2,7 +2,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/gestures.dart'
-    show DragDownDetails, DragGestureRecognizer, DragStartBehavior;
+    show
+        DragDownDetails,
+        DragGestureRecognizer,
+        DragStartBehavior,
+        PointerDeviceKind;
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 
@@ -29,6 +33,7 @@ import '../dashed_path.dart'
         dashesAlong,
         paintDashedOutline;
 import '../input/hit_gate.dart' show HitGate;
+import '../input/shift_press.dart' show aPressHoldsShift;
 import '../input/timeline_edit_pan.dart';
 import '../layout/device_grid_scroll_controller.dart' show ScrollStill;
 import '../text/app_strings.dart' show AppStrings, AppText;
@@ -768,10 +773,14 @@ class _LaneGraphPictureState extends State<LaneGraphPicture> {
       child: OwningAxisGrip(
         axis: null,
         configure: _configure,
-        child: CustomPaint(
-          painter: painter,
-          foregroundPainter: _keyInHand?.snapLine,
-          child: const SizedBox.expand(),
+        // The press's device, heard before the drag's own down ([_pick]).
+        child: Listener(
+          onPointerDown: (event) => _pressKind = event.kind,
+          child: CustomPaint(
+            painter: painter,
+            foregroundPainter: _keyInHand?.snapLine,
+            child: const SizedBox.expand(),
+          ),
         ),
       ),
     );
@@ -892,6 +901,10 @@ class _LaneGraphPictureState extends State<LaneGraphPicture> {
     return _painter.curveAt(position, context.size!);
   }
 
+  /// The device of the press under way: the drag's own down names none,
+  /// and a Shift press is told by it ([aPressHoldsShift], 🗣️I-182).
+  PointerDeviceKind _pressKind = PointerDeviceKind.mouse;
+
   // A drag the platform cancels once it has started ends as a release does
   // — the recogniser's own rule, and every drag's here (a lane's scrub, a
   // canvas box): what it showed is written.
@@ -952,7 +965,7 @@ class _LaneGraphPictureState extends State<LaneGraphPicture> {
       return;
     }
     final (:line, :frame, part: _, at: _, mark: _) = key;
-    if (ModifierKeys.isShiftPressed) {
+    if (aPressHoldsShift(_pressKind)) {
       _picks.onTo(line, frame);
     } else if (!laneSelectionPicksKey(
       lanes.selection.value,
@@ -1270,20 +1283,34 @@ class _LaneGraphPicks {
 
   /// [line]'s cell on [frame] picked — the lane selection its row's band
   /// makes there.
-  void cellOf(LaneGraphLine line, int frame) => picture.lanes!.onSelectUpdate(
-    line.layer.id,
-    line.lane.laneId,
-    frame,
-    frame,
-    0,
-  );
+  void cellOf(LaneGraphLine line, int frame) {
+    final lane = LaneRowAddress(line.layer.id, line.lane.laneId);
+    picture.lanes!.onSelectUpdate(
+      lane.layerId,
+      lane.laneId,
+      frame,
+      frame,
+      0,
+      from: lane,
+    );
+  }
 
-  /// [line]'s key on [frame] picked ON TO what is picked, with Shift held
-  /// (🗣️graph-key-pick-rest-Q1, 유저 2026-10-22: 「사각형을 그 키까지
-  /// 넓힌다」): the lane selection widened to the key's cell — its frames
-  /// to the key's, its lanes to the key's, as the box picks rows
-  /// ([heldBy]) — a key picked already staying picked. With nothing
-  /// picked, the key's cell alone.
+  /// [line]'s key on [frame] picked ON TO what is picked, with Shift held:
+  /// the lane selection widened to the key's cell — its frames to the
+  /// key's, its lanes to the key's, as the box picks rows ([heldBy]) — a
+  /// key picked already staying picked. With nothing picked, the key's cell
+  /// alone. Held into a drag, what is picked is carried one way alone
+  /// (`_carryTo`) — no range taken first.
+  ///
+  /// 🗣️I-182-Q3 (유저 2026-11-30): 「그래프는 AE 와 같게」 — AE's Shift-click
+  /// adds the key to what is picked (Adobe's help, read 11-30), here the
+  /// rectangle the lanes pick widened to it (🗣️graph-key-pick-rest-Q1,
+  /// 유저 2026-10-22: 「사각형을 그 키까지 넓힌다」). ↩️I-182 (64f1f7637)
+  /// picked from where the panel stands to the key, as every other range's
+  /// Shift press does (-Q1): the graph alone keeps AE's.
+  ///
+  /// Of the lines a cut, the key's frame is counted in the frames of the
+  /// cut the pick began in, as a box is ([_ownFrameOf]).
   void onTo(LaneGraphLine line, int frame) {
     final lanes = picture.lanes!;
     final picked = lanes.selection.value;

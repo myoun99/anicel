@@ -302,14 +302,18 @@ fn on_the_engines_thread(body: &str) -> bool {
     // (`gpu_engine_close`); `lands_unwaited` hands its put over by
     // `Engine::posted`, its books the caller's (`Pool::lands_unwaited`),
     // and so a fold and its settle hand over theirs
-    // (`Pool::folds_next_unwaited`, `Pool::settles_unwaited`).
-    const DOORS: [&str; 6] = [
+    // (`Pool::folds_next_unwaited`, `Pool::settles_unwaited`); a warp of a
+    // picture hands its body over by `Engine::posted` too, the picture it
+    // hands back kept unlaid till that body lays it (`dab::abi`'s
+    // `warped_unwaited`, H108).
+    const DOORS: [&str; 7] = [
         ".on_thread(",
         ".run_lent(",
         ".posted(",
         ".lands_unwaited(",
         ".folds_next_unwaited(",
         ".settles_unwaited(",
+        " warped_unwaited(",
     ];
     DOORS.iter().any(|door| body.contains(door))
 }

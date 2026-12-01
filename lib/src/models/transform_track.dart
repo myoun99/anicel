@@ -75,7 +75,14 @@ class TransformTrack {
        position = position.withRovingKeysSlotted(pathKeySpace),
        _written = (anchorPoint: anchorPoint, position: position);
 
-  factory TransformTrack.empty() => TransformTrack();
+  /// A track with no key on any lane — the ONE object.
+  ///
+  /// 🔬Card a-cut-holds-four-thousand-objects-on-the-dart-heap
+  /// (2026-11-30): a row that is not moved holds this, and each made its
+  /// own — 17,004 of them in a file of 400 cuts.
+  factory TransformTrack.empty() => _empty;
+
+  static final TransformTrack _empty = TransformTrack();
 
   final PropertyTrack<CanvasPoint> anchorPoint;
   final PropertyTrack<CanvasPoint> position;

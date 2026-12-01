@@ -502,7 +502,9 @@ void main() {
   });
 
   // I-3 ③ — AE's graph editor: Shift-drag keeps a key to the horizontal or
-  // the vertical.
+  // the vertical. 🗣️I-182-Q3 (유저 2026-11-30): 「그래프는 AE 와 같게」 —
+  // Shift held from before the press takes no range from where the timeline
+  // stands: the playhead is not on the key here, and the key alone goes.
   testWidgets('with Shift held, a carry keeps to the one way it has gone '
       'further: mostly up, the key stays on its frame; mostly along, its '
       'value stays', (tester) async {

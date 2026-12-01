@@ -5,7 +5,7 @@ import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
-import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart';
+import 'package:anicel/src/services/persistence/save_stretch.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 
 import '../../helpers/draw_on_current_frame.dart';
@@ -108,31 +108,33 @@ void main() {
     drawOnCurrentFrame(s);
     watch.step('the first save');
     await s.projectDoor.saveProjectToFile(projectPath, asked: SaveAsked.byAPerson);
-    // The proof that an APPEND ran, rather than a full rewrite that happened
-    // to end up bigger. An append writes after the committed directory, so
-    // everything before that offset survives byte for byte; a rewrite
-    // builds a fresh file in a temp and renames it over.
-    // Growth alone cannot tell those apart — a rewrite of a project that
-    // gained a cut grows too, which is how this test spent its first draft
-    // measuring the wrong path.
-    final keptPrefix = File(projectPath).readAsBytesSync().sublist(
-      0,
-      parseAnicelZipLayoutFile(projectPath).centralDirectoryOffset,
-    );
 
     watch.step('drawing another cut');
     s.cutVerbs.createCut();
     drawOnCurrentFrame(s);
     final reports = <double>[];
+    final stretches = <SaveStretch>[];
     watch.step('the append');
-    await s.projectDoor.saveProjectToFile(projectPath, asked: SaveAsked.byAPerson, onProgress: reports.add);
+    await s.projectDoor.saveProjectToFile(
+      projectPath,
+      asked: SaveAsked.byAPerson,
+      onProgress: reports.add,
+      onStretch: stretches.add,
+    );
 
+    // The proof that an APPEND ran, rather than a full rewrite that happened
+    // to end up bigger: the push-down only the incremental save makes.
+    // Growth alone cannot tell those apart — a rewrite of a project that
+    // gained a cut grows too, which is how this test spent its first draft
+    // measuring the wrong path. ↩️Nor can the bytes in front of the old
+    // directory surviving any more: what the append wrote goes into the
+    // holes there (card the-next-save-writes-new-cels-into-the-holes-old-
+    // ones-left, 11-30).
     expect(
-      File(projectPath).readAsBytesSync().sublist(0, keptPrefix.length),
-      keptPrefix,
-      reason:
-          'those bytes were rewritten, so this is the FULL path and the '
-          'incremental one is going untested',
+      stretches,
+      contains(SaveStretch.compacting),
+      reason: 'this is the FULL path, and the incremental one is going '
+          'untested',
     );
     expect(reports, isNotEmpty);
     expect(reports.last, 1.0);

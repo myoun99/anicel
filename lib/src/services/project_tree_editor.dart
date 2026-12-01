@@ -40,11 +40,26 @@ List<T> _replacingOne<T, I>(
   ({I id, I Function(T item) of}) picks,
   T Function(T item) update,
   void Function() onFound,
+) => _replacing(
+  items,
+  (item) => picks.of(item) == picks.id ? update : null,
+  (_) => onFound(),
+);
+
+/// The step under [_replacingOne] and [updateLayersAnywhere]: [items] with
+/// each element [updateOf] answers an update for replaced by it, and
+/// [onFound] told of each. ↩️It was [_replacingOne]'s own, for one id, until
+/// a write of many layers asked it of every id at once (2026-11-30).
+List<T> _replacing<T>(
+  List<T> items,
+  T Function(T item)? Function(T item) updateOf,
+  void Function(T item) onFound,
 ) => mappedOrSame(items, (item) {
-  if (picks.of(item) != picks.id) {
+  final update = updateOf(item);
+  if (update == null) {
     return item;
   }
-  onFound();
+  onFound(item);
   return update(item);
 });
 
@@ -126,17 +141,26 @@ Project? updateLayerAnywhere(
   Project project,
   LayerId layerId,
   Layer Function(Layer layer) update,
+) => updateLayersAnywhere(project, {layerId: update});
+
+/// [updateLayerAnywhere] for every layer [updates] names, in ONE walk of
+/// the project. Returns `null` unless every one of them matched.
+///
+/// 🔬a-shift-click-over-cuts-hangs-the-app-at-1500-cuts (2026-11-30): a
+/// conte row's head is written to its row in every cut of the track, and a
+/// walk each was the cut count squared.
+Project? updateLayersAnywhere(
+  Project project,
+  Map<LayerId, Layer Function(Layer layer)> updates,
 ) {
-  var found = false;
-  void mark() => found = true;
-  List<Layer> replaced(List<Layer> layers) => _replacingOne(
+  final found = <LayerId>{};
+  List<Layer> replaced(List<Layer> layers) => _replacing(
     layers,
-    (id: layerId, of: (layer) => layer.id),
-    update,
-    mark,
+    (layer) => updates[layer.id],
+    (layer) => found.add(layer.id),
   );
   final next = _withEveryRowList(project, replaced);
-  return found ? next : null;
+  return found.length == updates.length ? next : null;
 }
 
 /// Replaces the first frame matching [frameId] — searching every layer,

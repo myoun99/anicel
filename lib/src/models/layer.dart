@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import '../core/collection_equality.dart';
 import '../core/copy_with_sentinel.dart';
 import '../core/frozen_collections.dart';
+import '../core/read_each_once.dart';
 import 'attached_mode.dart';
 import 'attached_placement.dart';
 import 'audio_clip.dart';
@@ -489,10 +490,12 @@ class Layer {
             ],
       isVisible: json['isVisible'] as bool,
       collapsed: json['collapsed'] as bool? ?? false,
-      foldedAttaches: {
-        for (final side in json['foldedAttaches'] as List<dynamic>? ?? [])
-          AttachedPlacement.fromJson(side),
-      },
+      foldedAttaches: json['foldedAttaches'] == null
+          ? const {}
+          : {
+              for (final side in json['foldedAttaches'] as List<dynamic>)
+                AttachedPlacement.fromJson(side),
+            },
       lanesExpanded: json['lanesExpanded'] as bool? ?? false,
       expandedLaneGroups: {
         for (final laneId
@@ -542,7 +545,7 @@ class Layer {
           : LayerId.fromJson(json['folderId'] as Map<String, dynamic>),
       conteKey: json['conteKey'] == null
           ? null
-          : ConteKey(json['conteKey'] as String),
+          : theOne(ConteKey(json['conteKey'] as String)),
       baseFrameLinks: json['baseFrameLinks'] == null
           ? const {}
           : {

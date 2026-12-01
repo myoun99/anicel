@@ -25,7 +25,6 @@ import 'timeline_frame_coordinate_policy.dart'
     show frameRangeVisibleWidth, timelineFrameEdge;
 import 'timeline_frame_ruler_painter.dart' show TimelineRulerScale;
 import 'timeline_ruler_playhead_writing.dart';
-import 'timeline_cut_end_handle.dart';
 import 'lane_row_slice.dart';
 import 'timeline_drag_preview.dart';
 import '../../models/project_frame_rate.dart';
@@ -839,7 +838,6 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
   Widget _buildRailScrubArea(_SheetGeometry geometry) {
     final bodyViewportHeight = geometry.bodyViewportHeight;
     final totalFrameContentHeight = geometry.totalFrameContentHeight;
-    final cutEndBoundaryOffset = geometry.cutEndBoundaryOffset;
     return TimelineFrameScrubArea(
       key: const ValueKey<String>('xsheet-frame-rail-scrub-area'),
       scrub: _railScrub,
@@ -946,31 +944,18 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
                           // line follows the live
                           // trim preview so it
                           // never splits from the
-                          // body's.
-                          if (widget.hooks.cutEndDrag != null &&
-                              widget.hooks.dragPreview != null)
-                            ValueListenableBuilder<TimelineDragPreview?>(
-                              valueListenable: widget.hooks.dragPreview!,
-                              builder: (context, preview, _) =>
-                                  TimelineRulerCutEndBoundary(
-                                    axis: Axis.vertical,
-                                    left: timelineFrameEdge(
-                                      timelineCutEndPreviewFrameCount(
-                                        preview: preview,
-                                        cutId:
-                                            widget.hooks.cutEndDrag!.cutId,
-                                        playbackFrameCount:
-                                            widget.hooks.playbackFrameCount,
-                                      ),
-                                      _metrics.frameCellWidth,
-                                    ),
-                                  ),
-                            )
-                          else
-                            TimelineRulerCutEndBoundary(
-                              axis: Axis.vertical,
-                              left: cutEndBoundaryOffset,
-                            ),
+                          // body's — and flies the
+                          // rulers' flag, held as
+                          // theirs is (H106).
+                          RulerEndLine(
+                            axis: Axis.vertical,
+                            playbackFrameCount:
+                                widget.hooks.playbackFrameCount,
+                            metrics: _metrics,
+                            dragPreview: widget.hooks.dragPreview,
+                            cutId: widget.hooks.cutEndDrag?.cutId,
+                            drag: widget.hooks.cutEndDrag,
+                          ),
                           // The のりしろ mark,
                           // transposed: a length
                           // below the cut's end,
@@ -1135,10 +1120,6 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
             final sectionRuns = timelineSectionRuns(drawnEntries);
 
             final totalFrameContentHeight = _frameScroll._totalFrameContentHeight;
-            final cutEndBoundaryOffset = timelineCutEndBoundaryX(
-              playbackFrameCount: widget.hooks.playbackFrameCount,
-              metrics: _metrics,
-            );
             // ONE value for the seven numbers above — see [_SheetGeometry].
             final geometry = _SheetGeometry(
               availableHeaderExtent: availableHeaderExtent,
@@ -1147,7 +1128,6 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
               bodyViewportHeight: bodyViewportHeight,
               totalFrameContentHeight: totalFrameContentHeight,
               columnEdges: columnEdges,
-              cutEndBoundaryOffset: cutEndBoundaryOffset,
             );
             // The DRAWN end, following a live trim so the blue line, the wash
             // edge and the ruler's letters never split from the red line
@@ -1639,7 +1619,6 @@ class _SheetGeometry {
     required this.bodyViewportHeight,
     required this.totalFrameContentHeight,
     required this.columnEdges,
-    required this.cutEndBoundaryOffset,
   });
 
   /// What the sheet can spare for the header block, or null when the
@@ -1653,7 +1632,6 @@ class _SheetGeometry {
   /// Where the DRAWN columns sit across the sheet — the rail's
   /// [TimelineRowEdges], turned on its side.
   final TimelineRowEdges columnEdges;
-  final double cutEndBoundaryOffset;
 
   double get columnsContentWidth => columnEdges.total;
 }

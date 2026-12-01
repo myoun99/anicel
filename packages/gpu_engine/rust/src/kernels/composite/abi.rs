@@ -1833,12 +1833,14 @@ pub unsafe extern "C" fn gpu_engine_screen_show(
     });
 }
 
-/// Moves the texels of `target` by (`dx`, `dy`) — the one at (x, y) to
-/// (x + dx, y + dy) — leaving those the move uncovers as they were, and
-/// submits the work ([`Composite::moved`]): what a screen panned by whole
-/// pixels still holds of its frame, before [`gpu_engine_screen_show`]
-/// draws the rest. `target` is a surface's texture or the one a window is
-/// drawn on, as that verb's is.
+/// Stores the texels of `from` onto `target` moved by (`dx`, `dy`) — the
+/// one at (x, y) at (x + dx, y + dy) — leaving those of `target` the move
+/// does not reach as they were, and submits the work
+/// ([`Composite::moved`]): what a screen panned by whole pixels still
+/// holds of its frame, before [`gpu_engine_screen_show`] draws the rest.
+/// `from` is `target` itself, or the texture the frame before was drawn
+/// on, as large and stored alike. Each is a surface's texture or the one
+/// a window is drawn on, as that verb's is.
 ///
 /// # Safety
 /// Every pointer is live, made on `engine`. What is handed is let go of on
@@ -1847,17 +1849,18 @@ pub unsafe extern "C" fn gpu_engine_screen_show(
 pub unsafe extern "C" fn gpu_engine_composite_move(
     composite: *const Composite,
     engine: *const Engine,
+    from: *const wgpu::Texture,
     target: *const wgpu::Texture,
     dx: i32,
     dy: i32,
 ) {
-    let handed = Sent((composite, engine, target));
+    let handed = Sent((composite, engine, from, target));
     // SAFETY: see the function's contract.
     unsafe { &*engine }.posted(move || {
-        let (composite, engine, target) = handed.taken();
+        let (composite, engine, from, target) = handed.taken();
         // SAFETY: live till let go of, behind this (the function's
         // contract).
-        let (composite, engine, target) = unsafe { (&*composite, &*engine, &*target) };
-        composite.moved(engine, target, (dx, dy))
+        let (composite, engine, from, target) = unsafe { (&*composite, &*engine, &*from, &*target) };
+        composite.moved(engine, from, target, (dx, dy))
     });
 }

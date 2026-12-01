@@ -92,6 +92,45 @@ void main() {
     });
   });
 
+  // 🗣️H118 (유저 2026-11-30): the step is the tool's — Q1 「숫자 칸: 1°~90°
+  // 를 직접 적는다」, whose words were 「가로(0°)에서 그 각도의 배수마다 …
+  // 40° 를 적으면 0 · 40 · 80 · 120 … 세로(90°)로는 스냅하지 않는다」.
+  group('a line goes the ways its step makes', () {
+    const line = CanvasShapeKind.line;
+    CanvasPoint at(double degrees, {required int step}) => ratioKeptEnd(
+      from: p(0, 0),
+      to: p(
+        100 * math.cos(degrees * math.pi / 180),
+        100 * math.sin(degrees * math.pi / 180),
+      ),
+      shape: line,
+      lineStep: step,
+    );
+    double degreesOf(CanvasPoint end) =>
+        math.atan2(end.y, end.x) * 180 / math.pi;
+
+    test('it ends on the nearest multiple of the step from the level, '
+        'either way round', () {
+      expect(degreesOf(at(37, step: 15)), closeTo(30, 1e-9));
+      expect(degreesOf(at(38, step: 15)), closeTo(45, 1e-9));
+      expect(degreesOf(at(-37, step: 15)), closeTo(-30, 1e-9));
+      expect(degreesOf(at(131, step: 30)), closeTo(120, 1e-9));
+    });
+
+    test('a step that does not divide a quarter turn leaves the upright out '
+        '— as answered', () {
+      expect(degreesOf(at(90, step: 40)), closeTo(80, 1e-9));
+      expect(degreesOf(at(101, step: 40)), closeTo(120, 1e-9));
+    });
+
+    test('the level and the upright of a step that reaches them are EXACT',
+        () {
+      expect(at(4, step: 30).y, 0, reason: 'no rise at all');
+      expect(at(92, step: 30).x, 0, reason: 'no run at all');
+      expect(at(-178, step: 10).y, 0);
+    });
+  });
+
   test('a shape that is the hand\'s own path has no ratio to keep', () {
     for (final shape in [CanvasShapeKind.lasso, CanvasShapeKind.polygon]) {
       final to = p(37, -12);

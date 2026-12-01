@@ -262,8 +262,11 @@ void main() {
               pen: pen,
               lanes: TimelineLaneRangeCallbacks(
                 selection: selection,
-                onSelectUpdate: (layer, lane, anchor, head, across) => heard
-                    .add('pick ${layer.value} $lane $anchor-$head $across'),
+                onSelectUpdate:
+                    (layer, lane, anchor, head, across, {required from}) =>
+                        heard.add(
+                          'pick ${layer.value} $lane $anchor-$head $across',
+                        ),
                 onTapAt: (_, _, _) => heard.add('stand'),
                 onTapClear: () => heard.add('clear'),
                 moveLands: (_) => true,

@@ -22,11 +22,13 @@ import '../../services/input/pen_pose.dart';
 import '../../services/input/pen_sidecars.dart';
 import '../../services/cel_source_effect_pass.dart';
 import '../../services/cel_surface_as_shown.dart';
-import '../../services/cel_text_laying.dart' show celSurfaceWithTextsLaid;
+import '../../services/cel_text_laying.dart'
+    show celSurfaceWithTextsLaid, celSurfaceWithTextsLaidOnceTold;
 import '../../services/bitmap_surface_geometry.dart'
     show bitmapSurfaceContentBounds, celTextPlateSurface, rememberInkOf;
 import '../../services/bitmap_surface_brush_commit.dart'
-    show materializeBrushDabSequenceOnBitmapSurface;
+    show materializeBrushDabSequenceOnBitmapSurface, materializeStampOnceTold;
+import '../../native/engine_stamp_pictures.dart' show EngineStampPictures;
 import '../../services/brush_stroke_blend.dart'
     show bitmapSurfaceRegionPixels;
 import '../../services/brush_stroke_commit_data.dart';
@@ -125,8 +127,10 @@ import '../../services/layer_pose_matrix.dart' show placedRectBounds;
 import 'brush_canvas_defaults.dart';
 import 'brush_tool_state.dart';
 import '../../core/dev_profile.dart';
+import '../../core/laid_whole.dart';
 import '../../core/progress_share.dart';
 import '../../core/screens_turn.dart';
+import '../../core/telling.dart';
 import 'canvas_selection_commands.dart';
 import 'cel_text_commands.dart';
 import 'text_tool_options.dart';
@@ -1235,7 +1239,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   bool _selectionDragActive = false;
 
   /// True while a drag that takes a finger as its MODIFIER is in progress
-  /// — a transform handle's, a shape being drawn. Narrower than
+  /// — a transform handle's, a move's, a marquee's. Narrower than
   /// [_selectionDragActive] on purpose: it is the only state in which
   /// touch is locked out of the viewport as well.
   bool _modifierTouchDragActive = false;
@@ -2269,8 +2273,10 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
                   _drawTracedShape,
               onDrawShapeDragged:
                   _showTracedShape,
-              shapeKeepsRatio:
-                  _brush.shapeOptions.ratioLock,
+              // Asked as the shape is drawn: this panel does not rebuild for
+              // the switch (H117).
+              shapeKeepsRatio: () => _brush.shapeOptions.ratioLock,
+              shapeSnapAngle: () => _brush.shapeOptions.snapAngle,
               // 🚨WHOEVER HEARS THE PRESS ASKS FOR THE CEL, AND ONLY ONE
               // DOES (I-10) — the text layer's door too. Content that is not
               // one cel answers with the cel under the press (F-420).

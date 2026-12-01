@@ -1112,16 +1112,16 @@ fn byte_of(change: Change) -> u8 {
 /// A stamp's picture kept on the GPU: a selection moved lands the same one
 /// at each step of the drag, its upload once.
 pub struct StampPicture {
-    /// Its pixels: laid as it is made — or, a picture a lift hands out
-    /// before its body has run ([`kept_unlaid`]), by that body on the
-    /// engine's thread, before any body handed there after it reads them.
-    /// `None` laid where that lift failed.
+    /// Its pixels: laid as it is made — or, a picture a lift or a warp
+    /// hands out before its body has run ([`kept_unlaid`]), by that body on
+    /// the engine's thread, before any body handed there after it reads
+    /// them. Why not, laid where that body failed.
     pixels: PictureSlot,
     size: (u32, u32),
 }
 
-/// Where a stamp's picture's pixels lie, once they are laid: what a lift
-/// that waits for nothing hands its caller before its body lays them
+/// Where a stamp's picture's pixels lie, once they are laid: what a lift or
+/// a warp that waits for nothing hands its caller before its body lays them
 /// ([`kept_unlaid`]).
 ///
 /// 🗣️the-first-stretch-of-a-box-waits-for-the-lift-to-answer (브러시/렌더링
@@ -1129,22 +1129,27 @@ pub struct StampPicture {
 /// yet, which is no answer but a broken order ([`StampPicture::boxed`]). A
 /// body runs on whichever of the engine's threads has the turn, so the slot
 /// is one that thread lays and the next reads.
-pub(crate) type PictureSlot = Arc<OnceLock<Option<wgpu::Buffer>>>;
+///
+/// A failure is laid with why (H108, 2026-11-30): a warp's body fails by
+/// the device as its waited door did — a window past what a binding holds
+/// — and what reads it is told that, not only that it failed.
+pub(crate) type PictureSlot = Arc<OnceLock<Result<wgpu::Buffer, String>>>;
 
 impl StampPicture {
     /// Its pixels in their box — what every body that reads it reads them
-    /// by. A failure where the lift that was to lay them failed; a louder
-    /// one where they are read before its body ran: the engine runs a body
-    /// handed it with no wait before every one handed after it (device.rs
-    /// `EngineThread::stands_aside` — a posted body keeps its turn), so
-    /// that is the order broken, not a lift that failed.
+    /// by. A failure where the body that was to lay them failed, by its
+    /// why; a louder one where they are read before its body ran: the
+    /// engine runs a body handed it with no wait before every one handed
+    /// after it (device.rs `EngineThread::stands_aside` — a posted body
+    /// keeps its turn), so that is the order broken, not a body that
+    /// failed.
     fn boxed(&self) -> Option<Boxed<'_>> {
         match self.pixels.get() {
-            Some(Some(pixels)) => Some(Boxed { pixels, size: self.size }),
-            Some(None) => fail("the lift that was to make this picture failed"),
+            Some(Ok(pixels)) => Some(Boxed { pixels, size: self.size }),
+            Some(Err(why)) => fail(why.clone()),
             None => {
-                debug_assert!(false, "a picture read before the lift that lays it ran");
-                fail("a picture was read before the lift that lays it ran: the engine's order broke")
+                debug_assert!(false, "a picture read before the body that lays it ran");
+                fail("a picture was read before the body that lays it ran: the engine's order broke")
             }
         }
     }
@@ -1191,14 +1196,15 @@ pub unsafe extern "C" fn gpu_engine_stamp_picture_new(
 /// the whole of it, or what of it shows — which lands as any other does
 /// (`StampLanding::carried`). A window keeps the whole's map, so what it
 /// holds is the whole's pixels there. Nothing of it where the map lands
-/// nothing ([`ResampleMap::new`]). Submits the warp; what lands the
-/// picture, or reads it, waits. Null where it holds no pixel, the window
-/// lies past the output, no mode has the id or the device binds no such
-/// picture; see the last error.
+/// nothing ([`ResampleMap::new`]). Waits for nothing ([`warped_unwaited`]):
+/// the picture is handed out at once, its warp laid by a body handed the
+/// engine's thread. Null where the window lies past the output or no mode
+/// has the id; see the last error. Where the device makes no such picture,
+/// what reads it fails, and says why.
 ///
 /// # Safety
-/// `landing`, `engine` and `picture` are live and `inverse` holds nine
-/// doubles.
+/// `landing`, `engine` and `picture` are live — `landing` and `picture`
+/// let go of after this — and `inverse` holds nine doubles.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn gpu_engine_stamp_picture_carried(
@@ -1216,26 +1222,25 @@ pub unsafe extern "C" fn gpu_engine_stamp_picture_carried(
     height: u32,
 ) -> *mut StampPicture {
     // SAFETY: see the function's contract.
-    let (landing, engine, picture, inverse) =
-        unsafe { (&*landing, &*engine, &*picture, *inverse.cast::<[f64; 9]>()) };
-    engine.on_thread(|| {
-        let Some(sampled) = sampling(sampling_id) else {
-            return std::ptr::null_mut();
-        };
-        if u64::from(left) + u64::from(width) > u64::from(columns)
-            || u64::from(top) + u64::from(height) > u64::from(rows)
-        {
-            let past = format!("a window of {width}x{height} at ({left}, {top}) past an output of {columns}x{rows}");
-            fail::<()>(past);
-            return std::ptr::null_mut();
-        }
-        let map = ResampleMap::new(inverse, radius_floor, sampled, columns, rows);
-        let Some(boxed) = picture.boxed() else {
-            return std::ptr::null_mut();
-        };
-        let window = Window { at: (left as i32, top as i32), size: (width, height) };
-        kept(engine, landing.carried(engine, &boxed, map.as_ref(), window), (width, height))
-    })
+    let (engine, inverse) = unsafe { (&*engine, *inverse.cast::<[f64; 9]>()) };
+    let Some(sampled) = sampling(sampling_id) else {
+        return std::ptr::null_mut();
+    };
+    if u64::from(left) + u64::from(width) > u64::from(columns)
+        || u64::from(top) + u64::from(height) > u64::from(rows)
+    {
+        let past = format!("a window of {width}x{height} at ({left}, {top}) past an output of {columns}x{rows}");
+        fail::<()>(past);
+        return std::ptr::null_mut();
+    }
+    let map = ResampleMap::new(inverse, radius_floor, sampled, columns, rows);
+    let window = Window { at: (left as i32, top as i32), size: (width, height) };
+    // SAFETY: see the function's contract.
+    unsafe {
+        warped_unwaited(engine, (landing, picture), (width, height), move |engine, landing, boxed| {
+            landing.carried(engine, boxed, map.as_ref(), window)
+        })
+    }
 }
 
 /// `picture`, its top-left pixel at (`source_left`, `source_top`) on the
@@ -1245,14 +1250,15 @@ pub unsafe extern "C" fn gpu_engine_stamp_picture_carried(
 /// by R1 with `radius_floor`, sampled as `sampling_id` names: a new picture
 /// of the canvas's `width` × `height` from (`left`, `top`), each pixel by
 /// the map of the triangle that paints it and nothing where none does
-/// (`StampLanding::meshed`, R3). Submits the warp; what lands the picture,
-/// or reads it, waits. Null where it holds no pixel, a point or the window
-/// is past R3's reach, no mode has the id or the device binds no such
-/// picture; see the last error.
+/// (`StampLanding::meshed`, R3). Waits for nothing, as
+/// [`gpu_engine_stamp_picture_carried`] does. Null where no mode has the
+/// id; see the last error. Where a point or the window is past R3's reach,
+/// or the device makes no such picture, what reads it fails, and says why.
 ///
 /// # Safety
-/// `landing`, `engine` and `picture` are live, and `source` and
-/// `destination` hold `2 · (columns + 1) · (rows + 1)` doubles each.
+/// `landing`, `engine` and `picture` are live — `landing` and `picture`
+/// let go of after this — and `source` and `destination` hold
+/// `2 · (columns + 1) · (rows + 1)` doubles each.
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn gpu_engine_stamp_picture_meshed(
@@ -1274,28 +1280,72 @@ pub unsafe extern "C" fn gpu_engine_stamp_picture_meshed(
 ) -> *mut StampPicture {
     let points = (columns as usize + 1) * (rows as usize + 1);
     // SAFETY: see the function's contract.
-    let (landing, engine, picture, source, destination) = unsafe {
+    let (engine, source, destination) = unsafe {
         (
-            &*landing,
             &*engine,
-            &*picture,
             std::slice::from_raw_parts(source.cast::<[f64; 2]>(), points),
             std::slice::from_raw_parts(destination.cast::<[f64; 2]>(), points),
         )
     };
-    engine.on_thread(|| {
-        let Some(sampled) = sampling(sampling_id) else {
-            return std::ptr::null_mut();
-        };
-        let mesh = MeshGrid { columns, rows, source: source.to_vec(), destination: destination.to_vec() };
-        let Some(boxed) = picture.boxed() else {
-            return std::ptr::null_mut();
-        };
-        let window = Window { at: (left, top), size: (width, height) };
-        let at = (source_left, source_top);
-        let made = landing.meshed(engine, &mesh, (&boxed, at), window, (radius_floor, sampled));
-        kept(engine, made, (width, height))
-    })
+    let Some(sampled) = sampling(sampling_id) else {
+        return std::ptr::null_mut();
+    };
+    let mesh = MeshGrid { columns, rows, source: source.to_vec(), destination: destination.to_vec() };
+    let window = Window { at: (left, top), size: (width, height) };
+    let at = (source_left, source_top);
+    // SAFETY: see the function's contract.
+    unsafe {
+        warped_unwaited(engine, (landing, picture), (width, height), move |engine, landing, boxed| {
+            landing.meshed(engine, &mesh, (boxed, at), window, (radius_floor, sampled))
+        })
+    }
+}
+
+/// `picture` warped as `warp` warps it, on the engine's thread: a picture
+/// of `size` handed out here, at once ([`kept_unlaid`]) — what `warp`
+/// makes laid in it by a body handed the engine's thread now, before any
+/// body handed there after this one reads it; why not, where it makes
+/// none — `picture` itself unmade, or the device refusing.
+///
+/// 🚨WHY UNWAITED (H108, card a-big-transform-freezes-and-the-canvas-
+/// stops-following, 2026-11-30) — the lift's law
+/// (cel_pixel/abi.rs, `gpu_engine_cel_pixels_lift_picture_unwaited`),
+/// and the landing's ([`gpu_engine_stamp_finish_unwaited`]): a box over a
+/// frame range warps one float a row at each step of the hand, each asked
+/// in the one turn of the UI's thread after the frame, and each stood
+/// behind the landing the float before it had handed the engine's thread.
+/// 🔬Surface Pro 11, profile, S5_BA cut 352: 3.1–3.3 ms a float (p50) and
+/// up to 61 ms with seven floats, 0.7 and 2.4 with one — the UI's loop
+/// stopped up to 94–119 ms a step, and 9 with one.
+///
+/// # Safety
+/// `landing` and `picture` are live, let go of after this.
+#[track_caller]
+unsafe fn warped_unwaited(
+    engine: &Engine,
+    (landing, picture): (*const StampLanding, *const StampPicture),
+    size: (u32, u32),
+    warp: impl FnOnce(&Engine, &StampLanding, &Boxed<'_>) -> Option<wgpu::Buffer> + 'static,
+) -> *mut StampPicture {
+    let bytes = picture_bytes(size);
+    let (made, slot) = kept_unlaid(engine, size, bytes);
+    let handed = Sent((engine.clone(), landing, picture, warp));
+    engine.posted(move || {
+        let (engine, landing, picture, warp) = handed.taken();
+        // SAFETY: each is let go of on this thread, after this (the
+        // function's contract).
+        let (landing, picture) = unsafe { (&*landing, &*picture) };
+        let warped = picture.boxed().and_then(|boxed| warp(&engine, landing, &boxed));
+        debug_assert!(
+            warped.as_ref().is_none_or(|pixels| pixels.size() == bytes),
+            "a warp laid a buffer of other bytes than its picture is counted at",
+        );
+        // Told by what reads it, as a lift's failure is: a failure posted
+        // would fail the next done of its caller's thread — a screen's.
+        let _ = slot.set(warped.ok_or_else(take_last_error));
+        Some(())
+    });
+    made
 }
 
 /// A picture of `pixels`, `size` across and down and of `engine`, counted
@@ -1305,13 +1355,13 @@ pub(crate) fn kept(engine: &Engine, pixels: Option<wgpu::Buffer>, size: (u32, u3
         return std::ptr::null_mut();
     };
     let counted = Counted::among(&STAMP_PICTURE_BYTES, pixels.size());
-    engine.hands_counted(StampPicture { pixels: Arc::new(OnceLock::from(Some(pixels))), size }, counted)
+    engine.hands_counted(StampPicture { pixels: Arc::new(OnceLock::from(Ok(pixels))), size }, counted)
 }
 
 /// A picture of `size` whose pixels are not made yet: handed out where its
 /// caller is, with no turn of the engine's thread — what lays them, a body
 /// handed there next (cel_pixel/abi.rs,
-/// `gpu_engine_cel_pixels_lift_picture_unwaited`),
+/// `gpu_engine_cel_pixels_lift_picture_unwaited`; [`warped_unwaited`]),
 /// lays them in the slot beside it. Counted as `bytes` — what a picture of
 /// `size` holds ([`picture_bytes`]), which the body asserts the buffer it
 /// lays holds.

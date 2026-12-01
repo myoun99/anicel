@@ -399,10 +399,9 @@ void main() {
   /// The erase stamp's alpha at canvas (x, y) — the mask oracle.
   int eraseAlphaAt(SelectionLiftDabs lift, int x, int y) {
     final stamp = lift.eraseDab.stamp!;
-    final left = (lift.eraseDab.center.x - stamp.width / 2).round();
-    final top = (lift.eraseDab.center.y - stamp.height / 2).round();
-    final col = x - left;
-    final row = y - top;
+    final landing = stamp.landingRect(lift.eraseDab.center);
+    final col = x - landing.left;
+    final row = y - landing.top;
     if (col < 0 || row < 0 || col >= stamp.width || row >= stamp.height) {
       return 0;
     }
