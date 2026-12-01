@@ -267,9 +267,8 @@ String layerLaneTwirlTooltip({required bool expanded}) => expanded
 /// 🗣️I-187-Q1 (유저 2026-12-02): 「B 위아래 화살표(height)」 — a glyph the
 /// app used nowhere, apart from the lane twirl beside it.
 Widget? layerRailBigRowCell({
-  required String keyPrefix,
+  required String name,
   required Axis axis,
-  required String idValue,
   required bool big,
   required VoidCallback? onPressed,
 }) {
@@ -277,7 +276,7 @@ Widget? layerRailBigRowCell({
   return RailSwipeColumnPointer(
     column: RailSwipeColumn.bigRow,
     child: RailGlyphButton(
-      name: '$keyPrefix-big-row-$idValue',
+      name: name,
       tooltip: big
           ? AppText.strings.railShowRowSmall
           : AppText.strings.railShowRowBig,

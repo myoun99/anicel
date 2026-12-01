@@ -2355,7 +2355,18 @@ void main() {
   /// it makes). ⛔Not split further to fit: what the frame up holds is
   /// asked in the paint that shows it, and the planes and the cut are that
   /// paint's two halves, read beside the box's own view and texture.
-  const longClasses = 93;
+  ///
+  /// ⚠️93 → 95 on 2026-12-02, TWO names, when a layer row came to stand
+  /// three rows tall by its own button (I-187, 유저 2026-12-02 Q1-Q5):
+  /// `SessionRowButtonPresses` (591 → 615) — `toggleBigRow`, the press
+  /// across the selection and every use of a linked row as the row's other
+  /// buttons' are, beside them; and `TimelinePanel` (593 → 604) — the three
+  /// big-row hooks it hands its grids, one line each in its list of them.
+  /// 🔬`clean_code_diff` against master (`923e35904`), the lane rebased on
+  /// it, names these two and no other class. ⛔Not split to fit: the press
+  /// stands beside the presses it is one of, and the panel's hooks are its
+  /// one list.
+  const longClasses = 95;
 
   late CleanCodeScan scan;
   setUpAll(() {

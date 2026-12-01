@@ -431,9 +431,7 @@ class TimelineLayerControlsRow extends StatelessWidget {
     final line = metrics.layerRowHeight;
     return Align(
       alignment: AlignmentDirectional.topStart,
-      child: _horizontal
-          ? SizedBox(height: line, child: controls)
-          : SizedBox(width: line, child: controls),
+      child: acrossBox(axis, line, child: controls),
     );
   }
 
@@ -660,9 +658,8 @@ class TimelineLayerControlsRow extends StatelessWidget {
     axis: axis,
     includeSectionSlot: _horizontal,
     bigRow: layerRailBigRowCell(
-      keyPrefix: keyPrefix,
+      name: '$keyPrefix-big-row-${layer.id}',
       axis: axis,
-      idValue: '${layer.id}',
       big: big,
       onPressed: switch (onToggleBigRow) {
         final onToggle? => () => onToggle(layerIdNow(context, layer.id)),

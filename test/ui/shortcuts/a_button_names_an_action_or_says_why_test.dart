@@ -66,8 +66,9 @@ const ledger = <String, Why>{
           "'\$keyPrefix-layer-timesheet-\$layerId'":
       Why.aRow,
   'timeline/layer_label_controls.dart | name': Why.aRow,
-  // The one twirl (what a row holds under it) and the type cell (the row
-  // it stands on) — one line, as both pass their `name`.
+  // The one twirl (what a row holds under it), the type cell (the row it
+  // stands on) and the big-row button (I-187: the row it stands on, big or
+  // back) — one line, as the three pass their `name`.
   'timeline/layer_rail_columns.dart | name': Why.aRow,
   // A header graph's own button (I-89 ③D): it enlarges the graph it
   // stands in over every other row, or lets it back.

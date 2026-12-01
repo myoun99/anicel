@@ -134,6 +134,10 @@ double timelineLayerRowGrowthIn(BuildContext context) {
 /// 길었으니 지금 줄어든길이대로 좋음. 더 줄일 가능성조차있음」: the name keeps
 /// what it gave, and the rail is the 20 narrower. ⚠️That the rail is what
 /// narrows is this lane's reading of 「이름은 지금 길이대로」, not their word.
+/// The number stays through I-187-Q2 (2026-12-02): the big-row button's 16
+/// took the 8 gap after the label and 8 of every row's name (143 → 135) —
+/// a row's own buttons take their room out of its name (I-89 Q1, above).
+/// ⚠️That the name gives the 8 is this lane's reading, not their word.
 const double timelineLayerControlsWidth = 365 + layerLaneValueHandsWidth;
 
 /// [timelineLayerControlsWidth] with [columns] in place of the 1× ones —

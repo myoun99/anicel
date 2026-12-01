@@ -260,10 +260,16 @@ void main() {
   // 길었으니 지금 줄어든길이대로 좋음」 — the 20 the blend column gives back
   // narrow the rail, not widen the name: a picture row's name keeps the
   // room F-606 (11-16) left it.
+  //
+  // ↩️143 until I-187-Q2 (유저 2026-12-02, 「틈을 버튼 한 칸(16)으로」): the
+  // big-row button's slot took the 8 the label and the controls breathed
+  // apart by and 8 of the name — a row's own buttons take their room out
+  // of its name (I-89 Q1), and the name may be shorter yet (I-177: 「더
+  // 줄일 가능성조차있음」).
   testWidgets('a row\'s name keeps the room it had when the Total went back '
-      'to the bar\'s length', (tester) async {
+      'to the bar\'s length, less the big-row button\'s 8', (tester) async {
     await pumpRail(tester);
-    expect(part(tester, 'name', picture).width, 143);
+    expect(part(tester, 'name', picture).width, 135);
   });
 
   testWidgets('a member lane stands its navigator right after the section '

@@ -1122,6 +1122,8 @@ void main() {
     'railFolderBlendMode': (s) => s.railFolderBlendMode,
     'railHideLayer': (s) => s.railHideLayer,
     'railShowLayer': (s) => s.railShowLayer,
+    'railShowRowBig': (s) => s.railShowRowBig,
+    'railShowRowSmall': (s) => s.railShowRowSmall,
     'railBypassLayerFx': (s) => s.railBypassLayerFx,
     'railApplyLayerFx': (s) => s.railApplyLayerFx,
     'railBypassMixedLayerFx': (s) => s.railBypassMixedLayerFx,
