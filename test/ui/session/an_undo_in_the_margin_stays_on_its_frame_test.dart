@@ -119,7 +119,8 @@ void main() {
     });
 
     testWidgets('🎯on the track, on the last frame of a cut an O.L arrives '
-        'into — it lands on that frame of its own', (tester) async {
+        'into — it lands on that frame of ITS own, not of the cut the run '
+        'leaves', (tester) async {
       final s = open();
       final first = s.requireActiveCut.id;
       final firstDuration = s.activeCutSpan.activeCutPlaybackFrameCount;
@@ -127,17 +128,30 @@ void main() {
       final next = s.requireActiveCut.id;
       final duration = s.activeCutSpan.activeCutPlaybackFrameCount;
       s.selectCut(first);
-      olLeavingTheCut(s);
+      // Four frames of のりしろ after the first cut, eight before the next:
+      // the cut the run leaves has fewer frames of its own than the frame
+      // it lands on.
+      s.transitions.updateTransitionInstructions({
+        firstDuration - 8: const InstructionEvent(
+          instructionId: 'ol',
+          length: 12,
+        ),
+      });
+      expect(
+        s.activeCutSpan.activeCutDrawnFrameCount,
+        firstDuration + 4,
+        reason: '⛔premise',
+      );
 
       s.playbackRig.playback.play(scope: PlaybackScope.allCuts);
+      // Stopped there before the crossing has landed: the stop lands it.
       s.playbackRig.playback.seekToGlobalFrame(firstDuration + duration - 1);
-      await tester.pump();
       s.playbackRig.playback.stop();
       expect(s.activeCutId, next, reason: '⛔premise: the run reached it');
       expect(
         s.currentFrameIndex,
-        duration + 5,
-        reason: 'its conte begins six frames into its own',
+        duration + 7,
+        reason: 'its conte begins eight frames into its own',
       );
       await tester.pumpAndSettle();
     });
