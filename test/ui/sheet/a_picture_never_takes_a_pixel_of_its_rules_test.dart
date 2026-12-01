@@ -6,6 +6,7 @@ import 'package:anicel/src/models/conte/conte_sheet_layout.dart';
 import 'package:anicel/src/models/conte/conte_sheet_source.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/sheet_marks.dart';
+import 'package:anicel/src/models/sheet_paint_layer.dart';
 import 'package:anicel/src/ui/sheet_painting.dart';
 
 /// 🗣️F-631 (유저 2026-12-01): 「아직도 검은외곽선 꺼도 선이랑 프레임그림
@@ -44,6 +45,61 @@ void main() {
       metrics: m,
     ).single;
   }
+
+  // The grid's own law, of any sheet: each side of a picture stops where
+  // the rule beyond it starts, wherever the rule's hold widens it to.
+  test('the grid cuts a picture clear of each rule widened into it, on '
+      'every side', () {
+    // Half a pixel a paper unit: the frame lies on whole pixels, 5 to 25
+    // across and 5 to 20 down, and each rule is two fifths of a pixel.
+    final grid = SheetDeviceGrid.through(
+      CanvasViewport(zoom: 0.5, panX: 0, panY: 0),
+      1,
+    );
+    const frame = Rect.fromLTRB(10, 10, 50, 40);
+    SheetRule rule(Rect rect, SheetRuleHold hold) => SheetRule(
+      SheetPaintLayer.form,
+      rect: rect,
+      argb: 0xFF404040,
+      hold: hold,
+    );
+    // Each held on its outer edge, so the grid widens it into the picture.
+    final picture = SheetPicture(
+      SheetPaintLayer.picture,
+      cutId: 'a',
+      pictureFrame: 0,
+      slot: frame,
+      frame: frame,
+      ruledRound: (
+        over: rule(const Rect.fromLTRB(10, 9.2, 50, 10), SheetRuleHold.near),
+        under: rule(const Rect.fromLTRB(10, 40, 50, 40.8), SheetRuleHold.far),
+        left: rule(const Rect.fromLTRB(9.2, 10, 10, 40), SheetRuleHold.near),
+        right: rule(const Rect.fromLTRB(50, 10, 50.8, 40), SheetRuleHold.far),
+      ),
+    );
+
+    expect(grid.printedPicture(picture), const Rect.fromLTRB(5, 5, 25, 20));
+    expect(
+      grid.printedPictureShows(picture),
+      const Rect.fromLTRB(6, 6, 24, 19),
+    );
+    expect(grid.livePicture(picture), const Rect.fromLTRB(6, 6, 24, 19));
+  });
+
+  test('a rule meets a side only along it and on its line — not at a '
+      'corner, and not half a unit off', () {
+    const frame = Rect.fromLTRB(10, 10, 50, 40);
+    SheetRule rule(Rect rect) =>
+        SheetRule(SheetPaintLayer.form, rect: rect, argb: 0xFF404040);
+    final corner = rule(const Rect.fromLTRB(0, 9.2, 10, 10));
+    final off = rule(const Rect.fromLTRB(10, 9, 50, 9.5));
+    final on = rule(const Rect.fromLTRB(10, 9.2, 50, 10 + 1e-9));
+
+    expect(
+      sheetRulesRound(frame, [corner, off, on]),
+      (over: on, under: null, left: null, right: null),
+    );
+  });
 
   test('a still window\'s picture is ruled round on all four sides with no '
       'black, and on none in the black', () {
