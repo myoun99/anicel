@@ -37,7 +37,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/app_ui_scale.dart';
-import 'package:anicel/src/models/attached_mode.dart';
+import 'package:anicel/src/models/attached_layer_mount.dart';
 import 'package:anicel/src/models/attached_placement.dart';
 import 'package:anicel/src/models/camera_path_settings.dart';
 import 'package:anicel/src/models/cut.dart';
@@ -48,7 +48,10 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
+import 'package:anicel/src/models/layer_section_defaults.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
+import 'package:anicel/src/services/import/import_layer_spot.dart'
+    show SeCellSpot;
 import 'package:anicel/src/ui/dialogs/app_progress_dialog.dart';
 import 'package:anicel/src/ui/menu/editor_top_strip.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
@@ -56,6 +59,8 @@ import 'package:anicel/src/ui/open_projects.dart';
 
 import '../guide_shots/guide_shots.dart';
 import '../helpers/app_faces.dart';
+import '../helpers/export_preview_probe.dart';
+import '../helpers/named_finders.dart';
 import '../helpers/os_file_drop.dart';
 import '../helpers/panel_finders.dart';
 import '../helpers/rail_group_button.dart';
@@ -288,34 +293,54 @@ bool _isPaper(String name) => const {'FRAME', 'TAP'}.contains(
   name.toUpperCase(),
 );
 
-/// Which of a cel's rows the others ride: the one shown, whose drawings
-/// carry the cel's numbers, with the most drawings — a numbered row
-/// before a row of marks, or the sheet prints the marks (4-layout's ACTION
-/// printed ● where the layout's numbers stood).
-int _weightOf(Layer layer) =>
-    (layer.isVisible ? 1 << 20 : 0) +
-    (layer.frames.where((f) => (f.name ?? '').trim().isNotEmpty).length <<
-        10) +
-    layer.frames.length;
+/// How surely the cel's row at [index] of [layers] is the one the others
+/// ride — the row the cut's sheet writes: the more of [track] its drawings
+/// stand where the sheet writes them, by name and timing ([agreement]);
+/// the higher in the stack where two agree as well, and where the cut has
+/// no sheet. Only a cel's own row is weighed (A, not A_KAKI): TVPaint
+/// keeps a row whose name carries `_` off its sheet.
+///
+/// 🗣️유저 2026-12-01: 「기본적으로 시트랑 동일한 레이어를 기준으로 하면되.
+/// 타이밍이랑 셀이름이라던가 같은거. 아마 tvp는 _가 붙은 레이어는 시트에
+/// 안올리도록 설정해서 _가 붙어있으면 기준으로 안하면 될거야. 다만 8번스샷은
+/// 테스트용이라서 시트 없을텐데 그 컷만 아까 말한대로 제일위거를 기준으로」.
+/// ↩️The row shown came first, then the most drawings: a one-drawing colour
+/// row carried 8-character's twelve (「왜 기준레이어가 이상하지?」).
+int _weightOf(List<Layer> layers, int index, List<SheetEntry>? track) =>
+    (track == null ? 0 : agreement(layers[index], track) << 16) + index;
 
-/// A row the sheet prints no cel of: not a cel (A, B') nor a cel's part
-/// (A_KAKI) — the user's references (A1, AB, LO, SAN), the art (BG,
-/// BOOK1), the paper — and not a conte row, whose head the track's conte
-/// wears. 「LO는 아마 시트에 올리진 않을 레이어일것임. 셀은 다시말하지만
-/// A,B,C 이런식이니까」; the cuts' own sheets (TDTS) have a column for
-/// their cels alone — cut 56's has A, where its file keeps BG, BG_KAKI
-/// and BOOK1 too.
-bool _offTheSheet(String name) => _celOf(name) == null && !_isConte(name);
+/// A picture row the sheet prints no cel of: not a cel (A, B') nor a cel's
+/// part (A_KAKI) — the user's references (A1, AB, LO, SAN), the art (BG,
+/// BOOK1), the paper. 「LO는 아마 시트에 올리진 않을 레이어일것임. 셀은
+/// 다시말하지만 A,B,C 이런식이니까」; the cuts' own sheets (TDTS) have a
+/// column for their cels alone — cut 56's has A, where its file keeps BG,
+/// BG_KAKI and BOOK1 too. Not a conte row, whose head the track's conte
+/// wears. Only a picture row: the camera, the sound, the transition and
+/// the directions keep the sheet their file gave them —
+/// 🗣️유저 2026-12-01 (6-timesheet): 「카메라레이어 시트on해서 고정텍스트
+/// 보여주고, 시트의 카메라쪽도 그렇게하면 지시 찍히니까」 (↩️every row of
+/// no cel left the sheet, the camera's too, and its CAM column stood
+/// blank).
+bool _offTheSheet(Layer layer) =>
+    (layer.kind == LayerKind.animation || layer.kind == LayerKind.image) &&
+    _celOf(layer.name) == null &&
+    !_isConte(layer.name);
 
 /// A run of rows of one [cel] — its repeats and its parts, in a row — and
 /// the one of them the others ride ([base], null where none is the cel's
-/// own row).
-typedef _Run = ({String? cel, int start, int end, int? base});
+/// own row), weighing [weight] ([_weightOf]).
+typedef _Run = ({String? cel, int start, int end, int? base, int weight});
 
 /// [layers]' runs of one cel, bottom to top; a row of no cel a run alone,
 /// and so is each row [without] names — the other block's, which ends a
-/// run it stands in.
-List<_Run> _runsOf(List<Layer> layers, {Set<LayerId> without = const {}}) {
+/// run it stands in. A run's base is weighed by its cel's track of
+/// [tracks], the sheet's block the run prints in — null where the cut has
+/// no sheet.
+List<_Run> _runsOf(
+  List<Layer> layers, {
+  Set<LayerId> without = const {},
+  Map<String, List<SheetEntry>>? tracks,
+}) {
   String? celAt(int i) =>
       without.contains(layers[i].id) ? null : _celOf(layers[i].name);
   final runs = <_Run>[];
@@ -324,37 +349,38 @@ List<_Run> _runsOf(List<Layer> layers, {Set<LayerId> without = const {}}) {
     while (cel != null && end < layers.length && celAt(end) == cel) {
       end++;
     }
+    final track = cel == null ? null : tracks?[cel];
+    int weight(int i) => _weightOf(layers, i, track);
     final bases = [
       if (cel != null)
         for (var i = start; i < end; i++)
           if (_celRow.hasMatch(layers[i].name)) i,
     ];
+    final base = bases.isEmpty
+        ? null
+        : bases.reduce((a, b) => weight(b) > weight(a) ? b : a);
     runs.add((
       cel: cel,
       start: start,
       end: end,
-      base: bases.isEmpty
-          ? null
-          : bases.reduce(
-              (a, b) => _weightOf(layers[b]) > _weightOf(layers[a]) ? b : a,
-            ),
+      base: base,
+      weight: base == null ? -1 : weight(base),
     ));
   }
   return runs;
 }
 
-/// The run each cel prints from: the one whose row is weightiest — a cel
+/// The run each cel prints from: the one whose base weighs most — a cel
 /// has one column on the sheet (「셀은 기본적으로 같은이름 없으니까」), and
 /// the PV's first cut kept three runs of A apart.
-Set<_Run> _printedRuns(List<Layer> layers, List<_Run> runs) {
+Set<_Run> _printedRuns(List<_Run> runs) {
   final best = <String, _Run>{};
   for (final run in runs) {
-    if (run case (cel: final cel?, start: _, end: _, base: final base?)) {
-      final held = best[cel];
-      if (held == null ||
-          _weightOf(layers[base]) > _weightOf(layers[held.base!])) {
-        best[cel] = run;
-      }
+    final cel = run.cel;
+    if (cel != null &&
+        run.base != null &&
+        run.weight > (best[cel]?.weight ?? -1)) {
+      best[cel] = run;
     }
   }
   return best.values.toSet();
@@ -394,16 +420,24 @@ int? _keyRowOf(
   return best;
 }
 
-/// [cut] as the work it is would be set up in the app.
+/// A row of a cut to ride another, as a drop on a base asks it.
+typedef _Mount = ({
+  LayerId layerId,
+  LayerId baseId,
+  AttachedPlacement placement,
+});
+
+/// [cut] as the work it is would be set up in the app, and the rows of it
+/// to attach ([dress] mounts them).
 ///
 /// * Every run of rows of one cel — its repeats (A, A, A) and its parts
-///   (A_KAKI, A_F) — rides one of them as free attach rows: a cel has one
-///   name, and one column on the sheet — another run of it, and every row
-///   that is no cel ([_offTheSheet]), leaves the sheet.
+///   (A_KAKI, A_F) — rides one of them: a cel has one name, and one column
+///   on the sheet — another run of it, and every picture row that is no
+///   cel ([_offTheSheet]), leaves the sheet.
 /// * Where the cut's own [sheet] is at hand, its rows stand as it says
-///   ([_laidBySheet]): the cut runs its length, its memo is the sheet's,
-///   and a key row the file kept beside the inbetweens stands apart in the
-///   ACTION block ([_keyRowOf]).
+///   ([_laidBySheet]): the cut runs its length, its memo is the sheet's
+///   (unless [memo] is false), and a key row the file kept beside the
+///   inbetweens stands apart in the ACTION block ([_keyRowOf]).
 /// * The CAM rows go: they are the user's PAN notes, written where TVPaint
 ///   had no camera instruction, and the cut's camera says them.
 /// * Every row wears its process label; the paper (FRAME, TAP) is an image
@@ -420,7 +454,12 @@ int? _keyRowOf(
 /// 카메라지시면 삭제하고 아니면 디렉션레이어에 넣고. TAP같은 용지레이어는
 /// 이미지레이어로해버리고」 · 「셀은 기본적으로 같은이름 없으니까 방금식처럼
 /// A가 여러개인건 어태치로 묶어줘」.
-Cut dressCut(Cut cut, LayerProcess stage, {CutSheet? sheet}) {
+({Cut cut, List<_Mount> mounts}) dressCut(
+  Cut cut,
+  LayerProcess stage, {
+  CutSheet? sheet,
+  bool memo = true,
+}) {
   var layers = [
     for (final layer in cut.layers)
       if (layer.name.toUpperCase() != 'CAM')
@@ -436,8 +475,18 @@ Cut dressCut(Cut cut, LayerProcess stage, {CutSheet? sheet}) {
       for (final layer in layers)
         if (_actionStages.contains(layer.mark.process)) layer.id,
   };
+  // The sheet's block each side prints in: the CELL block's track where
+  // the picture's rows fill it, the ACTION block's for the rows apart.
+  final cellTracks = sheet == null
+      ? null
+      : _fillsTheCells(stage)
+      ? sheet.cells
+      : sheet.action;
+  final actionTracks = sheet?.action;
   final keyIds = <LayerId>{};
-  for (final run in _printedRuns(layers, _runsOf(layers, without: apart))) {
+  for (final run in _printedRuns(
+    _runsOf(layers, without: apart, tracks: cellTracks),
+  )) {
     if (_keyRowOf(layers, run, sheet, stage) case final key?) {
       // The key's own parts — its fill under it, as the file keeps every
       // row's (cut 30's B_F under its key B) — go with it: left among the
@@ -454,27 +503,24 @@ Cut dressCut(Cut cut, LayerProcess stage, {CutSheet? sheet}) {
     }
   }
   apart.addAll(keyIds);
-  final cells = _runsOf(layers, without: apart);
+  final cells = _runsOf(layers, without: apart, tracks: cellTracks);
   final actions = _runsOf(
     layers,
     without: {
       for (final layer in layers)
         if (!apart.contains(layer.id)) layer.id,
     },
+    tracks: actionTracks,
   );
-  final printed = {
-    ..._printedRuns(layers, cells),
-    ..._printedRuns(layers, actions),
-  };
+  final printed = {..._printedRuns(cells), ..._printedRuns(actions)};
   if (sheet != null) {
     final tracks = {
-      for (final run in _printedRuns(layers, cells))
-        run: _fillsTheCells(stage) ? sheet.cells : sheet.action,
-      for (final run in _printedRuns(layers, actions)) run: sheet.action,
+      for (final run in _printedRuns(cells)) run: cellTracks!,
+      for (final run in _printedRuns(actions)) run: actionTracks!,
     };
     layers = _laidBySheet(layers, tracks, sheet.duration);
   }
-  final attach = <int, (LayerId, AttachedPlacement)>{};
+  final mounts = <_Mount>[];
   final unprinted = <int>{};
   for (final run in [...cells, ...actions]) {
     if (run.cel != null && !printed.contains(run)) {
@@ -485,39 +531,44 @@ Cut dressCut(Cut cut, LayerProcess stage, {CutSheet? sheet}) {
     if (base == null || run.end - run.start < 2) continue;
     for (var i = run.start; i < run.end; i++) {
       if (i != base) {
-        // The list runs bottom to top.
-        attach[i] = (
-          layers[base].id,
-          i > base ? AttachedPlacement.above : AttachedPlacement.below,
-        );
+        mounts.add((
+          layerId: layers[i].id,
+          baseId: layers[base].id,
+          // The list runs bottom to top.
+          placement: i > base
+              ? AttachedPlacement.above
+              : AttachedPlacement.below,
+        ));
       }
     }
   }
-  final laid = sheet == null ? cut : withSheetMemo(cut, sheet);
-  return laid.copyWith(
-    layers: [
-      for (final (i, layer) in layers.indexed)
-        layer.copyWith(
-          mark: keyIds.contains(layer.id)
-              ? const LayerMark(process: LayerProcess.key)
-              : apart.contains(layer.id)
-              ? layer.mark
-              : _labelOf(layer.name, stage) ?? layer.mark,
-          onTimesheet: unprinted.contains(i) || _offTheSheet(layer.name)
-              ? false
-              : null,
-          kind: _isPaper(layer.name) && layer.frames.length == 1
-              ? LayerKind.image
-              : _isConte(layer.name)
-              ? LayerKind.storyboard
-              : null,
-          isVisible: _isPaper(layer.name) || _isArt(layer.name) ? true : null,
-          opacity: _isArt(layer.name) ? _artOpacity(stage) : null,
-          attachedToLayerId: attach[i]?.$1,
-          attachedPlacement: attach[i]?.$2,
-          attachedMode: attach.containsKey(i) ? AttachedMode.free : null,
-        ),
-    ],
+  final laid = sheet == null || !memo ? cut : withSheetMemo(cut, sheet);
+  return (
+    cut: laid.copyWith(
+      layers: [
+        for (final (i, layer) in layers.indexed)
+          layer.copyWith(
+            mark: keyIds.contains(layer.id)
+                ? const LayerMark(process: LayerProcess.key)
+                : apart.contains(layer.id)
+                ? layer.mark
+                : _labelOf(layer.name, stage) ?? layer.mark,
+            onTimesheet: unprinted.contains(i) || _offTheSheet(layer)
+                ? false
+                : null,
+            kind: _isPaper(layer.name) && layer.frames.length == 1
+                ? LayerKind.image
+                : _isConte(layer.name)
+                ? LayerKind.storyboard
+                : null,
+            isVisible: _isPaper(layer.name) || _isArt(layer.name)
+                ? true
+                : null,
+            opacity: _isArt(layer.name) ? _artOpacity(stage) : null,
+          ),
+      ],
+    ),
+    mounts: mounts,
   );
 }
 
@@ -581,13 +632,38 @@ Future<void> changeCuts(
 }
 
 /// Every cut of the project on screen dressed ([dressCut]) by its own
-/// sheet, and as long as that sheet runs.
-Future<void> dress(WidgetTester tester, LayerProcess stage) async {
-  await changeCuts(
-    tester,
-    (cut) => dressCut(cut, stage, sheet: sheetOf(cut.name)),
-  );
+/// sheet — its memo too where [memo] — and as long as that sheet runs.
+///
+/// Its rows ride their cel's as a drop on the base mounts them — the app's
+/// own command decides SYNCED where a row's timing is its base's and FREE
+/// where it is not. 🗣️유저 2026-12-01: 「타이밍 똑같아보이는데 왜 싱크가
+/// 아니라 프리로 하냔말이야. 싱크로 해서 우리 앱 기능 강조해야지. 타이밍
+/// 다른게 있는거만 프리로하고」 (↩️every row rode FREE).
+Future<void> dress(
+  WidgetTester tester,
+  LayerProcess stage, {
+  bool memo = true,
+}) async {
+  final mounts = <CutId, List<_Mount>>{};
+  await changeCuts(tester, (cut) {
+    final dressed = dressCut(
+      cut,
+      stage,
+      sheet: sheetOf(cut.name),
+      memo: memo,
+    );
+    mounts[cut.id] = dressed.mounts;
+    return dressed.cut;
+  });
   final s = sessionOf(tester);
+  for (final MapEntry(key: cutId, value: rides) in mounts.entries) {
+    if (rides.isNotEmpty) {
+      s.cutCommandCoordinator.setLayerAttachment(
+        cutId: cutId,
+        attach: LayerAttachDrop(mounts: rides),
+      );
+    }
+  }
   for (final cut in s.repository.requireProject().tracks.first.cuts) {
     if (sheetOf(cut.name) case final sheet?) {
       s.repository.updateCutDuration(cutId: cut.id, duration: sheet.duration);
@@ -730,6 +806,9 @@ typedef StoreScene = ({
   Future<void> Function(WidgetTester tester)? bring,
   Future<void> Function(WidgetTester tester)? arrange,
   List<String> keeps,
+  // Whether the cut's memo is its sheet's (false: the camera writes what
+  // the memo said — 「메모란에 내가 써넣은 텍스트 없애고」, 유저 2026-12-01).
+  bool memo,
 });
 
 /// The sheet made big the way a person would (as the guide's `timesheet`
@@ -766,13 +845,24 @@ Future<void> cameraPath(WidgetTester tester) async {
 }
 
 /// The project's cuts in a row in its conte panel, every one in view, and
-/// the dock no taller than they need.
+/// the dock as tall as they and their conte row need — raised when the
+/// timeline left it too short, for the conte layer is what the panel
+/// works in: 「콘티패널에서 콘티레이어 만들어서 콘티작업 가능하다 이런거」
+/// (유저 2026-12-01).
 Future<void> cutsInARow(WidgetTester tester) async {
   await tester.tap(byKey('timeline-mode-storyboard-button'));
   await settleReal(tester);
   await tester.tap(byKey('timeline-zoom-fit-button'));
   await settleReal(tester);
-  await dockTo(tester, keyed(tester, ['storyboard-track-label-row-']));
+  final rows = keyed(tester, [
+    'storyboard-track-label-row-',
+    'storyboard-conte-row-',
+  ]);
+  // The rows end above the dock's foot (its timeline · storyboard buttons;
+  // the sheets' buttons, also `timeline-mode-…`, head the rail) and the
+  // scrollbar over it.
+  final foot = keyed(tester, ['timeline-mode-storyboard-button']).top;
+  await dragGrip(tester, 'bottom', Offset(0, foot - 20 - rows.bottom));
 }
 
 /// The storyboard at work (as the guide's `overview-conte`): the cuts in a
@@ -985,6 +1075,30 @@ Future<Set<LayerId>> _runTheImport(
   return brought();
 }
 
+/// The row of the cut on screen that its cel [cel]'s other rows ride, shown
+/// alone — the file had it hidden, and the rows riding it drew another
+/// picture over it. 8-character's top A: 「제일 위 A 레이어가 12까지있는데
+/// 저게 기준레이어가아닐까? 굳이 색 안칠해져있어서 그랬다하면 그냥
+/// 안칠해진채로 둬도되. 그림 다르면 지금보여주는 레이어들
+/// 안보이게해도되고」 (유저 2026-12-01).
+Future<void> onlyTheBase(WidgetTester tester, String cel) async {
+  final s = sessionOf(tester);
+  final rows = s.activeCutOrNull!.layers;
+  final ridden = {for (final row in rows) ?row.attachedToLayerId};
+  final bases = {
+    for (final row in rows)
+      if (row.name == cel && ridden.contains(row.id)) row.id,
+  };
+  for (final row in rows) {
+    final shows = bases.contains(row.id) ||
+        !bases.contains(row.attachedToLayerId) && row.isVisible;
+    if (shows != row.isVisible) {
+      s.layerSwitches.toggleLayerVisibility(row.id);
+    }
+  }
+  await settleReal(tester, 10);
+}
+
 /// The row stood on ghosting its drawings on either side — the light table
 /// an inbetween is drawn on, as its `O` key turns it on.
 Future<void> onionOn(WidgetTester tester) async {
@@ -1013,6 +1127,196 @@ Future<void> cutTwelveFinished(WidgetTester tester) async {
   );
 }
 
+/// The PV's character, its top A — the row of its twelve drawings the
+/// others ride — shown alone.
+Future<void> theTopA(WidgetTester tester) => onlyTheBase(tester, 'A');
+
+// ─────────────────────────────── the app's other panels
+//
+// 「셀출력탭, 콘티출력탭, 뷰어패널, 미디어풀패널 이정도?」 · 「뷰어패널엔
+// 알파유 시너지로서 설정이나 콘티 중심으로 보여주도록 … 미디어풀엔 콘티
+// 넣거나 사운드파일 넣거나 해서 언제든 뷰어패널에서 보게할수있고,
+// 타임라인에 배치가능하다 이런거」 (유저 2026-12-01).
+
+/// The export window over the cut on screen, on its [tab] (`cels`,
+/// `conte`), opened as the guide's `export-cels` opens it. The canvas is
+/// fitted first: the window covers it.
+Future<void> exportOn(WidgetTester tester, String tab) async {
+  await fit(tester);
+  await tester.tap(byKey('top-strip-project-button'));
+  await settleReal(tester, 4);
+  await tester.tap(byKey('menu-file-export'));
+  await settleReal(tester, 10);
+  await tester.tap(byKey('export-tab-$tab'));
+  await settleReal(tester, 20);
+}
+
+/// The export window on its cels tab, set to the cut's own stage — a fresh
+/// window exports 원화, which a finished cut's cels do not wear — and
+/// standing on its first row, so the preview shows a cel.
+Future<void> exportCels(WidgetTester tester) async {
+  await exportOn(tester, 'cels');
+  await tester.tap(byKey('export-cels-label-picker'));
+  await settleReal(tester, 4);
+  await tester.tap(byKey('layer-mark-stage-${LayerProcess.finish.jsonValue}'));
+  await settleReal(tester, 4);
+  await tester.tap(
+    byKey('layer-mark-option-${labelsOf(LayerProcess.finish).first.keySlug}'),
+  );
+  await settleReal(tester, 10);
+  await tester.tap(
+    find
+        .byWidgetPredicate(
+          (widget) => switch (widget.key) {
+            ValueKey<String>(:final value) => value.startsWith(
+              'export-cels-stand-',
+            ),
+            _ => false,
+          },
+        )
+        .first,
+  );
+  await settleReal(tester, 20);
+}
+
+/// The export window on its conte tab, the PV's conte shown as in 3-conte,
+/// turned past its cover to the first page of the sheet.
+Future<void> exportConte(WidgetTester tester) async {
+  await showRows(tester, const ['CON']);
+  await exportOn(tester, 'conte');
+  // Page 2 is the cover's blank back (no ink, measured 12-01); page 3 is
+  // the sheet's first page.
+  for (var turn = 0; turn < 2; turn++) {
+    await tester.tap(byKey('export-preview-next-page-button'));
+    await settleReal(tester, 4);
+  }
+  // The page lands once its cells' pictures are drawn.
+  await tester.settleExportPreview();
+  await settleReal(tester, 10);
+}
+
+/// The MV's preproduction (STORE_IN's `media/`: the character's design
+/// sheets, the conte, the song) registered in the media pool, left where
+/// they are — and the paths the pool holds them at, by file name.
+Future<Map<String, String>> registerTheMedia(WidgetTester tester) async {
+  final into = Directory('${scratch.path}${Platform.pathSeparator}media')
+    ..createSync(recursive: true);
+  final copies = [
+    for (final file
+        in Directory('$storeIn${Platform.pathSeparator}media')
+            .listSync()
+            .whereType<File>())
+      file
+          .copySync(
+            '${into.path}${Platform.pathSeparator}'
+            '${file.uri.pathSegments.last}',
+          )
+          .path,
+  ];
+  final pool = sessionOf(tester).mediaPool;
+  await tester.runAsync(
+    () => pool.importMediaFiles(copies, copyIntoProject: false),
+  );
+  await settleReal(tester, 10);
+  return {
+    for (final asset in pool.mediaAssets)
+      asset.path.split(RegExp(r'[\\/]')).last: asset.path,
+  };
+}
+
+/// The media pool's panel opened from its rail button.
+Future<void> openThePool(WidgetTester tester) async {
+  await tester.tap(byKey(railGroupButtonKey('rail-R3')));
+  await settleReal(tester, 10);
+}
+
+/// The menu of the pool's line for [path] open.
+/// The pool rolled by the wheel until [path]'s line is in it — under a tall
+/// timeline the panel holds three lines — and that line's menu open.
+Future<void> lineMenuOf(WidgetTester tester, String path) async {
+  final menu = byKey('media-asset-menu-$path');
+  if (menu.evaluate().isEmpty) {
+    final pool = tester.getRect(byKey('rail-group-body-rail-R3'));
+    final wheel = TestPointer(2, PointerDeviceKind.mouse);
+    await tester.sendEventToBinding(wheel.hover(pool.center));
+    for (var tick = 0; tick < 12 && menu.evaluate().isEmpty; tick++) {
+      await tester.sendEventToBinding(wheel.scroll(const Offset(0, 40)));
+      await settleReal(tester, 2);
+    }
+    // The wheel's mouse taken away: left resting, it lights the menu's
+    // line under it.
+    await tester.sendEventToBinding(wheel.removePointer());
+  }
+  await tester.ensureVisible(menu);
+  await settleReal(tester, 4);
+  await tester.tap(menu);
+  await settleReal(tester, 4);
+}
+
+/// The rail group [id] shut, where it is open.
+Future<void> shutRail(WidgetTester tester, String id) async {
+  if (byKey('rail-group-body-$id').evaluate().isNotEmpty) {
+    await tester.tap(byKey(railGroupButtonKey(id)));
+    await settleReal(tester, 10);
+  }
+}
+
+/// The character's expression sheet open in the sub viewer beside the
+/// drawing, opened from its line in the pool — the pool and the sheets
+/// shut again, so the viewer has the side to itself, and the timeline
+/// lowered to give it the height.
+Future<void> designBeside(WidgetTester tester) async {
+  final media = await registerTheMedia(tester);
+  await openThePool(tester);
+  await lineMenuOf(tester, media['人間_表情.png']!);
+  await tester.tap(byKey('media-asset-menu-open-sub'));
+  await settleReal(tester, 20);
+  await shutRail(tester, 'rail-R3');
+  await shutRail(tester, 'rail-R2');
+  await dragGrip(tester, 'bottom', scaled(tester, const Offset(0, 160)));
+  await dragGrip(tester, 'rail-R5', scaled(tester, const Offset(-160, 0)));
+  await dragGrip(
+    tester,
+    'rail-R5-height',
+    scaled(tester, const Offset(0, 360)),
+  );
+  await settleReal(tester, 10);
+  // The sheet fitted to the viewer it grew into, by the viewer's own fit.
+  await tester.tap(
+    find.descendant(
+      of: byKey('rail-group-body-rail-R5'),
+      matching: byKey('canvas-viewport-fit'),
+    ),
+  );
+  await settleReal(tester, 10);
+}
+
+/// The pool at work: the preproduction in it, the song placed from it on
+/// S1 of the cut on screen — the track's first, so the cut starts the
+/// track — its waveform opened, and the conte's line menu open on the
+/// viewer and the timeline.
+Future<void> poolAtWork(WidgetTester tester) async {
+  final media = await registerTheMedia(tester);
+  final song = media['あるふぁYOU.mp3']!;
+  final s = sessionOf(tester);
+  final s1 = seLayerIdForTrack(s.repository.requireProject().tracks.first.id, 1);
+  await tester.runAsync(
+    () => s.importDoors.importSoundFile(
+      path: song,
+      copyIntoProject: false,
+      spot: SeCellSpot(layerId: s1, trackFrame: 0, shownCell: 0),
+    ),
+  );
+  // Its sound read through, as playing it would: the waveform draws from it.
+  await tester.runAsync(() => s.mediaPool.conformBytesForExport(song));
+  await settleReal(tester, 20);
+  await tester.tap(find.named('timeline-lane-toggle-${s1.value}'));
+  await settleReal(tester, 10);
+  await fit(tester);
+  await openThePool(tester);
+  await lineMenuOf(tester, media['AHY_CONTE_t12.pdf']!);
+}
+
 final List<StoreScene> storeScenes = [
   (
     name: '1-finish',
@@ -1026,6 +1330,7 @@ final List<StoreScene> storeScenes = [
     bring: cutThreeWithItsLayout,
     arrange: null,
     keeps: const [],
+    memo: true,
   ),
   (
     name: '2-cuts',
@@ -1047,6 +1352,7 @@ final List<StoreScene> storeScenes = [
     bring: cutTwelveFinished,
     arrange: cutsInARow,
     keeps: const [],
+    memo: true,
   ),
   (
     name: '3-conte',
@@ -1060,6 +1366,7 @@ final List<StoreScene> storeScenes = [
     bring: null,
     arrange: conteAtWork,
     keeps: const ['rail-R2'],
+    memo: true,
   ),
   (
     name: '4-layout',
@@ -1073,6 +1380,7 @@ final List<StoreScene> storeScenes = [
     bring: null,
     arrange: null,
     keeps: const [],
+    memo: true,
   ),
   (
     name: '5-inbetween',
@@ -1086,6 +1394,7 @@ final List<StoreScene> storeScenes = [
     bring: null,
     arrange: null,
     keeps: const [],
+    memo: true,
   ),
   (
     name: '6-timesheet',
@@ -1099,6 +1408,7 @@ final List<StoreScene> storeScenes = [
     bring: null,
     arrange: bigSheet,
     keeps: const ['rail-R2'],
+    memo: false,
   ),
   (
     name: '7-camera',
@@ -1112,6 +1422,7 @@ final List<StoreScene> storeScenes = [
     bring: null,
     arrange: cameraPath,
     keeps: const [],
+    memo: false,
   ),
   (
     name: '8-character',
@@ -1123,8 +1434,9 @@ final List<StoreScene> storeScenes = [
     frame: 10,
     row: null,
     bring: null,
-    arrange: null,
+    arrange: theTopA,
     keeps: const [],
+    memo: true,
   ),
   (
     name: '9-eye',
@@ -1138,6 +1450,63 @@ final List<StoreScene> storeScenes = [
     bring: null,
     arrange: onionOn,
     keeps: const [],
+    memo: true,
+  ),
+  (
+    name: '10-export-cels',
+    file: 'AHY_MV_03.tvpp',
+    project: null,
+    others: const [],
+    cut: 0,
+    stage: LayerProcess.finish,
+    frame: 10,
+    row: 'A',
+    bring: null,
+    arrange: exportCels,
+    keeps: const [],
+    memo: true,
+  ),
+  (
+    name: '11-export-conte',
+    file: 'AHY_PV.tvpp',
+    project: null,
+    others: const [],
+    cut: 1,
+    stage: LayerProcess.conte,
+    frame: 30,
+    row: null,
+    bring: null,
+    arrange: exportConte,
+    keeps: const [],
+    memo: true,
+  ),
+  (
+    name: '12-viewer',
+    file: 'AHY_MV_30.tvpp',
+    project: null,
+    others: const [],
+    cut: 0,
+    stage: LayerProcess.inbetween,
+    frame: 15,
+    row: 'B',
+    bring: null,
+    arrange: designBeside,
+    keeps: const [],
+    memo: true,
+  ),
+  (
+    name: '13-media-pool',
+    file: 'AHY_MV_03.tvpp',
+    project: null,
+    others: const [],
+    cut: 0,
+    stage: LayerProcess.finish,
+    frame: 10,
+    row: 'A',
+    bring: null,
+    arrange: poolAtWork,
+    keeps: const [],
+    memo: true,
   ),
 ];
 
@@ -1185,7 +1554,7 @@ void storeShots(AppLanguage language) {
           if (scene.bring case final bring?) {
             await bring(tester);
           }
-          await dress(tester, scene.stage);
+          await dress(tester, scene.stage, memo: scene.memo);
           if (scene.row case final row?) {
             await standOn(tester, row);
           }
@@ -1201,7 +1570,13 @@ void storeShots(AppLanguage language) {
           if (isPhone(device)) {
             await revealTheRow(tester);
           }
-          await fit(tester);
+          // A scene that ends on a window or a menu fitted the canvas
+          // before opening it: a tap now would land on what covers it.
+          if (inMainCanvas(
+            byKey('canvas-viewport-fit'),
+          ).hitTestable().evaluate().isNotEmpty) {
+            await fit(tester);
+          }
           await settleReal(tester, 10);
           await shot(
             tester,
