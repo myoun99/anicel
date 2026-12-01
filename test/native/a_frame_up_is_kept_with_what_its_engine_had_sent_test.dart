@@ -101,4 +101,31 @@ void main() {
 
     expect(ScreenTexture.longestUps.all.single.what.submits, isEmpty);
   });
+
+  test('a frame that goes up after its engine was closed is kept with '
+      'none, and goes up — an engine let go of is asked nothing', () async {
+    // The app lets go of an engine it lost while a frame of a screen of
+    // its waits to go up — with the other pictures of its canvas
+    // (`PicturesUpTogether`), turns after its own done was heard.
+    final itsOwn = GpuEngine.onFirstAdapter();
+    final surface = ScreenTexture.surfaceOf(engine, 4, 4);
+    final screen = ScreenTexture.debugOnSurface(
+      surface,
+      done: () async {
+        await engine.done();
+        itsOwn.close();
+        return null;
+      },
+      engine: itsOwn,
+    );
+    addTearDown(() async {
+      await screen.free();
+      surface.free();
+    });
+
+    await aFrameOf(screen);
+
+    expect(itsOwn.isClosed, isTrue, reason: '⛔premise');
+    expect(ScreenTexture.longestUps.all.single.what.submits, isEmpty);
+  });
 }
