@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
 import 'package:anicel/src/ui/debug/debug_window.dart';
+import 'package:anicel/src/ui/diagnostics/memory_census.dart';
 
 /// F-627 (브러시/렌더링 2026-12-01 04:53 · 관제 04:55): a Galaxy Tab's driver
 /// billed 0.8 to 1.2 GB past what the app's census counted of its own, and
@@ -24,6 +25,28 @@ void main() {
       )),
       'GPU blocks  taken 768.0 MB  handed out 401.5  unused 366.5  in 5',
     );
+  });
+
+  test('the memory column holds the row, saying what its reading has — and '
+      'the copy button takes it with the rest', () {
+    const DebugReading reading = (
+      stats: null,
+      census: MemoryCensus(
+        footprintBytes: 0,
+        items: [],
+        gpuMemoryIsRam: false,
+        videoMemory: null,
+      ),
+      blocks: (reserved: 64 << 20, allocated: 16 << 20, blocks: 1),
+      stages: null,
+      clocked: false,
+      paths: [],
+      engine: [],
+      budgets: [],
+    );
+    const row = 'GPU blocks  taken 64.0 MB  handed out 16.0  unused 48.0  in 1';
+    expect(memoryColumnLines(reading), contains(row));
+    expect(everyLine(reading), contains(row));
   });
 
   test('an engine says its blocks an ask behind: none before one was read, '
