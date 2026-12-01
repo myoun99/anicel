@@ -25,7 +25,11 @@ typedef KeyLineStretch = ({int first, int last});
 /// holds its own value, and one whose next is on the very next frame,
 /// which it jumps to rather than moves. Two keys of one place on a path
 /// move only where a handle the hand placed reaches out of one of them
-/// ([_leavesItsPlace]).
+/// ([_leavesItsPlace]). A lane whose values step — a menu's, a flag's, a
+/// boolean's — keys a hold (`EffectParameterSpec.keyExit`, the name tag's
+/// flags), so it draws none: it never moves between its keys, it jumps at
+/// them. A key pasted in with another side draws, as its mark wears that
+/// side (`keyMarksOf`).
 List<KeyLineStretch> keyLineStretchesOf(PropertyTrack<Object?> track) =>
     keyLineRuns([
       for (final (from, to) in neighbourPairs(track.keys.keys.toList()))
