@@ -147,11 +147,11 @@ ui.Image pictureOfLaid(GpuShown laid) => pictureOf(
 /// (`MovieCelHydrator.hydrate`): where a movie's picture was laid is part
 /// of where its row lies.
 ///
-/// 🚨A SHOT IS WORK OF ONE ENGINE ([_shotWith]) — and shot again, whole,
-/// on the next where that one refused it and another stands in its place
-/// ([EngineRefusals.anotherStandsFor]): the picture it had taken, its
-/// target and its frame are the engine's it began on, let go with the
-/// shot.
+/// 🚨A SHOT IS WORK OF ONE ENGINE ([_oneShot]) — and shot again, whole, on
+/// the next where the one it began on refused it and another stands in
+/// its place ([EngineRefusals.anotherStandsFor]): the picture it had
+/// taken, its target and its frame are let go with the shot, and taken
+/// again.
 Future<GpuShown> frameOnTheEngine(
   EditorSessionManager session, {
   required FramePictures pictures,
@@ -167,12 +167,18 @@ Future<GpuShown> frameOnTheEngine(
 }) async {
   final store = session.renderCaches.framePictureStore;
   final looking = looks ?? CelLooks(session.renderCaches.brushFrameStore);
-  var tools = await store.tools;
   for (;;) {
+    // What the shot is of, for a refusal to be asked of its engine: the
+    // tools open as it begins, else the ones it takes. ⚠️Read with no
+    // wait — the shot asks for its picture in the turn it is asked in, as
+    // it did before it was shot again ([_oneShot]). ⚠️Not the ones it
+    // takes where some were open: those are the next engine's once the app
+    // let this one go as the shot waited, and it is this one's refusal.
+    var of = store.toolsOpen;
     try {
-      return await _shotWith(
-        tools,
+      return await _oneShot(
         session,
+        took: (tools) => of ??= tools,
         pictures: pictures,
         nodes: nodes,
         frame: frame,
@@ -185,35 +191,44 @@ Future<GpuShown> frameOnTheEngine(
         looks: looking,
       );
     } on GpuRefused {
-      if (!await EngineRefusals.anotherStandsFor(tools.composite.engine)) {
+      // ⚠️None where no tools were open as it began and it was refused
+      // before it took any — an engine opened and gone within the wait
+      // for its first picture: told.
+      final began = of;
+      if (began == null ||
+          !await EngineRefusals.anotherStandsFor(began.composite.engine)) {
         rethrow;
       }
       // The store's tools are the next engine's once the app has let
       // this one go (`RenderCaches`): the same ones are no other to
       // shoot on, and the refusal is told. ⚠️The loop's bound, which no
       // test reaches: a session's store lets go with its tools.
-      final next = await store.tools;
-      if (identical(next, tools)) {
+      if (identical(await store.tools, began)) {
         rethrow;
       }
-      tools = next;
     }
   }
 }
 
-/// [frameOnTheEngine]'s one shot, on the engine [tools] are of: its
-/// target is opened there and its frame made by the export there, so
-/// where the app has let that engine go meanwhile — the picture it took
-/// another's by then, or its export — the engine refuses the shot by
-/// name, and none of it is carried over.
+/// [frameOnTheEngine]'s one shot: its target is opened on the engine its
+/// tools are of and its frame made by the export there, so where the app
+/// let an engine go while the shot waited — the picture it took another's
+/// than its tools', or its export — the engine refuses the shot by name,
+/// and none of it is carried over.
 ///
 /// ↩️The target was opened on the engine the app had as the shot came to
 /// it (`appGpuEngine`), after the waits the picture and the tools were
 /// taken across: 관제 2026-11-13's 「기다린 뒤 지금의 엔진을 묻는다」, the
 /// one place it was left.
-Future<GpuShown> _shotWith(
-  EngineFrameTools tools,
+///
+/// ⚠️THE PICTURE IS ASKED FOR BEFORE ANY WAIT, the tools after it: asked
+/// for a turn later — the tools taken first, 2026-12-01 — an export
+/// window's preview got no picture where it had one, and drew the frame
+/// as it stands on a screen of its own (🔬`export_conte_test.dart`, five
+/// tests left that screen).
+Future<GpuShown> _oneShot(
   EditorSessionManager session, {
+  required void Function(EngineFrameTools tools) took,
   required FramePictures pictures,
   required List<CompositeNode<CanvasStackRow>> nodes,
   required DemandedPicture frame,
@@ -260,6 +275,8 @@ Future<GpuShown> _shotWith(
               )
         : null;
     final onTheRaster = panelViewOnRaster(view, output);
+    final tools = await session.renderCaches.framePictureStore.tools;
+    took(tools);
     final raster = target = ScreenTexture.surfaceOf(
       tools.composite.engine,
       output.width,
