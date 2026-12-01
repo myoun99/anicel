@@ -723,15 +723,24 @@ Future<SelectionLiftDabs?> buildSelectionLiftDabsOnceTold({
     takeWholePixels: takeWholePixels,
     by: EngineCelPixels.pass.lifted,
   );
-  if (lifted == null || !await lifted.took) {
+  if (lifted == null) {
     return null;
   }
-  final stamp = _keptOnEngine(
-    lifted.picture,
-    box,
-    _liftWaitedFor(surface, () => clip, takeWholePixels),
-    'lift-stamp-$liftId',
+  // 🗣️H108 (브러시/렌더링 2026-12-01 11:36): MADE BEFORE THE GPU'S WORD, on
+  // the engine the gather ran on, as the whole tiles' lift is
+  // ([liftTakingWholeTiles]): the app may let that engine go and open the
+  // next while this waits. ↩️Made after it, its picture was put with the
+  // next engine's, and what laid the stamp there was refused — a job on
+  // one engine named what another made.
+  final stamp = EngineStampPictures.liftedLater(
+    lifted,
+    id: 'lift-stamp-$liftId',
+    box: box,
+    lift: _orClear(_liftWaitedFor(surface, () => clip, takeWholePixels), box),
   );
+  if (!await lifted.took) {
+    return null;
+  }
   return _pairOf(
     (clip: clip, box: box, stamp: stamp, takeWholePixels: takeWholePixels),
     liftId,
