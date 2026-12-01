@@ -390,6 +390,72 @@ void main() {
       expect(marksOf(tester, 'a-cam'), [0, 12, 20], reason: 'its marks stay');
     });
 
+    testWidgets('scrolled past a run, the panel still draws the runs after '
+        'it in view', (tester) async {
+      CameraPose at(double x) => CameraPose(center: CanvasPoint(x: x, y: 0));
+      final session = EditorSessionManager(
+        initialProject: Project(
+          id: const ProjectId('camera-row-scrolled'),
+          name: 'Camera row scrolled',
+          createdAt: DateTime.utc(2026, 12, 2),
+          tracks: [
+            Track(
+              id: trackId,
+              name: 'V1',
+              cuts: [
+                Cut(
+                  id: const CutId('long'),
+                  name: 'long',
+                  duration: 600,
+                  canvasSize: const CanvasSize(width: 640, height: 360),
+                  // A pan to 10, a stop to 20, a pan on to 500.
+                  camera: CutCamera(
+                    keyframes: {0: at(0), 10: at(9), 20: at(9), 500: at(99)},
+                  ),
+                  layers: [
+                    Layer(
+                      id: const LayerId('long-cam'),
+                      name: 'Camera',
+                      kind: LayerKind.camera,
+                      frames: const [],
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+      addTearDown(session.dispose);
+      await pumpStoryboardHostOn(
+        tester,
+        session,
+        surface: const Size(1600, 760),
+        pixelsPerFrame: 12,
+      );
+      expect(key('storyboard-camera-line-long-cam-0'), findsOneWidget);
+
+      for (final state in tester.stateList<ScrollableState>(
+        find.descendant(
+          of: find.byType(StoryboardPanel),
+          matching: find.byType(Scrollable),
+        ),
+      )) {
+        if (state.position.axis == Axis.horizontal &&
+            state.position.maxScrollExtent > 0) {
+          state.position.jumpTo(300 * 12);
+        }
+      }
+      await tester.pumpAndSettle();
+
+      expect(
+        key('storyboard-camera-line-long-cam-0'),
+        findsNothing,
+        reason: '⛔전제: the pan to 10 is out of the window',
+      );
+      expect(key('storyboard-camera-line-long-cam-20'), findsOneWidget);
+    });
+
     testWidgets('🚨a key outside its cut\'s own frames is not drawn — the line '
         'runs out to the cut\'s end instead', (tester) async {
       await pumpPanel(tester);
