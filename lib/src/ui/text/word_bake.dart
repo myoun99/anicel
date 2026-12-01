@@ -783,6 +783,56 @@ const _ink = Color(0xFF000000);
 /// after frame, and finding it here asks nothing of its hash.
 final Expando<HashedOnce<InlineSpan>> _inklessOf = Expando();
 
+/// The words baked again after the screen stood again
+/// ([BakedWords.bakedAgain]): how many landed and how many came to
+/// nothing, and when — the bakes let go, the first asked for again, the
+/// last of them ended.
+typedef WordsBakedAgain = ({
+  int landed,
+  int cameToNothing,
+  DateTime letGoAt,
+  DateTime firstAskedAt,
+  DateTime lastEndedAt,
+});
+
+/// The bakes begun since the screen stood again, till none of them is in
+/// flight ([BakedWords.bakedAgain]).
+final class _BakedSince {
+  _BakedSince(this.letGoAt);
+
+  final DateTime letGoAt;
+  late final DateTime _firstAskedAt;
+  int _begun = 0;
+  int _landed = 0;
+  int _cameToNothing = 0;
+
+  void began(DateTime at) {
+    if (_begun == 0) {
+      _firstAskedAt = at;
+    }
+    _begun += 1;
+  }
+
+  /// One of them ended at [at]: all of them, where none is in flight now —
+  /// null while one is.
+  WordsBakedAgain? ended(DateTime at, {required bool landed}) {
+    if (landed) {
+      _landed += 1;
+    } else {
+      _cameToNothing += 1;
+    }
+    return _landed + _cameToNothing < _begun
+        ? null
+        : (
+            landed: _landed,
+            cameToNothing: _cameToNothing,
+            letGoAt: letGoAt,
+            firstAskedAt: _firstAskedAt,
+            lastEndedAt: at,
+          );
+  }
+}
+
 /// The words a screen has baked ([paintBakedWord]) — the app's one cache
 /// of them, as images, and when one lands.
 final class BakedWords {
@@ -814,6 +864,38 @@ final class BakedWords {
   void _bakeEveryWordAgain() {
     forgetEveryBake();
     RepaintOnWordBakes.clearKeptPictures();
+    _since = _BakedSince(DateTime.now());
+  }
+
+  /// The words baked again since the screen stood again, once none of
+  /// them is in flight — null till then, and from the next time it stands.
+  ///
+  /// 🗣️관제 2026-12-01 17:18 (board
+  /// the-screen-stands-again-but-the-apps-own-pictures-do-not): on the
+  /// Surface a screen that stood again was whole 3.4 s later, and whether
+  /// that was these bakes — made again one at a time, each in its quiet
+  /// turn ([_land]) — is to be MEASURED at the next real reset
+  /// (`LostScreenEvidence`). ⛔Counted and told, and no more: no bake turns
+  /// on it.
+  ValueListenable<WordsBakedAgain?> get bakedAgain => _bakedAgain;
+  final ValueNotifier<WordsBakedAgain?> _bakedAgain = ValueNotifier(null);
+
+  /// The bakes begun since the screen stood again — none while it never
+  /// did, or once they were told ([bakedAgain]).
+  _BakedSince? _since;
+
+  /// A bake begun under [since] ended: told with the rest once none of
+  /// them is in flight. ⛔Not one begun before the screen last stood: its
+  /// count was let go with its bake.
+  void _endedSince(_BakedSince? since, {required bool landed}) {
+    if (since == null || !identical(since, _since)) {
+      return;
+    }
+    final all = since.ended(DateTime.now(), landed: landed);
+    if (all != null) {
+      _since = null;
+      _bakedAgain.value = all;
+    }
   }
 
   /// Every bake forgotten — landed, in flight and waited for — as a new
@@ -850,6 +932,11 @@ final class BakedWords {
     _toWake.clear();
     _wakeScheduled = false;
     _baking.clear();
+    // What a screen that stood again counts ([bakedAgain]) is of the bakes
+    // let go here: a test that ends leaves the next none to be counted
+    // among.
+    _since = null;
+    _bakedAgain.value = null;
   }
 
   /// What the baked words' pictures weigh resident, for the memory census.
@@ -968,12 +1055,16 @@ final class BakedWords {
   ) async {
     _baking.add(key.value.word);
     QuietTurn? turn;
+    _BakedSince? since;
     var landed = false;
     try {
       final recorded = record();
       if (recorded == null) {
         return null;
       }
+      // A bake from here on, and counted as one ([bakedAgain]): a word of
+      // no size has none.
+      since = _since?..began(DateTime.now());
       turn = await quietTurns.inAQuiet(_bakeSpan, gone: _neverGone);
       final coverage = await bakeRecordedWord(recorded);
       if (coverage == null) {
@@ -996,6 +1087,7 @@ final class BakedWords {
       // for the GPU on its own ([QuietTurn.landed]).
       unawaited(landed ? turn?.landed() : turn?.gaveUp());
       _baking.remove(key.value.word);
+      _endedSince(since, landed: landed);
       final waiters = _waiting.remove(key.value.word);
       if (waiters != null) {
         _toWake.addAll(waiters);

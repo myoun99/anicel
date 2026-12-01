@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show FrameTiming;
 
@@ -160,5 +161,110 @@ void main() {
       -1,
       reason: 'what was said drawn while it was forgotten was not heard',
     );
+  });
+
+  // 🗣️관제 2026-12-01 17:18 (board
+  // the-screen-stands-again-but-the-apps-own-pictures-do-not): what a
+  // screen that stood again asks, for the loss file.
+  group('the first frame handed over once it is asked for', () {
+    /// What [RasterWatch.theNextFrameHandedOver] answered, once it has.
+    List<FrameSaidDrawn> asked() {
+      final answers = <FrameSaidDrawn>[];
+      unawaited(RasterWatch.theNextFrameHandedOver().then(answers.add));
+      return answers;
+    }
+
+    /// The frame a test's tree is taken down in is one handed over too,
+    /// and nothing says it drawn: the watch is forgotten before it.
+    void leave() => RasterWatch.debugForget();
+
+    testWidgets('is answered when the engine says it drawn — by its own '
+        'word of a batch, with when the app handed it over', (tester) async {
+      RasterWatch.install();
+      addTearDown(RasterWatch.debugForget);
+      addTearDown(() => RasterWatch.debugClockOverride = null);
+      final frame = tester.binding.platformDispatcher.frameData.frameNumber;
+      await built(tester);
+      saidDrawn(tester, [frame]);
+
+      final answers = asked();
+      saidDrawn(tester, [frame + 5]);
+      await tester.pump();
+      expect(answers, isEmpty, reason: 'no frame was handed over since');
+
+      final first = DateTime(2026, 12, 1, 16, 22, 8, 650);
+      RasterWatch.debugClockOverride = () => first;
+      await built(tester);
+      RasterWatch.debugClockOverride = () => DateTime(2026, 12, 1, 16, 22, 9);
+      RasterWatch.handedOver(frame + 1);
+      await tester.pump();
+      expect(answers, isEmpty, reason: 'handed over, and not said drawn');
+
+      saidDrawn(tester, [frame + 2, frame, frame + 1]);
+      await tester.pump();
+      expect(answers, hasLength(1));
+      expect(answers.single.frame, frame, reason: 'the first since');
+      expect(answers.single.handedOverAt, first);
+      expect(
+        answers.single.said.frameNumber,
+        frame,
+        reason: 'its own word, in whatever order the batch came',
+      );
+
+      saidDrawn(tester, [frame + 3]);
+      await tester.pump();
+      expect(answers, hasLength(1), reason: 'answered once, and let go');
+      leave();
+    });
+
+    testWidgets('where the engine says nothing of it — a newer frame was '
+        'handed over before the raster thread took it up — is answered by '
+        'the oldest later word', (tester) async {
+      RasterWatch.install();
+      addTearDown(RasterWatch.debugForget);
+      final frame = tester.binding.platformDispatcher.frameData.frameNumber;
+
+      final answers = asked();
+      RasterWatch.handedOver(frame + 3);
+      saidDrawn(tester, [frame + 2]);
+      await tester.pump();
+      expect(answers, isEmpty, reason: 'a word of a frame before it');
+
+      saidDrawn(tester, [frame + 6, frame + 4]);
+      await tester.pump();
+      expect(answers.single.frame, frame + 3);
+      expect(answers.single.said.frameNumber, frame + 4);
+      leave();
+    });
+
+    testWidgets('is never answered where nothing is heard, nor once the '
+        'watch was forgotten — a test leaves the next none to answer', (
+      tester,
+    ) async {
+      addTearDown(RasterWatch.debugForget);
+      final frame = tester.binding.platformDispatcher.frameData.frameNumber;
+
+      final unheard = asked();
+      RasterWatch.install();
+      RasterWatch.handedOver(frame + 1);
+      saidDrawn(tester, [frame + 1]);
+      await tester.pump();
+      expect(unheard, isEmpty, reason: 'asked while nothing was heard');
+
+      final forgotten = asked();
+      RasterWatch.debugForget();
+      RasterWatch.install();
+      RasterWatch.handedOver(frame + 2);
+      saidDrawn(tester, [frame + 2]);
+      await tester.pump();
+      expect(forgotten, isEmpty, reason: 'forgotten with the watch');
+
+      final heard = asked();
+      RasterWatch.handedOver(frame + 3);
+      saidDrawn(tester, [frame + 3]);
+      await tester.pump();
+      expect(heard, hasLength(1), reason: 'LIVENESS — asked while heard');
+      leave();
+    });
   });
 }

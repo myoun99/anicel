@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:ui' show FramePhase;
+
 import 'package:flutter/foundation.dart';
 
 import '../models/layer_folder.dart';
@@ -7,6 +10,7 @@ import '../services/diagnostics/gpu_loss_log.dart';
 import 'editor_session_manager.dart';
 import 'raster_watch.dart';
 import 'screen_canary.dart';
+import 'text/word_bake.dart' show BakedWords, WordsBakedAgain;
 
 /// What the app was doing when the screen's device went ([LostScreen]),
 /// the thread that draws the screen stood ([RasterWatch]), the screen's
@@ -69,20 +73,50 @@ abstract final class LostScreenEvidence {
   /// ([LostScreen.stoodAgain]), with [active]'s state — once a run. ⛔Written
   /// and no more: the screen goes on (patch 0005, step two of board
   /// a-real-gpu-reset-went-unheard-on-the-main-pc).
+  ///
+  /// 🗣️관제 2026-12-01 17:18 (board
+  /// the-screen-stands-again-but-the-apps-own-pictures-do-not): on the
+  /// Surface the screen was whole 3.4 s after it stood again, and what that
+  /// wait was is to be MEASURED at the next real reset — so the first frame
+  /// handed over after it is written too, once the engine says it drawn
+  /// ([RasterWatch.theNextFrameHandedOver]), as the words baked again are
+  /// ([noteTheWordsBakedAgainOnce]). ⛔Written and no more: 「계기만 넣고
+  /// 고치지는 않는다 — 원인은 그 판을 보고 정한다」.
   static void noteTheScreenStoodAgainOnce(EditorSessionManager? active) {
     final again = LostScreen.stoodAgain.value;
-    if (again != null) {
-      _writeOnce(
-        'the screen stood again',
-        () => stoodAgainLinesOf(again, active),
+    if (again != null &&
+        _writeOnce(
+          'the screen stood again',
+          () => stoodAgainLinesOf(again, active),
+        )) {
+      unawaited(
+        RasterWatch.theNextFrameHandedOver().then(
+          (frame) => GpuLossLog.write(
+            'the first frame after the screen stood again',
+            firstFrameLinesOf(frame),
+          ),
+        ),
       );
     }
   }
 
-  static void _writeOnce(String title, List<String> Function() lines) {
-    if (_noted.add(title)) {
+  /// Writes how the words were baked again after the screen stood again
+  /// ([BakedWords.bakedAgain]) — once a run, and only once they were
+  /// (🗣️관제 2026-12-01 17:18, [noteTheScreenStoodAgainOnce]).
+  static void noteTheWordsBakedAgainOnce() {
+    final baked = BakedWords.instance.bakedAgain.value;
+    if (baked != null) {
+      _writeOnce('the words were baked again', () => bakedAgainLinesOf(baked));
+    }
+  }
+
+  /// Writes [lines] under [title] — once a run: whether this was the once.
+  static bool _writeOnce(String title, List<String> Function() lines) {
+    final first = _noted.add(title);
+    if (first) {
       GpuLossLog.write(title, lines());
     }
+    return first;
   }
 
   /// The loss's lines: each device's word — the screen's, where the
@@ -138,6 +172,45 @@ abstract final class LostScreenEvidence {
     'stood again ${_moment(again.stoodAt)}',
     ...linesOf(again.lost, active),
   ];
+
+  /// The lines of the first frame handed over after the screen stood
+  /// again: when the app handed it over, each span the engine says of the
+  /// frame it drew for it, and when that frame's raster ended by the
+  /// system's clock.
+  @visibleForTesting
+  static List<String> firstFrameLinesOf(FrameSaidDrawn frame) {
+    final said = frame.said;
+    final handedToRaster =
+        said.totalSpan -
+        said.vsyncOverhead -
+        said.buildDuration -
+        said.rasterDuration;
+    final rasterEnded = DateTime.fromMicrosecondsSinceEpoch(
+      said.timestampInMicroseconds(FramePhase.rasterFinishWallTime),
+    );
+    return [
+      'frame #${frame.frame} handed over ${_moment(frame.handedOverAt)}',
+      'said drawn as #${said.frameNumber}: '
+          'vsync to build ${_ms(said.vsyncOverhead)}, '
+          'build ${_ms(said.buildDuration)}, '
+          'build to raster ${_ms(handedToRaster)}, '
+          'raster ${_ms(said.rasterDuration)}',
+      'raster ended ${_moment(rasterEnded)}',
+    ];
+  }
+
+  /// The lines of the words baked again: how many, then when the bakes
+  /// were let go, the first was asked for again, and the last ended.
+  @visibleForTesting
+  static List<String> bakedAgainLinesOf(WordsBakedAgain baked) => [
+    '${baked.landed} landed, ${baked.cameToNothing} came to nothing',
+    'bakes let go ${_moment(baked.letGoAt)}',
+    'first asked for ${_moment(baked.firstAskedAt)}',
+    'last ended ${_moment(baked.lastEndedAt)}',
+  ];
+
+  static String _ms(Duration span) =>
+      '${(span.inMicroseconds / 1000).toStringAsFixed(1)} ms';
 
   /// What was said of the screen's device, and by whom: the runner's watch
   /// (an HRESULT) or the engine itself (an EGL error) — none where neither
