@@ -19,6 +19,13 @@
 # itself is made with, 2026-11-23).
 *.patch text eol=lf
 
+# 🚨A PACKED PLUGIN IS ITS FILES BYTE FOR BYTE: the fx SDK's examples are
+# packed into test/fixtures/fx/shadow.anifx, which both the command's test
+# and the app's hold to the example's own bytes. Handed back with CRLF, an
+# example packed apart from its fixture on every Windows checkout
+# (fx-plugin-sdk-publish, 2026-12-02 — a mutant's restore did it first).
+packages/gpu_engine/rust/native/anicel_fx/examples/** text eol=lf
+
 # 🚨★★FLUTTER REWRITES ITS PLUGIN REGISTRANTS ON EVERY COMMAND, IN LF.
 #
 # A checkout under `core.autocrlf` hands them back as CRLF, so every lane

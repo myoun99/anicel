@@ -3,7 +3,7 @@ import 'dart:convert';
 import '../core/frozen_collections.dart';
 import 'effect_parameter_spec.dart';
 
-/// What an fx plugin says of itself — its description (sdk/fx/anicel-fx),
+/// What an fx plugin says of itself — its description (sdk/fx/README.md),
 /// read STRICTLY: a description that is not whole is no plugin, because
 /// what it declares is a lane, a key and a value of the project for good.
 ///
@@ -282,7 +282,8 @@ final class FxPluginDescription {
   }
 
   /// [argb] as the spec says a colour: r, g, b, a from 0 to 1 — a
-  /// description's default, and a frame's value (anicel_fx_value).
+  /// description's default, and a frame's value, which the engine hands a
+  /// plugin as 16 bits a channel (`anicel_value`, kernels/plugin/abi.rs).
   static List<double> channelsOf(int argb) => [
     for (final shift in const [16, 8, 0, 24]) ((argb >> shift) & 0xFF) / 255,
   ];

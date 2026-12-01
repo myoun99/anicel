@@ -1,10 +1,10 @@
 use crate::{Cut, Frame, Kernel, PRELUDE, Refusal, open, open_uncut};
 
-const INVERT: &str = include_str!("../fixtures/invert.wgsl");
+const INVERT: &str = include_str!("../../anicel_fx/examples/invert/plugin.wgsl");
 const ENDLESS: &str = include_str!("../fixtures/endless.wgsl");
 const FLOAT: &str = include_str!("../fixtures/float.wgsl");
-const BLUR: &str = include_str!("../fixtures/blur.wgsl");
-const LAYER: &str = include_str!("../fixtures/layer.wgsl");
+const BLUR: &str = include_str!("../../anicel_fx/examples/blur/plugin.wgsl");
+const LAYER: &str = include_str!("../../anicel_fx/examples/layer/plugin.wgsl");
 const ROW_BLUR: &str = include_str!("../fixtures/row_blur.wgsl");
 const HISTOGRAM: &str = include_str!("../fixtures/histogram.wgsl");
 const GROUP_SUM: &str = include_str!("../fixtures/group_sum.wgsl");

@@ -115,7 +115,7 @@ void main() {
     test('🚨a plug-in\'s step: a rest copies none of the tiles it made',
         () async {
       final (:plugin, :refusal) = GpuFxPlugin.open(
-        fxPluginFixture('invert'),
+        fxPluginExample('invert'),
         fxPluginDescriptionOf('a.invert'),
         cut: true,
       );

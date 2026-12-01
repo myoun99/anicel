@@ -120,7 +120,7 @@ void main() {
     final invert = fxPluginDescriptionOf('a.invert');
     String? refusalOf(String source) =>
         GpuFxPlugin.open(source, invert, cut: true).refusal;
-    expect(refusalOf(fxPluginFixture('invert')), isNull);
+    expect(refusalOf(fxPluginExample('invert')), isNull);
     final float = refusalOf(fxPluginFixture('float'));
     expect(float, matches(RegExp(r'^\d+:\d+: ')), reason: 'its line named');
     expect(refusalOf('not WGSL'), isNotEmpty);
@@ -130,7 +130,7 @@ void main() {
   // are signed with (`FxPluginRun`).
   test('it says whether it reads the moment: the frame or the time', () {
     expect(
-      opened(fxPluginFixture('invert'), fxPluginDescriptionOf('a.invert'))
+      opened(fxPluginExample('invert'), fxPluginDescriptionOf('a.invert'))
           .readsTheMoment,
       isFalse,
     );
@@ -142,7 +142,7 @@ void main() {
 
   test('it draws the straight picture handed it, in its place', () async {
     final invert = opened(
-      fxPluginFixture('invert'),
+      fxPluginExample('invert'),
       fxPluginDescriptionOf('a.invert'),
     );
     final input = spreadInput();
@@ -172,7 +172,7 @@ void main() {
 
   test('since a run before it, it makes the tiles within its reach of what '
       'changed alone, and says how far it read', () async {
-    final blur = opened(fxPluginFixture('blur'), _blurOf());
+    final blur = opened(fxPluginExample('blur'), _blurOf());
     final input = spreadInput();
     final radius = Float64List.fromList([2, 0, 0, 0]);
     final whole = (await blur.render(
@@ -271,7 +271,7 @@ void main() {
   });
 
   test('its reach is the plugin\'s for the values', () {
-    final blur = opened(fxPluginFixture('blur'), _blurOf());
+    final blur = opened(fxPluginExample('blur'), _blurOf());
     final values = Float64List.fromList([3.4, 0, 0, 0]);
     expect(blur.reach(values, moment), 3);
     final endless = opened(fxPluginFixture('endless'), _blurOf());
@@ -283,7 +283,7 @@ void main() {
 
   test('a value past what the plugin reads is refused as the run is '
       'asked, and draws nothing', () async {
-    final blur = opened(fxPluginFixture('blur'), _blurOf());
+    final blur = opened(fxPluginExample('blur'), _blurOf());
     Future<FxPluginMade?> drawn(double radius) => blur.render(
       input: clearInput(4, 4),
       values: Float64List.fromList([radius, 0, 0, 0]),
@@ -296,7 +296,7 @@ void main() {
   test('a layer it reads is the one its value names, where the canvas '
       'puts it', () async {
     final layer = opened(
-      fxPluginFixture('layer'),
+      fxPluginExample('layer'),
       fxPluginDescriptionOf(
         'a.layer',
         params: [
@@ -348,7 +348,7 @@ void main() {
     // 🗣️an-endless-plugin-stalls-the-app-Q19: 「화소 하나의 몫으로 고정」 —
     // ↩️the share was the limit over the pixels, so a picture of more of
     // them was cut first.
-    final blur = opened(fxPluginFixture('blur'), _blurOf());
+    final blur = opened(fxPluginExample('blur'), _blurOf());
     final endless = opened(fxPluginFixture('endless'), _blurOf());
     Future<FxPluginMade?> drawn(GpuFxPlugin plugin, int side) =>
         plugin.render(
@@ -375,7 +375,7 @@ void main() {
 
   test('once closed it answers nothing', () async {
     final (:plugin, refusal: _) = GpuFxPlugin.open(
-      fxPluginFixture('invert'),
+      fxPluginExample('invert'),
       fxPluginDescriptionOf('a.invert'),
       cut: true,
     );
@@ -401,7 +401,7 @@ void main() {
   /// with no wait (`GpuPluginMade.land`).
   group('🚨a run is told, waited for by none (GpuPlugin.rendered)', () {
     GpuFxPlugin anInvert() =>
-        opened(fxPluginFixture('invert'), fxPluginDescriptionOf('a.invert'));
+        opened(fxPluginExample('invert'), fxPluginDescriptionOf('a.invert'));
 
     test('the isolate that asks waits for the GPU none of the times it '
         'runs and lands what it made', () async {
@@ -492,7 +492,7 @@ void main() {
       expect(asked, 0);
 
       final installed = await plugins.install(
-        fxPluginFileOf(description, source: fxPluginFixture('invert')),
+        fxPluginFileOf(description, source: fxPluginExample('invert')),
         confirm: (_, {required replacing}) async => (asked += 1) > 0,
       );
       expect(installed, isA<FxPluginInstalled>());
@@ -540,7 +540,7 @@ void main() {
       final library = FxPluginLibraryService(directoryPath: '${room.path}/fx');
       final installing = InstalledFxPlugins(service: library);
       await installing.install(
-        fxPluginFileOf(description, source: fxPluginFixture('invert')),
+        fxPluginFileOf(description, source: fxPluginExample('invert')),
         confirm: (_, {required replacing}) async => true,
       );
       installing.dispose();

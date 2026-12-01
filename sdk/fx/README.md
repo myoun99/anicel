@@ -1,132 +1,146 @@
-# Anicel fx plugin SDK — spec 1
+# Anicel fx plugin SDK — spec 2
 
-Write effects for Anicel in Rust. A plugin is one Rust source built as a
-WebAssembly module (`.wasm`), which Anicel runs on every device it runs on —
-Windows, Mac, Linux, Android, iPad and iPhone — in a sandbox with no files,
-no network and no environment. A desktop can also take a native build of
-the same source and run that instead.
+Write effects for Anicel as GPU kernels. A plugin is one compute shader in
+WGSL, `plugin.wgsl`, and what it says of itself, `plugin.json`, packed into
+an `.anifx`. Anicel runs the shader on the GPU of every device it runs on —
+Windows, Mac, Linux, Android, iPad and iPhone — in integers alone, so every
+device draws the same picture.
 
 | Here | What it is |
 | --- | --- |
-| `anicel-fx/` | The spec: the one crate a plugin is built against. Its documentation (`cargo doc --open` in that folder) is the spec in full — this page only walks around it. |
-| `example/` | A plugin that draws the picture over a coloured shadow of itself. Copy the folder to start your own. |
-| `LICENSE` | MIT — for the files of this SDK. It does not cover the Anicel app. |
+| `anicel_fx/` | The `anicel-fx` command — `check` and `pack` — and `examples/`: Shadow, Invert, Box blur and Fill from a layer. Copy an example's folder to start your own. |
+| `fx_wgsl/` | What Anicel itself reads a plugin with: the check, the counting that stops a plugin that never ends, the CPU run, and `src/prelude.wgsl`, the functions a plugin calls. Its documentation (`cargo doc --open` in that folder) is the spec in full — this page only walks around it. |
 
-## Build the example
+Both folders are MIT, each under its own `LICENSE`. Neither covers the
+Anicel app.
 
-You need Rust 1.85 or later (`rustup`), and its WebAssembly target once:
+## Install the command
 
-```sh
-rustup target add wasm32-unknown-unknown
-```
-
-In `example/`:
+You need Rust 1.87 or later (`rustup`). In this folder:
 
 ```sh
-cargo build --release --target wasm32-unknown-unknown
-cargo build --release
+cargo install --path anicel_fx
 ```
 
-The first is the module, `target/wasm32-unknown-unknown/release/shadow.wasm`;
-the second this machine's native library in `target/release/` —
-`shadow.dll`, `libshadow.dylib` or `libshadow.so`. A Mac's file serves
-both chips when it is built for each and joined:
-
-```sh
-cargo build --release --target aarch64-apple-darwin
-cargo build --release --target x86_64-apple-darwin
-lipo -create -output libshadow.dylib \
-  target/aarch64-apple-darwin/release/libshadow.dylib \
-  target/x86_64-apple-darwin/release/libshadow.dylib
-```
+That puts `anicel-fx` on your PATH. It checks a shader with the same source
+Anicel checks with, so it refuses what Anicel refuses, in the same words.
 
 ## Make the file
 
-An `.anifx` is a zip of the module, named `plugin.wasm`, and the native
-builds under `native/`, each named for its machine:
-
-| Entry | |
-| --- | --- |
-| `plugin.wasm` | The module. Every file has it. |
-| `native/windows-x64.dll`, `native/windows-arm64.dll` | Windows builds, each where the plugin has one. |
-| `native/macos.dylib` | A Mac build — one file for both chips. |
-| `native/linux-x64.so`, `native/linux-arm64.so` | Linux builds. |
-
-On Linux x64, for example, in `example/`:
-
 ```sh
-mkdir -p pack/native
-cp target/wasm32-unknown-unknown/release/shadow.wasm pack/plugin.wasm
-cp target/release/libshadow.so pack/native/linux-x64.so
-(cd pack && zip -r ../shadow.anifx plugin.wasm native)
+anicel-fx check anicel_fx/examples/shadow
+anicel-fx pack anicel_fx/examples/shadow
 ```
 
-On Windows x64, in PowerShell — Windows' own `tar` writes the zip, its
-entries named with `/` as the app reads them:
-
-```powershell
-New-Item -ItemType Directory -Force pack\native
-Copy-Item target\wasm32-unknown-unknown\release\shadow.wasm pack\plugin.wasm
-Copy-Item target\release\shadow.dll pack\native\windows-x64.dll
-tar -C pack --format=zip -cf shadow.anifx plugin.wasm native
-```
-
-A file with the module alone is a plugin too — every device runs it. A
-device with a native build of its own runs that, and every other device
-the module. Both are the same source, so both answer the same.
+`check` says `ok`, or where Anicel would refuse the shader and why —
+``plugin.wgsl:26:7: name `cast` is a reserved keyword``. `pack` checks it,
+then writes `shadow.anifx` here — named for the folder, or the file you
+name after it: a zip of the folder's `plugin.wgsl` and `plugin.json`.
 
 ## Install it in Anicel
 
 Open the `.anifx` with Anicel's **Open**, as any file. Before anything is
-installed the app asks `plugin.wasm` who it is — in its sandbox — and shows
-its name, maker and parameters; a native build in the file is never opened
-before you say yes. Installed, the plugin is offered in the timeline's
-**Add effect** menu under a heading of its own, and its parameters are keyed,
-graphed and linked as the app's own effects are.
+installed Anicel reads the description, checks the shader and shows the
+plugin's name, maker and parameters — or why it is no plugin. Installed,
+the plugin is offered in the timeline's **Add effect** menu under a heading
+of its own, and its parameters are keyed, graphed and linked as the app's
+own effects are.
 
 ## Writing a plugin
 
-A plugin is a type that is an `anicel_fx::Effect`, exported once with
-`anicel_fx::export!`:
+### plugin.wgsl
 
-- `DESCRIPTION` — UTF-8 JSON with its id, name, maker, version, what it can
-  do (`"can"`) and its parameters. The kinds are the app's own: number,
-  angle, color, point, checkbox, menu and layer. A description the spec's
-  rules reject is no plugin — the app makes nothing up for it.
-- `reach` — how many pixels past its input the effect draws (a shadow, a
-  glow, a blur). The next render's input is that much wider each way, so
-  the effect has room.
-- `render` — every pixel of `job.output` from `job.input`, the values and
-  the layers. `Err(Failed)` draws the row as if the effect were off; so
-  does a panic.
+```wgsl
+@compute @workgroup_size(16, 16)
+fn anicel_render(@builtin(global_invocation_id) at: vec3<u32>) { … }
 
-`export!` writes the functions the spec names — and, built as WebAssembly,
-the room the app writes a frame into — and checks each frame's spec and
-format before your code sees it.
+fn anicel_reach() -> u32 { … }
+```
+
+- `anicel_render` runs once for each pixel of the output, and writes that
+  pixel.
+- `anicel_reach` says how many pixels past each edge the effect reads — a
+  shadow, a glow, a blur. The input is that much wider each way, so the
+  effect has room.
+
+Everything else comes through the host's functions, which Anicel appends
+after your source (`fx_wgsl/src/prelude.wgsl`):
+
+| Function | |
+| --- | --- |
+| `anicel_here() -> vec2<i32>` | The canvas place of the pixel this invocation writes. |
+| `anicel_in(x: i32, y: i32) -> u32` | The input's pixel at a canvas place — transparent outside it. |
+| `anicel_row(slot: i32, x: i32, y: i32) -> u32` | The pixel of the layer a layer value names — transparent where it names none. |
+| `anicel_value(i: i32, k: i32) -> i32` | Word `k` (0 to 3) of value `i`, in the order of `"params"`. |
+| `anicel_out(rgba: u32)` | Writes this invocation's pixel. |
+| `anicel_frame()`, `anicel_time()`, `anicel_rate()`, `anicel_scale()` | The frame's number; its time in seconds; the frames a second; the output pixels a canvas pixel — the last three Q.16. |
 
 Things every plugin meets:
 
-- **Pixels are premultiplied** 8-bit RGBA, rows top to bottom: no colour is
-  above its alpha. Mix in that space.
+- **Integers only.** No float type or value anywhere: the values cross as
+  integers once, so every device draws the same picture. A number, an
+  angle and a point are Q.16 (`65536` is one); a color is 16 bits a
+  channel — r, g, b, a in words 0 to 3; a checkbox 0 or 1; a menu its
+  choice's place; a layer its slot, or -1 where it names none.
+- **Pixels are straight RGBA8**, one `u32` each: `unpack4xU8` gives r, g,
+  b, a as x, y, z, w, and `pack4xU8` makes one. Mix colors weighed by their
+  alpha, as Shadow does.
 - **Values are canvas pixels; pictures are output pixels.** A draft renders
-  at a `scale` below 1 — multiply a distance by `job.moment.scale`, as the
-  example does.
-- **A layer parameter** hands the plugin another row's picture:
-  `job.values[i].layer()` is its place in `job.layers`, or `None` while no
-  row is picked. Its `left` and `top` place it on the same canvas as the
-  input, so `Picture::at` reads both at the same canvas place.
-- **Frames come in any order** — the app renders the frame a person moves
-  to. A render that depends on the one before it is wrong on the next jump.
-- **No clock.** A frame draws the same picture whenever it is asked for:
-  use `job.moment.time`, never the system's time.
-- **Speed.** A desktop, Android and a Mac compile the module to machine
-  code as it opens. An iPad or an iPhone makes no machine code as it runs,
-  so it interprets the module — many times slower: keep the inner loop
-  plain, and ship a native build where a desktop should be fastest.
+  at a scale below 1 — multiply a distance by `anicel_scale()`, as Shadow
+  does.
+- **Loops are counted.** A pixel has a share to spend, and a loop that
+  spends it is cut, at the same turn on every device — a plugin that never
+  ends cannot stall Anicel.
+- **A group may share.** `anicel_render` may use workgroup memory,
+  `workgroupBarrier` and atomic add, min and max, in groups of 256
+  invocations at most.
+- **The `anicel_` names are the host's**, but `anicel_render` and
+  `anicel_reach`.
+- **Frames come in any order**, and there is no clock: a frame draws the
+  same picture whenever it is asked for. Use `anicel_frame()` and
+  `anicel_time()`.
+
+`fx_wgsl/src/check.rs` says the rules in full.
+
+### plugin.json
+
+UTF-8 JSON — Shadow's:
+
+```json
+{
+  "spec": 2,
+  "id": "com.example.shadow",
+  "name": "Shadow",
+  "vendor": "Anicel SDK example",
+  "version": "1.0.0",
+  "can": ["gpu"],
+  "params": [
+    {"id": "x", "kind": "number", "label": "Offset X",
+     "default": 8, "min": -200, "max": 200},
+    {"id": "y", "kind": "number", "label": "Offset Y",
+     "default": 8, "min": -200, "max": 200},
+    {"id": "color", "kind": "color", "label": "Color",
+     "default": [0, 0, 0, 0.6]}
+  ]
+}
+```
+
+The kinds are the app's own:
+
+| Kind | Fields |
+| --- | --- |
+| `number`, `angle` | `default`, `min`, `max` |
+| `color` | `default`: r, g, b, a, each 0 to 1 |
+| `point` | — |
+| `checkbox` | `default`: `true` or `false` |
+| `menu` | `choices`: `{"id", "label"}` each; `default`: a choice's place |
+| `layer` | — |
+
+A description Anicel cannot read whole is no plugin — the app makes nothing
+up for it. `anicel-fx` does not read the description: Anicel does, when you
+open the file.
 
 ## Versions
 
-Spec 1 does not change once published: an app that speaks it runs every
-spec-1 plugin. What comes later comes as spec 2 — in the frame's
-`reserved` room, new kinds and keys in the description, new formats a
-plugin names in `"can"` — and a spec-1 plugin still runs.
+This is spec 2: an Anicel that speaks spec 2 runs every spec-2 plugin.
+Spec 1's plugins — WebAssembly modules — are not read.

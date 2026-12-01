@@ -61,7 +61,7 @@ void main() {
       FxPluginLibraryService(directoryPath: '${room.path}/fx');
 
   Future<void> install(InstalledFxPlugins plugins) => plugins.install(
-    fxPluginFileOf(description, source: fxPluginFixture('invert')),
+    fxPluginFileOf(description, source: fxPluginExample('invert')),
     confirm: (_, {required replacing}) async => true,
   );
 
@@ -239,7 +239,7 @@ void main() {
     addTearDown(plugins.dispose);
 
     await plugins.install(
-      fxPluginFileOf(description, source: fxPluginFixture('invert')),
+      fxPluginFileOf(description, source: fxPluginExample('invert')),
       confirm: (_, {required replacing}) async {
         theAppsEngineLostAndLetGo();
         return true;

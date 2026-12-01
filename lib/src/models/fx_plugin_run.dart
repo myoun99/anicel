@@ -76,8 +76,9 @@ abstract interface class FxPluginRunner {
   bool get readsTheMoment;
 
   /// How far past its input the effect reaches for [values] (four doubles
-  /// a parameter, anicel_fx_value) at [moment], in output pixels — or null
-  /// where the plugin failed to say.
+  /// a parameter — `anicel_value`'s words to the plugin, as the engine
+  /// makes them: kernels/plugin/abi.rs) at [moment], in output pixels — or
+  /// null where the plugin failed to say.
   int? reach(Float64List values, FxPluginMoment moment);
 
   /// [input] as the effect draws it, over the rows its layer parameters
