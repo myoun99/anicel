@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart'
+    show FlutterError, FlutterErrorDetails;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
@@ -9,6 +11,14 @@ import 'package:anicel/src/ui/engine_screen_texture.dart' show PicturesLeftUp;
 import '../helpers/a_canvas_standing_on_a_frame.dart';
 import '../helpers/a_shown_surface.dart';
 import '../helpers/the_apps_engine_let_go.dart';
+
+/// A screen, the gates its frames finish at, and what it told of each put
+/// up.
+typedef _FramesTheTestFinishes = ({
+  ScreenTexture screen,
+  List<Completer<GpuWaited?>> gates,
+  List<bool> told,
+});
 
 /// 🗣️유저 2026-12-01 (card a-dark-grey-frame-shows-for-a-moment-on-coming-
 /// back-to-a-tab, Q1): 「떠날 때의 캔버스 그림 한 장을 쥐고 있다가 돌아오면
@@ -58,13 +68,29 @@ void main() {
         (sheet, 7),
         reason: '(bytes held, texture shown)',
       );
+      screen.keepOnlyWhatIsUp();
+      expect(
+        ScreenTexture.liveBytes - before,
+        sheet,
+        reason: 'kept again, it is counted down once',
+      );
 
       unawaited(screen.free());
       expect(ScreenTexture.liveBytes, before, reason: 'freed, it holds none');
     });
 
-    test('puts up nowhere a frame the GPU was drawing as it was '
-        'kept', () async {
+    test('freed, it is kept to nothing', () {
+      final before = ScreenTexture.liveBytes;
+      final screen = aScreen()..present((_) {});
+      unawaited(screen.free());
+      screen.keepOnlyWhatIsUp();
+      expect(ScreenTexture.liveBytes, before);
+    });
+
+    /// A screen whose frames the GPU finishes as the test completes its
+    /// [gates] in order, telling [told] of each put up — its first frame
+    /// up.
+    Future<_FramesTheTestFinishes> aScreenWithAFrameUp() async {
       final gates = <Completer<GpuWaited?>>[];
       final told = <bool>[];
       final screen = aScreen(
@@ -82,16 +108,44 @@ void main() {
         (7, 1),
         reason: '⛔premise: the first frame up',
       );
+      return (screen: screen, gates: gates, told: told);
+    }
 
+    test('puts up nowhere a frame the GPU was drawing as it was kept — '
+        'nor names the surface it was drawn on', () async {
+      final (:screen, :gates, :told) = await aScreenWithAFrameUp();
       screen
         ..present((_) {})
         ..keepOnlyWhatIsUp();
+      expect(screen.drawnOnLast, isNull);
+
       gates.last.complete();
       await pumpEventQueue();
       expect(
         (screen.textureId.value, told.length),
         (7, 1),
         reason: 'the frame up stays, the one drawn meanwhile goes up nowhere',
+      );
+      unawaited(screen.free());
+    });
+
+    test('tells no one of a frame the GPU gave up on as it was '
+        'kept', () async {
+      final reportTo = FlutterError.onError;
+      final reported = <FlutterErrorDetails>[];
+      FlutterError.onError = reported.add;
+      addTearDown(() => FlutterError.onError = reportTo);
+      final (:screen, :gates, :told) = await aScreenWithAFrameUp();
+      screen
+        ..present((_) {})
+        ..keepOnlyWhatIsUp();
+
+      gates.last.completeError(StateError('the device is gone'));
+      await pumpEventQueue();
+      expect(
+        (told.length, reported.length),
+        (1, 1),
+        reason: '(frames told of, reported)',
       );
       unawaited(screen.free());
     });
@@ -269,6 +323,21 @@ void main() {
       second.isBack();
       await aFrame(tester);
       expect(ScreenTexture.liveBytes, before);
+    });
+
+    testWidgets('told again that its canvas went, it keeps the one it '
+        'keeps', (tester) async {
+      final before = ScreenTexture.liveBytes;
+      final leftUp = PicturesLeftUp();
+      addTearDown(leftUp.dispose);
+      leftUp
+        ..left(aScreen()..present((_) {}))
+        ..wentAway();
+      await aFrame(tester);
+
+      leftUp.wentAway();
+      await aFrame(tester);
+      expect(ScreenTexture.liveBytes - before, sheet);
     });
 
     // ⚠️Last: it loses the app's engine, and what follows finds the next.
