@@ -132,4 +132,17 @@ void main() {
     expect(lanes, hasLength(3), reason: '⛔전제');
     expectBroken(lanes);
   });
+
+  test("the sound's header runs wherever either lane moves — the Pan's "
+      "move over the Volume's stop", () {
+    final header = seSoundPropertyLanes(
+      SeSound(
+        volume: numbers(),
+        pan: PropertyTrack<double>().withKey(5, -1.0).withKey(14, 1.0),
+      ),
+      expanded: false,
+      soundAt: null,
+    ).single;
+    expect(timelineKeysLineStretches(header), [(first: 0, last: 23)]);
+  });
 }

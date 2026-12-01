@@ -116,6 +116,17 @@ void main() {
       );
     });
 
+    test('a member\'s short move inside another\'s long one leaves it '
+        'whole', () {
+      expect(
+        unionKeyLineStretches([
+          [(first: 0, last: 12)],
+          [(first: 3, last: 5)],
+        ]),
+        [(first: 0, last: 12)],
+      );
+    });
+
     test('a transform\'s header: its lanes\' one line', () {
       final track = TransformTrack.empty().copyWith(
         position: PropertyTrack<CanvasPoint>(
