@@ -83,16 +83,25 @@ void main() {
     return session;
   }
 
+  List<Layer> layersOf(EditorSessionManager session, String cut) => session
+      .repository
+      .requireProject()
+      .tracks
+      .single
+      .cuts
+      .firstWhere((one) => one.id == CutId(cut))
+      .layers;
+
   List<String> rowsOf(EditorSessionManager session, String cut) => [
-    for (final layer
-        in session.repository
-            .requireProject()
-            .tracks
-            .single
-            .cuts
-            .firstWhere((one) => one.id == CutId(cut))
-            .layers)
+    for (final layer in layersOf(session, cut))
       '${layer.id.value} ${layer.timeline.keys.join(',')}',
+  ];
+
+  /// [cut]'s rows by name and keys, bottom → top — what a paste put down,
+  /// whatever ids it minted.
+  List<String> shapeOf(EditorSessionManager session, String cut) => [
+    for (final layer in layersOf(session, cut))
+      '${layer.name} ${layer.timeline.keys.join(',')}',
   ];
 
   bool holdsFrames(EditorSessionManager session) =>
@@ -129,6 +138,35 @@ void main() {
 
       expect(session.layerClipboard.hasLayerClipboard, isTrue);
       expect(holdsFrames(session), isFalse);
+    });
+  }
+
+  // 🗣️a-cut-of-a-selected-conte-row-takes-the-frame-Q1 = a (유저 12-01:
+  // 「둘다 추천대로」): the conte panel's paste puts rows down as the
+  // timeline's does.
+  for (final (name, row) in [('the conte', conteRow), ('a row on it', over)]) {
+    test('🎯$name copied on the conte panel: its paste lands the rows there, '
+        'as the timeline\'s paste does from the same place', () {
+      EditorSessionManager pasted(
+        ToolbarPanelContext Function(EditorSessionManager) panelOf,
+      ) {
+        final session = standing(row, selected: [row]);
+        StoryboardToolbarPanelContext(session).copyFrame();
+        final panel = panelOf(session);
+        expect(panel.canPasteIndependentFrame, isTrue);
+        panel.pasteIndependentFrame();
+        return session;
+      }
+
+      final onConte = pasted(StoryboardToolbarPanelContext.new);
+      final onTimeline = pasted(TimelineToolbarPanelContext.new);
+      expect(
+        rowsOf(onConte, 'b').length,
+        greaterThan(rowsOf(standing(row, selected: [row]), 'b').length),
+        reason: 'rows came down in the cut',
+      );
+      expect(shapeOf(onConte, 'b'), shapeOf(onTimeline, 'b'));
+      expect(holdsFrames(onConte), isFalse);
     });
   }
 
