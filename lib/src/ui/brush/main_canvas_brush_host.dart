@@ -43,7 +43,6 @@ import 'brush_tool_state.dart';
 import 'brush_edit_cache_invalidation_sink.dart';
 import 'brush_canvas_defaults.dart';
 import '../effective_device_pixel_ratio.dart';
-import '../engine_screen_texture.dart' show PicturesLeftUp;
 import '../session/pixel_verb_preview.dart';
 
 /// Production main-canvas Brush host for HomePage integration.
@@ -65,7 +64,6 @@ class MainCanvasBrushHost extends StatefulWidget {
     this.historyManager,
     this.viewport,
     this.viewportController,
-    this.picturesLeftUp,
     this.onViewportChanged,
     this.brushToolState,
     this.viewportOverlayBuilder,
@@ -174,11 +172,6 @@ class MainCanvasBrushHost extends StatefulWidget {
   /// The view, OWNED by the caller — forwarded to
   /// [BrushCanvasPanel.viewportController].
   final ValueNotifier<CanvasViewport?>? viewportController;
-
-  /// Where the canvas's picture is left up — the project's, kept while
-  /// the canvas is away — forwarded to
-  /// [BrushCanvasPanel.picturesLeftUp].
-  final PicturesLeftUp? picturesLeftUp;
 
   /// The view as the caller holds it, in DEVICE pixels — see
   /// [BrushCanvasPanel.publishedViewport] for why the two channels resolve
@@ -590,7 +583,6 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
       onAutoFrameSettled: widget.onAutoFrameSettled,
       viewport: widget.viewport,
       viewportController: widget.viewportController,
-      picturesLeftUp: widget.picturesLeftUp,
       onViewportChanged: widget.onViewportChanged,
       brushToolState: widget.brushToolState,
       viewportOverlayBuilder: widget.viewportOverlayBuilder,
