@@ -362,6 +362,24 @@ class GpuEngine {
     );
   });
 
+  /// What the device's allocator holds of the GPU's memory in blocks
+  /// ([GpuAllocatorBlocks]), as it said when it was last read — read again
+  /// on the engine's thread at each ask, which waits for none of it: an ask
+  /// says what the ask before it had read. Null till one was read, and
+  /// where the allocator keeps no such account.
+  GpuAllocatorBlocks? get allocatorBlocks => using((arena) {
+    final report = arena<rust.BlocksReport>();
+    rust.engineBlocks(_engine, report);
+    final said = report.ref;
+    return said.said == 0
+        ? null
+        : (
+            reserved: said.reserved,
+            allocated: said.allocated,
+            blocks: said.blocks,
+          );
+  });
+
   /// The bytes the engine keeps for pictures that are no picture's. Every
   /// [GpuScreen]'s canvas lies in slots of one pool of the engine's, as a
   /// cel's tiles do in a [GpuPool]'s, and a page of it stays made for the
@@ -1078,6 +1096,12 @@ typedef GpuVideoMemory = ({
   int? inSystem,
   int? total,
 });
+
+/// What an engine's device allocator holds of the GPU's memory, in bytes:
+/// all it has taken in blocks (`reserved`) — what the driver bills the
+/// process —, what of them it has handed out (`allocated`), and how many
+/// blocks those are.
+typedef GpuAllocatorBlocks = ({int reserved, int allocated, int blocks});
 
 /// A tile with nothing on it, as a tile set names one.
 const _noTile = 0xFFFFFFFF;

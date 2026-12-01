@@ -4,7 +4,7 @@ import 'package:collection/collection.dart' show mergeSort;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:gpu_engine/gpu_engine.dart'
-    show GpuCompositeVariant, GpuHeldChains, GpuScreen;
+    show GpuAllocatorBlocks, GpuCompositeVariant, GpuHeldChains, GpuScreen;
 
 import '../../native/app_gpu_engine.dart' show appGpuEngineOpen;
 import '../../native/engine_tile_ledger.dart';
@@ -116,6 +116,7 @@ class _DebugWindowState extends State<DebugWindow> {
     return (
       stats: stats,
       census: collectMemoryCensus(sessions),
+      blocks: appGpuEngineOpen.value?.allocatorBlocks,
       budgets: budgetLines(sessions),
       stages: EngineStages.summary,
       clocked: appGpuEngineOpen.value?.clocked ?? false,
@@ -202,6 +203,7 @@ class _DebugWindowState extends State<DebugWindow> {
 typedef DebugReading = ({
   FrameStatsSnapshot? stats,
   MemoryCensus census,
+  GpuAllocatorBlocks? blocks,
   EngineStagesSummary? stages,
   bool clocked,
   List<RuntimePathEntry> paths,
@@ -443,11 +445,25 @@ List<String> memoryLines(MemoryCensus census) => [
           'rest ${_DebugText.mb(census.videoUntrackedBytes ?? 0)}',
   }}',
   for (final item in census.videoItems) ...itemLines(item),
-  // ⏳The GPU allocator's blocks: the engine has no export of them yet
-  // (브러시/렌더링 2026-11-24 — one is to come, read on the engine's
-  // thread); the row stands meanwhile, saying none.
-  'GPU blocks  —',
 ];
+
+/// The engine's allocator's row ([GpuEngine.allocatorBlocks]): what it has
+/// taken of the GPU's memory in blocks — what the driver bills —, what of
+/// them it has handed out, the rest, which no picture is in, and how many
+/// blocks those are. The row stands where none was said (⛔없다가 생기는 UI
+/// 금지): no engine open, none read yet, an allocator that keeps none.
+///
+/// 🗣️F-627 (브러시/렌더링 2026-12-01 04:53 · 관제 04:55): 🔬a Galaxy Tab
+/// S9's driver billed 0.8 to 1.2 GB past what the census counted, and the
+/// first thing to rule in or out is the blocks' unused share.
+String blocksLine(GpuAllocatorBlocks? blocks) => switch (blocks) {
+  null => 'GPU blocks  —',
+  (:final reserved, :final allocated, :final blocks) =>
+    'GPU blocks  taken ${_DebugText.mb(reserved)} MB  '
+        'handed out ${_DebugText.mb(allocated)}  '
+        'unused ${_DebugText.mb(reserved - allocated)}  '
+        'in $blocks',
+};
 
 /// Whose the app's memory is, mapping by mapping, where the OS keeps that
 /// account ([MemoryCensus.mappings]): how long the engine's read took, then
@@ -758,6 +774,7 @@ List<String> memoryColumnLines(DebugReading reading) {
   final stats = reading.stats;
   return [
     ...memoryLines(reading.census),
+    blocksLine(reading.blocks),
     ...reading.budgets,
     if (stats != null) ...[
       ...FrameStatsLines.stroke(stats),

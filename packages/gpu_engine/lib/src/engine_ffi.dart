@@ -251,6 +251,27 @@ external void engineVideoMemory(
   Pointer<VideoMemoryReport> report,
 );
 
+/// What `gpu_engine_blocks` writes (device.rs `BlocksReport`): what the
+/// device's allocator holds in blocks, where [said] is not 0.
+final class BlocksReport extends Struct {
+  @Uint64()
+  external int reserved;
+  @Uint64()
+  external int allocated;
+  @Uint32()
+  external int blocks;
+  @Uint32()
+  external int said;
+}
+
+@Native<Void Function(Pointer<Engine>, Pointer<BlocksReport>)>(
+  symbol: 'gpu_engine_blocks',
+)
+external void engineBlocks(
+  Pointer<Engine> engine,
+  Pointer<BlocksReport> report,
+);
+
 @Native<Bool Function(Pointer<Engine>)>(symbol: 'gpu_engine_gone')
 external bool engineGone(Pointer<Engine> engine);
 
