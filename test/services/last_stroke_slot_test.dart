@@ -137,6 +137,31 @@ void main() {
     expect(slot.strokeBytes, 40 + 16);
   });
 
+  test('the cut slot counts its piece by the bytes here, and counting is '
+      'not what reads them', () {
+    final cut = CutPieceSlot();
+    addTearDown(cut.dispose);
+    var reads = 0;
+    cut.hold(
+      CutPiece(
+        image: BrushStampImage.read(
+          id: 'carried',
+          width: 2,
+          height: 2,
+          rgba: () {
+            reads += 1;
+            return Uint8List(16);
+          },
+        ),
+        originLeft: 0,
+        originTop: 0,
+      ),
+    );
+
+    expect(cut.pieceBytes, 0);
+    expect(reads, 0);
+  });
+
   test('a canvas coming or going is news — the ↵ has to hear it', () async {
     final slot = LastStrokeSlot();
     addTearDown(slot.dispose);
