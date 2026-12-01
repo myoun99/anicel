@@ -2122,6 +2122,13 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   /// nearest, the frame up would stand that part off what is drawn over it
   /// for as long as nothing else drew it — so it is drawn at every step,
   /// as it was.
+  ///
+  /// The ground that frame was laid over ([_DrawnFor]'s `over`) is not
+  /// asked here: planes of another colour or place are a change of the
+  /// box's, drawn whatever the pan ([takeFrom]) — and a frame asked for
+  /// while one is being drawn is drawn once that one is up
+  /// ([ScreenTexture.present]). 🔬2026-12-01: a check of it here turned
+  /// off, every pin of the lane stood.
   bool get _servedByTheFrameDrawnLast {
     final texture = _shownThrough.texture;
     final drawnFor = texture?.drawnLastFor;
@@ -2129,12 +2136,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
     if (texture == null || drawnFor is! _DrawnFor || held == null) {
       return false;
     }
-    final (:viewport, corner: (cornerX, cornerY), :over) = drawnFor;
-    // Laid over another ground, or over none: another frame at every
-    // texel.
-    if (over != _over) {
-      return false;
-    }
+    final (:viewport, corner: (cornerX, cornerY), over: _) = drawnFor;
     final ratio = _devicePixelRatio;
     final now = renderSnappedViewport(_viewport, ratio);
     if (viewport.copyWith(panX: now.panX, panY: now.panY) != now) {
