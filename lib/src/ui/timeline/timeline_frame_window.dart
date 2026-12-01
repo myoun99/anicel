@@ -171,10 +171,12 @@ int timelineFrameWindowReachFor({
 }
 
 /// Where a run's next page turn stands a frame axis: the bucket its windows
-/// are cut by there ([frameWindowAtBucket]), and the frames the axis is
-/// built for there — where a row's spans end
+/// are cut by there ([frameWindowAtBucket]), the frames the axis is built
+/// for there — where a row's spans end — and how far along the axis the
+/// turn scrolls it from where it stands, where a grid's screen lays that
+/// page ahead (`TimelineGridScreenHost.layTheNextPageAhead`)
 /// ([TimelineFrameAxisFollower.nextPage]).
-typedef TimelineNextPage = ({int bucket, int builtFrames});
+typedef TimelineNextPage = ({int bucket, int builtFrames, double along});
 
 /// Whether [frame] lies in [window] — what every playhead-driven layer asks
 /// before it marks a frame: the body's cursor, the ruler's tint and the

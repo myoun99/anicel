@@ -1010,10 +1010,18 @@ final class _SurfaceTexture extends ScreenTexture {
 
   @override
   void _draw(void Function(GpuSurface next) draw) {
-    _turn = _framesDrawn % _surfaces.length;
-    if (_turn == _aheadTurn) {
-      _turn = (_turn + 1) % _surfaces.length;
+    // In turn, past the one a frame ahead is on and the one up — a frame
+    // drawn ahead goes up out of the turn —, as the app's turn passes them
+    // (`ScreenTurns._pick`): on one surface, that one.
+    final up = showsAFrame ? _shownBy.indexOf(_id.value) : null;
+    var turn = _framesDrawn % _surfaces.length;
+    for (var passed = 1; passed < _surfaces.length; passed += 1) {
+      if (turn != _aheadTurn && turn != up) {
+        break;
+      }
+      turn = (turn + 1) % _surfaces.length;
     }
+    _turn = turn;
     _framesDrawn += 1;
     draw(_surfaces[_turn]);
   }

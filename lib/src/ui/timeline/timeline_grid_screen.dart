@@ -11,6 +11,7 @@ import '../../native/engine_faces.dart';
 import '../../native/screen_texture.dart';
 import '../engine_screen_texture.dart';
 import '../layout/device_grid.dart';
+import '../quiet_turns.dart' show QuietSpan, QuietTurns;
 import '../widgets/still_raster.dart';
 import 'axis_turn.dart' show offsetAlong;
 import 'timeline_grid_tile_picture.dart';
@@ -23,6 +24,16 @@ import '../listenable_rebind.dart';
 /// 1024 across — would leave it no room at all, and every pixel of a scroll
 /// would lay it again.
 const int _screenRoom = 128;
+
+/// What a row lays where a playing run's next page turn stands its grid
+/// ([TimelineGridScreenLaying.laysAhead]): its [tiles], in the row's own
+/// pixels as it stands now, and the move [along] its frame [axis] the turn
+/// makes.
+typedef TimelineGridScreenAhead = ({
+  Axis axis,
+  double along,
+  List<TimelineGridScreenTile> tiles,
+});
 
 /// A tile a row lays on its grid's screen: the part [from] of its
 /// [picture], in the picture's pixels, onto the part [onto] of the row, in
@@ -58,6 +69,17 @@ class TimelineGridScreenHost extends StatefulWidget {
   @visibleForTesting
   static Path? debugShownOnly(TextureLayer layer) =>
       (layer as _ScreenLayer)._shownOnly;
+
+  /// 🚨A PLAYING RUN'S NEXT PAGE IS LAID AHEAD ON EVERY GRID'S SCREEN, in
+  /// the quiet between held frames, once its rows can say what they lay
+  /// there ([_GridScreen._ahead]) — asked after each frame a run's look
+  /// changed, as its tiles are baked ([TimelineGridTileStore
+  /// .warmTheNextPage]).
+  static void layTheNextPageAhead() {
+    for (final screen in _GridScreen._open) {
+      screen._askToLayAhead();
+    }
+  }
 
   @override
   State<TimelineGridScreenHost> createState() => _TimelineGridScreenHostState();
@@ -208,10 +230,138 @@ final class _GridScreen {
       }
       // And one the new frame up lacks, laid elsewhere than the one before.
       _askRowsTheFrameUpLacks();
+      // A frame laid after the one laid ahead is up: what that one held,
+      // the rows have laid again or drawn themselves by now.
+      if ((_layUp ?? 0) > _aheadUpLay) {
+        _aheadUp.clear();
+      }
     },
   );
 
   ScreenTexture? get _texture => _shownThrough.texture;
+
+  /// 🚨A PLAYING RUN'S NEXT PAGE IS LAID AHEAD, AND IS THE FRAME UP THE
+  /// MOMENT THE TURN STANDS THE VIEW ON IT (card a-page-turn-while-playing-
+  /// takes-a-long-frame-on-the-surface, 관제 12-01): the turn came in a frame
+  /// with no frame up laid where it stood the view, so every row drew its
+  /// cells itself. 🔬Main PC, S5_BA cut 352, 150%: 36 spans a turn on no frame
+  /// up, cold 0 — their tiles were baked ([TimelineGridTileStore
+  /// .warmTheNextPage]) — and 313 pictures sent up in a play of 300 frames,
+  /// every one a span drawn itself; on the Surface Pro 11 the frames that
+  /// first drew them took 21–53 ms in the render pass.
+  ///
+  /// ONE LAW WITH THE FRAME UP, not one beside it: a row asks as it always
+  /// does whether the frame up holds what it lays ([_RenderGridScreenSlot
+  /// ._isUp]) — the frame laid ahead is put up by the scroll that stands
+  /// the view where it was laid for ([scrolled]), and holds what it laid by
+  /// the lay it was drawn as. A turn no frame was laid ahead for — a page
+  /// turned by hand, one that came before the GPU finished — is what it
+  /// was: the rows draw what no frame up holds.
+  _LaidAhead? _ahead;
+
+  /// What the frame laid ahead held, row by row, once it is up — read by a
+  /// row as it paints ([_RenderGridScreenSlot._sinceLaid]) — and the lay it
+  /// was drawn as.
+  final Map<_RenderGridScreenSlot, _RowAhead> _aheadUp = {};
+  int _aheadUpLay = 0;
+
+  /// The screens open, each told to lay the next page ahead
+  /// ([TimelineGridScreenHost.layTheNextPageAhead]).
+  static final Set<_GridScreen> _open = {};
+
+  /// Whether a quiet turn is asked for this screen's lay ahead already.
+  bool _layAheadAsked = false;
+  static final QuietSpan _aheadSpan = QuietSpan();
+
+  /// Asks to lay the next page ahead in the quiet between held frames, as
+  /// a warm span is rastered there ([QuietTurns]) — once at a time.
+  void _askToLayAhead() {
+    if (_layAheadAsked || _ahead != null || !shows) {
+      return;
+    }
+    _layAheadAsked = true;
+    unawaited(() async {
+      final turn = await QuietTurns.instance.inThisQuiet(
+        _aheadSpan,
+        gone: () => !_open.contains(this),
+      );
+      _layAheadAsked = false;
+      if (turn == null) {
+        return;
+      }
+      final laid = _layAhead();
+      await (laid ? turn.landed() : turn.gaveUp());
+    }());
+  }
+
+  /// Lays ahead where the next page's turn will stand the view: answers
+  /// whether a frame was drawn.
+  bool _layAhead() {
+    final box = _box;
+    final texture = _texture;
+    // At rest only: the frame up laid where the view stands, holding what
+    // every row lays — not in the frames a turn or a scroll leaves rows
+    // drawing what no frame up holds, nor while a frame is being laid.
+    if (box == null ||
+        !box.attached ||
+        texture == null ||
+        !shows ||
+        _ahead != null ||
+        _laid == null ||
+        _up == null ||
+        texture.drawnLastFor != texture.shownFor ||
+        _slots.any((slot) => slot._drawsWhatIsNotUp)) {
+      return false;
+    }
+    final ahead = box._layAhead(texture, appGpuGridKernels.kept.lay);
+    if (ahead == null) {
+      return false;
+    }
+    _ahead = ahead;
+    return true;
+  }
+
+  /// The frame laid ahead, unseen, is let go of: what it held is not held.
+  void _letGoOfAhead() {
+    final ahead = _ahead;
+    if (ahead == null) {
+      return;
+    }
+    _ahead = null;
+    ahead.texture.letGoOfAhead();
+    for (final picture in ahead.held) {
+      picture.letGo();
+    }
+  }
+
+  /// [along] [axis] is the turn the frame ahead was laid for: it is up, and
+  /// what it holds is what the rows find up as they paint. Any other move
+  /// lets it go.
+  void _turnToTheFrameAhead(Axis axis, double along) {
+    final ahead = _ahead;
+    if (ahead == null) {
+      return;
+    }
+    final texture = _texture;
+    if (axis != ahead.axis ||
+        (along - ahead.along).abs() > 1e-6 ||
+        texture == null ||
+        !identical(texture, ahead.texture) ||
+        texture.aheadFor == null) {
+      _letGoOfAhead();
+      return;
+    }
+    _ahead = null;
+    texture.putUpAhead();
+    for (final picture in ahead.held) {
+      picture.letGo();
+    }
+    _aheadUp
+      ..clear()
+      ..addAll(ahead.rows);
+    _aheadUpLay = ahead.lay;
+    _laid = ahead.at;
+  }
 
   /// Where the rows' tiles were last laid, in the box's own pixels — null
   /// where they are to be laid again. What is shown is the frame the GPU
@@ -240,6 +390,7 @@ final class _GridScreen {
   /// [axis], since the frame last laid out: the box asks again the rows the
   /// frame up will not hold ([_askRowsTheFrameUpLacks]).
   void scrolled(Axis axis, double along) {
+    _turnToTheFrameAhead(axis, along);
     if (!_mayAskRows) {
       return;
     }
@@ -328,9 +479,16 @@ final class _GridScreen {
     return lays;
   }
 
-  void start() => _shownThrough.start();
+  void start() {
+    _open.add(this);
+    _shownThrough.start();
+  }
 
-  void stop() => _shownThrough.stop();
+  void stop() {
+    _open.remove(this);
+    _letGoOfAhead();
+    _shownThrough.stop();
+  }
 
   void showBy(_RenderGridScreen box) {
     assert(_box == null || identical(_box, box), 'one box shows a screen');
@@ -389,6 +547,8 @@ final class _GridScreen {
   /// laid again as the frame's scene is built.
   void _rowChanged() {
     _laid = null;
+    // What it laid ahead was of the rows as they stood ([_ahead]).
+    _letGoOfAhead();
   }
 
   /// Whether rows lay here changed ([shows]): every row asks again whether
@@ -670,6 +830,11 @@ class _RenderGridScreen extends RenderBox {
     if (laid == null ||
         !_has(MatrixUtils.transformRect(toView, laid), shown) ||
         _aRowMoved()) {
+      // 🚨A LAY LETS GO OF THE FRAME LAID AHEAD ([_GridScreen._ahead]): it
+      // was laid of the rows as they stood, where they stood, in a view as
+      // big — and a row moved without painting (F-602), the view outgrew
+      // it, or a texture came, it holds none of them as they are now.
+      screen._letGoOfAhead();
       final window = EngineScreenTexture.windowOf(texture, shown);
       final at = MatrixUtils.inverseTransformRect(toView, window);
       _layAt(
@@ -839,15 +1004,35 @@ class _RenderGridScreen extends RenderBox {
     RenderObject view, {
     required Rect drawnFor,
   }) {
-    final (width, height) = (texture.width, texture.height);
-    final laid = <GpuGridLaid>[];
-    for (final slot in _screen._slots) {
-      if (slot._laid.isEmpty) {
-        continue;
-      }
+    final rows = [
+      for (final slot in _screen._slots)
+        if (slot._laid.isNotEmpty) (slot, slot._laid),
+    ];
+    for (final (slot, _) in rows) {
       slot._standing = slot.getTransformTo(this);
+    }
+    final (width, height) = (texture.width, texture.height);
+    final laid = _laidOn(rows, origin, width, height, view);
+    texture.present(
+      (next) => lay.lay(next, (0, 0, width, height), laid),
+      drawnFor: (at: drawnFor, lay: ++_screen._laysMade),
+    );
+  }
+
+  /// What [rows] lay — each its tiles, in its own pixels — on a texture
+  /// [width] × [height] from [origin] in the device pixels of [view]: what
+  /// of them it holds. One way for a lay and a lay ahead ([_layAhead]).
+  static List<GpuGridLaid> _laidOn(
+    List<(_RenderGridScreenSlot, List<TimelineGridScreenTile>)> rows,
+    Offset origin,
+    int width,
+    int height,
+    RenderObject view,
+  ) {
+    final laid = <GpuGridLaid>[];
+    for (final (slot, tiles) in rows) {
       final slotToView = slot.getTransformTo(view);
-      for (final (:picture, :from, :onto) in slot._laid) {
+      for (final (:picture, :from, :onto) in tiles) {
         final at = MatrixUtils.transformRect(slotToView, onto).shift(-origin);
         if (at.right <= 0 || at.bottom <= 0 || at.left >= width) {
           continue;
@@ -862,9 +1047,113 @@ class _RenderGridScreen extends RenderBox {
         ));
       }
     }
-    texture.present(
+    return laid;
+  }
+
+  /// The next page's turn laid ahead on [texture] by [lay]
+  /// ([_GridScreen._ahead]), drawn where the turn's move will stand the
+  /// view: what each row that lays here says it lays there
+  /// ([TimelineGridScreenLaying.laysAhead]), and what one that says
+  /// nothing lays now — a frame laid ahead holds every row, as every lay
+  /// does. Null where no row says, one that says cannot say yet — its
+  /// tiles not baked —, the rows say different moves, or the texture has
+  /// no surface for it now.
+  _LaidAhead? _layAhead(ScreenTexture texture, GpuGridLay lay) {
+    final view = owner!.rootNode!;
+    final toView = getTransformTo(view);
+    final shown = _inView(toView, _shownRect());
+    if (shown.isEmpty) {
+      return null;
+    }
+    final said = <_RenderGridScreenSlot, TimelineGridScreenAhead>{};
+    for (final slot in _screen._slots) {
+      if (slot._aheadOf case final says?
+          when slot._lays && slot.attached && slot.hasSize) {
+        final ahead = says();
+        if (ahead == null) {
+          return null;
+        }
+        said[slot] = ahead;
+      }
+    }
+    if (said.isEmpty) {
+      return null;
+    }
+    final (:axis, :along, tiles: _) = said.values.first;
+    if (along == 0 ||
+        said.values.any(
+          (ahead) => ahead.axis != axis || ahead.along != along,
+        )) {
+      return null;
+    }
+    // After the turn the box stands [moved] back in the view: what shows at
+    // a point of the window then shows that far on from it now.
+    final moved = offsetAlong(axis, along: along, across: 0);
+    final window = EngineScreenTexture.windowOf(texture, shown);
+    final origin =
+        window.topLeft +
+        MatrixUtils.transformPoint(toView, moved) -
+        MatrixUtils.transformPoint(toView, Offset.zero);
+    final number = _screen._laysMade + 1;
+    final laying = <(_RenderGridScreenSlot, List<TimelineGridScreenTile>)>[];
+    final rows = <_RenderGridScreenSlot, _RowAhead>{};
+    final held = <TimelineGridTilePicture>[];
+    for (final slot in _screen._slots) {
+      final ahead = said[slot];
+      if (ahead == null) {
+        if (slot._laid.isNotEmpty) {
+          laying.add((slot, slot._laid));
+        }
+        continue;
+      }
+      final rects = slot._clip?.rectsIn(slot.size);
+      final parts = [
+        for (final tile in ahead.tiles)
+          if (rects == null)
+            tile
+          else
+            for (final rect in rects)
+              ?_RenderGridScreenSlot._within(tile, rect),
+      ];
+      for (final part in parts) {
+        part.picture.hold();
+        held.add(part.picture);
+      }
+      laying.add((slot, parts));
+      final toBox = slot.getTransformTo(this);
+      _LaidOnTheBox onTheBox(TimelineGridScreenTile tile) => (
+        picture: tile.picture,
+        from: tile.from,
+        onTheBox: MatrixUtils.transformRect(toBox, tile.onto),
+        since: number,
+      );
+      rows[slot] = (
+        tiles: [for (final tile in ahead.tiles) onTheBox(tile)],
+        parts: [for (final part in parts) onTheBox(part)],
+      );
+    }
+    final (width, height) = (texture.width, texture.height);
+    final laid = _laidOn(laying, origin, width, height, view);
+    final at = MatrixUtils.inverseTransformRect(toView, window).shift(moved);
+    final drawn = texture.drawAhead(
       (next) => lay.lay(next, (0, 0, width, height), laid),
-      drawnFor: (at: drawnFor, lay: ++_screen._laysMade),
+      drawnFor: (at: at, lay: number),
+    );
+    if (!drawn) {
+      for (final picture in held) {
+        picture.letGo();
+      }
+      return null;
+    }
+    _screen._laysMade = number;
+    return (
+      axis: axis,
+      along: along,
+      texture: texture,
+      at: at,
+      lay: number,
+      rows: rows,
+      held: held,
     );
   }
 
@@ -901,6 +1190,26 @@ typedef _LaidOnTheBox = ({
   Rect from,
   Rect onTheBox,
   int since,
+});
+
+/// What the frame laid ahead holds of one row
+/// ([_RenderGridScreen._layAhead]): its tiles, whole, as the row will lay
+/// them — each the lay it was drawn as — and the parts of them drawn, as
+/// the row's clip cut them, all on the screen's box.
+typedef _RowAhead = ({List<_LaidOnTheBox> tiles, List<_LaidOnTheBox> parts});
+
+/// A frame laid ahead of a turn ([_GridScreen._ahead]): the move [along]
+/// [axis] it is laid for, the [texture] it is drawn on, where it stands in
+/// the box after that move and the lay it was drawn as, what it holds of
+/// each row, and the pictures it holds till it is up or let go of.
+typedef _LaidAhead = ({
+  Axis axis,
+  double along,
+  ScreenTexture texture,
+  Rect at,
+  int lay,
+  Map<_RenderGridScreenSlot, _RowAhead> rows,
+  List<TimelineGridTilePicture> held,
 });
 
 /// A grid's screen in the frame's layers, asked what it shows
@@ -1062,6 +1371,12 @@ abstract interface class TimelineGridScreenLaying {
   /// that laid it: 🧪the dialogue's ground gone under its words · the cell
   /// bars gone beside their numbers, as a fast scroll came to rest.
   bool lay(TimelineGridScreenTile tile);
+
+  /// Tells what the row lays where the next page's turn will stand it —
+  /// asked after its paint, in the quiet between held frames, where the
+  /// screen lays that page ahead ([TimelineGridScreenHost
+  /// .layTheNextPageAhead]): null where it cannot say yet.
+  void laysAhead(TimelineGridScreenAhead? Function() ahead);
 }
 
 /// A slot on no screen that a test paints a row through by hand
@@ -1183,6 +1498,7 @@ class _RenderGridScreenSlot extends RenderProxyBox
     // row's parts are laid anew.
     _laidSince = [];
     screen?._unheld.remove(this);
+    screen?._aheadUp.remove(this);
     if (screen != null && screen._slots.remove(this)) {
       screen._rowChanged();
     }
@@ -1249,7 +1565,9 @@ class _RenderGridScreenSlot extends RenderProxyBox
       }
     }
     var since = screen._laysMade + 1;
-    for (final laid in _laidBefore) {
+    // Of the frame laid ahead first: up since the turn put it up.
+    final ahead = screen._aheadUp[this]?.tiles ?? const <_LaidOnTheBox>[];
+    for (final laid in [...ahead, ..._laidBefore]) {
       if (_isLaid(laid, tile, onTheBox)) {
         since = laid.since;
         break;
@@ -1344,12 +1662,56 @@ class _RenderGridScreenSlot extends RenderProxyBox
     final screen = _screen;
     screen?._rowChanged();
     _lays = screen?._answers(this) ?? false;
+    _aheadOf = null;
     final outer = _painting;
     _painting = this;
     try {
       paint();
     } finally {
       _painting = outer;
+    }
+    if (screen?._aheadUp.remove(this) case final ahead? when _lays) {
+      _hideWhatTheFrameAheadHeldBeside(ahead.parts, screen!);
+    }
+  }
+
+  /// What the row says it lays where the next page's turn stands it
+  /// ([laysAhead]), told by its last paint.
+  TimelineGridScreenAhead? Function()? _aheadOf;
+
+  @override
+  void laysAhead(TimelineGridScreenAhead? Function() ahead) =>
+      _aheadOf = ahead;
+
+  /// 🚨WHAT THE FRAME LAID AHEAD HOLDS OF THE ROW AND THE ROW DID NOT LAY
+  /// AGAIN, THE FRAME UP DOES NOT SHOW ([_RenderGridScreen._shownPart]): it
+  /// was laid of the row as it stood before the turn, and a part of it the
+  /// row lays otherwise now — an edit, a clip moved — would stand where the
+  /// row has nothing, or something else.
+  void _hideWhatTheFrameAheadHeldBeside(
+    List<_LaidOnTheBox> parts,
+    _GridScreen screen,
+  ) {
+    final toTheBox = _toTheBox ?? getTransformTo(screen._box);
+    final laid = <TimelineGridScreenTile>[
+      for (final part in _laid)
+        (
+          picture: part.picture,
+          from: part.from,
+          onto: MatrixUtils.transformRect(toTheBox, part.onto),
+        ),
+    ];
+    Matrix4? fromTheBox;
+    for (final part in parts) {
+      if (laid.any((again) => _isLaid(part, again, again.onto))) {
+        continue;
+      }
+      fromTheBox ??= Matrix4.tryInvert(toTheBox);
+      if (fromTheBox == null) {
+        return;
+      }
+      _drawnItself.add(MatrixUtils.transformRect(fromTheBox, part.onTheBox));
+      _drawsWhatIsNotUp = true;
     }
   }
 

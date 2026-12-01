@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../layout/device_grid_scroll_controller.dart' show ScrollFollower;
 import '../panels/panel_collapsed_scope.dart';
 import 'axis_turn.dart' show extentAlong, partAlong;
+import 'timeline_grid_screen.dart' show TimelineGridScreenHost;
 import 'timeline_grid_tile_store.dart';
 import 'timeline_row_edges.dart';
 
@@ -611,12 +612,15 @@ RevealedItem _itemAt(int at, double extent) =>
 /// global strip — so the page law has one home, as the walk does.
 ///
 /// And the page after the one it stands on is baked while it stands there
-/// ([TimelineGridTileStore.warmTheNextPage]): the turn finds it warm.
+/// ([TimelineGridTileStore.warmTheNextPage]): the turn finds it warm — and
+/// laid ahead on its grid's screen once baked
+/// ([TimelineGridScreenHost.layTheNextPageAhead]): the turn finds it up.
 void pageToPlayhead(RevealedStep axis) => _turnAfterThisFrame(() {
   if (_axisCanMove(axis)) {
     jumpToPage(axis.controller, _itemOf(axis));
   }
   TimelineGridTileStore.instance.warmTheNextPage();
+  TimelineGridScreenHost.layTheNextPageAhead();
 });
 
 /// 🚨A PAGE TURNS ON THE FRAME AFTER THE ONE THAT CARRIED THE PLAYHEAD OUT.

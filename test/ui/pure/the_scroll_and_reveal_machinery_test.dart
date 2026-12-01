@@ -403,7 +403,7 @@ void main() {
 
       expect(
         follower.nextPage(runFrames: 32),
-        (bucket: bucketAt(600), builtFrames: 50),
+        (bucket: bucketAt(600), builtFrames: 50, along: 400.0),
         reason: 'frame 30 leaves the window first, and the turn standing it '
             'at 600px builds the axis to the view\'s end',
       );
@@ -418,7 +418,7 @@ void main() {
       expect(follower.renderedFrameCount, 50, reason: '⛔premise: the turn');
       expect(
         follower.nextPage(runFrames: 32),
-        (bucket: 0, builtFrames: 30),
+        (bucket: 0, builtFrames: 30, along: -600.0),
         reason: 'the run wraps before it leaves this page, and the first page '
             'lets the room it grew go',
       );

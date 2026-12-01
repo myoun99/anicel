@@ -100,6 +100,7 @@ void main() {
     return (
       bucket: timelineFrameWindowBucketOf(offset: offset, cellExtent: cell),
       builtFrames: frames,
+      along: offset - bucket.value * spanPx,
     );
   }
 
@@ -188,7 +189,7 @@ void main() {
     addTearDown(bucket.dispose);
     // The last page: the turn stands the axis in bucket 28 and builds it
     // to 130 frames, past the 120 it is built to.
-    const turn = (bucket: 28, builtFrames: 130);
+    const turn = (bucket: 28, builtFrames: 130, along: 0.0);
     final painter = painterFor('pages', bucket);
     final turned = ValueNotifier<int>(turn.bucket);
     addTearDown(turned.dispose);
