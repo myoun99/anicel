@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/app_language.dart';
@@ -109,39 +110,22 @@ void main() {
   // 사이에 여백이 존재함. 좌우는 없는거같은데 위아래에 존재. 제대로
   // 정수픽셀로 하고있는거맞나 … 근본/구조적으로 해결」 — measured on the
   // user's shot: a white pixel row over and under every picture, none
-  // beside it.
-  testWidgets('🎯with no black, a picture meets the rules round its window '
-      'on all four sides — the first row, one between, the last — leaving '
-      'no light pixel between, at any zoom', (tester) async {
+  // beside it. Swept over every hundredth of a zoom where a rule is
+  // thinner than a pixel, a rule between two pictures also went under the
+  // one above, and the column's sides and the foot under theirs: F-630's
+  // 「이 가로선은 있어야하고」.
+  testWidgets('🎯with no black, every side of every picture meets its rule '
+      'and the rule shows — no light pixel between, none under the picture '
+      '— at every zoom, thinner than a pixel or not', (tester) async {
     await tester.runAsync(() async {
       final black = await _solid(640, 360, const Color(0xFF000000));
-      final seams = <String>[];
-      var scans = 0;
+      final misses = <String>[];
+      var sides = 0;
       for (final form in ConteSheetForm.values) {
-        final metrics = ConteSheetMetrics(form: form, outlined: false);
-        final rows = ConteSheetSource(
-          cuts: [
-            ConteCutSource(
-              cutId: const CutId('a'),
-              name: '1',
-              durationFrames: 24 * metrics.rowsPerPage,
-              cumulativeEndFrames: 24 * metrics.rowsPerPage,
-              cells: [
-                for (var row = 0; row < metrics.rowsPerPage; row += 1)
-                  ConteCellSource(
-                    startFrame: 24 * row,
-                    endFrameExclusive: 24 * (row + 1),
-                    pictureFrame: 24 * row,
-                  ),
-              ],
-            ),
-          ],
-        );
-        final laid = layoutConteSheet(rows, metrics: metrics).single;
-        final rule = metrics.ruleWidth;
-        final last = metrics.rowsPerPage - 1;
-        expect(laid.cells, hasLength(metrics.rowsPerPage), reason: 'premise');
-        for (final zoom in const [0.61, 1.0, 1.37, 1.9, 2.46, 3.3]) {
+        final (laid, rows) = _picturedRows(form);
+        final m = laid.metrics;
+        expect(laid.cells, hasLength(m.rowsPerPage), reason: 'premise');
+        for (final zoom in _zooms) {
           final view = renderSnappedViewport(
             CanvasViewport(zoom: zoom, panX: 11, panY: 7),
             1,
@@ -149,41 +133,145 @@ void main() {
           final shot = await _print(laid, rows, view, black);
           double x(double paper) => view.panX + view.zoom * paper;
           double y(double paper) => view.panY + view.zoom * paper;
-          for (final row in [0, last ~/ 2, last]) {
-            final window = contePictureSlot(laid.cells[row], metrics);
+          for (var row = 0; row < m.rowsPerPage; row += 1) {
+            final window = contePictureSlot(laid.cells[row], m);
             final midX = x(window.center.dx).round();
             final midY = y(window.center.dy).round();
-            // Across each side: from the rule's far edge to three pixels
-            // into the picture — every pixel the rule's grey or darker.
-            for (final (side, from, to, across) in [
-              ('left', x(window.left - rule).ceil(), x(window.left).floor() + 3,
-                true),
-              ('right', x(window.right).ceil() - 4,
-                x(window.right + rule).floor() - 1, true),
-              ('top', y(window.top - rule).ceil(), y(window.top).floor() + 3,
-                false),
-              ('bottom', y(window.bottom).ceil() - 4,
-                y(window.bottom + rule).floor() - 1, false),
+            // Out of each side from two pixels inside the picture: past
+            // its last pixel, the first is its rule's.
+            for (final (side, from, step, across) in [
+              ('top', y(window.top).round() + 2, -1, false),
+              ('bottom', y(window.bottom).round() - 3, 1, false),
+              ('left', x(window.left).round() + 2, -1, true),
+              ('right', x(window.right).round() - 3, 1, true),
             ]) {
-              for (var d = from; d <= to; d += 1) {
+              sides += 1;
+              int? past;
+              for (var k = 0; k < 8 && past == null; k += 1) {
+                final d = from + step * k;
                 final value = across ? shot.red(d, midY) : shot.red(midX, d);
-                scans += 1;
-                if (value > 0x40) {
-                  seams.add(
-                    '${form.name} zoom $zoom row $row, $side side, '
-                    'pixel $d: $value',
-                  );
-                }
+                if (value >= _darkest) past = value;
+              }
+              if (past == null || past > _ruleGrey) {
+                misses.add(
+                  '${form.name} zoom $zoom row $row, $side: '
+                  '${past == null ? 'no rule' : 'paper $past'}',
+                );
               }
             }
           }
         }
       }
       black.dispose();
-      expect(scans, greaterThan(500), reason: 'fixture: the edges are read');
-      expect(seams, isEmpty);
+      expect(sides, greaterThan(1000), reason: 'fixture: the edges are read');
+      expect(misses, isEmpty);
     });
   });
+
+  // 🗣️I-118 (유저 2026-10-21): 「컷 마다 가로로 선 그어서 칸 제대로
+  // 나누는방식」 — the picture column's rule between two windows and a cut's
+  // end beside it are one line across the table, widened to a pixel or not.
+  testWidgets('a line across the table is one pixel row through the cut '
+      'column, the picture column and the words, at every zoom', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final black = await _solid(640, 360, const Color(0xFF000000));
+      final steps = <String>[];
+      var lines = 0;
+      final (laid, rows) = _picturedRows(
+        ConteSheetForm.digital,
+        cutPerRow: true,
+      );
+      final m = laid.metrics;
+      for (final zoom in _zooms) {
+        final view = renderSnappedViewport(
+          CanvasViewport(zoom: zoom, panX: 11, panY: 7),
+          1,
+        );
+        final shot = await _print(laid, rows, view, black);
+        double x(double paper) => view.panX + view.zoom * paper;
+        double y(double paper) => view.panY + view.zoom * paper;
+        for (var row = 1; row < m.rowsPerPage; row += 1) {
+          // The line's pixel rows and the one under them — the rule lies
+          // over its line; a cut's name stands lower down.
+          final line = y(m.rowTop(row)).round();
+          List<int> ruled(double paperX) => [
+            for (var d = line - 4; d <= line; d += 1)
+              if (shot.red(x(paperX).round(), d) case final v
+                  when v >= _darkest && v <= _ruleGrey)
+                d,
+          ];
+          final through = [
+            ruled((m.cutColumnLeft + m.pictureLeft) / 2),
+            ruled((m.pictureLeft + m.actionLeft) / 2),
+            ruled((m.actionLeft + m.dialogueLeft) / 2),
+          ];
+          lines += 1;
+          if (through.first.isEmpty ||
+              through.any((pixels) => !listEquals(pixels, through.first))) {
+            steps.add('zoom $zoom row $row: $through');
+          }
+        }
+      }
+      black.dispose();
+      expect(lines, greaterThan(300), reason: 'fixture: the lines are read');
+      expect(steps, isEmpty);
+    });
+  });
+}
+
+/// Every hundredth of a zoom from where a rule is a third of a pixel to
+/// where it is a whole one and more, and a few past it.
+final _zooms = [
+  for (var hundredths = 40; hundredths <= 130; hundredths += 1)
+    hundredths / 100,
+  1.37,
+  1.9,
+  2.46,
+  3.3,
+];
+
+/// The red a picture of black never reaches past — and the rule's grey,
+/// which paper is lighter than.
+const _darkest = 0x20;
+const _ruleGrey = 0x60;
+
+/// A page of [form] with no black, a picture in every row — one cut, or
+/// with [cutPerRow] a cut a row, so a cut ends under each.
+(ContePageLayout, ConteSheetSource) _picturedRows(
+  ConteSheetForm form, {
+  bool cutPerRow = false,
+}) {
+  final metrics = ConteSheetMetrics(form: form, outlined: false);
+  final count = metrics.rowsPerPage;
+  ConteCellSource cell(int row, {int from = 0}) => ConteCellSource(
+    startFrame: 24 * row - from,
+    endFrameExclusive: 24 * (row + 1) - from,
+    pictureFrame: 24 * row - from,
+  );
+  final source = ConteSheetSource(
+    cuts: [
+      if (cutPerRow)
+        for (var row = 0; row < count; row += 1)
+          ConteCutSource(
+            cutId: CutId('$row'),
+            name: '${row + 1}',
+            durationFrames: 24,
+            cumulativeEndFrames: 24 * (row + 1),
+            cells: [cell(row, from: 24 * row)],
+          )
+      else
+        ConteCutSource(
+          cutId: const CutId('a'),
+          name: '1',
+          durationFrames: 24 * count,
+          cumulativeEndFrames: 24 * count,
+          cells: [for (var row = 0; row < count; row += 1) cell(row)],
+        ),
+    ],
+  );
+  return (layoutConteSheet(source, metrics: metrics).single, source);
 }
 
 /// A [width]×[height] picture of one colour — a cell whose whole frame is

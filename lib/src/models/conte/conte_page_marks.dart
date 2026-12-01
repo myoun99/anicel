@@ -515,6 +515,7 @@ SheetPicture contePictureOf(ContePlacedCell cell, ConteSheetMetrics m) {
     slot: slot,
     frame: frame,
     canvasRegion: work?.field,
+    ruledRound: sheetRulesRound(frame, [..._rules(m), ..._silhouette(m)]),
   );
 }
 

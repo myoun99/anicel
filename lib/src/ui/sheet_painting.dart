@@ -354,11 +354,32 @@ class SheetDeviceGrid {
   /// on the NEAREST lines, as the well under it is.
   Rect printedPicture(SheetPicture picture) => snap(picture.frame);
 
+  /// What of [picture]'s print shows on this grid: [printedPicture] clear
+  /// of the rules round it ([SheetPicture.ruledRound], F-631).
+  Rect printedPictureShows(SheetPicture picture) =>
+      _clearOfItsRules(printedPicture(picture), picture);
+
   /// Where a LIVE composite of [picture] shows on this grid: its frame cut
   /// INSIDE (F-197) — the composite ends where its frame ends, and a clip
   /// reaching past that end showed the ground under the frame's edge, a
-  /// light line round a dark picture.
-  Rect livePicture(SheetPicture picture) => inside(picture.frame);
+  /// light line round a dark picture — and clear of the rules round it, as
+  /// its print is ([printedPictureShows]).
+  Rect livePicture(SheetPicture picture) =>
+      _clearOfItsRules(inside(picture.frame), picture);
+
+  /// [shot] with each side moved off the device pixels the rule beyond it
+  /// takes ([snapRule]): a rule widened to a pixel may take one of [shot]'s.
+  Rect _clearOfItsRules(Rect shot, SheetPicture picture) {
+    final (:over, :under, :left, :right) = picture.ruledRound;
+    return Rect.fromLTRB(
+      left == null ? shot.left : math.max(shot.left, snapRule(left).right),
+      over == null ? shot.top : math.max(shot.top, snapRule(over).bottom),
+      right == null ? shot.right : math.min(shot.right, snapRule(right).left),
+      under == null
+          ? shot.bottom
+          : math.min(shot.bottom, snapRule(under).top),
+    );
+  }
 
   /// Where [shot] shows the cut's canvas: the shot, and in it the canvas
   /// [canvas] outlines on the paper. The paper's own ink shows everywhere
@@ -695,7 +716,7 @@ class _SheetCanvas {
       shows = Path.combine(
         PathOperation.difference,
         shows,
-        grid.pictureCanvas(grid.printedPicture(picture), cut),
+        grid.pictureCanvas(grid.printedPictureShows(picture), cut),
       );
     }
     canvas.clipPath(shows);
@@ -737,6 +758,8 @@ class _SheetCanvas {
     if (image == null) {
       return;
     }
+    canvas.save();
+    canvas.clipRect(grid.printedPictureShows(picture));
     paintSheetImageIn(
       canvas,
       image,
@@ -744,17 +767,14 @@ class _SheetCanvas {
       sheetPictureQuality(image.width, shot, grid.devicePixelRatio),
     );
     final laid = _laidAsLive(picture);
-    if (laid == null) {
-      return;
+    if (laid != null) {
+      paintSheetImageIn(
+        canvas,
+        image,
+        laid,
+        sheetPictureQuality(image.width, laid, grid.devicePixelRatio),
+      );
     }
-    canvas.save();
-    canvas.clipRect(shot);
-    paintSheetImageIn(
-      canvas,
-      image,
-      laid,
-      sheetPictureQuality(image.width, laid, grid.devicePixelRatio),
-    );
     canvas.restore();
   }
 

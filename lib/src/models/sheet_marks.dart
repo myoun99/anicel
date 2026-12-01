@@ -103,6 +103,10 @@ final class SheetRule extends SheetMark {
 
   /// Upright — thinner across than along.
   bool get isUpright => rect.width < rect.height;
+
+  /// This rule [by] further on the paper ([SheetPicture.shiftedBy]).
+  SheetRule shiftedBy(Offset by) =>
+      SheetRule(layer, rect: rect.shift(by), argb: argb, hold: hold);
 }
 
 /// Where words sit in their slot, on one axis.
@@ -222,6 +226,45 @@ typedef SheetPictureKey = ({
   Rect? canvasRegion,
 });
 
+/// The rules round a picture, one a side — each null where none meets its
+/// frame ([SheetPicture.ruledRound]).
+typedef SheetPictureRules = ({
+  SheetRule? over,
+  SheetRule? under,
+  SheetRule? left,
+  SheetRule? right,
+});
+
+/// No rule round a picture: the black stands round its window, or paper.
+const SheetPictureRules noRulesRound = (
+  over: null,
+  under: null,
+  left: null,
+  right: null,
+);
+
+/// The rules of [marks] that meet [frame] from outside, one a side: an
+/// edge of the rule on the side's line, and the rule along the side.
+SheetPictureRules sheetRulesRound(Rect frame, Iterable<SheetMark> marks) {
+  const touch = 1e-6;
+  bool on(double edge, double line) => (edge - line).abs() < touch;
+  bool along(double from, double to, double start, double end) =>
+      from < end && to > start;
+  SheetRule? over, under, left, right;
+  for (final rule in marks.whereType<SheetRule>()) {
+    final r = rule.rect;
+    if (along(r.left, r.right, frame.left, frame.right)) {
+      if (on(r.bottom, frame.top)) over ??= rule;
+      if (on(r.top, frame.bottom)) under ??= rule;
+    }
+    if (along(r.top, r.bottom, frame.top, frame.bottom)) {
+      if (on(r.right, frame.left)) left ??= rule;
+      if (on(r.left, frame.right)) right ??= rule;
+    }
+  }
+  return (over: over, under: under, left: left, right: right);
+}
+
 /// A cell's picture: the camera's [frame], in its [slot]. The printer finds
 /// the image by its [key] — the panel in its thumbnail store, the PDF among
 /// the pictures its export rendered.
@@ -233,6 +276,7 @@ final class SheetPicture extends SheetMark {
     required this.slot,
     required this.frame,
     this.canvasRegion,
+    this.ruledRound = noRulesRound,
   });
 
   final String cutId;
@@ -255,6 +299,15 @@ final class SheetPicture extends SheetMark {
   /// for what the camera shows at [pictureFrame].
   final Rect? canvasRegion;
 
+  /// 🗣️F-631 (유저 2026-12-01: 「선이랑 프레임그림 사이에 여백이 존재함 …
+  /// 근본/구조적으로 해결」): THE RULES ROUND ITS FRAME, WHICH IT NEVER
+  /// COVERS. A rule thinner than a device pixel is widened to one
+  /// (`SheetDeviceGrid.snapRule`), and between two windows it can only be
+  /// widened into one of them: under that one's picture it was gone. A
+  /// printer on a pixel grid cuts the picture clear of the pixels these
+  /// rules take, so each meets the picture and shows, at every zoom.
+  final SheetPictureRules ruledRound;
+
   SheetPictureKey get key => (
     cutId: cutId,
     pictureFrame: pictureFrame,
@@ -273,10 +326,17 @@ final class SheetPicture extends SheetMark {
     slot: slot.shift(by),
     frame: frame.shift(by),
     canvasRegion: canvasRegion,
+    ruledRound: (
+      over: ruledRound.over?.shiftedBy(by),
+      under: ruledRound.under?.shiftedBy(by),
+      left: ruledRound.left?.shiftedBy(by),
+      right: ruledRound.right?.shiftedBy(by),
+    ),
   );
 
   @override
-  Object get _prints => (cutId, pictureFrame, slot, frame, canvasRegion);
+  Object get _prints =>
+      (cutId, pictureFrame, slot, frame, canvasRegion, ruledRound);
 }
 
 /// A media image — the company logo — contained in [slot].
