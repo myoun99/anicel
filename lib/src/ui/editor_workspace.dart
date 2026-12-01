@@ -1629,6 +1629,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
           final camera = session.camera.cameraFrameSize;
           return ui.Size(camera.width.toDouble(), camera.height.toDouble());
         },
+        // Each row's eye from before the solo (a-solo-redraws-the-conte-
+        // panel-pictures-Q1).
+        asPictured: session.visibilitySolo.cutAsWithoutSolo,
         invalidationHub: session.renderCaches.cacheInvalidationHub,
         // The census cannot reach a widget State; the session can be
         // reached.

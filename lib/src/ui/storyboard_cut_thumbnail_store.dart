@@ -131,6 +131,14 @@ typedef StoryboardThumbnails = ({
 /// moves used to be signature-blind (R4-⑩): a cut whose thumbnail first
 /// rendered empty stayed a white block forever unless a stroke landed.
 ///
+/// 🚨THE CUT IS ASKED AS ITS PICTURES SHOW IT ([asPictured]) before either
+/// is read — the signature and the render alike — and a picture shows each
+/// row's eye from before the solo (`VisibilitySolo.cutAsWithoutSolo`;
+/// 🗣️a-solo-redraws-the-conte-panel-pictures-Q1, 유저 2026-12-02 「1번대로」
+/// = 「콘티 패널 그림은 솔로를 안 본다」). ↩️The solo's eyes were read as the
+/// cut's: engaging it changed the cut's signature, and the store drew its
+/// panels again one by one in the solo's look — and again on leaving it.
+///
 /// The edit generation stays keyed by CUT: a stroke lands somewhere in the
 /// cut and the hub says which cut, so every panel of it re-renders. That is
 /// correct rather than merely convenient — a drawing may be exposed under
@@ -156,13 +164,22 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
     )
     render,
     required ui.Size Function() originalSize,
+    Cut Function(Cut cut)? asPictured,
     EditorCacheInvalidationHub? invalidationHub,
     this.onHeldBytesChanged,
   }) : _render = render,
        _originalSize = originalSize,
+       _asPictured = asPictured ?? _asItIs,
        _hub = invalidationHub {
     _hub?.addBrushFrameListener(_onBrushFrameInvalidated);
   }
+
+  /// A cut as its pictures show it — the session's: each row's eye from
+  /// before the solo (`VisibilitySolo.cutAsWithoutSolo`). The cut as it is
+  /// for a store no solo stands over: a test's.
+  final Cut Function(Cut cut) _asPictured;
+
+  static Cut _asItIs(Cut cut) => cut;
 
   /// ↩️It could answer null — a panel with nothing to draw, remembered
   /// apart from a picture. A panel's render always answers a picture
@@ -241,7 +258,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
   /// did, and whether one is still to come.
   late final StoryboardThumbnails thumbnails = (
     resolve: thumbnailFor,
-    madeOf: _signatureFor,
+    madeOf: (cut) => _signatureFor(_asPictured(cut)),
     noticesFor: noticesFor,
     landed: this,
     pending: () => pending,
@@ -266,6 +283,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
     required double shownHeight,
     ui.Rect? region,
   }) {
+    final pictured = _asPictured(cut);
     final key = (
       cutId: cut.id,
       frameIndex: frameIndex,
@@ -277,7 +295,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
     );
     // Asked for: to the young end of the eviction order.
     _pictures
-      ..want(key, _signatureFor(cut), () => _rendered(cut, key))
+      ..want(key, _signatureFor(pictured), () => _rendered(pictured, key))
       ..use(key);
     return _pictures.imageOf(key) ??
         _pictures.sharpestOf(
