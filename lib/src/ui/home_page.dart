@@ -545,8 +545,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// ONE clock for every open project (I-7): a tick saves each one that
   /// needs it — autosave is the app's setting, so a tab behind the one on
   /// screen follows it too.
+  ///
+  /// 🗣️a-restart-save-with-strokes-lost-keeps-the-project-file-Q1 (유저
+  /// 2026-12-02): 「화면이 간 뒤에는 자동 저장을 멈춘다」 — once the
+  /// screen's device went ([LostScreen]) the clock writes no project file:
+  /// the same reset takes the canvas engine's device, and a tick there could
+  /// write the picture a stroke landed on into the file, unsaid. The work
+  /// goes the loss's question's ways alone ([keepTheWorkOfALostScreen]),
+  /// which keep such a project aside. ⛔One fact, not a flag of its own: a
+  /// tick reads [LostScreen.hasGone] when it comes due — a fire held for a
+  /// stroke as much as one on time.
   late final AutosaveClock _autosaveClock = AutosaveClock(
     onSnapshot: () {
+      if (LostScreen.hasGone) {
+        return;
+      }
       for (final session in _projects.sessions) {
         unawaited(_hooks[session]?.autosave.saveNow());
       }

@@ -51,6 +51,9 @@ typedef ScreenStoodAgain = ({ScreenGone lost, DateTime stoodAt});
 ///   and so does every window the save it runs would open: the doors of a
 ///   question, a notice and a wait (`askConfirm`, `showAppNotice`,
 ///   `runWithAppProgress`) read [hasGone];
+/// - 🗣️a-restart-save-with-strokes-lost-keeps-the-project-file-Q1 (유저
+///   2026-12-02): 「화면이 간 뒤에는 자동 저장을 멈춘다」 — the autosave
+///   clock's tick reads [hasGone] and writes nothing (`HomePage`);
 /// - Anicel starts again for the files it saved ([startAgainFor]) — or,
 ///   🗣️Q5 (유저 2026-11-18): 「버튼하나 더 만들어서 저장하지 않고 종료
 ///   추가」, ends unsaved ([end]).
