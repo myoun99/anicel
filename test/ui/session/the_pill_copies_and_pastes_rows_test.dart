@@ -145,20 +145,19 @@ void main() {
       expect(holdsFrames(r.s), isTrue);
     });
 
-    test('the STORYBOARD\'s copy is never the rows, and rows in hand are '
-        'nothing its pastes put down', () {
+    // 🗣️유저 12-01 (a-cut-of-a-selected-conte-row-takes-the-frame): 「콘티
+    // 레이어만 레이어 선택하고 잘라내기버튼으로 레이어 삭제안되는데. 프레임이
+    // 대상이 되버림 … 일반행이랑 통일안된부분같은데」. ↩️It never took the
+    // rows (「타임라인의 공용 복사」 — its rows were tracks and fixtures).
+    test('the STORYBOARD\'s copy takes the selected rows as the timeline\'s '
+        'does, and rows in hand are nothing its pastes put down', () {
       final r = threeRows();
       select(r.s, [r.a]);
 
       StoryboardToolbarPanelContext(r.s).copyFrame();
-      expect(
-        rowsOf(r.s).hasLayerClipboard,
-        isFalse,
-        reason: '「타임라인의 공용 복사」 — its rows are tracks and fixtures',
-      );
+      expect(rowsOf(r.s).hasLayerClipboard, isTrue);
+      expect(holdsFrames(r.s), isFalse, reason: 'not the frame under them');
 
-      pill(r.s).copyFrame();
-      expect(rowsOf(r.s).hasLayerClipboard, isTrue, reason: '⛔전제');
       expect(pill(r.s).canPasteIndependentFrame, isTrue, reason: '⛔전제');
       final storyboard = StoryboardToolbarPanelContext(r.s);
       expect(storyboard.canPasteIndependentFrame, isFalse);
