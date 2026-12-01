@@ -89,6 +89,30 @@ class BlockMoveCommands {
         ],
       );
 
+  /// The brush-frame rekey that carries [crossings]' cels into the cuts
+  /// they join (I-73-cross-cut-sweep ②) — from the list the drag showed
+  /// them by ([BlockMoveDragPreview.cutCrossings]).
+  RekeyBrushFramesCommand cutCrossingCommand(List<CelCutCrossing> crossings) =>
+      RekeyBrushFramesCommand(
+        store: _renderCaches.brushFrameStore,
+        pairs: [
+          for (final crossing in crossings)
+            if ((
+                  _project.cutById(crossing.from),
+                  _project.cutById(crossing.to),
+                )
+                case (final from?, final to?))
+              (
+                _project.brushFrameKeyForCut(
+                  from,
+                  crossing.fromRow,
+                  crossing.cel,
+                ),
+                _project.brushFrameKeyForCut(to, crossing.toRow, crossing.cel),
+              ),
+        ],
+      );
+
   /// What hangs [moves]' pictures in the cels of [cut] they go to, the cels
   /// staying (F-330) — from the list its drag showed them by
   /// ([BlockMoveDragPreview.picturesMoved]). Null while no canvas has built

@@ -22,9 +22,12 @@ import '../../../models/timeline_coverage.dart';
 import '../../../models/timeline_frame_range.dart';
 import '../../../models/timeline_repeat.dart';
 import '../../../models/timeline_row_address.dart';
+import '../../../models/track_frame_axis.dart';
 import '../../../models/track_frame_range.dart';
+import '../../../models/track_id.dart';
 import '../../../services/command.dart';
 import '../../../services/commands/track_transition_commands.dart';
+import '../../../services/commands/update_cut_durations_command.dart';
 import '../../../services/commands/update_layer_timeline_command.dart';
 import '../../timeline/timeline_drag_preview.dart';
 import '../../timeline/timeline_section_policy.dart';
@@ -40,6 +43,7 @@ import '../session_roles.dart';
 import '../track_se_display.dart';
 import '../transition_range_hold.dart';
 import '../transitions.dart';
+import 'conte_line_ride.dart';
 import 'lane_range_move_drag.dart' show laneSpanKeysMovedOn;
 
 /// The rows a rigid multi-row step can hop across: the display rows the
@@ -465,6 +469,7 @@ typedef FrameRangeMoveRoles = ({
   LaneVerbs laneVerbs,
   Transitions transitions,
   TrackSeDisplay trackSe,
+  TrackFrameAxis Function(TrackId trackId) trackAxis,
 });
 
 /// The frame-range MOVE DRAG — a selection of cells picked up and put down
@@ -501,6 +506,7 @@ class FrameRangeMoveDrag {
     required List<TransitionRider> transitionRiders,
     _AttachTrade? attachTrade,
     void Function()? refuseUntraded,
+    ConteLineRide? conteRide,
   }) : _project = roles.project,
        _selection = roles.selection,
        _changes = roles.changes,
@@ -521,7 +527,8 @@ class FrameRangeMoveDrag {
        _blockRiders = blockRiders,
        _transitionRiders = transitionRiders,
        _attachTrade = attachTrade,
-       _refuseUntraded = refuseUntraded;
+       _refuseUntraded = refuseUntraded,
+       _conteRide = conteRide;
 
   /// A range-move drag on the TRACK axis — the storyboard's S rows. Null
   /// when the track selection is gone, names no owning layer, or covers
@@ -553,7 +560,17 @@ class FrameRangeMoveDrag {
     // H20: the band's lanes ride here as on the cut's axis — and a band
     // that moves no block still moves them.
     final lanes = roles.laneVerbs.bandLanesRiding();
-    if (sources.isEmpty && transitionRiders.isEmpty && lanes.isEmpty) {
+    // I-73-cross-cut-sweep ②: the track's conte goes along its cuts.
+    final conteRide = ConteLineRide.of(
+      live,
+      project: roles.project,
+      axis: roles.trackAxis(live.trackId),
+      grabFrame: grabFrame,
+    );
+    if (sources.isEmpty &&
+        transitionRiders.isEmpty &&
+        lanes.isEmpty &&
+        conteRide == null) {
       return null;
     }
     final span = _spanOfTrackSelection(live);
@@ -571,6 +588,7 @@ class FrameRangeMoveDrag {
       laneRiders: lanes,
       blockRiders: null,
       transitionRiders: transitionRiders,
+      conteRide: conteRide,
     );
   }
 
@@ -971,6 +989,15 @@ class FrameRangeMoveDrag {
   final List<Layer>? _blockRiders;
 
   final List<TransitionRider> _transitionRiders;
+
+  /// The track's conte the band carries along its cuts
+  /// (I-73-cross-cut-sweep ②, [ConteLineRide]) — on the track's axis, where
+  /// the band holds a whole panel of the conte base.
+  final ConteLineRide? _conteRide;
+
+  /// Where the last valid step left the conte ([_conteRide]) — what the
+  /// release lands beside the blocks.
+  ConteLineStep? _conteStep;
 
   /// The attach group the span trades pictures in on the same frames
   /// (F-330), or null when its rows are not one group's ([_attachTradeOf]).
@@ -1739,6 +1766,8 @@ class FrameRangeMoveDrag {
       cameraCutId: camera.cutId,
       cameraTrack: camera.track,
       cameraMarkerLayer: camera.marker,
+      cuts: blocks.cuts,
+      cutCrossings: blocks.cutCrossings,
     );
   }
 
@@ -1864,6 +1893,7 @@ class FrameRangeMoveDrag {
   void _resetPreviewToOrigin() {
     _plan = null;
     _multiPlans = null;
+    _conteStep = null;
     _seRowChange = null;
     _directionRowChange = null;
     _multiRowPlan = null;
@@ -2318,8 +2348,15 @@ class FrameRangeMoveDrag {
     );
     if (went == 0) {
       // Nowhere to go this way — or asked to go nowhere: the group is
-      // where it started (R28 #5: the origin is no refused landing).
+      // where it started (R28 #5: the origin is no refused landing). The
+      // conte may still change cuts where it stands: pushed on past a cut's
+      // end, the run joins the next ([planConteLineMove]).
       _resetPreviewToOrigin();
+      if (_conteRide?.step(frameDelta) case final joined?
+          when joined.went == 0) {
+        _conteStep = joined;
+        _publishSlidePreview(const [], noRiders);
+      }
       return;
     }
     final plans = _slideExactly(multiSources, selection, went);
@@ -2331,6 +2368,7 @@ class FrameRangeMoveDrag {
       // outline and stored plans — no snap-back to the origin.
       return;
     }
+    _conteStep = _conteStepGoing(went, frameDelta);
     final instructionShifted = riders.instructions;
     _multiPlans = plans.isEmpty ? null : plans;
     _instructionShifted = instructionShifted.isEmpty
@@ -2372,6 +2410,7 @@ class FrameRangeMoveDrag {
       _lanesShifted = const [];
       _instructionShifted = null;
       _rowsShifted = null;
+      _conteStep = null;
     }
   }
 
@@ -2450,6 +2489,19 @@ class FrameRangeMoveDrag {
     return (plan: plan, went: plan.destinationStartIndex - first.startIndex);
   }
 
+  /// The conte's part of a step the group goes [went] frames on: the
+  /// hand's own step where that went as far — it keeps the push past a
+  /// cut's end that picks the cut the run joins ([planConteLineMove]) —
+  /// else the step that goes [went].
+  ConteLineStep? _conteStepGoing(int went, int frameDelta) {
+    final ride = _conteRide;
+    if (ride == null) {
+      return null;
+    }
+    final asked = ride.step(frameDelta);
+    return asked != null && asked.went == went ? asked : ride.step(went);
+  }
+
   /// Every row whose BLOCKS a slide carries along its own row: the sources
   /// and the rows riding as blocks — direction rows, and the rows a folder
   /// row holds.
@@ -2485,7 +2537,12 @@ class FrameRangeMoveDrag {
   ) {
     var delta = frameDelta;
     while (delta != 0) {
-      var reach = delta;
+      // The track's conte is one more row of the group: its panels take a
+      // seat only once the hand reaches it, as any row's blocks do.
+      final conteWent = _conteRide == null
+          ? delta
+          : _conteRide.step(delta)?.went ?? 0;
+      var reach = conteWent.abs() < delta.abs() ? conteWent : delta;
       for (final row in rows) {
         // Zero when the row does not move at all, else where it stopped.
         final went =
@@ -2554,10 +2611,18 @@ class FrameRangeMoveDrag {
         previewGlobalLayers[entry.key] = global;
       }
     }
+    // The track's conte as the step leaves it, its cuts laid again where
+    // it changed their lengths (I-73-cross-cut-sweep ②).
+    final conte = switch (_conteStep) {
+      final step? => _conteRide?.previewOf(step),
+      null => null,
+    };
     _publishStep(
       BlockMoveDragPreview(
-        previewLayers: previewLayers,
+        previewLayers: {...previewLayers, ...?conte?.previewLayers},
         previewGlobalLayers: previewGlobalLayers,
+        cuts: conte?.cuts,
+        cutCrossings: conte?.cutCrossings ?? const [],
       ),
       riders.lanes,
     );
@@ -2691,12 +2756,50 @@ class FrameRangeMoveDrag {
             ),
           ),
       ..._riderCommands(),
+      ..._conteCommands(),
     ];
     if (!_commitRangeMoveCommands(commands, landedSelection)) {
       return;
     }
+    if (_conteStep?.lengths.isNotEmpty ?? false) {
+      _changes.refreshAfterCutCommand();
+    }
     _changes.warmActiveCut();
     _changes.notifyChanged();
+  }
+
+  /// The track's conte as the last valid step left it
+  /// (I-73-cross-cut-sweep ②): its rows, the cuts' lengths that followed
+  /// them, and the pixels of the cels carried into other cuts.
+  List<Command> _conteCommands() {
+    final step = _conteStep;
+    if (step == null) {
+      return const [];
+    }
+    return [
+      for (final row in step.rows)
+        UpdateLayerTimelineCommand(
+          repository: _project.repository,
+          before: row.before,
+          after: row.after,
+        ),
+      if (step.lengths.isNotEmpty)
+        UpdateCutDurationsCommand(
+          repository: _project.repository,
+          before: {
+            for (final MapEntry(key: cutId, value: length)
+                in step.lengths.entries)
+              cutId: length.before,
+          },
+          after: {
+            for (final MapEntry(key: cutId, value: length)
+                in step.lengths.entries)
+              cutId: length.after,
+          },
+        ),
+      if (step.crossings.isNotEmpty)
+        _blockMove.cutCrossingCommand(step.crossings),
+    ];
   }
 
   /// R27 #8: the frame-axis riders (instruction spans, block riders) land
