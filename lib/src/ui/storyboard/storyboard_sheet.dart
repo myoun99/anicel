@@ -119,6 +119,7 @@ class _StoryboardSheet {
         );
       case LayerRowAddress(:final layerId):
         final slot = _seSlotOf(track, layerId);
+        final cameraRuns = withRuns && trackIdOfCameraRow(layerId) != null;
         return flipHudLayerRow(
           // The conte row as this rail draws it — the cuts' conte layers on
           // the track's axis; the camera row as the walks see it (no
@@ -148,12 +149,8 @@ class _StoryboardSheet {
           // The strip's own writing on its blocks: the cel each opens with.
           celNameAt: timelineOwnCelNameAt,
           spanDefById: _state.widget.transitionDefById,
-          unionKeys: withRuns && trackIdOfCameraRow(layerId) != null
-              ? _cameraKeys(track)
-              : const [],
-          keyLineStretches: withRuns && trackIdOfCameraRow(layerId) != null
-              ? _cameraLineStretches(track)
-              : null,
+          unionKeys: cameraRuns ? _cameraKeys(track) : const [],
+          keyLineStretches: cameraRuns ? _cameraLineStretches(track) : null,
         );
       case LaneRowAddress(:final layerId, :final laneId):
         final carried = trackIdOfTransformLaneCarrier(layerId) != null;

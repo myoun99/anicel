@@ -1340,7 +1340,16 @@ void main() {
   /// frame laid over another colour. 🔬`clean_code_diff` against master
   /// (`726fcdc29`), the lane rebased on it, names that one added and
   /// nothing gone.
-  const wideSignatures = 474;
+  ///
+  /// ⚠️474 → 475 on 2026-12-02, one named (card the-timesheet-writes-a-
+  /// cut-ol-on-both-its-cuts — 유저 2026-12-01: 「콘티에는 앞컷에 컷ol
+  /// 적고 뒤에는 안적지만 타임시트는 다르도록」). `_transitionsWrittenOn`
+  /// (four → five) is told which of an O.L's two cuts write it: the conte
+  /// the cut it leaves, the timesheet both. ⛔Not read off the stretches it
+  /// writes on (cells or pages): how many there are and whose they are are
+  /// two questions. 🔬`clean_code_diff` against master (`438167e45`) names
+  /// that one added and nothing gone.
+  const wideSignatures = 475;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took

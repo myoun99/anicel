@@ -1,6 +1,7 @@
-import 'dart:io';
-
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../tool/source_brackets.dart';
+import '../helpers/dart_sources.dart';
 
 /// 🗣️유저 2026-12-02 (Q1 「키 행 전부」): 「이걸 fx의 기본 규칙으로」 — the
 /// line between a row's keys runs where its value moves, on every row a key
@@ -16,22 +17,18 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   test('🎯every lane built with keys says where its line runs', () {
     final unsaid = <String>[];
-    final files = Directory('lib/src/ui')
-        .listSync(recursive: true)
-        .whereType<File>()
-        .where((file) => file.path.endsWith('.dart'));
     var built = 0;
-    for (final file in files) {
+    for (final file in dartFilesUnder('lib/src/ui')) {
       final source = file.readAsStringSync();
-      for (final call in _laneConstructions(source)) {
+      for (final open in _laneConstructions(source)) {
         built += 1;
-        final marks = RegExp(r'keyMarks:\s*([^,]*)').firstMatch(call);
-        if (marks == null || marks.group(1)!.trim() == 'const {}') {
+        final marks = namedArgument(source, open, 'keyMarks');
+        if (marks == null || marks == 'const {}') {
           continue;
         }
-        if (!call.contains('keyLineStretches:')) {
-          final before = source.substring(0, source.indexOf(call));
-          unsaid.add('${file.path}:${'\n'.allMatches(before).length + 1}');
+        if (namedArgument(source, open, 'keyLineStretches') == null) {
+          final line = '\n'.allMatches(source.substring(0, open)).length + 1;
+          unsaid.add('${file.path}:$line');
         }
       }
     }
@@ -40,24 +37,12 @@ void main() {
   });
 }
 
-/// The argument lists of every `PropertyLaneRow(` built in [source] — the
+/// Where the `(` of every `PropertyLaneRow(` built in [source] stands — the
 /// class's own declaration (`const PropertyLaneRow({`) is no construction.
-Iterable<String> _laneConstructions(String source) sync* {
+Iterable<int> _laneConstructions(String source) sync* {
   for (final match in RegExp(r'PropertyLaneRow\(').allMatches(source)) {
-    if (source.startsWith('{', match.end)) {
-      continue;
+    if (!source.startsWith('{', match.end)) {
+      yield match.end - 1;
     }
-    var depth = 1;
-    var at = match.end;
-    while (depth > 0 && at < source.length) {
-      final char = source[at];
-      if (char == '(') {
-        depth += 1;
-      } else if (char == ')') {
-        depth -= 1;
-      }
-      at += 1;
-    }
-    yield source.substring(match.end, at);
   }
 }

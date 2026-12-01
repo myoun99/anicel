@@ -2268,14 +2268,12 @@ List<Widget> timelineUnionKeyMarkerSpans({
 }) {
   return [
     // UNDER the marks.
-    for (final span in timelineKeysLineStretches(lane))
-      _unionKeysLineSpan(
-        keyPrefix: keyPrefix,
-        layer: layer,
-        lane: lane,
-        span: span,
-        axis: axis,
-      ),
+    ..._unionKeysLineSpans(
+      keyPrefix: keyPrefix,
+      layer: layer,
+      lane: lane,
+      axis: axis,
+    ),
     for (final stretch in lane.stretchWords)
       timelineStretchWordSpan(
         keyPrefix: keyPrefix,
@@ -2407,40 +2405,42 @@ TimelineFrameSpan timelineStretchWordSpan({
   ),
 );
 
-/// The line between a union row's keys over one of its stretches [span]
-/// ([timelineKeysLineStretches]), as the span it is laid out over — the
-/// band's own drawing ([TimelineLaneKeysLine]), from the stretch's first
+/// The line between a union row's keys over each of its stretches
+/// ([timelineKeysLineStretches]), as the spans it is laid out over — the
+/// band's own drawing ([TimelineLaneKeysLine]), from a stretch's first
 /// key's cell through its last's.
-TimelineFrameSpan _unionKeysLineSpan({
+Iterable<TimelineFrameSpan> _unionKeysLineSpans({
   required String keyPrefix,
   required Layer layer,
   required PropertyLaneRow lane,
-  required KeyLineStretch span,
   required Axis axis,
-}) {
-  return TimelineFrameSpan(
-    key: ValueKey<String>(
-      '$keyPrefix-lane-keys-line-span-${layer.id}-${lane.laneId}-'
-      '${span.first}',
-    ),
-    placement: TimelineFrameSpanPlacement(
-      startIndex: span.first,
-      endIndexExclusive: span.last + 1,
-    ),
-    child: TimelineLaneKeysLine(
+}) sync* {
+  for (final span in timelineKeysLineStretches(lane)) {
+    yield TimelineFrameSpan(
       key: ValueKey<String>(
-        '$keyPrefix-lane-keys-line-${layer.id}-${lane.laneId}-${span.first}',
+        '$keyPrefix-lane-keys-line-span-${layer.id}-${lane.laneId}-'
+        '${span.first}',
       ),
-      axis: axis,
-      cells: span.last - span.first + 1,
-      layer: layer,
-      rings: [
-        for (final frame in timelineHollowKeyFrames(lane))
-          if (frame >= span.first && frame <= span.last)
-            (cell: frame - span.first, band: 1),
-      ],
-    ),
-  );
+      placement: TimelineFrameSpanPlacement(
+        startIndex: span.first,
+        endIndexExclusive: span.last + 1,
+      ),
+      child: TimelineLaneKeysLine(
+        key: ValueKey<String>(
+          '$keyPrefix-lane-keys-line-${layer.id}-${lane.laneId}-'
+          '${span.first}',
+        ),
+        axis: axis,
+        cells: span.last - span.first + 1,
+        layer: layer,
+        rings: [
+          for (final frame in timelineHollowKeyFrames(lane))
+            if (frame >= span.first && frame <= span.last)
+              (cell: frame - span.first, band: 1),
+        ],
+      ),
+    );
+  }
 }
 
 /// THE STRETCHES the line between [lane]'s keys runs over, each from a key

@@ -378,9 +378,9 @@ void main() {
         reason: 'a ends at 24; its key at 30 would stand on b',
       );
       expect(
-        key('storyboard-camera-lane-position-line-a-cam'),
+        key('storyboard-camera-lane-position-line-a-cam-0'),
         findsOneWidget,
-        reason: 'the line between its keys',
+        reason: 'the line between its keys, from its first on',
       );
       expect(
         {

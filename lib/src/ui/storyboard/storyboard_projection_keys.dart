@@ -312,8 +312,7 @@ mixin _StoryboardProjectionKeys on Widget {
       return const [];
     }
     return [
-      for (final span in timelineKeysLineStretches(lane))
-        ?_line(reach, layer, lane, span, window),
+      ..._lines(reach, layer, lane, window),
       for (final stretch in lane.stretchWords)
         if (_stretchOnTheLine(reach, stretch, window) case final placed?)
           timelineStretchWordSpan(
@@ -395,61 +394,62 @@ mixin _StoryboardProjectionKeys on Widget {
   double _markBand(CameraRowLine line) =>
       line == CameraRowLine.middle ? 1 : _cameraRowLineBand;
 
-  /// The line between [reach]'s cut's keys over one of the stretches it
-  /// runs ([span], [timelineKeysLineStretches]), clamped to the end of its
-  /// own frames, stepping where its cut changes lines — or null where none
-  /// of it is there. Its own frames begin at its frame 0, before every key.
-  Widget? _line(
+  /// The line between [reach]'s cut's keys over each of the stretches it
+  /// runs ([timelineKeysLineStretches]), clamped to the end of its own
+  /// frames, stepping where its cut changes lines — the parts of it there
+  /// and in [window]. Its own frames begin at its frame 0, before every key.
+  Iterable<Widget> _lines(
     CameraRowReach reach,
     Layer layer,
     PropertyLaneRow lane,
-    KeyLineStretch span,
     ({int startIndex, int endIndexExclusive}) window,
-  ) {
-    final from = reach.trackFrameOf(span.first);
-    final last = reach.trackFrameOf(span.last);
-    final to = math.min(last, reach.mediaEnd - 1);
-    if (to < from ||
-        to < window.startIndex ||
-        from >= window.endIndexExclusive) {
-      return null;
-    }
-    return TimelineFrameSpan(
-      key: ValueKey<String>(
-        'storyboard-$_keyName-line-span-${layer.id}-${span.first}',
-      ),
-      placement: TimelineFrameSpanPlacement(
-        startIndex: from,
-        endIndexExclusive: to + 1,
-      ),
-      child: TimelineLaneKeysLine(
+  ) sync* {
+    for (final span in timelineKeysLineStretches(lane)) {
+      final from = reach.trackFrameOf(span.first);
+      final last = reach.trackFrameOf(span.last);
+      final to = math.min(last, reach.mediaEnd - 1);
+      if (to < from ||
+          to < window.startIndex ||
+          from >= window.endIndexExclusive) {
+        continue;
+      }
+      yield TimelineFrameSpan(
         key: ValueKey<String>(
-          'storyboard-$_keyName-line-${layer.id}-${span.first}',
+          'storyboard-$_keyName-line-span-${layer.id}-${span.first}',
         ),
-        axis: Axis.horizontal,
-        cells: to + 1 - from,
-        layer: layer,
-        endsAtKey: last == to,
-        crossFraction: _cameraRowLineAt(reach.lineAt(from)),
-        // In box order: a track's spans never overlap, so a stretch shared
-        // with the cut before ends before one shared with the cut after
-        // begins — a cut an O.L covers whole has both at its ends.
-        steps: [
-          for (final edge in {reach.arrivingUntil, reach.leavingFrom})
-            if (edge > from && edge <= to)
-              (edge: edge - from, to: _cameraRowLineAt(reach.lineAt(edge))),
-        ],
-        // The cut's marks on it — none past the cut's own end, where no
-        // mark is drawn — each in the band of the line the cut is drawn on
-        // there.
-        rings: [
-          for (final key in timelineHollowKeyFrames(lane))
-            if (reach.trackFrameOf(key) case final at
-                when at >= from && at <= to)
-              (cell: at - from, band: _markBand(reach.lineAt(at))),
-        ],
-      ),
-    );
+        placement: TimelineFrameSpanPlacement(
+          startIndex: from,
+          endIndexExclusive: to + 1,
+        ),
+        child: TimelineLaneKeysLine(
+          key: ValueKey<String>(
+            'storyboard-$_keyName-line-${layer.id}-${span.first}',
+          ),
+          axis: Axis.horizontal,
+          cells: to + 1 - from,
+          layer: layer,
+          endsAtKey: last == to,
+          crossFraction: _cameraRowLineAt(reach.lineAt(from)),
+          // In box order: a track's spans never overlap, so a stretch
+          // shared with the cut before ends before one shared with the cut
+          // after begins — a cut an O.L covers whole has both at its ends.
+          steps: [
+            for (final edge in {reach.arrivingUntil, reach.leavingFrom})
+              if (edge > from && edge <= to)
+                (edge: edge - from, to: _cameraRowLineAt(reach.lineAt(edge))),
+          ],
+          // The cut's marks on it — none past the cut's own end, where no
+          // mark is drawn — each in the band of the line the cut is drawn
+          // on there.
+          rings: [
+            for (final key in timelineHollowKeyFrames(lane))
+              if (reach.trackFrameOf(key) case final at
+                  when at >= from && at <= to)
+                (cell: at - from, band: _markBand(reach.lineAt(at))),
+          ],
+        ),
+      );
+    }
   }
 }
 
