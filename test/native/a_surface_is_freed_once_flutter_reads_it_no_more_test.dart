@@ -83,6 +83,17 @@ void main() {
     await tester.pump();
     expect(surfaces.map(freed), everyElement(isTrue));
   });
+
+  testWidgets('with no surface to free it waits for no frame — a screen '
+      'refused before its first was made', (tester) async {
+    var done = false;
+    unawaited(
+      outOfFluttersHands(const [], const []).then((_) => done = true),
+    );
+    await tester.idle();
+    expect(done, isTrue);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
 }
 
 /// A texture that says when Flutter has let it go.

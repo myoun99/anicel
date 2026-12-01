@@ -24,13 +24,17 @@ import 'package:gpu_engine/gpu_engine.dart';
 /// scrub crosses them.
 ///
 /// The frame's end is waited for all the same: it is all a platform that
-/// tells nothing has ([SharedTexture.unregister] says which).
+/// tells nothing has ([SharedTexture.unregister] says which). ⚠️Where
+/// there is a surface to free: a screen refused before its first was made
+/// has none a frame could name, and waits for no frame.
 Future<void> outOfFluttersHands(
   Iterable<SharedTexture> textures,
   Iterable<GpuSurface> surfaces,
 ) async {
   final letGo = [for (final texture in textures) texture.unregister()];
-  await SchedulerBinding.instance.endOfFrame;
+  if (surfaces.isNotEmpty) {
+    await SchedulerBinding.instance.endOfFrame;
+  }
   await Future.wait(letGo);
   for (final surface in surfaces) {
     surface.free();

@@ -1,6 +1,6 @@
-import 'dart:io';
-
 import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/dart_sources.dart';
 
 /// 🚨A SURFACE FLUTTER WAS HANDED IS FREED ONCE FLUTTER READS IT NO MORE
 /// (`outOfFluttersHands`), and that is ONE place: what takes a texture out
@@ -21,10 +21,8 @@ void main() {
   test('a texture is taken out of Flutter\'s hands in one place: what '
       'frees its surfaces once Flutter reads them no more', () {
     final takers = [
-      for (final file
-          in Directory('lib').listSync(recursive: true).whereType<File>())
-        if (file.path.endsWith('.dart') &&
-            file.readAsStringSync().contains('.unregister()'))
+      for (final file in dartFilesUnder('lib'))
+        if (file.readAsStringSync().contains('.unregister()'))
           file.path.replaceAll(r'\', '/'),
     ];
     expect(
