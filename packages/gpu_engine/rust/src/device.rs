@@ -1656,8 +1656,24 @@ impl Callers {
 /// limit put back here but by that race — a submit between two reads
 /// inside wgpu — so `kernels/shared/one_poll.rs` reads the sources for
 /// this line: the one poll of a device, and with no limit.
+///
+/// 🚨A SUBMIT REFUSED IS NUMBERED ALL THE SAME (wgpu 30.0.1: `Queue::submit`
+/// answers an index for a submission the device refused — gone, a buffer
+/// it names invalid — and a wait that names it fails by
+/// `WrongSubmissionIndex`): what went through before it is all a done
+/// asked behind it stands for, so it waits for all that went through, and
+/// the device's own word is told. 🔬브러시/렌더링 2026-12-02: told
+/// 「Tried to wait using a submission index (14) …」 instead, three of the
+/// app's tests of a device gone failed (a_vector_layer_whose_device_goes_…,
+/// a_frame_shot_is_shot_again_on_the_next_engine).
 fn polled(device: &wgpu::Device, till: Option<wgpu::SubmissionIndex>) -> Result<(), String> {
-    let polled = device.poll(wgpu::PollType::Wait { submission_index: till, timeout: None });
+    let wait = |submission_index: Option<wgpu::SubmissionIndex>| {
+        device.poll(wgpu::PollType::Wait { submission_index, timeout: None })
+    };
+    let polled = match wait(till) {
+        Err(wgpu::PollError::WrongSubmissionIndex(..)) => wait(None),
+        polled => polled,
+    };
     polled.map(|_| ()).map_err(|error| format!("poll: {error}"))
 }
 
@@ -4077,6 +4093,20 @@ mod tests {
         engine.queue.submit([encoder(&engine).finish()]);
         assert_eq!(engine.wait(), None);
         assert_eq!(last_error(), "the graphics device is gone: Destroyed");
+    }
+
+    // 🚨A done behind a submit the device refused is told it is gone, by
+    // name (`polled`'s 🚨): wgpu numbers the refused one all the same, and
+    // a wait that names that number fails by another word.
+    #[test]
+    fn a_done_behind_a_submit_a_gone_device_refused_is_told_it_is_gone() {
+        let turn = a_device_of_its_own();
+        let engine = turn.engine();
+        engine.queue.submit([encoder(&engine).finish()]);
+        assert_eq!(done_here(&engine), Ok(()), "{}", last_error());
+        engine.device.destroy();
+        engine.queue.submit([encoder(&engine).finish()]);
+        assert_eq!(done_here(&engine), Err("the graphics device is gone: Destroyed".to_owned()));
     }
 
     // 🚨An error no scope catches is the next wait's failure, by name, told
