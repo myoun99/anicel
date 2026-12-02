@@ -75,6 +75,8 @@ class FrameStatsSnapshot {
     required this.screenUpP95,
     required this.screensUpPerSecond,
     required this.screensBehindPerSecond,
+    required this.screenLateP50,
+    required this.screenLateMax,
     required this.screenDrawP50,
     required this.screenDrawP95,
     required this.screenFinishP50,
@@ -239,6 +241,12 @@ class FrameStatsSnapshot {
   /// [screensUpPerSecond], the screens are what holds the picture back;
   /// near none, they put up all that was asked of them.
   final double screensBehindPerSecond;
+
+  /// How many frames of the app's after the one that asked for it the
+  /// screens' newest frames were first laid (`ScreenTexture.framesLate`):
+  /// its p50 and the most — 0 where the frame that asked showed it.
+  final int screenLateP50;
+  final int screenLateMax;
 
   /// [screenUpP50] part by part (`ScreenUp`): the draw, the GPU finishing
   /// the frame and this isolate hearing so, and the show. The draw and
@@ -786,6 +794,7 @@ abstract final class FrameStats {
         : (captures - previousTotal) / rateSeconds;
 
     final ups = ScreenTexture.upMicros;
+    final late = [...ScreenTexture.framesLate]..sort();
     final upWholes = [for (final up in ups) up.draw + up.finish + up.show]
       ..sort();
     final upDraws = [for (final up in ups) up.draw]..sort();
@@ -876,6 +885,8 @@ abstract final class FrameStats {
       screenUpP95: _percentileMillis(upWholes, 0.95),
       screensUpPerSecond: aSecond(counted.ups, before?.ups),
       screensBehindPerSecond: aSecond(counted.upsBehind, before?.upsBehind),
+      screenLateP50: _ranked(late, 0.50),
+      screenLateMax: late.isEmpty ? 0 : late.last,
       screenDrawP50: _percentileMillis(upDraws, 0.50),
       screenDrawP95: _percentileMillis(upDraws, 0.95),
       screenFinishP50: _percentileMillis(upFinishes, 0.50),

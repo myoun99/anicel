@@ -9,7 +9,7 @@ import 'package:flutter/foundation.dart'
         ValueListenable,
         ValueNotifier,
         visibleForTesting;
-import 'package:flutter/scheduler.dart' show SchedulerBinding;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:gpu_engine/gpu_engine.dart';
 
 import '../core/laid_whole.dart';
@@ -18,9 +18,11 @@ import '../core/the_longest.dart';
 import 'out_of_flutters_hands.dart';
 import 'screen_turns.dart';
 
-/// A frame of a screen, by the number it was asked for by, and what it was
-/// drawn for ([ScreenTexture.present]).
-typedef _Frame = ({int asked, Object? drawnFor});
+/// A frame of a screen, by the number it was asked for by, what it was
+/// drawn for ([ScreenTexture.present]) and the frame of the app's it was
+/// begun in — none for one drawn ahead ([_DrawsAhead]), asked for by no
+/// frame ([ScreenTexture.framesLate]).
+typedef _Frame = ({int asked, Object? drawnFor, int? begunIn});
 
 /// 🔬What a frame of a screen took on its way up, in microseconds
 /// ([ScreenTexture.upMicros]): its [draw] — handing it to the engine, on the
@@ -176,6 +178,33 @@ sealed class ScreenTexture with _DrawsAhead {
   static int _upsCounted = 0;
 
   static int get upsBehindCounted => _upsBehindCounted;
+
+  /// 🔬How many frames of the app's after the one that asked for it each of
+  /// the newest frames of every screen was first laid by one — [upsKept]
+  /// of them at the most, oldest first: 0 where the frame that asked for it
+  /// showed it, 1 where the next one did.
+  ///
+  /// 🔬A frame asked for in a paint goes up once the GPU has finished it,
+  /// and that is heard only once the frame that asked has been built
+  /// ([present]): a step of a stroke laid in a frame is shown by the frame
+  /// after (브러시/렌더링 12-03, card push-every-hot-path-to-the-gpus-limit
+  /// 07:3x). This says how many on the device, not by the code.
+  static List<int> get framesLate => List.unmodifiable(_framesLate);
+  static final List<int> _framesLate = [];
+
+  /// A frame asked for in the app's frame [begunIn] is up: laid by the
+  /// frame being built where it went up in one's paint, by the next where
+  /// it went up between them ([framesLate]).
+  static void _cameLate(int begunIn) {
+    final layingIn = switch (SchedulerBinding.instance.schedulerPhase) {
+      SchedulerPhase.persistentCallbacks => _AlternatedTextures._framesBegun,
+      _ => _AlternatedTextures._framesBegun + 1,
+    };
+    _framesLate.add(layingIn - begunIn);
+    if (_framesLate.length > upsKept) {
+      _framesLate.removeAt(0);
+    }
+  }
   static int _upsBehindCounted = 0;
 
   /// 🔬Every screen's waits for a surface Flutter can no longer read
@@ -292,6 +321,7 @@ sealed class ScreenTexture with _DrawsAhead {
   @visibleForTesting
   static void debugForgetUps() {
     _upMicros.clear();
+    _framesLate.clear();
     longestUps.forget();
     _upsCounted = 0;
     _upsBehindCounted = 0;
@@ -574,14 +604,22 @@ sealed class ScreenTexture with _DrawsAhead {
       next.settle();
     });
     _itsDrawMicros = _sinceItsDraw.elapsedMicroseconds;
-    return (asked: asked, drawnFor: drawnFor);
+    return (
+      asked: asked,
+      drawnFor: drawnFor,
+      begunIn: _AlternatedTextures._framesBegun,
+    );
   }
 
   void _putUp() {
     // Never let go of unseen: each frame is asked for by a number of its
     // own, so what is up is never of the one asked for last.
-    if (_frames.laid() == null) {
+    final laid = _frames.laid();
+    if (laid == null) {
       return;
+    }
+    if (laid.begunIn case final begunIn?) {
+      _cameLate(begunIn);
     }
     final heard = _sinceItsDraw.elapsedMicroseconds;
     _show();
@@ -742,7 +780,11 @@ mixin _DrawsAhead {
     }
     _ahead = null;
     final asked = ++screen._asked;
-    screen._frames.stand((asked: asked, drawnFor: ahead.drawnFor), asked);
+    screen._frames.stand((
+      asked: asked,
+      drawnFor: ahead.drawnFor,
+      begunIn: null,
+    ), asked);
     _showAhead();
     screen._showsAFrame = true;
     return true;

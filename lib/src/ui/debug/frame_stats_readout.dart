@@ -154,7 +154,10 @@ abstract final class FrameStatsLines {
         'p95${_ms(stats.screenUpP95)}  '
         '${stats.screensUpPerSecond.toStringAsFixed(1)}/s  '
         'behind '
-        '${stats.screensBehindPerSecond.toStringAsFixed(1)}/s',
+        '${stats.screensBehindPerSecond.toStringAsFixed(1)}/s  '
+        // Frames of the app's from the one that asked to the one that laid
+        // it (`ScreenTexture.framesLate`).
+        'late p50 ${stats.screenLateP50}f max ${stats.screenLateMax}f',
     // What the newest frame was drawn as beside it
     // ([FrameStatsSnapshot.screenAsked]): its texels, the display's scale
     // and the mode by it.
