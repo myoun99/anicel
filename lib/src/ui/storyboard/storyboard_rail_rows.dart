@@ -345,6 +345,23 @@ class _StoryboardRailRows {
     ];
   }
 
+  /// The rows a band's move on [track]'s conte rows walks: its seats with
+  /// the lanes the rail draws under each, as [_seMoveRows] walks the S
+  /// rows' — each worn by its seat's row id, so a lane lands its band on its
+  /// own seat's row ([resolveBlockMoveTargetLayer]), and an open graph's
+  /// room is no row of the walk.
+  ///
+  /// 🐞유저 2026-12-02: 「콘티패널에서 콘티레이어 블록 다른행으로 옮기는거
+  /// 한칸 옮기고 그 이상으로 안옮겨지는데」 — the row under the hand, as the
+  /// timeline's rows name it (H75). ↩️The conte rows walked the S rows',
+  /// which hold none of them, so a hand over them named no row.
+  List<TimelineDisplayRow> _conteMoveRows(Track track) => [
+    for (final slot in _trackGroupRowGeometry(track))
+      if (slot.display case final row?
+          when trackConteRowOf(row.layer.id)?.trackId == track.id)
+        row,
+  ];
+
   /// The S slots the rail SHOWS for [track], top slot first — the order the
   /// rail draws them (slot 0 sits just above the V row) — with the legend's
   /// filter applied ([_filterAllowsSeRow]).
@@ -3500,7 +3517,7 @@ class _StoryboardRailRows {
             stripSelect: _state.widget.stripSelect,
             seSelect: _state.widget.seSelect,
             railSweepAt: _railSweepOn(track.id),
-            moveRows: _seMoveRows(track),
+            moveRows: _conteMoveRows(track),
             onCreateStoryboardLayer: _state.widget.onCreateStoryboardLayer,
             onEditConteBlock: _state.widget.onEditConteBlock,
             conteCelContent: _state.widget.conteCelContent,

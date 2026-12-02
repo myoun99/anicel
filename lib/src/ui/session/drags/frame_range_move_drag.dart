@@ -1965,6 +1965,9 @@ class FrameRangeMoveDrag {
     }
     final multiSources = _multiSources;
     if (multiSources != null) {
+      if (_stepIsTheConteHop(pointedAt, frameDelta)) {
+        return;
+      }
       // ROW-CHANGE drops within the SE / camera sections (P3b-4, 같은
       // 섹션 행이동): a single-row track-SE selection may land on a
       // sibling SE row, an instruction selection on a sibling
@@ -1991,6 +1994,35 @@ class FrameRangeMoveDrag {
       return;
     }
     _publishSingleRowMove(plan, source, singleRow.groupStart, lanes);
+  }
+
+  /// Whether this step carries the band's one conte row onto another of
+  /// its track's conte rows ([ConteLineRide.hop], I-73-cross-cut-sweep ②):
+  /// its blocks land on that row, in whichever cut the hand is over, and
+  /// trade with what they land on — the timeline's row change, on the
+  /// panels. A landing refused HOLDS the last valid one (UI-R23 #10).
+  ///
+  /// 🐞유저 2026-12-02: 「콘티패널에서 콘티레이어 블록 다른행으로 옮기는거
+  /// 한칸 옮기고 그 이상으로 안옮겨지는데」 — the row is the one under the
+  /// hand, however many rows it passed on the way.
+  bool _stepIsTheConteHop(LayerId? pointedAt, int frameDelta) {
+    final ride = _conteRide;
+    if (ride == null || pointedAt == null || !ride.carriesTo(pointedAt)) {
+      return false;
+    }
+    final hop = ride.hop(pointedAt, frameDelta);
+    if (hop == null) {
+      return true;
+    }
+    _resetPreviewToOrigin();
+    _conteStep = hop.step;
+    _publishSlidePreview(const [], noRiders);
+    _slideSelectionOutline(
+      _selectionBefore,
+      landedLayerId: hop.landedOn,
+      shift: hop.step.went,
+    );
+    return true;
   }
 
   /// Whether this step belongs to the picture trade (F-330): on the same
@@ -2537,11 +2569,9 @@ class FrameRangeMoveDrag {
   ) {
     var delta = frameDelta;
     while (delta != 0) {
-      // The track's conte is one more row of the group: its panels take a
-      // seat only once the hand reaches it, as any row's blocks do.
-      final conteWent = _conteRide == null
-          ? delta
-          : _conteRide.step(delta)?.went ?? 0;
+      // The track's conte rows are more rows of the group: its panels take
+      // a seat only once the hand reaches it, as any row's blocks do.
+      final conteWent = _conteRide?.reach(delta) ?? delta;
       var reach = conteWent.abs() < delta.abs() ? conteWent : delta;
       for (final row in rows) {
         // Zero when the row does not move at all, else where it stopped.

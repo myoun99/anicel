@@ -496,7 +496,9 @@ CutTrimDragPreview cutTrimPreviewAsReleased(
           previewOrder: drawn.previewOrder,
           previewLayers: {...drawn.previewLayers, ...derived.rows},
           previewCameras: {...drawn.previewCameras, ...derived.cameras},
-          previewGlobalLayers: carried,
+          // The S rows' global forms the drag drew ride beside the
+          // transition rows the settle carried (I-73-cross-cut-sweep ②).
+          previewGlobalLayers: {...drawn.previewGlobalLayers, ...carried},
         );
 }
 

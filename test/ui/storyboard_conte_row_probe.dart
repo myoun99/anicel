@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/track_conte_row.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/storyboard_layer_policy.dart' show conteRowPieces;
 import 'package:anicel/src/ui/storyboard_panel.dart'
     show StoryboardConteCreatePainter;
 import 'package:anicel/src/ui/timeline/timeline_row_cells_painter.dart';
@@ -88,4 +91,28 @@ Path conteCellsClip(WidgetTester tester, String trackId) {
     ).first,
   );
   return clip.clipper!.getClip(tester.getSize(conteRowFinder(trackId)));
+}
+
+/// The cut layers the track's band holds on its conte rows: each conte row
+/// it spans, in each cut it reaches ([conteRowPieces]) — what every verb of
+/// the band reads (I-73-cross-cut-sweep).
+Set<LayerId> conteLayersInTheBand(EditorSessionManager session) {
+  final band = session.trackFrameRangeSelection.value;
+  if (band == null) {
+    return const {};
+  }
+  final entries = session.projectSettings.axisForTrack(band.trackId).entries;
+  return {
+    for (final row in band.spanRows)
+      if (row.blockLayerId case final id?)
+        if (trackConteRowOf(id) case (:final trackId, :final seat)
+            when trackId == band.trackId)
+          for (final piece in conteRowPieces(
+            entries,
+            seat: seat,
+            start: band.startFrame,
+            endExclusive: band.endFrameExclusive,
+          ))
+            piece.layer.id,
+  };
 }

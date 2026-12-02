@@ -187,7 +187,7 @@ void main() {
   ) async {
     await drag(tester, from: 1, across: 1, to: null);
     expect(
-      s.frameRangeSelection.value?.coversLayer(const LayerId('over')),
+      conteLayersInTheBand(s).contains(const LayerId('over')),
       isTrue,
       reason: '⛔전제',
     );

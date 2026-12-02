@@ -156,7 +156,7 @@ void main() {
   ) async {
     await carry(tester, from: seat, frame: 1, to: seat, across: 1);
     expect(
-      s.frameRangeSelection.value?.coversLayer(LayerId(id)),
+      conteLayersInTheBand(s).contains(LayerId(id)),
       isTrue,
       reason: '⛔전제',
     );
