@@ -34,8 +34,10 @@ std::wstring ExecutableOf(HANDLE process);
 // only the builds that carried it, while drive.ps1 drives master's builds,
 // which showed and activated as a person's start does. And it covered the
 // calls it knew of: on 11-16 a probe built with it still took the
-// foreground once the user had been idle past the 200 s foreground lock;
-// what took it there is not known. Here one
+// foreground once the user had been idle past the 200 s foreground lock.
+// That is the case the switch is measured in (utils.cpp, KeepFromActivation:
+// the window style is what holds; showing without activating was not
+// enough). Here one
 // switch reaches every build, and every call that can bring a window
 // forward goes through the functions below, all in utils.cpp
 // (`a_run_that_stays_behind_never_takes_the_foreground_test`). The cost is
@@ -59,9 +61,13 @@ void SetWindowPosAs(HWND window, HWND after, int x, int y, int width,
 // behind leaves it where it stands.
 void BringForward(HWND window);
 
+// Makes |window|, just created, one that nothing activates but an explicit
+// SetForegroundWindow (WS_EX_NOACTIVATE) — in a run that stays behind.
+void KeepFromActivation(HWND window);
+
 // Gives |content| the keyboard focus. A run that stays behind does so while
 // its window is hidden, and once shown only when its window already is the
-// foreground: SetFocus activates (utils.cpp says what was measured).
+// foreground: SetFocus activates.
 void FocusWithin(HWND content);
 
 // Gets the command line arguments passed in as a std::vector<std::string>,

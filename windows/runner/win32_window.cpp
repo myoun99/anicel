@@ -144,6 +144,7 @@ bool Win32Window::Create(const std::wstring& title,
   if (!window) {
     return false;
   }
+  KeepFromActivation(window);
 
   UpdateTheme(window);
 

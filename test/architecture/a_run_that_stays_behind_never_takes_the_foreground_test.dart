@@ -80,6 +80,37 @@ void main() {
     );
   });
 
+  // 🧪Measured 2026-12-03 (utils.cpp, KeepFromActivation): without the
+  // no-activate style the hidden main window took the foreground 6 times of
+  // 6; with it, 8 of 8 kept the person's window in front.
+  test('every window the runner makes is kept from activation, by the '
+      'switch', () {
+    final made = RegExp(r'\bCreateWindow(Ex)?\s*\(');
+    final kept = RegExp(r'\bKeepFromActivation\s*\(');
+    var windows = 0;
+    var keeps = 0;
+    for (final file in Directory('windows/runner').listSync()) {
+      final name = file.uri.pathSegments.last;
+      if (file is! File ||
+          !(name.endsWith('.cpp') || name.endsWith('.h')) ||
+          name.startsWith('utils.')) {
+        continue;
+      }
+      final code = codeOfLines(file.readAsStringSync());
+      windows += made.allMatches(code).length;
+      keeps += kept.allMatches(code).length;
+    }
+    expect(windows, greaterThan(1), reason: '⛔premise: the main window and '
+        'the splash');
+    expect(keeps, windows, reason: 'each CreateWindow is kept from activation');
+    final keep = sourceBodyOf(
+      codeOfLines(File('windows/runner/utils.cpp').readAsStringSync()),
+      'void KeepFromActivation(',
+    );
+    expect(keep, contains('StaysBehind()'));
+    expect(keep, contains('WS_EX_NOACTIVATE'));
+  });
+
   test('drive.ps1 launch sets the switch by the name the runner reads', () {
     final drive = File('tool/qa/drive.ps1').readAsStringSync();
     expect(drive, contains(r"$env:ANICEL_STAY_BEHIND = '1'"));

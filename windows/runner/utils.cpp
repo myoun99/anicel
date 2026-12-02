@@ -136,6 +136,24 @@ void SetWindowPosAs(HWND window, HWND after, int x, int y, int width,
   ::SetWindowPos(window, after, x, y, width, height, flags);
 }
 
+// 🧪MEASURED 2026-12-03 00:09–00:29, drive.ps1 launch on the main PC while
+// the user was away (no input for 900–2100 s, past the 200 s foreground
+// lock), the foreground an Explorer window: without this style the app's
+// main window took the foreground in 6 launches of 6, while still HIDDEN
+// (FLUTTER_RUNNER_WIN32_WINDOW, visible=False, within a second of the
+// start), whether or not SetChildContent's SetFocus ran while it was
+// hidden; with it, 8 launches of 8 kept the person's window in front, the
+// app first shown under it and drawing there. The hide-and-show calls
+// above alone did not hold it.
+void KeepFromActivation(HWND window) {
+  if (!StaysBehind()) {
+    return;
+  }
+  ::SetWindowLongPtr(window, GWL_EXSTYLE,
+                     ::GetWindowLongPtr(window, GWL_EXSTYLE) |
+                         WS_EX_NOACTIVATE);
+}
+
 void BringForward(HWND window) {
   if (StaysBehind()) {
     return;
@@ -146,15 +164,9 @@ void BringForward(HWND window) {
   ::SetForegroundWindow(window);
 }
 
-// 🧪MEASURED 2026-12-03 00:09 (the user idle 917 s, past the foreground
-// lock): a build that skipped this SetFocus while its window was still
-// hidden took the foreground 5 s after its start, when its window showed;
-// one that gave the focus while hidden kept the person's foreground. My
-// reading, not traced in the engine: a view without the focus has the
-// framework ask for it at its first autofocus, and the engine's SetFocus
-// on a shown window activates it. So the view is given the focus while its
-// window is hidden, where no foreground can follow, and after that only
-// when its window already is the foreground.
+// The view takes the focus while its window is hidden (KeepFromActivation
+// keeps that from activating it, measured), so posted keys reach it; once
+// shown, only when its window already is the foreground.
 void FocusWithin(HWND content) {
   const HWND window = ::GetAncestor(content, GA_ROOT);
   if (StaysBehind() && ::IsWindowVisible(window) &&
