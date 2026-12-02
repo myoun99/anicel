@@ -21,7 +21,7 @@ import '../helpers/source_ledger.dart';
 void main() {
   final forward = RegExp(
     r'\b(ShowWindow|SetWindowPlacement|SetWindowPos|SetForegroundWindow|'
-    r'SetFocus|SetActiveWindow|BringWindowToTop|SwitchToThisWindow|'
+    'SetFocus|SetActiveWindow|BringWindowToTop|SwitchToThisWindow|'
     r'AllowSetForegroundWindow)\s*\(',
   );
   const helpers = [

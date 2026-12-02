@@ -26,15 +26,15 @@ t "after a semicolon"           "cd /c/x; ./Anicel.exe" block
 t "in the background"           "./Anicel.exe & sleep 1" block
 t "Start-Process -FilePath"     "Start-Process -FilePath 'C:\\\\x\\\\Anicel.exe' -PassThru" block
 t "Start-Process, positional"   "Start-Process \$env:ANICEL_QA_EXE" block
-t "saps"                        "saps C:/x/Anicel.exe" block
+t "saps"                        "saps c:/x/Anicel.exe" block
 t "the call operator"           "& \$env:ANICEL_QA_EXE" block
 t "the bash variable"           "\\\"\$ANICEL_QA_EXE\\\" &" block
 t "the variable in braces"      "\${ANICEL_QA_EXE}" block
-t "inside powershell -Command"  "powershell.exe -Command \\\"Start-Process 'E:/x/Anicel.exe'\\\"" block
+t "inside powershell -Command"  "powershell.exe -Command \\\"Start-Process 'e:/x/Anicel.exe'\\\"" block
 t "inside bash -c"              "bash -c \\\"./build/Anicel.exe --x\\\"" block
 t "inside cmd /c"               "cmd /c \\\"C:\\\\x\\\\Anicel.exe arg\\\"" block
-t "cmd start"                   "cmd //c start '' 'C:/x/Anicel.exe'" block
-t "Invoke-Item"                 "Invoke-Item C:/x/Anicel.exe" block
+t "cmd start"                   "cmd //c start '' 'c:/x/Anicel.exe'" block
+t "Invoke-Item"                 "Invoke-Item c:/x/Anicel.exe" block
 t "flutter run, no device"      "flutter run --profile" block
 t "flutter run -d windows"      "flutter run -d windows --release" block
 t "flutter run --device-id="    "flutter run --device-id=windows" block
@@ -42,20 +42,20 @@ t "flutter run -dwindows"       "flutter run -dwindows" block
 t "flutter by its path"         "/c/flutter/bin/flutter run" block
 
 # --- must ALLOW: the one way, and the executable named, not started ---
-t "drive.ps1 launch"            "ANICEL_QA_EXE=C:/x/Anicel.exe powershell -NoProfile -File tool/qa/drive.ps1 launch" allow
+t "drive.ps1 launch"            "ANICEL_QA_EXE=c:/x/Anicel.exe powershell -NoProfile -File tool/qa/drive.ps1 launch" allow
 t "set in PowerShell"           "\$env:ANICEL_QA_EXE = 'C:\\\\x\\\\Anicel.exe'; powershell -File tool/qa/drive.ps1 launch" allow
-t "set with no spaces"          "\$env:ANICEL_QA_EXE='C:/x/Anicel.exe'" allow
-t "set in bash, alone"          "ANICEL_QA_EXE=C:/x/Anicel.exe" allow
-t "exported"                    "export ANICEL_QA_EXE=C:/x/Anicel.exe" allow
+t "set with no spaces"          "\$env:ANICEL_QA_EXE='c:/x/Anicel.exe'" allow
+t "set in bash, alone"          "ANICEL_QA_EXE=c:/x/Anicel.exe" allow
+t "exported"                    "export ANICEL_QA_EXE=c:/x/Anicel.exe" allow
 t "ls"                          "ls -la build/windows/x64/runner/Release/Anicel.exe" allow
-t "cp"                          "cp E:/Park/Release/Anicel.exe /c/x/" allow
+t "cp"                          "cp e:/Park/Release/Anicel.exe /c/x/" allow
 t "Stop-Process"                "Stop-Process -Name Anicel -Force" allow
 t "Get-Process, by path"        "Get-Process | Where-Object Path -like '*Anicel.exe'" allow
 t "signtool"                    "signtool sign /fd sha256 Anicel.exe" allow
 t "flutter build"               "flutter build windows --release" allow
 t "flutter run on an emulator"  "flutter run -d emulator-5554 --profile" allow
 t "flutter test"                "flutter test test/x_test.dart" allow
-t "no app at all"               "ls /c/Users/gunoo/Documents/anicel" allow
+t "no app at all"               "ls tool/qa" allow
 
 # --- must ALLOW: PROSE ---
 t "a quoted sentence"           "echo \\\"Start-Process Anicel.exe\\\"" allow

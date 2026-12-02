@@ -52,6 +52,10 @@ public static class W {
     CloseHandle(pi.thread); CloseHandle(pi.process); return pi.pid;
   }
   public static uint PidOf(IntPtr h) { uint p = 0; GetWindowThreadProcessId(h, out p); return p; }
+  [DllImport("user32.dll")] public static extern IntPtr GetTopWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint cmd);
+  // Whether a stands above b, walking the z-order from the top (GW_HWNDNEXT).
+  public static bool Above(IntPtr a, IntPtr b) { for (IntPtr w = GetTopWindow(IntPtr.Zero); w != IntPtr.Zero; w = GetWindow(w, 2)) { if (w == a) return true; if (w == b) return false; } return false; }
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
   [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
   public static IntPtr Of(uint pid) { IntPtr h = IntPtr.Zero; while ((h = FindWindowEx(IntPtr.Zero, h, "FLUTTER_RUNNER_WIN32_WINDOW", null)) != IntPtr.Zero) { uint p; GetWindowThreadProcessId(h, out p); if (p == pid && IsWindowVisible(h)) return h; } return IntPtr.Zero; }
@@ -82,22 +86,24 @@ switch ($Cmd) {
     }
     $h = [IntPtr]::Zero
     for ($i = 0; $i -lt 160 -and $h -eq [IntPtr]::Zero; $i++) {
-      Start-Sleep -Milliseconds 250; $h = [W]::Of([uint32]$appPid)
+      Start-Sleep -Milliseconds 50; $h = [W]::Of([uint32]$appPid)
       if (-not (Get-Process -Id $appPid -ErrorAction SilentlyContinue)) { break }
     }
+    # Where it first showed: under the person's window, or over it.
+    $above = $h -ne [IntPtr]::Zero -and $before -ne [IntPtr]::Zero -and [W]::Above($h, $before)
     Start-Sleep -Seconds 4
     # HWND_BOTTOM (1), SWP_NOACTIVATE
     [W]::SetWindowPos($h, [IntPtr]1, 0, 0, 1600, 1000, 0x10) | Out-Null
     Start-Sleep -Seconds 1
     $after = [W]::GetForegroundWindow()
     $alive = [bool](Get-Process -Id $appPid -ErrorAction SilentlyContinue)
-    if ($after -ne $before -or -not $alive) {
+    if ($after -ne $before -or -not $alive -or $above) {
       Stop-Process -Id $appPid -Force -ErrorAction SilentlyContinue
       $who = [W]::PidOf($after); $name = (Get-Process -Id $who -ErrorAction SilentlyContinue).ProcessName
-      "foreground moved: $before -> $after (pid=$who $name), the app pid=$appPid alive=$alive - killed"
+      "not behind: foreground $before -> $after (pid=$who $name), first shown above it=$above, the app pid=$appPid alive=$alive - killed"
       exit 1
     }
-    "launched pid=$appPid hwnd=$h view=$([W]::View($h)) foreground kept ($before)"
+    "launched pid=$appPid hwnd=$h view=$([W]::View($h)) foreground kept ($before), first shown under it"
   }
   'watch' {
     $appPid = [int]$Args2[0]; $p = Get-Process -Id $appPid -ErrorAction SilentlyContinue

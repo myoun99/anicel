@@ -146,9 +146,19 @@ void BringForward(HWND window) {
   ::SetForegroundWindow(window);
 }
 
+// 🧪MEASURED 2026-12-03 00:09 (the user idle 917 s, past the foreground
+// lock): a build that skipped this SetFocus while its window was still
+// hidden took the foreground 5 s after its start, when its window showed;
+// one that gave the focus while hidden kept the person's foreground. My
+// reading, not traced in the engine: a view without the focus has the
+// framework ask for it at its first autofocus, and the engine's SetFocus
+// on a shown window activates it. So the view is given the focus while its
+// window is hidden, where no foreground can follow, and after that only
+// when its window already is the foreground.
 void FocusWithin(HWND content) {
-  if (StaysBehind() &&
-      ::GetForegroundWindow() != ::GetAncestor(content, GA_ROOT)) {
+  const HWND window = ::GetAncestor(content, GA_ROOT);
+  if (StaysBehind() && ::IsWindowVisible(window) &&
+      ::GetForegroundWindow() != window) {
     return;
   }
   ::SetFocus(content);

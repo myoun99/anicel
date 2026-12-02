@@ -6,7 +6,8 @@
 # a-measured-app-on-the-main-pc-takes-the-users-focus (관제 2026-12-02): no,
 # unless the machine says nobody uses it — a file `qa_may_take_focus` in the
 # machine's folder (%LOCALAPPDATA%\anicel, tool/machine_cache.dart).
-# ⛔Never made on the main PC: the user works there.
+# ⛔Never made on the main PC: the user works there. Any other machine waits
+# for the user's word (card …-Q1), never a session's guess.
 # 🧭Off unless made (my call): a machine that forgot to say loses a QA
 # step; one that said so wrongly loses the person's keys.
 function Test-MayTakeFocus {
@@ -15,5 +16,6 @@ function Test-MayTakeFocus {
 
 function Get-FocusRefusal {
   'this machine does not let QA take its foreground or its pointer (tool/qa/may_take_focus.ps1). ' +
-  "Drive the app with drive.ps1 act (PostMessage), or put input in the app. Only on a machine nobody uses: create $(Join-Path $env:LOCALAPPDATA 'anicel\qa_may_take_focus')."
+  "Drive the app with drive.ps1 act (PostMessage), or put input in the app. Whether a machine is nobody's is the user's call " +
+  "(card a-measured-app-on-the-main-pc-takes-the-users-focus-Q1); on their word, create $(Join-Path $env:LOCALAPPDATA 'anicel\qa_may_take_focus')."
 }
