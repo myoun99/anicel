@@ -6,9 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
-import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/canvas_size.dart';
-import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 
@@ -32,14 +30,16 @@ void main() {
 
     final s = EditorSessionManager(initialProject: createDefaultProject());
     addTearDown(s.dispose);
+    // A picture its row lists — one no row lists is not written (keep
+    // card -Q3).
+    s.createDrawingAtCurrentFrame();
     final cut = s.requireActiveCut;
     final originalSize = cut.canvasSize;
-    final key = BrushFrameKey(
-      projectId: s.repository.requireProject().id,
-      trackId: s.activeTrack.id,
-      cutId: cut.id,
-      layerId: cut.layers.first.id,
-      frameId: const FrameId('cel-1'),
+    final selection = s.editingCanvas.activeBrushEditorSelection!;
+    final key = s.brushFrameKeyForCut(
+      cut,
+      selection.layerId,
+      selection.frameId,
     );
     const tileSide = defaultCelTileSize;
     final pixels = Uint8List(BitmapTile.bytesFor(tileSide));
