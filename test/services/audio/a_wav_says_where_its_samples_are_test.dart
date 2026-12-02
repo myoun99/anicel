@@ -65,9 +65,13 @@ void main() {
     ]);
     // The format whole, the samples' chunk not yet in reach.
     expect(wav16SamplesIn(Uint8List.sublistView(whole, 0, 110)), isNull);
+    // ⚠️The format itself cut short — by the end of a block, or a size no
+    // file has: an answer, never a throw, which would fail the save.
+    expect(wav16SamplesIn(Uint8List.sublistView(whole, 0, 100)), isNull);
     final notRiff = Uint8List.fromList(whole)
       ..setRange(0, 4, 'RIFX'.codeUnits);
     expect(wav16SamplesIn(notRiff), isNull);
     expect(wav16SamplesIn(Uint8List(3)), isNull);
+    expect(wav16SamplesIn(Uint8List.sublistView(whole, 0, 10)), isNull);
   });
 }
