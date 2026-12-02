@@ -124,8 +124,8 @@ void main() {
     expect(rectOfKey(tester, label).height, small.height);
   });
 
-  // Every kind of head this rail draws: its label, its strip where the
-  // strip names itself, and the layers that stand it big.
+  // Every kind of head this rail draws: its label, its strip, and the
+  // layers that stand it big.
   const transitionLabel = 'storyboard-transition-label-t1';
   const cameraLabel = 'storyboard-camera-label-t1';
   const conteLabel = 'storyboard-conte-label-t1';
@@ -155,9 +155,11 @@ void main() {
 
       final big = rectOfKey(tester, label);
       expect(big.height, small.height * timelineBigRowRows);
-      if (strip != null) {
-        expect(rectOfKey(tester, strip).height, big.height);
-      }
+      expect(
+        rectOfKey(tester, strip).height,
+        big.height,
+        reason: 'its strip stands with its label',
+      );
       for (final other in labels) {
         final before = topsBefore[other]!;
         expect(
