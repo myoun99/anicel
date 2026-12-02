@@ -20,6 +20,7 @@ import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart';
+import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
 import 'package:anicel/src/ui/timeline/layer_label_controls.dart'
     show layerMarkColor;
 import 'package:anicel/src/ui/timeline/timeline_frame_cells_row.dart';
@@ -43,17 +44,13 @@ void main() {
   final ground = layerMarkColor(key).toARGB32();
   const ratios = [1.0, 1.25, 1.5, 2.0];
 
-  /// The device pixels either side of [edge] (logical), along x, on the
-  /// row of device pixels [y] (logical) crosses — the two a parting or a
-  /// block's paper must fill wholly when the edge is on the grid, and the
-  /// one it cuts besides when it is not.
-  Future<List<int>> aroundEdge(
+  /// What [boundary] shows at [ratio]: the colour of the device pixel at
+  /// (x, y), both counted in device pixels.
+  Future<int Function(int x, int y)> shotOf(
     WidgetTester tester,
-    GlobalKey boundary, {
-    required double ratio,
-    required double edge,
-    required double y,
-  }) async {
+    GlobalKey boundary,
+    double ratio,
+  ) async {
     final render =
         boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
     final shot = (await tester.runAsync(() async {
@@ -67,22 +64,47 @@ void main() {
         image.dispose();
       }
     }))!;
-    final row = (y * ratio).floor();
+    return (int x, int y) {
+      final at = (y * shot.width + x) * 4;
+      return Color.fromARGB(
+        shot.bytes.getUint8(at + 3),
+        shot.bytes.getUint8(at),
+        shot.bytes.getUint8(at + 1),
+        shot.bytes.getUint8(at + 2),
+      ).toARGB32();
+    };
+  }
+
+  /// The device pixels either side of [edge] (logical), along x, on the
+  /// row of device pixels [y] (logical) crosses — the two a parting or a
+  /// block's paper must fill wholly when the edge is on the grid, and the
+  /// one it cuts besides when it is not.
+  List<int> aroundEdge(
+    int Function(int x, int y) shot, {
+    required double ratio,
+    required double edge,
+    required double y,
+  }) {
     final at = edge * ratio;
     // 833 can come back as 832.9999999999999 — that is on a line.
     final line = (at - at.roundToDouble()).abs() < 1e-6;
     final first = line ? at.round() - 1 : at.floor() - 1;
     final last = line ? at.round() : at.ceil();
-    return [
-      for (var x = first; x <= last; x++)
-        Color.fromARGB(
-          shot.bytes.getUint8((row * shot.width + x) * 4 + 3),
-          shot.bytes.getUint8((row * shot.width + x) * 4),
-          shot.bytes.getUint8((row * shot.width + x) * 4 + 1),
-          shot.bytes.getUint8((row * shot.width + x) * 4 + 2),
-        ).toARGB32(),
-    ];
+    return [for (var x = first; x <= last; x++) shot(x, (y * ratio).floor())];
   }
+
+  /// The device pixels from [from] up to [to] — logical, each on the grid —
+  /// on the row of them [y] crosses.
+  List<int> between(
+    int Function(int x, int y) shot, {
+    required double ratio,
+    required double from,
+    required double to,
+    required double y,
+  }) => [
+    for (var x = (from * ratio).round(); x < (to * ratio).round(); x++)
+      shot(x, (y * ratio).floor()),
+  ];
 
   String hex(List<int> colors) => colors
       .map((c) => (c & 0xFFFFFF).toRadixString(16).padLeft(6, '0'))
@@ -123,15 +145,6 @@ void main() {
           tester.view.devicePixelRatio = ratio;
           tester.view.physicalSize = Size(1400 * ratio, 500 * ratio);
           addTearDown(tester.view.reset);
-          final picture = (await tester.runAsync(() async {
-            final recorder = ui.PictureRecorder();
-            Canvas(recorder).drawRect(
-              const Rect.fromLTWH(0, 0, 160, 90),
-              Paint()..color = const Color(0xFFFFFFFF),
-            );
-            return recorder.endRecording().toImage(160, 90);
-          }))!;
-          addTearDown(picture.dispose);
           final boundary = GlobalKey();
           await tester.pumpWidget(
             RepaintBoundary(
@@ -157,8 +170,10 @@ void main() {
                     ),
                     activeCutId: const CutId('cut-1'),
                     pixelsPerFrame: pixelsPerFrame,
+                    // Pictures still to come: each panel's slot is the wash
+                    // it waits on, edge to edge — where a parting meets it.
                     thumbnails: fixedThumbnails(
-                      (cut, frame, {required shownHeight, region}) => picture,
+                      (cut, frame, {required shownHeight, region}) => null,
                     ),
                   ),
                 ),
@@ -166,6 +181,23 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
+          final shot = await shotOf(tester, boundary, ratio);
+          // The three rows begin their frames on one column — the ruler
+          // over the strips and the frame-axis bar under them — and the
+          // strips' on the grid.
+          double startOf(String key) =>
+              tester.getTopLeft(find.byKey(ValueKey<String>(key))).dx;
+          final frames = startOf('storyboard-timeline-horizontal-viewport');
+          expect(
+            (frames * ratio - (frames * ratio).roundToDouble()).abs(),
+            lessThan(1e-6),
+            reason: 'the strips begin at ${frames * ratio} device px',
+          );
+          expect(startOf('storyboard-frame-ruler'), closeTo(frames, 1e-9));
+          expect(
+            startOf('storyboard-horizontal-scrollbar'),
+            closeTo(frames, 1e-9),
+          );
           for (final (before, after) in [
             ('cut-1', 'cut-2'),
             ('cut-2', 'cut-3'),
@@ -176,9 +208,8 @@ void main() {
               left.left,
               reason: '⛔전제: $before and $after touch',
             );
-            final around = await aroundEdge(
-              tester,
-              boundary,
+            final around = aroundEdge(
+              shot,
               ratio: ratio,
               edge: left.left,
               y: left.center.dy,
@@ -189,6 +220,32 @@ void main() {
               reason:
                   '$before | $after at ${left.left * ratio} device px: '
                   '${hex(around)}',
+            );
+            // The parting runs up to its panel's slot and meets it:
+            // nothing of the plate under them shows between the two.
+            final block = requireCutBlock(tester, after);
+            final slot = cutBlocksPainter(
+              tester,
+            ).groundsOf(block).skip(2).first;
+            expect(slot.color, AppColors.washUp, reason: '⛔전제: the slot');
+            final slotStart = slot.rect.left + left.left - block.rect.left;
+            final parting = between(
+              shot,
+              ratio: ratio,
+              from: left.left,
+              to: slotStart + 1 / ratio,
+              y: left.center.dy,
+            );
+            expect(parting, hasLength(greaterThan(1)), reason: '⛔전제');
+            expect(
+              [
+                for (final color in parting.take(parting.length - 1))
+                  color == ground,
+                parting.last == AppColors.washUp.toARGB32(),
+              ].every((met) => met),
+              isTrue,
+              reason:
+                  '$after\'s parting, then its slot: ${hex(parting)}',
             );
           }
         });
@@ -253,12 +310,12 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
+          final shot = await shotOf(tester, boundary, ratio);
           for (final frame in [3, 5]) {
             final edge = geometry.value.edgeAt(frame);
             // Above the cel's name, on the block's paper alone.
-            final around = await aroundEdge(
-              tester,
-              boundary,
+            final around = aroundEdge(
+              shot,
               ratio: ratio,
               edge: edge,
               y: row * 0.3,

@@ -21,6 +21,7 @@ import 'package:anicel/src/ui/timeline/timeline_cell_exposure_state.dart';
 import 'package:anicel/src/ui/timeline/timeline_cell_style.dart'
     show timelineDrawingHeldColor;
 import 'package:anicel/src/ui/timeline/timeline_grid_tile_ops.dart';
+import 'package:anicel/src/ui/layout/device_grid.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_tile_store.dart';
 import 'package:anicel/src/ui/timeline/timeline_playhead.dart'
     show timelinePlayheadWashColor;
@@ -289,11 +290,16 @@ void main() {
               }
             }
           }
+          // On the tile's device pixels, as the emitter lays it.
+          final local = timelineTilePaperOnTheGrid(
+            piece.rect.shift(Offset(-origin, 0)),
+            const DeviceGrid(dpr),
+          );
           field.rrectFill(
-            (piece.rect.left - origin) * dpr,
-            piece.rect.top * dpr,
-            piece.rect.width * dpr,
-            piece.rect.height * dpr,
+            local.left * dpr,
+            local.top * dpr,
+            local.width * dpr,
+            local.height * dpr,
             value * dpr,
             mask,
             timelineGridPackRgba(piece.color),

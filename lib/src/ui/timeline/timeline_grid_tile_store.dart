@@ -2162,7 +2162,7 @@ void timelineGridEmitSubstrate(
   // decides nothing — every box, corner and colour below is asked of the
   // painter.
   for (final piece in substrate.paper) {
-    final local = _onTheTilesGrid(piece.rect.shift(toLocal), grid);
+    final local = timelineTilePaperOnTheGrid(piece.rect.shift(toLocal), grid);
     final corner = _cornerOf(piece.radius);
     // ⚡One field op a piece: the engine's pass asks every op at every
     // pixel of the tile, so a piece split into more ops costs more.
@@ -2208,7 +2208,7 @@ void timelineGridEmitSubstrate(
 /// ⛔Not where that leaves it no width or height: 🗣️F-220 — under a pixel
 /// a cell is left where it falls, since rounding there would leave a
 /// one-frame block no width at all ([timelineFrameEdge]).
-Rect _onTheTilesGrid(Rect rect, DeviceGrid grid) {
+Rect timelineTilePaperOnTheGrid(Rect rect, DeviceGrid grid) {
   final snapped = Rect.fromLTRB(
     grid.nearest(rect.left),
     grid.nearest(rect.top),

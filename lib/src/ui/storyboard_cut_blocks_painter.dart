@@ -404,7 +404,15 @@ class StoryboardCutBlocksPainter extends CustomPainter
   /// part each and the row's ground showed between their partings
   /// (cut-blocks-need-a-line-between-them, 검증/서피스 12-02: 「맞닿은 두
   /// 컷의 틈 사이 가운데에 물리 1px 회색 이음」 — measured 7C7B7A at 1.5).
-  double _left(int frame) => _grid.nearest(geometry.value.edgeAt(frame));
+  ///
+  /// ⛔Not while a frame's cell is under a device pixel: 🗣️F-220 — under a
+  /// pixel a cell is left where it falls, since rounding there would stack
+  /// boundaries on one pixel and leave a short cut no width at all
+  /// ([timelineFrameEdge]).
+  double _left(int frame) {
+    final edge = geometry.value.edgeAt(frame);
+    return _cellExtent * devicePixelRatio >= 1 ? _grid.nearest(edge) : edge;
+  }
 
   DeviceGrid get _grid => DeviceGrid(devicePixelRatio);
 

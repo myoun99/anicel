@@ -320,10 +320,13 @@ class LayerRailWindow extends StatelessWidget {
       child: ValueListenableBuilder<double>(
         valueListenable: rail.offset,
         child: child,
+        // The rail is laid at its own size: a window on the grid a fraction
+        // of a pixel past it shows the panel there, and its columns stand
+        // where the legend's over them do.
         builder: (context, value, child) => _RailWindowBox(
           axis: axis,
           windowExtent: windowExtent,
-          naturalExtent: content,
+          naturalExtent: naturalExtent,
           offset: LayerRailExtent.clampOffset(
             value,
             windowExtent: windowExtent,
