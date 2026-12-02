@@ -901,6 +901,7 @@ class TimelineGridTileStore {
       devicePixelRatio: request.devicePixelRatio,
       paperGround: painter.paperGround,
       blockFrameLines: painter.blockFrameLines,
+      blockPictures: painter.blockPictures,
       unnamedMark: painter.unnamedMark,
       framesPerSecond: painter.framesPerSecond,
       shown: painter.shown,
@@ -1845,6 +1846,7 @@ class _TileEntry {
     required this.devicePixelRatio,
     required this.paperGround,
     required this.blockFrameLines,
+    required this.blockPictures,
     required this.unnamedMark,
     required this.framesPerSecond,
     required this.shown,
@@ -1910,6 +1912,7 @@ class _TileEntry {
   /// can put the lines back, and a flip of it must re-bake — a stale tile
   /// would otherwise keep the other look until an unrelated bump.
   final bool blockFrameLines;
+  final bool blockPictures;
   final int framesPerSecond;
 
   /// The mark a drawing with no name wore — the user's pick (F-489), which
@@ -2066,6 +2069,7 @@ class _TileEntry {
         baseTextStyle == painter.baseTextStyle &&
         paperGround == painter.paperGround &&
         blockFrameLines == painter.blockFrameLines &&
+        blockPictures == painter.blockPictures &&
         unnamedMark == painter.unnamedMark &&
         framesPerSecond == painter.framesPerSecond &&
         shown == painter.shown &&

@@ -20,7 +20,7 @@ import 'package:anicel/src/models/track_conte_row.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/home_page.dart';
-import 'package:anicel/src/ui/storyboard_cut_blocks_painter.dart';
+import 'package:anicel/src/ui/panel_picture_paint.dart' show panelBandHeight;
 import 'package:anicel/src/ui/storyboard_layer_policy.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart';
 import 'package:anicel/src/ui/timeline/timeline_beat_lines.dart'
@@ -268,7 +268,7 @@ void main() {
       ),
     );
     final conteRow = conteRowRect(tester, _trackId.value);
-    const band = StoryboardCutBlocksPainter.bandHeight;
+    const band = panelBandHeight;
     // Panels in track order: cut 1's two and cut 3's two — cut 2 has none.
     expect(
       timelineRowChromeIds(tester, _trackId.value, prefix: _conteRow),

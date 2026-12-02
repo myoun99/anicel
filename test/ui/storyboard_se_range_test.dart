@@ -15,7 +15,7 @@ import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
-import 'package:anicel/src/ui/storyboard_cut_blocks_painter.dart';
+import 'package:anicel/src/ui/panel_picture_paint.dart' show panelBandHeight;
 import 'package:anicel/src/ui/storyboard_panel.dart';
 
 import '../helpers/storyboard_host.dart';
@@ -166,7 +166,7 @@ void main() {
     // The cut's own handle is its BAND: the block's middle is the strip,
     // which belongs to the cut's panels.
     final cutRowY =
-        cutRowTopLeft.dy + StoryboardCutBlocksPainter.bandHeight / 2;
+        cutRowTopLeft.dy + panelBandHeight / 2;
     final cutGesture = await tester.startGesture(
       Offset(cutRowTopLeft.dx + 1.5 * _pixelsPerFrame(tester), cutRowY),
       kind: PointerDeviceKind.mouse,

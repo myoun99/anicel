@@ -5,6 +5,20 @@ import 'package:flutter/painting.dart';
 
 import '../core/contain_rect.dart';
 import 'theme/app_theme.dart' show AppColors;
+import 'timeline/axis_turn.dart'
+    show endAcross, endAlong, rectAlong, startAcross, startAlong;
+
+/// A block's two thin bands' extent across it — at every row height: they
+/// never fold. A cut block's (`StoryboardCutBlockVisual.topBand`) and a
+/// frame block's in thumbnail mode (I-187), which writes in them.
+const double panelBandHeight = 13;
+
+/// The STRIP's slot across a block this [extent] across, block-local — what
+/// its two bands leave, where the pictures are drawn ([panelBandHeight]).
+({double top, double height}) panelStripBandOf(double extent) => (
+  top: panelBandHeight,
+  height: math.max(0.0, extent - panelBandHeight * 2),
+);
 
 /// How far a strip's matter — its plate and its pictures — stands in from
 /// each end of its block and from the start of each of its panels, the
@@ -27,18 +41,25 @@ import 'theme/app_theme.dart' show AppColors;
 /// 안가는데」.
 const double panelPartingWidth = 1;
 
-/// A panel's slot in a block's [strip]: the stretch [span] covers of it,
-/// less a parting at the panel's start and, where the strip ends, one at
-/// its end ([panelPartingWidth]) — where its picture is drawn, and where
-/// the partings stand. Each panel of a cut block; the one panel of a frame
-/// block, which is the whole block (I-187). No room left is no width.
-Rect panelSlotIn(Rect strip, ({double left, double right}) span) =>
-    Rect.fromLTRB(
-      math.max(span.left, strip.left) + panelPartingWidth,
-      strip.top,
-      math.min(span.right, strip.right - panelPartingWidth),
-      strip.bottom,
-    );
+/// A panel's slot in a block's [strip], whose frames run along [axis]: the
+/// stretch [span] covers of it, less a parting at the panel's start and,
+/// where the strip ends, one at its end ([panelPartingWidth]) — where its
+/// picture is drawn, and where the partings stand. Each panel of a cut
+/// block; the one panel of a frame block, which is the whole block (I-187),
+/// down an X-sheet's column as across a row (I-187-Q14). No room left is
+/// no extent.
+Rect panelSlotIn(
+  Rect strip,
+  ({double from, double to}) span, {
+  required Axis axis,
+}) => rectAlong(
+  axis,
+  along: (
+    from: math.max(span.from, startAlong(axis, strip)) + panelPartingWidth,
+    to: math.min(span.to, endAlong(axis, strip) - panelPartingWidth),
+  ),
+  across: (from: startAcross(axis, strip), to: endAcross(axis, strip)),
+);
 
 /// Where [image] lands in [slot]: the WHOLE picture, as large as the slot
 /// holds it undistorted, in its middle ([containRect]).

@@ -65,6 +65,7 @@ import '../services/audio/audio_peaks_extractor.dart';
 import '../services/fx_plugins/fx_plugin_outcomes.dart';
 import 'audio/sound_cannot_play.dart' show SoundCannotPlay, soundCannotPlayIn;
 import 'dialogs/link_window.dart' show LinkKind;
+import 'panel_picture_paint.dart' show panelBandHeight;
 import 'storyboard_cut_blocks_painter.dart';
 import 'storyboard_cut_thumbnail_store.dart' show StoryboardThumbnails;
 import 'storyboard_layer_policy.dart';
@@ -1035,7 +1036,7 @@ class StoryboardPanel extends StatefulWidget {
   /// 🗣️I-73 (유저 2026-10-08: 「띠 둘만 이사로 가자」, and the drawn
   /// proposal it answered: 「글자 띠 둘이 내려가 콘티 행이 됩니다. 한 번만
   /// 나옵니다. 높이 70 + 30」): the cut block keeps its own TWO bands
-  /// ([StoryboardCutBlocksPainter.bandHeight] each, 26px) and the picture
+  /// ([panelBandHeight] each, 26px) and the picture
   /// the 44px it had; the conte blocks' two went down to the conte row, a
   /// row of its own under this one. The floor is the bands alone: they never
   /// fold (유저 2026-09-25: 「띠는 v행 세로 줄어도 고정으로 그 자리에 두자」),
@@ -1055,7 +1056,7 @@ class StoryboardPanel extends StatefulWidget {
   // and the V-track splitter (2026-09-26) clamps to it
   // ([onResizeTrackLanes]).
   static const double minTrackLaneHeight =
-      StoryboardCutBlocksPainter.bandHeight * 2;
+      panelBandHeight * 2;
 
   /// The tallest a V row may grow for a film shot through [cameraFrame] on
   /// a screen of [devicePixelRatio]: the strip asks its picture at the
@@ -5518,7 +5519,7 @@ class _StoryboardTrackRow extends KeptPiece {
         // Every cut starts a plate and ends it, and the grips stand in the
         // plate's bands — in its round corners, which the block law rounds
         // for the plate and the grip alike.
-        gripBand: StoryboardCutBlocksPainter.bandHeight,
+        gripBand: panelBandHeight,
       ),
       geometry: frameGeometry,
       axis: Axis.horizontal,

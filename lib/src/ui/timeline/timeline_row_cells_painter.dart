@@ -20,6 +20,7 @@ import '../audio/waveform_painter.dart';
 import '../text/word_condensation.dart';
 import '../widgets/instant_tap_region.dart';
 import '../widgets/named.dart';
+import '../panel_picture_paint.dart' show panelStripBandOf;
 import 'axis_turn.dart'
     show
         endAcross,
@@ -156,6 +157,7 @@ class TimelineRowCellsPainter extends CustomPainter
     this.coverageIdentity,
     this.paperGround,
     this.blockFrameLines = false,
+    this.blockPictures = false,
     this.unnamedMark = defaultUnnamedDrawingMark,
     this.framesPerSecond = 0,
     this.shown = true,
@@ -328,6 +330,20 @@ class TimelineRowCellsPainter extends CustomPainter
   /// host has no grid to continue.
   @override
   final bool blockFrameLines;
+
+  /// Whether the row's blocks show their cels in their strips — I-187's
+  /// thumbnail mode, drawn over the cells
+  /// (`TimelineRowBlockPicturesPainter`): the words and the marks leave
+  /// the strip for the band above it ([writingAcross]), and no hold line is
+  /// drawn ([holdLinesIn]).
+  ///
+  /// 🗣️I-187-Q13 (유저 2026-12-02, M1 「위 띠에 쓴다」 · 유지선 없음):
+  /// 「마크는 이름이랑 위치 통일인건 알고있을거임. 물을것도없이 이름이랑
+  /// 위치같음」 — a cel's name and its marks in the top band, as a cut block
+  /// writes its number in its own; what stands where a name stands is not
+  /// asked again.
+  @override
+  final bool blockPictures;
 
   /// The mark a drawing with no name wears where its block starts — the
   /// host law's answer ([TimelineGridLaw], Preferences ▸ Display, F-489).
@@ -1368,6 +1384,10 @@ class TimelineRowCellsPainter extends CustomPainter
   /// A hold ghost is one entry of the timeline, so the walk is the
   /// timeline's — an entry at a time, never a cell at a time (I-22).
   Iterable<TimelineHoldLine> holdLinesIn(int from, int to) sync* {
+    // I-187-Q13 M1: none where the blocks show their pictures.
+    if (blockPictures) {
+      return;
+    }
     final timeline = layer.timeline;
     for (
       var start =
@@ -1568,13 +1588,12 @@ class TimelineRowCellsPainter extends CustomPainter
     final cell = cellRectFor(frameIndex);
     final cellStart = startAlong(axis, cell);
     final roomEnd = _wordRoomEnd(frameIndex, extentAlong(axis, word));
-    final paper = timelineRowPaperExtent(crossAxisExtent);
     return (
       axis: axis,
       room: rectAlong(
         axis,
         along: (from: cellStart, to: roomEnd),
-        across: (from: 0, to: paper),
+        across: writingAcross,
       ),
       cellStart: cellStart,
       // The cell the law laid (F-220), not the zoom's nominal width.
@@ -1584,10 +1603,22 @@ class TimelineRowCellsPainter extends CustomPainter
     );
   }
 
+  /// Where the row writes, across it — its words and its marks: its paper,
+  /// or the band above the strip where its blocks show their pictures
+  /// ([blockPictures], [panelStripBandOf]). PUBLIC: the probe surface.
+  ({double from, double to}) get writingAcross {
+    final paper = timelineRowPaperExtent(crossAxisExtent);
+    return (
+      from: 0,
+      to: blockPictures ? panelStripBandOf(paper).top : paper,
+    );
+  }
+
   /// Where the in-between mark of the cell at [frameIndex] stands, row-local,
-  /// and the box it fills: centred on the cell's paper, at the size of the
-  /// cell's word ([timelineInbetweenMarkSize]). PUBLIC: the tile emitter
-  /// bakes the mark exactly here.
+  /// and the box it fills: centred on the cell, across where the row writes
+  /// ([writingAcross]), at the size of the cell's word
+  /// ([timelineInbetweenMarkSize]) — a mark stands where a name does.
+  /// PUBLIC: the tile emitter bakes the mark exactly here.
   ///
   /// It keeps to its cell, so the tile that holds the cell is the only one
   /// that draws it — a word growing past its cell needed
@@ -1598,14 +1629,19 @@ class TimelineRowCellsPainter extends CustomPainter
     // The cell the law laid (F-220): a 1.3px zoom lays cells of 1 and 2,
     // and a mark sized from 1.3 left the 1px ones.
     final cell = cellRectFor(frameIndex).size;
+    final writing = writingAcross;
     return (
-      center: paper.center,
+      center: offsetAlong(
+        axis,
+        along: partAlong(axis, paper.center),
+        across: (writing.from + writing.to) / 2,
+      ),
       size: timelineInbetweenMarkSize(
         timelineBlockNameFontSize(baseTextStyle),
         cell: sizeAlong(
           axis,
           along: extentAlong(axis, cell),
-          across: extentAcross(axis, paper.size),
+          across: writing.to - writing.from,
         ),
       ),
     );
@@ -1808,6 +1844,7 @@ class TimelineRowCellsPainter extends CustomPainter
     // like any other (a theme change moves it).
     paperGround,
     blockFrameLines,
+    blockPictures,
     unnamedMark,
     framesPerSecond,
     shown,
@@ -1911,6 +1948,9 @@ Widget timelineRowCellsPaintArea({
   int? Function(int frame)? stepsUntilShown,
   Object? coverageIdentity,
   String substrateGeneration = '',
+
+  /// [TimelineRowCellsPainter.blockPictures].
+  bool blockPictures = false,
 }) {
   // Read LIVE: the row that built this closure survives zoom steps now.
   bool inWindow(int frameIndex) => geometry.value.contains(frameIndex);
@@ -2030,6 +2070,7 @@ Widget timelineRowCellsPaintArea({
             stepsUntilShown: stepsUntilShown,
             coverageIdentity: coverageIdentity,
             substrateGeneration: substrateGeneration,
+            blockPictures: blockPictures,
           ),
         ),
       ),
@@ -2059,6 +2100,7 @@ class _RowCellsPicture extends StatelessWidget {
     required this.stepsUntilShown,
     required this.coverageIdentity,
     required this.substrateGeneration,
+    required this.blockPictures,
   });
 
   final String keyPrefix;
@@ -2080,6 +2122,7 @@ class _RowCellsPicture extends StatelessWidget {
   final int? Function(int frame)? stepsUntilShown;
   final Object? coverageIdentity;
   final String substrateGeneration;
+  final bool blockPictures;
 
   @override
   Widget build(BuildContext context) {
@@ -2120,6 +2163,7 @@ class _RowCellsPicture extends StatelessWidget {
       paperGround: law?.ground,
       // And whether its lines cross the paper, in its own cadence.
       blockFrameLines: law?.blockFrameLines ?? false,
+      blockPictures: blockPictures,
       unnamedMark: TimelineGridLaw.unnamedMarkOf(context),
       framesPerSecond: law?.framesPerSecond ?? 0,
       // I-129: the eye its rail shows — heard past the row memo, as the

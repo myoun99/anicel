@@ -69,6 +69,7 @@ void main() {
     TextStyle baseTextStyle = const TextStyle(fontSize: 11),
     Color? paperGround,
     bool blockFrameLines = false,
+    bool blockPictures = false,
     InbetweenMark unnamedMark = defaultUnnamedDrawingMark,
     int framesPerSecond = 0,
     bool shown = true,
@@ -93,6 +94,7 @@ void main() {
       tileStore: store,
       paperGround: paperGround,
       blockFrameLines: blockFrameLines,
+      blockPictures: blockPictures,
       unnamedMark: unnamedMark,
       framesPerSecond: framesPerSecond,
       shown: shown,
@@ -880,5 +882,16 @@ void main() {
       isTrue,
       reason: 'kept for the mark it was baked with, not baked again',
     );
+
+    // I-187-Q13: a row whose blocks show their pictures writes above them.
+    final writtenAbove = painterFor(
+      layer,
+      store: store,
+      blockFrameLines: true,
+      framesPerSecond: 30,
+      unnamedMark: InbetweenMark.one,
+      blockPictures: true,
+    );
+    await landed(writtenAbove, fourth);
   });
 }

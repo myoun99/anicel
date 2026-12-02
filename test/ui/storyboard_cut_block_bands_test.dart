@@ -23,7 +23,8 @@ import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_conte_row.dart';
 import 'package:anicel/src/models/track_frame_range.dart';
 import 'package:anicel/src/models/track_id.dart';
-import 'package:anicel/src/ui/panel_picture_paint.dart' show panelPartingWidth;
+import 'package:anicel/src/ui/panel_picture_paint.dart'
+    show panelBandHeight, panelPartingWidth, panelStripBandOf;
 import 'package:anicel/src/ui/storyboard_cut_blocks_painter.dart';
 import 'package:anicel/src/ui/text/word_bake.dart' show wordBakePixelRatio;
 import 'package:anicel/src/ui/text/word_condensation.dart'
@@ -325,7 +326,7 @@ void main() {
   ) async {
     await _pump(tester, storyboardLayer: _dividedStoryboardLayer('cut-1'));
     final block = requireCutBlock(tester, 'cut-1');
-    const band = StoryboardCutBlocksPainter.bandHeight;
+    const band = panelBandHeight;
 
     expect(block.topBand.top, block.rect.top);
     expect(block.strip.top, block.topBand.bottom);
@@ -403,7 +404,7 @@ void main() {
       crossAxisExtent: floor,
     ).blocks().single;
 
-    const band = StoryboardCutBlocksPainter.bandHeight;
+    const band = panelBandHeight;
     expect(
       floor,
       band * 2,
@@ -1077,7 +1078,7 @@ void main() {
     ]) {
       await pumpAt(laneHeight);
       expect(asked, {
-        StoryboardCutBlocksPainter.stripBandOf(laneHeight).height * 2,
+        panelStripBandOf(laneHeight).height * 2,
       }, reason: 'a $laneHeight row, at twice the density');
     }
 
@@ -1096,7 +1097,7 @@ void main() {
     expect(StoryboardPanel.defaultTrackLaneHeight, 70);
     expect(
       StoryboardPanel.minTrackLaneHeight,
-      StoryboardCutBlocksPainter.bandHeight * 2,
+      panelBandHeight * 2,
     );
   });
 

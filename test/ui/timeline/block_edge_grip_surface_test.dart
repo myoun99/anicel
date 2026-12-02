@@ -21,7 +21,7 @@ import 'package:anicel/src/models/timeline_coverage.dart'
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
-import 'package:anicel/src/ui/storyboard_cut_blocks_painter.dart';
+import 'package:anicel/src/ui/panel_picture_paint.dart' show panelBandHeight;
 import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
 import 'package:anicel/src/ui/theme/conte_ink.dart';
 import 'package:anicel/src/ui/timeline/layer_label_controls.dart'
@@ -249,7 +249,7 @@ void main() {
     for (final grip in grips) {
       expect(
         grip.rect.height,
-        StoryboardCutBlocksPainter.bandHeight,
+        panelBandHeight,
         reason: '${grip.id}: a band deep',
       );
       expect(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/ui/panel_picture_paint.dart' show panelBandHeight;
 import 'package:anicel/src/ui/storyboard_cut_blocks_painter.dart';
 
 /// The cut row's blocks are PAINTED, so tests read them off the painter's
@@ -98,6 +99,6 @@ Offset cutBlockBandCenter(
   final rect = cutBlockScreenRect(tester, cutId, trackId: trackId);
   return Offset(
     rect.center.dx,
-    rect.top + StoryboardCutBlocksPainter.bandHeight / 2,
+    rect.top + panelBandHeight / 2,
   );
 }

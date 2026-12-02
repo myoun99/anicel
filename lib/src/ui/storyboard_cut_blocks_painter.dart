@@ -447,23 +447,12 @@ class StoryboardCutBlocksPainter extends CustomPainter
   ({int startIndex, int endIndexExclusive}) visibleFrameWindow() =>
       geometry.value.rowDrawnFrames(windowBucket);
 
-  /// The thin bands' height — at every row height: they never fold
-  /// ([StoryboardCutBlockVisual.topBand]).
-  static const double bandHeight = 13;
-
-  /// The STRIP's vertical slot in a row this tall, row-local — what the
-  /// cut's two bands leave, where the pictures are drawn.
-  static ({double top, double height}) stripBandOf(double rowHeight) => (
-    top: bandHeight,
-    height: math.max(0.0, rowHeight - bandHeight * 2),
-  );
-
   /// A block's three bands, top to bottom: the cut's, the strip, the cut's
-  /// ([stripBandOf]).
+  /// ([panelStripBandOf]).
   ({Rect top, Rect strip, Rect bottom}) _bandsOf(Rect rect) {
-    final band = stripBandOf(rect.height);
+    final band = panelStripBandOf(rect.height);
     Rect row(double top) =>
-        Rect.fromLTWH(rect.left, top, rect.width, bandHeight);
+        Rect.fromLTWH(rect.left, top, rect.width, panelBandHeight);
     return (
       top: row(rect.top),
       strip: Rect.fromLTWH(
@@ -472,7 +461,7 @@ class StoryboardCutBlocksPainter extends CustomPainter
         rect.width,
         band.height,
       ),
-      bottom: row(rect.bottom - bandHeight),
+      bottom: row(rect.bottom - panelBandHeight),
     );
   }
 
@@ -904,13 +893,13 @@ class StoryboardCutBlocksPainter extends CustomPainter
   /// Panel [cell]'s stretch along [block], in row-local x: measured in
   /// FRAMES like every other x on this row, and held inside the block (a
   /// block drawn at [minBlockWidth] is wider than its frames).
-  ({double left, double right}) _panelSpan(
+  ({double from, double to}) _panelSpan(
     StoryboardCutBlockVisual block,
     StoryboardCoverageCell cell,
   ) {
     final rect = block.rect;
     if (_cellExtent <= 0) {
-      return (left: rect.left, right: rect.right);
+      return (from: rect.left, to: rect.right);
     }
     // The cut's first frame: a block starts on its cut's first boundary.
     final g = geometry.value;
@@ -921,8 +910,8 @@ class StoryboardCutBlocksPainter extends CustomPainter
       _cellExtent,
     );
     return (
-      left: math.max(rect.left, _left(start + cell.startIndex)),
-      right: math.min(rect.right, _left(start + cell.endIndexExclusive)),
+      from: math.max(rect.left, _left(start + cell.startIndex)),
+      to: math.min(rect.right, _left(start + cell.endIndexExclusive)),
     );
   }
 
@@ -1006,7 +995,11 @@ class StoryboardCutBlocksPainter extends CustomPainter
       return;
     }
     for (var index = 0; index < block.cells.length; index += 1) {
-      final slot = panelSlotIn(inner, _panelSpan(block, block.cells[index]));
+      final slot = panelSlotIn(
+        inner,
+        _panelSpan(block, block.cells[index]),
+        axis: Axis.horizontal,
+      );
       if (slot.width > 0) {
         yield (index: index, slot: slot);
       }

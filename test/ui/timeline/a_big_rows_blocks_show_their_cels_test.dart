@@ -9,18 +9,21 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/timeline_repeat.dart' show rederiveRunBehaviors;
 import 'package:anicel/src/ui/panel_picture_paint.dart'
-    show panelPartingWidth;
-import 'package:anicel/src/ui/storyboard_cut_blocks_painter.dart'
-    show StoryboardCutBlocksPainter;
+    show panelPartingWidth, panelStripBandOf;
 import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
+import 'package:anicel/src/ui/timeline/axis_turn.dart'
+    show partAcross, partAlong, sizeAlong;
 import 'package:anicel/src/ui/timeline/row_picture.dart';
 import 'package:anicel/src/ui/timeline/timeline_beat_lines.dart'
     show timelineRowPaperExtent;
 import 'package:anicel/src/ui/timeline/timeline_frame_cells_row.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_block_pictures.dart';
+import 'package:anicel/src/ui/timeline/timeline_row_cells_painter.dart';
 
 import '../../helpers/exposure_of.dart';
+import '../../helpers/run_edge_fixtures.dart' show holdMark;
 import 'timeline_frame_geometry_probe.dart';
 
 /// 🗣️I-187 (유저 2026-12-02) 걸음 3 — 「블록 그림(컷 블록과 같은 코드)」: a
@@ -29,6 +32,11 @@ import 'timeline_frame_geometry_probe.dart';
 /// 체크무늬(TVP 처럼)」. Each block's strip is a plate with the cel the
 /// block shows held to its left, standing in from the block's ends by the
 /// cut block's parting; the bands are the block's paper, under it.
+///
+/// 🗣️I-187-Q13 (M1 「위 띠에 쓴다」 · 유지선 없음): 「마크는 이름이랑 위치
+/// 통일인건 알고있을거임. 물을것도없이 이름이랑 위치같음」 — its names and
+/// marks in the band above the strip, no hold line. 🗣️I-187-Q14 (X1 「X시트도
+/// 썸네일 모드」): down an X-sheet's big column by the same code.
 void main() {
   const cell = 24.0;
   const row = 84.0;
@@ -104,14 +112,14 @@ void main() {
       RowPictures pictures, {
       Layer? of,
       double devicePixelRatio = 1,
+      Axis axis = Axis.horizontal,
     }) async {
       await tester.pumpWidget(
         Center(
           child: RepaintBoundary(
             key: boundary,
-            child: SizedBox(
-              width: 16 * cell,
-              height: row,
+            child: SizedBox.fromSize(
+              size: sizeAlong(axis, along: 16 * cell, across: row),
               child: CustomPaint(
                 painter: TimelineRowBlockPicturesPainter(
                   layer: of ?? layer,
@@ -120,6 +128,7 @@ void main() {
                     frameEndIndexExclusive: 16,
                   ),
                   crossAxisExtent: row,
+                  axis: axis,
                   pictures: pictures,
                   plate: plate,
                   devicePixelRatio: devicePixelRatio,
@@ -150,7 +159,7 @@ void main() {
       );
     }
 
-    final strip = StoryboardCutBlocksPainter.stripBandOf(
+    final strip = panelStripBandOf(
       timelineRowPaperExtent(row),
     );
     final stripTop = strip.top;
@@ -191,6 +200,7 @@ void main() {
         layer: long,
         geometry: geometry,
         crossAxisExtent: row,
+        axis: Axis.horizontal,
         pictures: (
           standsAt: (_) => 0,
           at: (_, frame, {required shownHeight}) {
@@ -330,6 +340,123 @@ void main() {
         AppColors.washUp,
       );
     });
+
+    testWidgets('🚨down an x-sheet column, the same: its cel held to the '
+        'block\'s top past the parting, the bands to its two sides', (
+      tester,
+    ) async {
+      final f1 = (await tester.runAsync(() => solidImage(16, 9, red)))!;
+      addTearDown(f1.dispose);
+      final image = await painted(
+        tester,
+        cels(f1).pictures,
+        axis: Axis.vertical,
+      );
+      const top = panelPartingWidth;
+      // f1's slot is 70 tall and as wide as the strip: its 16:9 canvas
+      // fills it across, held to the top, and the plate shows under it.
+      expect(await pixel(tester, image, stripTop + 1, top + 1), red);
+      expect(await pixel(tester, image, stripBottom - 2, top + 1), red);
+      expect(
+        await pixel(tester, image, stripTop + 1, 3 * cell - 4),
+        plate,
+        reason: 'the plate, under the picture held to the top',
+      );
+      expect(
+        await pixel(tester, image, stripTop + 1, 0),
+        nothing,
+        reason: 'the parting at the block\'s start',
+      );
+      expect(
+        await pixel(tester, image, stripTop + 1, 3 * cell - 1),
+        nothing,
+        reason: 'the parting at its end',
+      );
+      expect(
+        await pixel(tester, image, stripTop - 2, top + 1),
+        nothing,
+        reason: 'the band before the strip',
+      );
+      expect(
+        await pixel(tester, image, stripBottom + 2, top + 1),
+        nothing,
+        reason: 'the band after it',
+      );
+    });
+  });
+
+  group('where a big row writes (I-187-Q13 M1)', () {
+    const style = TextStyle(fontSize: 11);
+    final paper = timelineRowPaperExtent(row);
+    final band = panelStripBandOf(paper).top;
+
+    TimelineRowCellsPainter cellsOf(
+      Layer of, {
+      required bool blockPictures,
+      Axis axis = Axis.horizontal,
+    }) => TimelineRowCellsPainter(
+      layer: of,
+      geometry: testFrameGeometry(
+        frameCellExtent: cell,
+        frameEndIndexExclusive: 16,
+      ),
+      crossAxisExtent: row,
+      exposureStateForLayer: exposureOf,
+      colorScheme: const ColorScheme.dark(),
+      baseTextStyle: style,
+      axis: axis,
+      blockPictures: blockPictures,
+    );
+
+    for (final axis in Axis.values) {
+      test('🚨${axis.name}: where its blocks show their pictures, a row '
+          'writes in the band before the strip — a name and a mark alike, '
+          'each where it stands along; elsewhere on its paper', () {
+        final above = cellsOf(layer, blockPictures: true, axis: axis);
+        final onPaper = cellsOf(layer, blockPictures: false, axis: axis);
+        expect(above.writingAcross, (from: 0.0, to: band));
+        expect(onPaper.writingAcross, (from: 0.0, to: paper));
+
+        final mark = above.inbetweenMarkLayoutFor(4).center;
+        final markOnPaper = onPaper.inbetweenMarkLayoutFor(4).center;
+        expect(partAcross(axis, mark), band / 2);
+        expect(partAcross(axis, markOnPaper), paper / 2);
+        expect(partAlong(axis, mark), partAlong(axis, markOnPaper));
+
+        final name = above.cellWordSetFor(0, '1', style).origin;
+        final nameOnPaper = onPaper.cellWordSetFor(0, '1', style).origin;
+        expect(partAcross(axis, name), lessThan(band / 2));
+        expect(partAcross(axis, nameOnPaper), greaterThan(band));
+        expect(partAlong(axis, name), partAlong(axis, nameOnPaper));
+      });
+    }
+
+    test('🚨and draws no hold line there (「유지선 없음」)', () {
+      final held = rederiveRunBehaviors(
+        Layer(
+          id: const LayerId('held'),
+          name: 'H',
+          kind: LayerKind.animation,
+          frames: [
+            Frame(id: const FrameId('f1'), duration: 1, strokes: const []),
+          ],
+          timeline: const {
+            2: TimelineExposure.drawing(
+              FrameId('f1'),
+              length: 3,
+              endEdge: holdMark,
+            ),
+          },
+        ),
+        drawnFrameCount: 12,
+      );
+      expect(
+        cellsOf(held, blockPictures: false).holdLinesIn(0, 12),
+        isNotEmpty,
+        reason: '⛔전제: the row holds',
+      );
+      expect(cellsOf(held, blockPictures: true).holdLinesIn(0, 12), isEmpty);
+    });
   });
 
   group('a big row\'s cells row', () {
@@ -341,9 +468,8 @@ void main() {
       home: Scaffold(
         body: Align(
           alignment: Alignment.topLeft,
-          child: SizedBox(
-            width: 16 * cell,
-            height: row,
+          child: SizedBox.fromSize(
+            size: sizeAlong(axis, along: 16 * cell, across: row),
             child: TimelineFrameCellsRow(
               axis: axis,
               layer: layer,
@@ -369,6 +495,12 @@ void main() {
           widget.painter is TimelineRowBlockPicturesPainter,
     );
 
+    TimelineRowCellsPainter cells(WidgetTester tester) => tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((paint) => paint.painter)
+        .whereType<TimelineRowCellsPainter>()
+        .single;
+
     testWidgets('🚨a row handed pictures lays its blocks\' over its cells, of '
         'the layer it shows; a row handed none lays none', (tester) async {
       final f1 = (await tester.runAsync(() => solidImage(16, 9, red)))!;
@@ -381,25 +513,30 @@ void main() {
               as TimelineRowBlockPicturesPainter;
       expect(painter.layer.id, layer.id);
       expect(painter.pictures, pictures);
+      expect(cells(tester).blockPictures, isTrue, reason: 'it writes above');
 
       await tester.pumpWidget(host(pictures: null, onSelectFrame: (_) {}));
       expect(blockPictures(), findsNothing);
+      expect(cells(tester).blockPictures, isFalse);
     });
 
-    testWidgets('an x-sheet column lays none — asked (I-187-Q14)', (
+    testWidgets('🚨an x-sheet column lays its blocks\' too, by the same '
+        'painter turned down it, and writes above them (I-187-Q14 X1)', (
       tester,
     ) async {
       final f1 = (await tester.runAsync(() => solidImage(16, 9, red)))!;
       addTearDown(f1.dispose);
+      final (:pictures, asked: _) = cels(f1);
       await tester.pumpWidget(
-        host(
-          pictures: cels(f1).pictures,
-          onSelectFrame: (_) {},
-          axis: Axis.vertical,
-        ),
+        host(pictures: pictures, onSelectFrame: (_) {}, axis: Axis.vertical),
       );
-      expect(find.byType(TimelineFrameCellsRow), findsOneWidget);
-      expect(blockPictures(), findsNothing);
+      expect(blockPictures(), findsOneWidget);
+      final painter =
+          tester.widget<CustomPaint>(blockPictures()).painter!
+              as TimelineRowBlockPicturesPainter;
+      expect(painter.axis, Axis.vertical);
+      expect(painter.pictures, pictures);
+      expect(cells(tester).blockPictures, isTrue);
     });
 
     testWidgets('🚨a press on a block\'s picture is a press on its cell — '

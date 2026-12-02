@@ -479,10 +479,11 @@ class TimelineFrameCellsRow extends StatelessWidget {
   /// A big row's frame blocks in thumbnail mode
   /// ([TimelineRowBlockPicturesPainter]), of the layer the row SHOWS
   /// ([_Shown]) — over its cells, under the selection, the chrome and every
-  /// gesture. The x-sheet's columns are asked about (I-187-Q14).
+  /// gesture. Down an X-sheet's column as across a timeline's row
+  /// (I-187-Q14 X1).
   Widget? _blockPictures() {
     final pictures = this.pictures;
-    if (pictures == null || axis != Axis.horizontal) {
+    if (pictures == null) {
       return null;
     }
     return Positioned.fill(
@@ -493,6 +494,7 @@ class TimelineFrameCellsRow extends StatelessWidget {
             layer: shows.shown,
             geometry: geometry,
             crossAxisExtent: crossAxisExtent,
+            axis: axis,
             pictures: pictures,
             plate: storyboardCutBlockBackgroundColor(
               Theme.of(context).colorScheme,
@@ -739,6 +741,9 @@ class TimelineFrameCellsRow extends StatelessWidget {
         : exposureStateForLayer,
     frameNameForLayer: frameNameForLayer,
     celContent: celContent,
+    // I-187-Q13: where the blocks show their pictures, the words leave the
+    // strip for the band above it.
+    blockPictures: pictures != null,
     // ㉘: what this row's coverage follows when it is not the layer.
     coverageIdentity: coverageIdentity,
     onSelectLayer: onSelectLayer,

@@ -21,7 +21,7 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/home_page.dart';
-import 'package:anicel/src/ui/storyboard_cut_blocks_painter.dart';
+import 'package:anicel/src/ui/panel_picture_paint.dart' show panelBandHeight;
 import 'package:anicel/src/ui/storyboard_panel.dart';
 import 'package:anicel/src/ui/storyboard_tab_host.dart';
 import 'package:anicel/src/ui/timeline/timeline_beat_lines.dart'
@@ -197,7 +197,7 @@ Offset _bandPoint(WidgetTester tester, int globalFrame) {
   final rect = _cutRowRect(tester);
   return Offset(
     rect.left + (globalFrame + 0.5) * _pixelsPerFrame(tester),
-    rect.top + StoryboardCutBlocksPainter.bandHeight / 2,
+    rect.top + panelBandHeight / 2,
   );
 }
 
@@ -944,7 +944,7 @@ void main() {
         tester,
         Offset(
           row.left + 13.5 * _pixelsPerFrame(tester),
-          row.bottom - StoryboardCutBlocksPainter.bandHeight / 2,
+          row.bottom - panelBandHeight / 2,
         ),
       );
 
