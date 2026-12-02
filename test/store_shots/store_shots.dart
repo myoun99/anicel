@@ -891,9 +891,13 @@ Future<void> conteAtWork(WidgetTester tester) async {
   final panel = tester.getRect(timesheetPanel());
   await tester.tap(byKey('timeline-mode-conte-button'));
   await settleReal(tester, 20);
+  // The wheel near the panel's top, as far down as the guide's window has
+  // it: an unscaled 190 fell below a phone's 184-tall panel and rolled the
+  // timeline under it (the 12-03 night set — the sheet stayed unzoomed).
+  final down = scaled(tester, const Offset(0, 190)).dy;
   final wheel = TestPointer(1, PointerDeviceKind.mouse);
   await tester.sendEventToBinding(
-    wheel.hover(Offset(panel.center.dx, panel.top + 190)),
+    wheel.hover(Offset(panel.center.dx, panel.top + down)),
   );
   for (var tick = 0; tick < 4; tick++) {
     await tester.sendEventToBinding(wheel.scroll(const Offset(0, -120)));
