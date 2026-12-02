@@ -1349,7 +1349,16 @@ void main() {
   /// writes on (cells or pages): how many there are and whose they are are
   /// two questions. 🔬`clean_code_diff` against master (`41e3369dd`) names
   /// that one added and nothing gone.
-  const wideSignatures = 475;
+  ///
+  /// ⚠️475 → 474 on 2026-12-02, following one down (I-73-cross-cut-sweep ②,
+  /// H75 — 유저 2026-11-24: 「콘티레이어도 동일하게 싱크어태치랑 블록
+  /// 그림교체라던가 가능하게」). `FrameRangeMoveDrag._tradingPictures` (five
+  /// → four) is handed its trades as ONE `PictureTradeScope` — the rows,
+  /// the span, the hand, and how a cut's own rows read on the drag's axis —
+  /// of which the track's band hands one per cut it reaches. 🔬
+  /// `clean_code_diff` against master (`a3489792e`), the lane rebased on
+  /// it, names that one gone and nothing added.
+  const wideSignatures = 474;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took

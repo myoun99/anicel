@@ -957,8 +957,36 @@ import '../../tool/refactor/clone_scan.dart';
 /// drop slot into where it lands in the stack (`modelInsertionForSlot`).
 /// Not one algorithm, so nothing to share. 🔬`clones.dart` on the lane
 /// over master (`85e30eb3d`, at 79): this one added, none gone.
+/// 80 → 79 (2026-12-02, I-73-cross-cut-sweep ② — the panels' band is the
+/// track's, and a band over the conte trades pictures as the cut's span
+/// does, H75). 🔬`clones.dart` on the lane over master (`a3489792e`, at
+/// 80): three gone — `beginOnTrackAxis | LaneRangeMoveDrag.begin`,
+/// `_cutLocalBlockStartsByLayer | trackSelectionBlockStartsByLayer`,
+/// `trackSelectionBlockStartsByLayer | trackSeCreationGaps` (the band's
+/// block starts are one walk, `_blockStartsIn`) — and two added:
+///
+///     42 tokens
+///       lib/src/models/conte_line_move.dart  conteRidersCarried
+///       lib/src/services/editing/layer_merge_plan.dart  planLayerMerge
+///
+/// a candidate and not a clone: the scaffold of nested loops over records
+/// is all they share — one carries a synced row's cels with the panels
+/// they hang on into the cut those join, the other merges rows' cels.
+///
+///     41 tokens
+///       lib/src/ui/storyboard/storyboard_conte_row.dart
+///         _StoryboardConteRow.facts
+///       lib/src/ui/storyboard_panel.dart  _StoryboardSeRow.facts
+///
+/// the same three facts of the track's band a row takes part in (what its
+/// sweeps select through, what the rail swept, the rows a move may land
+/// on), which the conte's rows now take as the S rows do. The three are
+/// carried as fields by four row pieces and spelled at each place one is
+/// built — 🔜one object for the band a row takes part in (card
+/// the-track-band-a-row-takes-part-in-is-one-object), which takes this
+/// pair with it.
 void main() {
-  const ceiling = 80;
+  const ceiling = 79;
 
   test(
     'clone candidates across bodies do not grow past the round\'s count',
