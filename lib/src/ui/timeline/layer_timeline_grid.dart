@@ -1201,8 +1201,10 @@ class _LayerTimelineGridState extends State<LayerTimelineGrid>
                 railAxis: Axis.horizontal,
                 scrollbarLaneExtent: _metrics.verticalScrollbarWidth,
               );
-              final railWindowExtent = _railRows._railExtent.windowExtent(
-                _railRows.naturalRailWidth,
+              final railWindowExtent = layerRailWindowOnTheGrid(
+                context,
+                _railRows._railExtent,
+                naturalExtent: _railRows.naturalRailWidth,
                 availableExtent: availableRailExtent,
               );
               // Viewport paper fill (UI-R12 #16): however wide the cell

@@ -2296,8 +2296,10 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
     _stripViewportWidth = constraints.hasBoundedWidth
         ? (constraints.maxWidth -
                   StoryboardPanel._scrollbarLaneWidth -
-                  _railRows._railExtent.windowExtent(
-                    _naturalRailWidth,
+                  layerRailWindowOnTheGrid(
+                    context,
+                    _railRows._railExtent,
+                    naturalExtent: _naturalRailWidth,
                     availableExtent: _availableRailWidth,
                   ) -
                   LayerRailSplitter.thickness)
@@ -2428,8 +2430,10 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
     // bar and the strips in the middle; the two horizontal bars pinned
     // on the bottom.
     final availableRailWidth = _availableRailWidth;
-    final railWindowExtent = _railRows._railExtent.windowExtent(
-      _naturalRailWidth,
+    final railWindowExtent = layerRailWindowOnTheGrid(
+      context,
+      _railRows._railExtent,
+      naturalExtent: _naturalRailWidth,
       availableExtent: availableRailWidth,
     );
     final frame = _StoryboardBodyFrame(

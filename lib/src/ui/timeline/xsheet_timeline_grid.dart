@@ -1017,8 +1017,10 @@ class _XSheetTimelineGridState extends State<XSheetTimelineGrid>
               railAxis: Axis.vertical,
               scrollbarLaneExtent: layerAxisScrollbarExtent,
             );
-            final headerBlockHeight = _railExtent.windowExtent(
-              naturalHeaderBlockExtent,
+            final headerBlockHeight = layerRailWindowOnTheGrid(
+              context,
+              _railExtent,
+              naturalExtent: naturalHeaderBlockExtent,
               availableExtent: availableHeaderExtent,
             );
             // The grip's own slot gives ground last: in a panel so short
