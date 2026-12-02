@@ -2,11 +2,10 @@ import 'dart:collection';
 
 import 'attached_layer_resolve.dart' show isSyncedAttachedLayer;
 import 'block_run_move.dart';
-import 'cel_rekey.dart' show CelCutCrossing;
+import 'cel_rekey.dart' show CelCutCarry, CelCutCrossing;
 import 'conte_group.dart';
 import 'cut.dart';
 import 'cut_id.dart';
-import 'frame.dart';
 import 'frame_id.dart';
 import 'layer.dart';
 import 'layer_id.dart';
@@ -70,6 +69,16 @@ class ConteLineMovePlan {
 /// One panel of the line: the cut it stands in and its block there.
 typedef _Panel = ({int cut, TimelineDrawingBlock block});
 
+/// A run of the line's panels: the indices of its first and last.
+typedef _Run = ({int runStart, int runEnd});
+
+typedef _CrossingRefused =
+    bool Function(
+      CutId cutId,
+      FrameId cel,
+      Map<int, TimelineExposure> laneAfter,
+    );
+
 /// Plans moving the panels [band] holds whole along [line] — the track's
 /// cuts' conte rows in track order — by [frameDelta] frames of the line
 /// (the frames of its cuts, the gaps between them not counted).
@@ -102,82 +111,99 @@ ConteLineMovePlan? planConteLineMove({
   if (run == null) {
     return null;
   }
-  final (:runStart, :runEnd) = run;
   // The conte tiles its cut: no panel has room in front of it.
   final slots = <BlockMoveSlot>[
     for (final panel in panels) (leadingGap: 0, length: panel.block.length),
   ];
   final layout = planBlockRunMove(
     slots: slots,
-    runStart: runStart,
-    runEnd: runEnd,
+    runStart: run.runStart,
+    runEnd: run.runEnd,
     frameDelta: frameDelta,
     axisEndExclusive: _lengthOf([for (final panel in panels) panel.block]),
   );
   final runCut = _cutTheRunJoins(
     panels,
     layout,
-    rank: layout.order.indexOf(runStart),
-    runLength: runEnd - runStart + 1,
-    originalRank: runStart,
-    wanted: slotStartsOf(slots)[runStart] + frameDelta,
+    run,
+    wanted: slotStartsOf(slots)[run.runStart] + frameDelta,
   );
   final members = List.generate(line.length, (_) => <TimelineDrawingBlock>[]);
   for (final index in layout.order) {
-    final moving = index >= runStart && index <= runEnd;
+    final moving = index >= run.runStart && index <= run.runEnd;
     members[moving ? runCut : panels[index].cut].add(panels[index].block);
   }
   if (members.any((cut) => cut.isEmpty)) {
     return null;
   }
-  final crossings = <CelCutCrossing>[
-    for (var index = runStart; index <= runEnd; index += 1)
-      if (panels[index].cut != runCut)
-        (
-          from: line[panels[index].cut].cutId,
-          fromRow: line[panels[index].cut].row.id,
-          to: line[runCut].cutId,
-          toRow: line[runCut].row.id,
-          cel: panels[index].block.frameId,
-        ),
-  ];
+  final crossings = _crossingsOf(line, panels, run, runCut);
   final rows = _rowsRelaid(line, panels, members, crossings);
   if (rows == null ||
       rows.isEmpty ||
-      crossings.any(
-        (crossing) =>
-            crossingRefused?.call(
-              crossing.from,
-              crossing.cel,
-              rows[crossing.from]!.timeline,
-            ) ??
-            false,
-      )) {
+      _anyRefused(crossings, rows, crossingRefused)) {
     return null;
   }
+  final moved = [
+    for (var index = run.runStart; index <= run.runEnd; index += 1)
+      panels[index].block,
+  ];
   return ConteLineMovePlan(
     rows: rows,
-    lengths: {
-      for (final (index, cut) in line.indexed)
-        if (_lengthOf(members[index]) != _lengthOfCut(panels, index))
-          cut.cutId: _lengthOf(members[index]),
-    },
+    lengths: _lengthsChanged(line, panels, members),
     crossings: crossings,
-    landed: _landed(
-      line[runCut],
-      members[runCut],
-      first: panels[runStart].block,
-      length: _lengthOf([
-        for (var index = runStart; index <= runEnd; index += 1)
-          panels[index].block,
-      ]),
-    ),
+    landed: _landed(line[runCut], members[runCut], moved),
   );
 }
 
+/// The cels of [run]'s panels that leave their cut for [runCut], in the
+/// order of the line.
+List<CelCutCrossing> _crossingsOf(
+  List<ConteLineCut> line,
+  List<_Panel> panels,
+  _Run run,
+  int runCut,
+) => [
+  for (var index = run.runStart; index <= run.runEnd; index += 1)
+    if (panels[index].cut != runCut)
+      (
+        from: line[panels[index].cut].cutId,
+        fromRow: line[panels[index].cut].row.id,
+        to: line[runCut].cutId,
+        toRow: line[runCut].row.id,
+        cel: panels[index].block.frameId,
+      ),
+];
+
+/// Whether [refused] refuses any of [crossings] — each asked with the lane
+/// [rows] leaves the row it leaves.
+bool _anyRefused(
+  List<CelCutCrossing> crossings,
+  Map<CutId, Layer> rows,
+  _CrossingRefused? refused,
+) => crossings.any(
+  (crossing) =>
+      refused?.call(
+        crossing.from,
+        crossing.cel,
+        rows[crossing.from]!.timeline,
+      ) ??
+      false,
+);
+
+/// Each cut of [line] whose length [members] changes, and its new length.
+Map<CutId, int> _lengthsChanged(
+  List<ConteLineCut> line,
+  List<_Panel> panels,
+  List<List<TimelineDrawingBlock>> members,
+) => {
+  for (final (index, cut) in line.indexed)
+    if (_lengthOf(members[index]) != _lengthOfCut(panels, index))
+      cut.cutId: _lengthOf(members[index]),
+};
+
 /// The run of [panels] [band] holds whole, as the indices of its first and
 /// last; null when it holds none, or not one unbroken run.
-({int runStart, int runEnd})? _runOf(
+_Run? _runOf(
   List<_Panel> panels,
   List<ConteLineCut> line,
   List<ConteLinePiece> band,
@@ -198,17 +224,20 @@ ConteLineMovePlan? planConteLineMove({
   return (runStart: heldAt.first, runEnd: heldAt.last);
 }
 
-/// The line cut the run stands in where [layout] leaves it at [rank] —
-/// the cut of the panels on either side of it, or, between two cuts, the
-/// one the hand decides (see the file's note).
+/// The line cut [run] stands in where [layout] leaves it — the cut of the
+/// panels on either side of it, or, between two cuts, the one the hand
+/// decides (see the file's note): [wanted] is where the hand put its first
+/// panel.
 int _cutTheRunJoins(
   List<_Panel> panels,
-  BlockRunMoveLayout layout, {
-  required int rank,
-  required int runLength,
-  required int originalRank,
+  BlockRunMoveLayout layout,
+  _Run run, {
   required int wanted,
 }) {
+  // [BlockRunMoveLayout.order] holds the panels' indices, so a panel's
+  // index is its rank before the move.
+  final rank = layout.order.indexOf(run.runStart);
+  final runLength = run.runEnd - run.runStart + 1;
   final behind = rank == 0 ? null : panels[layout.order[rank - 1]].cut;
   final ahead = rank + runLength >= layout.order.length
       ? null
@@ -220,22 +249,20 @@ int _cutTheRunJoins(
   if (push != 0) {
     return push > 0 ? ahead : behind;
   }
-  return rank > originalRank ? behind : ahead;
+  return rank > run.runStart ? behind : ahead;
 }
 
 /// Each row of [line] whose panels [members] changes, laid again from its
-/// conte start, with the cels [crossings] carries in and out of it; null
-/// where a cel crossing in meets one of the same name there.
+/// conte start, with the cels [crossings] carries in and out of it
+/// ([CelCutCarry]); null where a cel crossing in meets one of the same name
+/// there.
 Map<CutId, Layer>? _rowsRelaid(
   List<ConteLineCut> line,
   List<_Panel> panels,
   List<List<TimelineDrawingBlock>> members,
   List<CelCutCrossing> crossings,
 ) {
-  final framesById = <FrameId, Frame>{
-    for (final cut in line)
-      for (final frame in cut.row.frames) frame.id: frame,
-  };
+  final carry = CelCutCarry([for (final cut in line) cut.row], crossings);
   final rows = <CutId, Layer>{};
   for (final (index, cut) in line.indexed) {
     final before = [
@@ -245,32 +272,17 @@ Map<CutId, Layer>? _rowsRelaid(
     if (_sameBlocks(before, members[index])) {
       continue;
     }
-    final leaving = {
-      for (final crossing in crossings)
-        if (crossing.from == cut.cutId) crossing.cel,
-    };
-    final arriving = [
-      for (final crossing in crossings)
-        if (crossing.to == cut.cutId) crossing.cel,
-    ];
-    final own = {for (final frame in cut.row.frames) frame.id};
-    if (arriving.any(own.contains)) {
-      return null;
-    }
     final timeline = SplayTreeMap<int, TimelineExposure>();
     var at = layerBlockFloor(cut.row);
     for (final block in members[index]) {
       timeline[at] = block.entry;
       at += block.length;
     }
-    rows[cut.cutId] = cut.row.copyWith(
-      timeline: timeline,
-      frames: [
-        for (final frame in cut.row.frames)
-          if (!leaving.contains(frame.id)) frame,
-        for (final cel in arriving) framesById[cel]!,
-      ],
-    );
+    final laid = carry.relaid(cut.row, timeline);
+    if (laid == null) {
+      return null;
+    }
+    rows[cut.cutId] = laid;
   }
   return rows;
 }
@@ -298,22 +310,25 @@ int _lengthOfCut(List<_Panel> panels, int cut) => _lengthOf([
     if (panel.cut == cut) panel.block,
 ]);
 
-/// Where the run whose first panel is [first] stands in [cut] once
+/// Where [run] — the panels moved, in order — stands in [cut] once
 /// [members] lays it.
 ConteLinePiece _landed(
   ConteLineCut cut,
-  List<TimelineDrawingBlock> members, {
-  required TimelineDrawingBlock first,
-  required int length,
-}) {
+  List<TimelineDrawingBlock> members,
+  List<TimelineDrawingBlock> run,
+) {
   var start = layerBlockFloor(cut.row);
   for (final block in members) {
-    if (identical(block, first)) {
+    if (identical(block, run.first)) {
       break;
     }
     start += block.length;
   }
-  return (cutId: cut.cutId, start: start, endExclusive: start + length);
+  return (
+    cutId: cut.cutId,
+    start: start,
+    endExclusive: start + _lengthOf(run),
+  );
 }
 
 /// The rows riding the conte that [crossings] carry cels between, as they

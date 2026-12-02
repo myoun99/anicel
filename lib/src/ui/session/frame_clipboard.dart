@@ -7,6 +7,7 @@ import '../../models/attached_layer_resolve.dart';
 import '../../models/audio_clip.dart';
 import '../../models/bitmap_surface.dart';
 import '../../models/canvas_size.dart';
+import '../../models/cut.dart' show Cut;
 import '../../models/exposure_instruction.dart';
 import '../../models/frame.dart';
 import '../../models/frame_id.dart';
@@ -18,6 +19,7 @@ import '../../models/timeline_exposure.dart';
 import '../../models/timeline_row_address.dart';
 import '../../models/timeline_repeat.dart' show ghostFreeTimeline;
 import '../../models/timeline_splice.dart';
+import '../../models/track_frame_range.dart';
 import '../../services/bitmap_surface_geometry.dart'
     show resizeBitmapSurfaceCanvas;
 import '../../services/command.dart' show WorkAhead;
@@ -25,7 +27,8 @@ import '../../services/commands/cel_picture_replace_command.dart';
 import '../../services/editing/cut_duplicate_helpers.dart'
     show MirrorCopies, mirrorCopiesFor;
 import '../../services/media/media_byte_source.dart' show MediaByteSource;
-import '../../services/project_lookup.dart' show attachedMirrorGroupOf;
+import '../../services/project_lookup.dart'
+    show attachedMirrorGroupOf, cutIdOfLayer;
 import '../../services/persistence/media_staging_store.dart';
 import 'render_caches.dart';
 import 'active_cut_controllers.dart';
@@ -36,6 +39,7 @@ import 'independent_clip_mint.dart';
 import 'lane_homes.dart' show KeyCopy, LanesAlone;
 import 'lane_verbs.dart';
 import 'pixel_editing.dart';
+import 'row_written_by_id.dart';
 import 'session_roles.dart';
 import 'what_a_copy_brings.dart';
 
@@ -63,6 +67,11 @@ class FrameClipboard implements BringsMedia {
     required MediaByteSource Function(String poolPath) mediaBytesOf,
     required MediaStagingStore staging,
     required LaneVerbs laneVerbs,
+    required List<({Layer layer, int start, int endExclusive})>? Function(
+      TrackFrameRangeSelection band,
+      LayerId row,
+    )
+    conteLineOf,
   }) : _board = board,
        _project = project,
        _selection = selection,
@@ -73,7 +82,24 @@ class FrameClipboard implements BringsMedia {
        _pixelEditing = pixelEditing,
        _mediaBytesOf = mediaBytesOf,
        _staging = staging,
-       _laneVerbs = laneVerbs;
+       _laneVerbs = laneVerbs,
+       _conteLineOf = conteLineOf;
+
+  /// A track band's conte row as the line of its cuts' layers — their
+  /// pieces under the band — and null for every other row
+  /// ([RangeSelections.conteLinePieces]).
+  final List<_Piece>? Function(TrackFrameRangeSelection band, LayerId row)
+  _conteLineOf;
+
+  /// The cut [row] is a layer of, wherever the press stands — else the
+  /// active cut, a track-owned row having none of its own. A band over two
+  /// cuts' conte reads and writes each cut's row in that cut
+  /// (I-73-cross-cut-sweep). ↩️The active cut's was asked of every row.
+  Cut? _cutHolding(LayerId row) =>
+      switch (cutIdOfLayer(_project.repository.requireProject(), row)) {
+        final cut? => _project.cutById(cut),
+        null => _project.activeCutOrNull,
+      };
 
   /// What a band holds on its lane rows, and the keys a copy of it takes
   /// and puts back beside its cells (one-band-no-lane-tail-Q1).
@@ -215,13 +241,31 @@ class FrameClipboard implements BringsMedia {
     if (onTrack == null) {
       return null;
     }
+    // A conte row is the line of its cuts' layers (I-73-cross-cut-sweep):
+    // named by its first piece, every piece kept under its own layer.
+    final rows = <LayerId>[];
+    final lineOf = <LayerId, List<_Piece>>{};
+    for (final row in onTrack.spanRows) {
+      if (row is! LayerRowAddress) {
+        continue;
+      }
+      final line = _conteLineOf(onTrack, row.layerId);
+      if (line == null) {
+        rows.add(row.layerId);
+      } else if (line.isNotEmpty) {
+        rows.add(line.first.layer.id);
+        for (final piece in line) {
+          lineOf[piece.layer.id] = line;
+        }
+      }
+    }
     return _ClipboardBand(
-      rows: [
-        for (final row in onTrack.spanRows)
-          if (row is LayerRowAddress) row.layerId,
-      ],
+      rows: rows,
       length: onTrack.lengthFrames,
-      startOn: (_) => onTrack.startFrame,
+      startOn: (row) =>
+          lineOf[row]?.firstWhere((piece) => piece.layer.id == row).start ??
+          onTrack.startFrame,
+      lineOf: lineOf,
       clear: _selection.clearStoryboardCutSelection,
     );
   }
@@ -274,12 +318,9 @@ class FrameClipboard implements BringsMedia {
       ...seats.where((seat) => seat.id == stoodOn),
       ...seats.where((seat) => seat.id != stoodOn),
     ]) {
-      final run = _runCopiedOff(
-        row,
-        index: band.startOn(row.id),
-        count: band.length,
-      );
-      if (_celsCarriedBy(row, run).firstOrNull case final drawing?) {
+      final run = _bandRunOf(row, band);
+      if (_celsCarriedOn(_layersOf(row, band), run).firstOrNull
+          case final drawing?) {
         return drawing;
       }
     }
@@ -302,14 +343,16 @@ class FrameClipboard implements BringsMedia {
       return;
     }
     for (final row in _seatsOf(place)) {
-      final run = _runCopiedOff(
-        row,
-        index: band.startOn(row.id),
-        count: band.length,
-      );
-      for (final exposure in run.exposures.values) {
-        if (exposure.frameId case final cel?) {
-          yield (row.id, cel);
+      for (final (layer: piece, :start, :endExclusive) in band.piecesOf(row)) {
+        final run = _runCopiedOff(
+          piece,
+          index: start,
+          count: endExclusive - start,
+        );
+        for (final exposure in run.exposures.values) {
+          if (exposure.frameId case final cel?) {
+            yield (piece.id, cel);
+          }
         }
       }
     }
@@ -317,18 +360,14 @@ class FrameClipboard implements BringsMedia {
 
   /// The pictures a copy — or a cut — at [place] reads
   /// ([_picturesCarriedBy]), thawed ahead of it ([picturesShownAhead]).
-  WorkAhead takeAheadAt(ClipboardPlace? place) {
-    final cut = _project.activeCutOrNull;
-    return picturesShownAhead(
-      store: _renderCaches.brushFrameStore,
-      drawings: [
-        if (cut != null)
-          for (final (row, cel) in drawingsTakenAt(place))
-            (cut: cut, row: row, cel: cel),
-      ],
-      keyOf: _project.brushFrameKeyForCut,
-    );
-  }
+  WorkAhead takeAheadAt(ClipboardPlace? place) => picturesShownAhead(
+    store: _renderCaches.brushFrameStore,
+    drawings: [
+      for (final (row, cel) in drawingsTakenAt(place))
+        if (_cutHolding(row) case final cut?) (cut: cut, row: row, cel: cel),
+    ],
+    keyOf: _project.brushFrameKeyForCut,
+  );
 
   /// The drawings a paste at [place] lays down — linked or not — each on
   /// the row it lands on ([_landingsOn]).
@@ -440,9 +479,62 @@ class FrameClipboard implements BringsMedia {
   /// must not lift what a paste could never put back.
   _CopiedRow _bandRowOf(Layer row, _ClipboardBand band) => _copiedRowFor(
     row,
-    _runCopiedOff(row, index: band.startOn(row.id), count: band.length),
+    _bandRunOf(row, band),
+    band: band,
     keys: _laneVerbs.bandKeysOf(row.id),
   );
+
+  /// [row]'s run under [band] — or, [row] one cut's piece of a track's
+  /// conte line, the line's: every piece's cells in turn, each read off its
+  /// own cut's row (I-73-cross-cut-sweep, 유저 2026-12-01: 「다른컷간 블록
+  /// 선택범위작동하게 … 싹 다」). The line is one row on the panel, and a
+  /// copy takes what that row shows.
+  TimelineClipRow _bandRunOf(Layer row, _ClipboardBand band) => _joined([
+    for (final (layer: piece, :start, :endExclusive) in band.piecesOf(row))
+      _runCopiedOff(piece, index: start, count: endExclusive - start),
+  ]);
+
+  /// [runs] one after another, as one run.
+  static TimelineClipRow _joined(List<TimelineClipRow> runs) {
+    if (runs.length == 1) {
+      return runs.single;
+    }
+    var at = 0;
+    final exposures = <int, TimelineExposure>{};
+    for (final run in runs) {
+      for (final MapEntry(key: offset, value: exposure)
+          in run.exposures.entries) {
+        exposures[at + offset] = exposure;
+      }
+      at += run.length;
+    }
+    return TimelineClipRow(exposures: exposures, length: at, timed: true);
+  }
+
+  /// The rows [row] stands for under [band]: a track's conte line, every
+  /// cut's piece of it in turn — else [row] itself.
+  static List<Layer> _layersOf(Layer row, _ClipboardBand? band) =>
+      switch (band?.lineOf[row.id]) {
+        final line? => [for (final piece in line) piece.layer],
+        null => [row],
+      };
+
+  /// The cels [clip] carries off [layers] ([_celsCarriedBy]) — each once:
+  /// cuts that share a cel bank (a link) hold the one cel under one id.
+  List<Frame> _celsCarriedOn(List<Layer> layers, TimelineClipRow clip) {
+    final cels = <FrameId, Frame>{};
+    for (final layer in layers) {
+      for (final cel in _celsCarriedBy(layer, clip)) {
+        cels.putIfAbsent(cel.id, () => cel);
+      }
+    }
+    return [...cels.values];
+  }
+
+  /// The sounds [cels] carry on [layers] ([_soundsCarriedBy]).
+  List<AudioClip> _soundsCarriedOn(List<Layer> layers, List<Frame> cels) => [
+    for (final layer in layers) ..._soundsCarriedBy(layer, cels),
+  ];
 
   /// The cels [clip] carries: the ones [row] holds that its cells actually
   /// point at. The clipboard travels BY VALUE, so what the run exposes has
@@ -475,10 +567,7 @@ class FrameClipboard implements BringsMedia {
     if (!isSyncedAttachedLayer(row)) {
       return null;
     }
-    final base = attachedBaseOf(
-      row,
-      _project.activeCutOrNull?.layers ?? const [],
-    );
+    final base = attachedBaseOf(row, _cutHolding(row.id)?.layers ?? const []);
     return (cel) => switch (attachedBaseFrameIdOf(row, cel)) {
       final baseCel? => base?.frameById(baseCel)?.name,
       null => null,
@@ -497,7 +586,7 @@ class FrameClipboard implements BringsMedia {
     required int index,
     required int count,
   }) {
-    final cut = _project.activeCutOrNull;
+    final cut = _cutHolding(row.id);
     if (cut == null || !isSyncedAttachedLayer(row)) {
       return _controllers.timelineController.copyRunForLayer(
         layerId: row.id,
@@ -515,9 +604,17 @@ class FrameClipboard implements BringsMedia {
 
   /// [row]'s entry of the board: [clip] and what it carries — and [keys],
   /// what a band holds on the row's lanes beside its cells.
-  _CopiedRow _copiedRowFor(Layer row, TimelineClipRow clip, {KeyCopy? keys}) {
-    final cels = _celsCarriedBy(row, clip);
-    final cut = _project.activeCutOrNull;
+  ///
+  /// Under [band], what [row] stands for ([_layersOf]): a conte line's
+  /// every piece, each its own cut's pictures and handwriting.
+  _CopiedRow _copiedRowFor(
+    Layer row,
+    TimelineClipRow clip, {
+    _ClipboardBand? band,
+    KeyCopy? keys,
+  }) {
+    final layers = _layersOf(row, band);
+    final cels = _celsCarriedOn(layers, clip);
     return _CopiedRow(
       layerId: row.id,
       linkable: row.kind.isDrawingCel,
@@ -525,28 +622,37 @@ class FrameClipboard implements BringsMedia {
       clip: clip,
       keys: keys,
       cels: cels,
-      sounds: _soundsCarriedBy(row, cels),
-      pictures: _picturesCarriedBy(row, cels),
-      handwriting: cut == null
-          ? const {}
-          : conteHandwritingShownBy(
+      sounds: _soundsCarriedOn(layers, cels),
+      pictures: {
+        for (final layer in layers) ..._picturesCarriedBy(layer, cels),
+      },
+      handwriting: {
+        for (final layer in layers)
+          if (_cutHolding(layer.id) case final cut?)
+            ...conteHandwritingShownBy(
               store: _renderCaches.conteInkRowStore,
               cut: cut.id,
               exposures: clip.exposures.values,
             ),
+      },
     );
   }
 
   /// The pictures [cels] show on [row], as they are NOW ([picturesShownBy])
   /// — taken at the copy, for the reason [_celsCarriedBy] gives.
+  ///
+  /// Of [cels], those [row] holds — in the cut it is in.
   Map<FrameId, BitmapSurface> _picturesCarriedBy(Layer row, List<Frame> cels) {
-    final cut = _project.activeCutOrNull;
+    final cut = _cutHolding(row.id);
     if (cut == null) {
       return const {};
     }
     return picturesShownBy(
       store: _renderCaches.brushFrameStore,
-      cels: cels,
+      cels: [
+        for (final cel in cels)
+          if (row.frameById(cel.id) != null) cel,
+      ],
       keyOf: (cel) => _project.brushFrameKeyForCut(cut, row.id, cel),
     );
   }
@@ -641,11 +747,13 @@ class FrameClipboard implements BringsMedia {
   /// the cursor.
   Map<LayerId, List<FrameId>> _picturesACutEmpties(ClipboardPlace place) {
     final band = place._band;
-    return _picturesShownOn(
-      _seatsOf(place),
-      from: band == null ? (_) => place._index : band.startOn,
-      count: band?.length ?? 1,
-    );
+    return _picturesShownOn([
+      for (final seat in _seatsOf(place))
+        if (band == null)
+          (layer: seat, start: place._index, endExclusive: place._index + 1)
+        else
+          ...band.piecesOf(seat),
+    ]);
   }
 
   /// The pictures a DELETE takes out of the SYNCED attach rows THE
@@ -662,11 +770,12 @@ class FrameClipboard implements BringsMedia {
     final band = _band;
     return band == null
         ? const {}
-        : _picturesShownOn(
-            [for (final id in band.rows) ?_project.rangeLayerById(id)],
-            from: band.startOn,
-            count: band.length,
-          );
+        : _picturesShownOn([
+            for (final id in band.rows)
+              if (band.lineOf[id]?.first.layer ?? _project.rangeLayerById(id)
+                  case final row?)
+                ...band.piecesOf(row),
+          ]);
   }
 
   /// And with no selection: those of the block the timeline's cursor stands
@@ -675,37 +784,38 @@ class FrameClipboard implements BringsMedia {
     final place = timelinePlace;
     return place == null
         ? const {}
-        : _picturesShownOn([place._row], from: (_) => place._index, count: 1);
+        : _picturesShownOn([
+            (
+              layer: place._row,
+              start: place._index,
+              endExclusive: place._index + 1,
+            ),
+          ]);
   }
 
-  /// The cels whose pictures a press over [count] cells from [from] — on
-  /// each row's own axis — empties on the SYNCED attach rows among [rows],
-  /// by row: the ones in the blocks it names there — those a paste over the
+  /// The cels whose pictures a press over [pieces] — each a row and the
+  /// cells of it pressed, on its own axis, in the cut it is in — empties on
+  /// the SYNCED attach rows among them, by row: the ones in the blocks it names there — those a paste over the
   /// same span hangs pictures in ([celsOfBlocksIn]) — that show something.
   /// Asked of the store's own word for an empty cel, which thaws none. None
   /// where no canvas stands to take a picture out of a cel, as none is hung
   /// without one ([_picturesTakenOn]); a row with none is not in the answer.
-  Map<LayerId, List<FrameId>> _picturesShownOn(
-    Iterable<Layer> rows, {
-    required int Function(LayerId row) from,
-    required int count,
-  }) {
-    final cut = _project.activeCutOrNull;
-    if (cut == null || _pixelEditing.coordinator == null) {
+  Map<LayerId, List<FrameId>> _picturesShownOn(Iterable<_Piece> pieces) {
+    if (_pixelEditing.coordinator == null) {
       return const {};
     }
     final store = _renderCaches.brushFrameStore;
     final shown = <LayerId, List<FrameId>>{};
-    for (final row in rows) {
-      if (!isSyncedAttachedLayer(row)) {
+    for (final (layer: row, :start, :endExclusive) in pieces) {
+      final cut = _cutHolding(row.id);
+      if (cut == null || !isSyncedAttachedLayer(row)) {
         continue;
       }
-      final start = from(row.id);
       final cels = [
         for (final cel in celsOfBlocksIn(
           attachedRowAsShown(row, cut.layers),
           from: start,
-          until: start + count,
+          until: endExclusive,
         ).toSet())
           if (store.celHasRenderableContent(
             _project.brushFrameKeyForCut(cut, row.id, cel),
@@ -728,12 +838,16 @@ class FrameClipboard implements BringsMedia {
     required String description,
   }) {
     final coordinator = _pixelEditing.coordinator;
-    final cut = _project.activeCutOrNull;
-    if (coordinator == null || cut == null) {
+    if (coordinator == null) {
       return;
     }
     _project.historyManager.runAsOneStep(description, () {
       for (final MapEntry(key: row, value: cels) in pictures.entries) {
+        // In the cut the row is in (I-73-cross-cut-sweep).
+        final cut = _cutHolding(row);
+        if (cut == null) {
+          continue;
+        }
         for (final cel in cels) {
           _project.historyManager.execute(
             CelPictureReplaceCommand(
@@ -796,16 +910,31 @@ class FrameClipboard implements BringsMedia {
       cutMoved = _splice(
         runs: [
           for (final bankedLayerId in banked)
-            (
-              layerId: bankedLayerId,
-              index: bankedLayerId == layer.id
-                  ? run.index
-                  : band!.startOn(bankedLayerId),
-              liftCount: bankedLayerId == layer.id ? run.count : band!.length,
-              clip: null,
-              bornFrames: const <Frame>[],
-              bornSounds: const <AudioClip>[],
-            ),
+            // A conte line's every piece, each in its own cut — what its
+            // row of the board holds (I-73-cross-cut-sweep).
+            if (band?.lineOf[bankedLayerId] case final line?)
+              for (final piece in line)
+                (
+                  layerId: piece.layer.id,
+                  index: piece.start,
+                  liftCount: piece.endExclusive - piece.start,
+                  clip: null,
+                  bornFrames: const <Frame>[],
+                  bornSounds: const <AudioClip>[],
+                )
+            else
+              (
+                layerId: bankedLayerId,
+                index: bankedLayerId == layer.id
+                    ? run.index
+                    : band!.startOn(bankedLayerId),
+                liftCount: bankedLayerId == layer.id
+                    ? run.count
+                    : band!.length,
+                clip: null,
+                bornFrames: const <Frame>[],
+                bornSounds: const <AudioClip>[],
+              ),
           // ⛔MUTANT SURVIVES HERE (`if (false)`), and the classification is
           // NEVER APPLIED (2026-09-07): the bank above is handed the very run
           // this verb resolved, so it always banks at least the anchor row.
@@ -826,9 +955,18 @@ class FrameClipboard implements BringsMedia {
       );
       // And the pictures of a row whose blocks are its base's (H101) — of
       // the rows banked alone, by the same law.
+      // A conte line's pieces are banked under its row
+      // (I-73-cross-cut-sweep).
+      final bankedRows = {
+        for (final id in banked) ...[
+          id,
+          for (final piece in band?.lineOf[id] ?? const <_Piece>[])
+            piece.layer.id,
+        ],
+      };
       final taken = {
         for (final MapEntry(key: row, value: cels) in emptied.entries)
-          if (banked.contains(row)) row: cels,
+          if (bankedRows.contains(row)) row: cels,
       };
       if (taken.isNotEmpty) {
         emptyPictures(taken, description: 'Cut frames');
@@ -864,7 +1002,7 @@ class FrameClipboard implements BringsMedia {
 
   /// Whether [row] holds blocks of its own — all but a SYNCED attach row,
   /// which shows its base's.
-  bool _ownsItsBlocks(LayerId row) => switch (_project.rangeLayerById(row)) {
+  bool _ownsItsBlocks(LayerId row) => switch (_project.rowWrittenById(row)) {
     final layer? => !isSyncedAttachedLayer(layer),
     null => true,
   };
@@ -906,10 +1044,10 @@ class FrameClipboard implements BringsMedia {
   /// ⛔The gate leaves no third case: a selection that misses this row
   /// stood the press down ([canCopyAt]).
   TimelineClipRow _clipToBank(ClipboardPlace place, Frame frame) {
-    final run = _selectedRunAt(place);
-    return run == null
+    final band = place._band;
+    return band == null
         ? _oneCellOf(frame.id, saying: _sayingOf(place._row, frame.id))
-        : _runCopiedOff(place._row, index: run.index, count: run.count);
+        : _bandRunOf(place._row, band);
   }
 
   /// One comma of [frameId] — the whole clip a copy or a cut with nothing
@@ -951,14 +1089,20 @@ class FrameClipboard implements BringsMedia {
     required TimelineClipRow clip,
   }) {
     final layer = place._row;
-    final cels = _celsCarriedBy(layer, clip);
+    final layers = _layersOf(layer, place._band);
+    final cels = _celsCarriedOn(layers, clip);
     // 🚨결정 14 ②ⓐ — the board takes EVERY swept row, in the band's order
     // ([_seatsOf]), and each the keys the band holds on its lanes
     // (one-band-no-lane-tail-Q1).
     final rows = [
       for (final seat in _seatsOf(place))
         if (seat.id == layer.id)
-          _copiedRowFor(layer, clip, keys: _laneVerbs.bandKeysOf(layer.id))
+          _copiedRowFor(
+            layer,
+            clip,
+            band: place._band,
+            keys: _laneVerbs.bandKeysOf(layer.id),
+          )
         else
           _bandRowOf(seat, place._band!),
     ];
@@ -969,7 +1113,7 @@ class FrameClipboard implements BringsMedia {
       frameName: frame.name,
       clip: clip,
       cels: cels,
-      sounds: _soundsCarriedBy(layer, cels),
+      sounds: _soundsCarriedOn(layers, cels),
       rows: rows,
       lanesAlone: _laneVerbs.bandKeysBesides({
         for (final row in rows) row.layerId,
@@ -1191,9 +1335,23 @@ class FrameClipboard implements BringsMedia {
       // there. Asked of the anchor too: its gate asked the same
       // ([canPasteLinkedAt]). An independent paste lays no block on it: it
       // hangs the clip's picture in the one it holds (F-593).
+      // A band over two cuts' conte line: the clip goes into each cut's
+      // piece of it ([_landingsOnLine], Q5).
+      final line = band?.lineOf[target.id];
+      if (line != null && line.length > 1) {
+        landings.addAll(
+          _landingsOnLine(line, mine, copied, independent: independent),
+        );
+        continue;
+      }
       final lift = band == null
           ? null
-          : (index: band.startOn(target.id), count: band.length);
+          : line == null
+          ? (index: band.startOn(target.id), count: band.length)
+          : (
+              index: line.single.start,
+              count: line.single.endExclusive - line.single.start,
+            );
       final hangs = independent && blocksLandAsPicturesOn(target);
       if (!hangs && _holdsAPictureOnceLifted(target, lift)) {
         continue;
@@ -1218,6 +1376,108 @@ class FrameClipboard implements BringsMedia {
       );
     }
     return landings;
+  }
+
+  /// [mine] landing on a conte [line] of more than one piece — a band over
+  /// two cuts' conte that it replaces.
+  ///
+  /// 🗣️I-73-cross-cut-sweep-Q5 (유저 2026-12-02 → a): 「경계 자리 그대로
+  /// 나눠 넣는다」 — each piece takes as many of the clip's cells as it
+  /// covers, from where it starts in the band, and the last the rest: a clip
+  /// as long as the band leaves every cut its length and its boundary where
+  /// it was. A block across a boundary is cut there, as a copy cuts a block
+  /// across its band's edge ([captureTimelineRun]).
+  List<_PasteLanding> _landingsOnLine(
+    List<_Piece> line,
+    _CopiedRow mine,
+    _CopiedFrameReference copied, {
+    required bool independent,
+  }) {
+    final landings = <_PasteLanding>[];
+    var from = 0;
+    for (final (index, piece) in line.indexed) {
+      final count = piece.endExclusive - piece.start;
+      final landing = mine._landingOn(
+        piece.layer,
+        copied,
+        at: (index: piece.start, liftCount: count),
+        hangs: independent && blocksLandAsPicturesOn(piece.layer),
+      );
+      if (!landing.hangsPictures &&
+          _holdsAPictureOnceLifted(
+            piece.layer,
+            (index: piece.start, count: count),
+          )) {
+        continue;
+      }
+      final whole = landing.clip;
+      final takes = index == line.length - 1
+          ? (whole.length - from).clamp(0, whole.length)
+          : (whole.length - from).clamp(0, count);
+      landings.add(
+        _partOf(
+          landing,
+          from == 0 && takes == whole.length
+              ? whole
+              : captureTimelineRun(
+                  timeline: whole.exposures,
+                  index: from,
+                  count: takes,
+                ),
+          line: line,
+          first: index == 0,
+        ),
+      );
+      from += count;
+    }
+    return landings;
+  }
+
+  /// [landing] taking [part] of its clip — its cels and sounds the ones
+  /// [part] shows — on a piece of the conte [line] ([first] its first).
+  ///
+  /// A link lands the SAME drawings where the piece holds every one the part
+  /// shows, as on the row they were copied from; where another piece of the
+  /// line holds one, the part is a copy from that row ([_linkLandingOf]). A
+  /// drawing is its row's — a cut's conte row never shows another cut's.
+  static _PasteLanding _partOf(
+    _PasteLanding landing,
+    TimelineClipRow part, {
+    required List<_Piece> line,
+    required bool first,
+  }) {
+    final shown = {
+      for (final exposure in part.exposures.values) ?exposure.frameId,
+    };
+    final heldElsewhere = line
+        .where(
+          (piece) =>
+              piece.layer.id != landing.target.id &&
+              piece.layer.frames.any((cel) => shown.contains(cel.id)),
+        )
+        .firstOrNull;
+    final fromTheLine = line.any((piece) => piece.layer.id == landing.source);
+    return (
+      target: landing.target,
+      at: landing.at,
+      hangsPictures: landing.hangsPictures,
+      source: !fromTheLine
+          ? landing.source
+          : heldElsewhere?.layer.id ?? landing.target.id,
+      linkable: landing.linkable,
+      keys: first ? landing.keys : null,
+      clip: part,
+      cels: [
+        for (final cel in landing.cels)
+          if (shown.contains(cel.id)) cel,
+      ],
+      sounds: [
+        for (final sound in landing.sounds)
+          if (shown.contains(sound.frameId)) sound,
+      ],
+      pictures: landing.pictures,
+      handwriting: landing.handwriting,
+    );
   }
 
   /// How [landing]'s row of the board lands by a 링크 붙여넣기: the SAME
@@ -1369,12 +1629,15 @@ class FrameClipboard implements BringsMedia {
     if (band == null || !band.covers(stoodOn.id)) {
       return [stoodOn];
     }
+    // A conte line's seat is the piece stood on, else its first
+    // (I-73-cross-cut-sweep).
     return [
       for (final id in band.rows)
-        if (id == stoodOn.id)
+        if (id == stoodOn.id || band.lineHolds(id, stoodOn.id))
           stoodOn
-        else if (_project.rangeLayerById(id) case final row?
-            when row.kind.takesAuthoredCels)
+        else if (band.lineOf[id]?.first.layer ??
+                _project.rangeLayerById(id)
+            case final row? when row.kind.takesAuthoredCels)
           row,
     ];
   }
@@ -1423,7 +1686,7 @@ class FrameClipboard implements BringsMedia {
     // Which handwriting each pasted block starts as a copy of, per row —
     // linked or not, a block writes on the conte for itself.
     final handwritten =
-        <(Map<String, String>, Map<String, BitmapSurface>)>[];
+        <(LayerId, Map<String, String>, Map<String, BitmapSurface>)>[];
     final landings = _landingsOn(place, copied, independent: independent);
     for (final landing in landings) {
       final target = landing.target;
@@ -1451,7 +1714,7 @@ class FrameClipboard implements BringsMedia {
         mintedByLayer.add((target.id, placed.minted, landing.pictures));
       }
       if (placed.handwriting.isNotEmpty) {
-        handwritten.add((placed.handwriting, landing.handwriting));
+        handwritten.add((target.id, placed.handwriting, landing.handwriting));
       }
       runs.add((
         layerId: target.id,
@@ -1486,36 +1749,36 @@ class FrameClipboard implements BringsMedia {
         landings.forEach(_hangPicturesOn);
       }
     });
-    final cut = _project.activeCutOrNull;
     // 🔬F-615: ONE edit of the cels, as 링크 독립's copies are
     // ([unlinkRuns]) — S5_BA cut 352, a band of 341 drawings pasted over
     // 61 linked rows stood 2.6 s on the UI thread.
+    //
+    // Each in the cut its row is in (I-73-cross-cut-sweep) — none in a gap,
+    // with no key to store a picture under.
     final store = _renderCaches.brushFrameStore;
     store.asOneEdit(() {
       for (final (targetId, minted, pictures) in mintedByLayer) {
-        if (cut == null) {
-          break; // Gap state: no cut, so no key to store a picture under.
+        if (_cutHolding(targetId) case final cut?) {
+          carryBakedPictures(
+            project: _project,
+            store: store,
+            cut: cut,
+            to: targetId,
+            minted: minted,
+            pictureOf: (source) => pictures[source],
+          );
         }
-        carryBakedPictures(
-          project: _project,
-          store: store,
-          cut: cut,
-          to: targetId,
-          minted: minted,
-          pictureOf: (source) => pictures[source],
-        );
       }
     });
-    for (final (copies, handwriting) in handwritten) {
-      if (cut == null) {
-        break;
+    for (final (targetId, copies, handwriting) in handwritten) {
+      if (_cutHolding(targetId) case final cut?) {
+        carryConteHandwriting(
+          store: _renderCaches.conteInkRowStore,
+          cut: cut.id,
+          copies: copies,
+          handwritingOf: (inkId) => handwriting[inkId],
+        );
       }
-      carryConteHandwriting(
-        store: _renderCaches.conteInkRowStore,
-        cut: cut.id,
-        copies: copies,
-        handwritingOf: (inkId) => handwriting[inkId],
-      );
     }
     replaced?.clear();
     if (cutMoved) {
@@ -1533,10 +1796,9 @@ class FrameClipboard implements BringsMedia {
   /// named, but a copy from any drawing row hangs the same way, the rule
   /// asking only what the copy shows.
   Map<FrameId, FrameId> _picturesTakenOn(_PasteLanding landing) {
-    final cut = _project.activeCutOrNull;
-    final row = _project.rangeLayerById(landing.target.id);
+    final cut = _cutHolding(landing.target.id);
+    final row = _project.rangeLayerById(landing.target.id) ?? landing.target;
     if (cut == null ||
-        row == null ||
         _pixelEditing.coordinator == null ||
         !landing.linkable ||
         !landing.hangsPictures) {
@@ -1558,7 +1820,7 @@ class FrameClipboard implements BringsMedia {
   /// [carryBakedPictures] gives. A cel that already shows it takes no step.
   void _hangPicturesOn(_PasteLanding landing) {
     final coordinator = _pixelEditing.coordinator;
-    final cut = _project.activeCutOrNull;
+    final cut = _cutHolding(landing.target.id);
     if (coordinator == null || cut == null) {
       return;
     }
@@ -1676,10 +1938,6 @@ class FrameClipboard implements BringsMedia {
     return _controllers.timelineController.runAtForLayer(row, place._index);
   }
 
-  /// The run THE SELECTION names on [place]'s row — null with none up.
-  ({int index, int count})? _selectedRunAt(ClipboardPlace place) =>
-      place._band == null ? null : _runAt(place);
-
   /// [row] as a link finds it once [lift] — the cells a selection replaces
   /// — is out of it: 「선택이 있으면 갈아끼우기」 is the lift and then the
   /// clip, so the room a row has is the room the lift leaves it. (An
@@ -1730,13 +1988,15 @@ class FrameClipboard implements BringsMedia {
   /// row does, so every cel would read as shared, and a press would mint
   /// every one anew — unnamed — each time.
   Map<LayerId, Set<FrameId>> sharedCelsIn(List<UnlinkRun> runs) {
-    final cut = _project.activeCutOrNull;
-    if (cut == null) {
-      return const {};
-    }
     final registry = _project.repository.requireProject().linkRegistry;
     final shared = <LayerId, Set<FrameId>>{};
     for (final run in runs) {
+      // In the cut the row is in: a band over two cuts' conte names each
+      // cut's (I-73-cross-cut-sweep).
+      final cut = _cutHolding(run.layer.id);
+      if (cut == null) {
+        continue;
+      }
       final end = run.index + run.count;
       final inRun = <FrameId>{};
       final elsewhere = <FrameId>{};
@@ -1847,17 +2107,16 @@ class FrameClipboard implements BringsMedia {
     }
     // Each run keeps its length, so the row's end — and its cut — stays.
     _splice(runs: splices, description: 'Unlink frames', riders: riders);
-    final cut = _project.activeCutOrNull;
-    if (cut != null) {
-      // 🔬F-615: the pictures the minted cels are given, after the
-      // splice's step, are ONE edit of the cels as a step is
-      // (`RepositoryStepScope` ⑤). Each copy announced its crossing alone,
-      // to every listener of the cels' content: S5_BA cut 352, a band over
-      // 61 linked rows — 274 copies, their announcements 1.6 s of a 1.8 s
-      // step.
-      final store = _renderCaches.brushFrameStore;
-      store.asOneEdit(() {
-        for (final (layerId, minted) in mintedByLayer) {
+    // 🔬F-615: the pictures the minted cels are given, after the
+    // splice's step, are ONE edit of the cels as a step is
+    // (`RepositoryStepScope` ⑤). Each copy announced its crossing alone,
+    // to every listener of the cels' content: S5_BA cut 352, a band over
+    // 61 linked rows — 274 copies, their announcements 1.6 s of a 1.8 s
+    // step. Each in the cut its row is in (I-73-cross-cut-sweep).
+    final store = _renderCaches.brushFrameStore;
+    store.asOneEdit(() {
+      for (final (layerId, minted) in mintedByLayer) {
+        if (_cutHolding(layerId) case final cut?) {
           copyBakedPictures(
             project: _project,
             store: store,
@@ -1866,8 +2125,8 @@ class FrameClipboard implements BringsMedia {
             to: (cut: cut, row: layerId),
           );
         }
-      });
-    }
+      }
+    });
     _changes.notifyChanged();
   }
 
@@ -1878,7 +2137,7 @@ class FrameClipboard implements BringsMedia {
     Layer base,
     Map<FrameId, FrameId> minted,
   ) {
-    final cut = _project.activeCutOrNull;
+    final cut = _cutHolding(base.id);
     if (cut == null) {
       return const [];
     }
@@ -2024,12 +2283,14 @@ class _ClipboardBand {
     required this.length,
     required this.startOn,
     required this.clear,
+    this.lineOf = const {},
   });
 
-  /// The cel rows it names, in the span's own order.
+  /// The cel rows it names, in the span's own order — a track's conte line
+  /// by its first piece ([lineOf]).
   final List<LayerId> rows;
 
-  /// How many cells it covers on each.
+  /// How many cells it covers on each — on a conte line, all its pieces'.
   final int length;
 
   /// Where it starts on a row, on that row's OWN axis.
@@ -2038,8 +2299,33 @@ class _ClipboardBand {
   /// Lets the selection go — a cut's and a replacing paste's last step.
   final void Function() clear;
 
-  bool covers(LayerId row) => rows.contains(row);
+  /// 🗣️I-73-cross-cut-sweep ② (유저 2026-12-01: 「다른컷간 블록
+  /// 선택범위작동하게 … 싹 다」) — a track's band over a conte row holds that
+  /// row's layer in each cut it reaches, over the frames of it the band
+  /// covers: the line's pieces, in its order, under every piece's layer.
+  final Map<LayerId, List<_Piece>> lineOf;
+
+  bool covers(LayerId row) => rows.contains(row) || lineOf.containsKey(row);
+
+  /// Whether [row] is a piece of the line [rows] names as [line].
+  bool lineHolds(LayerId line, LayerId row) =>
+      lineOf[line]?.any((piece) => piece.layer.id == row) ?? false;
+
+  /// The cells it covers on [row], each piece on its own axis: a conte
+  /// line's every piece, else [row] from where it starts there.
+  List<_Piece> piecesOf(Layer row) =>
+      lineOf[row.id] ??
+      [
+        (
+          layer: row,
+          start: startOn(row.id),
+          endExclusive: startOn(row.id) + length,
+        ),
+      ];
 }
+
+/// A row and the cells of it a band covers, on the row's own axis.
+typedef _Piece = ({Layer layer, int start, int endExclusive});
 
 /// 🚨결정 14 ②ⓐ (유저 확정 2026-08-22) — ONE ROW OF THE CLIPBOARD.
 ///

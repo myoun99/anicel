@@ -1971,18 +1971,14 @@ class _StoryboardRailRows {
       final entry = entries
           .where((entry) => conteSeatOf(entry.cut, selection.layerId) != null)
           .firstOrNull;
-      if (entry == null) {
-        return null;
-      }
-      final start = math.max(
-        entry.startFrame,
-        conteRowGlobalFrameOf(entry, selection.startIndex),
-      );
-      final end = math.min(
-        entry.endFrame,
-        conteRowGlobalFrameOf(entry, selection.endIndexExclusive),
-      );
-      if (end <= start) {
+      final span = entry == null
+          ? null
+          : conteRowSpanOnTrack(
+              entry,
+              selection.startIndex,
+              selection.endIndexExclusive,
+            );
+      if (entry == null || span == null) {
         return null;
       }
       return (
@@ -1993,8 +1989,8 @@ class _StoryboardRailRows {
               selection.coversRow(LayerRowAddress(row.id));
         },
         span: (
-          left: scale.leftForFrame(start),
-          width: scale.spanWidth(start, end),
+          left: scale.leftForFrame(span.start),
+          width: scale.spanWidth(span.start, span.endExclusive),
         ),
         label: (
           key: 'storyboard-strip-range-selection',

@@ -41,6 +41,14 @@ typedef ConteLineStep = ({
   int went,
 });
 
+/// The conte's share of a step: the step, how far its run went on the
+/// track, and where the run landed.
+typedef _ConteShare = ({ConteLineStep step, int went, ConteLinePiece landed});
+
+/// The free rows' share of a step: the frames each went on the track, and
+/// the rows they leave.
+typedef _FreeShare = ({List<int> wents, ConteLinesLaid? laid});
+
 /// A free row of the band: its seat, its line ([ConteTrackLines.rowAt]),
 /// the band's frames on it and where the first block it holds starts, on
 /// the line.
@@ -68,10 +76,17 @@ typedef _FreeLine = ({
 /// - one row's blocks carried onto another seat ([hop]) land on that
 ///   seat's line, trading with what they land on, as on the timeline.
 ///
-/// ⚖️Mine (12-02, card I-73-cross-cut-sweep): a band holding the conte
-/// with a free row moves only where the cuts keep their lengths — where a
-/// free row's blocks belong once the conte moves a cut's end past them is
-/// asked on the card.
+/// 🗣️Q4 (12-02 → a): 「함께 넘어간다 — 패널 위 제자리 그대로」 — a band
+/// holding the conte with a free row, moved so the cuts' lengths change,
+/// carries the free row's blocks the frames the conte's run goes, onto the
+/// rows at their seats of the cut the run joins ([ConteTrackLines.carried]);
+/// Q2 where that cut has none. The free blocks it does not hold keep their
+/// cuts' own frames. ↩️Until then such a band moved only where the cuts
+/// kept their lengths (⚖️mine, 12-02 02:08).
+///
+/// ⚖️Mine (12-02, card I-73-cross-cut-sweep): a block so carried that would
+/// land on a cell that stays is no step — the band stops, as a row's
+/// blocks stop at a neighbour.
 ///
 /// It is the conte rows' part of a band move — one subject beside the S
 /// rows' blocks, the lanes and the transition row, going the frames the
@@ -166,16 +181,46 @@ class ConteLineRide {
         for (final entry in entries)
           (cutId: entry.cut.id, row: conteRowAtSeat(entry.cut, 0)!),
       ],
-      band: [
-        for (final piece in pieces)
-          (
-            cutId: piece.entry.cut.id,
-            start: piece.start,
-            endExclusive: piece.endExclusive,
-          ),
-      ],
+      band: _linePieces(pieces),
       runStart: runStart,
     );
+  }
+
+  /// [pieces] as the line's cuts' pieces.
+  static List<ConteLinePiece> _linePieces(List<ConteRowPiece> pieces) => [
+    for (final piece in pieces)
+      (
+        cutId: piece.entry.cut.id,
+        start: piece.start,
+        endExclusive: piece.endExclusive,
+      ),
+  ];
+
+  /// [band]'s frames on [line] — a line of [lines], [band] its pieces of
+  /// the line's cuts — and where the first block it holds whole there
+  /// starts; null where it holds none.
+  static ({int start, int endExclusive, int groupStart})? _heldOn(
+    ConteTrackLines lines,
+    Layer line,
+    List<ConteLinePiece> band,
+  ) {
+    if (band.isEmpty) {
+      return null;
+    }
+    final start = lines.lineFrameOf(band.first.cutId, band.first.start);
+    final end = lines.lineFrameOf(band.last.cutId, band.last.endExclusive);
+    if (start == null || end == null) {
+      return null;
+    }
+    final first = drawingBlocks(ghostFreeTimeline(line))
+        .where(
+          (block) =>
+              block.startIndex >= start && block.endIndexExclusive <= end,
+        )
+        .firstOrNull;
+    return first == null
+        ? null
+        : (start: start, endExclusive: end, groupStart: first.startIndex);
   }
 
   /// The free row at [seat] the band holds whole blocks of, on its line —
@@ -193,32 +238,21 @@ class ConteLineRide {
       start: live.startFrame,
       endExclusive: live.endFrameExclusive,
     );
-    if (pieces.isEmpty ||
-        pieces.any((piece) => isSyncedAttachedLayer(piece.layer))) {
+    if (pieces.any((piece) => isSyncedAttachedLayer(piece.layer))) {
       return null;
     }
     final line = lines.rowAt(seat);
-    final start = lines.lineFrameOf(pieces.first.entry.cut.id,
-        pieces.first.start);
-    final end = lines.lineFrameOf(pieces.last.entry.cut.id,
-        pieces.last.endExclusive);
-    if (line == null || start == null || end == null) {
-      return null;
-    }
-    final first = drawingBlocks(ghostFreeTimeline(line))
-        .where(
-          (block) =>
-              block.startIndex >= start && block.endIndexExclusive <= end,
-        )
-        .firstOrNull;
-    return first == null
+    final held = line == null
+        ? null
+        : _heldOn(lines, line, _linePieces(pieces));
+    return held == null
         ? null
         : (
             seat: seat,
-            line: line,
-            start: start,
-            endExclusive: end,
-            groupStart: first.startIndex,
+            line: line!,
+            start: held.start,
+            endExclusive: held.endExclusive,
+            groupStart: held.groupStart,
           );
   }
 
@@ -275,60 +309,98 @@ class ConteLineRide {
   /// The frames each row of the band goes on the track when asked for
   /// [delta]; null where one refuses.
   List<int>? _wents(int delta) {
+    final shares = _shares(delta);
+    return shares == null
+        ? null
+        : [?shares.conte?.went, ...shares.free.wents];
+  }
+
+  /// The conte's and the free rows' shares of the step the hand [delta]
+  /// frames along the track makes; null where one refuses.
+  ({_ConteShare? conte, _FreeShare free})? _shares(int delta) {
     final lineDelta = _lineDelta(delta);
     final conte = _conte == null ? null : _conteMove(lineDelta);
     if (_conte != null && conte == null) {
       return null;
     }
-    final wents = [?conte?.went];
+    final free = _freeShare(conte, lineDelta);
+    return free == null ? null : (conte: conte, free: free);
+  }
+
+  /// The free rows' share of a step [lineDelta] frames of the line along,
+  /// beside the conte's [conte]: each slid along its line, or — where the
+  /// conte's step changes cuts' lengths — carried with its run (Q4,
+  /// [_carriedWith]). Null where one refuses.
+  _FreeShare? _freeShare(_ConteShare? conte, int lineDelta) {
+    if (_free.isEmpty) {
+      return (wents: const [], laid: null);
+    }
+    if (conte != null && conte.step.lengths.isNotEmpty) {
+      final laid = _lines.carried({
+        for (final free in _free) free.seat: _carriedWith(free, conte.landed),
+      });
+      return laid == null ? null : (wents: [conte.went], laid: laid);
+    }
+    final wents = <int>[];
+    final afters = <int, Layer>{};
     for (final free in _free) {
       final plan = _freeSlide(free, lineDelta);
       if (plan == null) {
         return null;
       }
       wents.add(_trackGone(free.groupStart, plan.destinationStartIndex));
+      afters[free.seat] = plan.sourceAfter;
     }
-    return wents;
+    final laid = _lines.laidBack(afters);
+    return laid == null ? null : (wents: wents, laid: laid);
   }
+
+  /// [free]'s blocks as [ConteTrackLines.carried] takes them with the
+  /// conte's run landed at [landed]: each onto the cut the run joins, as
+  /// many of the track's frames from the run's first panel as it stood
+  /// from it before.
+  List<ConteLineCarry> _carriedWith(
+    _FreeLine free,
+    ConteLinePiece landed,
+  ) => [
+    for (final block in drawingBlocks(ghostFreeTimeline(free.line)))
+      if (block.startIndex >= free.start &&
+          block.endIndexExclusive <= free.endExclusive)
+        if (_lines.cutFrameAt(block.startIndex)
+            case (:final cutId, :final own))
+          (
+            from: cutId,
+            own: own,
+            to: landed.cutId,
+            ownThere:
+                landed.start +
+                _trackFrameOf(block.startIndex) -
+                _conte!.runStart,
+          ),
+  ];
 
   /// The step the hand [delta] frames along the track from where it went
   /// down makes — null where it moves nothing, or where the band's rows
   /// would not all go the same frames: a run where it was, in the cut it
   /// was in, or a move refused (a cut left with no panel, below the frames
   /// its camera's keys need, or a cel another lane of its bank still
-  /// shows; a synced row's cel with no row to go to, Q2).
+  /// shows; a synced row's cel with no row to go to, Q2; a free row's
+  /// block carried onto a cell that stays, Q4).
   ConteLineStep? step(int delta) {
-    final lineDelta = _lineDelta(delta);
-    final conte = _conte == null ? null : _conteMove(lineDelta);
-    if (_conte != null && conte == null) {
+    final shares = _shares(delta);
+    if (shares == null) {
       return null;
     }
-    if (conte != null && conte.step.lengths.isNotEmpty && _free.isNotEmpty) {
-      // ⚖️Mine — see the class's note.
-      return null;
-    }
-    var went = conte?.went;
-    final afters = <int, Layer>{};
-    for (final free in _free) {
-      final plan = _freeSlide(free, lineDelta);
-      final gone = plan == null
-          ? null
-          : _trackGone(free.groupStart, plan.destinationStartIndex);
-      if (plan == null || (went != null && gone != went)) {
-        return null;
-      }
-      went = gone;
-      afters[free.seat] = plan.sourceAfter;
-    }
-    final laid = afters.isEmpty ? null : _lines.laidBack(afters);
-    if (afters.isNotEmpty && laid == null) {
+    final (:conte, :free) = shares;
+    final wents = {?conte?.went, ...free.wents};
+    if (wents.length > 1) {
       return null;
     }
     return (
-      rows: [...?conte?.step.rows, ..._rederivedAll(laid?.rows)],
+      rows: [...?conte?.step.rows, ..._rederivedAll(free.laid?.rows)],
       lengths: conte?.step.lengths ?? const {},
-      crossings: [...?conte?.step.crossings, ...?laid?.crossings],
-      went: went ?? 0,
+      crossings: [...?conte?.step.crossings, ...?free.laid?.crossings],
+      went: wents.firstOrNull ?? 0,
     );
   }
 
@@ -398,23 +470,7 @@ class ConteLineRide {
             );
     }
     final band = _conte?.band;
-    if (band == null || band.isEmpty) {
-      return null;
-    }
-    final start = _lines.lineFrameOf(band.first.cutId, band.first.start);
-    final end = _lines.lineFrameOf(band.last.cutId, band.last.endExclusive);
-    if (start == null || end == null) {
-      return null;
-    }
-    final first = drawingBlocks(ghostFreeTimeline(line))
-        .where(
-          (block) =>
-              block.startIndex >= start && block.endIndexExclusive <= end,
-        )
-        .firstOrNull;
-    return first == null
-        ? null
-        : (start: start, endExclusive: end, groupStart: first.startIndex);
+    return band == null ? null : _heldOn(_lines, line, band);
   }
 
   /// The bank of [seat]'s line: what its cuts keep off it, and each cut's
@@ -442,9 +498,9 @@ class ConteLineRide {
           landing: const LandingPushesThem(),
         );
 
-  /// The conte's step for [lineDelta] frames of its line, and how far its
-  /// run went on the track.
-  ({ConteLineStep step, int went})? _conteMove(int lineDelta) {
+  /// The conte's step for [lineDelta] frames of its line, how far its run
+  /// went on the track, and where it landed.
+  _ConteShare? _conteMove(int lineDelta) {
     final conte = _conte!;
     final plan = planConteLineMove(
       line: conte.line,
@@ -482,6 +538,7 @@ class ConteLineRide {
         went: went,
       ),
       went: went,
+      landed: plan.landed,
     );
   }
 

@@ -55,6 +55,7 @@ void main() {
           laneVerbs: s.laneVerbs,
           transitions: s.transitions,
           trackSe: s.trackSe,
+          trackAxis: s.projectSettings.axisForTrack,
         ),
         rowSpans: s.rowSpans,
         folders: s.folders,

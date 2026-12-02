@@ -138,6 +138,19 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// A mouse press on the conte row at the track's frame [frame], let go
+  /// where it went down: it stands there, and lets a band go.
+  Future<void> press(WidgetTester tester, int frame) async {
+    final conte = conteRowRect(tester, _track.value);
+    final gesture = await tester.startGesture(
+      Offset(conte.left + (frame + 0.5) * ppf(tester), conte.center.dy),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+  }
+
   Set<LayerId> held(_Rows rows, List<String> cuts) => {
     for (final cut in cuts) ...[
       if (rows != _Rows.rider) LayerId('$cut-conte'),
@@ -169,6 +182,10 @@ void main() {
           (s) => StoryboardToolbarPanelContext(
             s,
           ).markEvery(2, InbetweenMark.one),
+          _Rows.values,
+        ),
+        '잘라내기': (
+          (s) => StoryboardToolbarPanelContext(s).cutRun(),
           _Rows.values,
         ),
       };
@@ -264,5 +281,95 @@ void main() {
       {const LayerId('one-over')},
       reason: 'the band holds no block of the next cut',
     );
+  });
+
+  /// The band swept from [from] to [to] on the conte row copied, then
+  /// pasted standing in cut one's second panel, the band let go.
+  Future<EditorSessionManager> copiedAndPasted(
+    WidgetTester tester,
+    int from,
+    int to,
+  ) async {
+    final session = await pumpStoryboardHost(
+      tester,
+      _project(),
+      surface: const Size(1900, 800),
+    );
+    await sweep(tester, from, to, _Rows.conte);
+    final copied = StoryboardToolbarPanelContext(session);
+    expect(copied.canCopyFrame, isTrue, reason: 'LIVENESS: the copy is lit');
+    copied.copyFrame();
+    await press(tester, 6);
+    expect(session.trackFrameRangeSelection.value, isNull, reason: '⛔전제');
+    final pasted = StoryboardToolbarPanelContext(session);
+    expect(pasted.canPasteIndependentFrame, isTrue, reason: 'LIVENESS');
+    pasted.pasteIndependentFrame();
+    await tester.pumpAndSettle();
+    return session;
+  }
+
+  testWidgets('a copy of a band over two cuts of the conte takes the line as '
+      'it shows — cut one\'s cells of it, then cut two\'s', (tester) async {
+    // Cut one's part of the line alone: its second panel, a band [4,8).
+    final alone = _state(
+      (await copiedAndPasted(tester, 5, 7)).repository.requireProject(),
+    )['one']!;
+    expect(alone, isNot(_state(_project())['one']), reason: '⛔전제: it pasted');
+
+    final session = await copiedAndPasted(tester, 5, 10);
+
+    // A conte band holds whole panels: cut one's second, cut two's first.
+    final state = _state(session.repository.requireProject());
+    final conte = alone['one-conte']! as Map<int, String>;
+    expect(
+      state['one']!['one-conte'],
+      {...conte, conte.keys.last + 4: '4'},
+      reason: 'cut one\'s cells of the line pasted as they paste alone, '
+          'then cut two\'s four after them',
+    );
+    expect(
+      state['one']!['length'],
+      (alone['length']! as int) + 4,
+      reason: 'the cut follows its conte',
+    );
+    expect(state['two'], _state(_project())['two'], reason: 'cut two as it was');
+  });
+
+  testWidgets('a paste over a band on one cut\'s part of the line — the '
+      'next cut\'s — replaces it there', (tester) async {
+    final session = await pumpStoryboardHost(
+      tester,
+      _project(),
+      surface: const Size(1900, 800),
+    );
+    // Cut one's whole conte: eight cells, so the four they replace show.
+    await sweep(tester, 1, 6, _Rows.conte);
+    final copied = session.trackFrameRangeSelection.value;
+    expect(
+      (copied?.startFrame, copied?.endFrameExclusive),
+      (0, 8),
+      reason: '⛔전제',
+    );
+    StoryboardToolbarPanelContext(session).copyFrame();
+    final two = startOf(session, 'two');
+    await sweep(tester, two + 2, two, _Rows.conte);
+    expect(
+      conteLayersInTheBand(session),
+      held(_Rows.conte, ['two']),
+      reason: '⛔전제',
+    );
+    final pasted = StoryboardToolbarPanelContext(session);
+    expect(pasted.canPasteIndependentFrame, isTrue, reason: 'LIVENESS');
+    pasted.pasteIndependentFrame();
+    await tester.pumpAndSettle();
+
+    final state = _state(session.repository.requireProject());
+    expect(
+      state['two']!['two-conte'],
+      {0: '4', 4: '4', 8: '4'},
+      reason: 'the panel swept, replaced by the two copied',
+    );
+    expect(state['two']!['length'], 12);
+    expect(state['one'], _state(_project())['one'], reason: 'cut one as it was');
   });
 }

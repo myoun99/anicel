@@ -2,8 +2,9 @@ import 'dart:collection';
 
 import 'attached_layer_resolve.dart' show isSyncedAttachedLayer;
 import 'audio_clip.dart';
+import 'block_row_swap.dart' show blocksLandedOn;
 import 'cel_bank_lanes.dart';
-import 'cel_rekey.dart' show CelCutCrossing;
+import 'cel_rekey.dart' show CelCutCarry, CelCutCrossing;
 import 'conte_group.dart';
 import 'cut.dart';
 import 'cut_id.dart';
@@ -12,6 +13,7 @@ import 'frame_id.dart';
 import 'layer.dart';
 import 'layer_id.dart';
 import 'storyboard_coverage.dart' show storyboardConteStart;
+import 'timeline_coverage.dart' show drawingBlocks;
 import 'timeline_exposure.dart';
 import 'timeline_repeat.dart' show ghostFreeTimeline;
 import 'track_conte_row.dart' show trackConteRowId;
@@ -27,6 +29,11 @@ typedef ConteLinesLaid = ({
   List<({CutId cutId, Layer before, Layer after})> rows,
   List<CelCutCrossing> crossings,
 });
+
+/// A block [ConteTrackLines.carried] moves: the one starting at [own] on
+/// the row of the cut [from] at its seat, onto the row of the cut [to] at
+/// the same seat, starting at [ownThere] — each in its cut's own frames.
+typedef ConteLineCarry = ({CutId from, int own, CutId to, int ownThere});
 
 /// A TRACK'S CONTE GROUP READ AS ONE CUT'S (I-73-cross-cut-sweep ②).
 ///
@@ -111,8 +118,8 @@ class ConteTrackLines {
 
   /// Whether [cut]'s own key [own] stands on the line.
   bool _onTheLine(_LineCut cut, int own) =>
-      (identical(cut, _cuts.first) || own >= cut.conteStart) &&
-      (identical(cut, _cuts.last) || own < cut.conteStart + cut.length);
+      (cut.cut.id == _cuts.first.cut.id || own >= cut.conteStart) &&
+      (cut.cut.id == _cuts.last.cut.id || own < cut.conteStart + cut.length);
 
   /// THE ROW AT [seat] READ AS ONE: each cut's layer there, its blocks on
   /// the line, its cels and sounds all together — the first cut's layer
@@ -183,121 +190,223 @@ class ConteTrackLines {
   /// would be shown by two cuts' rows, or arrive where a cel of its name
   /// already is — or where a block would be laid on a row that shows its
   /// conte's blocks ([isSyncedAttachedLayer]), which holds none of its own.
-  ConteLinesLaid? laidBack(Map<int, Layer> afters) {
-    // Where each cel stands before and after: the cut and seat whose row
-    // shows it.
-    final before = <FrameId, _Place>{};
-    final after = <FrameId, _Place>{};
-    // A cel shown from two places once the edit is done is no edit.
-    bool shownAt(FrameId cel, _Place place) {
-      final there = after[cel];
-      if (there != null && there != place) {
+  ConteLinesLaid? laidBack(Map<int, Layer> afters) => _laid(
+    afters.keys,
+    (seat, cels, timelines) =>
+        _keepOffTheLine(seat, cels, timelines) &&
+        _layOn(seat, afters[seat]!, cels, timelines),
+  );
+
+  /// [carries], by seat, done: each block lifted off its cut's row and laid
+  /// on the row at the same seat of the cut it goes to, its cel and sounds
+  /// with it — the rows that changed, as [laidBack] answers. Null where a
+  /// block is not there, a cut gone to has no row at the seat or one that
+  /// shows its conte's blocks ([isSyncedAttachedLayer]), a block would land
+  /// on one that stays, or a cel would be shown from two rows.
+  ConteLinesLaid? carried(Map<int, List<ConteLineCarry>> carries) => _laid(
+    carries.keys,
+    (seat, cels, timelines) => _carry(seat, carries[seat]!, cels, timelines),
+  );
+
+  /// The rows at [seats], each seat's laid into the cuts' lanes by [lay] —
+  /// false where it refuses — with the cels that cross from row to row:
+  /// the rows that changed ([_rowsLaid]), or null.
+  ConteLinesLaid? _laid(
+    Iterable<int> seats,
+    bool Function(int seat, _CelPlaces cels, _Lanes timelines) lay,
+  ) {
+    final cels = _CelPlaces();
+    final timelines = <_Place, SplayTreeMap<int, TimelineExposure>>{};
+    for (final seat in seats) {
+      if (!lay(seat, cels, timelines)) {
+        return null;
+      }
+    }
+    final crossings = _crossingsOf(cels);
+    final rows = _rowsLaid(timelines, crossings, seats);
+    return rows == null ? null : (rows: rows, crossings: crossings);
+  }
+
+  /// Each cut's row at [seat], whole, into [timelines], and where each of
+  /// its cels stands into [cels].
+  void _readWhole(
+    int seat,
+    _CelPlaces cels,
+    _Lanes timelines,
+  ) {
+    for (final (index, cut) in _cuts.indexed) {
+      final row = conteRowAtSeat(cut.cut, seat);
+      if (row == null) {
+        continue;
+      }
+      final place = (cut: index, seat: seat);
+      final timeline = SplayTreeMap.of(ghostFreeTimeline(row));
+      for (final exposure in timeline.values) {
+        if (_cel(exposure) case final cel?) {
+          cels.before[cel] = place;
+        }
+      }
+      timelines[place] = timeline;
+    }
+  }
+
+  /// The rows at [seat] read into [timelines] ([_readWhole]), [blocks]
+  /// lifted off them and laid where they go; false where one is not there,
+  /// the cut it goes to has no row there, it lands on a block that stays —
+  /// asked as a move's landing asks it ([blocksLandedOn]) — or a cel would
+  /// be shown from two rows. ⚖️Mine: what a move's landing sends back
+  /// (F-384), a carry stops at, as a row's blocks stop at a neighbour.
+  bool _carry(
+    int seat,
+    List<ConteLineCarry> blocks,
+    _CelPlaces cels,
+    _Lanes timelines,
+  ) {
+    _readWhole(seat, cels, timelines);
+    final landings = <_Landing>[];
+    for (final carry in blocks) {
+      final from = timelines[(cut: _indexOf(carry.from), seat: seat)];
+      final to = timelines[(cut: _indexOf(carry.to), seat: seat)];
+      final exposure = from?.remove(carry.own);
+      if (to == null || exposure == null) {
         return false;
       }
-      after[cel] = place;
-      return true;
+      landings.add((lane: to, at: carry.ownThere, exposure: exposure));
     }
+    for (final (:lane, :at, :exposure) in landings) {
+      final span = (start: at, length: exposure.length ?? 1);
+      if (blocksLandedOn(drawingBlocks(lane), [span]).isNotEmpty) {
+        return false;
+      }
+      lane[at] = exposure;
+    }
+    return timelines.entries.every(
+      (lanes) =>
+          lanes.key.seat != seat ||
+          cels.allShownAt(lanes.key, lanes.value.values),
+    );
+  }
 
-    final timelines = <_Place, SplayTreeMap<int, TimelineExposure>>{};
-    for (final MapEntry(key: seat, value: line) in afters.entries) {
-      for (final (index, cut) in _cuts.indexed) {
-        final row = conteRowAtSeat(cut.cut, seat);
-        if (row == null) {
-          continue;
-        }
-        final place = (cut: index, seat: seat);
-        final kept = SplayTreeMap<int, TimelineExposure>();
-        for (final MapEntry(key: own, value: exposure)
-            in ghostFreeTimeline(row).entries) {
-          final cel = _cel(exposure);
-          if (cel != null) {
-            before[cel] = place;
-          }
-          if (!_onTheLine(cut, own)) {
-            kept[own] = exposure;
-            if (cel != null && !shownAt(cel, place)) {
-              return null;
-            }
-          }
-        }
-        timelines[place] = kept;
-      }
-      for (final MapEntry(key: at, value: exposure)
-          in line.timeline.entries) {
-        final index = _indexAt(at);
-        final place = (cut: index, seat: seat);
-        final lane = timelines[place];
-        if (lane == null) {
-          return null;
-        }
-        final cut = _cuts[index];
-        lane[cut.conteStart + at - cut.lineStart] = exposure;
-        if (_cel(exposure) case final cel? when !shownAt(cel, place)) {
-          return null;
-        }
+  int _indexOf(CutId cutId) => _cuts.indexWhere((cut) => cut.cut.id == cutId);
+
+  /// Each cut's row at [seat] into [timelines] with only its blocks off the
+  /// line, and where each of its cels stood before into [cels]; false
+  /// where a cel kept off the line is shown from another row too.
+  bool _keepOffTheLine(
+    int seat,
+    _CelPlaces cels,
+    _Lanes timelines,
+  ) {
+    _readWhole(seat, cels, timelines);
+    for (final (index, cut) in _cuts.indexed) {
+      final place = (cut: index, seat: seat);
+      final kept = timelines[place];
+      kept?.removeWhere((own, _) => _onTheLine(cut, own));
+      if (kept != null && !cels.allShownAt(place, kept.values)) {
+        return false;
       }
     }
-    final crossings = <CelCutCrossing>[
-      for (final MapEntry(key: cel, value: to) in after.entries)
-        if (before[cel] case final from?
-            when from.cut != to.cut || from.seat != to.seat)
-          (
-            from: _cuts[from.cut].cut.id,
-            fromRow: _rowAt(from)!.id,
-            to: _cuts[to.cut].cut.id,
-            toRow: _rowAt(to)!.id,
-            cel: cel,
-          ),
-    ];
-    final frames = <FrameId, Frame>{};
-    final sounds = <FrameId, List<AudioClip>>{};
-    for (final seat in afters.keys) {
-      for (final cut in _cuts) {
-        final row = conteRowAtSeat(cut.cut, seat);
-        for (final frame in row?.frames ?? const <Frame>[]) {
-          frames[frame.id] = frame;
-        }
-        for (final clip in row?.audioClips ?? const <AudioClip>[]) {
-          (sounds[clip.frameId] ??= []).add(clip);
-        }
+    return true;
+  }
+
+  /// [line]'s blocks into [timelines], each into the row at [seat] of the
+  /// cut whose frames it starts on; false where that cut has none, or a
+  /// cel would be shown from two rows.
+  bool _layOn(
+    int seat,
+    Layer line,
+    _CelPlaces cels,
+    _Lanes timelines,
+  ) {
+    for (final MapEntry(key: at, value: exposure)
+        in line.timeline.entries) {
+      final index = _indexAt(at);
+      final place = (cut: index, seat: seat);
+      final lane = timelines[place];
+      if (lane == null) {
+        return false;
+      }
+      final cut = _cuts[index];
+      lane[cut.conteStart + at - cut.lineStart] = exposure;
+      if (_cel(exposure) case final cel? when !cels.shownAt(cel, place)) {
+        return false;
       }
     }
+    return true;
+  }
+
+  /// The cels [cels] finds shown from another row than before.
+  List<CelCutCrossing> _crossingsOf(_CelPlaces cels) => [
+    for (final MapEntry(key: cel, value: to) in cels.after.entries)
+      if (cels.before[cel] case final from?
+          when from.cut != to.cut || from.seat != to.seat)
+        (
+          from: _cuts[from.cut].cut.id,
+          fromRow: _rowAt(from)!.id,
+          to: _cuts[to.cut].cut.id,
+          toRow: _rowAt(to)!.id,
+          cel: cel,
+        ),
+  ];
+
+  /// Each row [timelines] lays anew, with the cels [crossings] carries in
+  /// and out of it and their sounds — the rows at [seats]; null where a
+  /// cel arrives where one of its name is, or a block on a row that shows
+  /// its conte's blocks.
+  List<({CutId cutId, Layer before, Layer after})>? _rowsLaid(
+    _Lanes timelines,
+    List<CelCutCrossing> crossings,
+    Iterable<int> seats,
+  ) {
+    final carry = CelCutCarry([
+      for (final seat in seats)
+        for (final cut in _cuts) ?conteRowAtSeat(cut.cut, seat),
+    ], crossings);
     final rows = <({CutId cutId, Layer before, Layer after})>[];
     for (final MapEntry(key: place, value: timeline) in timelines.entries) {
       final row = _rowAt(place)!;
-      final leaving = {
-        for (final crossing in crossings)
-          if (crossing.fromRow == row.id) crossing.cel,
-      };
-      final arriving = [
-        for (final crossing in crossings)
-          if (crossing.toRow == row.id) crossing.cel,
-      ];
-      if (arriving.any((cel) => row.frames.any((frame) => frame.id == cel))) {
+      final laid = carry.relaid(row, timeline);
+      if (laid == null) {
         return null;
       }
-      final laid = row.copyWith(
-        timeline: timeline,
-        frames: [
-          for (final frame in row.frames)
-            if (!leaving.contains(frame.id)) frame,
-          for (final cel in arriving) frames[cel]!,
-        ],
-        audioClips: [
-          for (final clip in row.audioClips)
-            if (!leaving.contains(clip.frameId)) clip,
-          for (final cel in arriving) ...?sounds[cel],
-        ],
-      );
       final relaid = !_sameTimeline(ghostFreeTimeline(row), timeline);
       if (relaid && isSyncedAttachedLayer(row)) {
         return null;
       }
-      if (relaid || leaving.isNotEmpty || arriving.isNotEmpty) {
+      if (relaid || carry.touches(row.id)) {
         rows.add((cutId: _cuts[place.cut].cut.id, before: row, after: laid));
       }
     }
-    return (rows: rows, crossings: crossings);
+    return rows;
+  }
+}
+
+/// Where each cel stands before an edit of the lines and after it: the
+/// row — cut and seat — that shows it.
+class _CelPlaces {
+  final before = <FrameId, _Place>{};
+  final after = <FrameId, _Place>{};
+
+  /// [cel] shown from [place] once the edit is done; false where it is
+  /// shown from another place too — a cel shown from two is no edit.
+  bool shownAt(FrameId cel, _Place place) {
+    final there = after[cel];
+    if (there != null && there != place) {
+      return false;
+    }
+    after[cel] = place;
+    return true;
+  }
+
+  /// Each cel of [exposures] shown from [place] ([shownAt]); false where
+  /// one is shown from another place too.
+  bool allShownAt(_Place place, Iterable<TimelineExposure> exposures) {
+    for (final exposure in exposures) {
+      if (_cel(exposure) case final cel? when !shownAt(cel, place)) {
+        return false;
+      }
+    }
+    return true;
   }
 }
 
@@ -305,6 +414,17 @@ typedef _LineCut = ({Cut cut, int length, int conteStart, int lineStart});
 
 /// A row of the lines: the index of its cut, and its seat.
 typedef _Place = ({int cut, int seat});
+
+/// The rows of the lines being laid, each as its timeline.
+typedef _Lanes = Map<_Place, SplayTreeMap<int, TimelineExposure>>;
+
+/// A block [ConteTrackLines.carried] lays: the lane it lands on, where,
+/// and the block.
+typedef _Landing = ({
+  SplayTreeMap<int, TimelineExposure> lane,
+  int at,
+  TimelineExposure exposure,
+});
 
 FrameId? _cel(TimelineExposure exposure) =>
     exposure.isDrawing && !exposure.ghost ? exposure.frameId : null;

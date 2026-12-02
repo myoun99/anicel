@@ -775,26 +775,35 @@ class ExposureEdgeDrag implements EditorDragSession {
       afters: [for (final edit in edits) edit.after],
     );
     _result = (edits: edits, resize: resize);
-    _roles.dragPreview.value = resize != null
-        ? cutTrimPreviewAsReleased(
-            _roles.project.repository,
-            CutTrimDragPreview(
-              previewDurations: resize.durations,
-              previewGaps: resize.gaps,
-              previewLayers: previews,
-              previewGlobalLayers: globals,
-            ),
-          )
-        : previews.length == 1
-        ? ExposureEdgeDragPreview(
-            previewLayer: previews.values.single,
-            globalPreviewLayer: globals.values.firstOrNull,
-          )
-        : BlockMoveDragPreview(
+    _roles.dragPreview.value = _bulkPreview(resize, previews, globals);
+  }
+
+  /// A bulk step's preview: the rows' [previews] — [globals] their global
+  /// forms, where a row has one — with [resize]'s cut lengths when the
+  /// step drags them along.
+  TimelineDragPreview _bulkPreview(
+    CutResize? resize,
+    Map<LayerId, Layer> previews,
+    Map<LayerId, Layer> globals,
+  ) => resize != null
+      ? cutTrimPreviewAsReleased(
+          _roles.project.repository,
+          CutTrimDragPreview(
+            previewDurations: resize.durations,
+            previewGaps: resize.gaps,
             previewLayers: previews,
             previewGlobalLayers: globals,
-          );
-  }
+          ),
+        )
+      : previews.length == 1
+      ? ExposureEdgeDragPreview(
+          previewLayer: previews.values.single,
+          globalPreviewLayer: globals.values.firstOrNull,
+        )
+      : BlockMoveDragPreview(
+          previewLayers: previews,
+          previewGlobalLayers: globals,
+        );
 
   /// A bulk LEAD-edge step for one row — the same law a single grip
   /// follows, reaching as far as the SELECTION does (I-21, 유저

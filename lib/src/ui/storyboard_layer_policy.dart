@@ -370,6 +370,22 @@ int conteRowOwnFrameAt(StoryboardTimelineLayoutEntry entry, int globalFrame) {
 int conteRowGlobalFrameOf(StoryboardTimelineLayoutEntry entry, int ownFrame) =>
     entry.startFrame + ownFrame - _conteStartOf(entry);
 
+/// [entry]'s cut's own frames [start] to [endExclusive] as they stand on
+/// the track's axis, held inside the cut ([conteRowGlobalFrameOf]) — null
+/// where the cut shows none of them.
+({int start, int endExclusive})? conteRowSpanOnTrack(
+  StoryboardTimelineLayoutEntry entry,
+  int start,
+  int endExclusive,
+) {
+  final from = math.max(entry.startFrame, conteRowGlobalFrameOf(entry, start));
+  final to = math.min(
+    entry.endFrame,
+    conteRowGlobalFrameOf(entry, endExclusive),
+  );
+  return to > from ? (start: from, endExclusive: to) : null;
+}
+
 int _conteStartOf(StoryboardTimelineLayoutEntry entry) =>
     storyboardConteStart(storyboardLayerForCut(entry.cut)?.timeline);
 
@@ -391,24 +407,20 @@ RangeBlock? conteRowBlockAt(
     final block = layer == null
         ? null
         : exposureBlockAt(layer, conteRowOwnFrameAt(entry, frame));
-    if (block == null) {
-      return null;
-    }
-    final start = math.max(
-      entry.startFrame,
-      conteRowGlobalFrameOf(entry, block.startIndex),
-    );
-    final end = math.min(
-      entry.endFrame,
-      conteRowGlobalFrameOf(entry, block.endIndexExclusive),
-    );
-    return end > start
-        ? RangeBlock(
-            startIndex: start,
-            endIndexExclusive: end,
-            extendsSelection: block.extendsSelection,
-          )
-        : null;
+    final span = block == null
+        ? null
+        : conteRowSpanOnTrack(
+            entry,
+            block.startIndex,
+            block.endIndexExclusive,
+          );
+    return span == null
+        ? null
+        : RangeBlock(
+            startIndex: span.start,
+            endIndexExclusive: span.endExclusive,
+            extendsSelection: block!.extendsSelection,
+          );
   }
   return null;
 }

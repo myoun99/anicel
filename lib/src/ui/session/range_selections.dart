@@ -345,29 +345,19 @@ class RangeSelections {
   /// by.
   Map<LayerId, List<int>> _runsInBand() {
     final band = _selection.frameRangeSelection.value;
-    if (band == null) {
-      return const {};
-    }
-    final byRow = <LayerId, List<int>>{};
-    for (final id in band.spanLayerIds) {
-      final layer = _project.rangeLayerById(id);
-      if (layer == null || !_takesRunEdges(layer)) {
-        continue;
-      }
-      final runs = gluedRunsByBlockStart(layer);
-      final starts = {
-        for (final start in selectionBlockStarts(
-          layer,
-          band.startIndex,
-          band.endIndexExclusive,
-        ))
-          ?runs[start]?.startIndex,
-      };
-      if (starts.isNotEmpty) {
-        byRow[id] = [...starts]..sort();
-      }
-    }
-    return byRow;
+    return band == null
+        ? const {}
+        : _blockStartsIn(
+                _cutBandRows(band),
+                passesOver: (layer) => !_takesRunEdges(layer),
+                keyed: (layer, starts) {
+                  final runs = gluedRunsByBlockStart(layer);
+                  return [
+                    ...{for (final start in starts) ?runs[start]?.startIndex},
+                  ]..sort();
+                },
+              ) ??
+              const {};
   }
 
   /// Whether [layer]'s runs take a run-edge press: its blocks move
@@ -869,38 +859,80 @@ class RangeSelections {
 
   /// The cut-local selection's real block starts per row, in commit keys,
   /// over the rows [passesOver] does not name.
+  ///
+  /// SYNCED attach rows hold no editable blocks of their own — their mirror
+  /// blocks are non-ghost now (the synced-block UI), so without passing
+  /// them over a mirror-only selection would light up delete/comma verbs
+  /// that then no-op against the stored-empty row. The comma passes over
+  /// the SINGLE-CEL (image) rows with them — see [cutRowWithTimingOfItsOwn].
   Map<LayerId, List<int>>? _cutLocalBlockStartsByLayer({
     required bool Function(Layer layer) passesOver,
   }) {
     final selection = _selection.frameRangeSelection.value;
-    if (selection == null) {
-      return null;
-    }
+    return selection == null
+        ? null
+        : _blockStartsIn(
+            _cutBandRows(selection),
+            passesOver: passesOver,
+            keyed: (layer, starts) => [
+              for (final start in starts)
+                _trackSe.commitBlockStart(layer.id, start),
+            ],
+          );
+  }
+
+  /// The block starts each of [rows] holds over its frames
+  /// ([selectionBlockStarts]), by row, as [keyed] states them — the rows
+  /// [passesOver] names passed by, and a row none is left on; null where no
+  /// row holds one.
+  Map<LayerId, List<int>>? _blockStartsIn(
+    Iterable<BandRow> rows, {
+    required bool Function(Layer layer) passesOver,
+    List<int> Function(Layer layer, List<int> starts)? keyed,
+  }) {
     final byLayer = <LayerId, List<int>>{};
-    for (final id in selection.spanLayerIds) {
-      // SYNCED attach rows hold no editable blocks of their own — their
-      // mirror blocks are non-ghost now (the synced-block UI), so without
-      // this gate a mirror-only selection would light up delete/comma
-      // verbs that then no-op against the stored-empty row. The comma
-      // passes over the SINGLE-CEL (image) rows with them — see
-      // [cutRowWithTimingOfItsOwn].
-      final layer = _project.rangeLayerById(id);
-      if (layer == null || passesOver(layer)) {
+    for (final (:layer, :start, :endExclusive) in rows) {
+      if (passesOver(layer)) {
         continue;
       }
-      final starts = selectionBlockStarts(
-        layer,
-        selection.startIndex,
-        selection.endIndexExclusive,
-      );
-      if (starts.isNotEmpty) {
-        byLayer[id] = [
-          for (final start in starts) _trackSe.commitBlockStart(id, start),
-        ];
+      final starts = selectionBlockStarts(layer, start, endExclusive);
+      final stated = keyed == null ? starts : keyed(layer, starts);
+      if (stated.isNotEmpty) {
+        byLayer[layer.id] = stated;
       }
     }
     return byLayer.isEmpty ? null : byLayer;
   }
+
+  /// The cut's band [inCut] over each row it spans, as the cut shows it.
+  List<BandRow> _cutBandRows(TimelineFrameRangeSelection inCut) => [
+    for (final id in inCut.spanLayerIds)
+      if (_project.rangeLayerById(id) case final layer?)
+        (
+          layer: layer,
+          start: inCut.startIndex,
+          endExclusive: inCut.endIndexExclusive,
+        ),
+  ];
+
+  /// The track's band [onTrack] over each row it spans that holds blocks
+  /// ([TrackFrameRangeSelection.spanRows]' block layers) — a conte row's in
+  /// each cut it reaches ([_rowPieces]) — or over its conte rows alone
+  /// where [conteOnly].
+  ///
+  /// The row's OWNING layer (C3-lane-move): a lane row is one of its
+  /// layer's rows. ↩️F-87: the layer whose BLOCKS the row holds — a swept
+  /// lane holds its keys (the lane verbs take those), never its layer's
+  /// sounds; keyed by the owner, a band over an S row's lane deleted them.
+  List<BandRow> _trackBandRows(
+    TrackFrameRangeSelection onTrack, {
+    bool conteOnly = false,
+  }) => [
+    for (final row in onTrack.spanRows)
+      if (row.blockLayerId case final id?
+          when !conteOnly || trackConteRowOf(id) != null)
+        ..._rowPieces(onTrack, id),
+  ];
 
   /// The storyboard's selection resolved the same way. Its LAYER rows are
   /// the track-SE rows, whose global layer is the commit layer AND the one
@@ -914,36 +946,9 @@ class RangeSelections {
     required bool Function(Layer layer) passesOver,
   }) {
     final selection = _selection.trackFrameRangeSelection.value;
-    if (selection == null) {
-      return null;
-    }
-    final byLayer = <LayerId, List<int>>{};
-    for (final row in selection.spanRows) {
-      // The row's OWNING layer (C3-lane-move): a lane row is one of its
-      // layer's rows, and the map keys by layer anyway, so a repeat is a
-      // no-op rather than something to filter out by type.
-      // ↩️F-87: the layer whose BLOCKS the row holds — a swept lane holds
-      // its keys (the lane verbs take those), never its layer's sounds;
-      // keyed by the owner, a band over an S row's lane deleted them.
-      final rowLayerId = row.blockLayerId;
-      if (rowLayerId == null) {
-        continue;
-      }
-      for (final piece in _rowPieces(selection, rowLayerId)) {
-        if (passesOver(piece.layer)) {
-          continue;
-        }
-        final starts = selectionBlockStarts(
-          piece.layer,
-          piece.start,
-          piece.endExclusive,
-        );
-        if (starts.isNotEmpty) {
-          byLayer[piece.layer.id] = starts;
-        }
-      }
-    }
-    return byLayer.isEmpty ? null : byLayer;
+    return selection == null
+        ? null
+        : _blockStartsIn(_trackBandRows(selection), passesOver: passesOver);
   }
 
   /// The layers [selection]'s row [rowLayerId] holds blocks in, each with
@@ -994,26 +999,28 @@ class RangeSelections {
   /// now.
   List<BandRow> cellBandRows() {
     if (_selection.frameRangeSelection.value case final inCut?) {
-      return [
-        for (final id in inCut.spanLayerIds)
-          if (_project.rangeLayerById(id) case final layer?)
-            (
-              layer: layer,
-              start: inCut.startIndex,
-              endExclusive: inCut.endIndexExclusive,
-            ),
-      ];
+      return _cutBandRows(inCut);
     }
     final onTrack = _selection.trackFrameRangeSelection.value;
-    if (onTrack == null) {
-      return const [];
-    }
-    return [
-      for (final row in onTrack.spanRows)
-        if (row.blockLayerId case final id? when trackConteRowOf(id) != null)
-          ..._rowPieces(onTrack, id),
-    ];
+    return onTrack == null
+        ? const []
+        : _trackBandRows(onTrack, conteOnly: true);
   }
+
+  /// The pieces [band]'s row [rowLayerId] holds when it is a conte row —
+  /// its layer in each cut the band reaches ([_rowPieces]) — and null for
+  /// every other row: what the clipboard reads a conte line by
+  /// (I-73-cross-cut-sweep).
+  List<BandRow>? conteLinePieces(
+    TrackFrameRangeSelection band,
+    LayerId rowLayerId,
+  ) => switch (trackConteRowOf(rowLayerId)) {
+    (:final trackId, seat: _) when trackId == band.trackId => _rowPieces(
+      band,
+      rowLayerId,
+    ),
+    _ => null,
+  };
 
   /// Whether a CELL band is live — the press's subject
   /// ([CellVerbs.cellSelectionClaimsSubject]): the cut's band, or the
