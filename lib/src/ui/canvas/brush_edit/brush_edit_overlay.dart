@@ -111,6 +111,7 @@ class _BrushEditOverlay {
       flushPendingOverlayDabs();
       return;
     }
+    StrokeSteps.held();
     // Each frame built meanwhile asks again, of the same frames: the first
     // told asks for the next frame's step, and the rest find it asked.
     unawaited(

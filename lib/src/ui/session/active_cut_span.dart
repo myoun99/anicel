@@ -4,6 +4,7 @@ import '../../controllers/layer_controller.dart' show LayerController;
 import '../../models/cut.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
+import '../../models/project.dart';
 import '../../models/track_transitions.dart';
 import '../../models/transition_geometry.dart';
 import 'camera.dart';
@@ -116,7 +117,7 @@ class ActiveCutSpan {
   );
 
   int get activeCutPlaybackFrameCount =>
-      playbackFrameCountOf(_project.activeCutOrNull);
+      _playbackFrameCountOf(_project.activeCutOrNull);
 
   /// The active cut's rows whose frame 0 carries a block over from an
   /// earlier cut, each with how far into that block it already is: the SE
@@ -235,7 +236,21 @@ class ActiveCutSpan {
       _project.activeCutOrNull == null && exportAnchorCutOrNull != null;
 }
 
-/// The frames [cut] plays — its 尺, one at least: what a playhead stands
-/// within in it ([ActiveCutSpan.activeCutPlaybackFrameCount] of the open
-/// one).
-int playbackFrameCountOf(Cut? cut) => math.max(1, cut?.duration ?? 1);
+/// [cut]'s 尺, one frame at least — where its end line stands
+/// ([ActiveCutSpan.activeCutPlaybackFrameCount] of the open one).
+int _playbackFrameCountOf(Cut? cut) => math.max(1, cut?.duration ?? 1);
+
+/// How many frames of [cut]'s OWN a playhead stands on: its 尺 and the
+/// のりしろ an O.L asks on either side of it ([cutDrawnFrameCount]) —
+/// counted from its own frame 0, a のりしろ before its conte first
+/// (`TrackFrameAxis.leadOf`) — else its 尺, one frame at least.
+///
+/// 🗣️F-636 (유저 2026-12-01: 「OL이 있는 컷에서 OL여백끝에서 레이어 변형으로
+/// 키 조절할때 … 언두누르면 엔드라인으로 헤드가 이동해버림」). ↩️The 尺 alone
+/// answered: it was every frame a cut had until the のりしろ came (F-227,
+/// 09-30), and since then an undo that rebuilt the cut put a playhead on
+/// one back on the end line — and, in a cut an O.L arrives into, the last
+/// frames of its conte back by the のりしろ before it.
+int ownFrameCountOf(Project project, Cut? cut) => cut == null
+    ? 1
+    : cutDrawnFrameCount(project, cut.id) ?? _playbackFrameCountOf(cut);

@@ -11,7 +11,6 @@ import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
-import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/export/export_frame_renderer.dart';
@@ -83,7 +82,7 @@ void main() {
       ], ExportSizeMode.camera);
 
       final first = await run.frame(0);
-      final before = await bytesOf(pictureOfLaid(appGpuExport, first));
+      final before = await bytesOf(pictureOfLaid(first));
       expect(
         await run.frame(1),
         same(first),
@@ -94,7 +93,7 @@ void main() {
 
       final again = await run.frame(2);
       expect(again, isNot(same(first)), reason: 'made on the next engine');
-      expect(await bytesOf(pictureOfLaid(appGpuExport, again)), before);
+      expect(await bytesOf(pictureOfLaid(again)), before);
     });
   });
 }

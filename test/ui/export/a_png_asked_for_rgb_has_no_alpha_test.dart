@@ -3,7 +3,6 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:anicel/src/models/export_format_selection.dart';
-import 'package:anicel/src/native/app_gpu_engine.dart' show appGpuExport;
 import 'package:anicel/src/services/media/png_writing.dart';
 import 'package:anicel/src/ui/export/still_image_encoders.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -112,9 +111,9 @@ void main() {
     /// the passes the writer takes (`rgbPngOf`): (filtered, unfiltered)
     /// sizes.
     (int, int) bothWays(GpuShown frame) {
-      final rgb = appGpuExport.overGround(frame, width, height, 0xFFFFFF);
+      final rgb = frame.export.overGround(frame, width, height, 0xFFFFFF);
       try {
-        final filtered = appGpuExport
+        final filtered = frame.export
             .pngRgb(rgb, width, height)
             .takePngRows(width, height, 3);
         return (

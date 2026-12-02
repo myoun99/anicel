@@ -139,9 +139,9 @@ class LayerVerbs {
   ///
   /// The stand-downs are [duplicateActiveLayer]'s, read off the same
   /// predicate rather than restated ([layerTakesACopyBesideIt]): a
-  /// track-owned SE row has no clipboard shape, a per-cut singleton cannot
-  /// have a second, and an attach row's copy would double-link its base's
-  /// cels.
+  /// track-owned SE row has no place beside it in the cut, a per-cut
+  /// singleton cannot have a second, and an attach row's copy would
+  /// double-link its base's cels.
   List<LayerId> duplicatableSelectedLayerIds() =>
       selectedLayerIdsWhere(layerTakesACopyBesideIt);
 

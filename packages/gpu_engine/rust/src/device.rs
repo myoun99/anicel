@@ -119,6 +119,21 @@ pub struct Engine {
     /// What the bodies handed over unwaited refused, till a done tells it
     /// ([`Engine::posted`]).
     posted_refused: PostedRefused,
+    /// What the device's allocator said of its blocks when it was last
+    /// read ([`gpu_engine_blocks`]).
+    blocks: Blocks,
+}
+
+/// What the device's allocator said of its blocks when it was last read
+/// ([`gpu_engine_blocks`]) — every clone's, under a lock of its own that
+/// nothing waits under.
+#[derive(Clone, Default)]
+struct Blocks(Arc<Mutex<BlocksReport>>);
+
+impl Blocks {
+    fn said(&self) -> std::sync::MutexGuard<'_, BlocksReport> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 /// What the bodies handed to the engine's thread unwaited refused
@@ -636,15 +651,18 @@ impl Queue {
 }
 
 impl Engine {
-    /// Opens on the adapter whose LUID is `luid`.
+    /// Opens on the adapter whose LUID is `luid` — or says, with none of
+    /// that LUID, what the driver said of its adapters
+    /// ([`platform::adapters_said`]).
     fn open(luid: u64) -> Option<Self> {
         let instance = platform::instance();
-        let adapter = platform::adapters(&instance)?
-            .into_iter()
-            .find(|adapter| platform::adapter_luid(adapter) == Some(luid));
-        match adapter {
-            Some(adapter) => Self::on(adapter),
-            None => fail(format!("no adapter has LUID {luid:#x}")),
+        let mut adapters = platform::adapters(&instance)?;
+        match adapters.iter().position(|adapter| platform::adapter_luid(adapter) == Some(luid)) {
+            Some(at) => Self::on(adapters.swap_remove(at)),
+            None => fail(format!(
+                "no adapter has LUID {luid:#x}: {}",
+                platform::adapters_said(&adapters)
+            )),
         }
     }
 
@@ -808,6 +826,7 @@ impl Engine {
                     ended: Ended::default(),
                     waits_went: WaitsWent::default(),
                     posted_refused: PostedRefused::default(),
+                    blocks: Blocks::default(),
                     adapter,
                     device,
                 })
@@ -3042,6 +3061,59 @@ pub unsafe extern "C" fn gpu_engine_video_memory(
     unsafe { report.write(said) };
 }
 
+/// What [`gpu_engine_blocks`] says: the bytes the device's allocator holds
+/// of the GPU's memory in blocks, the bytes of them it has handed out, and
+/// how many blocks those are — where `said` is not 0. All 0 where the
+/// allocator has not been read yet, or keeps no such account.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BlocksReport {
+    pub reserved: u64,
+    pub allocated: u64,
+    pub blocks: u32,
+    pub said: u32,
+}
+
+/// Writes into `report` what the device's allocator said of its blocks the
+/// last time it was read — and has it read again on the engine's thread,
+/// which the caller waits for none of: an ask says what the ask before it
+/// had read.
+///
+/// 🗣️F-627 (브러시/렌더링 2026-12-01 04:53 · 관제 04:55 「그대로 가라」): the
+/// allocator takes the GPU's memory a block at a time and hands out of it
+/// (wgpu-hal `AllocationSizes`: 128 to 256 MiB a block of device memory
+/// under the hint the engine opens with), so what the driver bills the
+/// process is each block whole. 🔬A Galaxy Tab S9's driver billed 0.8 to
+/// 1.2 GB past what the app's census counted of its own (GL mtrack
+/// 1208–1490 MB against 277–413 MB, 2026-12-01 03:3x): this names the
+/// engine's share of that, which nothing said.
+/// ⚠️Not all the engine holds: a pool's page on Windows is committed apart
+/// from the allocator (kernels/pool `committed_buffer`).
+///
+/// # Safety
+/// `engine` is live and `report` is writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_blocks(engine: *const Engine, report: *mut BlocksReport) {
+    // SAFETY: see the function's contract.
+    let engine = unsafe { &*engine };
+    let (kept, its) = (engine.blocks.clone(), Sent(engine.clone()));
+    engine.posted(move || {
+        let engine = its.taken();
+        if let Some(read) = engine.device().generate_allocator_report() {
+            *kept.said() = BlocksReport {
+                reserved: read.total_reserved_bytes,
+                allocated: read.total_allocated_bytes,
+                blocks: read.blocks.len().try_into().unwrap_or(u32::MAX),
+                said: 1,
+            };
+        }
+        Some(())
+    });
+    let said = *engine.blocks.said();
+    // SAFETY: see the function's contract.
+    unsafe { report.write(said) };
+}
+
 /// Whether `engine`'s device is gone ([`Refusals`]) — lost to the driver,
 /// or its thread ended under it: every wait on it fails from then on, and
 /// what the app holds of it is of no use again.
@@ -4936,6 +5008,38 @@ mod tests {
         assert_eq!(last_error(), "no adapter here");
     }
 
+    // 🔬Card the-screen-stands-again-but-the-apps-own-pictures-do-not
+    // (2026-12-01): the engine asked for after a driver's reset would not
+    // open, and its one word — 「no adapter has LUID …」 — said nothing of
+    // what the driver had answered.
+    #[test]
+    fn an_open_that_finds_no_adapter_of_its_luid_says_what_the_driver_listed() {
+        // No adapter's: a LUID counts what the OS has handed out since it
+        // started, and it hands out none this far.
+        const NO_ADAPTERS: u64 = 0x7fff_ffff_ffff_fff1;
+        // It opens none, but D3D12 makes a device on each adapter it lists.
+        let _turn = a_device_of_its_own();
+        let made = opened(|| Engine::open(NO_ADAPTERS));
+        assert!(made.is_null());
+        let said = last_error();
+        assert!(
+            said.starts_with("no adapter has LUID 0x7ffffffffffffff1: the driver listed "),
+            "{said}"
+        );
+        let instance = crate::platform::instance();
+        let listed = crate::platform::adapters(&instance).expect("the adapters");
+        assert!(!listed.is_empty(), "⛔premise: this machine has an adapter");
+        for adapter in &listed {
+            assert!(said.contains(&adapter.get_info().name), "{said}");
+        }
+        assert!(!said.contains("listed none"), "{said}");
+    }
+
+    #[test]
+    fn with_no_adapter_listed_an_open_says_none_was() {
+        assert!(crate::platform::adapters_said(&[]).starts_with("the driver listed none"));
+    }
+
     /// An adapter that gives more of one limit than the defaults, less of
     /// another, and its own of the three a pool's pages are bounded by: the
     /// engine asks the default of the first, no more than is given of the
@@ -5032,5 +5136,48 @@ mod tests {
             got.max_buffer_size,
         );
         assert_eq!(Some(got), asked(&most).map(used));
+    }
+
+    /// 🗣️F-627: what the allocator holds in blocks is what the driver
+    /// bills, and nothing said it ([`super::gpu_engine_blocks`]).
+    #[test]
+    fn the_allocators_blocks_are_said_an_ask_behind_and_count_what_was_made() {
+        let turn = a_device_of_its_own();
+        let engine = &turn.engine();
+        let ask = || {
+            let mut said = super::BlocksReport::default();
+            // SAFETY: the engine is live and `said` is writable.
+            unsafe { super::gpu_engine_blocks(engine, &mut said) };
+            said
+        };
+        assert_eq!(ask(), super::BlocksReport::default(), "nothing was read before the first ask");
+        // An ask says what the one before it had read: one more, then, for
+        // what was made since — the engine's thread through with the read
+        // between them.
+        let read = || {
+            ask();
+            engine.on_thread(|| ());
+            ask()
+        };
+        let before = read();
+        let accounts = matches!(engine.adapter.get_info().backend, wgpu::Backend::Dx12 | wgpu::Backend::Vulkan);
+        assert_eq!(before.said == 1, accounts, "an allocator that keeps blocks says them: {before:?}");
+        if !accounts {
+            return;
+        }
+        const MADE: u64 = 16 << 20;
+        let made = engine.on_thread(|| {
+            Some(engine.device().create_buffer(&wgpu::BufferDescriptor {
+                label: Some("blocks"),
+                size: MADE,
+                usage: wgpu::BufferUsages::STORAGE,
+                mapped_at_creation: false,
+            }))
+        });
+        let after = read();
+        assert!(made.is_some(), "LIVENESS — the buffer was made");
+        assert!(after.allocated >= before.allocated + MADE, "{before:?} -> {after:?}");
+        assert!(after.reserved >= after.allocated, "{after:?}");
+        assert!(after.blocks >= 1, "{after:?}");
     }
 }

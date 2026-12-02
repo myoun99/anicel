@@ -15,7 +15,7 @@ import 'package:anicel/src/ui/frame_shots.dart'
 /// what it writes of a frame and lets go of none (`VideoExportService`).
 Future<GpuShown> filmFrameOf(ui.Image picture) async {
   try {
-    final frame = await frameOfPicture(appGpuExport, picture);
+    final frame = await frameOfPicture(appGpuExportKernels.kept, picture);
     addTearDown(frame.free);
     return frame;
   } finally {
@@ -44,4 +44,4 @@ Future<GpuShown> filmFrameIn(
 /// engine (`ExportRun.frame`) — read back once ([pictureOfLaid]): a
 /// picture of the caller's own to dispose, of the frame its writer takes.
 Future<ui.Image> pictureOfFilmFrame(Future<GpuShown> frame) async =>
-    pictureOfLaid(appGpuExport, await frame);
+    pictureOfLaid(await frame);

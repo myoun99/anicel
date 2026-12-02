@@ -378,15 +378,6 @@ mixin _ClipboardAtThePanelsPlace implements ToolbarPanelContext {
   /// nothing the board serves.
   ClipboardPlace? get clipboardPlace;
 
-  /// 🗣️I-77 (유저 2026-10-06): 「복사/붙여넣기버튼 레이어도 연결. 레이어
-  /// 선택,다중선택등에서 복사 붙여넣기버튼 가능하게」 · 「타임라인의 공용
-  /// 복사/독립붙여넣기/링크붙여넣기를 말한거였음」.
-  ///
-  /// Whether ROWS are this panel's to copy and paste — the timeline's, whose
-  /// rows are the cut's layers. The storyboard's rows are tracks and their
-  /// fixtures, which no board holds, so its copy stays the frame axis's.
-  bool get rowsAreThisPanels;
-
   /// 🗣️I-150 (유저 2026-11-03): 「컷 잘라내기/복사/붙여넣기/링크붙여넣기등
   /// 공용알약 사용 가능하게. 병합만 불가능? 우선은?」.
   ///
@@ -472,8 +463,7 @@ mixin _ClipboardAtThePanelsPlace implements ToolbarPanelContext {
   /// rows and another row's fx header copies the rows: Delete takes both,
   /// but a paste of both would land in two places at once.
   /// 🗣️F-476-Q3 (유저 2026-10-27): 「지금대로 — 행이 먼저」.
-  bool get _copiesRows =>
-      rowsAreThisPanels && session.layerClipboard.canCopySelectedRows;
+  bool get _copiesRows => session.layerClipboard.canCopySelectedRows;
 
   /// THE BOARD the copy takes into here — and the cut lifts for — or null
   /// where they take nothing. One answer for both buttons and their keys.
@@ -540,12 +530,25 @@ mixin _ClipboardAtThePanelsPlace implements ToolbarPanelContext {
     _Board.text || _Board.effects || _Board.keys || null => null,
   };
 
-  /// Whether a paste here puts down ROWS: the hand holds them, and rows are
-  /// this panel's. ⛔Not asked of the selection — one copy is in hand
+  /// 🗣️I-77 (유저 2026-10-06): 「복사/붙여넣기버튼 레이어도 연결. 레이어
+  /// 선택,다중선택등에서 복사 붙여넣기버튼 가능하게」 · 「타임라인의 공용
+  /// 복사/독립붙여넣기/링크붙여넣기를 말한거였음」.
+  ///
+  /// Whether a paste here puts down ROWS: the hand holds them — on either
+  /// panel. ⛔Not asked of the selection — one copy is in hand
   /// (`AppClipboard`), so what a paste brings is already said; where it
   /// lands is the row you stand on.
-  bool get _pastesRows =>
-      rowsAreThisPanels && session.layerClipboard.hasLayerClipboard;
+  ///
+  /// ↩️It asked whether rows were this panel's, and the storyboard's were
+  /// tracks and their fixtures, which no board held. Its conte rows are the
+  /// cut's layers since I-73: the selected rows answer the copy on either
+  /// panel, as they answer Delete
+  /// ([EditorSessionManager.rowsHoldWhatDeleteTakes] — 🗣️유저 12-01:
+  /// 「콘티레이어만 레이어 선택하고 잘라내기버튼으로 레이어 삭제안되는데.
+  /// 프레임이 대상이 되버림 … 일반행이랑 통일안된부분같은데」), and the
+  /// paste lands on either as on the timeline (🗣️a-cut-of-a-selected-conte-
+  /// row-takes-the-frame-Q1 = a, 유저 12-01: 「둘다 추천대로」).
+  bool get _pastesRows => session.layerClipboard.hasLayerClipboard;
 
   /// Whether a paste here puts down CUTS: the hand holds them, and cuts are
   /// this panel's — where a new cut would land (I-150,
@@ -817,9 +820,6 @@ class TimelineToolbarPanelContext
   ClipboardPlace? get clipboardPlace => session.clipboard.timelinePlace;
 
   @override
-  bool get rowsAreThisPanels => true;
-
-  @override
   bool get cutsAreThisPanels => false;
 
   @override
@@ -1047,10 +1047,6 @@ class StoryboardToolbarPanelContext
 
   @override
   final BuildContext? waitIn;
-
-  /// Its rows are tracks and their fixtures: no board holds one (I-77).
-  @override
-  bool get rowsAreThisPanels => false;
 
   /// Its V row's blocks are cuts (I-150).
   @override

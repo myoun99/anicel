@@ -525,6 +525,7 @@ void main() {
     'screenWentSaveAndRestart': (s) => s.screenWentSaveAndRestart,
     'screenWentQuitWithoutSaving': (s) => s.screenWentQuitWithoutSaving,
     'screenWentNotSaved': (s) => s.screenWentNotSaved,
+    'screenWentStrokesLost': (s) => s.screenWentStrokesLost,
     'screenWentNotStarted': (s) => s.screenWentNotStarted,
     'gpuWentUnsaid': (s) => s.gpuWentUnsaid,
     'gpuWentByMemory': (s) => s.gpuWentByMemory,

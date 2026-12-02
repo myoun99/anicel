@@ -228,7 +228,13 @@ _Laying _layingOf(BrushDab dab, BrushStampImage stamp) {
             mode: mode,
             mask: mask,
           ),
-    laid: stamp,
+    // A mask lays no picture of its own: its mask is its owner's — a
+    // selection's —, made again on the next engine by what lays it again
+    // there and let go of once laid (`EngineSelectionMasks.layingAgain`).
+    // ↩️Till 2026-12-01 one made there was kept with its clip, lest a
+    // second landing of the same erase make it again: 🔬154.1 MB after a
+    // loss (masks-made-again-after-a-loss-stay-with-the-historys-region).
+    laid: ofMask == null ? stamp : null,
   );
 }
 

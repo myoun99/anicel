@@ -147,6 +147,25 @@ void main() {
       );
     });
 
+    // 저장 2026-12-01 (a-gate-red-with-every-test-passing-keeps-no-exit-code):
+    // the architecture run passed all 689 and still ended non-zero, green
+    // again on the same tree — the code was the one witness, and dropped.
+    test('a red gate says both exit codes before it refuses', () {
+      final said = at(
+        gates,
+        r'echo "lane: the gates ended analyze=$analyzed · '
+        r'architecture=$tested" >&2',
+      );
+      expect(said, isNot(-1));
+      expect(said, greaterThan(at(gates, r'wait "$architecture"; tested=$?')));
+      expect(said, lessThan(at(gates, 'die "analyze is not clean')));
+      expect(
+        gates[said - 1],
+        contains(r'[ "$analyzed" -ne 0 ] || [ "$tested" -ne 0 ]'),
+        reason: 'said when either is red, and only then',
+      );
+    });
+
     // 관제 2026-11-05: the grid kernel's X3507 was red in release alone — a
     // debug build's wgpu compiles shaders with optimizations skipped.
     test('🚨the crate\'s tests run in release as well as debug', () {

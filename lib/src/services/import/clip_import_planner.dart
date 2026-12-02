@@ -187,9 +187,10 @@ final class ClipCelBake {
   /// dropped picture, standing where it stands.
   final ClipLayer source;
 
-  /// What a warning calls it: the layer's name — or, for a layer inside a
-  /// cel, whose own name has no row to stand on, its animation folder and
-  /// cel (`A / 3`).
+  /// What a warning calls it where no row of the project holds its cel
+  /// ([DrawingNotice]): the layer's name — or, for a layer inside a cel,
+  /// whose own name has no row to stand on, its animation folder and cel
+  /// (`A / 3`).
   final String label;
 
   /// What the picture's alpha is multiplied by: the layer's own opacity
@@ -211,11 +212,17 @@ final class ClipImportPlan {
     required this.bakes,
     required this.fps,
     required this.warnings,
+    this.notices = const [],
     this.paper,
   });
 
   /// One per timeline, in the file's order; one for a file with none.
   final List<Cut> cuts;
+
+  /// What is said of a drawing of [cuts] — a text layer's setting the app
+  /// cannot keep — by the place it lands at once the project stands
+  /// (`ClipImportDoor`).
+  final List<DrawingNotice> notices;
 
   /// One link group per row, across the cuts — none for a single cut.
   final LayerLinkRegistry links;
@@ -287,31 +294,46 @@ ClipImportPlan planClipImport({
     for (var i = 0; i < views.length; i += 1)
       planner.cutIn(i, cutId: cutIds[i], camera: camera),
   ];
+  final bakes = <ClipCelBake>[];
+  final notices = <DrawingNotice>[];
+  for (final bake in planner.bakes) {
+    final layerId = bake.row.ids.first;
+    final said = <ImportWarning>[];
+    bakes.add(
+      ClipCelBake(
+        cutId: cutIds.first,
+        layerId: layerId,
+        frameId: bake.frameId,
+        source: bake.source,
+        label: bake.label,
+        alpha: bake.alpha,
+        texts: bake.source.kind == ClipLayerKind.lettering
+            ? clipCelTextsOf(
+                bake.source,
+                resolution: document.resolution,
+                name: bake.label,
+                warnings: said,
+                alpha: bake.alpha,
+              )
+            : const [],
+      ),
+    );
+    notices.addAll([
+      for (final warning in said)
+        DrawingNotice(
+          layerId: layerId,
+          frameId: bake.frameId,
+          warning: warning,
+        ),
+    ]);
+  }
   return ClipImportPlan(
     cuts: cuts,
     links: _linksOf(planner.rows, cutIds, trackId),
-    bakes: [
-      for (final bake in planner.bakes)
-        ClipCelBake(
-          cutId: cutIds.first,
-          layerId: bake.row.ids.first,
-          frameId: bake.frameId,
-          source: bake.source,
-          label: bake.label,
-          alpha: bake.alpha,
-          texts: bake.source.kind == ClipLayerKind.lettering
-              ? clipCelTextsOf(
-                  bake.source,
-                  resolution: document.resolution,
-                  name: bake.label,
-                  warnings: warnings,
-                  alpha: bake.alpha,
-                )
-              : const [],
-        ),
-    ],
+    bakes: bakes,
     fps: _fpsOf(document, warnings),
     warnings: warnings,
+    notices: notices,
     paper: planner.paper,
   );
 }

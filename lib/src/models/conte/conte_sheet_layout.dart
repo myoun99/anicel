@@ -22,6 +22,15 @@ import 'conte_sheet_source.dart';
 export 'conte_camera_room.dart';
 export 'conte_sheet_form.dart';
 
+/// What stands between a picture window and its cell's edge, side by side
+/// ([ConteSheetMetrics.windowInsets]).
+typedef ConteWindowInsets = ({
+  double left,
+  double top,
+  double right,
+  double bottom,
+});
+
 /// The sheet's measurements in its [form] — the first form's page (유저
 /// 2026-09-25, the reference sheets: 「위에 헤더에 컷 화면 내용 초 … 아래부분은
 /// 가로선으로 칸이 나뉘어져있지않아 … 컷 칸은 화면/내용/초랑 공간
@@ -144,9 +153,9 @@ class ConteSheetMetrics {
   double get silhouetteBorder => 5;
   double get ruleWidth => 0.8;
 
-  /// What stands between a picture window and its cell's edge: the
-  /// silhouette's black, or — with none — the cell's own rule, which the
-  /// picture then covers none of (유저 2026-10-21, I-118: 「외곽선 적용은
+  /// What stands between a picture window and its cell's edge, side by
+  /// side: the silhouette's black, or — with none — the cell's own rules,
+  /// which the picture covers none of (유저 2026-10-21, I-118: 「외곽선 적용은
   /// 외곽선 영역이 추가되니 그만큼 그림이 작아지는것임. 미적용은 외곽선
   /// 영역이 없으니 화면 칸에 맞춰서 그림이 위치하도록. 즉 적용에 비해서
   /// 커짐」). The cells are laid by it, so a window is the camera's shape
@@ -155,7 +164,45 @@ class ConteSheetMetrics {
   /// 아닌가. 외곽선 관계없이」). ↩️They were laid as the black lays them
   /// either way, and with none a picture took its cell's width and left a
   /// pale band under it.
-  double get windowInset => outlined ? silhouetteBorder : ruleWidth;
+  ///
+  /// 🗣️F-631 (유저 2026-12-01: 「아직도 검은외곽선 꺼도 선이랑 프레임그림
+  /// 사이에 여백이 존재함. 좌우는 없는거같은데 위아래에 존재 … 근본/구조적으로
+  /// 해결」): WITH NONE, A SIDE IS WHAT ITS RULE TAKES OF THE CELL — the
+  /// column's two sides lie inside it, a whole rule each, and every rule
+  /// across the body lies over its line ([ruleOver]): nothing of a row's
+  /// cell over its window, the next row's rule under it. ↩️Every side was a
+  /// whole rule in while the rules between rows straddled their line — half
+  /// a rule of paper over and under every picture.
+  ConteWindowInsets get windowInsets => outlined
+      ? (
+          left: silhouetteBorder,
+          top: silhouetteBorder,
+          right: silhouetteBorder,
+          bottom: silhouetteBorder,
+        )
+      : (left: ruleWidth, top: 0, right: ruleWidth, bottom: ruleWidth);
+
+  /// [windowInsets] across, both sides — and down, top and bottom.
+  double get windowInsetsAcross => windowInsets.left + windowInsets.right;
+  double get windowInsetsDown => windowInsets.top + windowInsets.bottom;
+
+  /// The window [windowInsets] leave inside [box] — a row's cell
+  /// ([windowRect]), or a picture's box ([ContePlacedCell.pictureRect]).
+  Rect windowIn(Rect box) {
+    final (:left, :top, :right, :bottom) = windowInsets;
+    return Rect.fromLTRB(
+      box.left + left,
+      box.top + top,
+      box.right - right,
+      box.bottom - bottom,
+    );
+  }
+
+  /// The rule across the body on the line at [y] — a row's top, the head's
+  /// underside, the foot — from [left] to [right]: just OVER the line, so
+  /// what stands under it starts on it, as a window does ([windowInsets]).
+  Rect ruleOver(double y, double left, double right) =>
+      Rect.fromLTRB(left, y - ruleWidth, right, y);
 
   /// The project's camera ratio. Every picture WINDOW is exactly this shape
   /// and the column is the window plus what stands round it — the picture
@@ -172,10 +219,11 @@ class ConteSheetMetrics {
   double get bodyHeight => bodyBottom - bodyTop;
   double get rowHeight => bodyHeight / rowsPerPage;
 
-  /// A window's height inside what stands round it ([windowInset]) — the
+  /// A window's height inside what stands round it ([windowInsets]) — the
   /// measure the cells are laid by.
-  double get windowHeight => rowHeight - 2 * windowInset;
-  double get pictureWidth => windowHeight * cameraAspect + 2 * windowInset;
+  double get windowHeight => rowHeight - windowInsetsDown;
+  double get pictureWidth =>
+      windowHeight * cameraAspect + windowInsetsAcross;
 
   double get cutColumnLeft => bodyLeft;
   double get cutColumnRight => cutColumnLeft + cutColumnWidth;
@@ -192,19 +240,16 @@ class ConteSheetMetrics {
   double rowTop(int rowOnPage) => bodyTop + rowOnPage * rowHeight;
 
   /// Row [row]'s picture window — the silhouette's hole, or with no black
-  /// the cell inside its rules ([windowInset]).
+  /// the cell inside its rules ([windowInsets]).
   ///
   /// ↩️SQUARE, like every window of the sheet (유저 2026-09-30: 「칸 자체를
   /// 둥근걸 버리고 네모낳게 한다는게 맞아. 보통칸이든 뭐든 진짜 상관없이
   /// 그냥 기본을」). It wore the app's window corner from 09-25 (「지브리콘티
   /// 처럼 모서리 둥글게하자」) until a window grown by camera work had to be
   /// drawn: 「근데 그냥 둥근모서리 포기하자. 사각형으로하자」.
-  Rect windowRect(int row) => Rect.fromLTRB(
-    pictureLeft,
-    rowTop(row),
-    actionLeft,
-    rowTop(row + 1),
-  ).deflate(windowInset);
+  Rect windowRect(int row) => windowIn(
+    Rect.fromLTRB(pictureLeft, rowTop(row), actionLeft, rowTop(row + 1)),
+  );
 
   Rect get pageNumberSlot =>
       Rect.fromLTWH(marginX, topBandTop, 120, topBandHeight);
@@ -398,11 +443,12 @@ ConteCameraPlan conteCameraPlan(
   final screensTall = work.field.height / work.screen.height;
   final rows = (screensTall - 1e-9).ceil().clamp(1, conteCameraPictureRowsMax);
   final scale = _fieldScale(m, work, rows, reach: m.timeLeft);
-  final right = m.pictureLeft + work.field.width * scale + 2 * m.windowInset;
+  final right =
+      m.pictureLeft + work.field.width * scale + m.windowInsetsAcross;
   return (
     pictureRows: rows,
     pictureRight: right,
-    pictureHeight: work.field.height * scale + 2 * m.windowInset,
+    pictureHeight: work.field.height * scale + m.windowInsetsDown,
     wordsBelow: right >= m.dialogueLeft - 1e-9,
     scale: scale,
   );
@@ -416,8 +462,8 @@ double _fieldScale(
   int pictureRows, {
   required double reach,
 }) {
-  final tallest = pictureRows * m.rowHeight - 2 * m.windowInset;
-  final widest = reach - m.pictureLeft - 2 * m.windowInset;
+  final tallest = pictureRows * m.rowHeight - m.windowInsetsDown;
+  final widest = reach - m.pictureLeft - m.windowInsetsAcross;
   return [
     m.windowHeight / work.screen.height,
     tallest / work.field.height,

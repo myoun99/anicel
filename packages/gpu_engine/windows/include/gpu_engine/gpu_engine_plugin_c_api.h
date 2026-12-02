@@ -37,7 +37,14 @@ FLUTTER_PLUGIN_EXPORT int64_t gpu_engine_texture_register(void* front,
 FLUTTER_PLUGIN_EXPORT bool gpu_engine_texture_show(int64_t texture_id,
                                                    int32_t slot);
 
-FLUTTER_PLUGIN_EXPORT void gpu_engine_texture_unregister(int64_t texture_id);
+// Takes the texture out of Flutter's hands and tells |done| its id once
+// Flutter reads none of it any more -- on Flutter's raster thread, or here
+// where Flutter holds no such texture: the shared handles it was registered
+// with may be closed from then, not before (Flutter opens a handle at the
+// texture's first paint, external_texture_d3d.cc).
+FLUTTER_PLUGIN_EXPORT void gpu_engine_texture_unregister_told(
+    int64_t texture_id,
+    void (*done)(int64_t));
 
 // Whether the Flutter that loaded this plugin tells a GPU surface's reads
 // (Anicel's patch 0008, FlutterDesktopTextureRegistrarTellsReads) -- asked

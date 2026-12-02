@@ -1,3 +1,4 @@
+import 'dart:ffi';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -296,13 +297,7 @@ void main() {
     /// [frame]'s cel kept anew as a save keeps it: a stretch of a file
     /// holding [seed]'s picture, adopted.
     void savedAs(String frame, int seed) {
-      final snapshot = store.bakedSnapshotForSave();
-      final saved = keepInAFile(BrushFrameStore(shells: ShellsWithNoBytes()), {
-        key(frame): ink(seed),
-      })[key(frame)]!;
-      store.adoptSavedFile({
-        key(frame): saved,
-      }, dirtyTicksAtSnapshot: snapshot.dirtyTicks);
+      keepAsASaveDoes(store, {key(frame): ink(seed)});
       expect(store.isCelFileBacked(key(frame)), isTrue, reason: '⛔premise');
     }
 
@@ -339,5 +334,46 @@ void main() {
 
       expect(engine.restsAsked, asked);
     });
+
+    // 🗣️a-transform-box-that-ended-keeps-its-mask-and-pictures-alive ⓐ
+    // (관제 2026-12-01 07:40): what a rest lets go of is what made a tile
+    // the engine alone holds, too.
+    test('🚨hot, a tile of it the engine\'s alone: a rest is asked for, and '
+        'makes that tile its cel\'s shell in place', () {
+      final landed = BitmapTile.onEngine(
+        size: defaultCelTileSize,
+        on: _Landed(pixelsOf(9)),
+        hasInk: true,
+      );
+      store.storeBakedSurface(
+        key('h'),
+        ink(9).withRebuiltTiles({origin: landed}),
+      );
+      final asked = engine.restsAsked;
+
+      savedAs('h', 9);
+
+      expect(engine.restsAsked, asked + 1);
+
+      store.letGoOfBytesTheEngineHolds();
+
+      expect(
+        store.hotBakedSurfaceOrNull(key('h'))!.tiles[origin],
+        same(landed),
+      );
+      expect(landed.isOnlyOnEngine, isFalse);
+      expect(landed.pixels, pixelsOf(9));
+    });
   });
+}
+
+/// What a landing left [_pixels] as, the engine's alone.
+final class _Landed implements TilePixelsOnEngine {
+  _Landed(this._pixels);
+
+  final Uint8List _pixels;
+
+  @override
+  void readInto(BitmapTile tile, Pointer<Uint8> into) =>
+      into.asTypedList(_pixels.length).setAll(0, _pixels);
 }

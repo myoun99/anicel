@@ -119,14 +119,34 @@ class VolatileScratchFiles {
   /// worker that called this would number from zero inside its own copy
   /// and overwrite this one's files. Undo spilling runs on the isolate
   /// that owns the history stack; anything else must be handed the PATH.
+  ///
+  /// 🔬Written on a worker ([ScratchFile.writeOnAWorker], card
+  /// an-edit-of-a-kept-cel-writes-its-room-copy-on-the-ui-thread, 저장
+  /// 2026-12-01): ↩️the name and the write were here, the write's flush on
+  /// the UI thread wherever a stack over its budget spilled — after the
+  /// stroke that pushed it, as the next one began.
   static Future<String?> write(Uint8List bytes) async {
     await ScratchFile.lettingGo;
     final folder = SessionScratch.volatileFolder();
     if (!_roomHasSpaceFor(bytes.length, folder)) {
       return null;
     }
-    return ScratchFile.write('$folder/${_next++}.undo', bytes);
+    final name = '${_next++}.undo';
+    _onTheWay[name] = bytes.length;
+    try {
+      return await ScratchFile.writeOnAWorker('$folder/$name', bytes);
+    } finally {
+      _onTheWay.remove(name);
+    }
   }
+
+  /// The bytes of each write under way, by the name it lands under: what
+  /// the room weighs before it lies there whole ([_roomBytes]).
+  ///
+  /// ⚠️The ceiling is asked as a write begins, and a write ends after an
+  /// await: a stack of another tab may ask meanwhile (I-7), and a room
+  /// that weighed only what lies in it would take both past the ceiling.
+  static final Map<String, int> _onTheWay = {};
 
   static bool _roomHasSpaceFor(int bytes, String folder) {
     final ceiling = ceilingBytes;
@@ -136,22 +156,29 @@ class VolatileScratchFiles {
     return _roomBytes(folder) + bytes <= ceiling;
   }
 
-  /// What the room weighs right now. A room that will not list — it was
-  /// swept, or never created — weighs nothing, which is the same answer
-  /// an empty one gives and the one that lets the write proceed.
+  /// What the room weighs right now, each write under way at its whole
+  /// length ([_onTheWay]) — not the part of it that lies there yet, nor
+  /// once more as it lands. A room that will not list — it was swept, or
+  /// never created — weighs those alone, which is the same answer an
+  /// empty one gives and the one that lets the write proceed.
   static int _roomBytes(String folder) {
+    final onTheWay = _onTheWay.values.fold(0, (sum, each) => sum + each);
     try {
-      var total = 0;
+      var lying = 0;
       for (final entity in Directory(folder).listSync(followLinks: false)) {
-        if (entity is File) {
-          total += entity.statSync().size;
+        if (entity is File && !_isOnTheWay(entity.uri.pathSegments.last)) {
+          lying += entity.statSync().size;
         }
       }
-      return total;
+      return onTheWay + lying;
     } on Object {
-      return 0;
+      return onTheWay;
     }
   }
+
+  /// Whether [name] lies in the room for a write under way ([_onTheWay]) —
+  /// under its own name, or its neighbour's ([ScratchFile.write]).
+  static bool _isOnTheWay(String name) => _onTheWay.keys.any(name.startsWith);
 
   static int _next = 0;
 }

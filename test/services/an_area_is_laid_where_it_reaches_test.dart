@@ -369,6 +369,11 @@ void main() {
       reason: 'one ask finishes the area and cuts every piece of it',
     );
     expect(debugWaitsHere, waits, reason: 'a wait for the GPU here');
+    expect(
+      pieces.map((piece) => EngineStampPictures.bytesHere(piece.stamp!)),
+      everyElement(0),
+      reason: 'nor is a byte of them kept here: the region makes them',
+    );
   });
 
   test('an area that covers no pixel lays no piece', () {

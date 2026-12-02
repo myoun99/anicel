@@ -24,8 +24,10 @@ typedef FrameInk = ({PixelsPicture pixels, int left, int top});
 /// back a bit apiece ([GpuExport.clear]); the box of the rest is cut out
 /// there ([GpuExport.blank], [GpuExport.lay]) and it alone crosses,
 /// straight ([GpuExport.straight]) — the bytes a still's writer takes of a
-/// frame (`straightOf`).
-FrameInk? inkOfFrame(GpuExport export, GpuShown frame) {
+/// frame (`straightOf`). By the export that made the frame
+/// ([GpuShown.export]): none is handed beside it.
+FrameInk? inkOfFrame(GpuShown frame) {
+  final export = frame.export;
   final (width, height) = (frame.width, frame.height);
   final box = inkBoxOf(
     export.clear(frame, width, height, 1).take(),

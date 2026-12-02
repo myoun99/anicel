@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:anicel/src/core/on_a_worker.dart';
 import 'package:anicel/src/services/history_manager.dart';
 import 'package:anicel/src/services/persistence/scratch_cel_files.dart';
 import 'package:anicel/src/services/persistence/scratch_file.dart';
@@ -83,6 +84,56 @@ void main() {
     test('the write leaves no .part behind on success', () async {
       final path = (await VolatileScratchFiles.write(bytes(32)))!;
       expect(File('$path.part').existsSync(), isFalse);
+    });
+  });
+
+  // 🗣️Card an-edit-of-a-kept-cel-writes-its-room-copy-on-the-ui-thread
+  // (저장 2026-12-01): a payload is written on a worker, and the room asks
+  // its ceiling as a write begins — of what lies in it and what is on its
+  // way to it, each once.
+  group('the write, on a worker', () {
+    late int ceiling;
+    setUp(() => ceiling = VolatileScratchFiles.ceilingBytes);
+    tearDown(() => VolatileScratchFiles.ceilingBytes = ceiling);
+
+    int lying() {
+      final room = Directory(SessionScratch.volatileFolder())
+        ..createSync(recursive: true);
+      return room.listSync().whereType<File>().fold(
+        0,
+        (sum, file) => sum + file.lengthSync(),
+      );
+    }
+
+    test('🚨nothing of it on this thread — and one under way is weighed: of '
+        'two begun together where the room has space for one, the second is '
+        'refused', () async {
+      final writtenHere = <String>[];
+      ScratchFile.debugWritten = writtenHere.add;
+      addTearDown(() => ScratchFile.debugWritten = null);
+      debugWorkersRunHere = false;
+      addTearDown(() => debugWorkersRunHere = true);
+      VolatileScratchFiles.ceilingBytes = lying() + 150;
+
+      final first = VolatileScratchFiles.write(bytes(100));
+      final second = VolatileScratchFiles.write(bytes(100));
+
+      final written = await first;
+      expect(written, isNotNull);
+      expect(await second, isNull);
+      expect(writtenHere, isEmpty);
+      expect(ScratchFile.read(written!), bytes(100));
+    });
+
+    test('one that lies whole in the room while it is on its way still is '
+        'weighed once', () async {
+      VolatileScratchFiles.ceilingBytes = lying() + 250;
+
+      final first = VolatileScratchFiles.write(bytes(100));
+      final second = VolatileScratchFiles.write(bytes(100));
+
+      expect(await first, isNotNull);
+      expect(await second, isNotNull);
     });
   });
 

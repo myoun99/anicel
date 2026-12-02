@@ -210,11 +210,9 @@ void main() {
         seOffset: 10,
       );
 
-      h.controller.selectFrameIndex(2); // cut-local 2 = global 12.
-      h.controller.toggleMarkForLayer(layerId: _se, mark: InbetweenMark.two);
-      expect(h.seLayer.timeline[10]!.breakdownOffsets, [2]);
-
-      h.controller.selectFrameIndex(3); // global 13.
+      // ↩️A mark at cut-local 2 probed it first, which an S row takes no
+      // more (F-634: 「se레이어는 셀이 아님」) — the write puts it down.
+      h.controller.selectFrameIndex(3); // cut-local 3 = global 13.
       h.controller.cutExposureForLayer(layerId: _se);
       expect(h.seLayer.timeline[10]!.length, 3);
     });

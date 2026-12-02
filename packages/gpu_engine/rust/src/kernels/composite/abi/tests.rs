@@ -635,7 +635,7 @@ fn a_screen_composed_and_shown_call_by_call_is_the_screen_in_rust() {
         // holds what its call reads.
         unsafe {
             gpu_engine_screen_compose(screen, composite, engine, &pool, laid, over.as_ptr());
-            gpu_engine_screen_show(screen, composite, engine, camera.as_ptr(), NEAREST, &shown, rect.as_ptr());
+            gpu_engine_screen_show(screen, composite, engine, camera.as_ptr(), NEAREST, &shown, rect.as_ptr(), 0);
         }
         done_here(engine).expect("composed and shown");
         // SAFETY: `laid` is live.
@@ -649,8 +649,20 @@ fn a_screen_composed_and_shown_call_by_call_is_the_screen_in_rust() {
         screens.push(engine.read_texture(&shown));
     }
     assert!(screens[0] != screens[1], "the plan composed again shows a canvas of its own");
+    // Over a ground, call by call as in Rust.
+    let ground = 0xff40_80c0;
     // SAFETY: as above.
-    unsafe { gpu_engine_screen_show(screen, composite, engine, camera.as_ptr(), 2, &shown, rect.as_ptr()) };
+    unsafe {
+        gpu_engine_screen_show(screen, composite, engine, camera.as_ptr(), NEAREST, &shown, rect.as_ptr(), ground);
+    }
+    done_here(engine).expect("shown over a ground");
+    let want = surface(size, wgpu::TextureFormat::Rgba8Unorm);
+    let budget = composite.widest();
+    in_rust.show_over(ground, engine, composite, in_rust_camera, &want, rect, budget).expect("show");
+    assert!(engine.read_texture(&shown) == engine.read_texture(&want), "over a ground");
+    assert!(engine.read_texture(&shown) != screens[1], "the ground is on it");
+    // SAFETY: as above.
+    unsafe { gpu_engine_screen_show(screen, composite, engine, camera.as_ptr(), 2, &shown, rect.as_ptr(), 0) };
     let refused = "a body handed over unwaited failed: no sampling has id 2";
     assert_eq!(done_here(engine), Err(refused.to_string()));
     // SAFETY: none is used again.
@@ -961,7 +973,7 @@ impl Shown<'_> {
         // SAFETY: every pointer is live; each array holds what its call reads.
         unsafe {
             let camera = Self::CAMERA.as_ptr();
-            gpu_engine_screen_show(screen, self.composite, self.engine, camera, NEAREST, &texture, rect.as_ptr());
+            gpu_engine_screen_show(screen, self.composite, self.engine, camera, NEAREST, &texture, rect.as_ptr(), 0);
         }
         done_here(self.engine).expect("shown");
         self.engine.read_texture(&texture).expect("read the surface back")
@@ -1295,7 +1307,7 @@ fn composed_and_shown(pool: &Pool, plan: *const Planned, extent: [i32; 4]) -> Ve
         let screen = gpu_engine_screen_new(first_engine(), extent.as_ptr(), 1.0);
         assert!(!screen.is_null(), "{}", last_error());
         gpu_engine_screen_compose(screen, composite, engine, pool, plan, extent.as_ptr());
-        gpu_engine_screen_show(screen, composite, engine, camera.as_ptr(), NEAREST, &shown, rect.as_ptr());
+        gpu_engine_screen_show(screen, composite, engine, camera.as_ptr(), NEAREST, &shown, rect.as_ptr(), 0);
         done_here(engine).expect("composed and shown");
         gpu_engine_screen_free(screen);
     }

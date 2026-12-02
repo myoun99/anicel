@@ -1,13 +1,17 @@
 import 'dart:math' as math;
 
+import 'package:collection/collection.dart' show mergeSort;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:gpu_engine/gpu_engine.dart'
-    show GpuCompositeVariant, GpuHeldChains, GpuScreen;
+    show GpuAllocatorBlocks, GpuCompositeVariant, GpuHeldChains, GpuScreen;
 
+import '../../core/stroke_by_the_span.dart';
 import '../../native/app_gpu_engine.dart' show appGpuEngineOpen;
 import '../../native/engine_tile_ledger.dart';
+import '../../native/out_of_flutters_hands.dart' show surfacesGoing;
 import '../../native/qa_memory.dart';
+import '../../native/screen_texture.dart' show ScreenTexture;
 import '../../services/memory_allowance.dart';
 import '../../services/runtime_path_report.dart';
 import '../diagnostics/memory_census.dart';
@@ -114,7 +118,9 @@ class _DebugWindowState extends State<DebugWindow> {
     return (
       stats: stats,
       census: collectMemoryCensus(sessions),
+      blocks: appGpuEngineOpen.value?.allocatorBlocks,
       budgets: budgetLines(sessions),
+      stroke: StrokeByTheSpan.lines(),
       stages: EngineStages.summary,
       clocked: appGpuEngineOpen.value?.clocked ?? false,
       paths: collectRuntimePathReport(),
@@ -127,6 +133,7 @@ class _DebugWindowState extends State<DebugWindow> {
 
   void _reset() {
     FrameStats.reset();
+    FrameStats.forgetTheLongest();
     EngineStages.forget();
     RepaintCause.forget();
     setState(() => _held = null);
@@ -199,11 +206,13 @@ class _DebugWindowState extends State<DebugWindow> {
 typedef DebugReading = ({
   FrameStatsSnapshot? stats,
   MemoryCensus census,
+  GpuAllocatorBlocks? blocks,
   EngineStagesSummary? stages,
   bool clocked,
   List<RuntimePathEntry> paths,
   List<String> engine,
   List<String> budgets,
+  List<String> stroke,
 });
 
 /// The window's type and colours: white on near-black, theme-independent,
@@ -440,11 +449,25 @@ List<String> memoryLines(MemoryCensus census) => [
           'rest ${_DebugText.mb(census.videoUntrackedBytes ?? 0)}',
   }}',
   for (final item in census.videoItems) ...itemLines(item),
-  // ⏳The GPU allocator's blocks: the engine has no export of them yet
-  // (브러시/렌더링 2026-11-24 — one is to come, read on the engine's
-  // thread); the row stands meanwhile, saying none.
-  'GPU blocks  —',
 ];
+
+/// The engine's allocator's row ([GpuEngine.allocatorBlocks]): what it has
+/// taken of the GPU's memory in blocks — what the driver bills —, what of
+/// them it has handed out, the rest, which no picture is in, and how many
+/// blocks those are. The row stands where none was said (⛔없다가 생기는 UI
+/// 금지): no engine open, none read yet, an allocator that keeps none.
+///
+/// 🗣️F-627 (브러시/렌더링 2026-12-01 04:53 · 관제 04:55): 🔬a Galaxy Tab
+/// S9's driver billed 0.8 to 1.2 GB past what the census counted, and the
+/// first thing to rule in or out is the blocks' unused share.
+String blocksLine(GpuAllocatorBlocks? blocks) => switch (blocks) {
+  null => 'GPU blocks  —',
+  (:final reserved, :final allocated, :final blocks) =>
+    'GPU blocks  taken ${_DebugText.mb(reserved)} MB  '
+        'handed out ${_DebugText.mb(allocated)}  '
+        'unused ${_DebugText.mb(reserved - allocated)}  '
+        'in $blocks',
+};
 
 /// Whose the app's memory is, mapping by mapping, where the OS keeps that
 /// account ([MemoryCensus.mappings]): how long the engine's read took, then
@@ -529,21 +552,173 @@ List<String> budgetLines(Iterable<EditorSessionManager> sessions) {
 int unfinishedIn(String told) =>
     told.split('\n').where((line) => line.endsWith(' unfinished')).length;
 
+/// One submit an engine [told] of (`GpuEngine.unfinishedSubmits`): where
+/// in the engine it was made — its file's last two parts and its line —
+/// and how long it was out, in microseconds; null while the GPU has not
+/// said it finished it.
+typedef SubmitTold = ({String place, int? outMicros});
+
+final RegExp _submitTold = RegExp(
+  r'^submit #\d+ at -?\d+ (\S+) dispatches=\d+ groups=\d+ '
+  r'(?:unfinished|heard=\+(-?\d+) (?:done|last-done))$',
+);
+
+/// The submits [told] of, as it tells them — a line that is none is left
+/// out.
+List<SubmitTold> submitsIn(String told) => [
+  for (final line in told.split('\n'))
+    if (_submitTold.firstMatch(line) case final said?)
+      (
+        place: _lastTwoParts(said.group(1)!),
+        outMicros: switch (said.group(2)) {
+          final out? => int.parse(out),
+          null => null,
+        },
+      ),
+];
+
+String _lastTwoParts(String place) {
+  final parts = place.split(RegExp(r'[/\\]'));
+  return parts.length <= 2
+      ? place
+      : parts.sublist(parts.length - 2).join('/');
+}
+
+/// How many of the longest a line of the window shows, how many places
+/// of an engine's submits, and how long a place is shown at most — its
+/// tail, where the file and the line are: what a row holds, and fits
+/// its column with (the_debug_window_fits_the_galaxy_tab_test.dart).
+const int longestShown = 3;
+const int placesShown = 2;
+const int placeShown = 24;
+
+/// The lines of the longest frames since the window's reset
+/// ([FrameStats.forgetTheLongest]) — five, each there whatever was told,
+/// `—` where nothing was:
+/// - Flutter's longest rasters, milliseconds each and when it began;
+/// - the screens' longest finishes, as much;
+/// - of the longest of those, the submits its engine had heard finished,
+///   the longest out first, each its place and milliseconds out;
+/// - the most submits the engine was behind, and when;
+/// - how many of those were made at each place.
+///
+/// 🗣️관제 2026-12-01 (cards the-first-stroke-on-a-cel-just-moved-to-
+/// stalls-a-fifth-of-a-second, a-transform-drag-over-folder-rows-draws-a-
+/// frame-in-a-third-of-a-second): what tells a stall of Flutter's own
+/// from one the GPU was at the engine's work through — a raster as long
+/// with no screen's frame as long beside it is Flutter's own.
+List<String> longestLines() {
+  String each(Iterable<({int micros, int atMicros})> longest) =>
+      longest.isEmpty
+      ? '—'
+      : longest
+            .take(longestShown)
+            .map((one) => '${_ms(one.micros)}@${_clock(one.atMicros)}')
+            .join('  ');
+  final ups = ScreenTexture.longestUps.all;
+  final rasters = [
+    for (final one in FrameStats.longestRasters.all)
+      (micros: one.micros, atMicros: one.what.atMicros),
+  ];
+  final screens = [
+    for (final one in ups) (micros: one.micros, atMicros: one.what.atMicros),
+  ];
+  return [
+    ' long   raster ${each(rasters)}',
+    ' long   screen ${each(screens)}',
+    '        ${longestOutIn(ups.firstOrNull?.what.submits ?? '')}',
+    ..._behindMostTold(),
+  ];
+}
+
+/// The submits [told] says the engine heard finished, the longest out
+/// first — of two as long, the one told first: each its place and the
+/// milliseconds it was out.
+@visibleForTesting
+String longestOutIn(String told) {
+  final finished = [
+    for (final submit in submitsIn(told))
+      if (submit.outMicros case final out?) (place: submit.place, out: out),
+  ];
+  mergeSort(finished, compare: (a, b) => b.out.compareTo(a.out));
+  return finished.isEmpty
+      ? '—'
+      : finished
+            .take(placesShown)
+            .map((submit) => '${_tail(submit.place)} +${_ms(submit.out)}')
+            .join('  ');
+}
+
+/// The most submits the engine was behind ([FrameStats.behindMost]) and
+/// when, then — a row of its own — how many of those not finished then
+/// were made at each place: the place of the most first, and of two of
+/// as many the one told first.
+List<String> _behindMostTold() {
+  final most = FrameStats.behindMost.all.firstOrNull;
+  if (most == null) {
+    return const [' behind most —', '        —'];
+  }
+  final madeAt = <String, int>{};
+  for (final submit in submitsIn(most.what.submits)) {
+    if (submit.outMicros == null) {
+      madeAt.update(submit.place, (count) => count + 1, ifAbsent: () => 1);
+    }
+  }
+  final places = madeAt.entries.toList();
+  mergeSort(places, compare: (a, b) => b.value.compareTo(a.value));
+  return [
+    ' behind most ${most.micros}@${_clock(most.what.atMicros)}',
+    '        ${places.isEmpty ? '—' : [
+          for (final MapEntry(:key, :value) in places.take(placesShown))
+            '${_tail(key)}×$value',
+        ].join('  ')}',
+  ];
+}
+
+/// [place] as a row shows it: its last [placeShown] characters, where
+/// its file and line are.
+String _tail(String place) => place.length <= placeShown
+    ? place
+    : place.substring(place.length - placeShown);
+
+/// [micros] in whole milliseconds.
+String _ms(int micros) => '${(micros / 1000).round()}';
+
+/// [micros] since 1970 as this machine's clock reads, within its hour:
+/// `MM:SS.mmm` — what tells one row's frame from another's, and a
+/// stall from what the hand did then.
+String _clock(int micros) {
+  final at = DateTime.fromMicrosecondsSinceEpoch(micros);
+  String two(int part) => '$part'.padLeft(2, '0');
+  return '${two(at.minute)}:${two(at.second)}'
+      '.${'${at.millisecond}'.padLeft(3, '0')}';
+}
+
 /// What the engine says of itself and keeps count of that no other line
 /// shows: its adapter, whether its device went and why, the waits past
 /// their limit, the submits not finished; what it says the frames'
 /// pictures hold by its own count — their pages made, every screen, every
 /// chain held — beside the census's holders of them; the slots of the
 /// app's ledger, the strokes' dabs and the screens' shows in all, the OS's
-/// ceiling for the app; and the watches: the raster thread, the screen's
-/// pixel, the surfaces on the device grid. 🗣️관제 2026-11-24 (the card's
+/// ceiling for the app; the screens open, and how many were opened and
+/// freed in all; and the watches: the raster thread, the screen's pixel,
+/// the surfaces on the device grid. 🗣️관제 2026-11-24 (the card's
 /// list of what nothing showed): 「기본이 싣는 것」 — every one is loaded,
 /// and only the test seams of one thread's contract stay out.
+///
+/// 🗣️관제 2026-12-01 (card the-first-stroke-on-a-cel-just-moved-to-stalls-
+/// a-fifth-of-a-second): a release run with this window shut stalled at
+/// a first stroke, and whether a screen was opened in it could not be
+/// counted — the engine's own tally of its surfaces runs only while this
+/// window times it. The screens' comings are counted at each, timed or
+/// not ([ScreenTexture.comingsInAll]): read here before and after, the
+/// window opened once the stall is over.
 List<String> engineLines() {
   final engine = appGpuEngineOpen.value;
   final unfinished = unfinishedIn(engine?.unfinishedSubmits ?? '');
   final limit = QaMemory.appMemoryLimitBytes;
   final grid = DeviceGridAudit.sweep();
+  final (:opened, :freed) = ScreenTexture.comingsInAll;
   String mb(int? bytes) => bytes == null ? '—' : _DebugText.mb(bytes);
   return [
     if (engine == null) 'ENGINE  —',
@@ -560,6 +735,9 @@ List<String> engineLines() {
         'dabs ${StrokeSteps.dabsCounted}  '
         'screens shown ${ScreenAsked.shows}  '
         'app limit ${limit == null ? '—' : '${mb(limit)} MB'}',
+    ' screens open ${opened - freed}  opened $opened  freed $freed  '
+        'surfaces going $surfacesGoing',
+    ...longestLines(),
     ' watch  raster ${RasterWatch.stood.value == null ? 'drawing' : 'stood'}  '
         'pixel ${ScreenCanary.notSaid.value == null ? 'said' : 'not said'}  '
         'grid on ${grid.onGrid} off ${grid.violations.length} '
@@ -595,13 +773,16 @@ List<String> timeLines(DebugReading reading) {
   ];
 }
 
-/// The memory column's lines: the census's, then the pointer, the strokes
-/// and the caches.
+/// The memory column's lines: the census's, what the newest stroke did by
+/// the span — counted with this window shut too ([StrokeByTheSpan]) —,
+/// then the pointer, the strokes and the caches.
 List<String> memoryColumnLines(DebugReading reading) {
   final stats = reading.stats;
   return [
     ...memoryLines(reading.census),
+    blocksLine(reading.blocks),
     ...reading.budgets,
+    ...reading.stroke,
     if (stats != null) ...[
       ...FrameStatsLines.stroke(stats),
       ...FrameStatsLines.caches(stats),

@@ -50,7 +50,7 @@ use super::{Ahead, Bounds, Page, Pool, Slots, Spare, Stamps, let_go_on_the_pages
 use crate::device::{Engine, Sent};
 use crate::kernels::composite::{FOLDED, GRANULE_BYTES, NO_TILE, TILE_BYTES, TileAt};
 use crate::kernels::fold::{Fold, Folded};
-use crate::kernels::shared::kept_or_made;
+use crate::kernels::shared::{Copied, copied, kept_or_made};
 
 /// The most a page of folded tiles holds: the granules a folded place's
 /// number names under its bit ([`FOLDED`]) — 32 MiB.
@@ -225,10 +225,12 @@ fn run_taken(free: &mut Vec<(u32, u32)>, takes: Takes) -> Option<u32> {
 /// ([`Takes::Whole`]).
 fn moved_whole(encoder: &mut wgpu::CommandEncoder, pages: &[wgpu::Buffer], moves: &[(TileAt, TileAt)]) {
     let begins = |at: &TileAt| at.as_it_is().expect("a tile whole lies as it is, in its slot and in its place");
-    for (at, to) in moves {
-        let (from, into) = (&pages[usize::from(at.page)], &pages[usize::from(to.page)]);
-        encoder.copy_buffer_to_buffer(from, begins(at), into, begins(to), TILE_BYTES);
-    }
+    let whole = |(at, to): &(TileAt, TileAt)| Copied {
+        from: (&pages[usize::from(at.page)], begins(at)),
+        into: (&pages[usize::from(to.page)], begins(to)),
+        bytes: TILE_BYTES,
+    };
+    copied(encoder, moves.iter().map(whole));
 }
 
 /// Submits a settle's copies in one: the words of the tiles folded, to
@@ -647,10 +649,12 @@ impl Pool {
                 .device()
                 .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
             let at = |place: TileAt| u64::from(lies_from(place)) * GRANULE_BYTES;
-            for (from, to, granules) in moves {
-                let (off, into) = (&pages[usize::from(from.page)], &pages[usize::from(to.page)]);
-                encoder.copy_buffer_to_buffer(off, at(from), into, at(to), u64::from(granules) * GRANULE_BYTES);
-            }
+            let moved = |&(from, to, granules): &(TileAt, TileAt, u16)| Copied {
+                from: (&pages[usize::from(from.page)], at(from)),
+                into: (&pages[usize::from(to.page)], at(to)),
+                bytes: u64::from(granules) * GRANULE_BYTES,
+            };
+            copied(&mut encoder, moves.iter().map(moved));
             engine.queue.submit([encoder.finish()]);
             Some(())
         });
@@ -1074,22 +1078,22 @@ pub(crate) fn gathered_as_they_lie(
     let mut encoder = engine
         .device()
         .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-    let mut folded = Vec::new();
+    let (mut as_they_are, mut folded) = (Vec::new(), Vec::new());
     for (to, &at) in (0..).step_by(TILE_BYTES as usize).zip(lying) {
         match at.as_it_is() {
             Some(from) => {
                 let page = &pages[usize::from(at.page)];
-                encoder.copy_buffer_to_buffer(page, from, into, to, TILE_BYTES);
+                as_they_are.push(Copied { from: (page, from), into: (into, to), bytes: TILE_BYTES });
             }
             None => folded.push((to, at)),
         }
     }
+    copied(&mut encoder, as_they_are);
     if !folded.is_empty() {
         let places: Vec<TileAt> = folded.iter().map(|&(_, at)| at).collect();
         let unfolded = unfold(&mut encoder, &places)?;
-        for (from, &(to, _)) in (0..).step_by(TILE_BYTES as usize).zip(&folded) {
-            encoder.copy_buffer_to_buffer(&unfolded, from, into, to, TILE_BYTES);
-        }
+        let out = |(from, &(to, _))| Copied { from: (&unfolded, from), into: (into, to), bytes: TILE_BYTES };
+        copied(&mut encoder, (0..).step_by(TILE_BYTES as usize).zip(&folded).map(out));
     }
     engine.queue.submit([encoder.finish()]);
     Some(())

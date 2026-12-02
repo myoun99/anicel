@@ -1,11 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/attached_placement.dart';
+import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
+import 'package:anicel/src/models/layer_section_defaults.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/layer_marks.dart';
 import 'package:anicel/src/ui/session/layer_switch_verbs.dart';
@@ -48,6 +50,14 @@ void main() {
   /// camera view (F-363-Q2).
   Iterable<Layer> eyeRows(EditorSessionManager s) =>
       s.layers.where((layer) => layer.kind.hasPictureEye);
+
+  /// Whether every row of [cut] with a picture eye shows — the eyes it had
+  /// before any solo.
+  bool allEyesOn(EditorSessionManager s, CutId cut) => s
+      .cutById(cut)!
+      .layers
+      .where((layer) => layer.kind.hasPictureEye)
+      .every((layer) => layer.isVisible);
 
   test('setAllLayersOnTimesheet flips every cut-owned layer in ONE undo', () {
     final s = session();
@@ -233,7 +243,11 @@ void main() {
     }
   });
 
-  test('switching cuts exits the visibility solo and restores eyes', () {
+  // 🎯F-635 (유저 2026-12-01: 「콘티패널에서 콘티레이어의 활성레이어 솔로가
+  // 다른컷 콘티레이어 넘어가면 풀림」): the mode is the session's, the eyes it
+  // flips a cut's. ↩️Switching cuts exited it — I-57-Q1's 「당장은 풀려도 ok」.
+  test('🎯switching cuts keeps the solo up — the cut left gets its eyes '
+      'back, the one come to stands soloed on its row (F-635)', () {
     final s = session();
     final firstCutId = s.requireActiveCut.id;
     s.cutVerbs.createCut();
@@ -250,10 +264,134 @@ void main() {
         .firstWhere((cut) => cut.id != firstCutId)
         .id;
     s.selectCut(otherCutId);
-    expect(s.visibilitySolo.layerVisibilitySoloEnabled, isFalse);
-    // The first cut's eyes are restored.
+    expect(s.visibilitySolo.layerVisibilitySoloEnabled, isTrue);
+    final standing = s.activeLayerId!;
+    expect(
+      eyeRows(s).length,
+      greaterThan(1),
+      reason: '⛔premise: the cut come to has rows to hide',
+    );
+    for (final layer in eyeRows(s)) {
+      expect(
+        layer.isVisible,
+        layer.id == standing,
+        reason: '${layer.name} in the cut come to',
+      );
+    }
+    expect(allEyesOn(s, firstCutId), isTrue, reason: 'the cut left');
+
     s.selectCut(firstCutId);
-    expect(s.layers.every((layer) => layer.isVisible), isTrue);
+    for (final layer in eyeRows(s)) {
+      expect(layer.isVisible, layer.id == activeId, reason: 'back again');
+    }
+    expect(allEyesOn(s, otherCutId), isTrue, reason: 'the cut left again');
+
+    solo.toggleLayerVisibilitySolo();
+    expect(allEyesOn(s, firstCutId), isTrue, reason: 'the solo left');
+    expect(allEyesOn(s, otherCutId), isTrue);
+  });
+
+  test("🎯a switch that keeps you on the track's S row — every cut shows it, "
+      'so no row moves — keeps the solo up by the same law (F-635)', () {
+    final s = session();
+    final firstCutId = s.requireActiveCut.id;
+    final sRow = seLayerIdForTrack(s.activeTrack.id, 1);
+    s.cutVerbs.createCut();
+    final nextCutId = s.requireActiveCut.id;
+    s.selectLayer(sRow);
+    s.selectCut(firstCutId);
+    s.selectLayer(sRow);
+    visibilitySoloOf(s).toggleLayerVisibilitySolo();
+    expect(
+      [for (final layer in eyeRows(s)) if (layer.isVisible) layer.id],
+      [sRow],
+      reason: '⛔premise: the solo up on S',
+    );
+
+    s.selectCut(nextCutId);
+    expect(s.activeLayerId, sRow, reason: '⛔premise: the switch moves no row');
+    expect(s.visibilitySolo.layerVisibilitySoloEnabled, isTrue);
+    expect(eyeRows(s).length, greaterThan(2), reason: '⛔premise');
+    expect(
+      [for (final layer in eyeRows(s)) if (layer.isVisible) layer.id],
+      [sRow],
+      reason: 'the cut come to, soloed on S',
+    );
+    expect(allEyesOn(s, firstCutId), isTrue, reason: 'the cut left');
+  });
+
+  /// Two cuts, four frames of gap before the second; the solo put up in
+  /// the first, and the playhead stepped on into the gap.
+  ({EditorSessionManager s, CutId first, CutId next, int nextStart})
+  soloedIntoAGap() {
+    final s = session();
+    final first = s.requireActiveCut.id;
+    s.cutVerbs.createCut();
+    final next = s.activeTrack.cuts.firstWhere((cut) => cut.id != first).id;
+    s.repository.updateCutLeadingGap(cutId: next, leadingGapFrames: 4);
+    s.selectCut(first);
+    final firstEnd = s.requireActiveCut.duration;
+    visibilitySoloOf(s).toggleLayerVisibilitySolo();
+    s.selectGlobalFrame(firstEnd + 1);
+    expect(s.activeCutId, isNull, reason: '⛔premise: in the gap');
+    return (s: s, first: first, next: next, nextStart: firstEnd + 4);
+  }
+
+  test('🎯in a gap the solo waits — the cut left gets its eyes back, and a '
+      'step on into the next cut solos it there (F-635)', () {
+    final (:s, :first, :next, :nextStart) = soloedIntoAGap();
+    expect(s.visibilitySolo.layerVisibilitySoloEnabled, isTrue);
+    expect(allEyesOn(s, first), isTrue, reason: 'the cut left');
+
+    s.selectGlobalFrame(nextStart);
+    expect(s.activeCutId, next, reason: '⛔premise: in the next cut');
+    final standing = s.activeLayerId!;
+    expect(eyeRows(s).length, greaterThan(1), reason: '⛔premise');
+    for (final layer in eyeRows(s)) {
+      expect(layer.isVisible, layer.id == standing, reason: layer.name);
+    }
+  });
+
+  test('a legend eye pressed in the gap ends the waiting solo as it ends '
+      'one up in a cut — the next cut comes with its own eyes (H114)', () {
+    final (:s, first: _, :next, :nextStart) = soloedIntoAGap();
+
+    switches(s).setAllLayersVisibility(true);
+    expect(s.visibilitySolo.layerVisibilitySoloEnabled, isFalse);
+
+    s.selectGlobalFrame(nextStart);
+    expect(s.activeCutId, next, reason: '⛔premise: in the next cut');
+    expect(allEyesOn(s, next), isTrue);
+  });
+
+  test('a command that changes the cut — a new cut, and its undo — keeps the '
+      'solo up by the same law, and the eyes come back whole (F-635)', () {
+    final s = session();
+    final firstCutId = s.requireActiveCut.id;
+    final solo = visibilitySoloOf(s);
+    solo.toggleLayerVisibilitySolo();
+
+    s.cutVerbs.createCut();
+    final newCutId = s.requireActiveCut.id;
+    expect(newCutId, isNot(firstCutId), reason: '⛔premise: a cut come to');
+    expect(s.visibilitySolo.layerVisibilitySoloEnabled, isTrue);
+    final standing = s.activeLayerId!;
+    expect(eyeRows(s).length, greaterThan(1), reason: '⛔premise');
+    for (final layer in eyeRows(s)) {
+      expect(layer.isVisible, layer.id == standing, reason: layer.name);
+    }
+    expect(allEyesOn(s, firstCutId), isTrue, reason: 'the cut left');
+
+    s.undo();
+    expect(s.requireActiveCut.id, firstCutId, reason: '⛔premise: undone');
+    final back = s.activeLayerId!;
+    expect(s.visibilitySolo.layerVisibilitySoloEnabled, isTrue);
+    for (final layer in eyeRows(s)) {
+      expect(layer.isVisible, layer.id == back, reason: layer.name);
+    }
+
+    solo.toggleLayerVisibilitySolo();
+    expect(allEyesOn(s, firstCutId), isTrue, reason: 'the solo left');
   });
 
   test('a hidden active layer takes no strokes (R4 #1)', () {

@@ -313,10 +313,27 @@ class CanvasTrackStackView extends StatelessWidget {
             devicePixelRatio: ratio,
           )
         : null;
+    // 🚨A UNIT THINNED AS ONE HANDS ITS PLANES TO ITS PICTURE
+    // ([FramePictureView.planesUnder], which has the measure): the
+    // pasteboard and the picture are then one image on the picture's
+    // texture, and the fade below thins a texture — not the two on a layer
+    // the size of the panel, laid at every frame of an O.L. Where the
+    // planes are the pasteboard's colour alone, hiding what is under it: a
+    // plane that is absent is a checkerboard, and a see-through colour laid
+    // into a picture would lie twice where the editing canvas takes that
+    // picture over. Whole — outside an O.L — the unit is as it was.
+    final under =
+        planes is StagePlanesPainter &&
+            weight < 1 &&
+            !pasteboardNone &&
+            !background.none &&
+            planes.pasteboard!.color.a >= 1
+        ? planes
+        : null;
     final unit = Stack(
       fit: StackFit.expand,
       children: [
-        CustomPaint(painter: planes),
+        CustomPaint(painter: under == null ? planes : null),
         Opacity(
           opacity: isStage ? 1 : weight,
           child: ShotClip(
@@ -336,6 +353,7 @@ class CanvasTrackStackView extends StatelessWidget {
               // another, so a cut shows its last whole frame until the next
               // one is ([FramePictureView.wholeFrames]).
               laysWhatItMisses: run == null,
+              planesUnder: under,
             ),
           ),
         ),

@@ -388,7 +388,7 @@ class _CanvasPanelLift {
           continue;
         }
         final landing = _landingOf(cel, stampDabs[i]);
-        laid.add(landing.last);
+        laid.addAll(landing);
         landed[key] = BrushLiftMoveHistoryCommand(
           coordinator: coordinator,
           frameKey: cel.key,
@@ -438,9 +438,10 @@ class _CanvasPanelLift {
   }
 
   /// Lets go of the pictures of what [session]'s confirm laid — [laid], its
-  /// own cels' stamps, and each row's of the range it reached — and of
+  /// own cels' landings, and each row's of the range it reached — and of
   /// what they were made of on the engine ([EngineStampPictures.letGo]),
-  /// once its step has asked every landing of them.
+  /// once its step has asked every landing of them: each stamp's, and the
+  /// mask each erase was laid by, the selection's.
   ///
   /// 🗣️a-transform-box-that-ended-keeps-its-mask-and-pictures-alive ⓑ
   /// (브러시/렌더링 2026-12-01 07:57 ③): 「놓는 때 = 그 확정의 마지막 착지를
@@ -451,7 +452,7 @@ class _CanvasPanelLift {
   static void _letGoOfWhatItLaid(_MoveSession session, List<BrushDab> laid) {
     for (final dab in [
       ...laid,
-      for (final work in session.range.values) ?work.stamp,
+      for (final work in session.range.values) ...work.laid,
     ]) {
       if (dab.stamp case final stamp?) {
         EngineStampPictures.letGo(stamp);
@@ -724,7 +725,7 @@ class _ConfirmRange {
           SelectionMaskOptions.none,
     );
     if (lift == null) {
-      return (from: surface, landing: null, stamp: null);
+      return (from: surface, landing: null, laid: const []);
     }
     // ⚠️The SAME mapping the standing cel's float went through, on this
     // cel's own pixels — affine, quad or mesh, whichever the box was doing
@@ -736,16 +737,17 @@ class _ConfirmRange {
             carry.through(stampOnCanvas(lift.stampDab, placement)),
             placement,
           );
+    final laid = _landingDabs(lift.eraseDab, stamp);
     return (
       from: surface,
       landing: BrushLiftMoveHistoryCommand(
         coordinator: coordinator,
         frameKey: row.key,
         preLiftSurface: surface,
-        landingDabs: _landingDabs(lift.eraseDab, stamp),
+        landingDabs: laid,
         cacheInvalidationSink: _state.widget.cacheInvalidationSink,
       ),
-      stamp: stamp,
+      laid: laid,
     );
   }
 
@@ -861,12 +863,12 @@ typedef _RangeRow = ({
 });
 
 /// What a row of the range lands as — null when its cel lands nothing —,
-/// the stamp that landing lays, and the picture it was worked out from, the
-/// only one it may land on.
+/// what that landing lays (its erase and its stamp), and the picture it was
+/// worked out from, the only one it may land on.
 typedef _RowWork = ({
   BitmapSurface from,
   BrushLiftMoveHistoryCommand? landing,
-  BrushDab? stamp,
+  List<BrushDab> laid,
 });
 
 /// One cel an open move session holds lifted: which cel, the erase that

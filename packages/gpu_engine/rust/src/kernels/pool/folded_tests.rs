@@ -983,7 +983,7 @@ fn the_pool_s_room_folds_none_of_its_tiles_and_stays_made() {
     // Full, it is the room no more: the two stored there are next, and
     // with them settled it is away.
     let more = stored(&mut pool, &[&tiles[0], &tiles[1]]);
-    assert_eq!(more, [places[1], places[0]]);
+    assert_eq!(more, [places[0], places[1]]);
     assert_eq!(pool.to_fold(usize::MAX), [places[0], places[1]]);
     assert_eq!(folded_whole(&mut pool, usize::MAX), 2);
     assert_eq!((pool.pages()[0].size(), pool.bytes()), (NO_PAGE_BYTES, 4 * TILE_BYTES));

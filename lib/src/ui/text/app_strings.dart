@@ -832,6 +832,7 @@ enum AppStrings {
   String get screenWentQuitWithoutSaving =>
       _s('screenWentQuitWithoutSaving');
   String get screenWentNotSaved => _s('screenWentNotSaved');
+  String get screenWentStrokesLost => _s('screenWentStrokesLost');
   String get screenWentNotStarted => _s('screenWentNotStarted');
 
   // --- A save its file refused: why, and the failed copy (실패본) the work
@@ -2945,6 +2946,10 @@ enum AppStrings {
     'screenWentNotSaved':
         'Some projects could not be saved, so the program was not '
         'restarted.',
+    'screenWentStrokesLost':
+        'Some of the last strokes could not be recovered. These projects '
+        'were not saved to their files: they were kept aside, and the '
+        'program will ask whether to open them when it starts again.',
     'screenWentNotStarted':
         'The program could not be restarted. Your projects are saved: close '
         'the program and start it again.',
@@ -4490,6 +4495,8 @@ enum AppStrings {
     'screenWentSaveAndRestart': '保存して再起動',
     'screenWentQuitWithoutSaving': '保存せずに終了',
     'screenWentNotSaved': '保存できなかったプロジェクトがあるため、再起動しませんでした。',
+    'screenWentStrokesLost':
+        '最後の描画の一部を復元できませんでした。次のプロジェクトはファイルに保存せず別に残しました。再起動後に開くかどうか確認します。',
     'screenWentNotStarted':
         'プログラムを再起動できませんでした。プロジェクトは保存されています。プログラムを閉じてから起動し直してください。',
     'uiScaleLabel': 'UIの大きさ',
@@ -4836,6 +4843,7 @@ enum AppStrings {
     'shortcutAction.cut-rename': 'カット名を変更',
     'shortcutAction.cut-edit-note': 'カットメモを編集',
     'shortcutAction.cut-settings': 'カット設定',
+    'shortcutAction.cut-end-line': 'エンドライン',
     'cutSettingsTitle': 'カット設定',
     'mediaActions': 'メディア操作',
     'mediaPoolEmpty': 'メディアがありません',
@@ -5150,7 +5158,6 @@ enum AppStrings {
     'importWarning.lockNotImported': '{name}: ロックを外して読み込みました。',
     'importWarning.psdBlend': '{name}: 描画モード「{mode}」に相当するものがありません — 通常にしました。',
     'importWarning.folderNoCutNumber': 'フォルダー名にカット番号が見つかりません。',
-    'importWarning.tvpNoFile': '{name}: フレーム{frame}のインスタンスがファイル名を持ちません — そのセルは空のままです。',
     'importWarning.tvpMuted': '{file}: トラックはミュートでした — 音はそのまま繋いでいます。',
     'importWarning.tvpBlend': '{name}: 描画モード「{mode}」に相当するものがAnicelにありません — 通常として取り込みました。',
     'importWarning.tvppHoldNoDrawing': '{name}: フレーム{frame}のホールドが受け継ぐ絵がありません。',
@@ -6473,6 +6480,8 @@ enum AppStrings {
     'screenWentSaveAndRestart': '저장하고 다시 시작',
     'screenWentQuitWithoutSaving': '저장하지 않고 종료',
     'screenWentNotSaved': '저장하지 못한 프로젝트가 있어 다시 시작하지 않았습니다.',
+    'screenWentStrokesLost':
+        '마지막 획 일부를 살리지 못했습니다. 아래 프로젝트는 파일에 저장하지 않고 따로 남겼습니다. 다시 시작하면 열지 묻습니다.',
     'screenWentNotStarted':
         '앱을 다시 시작하지 못했습니다. 프로젝트는 저장되었습니다. 앱을 닫고 다시 시작해 주세요.',
     'uiScaleLabel': 'UI 크기',
@@ -6821,6 +6830,7 @@ enum AppStrings {
     'shortcutAction.cut-rename': '컷 이름 변경',
     'shortcutAction.cut-edit-note': '컷 메모 편집',
     'shortcutAction.cut-settings': '컷 설정',
+    'shortcutAction.cut-end-line': '엔드라인',
     'cutSettingsTitle': '컷 설정',
     'mediaActions': '미디어 작업',
     'mediaPoolEmpty': '미디어가 없습니다',
@@ -7132,7 +7142,6 @@ enum AppStrings {
     'importWarning.lockNotImported': '{name}: 잠금을 푼 채로 가져왔습니다.',
     'importWarning.psdBlend': '{name}: 블렌드 모드 "{mode}" 에 해당하는 것이 없습니다 — 보통으로 설정했습니다.',
     'importWarning.folderNoCutNumber': '폴더 이름에서 컷 번호를 찾지 못했습니다.',
-    'importWarning.tvpNoFile': '{name}: {frame}프레임의 인스턴스가 파일 이름을 갖고 있지 않습니다 — 그 셀은 빈 채로 둡니다.',
     'importWarning.tvpMuted': '{file}: 트랙이 뮤트 상태였습니다 — 소리는 그대로 연결합니다.',
     'importWarning.tvpBlend': '{name}: 블렌딩 모드 "{mode}" 에 해당하는 것이 Anicel 에 없습니다 — 보통으로 가져왔습니다.',
     'importWarning.tvppHoldNoDrawing': '{name}: {frame}프레임의 홀드가 이어받을 그림이 없습니다.',
@@ -8394,7 +8403,7 @@ enum AppStrings {
     'memoryItemSheetInk': 'Écriture sur feuille',
     'memoryItemUndo': "Historique d'annulation",
     'memoryItemFramePictures': 'Images composées',
-    'memoryItemBrushTips': 'Pointes de brosse',
+    'memoryItemBrushTips': 'Pointes de pinceau',
     'memoryItemPanelRasters': 'Rasters de panneau',
     'memoryItemViewerPages': 'Pages de la visionneuse',
     'memoryItemImageCache': "Cache d'images",
@@ -8504,6 +8513,11 @@ enum AppStrings {
     'screenWentNotSaved':
         "Certains projets n'ont pas pu être enregistrés : le programme n'a "
         'pas été redémarré.',
+    'screenWentStrokesLost':
+        "Une partie des derniers traits n'a pas pu être récupérée. Ces "
+        "projets n'ont pas été enregistrés dans leur fichier : ils ont été "
+        'gardés à part, et le programme proposera de les ouvrir au '
+        'redémarrage.',
     'screenWentNotStarted':
         "Le programme n'a pas pu être redémarré. Vos projets sont "
         'enregistrés : fermez le programme puis relancez-le.',
@@ -8853,6 +8867,7 @@ enum AppStrings {
     'shortcutAction.cut-rename': 'Renommer le plan',
     'shortcutAction.cut-edit-note': 'Modifier la note du plan',
     'shortcutAction.cut-settings': 'Réglages du plan',
+    'shortcutAction.cut-end-line': 'Ligne de fin',
     'cutSettingsTitle': 'Réglages du plan',
     'mediaActions': 'Actions média',
     'mediaPoolEmpty': 'Aucun média',
@@ -9068,7 +9083,7 @@ enum AppStrings {
         'Désactivé, le projet ne change qu\'à l\'enregistrement, et un plantage coûte tout ce qui a suivi.',
     'appContainerTitle': 'Conteneur de l\'application',
     'appContainerHelp':
-        'Ce que l\'application garde en dehors de vos fichiers de projet : réglages et pointes de brosse, les médias et l\'audio qu\'un import a apportés et qu\'aucun enregistrement n\'a encore absorbés, et un journal de diagnostic.',
+        'Ce que l\'application garde en dehors de vos fichiers de projet : réglages et pointes de pinceau, les médias et l\'audio qu\'un import a apportés et qu\'aucun enregistrement n\'a encore absorbés, et un journal de diagnostic.',
     'commonMinutesShort': ' min',
     'exExport': 'Exporter',
     'exAddToQueue': 'Ajouter à la file',
@@ -9202,9 +9217,6 @@ enum AppStrings {
         'sur normal.',
     'importWarning.folderNoCutNumber':
         'Aucun numéro de plan dans le nom du dossier.',
-    'importWarning.tvpNoFile':
-        '{name} : l\'instance à l\'image {frame} ne nomme aucun fichier — son '
-        'cellulo reste vide.',
     'importWarning.tvpMuted':
         '{file} : la piste était muette — son son est tout de même lié.',
     'importWarning.tvpBlend':
@@ -9241,7 +9253,7 @@ enum AppStrings {
         'rendu peut différer.',
     'importWarning.clipVector':
         '{name} : calque vectoriel — dessiné au stylo rond ; la forme et la '
-        'texture de la brosse ne sont pas reprises.',
+        'texture du pinceau ne sont pas reprises.',
     'importWarning.clipVectorUnread':
         '{name} : {count} traits vectoriels d’un type illisible — non '
         'dessinés.',
@@ -9282,37 +9294,37 @@ enum AppStrings {
         '{name} : un texte composé par cette application — l\'image qu\'en a '
         'faite CLIP STUDIO n\'est pas dans le fichier, ou n\'a pas pu être lue.',
     'importWarning.brushPackUnreadable':
-        'Ce fichier ne peut pas être lu comme un fichier de brosses Anicel.',
+        'Ce fichier ne peut pas être lu comme un fichier de pinceaux Anicel.',
     'importWarning.brushPackNotOurs':
-        'Ce fichier n’est pas un fichier de brosses Anicel.',
+        'Ce fichier n’est pas un fichier de pinceaux Anicel.',
     'importWarning.brushPackNewer':
-        'Ce fichier de brosses a été écrit par une version plus récente '
+        'Ce fichier de pinceaux a été écrit par une version plus récente '
         'd’Anicel (format {version}) ; cette version lit jusqu’au format '
         '{readable}.',
     'importWarning.brushPackEmpty':
-        'Ce fichier de brosses ne contient aucune brosse.',
+        'Ce fichier de pinceaux ne contient aucun pinceau.',
     'importWarning.brushPackDamaged':
-        'Ce fichier de brosses est endommagé et n’a pas pu être lu.',
+        'Ce fichier de pinceaux est endommagé et n’a pas pu être lu.',
     'importWarning.abrTooShort':
         'Fichier trop court pour être un fichier ABR.',
     'importWarning.abrOldVersion':
         'La version ABR {version} (époque de Photoshop 6) n’est pas encore '
-        'prise en charge ; réenregistrez les brosses avec un Photoshop récent.',
+        'prise en charge ; réenregistrez les pinceaux avec un Photoshop récent.',
     'importWarning.abrUnknownVersion':
         'Fichier ABR non pris en charge (version {version}).',
     'importWarning.abrCorruptSection': 'Longueur de section ABR corrompue.',
-    'importWarning.abrNoBrushes': 'Aucune brosse trouvée dans le fichier ABR.',
+    'importWarning.abrNoBrushes': 'Aucun pinceau trouvé dans le fichier ABR.',
     'importWarning.sutUnreadable':
-        'Ce fichier n’est pas une brosse CLIP STUDIO lisible ({error}).',
+        'Ce fichier n’est pas un pinceau CLIP STUDIO lisible ({error}).',
     'importWarning.sutNoBrushData':
-        'Aucune donnée de brosse CLIP STUDIO trouvée dans ce fichier.',
+        'Aucune donnée de pinceau CLIP STUDIO trouvée dans ce fichier.',
     'importWarning.brushNothingImportable':
-        'Le fichier ne contient aucune brosse importable.',
+        'Le fichier ne contient aucun pinceau importable.',
     'importWarning.tvpxNoPanel':
         'Aucun panneau personnalisé TVPaint trouvé dans ce fichier.',
     'fileType.anicel': 'Projet Anicel',
     'fileType.wav': 'Audio WAV',
-    'fileType.anibrush': 'Brosse Anicel',
+    'fileType.anibrush': 'Pinceau Anicel',
     'exclusionReason.processSubfolder': 'sous-dossier de process (archive)',
     'exclusionReason.unrecognized': 'non reconnu',
     'exclusionReason.excludedName': 'nom exclu',
@@ -9528,7 +9540,7 @@ enum AppStrings {
     'toolCutRun': 'Exécuter',
     'toolReadSource': 'Référence',
     'toolReadsEveryVisibleLayer': 'Calques visibles',
-    'brushSettingsTitle': 'Réglages de brosse',
+    'brushSettingsTitle': 'Réglages du pinceau',
     'toolShapeRect': 'Rectangle',
     'toolShapeEllipse': 'Ellipse',
     'toolShapeLasso': 'Lasso',
@@ -9549,15 +9561,15 @@ enum AppStrings {
     'shapeToolRatioLock': 'Verrouiller les proportions',
     'shapeToolAngleSnap': 'Cran d’angle',
     'shapeToolSnapAngle': 'Angle',
-    'brBrushesTitle': 'Brosses',
+    'brBrushesTitle': 'Pinceaux',
     'brGroupNameField': 'Nom du groupe',
     'commonCreate': 'Créer',
-    'brRenameBrush': 'Renommer la brosse',
-    'brBrushNameField': 'Nom de la brosse',
+    'brRenameBrush': 'Renommer le pinceau',
+    'brBrushNameField': 'Nom du pinceau',
     'brGroupNameEmpty': 'Le nom du groupe ne peut pas être vide.',
-    'brBrushNameEmpty': 'Le nom de la brosse ne peut pas être vide.',
+    'brBrushNameEmpty': 'Le nom du pinceau ne peut pas être vide.',
     'brResetLibraryBody':
-        'Remplacer toute la bibliothèque — chaque groupe, pack importé et brosse enregistrée — par les brosses intégrées ?',
+        'Remplacer toute la bibliothèque — chaque groupe, pack importé et pinceau enregistré — par les pinceaux intégrés ?',
     'brSize': 'Taille',
     'brOpacity': 'Opacité',
     'brFlow': 'Débit',
@@ -9625,8 +9637,8 @@ enum AppStrings {
     'brGroupTexture': 'Texture',
     'brGroupCorrection': 'Correction',
     'brGroupInAndOut': 'Début et fin',
-    'brDetailTitle': 'Détails de la brosse',
-    'brResetHeldBrush': 'Rétablir les réglages initiaux de la brosse',
+    'brDetailTitle': 'Détails du pinceau',
+    'brResetHeldBrush': 'Rétablir les réglages initiaux du pinceau',
     'brShowInPanel': 'Afficher dans le panneau',
     'brHideFromPanel': 'Masquer du panneau',
     'shortcutAction.frame-auto-create': "Création auto d'images",
@@ -9709,11 +9721,11 @@ enum AppStrings {
     'builtinBrush.builtin-wet-watercolor': 'Aquarelle mouillée',
     'builtinBrush.builtin-dense-watercolor': 'Aquarelle dense',
     'builtinBrush.builtin-flat-wash': 'Lavis uni',
-    'builtinBrush.builtin-flat-bristle': 'Brosse plate',
+    'builtinBrush.builtin-flat-bristle': 'Pinceau plat',
     'builtinBrush.builtin-gouache': 'Gouache',
     'builtinBrush.builtin-oil-brush': 'Pinceau à l\'huile',
     'builtinBrush.builtin-palette-knife': 'Couteau à peindre',
-    'builtinBrush.builtin-dry-brush': 'Brosse sèche',
+    'builtinBrush.builtin-dry-brush': 'Pinceau sec',
     'builtinBrush.builtin-airbrush': 'Aérographe',
     'builtinBrush.builtin-soft-brush': 'Rond flou',
     'builtinBrush.builtin-grit-spray': 'Spray granuleux',
@@ -9781,9 +9793,9 @@ enum AppStrings {
     'brSaveAsPreset': 'Enregistrer les réglages comme préréglage',
     'brImportBrushes': 'Importer des pinceaux (.abr, .sut, .sutg, .tvpx)',
     'brResetLibrary': 'Réinitialiser la bibliothèque',
-    'brExportSelected': 'Exporter la brosse',
+    'brExportSelected': 'Exporter le pinceau',
     'brExportGroup': 'Exporter le groupe',
-    'brExportNothing': 'Aucune brosse à exporter ici.',
+    'brExportNothing': 'Aucun pinceau à exporter ici.',
     'fileExportPlaceUnchosenTemplate':
         'Impossible de choisir où enregistrer : {error}',
     'settingsExportedTemplate': 'Exporté : « {name} ».',
@@ -9798,12 +9810,12 @@ enum AppStrings {
         'Ce qui va dans Préférences remplace l’actuel — il sera perdu.',
     'imSettingsUnreadable': 'Illisible',
     'brExportNotWrittenTemplate':
-        'Impossible d’écrire le fichier de brosses : {error}',
-    'brExportedOneTemplate': 'Brosse exportée : « {name} ».',
-    'brExportedManyTemplate': '{count} brosses exportées.',
-    'brExportFallbackName': 'Brosses',
+        'Impossible d’écrire le fichier de pinceaux : {error}',
+    'brExportedOneTemplate': 'Pinceau exporté : « {name} ».',
+    'brExportedManyTemplate': '{count} pinceaux exportés.',
+    'brExportFallbackName': 'Pinceaux',
     'brImportUnreadable':
-        'Ce fichier n’a pas pu être lu comme un fichier de brosses.',
+        'Ce fichier n’a pas pu être lu comme un fichier de pinceaux.',
     'brImportPickFailedTemplate': 'Impossible d’ouvrir le fichier : {error}',
     'fontBroughtTemplate': 'Police « {family} » ajoutée à cet appareil.',
     'fxPluginInstallTitle': 'Installer le plug-in FX',
@@ -9822,11 +9834,11 @@ enum AppStrings {
     'fxPluginDelete': 'Supprimer le plug-in',
     'fxPluginsNotOnDeviceTemplate':
         'Plug-ins absents de cet appareil : {names}',
-    'brImportedOneTemplate': '1 brosse importée depuis « {file} ».',
-    'brImportedManyTemplate': '{count} brosses importées depuis « {file} ».',
+    'brImportedOneTemplate': '1 pinceau importé depuis « {file} ».',
+    'brImportedManyTemplate': '{count} pinceaux importés depuis « {file} ».',
     'brImportWarningsTemplate':
         '{summary} ({count} entrées avec des avertissements)',
-    'brTipUnreadable': 'Cette image n’a pas pu être lue comme pointe de brosse.',
+    'brTipUnreadable': 'Cette image n’a pas pu être lue comme pointe de pinceau.',
     'brTipNoShape':
         'Cette image n’a aucune forme visible à utiliser comme pointe.',
     'brTipNotSaved': 'Cette pointe n’a pas pu être enregistrée.',
@@ -10016,7 +10028,7 @@ enum AppStrings {
     'tlKey': 'Clé',
     'shortcutAction.frame-select-row-span': 'Sélectionner toute la ligne',
     'linkWindowUnlink': 'Délier',
-    'linkWindowUnlinkLinkedCut': "Les calques d'une coupe liée se délient avec la coupe",
+    'linkWindowUnlinkLinkedCut': "Les calques d'un plan lié se délient avec le plan",
     'syncedWith': 'Synchronisé avec',
     'linkWindowUnsync': 'Désynchroniser',
     'tlResetGroup': 'Réinitialiser (garde les clés)',
@@ -10060,7 +10072,7 @@ enum AppStrings {
     'brTextureContrast': 'Contraste',
     'brTextureInvert': 'Inverser',
     'drawingCursorLabel': 'Curseur',
-    'drawingCursorBrush': 'Brosse',
+    'drawingCursorBrush': 'Pinceau',
     'drawingCursorPen': 'Stylo',
     'drawingCursorCrosshair': 'Réticule',
     'mediaRelinkScanning': 'Lecture du dossier…',
@@ -10569,6 +10581,7 @@ enum AppStrings {
     'screenWentSaveAndRestart': '保存并重新启动',
     'screenWentQuitWithoutSaving': '不保存并退出',
     'screenWentNotSaved': '有项目未能保存，因此没有重新启动程序。',
+    'screenWentStrokesLost': '最后的部分笔画未能恢复。以下项目没有保存到其文件，而是另行保留，重新启动后会询问是否打开。',
     'screenWentNotStarted': '无法重新启动程序。项目已保存，请关闭程序后重新启动。',
     'accent1Help': '用于选区、播放头和已启用的开关。',
     'sheetFormatTitle': '摄影表格式',
@@ -10902,6 +10915,7 @@ enum AppStrings {
     'shortcutAction.cut-rename': '重命名镜头',
     'shortcutAction.cut-edit-note': '编辑镜头备注',
     'shortcutAction.cut-settings': '镜头设置',
+    'shortcutAction.cut-end-line': '结束线',
     'cutSettingsTitle': '镜头设置',
     'mediaActions': '媒体操作',
     'mediaPoolEmpty': '没有媒体',
@@ -11207,7 +11221,6 @@ enum AppStrings {
     'importWarning.lockNotImported': '{name}：已解除锁定后导入。',
     'importWarning.psdBlend': '{name}：混合模式“{mode}”没有对应项——已设为正常。',
     'importWarning.folderNoCutNumber': '文件夹名中找不到镜头编号。',
-    'importWarning.tvpNoFile': '{name}：第 {frame} 帧的实例没有文件名——该赛璐珞保持为空。',
     'importWarning.tvpMuted': '{file}：该轨道处于静音——声音仍然链接。',
     'importWarning.tvpBlend': '{name}：混合模式“{mode}”在 Anicel 中没有对应项——按正常导入。',
     'importWarning.tvppHoldNoDrawing': '{name}：第 {frame} 帧的保持没有可承接的画。',

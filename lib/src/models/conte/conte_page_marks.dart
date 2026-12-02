@@ -266,15 +266,15 @@ Iterable<SheetMark> _rules(ConteSheetMetrics m) sync* {
   };
   if (m.form == ConteSheetForm.analog) {
     yield rule(cl, m.tableTop, cr, m.tableTop + w, near);
-    yield rule(cl, m.bodyTop - w, cr, m.bodyTop, far);
+    yield m.lineRuleOver(m.bodyTop, cl, cr);
     yield rule(cr - w, m.tableTop, cr, m.bodyBottom, far);
   }
-  yield rule(cl, m.bodyBottom - w, cr, m.bodyBottom, far);
+  yield m.lineRuleOver(m.bodyBottom, cl, cr);
   yield rule(cl, m.tableTop, cl + w, m.bodyBottom, near);
 
   // The table: its top and the head's underside, over every column.
   yield rule(tableLeft, m.tableTop, right, m.tableTop + w, near);
-  yield rule(tableLeft, m.bodyTop - w, right, m.bodyTop, far);
+  yield m.lineRuleOver(m.bodyTop, tableLeft, right);
   // The picture column's sides are ruled over the head only — below it the
   // silhouette's black is the edge, and these end on the black's own x.
   // With no black they run head to foot, as every other boundary does.
@@ -288,12 +288,24 @@ Iterable<SheetMark> _rules(ConteSheetMetrics m) sync* {
   yield rule(right - w, m.tableTop, right, m.bodyBottom, far);
   // The foot, under the text columns; the silhouette closes the rest — or,
   // with none, the foot runs under the picture too.
-  yield rule(
-    m.outlined ? m.actionLeft : left,
-    m.bodyBottom - w,
-    right,
-    m.bodyBottom,
-    far,
+  yield m.lineRuleOver(m.bodyBottom, m.outlined ? m.actionLeft : left, right);
+}
+
+extension on ConteSheetMetrics {
+  /// A rule across the body, over its line [y] ([ruleOver]) and held far,
+  /// so the screen widens it away from the row under the line — every line
+  /// across the table is this one mark (F-631: one line across the table,
+  /// the form's and the cuts' alike).
+  SheetRule lineRuleOver(
+    double y,
+    double left,
+    double right, {
+    SheetPaintLayer layer = SheetPaintLayer.form,
+  }) => SheetRule(
+    layer,
+    rect: ruleOver(y, left, right),
+    argb: _rule,
+    hold: SheetRuleHold.far,
   );
 }
 
@@ -335,16 +347,11 @@ Iterable<SheetMark> _silhouette(ConteSheetMetrics m) sync* {
 
 /// With no black, the picture column's rule between every two of its rows
 /// — the form's, as the black is: every row is a window, a picture in it
-/// or not.
+/// or not. Over each row's top, as the head's underside is over the first
+/// ([ConteSheetMetrics.ruleOver] — F-631).
 Iterable<SheetMark> _windowsParted(ConteSheetMetrics m) sync* {
-  final w = m.ruleWidth;
   for (var row = 1; row < m.rowsPerPage; row += 1) {
-    final y = m.rowTop(row);
-    yield SheetRule(
-      SheetPaintLayer.form,
-      rect: Rect.fromLTRB(m.pictureLeft, y - w / 2, m.actionLeft, y + w / 2),
-      argb: _rule,
-    );
+    yield m.lineRuleOver(m.rowTop(row), m.pictureLeft, m.actionLeft);
   }
 }
 
@@ -442,7 +449,6 @@ Iterable<SheetMark> _content(
 Iterable<SheetMark> _rulesAcross(ContePageLayout page) sync* {
   final m = page.metrics;
   if (m.form != ConteSheetForm.digital) return;
-  final w = m.ruleWidth;
   final spans = [
     (m.cutColumnLeft, m.pictureLeft),
     (m.actionLeft, m.bodyRight),
@@ -455,21 +461,19 @@ Iterable<SheetMark> _rulesAcross(ContePageLayout page) sync* {
   for (final y in ends) {
     if (y >= m.bodyBottom - 1e-9) continue;
     for (final (left, right) in spans) {
-      yield SheetRule(
-        SheetPaintLayer.content,
-        rect: Rect.fromLTRB(left, y - w / 2, right, y + w / 2),
-        argb: _rule,
-      );
+      // Over the line, as the picture column's are (F-631): one line
+      // across the table.
+      yield m.lineRuleOver(y, left, right, layer: SheetPaintLayer.content);
     }
   }
 }
 
 /// Where [cell]'s picture is printed — inside the silhouette's border, or
-/// with none inside the cell's rules ([ConteSheetMetrics.windowInset]). The
-/// brush draws into the picture through this same slot, so the pen lands
-/// where the picture shows the stroke.
+/// with none inside the cell's rules ([ConteSheetMetrics.windowInsets]).
+/// The brush draws into the picture through this same slot, so the pen
+/// lands where the picture shows the stroke.
 Rect contePictureSlot(ContePlacedCell cell, ConteSheetMetrics m) =>
-    cell.pictureRect.deflate(m.windowInset);
+    m.windowIn(cell.pictureRect);
 
 /// [cell]'s picture as the page prints it — and as a live picture shows
 /// its corner while the brush draws into it: the camera's shape contained
@@ -511,6 +515,7 @@ SheetPicture contePictureOf(ContePlacedCell cell, ConteSheetMetrics m) {
     slot: slot,
     frame: frame,
     canvasRegion: work?.field,
+    ruledRound: sheetRulesRound(frame, [..._rules(m), ..._silhouette(m)]),
   );
 }
 

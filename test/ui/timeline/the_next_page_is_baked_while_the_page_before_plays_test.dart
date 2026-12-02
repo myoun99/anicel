@@ -100,6 +100,7 @@ void main() {
     return (
       bucket: timelineFrameWindowBucketOf(offset: offset, cellExtent: cell),
       builtFrames: frames,
+      along: offset - bucket.value * spanPx,
     );
   }
 
@@ -188,7 +189,7 @@ void main() {
     addTearDown(bucket.dispose);
     // The last page: the turn stands the axis in bucket 28 and builds it
     // to 130 frames, past the 120 it is built to.
-    const turn = (bucket: 28, builtFrames: 130);
+    const turn = (bucket: 28, builtFrames: 130, along: 0.0);
     final painter = painterFor('pages', bucket);
     final turned = ValueNotifier<int>(turn.bucket);
     addTearDown(turned.dispose);
@@ -280,6 +281,55 @@ void main() {
       repaints(),
       shownRepaints,
       reason: 'a tile a page away repaints no row',
+    );
+  });
+
+  // 🗣️Card a-page-turn-while-playing-takes-a-long-frame-on-the-surface
+  // (관제 12-01): a row tells its grid's screen what it lays on the page
+  // a run turns to ([TimelineGridScreenLaying.laysAhead]) — the tiles
+  // kept for that page, or nothing while one is not, and the screen lays
+  // none of the rows ahead (`TimelineGridScreenHost.layTheNextPageAhead`).
+  test('🚨a row says what it lays on its next page once every span of it '
+      'is baked — the tiles baked for it, where the turn stands them — '
+      'and nothing till then', () async {
+    final bucket = ValueNotifier<int>(0);
+    addTearDown(bucket.dispose);
+    final painter = painterFor('row', bucket);
+    show(painter);
+    final slot = rowSlot();
+    void paint() => slot.paintThrough(() {
+      final recorder = ui.PictureRecorder();
+      painter.paint(Canvas(recorder), const Size(frames * cell, 28));
+      recorder.endRecording().dispose();
+    });
+    paint();
+    await tileStoreIdle(store);
+    paint();
+    expect(slot.debugSaidAhead, isNull, reason: 'its next page is cold');
+
+    store.warmTheNextPage(tiles: 16);
+    await tileStoreIdle(store);
+    expect(nextPageIsWarm(painter), isTrue, reason: '⛔premise: baked');
+    final said = slot.debugSaidAhead;
+
+    expect(said, isNotNull);
+    expect(said!.axis, Axis.horizontal);
+    expect(said.along, turnFrom(bucket).along);
+    expect(said.tiles, isNotEmpty);
+    // The spans it shows there, in order — those past its edges after.
+    expect(
+      [for (final tile in said.tiles) tile.picture],
+      [
+        for (final (start, end) in nextPageOf(
+          painter,
+        ).take(said.tiles.length))
+          store.tileFor(
+            painter: painter,
+            spanStartIndex: start,
+            spanEndIndexExclusive: end,
+            devicePixelRatio: 1,
+          ),
+      ],
     );
   });
 

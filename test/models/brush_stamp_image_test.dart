@@ -118,6 +118,28 @@ void main() {
       expect(reads(), 1);
     });
 
+    // F-627 (2026-12-01): what a census counts a stamp by.
+    test('none of its bytes are here till they are asked for, all of them '
+        'after — and asking how many reads nothing', () {
+      final (:stamp, :reads) = held();
+
+      expect(stamp.bytesHere, 0);
+      expect(reads(), 0);
+      stamp.rgba;
+      expect(stamp.bytesHere, 3 * 2 * 4);
+      expect(reads(), 1);
+    });
+
+    test('a stamp made of its bytes holds them all from the first', () {
+      final stamp = BrushStampImage(
+        id: 'made',
+        width: 3,
+        height: 2,
+        rgba: Uint8List(24),
+      );
+      expect(stamp.bytesHere, 24);
+    });
+
     test('its size, its landing, its hash and its own identity read '
         'nothing', () {
       final (:stamp, :reads) = held();

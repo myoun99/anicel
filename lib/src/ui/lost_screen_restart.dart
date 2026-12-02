@@ -2,11 +2,16 @@ import 'package:flutter/widgets.dart';
 
 import '../native/engine_refusals.dart';
 import '../native/lost_screen.dart';
+import '../services/persistence/anicel_project_archive.dart'
+    show anicelProjectSuffix;
+import '../services/persistence/session_scratch.dart';
 import 'dialogs/app_confirm_dialog.dart'
     show NoticeDetails, askedWithWindows;
 import 'editor_session_manager.dart';
+import 'export/export_plan.dart' show sanitizeExportFileComponent;
 import 'menu/editor_top_strip.dart'
     show promptSaveProjectAs, saveProjectShowingProgress;
+import 'session/project_file_door.dart' show SaveAsked;
 import 'text/app_strings.dart';
 
 /// 🗣️a-lost-gpu-leaves-the-window-unpainted-Q1 (유저 2026-11-16): 「윈도 창으로
@@ -21,6 +26,13 @@ import 'text/app_strings.dart';
 /// with Windows' windows once the screen went: into its file, or, never
 /// saved, where the save window says — and starts Anicel again for every
 /// project that has a file.
+///
+/// 🗣️Q9 (유저 2026-12-01, card the-screen-stands-again-but-the-apps-own-
+/// pictures-do-not): 「프로젝트 파일은 두고 따로 남긴 뒤 알린다」 — a project
+/// whose save would lose strokes with the device is not saved: it is KEPT
+/// ASIDE in this run's outbox, Windows says so, and the run started again
+/// asks whether to open it, as a project not saved
+/// (`HomePage._askAboutLeftSaves`). One that loses none is saved as before.
 ///
 /// ⚠️A project that did not save is said, and Anicel is not started again:
 /// a save its file refuses lands in this run's failed copy, which a restart
@@ -57,10 +69,22 @@ Future<void> keepTheWorkOfALostScreen(
   }
 }
 
+/// Where a project's work went at [저장하고 다시 시작].
+enum _Kept {
+  /// Into its file — or nothing to lose.
+  inItsFile,
+
+  /// Aside, its file left as it was: its save would have lost strokes.
+  aside,
+
+  /// Nowhere: it did not save.
+  not,
+}
+
 /// Saves every project of [sessions] that would lose work, and starts
 /// Anicel again for every one that has a file — answering false, and
 /// starting nothing, where one did not save: that is said, and the
-/// question asked again.
+/// question asked again. What is kept aside is said before it starts.
 Future<bool> _savedAndStartedAgain(
   BuildContext context,
   List<EditorSessionManager> sessions,
@@ -68,11 +92,18 @@ Future<bool> _savedAndStartedAgain(
   final strings = AppText.strings;
   final files = <String>[];
   final unsaved = <String>[];
+  final aside = <String>[];
   for (final session in sessions) {
-    if (!await _keptInItsFile(context, session)) {
-      unsaved.add(session.repository.requireProject().name);
-    } else if (session.projectFile.placeToSave case final path?) {
-      files.add(path);
+    final name = session.repository.requireProject().name;
+    switch (await _kept(context, session)) {
+      case _Kept.inItsFile:
+        if (session.projectFile.placeToSave case final path?) {
+          files.add(path);
+        }
+      case _Kept.aside:
+        aside.add(name);
+      case _Kept.not:
+        unsaved.add(name);
     }
     if (!context.mounted) {
       return true;
@@ -87,7 +118,19 @@ Future<bool> _savedAndStartedAgain(
     );
     return false;
   }
+  if (aside.isNotEmpty) {
+    await askedWithWindows(
+      strings.commonNotice,
+      strings.screenWentStrokesLost,
+      [NoticeDetails(aside)],
+      [strings.commonClose],
+    );
+  }
+  final heldItsRoom = SessionScratch.letTheRoomGo();
   if (!await LostScreen.startAgainFor(files)) {
+    if (heldItsRoom) {
+      SessionScratch.ensureThisRunsFolder();
+    }
     await askedWithWindows(
       strings.commonNotice,
       strings.screenWentNotStarted,
@@ -98,24 +141,34 @@ Future<bool> _savedAndStartedAgain(
   return true;
 }
 
-/// Whether [session] would lose nothing torn down: nothing to lose to
-/// begin with, or saved now.
+/// Where [session]'s work goes: nowhere to put it where it would lose
+/// nothing torn down; aside where its save would lose strokes with the
+/// device; else saved now.
 ///
 /// 🚨The canvas engine's device goes with the screen's — a reset takes the
 /// whole adapter — and a save reads the drawings back from that engine. So
 /// the save stands on an engine not gone first ([EngineRefusals]). ⛔Not
 /// saved again where the save's own read was the first to hear it go: a
 /// save on a gone device writes the work all the same, from the copies
-/// (`a_save_after_the_device_is_gone_keeps_the_work_test`).
-Future<bool> _keptInItsFile(
+/// (`a_save_after_the_device_is_gone_keeps_the_work_test`) — but a tile
+/// whose copy had not come, and whose landing is not made again there,
+/// is written as the picture it landed on, and that is what Q9 keeps out
+/// of the file (`ProjectFileDoor.tilesItsSaveWouldLose`).
+Future<_Kept> _kept(
   BuildContext context,
   EditorSessionManager session,
 ) async {
   if (!session.projectFile.wouldLoseWork()) {
-    return true;
+    return _Kept.inItsFile;
   }
   await EngineRefusals.standOnAnEngineNotGone();
-  return context.mounted && await _savedOnce(context, session);
+  if (!context.mounted) {
+    return _Kept.not;
+  }
+  if (session.projectDoor.tilesItsSaveWouldLose() > 0) {
+    return await _keptAside(session) ? _Kept.aside : _Kept.not;
+  }
+  return await _savedOnce(context, session) ? _Kept.inItsFile : _Kept.not;
 }
 
 /// [session] saved as a person's Save saves it: into its file, or where
@@ -129,4 +182,30 @@ Future<bool> _savedOnce(
   }
   await promptSaveProjectAs(context, session);
   return !session.projectFile.wouldLoseWork();
+}
+
+/// [session]'s work written whole into this run's outbox, its file — if it
+/// has one — not written: the copy Save As stages
+/// (`ProjectFileDoor.writeArchiveCopy`), which changes nothing of the
+/// session. Named as the
+/// project, in a room of the project's own, so asking again writes the
+/// same copy again rather than a second.
+///
+/// ⚠️저장's call, not the user's (2026-12-01): its file is not among those
+/// Anicel starts again with — the work is the copy, and the run started
+/// again asks about the copy; the file stands as it was, where it was.
+Future<bool> _keptAside(EditorSessionManager session) async {
+  final project = session.repository.requireProject();
+  final path =
+      '${SessionScratch.outboxFolder()}/kept-${project.id.value}/'
+      '${sanitizeExportFileComponent(project.name)}$anicelProjectSuffix';
+  try {
+    await session.projectDoor.writeArchiveCopy(
+      path,
+      asked: SaveAsked.byAPerson,
+    );
+    return true;
+  } on Object {
+    return false;
+  }
 }

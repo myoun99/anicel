@@ -30,7 +30,7 @@ import '../../services/persistence/app_export_settings.dart';
 import '../../services/persistence/app_export_settings_store.dart';
 import '../../services/persistence/session_scratch.dart';
 import '../editor_session_manager.dart';
-import '../frame_shots.dart' show pictureOfShot;
+import '../frame_shots.dart' show pictureOfLaid;
 import '../panel_pictures.dart';
 import '../../models/export_overrides.dart';
 import '../../models/layer.dart';
@@ -1597,8 +1597,13 @@ class ExportDialogState extends State<ExportDialog> {
         pages,
         width: width,
         have: images.containsKey,
-        take: (key, frame) async =>
-            images[key] = await pictureOfShot(Future.value(frame)),
+        take: (key, frame) async {
+          try {
+            images[key] = pictureOfLaid(frame);
+          } finally {
+            frame.free();
+          }
+        },
       );
     } on Object {
       // A failed render must not strand the ones already made.

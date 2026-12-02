@@ -62,6 +62,11 @@ const _notAnotherInFlight = <String, String>{
       'started — the renders it would start, of which one goes out when '
       'none is (ShownRasters.want, the 09-28 tablet crash); the one out is '
       'in _renders, and asked for again it is not started twice',
+  'lib/src/services/brush_frame_store.dart: _heldOnTheWay':
+      'no run shared by key: each write of what an edit holds on is begun '
+      'once, under a name no other wears — the bytes a read reads till it '
+      'lands, and the landing drainTiering waits for (card '
+      'an-edit-of-a-kept-cel-writes-its-room-copy-on-the-ui-thread)',
   'lib/src/ui/brush/drawing_cursor.dart: _lookCursorNames':
       'no run in flight: a look\'s cursor at a size is KEPT, as Windows keeps '
       'every cursor it is handed for the life of the window, and a refused '

@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/attached_mode.dart';
 import 'package:anicel/src/models/attached_placement.dart';
@@ -227,6 +228,113 @@ void main() {
   // 선택이라던가. 다 콘티 레이어에서도 사용가능하게」 — the rows a hand on
   // the panels crosses are the rows the rail draws: a row's lanes twirled
   // open under it are its own, as a lane is its layer's on the timeline.
+  // 🗣️I-73-cross-cut-sweep (유저 2026-12-01): 「컷안의 여러콘티행선택은
+  // 로컬에선 되는데 콘티패널에선 안되. 난 오늘자 19시빌드야」 — what the
+  // hand selected is what the panels show: the band on every row it covers.
+  //
+  // Cut 1's conte and the row riding it both selected, and ONE band over
+  // both — as the timeline lays one over the rows a selection covers — at
+  // the frames selected (cut 1 stands at the track's frame 0).
+  void bothRowsWearTheBand(WidgetTester tester, EditorSessionManager s) {
+    final conteRow = conteRowRect(tester, _trackId.value);
+    final riderRow = conteRowRect(tester, _riderRow);
+    final ppf = _panel(tester).pixelsPerFrame;
+    final selection = s.frameRangeSelection.value!;
+    expect(
+      [
+        for (final row in const ['cut-1-conte', 'cut-1-over'])
+          selection.coversLayer(LayerId(row)),
+      ],
+      [true, true],
+      reason: 'both rows selected',
+    );
+    final banded = find.byKey(
+      const ValueKey<String>('storyboard-strip-range-selection'),
+    );
+    final bands = [
+      for (var at = 0; at < banded.evaluate().length; at += 1)
+        tester.getRect(banded.at(at)),
+    ];
+    expect(bands, hasLength(1));
+    final band = bands.single;
+    for (final (row, rect) in [('conte', conteRow), ('rider', riderRow)]) {
+      expect(
+        band.top <= rect.top + 1 && band.bottom >= rect.bottom - 1,
+        isTrue,
+        reason: 'the band runs over the $row row: $band over $rect',
+      );
+    }
+    expect(
+      band.left,
+      moreOrLessEquals(conteRow.left + selection.startIndex * ppf, epsilon: 1),
+    );
+    expect(
+      band.width,
+      moreOrLessEquals(selection.lengthFrames * ppf, epsilon: 1),
+    );
+  }
+
+  for (final (name, fromRider) in [('up', false), ('down', true)]) {
+    testWidgets('🎯a sweep on the panels $name between the conte and the row '
+        'riding it lays the band on both rows', (tester) async {
+      final s = await _openStoryboard(tester);
+      final conteRow = conteRowRect(tester, _trackId.value);
+      final riderRow = conteRowRect(tester, _riderRow);
+      final ppf = _panel(tester).pixelsPerFrame;
+      final (from, to) = fromRider
+          ? (riderRow, conteRow)
+          : (conteRow, riderRow);
+      final gesture = await tester.startGesture(
+        Offset(from.left + 1 * ppf + ppf / 2, from.center.dy),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+      await gesture.moveBy(Offset(3 * ppf, 0));
+      await tester.pump();
+      await gesture.moveBy(Offset(0, to.center.dy - from.center.dy));
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      bothRowsWearTheBand(tester, s);
+    });
+  }
+
+  // 🗣️I-182 (유저 2026-11-30): 「쉬프트 누른채로 대상 … 선택하면 현재랑
+  // 대상이랑 범위선택하는기능. 이는 범위선택가능한 곳 모두」.
+  for (final (name, standOnRider) in [('rider', false), ('conte', true)]) {
+    testWidgets('🎯standing on one of the two rows, a Shift press on the '
+        '$name selects from where it stood to there, over both', (
+      tester,
+    ) async {
+      final s = await _openStoryboard(tester);
+      final conteRow = conteRowRect(tester, _trackId.value);
+      final riderRow = conteRowRect(tester, _riderRow);
+      final ppf = _panel(tester).pixelsPerFrame;
+      final (stood, pressed) = standOnRider
+          ? (riderRow, conteRow)
+          : (conteRow, riderRow);
+      Future<void> click(Rect row, int frame) async {
+        final mouse = await tester.startGesture(
+          Offset(row.left + frame * ppf + ppf / 2, row.center.dy),
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pump();
+        await mouse.up();
+        await tester.pumpAndSettle();
+      }
+
+      await click(stood, 1);
+      // Out of the click before's double-tap window.
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await click(pressed, 3);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+
+      bothRowsWearTheBand(tester, s);
+    });
+  }
+
   group('with the riding row\'s lanes twirled open under it', () {
     Future<({EditorSessionManager s, Rect rider, Rect conte})> open(
       WidgetTester tester,

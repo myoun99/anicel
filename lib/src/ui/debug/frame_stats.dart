@@ -1,9 +1,12 @@
+import 'dart:developer' show Timeline;
 import 'dart:ui' show FramePhase, FrameTiming, PlatformDispatcher, Size;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:gpu_engine/gpu_engine.dart' show GpuCompiles;
 
+import '../../core/stroke_by_the_span.dart';
+import '../../core/the_longest.dart';
 import '../../native/app_gpu_engine.dart' show appGpuEngineOpen;
 import '../../native/screen_texture.dart';
 import '../../native/screen_turns.dart' show ScreenWaitsRead;
@@ -548,6 +551,7 @@ abstract final class FrameStats {
     // At each frame built, not at each batch of timings: a release build
     // hands those over a few times a second.
     SchedulerBinding.instance.addPersistentFrameCallback((_) {
+      StrokeByTheSpan.did(StrokeDid.frames);
       if (MeasurementMode.debugWindow.value) {
         _readBehind();
       }
@@ -563,6 +567,7 @@ abstract final class FrameStats {
   }
 
   static void _record(List<FrameTiming> timings) {
+    _tellTheLongest(timings);
     if (!MeasurementMode.debugWindow.value || timings.isEmpty) {
       return;
     }
@@ -654,7 +659,75 @@ abstract final class FrameStats {
     if (behind != null && behind > (_behindWorst ?? -1)) {
       _behindWorst = behind;
     }
+    if (behind != null && behind > 0) {
+      behindMost.tell(
+        behind,
+        () => (
+          atMicros: DateTime.now().microsecondsSinceEpoch,
+          submits: EngineBehind.submits,
+        ),
+      );
+    }
     return behind;
+  }
+
+  /// 🔬The most submits the engine was behind at a frame built since the
+  /// longest were last forgotten ([forgetTheLongest]) — [TheLongest]'s
+  /// `micros` its count —, when, and what the engine said of its submits
+  /// then ([EngineBehind.submits]): whose they were.
+  ///
+  /// 🗣️관제 2026-12-01 (card a-transform-drag-over-folder-rows-draws-a-
+  /// frame-in-a-third-of-a-second): 🔬a Surface Pro 11 read 「GPU behind
+  /// max 7」 on the first drag of a transform and never after, and the
+  /// figure names no submit — 「최악값이 새로 서는 순간 engine
+  /// .unfinishedSubmits 를 한 번 찍어 디버그 창 한 줄」.
+  static final TheLongest<({int atMicros, String submits})> behindMost =
+      TheLongest(1);
+
+  /// 🔬The frames Flutter took the longest to raster since the longest
+  /// were last forgotten ([forgetTheLongest]), the longest first — each
+  /// with when its raster began, in microseconds since 1970, and what
+  /// its build took. Kept of every frame, the debug window shown or not
+  /// ([ScreenTexture.longestUps] has why): a stall of the thread that
+  /// draws the screen is one of these, and the screens' longest beside
+  /// it say whether the GPU was at the engine's work then.
+  static final TheLongest<({int atMicros, int buildMicros})> longestRasters =
+      TheLongest(ScreenTexture.longestKept);
+
+  static void _tellTheLongest(List<FrameTiming> timings) {
+    for (final timing in timings) {
+      StrokeByTheSpan.didAt(
+        StrokeDid.rasters,
+        _onTheWallClock(
+          timing.timestampInMicroseconds(FramePhase.rasterFinish),
+        ),
+      );
+      longestRasters.tell(
+        timing.rasterDuration.inMicroseconds,
+        () => (
+          atMicros: _onTheWallClock(
+            timing.timestampInMicroseconds(FramePhase.rasterStart),
+          ),
+          buildMicros: timing.buildDuration.inMicroseconds,
+        ),
+      );
+    }
+  }
+
+  /// [stamp] — a frame's, on the clock [Timeline.now] reads — in
+  /// microseconds since 1970.
+  static int _onTheWallClock(int stamp) =>
+      DateTime.now().microsecondsSinceEpoch - (Timeline.now - stamp);
+
+  /// The longest forgotten — Flutter's frames ([longestRasters]), the
+  /// screens' ([ScreenTexture.longestUps]) and the most the engine was
+  /// behind ([behindMost]): the debug window's reset, and no other —
+  /// ⚠️not [reset], which the window shut calls too, and they are read
+  /// with the window opened after what they are of.
+  static void forgetTheLongest() {
+    longestRasters.forget();
+    ScreenTexture.longestUps.forget();
+    behindMost.forget();
   }
 
   static FrameStatsSnapshot _summarize(List<FrameTiming> window) {

@@ -89,12 +89,28 @@ class LayerClipboard implements BringsMedia {
 
   bool get hasLayerClipboard => _board._copy != null;
 
-  /// The rows of the cut stood in, bottom → top.
-  List<Layer> get _stack => _project.activeCutOrNull?.layers ?? const [];
+  /// The rows a copy reads, bottom → top as the timeline stacks them: the
+  /// cut stood in, and the S rows of the track it stands on — the track's
+  /// own, not the cut's clones of them, which window them to the cut's
+  /// frames (`LayerController.layers`).
+  ///
+  /// 🗣️a-cut-of-a-selected-conte-row-takes-the-frame-Q2 (유저 2026-12-01,
+  /// 「둘다 추천대로」 — a): 「S행째 — 보드가 S행도 담는다」: 잘라내기 lifts
+  /// the S row off its track and 복사 holds it, as they do a row of the cut.
+  /// ↩️The cut's rows alone: an S row selected took the block under it,
+  /// while Delete took the row (F-359).
+  List<Layer> get _stack => [
+    ...?_project.activeCutOrNull?.layers,
+    ..._selection.activeTrack.seLayers,
+  ];
 
-  /// Whether the board can hold [layer]: every row of the cut but the
-  /// camera, which stays — a paste refuses it. A track's rows are no row of
-  /// the cut.
+  /// Whether a row of [kind] is the TRACK's — an S row, which a gap takes
+  /// as a cut does ([LayerStack.canAddLayerOfKind]) — and lands among the
+  /// track's S rows rather than in the cut.
+  static bool _onTheTrack(LayerKind kind) => kind == LayerKind.se;
+
+  /// Whether the board can hold [layer]: every row a copy reads ([_stack])
+  /// but the camera, which stays — a paste refuses it.
   bool _boardHolds(Layer layer) => layer.kind != LayerKind.camera;
 
   /// The selected rows of the cut — whatever order they were selected in, a
@@ -140,8 +156,8 @@ class LayerClipboard implements BringsMedia {
     if (rows.isEmpty) {
       return;
     }
-    // A selected row of the cut implies the cut.
-    final cut = _project.requireActiveCut;
+    // A gap holds the track's S rows alone ([_stack]).
+    final cut = _project.activeCutOrNull;
     _bank([for (final layer in rows) _copyOf(layer, cut)]);
   }
 
@@ -197,7 +213,8 @@ class LayerClipboard implements BringsMedia {
   /// Lifts [_rowsToCut] as ONE step and puts in hand the rows that went.
   ///
   /// ⚠️The board takes them AFTER the lift, of the rows it took: a delete
-  /// may still refuse one at its floor (one instruction row stays), and a
+  /// may still refuse one at its floor (one instruction row stays, two S
+  /// rows on the track), and a
   /// row that stayed is not in hand. What they showed is read BEFORE it,
   /// while the cut still shows it.
   void cutSelectedRows() {
@@ -211,9 +228,7 @@ class LayerClipboard implements BringsMedia {
       _layerVerbs.rowsNotTakenAlong([for (final row in taken) row.sourceId]),
       step: 'Cut rows',
     );
-    final stayed = {
-      for (final layer in _project.requireActiveCut.layers) layer.id,
-    };
+    final stayed = {for (final layer in _stack) layer.id};
     _bank([
       for (final row in taken)
         if (!stayed.contains(row.sourceId)) row,
@@ -248,8 +263,18 @@ class LayerClipboard implements BringsMedia {
     _changes.notifyChanged();
   }
 
-  /// [layer] as the board holds it: the row, and what it showed.
-  _CopiedLayer _copyOf(Layer layer, Cut cut) {
+  /// [layer] as the board holds it: the row, and what it showed in [cut].
+  _CopiedLayer _copyOf(Layer layer, Cut? cut) {
+    if (cut == null) {
+      // A gap's rows are the track's S rows ([_stack]): no picture, and no
+      // handwriting — the conte row's alone.
+      return _CopiedLayer(
+        source: layer,
+        payload: copyLayerToPayload(layer),
+        pictures: const {},
+        handwriting: const {},
+      );
+    }
     final row = _ofItsOwn(layer, cut);
     return _CopiedLayer(
       source: layer,
@@ -322,8 +347,8 @@ class LayerClipboard implements BringsMedia {
     if (copy == null || !copy.rows.any(_lands)) {
       return;
     }
-    // A row that may land implies a cut to land in.
-    final cut = _project.requireActiveCut;
+    // A gap takes the track's S rows alone ([_lands]).
+    final cut = _project.activeCutOrNull;
     final standing = _selection.activeLayer?.id;
     // The rows land with what they name and this project lacks — their
     // media, their terms, spelled as this project spells them (I-7,
@@ -341,20 +366,29 @@ class LayerClipboard implements BringsMedia {
     bool rides(_CopiedLayer row) =>
         bases.contains(row.riding?.attachedToLayerId);
     void land(_CopiedLayer row, int seat) {
-      final landed = _project.cutCommandCoordinator.pasteLayer(
-        cutId: cut.id,
-        payload: _respelled(
-          rides(row) ? row.payload : row.alone,
-          arrival.respell,
-        ),
-        insertionIndex: seat,
-        anchors: (
-          folderId: landedAs[row.folderId]?.layerId,
-          riding: rides(row)
-              ? _ridingOn(landedAs[row.riding!.attachedToLayerId]!, row)
-              : null,
-        ),
+      final commands = _project.cutCommandCoordinator;
+      final payload = _respelled(
+        rides(row) ? row.payload : row.alone,
+        arrival.respell,
       );
+      final landed = _onTheTrack(payload.kind)
+          ? commands.pasteTrackSeRow(
+              trackId: _selection.activeTrack.id,
+              payload: payload,
+              insertionIndex: seat,
+            )
+          : commands.pasteLayer(
+              // Any other row lands in a cut alone ([_lands]).
+              cutId: cut!.id,
+              payload: payload,
+              insertionIndex: seat,
+              anchors: (
+                folderId: landedAs[row.folderId]?.layerId,
+                riding: rides(row)
+                    ? _ridingOn(landedAs[row.riding!.attachedToLayerId]!, row)
+                    : null,
+              ),
+            );
       landedAs[row.sourceId] = landed;
       pasted.add((row: row, landed: landed));
     }
@@ -380,19 +414,31 @@ class LayerClipboard implements BringsMedia {
       // An attach row names the base it rides, so it comes after it: into
       // the block from the top, for an organizer stands over the rows it
       // holds, each row right under the one it stood under.
+      // An S row rides nothing and stands in no cut's stack.
+      final inTheCut = [
+        for (final one in pasted)
+          if (!_onTheTrack(one.row.payload.kind)) one.landed,
+      ];
+      if (inTheCut.isEmpty) {
+        return;
+      }
       int seatOf(PastedLayer landed) => _project.requireActiveCut.layers
           .indexWhere((layer) => layer.id == landed.layerId);
-      var seat = seatOf(pasted.first.landed) + 1;
+      var seat = seatOf(inTheCut.first) + 1;
       for (final row in copy.rows.reversed) {
         if (rides(row)) {
           land(row, seat);
-        } else if (landedAs[row.sourceId] case final landed?) {
+        } else if (landedAs[row.sourceId] case final landed?
+            when !_onTheTrack(row.payload.kind)) {
           seat = seatOf(landed);
         }
       }
     });
-    for (final one in pasted) {
-      _carryWhatTheCopyShowed(one.row, cut, one.landed);
+    // A gap's rows are S rows, which show nothing to carry ([_copyOf]).
+    if (cut != null) {
+      for (final one in pasted) {
+        _carryWhatTheCopyShowed(one.row, cut, one.landed);
+      }
     }
     _changes.refreshAfterCutCommand(
       preferredActiveLayerId: pasted.first.landed.layerId,
@@ -529,16 +575,20 @@ class LayerClipboard implements BringsMedia {
     );
   }
 
-  /// Where the next row of a pasted block goes in the cut as it stands NOW
-  /// ([seatUnderBlock]): right under the rows [down] before it in its
-  /// place, the first of its place over the row [standing] names.
+  /// Where the next row of a pasted block goes among the rows it lands in
+  /// as they stand NOW ([seatUnderBlock]): right under the rows [down]
+  /// before it in its place, the first of its place over the row [standing]
+  /// names — an S row among the track's S rows, by the same law (Q2's a:
+  /// 「서 있는 행 위에 내려놓는다(컷 레이어 붙여넣기와 같은 법)」).
   int _seatInBlock(
     LayerId? standing, {
     required Iterable<LayerId> down,
     required LayerKind kind,
     LayerId? folderId,
   }) => seatUnderBlock(
-    _project.requireActiveCut.layers,
+    _onTheTrack(kind)
+        ? _selection.activeTrack.seLayers
+        : _project.requireActiveCut.layers,
     (over: standing, down: down),
     kind: kind,
     folderId: folderId,
@@ -602,7 +652,7 @@ class _CopiedRows implements BoardCopy {
   /// ([LayerClipboard.canPasteRowsLinked]), as the frame board's does.
   final LayerClipboard from;
 
-  /// Bottom → top, as that cut stacked them.
+  /// Bottom → top, as the copy read them ([LayerClipboard._stack]).
   final List<_CopiedLayer> rows;
 
   /// What the rows name in their project besides their ids — the media

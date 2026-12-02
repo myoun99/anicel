@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../models/brush_stamp_image.dart';
+import '../native/engine_stamp_pictures.dart';
 import 'brush_stroke_commit_data.dart';
+import 'cut_piece_slot.dart';
 
 /// The last drawing action, held so 확정 can lay it down again.
 ///
@@ -56,10 +58,18 @@ class LastStrokeSlot extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// What the held stroke costs resident: its rasterized pixels and the
-  /// pictures its dabs stamp (a bucket fill or a cut piece is one dab
-  /// carrying the whole picture). Each picture counts once, however many
-  /// dabs stamp it.
+  /// What the held stroke costs resident: its rasterized pixels and what
+  /// is here of the pictures its dabs stamp (a bucket fill or a cut piece
+  /// is one dab carrying the whole picture). Each picture counts once,
+  /// however many dabs stamp it — and the cut slot's own picture not
+  /// here: the cut tool stamps that slot's piece itself, the one object,
+  /// counted on its own row ([CutPieceSlot.allPieceBytes]).
+  ///
+  /// ↩️By each picture's size till 2026-12-01 (F-627 — 🗣️유저 「RAM에
+  /// 남는 그림 항목? 아직 뭐가 있는지 확인하고」): a stamp the engine
+  /// carried, its bytes never read here, was counted as RAM it did not
+  /// hold, and a cut piece stamped was counted here and on its slot's
+  /// row both.
   int get strokeBytes {
     final stroke = _stroke;
     if (stroke == null) {
@@ -70,9 +80,15 @@ class LastStrokeSlot extends ChangeNotifier {
     };
     var bytes = stroke.strokePixels?.lengthInBytes ?? 0;
     for (final stamp in stamps) {
-      // By its size, not its bytes: a picture the engine carried holds them
-      // there, and counting must not be what reads them back.
-      bytes += stamp.width * stamp.height * 4;
+      if (CutPieceSlot.census.any(
+        (slot) => identical(slot.piece?.image, stamp),
+      )) {
+        continue;
+      }
+      // What is here for it, asked without its bytes: a picture the engine
+      // carried holds them there, and counting must not be what reads
+      // them back — a fill's piece keeps its coverage here.
+      bytes += EngineStampPictures.bytesHere(stamp);
     }
     return bytes;
   }

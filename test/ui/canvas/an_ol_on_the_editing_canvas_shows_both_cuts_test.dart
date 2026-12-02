@@ -214,4 +214,90 @@ void main() {
     s.frameScrub.commitFrameScrub();
     await drainWarming(tester);
   });
+
+  // 🗣️a-transition-row-turned-off-still-fades-in-the-cut (유저 2026-12-01):
+  // 「눈을 끈 때의 이야기 맞아. 켰을때는 지금이랑 동일 … OL에서 자체적으로
+  // FI FO 거는거같아서 그거 없애란거. 어디서보든 트랜지션 없는거처럼 맞음.」
+  group('with the transition row\'s eye shut there is no transition '
+      'anywhere', () {
+    void shutTheEye(EditorSessionManager s) => s.layerSwitches
+        .toggleLayerVisibility(s.activeTrack.transitionLayer.id);
+
+    test('neither cut is thinned on its side of the boundary, nor screened',
+        () {
+      final s = standingInAnOl(partnered: true);
+      addTearDown(s.dispose);
+      final verbs = s.opacityVerbs;
+      expect(
+        verbs.activeCutEditingFadeOpacity(),
+        lessThan(1),
+        reason: 'CONTROL: open, the O.L thins the first cut on frame 21',
+      );
+      shutTheEye(s);
+      for (final frame in [18, 21, 23]) {
+        expect(verbs.activeCutEditingFadeOpacity(frameIndex: frame), 1);
+        expect(verbs.activeCutEditingVeils(frameIndex: frame), isEmpty);
+      }
+      s.selectCut(const CutId('b'));
+      for (final frame in [0, 3, 8, 11]) {
+        expect(verbs.activeCutEditingFadeOpacity(frameIndex: frame), 1);
+        expect(verbs.activeCutEditingVeils(frameIndex: frame), isEmpty);
+      }
+    });
+
+    test('a fade in lays no screen', () {
+      final s = standingInAnOl(partnered: true);
+      addTearDown(s.dispose);
+      s.transitions.updateTransitionInstructions({
+        0: const InstructionEvent(instructionId: 'fi', length: 6),
+      });
+      final verbs = s.opacityVerbs;
+      expect(
+        verbs.activeCutEditingVeils(frameIndex: 2),
+        isNotEmpty,
+        reason: 'CONTROL: open, the F.I screens the cut on frame 2',
+      );
+      shutTheEye(s);
+      expect(verbs.activeCutEditingVeils(frameIndex: 2), isEmpty);
+      expect(verbs.activeCutEditingFadeOpacity(frameIndex: 2), 1);
+    });
+
+    test('where the cut lies does not change: its のりしろ is still there',
+        () {
+      final s = standingInAnOl(partnered: true);
+      addTearDown(s.dispose);
+      s.selectCut(const CutId('b'));
+      final open = s.transitions.activeCutPlaceShown;
+      shutTheEye(s);
+      expect(s.transitions.activeCutPlaceShown, open);
+      expect(open?.mediaStart, 18, reason: 'its own frame 0 stands at 18');
+    });
+
+    testWidgets('in its のりしろ the cut shows itself — not the cut before it, '
+        'and no wash', (tester) async {
+      final s = standingInAnOl(partnered: true);
+      addTearDown(s.dispose);
+      s.selectCut(const CutId('b'));
+      s.selectFrameIndex(2);
+      expect(s.editingGlobalFrame, 20, reason: 'before b\'s place at 24');
+      await pumpArea(tester, s);
+      expect(
+        find.byKey(const ValueKey<String>('canvas-ol-partner')),
+        findsOneWidget,
+        reason: 'CONTROL: open, the cut before it is the O.L\'s other half',
+      );
+      shutTheEye(s);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey<String>('canvas-ol-partner')),
+        findsNothing,
+      );
+      expect(
+        await paperPixels(tester),
+        greaterThan(5000),
+        reason: 'its own paper, unwashed',
+      );
+      await drainWarming(tester);
+    });
+  });
 }

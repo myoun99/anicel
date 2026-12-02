@@ -1,7 +1,8 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:anicel/src/native/app_gpu_engine.dart' show appGpuExport;
+import 'package:anicel/src/native/app_gpu_engine.dart'
+    show appGpuExportKernels;
 import 'package:anicel/src/native/qa_video_decoder.dart' show MovieColours;
 import 'package:anicel/src/native/qa_video_encoder.dart' show QaVideoEncoder;
 import 'package:anicel/src/ui/frame_shots.dart' show frameOfRows;
@@ -166,7 +167,7 @@ Uint8List engineNv12Of(
   int height,
   ({int width, int height}) frame,
 ) {
-  final export = appGpuExport;
+  final export = appGpuExportKernels.kept;
   final laid = frameOfRows(export, rgba, width, height);
   try {
     return export

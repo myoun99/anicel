@@ -114,6 +114,27 @@ pub(crate) fn adapters(instance: &wgpu::Instance) -> Option<Vec<wgpu::Adapter>> 
     }
 }
 
+/// What the driver said of its adapters as `listed` was asked for, for the
+/// words of an open that finds none of them its own: each listed by its
+/// name and LUID, and — on Windows — each D3D12 would make no device on,
+/// with what it said (`windows::refused_adapters` has why).
+pub(crate) fn adapters_said(listed: &[wgpu::Adapter]) -> String {
+    #[cfg_attr(not(windows), allow(unused_mut))]
+    let mut said: Vec<String> = listed
+        .iter()
+        .map(|adapter| match adapter_luid(adapter) {
+            Some(luid) => format!("{} {luid:#x}", adapter.get_info().name),
+            None => adapter.get_info().name,
+        })
+        .collect();
+    if said.is_empty() {
+        said.push("none".to_owned());
+    }
+    #[cfg(windows)]
+    said.extend(windows::refused_adapters());
+    format!("the driver listed {}", said.join(", "))
+}
+
 /// The folder the app named for the shaders the engines it opens compile
 /// ([`gpu_engine_keep_shaders_in`]) — none till it names one.
 static SHADERS_KEPT_IN: Mutex<Option<PathBuf>> = Mutex::new(None);

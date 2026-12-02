@@ -883,6 +883,7 @@ class TimelineRowCellsPainter extends CustomPainter
       );
     } else {
       tiledSpans.addAll(_paintTiledSubstrate(canvas, window, store, laying));
+      laying.laysAhead(_laidOnTheNextPage);
     }
     _paintForegrounds(canvas, window, tiledSpans);
     _paintGhostInk(canvas, window);
@@ -991,7 +992,13 @@ class TimelineRowCellsPainter extends CustomPainter
     TileStandIn tile,
     int from,
     int to,
-  ) {
+  ) => laying.lay(_tileOnto(tile, from, to));
+
+  /// [tile] over the cells of the frames it holds from [from] to [to], as
+  /// the row lays it ([_layTile]) — in this frame, or where a turn will
+  /// stand it ([_laidOnTheNextPage]): a cell stands where it stood on the
+  /// screen's box whichever window the row is cut by.
+  TimelineGridScreenTile _tileOnto(TileStandIn tile, int from, int to) {
     final first = math.max(from, tile.spanStartIndex);
     final last = math.min(to, tile.spanEndIndexExclusive);
     final frames = tile.spanEndIndexExclusive - tile.spanStartIndex;
@@ -1015,7 +1022,46 @@ class TimelineRowCellsPainter extends CustomPainter
       ),
       across: (from: 0, to: crossAxisExtent),
     );
-    return laying.lay((picture: tile.picture, from: src, onto: dst));
+    return (picture: tile.picture, from: src, onto: dst);
+  }
+
+  /// 🚨WHAT THIS ROW LAYS WHERE THE NEXT PAGE'S TURN STANDS IT — the tile
+  /// of each span that page shows, as [_layTile] lays it — that a grid's
+  /// screen lays that page ahead with ([TimelineGridScreenLaying.laysAhead],
+  /// card a-page-turn-while-playing-takes-a-long-frame-on-the-surface): null
+  /// where no run turns it, or a tile of it is not baked as it shows now
+  /// ([TimelineGridTileStore.keptTileFor]) — the turn then finds what the
+  /// row lays as any frame does.
+  TimelineGridScreenAhead? _laidOnTheNextPage() {
+    final ask = nextPage;
+    final store = tileStore;
+    if (ask == null || store == null) {
+      return null;
+    }
+    final page = ask();
+    final grid = page == null ? null : _gridOfThePage(page);
+    if (page == null || grid == null) {
+      return null;
+    }
+    final tiles = <TimelineGridScreenTile>[];
+    for (final (start, end) in grid.shown) {
+      final picture = store.keptTileFor(
+        painter: this,
+        spanStartIndex: start,
+        spanEndIndexExclusive: end,
+        devicePixelRatio: devicePixelRatio,
+      );
+      if (picture == null) {
+        return null;
+      }
+      final tile = (
+        picture: picture,
+        spanStartIndex: start,
+        spanEndIndexExclusive: end,
+      );
+      tiles.add(_tileOnto(tile, start, end));
+    }
+    return (axis: axis, along: page.along, tiles: tiles);
   }
 
   /// The tile grid's spans under [window], in order (`shown`), and the one
@@ -1076,12 +1122,21 @@ class TimelineRowCellsPainter extends CustomPainter
   /// ([TimelineFrameAxisFollower.nextPage] has what that cost).
   @override
   List<(int, int)> tileSpansOfThePage(TimelineNextPage page) {
+    final grid = _gridOfThePage(page);
+    return grid == null ? const [] : [...grid.shown, ...grid.ahead];
+  }
+
+  /// The tile grid of the window [page]'s turn stands this row in
+  /// ([tileSpansOfThePage]) — null where the row has no page to turn to.
+  ({List<(int, int)> shown, List<(int, int)> ahead})? _gridOfThePage(
+    TimelineNextPage page,
+  ) {
     if (windowBucket == null ||
         frameCellExtent <= 0 ||
         viewportMainExtent <= 0) {
-      return const [];
+      return null;
     }
-    final grid = _tileGridIn(
+    return _tileGridIn(
       frameWindowAtBucket(
         page.bucket,
         viewportMainExtent: viewportMainExtent,
@@ -1093,7 +1148,6 @@ class TimelineRowCellsPainter extends CustomPainter
       ),
       page.builtFrames,
     );
-    return [...grid.shown, ...grid.ahead];
   }
 
   /// The Dart glyph pass over every cell in [window] whose span no fresh

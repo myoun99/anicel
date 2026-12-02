@@ -83,6 +83,22 @@ class LiveSheet extends StatefulWidget {
   static LiveLooks? overOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_LiveSheetScope>()?.over;
 
+  /// [box] now paints another of what stands in it than it did — a stack
+  /// that shows another child ([RenderObject.paintsChild]): the sheet it
+  /// stands over draws its looks again in this frame, those of what it
+  /// shows now and none of what it hid, as a scroll says it moved
+  /// ([LiveLooks.moved]). Said as it changes, before the frame is drawn.
+  static void paintsOtherwise(RenderObject box) {
+    for (RenderObject? above = box; above != null; above = above.parent) {
+      if (above is _RenderHost) {
+        for (final looks in above._looks) {
+          looks.moved();
+        }
+        return;
+      }
+    }
+  }
+
   @override
   State<LiveSheet> createState() => _LiveSheetState();
 }
@@ -390,8 +406,8 @@ class _RenderSheet extends RenderBox {
   }
 
   /// Where each look was last drawn — its box's place in the sheet's host
-  /// and its size.
-  final Map<RenderBox, _Place> _drawnAt = <RenderBox, _Place>{};
+  /// and its size, or null where it was not, its box painted by nothing.
+  final Map<RenderBox, _Place?> _drawnAt = <RenderBox, _Place?>{};
   bool _placesAsked = false;
 
   @override
@@ -435,7 +451,9 @@ class _RenderSheet extends RenderBox {
   ///
   /// ⚠️THE PRICE: such a move is seen in the look one frame after the box.
   /// A scroll is the move that goes on for frames, and says so before its
-  /// frame ([LiveLooks.moved]). ⛔Not asked from the box's own paint, as it
+  /// frame ([LiveLooks.moved]); a stack that shows another child says so
+  /// as it turns ([LiveSheet.paintsOtherwise]), its looks no frame late
+  /// either way. ⛔Not asked from the box's own paint, as it
   /// was first: a box behind a repaint boundary is not painted again for a
   /// move of the boundary.
   void _askPlacesAfterTheFrame() {
@@ -470,8 +488,32 @@ class _RenderSheet extends RenderBox {
     return order;
   }
 
-  static _Place _placeOf(RenderBox box, RenderObject host) =>
-      (at: box.getTransformTo(host), size: box.size);
+  /// Where [box] stands in [host], and how large — null where something
+  /// between them paints not what stands in it ([RenderObject.paintsChild]).
+  ///
+  /// 🚨A LOOK IS SEEN ONLY WHILE ITS BOX IS (card an-outlined-button-leaves-
+  /// its-edge-behind, 유저 2026-12-01: 「브러시 도구설정에서만 보이는 리셋이나
+  /// 설정버튼이 다른 도형도구 툴설정패널에서 버튼 외곽선만 등장 … 근본/구조적으로
+  /// 해결」): the tool settings keep each tool's panel built and show one
+  /// (`KeyedKeepAliveStack`), and the brush's outlined buttons, kept with
+  /// the shape tool in hand, went on laying their edge here — drawn over the
+  /// shape's settings, their glyph, painted in their own picture, nowhere.
+  /// Flutter's own law for a look an ancestor draws for a box: an ink
+  /// feature is drawn only where every box between paints the one below it
+  /// (`InkFeature._getPaintTransform`).
+  static _Place? _placeOf(RenderBox box, RenderObject host) {
+    RenderObject below = box;
+    for (var above = box.parent; above != null; above = above.parent) {
+      if (!above.paintsChild(below)) {
+        return null;
+      }
+      if (identical(above, host)) {
+        break;
+      }
+      below = above;
+    }
+    return (at: box.getTransformTo(host), size: box.size);
+  }
 
   @override
   void paint(PaintingContext context, Offset offset) {
@@ -488,6 +530,9 @@ class _RenderSheet extends RenderBox {
     )) {
       final place = _placeOf(box, host);
       _drawnAt[box] = place;
+      if (place == null) {
+        continue;
+      }
       canvas
         ..save()
         ..translate(origin.dx, origin.dy);

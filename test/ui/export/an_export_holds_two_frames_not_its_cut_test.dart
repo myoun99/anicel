@@ -26,7 +26,6 @@ import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
-import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/export/export_frame_renderer.dart';
@@ -144,7 +143,7 @@ void main() {
   /// [frame]'s bytes as [bytesOf] reads a picture's, read back once
   /// ([pictureOfLaid]).
   Future<Uint8List> bytesOfFrame(GpuShown frame) async {
-    final picture = pictureOfLaid(appGpuExport, frame);
+    final picture = pictureOfLaid(frame);
     try {
       return await bytesOf(picture);
     } finally {

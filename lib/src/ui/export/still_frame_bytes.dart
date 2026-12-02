@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:gpu_engine/gpu_engine.dart'
     show GpuReadout, GpuShown, gpuColourOf;
 
-import '../../native/app_gpu_engine.dart' show appGpuExport;
 import '../../services/media/png_writing.dart';
 import 'png_srgb.dart';
 
@@ -14,14 +13,16 @@ import 'png_srgb.dart';
 /// laid over a ground where it does not ([rgbOverGroundOf]), and a PNG's
 /// rows under their filters ([rgbaPngOf], [rgbPngOf]).
 ///
-/// [frame] stays its maker's: nothing here frees it.
+/// [frame] stays its maker's: nothing here frees it. Each is asked of the
+/// export that made the frame ([GpuShown.export]) — its engine's,
+/// whichever the app has by then.
 ///
 /// ↩️Each writer read a picture back from Flutter and turned it on the CPU
 /// — its colour unpremultiplied by Flutter (`rawStraightRgba`), laid over
 /// the ground and filtered row by row by the app's own copies of the laws
 /// the engine's passes keep (`over_ground.wgsl`, `png.wgsl`).
 Uint8List straightOf(GpuShown frame) =>
-    appGpuExport.straight(frame, frame.width, frame.height).take();
+    frame.export.straight(frame, frame.width, frame.height).take();
 
 /// [frame] laid over [groundArgb] — a `Color`'s, A<<24|R<<16|G<<8|B, its
 /// alpha unread — three bytes a pixel, red first, row after row with
@@ -37,7 +38,7 @@ Uint8List rgbOverGroundOf(GpuShown frame, int groundArgb) =>
 /// window's cancel.
 Future<Uint8List> rgbaPngOf(GpuShown frame) async {
   final (width, height) = (frame.width, frame.height);
-  final rows = appGpuExport
+  final rows = frame.export
       .pngRgba(frame, width, height)
       .takePngRows(width, height, 4);
   return tagPngAsSrgb(
@@ -73,7 +74,7 @@ Future<Uint8List> rgbPngOf(GpuShown frame, int groundArgb) async {
   final Uint8List filtered;
   final Uint8List pixels;
   try {
-    filtered = appGpuExport
+    filtered = frame.export
         .pngRgb(rgb, width, height)
         .takePngRows(width, height, 3);
     pixels = rgb.copy();
@@ -99,7 +100,7 @@ Future<Uint8List> rgbPngOf(GpuShown frame, int groundArgb) async {
 /// [frame] over [groundArgb] ([rgbOverGroundOf]), on the GPU: the ground
 /// is the engine's colour of it, red its low byte.
 GpuReadout _overGround(GpuShown frame, int groundArgb) =>
-    appGpuExport.overGround(
+    frame.export.overGround(
       frame,
       frame.width,
       frame.height,

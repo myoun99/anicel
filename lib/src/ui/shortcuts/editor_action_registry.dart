@@ -910,6 +910,7 @@ abstract final class EditorActionIds {
   static const cutRename = 'cut-rename';
   static const cutEditNote = 'cut-edit-note';
   static const cutSettings = 'cut-settings';
+  static const cutEndLine = 'cut-end-line';
   static const cutCanvasSize = 'cut-canvas-size';
   static const cutConvertLinked = 'cut-convert-linked';
   static const layerRename = 'layer-rename';
@@ -2007,6 +2008,17 @@ final List<EditorActionDefinition> editorActionDefinitions = [
   const EditorActionDefinition(
     id: EditorActionIds.cutSettings,
     label: 'Cut settings',
+    shelf: ShortcutShelf.cutPill,
+    defaultActivators: [],
+    menuRow: true,
+  ),
+  // 🗣️F-633 (유저 2026-12-01): 「컷버튼의 엔드라인 조정버튼, 이건 리스트안
+  // 바로적용버튼이 아니라 확실하게 버튼으로 해서 변경창 띄워서
+  // 변경하게하도록」 — a row that runs one thing, so an action (I-40).
+  // ↩️H105's number in the row was a value, not a row the ledger counts.
+  const EditorActionDefinition(
+    id: EditorActionIds.cutEndLine,
+    label: 'End line',
     shelf: ShortcutShelf.cutPill,
     defaultActivators: [],
     menuRow: true,

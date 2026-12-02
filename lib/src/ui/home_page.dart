@@ -114,6 +114,7 @@ import 'timeline/timeline_action_toolbar.dart'
 import 'timeline/timeline_bar_menus.dart';
 import 'timeline/toolbar_panel_context.dart';
 import 'text/app_strings.dart';
+import 'text/word_bake.dart' show BakedWords;
 import 'canvas/flip_hud_controller.dart' show FlipHudController;
 import 'layout/device_grid.dart';
 import 'layout/device_grid_safe_area.dart';
@@ -544,8 +545,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// ONE clock for every open project (I-7): a tick saves each one that
   /// needs it — autosave is the app's setting, so a tab behind the one on
   /// screen follows it too.
+  ///
+  /// 🗣️a-restart-save-with-strokes-lost-keeps-the-project-file-Q1 (유저
+  /// 2026-12-02): 「화면이 간 뒤에는 자동 저장을 멈춘다」 — once the
+  /// screen's device went ([LostScreen]) the clock writes no project file:
+  /// the same reset takes the canvas engine's device, and a tick there could
+  /// write the picture a stroke landed on into the file, unsaid. The work
+  /// goes the loss's question's ways alone ([keepTheWorkOfALostScreen]),
+  /// which keep such a project aside. ⛔One fact, not a flag of its own: a
+  /// tick reads [LostScreen.hasGone] when it comes due — a fire held for a
+  /// stroke as much as one on time.
   late final AutosaveClock _autosaveClock = AutosaveClock(
     onSnapshot: () {
+      if (LostScreen.hasGone) {
+        return;
+      }
       for (final session in _projects.sessions) {
         unawaited(_hooks[session]?.autosave.saveNow());
       }
@@ -658,6 +672,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     RasterWatch.stood.addListener(_noteTheRasterStood);
     ScreenCanary.notSaid.addListener(_noteThePixelNotSaid);
     LostScreen.stoodAgain.addListener(_noteTheScreenStoodAgain);
+    BakedWords.instance.bakedAgain.addListener(_noteTheWordsBakedAgain);
     appEngineGetsReady.addListener(_waitForTheEngineBehindTheWindow);
     // A launch is held from before its first frame. `runApp` builds the
     // tree, then draws it: asked between the two — a microtask of that
@@ -1187,6 +1202,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void _noteTheScreenStoodAgain() =>
       LostScreenEvidence.noteTheScreenStoodAgainOnce(_projects.active);
 
+  /// And so are its words, once they were baked again in the context made
+  /// anew ([BakedWords.bakedAgain],
+  /// [LostScreenEvidence.noteTheWordsBakedAgainOnce]).
+  void _noteTheWordsBakedAgain() =>
+      LostScreenEvidence.noteTheWordsBakedAgainOnce();
+
   /// Whether the question stands now: asked once a loss — heard by the
   /// listener, or found by the launch's own look — and again at the app
   /// window's X once it was taken down ([_handleExitRequested]).
@@ -1264,6 +1285,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     RasterWatch.stood.removeListener(_noteTheRasterStood);
     ScreenCanary.notSaid.removeListener(_noteThePixelNotSaid);
     LostScreen.stoodAgain.removeListener(_noteTheScreenStoodAgain);
+    BakedWords.instance.bakedAgain.removeListener(_noteTheWordsBakedAgain);
     appEngineGetsReady.removeListener(_waitForTheEngineBehindTheWindow);
     _cursorOwner.dispose();
     _autosaveClock.dispose();

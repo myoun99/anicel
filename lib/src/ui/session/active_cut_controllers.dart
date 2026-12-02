@@ -19,6 +19,7 @@ import 'dart:math' as math;
 
 import '../../controllers/layer_controller.dart';
 import '../../controllers/timeline_controller.dart';
+import '../../models/cut_id.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
@@ -32,7 +33,7 @@ class ActiveCutControllers {
     required SelectionAccess selection,
     required TimelineAccess timeline,
     required ValueNotifier<int> editingFrameCursor,
-    required int Function() playbackFrameCount,
+    required int Function(CutId? cut) ownFrameCount,
     required LayerId? Function(LayerId? seat) rowTheActiveCutLandsOn,
     required List<Layer> Function() trackSeDisplayLayers,
     required Layer Function() trackTransitionDisplayLayer,
@@ -41,7 +42,7 @@ class ActiveCutControllers {
        _selection = selection,
        _timeline = timeline,
        _editingFrameCursor = editingFrameCursor,
-       _playbackFrameCount = playbackFrameCount,
+       _ownFrameCount = ownFrameCount,
        _rowTheActiveCutLandsOn = rowTheActiveCutLandsOn,
        _trackSeDisplayLayers = trackSeDisplayLayers,
        _trackTransitionDisplayLayer = trackTransitionDisplayLayer,
@@ -51,7 +52,7 @@ class ActiveCutControllers {
   final SelectionAccess _selection;
   final TimelineAccess _timeline;
   final ValueNotifier<int> _editingFrameCursor;
-  final int Function() _playbackFrameCount;
+  final int Function(CutId? cut) _ownFrameCount;
 
   /// `ActiveCutSpan.rowACutSwitchLandsOn` of the active cut, asked LAZILY for
   /// the reason the display rows below are: the span reads the controllers
@@ -69,13 +70,13 @@ class ActiveCutControllers {
   late LayerController layerController;
   late TimelineController timelineController;
 
-  /// A frame index that exists in the active cut — or in a cut of
-  /// [frameCount] frames ([playbackFrameCountOf]), where one is about to
-  /// open. The playhead's landing after a run and the controller's own start
-  /// index are the same question, so they read one answer.
-  int clampedFrameIndex(int frameIndex, {int? frameCount}) {
-    final maxIndex = math.max(0, (frameCount ?? _playbackFrameCount()) - 1);
-    return frameIndex.clamp(0, maxIndex);
+  /// A frame index that exists in the active cut — or in [cut], where it is
+  /// about to open: one of its own frames ([ownFrameCountOf]). The
+  /// playhead's landing after a run and the controller's own start index are
+  /// the same question, so they read one answer.
+  int clampedFrameIndex(int frameIndex, {CutId? cut}) {
+    final count = _ownFrameCount(cut ?? _timeline.editingSession.activeCutId);
+    return frameIndex.clamp(0, math.max(0, count - 1));
   }
 
   void rebuild({LayerId? preferredActiveLayerId, int preferredFrameIndex = 0}) {

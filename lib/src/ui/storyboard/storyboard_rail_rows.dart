@@ -1454,6 +1454,11 @@ class _StoryboardRailRows {
           ),
           Positioned.fill(
             child: IgnorePointer(
+              child: _conteRangeBand(track, scale, entries),
+            ),
+          ),
+          Positioned.fill(
+            child: IgnorePointer(
               child: _projectionLaneBand(track, scale, entries),
             ),
           ),
@@ -1878,6 +1883,68 @@ class _StoryboardRailRows {
           );
         },
       );
+
+  /// The panels' band: the selection a sweep over the conte rows makes —
+  /// the cut's own, on its conte group — as ONE band over the rows of that
+  /// cut's group it covers, laid where the cut's own frames stand on the
+  /// track ([conteRowGlobalFrameOf]) and held inside the cut.
+  ///
+  /// 🗣️I-73-cross-cut-sweep (유저 2026-12-01): 「컷안의 여러콘티행선택은
+  /// 로컬에선 되는데 콘티패널에선 안되」. ↩️Each conte row laid a band of its
+  /// own, on the row the sweep was pressed on alone: the selection held
+  /// every row the hand crossed and the panels showed one. The rows are
+  /// asked as the timeline's band asks them
+  /// ([TimelineFrameRangeSelection.coversRow]), and the band is the rail's
+  /// one band ([_rangeBand]), as the V and S rows' and the lanes' are.
+  ///
+  /// The band takes the shape of what it selects (F-26): a panel is a frame
+  /// block here, round as the timeline's are. ↩️Square while a conte block
+  /// lay inside its cut's plate (유저 2026-09-26: 「블록이 모서리 둥근건
+  /// 블록 자체」).
+  Widget _conteRangeBand(
+    Track track,
+    TimelineScale scale,
+    List<StoryboardTimelineLayoutEntry> entries,
+  ) => _selectionBand<TimelineFrameRangeSelection>(
+    track,
+    scale,
+    _state.widget.stripSelect?.selection,
+    (selection) {
+      final entry = entries
+          .where((entry) => conteSeatOf(entry.cut, selection.layerId) != null)
+          .firstOrNull;
+      if (entry == null) {
+        return null;
+      }
+      final start = math.max(
+        entry.startFrame,
+        conteRowGlobalFrameOf(entry, selection.startIndex),
+      );
+      final end = math.min(
+        entry.endFrame,
+        conteRowGlobalFrameOf(entry, selection.endIndexExclusive),
+      );
+      if (end <= start) {
+        return null;
+      }
+      return (
+        covers: (slot) {
+          final seat = conteRowSeatOf(slot.standRow);
+          final row = seat == null ? null : conteRowAtSeat(entry.cut, seat);
+          return row != null &&
+              selection.coversRow(LayerRowAddress(row.id));
+        },
+        span: (
+          left: scale.leftForFrame(start),
+          width: scale.spanWidth(start, end),
+        ),
+        label: (
+          key: 'storyboard-strip-range-selection',
+          label: AppText.strings.tlSelectedPanelRange,
+        ),
+      );
+    },
+  );
 
   /// The track [trackId] names, as the panel holds it now — what a kept
   /// row's verb asks for at the press (I-57, 10-14): a TRACK closed over

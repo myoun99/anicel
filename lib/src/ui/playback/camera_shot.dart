@@ -308,15 +308,28 @@ List<Offset> outlineOnScreen(
 /// did a film — until every picture was drawn at canvas resolution
 /// (one-picture-per-frame ②-5b-3). At canvas resolution that grid is the
 /// canvas's own, and what is cut here is a canvas or a camera's frame.
-List<Offset> outlineThrough(CanvasSize size, Matrix4 toScreen) {
-  final rect = size.canvasRect;
-  return [
-    for (final corner in [
-      rect.topLeft,
-      rect.topRight,
-      rect.bottomRight,
-      rect.bottomLeft,
-    ])
-      MatrixUtils.transformPoint(toScreen, corner),
-  ];
-}
+List<Offset> outlineThrough(CanvasSize size, Matrix4 toScreen) =>
+    _cornersThrough(size.canvasRect, toScreen);
+
+/// [region] of the canvas where [view] paints it — a place on the canvas
+/// that is not the canvas's own rect: the pasteboard's — as
+/// [outlineOnScreen] is the canvas's, the pan snapped as every
+/// canvas-space painter snaps it.
+List<Offset> regionOnScreen(
+  Rect region,
+  CanvasViewport view,
+  double devicePixelRatio,
+) => _cornersThrough(
+  region,
+  viewportTransformMatrix(renderSnappedViewport(view, devicePixelRatio)),
+);
+
+List<Offset> _cornersThrough(Rect rect, Matrix4 toScreen) => [
+  for (final corner in [
+    rect.topLeft,
+    rect.topRight,
+    rect.bottomRight,
+    rect.bottomLeft,
+  ])
+    MatrixUtils.transformPoint(toScreen, corner),
+];

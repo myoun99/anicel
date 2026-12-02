@@ -63,7 +63,9 @@ class PanelPictures {
     int frameIndex, {
     required int width,
     ui.Rect? region,
-  }) => pictureOfShot(frame(cut, frameIndex, width: width, region: region));
+  }) => pictureOfShot(
+    () => frame(cut, frameIndex, width: width, region: region),
+  );
 
   /// [render]'s frame as the engine keeps it, for the caller to free: what a
   /// writer that reads it back itself takes (a conte PDF's cell, read once

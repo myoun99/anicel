@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/working_panel.dart';
+import 'package:anicel/src/models/camera_instruction.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
@@ -225,4 +226,32 @@ void main() {
       expect([inSecond.startIndex, inSecond.endIndexExclusive], [2, 6]);
     },
   );
+
+  // 🗣️F-636: a cut an O.L arrives into begins its own frames a のりしろ
+  // before its place, and the band is laid on them as every track row is.
+  test('🎯in a cut an O.L arrives into, the band runs to the cut\'s end — '
+      'counted from its own frame 0, a のりしろ before its conte', () {
+    final manager = session();
+    // An O.L over 7..13: the second cut's own frames begin at the track's 7.
+    manager.transitions.updateTransitionInstructions({
+      7: const InstructionEvent(instructionId: 'ol', length: 6),
+    });
+    manager.updateLaneRangeSelectionDrag(
+      layerId: seId,
+      laneId: 'position',
+      anchorIndex: 15,
+      headIndex: 19,
+      spanLaneIds: const [],
+      panel: WorkingPanel.storyboard,
+    );
+
+    manager.selectCut(manager.activeTrack.cuts[1].id);
+    expect(manager.trackSe.trackSeWindow.cutStartFrame, 7, reason: '⛔premise');
+    final inSecond = manager.cutLocalLaneRangeSelection.value!;
+    expect(
+      [inSecond.startIndex, inSecond.endIndexExclusive],
+      [8, 13],
+      reason: 'global 15..20 is 8..13 of a cut whose own 0 is the track\'s 7',
+    );
+  });
 }

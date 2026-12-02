@@ -12,6 +12,7 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/core/on_a_worker.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/persistence/scratch_file.dart';
 import 'package:anicel/src/services/persistence/session_scratch.dart';
@@ -110,6 +111,68 @@ void main() {
       store.bakedSurfaceOrNull(long)!.tiles[TileCoord(x: 0, y: 0)]!.pixels,
       drawn.tiles[TileCoord(x: 0, y: 0)]!.pixels,
     );
+  });
+
+  // 🗣️Card a-park-writes-on-the-ui-thread (저장 2026-12-01): a park's
+  // write, flush and all, held this thread p50 4.7 · p90 22 · the longest
+  // 101 ms a cel (S5_BA cut 352, Surface), and the cooling is asked after
+  // every cel that lands hot — between a stroke's events, a playing
+  // picture's frames.
+  group('the park\'s write', () {
+    final writtenHere = <String>[];
+    setUp(() {
+      writtenHere.clear();
+      ScratchFile.debugWritten = writtenHere.add;
+    });
+    tearDown(() => ScratchFile.debugWritten = null);
+
+    test('🚨 is on a worker: nothing of it is written on this thread',
+        () async {
+      debugWorkersRunHere = false;
+      addTearDown(() => debugWorkersRunHere = true);
+      final store = BrushFrameStore()..hotCelByteBudget = 0;
+      final drawn = inked(3);
+      store.storeBakedSurface(key('f1'), drawn);
+      store.storeBakedSurface(key('f2'), inked(5));
+      await store.drainCooling();
+
+      expect(store.isCelCold(key('f1')), isTrue, reason: '⛔premise: parked');
+      expect(writtenHere, isEmpty);
+      expect(
+        store.bakedSurfaceOrNull(key('f1'))!.tiles[TileCoord(x: 0, y: 0)]!
+            .pixels,
+        drawn.tiles[TileCoord(x: 0, y: 0)]!.pixels,
+      );
+    });
+
+    test('🚨 an edit that lands while it is written wins: the cel is the '
+        'edit, and what was written goes', () async {
+      final store = BrushFrameStore()..hotCelByteBudget = 0;
+      final edit = inked(9);
+      ScratchFile.debugWritten = (path) {
+        writtenHere.add(path);
+        if (writtenHere.length == 1) {
+          store.storeBakedSurface(key('f1'), edit);
+        }
+      };
+      store.storeBakedSurface(key('f1'), inked(3));
+      store.storeBakedSurface(key('f2'), inked(5));
+      await store.drainCooling();
+      await ScratchFile.lettingGo;
+
+      expect(writtenHere, isNotEmpty, reason: '⛔premise: an edit landed');
+      expect(
+        store.bakedSurfaceOrNull(key('f1'))!.tiles[TileCoord(x: 0, y: 0)]!
+            .pixels,
+        edit.tiles[TileCoord(x: 0, y: 0)]!.pixels,
+      );
+      expect(store.dirtyCelKeysSinceSave, contains(key('f1')));
+      expect(
+        File(writtenHere.first).existsSync(),
+        isFalse,
+        reason: 'the park of the picture the edit took over',
+      );
+    });
   });
 
   // 🗣️Card a-pasteboard-undo-runs-on-the-ui-thread: what a cel lets go is

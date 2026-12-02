@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,7 +17,11 @@ import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/lost_screen_evidence.dart';
 import 'package:anicel/src/ui/raster_watch.dart';
 import 'package:anicel/src/ui/screen_canary.dart';
+import 'package:anicel/src/ui/text/word_bake.dart';
+import 'package:anicel/src/ui/text/word_condensation.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
+
+import '../helpers/settle_async.dart';
 
 /// 🗣️H63 (관제 2026-11-18): the next real reset of the screen's device
 /// leaves its own evidence — the moment the shell hears it, before its
@@ -289,5 +294,150 @@ void main() {
     expect(written(), hasLength(1), reason: 'once a run');
     playback.stop();
     await tester.pump();
+  });
+
+  // 🗣️관제 2026-12-01 17:18 (board
+  // the-screen-stands-again-but-the-apps-own-pictures-do-not): what the
+  // wait after a screen stood again was is measured at the next real one.
+  group('after a screen that stood again', () {
+    String moment(DateTime at) =>
+        '${at.toIso8601String()} (${at.toUtc().toIso8601String()})';
+
+    /// The engine's word of [frame]: 2.5 ms from its vsync to its build,
+    /// 42 ms building, 4.5 ms to its raster, 2.9 s rastering.
+    ui.FrameTiming said(int frame) => ui.FrameTiming(
+      vsyncStart: 1000,
+      buildStart: 3500,
+      buildFinish: 45500,
+      rasterStart: 50000,
+      rasterFinish: 2950000,
+      rasterFinishWallTime: 1795000003456000,
+      frameNumber: frame,
+    );
+
+    test('the first frame says when the app handed it over, each span the '
+        'engine says of the frame it drew for it, and when its raster '
+        'ended', () {
+      final handedOver = DateTime.fromMillisecondsSinceEpoch(1795000000500);
+      expect(
+        LostScreenEvidence.firstFrameLinesOf((
+          frame: 812,
+          handedOverAt: handedOver,
+          said: said(813),
+        )),
+        [
+          'frame #812 handed over ${moment(handedOver)}',
+          'said drawn as #813: vsync to build 2.5 ms, build 42.0 ms, '
+              'build to raster 4.5 ms, raster 2900.0 ms',
+          'raster ended '
+              '${moment(DateTime.fromMillisecondsSinceEpoch(1795000003456))}',
+        ],
+      );
+    });
+
+    test('the words baked again say how many, and when', () {
+      DateTime at(int ms) =>
+          DateTime.fromMillisecondsSinceEpoch(1795000000000 + ms);
+      expect(
+        LostScreenEvidence.bakedAgainLinesOf((
+          landed: 41,
+          cameToNothing: 2,
+          letGoAt: at(569),
+          firstAskedAt: at(650),
+          lastEndedAt: at(3900),
+        )),
+        [
+          '41 landed, 2 came to nothing',
+          'bakes let go ${moment(at(569))}',
+          'first asked for ${moment(at(650))}',
+          'last ended ${moment(at(3900))}',
+        ],
+      );
+    });
+
+    testWidgets('the first frame handed over is written once the engine '
+        'says it drawn, and the words once they were baked again — once a '
+        'run each', (tester) async {
+      await pumpShell(tester);
+      RasterWatch.install();
+      List<String> written() => log
+          .readAsLinesSync()
+          .where((line) => line.startsWith(GpuLossLog.opening))
+          .toList();
+      ScreenGone lost(int ms) => (
+        reason: 0x300E,
+        seenAt: DateTime.fromMillisecondsSinceEpoch(1795000000000 + ms),
+        by: ScreenGoneBy.engine,
+      );
+      void paintAWord() {
+        final word = TextPainter(
+          text: const TextSpan(
+            text: 'ねこ',
+            style: TextStyle(fontSize: 12, color: Color(0xFFD00000)),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        final recorder = ui.PictureRecorder();
+        paintFittedText(Canvas(recorder), word, Offset.zero, (x: 0.25, y: 1));
+        recorder.endRecording().dispose();
+      }
+
+      LostScreen.debugStandAgain(lost(123));
+      await tester.pump();
+      expect(
+        written().single,
+        endsWith('the screen stood again'),
+        reason: '⛔전제: no frame was handed over yet',
+      );
+
+      RasterWatch.handedOver(812);
+      tester.binding.platformDispatcher.onReportTimings!([said(812)]);
+      await tester.pump();
+      expect(written(), hasLength(2));
+      expect(
+        written().last,
+        endsWith('the first frame after the screen stood again'),
+      );
+      expect(
+        log.readAsLinesSync(),
+        containsAllInOrder([
+          startsWith('frame #812 handed over '),
+          startsWith('said drawn as #812: vsync to build 2.5 ms, '),
+          startsWith('raster ended '),
+        ]),
+      );
+
+      paintAWord();
+      expect(
+        await settleAsync(tester, () => written().length == 3),
+        isTrue,
+        reason: 'LIVENESS — the words landed, and were written',
+      );
+      expect(written().last, endsWith('the words were baked again'));
+      expect(
+        log.readAsLinesSync(),
+        containsAllInOrder([
+          matches(RegExp(r'^[1-9]\d* landed, \d+ came to nothing$')),
+          startsWith('bakes let go '),
+          startsWith('first asked for '),
+          startsWith('last ended '),
+        ]),
+      );
+
+      LostScreen.debugStandAgain(lost(456));
+      await tester.pump();
+      RasterWatch.handedOver(900);
+      tester.binding.platformDispatcher.onReportTimings!([said(900)]);
+      paintAWord();
+      expect(
+        await settleAsync(
+          tester,
+          () => BakedWords.instance.bakedAgain.value != null,
+        ),
+        isTrue,
+        reason: 'LIVENESS — baked again a second time',
+      );
+      expect(written(), hasLength(3), reason: 'once a run each');
+    });
   });
 }

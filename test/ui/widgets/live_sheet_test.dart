@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/ui/keyed_keep_alive_stack.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/grip_band.dart';
@@ -449,6 +450,76 @@ void main() {
         isNot(_red),
         reason: 'the lamp left',
       );
+    });
+
+    // 🎯Card an-outlined-button-leaves-its-edge-behind (유저 2026-12-01): the
+    // tool settings keep the brush's panel with the shape tool in hand, and
+    // the sheet drew its buttons' edges over the shape's settings.
+    testWidgets('🎯is seen only while its box is — not for a box a stack '
+        'keeps and shows not, from the frame it turns', (tester) async {
+      Widget surface(int shown) => LiveSheet(
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: KeyedKeepAliveStack<int, int>(
+            keys: const [0, 1],
+            activeKey: shown,
+            stateOf: () => shown,
+            builder: (context) => shown == 0
+                ? const _Lamp(_red)
+                : const SizedBox(width: 40, height: 30),
+          ),
+        ),
+      );
+      await pump(tester, surface(0));
+      expect(
+        at(tester, await captureBytes(tester), const Offset(15, 15)),
+        _red,
+      );
+
+      await pump(tester, surface(1));
+      final kept = tester.renderObject<_RenderLamp>(
+        find.byType(_Lamp, skipOffstage: false),
+      );
+      expect(kept.attached, isTrue, reason: '⛔premise: the lamp is kept');
+      expect(kept.laid.onSheet, isTrue, reason: '⛔premise: it lays its look');
+      expect(
+        at(tester, await captureBytes(tester), const Offset(15, 15)),
+        isNot(_red),
+        reason: 'the stack shows another, in the frame it turned',
+      );
+
+      await pump(tester, surface(0));
+      expect(
+        at(tester, await captureBytes(tester), const Offset(15, 15)),
+        _red,
+        reason: 'the stack shows the lamp again, in the frame it turned',
+      );
+    });
+
+    testWidgets('is unseen a frame after its box is hidden by what says '
+        'nothing, and seen again a frame after it shows', (tester) async {
+      Widget surface({required bool offstage}) => LiveSheet(
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: Offstage(offstage: offstage, child: const _Lamp(_red)),
+        ),
+      );
+      await pump(tester, surface(offstage: false));
+      await pump(tester, surface(offstage: true));
+      // The frame the sheet asked for, seeing the box painted by nothing.
+      await tester.pump();
+      expect(
+        at(tester, await captureBytes(tester), const Offset(15, 15)),
+        isNot(_red),
+      );
+
+      await pump(tester, surface(offstage: false));
+      await tester.pump();
+      expect(
+        at(tester, await captureBytes(tester), const Offset(15, 15)),
+        _red,
+      );
+      expect(tester.binding.hasScheduledFrame, isFalse);
     });
   });
 

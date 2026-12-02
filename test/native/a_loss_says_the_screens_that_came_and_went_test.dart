@@ -14,7 +14,8 @@ import 'package:anicel/src/native/screen_texture.dart';
 /// told by.
 void main() {
   final line = RegExp(
-    r'^screens open=(-?\d+) bytes=(\d+) opened=(\d+) freed=(\d+) '
+    r'^screens open=(-?\d+) bytes=(\d+) '
+    r'surfaces-going=\d+ opened=(\d+) freed=(\d+) '
     r'in-2s opened=(\d+) freed=(\d+) '
     r'last-opened=(\d+|—) last-freed=(\d+|—)$',
   );

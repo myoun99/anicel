@@ -32,7 +32,8 @@ import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timesheet_info.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
-import 'package:anicel/src/native/app_gpu_engine.dart' show appGpuExport;
+import 'package:anicel/src/native/app_gpu_engine.dart'
+    show appGpuExportKernels;
 import 'package:anicel/src/services/persistence/app_export_settings.dart';
 import 'package:anicel/src/services/persistence/media_staging_store.dart';
 import 'package:anicel/src/ui/conte/conte_ink.dart';
@@ -455,7 +456,7 @@ void main() {
           final drawn = recorder.endRecording();
           final image = await drawn.toImage(2, 2);
           drawn.dispose();
-          final frame = await frameOfPicture(appGpuExport, image);
+          final frame = await frameOfPicture(appGpuExportKernels.kept, image);
           image.dispose();
           try {
             return ContePdfPicture.ofFrame(frame);

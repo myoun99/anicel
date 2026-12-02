@@ -238,6 +238,7 @@ class PanelFlyoutItem extends PanelFlyoutEntry {
     this.actions = const [],
     this.warning,
     this.knob,
+    this.readout,
   }) : assert(
          icon == null || swatch == null,
          'a row has ONE leading mark: a glyph or a colour, not both',
@@ -246,6 +247,16 @@ class PanelFlyoutItem extends PanelFlyoutEntry {
   /// The value this row's command runs with, turned at the row's end
   /// ([PanelFlyoutKnob]). Top-level rows only: a submenu draws none.
   final PanelFlyoutKnob? knob;
+
+  /// The value the row's command opens on, READ at the row's end — read
+  /// only: a press on it is a press on the row, which runs the command.
+  /// A [knob] is turned in place and runs nothing; this is only read.
+  ///
+  /// 🗣️F-633-Q1 (유저 2026-12-01, of the cut button's end line): 「보인다 —
+  /// 줄 끝에 읽기 전용 숫자」 · 「표시방식은 지금대로 초+코마 표시버튼의
+  /// 상태를 따름. 아무튼 읽기전용」 — the list's one place for it, not the
+  /// end line row's own (관제 12-01: 「공용 위젯에 넣는다」).
+  final String? readout;
 
   /// What a person should know before choosing this row, written under its
   /// name in the warning colour — the row is as tall as the sentence needs.
@@ -1364,6 +1375,14 @@ Widget _itemBody(
         style: TextStyle(fontSize: 12, color: _inkFor(entry)),
       ),
     ),
+    if (entry.readout case final readout?) ...[
+      const SizedBox(width: 8),
+      Text(
+        readout,
+        key: ValueKey<String>('${entry.keyValue}-readout'),
+        style: TextStyle(fontSize: 12, color: _inkFor(entry)),
+      ),
+    ],
     // The key at the right end, dim — no dot leaders (I-19-menu-keys).
     ShortcutKeysText(
       actionIds: entry.shortcuts,

@@ -159,10 +159,12 @@ void main() {
 
     // 🗣️I-150: ↩️it lifted nothing; it lifts the cut it stands on now
     // (「컷 잘라내기 … 공용알약 사용 가능하게」) — its rows with it, as a cut.
-    test('the STORYBOARD\'s cut is never the rows — it is the cut it '
-        'stands on', () {
+    // 🗣️유저 12-01 (a-cut-of-a-selected-conte-row-takes-the-frame): with
+    // rows selected, those rows — 「일반행이랑 통일안된부분같은데」. ↩️It never
+    // took the rows there.
+    test('the STORYBOARD\'s cut is the cut it stands on — and the selected '
+        'rows where rows are selected, as the timeline\'s is', () {
       final r = threeRows();
-      select(r.s, [r.a]);
       final cut = r.s.requireActiveCut.id;
 
       StoryboardToolbarPanelContext(r.s).cutRun();
@@ -170,6 +172,21 @@ void main() {
       expect(rowsOf(r.s).hasLayerClipboard, isFalse);
       expect(r.s.cutClipboard.holdsCuts, isTrue);
       expect(r.s.cutById(cut), isNull);
+
+      final selected = threeRows();
+      select(selected.s, [selected.a]);
+      final standing = selected.s.requireActiveCut.id;
+
+      StoryboardToolbarPanelContext(selected.s).cutRun();
+
+      expect(rowsOf(selected.s).hasLayerClipboard, isTrue);
+      expect(selected.s.cutClipboard.holdsCuts, isFalse);
+      expect(selected.s.cutById(standing), isNotNull);
+      expect(
+        [for (final layer in selected.s.requireActiveCut.layers) layer.id],
+        isNot(contains(selected.a)),
+      );
+      expect(holdsFrames(selected.s), isFalse);
     });
   });
 

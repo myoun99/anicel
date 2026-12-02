@@ -7,6 +7,7 @@ import 'package:anicel/src/native/lost_screen.dart';
 import 'package:anicel/src/ui/text/word_bake.dart';
 import 'package:anicel/src/ui/text/word_condensation.dart';
 
+import '../../helpers/settle_async.dart';
 import '../../helpers/word_bakes.dart';
 
 /// 🔬frame-panels-build-in-one-frame (10-28) — a word painter that answers
@@ -144,6 +145,122 @@ void main() {
     );
     await pumpUntilAWordBakeLands(tester);
     expect(BakedWords.instance.imageBytes, greaterThan(0), reason: 'anew');
+  });
+
+  // 🗣️관제 2026-12-01 17:18 (board
+  // the-screen-stands-again-but-the-apps-own-pictures-do-not): how long
+  // the words take to be baked again is measured, for the loss file.
+  group('the words baked again after the screen stood again', () {
+    ScreenGone lost(int minute) => (
+      reason: 0x300E,
+      seenAt: DateTime(2026, 12, 1, 16, minute),
+      by: ScreenGoneBy.engine,
+    );
+
+    _KeptWords row(String text) =>
+        _KeptWords(null, ValueNotifier(0), word: _word(text), fit: narrowed);
+
+    Future<bool> told(WidgetTester tester) => settleAsync(
+      tester,
+      () => BakedWords.instance.bakedAgain.value != null,
+    );
+
+    testWidgets('are told once none of them is in flight — how many '
+        'landed, and when — and no bake is told of a screen that never '
+        'stood again', (tester) async {
+      addTearDown(LostScreen.debugForget);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      paintOnce(row('ねこ'));
+      await pumpUntilAWordBakeLands(tester);
+      expect(
+        BakedWords.instance.bakedAgain.value,
+        isNull,
+        reason: 'the screen never stood again',
+      );
+
+      final before = DateTime.now();
+      LostScreen.debugStandAgain(lost(22));
+      expect(BakedWords.instance.bakedAgain.value, isNull, reason: 'none yet');
+      paintOnce(row(''));
+      expect(
+        BakedWords.instance.bakedAgain.value,
+        isNull,
+        reason: 'a word of no size has no bake, and is none of them',
+      );
+      paintOnce(row('ねこ'));
+      paintOnce(row('いぬ'));
+      paintOnce(row('とり'));
+      expect(
+        BakedWords.instance.bakedAgain.value,
+        isNull,
+        reason: 'three in flight',
+      );
+
+      expect(await told(tester), isTrue, reason: 'LIVENESS — they landed');
+      final baked = BakedWords.instance.bakedAgain.value!;
+      expect(
+        (baked.landed, baked.cameToNothing),
+        (3, 0),
+        reason: 'told of them all, and not of the first to end',
+      );
+      expect(baked.letGoAt.isBefore(before), isFalse);
+      expect(baked.firstAskedAt.isBefore(baked.letGoAt), isFalse);
+      expect(baked.lastEndedAt.isBefore(baked.firstAskedAt), isFalse);
+
+      LostScreen.debugStandAgain(lost(23));
+      expect(
+        BakedWords.instance.bakedAgain.value,
+        isNull,
+        reason: 'null again from the next time it stands',
+      );
+    });
+
+    testWidgets('a bake begun before the screen last stood is none of '
+        'them', (tester) async {
+      addTearDown(LostScreen.debugForget);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final tellings = <WordsBakedAgain>[];
+      void heard() {
+        if (BakedWords.instance.bakedAgain.value case final baked?) {
+          tellings.add(baked);
+        }
+      }
+
+      BakedWords.instance.bakedAgain.addListener(heard);
+      addTearDown(() => BakedWords.instance.bakedAgain.removeListener(heard));
+
+      LostScreen.debugStandAgain(lost(22));
+      paintOnce(row('ねこ'));
+      final again = DateTime.now();
+      LostScreen.debugStandAgain(lost(23));
+      await pumpUntilAWordBakeLands(tester);
+      await lendBothClocks(tester, rounds: 5);
+      expect(
+        tellings,
+        isEmpty,
+        reason: 'the one in flight was let go with the screen before',
+      );
+
+      paintOnce(row('いぬ'));
+      expect(await told(tester), isTrue, reason: 'LIVENESS');
+      expect(tellings.single.landed, 1);
+      expect(tellings.single.letGoAt.isBefore(again), isFalse);
+    });
+
+    testWidgets('are not counted once every bake was forgotten — a test '
+        'that ends leaves the next none to be counted among', (tester) async {
+      addTearDown(LostScreen.debugForget);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      LostScreen.debugStandAgain(lost(22));
+      BakedWords.instance.forgetEveryBake();
+      paintOnce(row('ねこ'));
+      await pumpUntilAWordBakeLands(tester);
+      await lendBothClocks(tester, rounds: 5);
+      expect(BakedWords.instance.bakedAgain.value, isNull);
+    });
   });
 
   testWidgets('the pixels a bake is cut for are in what a picture is drawn '

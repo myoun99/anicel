@@ -1235,10 +1235,6 @@ class Standing {
     final fromGap =
         _timeline.editingSession.gapGlobalFrame != null ||
         _timeline.editingSession.activeCutId == null;
-    // The visibility solo is cut-scoped: restore the eyes before leaving.
-    if (_solo.layerVisibilitySoloEnabled) {
-      _solo.exitVisibilitySolo();
-    }
     _timeline.editingSession.setActiveCutId(cutId);
     // Keep the pair reconciled at the seam instead of only at read time:
     // selecting a cut selects its track, so the stored selection is right
@@ -1255,6 +1251,14 @@ class Standing {
     _controllers.rebuild(
       preferredActiveLayerId: layerACutSwitchSeats(cutId, before: before),
     );
+    // The solo's eyes are the cut's: the cut left gets them back and the
+    // one come to is soloed on the row it stands on (F-635). Asked here, not
+    // only as the row moves ([followActiveLayer]) — a track's S row stands
+    // in every cut, and a switch that keeps it moves no row.
+    // ↩️The eyes went back BEFORE the cut was left (UI-R4, 07-16), while
+    // they were written through the active cut's controllers; they are
+    // written by row anywhere now, so the order says nothing.
+    _solo.syncVisibilitySolo();
     // F-169: the row is the program's pick, not yours — and the rail's view
     // may have changed since you left it.
     keepStandingShown(filterSparesStanding: false);

@@ -1,0 +1,163 @@
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
+import 'zero_bytes.dart';
+
+/// What is counted of the app through a stroke ([StrokeByTheSpan]), a row
+/// each, in the order the rows are written.
+enum StrokeDid {
+  /// A pen sample the stroke took.
+  points('points'),
+
+  /// Dabs were queued for the stroke's next step.
+  queued('queued'),
+
+  /// A step was laid.
+  steps('steps'),
+
+  /// A step was held for a frame of the canvas's pictures being drawn.
+  held('held'),
+
+  /// A frame was asked of a screen.
+  asked('asked'),
+
+  /// One asked was turned back: no surface Flutter was done reading.
+  waited('waited'),
+
+  /// One began to be drawn.
+  begun('begun'),
+
+  /// One the GPU finished was put up.
+  up('up'),
+
+  /// A frame of the app's was built.
+  frames('frames'),
+
+  /// A raster of Flutter's finished.
+  rasters('raster');
+
+  const StrokeDid(this.row);
+
+  /// What its row is headed by.
+  final String row;
+}
+
+/// 🔬WHAT THE APP DID THROUGH THE NEWEST STROKE, COUNTED BY THE SPAN: from
+/// its press, [spans] spans of [spanMicros] each, and in each how many pen
+/// samples it took, how many times dabs were queued, steps laid and held,
+/// screens' frames asked for, turned back, begun and put up, frames of the
+/// app's built and rasters of Flutter's finished ([StrokeDid]).
+///
+/// 🚨COUNTED ALWAYS — the debug window up or not; the window only writes
+/// it down, opened after the fact.
+/// 🔬검증/서피스 2026-12-01 21:38 (card the-first-stroke-on-a-cel-just-moved-
+/// to-stalls-a-fifth-of-a-second; a Surface Pro 11, a release build of
+/// 88f35a9bf): eight strokes of 0.6 s, the debug window never opened, each
+/// grew to a quarter of its line and stood there till the pen lifted, the
+/// rest up at once 45 ms after — and with the window opened, four of four
+/// were on time. Every instrument of a stroke's steps counted only while
+/// that window is up (`StrokeSteps`, `PointerClock`, `FrameStats`): the
+/// stall was gone wherever anything read it. Read by the code alone, five
+/// places could hold a line so — the step held for a frame being drawn,
+/// the screen's turn of surfaces, Flutter's raster, the pen's samples not
+/// come, the line's own steadying — and each stands or falls by which row
+/// is empty in the spans the line stood.
+/// 🗣️유저 2026-11-23 (card the-galaxy-tab-canvas-went-slow-on-build-1095):
+/// 「몇번을 임시빌드로 테스트하게 만드는거냐고 … 모든가능성 철저하게 검사해서
+/// 디버그화면 만들면되지」.
+///
+/// What a count costs: the wall's clock read, and an add.
+abstract final class StrokeByTheSpan {
+  /// How long a span is: three frames of 60 Hz.
+  static const int spanMicros = 50000;
+
+  /// How many spans are counted from a press: 1.2 s — a short stroke and
+  /// what stands after its lift.
+  static const int spans = 24;
+
+  /// The wall's clock, in microseconds: the one a raster's finish is told
+  /// by after the fact (`FramePhase.rasterFinishWallTime`).
+  static int _wall() => DateTime.now().microsecondsSinceEpoch;
+
+  /// The clock the spans are counted by — a test's own where it says one.
+  @visibleForTesting
+  static int Function()? debugMicros;
+
+  static int _micros() => debugMicros?.call() ?? _wall();
+
+  /// When the newest stroke was pressed ([_micros]) — none till one is.
+  static int? _pressedAt;
+
+  /// How long after its press the pen lifted — none till it does.
+  static int? _liftedAfter;
+
+  /// What was counted: a row of [spans] for each [StrokeDid], one after
+  /// another.
+  static final Int32List _counted = Int32List(StrokeDid.values.length * spans);
+
+  /// The spans of [what], the first first.
+  static Int32List _row(StrokeDid what) {
+    final from = what.index * spans;
+    return Int32List.sublistView(_counted, from, from + spans);
+  }
+
+  /// A stroke was pressed: counted anew from here.
+  static void pressed() {
+    forget();
+    _pressedAt = _micros();
+  }
+
+  /// The pen lifted from the stroke.
+  static void lifted() {
+    if (_pressedAt case final at?) {
+      _liftedAfter = _micros() - at;
+    }
+  }
+
+  /// [what] happened now, [times] over.
+  static void did(StrokeDid what, [int times = 1]) =>
+      didAt(what, _micros(), times);
+
+  /// [what] happened at [micros] of the wall's clock, [times] over:
+  /// counted in the span it fell in — nothing of what came before the
+  /// press, past the last span, or with no stroke pressed yet.
+  static void didAt(StrokeDid what, int micros, [int times = 1]) {
+    final at = _pressedAt;
+    if (at == null || micros < at) {
+      return;
+    }
+    final span = (micros - at) ~/ spanMicros;
+    if (span < spans) {
+      _row(what)[span] += times;
+    }
+  }
+
+  /// How many of [what] were counted in each span, the first first.
+  static List<int> counted(StrokeDid what) =>
+      List.unmodifiable(_row(what));
+
+  /// The rows as the debug window writes them: when the pen lifted, then
+  /// a row each ([StrokeDid]) — a character a span, `.` where none was
+  /// counted, the count to nine, `+` past it. Each row is there whatever
+  /// was counted.
+  static List<String> lines() => [
+    'STROKE  by ${spanMicros ~/ 1000} ms  '
+        'lift ${_liftedAfter == null ? '—' : '${_liftedAfter! ~/ 1000} ms'}',
+    for (final what in StrokeDid.values)
+      ' ${what.row.padRight(7)}${_row(what).map(_mark).join()}',
+  ];
+
+  static String _mark(int count) => switch (count) {
+    0 => '.',
+    < 10 => '$count',
+    _ => '+',
+  };
+
+  /// No stroke pressed yet.
+  static void forget() {
+    _pressedAt = null;
+    _liftedAfter = null;
+    zeroBytes(_counted.buffer.asUint8List());
+  }
+}

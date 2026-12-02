@@ -331,6 +331,19 @@ final class EngineScreenTexture {
 /// it was left in is freed after it. ⚠️Where two were left in one frame,
 /// which stands for which is not known: neither is taken, and the screens
 /// that come show their floor till they are up, as they did.
+///
+/// ⛔NOT KEPT PAST THAT FRAME — NOT WHILE ANOTHER TAB SHOWS ([_sweep]): the
+/// canvas taken down whole (another tab picked, another project's canvas
+/// shown) lets its screens go, and comes back on its floor — a dark grey
+/// frame (🔬검증/서피스 12-01: 80–110 ms on the Surface). 🗣️유저 2026-12-01,
+/// card a-dark-grey-frame-shows-for-a-moment-on-coming-back-to-a-tab: Q1
+/// had the canvas keep the one picture it left and stand on it as it came
+/// back; Q3 took that out the same day — 「뺀다 — 떠나면 전처럼 다 놓는다」 ·
+/// 「하나하나가 소중하니까」. Not even one screen is held while it is away (a
+/// side of the panel's device pixels + 384, rounded up to 512, × 4 bytes:
+/// 25–37 MB on a tablet, 36.7 MB on the Surface maximized): the grey frame
+/// is the cost the user took. ⛔Nor is the paper's colour laid first (Q1's
+/// third way, not chosen).
 final class PicturesLeftUp {
   final List<({ScreenTexture texture, GpuEngine? engine})> _left = [];
   bool _sweepAsked = false;
@@ -360,6 +373,8 @@ final class PicturesLeftUp {
     return _left.removeLast().texture;
   }
 
+  // Whether its canvas stays or went away with its tab: freed (유저 12-01
+  // Q3, the class's ⛔).
   void _sweep() {
     _sweepAsked = false;
     for (final (:texture, engine: _) in _left) {

@@ -136,25 +136,19 @@ TvpImportPlan planTvpImport({
         frameId = mint.nextFrameId(layerId);
         celByInstance[block.sourceIndex] = frameId;
         typed.add((cel: frameId, name: block.name));
-        if (block.file.isEmpty) {
-          warnings.add(
-            ImportWarning(
-              'tvpNoFile',
-              '{name}: the instance at frame {frame} names no file — its cel '
-              'stays empty.',
-              {'name': source.name, 'frame': '${block.start + 1}'},
-            ),
-          );
-        } else {
-          bakes.add(
-            PlannedCelBake(
-              cutId: cutId,
-              layerId: layerId,
-              frameId: frameId,
-              sourceFile: resolveFile(block.file),
-            ),
-          );
-        }
+        // 🪦An instance that named no file was said here (`tvpNoFile`) and
+        // its cel left empty — a JSON export's link with no file. The .tvpp
+        // names every image slot's (`convertTvppClip`), and the JSON door
+        // went in 78544c357 (저장 2026-12-01, card
+        // a-tvpaint-picture-that-will-not-read-is-named-by-an-inner-key).
+        bakes.add(
+          PlannedCelBake(
+            cutId: cutId,
+            layerId: layerId,
+            frameId: frameId,
+            sourceFile: resolveFile(block.file),
+          ),
+        );
       }
       timeline[block.start] = TimelineExposure.drawing(
         frameId,

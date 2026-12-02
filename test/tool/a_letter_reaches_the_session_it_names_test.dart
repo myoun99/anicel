@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/board_door.dart';
+import '../../tool/board_letter_holders.dart';
 import '../../tool/board_me.dart';
 import '../../tool/board_model.dart';
 import '../../tool/board_say.dart';
@@ -405,6 +406,190 @@ void main() {
       expect(written().last, containsPair('at', kReadMark));
       expect((await take('POST')).body, isEmpty, reason: 'taken already');
       expect(written(), hasLength(3));
+    });
+  });
+
+  group('🚨one name, one session (two-sessions-answer-to-one-owner-name)', () {
+    final early = DateTime.parse('2026-10-07T09:00:00');
+    final later = DateTime.parse('2026-10-07T09:30:00');
+    LetterAsker asking(String session, DateTime registered) =>
+        (session: session, machine: 'MAIN', registered: registered);
+    void nobodyHolds() {
+      final file = letterHoldersFile(records);
+      if (file.existsSync()) file.deleteSync();
+    }
+
+    setUp(nobodyHolds);
+    tearDown(nobodyHolds);
+
+    test('the first session to ask for a name holds it, and takes its '
+        'letters', () {
+      boardHolds([card, letter(t1)]);
+      expect(
+        takeLetters(records, theirs, now, asker: asking('a', early)),
+        startsWith('📨 보드에 「$theirs」 앞으로 남은 전달 1건'),
+      );
+      expect(readLetterHolders(records), {
+        theirs: (
+          session: 'a',
+          machine: 'MAIN',
+          registered: early,
+          since: early,
+        ),
+      });
+    });
+
+    test('another session under the name, registered before its holder, '
+        'takes nothing — told so at a turn\'s start, silent at its end', () {
+      boardHolds([card, letter(t1)]);
+      writeLetterHolders(records, {
+        theirs: (
+          session: 'a',
+          machine: 'SURFACE',
+          registered: later,
+          since: later,
+        ),
+      });
+      expect(
+        takeLetters(records, theirs, now, asker: asking('b', early)),
+        allOf(
+          startsWith('📨⚠️ 「$theirs」 앞 전달을 이 세션은 가져가지 않았습니다'),
+          contains('10-07 09:30 에 다른 세션(기계 SURFACE)'),
+          contains('bash tool/run.sh board_me $theirs'),
+        ),
+      );
+      expect(
+        takeLetters(
+          records,
+          theirs,
+          now,
+          asker: asking('b', early),
+          atTheEnd: true,
+        ),
+        isEmpty,
+      );
+      expect(written(), hasLength(2), reason: 'nothing marked read');
+      expect(
+        takeLetters(records, theirs, now, asker: asking('a', later)),
+        startsWith('📨 보드에 「$theirs」 앞으로 남은 전달 1건'),
+        reason: 'the letter waited for its holder',
+      );
+    });
+
+    test('a session that registers the name later takes it over — keeping '
+        'when the name began — and the one before is then told', () {
+      boardHolds([card, letter(t1)]);
+      takeLetters(records, theirs, now, asker: asking('a', early));
+      boardHolds([card, letter(t2)]);
+      expect(
+        takeLetters(records, theirs, now, asker: asking('b', later)),
+        startsWith('📨 보드에 「$theirs」 앞으로 남은 전달 1건'),
+      );
+      expect(readLetterHolders(records)[theirs], (
+        session: 'b',
+        machine: 'MAIN',
+        registered: later,
+        since: early,
+      ));
+      expect(
+        takeLetters(records, theirs, now, asker: asking('a', early)),
+        startsWith('📨⚠️'),
+      );
+    });
+
+    test('two sessions that registered at one moment do not trade the name '
+        'turn by turn: its holder keeps it', () {
+      boardHolds([card, letter(t1)]);
+      takeLetters(records, theirs, now, asker: asking('a', early));
+      expect(
+        takeLetters(records, theirs, now, asker: asking('b', early)),
+        startsWith('📨⚠️'),
+      );
+      expect(readLetterHolders(records)[theirs]?.session, 'a');
+    });
+
+    test('🆕a letter to everyone from before the name began is not the '
+        'name\'s — one left for the name itself is, whenever', () {
+      boardHolds([
+        card,
+        letter(t1, to: kEveryone, note: '옛 알림'),
+        letter(t1, note: '이름 앞의 옛 청'),
+        letter(t3, to: kEveryone, note: '새 알림'),
+      ]);
+      final began = DateTime.parse(t2);
+      final text = takeLetters(records, theirs, now, asker: asking('a', began));
+      expect(text, startsWith('📨 보드에 「$theirs」 앞으로 남은 전달 2건'));
+      expect(text, allOf(contains('이름 앞의 옛 청'), contains('새 알림')));
+      expect(text, isNot(contains('옛 알림')));
+      expect(
+        takeLetters(records, theirs, now),
+        isEmpty,
+        reason: 'a hook that does not say who it is reads from the start too',
+      );
+    });
+
+    test('a hook that does not say who it asks for takes as before, and '
+        'holds nothing', () {
+      boardHolds([card, letter(t1, to: kEveryone)]);
+      expect(takeLetters(records, theirs, now), contains('전달 1건'));
+      expect(letterHoldersFile(records).existsSync(), isFalse);
+    });
+
+    test('who asks is read from the request: all three, or none', () {
+      expect(
+        letterAskerOf({
+          'session': 's1',
+          'machine': 'SURFACE',
+          'registered': '1760000000',
+        }),
+        (
+          session: 's1',
+          machine: 'SURFACE',
+          registered: DateTime.fromMillisecondsSinceEpoch(1760000000000),
+        ),
+      );
+      expect(
+        letterAskerOf({'session': 's1', 'registered': '1760000000'})?.machine,
+        '?',
+      );
+      expect(letterAskerOf({'session': 's1', 'machine': 'M'}), isNull);
+      expect(letterAskerOf({'registered': '1760000000'}), isNull);
+      expect(
+        letterAskerOf({'session': 's1', 'registered': 'yesterday'}),
+        isNull,
+      );
+    });
+
+    test('the server judges the asker its hook names', () async {
+      boardHolds([card, letter(t1)]);
+      final client = HttpClient();
+      addTearDown(() => client.close(force: true));
+      Future<String> take(
+        String session,
+        DateTime registered,
+        String when,
+      ) async {
+        final request = await client.openUrl(
+          'POST',
+          base.replace(
+            path: '/letters/take',
+            queryParameters: {
+              'to': theirs,
+              'session': session,
+              'machine': 'MAIN',
+              'registered': '${registered.millisecondsSinceEpoch ~/ 1000}',
+              'when': when,
+            },
+          ),
+        );
+        final response = await request.close();
+        return utf8.decoder.bind(response).join();
+      }
+
+      expect(await take('a', later, 'start'), contains('전달 1건'));
+      expect(readLetterHolders(records)[theirs]?.session, 'a');
+      expect(await take('b', early, 'start'), startsWith('📨⚠️'));
+      expect(await take('b', early, 'stop'), isEmpty);
     });
   });
 

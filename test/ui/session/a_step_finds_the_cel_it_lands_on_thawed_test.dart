@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
+import 'package:anicel/src/models/camera_instruction.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
@@ -167,5 +168,131 @@ void main() {
       isNull,
       reason: 'not the row a switch to C1 does not land on',
     );
+  });
+
+  // Card the-thaw-ahead-misses-the-next-cut-from-an-incoming-ol-cut
+  // (12-02): a cut an O.L arrives into has its own frame 0 a のりしろ
+  // before its conte (F-227) — and a step still leaves the cut where its
+  // conte does, its place on the track.
+  group('on a cut an O.L arrives into', () {
+    /// A row of twelve: its first eleven frames one drawing, its last
+    /// another — so the frame a step lands on and one a のりしろ before it
+    /// are two cels.
+    Layer olRowOf(String cut) => Layer(
+      id: LayerId('$cut-a'),
+      name: 'A',
+      frames: [
+        for (final at in ['1', '2'])
+          Frame(id: FrameId('$cut-a$at'), duration: 1, strokes: const []),
+      ],
+      timeline: {
+        0: TimelineExposure.drawing(FrameId('$cut-a1'), length: 11),
+        11: TimelineExposure.drawing(FrameId('$cut-a2'), length: 1),
+      },
+    );
+
+    /// Three cuts of twelve, an O.L of four laid across C1's end — C2
+    /// stood on, its own frames beginning two before its conte — and every
+    /// cel of C1 and C3 kept in a file, cold, asked once the hand has left
+    /// them.
+    ({
+      EditorSessionManager session,
+      BrushFrameKey Function(String, String) cel,
+    })
+    standingOnIt() {
+      final session = EditorSessionManager(
+        initialProject: Project(
+          id: const ProjectId('project'),
+          name: 'Project',
+          cameraSize: size,
+          createdAt: DateTime.utc(2026),
+          tracks: [
+            Track(
+              id: const TrackId('track'),
+              name: 'Track',
+              cuts: [
+                for (final cut in ['c1', 'c2', 'c3'])
+                  Cut(
+                    id: CutId(cut),
+                    name: cut.toUpperCase(),
+                    duration: 12,
+                    canvasSize: size,
+                    layers: [olRowOf(cut)],
+                  ),
+              ],
+            ),
+          ],
+        ),
+      );
+      addTearDown(session.dispose);
+      BrushFrameKey cel(String cut, String frame) =>
+          session.brushFrameKeyForCut(
+            session.cutById(CutId(cut))!,
+            LayerId('$cut-a'),
+            FrameId('$cut-a$frame'),
+          );
+      session.selectCut(const CutId('c1'));
+      session.transitions.updateTransitionInstructions({
+        10: const InstructionEvent(instructionId: 'ol', length: 4),
+      });
+      session.selectCut(const CutId('c2'));
+      expect(
+        session.trackFrameAxis().leadOf(const CutId('c2')),
+        2,
+        reason: '⛔premise: C2\'s own frames begin two before its conte',
+      );
+      keepInAFile(session.renderCaches.brushFrameStore, {
+        for (final cut in ['c1', 'c3'])
+          for (final frame in ['1', '2']) cel(cut, frame): inked(),
+      });
+      return (session: session, cel: cel);
+    }
+
+    /// The cel the canvas of [session] stands on.
+    BrushFrameKey stoodOn(EditorSessionManager session) {
+      final selection = session.editingCanvas.activeBrushEditorSelection!;
+      return session.brushFrameKeyForCut(
+        session.requireActiveCut,
+        selection.layerId,
+        selection.frameId,
+      );
+    }
+
+    test('🎯the cel a step FORWARD lands on — the next cut\'s first — is '
+        'thawed ahead', () async {
+      final (:session, :cel) = standingOnIt();
+
+      expect(
+        await hotOnceSettled(session, cel('c3', '1')),
+        isTrue,
+        reason: 'C3\'s first frame is where a step off C2\'s end lands',
+      );
+      // The step itself, from C2's last frame: that is the cel it stands on.
+      session.selectFrameIndex(2 + 12 - 1);
+      session.trackAxisWalk.stepOneFrame(forward: true);
+      expect(stoodOn(session), cel('c3', '1'), reason: '⛔premise: the step');
+    });
+
+    test('🎯the cel a step BACK lands on — the cut before\'s last frame — '
+        'is thawed ahead, and not one a のりしろ before it', () async {
+      final (:session, :cel) = standingOnIt();
+
+      expect(
+        await hotOnceSettled(session, cel('c1', '2')),
+        isTrue,
+        reason: 'C1\'s last frame is where a step off C2\'s start lands',
+      );
+      expect(
+        session.renderCaches.brushFrameStore.hotBakedSurfaceOrNull(
+          cel('c1', '1'),
+        ),
+        isNull,
+        reason: 'a のりしろ before C1\'s end is no step\'s landing',
+      );
+      // The step itself, from C2's first frame: that is the cel it stands on.
+      session.selectFrameIndex(2);
+      session.trackAxisWalk.stepOneFrame(forward: false);
+      expect(stoodOn(session), cel('c1', '2'), reason: '⛔premise: the step');
+    });
   });
 }

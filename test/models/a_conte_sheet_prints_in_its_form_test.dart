@@ -222,7 +222,7 @@ void main() {
         'over the black', () {
       final ends = cutEnds(marks);
       expect(
-        {for (final rule in ends) rule.rect.center.dy},
+        {for (final rule in ends) rule.rect.bottom},
         {m.rowTop(3), m.rowTop(4)},
         reason: 'A ends on the fourth row, B on the fifth',
       );
@@ -244,7 +244,7 @@ void main() {
       final ends = cutEnds(
         marksOf(pageIn(ConteSheetForm.digital, of: full), of: full),
       );
-      expect({for (final rule in ends) rule.rect.center.dy}, {m.rowTop(3)});
+      expect({for (final rule in ends) rule.rect.bottom}, {m.rowTop(3)});
     });
 
     // 🗣️유저 2026-10-21 (I-118): 「컷이 없는 공간도 1칸마다 가로선 긋도록.
@@ -259,7 +259,7 @@ void main() {
         marksOf(pageIn(ConteSheetForm.digital, of: short), of: short),
       );
       expect(
-        {for (final rule in ends) rule.rect.center.dy},
+        {for (final rule in ends) rule.rect.bottom},
         {m.rowTop(3), m.rowTop(4)},
         reason: 'A ends on the fourth row; the fourth is empty',
       );
@@ -275,7 +275,7 @@ void main() {
       expect(
         {
           for (final rule in cutEnds(marksOf(bare, of: none)))
-            rule.rect.center.dy,
+            rule.rect.bottom,
         },
         {for (var row = 1; row < m.rowsPerPage; row += 1) m.rowTop(row)},
       );
@@ -334,14 +334,16 @@ void main() {
           );
           final w = m.ruleWidth;
           for (var row = 0; row < m.rowsPerPage; row += 1) {
+            // 🗣️F-631: nothing of its cell over a window, the next row's
+            // rule under it, a rule inside the column each side.
             expect(
               m.windowRect(row),
               Rect.fromLTRB(
-                m.pictureLeft,
+                m.pictureLeft + w,
                 m.rowTop(row),
-                m.actionLeft,
-                m.rowTop(row + 1),
-              ).deflate(w),
+                m.actionLeft - w,
+                m.rowTop(row + 1) - w,
+              ),
               reason: 'row $row',
             );
           }
@@ -362,13 +364,14 @@ void main() {
               for (var row = 1; row < m.rowsPerPage; row += 1)
                 Rect.fromLTRB(
                   m.pictureLeft,
-                  m.rowTop(row) - w / 2,
+                  m.rowTop(row) - w,
                   m.actionLeft,
-                  m.rowTop(row) + w / 2,
+                  m.rowTop(row),
                 ),
             ],
             reason: 'across the picture column between every two windows, '
-                'where the black\'s bar stood — none round a window',
+                'where the black\'s bar stood, over the line — none round a '
+                'window',
           );
           final black = pageIn(form);
           expect(
@@ -386,6 +389,36 @@ void main() {
               closeTo(m.windowRect(0).width, 1e-9),
               reason: 'as wide as its cell holds it',
             );
+          }
+        });
+
+        // 🗣️F-631 (유저 2026-12-01): 「아직도 검은외곽선 꺼도 선이랑
+        // 프레임그림 사이에 여백이 존재함 … 위아래에 존재」.
+        test('🎯every window meets the rules round it: each side IS an edge '
+            'of a rule — the head\'s underside or a row\'s over it, the '
+            'next row\'s or the foot under it, the column\'s at its '
+            'sides', () {
+          final across = [
+            for (final rule in rules)
+              if (!rule.isUpright &&
+                  rule.rect.left <= m.pictureLeft &&
+                  rule.rect.right >= m.actionLeft)
+                rule.rect,
+          ];
+          final upright = [
+            for (final rule in rules)
+              if (rule.isUpright && rule.rect.bottom == m.bodyBottom) rule.rect,
+          ];
+          for (var row = 0; row < m.rowsPerPage; row += 1) {
+            final window = m.windowRect(row);
+            for (final (side, meets) in [
+              ('over', across.any((rule) => rule.bottom == window.top)),
+              ('under', across.any((rule) => rule.top == window.bottom)),
+              ('left', upright.any((rule) => rule.right == window.left)),
+              ('right', upright.any((rule) => rule.left == window.right)),
+            ]) {
+              expect(meets, isTrue, reason: 'row $row: the rule $side it');
+            }
           }
         });
 
@@ -458,7 +491,12 @@ void main() {
             isEmpty,
           );
           final window = contePictureSlot(cell, page.metrics);
-          expect(window, cell.pictureRect.deflate(page.metrics.ruleWidth));
+          final w = page.metrics.ruleWidth;
+          final box = cell.pictureRect;
+          expect(
+            window,
+            Rect.fromLTRB(box.left + w, box.top, box.right - w, box.bottom - w),
+          );
           expect(
             [
               for (final fill in pictures.whereType<SheetFill>())

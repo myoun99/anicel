@@ -1313,7 +1313,34 @@ void main() {
   /// two questions — an open graph is room in the second and nothing in
   /// the first. 🔬`clean_code_diff` against master (`08ea48562`), the
   /// lane rebased on it, names that one added and nothing gone.
-  const wideSignatures = 471;
+  ///
+  /// ⚠️471 → 473 on 2026-12-01, two named (card the-screen-stands-again-
+  /// but-the-apps-own-pictures-do-not — 관제 2026-12-01 09:51: 「기다린 뒤
+  /// 지금의 엔진을 묻는」 자리를 가족으로 닫는다). `_oneShot` (eleven) is
+  /// `frameOnTheEngine`'s own list: the door shoots a frame again on the
+  /// next engine where the one it began on refused it, and the one shot
+  /// takes what the door was handed. ⛔Not folded into a value: that is the
+  /// same eleven spelled a third time, for one maker and one reader; ⛔not
+  /// a closure of the door: the shot's ninety lines would stand under the
+  /// door's loop. `_landed` (four → five) is told the ledger its pass ran
+  /// on, and lands there — it asked the app's again after the wait a pass
+  /// told with none lands across, the next engine's once the app let that
+  /// one go. ⛔Not the record's to keep: made again, it asks the engine the
+  /// app then stands on (`CelPassLandsAgain.again`). 🔬`clean_code_diff`
+  /// against master (`6a030468d`), the lane rebased on it, names those two
+  /// added and nothing gone.
+  ///
+  /// ⚠️473 → 474 on 2026-12-01, one named (card a-conte-scrub-over-a-cut-
+  /// ol-reset-the-gpu-driver-on-the-main-pc Ⓐ). `_throughOf` (four → five)
+  /// is told the ground the frame is laid over: what a texel shown through
+  /// a camera holds is the camera and that ground, and a frame kept on a
+  /// target is told from another by the two as one value (`_Through`).
+  /// ⛔Not a record of its own beside the camera's: what serves a pan or a
+  /// move compares one value, and a ground left out of it would stand a
+  /// frame laid over another colour. 🔬`clean_code_diff` against master
+  /// (`726fcdc29`), the lane rebased on it, names that one added and
+  /// nothing gone.
+  const wideSignatures = 474;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
@@ -2304,7 +2331,31 @@ void main() {
   /// (`36975d100`) names this one and no other class. ⛔Not split to fit:
   /// which half a press takes is `_begin`'s one question, Shift its first
   /// rung.
-  const longClasses = 91;
+  ///
+  /// ⚠️91 → 92 on 2026-12-01, ONE name: `BitmapTile` crossed (598 → 618)
+  /// when a rest came to make a shell of a tile the engine alone holds IN
+  /// PLACE (card a-transform-box-that-ended-keeps-its-mask-and-pictures-
+  /// alive ⓐ, 관제 2026-12-01 07:40 · 브러시/렌더링 08:56):
+  /// `keepsItsPixelsBesides`, the one setter of where it reads its pixels
+  /// from, with the word why. 🔬`clean_code_diff` against the lane's base
+  /// (`7657b6d61`) names this one and no other class. ⛔Not split to fit:
+  /// the field it sets is the tile's own, and the guard that only a tile the
+  /// engine alone holds is kept besides stands beside it.
+  ///
+  /// ⚠️92 → 93 on 2026-12-01, ONE name: `_RenderFrameScreen` crossed
+  /// (569 → 621) when a cut thinned as one came to hold its pasteboard
+  /// under its picture on the frame it shows (card a-conte-scrub-over-a-
+  /// cut-ol-reset-the-gpu-driver-on-the-main-pc Ⓐ — 유저 2026-12-01: 「이
+  /// ol부분 자주 무겁거나 튕기는거같은데」): the box asks each frame over
+  /// its planes' ground, paints the planes itself only under a frame that
+  /// holds none, and cuts a frame that holds one at that ground's region.
+  /// 🔬`clean_code_diff` against master (`726fcdc29`), the lane rebased on
+  /// it, names this one and no other class. It stood at 635 first: the
+  /// ground's maker stands outside it now (`_laidOverBy`, beside the record
+  /// it makes). ⛔Not split further to fit: what the frame up holds is
+  /// asked in the paint that shows it, and the planes and the cut are that
+  /// paint's two halves, read beside the box's own view and texture.
+  const longClasses = 93;
 
   late CleanCodeScan scan;
   setUpAll(() {

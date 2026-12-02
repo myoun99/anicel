@@ -186,6 +186,42 @@ impl Screen {
         rect: [u32; 4],
         budget: Budget,
     ) -> Option<usize> {
+        self.show_over(0, engine, composite, camera, target, rect, budget)
+    }
+
+    /// [`Screen::show`] over a ground: the kept canvas laid over `ground`
+    /// — a colour as a solid row's is ([`Step::Solid`]: straight RGBA8, its
+    /// alpha its strength) — across `rect`, so the surface holds the two
+    /// as one picture. A colour of no alpha is [`Screen::show`]'s plan and
+    /// bytes: nothing is laid under.
+    ///
+    /// THE GROUND IS A ROW UNDER THE SCREEN'S ONE, LAID BY THE LAW EVERY
+    /// ROW IS LAID BY — the plan's own solid step, no pass's word and no
+    /// arithmetic beside blend_laid's (an export lays a cut's ground and
+    /// its picture so: export/lay.wgsl, 「the composite's law, not a second
+    /// one」). The canvas was composited before it: no blend of its rows
+    /// reads the ground, as none reads what Flutter lays under a texture.
+    ///
+    /// 🗣️유저 2026-12-01 (card a-conte-scrub-over-a-cut-ol-reset-the-gpu-
+    /// driver-on-the-main-pc): 「이 ol부분 자주 무겁거나 튕기는거같은데」.
+    /// A cut thinned as one — each of an O.L's two — is its pasteboard and
+    /// its picture thinned as ONE image. ↩️Flutter made that image at every
+    /// frame of the O.L: the pasteboard's fill and this surface on a layer
+    /// the size of the panel, thinned after (🔬검증/서피스 12-01, a cut's
+    /// view, no screen opened or freed meanwhile: the raster thread's p95
+    /// 21.5–23.9 ms a frame inside an O.L against 4.0 outside). Laid here
+    /// the surface is that image, and what thins it thins a texture.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn show_over(
+        &self,
+        ground: u32,
+        engine: &Engine,
+        composite: &Composite,
+        camera: Camera,
+        target: &wgpu::Texture,
+        rect: [u32; 4],
+        budget: Budget,
+    ) -> Option<usize> {
         let Some(canvas) = &self.canvas else {
             return fail("a screen is shown before anything is composed on it");
         };
@@ -195,7 +231,20 @@ impl Screen {
         let Some(laid) = canvas.laid() else {
             return fail("a screen's canvas is kept in no pool");
         };
-        let steps = [row(map)];
-        composite.show(engine, &plan(laid.as_tiles(), &steps), target, rect, budget)
+        let (rows, from) = rows_over(ground, rect, map);
+        composite.show(engine, &plan(laid.as_tiles(), &rows[from..]), target, rect, budget)
     }
+}
+
+/// The rows a screen shown over `ground` across `rect` lays, the lowest
+/// first, and which of them is the first laid: the ground, a solid row,
+/// and over it the screen's one posed by `map` — the screen's one alone
+/// where the ground has no alpha. ⚠️A ground of no alpha laid would change
+/// no texel and no test of bytes: what it costs is a row blended at every
+/// texel of every frame a screen shows, so the rows are counted where they
+/// are made (🔬2026-12-01: the ground laid whatever its alpha, every pin
+/// of bytes stood).
+pub(crate) fn rows_over(ground: u32, rect: [u32; 4], map: ResampleMap) -> ([Step; 2], usize) {
+    let rows = [Step::Solid { colour: ground, rect: rect.map(|edge| edge as i32) }, row(map)];
+    (rows, usize::from(ground >> 24 == 0))
 }

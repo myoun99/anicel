@@ -716,6 +716,9 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
             onOpenCameraPath: (anchorContext) => showCameraPathSettings(
               anchorContext,
               _session.appSettings.setCameraPathSettings,
+              rulerView: _session.panelViews.rulerView,
+              countingBase:
+                  _session.projectSettings.projectFrameRate.countingBase,
             ),
             // ONE law, two readers: the rail asks whether to go red, the
             // popover asks by how much, and both get the answer from
@@ -779,7 +782,9 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
                     headLayerId: headLayerId,
                     spanRows: spanRows,
                   ),
-              onClear: _session.clearFrameRangeSelection,
+              // T10: a tap lets go whatever kind is live, through its one
+              // door (as the conte panel's rows, 🐞유저 2026-12-02).
+              onClear: _session.clearTimelineSelections,
               shiftFrom: _shiftFrom,
               move: TimelineRangeMoveCallbacks(
                 holds: _session.rangeMove.grabHolds,
@@ -830,7 +835,7 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
               // H18: the cells family's release rule, on lanes too — a press
               // that turned out to be a tap takes its anchor span back
               // instead of leaving a one-cell band behind.
-              onTapClear: _session.clearLaneRangeSelection,
+              onTapClear: _session.clearTimelineSelections,
               onCreateKeys: _session.cellInstances.createInstancesForSelection,
               onMoveBegin: _session.laneMove.beginLaneRangeMoveDrag,
               moveLands: _session.laneMove.laneRangeMoveLands,

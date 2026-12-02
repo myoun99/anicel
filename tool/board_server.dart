@@ -56,6 +56,7 @@ import 'dart:io';
 // reads the same file, so it cannot judge the board by different rules.
 import 'board_check.dart';
 import 'board_door.dart';
+import 'board_letter_holders.dart';
 import 'board_model.dart';
 import 'board_say.dart';
 
@@ -610,12 +611,16 @@ Future<void> _handle(HttpRequest req) async {
   // 담당 named in `to`, as the text its hook puts in front of it — and marked
   // read by the same request ([takeLetters] says why it is one act). A POST:
   // it writes. Nothing waits → an empty body, which is what a hook prints
-  // nothing for.
+  // nothing for. Who asks — session, machine, registration — and whether
+  // at a turn's end come in the query too (board_letter_holders.dart).
   if (req.method == 'POST' && path == '/letters/take') {
+    final asked = req.uri.queryParameters;
     final taken = takeLetters(
       File(_recordsPath),
-      req.uri.queryParameters['to'] ?? '',
+      asked['to'] ?? '',
       DateTime.now(),
+      asker: letterAskerOf(asked),
+      atTheEnd: asked['when'] == 'stop',
     );
     req.response
       ..headers.contentType = ContentType.text

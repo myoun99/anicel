@@ -903,7 +903,7 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                     cutSelect: StoryboardCutSelectCallbacks(
                       selectedRange: _session.trackFrameRangeSelection,
                       onDrag: _session.updateStoryboardCutSelectionByFrame,
-                      onClear: _session.clearStoryboardCutSelection,
+                      onClear: _session.clearTimelineSelections,
                       shiftFrom: _shiftFrom,
                     ),
                     // The STRIP's selection is the CUT-LOCAL one — the same
@@ -926,7 +926,15 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                             headIndex: headIndex,
                             headLayerId: headLayerId,
                           ),
-                      onClear: _session.clearFrameRangeSelection,
+                      // 🐞유저 2026-12-02: 「트랜지션레이어 빈공간 선택범위하고
+                      // 다른곳 콘티레이어 블록 클릭하면 선택범위 안풀리고」 —
+                      // T10's 「클릭하고 떼면 뭐든 비우게」: a tap on any row
+                      // lets go whatever kind is live, through its one door.
+                      // ↩️Each row's tap let go of its own kind alone (07-16 ·
+                      // 07-18 · 07-27 — before 08-12 made the kinds one
+                      // selection), so a tap on a conte panel left the S
+                      // rows' and the transition row's band standing.
+                      onClear: _session.clearTimelineSelections,
                       // Sliding the panels is the CUT-LOCAL move — the same
                       // one the timeline's rows use, because the strip's
                       // selection is that same object on that same axis.
@@ -1066,7 +1074,7 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                             globalFrameIndex: globalFrame,
                           ),
                       // H18: the cells family's release rule, here too.
-                      onTapClear: _session.clearLaneRangeSelection,
+                      onTapClear: _session.clearTimelineSelections,
                       onCreateKeys:
                           _session.cellInstances.createInstancesForSelection,
                       onActivateAt: (_, _, globalFrame) =>
@@ -1144,6 +1152,11 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                         showCameraPathSettings(
                           anchorContext,
                           _session.appSettings.setCameraPathSettings,
+                          rulerView: _session.panelViews.rulerView,
+                          countingBase: _session
+                              .projectSettings
+                              .projectFrameRate
+                              .countingBase,
                         ),
                     onLayerOpacityChanged: _rowPresses.previewOpacity,
                     onLayerOpacityChangeEnd: _rowPresses.commitOpacity,
@@ -1216,7 +1229,7 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                     seSelect: StoryboardSeSelectCallbacks(
                       selectedRange: _session.trackFrameRangeSelection,
                       onDrag: _session.updateTrackRowRangeSelectionByFrame,
-                      onClear: _session.clearStoryboardCutSelection,
+                      onClear: _session.clearTimelineSelections,
                       shiftFrom: _shiftFrom,
                       // Sliding the selection: the timeline's own range-move
                       // machine, entered on the track axis (its sources commit

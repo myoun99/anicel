@@ -396,7 +396,7 @@ void main() {
       final frame = blank(3, 2);
       export.layColour(frame, red, within: (2, 1, 3, 2));
 
-      final picture = pictureOfLaid(export, frame);
+      final picture = pictureOfLaid(frame);
       addTearDown(picture.dispose);
       final data = await picture.toByteData();
 

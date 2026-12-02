@@ -49,6 +49,7 @@ final barRows = [
   EditorActionIds.cutRename,
   EditorActionIds.cutEditNote,
   EditorActionIds.cutSettings,
+  EditorActionIds.cutEndLine,
   EditorActionIds.cutCanvasSize,
   EditorActionIds.cutCreateLinked,
   EditorActionIds.cutConvertLinked,

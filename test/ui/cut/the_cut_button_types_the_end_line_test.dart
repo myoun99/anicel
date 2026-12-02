@@ -1,22 +1,31 @@
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/ui/cut_command_group.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/storyboard_playhead_mapping.dart'
+    show seekStoryboardGlobalFrame;
+import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/timeline/frame_ruler_view.dart';
-import 'package:anicel/src/ui/timeline/timeline_drag_preview.dart';
-import 'package:anicel/src/ui/widgets/drag_value_label.dart';
+import 'package:anicel/src/ui/timeline/timeline_frame_range_policy.dart'
+    show timelineDurationLabel;
+import 'package:anicel/src/ui/widgets/frame_count_field.dart';
+import 'package:anicel/src/ui/widgets/panel_flyout.dart' show PanelFlyoutItem;
 
 import '../../helpers/number_pad_keyboard.dart';
 
+/// 🗣️F-633 (유저 2026-12-01): 「컷버튼의 엔드라인 조정버튼, 이건 리스트안
+/// 바로적용버튼이 아니라 확실하게 버튼으로 해서 변경창 띄워서 변경하게하도록.
+/// N코마로 설정 창 최대한 재사용하면서.」 ↩️H105 put the end line in the
+/// menu's row as a number box, dragged, stepped or typed and applied there.
+///
 /// 🗣️H105 (유저 2026-11-30): 「엔드라인을 숫자로 직접 변경할수있게. 컷 버튼
-/// 안」. The cut button's menu holds the active cut's end line as the app's
-/// number box — dragged, stepped or typed — and what it writes is the
-/// line's own drag on the cut's end: one undo, the line live while a drag
-/// runs.
+/// 안」. The cut button's menu holds a button that asks for the active
+/// cut's end line in the N commas' count window, opening on where it
+/// stands, and what an Apply writes is the line's own drag on the cut's
+/// end: one undo.
 void main() {
-  const box = 'cut-end-line';
+  const window = 'cut-end-line';
 
   Future<EditorSessionManager> openTheCutMenu(WidgetTester tester) async {
     final session = EditorSessionManager(
@@ -35,120 +44,191 @@ void main() {
     return session;
   }
 
-  /// The number box whose face is keyed [key].
-  DragValueLabel theBox(WidgetTester tester, [String key = box]) =>
-      tester.widget<DragValueLabel>(
-        find.ancestor(
-          of: find.byKey(ValueKey<String>(key)),
-          matching: find.byType(DragValueLabel),
-        ),
-      );
+  /// The menu's end line button pressed, its window open on the frames
+  /// entry — the app remembers the entry last used (I-24-open-entry-Q1).
+  Future<void> openTheWindow(WidgetTester tester) async {
+    await tester.tap(find.byKey(const ValueKey<String>('cut-end-line-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('$window-entry-frames')),
+    );
+    await tester.pump();
+  }
 
-  testWidgets('🎯the box says the frame the active cut ends after, and a '
-      'frame typed there is where it ends — one undo takes it back', (
+  Future<void> apply(WidgetTester tester) async {
+    await tester.tap(find.byKey(const ValueKey<String>('$window-apply')));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('🎯the menu holds no number of its own — a button that opens '
+      'the N commas\' count window', (tester) async {
+    await openTheCutMenu(tester);
+    expect(find.byKey(const ValueKey<String>(window)), findsNothing);
+
+    await openTheWindow(tester);
+
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('$window-dialog')),
+        matching: find.byType(FrameCountField),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('🎯the row reads the end line at its end — the bare count, or '
+      'under the ruler\'s seconds view its seconds+koma — and a press on '
+      'the number opens the window (F-633-Q1)', (tester) async {
+    final session = await openTheCutMenu(tester);
+    final duration = session.activeCutOrNull!.duration;
+    final fps = session.projectSettings.projectFrameRate.countingBase;
+    const readout = ValueKey<String>('cut-end-line-button-readout');
+    String? read() => tester.widget<Text>(find.byKey(readout)).data;
+
+    expect(read(), '$duration');
+
+    await tester.tapAt(Offset.zero);
+    await tester.pumpAndSettle();
+    session.panelViews.rulerView.value = FrameRulerView.secondsPlusFrames;
+    await tester.tap(find.byKey(const ValueKey<String>('cut-menu-button')));
+    await tester.pumpAndSettle();
+
+    expect(
+      read(),
+      timelineDurationLabel(duration, showSeconds: true, countingBase: fps),
+    );
+    expect(read(), isNot('$duration'), reason: '⛔전제: the two read apart');
+
+    await tester.tap(find.byKey(readout));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey<String>('$window-dialog')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('🎯the window opens on the frame the active cut ends after; a '
+      'frame applied there is where it ends — one undo takes it back', (
     tester,
   ) async {
     final session = await openTheCutMenu(tester);
     final cut = session.activeCutOrNull!.id;
     final before = session.activeCutOrNull!.duration;
     final steps = session.historyManager.undoCount;
-    expect(theBox(tester).text, '$before');
-    expect(theBox(tester).enabled, isTrue);
 
-    await typeOnThePad(tester, box, '${before + 6}');
+    await openTheWindow(tester);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('$window-field')),
+        matching: find.text('$before'),
+      ),
+      findsOneWidget,
+    );
+    await typeOnThePad(tester, '$window-field', '${before + 6}');
+    expect(
+      session.cutById(cut)!.duration,
+      before,
+      reason: 'nothing written before Apply',
+    );
+    await apply(tester);
 
     expect(session.cutById(cut)!.duration, before + 6);
     expect(session.historyManager.undoCount, steps + 1);
     expect(session.dragPreview.value, isNull, reason: 'no drag left open');
-    expect(theBox(tester).text, '${before + 6}');
 
     session.undo();
     await tester.pump();
     expect(session.cutById(cut)!.duration, before);
-    expect(theBox(tester).text, '$before');
   });
 
-  testWidgets('a frame typed shorter takes the end in; the same frame '
-      'changes nothing', (tester) async {
+  testWidgets('a frame applied shorter takes the end in; where it stands '
+      'changes nothing; Cancel writes nothing', (tester) async {
     final session = await openTheCutMenu(tester);
     final cut = session.activeCutOrNull!.id;
     final before = session.activeCutOrNull!.duration;
     final steps = session.historyManager.undoCount;
 
-    await typeOnThePad(tester, box, '$before');
+    await openTheWindow(tester);
+    await apply(tester);
     expect(session.historyManager.undoCount, steps, reason: 'nothing moved');
 
-    await typeOnThePad(tester, box, '${before - 4}');
+    await tester.tap(find.byKey(const ValueKey<String>('cut-menu-button')));
+    await tester.pumpAndSettle();
+    await openTheWindow(tester);
+    await typeOnThePad(tester, '$window-field', '${before + 9}');
+    await tester.tap(find.text(AppText.strings.commonCancel).last);
+    await tester.pumpAndSettle();
+    expect(session.cutById(cut)!.duration, before, reason: 'cancelled');
+
+    await tester.tap(find.byKey(const ValueKey<String>('cut-menu-button')));
+    await tester.pumpAndSettle();
+    await openTheWindow(tester);
+    await typeOnThePad(tester, '$window-field', '${before - 4}');
+    await apply(tester);
     expect(session.cutById(cut)!.duration, before - 4);
   });
 
-  testWidgets('a drag on the box is the line\'s drag: shown live, written '
-      'once when it is let go', (tester) async {
+  testWidgets('none applied — a count of 0 — writes nothing, as the N '
+      'commas\' window applies none', (tester) async {
     final session = await openTheCutMenu(tester);
     final cut = session.activeCutOrNull!.id;
     final before = session.activeCutOrNull!.duration;
     final steps = session.historyManager.undoCount;
-    final face = find.byKey(const ValueKey<String>(box));
 
-    final hand = await tester.startGesture(
-      tester.getCenter(face),
-      kind: PointerDeviceKind.mouse,
-    );
-    await tester.pump();
-    // Two moves, a frame apart: each is the hand's travel since the last,
-    // and the line goes the whole way.
-    for (final _ in [1, 2]) {
-      await hand.moveBy(const Offset(16, 0));
-      await tester.pump();
-      await tester.pump();
-    }
+    await openTheWindow(tester);
+    await typeOnThePad(tester, '$window-field', '0');
+    await apply(tester);
 
-    expect(session.dragPreview.value, isA<CutTrimDragPreview>());
-    expect(theBox(tester).text, '${before + 4}', reason: 'live');
-    expect(
-      session.cutById(cut)!.duration,
-      before,
-      reason: 'nothing written while the hand is down',
-    );
-
-    await hand.up();
-    await tester.pumpAndSettle();
-    expect(session.cutById(cut)!.duration, before + 4);
-    expect(session.historyManager.undoCount, steps + 1);
-    expect(session.dragPreview.value, isNull);
+    expect(session.cutById(cut)!.duration, before);
+    expect(session.historyManager.undoCount, steps);
   });
 
-  testWidgets('🎯under the ruler\'s seconds view the line reads as every '
-      'length does — its seconds and its koma, each a number of its own '
-      '(I-24) — and either sets where it stands', (tester) async {
+  testWidgets('with no cut active — the playhead parked in a gap — the '
+      'button is dark, in its place, and opens nothing', (tester) async {
+    final session = await openTheCutMenu(tester);
+    final past = session.activeCutOrNull!.duration + 12;
+    seekStoryboardGlobalFrame(session, past);
+    expect(session.activeCutOrNull, isNull, reason: '⛔전제: in the gap');
+    await tester.tapAt(Offset.zero);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('cut-menu-button')));
+    await tester.pumpAndSettle();
+
+    final button = find.byKey(const ValueKey<String>('cut-end-line-button'));
+    expect(button, findsOneWidget, reason: 'in its place');
+    expect(
+      find.byKey(const ValueKey<String>('cut-end-line-button-readout')),
+      findsNothing,
+      reason: 'no cut, no end line to read',
+    );
+    expect(
+      tester.widget<PopupMenuItem<PanelFlyoutItem>>(button).enabled,
+      isFalse,
+      reason: 'dark',
+    );
+    await tester.tap(button, warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey<String>('$window-dialog')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('🎯given as its seconds and its koma (I-24), it sets where the '
+      'cut ends', (tester) async {
     final session = await openTheCutMenu(tester);
     final cut = session.activeCutOrNull!.id;
     final fps = session.projectSettings.projectFrameRate.countingBase;
-    await typeOnThePad(tester, box, '${fps + 3}');
 
-    session.panelViews.rulerView.value = FrameRulerView.secondsPlusFrames;
-    await tester.pump();
-    expect(find.byKey(const ValueKey<String>(box)), findsNothing);
-    expect(theBox(tester, '$box-seconds').text, '1');
-    expect(theBox(tester, '$box-koma').text, '3');
-
-    await typeOnThePad(tester, '$box-koma', '5');
-    expect(session.cutById(cut)!.duration, fps + 5, reason: 'the koma');
-    await typeOnThePad(tester, '$box-seconds', '2');
-    expect(session.cutById(cut)!.duration, 2 * fps + 5, reason: 'seconds');
-
-    // A drag on the seconds moves the line a second a unit.
-    final hand = await tester.startGesture(
-      tester.getCenter(find.byKey(const ValueKey<String>('$box-seconds'))),
-      kind: PointerDeviceKind.mouse,
+    await openTheWindow(tester);
+    await tester.tap(
+      find.byKey(const ValueKey<String>('$window-entry-seconds')),
     );
     await tester.pump();
-    await hand.moveBy(const Offset(8, 0));
-    await tester.pump();
-    await tester.pump();
-    expect(theBox(tester, '$box-seconds').text, '3', reason: 'live');
-    await hand.up();
-    await tester.pumpAndSettle();
-    expect(session.cutById(cut)!.duration, 3 * fps + 5);
+    await typeOnThePad(tester, '$window-seconds-field', '2');
+    await typeOnThePad(tester, '$window-koma-field', '5');
+    await apply(tester);
+
+    expect(session.cutById(cut)!.duration, 2 * fps + 5);
   });
 }

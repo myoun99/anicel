@@ -14,13 +14,14 @@ import '../../models/layer_section_defaults.dart'
     show seLayerIdForTrack, transitionLayerIdForTrack;
 import '../../models/project.dart';
 import '../../models/project_timeline.dart';
+import '../../models/se_sound.dart';
 import '../../models/track_id.dart';
 import '../clipboard/layer_copy_payload.dart';
 import '../editing/cut_duplicate_helpers.dart'
     show TimelineCopyIds, remapTimelineExposure;
 import '../editing/run_id_mint.dart'
     show mintCutId, mintFrameId, mintTimelineId, mintTrackId;
-import '../project_lookup.dart' show requireCut;
+import '../project_lookup.dart' show projectLayerIdValues, requireCut;
 import '../project_repository.dart';
 import 'add_layer_command.dart';
 import 'convert_to_linked_cut_plan.dart';
@@ -154,13 +155,18 @@ void _planRowCopy(
   }
 }
 
+/// [payload] as a new row of [targetCut] — or of no cut, for a row the
+/// track holds (an S row): fresh ids for it and its cels.
 PasteLayerCommandInputPlan planPasteLayerCommandInput({
   required Project project,
-  required Cut targetCut,
+  required Cut? targetCut,
   required LayerCopyPayload payload,
   required int insertionIndex,
 }) {
-  final ids = _ProjectIdSnapshot.fromProject(project)..includeCut(targetCut);
+  final ids = _ProjectIdSnapshot.fromProject(project);
+  if (targetCut != null) {
+    ids.includeCut(targetCut);
+  }
   final newLayerId = ids.nextLayerId();
 
   final frameIdMap = <FrameId, FrameId>{};
@@ -173,7 +179,8 @@ PasteLayerCommandInputPlan planPasteLayerCommandInput({
     _copyOf(frameId, on: newLayerId, into: frameIdMap);
   }
 
-  final hasStoryboardLayer = storyboardLayerForCut(targetCut) != null;
+  final hasStoryboardLayer =
+      targetCut != null && storyboardLayerForCut(targetCut) != null;
   // Kinds survive the paste except storyboard (unique per cut — extra copies
   // land as animation) and camera (refused upstream).
   final pastedKind = switch (payload.kind) {
@@ -206,6 +213,9 @@ PasteLayerCommandInputPlan planPasteLayerCommandInput({
         ? payload.instructions
         : const {},
     audioClips: pastedKind == LayerKind.se ? payload.audioClips : const [],
+    seSound: pastedKind == LayerKind.se ? payload.seSound : const SeSound(),
+    seNameTag: pastedKind == LayerKind.se ? payload.seNameTag : null,
+    muted: payload.muted,
     isVisible: payload.isVisible,
     opacity: payload.opacity,
     kind: pastedKind,
@@ -816,18 +826,17 @@ class _FreeIds {
 class _ProjectIdSnapshot {
   _ProjectIdSnapshot({required this.layerIds, required this.linkGroupIds});
 
-  factory _ProjectIdSnapshot.fromProject(Project project) {
-    final snapshot = _ProjectIdSnapshot(
-      layerIds: <String>{},
-      linkGroupIds: {for (final group in project.linkRegistry.groups) group.id},
-    );
-    for (final track in project.tracksOfEveryTimeline) {
-      for (final cut in track.cuts) {
-        snapshot.includeCut(cut);
-      }
-    }
-    return snapshot;
-  }
+  /// ↩️It counted the cuts' rows alone, and a track's own — its S rows,
+  /// its transition row — went uncounted: harmless while none of them wore
+  /// a `layer-N`, which an S row pasted off the row board does
+  /// (a-cut-of-a-selected-conte-row-takes-the-frame-Q2).
+  factory _ProjectIdSnapshot.fromProject(Project project) =>
+      _ProjectIdSnapshot(
+        layerIds: projectLayerIdValues(project),
+        linkGroupIds: {
+          for (final group in project.linkRegistry.groups) group.id,
+        },
+      );
 
   final Set<String> layerIds;
 

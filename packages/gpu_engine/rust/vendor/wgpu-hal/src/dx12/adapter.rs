@@ -101,6 +101,16 @@ impl super::Adapter {
                 );
             }
         }
+        // ANICEL: what D3D12 said, kept for whoever finds this adapter
+        // missing (`REFUSED_ADAPTERS`) — it is left out without a word.
+        if let Err(err) = res {
+            let luid = desc.AdapterLuid;
+            super::REFUSED_ADAPTERS.lock().push((
+                (u64::from(luid.HighPart as u32) << 32) | u64::from(luid.LowPart),
+                auxil::dxgi::conv::map_adapter_name(desc.Description),
+                err,
+            ));
+        }
         let device = res.ok()?;
 
         profiling::scope!("feature queries");

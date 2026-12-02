@@ -15,6 +15,15 @@ typedef RasterStood = ({
   DateTime quietSince,
 });
 
+/// A frame the app handed over and the engine said drawn: its number,
+/// when it was handed over, and what the engine says of it — the frame's
+/// own word, or the oldest later frame's where none came of it.
+typedef FrameSaidDrawn = ({
+  int frame,
+  DateTime handedOverAt,
+  FrameTiming said,
+});
+
 /// 🚨A FRAME THE APP HANDS THE ENGINE IS SAID DRAWN WITHIN SECONDS — WHERE
 /// NONE IS FOR [patience], THE THREAD THAT DRAWS THE SCREEN STANDS, AND THE
 /// APP WRITES WHAT IT WAS DOING. Evidence only: nothing is asked and
@@ -88,6 +97,28 @@ abstract final class RasterWatch {
   /// When the newest frame was handed over — the year 0 while none was.
   static DateTime get handedOverAt => _handedOverAt;
 
+  /// The first frame handed over from now on, once the engine says it
+  /// drawn — never where nothing is heard ([install]), or where no frame
+  /// is drawn again.
+  ///
+  /// 🗣️관제 2026-12-01 17:18 (board
+  /// the-screen-stands-again-but-the-apps-own-pictures-do-not): on the
+  /// Surface a screen that stood again was whole 3.4 s later, and whether
+  /// that was this frame's build, its raster, or what came after it is to
+  /// be MEASURED at the next real reset (`LostScreenEvidence`). ⛔Asked
+  /// and answered, and no more: nothing turns on it.
+  static Future<FrameSaidDrawn> theNextFrameHandedOver() {
+    final asked = _FrameAsked();
+    if (_hears) {
+      _askedFor.add(asked);
+    }
+    return asked.said.future;
+  }
+
+  /// The frames asked for ([theNextFrameHandedOver]) and not yet said
+  /// drawn.
+  static final List<_FrameAsked> _askedFor = [];
+
   /// Since when a frame handed over waits with nothing said, and what
   /// waits [patience] from then — none while every frame handed over was
   /// said drawn.
@@ -120,6 +151,7 @@ abstract final class RasterWatch {
         newest = timing.frameNumber;
       }
     }
+    _askedFor.removeWhere((asked) => asked.isSaidDrawnBy(timings));
     saidDrawn(newest);
   }
 
@@ -128,6 +160,9 @@ abstract final class RasterWatch {
   static void handedOver(int frame) {
     _handedOver = frame;
     _handedOverAt = _now();
+    for (final asked in _askedFor) {
+      asked.handedOver ??= (frame: frame, at: _handedOverAt);
+    }
     if (_waiting == null && _stood.value == null) {
       _waitFromNow();
     }
@@ -169,12 +204,44 @@ abstract final class RasterWatch {
   @visibleForTesting
   static void debugForget() {
     _hears = false;
+    _askedFor.clear();
     _waiting?.cancel();
     _waiting = null;
     _handedOver = -1;
     _handedOverAt = DateTime(0);
     _saidDrawn = -1;
     _stood.value = null;
+  }
+}
+
+/// A frame asked for ([RasterWatch.theNextFrameHandedOver]): the first
+/// handed over since, once one was, and what its asker waits on.
+final class _FrameAsked {
+  final Completer<FrameSaidDrawn> said = Completer();
+
+  ({int frame, DateTime at})? handedOver;
+
+  /// Whether [timings] say its frame drawn — and its asker is answered
+  /// then. ⚠️THE OLDEST WORD OF ITS FRAME OR A LATER ONE: a batch comes in
+  /// whatever order, and a frame the raster thread never took up — a newer
+  /// one handed over before it did — has no word of its own.
+  bool isSaidDrawnBy(List<FrameTiming> timings) {
+    final handed = handedOver;
+    if (handed == null) {
+      return false;
+    }
+    FrameTiming? its;
+    for (final timing in timings) {
+      if (timing.frameNumber >= handed.frame &&
+          (its == null || timing.frameNumber < its.frameNumber)) {
+        its = timing;
+      }
+    }
+    if (its == null) {
+      return false;
+    }
+    said.complete((frame: handed.frame, handedOverAt: handed.at, said: its));
+    return true;
   }
 }
 

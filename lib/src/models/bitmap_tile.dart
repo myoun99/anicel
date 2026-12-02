@@ -510,8 +510,28 @@ class BitmapTile implements Finalizable {
   final int size;
 
   /// Where a tile the engine made reads its pixels from; null for one made
-  /// here, whose bytes are held from the start.
-  final TilePixelsOnEngine? _onEngine;
+  /// here, whose bytes are held from the start. Changed once at most, by
+  /// [keepsItsPixelsBesides].
+  TilePixelsOnEngine? _onEngine;
+
+  /// The tile the engine alone holds ([isOnlyOnEngine]) read from here on
+  /// through [besides] — its cel's kept bytes holding its pixels besides:
+  /// a shell's tile, the same object, its pixels as they were.
+  ///
+  /// 🗣️a-transform-box-that-ended-keeps-its-mask-and-pictures-alive ⓐ
+  /// (관제 2026-12-01 07:40 · 브러시/렌더링 08:56): a rest makes shells of
+  /// the tiles the engine alone holds of a cel kept as it is, too — IN
+  /// PLACE, since what holds such a tile is not the cel alone: a step's
+  /// picture to redo to, the tile landed over it as the one it landed on,
+  /// what makes that one again. ⛔No third kind of tile: kept besides is
+  /// the one fact the engine's ledger asks a tile, to read, to let its
+  /// slot go and to copy it.
+  void keepsItsPixelsBesides(TilePixelsKeptBesides besides) {
+    if (!isOnlyOnEngine) {
+      throw StateError('only a tile the engine alone holds is kept besides');
+    }
+    _onEngine = besides;
+  }
 
   /// Its pixels on this side; null while the engine holds the only copy
   /// ([isOnlyOnEngine]).

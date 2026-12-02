@@ -9,7 +9,8 @@ import 'dart:async';
 /// stands still for the length of them all (F-304 · F-615).
 ///
 /// ONE turn for every walk that takes the UI isolate a piece at a time —
-/// a save's cels in RAM, an export's frames, a pixel verb's cels.
+/// a save's cels in RAM, an export's frames, a pixel verb's cels, the
+/// floats of a box's round (`BoxResamples`).
 Future<void> theScreensTurn() => aScreensTurnToWithdraw().turn;
 
 /// [theScreensTurn] that [withdraw] takes back — for a walk no one awaits,

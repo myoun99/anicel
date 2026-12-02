@@ -312,7 +312,7 @@ class ExportFrameRenderer {
   /// it handed again with it ([_handedOut]).
   Future<ui.Image> _handed(GpuShown frame) async => (await _handedOut.of(
     ByIdentity(frame),
-    () async => pictureOfLaid(await appGpuExportKernels.ready, frame),
+    () async => pictureOfLaid(frame),
   )).clone();
 
   /// [shot]'s frame held as this renderer holds the frames it makes
@@ -620,13 +620,16 @@ class ExportFrameRenderer {
     CanvasSize? outputSize,
   }) async {
     _startFrame();
-    return pictureOfShot(_shot(
-      task.cut,
-      task.frameIndex,
-      await _cutNodes(task, _stillChainOf(task)),
-      view: _viewFor(task.cut, task.frameIndex, mode),
-      outputSize: outputSize,
-    ));
+    final nodes = await _cutNodes(task, _stillChainOf(task));
+    return pictureOfShot(
+      () => _shot(
+        task.cut,
+        task.frameIndex,
+        nodes,
+        view: _viewFor(task.cut, task.frameIndex, mode),
+        outputSize: outputSize,
+      ),
+    );
   }
 
   /// [task]'s frame as the canvas shows it, in [mode]'s view of it — the

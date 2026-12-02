@@ -14,6 +14,7 @@ import '../models/bitmap_tile.dart';
 import '../models/tile_coord.dart';
 import '../services/cel_shells.dart';
 import 'app_gpu_engine.dart';
+import 'engine_selection_masks.dart';
 import 'tiles_at_rest.dart';
 import 'tiles_stood_on.dart';
 
@@ -185,9 +186,49 @@ class EngineTileLedger implements TilePixelsOnEngine, CelShells {
         atRest: TilesAtRest.app,
       );
       holdTheAppsEngineTill(ledger.letGoOnceThrough);
+      _ofTheApp.add(ledger);
       return ledger;
     });
   }
+
+  /// The app's ledgers not freed yet ([free]): the one it stands on, and
+  /// each it let go till that one is through ([letGoOnceThrough]) — what
+  /// [readHereWhatWentWithItsDevice] asks.
+  static final Set<EngineTileLedger> _ofTheApp = {};
+
+  /// Every tile a ledger of the app alone held on a device that went, read
+  /// here now as a save would read it ([readInto]): made again on the
+  /// engine the app stands on, else the picture it landed on — and then
+  /// [lostItsLanding] says which.
+  ///
+  /// 🗣️Q9 (유저 2026-12-01, card the-screen-stands-again-but-the-apps-own-
+  /// pictures-do-not): 「프로젝트 파일은 두고 따로 남긴 뒤 알린다」 — a save
+  /// that would write a picture without its last strokes is not made over
+  /// the project file. So the reads it would make come first, and whether
+  /// any lost a landing is known before a byte is written (card
+  /// a-restart-save-with-strokes-lost-keeps-the-project-file). ⚠️A tile
+  /// another reader read first — a frame, a rest's copy, the next ledger's
+  /// store — was read by this same [readInto], so its mark is there
+  /// already.
+  static void readHereWhatWentWithItsDevice() {
+    for (final ledger in [..._ofTheApp]) {
+      if (ledger._engine.isGone) {
+        ledger._copyHere([
+          for (final (:tile, slot: _) in ledger._engineAlone) tile,
+        ]);
+      }
+    }
+  }
+
+  /// Whether [tile] was read as the picture it landed on
+  /// ([_layThePictureUnder]): its last strokes went with its device, not
+  /// made again, and a save writes it without them.
+  static bool lostItsLanding(BitmapTile tile) =>
+      _landingsLost[tile] ?? false;
+
+  /// The tiles [lostItsLanding] — by the tile object itself, which the
+  /// cel keeps: no ledger of its own outlives it.
+  static final Expando<bool> _landingsLost = Expando('landingsLost');
 
   /// ⛔Let go with nothing freed: the ledger of an engine the app has let
   /// go is its tiles' still. Each reads through it once more — its own
@@ -359,9 +400,24 @@ final GpuEngine _engine;
   /// put every tile back on the engine once the walk let go of its cels
   /// (FNK_02 copy, main PC, 11-16).
   ///
-  /// A tile of a colour, one with no slot here and one the engine made stay
-  /// as they are: the first two hold their bytes already, and the last is
-  /// a hot cel's, which keeps no shell. None where no tile is a shell's.
+  /// A tile of a colour, one with no slot here and a shell's already stay
+  /// as they are: the first two hold their bytes already. None where no
+  /// tile is a shell's.
+  ///
+  /// 🚨ONE THE ENGINE ALONE HOLDS IS MADE A SHELL IN PLACE
+  /// ([BitmapTile.keepsItsPixelsBesides]) — the same tile, read through
+  /// the cel's kept bytes from here on, and keeping nothing of how it was
+  /// made, nor the tile it landed on ([_Slot.keepsNothing]): what [surface]
+  /// holds is what the cel is kept as, so its kept bytes say all of it.
+  /// 🗣️a-transform-box-that-ended-keeps-its-mask-and-pictures-alive ⓐ
+  /// (관제 2026-12-01 07:40: 「파일·방이 지키는 셀의 엔진만 쥔 타일도 쉼에서
+  /// 껍데기로 — 기록과 그 아래 타일을 놓는다」; in place, 브러시/렌더링 08:56).
+  /// 🔬A confirm over S5_BA cut 352's 218 cels left 7,538 such tiles, 471
+  /// MB on the engine with what made each held beside it (Surface Pro 11,
+  /// 12-01 08:42). ↩️Till then they stayed as they were — 「a hot cel's,
+  /// which keeps no shell」 — for as long as their cel stayed hot, kept or
+  /// not; and a new tile given the slot left the one a step back held
+  /// with none to read.
   ///
   /// A shell's slots go as freely as any whose bytes are here
   /// ([TilePixelsKeptBesides]): a tile whose slot went reads the cel's kept
@@ -388,6 +444,11 @@ final GpuEngine _engine;
       final slot = _slotNow(tile);
       if (slot == null || !identical(tile.pixelsKey, tile)) {
         tiles[at] = tile;
+      } else if (tile.isOnlyOnEngine) {
+        slot.keepsNothing();
+        tile.keepsItsPixelsBesides(_ShellPixels(this, kept, at));
+        tiles[at] = tile;
+        shelled += 1;
       } else if (tile.isOnEngine) {
         tiles[at] = tile;
         already += 1;
@@ -534,10 +595,12 @@ final GpuEngine _engine;
     }
     final lost = _lostWith((tile: tile, slot: slot), made.by);
     try {
-      final again = made.by.again([
-        for (final (tile: _, slot: one) in lost)
-          (column: one.made!.column, row: one.made!.row, under: one.under),
-      ]);
+      final again = EngineSelectionMasks.layingAgain(
+        () => made.by.again([
+          for (final (tile: _, slot: one) in lost)
+            (column: one.made!.column, row: one.made!.row, under: one.under),
+        ]),
+      );
       for (final (at, (:tile, slot: one)) in lost.indexed) {
         final (:change, tile: remade) = again[at];
         // The landing left the tile under it as it was: that tile's bytes.
@@ -623,6 +686,7 @@ final GpuEngine _engine;
   void _layThePictureUnder(BitmapTile tile, _Slot slot, Pointer<Uint8> into) {
     _layBytesOf(slot.under, into.asTypedList(gpuTileBytes));
     tile.forgetInk();
+    _landingsLost[tile] = true;
   }
 
   /// A tile of the slot [at], which it now holds: the only copy of its
@@ -1107,6 +1171,7 @@ final GpuEngine _engine;
       return;
     }
     _freed = true;
+    _ofTheApp.remove(this);
     _atRest?.cancel();
     _atRest = null;
     _foldRest?.cancel();

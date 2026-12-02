@@ -641,8 +641,9 @@ void main() {
     expect(alphaAt(-31, 50), 0);
   });
 
-  test('what cannot be drawn is said by name — a grey layer, a picture its '
-      'transform doubles, blocks the file does not hold', () async {
+  test('what cannot be drawn is said by where its drawing lands — a grey '
+      'layer, a picture its transform doubles, blocks the file does not '
+      'hold', () async {
     final opened = await openedClip(writeClip(troubled: true));
     final session = opened!.session;
     addTearDown(session.dispose);
@@ -650,13 +651,13 @@ void main() {
     expect(
       [
         for (final warning in opened.warnings)
-          (warning.key, warning.values['name'] ?? warning.values['file']),
+          (warning.key, namedIn(warning)),
       ],
       unorderedEquals([
         ('clipCelLayers', 'A'),
-        ('clipNotColour', 'grey'),
-        ('clipTransform', 'scan'),
-        ('celUnreadable', 'lost'),
+        ('clipNotColour', drawingPlaceIn(session, 'grey')),
+        ('clipTransform', drawingPlaceIn(session, 'scan')),
+        ('celUnreadable', drawingPlaceIn(session, 'lost')),
       ]),
     );
     final cut = session.repository.requireProject().tracks.single.cuts.first;
@@ -697,11 +698,11 @@ void main() {
     expect(
       [
         for (final warning in opened.warnings)
-          (warning.key, warning.values['name']),
+          (warning.key, namedIn(warning)),
       ],
       unorderedEquals([
         ('clipCelLayers', 'A'),
-        ('layerMaskNotApplied', 'BG'),
+        ('layerMaskNotApplied', drawingPlaceIn(session, 'BG')),
       ]),
     );
     final cut = session.repository.requireProject().tracks.single.cuts.first;
@@ -742,12 +743,12 @@ void main() {
     expect(
       [
         for (final warning in opened.warnings)
-          (warning.key, warning.values['name'] ?? warning.values['file']),
+          (warning.key, namedIn(warning)),
       ],
       unorderedEquals([
         ('clipCelLayers', 'A'),
         ('clipVector', 'lines'),
-        ('clipVectorUnread', 'lines'),
+        ('clipVectorUnread', drawingPlaceIn(session, 'lines')),
       ]),
       reason: 'drawn with a round pen is said, and the record it does not '
           'draw; 「could not be read」 is not',
@@ -765,8 +766,8 @@ void main() {
     expect(alphaAt(20, 9), 0, reason: 'not where it is stored');
   });
 
-  test('strokes the file does not hold are said by name, and the layer '
-      'stays, empty', () async {
+  test('strokes the file does not hold are said by where the drawing '
+      'lands, and the layer stays, empty', () async {
     final opened = await openedClip(writeClip(strokes: _Strokes.lost));
     final session = opened!.session;
     addTearDown(session.dispose);
@@ -774,12 +775,12 @@ void main() {
     expect(
       [
         for (final warning in opened.warnings)
-          (warning.key, warning.values['name'] ?? warning.values['file']),
+          (warning.key, namedIn(warning)),
       ],
       unorderedEquals([
         ('clipCelLayers', 'A'),
         ('clipVector', 'lines'),
-        ('celUnreadable', 'lines'),
+        ('celUnreadable', drawingPlaceIn(session, 'lines')),
       ]),
     );
     final cut = session.repository.requireProject().tracks.single.cuts.first;
@@ -787,8 +788,8 @@ void main() {
     expect(inked(session, cut, lines.id, lines.frames.single.id), 0);
   });
 
-  test('strokes that would not read are said by name, and the layer '
-      'stays, empty — the rest of the file comes in', () async {
+  test('strokes that would not read are said by where the drawing lands, '
+      'and the layer stays, empty — the rest of the file comes in', () async {
     final opened = await openedClip(writeClip(strokes: _Strokes.cut));
     final session = opened!.session;
     addTearDown(session.dispose);
@@ -796,12 +797,12 @@ void main() {
     expect(
       [
         for (final warning in opened.warnings)
-          (warning.key, warning.values['name'] ?? warning.values['file']),
+          (warning.key, namedIn(warning)),
       ],
       unorderedEquals([
         ('clipCelLayers', 'A'),
         ('clipVector', 'lines'),
-        ('celUnreadable', 'lines'),
+        ('celUnreadable', drawingPlaceIn(session, 'lines')),
       ]),
     );
     final cut = session.repository.requireProject().tracks.single.cuts.first;
@@ -818,7 +819,7 @@ void main() {
     expect(
       [
         for (final warning in opened.warnings)
-          (warning.key, warning.values['name'] ?? warning.values['file']),
+          (warning.key, namedIn(warning)),
       ],
       unorderedEquals([('clipCelLayers', 'A'), ('clipVector', 'lines')]),
     );

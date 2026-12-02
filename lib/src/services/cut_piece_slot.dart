@@ -33,7 +33,7 @@ class CutPieceSlot extends ChangeNotifier {
   /// What the held piece costs resident — its straight RGBA. A cut from the
   /// media viewer holds its source at full size (I-14), so this can be the
   /// largest single picture the app keeps.
-  int get pieceBytes => _piece?.image.rgba.lengthInBytes ?? 0;
+  int get pieceBytes => _piece?.image.bytesHere ?? 0;
 
   /// Every slot alive — one per app — for [allPieceBytes].
   static final Set<CutPieceSlot> census = <CutPieceSlot>{};

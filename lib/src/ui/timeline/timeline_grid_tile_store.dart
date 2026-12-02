@@ -523,6 +523,33 @@ class TimelineGridTileStore {
           ];
   }
 
+  /// The tile [painter]'s row keeps for the span from [spanStartIndex] to
+  /// [spanEndIndexExclusive], where it shows that span as it is now — what
+  /// the row lays where a turn will stand it, laid ahead
+  /// (`TimelineGridScreenHost.layTheNextPageAhead`) — or null: none kept,
+  /// or one of another look. Bakes nothing and asks for nothing.
+  TimelineGridTilePicture? keptTileFor({
+    required TimelineTileRasterSource painter,
+    required int spanStartIndex,
+    required int spanEndIndexExclusive,
+    required double devicePixelRatio,
+  }) {
+    if (appGpuEngineOpen.value == null) {
+      return null;
+    }
+    final asked = _TileRequest(
+      row: _rowKey(painter.substrateGeneration, painter.layer.id, painter.axis),
+      painter: painter,
+      spanStartIndex: spanStartIndex,
+      spanEndIndexExclusive: spanEndIndexExclusive,
+      devicePixelRatio: devicePixelRatio,
+    );
+    final entry = _entries[asked.key]?.entry;
+    return entry != null && entry.showsNow(_SpanRead(this, asked))
+        ? entry.picture
+        : null;
+  }
+
   /// What may stand in for [asked], scaled: the tiles its row keeps over
   /// its frames, edge to edge, each baked as [asked] but for the cell
   /// extent, which a zoom moved by no more than twice — null where they

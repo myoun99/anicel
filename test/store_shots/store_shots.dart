@@ -4,9 +4,12 @@
 // opens them (a .tvpp dropped on the window).
 //
 //   STORE_IN=<folder of the cuts' .tvpp> STORE_OUT=<folder> \
+//   STORE_DEVICES=desktop,ipad,tablet,iphone,phone \
 //     flutter test --run-skipped -j 1 test/store_shots
 //
-// writes `<lang>/<scene>.png` under STORE_OUT (default `build/store`).
+// writes `<device>/<lang>/<scene>.png` under STORE_OUT (default
+// `build/store`) for each screen [storeDevices] names (the desktop alone
+// where STORE_DEVICES names none); STORE_SCENES=<scene>,… shoots those only.
 //
 // 🗣️store-screenshots-from-alphayou (유저 2026-12-01): 「이 스샷은
 // 그럴듯한거 써야하니까 앞으로는 개인제작한 あるふぁYOU 데이터 쓰도록.
@@ -21,6 +24,9 @@
 //   AHY_MV_13.tvpp     02_メインプロダクション/00_素材/13/00_作業ファイル/13_s.tvpp
 //   AHY_MV_22.tvpp     02_メインプロダクション/00_素材/22/00_作業ファイル/AHY_MV_22.tvpp
 //   AHY_MV_23.tvpp     02_メインプロダクション/00_素材/23/00_作業ファイル/AHY_MV_23.tvpp
+//   AHY_MV_30.tvpp     02_メインプロダクション/00_素材/30/00_作業ファイル/AHY_MV_30.tvpp
+//   AHY_MV_12_BG.psd   02_メインプロダクション/00_素材/12/06_BG上がり（.psd）/12_BG.psd
+//   AHY_PV.tvpp        02_メインプロダクション/00_素材/PV/AHY_PV.tvpp
 //   AHY_MV_03_LO.tvpp  00_user（各自自由使用可能）/はる/３/3_LO.tvpp
 //   AHY_MV_56.tvpp     00_user（各自自由使用可能）/パク/AHY_MV_56.tvpp
 import 'dart:io';
@@ -30,11 +36,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/app_language.dart';
+import 'package:anicel/src/models/app_ui_scale.dart';
 import 'package:anicel/src/models/attached_mode.dart';
 import 'package:anicel/src/models/attached_placement.dart';
 import 'package:anicel/src/models/camera_path_settings.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
@@ -50,6 +58,8 @@ import '../guide_shots/guide_shots.dart';
 import '../helpers/app_faces.dart';
 import '../helpers/os_file_drop.dart';
 import '../helpers/panel_finders.dart';
+import '../helpers/rail_group_button.dart';
+import '../helpers/scaled_test_binding.dart';
 import '../helpers/settle_async.dart';
 
 final storeIn = Platform.environment['STORE_IN'] ?? '';
@@ -109,16 +119,17 @@ Future<void> closeTab(WidgetTester tester, int index) async {
   expect(projects.sessions, hasLength(tabs), reason: 'tab $index closed');
 }
 
-/// The cut [file] holds: its number in the MV (AHY_MV_03, AHY_MV_03_LO → 3).
-String cutNumberOf(String file) {
-  final number = RegExp(r'_(\d+)(?:_LO)?\.tvpp$').firstMatch(file)!;
-  return '${int.parse(number.group(1)!)}';
+/// The cut [file] holds: its number in the MV (AHY_MV_03, AHY_MV_03_LO → 3)
+/// — none for a file of many cuts (AHY_PV), whose clips are named for them.
+String? cutNumberOf(String file) {
+  final number = RegExp(r'_(\d+)(?:_LO)?\.tvpp$').firstMatch(file);
+  return number == null ? null : '${int.parse(number.group(1)!)}';
 }
 
 /// The cut [cutId] named for the cut [file] holds, as its maker numbers it —
 /// a .tvpp's clip is named for its template (A1) as often as for its cut.
 Future<void> nameCut(WidgetTester tester, CutId cutId, String file) async {
-  sessionOf(tester).cutVerbs.renameCut(cutId, cutNumberOf(file));
+  sessionOf(tester).cutVerbs.renameCut(cutId, cutNumberOf(file)!);
   await settleReal(tester, 4);
 }
 
@@ -131,8 +142,10 @@ Future<void> openCut(
 }) async {
   await dropInATab(tester, file, named: named);
   await closeTab(tester, 0);
-  final cuts = sessionOf(tester).repository.requireProject().tracks.first.cuts;
-  await nameCut(tester, cuts.single.id, file);
+  if (cutNumberOf(file) != null) {
+    final project = sessionOf(tester).repository.requireProject();
+    await nameCut(tester, project.tracks.first.cuts.single.id, file);
+  }
 }
 
 /// The cut of [file] brought into the project on screen as a person
@@ -199,7 +212,7 @@ LayerMark? _labelOf(String name, LayerProcess stage) {
   if (upper.startsWith('LO')) {
     return const LayerMark(process: LayerProcess.layout);
   }
-  if (upper.startsWith('CON')) {
+  if (_isConte(name)) {
     return const LayerMark(process: LayerProcess.conte);
   }
   if (_isArt(name)) {
@@ -218,6 +231,36 @@ bool _isArt(String name) {
       upper.startsWith('_BG') ||
       upper.startsWith('BOOK');
 }
+
+/// A conte row: the storyboard drawn in the cut (CON, AHY_vCONTE …) — a
+/// conte layer, which the conte sheet writes and the timesheet does not
+/// (「애초에 콘티라고 써있는거보니 콘티용 레이어같은데 콘티레이어로
+/// 변경한다던가」).
+bool _isConte(String name) {
+  final upper = name.toUpperCase();
+  return upper.startsWith('CON') || upper.contains('CONTE');
+}
+
+/// The names of [layer]'s cels as the animator wrote them. The converter
+/// tells a second instance of one name from the first as `1-1`, `1-2` …
+/// (`tvp_import_planner.dart`, `_celNameFor`, board
+/// tvpp-repeats-of-one-name-come-in-as-1-1); the sheet then shows them.
+/// 🗣️유저 2026-12-01: 「일단 알파유는 변환기가 그렇게 만들어도 이름
+/// 같은거로 하도록해줘」.
+List<Frame> _namesAsWritten(Layer layer) {
+  final names = {for (final frame in layer.frames) frame.name};
+  return [
+    for (final frame in layer.frames)
+      switch (_splitName.firstMatch(frame.name ?? '')?.group(1)) {
+        final written? when names.contains(written) =>
+          frame.copyWith(name: written),
+        _ => frame,
+      },
+  ];
+}
+
+/// A name the converter split off another (`1-1` of `1`).
+final _splitName = RegExp(r'^(.+)-\d+$');
 
 /// How strong the background shows under [stage]'s drawings: whole under
 /// a finished cel, faint under line art, so the lines stay readable
@@ -251,6 +294,8 @@ int _weightOf(Layer layer) =>
 /// * Every row wears its process label; the paper (FRAME, TAP) is an image
 ///   row labelled as the layout's paper, and shown with the background —
 ///   the background faint under line art.
+/// * A conte row is a conte layer, and every cel goes by the name its
+///   animator wrote ([_namesAsWritten]).
 ///
 /// 🗣️store-screenshots-from-alphayou (유저 2026-12-01): 「어태치로 하는거라고
 /// 생각되면 어태치시키고 스샷찍어줘」 · 「알아서 LO라는 색라벨 단다던가.
@@ -298,7 +343,10 @@ Cut dressCut(Cut cut, LayerProcess stage) {
           mark: _labelOf(layer.name, stage) ?? layer.mark,
           kind: _isPaper(layer.name) && layer.frames.length == 1
               ? LayerKind.image
+              : _isConte(layer.name)
+              ? LayerKind.storyboard
               : null,
+          frames: _namesAsWritten(layer),
           isVisible: _isPaper(layer.name) || _isArt(layer.name) ? true : null,
           opacity: _isArt(layer.name) ? _artOpacity(stage) : null,
           attachedToLayerId: attach[i]?.$1,
@@ -309,15 +357,17 @@ Cut dressCut(Cut cut, LayerProcess stage) {
   );
 }
 
-Future<void> dress(WidgetTester tester, LayerProcess stage) async {
+/// Every cut of the project on screen put through [change].
+Future<void> changeCuts(
+  WidgetTester tester,
+  Cut Function(Cut cut) change,
+) async {
   final s = sessionOf(tester);
   s.repository.updateProject(
     (project) => project.copyWith(
       tracks: [
         for (final track in project.tracks)
-          track.copyWith(
-            cuts: [for (final cut in track.cuts) dressCut(cut, stage)],
-          ),
+          track.copyWith(cuts: [for (final cut in track.cuts) change(cut)]),
       ],
     ),
   );
@@ -325,14 +375,124 @@ Future<void> dress(WidgetTester tester, LayerProcess stage) async {
   await settleReal(tester, 10);
 }
 
+Future<void> dress(WidgetTester tester, LayerProcess stage) =>
+    changeCuts(tester, (cut) => dressCut(cut, stage));
+
 /// The visible row named [name] of the cut on screen, stood on.
 Future<void> standOn(WidgetTester tester, String name) async {
   final s = sessionOf(tester);
-  final layer = s.activeCutOrNull!.layers.lastWhere(
+  final cut = s.activeCutOrNull!;
+  final layer = cut.layers.lastWhere(
     (layer) => layer.name == name && layer.isVisible,
+    orElse: () => fail(
+      'cut ${cut.name} shows no row named $name — its rows: '
+      '${[for (final row in cut.layers) '${row.name}${row.isVisible ? '' : ' (hidden)'}']}',
+    ),
   );
   s.selectLayer(layer.id);
   await settleReal(tester, 4);
+}
+
+// ─────────────────────────────── devices
+
+/// A screen a store asks pictures of: [size] × [ratio] its pixels, the
+/// platform it runs as — and so the UI scale a new install starts on there
+/// ([uiScaleOf]). The picture is the screen's own pixels.
+typedef StoreDevice = ({
+  String name,
+  Size size,
+  double ratio,
+  TargetPlatform platform,
+});
+
+/// The screens the stores ask for (2026-12-01, each store's help page): the
+/// Microsoft Store takes 1366 × 768 to 3840 × 2160; the App Store an iPad
+/// 13" (2752 × 2064) and an iPhone 6.9" (2868 × 1320); Google Play a phone
+/// and a tablet, each side 320 to 3840 and the long one at most 2.3 times
+/// the short. 「태블릿이나 폰이나 어차피 같은코드라 태블릿용 스샷이라던가
+/// 같이 찍을수있나」 · 「콘솔페이지든 뭐던 다양한 크기 요구될테니 그거에
+/// 맞게」 (유저 2026-12-01).
+const List<StoreDevice> storeDevices = [
+  (
+    name: 'desktop',
+    size: Size(1920, 1080),
+    ratio: 2,
+    platform: TargetPlatform.windows,
+  ),
+  (
+    name: 'ipad',
+    size: Size(1376, 1032),
+    ratio: 2,
+    platform: TargetPlatform.iOS,
+  ),
+  (
+    name: 'tablet',
+    size: Size(1280, 800),
+    ratio: 2,
+    platform: TargetPlatform.android,
+  ),
+  (
+    name: 'iphone',
+    size: Size(956, 440),
+    ratio: 3,
+    platform: TargetPlatform.iOS,
+  ),
+  (
+    name: 'phone',
+    size: Size(960, 432),
+    ratio: 2.5,
+    platform: TargetPlatform.android,
+  ),
+];
+
+/// The UI scale the app starts on on [device], the first time it runs —
+/// the app's own rule ([AppUiScale.firstRunScaleFor]: 80% on Android and on
+/// a ratio of 2.5 and up, I-144-Q2). The store shows a new install.
+double uiScaleOf(StoreDevice device) => AppUiScale.firstRunScaleFor(
+  device.ratio,
+  android: device.platform == TargetPlatform.android,
+);
+
+/// [by], a drag in the guide's [window], as long in this one.
+Offset scaled(WidgetTester tester, Offset by) {
+  final size = windowOf(tester);
+  return Offset(
+    by.dx * size.width / window.width,
+    by.dy * size.height / window.height,
+  );
+}
+
+/// A phone's screen: Material's compact window, its shortest side under
+/// 600 at the scale the app is on. The panels laid out for a desktop's
+/// cover its canvas.
+bool isPhone(StoreDevice device) =>
+    device.size.shortestSide / uiScaleOf(device) < 600;
+
+/// The rail groups shut but [keeps] — as a person on a phone shuts what
+/// covers the canvas, and keeps what the picture is of — and the dock
+/// lowered to the window's bottom 45%: room to work in, made before the
+/// work (a file let go on the canvas lands on what covers it).
+Future<void> roomOnAPhone(WidgetTester tester, List<String> keeps) async {
+  for (final id in railIds) {
+    if (!keeps.contains(id) &&
+        byKey('rail-group-body-$id').evaluate().isNotEmpty) {
+      await tester.tap(byKey(railGroupButtonKey(id)));
+      await tester.pump();
+    }
+  }
+  await settleReal(tester);
+  final lower = windowOf(tester).height * 0.55 - bottomDock(tester).top;
+  if (lower > 0) {
+    await dragGrip(tester, 'bottom', Offset(0, lower));
+  }
+}
+
+/// A phone's short dock shows two rows, and the timeline opens on the
+/// camera's: the app's own "bring the selection back into view" puts the
+/// row stood on there instead, as any walk to it would.
+Future<void> revealTheRow(WidgetTester tester) async {
+  sessionOf(tester).revealSelection();
+  await settleReal(tester);
 }
 
 // ─────────────────────────────── scenes
@@ -347,6 +507,7 @@ typedef StoreScene = ({
   int frame,
   String? row,
   Future<void> Function(WidgetTester tester)? arrange,
+  List<String> keeps,
 });
 
 /// The sheet made big the way a person would (as the guide's `timesheet`
@@ -354,9 +515,13 @@ typedef StoreScene = ({
 /// timeline's rows rolled on to the drawing rows the sheet writes, past
 /// the camera and sound rows above them.
 Future<void> bigSheet(WidgetTester tester) async {
-  await dragGrip(tester, 'bottom', const Offset(0, 300));
-  await dragGrip(tester, 'rail-R2', const Offset(-560, 0));
-  await dragGrip(tester, 'rail-R2-height', const Offset(0, 860));
+  await dragGrip(tester, 'bottom', scaled(tester, const Offset(0, 300)));
+  await dragGrip(tester, 'rail-R2', scaled(tester, const Offset(-560, 0)));
+  await dragGrip(
+    tester,
+    'rail-R2-height',
+    scaled(tester, const Offset(0, 860)),
+  );
   await settleReal(tester);
   final wheel = TestPointer(1, PointerDeviceKind.mouse);
   await tester.sendEventToBinding(
@@ -388,6 +553,152 @@ Future<void> cutsInARow(WidgetTester tester) async {
   await dockTo(tester, keyed(tester, ['storyboard-track-label-row-']));
 }
 
+/// The storyboard at work (as the guide's `overview-conte`): the cuts in a
+/// row in the conte panel, and the conte sheet beside the canvas, read
+/// from the top of its page — 「콘티화면같은 스샷은 어떻게됫지?」
+/// (유저 2026-12-01).
+Future<void> conteAtWork(WidgetTester tester) async {
+  await cutsInARow(tester);
+  // The PV's first cut keeps its conte hidden, and the head every cut's
+  // conte wears is one: shown, the cut on screen shows its own.
+  await showRows(tester, const ['CON']);
+  await standOn(tester, 'CON');
+  await dragGrip(tester, 'rail-R2', scaled(tester, const Offset(-240, 0)));
+  await dragGrip(
+    tester,
+    'rail-R2-height',
+    scaled(tester, const Offset(0, 860)),
+  );
+  await settleReal(tester);
+  final panel = tester.getRect(timesheetPanel());
+  await tester.tap(byKey('timeline-mode-conte-button'));
+  await settleReal(tester, 20);
+  final wheel = TestPointer(1, PointerDeviceKind.mouse);
+  await tester.sendEventToBinding(
+    wheel.hover(Offset(panel.center.dx, panel.top + 190)),
+  );
+  for (var tick = 0; tick < 4; tick++) {
+    await tester.sendEventToBinding(wheel.scroll(const Offset(0, -120)));
+  }
+  await settleReal(tester);
+}
+
+/// [cut] with [change] made to each of its rows.
+Future<void> changeRows(
+  WidgetTester tester,
+  Cut cut,
+  List<Layer> Function(List<Layer> rows) change,
+) => changeCuts(
+  tester,
+  (each) =>
+      each.id == cut.id ? each.copyWith(layers: change(each.layers)) : each,
+);
+
+/// The hidden rows named [names] of the cut on screen shown by their eyes —
+/// what its maker had hidden that the picture should show. A conte row's
+/// eye is its head's, worn by the conte of every cut of the track.
+Future<void> showRows(WidgetTester tester, List<String> names) async {
+  final s = sessionOf(tester);
+  for (final row in s.activeCutOrNull!.layers) {
+    if (names.contains(row.name) && !row.isVisible) {
+      s.layerSwitches.toggleLayerVisibility(row.id);
+    }
+  }
+  await settleReal(tester, 10);
+}
+
+/// The background [psd] (under [storeIn]) brought into the cut on screen as
+/// a person brings it: stood on the cut's lowest row and let go on the
+/// canvas — the import window takes it in, merged, as a row above the one
+/// stood on — run, and laid under every row as a background is. 「배경 psd
+/// 있는 버전도 써본다던가 해도되. 알아서 배경찾아서 넣는다던가」 (유저
+/// 2026-12-01). Merged: the picture Photoshop stores is the background as
+/// its painter finished it — its clipping and dodge layers applied, which
+/// its layers kept apart would not show.
+Future<void> bringArt(WidgetTester tester, String psd) async {
+  final s = sessionOf(tester);
+  final cut = s.activeCutOrNull!;
+  final before = {for (final layer in cut.layers) layer.id};
+  s.selectLayer(cut.layers.first.id);
+  await settleReal(tester, 4);
+  final copy = '${scratch.path}${Platform.pathSeparator}BG.psd';
+  File('$storeIn${Platform.pathSeparator}$psd').copySync(copy);
+  await osDrop(tester, [copy], at: visibleCanvasRect(tester).center);
+  Future<void> previewed() async => expect(
+    await settleAsync(
+      tester,
+      () =>
+          byKey('import-run-button').evaluate().isNotEmpty &&
+          byKey('import-preview-loading').evaluate().isEmpty,
+      beat: const Duration(milliseconds: 1),
+      step: const Duration(milliseconds: 50),
+    ),
+    isTrue,
+    reason: 'the import window took $psd in',
+  );
+  await previewed();
+  // The file's own row's cell: on a narrow window the column's header sits
+  // under a column's resize grip.
+  final cell = find.byWidgetPredicate(
+    (widget) => switch (widget.key) {
+      ValueKey<String>(:final value) => value.startsWith(
+        'import-cell-option-',
+      ),
+      _ => false,
+    },
+  );
+  await tester.ensureVisible(cell);
+  await settleReal(tester, 4);
+  await tester.tap(cell);
+  await settleReal(tester, 4);
+  await tester.tap(byKey('import-option-option-merge'));
+  await settleReal(tester, 4);
+  await previewed();
+  await tester.tap(byKey('import-run-button'));
+  List<Layer> rows() => s.activeCutOrNull!.layers;
+  expect(
+    await settleAsync(
+      tester,
+      () =>
+          byKey('import-dialog').evaluate().isEmpty &&
+          find.byType(AppProgressDialog).evaluate().isEmpty &&
+          rows().any((layer) => !before.contains(layer.id)),
+      beat: const Duration(milliseconds: 1),
+      step: const Duration(milliseconds: 50),
+    ),
+    isTrue,
+    reason: '$psd landed',
+  );
+  await settleReal(tester, 20);
+  await changeRows(
+    tester,
+    cut,
+    (rows) => [
+      for (final row in rows)
+        if (!before.contains(row.id)) row,
+      for (final row in rows)
+        if (before.contains(row.id)) row,
+    ],
+  );
+}
+
+/// The row stood on ghosting its drawings on either side — the light table
+/// an inbetween is drawn on, as its `O` key turns it on.
+Future<void> onionOn(WidgetTester tester) async {
+  sessionOf(tester).onionSkin.toggleOnionSkin();
+  await settleReal(tester, 10);
+}
+
+/// The cut the many-cut project shows on its canvas, as it was finished:
+/// its background put under it, its character (hidden in the file) shown,
+/// then dressed as every row is.
+Future<void> cutTwelveFinished(WidgetTester tester) async {
+  await bringArt(tester, 'AHY_MV_12_BG.psd');
+  await showRows(tester, const ['A']);
+  await dress(tester, LayerProcess.finish);
+  await cutsInARow(tester);
+}
+
 final List<StoreScene> storeScenes = [
   (
     name: '1-finish',
@@ -399,6 +710,7 @@ final List<StoreScene> storeScenes = [
     frame: 10,
     row: 'A',
     arrange: null,
+    keeps: const [],
   ),
   (
     name: '2-cuts',
@@ -416,21 +728,35 @@ final List<StoreScene> storeScenes = [
     stage: LayerProcess.finish,
     frame: 10,
     row: null,
-    arrange: cutsInARow,
+    arrange: cutTwelveFinished,
+    keeps: const [],
   ),
   (
-    name: '3-layout',
+    name: '3-conte',
+    file: 'AHY_PV.tvpp',
+    project: null,
+    others: const [],
+    cut: 1,
+    stage: LayerProcess.conte,
+    frame: 30,
+    row: null,
+    arrange: conteAtWork,
+    keeps: const ['rail-R2'],
+  ),
+  (
+    name: '4-layout',
     file: 'AHY_MV_03_LO.tvpp',
     project: null,
     others: const [],
     cut: 0,
     stage: LayerProcess.layout,
     frame: 10,
-    row: null,
+    row: 'A',
     arrange: null,
+    keeps: const [],
   ),
   (
-    name: '4-inbetween',
+    name: '5-inbetween',
     file: 'AHY_MV_23.tvpp',
     project: null,
     others: const [],
@@ -439,20 +765,22 @@ final List<StoreScene> storeScenes = [
     frame: 12,
     row: 'D',
     arrange: null,
+    keeps: const [],
   ),
   (
-    name: '5-timesheet',
-    file: 'AHY_MV_23.tvpp',
+    name: '6-timesheet',
+    file: 'AHY_MV_56.tvpp',
     project: null,
     others: const [],
     cut: 0,
-    stage: LayerProcess.inbetween,
-    frame: 12,
-    row: 'D',
+    stage: LayerProcess.finish,
+    frame: 20,
+    row: 'A',
     arrange: bigSheet,
+    keeps: const ['rail-R2'],
   ),
   (
-    name: '6-camera',
+    name: '7-camera',
     file: 'AHY_MV_56.tvpp',
     project: null,
     others: const [],
@@ -461,10 +789,39 @@ final List<StoreScene> storeScenes = [
     frame: 48,
     row: null,
     arrange: cameraPath,
+    keeps: const [],
+  ),
+  (
+    name: '8-character',
+    file: 'AHY_PV.tvpp',
+    project: null,
+    others: const [],
+    cut: 0,
+    stage: LayerProcess.finish,
+    frame: 10,
+    row: null,
+    arrange: null,
+    keeps: const [],
+  ),
+  (
+    name: '9-eye',
+    file: 'AHY_MV_30.tvpp',
+    project: null,
+    others: const [],
+    cut: 0,
+    stage: LayerProcess.inbetween,
+    frame: 15,
+    row: 'B',
+    arrange: onionOn,
+    keeps: const [],
   ),
 ];
 
+/// Every scene in [language] on every screen named in STORE_DEVICES (the
+/// desktop alone where none is), as `<device>/<lang>/<scene>.png`.
 void storeShots(AppLanguage language) {
+  // The binding that carries the UI scale to the root, as the app's does.
+  ScaledTestBinding.ensureInitialized();
   setUpAll(() async {
     await loadTheAppFaces();
     await loadMonospace();
@@ -472,37 +829,61 @@ void storeShots(AppLanguage language) {
   });
 
   final only = (Platform.environment['STORE_SCENES'] ?? '').split(',');
-  for (final scene in storeScenes) {
-    if (only.first.isNotEmpty && !only.contains(scene.name)) continue;
-    testWidgets(
-      'store shot ${scene.name}, ${language.name}',
-      (tester) async {
-        outDir = '$storeOut/${language.name}';
-        Directory(outDir).createSync(recursive: true);
-        await pumpApp(tester, createDefaultProject(), language);
-        await openCut(tester, scene.file, named: scene.project);
-        for (final other in scene.others) {
-          await bringCut(tester, other);
-        }
-        await dress(tester, scene.stage);
-        final s = sessionOf(tester);
-        final cut = s.repository.requireProject().tracks.first.cuts[scene.cut];
-        s.selectCut(cut.id);
-        await settleReal(tester, 4);
-        if (scene.row case final row?) {
-          await standOn(tester, row);
-        }
-        s.selectFrameIndex(scene.frame);
-        await settleReal(tester, 4);
-        await dockTo(tester, timelineRows(tester));
-        if (scene.arrange case final arrange?) {
-          await arrange(tester);
-        }
-        await fit(tester);
-        await settleReal(tester, 10);
-        await shot(tester, scene.name);
-      },
-      variant: TargetPlatformVariant.only(TargetPlatform.windows),
-    );
+  final screens = (Platform.environment['STORE_DEVICES'] ?? 'desktop').split(
+    ',',
+  );
+  for (final device in storeDevices) {
+    if (!screens.contains(device.name)) continue;
+    for (final scene in storeScenes) {
+      if (only.first.isNotEmpty && !only.contains(scene.name)) continue;
+      testWidgets(
+        'store shot ${scene.name}, ${language.name}, ${device.name}',
+        (tester) async {
+          outDir = '$storeOut/${device.name}/${language.name}';
+          Directory(outDir).createSync(recursive: true);
+          AppUiScale.value.value = uiScaleOf(device);
+          addTearDown(() => AppUiScale.value.value = AppUiScale.defaultScale);
+          await pumpApp(
+            tester,
+            createDefaultProject(),
+            language,
+            size: device.size,
+            ratio: device.ratio,
+          );
+          await openCut(tester, scene.file, named: scene.project);
+          for (final other in scene.others) {
+            await bringCut(tester, other);
+          }
+          await dress(tester, scene.stage);
+          final s = sessionOf(tester);
+          final project = s.repository.requireProject();
+          s.selectCut(project.tracks.first.cuts[scene.cut].id);
+          await settleReal(tester, 4);
+          if (scene.row case final row?) {
+            await standOn(tester, row);
+          }
+          s.selectFrameIndex(scene.frame);
+          await settleReal(tester, 4);
+          await dockTo(tester, timelineRows(tester));
+          if (isPhone(device)) {
+            await roomOnAPhone(tester, scene.keeps);
+          }
+          if (scene.arrange case final arrange?) {
+            await arrange(tester);
+          }
+          if (isPhone(device)) {
+            await revealTheRow(tester);
+          }
+          await fit(tester);
+          await settleReal(tester, 10);
+          await shot(
+            tester,
+            scene.name,
+            ratio: device.ratio * uiScaleOf(device),
+          );
+        },
+        variant: TargetPlatformVariant.only(device.platform),
+      );
+    }
   }
 }

@@ -42,10 +42,12 @@ void main() {
     expect(made.of(make), same(first));
     expect(made.isAsked, isTrue);
     expect(made.isMade, isFalse);
+    expect(made.failedBy, isNull, reason: 'on its way');
     hold.complete(3);
     expect(await first, 3);
     expect(asked, 1);
     expect(made.isMade, isTrue);
+    expect(made.failedBy, isNull, reason: 'made');
     expect(made.of(make), isNot(same(first)), reason: 'itself, not that');
     expect(asked, 1);
   });
@@ -54,16 +56,19 @@ void main() {
       'again', () async {
     final made = MadeOnce<int>();
     var asked = 0;
+    final no = StateError('no');
     Future<int> make() async {
       asked += 1;
-      throw StateError('no');
+      throw no;
     }
 
+    expect(made.failedBy, isNull, reason: 'nothing asked');
     await expectLater(made.of(make), throwsStateError);
     await expectLater(made.of(make), throwsStateError);
     expect(asked, 1);
     expect(made.isMade, isFalse);
     expect(made.isAsked, isTrue);
+    expect(made.failedBy, same(no));
   });
 
   test('kept another way while it was made, the one kept first is the '

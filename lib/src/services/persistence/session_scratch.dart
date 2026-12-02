@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import 'anicel_project_archive.dart' show anicelProjectSuffix;
 import 'app_support_path.dart';
 import 'same_file.dart';
@@ -191,6 +193,28 @@ class SessionScratch {
   }
 
   static RandomAccessFile? _held;
+
+  /// Lets go of this run's room — its lock, nothing in it — for the run
+  /// that starts in this one's place, and answers whether it held one
+  /// (for [ensureThisRunsFolder] to take again, should that run not
+  /// start).
+  ///
+  /// 🚨The run started again takes what this one left in its outbox
+  /// ([takeSavesLeftByRunsThatEnded]) only out of a room no lock holds,
+  /// and this process ends only AFTER starting it (`StartAgainFor`, the
+  /// runner's — a new process, then its own end): asked first, it would
+  /// find this room locked, leave it, and ask about it a launch late
+  /// (card a-restart-save-with-strokes-lost-keeps-the-project-file).
+  static bool letTheRoomGo() {
+    final handle = _held;
+    _held = null;
+    handle?.closeSync();
+    return handle != null;
+  }
+
+  /// Whether this run holds its room's lock.
+  @visibleForTesting
+  static bool get debugHoldsItsRoom => _held != null;
 
   /// Deletes THIS run's room — the staged media waiting to be saved and the
   /// volatile payloads — on a normal exit.

@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart'
     show DragGestureRecognizer, DragStartBehavior;
 import 'package:flutter/material.dart';
 
+import '../../models/app_frame_count_settings.dart';
 import '../../models/project_frame_rate.dart';
 import '../../services/audio/audio_peaks_extractor.dart';
 import '../audio/audio_slide.dart';
@@ -14,6 +15,8 @@ import '../effective_device_pixel_ratio.dart';
 import '../repaint_props.dart';
 import '../timeline/memo_token.dart' show ByIdentity;
 import '../timeline/timeline_cell_style.dart';
+import '../timeline/timeline_frame_range_policy.dart'
+    show timelineDurationLabel;
 import '../timeline/timeline_grid_metrics.dart' show timelineFrameCellWidth;
 import '../timeline/timeline_grid_screen.dart';
 import '../timeline/timeline_se_row_visual.dart' show SePaperSpan;
@@ -201,13 +204,25 @@ class _SeOffsetStripState extends State<SeOffsetStrip> {
             ),
           ),
         ),
+      // The frames skipped into the file, read as every length reads — in
+      // this window, the way its counts are given (I-24-open-entry): 🗣️R27
+      // #3 (유저) 「프레임이라고 해서 뒤에 f붙이지마. 그냥 숫자만」.
+      // ↩️It read `12f` either way.
       Positioned(
         right: 4,
         top: 2,
-        child: Text(
-          formatAudioOffset(_offset),
-          key: const ValueKey<String>('se-offset-value'),
-          style: theme.textTheme.labelSmall,
+        child: ValueListenableBuilder(
+          valueListenable: AppFrameCountSettings.settings,
+          builder: (_, counts, _) => Text(
+            timelineDurationLabel(
+              _offset,
+              showSeconds:
+                  counts.lastEntry == FrameCountEntry.secondsPlusFrames,
+              countingBase: widget.frameRate.countingBase,
+            ),
+            key: const ValueKey<String>('se-offset-value'),
+            style: theme.textTheme.labelSmall,
+          ),
         ),
       ),
     ];

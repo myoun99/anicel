@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:gpu_engine/gpu_engine.dart' show GpuInk;
+import 'package:gpu_engine/gpu_engine.dart' show GpuInk, GpuRefused;
 
 import 'app_gpu_engine.dart';
 import 'engine_cel_pixels.dart';
@@ -68,35 +68,43 @@ import 'engine_tile_ledger.dart';
 /// a selection made as the frame's own compiled waited 0.2–1.5 s for the
 /// scan behind them; a blur stroke before the list was through stopped the
 /// app 7.0–10.1 s (`EngineStrokes.warmBlurStrips`).
-Future<void> compileAppKernelsAhead() async {
+Future<void> compileAppKernelsAhead() => _lettingTheAppGo(_compileAhead);
+
+/// What [compileAppKernelsAhead] compiles, on the engine it opens.
+Future<void> _compileAhead() async {
+  final engine = await openAppGpuEngine();
+  final tools = await engine.whileCompilesApartWait(() async {
+    final opened = appEngineFrameTools;
+    await Future.wait<void>([
+      // The ledger's scan is its own; the engine keeps the kernel it is
+      // made of (`Kernels`, rust/src/device.rs), so one compiled here is
+      // every ledger's.
+      GpuInk.opening(engine).then((scan) => scan.free()),
+      opened,
+      EngineStrokes.warm(),
+      EngineCelPixels.warm(),
+      appGpuStampLandingKernels.warm(),
+      EngineFloods.warm(),
+      EngineSelectionMasks.warm(),
+      EngineStrokes.warmBlurs(),
+    ]);
+    return opened;
+  });
+  await appGpuGridKernels.warm();
+  await tools.composite.compileChains();
+  await EngineStrokes.warmBlurStrips();
+  await appGpuExportKernels.warm();
+  await appGpuFoldKernels.warm();
+  // A rest that came before these folded nothing, and none comes again
+  // while a project is only looked at
+  // (`EngineTileLedger.theFoldKernelsCame`).
+  EngineTileLedger.opened?.theFoldKernelsCame();
+}
+
+/// [readied], the app let go as it ends ([appEngineGetsReady]).
+Future<void> _lettingTheAppGo(Future<void> Function() readied) async {
   try {
-    final engine = await openAppGpuEngine();
-    final tools = await engine.whileCompilesApartWait(() async {
-      final opened = appEngineFrameTools;
-      await Future.wait<void>([
-        // The ledger's scan is its own; the engine keeps the kernel it is
-        // made of (`Kernels`, rust/src/device.rs), so one compiled here is
-        // every ledger's.
-        GpuInk.opening(engine).then((scan) => scan.free()),
-        opened,
-        EngineStrokes.warm(),
-        EngineCelPixels.warm(),
-        appGpuStampLandingKernels.warm(),
-        EngineFloods.warm(),
-        EngineSelectionMasks.warm(),
-        EngineStrokes.warmBlurs(),
-      ]);
-      return opened;
-    });
-    await appGpuGridKernels.warm();
-    await tools.composite.compileChains();
-    await EngineStrokes.warmBlurStrips();
-    await appGpuExportKernels.warm();
-    await appGpuFoldKernels.warm();
-    // A rest that came before these folded nothing, and none comes again
-    // while a project is only looked at
-    // (`EngineTileLedger.theFoldKernelsCame`).
-    EngineTileLedger.opened?.theFoldKernelsCame();
+    await readied();
   } finally {
     // The list is compiled — or will not be, which whoever asked for it
     // hears: the app is let go either way. Held on, it could not be saved
@@ -191,12 +199,69 @@ Future<void> onceTheAppIsLetGo() {
 /// the list's error, ending at the door every error ends at
 /// (`EngineRefusals`), as a launch's does.
 ///
+///
+/// 🚨AN ENGINE THAT WOULD NOT OPEN IS ASKED FOR AGAIN, THE APP HELD ALL
+/// THE WHILE — each [openAskedAgainApart], till [openAskedAgainFor]
+/// after the first ask —, and none stands only once the last is
+/// refused. 🗣️유저 2026-12-01 (card the-screen-stands-again-but-the-
+/// apps-own-pictures-do-not): 「고쳣으면 메시지안뜨고 알아서 재개하는
+/// 방향성아닌가?」. 🔬The Surface, a driver reset, 12-01 16:22: the one
+/// ask, ten seconds after the reset, was refused in 1.28 s, and the app
+/// stood on no engine for the rest of the run — its canvas and its
+/// brush's preview never came back. ↩️Asked once, as a launch asks: no
+/// one had decided that (관제 2026-11-11 22:3x gave it the launch's
+/// path, and a launch asks once).
+///
 /// ⚠️BETWEEN FRAMES, as the letting go is.
 Future<void> openTheAppsEngineAgain() {
   holdTheAppForItsEngine();
   letTheGoneAppGpuEngineGo();
-  unawaited(compileAppKernelsAhead());
+  unawaited(_lettingTheAppGo(_compileAheadOnAnEngineAskedAgain));
   return onceTheAppIsLetGo();
+}
+
+/// How far apart the app asks again for an engine that would not open in
+/// place of one whose device went, and for how long after the first ask
+/// ([openTheAppsEngineAgain]) — the wait window stands that long, and one
+/// ask more, before the app says no engine stands.
+///
+/// 🗣️관제 2026-12-01 16:51: 「10초 · 1초 간격: 네 수로 먼저 짓는다 — 관제가
+/// 정한 것이고 … 상한만 유저에게 카드로 올렸다(이 카드 Q6 — 10초 추천 ·
+/// 30초 · 지금대로 한 번). 답이 다르게 오면 수 하나를 바꾼다」. 🔬Ten
+/// seconds by the one run there is: Windows had the screen standing again
+/// 6.5 s after that reset (16:22:02 → 16:22:08.6).
+const Duration openAskedAgainApart = Duration(seconds: 1);
+const Duration openAskedAgainFor = Duration(seconds: 10);
+
+/// [_compileAhead], the engine asked for again where it would not open
+/// ([openTheAppsEngineAgain]) — as another of the app's, the refusal one
+/// keeps forgotten ([forgetTheAppsEngineWouldNotOpen]). The last
+/// refusal is thrown on, as the one ask's was.
+///
+/// ⛔A refusal with an engine open is not an opening's: a kernel's, or
+/// that device gone as it was made ready — a device that goes again,
+/// which is told (`EngineRefusals.openAnotherApart`).
+Future<void> _compileAheadOnAnEngineAskedAgain() async {
+  var mayAskAgain = true;
+  final till = Timer(openAskedAgainFor, () => mayAskAgain = false);
+  try {
+    while (true) {
+      try {
+        return await _compileAhead();
+      } on GpuRefused {
+        if (appGpuEngineOpen.value != null) {
+          rethrow;
+        }
+        await Future<void>.delayed(openAskedAgainApart);
+        if (!mayAskAgain) {
+          rethrow;
+        }
+      }
+      forgetTheAppsEngineWouldNotOpen();
+    }
+  } finally {
+    till.cancel();
+  }
 }
 
 /// Test seam: the app let go, as [compileAppKernelsAhead] lets it.

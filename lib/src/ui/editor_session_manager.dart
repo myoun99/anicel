@@ -798,7 +798,7 @@ class EditorSessionManager extends ChangeNotifier
       position.cutId,
       activeCutControllers.clampedFrameIndex(
         playheadCursors.ownFrameOf(position),
-        frameCount: playbackFrameCountOf(cutById(position.cutId)),
+        cut: position.cutId,
       ),
     );
   }
@@ -907,7 +907,10 @@ class EditorSessionManager extends ChangeNotifier
     selection: this,
     timeline: this,
     editingFrameCursor: editingFrameCursor,
-    playbackFrameCount: () => activeCutSpan.activeCutPlaybackFrameCount,
+    ownFrameCount: (cut) => ownFrameCountOf(
+      repository.requireProject(),
+      cut == null ? null : cutById(cut),
+    ),
     rowTheActiveCutLandsOn: (seat) => switch (activeCutOrNull) {
       null => null,
       final cut => activeCutSpan.rowACutSwitchLandsOn(cut, seat)?.id,
@@ -1784,7 +1787,7 @@ class EditorSessionManager extends ChangeNotifier
       filterSparesStanding: filterSparesStanding,
     );
     // Layer add/delete/undo may have moved the active row: keep the solo
-    // mode following it (or exit if the command switched cuts).
+    // mode following it (or up in the cut the command switched to, F-635).
     visibilitySolo.syncVisibilitySolo();
     warmActiveCut();
   }
@@ -1844,18 +1847,26 @@ class EditorSessionManager extends ChangeNotifier
   /// ([TrackFrameAxis.localOf], as [selectGlobalFrame] lands it), the row a
   /// switch there lands on ([Standing.layerACutSwitchSeats],
   /// [ActiveCutSpan.rowACutSwitchLandsOn]) and that row's cel there.
+  ///
+  /// ⚠️The frames beside the cut are beside its PLACE on the track — its
+  /// conte, where [TrackFrameAxis.ownerOf] hands the frames to the next
+  /// cut, and where a step leaves from (`TrackAxisWalk`, clamped into it).
+  /// ↩️Counted from its own frame 0 for its 尺, they stood a のりしろ short
+  /// in a cut an O.L arrives into (F-227): the step forward fell inside the
+  /// cut, and the next cut's cel was never thawed; the step back, a のりしろ
+  /// before where it lands (card the-thaw-ahead-misses-the-next-cut-from-
+  /// an-incoming-ol-cut, 2026-12-02).
   Future<void> _thawTheCelsAStepLandsOn(Cut cut) async {
     await playbackRig.prerenderScheduler.untilQuiet();
     if (disposed || activeCutOrNull?.id != cut.id) {
       return;
     }
     final axis = trackFrameAxis();
-    final first = axis.globalOf(cut.id, 0);
-    if (first == null) {
+    final place = axis.entryFor(cut.id);
+    if (place == null) {
       return;
     }
-    final last = first + activeCutSpan.activeCutPlaybackFrameCount - 1;
-    for (final beside in [first - 1, last + 1]) {
+    for (final beside in [place.startFrame - 1, place.endFrame]) {
       final landing = axis.isGap(beside) ? null : axis.localOf(beside);
       final into = landing == null ? null : cutById(landing.cutId);
       if (landing == null || into == null || into.id == cut.id) {
@@ -3400,12 +3411,13 @@ class EditorSessionManager extends ChangeNotifier
       cutLocalLaneRangeSelection.value = span;
       return;
     }
-    final offset = rowAxisOffset(span.layerId);
+    // The cut's window on the track's rows, every one of them alike — from
+    // its own frame 0, a のりしろ before its conte first. ↩️The 尺 from
+    // there fell short of the cut's end by that のりしろ (F-636).
+    final window = trackSe.trackSeWindow;
+    final offset = window.cutStartFrame;
     final start = math.max(span.startIndex, offset);
-    final end = math.min(
-      span.endIndexExclusive,
-      offset + activeCutSpan.activeCutPlaybackFrameCount,
-    );
+    final end = math.min(span.endIndexExclusive, window.cutEndFrameExclusive);
     cutLocalLaneRangeSelection.value = end <= start
         ? null
         : TimelineLaneSelection(
@@ -3967,14 +3979,13 @@ class EditorSessionManager extends ChangeNotifier
     // Parking in a gap LEAVES the cut, so the row it was on is recorded
     // here too — scrubbing out and back keeps the layer.
     standing.rememberActiveLayerForCut();
-    // The visibility solo is cut-scoped: restore the eyes before leaving
-    // (the selectCut contract).
-    if (visibilitySolo.layerVisibilitySoloEnabled) {
-      visibilitySolo.exitVisibilitySolo();
-    }
     editingSession.setActiveCutId(null);
     clearFrameRangeSelection();
     activeCutControllers.rebuild();
+    // The solo's eyes are the cut's: the cut left gets them back, and the
+    // mode waits in the gap for the next cut (F-635) — asked as
+    // [Standing.selectCut] asks it.
+    visibilitySolo.syncVisibilitySolo();
   }
 
   /// V-TRACK selection (UI-R18 #6): tapping a V row makes THAT track's
@@ -4112,9 +4123,30 @@ class EditorSessionManager extends ChangeNotifier
     pictures: () => playbackRig.framePictures,
     cut: () => activeCutOrNull,
     cutById: cutById,
-    stoodOn: (cut, row) => visibilitySolo.cutStoodOn(cut, row),
+    stoodOn: _cutAsStoodOn,
     frame: () => activeCutControllers.timelineController.currentFrameIndex,
     placement: () => onionSkin.settings.value.placement,
+  );
+
+  /// [cut] as the canvas shows it standing on [row] — a cut not stood in,
+  /// where a move names no row, on the row a switch to it lands on, asked
+  /// as [Standing.selectCut]'s rebuild asks it: the solo stays up across
+  /// cuts and solos that row there (F-635), and a move into the cut waits
+  /// for that picture, not one the solo will not show.
+  Cut _cutAsStoodOn(Cut cut, LayerId? row) => visibilitySolo.cutStoodOn(
+    cut,
+    row ??
+        (cut.id == editingSession.activeCutId
+            ? null
+            : activeCutSpan
+                  .rowACutSwitchLandsOn(
+                    cut,
+                    standing.layerACutSwitchSeats(
+                      cut.id,
+                      before: activeLayerId,
+                    ),
+                  )
+                  ?.id),
   );
 
   // ── the onion skin: its own object, in its own file ─────────────────

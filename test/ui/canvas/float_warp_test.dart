@@ -770,7 +770,7 @@ void main() {
 
       first.schedule();
       second.schedule();
-      await tester.pump();
+      await pumpTheRound(tester);
       expect(layings.asked, 2, reason: 'one resample a float');
       expect(host.aheadAsked, 1, reason: 'one selection a round');
 
@@ -795,15 +795,15 @@ void main() {
       var by = 2.0;
       final (:first, :second, :layings, host: _) = twoUnderOneBox(() => by);
       first.schedule();
-      await tester.pump();
+      await pumpTheRound(tester);
       expect(layings.asked, 2);
 
       by = 3;
       second.schedule();
-      await tester.pump();
+      await pumpTheRound(tester);
       by = 4;
       first.schedule();
-      await tester.pump();
+      await pumpTheRound(tester);
       expect(layings.asked, 2, reason: 'a round is on its way');
 
       layings
@@ -811,7 +811,7 @@ void main() {
         ..answer(1);
       await tester.pump();
       final shownFirst = first.shown!;
-      await tester.pump();
+      await pumpTheRound(tester);
       expect(layings.asked, 4, reason: 'the newest round, and none between');
       expect(first.shown, same(shownFirst), reason: 'till that one is told');
       expect(
@@ -826,7 +826,7 @@ void main() {
       var by = 2.0;
       final (:first, :second, :layings, host: _) = twoUnderOneBox(() => by);
       first.schedule();
-      await tester.pump();
+      await pumpTheRound(tester);
       layings
         ..answer(0)
         ..answer(1);
@@ -835,7 +835,7 @@ void main() {
 
       by = 3;
       first.schedule();
-      await tester.pump();
+      await pumpTheRound(tester);
       layings
         ..answer(2)
         ..refuse(3);
@@ -853,12 +853,12 @@ void main() {
         () => 2,
       );
       first.schedule();
-      await tester.pump();
+      await pumpTheRound(tester);
       expect(layings.asked, 2);
 
       byFirst = 1;
       first.schedule();
-      await tester.pump();
+      await pumpTheRound(tester);
       expect(
         layings.asked,
         3,
@@ -876,7 +876,82 @@ void main() {
       expect(first.shown, isNull, reason: 'its own pixels show it');
       expect(second.caughtUp, isTrue);
     });
+
+    // 🗣️H108 (관제 2026-12-01 13:35, a-big-transform-freezes-and-the-canvas-
+    // stops-following — 「원인은 찾는 대로 고친다」): a round's floats are a
+    // walk on the UI isolate, and take the screen's turns as every such walk
+    // does (`theScreensTurn`). 🔬All 56 begun in one turn stopped the UI
+    // isolate 15–47 ms, 3–7 times a box turned (S5_BA cut 352, Surface).
+    testWidgets('🚨its floats are begun a float a turn — the first in the '
+        'frame that asks the round, the screen\'s turn between two', (
+      tester,
+    ) async {
+      final (:first, second: _, :layings, :host) = twoUnderOneBox(() => 2);
+      first.schedule();
+      await tester.pump();
+      expect(layings.asked, 1, reason: 'the first, in the frame that asks it');
+      expect(host.aheadAsked, 1, reason: 'its selection, as it is asked');
+
+      await tester.binding.delayed(Duration.zero);
+      expect(layings.asked, 2, reason: 'the second, a turn on');
+    });
+
+    testWidgets('🚨a round is of the box it was asked of, every float in it '
+        '— however the box moves while they are begun', (tester) async {
+      var by = 2.0;
+      final (:first, :second, :layings, host: _) = twoUnderOneBox(() => by);
+      first.schedule();
+      await tester.pump();
+      by = 3;
+      await tester.binding.delayed(Duration.zero);
+      expect(layings.asked, 2, reason: '⛔premise: both begun');
+
+      layings
+        ..answer(0)
+        ..answer(1);
+      await tester.pump();
+      expect(
+        [first.shown!.dab.stamp!.height, second.shown!.dab.stamp!.height],
+        [20 * 2, 20 * 2],
+        reason: 'one box a round — shown at once, two would be two boxes',
+      );
+    });
+
+    testWidgets('a round given up between two floats begins none past it — '
+        'the newest is begun in its place', (tester) async {
+      final (:first, second: _, :layings, host: _) = twoUnderOneBox(() => 2);
+      first.schedule();
+      await tester.pump();
+      layings.unput(0);
+      await tester.binding.delayed(Duration.zero);
+      expect(layings.asked, 1, reason: 'none of the round given up');
+
+      await pumpTheRound(tester);
+      expect(layings.asked, 3, reason: 'the newest, both its floats');
+    });
+
+    testWidgets('a box gone between two floats leaves no turn behind, and a '
+        'refusal of what its round began is no one\'s error', (tester) async {
+      final (:first, second: _, :layings, host: _) = twoUnderOneBox(() => 2);
+      first.schedule();
+      await tester.pump();
+      expect(layings.asked, 1, reason: '⛔premise: the first begun');
+
+      first.discard();
+      layings.refuse(0);
+      await tester.pump();
+      expect(layings.asked, 1);
+      // No time let pass: a turn left behind fails the test as pending, and
+      // a refusal unheard as thrown.
+    });
   });
+}
+
+/// The frame a [FloatResamplePreview.schedule] waits on, and the screen's
+/// turns between the floats of the round it asks for (`theScreensTurn`).
+Future<void> pumpTheRound(WidgetTester tester) async {
+  await tester.pump();
+  await tester.binding.delayed(Duration.zero);
 }
 
 /// Lends both clocks till [preview] shows what its box asks for now: the

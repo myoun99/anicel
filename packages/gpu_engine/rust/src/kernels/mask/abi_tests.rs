@@ -8,7 +8,8 @@ use super::super::region::Combine::{Add, Replace, Subtract};
 use super::super::region::{Operand, Step};
 use super::super::{Finish, MaskBox, Part};
 use super::{
-    SelectionMasks, gpu_engine_area_masks_new, gpu_engine_selection_mask_new, gpu_engine_selection_masks_new,
+    SelectionMasks, gpu_engine_area_masks_new, gpu_engine_selection_mask_new, gpu_engine_selection_mask_window,
+    gpu_engine_selection_masks_new,
 };
 use crate::device::Engine;
 use crate::kernels::composite::abi::{MaskPlane, gpu_engine_mask_free};
@@ -364,6 +365,88 @@ fn a_part_that_is_none_of_the_box_is_refused() {
     assert_eq!(refused(AS_IT_IS, &[[30, 5, 5, 5]]), past);
     assert_eq!(refused(AS_IT_IS, &[]), "a pass over no part of its box");
     assert_eq!(refused((1, true), &[]), "a pass over no part of its box");
+}
+
+/// The window `part` of the mask [`program`] spells at `finish`, as the
+/// app gets it — or none where it was refused.
+fn window_asked(finish: Finish, [x, y, width, height]: Asked) -> Option<Got> {
+    let Rig { engine, masks } = rig();
+    let (words, points) = program();
+    // SAFETY: the rig is live; the slices hold what they say.
+    let whole = unsafe {
+        gpu_engine_selection_mask_new(
+            *masks,
+            *engine,
+            words.as_ptr(),
+            words.len(),
+            points.as_ptr(),
+            points.len(),
+            AT.0,
+            AT.1,
+            SIZE.width,
+            SIZE.height,
+            finish.grow,
+            finish.feather,
+            finish.anti_alias,
+        )
+    };
+    assert!(!whole.is_null(), "fixture: a mask");
+    // SAFETY: the rig is live, and the mask was made above.
+    let plane = unsafe { gpu_engine_selection_mask_window(*masks, *engine, whole, x, y, width, height) };
+    let got = (!plane.is_null()).then(|| {
+        // SAFETY: made above, freed below.
+        let mask = unsafe { &*plane }.mask();
+        let got = (bytes_over(engine, mask.plane, mask.size), mask.at, (mask.size.width, mask.size.height));
+        // SAFETY: made above.
+        unsafe { gpu_engine_mask_free(plane) };
+        got
+    });
+    // SAFETY: made above.
+    unsafe { gpu_engine_mask_free(whole) };
+    got
+}
+
+/// A window of a mask is the mask's own bytes over the part asked, at
+/// that part's corner — hard or finished, wherever on the box it lies,
+/// the whole box among them.
+#[test]
+fn a_window_of_a_mask_is_its_bytes_over_the_part_asked() {
+    let whole_box = [AT.0, AT.1, SIZE.width as i32, SIZE.height as i32];
+    for finish in [HARD, Finish { grow: -1, feather: 3.5, anti_alias: true }] {
+        let whole = made(finish);
+        let mut windows = Vec::new();
+        for part in PARTS.into_iter().chain([whole_box, [9, 8, 5, 7]]) {
+            let [left, top, width, height] = part;
+            let (bytes, at, size) = window_asked(finish, part).expect("a window");
+            assert_eq!((at, size), ((left, top), (width as u32, height as u32)), "{part:?} at {finish:?}");
+            assert!(bytes == cut(&whole, part), "{part:?} at {finish:?}: not the mask's bytes there");
+            windows.push(bytes);
+        }
+        // Liveness: the windows hold the mask's two values between them,
+        // and a window is of where it was asked — the small one's bytes are
+        // not those of its size at the box's corner.
+        let holds = |value: u8| windows.iter().any(|bytes| bytes.contains(&value));
+        assert!(holds(0) && holds(255), "{finish:?}: fixture: one value in every window");
+        let at_the_corner = cut(&whole, [AT.0, AT.1, 5, 7]);
+        assert!(cut(&whole, [9, 8, 5, 7]) != at_the_corner, "{finish:?}: fixture: the corner reads alike");
+    }
+}
+
+/// A window that is no part of its mask's box — before it, past it, or
+/// holding no pixel — is refused by name, as an area's part is.
+#[test]
+fn a_window_that_is_none_of_its_mask_is_refused() {
+    let refused = |part: Asked| {
+        assert_eq!(window_asked(HARD, part), None, "{part:?}");
+        crate::last_error()
+    };
+    assert_eq!(refused([-4, 2, 5, 5]), "the part [-4, 2, 5, 5] lies before the box at (-3, 2)");
+    assert_eq!(refused([-3, 1, 5, 5]), "the part [-3, 1, 5, 5] lies before the box at (-3, 2)");
+    assert_eq!(refused([0, 5, -1, 5]), "the part [0, 5, -1, 5] holds no pixel");
+    let of_the_box = |part: &str| format!("Part {{ {part} }} is no part of {SIZE:?}");
+    assert_eq!(refused([0, 5, 0, 5]), of_the_box("left: 3, top: 3, right: 3, bottom: 8"));
+    assert_eq!(refused([30, 5, 5, 5]), of_the_box("left: 33, top: 3, right: 38, bottom: 8"));
+    assert_eq!(refused([0, 27, 5, 5]), of_the_box("left: 3, top: 25, right: 8, bottom: 30"));
 }
 
 /// An area's program is read as a selection's is: one that spells less

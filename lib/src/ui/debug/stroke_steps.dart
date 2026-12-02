@@ -3,6 +3,7 @@ import 'dart:async' show unawaited;
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 
+import '../../core/stroke_by_the_span.dart';
 import '../canvas/picture_up_view.dart' show PicturesUpTogether;
 import 'engine_behind.dart';
 import 'measurement_mode.dart';
@@ -41,7 +42,9 @@ typedef Landing = ({int commit, int? up, int? behind, FrameDid? did});
 /// dabs each carried, how long the first of its dabs waited for it to go
 /// out, and how long from that dab to the frame that showed it being up.
 /// The frame statistics read these (`FrameStats`, Settings ▸ Debug), and
-/// nothing is counted while they are off.
+/// nothing is counted while they are off — but what the newest stroke
+/// did by the span, told through the same doors ([StrokeByTheSpan]):
+/// that is counted always.
 ///
 /// 🗣️유저 2026-11-23, build 1101 on a Galaxy Tab out of this machine's reach
 /// (card the-galaxy-tab-canvas-went-slow-on-build-1095): 「그을수록
@@ -145,6 +148,7 @@ abstract final class StrokeSteps {
 
   /// A stroke was pressed: its first step is told from here ([firstStep]).
   static void pressed() {
+    StrokeByTheSpan.pressed();
     if (!MeasurementMode.debugWindow.value) {
       return;
     }
@@ -163,8 +167,15 @@ abstract final class StrokeSteps {
     _armedAt = _micros();
   }
 
+  /// The stroke took a pen sample.
+  static void sampled() => StrokeByTheSpan.did(StrokeDid.points);
+
+  /// A step was held for a frame of the canvas's pictures being drawn.
+  static void held() => StrokeByTheSpan.did(StrokeDid.held);
+
   /// A dab was queued for the stroke's next step.
   static void queued() {
+    StrokeByTheSpan.did(StrokeDid.queued);
     if (!MeasurementMode.debugWindow.value) {
       return;
     }
@@ -174,6 +185,7 @@ abstract final class StrokeSteps {
   /// A step of [dabs] went out, shown by a frame of the pictures going up
   /// [together] — or of none where null, by the frame this one paints.
   static void stepped(int dabs, {required PicturesUpTogether? together}) {
+    StrokeByTheSpan.did(StrokeDid.steps);
     final first = _firstQueuedAt;
     _firstQueuedAt = null;
     if (!MeasurementMode.debugWindow.value) {
@@ -227,6 +239,7 @@ abstract final class StrokeSteps {
   /// The pen lifted from a stroke: its landing is told from here
   /// ([landing]).
   static void lifted() {
+    StrokeByTheSpan.lifted();
     if (!MeasurementMode.debugWindow.value) {
       return;
     }

@@ -12,10 +12,12 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/core/on_a_worker.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/persistence/scratch_file.dart';
 import 'package:anicel/src/services/persistence/session_scratch.dart';
 
+import '../helpers/a_room_that_refuses.dart';
 import '../helpers/cels_kept_in_a_file.dart';
 import '../helpers/cels_parked_cold.dart';
 import '../helpers/files_written_under.dart';
@@ -114,13 +116,7 @@ void main() {
   /// it: a stretch of a file holding [picture], adopted.
   void savedAs(BitmapSurface picture, {BrushFrameKey? under}) {
     final as = under ?? f;
-    final snapshot = store.bakedSnapshotForSave();
-    final saved = keepInAFile(BrushFrameStore(shells: ShellsWithNoBytes()), {
-      as: picture,
-    })[as]!;
-    store.adoptSavedFile({
-      as: saved,
-    }, dirtyTicksAtSnapshot: snapshot.dirtyTicks);
+    keepAsASaveDoes(store, {as: picture});
     expect(store.isCelFileBacked(as), isTrue, reason: '⛔premise: kept anew');
   }
 
@@ -349,6 +345,99 @@ void main() {
         reason: 'the shell of what it was is no tile of what it is',
       );
       expect(waiting.pixels, pixelsOf(4));
+    });
+
+    // 🗣️Card an-edit-of-a-kept-cel-writes-its-room-copy-on-the-ui-thread
+    // (저장 2026-12-01): what the edit holds on is read here, as it lands,
+    // and written to the room on a worker
+    // (`BrushFrameStore._heldWrittenBehind`).
+    group('what its edit holds on, written on a worker', () {
+      test('🚨nothing of it is written on this thread: the room has it once '
+          'the write lands, and the tiles read it there', () async {
+        final shell = itsShell();
+        final room = filesInTheRoom();
+        final writtenHere = <String>[];
+        ScratchFile.debugWritten = writtenHere.add;
+        addTearDown(() => ScratchFile.debugWritten = null);
+        debugWorkersRunHere = false;
+        addTearDown(() => debugWorkersRunHere = true);
+
+        drawOn(shell, 9);
+        await store.drainTiering();
+
+        expect(writtenHere, isEmpty);
+        expect(filesInTheRoom(), room + 1);
+        expect(store.keptBytesHeldOn, 1);
+        engine.slots = false;
+        expect(shell.tiles[left]!.pixels, pixelsOf(4));
+        expect(shell.tiles[right]!.pixels, pixelsOf(5));
+      });
+
+      test('🚨a tile read before the write lands reads the bytes in hand — '
+          'none of them on disk yet', () async {
+        final shell = itsShell();
+        String? written;
+        ScratchFile.debugWritten = (path) {
+          written = path;
+          File(path).renameSync('$path.aside');
+        };
+        addTearDown(() => ScratchFile.debugWritten = null);
+
+        drawOn(shell, 9);
+        engine.slots = false;
+
+        final held = written;
+        expect(held, isNotNull, reason: '⛔premise: written');
+        expect(File(held!).existsSync(), isFalse, reason: '⛔premise');
+        expect(shell.tiles[left]!.pixels, pixelsOf(4));
+        expect(shell.tiles[right]!.pixels, pixelsOf(5));
+
+        File('$held.aside').renameSync(held);
+        await store.drainTiering();
+        expect(
+          shell.tiles[left]!.pixels,
+          pixelsOf(4),
+          reason: 'read where it landed',
+        );
+      });
+
+      test('🚨refused by the room, the tiles that wait in it are handed its '
+          'bytes as it lands — the engine holding none of them by then — and '
+          'nothing is held on', () async {
+        final shell = itsShell();
+        refuseTheRoom();
+
+        drawOn(shell, 9);
+        expect(store.keptBytesHeldOn, 1, reason: '⛔premise: on its way');
+        engine.slots = false;
+        await store.drainTiering();
+
+        expect(store.keptBytesHeldOn, 0);
+        expect(store.coldBakedBytes, 0);
+        expect(shell.tiles[left]!.hasItsBytesHere, isTrue);
+        expect(shell.tiles[right]!.hasItsBytesHere, isTrue);
+        expect(shell.tiles[left]!.pixels, pixelsOf(4));
+        expect(shell.tiles[right]!.pixels, pixelsOf(5));
+      });
+
+      test('let go before its write lands, its file goes as it lands',
+          () async {
+        final shell = itsShell();
+        final room = filesInTheRoom();
+        debugWorkersRunHere = false;
+        addTearDown(() => debugWorkersRunHere = true);
+
+        drawOn(shell, 9);
+        waitsNoMore(shell.tiles[left]!);
+        waitsNoMore(shell.tiles[right]!);
+        store.letGoOfBytesTheEngineHolds();
+        expect(store.keptBytesHeldOn, 0, reason: '⛔premise: let go');
+        await store.drainTiering();
+        await ScratchFile.lettingGo;
+
+        expect(filesInTheRoom(), room);
+        expect(store.coldBakedBytes, 0);
+      });
     });
   });
 

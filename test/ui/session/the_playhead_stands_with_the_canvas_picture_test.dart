@@ -366,7 +366,7 @@ void main() {
     // The storyboard's pictures land before the test ends: one still laid
     // then is never freed (card a-lay-that-ends-after-its-screen-is-freed-
     // makes-one-nobody-frees, 2026-11-26 — 🔬a busy machine's gate left the
-    // shot of a lane cell, `frameOnTheEngine.showOn`; one is still to come
+    // shot of a lane cell, `_oneShot.showOn`; one is still to come
     // here on an idle machine too).
     await untilThePanelPicturesLand(
       tester,

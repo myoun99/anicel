@@ -179,9 +179,24 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
     return layer == null ? null : (entry: entry, layer: layer);
   }
 
+  /// The row of [entry]'s cut at the seat [from] names, when [from] is this
+  /// track's conte row; null for any other row, and where the cut holds
+  /// none at that seat.
+  LayerId? _rowFrom(
+    TimelineRowAddress? from,
+    StoryboardTimelineLayoutEntry entry,
+  ) {
+    final named = from is LayerRowAddress
+        ? trackConteRowOf(from.layerId)
+        : null;
+    return named == null || named.trackId != trackId
+        ? null
+        : conteRowAtSeat(entry.cut, named.seat)?.id;
+  }
+
   /// The row [rowDelta] rows from this one as the rail draws them
   /// ([drawnRows] — an open graph's room is no row a hand lands on), in the
-  /// cut whose row at this seat is [row] — null where that cut holds none
+  /// cut [row] is a row of ([_rowAtSeatIn]) — null where that cut holds none
   /// there. What a hand over the rows names, as the timeline's rows name
   /// the row under it ([resolveBlockMoveTargetLayer]): a lane lands on its
   /// own seat's row.
@@ -205,8 +220,8 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
 
   /// The row under a hand [crossOffset] from this row's top, by the heights
   /// the rail draws its rows at — the rail's sweep's own reading
-  /// ([rowIndexForCrossOffset], `_sweptOver`) — in the cut whose row at
-  /// this seat is [row].
+  /// ([rowIndexForCrossOffset], `_sweptOver`) — in the cut [row] is a row
+  /// of ([_rowAtSeatIn]).
   LayerId? _rowAtSeatOver(LayerId row, double crossOffset) {
     final rows = drawnRows?.call() ?? const <_ConteDrawnRow>[];
     final at = rows.indexWhere((drawn) => drawn.seat == seat);
@@ -221,11 +236,17 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
     return _rowAtSeatIn(row, rows[under].seat);
   }
 
-  /// The row at [target] of the cut whose row at this seat is [row]; null
-  /// where it holds none there.
+  /// The row at [target] of the cut [row] is a row of, at whichever seat
+  /// ([conteSeatOf]); null where it holds none there.
+  ///
+  /// 🐞유저 2026-12-02: 「콘티레이어 블록 다른행으로 옮기는거 한칸 옮기고 그
+  /// 이상으로 안옮겨지는데」. ↩️The cut was the one whose row at THIS seat was
+  /// [row] — but a move's selection rides the row it hopped onto, so past
+  /// the first hop no cut answered, the hand's row read as none and the
+  /// block went back where it came from.
   LayerId? _rowAtSeatIn(LayerId row, int target) {
     for (final entry in layoutEntries) {
-      if (conteRowAtSeat(entry.cut, seat)?.id == row) {
+      if (conteSeatOf(entry.cut, row) != null) {
         return conteRowAtSeat(entry.cut, target)?.id;
       }
     }
@@ -272,8 +293,12 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
               conteRowOwnFrameAt(strip.entry, frame),
             );
       },
-      // The span runs from this row whichever row [from] names: the
-      // panels' select is the anchor cut's own, over its seats.
+      // The span runs from the row [from] names — this row for a sweep, the
+      // row stood on for a Shift press (I-182: 「현재랑 대상이랑 범위선택」)
+      // — over the anchor cut's seats; from a row that is no seat of this
+      // track's conte, it runs from this row. ↩️It ran from this row
+      // whichever row [from] named (mine, 11-30): a Shift press on the row
+      // riding the conte, the conte stood on, selected the riding row alone.
       onSelectUpdate:
           (_, anchorIndex, headIndex, headCrossOffset, {required from}) {
             final strip = _stripAt(anchorIndex);
@@ -281,7 +306,7 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
               return;
             }
             stripSelect.onDrag(
-              layerId: strip.layer.id,
+              layerId: _rowFrom(from, strip.entry) ?? strip.layer.id,
               anchorIndex: conteRowOwnFrameAt(strip.entry, anchorIndex),
               headIndex: conteRowOwnFrameAt(strip.entry, headIndex),
               headLayerId: _rowAtSeatOver(strip.layer.id, headCrossOffset),
@@ -467,7 +492,6 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
             ),
           // Mounted UNDER the grips so the edges keep priority.
           if (stripGesture != null) _gestureSlot(shown, stripGesture),
-          if (stripSelect != null) _selectionBand(stripSelect),
           // THE EDGES ride ABOVE the range gesture so an edge keeps its
           // priority over it; the middles keep the rest.
           if (edges != null)
@@ -707,20 +731,6 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
     ),
   );
 
-  /// D30: the panels' own selection band — the timeline's ONE band
-  /// decoration, drawn from the cut-local selection's own numbers. One
-  /// listener for the ROW, never one a cut (old-tablet law),
-  /// pointer-transparent like every band.
-  Widget _selectionBand(StoryboardStripSelectCallbacks stripSelect) =>
-      Positioned.fill(
-        child: IgnorePointer(
-          child: ValueListenableBuilder<TimelineFrameRangeSelection?>(
-            valueListenable: stripSelect.selection,
-            builder: (context, selection, _) => _rangeBand(selection),
-          ),
-        ),
-      );
-
   /// The cuts that lay cells on this row ([_laysCells]) — or lay none — in
   /// order, each as its frames `[start, endExclusive)` on the track's axis.
   List<({int start, int endExclusive})> _cutSpans({
@@ -736,63 +746,6 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
   /// the ＋'s ([_createButtons], H76).
   bool _laysCells(Cut cut) =>
       seat == 0 ? cutHoldsConte(cut) : conteRowAtSeat(cut, seat) != null;
-
-  /// The panels' range-selection band: the selected panels of the cut whose
-  /// conte layer the selection names — laid where those frames stand on the
-  /// track ([conteRowGlobalFrameOf]) and held inside the cut — or nothing
-  /// when no cut here carries that layer.
-  Widget _rangeBand(TimelineFrameRangeSelection? selection) {
-    if (selection == null || timelineScale.pixelsPerFrame <= 0) {
-      return const SizedBox.shrink();
-    }
-    for (final entry in layoutEntries) {
-      final layer = conteRowAtSeat(entry.cut, seat);
-      if (layer == null || layer.id != selection.layerId) {
-        continue;
-      }
-      final start = math.max(
-        entry.startFrame,
-        conteRowGlobalFrameOf(entry, selection.startIndex),
-      );
-      final end = math.min(
-        entry.endFrame,
-        conteRowGlobalFrameOf(entry, selection.endIndexExclusive),
-      );
-      if (end <= start) {
-        break;
-      }
-      // Laid by its frames' edges, as every piece of the row is.
-      return TimelineFrameSpanLayout(
-        geometry: frameGeometry,
-        crossAxisExtent: height,
-        axis: Axis.horizontal,
-        children: [
-          TimelineFrameSpan(
-            placement: TimelineFrameSpanPlacement(
-              startIndex: start,
-              endIndexExclusive: end,
-            ),
-            child: Semantics(
-              key: const ValueKey<String>('storyboard-strip-range-selection'),
-              label: AppText.strings.tlSelectedPanelRange,
-              container: true,
-              // The band takes the shape of what it selects (F-26): a
-              // panel is a frame block here, round as the timeline's are.
-              // ↩️Square while a conte block lay inside its cut's plate
-              // (유저 2026-09-26: 「블록이 모서리 둥근건 블록 자체」).
-              child: DecoratedBox(
-                decoration: timelineRangeSelectionBandDecorationAt(
-                  cellExtent: timelineScale.pixelsPerFrame,
-                  crossExtent: height,
-                ),
-              ),
-            ),
-          ),
-        ],
-      );
-    }
-    return const SizedBox.shrink();
-  }
 }
 
 /// A CONTE ROW'S EDGES, at its blocks' boundaries — the timeline's chrome

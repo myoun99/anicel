@@ -6,7 +6,6 @@ import 'package:flutter/foundation.dart' show ValueNotifier, visibleForTesting;
 import 'package:gpu_engine/gpu_engine.dart' show GpuReadFailed;
 
 import '../core/in_flight.dart';
-import '../core/on_a_worker.dart';
 import '../core/one_pass_at_a_time.dart';
 import '../core/worker_count.dart';
 import '../models/bitmap_surface.dart';
@@ -21,6 +20,7 @@ import '../models/movie_cel.dart';
 import '../models/pasteboard_bounds.dart';
 import '../models/tile_coord.dart';
 import '../native/drawing_engines.dart';
+import '../native/engine_tile_ledger.dart' show EngineTileLedger;
 import 'bitmap_surface_geometry.dart';
 import 'cel_shells.dart';
 import 'hot_cel_weights.dart';
@@ -1358,7 +1358,9 @@ class BrushFrameStore {
   /// line, a rest being no use of it; the tiles the engine holds are
   /// the shell's from there on, and one it had no room for stays as it
   /// is till a rest after. A rest is asked for as such bytes come here
-  /// ([_aRestLetsItsBytesGo]).
+  /// ([_aRestLetsItsBytesGo]). Nor what made a tile the engine alone
+  /// holds of it: that tile is a shell's from there on, the same one
+  /// ([_holdsWhatARestLetsGo]).
   ///
   /// 🗣️Card cel-originals-are-held-twice-in-ram-and-on-the-gpu: 유저
   /// 2026-11-19 on Q3 「놓는다」, 2026-11-21 02:55 on Q4 「최대한
@@ -1396,7 +1398,7 @@ class BrushFrameStore {
     }
     _letGoOfHeldBytes();
     for (final key in _bakedSurfaces.keys.toList()) {
-      final hot = _withBytesARestLetsGo(key);
+      final hot = _withWhatARestLetsGo(key);
       if (hot != null) {
         // ⛔The rest's alone, not the parking behind's ([_parkALane]):
         // a cel parked away from the canvas goes to the room and leaves
@@ -1409,24 +1411,38 @@ class BrushFrameStore {
     }
   }
 
-  /// [key]'s hot surface where a rest lets go of bytes of it: the cel
-  /// kept, and bytes of it here.
-  BitmapSurface? _withBytesARestLetsGo(BrushFrameKey key) {
+  /// [key]'s hot surface where a rest lets go of something of it: the cel
+  /// kept, and what a rest lets go of in it ([_holdsWhatARestLetsGo]).
+  BitmapSurface? _withWhatARestLetsGo(BrushFrameKey key) {
     final hot = _bakedSurfaces[key];
-    return hot != null && hot.keptTileBytes > 0 && _kept(key) != null
+    return hot != null && _kept(key) != null && _holdsWhatARestLetsGo(hot)
         ? hot
         : null;
   }
 
-  /// The hot cel [key] — kept, with bytes here — made its shell
-  /// ([CelShells.shellOf]) in its place in the line: true where the
+  /// Whether a rest lets go of anything of [hot], its cel kept: its bytes
+  /// here, laid on the engine — or a tile the engine alone holds, made a
+  /// shell in place and keeping nothing of how it was made
+  /// ([CelShells.shellOf]).
+  ///
+  /// 🗣️a-transform-box-that-ended-keeps-its-mask-and-pictures-alive ⓐ
+  /// (관제 2026-12-01 07:40): 「파일·방이 지키는 셀의 엔진만 쥔 타일도 쉼에서
+  /// 껍데기로」. ↩️Till then only bytes here: a confirm saved kept its
+  /// landings' records — and each tile it landed on — for as long as its
+  /// cel stayed hot.
+  static bool _holdsWhatARestLetsGo(BitmapSurface hot) =>
+      hot.keptTileBytes > 0 ||
+      hot.tiles.values.any((tile) => tile.isOnlyOnEngine);
+
+  /// The hot cel [key] — kept, with what a rest lets go of — made its
+  /// shell ([CelShells.shellOf]) in its place in the line: true where the
   /// engine holds a tile of it. As a shell a use took: its tiles are
   /// written down ([_writeDownWhatWaits]), and what keeps them is held
   /// on for them as an edit ends it ([_letTheKeptGo], [_heldOn]).
   bool _becomesItsShell(BrushFrameKey key) {
     final kept = _kept(key);
     final hot = _bakedSurfaces[key];
-    if (kept == null || hot == null || hot.keptTileBytes == 0) {
+    if (kept == null || hot == null || !_holdsWhatARestLetsGo(hot)) {
       return false;
     }
     final canvasSize = kept.ref.canvasSize;
@@ -1475,7 +1491,7 @@ class BrushFrameStore {
   /// through the seconds of rest after it — a rest is asked for by what
   /// is stored or landed on the engine, and nothing was.
   void _aRestLetsItsBytesGo(BrushFrameKey key) {
-    if (_withBytesARestLetsGo(key) != null) {
+    if (_withWhatARestLetsGo(key) != null) {
       _celShells.restBeforeLong();
     }
   }
@@ -1537,9 +1553,9 @@ class BrushFrameStore {
   /// there: its park as it lies — 유저 2026-11-21 on Q6, a cel made hot
   /// keeps its park —, else its stretch of the saved file written to
   /// one, pressed as it is: what was written [ahead] ([holdOnAhead]),
-  /// else read and written here. Null where it is kept nowhere, its
-  /// park's file is gone from the room, the file will not read or the
-  /// room refuses.
+  /// else read here and written behind ([_heldWrittenBehind]). Null where
+  /// it is kept nowhere, its park's file is gone from the room or the
+  /// file will not read.
   ///
   /// What was written ahead is the cel's kept bytes still, whatever ref
   /// names them by now — moved in their file, saved again under another
@@ -1558,11 +1574,74 @@ class BrushFrameStore {
     if (ahead != null) {
       return ahead;
     }
+    final Uint8List bytes;
     try {
-      final path = ScratchCelFiles.write(_readFileRefBytes(kept.ref));
-      return path == null ? null : _nowInTheRoom(_heldAt(path, kept.ref));
+      bytes = _readFileRefBytes(kept.ref);
     } on Object {
       return null;
+    }
+    return _heldWrittenBehind(kept.ref, bytes);
+  }
+
+  /// [bytes] — [ref]'s, read — held on in a new file of the run's room,
+  /// written there on a worker: the ref that names them, at once. Till
+  /// the write lands a read of them reads [bytes] ([_heldOnTheWay]); a
+  /// room that refuses them hands the tiles that wait in them their bytes
+  /// then ([_heldLands]).
+  ///
+  /// 🔬**WRITTEN ON A WORKER** (card
+  /// an-edit-of-a-kept-cel-writes-its-room-copy-on-the-ui-thread, 저장
+  /// 2026-12-01): ↩️it was read and written here, as the edit landed — 🔬an
+  /// edit of each of S5_BA's cut 352's 403 cels kept in the file it opened
+  /// (Surface, no window): p50 2.5–4.9 · p90 5.9–11.2 · the longest 12.5–
+  /// 23.9 ms a cel on this thread, run to run, all but its read (p50 0.1 ms)
+  /// the write; a band of 39 cels over every row confirmed at once, 121–234
+  /// ms — and the app's band confirmed once wrote 51 this way. The read
+  /// stays here: 🗣️저장 on the card, 2026-11-21 11:16, 「읽기는
+  /// 손대는 순간 동기로 — 방 파일에 적는 것만 … 뒤에서」 — the next save
+  /// writes over the stretch a ref no cel keeps named.
+  AnicelCelFileRef _heldWrittenBehind(AnicelCelFileRef ref, Uint8List bytes) {
+    final held = _nowInTheRoom(_heldAt(ScratchCelFiles.newPath(), ref));
+    final written = ScratchFile.writeOnAWorker(held.filePath, bytes);
+    _heldOnTheWay[held.filePath] = (
+      bytes: bytes,
+      landed: _heldLands(held, written),
+    );
+    return held;
+  }
+
+  /// The bytes held on that are written to the room still
+  /// ([_heldWrittenBehind]), by the file they will be: what a read of them
+  /// reads meanwhile ([_heldBlob]), and the landing a drain waits for.
+  final Map<String, ({Uint8List bytes, Future<void> landed})> _heldOnTheWay =
+      {};
+
+  /// [held]'s write [written] lands: where the room refused it, each tile
+  /// that waits in it is handed its bytes ([_hand]) and it is held on no
+  /// more — 유저 on Q6, 「디스크없으면 vram, 없으면 ram」, as the room
+  /// refusing at once did; where nothing holds it on by then, its file
+  /// goes, as it would have gone ([_letGoUnlessKept]).
+  Future<void> _heldLands(
+    AnicelCelFileRef held,
+    Future<String?> written,
+  ) async {
+    bool wrote;
+    try {
+      wrote = await written != null;
+    } on Object {
+      wrote = false;
+    }
+    if (!wrote) {
+      for (final from in [..._heldOn]) {
+        if (identical(from.held, held)) {
+          _hand(from.tiles, () => _readHeld(held));
+          _letGoOfHeld(from);
+        }
+      }
+    }
+    _heldOnTheWay.remove(held.filePath);
+    if (wrote && !_parkedFileKept(held)) {
+      ScratchFile.letGo(held.filePath);
     }
   }
 
@@ -1752,9 +1831,11 @@ class BrushFrameStore {
         if (blob == null) {
           return;
         }
-        final path = ScratchCelFiles.newPath();
-        if (!await onAWorker(_writingToTheRoom(path, blob.bytes)) ||
-            !identical(_kept(key)?.ref, ref)) {
+        final path = await _inTheRoom(blob.bytes);
+        if (path == null) {
+          return;
+        }
+        if (!identical(_kept(key)?.ref, ref)) {
           ScratchFile.letGo(path);
           return;
         }
@@ -2109,8 +2190,17 @@ class BrushFrameStore {
   /// The picture [held] names in the run's room, behind this store's
   /// wall; null where its file will not read.
   BitmapSurface? _readHeld(AnicelCelFileRef held) {
-    final blob = _readScratchBlob(held);
+    final blob = _heldBlob(held);
     return blob == null ? null : _behind(blob.toSurface());
+  }
+
+  /// The bytes [held] names: those on their way to its file while they
+  /// are ([_heldOnTheWay]), else its file's.
+  AnicelCelBlob? _heldBlob(AnicelCelFileRef held) {
+    final onTheWay = _heldOnTheWay[held.filePath];
+    return onTheWay != null
+        ? AnicelCelBlob(onTheWay.bytes)
+        : _readScratchBlob(held);
   }
 
   /// [key]'s shell ([keepShellOf]) where its kept bytes at [canvasSize] are
@@ -2260,13 +2350,50 @@ class BrushFrameStore {
   /// so it fires again immediately, fails again, and spins the isolate for
   /// as long as the room stays unwritable. A test found that as a
   /// 30-second hang; a user would have found it as a hot device.
-  bool _storeCold(BrushFrameKey key, AnicelCelBlob blob) {
-    final path = ScratchCelFiles.write(blob.bytes);
+  ///
+  /// 🔬**WRITTEN ON A WORKER** (`_inTheRoom`, card
+  /// a-park-writes-on-the-ui-thread, 2026-12-01). ↩️It was written on this
+  /// thread, flush and all, since the cold tier left RAM (2d94ad819) — no
+  /// one chose that: the map put it took the place of could not take long.
+  /// 🔬S5_BA cut 352's 413 cels parked one by one on the Surface: p50 4.7 ·
+  /// p90 22 · the longest 101 ms a write here, 3.3 s in all — and the
+  /// cooling is asked after every cel that lands hot, a stroke's or a
+  /// thaw's, so those writes fell between a stroke's events and a playing
+  /// picture's frames. [holdOnAhead] had written to the room on a worker
+  /// since 11-21; this is that road. The write ends after an await, so what
+  /// it wrote is kept only where the cel is still [pressed], kept nowhere
+  /// ([_parksAsPressed]) — else it goes, as an edit during the press already
+  /// made the blob go.
+  Future<bool> _storeCold(
+    BrushFrameKey key,
+    AnicelCelBlob blob, {
+    required BitmapSurface pressed,
+  }) async {
+    final path = await _inTheRoom(blob.bytes);
     if (path == null) {
       return false;
     }
+    if (!_parksAsPressed(key, pressed)) {
+      ScratchFile.letGo(path);
+      return true;
+    }
     _keepCold(key, _parkedRef(path, blob));
     return true;
+  }
+
+  /// Whether the hot cel [key] is still the surface [pressed] was, kept
+  /// nowhere — what a park's blob may be kept for ([_park]).
+  bool _parksAsPressed(BrushFrameKey key, BitmapSurface pressed) =>
+      identical(_bakedSurfaces[key], pressed) && _kept(key) == null;
+
+  /// [blob] parked in the run's room on THIS thread and kept from there —
+  /// the whole store laid at once, before anything is drawn ([restoreBaked]),
+  /// where no park is under way to wait for.
+  void _parkHere(BrushFrameKey key, AnicelCelBlob blob) {
+    final path = ScratchCelFiles.write(blob.bytes);
+    if (path != null) {
+      _keepCold(key, _parkedRef(path, blob));
+    }
   }
 
   /// [ref] — bytes already in the room, under a name of their own
@@ -2514,10 +2641,7 @@ class BrushFrameStore {
   })
   bakedSnapshotForSave() {
     return (
-      hot: {
-        for (final MapEntry(:key, value: surface) in _bakedSurfaces.entries)
-          if (!_parkIsThere(key)) key: surface,
-      },
+      hot: Map.fromEntries(_hotTheSaveReads),
       cold: {..._coldCels},
       fileRefs: {..._fileCels},
       // The dirty keys WITH their edit marks — what [adoptSavedFile] needs
@@ -2527,6 +2651,22 @@ class BrushFrameStore {
       },
     );
   }
+
+  /// The hot cels a save reads the tiles of ([bakedSnapshotForSave]): each
+  /// but one handed over as its park.
+  Iterable<MapEntry<BrushFrameKey, BitmapSurface>> get _hotTheSaveReads =>
+      _bakedSurfaces.entries.where((entry) => !_parkIsThere(entry.key));
+
+  /// How many tiles of the pictures a save of this store would read lost
+  /// their landing with a device ([EngineTileLedger.lostItsLanding]) — the
+  /// drawing's: a text's plate is baked again from its words.
+  ///
+  /// ⚠️Asked once [EngineTileLedger.readHereWhatWentWithItsDevice] has
+  /// read what a device took: a tile not read yet has no mark.
+  int tilesThatLostTheirLanding() => _hotTheSaveReads
+      .expand((entry) => entry.value.tiles.values)
+      .where(EngineTileLedger.lostItsLanding)
+      .length;
 
   /// Whether [key] is parked and its park's file stands in the room.
   bool _parkIsThere(BrushFrameKey key) {
@@ -2611,12 +2751,17 @@ class BrushFrameStore {
     _fittedAhead.clear();
   }
 
-  /// Replaces the WHOLE store with loaded cels as COLD-RAM blobs (tests
-  /// and non-file flows), kept behind [pasteboardReach].
+  /// Replaces the WHOLE store with [cels] parked in the run's room on THIS
+  /// thread ([_parkHere]), kept behind [pasteboardReach]: the tests' seed
+  /// (`parkCold`). ↩️Nothing in the app has called it since the open read
+  /// its cels where the file keeps them (R22-C, fdd328bad); 🔢저장
+  /// 2026-12-01 (card
+  /// an-edit-of-a-kept-cel-writes-its-room-copy-on-the-ui-thread) kept it
+  /// for 97 calls in 50 files, which seed a store in one step, no await.
   void restoreBaked(
     Map<BrushFrameKey, AnicelCelBlob> cels, {
     PasteboardReach pasteboardReach = PasteboardReach.whole,
-  }) => _restoreAll(cels, _storeCold, pasteboardReach);
+  }) => _restoreAll(cels, _parkHere, pasteboardReach);
 
   /// Replaces the WHOLE store with FILE-BACKED cels (project open,
   /// R22-C): near-zero RAM — every cel reads from the .anicel on first
@@ -3011,9 +3156,8 @@ class BrushFrameStore {
       _coolingStoodDown = true;
       return false;
     }
-    if (identical(_bakedSurfaces[key], surface) &&
-        _kept(key) == null &&
-        !_storeCold(key, blob)) {
+    if (_parksAsPressed(key, surface) &&
+        !await _storeCold(key, blob, pressed: surface)) {
       _coolingStoodDown = true;
       return false;
     }
@@ -3155,7 +3299,8 @@ class BrushFrameStore {
   }
 
   /// Completes when no background tiering pass is running (tests): the
-  /// cooling, and the parking behind ([parkBehind]).
+  /// cooling, the parking behind ([parkBehind]), and the writes of what
+  /// an edit holds on ([_heldWrittenBehind]).
   ///
   /// 🪦This used to add 「the scratch-disk spill is gone — the saved
   /// .anicel itself is the disk tier」, which was true while an unsaved
@@ -3165,6 +3310,9 @@ class BrushFrameStore {
   Future<void> drainTiering() async {
     await drainCooling();
     await _parkingSettled();
+    while (_heldOnTheWay.isNotEmpty) {
+      await Future.wait([for (final each in _heldOnTheWay.values) each.landed]);
+    }
   }
 
   /// [surface] stored under [key] as a COPY of the cel [source]
@@ -4217,13 +4365,12 @@ final class _KeptBytes {
   }
 }
 
-/// Writes [bytes] at [path] in the run's room: whether the room took
-/// them ([ScratchFile.write]).
-///
-/// ⚠️Made HERE, so the closure crosses with [path] and [bytes] alone
-/// (`onAWorkerReporting`'s 🚨).
-bool Function() _writingToTheRoom(String path, Uint8List bytes) =>
-    () => ScratchFile.write(path, bytes) != null;
+/// [bytes] in a new file of the run's room ([ScratchCelFiles.newPath]),
+/// written on a worker ([ScratchFile.writeOnAWorker]): its path, or null
+/// where the room refused — a park's (`BrushFrameStore._storeCold`,
+/// [BrushFrameStore.holdOnAhead]).
+Future<String?> _inTheRoom(Uint8List bytes) =>
+    ScratchFile.writeOnAWorker(ScratchCelFiles.newPath(), bytes);
 
 /// A cel as a [CelMove] leaves it, with the picture it was worked out [from].
 typedef _MovedCel = ({BitmapSurface from, BitmapSurface moved});

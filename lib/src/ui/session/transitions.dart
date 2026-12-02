@@ -96,15 +96,31 @@ class Transitions {
       _project.activeCutGlobalStartFrame - _project.activeCutMediaStartFrame;
 
   /// The active track's transition spans on the GLOBAL frame axis — the one
-  /// reader for every surface that has to answer a transition question
-  /// (the sheet's のりしろ, the cut view's marks, the compositor's
-  /// ramp). They are plain records so nobody downstream has to know a layer is
-  /// behind them — start, length and the TERM'S MARK, which is what says
-  /// whether the span moves both cuts or only its own.
-  List<TransitionSpan> get activeTrackTransitionSpans => [
-    for (final entry in activeTrackTransitionRowShown.instructions.entries)
-      transitionSpanOf(entry),
-  ];
+  /// reader for every surface that has to answer where a transition lies
+  /// (the sheet's のりしろ, the cut view's marks, where the open cut
+  /// stands). They are plain records so nobody downstream has to know a
+  /// layer is behind them — start, length and the TERM'S MARK, which is what
+  /// says whether the span moves both cuts or only its own.
+  ///
+  /// ⚠️Eye-blind: these say where a cut LIES, which the row's eye does not
+  /// change. What the composite takes is [activeTrackCompositedSpans].
+  List<TransitionSpan> get activeTrackTransitionSpans =>
+      _spansOfRow(activeTrackTransitionRowShown);
+
+  /// The active track's transition spans as the COMPOSITE takes them — the
+  /// editing canvas's fade and screens: [activeTrackTransitionSpans] with
+  /// the row's eye asked, as [transitionSpansOfTrack] asks it of every
+  /// track, so the canvas, a scrub and a cut's run agree with the film.
+  ///
+  /// 🗣️a-transition-row-turned-off-still-fades-in-the-cut (유저 2026-12-01):
+  /// 「켰을때는 지금이랑 동일 … OL에서 자체적으로 FI FO 거는거같아서 그거
+  /// 없애란거. 어디서보든 트랜지션 없는거처럼 맞음.」 The editing fade read
+  /// the eye-blind spans, so with the row off an O.L still thinned each cut
+  /// on its side of the boundary, and in a cut's のりしろ the share it
+  /// thinned took the cut before it from the track stack. WHERE a cut
+  /// stands — its のりしろ, the sheet's lead — stays eye-blind.
+  List<TransitionSpan> get activeTrackCompositedSpans =>
+      _compositedSpansOf(activeTrackTransitionRowShown);
 
   /// The active track's transition row as a drag in flight shows it, so the
   /// canvas's fade and the ruler's margin and name follow the hand
@@ -591,9 +607,10 @@ class Transitions {
   ///
   /// Dialog-free like its direction-row twin (UI-R25 #2): it takes the first
   /// transition term and the Edit Instance dialog changes it afterwards. The
-  /// grips own the length from then on — and a span only DOES anything once
-  /// it has been dragged across a cut boundary, which is the rule the
-  /// geometry enforces rather than this verb.
+  /// grips own the length from then on — and an O.L only DOES anything once
+  /// it has been dragged across a cut boundary (a one-sided fade, D26, only
+  /// inside its cut), which is the rule the geometry enforces rather than
+  /// this verb.
   void createTransitionSpanAtPlayhead() =>
       _execute(_spanCreationCommand(transitionSpanCreationOrNull));
 
@@ -735,20 +752,24 @@ class Transitions {
   /// A hidden transition row contributes NOTHING (B5③ 2026-08-17: 「비지블
   /// = 해당 합성 반영/미반영」) — the composite plan's own visibility law,
   /// said of the one row whose contribution is fades instead of pixels.
-  /// The row still draws its spans; only playback stops fading. Asked as
+  /// The row still draws its spans; only the composite stops fading — the
+  /// film, the export and the editing canvas
+  /// ([activeTrackCompositedSpans]). Asked as
   /// `rowVisible` (the hidden-folder law's one door, ratcheted by
   /// `hidden_folder_is_hidden_test`); the fixture lives in no folder, so
   /// the singleton stack it stands in is its own.
   List<TransitionSpan> transitionSpansOfTrack(TrackId trackId) {
     final transition = _project.trackById(trackId)?.transitionLayer;
-    if (transition == null || !<Layer>[transition].rowVisible(transition)) {
-      return const [];
-    }
-    return [
-      for (final entry in transition.instructions.entries)
-        transitionSpanOf(entry),
-    ];
+    return transition == null ? const [] : _compositedSpansOf(transition);
   }
+
+  /// [row]'s spans as the composite takes them: none with its eye shut.
+  List<TransitionSpan> _compositedSpansOf(Layer row) =>
+      <Layer>[row].rowVisible(row) ? _spansOfRow(row) : const [];
+
+  List<TransitionSpan> _spansOfRow(Layer row) => [
+    for (final entry in row.instructions.entries) transitionSpanOf(entry),
+  ];
 
   /// One instruction event as a geometry span, WITH its term's mark — the
   /// project's one reading ([transitionSpanOfEvent], whose note says why the

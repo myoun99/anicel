@@ -4,6 +4,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import '../../core/on_a_worker.dart';
+
 /// Writing and reading one file in the app container's per-run room —
 /// the mechanism, with no opinion about WHICH room or what the bytes mean.
 ///
@@ -47,12 +49,36 @@ class ScratchFile {
       File(path).parent.createSync(recursive: true);
       final part = File(partPath)..writeAsBytesSync(bytes, flush: true);
       part.renameSync(path);
+      debugWritten?.call(path);
       return path;
     } on Object {
       remove(partPath);
       return null;
     }
   }
+
+  /// [write] on a worker ([onAWorker]): [path], or null where the room
+  /// refused. 🚨THE ROAD A WRITE TO THE ROOM TAKES FROM THE UI THREAD — a
+  /// park (`BrushFrameStore._storeCold`, `holdOnAhead`), what an edit holds
+  /// on (`BrushFrameStore._heldWrittenBehind`), an undo payload
+  /// (`VolatileScratchFiles.write`). [path] is named on this isolate, where
+  /// the room's names are counted. ⚠️Not where a kept cel's whole remake
+  /// runs here (`remakeKeptCel`'s two places, a decision of 11-14 each),
+  /// nor the tests' seed (`BrushFrameStore.restoreBaked`).
+  ///
+  /// 🔬Card an-edit-of-a-kept-cel-writes-its-room-copy-on-the-ui-thread
+  /// (저장 2026-12-01, Surface, no window): a write here is a neighbour,
+  /// a flush and a rename — p50 2.3–5.3 · p90 4.8–14.1 · the longest 16–155
+  /// ms a cel of S5_BA's cut 352, run to run — and it fell on the UI thread
+  /// wherever an edit landed or the undo stack spilled.
+  static Future<String?> writeOnAWorker(String path, Uint8List bytes) =>
+      onAWorker(_writing(path, bytes));
+
+  /// Told of each write THIS isolate makes ([write]) once its bytes stand
+  /// under their name — what a pin reads to tell a park written on a worker
+  /// from one written here, and lands an edit through while one is written.
+  @visibleForTesting
+  static void Function(String path)? debugWritten;
 
   /// [write], for [length] bytes that arrive a block at a time and are too
   /// many to hold — a carried movie the room keeps for an undo
@@ -190,3 +216,10 @@ class ScratchFile {
 
   static final Set<Future<void>> _lettingGo = {};
 }
+
+/// Writes [bytes] at [path] ([ScratchFile.write]).
+///
+/// ⚠️Made HERE, so the closure crosses with [path] and [bytes] alone
+/// (`onAWorkerReporting`'s 🚨).
+String? Function() _writing(String path, Uint8List bytes) =>
+    () => ScratchFile.write(path, bytes);

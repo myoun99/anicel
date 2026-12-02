@@ -362,6 +362,24 @@ class GpuEngine {
     );
   });
 
+  /// What the device's allocator holds of the GPU's memory in blocks
+  /// ([GpuAllocatorBlocks]), as it said when it was last read — read again
+  /// on the engine's thread at each ask, which waits for none of it: an ask
+  /// says what the ask before it had read. Null till one was read, and
+  /// where the allocator keeps no such account.
+  GpuAllocatorBlocks? get allocatorBlocks => using((arena) {
+    final report = arena<rust.BlocksReport>();
+    rust.engineBlocks(_engine, report);
+    final said = report.ref;
+    return said.said == 0
+        ? null
+        : (
+            reserved: said.reserved,
+            allocated: said.allocated,
+            blocks: said.blocks,
+          );
+  });
+
   /// The bytes the engine keeps for pictures that are no picture's. Every
   /// [GpuScreen]'s canvas lies in slots of one pool of the engine's, as a
   /// cel's tiles do in a [GpuPool]'s, and a page of it stays made for the
@@ -1078,6 +1096,12 @@ typedef GpuVideoMemory = ({
   int? inSystem,
   int? total,
 });
+
+/// What an engine's device allocator holds of the GPU's memory, in bytes:
+/// all it has taken in blocks (`reserved`) — what the driver bills the
+/// process —, what of them it has handed out (`allocated`), and how many
+/// blocks those are.
+typedef GpuAllocatorBlocks = ({int reserved, int allocated, int blocks});
 
 /// A tile with nothing on it, as a tile set names one.
 const _noTile = 0xFFFFFFFF;
@@ -3607,8 +3631,8 @@ class GpuMask implements _OfAnEngine, Finalizable {
 
   /// [made] on [engine], [bytes] a byte a pixel: freed by [free], or with
   /// the object where nothing freed it — a selection's mask lives as long
-  /// as the clip that asked for it (the app's `SelectionClip`), as a
-  /// stamp's picture does ([GpuStampPicture]).
+  /// as the clip that asked for it (the app's `SelectionClip`) holds it, as
+  /// a stamp's picture does ([GpuStampPicture]).
   factory GpuMask._kept(
     GpuEngine engine,
     Pointer<rust.MaskPlane> made,
@@ -4055,6 +4079,12 @@ class GpuScreen implements _OfAnEngine {
   /// reduction costs). ↩️It took the display's scale too till then, for
   /// the halving stage it read under 1/16.
   ///
+  /// [ground] is a colour the canvas is laid over across [rect] —
+  /// straight, `A<<24 | B<<16 | G<<8 | R`, its alpha its strength — so
+  /// the surface holds the two as one picture, laid by the law the
+  /// composite lays a row by; 0 lays none (the engine's
+  /// `Screen::show_over` has why).
+  ///
   /// 🚨WHY IT DID NOT SHOW IS THE NEXT [GpuEngine.done]'S of this isolate
   /// — the one its frame is put up by (`ScreenTexture.present`), asked in
   /// the turn the frame is drawn: a done asked after another body handed
@@ -4064,6 +4094,7 @@ class GpuScreen implements _OfAnEngine {
     required List<double> inverse,
     required GpuSampling sampling,
     required (int, int, int, int) rect,
+    int ground = 0,
   }) {
     if (inverse.length != 6) {
       throw ArgumentError('an inverse of ${inverse.length}, not 6');
@@ -4077,6 +4108,7 @@ class GpuScreen implements _OfAnEngine {
         sampling.id,
         _engine._toDrawOn(target, rect),
         _edges(arena, rect),
+        ground,
       ),
     );
   }
@@ -4248,6 +4280,9 @@ class GpuExport implements _OfAnEngine {
   Pointer<rust.Export> get _export => _given.ofIt;
   final _Held<rust.Export> _given;
 
+  /// The engine its frames are made on.
+  GpuEngine get engine => _engine;
+
   /// The picture of [width] × [height] from the top-left pixel of
   /// [surface] — a frame as the screen shows it, premultiplied — copied on
   /// the GPU for the conversions: what the canvas shows is what a file is
@@ -4262,7 +4297,7 @@ class GpuExport implements _OfAnEngine {
     if (shown == nullptr) {
       throw GpuRefused(_lastError());
     }
-    return GpuShown._(_engine, shown, width, height);
+    return GpuShown._(this, shown, width, height);
   }
 
   /// A [width] × [height] frame this export makes, laid with [ground] —
@@ -4371,7 +4406,7 @@ class GpuExport implements _OfAnEngine {
     if (shown == nullptr) {
       throw GpuRefused(_lastError());
     }
-    return GpuShown._(_engine, shown, width, height);
+    return GpuShown._(this, shown, width, height);
   }
 
   void _laid(bool laid) {
@@ -4553,11 +4588,24 @@ class GpuExport implements _OfAnEngine {
 /// A frame as the screen shows it, copied on the GPU for the export's
 /// conversions ([GpuExport.shown]).
 class GpuShown implements _OfAnEngine {
-  GpuShown._(this._engine, Pointer<rust.Shown> shown, this.width, this.height)
+  GpuShown._(this.export, Pointer<rust.Shown> shown, this.width, this.height)
     : _given = _Held(shown, 'a shown frame');
 
+  /// The export that made it: what reads it back, converts it and lays
+  /// over it — its own engine's, whichever engine the app has by then.
+  ///
+  /// 🚨A FRAME IS READ BY THE EXPORT THAT MADE IT (card the-screen-stands-
+  /// again-but-the-apps-own-pictures-do-not, 관제 2026-12-01 09:51: 「기다린
+  /// 뒤 지금의 엔진을 묻는」 자리를 「가족으로 닫을 것」). ↩️What read a frame
+  /// asked the app for its export again, after the wait the frame was made
+  /// in: a device gone in between, the app on its next engine, and that
+  /// engine's export was handed the last one's frame — refused by name
+  /// (`a job on one engine named what another engine made`), twelve
+  /// readers of one shape.
+  final GpuExport export;
+
   @override
-  final GpuEngine _engine;
+  GpuEngine get _engine => export._engine;
   Pointer<rust.Shown> get _shown => _given.ofIt;
   final _Held<rust.Shown> _given;
 
@@ -5516,6 +5564,35 @@ final class GpuSelectionMasks {
       _engine._its(by)._mask,
     ),
     mask._length,
+  );
+
+  /// The window of [mask] over the pixel box [width] × [height] whose
+  /// top-left pixel is ([x], [y]) — canvas pixels, a part of [mask]'s own
+  /// box — as a mask of its own, the mask's bytes there: what a verb
+  /// reads of a selection where it reads a part of it (a lift over the
+  /// ink its tiles hold, which gathers over its mask's box, not over the
+  /// selection's whole one). Kept on the GPU as [selection]'s masks are;
+  /// the work is submitted and nothing waits for it. Refused where
+  /// another engine made [mask] ([_OfAnEngine]), and where the window
+  /// holds no pixel or is no part of [mask]'s box.
+  GpuMask window(
+    GpuMask mask, {
+    required int x,
+    required int y,
+    required int width,
+    required int height,
+  }) => GpuMask._kept(
+    _engine,
+    rust.selectionMaskWindow(
+      _masks,
+      _engine._engine,
+      _engine._its(mask)._mask,
+      x,
+      y,
+      width,
+      height,
+    ),
+    width * height,
   );
 
   /// The AREA [program] spells over [points] on the pixel box [width] ×
@@ -6998,15 +7075,53 @@ class SharedTexture {
   /// texture's one buffer is what it shows each paint: nothing to tell.
   bool show(int slot) => Platform.isAndroid || shim.textureShow(id, slot);
 
-  /// Flutter must no longer show the texture: on Linux nothing tells the
-  /// plugin when Flutter stops drawing it (linux/gpu_engine_plugin.cc).
-  void unregister() {
+  /// Flutter must no longer show the texture — done once Flutter reads
+  /// none of it any more, where the platform tells when that is, and at
+  /// once where it does not. 🚨THE SURFACES IT WAS REGISTERED WITH ARE
+  /// FREED AFTER THAT, NEVER BEFORE (the app's `outOfFluttersHands`).
+  ///
+  /// Windows tells: an unregistered texture is let go on Flutter's raster
+  /// thread, and its completion says so
+  /// (flutter_windows_texture_registrar.cc, `UnregisterTexture`). Till
+  /// then Flutter may open a surface's shared handle — at the texture's
+  /// first paint, not as it is registered (external_texture_d3d.cc,
+  /// `handle != last_surface_handle_`) —, and a handle closed under it
+  /// fails to open, or, its value given to a surface made since, opens
+  /// that one. On Linux nothing tells the plugin when Flutter stops
+  /// drawing it (linux/gpu_engine_plugin.cc); ⏳Android's, iOS' and
+  /// macOS' are not read for when they let a buffer go.
+  Future<void> unregister() {
     rust.screenReadsForget(id);
     if (Platform.isAndroid) {
       unawaited(_plugin.invokeMethod<void>('release', {'textureId': id}));
-      return;
+      return Future.value();
+    }
+    if (Platform.isWindows) {
+      return _LetGoByFlutter.of(id);
     }
     shim.textureUnregister(id);
+    return Future.value();
+  }
+}
+
+/// Windows' textures on their way out of Flutter's hands, each done as
+/// Flutter says it reads none of it any more ([SharedTexture.unregister]).
+abstract final class _LetGoByFlutter {
+  static final Map<int, Completer<void>> _going = {};
+
+  /// Told on Flutter's raster thread — or the one that asked, where
+  /// Flutter held no such texture — and heard on this isolate, a turn
+  /// later: it keeps no isolate alive for it.
+  static final NativeCallable<Void Function(Int64)> _told =
+      NativeCallable<Void Function(Int64)>.listener(_heard)
+        ..keepIsolateAlive = false;
+
+  static void _heard(int id) => _going.remove(id)?.complete();
+
+  static Future<void> of(int id) {
+    final going = _going[id] = Completer<void>();
+    shim.textureUnregisterTold(id, _told.nativeFunction);
+    return going.future;
   }
 }
 

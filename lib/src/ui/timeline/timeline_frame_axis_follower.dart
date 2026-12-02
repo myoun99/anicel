@@ -211,14 +211,17 @@ class TimelineFrameAxisFollower {
       return null;
     }
     final position = controller.position;
-    final (:bucket, :trailing) = _cutAt(
-      nextPageScrollOffset(
-        (offset: position.pixels, viewport: position.viewportDimension),
-        extent: cellExtent(),
-        runSteps: runFrames,
-      ),
+    final to = nextPageScrollOffset(
+      (offset: position.pixels, viewport: position.viewportDimension),
+      extent: cellExtent(),
+      runSteps: runFrames,
     );
-    return (bucket: bucket, builtFrames: _builtWith(trailing));
+    final (:bucket, :trailing) = _cutAt(to);
+    return (
+      bucket: bucket,
+      builtFrames: _builtWith(trailing),
+      along: to - position.pixels,
+    );
   }
 
   ScrollPosition? _watchedPosition;

@@ -14,7 +14,7 @@ use super::contours::{RunContours, runs_hold, walked};
 use super::region::{Combine, Operand, RegionMask, Step};
 use super::runs::{MaskRuns, SelectionRuns};
 use super::within::MaskWithin;
-use super::{Finish, MaskBox, MaskPasses, Part};
+use super::{Finish, Mask, MaskBox, MaskPasses, Part};
 use crate::device::{Engine, Sent, hands_bytes, let_go, let_go_bytes, on_thread_of};
 use crate::kernels::dab::abi::told_body;
 use crate::fail;
@@ -142,6 +142,56 @@ pub unsafe extern "C" fn gpu_engine_selection_mask_cut(
         Some(plane) => MaskPlane::kept(engine, plane, mask.at, mask.size),
         None => std::ptr::null_mut(),
     })
+}
+
+/// The window of `mask` over the pixel box `width` × `height` whose
+/// top-left pixel is (`x`, `y`) — canvas pixels, a part of the mask's own
+/// box — as a plane of its own, kept for the app: the mask's bytes there,
+/// cut by the pass an area's pieces are cut by ([`MaskPasses::crop`]). What
+/// a verb reads of a selection where it reads a part of it — a lift over
+/// the ink its tiles hold, which gathers over its mask's box
+/// (`cel_pixel::lift`), not over the selection's whole one. The work is
+/// submitted, and what reads the plane after it reads it done: no one
+/// waits. Null where the window holds no pixel or is no part of the
+/// mask's box; see the last error.
+///
+/// 🗣️관제 2026-12-01 09:39 (card a-transform-drag-reads-the-whole-
+/// selection-box ③′): 「선택 마스크의 창을 내는 ABI 문 하나」 — 🔬a lift
+/// told with no wait gathered over the selection's whole box, a picture
+/// its size, where the ink it took lay in a corner of it.
+///
+/// # Safety
+/// `masks` and `engine` are live, the masks compiled on `engine`, and
+/// `mask` is a live plane made on `engine`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_selection_mask_window(
+    masks: *const SelectionMasks,
+    engine: *const Engine,
+    mask: *const MaskPlane,
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+) -> *mut MaskPlane {
+    // SAFETY: see the function's contract.
+    let (masks, engine, mask) = unsafe { (&*masks, &*engine, (*mask).mask()) };
+    engine.on_thread(|| match window(masks, engine, &mask, [x, y, width, height]) {
+        Some((plane, size)) => MaskPlane::kept(engine, plane, (x, y), size),
+        None => std::ptr::null_mut(),
+    })
+}
+
+/// [`gpu_engine_selection_mask_window`]'s plane and the box it holds:
+/// `part` — left, top, width and height, canvas pixels — of `mask`.
+fn window(
+    masks: &SelectionMasks,
+    engine: &Engine,
+    mask: &Mask<'_>,
+    part: [i32; 4],
+) -> Option<(wgpu::Buffer, MaskBox)> {
+    let parts = parts_of(&part, mask.at)?;
+    let plane = masks.passes.crop(engine, mask.plane, mask.size, &parts)?.pop()?;
+    Some((plane, parts[0].size()))
 }
 
 /// The AREA `program` spells over `points` ([`steps_of`]) on the pixel box

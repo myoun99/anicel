@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
 import '../../core/red_and_blue_swapped.dart';
+import '../../native/out_of_flutters_hands.dart';
 import '../../native/screen_texture.dart';
 import '../text/pixel_size_label.dart';
 import 'frame_stats.dart';
@@ -192,12 +193,10 @@ class _ScreenCheckState extends State<ScreenCheck> {
     } on Object catch (error) {
       return (name: probe.name, found: 'failed: $error', laid: laid);
     } finally {
-      texture?.unregister();
       if (mounted) {
         setState(() => _shown = null);
       }
-      await SchedulerBinding.instance.endOfFrame;
-      surface?.free();
+      await outOfFluttersHands([?texture], [?surface]);
     }
   }
 

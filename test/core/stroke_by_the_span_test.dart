@@ -1,0 +1,117 @@
+import 'package:anicel/src/core/stroke_by_the_span.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// 🔬WHAT THE APP DID THROUGH THE NEWEST STROKE, BY THE SPAN
+/// ([StrokeByTheSpan]; card the-first-stroke-on-a-cel-just-moved-to-stalls-
+/// a-fifth-of-a-second, 검증/서피스 2026-12-01 21:38): a line that stood at
+/// a quarter till its pen lifted, eight strokes of eight, only while the
+/// debug window was shut — read after the fact, by which row is empty in
+/// the spans it stood.
+void main() {
+  const span = StrokeByTheSpan.spanMicros;
+  const pressedAt = 7000000;
+  var now = pressedAt;
+
+  setUp(() {
+    now = pressedAt;
+    StrokeByTheSpan.debugMicros = () => now;
+    StrokeByTheSpan.forget();
+  });
+  tearDown(() {
+    StrokeByTheSpan.debugMicros = null;
+    StrokeByTheSpan.forget();
+  });
+
+  String rowOf(StrokeDid what) => StrokeByTheSpan.lines().singleWhere(
+    (line) => line.startsWith(' ${what.row.padRight(7)}'),
+  );
+
+  test('every row is there with no stroke pressed, none counted and no '
+      'lift — and what happens before a press is no stroke\'s', () {
+    StrokeByTheSpan.did(StrokeDid.points);
+    StrokeByTheSpan.lifted();
+
+    final lines = StrokeByTheSpan.lines();
+    expect(lines.first, 'STROKE  by 50 ms  lift —');
+    expect(lines, hasLength(1 + StrokeDid.values.length));
+    for (final what in StrokeDid.values) {
+      expect(
+        rowOf(what),
+        ' ${what.row.padRight(7)}${'.' * StrokeByTheSpan.spans}',
+        reason: what.name,
+      );
+    }
+  });
+
+  test('each is counted in the span it fell in from the press: the first '
+      'holds the press\'s own and all short of a span after, the last '
+      'ends where the spans do', () {
+    StrokeByTheSpan.pressed();
+    StrokeByTheSpan.did(StrokeDid.points);
+    now = pressedAt + span - 1;
+    StrokeByTheSpan.did(StrokeDid.points);
+    now = pressedAt + span;
+    StrokeByTheSpan.did(StrokeDid.points);
+    now = pressedAt + span * StrokeByTheSpan.spans - 1;
+    StrokeByTheSpan.did(StrokeDid.steps, 3);
+    now = pressedAt + span * StrokeByTheSpan.spans;
+    StrokeByTheSpan.did(StrokeDid.steps);
+
+    expect(StrokeByTheSpan.counted(StrokeDid.points).take(3), [2, 1, 0]);
+    expect(
+      StrokeByTheSpan.counted(StrokeDid.steps),
+      [...List.filled(StrokeByTheSpan.spans - 1, 0), 3],
+      reason: 'past the last span, of no span',
+    );
+    expect(
+      StrokeByTheSpan.counted(StrokeDid.queued),
+      everyElement(0),
+      reason: 'a row counts its own',
+    );
+  });
+
+  test('what happened at a time told after is counted where that time '
+      'fell — and not at all where it was before the press', () {
+    StrokeByTheSpan.pressed();
+    now = pressedAt + span * 9;
+    StrokeByTheSpan.didAt(StrokeDid.rasters, pressedAt + span * 4 + 10);
+    StrokeByTheSpan.didAt(StrokeDid.rasters, pressedAt);
+    StrokeByTheSpan.didAt(StrokeDid.rasters, pressedAt - 1);
+
+    expect(
+      StrokeByTheSpan.counted(StrokeDid.rasters).take(6),
+      [1, 0, 0, 0, 1, 0],
+    );
+  });
+
+  test('a row writes a character a span: none, the count to nine, and '
+      'more than nine', () {
+    StrokeByTheSpan.pressed();
+    StrokeByTheSpan.did(StrokeDid.asked, 9);
+    now = pressedAt + span * 2;
+    StrokeByTheSpan.did(StrokeDid.asked, 10);
+    now = pressedAt + span * 3;
+    StrokeByTheSpan.did(StrokeDid.asked);
+
+    expect(
+      rowOf(StrokeDid.asked),
+      ' asked  9.+1${'.' * (StrokeByTheSpan.spans - 4)}',
+    );
+  });
+
+  test('the lift is written by how long after the press it came, and a '
+      'press after it counts anew: nothing of the stroke before, no lift', () {
+    StrokeByTheSpan.pressed();
+    StrokeByTheSpan.did(StrokeDid.up);
+    now = pressedAt + 603999;
+    StrokeByTheSpan.lifted();
+    expect(StrokeByTheSpan.lines().first, 'STROKE  by 50 ms  lift 603 ms');
+
+    now = pressedAt + 4000000;
+    StrokeByTheSpan.pressed();
+    expect(StrokeByTheSpan.lines().first, 'STROKE  by 50 ms  lift —');
+    expect(StrokeByTheSpan.counted(StrokeDid.up), everyElement(0));
+    StrokeByTheSpan.did(StrokeDid.up);
+    expect(StrokeByTheSpan.counted(StrokeDid.up).first, 1);
+  });
+}

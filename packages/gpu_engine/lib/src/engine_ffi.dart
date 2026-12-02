@@ -251,6 +251,27 @@ external void engineVideoMemory(
   Pointer<VideoMemoryReport> report,
 );
 
+/// What `gpu_engine_blocks` writes (device.rs `BlocksReport`): what the
+/// device's allocator holds in blocks, where [said] is not 0.
+final class BlocksReport extends Struct {
+  @Uint64()
+  external int reserved;
+  @Uint64()
+  external int allocated;
+  @Uint32()
+  external int blocks;
+  @Uint32()
+  external int said;
+}
+
+@Native<Void Function(Pointer<Engine>, Pointer<BlocksReport>)>(
+  symbol: 'gpu_engine_blocks',
+)
+external void engineBlocks(
+  Pointer<Engine> engine,
+  Pointer<BlocksReport> report,
+);
+
 @Native<Bool Function(Pointer<Engine>)>(symbol: 'gpu_engine_gone')
 external bool engineGone(Pointer<Engine> engine);
 
@@ -821,6 +842,27 @@ external Pointer<MaskPlane> selectionMaskCut(
   Pointer<Engine> engine,
   Pointer<MaskPlane> mask,
   Pointer<MaskPlane> by,
+);
+
+@Native<
+  Pointer<MaskPlane> Function(
+    Pointer<SelectionMasks>,
+    Pointer<Engine>,
+    Pointer<MaskPlane>,
+    Int32,
+    Int32,
+    Int32,
+    Int32,
+  )
+>(symbol: 'gpu_engine_selection_mask_window')
+external Pointer<MaskPlane> selectionMaskWindow(
+  Pointer<SelectionMasks> masks,
+  Pointer<Engine> engine,
+  Pointer<MaskPlane> mask,
+  int x,
+  int y,
+  int width,
+  int height,
 );
 
 @Native<
@@ -1464,6 +1506,7 @@ external void screenComposeOver(
     Uint32,
     Pointer<Texture>,
     Pointer<Uint32>,
+    Uint32,
   )
 >(symbol: 'gpu_engine_screen_show')
 external void screenShow(
@@ -1474,6 +1517,7 @@ external void screenShow(
   int sampling,
   Pointer<Texture> target,
   Pointer<Uint32> rect,
+  int ground,
 );
 
 @Native<Pointer<Export> Function(Pointer<Engine>)>(

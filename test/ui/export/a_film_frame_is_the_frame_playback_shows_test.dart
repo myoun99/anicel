@@ -35,7 +35,6 @@ import 'package:anicel/src/ui/export/export_plan.dart';
 import 'package:anicel/src/ui/panel_pictures.dart';
 import 'package:anicel/src/ui/export/still_image_encoders.dart'
     show ExportLayerRow;
-import 'package:anicel/src/native/app_gpu_engine.dart' show appGpuExport;
 import 'package:anicel/src/ui/frame_shots.dart'
     show debugOverlayRasters, pictureOfLaid;
 
@@ -1004,7 +1003,7 @@ void main() {
               ], mode);
               Future<(GpuShown, ui.Image)> at(int index) async {
                 final frame = await run.frame(index);
-                return (frame, pictureOfLaid(appGpuExport, frame));
+                return (frame, pictureOfLaid(frame));
               }
 
               return (await at(0), await at(1));

@@ -1,3 +1,5 @@
+import '../core/stroke_by_the_span.dart';
+
 /// 🚨★★WHICH OF A SCREEN'S SURFACES THE NEXT FRAME IS DRAWN ON: one Flutter
 /// can no longer read — none drawn on while Flutter's GPU may still read
 /// what it showed (`ScreenTexture`).
@@ -103,7 +105,9 @@ final class ScreenTurns {
   bool get waiting => _waitingSince != null;
 
   /// The surface the next frame is drawn on, [frame] being the frames of
-  /// the app's begun so far — or null: it waits, and is counted.
+  /// the app's begun so far — or null: it waits, and is counted — each
+  /// time it is turned back so, in the span of the newest stroke it fell
+  /// in ([StrokeByTheSpan]).
   int? take(int frame) {
     _hear();
     final (:free, :unread) = _pick(frame);
@@ -123,6 +127,7 @@ final class ScreenTurns {
       }
       return _took(unread, now);
     }
+    StrokeByTheSpan.did(StrokeDid.waited);
     return null;
   }
 
@@ -145,7 +150,23 @@ final class ScreenTurns {
       _letGoAt[before] = frame;
     }
     _shown = surface;
+    if (_held == surface) {
+      _held = null;
+    }
   }
+
+  /// The surface a frame drawn ahead is on ([hold]) — null where none is.
+  int? get held => _held;
+  int? _held;
+
+  /// [surface], taken ([take]), holds a frame drawn ahead of where its
+  /// screen will stand (`ScreenTexture.drawAhead`): no frame is drawn on
+  /// it till that one is up ([shown]) or let go of ([release]).
+  void hold(int surface) => _held = surface;
+
+  /// The frame drawn ahead is let go of unseen: its surface, never in a
+  /// tree, is in the turn again.
+  void release() => _held = null;
 
   /// The screen is let go of: no longer counted cut.
   void dispose() {
@@ -197,7 +218,7 @@ final class ScreenTurns {
     int? freeAt;
     int? unreadAt;
     for (var surface = 0; surface < surfaces; surface += 1) {
-      if (surface == _shown) {
+      if (surface == _shown || surface == _held) {
         continue;
       }
       // Never up sorts first: it was never in a tree.
