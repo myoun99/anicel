@@ -11,6 +11,8 @@ library;
 
 import 'dart:math' as math;
 
+import '../layout/device_grid.dart';
+
 /// Where the boundary BEFORE frame [frameIndex] lands along the frame axis,
 /// counted from frame 0's — THE frame→pixel law. Every frame-axis position
 /// on every panel is read through it, and [timelineFrameAt] reads it back.
@@ -27,6 +29,24 @@ double timelineFrameEdge(int frameIndex, double cellExtent) {
   final exact = frameIndex * cellExtent;
   return cellExtent >= 1 ? exact.roundToDouble() : exact;
 }
+
+/// Where a block's [edge] along the frame axis — a boundary the law laid
+/// ([timelineFrameEdge]), in a box whose start is on [grid] — is painted:
+/// on the device pixel nearest it ([DeviceGrid.nearest]), so two blocks
+/// that meet there meet on one column of them. Each drawn over a fraction
+/// of a pixel, they covered it in part each and the ground under them
+/// showed between (cut-blocks-need-a-line-between-them, 검증/서피스
+/// 2026-12-02: 「줌아웃한 꼴에서 맞닿은 두 컷의 틈 사이 가운데에 물리 1px 회색
+/// 이음」 — measured 12-03 at 1.25 and 1.5, never at 1 and 2).
+///
+/// ⛔Not while a cell is under a device pixel: 🗣️F-220 — there a cell is
+/// left where it falls, since rounding would stack boundaries on one pixel
+/// and leave a one-frame block no width at all.
+double timelineFrameEdgeOnTheGrid(
+  double edge,
+  double cellExtent,
+  DeviceGrid grid,
+) => cellExtent * grid.ratio >= 1 ? grid.nearest(edge) : edge;
 
 /// The playhead's cell along the frame axis, counted from frame 0's
 /// boundary: the cell the law lays ([timelineFrameEdge]), and never under

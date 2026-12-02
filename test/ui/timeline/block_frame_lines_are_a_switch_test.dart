@@ -294,6 +294,8 @@ void main() {
           final local = timelineTilePaperOnTheGrid(
             piece.rect.shift(Offset(-origin, 0)),
             const DeviceGrid(dpr),
+            axis: painter.axis,
+            cellExtent: painter.frameCellExtent,
           );
           field.rrectFill(
             local.left * dpr,

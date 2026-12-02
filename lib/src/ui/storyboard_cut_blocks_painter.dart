@@ -19,7 +19,7 @@ import 'theme/app_theme.dart';
 import 'timeline/layer_label_controls.dart' show layerMarkColor;
 import 'timeline/timeline_cell_style.dart';
 import 'timeline/timeline_frame_coordinate_policy.dart'
-    show timelineFrameAt, timelineFrameEdge;
+    show timelineFrameAt, timelineFrameEdge, timelineFrameEdgeOnTheGrid;
 import 'timeline/timeline_frame_geometry.dart';
 import 'timeline/timeline_frame_range_policy.dart'
     show timelineRunLengthLabel;
@@ -398,21 +398,16 @@ class StoryboardCutBlocksPainter extends CustomPainter
   /// block that many cells too far right.
   ///
   /// It is the geometry's own [TimelineFrameGeometry.edgeAt] — the frame
-  /// axis' one law (F-220) — rather than a copy of it, put on the device
-  /// grid ([DeviceGrid.nearest]): two cuts that touch meet on one device
-  /// column. Each drawn over a fraction of a pixel, they covered it in
-  /// part each and the row's ground showed between their partings
-  /// (cut-blocks-need-a-line-between-them, 검증/서피스 12-02: 「맞닿은 두
-  /// 컷의 틈 사이 가운데에 물리 1px 회색 이음」 — measured 7C7B7A at 1.5).
-  ///
-  /// ⛔Not while a frame's cell is under a device pixel: 🗣️F-220 — under a
-  /// pixel a cell is left where it falls, since rounding there would stack
-  /// boundaries on one pixel and leave a short cut no width at all
-  /// ([timelineFrameEdge]).
-  double _left(int frame) {
-    final edge = geometry.value.edgeAt(frame);
-    return _cellExtent * devicePixelRatio >= 1 ? _grid.nearest(edge) : edge;
-  }
+  /// axis' one law (F-220) — rather than a copy of it, painted on the
+  /// device grid as every block's edge is ([timelineFrameEdgeOnTheGrid]):
+  /// two cuts that touch meet on one device column, where the row's ground
+  /// showed between their partings (cut-blocks-need-a-line-between-them —
+  /// measured 7C7B7A at 1.5).
+  double _left(int frame) => timelineFrameEdgeOnTheGrid(
+    geometry.value.edgeAt(frame),
+    _cellExtent,
+    _grid,
+  );
 
   DeviceGrid get _grid => DeviceGrid(devicePixelRatio);
 

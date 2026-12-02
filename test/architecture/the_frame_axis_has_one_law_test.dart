@@ -34,8 +34,9 @@ void main() {
   /// Every product the frame-axis code keeps, and why it is not a boundary.
   const ledger = <String, (int, String)>{
     'lib/src/ui/timeline/timeline_frame_coordinate_policy.dart': (
-      1,
-      'the law itself',
+      2,
+      'the law itself, and how many device pixels a cell spans — F-220\'s '
+          'threshold on the device grid, not a position',
     ),
     'lib/src/ui/timeline/timeline_beat_lines.dart': (
       2,

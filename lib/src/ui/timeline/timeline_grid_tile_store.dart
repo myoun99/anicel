@@ -19,8 +19,18 @@ import '../layout/device_grid.dart';
 import '../text/word_bake.dart';
 import '../text/word_condensation.dart';
 import '../quiet_turns.dart';
-import 'axis_turn.dart' show endAlong, offsetAlong, sizeAlong, startAlong;
+import 'axis_turn.dart'
+    show
+        endAcross,
+        endAlong,
+        offsetAlong,
+        rectAlong,
+        sizeAlong,
+        startAcross,
+        startAlong;
 import 'inbetween_mark_painter.dart' show InbetweenMarkOps;
+import 'timeline_frame_coordinate_policy.dart'
+    show timelineFrameEdgeOnTheGrid;
 import 'timeline_frame_window.dart';
 import '../text/laid_out_glyph.dart';
 import 'timeline_grid_tile_ops.dart';
@@ -2162,7 +2172,12 @@ void timelineGridEmitSubstrate(
   // decides nothing — every box, corner and colour below is asked of the
   // painter.
   for (final piece in substrate.paper) {
-    final local = timelineTilePaperOnTheGrid(piece.rect.shift(toLocal), grid);
+    final local = timelineTilePaperOnTheGrid(
+      piece.rect.shift(toLocal),
+      grid,
+      axis: painter.axis,
+      cellExtent: painter.frameCellExtent,
+    );
     final corner = _cornerOf(piece.radius);
     // ⚡One field op a piece: the engine's pass asks every op at every
     // pixel of the tile, so a piece split into more ops costs more.
@@ -2198,24 +2213,31 @@ void timelineGridEmitSubstrate(
   }
 }
 
-/// [rect], tile-local, with its edges on the tile's device pixels
-/// ([DeviceGrid.nearest]): two blocks that meet meet on one column of
-/// them. Drawn each over a fraction of a pixel, they covered it in part
-/// each and the row's ground showed between them — measured 12-03 at 1.25
-/// and 1.5, a key block's B5FDB0 parted by C3FBBF · C8FCC4 (card
-/// cut-blocks-need-a-line-between-them).
-///
-/// ⛔Not where that leaves it no width or height: 🗣️F-220 — under a pixel
-/// a cell is left where it falls, since rounding there would leave a
-/// one-frame block no width at all ([timelineFrameEdge]).
-Rect timelineTilePaperOnTheGrid(Rect rect, DeviceGrid grid) {
-  final snapped = Rect.fromLTRB(
-    grid.nearest(rect.left),
-    grid.nearest(rect.top),
-    grid.nearest(rect.right),
-    grid.nearest(rect.bottom),
+/// [rect], tile-local, with its edges on the tile's device pixels: along
+/// the frames as every block's edge is painted
+/// ([timelineFrameEdgeOnTheGrid]), across them on the nearest
+/// ([DeviceGrid.nearest]) — two blocks that meet meet on one column of
+/// them, where a key block's B5FDB0 was parted by C3FBBF · C8FCC4
+/// (measured 12-03 at 1.25 and 1.5).
+Rect timelineTilePaperOnTheGrid(
+  Rect rect,
+  DeviceGrid grid, {
+  required Axis axis,
+  required double cellExtent,
+}) {
+  double along(double edge) =>
+      timelineFrameEdgeOnTheGrid(edge, cellExtent, grid);
+  return rectAlong(
+    axis,
+    along: (
+      from: along(startAlong(axis, rect)),
+      to: along(endAlong(axis, rect)),
+    ),
+    across: (
+      from: grid.nearest(startAcross(axis, rect)),
+      to: grid.nearest(endAcross(axis, rect)),
+    ),
   );
-  return snapped.width > 0 && snapped.height > 0 ? snapped : rect;
 }
 
 /// [ring] as tile ops, laid over [local] — its rect, tile-local.
