@@ -53,7 +53,27 @@ class CutPosition {
 /// itself, the conte playback's SE name tags asking it per frame
 /// (2026-12-03).
 CutPosition? cutPositionOf(Project project, CutId cutId) =>
-    (_cutPositions[project] ??= _cutPositionsIn(project))[cutId];
+    (_cutPositions[project] ??= _cutPositionsIn(
+      project.tracksOfEveryTimeline,
+    ))[cutId];
+
+/// [cutPositionOf] on the project's current timeline alone
+/// ([Project.tracks]) — a cut of another timeline is none here: the cut the
+/// session stands in, the one a controller writes to. The same walk, once a
+/// project, over the one timeline.
+///
+/// ↩️Each of those askers walked the timeline's cuts for itself — the
+/// session's cut stood in (`EditorSessionManager.activeCutOrNull`), the
+/// layer and timeline controllers' cut, the storyboard legend's rows — and
+/// the first is asked of every frame a run signs, to tell whether the frame
+/// is of the cut stood in (`EditingCanvas.playedStackAt`): over the
+/// Surface's 1500-cut test file the first walk of a conte run signed
+/// ~10,400 frames (2026-12-03, card conte-view-playback-costs-three-times-
+/// the-cpu-on-a-1500-cut-file).
+CutPosition? cutPositionOnCurrentTimeline(Project project, CutId cutId) =>
+    (_currentTimelineCutPositions[project] ??= _cutPositionsIn(
+      project.tracks,
+    ))[cutId];
 
 /// [cutPositionOf]'s walk of each project instance, held weakly — it goes
 /// when the project does.
@@ -61,12 +81,18 @@ final Expando<Map<CutId, CutPosition>> _cutPositions = Expando(
   'cut positions',
 );
 
-/// Every cut of [project] where the walk meets it first: the first
-/// timeline's track, the first index — a cut id the project holds twice is
-/// found where it was found before.
-Map<CutId, CutPosition> _cutPositionsIn(Project project) {
+/// [cutPositionOnCurrentTimeline]'s walk of each project instance, held
+/// weakly as [_cutPositions] is.
+final Expando<Map<CutId, CutPosition>> _currentTimelineCutPositions = Expando(
+  'cut positions on the current timeline',
+);
+
+/// Every cut of [tracks] where the walk meets it first: the first track,
+/// the first index — a cut id held twice is found where it was found
+/// before.
+Map<CutId, CutPosition> _cutPositionsIn(Iterable<Track> tracks) {
   final positions = <CutId, CutPosition>{};
-  for (final track in project.tracksOfEveryTimeline) {
+  for (final track in tracks) {
     var cutIndex = 0;
     for (final placed in cutSpansOf(track)) {
       positions.putIfAbsent(

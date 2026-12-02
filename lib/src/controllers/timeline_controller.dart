@@ -7,6 +7,7 @@ import '../models/block_run_move.dart';
 import '../models/cel_bank_lanes.dart';
 import '../models/cut.dart';
 import '../models/cut_id.dart';
+import '../models/cut_position.dart';
 import '../models/frame.dart';
 import '../models/frame_id.dart';
 import '../models/layer.dart';
@@ -808,19 +809,11 @@ class TimelineController {
 
   Cut? _findCutOrNull() {
     final project = _repository.currentProject;
-    if (project == null || _cutId == null) {
+    final cutId = _cutId;
+    if (project == null || cutId == null) {
       return null;
     }
-
-    for (final track in project.tracks) {
-      for (final cut in track.cuts) {
-        if (cut.id == _cutId) {
-          return cut;
-        }
-      }
-    }
-
-    return null;
+    return cutPositionOnCurrentTimeline(project, cutId)?.cut;
   }
 
   Frame? _frameOrNull({required Layer layer, required FrameId frameId}) {

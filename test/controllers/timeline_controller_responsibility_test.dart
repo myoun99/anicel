@@ -17,6 +17,35 @@ import 'package:anicel/src/services/project_repository.dart';
 
 void main() {
   group('TimelineController responsibility baseline', () {
+    // Card conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file
+    // (2026-12-03): the controller finds its cut on the current timeline by
+    // the project's one walk (`cutPositionOnCurrentTimeline`).
+    test('a verb on a row no cut holds says the row is missing while the '
+        'controller\'s cut stands, and the cut while it does not', () {
+      final fixture = _createResponsibilityFixture();
+      void markNowhere(TimelineController controller) =>
+          controller.setMarksForFrames({
+            const LayerId('nowhere'): [0],
+          }, mark: null);
+      Matcher saying(String what) => throwsA(
+        isA<StateError>().having((error) => error.message, 'message', what),
+      );
+
+      expect(
+        () => markNowhere(fixture.controller),
+        saying('Layer not found: ${const LayerId('nowhere')}'),
+      );
+      expect(
+        () => markNowhere(
+          TimelineController(
+            repository: fixture.repository,
+            cutId: const CutId('cut-elsewhere'),
+          ),
+        ),
+        saying('Cut not found: ${const CutId('cut-elsewhere')}'),
+      );
+    });
+
     test('current frame is cursor state and does not mutate project data', () {
       final fixture = _createResponsibilityFixture();
       final beforeProject = fixture.repository.requireProject();

@@ -4,7 +4,9 @@ import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/cut_position.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/project_timeline.dart';
 import 'package:anicel/src/models/storyboard_timeline_layout.dart';
+import 'package:anicel/src/models/timeline_id.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_frame_axis.dart';
 import 'package:anicel/src/models/track_id.dart';
@@ -126,6 +128,91 @@ void main() {
     }
     expect(axis.entryFor(const CutId('nowhere')), isNull);
     expect(reads.count, lessThanOrEqualTo(entries.length));
+  });
+
+  test('🚨a cut on the current timeline is read off one walk — asking '
+      'again, whichever cut, reads no cut\'s id', () {
+    final reads = _Reads();
+    final project = _project([
+      for (var i = 0; i < 600; i += 1) _CountedCut('c$i', 2, reads),
+    ]);
+    cutPositionOnCurrentTimeline(project, const CutId('c0'));
+    expect(
+      reads.count,
+      greaterThanOrEqualTo(600),
+      reason: '⛔CONTROL: one walk reads every cut',
+    );
+    reads.count = 0;
+    for (var i = 400; i < 600; i += 1) {
+      expect(
+        cutPositionOnCurrentTimeline(project, CutId('c$i'))?.cutIndex,
+        i,
+      );
+    }
+    expect(reads.count, 0, reason: '600 cuts, 200 asks — none walked again');
+  });
+
+  group('the current timeline\'s walk is that timeline\'s alone', () {
+    Track trackOf(String id, List<Cut> cuts) =>
+        Track(id: TrackId(id), name: id, cuts: cuts);
+    Cut cutOf(String id, {int duration = 2}) => _CountedCut(
+      id,
+      duration,
+      _Reads(),
+    );
+    final first = cutOf('x');
+    final current = cutOf('x', duration: 5);
+    final elsewhere = cutOf('only-in-the-first');
+    final project = Project(
+      id: const ProjectId('project'),
+      name: 'Project',
+      createdAt: DateTime.utc(2026),
+      timelines: [
+        ProjectTimeline(
+          id: const TimelineId('one'),
+          number: 1,
+          tracks: [
+            trackOf('a', [first, elsewhere]),
+          ],
+        ),
+        ProjectTimeline(
+          id: const TimelineId('two'),
+          number: 2,
+          tracks: [
+            trackOf('b', [cutOf('y'), current]),
+          ],
+        ),
+      ],
+      currentTimelineId: const TimelineId('two'),
+    );
+
+    test('a cut of another timeline is none on it', () {
+      expect(
+        cutPositionOnCurrentTimeline(
+          project,
+          const CutId('only-in-the-first'),
+        ),
+        isNull,
+      );
+      expect(
+        cutPositionOf(project, const CutId('only-in-the-first'))?.cut,
+        same(elsewhere),
+        reason: '⛔CONTROL: every timeline\'s walk finds it',
+      );
+    });
+
+    test('an id an earlier timeline holds too is found where the current '
+        'one holds it', () {
+      final position = cutPositionOnCurrentTimeline(project, const CutId('x'));
+      expect(position?.cut, same(current));
+      expect(position?.cutIndex, 1);
+      expect(position?.startFrame, 2);
+      expect(
+        cutPositionOf(project, const CutId('x'))?.cut,
+        same(first),
+        reason: '⛔CONTROL: every timeline\'s walk meets the first first',
+      );
+    });
   });
 
   test('an axis holding an id twice answers the first', () {

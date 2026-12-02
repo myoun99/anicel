@@ -18,6 +18,7 @@ import '../models/conte_group.dart';
 import '../models/cut.dart';
 import '../models/fx_basis.dart';
 import '../models/cut_id.dart';
+import '../models/cut_position.dart';
 import '../models/frame_id.dart';
 import '../models/fx_plugin_description.dart';
 import '../models/layer.dart';
@@ -2196,14 +2197,13 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
   /// layers plus its track's SE rows (the same set the timeline legend
   /// sweeps through the session).
   List<Layer> _legendLayers() {
-    for (final track in widget.project.tracks) {
-      for (final cut in track.cuts) {
-        if (cut.id == widget.activeCutId) {
-          return [...cut.layers, ...track.seLayers];
-        }
-      }
-    }
-    return const [];
+    final cutId = widget.activeCutId;
+    final position = cutId == null
+        ? null
+        : cutPositionOnCurrentTimeline(widget.project, cutId);
+    return position == null
+        ? const []
+        : [...position.cut.layers, ...position.track.seLayers];
   }
 
   /// [header], its menus handed to whoever presses its rows by key (I-40):

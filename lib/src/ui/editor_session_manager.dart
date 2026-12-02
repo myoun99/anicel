@@ -39,6 +39,7 @@ import '../models/conte_group.dart' show conteHeadFamiliesOf;
 import '../models/cut.dart';
 import '../models/transform_track.dart';
 import '../models/cut_id.dart';
+import '../models/cut_position.dart';
 import '../models/frame.dart';
 import '../models/frame_id.dart';
 import '../models/fx_plugin_binding.dart';
@@ -2194,15 +2195,10 @@ class EditorSessionManager extends ChangeNotifier
   @override
   Cut? get activeCutOrNull {
     final project = repository.requireProject();
-    for (final track in project.tracks) {
-      for (final cut in track.cuts) {
-        if (cut.id == editingSession.activeCutId) {
-          return cut;
-        }
-      }
-    }
-
-    return null;
+    final cutId = editingSession.activeCutId;
+    return cutId == null
+        ? null
+        : cutPositionOnCurrentTimeline(project, cutId)?.cut;
   }
 
   /// [canvas] out as far as the project's pasteboard reaches (I-109): the
