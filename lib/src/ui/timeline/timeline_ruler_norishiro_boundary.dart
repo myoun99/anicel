@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../../models/cut_id.dart';
+import '../layout/device_grid.dart';
 import '../theme/app_theme.dart';
 import 'timeline_cut_end_handle.dart';
 import 'timeline_drag_preview.dart';
@@ -44,15 +45,21 @@ class TimelineRulerNoriShiro extends StatelessWidget {
   final Axis axis;
 
   @override
-  Widget build(BuildContext context) => underTheEndsDrag(
-    dragPreview: dragPreview,
-    cutId: cutId,
-    movieEndUnder: movieEndUnder,
-    builder: _markUnder,
-  );
+  Widget build(BuildContext context) {
+    final grid = DeviceGrid.of(context);
+    return underTheEndsDrag(
+      dragPreview: dragPreview,
+      cutId: cutId,
+      movieEndUnder: movieEndUnder,
+      builder: (preview) => _markUnder(preview, grid),
+    );
+  }
 
-  /// The mark as [preview] leaves it (null: nothing in flight).
-  TimelineRulerNoriShiroBoundary _markUnder(TimelineDragPreview? preview) {
+  /// The mark as [preview] leaves it (null: nothing in flight), on [grid].
+  TimelineRulerNoriShiroBoundary _markUnder(
+    TimelineDragPreview? preview,
+    DeviceGrid grid,
+  ) {
     final margin = noriShiro?.call();
     return TimelineRulerNoriShiroBoundary(
       cutEnd: timelineCutEndBoundaryX(
@@ -63,6 +70,7 @@ class TimelineRulerNoriShiro extends StatelessWidget {
           playbackFrameCount: playbackFrameCount,
         ),
         metrics: metrics,
+        grid: grid,
       ),
       drawnEnd: timelineCutEndBoundaryX(
         playbackFrameCount: timelineDrawnEndPreviewFrameCount(
@@ -73,6 +81,7 @@ class TimelineRulerNoriShiro extends StatelessWidget {
           drawnFrameCount: margin?.drawnFrameCount,
         ),
         metrics: metrics,
+        grid: grid,
       ),
       label: margin?.label ?? '',
       axis: axis,

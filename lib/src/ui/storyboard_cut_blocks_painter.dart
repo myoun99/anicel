@@ -77,6 +77,7 @@ Color storyboardCarriedWritingGround(StoryboardCutBlockVisual block) =>
 class StoryboardCutBlockVisual {
   const StoryboardCutBlockVisual({
     required this.cutId,
+    required this.startFrame,
     required this.rect,
     required this.isRangeSelected,
     required this.isHovered,
@@ -95,6 +96,10 @@ class StoryboardCutBlockVisual {
        _bottomBand = bottomBand;
 
   final CutId cutId;
+
+  /// The track frame the cut begins on — what its panels' frames are
+  /// counted from ([cells]).
+  final int startFrame;
 
   /// The block's box in ROW-local coordinates.
   final Rect rect;
@@ -533,6 +538,7 @@ class StoryboardCutBlocksPainter extends CustomPainter
     final cells = storyboardCellsByCut[entry.cutId] ?? const [];
     return StoryboardCutBlockVisual(
       cutId: entry.cutId,
+      startFrame: entry.startFrame,
       rect: rect,
       topBand: bands.top,
       strip: bands.strip,
@@ -830,25 +836,25 @@ class StoryboardCutBlocksPainter extends CustomPainter
       return;
     }
     final band = Paint()..color = _bandGround(block);
-    // On the grid at both its edges, as the slot beside it is
-    // ([panelSlotIn]).
-    void part(double left) => canvas.drawRect(
-      Rect.fromLTRB(
-        left,
-        inner.top,
-        _grid.nearest(left + panelPartingWidth),
-        inner.bottom,
-      ),
-      band,
+    // Each from the numbers the slots beside it are read from
+    // ([panelSlotIn]), so the two meet on one device column.
+    Rect before(({double from, double to}) span) => panelPartingBefore(
+      inner,
+      span,
+      axis: Axis.horizontal,
+      grid: _grid,
     );
-    part(inner.left);
-    for (final (index: _, :slot) in _panelSlotsOf(block)) {
-      final before = _grid.nearest(slot.left - panelPartingWidth);
-      if (before > inner.left) {
-        part(before);
+    canvas.drawRect(before((from: inner.left, to: inner.right)), band);
+    for (final (index: _, :span, slot: _) in _panelSlotsOf(block)) {
+      final parting = before(span);
+      if (parting.left > inner.left) {
+        canvas.drawRect(parting, band);
       }
     }
-    part(_grid.nearest(inner.right - panelPartingWidth));
+    canvas.drawRect(
+      panelPartingAtEnd(inner, axis: Axis.horizontal, grid: _grid),
+      band,
+    );
   }
 
   /// The two bands' fills, in the cut's label. A range selection tints both
@@ -920,14 +926,13 @@ class StoryboardCutBlocksPainter extends CustomPainter
     if (_cellExtent <= 0) {
       return (from: rect.left, to: rect.right);
     }
-    // The cut's first frame: a block starts on its cut's first boundary.
-    final g = geometry.value;
-    final start = timelineFrameAt(
-      rect.left -
-          g.leadingFrameSpacerWidth +
-          timelineFrameEdge(g.frameStartIndex, _cellExtent),
-      _cellExtent,
-    );
+    // ↩️The cut's first frame was read back off the block's left edge
+    // (「a block starts on its cut's first boundary」) — and the edge is
+    // painted on the device grid, so where that rounded it down, 37 to 36.8
+    // at 1.25, it read frame 36 and every panel stood a frame early: the
+    // plate showed between the last one and the end parting (101010,
+    // cut-blocks-need-a-line-between-them, 12-03).
+    final start = block.startFrame;
     return (
       from: math.max(rect.left, _left(start + cell.startIndex)),
       to: math.min(rect.right, _left(start + cell.endIndexExclusive)),
@@ -997,31 +1002,31 @@ class StoryboardCutBlocksPainter extends CustomPainter
     if (!showThumbnails || block.thumbnails.length != block.cells.length) {
       return;
     }
-    for (final (:index, :slot) in _panelSlotsOf(block)) {
+    for (final (:index, span: _, :slot) in _panelSlotsOf(block)) {
       yield (slot: slot, image: block.thumbnails[index]);
     }
   }
 
   /// Each panel's slice of the strip, row-local, by its index in
-  /// [StoryboardCutBlockVisual.cells]: its frames' stretch in the strip
-  /// ([panelSlotIn]) — where its picture is drawn, and where the partings
-  /// stand ([_paintPartings]).
-  Iterable<({int index, Rect slot})> _panelSlotsOf(
-    StoryboardCutBlockVisual block,
-  ) sync* {
+  /// [StoryboardCutBlockVisual.cells]: its frames' stretch ([_panelSpan])
+  /// and what of the strip that leaves it ([panelSlotIn]) — where its
+  /// picture is drawn, and where the partings stand ([_paintPartings]).
+  Iterable<({int index, ({double from, double to}) span, Rect slot})>
+  _panelSlotsOf(StoryboardCutBlockVisual block) sync* {
     final inner = block.strip;
     if (!_stripShowsPictures(inner)) {
       return;
     }
     for (var index = 0; index < block.cells.length; index += 1) {
+      final span = _panelSpan(block, block.cells[index]);
       final slot = panelSlotIn(
         inner,
-        _panelSpan(block, block.cells[index]),
+        span,
         axis: Axis.horizontal,
         grid: _grid,
       );
       if (slot.width > 0) {
-        yield (index: index, slot: slot);
+        yield (index: index, span: span, slot: slot);
       }
     }
   }

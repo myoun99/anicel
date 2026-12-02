@@ -9,7 +9,9 @@ import 'timeline_body_cut_end_boundary.dart';
 import 'timeline_body_norishiro_boundary.dart';
 import 'timeline_cut_end_handle.dart';
 import 'timeline_drag_preview.dart';
-import 'timeline_frame_coordinate_policy.dart' show timelineFrameEdge;
+import '../layout/device_grid.dart';
+import 'timeline_frame_coordinate_policy.dart'
+    show timelineFrameEdge, timelineFrameEdgeOnTheGrid;
 import 'timeline_grid_screen.dart';
 
 /// A trim in flight: both hooks present. The four cut-end overlays split on
@@ -87,25 +89,34 @@ class TimelineFrameGridStack extends StatelessWidget {
     return (drag: drag, preview: preview);
   }
 
-  /// Where the cut ends in content pixels, following a live trim.
-  double _cutEndOffset(TimelineDragPreview? preview) => timelineFrameEdge(
-    timelineCutEndPreviewFrameCount(
-      preview: preview,
-      cutId: cutEndDrag?.cutId,
-      playbackFrameCount: playbackFrameCount,
-    ),
-    frameCellExtent,
-  );
+  /// Where the cut ends in content pixels, following a live trim — on
+  /// [grid], as the last block's far edge is painted
+  /// ([timelineFrameEdgeOnTheGrid]): the line stands on the device column
+  /// the block ends on (cut-blocks-need-a-line-between-them, 12-03).
+  double _cutEndOffset(TimelineDragPreview? preview, DeviceGrid grid) =>
+      timelineFrameEdgeOnTheGrid(
+        timelineFrameEdge(
+          timelineCutEndPreviewFrameCount(
+            preview: preview,
+            cutId: cutEndDrag?.cutId,
+            playbackFrameCount: playbackFrameCount,
+          ),
+          frameCellExtent,
+        ),
+        frameCellExtent,
+        grid,
+      );
 
   /// Where the DRAWN end sits in content pixels, following a live trim so the
   /// blue line and the wash edge never split from the red line mid-drag.
-  double _drawnEndOffset(TimelineDragPreview? preview) =>
+  double _drawnEndOffset(TimelineDragPreview? preview, DeviceGrid grid) =>
       timelineDrawnEndOffset(
         preview: preview,
         cutId: cutEndDrag?.cutId,
         playbackFrameCount: playbackFrameCount,
         drawnFrameCount: noriShiro?.call().drawnFrameCount,
         frameCellExtent: frameCellExtent,
+        grid: grid,
       );
 
   @override
@@ -137,7 +148,7 @@ class TimelineFrameGridStack extends StatelessWidget {
         // (grid-on-the-engine ④).
         TimelineGridScreenHost(child: rowsBody),
         _playheadSlot(),
-        _whereTheFilmStops(),
+        _whereTheFilmStops(DeviceGrid.of(context)),
       ],
     );
     // F-495-Q1: the grip lies over every row, and a block's warning under
@@ -161,9 +172,10 @@ class TimelineFrameGridStack extends StatelessWidget {
   /// and painted again for an eye toggled (card
   /// an-eye-toggle-holds-the-ui-thread, 11-18). A trim's hooks keep the cut
   /// they trim and the session; what they draw at is here.
-  Widget _whereTheFilmStops() => TickOverlay.kept(
+  Widget _whereTheFilmStops(DeviceGrid grid) => TickOverlay.kept(
     facts: (
       axis: axis,
+      ratio: grid.ratio,
       frameCellExtent: frameCellExtent,
       playbackFrameCount: playbackFrameCount,
       drawnFrameCount: noriShiro?.call().drawnFrameCount,
@@ -172,10 +184,10 @@ class TimelineFrameGridStack extends StatelessWidget {
       dragPreview: dragPreview,
     ),
     keptChildren: () => [
-      _wash(),
+      _wash(grid),
       // Over the wash, under nothing: one continuous mark with the ruler's.
-      _noriShiro(),
-      _cutEndLine(),
+      _noriShiro(grid),
+      _cutEndLine(grid),
       ?_grip(),
     ],
   );
@@ -197,51 +209,56 @@ class TimelineFrameGridStack extends StatelessWidget {
   /// のりしろ frames are drawn material, so shading them as "outside the
   /// cut" was the wash claiming territory it does not own. Without a handle
   /// the two are the same number and nothing changes.
-  Widget _wash() {
+  Widget _wash(DeviceGrid grid) {
     final live = _liveTrim;
     if (live == null) {
       return TimelineOutsideCutWash(
         axis: axis,
-        outsideStart: _drawnEndOffset(null),
+        outsideStart: _drawnEndOffset(null, grid),
       );
     }
     return ValueListenableBuilder<TimelineDragPreview?>(
       valueListenable: live.preview,
       builder: (context, preview, _) => TimelineOutsideCutWash(
         axis: axis,
-        outsideStart: _drawnEndOffset(preview),
+        outsideStart: _drawnEndOffset(preview, grid),
       ),
     );
   }
 
-  Widget _noriShiro() {
+  Widget _noriShiro(DeviceGrid grid) {
     final live = _liveTrim;
     if (live == null) {
       return TimelineBodyNoriShiroBoundary(
         axis: axis,
-        left: _drawnEndOffset(null),
-        cutEnd: _cutEndOffset(null),
+        left: _drawnEndOffset(null, grid),
+        cutEnd: _cutEndOffset(null, grid),
       );
     }
     return ValueListenableBuilder<TimelineDragPreview?>(
       valueListenable: live.preview,
       builder: (context, preview, _) => TimelineBodyNoriShiroBoundary(
         axis: axis,
-        left: _drawnEndOffset(preview),
-        cutEnd: _cutEndOffset(preview),
+        left: _drawnEndOffset(preview, grid),
+        cutEnd: _cutEndOffset(preview, grid),
       ),
     );
   }
 
-  Widget _cutEndLine() {
+  Widget _cutEndLine(DeviceGrid grid) {
     final live = _liveTrim;
     if (live == null) {
-      return TimelineBodyCutEndBoundary(axis: axis, left: _cutEndOffset(null));
+      return TimelineBodyCutEndBoundary(
+        axis: axis,
+        left: _cutEndOffset(null, grid),
+      );
     }
     return ValueListenableBuilder<TimelineDragPreview?>(
       valueListenable: live.preview,
-      builder: (context, preview, _) =>
-          TimelineBodyCutEndBoundary(axis: axis, left: _cutEndOffset(preview)),
+      builder: (context, preview, _) => TimelineBodyCutEndBoundary(
+        axis: axis,
+        left: _cutEndOffset(preview, grid),
+      ),
     );
   }
 

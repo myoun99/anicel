@@ -2,7 +2,9 @@ import 'dart:math' as math;
 
 import '../../core/timeline/timeline_defaults.dart';
 import '../../models/project_frame_rate.dart' show secondsPlusFramesLabel;
-import 'timeline_frame_coordinate_policy.dart' show timelineFrameEdge;
+import '../layout/device_grid.dart';
+import 'timeline_frame_coordinate_policy.dart'
+    show timelineFrameEdge, timelineFrameEdgeOnTheGrid;
 import 'timeline_grid_metrics.dart';
 
 class TimelineFrameRange {
@@ -41,12 +43,21 @@ class TimelineFrameRange {
       frameIndex >= playbackEndFrameIndexExclusive;
 }
 
+/// Where the film's end line stands on a ruler, after [playbackFrameCount]
+/// frames: on [grid] as the last block's far edge is painted
+/// ([timelineFrameEdgeOnTheGrid]), so the line and the block it closes
+/// meet on one device column. Between them, half a device pixel apart at
+/// 1.25 · 1.5 · 1.75, the line ate into the block's end parting
+/// (cut-blocks-need-a-line-between-them, 12-03).
 double timelineCutEndBoundaryX({
   required int playbackFrameCount,
   required TimelineGridMetrics metrics,
-}) {
-  return timelineFrameEdge(playbackFrameCount, metrics.frameCellWidth);
-}
+  required DeviceGrid grid,
+}) => timelineFrameEdgeOnTheGrid(
+  timelineFrameEdge(playbackFrameCount, metrics.frameCellWidth),
+  metrics.frameCellWidth,
+  grid,
+);
 
 /// R27 #3: the ONE duration readout every block-length label prints —
 /// seconds+frames under the seconds toggle, otherwise the bare frame

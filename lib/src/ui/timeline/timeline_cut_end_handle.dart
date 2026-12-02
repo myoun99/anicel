@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import '../../models/cut_id.dart';
 import 'timeline_drag_preview.dart';
 import 'timeline_edge_auto_pan.dart' show edgeAutoPanApplyToFrames;
-import 'timeline_frame_coordinate_policy.dart' show timelineFrameEdge;
+import '../layout/device_grid.dart';
+import 'timeline_frame_coordinate_policy.dart'
+    show timelineFrameEdge, timelineFrameEdgeOnTheGrid;
 import 'axis_turn.dart';
 import '../widgets/owning_axis_grip.dart';
 import '../widgets/ellipsis_text.dart' show HoverGoesUnder;
@@ -143,20 +145,29 @@ int timelineDrawnEndPreviewFrameCount({
 /// [timelineDrawnEndPreviewFrameCount] in content pixels along the frame
 /// axis. The body stack's wash edge and blue line and the x-sheet rail's
 /// drawn-end mark read this ONE product — no surface multiplies on its own.
+///
+/// On [grid], as a block's far edge is painted ([timelineFrameEdgeOnTheGrid]):
+/// the wash and the line begin where the last block ends, on one device
+/// column with it (cut-blocks-need-a-line-between-them, 12-03).
 double timelineDrawnEndOffset({
   required TimelineDragPreview? preview,
   required CutId? cutId,
   required int playbackFrameCount,
   required int? drawnFrameCount,
   required double frameCellExtent,
-}) => timelineFrameEdge(
-  timelineDrawnEndPreviewFrameCount(
-    preview: preview,
-    cutId: cutId,
-    playbackFrameCount: playbackFrameCount,
-    drawnFrameCount: drawnFrameCount,
+  required DeviceGrid grid,
+}) => timelineFrameEdgeOnTheGrid(
+  timelineFrameEdge(
+    timelineDrawnEndPreviewFrameCount(
+      preview: preview,
+      cutId: cutId,
+      playbackFrameCount: playbackFrameCount,
+      drawnFrameCount: drawnFrameCount,
+    ),
+    frameCellExtent,
   ),
   frameCellExtent,
+  grid,
 );
 
 /// The draggable layer over a cut-end boundary line (UI-R18 #14): a

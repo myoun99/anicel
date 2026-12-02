@@ -50,25 +50,79 @@ const double panelPartingWidth = 1;
 /// down an X-sheet's column as across a row (I-187-Q14). No room left is
 /// no extent.
 ///
-/// 🚨Its two edges on [grid] ([DeviceGrid.nearest]), and the partings'
-/// far edges with them: a parting and the picture beside it, like two
+/// 🚨Its two edges on [grid] ([DeviceGrid.nearest]), each read from the
+/// one number the parting beside it is read from ([panelPartingBefore],
+/// [panelPartingAtEnd]): a parting and the picture beside it, like two
 /// blocks that touch, meet on one device column, or the plate under them
 /// shows between them (cut-blocks-need-a-line-between-them, 12-03).
+/// ↩️The parting before a panel was the slot's start less a parting,
+/// rounded again, and the slot before it ended on its own frames' end:
+/// two roundings of one place, a device pixel apart at 1.5 — 101010
+/// between a picture and the next parting.
 Rect panelSlotIn(
   Rect strip,
   ({double from, double to}) span, {
   required Axis axis,
   required DeviceGrid grid,
+}) => _stretchOf(
+  strip,
+  axis,
+  from: grid.nearest(_panelStartIn(strip, span, axis) + panelPartingWidth),
+  to: grid.nearest(math.min(span.to, _matterEndIn(strip, axis))),
+);
+
+/// The parting before the panel [span] lays in [strip] ([panelSlotIn]):
+/// from where the panel begins, where the slot before it ends, to where
+/// its own slot begins.
+Rect panelPartingBefore(
+  Rect strip,
+  ({double from, double to}) span, {
+  required Axis axis,
+  required DeviceGrid grid,
+}) {
+  final start = _panelStartIn(strip, span, axis);
+  return _stretchOf(
+    strip,
+    axis,
+    from: grid.nearest(start),
+    to: grid.nearest(start + panelPartingWidth),
+  );
+}
+
+/// The parting at [strip]'s far end: from where the last slot ends at the
+/// latest ([panelSlotIn]) to the strip's end.
+Rect panelPartingAtEnd(
+  Rect strip, {
+  required Axis axis,
+  required DeviceGrid grid,
+}) => _stretchOf(
+  strip,
+  axis,
+  from: grid.nearest(_matterEndIn(strip, axis)),
+  to: grid.nearest(endAlong(axis, strip)),
+);
+
+/// Where the panel [span] begins in [strip], along [axis].
+double _panelStartIn(
+  Rect strip,
+  ({double from, double to}) span,
+  Axis axis,
+) => math.max(span.from, startAlong(axis, strip));
+
+/// Where [strip]'s matter ends at the latest, along [axis]: a parting
+/// short of its end.
+double _matterEndIn(Rect strip, Axis axis) =>
+    endAlong(axis, strip) - panelPartingWidth;
+
+/// [strip]'s stretch [from] → [to] along [axis], all the way across it.
+Rect _stretchOf(
+  Rect strip,
+  Axis axis, {
+  required double from,
+  required double to,
 }) => rectAlong(
   axis,
-  along: (
-    from: grid.nearest(
-      math.max(span.from, startAlong(axis, strip)) + panelPartingWidth,
-    ),
-    to: grid.nearest(
-      math.min(span.to, endAlong(axis, strip) - panelPartingWidth),
-    ),
-  ),
+  along: (from: from, to: to),
   across: (from: startAcross(axis, strip), to: endAcross(axis, strip)),
 );
 

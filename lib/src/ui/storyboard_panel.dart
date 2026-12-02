@@ -261,8 +261,9 @@ import 'timeline/timeline_frame_span_layout.dart'
         TimelineFrameSpanPlacement;
 import 'timeline/timeline_exposure_comma_drag_policy.dart'
     show TimelineCommaDragCallbacks;
+import 'timeline/timeline_cut_end_boundary_line.dart';
 import 'timeline/timeline_frame_coordinate_policy.dart'
-    show timelineFrameEdge;
+    show timelineFrameEdge, timelineFrameEdgeOnTheGrid;
 import 'timeline/timeline_frame_range_policy.dart'
     show TimelineFrameRange, endlessViewportFillFrames;
 import '../models/layer_kind.dart';
@@ -319,6 +320,7 @@ import 'timeline/timeline_se_row_visual.dart'
         timelineRowAudioOverlays,
         timelineRowSeLabelOverlays;
 import 'timeline/timeline_zoom_anchor_policy.dart';
+import 'layout/device_grid.dart';
 import 'layout/device_grid_scroll_controller.dart';
 import 'text/app_strings.dart' show AppText;
 import 'listenable_rebind.dart';
@@ -2846,15 +2848,19 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
             playbackFrameCount: frame.totalFrames,
             movieEndUnder: _movieEndUnder,
           );
-          return Positioned(
+          // The timelines' end line, drawn by their one drawing: on the
+          // device column the last cut's block ends on
+          // ([timelineFrameEdgeOnTheGrid]), or it ate into the block's end
+          // parting (cut-blocks-need-a-line-between-them, 12-03 —
+          // BFAC86 at 1.25 and 1.75). ↩️A copy of that drawing of its own.
+          return timelineCutEndBoundaryLine(
             key: const ValueKey<String>('storyboard-cut-end-line'),
-            left: frame.scale.leftForFrame(live),
-            top: 0,
-            bottom: 0,
-            width: 2,
-            child: IgnorePointer(
-              child: ColoredBox(color: AppColors.danger),
+            left: timelineFrameEdgeOnTheGrid(
+              frame.scale.leftForFrame(live),
+              frame.scale.pixelsPerFrame,
+              DeviceGrid.of(context),
             ),
+            axis: Axis.horizontal,
           );
         },
       ),
