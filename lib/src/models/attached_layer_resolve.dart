@@ -23,6 +23,7 @@ import 'layer_folder.dart';
 export 'layer_folder.dart'
     show attachFolderLevelsAbove, attachGroupBaseOf, attachOrganizerBaseOf;
 import 'layer_id.dart';
+import 'layer_kind.dart' show LayerKind;
 import 'layer_section_defaults.dart' show firstUnusedName;
 import 'layer_stack_order.dart';
 import 'project.dart' show Project, cutsOfEveryTimelineById;
@@ -41,6 +42,17 @@ export 'layer.dart' show isAttachedLayer;
 /// authors its own timeline like any drawing layer.
 bool isSyncedAttachedLayer(Layer layer) =>
     isAttachedLayer(layer) && layer.attachedMode == AttachedMode.synced;
+
+/// Whether [layer]'s blocks move — a block move's source or landing: a
+/// plain drawing-section row. A SYNCED attach row's timing is its base's
+/// and an image row's one block is pinned (the rows whose timing is not
+/// their own), and an SE row's blocks are sounds. FREE attach rows move
+/// blocks like any drawing layer (UI-R21 #3).
+bool layerBlocksMove(Layer layer) =>
+    !isSyncedAttachedLayer(layer) &&
+    !layer.kind.holdsSingleCel &&
+    layer.kind.holdsDrawings &&
+    layer.kind != LayerKind.se;
 
 /// Whether [layer] can carry attach layers (v1: drawing kinds only, no
 /// nesting — an attach layer is never itself a base).

@@ -1,8 +1,6 @@
 import 'package:flutter/foundation.dart' show ValueNotifier, listEquals;
 import 'dart:collection' show SplayTreeMap;
-import 'dart:math' as math;
 
-import '../../../models/attach_picture_trade.dart';
 import '../../../models/attached_layer_resolve.dart'
     show isSyncedAttachedLayer;
 import '../../../models/block_row_swap.dart';
@@ -10,7 +8,6 @@ import '../../../models/camera_instruction.dart';
 import '../../../models/cel_bank_lanes.dart';
 import '../../../models/cel_rekey.dart';
 import '../../../models/drawing_block_move.dart';
-import '../../../models/frame_id.dart';
 import '../../../models/key_range_move.dart';
 import '../../../models/layer.dart';
 import '../../../models/layer_folder.dart' show LayerFolderIndex;
@@ -45,6 +42,7 @@ import '../transition_range_hold.dart';
 import '../transitions.dart';
 import 'conte_line_ride.dart';
 import 'lane_range_move_drag.dart' show laneSpanKeysMovedOn;
+import 'picture_trades.dart';
 
 /// The rows a rigid multi-row step can hop across: the display rows the
 /// pointer travels, the drawing lattice and the track-SE lattice.
@@ -127,83 +125,6 @@ typedef KeySources = ({
   List<Layer> blockRiders,
   List<TransitionRider> transitionRiders,
 });
-
-/// Whether [block] is a real (non-ghost) block lying WHOLE inside
-/// [start, endExclusive) — the one rule every begin uses to decide which
-/// rows carry something to move (the cross-layer slide's rule, UI-R18 #1).
-bool _wholeBlockIn(TimelineDrawingBlock block, int start, int endExclusive) =>
-    !block.entry.ghost &&
-    block.startIndex >= start &&
-    block.endIndexExclusive <= endExclusive;
-
-/// The row whose SEAT the display row [id] shows — itself, or, for a SYNCED
-/// attach row, the base whose blocks it shows.
-///
-/// 🚨F-276 (유저 2026-10-04): 「프레임 블록은 이동가능한곳이라면 어디든
-/// 이동가능. 지금 어태치 싱크레이어를 가진 레이어의 블록을 다른 레이어로
-/// 이동하는게 불가능한데 가능하도록」. A mirror row holds no block of its own:
-/// every block it shows is its base's, shown again. So a move never reads
-/// it as a row — the row GRABBED, the row POINTED AT and the rows a span
-/// COVERS all read the base, the way a lane row reads its owning layer
-/// (`resolveBlockMoveTargetLayer`). Reading it as a row of its own is what
-/// made a base's block unmovable the moment its mirror was in the selection
-/// or under the hand: the mirror has no seat to land on, and the rigid hop
-/// counted it as one.
-LayerId _seatRowOf(ProjectAccess project, LayerId id) =>
-    switch (project.layerById(id)) {
-      final layer? when isSyncedAttachedLayer(layer) =>
-        layer.attachedToLayerId ?? id,
-      _ => id,
-    };
-
-/// The attach group a span trades pictures in (F-330): the base and its
-/// SYNCED rows, in the order the rows show them, and the base's cels the
-/// span covers ([picturesTradedInAttachGroup]).
-typedef _AttachTrade = ({List<Layer> group, List<FrameId> baseCels});
-
-/// The pictures a step trades ([BlockMoveDragPreview.picturesMoved]), and
-/// where the selection goes with them: onto [rows], over the frames of
-/// [span] — the blocks the pictures went to.
-typedef _PictureTrade = ({
-  List<CelPictureMove> moves,
-  List<LayerId> rows,
-  ({int start, int endExclusive}) span,
-});
-
-/// [span]'s [_AttachTrade] — null when its rows are not all of one attach
-/// group, or it covers no whole block of the base. Every row of the group
-/// shows the base's blocks, so the span covers the same ones on each.
-_AttachTrade? _attachTradeOf(
-  TimelineFrameRangeSelection span,
-  ProjectAccess project,
-) {
-  final seats = {for (final id in span.spanLayerIds) _seatRowOf(project, id)};
-  final base = seats.length == 1 ? project.layerById(seats.single) : null;
-  if (base == null) {
-    return null;
-  }
-  final group = [
-    for (final layer in sectionedLayerOrder(project.layers))
-      if (layer.id == base.id ||
-          (isSyncedAttachedLayer(layer) && layer.attachedToLayerId == base.id))
-        layer,
-  ];
-  final baseCels = [
-    for (final block in _blocksWholeIn(span, base)) block.frameId,
-  ];
-  return group.length < 2 || baseCels.isEmpty
-      ? null
-      : (group: group, baseCels: baseCels);
-}
-
-/// The blocks [row] holds whole inside [span] ([_wholeBlockIn]).
-List<TimelineDrawingBlock> _blocksWholeIn(
-  TimelineFrameRangeSelection span,
-  Layer row,
-) => [
-  for (final block in drawingBlocks(row.timeline))
-    if (_wholeBlockIn(block, span.startIndex, span.endIndexExclusive)) block,
-];
 
 /// The display→commit offset a move applies to [layerId]'s span. ZERO on
 /// the track axis: the span is already stated in commit keys, and
@@ -307,7 +228,7 @@ _castTrackSources(
     // Only rows that actually carry a WHOLE block inside the range move
     // — the cross-layer slide's rule, unchanged.
     final hasBlock = drawingBlocks(commit.timeline).any(
-      (block) => _wholeBlockIn(block, live.startFrame, live.endFrameExclusive),
+      (block) => wholeBlockIn(block, live.startFrame, live.endFrameExclusive),
     );
     if (hasBlock) {
       sources.add((commit: commit, offset: 0));
@@ -405,7 +326,7 @@ KeySources _castKeySources(
 ///
 /// A row rides when a retime may touch it
 /// ([RangeSelections.retimableSpanRows]) and it stands a whole block in the
-/// range — the rule every source of a move is picked by ([_wholeBlockIn]).
+/// range — the rule every source of a move is picked by ([wholeBlockIn]).
 /// A row the span covers itself is a source of its own, and is not taken a
 /// second time.
 List<Layer> rowsHeldByFolderRowsOf(
@@ -436,7 +357,7 @@ List<Layer> rowsHeldByFolderRowsOf(
     for (final row in rows)
       if (drawingBlocks(row.display.timeline).any(
         (block) =>
-            _wholeBlockIn(block, span.startIndex, span.endIndexExclusive),
+            wholeBlockIn(block, span.startIndex, span.endIndexExclusive),
       ))
         row.commit,
   ];
@@ -498,13 +419,12 @@ class FrameRangeMoveDrag {
     required TimelineFrameRangeSelection selectionBefore,
     required TrackFrameRangeSelection? trackSelectionBefore,
     required LayerId? grabLayerId,
-    required int? grabFrame,
     required ({Layer layer, int groupStart})? singleRow,
     required List<({Layer commit, int offset})>? multiSources,
     required List<BandLane> laneRiders,
     required List<Layer>? blockRiders,
     required List<TransitionRider> transitionRiders,
-    _AttachTrade? attachTrade,
+    List<PictureTradeScope> tradeScopes = const [],
     void Function()? refuseUntraded,
     ConteLineRide? conteRide,
   }) : _project = roles.project,
@@ -520,13 +440,12 @@ class FrameRangeMoveDrag {
        _selectionBefore = selectionBefore,
        _trackSelectionBefore = trackSelectionBefore,
        _grabbedRow = grabLayerId,
-       _grabbedFrame = grabFrame,
        _singleRow = singleRow,
        _multiSources = multiSources,
        _laneRiders = laneRiders,
        _blockRiders = blockRiders,
        _transitionRiders = transitionRiders,
-       _attachTrade = attachTrade,
+       _tradeScopes = tradeScopes,
        _refuseUntraded = refuseUntraded,
        _conteRide = conteRide;
 
@@ -545,6 +464,7 @@ class FrameRangeMoveDrag {
   /// row already mounts.
   static FrameRangeMoveDrag? beginOnTrackAxis({
     required FrameRangeMoveRoles roles,
+    required FoldersAndAttachments folders,
     LayerId? grabLayerId,
     int? grabFrame,
   }) {
@@ -567,14 +487,28 @@ class FrameRangeMoveDrag {
       axis: roles.trackAxis(live.trackId),
       grabFrame: grabFrame,
     );
-    if (sources.isEmpty &&
-        transitionRiders.isEmpty &&
-        lanes.isEmpty &&
-        conteRide == null) {
-      return null;
-    }
+    // H75: each cut's of the conte rows trades as the cut's own span does.
+    final trades = conteTradeScopes(
+      live,
+      entries: roles.trackAxis(live.trackId).entries,
+      grab: (row: grabLayerId, frame: grabFrame),
+      write: roles.blockMove.pictureMoveCommand,
+    );
     final span = _spanOfTrackSelection(live);
     if (span == null) {
+      return null;
+    }
+    // A band that moves nothing — its conte rows' mirrors alone — drags as
+    // [_tradingPictures] drags a cut's span of them: it trades, and a
+    // release that traded nothing says to edit the owner.
+    final movesNothing =
+        sources.isEmpty &&
+        transitionRiders.isEmpty &&
+        lanes.isEmpty &&
+        conteRide == null;
+    final refuse = _refusalIn(trades, folders);
+    if (movesNothing && !trades.any((scope) => scope.givesPictures)) {
+      refuse();
       return null;
     }
     return FrameRangeMoveDrag._(
@@ -582,15 +516,27 @@ class FrameRangeMoveDrag {
       selectionBefore: span,
       trackSelectionBefore: live,
       grabLayerId: grabLayerId,
-      grabFrame: grabFrame,
       singleRow: null,
       multiSources: sources,
       laneRiders: lanes,
       blockRiders: null,
       transitionRiders: transitionRiders,
       conteRide: conteRide,
+      tradeScopes: trades,
+      refuseUntraded: movesNothing ? refuse : null,
     );
   }
+
+  /// What a band of [trades] that traded nothing says: to edit each cut's
+  /// owner of its rows.
+  static void Function() _refusalIn(
+    List<PictureTradeScope> trades,
+    FoldersAndAttachments folders,
+  ) => () {
+    for (final scope in trades) {
+      folders.noticeSyncedAttachRefusal(scope.span.layerId);
+    }
+  };
 
   /// Starts moving the CURRENT cut-local frame-range selection; null when
   /// there is none (or its row stands down, or the span holds nothing but
@@ -637,17 +583,15 @@ class FrameRangeMoveDrag {
         // The band moves no block, and its lanes still go: a slide of
         // nothing but them (H20 — each row as it holds).
         (lanes.isEmpty ? null : (singleRow: null, multiSources: []));
-    final attachTrade = _attachTradeOf(span, roles.project);
+    final trades = _cutTradeScope(
+      roles,
+      span,
+      grabLayerId: grabLayerId ?? span.layerId,
+      grabFrame: grabFrame,
+    );
     if (subjects == null) {
       return _picturesOnly(singleRowId, roles.project)
-          ? _tradingPictures(
-              roles,
-              span,
-              attachTrade,
-              folders: folders,
-              grabLayerId: grabLayerId,
-              grabFrame: grabFrame,
-            )
+          ? _tradingPictures(roles, span, trades, folders: folders)
           : null;
     }
     return FrameRangeMoveDrag._(
@@ -655,7 +599,6 @@ class FrameRangeMoveDrag {
       selectionBefore: span,
       trackSelectionBefore: null,
       grabLayerId: grabLayerId ?? span.layerId,
-      grabFrame: grabFrame,
       singleRow: subjects.singleRow,
       multiSources: subjects.multiSources,
       laneRiders: lanes,
@@ -663,9 +606,29 @@ class FrameRangeMoveDrag {
           ? keys.blockRiders
           : null,
       transitionRiders: keys.transitionRiders,
-      attachTrade: attachTrade,
+      tradeScopes: [trades],
     );
   }
+
+  /// Where the cut's [span] trades pictures ([PictureTradeScope]): the
+  /// active cut's rows as it shows them, the hand down on [grabLayerId] at
+  /// [grabFrame].
+  static PictureTradeScope _cutTradeScope(
+    FrameRangeMoveRoles roles,
+    TimelineFrameRangeSelection span, {
+    required LayerId grabLayerId,
+    required int? grabFrame,
+  }) => PictureTradeScope(
+    rows: sectionedLayerOrder(roles.project.layers),
+    span: span,
+    grabbedRow: grabLayerId,
+    grabbedFrame: grabFrame,
+    movesBlocks: (row) => roles.retime.blockMoveEligible(row.id),
+    write: (moves) => switch (roles.project.activeCutOrNull) {
+      final cut? => roles.blockMove.pictureMoveCommand(cut, moves),
+      null => null,
+    },
+  );
 
   /// [span]'s key sources ([_castKeySources]) — and F-311: a folder row of
   /// the span brings the rows it holds, riding beside the direction rows as
@@ -699,7 +662,7 @@ class FrameRangeMoveDrag {
   /// COMMIT forms; row-change drops stay the single-anim path.
   ///
   /// 🚨F-276: "multi-layer" is counted in rows of their OWN, and a mirror
-  /// is not one ([_seatRowOf]). A base selected together with its mirror is
+  /// is not one ([seatRowOf]). A base selected together with its mirror is
   /// one row selected twice, so it runs the code a selection of the base
   /// alone runs — the two cannot come to land differently. Mirrors selected
   /// without a base are no row at all, and have no single row either.
@@ -715,7 +678,7 @@ class FrameRangeMoveDrag {
   ) {
     final ownRows = [
       for (final id in span.spanLayerIds)
-        if (_seatRowOf(project, id) == id) id,
+        if (seatRowOf(project.layerById, id) == id) id,
     ];
     final carriesKeys =
         keys.blockRiders.isNotEmpty || keys.transitionRiders.isNotEmpty;
@@ -749,7 +712,7 @@ class FrameRangeMoveDrag {
       }
       final hasBlock = drawingBlocks(row.display.timeline).any(
         (block) =>
-            _wholeBlockIn(block, span.startIndex, span.endIndexExclusive),
+            wholeBlockIn(block, span.startIndex, span.endIndexExclusive),
       );
       if (hasBlock) {
         sources.add((
@@ -786,9 +749,9 @@ class FrameRangeMoveDrag {
 
   /// The drag of a span that moves no block — a span of nothing but SYNCED
   /// attach rows: it trades their pictures inside their group (F-330,
-  /// [_picturesTradedTo]) and with the blocks they land on (F-546,
-  /// [_picturesTradedInLanding]), and nothing else. Null where there is no
-  /// trade to make.
+  /// [PictureTradeScope.tradedTo]) and with the blocks they land on (F-546,
+  /// [PictureTradeScope.tradedInLanding]), and nothing else. Null where
+  /// there is no trade to make.
   ///
   /// A PICTURE row's span is such a span too ([_picturesOnly]), and trades
   /// as a synced row's does. 🗣️F-593-Q1 (유저 2026-11-15, 「(가) 맞바꾼다 —
@@ -810,16 +773,14 @@ class FrameRangeMoveDrag {
   static FrameRangeMoveDrag? _tradingPictures(
     FrameRangeMoveRoles roles,
     TimelineFrameRangeSelection span,
-    _AttachTrade? attachTrade, {
+    PictureTradeScope trades, {
     required FoldersAndAttachments folders,
-    required LayerId? grabLayerId,
-    required int? grabFrame,
   }) {
     final bases = [
       for (final id in span.spanLayerIds)
-        ?roles.project.layerById(_seatRowOf(roles.project, id)),
+        ?roles.project.layerById(seatRowOf(roles.project.layerById, id)),
     ];
-    if (bases.every((base) => _blocksWholeIn(span, base).isEmpty)) {
+    if (bases.every((base) => blocksWholeIn(span, base).isEmpty)) {
       folders.noticeSyncedAttachRefusal(span.layerId);
       return null;
     }
@@ -827,14 +788,13 @@ class FrameRangeMoveDrag {
       roles: roles,
       selectionBefore: span,
       trackSelectionBefore: null,
-      grabLayerId: grabLayerId ?? span.layerId,
-      grabFrame: grabFrame,
+      grabLayerId: trades.grabbedRow,
       singleRow: null,
       multiSources: const [],
       laneRiders: const [],
       blockRiders: null,
       transitionRiders: const [],
-      attachTrade: attachTrade,
+      tradeScopes: [trades],
       refuseUntraded: () => folders.noticeSyncedAttachRefusal(span.layerId),
     );
   }
@@ -859,7 +819,7 @@ class FrameRangeMoveDrag {
       return null;
     }
     for (final block in drawingBlocks(layer.timeline)) {
-      if (_wholeBlockIn(block, span.startIndex, span.endIndexExclusive)) {
+      if (wholeBlockIn(block, span.startIndex, span.endIndexExclusive)) {
         return (
           singleRow: (layer: layer, groupStart: block.startIndex),
           multiSources: null,
@@ -915,21 +875,15 @@ class FrameRangeMoveDrag {
   /// mirror is a row.
   final LayerId? _grabbedRow;
 
-  /// The frame the hand went down on, on the span's own axis — null for a
-  /// caller that has no pointer, which holds the span by the start of its
-  /// first block. Where a trade of pictures counts the hand from
-  /// ([blockHeldAt], H111).
-  final int? _grabbedFrame;
-
   /// The row a step's row hop is measured FROM — and the row a step with no
   /// frame delta has come back to: the row grabbed, or the selection's
   /// anchor for a caller that names none.
   ///
-  /// The grabbed row read as its SEAT ([_seatRowOf], F-276): a block
+  /// The grabbed row read as its SEAT ([seatRowOf], F-276): a block
   /// grabbed by its mirror is the base's block, and the hop starts where
   /// that block lives.
   LayerId get _hopOrigin => switch (_grabbedRow) {
-    final row? => _seatRowOf(_project, row),
+    final row? => seatRowOf(_project.layerById, row),
     null => _selectionBefore.layerId,
   };
 
@@ -948,7 +902,7 @@ class FrameRangeMoveDrag {
     }
     final rows = _rangeRowOrder();
     final hop = layerIndexDelta(rows, _hopOrigin, pointedAt);
-    return hop == null ? null : _rowWalkedTo(rows, row, hop)?.id;
+    return hop == null ? null : rowWalkedTo(rows, row, hop)?.id;
   }
 
   /// The single-row subject: the row as it stood, and the start of the
@@ -999,9 +953,9 @@ class FrameRangeMoveDrag {
   /// release lands beside the blocks.
   ConteLineStep? _conteStep;
 
-  /// The attach group the span trades pictures in on the same frames
-  /// (F-330), or null when its rows are not one group's ([_attachTradeOf]).
-  final _AttachTrade? _attachTrade;
+  /// Where the span trades pictures — the cut's, or each cut's a band over
+  /// the track's conte reaches ([PictureTradeScope], H75).
+  final List<PictureTradeScope> _tradeScopes;
 
   /// What a span that moves no block says when its release traded nothing
   /// ([_tradingPictures]) — the "edit the owner" pill, a span of mirrors;
@@ -1295,7 +1249,7 @@ class FrameRangeMoveDrag {
   /// display hop into its own lattice below.
   ///
   /// 🚨F-276: every row but a SYNCED mirror. It is its base's row shown
-  /// again ([_seatRowOf]), not a step of the walk — counted as one, a base
+  /// again ([seatRowOf]), not a step of the walk — counted as one, a base
   /// hopping past its own mirror "landed" on the mirror, which no block can,
   /// and the whole move held.
   List<Layer> _rangeRowOrder() => [
@@ -1944,11 +1898,11 @@ class FrameRangeMoveDrag {
       return;
     }
     // 🚨F-276: the row pointed at is read as its SEAT — over a mirror, the
-    // hand is over its base ([_seatRowOf]), where it traded no picture
+    // hand is over its base ([seatRowOf]), where it traded no picture
     // ([_stepIsTheTrades], F-546). Every step below reads this.
     final pointedAt = targetLayerId == null
         ? null
-        : _seatRowOf(_project, targetLayerId);
+        : seatRowOf(_project.layerById, targetLayerId);
     // R28 #5: back at the start = the origin, not a refusal. A row change
     // still owns the step (a delta-0 drop onto a sibling row is a real
     // move), so only same-row zero deltas reset.
@@ -2033,9 +1987,7 @@ class FrameRangeMoveDrag {
   /// that trades nothing HOLDS the last trade (UI-R23 #10), and back on the
   /// row grabbed is the origin — mirrors move no block.
   bool _stepIsTheTrades(int frameDelta, LayerId? targetLayerId) {
-    final trade =
-        (frameDelta == 0 ? _picturesTradedTo(targetLayerId) : null) ??
-        _picturesTradedInLanding(frameDelta, targetLayerId);
+    final trade = _tradeOf(frameDelta, targetLayerId);
     if (trade != null) {
       _publishPictureTrade(trade, landedOn: targetLayerId!);
       return true;
@@ -2050,194 +2002,32 @@ class FrameRangeMoveDrag {
     return true;
   }
 
-  /// The pictures a step on the same frames trades with the hand on
-  /// [pointedAt] (F-330): the span's rows carried as many rows of its attach
-  /// group as the hand is from the row it grabbed ([_attachTrade]). Null
-  /// when the span holds no group, the hand is on the row it
-  /// grabbed or on none of the group, or the carry trades nothing
-  /// ([picturesTradedInAttachGroup]) — or no picture can be written yet,
-  /// so the release could not land what the step would show.
-  _PictureTrade? _picturesTradedTo(LayerId? pointedAt) {
-    final trade = _attachTrade;
-    final cut = _project.activeCutOrNull;
-    if (trade == null || pointedAt == null || cut == null) {
-      return null;
-    }
-    final hop = layerIndexDelta(
-      trade.group,
-      _grabbedRow ?? _selectionBefore.layerId,
-      pointedAt,
-    );
-    if (hop == null || hop == 0) {
-      return null;
-    }
-    final moves = picturesTradedInAttachGroup(
-      group: trade.group,
-      sources: _selectionBefore.spanLayerIds,
-      rowDelta: hop,
-      baseCels: trade.baseCels,
-    );
-    if (moves == null || _blockMove.pictureMoveCommand(cut, moves) == null) {
-      return null;
-    }
-    final group = [for (final row in trade.group) row.id];
-    return (
-      moves: moves,
-      rows: [
-        for (final row in _selectionBefore.spanLayerIds)
-          group[group.indexOf(row) + hop],
-      ],
-      // A hop on the same frames: the rows' blocks are the ones it left.
-      span: (
-        start: _selectionBefore.startIndex,
-        endExclusive: _selectionBefore.endIndexExclusive,
-      ),
-    );
-  }
-
   /// The pictures a step [frameDelta] frames along trades with the hand on
-  /// [pointedAt] where a SYNCED row stands on either end of every hop: its
-  /// blocks are its base's, so none of them can go, and each row of the span
-  /// trades with the blocks it lands on ([picturesTradedInBlocks], F-546).
-  ///
-  /// Null where a row of the span would land as a move, or where no block
-  /// stands at the landing: the step is a move then. ⚠️Mine: the span's rows
-  /// land together or not at all as a trade — a block leaving a row and a
-  /// picture staying on it want the same frames — and a landing that gives a
-  /// cel twice is no trade (the rows it passes over are the rows it left),
-  /// so it holds.
-  ///
-  /// 🗣️I-166 (유저 2026-11-07): 「어태치 싱크행의 블록의 세로 행이동이
-  /// 그림교체로 작동하는것처럼 좌우이동도 그림교체로 작동하게」 — for a span
-  /// whose pictures come from synced rows alone, the row the hand grabbed is
-  /// a landing too: slid along it, its blocks trade with the blocks they
-  /// land on, as onto any other row. ↩️It was no landing, and such a span
-  /// slid along its own row moved nothing and said to edit the owner. A span
-  /// with blocks of its own still slides them along the row it was grabbed
-  /// by, a mirror of theirs included (F-546's ⛔slid along by its own mirror).
-  _PictureTrade? _picturesTradedInLanding(int frameDelta, LayerId? pointedAt) {
-    final cut = _project.activeCutOrNull;
-    if (cut == null || pointedAt == null) {
-      return null;
-    }
-    final rows = sectionedLayerOrder(_project.layers);
-    final sources = _rowsGivingPictures();
-    if (pointedAt == _grabbedRow &&
-        sources.any((row) => !isSyncedAttachedLayer(row))) {
-      return null;
-    }
-    final hop = layerIndexDelta(
-      rows,
-      sources.any((row) => row.id == _grabbedRow) ? _grabbedRow! : _hopOrigin,
-      pointedAt,
-    );
-    final hops = hop == null ? null : _tradingHops(sources, rows, hop);
-    if (hops == null) {
-      return null;
-    }
-    final trades = [
-      for (final (:row, :landing) in hops)
-        ?_picturesTradedOn(landing, from: row, frameDelta: frameDelta),
-    ];
-    final moves = [for (final trade in trades) ...trade.moves];
-    final givers = {for (final move in moves) (move.fromRow, move.fromCel)};
-    return moves.isEmpty ||
-            givers.length != moves.length ||
-            _blockMove.pictureMoveCommand(cut, moves) == null
-        ? null
-        : (
-            moves: moves,
-            rows: [for (final (:landing, row: _) in hops) landing.id],
-            // The selection stands on the blocks the pictures went to,
-            // every row's. ↩️It rode the hand, frame for frame — which
-            // stood it across two blocks once a step short of a block's
-            // length traded (H111).
-            span: (
-              start: trades.map((trade) => trade.start).reduce(math.min),
-              endExclusive: trades
-                  .map((trade) => trade.endExclusive)
-                  .reduce(math.max),
-            ),
-          );
-  }
-
-  /// Where each of [sources] lands [hop] rows on in [rows] — null where one
-  /// lands as no trade ([_tradesPictures]).
-  List<({Layer row, Layer landing})>? _tradingHops(
-    List<Layer> sources,
-    List<Layer> rows,
-    int hop,
-  ) {
-    final hops = <({Layer row, Layer landing})>[];
-    for (final row in sources) {
-      final landing = _rowWalkedTo(rows, row.id, hop);
-      if (landing == null || !_tradesPictures(row, landing)) {
+  /// [pointedAt]: every scope's of the span at once
+  /// ([PictureTradeScope.traded], [tradesTogether]) — null where one whose
+  /// rows give pictures trades none. The span's rows land together or not
+  /// at all as a trade, in one cut as across two (⚖️mine, 12-02: the cut's
+  /// law, F-546, read over the cuts a band reaches).
+  PictureTrade? _tradeOf(int frameDelta, LayerId? pointedAt) {
+    final trades = <PictureTrade>[];
+    for (final scope in _tradeScopes) {
+      if (!scope.givesPictures) {
+        continue;
+      }
+      final trade = scope.traded(frameDelta, pointedAt);
+      if (trade == null) {
         return null;
       }
-      hops.add((row: row, landing: landing));
+      trades.add(trade);
     }
-    return hops;
-  }
-
-  /// What the blocks of the span on [from] trade on [landing], the hand
-  /// [frameDelta] frames along: the block it holds goes to the block it has
-  /// come to stand on ([picturesTradedInBlocks], H111). Null where none
-  /// trades.
-  ({List<CelPictureMove> moves, int start, int endExclusive})?
-  _picturesTradedOn(
-    Layer landing, {
-    required Layer from,
-    required int frameDelta,
-  }) {
-    final blocks = _blocksWholeIn(_selectionBefore, from);
-    final (:held, :at) = blockHeldAt(blocks, _grabbedFrame);
-    return picturesTradedInBlocks(
-      from: from.id,
-      cels: [for (final block in blocks) block.frameId],
-      onto: landing,
-      hand: (held: held, at: at + frameDelta),
-    );
-  }
-
-  /// The span's rows that give pictures: those that hold a whole block of
-  /// it — its rows of their own, or its mirrors where it has none
-  /// ([_singleRowOf]).
-  List<Layer> _rowsGivingPictures() {
-    final rows = [
-      for (final id in _selectionBefore.spanLayerIds) ?_project.layerById(id),
-    ];
-    final own = [
-      for (final row in rows)
-        if (!isSyncedAttachedLayer(row)) row,
-    ];
-    return [
-      for (final row in own.isEmpty ? rows : own)
-        if (_blocksWholeIn(_selectionBefore, row).isNotEmpty) row,
-    ];
-  }
-
-  /// Whether a hop from [source] onto [landing] is a trade: a row blocks
-  /// land on as pictures ([blocksLandAsPicturesOn]) on one end at least,
-  /// and on the other a row a block move would take.
-  ///
-  /// 🗣️F-593-Q1 (유저 2026-11-15, 「(가) 맞바꾼다 — 싱크행과 같게」): a
-  /// picture row holding its picture is such a row, as it is to a paste.
-  /// ↩️A synced row was the only one, and a block dragged onto a picture
-  /// row moved nothing: its block is pinned.
-  bool _tradesPictures(Layer source, Layer landing) {
-    final own = [
-      for (final row in [source, landing])
-        if (!blocksLandAsPicturesOn(row)) row,
-    ];
-    return own.length < 2 &&
-        own.every((row) => _retime.blockMoveEligible(row.id));
+    return tradesTogether(trades);
   }
 
   /// Publishes [trade]: no row changes, so none is previewed — a cel a
   /// picture goes to reads it where it still is
   /// ([BlockMoveDragPreview.picturesMoved]) — and the selection follows the
   /// pictures, anchored where the hand is ([landedOn]).
-  void _publishPictureTrade(_PictureTrade trade, {required LayerId landedOn}) {
+  void _publishPictureTrade(PictureTrade trade, {required LayerId landedOn}) {
     // A step of the hand that trades the same pictures shows the same
     // preview, so what reads it by identity (the canvas) sleeps through it.
     final shown = switch (_dragPreview.value) {
@@ -2517,7 +2307,7 @@ class FrameRangeMoveDrag {
     }
     final first = drawingBlocks(
       row.timeline,
-    ).firstWhere((block) => _wholeBlockIn(block, start, endExclusive));
+    ).firstWhere((block) => wholeBlockIn(block, start, endExclusive));
     return (plan: plan, went: plan.destinationStartIndex - first.startIndex);
   }
 
@@ -2762,11 +2552,19 @@ class FrameRangeMoveDrag {
     List<CelPictureMove> moves,
     TimelineFrameRangeSelection? landedSelection,
   ) {
-    final cut = _project.activeCutOrNull;
-    final land = cut == null
-        ? null
-        : _blockMove.pictureMoveCommand(cut, moves);
-    _landStandingOnTheAnchor([?land], landedSelection);
+    final left = [...moves];
+    final lands = <Command>[];
+    for (final scope in _tradeScopes) {
+      final mine = [
+        for (final move in left)
+          if (scope.holds(move.fromRow)) move,
+      ];
+      left.removeWhere(mine.contains);
+      if (mine.isNotEmpty) {
+        lands.addAll([?scope.write(mine)]);
+      }
+    }
+    _landStandingOnTheAnchor(lands, landedSelection);
   }
 
   void _commitMultiSourceMove(
@@ -2901,8 +2699,11 @@ class FrameRangeMoveDrag {
     if (!_commitRangeMoveCommands(commands, landedSelection)) {
       return;
     }
-    if (landedSelection != null) {
-      _controllers.layerController.selectLayer(landedSelection.layerId);
+    // A band on the track's conte stands on its rows, no layer of the
+    // active cut ([_liveSpan]): none is selected for it.
+    if (landedSelection case final landed?
+        when _project.layerById(landed.layerId) != null) {
+      _controllers.layerController.selectLayer(landed.layerId);
     }
     _changes.warmActiveCut();
     _changes.notifyChanged();
@@ -3016,23 +2817,9 @@ class FrameRangeMoveDrag {
     required LayerId layerId,
     required int displayDelta,
   }) {
-    final landed = _rowWalkedTo(rows, layerId, displayDelta);
+    final landed = rowWalkedTo(rows, layerId, displayDelta);
     return landed == null
         ? null
         : layerIndexDelta(lattice, layerId, landed.id);
-  }
-
-  /// The display row [hop] rows from [layerId] in [rows] — the walk a row
-  /// hop takes on screen — or null when it leaves the screen.
-  static Layer? _rowWalkedTo(List<Layer> rows, LayerId layerId, int hop) {
-    final rowIndex = rows.indexWhere((layer) => layer.id == layerId);
-    if (rowIndex == -1) {
-      return null;
-    }
-    final landingIndex = rowIndex + hop;
-    if (landingIndex < 0 || landingIndex >= rows.length) {
-      return null;
-    }
-    return rows[landingIndex];
   }
 }

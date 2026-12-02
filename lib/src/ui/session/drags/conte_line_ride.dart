@@ -15,7 +15,8 @@ import '../../../models/timeline_coverage.dart' show drawingBlocks;
 import '../../../models/timeline_exposure.dart';
 import '../../../models/timeline_repeat.dart'
     show ghostFreeTimeline, rederiveRunBehaviors;
-import '../../../models/track_conte_row.dart' show trackConteRowOf;
+import '../../../models/track_conte_row.dart'
+    show conteSeatsHeldBy, trackConteRowOf;
 import '../../../models/track_frame_axis.dart';
 import '../../../models/track_frame_range.dart';
 import '../../../models/track_id.dart';
@@ -120,13 +121,7 @@ class ConteLineRide {
     required TrackFrameAxis axis,
     int? grabFrame,
   }) {
-    final seats = <int>{
-      for (final row in live.spanRows)
-        if (row.blockLayerId case final id?)
-          if (trackConteRowOf(id) case (:final trackId, :final seat)
-              when trackId == live.trackId)
-            seat,
-    };
+    final seats = {...conteSeatsHeldBy(live)};
     if (seats.isEmpty) {
       return null;
     }

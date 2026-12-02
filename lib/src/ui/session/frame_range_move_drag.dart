@@ -117,6 +117,7 @@ class FrameRangeMoveDragVerbs {
   bool beginTrackRangeMoveDrag([LayerId? grabLayerId, int? grabFrame]) => _take(
     FrameRangeMoveDrag.beginOnTrackAxis(
       roles: _roles,
+      folders: _folders,
       grabLayerId: grabLayerId,
       grabFrame: grabFrame,
     ),

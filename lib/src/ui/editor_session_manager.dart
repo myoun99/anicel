@@ -13,6 +13,7 @@ import '../services/persistence/open_project_file.dart';
 import '../services/media/sheet_photo_edits.dart';
 import '../services/project_lookup.dart'
     show brushFrameKeyIn, cutPositionOf, cutWritingRow, rowPoseSpace;
+import '../models/attached_layer_resolve.dart' show layerBlocksMove;
 import '../models/attached_placement.dart';
 import '../models/app_language.dart';
 import '../services/persistence/app_save_settings.dart';
@@ -45,7 +46,6 @@ import '../models/layer.dart';
 import '../models/layer_effect.dart' show EffectId;
 import '../models/layer_id.dart';
 import '../models/standing_place.dart';
-import '../models/layer_kind.dart';
 import '../models/media_asset.dart'
     show MediaAssetKind, mediaAssetKindForPath, normalizedMediaPath;
 import '../models/movie_cel.dart' show isMovieReference;
@@ -3162,22 +3162,18 @@ class EditorSessionManager extends ChangeNotifier
   // (2026-10-24).
 
   /// Whether [layerId] can take part in a block move (source or target):
-  /// a plain drawing-section layer. Track-SE rows live on the global axis
-  /// with audio attached; the rest of the standing-down is the shared
-  /// retime law ([standsDownFromRetime]).
+  /// a plain drawing-section layer ([layerBlocksMove]). Track-SE rows live
+  /// on the global axis with audio attached.
   @override
   bool blockMoveEligible(LayerId layerId) {
-    // FREE attach rows move blocks like any drawing layer (UI-R21 #3) —
-    // only the SYNCED ones stand down, which the shared law knows. Its
-    // MOVING half only: a movie kept as a reference moves whole
+    // Only the SYNCED attach rows stand down, which the shared law knows.
+    // Its MOVING half only: a movie kept as a reference moves whole
     // ([standsDownFromRetime] says why it reshapes never).
-    if (_timingIsNotItsOwn(layerId) || isTrackSeLayerId(layerId)) {
+    if (isTrackSeLayerId(layerId)) {
       return false;
     }
     final layer = layerById(layerId);
-    return layer != null &&
-        layer.kind.holdsDrawings &&
-        layer.kind != LayerKind.se;
+    return layer != null && layerBlocksMove(layer);
   }
 
   /// Whether a file dropped on [layerId]'s frame area may land there as new
