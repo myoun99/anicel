@@ -222,6 +222,16 @@ jobs:
   # ones that open the workspace and draw it (the top strip's widths 24 s →
   # 436 s, a float on a keyed row 75 → 467 s). So the deadline is 120: just
   # over 2x the slowest, the same rule again.
+  #
+  # Re-measured 2026-12-02 (card ci-android-build-builds-the-engine-cold-
+  # for-three-abis, 관제 for the bundle PR whose Android build was cut at
+  # 20 min with every step passing). The Android 3.8 above is from before
+  # the app built the GPU engine: `flutter build apk --debug` took 158-185 s
+  # from 10-03 to 11-03, and 623-1096 s from 11-13 on, for its build hook
+  # builds the engine cold for each of the three ABIs a debug APK holds.
+  # Not a climb since — fifteen runs scatter across that range — so 20 was
+  # the slowest job itself, about 20 min. The deadline is 45: just over 2x
+  # it, the same rule again.
 
   # Sharded by FILE LIST, and the distinction is the whole point.
   #
@@ -395,7 +405,7 @@ jobs:
     needs: scope
     if: needs.scope.outputs.app == 'true' && needs.scope.outputs.again != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       # Gradle re-resolved every dependency on every run; setup-java already
