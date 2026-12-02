@@ -17,6 +17,25 @@ runs:
   steps:
     - shell: bash
       run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
+    # 🔬THE CPU llvmpipe BUILDS ITS SHADERS FOR, in the log of every job
+    # that opens the engine (card the-lens-tree-test-goes-red-on-lavapipe-
+    # in-pr-1503, 캔버스 베이스's ask through 관제 2026-12-02). The lens
+    # tree test was red on one bundle PR's Linux runner alone, and green on
+    # the main PC's WSL with the same Mesa, the same variant and the same
+    # head, at vector widths 128 and 256 and one and four threads — so what
+    # is left is the runner's CPU, which no log said. llvmpipe compiles for
+    # the CPU it runs on; its model, threads and vector extensions (AVX-512
+    # above all, which the main PC lacks) and the Mesa installed are told
+    # here. Telling it stops nothing.
+    - name: say the CPU and the Mesa lavapipe runs on
+      shell: bash
+      continue-on-error: true
+      run: |
+        lscpu | grep -E '^(Model name|CPU\(s\)|Thread\(s\) per core):' || true
+        echo "Vector extensions: $(grep -m1 '^flags' /proc/cpuinfo \
+          | tr ' ' '\n' | grep -E '^(sse4_2|avx|avx2|fma|avx512.*)$' \
+          | paste -sd' ')"
+        dpkg-query -W mesa-vulkan-drivers || true
     # The engine's shown surface is exported as a dma-buf through
     # VK_EXT_image_drm_format_modifier, and lavapipe offers it only when
     # llvmpipe can open /dev/udmabuf — without it llvmpipe imports dma-bufs
