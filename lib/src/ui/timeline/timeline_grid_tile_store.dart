@@ -15,6 +15,7 @@ import '../../models/rgba_image_bytes.dart';
 import '../../native/app_gpu_engine.dart';
 import '../../native/engine_faces.dart';
 import '../../native/engine_wave_peaks.dart';
+import '../layout/device_grid.dart';
 import '../text/word_bake.dart';
 import '../text/word_condensation.dart';
 import '../quiet_turns.dart';
@@ -2154,13 +2155,14 @@ void timelineGridEmitSubstrate(
   required double devicePixelRatio,
 }) {
   final toLocal = -timelineSpanOrigin(painter, spanStartIndex);
+  final grid = DeviceGrid(devicePixelRatio);
   // 🚨D43-2 재개 (유저 2026-08-22: 「아직도 레이어행에만 그리드 없거든?」)
   // taught this: the emitter is a SECOND reader of the painter's contract,
   // and the painter's own tests stay green when it drops an answer. So it
   // decides nothing — every box, corner and colour below is asked of the
   // painter.
   for (final piece in substrate.paper) {
-    final local = piece.rect.shift(toLocal);
+    final local = _onTheTilesGrid(piece.rect.shift(toLocal), grid);
     final corner = _cornerOf(piece.radius);
     // ⚡One field op a piece: the engine's pass asks every op at every
     // pixel of the tile, so a piece split into more ops costs more.
@@ -2194,6 +2196,26 @@ void timelineGridEmitSubstrate(
   for (final ring in substrate.rings) {
     _emitRing(writer, ring.rect.shift(toLocal), ring, devicePixelRatio);
   }
+}
+
+/// [rect], tile-local, with its edges on the tile's device pixels
+/// ([DeviceGrid.nearest]): two blocks that meet meet on one column of
+/// them. Drawn each over a fraction of a pixel, they covered it in part
+/// each and the row's ground showed between them — measured 12-03 at 1.25
+/// and 1.5, a key block's B5FDB0 parted by C3FBBF · C8FCC4 (card
+/// cut-blocks-need-a-line-between-them).
+///
+/// ⛔Not where that leaves it no width or height: 🗣️F-220 — under a pixel
+/// a cell is left where it falls, since rounding there would leave a
+/// one-frame block no width at all ([timelineFrameEdge]).
+Rect _onTheTilesGrid(Rect rect, DeviceGrid grid) {
+  final snapped = Rect.fromLTRB(
+    grid.nearest(rect.left),
+    grid.nearest(rect.top),
+    grid.nearest(rect.right),
+    grid.nearest(rect.bottom),
+  );
+  return snapped.width > 0 && snapped.height > 0 ? snapped : rect;
 }
 
 /// [ring] as tile ops, laid over [local] — its rect, tile-local.
