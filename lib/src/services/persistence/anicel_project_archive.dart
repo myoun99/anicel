@@ -979,9 +979,9 @@ List<String> anicelConformEntryNames(
 /// between, read out in base64url straight into the name's characters, no
 /// padding: the very characters `base64Url.encode` of the joined UTF-8
 /// gives with its `=` taken off. 189,682 names — the 1500-cut file's clean
-/// cels, which every save lists ([cleanRefsLeftInPlace]) — took 210 ms
+/// cels, which every save lists ([cleanRefsLeftInPlace]) — took 270 ms
 /// through a joined string, its UTF-8, a padded spelling and a replace;
-/// 130 ms so (flutter test, 저장 2026-12-03).
+/// 115 ms so (flutter test, 저장 2026-12-03).
 String anicelCelEntryName(BrushFrameKey key) {
   var length = _laidAsUtf8(key.projectId.value, 0);
   for (final id in [
@@ -1081,9 +1081,9 @@ bool isAnicelCelEntryName(String name) => name.endsWith(_celEntryEnding);
 /// ([anicelEntrySummaryOf]).
 ///
 /// 🔬Read in one pass, as it is spelled ([anicelCelEntryName]): an open
-/// reads every cel's name — 189,682 at 1500 cuts, 215 ms through a padded
-/// string, its bytes, their UTF-8 and a split; 133 ms so (flutter test,
-/// 저장 2026-12-03).
+/// reads every cel's name — 189,682 at 1500 cuts, 280 ms through a padded
+/// string, its bytes, their UTF-8 and a split, and the key made of them;
+/// 190 ms so (flutter test, 저장 2026-12-03).
 BrushFrameKey anicelCelKeyOfEntryName(String name) {
   final ids = _idsBetweenNuls(_celEntryNameBytes(name));
   if (ids.length != 5) {
