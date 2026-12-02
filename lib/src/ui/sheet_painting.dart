@@ -14,6 +14,7 @@ import '../models/sheet_marks.dart';
 import '../models/sheet_paint_layer.dart';
 import 'canvas/display_resample.dart';
 import 'canvas/viewport_canvas_transform.dart';
+import 'layout/device_grid.dart';
 import 'media/viewer_render_tier.dart' show pictureRenderWidthFor;
 import 'sheet/sheet_image_cache.dart' show SheetImageLookup;
 import 'sheet/sheet_photos.dart' show paintSheetPhotos;
@@ -314,12 +315,10 @@ class SheetDeviceGrid {
   /// 어긋나지않도록」). A rule drawn anti-aliased over a fill cut on the grid
   /// is a line and an edge that disagree by a fraction of a pixel.
   double _x(double paperX) =>
-      ((dx + scale * paperX) * devicePixelRatio).roundToDouble() /
-      devicePixelRatio;
+      DeviceGrid(devicePixelRatio).nearest(dx + scale * paperX);
 
   double _y(double paperY) =>
-      ((dy + scale * paperY) * devicePixelRatio).roundToDouble() /
-      devicePixelRatio;
+      DeviceGrid(devicePixelRatio).nearest(dy + scale * paperY);
 
   /// [rect] cut on the device grid.
   Rect snap(Rect rect) => Rect.fromLTRB(

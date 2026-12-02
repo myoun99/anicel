@@ -18,6 +18,7 @@ import '../../models/app_input_settings.dart' show AppInput;
 import '../audio/engine_wave_views.dart';
 import '../audio/waveform_painter.dart';
 import '../text/word_condensation.dart';
+import '../layout/device_grid.dart';
 import '../widgets/instant_tap_region.dart';
 import '../widgets/named.dart';
 import '../panel_picture_paint.dart' show panelStripBandOf;
@@ -1769,14 +1770,11 @@ class TimelineRowCellsPainter extends CustomPainter
     final style = glyphStyleFor(model);
     final layout = cellWordSetFor(frameIndex, model.glyph, style);
     final raw = layout.origin;
-    final dpr = devicePixelRatio <= 0 ? 1.0 : devicePixelRatio;
+    final grid = DeviceGrid(devicePixelRatio <= 0 ? 1.0 : devicePixelRatio);
     paintFittedText(
       canvas,
       _glyphPainter(model.glyph, style, tightening: layout.tightening),
-      Offset(
-        (raw.dx * dpr).roundToDouble() / dpr,
-        (raw.dy * dpr).roundToDouble() / dpr,
-      ),
+      Offset(grid.nearest(raw.dx), grid.nearest(raw.dy)),
       layout.fit,
     );
   }
