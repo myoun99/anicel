@@ -247,6 +247,11 @@ pub(crate) fn aligned(bytes: &mut Vec<u8>, align: usize) -> u64 {
 /// each pass's words start, in words of the whole plan, to bind as a
 /// [`range`] of it.
 ///
+/// Padded past the last too: a pile's run and a blur's dispatch bind 16
+/// bytes at their start whatever their two words, and their plan is kept
+/// while its words fit (dab/mod.rs `Plans::write`) — the pad is the room
+/// the last one's binding takes.
+///
 /// ⛔ONE (rule of three, CLAUDE.md 절대명령 1 — 브러시/렌더링 2026-12-02):
 /// a pile's runs (dab/mod.rs) and a blur's dispatches (blur.rs) each put
 /// their words so, and stayed apart till a third came — a compose's passes
