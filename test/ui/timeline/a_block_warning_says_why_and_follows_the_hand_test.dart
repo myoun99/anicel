@@ -1,6 +1,7 @@
 import 'dart:collection';
 
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kLongPressTimeout;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RendererBinding;
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +20,7 @@ import 'package:anicel/src/ui/timeline/timeline_orientation.dart';
 import 'package:anicel/src/ui/timeline/timeline_drag_preview.dart'
     show BlockMoveDragPreview, CutTrimDragPreview, MovieEndDragPreview;
 import 'package:anicel/src/ui/timeline_tab_host.dart' show TimelineTabHost;
+import 'package:anicel/src/ui/widgets/panel_flyout.dart' show PanelFlyoutItem;
 
 import '../../helpers/storyboard_host.dart';
 import '../../helpers/timeline_host.dart';
@@ -208,8 +210,12 @@ void main() {
       });
     }
 
-    testWidgets('and a hand held on the block keeps its press — held past a '
-        'long press, then moved, it selects as on any block', (tester) async {
+    // The warning summons on the hover alone: the block keeps every press
+    // any block takes. ↩️「Any block」 selected under a hand held past a
+    // long press and then moved, until I-188 (유저 2026-12-02): a hold on
+    // any block opens its press menu.
+    testWidgets('and a hand on the block keeps its press — moved, it selects '
+        'as on any block', (tester) async {
       final session = await theCutView(tester, xsheet: false);
       final block = find.byKey(
         ValueKey<String>(
@@ -221,7 +227,7 @@ void main() {
         onTheBlock(tester, block, TimelineTabHost),
         kind: PointerDeviceKind.touch,
       );
-      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
       await hand.moveBy(Offset(-cell * 3, 0));
       await tester.pump();
       await hand.up();
@@ -230,6 +236,30 @@ void main() {
       final picked = session.frameRangeSelection.value;
       expect(picked?.layerId, session.activeTrack.transitionLayer.id);
       expect(picked!.endIndexExclusive - picked.startIndex, greaterThan(1));
+    });
+
+    testWidgets('…and held past a long press, it opens the block\'s press '
+        'menu as any block does', (tester) async {
+      final session = await theCutView(tester, xsheet: false);
+      final block = find.byKey(
+        ValueKey<String>(
+          'timeline-instruction-${rowId(session)}-${crossingOf(session)}',
+        ),
+      );
+      final hand = await tester.startGesture(
+        onTheBlock(tester, block, TimelineTabHost),
+        kind: PointerDeviceKind.touch,
+      );
+      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+      await tester.pump();
+      expect(
+        find.byType(PopupMenuItem<PanelFlyoutItem>),
+        findsWidgets,
+        reason: 'the hold is the block\'s, not the warning\'s',
+      );
+      await hand.up();
+      await tester.pumpAndSettle();
+      expect(session.frameRangeSelection.value, isNull);
     });
 
     testWidgets('on the conte\'s row', (tester) async {

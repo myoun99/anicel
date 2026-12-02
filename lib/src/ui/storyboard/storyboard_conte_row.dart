@@ -517,6 +517,7 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
               cellExtent: timelineScale.pixelsPerFrame,
               frameAt: (local) => _frameAtX(local.dx),
               onRowFramePress: _pressed,
+              onStand: onRowFramePress,
               onEdit: edit,
               onShiftTap:
                   (seSelect?.shiftFrom ?? stripSelect?.shiftFrom) == null

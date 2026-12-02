@@ -3892,6 +3892,11 @@ int? _storyboardRowFrameAt(TimelineFrameGeometryHandle geometry, double x) {
 /// press instead of [onRowFramePress] on a row whose press reads more than
 /// its frame: the camera row's two lines over an O.L say which cut by the
 /// line the pointer is on.
+///
+/// [onStand] is the stand alone, on a row whose tap does more past it: the
+/// conte row's `+` makes a conte on the tap, and a press menu's pick stands
+/// there and makes nothing (D30: the create runs under the press's own
+/// button gate — a right-click is never one).
 Positioned _storyboardRowPressLayer({
   required Key key,
   required TimelineRowAddress row,
@@ -3900,6 +3905,7 @@ Positioned _storyboardRowPressLayer({
   required StoryboardRowFramePress? onRowFramePress,
   required void Function(int frame)? onEdit,
   void Function(Offset local, int frame)? onPressAt,
+  StoryboardRowFramePress? onStand,
   void Function(Offset local)? onShiftTap,
 }) {
   final cells = (
@@ -3926,7 +3932,9 @@ Positioned _storyboardRowPressLayer({
             (PressMenuScope.maybeOf(menuContext)?.frame(
                   menuContext,
                   localPosition,
-                  pick: () => pick(localPosition, frame),
+                  pick: () => onStand == null
+                      ? pick(localPosition, frame)
+                      : onStand(row, frame),
                 ) ??
                 false);
       },

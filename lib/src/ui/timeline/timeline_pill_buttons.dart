@@ -278,7 +278,6 @@ class TimelinePillButtons {
       // wears that action's name and shows its key (I-19).
       label: editorActionLabel(EditorActionIds.layerAdd),
       shortcuts: const [EditorActionIds.layerAdd],
-      icon: Icons.add,
       // ⑥: ONE kind, always — 유저 「선택된 레이어 기준이아니라 애니메이션
       // 레이어 생성」. Placement is unchanged (above the selected row, and
       // the top of the action section when that is not a legal home).
@@ -289,6 +288,8 @@ class TimelinePillButtons {
         session: session,
         panel: panel,
       ).addLayer,
+      // The pill paints it as an add (accent); a menu row as its peers.
+      icon: Icons.add,
     ),
     accent: true,
   );
