@@ -1071,4 +1071,17 @@ final class StrokeLandsAgain implements LandsAgain {
       stroke.clear();
     }
   }
+
+  /// Its dabs, at what a dab weighs as a record holds it ([_dabBytes]).
+  /// Not [_blurred]: that is tiles — those it changed, as they were, kept
+  /// by the ledger as the tiles they landed on, and the cel's own.
+  @override
+  void countHeld(void Function(Object what, int bytes) count) =>
+      count(_dabs, _dabs.length * _dabBytes);
+
+  /// ⚖️THE WEIGHT MEASURED, NOT READ (브러시/렌더링 2026-11-25, the figure
+  /// `EngineTileLedger.copyEvery` was chosen by): 🔬400,000 dabs held took
+  /// the test VM 112 MB more — a dab is a Dart object, and nothing tells
+  /// its size here. F-627 (2026-12-02) counts a stroke's record by it.
+  static const int _dabBytes = 294;
 }

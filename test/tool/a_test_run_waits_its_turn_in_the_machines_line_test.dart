@@ -303,14 +303,17 @@ void main() {
     });
 
     test('🚨a small run beside the wide check takes from the third — the '
-        'check wants twelve, not all eighteen, at each batch boundary', () {
+        'check leaves it its suite, not all eighteen, at each batch boundary',
+        () {
       // 타임라인/콘티 11-21 01:51: a one-file run stood from 01:34 while the
       // check took eighteen back two seconds after each boundary.
       final boundary = [
         waiting('wide', work: 44000, first: true),
         waiting('one', files: 1, work: 30, waited: 600),
       ];
-      expect(decide('wide', boundary, machine: 18), 12);
+      // 관제 11-30: ↩️twelve here till 12-02, and five stood free beside the
+      // one.
+      expect(decide('wide', boundary, machine: 18), 17);
       expect(decide('one', boundary, machine: 18), 1);
       // While its batch holds the eighteen, the small run waits for the
       // boundary — the check takes no running batch's suites, nor gives.
@@ -324,6 +327,41 @@ void main() {
         decide('a', [waiting('a'), runningAt('s', 1, files: 1, work: 600)]),
         9,
       );
+    });
+
+    test('a run takes what the others cannot — the wide check beside a '
+        'one-suite bench takes seventeen, and a run that comes waits one '
+        'batch at most', () {
+      // 관제 11-30 18:00: the check ran at eleven beside 타임라인's bench of
+      // one file, and five suites stood free for its two hours.
+      final bench = [
+        waiting('wide', work: 44000, first: true),
+        runningAt('bench', 1, files: 1, work: 3000),
+      ];
+      expect(decide('wide', bench, machine: 18), 17);
+      // A run that comes while the two hold the eighteen waits for the
+      // check's boundary — and there the check takes its twelve again.
+      final held = [
+        runningAt('wide', 17, work: 40000, first: true),
+        runningAt('bench', 1, files: 1, work: 3000),
+        waiting('a', waited: 60),
+      ];
+      expect(decide('a', held, machine: 18), isNull);
+      final boundary = [
+        waiting('wide', work: 40000, first: true),
+        runningAt('bench', 1, files: 1, work: 3000),
+        waiting('a', waited: 60),
+      ];
+      expect(decide('wide', boundary, machine: 18), 12);
+      expect(decide('a', boundary, machine: 18), 5);
+      // Two long runs, one naming three files: the other takes fifteen,
+      // where half left six standing free.
+      final three = [
+        waiting('a', waited: 600),
+        waiting('b', files: 3, waited: 300),
+      ];
+      expect(decide('a', three, machine: 18), 15);
+      expect(decide('b', three, machine: 18), 3);
     });
 
     test('beside the first in line a run starts when both fit now — and '
@@ -384,19 +422,15 @@ void main() {
         decide('a', [waiting('a'), runningAt('s', 1, files: 1, work: 600)]),
         9,
       );
-      // One machine-second more is a long run.
-      expect(
-        decide('a', [waiting('a'), runningAt('s', 1, files: 1, work: 601)]),
-        5,
-      );
+      // One machine-second more is a long run. ↩️It named one file till
+      // 12-02; now a run that names one file is held to it, and what it
+      // cannot take is the other's (`a run takes what the others cannot`).
+      expect(decide('a', [waiting('a'), runningAt('s', 1, work: 601)]), 5);
     });
 
     test('a run that cannot say its work is a long one: an hour of one '
         "suite's time", () {
-      expect(
-        decide('a', [waiting('a'), runningAt('s', 1, files: 1)]),
-        5,
-      );
+      expect(decide('a', [waiting('a'), runningAt('s', 1)]), 5);
       expect(
         turnOrder([
           waiting('u', waited: 100),

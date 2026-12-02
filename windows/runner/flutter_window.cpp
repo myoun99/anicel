@@ -414,7 +414,7 @@ bool FlutterWindow::OnCreate() {
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     // Maximized when the last run left it so, and not full screen over it.
-    ::ShowWindow(GetHandle(), show_maximized_ && !full_screen_
+    ShowWindowAs(GetHandle(), show_maximized_ && !full_screen_
                                   ? SW_SHOWMAXIMIZED
                                   : SW_SHOWNORMAL);
     // After the window shows, so the screen is never left with neither.
@@ -815,14 +815,14 @@ void FlutterWindow::SetFullScreen(bool on) {
     ::SetWindowLongPtr(window, GWL_STYLE,
                        style_before_full_screen_ & ~WS_OVERLAPPEDWINDOW);
     const RECT& screen = monitor.rcMonitor;
-    ::SetWindowPos(window, HWND_TOP, screen.left, screen.top,
+    SetWindowPosAs(window, HWND_TOP, screen.left, screen.top,
                    screen.right - screen.left, screen.bottom - screen.top,
                    SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
     full_screen_ = true;
   } else if (!on && full_screen_) {
     ::SetWindowLongPtr(window, GWL_STYLE, style_before_full_screen_);
-    ::SetWindowPlacement(window, &placement_before_full_screen_);
-    ::SetWindowPos(window, nullptr, 0, 0, 0, 0,
+    PlaceWindow(window, placement_before_full_screen_);
+    SetWindowPosAs(window, nullptr, 0, 0, 0, 0,
                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER |
                        SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
     full_screen_ = false;
@@ -894,7 +894,7 @@ void FlutterWindow::SetPlace(const RECT& normal, bool maximized) {
       !shown ? SW_HIDE : (maximized ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL);
   show_maximized_ = maximized;
   placing_ = true;
-  ::SetWindowPlacement(window, &placement);
+  PlaceWindow(window, placement);
   placing_ = false;
 }
 

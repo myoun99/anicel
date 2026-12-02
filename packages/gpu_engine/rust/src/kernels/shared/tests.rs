@@ -12,7 +12,8 @@ use std::sync::OnceLock;
 use super::pages::NO_PAGE;
 use super::{
     Encoded, Own, PREMULTIPLY_WGSL, Pages, RESAMPLE_WGSL, ResampleMap, ResampleMode, WIDE_WGSL, bands,
-    encode, fits, flat, page_table, pipeline, rows_a_binding, runs, tiles_a_pass, whole,
+    encode, fits, flat, page_table, passes_on_the_plan, pipeline, rows_a_binding, runs, tiles_a_pass,
+    whole,
 };
 use crate::device::Engine;
 use crate::kernels::warp::{Boxed, Warp, Window};
@@ -1426,4 +1427,23 @@ fn a_cell_being_made_holds_up_no_other_that_comes_for_it() {
         let _ = let_go.send(());
         assert_eq!(slow.join().expect("the slow one made its own"), "the other's");
     });
+}
+
+// Each pass's words on the plan where a uniform binding may start, and the
+// last with the room its binding takes past it: a pile's run and a blur's
+// dispatch bind 16 bytes at their start, of two words (`passes_on_the_plan`).
+#[test]
+fn the_passes_on_a_plan_start_where_a_binding_may_and_leave_the_last_its_room() {
+    let engine = first_engine();
+    let stride = engine.device().limits().min_uniform_buffer_offset_alignment as usize / 4;
+    let (before, passes) = (3, [[1, 2], [3, 4]]);
+    let mut words = vec![7; 5];
+    let starts = passes_on_the_plan(engine, before, &mut words, passes);
+    assert_eq!(starts.len(), passes.len());
+    for (&at, pass) in starts.iter().zip(passes) {
+        assert_eq!(at % stride, 0, "{at} is no uniform's start");
+        assert_eq!(words[at - before..][..2], pass);
+    }
+    let last = starts.last().expect("a last pass");
+    assert!(before + words.len() >= last + 16 / 4, "no room for the last pass's binding");
 }

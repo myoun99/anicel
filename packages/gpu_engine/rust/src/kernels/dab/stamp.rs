@@ -34,14 +34,14 @@ pub(crate) mod tests;
 use std::ops::Range;
 
 use super::landing::{self, Asked, Finished, Laid, Landed, Over};
-use crate::device::Engine;
+use crate::device::{Encoding, Engine};
 use crate::fail;
 use crate::kernels::composite::{Composite, TILE, TILE_BYTES, TileSet};
 use crate::kernels::mask::{BYTE_WGSL, Mask};
 use crate::kernels::mesh::{MeshGrid, MeshOwners};
 use crate::kernels::pool::{Cel, Pool};
 use crate::kernels::shared::{
-    Encoded, PREMULTIPLY_WGSL, ResampleMap, ResampleMode, TILE_WGSL, WIDE_WGSL, encode,
+    Encoded, PREMULTIPLY_WGSL, ResampleMap, ResampleMode, TILE_WGSL, WIDE_WGSL, encode_on,
     pipeline, plane, room, rows_a_binding, tiles_a_page, whole, words_bound, words_buffer,
 };
 use crate::kernels::warp::{Boxed, Warp, Window};
@@ -192,9 +192,21 @@ impl Stamps {
         source: &Source,
         first_page: u16,
     ) -> Option<Stamped> {
+        self.stamp_on(&mut Encoding::new(engine), engine, source, first_page)
+    }
+
+    /// [`Self::stamp`] encoded on `encoding`, and submitted with it: the
+    /// first part of a landing's finish (`StampLanding::finished_then`).
+    pub(crate) fn stamp_on(
+        &self,
+        encoding: &mut Encoding,
+        engine: &Engine,
+        source: &Source,
+        first_page: u16,
+    ) -> Option<Stamped> {
         // A pass a page, a tile a workgroup deep.
         let most = tiles_a_page(engine)?;
-        self.stamp_by(engine, source, first_page, (most, room(engine)))
+        self.stamp_by(encoding, engine, source, first_page, (most, room(engine)))
     }
 
     /// `stamp`, a page holding no more than `per_page` tiles and binding no
@@ -208,6 +220,7 @@ impl Stamps {
     /// validation error, no refusal before it).
     fn stamp_by(
         &self,
+        encoding: &mut Encoding,
         engine: &Engine,
         source: &Source,
         first_page: u16,
@@ -245,8 +258,9 @@ impl Stamps {
             owned.extend(read.stops.as_ref().map(|stops| (3, stops)));
             let mut bound = whole(&owned);
             bound.push(wgpu::BindGroupEntry { binding: 1, resource: given });
-            encode(
+            encode_on(
                 engine,
+                encoding.encoder(),
                 &[Encoded {
                     pipeline: read.pipeline,
                     bound,
@@ -428,11 +442,14 @@ impl StampLanding {
         laid: &Laid,
         then: impl FnOnce(Option<Finished>) + Send + 'static,
     ) {
-        let made = self.stamps.stamp(engine, source, pool.len() as u16).and_then(|Stamped { pages, set }| {
+        let mut encoding = Encoding::new(engine);
+        let stamped = self.stamps.stamp_on(&mut encoding, engine, source, pool.len() as u16);
+        let made = stamped.and_then(|Stamped { pages, set }| {
             let over = Over { pages: &pages, set };
-            landing::made(engine, composite, pool, over, asked, laid)
+            landing::made_on(&mut encoding, engine, composite, pool, over, asked, laid)
         });
-        landing::finished_then(engine, pool, made.map(|made| made.out), asked, &self.write, then);
+        let out = made.map(|made| made.out);
+        landing::finished_then_on(&mut encoding, engine, pool, out, asked, &self.write, then);
     }
 }
 

@@ -37,8 +37,16 @@ import 'row_control_surface.dart';
 /// same width — because every row reserves every slot (the Excel-grid
 /// rule) so the legend's column icons sit over their columns.
 
-/// The gap between the reserved section band and the first control slot.
-const double layerRailSectionGap = 8;
+/// The BIG-ROW button's slot (I-187): one rail button's, between the take
+/// and the lane twirl.
+///
+/// 🗣️I-187-Q2 (유저 2026-12-02, 「틈을 버튼 한 칸(16)으로」, asked against
+/// the button squeezed into the 8): 「애초부터 미묘하게 0.5칸정도 비어있으니
+/// 이를통해 패딩없애고 버튼채움」 — the controls move 8 along and the name
+/// gives the 8. ↩️An empty 8 stood here (`layerRailSectionGap`, A6
+/// 2026-08-17): the room the label and the controls breathed apart by,
+/// which the button now keeps.
+const double layerBigRowSlotWidth = layerLaneToggleSlotWidth;
 
 /// What a rail row keeps past its last column, along the rail — the room
 /// after the blend chip (F-443, 유저 2026-10-23: 「합성모드버튼의 오른쪽에
@@ -69,12 +77,18 @@ const double layerRailLeadingWidth =
     // the pair reserves one slot, so a row with no take does not let the
     // name slide left (⛔없다가 생기는 UI 금지).
     layerLabelSlotWidth +
-    layerRailSectionGap +
+    layerBigRowSlotWidth +
     layerLaneToggleSlotWidth +
     layerTimesheetSlotWidth +
     layerControlChipGap +
     layerTypeSlotWidth +
     layerControlChipGap;
+
+/// Where the colour label's slot begins along a rail row — past the section
+/// slot when the row has one ([layerRailLeadingCells] lays them in this
+/// order). A big row stands its label the whole row from here (I-187-Q9).
+double layerRailLabelSlotStart({required bool includeSectionSlot}) =>
+    includeSectionSlot ? layerSectionLabelSlotWidth : 0;
 
 /// ONE slot, measured along the rail's OWN axis.
 ///
@@ -251,6 +265,40 @@ String layerLaneTwirlTooltip({required bool expanded}) => expanded
     ? AppText.strings.railCollapseLanes
     : AppText.strings.railExpandLanes;
 
+/// The BIG-ROW slot's cell (I-187): the button that stands [layer]'s row
+/// [timelineBigRowRows] rows tall, or back — a swipe column like every
+/// toggle on the row (「버튼이면 다 가능하도록」, `railSwipeColumns`). None
+/// where the host hands no verb: the slot stays reserved.
+///
+/// 🗣️I-187-Q1 (유저 2026-12-02): 「B 위아래 화살표(height)」 — a glyph the
+/// app used nowhere, apart from the lane twirl beside it.
+Widget? layerRailBigRowCell({
+  required String name,
+  required Axis axis,
+  required bool big,
+  required VoidCallback? onPressed,
+}) {
+  if (onPressed == null) return null;
+  return RailSwipeColumnPointer(
+    column: RailSwipeColumn.bigRow,
+    child: RailGlyphButton(
+      name: name,
+      tooltip: big
+          ? AppText.strings.railShowRowSmall
+          : AppText.strings.railShowRowBig,
+      glyph: const RailIconGlyph(Icons.height),
+      onPressed: onPressed,
+      isSelected: big,
+      size: railSlotBox(
+        axis,
+        slot: layerBigRowSlotWidth,
+        across: 24,
+        iconSize: 16,
+      ),
+    ),
+  );
+}
+
 /// The cells BEFORE a rail row's name, in order. Null cells reserve their
 /// slot.
 ///
@@ -261,6 +309,7 @@ List<Widget> layerRailLeadingCells({
   Axis axis = Axis.horizontal,
   bool includeSectionSlot = true,
   Widget? sectionBand,
+  Widget? bigRow,
   Widget? laneToggle,
   Widget? timesheet,
   Widget? mark,
@@ -284,12 +333,12 @@ List<Widget> layerRailLeadingCells({
     // A6 (2026-08-17): the colour label is the layer area's FIRST cell —
     // a full-row plate flush against the section zone, left of the twirl
     // (「위치 = 레이어 영역 맨 왼쪽(펼치기 버튼 왼쪽)」, 「패딩 절대 금지」).
-    // Before the section gap on purpose: the gap breathes between the
-    // label and the controls, not between the zone and the label. Nesting
-    // indents the cells AFTER it, so the label holds the far left on
-    // foldered rows too.
+    // Nesting indents the cells AFTER it, so the label holds the far left
+    // on foldered rows too. ↩️An empty gap followed it, the label and the
+    // controls breathing apart; the big-row button stands there now
+    // (I-187-Q2, [layerBigRowSlotWidth]).
     layerRailSlot(axis, layerLabelSlotWidth, mark),
-    layerRailSlot(axis, layerRailSectionGap),
+    layerRailSlot(axis, layerBigRowSlotWidth, bigRow),
     // 🪦THE NESTING RUN IS GONE — one blank cell per level plus a ↳ cell
     // used to sit here, and it pushed every button right by 32px at depth 1
     // and 16 more per level after that (유저 2026-08-29: 「무한으로 늘리면

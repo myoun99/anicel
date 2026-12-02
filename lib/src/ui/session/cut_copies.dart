@@ -166,7 +166,7 @@ enum _Sheet {
   };
 
   /// The cut [source]'s writing on this sheet is kept under — owned the way
-  /// the load prunes it (`_InkOwners`): a conte cell by its block, the
+  /// the load prunes it (`CelOwners`): a conte cell by its block, the
   /// others by their cut — the envelope's by the cut that OWNS the
   /// envelope, the representative when [source] shares one
   /// ([cutEnvelopeInkOwner]) — and a 동기컷's sheets, that owner's envelope

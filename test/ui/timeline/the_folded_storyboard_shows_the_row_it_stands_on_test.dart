@@ -28,6 +28,8 @@ import 'package:anicel/src/ui/timeline/layer_label_controls.dart'
     show LayerVisibilityToggleButton;
 import 'package:anicel/src/ui/timeline/timeline_beat_lines.dart'
     show TimelineGridDash, TimelineGridSheet;
+import 'package:anicel/src/ui/timeline/timeline_grid_metrics.dart'
+    show timelineBigRowRows;
 import 'package:anicel/src/ui/timeline/timeline_layer_controls_row.dart';
 
 /// 🗣️F-322 (유저 2026-10-09): 「콘티패널 간편오버레이가 제대로 서있는곳
@@ -185,6 +187,39 @@ void main() {
       tester.getSize(_inOverlay('storyboard-conte-label-t1')).height,
       closeTo(folded.height, 0.5),
       reason: 'the row\'s own height (D15: 「해당 행 높이에따라서 맞춤」)',
+    );
+  });
+
+  testWidgets('🚨standing on a BIG conte row, the folded row stands its '
+      'three rows, its head big (I-187-Q6)', (tester) async {
+    final session = await _pumpFolded(tester);
+    await _standOn(
+      tester,
+      session,
+      LayerRowAddress(trackConteRowId(_trackId)),
+    );
+    final one = tester.widget<CollapsedRowOverlay>(_overlay).height;
+
+    session.railView.bigRowIds.value = {
+      const LayerId('a-conte'),
+      const LayerId('b-conte'),
+    };
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<CollapsedRowOverlay>(_overlay).height,
+      one * timelineBigRowRows,
+      reason: 'the rail\'s table stands the row three rows tall',
+    );
+    expect(
+      tester
+          .widget<TimelineLayerControlsRow>(
+            find.descendant(
+              of: _overlay,
+              matching: find.byType(TimelineLayerControlsRow),
+            ),
+          )
+          .big,
+      isTrue,
     );
   });
 

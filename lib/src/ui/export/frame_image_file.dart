@@ -7,7 +7,9 @@ import 'package:gpu_engine/gpu_engine.dart' show GpuShown;
 import '../../models/export_format_selection.dart';
 import '../../models/export_spec.dart';
 import '../../models/import/import_warning.dart' show ImportWarning;
+import '../../models/project.dart';
 import '../../models/project_background.dart';
+import '../../services/project_lookup.dart' show cutPositionOf;
 import '../editor_session_manager.dart';
 import 'export_frame_renderer.dart';
 import 'export_plan.dart';
@@ -18,12 +20,25 @@ import 'still_image_encoders.dart';
 /// The frame a picture of the film is taken of when nobody has turned to
 /// another: the playhead's, in the cut an export stands on
 /// (`ActiveCutSpan.exportAnchorCutOrNull`) — null when there is no cut.
+/// Its cut as [film] holds it: as the file has it
+/// (`VisibilitySolo.projectAsSaved`, a-solo-redraws-the-conte-panel-
+/// pictures-Q2), unless what the screen is read for hands the screen's
+/// (`ExportFrameRenderer`'s film).
 ///
 /// ↩️The export window worked this out for itself, as the frame its image
 /// tab opens on; 「다른 이름으로 저장」 takes that same frame
 /// (backlog-21-Q7, and F-547 for what it shows).
-ExportFrameTask? frameUnderThePlayhead(EditorSessionManager session) {
-  final cut = session.activeCutSpan.exportAnchorCutOrNull;
+ExportFrameTask? frameUnderThePlayhead(
+  EditorSessionManager session, {
+  Project? film,
+}) {
+  final anchor = session.activeCutSpan.exportAnchorCutOrNull;
+  final cut = anchor == null
+      ? null
+      : cutPositionOf(
+          film ?? session.visibilitySolo.projectAsSaved,
+          anchor.id,
+        )?.cut;
   if (cut == null) {
     return null;
   }
@@ -86,11 +101,17 @@ Future<GpuShown> _asShown(
 /// opaque paper every pixel of the canvas is ink — a cut would take the
 /// box it was drawn as. Where the paper is clear, the PNG keeps nothing, and
 /// this is that picture — 🗣️I-163-Q4 (유저 2026-11-05): 「둘 다 종이 없이」.
+///
+/// ⚠️OF THE SCREEN'S FILM: what it cuts out of is what is shown, the
+/// solo's eyes and all — the file's picture leaves the solo out
+/// (a-solo-redraws-the-conte-panel-pictures-Q2), the code it is drawn by
+/// is the same.
 Future<({int width, int height, Uint8List rgba})?> shownFramePicture(
   EditorSessionManager session, {
   required Color guideInk,
 }) async {
-  final task = frameUnderThePlayhead(session);
+  final shown = session.repository.requireProject();
+  final task = frameUnderThePlayhead(session, film: shown);
   if (task == null) {
     return null;
   }
@@ -99,6 +120,7 @@ Future<({int width, int height, Uint8List rgba})?> shownFramePicture(
     session: session,
     format: spec.format,
     layerFx: spec.layerFx,
+    film: () => shown,
   );
   try {
     final frame = await _asShown(renderer, task, spec, guideInk: guideInk);

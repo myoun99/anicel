@@ -65,6 +65,7 @@ import '../services/audio/audio_peaks_extractor.dart';
 import '../services/fx_plugins/fx_plugin_outcomes.dart';
 import 'audio/sound_cannot_play.dart' show SoundCannotPlay, soundCannotPlayIn;
 import 'dialogs/link_window.dart' show LinkKind;
+import 'panel_picture_paint.dart' show panelBandHeight;
 import 'storyboard_cut_blocks_painter.dart';
 import 'storyboard_cut_thumbnail_store.dart' show StoryboardThumbnails;
 import 'storyboard_layer_policy.dart';
@@ -103,6 +104,7 @@ import 'widgets/ellipsis_text.dart';
 import 'widgets/tick_layer.dart';
 import 'timeline/property_lane_model.dart'
     show
+        KeyLineStretch,
         LaneGroupPress,
         LaneStretchWord,
         PropertyLaneEditCallbacks,
@@ -138,7 +140,7 @@ import 'timeline/timeline_lane_rows.dart'
         TimelineLaneKeysLine,
         laneRowFrame,
         timelineHollowKeyFrames,
-        timelineKeysLineSpan,
+        timelineKeysLineStretches,
         timelineLaneKeySpan,
         timelineStretchWordSpan;
 import 'timeline/effect_lane_policy.dart'
@@ -295,6 +297,7 @@ import 'timeline/timeline_row_cross_offset.dart';
 import 'timeline/timeline_horizontal_scrollbar_rail.dart';
 import 'timeline/timeline_layer_controls_header.dart';
 import 'timeline/timeline_legend_menus.dart';
+import 'timeline/row_picture.dart' show RowPictures;
 import 'timeline/timeline_layer_controls_row.dart'
     show
         ControlsRowFace,
@@ -735,6 +738,7 @@ typedef StoryboardRailInputs = ({
   Set<TimelineSection> hiddenSections,
   TimelineRowFilter rowFilter,
   Set<LayerId> attachFoldedRowIds,
+  Set<LayerId> bigRowIds,
   LayerFxState Function(LayerId layerId)? layerFxStateOf,
   LayerFxState Function(Track track)? trackFxStateOf,
   CanvasSize? poseDisplaySize,
@@ -826,6 +830,10 @@ class StoryboardPanel extends StatefulWidget {
     this.groupFoldOpenOf,
     this.expandedLaneLayerIds = const {},
     this.onToggleLayerLanes,
+    this.bigRowIds = const {},
+    this.onToggleBigRow,
+    this.rowPictures,
+    this.bigRowOf,
     this.expandedLaneGroupKeys = const {},
     this.onToggleLaneGroupKey,
     this.laneGroupOpenOf,
@@ -1028,7 +1036,7 @@ class StoryboardPanel extends StatefulWidget {
   /// 🗣️I-73 (유저 2026-10-08: 「띠 둘만 이사로 가자」, and the drawn
   /// proposal it answered: 「글자 띠 둘이 내려가 콘티 행이 됩니다. 한 번만
   /// 나옵니다. 높이 70 + 30」): the cut block keeps its own TWO bands
-  /// ([StoryboardCutBlocksPainter.bandHeight] each, 26px) and the picture
+  /// ([panelBandHeight] each, 26px) and the picture
   /// the 44px it had; the conte blocks' two went down to the conte row, a
   /// row of its own under this one. The floor is the bands alone: they never
   /// fold (유저 2026-09-25: 「띠는 v행 세로 줄어도 고정으로 그 자리에 두자」),
@@ -1048,7 +1056,7 @@ class StoryboardPanel extends StatefulWidget {
   // and the V-track splitter (2026-09-26) clamps to it
   // ([onResizeTrackLanes]).
   static const double minTrackLaneHeight =
-      StoryboardCutBlocksPainter.bandHeight * 2;
+      panelBandHeight * 2;
 
   /// The tallest a V row may grow for a film shot through [cameraFrame] on
   /// a screen of [devicePixelRatio]: the strip asks its picture at the
@@ -1535,6 +1543,22 @@ class StoryboardPanel extends StatefulWidget {
   final Set<LayerId> expandedLaneLayerIds;
   final ValueChanged<LayerId>? onToggleLayerLanes;
 
+  /// The rows standing BIG and the big-row button's verb — the timeline
+  /// rail's own pair (I-187, `RailView.bigRowIds`). A row stands big while
+  /// the layer it wears does: a conte row's head is every cut's row at its
+  /// seat, which a press stands as one.
+  ///
+  /// 🗣️I-187-Q6 (유저 2026-12-02): 「단다 — 같은 버튼 · 같은 코드」.
+  final Set<LayerId> bigRowIds;
+  final ValueChanged<LayerId>? onToggleBigRow;
+
+  /// A LIVE read of [bigRowIds] — see [layerOnTimesheetOf].
+  final bool Function(LayerId layerId)? bigRowOf;
+
+  /// The pictures a big head shows under its first line — the timeline
+  /// row's ([TimelineLayerControlsRow.pictures]), of the layer it wears.
+  final RowPictures? rowPictures;
+
   /// The lane GROUPS twirled open inside those rows, and their twirl — the
   /// timeline rail's own pair, by [laneGroupKey]: a conte row's Transform
   /// and effect groups twirl with the timeline's (I-73 ④ⓔ), in every cut
@@ -1576,6 +1600,7 @@ class StoryboardPanel extends StatefulWidget {
     hiddenSections: hiddenSections,
     rowFilter: rowFilter,
     attachFoldedRowIds: attachFoldedRowIds,
+    bigRowIds: bigRowIds,
     layerFxStateOf: layerFxStateOf,
     trackFxStateOf: trackFxStateOf,
     poseDisplaySize: poseDisplaySize,
@@ -3544,6 +3569,9 @@ class _StoryboardRailHead extends KeptPiece {
     this.laneGraphVerbs,
     this.headsGraph = false,
     this.graphOpen = false,
+    this.big = false,
+    this.onToggleBigRow,
+    this.pictures,
   });
 
   /// The row the head stands for — a conte row's seat
@@ -3630,6 +3658,16 @@ class _StoryboardRailHead extends KeptPiece {
   final bool headsGraph;
   final bool graphOpen;
 
+  /// Whether the row stands BIG, and its big-row button's verb — the
+  /// timeline row's own (I-187-Q6: 「단다 — 같은 버튼 · 같은 코드」), pressed
+  /// on the ROW [rowId] as every verb here is.
+  final bool big;
+  final ValueChanged<LayerId>? onToggleBigRow;
+
+  /// The pictures a big head shows — a verb as its others are, never a
+  /// fact it is kept by.
+  final RowPictures? pictures;
+
   /// What the head shows: its layer's FACE — never which layer, which a
   /// crossing changes — and what the session answers for the row. The eye
   /// is not here: it rides past the keep ([RailEyes]).
@@ -3669,11 +3707,15 @@ class _StoryboardRailHead extends KeptPiece {
     laneGraphVerbs != null,
     headsGraph,
     graphOpen,
+    big,
+    onToggleBigRow != null,
+    pictures != null,
   );
 
   @override
   Widget buildKept(BuildContext context) {
     final doubleClick = labelDoubleClick;
+    final toggleBig = onToggleBigRow;
     final endOpacity = onLayerOpacityChangeEnd;
     final toggleFx = onToggleLayerFx;
     final toggleGroupFold = onToggleGroupFold;
@@ -3739,6 +3781,9 @@ class _StoryboardRailHead extends KeptPiece {
       laneGraphVerbs: laneGraphVerbs,
       headsGraph: headsGraph,
       graphOpen: graphOpen,
+      big: big,
+      onToggleBigRow: toggleBig == null ? null : (_) => toggleBig(rowId),
+      pictures: pictures,
     );
   }
 }
@@ -5474,7 +5519,7 @@ class _StoryboardTrackRow extends KeptPiece {
         // Every cut starts a plate and ends it, and the grips stand in the
         // plate's bands — in its round corners, which the block law rounds
         // for the plate and the grip alike.
-        gripBand: StoryboardCutBlocksPainter.bandHeight,
+        gripBand: panelBandHeight,
       ),
       geometry: frameGeometry,
       axis: Axis.horizontal,

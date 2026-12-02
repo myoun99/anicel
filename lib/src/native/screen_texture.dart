@@ -45,8 +45,9 @@ typedef ScreenLong = ({ScreenUp up, int atMicros, String submits});
 /// 🔬What a frame's finish went to, in microseconds — the four parts it is
 /// made of: its done stood in turn on the engine's thread behind the
 /// bodies handed there before it ([queued]), its poll stood in the driver
-/// till the GPU had finished all that was submitted ([polled]) — of any
-/// caller's, so the GPU's own work and whatever ran before it alike —,
+/// till the GPU had finished all that was submitted before it ([polled]) —
+/// of any caller's, so the GPU's own work and whatever ran before it
+/// alike —,
 /// this isolate then heard so ([heard]), and the frame waited for the
 /// canvas's other pictures to finish with it ([together]).
 ///

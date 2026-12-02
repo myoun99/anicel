@@ -13,7 +13,7 @@ import '../../services/layer_pose_matrix.dart'
     show LayerPlacement, pictureMoved;
 import '../canvas/canvas_layer_stack_view.dart';
 import '../timeline/timeline_drag_preview.dart'
-    show TimelineDragPreview, celPixelsOf;
+    show CelPixels, TimelineDragPreview, celPixelsOf;
 import 'opacity_verbs.dart';
 import 'session_roles.dart';
 
@@ -104,13 +104,24 @@ class EditingStackMap {
     chains: (chain) => _bound(chain, frameIndex),
   );
 
+  /// The store key of [pixels] — in the cut they are under where a drag
+  /// carries them in from another ([celPixelsOf]), else in [cut].
+  BrushFrameKey _keyOf(CelPixels pixels) => _project.brushFrameKeyForCut(
+    switch (pixels.cut) {
+      final id? => _project.cutById(id) ?? cut,
+      null => cut,
+    },
+    pixels.row,
+    pixels.cel,
+  );
+
   /// An onion ghost, from its cel where a drag shows its pixels
   /// ([celPixelsOf]) — whether the plan laid it in place or the canvas lays
   /// it over the frame (`OnionSkin.ghostsAt`).
   CanvasGhostImageRequest _ghost(CutFrameCompositeGhost ghost) {
     final pixels = celPixelsOf(dragPreview, ghost.layer.id, ghost.frameId);
     return CanvasGhostImageRequest(
-      frameKey: _project.brushFrameKeyForCut(cut, pixels.row, pixels.cel),
+      frameKey: _keyOf(pixels),
       opacity: ghost.opacity,
       blendMode: ghost.blendMode,
       tint: ghost.tint,
@@ -224,10 +235,11 @@ class EditingStackMap {
       activeSourceEffects = celSourceKeys(effects);
     }
     final pixels = celPixelsOf(dragPreview, entry.layer.id, entry.frame.id);
-    final key = _project.brushFrameKeyForCut(cut, pixels.row, pixels.cel);
+    final key = _keyOf(pixels);
     // The brush's cel with a picture a drag is bringing it from another
     // (F-330) is another picture at the playhead all the same.
-    final itsOwnPicture = pixels == (row: entry.layer.id, cel: entry.frame.id);
+    final itsOwnPicture =
+        pixels == (cut: null, row: entry.layer.id, cel: entry.frame.id);
     if (!active || entry.frame.id != _heldCel || !itsOwnPicture) {
       return CanvasLayerImageRequest(
         frameKey: key,

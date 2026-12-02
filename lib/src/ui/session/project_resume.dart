@@ -46,6 +46,7 @@ class ProjectResume {
     this.layerAxisOffsets = const {},
     this.rulerView = FrameRulerView.frames,
     this.laneGraphs = LaneGraphsView.none,
+    this.bigRows = const {},
     this.hiddenSections = const {},
     this.mediaFileViews = const {},
   });
@@ -105,6 +106,12 @@ class ProjectResume {
   /// keeps it.
   final LaneGraphsView laneGraphs;
 
+  /// The layer rows standing big (I-187, `RailView.bigRowIds`) — 🗣️유저
+  /// 2026-12-01 「언두로는 기록안되게(tvp도 그럼). 대신 상태로는 저장되게」: a
+  /// view setting kept here as the graphs are. Standing one up is no edit,
+  /// and the file still keeps it; a file that says nothing stands none.
+  final Set<LayerId> bigRows;
+
   /// The SE and camera sections the frame panels hide (the timeline
   /// toolbar's toggles, `RailView.hiddenSections`) — 🗣️H77 (유저
   /// 2026-11-24 「se나 카메라 섹션 표시 상태가 파일에? 기억되도록」): a view
@@ -146,6 +153,7 @@ class ProjectResume {
           },
       },
     if (laneGraphs.pinned.isNotEmpty) 'pinnedLanes': [...laneGraphs.pinned],
+    if (bigRows.isNotEmpty) 'bigRows': [for (final row in bigRows) row.value],
     if (hiddenSections.isNotEmpty)
       'hiddenSections': [for (final section in hiddenSections) section.name],
     if (mediaFileViews.isNotEmpty)
@@ -193,6 +201,11 @@ class ProjectResume {
               if (key is String && key.isNotEmpty) key,
         },
       ),
+      bigRows: {
+        if (json['bigRows'] case final List<Object?> rows)
+          for (final row in rows)
+            if (row is String && row.isNotEmpty) LayerId(row),
+      },
       hiddenSections: {
         if (json['hiddenSections'] case final List<Object?> names)
           for (final section in TimelineSection.values)

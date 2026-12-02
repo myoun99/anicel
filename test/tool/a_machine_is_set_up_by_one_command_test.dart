@@ -85,6 +85,7 @@ void main() {
           'autorun_test.sh',
           'board_gate_test.sh',
           'board_up_test.sh',
+          'guard_app_launch_test.sh',
           'guard_bare_cd_test.sh',
           'guard_dart_run_test.sh',
           'guard_git_add_test.sh',
@@ -94,9 +95,11 @@ void main() {
           // Read in by every hook that speaks, never run by itself
           // (a_hook_speaks_through_one_mouth_test).
           'hook_says.sh',
+          // Read in by the guards that read a call's commands.
+          'hook_reads.sh',
         },
         reason: 'what is there and not installed is a test run by hand, or '
-            'the one file the hooks read in',
+            'a file the hooks read in',
       );
     });
 
@@ -346,6 +349,28 @@ void main() {
         guards['Bash(*dart*)'],
         endsWith('/tool/session_hooks/guard_dart_run.sh"'),
       );
+    });
+
+    // 관제 2026-12-02 (card a-measured-app-on-the-main-pc-takes-the-users-
+    // focus): the app is started only through drive.ps1 launch, which keeps
+    // it behind the person at the machine. Both tools that start programs
+    // go past the guard, on every call; what it refuses is pinned by
+    // guard_app_launch_test.sh, run by hand.
+    test('🚨every Bash and PowerShell call goes past the app-launch guard '
+        'first', () {
+      for (final tool in ['Bash', 'PowerShell']) {
+        final guards = [
+          for (final group in hooksFor(holder)['PreToolUse'] as List)
+            if ((group as Map)['matcher'] == tool)
+              for (final hook in group['hooks'] as List)
+                if ('${(hook as Map)['command']}'.endsWith(
+                  '/tool/session_hooks/guard_app_launch.sh"',
+                ))
+                  hook,
+        ];
+        expect(guards, hasLength(1), reason: tool);
+        expect(guards.single, isNot(contains('if')), reason: tool);
+      }
     });
 
     test('🚨the size guard is handed the very index its `if` watches', () {

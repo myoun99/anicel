@@ -1273,28 +1273,51 @@ class FramePictures implements PlaybackPictures {
   }
 
   /// How many steps on each frame's picture is next shown under [demand] —
-  /// what the budget lets go of LATEST first. Walked once, the first time
-  /// it is asked: a budget with room asks nothing.
-  int? Function(FramePictureKey key) wantedAt(FrameDemand? demand) {
+  /// what the budget lets go of LATEST first — as far as the pictures
+  /// still to come alone fill [room], weighed by [toComeWeighs] from
+  /// [madeFrom] on: past there no picture is in the window the room holds
+  /// ([windowOf], which weighs what is held too), and one held there is as
+  /// one no step shows. Walked once, the first time it is asked: a budget
+  /// with room asks nothing.
+  ///
+  /// 🗣️PAST THE WINDOW IS LET GO AS IT FALLS PAST IT (card cut-346-plays-
+  /// with-frames-missing-on-the-galaxy-tab, Q4 = drop, 유저 2026-11-26): a
+  /// picture there the walk lets go before it makes its next, so the order
+  /// it goes by is asked no further. ↩️Walked every step of the demand —
+  /// 🔬Surface Pro 11, the storyboard played over its 1500-cut test file
+  /// (130,548 frames), 2026-12-03: 10 s of play took 231 s, a panel's shot
+  /// asking it as it let its picture go (card conte-view-playback-costs-
+  /// three-times-the-cpu-on-a-1500-cut-file).
+  ///
+  /// ⚠️What is held weighs nothing here: a line already overrun — a picture
+  /// heavier than the room, made as a run waits for it — still lets go by
+  /// the one order, never of the picture wanted soonest
+  /// (`PictureRoom.makeRoomFor`). ↩️Walked as the window, the walk ended at
+  /// that picture and let it go (🔬playback_prerender_scheduler_test, F-365,
+  /// 2026-12-03).
+  int? Function(FramePictureKey key) wantedAt(
+    FrameDemand? demand, {
+    required int room,
+    required int toComeWeighs,
+    int madeFrom = 0,
+  }) {
     Map<FramePictureKey, int>? soonest;
     return (key) {
       if (demand == null) {
         return null;
       }
-      soonest ??= _soonestSteps(demand);
+      soonest ??= _walk(
+        demand,
+        room: room,
+        weighs: (key, step) => _toCome(
+          key,
+          step,
+          weighs: toComeWeighs,
+          madeFrom: madeFrom,
+        ),
+      ).steps;
       return soonest![key];
     };
-  }
-
-  Map<FramePictureKey, int> _soonestSteps(FrameDemand demand) {
-    final soonest = <FramePictureKey, int>{};
-    for (var step = 0; step < demand.length; step += 1) {
-      for (final picture
-          in demand.picturesAt(step) ?? const <DemandedPicture>[]) {
-        soonest.putIfAbsent(keyOf(picture), () => step);
-      }
-    }
-    return soonest;
   }
 
   /// THE WINDOW [room] HOLDS of [demand]: its steps from the playhead on, in
@@ -1314,8 +1337,43 @@ class FramePictures implements PlaybackPictures {
     required int toComeWeighs,
     int madeFrom = 0,
   }) {
-    var left =
-        room - store.pinnedBytes - (store.estimatedBytes - store.madeBytes);
+    final window = _walk(
+      demand,
+      room:
+          room - store.pinnedBytes - (store.estimatedBytes - store.madeBytes),
+      weighs: (key, step) => store.isPinned(key)
+          ? 0
+          : store.bytesOf(key) ??
+                _toCome(key, step, weighs: toComeWeighs, madeFrom: madeFrom),
+    );
+    return switch (window.last) {
+      final last? => (steps: window.steps, last: last),
+      null => null,
+    };
+  }
+
+  /// What [key]'s picture, wanted [step] steps on, takes of a room while it
+  /// is still to come: [weighs] — nothing before [madeFrom], where the walk
+  /// starts (those it never makes), nor once it is there or given up on.
+  int _toCome(
+    FramePictureKey key,
+    int step, {
+    required int weighs,
+    required int madeFrom,
+  }) => weighs > 0 && step >= madeFrom && _stateAt(key) == PictureState.toCome
+      ? weighs
+      : 0;
+
+  /// THE ONE WALK of a demand within a room: its steps from the playhead
+  /// on, in its one order, each picture once, as far as what [weighs] says
+  /// they take fits [room]. Answers the soonest step of each picture walked
+  /// and the last step that fit — null where every step did.
+  ({Map<FramePictureKey, int> steps, int? last}) _walk(
+    FrameDemand demand, {
+    required int room,
+    required int Function(FramePictureKey key, int step) weighs,
+  }) {
+    var left = room;
     final steps = <FramePictureKey, int>{};
     for (var step = 0; step < demand.length; step += 1) {
       final keys = {
@@ -1323,23 +1381,18 @@ class FramePictures implements PlaybackPictures {
             in demand.picturesAt(step) ?? const <DemandedPicture>[])
           keyOf(picture),
       }.where((key) => !steps.containsKey(key)).toList();
-      var weighs = 0;
+      var taken = 0;
       for (final key in keys) {
-        weighs += store.isPinned(key)
-            ? 0
-            : store.bytesOf(key) ??
-                  (step >= madeFrom && _stateAt(key) == PictureState.toCome
-                      ? toComeWeighs
-                      : 0);
+        taken += weighs(key, step);
       }
-      if (weighs > left) {
+      if (taken > left) {
         return (steps: steps, last: step - 1);
       }
-      left -= weighs;
+      left -= taken;
       for (final key in keys) {
         steps[key] = step;
       }
     }
-    return null;
+    return (steps: steps, last: null);
   }
 }

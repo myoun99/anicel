@@ -1,0 +1,11 @@
+{
+  "spec": 2,
+  "id": "com.example.layer",
+  "name": "Fill from a layer",
+  "vendor": "Anicel SDK example",
+  "version": "1.0.0",
+  "can": ["gpu"],
+  "params": [
+    {"id": "behind", "kind": "layer", "label": "Layer"}
+  ]
+}

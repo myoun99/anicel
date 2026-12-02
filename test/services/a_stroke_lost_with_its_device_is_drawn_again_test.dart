@@ -166,6 +166,21 @@ void main() {
     }
   });
 
+  // F-627 (🗣️유저 2026-12-01 「RAM에 남는 그림 항목? 아직 뭐가 있는지
+  // 확인하고」): what the record keeps here, to draw the stroke again —
+  // its dabs, at 294 bytes each as a record holds them (measured
+  // 2026-11-25, `EngineTileLedger.copyEvery`).
+  test('a stroke\'s record holds its dabs, at what a dab weighs held', () {
+    final dabs = loopBack();
+    final tile = drawn(dabs, paint(), BrushBlendMode.color).values.first;
+    final held = <int>[];
+    EngineTileLedger.instance
+        .madeBy(tile.tile)!
+        .countHeld((_, bytes) => held.add(bytes));
+
+    expect(held, [dabs.length * 294]);
+  });
+
   // 🚨Pen-up hands the cel the tiles its steps put (관제 2026-11-24, card
   // the-start-of-every-stroke-stalls-on-the-galaxy-tab ③-2): each keeps how
   // it is made again, as a tile the stroke landed at pen-up does.

@@ -134,6 +134,25 @@ Map<String, dynamic> hooksFor(MachineSetup setup) {
             'if': 'Bash(*dart*)',
             'timeout': 10,
           },
+          // No filter: the app is started by a path, a variable or
+          // `flutter run`, and most calls name this checkout's path anyway.
+          // The script ends at once on a call that names none of them.
+          {
+            'type': 'command',
+            'command': run('guard_app_launch.sh'),
+            'timeout': 10,
+          },
+        ],
+      },
+      // The PowerShell tool starts programs too: Start-Process, `&`.
+      {
+        'matcher': 'PowerShell',
+        'hooks': [
+          {
+            'type': 'command',
+            'command': run('guard_app_launch.sh'),
+            'timeout': 10,
+          },
         ],
       },
     ],

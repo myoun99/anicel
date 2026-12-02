@@ -67,13 +67,27 @@ class _WorkspaceCollapsedRows {
   /// ⚠️The timeline half is the row height the panel builds its metrics
   /// from ([timelineLayerRowHeightIn] — a row grows with its words under the
   /// OS text size), because that is what [timelineDisplayRowExtent] answers
-  /// for EVERY timeline row — the rule is real, it simply has one answer
-  /// today. If it ever grows a second, that function is where it grows and
-  /// this line follows it there.
+  /// for EVERY timeline row. It grew its second answer with the big rows
+  /// (I-187: [timelineBigRowRows] of it while the row stands big —
+  /// [TimelineGridMetrics.layerRowExtent]), and this line follows it there;
+  /// the storyboard's half reads its rail's table, which follows its rows.
   double collapsedRowHeight() => _collapsedRowIsStoryboard
       ? _state._foldedStoryboard.row()?.height ??
             _state._storyboardLaneHeight(_state.context)
-      : timelineLayerRowHeightIn(_state.context);
+      : TimelineGridMetrics(
+          layerRowHeight: timelineLayerRowHeightIn(_state.context),
+        ).layerRowExtent(big: _foldedTimelineRowIsBig());
+
+  /// Whether the timeline row the fold shows stands BIG (I-187) — a layer
+  /// row, as the panel reads it (`RailView.bigRowIds`); a lane never does.
+  bool _foldedTimelineRowIsBig() {
+    final session = _state.widget.session;
+    return switch (session.currentRow) {
+      LayerRowAddress(:final layerId) =>
+        session.railView.bigRowIds.value.contains(layerId),
+      _ => false,
+    };
+  }
 
   Widget _collapsedRow() {
     if (_collapsedRowIsStoryboard) {
@@ -302,6 +316,8 @@ class _WorkspaceCollapsedRows {
       // which is exactly the kind of second opinion mounting the real row was
       // supposed to end.
       metrics: _collapsedMetrics(),
+      big: _foldedTimelineRowIsBig(),
+      pictures: _state._rowPictures,
       // The view state the rail reads, from the same places the timeline tab
       // reads it — not a second opinion, the same getters.
       fxState: session.effectsAndFx.layerFxState(layer.id),
@@ -370,7 +386,9 @@ class _WorkspaceCollapsedRows {
       layerControlsWidth: timelineLayerControlsWidthFor(railColumns),
       railColumns: railColumns,
       frameCellWidth: _state._timelinePixelsPerFrame.value,
-      layerRowHeight: collapsedRowHeight(),
+      // The ONE row's height; a big row stands [timelineBigRowRows] of it
+      // ([collapsedRowHeight]), as in the panel.
+      layerRowHeight: timelineLayerRowHeightIn(_state.context),
       verticalScrollbarWidth:
           TimelineGridMetrics.defaults.verticalScrollbarWidth,
       sectionLabelGutterWidth:
@@ -548,7 +566,7 @@ class _WorkspaceCollapsedRows {
         TimelineCursorLayer(
           frameCursor: session.playheadCursors.cutFrame,
           rows: [displayRow],
-          edges: TimelineRowEdges.uniform(1, metrics.layerRowHeight),
+          edges: TimelineRowEdges.uniform(1, collapsedRowHeight()),
           // The one row here IS the row stood on.
           activeLayer: AlwaysStoppedAnimation<LayerId?>(layer.id),
           currentRow: session.standing.currentRowListenable,

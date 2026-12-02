@@ -574,6 +574,10 @@ pub(crate) struct Queue {
     /// device the stamps are made on.
     pub(crate) clock: Option<Arc<Clock>>,
     device: wgpu::Device,
+    /// The submission the last submit through here was given — what a
+    /// done asked in turn behind it waits for ([`Engine::done_then`]);
+    /// none before the first.
+    last: Arc<Mutex<Option<wgpu::SubmissionIndex>>>,
 }
 
 impl Queue {
@@ -601,6 +605,7 @@ impl Queue {
         by: &'static Location<'static>,
         buffers: impl IntoIterator<Item = wgpu::CommandBuffer>,
     ) {
+        ahead_of_none();
         let (queue, buffers): (_, Vec<_>) = (self.queue.clone(), buffers.into_iter().collect());
         let (submits, made) = (self.submits.clone(), self.submits.note(by));
         let took = &self.thread.took;
@@ -610,6 +615,7 @@ impl Queue {
         };
         #[cfg(test)]
         let thread = self.thread.number;
+        let last = self.last.clone();
         let _ = self.thread.run(move || {
             // The tests' shared device waits here while a test's own is up
             // (`testing::a_device_of_its_own`) — on the engine's thread,
@@ -620,12 +626,19 @@ impl Queue {
                 Some((clock, _, device)) => clock.around(device, buffers),
                 None => (buffers, None),
             };
-            queue.submit(buffers);
+            let index = queue.submit(buffers);
+            *last.lock().unwrap_or_else(PoisonError::into_inner) = Some(index);
             if let (Some(stamps), Some((clock, took, _))) = (stamps, clocked) {
                 clock.read_after(stamps, by, made.groups, took);
             }
             queue.on_submitted_work_done(move || submits.done(made.number));
         });
+    }
+
+    /// The submission the last submit through here was given
+    /// ([`Queue::submit_by`]) — none before the first.
+    fn submitted_last(&self) -> Option<wgpu::SubmissionIndex> {
+        self.last.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     pub(crate) fn write_buffer(&self, buffer: &wgpu::Buffer, offset: wgpu::BufferAddress, data: &[u8]) {
@@ -650,18 +663,113 @@ impl Queue {
     }
 }
 
+/// The one encoder a verb's body encodes its parts on, one after another,
+/// submitted where the body says ([`Encoding::submit`]) — as made at the
+/// line that opened it, for all that is noted and told of it
+/// ([`Queue::submit_by`]). What it holds when it is let go of is
+/// submitted then, as each part was submitted when it was done before.
+///
+/// 🚨WHY ONE (card a-transform-drag-over-folder-rows-draws-a-frame-in-a-
+/// third-of-a-second ③, 2026-12-02): an encoder's fixed cost — its finish,
+/// and the submit's books of it — is paid by each command buffer, however
+/// little it holds and however many go in one submit. 🔬메인 PC, release,
+/// the engine's thread: a copy a command buffer 0.08 to 0.19 ms, 300
+/// copies on one 0.002 ms each; 300 command buffers in one submit 0.10
+/// to 0.13 ms each past the first round. A stamp landing's finish was four — the stamp, the
+/// walk that lays it, the compare and the copy read back — 1.73 ms of the
+/// engine's thread a step of a box dragged over three rows (S5_BA cut 352,
+/// 메인 PC 테스트 VM, the GPU's clock off).
+///
+/// ⚠️ITS PARTS RUN WHEN IT IS SUBMITTED, NOT WHEN THEY ARE ENCODED: what a
+/// part asks of the GPU some other way — a submit of its own, a map, a
+/// write of the queue's — is asked after [`Encoding::submit`], or it runs
+/// ahead of what was encoded before it. And it is a body's: one that
+/// outlived the body would hold the spares it let go of
+/// (`composite/spares.rs`) for a body after it to take and write first.
+pub(crate) struct Encoding<'a> {
+    engine: &'a Engine,
+    by: &'static Location<'static>,
+    encoder: Option<wgpu::CommandEncoder>,
+}
+
+impl<'a> Encoding<'a> {
+    /// An encoding of `engine`'s, as made where this is called.
+    #[track_caller]
+    pub(crate) fn new(engine: &'a Engine) -> Self {
+        Self::by(engine, Location::caller())
+    }
+
+    /// An encoding of `engine`'s, as made at `by`: a door that lends its
+    /// body to the engine's thread, past which `#[track_caller]` carries
+    /// no caller (`Composite::walk`).
+    pub(crate) fn by(engine: &'a Engine, by: &'static Location<'static>) -> Self {
+        Self { engine, by, encoder: None }
+    }
+
+    /// The encoder the next part encodes on.
+    pub(crate) fn encoder(&mut self) -> &mut wgpu::CommandEncoder {
+        let engine = self.engine;
+        self.encoder.get_or_insert_with(|| {
+            HOLDING.with(|holding| holding.set(holding.get() + 1));
+            engine.device().create_command_encoder(&wgpu::CommandEncoderDescriptor::default())
+        })
+    }
+
+    /// Submits what is encoded so far, if anything: what is asked of the
+    /// GPU after this runs after it.
+    pub(crate) fn submit(&mut self) {
+        if let Some(encoder) = self.let_go() {
+            self.engine.queue.submit_by(self.by, [encoder.finish()]);
+        }
+    }
+
+    /// What is encoded so far, this encoding's no more.
+    fn let_go(&mut self) -> Option<wgpu::CommandEncoder> {
+        let encoder = self.encoder.take()?;
+        HOLDING.with(|holding| holding.set(holding.get() - 1));
+        Some(encoder)
+    }
+}
+
+impl Drop for Encoding<'_> {
+    fn drop(&mut self) {
+        // A panic's unwinding submits nothing more: what was encoded is
+        // let go of, as a part that panicked before submitting was.
+        match std::thread::panicking() {
+            true => drop(self.let_go()),
+            false => self.submit(),
+        }
+    }
+}
+
+thread_local! {
+    /// The encodings on this thread holding parts not yet submitted
+    /// ([`Encoding`]): a submit made past one would run ahead of them.
+    static HOLDING: Cell<u32> = const { Cell::new(0) };
+}
+
+/// That no encoding on this thread holds parts a submit made now would run
+/// ahead of — what [`Encoding`] asks of its body, told where it is broken
+/// as a test runs.
+fn ahead_of_none() {
+    debug_assert_eq!(
+        HOLDING.with(Cell::get),
+        0,
+        "a submit while an encoding holds parts unsubmitted: it would run ahead of them",
+    );
+}
+
 impl Engine {
-    /// Opens on the adapter whose LUID is `luid` — or says, with none of
-    /// that LUID, what the driver said of its adapters
-    /// ([`platform::adapters_said`]).
+    /// Opens on the adapter whose LUID is `luid`, of the others none
+    /// ([`platform::adapter_of`]) — or says, with none of that LUID, what
+    /// the driver said of its adapters ([`platform::adapters_said`]).
     fn open(luid: u64) -> Option<Self> {
         let instance = platform::instance();
-        let mut adapters = platform::adapters(&instance)?;
-        match adapters.iter().position(|adapter| platform::adapter_luid(adapter) == Some(luid)) {
-            Some(at) => Self::on(adapters.swap_remove(at)),
+        match platform::adapter_of(&instance, luid)? {
+            Some(adapter) => Self::on(adapter),
             None => fail(format!(
                 "no adapter has LUID {luid:#x}: {}",
-                platform::adapters_said(&adapters)
+                platform::adapters_said(&platform::adapters(&instance)?)
             )),
         }
     }
@@ -808,6 +916,7 @@ impl Engine {
                         thread: thread.clone(),
                         submits: Arc::default(),
                         device: device.clone(),
+                        last: Arc::default(),
                     },
                     thread,
                     polls,
@@ -1179,7 +1288,14 @@ impl Engine {
     /// that was submitted: what a verb hands back to the app (the cel pixel
     /// pass's counts and runs) and what the tests read.
     pub(crate) fn read_buffer(&self, buffer: &wgpu::Buffer) -> Option<Vec<u8>> {
-        let readback = self.staged(buffer, buffer.size());
+        self.read_buffer_on(&mut Encoding::new(self), buffer)
+    }
+
+    /// [`Self::read_buffer`] after what `encoding` holds: its copy encoded
+    /// there, and all of it submitted before the wait.
+    pub(crate) fn read_buffer_on(&self, encoding: &mut Encoding, buffer: &wgpu::Buffer) -> Option<Vec<u8>> {
+        let readback = self.staged_on(encoding, buffer, buffer.size());
+        encoding.submit();
         self.mapped(&readback)
     }
 
@@ -1199,7 +1315,20 @@ impl Engine {
         buffer: &wgpu::Buffer,
         then: impl FnOnce(Option<&[u8]>) + Send + 'static,
     ) {
-        self.map_then(self.staged(buffer, buffer.size()), move |mapped| {
+        self.read_buffer_then_on(&mut Encoding::new(self), buffer, then);
+    }
+
+    /// [`Self::read_buffer_then`] after what `encoding` holds: its copy
+    /// encoded there, and all of it submitted before the map is asked.
+    pub(crate) fn read_buffer_then_on(
+        &self,
+        encoding: &mut Encoding,
+        buffer: &wgpu::Buffer,
+        then: impl FnOnce(Option<&[u8]>) + Send + 'static,
+    ) {
+        let staged = self.staged_on(encoding, buffer, buffer.size());
+        encoding.submit();
+        self.map_then(staged, move |mapped| {
             match mapped.as_ref().ok().and_then(|buffer| buffer.get_mapped_range(..).ok()) {
                 Some(view) => then(Some(&view)),
                 None => then(None),
@@ -1251,12 +1380,17 @@ impl Engine {
     /// A buffer the CPU maps, its copy of `buffer`'s first `size` bytes —
     /// a multiple of 4 — submitted: what [`Self::map`] then maps.
     pub(crate) fn staged(&self, buffer: &wgpu::Buffer, size: u64) -> wgpu::Buffer {
+        let mut encoding = Encoding::new(self);
+        let readback = self.staged_on(&mut encoding, buffer, size);
+        encoding.submit();
+        readback
+    }
+
+    /// [`Self::staged`], its copy encoded on `encoding` — submitted with
+    /// it, not here.
+    pub(crate) fn staged_on(&self, encoding: &mut Encoding, buffer: &wgpu::Buffer, size: u64) -> wgpu::Buffer {
         let readback = self.readback(size);
-        let mut encoder = self
-            .device()
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        encoder.copy_buffer_to_buffer(buffer, 0, &readback, 0, size);
-        self.queue.submit([encoder.finish()]);
+        encoding.encoder().copy_buffer_to_buffer(buffer, 0, &readback, 0, size);
         readback
     }
 
@@ -1303,9 +1437,9 @@ impl Engine {
 
     /// [`Self::wait`] with none for the caller, who goes on: a thread of the
     /// engine's waits in its stead (`tells`), and tells `then` there once
-    /// the GPU is done with all that was submitted, or why it is not, as a
-    /// wait fails by it — at [`WAIT_LIMIT`] among them. Told once, whatever
-    /// becomes of the wait ([`Told`]).
+    /// the GPU is done with all that was submitted before it, or why it is
+    /// not, as a wait fails by it — at [`WAIT_LIMIT`] among them. Told once,
+    /// whatever becomes of the wait ([`Told`]).
     ///
     /// 🗣️관제 2026-11-12 (a-lost-gpu-device-keeps-the-unsaved-tiles), of the
     /// copies the app keeps of the engine's tiles: 「UI(또는 래스터) 스레드를
@@ -1326,6 +1460,18 @@ impl Engine {
     /// before that submit answers without it — a screen's frame put up
     /// before the GPU had drawn it. There, too, it takes what such a body
     /// of the caller's refused ([`PostedRefused`]), and fails by it.
+    ///
+    /// 🚨WHAT WAS SUBMITTED BY THEN, IN TURN, AND NOTHING AFTER IT
+    /// (브러시/렌더링 2026-12-02, read on the card the-first-stroke-on-a-
+    /// cel-just-moved-to-stalls-a-fifth-of-a-second): its poll waits for the
+    /// submission the last submit before it was given
+    /// ([`Queue::submitted_last`]). ↩️It waited for whatever was submitted
+    /// by the time the thread for polls came to it — behind the polls
+    /// before it, the work any body submitted meanwhile went into it: a
+    /// screen's frame went up once the GPU was through with every picture
+    /// made ahead, every fold and every copy at rest submitted after the
+    /// frame, and a stroke's next step, held for that frame
+    /// (`_BrushEditOverlay._stepNow`), waited out all of it.
     pub(crate) fn done_then(&self, then: impl FnOnce(Result<(), String>) + Send + 'static) {
         self.done_within(WAIT_LIMIT, then);
     }
@@ -1337,7 +1483,7 @@ impl Engine {
     /// [`Self::done_then`], told how the wait went where the GPU finished
     /// ([`Waited`]): how long it stood in turn on the engine's thread
     /// before its poll was asked, and how long the poll stood in the driver
-    /// till the GPU had finished all that was submitted.
+    /// till the GPU had finished all that was submitted before it.
     fn done_waited(&self, limit: Duration, then: impl FnOnce(Result<Waited, String>) + Send + 'static) {
         let asked = Instant::now();
         // Set as the poll is asked, read as it is told — ⛔not a Told made
@@ -1356,11 +1502,14 @@ impl Engine {
         };
         let (asker, refused) = (std::thread::current().id(), self.posted_refused.clone());
         let (polls, device, tells) = (self.polls.clone(), self.device.clone(), self.tells.clone());
+        let queue = self.queue.clone();
         self.thread.posts(move || match refused.taken(asker) {
             Some(why) => told.tell(Err(format!("a body handed over unwaited failed: {why}"))),
             None => {
                 let _ = polled.set((asked.elapsed(), Instant::now()));
-                told.once_polled(&tells, Poll::asked_of(&polls, &device), limit);
+                // What was submitted by now, in turn — and nothing after.
+                let till = queue.submitted_last();
+                told.once_polled(&tells, Poll::asked_till(&polls, &device, till), limit);
             }
         });
     }
@@ -1486,10 +1635,10 @@ impl Callers {
     }
 }
 
-/// Polls `device` till the GPU has finished everything submitted — as long
-/// as that takes — or says wgpu's own word why not. ⚠️In the driver that
-/// long, so on the engine's thread for polls and no other
-/// ([`EngineThread`]).
+/// Polls `device` till the GPU has finished submission `till` and all
+/// before it — everything submitted, where none is named — as long as that
+/// takes, or says wgpu's own word why not. ⚠️In the driver that long, so on
+/// the engine's thread for polls and no other ([`EngineThread`]).
 ///
 /// 🚨⛔NO LIMIT OF wgpu's OWN — the limit is who waits it out's
 /// ([`Poll::within`]). A poll that gives up reads how far the GPU has got
@@ -1506,8 +1655,24 @@ impl Callers {
 /// limit put back here but by that race — a submit between two reads
 /// inside wgpu — so `kernels/shared/one_poll.rs` reads the sources for
 /// this line: the one poll of a device, and with no limit.
-fn polled(device: &wgpu::Device) -> Result<(), String> {
-    let polled = device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
+///
+/// 🚨A SUBMIT REFUSED IS NUMBERED ALL THE SAME (wgpu 30.0.1: `Queue::submit`
+/// answers an index for a submission the device refused — gone, a buffer
+/// it names invalid — and a wait that names it fails by
+/// `WrongSubmissionIndex`): what went through before it is all a done
+/// asked behind it stands for, so it waits for all that went through, and
+/// the device's own word is told. 🔬브러시/렌더링 2026-12-02: told
+/// 「Tried to wait using a submission index (14) …」 instead, three of the
+/// app's tests of a device gone failed (a_vector_layer_whose_device_goes_…,
+/// a_frame_shot_is_shot_again_on_the_next_engine).
+fn polled(device: &wgpu::Device, till: Option<wgpu::SubmissionIndex>) -> Result<(), String> {
+    let wait = |submission_index: Option<wgpu::SubmissionIndex>| {
+        device.poll(wgpu::PollType::Wait { submission_index, timeout: None })
+    };
+    let polled = match wait(till) {
+        Err(wgpu::PollError::WrongSubmissionIndex(..)) => wait(None),
+        polled => polled,
+    };
     polled.map(|_| ()).map_err(|error| format!("poll: {error}"))
 }
 
@@ -1555,8 +1720,14 @@ impl Poll {
     /// till the GPU has finished everything submitted on `device`
     /// ([`Engine::poll`]).
     fn asked_of(polls: &EngineThread, device: &wgpu::Device) -> Self {
+        Self::asked_till(polls, device, None)
+    }
+
+    /// [`Poll::asked_of`], till the GPU has finished submission `till`
+    /// and all before it — everything submitted, where none is named.
+    fn asked_till(polls: &EngineThread, device: &wgpu::Device, till: Option<wgpu::SubmissionIndex>) -> Self {
         let device = device.clone();
-        let answer = polls.asked(move || polled(&device)).ok_or_else(last_error);
+        let answer = polls.asked(move || polled(&device, till)).ok_or_else(last_error);
         Self { asked: Instant::now(), answer }
     }
 
@@ -1634,7 +1805,8 @@ impl Ended {
 /// How a wait for the GPU went where it finished ([`Engine::done_waited`]):
 /// how long it stood in turn on the engine's thread behind the bodies
 /// handed there before it, and how long its poll stood in the driver till
-/// the GPU had finished all that was submitted — of any caller's.
+/// the GPU had finished all that was submitted before it — of any
+/// caller's.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Waited {
     pub(crate) queued: Duration,
@@ -3489,6 +3661,53 @@ mod tests {
         unsafe { gpu_engine_close(made) };
     }
 
+    // What an encoding holds is submitted where its body says, all of it
+    // in the order it was encoded — and what is let go of unsubmitted is
+    // submitted then. A submit made past an encoding holding parts would
+    // run ahead of them: a test is told so where it happens.
+    #[test]
+    fn an_encoding_submits_its_parts_once_in_their_order_and_a_submit_ahead_of_them_is_told() {
+        use super::Encoding;
+        // A device of its own: no other test submits between its counts.
+        let turn = a_device_of_its_own();
+        let engine = &turn.engine();
+        let made = |label| {
+            engine.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(label),
+                size: 8,
+                usage: wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            })
+        };
+        let (first, second, third) = (made("first"), made("second"), made("third"));
+        engine.queue.write_buffer(&first, 0, &[1, 2, 3, 4, 5, 6, 7, 8]);
+        done_here(engine).expect("the GPU done");
+        let before = engine.queue.submits.kept_now().last().map_or(0, |submit| submit.number);
+        let mut encoding = Encoding::new(engine);
+        encoding.encoder().copy_buffer_to_buffer(&first, 0, &second, 0, 4);
+        encoding.encoder().copy_buffer_to_buffer(&second, 0, &third, 4, 4);
+        let read = engine.read_buffer_on(&mut encoding, &third).expect("a read");
+        assert_eq!(read, [0, 0, 0, 0, 1, 2, 3, 4], "the second copy reads the first's");
+        let made_now: Vec<_> =
+            engine.queue.submits.kept_now().into_iter().filter(|submit| submit.number > before).collect();
+        assert_eq!(made_now.len(), 1, "the copies and the read's, one submit: {made_now:?}");
+        // Let go of holding a part: submitted then.
+        let mut encoding = Encoding::new(engine);
+        encoding.encoder().copy_buffer_to_buffer(&first, 4, &second, 0, 4);
+        drop(encoding);
+        assert_eq!(engine.read_buffer(&second).expect("a read"), [5, 6, 7, 8, 0, 0, 0, 0]);
+        if cfg!(debug_assertions) {
+            let mut holding = Encoding::new(engine);
+            holding.encoder().copy_buffer_to_buffer(&first, 0, &second, 0, 4);
+            let ahead = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| engine.queue.submit([])));
+            let told = ahead.expect_err("a submit ahead of the parts held is told");
+            let said = told.downcast_ref::<String>().map(String::as_str).unwrap_or_default();
+            assert!(said.contains("ahead of them"), "{said}");
+            holding.submit();
+            engine.queue.submit([]);
+        }
+    }
+
     #[test]
     fn a_submit_enters_the_driver_on_a_thread_of_the_engines_not_the_callers() {
         let turn = a_device_of_its_own();
@@ -3873,6 +4092,20 @@ mod tests {
         engine.queue.submit([encoder(&engine).finish()]);
         assert_eq!(engine.wait(), None);
         assert_eq!(last_error(), "the graphics device is gone: Destroyed");
+    }
+
+    // 🚨A done behind a submit the device refused is told it is gone, by
+    // name (`polled`'s 🚨): wgpu numbers the refused one all the same, and
+    // a wait that names that number fails by another word.
+    #[test]
+    fn a_done_behind_a_submit_a_gone_device_refused_is_told_it_is_gone() {
+        let turn = a_device_of_its_own();
+        let engine = turn.engine();
+        engine.queue.submit([encoder(&engine).finish()]);
+        assert_eq!(done_here(&engine), Ok(()), "{}", last_error());
+        engine.device.destroy();
+        engine.queue.submit([encoder(&engine).finish()]);
+        assert_eq!(done_here(&engine), Err("the graphics device is gone: Destroyed".to_owned()));
     }
 
     // 🚨An error no scope catches is the next wait's failure, by name, told
@@ -4582,6 +4815,44 @@ mod tests {
         assert!(seen.load(Ordering::SeqCst), "told before that body's work was done");
     }
 
+    // 🚨A done waits for what was submitted before it, in turn, and for
+    // nothing submitted after it (`Engine::done_then`'s 🚨): one whose poll
+    // stood behind another while more work went to the GPU is told before
+    // that work is done — the GPU still at it as the poll comes.
+    #[test]
+    fn a_done_waits_for_no_work_submitted_after_it() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::{Arc, mpsc};
+        let turn = a_device_of_its_own();
+        let engine = &turn.engine();
+        engine.queue.submit([encoder(engine).finish()]);
+        let held = engine.polls_held();
+        let after = Arc::new(AtomicBool::new(false));
+        let (tell, told) = mpsc::channel();
+        let read = Arc::clone(&after);
+        engine.done_then(move |done| {
+            let _ = tell.send((done, read.load(Ordering::SeqCst)));
+        });
+        // Its poll asked, in turn, before what comes next is submitted.
+        engine.on_thread(|| ());
+        let size = 128 << 20;
+        let buffer = |usage| {
+            engine.device().create_buffer(&wgpu::BufferDescriptor { label: None, size, usage, mapped_at_creation: false })
+        };
+        let (from, onto) = (buffer(wgpu::BufferUsages::COPY_SRC), buffer(wgpu::BufferUsages::COPY_DST));
+        let mut copies = encoder(engine);
+        for _ in 0..8 {
+            copies.copy_buffer_to_buffer(&from, 0, &onto, 0, size);
+        }
+        engine.queue.submit([copies.finish()]);
+        let flag = Arc::clone(&after);
+        engine.queue.on_submitted_work_done(move || flag.store(true, Ordering::SeqCst));
+        drop(held);
+        let (done, after_was_done) = told.recv_timeout(IN_TIME).expect("told");
+        assert_eq!(done, Ok(()));
+        assert!(!after_was_done, "told once the work submitted after it was done");
+    }
+
     // A body handed over unwaited that panics has no caller to take the
     // panic: the next done of its thread fails by it, and the bodies go on.
     #[test]
@@ -5008,15 +5279,16 @@ mod tests {
         assert_eq!(last_error(), "no adapter here");
     }
 
+    /// No adapter's: a LUID counts what the OS has handed out since it
+    /// started, and it hands out none this far.
+    const NO_ADAPTERS: u64 = 0x7fff_ffff_ffff_fff1;
+
     // 🔬Card the-screen-stands-again-but-the-apps-own-pictures-do-not
     // (2026-12-01): the engine asked for after a driver's reset would not
     // open, and its one word — 「no adapter has LUID …」 — said nothing of
     // what the driver had answered.
     #[test]
     fn an_open_that_finds_no_adapter_of_its_luid_says_what_the_driver_listed() {
-        // No adapter's: a LUID counts what the OS has handed out since it
-        // started, and it hands out none this far.
-        const NO_ADAPTERS: u64 = 0x7fff_ffff_ffff_fff1;
         // It opens none, but D3D12 makes a device on each adapter it lists.
         let _turn = a_device_of_its_own();
         let made = opened(|| Engine::open(NO_ADAPTERS));
@@ -5033,6 +5305,23 @@ mod tests {
             assert!(said.contains(&adapter.get_info().name), "{said}");
         }
         assert!(!said.contains("listed none"), "{said}");
+    }
+
+    // 🔬Card a-warm-launch-takes-a-second-longer-than-build-1105
+    // (2026-12-02): the engine opened on the adapter Flutter names made a
+    // device on every adapter listed — and the first device on one loads
+    // its driver. It is handed that adapter alone, whichever of the listed.
+    #[test]
+    fn an_adapter_named_by_its_luid_is_that_one() {
+        let _turn = a_device_of_its_own();
+        let instance = crate::platform::instance();
+        let listed = crate::platform::adapters(&instance).expect("the adapters");
+        for luid in listed.iter().filter_map(crate::platform::adapter_luid) {
+            let named = crate::platform::adapter_of(&instance, luid).expect("asked");
+            let named = named.expect("the adapter of that LUID");
+            assert_eq!(crate::platform::adapter_luid(&named), Some(luid));
+        }
+        assert!(crate::platform::adapter_of(&instance, NO_ADAPTERS).expect("asked").is_none());
     }
 
     #[test]

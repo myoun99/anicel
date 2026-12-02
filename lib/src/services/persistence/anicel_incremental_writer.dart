@@ -23,6 +23,7 @@
 /// append order, and the push-down is what stops it being so.
 library;
 
+import 'dart:async' show Zone, runZoned;
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -1640,7 +1641,8 @@ abstract interface class AnicelWriteWatcher {
 AnicelWriteWatcher? anicelDebugWriteWatcher;
 
 /// Every write a save makes into the project file goes through here, so
-/// the crash tests hear every one of them.
+/// the crash tests hear every one of them — and a save that records what
+/// it wrote ([recordingAnicelWrites]) has every span of it.
 void _write(
   RandomAccessFile raf,
   List<int> bytes, [
@@ -1648,18 +1650,86 @@ void _write(
   int? end,
 ]) {
   final stop = end ?? bytes.length;
-  anicelDebugWriteWatcher?.wrote(
-    raf.positionSync(),
-    bytes.sublist(start, stop),
-  );
+  final recording = _writesBeingRecorded;
+  if (anicelDebugWriteWatcher != null || recording != null) {
+    final at = raf.positionSync();
+    anicelDebugWriteWatcher?.wrote(at, bytes.sublist(start, stop));
+    recording?._wrote(at, stop - start);
+  }
   raf.writeFromSync(bytes, start, stop);
 }
 
 /// [RandomAccessFile.truncateSync], heard like [_write].
 void _truncate(RandomAccessFile raf, int length) {
   anicelDebugWriteWatcher?.cut(length);
+  _writesBeingRecorded?._cut(length);
   raf.truncateSync(length);
 }
+
+/// The bytes of the project file a save changed: every span it wrote, and
+/// from where on it cut the file — what a copy of the file as it was needs
+/// to become the file as it is.
+///
+/// 🗣️PICK-7 (유저 2026-09-27, android-cloud-project-open-Q1): a working
+/// copy's save was handed back to its document WHOLE, and the user asked
+/// 「통째로 다시쓸수밖에 없는건가? 증분저장못하고」. A provider that lets a
+/// document be written in place is handed these spans alone
+/// (`DocumentHandBack.publish`).
+final class AnicelWrittenSpans {
+  final List<(int, int)> _spans = [];
+
+  /// The lowest length the file was cut to: everything from here to the
+  /// end is the file's as it is now, whatever stood there before — a cut
+  /// and a write past it leave bytes no single write wrote.
+  int? _cutFrom;
+
+  void _wrote(int at, int length) {
+    if (length > 0) {
+      _spans.add((at, at + length));
+    }
+  }
+
+  void _cut(int length) {
+    final from = _cutFrom;
+    _cutFrom = from == null || length < from ? length : from;
+  }
+
+  /// The spans to copy over the file as it was for it to read as the file
+  /// now [length] bytes long: `[start, end)` pairs in file order, flat
+  /// (start, end, start, end …), none overlapping or touching another,
+  /// none past [length].
+  List<int> spansWithin(int length) {
+    final cutFrom = _cutFrom;
+    final spans = [
+      for (final (start, end) in _spans)
+        if (start < length) (start, end < length ? end : length),
+      if (cutFrom != null && cutFrom < length) (cutFrom, length),
+    ]..sort((a, b) => a.$1.compareTo(b.$1));
+    final joined = <int>[];
+    for (final (start, end) in spans) {
+      if (joined.isNotEmpty && start <= joined.last) {
+        if (end > joined.last) {
+          joined.last = end;
+        }
+        continue;
+      }
+      joined.addAll([start, end]);
+    }
+    return joined;
+  }
+}
+
+/// [write] run with every write it makes into a project file recorded on
+/// [spans] — across its awaits, in the isolate it runs in.
+Future<T> recordingAnicelWrites<T>(
+  AnicelWrittenSpans spans,
+  Future<T> Function() write,
+) => runZoned(write, zoneValues: {_writesRecordedOn: spans});
+
+const Symbol _writesRecordedOn = #anicelWrittenSpans;
+
+AnicelWrittenSpans? get _writesBeingRecorded =>
+    Zone.current[_writesRecordedOn] as AnicelWrittenSpans?;
 
 /// Writes a COMPLETE .anicel to [path], one entry at a time.
 ///

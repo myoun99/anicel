@@ -1,7 +1,8 @@
 #include "include/gpu_engine/gpu_engine_plugin_c_api.h"
 
 #include <d3d11_1.h>
-#include <dxgi.h>
+#include <d3d12.h>
+#include <dxgi1_6.h>
 #include <flutter_texture_registrar.h>
 #include <flutter_windows.h>
 #include <wrl/client.h>
@@ -11,6 +12,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <thread>
 
 namespace {
 
@@ -106,7 +108,119 @@ SharedTexture* Find(int64_t texture_id) {
   return it == g_registered.end() ? nullptr : it->second.get();
 }
 
+// |adapter|'s LUID, high part in the upper 32 bits; 0 for none.
+uint64_t LuidOf(IDXGIAdapter* adapter) {
+  DXGI_ADAPTER_DESC desc = {};
+  if (adapter == nullptr || FAILED(adapter->GetDesc(&desc))) {
+    return 0;
+  }
+  return (static_cast<uint64_t>(
+              static_cast<uint32_t>(desc.AdapterLuid.HighPart))
+          << 32) |
+         desc.AdapterLuid.LowPart;
+}
+
+// 🗣️관제 2026-12-02 23:42 (card a-warm-launch-takes-a-second-longer-than-
+// build-1105): 「엔진의 장치는 첫 프레임 뒤 · 드라이버만 시작 직후 미리」.
+// The GPU engine's device still opens after the first frame (관제
+// 2026-11-08 20:54, lib/src/native/app_gpu_engine.dart); what starts with
+// the process is the driver alone, brought up by a device of no use but
+// that, held till the engine's own stands beside it.
+// 🔬The Surface Pro 11 (Intel Arc 140V), 2026-12-02, second launches of
+// one build alternated, 11 of each, medians: the Intel D3D12 driver's
+// first device of a process takes 1.0-1.2 s, the next one ~20 ms while the
+// first is held -- and one Release of the last unloads the driver again.
+// Made and held from wWinMain, the app stood ready at 2.33 s, not 3.22 s
+// (-0.88 s), its window 60 ms and its main 47 ms later; made as this plugin
+// registers (Flutter's adapter known exactly, but 1.05-1.22 s into the
+// process) it stood at 2.87-3.04 s: the engine's device waited 0.6 s for
+// it. So the runner starts it, before Flutter's engine is made.
+struct LaunchesDevice {
+  std::mutex lock;
+  ComPtr<ID3D12Device> device;
+  // The adapter |device| was made on.
+  uint64_t luid = 0;
+  // Flutter's adapter, once registering names it; 0 till then.
+  uint64_t flutters_luid = 0;
+  // Dart let it go: nothing made from then on is held.
+  bool let_go = false;
+};
+// Never destroyed: the thread making the device may outlive the statics as
+// the process ends, and a device released as this DLL unloads would unload
+// its driver under the loader lock.
+LaunchesDevice& g_launches_device = *new LaunchesDevice;
+
+// Whether a device made on |luid| is still of use: Dart has not let it go,
+// and Flutter has named no other adapter. Asked under the lock.
+bool StillOfUse(uint64_t luid) {
+  return !g_launches_device.let_go &&
+         (g_launches_device.flutters_luid == 0 ||
+          g_launches_device.flutters_luid == luid);
+}
+
+// The device held, taken out of |g_launches_device| where it is no longer
+// of use -- for the caller to release outside the lock: a Release may
+// unload the driver.
+ComPtr<ID3D12Device> TakeTheDeviceOfNoUse() {
+  ComPtr<ID3D12Device> going;
+  if (g_launches_device.device &&
+      !StillOfUse(g_launches_device.luid)) {
+    going = std::move(g_launches_device.device);
+  }
+  return going;
+}
+
+// The adapter Flutter's engine takes for |preference| -- as its
+// egl/manager.cc picks it (Flutter 3.47.4, read 2026-12-02): the low-power
+// or the high-performance one by DXGI's order where one is asked for, else
+// the one ANGLE opens unasked, the first. A guess it is: registering names
+// the one Flutter took, and a device made on another is let go then.
+ComPtr<IDXGIAdapter1> AdapterFlutterTakes(
+    FlutterDesktopGpuPreference preference) {
+  ComPtr<IDXGIFactory1> factory;
+  if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) {
+    return nullptr;
+  }
+  ComPtr<IDXGIAdapter1> adapter;
+  ComPtr<IDXGIFactory6> factory6;
+  if (preference != NoPreference && SUCCEEDED(factory.As(&factory6))) {
+    factory6->EnumAdapterByGpuPreference(
+        0,
+        preference == LowPowerPreference ? DXGI_GPU_PREFERENCE_MINIMUM_POWER
+                                         : DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE,
+        IID_PPV_ARGS(&adapter));
+  }
+  if (!adapter) {
+    factory->EnumAdapters1(0, &adapter);
+  }
+  return adapter;
+}
+
+// Makes the device on the thread the runner's call starts, and holds it
+// where it is still of use.
+void MakeTheLaunchesDevice(FlutterDesktopGpuPreference preference) {
+  const ComPtr<IDXGIAdapter1> adapter = AdapterFlutterTakes(preference);
+  ComPtr<ID3D12Device> device;
+  if (!adapter || FAILED(D3D12CreateDevice(adapter.Get(),
+                                           D3D_FEATURE_LEVEL_11_0,
+                                           IID_PPV_ARGS(&device)))) {
+    return;
+  }
+  ComPtr<ID3D12Device> going;
+  {
+    std::lock_guard<std::mutex> lock(g_launches_device.lock);
+    g_launches_device.device = std::move(device);
+    g_launches_device.luid = LuidOf(adapter.Get());
+    going = TakeTheDeviceOfNoUse();
+  }
+}
+
 }  // namespace
+
+void GpuEnginePluginCApiWarmTheDriver(
+    FlutterDesktopGpuPreference preference) {
+  std::thread(MakeTheLaunchesDevice, preference).detach();
+}
 
 void GpuEnginePluginCApiRegisterWithRegistrar(
     FlutterDesktopPluginRegistrarRef registrar) {
@@ -115,17 +229,25 @@ void GpuEnginePluginCApiRegisterWithRegistrar(
   if (FlutterDesktopPluginRegistrarGetGraphicsAdapter(registrar, &adapter)) {
     g_adapter.Attach(adapter);
   }
+  ComPtr<ID3D12Device> going;
+  {
+    std::lock_guard<std::mutex> lock(g_launches_device.lock);
+    g_launches_device.flutters_luid = LuidOf(g_adapter.Get());
+    going = TakeTheDeviceOfNoUse();
+  }
 }
 
 uint64_t gpu_engine_flutter_adapter_luid(void) {
-  DXGI_ADAPTER_DESC desc = {};
-  if (!g_adapter || FAILED(g_adapter->GetDesc(&desc))) {
-    return 0;
+  return LuidOf(g_adapter.Get());
+}
+
+void gpu_engine_let_the_launches_device_go(void) {
+  ComPtr<ID3D12Device> going;
+  {
+    std::lock_guard<std::mutex> lock(g_launches_device.lock);
+    g_launches_device.let_go = true;
+    going = TakeTheDeviceOfNoUse();
   }
-  return (static_cast<uint64_t>(
-              static_cast<uint32_t>(desc.AdapterLuid.HighPart))
-          << 32) |
-         desc.AdapterLuid.LowPart;
 }
 
 int64_t gpu_engine_texture_register(void* front,

@@ -320,6 +320,32 @@ fn a_finish_says_what_a_waited_landing_says_and_lands_the_bytes_it_lands() {
     }
 }
 
+// A finish — its stamp, the walk that lays it over the cel, the compare
+// and the copy read back — is one command buffer, submitted once where the
+// stamp's landing finishes (`Encoding`, device.rs): what it says and what
+// it lands are the first test's.
+#[test]
+fn a_finish_is_one_submit_made_where_the_stamp_s_landing_finishes() {
+    // SAFETY: as the first test's.
+    unsafe {
+        let own = open();
+        let under = [stored(&own, UNDER), stored(&own, OTHER), NO_TILE];
+        let half = picture(&own, INK, SIDE / 2, SIDE);
+        done_here(&*own.engine).expect("the GPU done");
+        let before = (*own.engine).queue.submits.kept_now().last().map_or(0, |submit| submit.number);
+        let told_of = finished(&own, half, &under);
+        let made: Vec<_> =
+            (*own.engine).queue.submits.kept_now().into_iter().filter(|submit| submit.number > before).collect();
+        assert_eq!(made.len(), 1, "{made:?}");
+        assert!(made[0].by.file().ends_with("stamp.rs"), "{made:?}");
+        assert!(made[0].dispatches >= 3, "the stamp's, the walk's and the compare's: {made:?}");
+        assert_eq!(changes_of(told_of), [1, 0, 0], "inked, the same, the same");
+        gpu_engine_finished_free(told_of);
+        gpu_engine_stamp_picture_free(half);
+        close(own);
+    }
+}
+
 // A finish and the landing of what one finished wait for no turn of the
 // engine's thread: both return while it stands still, neither told; once
 // it goes on, both are.

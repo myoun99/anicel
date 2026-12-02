@@ -44,6 +44,11 @@ const double timelineFrameCellWidth = 24;
 /// 52 → 28 (same round).
 const double timelineLayerRowHeight = 28;
 
+/// How many rows tall a BIG row stands (I-187): its controls keep the
+/// first, and the rest is the room its picture is drawn in.
+/// 🗣️I-187-Q5 (유저 2026-12-02): 「3배(84)」, asked against 2배(56).
+const int timelineBigRowRows = 3;
+
 /// A layer row's height where it is shown: [timelineLayerRowHeight] and
 /// its name's growth under the OS text size ([timelineLayerRowGrowthIn]) —
 /// 0 at 1×, so nothing drawn at 1× moves.
@@ -129,6 +134,10 @@ double timelineLayerRowGrowthIn(BuildContext context) {
 /// 길었으니 지금 줄어든길이대로 좋음. 더 줄일 가능성조차있음」: the name keeps
 /// what it gave, and the rail is the 20 narrower. ⚠️That the rail is what
 /// narrows is this lane's reading of 「이름은 지금 길이대로」, not their word.
+/// The number stays through I-187-Q2 (2026-12-02): the big-row button's 16
+/// took the 8 gap after the label and 8 of every row's name (143 → 135) —
+/// a row's own buttons take their room out of its name (I-89 Q1, above).
+/// ⚠️That the name gives the 8 is this lane's reading, not their word.
 const double timelineLayerControlsWidth = 365 + layerLaneValueHandsWidth;
 
 /// [timelineLayerControlsWidth] with [columns] in place of the 1× ones —
@@ -285,6 +294,12 @@ class TimelineGridMetrics {
 
   /// Height of each layer row and the frame header row.
   final double layerRowHeight;
+
+  /// A layer row's extent on the layer axis: [layerRowHeight], or
+  /// [timelineBigRowRows] of it on a row its big-row button stands up
+  /// (I-187). The ledger's and the rail row's — one number for the two.
+  double layerRowExtent({required bool big}) =>
+      big ? layerRowHeight * timelineBigRowRows : layerRowHeight;
 
   /// Width of the layer-axis bar's column, at the frame area's far right
   /// ([timelineVerticalScrollbarWidth]).

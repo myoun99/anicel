@@ -17,9 +17,10 @@ use crate::kernels::shared::{le_bytes, le_words};
 use crate::kernels::shared::{Encoded, encode, pipeline_or_why, whole};
 use crate::testing::{a_device_of_its_own, first_engine};
 
-const INVERT: &str = include_str!("../../../native/fx_wgsl/fixtures/invert.wgsl");
-const BLUR: &str = include_str!("../../../native/fx_wgsl/fixtures/blur.wgsl");
-const LAYER: &str = include_str!("../../../native/fx_wgsl/fixtures/layer.wgsl");
+const INVERT: &str = include_str!("../../../native/anicel_fx/examples/invert/plugin.wgsl");
+const BLUR: &str = include_str!("../../../native/anicel_fx/examples/blur/plugin.wgsl");
+const LAYER: &str = include_str!("../../../native/anicel_fx/examples/layer/plugin.wgsl");
+const SHADOW: &str = include_str!("../../../native/anicel_fx/examples/shadow/plugin.wgsl");
 const ENDLESS: &str = include_str!("../../../native/fx_wgsl/fixtures/endless.wgsl");
 const ROW_BLUR: &str = include_str!("../../../native/fx_wgsl/fixtures/row_blur.wgsl");
 const HISTOGRAM: &str = include_str!("../../../native/fx_wgsl/fixtures/histogram.wgsl");
@@ -286,11 +287,13 @@ fn a_big_plugin_compiles_whatever_thread_asks() {
 }
 
 /// The fixtures, each with what it is handed over `size`.
-fn fixtures(size: [i32; 2]) -> [(&'static str, &'static str, Given); 9] {
+fn fixtures(size: [i32; 2]) -> [(&'static str, &'static str, Given); 10] {
     [
         ("invert", INVERT, Given::new(size, 0, &[])),
         ("blur", BLUR, Given::new(size, 3, &[[3 << 16, 0, 0, 0]])),
         ("layer", LAYER, Given::new(size, 0, &[[1, 0, 0, 0]])),
+        // Moved 3 across and 5 up, in a color at 0.6, over hashed alphas.
+        ("shadow", SHADOW, Given::new(size, 5, &[[3 << 16, 0, 0, 0], [-5 << 16, 0, 0, 0], [13107, 26214, 39321, 39321]])),
         ("row blur", ROW_BLUR, Given::new(size, 0, &[])),
         ("histogram", HISTOGRAM, Given::new(size, 0, &[])),
         ("group sum", GROUP_SUM, Given::new(size, 0, &[])),

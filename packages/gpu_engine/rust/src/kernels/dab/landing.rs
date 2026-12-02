@@ -2,7 +2,7 @@
 //! stroke's view, a stamp's picture — as one plan, which the executor lays
 //! and the write path puts in fresh slots of the pool.
 
-use crate::device::Engine;
+use crate::device::{Encoding, Engine};
 use crate::fail;
 use crate::kernels::blend::mode;
 use crate::kernels::composite::spares::out_of;
@@ -59,6 +59,20 @@ pub(crate) fn made(
     asked: &[Asked],
     laid: &Laid,
 ) -> Option<Composited> {
+    made_maybe_on(None, engine, composite, pool, over, asked, laid)
+}
+
+/// [`made`]'s one body: walked on `encoding` where there is one, else on
+/// a walk's own.
+fn made_maybe_on(
+    encoding: Option<&mut Encoding>,
+    engine: &Engine,
+    composite: &Composite,
+    pool: &[wgpu::Buffer],
+    over: Over,
+    asked: &[Asked],
+    laid: &Laid,
+) -> Option<Composited> {
     let under = under_of(asked)?;
     let (x0, y0, columns, rows) = (under.x0, under.y0, under.columns, under.rows);
     let pages: Vec<wgpu::Buffer> = pool.iter().chain(over.pages).cloned().collect();
@@ -91,7 +105,25 @@ pub(crate) fn made(
     let tiles: Vec<(i32, i32)> = asked.iter().map(|ask| (ask.column, ask.row)).collect();
     let side = TILE as i32;
     let extent = [x0 * side, y0 * side, (x0 + columns as i32) * side, (y0 + rows as i32) * side];
-    composite.run(engine, &plan, &tiles, extent, composite.widest())
+    match encoding {
+        Some(encoding) => composite.run_on(encoding, engine, &plan, &tiles, extent, composite.widest()),
+        None => composite.run(engine, &plan, &tiles, extent, composite.widest()),
+    }
+}
+
+/// [`made`] encoded on `encoding` after what it holds, on the engine's
+/// thread, and submitted with it: a landing's finish, one submit
+/// (`Encoding`).
+pub(crate) fn made_on(
+    encoding: &mut Encoding,
+    engine: &Engine,
+    composite: &Composite,
+    pool: &[wgpu::Buffer],
+    over: Over,
+    asked: &[Asked],
+    laid: &Laid,
+) -> Option<Composited> {
+    made_maybe_on(Some(encoding), engine, composite, pool, over, asked, laid)
 }
 
 /// Lays `over` on the tiles `asked` and puts each result in a fresh slot of
@@ -200,12 +232,26 @@ pub(crate) fn finished_then(
     write: &Write,
     then: impl FnOnce(Option<Finished>) + Send + 'static,
 ) {
+    finished_then_on(&mut Encoding::new(engine), engine, pool, out, asked, write, then);
+}
+
+/// [`finished_then`] encoded on `encoding` after what it holds — the
+/// stamp and the walk that made `out` —, all of it one submit.
+pub(crate) fn finished_then_on(
+    encoding: &mut Encoding,
+    engine: &Engine,
+    pool: &[wgpu::Buffer],
+    out: Option<wgpu::Buffer>,
+    asked: &[Asked],
+    write: &Write,
+    then: impl FnOnce(Option<Finished>) + Send + 'static,
+) {
     let Some(out) = out else {
         return then(None);
     };
     let under: Vec<Option<TileAt>> = asked.iter().map(|ask| ask.under).collect();
     let made = out.clone();
-    write.changed_then(engine, pool, &out, &under, move |written| {
+    write.changed_then_on(encoding, engine, pool, &out, &under, move |written| {
         then(written.map(|written| Finished { out: made, changes: written.changes, inks: written.inks }));
     });
 }

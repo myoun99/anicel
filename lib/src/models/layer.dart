@@ -475,7 +475,8 @@ class Layer {
   factory Layer.fromJson(Map<String, dynamic> json) {
     return Layer(
       id: LayerId.fromJson(json['id'] as Map<String, dynamic>),
-      name: json['name'] as String,
+      // One string for each name the read meets ([Frame.fromJson] says why).
+      name: theOne(json['name'] as String),
       frames: [
         for (final frame in json['frames'] as List<dynamic>)
           Frame.fromJson(frame as Map<String, dynamic>),

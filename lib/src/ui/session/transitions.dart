@@ -758,8 +758,16 @@ class Transitions {
   /// `rowVisible` (the hidden-folder law's one door, ratcheted by
   /// `hidden_folder_is_hidden_test`); the fixture lives in no folder, so
   /// the singleton stack it stands in is its own.
-  List<TransitionSpan> transitionSpansOfTrack(TrackId trackId) {
-    final transition = _project.trackById(trackId)?.transitionLayer;
+  List<TransitionSpan> transitionSpansOfTrack(TrackId trackId) =>
+      compositedSpansOfTrack(_project.trackById(trackId));
+
+  /// [track]'s spans as the composite takes them ([transitionSpansOfTrack])
+  /// — none for no track. A film that is not the one standing asks with
+  /// its own track, its row's eye as that film has it: an export's, the
+  /// file's (`VisibilitySolo.projectAsSaved`, a-solo-redraws-the-conte-
+  /// panel-pictures-Q2 — the solo turns a track's transition row too).
+  List<TransitionSpan> compositedSpansOfTrack(Track? track) {
+    final transition = track?.transitionLayer;
     return transition == null ? const [] : _compositedSpansOf(transition);
   }
 

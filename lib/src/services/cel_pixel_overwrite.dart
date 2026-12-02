@@ -1118,6 +1118,13 @@ final class CelPassLandsAgain implements LandsAgain {
       passed.free();
     }
   }
+
+  /// Nothing of its own: the tiles it walked are tiles, the value a
+  /// colour's few bytes, and the recipe the undo's, on the undo's row
+  /// ([CelPixelRestore.estimatedRetainedBytes]) — ⏳and on none once that
+  /// step is let go before the tiles this stands for.
+  @override
+  void countHeld(void Function(Object what, int bytes) count) {}
 }
 
 /// [pass] over [walked] by the engine's door [by], the box of them a cel

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show ValueListenable, setEquals;
 import 'package:flutter/material.dart';
 
@@ -26,6 +28,7 @@ import 'berth_row.dart';
 import 'layer_rail_columns.dart';
 import 'rail_eyes.dart';
 import 'rail_stand.dart';
+import 'row_picture.dart';
 import '../widgets/rail_glyph_button.dart';
 import '../widgets/row_plate.dart';
 import '../widgets/tick_layer.dart';
@@ -184,6 +187,9 @@ class TimelineLayerControlsRow extends StatelessWidget {
     this.hasLanes = false,
     this.lanesExpanded = false,
     this.onToggleLanes,
+    this.big = false,
+    this.onToggleBigRow,
+    this.pictures,
     this.depth = 0,
     this.groupFold = noGroupFold,
     this.onToggleGroupFold,
@@ -311,6 +317,16 @@ class TimelineLayerControlsRow extends StatelessWidget {
   final bool lanesExpanded;
   final ValueChanged<LayerId>? onToggleLanes;
 
+  /// Whether the row stands BIG (I-187) — [timelineBigRowRows] rows across
+  /// — and its button's press; null mounts no button.
+  final bool big;
+  final ValueChanged<LayerId>? onToggleBigRow;
+
+  /// The pictures a big row shows under its first line ([RowPicture]) —
+  /// its host's, wired once as its verbs are; none, and the room stays
+  /// empty.
+  final RowPictures? pictures;
+
   /// Folder nesting indent (0 = top level).
   final int depth;
 
@@ -403,10 +419,76 @@ class TimelineLayerControlsRow extends StatelessWidget {
       mainExtent ??
       metrics.layerControlsWidth - metrics.sectionLabelGutterWidth;
 
-  /// The row's cross extent is the layer row height on both surfaces — a
-  /// column is as wide as a row is tall (`xsheet_transposed_metrics_test`).
-  Size get _size =>
-      sizeAlong(axis, along: _mainExtent, across: metrics.layerRowHeight);
+  /// The row's cross extent is the layer row's on both surfaces — a column
+  /// is as wide as a row is tall (`xsheet_transposed_metrics_test`) — a big
+  /// row's three ([TimelineGridMetrics.layerRowExtent]).
+  Size get _size => sizeAlong(
+    axis,
+    along: _mainExtent,
+    across: metrics.layerRowExtent(big: big),
+  );
+
+  /// A BIG row's controls keep its FIRST line, and its plate — the line the
+  /// rows are told apart by with it — stands the whole row.
+  ///
+  /// 🗣️I-187-Q3 (유저 2026-12-02): 「R2 R1 + 그 아래 이 행의 지금 프레임
+  /// 그림 한 장」 — R1 being 「펼쳐도 컨트롤 줄이 안 움직인다」 — with 「레이어를
+  /// 구분짓는 가로선을 제대로 영역 아래에 오게. 지금 시안보면 프레임 그림
+  /// 위에있음」.
+  ///
+  /// 🗣️The colour label leaves the first line and stands the whole row in its
+  /// own slot, written out (I-187-Q7 memo, 유저 2026-12-02: 「다만 띠는
+  /// 레이어 길이만큼 늘리도록. 그래서 안에 글자가 늘어나게」; Q9: 「(나)
+  /// 줄이지 않은 이름」). The first line keeps the slot reserved, so nothing
+  /// after it moves.
+  ///
+  /// Under the first line, past the label, the row's picture ([pictures]):
+  /// Q3's 「그 아래 이 행의 지금 프레임 그림 한 장」, held to the left (Q7
+  /// 「왼쪽에 한 장」), [rowPictureInset] clear of the room's edges.
+  Widget _onTheFirstLine(Widget controls) {
+    if (!big) return controls;
+    final line = metrics.layerRowHeight;
+    final labelStart = layerRailLabelSlotStart(
+      includeSectionSlot: _hasSectionSlot,
+    );
+    final pictures = this.pictures;
+    return Stack(
+      children: [
+        Align(
+          alignment: AlignmentDirectional.topStart,
+          child: acrossBox(axis, line, child: controls),
+        ),
+        stripAlong(
+          axis,
+          along: labelStart,
+          alongExtent: layerLabelSlotWidth,
+          child: layerRailSlot(
+            axis,
+            layerLabelSlotWidth,
+            _markChip(writtenOut: true),
+          ),
+        ),
+        if (pictures != null)
+          placedAlong(
+            axis,
+            along: labelStart + layerLabelSlotWidth + rowPictureInset,
+            across: line + rowPictureInset,
+            alongExtent: math.max(
+              0,
+              _mainExtent -
+                  labelStart -
+                  layerLabelSlotWidth -
+                  rowPictureInset * 2,
+            ),
+            acrossExtent: math.max(
+              0,
+              metrics.layerRowExtent(big: true) - line - rowPictureInset * 2,
+            ),
+            child: RowPicture(layer: layer.id, pictures: pictures),
+          ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -516,15 +598,17 @@ class TimelineLayerControlsRow extends StatelessWidget {
           // shared skeleton in the shared order at the shared extents,
           // running downward: the same list the rail's rows and the legend
           // above read.
-          child: Flex(
-            direction: axis,
-            crossAxisAlignment: _crossAxisAlignment,
-            children: [
-              ..._leadingCells(context),
-              ?_depthGuides(colorScheme),
-              _nameArea(context, colorScheme),
-              ..._trailingCells(context, colorScheme),
-            ],
+          child: _onTheFirstLine(
+            Flex(
+              direction: axis,
+              crossAxisAlignment: _crossAxisAlignment,
+              children: [
+                ..._leadingCells(context),
+                ?_depthGuides(colorScheme),
+                _nameArea(context, colorScheme),
+                ..._trailingCells(context, colorScheme),
+              ],
+            ),
           ),
         ),
       );
@@ -627,7 +711,16 @@ class TimelineLayerControlsRow extends StatelessWidget {
   /// the strip above, not a cell in here.
   List<Widget> _leadingCells(BuildContext context) => layerRailLeadingCells(
     axis: axis,
-    includeSectionSlot: _horizontal,
+    includeSectionSlot: _hasSectionSlot,
+    bigRow: layerRailBigRowCell(
+      name: '$keyPrefix-big-row-${layer.id}',
+      axis: axis,
+      big: big,
+      onPressed: switch (onToggleBigRow) {
+        final onToggle? => () => onToggle(layerIdNow(context, layer.id)),
+        null => null,
+      },
+    ),
     laneToggle: _laneToggle(context),
     timesheet: layerRailTimesheetCell(
       keyPrefix: keyPrefix,
@@ -635,9 +728,14 @@ class TimelineLayerControlsRow extends StatelessWidget {
       onToggle: onToggleLayerTimesheet,
       attachArrowPlacement: attachArrowPlacement,
     ),
-    mark: _markChip(),
+    // A big row's label stands the whole row instead ([_onTheFirstLine]).
+    mark: big ? null : _markChip(),
     typeButton: _typeButton(context),
   );
+
+  /// The sheet keeps no section slot — its band is the strip above the
+  /// headers, not a cell in here.
+  bool get _hasSectionSlot => _horizontal;
 
   /// I-1: a leading toggle COLUMN owns drags that start on it, exactly as
   /// the trailing three do — the strong claim, kept in step with the grid's
@@ -663,7 +761,7 @@ class TimelineLayerControlsRow extends StatelessWidget {
   /// Its plate dims with the eye (F-56), so it reads the eye the way the eye
   /// does — [_visibilityToggle] — a folder above that hides the row included
   /// (F-185: 「색라벨도 동일하게 비활성화색」).
-  Widget _markChip() => RailEyeBuilder(
+  Widget _markChip({bool writtenOut = false}) => RailEyeBuilder(
     layer: layer,
     builder: (context, eye) => LayerMarkChip.forLayer(
       layer,
@@ -671,6 +769,7 @@ class TimelineLayerControlsRow extends StatelessWidget {
       onMarkSelected: onLayerMarkSelected,
       axis: axis,
       isVisible: eye.shown,
+      writtenOut: writtenOut,
     ),
   );
 

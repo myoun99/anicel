@@ -345,9 +345,9 @@ void main() {
     final (session, rowId) = onOnes();
     sweep(session, rowId, 0, 3);
 
-    final plan = session.layerMerging.planOfBand();
-    expect(plan, isNotNull, reason: 'fixture: the band merges');
-    expect(session.layerMerging.landBlocks(plan!), isTrue);
+    final plans = session.layerMerging.planOfBand();
+    expect(plans, isNotEmpty, reason: 'fixture: the band merges');
+    expect(session.layerMerging.landBlocks(plans), isTrue);
 
     expect(rowOf(session, rowId), {0: 4});
     expect(band(session), (0, 4));

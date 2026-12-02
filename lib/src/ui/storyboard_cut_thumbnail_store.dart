@@ -6,9 +6,13 @@ import '../core/keyed_notices.dart';
 import '../core/once_a_microtask.dart';
 import '../core/signed_memo.dart';
 import '../models/brush_frame_cache_invalidation.dart';
+import '../models/brush_frame_key.dart';
 import '../models/cut.dart';
 import '../models/cut_id.dart';
+import '../models/frame_id.dart';
 import '../models/layer.dart';
+import '../models/layer_id.dart';
+import '../models/project_background.dart';
 import '../native/qa_memory.dart';
 import '../services/playback/editor_cache_invalidation_hub.dart';
 import 'media/shown_rasters.dart';
@@ -47,6 +51,20 @@ typedef StoryboardThumbnailKey = ({
   ui.Rect? region,
   int width,
 });
+
+/// One CEL's picture, at one width: the cel as itself — no look of its
+/// row's, on the ground a panel stands on, over its cut's canvas
+/// (`PanelPictures.cel`).
+///
+/// 🗣️I-187 (유저 2026-12-02): a big row shows the cel it stands on at the
+/// cursor (Q3 「R2 — R1 + 그 아래 이 행의 지금 프레임 그림 한 장」, Q7 「왼쪽에
+/// 한 장」), and its frame blocks each their cel's (Q4 「G2 블록마다 그 셀의
+/// 그림」) — one cel, one picture wherever it shows. Held in this store
+/// beside the panels', by the same code (I-187 card, 12-02: 「그림을 쥐는
+/// 코드는 콘티 것과 같은 코드로 … 바뀌는 것은 열쇠에 (레이어, 셀)이 붙는
+/// 것」), under the same budget: a cel's picture is a view of the drawings
+/// that re-renders on demand as a panel's is.
+typedef CelPictureKey = ({BrushFrameKey cel, int width});
 
 /// The resolver the storyboard's rows and the conte's page ask while they
 /// PAINT — only for what their window shows, saying how many device pixels
@@ -98,7 +116,9 @@ typedef StoryboardThumbnails = ({
   bool Function() pending,
 });
 
-/// Renders and caches the composites the storyboard's panels show.
+/// Renders and caches the composites the storyboard's panels show — and the
+/// cels' pictures a big row shows ([celPictureFor], [CelPictureKey]), held
+/// beside them by the same code under the one budget.
 ///
 /// [thumbnailFor] is a synchronous paint-time resolver: it returns whatever
 /// is cached (possibly stale, possibly null) and puts the panel on the list
@@ -131,6 +151,14 @@ typedef StoryboardThumbnails = ({
 /// moves used to be signature-blind (R4-⑩): a cut whose thumbnail first
 /// rendered empty stayed a white block forever unless a stroke landed.
 ///
+/// 🚨THE CUT IS ASKED AS ITS PICTURES SHOW IT ([asPictured]) before either
+/// is read — the signature and the render alike — and a picture shows each
+/// row's eye from before the solo (`VisibilitySolo.cutAsWithoutSolo`;
+/// 🗣️a-solo-redraws-the-conte-panel-pictures-Q1, 유저 2026-12-02 「1번대로」
+/// = 「콘티 패널 그림은 솔로를 안 본다」). ↩️The solo's eyes were read as the
+/// cut's: engaging it changed the cut's signature, and the store drew its
+/// panels again one by one in the solo's look — and again on leaving it.
+///
 /// The edit generation stays keyed by CUT: a stroke lands somewhere in the
 /// cut and the hub says which cut, so every panel of it re-renders. That is
 /// correct rather than merely convenient — a drawing may be exposed under
@@ -156,13 +184,65 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
     )
     render,
     required ui.Size Function() originalSize,
+    Future<ui.Image> Function(
+      Cut cut,
+      BrushFrameKey cel,
+      int frameIndex,
+      int width,
+    )?
+    renderCel,
+    Cut Function(Cut cut)? asPictured,
+    ProjectBackground Function()? paper,
     EditorCacheInvalidationHub? invalidationHub,
     this.onHeldBytesChanged,
   }) : _render = render,
+       _renderCel = renderCel ?? _noCelRender,
        _originalSize = originalSize,
+       _asPictured = asPictured ?? _asItIs,
+       _paper = paper ?? _defaultPaper,
        _hub = invalidationHub {
     _hub?.addBrushFrameListener(_onBrushFrameInvalidated);
   }
+
+  /// [cel] of [cut], as [CelPictureKey] says, [width] pixels wide — seen
+  /// at [frameIndex], where a movie's picture of it is decoded
+  /// (`PanelPictures.cel`).
+  final Future<ui.Image> Function(
+    Cut cut,
+    BrushFrameKey cel,
+    int frameIndex,
+    int width,
+  )
+  _renderCel;
+
+  /// A store made with no cel render — a test's of the panels alone —
+  /// asked for a cel's picture.
+  static Future<ui.Image> _noCelRender(
+    Cut cut,
+    BrushFrameKey cel,
+    int frameIndex,
+    int width,
+  ) => throw StateError('this store was made with no cel render');
+
+  /// A cut as its pictures show it — the session's: each row's eye from
+  /// before the solo (`VisibilitySolo.cutAsWithoutSolo`). The cut as it is
+  /// for a store no solo stands over: a test's.
+  final Cut Function(Cut cut) _asPictured;
+
+  static Cut _asItIs(Cut cut) => cut;
+
+  /// The paper every picture here is drawn on, as the canvas shows it —
+  /// the session's: the one a frame's page is laid with
+  /// (`ProjectSettings.shownPlanes`). A panel's picture and a cel's are
+  /// each made of it ([_madeOf], [celPictureFor]), so a picture drawn on
+  /// another paper is drawn again (🗣️I-187-Q12: 「배경이 캔버스용지색대로」).
+  /// ↩️Nothing here said which paper a panel had been drawn on: a paper
+  /// changed left every panel on the old one. The default paper for a
+  /// store no project stands behind: a test's.
+  final ProjectBackground Function() _paper;
+
+  static ProjectBackground _defaultPaper() =>
+      ProjectBackground.defaultBackground;
 
   /// ↩️It could answer null — a panel with nothing to draw, remembered
   /// apart from a picture. A panel's render always answers a picture
@@ -192,25 +272,39 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
   /// a `RawImage` of the previous build that might still draw it
   /// (a83c0ad5f); the rows and the cells paint it since d676622b6, asking
   /// on every paint, and a picture already painted holds its own.
-  late final ShownRasters<StoryboardThumbnailKey, String> _pictures =
-      ShownRasters(
-        budget: _budget,
-        // Nothing plays the panels.
-        wantedAt: (_) => null,
-        lastUsed: (key) => _pictures.usedAt(key),
-        rebuild: (change) => change(),
-        mounted: () => !_disposed,
-        report: (bytes) => onHeldBytesChanged?.call(bytes),
-        ended: (over) {
-          _shown.notice({for (final key in over) key.cutId});
-          notifyListeners();
-        },
-      );
+  ///
+  /// Keyed by a panel's [StoryboardThumbnailKey] or a cel's
+  /// [CelPictureKey], each at what it was made of: a panel at its cut's
+  /// signature, a cel at its own edits and its canvas — each on its paper.
+  late final ShownRasters<Record, Object> _pictures = ShownRasters(
+    budget: _budget,
+    // Nothing plays the panels, nor the rows' pictures.
+    wantedAt: (_) => null,
+    lastUsed: (key) => _pictures.usedAt(key),
+    rebuild: (change) => change(),
+    mounted: () => !_disposed,
+    report: (bytes) => onHeldBytesChanged?.call(bytes),
+    ended: (over) {
+      _shown.notice({for (final key in over) _cutOf(key)});
+      notifyListeners();
+    },
+  );
+
+  /// The cut a picture [key] is of — a panel's, or the cut its cel is in:
+  /// the painters that show it listen to that cut ([noticesFor]).
+  static CutId _cutOf(Record key) => key is CelPictureKey
+      ? key.cel.cutId
+      : (key as StoryboardThumbnailKey).cutId;
 
   /// The cuts shown now, each with the listeners of the painters that show
   /// it ([noticesFor]).
   final KeyedNotices<CutId> _shown = KeyedNotices();
   final Map<CutId, int> _editGenerations = {};
+
+  /// Each cel's edits, as [_editGenerations] counts its cut's: a cel's
+  /// picture is drawn again when ITS pixels change, never for a stroke on
+  /// another cel of its cut.
+  final Map<(LayerId, FrameId), int> _celGenerations = {};
   bool _disposed = false;
 
   /// Whether a picture a surface asked for is still to come: a render runs
@@ -241,7 +335,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
   /// did, and whether one is still to come.
   late final StoryboardThumbnails thumbnails = (
     resolve: thumbnailFor,
-    madeOf: _signatureFor,
+    madeOf: (cut) => _madeOf(_asPictured(cut)),
     noticesFor: noticesFor,
     landed: this,
     pending: () => pending,
@@ -266,6 +360,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
     required double shownHeight,
     ui.Rect? region,
   }) {
+    final pictured = _asPictured(cut);
     final key = (
       cutId: cut.id,
       frameIndex: frameIndex,
@@ -277,16 +372,70 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
     );
     // Asked for: to the young end of the eviction order.
     _pictures
-      ..want(key, _signatureFor(cut), () => _rendered(cut, key))
+      ..want(key, _madeOf(pictured), () => _rendered(pictured, key))
       ..use(key);
     return _pictures.imageOf(key) ??
         _pictures.sharpestOf(
           (held) =>
+              held is StoryboardThumbnailKey &&
               held.cutId == key.cutId &&
               held.frameIndex == key.frameIndex &&
               held.region == key.region,
         );
   }
+
+  /// The cached picture of [cel] of [cut] for a surface drawing it
+  /// [shownHeight] device pixels tall, seen at [frameIndex] — as
+  /// [thumbnailFor] answers a panel's: asked for again when the cel was
+  /// drawn on, or its canvas or its paper changed, the stale picture
+  /// meanwhile, and
+  /// another width of it until this one lands.
+  ui.Image? celPictureFor(
+    Cut cut,
+    BrushFrameKey cel,
+    int frameIndex, {
+    required double shownHeight,
+  }) {
+    final canvas = cut.canvasSize;
+    final key = (
+      cel: cel,
+      width: pictureRenderWidthFor(
+        shownHeight,
+        ui.Size(canvas.width.toDouble(), canvas.height.toDouble()),
+      ),
+    );
+    final madeOf = (
+      _celGenerations[cel.cel] ?? 0,
+      canvas.width,
+      canvas.height,
+      _paper(),
+    );
+    _pictures
+      ..want(key, madeOf, () => _renderedCel(cut, key, frameIndex))
+      ..use(key);
+    return _pictures.imageOf(key) ??
+        _pictures.sharpestOf((held) => held is CelPictureKey && held.cel == cel);
+  }
+
+  /// [key]'s picture of a cel of [cut] — a failure remembered and surfaced
+  /// as a panel's is ([_rendered]).
+  Future<ui.Image> _renderedCel(Cut cut, CelPictureKey key, int frameIndex) =>
+      Future.sync(
+        () => _renderCel(cut, key.cel, frameIndex, key.width),
+      ).onError<Object>((error, stack) {
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stack,
+            library: 'storyboard thumbnails',
+            context: ErrorDescription(
+              'rendering the picture of cel ${key.cel.frameId.value} of row '
+              '${key.cel.layerId.value} in cut ${cut.id.value}',
+            ),
+          ),
+        );
+        Error.throwWithStackTrace(error, stack);
+      });
 
   /// [key]'s picture of [cut]. A failure is remembered at the signature it
   /// was asked at: silently swallowing AND forgetting re-kicked the same
@@ -331,6 +480,8 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
   void _onBrushFrameInvalidated(BrushFrameCacheInvalidation invalidation) {
     final cutId = invalidation.frameKey.cutId;
     _editGenerations[cutId] = (_editGenerations[cutId] ?? 0) + 1;
+    final cel = invalidation.frameKey.cel;
+    _celGenerations[cel] = (_celGenerations[cel] ?? 0) + 1;
     // Rendering stays lazy (the next thumbnailFor call sees the bumped
     // signature) but the notify must fire HERE: brush strokes never notify
     // the session, so without it nothing rebuilt a visible storyboard and
@@ -367,6 +518,10 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
   @visibleForTesting
   int get debugSignaturesSpelled => _spelled;
   int _spelled = 0;
+
+  /// What every panel's picture of [pictured] is made of: the cut
+  /// ([_signatureFor]) on the paper it is drawn on ([_paper]).
+  Object _madeOf(Cut pictured) => (_signatureFor(pictured), _paper());
 
   String _signatureFor(Cut cut) {
     final generation = _editGenerations[cut.id] ?? 0;

@@ -602,7 +602,7 @@ class _StoryboardRowsAndLabels {
     return _keptSelectOnly(
       _transitionLabelOf(track),
       LayerRowSubject(track.transitionLayer.id),
-      _state._rowHeights.transition,
+      _state._railRows._transitionExtent(track),
       grip: () => [
         if (_state._railRows._trackNamed(trackId)?.transitionLayer
             case final layer?)
@@ -647,6 +647,9 @@ class _StoryboardRowsAndLabels {
         active: widget.selectedRow == LayerRowAddress(layer.id),
         fxState: LayerFxState.on,
         metrics: _headMetrics(_state._rowHeights.transition),
+        big: _state._railRows._standsBig(layer),
+        onToggleBigRow: widget.onToggleBigRow,
+        pictures: widget.rowPictures,
         onSelectLayer: widget.onSelectLayer,
         onSettledPress: widget.onSettledPress,
         labelDoubleClick: widget.labelDoubleClick,
@@ -723,7 +726,7 @@ class _StoryboardRowsAndLabels {
     final seats = _state._railRows._shownConteSeats(track);
     final index = seats.indexOf(seat);
     if (hooks == null || index < 0 || conteHeadAt(track.cuts, seat) == null) {
-      final height = _state._rowHeights.conte;
+      final height = _state._railRows._conteExtent(track, seat);
       return _keptSelectOnly(label, subject, height, grip: grip);
     }
     final extent = _state._railRows._conteRowGroupExtent(track, seat);
@@ -810,7 +813,7 @@ class _StoryboardRowsAndLabels {
             kind: LayerKind.storyboard,
             keyName: conteLabelKeyName(seat),
             name: trackConteRowName(track.cuts, seat: seat),
-            height: _state._rowHeights.conte,
+            height: _state._railRows._conteExtent(track, seat),
           ),
           chromeless: chromeless,
         ),
@@ -849,7 +852,7 @@ class _StoryboardRowsAndLabels {
     return _keptSelectOnly(
       _cameraLabelOf(track),
       LayerRowSubject(trackCameraRowId(trackId)),
-      _state._rowHeights.camera,
+      _state._railRows._cameraExtent(track),
       // Asked at the press, of the track as it stands then: the row is kept
       // while what it shows holds.
       grip: () => [
@@ -901,6 +904,9 @@ class _StoryboardRowsAndLabels {
           },
         ),
         metrics: _headMetrics(_state._rowHeights.camera),
+        big: _state._railRows._standsBig(head.layer),
+        onToggleBigRow: widget.onToggleBigRow,
+        pictures: widget.rowPictures,
         onSelectLayer: widget.onSelectLayer,
         onSettledPress: widget.onSettledPress,
         labelDoubleClick: widget.labelDoubleClick,
@@ -943,7 +949,7 @@ class _StoryboardRowsAndLabels {
         track.cuts,
         standingIn: _state.widget.activeCutId,
       ),
-      height: _state._rowHeights.camera,
+      height: _state._railRows._cameraExtent(track),
     ),
     chromeless: chromeless,
   );
@@ -1083,6 +1089,9 @@ class _StoryboardRowsAndLabels {
         },
       ),
       metrics: _headMetrics(_state._rowHeights.conte),
+      big: _state._railRows._standsBig(head.row),
+      onToggleBigRow: widget.onToggleBigRow,
+      pictures: widget.rowPictures,
       onSelectLayer: widget.onSelectLayer,
       onSettledPress: widget.onSettledPress,
       labelDoubleClick: widget.labelDoubleClick,
@@ -1135,7 +1144,7 @@ class _StoryboardRowsAndLabels {
   /// The transition row's strip: the track's spans on the GLOBAL axis, live
   /// through the session's edge-drag form while a grip is held.
   Widget transitionStripRow(Track track, TimelineScale scale) {
-    final height = _state._rowHeights.transition;
+    final height = _state._railRows._transitionExtent(track);
     KeptPiece row(Layer layer) => _StoryboardTransitionRow(
       trackId: track.id,
       layer: _state.widget.transitionRowShown?.call(track, layer) ?? layer,
@@ -1202,7 +1211,7 @@ class _StoryboardRowsAndLabels {
         final layer? => _labelAlone(
           _seLabelOf(track, slot, layer, chromeless: chromeless),
         ),
-        null => SizedBox(height: _state._rowHeights.se),
+        null => SizedBox(height: _state._railRows._seExtent(track, slot)),
       };
 
   /// The S row at [slot] of [track], [layer]'s: THE TIMELINE'S OWN ROW
@@ -1237,6 +1246,9 @@ class _StoryboardRowsAndLabels {
         active: widget.selectedRow == LayerRowAddress(layer.id),
         fxState: widget.layerFxStateOf?.call(layer.id) ?? LayerFxState.on,
         metrics: _headMetrics(_state._rowHeights.se),
+        big: _state._railRows._standsBig(layer),
+        onToggleBigRow: widget.onToggleBigRow,
+        pictures: widget.rowPictures,
         // The twirl is the SE row's own (F-360), the timeline's — pressed
         // with the row the label stands for at the press ([BerthRow]).
         hasLanes: _state._railRows._seLanes(track, slot).isNotEmpty,

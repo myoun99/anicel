@@ -33,6 +33,9 @@ import 'timeline_frame_range_gesture.dart';
 import 'timeline_beat_lines.dart' show TimelineGridLaw, timelineRowPaperExtent;
 import 'timeline_frame_span_layout.dart';
 import 'property_lane_model.dart' show PropertyLaneRow;
+import 'row_picture.dart' show RowPictures;
+import 'timeline_cell_style.dart' show storyboardCutBlockBackgroundColor;
+import 'timeline_row_block_pictures.dart';
 import 'timeline_lane_rows.dart' show timelineUnionKeyMarkerSpans;
 import 'timeline_row_cells_painter.dart';
 import 'timeline_row_edit_chrome.dart';
@@ -87,7 +90,13 @@ class TimelineFrameCellsRow extends StatelessWidget {
     this.stepsUntilShown,
     this.substrateGeneration = '',
     this.unionLaneFor,
+    this.pictures,
   });
+
+  /// The pictures a BIG row's frame blocks show
+  /// ([TimelineRowBlockPicturesPainter], I-187 걸음 3) — null on a row
+  /// that stands at its own height, whose blocks show none.
+  final RowPictures? pictures;
 
   /// The row's UNION key summary (the CAMERA row, B4 2026-08-17): a
   /// [transformUnionHeader] lane whose keys this row draws with the SHARED
@@ -320,6 +329,7 @@ class TimelineFrameCellsRow extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         _cellsPaintArea(context, grips),
+        ?_blockPictures(),
         _shownSpans(_silhouetteSpans),
         // NO extra section-divider overlay (R3 feedback #6): section
         // boundaries share the same single hairline as every row boundary;
@@ -464,6 +474,38 @@ class TimelineFrameCellsRow extends StatelessWidget {
         ),
       ),
     ];
+  }
+
+  /// A big row's frame blocks in thumbnail mode
+  /// ([TimelineRowBlockPicturesPainter]), of the layer the row SHOWS
+  /// ([_Shown]) — over its cells, under the selection, the chrome and every
+  /// gesture. Down an X-sheet's column as across a timeline's row
+  /// (I-187-Q14 X1).
+  Widget? _blockPictures() {
+    final pictures = this.pictures;
+    if (pictures == null) {
+      return null;
+    }
+    return Positioned.fill(
+      child: _Shown(
+        row: this,
+        builder: (context, shows) => CustomPaint(
+          painter: TimelineRowBlockPicturesPainter(
+            layer: shows.shown,
+            geometry: geometry,
+            crossAxisExtent: crossAxisExtent,
+            axis: axis,
+            pictures: pictures,
+            plate: storyboardCutBlockBackgroundColor(
+              Theme.of(context).colorScheme,
+              hovered: false,
+            ),
+            devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+            windowBucket: windowBucket,
+          ),
+        ),
+      ),
+    );
   }
 
   /// A span layer of what the row SHOWS ([_Shown]): its spans are built
@@ -699,6 +741,9 @@ class TimelineFrameCellsRow extends StatelessWidget {
         : exposureStateForLayer,
     frameNameForLayer: frameNameForLayer,
     celContent: celContent,
+    // I-187-Q13: where the blocks show their pictures, the words leave the
+    // strip for the band above it.
+    blockPictures: pictures != null,
     // ㉘: what this row's coverage follows when it is not the layer.
     coverageIdentity: coverageIdentity,
     onSelectLayer: onSelectLayer,

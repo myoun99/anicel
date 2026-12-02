@@ -45,6 +45,7 @@ import '../timeline/timeline_section_policy.dart' show sectionedLayerOrder;
 import '../canvas/stroke_in_flight.dart';
 import '../timeline/timeline_drag_preview.dart'
     show
+        CelPixels,
         CelPixelsHung,
         TimelineDragPreview,
         celPixelsHungBy,
@@ -540,7 +541,11 @@ class LayerStack {
       return true;
     }
     final pixels = _pixelsOf(row, cel);
-    return _storeHoldsAPicture(cut, pixels.row, pixels.cel);
+    return _storeHoldsAPicture(
+      _cutHolding(pixels) ?? cut,
+      pixels.row,
+      pixels.cel,
+    );
   }
 
   /// Whether a live stroke is drawing [row]'s cel [cel] in the cut [cut] —
@@ -569,15 +574,26 @@ class LayerStack {
   bool celCannotBeRead(Cut cut, LayerId row, FrameId cel) {
     final pixels = _pixelsOf(row, cel);
     return _renderCaches.layerFrameImageCache.unreadable.has(
-      _project.brushFrameKeyForCut(cut, pixels.row, pixels.cel),
+      _project.brushFrameKeyForCut(
+        _cutHolding(pixels) ?? cut,
+        pixels.row,
+        pixels.cel,
+      ),
     );
   }
 
   /// Where [row]'s cel [cel] has its pixels: a cel a drag carries onto
   /// [row], or a picture it hangs there, is drawn where its pixels still
   /// are ([celPixelsOf]).
-  ({LayerId row, FrameId cel}) _pixelsOf(LayerId row, FrameId cel) =>
+  CelPixels _pixelsOf(LayerId row, FrameId cel) =>
       celPixelsOf(_dragPreview.value, row, cel);
+
+  /// The cut [pixels] are under where a drag carries them in from another
+  /// cut — null where they are in the cut asked about.
+  Cut? _cutHolding(CelPixels pixels) => switch (pixels.cut) {
+    final id? => _project.cutById(id),
+    null => null,
+  };
 
   /// The cel a live stroke counts as drawn: the active row's selected
   /// frame. Null when there is none, and then no block can be it.
@@ -718,7 +734,8 @@ class LayerStack {
     final told = _hungWhenTold;
     final hung = celPixelsHungBy(_dragPreview.value);
     if (listEquals(hung.rekeys, told.rekeys) &&
-        listEquals(hung.pictures, told.pictures)) {
+        listEquals(hung.pictures, told.pictures) &&
+        listEquals(hung.crossings, told.crossings)) {
       return;
     }
     _hungWhenTold = hung;
@@ -727,6 +744,7 @@ class LayerStack {
         for (final shown in [told, hung]) ...[
           for (final rekey in shown.rekeys) rekey.to,
           for (final move in shown.pictures) move.toRow,
+          for (final crossing in shown.crossings) crossing.toRow,
         ],
       }),
     );

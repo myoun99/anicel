@@ -1901,38 +1901,39 @@ class TimelineLaneFrameRow extends StatelessWidget {
   bool _inWindow(int frame) =>
       frame >= frameStartIndex && frame < frameEndIndexExclusive;
 
-  /// The line between this lane's keys ([TimelineLaneKeysLine]) — the part
-  /// of it the band's window holds, UNDER the markers.
-  Widget? _keysLine() {
-    final span = timelineKeysLineSpan(lane.keyedFrames);
-    if (span == null ||
-        span.last < frameStartIndex ||
-        span.first >= frameEndIndexExclusive) {
-      return null;
-    }
-    final from = math.max(span.first, frameStartIndex);
-    final past = math.min(span.last + 1, frameEndIndexExclusive);
-    return TimelineFrameSpan(
-      placement: TimelineFrameSpanPlacement(
-        startIndex: from,
-        endIndexExclusive: past,
-      ),
-      child: TimelineLaneKeysLine(
-        key: ValueKey<String>(
-          '$keyPrefix-lane-keys-line-${layer.id}-${lane.laneId}',
+  /// The line between this lane's keys ([TimelineLaneKeysLine]) over each
+  /// of its stretches ([timelineKeysLineStretches]) — the part of it the
+  /// band's window holds, UNDER the markers.
+  Iterable<Widget> _keysLines() sync* {
+    for (final span in timelineKeysLineStretches(lane)) {
+      if (span.last < frameStartIndex || span.first >= frameEndIndexExclusive) {
+        continue;
+      }
+      final from = math.max(span.first, frameStartIndex);
+      final past = math.min(span.last + 1, frameEndIndexExclusive);
+      yield TimelineFrameSpan(
+        placement: TimelineFrameSpanPlacement(
+          startIndex: from,
+          endIndexExclusive: past,
         ),
-        axis: axis,
-        cells: past - from,
-        layer: layer,
-        startsAtKey: from == span.first,
-        endsAtKey: past == span.last + 1,
-        // The marks the band draws ([_keyMarkers]).
-        rings: [
-          for (final frame in timelineHollowKeyFrames(lane))
-            if (_inWindow(frame)) (cell: frame - from, band: 1),
-        ],
-      ),
-    );
+        child: TimelineLaneKeysLine(
+          key: ValueKey<String>(
+            '$keyPrefix-lane-keys-line-${layer.id}-${lane.laneId}-'
+            '${span.first}',
+          ),
+          axis: axis,
+          cells: past - from,
+          layer: layer,
+          startsAtKey: from == span.first,
+          endsAtKey: past == span.last + 1,
+          // The marks the band draws ([_keyMarkers]).
+          rings: [
+            for (final frame in timelineHollowKeyFrames(lane))
+              if (frame >= from && frame < past) (cell: frame - from, band: 1),
+          ],
+        ),
+      );
+    }
   }
 
   /// The band-wide LANE gesture (UI-R23 #3 part 2), OVER what the band
@@ -1965,7 +1966,7 @@ class TimelineLaneFrameRow extends StatelessWidget {
       geometry: geometry,
       crossAxisExtent: _crossExtent,
       axis: axis,
-      children: [?_keysLine(), ..._markers(selection)],
+      children: [..._keysLines(), ..._markers(selection)],
     );
     final listenable = laneRange?.selection;
     if (listenable == null) return laid(null);
@@ -2267,7 +2268,7 @@ List<Widget> timelineUnionKeyMarkerSpans({
 }) {
   return [
     // UNDER the marks.
-    ?_unionKeysLineSpan(
+    ..._unionKeysLineSpans(
       keyPrefix: keyPrefix,
       layer: layer,
       lane: lane,
@@ -2404,41 +2405,59 @@ TimelineFrameSpan timelineStretchWordSpan({
   ),
 );
 
-/// The line between a union row's keys, as the span it is laid out over —
-/// the band's own drawing ([TimelineLaneKeysLine]), from the first key's
-/// cell through the last's — or null while the row has no two keys to join.
-TimelineFrameSpan? _unionKeysLineSpan({
+/// The line between a union row's keys over each of its stretches
+/// ([timelineKeysLineStretches]), as the spans it is laid out over — the
+/// band's own drawing ([TimelineLaneKeysLine]), from a stretch's first
+/// key's cell through its last's.
+Iterable<TimelineFrameSpan> _unionKeysLineSpans({
   required String keyPrefix,
   required Layer layer,
   required PropertyLaneRow lane,
   required Axis axis,
-}) {
-  final span = timelineKeysLineSpan(lane.keyedFrames);
-  if (span == null) {
-    return null;
-  }
-  return TimelineFrameSpan(
-    key: ValueKey<String>(
-      '$keyPrefix-lane-keys-line-span-${layer.id}-${lane.laneId}',
-    ),
-    placement: TimelineFrameSpanPlacement(
-      startIndex: span.first,
-      endIndexExclusive: span.last + 1,
-    ),
-    child: TimelineLaneKeysLine(
+}) sync* {
+  for (final span in timelineKeysLineStretches(lane)) {
+    yield TimelineFrameSpan(
       key: ValueKey<String>(
-        '$keyPrefix-lane-keys-line-${layer.id}-${lane.laneId}',
+        '$keyPrefix-lane-keys-line-span-${layer.id}-${lane.laneId}-'
+        '${span.first}',
       ),
-      axis: axis,
-      cells: span.last - span.first + 1,
-      layer: layer,
-      rings: [
-        for (final frame in timelineHollowKeyFrames(lane))
-          (cell: frame - span.first, band: 1),
-      ],
-    ),
-  );
+      placement: TimelineFrameSpanPlacement(
+        startIndex: span.first,
+        endIndexExclusive: span.last + 1,
+      ),
+      child: TimelineLaneKeysLine(
+        key: ValueKey<String>(
+          '$keyPrefix-lane-keys-line-${layer.id}-${lane.laneId}-'
+          '${span.first}',
+        ),
+        axis: axis,
+        cells: span.last - span.first + 1,
+        layer: layer,
+        rings: [
+          for (final frame in timelineHollowKeyFrames(lane))
+            if (frame >= span.first && frame <= span.last)
+              (cell: frame - span.first, band: 1),
+        ],
+      ),
+    );
+  }
 }
+
+/// THE STRETCHES the line between [lane]'s keys runs over, each from a key
+/// to a later one, both included: the ones the lane says
+/// ([PropertyLaneRow.keyLineStretches] — the camera row's moves), else its
+/// first key to its last ([timelineKeysLineSpan]), none beside a key alone.
+/// Every panel's line between a lane's keys reads this one answer.
+List<KeyLineStretch> timelineKeysLineStretches(PropertyLaneRow lane) =>
+    timelineKeysLineStretchesOf(lane.keyedFrames, said: lane.keyLineStretches);
+
+/// The stretches the line between [keyedFrames] runs over: the ones [said],
+/// else the first key to the last ([timelineKeysLineStretches]) — the flip
+/// window's rows, which carry their lane's word, read it here.
+List<KeyLineStretch> timelineKeysLineStretchesOf(
+  Iterable<int> keyedFrames, {
+  List<KeyLineStretch>? said,
+}) => said ?? [?timelineKeysLineSpan(keyedFrames)];
 
 /// The frames the line between a row's keys runs over — from its first key
 /// to its last, both included — or null while it has no two keys to join.

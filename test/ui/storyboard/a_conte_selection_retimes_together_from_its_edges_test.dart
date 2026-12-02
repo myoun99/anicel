@@ -30,6 +30,11 @@ import '../timeline/timeline_row_chrome_probe.dart';
 /// panels inside the selection retimes every selected block of every row it
 /// spans, as on the timeline (UI-R17 #3/#8): the conte bringing its cut's
 /// length along. ↩️Every strip grip re-timed its own block alone.
+///
+/// 🗣️I-73-cross-cut-sweep ② (유저 2026-12-01: 「다른컷간 블록 선택범위작동하게
+/// … 싹 다」): the selection is the TRACK's band, and an edge inside it
+/// retimes what it holds in every cut it reaches, each cut's length riding
+/// its own conte.
 const _trackId = TrackId('bulk-track');
 
 /// The rows' words in their keys: the conte, and the row riding over it.
@@ -111,6 +116,12 @@ Cut _cutById(WidgetTester tester, String id) => _panel(
   tester,
 ).project.tracks.single.cuts.firstWhere((cut) => cut.id == CutId(id));
 
+/// The track's band as `(start, end)` on the track's frames.
+(int?, int?) _band(EditorSessionManager s) {
+  final band = s.trackFrameRangeSelection.value;
+  return (band?.startFrame, band?.endFrameExclusive);
+}
+
 /// [row]'s stored blocks in [cut], as `start: length` in its own frames.
 Map<int, int> _blocks(WidgetTester tester, String cut, String row) => {
   for (final entry
@@ -187,10 +198,9 @@ void main() {
     EditorSessionManager s,
   ) async {
     await _sweep(tester, _conteRow, from: 1, across: 6);
-    final band = s.frameRangeSelection.value;
-    expect(band?.coversLayer(const LayerId('cut-1-conte')), isTrue);
+    expect(conteLayersInTheBand(s), {const LayerId('cut-1-conte')});
     expect(
-      (band!.startIndex, band.endIndexExclusive),
+      _band(s),
       (0, 10),
       reason: '⛔전제: the band holds the first two panels',
     );
@@ -216,9 +226,8 @@ void main() {
       'too: inside the selection, the whole of it', (tester) async {
     final s = await open(tester);
     await _sweep(tester, _conteRow, from: 6, across: 6);
-    final band = s.frameRangeSelection.value!;
     expect(
-      (band.startIndex, band.endIndexExclusive),
+      _band(s),
       (5, 15),
       reason: '⛔전제: the band holds the last two panels',
     );
@@ -233,10 +242,9 @@ void main() {
       'every selected block of it', (tester) async {
     final s = await open(tester);
     await _sweep(tester, _riderRow, from: 1, across: 4);
-    final band = s.frameRangeSelection.value!;
-    expect(band.coversLayer(const LayerId('cut-1-over')), isTrue);
+    expect(conteLayersInTheBand(s), {const LayerId('cut-1-over')});
     expect(
-      (band.startIndex, band.endIndexExclusive),
+      _band(s),
       (0, 7),
       reason: '⛔전제: the band holds the rider\'s first two blocks',
     );
@@ -252,10 +260,11 @@ void main() {
       'of each', (tester) async {
     final s = await open(tester);
     await _sweep(tester, _riderRow, from: 1, across: 4, downTo: _conteRow);
-    final band = s.frameRangeSelection.value!;
-    expect(band.coversLayer(const LayerId('cut-1-over')), isTrue);
-    expect(band.coversLayer(const LayerId('cut-1-conte')), isTrue);
-    final (start, end) = (band.startIndex, band.endIndexExclusive);
+    expect(conteLayersInTheBand(s), {
+      const LayerId('cut-1-over'),
+      const LayerId('cut-1-conte'),
+    });
+    final (start!, end!) = _band(s);
 
     await _dragGrip(tester, _riderRow, _riderGrip('end', 0), 1);
 
@@ -299,8 +308,8 @@ void main() {
     expect(_cutById(tester, 'cut-1').duration, 16);
   });
 
-  testWidgets('another cut\'s edge is outside the selection — the active '
-      'cut\'s frames — and retimes its own block and cut', (tester) async {
+  testWidgets('another cut\'s panel outside the band retimes its own block '
+      'and cut', (tester) async {
     final s = await open(tester);
     await selectTwoPanels(tester, s);
 
@@ -311,5 +320,32 @@ void main() {
     expect(_cutById(tester, 'cut-2').duration, 11);
     expect(_blocks(tester, 'cut-1', 'conte'), {0: 5, 5: 5, 10: 5});
     expect(_cutById(tester, 'cut-1').duration, 15);
+  });
+
+  testWidgets('🎯a band over two cuts\' panels: one edge retimes both, each '
+      'cut\'s length riding its own conte', (tester) async {
+    final s = await open(tester);
+    // Cut 1's last panel [10,15) and cut 2's first [15,20).
+    await _sweep(tester, _conteRow, from: 11, across: 5);
+    expect(conteLayersInTheBand(s), {
+      const LayerId('cut-1-conte'),
+      const LayerId('cut-2-conte'),
+    });
+    expect(_band(s), (10, 20), reason: '⛔전제');
+
+    await _dragGrip(tester, _conteRow, _panelGrip('end', 2), 1);
+
+    expect(_blocks(tester, 'cut-1', 'conte'), {0: 5, 5: 5, 10: 6});
+    expect(_cutById(tester, 'cut-1').duration, 16);
+    expect(_blocks(tester, 'cut-2', 'conte'), {0: 6, 6: 5});
+    expect(_cutById(tester, 'cut-2').duration, 11);
+
+    s.undo();
+    await tester.pumpAndSettle();
+    expect(
+      (_cutById(tester, 'cut-1').duration, _cutById(tester, 'cut-2').duration),
+      (15, 10),
+      reason: 'one undo puts both cuts back',
+    );
   });
 }

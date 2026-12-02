@@ -37,6 +37,7 @@ import 'timeline_row_filter.dart';
 import 'frame_ruler_view.dart';
 import 'timeline_frame_scrub.dart' show FrameScrubSinks;
 import 'timeline_ruler_cursor_overlay.dart' show ReadyRunsIn;
+import 'row_picture.dart' show RowPictures;
 import 'timeline_section_policy.dart';
 import '../../models/project_frame_rate.dart';
 
@@ -152,6 +153,10 @@ class TimelineGridHooks {
     this.groupFoldOpenOf,
     this.laneGroupOpenOf,
     this.onToggleLayerLanes,
+    this.bigRowIds = const {},
+    this.onToggleBigRow,
+    this.bigRowOf,
+    this.rowPictures,
     this.lanesForLayer,
     this.unionLaneForLayer,
     this.laneEdit,
@@ -590,6 +595,18 @@ class TimelineGridHooks {
 
   final ValueChanged<LayerId>? onToggleLayerLanes;
 
+  /// The rows standing BIG (I-187, `RailView.bigRowIds`) — view state, like
+  /// the graphs — and their button's press. Null mounts no button.
+  final Set<LayerId> bigRowIds;
+  final ValueChanged<LayerId>? onToggleBigRow;
+
+  /// A LIVE read of [bigRowIds], for the same reason as [laneOpenOf].
+  final bool Function(LayerId layerId)? bigRowOf;
+
+  /// The pictures a big row shows under its first line (I-187 — a verb
+  /// as the rows take one: wired once, never a fact the row is kept by).
+  final RowPictures? rowPictures;
+
   /// The host's lane provider — THE one the display rows were built with.
   /// A lane row re-derives through it when the drag gate hands it a
   /// previewed layer (R10), so the band's keys follow the drag per step
@@ -737,6 +754,7 @@ class TimelineGridHooks {
         attachFoldedRowIds: attachFoldedRowIds,
         activeLayerId: activeLayerId,
         fxEnabledOf: isLayerFxEnabled,
+        bigRowIds: bigRowIds,
       ),
       laneGraphs,
       selection: {...?rowSelection?.value},

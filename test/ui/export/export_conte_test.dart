@@ -50,6 +50,7 @@ import 'package:anicel/src/ui/sheet_painting.dart' show pictureOutline;
 import '../../helpers/cel_photo_fixture.dart';
 import '../../helpers/checker_sampling.dart';
 import '../../helpers/conte_book.dart';
+import '../../helpers/draw_on_current_frame.dart' show inkCel;
 import '../../helpers/export_format_pick.dart';
 import '../../helpers/pdf_content.dart';
 import '../../helpers/sheet_image_runs.dart';
@@ -688,6 +689,105 @@ void main() {
       reason:
           '🗣️the pages print every picture at the camera frame\'s own '
           'size (유저 2026-09-25 「내보내기는 원본」) — ↩️320px a scale step',
+    );
+  });
+
+  // 🗣️a-solo-redraws-the-conte-panel-pictures-Q2 (유저 2026-12-02:
+  // 「내보내기는 솔로를 안 본다 (전부)」).
+  testWidgets('🚨the pages written during the solo are the pages written '
+      'without it: the window reads the film as the file has it', (
+    tester,
+  ) async {
+    const drawn = LayerId('39-a');
+    final row = Layer(
+      id: drawn,
+      name: 'A',
+      frames: [
+        Frame(id: const FrameId('39-a-f'), duration: 10, strokes: const []),
+      ],
+      timeline: const {
+        0: TimelineExposure.drawing(FrameId('39-a-f'), length: 10),
+      },
+    );
+    final base = project();
+    final session = EditorSessionManager(
+      initialProject: base.copyWith(
+        tracks: [
+          for (final track in base.tracks)
+            track.copyWith(
+              cuts: [
+                for (final cut in track.cuts)
+                  if (cut.id == const CutId('39'))
+                    cut.copyWith(layers: [...cut.layers, row])
+                  else
+                    cut,
+              ],
+            ),
+        ],
+      ),
+    );
+    addTearDown(session.dispose);
+    final cut = session.cutById(const CutId('39'))!;
+    inkCel(
+      session,
+      session.brushFrameKeyForCut(cut, drawn, const FrameId('39-a-f')),
+      canvasSize: cut.canvasSize,
+      at: CanvasPoint(x: 32, y: 18),
+      size: 12,
+    );
+    await tester.binding.setSurfaceSize(const Size(1120, 660));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    theTreeGoesFirst(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ExportDialog(
+            session: session,
+            exportDirectoryPicker: () async => temp.path,
+            formatAvailability: ExportFormatAvailability.permissive(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final state = tester.state<ExportDialogState>(find.byType(ExportDialog));
+    await tester.tap(find.byKey(const ValueKey<String>('export-tab-conte')));
+    await tester.pump();
+    await pickPaperFormat(tester, 'export-conteformat', 'png');
+
+    Future<Map<String, List<int>>> pages() async {
+      await tester.pump();
+      await tester.runAsync(state.export);
+      await tester.pump();
+      return {
+        for (final file in temp.listSync().whereType<File>())
+          if (file.path.endsWith('.png'))
+            file.path.split(Platform.pathSeparator).last: file
+                .readAsBytesSync(),
+      };
+    }
+
+    bool shows() => session.cutById(const CutId('39'))!.layers
+        .firstWhere((layer) => layer.id == drawn)
+        .isVisible;
+
+    final before = await pages();
+    expect(before, isNotEmpty, reason: '⛔premise: the pages are written');
+
+    session.selectCut(const CutId('39'));
+    session.selectLayer(const LayerId('39-sb'));
+    session.visibilitySolo.toggleLayerVisibilitySolo();
+    expect(shows(), isFalse, reason: '⛔premise: the solo shut the row');
+    expect(await pages(), before);
+
+    session.visibilitySolo.toggleLayerVisibilitySolo();
+    session.layerSwitches.toggleLayerVisibility(drawn);
+    expect(shows(), isFalse, reason: '⛔premise: shut by hand');
+    expect(
+      await pages(),
+      isNot(before),
+      reason: '⛔premise: the pages print the row — an eye shut by hand is '
+          'the file\'s',
     );
   });
 

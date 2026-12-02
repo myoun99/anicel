@@ -15,6 +15,7 @@ import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/project_background.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track_id.dart';
@@ -555,6 +556,69 @@ void main() {
     ) async {
       expect(await renderCountAfter(tester, cut, cut), 1);
     });
+  });
+
+  // 🗣️I-187-Q12 (유저 2026-12-02): 「그림이 존재하면 블록이 원래색
+  // 돌아가듯이 배경이 캔버스용지색대로.」 ↩️Nothing said which paper a panel
+  // was drawn on: a paper changed left every panel on the old one.
+  testWidgets('🎯a picture drawn on another paper is drawn again — a '
+      'panel\'s and a big row\'s cel alike — and the same paper asks for '
+      'none', (tester) async {
+    const white = ProjectBackground.defaultBackground;
+    const green = ProjectBackground.color(0xFF00C000);
+    const off = ProjectBackground.color(0xFF00C000, none: true);
+    var paper = white;
+    final panels = <ProjectBackground>[];
+    final cels = <ProjectBackground>[];
+    final store = StoryboardCutThumbnailStore(
+      originalSize: _original,
+      render: (_, _, _, _) {
+        panels.add(paper);
+        return tinyImage();
+      },
+      renderCel: (_, _, _, _) {
+        cels.add(paper);
+        return tinyImage();
+      },
+      paper: () => paper,
+    );
+    addTearDown(store.dispose);
+    const cel = BrushFrameKey(
+      projectId: ProjectId('p'),
+      trackId: TrackId('t'),
+      cutId: CutId('cut'),
+      layerId: LayerId('layer'),
+      frameId: FrameId('f1'),
+    );
+    void paint() {
+      store.thumbnailFor(cut(), 0, shownHeight: 72);
+      store.celPictureFor(cut(), cel, 0, shownHeight: 48);
+    }
+
+    await shownUntilIdle(tester, store, paint);
+    final onWhite = store.thumbnails.madeOf(cut());
+    await shownUntilIdle(tester, store, paint);
+    expect(panels, [white], reason: 'the same paper');
+    expect(cels, [white], reason: 'the same paper');
+    expect(store.thumbnails.madeOf(cut()), onWhite);
+
+    paper = green;
+    expect(
+      store.thumbnails.madeOf(cut()),
+      isNot(onWhite),
+      reason: 'what a surface compares to paint them again',
+    );
+    await shownUntilIdle(tester, store, paint);
+    expect(panels, [white, green]);
+    expect(cels, [white, green]);
+
+    paper = off;
+    await shownUntilIdle(tester, store, paint);
+    expect(
+      (panels.last, cels.last),
+      (off, off),
+      reason: 'the paper taken off, its colour kept',
+    );
   });
 
   testWidgets('a FAILED render is remembered (no hot re-kick loop) and a '

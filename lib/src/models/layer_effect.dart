@@ -669,7 +669,7 @@ enum EffectKind {
 
   /// A plugin's effect: its parameters, the words they go by and what it
   /// does to the pixels are the plugin's ([LayerEffect.plugin],
-  /// sdk/fx/anicel-fx) — ONE kind for every plugin, told apart by the
+  /// sdk/fx/README.md) — ONE kind for every plugin, told apart by the
   /// description it keeps, so a plugin's lanes, keys and values are the
   /// app's own code (🗣️I-132-Q29).
   ///
@@ -680,7 +680,7 @@ enum EffectKind {
     label: 'Plugin',
     parameters: [],
     // How far past its input it reads and draws is the plugin's to say
-    // (`anicel_fx_reach`): a chain makes room for it as for a blur.
+    // (`anicel_reach`): a chain makes room for it as for a blur.
     spreadsPixels: true,
     runsOnSourcePixels: false,
     drawsItsOwnPicture: false,
@@ -1452,7 +1452,7 @@ class ResolvedLayerEffect {
 
   /// The frame a PLUGIN's sample is of — null for every other kind's.
   ///
-  /// ★A plugin is told the frame it runs at (anicel_fx_frame), so its
+  /// ★A plugin is told the frame it runs at (anicel_frame), so its
   /// picture may move from frame to frame where its values stand still —
   /// the one kind whose sample is not its values alone. Every reader that
   /// asks whether two frames show the same picture (the signature a run of

@@ -1,0 +1,16 @@
+{
+  "spec": 2,
+  "id": "com.example.shadow",
+  "name": "Shadow",
+  "vendor": "Anicel SDK example",
+  "version": "1.0.0",
+  "can": ["gpu"],
+  "params": [
+    {"id": "x", "kind": "number", "label": "Offset X",
+     "default": 8, "min": -200, "max": 200},
+    {"id": "y", "kind": "number", "label": "Offset Y",
+     "default": 8, "min": -200, "max": 200},
+    {"id": "color", "kind": "color", "label": "Color",
+     "default": [0, 0, 0, 0.6]}
+  ]
+}

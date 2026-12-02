@@ -115,6 +115,11 @@ class _StoryboardRailSweep {
         final drawn? => _rows._openNow(drawn.twirl),
         null => false,
       },
+      // I-187-Q6 (유저 2026-12-02: 「단다 — 같은 버튼 · 같은 코드」): the
+      // heads' big-row column, pressed and read on the row in hand.
+      // ↩️It carried no column while Q6 was open.
+      onToggleBigRow: widget.onToggleBigRow,
+      bigRowOf: (rowId) => _rows._bigNow(_held(rowId)),
       laneGraphVerbs: _rows._laneGraphVerbs,
       laneGraphsNow: () => switch (widget.laneGraphsNow) {
         final now? => _rows._graphsOnTheRows(now()),

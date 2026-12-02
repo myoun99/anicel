@@ -69,4 +69,17 @@ void main() {
     // A test at 1600 × 1000 opens its screen at 5120 × 3584, 70 MiB.
     expect(int.parse(limit![1]!), greaterThanOrEqualTo(70));
   });
+
+  // The lens tree test was red on one runner alone and green on the main
+  // PC's WSL with the same Mesa at every llvmpipe width tried (card
+  // the-lens-tree-test-goes-red-on-lavapipe-in-pr-1503, 2026-12-02): the
+  // next red is read by the CPU its log names.
+  test('the action says the CPU llvmpipe builds for and the Mesa it is', () {
+    final action = filesUnder('.github/actions/lavapipe')
+        .singleWhere((f) => f.path.endsWith('action.yml'))
+        .readAsStringSync();
+    expect(action, contains('lscpu'));
+    expect(action, contains('avx512'));
+    expect(action, contains('dpkg-query -W mesa-vulkan-drivers'));
+  });
 }

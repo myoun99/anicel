@@ -304,8 +304,18 @@ class FoldersAndAttachments {
   /// attach row: the synced-block UI makes those rows look like ordinary
   /// blocks, so a refused drag must SAY why instead of dying silently
   /// (the pre-block ghost rows never invited the drag in the first place).
+  ///
+  /// The row is asked in whichever cut holds it ([layerAnywhereOrNull]): the
+  /// panels' band reaches cuts the playhead is not in (I-73-cross-cut-sweep
+  /// ②, CLAUDE.md 절대명령 2). ↩️The active cut's rows alone were asked
+  /// ([isSyncedAttachedLayerId]), and a band over another cut's synced row
+  /// refused without a word.
   void noticeSyncedAttachRefusal(LayerId layerId) {
-    if (isSyncedAttachedLayerId(layerId)) {
+    final row = layerAnywhereOrNull(
+      _project.repository.requireProject(),
+      layerId,
+    );
+    if (row != null && isSyncedAttachedLayer(row)) {
       cursorNotices.show(AppText.strings.noticeEditAttachOwner);
     }
   }

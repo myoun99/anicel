@@ -14,6 +14,7 @@ import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/persistence/anicel_file_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/a_project_showing_its_cels.dart';
 import '../../helpers/cel_text_fixture.dart';
 import '../../helpers/project_scratch_folder.dart';
 
@@ -35,7 +36,9 @@ void main() {
     final directory = await Directory.systemTemp.createTemp('qa-open-ids');
     deleteAfterSessionEnds(directory);
     final path = '${directory.path}/ids.anicel';
-    final project = _withADrawing(createDefaultProject());
+    final project = showingCuts(_withADrawing(createDefaultProject()), [
+      celTextTestKey.cutId,
+    ]);
     final track = project.tracks.first;
     final cut = track.cuts.first;
     final row = cut.layers.firstWhere((layer) => layer.frames.isNotEmpty);

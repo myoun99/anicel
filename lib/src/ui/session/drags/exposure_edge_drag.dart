@@ -14,10 +14,12 @@ import '../../../models/timeline_coverage.dart' show TimelineBlockEdge;
 import '../../../models/timeline_frame_range.dart'
     show TimelineFrameRangeSelection;
 import '../../../models/track_transitions.dart' show cutDrawnFrameCount;
+import '../../../services/project_lookup.dart' show cutIdOfLayer;
 import '../../storyboard_layer_policy.dart';
 import '../../timeline/timeline_drag_preview.dart';
 import '../folders_and_attachments.dart';
 import '../range_selections.dart';
+import '../row_written_by_id.dart';
 import '../session_roles.dart';
 import '../track_se_display.dart';
 import 'edge_drag_roles.dart';
@@ -72,17 +74,53 @@ TimelineFrameRangeSelection? _bandTheGripActsOn({
   return live;
 }
 
+/// The TRACK's band's blocks, by row, when the grip's block — at [start],
+/// in its row's own keys — is one of them: every block it holds on every
+/// row it spans, each row in its own keys — an S row's on the track, a
+/// cut's conte rows' in each cut the band reaches
+/// ([RangeSelections.trackSelectionBlockStartsByLayer]). Null when the
+/// band does not hold that block.
+///
+/// 🗣️I-73-cross-cut-sweep ② (유저 2026-12-01: 「다른컷간 블록 선택범위
+/// 작동하게 … 싹 다」) with F-629 (12-01: 「일반 레이어와 최대한 똑같이」): a
+/// grip inside the band is the band's, as inside the cut's selection.
+/// ↩️The storyboard's grips — keyed on the track, or on another cut's
+/// frames — acted on no band (UI-R18 #1's seam): the only bulk was the
+/// cut's own selection's.
+Map<LayerId, List<int>>? _trackBandTheGripActsOn({
+  required ExposureBeginRoles beginRoles,
+  required LayerId layerId,
+  required int start,
+}) {
+  final held = beginRoles.rangeSelections.trackSelectionBlockStartsByLayer();
+  return beginRoles.retime.standsDownFromRetime(layerId) ||
+          !(held?[layerId]?.contains(start) ?? false)
+      ? null
+      : held;
+}
+
 /// The live selection held for the drag, so it follows its blocks through
 /// the drag (F-619) — whether the grip acts on it or pushes its blocks from
 /// beside it (F-619-Q1). However many blocks it holds — one is the
 /// single-block drag's, more the bulk's — it is held: the count picks which
-/// retime answers, never whether the band follows.
+/// retime answers, never whether the band follows. [start] is the grip's
+/// block in its row's own keys.
 HeldBand? _holdTheBand({
   required ExposureBeginRoles beginRoles,
   required ExposureGrip grip,
+  required int start,
 }) {
-  final band = _bandTheGripActsOn(beginRoles: beginRoles, grip: grip);
-  return beginRoles.rangeSelections.holdBand(actsOnIt: band != null);
+  final cutLocal =
+      !grip.startIsGlobal &&
+      _bandTheGripActsOn(beginRoles: beginRoles, grip: grip) != null;
+  final onTheTrack = _trackBandTheGripActsOn(
+    beginRoles: beginRoles,
+    layerId: grip.layerId,
+    start: start,
+  );
+  return beginRoles.rangeSelections.holdBand(
+    actsOnIt: cutLocal || onTheTrack != null,
+  );
 }
 
 /// Captures the bulk-retime set when the dragged edge sits inside the live
@@ -91,6 +129,54 @@ HeldBand? _holdTheBand({
 /// single-block drag.
 Map<LayerId, BulkRetimeRow>? _captureBulk({
   required EdgeDragRoles roles,
+  required ExposureBeginRoles beginRoles,
+  required ExposureGrip grip,
+  required int start,
+}) {
+  final rows =
+      (grip.startIsGlobal
+          ? null
+          : _cutLocalBulk(beginRoles: beginRoles, grip: grip)) ??
+      _trackBulk(
+        roles: roles,
+        beginRoles: beginRoles,
+        layerId: grip.layerId,
+        start: start,
+      );
+  if (rows == null) {
+    return null;
+  }
+  final multiBlock =
+      rows.length > 1 || (rows[grip.layerId]?.starts.length ?? 0) > 1;
+  return multiBlock ? rows : null;
+}
+
+/// The track's band's share of [_captureBulk]
+/// ([_trackBandTheGripActsOn]): each row it holds blocks on, written where
+/// it lives.
+Map<LayerId, BulkRetimeRow>? _trackBulk({
+  required EdgeDragRoles roles,
+  required ExposureBeginRoles beginRoles,
+  required LayerId layerId,
+  required int start,
+}) {
+  final held = _trackBandTheGripActsOn(
+    beginRoles: beginRoles,
+    layerId: layerId,
+    start: start,
+  );
+  return held == null
+      ? null
+      : {
+          for (final MapEntry(key: id, value: starts) in held.entries)
+            if (!beginRoles.retime.standsDownFromRetime(id))
+              if (roles.project.rowWrittenById(id) case final before?)
+                id: (starts: starts, before: before),
+        };
+}
+
+/// The cut's own selection's share of [_captureBulk].
+Map<LayerId, BulkRetimeRow>? _cutLocalBulk({
   required ExposureBeginRoles beginRoles,
   required ExposureGrip grip,
 }) {
@@ -116,9 +202,7 @@ Map<LayerId, BulkRetimeRow>? _captureBulk({
       before: row.commit,
     );
   }
-  final multiBlock =
-      rows.length > 1 || (rows[grip.layerId]?.starts.length ?? 0) > 1;
-  return multiBlock ? rows : null;
+  return rows;
 }
 
 /// Snapshots the cut-length half of an exposure comma drag (feedback #9).
@@ -127,34 +211,55 @@ Map<LayerId, BulkRetimeRow>? _captureBulk({
 /// whether it is the row the pointer grabbed ([anchor]) or one the bulk
 /// selection reaches. Both entry paths ask this, so the anchor's kind cannot
 /// be what decides whether the pair stays synced.
-CutSyncCapture? _captureCutSync({
+List<CutSyncCapture> _captureCutSyncs({
   required EdgeDragRoles roles,
   required Map<LayerId, BulkRetimeRow>? bulk,
   required Layer? anchor,
+}) => cutSyncsOf(
+  roles.project,
+  bulk == null ? [?anchor] : [for (final row in bulk.values) row.before],
+);
+
+/// The cut-length half (feedback #9) of an edit of [rows]: for each row
+/// that tiles its cut ([ridesCutLength]), that cut as it stands — every cut
+/// its own.
+///
+/// 🗣️I-73-cross-cut-sweep ②: a band reaches the conte of every cut it
+/// spans, and each of those cuts ends where its own conte does. ↩️It was
+/// the ACTIVE cut's, for the first such row: the cut-local selection, the
+/// only one an edit took, held no other cut's.
+List<CutSyncCapture> cutSyncsOf(ProjectAccess project, Iterable<Layer> rows) {
+  final model = project.repository.requireProject();
+  return [
+    for (final row in rows)
+      if (ridesCutLength(row))
+        if (cutIdOfLayer(model, row.id) case final cutId?)
+          if (project.cutById(cutId) case final cut?)
+            cutSyncSnapshotFor(project: project, cut: cut, row: row),
+  ];
+}
+
+/// The resize [syncs] owe once their rows are as [afters] has them: each
+/// cut ends where its row now ends ([cutSyncResizeFor]). Null where no
+/// such row's end moved.
+CutResize? cutsResizedFor({
+  required ProjectAccess project,
+  required List<CutSyncCapture> syncs,
+  required Iterable<Layer> afters,
 }) {
-  Layer? syncRow;
-  if (bulk != null) {
-    for (final candidate in bulk.values) {
-      if (ridesCutLength(candidate.before)) {
-        syncRow = candidate.before;
-        break;
-      }
+  final durations = <CutId, int>{};
+  final gaps = <CutId, int>{};
+  for (final sync in syncs) {
+    final after = afters.where((row) => row.id == sync.layerId).firstOrNull;
+    final resize = after == null
+        ? null
+        : cutSyncResizeFor(project: project, sync: sync, afterRow: after);
+    if (resize != null) {
+      durations.addAll(resize.durations);
+      gaps.addAll(resize.gaps);
     }
-  } else if (anchor != null && ridesCutLength(anchor)) {
-    syncRow = anchor;
   }
-  final activeId = roles.project.activeCutId;
-  final activeCut = syncRow == null || activeId == null
-      ? null
-      : roles.project.cutById(activeId);
-  if (syncRow == null || activeCut == null) {
-    return null;
-  }
-  return cutSyncSnapshotFor(
-    project: roles.project,
-    cut: activeCut,
-    row: syncRow,
-  );
+  return durations.isEmpty ? null : (durations: durations, gaps: gaps);
 }
 
 /// D22: the image row is edge-less now, so it can no longer be the cut-sync
@@ -258,7 +363,7 @@ class ExposureEdgeDrag implements EditorDragSession {
     required TimelineBlockEdge edge,
     required int blockStart,
     required Map<LayerId, BulkRetimeRow>? bulk,
-    required CutSyncCapture? cutSync,
+    required List<CutSyncCapture> cutSyncs,
     required HeldBand? band,
   }) : _roles = roles,
        _trackSe = trackSe,
@@ -266,7 +371,7 @@ class ExposureEdgeDrag implements EditorDragSession {
        _edge = edge,
        _blockStart = blockStart,
        _bulk = bulk,
-       _cutSync = cutSync,
+       _cutSyncs = cutSyncs,
        _band = band;
 
   /// Grabs the [grip]'s edge; null when there is no such block. A direction
@@ -337,6 +442,7 @@ class ExposureEdgeDrag implements EditorDragSession {
       roles: roles,
       beginRoles: beginRoles,
       grip: grip,
+      start: grip.blockStartIndex,
     );
     return ExposureEdgeDrag._(
       roles: roles,
@@ -345,8 +451,12 @@ class ExposureEdgeDrag implements EditorDragSession {
       edge: grip.edge,
       blockStart: grip.blockStartIndex,
       bulk: bulk,
-      cutSync: _captureCutSync(roles: roles, bulk: bulk, anchor: layer),
-      band: _holdTheBand(beginRoles: beginRoles, grip: grip),
+      cutSyncs: _captureCutSyncs(roles: roles, bulk: bulk, anchor: layer),
+      band: _holdTheBand(
+        beginRoles: beginRoles,
+        grip: grip,
+        start: grip.blockStartIndex,
+      ),
     );
   }
 
@@ -373,11 +483,16 @@ class ExposureEdgeDrag implements EditorDragSession {
     if (!(global.timeline[globalStart]?.isDrawing ?? false)) {
       return null;
     }
-    // SE rows join the selection bulk (UI-R18 #1) — display-local starts
-    // only (the storyboard's global-keyed grips stand down).
-    final bulk = grip.startIsGlobal
-        ? null
-        : _captureBulk(roles: roles, beginRoles: beginRoles, grip: grip);
+    // SE rows join the selection bulk (UI-R18 #1): the cut's selection by
+    // their display-local starts, the track's band by their own — the
+    // storyboard's global-keyed grips act on the track's band
+    // (I-73-cross-cut-sweep ②).
+    final bulk = _captureBulk(
+      roles: roles,
+      beginRoles: beginRoles,
+      grip: grip,
+      start: globalStart,
+    );
     return ExposureEdgeDrag._(
       roles: roles,
       trackSe: beginRoles.trackSe,
@@ -390,16 +505,9 @@ class ExposureEdgeDrag implements EditorDragSession {
       // (feedback #9). The anchor's own kind must not be what decides: an
       // SE-anchored bulk used to retime the row and leave the cut behind,
       // which is the "drawing outside its cut" state that round exists to
-      // make unreachable. A GLOBAL-keyed grip has no bulk and no sync — the
-      // storyboard's SE strips address another cut's frames.
-      cutSync: grip.startIsGlobal
-          ? null
-          : _captureCutSync(roles: roles, bulk: bulk, anchor: null),
-      // A GLOBAL-keyed grip acts on no band, and its block may still be one
-      // the band holds, or push them.
-      band: grip.startIsGlobal
-          ? beginRoles.rangeSelections.holdBand(actsOnIt: false)
-          : _holdTheBand(beginRoles: beginRoles, grip: grip),
+      // make unreachable.
+      cutSyncs: _captureCutSyncs(roles: roles, bulk: bulk, anchor: null),
+      band: _holdTheBand(beginRoles: beginRoles, grip: grip, start: globalStart),
     );
   }
 
@@ -450,12 +558,17 @@ class ExposureEdgeDrag implements EditorDragSession {
   ///
   /// 🗣️F-629 (유저 2026-12-01): 「블록 여럿을 고르고 엣지를 조절하면 일반
   /// 레이어처럼 한꺼번에 안 되고 누른 블록만 조절된다 · 일반 레이어와 최대한
-  /// 똑같이」 — the strip's selection is the timeline's own object, the
-  /// ACTIVE cut's, so a grip on that cut's rows is taken as the timeline
-  /// takes it ([_grabbed]): inside the selection, the whole of it. ↩️The
-  /// strip acted on no band, every grip re-timing its own block alone.
-  /// Another cut's frames are outside the selection, and its grip re-times
-  /// its own block, the band held beside it (F-619-Q1).
+  /// 똑같이」 — a grip on the strip is taken as the timeline takes it
+  /// ([_grabbed]): inside the selection, the whole of it; outside, its own
+  /// block, the band held beside it (F-619-Q1). ↩️The strip acted on no
+  /// band, every grip re-timing its own block alone.
+  ///
+  /// 🗣️I-73-cross-cut-sweep ② (유저 2026-12-01: 「다른컷간 블록 선택범위
+  /// 작동하게 … 싹 다」): the selection is the TRACK's band, so every cut's
+  /// grip is taken the one way, and a band over several cuts retimes what it
+  /// holds in each, each cut's length riding its own conte
+  /// ([cutsResizedFor]). ↩️The band was the ACTIVE cut's selection: another
+  /// cut's frames were outside it, its grip re-timing its own block alone.
   static ExposureEdgeDrag? beginOnRowOf({
     required EdgeDragRoles roles,
     required ExposureBeginRoles beginRoles,
@@ -477,25 +590,11 @@ class ExposureEdgeDrag implements EditorDragSession {
         entry.ghost) {
       return null;
     }
-    if (cut.id == roles.project.activeCutId) {
-      return _grabbed(
-        roles: roles,
-        beginRoles: beginRoles,
-        layer: row,
-        grip: grip,
-      );
-    }
-    return ExposureEdgeDrag._(
+    return _grabbed(
       roles: roles,
-      trackSe: beginRoles.trackSe,
-      before: row,
-      edge: grip.edge,
-      blockStart: grip.blockStartIndex,
-      bulk: null,
-      cutSync: ridesCutLength(row)
-          ? cutSyncSnapshotFor(project: roles.project, cut: cut, row: row)
-          : null,
-      band: beginRoles.rangeSelections.holdBand(actsOnIt: false),
+      beginRoles: beginRoles,
+      layer: row,
+      grip: grip,
     );
   }
 
@@ -555,7 +654,7 @@ class ExposureEdgeDrag implements EditorDragSession {
   /// STORYBOARD row (feedback #9): its stored extent and its cut's length
   /// are one thing, so a comma that moves the row's end moves the cut's end
   /// with it — previewed together, committed as ONE undo step.
-  final CutSyncCapture? _cutSync;
+  final List<CutSyncCapture> _cutSyncs;
 
   /// The live selection when the grip acts on it, held so it follows its
   /// blocks — each step over the preview, on release over what landed, and
@@ -606,7 +705,11 @@ class ExposureEdgeDrag implements EditorDragSession {
     }
     // A storyboard row's comma moves its cut's end with it (feedback #9):
     // the resize previews and commits WITH the row, never beside it.
-    final resize = _cutSyncResizeFor(after);
+    final resize = cutsResizedFor(
+      project: _roles.project,
+      syncs: _cutSyncs,
+      afters: [after],
+    );
     _result = (edits: [(before: _before, after: after)], resize: resize);
     if (resize != null) {
       _roles.dragPreview.value = cutTrimPreviewAsReleased(
@@ -633,6 +736,7 @@ class ExposureEdgeDrag implements EditorDragSession {
   void _updateBulk(int cumulativeDelta, Map<LayerId, BulkRetimeRow> bulk) {
     final edits = <({Layer before, Layer after})>[];
     final previews = <LayerId, Layer>{};
+    final globals = <LayerId, Layer>{};
     for (final entry in bulk.entries) {
       final beforeLayer = entry.value.before;
       final after = _edge == TimelineBlockEdge.start
@@ -649,8 +753,13 @@ class ExposureEdgeDrag implements EditorDragSession {
       if (after != null && after != beforeLayer) {
         edits.add((before: beforeLayer, after: after));
         // Track-SE rows preview in their DISPLAY form (cut-local axis); the
-        // commit keeps the global form (UI-R18 #1 seam).
-        previews[entry.key] = _trackSe.previewFormsOf(after).shown;
+        // commit keeps the global form (UI-R18 #1 seam) — which the
+        // storyboard's strips show (UI-R7 #7).
+        final forms = _trackSe.previewFormsOf(after);
+        previews[entry.key] = forms.shown;
+        if (forms.global case final global?) {
+          globals[entry.key] = global;
+        }
       }
     }
     if (edits.isEmpty) {
@@ -659,22 +768,42 @@ class ExposureEdgeDrag implements EditorDragSession {
       return;
     }
     // A storyboard row in the bulk drags its cut's length along (feedback
-    // #9) — one preview, one release.
-    final resize = _bulkCutSyncResize(edits);
+    // #9) — one preview, one release, each cut its own.
+    final resize = cutsResizedFor(
+      project: _roles.project,
+      syncs: _cutSyncs,
+      afters: [for (final edit in edits) edit.after],
+    );
     _result = (edits: edits, resize: resize);
-    _roles.dragPreview.value = resize != null
-        ? cutTrimPreviewAsReleased(
-            _roles.project.repository,
-            CutTrimDragPreview(
-              previewDurations: resize.durations,
-              previewGaps: resize.gaps,
-              previewLayers: previews,
-            ),
-          )
-        : previews.length == 1
-        ? ExposureEdgeDragPreview(previewLayer: previews.values.single)
-        : BlockMoveDragPreview(previewLayers: previews);
+    _roles.dragPreview.value = _bulkPreview(resize, previews, globals);
   }
+
+  /// A bulk step's preview: the rows' [previews] — [globals] their global
+  /// forms, where a row has one — with [resize]'s cut lengths when the
+  /// step drags them along.
+  TimelineDragPreview _bulkPreview(
+    CutResize? resize,
+    Map<LayerId, Layer> previews,
+    Map<LayerId, Layer> globals,
+  ) => resize != null
+      ? cutTrimPreviewAsReleased(
+          _roles.project.repository,
+          CutTrimDragPreview(
+            previewDurations: resize.durations,
+            previewGaps: resize.gaps,
+            previewLayers: previews,
+            previewGlobalLayers: globals,
+          ),
+        )
+      : previews.length == 1
+      ? ExposureEdgeDragPreview(
+          previewLayer: previews.values.single,
+          globalPreviewLayer: globals.values.firstOrNull,
+        )
+      : BlockMoveDragPreview(
+          previewLayers: previews,
+          previewGlobalLayers: globals,
+        );
 
   /// A bulk LEAD-edge step for one row — the same law a single grip
   /// follows, reaching as far as the SELECTION does (I-21, 유저
@@ -726,21 +855,6 @@ class ExposureEdgeDrag implements EditorDragSession {
     );
   }
 
-  /// The synced resize a BULK drag owes: the sync row's own edit decides it,
-  /// and a bulk that never touched that row owes nothing.
-  CutResize? _bulkCutSyncResize(List<({Layer before, Layer after})> edits) {
-    final sync = _cutSync;
-    if (sync == null) {
-      return null;
-    }
-    for (final edit in edits) {
-      if (edit.after.id == sync.layerId) {
-        return _cutSyncResizeFor(edit.after);
-      }
-    }
-    return null;
-  }
-
   Layer _draggedLayer(int delta) {
     return _roles.controllers.timelineController.shiftedLayerForEdge(
           layer: _before,
@@ -749,19 +863,6 @@ class ExposureEdgeDrag implements EditorDragSession {
           delta: delta,
         ) ??
         _before;
-  }
-
-  /// The synced resize for [afterRow], or null when this drag carries no cut —
-  /// [cutSyncResizeFor], the law the comma buttons commit by too.
-  CutResize? _cutSyncResizeFor(Layer afterRow) {
-    final sync = _cutSync;
-    return sync == null
-        ? null
-        : cutSyncResizeFor(
-            project: _roles.project,
-            sync: sync,
-            afterRow: afterRow,
-          );
   }
 
   /// Commits the drag as a single undo step (no-op when nothing changed):
@@ -782,9 +883,8 @@ class ExposureEdgeDrag implements EditorDragSession {
     if (result == null) {
       return;
     }
-    final sync = _cutSync;
     final resize = result.resize;
-    if (sync == null || resize == null) {
+    if (resize == null) {
       _roles.controllers.timelineController.commitLayerTimelineDrags(
         result.edits,
       );
@@ -801,7 +901,7 @@ class ExposureEdgeDrag implements EditorDragSession {
     commitWithCutSync(
       controller: _roles.controllers.timelineController,
       edits: result.edits,
-      sync: sync,
+      syncs: _cutSyncs,
       resize: resize,
       description: 'Retime storyboard cells',
     );
@@ -826,46 +926,43 @@ class ExposureEdgeDrag implements EditorDragSession {
 void commitWithCutSync({
   required TimelineController controller,
   required List<({Layer before, Layer after})> edits,
-  required CutSyncCapture sync,
+  required List<CutSyncCapture> syncs,
   required CutResize resize,
   required String description,
 }) => controller.commitLayerTimelineDragsWithCutDurations(
   edits: edits,
-  beforeDurations: {sync.cutId: sync.beforeDuration},
+  beforeDurations: {
+    for (final sync in syncs)
+      if (resize.durations.containsKey(sync.cutId))
+        sync.cutId: sync.beforeDuration,
+  },
   afterDurations: resize.durations,
   beforeGaps: {
-    if (sync.nextCutId != null && resize.gaps.containsKey(sync.nextCutId))
-      sync.nextCutId!: sync.nextBeforeGap,
+    for (final sync in syncs)
+      if (sync.nextCutId case final next? when resize.gaps.containsKey(next))
+        next: sync.nextBeforeGap,
   },
   afterGaps: resize.gaps,
   description: description,
 );
 
-/// [edits] committed with their cut moved to end where its row now ends,
+/// [edits] committed with each cut moved to end where its row now ends,
 /// as ONE undo step under [description] — where one of them is the row its
 /// cut ends with ([ridesCutLength]) and that row's end moved: the comma's
-/// law ([cutSyncResizeFor]). True when it committed; false when no cut
-/// moves with them, and nothing was committed.
+/// law ([cutsResizedFor]), every cut its own (I-73-cross-cut-sweep ②: a
+/// band reaches every cut's conte). True when it committed; false when no
+/// cut moves with them, and nothing was committed.
 bool commitKeepingTheCutOnItsRow({
   required ProjectAccess project,
   required TimelineController controller,
   required List<({Layer before, Layer after})> edits,
   required String description,
 }) {
-  final cut = project.activeCutOrNull;
-  final synced = edits.where((edit) => ridesCutLength(edit.before));
-  if (cut == null || synced.isEmpty) {
-    return false;
-  }
-  final sync = cutSyncSnapshotFor(
+  final syncs = cutSyncsOf(project, [for (final edit in edits) edit.before]);
+  final resize = cutsResizedFor(
     project: project,
-    cut: cut,
-    row: synced.first.before,
-  );
-  final resize = cutSyncResizeFor(
-    project: project,
-    sync: sync,
-    afterRow: synced.first.after,
+    syncs: syncs,
+    afters: [for (final edit in edits) edit.after],
   );
   if (resize == null) {
     return false;
@@ -873,7 +970,7 @@ bool commitKeepingTheCutOnItsRow({
   commitWithCutSync(
     controller: controller,
     edits: edits,
-    sync: sync,
+    syncs: syncs,
     resize: resize,
     description: description,
   );

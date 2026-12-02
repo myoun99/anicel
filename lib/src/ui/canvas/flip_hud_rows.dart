@@ -2,7 +2,8 @@ import '../../models/camera_instruction.dart';
 import '../../models/layer.dart';
 import '../../models/layer_kind.dart';
 import '../../models/storyboard_timeline_layout.dart';
-import '../timeline/property_lane_model.dart' show PropertyLaneRow;
+import '../timeline/property_lane_model.dart'
+    show KeyLineStretch, PropertyLaneRow;
 import '../timeline/timeline_se_row_visual.dart' show layerKindUsesSeSheetCells;
 import 'flip_hud_model.dart';
 
@@ -23,7 +24,8 @@ import 'flip_hud_model.dart';
 /// raw id when that term was deleted (the row's own fallback).
 /// [unionKeys] are the keys the panel draws on the row itself — the CAMERA
 /// row's union ([flipHudKeyRun]) — at the union's size, as the panels draw
-/// them.
+/// them, and [keyLineStretches] where the line between them runs
+/// ([FlipHudRow.keyLineStretches]).
 ///
 /// ↩️The camera row came out an empty band: a camera layer holds no
 /// drawings, and its keys are its cut's camera track's, not the layer's,
@@ -34,6 +36,7 @@ FlipHudRow flipHudLayerRow(
   required String? Function(Layer layer, int frame) celNameAt,
   required CameraInstructionDef? Function(String instructionId)? spanDefById,
   List<FlipHudRun> unionKeys = const [],
+  List<KeyLineStretch>? keyLineStretches,
 }) {
   final runs = <FlipHudRun>[];
   if (withRuns) {
@@ -82,6 +85,7 @@ FlipHudRow flipHudLayerRow(
     kind: layer.kind,
     isGroupHeader: withRuns && unionKeys.isNotEmpty,
     runs: runs,
+    keyLineStretches: keyLineStretches,
     // The cells painter's own rule for the X: only rows that hold
     // drawings print one, and SE columns stay blank between entries.
     holdsDrawings:
@@ -102,6 +106,7 @@ FlipHudRow flipHudLaneRow(
     kind: kind,
     isLane: true,
     isGroupHeader: lane.isGroupHeader,
+    keyLineStretches: lane.keyLineStretches,
     // A key row has no cels, so it prints no timesheet X — the same
     // reason the cells painter withholds one there.
     holdsDrawings: false,

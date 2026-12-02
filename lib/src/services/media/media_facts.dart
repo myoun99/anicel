@@ -87,6 +87,17 @@ Future<MediaFacts?> readMediaFacts(
   }
 }
 
+/// The size of the picture at [path] alone, off the front of the bytes
+/// [hold] answers for it ([ImageViewerDocument.sizeOf]) — what a numbered
+/// run is measured by (F-637). Null for a file that cannot be read.
+Future<CanvasSize?> readPictureSize(String path, HoldMediaBytes hold) async {
+  try {
+    return await readOnHeldBytes(hold, path, ImageViewerDocument.sizeOf);
+  } on Object {
+    return null;
+  }
+}
+
 /// How much of [asset] a placement places when it places the file whole,
 /// counted as the placement counts it — the length its preset's span is
 /// kept from ([MediaPreset.spanOf]), the ONE count the pool's lengths, the

@@ -620,6 +620,61 @@ void main() {
     reopened.dispose();
   });
 
+  test('🚨the rows standing big come back with the file — through the '
+      'append, and stood small again too — and standing one is no edit; a '
+      'row the project no longer has falls back ALONE (I-187, 유저 '
+      '2026-12-01: 「언두로는 기록안되게(tvp도 그럼). 대신 상태로는 '
+      '저장되게」)', () async {
+    final s = EditorSessionManager(initialProject: twoCuts());
+    final row = s.layers
+        .firstWhere((layer) => layer.kind == LayerKind.animation)
+        .id;
+    await s.projectDoor.saveProjectToFile(
+      projectPath,
+      asked: SaveAsked.byAPerson,
+    );
+    final steps = s.historyManager.undoCount;
+    TabRailWiring.of(s)
+      ..toggleBigRow(row)
+      // A row deleted since it was stood big: the rail keeps no list of
+      // rows.
+      ..toggleBigRow(const LayerId('gone'));
+    expect(s.railView.bigRowIds.value, {row, const LayerId('gone')});
+    expect(
+      s.historyManager.undoCount,
+      steps,
+      reason: 'no undo step takes a big row back',
+    );
+    expect(
+      s.projectFile.hasUnsavedChanges,
+      isFalse,
+      reason: 'and standing one marks nothing unsaved',
+    );
+    await s.projectDoor.saveProjectToFile(
+      projectPath,
+      asked: SaveAsked.byAPerson,
+    );
+    s.dispose();
+
+    final reopened = await openedSession(projectPath);
+    expect(reopened.railView.bigRowIds.value, {row});
+    expect(reopened.projectFile.hasUnsavedChanges, isFalse);
+    TabRailWiring.of(reopened).toggleBigRow(row);
+    await reopened.projectDoor.saveProjectToFile(
+      projectPath,
+      asked: SaveAsked.byAPerson,
+    );
+    reopened.dispose();
+
+    final again = await openedSession(projectPath);
+    expect(
+      again.railView.bigRowIds.value,
+      isEmpty,
+      reason: 'stood small again, the file keeps that too',
+    );
+    again.dispose();
+  });
+
   test('🚨the sections the panels hide come back hidden with the file — '
       'through the append, and shown again too — and hiding one is no edit '
       '(H77, 유저 2026-11-24: 「se나 카메라 섹션 표시 상태가 파일에? '

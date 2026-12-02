@@ -345,6 +345,23 @@ class _StoryboardRailRows {
     ];
   }
 
+  /// The rows a band's move on [track]'s conte rows walks: its seats with
+  /// the lanes the rail draws under each, as [_seMoveRows] walks the S
+  /// rows' — each worn by its seat's row id, so a lane lands its band on its
+  /// own seat's row ([resolveBlockMoveTargetLayer]), and an open graph's
+  /// room is no row of the walk.
+  ///
+  /// 🐞유저 2026-12-02: 「콘티패널에서 콘티레이어 블록 다른행으로 옮기는거
+  /// 한칸 옮기고 그 이상으로 안옮겨지는데」 — the row under the hand, as the
+  /// timeline's rows name it (H75). ↩️The conte rows walked the S rows',
+  /// which hold none of them, so a hand over them named no row.
+  List<TimelineDisplayRow> _conteMoveRows(Track track) => [
+    for (final slot in _trackGroupRowGeometry(track))
+      if (slot.display case final row?
+          when trackConteRowOf(row.layer.id)?.trackId == track.id)
+        row,
+  ];
+
   /// The S slots the rail SHOWS for [track], top slot first — the order the
   /// rail draws them (slot 0 sits just above the V row) — with the legend's
   /// filter applied ([_filterAllowsSeRow]).
@@ -429,6 +446,47 @@ class _StoryboardRailRows {
             stood: inHand.cut.id == activeCutId,
           );
   }
+
+  /// Whether a row wearing [wears] stands BIG (I-187): the layer does — a
+  /// projection row's in hand, whose head family a press stands as one, an
+  /// S row's and the transition row's own. A row wearing none (a gap) is
+  /// one row. 🗣️I-187-Q6 (유저 2026-12-02): 「단다 — 같은 버튼 · 같은 코드」.
+  bool _standsBig(Layer? wears) => wears != null && _bigNow(wears.id);
+
+  /// Whether the layer [id] stands big NOW: the session's live read
+  /// ([StoryboardPanel.bigRowOf]), as the timeline's sweep reads it, else
+  /// the set this rail was laid from. ⚠️Live because the folded row's head
+  /// is built before this panel is handed the new set — its table is laid
+  /// from the rail as it is ([StoryboardPanel.railNow]) — and stands the
+  /// height that table does.
+  bool _bigNow(LayerId id) =>
+      _state.widget.bigRowOf?.call(id) ?? _in.bigRowIds.contains(id);
+
+  /// A row's extent: its kind's [height] ([_StoryboardRowHeights]) and
+  /// [timelineBigRowRows] of it while [_standsBig] — the timeline row's own
+  /// answer ([TimelineGridMetrics.layerRowExtent]). ⛔Its label, its strip
+  /// and the slot table all read THIS for the row, so the three stand one
+  /// height.
+  double _extentOf(double height, Layer? wears) =>
+      TimelineGridMetrics(
+        layerRowHeight: height,
+      ).layerRowExtent(big: _standsBig(wears));
+
+  /// The layer each kind of row wears, for [_extentOf].
+  Layer? _conteWears(Track track, int seat) =>
+      _inHand(track, _conteRow(track, seat))?.layer;
+
+  double _cameraExtent(Track track) =>
+      _extentOf(_state._rowHeights.camera, _cameraHeadOf(track));
+
+  double _transitionExtent(Track track) =>
+      _extentOf(_state._rowHeights.transition, track.transitionLayer);
+
+  double _seExtent(Track track, int slot) =>
+      _extentOf(_state._rowHeights.se, _trackSeAt(track, slot));
+
+  double _conteExtent(Track track, int seat) =>
+      _extentOf(_state._rowHeights.conte, _conteWears(track, seat));
 
   /// [_inHand] while it is the stood cut's own row; null otherwise.
   ({Cut cut, Layer layer})? _stoodInHand(
@@ -1913,18 +1971,14 @@ class _StoryboardRailRows {
       final entry = entries
           .where((entry) => conteSeatOf(entry.cut, selection.layerId) != null)
           .firstOrNull;
-      if (entry == null) {
-        return null;
-      }
-      final start = math.max(
-        entry.startFrame,
-        conteRowGlobalFrameOf(entry, selection.startIndex),
-      );
-      final end = math.min(
-        entry.endFrame,
-        conteRowGlobalFrameOf(entry, selection.endIndexExclusive),
-      );
-      if (end <= start) {
+      final span = entry == null
+          ? null
+          : conteRowSpanOnTrack(
+              entry,
+              selection.startIndex,
+              selection.endIndexExclusive,
+            );
+      if (entry == null || span == null) {
         return null;
       }
       return (
@@ -1935,8 +1989,8 @@ class _StoryboardRailRows {
               selection.coversRow(LayerRowAddress(row.id));
         },
         span: (
-          left: scale.leftForFrame(start),
-          width: scale.spanWidth(start, end),
+          left: scale.leftForFrame(span.start),
+          width: scale.spanWidth(span.start, span.endExclusive),
         ),
         label: (
           key: 'storyboard-strip-range-selection',
@@ -3023,12 +3077,13 @@ class _StoryboardRailRows {
         bandRow: false,
         lane: false,
         seSlot: null,
-        height: heights.camera,
+        height: _cameraExtent(track),
         display: head == null
             ? null
             : TimelineDisplayRow.layer(
                 wornByRow(head, rowId),
                 layerIndex: 0,
+                big: _standsBig(head),
               ),
         graph: null,
       ));
@@ -3045,8 +3100,12 @@ class _StoryboardRailRows {
         bandRow: false,
         lane: false,
         seSlot: null,
-        height: heights.transition,
-        display: TimelineDisplayRow.layer(track.transitionLayer, layerIndex: 0),
+        height: _transitionExtent(track),
+        display: TimelineDisplayRow.layer(
+          track.transitionLayer,
+          layerIndex: 0,
+          big: _standsBig(track.transitionLayer),
+        ),
         graph: null,
       ));
     }
@@ -3059,10 +3118,14 @@ class _StoryboardRailRows {
         bandRow: false,
         lane: false,
         seSlot: slot,
-        height: heights.se,
+        height: _seExtent(track, slot),
         display: layer == null
             ? null
-            : TimelineDisplayRow.layer(layer, layerIndex: slot),
+            : TimelineDisplayRow.layer(
+                layer,
+                layerIndex: slot,
+                big: _standsBig(layer),
+              ),
         graph: null,
       ));
       if (layer != null && _seLanesOpen(track, slot)) {
@@ -3124,28 +3187,36 @@ class _StoryboardRailRows {
       }
     }
     // The CONTE rows close the group, under the V row and the V row's own
-    // lanes (I-73): one a seat ([_shownConteSeats]). Each is stood on
-    // ([_StoryboardRailSlot.standRow]) — no track-axis select-drag lands on
-    // it — and carries the columns its head does, once a cut holds a layer
-    // at its seat to be that head.
+    // lanes (I-73): one a seat ([_shownConteSeats]). Each is a row of the
+    // track's band, as an S row is — a track-axis select-drag lands on it
+    // and reaches across the cuts — and carries the columns its head does,
+    // once a cut holds a layer at its seat to be that head.
+    //
+    // 🗣️I-73-cross-cut-sweep (유저 2026-12-01): 「다른컷간 블록
+    // 선택범위작동하게 한다는거 싹 다 가능하게 … 진짜 일반 어태치행이랑
+    // 가까워지도록」. ↩️Stood on alone ([_StoryboardRailSlot.standRow]):
+    // no track-axis select-drag landed on it (「컷 클램핑만」, 10-08), so a
+    // sweep down from an S row stopped at the V row. The camera row stays
+    // so (I-73-cross-cut-sweep-Q3: 「카메라 행은 지금처럼 컷 안」).
     for (final seat in _shownConteSeats(track)) {
       final rowId = trackConteRowId(track.id, seat: seat);
       final head = headsWired
           ? _inHand(track, _conteRow(track, seat))?.layer
           : null;
       slots.add((
-        row: null,
+        row: LayerRowAddress(rowId),
         laneRow: null,
         standRow: LayerRowAddress(rowId),
         bandRow: false,
         lane: false,
         seSlot: null,
-        height: heights.conte,
+        height: _conteExtent(track, seat),
         display: head == null
             ? null
             : TimelineDisplayRow.layer(
                 wornByRow(head, rowId),
                 layerIndex: 0,
+                big: _standsBig(head),
               ),
         graph: null,
       ));
@@ -3277,7 +3348,7 @@ class _StoryboardRailRows {
     KeptPiece row(List<CameraRowReach> reaches) => _StoryboardCameraRow(
       trackId: track.id,
       reaches: reaches,
-      height: _state._rowHeights.camera,
+      height: _cameraExtent(track),
       timelineScale: scale,
       frameGeometry: _state._windowedFrameGeometry,
       windowIsStill: true,
@@ -3430,7 +3501,7 @@ class _StoryboardRailRows {
             drawnRows: _conteDrawnRowsOn(track.id),
             pointerRowsAt: pointerRowsAtOnRail,
             layoutEntries: strip.entries,
-            height: _state._rowHeights.conte,
+            height: _conteExtent(track, seat),
             timelineScale: scale,
             frameGeometry: _state._windowedFrameGeometry,
             windowIsStill: true,
@@ -3440,6 +3511,9 @@ class _StoryboardRailRows {
             onRowFramePress: _state.widget.onRowFramePress,
             stripEdges: _state.widget.stripEdges,
             stripSelect: _state.widget.stripSelect,
+            seSelect: _state.widget.seSelect,
+            railSweepAt: _railSweepOn(track.id),
+            moveRows: _conteMoveRows(track),
             onCreateStoryboardLayer: _state.widget.onCreateStoryboardLayer,
             onEditConteBlock: _state.widget.onEditConteBlock,
             conteCelContent: _state.widget.conteCelContent,
@@ -3473,7 +3547,6 @@ class _StoryboardRailRows {
     TimelineScale scale,
   ) {
     final moveRows = _seMoveRows(track);
-    final heights = _state._rowHeights;
     KeptPiece seRow(int slot, Layer? layer) => _StoryboardSeRow(
       railSweepAt: _railSweepOn(track.id),
       moveRows: moveRows,
@@ -3481,7 +3554,7 @@ class _StoryboardRailRows {
       trackIndex: index,
       slot: slot,
       layer: layer,
-      height: heights.se,
+      height: _seExtent(track, slot),
       timelineScale: scale,
       projectFrameRate: _state.widget.projectFrameRate,
       frameGeometry: _state._windowedFrameGeometry,

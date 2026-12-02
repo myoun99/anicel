@@ -66,6 +66,11 @@ const _mayNameTheSession = <String, String>{
       '— made by the workspace for the two tabs it builds, read when made, '
       'like the presses it hands on (tests-hand-roll-the-tab-hosts-Q1 b, '
       '2026-10-25). The session never constructs it or keeps one.',
+  'session_row_pictures.dart':
+      'A free function that WIRES a session and the panels\' picture store '
+      'into the big rows\' pictures (I-187) — made by the workspace, which '
+      'holds the store, once for the rails it builds. It takes the session '
+      'as a parameter; the session never constructs it or keeps one.',
 };
 
 /// What `SessionInternals` carried: the MEASURED remainder of the

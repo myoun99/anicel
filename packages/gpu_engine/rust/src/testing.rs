@@ -9,6 +9,14 @@ use crate::kernels::pool::Pool;
 
 pub use ledger::assert_pinned;
 
+/// `engine`, or a panic that says why the driver opened none — the
+/// engine's last error. 🔬브러시/렌더링 2026-12-02: two tests that open two
+/// engines of their own went red in a land gate run twice as long as the
+/// one before, saying only that they needed an adapter.
+fn an_engine(engine: Option<Engine>) -> Engine {
+    engine.unwrap_or_else(|| panic!("these tests need a GPU adapter: {}", crate::last_error()))
+}
+
 /// The engine on the platform's first adapter, opened once for the whole
 /// test process, as the app opens one device: blend's tests opened one
 /// per test, put eighteen D3D12 devices up at once, and the process died
@@ -23,7 +31,7 @@ pub use ledger::assert_pinned;
 /// it is raised, the alarm these tests had while it ended the process.
 pub fn first_engine() -> &'static Engine {
     FIRST.get_or_init(|| {
-        let engine = Engine::open_first().expect("these tests need a GPU adapter");
+        let engine = an_engine(Engine::open_first());
         let alarm = |error: wgpu::Error| panic!("wgpu error: {error}");
         engine.device().on_uncaptured_error(std::sync::Arc::new(alarm));
         SHARED_SUBMITS.store(engine.submits_as(), Ordering::Release);
@@ -106,13 +114,13 @@ impl DeviceTurn {
     /// An engine on the platform's first adapter, this test's own: for one
     /// whose thread or device a test ends, loses or stands alone on.
     pub(crate) fn engine(&self) -> Engine {
-        Engine::open_first().expect("these tests need a GPU adapter")
+        an_engine(Engine::open_first())
     }
 
     /// [`Self::engine`], one binding holding no more than `room` bytes
     /// ([`Engine::open_first_binding`]).
     pub(crate) fn engine_binding(&self, room: u64) -> Engine {
-        Engine::open_first_binding(room).expect("these tests need a GPU adapter")
+        an_engine(Engine::open_first_binding(room))
     }
 }
 
@@ -252,10 +260,11 @@ pub fn last_error() -> String {
 ///
 /// ⛔ONE A CRATE: Rust takes one `#[global_allocator]` in a crate, so every
 /// test of this one counts here, the ink entry's among them (캔버스 베이스,
-/// connection-round-checklist 2026-11-08 00:10). fx_plugin's tests count
-/// the same way in a crate of their own: two, and a third crate that
+/// connection-round-checklist 2026-11-08 00:10). A third crate that
 /// counts is where they move into a test crate of the workspace's, as the
-/// ledger's reader did (브러시/렌더링 00:08).
+/// ledger's reader did (브러시/렌더링 00:08). ↩️fx_plugin's tests counted
+/// the same way in a crate of their own, the second, till the spec 1 fx
+/// host went (fx-plugin-sdk-publish, 2026-12-02).
 struct Counting;
 
 thread_local! {

@@ -1,5 +1,14 @@
 import 'conte/conte_words.dart';
 
+/// A line a paper writes, in its pieces: one after another, run on
+/// ([sheetRunOn] between them) where it holds more than one — a timesheet's
+/// camera (F-632) — and broken between two of them where the paper's width
+/// runs out (F-632-Q1).
+typedef SheetLine = List<String>;
+
+/// What a run-on line ([SheetLine]) writes between two of its pieces.
+const String sheetRunOn = ', ';
+
 /// What a stretch of a cut writes of itself on a paper form, over the words
 /// typed there: a conte cell in its ACTION column, a timesheet page in its
 /// memo band (유저 2026-11-02, F-542: 「콘티용지패널에서 고정텍스트 보여주듯이.
@@ -46,10 +55,28 @@ class SheetFixedLines {
   /// 고정텍스트 공간 내에서 맨 위나 맨 아래」 — a fade's target is the end of
   /// the cut it stands on, so it opens the lines or closes them.
   List<String> writtenIn(ConteWords words) => [
-    for (final line in cutHead) '${words.cutHead} $line',
-    ...camera,
-    ...transitions,
-    if (linkedCuts.isNotEmpty) '${words.linked} ${linkedCuts.join(',')}',
-    for (final line in cutTail) '${words.cutTail} $line',
+    for (final line in _lines(words, cameraRunsOn: false)) line.single,
+  ];
+
+  /// The lines as a timesheet's memo writes them ([writtenIn]'s, in their
+  /// order), each in its pieces: the camera's moves on one line, run on.
+  ///
+  /// 🗣️F-632 (유저 2026-12-01): 「콘티용지패널은 지금처럼 카메라 지시마다
+  /// 한줄씩 띄워서 문제없는데(애초에 공간이 작으니), 타임시트 용지패널은
+  /// 같은줄에 이어서 쓰도록. 1f-18f PAN, 18f-24f PAN 이런식으로」 · 「이 경우도
+  /// 텍스트들 같은줄에. 즉 기본 같은줄임」 · 「트랜지션은 따로야. 카메라만」 —
+  /// a stop between two moves too. ↩️A line to each, as the conte's.
+  List<SheetLine> runOnIn(ConteWords words) =>
+      _lines(words, cameraRunsOn: true);
+
+  List<SheetLine> _lines(ConteWords words, {required bool cameraRunsOn}) => [
+    for (final line in cutHead) ['${words.cutHead} $line'],
+    if (cameraRunsOn && camera.isNotEmpty)
+      camera
+    else if (!cameraRunsOn)
+      for (final line in camera) [line],
+    for (final line in transitions) [line],
+    if (linkedCuts.isNotEmpty) ['${words.linked} ${linkedCuts.join(',')}'],
+    for (final line in cutTail) ['${words.cutTail} $line'],
   ];
 }

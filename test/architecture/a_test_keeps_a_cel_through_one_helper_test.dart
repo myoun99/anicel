@@ -73,6 +73,13 @@ void main() {
       2,
       'opens what each save wrote',
     ),
+    'test/services/persistence/'
+            'an_in_place_save_keeps_the_cels_a_whole_one_would_test.dart':
+        (
+          3,
+          'opens what real saves wrote — once less a cel, as an open lets '
+              'go of what nothing owns, and twice as it is',
+        ),
     'test/services/persistence/anicel_recovery_test.dart': (
       1,
       'opens what a recovery wrote',

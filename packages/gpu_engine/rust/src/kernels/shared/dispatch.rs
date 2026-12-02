@@ -241,6 +241,45 @@ pub(crate) fn aligned(bytes: &mut Vec<u8>, align: usize) -> u64 {
     bytes.len() as u64
 }
 
+/// Each of `passes`' own words put on a plan its passes share — past the
+/// `before` words it holds and the `words` laid after them —, each at a
+/// place a uniform binding may start at and padded to the next: the place
+/// each pass's words start, in words of the whole plan, to bind as a
+/// [`range`] of it.
+///
+/// Padded past the last too: a pile's run and a blur's dispatch bind 16
+/// bytes at their start whatever their two words, and their plan is kept
+/// while its words fit (dab/mod.rs `Plans::write`) — the pad is the room
+/// the last one's binding takes.
+///
+/// ⛔ONE (rule of three, CLAUDE.md 절대명령 1 — 브러시/렌더링 2026-12-02):
+/// a pile's runs (dab/mod.rs) and a blur's dispatches (blur.rs) each put
+/// their words so, and stayed apart till a third came — a compose's passes
+/// (composite/mod.rs), which made a buffer for each. 🔬On a buffer of its
+/// own, a pile's run cost 5 to 7 µs more (main PC, 11-06); a compose's
+/// pass words, made a buffer at each run, 62 µs a run in all (main PC, a
+/// drag over S5_BA cut 352 in a quiet window, 2026-12-02).
+pub(crate) fn passes_on_the_plan<P: AsRef<[u32]>>(
+    engine: &Engine,
+    before: usize,
+    words: &mut Vec<u32>,
+    passes: impl IntoIterator<Item = P>,
+) -> Vec<usize> {
+    let stride = engine.device().limits().min_uniform_buffer_offset_alignment as usize / 4;
+    let pad = |words: &mut Vec<u32>| {
+        let at = (before + words.len()).next_multiple_of(stride);
+        words.resize(at - before, 0);
+        at
+    };
+    let mut starts = Vec::new();
+    for pass in passes {
+        starts.push(pad(words));
+        words.extend_from_slice(pass.as_ref());
+    }
+    pad(words);
+    starts
+}
+
 /// `bytes` of `buffer` as a binding — a pass's part of a plane its passes
 /// share. ⛔ONE: the blur's cel passes and its dispatches' words, the
 /// pile's passes' words, the cel pixel verbs and the lift each wrote it,

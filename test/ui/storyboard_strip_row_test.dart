@@ -17,11 +17,12 @@ import 'package:anicel/src/models/storyboard_timeline_layout.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_conte_row.dart';
+import 'package:anicel/src/models/track_frame_range.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/home_page.dart';
-import 'package:anicel/src/ui/storyboard_cut_blocks_painter.dart';
+import 'package:anicel/src/ui/panel_picture_paint.dart' show panelBandHeight;
 import 'package:anicel/src/ui/storyboard_panel.dart';
 import 'package:anicel/src/ui/storyboard_tab_host.dart';
 import 'package:anicel/src/ui/timeline/timeline_beat_lines.dart'
@@ -45,10 +46,12 @@ import 'storyboard_cut_block_probe.dart';
 /// 되도록. 그러고 v행 아래에 콘티행 만들어서 거기서」 · 「띠 둘만 이사로
 /// 가자」).
 ///
-/// Its blocks are a cut's own: it speaks the cut's axis, which is why a
-/// drag on it cannot leave the cut it started in — the "clip to the anchor
-/// cut" rule arriving as arithmetic instead of as a guard. The V row above
-/// it is the CUT's alone: its bands and its pictures alike.
+/// Its blocks are each cut's own, and the row is the track's: a sweep on it
+/// is the track's band, and goes on into the next cut
+/// (I-73-cross-cut-sweep, 유저 2026-12-01: 「다른컷간 블록 선택범위작동하게
+/// 한다는거 싹 다 가능하게」). ↩️It spoke the cut's axis, and a drag on it
+/// could not leave the cut it started in. The V row above it is the CUT's
+/// alone: its bands and its pictures alike.
 ///
 /// ↩️The panels lay INSIDE the cut block — a picture strip between two bands
 /// of their own — and the split between them and the cut's bands was
@@ -154,6 +157,14 @@ CutId? _activeCut(WidgetTester tester) => _panel(tester).activeCutId;
 EditorSessionManager _session(WidgetTester tester) =>
     tester.widget<StoryboardTabHost>(find.byType(StoryboardTabHost)).session;
 
+/// The track's band — the one a sweep on the conte row makes.
+TrackFrameRangeSelection? _band(WidgetTester tester) =>
+    _session(tester).trackFrameRangeSelection.value;
+
+/// The cuts' conte layers [_band] holds.
+Set<LayerId> _held(WidgetTester tester) =>
+    conteLayersInTheBand(_session(tester));
+
 Cut _cutOf(WidgetTester tester, String id) => _panel(
   tester,
 ).project.tracks.single.cuts.firstWhere((cut) => cut.id == CutId(id));
@@ -197,7 +208,7 @@ Offset _bandPoint(WidgetTester tester, int globalFrame) {
   final rect = _cutRowRect(tester);
   return Offset(
     rect.left + (globalFrame + 0.5) * _pixelsPerFrame(tester),
-    rect.top + StoryboardCutBlocksPainter.bandHeight / 2,
+    rect.top + panelBandHeight / 2,
   );
 }
 
@@ -320,68 +331,74 @@ void main() {
     });
   });
 
-  testWidgets('a drag on the conte row selects the cut\'s PANELS, on the '
-      'cut\'s own axis', (tester) async {
+  testWidgets('a drag on the conte row selects the PANELS, on the track\'s '
+      'band — snapped whole', (tester) async {
     await _openStoryboard(tester);
 
     await _drag(tester, _contePoint(tester, 1), _contePoint(tester, 6));
 
-    final selection = _panel(tester).stripSelect!.selection.value!;
-    // Cut 1's panels are [0,5) and [5,10) in LOCAL frames: the drag took
-    // both, snapped whole.
-    expect(selection.layerId, const LayerId('cut-1-sb'));
-    expect(selection.startIndex, 0);
-    expect(selection.endIndexExclusive, 10);
+    // Cut 1's panels are [0,5) and [5,10): the drag took both, snapped
+    // whole, on the track's frames (I-73-cross-cut-sweep). ↩️On the cut's
+    // own, the cut's selection.
+    final band = _band(tester)!;
+    expect(band.anchorRow, _conteRow);
+    expect((band.startFrame, band.endFrameExclusive), (0, 10));
+    expect(_held(tester), {const LayerId('cut-1-sb')});
   });
 
-  testWidgets('the drag CANNOT leave its cut: a sweep into the next one '
-      'stops at the anchor cut\'s end', (tester) async {
+  testWidgets('🗣️a sweep into the next cut takes its panels too — the conte '
+      'row is one row of the track', (tester) async {
     await _openStoryboard(tester);
 
     // Start in cut 1, sweep well into cut 2 (which begins at global 10).
     await _drag(tester, _contePoint(tester, 1), _contePoint(tester, 17));
 
-    final selection = _panel(tester).stripSelect!.selection.value!;
-    expect(selection.layerId, const LayerId('cut-1-sb'));
-    expect(selection.endIndexExclusive, 10);
+    // 🗣️I-73-cross-cut-sweep (유저 2026-12-01): 「다른컷간 블록
+    // 선택범위작동하게 한다는거 싹 다 가능하게」. ↩️The drag could not leave
+    // its cut: it stopped at the anchor cut's end.
+    final band = _band(tester)!;
+    expect(
+      (band.startFrame, band.endFrameExclusive),
+      (0, 20),
+      reason: 'cut 2\'s second panel, [14,20) on the track, snapped whole',
+    );
+    expect(_held(tester), {
+      const LayerId('cut-1-sb'),
+      const LayerId('cut-2-sb'),
+    });
   });
 
-  testWidgets('the anchor cut is the one PRESSED, not the one that was '
-      'active: pressing cut 2 makes it the subject', (tester) async {
+  testWidgets('a sweep pressed in cut 2 holds cut 2\'s panel, whichever cut '
+      'was active', (tester) async {
     await _openStoryboard(tester);
 
     await _drag(tester, _contePoint(tester, 11), _contePoint(tester, 12));
 
-    final selection = _panel(tester).stripSelect!.selection.value!;
-    expect(selection.layerId, const LayerId('cut-2-sb'));
-    // Local [0,4) — cut 2's first panel, snapped whole.
-    expect(selection.startIndex, 0);
-    expect(selection.endIndexExclusive, 4);
+    // Cut 2's first panel, its own [0,4): the track's [10,14), whole.
+    final band = _band(tester)!;
+    expect((band.startFrame, band.endFrameExclusive), (10, 14));
+    expect(_held(tester), {const LayerId('cut-2-sb')});
   });
 
-  testWidgets('a selection is its own cut\'s: a press on ANOTHER cut\'s '
-      'panel, at a frame the selection covers by number, is a press '
-      'outside it', (tester) async {
+  testWidgets('a press outside the band lets it go at the press, before it '
+      'is a tap or a drag', (tester) async {
     await _openStoryboard(tester);
-    // Cut 1's first panel: its own frames [0,5).
+    // Cut 1's first panel: [0,5).
     await _drag(tester, _contePoint(tester, 1), _contePoint(tester, 2));
-    expect(
-      _panel(tester).stripSelect!.selection.value!.layerId,
-      const LayerId('cut-1-sb'),
-      reason: 'the premise',
-    );
+    expect(_held(tester), {const LayerId('cut-1-sb')}, reason: 'the premise');
 
-    // Cut 2 begins at global 10, so global 11 is its own frame 1 — a NUMBER
-    // cut 1's selection covers. It is not inside that selection, and what
-    // tells the two apart is the PRESS: outside lets the selection go there
-    // and then, inside waits to see whether the hand moves it.
+    // ↩️The band was the cut's, so global 11 — cut 2's own frame 1 — was a
+    // NUMBER cut 1's selection covered, and the press had to tell the two
+    // apart. On the track's frames it is plainly outside; what stays is that
+    // outside lets the band go there and then, while inside waits to see
+    // whether the hand moves it.
     final press = await tester.startGesture(
       _contePoint(tester, 11),
       kind: PointerDeviceKind.mouse,
     );
     await tester.pump();
     expect(
-      _panel(tester).stripSelect!.selection.value,
+      _band(tester),
       isNull,
       reason: 'let go at the press, before it is a tap or a drag',
     );
@@ -390,29 +407,24 @@ void main() {
     await tester.pump();
     await press.up();
     await tester.pumpAndSettle();
-    final selection = _panel(tester).stripSelect!.selection.value!;
-    expect(selection.layerId, const LayerId('cut-2-sb'));
-    expect(selection.startIndex, 0);
+    final band = _band(tester)!;
     expect(
-      selection.endIndexExclusive,
-      10,
+      (band.startFrame, band.endFrameExclusive),
+      (10, 20),
       reason: 'both of cut 2\'s panels, [0,4) and [4,10), snapped whole',
     );
+    expect(_held(tester), {const LayerId('cut-2-sb')});
   });
 
-  testWidgets('a tap on a panel drops the panels\' selection', (tester) async {
+  testWidgets('a tap on a panel drops the panels\' band', (tester) async {
     await _openStoryboard(tester);
     await _drag(tester, _contePoint(tester, 1), _contePoint(tester, 2));
-    expect(
-      _panel(tester).stripSelect!.selection.value,
-      isNotNull,
-      reason: 'the premise',
-    );
+    expect(_band(tester), isNotNull, reason: 'the premise');
 
     await tester.tapAt(_contePoint(tester, 7), kind: PointerDeviceKind.mouse);
     await tester.pumpAndSettle();
 
-    expect(_panel(tester).stripSelect!.selection.value, isNull);
+    expect(_band(tester), isNull);
   });
 
   // 🗣️I-73 (유저 2026-10-08): 「선택도 내부 콘티쪽 조작해도 지금
@@ -433,7 +445,7 @@ void main() {
       await _drag(tester, point(tester, 1), point(tester, 6));
 
       expect(_panel(tester).cutSelect!.selectedRange.value, isNotNull);
-      expect(_panel(tester).stripSelect!.selection.value, isNull);
+      expect(_held(tester), isEmpty, reason: 'no panel was taken');
     });
   }
 
@@ -445,9 +457,12 @@ void main() {
     // Take cut 1's first panel [0,5), then drag from inside it past the
     // midpoint of the second.
     await _drag(tester, _contePoint(tester, 1), _contePoint(tester, 2));
-    expect(_panel(tester).stripSelect!.selection.value!.endIndexExclusive, 5);
+    expect(_band(tester)!.endFrameExclusive, 5, reason: '⛔전제');
 
-    await _drag(tester, _contePoint(tester, 2), _contePoint(tester, 8));
+    // Five frames on: the panel stands where the second stood.
+    // ↩️Six, once — past the cut's end now, where the panel joins the next
+    // cut (I-73-cross-cut-sweep Q1).
+    await _drag(tester, _contePoint(tester, 2), _contePoint(tester, 7));
 
     final layer = _cutOf(
       tester,
@@ -466,16 +481,23 @@ void main() {
   // gesture stand down inside a selected run, because the conte blocks lay
   // over the cut block. They lie under it now, on a row the run does not
   // cover — so a sweep there is the panels', under the very run.
-  testWidgets('the two selections stay mutually exclusive: taking one on '
-      'the conte row drops the cut run — under the run itself', (tester) async {
+  testWidgets('a sweep on the conte row takes the band off the cut run — '
+      'under the run itself', (tester) async {
     await _openStoryboard(tester);
     await _drag(tester, _bandPoint(tester, 1), _bandPoint(tester, 6));
-    expect(_panel(tester).cutSelect!.selectedRange.value, isNotNull);
+    expect(
+      _session(tester).storyboardRows.storyboardSelectedCutIds,
+      isNotEmpty,
+      reason: '⛔전제: a cut run',
+    );
 
     await _drag(tester, _contePoint(tester, 1), _contePoint(tester, 2));
 
-    expect(_panel(tester).stripSelect!.selection.value, isNotNull);
-    expect(_panel(tester).cutSelect!.selectedRange.value, isNull);
+    // ONE band, the track's: the sweep's (I-73-cross-cut-sweep). ↩️Two
+    // selections, kept mutually exclusive: the cut's panels' and the run.
+    expect(_held(tester), {const LayerId('cut-1-sb')});
+    expect(_band(tester)!.anchorRow, _conteRow);
+    expect(_session(tester).storyboardRows.storyboardSelectedCutIds, isEmpty);
   });
 
   testWidgets('🚨F-203: with a cut run selected, a drag on its PICTURES '
@@ -499,20 +521,16 @@ void main() {
       27,
       reason: '🚨the run did not move as the band drag moves it',
     );
-    expect(
-      _panel(tester).stripSelect!.selection.value,
-      isNull,
-      reason: 'no panel selection was taken',
-    );
+    expect(_held(tester), isEmpty, reason: 'no panel was taken');
   });
 
-  testWidgets('D30: the panels\' selection draws the timeline\'s ONE band at '
-      'the selected panels', (tester) async {
+  testWidgets('D30: the panels\' band is the rail\'s ONE band, laid at the '
+      'selected panels', (tester) async {
     await _openStoryboard(tester);
 
     await _drag(tester, _contePoint(tester, 1), _contePoint(tester, 6));
     final band = find.byKey(
-      const ValueKey<String>('storyboard-strip-range-selection'),
+      const ValueKey<String>('storyboard-frame-range-selection'),
     );
     expect(band, findsOneWidget, reason: 'the band was MISSING — the '
         'selection had no visual of its own on this panel');
@@ -553,12 +571,13 @@ void main() {
     // Cut 2's second panel: local [4,10), the track's [14,20).
     await _drag(tester, _contePoint(tester, 16), _contePoint(tester, 17));
 
-    final selection = _panel(tester).stripSelect!.selection.value!;
-    expect((selection.startIndex, selection.endIndexExclusive), (4, 10));
+    final selection = _band(tester)!;
+    expect((selection.startFrame, selection.endFrameExclusive), (14, 20));
+    expect(_held(tester), {const LayerId('cut-2-sb')});
     final rowRect = _conteRowRect(tester);
     final ppf = _pixelsPerFrame(tester);
     final bandRect = tester.getRect(
-      find.byKey(const ValueKey<String>('storyboard-strip-range-selection')),
+      find.byKey(const ValueKey<String>('storyboard-frame-range-selection')),
     );
     // Through the axis' one law (F-220) — 7.68px a frame is not a pixel.
     expect(
@@ -944,7 +963,7 @@ void main() {
         tester,
         Offset(
           row.left + 13.5 * _pixelsPerFrame(tester),
-          row.bottom - StoryboardCutBlocksPainter.bandHeight / 2,
+          row.bottom - panelBandHeight / 2,
         ),
       );
 

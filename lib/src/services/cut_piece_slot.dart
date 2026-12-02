@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 
+import '../models/brush_stamp_image.dart';
 import '../models/cut_piece.dart';
+import '../native/engine_stamp_pictures.dart';
 
 /// The one piece the cut tool is holding.
 ///
@@ -30,10 +32,15 @@ class CutPieceSlot extends ChangeNotifier {
   bool get isEmpty => _piece == null;
   bool get isNotEmpty => _piece != null;
 
-  /// What the held piece costs resident — its straight RGBA. A cut from the
-  /// media viewer holds its source at full size (I-14), so this can be the
-  /// largest single picture the app keeps.
-  int get pieceBytes => _piece?.image.bytesHere ?? 0;
+  /// What the held piece costs resident — as much of its picture as is here
+  /// ([EngineStampPictures.bytesHere], asked without reading it, as every
+  /// holder of a stamp counts one). A cut from the media viewer holds its
+  /// source at full size (I-14), so this can be the largest single picture
+  /// the app keeps.
+  int get pieceBytes => switch (_piece) {
+    final piece? => EngineStampPictures.bytesHere(piece.image),
+    null => 0,
+  };
 
   /// Every slot alive — one per app — for [allPieceBytes].
   static final Set<CutPieceSlot> census = <CutPieceSlot>{};
@@ -52,6 +59,12 @@ class CutPieceSlot extends ChangeNotifier {
     }
     return total;
   }
+
+  /// The picture of every held piece — counted on this row, so on no other
+  /// (`EngineTileLedger.recordsHold`).
+  static Iterable<BrushStampImage> get allPieces => [
+    for (final slot in census) ?slot._piece?.image,
+  ];
 
   @override
   void dispose() {

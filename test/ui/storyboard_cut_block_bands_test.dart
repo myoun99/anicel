@@ -23,6 +23,8 @@ import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_conte_row.dart';
 import 'package:anicel/src/models/track_frame_range.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/ui/panel_picture_paint.dart'
+    show panelBandHeight, panelPartingWidth, panelStripBandOf;
 import 'package:anicel/src/ui/storyboard_cut_blocks_painter.dart';
 import 'package:anicel/src/ui/text/word_bake.dart' show wordBakePixelRatio;
 import 'package:anicel/src/ui/text/word_condensation.dart'
@@ -324,7 +326,7 @@ void main() {
   ) async {
     await _pump(tester, storyboardLayer: _dividedStoryboardLayer('cut-1'));
     final block = requireCutBlock(tester, 'cut-1');
-    const band = StoryboardCutBlocksPainter.bandHeight;
+    const band = panelBandHeight;
 
     expect(block.topBand.top, block.rect.top);
     expect(block.strip.top, block.topBand.bottom);
@@ -402,7 +404,7 @@ void main() {
       crossAxisExtent: floor,
     ).blocks().single;
 
-    const band = StoryboardCutBlocksPainter.bandHeight;
+    const band = panelBandHeight;
     expect(
       floor,
       band * 2,
@@ -484,11 +486,29 @@ void main() {
       reason: 'ONE rounded shape — the plate, filled — and no outline round '
           'it (↩️R26 #8\'s light edge)',
     );
+    // 🗣️cut-blocks-need-a-line-between-them-Q1 (유저 2026-12-02): the
+    // block's own partings in its band's ground — its two ends and before
+    // its panels b and c. ↩️「no gap」 stood here from 2026-09-26.
+    const part = panelPartingWidth;
+    final strip = block.strip;
+    final cell = block.rect.width / 12;
     expect(
-      spy.fills.map((fill) => fill.rect).toSet(),
-      {block.topBand, block.bottomBand},
-      reason: 'the bands and nothing else: no panel silhouette (↩️#15), no '
-          'create box (↩️D30), no gap',
+      spy.fills.map((fill) => fill.rect),
+      unorderedMatches([
+        block.topBand,
+        block.bottomBand,
+        for (final left in [
+          block.rect.left,
+          block.rect.left + 4 * cell,
+          block.rect.left + 9 * cell,
+          block.rect.right - part,
+        ])
+          rectMoreOrLessEquals(
+            Rect.fromLTRB(left, strip.top, left + part, strip.bottom),
+          ),
+      ]),
+      reason: 'the bands and the partings and nothing else: no panel '
+          'silhouette (↩️#15), no create box (↩️D30)',
     );
   });
 
@@ -662,6 +682,69 @@ void main() {
         Color.alphaBlend(timelineStandingWashColor, label),
       ),
     );
+  });
+
+  // 🗣️cut-blocks-need-a-line-between-them-Q1 (유저 2026-12-02): 「블록 사이에
+  // 선을 그리는게 아니라 컷블록의 양 끝, 안의 패널사이에 그린단거임. 하나의
+  // 블록으로서 그렇게 완결되도록」 — 1px, in the band's colour, inside the
+  // plate (I-187-Q8: 「마치 하나의 알약처럼」).
+  testWidgets('🗣️the block parts itself: the band\'s ground shows 1px across '
+      'the strip at both its ends and before each panel after the first, '
+      'and no picture is drawn there', (tester) async {
+    final picture = (await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawRect(
+        const Rect.fromLTWH(0, 0, 160, 90),
+        Paint()..color = const Color(0xFFFFFFFF),
+      );
+      return recorder.endRecording().toImage(160, 90);
+    }))!;
+    const cell = 6.0;
+    await _pump(
+      tester,
+      storyboardLayer: _dividedStoryboardLayer('cut-1', mark: _conte),
+      cutMark: _key,
+      pixelsPerFrame: cell,
+      thumbnailFor: (cut, frame, {required shownHeight, region}) => picture,
+    );
+    final block = requireCutBlock(tester, 'cut-1');
+    final strip = block.strip;
+    const part = panelPartingWidth;
+    final band = layerMarkColor(_key).toARGB32();
+    Rect parting(double left) =>
+        Rect.fromLTRB(left, strip.top, left + part, strip.bottom);
+    final partings = [
+      parting(block.rect.left),
+      parting(block.rect.left + 4 * cell),
+      parting(block.rect.left + 9 * cell),
+      parting(block.rect.right - part),
+    ];
+
+    final spy = _painted(tester);
+
+    final parted = [
+      for (final fill in spy.fills)
+        if (fill.color.toARGB32() == band && fill.rect.width < 2) fill.rect,
+    ]..sort((a, b) => a.left.compareTo(b.left));
+    expect(
+      parted,
+      [for (final each in partings) rectMoreOrLessEquals(each)],
+      reason: 'the ends and before the panels, and nowhere else',
+    );
+    final drawn = [
+      for (final ground in cutBlocksPainter(tester).groundsOf(block).skip(2))
+        ground.rect,
+    ];
+    expect(drawn, hasLength(3));
+    for (final each in partings) {
+      for (final picture in drawn) {
+        expect(
+          picture.overlaps(each),
+          isFalse,
+          reason: 'the picture stands back from the parting $each',
+        );
+      }
+    }
   });
 
   testWidgets('a range selection tints BOTH bands and never the plate — the '
@@ -995,7 +1078,7 @@ void main() {
     ]) {
       await pumpAt(laneHeight);
       expect(asked, {
-        StoryboardCutBlocksPainter.stripBandOf(laneHeight).height * 2,
+        panelStripBandOf(laneHeight).height * 2,
       }, reason: 'a $laneHeight row, at twice the density');
     }
 
@@ -1014,7 +1097,7 @@ void main() {
     expect(StoryboardPanel.defaultTrackLaneHeight, 70);
     expect(
       StoryboardPanel.minTrackLaneHeight,
-      StoryboardCutBlocksPainter.bandHeight * 2,
+      panelBandHeight * 2,
     );
   });
 
@@ -1052,17 +1135,18 @@ void main() {
       layerMarkColor(_key),
       layerMarkColor(_key),
     ]);
-    // Panel a (4 frames) is wider than its picture, which is drawn the
-    // strip's height tall in the panel's middle: either side of it, the
-    // plate.
+    // Panel a (4 frames, less the parting at its start) is wider than its
+    // picture, which is drawn the strip's height tall in the panel's
+    // middle: either side of it, the plate.
+    const part = panelPartingWidth;
     final strip = block.strip;
     final drawnWidth = 160 * strip.height / 90;
-    expect(drawnWidth, lessThan(4 * cell), reason: '⛔전제');
+    expect(drawnWidth, lessThan(4 * cell - part), reason: '⛔전제');
     expect(
       grounds[2].rect,
       rectMoreOrLessEquals(
         Rect.fromLTWH(
-          block.rect.left + (4 * cell - drawnWidth) / 2,
+          block.rect.left + part + (4 * cell - part - drawnWidth) / 2,
           strip.top,
           drawnWidth,
           strip.height,
@@ -1075,7 +1159,7 @@ void main() {
       [
         (
           Rect.fromLTRB(
-            block.rect.left + 4 * cell,
+            block.rect.left + 4 * cell + part,
             strip.top,
             block.rect.left + 9 * cell,
             strip.bottom,
@@ -1084,9 +1168,9 @@ void main() {
         ),
         (
           Rect.fromLTRB(
-            block.rect.left + 9 * cell,
+            block.rect.left + 9 * cell + part,
             strip.top,
-            block.rect.left + 12 * cell,
+            block.rect.left + 12 * cell - part,
             strip.bottom,
           ),
           AppColors.washUp,
@@ -1122,12 +1206,16 @@ void main() {
     );
     final block = requireCutBlock(tester, 'cut-1');
     final strip = block.strip;
-    const panel = 4 * cell;
+    // Its four frames less the parting at its start.
+    const panel = 4 * cell - panelPartingWidth;
     expect(160 * strip.height / 90, greaterThan(panel), reason: '⛔전제');
 
     final drawn = cutBlocksPainter(tester).groundsOf(block)[2].rect;
 
-    expect(drawn.left, block.rect.left);
+    expect(
+      drawn.left,
+      block.rect.left + panelPartingWidth,
+    );
     expect(drawn.width, panel, reason: 'the whole width, in the panel');
     expect(drawn.height, closeTo(panel * 90 / 160, 1e-9));
     expect(drawn.center.dy, closeTo(strip.center.dy, 1e-9));

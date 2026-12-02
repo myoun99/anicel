@@ -237,6 +237,12 @@ pub fn adapter_luid(_adapter: &wgpu::Adapter) -> Option<u64> {
     None
 }
 
+/// No adapter is named by LUID here ([`adapter_luid`]), so none is the one
+/// a LUID names.
+pub fn adapter_of(_instance: &wgpu::Instance, _luid: u64) -> Option<wgpu::Adapter> {
+    None
+}
+
 /// The bytes every resource this process made on the adapter's device
 /// holds — Metal's per-device count, which is per process as Windows'
 /// `CurrentUsage` is. No budget: on Apple's unified memory the bound is

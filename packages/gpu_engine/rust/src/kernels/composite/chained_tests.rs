@@ -7,7 +7,7 @@
 use std::sync::OnceLock;
 
 use super::tests::{
-    Pool, chained, contrast, keyed, masked_row, matrixed, mixed, pose, rig, row, texel, with_map,
+    Pool, Rig, chained, contrast, keyed, masked_row, matrixed, mixed, pose, rig, row, texel, with_map,
 };
 use super::held::HeldChains;
 use super::spares::Lent;
@@ -22,8 +22,8 @@ use crate::kernels::effects::blur::lens::{BlurMap, MapChannel};
 use crate::kernels::effects::{MATRIX_WORDS, matrix_words};
 use crate::kernels::mask::Mask;
 use crate::kernels::mask::tests::masked;
-use crate::kernels::shared::ResampleMap;
-use crate::device::Engine;
+use crate::kernels::shared::{Copied, ResampleMap, copied};
+use crate::device::{Encoding, Engine};
 use crate::testing::read_buffer;
 
 /// The output: two by two tiles from the origin.
@@ -249,6 +249,43 @@ fn a_chained_row_lays_what_its_chain_puts_as_it_was_laid() {
     assert!(got != laying.widest(&[], &[base, posed(1)], mask.as_ref()), "the chain ran");
     let put = laying.row_by_hand(1, RECT, &blurred());
     assert!(got == laying.widest(&[], &[base, posed(put)], mask.as_ref()));
+}
+
+// A walk whose chain runs first has it run by a walk of its own
+// (`Composite::chained`): what the walk's encoding holds ahead of it — here
+// the chained row's tiles, copied back onto its page — is submitted first,
+// so the chain reads them and not what lay there before (`Encoding`).
+#[test]
+fn a_walk_s_chain_reads_the_tiles_its_encoding_copied_ahead_of_it() {
+    let rows = [((0, 0), (2, 2)), ((0, 0), (2, 1))];
+    let laying = Laying::new(&rows);
+    let steps = [row(0, (0, 0), WHOLE, NORMAL), chained(row(1, (0, 0), WHOLE, NORMAL), 0)];
+    let chains = [Chained {
+        ops: across(),
+        rect: RECT,
+        held: None,
+    }];
+    let all = laying.widest(&chains, &steps, None);
+    let Rig { engine, composite } = rig();
+    // The same rows again: the chained row's tiles as they were.
+    let kept = Laying::new(&rows).pages.swap_remove(1);
+    let page = &laying.pages[1];
+    let bytes = page.size();
+    let usage = wgpu::BufferUsages::COPY_SRC;
+    let nothing = engine.filled("nothing", &vec![0; bytes as usize], usage);
+    let wiped = Copied { from: (&nothing, 0), into: (page, 0), bytes };
+    engine.on_thread(|| copied(Encoding::new(engine).encoder(), [wiped]));
+    assert!(laying.widest(&chains, &steps, None) != all, "the premise: the tiles wiped read otherwise");
+    let plan = laying.plan(&chains, &steps, None);
+    let done = engine.on_thread(|| {
+        let mut encoding = Encoding::new(engine);
+        copied(encoding.encoder(), [Copied { from: (&kept, 0), into: (page, 0), bytes }]);
+        let done = composite.run_on(&mut encoding, engine, &plan, &TILES, NO_EDGE, composite.widest());
+        encoding.submit();
+        done
+    });
+    let done = done.expect("composite");
+    assert!(read_buffer(engine, &done.out) == all, "the chain ran on the tiles copied");
 }
 
 // A buffer's chain runs on its rows composited alone on the canvas over its

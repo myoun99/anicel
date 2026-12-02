@@ -42,14 +42,38 @@ class CutPosition {
 /// THE ONE WALK. The cut, its track and its index are three projections of
 /// the same find, not three finds: a caller that needs several takes them
 /// from one answer.
-CutPosition? cutPositionOf(Project project, CutId cutId) {
+///
+/// 🔬Walked once a project, and read off what it found from then on
+/// ([_cutPositions]): a project is never changed, only made anew — its
+/// timelines, their tracks and their cuts are frozen lists — so what one
+/// walk found of it stays true for as long as it lives. ↩️Each ask walked
+/// every cut: a run of the storyboard over the Surface's 1500-cut test file
+/// asked it per row of every picture it weighed, and 10 s of play took
+/// 231 s, the UI thread on it all the while (card conte-view-playback-costs-
+/// three-times-the-cpu-on-a-1500-cut-file, 2026-12-03).
+CutPosition? cutPositionOf(Project project, CutId cutId) =>
+    (_cutPositions[project] ??= _cutPositionsIn(project))[cutId];
+
+/// [cutPositionOf]'s walk of each project instance, held weakly — it goes
+/// when the project does.
+final Expando<Map<CutId, CutPosition>> _cutPositions = Expando(
+  'cut positions',
+);
+
+/// Every cut of [project] where the walk meets it first: the first
+/// timeline's track, the first index — a cut id the project holds twice is
+/// found where it was found before.
+Map<CutId, CutPosition> _cutPositionsIn(Project project) {
+  final positions = <CutId, CutPosition>{};
   for (final track in project.tracksOfEveryTimeline) {
-    final cutIndex = track.cuts.indexWhere((cut) => cut.id == cutId);
-    if (cutIndex != -1) {
-      return CutPosition(track: track, cutIndex: cutIndex);
+    for (var cutIndex = 0; cutIndex < track.cuts.length; cutIndex += 1) {
+      positions.putIfAbsent(
+        track.cuts[cutIndex].id,
+        () => CutPosition(track: track, cutIndex: cutIndex),
+      );
     }
   }
-  return null;
+  return positions;
 }
 
 /// The key the brush stores keep [cut]'s cel [frameId] on row [layerId]

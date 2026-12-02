@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../models/cut_piece.dart';
+import '../../native/engine_stamp_pictures.dart';
 
 /// 픽셀 복사's board (I-55): the pixels the last 픽셀 복사 — or 픽셀 잘라내기
 /// (I-90) — read, at the cel coordinates they were read from.
@@ -26,6 +27,12 @@ class PixelBoard extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// What the held pixels cost resident — their straight RGBA.
-  int get heldBytes => _piece?.image.rgba.lengthInBytes ?? 0;
+  /// What the held pixels cost resident — as much of their picture as is
+  /// here ([EngineStampPictures.bytesHere]). ↩️Till 2026-12-02 it asked
+  /// the picture for its bytes, and so read back from the engine what it
+  /// counted (F-627).
+  int get heldBytes => switch (_piece) {
+    final piece? => EngineStampPictures.bytesHere(piece.image),
+    null => 0,
+  };
 }

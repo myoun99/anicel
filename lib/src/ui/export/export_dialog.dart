@@ -19,6 +19,7 @@ import '../../models/export_spec.dart';
 import '../../models/import/import_warning.dart' show ImportWarning;
 import '../../services/brush_frame_store.dart' show CelRead;
 import '../../services/camera_path.dart' show CameraPath;
+import '../../services/project_lookup.dart' show cutPositionOf;
 import '../../services/export/ae_script.dart' show AeScript, writeAeScript;
 import '../../services/export/xdts_viewer_ink.dart';
 import '../../models/timesheet_sheet_kind.dart';
@@ -35,6 +36,7 @@ import '../panel_pictures.dart';
 import '../../models/export_overrides.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
+import '../../models/project.dart';
 import '../../models/storyboard_timeline_layout.dart';
 import '../../models/app_language.dart';
 import '../../models/brush_frame_key.dart';
@@ -347,6 +349,16 @@ class ExportDialogState extends State<ExportDialog> {
 
   EditorSessionManager get _session => widget.session;
 
+  /// The film every page, plan and file of this window is read off: the
+  /// project as the file has it (`VisibilitySolo.projectAsSaved`) — the
+  /// eyes from before the solo, as a save writes them.
+  ///
+  /// 🗣️a-solo-redraws-the-conte-panel-pictures-Q2 (유저 2026-12-02:
+  /// 「내보내기는 솔로를 안 본다 (전부)」). ↩️Each read took the project as
+  /// it stood, so a film, a conte PDF or a paper's image written during the
+  /// solo drew the solo's eyes.
+  Project get _project => _session.visibilitySolo.projectAsSaved;
+
   /// R27 #31: the cut this window is built around — read again by its id
   /// whenever the film changes under the window ([_heardFilm]). Null = the
   /// project has no cuts at all, and the window degrades to an empty state
@@ -360,7 +372,7 @@ class ExportDialogState extends State<ExportDialog> {
   /// The film as this window hears it: a project that is another one.
   late final SlicedListenable<Object> _filmNews = SlicedListenable(
     _session,
-    () => ByIdentity(_session.repository.requireProject()),
+    () => ByIdentity(_project),
   );
 
   /// The film changed under the window: the cut it is built around is
@@ -369,7 +381,7 @@ class ExportDialogState extends State<ExportDialog> {
   void _heardFilm() => setState(() {
     final anchor = _anchorCut;
     _anchorCut =
-        (anchor == null ? null : _session.cutById(anchor.id)) ??
+        (anchor == null ? null : cutPositionOf(_project, anchor.id)?.cut) ??
         frameUnderThePlayhead(_session)?.cut;
   });
 
@@ -901,7 +913,7 @@ class ExportDialogState extends State<ExportDialog> {
     final directions = <ExportCelsDirection>[];
     for (final direction in exportDirectionDrawingsOf(
       cut,
-      _session.repository.requireProject().cameraInstructions,
+      _project.cameraInstructions,
     )) {
       final (:laid, :onPressed) = _celLaying(
         cut,
@@ -993,7 +1005,7 @@ class ExportDialogState extends State<ExportDialog> {
   /// existence. Labelled the way the scope grid labels a cut (a 겸용 group
   /// by its joined name — it exports once, as one cut).
   Widget _celCutPicker(ExportCelGroupPlan plan, Cut shown) {
-    final project = _session.repository.requireProject();
+    final project = _project;
     final cuts = _celListCuts(plan);
     return PanelFlyoutButton(
       key: const ValueKey<String>('export-cels-cut-picker'),
@@ -1026,7 +1038,7 @@ class ExportDialogState extends State<ExportDialog> {
     Cut shown,
   ) {
     final naming = _celsSpec.namingInForce;
-    final project = _session.repository.requireProject();
+    final project = _project;
     final strings = AppText.strings;
     final listed = _celListCuts(plan);
     // The cut shown is a folder whether or not the plan lists it, as the
@@ -1081,7 +1093,7 @@ class ExportDialogState extends State<ExportDialog> {
     };
     return [
       for (final cut in resolveExportCuts(
-        project: _session.repository.requireProject(),
+        project: _project,
         activeCutId: _activeCut.id,
         range: ExportRange.allCuts,
       ))
@@ -1110,7 +1122,7 @@ class ExportDialogState extends State<ExportDialog> {
   Cut get _activeCut => _anchorCut!;
 
   /// The frames a second the project counts in (`Project.fps`).
-  int get _projectFps => _session.repository.requireProject().fps;
+  int get _projectFps => _project.fps;
 
   /// The FULL sequence axis (untrimmed, gapless): what the transport runs
   /// over and the in/out marks live on (cut-local frames under the cut
@@ -1120,7 +1132,7 @@ class ExportDialogState extends State<ExportDialog> {
   /// document, its range and its name plate each ask for it every build,
   /// and a preview that runs builds a frame at a time.
   List<ExportFrameTask> _sequenceAxisPlan() {
-    final project = _session.repository.requireProject();
+    final project = _project;
     final scope = _specs.sequence.scope;
     final cached = _sequenceAxisCache;
     if (cached != null && identical(cached.$1, project) && cached.$2 == scope) {
@@ -1148,7 +1160,7 @@ class ExportDialogState extends State<ExportDialog> {
     final untrimmed = inFrame == null && outFrame == null;
     if (video && untrimmed && spec.scope == ExportScopeKind.project) {
       return buildExportFramePlan(
-        project: _session.repository.requireProject(),
+        project: _project,
         activeCutId: _activeCut.id,
         range: ExportRange.allCuts,
         includeGaps: true,
@@ -1167,7 +1179,7 @@ class ExportDialogState extends State<ExportDialog> {
   }
 
   ExportProjectOverrides get _overrides =>
-      _session.repository.requireProject().exportOverrides;
+      _project.exportOverrides;
 
   /// The cel picking the window shows and plans with: the Cels tab's, or
   /// the AE Script tab's as it writes its cels (ae-script-export-Q1: 「셀부분
@@ -1191,7 +1203,7 @@ class ExportDialogState extends State<ExportDialog> {
   /// headline and the lines under the picture each ask for it every build.
   ExportCelGroupPlan _celGroupPlan() {
     final spec = _celsSpec;
-    final project = _session.repository.requireProject();
+    final project = _project;
     final drawnAt = _session.layerStack.celTintRevision.value;
     final cached = _celPlanCache;
     if (cached != null &&
@@ -1232,7 +1244,7 @@ class ExportDialogState extends State<ExportDialog> {
   int _trackStartOf(Cut target) {
     for (final placed in cutSpansOfCuts(
       resolveExportCuts(
-        project: _session.repository.requireProject(),
+        project: _project,
         activeCutId: _activeCut.id,
         range: ExportRange.allCuts,
       ),
@@ -1245,7 +1257,7 @@ class ExportDialogState extends State<ExportDialog> {
   }
 
   (TimesheetDocument, TimesheetDocumentLayout) _sheetDocFor(Cut cut) {
-    final project = _session.repository.requireProject();
+    final project = _project;
     final cached = _sheetDocs[cut.id];
     if (cached != null &&
         identical(cached.$1, project) &&
@@ -1281,7 +1293,7 @@ class ExportDialogState extends State<ExportDialog> {
 
   /// The conte sheet, laid out — pages the plan/preview/nav all read.
   (ConteSheetSource, List<ContePageLayout>) _conteSheet() {
-    final project = _session.repository.requireProject();
+    final project = _project;
     final cached = _conteSheetCache;
     if (cached != null && identical(cached.$1, project)) {
       return (cached.$2, cached.$3);
@@ -1313,7 +1325,7 @@ class ExportDialogState extends State<ExportDialog> {
   /// names ([CelsExportSpec.envelopePaper]): the sheet belongs to its
   /// owner, whose canvas sizes the cut-fitted paper.
   ExportEnvelopeTask _envelopeTask(ExportDocumentSheet sheet) {
-    final project = _session.repository.requireProject();
+    final project = _project;
     final paper = cutEnvelopePaperSize(
       mode: _specs.cels.envelopePaper,
       cut: sheet.of,
@@ -1486,7 +1498,7 @@ class ExportDialogState extends State<ExportDialog> {
   ], layers: layers);
 
   Cut? _conteCutById(String cutId) {
-    for (final track in _session.repository.requireProject().tracks) {
+    for (final track in _project.tracks) {
       for (final cut in track.cuts) {
         if (cut.id.value == cutId) {
           return cut;
@@ -1617,7 +1629,7 @@ class ExportDialogState extends State<ExportDialog> {
 
   Set<CanvasSize> _scopeCanvasSizes(ExportScopeKind scope) {
     return resolveExportCuts(
-      project: _session.repository.requireProject(),
+      project: _project,
       activeCutId: _activeCut.id,
       range: scope == ExportScopeKind.project
           ? ExportRange.allCuts
@@ -1944,10 +1956,7 @@ class ExportDialogState extends State<ExportDialog> {
         mode: spec.envelopePaper,
         cut: page.of,
       );
-      final form = _session.repository
-          .requireProject()
-          .timesheetInfo
-          .envelopeFormId;
+      final form = _project.timesheetInfo.envelopeFormId;
       return (
         size: CanvasSize(width: paper.width, height: paper.height),
         look:
@@ -2487,7 +2496,7 @@ class ExportDialogState extends State<ExportDialog> {
   ({TextEditingController controller, String unnamed})? _nameFieldOf(
     ExportTab tab,
   ) {
-    final project = _session.repository.requireProject();
+    final project = _project;
     return switch (tab) {
       ExportTab.sequence => (
         controller: _sequenceFileController,
@@ -3156,7 +3165,7 @@ class ExportDialogState extends State<ExportDialog> {
       exportFramesBefore(
         plan,
         frames,
-        project: _session.repository.requireProject(),
+        project: _project,
       ),
     );
     if (path == null) {
@@ -3185,7 +3194,7 @@ class ExportDialogState extends State<ExportDialog> {
     final film = _filmCutOf(cut, spec);
     return [
       for (final task in buildExportFramePlan(
-        project: _session.repository.requireProject(),
+        project: _project,
         activeCutId: cut.id,
         range: ExportRange.activeCut,
       ))
@@ -3445,7 +3454,7 @@ class ExportDialogState extends State<ExportDialog> {
     );
     final guideInk = guideColorOf(context);
     final cels = plan.writtenCels;
-    final cuts = aeCutsOf(_session.repository.requireProject(), plan);
+    final cuts = aeCutsOf(_project, plan);
     // What goes beside the cels is named by its cut, bumped past the cels'
     // names and each other's — as the disk tells names apart.
     final taken = {for (final cel in cels) cel.fileName.toLowerCase()};
@@ -3520,7 +3529,7 @@ class ExportDialogState extends State<ExportDialog> {
     required Map<CutId, String> cameraPaths,
     required String Function(String name) claim,
   }) async {
-    final project = _session.repository.requireProject();
+    final project = _project;
     final name = unnamedExportName(
       project,
       cut: scope == ExportScopeKind.cut ? _activeCut : null,
@@ -3686,7 +3695,7 @@ class ExportDialogState extends State<ExportDialog> {
   Future<bool> _writeAudioMix(List<ExportFrameTask> plan, String path) async {
     final schedule = buildExportAudioPlan(
       plan: plan,
-      project: _session.repository.requireProject(),
+      project: _project,
     );
     if (schedule.isEmpty) {
       return false;
@@ -4661,7 +4670,7 @@ class ExportDialogState extends State<ExportDialog> {
   /// share a cell labelled with their joined name and toggle together
   /// (유저 2026-09-09: 「컷 리스트에도 한 칸 … 겸용컷 비포함이란게 불가능하도록」).
   List<ExportCutEntry> _scopeCutEntries() {
-    final project = _session.repository.requireProject();
+    final project = _project;
     final cuts = resolveExportCuts(
       project: project,
       activeCutId: _activeCut.id,

@@ -16,6 +16,7 @@ import 'package:anicel/src/native/engine_stamp_pictures.dart';
 import 'package:anicel/src/services/brush_stroke_commit_data.dart';
 import 'package:anicel/src/services/cut_piece_slot.dart';
 import 'package:anicel/src/services/last_stroke_slot.dart';
+import 'package:anicel/src/ui/session/pixel_board.dart';
 
 /// What 확정 holds between strokes (confirm-button) — the pixels to lay
 /// down again, and nothing that belongs to the cel they came from.
@@ -32,6 +33,34 @@ void main() {
     sequence: 0,
     stamp: stamp,
   );
+
+  /// A stamp made of a mask, [heldHere] bytes of its coverage kept here,
+  /// its picture never made.
+  BrushStampImage ofMask(String id, {required int heldHere}) =>
+      EngineStampPictures.ofMask(
+        id: id,
+        width: 3,
+        height: 2,
+        coverage: () => throw StateError('no engine is asked'),
+        coverageKeptFor: null,
+        heldHere: heldHere,
+        whole: false,
+        paint: const GpuColour(0xFF000000),
+        rgba: () => throw StateError('no picture is made'),
+      );
+
+  /// A stamp 2 × 2 whose bytes are held elsewhere, each read of them
+  /// counted on [reads].
+  BrushStampImage carriedAs(String id, {required List<int> reads}) =>
+      BrushStampImage.read(
+        id: id,
+        width: 2,
+        height: 2,
+        rgba: () {
+          reads.add(1);
+          return Uint8List(16);
+        },
+      );
 
   test('it keeps what lays the stroke down again, and lets the promotion go '
       '— those tiles were blended against the cel it left', () {
@@ -88,6 +117,30 @@ void main() {
     expect(slot.strokeBytes, 40 + 16, reason: '같은 그림을 찍은 둘은 한 번');
   });
 
+  // F-627 (2026-12-02): a set of pictures by their `==` folded two alike
+  // into one — and told them apart by reading both.
+  test('two pictures alike are two held, and telling them apart reads '
+      'neither', () {
+    final slot = LastStrokeSlot();
+    addTearDown(slot.dispose);
+    BrushStampImage alike() =>
+        BrushStampImage(id: 'alike', width: 2, height: 2, rgba: Uint8List(16));
+    final reads = <int>[];
+    slot.hold(
+      BrushStrokeCommitData(
+        sourceDabs: [
+          dab(stamp: alike()),
+          dab(stamp: alike(), x: 6),
+          dab(stamp: carriedAs('carried', reads: reads)),
+          dab(stamp: carriedAs('carried', reads: reads), x: 6),
+        ],
+      ),
+    );
+
+    expect(slot.strokeBytes, 16 + 16);
+    expect(reads, isEmpty);
+  });
+
   // F-627 (2026-12-01): the row is what the app holds in RAM. ↩️Counted
   // by its size till then, read here or not.
   test('a picture whose bytes are held elsewhere counts nothing till they '
@@ -120,18 +173,6 @@ void main() {
   test('a stamp made of a mask counts what its coverage keeps here', () {
     final slot = LastStrokeSlot();
     addTearDown(slot.dispose);
-    BrushStampImage ofMask(String id, {required int heldHere}) =>
-        EngineStampPictures.ofMask(
-          id: id,
-          width: 3,
-          height: 2,
-          coverage: () => throw StateError('no engine is asked'),
-          coverageKeptFor: null,
-          heldHere: heldHere,
-          whole: false,
-          paint: const GpuColour(0xFF000000),
-          rgba: () => throw StateError('no picture is made'),
-        );
     slot.hold(
       BrushStrokeCommitData(
         sourceDabs: [
@@ -192,6 +233,37 @@ void main() {
 
     expect(cut.pieceBytes, 0);
     expect(reads, 0);
+  });
+
+  // F-627 (2026-12-02): one law for every holder of a stamp
+  // (`EngineStampPictures.bytesHere`). ↩️The cut slot asked the stamp
+  // alone, and 픽셀 복사's board asked it for its bytes — reading back from
+  // the engine what it counted.
+  test('the cut slot and 픽셀 복사\'s board count a piece as the held '
+      'stroke does — a mask\'s by what its coverage keeps here — and '
+      'reading none', () {
+    final cut = CutPieceSlot();
+    addTearDown(cut.dispose);
+    final board = PixelBoard();
+    addTearDown(board.dispose);
+    CutPiece pieceOf(BrushStampImage image) =>
+        CutPiece(image: image, originLeft: 0, originTop: 0);
+    final flood = ofMask('a flood\'s piece', heldHere: 6);
+    cut.hold(pieceOf(flood));
+    board.hold(pieceOf(flood));
+
+    expect(cut.pieceBytes, 6);
+    expect(board.heldBytes, 6);
+
+    final reads = <int>[];
+    final carried = carriedAs('carried', reads: reads);
+    cut.hold(pieceOf(carried));
+    board.hold(pieceOf(carried));
+
+    expect([cut.pieceBytes, board.heldBytes], [0, 0]);
+    expect(reads, isEmpty);
+    carried.rgba;
+    expect([cut.pieceBytes, board.heldBytes], [16, 16]);
   });
 
   test('a canvas coming or going is news — the ↵ has to hear it', () async {

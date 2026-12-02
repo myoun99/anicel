@@ -16,6 +16,8 @@
 #   mhover X Y                           move only (tooltips, submenus)
 #   wheel X Y D                          wheel at X,Y, delta D (120 = one notch up)
 param([string]$Cmd, [Parameter(ValueFromRemainingArguments=$true)][string[]]$Rest)
+. (Join-Path $PSScriptRoot 'may_take_focus.ps1')
+if (-not (Test-MayTakeFocus)) { "refused: $(Get-FocusRefusal)"; exit 1 }
 Add-Type @"
 using System; using System.Runtime.InteropServices;
 public static class K {

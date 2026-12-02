@@ -25,7 +25,7 @@
 #[cfg(test)]
 mod tests;
 
-use crate::device::Engine;
+use crate::device::{Encoding, Engine};
 use crate::fail;
 use crate::kernels::cel_pixel::ink::InkBox;
 use crate::kernels::composite::{TILE_BYTES, TileAt};
@@ -125,8 +125,10 @@ impl Write {
 
     /// [`Self::changed`], the body that asks waiting for no GPU: `then` is
     /// told what each tile is on a thread of the engine's once the GPU
-    /// has said ([`Engine::read_buffer_then`]) — or nothing where the test
-    /// failed, and at once, here, where it submitted nothing.
+    /// has said ([`Engine::read_buffer_then_on`]) — or nothing where the
+    /// test failed, and at once, here, where it encoded nothing. Encoded on
+    /// `encoding` after what it holds — what made `put`'s tiles —, all of
+    /// it submitted before the read is asked.
     ///
     /// 🚨WHY (card opening-a-transform-box-holds-the-ui-over-half-a-second,
     /// 2026-11-20): a stamp's landing is a finished landing's question,
@@ -135,8 +137,9 @@ impl Write {
     /// the GPU's queue full (공통, S5_BA cut 352, 메인 PC 테스트 VM). As a
     /// fold's sizes are told (`Fold::folded_then`): the engine's thread
     /// goes on to the job behind this one.
-    pub(crate) fn changed_then(
+    pub(crate) fn changed_then_on(
         &self,
+        encoding: &mut Encoding,
         engine: &Engine,
         pool: &[wgpu::Buffer],
         put: &wgpu::Buffer,
@@ -144,11 +147,12 @@ impl Write {
         then: impl FnOnce(Option<Written>) + Send + 'static,
     ) {
         let cut = tiles_a_pass(engine, TILE_BYTES, 0).map(|most| (self.pages.per_pass(), most));
-        match cut.and_then(|cut| self.submitted_by(engine, pool, put, places, cut)) {
+        match cut.and_then(|cut| self.submitted_by(encoding, engine, pool, put, places, cut)) {
             None => then(None),
             Some(None) => then(Some(Written::default())),
             Some(Some(changed)) => {
-                engine.read_buffer_then(&changed, move |read| then(read.map(written_of)));
+                let read = move |read: Option<&[u8]>| then(read.map(written_of));
+                engine.read_buffer_then_on(encoding, &changed, read);
             }
         }
     }
@@ -163,19 +167,21 @@ impl Write {
         places: &[Option<TileAt>],
         cut: (usize, usize),
     ) -> Option<Written> {
-        match self.submitted_by(engine, pool, put, places, cut)? {
+        let mut encoding = Encoding::new(engine);
+        match self.submitted_by(&mut encoding, engine, pool, put, places, cut)? {
             None => Some(Written::default()),
-            Some(changed) => Some(written_of(&engine.read_buffer(&changed)?)),
+            Some(changed) => Some(written_of(&engine.read_buffer_on(&mut encoding, &changed)?)),
         }
     }
 
-    /// The test of `put`'s tiles beside `places` submitted, its passes
-    /// binding `per_pass` pages and taking `most` tiles at most: the
-    /// buffer the GPU writes each tile's word to, and then each one's box
-    /// ([`TILE_WORDS`] a tile in all) — none where no tile is asked, and
-    /// nothing is submitted.
+    /// The test of `put`'s tiles beside `places` encoded on `encoding`,
+    /// its passes binding `per_pass` pages and taking `most` tiles at
+    /// most: the buffer the GPU writes each tile's word to, and then each
+    /// one's box ([`TILE_WORDS`] a tile in all) — none where no tile is
+    /// asked, and nothing is encoded.
     fn submitted_by(
         &self,
+        encoding: &mut Encoding,
         engine: &Engine,
         pool: &[wgpu::Buffer],
         put: &wgpu::Buffer,
@@ -197,9 +203,7 @@ impl Write {
         fits(engine, &[changed_bytes], std::iter::empty())?;
         let changed = plane(engine, "write changed", changed_bytes);
         let cut = runs(places.iter().map(|place| place.map(|at| at.page)), None, per_pass, most);
-        let mut encoder = engine
-            .device()
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let encoder = encoding.encoder();
         let given = cut
             .iter()
             .map(|(run, pages)| {
@@ -212,7 +216,7 @@ impl Write {
                     })
                     .collect();
                 let first = [run.start as u32, places.len() as u32, 0, 0];
-                Given::new(engine, &mut encoder, &words, None, &first)
+                Given::new(engine, encoder, &words, None, &first)
             })
             .collect::<Option<Vec<Given>>>()?;
         let dispatches: Vec<Encoded> = cut
@@ -225,8 +229,7 @@ impl Write {
                 encoded(&self.pages, &self.changed, pool, pass, given, own)
             })
             .collect();
-        encode_on(engine, &mut encoder, &dispatches);
-        engine.queue.submit([encoder.finish()]);
+        encode_on(engine, encoder, &dispatches);
         Some(Some(changed))
     }
 
@@ -235,6 +238,18 @@ impl Write {
     /// the work; the caller waits.
     pub(crate) fn put(
         engine: &Engine,
+        pool: &[wgpu::Buffer],
+        put: &wgpu::Buffer,
+        writes: &[(usize, TileAt)],
+    ) -> Option<()> {
+        Self::put_on(&mut Encoding::new(engine), pool, put, writes)
+    }
+
+    /// [`Write::put`] encoded on `encoding` after what it holds — what
+    /// made `put`'s tiles —, and submitted with it. Nothing is encoded
+    /// where it fails.
+    pub(crate) fn put_on(
+        encoding: &mut Encoding,
         pool: &[wgpu::Buffer],
         put: &wgpu::Buffer,
         writes: &[(usize, TileAt)],
@@ -255,11 +270,7 @@ impl Write {
             }
             copies.push(Copied { from: (put, index as u64 * TILE_BYTES), into: (page, to), bytes: TILE_BYTES });
         }
-        let mut encoder = engine
-            .device()
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        copied(&mut encoder, copies);
-        engine.queue.submit([encoder.finish()]);
+        copied(encoding.encoder(), copies);
         Some(())
     }
 }

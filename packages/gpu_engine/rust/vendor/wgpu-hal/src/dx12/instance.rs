@@ -167,12 +167,33 @@ impl crate::Instance for super::Instance {
         &self,
         _surface_hint: Option<&super::Surface>,
     ) -> Vec<crate::ExposedAdapter<super::Api>> {
+        // ANICEL: every adapter listed (`expose_listed`).
+        self.expose_listed(|_| true)
+    }
+}
+
+impl super::Instance {
+    /// ANICEL — not wgpu's: the adapter whose LUID is `luid` ([`super::luid_word`]),
+    /// exposed as [`crate::Instance::enumerate_adapters`] exposes each — and
+    /// no other. `Adapter::expose` makes a D3D12 device on every adapter it
+    /// exposes, and the first device on an adapter loads its driver: an app
+    /// drawing on one of two GPUs loaded both drivers as its engine opened
+    /// (card a-warm-launch-takes-a-second-longer-than-build-1105, 2026-12-02 —
+    /// a first device on the Surface's Arc 140V took 1.0–1.2 s).
+    pub fn expose_by_luid(&self, luid: u64) -> Option<crate::ExposedAdapter<super::Api>> {
+        self.expose_listed(|listed| listed == luid).pop()
+    }
+
+    /// ANICEL: the adapters DXGI lists whose LUID `keep` keeps, each
+    /// exposed — what wgpu's `enumerate_adapters` did, for all of them.
+    fn expose_listed(&self, keep: impl Fn(u64) -> bool) -> Vec<crate::ExposedAdapter<super::Api>> {
         let adapters = auxil::dxgi::factory::enumerate_adapters(self.factory.clone());
         // ANICEL: of this listing alone (`Adapter::expose` notes each).
         super::REFUSED_ADAPTERS.lock().clear();
 
         adapters
             .into_iter()
+            .filter(|raw| keep(super::luid_word(unsafe { raw.GetDesc2() }.unwrap().AdapterLuid)))
             .filter_map(|raw| {
                 super::Adapter::expose(
                     raw,

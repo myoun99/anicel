@@ -15,6 +15,7 @@ import 'layer_process.dart';
 import 'project_frame_rate.dart' show secondsPlusFramesLabel;
 import 'se_dialogue_spacing.dart';
 import 'se_line_type.dart';
+import 'sheet_fixed_lines.dart' show SheetLine;
 import 'sheet_memo_side.dart';
 import 'sheet_paint_layer.dart' show SheetPaintLayer;
 import 'sheet_sources.dart';
@@ -472,7 +473,7 @@ class TimesheetDocument {
     // What each page writes of itself in its memo band (F-542), asked of its
     // caller as the pages stand: `cutSheetDocument` gathers it, the sheet's
     // geometry stays here.
-    List<List<String>> Function(SheetPages pages)? fixedLinesOfPages,
+    List<List<SheetLine>> Function(SheetPages pages)? fixedLinesOfPages,
     // The cuts it is 겸용 with, by name ([linkedCuts]) — the work's, which
     // `cutSheetDocument` reads.
     List<String> linkedCuts = const [],
@@ -748,10 +749,10 @@ class TimesheetDocument {
 
   /// What each page writes of itself over its memos, by page: a conte cell's
   /// fixed lines (`SheetFixedLines`, F-542), never in a memo.
-  final List<List<String>> pageFixedLines;
+  final List<List<SheetLine>> pageFixedLines;
 
   /// The fixed lines on page [page], none where it writes none.
-  List<String> fixedLinesOf(int page) =>
+  List<SheetLine> fixedLinesOf(int page) =>
       page >= 0 && page < pageFixedLines.length
       ? pageFixedLines[page]
       : const [];
@@ -945,36 +946,33 @@ class TimesheetDocument {
     return cells;
   }
 
-  /// The first camera column: keyframe rows with motion lines between
-  /// successive keyframes, and over each stretch the camera moves along
-  /// its move's name ([cameraMoves], I-73 ⑤) — on the stretch's rows with
-  /// their place in it, as an instruction column carries a span's name, to
-  /// be written once on its middle row (「타임시트 CAM 첫 칸에도 같은
-  /// 이름」). The key that ends a stretch begins the next, so it carries the
-  /// next one. A key's row writes the key as every surface does
-  /// ([TimesheetCell.keyLabel]).
+  /// The first camera column: keyframe rows, and over each stretch the
+  /// camera moves along ([cameraMoves], I-73 ⑤) a line from its key to the
+  /// next with its move's name — on the stretch's rows with their place in
+  /// it, as an instruction column carries a span's name, to be written once
+  /// on its middle row (「타임시트 CAM 첫 칸에도 같은 이름」). The key that
+  /// ends a stretch begins the next, so it carries the next one. A key's
+  /// row writes the key as every surface does ([TimesheetCell.keyLabel]).
+  ///
+  /// 🗣️유저 2026-12-01: 「카메라지시란에 6f랑 15f랑 선이 이어져있거든?
+  /// 멈춘구간은 선 안긋도록」 · 「타임라인행도 끊도록 통일하자」 — a stretch
+  /// it stands still along has its keys and nothing between them, the line
+  /// asking what the name asks, as the camera row's does
+  /// (`PropertyLaneRow.keyLineStretches`).
+  /// ↩️Every two keys in a row were joined, whether it moved or not.
   static List<TimesheetCell> _cameraCells({
     required Cut cut,
     required int rowCount,
     CameraInstructionDef? Function(String instructionId)? defById,
   }) {
     final cells = List<TimesheetCell>.filled(rowCount, TimesheetCell.blank);
-    final keyframeRows = [
-      for (final frame in cut.camera.keyframes.keys)
-        if (frame < rowCount) frame,
-    ];
     final names = transformKeyAgreedNames(cut.camera.track);
-    for (var index = 0; index < keyframeRows.length; index += 1) {
-      final row = keyframeRows[index];
-      cells[row] = TimesheetCell(
-        TimesheetCellKind.cameraKey,
-        keyLabel: cameraKeyLabel(names[row], row),
-      );
-      if (index + 1 < keyframeRows.length) {
-        final nextRow = keyframeRows[index + 1];
-        for (var span = row + 1; span < nextRow; span += 1) {
-          cells[span] = const TimesheetCell(TimesheetCellKind.cameraSpan);
-        }
+    for (final row in cut.camera.keyframes.keys) {
+      if (row < rowCount) {
+        cells[row] = TimesheetCell(
+          TimesheetCellKind.cameraKey,
+          keyLabel: cameraKeyLabel(names[row], row),
+        );
       }
     }
     for (final move in cameraMoves(cut.camera.track)) {
@@ -984,7 +982,7 @@ class TimesheetDocument {
       final word = cameraMoveWord(move, (id) => defById?.call(id));
       for (var row = move.from; row < move.to; row += 1) {
         cells[row] = TimesheetCell(
-          cells[row].kind,
+          row == move.from ? cells[row].kind : TimesheetCellKind.cameraSpan,
           label: word,
           spanLength: move.to - move.from + 1,
           spanOffset: row - move.from,

@@ -40,7 +40,8 @@ jobs:
     # 50 since the fx plugins' engine is built here: the Rust engine's build
     # hook builds Wasmtime with it, for the Mac the parity runs on and for
     # the iPad, from cold (apple.yml says how long). ↩️It was C's prebuilt
-    # engine and an iPad build from source until 2026-11-08.
+    # engine and an iPad build from source until 2026-11-08. ↩️Wasmtime
+    # left with the spec 1 fx host (fx-plugin-sdk-publish, 2026-12-02).
     # 90 since the C engine went (2026-11-13): the tests below open the GPU
     # engine on this Mac's virtual GPU, and round 1091 was cancelled at 50
     # minutes inside them (run 43724266096 — 221 files at 10 suites, still

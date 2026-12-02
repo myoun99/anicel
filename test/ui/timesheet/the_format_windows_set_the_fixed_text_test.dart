@@ -10,7 +10,6 @@ import 'package:anicel/src/models/layer_link_registry.dart';
 import 'package:anicel/src/models/layer_section_defaults.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
-import 'package:anicel/src/models/timesheet_document.dart';
 import 'package:anicel/src/models/sheet_memo_side.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
@@ -140,14 +139,20 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    TimesheetDocument sheet(WidgetTester tester) => tester
+    TimesheetDocumentPainter painterOf(WidgetTester tester) => tester
         .widgetList<CustomPaint>(find.byType(CustomPaint))
         .map((paint) => paint.painter)
         .whereType<TimesheetDocumentPainter>()
-        .first
-        .document;
+        .first;
 
-    List<String> linesOn(WidgetTester tester) => sheet(tester).fixedLinesOf(0);
+    /// The lines page 0 prints, down the left memo and on down the right.
+    List<String> linesOn(WidgetTester tester) {
+      final painter = painterOf(tester);
+      return [
+        for (final side in SheetMemoSide.values)
+          ...painter.layout.fixedLinesOn(0, side, face: painter.face),
+      ];
+    }
 
     testWidgets('🎯the memo field opens under the lines — where the page '
         'prints what is typed there', (tester) async {
@@ -164,8 +169,9 @@ void main() {
 
       expect(linesOn(tester), isNotEmpty, reason: '⛔전제');
       const side = SheetMemoSide.left;
-      expect(target.textRect, layout.memoWordsRect(0, side));
-      expect(target.box, layout.memoEditBox(0, side));
+      final face = painterOf(tester).face;
+      expect(target.textRect, layout.memoWordsRect(0, side, face: face));
+      expect(target.box, layout.memoEditBox(0, side, face: face));
       expect(
         target.box.top,
         layout.memoSideRect(0, side).top +
@@ -266,15 +272,15 @@ void main() {
       tester,
     ) async {
       await pumpHost(tester, project: work(elsewhere: true));
-      expect(sheet(tester).linkedCuts, ['B', 'D']);
+      expect(painterOf(tester).document.linkedCuts, ['B', 'D']);
       expect(linesOn(tester), hasLength(1), reason: 'the fade\'s alone');
 
       session.cutVerbs.renameCuts({const CutId('D'): 'D2'});
       await tester.pumpAndSettle();
-      expect(sheet(tester).linkedCuts, ['B', 'D2']);
+      expect(painterOf(tester).document.linkedCuts, ['B', 'D2']);
       session.cutVerbs.renameCuts({const CutId('B'): 'B2'});
       await tester.pumpAndSettle();
-      expect(sheet(tester).linkedCuts, ['B2', 'D2']);
+      expect(painterOf(tester).document.linkedCuts, ['B2', 'D2']);
     });
 
     testWidgets('🎯…whether the sheet writes its lines or not', (tester) async {
@@ -285,7 +291,7 @@ void main() {
 
       expect(session.timesheetInfo.sheetFixedText, isFalse, reason: '⛔전제');
       expect(linesOn(tester), isEmpty);
-      expect(sheet(tester).linkedCuts, ['B']);
+      expect(painterOf(tester).document.linkedCuts, ['B']);
     });
   });
 

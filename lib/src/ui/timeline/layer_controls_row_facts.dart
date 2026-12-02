@@ -55,6 +55,9 @@ typedef LayerControlsRowFacts = ({
   ControlsRowFace layer,
   bool hasLanes,
   bool lanesExpanded,
+  // I-187: whether the row stands big — view state, which the Layer
+  // cannot see.
+  bool big,
   int depth,
   GroupFoldFace groupFold,
   LayerFxState fxState,
@@ -130,6 +133,7 @@ LayerControlsRowFacts layerControlsRowFacts(
     layer: ControlsRowFace(row.layer),
     hasLanes: hasLanes,
     lanesExpanded: hooks.expandedLaneLayerIds.contains(id),
+    big: row.big,
     depth: row.depth,
     groupFold: fold.face,
     fxState: hooks.layerFxStateOf?.call(id) ?? LayerFxState.on,
@@ -194,6 +198,9 @@ Widget layerControlsRowFrom(
     hasLanes: facts.hasLanes,
     lanesExpanded: facts.lanesExpanded,
     onToggleLanes: hooks.onToggleLayerLanes,
+    big: facts.big,
+    onToggleBigRow: hooks.onToggleBigRow,
+    pictures: hooks.rowPictures,
     depth: facts.depth,
     // One fold twirl: a folder folds its members, an attach base folds
     // its attach rows by side — the one answer both grids ask for.

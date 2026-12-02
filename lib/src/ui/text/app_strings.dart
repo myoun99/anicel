@@ -1235,6 +1235,11 @@ enum AppStrings {
   /// 레이어 · 프레임은 아이콘 말고 텍스트), so all three need a short word.
   String get tlCut => _s('tlCut');
   String get cutCommands => _s('cutCommands');
+  /// The cut button's row for the active cut's length, and the title of
+  /// the window it opens: 🗣️call-the-cut-end-the-cut-length (유저
+  /// 2026-12-02): 「엔드라인의 호칭 자체도 컷 길이로 하고 그 ui를 부르는
+  /// 말만 엔드라인으로」 — the length is the cut length (カット尺), and only
+  /// the line on the rulers is the end line. ↩️It read 「엔드라인」.
   String get cutEndLine => _s('cutEndLine');
   String get cutSettingsTitle => _s('cutSettingsTitle');
 
@@ -2377,6 +2382,8 @@ enum AppStrings {
   String get railAddToTimesheet => _s('railAddToTimesheet');
   String get railCollapseLanes => _s('railCollapseLanes');
   String get railExpandLanes => _s('railExpandLanes');
+  String get railShowRowBig => _s('railShowRowBig');
+  String get railShowRowSmall => _s('railShowRowSmall');
   String get railOnionSkinOn => _s('railOnionSkinOn');
   String get railOnionSkin => _s('railOnionSkin');
   String get railLaneGraphOn => _s('railLaneGraphOn');
@@ -2839,7 +2846,7 @@ enum AppStrings {
     'memoryItemPanelRasters': 'Panel rasters',
     'memoryItemViewerPages': 'Viewer pages',
     'memoryItemImageCache': 'Image cache',
-    'memoryItemStoryboardThumbnails': 'Storyboard thumbnails',
+    'memoryItemStoryboardThumbnails': 'Thumbnails',
     'memoryItemSheetImages': 'Sheet images',
     'memoryItemTextImages': 'Text images',
     'memoryItemStrokePreviews': 'Stroke previews',
@@ -3062,7 +3069,7 @@ enum AppStrings {
     'systemStatusHelp':
         'Which implementation each subsystem is running right now. Fallback paths keep the app working but usually run slower — the names are searchable if you want the details.',
     'cutCommands': 'Cut commands',
-    'cutEndLine': 'End line',
+    'cutEndLine': 'Cut length',
     'cutSettingsTitle': 'Cut settings',
     'mediaActions': 'Media actions',
     'mediaPoolEmpty': 'No media',
@@ -3851,6 +3858,8 @@ enum AppStrings {
     'railAddToTimesheet': 'Add to timesheet',
     'railCollapseLanes': 'Collapse lanes',
     'railExpandLanes': 'Expand lanes',
+    'railShowRowBig': 'Show the row big',
+    'railShowRowSmall': 'Show the row small',
     'railOnionSkinOn': 'Onion skin (on)',
     'railOnionSkin': 'Onion skin',
     'railLaneGraphOn': 'Graph (on)',
@@ -4425,7 +4434,7 @@ enum AppStrings {
     'memoryItemPanelRasters': 'パネルのラスター',
     'memoryItemViewerPages': 'ビューアのページ',
     'memoryItemImageCache': '画像キャッシュ',
-    'memoryItemStoryboardThumbnails': '絵コンテのサムネイル',
+    'memoryItemStoryboardThumbnails': 'サムネイル',
     'memoryItemSheetImages': '用紙の画像',
     'memoryItemTextImages': '文字の画像',
     'memoryItemStrokePreviews': 'ストロークのプレビュー',
@@ -4838,12 +4847,12 @@ enum AppStrings {
     'shortcutAction.canvas-zoom-in': 'ズームイン',
     'shortcutAction.canvas-zoom-out': 'ズームアウト',
     'cutCommands': 'カット操作',
-    'cutEndLine': 'エンドライン',
+    'cutEndLine': 'カット尺',
     'shortcutAction.cut-new': '新規カット',
     'shortcutAction.cut-rename': 'カット名を変更',
     'shortcutAction.cut-edit-note': 'カットメモを編集',
     'shortcutAction.cut-settings': 'カット設定',
-    'shortcutAction.cut-end-line': 'エンドライン',
+    'shortcutAction.cut-end-line': 'カット尺',
     'cutSettingsTitle': 'カット設定',
     'mediaActions': 'メディア操作',
     'mediaPoolEmpty': 'メディアがありません',
@@ -5790,6 +5799,8 @@ enum AppStrings {
     'railAddToTimesheet': 'シートに載せる',
     'railCollapseLanes': 'レーンを畳む',
     'railExpandLanes': 'レーンを展開',
+    'railShowRowBig': '行を大きく表示',
+    'railShowRowSmall': '行を元の大きさに戻す',
     'railOnionSkinOn': 'オニオンスキン（オン）',
     'railOnionSkin': 'オニオンスキン',
     'railLaneGraphOn': 'グラフ（オン）',
@@ -6399,7 +6410,7 @@ enum AppStrings {
     'memoryItemPanelRasters': '패널 래스터',
     'memoryItemViewerPages': '뷰어 페이지',
     'memoryItemImageCache': '이미지 캐시',
-    'memoryItemStoryboardThumbnails': '콘티 썸네일',
+    'memoryItemStoryboardThumbnails': '썸네일',
     'memoryItemSheetImages': '용지 이미지',
     'memoryItemTextImages': '글자 이미지',
     'memoryItemStrokePreviews': '스트로크 미리보기',
@@ -6825,12 +6836,12 @@ enum AppStrings {
     'shortcutAction.canvas-zoom-in': '확대',
     'shortcutAction.canvas-zoom-out': '축소',
     'cutCommands': '컷 명령',
-    'cutEndLine': '엔드라인',
+    'cutEndLine': '컷 길이',
     'shortcutAction.cut-new': '새 컷',
     'shortcutAction.cut-rename': '컷 이름 변경',
     'shortcutAction.cut-edit-note': '컷 메모 편집',
     'shortcutAction.cut-settings': '컷 설정',
-    'shortcutAction.cut-end-line': '엔드라인',
+    'shortcutAction.cut-end-line': '컷 길이',
     'cutSettingsTitle': '컷 설정',
     'mediaActions': '미디어 작업',
     'mediaPoolEmpty': '미디어가 없습니다',
@@ -7768,6 +7779,8 @@ enum AppStrings {
     'railAddToTimesheet': '시트에 올리기',
     'railCollapseLanes': '레인 접기',
     'railExpandLanes': '레인 펼치기',
+    'railShowRowBig': '행 크게 보기',
+    'railShowRowSmall': '행 원래 크기로',
     'railOnionSkinOn': '어니언 스킨 (켜짐)',
     'railOnionSkin': '어니언 스킨',
     'railLaneGraphOn': '그래프 (켜짐)',
@@ -8862,12 +8875,12 @@ enum AppStrings {
     'shortcutAction.canvas-zoom-in': 'Zoom avant',
     'shortcutAction.canvas-zoom-out': 'Zoom arrière',
     'cutCommands': 'Commandes de plan',
-    'cutEndLine': 'Ligne de fin',
+    'cutEndLine': 'Durée du plan',
     'shortcutAction.cut-new': 'Nouveau plan',
     'shortcutAction.cut-rename': 'Renommer le plan',
     'shortcutAction.cut-edit-note': 'Modifier la note du plan',
     'shortcutAction.cut-settings': 'Réglages du plan',
-    'shortcutAction.cut-end-line': 'Ligne de fin',
+    'shortcutAction.cut-end-line': 'Durée du plan',
     'cutSettingsTitle': 'Réglages du plan',
     'mediaActions': 'Actions média',
     'mediaPoolEmpty': 'Aucun média',
@@ -9917,6 +9930,8 @@ enum AppStrings {
     'railAddToTimesheet': 'Mettre sur la feuille',
     'railCollapseLanes': 'Replier les pistes',
     'railExpandLanes': 'Déplier les pistes',
+    'railShowRowBig': 'Agrandir la ligne',
+    'railShowRowSmall': 'Rétablir la taille de la ligne',
     'railOnionSkinOn': "Pelure d'oignon (activée)",
     'railOnionSkin': "Pelure d'oignon",
     'railLaneGraphOn': 'Graphique (activé)',
@@ -10910,12 +10925,12 @@ enum AppStrings {
     'shortcutAction.canvas-zoom-in': '放大',
     'shortcutAction.canvas-zoom-out': '缩小',
     'cutCommands': '镜头命令',
-    'cutEndLine': '结束线',
+    'cutEndLine': '镜头时长',
     'shortcutAction.cut-new': '新建镜头',
     'shortcutAction.cut-rename': '重命名镜头',
     'shortcutAction.cut-edit-note': '编辑镜头备注',
     'shortcutAction.cut-settings': '镜头设置',
-    'shortcutAction.cut-end-line': '结束线',
+    'shortcutAction.cut-end-line': '镜头时长',
     'cutSettingsTitle': '镜头设置',
     'mediaActions': '媒体操作',
     'mediaPoolEmpty': '没有媒体',
@@ -11826,6 +11841,8 @@ enum AppStrings {
     'railAddToTimesheet': '放上摄影表',
     'railCollapseLanes': '折叠轨道',
     'railExpandLanes': '展开轨道',
+    'railShowRowBig': '放大显示该行',
+    'railShowRowSmall': '恢复该行大小',
     'railOnionSkinOn': '洋葱皮（开）',
     'railOnionSkin': '洋葱皮',
     'railLaneGraphOn': '图表（开）',

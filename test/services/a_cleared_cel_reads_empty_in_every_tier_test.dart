@@ -13,6 +13,7 @@ import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
 import 'package:anicel/src/services/persistence/brush_drawing_binary_codec.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/a_project_showing_its_cels.dart';
 import '../helpers/cel_text_fixture.dart';
 import '../helpers/project_scratch_folder.dart';
 
@@ -102,7 +103,7 @@ void main() {
     });
 
     Future<void> save(BrushFrameStore store) => const AnicelFileService().save(
-      project: createDefaultProject(),
+      project: showingCuts(createDefaultProject(), [celTextTestKey.cutId]),
       brushFrameStore: store,
       filePath: path,
     );

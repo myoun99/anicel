@@ -33,7 +33,7 @@ use super::blur::{Blurs, Cover, blurs_anything, window_of};
 use super::landing::{self, Asked, Finished, Laid, Landed, Over, box_of, under_of};
 use super::mix::{Ground, MixRun, Mixes, Mixing, Step};
 use super::{Dab, Dabs, Paper, Second, StrokeTile};
-use crate::device::Engine;
+use crate::device::{Encoding, Engine};
 use crate::fail;
 use crate::kernels::composite::{Composite, TILE, TILE_BYTES, TILE_TEXELS, TileAt, TileSet};
 use crate::kernels::pool::{Cel, Pool};
@@ -322,9 +322,12 @@ impl Stroke {
     /// tile in their order, as [`Stroke::land`] lays them before it puts
     /// them — `pages` the pool's as they stood when the places were booked:
     /// a landing on its way, put on the engine's thread with no wait
-    /// (`gpu_engine_stroke_land_unwaited`).
-    pub(crate) fn made(
+    /// (`gpu_engine_stroke_land_unwaited`). Encoded on `encoding`, on the
+    /// engine's thread, so what puts it is submitted with it
+    /// ([`landing::made_on`]).
+    pub(crate) fn made_on(
         &self,
+        encoding: &mut Encoding,
         engine: &Engine,
         (composite, pages): (&Composite, &[wgpu::Buffer]),
         asked: &[Asked],
@@ -333,7 +336,7 @@ impl Stroke {
         self.unrefused()?;
         let set = self.view_of(asked, pages.len() as u16)?;
         let over = Over { pages: &self.view, set };
-        landing::made(engine, composite, pages, over, asked, laid).map(|made| made.out)
+        landing::made_on(encoding, engine, composite, pages, over, asked, laid).map(|made| made.out)
     }
 
     /// What each of `tiles` — tiles this stroke's landings put, lying on

@@ -1757,7 +1757,12 @@ class _Room implements PictureRoom {
   bool makeRoomFor({required int bytes, required int step}) =>
       pictures.store.enforceBudget(
         maxBytes: this.bytes - bytes,
-        wantedAt: pictures.wantedAt(demand()),
+        // As far as what is held fits: no window weighed here.
+        wantedAt: pictures.wantedAt(
+          demand(),
+          room: this.bytes,
+          toComeWeighs: 0,
+        ),
         laterThan: step,
       );
 

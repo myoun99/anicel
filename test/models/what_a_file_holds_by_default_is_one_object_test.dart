@@ -1,7 +1,11 @@
 import 'package:anicel/src/models/frame.dart';
+import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/se_dialogue_spacing.dart';
 import 'package:anicel/src/models/se_line_type.dart';
+import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Card a-cut-holds-four-thousand-objects-on-the-dart-heap (2026-11-30):
@@ -40,6 +44,30 @@ void main() {
       ),
       isTrue,
     );
+  });
+
+  // 12-02: after the one read, a row's empty spans and empty timeline were
+  // what a file still held most often twice over (249 maps in S5_BA).
+  test('rows that show no block and store no span hold the one empty '
+      'timeline and the one empty span map, and a row that shows a block '
+      'holds its own', () {
+    Layer row(String id, Map<int, TimelineExposure> timeline) => Layer(
+      id: LayerId(id),
+      name: id,
+      frames: [Frame(id: FrameId(id), duration: 1, strokes: const [])],
+      timeline: timeline,
+    );
+    final first = row('a', const {});
+    final second = row('b', const {});
+    expect(identical(first.timeline, second.timeline), isTrue);
+    expect(identical(first.instructions, second.instructions), isTrue);
+
+    final shown = row('c', {
+      0: const TimelineExposure.drawing(FrameId('c'), length: 1),
+    });
+    expect(shown.timeline.keys, [0]);
+    expect(identical(shown.timeline, first.timeline), isFalse);
+    expect(first.timeline, isEmpty, reason: 'the one empty map unwritten');
   });
 
   test('a track that keys nothing is the one empty track of its type, and '

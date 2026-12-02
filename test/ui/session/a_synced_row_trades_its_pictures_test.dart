@@ -87,7 +87,7 @@ void main() {
     final mirrorCel = s.layerById(mirror)!.baseFrameLinks[baseCel]!;
     expect(
       celPixelsOf(s.dragPreview.value, base, baseCel),
-      (row: mirror, cel: mirrorCel),
+      (row: mirror, cel: mirrorCel, cut: null),
       reason: 'while the hand is down, the base cel shows the picture coming '
           'to it — still in the mirror\'s cel',
     );

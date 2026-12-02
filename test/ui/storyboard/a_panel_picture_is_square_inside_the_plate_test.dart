@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -15,6 +16,8 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/ui/panel_picture_paint.dart'
+    show panelPartingWidth;
 import 'package:anicel/src/ui/storyboard_panel.dart';
 import 'package:anicel/src/ui/timeline/timeline_cell_style.dart'
     show timelineBlockCornerRadiusAt;
@@ -109,13 +112,22 @@ void main() {
     painter.paint(spy, tester.getSize(cutBlocksFinder()));
 
     final blocks = painter.blocks();
+    // Each panel stands back a parting from its start, and the block's last
+    // from the block's end too (🗣️cut-blocks-need-a-line-between-them-Q1,
+    // 유저 2026-12-02: 「양끝의 그림소재를 옆으로 1px 이동해서 그 사이로 띠
+    // 바탕색이 보이는거마냥」). ↩️A panel's slot was its frames' whole
+    // stretch.
+    const part = panelPartingWidth;
     final slots = [
       for (final block in blocks)
         for (final cell in block.cells)
           Rect.fromLTRB(
-            block.rect.left + cell.startIndex * ppf,
+            block.rect.left + cell.startIndex * ppf + part,
             block.strip.top,
-            block.rect.left + cell.endIndexExclusive * ppf,
+            math.min(
+              block.rect.left + cell.endIndexExclusive * ppf,
+              block.strip.right - part,
+            ),
             block.strip.bottom,
           ),
     ];

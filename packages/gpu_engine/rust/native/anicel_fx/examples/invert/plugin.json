@@ -1,0 +1,9 @@
+{
+  "spec": 2,
+  "id": "com.example.invert",
+  "name": "Invert",
+  "vendor": "Anicel SDK example",
+  "version": "1.0.0",
+  "can": ["gpu"],
+  "params": []
+}

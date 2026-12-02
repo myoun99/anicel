@@ -15,13 +15,13 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show ValueNotifier;
 
 import '../../models/brush_frame_key.dart';
-import '../../models/conte/conte_ink_keys.dart';
+import '../../models/cel_owners.dart';
 import '../../models/cut_id.dart';
+import '../../models/layer_id.dart';
 import '../../models/layer_sections.dart' show TimelineSection;
 import '../../models/media_asset.dart' show MediaCarry;
 import '../../models/playback_mode.dart' show defaultPlaybackMode;
 import '../../models/project.dart';
-import '../../models/viewer_ink_keys.dart';
 import '../../native/engine_tile_ledger.dart' show EngineTileLedger;
 import '../../services/brush_frame_store.dart';
 import '../../services/diagnostics/memory_black_box.dart';
@@ -41,6 +41,8 @@ import '../../services/media/project_media_sources.dart'
         mediaLeftBehind,
         projectMediaSources;
 import '../../services/persistence/anicel_file_service.dart';
+import '../../services/persistence/anicel_incremental_writer.dart'
+    show AnicelWrittenSpans;
 import '../../services/persistence/anicel_project_archive.dart'
     show AnicelSessionFields, projectDisplayName;
 import '../../services/persistence/coordinated_project_swap.dart';
@@ -77,14 +79,20 @@ import 'live_stroke_landing.dart';
 
 /// Who a save tells what it is doing: how far it is, and which
 /// [SaveStretch] it is in — the two lines of its window, handed down every
-/// road together (F-494).
+/// road together (F-494) — and which spans of which file it wrote in
+/// place, for a working copy's hand-back (PICK-7).
 typedef _SaveTold = ({
   void Function(double)? onProgress,
   void Function(SaveStretch stretch)? onStretch,
+  void Function(String path, AnicelWrittenSpans wrote)? onWrote,
 });
 
 /// A save nobody watches.
-const _SaveTold _toldNobody = (onProgress: null, onStretch: null);
+const _SaveTold _toldNobody = (
+  onProgress: null,
+  onStretch: null,
+  onWrote: null,
+);
 
 /// What every road of a save carries besides its path: THE PROJECT IT IS
 /// WRITING, the media the archive stores, the conforms beside them, the
@@ -153,6 +161,7 @@ class ProjectFileDoor {
     required TimelineZoomMemory timelineZoom,
     required PanelViewMemory panelViews,
     required ValueNotifier<LaneGraphsView> laneGraphs,
+    required ValueNotifier<Set<LayerId>> bigRows,
     required ValueNotifier<Set<TimelineSection>> hiddenSections,
     required MediaFileViews mediaFileViews,
   }) : _file = file,
@@ -160,6 +169,7 @@ class ProjectFileDoor {
        _timelineZoom = timelineZoom,
        _panelViews = panelViews,
        _laneGraphs = laneGraphs,
+       _bigRows = bigRows,
        _hiddenSections = hiddenSections,
        _mediaFileViews = mediaFileViews,
        _failedCopies = failedCopies,
@@ -197,6 +207,10 @@ class ProjectFileDoor {
   /// Whose header graphs and pinned lanes a save keeps and an open puts
   /// back ([ProjectResume.laneGraphs]) — the rail's (`RailView.laneGraphs`).
   final ValueNotifier<LaneGraphsView> _laneGraphs;
+
+  /// Whose big rows a save keeps and an open puts back
+  /// ([ProjectResume.bigRows], I-187) — the rail's (`RailView.bigRowIds`).
+  final ValueNotifier<Set<LayerId>> _bigRows;
 
   /// Whose hidden SE and camera sections a save keeps and an open puts
   /// back ([ProjectResume.hiddenSections], H77) — the rail's
@@ -350,24 +364,34 @@ class ProjectFileDoor {
     MemoryBlackBox.begin('save');
     try {
       // A working copy's save is half the save: the document behind it
-      // takes the other half, whole.
-      final handsBack = ProviderDocuments.documentBehind(filePath) != null;
+      // takes the other half — what this save wrote of the copy, or the
+      // whole copy.
+      final handBack = ProviderDocuments.handBackOf(filePath);
+      AnicelWrittenSpans? wrote;
       await _saveSomewhere(
         filePath,
         asked: asked,
         told: (
-          onProgress: !handsBack || onProgress == null
+          onProgress: handBack == null || onProgress == null
               ? onProgress
               : (done) => onProgress(done / 2),
           onStretch: onStretch,
+          onWrote: handBack == null
+              ? null
+              : (path, spans) {
+                  if (namesTheSameFile(path, filePath)) {
+                    wrote = spans;
+                  }
+                },
         ),
       );
-      if (handsBack) {
-        await _handBackToItsDocument(filePath, (
+      if (handBack != null) {
+        await _handBackToItsDocument(handBack, wrote, (
           onProgress: onProgress == null
               ? null
               : (done) => onProgress(0.5 + done / 2),
           onStretch: onStretch,
+          onWrote: null,
         ));
       }
     } finally {
@@ -378,9 +402,11 @@ class ProjectFileDoor {
 
   /// 🚨★★★**A PROJECT FROM A PROVIDER DOCUMENT IS SAVED WHEN THE DOCUMENT
   /// HAS IT** (PICK-7, 유저 2026-09-27: 「저장은 통째로 다시 쓴다」). The
-  /// save before this wrote [workingCopy] — incrementally, like any local
-  /// file — and this hands the whole file back to the document it was
-  /// opened from ([ProviderDocuments.publish]).
+  /// save before this wrote the working copy — incrementally, like any
+  /// local file — and this hands it back to the document it was opened
+  /// from ([DocumentHandBack.publish]): the spans the save [wrote] in
+  /// place, when it says, or the whole file (「통째로 다시쓸수밖에
+  /// 없는건가? 증분저장못하고」).
   ///
   /// A provider that will not take it leaves the work in the working copy,
   /// in this run's room, and the session UNSAVED: the document does not
@@ -392,19 +418,18 @@ class ProjectFileDoor {
   /// ⛔It is never retired the way a failed copy is: the session reads from
   /// it.
   Future<void> _handBackToItsDocument(
-    String workingCopy,
+    DocumentHandBack handBack,
+    AnicelWrittenSpans? wrote,
     _SaveTold told,
   ) async {
     if (_file.failedCopy != null) {
       // The save went to a failed copy, not here: nothing new to hand on.
       return;
     }
+    final workingCopy = handBack.workingCopy;
     told.onStretch?.call(SaveStretch.handingBack);
     try {
-      await ProviderDocuments.publish(
-        workingCopy,
-        onProgress: told.onProgress,
-      );
+      await handBack.publish(wrote: wrote, onProgress: told.onProgress);
     } on Object catch (error) {
       _file.markDirty();
       _failedCopies.record(workingCopy, workingCopy);
@@ -616,7 +641,10 @@ class ProjectFileDoor {
   }) async {
     final cleanAsOf = await _settleWorkInFlight(asked);
     final carry = await _keepWhatItLeavesBehind(
-      _carryFor(path, told: (onProgress: onProgress, onStretch: onStretch)),
+      _carryFor(
+        path,
+        told: (onProgress: onProgress, onStretch: onStretch, onWrote: null),
+      ),
     );
     celsLostToAMissingFile = await _saveArchive(path, carry, adoptRefs: false);
     return (
@@ -753,7 +781,7 @@ class ProjectFileDoor {
   /// The solo really does flip the rows' eyes — 유저's own rule (「REAL eye
   /// flips」, 2026-08-29) — so a save cannot just decline to look at them.
   /// It asks the thing that already knows what they were:
-  /// [VisibilitySolo.projectAsSavedWithoutSolo], which is identity when no
+  /// [VisibilitySolo.projectAsSaved], which is the project itself when no
   /// solo is up.
   ///
   /// ⛔ONE read, not one per road. The media sources are resolved from the
@@ -777,9 +805,7 @@ class ProjectFileDoor {
   /// it was saved FROM — and a Save As back onto the first file rewrote it
   /// with another name, moving every entry behind it.
   _SaveCarry _carryFor(String namedAfter, {_SaveTold told = _toldNobody}) {
-    final saved = _solo.projectAsSavedWithoutSolo(
-      _project.repository.requireProject(),
-    );
+    final saved = _solo.projectAsSaved;
     final name = projectDisplayName(namedAfter);
     final project = saved.name == name ? saved : saved.copyWith(name: name);
     return (
@@ -846,7 +872,7 @@ class ProjectFileDoor {
     final copying = left.fold(0, (sum, entry) => sum + entry.length);
     final whole = File(boundFile).lengthSync();
     final share = copying / (whole > copying ? whole : copying);
-    final (:onProgress, :onStretch) = carry.told;
+    final (:onProgress, :onStretch, :onWrote) = carry.told;
     onStretch?.call(SaveStretch.keepingLeftBehind);
     await _staging.keepLeftBehind(
       boundFile,
@@ -865,6 +891,7 @@ class ProjectFileDoor {
             ? null
             : (done) => onProgress(share + (1 - share) * done),
         onStretch: onStretch,
+        onWrote: onWrote,
       ),
     );
   }
@@ -901,6 +928,10 @@ class ProjectFileDoor {
     ),
     onProgress: carry.told.onProgress,
     onStretch: carry.told.onStretch,
+    onWrote: switch (carry.told.onWrote) {
+      final heard? => (wrote) => heard(filePath, wrote),
+      null => null,
+    },
     heldEntries: _file.heldArchiveEntries,
     adoptRefs: adoptRefs,
     rewriteWhole: rewriteWhole,
@@ -957,6 +988,7 @@ class ProjectFileDoor {
     layerAxisOffsets: _panelViews.layerAxisOffsets.awayFromTheStart,
     rulerView: _panelViews.rulerView.value,
     laneGraphs: _laneGraphs.value,
+    bigRows: _bigRows.value,
     hiddenSections: _hiddenSections.value,
     mediaFileViews: _mediaFileViews.views,
   );
@@ -1269,6 +1301,13 @@ class ProjectFileDoor {
     // session, skipping only the ids in use, so a graph kept for a row
     // deleted since would open on the next row minted with its id.
     _laneGraphs.value = _graphsOnRowsOf(project, resume.laneGraphs);
+    // The big rows as they stood (I-187) — each a row the project still
+    // has, for the graphs' reason.
+    final rows = projectLayerIdValues(project);
+    _bigRows.value = {
+      for (final row in resume.bigRows)
+        if (rows.contains(row.value)) row,
+    };
     // Each file the viewers showed, at the page and the framing it was left
     // at (F-382) — set before a viewer is seeded from the project.
     _mediaFileViews.standAt(resume.mediaFileViews);
@@ -1371,20 +1410,19 @@ Future<ProjectFileRead> readProjectFile(
   );
 }
 
-/// Every cut the project holds — what a loaded envelope's or timesheet's
-/// ink is checked against.
-Set<CutId> _everyCutId(Project project) => {
-  for (final track in project.tracksOfEveryTimeline)
-    for (final cut in track.cuts) cut.id,
-};
-
 /// The loaded cels, split by the store that owns them — the drawings', or
 /// a sheet's ink store ([RenderCaches.sheetInkStoreFor]) — and PRUNED of
-/// the ink whose owner no longer exists in the project being opened.
+/// every cel whose owner no longer exists in the project being opened
+/// ([CelOwners]).
 ///
-/// The load boundary is where "ink dies with its owner" becomes permanent
-/// (saving never prunes, so an undone delete keeps its ink within the
-/// session). The owner is what the key carries ([_InkOwners]).
+/// The load boundary is where "a picture dies with its owner" becomes
+/// permanent: within a session a save keeps the pictures no owner shows
+/// whose bytes are in that file alone, so an undone delete still has them
+/// (`AnicelFileService.save`); the next open lets them go, and its first
+/// save takes their names out of the file. 🗣️keep-every-save-light-and-
+/// every-file-small-Q1 (유저 2026-12-03, 「열 때 걷고, 세션 중 저장도 안
+/// 쓴다」) — ↩️till then the drawings were never pruned and only the ink
+/// was (R5, 07-29: 「saving never prunes」).
 ({
   Map<BrushFrameKey, AnicelCelFileRef> main,
   Map<BrushFrameStore, Map<BrushFrameKey, AnicelCelFileRef>> ink,
@@ -1392,50 +1430,19 @@ Set<CutId> _everyCutId(Project project) => {
 _sortLoadedCels(AnicelOpenResult result, RenderCaches caches) {
   final main = <BrushFrameKey, AnicelCelFileRef>{};
   final ink = <BrushFrameStore, Map<BrushFrameKey, AnicelCelFileRef>>{};
-  final owners = _InkOwners(result.project);
-  for (final entry in result.cels.entries) {
-    final key = entry.key;
-    final store = caches.sheetInkStoreFor(key);
-    if (store == null) {
-      main[key] = entry.value;
-    } else if (owners.stillHold(key)) {
-      (ink[store] ??= {})[key] = entry.value;
+  final owners = CelOwners(result.project);
+  for (final MapEntry(:key, value: ref) in result.cels.entries) {
+    if (!owners.stillHold(key)) {
+      continue;
+    }
+    switch (caches.sheetInkStoreFor(key)) {
+      case final store?:
+        (ink[store] ??= {})[key] = ref;
+      case null:
+        main[key] = ref;
     }
   }
   return (main: main, ink: ink);
-}
-
-/// Whether a loaded sheet-ink key's owner is still in the project — each
-/// set gathered once, on the first key that asks.
-///
-/// A conte entry belongs to its storyboard block ("ink dies with the
-/// block" — the block its `ExposureMemo.inkId` names, in its cut); one that
-/// names no block — the paper plane an older file kept, gone since the ink
-/// is the cells' alone (H44) — holds nothing. An envelope's and a timesheet's
-/// belong to the cut the sheet describes — which box or band a stroke sits
-/// in is never pruned: swapping the envelope's form back has to bring the
-/// writing back with it. A viewer's belongs to the carry of the file it is
-/// written on (I-114): a file the pool no longer carries takes it along.
-class _InkOwners {
-  _InkOwners(this._project);
-
-  final Project _project;
-  late final Set<CutId> _cuts = _everyCutId(_project);
-  late final Set<(CutId, String)> _blocks = writtenConteBlocks(_project);
-  late final Set<String> _carries = {
-    for (final asset in _project.mediaAssets) ?asset.carriedAs?.token,
-  };
-
-  bool stillHold(BrushFrameKey key) {
-    if (isConteInkKey(key)) {
-      final inkId = conteInkRowIdOf(key);
-      return inkId != null && _blocks.contains((key.cutId, inkId));
-    }
-    if (isViewerInkKey(key)) {
-      return _carries.contains(viewerInkCarryOf(key));
-    }
-    return _cuts.contains(key.cutId);
-  }
 }
 
 /// R7q2 (유저 08-18: 「치유가 가볍게 가능하다면 해도 됨」): heal cels whose

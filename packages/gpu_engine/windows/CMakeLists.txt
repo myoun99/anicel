@@ -6,8 +6,9 @@ project(${PROJECT_NAME} LANGUAGES CXX)
 cmake_policy(VERSION 3.14...3.25)
 
 # The texture shim only: it keeps the registrar Flutter hands a plugin and
-# registers the engine's shared handles as external textures. The engine
-# itself is Rust, built by hook/build.dart.
+# registers the engine's shared handles as external textures -- and brings
+# the D3D12 driver up as the runner starts (GpuEnginePluginCApiWarmTheDriver).
+# The engine itself is Rust, built by hook/build.dart.
 set(PLUGIN_NAME "gpu_engine_plugin")
 
 add_library(${PLUGIN_NAME} SHARED
@@ -27,7 +28,7 @@ target_compile_definitions(${PLUGIN_NAME} PRIVATE FLUTTER_PLUGIN_IMPL)
 target_compile_options(${PLUGIN_NAME} PRIVATE /utf-8)
 target_include_directories(${PLUGIN_NAME} INTERFACE
   "${CMAKE_CURRENT_SOURCE_DIR}/include")
-target_link_libraries(${PLUGIN_NAME} PRIVATE flutter d3d11.lib dxgi.lib)
+target_link_libraries(${PLUGIN_NAME} PRIVATE flutter d3d11.lib d3d12.lib dxgi.lib)
 
 set(gpu_engine_bundled_libraries
   ""

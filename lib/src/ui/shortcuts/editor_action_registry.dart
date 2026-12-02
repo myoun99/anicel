@@ -2018,7 +2018,7 @@ final List<EditorActionDefinition> editorActionDefinitions = [
   // ↩️H105's number in the row was a value, not a row the ledger counts.
   const EditorActionDefinition(
     id: EditorActionIds.cutEndLine,
-    label: 'End line',
+    label: 'Cut length',
     shelf: ShortcutShelf.cutPill,
     defaultActivators: [],
     menuRow: true,

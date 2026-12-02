@@ -23,7 +23,8 @@ class _LayerGridRowDrags {
   Widget draggable(TimelineDisplayRow row, Widget child) => layerRowDragWrapper(
     row: row,
     dragRows: () => _state._dragRows,
-    rowExtent: _state._metrics.layerRowHeight,
+    // The grabbed row's own extent — a big row's three rows (I-187).
+    rowExtent: _state._metrics.layerRowExtent(big: row.big),
     dragEdges: () => _state._dragEdges,
     axis: Axis.horizontal,
     hooks: _state.widget.hooks.rowDragHooks,

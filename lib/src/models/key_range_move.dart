@@ -13,6 +13,7 @@ import 'block_row_swap.dart';
 import 'camera_instruction.dart';
 import 'cel_bank_lanes.dart';
 import 'drawing_block_move.dart';
+import 'key_line.dart';
 import 'key_mark.dart';
 import 'key_range_shift.dart';
 import 'layer.dart';
@@ -30,6 +31,11 @@ import 'transform_track.dart';
 /// mark cannot.
 Map<int, KeyMark> transformKeyMarkUnion(TransformTrack track) =>
     unionKeyMarks(track.lanes.map(keyMarksOf));
+
+/// The transform group header's line — its members' ([unionKeyLineStretches]):
+/// wherever any of them moves.
+List<KeyLineStretch> transformKeyLineUnion(TransformTrack track) =>
+    unionKeyLineStretches(track.lanes.map(keyLineStretchesOf));
 
 /// The transform group header's names — its members' ([unionKeyNames]).
 Map<int, String> transformKeyNameUnion(TransformTrack track) =>

@@ -22,12 +22,10 @@ import '../helpers/source_ledger.dart';
 void main() {
   const door = 'lib/src/ui/session/project_file_door.dart';
 
-  /// 🚨THE LEDGER. Measured 2026-09-23: two.
+  /// 🚨THE LEDGER. Measured 2026-09-23: two. 2026-12-02: one — the save
+  /// road, `_carryFor`, asks `VisibilitySolo.projectAsSaved` and reads the
+  /// live project no more (pinned below).
   const allowed = <String, String>{
-    '_carryFor':
-        'THE save road, and the ONLY one — it hands the project through '
-        'VisibilitySolo.projectAsSavedWithoutSolo on the way into the '
-        '_SaveCarry every road is given',
     'warmAudioConforms':
         'an OPEN-time read: it warms the waveform conforms off the audio '
         'paths and writes no file at all',
@@ -86,5 +84,74 @@ void main() {
           'the carry is made once per save by _carryFor; anything else '
           'here is a second answer to 「which project is being written」',
     );
+  });
+
+  test('and the carry is made of the project as the file has it', () {
+    expect(
+      RegExp(
+        r'_SaveCarry _carryFor\([^)]*\) \{\s*'
+        r'final saved = _solo\.projectAsSaved;',
+      ).hasMatch(File(door).readAsStringSync()),
+      isTrue,
+      reason:
+          'VisibilitySolo.projectAsSaved is what knows the eyes from '
+          'before the solo — the one answer every export is drawn from too',
+    );
+  });
+
+  /// 🗣️a-solo-redraws-the-conte-panel-pictures-Q2 (유저 2026-12-02:
+  /// 「내보내기는 솔로를 안 본다 (전부)」): what an export writes keeps the
+  /// save's law — the eyes from before the solo, as
+  /// `VisibilitySolo.projectAsSaved` has them. The export window's pages,
+  /// plans and files, the renderer's film and the frame under the playhead
+  /// are drawn from it; a NEW read of the live project there would draw the
+  /// solo's eyes and pass every behaviour test of the roads there are.
+  group('the exports', () {
+    const files = [
+      'lib/src/ui/export/export_dialog.dart',
+      'lib/src/ui/export/export_frame_renderer.dart',
+      'lib/src/ui/export/frame_image_file.dart',
+    ];
+
+    /// 🚨THE LEDGER: each file's reads of the live project, a tear-off
+    /// counted as a read. Measured 2026-12-02: one.
+    const ledger = <String, int>{
+      // The cut tool's 「표시」 cuts out of what the screen shows (I-163),
+      // the solo's eyes and all — pinned to its function below.
+      'lib/src/ui/export/frame_image_file.dart': 1,
+    };
+
+    test('only the ledger reads the live project', () {
+      final reads = <String, int>{
+        for (final path in files)
+          if (RegExp(r'\brequireProject\b')
+                  .allMatches(File(path).readAsStringSync())
+                  .length
+              case final n when n > 0)
+            path: n,
+      };
+      expect(
+        reads,
+        ledger,
+        reason:
+            '🚨유저: 「내보내기는 솔로를 안 본다」. Read the film the window '
+            'reads (_project), the renderer\'s (_film) or '
+            'VisibilitySolo.projectAsSaved — or add a line saying why the '
+            'read is the screen\'s',
+      );
+    });
+
+    test('and the one read is the screen\'s: what 「표시」 cuts out of', () {
+      final source = File(
+        'lib/src/ui/export/frame_image_file.dart',
+      ).readAsStringSync();
+      final start = source.indexOf('> shownFramePicture(');
+      expect(start, isNot(-1), reason: '⛔premise: the function is there');
+      // Its body ends at the first line that is a closing brace alone — a
+      // Windows checkout hands the file back with CRLF.
+      final end = source.indexOf(RegExp(r'^}\r?$', multiLine: true), start);
+      expect(end, isNot(-1), reason: '⛔premise: the function ends');
+      expect(source.substring(start, end), contains('requireProject'));
+    });
   });
 }

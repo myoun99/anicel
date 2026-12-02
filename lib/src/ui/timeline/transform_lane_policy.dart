@@ -7,9 +7,10 @@ import '../../models/canvas_point.dart';
 import '../../models/canvas_size.dart';
 import '../../models/fx_basis.dart';
 import '../../models/cut_camera.dart' show CutCamera;
+import '../../models/key_line.dart';
 import '../../models/key_mark.dart';
 import '../../models/key_range_move.dart'
-    show transformKeyMarkUnion, transformKeyNameUnion;
+    show transformKeyLineUnion, transformKeyMarkUnion, transformKeyNameUnion;
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/property_track.dart';
@@ -59,6 +60,7 @@ PropertyLaneRow transformGroupHeader({
   bool? enabled,
   FxBasis? basis,
   List<LaneStretchWord> stretchWords = const [],
+  List<KeyLineStretch>? keyLineStretches,
 }) {
   return PropertyLaneRow(
     laneId: transformGroupHeaderLane.laneId,
@@ -80,6 +82,7 @@ PropertyLaneRow transformGroupHeader({
     // of its own to step on.
     groupBasis: basis,
     stretchWords: stretchWords,
+    keyLineStretches: keyLineStretches,
   );
 }
 
@@ -100,6 +103,7 @@ PropertyLaneRow transformUnionHeader({
   bool? enabled,
   FxBasis? basis,
   List<LaneStretchWord> stretchWords = const [],
+  List<KeyLineStretch>? keyLineStretches,
 }) {
   return transformGroupHeader(
     expanded: expanded,
@@ -108,6 +112,7 @@ PropertyLaneRow transformUnionHeader({
     enabled: enabled,
     basis: basis,
     stretchWords: stretchWords,
+    keyLineStretches: keyLineStretches ?? transformKeyLineUnion(track),
   );
 }
 
@@ -116,21 +121,33 @@ PropertyLaneRow transformUnionHeader({
 /// ([cameraMoves], I-73 ⑤) by its name in the vocabulary [defById] reads,
 /// in the row's key colour (`timelineStretchWordSpan`): the timeline's
 /// camera row and the storyboard's draw this one lane.
+///
+/// The line runs where the words are — 「멈춘구간은 선 안긋도록」(유저
+/// 2026-12-01, [PropertyLaneRow.keyLineStretches]) — so the two ask one
+/// question, as the timesheet's CAM column does.
 PropertyLaneRow cameraUnionHeader(
   TransformTrack track, {
   required CameraInstructionDef? Function(String id) defById,
-}) => transformUnionHeader(
-  track: track,
-  expanded: false,
-  stretchWords: [
-    for (final move in cameraMoves(track))
-      (
-        from: move.from,
-        to: move.to,
-        word: cameraMoveWord(move, defById),
-      ),
-  ],
-);
+}) {
+  final moves = cameraMoves(track);
+  return transformUnionHeader(
+    track: track,
+    expanded: false,
+    stretchWords: [
+      for (final move in moves)
+        (
+          from: move.from,
+          to: move.to,
+          word: cameraMoveWord(move, defById),
+        ),
+    ],
+    // The pose its moves are named by, not its lanes one by one: a turn
+    // and a pan on two lanes are one move.
+    keyLineStretches: keyLineRuns([
+      for (final move in moves) (first: move.from, last: move.to),
+    ]),
+  );
+}
 
 /// THE CAMERA ROW'S LANES — the member lanes of the camera [track] its
 /// [row] rides, valued by the camera's pose over a [canvasSize] frame: the
@@ -482,6 +499,7 @@ PropertyLaneRow _lane<T>(
     laneId: id,
     label: label,
     keyMarks: keyMarksOf(track),
+    keyLineStretches: keyLineStretchesOf(track),
     keyNames: track.namedKeysByFrame,
     valueLabel: reading.label,
     scrubValue: scrubValue,

@@ -640,6 +640,17 @@ GpuEngine Function() _opener() {
 /// for, drawing as they did before it till it is there (grid-on-the-engine
 /// ④, 관제 2026-11-08 20:54: 「열리기 전엔 모든 스팬이 지금의 차가운 스팬처럼
 /// 클래식 — 없다가 생기는 것 없음 · 장치는 첫 프레임 뒤에」).
+///
+/// 🗣️And its driver before it (관제 2026-12-02 23:42, card a-warm-launch-
+/// takes-a-second-longer-than-build-1105): 「엔진의 장치는 첫 프레임 뒤 ·
+/// 드라이버만 시작 직후 미리」 — the engine's device still opens here, after
+/// the first frame; the Windows runner brings the driver up as the process
+/// starts, by a device of no use but that, held till this one opens
+/// ([_letTheLaunchesDeviceGo]). 11-08 kept a device's opening (0.6–1.2 s)
+/// off the launch; the driver's first device was most of it. 🔬The Surface
+/// Pro 11, 12-02, second launches alternated, medians of 11: ready at
+/// 2.33 s, not 3.22 s — the window 60 ms and the first frame 50–60 ms
+/// later, the engine's own device then 0–1 ms.
 ValueListenable<GpuEngine?> get appGpuEngineOpen => _opened;
 final _Open _opened = _Open();
 
@@ -733,6 +744,8 @@ Future<GpuEngine> openAppGpuEngine() {
       // where every error of the app's ends.
       its.refusals.add('engine not opened ${_clock()}: $refused');
       rethrow;
+    } finally {
+      _letTheLaunchesDeviceGo();
     }
     // Asked the other way while this one opened: the app keeps one.
     final engine = its.engine ??= opened;
@@ -781,6 +794,33 @@ Future<GpuEngine> _opening() async {
   }
   return GpuEngine.opening(_opener());
 }
+
+/// Lets go of the device the runner made on Flutter's adapter as the
+/// process started ([GpuEngine.letTheLaunchesDeviceGo]) — once: the first
+/// ask of [openAppGpuEngine] to end takes it, opened or refused, and every
+/// one after finds nothing to let go. The engine's own device holds the
+/// driver from then; one that would not open has no use for it (관제
+/// 2026-12-02 23:42: 「GpuEngine.opening 이 돌아온 뒤 · 실패해도 finally ·
+/// 놓기는 한 번만」).
+///
+/// ⚠️There, where the app asks for its engine after its first frame, and
+/// not in [_opening]: [appGpuEngine] may have opened it without a word
+/// before, and then no opening of [openAppGpuEngine]'s runs.
+void _letTheLaunchesDeviceGo() {
+  final letGo = _theLaunchesDevice;
+  _theLaunchesDevice = null;
+  letGo?.call();
+}
+
+void Function()? _theLaunchesDevice = GpuEngine.letTheLaunchesDeviceGo;
+
+/// Test seam: what [openAppGpuEngine] lets go of from now on in place of
+/// the runner's device, null for none — a `flutter test` process, which no
+/// runner started, has none to let go of either way
+/// ([GpuEngine.letTheLaunchesDeviceGo]).
+@visibleForTesting
+void debugTheLaunchesDeviceIs(void Function()? letGo) =>
+    _theLaunchesDevice = letGo;
 
 /// Test seam: [openAppGpuEngine] opens the engine on this isolate, as
 /// [AppKernels.debugCompileHere] compiles its kernels. A widget test's

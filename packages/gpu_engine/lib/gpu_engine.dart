@@ -277,6 +277,15 @@ class GpuEngine {
     return GpuEngine._(Pointer.fromAddress(address), luid);
   }
 
+  /// Lets go of the device the Windows runner made on Flutter's adapter as
+  /// the process started, the driver up for the engine's own by the time
+  /// it opens (windows/gpu_engine_plugin_c_api.cpp,
+  /// `GpuEnginePluginCApiWarmTheDriver`) — nothing elsewhere, nor where no
+  /// runner started the process, nor where it is let go already. Asked
+  /// once an engine on Flutter's adapter has its device, or would not open:
+  /// the driver stays up while one device of the process holds it.
+  static void letTheLaunchesDeviceGo() => shim.letTheLaunchesDeviceGo?.call();
+
   static Pointer<rust.Engine> _opened(Pointer<rust.Engine> engine) {
     if (engine == nullptr) {
       throw GpuRefused(_lastError());
@@ -648,8 +657,10 @@ class GpuEngine {
   void debugStandStill(Duration time) =>
       rust.engineStandStill(_engine, time.inMilliseconds);
 
-  /// Ends once the GPU has finished all that was submitted on this engine,
-  /// with no wait on this isolate, which goes on meanwhile: the engine's
+  /// Ends once the GPU has finished all that was submitted on this engine
+  /// before it, in turn — nothing submitted after it, whoever by
+  /// (`Engine::done_then`'s 🚨) — with no wait on this isolate, which goes
+  /// on meanwhile: the engine's
   /// thread for waits does (rust/src/device.rs, `gpu_engine_done_then`) —
   /// and no job of this or any isolate stands behind it. Fails by a
   /// [GpuRefused] naming why where it did not finish — past the engine's
@@ -1049,8 +1060,8 @@ typedef GpuCompiles = ({
 /// How a wait for the GPU went where it finished ([GpuEngine.done]): the
 /// microseconds it stood in turn on the engine's thread behind the bodies
 /// handed there before it ([queuedMicros]), and those its poll stood in
-/// the driver till the GPU had finished all that was submitted — of any
-/// caller's ([polledMicros]).
+/// the driver till the GPU had finished all that was submitted before it —
+/// of any caller's ([polledMicros]).
 typedef GpuWaited = ({int queuedMicros, int polledMicros});
 
 /// Whose time a place of the engine's is (rust/src/took.rs, `Whose`).

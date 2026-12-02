@@ -30,7 +30,8 @@ enum SaveStretch {
   /// (`compactAnicelInPlace`).
   compacting,
 
-  /// The whole file handed back to the document it was opened from
-  /// (`ProviderDocuments.publish`).
+  /// The working copy handed back to the document it was opened from —
+  /// what the save wrote of it, or the whole file
+  /// (`DocumentHandBack.publish`).
   handingBack,
 }

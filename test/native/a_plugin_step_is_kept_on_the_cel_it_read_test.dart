@@ -220,7 +220,7 @@ void main() {
       String at,
     ) {
       final (:plugin, :refusal) = GpuFxPlugin.open(
-        fxPluginFixture(name),
+        fxPluginExample(name),
         description,
         cut: true,
       );

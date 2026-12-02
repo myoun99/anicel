@@ -14,7 +14,9 @@ import '../models/layer_id.dart';
 import '../models/layer_kind.dart';
 import '../models/layer_mark.dart';
 import '../models/storyboard_coverage.dart';
+import '../models/range_snap.dart' show RangeBlock;
 import '../models/storyboard_timeline_layout.dart';
+import '../models/timeline_frame_range.dart' show exposureBlockAt;
 import '../models/timeline_exposure.dart';
 import '../models/timeline_row_address.dart';
 import '../models/timeline_splice.dart' show captureTimelineRun;
@@ -368,8 +370,101 @@ int conteRowOwnFrameAt(StoryboardTimelineLayoutEntry entry, int globalFrame) {
 int conteRowGlobalFrameOf(StoryboardTimelineLayoutEntry entry, int ownFrame) =>
     entry.startFrame + ownFrame - _conteStartOf(entry);
 
+/// [entry]'s cut's own frames [start] to [endExclusive] as they stand on
+/// the track's axis, held inside the cut ([conteRowGlobalFrameOf]) — null
+/// where the cut shows none of them.
+({int start, int endExclusive})? conteRowSpanOnTrack(
+  StoryboardTimelineLayoutEntry entry,
+  int start,
+  int endExclusive,
+) {
+  final from = math.max(entry.startFrame, conteRowGlobalFrameOf(entry, start));
+  final to = math.min(
+    entry.endFrame,
+    conteRowGlobalFrameOf(entry, endExclusive),
+  );
+  return to > from ? (start: from, endExclusive: to) : null;
+}
+
 int _conteStartOf(StoryboardTimelineLayoutEntry entry) =>
     storyboardConteStart(storyboardLayerForCut(entry.cut)?.timeline);
+
+/// The panel a track's conte row at [seat] shows on frame [frame] of the
+/// track, as a snap block ([exposureBlockAt]) on the track's axis — held
+/// inside its cut, as the row draws its panels: a sweep over the row snaps
+/// to its panels as a sweep over a cut's row snaps to that row's blocks.
+/// Null in a gap and where the cut holds no layer at the seat.
+RangeBlock? conteRowBlockAt(
+  Iterable<StoryboardTimelineLayoutEntry> entries, {
+  required int seat,
+  required int frame,
+}) {
+  for (final entry in entries) {
+    if (frame < entry.startFrame || frame >= entry.endFrame) {
+      continue;
+    }
+    final layer = conteRowAtSeat(entry.cut, seat);
+    final block = layer == null
+        ? null
+        : exposureBlockAt(layer, conteRowOwnFrameAt(entry, frame));
+    final span = block == null
+        ? null
+        : conteRowSpanOnTrack(
+            entry,
+            block.startIndex,
+            block.endIndexExclusive,
+          );
+    return span == null
+        ? null
+        : RangeBlock(
+            startIndex: span.start,
+            endIndexExclusive: span.endExclusive,
+            extendsSelection: block!.extendsSelection,
+          );
+  }
+  return null;
+}
+
+/// A conte row of a track's band as one cut holds it: the cut's [entry],
+/// its [layer] at the row's seat, and the band's frames on it in that
+/// layer's own keys, [start] to [endExclusive].
+typedef ConteRowPiece = ({
+  StoryboardTimelineLayoutEntry entry,
+  Layer layer,
+  int start,
+  int endExclusive,
+});
+
+/// THE CONTE ROW AT [seat] OVER A TRACK'S FRAMES [start] TO
+/// [endExclusive], cut by cut (I-73-cross-cut-sweep): each of [entries] —
+/// the track's cuts — the frames reach, as it holds the row
+/// ([conteRowAtSeat]) and in its own keys ([conteRowOwnFrameAt]). A cut
+/// holding no layer at the seat has no piece, and neither has a gap.
+///
+/// 🗣️유저 2026-12-01: 「다른컷간 블록 선택범위작동하게 … 진짜 일반
+/// 어태치행이랑 가까워지도록」 — the conte row is one row on the track, and
+/// every cut keeps its own layer of it: what a band over the row holds is
+/// asked here, once, by every verb of the band.
+List<ConteRowPiece> conteRowPieces(
+  Iterable<StoryboardTimelineLayoutEntry> entries, {
+  required int seat,
+  required int start,
+  required int endExclusive,
+}) => [
+  for (final entry in entries)
+    if ((
+          first: math.max(start, entry.startFrame),
+          last: math.min(endExclusive, entry.endFrame) - 1,
+        )
+        case (:final first, :final last) when first <= last)
+      if (conteRowAtSeat(entry.cut, seat) case final layer?)
+        (
+          entry: entry,
+          layer: layer,
+          start: conteRowOwnFrameAt(entry, first),
+          endExclusive: conteRowOwnFrameAt(entry, last) + 1,
+        ),
+];
 
 /// The shortest [cut] may become without leaving a storyboard drawing
 /// outside it (user's rule 2026-07-27).

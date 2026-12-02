@@ -21,9 +21,9 @@ use crate::kernels::pool::folded_tests::{numbered, told, told_within};
 use crate::kernels::shared::{le_bytes, le_words};
 use crate::testing::{first_engine, last_error, read_buffer};
 
-const INVERT: &str = include_str!("../../../native/fx_wgsl/fixtures/invert.wgsl");
-const BLUR: &str = include_str!("../../../native/fx_wgsl/fixtures/blur.wgsl");
-const LAYER: &str = include_str!("../../../native/fx_wgsl/fixtures/layer.wgsl");
+const INVERT: &str = include_str!("../../../native/anicel_fx/examples/invert/plugin.wgsl");
+const BLUR: &str = include_str!("../../../native/anicel_fx/examples/blur/plugin.wgsl");
+const LAYER: &str = include_str!("../../../native/anicel_fx/examples/layer/plugin.wgsl");
 const ENDLESS: &str = include_str!("../../../native/fx_wgsl/fixtures/endless.wgsl");
 const FLOAT: &str = include_str!("../../../native/fx_wgsl/fixtures/float.wgsl");
 

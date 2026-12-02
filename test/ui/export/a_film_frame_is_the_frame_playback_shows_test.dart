@@ -734,6 +734,60 @@ void main() {
       });
     });
 
+    // 🗣️a-solo-redraws-the-conte-panel-pictures-Q2 (유저 2026-12-02:
+    // 「내보내기는 솔로를 안 본다 (전부)」).
+    testWidgets('🎯an O.L exported during the solo is the file\'s: the solo '
+        'shut the track\'s O.L row and the arriving cut\'s drawing, and the '
+        'film lays both', (tester) async {
+      await tester.runAsync(() async {
+        const track = TrackId('stage');
+        final plain = cutOf('arriving');
+        final s = sessionOf([
+          Track(
+            id: track,
+            name: 'V',
+            cuts: [
+              cutOf('leaving'),
+              plain.copyWith(
+                layers: [row('arriving-top', duration: 24), ...plain.layers],
+              ),
+            ],
+            transitionLayer: dissolve(track),
+          ),
+        ]);
+        addTearDown(s.dispose);
+        final [leaving, arriving] = s.repository
+            .requireProject()
+            .tracks
+            .single
+            .cuts;
+        fill(s, [(leaving, red), (arriving, blue)]);
+        // The solo up in the arriving cut, stood on an empty row over its
+        // drawing.
+        s.selectCut(arriving.id);
+        s.selectLayer(const LayerId('arriving-top'));
+        s.visibilitySolo.toggleLayerVisibilitySolo();
+        final shown = s.repository.requireProject().tracks.single;
+        expect(
+          [
+            shown.transitionLayer.isVisible,
+            shown.cuts.last.layers
+                .firstWhere((layer) => layer.id == const LayerId('arriving'))
+                .isVisible,
+          ],
+          [false, false],
+          reason: '⛔premise: the solo shut the O.L row and the drawing',
+        );
+
+        // Half red, half the arriving cut's blue drawing — not its paper.
+        final (r, g, b, a) = await centreAt(s, leaving, 23);
+        expect(a, 255);
+        expect(r, inInclusiveRange(100, 155), reason: 'the O.L is laid');
+        expect(g, lessThan(30), reason: 'the arriving drawing is laid');
+        expect(b, inInclusiveRange(100, 155));
+      });
+    });
+
     testWidgets('🎯halfway through an O.L on a track above the stage, the '
         'arriving cut\'s picture is laid at half — the stage under it shows '
         'through', (tester) async {

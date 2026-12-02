@@ -98,7 +98,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 
-use crate::device::Engine;
+use crate::device::{Encoding, Engine};
 use crate::fail;
 use crate::kernels::blend::BLEND_WGSL;
 use crate::kernels::blend::mode::{NORMAL, PLUS};
@@ -110,7 +110,7 @@ use crate::kernels::pool::{Lying, Stamps};
 use crate::kernels::shared::{
     Encoded, ISQRT_WGSL, Own, PREMULTIPLY_WGSL, Pages, RESAMPLE_WGSL, ResampleMap, TILE_WGSL,
     ResampleModes, WIDE_WGSL, encode_on, kept_or_made, le_bytes, page_table, pipeline_unzeroed,
-    range, room, runs, storage_format, tiles_a_page, tiles_a_pass, whole, words_buffer,
+    passes_on_the_plan, range, room, runs, storage_format, tiles_a_page, tiles_a_pass, whole,
 };
 use crate::platform::stores;
 
@@ -988,8 +988,10 @@ pub(crate) struct Placed<'a> {
 /// run copies in, the stack levels a pass saves for the next, the output
 /// tiles the last pass puts whole, nothing where a pixel lies outside
 /// (to_tiles.wgsl) — so what an earlier run left is nothing to the next.
-/// And a run is one submit, walked on the engine's thread
-/// ([`Composite::walk`]), so two runs' uses of it never cross.
+/// And a run is walked on the engine's thread, encoded on one encoder
+/// after what its body holds there and ahead of what it holds after
+/// ([`Composite::walk`], [`Encoding`]), so two runs' uses of it never
+/// cross.
 ///
 /// The frame grid's pass and the wave's keep one each of their own, a
 /// batch's words and streams on it (`GridTile::encode`): a batch writes
@@ -1214,6 +1216,24 @@ impl Composite {
         let out = spares::out_of(engine, tiles.len());
         let target = Target::Tiles(&out);
         let passes = self.walk(engine, plan, tiles, extent, None, &target, budget)?;
+        Some(Composited { out, passes })
+    }
+
+    /// [`Composite::run`] encoded on `encoding` after what it holds, and
+    /// submitted with it: a part of a verb's body on the engine's thread
+    /// that encodes more after it (`landing::made_on`).
+    pub(crate) fn run_on(
+        &self,
+        encoding: &mut Encoding,
+        engine: &Engine,
+        plan: &Plan,
+        tiles: &[(i32, i32)],
+        extent: [i32; 4],
+        budget: Budget,
+    ) -> Option<Composited> {
+        let out = spares::out_of(engine, tiles.len());
+        let target = Target::Tiles(&out);
+        let passes = self.walk_here(encoding, engine, plan, tiles, extent, None, &target, budget)?;
         Some(Composited { out, passes })
     }
 
@@ -1537,6 +1557,8 @@ impl Composite {
     /// `run`, `run_onto`, `show`, each at its own line (`Queue::submit_by`,
     /// device.rs). A canvas composited and the screen drawn are two stages
     /// of a frame (took.rs), and the submit's own line told them as one.
+    /// A walk on a body's encoding ([`Composite::run_on`]) is that body's
+    /// submit's, told at the line that opened it (2026-12-02).
     #[track_caller]
     fn walk(
         &self,
@@ -1549,7 +1571,12 @@ impl Composite {
         budget: Budget,
     ) -> Option<usize> {
         let by = Location::caller();
-        engine.on_thread(|| self.walk_here(by, engine, plan, tiles, extent, surface, target, budget))
+        engine.on_thread(|| {
+            let mut encoding = Encoding::by(engine, by);
+            let walked = self.walk_here(&mut encoding, engine, plan, tiles, extent, surface, target, budget);
+            encoding.submit();
+            walked
+        })
     }
 
     /// `plan` walked within `budget` on this device, or refused by why not.
@@ -1574,11 +1601,13 @@ impl Composite {
         check_mask(plan)
     }
 
-    /// [`Composite::walk`] on the engine's thread, for the door that asked
-    /// at `by`.
+    /// [`Composite::walk`] on the engine's thread, encoded on `encoding`
+    /// after what it holds. A walk whose rows run first, or are gathered
+    /// first, has them run by walks of their own: what `encoding` holds
+    /// is submitted ahead of them, so they read what it encoded.
     fn walk_here(
         &self,
-        by: &'static Location<'static>,
+        encoding: &mut Encoding,
         engine: &Engine,
         plan: &Plan,
         tiles: &[(i32, i32)],
@@ -1593,6 +1622,7 @@ impl Composite {
         self.checked(plan, budget)?;
         let pages_per_pass = budget.pages;
         if plan.steps.iter().any(runs_first) {
+            encoding.submit();
             let (pages, sets, steps, lent) = self.chained(engine, plan, tiles, budget)?;
             let plan = Plan {
                 pages: &pages,
@@ -1602,7 +1632,7 @@ impl Composite {
                 ..*plan
             };
             // The same door's still: its chains ran, and this is its walk.
-            let walked = self.walk_here(by, engine, &plan, tiles, extent, surface, target, budget);
+            let walked = self.walk_here(encoding, engine, &plan, tiles, extent, surface, target, budget);
             // Held till the walk that reads them is through: a buffer is
             // no spare while a walk has yet to read it ([`spares`]).
             // ⚠️No test tells this from letting go before that walk —
@@ -1613,15 +1643,16 @@ impl Composite {
         }
         let laid = lay(plan.steps, plan.sets, tiles, plan.pages.len(), pages_per_pass)?;
         if laid.iter().all(|each| each.pages.len() <= pages_per_pass) {
-            return self.walk_laid(by, engine, plan, &laid, tiles, extent, surface, target, budget);
+            return self.walk_laid(encoding, engine, plan, &laid, tiles, extent, surface, target, budget);
         }
+        encoding.submit();
         let (pages, sets, laid) = self.gathered(engine, plan, laid, tiles, budget)?;
         let plan = Plan {
             pages: &pages,
             sets: &sets,
             ..*plan
         };
-        self.walk_laid(by, engine, &plan, &laid, tiles, extent, surface, target, budget)
+        self.walk_laid(encoding, engine, &plan, &laid, tiles, extent, surface, target, budget)
     }
 
     /// `laid` with each step reading more pages than a pass binds — a row
@@ -1921,7 +1952,7 @@ impl Composite {
     /// [`Composite::walk`] from the steps as `lay` laid them.
     fn walk_laid(
         &self,
-        by: &'static Location<'static>,
+        encoding: &mut Encoding,
         engine: &Engine,
         plan: &Plan,
         laid: &[Laid],
@@ -1991,7 +2022,6 @@ impl Composite {
         if !matches!(target, Target::Surface(_)) {
             written.words.extend(le_bytes(&places_of(target, &runs)));
         }
-        let steps = engine.filled("composite plan", &written.words, wgpu::BufferUsages::STORAGE);
         // The mask's rows each run reads through the maps of the steps laid
         // under it: the rows its tiles span where those maps move nothing —
         // what each tile's share above reserves — and more or fewer under a
@@ -2015,45 +2045,38 @@ impl Composite {
         if size > room(engine) {
             return fail(format!("a pass's masked steps read {banded} bytes of their mask"));
         }
-        // A binding holds something, even where nothing waits.
-        let work = engine.work.of(engine, size.max(16));
-        let mut encoder = engine
-            .device()
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         let [left, top, right, bottom] = extent.map(|edge| edge as u32);
-        let mut passes = 0;
-        for ((run, bound_onto), rows) in runs.into_iter().zip(bands) {
-            let (first_tile, chunk_tiles) = (run.start, run.len());
-            let mask_at = kept * 2 * TILE_TEXELS * chunk_tiles as u64;
-            let shape = plan.mask.map_or([0; 6], |mask| {
-                let (plane, bytes) = mask.rows(&rows);
-                if !bytes.is_empty() {
-                    let length = bytes.end - bytes.start;
-                    encoder.copy_buffer_to_buffer(plane, bytes.start, &work, mask_at * 4, length);
-                }
-                [
-                    mask_at as u32,
-                    mask.size.width,
-                    rows.len() as u32,
-                    mask.size.stride(),
-                    mask.at.0 as u32,
-                    (mask.at.1 + rows.start as i32) as u32,
-                ]
-            });
-            let uniforms: Vec<wgpu::Buffer> = batches
-                .iter()
-                .enumerate()
-                .map(|(index, batch)| {
+        // Where a run's mask rows lie in `work`, past the stack its tiles
+        // keep between passes.
+        let mask_at = |tiles: usize| kept * 2 * TILE_TEXELS * tiles as u64;
+        // Each pass's own words — a batch's over a run — on the plan
+        // ([`passes_on_the_plan`]), one buffer for the walk.
+        let pass_words: Vec<Vec<u32>> = runs
+            .iter()
+            .zip(&bands)
+            .flat_map(|((run, _), rows)| {
+                let batches = &batches;
+                let shape = plan.mask.map_or([0; 6], |mask| {
+                    [
+                        mask_at(run.len()) as u32,
+                        mask.size.width,
+                        rows.len() as u32,
+                        mask.size.stride(),
+                        mask.at.0 as u32,
+                        (mask.at.1 + rows.start as i32) as u32,
+                    ]
+                });
+                batches.iter().enumerate().map(move |(index, batch)| {
                     let mut words = vec![
                         (batch.begin) as u32,
                         batch.end as u32,
                         batch.depth_in as u32,
                         u32::from(index == 0),
                         u32::from(index == batches.len() - 1),
-                        written.tiles_at + written.tile_words * first_tile as u32,
+                        written.tiles_at + written.tile_words * run.start as u32,
                         written.tile_words,
-                        chunk_tiles as u32,
-                        places_at + first_tile as u32,
+                        run.len() as u32,
+                        places_at + run.start as u32,
                         written.tables_at + (index * page_count) as u32,
                         batch.base as u32,
                         left,
@@ -2062,14 +2085,37 @@ impl Composite {
                         bottom,
                     ];
                     words.extend(shape);
-                    words_buffer(engine, "composite pass", &words, wgpu::BufferUsages::UNIFORM)
+                    words
                 })
-                .collect();
+            })
+            .collect();
+        let mut on_the_plan = Vec::new();
+        let starts = passes_on_the_plan(engine, written.words.len() / 4, &mut on_the_plan, &pass_words);
+        written.words.extend(le_bytes(&on_the_plan));
+        let usage = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::UNIFORM;
+        let steps = engine.filled("composite plan", &written.words, usage);
+        let mut passes_words = starts.into_iter().zip(&pass_words);
+        // A binding holds something, even where nothing waits.
+        let work = engine.work.of(engine, size.max(16));
+        let encoder = encoding.encoder();
+        let mut passes = 0;
+        for ((run, bound_onto), rows) in runs.into_iter().zip(bands) {
+            let (first_tile, chunk_tiles) = (run.start, run.len());
+            if let Some(mask) = plan.mask {
+                let (plane, bytes) = mask.rows(&rows);
+                if !bytes.is_empty() {
+                    let length = bytes.end - bytes.start;
+                    encoder.copy_buffer_to_buffer(plane, bytes.start, &work, mask_at(chunk_tiles) * 4, length);
+                }
+            }
             let dispatches: Vec<Encoded> = batches
                 .iter()
-                .zip(&uniforms)
-                .map(|(batch, uniform)| {
-                    let mut bound = whole(&[(0, uniform), (1, &steps), (2, &work)]);
+                .zip(passes_words.by_ref())
+                .map(|(batch, (at, words))| {
+                    let at = at as u64 * 4;
+                    let own = range(&steps, at..at + words.len() as u64 * 4);
+                    let mut bound = whole(&[(1, &steps), (2, &work)]);
+                    bound.push(wgpu::BindGroupEntry { binding: 0, resource: own });
                     let pages = batch.pages.iter().map(|&page| &plan.pages[usize::from(page)]);
                     bound.extend(self.pages.entries(pages));
                     match target {
@@ -2090,10 +2136,9 @@ impl Composite {
                     Encoded { pipeline, bound, groups }
                 })
                 .collect();
-            encode_on(engine, &mut encoder, &dispatches);
+            encode_on(engine, encoder, &dispatches);
             passes += dispatches.len();
         }
-        engine.queue.submit_by(by, [encoder.finish()]);
         Some(passes)
     }
 }
@@ -2509,6 +2554,7 @@ fn lay(
     pages_per_pass: usize,
 ) -> Option<Vec<Laid>> {
     let mut laid = Vec::new();
+    let mut reads = Reads::default();
     for step in steps {
         let Step::Row { set, map, .. } = *step else {
             // Any other step is live on every tile, till the walk takes a
@@ -2523,27 +2569,27 @@ fn lay(
             continue;
         };
         // The pages each output tile reads.
-        let mut reads: Vec<Vec<u16>> = Vec::with_capacity(tiles.len());
+        reads.clear();
         for &tile in tiles {
-            let mut read: Vec<u16> = Vec::new();
+            let start = reads.pages.len();
             for (_, at) in sets[set].read_for(map, tile) {
                 if usize::from(at.page) >= page_count {
                     return fail(format!("tile set {set} names page {}", at.page));
                 }
-                if !read.contains(&at.page) {
-                    read.push(at.page);
+                if !reads.pages[start..].contains(&at.page) {
+                    reads.pages.push(at.page);
                 }
             }
-            reads.push(read);
+            reads.ends.push(reads.pages.len());
         }
         if map.is_copy() {
-            let mut pages: Vec<u16> = reads.iter().flatten().copied().collect();
+            let mut pages: Vec<u16> = reads.pages.clone();
             pages.sort_unstable();
             pages.dedup();
             laid.extend(pages.into_iter().map(|page| Laid {
                 step: *step,
                 pages: vec![page],
-                live: reads.iter().map(|read| read.contains(&page)).collect(),
+                live: (0..reads.tiles()).map(|tile| reads.of(tile).contains(&page)).collect(),
             }));
         } else {
             laid.extend(grouped(*step, &reads, pages_per_pass));
@@ -2620,15 +2666,53 @@ fn spared(laid: &[Laid], batches: &[Batch], tiles: &[(i32, i32)]) -> Vec<Laid> {
     laid
 }
 
+/// The pages each output tile of a walk reads under one row's pose
+/// ([`lay`]), every tile's after the one before it in one list — the
+/// tile's own `pages[ends[tile - 1]..ends[tile]]` ([`Reads::of`]) — kept
+/// for every row of the walk.
+///
+/// 🔬A LIST FOR EACH TILE WAS A WALK'S LAYING (브러시/렌더링 2026-12-02):
+/// one made for each output tile at each row, a compose's laying took 105
+/// µs a walk — 0.4 ms of each step of a drag over S5_BA cut 352, BG-1 ·
+/// Conte · TAP turned, on the main PC in a quiet window. Laid in one list,
+/// and the passes' words on the plan ([`passes_on_the_plan`]), the compose
+/// door took 59 to 108 ms over the drag's 60 steps (median 86) against 72
+/// to 127 (median 97) — nine runs of each, in turn, in one window.
+#[derive(Default)]
+struct Reads {
+    pages: Vec<u16>,
+    ends: Vec<usize>,
+}
+
+impl Reads {
+    /// None read yet, by any tile — what each list keeps of its room.
+    fn clear(&mut self) {
+        self.pages.clear();
+        self.ends.clear();
+    }
+
+    /// How many output tiles it reads for.
+    fn tiles(&self) -> usize {
+        self.ends.len()
+    }
+
+    /// The pages output tile `tile` reads.
+    fn of(&self, tile: usize) -> &[u16] {
+        let start = tile.checked_sub(1).map_or(0, |before| self.ends[before]);
+        &self.pages[start..self.ends[tile]]
+    }
+}
+
 /// A row in a pose other than a copy, laid once for each group of the
 /// output tiles that read it, `reads` being the pages each reads: a tile
 /// joins the first group whose pages and its own a pass of `pages_per_pass`
 /// binds, or starts one. A pixel reads around where it lands, so a tile's
 /// pages are never parted; one tile reading more than a pass binds is a
 /// group of its own, which the walk reads gathered ([`Composite::gathered`]).
-fn grouped(step: Step, reads: &[Vec<u16>], pages_per_pass: usize) -> Vec<Laid> {
+fn grouped(step: Step, reads: &Reads, pages_per_pass: usize) -> Vec<Laid> {
     let mut groups: Vec<Laid> = Vec::new();
-    for (tile, read) in reads.iter().enumerate() {
+    for tile in 0..reads.tiles() {
+        let read = reads.of(tile);
         if read.is_empty() {
             continue;
         }
@@ -2640,7 +2724,7 @@ fn grouped(step: Step, reads: &[Vec<u16>], pages_per_pass: usize) -> Vec<Laid> {
             groups.push(Laid {
                 step,
                 pages: Vec::new(),
-                live: vec![false; reads.len()],
+                live: vec![false; reads.tiles()],
             });
             groups.len() - 1
         });

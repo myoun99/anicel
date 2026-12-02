@@ -100,9 +100,25 @@ class BlockMoveDragPreview extends TimelineDragPreview {
     this.cameraCutId,
     this.cameraTrack,
     this.cameraMarkerLayer,
+    this.cuts,
+    this.cutCrossings = const [],
   });
 
   final Map<LayerId, Layer> previewLayers;
+
+  /// The cuts the move lays again, where it changes a cut's length — a run
+  /// of conte panels carried into another cut takes its length along
+  /// (I-73-cross-cut-sweep ②, Q1) — stated as a cut's own trim states
+  /// them, with what a length change carries ([cutTrimPreviewAsReleased]):
+  /// one answer for 「which cuts does this drag lay again」
+  /// ([cutsReLaidBy]). Null for every move that leaves the cuts as they lie.
+  final CutTrimDragPreview? cuts;
+
+  /// The cels the move carries into another cut — the very list the release
+  /// re-keys their pixels by. Until then each one's pixels are under the
+  /// cut and row it came from, where whatever shows it reads them
+  /// ([celPixelsOf]).
+  final List<CelCutCrossing> cutCrossings;
 
   /// The cels [previewLayers] carry onto another row — the very list the
   /// release re-keys their pixels by ([CelRekey]). Until then each one's
@@ -154,7 +170,9 @@ class BlockMoveDragPreview extends TimelineDragPreview {
       mapOfListsEquals(other.previewTrackEffects, previewTrackEffects) &&
       other.cameraCutId == cameraCutId &&
       other.cameraTrack == cameraTrack &&
-      identical(other.cameraMarkerLayer, cameraMarkerLayer);
+      identical(other.cameraMarkerLayer, cameraMarkerLayer) &&
+      other.cuts == cuts &&
+      listEquals(other.cutCrossings, cutCrossings);
 
   @override
   int get hashCode => Object.hash(
@@ -166,6 +184,8 @@ class BlockMoveDragPreview extends TimelineDragPreview {
     cameraCutId,
     cameraTrack,
     identityHashCode(cameraMarkerLayer),
+    cuts,
+    Object.hashAll(cutCrossings),
   );
 }
 
@@ -476,9 +496,22 @@ CutTrimDragPreview cutTrimPreviewAsReleased(
           previewOrder: drawn.previewOrder,
           previewLayers: {...drawn.previewLayers, ...derived.rows},
           previewCameras: {...drawn.previewCameras, ...derived.cameras},
-          previewGlobalLayers: carried,
+          // The S rows' global forms the drag drew ride beside the
+          // transition rows the settle carried (I-73-cross-cut-sweep ②).
+          previewGlobalLayers: {...drawn.previewGlobalLayers, ...carried},
         );
 }
+
+/// The cuts [preview] lays again — a cut's trim or move, or a block move
+/// that changes a cut's length ([BlockMoveDragPreview.cuts]) — or null
+/// where it leaves them as they lie. Every reader of the cuts under a drag
+/// asks this, so a drag that lays them is read alike whatever it is.
+CutTrimDragPreview? cutsReLaidBy(TimelineDragPreview? preview) =>
+    switch (preview) {
+      final CutTrimDragPreview trim => trim,
+      BlockMoveDragPreview(:final cuts) => cuts,
+      _ => null,
+    };
 
 /// The tracks' transition rows [settled] holds as other instances than
 /// [project] does, by id. The settle maps tracks in place.
@@ -505,9 +538,8 @@ CutCamera? timelineDragPreviewCarriedCamera(
   TimelineDragPreview? preview,
   CutId cutId,
 ) => switch (preview) {
-  CutTrimDragPreview(:final previewCameras) ||
   ExposureEdgeDragPreview(:final previewCameras) => previewCameras[cutId],
-  _ => null,
+  _ => cutsReLaidBy(preview)?.previewCameras[cutId],
 };
 
 /// The cut rows and the cameras [settled] holds as other instances than
@@ -638,7 +670,8 @@ Layer? timelineDragPreviewLayerFor(
     if (preview.cameraMarkerLayer?.id == layerId) {
       return preview.cameraMarkerLayer;
     }
-    return preview.previewLayers[layerId];
+    return preview.previewLayers[layerId] ??
+        preview.cuts?.previewLayers[layerId];
   }
   if (preview is MediaPlacementPreview) {
     // A file held over a row: the row it would land on, pushed neighbours
@@ -675,29 +708,43 @@ Layer? timelineDragPreviewLayerFor(
 /// a cel — the canvas, its onion ghost, its block's 「no picture」 grey —
 /// asked the row the drag holds it on, where there were no pixels yet, so
 /// it went blank until the release.
-({LayerId row, FrameId cel}) celPixelsOf(
+///
+/// [CelPixels.cut] names the cut they are under where a drag carries the
+/// cel in from ANOTHER cut ([BlockMoveDragPreview.cutCrossings]) — null
+/// where they are in the cut the reader shows, which is every other drag's.
+CelPixels celPixelsOf(
   TimelineDragPreview? preview,
   LayerId layerId,
   FrameId frameId,
 ) {
-  final (:rekeys, :pictures) = celPixelsHungBy(preview);
+  final (:rekeys, :pictures, :crossings) = celPixelsHungBy(preview);
   for (final rekey in rekeys) {
     if (rekey.to == layerId && rekey.frameId == frameId) {
-      return (row: rekey.from, cel: frameId);
+      return (cut: null, row: rekey.from, cel: frameId);
     }
   }
   for (final move in pictures) {
     if (move.toRow == layerId && move.toCel == frameId) {
-      return (row: move.fromRow, cel: move.fromCel);
+      return (cut: null, row: move.fromRow, cel: move.fromCel);
     }
   }
-  return (row: layerId, cel: frameId);
+  for (final crossing in crossings) {
+    if (crossing.toRow == layerId && crossing.cel == frameId) {
+      return (cut: crossing.from, row: crossing.fromRow, cel: frameId);
+    }
+  }
+  return (cut: null, row: layerId, cel: frameId);
 }
+
+/// Where a cel's pixels are ([celPixelsOf]): under [row]'s [cel], in [cut]
+/// where that is another cut than the reader's.
+typedef CelPixels = ({CutId? cut, LayerId row, FrameId cel});
 
 /// What a drag hangs where it is not ([celPixelsHungBy]).
 typedef CelPixelsHung = ({
   List<CelRekey> rekeys,
   List<CelPictureMove> pictures,
+  List<CelCutCrossing> crossings,
 });
 
 /// What [preview] hangs where it is not — the cels it carries onto another
@@ -707,11 +754,13 @@ typedef CelPixelsHung = ({
 /// it change (`LayerStack`, I-98).
 CelPixelsHung celPixelsHungBy(TimelineDragPreview? preview) =>
     switch (preview) {
-      BlockMoveDragPreview(:final rekeys, :final picturesMoved) => (
-        rekeys: rekeys,
-        pictures: picturesMoved,
-      ),
-      _ => (rekeys: const [], pictures: const []),
+      BlockMoveDragPreview(
+        :final rekeys,
+        :final picturesMoved,
+        :final cutCrossings,
+      ) =>
+        (rekeys: rekeys, pictures: picturesMoved, crossings: cutCrossings),
+      _ => (rekeys: const [], pictures: const [], crossings: const []),
     };
 
 /// The EFFECT chain [preview] shows for [trackId]'s V row, or null when it
@@ -780,7 +829,8 @@ Layer? timelineDragPreviewGlobalLayerFor(
     return preview.globalPreviewLayer;
   }
   if (preview is BlockMoveDragPreview) {
-    return preview.previewGlobalLayers[layerId];
+    return preview.previewGlobalLayers[layerId] ??
+        preview.cuts?.previewGlobalLayers[layerId];
   }
   if (preview is CutTrimDragPreview) {
     return preview.previewGlobalLayers[layerId];
@@ -848,9 +898,10 @@ Project _projectWithCutTrimPreview(Project project, CutTrimDragPreview trim) {
 /// rows ([CutTrimDragPreview.previewLayers]): the track's own axis, where
 /// its cuts stand and its spans with them.
 Track timelineDragPreviewTrack(Track track, TimelineDragPreview? preview) =>
-    preview is CutTrimDragPreview
-    ? _trackWithCutTrimPreview(track, preview)
-    : track;
+    switch (cutsReLaidBy(preview)) {
+      final trim? => _trackWithCutTrimPreview(track, trim),
+      null => track,
+    };
 
 /// One track under a cut edge drag — and its transition row carried the way
 /// the release will carry it (`TransitionsRideTheCuts`, 유저 2026-08-10:
@@ -903,8 +954,12 @@ Project projectWithTimelineDragPreview(
       :final previewLayers,
       :final cameraCutId,
       :final cameraTrack,
+      :final cuts,
     ):
-      final substituted = _projectWithLayersSubstituted(project, previewLayers);
+      final substituted = _projectWithLayersSubstituted(
+        cuts == null ? project : _projectWithCutTrimPreview(project, cuts),
+        previewLayers,
+      );
       if (cameraCutId == null || cameraTrack == null) {
         return substituted;
       }
@@ -1040,9 +1095,8 @@ Layer? timelineRowPreviewLayer(TimelineDragPreview? preview, Layer layer) =>
 /// their gate, which a length change never tripped.
 Layer? _cameraRowMarker(TimelineDragPreview? preview, Layer layer) {
   final carried = switch (preview) {
-    CutTrimDragPreview(:final previewCameras) ||
     ExposureEdgeDragPreview(:final previewCameras) => previewCameras,
-    _ => const <CutId, CutCamera>{},
+    _ => cutsReLaidBy(preview)?.previewCameras ?? const <CutId, CutCamera>{},
   };
   return layer.kind == LayerKind.camera && carried.isNotEmpty
       ? layer.copyWith()

@@ -39,7 +39,7 @@ use crate::kernels::effects::blur::boxes::{
 use crate::kernels::mask::{BYTE_WGSL, Mask};
 use crate::kernels::shared::{
     Encoded, ISQRT_WGSL, Kernel, Own, Pages, TILE_WGSL, encode, encode_on, fits,
-    flat, given, page_table, pipeline, plane, range, runs, tiles_a_pass, whole,
+    flat, given, page_table, passes_on_the_plan, pipeline, plane, range, runs, tiles_a_pass, whole,
 };
 
 /// blur.wgsl's block: the words before its passes, and before its grid.
@@ -558,8 +558,7 @@ impl Blurs {
             }
             planned.push(Planned::InTurn(index..index + 1));
         }
-        let stride = engine.device().limits().min_uniform_buffer_offset_alignment as usize / 4;
-        let steps_at = Cell::new(0);
+        let steps_at = Cell::new(Vec::new());
         let plan = self.plans.write(engine, tiles, &white, paper, None, |plan| {
             let mut words = Vec::new();
             for (index, window) in windows.iter().enumerate() {
@@ -589,24 +588,16 @@ impl Blurs {
             }
             // Each dispatch's own words — its dab's block and its pass, or
             // its run's list and how many dabs it holds — on the plan past
-            // the blocks, at an offset a binding may start at, as a pile's
-            // runs' are (mod.rs: on a buffer of their own they cost a pile 5
-            // to 7 µs more made anew). The first of two such uniforms: they
-            // stay apart until a third comes (rule of three, CLAUDE.md
-            // absolute rule 1).
-            let at = (blocks_at + words.len()).next_multiple_of(stride);
-            steps_at.set(at);
-            words.resize(at - blocks_at, 0);
-            for (each, &list) in planned.iter().zip(&lists) {
-                words.extend(match each {
-                    Planned::InTurn(run) => [list, run.len() as u32],
-                    Planned::Apart(index, step) => [(blocks_at + places[*index]) as u32, step.pass],
-                });
-                words.resize(words.len() + stride - 2, 0);
-            }
+            // the blocks, as a pile's runs' are ([`passes_on_the_plan`]).
+            let passes = planned.iter().zip(&lists).map(|(each, &list)| match each {
+                Planned::InTurn(run) => [list, run.len() as u32],
+                Planned::Apart(index, step) => [(blocks_at + places[*index]) as u32, step.pass],
+            });
+            steps_at.set(passes_on_the_plan(engine, blocks_at, &mut words, passes));
             Some(words)
         });
         let plan = plan?;
+        let steps_at = steps_at.take();
         let (between, second) = (self.between.as_ref()?, self.second.as_ref());
         let dispatches: Vec<Encoded> = planned
             .iter()
@@ -621,7 +612,7 @@ impl Blurs {
                 // two apart — only the time (`Blurs::one`; mutant r07, 11-06).
                 let way = if window.pages.len() == 1 { &self.one } else { &self.widest };
                 let mut bound = whole(&[(0, plan), (1, between)]);
-                let at = ((steps_at.get() + index * stride) * 4) as u64;
+                let at = (steps_at[index] * 4) as u64;
                 bound.push(wgpu::BindGroupEntry { binding: 2, resource: range(plan, at..at + 16) });
                 if let (Entry::Pass, Some(second)) = (entry, second) {
                     bound.extend(whole(&[(3, second)]));

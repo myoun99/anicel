@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:isolate';
 
 import 'package:anicel/src/core/frozen_collections.dart';
@@ -80,6 +81,29 @@ void main() {
       expect(frozenMap(<int, String>{}), isA<Map<int, String>>());
       expect(frozenMap(<int, int>{}), isA<Map<int, int>>());
       expect(frozenMap(<String, int>{}), isA<Map<String, int>>());
+    });
+
+    // Card a-cut-holds-four-thousand-objects-on-the-dart-heap (12-02).
+    test('sorted is one map for each pair of types, apart from the frozen '
+        'empty map, and a sorted map that holds something is itself', () {
+      final none = sortedOrTheEmpty(SplayTreeMap<int, String>());
+      expect(
+        identical(sortedOrTheEmpty(SplayTreeMap<int, String>()), none),
+        isTrue,
+      );
+      expect(none, isEmpty);
+      expect(sortedOrTheEmpty(SplayTreeMap<int, int>()), isNot(same(none)));
+      expect(
+        sortedOrTheEmpty(SplayTreeMap<int, int>()),
+        isA<SplayTreeMap<int, int>>(),
+      );
+      expect(
+        identical(frozenMap(<int, String>{}), none),
+        isFalse,
+        reason: 'the frozen empty map is another kind',
+      );
+      final held = SplayTreeMap<int, String>.of({1: 'a'});
+      expect(identical(sortedOrTheEmpty(held), held), isTrue);
     });
   });
 

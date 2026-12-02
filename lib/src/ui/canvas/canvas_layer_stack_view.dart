@@ -202,6 +202,14 @@ class CanvasLayerImageRequest extends CanvasStackRow {
   List<ResolvedLayerEffect> get sourceEffects => celSourceKeys(effects);
 }
 
+/// [cel] as itself — a row of its own with no look of its row's: in the
+/// normal blend at full strength, where its pixels lie, no tint, no chain.
+/// What a block merge lays as the one cel the cels become
+/// (`ExportFrameRenderer.frameOfCels`), and what a cel's picture shows
+/// (`PanelPictures.cel`, I-187).
+CompositeLeaf<CanvasStackRow> celAsItself(BrushFrameKey cel) =>
+    CompositeLeaf(CanvasLayerImageRequest(frameKey: cel, opacity: 1));
+
 /// An onion row's GHOST — one of its cels before or after the frame, at its
 /// peg's strength and tint — laid in the frame's own tree directly under
 /// the row's drawing (`OnionSkinPlacement.inPlace`, onion-ghosts-in-place)

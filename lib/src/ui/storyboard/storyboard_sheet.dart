@@ -119,6 +119,7 @@ class _StoryboardSheet {
         );
       case LayerRowAddress(:final layerId):
         final slot = _seSlotOf(track, layerId);
+        final cameraRuns = withRuns && trackIdOfCameraRow(layerId) != null;
         return flipHudLayerRow(
           // The conte row as this rail draws it — the cuts' conte layers on
           // the track's axis; the camera row as the walks see it (no
@@ -148,9 +149,8 @@ class _StoryboardSheet {
           // The strip's own writing on its blocks: the cel each opens with.
           celNameAt: timelineOwnCelNameAt,
           spanDefById: _state.widget.transitionDefById,
-          unionKeys: withRuns && trackIdOfCameraRow(layerId) != null
-              ? _cameraKeys(track)
-              : const [],
+          unionKeys: cameraRuns ? _cameraKeys(track) : const [],
+          keyLineStretches: cameraRuns ? _cameraLineStretches(track) : null,
         );
       case LaneRowAddress(:final layerId, :final laneId):
         final carried = trackIdOfTransformLaneCarrier(layerId) != null;
@@ -179,16 +179,37 @@ class _StoryboardSheet {
   ];
 
   List<FlipHudRun> _cutCameraKeys(CameraRowReach reach) {
-    final union = cameraUnionHeader(
-      reach.entry.cut.camera.track,
-      defById: _state.widget.project.cameraInstructions.defById,
-    );
+    final union = _cutCameraUnion(reach);
     return [
       for (final frame in union.keyedFrames)
         if (reach.reaches(reach.trackFrameOf(frame)))
           flipHudKeyRun(union, frame, at: reach.trackFrameOf(frame)),
     ];
   }
+
+  /// Where the camera row's line runs on [track], as its strip draws it:
+  /// each cut's ([timelineKeysLineStretches]) from where the cut's own
+  /// frames reach, held to their end.
+  List<KeyLineStretch> _cameraLineStretches(Track track) => [
+    for (final reach in _state._railRows._reachesNow(track))
+      if (reach.entry.cut.layers.cameraLayer != null)
+        for (final span in timelineKeysLineStretches(_cutCameraUnion(reach)))
+          if ((
+                first: reach.trackFrameOf(span.first),
+                last: math.min(
+                  reach.trackFrameOf(span.last),
+                  reach.mediaEnd - 1,
+                ),
+              )
+              case final held
+              when reach.reaches(held.first) && held.last > held.first)
+            held,
+  ];
+
+  PropertyLaneRow _cutCameraUnion(CameraRowReach reach) => cameraUnionHeader(
+    reach.entry.cut.camera.track,
+    defById: _state.widget.project.cameraInstructions.defById,
+  );
 
   int _seSlotOf(Track track, LayerId layerId) {
     for (var slot = 0; slot < _seSlotCount(track); slot += 1) {

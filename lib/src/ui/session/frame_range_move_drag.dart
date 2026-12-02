@@ -10,6 +10,8 @@ import '../../models/layer_id.dart';
 import '../../models/timeline_exposure.dart';
 import '../../models/timeline_frame_range.dart';
 import '../../models/timeline_repeat.dart';
+import '../../models/track_frame_axis.dart';
+import '../../models/track_id.dart';
 import 'active_cut_controllers.dart';
 import 'lane_verbs.dart';
 import 'drags/frame_range_move_drag.dart';
@@ -51,6 +53,7 @@ class FrameRangeMoveDragVerbs {
     required RangeSelections rangeSelections,
     required Transitions transitions,
     required TrackSeDisplay trackSe,
+    required TrackFrameAxis Function(TrackId trackId) trackAxis,
   }) : _roles = (
          project: project,
          selection: selection,
@@ -62,6 +65,7 @@ class FrameRangeMoveDragVerbs {
          laneVerbs: laneVerbs,
          transitions: transitions,
          trackSe: trackSe,
+         trackAxis: trackAxis,
        ),
        _project = project,
        _selection = selection,
@@ -113,6 +117,7 @@ class FrameRangeMoveDragVerbs {
   bool beginTrackRangeMoveDrag([LayerId? grabLayerId, int? grabFrame]) => _take(
     FrameRangeMoveDrag.beginOnTrackAxis(
       roles: _roles,
+      folders: _folders,
       grabLayerId: grabLayerId,
       grabFrame: grabFrame,
     ),

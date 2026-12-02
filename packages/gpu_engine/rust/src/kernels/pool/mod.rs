@@ -62,7 +62,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 
-use crate::device::{Engine, Sent, let_go};
+use crate::device::{Encoding, Engine, Sent, let_go};
 use crate::fail;
 use crate::kernels::composite::{FOLDED, MadeOf, NO_TILE, TILE, TILE_BYTES, TileAt};
 use crate::kernels::fold::Fold;
@@ -581,11 +581,23 @@ impl Writing {
         out: &wgpu::Buffer,
         tiles: impl IntoIterator<Item = usize>,
     ) -> Option<()> {
+        self.put_from_on(&mut Encoding::new(engine), engine, out, tiles)
+    }
+
+    /// [`Writing::put_from`] encoded on `encoding` after what it holds —
+    /// what made `out` —, and submitted with it.
+    pub(crate) fn put_from_on(
+        &self,
+        encoding: &mut Encoding,
+        engine: &Engine,
+        out: &wgpu::Buffer,
+        tiles: impl IntoIterator<Item = usize>,
+    ) -> Option<()> {
         if engine.gone() {
             return fail("the device is gone: nothing is put");
         }
         let writes: Vec<(usize, TileAt)> = tiles.into_iter().zip(self.places.iter().copied()).collect();
-        Write::put(engine, &self.pages, out, &writes)
+        Write::put_on(encoding, &self.pages, out, &writes)
     }
 
     /// [`Writing::write`], its places said unwritten where it fails.

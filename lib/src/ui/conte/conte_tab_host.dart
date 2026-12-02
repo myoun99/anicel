@@ -143,11 +143,17 @@ class ConteTabHost extends StatefulWidget {
   /// timesheet leaves it: a cell's picture is the cut as it shows, and the
   /// page asks the picture store for it again as it prints — the store keys
   /// a picture by its rows' eyes (`StoryboardCutThumbnailStore`), card
-  /// an-eye-toggle-holds-the-ui-thread (11-18).
+  /// an-eye-toggle-holds-the-ui-thread (11-18). The eyes from before the
+  /// solo — the file's (`VisibilitySolo.projectAsSavedWithoutSolo`) — as
+  /// the store reads them (a-solo-redraws-the-conte-panel-pictures-Q1): a
+  /// solo engaged or left prints nothing anew.
   static Object printedBy(EditorSessionManager session) => (
     project: AsPrinted(
       session.repository.requireProject(),
-      (project) => projectAsPrinted(project, EyeOnThePage.printed),
+      (project) => projectAsPrinted(
+        session.visibilitySolo.projectAsSavedWithoutSolo(project),
+        EyeOnThePage.printed,
+      ),
     ),
     activeCanvas: session.activeCutOrNull?.canvasSize,
   );
@@ -764,9 +770,14 @@ class _ConteTabHostState extends State<ConteTabHost> {
   }
 
   /// Where the pictures of a sheet laid from [project] find their cuts,
-  /// cels and camera.
+  /// cels and camera — each cut with its eyes from before the solo, as its
+  /// print has them (`StoryboardCutThumbnailStore.asPictured`): the live
+  /// picture and the print are one picture (F-215, F-533-Q8).
   ContePictureProject _celsOf(Project project) => (
-    cutOf: (cutId) => cutPositionOf(project, cutId)?.cut,
+    cutOf: (cutId) => switch (cutPositionOf(project, cutId)?.cut) {
+      final cut? => _session.visibilitySolo.cutAsWithoutSolo(cut),
+      null => null,
+    },
     celKeyOf: (cut, layerId, frameId) =>
         brushFrameKeyIn(project, cut, layerId, frameId),
     cameraPoseOf: _session.camera.cameraPoseForCut,

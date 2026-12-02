@@ -90,16 +90,56 @@ final class ImageViewerDocument implements ViewerDocument {
     );
   }
 
+  /// How many bytes off the front of a file [sizeOf] reads a size from.
+  static const sizeFront = 64 * 1024;
+
+  /// How big the picture in [source] is, and nothing more: read off the
+  /// first [sizeFront] bytes of its file — and off the whole, as [factsOf]
+  /// reads it, only where the codec finds no header there (a JPEG whose
+  /// metadata runs past them).
+  ///
+  /// 🗣️F-637 (2026-12-02): a numbered run's row stands once the sizes of
+  /// its pictures are read, so a picture beside the row is asked its size
+  /// alone — never the count of pictures [factsOf] reads its whole file for.
+  /// 🔬Surface Pro 11, a 7 MB PNG already cached: the whole 4.0 ms, the
+  /// front 0.17 ms.
+  static Future<CanvasSize> sizeOf(MediaByteSource source) async {
+    final front = _frontOf(source, sizeFront);
+    if (looksLikePsdBytes(front)) {
+      return _psdSize(front);
+    }
+    CanvasSize? fromFront;
+    try {
+      fromFront = await _described(
+        await ui.ImmutableBuffer.fromUint8List(front),
+        (descriptor) async => _sizeIn(descriptor),
+      );
+    } on Object {
+      fromFront = null;
+    }
+    return fromFront ?? (await factsOf(source)).size;
+  }
+
   static CanvasSize _psdSize(Uint8List header) {
     final size = readPsdCanvasSize(header);
     return CanvasSize(width: size.width, height: size.height);
   }
 
   /// The size and the count of pictures the codec reads off the head of
-  /// [buffer]. The buffer and the description are released here, whichever
-  /// way this ends.
+  /// [buffer].
   static Future<({CanvasSize size, int pictures})> _codecFacts(
     ui.ImmutableBuffer buffer,
+  ) => _described(
+    buffer,
+    (descriptor) async =>
+        (size: _sizeIn(descriptor), pictures: await picturesIn(descriptor)),
+  );
+
+  /// What [read] asks of the codec's description of [buffer]. The buffer
+  /// and the description are released here, whichever way this ends.
+  static Future<T> _described<T>(
+    ui.ImmutableBuffer buffer,
+    Future<T> Function(ui.ImageDescriptor descriptor) read,
   ) async {
     final ui.ImageDescriptor descriptor;
     try {
@@ -108,14 +148,14 @@ final class ImageViewerDocument implements ViewerDocument {
       buffer.dispose();
     }
     try {
-      return (
-        size: CanvasSize(width: descriptor.width, height: descriptor.height),
-        pictures: await picturesIn(descriptor),
-      );
+      return await read(descriptor);
     } finally {
       descriptor.dispose();
     }
   }
+
+  static CanvasSize _sizeIn(ui.ImageDescriptor descriptor) =>
+      CanvasSize(width: descriptor.width, height: descriptor.height);
 
   /// How many pictures [descriptor]'s file holds — the codec's to say, from
   /// the file's head: nothing is decoded to count them.

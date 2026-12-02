@@ -38,7 +38,9 @@ import '../storyboard_conte_row_probe.dart';
 ///
 /// The conte row reads a frame of the track as the frame of the layer it
 /// stands on ([conteRowOwnFrameAt]) — for its blocks, its gesture and its
-/// band alike.
+/// band alike. The band is the track's (I-73-cross-cut-sweep): it stands
+/// on the track's frames, and what it holds of a cut is read in the cut's
+/// own ([conteRowPieces]).
 void main() {
   const trackId = 'ol-track';
 
@@ -140,26 +142,35 @@ void main() {
 
   testWidgets('🚨a sweep over the arriving cut\'s first panel selects THAT '
       'panel — in the row\'s own frames, past the のりしろ', (tester) async {
-    await open(tester);
+    final session = await open(tester);
 
     await sweep(tester, 26, 28);
 
-    final selection = panel(tester).stripSelect!.selection.value!;
-    expect(selection.layerId, const LayerId('sb-b'));
+    final band = session.trackFrameRangeSelection.value!;
     expect(
-      (selection.startIndex, selection.endIndexExclusive),
-      (6, 18),
+      (band.startFrame, band.endFrameExclusive),
+      (24, 36),
+      reason: 'the first panel, as the row draws it',
+    );
+    expect(
+      session.rangeSelections.selectionBlocksToDeleteByLayer(),
+      {
+        const LayerId('sb-b'): [6],
+      },
       reason: '↩️[0, 6): the のりしろ before the panel under the pointer',
     );
   });
 
   testWidgets('🚨…and one over its second panel, the second', (tester) async {
-    await open(tester);
+    final session = await open(tester);
 
     await sweep(tester, 38, 39);
 
-    final selection = panel(tester).stripSelect!.selection.value!;
-    expect((selection.startIndex, selection.endIndexExclusive), (18, 30));
+    final band = session.trackFrameRangeSelection.value!;
+    expect((band.startFrame, band.endFrameExclusive), (36, 48));
+    expect(session.rangeSelections.selectionBlocksToDeleteByLayer(), {
+      const LayerId('sb-b'): [18],
+    });
   });
 
   testWidgets('the band stands over the panel that was swept', (tester) async {
@@ -170,7 +181,7 @@ void main() {
     // between whole pixels (F-403's 40%).
     double edge(int frame) => timelineFrameEdge(frame, ppf);
     Rect band() => tester.getRect(
-      find.byKey(const ValueKey<String>('storyboard-strip-range-selection')),
+      find.byKey(const ValueKey<String>('storyboard-frame-range-selection')),
     );
 
     // The first panel, [6, 18) of the row: BOTH its ends lie inside the

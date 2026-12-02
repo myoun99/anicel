@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show SemanticsProperties;
 
-import '../core/contain_rect.dart';
 import '../core/neighbour_pairs.dart';
 import '../models/cut_id.dart';
 import '../models/storyboard_coverage.dart';
@@ -28,6 +27,7 @@ import 'text/laid_out_glyph.dart';
 import 'timeline/timeline_glyph_cache.dart';
 import 'timeline/timeline_row_edit_chrome.dart'
     show TimelineChromeGround, TimelineChromeGrounds;
+import 'panel_picture_paint.dart';
 import 'repaint_props.dart';
 import 'text/word_bake.dart' show RepaintOnWordBakes;
 import 'timeline/memo_token.dart';
@@ -447,23 +447,12 @@ class StoryboardCutBlocksPainter extends CustomPainter
   ({int startIndex, int endIndexExclusive}) visibleFrameWindow() =>
       geometry.value.rowDrawnFrames(windowBucket);
 
-  /// The thin bands' height — at every row height: they never fold
-  /// ([StoryboardCutBlockVisual.topBand]).
-  static const double bandHeight = 13;
-
-  /// The STRIP's vertical slot in a row this tall, row-local — what the
-  /// cut's two bands leave, where the pictures are drawn.
-  static ({double top, double height}) stripBandOf(double rowHeight) => (
-    top: bandHeight,
-    height: math.max(0.0, rowHeight - bandHeight * 2),
-  );
-
   /// A block's three bands, top to bottom: the cut's, the strip, the cut's
-  /// ([stripBandOf]).
+  /// ([panelStripBandOf]).
   ({Rect top, Rect strip, Rect bottom}) _bandsOf(Rect rect) {
-    final band = stripBandOf(rect.height);
+    final band = panelStripBandOf(rect.height);
     Rect row(double top) =>
-        Rect.fromLTWH(rect.left, top, rect.width, bandHeight);
+        Rect.fromLTWH(rect.left, top, rect.width, panelBandHeight);
     return (
       top: row(rect.top),
       strip: Rect.fromLTWH(
@@ -472,7 +461,7 @@ class StoryboardCutBlocksPainter extends CustomPainter
         rect.width,
         band.height,
       ),
-      bottom: row(rect.bottom - bandHeight),
+      bottom: row(rect.bottom - panelBandHeight),
     );
   }
 
@@ -570,7 +559,7 @@ class StoryboardCutBlocksPainter extends CustomPainter
     if (thumbnails == null || !_stripShowsPictures(strip)) {
       return const [];
     }
-    // The picture is drawn at most the strip's height tall ([_pictureIn]),
+    // The picture is drawn at most the strip's height tall ([panelPictureIn]),
     // so that many device pixels is what it asks for — the conte cell's law.
     //
     // 🗣️유저 2026-09-26: 「최대값은 최대한 키울수있으면 좋아」 — a V row may
@@ -804,8 +793,8 @@ class StoryboardCutBlocksPainter extends CustomPainter
   void _paintBlock(Canvas canvas, StoryboardCutBlockVisual block) {
     final rrect = RRect.fromRectAndRadius(block.rect, plateCorner);
     // 🗣️유저 2026-09-26: 「패딩/실루엣선 이런거 싹 없도록 심플하게만」 — the
-    // block is its plate, its bands and its pictures, painted, and nothing
-    // else: no outline, no silhouette, no gap. The plate's one rounded
+    // block is its plate, its bands, its partings and its pictures, painted,
+    // and nothing else: no outline, no silhouette. The plate's one rounded
     // outline clips everything inside it. ↩️A light outline wrapped the
     // plate (R26 #8) and each panel (#15, the seam between two touching
     // pictures) until then; the edges' white triangles drowned in it
@@ -815,9 +804,32 @@ class StoryboardCutBlocksPainter extends CustomPainter
     canvas.save();
     canvas.clipRRect(rrect);
     _paintBands(canvas, block);
+    _paintPartings(canvas, block);
     _paintPanelPictures(canvas, block);
     canvas.restore();
     _paintWriting(canvas, block);
+  }
+
+  /// The band's ground across the strip at the block's two ends and before
+  /// each of its panels — where the matter stands back
+  /// ([panelPartingWidth]).
+  void _paintPartings(Canvas canvas, StoryboardCutBlockVisual block) {
+    final inner = block.strip;
+    if (!_stripShowsPictures(inner)) {
+      return;
+    }
+    final band = Paint()..color = _bandGround(block);
+    void part(double left) => canvas.drawRect(
+      Rect.fromLTRB(left, inner.top, left + panelPartingWidth, inner.bottom),
+      band,
+    );
+    part(inner.left);
+    for (final (index: _, :slot) in _panelSlotsOf(block)) {
+      if (slot.left - panelPartingWidth > inner.left) {
+        part(slot.left - panelPartingWidth);
+      }
+    }
+    part(inner.right - panelPartingWidth);
   }
 
   /// The two bands' fills, in the cut's label. A range selection tints both
@@ -881,13 +893,13 @@ class StoryboardCutBlocksPainter extends CustomPainter
   /// Panel [cell]'s stretch along [block], in row-local x: measured in
   /// FRAMES like every other x on this row, and held inside the block (a
   /// block drawn at [minBlockWidth] is wider than its frames).
-  ({double left, double right}) _panelSpan(
+  ({double from, double to}) _panelSpan(
     StoryboardCutBlockVisual block,
     StoryboardCoverageCell cell,
   ) {
     final rect = block.rect;
     if (_cellExtent <= 0) {
-      return (left: rect.left, right: rect.right);
+      return (from: rect.left, to: rect.right);
     }
     // The cut's first frame: a block starts on its cut's first boundary.
     final g = geometry.value;
@@ -898,8 +910,8 @@ class StoryboardCutBlocksPainter extends CustomPainter
       _cellExtent,
     );
     return (
-      left: math.max(rect.left, _left(start + cell.startIndex)),
-      right: math.min(rect.right, _left(start + cell.endIndexExclusive)),
+      from: math.max(rect.left, _left(start + cell.startIndex)),
+      to: math.min(rect.right, _left(start + cell.endIndexExclusive)),
     );
   }
 
@@ -963,23 +975,33 @@ class StoryboardCutBlocksPainter extends CustomPainter
   Iterable<({Rect slot, ui.Image? image})> _picturesOf(
     StoryboardCutBlockVisual block,
   ) sync* {
+    if (!showThumbnails || block.thumbnails.length != block.cells.length) {
+      return;
+    }
+    for (final (:index, :slot) in _panelSlotsOf(block)) {
+      yield (slot: slot, image: block.thumbnails[index]);
+    }
+  }
+
+  /// Each panel's slice of the strip, row-local, by its index in
+  /// [StoryboardCutBlockVisual.cells]: its frames' stretch in the strip
+  /// ([panelSlotIn]) — where its picture is drawn, and where the partings
+  /// stand ([_paintPartings]).
+  Iterable<({int index, Rect slot})> _panelSlotsOf(
+    StoryboardCutBlockVisual block,
+  ) sync* {
     final inner = block.strip;
-    if (!showThumbnails ||
-        !_stripShowsPictures(inner) ||
-        block.cells.isEmpty ||
-        block.thumbnails.length != block.cells.length) {
+    if (!_stripShowsPictures(inner)) {
       return;
     }
     for (var index = 0; index < block.cells.length; index += 1) {
-      final span = _panelSpan(block, block.cells[index]);
-      final slot = Rect.fromLTRB(
-        span.left,
-        inner.top,
-        span.right,
-        inner.bottom,
+      final slot = panelSlotIn(
+        inner,
+        _panelSpan(block, block.cells[index]),
+        axis: Axis.horizontal,
       );
       if (slot.width > 0) {
-        yield (slot: slot, image: block.thumbnails[index]);
+        yield (index: index, slot: slot);
       }
     }
   }
@@ -989,20 +1011,6 @@ class StoryboardCutBlocksPainter extends CustomPainter
   /// it ([_thumbnailsFor]).
   static bool _stripShowsPictures(Rect strip) =>
       strip.width > 0 && strip.height > 0;
-
-  /// Where [image] lands in [slot]: the WHOLE picture, as large as the slot
-  /// holds it undistorted, in its middle ([containRect]).
-  ///
-  /// 🗣️F-356 (유저 2026-10-14): 「스토리보드프로처럼 세로 가로 둘다 신경써서
-  /// 안에 들어가게 … 세로 유지하기 위해 가로 잘리는거 감수하는게아니라 그냥
-  /// 세로가로 유지하는 방향성으로 그림 자체가 작아지도록」. ↩️It was sized by
-  /// the ROW's height alone and LEFT-aligned, the slot's clip cutting what
-  /// ran past: 「a shorter comma shows LESS of it, never a smaller copy of
-  /// it」 (user, 2026-07-28).
-  static Rect _pictureIn(Rect slot, ui.Image image) => containRect(
-    Size(image.width.toDouble(), image.height.toDouble()),
-    slot,
-  );
 
   /// What a mark over [block] stands on besides its plate, row-local: its
   /// two bands in their fill and each panel's picture on its paper — a
@@ -1018,7 +1026,7 @@ class StoryboardCutBlocksPainter extends CustomPainter
           (rect: slot, color: AppColors.washUp)
         else
           (
-            rect: _pictureIn(slot, image).intersect(slot),
+            rect: panelPictureIn(slot, image).intersect(slot),
             color: storyboardPanelPictureGroundColor,
           ),
     ];
@@ -1040,28 +1048,16 @@ class StoryboardCutBlocksPainter extends CustomPainter
       // is a frame block in thumbnail mode」), which rounded it INSIDE the
       // plate, between the bands.
       canvas.clipRect(slot);
-      _paintPanelPicture(canvas, image, slot);
+      paintPanelPicture(canvas, image, slot);
       canvas.restore();
       // ⛔No silhouette (유저 2026-09-26: 「패딩/실루엣선 이런거 싹 없도록」):
-      // two touching panels part where the second picture starts, as two
-      // touching frame blocks part at their seam. ↩️#15 outlined each panel,
-      // the seam the removed division rules used to draw.
+      // two touching panels part by the band's ground before the second
+      // ([_paintPartings]). ↩️#15 outlined each panel, the seam the removed
+      // division rules used to draw; then nothing parted them until
+      // cut-blocks-need-a-line-between-them-Q1.
     }
   }
 
-  void _paintPanelPicture(Canvas canvas, ui.Image? image, Rect slot) {
-    if (image == null) {
-      // The pending placeholder the empty thumbnail slot used to be.
-      canvas.drawRect(slot, Paint()..color = AppColors.washUp);
-      return;
-    }
-    canvas.drawImageRect(
-      image,
-      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
-      _pictureIn(slot, image),
-      Paint()..filterQuality = FilterQuality.low,
-    );
-  }
 
   /// What [entry]'s block is drawn from, its pictures aside: its place —
   /// where it starts and where it ends, which is its length too

@@ -1,0 +1,687 @@
+import '../../../models/attached_layer_resolve.dart' show isSyncedAttachedLayer;
+import '../../../models/block_row_swap.dart';
+import '../../../models/cel_bank_lanes.dart';
+import '../../../models/cel_rekey.dart' show CelCutCrossing;
+import '../../../models/conte_group.dart' show conteRowAtSeat;
+import '../../../models/conte_line_move.dart';
+import '../../../models/conte_track_lines.dart';
+import '../../../models/cut_id.dart';
+import '../../../models/drawing_block_move.dart';
+import '../../../models/frame_id.dart';
+import '../../../models/layer.dart';
+import '../../../models/layer_id.dart';
+import '../../../models/storyboard_timeline_layout.dart';
+import '../../../models/timeline_coverage.dart' show drawingBlocks;
+import '../../../models/timeline_exposure.dart';
+import '../../../models/timeline_repeat.dart'
+    show ghostFreeTimeline, rederiveRunBehaviors;
+import '../../../models/track_conte_row.dart'
+    show conteSeatsHeldBy, trackConteRowOf;
+import '../../../models/track_frame_axis.dart';
+import '../../../models/track_frame_range.dart';
+import '../../../models/track_id.dart';
+import '../../../models/track_transitions.dart' show cutDrawnFrameCount;
+import '../../../services/project_lookup.dart' show celBankLanesOf;
+import '../../storyboard_layer_policy.dart'
+    show
+        ConteRowPiece,
+        conteRowGlobalFrameOf,
+        conteRowPieces,
+        minimumCutDurationForCamera;
+import '../../timeline/timeline_drag_preview.dart';
+import '../session_roles.dart';
+
+/// One step of a [ConteLineRide]: the rows it leaves — the conte's, the
+/// free rows' the band holds, and the synced rows riding the conte that
+/// carry cels — the cuts it lays again, the cels it carries into other
+/// cuts' rows, and how far the run went on the track.
+typedef ConteLineStep = ({
+  List<({Layer before, Layer after})> rows,
+  Map<CutId, ({int before, int after})> lengths,
+  List<CelCutCrossing> crossings,
+  int went,
+});
+
+/// The conte's share of a step: the step, how far its run went on the
+/// track, and where the run landed.
+typedef _ConteShare = ({ConteLineStep step, int went, ConteLinePiece landed});
+
+/// The free rows' share of a step: the frames each went on the track, and
+/// the rows they leave.
+typedef _FreeShare = ({List<int> wents, ConteLinesLaid? laid});
+
+/// A free row of the band: its seat, its line ([ConteTrackLines.rowAt]),
+/// the band's frames on it and where the first block it holds starts, on
+/// the line.
+typedef _FreeLine = ({
+  int seat,
+  Layer line,
+  int start,
+  int endExclusive,
+  int groupStart,
+});
+
+/// THE TRACK'S CONTE ROWS ON A MOVE OF THE TRACK'S BAND
+/// (I-73-cross-cut-sweep ②).
+///
+/// 🗣️유저 2026-12-01: 「다른컷끼리 콘티행 드래그로 블록 이동한다던가 싹 다」 ·
+/// Q1 (12-02 → a): 「블록이 옮겨 가고 컷 길이가 따라간다」. Each row of the
+/// band is its seat's line ([ConteTrackLines]) and moves as a row does:
+///
+/// - the conte's panels as ONE row's blocks ([planConteLineMove]) — through
+///   one cut as that cut's row alone takes them, and on into the next, the
+///   cuts' lengths following; the synced rows riding it take their cels
+///   along ([conteRidersCarried]), Q2 refusing where a cut has no such row;
+/// - a free row's blocks along its line ([planDrawingRangeMove]), into the
+///   next cut's row at its seat where they pass its first frame;
+/// - one row's blocks carried onto another seat ([hop]) land on that
+///   seat's line, trading with what they land on, as on the timeline.
+///
+/// 🗣️Q4 (12-02 → a): 「함께 넘어간다 — 패널 위 제자리 그대로」 — a band
+/// holding the conte with a free row, moved so the cuts' lengths change,
+/// carries the free row's blocks the frames the conte's run goes, onto the
+/// rows at their seats of the cut the run joins ([ConteTrackLines.carried]);
+/// Q2 where that cut has none. The free blocks it does not hold keep their
+/// cuts' own frames. ↩️Until then such a band moved only where the cuts
+/// kept their lengths (⚖️mine, 12-02 02:08).
+///
+/// ⚖️Mine (12-02, card I-73-cross-cut-sweep): a block so carried that would
+/// land on a cell that stays is no step — the band stops, as a row's
+/// blocks stop at a neighbour.
+///
+/// It is the conte rows' part of a band move — one subject beside the S
+/// rows' blocks, the lanes and the transition row, going the frames the
+/// group goes.
+class ConteLineRide {
+  ConteLineRide._({
+    required ProjectAccess project,
+    required List<StoryboardTimelineLayoutEntry> entries,
+    required ConteTrackLines lines,
+    required ({List<ConteLineCut> line, List<ConteLinePiece> band,
+        int runStart})?
+    conte,
+    required List<_FreeLine> free,
+    required TrackId trackId,
+    required Set<int> seats,
+    required int grabFrame,
+  }) : _project = project,
+       _entries = entries,
+       _lines = lines,
+       _conte = conte,
+       _free = free,
+       _trackId = trackId,
+       _seats = seats,
+       _grabFrame = grabFrame;
+
+  /// The ride of [live] on its track's [axis], the hand down at [grabFrame]
+  /// — null where the band holds no whole block of the track's conte rows.
+  static ConteLineRide? of(
+    TrackFrameRangeSelection live, {
+    required ProjectAccess project,
+    required TrackFrameAxis axis,
+    int? grabFrame,
+  }) {
+    final seats = {...conteSeatsHeldBy(live)};
+    if (seats.isEmpty) {
+      return null;
+    }
+    final entries = [
+      for (final entry in axis.entries)
+        if (conteRowAtSeat(entry.cut, 0) != null) entry,
+    ];
+    final lines = ConteTrackLines.of(live.trackId, [
+      for (final entry in entries)
+        (cut: entry.cut, length: entry.endFrame - entry.startFrame),
+    ]);
+    final conte = seats.contains(0) ? _conteOf(entries, live) : null;
+    final free = [
+      for (final seat in seats)
+        if (seat != 0)
+          ?_freeLineOf(entries, lines, live, seat),
+    ];
+    if (conte == null && free.isEmpty) {
+      return null;
+    }
+    return ConteLineRide._(
+      project: project,
+      entries: entries,
+      lines: lines,
+      conte: conte,
+      free: free,
+      trackId: live.trackId,
+      seats: seats,
+      grabFrame: grabFrame ?? conte?.runStart ?? live.startFrame,
+    );
+  }
+
+  final ProjectAccess _project;
+
+  /// The track's cuts that hold a conte, in track order, as they lay when
+  /// the hand went down — and their conte rows read as lines.
+  final List<StoryboardTimelineLayoutEntry> _entries;
+  final ConteTrackLines _lines;
+
+  final ({List<ConteLineCut> line, List<ConteLinePiece> band, int runStart})?
+  _conte;
+  final List<_FreeLine> _free;
+
+  /// The track, and the seats of its conte the band spans.
+  final TrackId _trackId;
+  final Set<int> _seats;
+
+  /// Where the hand went down on the track.
+  final int _grabFrame;
+
+  /// The seat a band of ONE row stands on — what a [hop] carries off it.
+  int? get _onlySeat => _seats.length == 1 ? _seats.single : null;
+
+  /// Whether [target] is a row a [hop] takes the band's blocks onto:
+  /// another of the track's conte rows, from a band of one.
+  bool carriesTo(LayerId target) {
+    final from = _onlySeat;
+    final to = trackConteRowOf(target);
+    return from != null &&
+        to != null &&
+        to.trackId == _trackId &&
+        to.seat != from;
+  }
+
+  /// How far the band's rows go together when the hand is [delta] frames
+  /// along the track from where it went down: that far where every row
+  /// goes there, else as far as the row that goes least — zero where one
+  /// stays, or refuses.
+  int reach(int delta) {
+    final wents = _wents(delta);
+    if (wents == null) {
+      return 0;
+    }
+    var reach = delta;
+    for (final went in wents) {
+      if (went.abs() < reach.abs()) {
+        reach = went;
+      }
+    }
+    return reach;
+  }
+
+  /// The frames each row of the band goes on the track when asked for
+  /// [delta]; null where one refuses.
+  List<int>? _wents(int delta) {
+    final shares = _shares(delta);
+    return shares == null
+        ? null
+        : [?shares.conte?.went, ...shares.free.wents];
+  }
+
+  /// The conte's and the free rows' shares of the step the hand [delta]
+  /// frames along the track makes; null where one refuses.
+  ({_ConteShare? conte, _FreeShare free})? _shares(int delta) {
+    final lineDelta = _lineDelta(delta);
+    final conte = _conte == null ? null : _conteMove(lineDelta);
+    if (_conte != null && conte == null) {
+      return null;
+    }
+    final free = _freeShare(conte, lineDelta);
+    return free == null ? null : (conte: conte, free: free);
+  }
+
+  /// The free rows' share of a step [lineDelta] frames of the line along,
+  /// beside the conte's [conte]: each slid along its line, or — where the
+  /// conte's step changes cuts' lengths — carried with its run (Q4,
+  /// [_carriedWith]). Null where one refuses.
+  _FreeShare? _freeShare(_ConteShare? conte, int lineDelta) {
+    if (_free.isEmpty) {
+      return (wents: const [], laid: null);
+    }
+    if (conte != null && conte.step.lengths.isNotEmpty) {
+      final laid = _lines.carried({
+        for (final free in _free) free.seat: _carriedWith(free, conte.landed),
+      });
+      return laid == null ? null : (wents: [conte.went], laid: laid);
+    }
+    final wents = <int>[];
+    final afters = <int, Layer>{};
+    for (final free in _free) {
+      final plan = _freeSlide(free, lineDelta);
+      if (plan == null) {
+        return null;
+      }
+      wents.add(_trackGone(free.groupStart, plan.destinationStartIndex));
+      afters[free.seat] = plan.sourceAfter;
+    }
+    final laid = _lines.laidBack(afters);
+    return laid == null ? null : (wents: wents, laid: laid);
+  }
+
+  /// [free]'s blocks as [ConteTrackLines.carried] takes them with the
+  /// conte's run landed at [landed]: each onto the cut the run joins, as
+  /// many of the track's frames from the run's first panel as it stood
+  /// from it before.
+  List<ConteLineCarry> _carriedWith(
+    _FreeLine free,
+    ConteLinePiece landed,
+  ) => [
+    for (final block in drawingBlocks(ghostFreeTimeline(free.line)))
+      if (block.startIndex >= free.start &&
+          block.endIndexExclusive <= free.endExclusive)
+        if (_lines.cutFrameAt(block.startIndex)
+            case (:final cutId, :final own))
+          (
+            from: cutId,
+            own: own,
+            to: landed.cutId,
+            ownThere:
+                landed.start +
+                _trackFrameOf(block.startIndex) -
+                _conte!.runStart,
+          ),
+  ];
+
+  /// The step the hand [delta] frames along the track from where it went
+  /// down makes — null where it moves nothing, or where the band's rows
+  /// would not all go the same frames: a run where it was, in the cut it
+  /// was in, or a move refused (a cut left with no panel, below the frames
+  /// its camera's keys need, or a cel another lane of its bank still
+  /// shows; a synced row's cel with no row to go to, Q2; a free row's
+  /// block carried onto a cell that stays, Q4).
+  ConteLineStep? step(int delta) {
+    final shares = _shares(delta);
+    if (shares == null) {
+      return null;
+    }
+    final (:conte, :free) = shares;
+    final wents = {?conte?.went, ...free.wents};
+    if (wents.length > 1) {
+      return null;
+    }
+    return (
+      rows: [...?conte?.step.rows, ..._rederivedAll(free.laid?.rows)],
+      lengths: conte?.step.lengths ?? const {},
+      crossings: [...?conte?.step.crossings, ...?free.laid?.crossings],
+      went: wents.firstOrNull ?? 0,
+    );
+  }
+
+  /// The step the band's one row makes carried onto the seat [target] —
+  /// a pseudo row of this track's conte — and [delta] frames along: its
+  /// blocks land on that seat's line and trade with what they land on, as
+  /// a block carried off its row on the timeline does ([planDrawingRangeMove],
+  /// F-384). Null where the band holds more than one row, [target] is no
+  /// seat of the track's conte or the band's own, or the landing refuses.
+  ({ConteLineStep step, LayerId landedOn})? hop(LayerId target, int delta) {
+    final from = _onlySeat;
+    final to = trackConteRowOf(target);
+    if (from == null || to == null || !carriesTo(target)) {
+      return null;
+    }
+    final source = _lines.rowAt(from);
+    final landing = _lines.rowAt(to.seat);
+    final range = source == null ? null : _rangeOn(from, source);
+    if (source == null || landing == null || range == null) {
+      return null;
+    }
+    final plan = planDrawingRangeMove(
+      source: source,
+      target: landing,
+      rangeStartIndex: range.start,
+      rangeEndIndexExclusive: range.endExclusive,
+      frameDelta: _lineDelta(delta),
+      sourceBank: _bankAt(from),
+      landing: LandingSwapsThem(_bankAt(to.seat)),
+    );
+    final targetAfter = plan?.targetAfter;
+    if (plan == null || targetAfter == null) {
+      return null;
+    }
+    final laid = _lines.laidBack({
+      from: plan.sourceAfter,
+      to.seat: targetAfter,
+    });
+    if (laid == null) {
+      return null;
+    }
+    return (
+      step: (
+        rows: _rederivedAll(laid.rows),
+        lengths: const {},
+        crossings: laid.crossings,
+        went: _trackGone(range.groupStart, plan.destinationStartIndex),
+      ),
+      landedOn: target,
+    );
+  }
+
+  /// The band's frames on [line] — the line of [seat], the one row it
+  /// holds — and where the first block it holds there starts.
+  ({int start, int endExclusive, int groupStart})? _rangeOn(
+    int seat,
+    Layer line,
+  ) {
+    if (seat != 0) {
+      final free = _free.where((free) => free.seat == seat).firstOrNull;
+      return free == null
+          ? null
+          : (
+              start: free.start,
+              endExclusive: free.endExclusive,
+              groupStart: free.groupStart,
+            );
+    }
+    final band = _conte?.band;
+    return band == null ? null : _heldOn(_lines, line, band);
+  }
+
+  /// The bank of [seat]'s line: what its cuts keep off it, and each cut's
+  /// linked lanes (F-136).
+  CelBankLanes _bankAt(int seat) => _lines.bankAt(
+    seat,
+    bankOf: (cutId, layerId) => celBankLanesOf(
+      _project.repository.requireProject(),
+      cutId: cutId,
+      layerId: layerId,
+    ),
+  );
+
+  /// [free]'s blocks slid [lineDelta] frames along its line, or null.
+  DrawingBlockMovePlan? _freeSlide(_FreeLine free, int lineDelta) =>
+      lineDelta == 0
+      ? null
+      : planDrawingRangeMove(
+          source: free.line,
+          target: free.line,
+          rangeStartIndex: free.start,
+          rangeEndIndexExclusive: free.endExclusive,
+          frameDelta: lineDelta,
+          sourceBank: _bankAt(free.seat),
+          landing: const LandingPushesThem(),
+        );
+
+  /// The conte's step for [lineDelta] frames of its line, how far its run
+  /// went on the track, and where it landed.
+  _ConteShare? _conteMove(int lineDelta) {
+    final conte = _conte!;
+    final plan = planConteLineMove(
+      line: conte.line,
+      band: conte.band,
+      frameDelta: lineDelta,
+      crossingRefused: _crossingRefused,
+    );
+    if (plan == null || !_keepsTheCameras(plan.lengths)) {
+      return null;
+    }
+    final cuts = {for (final entry in _entries) entry.cut.id: entry.cut};
+    final riders = conteRidersCarried(cuts, plan.crossings);
+    if (riders == null) {
+      return null;
+    }
+    final before = {
+      for (final entry in _entries)
+        for (final layer in entry.cut.layers) layer.id: layer,
+    };
+    final went = _landedOnTheTrack(plan) - conte.runStart;
+    return (
+      step: (
+        rows: [
+          for (final MapEntry(key: cutId, value: row) in plan.rows.entries)
+            (before: before[row.id]!, after: _rederived(cutId, row)),
+          for (final MapEntry(key: id, value: row) in riders.rows.entries)
+            (before: before[id]!, after: row),
+        ],
+        lengths: {
+          for (final MapEntry(key: cutId, value: length)
+              in plan.lengths.entries)
+            cutId: (before: cuts[cutId]!.duration, after: length),
+        },
+        crossings: [...plan.crossings, ...riders.crossings],
+        went: went,
+      ),
+      went: went,
+      landed: plan.landed,
+    );
+  }
+
+  /// [step] as the hand sees it under the drag: the rows, and the cuts laid
+  /// again as the release will lay them ([cutTrimPreviewAsReleased]).
+  BlockMoveDragPreview previewOf(ConteLineStep step) {
+    final rows = {for (final row in step.rows) row.after.id: row.after};
+    return BlockMoveDragPreview(
+      previewLayers: rows,
+      cuts: step.lengths.isEmpty
+          ? null
+          : cutTrimPreviewAsReleased(
+              _project.repository,
+              CutTrimDragPreview(
+                previewDurations: {
+                  for (final MapEntry(key: cutId, value: length)
+                      in step.lengths.entries)
+                    cutId: length.after,
+                },
+                previewLayers: rows,
+              ),
+            ),
+      cutCrossings: step.crossings,
+    );
+  }
+
+  /// [rows] — laid back into their cuts — each with its run edges derived
+  /// for its cut, as every move's row is written.
+  List<({Layer before, Layer after})> _rederivedAll(
+    List<({CutId cutId, Layer before, Layer after})>? rows,
+  ) => [
+    for (final row in rows ?? const <({CutId cutId, Layer before, Layer after})>[])
+      (before: row.before, after: _rederived(row.cutId, row.after)),
+  ];
+
+  /// [row] — a row of [cutId] a move laid again — with its run edges
+  /// derived for its cut, as every move's row is written.
+  Layer _rederived(CutId cutId, Layer row) => rederiveRunBehaviors(
+    row,
+    drawnFrameCount:
+        cutDrawnFrameCount(_project.repository.requireProject(), cutId) ??
+        _project.cutById(cutId)?.duration ??
+        0,
+  );
+
+  /// The line's frames the hand goes when it goes [delta] of the track's
+  /// from where it went down.
+  int _lineDelta(int delta) =>
+      _lineFrameAt(_grabFrame + delta) - _lineFrameAt(_grabFrame);
+
+  /// Where the frame [frame] of the track lies on the line — the frames of
+  /// the cuts end to end, a gap between two read as the end of the one
+  /// before it.
+  int _lineFrameAt(int frame) {
+    var line = 0;
+    for (final entry in _entries) {
+      final length = entry.endFrame - entry.startFrame;
+      if (frame < entry.endFrame) {
+        return line + (frame - entry.startFrame).clamp(0, length);
+      }
+      line += length;
+    }
+    return line;
+  }
+
+  /// The frames of the track a block on the line went from [from] to [to]
+  /// — the cuts keeping their lengths.
+  int _trackGone(int from, int to) => _trackFrameOf(to) - _trackFrameOf(from);
+
+  int _trackFrameOf(int line) {
+    final at = _lines.cutFrameAt(line);
+    final entry = at == null
+        ? null
+        : _entries.where((entry) => entry.cut.id == at.cutId).firstOrNull;
+    return at == null || entry == null
+        ? line
+        : conteRowGlobalFrameOf(entry, at.own);
+  }
+
+  /// Where the run [plan] lands starts on the track: its cut moved by every
+  /// length the move changed before it.
+  int _landedOnTheTrack(ConteLineMovePlan plan) {
+    var shift = 0;
+    for (final entry in _entries) {
+      if (entry.cut.id == plan.landed.cutId) {
+        return conteRowGlobalFrameOf(entry, plan.landed.start) + shift;
+      }
+      final length = plan.lengths[entry.cut.id];
+      if (length != null) {
+        shift += length - (entry.endFrame - entry.startFrame);
+      }
+    }
+    return _conte!.runStart;
+  }
+
+  /// Whether a cel leaving [cutId]'s conte would leave a lane of its bank
+  /// still showing it — a linked cut's (F-136), or the row's own once it is
+  /// [laneAfter].
+  bool _crossingRefused(
+    CutId cutId,
+    FrameId cel,
+    Map<int, TimelineExposure> laneAfter,
+  ) {
+    final row = _conte!.line
+        .where((cut) => cut.cutId == cutId)
+        .firstOrNull
+        ?.row;
+    return row == null ||
+        celBankLanesOf(
+          _project.repository.requireProject(),
+          cutId: cutId,
+          layerId: row.id,
+        ).exposes(cel, lane: laneAfter);
+  }
+
+  /// Whether every cut [lengths] shortens keeps the frames its camera's
+  /// keys need (I-73-camera-row-Q4, [minimumCutDurationForCamera]) — a
+  /// trim stops there, and a move that would go past it is none.
+  bool _keepsTheCameras(Map<CutId, int> lengths) {
+    final project = _project.repository.requireProject();
+    for (final entry in _entries) {
+      final length = lengths[entry.cut.id];
+      if (length != null &&
+          length < entry.cut.duration &&
+          length <
+              minimumCutDurationForCamera(
+                entry.cut,
+                drawnFrameCount:
+                    cutDrawnFrameCount(project, entry.cut.id) ??
+                    entry.cut.duration,
+              )) {
+        return false;
+      }
+    }
+    return true;
+  }
+}
+
+/// The conte's share of the band: its cuts' rows, the band's pieces of
+/// them, and where its first whole panel starts on the track.
+({List<ConteLineCut> line, List<ConteLinePiece> band, int runStart})?
+_conteOf(
+  List<StoryboardTimelineLayoutEntry> entries,
+  TrackFrameRangeSelection live,
+) {
+  final pieces = conteRowPieces(
+    entries,
+    seat: 0,
+    start: live.startFrame,
+    endExclusive: live.endFrameExclusive,
+  );
+  final runStart = _firstWholePanelStart(pieces);
+  if (runStart == null) {
+    return null;
+  }
+  return (
+    line: [
+      for (final entry in entries)
+        (cutId: entry.cut.id, row: conteRowAtSeat(entry.cut, 0)!),
+    ],
+    band: _linePieces(pieces),
+    runStart: runStart,
+  );
+}
+
+/// [pieces] as the line's cuts' pieces.
+List<ConteLinePiece> _linePieces(List<ConteRowPiece> pieces) => [
+  for (final piece in pieces)
+    (
+      cutId: piece.entry.cut.id,
+      start: piece.start,
+      endExclusive: piece.endExclusive,
+    ),
+];
+
+/// [band]'s frames on [line] — a line of [lines], [band] its pieces of
+/// the line's cuts — and where the first block it holds whole there
+/// starts; null where it holds none.
+({int start, int endExclusive, int groupStart})? _heldOn(
+  ConteTrackLines lines,
+  Layer line,
+  List<ConteLinePiece> band,
+) {
+  if (band.isEmpty) {
+    return null;
+  }
+  final start = lines.lineFrameOf(band.first.cutId, band.first.start);
+  final end = lines.lineFrameOf(band.last.cutId, band.last.endExclusive);
+  if (start == null || end == null) {
+    return null;
+  }
+  final first = drawingBlocks(ghostFreeTimeline(line))
+      .where(
+        (block) =>
+            block.startIndex >= start && block.endIndexExclusive <= end,
+      )
+      .firstOrNull;
+  return first == null
+      ? null
+      : (start: start, endExclusive: end, groupStart: first.startIndex);
+}
+
+/// The free row at [seat] the band holds whole blocks of, on its line —
+/// null where it holds none, or where a cut's row there is a synced one:
+/// its blocks are its conte's, and go with them.
+_FreeLine? _freeLineOf(
+  List<StoryboardTimelineLayoutEntry> entries,
+  ConteTrackLines lines,
+  TrackFrameRangeSelection live,
+  int seat,
+) {
+  final pieces = conteRowPieces(
+    entries,
+    seat: seat,
+    start: live.startFrame,
+    endExclusive: live.endFrameExclusive,
+  );
+  if (pieces.any((piece) => isSyncedAttachedLayer(piece.layer))) {
+    return null;
+  }
+  final line = lines.rowAt(seat);
+  final held = line == null
+      ? null
+      : _heldOn(lines, line, _linePieces(pieces));
+  return held == null
+      ? null
+      : (
+          seat: seat,
+          line: line!,
+          start: held.start,
+          endExclusive: held.endExclusive,
+          groupStart: held.groupStart,
+        );
+}
+
+/// Where the first panel [pieces] hold whole starts on the track; null
+/// where they hold none.
+int? _firstWholePanelStart(List<ConteRowPiece> pieces) {
+  for (final piece in pieces) {
+    for (final block in drawingBlocks(ghostFreeTimeline(piece.layer))) {
+      if (block.startIndex >= piece.start &&
+          block.endIndexExclusive <= piece.endExclusive) {
+        return conteRowGlobalFrameOf(piece.entry, block.startIndex);
+      }
+    }
+  }
+  return null;
+}

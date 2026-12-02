@@ -388,6 +388,7 @@ void RunSplash(RECT work, std::promise<HWND> shown) {
           work.top + (work.bottom - work.top - static_cast<LONG>(height)) / 2,
           static_cast<int>(width), static_cast<int>(height), nullptr,
           nullptr, ::GetModuleHandle(nullptr), nullptr);
+      if (window) KeepFromActivation(window);
     }
     // Handed over as soon as it exists: the runner starts the engine while
     // this thread decodes and draws the picture (measured 2026-10-21 —
@@ -396,7 +397,7 @@ void RunSplash(RECT work, std::promise<HWND> shown) {
     shown.set_value(window);
     if (window && painter.Start(window, width, height, picture.Get())) {
       painter.Paint();
-      ::ShowWindow(window, SW_SHOWNORMAL);
+      ShowWindowAs(window, SW_SHOWNORMAL);
       ::SetTimer(window, kDotTimer, kDotTurnMs, nullptr);
     } else if (window) {
       ::DestroyWindow(window);

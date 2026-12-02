@@ -11,6 +11,7 @@ import '../../models/canvas_viewport.dart';
 import '../../models/cel_number_letters.dart' show celNumberText;
 import '../../models/cut.dart';
 import '../../models/pasteboard_bounds.dart';
+import '../../models/project.dart';
 import '../../models/project_background.dart';
 import '../../models/cut_id.dart';
 import '../../models/drawing_guide.dart' show DrawingGuide;
@@ -27,7 +28,8 @@ import '../../models/layer_effect.dart';
 import '../../models/layer_id.dart';
 import '../../models/onion_skin_settings.dart' show OnionSkinPlacement;
 import '../../models/transition_geometry.dart'
-    show TransitionVeil, cutTransitionVeilsAt;
+    show TransitionSpan, TransitionVeil, cutTransitionVeilsAt;
+import '../../models/track_id.dart';
 import '../../models/composite_tree.dart';
 import '../../services/cel_looks.dart';
 import '../../services/cel_numbered_row.dart';
@@ -61,6 +63,7 @@ import '../canvas/canvas_layer_stack_view.dart'
         CanvasStackRow,
         FramePage,
         StackedFrame,
+        celAsItself,
         nameTagRows;
 import '../canvas/guide_overlay.dart' show paintGuideLines;
 import '../conte/conte_fonts.dart' show conteTextStyle;
@@ -149,7 +152,8 @@ class ExportFrameRenderer {
     this.layerFx,
     this.keepsRowsApart = false,
     this.ground = exportFrameGround,
-  });
+    Project Function()? film,
+  }) : _film = film ?? (() => session.visibilitySolo.projectAsSaved);
 
   /// A renderer for a run written in [format], on the ground its files are
   /// made on: none where the file keeps its alpha — a still asked for RGBA,
@@ -164,11 +168,13 @@ class ExportFrameRenderer {
     required ExportFormatSelection format,
     required ExportLayerFx layerFx,
     bool alphaVideo = false,
+    Project Function()? film,
   }) : this(
          session: session,
          layerFx: layerFx,
          keepsRowsApart: format.keepsRowsApart,
          ground: groundFor(format, alphaVideo: alphaVideo),
+         film: film,
        );
 
   /// The ground [ExportFrameRenderer.forFormat] makes a run written in
@@ -184,6 +190,18 @@ class ExportFrameRenderer {
       : const ui.Color(0xFFFFFFFF);
 
   final EditorSessionManager session;
+
+  /// The film this renderer's frames are of — what it lays a stack's and a
+  /// transition's other cuts off ([_layout]), and its paper and apron: as
+  /// the file has it (`VisibilitySolo.projectAsSaved`), unless what the
+  /// screen is read for hands it the screen's — the cut tool's 「표시」
+  /// (I-163), a merge of rows. The cuts a run's tasks hand it are this
+  /// film's.
+  ///
+  /// 🗣️a-solo-redraws-the-conte-panel-pictures-Q2 (유저 2026-12-02:
+  /// 「내보내기는 솔로를 안 본다 (전부)」). ↩️It read the project as it
+  /// stood, so a film exported during the solo drew the solo's eyes.
+  final Project Function() _film;
 
   /// What a picture of this renderer's fills its whole output with, beyond
   /// the canvas's edges too — and lays its rows on where no paper is laid
@@ -463,7 +481,7 @@ class ExportFrameRenderer {
         (ground.a > 0 ? ProjectBackground.color(ground.toARGB32()) : null);
     return (
       canvasSize: cut.canvasSize,
-      pasteboardReach: session.repository.requireProject().pasteboardReach,
+      pasteboardReach: _film().pasteboardReach,
       paintPaper: under != null,
       paperBackground: under ?? session.projectSettings.projectBackground,
     );
@@ -560,8 +578,14 @@ class ExportFrameRenderer {
   List<StoryboardTimelineLayoutEntry>? _stackLayout;
 
   List<StoryboardTimelineLayoutEntry> get _layout =>
-      _stackLayout ??= buildStoryboardTimelineLayout(
-        session.repository.requireProject(),
+      _stackLayout ??= buildStoryboardTimelineLayout(_film());
+
+  /// [trackId]'s transition spans as the composite takes them, its row's
+  /// eye as this renderer's [_film] has it
+  /// (`Transitions.compositedSpansOfTrack`).
+  List<TransitionSpan> _spansOfTrack(TrackId trackId) =>
+      session.transitions.compositedSpansOfTrack(
+        _film().tracks.where((track) => track.id == trackId).firstOrNull,
       );
 
   /// [task]'s cut in [_layout] — its place on its own TRACK axis, which a
@@ -1112,12 +1136,7 @@ class ExportFrameRenderer {
     _startFrame();
     return _shotOver(cut, 0, [
       for (final cel in cels)
-        CompositeLeaf<CanvasStackRow>(
-          CanvasLayerImageRequest(
-            frameKey: session.brushFrameKeyForCut(cut, row, cel),
-            opacity: 1,
-          ),
-        ),
+        celAsItself(session.brushFrameKeyForCut(cut, row, cel)),
     ], region);
   }
 
@@ -1226,7 +1245,7 @@ class ExportFrameRenderer {
   ///
   /// A VALUE, read once into what the frame is made of ([_frameOf]).
   ui.Color? _backdropGround({required bool preserveAlpha}) {
-    final project = session.repository.requireProject();
+    final project = _film();
     // A backdrop that is NONE (F-114) prints nothing, the way an alpha
     // master leaves it out: the plane is not there.
     if (preserveAlpha || project.backdropNone) {
@@ -1583,7 +1602,7 @@ class ExportFrameRenderer {
     return cutTransitionVeilsAt(
       cutStart: own.startFrame,
       cutEnd: own.endFrame,
-      spans: session.transitions.transitionSpansOfTrack(own.trackId),
+      spans: _spansOfTrack(own.trackId),
       globalFrame: own.startFrame + task.frameIndex,
     );
   }
@@ -1628,7 +1647,7 @@ class ExportFrameRenderer {
     final globalFrame = own.startFrame + task.frameIndex;
     final contributions = resolveTransitionContributions(
       playlist: entries,
-      spans: session.transitions.transitionSpansOfTrack(own.trackId),
+      spans: _spansOfTrack(own.trackId),
       globalFrameIndex: globalFrame,
     );
     if (contributions.length < 2) {
@@ -1709,7 +1728,7 @@ class ExportFrameRenderer {
   List<TrackStackContribution> _stackPositionsOf(ExportFrameTask task) =>
       resolveTrackStackContributions(
         layout: _layoutOf(task),
-        spansOf: session.transitions.transitionSpansOfTrack,
+        spansOf: _spansOfTrack,
         globalFrameIndex: (_entryOf(task)?.startFrame ?? 0) + task.frameIndex,
       );
 
@@ -1808,7 +1827,7 @@ class ExportFrameRenderer {
       ground: _clear,
       paper: paper,
     );
-    final project = session.repository.requireProject();
+    final project = _film();
     // A preview's size of the frame is the view playback shows a frame at
     // ([PlaybackFramePainter.viewport]): what the painters raster rasters at
     // the scale it is shown at.

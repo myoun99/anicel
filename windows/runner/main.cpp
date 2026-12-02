@@ -1,5 +1,6 @@
 #include <flutter/dart_project.h>
 #include <flutter/flutter_view_controller.h>
+#include <gpu_engine/gpu_engine_plugin_c_api.h>
 #include <windows.h>
 
 #include <fstream>
@@ -104,10 +105,7 @@ bool HandToTheRunningWindow(const std::vector<std::string>& files) {
       !taken) {
     return false;
   }
-  if (::IsIconic(running)) {
-    ::ShowWindow(running, SW_RESTORE);
-  }
-  ::SetForegroundWindow(running);
+  BringForward(running);
   return true;
 }
 
@@ -179,6 +177,17 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     return EXIT_SUCCESS;
   }
 
+  // 🗣️관제 2026-12-02 23:42 (card a-warm-launch-takes-a-second-longer-
+  // than-build-1105): 「엔진의 장치는 첫 프레임 뒤 · 드라이버만 시작 직후
+  // 미리」 -- the GPU driver comes up on a thread of its own from here, as
+  // Flutter's engine starts, on the adapter the same preference has Flutter
+  // take; the GPU engine's device still opens after the first frame
+  // (관제 2026-11-08 20:54). 🔬Surface Pro 11, 12-02: ready at 2.33 s, not
+  // 3.22 s; started as the plugin registers, 2.87-3.04 s -- too late
+  // (packages/gpu_engine/windows/gpu_engine_plugin_c_api.cpp has the
+  // rest). Not before the files are handed on: that process ends at once.
+  GpuEnginePluginCApiWarmTheDriver(
+      static_cast<FlutterDesktopGpuPreference>(project.gpu_preference()));
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
   FlutterWindow window(project);

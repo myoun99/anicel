@@ -97,6 +97,7 @@ ConteSheetSource buildConteSheetSource(Project project, {PaperWords? words}) {
           cellsOf[index].length,
           transitions[track.id]!,
           project,
+          olWrittenOn: _OlWrittenOn.theCutItLeaves,
         ),
         linkedCuts: _othersOfItsGroup(entry.cut, groups),
         project: project,
@@ -180,12 +181,15 @@ List<SheetFixedLines> sheetPageFixedLines(
         ),
   ];
   return _linesOfStretches(
+    // A line to each move: the sheet runs them on, one after another
+    // (`SheetFixedLines.runOnIn`, F-632).
     cameraLinesOf: (page) => page == 0 ? cameraLines : const [],
     transitions: _transitionsWrittenOn(
       entry,
       pages.count,
       _transitionsOf(project, olWord: words.ol)[entry.trackId]!,
       project,
+      olWrittenOn: _OlWrittenOn.bothItsCuts,
     ),
     transitionLineOf: (event) => sheetTransitionLine(event, defById: defById),
     // 🗣️F-558 (유저 2026-11-04): 「겸용컷은 고정텍스트 위치가 이게아님. 그리고
@@ -438,6 +442,21 @@ Map<TrackId, _TrackTransitions> _transitionsOf(
   return byTrack;
 }
 
+/// Which of the two cuts an O.L joins ([transitionCutsJoined]) write it on
+/// their paper.
+enum _OlWrittenOn {
+  /// The cut it leaves, on its last cell — the conte's (I-93-Q1: 「앞
+  /// 컷에만」).
+  theCutItLeaves,
+
+  /// The cut it leaves, on its last page, and the cut it enters, on its
+  /// first — the timesheet's. 🗣️유저 2026-12-01: 「콘티에는 앞컷에 컷ol
+  /// 적고 뒤에는 안적지만 타임시트는 다르도록. 타임시트는 앞컷도 뒤컷도
+  /// 고정텍스트 적음」. ⚠️Mine: the same line on both, and the entering cut's
+  /// first page, where its のりしろ lies.
+  bothItsCuts,
+}
+
 /// The transitions a cut writes: the fades on its head and on its tail, and
 /// the joins each of its cells writes.
 typedef _CutTransitions = ({
@@ -448,21 +467,23 @@ typedef _CutTransitions = ({
 
 /// The transitions [track] writes on [entry]'s [stretches] — its conte cells
 /// or its sheet's pages (I-93-Q1) — in the order they start (the row keeps
-/// its spans so): an O.L on the last of the cut it leaves — 「앞 컷에만」,
-/// nowhere on the cut it enters — and a fade, which only applies inside its
-/// own cut ([oneSidedSpanAppliesToCut]), on the end of the cut its side says.
+/// its spans so): an O.L on the cuts [olWrittenOn] says ([_OlWrittenOn]),
+/// and a fade, which only applies inside its own cut
+/// ([oneSidedSpanAppliesToCut]), on the end of the cut its side says.
 ///
 /// 🗣️F-540 (유저 2026-11-02): 「FI나 FO같은건 컷 앞이랑 뒤에 고정적으로
 /// 붙는것임」. ⚠️Mine: W.I and W.O with them, and a fade that starts inside
 /// its cut too. ↩️A fade was written on the cell it started in.
 ///
-/// ⚠️Mine: an O.L out of a gap leaves no cut, so no conte writes it.
+/// ⚠️Mine: an O.L out of a gap leaves no cut, so no conte writes it — the
+/// sheet of the cut it enters does ([_OlWrittenOn.bothItsCuts]).
 _CutTransitions _transitionsWrittenOn(
   StoryboardTimelineLayoutEntry entry,
   int stretches,
   _TrackTransitions track,
-  Project project,
-) {
+  Project project, {
+  required _OlWrittenOn olWrittenOn,
+}) {
   final lines = (
     head: <InstructionEvent>[],
     joins: [
@@ -475,27 +496,30 @@ _CutTransitions _transitionsWrittenOn(
   }
   for (final entryOfRow in track.row.instructions.entries) {
     final span = transitionSpanOfEvent(entryOfRow, project.cameraInstructions);
-    final sides = transitionSidesOf(span.mark);
-    final written = sides == TransitionSides.both
-        ? transitionCutsJoined(
-                track.placed,
-                start: span.start,
-                end: span.start + span.length,
-              ).leaving?.id ==
-              entry.cutId
-        : oneSidedSpanAppliesToCut(
+    final onCut = switch (transitionSidesOf(span.mark)) {
+      TransitionSides.both => switch (transitionCutsJoined(
+        track.placed,
+        start: span.start,
+        end: span.start + span.length,
+      )) {
+        (leaving: Cut(:final id), entering: _) when id == entry.cutId =>
+          lines.joins.last,
+        (leaving: _, entering: Cut(:final id))
+            when id == entry.cutId &&
+                olWrittenOn == _OlWrittenOn.bothItsCuts =>
+          lines.joins.first,
+        _ => null,
+      },
+      final sides
+          when oneSidedSpanAppliesToCut(
             span: span,
             cutStart: entry.startFrame,
             cutEnd: entry.endFrame,
-          );
-    if (written) {
-      final onCut = switch (sides) {
-        TransitionSides.both => lines.joins.last,
-        TransitionSides.fadesIn => lines.head,
-        TransitionSides.fadesOut => lines.tail,
-      };
-      onCut.add(entryOfRow.value);
-    }
+          ) =>
+        sides == TransitionSides.fadesIn ? lines.head : lines.tail,
+      _ => null,
+    };
+    onCut?.add(entryOfRow.value);
   }
   return lines;
 }

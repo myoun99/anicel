@@ -1,12 +1,9 @@
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
-import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/pill_subject.dart';
 import '../../models/timeline_empty_gaps.dart' show emptyGapsBetween;
-import '../../models/timeline_frame_range.dart';
 import '../../models/track_frame_range.dart';
-import '../../services/command.dart';
 import 'active_cut_controllers.dart';
 import 'session_roles.dart';
 import 'instructions.dart';
@@ -107,38 +104,40 @@ class CellInstances {
       _laneVerbs.createLaneKeysForSelection(lane);
       return true;
     }
-    final selection = _selection.frameRangeSelection.value;
-    if (selection == null) {
+    // The CELL band — the cut's, or the track's over a conte row, each
+    // row in its own cut ([SelectionAccess.bandRowsForSelection], what X
+    // and the marks read). 🗣️I-73-cross-cut-sweep ② (유저 2026-12-01:
+    // 「다른컷간 블록 선택범위작동하게 … 싹 다」). ↩️The cut's band alone:
+    // under the track's band over the conte the press fell through to the
+    // row stood on (🧪measured 2026-12-02 — the cut's span lit ＋, the
+    // track's over the same conte left it dark).
+    if (!_cells.cellSelectionClaimsSubject) {
       return false;
     }
-    final displayById = {for (final layer in _project.layers) layer.id: layer};
-    final fills =
-        <
-          LayerId,
-          List<({int startIndex, int length, FrameId frameId, String? name})>
-        >{};
+    // A direction row fills its gaps the way every cel row does: its
+    // spans are its blocks (R27), and a bare one takes the ＋'s span at
+    // the write — so it had no branch of its own to keep.
+    final fills = _selection.bandRowsForSelection(
+      (layer) => layer.kind != LayerKind.transition,
+      (rows, span) => {
+        for (final layer in rows)
+          if (_authoredFillsFor(layer, span) case final layerFills
+              when layerFills.isNotEmpty)
+            layer.id: layerFills,
+      },
+    );
+    // F-180 × #17: the transition row takes a span as long as the range —
+    // the storyboard's rule for its track range, on the cut view's.
+    final holdsTheTransition = _selection
+        .bandRowsForSelection(
+          (layer) => layer.kind == LayerKind.transition,
+          (rows, _) => {for (final layer in rows) layer.id: true},
+        )
+        .isNotEmpty;
     // R26 #1: every row of the selection composes into ONE undo step.
-    Command? transitionCommand;
-    for (final layerId in selection.spanLayerIds) {
-      final layer = displayById[layerId];
-      if (layer == null) {
-        continue;
-      }
-      // F-180 × #17: the transition row takes a span as long as the range —
-      // the storyboard's rule for its track range, on the cut view's.
-      if (layer.kind == LayerKind.transition) {
-        transitionCommand =
-            _transitions.transitionSpanCreationInCutCommand();
-        continue;
-      }
-      // A direction row fills its gaps the way every cel row does: its
-      // spans are its blocks (R27), and a bare one takes the ＋'s span at
-      // the write — so it had no branch of its own to keep.
-      final layerFills = _authoredFillsFor(layer, selection);
-      if (layerFills.isNotEmpty) {
-        fills[layer.id] = layerFills;
-      }
-    }
+    final transitionCommand = holdsTheTransition
+        ? _transitions.transitionSpanCreationInCutCommand()
+        : null;
     _withTheBandsLanes(
       () => _project.historyManager.executeAsOneStep('Create selected cells', [
         ?transitionCommand,
@@ -166,11 +165,11 @@ class CellInstances {
         cells();
       });
 
-  /// The blank cels [selection] authors on [layer]: one per empty gap,
-  /// each with a fresh frame id — none on a row no cel can be authored on
-  /// ([rowTakesNewCels], the press's own answer) or a covering row.
+  /// The blank cels a band over [span] authors on [layer]: one per empty
+  /// gap, each with a fresh frame id — none on a row no cel can be authored
+  /// on ([rowTakesNewCels], the press's own answer) or a covering row.
   List<({int startIndex, int length, FrameId frameId, String? name})>
-  _authoredFillsFor(Layer layer, TimelineFrameRangeSelection selection) {
+  _authoredFillsFor(Layer layer, ({int start, int endExclusive}) span) {
     if (!rowTakesNewCels(layer)) {
       return const [];
     }
@@ -194,8 +193,8 @@ class CellInstances {
         <({int startIndex, int length, FrameId frameId, String? name})>[];
     for (final gap in emptyGapsBetween(
       layer,
-      selection.startIndex,
-      selection.endIndexExclusive,
+      span.start,
+      span.endExclusive,
     )) {
       layerFills.add((
         startIndex: gap.startIndex,
@@ -317,7 +316,7 @@ class CellInstances {
     if (lane != null) {
       return _laneVerbs.canCreateLaneKeysFor(lane);
     }
-    return _selection.frameRangeSelection.value != null ? true : null;
+    return _cells.cellSelectionClaimsSubject ? true : null;
   }
 
   /// 🚨T25 — whether the CELL under the playhead has an instance editor.

@@ -2,6 +2,11 @@
 name = "fx_wgsl"
 version = "0.0.1"
 edition = "2024"
+# naga 30's.
+rust-version = "1.87"
+# The SDK carries this folder whole, as MIT (anicel_fx's Cargo.toml says
+# why); the engine around it is not published.
+license = "MIT"
 publish = false
 
 [dependencies]

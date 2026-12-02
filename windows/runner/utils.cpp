@@ -102,3 +102,76 @@ std::wstring ExecutableOf(HANDLE process) {
     path.resize(path.size() * 2);
   }
 }
+
+// utils.h says why a run stays behind, and that these are the only calls in
+// the runner that bring a window forward.
+bool StaysBehind() {
+  static const bool behind =
+      ::GetEnvironmentVariableW(L"ANICEL_STAY_BEHIND", nullptr, 0) > 0;
+  return behind;
+}
+
+void ShowWindowAs(HWND window, int command) {
+  if (!StaysBehind()) {
+    ::ShowWindow(window, command);
+    return;
+  }
+  ::SetWindowPos(window, HWND_BOTTOM, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+}
+
+void PlaceWindow(HWND window, WINDOWPLACEMENT placement) {
+  if (StaysBehind() && placement.showCmd != SW_HIDE) {
+    placement.showCmd = SW_SHOWNOACTIVATE;
+  }
+  ::SetWindowPlacement(window, &placement);
+}
+
+void SetWindowPosAs(HWND window, HWND after, int x, int y, int width,
+                    int height, UINT flags) {
+  if (StaysBehind()) {
+    after = after == HWND_TOP ? HWND_BOTTOM : after;
+    flags |= SWP_NOACTIVATE;
+  }
+  ::SetWindowPos(window, after, x, y, width, height, flags);
+}
+
+// 🧪MEASURED 2026-12-03 00:09–00:29, drive.ps1 launch on the main PC while
+// the user was away (no input for 900–2100 s, past the 200 s foreground
+// lock), the foreground an Explorer window: without this style the app's
+// main window took the foreground in 6 launches of 6, while still HIDDEN
+// (FLUTTER_RUNNER_WIN32_WINDOW, visible=False, within a second of the
+// start), whether or not SetChildContent's SetFocus ran while it was
+// hidden; with it, 8 launches of 8 kept the person's window in front, the
+// app first shown under it and drawing there. The hide-and-show calls
+// above alone did not hold it.
+void KeepFromActivation(HWND window) {
+  if (!StaysBehind()) {
+    return;
+  }
+  ::SetWindowLongPtr(window, GWL_EXSTYLE,
+                     ::GetWindowLongPtr(window, GWL_EXSTYLE) |
+                         WS_EX_NOACTIVATE);
+}
+
+void BringForward(HWND window) {
+  if (StaysBehind()) {
+    return;
+  }
+  if (::IsIconic(window)) {
+    ::ShowWindow(window, SW_RESTORE);
+  }
+  ::SetForegroundWindow(window);
+}
+
+// The view takes the focus while its window is hidden (KeepFromActivation
+// keeps that from activating it, measured), so posted keys reach it; once
+// shown, only when its window already is the foreground.
+void FocusWithin(HWND content) {
+  const HWND window = ::GetAncestor(content, GA_ROOT);
+  if (StaysBehind() && ::IsWindowVisible(window) &&
+      ::GetForegroundWindow() != window) {
+    return;
+  }
+  ::SetFocus(content);
+}

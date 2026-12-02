@@ -25,6 +25,7 @@ import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
 import 'package:anicel/src/services/persistence/media_staging_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/a_project_showing_its_cels.dart';
 import '../../helpers/temp_dir.dart';
 import '../../helpers/whole_carry.dart';
 
@@ -98,7 +99,7 @@ void main() {
   );
 
   Project carrying(List<ProjectFontFile> fonts) =>
-      createDefaultProject().copyWith(fonts: fonts);
+      showingCuts(createDefaultProject(), const [CutId('c')]).copyWith(fonts: fonts);
 
   /// What a save is handed on a device that HOLDS the fonts: each as a
   /// file to stream in.
@@ -894,7 +895,7 @@ void main() {
       if (!whole) {
         // A file to append onto, without the font in it.
         await s.service.save(
-          project: createDefaultProject(),
+          project: showingCuts(createDefaultProject(), const [CutId('c')]),
           brushFrameStore: s.store,
           filePath: s.path,
         );

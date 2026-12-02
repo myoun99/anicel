@@ -26,6 +26,9 @@ final class _LeavesAsItWas implements LandsAgain {
   List<LandedTile> again(List<TileAsk> asks) => [
     for (final _ in asks) (change: GpuChange.same, tile: null),
   ];
+
+  @override
+  void countHeld(void Function(Object what, int bytes) count) {}
 }
 
 /// 🗣️유저 2026-11-19 (cel-originals-are-held-twice-in-ram-and-on-the-gpu-Q2):

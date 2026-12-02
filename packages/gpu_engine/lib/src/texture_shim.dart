@@ -19,6 +19,22 @@ final int Function() flutterAdapterLuid = _shim
       'gpu_engine_flutter_adapter_luid',
     );
 
+/// Windows' alone: lets go of the device the runner had the shim make as
+/// the process started (GpuEnginePluginCApiWarmTheDriver) — nothing where
+/// none is held. Null in a process no runner started, which loaded no
+/// shim: looked for among the modules loaded ([DynamicLibrary.process]),
+/// not opened by name, which throws where the DLL is not there
+/// (`flutter test`'s).
+final void Function()? letTheLaunchesDeviceGo =
+    Platform.isWindows &&
+        DynamicLibrary.process().providesSymbol(_letTheLaunchesDeviceGo)
+    ? _shim.lookupFunction<Void Function(), void Function()>(
+        _letTheLaunchesDeviceGo,
+      )
+    : null;
+
+const _letTheLaunchesDeviceGo = 'gpu_engine_let_the_launches_device_go';
+
 final int Function(Pointer<Void>, Pointer<Void>, int, int, bool)
 textureRegister = _shim
     .lookupFunction<

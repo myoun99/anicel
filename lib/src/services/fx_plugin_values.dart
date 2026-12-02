@@ -34,9 +34,11 @@ List<LayerId> fxPluginRowsOf(ResolvedLayerEffect effect, FxPluginRun run) => [
   },
 ];
 
-/// [effect]'s values as a frame hands them (anicel_fx_value: four doubles a
-/// parameter, in its parameters' order) — a point where [paper] puts it, a
-/// layer the place of its row in [rows], or -1 where it names none.
+/// [effect]'s values as a frame hands them (four doubles a parameter, in
+/// its parameters' order, which the engine makes the words a plugin's
+/// `anicel_value` reads: kernels/plugin/abi.rs) — a point where [paper]
+/// puts it, a layer the place of its row in [rows], or -1 where it names
+/// none.
 Float64List fxPluginValuesOf(
   ResolvedLayerEffect effect, {
   required CanvasSize paper,

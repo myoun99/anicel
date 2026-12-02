@@ -44,7 +44,7 @@ void main() {
     saysEveryKey(listen, 'ListenForPlace');
     expect(
       sourceBodyOf(source, 'void FlutterWindow::SetPlace('),
-      contains('SetWindowPlacement('),
+      contains('PlaceWindow(window, placement)'),
     );
     final say = sourceBodyOf(source, 'void FlutterWindow::SayPlace()');
     expect(say, contains('kPlaceChanged'));

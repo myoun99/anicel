@@ -244,7 +244,11 @@ class _TimesheetBandsPass {
 
   /// The memo on [side] of the page, wrapped at its width.
   void _paintMemo(Canvas canvas, int pageIndex, SheetMemoSide side) {
-    final memo = _painter.layout.memoWordsRect(pageIndex, side);
+    final memo = _painter.layout.memoWordsRect(
+      pageIndex,
+      side,
+      face: _painter.face,
+    );
     final text = _painter.document.memoTextOf(pageIndex, side: side);
     if (text.isEmpty) {
       return;
@@ -269,7 +273,11 @@ class _TimesheetBandsPass {
   void _paintFixedLines(Canvas canvas, int pageIndex, SheetMemoSide side) {
     const size = TimesheetDocumentPainter.memoSize;
     const line = TimesheetDocumentPainter.memoLine;
-    final lines = _painter.layout.fixedLinesOn(pageIndex, side);
+    final lines = _painter.layout.fixedLinesOn(
+      pageIndex,
+      side,
+      face: _painter.face,
+    );
     final room = _painter.layout.memoSideRect(pageIndex, side);
     for (final (index, text) in lines.indexed) {
       final top = room.top + index * line;

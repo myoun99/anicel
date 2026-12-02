@@ -87,10 +87,10 @@ int timelineCutEndPreviewFrameCount({
   if (movieEndUnder != null) {
     return preview == null ? playbackFrameCount : movieEndUnder(preview);
   }
-  if (preview is CutTrimDragPreview && cutId != null) {
-    return preview.previewDurations[cutId] ?? playbackFrameCount;
-  }
-  return playbackFrameCount;
+  return (cutId == null
+          ? null
+          : cutsReLaidBy(preview)?.previewDurations[cutId]) ??
+      playbackFrameCount;
 }
 
 /// [builder] under the drag in flight, wherever one can move the end it

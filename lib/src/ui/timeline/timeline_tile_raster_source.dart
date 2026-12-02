@@ -154,6 +154,11 @@ abstract interface class TimelineTileRasterSource {
   /// 유저 2026-09-24) — baked into the tile, so part of the look.
   bool get blockFrameLines;
 
+  /// Whether the row's blocks show their pictures (I-187): its words and
+  /// marks are written in the band above the strip, and it draws no hold
+  /// line — baked into the tile, so part of the look.
+  bool get blockPictures;
+
   /// The mark a drawing with no name wears (Preferences ▸ Display, F-489)
   /// — baked into the tile, so part of the look.
   InbetweenMark get unnamedMark;

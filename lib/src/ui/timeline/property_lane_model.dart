@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show Listenable;
 import '../../models/folder_band_rows.dart';
 import '../../models/frame_id.dart';
 import '../../models/fx_basis.dart';
+import '../../models/key_line.dart' show KeyLineStretch;
 import '../../models/key_mark.dart';
 import '../../models/key_side.dart' show KeyExit, KeySide, KeySidesEdit;
 import '../../models/layer.dart';
@@ -18,6 +19,8 @@ import '../color/color_hex.dart';
 import 'lane_graph.dart' show TimelineGraphSeat;
 import 'timeline_row_filter.dart';
 import 'timeline_section_policy.dart';
+
+export '../../models/key_line.dart' show KeyLineStretch;
 
 /// One property lane under a layer: a NAMED keyed property rendered as its
 /// own timeline row. Deliberately generic — transform lanes (Position/
@@ -124,6 +127,7 @@ class PropertyLaneRow {
     this.headsAGraph = false,
     this.previewText,
     this.stretchWords = const [],
+    this.keyLineStretches,
     this.curve,
   });
 
@@ -144,6 +148,18 @@ class PropertyLaneRow {
   /// written over its span ([LaneStretchWord]). The camera row's moves
   /// (I-73 ⑤); empty on every other lane.
   final List<LaneStretchWord> stretchWords;
+
+  /// Where the line between this lane's keys runs, each run from a key to
+  /// a later one: the stretches its value moves along, read off the track
+  /// its marks are (`keyLineStretchesOf`, `unionKeyLineStretches`) — the
+  /// camera row's, its moves, as its [stretchWords] name them. Null where a
+  /// lane says none: its first key to its last (I-73), every panel's line
+  /// reading the one answer (`timelineKeysLineStretches`).
+  ///
+  /// 🗣️유저 2026-12-01: 「멈춘구간은 선 안긋도록」 · 「타임라인행도 끊도록
+  /// 통일하자」, and 2026-12-02 (Q1 「키 행 전부」): 「이걸 fx의 기본
+  /// 규칙으로」.
+  final List<KeyLineStretch>? keyLineStretches;
 
   /// See [PropertyLaneValueKind].
   final PropertyLaneValueKind valueKind;
@@ -286,6 +302,7 @@ typedef PluginRunFailures = ({
 /// [to] — written in its row's key colour (`timelineStretchWordSpan`).
 typedef LaneStretchWord = ({int from, int to, String word});
 
+
 /// A lane as a header graph draws it ([PropertyLaneRow.curve]): the numbers
 /// it holds [at] a time — a frame, or a time between two — each drawn in
 /// its colour of [parts], in order; the [sides] of each of its keys by
@@ -332,6 +349,7 @@ class TimelineDisplayRow {
     this.layer, {
     required this.layerIndex,
     this.depth = 0,
+    this.big = false,
   }) : lane = null,
        graph = null,
        folded = false;
@@ -342,7 +360,8 @@ class TimelineDisplayRow {
     required this.layerIndex,
     this.graph,
     this.folded = false,
-  }) : depth = 0;
+  }) : depth = 0,
+       big = false;
 
   /// The owning layer. A FOLDER row is just a layer row whose layer is a
   /// folder — there is no representative-member hack any more, which is
@@ -365,6 +384,14 @@ class TimelineDisplayRow {
   /// stands while that graph has the panel. Every header and every layer
   /// row stand whole (the mock's 5판).
   final bool folded;
+
+  /// Whether this LAYER row stands BIG — [timelineBigRowRows] rows tall
+  /// (`TimelineGridMetrics.layerRowExtent`) — by its big-row button.
+  ///
+  /// 🗣️I-187 (유저 2026-12-01): 「레이어를 크게 펼쳐서 보는 버튼 … 언두로는
+  /// 기록안되게(tvp도 그럼). 대신 상태로는 저장되게」 — view state, as a header
+  /// graph is (`RailView.bigRowIds`). A lane is never big.
+  final bool big;
 
   /// This lane as a header graph draws it — the same row, drawn in its
   /// group's graph where [seat] is one, and [folded] where one enlarged
@@ -888,6 +915,9 @@ List<TimelineDisplayRow> buildTimelineDisplayRows({
   LayerId? activeLayerId,
   bool Function(LayerId layerId)? fxEnabledOf,
 
+  /// The rows standing BIG ([TimelineDisplayRow.big]).
+  Set<LayerId> bigRowIds = const {},
+
   /// The MODEL stack, when [layers] is a display-ordered copy: folder
   /// membership is resolved against it so nesting reads the same in every
   /// orientation. Defaults to [layers].
@@ -963,6 +993,7 @@ List<TimelineDisplayRow> buildTimelineDisplayRows({
             ? folders.depthOf(layer.folderId)
             : folders.depthOf((layerById[attachBaseId] ?? layer).folderId) +
                   attachFolderLevelsAbove(layer, modelStack),
+        big: bigRowIds.contains(layer.id),
       ),
     );
     if (!expandedLayerIds.contains(layer.id)) {

@@ -9,7 +9,7 @@ use super::{
     Batch, Budget, BufferChain, Compiled, Composite, DEPTH, KeyChain, Laid, NO_EDGE, Plan, Step,
     TILE, TILE_BYTES, TILE_TEXELS, TileAt, TileSet, WHOLE, check_depth, cut,
 };
-use crate::device::Engine;
+use crate::device::{Encoding, Engine};
 use crate::kernels::blend::mode::{
     DIFFERENCE, ERASE, LINEAR_BURN, MULTIPLY, NORMAL, OVERLAY, PLUS, SCREEN,
 };
@@ -2525,9 +2525,10 @@ fn a_row_lays_nothing_where_it_is_not_live() {
     let mut laid = super::lay(&steps, &sets, &tiles, 1, 1).expect("lay");
     laid[0].live[1] = false;
     let out = super::spares::out_of(engine, tiles.len());
+    let mut encoding = Encoding::new(engine);
     composite
         .walk_laid(
-            std::panic::Location::caller(),
+            &mut encoding,
             engine,
             &plan,
             &laid,
@@ -2538,6 +2539,7 @@ fn a_row_lays_nothing_where_it_is_not_live() {
             composite.widest(),
         )
         .expect("walk");
+    encoding.submit();
     let culled = read_buffer(engine, &out);
     let half = (TILE_TEXELS * 4) as usize;
     assert!(culled[..half] == whole[..half], "the live tile");

@@ -13,6 +13,7 @@ import '../services/persistence/open_project_file.dart';
 import '../services/media/sheet_photo_edits.dart';
 import '../services/project_lookup.dart'
     show brushFrameKeyIn, cutPositionOf, cutWritingRow, rowPoseSpace;
+import '../models/attached_layer_resolve.dart' show layerBlocksMove;
 import '../models/attached_placement.dart';
 import '../models/app_language.dart';
 import '../services/persistence/app_save_settings.dart';
@@ -45,7 +46,6 @@ import '../models/layer.dart';
 import '../models/layer_effect.dart' show EffectId;
 import '../models/layer_id.dart';
 import '../models/standing_place.dart';
-import '../models/layer_kind.dart';
 import '../models/media_asset.dart'
     show MediaAssetKind, mediaAssetKindForPath, normalizedMediaPath;
 import '../models/movie_cel.dart' show isMovieReference;
@@ -69,6 +69,7 @@ import '../models/track.dart';
 import '../models/track_camera_head.dart' show cameraHeadFamilyOf;
 import '../models/track_frame_range.dart';
 import '../models/track_id.dart';
+import '../models/track_projection_row.dart' show bandRowShowing;
 import '../services/repository_step_scope.dart';
 import '../services/cut_frame_composite_plan.dart';
 import '../models/playback_mode.dart';
@@ -950,6 +951,7 @@ class EditorSessionManager extends ChangeNotifier
     mediaBytesOf: projectFile.mediaByteSourceFor,
     staging: mediaStagingStore,
     laneVerbs: laneVerbs,
+    conteLineOf: (band, row) => rangeSelections.conteLinePieces(band, row),
   );
   late final LayerClipboard layerClipboard = LayerClipboard(board: _appClipboard.layers, project: this, selection: this, changes: this, layerStack: layerStack, renderCaches: renderCaches, mediaBytesOf: projectFile.mediaByteSourceFor, staging: mediaStagingStore, rowSelection: rowSelectionVerbs, layerVerbs: layerVerbs);
   late final KeyClipboard keyClipboard = KeyClipboard(board: _appClipboard.keys, laneVerbs: laneVerbs, changes: this);
@@ -1509,9 +1511,11 @@ class EditorSessionManager extends ChangeNotifier
     return layer != null && accepts(layer) && atPlayhead(layer);
   }
 
-  /// The band answer a selection verb reaches: the swept rows whose layer
-  /// passes [accepts], handed to [inBand] as ONE ask, and `const {}` when
-  /// the band names nothing the verb can touch.
+  /// The band answer a selection verb reaches: the cell band's rows
+  /// ([RangeSelections.cellBandRows]) whose layer passes [accepts], handed
+  /// to [inBand] as ONE ask per span — a band over two cuts' conte asks
+  /// each cut's frames of it — and `const {}` when the band names nothing
+  /// the verb can touch.
   ///
   /// ⚠️THE KIND FILTER LIVES IN THE VERB, NOT THE CONTROLLER — the button
   /// (`can…`) and the dispatch have to read one answer, and the verbs'
@@ -1522,23 +1526,22 @@ class EditorSessionManager extends ChangeNotifier
   Map<LayerId, T> bandRowsForSelection<T>(
     bool Function(Layer layer) accepts,
     Map<LayerId, T> Function(
-      List<LayerId> ids,
-      TimelineFrameRangeSelection selection,
+      List<Layer> rows,
+      ({int start, int endExclusive}) span,
     )
     inBand,
   ) {
-    final selection = frameRangeSelection.value;
-    if (selection == null) {
-      return const {};
-    }
-    final ids = <LayerId>[];
-    for (final id in selection.spanLayerIds) {
-      final layer = rangeLayerById(id);
-      if (layer != null && accepts(layer)) {
-        ids.add(id);
+    final bySpan = <({int start, int endExclusive}), List<Layer>>{};
+    for (final row in rangeSelections.cellBandRows()) {
+      if (accepts(row.layer)) {
+        (bySpan[(start: row.start, endExclusive: row.endExclusive)] ??= [])
+            .add(row.layer);
       }
     }
-    return ids.isEmpty ? const {} : inBand(ids, selection);
+    return {
+      for (final MapEntry(key: span, value: rows) in bySpan.entries)
+        ...inBand(rows, span),
+    };
   }
 
   /// Where the canvas leaves the live editing coordinator — a SIBLING the
@@ -3160,22 +3163,18 @@ class EditorSessionManager extends ChangeNotifier
   // (2026-10-24).
 
   /// Whether [layerId] can take part in a block move (source or target):
-  /// a plain drawing-section layer. Track-SE rows live on the global axis
-  /// with audio attached; the rest of the standing-down is the shared
-  /// retime law ([standsDownFromRetime]).
+  /// a plain drawing-section layer ([layerBlocksMove]). Track-SE rows live
+  /// on the global axis with audio attached.
   @override
   bool blockMoveEligible(LayerId layerId) {
-    // FREE attach rows move blocks like any drawing layer (UI-R21 #3) —
-    // only the SYNCED ones stand down, which the shared law knows. Its
-    // MOVING half only: a movie kept as a reference moves whole
+    // Only the SYNCED attach rows stand down, which the shared law knows.
+    // Its MOVING half only: a movie kept as a reference moves whole
     // ([standsDownFromRetime] says why it reshapes never).
-    if (_timingIsNotItsOwn(layerId) || isTrackSeLayerId(layerId)) {
+    if (isTrackSeLayerId(layerId)) {
       return false;
     }
     final layer = layerById(layerId);
-    return layer != null &&
-        layer.kind.holdsDrawings &&
-        layer.kind != LayerKind.se;
+    return layer != null && layerBlocksMove(layer);
   }
 
   /// Whether a file dropped on [layerId]'s frame area may land there as new
@@ -3495,6 +3494,7 @@ class EditorSessionManager extends ChangeNotifier
     trackSe: trackSe,
     retime: this,
     dragPreview: dragPreview,
+    trackAxis: projectSettings.axisForTrack,
   );
 
   /// The door a collaborator announces through — `notifyListeners` is
@@ -3782,14 +3782,35 @@ class EditorSessionManager extends ChangeNotifier
   /// block the way Delete and the comma do. Refusing is the honest
   /// reading of what they can do today, not a ruling that they never
   /// should.
+  ///
+  /// The track's band over a conte row is a cell band too
+  /// ([RangeSelections.cellBandIsLive]) and names each cut's layer it
+  /// reaches (I-73-cross-cut-sweep).
   @override
   bool get bandNamesRowsThisPressWouldMiss {
+    final layer = activeLayer;
     final selection = frameRangeSelection.value;
-    if (selection == null) {
+    if (selection != null) {
+      return layer == null || !selection.coversLayer(layer.id);
+    }
+    if (!rangeSelections.cellBandIsLive) {
       return false;
     }
-    final layer = activeLayer;
-    return layer == null || !selection.coversLayer(layer.id);
+    if (layer == null) {
+      return true;
+    }
+    if (rangeSelections.cellBandRows().any((row) => row.layer.id == layer.id)) {
+      return false;
+    }
+    // A track's band over the row the panels draw [layer] on, in cuts the
+    // playhead is not in, holds the row this press stands on
+    // ([bandRowShowing]).
+    final band = trackFrameRangeSelection.value;
+    final cut = activeCutOrNull;
+    return band == null ||
+        cut == null ||
+        bandRowShowing(band, track: activeTrack.id, cut: cut, row: layer.id) ==
+            null;
   }
 
   String? get selectedFrameName => selectedFrame?.name;
@@ -4242,6 +4263,7 @@ class EditorSessionManager extends ChangeNotifier
     timelineZoom: timelineZoom,
     panelViews: panelViews,
     laneGraphs: railView.laneGraphs,
+    bigRows: railView.bigRowIds,
     hiddenSections: railView.hiddenSections,
     mediaFileViews: mediaFileViews,
   );

@@ -56,6 +56,7 @@ import '../sheet_painting.dart'
         paintSheetImageIn,
         paintSheetInkWindow,
         paintSheetPaper,
+        sheetRunOnLines,
         sheetWordsSize;
 import '../timeline/memo_token.dart';
 
@@ -388,14 +389,28 @@ class TimesheetDocumentLayout {
     };
   }
 
-  /// The fixed lines on [side] of page [pageIndex]: down the left memo, and
-  /// on down the right where the left runs out (F-542-Q1).
+  /// The fixed lines on [side] of page [pageIndex], as the memo sets them
+  /// in [face]: down the left memo, and on down the right where the left
+  /// runs out (F-542-Q1) — a line run on broken where the sides' width runs
+  /// out ([sheetRunOnLines], F-632-Q1). The two sides are one width.
   ///
   /// ⚠️Mine: each side keeps its last line for the words typed there, so a
   /// memo written before the lines grew still prints. Lines past the two
   /// sides are not written, as the conte's past its column.
-  List<String> fixedLinesOn(int pageIndex, SheetMemoSide side) {
-    final lines = document.fixedLinesOf(pageIndex);
+  List<String> fixedLinesOn(
+    int pageIndex,
+    SheetMemoSide side, {
+    required TextStyle face,
+  }) {
+    final width = memoSideRect(pageIndex, SheetMemoSide.left).width;
+    final style = TimesheetDocumentPainter.wordsStyle(
+      face,
+      fontSize: TimesheetDocumentPainter.memoSize,
+    );
+    final lines = [
+      for (final line in document.fixedLinesOf(pageIndex))
+        ...sheetRunOnLines(line, width: width, style: style),
+    ];
     final height = memoSideRect(pageIndex, side).height;
     final room = height ~/ TimesheetDocumentPainter.memoLine - 1;
     return switch (side) {
@@ -408,9 +423,13 @@ class TimesheetDocumentLayout {
   /// lines written there, a [TimesheetDocumentPainter.memoLine] each, the
   /// conte's way (`conteActionWordsDrop`). The ONE rect the page prints the
   /// memo in and the field types it at.
-  Rect memoWordsRect(int pageIndex, SheetMemoSide side) {
+  Rect memoWordsRect(
+    int pageIndex,
+    SheetMemoSide side, {
+    required TextStyle face,
+  }) {
     final room = memoSideRect(pageIndex, side);
-    final lines = fixedLinesOn(pageIndex, side).length;
+    final lines = fixedLinesOn(pageIndex, side, face: face).length;
     return Rect.fromLTRB(
       room.left,
       room.top + lines * TimesheetDocumentPainter.memoLine,
@@ -422,11 +441,15 @@ class TimesheetDocumentLayout {
   /// What the memo field on [side] of page [pageIndex] opens over: its half
   /// of the band, under the fixed lines written there, so no one types into
   /// them (유저 2026-10-12, I-93: 「이 고정텍스트는 지울수없도록?」).
-  Rect memoEditBox(int pageIndex, SheetMemoSide side) {
+  Rect memoEditBox(
+    int pageIndex,
+    SheetMemoSide side, {
+    required TextStyle face,
+  }) {
     final band = memoBandRect(pageIndex);
-    final top = fixedLinesOn(pageIndex, side).isEmpty
+    final top = fixedLinesOn(pageIndex, side, face: face).isEmpty
         ? band.top
-        : memoWordsRect(pageIndex, side).top;
+        : memoWordsRect(pageIndex, side, face: face).top;
     return switch (side) {
       SheetMemoSide.left => Rect.fromLTRB(
         band.left,

@@ -214,12 +214,11 @@ void main() {
     await gesture.up();
     await tester.pumpAndSettle();
 
-    final selection = s.frameRangeSelection.value;
-    expect(selection, isNotNull);
-    expect(selection!.coversLayer(const LayerId('cut-2-conte')), isTrue);
+    final held = conteLayersInTheBand(s);
+    expect(held, contains(const LayerId('cut-2-conte')));
     expect(
-      selection.coversLayer(const LayerId('cut-2-over')),
-      isTrue,
+      held,
+      contains(const LayerId('cut-2-over')),
       reason: 'the hand ended on the synced row',
     );
   });
@@ -232,24 +231,21 @@ void main() {
   // 로컬에선 되는데 콘티패널에선 안되. 난 오늘자 19시빌드야」 — what the
   // hand selected is what the panels show: the band on every row it covers.
   //
-  // Cut 1's conte and the row riding it both selected, and ONE band over
-  // both — as the timeline lays one over the rows a selection covers — at
-  // the frames selected (cut 1 stands at the track's frame 0).
+  // Cut 1's conte and the row riding it both held by the track's band, and
+  // ONE band over both — as the timeline lays one over the rows a selection
+  // covers — at the frames selected (cut 1 stands at the track's frame 0).
   void bothRowsWearTheBand(WidgetTester tester, EditorSessionManager s) {
     final conteRow = conteRowRect(tester, _trackId.value);
     final riderRow = conteRowRect(tester, _riderRow);
     final ppf = _panel(tester).pixelsPerFrame;
-    final selection = s.frameRangeSelection.value!;
     expect(
-      [
-        for (final row in const ['cut-1-conte', 'cut-1-over'])
-          selection.coversLayer(LayerId(row)),
-      ],
-      [true, true],
+      conteLayersInTheBand(s),
+      {const LayerId('cut-1-conte'), const LayerId('cut-1-over')},
       reason: 'both rows selected',
     );
+    final selection = s.trackFrameRangeSelection.value!;
     final banded = find.byKey(
-      const ValueKey<String>('storyboard-strip-range-selection'),
+      const ValueKey<String>('storyboard-frame-range-selection'),
     );
     final bands = [
       for (var at = 0; at < banded.evaluate().length; at += 1)
@@ -266,11 +262,14 @@ void main() {
     }
     expect(
       band.left,
-      moreOrLessEquals(conteRow.left + selection.startIndex * ppf, epsilon: 1),
+      moreOrLessEquals(conteRow.left + selection.startFrame * ppf, epsilon: 1),
     );
     expect(
       band.width,
-      moreOrLessEquals(selection.lengthFrames * ppf, epsilon: 1),
+      moreOrLessEquals(
+        (selection.endFrameExclusive - selection.startFrame) * ppf,
+        epsilon: 1,
+      ),
     );
   }
 
@@ -394,10 +393,10 @@ void main() {
 
       await sweep(tester, rider, from: 1, across: 2, down: rider.height);
 
-      final selection = s.frameRangeSelection.value;
-      expect(selection?.coversLayer(const LayerId('cut-1-over')), isTrue);
+      final held = conteLayersInTheBand(s);
+      expect(held.contains(const LayerId('cut-1-over')), isTrue);
       expect(
-        selection!.coversLayer(const LayerId('cut-1-conte')),
+        held.contains(const LayerId('cut-1-conte')),
         isFalse,
         reason: 'the hand is on the riding row\'s own lane',
       );
@@ -430,9 +429,9 @@ void main() {
         down: conte.top - 4 - rider.center.dy,
       );
 
-      final selection = s.frameRangeSelection.value;
-      expect(selection?.coversLayer(const LayerId('cut-1-over')), isTrue);
-      expect(selection!.coversLayer(const LayerId('cut-1-conte')), isFalse);
+      final held = conteLayersInTheBand(s);
+      expect(held.contains(const LayerId('cut-1-over')), isTrue);
+      expect(held.contains(const LayerId('cut-1-conte')), isFalse);
     });
 
     testWidgets('…and on past its lanes onto the conte, both rows', (
@@ -448,9 +447,9 @@ void main() {
         down: conte.center.dy - rider.center.dy,
       );
 
-      final selection = s.frameRangeSelection.value;
-      expect(selection?.coversLayer(const LayerId('cut-1-over')), isTrue);
-      expect(selection!.coversLayer(const LayerId('cut-1-conte')), isTrue);
+      final held = conteLayersInTheBand(s);
+      expect(held.contains(const LayerId('cut-1-over')), isTrue);
+      expect(held.contains(const LayerId('cut-1-conte')), isTrue);
     });
 
     /// The riding row's first block of cut 1, [0,4), selected — swept
@@ -462,7 +461,7 @@ void main() {
     ) async {
       await sweep(tester, rider, from: 1, across: 1, down: 0);
       expect(
-        s.frameRangeSelection.value?.coversLayer(const LayerId('cut-1-over')),
+        conteLayersInTheBand(s).contains(const LayerId('cut-1-over')),
         isTrue,
         reason: '⛔전제',
       );

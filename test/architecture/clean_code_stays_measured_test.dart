@@ -1340,6 +1340,24 @@ void main() {
   /// frame laid over another colour. 🔬`clean_code_diff` against master
   /// (`726fcdc29`), the lane rebased on it, names that one added and
   /// nothing gone.
+  ///
+  /// ⚠️474 → 475 on 2026-12-02, one named (card the-timesheet-writes-a-
+  /// cut-ol-on-both-its-cuts — 유저 2026-12-01: 「콘티에는 앞컷에 컷ol
+  /// 적고 뒤에는 안적지만 타임시트는 다르도록」). `_transitionsWrittenOn`
+  /// (four → five) is told which of an O.L's two cuts write it: the conte
+  /// the cut it leaves, the timesheet both. ⛔Not read off the stretches it
+  /// writes on (cells or pages): how many there are and whose they are are
+  /// two questions. 🔬`clean_code_diff` against master (`41e3369dd`) names
+  /// that one added and nothing gone.
+  ///
+  /// ⚠️475 → 474 on 2026-12-02, following one down (I-73-cross-cut-sweep ②,
+  /// H75 — 유저 2026-11-24: 「콘티레이어도 동일하게 싱크어태치랑 블록
+  /// 그림교체라던가 가능하게」). `FrameRangeMoveDrag._tradingPictures` (five
+  /// → four) is handed its trades as ONE `PictureTradeScope` — the rows,
+  /// the span, the hand, and how a cut's own rows read on the drag's axis —
+  /// of which the track's band hands one per cut it reaches. 🔬
+  /// `clean_code_diff` against master (`a3489792e`), the lane rebased on
+  /// it, names that one gone and nothing added.
   const wideSignatures = 474;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
@@ -2355,7 +2373,18 @@ void main() {
   /// it makes). ⛔Not split further to fit: what the frame up holds is
   /// asked in the paint that shows it, and the planes and the cut are that
   /// paint's two halves, read beside the box's own view and texture.
-  const longClasses = 93;
+  ///
+  /// ⚠️93 → 95 on 2026-12-02, TWO names, when a layer row came to stand
+  /// three rows tall by its own button (I-187, 유저 2026-12-02 Q1-Q5):
+  /// `SessionRowButtonPresses` (591 → 615) — `toggleBigRow`, the press
+  /// across the selection and every use of a linked row as the row's other
+  /// buttons' are, beside them; and `TimelinePanel` (593 → 604) — the three
+  /// big-row hooks it hands its grids, one line each in its list of them.
+  /// 🔬`clean_code_diff` against master (`923e35904`), the lane rebased on
+  /// it, names these two and no other class. ⛔Not split to fit: the press
+  /// stands beside the presses it is one of, and the panel's hooks are its
+  /// one list.
+  const longClasses = 95;
 
   late CleanCodeScan scan;
   setUpAll(() {

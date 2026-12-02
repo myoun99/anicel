@@ -1,3 +1,5 @@
+import '../../core/mapped_or_same.dart';
+import '../../core/signed_memo.dart';
 import '../../models/cut.dart' show Cut;
 import '../../models/cut_id.dart';
 import '../../models/layer.dart';
@@ -267,21 +269,50 @@ class VisibilitySolo {
   /// live BESIDE the cuts, reach the cut's row list as display clones,
   /// and the solo flips them like any other row. Only the anywhere seam
   /// knows all three places.
+  ///
+  /// One project for the same [project] while the solo stands, so what a
+  /// memo keeps on it holds — the export window's plans and pages are kept
+  /// on the project they were read off ([projectAsSaved]).
   Project projectAsSavedWithoutSolo(Project project) {
     final snapshot = _visibilitySoloSnapshot;
     if (snapshot == null) {
       return project;
     }
-    var asSaved = project;
-    snapshot.forEach((layerId, wasVisible) {
-      // Null = the row was deleted during the solo; nothing to put back,
-      // exactly as [_writeEyes] skips it on the way out.
-      asSaved =
-          updateLayerAnywhere(asSaved, layerId, _eyeRestoredTo(wasVisible)) ??
-          asSaved;
+    return _projectsWithoutSolo.resolve(project, snapshot, () {
+      var asSaved = project;
+      snapshot.forEach((layerId, wasVisible) {
+        // Null = the row was deleted during the solo; nothing to put back,
+        // exactly as [_writeEyes] skips it on the way out.
+        asSaved =
+            updateLayerAnywhere(
+              asSaved,
+              layerId,
+              _eyeRestoredTo(wasVisible),
+            ) ??
+            asSaved;
+      });
+      return asSaved;
     });
-    return asSaved;
   }
+
+  /// [projectAsSavedWithoutSolo]'s project for each project, under the
+  /// snapshot it was made with — as [_cutsWithoutSolo] keeps a cut's.
+  final SignedMemo<Map<LayerId, bool>, Project> _projectsWithoutSolo =
+      SignedMemo('projects without the solo', same: identical);
+
+  /// The project as it stands, as the file has it
+  /// ([projectAsSavedWithoutSolo]): what a save writes, and what every
+  /// export draws.
+  ///
+  /// 🗣️a-solo-redraws-the-conte-panel-pictures-Q2 (유저 2026-12-02:
+  /// 「내보내기는 솔로를 안 본다 (전부)」): a film, a conte PDF, a paper's
+  /// image — every file the export window writes, and 「다른 이름으로 저장」's
+  /// picture, which is its image tab's (backlog-21-Q7) — goes out with the
+  /// eyes from before the solo, as the save does (F-153). ⛔Not what the
+  /// screen is read for: the cut tool's 「표시」 cuts out of what is shown
+  /// (I-163), the solo and all.
+  Project get projectAsSaved =>
+      projectAsSavedWithoutSolo(_project.repository.requireProject());
 
   /// [layers] with each eye as an EDIT sees it: on where the user switched
   /// it on, and on where the screen shows it. Identity with no solo up.
@@ -318,11 +349,52 @@ class VisibilitySolo {
     ];
   }
 
+  /// [cut] with each row's eye from before the solo — the eyes the file
+  /// keeps ([projectAsSavedWithoutSolo]) — what a panel's picture of it is
+  /// made of. [cut] itself with no solo up, or where the solo flipped none
+  /// of its eyes; and one cut for the same [cut] while the solo stands, so
+  /// what a memo keeps on it holds (the panel pictures' signatures, I-22).
+  ///
+  /// 🗣️a-solo-redraws-the-conte-panel-pictures-Q1 (유저 2026-12-02: 「활성
+  /// 레이어 솔로하고 시간지나면 콘티패널 그림들 솔로대로 다시만드는데, 솔로
+  /// 상태일땐 안만드는거 어떻지?」 — 「1번대로」 = 「콘티 패널 그림은 솔로를 안
+  /// 본다」): a panel's picture shows the cut as the solo found it, so
+  /// engaging or leaving the solo draws none of them again, and a stroke
+  /// drawn during it lands in them with the other rows showing.
+  Cut cutAsWithoutSolo(Cut cut) {
+    final snapshot = _visibilitySoloSnapshot;
+    if (snapshot == null) {
+      return cut;
+    }
+    return _cutsWithoutSolo.resolve(cut, snapshot, () {
+      final layers = mappedOrSame(
+        cut.layers,
+        (layer) => switch (snapshot[layer.id]) {
+          final before? => _eyeRestoredTo(before)(layer),
+          null => layer,
+        },
+      );
+      return identical(layers, cut.layers)
+          ? cut
+          : cut.copyWith(layers: layers);
+    });
+  }
+
+  /// [cutAsWithoutSolo]'s cut for each cut, under the snapshot it was made
+  /// with. A snapshot is a map of its own each time the solo comes up in a
+  /// cut ([_upIn]); a row joins it with the eye its cut shows then
+  /// ([_eyeBeforeIn]) — the eye this answered with for that cut already.
+  final SignedMemo<Map<LayerId, bool>, Cut> _cutsWithoutSolo = SignedMemo(
+    'cuts without the solo',
+    same: identical,
+  );
+
   /// What 「put this row's eye back to what the snapshot remembers」 MEANS,
   /// spelled once. [_leaveCut] writes it into the session,
-  /// [projectAsSavedWithoutSolo] into the project being saved and
+  /// [projectAsSavedWithoutSolo] into the project being saved,
   /// [layersAsAnEditSees] into the rows an edit asks, where it remembers
-  /// them on — three sinks, one law.
+  /// them on, and [cutAsWithoutSolo] into the cut a panel's picture is
+  /// made of — four sinks, one law.
   Layer Function(Layer) _eyeRestoredTo(bool visible) => (layer) =>
       layer.isVisible == visible ? layer : layer.copyWith(isVisible: visible);
 

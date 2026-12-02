@@ -116,10 +116,26 @@ class PlaybackCacheBudget implements PictureRoom, HeldNodesLine {
   void enforcePlaybackCacheBudget() {
     _run.pictures.fitNodes();
     _playbackCacheBudgetEnforcer.enforce(
-      wantedAt: _run.pictures.wantedAt(_run.demand),
+      wantedAt: _wantedAt(),
       lentBytes: _besideThePictures,
     );
   }
+
+  /// When each picture is next shown, within the window the room holds
+  /// now — what is to come weighed as the walk last weighed it
+  /// ([letGoPastTheWindow]): ONE window, whichever of the two asks.
+  FramePictureWantedAt _wantedAt() => _run.pictures.wantedAt(
+    _run.demand,
+    room: bytes,
+    toComeWeighs: _toCome.bytes,
+    madeFrom: _toCome.from,
+  );
+
+  /// What a picture still to come weighed, and the step the walk made
+  /// pictures from, when it last asked the room ([letGoPastTheWindow]) —
+  /// nothing before it has asked: every step then, as far as what is held
+  /// fits.
+  ({int bytes, int from}) _toCome = (bytes: 0, from: 0);
 
   @override
   int get bytes =>
@@ -151,9 +167,9 @@ class PlaybackCacheBudget implements PictureRoom, HeldNodesLine {
   @override
   void giveWayToNodes() => enforcePlaybackCacheBudget();
 
-  /// Lets go of [key]'s picture where no step of the run wants it and no
-  /// screen holds it — what the line holds is what the warmer follows
-  /// ([enforcePlaybackCacheBudget] keeps by the same two).
+  /// Lets go of [key]'s picture where no step of the window the room holds
+  /// wants it and no screen holds it — what the line holds is what the
+  /// warmer follows ([enforcePlaybackCacheBudget] keeps by the same two).
   ///
   /// 🚨What a panel cuts its picture from and leaves (`PanelPictures`,
   /// F-533): a storyboard's fifty cuts are fifty frames no one plays.
@@ -162,7 +178,7 @@ class PlaybackCacheBudget implements PictureRoom, HeldNodesLine {
   /// the first stroke, 1,611 → 2,596MB, and rss 6.1–6.3 → 7.6–7.8GB where
   /// the GPU's pictures are the RAM's.
   void letGoUnwanted(FramePictureKey key) {
-    if (_run.pictures.wantedAt(_run.demand)(key) == null) {
+    if (_wantedAt()(key) == null) {
       _renderCaches.framePictureStore.letGoUnpinned(key);
     }
   }
@@ -173,7 +189,7 @@ class PlaybackCacheBudget implements PictureRoom, HeldNodesLine {
         bytes: bytes,
         step: step,
         within: this.bytes,
-        wantedAt: _run.pictures.wantedAt(_run.demand),
+        wantedAt: _wantedAt(),
       );
 
   @override
@@ -182,6 +198,7 @@ class PlaybackCacheBudget implements PictureRoom, HeldNodesLine {
     required int step,
     required int from,
   }) {
+    _toCome = (bytes: bytes, from: from);
     final demand = _run.demand;
     if (demand == null) {
       return;

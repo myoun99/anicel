@@ -1,5 +1,6 @@
 import 'layer_id.dart';
 import 'timeline_row_address.dart';
+import 'track_frame_range.dart';
 import 'track_id.dart';
 import 'track_minted_row_id.dart';
 
@@ -53,6 +54,20 @@ LayerId trackConteRowId(TrackId trackId, {int seat = 0}) => seat == 0
       ? null
       : (trackId: TrackId(value.substring(colon + 1)), seat: seat);
 }
+
+/// The seat of [trackId]'s conte [layerId] names; null for every other id
+/// — another track's conte row among them.
+int? conteSeatOn(TrackId trackId, LayerId layerId) =>
+    switch (trackConteRowOf(layerId)) {
+      (trackId: final on, :final seat) when on == trackId => seat,
+      _ => null,
+    };
+
+/// The seats of its own track's conte [band]'s rows hold, in their order.
+List<int> conteSeatsHeldBy(TrackFrameRangeSelection band) => [
+  for (final row in band.spanRows)
+    if (row.blockLayerId case final id?) ?conteSeatOn(band.trackId, id),
+];
 
 /// The track whose conte row — at any seat — [layerId] names; null for
 /// every other id.

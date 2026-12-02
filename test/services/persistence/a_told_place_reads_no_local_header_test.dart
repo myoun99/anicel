@@ -20,6 +20,7 @@ import 'package:anicel/src/services/persistence/save_stretch.dart';
 import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/a_project_showing_its_cels.dart';
 import '../../helpers/temp_dir.dart';
 
 /// 🔬F-534 (card a-save-of-the-1500-cut-file-holds-the-hand-nine-seconds,
@@ -155,7 +156,7 @@ void main() {
       'whether one was rewritten in place', () async {
     const service = AnicelFileService();
     final path = '${directory.path}/saved.anicel';
-    final project = createDefaultProject().copyWith(
+    final project = showingCuts(createDefaultProject(), const [CutId('c')]).copyWith(
       id: const ProjectId('p'),
     );
     final store = BrushFrameStore()

@@ -6,8 +6,9 @@ library;
 import 'package:flutter/widgets.dart';
 
 import '../canvas/canvas_press.dart' show canvasPressButtons, canvasPressPans;
+import '../input/eager_pan_gesture_recognizer.dart';
+import '../input/recognizer_box.dart';
 import '../input/value_control_pointers.dart' show valueControlOwnsPointer;
-import '../widgets/axis_gesture_detector.dart';
 import 'axis_turn.dart' show extentAlong, partAlong;
 import 'timeline_edge_auto_pan.dart';
 import 'timeline_frame_coordinate_policy.dart';
@@ -167,6 +168,18 @@ class TimelineFrameScrub {
     _selectFrameAt(viewport, globalPosition);
   }
 
+  /// Whether a drag pressed at [down] and now at [now] (global positions)
+  /// has taken its FIRST STEP: it stands over another frame than the one it
+  /// pressed — when a scrub's playhead would move.
+  bool steppedBetween(Offset down, Offset now) {
+    final viewport = _viewport();
+    if (viewport == null) {
+      return false;
+    }
+    return _frameIndexAt(_alongLocal(viewport, down)) !=
+        _frameIndexAt(_alongLocal(viewport, now));
+  }
+
   RenderBox? _viewport() {
     final renderObject = viewportKey.currentContext?.findRenderObject();
     return renderObject is RenderBox ? renderObject : null;
@@ -212,6 +225,21 @@ class TimelineFrameScrub {
 /// the moves. R26 #34: a press that pans is the pan's, not a scrub — and a
 /// marker's is the marker's (I-169, [rulerPressScrubs]).
 ///
+/// 🚨★THE DRAG BEGINS AT ITS FIRST STEP — the frame cells' law (F-238,
+/// [EagerPanGestureRecognizer.firstStepAt]): the moment the pointer stands
+/// over another frame than the one it pressed, whatever the device.
+/// 🗣️a-ruler-scrub-waits-out-the-drag-slop (유저 2026-12-02): 「룰러
+/// 스크럽할때, 첫 클릭후 일부px이동해야 스크럽 이동하도록 되있는거같은데 …
+/// 스크럽은 바로 이동해야 의미있는건데. 작은줌에서 특히심해」 — ↩️a stock
+/// one-axis drag held a pen and a finger for 18px, several frames at a
+/// small zoom.
+/// ⛔Not the owning grip's first MOVEMENT ([OwningAxisGrip]): the ruler's
+/// double click rides the arena ([TimelineDoubleTapGate], the cells' one
+/// gate), and a drag that takes the arena on a tremor inside the cell takes
+/// the first click with it. 🧪Measured 2026-12-02: the owning grip closed
+/// the first-move table and opened no marker window on a pen's double click
+/// with a 0.5px tremor, nor on a mouse's.
+///
 /// ↩️Each grid carried this body of its own, once with horizontal drags and
 /// once with vertical ones; the clone scan saw the pair when the ruler left
 /// the grid's build (card an-eye-toggle-holds-the-ui-thread, 11-18).
@@ -226,25 +254,72 @@ class TimelineFrameScrubArea extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Listener(
-    behavior: HitTestBehavior.translucent,
-    onPointerDown: (event) {
-      if (!rulerPressScrubs(event)) {
-        return;
-      }
-      scrub.resetTracking();
-      scrub.pressAt(event.position);
+  Widget build(BuildContext context) => _ScrubDrag(
+    firstStepAt: (down, now) {
+      final box = context.findRenderObject()! as RenderBox;
+      return scrub.steppedBetween(
+        box.localToGlobal(down),
+        box.localToGlobal(now),
+      );
     },
-    onPointerUp: (_) => scrub.endScrub(),
-    onPointerCancel: (_) => scrub.endScrub(),
-    child: AxisGestureDetector(
-      axis: scrub.axis,
+    onStart: (details) => scrub.pressAt(details.globalPosition),
+    onUpdate: (details) => scrub.dragTo(details.globalPosition),
+    child: Listener(
       behavior: HitTestBehavior.translucent,
-      onDragStart: (details) => scrub.pressAt(details.globalPosition),
-      onDragUpdate: (details) => scrub.dragTo(details.globalPosition),
-      onDragEnd: (_) => scrub.resetTracking(),
-      onDragCancel: scrub.resetTracking,
+      onPointerDown: (event) {
+        if (!rulerPressScrubs(event)) {
+          return;
+        }
+        scrub.resetTracking();
+        scrub.pressAt(event.position);
+      },
+      onPointerUp: (_) => scrub.endScrub(),
+      onPointerCancel: (_) => scrub.endScrub(),
       child: child,
     ),
   );
+}
+
+/// The scrub's drag: the frame cells' eager pan
+/// ([EagerPanGestureRecognizer]), begun at its [firstStepAt] — whatever the
+/// device, a finger as a pen.
+///
+/// Started where the drag was TAKEN (a pan's own [DragStartBehavior.start]):
+/// the event that takes it stands the playhead there and pulls at no edge,
+/// as a press does ([TimelineFrameScrub.pressAt]); the moves after it pull
+/// ([TimelineFrameScrub.dragTo]). The raw up ends the scrub, wherever the
+/// pointer ends up ([TimelineFrameScrub.endScrub]), so the drag's own end is
+/// nothing's.
+///
+/// ⛔Not `TimelineEditPan`, the cells' box: that one starts where it was
+/// PRESSED and asks the one-finger mode which devices edit, and the ruler is
+/// no edit — what the scrub shares with the cells is the recogniser and the
+/// first step.
+class _ScrubDrag extends RecognizerBox<EagerPanGestureRecognizer> {
+  const _ScrubDrag({
+    required this.firstStepAt,
+    required this.onStart,
+    required this.onUpdate,
+    super.child,
+  });
+
+  /// [EagerPanGestureRecognizer.firstStepAt].
+  final bool Function(Offset down, Offset now) firstStepAt;
+  final GestureDragStartCallback onStart;
+  final GestureDragUpdateCallback onUpdate;
+
+  @override
+  HitTestBehavior get behavior => HitTestBehavior.translucent;
+
+  @override
+  EagerPanGestureRecognizer makeRecognizer() =>
+      EagerPanGestureRecognizer(debugOwner: this);
+
+  @override
+  void configure(EagerPanGestureRecognizer recognizer) {
+    recognizer
+      ..firstStepAt = firstStepAt
+      ..onStart = onStart
+      ..onUpdate = onUpdate;
+  }
 }
