@@ -52,7 +52,8 @@ use crate::kernels::blend::{BLEND_WGSL, mode};
 use crate::kernels::composite::TileAt;
 use mix::MixRun;
 use crate::kernels::shared::{
-    Encoded, ISQRT_WGSL, Own, Pages, TILE_WGSL, encode, pipeline, range, runs, sixteen_bit, whole,
+    Encoded, ISQRT_WGSL, Own, Pages, TILE_WGSL, encode, passes_on_the_plan, pipeline, range, runs,
+    sixteen_bit, whole,
 };
 
 /// A tile's side in pixels (1a ①).
@@ -461,29 +462,22 @@ impl Dabs {
             .collect();
         let ks = ks?;
         // Each pass's own words — where its run starts, and where the ks are
-        // — on the plan past the ks, at an offset a binding may start at: on
-        // a buffer of their own they cost a pile 5 to 7 µs more made anew,
-        // and 3 to 8 kept; on the plan, 3 to 5 over a pile that binds one
-        // page whole, of 106 to 121 (11-06, the main PC, by turns). The
-        // second of two such uniforms, the other a blur dab's dispatches'
-        // (blur.rs).
-        let stride = engine.device().limits().min_uniform_buffer_offset_alignment as usize / 4;
-        let runs_at = Cell::new(0);
+        // — on the plan past the ks ([`passes_on_the_plan`]): on a buffer
+        // of their own they cost a pile 5 to 7 µs more made anew, and 3 to
+        // 8 kept; on the plan, 3 to 5 over a pile that binds one page
+        // whole, of 106 to 121 (11-06, the main PC, by turns).
+        let runs_at = Cell::new(Vec::new());
         let records = Cell::new(Vec::new());
         let plan = self.plans.write(engine, tiles, dabs, paper, second, |plan| {
             let place = |&(dab, step): &(usize, u32)| (plan.record_at(dab) + COLOUR_AT, step);
             records.set(colours().map(place).collect());
             let ks_at = plan.end();
-            let at = (ks_at + ks.len()).next_multiple_of(stride);
-            runs_at.set(at);
             let mut words = ks.clone();
-            words.resize(at - ks_at + stride * runs.len(), 0);
-            for (index, (run, _)) in runs.iter().enumerate() {
-                words[at - ks_at + index * stride..][..2]
-                    .copy_from_slice(&[run.start as u32, ks_at as u32]);
-            }
+            let passes = runs.iter().map(|(run, _)| [run.start as u32, ks_at as u32]);
+            runs_at.set(passes_on_the_plan(engine, ks_at, &mut words, passes));
             Some(words)
         })?;
+        let runs_at = runs_at.take();
         if let Some(mix) = mix {
             mix.mixes.run(engine, mix.mixing, mix.ground, Some((plan, &records.take())))?;
         }
@@ -496,7 +490,7 @@ impl Dabs {
                 // the time.
                 let way = if pages.len() == 1 { &self.one } else { &self.widest };
                 let mut bound = whole(&[(0, plan)]);
-                let at = ((runs_at.get() + index * stride) * 4) as u64;
+                let at = (runs_at[index] * 4) as u64;
                 bound.push(wgpu::BindGroupEntry { binding: 1, resource: range(plan, at..at + 16) });
                 bound.extend(way.planes.entries(of_pages(planes, pages)));
                 bound.extend(way.view.entries(of_pages(view, pages)));
