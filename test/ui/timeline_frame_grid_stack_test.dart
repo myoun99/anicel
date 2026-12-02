@@ -9,7 +9,7 @@ import 'package:anicel/src/ui/timeline/timeline_body_norishiro_boundary.dart';
 import 'package:anicel/src/ui/timeline/timeline_cut_end_handle.dart'
     show TimelineCutEndDragCallbacks, TimelineNoriShiro;
 import 'package:anicel/src/ui/timeline/timeline_drag_preview.dart'
-    show TimelineDragPreview;
+    show CutTrimDragPreview, TimelineDragPreview;
 import 'package:anicel/src/ui/timeline/timeline_frame_coordinate_policy.dart'
     show timelineFrameEdge, timelineFrameEdgeOnTheGrid;
 import 'package:anicel/src/ui/timeline/timeline_frame_grid_stack.dart';
@@ -136,6 +136,55 @@ void main() {
           expect(identical(line(), kept), isFalse);
         });
       }
+    });
+
+    // What a trim in flight says, the three marks say with it: heard above
+    // is not followed — a channel the marks rebuild for and never read
+    // left them on the committed end (a mutant, 12-03).
+    testWidgets('a trim in flight carries the end line, the のりしろ line and '
+        'the wash to where it leaves the cut', (tester) async {
+      final channel = ValueNotifier<TimelineDragPreview?>(null);
+      addTearDown(channel.dispose);
+      TimelineNoriShiro margin() => (drawnFrameCount: 12, label: '');
+      await _pumpFrameGridStack(
+        tester,
+        frameCount: 10,
+        noriShiro: margin,
+        cutEndDrag: TimelineCutEndDragCallbacks(
+          cutId: const CutId('cut-1'),
+          onBegin: () => true,
+          onUpdate: (_) {},
+          onEnd: () {},
+          onCancel: () {},
+        ),
+        dragPreview: channel,
+      );
+
+      channel.value = CutTrimDragPreview(
+        previewDurations: {const CutId('cut-1'): 14},
+      );
+      await tester.pump();
+
+      expect(
+        tester
+            .widget<TimelineBodyCutEndBoundary>(
+              find.byType(TimelineBodyCutEndBoundary),
+            )
+            .left,
+        14 * 24,
+      );
+      final noriShiro = tester.widget<TimelineBodyNoriShiroBoundary>(
+        find.byType(TimelineBodyNoriShiroBoundary),
+      );
+      expect((noriShiro.cutEnd, noriShiro.left), (14.0 * 24, 16.0 * 24));
+      expect(
+        tester
+            .widget<TimelineOutsideCutWash>(
+              find.byType(TimelineOutsideCutWash),
+            )
+            .outsideStart,
+        16 * 24,
+      );
     });
 
     // 🗣️cut-blocks-need-a-line-between-them (검증/서피스 2026-12-02): 「맞닿은
