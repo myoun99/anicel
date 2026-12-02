@@ -203,6 +203,30 @@ void main() {
     expect(lines.laidBack({1: twice}), isNull);
   });
 
+  test('a block laid on a row that shows its conte\'s blocks is no edit', () {
+    final a = _cut('a', 10, over: {0: 4});
+    final b = _cut('b', 10, over: {});
+    final synced = b.copyWith(
+      layers: [
+        for (final layer in b.layers)
+          if (layer.id == const LayerId('b-over'))
+            layer.copyWith(attachedMode: AttachedMode.synced)
+          else
+            layer,
+      ],
+    );
+    final lines = _lines([a, synced]);
+    expect(
+      lines.laidBack({1: _slide(lines.rowAt(1)!, 0, 4, 11)!.sourceAfter}),
+      isNull,
+    );
+    expect(
+      lines.laidBack({1: _slide(lines.rowAt(1)!, 0, 4, 1)!.sourceAfter}),
+      isNotNull,
+      reason: '⛔전제: in its own cut it moves',
+    );
+  });
+
   test('two cuts naming two cels alike are no one row', () {
     final a = _cut('a', 10, over: {0: 4});
     final b = _cut('b', 10, over: {5: 2});
