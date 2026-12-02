@@ -1,0 +1,87 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+import '../helpers/source_body.dart';
+import '../helpers/source_ledger.dart';
+
+/// 🗣️a-measured-app-on-the-main-pc-takes-the-users-focus (관제 2026-12-02,
+/// 유저 「왜 앱을 백그라운드로 안띄우고 포커스 가져가는거야」): a run started
+/// with ANICEL_STAY_BEHIND set never takes the person at the machine
+/// (`windows/runner/utils.h` says why, and why in the product's runner).
+///
+/// 🚨EVERY CALL THAT CAN BRING A WINDOW FORWARD IS IN `utils.cpp`, BEHIND
+/// THE SWITCH. The probe's patch held the calls it knew of, and a call it
+/// left still took the foreground on 11-16. A call written anywhere else
+/// is one more such call, so the source is scanned.
+///
+/// ⛔A behaviour test cannot hold this — this suite runs no runner. The
+/// real launch is `tool/qa/drive.ps1 launch`, which says whether the
+/// foreground stayed where it stood.
+void main() {
+  final forward = RegExp(
+    r'\b(ShowWindow|SetWindowPlacement|SetWindowPos|SetForegroundWindow|'
+    r'SetFocus|SetActiveWindow|BringWindowToTop|SwitchToThisWindow|'
+    r'AllowSetForegroundWindow)\s*\(',
+  );
+  const helpers = [
+    'void ShowWindowAs(',
+    'void PlaceWindow(',
+    'void SetWindowPosAs(',
+    'void BringForward(',
+    'void FocusWithin(',
+  ];
+
+  test('no runner file but utils.cpp calls the Windows API that shows, '
+      'activates or focuses a window', () {
+    final found = <String>[];
+    for (final file in Directory('windows/runner').listSync()) {
+      final name = file.uri.pathSegments.last;
+      if (file is! File ||
+          !(name.endsWith('.cpp') || name.endsWith('.h')) ||
+          name == 'utils.cpp') {
+        continue;
+      }
+      final code = codeOfLines(file.readAsStringSync());
+      for (final (index, line) in code.split('\n').indexed) {
+        if (forward.hasMatch(line)) {
+          found.add('windows/runner/$name:${index + 1}: ${line.trim()}');
+        }
+      }
+    }
+    expect(
+      found,
+      isEmpty,
+      reason:
+          'ask utils.h — ShowWindowAs, PlaceWindow, SetWindowPosAs, '
+          'BringForward or FocusWithin — in place of the call',
+    );
+  });
+
+  test('in utils.cpp each of those calls is in a function that asks '
+      'StaysBehind() first, and the switch is read off the environment', () {
+    var code = codeOfLines(
+      File('windows/runner/utils.cpp').readAsStringSync(),
+    );
+    expect(
+      sourceBodyOf(code, 'bool StaysBehind()'),
+      contains('L"ANICEL_STAY_BEHIND"'),
+    );
+    for (final helper in helpers) {
+      final body = sourceBodyOf(code, helper);
+      expect(body, contains('StaysBehind()'), reason: helper);
+      expect(forward.hasMatch(body), isTrue, reason: '$helper makes the call');
+      code = code.replaceFirst(body, '');
+    }
+    expect(
+      forward.allMatches(code).map((call) => call[0]),
+      isEmpty,
+      reason: 'a call outside the functions that ask the switch',
+    );
+  });
+
+  test('drive.ps1 launch sets the switch by the name the runner reads', () {
+    final drive = File('tool/qa/drive.ps1').readAsStringSync();
+    expect(drive, contains(r"$env:ANICEL_STAY_BEHIND = '1'"));
+  });
+}

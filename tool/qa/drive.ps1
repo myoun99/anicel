@@ -1,6 +1,16 @@
 ﻿# QA driver that never takes focus: input goes to the app's view window by
 # PostMessage, the picture comes from PrintWindow. Coordinates are client
 # coordinates of the app window (what `shot` shows).
+# 🗣️a-measured-app-on-the-main-pc-takes-the-users-focus (관제 2026-12-02,
+# 유저 「왜 앱을 백그라운드로 안띄우고 포커스 가져가는거야」): `launch` is the
+# one way a session starts the app on a machine somebody uses. It starts it
+# staying behind (windows/runner/utils.h), under every window and never
+# activated; it compares the foreground before and after, and kills the app
+# if it moved; and, unless the machine lets QA take its foreground
+# (may_take_focus.ps1), a hidden watcher kills the app the moment it holds
+# the foreground, for as long as it runs. The PreToolUse guard
+# (tool/session_hooks/guard_app_launch.sh) refuses starting the exe any
+# other way.
 # launch | act <steps...> | shot <file> [x0 y0 x1 y1] | close | kill
 # Steps (slash-separated): click:X/Y rclick:X/Y dbl:X/Y drag:X1/Y1/X2/Y2 move:X/Y
 #   key:VK/VK.. (modifiers first: 16 shift 17 ctrl 18 alt) type:text wait:ms wheel:X/Y/delta
@@ -10,6 +20,7 @@ $S = if ($env:ANICEL_QA_DIR) { $env:ANICEL_QA_DIR } else { Join-Path $PSScriptRo
 New-Item -ItemType Directory -Force $S | Out-Null
 # The app to drive: $env:ANICEL_QA_EXE (a release build from a lane, never the installed one).
 $exe = $env:ANICEL_QA_EXE
+. (Join-Path $PSScriptRoot 'may_take_focus.ps1')
 Add-Type -AssemblyName System.Drawing
 Add-Type @"
 using System; using System.Runtime.InteropServices;
@@ -26,6 +37,21 @@ public static class W {
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint f);
   [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint c, uint t);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)] public static extern bool CreateProcessW(string app, System.Text.StringBuilder cmd, IntPtr pa, IntPtr ta, bool inherit, uint flags, IntPtr env, string dir, ref SI si, out PI pi);
+  [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr h);
+  [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] public struct SI { public int cb; public string reserved, desktop, title; public int x, y, w, h, cols, rows, fill, flags; public short show, reserved2; public IntPtr reserved3, stdIn, stdOut, stdErr; }
+  [StructLayout(LayoutKind.Sequential)] public struct PI { public IntPtr process, thread; public int pid, tid; }
+  // STARTF_USESHOWWINDOW (1) with SW_SHOWNOACTIVATE (4): the process's first
+  // ShowWindow, whatever it asks for, does not activate. Start-Process says
+  // SW_SHOWNORMAL there. Inherits this process's environment.
+  public static int Start(string exe, string args, uint flags) {
+    SI si = new SI(); si.cb = Marshal.SizeOf(si); si.flags = 1; si.show = 4; PI pi;
+    var cmd = new System.Text.StringBuilder("\"" + exe + "\"" + (args == null ? "" : " " + args));
+    if (!CreateProcessW(null, cmd, IntPtr.Zero, IntPtr.Zero, false, flags, IntPtr.Zero, System.IO.Path.GetDirectoryName(exe), ref si, out pi)) throw new System.ComponentModel.Win32Exception();
+    CloseHandle(pi.thread); CloseHandle(pi.process); return pi.pid;
+  }
+  public static uint PidOf(IntPtr h) { uint p = 0; GetWindowThreadProcessId(h, out p); return p; }
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
   [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
   public static IntPtr Of(uint pid) { IntPtr h = IntPtr.Zero; while ((h = FindWindowEx(IntPtr.Zero, h, "FLUTTER_RUNNER_WIN32_WINDOW", null)) != IntPtr.Zero) { uint p; GetWindowThreadProcessId(h, out p); if (p == pid && IsWindowVisible(h)) return h; } return IntPtr.Zero; }
@@ -47,14 +73,42 @@ function Key($v, $vk, $up) { if ($up) { Post $v 0x101 ([int]$vk) ([W]::KeyLP([ui
 switch ($Cmd) {
   'launch' {
     $env:APPDATA = "$S\appdata"; New-Item -ItemType Directory -Force "$S\appdata" | Out-Null
-    $p = Start-Process -FilePath $exe -PassThru; Set-Content $pidFile $p.Id
+    $env:ANICEL_STAY_BEHIND = '1'
+    $before = [W]::GetForegroundWindow()
+    $appPid = [W]::Start($exe, $null, 0); Set-Content $pidFile $appPid
+    if (-not (Test-MayTakeFocus)) {
+      # CREATE_NO_WINDOW: the watcher shows nothing either.
+      [W]::Start("$PSHOME\powershell.exe", "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$PSCommandPath`" watch $appPid", 0x08000000) | Out-Null
+    }
     $h = [IntPtr]::Zero
-    for ($i = 0; $i -lt 160 -and $h -eq [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 250; $h = [W]::Of([uint32]$p.Id) }
+    for ($i = 0; $i -lt 160 -and $h -eq [IntPtr]::Zero; $i++) {
+      Start-Sleep -Milliseconds 250; $h = [W]::Of([uint32]$appPid)
+      if (-not (Get-Process -Id $appPid -ErrorAction SilentlyContinue)) { break }
+    }
     Start-Sleep -Seconds 4
-    # SWP_NOACTIVATE | SWP_NOZORDER
-    [W]::SetWindowPos($h, [IntPtr]::Zero, 0, 0, 1600, 1000, 0x14) | Out-Null
+    # HWND_BOTTOM (1), SWP_NOACTIVATE
+    [W]::SetWindowPos($h, [IntPtr]1, 0, 0, 1600, 1000, 0x10) | Out-Null
     Start-Sleep -Seconds 1
-    "launched pid=$($p.Id) hwnd=$h view=$([W]::View($h))"
+    $after = [W]::GetForegroundWindow()
+    $alive = [bool](Get-Process -Id $appPid -ErrorAction SilentlyContinue)
+    if ($after -ne $before -or -not $alive) {
+      Stop-Process -Id $appPid -Force -ErrorAction SilentlyContinue
+      $who = [W]::PidOf($after); $name = (Get-Process -Id $who -ErrorAction SilentlyContinue).ProcessName
+      "foreground moved: $before -> $after (pid=$who $name), the app pid=$appPid alive=$alive - killed"
+      exit 1
+    }
+    "launched pid=$appPid hwnd=$h view=$([W]::View($h)) foreground kept ($before)"
+  }
+  'watch' {
+    $appPid = [int]$Args2[0]; $p = Get-Process -Id $appPid -ErrorAction SilentlyContinue
+    while ($p -and -not $p.HasExited) {
+      if ([W]::PidOf([W]::GetForegroundWindow()) -eq $appPid) {
+        Stop-Process -Id $appPid -Force -ErrorAction SilentlyContinue
+        Add-Content "$S\foreground.log" "$(Get-Date -Format s) pid=$appPid held the foreground - killed"
+        break
+      }
+      Start-Sleep -Milliseconds 200
+    }
   }
   'act' {
     $v = [W]::View((Top))
@@ -106,8 +160,11 @@ switch ($Cmd) {
   }
   'size' { $h = Top; [W]::SetWindowPos($h, [IntPtr]::Zero, 0, 0, [int]$Args2[0], [int]$Args2[1], 0x14) | Out-Null; 'sized' }
   # Keys and the wheel do not reach an unfocused window (measured 10-22); on a machine
-  # nobody is using, `focus` first, then send them.
-  'focus' { [W]::SetForegroundWindow((Top)) | Out-Null; 'focused' }
+  # nobody is using (may_take_focus.ps1), `focus` first, then send them.
+  'focus' {
+    if (-not (Test-MayTakeFocus)) { "refused: $(Get-FocusRefusal)"; exit 1 }
+    [W]::SetForegroundWindow((Top)) | Out-Null; 'focused'
+  }
   'kill' { Stop-Process -Id (Get-Content $pidFile) -Force -ErrorAction SilentlyContinue; "killed" }
 }
 

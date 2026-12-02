@@ -70,7 +70,7 @@ void main() {
       'Absolute(file)',
       'kHandedFilesTag',
       'SendMessageTimeoutW(running, WM_COPYDATA',
-      'SetForegroundWindow(running)',
+      'BringForward(running)',
     ]) {
       expect(hand, contains(step));
     }

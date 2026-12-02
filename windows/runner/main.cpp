@@ -104,10 +104,7 @@ bool HandToTheRunningWindow(const std::vector<std::string>& files) {
       !taken) {
     return false;
   }
-  if (::IsIconic(running)) {
-    ::ShowWindow(running, SW_RESTORE);
-  }
-  ::SetForegroundWindow(running);
+  BringForward(running);
   return true;
 }
 

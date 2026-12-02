@@ -102,3 +102,54 @@ std::wstring ExecutableOf(HANDLE process) {
     path.resize(path.size() * 2);
   }
 }
+
+// utils.h says why a run stays behind, and that these are the only calls in
+// the runner that bring a window forward.
+bool StaysBehind() {
+  static const bool behind =
+      ::GetEnvironmentVariableW(L"ANICEL_STAY_BEHIND", nullptr, 0) > 0;
+  return behind;
+}
+
+void ShowWindowAs(HWND window, int command) {
+  if (!StaysBehind()) {
+    ::ShowWindow(window, command);
+    return;
+  }
+  ::SetWindowPos(window, HWND_BOTTOM, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+}
+
+void PlaceWindow(HWND window, WINDOWPLACEMENT placement) {
+  if (StaysBehind() && placement.showCmd != SW_HIDE) {
+    placement.showCmd = SW_SHOWNOACTIVATE;
+  }
+  ::SetWindowPlacement(window, &placement);
+}
+
+void SetWindowPosAs(HWND window, HWND after, int x, int y, int width,
+                    int height, UINT flags) {
+  if (StaysBehind()) {
+    after = after == HWND_TOP ? HWND_BOTTOM : after;
+    flags |= SWP_NOACTIVATE;
+  }
+  ::SetWindowPos(window, after, x, y, width, height, flags);
+}
+
+void BringForward(HWND window) {
+  if (StaysBehind()) {
+    return;
+  }
+  if (::IsIconic(window)) {
+    ::ShowWindow(window, SW_RESTORE);
+  }
+  ::SetForegroundWindow(window);
+}
+
+void FocusWithin(HWND content) {
+  if (StaysBehind() &&
+      ::GetForegroundWindow() != ::GetAncestor(content, GA_ROOT)) {
+    return;
+  }
+  ::SetFocus(content);
+}

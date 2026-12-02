@@ -396,7 +396,7 @@ void RunSplash(RECT work, std::promise<HWND> shown) {
     shown.set_value(window);
     if (window && painter.Start(window, width, height, picture.Get())) {
       painter.Paint();
-      ::ShowWindow(window, SW_SHOWNORMAL);
+      ShowWindowAs(window, SW_SHOWNORMAL);
       ::SetTimer(window, kDotTimer, kDotTurnMs, nullptr);
     } else if (window) {
       ::DestroyWindow(window);

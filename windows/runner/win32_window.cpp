@@ -4,6 +4,7 @@
 #include <flutter_windows.h>
 
 #include "resource.h"
+#include "utils.h"
 
 namespace {
 
@@ -149,10 +150,6 @@ bool Win32Window::Create(const std::wstring& title,
   return OnCreate();
 }
 
-bool Win32Window::Show() {
-  return ShowWindow(window_handle_, SW_SHOWNORMAL);
-}
-
 // static
 LRESULT CALLBACK Win32Window::WndProc(HWND const window,
                                       UINT const message,
@@ -192,8 +189,8 @@ Win32Window::MessageHandler(HWND hwnd,
       LONG newWidth = newRectSize->right - newRectSize->left;
       LONG newHeight = newRectSize->bottom - newRectSize->top;
 
-      SetWindowPos(hwnd, nullptr, newRectSize->left, newRectSize->top, newWidth,
-                   newHeight, SWP_NOZORDER | SWP_NOACTIVATE);
+      SetWindowPosAs(hwnd, nullptr, newRectSize->left, newRectSize->top,
+                     newWidth, newHeight, SWP_NOZORDER | SWP_NOACTIVATE);
 
       return 0;
     }
@@ -209,7 +206,7 @@ Win32Window::MessageHandler(HWND hwnd,
 
     case WM_ACTIVATE:
       if (child_content_ != nullptr) {
-        SetFocus(child_content_);
+        FocusWithin(child_content_);
       }
       return 0;
 
@@ -246,7 +243,7 @@ void Win32Window::SetChildContent(HWND content) {
   MoveWindow(content, frame.left, frame.top, frame.right - frame.left,
              frame.bottom - frame.top, true);
 
-  SetFocus(child_content_);
+  FocusWithin(child_content_);
 }
 
 RECT Win32Window::GetClientArea() {
