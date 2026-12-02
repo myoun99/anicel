@@ -188,6 +188,12 @@ void main() {
           (s) => StoryboardToolbarPanelContext(s).cutRun(),
           _Rows.values,
         ),
+        // A band's ＋ fills the gaps it holds (UI-R25 #3), which the conte —
+        // a covering row — has none of.
+        '＋': (
+          (s) => StoryboardToolbarPanelContext(s).createInstance(),
+          const [_Rows.rider, _Rows.both],
+        ),
       };
 
   for (final MapEntry(key: name, value: (verb, rowsItActsOn))
