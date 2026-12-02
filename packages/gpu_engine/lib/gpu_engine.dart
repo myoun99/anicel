@@ -648,8 +648,10 @@ class GpuEngine {
   void debugStandStill(Duration time) =>
       rust.engineStandStill(_engine, time.inMilliseconds);
 
-  /// Ends once the GPU has finished all that was submitted on this engine,
-  /// with no wait on this isolate, which goes on meanwhile: the engine's
+  /// Ends once the GPU has finished all that was submitted on this engine
+  /// before it, in turn — nothing submitted after it, whoever by
+  /// (`Engine::done_then`'s 🚨) — with no wait on this isolate, which goes
+  /// on meanwhile: the engine's
   /// thread for waits does (rust/src/device.rs, `gpu_engine_done_then`) —
   /// and no job of this or any isolate stands behind it. Fails by a
   /// [GpuRefused] naming why where it did not finish — past the engine's

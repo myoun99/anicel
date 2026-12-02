@@ -574,6 +574,10 @@ pub(crate) struct Queue {
     /// device the stamps are made on.
     pub(crate) clock: Option<Arc<Clock>>,
     device: wgpu::Device,
+    /// The submission the last submit through here was given — what a
+    /// done asked in turn behind it waits for ([`Engine::done_then`]);
+    /// none before the first.
+    last: Arc<Mutex<Option<wgpu::SubmissionIndex>>>,
 }
 
 impl Queue {
@@ -611,6 +615,7 @@ impl Queue {
         };
         #[cfg(test)]
         let thread = self.thread.number;
+        let last = self.last.clone();
         let _ = self.thread.run(move || {
             // The tests' shared device waits here while a test's own is up
             // (`testing::a_device_of_its_own`) — on the engine's thread,
@@ -621,12 +626,19 @@ impl Queue {
                 Some((clock, _, device)) => clock.around(device, buffers),
                 None => (buffers, None),
             };
-            queue.submit(buffers);
+            let index = queue.submit(buffers);
+            *last.lock().unwrap_or_else(PoisonError::into_inner) = Some(index);
             if let (Some(stamps), Some((clock, took, _))) = (stamps, clocked) {
                 clock.read_after(stamps, by, made.groups, took);
             }
             queue.on_submitted_work_done(move || submits.done(made.number));
         });
+    }
+
+    /// The submission the last submit through here was given
+    /// ([`Queue::submit_by`]) — none before the first.
+    fn submitted_last(&self) -> Option<wgpu::SubmissionIndex> {
+        self.last.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     pub(crate) fn write_buffer(&self, buffer: &wgpu::Buffer, offset: wgpu::BufferAddress, data: &[u8]) {
@@ -905,6 +917,7 @@ impl Engine {
                         thread: thread.clone(),
                         submits: Arc::default(),
                         device: device.clone(),
+                        last: Arc::default(),
                     },
                     thread,
                     polls,
@@ -1425,9 +1438,9 @@ impl Engine {
 
     /// [`Self::wait`] with none for the caller, who goes on: a thread of the
     /// engine's waits in its stead (`tells`), and tells `then` there once
-    /// the GPU is done with all that was submitted, or why it is not, as a
-    /// wait fails by it — at [`WAIT_LIMIT`] among them. Told once, whatever
-    /// becomes of the wait ([`Told`]).
+    /// the GPU is done with all that was submitted before it, or why it is
+    /// not, as a wait fails by it — at [`WAIT_LIMIT`] among them. Told once,
+    /// whatever becomes of the wait ([`Told`]).
     ///
     /// 🗣️관제 2026-11-12 (a-lost-gpu-device-keeps-the-unsaved-tiles), of the
     /// copies the app keeps of the engine's tiles: 「UI(또는 래스터) 스레드를
@@ -1448,6 +1461,18 @@ impl Engine {
     /// before that submit answers without it — a screen's frame put up
     /// before the GPU had drawn it. There, too, it takes what such a body
     /// of the caller's refused ([`PostedRefused`]), and fails by it.
+    ///
+    /// 🚨WHAT WAS SUBMITTED BY THEN, IN TURN, AND NOTHING AFTER IT
+    /// (브러시/렌더링 2026-12-02, read on the card the-first-stroke-on-a-
+    /// cel-just-moved-to-stalls-a-fifth-of-a-second): its poll waits for the
+    /// submission the last submit before it was given
+    /// ([`Queue::submitted_last`]). ↩️It waited for whatever was submitted
+    /// by the time the thread for polls came to it — behind the polls
+    /// before it, the work any body submitted meanwhile went into it: a
+    /// screen's frame went up once the GPU was through with every picture
+    /// made ahead, every fold and every copy at rest submitted after the
+    /// frame, and a stroke's next step, held for that frame
+    /// (`_BrushEditOverlay._stepNow`), waited out all of it.
     pub(crate) fn done_then(&self, then: impl FnOnce(Result<(), String>) + Send + 'static) {
         self.done_within(WAIT_LIMIT, then);
     }
@@ -1478,11 +1503,14 @@ impl Engine {
         };
         let (asker, refused) = (std::thread::current().id(), self.posted_refused.clone());
         let (polls, device, tells) = (self.polls.clone(), self.device.clone(), self.tells.clone());
+        let queue = self.queue.clone();
         self.thread.posts(move || match refused.taken(asker) {
             Some(why) => told.tell(Err(format!("a body handed over unwaited failed: {why}"))),
             None => {
                 let _ = polled.set((asked.elapsed(), Instant::now()));
-                told.once_polled(&tells, Poll::asked_of(&polls, &device), limit);
+                // What was submitted by now, in turn — and nothing after.
+                let till = queue.submitted_last();
+                told.once_polled(&tells, Poll::asked_till(&polls, &device, till), limit);
             }
         });
     }
@@ -1608,10 +1636,10 @@ impl Callers {
     }
 }
 
-/// Polls `device` till the GPU has finished everything submitted — as long
-/// as that takes — or says wgpu's own word why not. ⚠️In the driver that
-/// long, so on the engine's thread for polls and no other
-/// ([`EngineThread`]).
+/// Polls `device` till the GPU has finished submission `till` and all
+/// before it — everything submitted, where none is named — as long as that
+/// takes, or says wgpu's own word why not. ⚠️In the driver that long, so on
+/// the engine's thread for polls and no other ([`EngineThread`]).
 ///
 /// 🚨⛔NO LIMIT OF wgpu's OWN — the limit is who waits it out's
 /// ([`Poll::within`]). A poll that gives up reads how far the GPU has got
@@ -1628,8 +1656,8 @@ impl Callers {
 /// limit put back here but by that race — a submit between two reads
 /// inside wgpu — so `kernels/shared/one_poll.rs` reads the sources for
 /// this line: the one poll of a device, and with no limit.
-fn polled(device: &wgpu::Device) -> Result<(), String> {
-    let polled = device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
+fn polled(device: &wgpu::Device, till: Option<wgpu::SubmissionIndex>) -> Result<(), String> {
+    let polled = device.poll(wgpu::PollType::Wait { submission_index: till, timeout: None });
     polled.map(|_| ()).map_err(|error| format!("poll: {error}"))
 }
 
@@ -1677,8 +1705,14 @@ impl Poll {
     /// till the GPU has finished everything submitted on `device`
     /// ([`Engine::poll`]).
     fn asked_of(polls: &EngineThread, device: &wgpu::Device) -> Self {
+        Self::asked_till(polls, device, None)
+    }
+
+    /// [`Poll::asked_of`], till the GPU has finished submission `till`
+    /// and all before it — everything submitted, where none is named.
+    fn asked_till(polls: &EngineThread, device: &wgpu::Device, till: Option<wgpu::SubmissionIndex>) -> Self {
         let device = device.clone();
-        let answer = polls.asked(move || polled(&device)).ok_or_else(last_error);
+        let answer = polls.asked(move || polled(&device, till)).ok_or_else(last_error);
         Self { asked: Instant::now(), answer }
     }
 
@@ -4749,6 +4783,44 @@ mod tests {
         let _ = let_go.send(());
         assert_eq!(told.recv_timeout(IN_TIME), Ok(Ok(())));
         assert!(seen.load(Ordering::SeqCst), "told before that body's work was done");
+    }
+
+    // 🚨A done waits for what was submitted before it, in turn, and for
+    // nothing submitted after it (`Engine::done_then`'s 🚨): one whose poll
+    // stood behind another while more work went to the GPU is told before
+    // that work is done — the GPU still at it as the poll comes.
+    #[test]
+    fn a_done_waits_for_no_work_submitted_after_it() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::{Arc, mpsc};
+        let turn = a_device_of_its_own();
+        let engine = &turn.engine();
+        engine.queue.submit([encoder(engine).finish()]);
+        let held = engine.polls_held();
+        let after = Arc::new(AtomicBool::new(false));
+        let (tell, told) = mpsc::channel();
+        let read = Arc::clone(&after);
+        engine.done_then(move |done| {
+            let _ = tell.send((done, read.load(Ordering::SeqCst)));
+        });
+        // Its poll asked, in turn, before what comes next is submitted.
+        engine.on_thread(|| ());
+        let size = 128 << 20;
+        let buffer = |usage| {
+            engine.device().create_buffer(&wgpu::BufferDescriptor { label: None, size, usage, mapped_at_creation: false })
+        };
+        let (from, onto) = (buffer(wgpu::BufferUsages::COPY_SRC), buffer(wgpu::BufferUsages::COPY_DST));
+        let mut copies = encoder(engine);
+        for _ in 0..8 {
+            copies.copy_buffer_to_buffer(&from, 0, &onto, 0, size);
+        }
+        engine.queue.submit([copies.finish()]);
+        let flag = Arc::clone(&after);
+        engine.queue.on_submitted_work_done(move || flag.store(true, Ordering::SeqCst));
+        drop(held);
+        let (done, after_was_done) = told.recv_timeout(IN_TIME).expect("told");
+        assert_eq!(done, Ok(()));
+        assert!(!after_was_done, "told once the work submitted after it was done");
     }
 
     // A body handed over unwaited that panics has no caller to take the

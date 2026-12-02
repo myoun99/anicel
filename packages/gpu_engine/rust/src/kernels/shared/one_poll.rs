@@ -19,9 +19,9 @@ const POLL: &str = concat!("Poll", "Type::");
 /// Where the engine polls.
 const HOME: &str = "device.rs";
 
-/// The one poll there, whole: till the GPU has finished all that was
-/// submitted, for as long as that takes.
-const THE_WAIT: &str = concat!("Poll", "Type::Wait { submission_index: None, timeout: None }");
+/// The one poll there, whole: till the GPU has finished the submission it
+/// is asked for — or all that was submitted —, for as long as that takes.
+const THE_WAIT: &str = concat!("Poll", "Type::Wait { submission_index: till, timeout: None }");
 
 /// A poll that waits for nothing, as the ledger's are.
 const NO_WAIT: &str = concat!("Poll", "Type::Poll)");
