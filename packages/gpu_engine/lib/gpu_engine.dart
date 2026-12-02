@@ -1051,8 +1051,8 @@ typedef GpuCompiles = ({
 /// How a wait for the GPU went where it finished ([GpuEngine.done]): the
 /// microseconds it stood in turn on the engine's thread behind the bodies
 /// handed there before it ([queuedMicros]), and those its poll stood in
-/// the driver till the GPU had finished all that was submitted — of any
-/// caller's ([polledMicros]).
+/// the driver till the GPU had finished all that was submitted before it —
+/// of any caller's ([polledMicros]).
 typedef GpuWaited = ({int queuedMicros, int polledMicros});
 
 /// Whose time a place of the engine's is (rust/src/took.rs, `Whose`).

@@ -1484,7 +1484,7 @@ impl Engine {
     /// [`Self::done_then`], told how the wait went where the GPU finished
     /// ([`Waited`]): how long it stood in turn on the engine's thread
     /// before its poll was asked, and how long the poll stood in the driver
-    /// till the GPU had finished all that was submitted.
+    /// till the GPU had finished all that was submitted before it.
     fn done_waited(&self, limit: Duration, then: impl FnOnce(Result<Waited, String>) + Send + 'static) {
         let asked = Instant::now();
         // Set as the poll is asked, read as it is told — ⛔not a Told made
@@ -1790,7 +1790,8 @@ impl Ended {
 /// How a wait for the GPU went where it finished ([`Engine::done_waited`]):
 /// how long it stood in turn on the engine's thread behind the bodies
 /// handed there before it, and how long its poll stood in the driver till
-/// the GPU had finished all that was submitted — of any caller's.
+/// the GPU had finished all that was submitted before it — of any
+/// caller's.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Waited {
     pub(crate) queued: Duration,
