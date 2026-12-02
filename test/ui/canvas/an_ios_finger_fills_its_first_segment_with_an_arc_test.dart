@@ -4,6 +4,7 @@ import 'package:anicel/src/models/app_input_settings.dart';
 import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_tip_rotation_mode.dart';
 import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/services/bezier_laying.dart';
 import 'package:anicel/src/services/brush_stroke_dynamics.dart';
 import 'package:anicel/src/services/stroke_opening_arc.dart';
 import 'package:anicel/src/ui/canvas/canvas_touch_contacts.dart';
@@ -54,6 +55,12 @@ void main() {
         greaterThan(5),
         reason: 'the chord of the hole strays 6.6 px off the circle',
       );
+      // What the pen read goes from the press's to the first move's.
+      final speeds = [for (final dab in segment) dab.speed];
+      for (var i = 1; i < speeds.length; i += 1) {
+        expect(speeds[i], greaterThanOrEqualTo(speeds[i - 1]));
+      }
+      expect(speeds.last, greaterThan(speeds.first));
     },
     variant: ios,
   );
@@ -166,6 +173,55 @@ void main() {
       final press = drawn.committed.first;
       expect((press.center.x, press.center.y), (_hand[0].dx, _hand[0].dy));
       expect(_whole(press.angleDegrees), _whole(leaves));
+    },
+    variant: ios,
+  );
+
+  testWidgets(
+    'the hole is filled as if the device had given its points — the line a '
+    'finger whose samples were there draws, steadied too',
+    (tester) async {
+      final filled = await drawWithPen(
+        tester,
+        _hand,
+        stabilization: 40,
+        kind: PointerDeviceKind.touch,
+        times: _times,
+      );
+
+      final laid = laidBezier(
+        openingArc(
+          press: _canvas(_hand[0]),
+          firstMove: _canvas(_hand[1]),
+          next: _canvas(_hand[2]),
+        )!,
+      );
+      final steps = laid.length;
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final given = await drawWithPen(
+        tester,
+        [
+          _hand.first,
+          for (var step = 1; step < steps; step += 1)
+            Offset(laid[step - 1].x, laid[step - 1].y),
+          ..._hand.skip(1),
+        ],
+        stabilization: 40,
+        kind: PointerDeviceKind.touch,
+        times: [
+          _times.first,
+          for (var step = 1; step < steps; step += 1)
+            _times[1] * (step / steps),
+          ..._times.skip(1),
+        ],
+      );
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+
+      expect(steps, greaterThan(10));
+      expect(
+        filled.committed.map((dab) => dab.center).toList(),
+        given.committed.map((dab) => dab.center).toList(),
+      );
     },
     variant: ios,
   );

@@ -37,7 +37,8 @@ class _BrushEditOpening {
   /// segment leaves from.
   _WaitingSample? _press;
 
-  /// The contact's first move once taken — where the first segment reaches.
+  /// The contact's first move once the opening has held it — where the first
+  /// segment reaches.
   _WaitingSample? _firstMove;
 
   /// The samples a stroke took before its first READINGS, in the order
