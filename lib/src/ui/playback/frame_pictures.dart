@@ -48,9 +48,11 @@ typedef _CelReading = CelAsOf? Function(BrushFrameKey cel);
 /// A frame's key as [FramePictures._standing] read it: of [cut] as it was,
 /// on [page], from the tree [nodes] stacked then, with each cel that tree
 /// stacks as it stood then and each plug-in's run it signs
-/// ([pluginRunsOf]).
+/// ([pluginRunsOf]) — [stoodIn] where its cut was the one stood in
+/// ([FramePictures.cutStoodIn]).
 typedef _Stood = ({
   Cut cut,
+  bool stoodIn,
   FramePage page,
   List<CompositeNode<CanvasStackRow>> nodes,
   FramePictureKey key,
@@ -108,6 +110,7 @@ class FramePictures implements PlaybackPictures {
     required this.stackOf,
     required this.pageOf,
     this.treeStamp,
+    this.cutStoodIn,
     this.line,
     QuietTurns? quietTurns,
   }) : quietTurns = quietTurns ?? QuietTurns.instance;
@@ -133,13 +136,32 @@ class FramePictures implements PlaybackPictures {
   /// paper ([DemandedPicture.paintPaper]).
   final FramePage Function(DemandedPicture picture) pageOf;
 
-  /// What every tree [stackOf] stacks reads past its cut, its page and its
-  /// cels — the project, the cut the session stands in, all else a screen
-  /// is told of — as one value, the same (`==`) while none of it moved: a
-  /// frame's key is read once for as long as it stays ([_standing]). Null
-  /// where the host cannot say so — then every reading stacks the frame
-  /// anew.
+  /// What every tree [stackOf] stacks reads past its cut, its page, its
+  /// cels and whether its cut is the one stood in ([cutStoodIn]) — the
+  /// project, the plugins the device has, what moves under the hand — as
+  /// one value, the same (`==`) while none of it moved: a frame's key is
+  /// read once for as long as it stays ([_standing]). Null where the host
+  /// cannot say so — then every reading stacks the frame anew.
   final Object Function()? treeStamp;
+
+  /// The cut the session stands in — the one cut whose frames' trees read
+  /// more than their cut: the track's SE rows join its frames alone, and
+  /// its camera follows a drag in flight (`EditingCanvas.playedStackAt`).
+  /// A frame is read anew as the session comes to its cut or leaves it,
+  /// and no other frame is ([_Stood.stoodIn]). Null where the host stands
+  /// in none, or says it through [treeStamp].
+  ///
+  /// 🔬Out of [treeStamp] (2026-12-03, card conte-view-playback-costs-
+  /// three-times-the-cpu-on-a-1500-cut-file): in it, every cut a run
+  /// crossed let go of every frame read, though a frame of any other cut
+  /// stacks the same tree whichever cut is stood in — the conte playback of
+  /// the Surface's 1500-cut test file signed ~10k keys a crossing, 52,129
+  /// in 10 s of play.
+  final CutId? Function()? cutStoodIn;
+
+  /// Whether [picture]'s cut is the one stood in ([cutStoodIn]).
+  bool _standsIn(DemandedPicture picture) =>
+      cutStoodIn?.call() == picture.cut.id;
 
   /// Where a frame takes its turn to be rastered ([make]).
   final QuietTurns quietTurns;
@@ -514,6 +536,7 @@ class FramePictures implements PlaybackPictures {
     if (kept == null ||
         (from != null && !identical(kept.nodes, from)) ||
         !identical(kept.cut, picture.cut) ||
+        kept.stoodIn != _standsIn(picture) ||
         kept.page != pageOf(picture) ||
         !kept.runs.every((run) => run.standsAsBound)) {
       return null;
@@ -526,6 +549,7 @@ class FramePictures implements PlaybackPictures {
     if (kept.celsRead != cels) {
       _stood[ask] = (
         cut: kept.cut,
+        stoodIn: kept.stoodIn,
         page: kept.page,
         nodes: kept.nodes,
         key: kept.key,
@@ -587,6 +611,7 @@ class FramePictures implements PlaybackPictures {
     }
     return (
       cut: picture.cut,
+      stoodIn: _standsIn(picture),
       page: page,
       nodes: nodes,
       key: _keyOfStackRead(

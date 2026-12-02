@@ -42,9 +42,9 @@ void main() {
   const tileSize = defaultCelTileSize;
   const canvasSize = CanvasSize(width: 2 * tileSize, height: 2 * tileSize);
 
-  Cut aCut() => Cut(
-    id: const CutId('c'),
-    name: 'c',
+  Cut aCut({String id = 'c'}) => Cut(
+    id: CutId(id),
+    name: id,
     duration: 4,
     canvasSize: canvasSize,
     layers: const [],
@@ -86,15 +86,18 @@ void main() {
     addTearDown(images.dispose);
   });
 
-  /// Pictures whose frames stack cel a — or each of [rows] — under a
-  /// plugin's step run as [run] answers, where it answers one — counting
-  /// each stacking in [stacked], under the stamp [stamp] answers; [paper]
-  /// is the page's.
+  /// Pictures whose frames stack cel a — or each of [rows], or each
+  /// [rowsOf] names for the frame — under a plugin's step run as [run]
+  /// answers, where it answers one — counting each stacking in [stacked],
+  /// under the stamp [stamp] answers, with [cutStoodIn] the cut stood in;
+  /// [paper] is the page's.
   ({FramePictures pictures, List<int> stacked}) picturesOf({
     required Object? Function() stamp,
     FxPluginRun? Function()? run,
     ProjectBackground Function()? paper,
     List<String> rows = const ['a'],
+    List<String> Function(DemandedPicture picture)? rowsOf,
+    CutId? Function()? cutStoodIn,
   }) {
     final stacked = [0];
     final store = aStoreOfPictures();
@@ -102,10 +105,11 @@ void main() {
     final pictures = FramePictures(
       store: store,
       layerImages: images,
+      cutStoodIn: cutStoodIn,
       stackOf: (picture) {
         stacked[0] += 1;
         final tree = <CompositeNode<CanvasStackRow>>[
-          for (final row in rows)
+          for (final row in rowsOf?.call(picture) ?? rows)
             CompositeLeaf(
               CanvasLayerImageRequest(
                 frameKey: keyOf(row),
@@ -630,6 +634,60 @@ void main() {
     plugin = true;
 
     expect(() => pictures.keyOf(at(cut, 0)), throwsStateError);
+  });
+
+  // 🔬Card conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file
+  // (2026-12-03, Surface, the 1500-cut test file): the cut stood in was the
+  // whole stamp's, so each cut a run crossed let go of every frame read —
+  // ~10k keys signed a crossing, 52,129 in 10 s of the conte playback.
+  test('🚨a cut switch reads anew the frames of the cut left and the cut '
+      'come to, and no other', () {
+    final [a, b, c] = [for (final id in ['a', 'b', 'c']) aCut(id: id)];
+    CutId? stoodIn = a.id;
+    final (:pictures, :stacked) = picturesOf(
+      stamp: () => 'still',
+      cutStoodIn: () => stoodIn,
+    );
+    for (final cut in [a, b, c]) {
+      pictures.keyOf(at(cut, 0));
+    }
+    expect(stacked.single, 3, reason: '⛔CONTROL: each frame read once');
+
+    stoodIn = b.id;
+    pictures.keyOf(at(c, 0));
+    expect(stacked.single, 3, reason: 'neither left nor come to');
+
+    pictures.keyOf(at(a, 0));
+    pictures.keyOf(at(b, 0));
+    expect(stacked.single, 5, reason: 'the cut left and the cut come to');
+  });
+
+  test('a frame of the cut stood in, which stacks what no other cut\'s '
+      'frame does, is keyed as it stacks as the session leaves it and comes '
+      'to it — the suite\'s check holds', () {
+    debugCheckFrameStanding = true;
+    final [a, b] = [for (final id in ['a', 'b']) aCut(id: id)];
+    ink(cels, 'se', CanvasPoint(x: 2, y: 2));
+    CutId? stoodIn = a.id;
+    final (:pictures, stacked: _) = picturesOf(
+      stamp: () => 'still',
+      cutStoodIn: () => stoodIn,
+      // The track's SE rows join the frames of the cut stood in alone
+      // (`EditingCanvas.playedStackAt`).
+      rowsOf: (picture) => ['a', if (picture.cut.id == stoodIn) 'se'],
+    );
+    final aStoodIn = pictures.keyOf(at(a, 0));
+    final bBefore = pictures.keyOf(at(b, 0));
+    expect(
+      aStoodIn.signature.nodes.length,
+      bBefore.signature.nodes.length + 1,
+      reason: '⛔CONTROL: the cut stood in stacks its SE row',
+    );
+
+    stoodIn = b.id;
+
+    expect(pictures.keyOf(at(a, 0)), isNot(aStoodIn), reason: 'left');
+    expect(pictures.keyOf(at(b, 0)), isNot(bBefore), reason: 'come to');
   });
 
   // 🔬Card an-eye-toggle-holds-the-ui-thread (11-18): after every edit a

@@ -666,16 +666,27 @@ class EditorSessionManager extends ChangeNotifier
         ghostsInPlace: true,
       ),
     },
-    // What those trees read past their cut, page and cels: the project
-    // (a new one at every write), the cut stood in, every other word a
-    // screen is told of ([newsRevision] — a stand moves none of it; a
-    // plugin installed under a chain that names it is one), and what moves
+    // What those trees read past their cut, page, cels and whether their
+    // cut is the one stood in ([cutStoodIn] below): the project (a new one
+    // at every write), the plugins this device has (a plugin installed
+    // under a chain that names it gives the chain a run — a new list at
+    // every install, take-off or read; a build let go closes the runs bound
+    // to it, which a frame kept over one asks itself), and what moves
     // under the hand with no word to a screen: a drag in flight (the open
     // cut's camera, and the name tags that ride it, follow it —
     // [Camera.activeCutCameraTrack]; ghosts laid over their frame alone
     // walk it), the onion's rows and pegs (the ghosts' plan,
     // [OnionSkin.ghostsAt]). A frame without ghosts reads no onion: an
     // onion changed costs it one stacking.
+    // ↩️Every word a screen is told of ([newsRevision]) stood for the
+    // plugins, and the cut stood in was the whole stamp's: a cut switch is
+    // news to every screen, so each cut a run crossed let go of every
+    // frame read — ~10k keys signed a crossing on the Surface's 1500-cut
+    // test file, 52,129 in 10 s of the conte playback (2026-12-03, card
+    // conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file).
+    // What else of the session the trees read moves the project (the
+    // solo's eyes are written to the rows) or a cel the frame stacks (a
+    // movie's picture laid), which a frame kept asks itself.
     // ⛔Not the track chosen, nor a rolling take's preview, though the
     // track's SE rows read both ([TrackSeDisplay.trackSeDisplayLayers]):
     // while a cut is open the track chosen is its own, and an SE row takes
@@ -687,12 +698,15 @@ class EditorSessionManager extends ChangeNotifier
     // onion and the drag were each found that way (11-15).
     treeStamp: () => (
       ByIdentity(repository.currentProject),
-      newsRevision,
-      editingSession.activeCutId,
+      ByIdentity(fxPlugins.plugins),
       ByIdentity(dragPreview.value),
       ByIdentity(onionSkin.layerIds.value),
       onionSkin.settings.value,
     ),
+    // The track's SE rows join the frames of the cut stood in alone, and
+    // its camera follows a drag in flight ([EditingCanvas.playedStackAt],
+    // [Camera.cameraPoseShowingCut]): no other frame reads which cut it is.
+    cutStoodIn: () => editingSession.activeCutId,
     // Every drag shown in flight moves a frame but the camera's, which no
     // frame is made of (🗣️F-620-Q4 「카메라는 초록 그대로」) — and a row's
     // opacity slider, which rides its own channel. ⚠️A name tag is posed in

@@ -69,9 +69,11 @@ class PlaybackRig implements PlaybackRun {
     )
     stackOf,
     required Object Function() treeStamp,
+    required CutId? Function() cutStoodIn,
     required bool Function() framesInFlight,
   }) : _stackOf = stackOf,
        _treeStamp = treeStamp,
+       _cutStoodIn = cutStoodIn,
        _framesInFlight = framesInFlight,
        _project = project,
        _selection = selection,
@@ -116,6 +118,10 @@ class PlaybackRig implements PlaybackRun {
   /// cels ([FramePictures.treeStamp]).
   final Object Function() _treeStamp;
 
+  /// The cut whose frames' trees [_stackOf] stacks read more than their
+  /// cut ([FramePictures.cutStoodIn]).
+  final CutId? Function() _cutStoodIn;
+
   final bool Function() _framesInFlight;
 
   @override
@@ -133,6 +139,7 @@ class PlaybackRig implements PlaybackRun {
     layerImages: _renderCaches.layerFrameImageCache,
     stackOf: _stackOf,
     treeStamp: _treeStamp,
+    cutStoodIn: _cutStoodIn,
     pageOf: (picture) => (
       canvasSize: picture.cut.canvasSize,
       pasteboardReach: _project.repository.requireProject().pasteboardReach,
