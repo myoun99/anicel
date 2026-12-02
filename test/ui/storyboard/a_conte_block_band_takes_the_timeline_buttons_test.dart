@@ -21,11 +21,12 @@ import '../storyboard_conte_row_probe.dart';
 /// 컷블록을 대상으로 하고, 콘티블록 선택하면 지금 편집버튼같은거
 /// 활성화안되는데 활성화시키고 로직작동가능하도록」.
 ///
-/// The conte-block band is the conte row's cut-local selection — the
-/// timeline's own band, on the conte layer the press stood the timeline on
-/// (F-187) — so the storyboard's buttons answer it with the timeline's
-/// verbs. [conteTrackProject]: cut-1's conte row is three panels, [0,4)
-/// [4,8) [8,12).
+/// The conte-block band is the TRACK's band on the conte row, which holds
+/// each cut's conte layer it reaches (I-73-cross-cut-sweep) — and the
+/// storyboard's buttons answer it with the timeline's verbs. ↩️It was the
+/// conte row's cut-local selection, the timeline's own band on the conte
+/// layer the press stood the timeline on (F-187). [conteTrackProject]:
+/// cut-1's conte row is three panels, [0,4) [4,8) [8,12).
 void main() {
   itsTestsLeaveScreensOfTheEngine({ScreensLeft.ofAShot});
   const conteId = LayerId('cut-1-conte');
@@ -83,8 +84,8 @@ void main() {
 
     await sweepTheSecondPanel(tester);
     expect(
-      session.frameRangeSelection.value?.layerId,
-      conteId,
+      conteLayersInTheBand(session),
+      {conteId},
       reason: 'premise: the strip swept a conte block',
     );
     expect(

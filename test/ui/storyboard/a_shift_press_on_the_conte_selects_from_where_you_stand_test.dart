@@ -18,10 +18,12 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track.dart';
+import 'package:anicel/src/models/track_conte_row.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 
 import '../../helpers/storyboard_host.dart';
+import '../storyboard_conte_row_probe.dart';
 
 /// 🗣️I-182 (유저 2026-11-30): 「쉬프트 누른채로 대상 … 선택하면 현재랑
 /// 대상이랑 범위선택하는기능. 이는 범위선택가능한 곳 모두」 — the conte
@@ -31,8 +33,10 @@ import '../../helpers/storyboard_host.dart';
 /// A Shift press on a row's frames selects from the row the conte stands on,
 /// at the playhead, to the frame pressed — the sweep the rail already makes,
 /// across the cut row and the S rows alike — and stands nowhere. On the conte
-/// row, whose panels are a cut's own, it selects that cut's panels from the
-/// playhead.
+/// row it selects the panels from the playhead, on the track's band — across
+/// the cuts too (I-73-cross-cut-sweep, 유저 2026-12-01: 「다른컷간 블록
+/// 선택범위작동하게 … 싹 다」). ↩️It selected the cut's own panels, the
+/// cut's selection.
 ///
 /// ⚠️Every press is a real mouse on a row's frames.
 const _track = TrackId('t');
@@ -180,18 +184,27 @@ void main() {
     expect(session.playheadCursors.trackFrameNow(), 2);
   });
 
-  testWidgets("on the conte row, a Shift press selects the cut's panels from "
-      'the playhead to the panel pressed', (tester) async {
+  testWidgets('on the conte row, a Shift press selects the panels from the '
+      'playhead to the panel pressed — across the cuts too', (tester) async {
     final session = await _pump(tester);
     await _press(tester, _conteRow, 1);
     expect(session.playheadCursors.trackFrameNow(), 1, reason: '⛔전제');
-    expect(session.frameRangeSelection.value, isNull, reason: '⛔전제');
+    expect(session.trackFrameRangeSelection.value, isNull, reason: '⛔전제');
 
     await _shiftPress(tester, _conteRow, 8);
 
-    final selection = session.frameRangeSelection.value;
-    expect(selection?.layerId, _conte);
-    expect(selection!.contains(1) && selection.contains(8), isTrue);
+    final band = session.trackFrameRangeSelection.value;
+    expect(band?.anchorRow, LayerRowAddress(trackConteRowId(_track)));
+    expect(band!.contains(1) && band.contains(8), isTrue);
+    expect(conteLayersInTheBand(session), {_conte});
+    expect(session.playheadCursors.trackFrameNow(), 1);
+
+    // Cut 2's second panel, [18,24) on the track.
+    await _shiftPress(tester, _conteRow, 20);
+
+    final across = session.trackFrameRangeSelection.value!;
+    expect(across.contains(1) && across.contains(20), isTrue);
+    expect(conteLayersInTheBand(session), {_conte, const LayerId('conte-2')});
     expect(session.playheadCursors.trackFrameNow(), 1);
   });
 
