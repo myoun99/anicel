@@ -1171,40 +1171,93 @@ class RangeSelections {
   /// the band, and the snap grows the start over it; taken, the anchor would
   /// go after the block and the pull would never run out.
   void growOverTheBlocksItHolds() {
-    final inCut = _selection.frameRangeSelection.value;
-    if (inCut != null) {
-      final end = _endPast(
-        snapSpanToRowsBlocks(
-          rows: _blockRowsOf(inCut.spanLayerIds),
-          anchorIndex: inCut.startIndex,
-          headIndex: inCut.endIndexExclusive - 1,
-        ),
-        inCut.endIndexExclusive,
-      );
-      if (end != null) {
-        _selection.frameRangeSelection.value = inCut.endingAt(end);
-      }
+    final held = _bandOverTheBlocksItHolds();
+    if (held == null) {
       return;
+    }
+    final (:band, :snapped, :write) = held;
+    if (_endPast(snapped, band.endExclusive) case final end?) {
+      write((start: band.start, endExclusive: end));
+    }
+  }
+
+  /// THE band a move let go, standing on the whole blocks it holds as the
+  /// write laid them — the shared snap ([snapSpanToBlocks]) taken at both
+  /// ends: the band is the moved blocks, no anchor.
+  ///
+  /// The move puts its band where its steps carried it, the blocks' own
+  /// frames; the write can lay a block longer than it was carried, and
+  /// earlier — a panel landed on the conte runs to the next division, the
+  /// first back to the conte's start (the covering grammar,
+  /// `cutWithCoveringStoryboardRow`) — and the band stood over its first
+  /// cell alone, half a block (🐞검증/서피스 2026-12-03, card
+  /// a-conte-block-dragged-to-another-row-moves-one-row-only: a one-cell
+  /// block carried onto the conte showed 1–24 under a band of one cell, and
+  /// the next press on its frame 5 swept a new band instead of carrying it).
+  void standOnTheBlocksItHolds() {
+    final held = _bandOverTheBlocksItHolds();
+    if (held == null) {
+      return;
+    }
+    final (:band, :snapped, :write) = held;
+    final whole = (
+      start: snapped.startIndex,
+      endExclusive: snapped.endIndexExclusive,
+    );
+    if (whole != band) {
+      write(whole);
+    }
+  }
+
+  /// THE live band — the cut's or the track's — where it stands, the shared
+  /// snap ([snapSpanToBlocks]) of it over the blocks the rows it swept hold
+  /// now, whichever axis it is in: a cut's cells, an S row's sounds, the cut
+  /// row's cuts, a conte row's panels — and how a span is written back to
+  /// it. Null when there is no band, or it covers nothing.
+  ({FrameSpan band, RangeSpan snapped, void Function(FrameSpan span) write})?
+  _bandOverTheBlocksItHolds() {
+    if (_selection.frameRangeSelection.value case final inCut?) {
+      final snapped = snapSpanToRowsBlocks(
+        rows: _blockRowsOf(inCut.spanLayerIds),
+        anchorIndex: inCut.startIndex,
+        headIndex: inCut.endIndexExclusive - 1,
+      );
+      return snapped == null
+          ? null
+          : (
+              band: (
+                start: inCut.startIndex,
+                endExclusive: inCut.endIndexExclusive,
+              ),
+              snapped: snapped,
+              write: (span) =>
+                  _selection.frameRangeSelection.value = inCut.spanning(span),
+            );
     }
     final onTrack = _selection.trackFrameRangeSelection.value;
     if (onTrack == null) {
-      return;
+      return null;
     }
     final axis = _projectSettings.axisForTrack(onTrack.trackId);
-    final end = _endPast(
-      snapSpanToBlocks(
-        lanes: [
-          for (final row in onTrack.spanRows)
-            ?_rowSpans.trackRowSnapLane(row, axis),
-        ],
-        anchorIndex: onTrack.startFrame,
-        headIndex: onTrack.endFrameExclusive - 1,
-      ),
-      onTrack.endFrameExclusive,
+    final snapped = snapSpanToBlocks(
+      lanes: [
+        for (final row in onTrack.spanRows)
+          ?_rowSpans.trackRowSnapLane(row, axis),
+      ],
+      anchorIndex: onTrack.startFrame,
+      headIndex: onTrack.endFrameExclusive - 1,
     );
-    if (end != null) {
-      _selection.trackFrameRangeSelection.value = onTrack.endingAt(end);
-    }
+    return snapped == null
+        ? null
+        : (
+            band: (
+              start: onTrack.startFrame,
+              endExclusive: onTrack.endFrameExclusive,
+            ),
+            snapped: snapped,
+            write: (span) => _selection.trackFrameRangeSelection.value =
+                onTrack.spanning(span),
+          );
   }
 
   /// Where [snapped] ends, when that is past [endExclusive]; null when it
