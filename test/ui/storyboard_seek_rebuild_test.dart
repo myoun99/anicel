@@ -11,6 +11,7 @@ import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/storyboard_playhead_mapping.dart';
 import 'package:anicel/src/ui/timeline/timeline_shift_buttons.dart';
+import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 import 'storyboard_cut_block_probe.dart';
 import '../helpers/app_icon_button_probe.dart';
 import '../helpers/named_finders.dart';
@@ -186,7 +187,12 @@ void main() {
     // change in their enabled state can only come from their own listener.
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(body: TimelineShiftButtons(session: manager)),
+        home: Scaffold(
+          body: TimelineShiftButtons(
+            session: manager,
+            panel: TimelineToolbarPanelContext(manager),
+          ),
+        ),
       ),
     );
     await tester.pumpAndSettle();

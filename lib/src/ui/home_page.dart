@@ -109,7 +109,7 @@ import 'timeline/instance_editor_commands.dart'
 import 'timeline/layer_name_commands.dart' show deleteRowSelectionWithDialog;
 import 'timeline/ruler_marker_commands.dart' show editRulerMarkerAtPlayhead;
 import 'timeline/merge_layer_rows.dart';
-import 'timeline/timeline_action_toolbar.dart'
+import 'timeline/frame_pill_windows.dart'
     show showMarkEveryDialog, showTimelineCommaCountDialog;
 import 'timeline/timeline_bar_menus.dart';
 import 'timeline/toolbar_panel_context.dart';

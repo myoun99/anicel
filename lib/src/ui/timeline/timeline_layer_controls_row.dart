@@ -14,9 +14,11 @@ import '../../models/layer_blend_mode.dart';
 import '../../models/layer_kind.dart';
 import '../../models/layer_kind_choices.dart' show turnsBetweenKinds;
 import '../../models/layer_id.dart';
+import '../../models/timeline_row_address.dart';
 import '../../models/app_input_settings.dart' show AppInput;
 import '../widgets/field_slider.dart';
 import '../widgets/instant_tap_region.dart';
+import '../widgets/press_menu_region.dart';
 import '../widgets/named.dart';
 import 'lane_graph.dart' show LaneGraphVerbs;
 import 'lane_graph_seats.dart' show laneGraphHeadedBy;
@@ -26,6 +28,7 @@ import 'layer_opacity_field.dart';
 import 'axis_turn.dart';
 import 'berth_row.dart';
 import 'layer_rail_columns.dart';
+import 'press_menu_scope.dart';
 import 'rail_eyes.dart';
 import 'rail_stand.dart';
 import 'row_picture.dart';
@@ -170,6 +173,7 @@ class TimelineLayerControlsRow extends StatelessWidget {
     required this.metrics,
     required this.onSelectLayer,
     this.onSettledPress,
+    this.pressMenuRow,
     this.labelDoubleClick,
     required this.onToggleLayerVisibility,
     required this.onLayerOpacityChanged,
@@ -243,6 +247,11 @@ class TimelineLayerControlsRow extends StatelessWidget {
   /// selected goes (유저: 「클릭하고 떼면 뭐든 비우게」). The SAME callback
   /// the frame cells take, because 「행이든 뭐든 동일하게」.
   final VoidCallback? onSettledPress;
+
+  /// The row a press menu on this strip takes (🗣️I-188 — [PressMenuScope]):
+  /// the layer's own by default. A rail whose rows are not the layers they
+  /// show says its own — the storyboard's conte rows stand on a seat.
+  final TimelineRowAddress Function(LayerId layerId)? pressMenuRow;
 
   /// A double click on this strip — the LABEL — asked at its first press
   /// (I-48; see [TimelineLabelDoubleClick]). Null mounts none.
@@ -569,7 +578,25 @@ class TimelineLayerControlsRow extends StatelessWidget {
     return SizedBox.fromSize(
       size: _size,
       child: TickLayer(
-        child: PressFireScope(fireOn: PressFire.down, child: strip),
+        child: PressFireScope(
+          fireOn: PressFire.down,
+          // 🗣️I-188: right-clicked or held, the strip opens the row's press
+          // menu after the very pick its tap makes. Its controls keep their
+          // presses — a press a control owns opens nothing.
+          child: PressMenuRegion(
+            onMenu: (menuContext, at) {
+              final id = layerIdNow(context, layer.id);
+              return PressMenuScope.maybeOf(menuContext)?.row(
+                    menuContext,
+                    at,
+                    pressMenuRow?.call(id) ?? LayerRowAddress(id),
+                    pick: () => onSelectLayer(id),
+                  ) ??
+                  false;
+            },
+            child: strip,
+          ),
+        ),
       ),
     );
   }

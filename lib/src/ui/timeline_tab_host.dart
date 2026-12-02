@@ -21,7 +21,6 @@ import 'timeline/layer_link_window.dart';
 import 'timeline/layer_reference_popover.dart';
 import 'timeline/movie_source_shortfall.dart';
 import 'brush/transform_tool_options.dart';
-import 'editor_command_actions.dart';
 import 'editor_session_manager.dart';
 import 'range_move_asking_first.dart';
 import 'session/session_legend_callbacks.dart';
@@ -54,6 +53,8 @@ import 'timeline/timeline_action_toolbar.dart';
 import 'timeline/frame_panel_transport.dart' show FramePanelTransport;
 import 'timeline/timeline_command_bar.dart' show TimelineCommandBar;
 import 'timeline/toolbar_panel_context.dart';
+import 'timeline/press_menu.dart' show PanelPressMenus;
+import 'timeline/press_menu_scope.dart';
 import 'timeline/timeline_frame_range_gesture.dart';
 import 'timeline/timeline_run_end_handles.dart';
 import 'timeline/timeline_exposure_comma_drag_policy.dart';
@@ -370,13 +371,9 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
   // about the timeline; the one thing a host still decides is the preview
   // axis, and it passes that.
 
-  /// Toolbar 'Add' — kind-dispatched creation. NO dialogs anywhere
-  /// (UI-R25 #2, 조작 통일화): SE/instruction create a DEFAULT instance
-  /// directly — the Edit Instance button / double-tap edits it after.
-  /// A live selection fills the WHOLE selection instead (UI-R25 #3):
-  /// anywhere selectable creates — drawing gaps, SE gaps, instruction
-  /// gaps, camera keys, lane keys.
-  void _createActiveInstance() => createActiveInstance(_session);
+  // ⛔The frame ＋'s door left this host (I-188): the bar presses this
+  // panel's own `createInstance` ([TimelineToolbarPanelContext]), as its key
+  // and its row in a press menu do.
 
   /// The preview inside the instance dialogs follows the visible
   /// orientation (Axis policy in miniature).
@@ -410,6 +407,20 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
     _session,
     panel: TimelineToolbarPanelContext(_session, waitIn: context),
     previewAxis: _previewAxis,
+  );
+
+  /// F: the shared delete's ROW rung keeps the confirmation the loose layer
+  /// button used to carry.
+  void _deleteRowSelection() =>
+      unawaited(deleteRowSelectionWithDialog(context, _session));
+
+  /// 🗣️I-188: the menus this panel's rows open when held or right-clicked —
+  /// this panel's pills, through the same two doors its bar is handed.
+  PressMenus get _pressMenus => PanelPressMenus(
+    session: _session,
+    panel: TimelineToolbarPanelContext(_session, waitIn: context),
+    onEditInstance: _editActiveInstance,
+    onDeleteRowSelection: _deleteRowSelection,
   );
 
   /// How many steps on the playing run shows the active cut's frame
@@ -487,8 +498,12 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
     ),
   };
 
+  /// The rows' press menus (I-188) over all this panel builds.
   @override
-  Widget build(BuildContext context) => RailSweepHistory(
+  Widget build(BuildContext context) =>
+      PressMenuScope(menus: _pressMenus, child: _sweptPanel(context));
+
+  Widget _sweptPanel(BuildContext context) => RailSweepHistory(
     history: _session.historyManager.gestures,
     changed: _session.notifyChanged,
     // ⑨: the row selection grows PER POINTER MOVE inside a gesture, which
@@ -1089,12 +1104,8 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
       onAddLayer: _session.layerStack.addLayer,
       onDeleteLayer: () =>
           unawaited(deleteActiveLayerWithDialog(context, _session)),
-      // F: the shared delete's ROW rung keeps the confirmation the loose
-      // layer button used to carry.
-      onDeleteRowSelection: () =>
-          unawaited(deleteRowSelectionWithDialog(context, _session)),
+      onDeleteRowSelection: _deleteRowSelection,
       onEditInstance: _editActiveInstance,
-      onCreateInstance: _createActiveInstance,
       hiddenSections: widget.rail.hiddenSections,
       onToggleSection: widget.rail.toggleSection,
     ),

@@ -98,6 +98,25 @@ class InstantTapRegion extends SingleChildRenderObjectWidget {
   /// How far a finger may travel and still count as a tap.
   static const double travelSlop = 12;
 
+  /// Whether a press that came down at [from] and is at [to] has travelled
+  /// as far as no tap does ([travelSlop]).
+  static bool travelledPast(Offset from, Offset to) =>
+      (to - from).distance > travelSlop;
+
+  /// Whether [event] is a PRIMARY press — the contact, or a pointer that
+  /// reports no button.
+  static bool pressIsPrimary(PointerDownEvent event) =>
+      event.buttons == 0 || (event.buttons & kPrimaryButton) != 0;
+
+  /// Whether [pointer]'s press, [travelled] or not, is still a TAP — what
+  /// the release asks before it says so ([onSettledTap]), and what a held
+  /// press asks before it opens a menu (`PressMenuRegion`, I-188): one
+  /// question, so a press cannot be a tap to one and a drag to the other.
+  /// A drag that changed something is a drag however short it travelled
+  /// (F-238).
+  static bool pressIsATap(int pointer, {required bool travelled}) =>
+      !travelled && !pointerDragTookAStep(pointer);
+
   final HitTestBehavior behavior;
 
   @override
@@ -164,9 +183,6 @@ class RenderInstantTapRegion extends RenderProxyBoxWithHitTestBehavior {
   bool _actsOnDown(PointerDeviceKind kind) =>
       _region.pressSeeksFor?.call(kind) ?? kind != PointerDeviceKind.touch;
 
-  bool _isPrimary(PointerDownEvent event) =>
-      event.buttons == 0 || (event.buttons & kPrimaryButton) != 0;
-
   void _forget() {
     _pointer = null;
     _downAt = null;
@@ -196,7 +212,7 @@ class RenderInstantTapRegion extends RenderProxyBoxWithHitTestBehavior {
   }
 
   void _down(PointerDownEvent event) {
-    if (!_isPrimary(event)) {
+    if (!InstantTapRegion.pressIsPrimary(event)) {
       return;
     }
     // 🚨★★★ 유저 #1 (2026-08-14): 「액티브 레이어가 아닌 다른 레이어의
@@ -236,7 +252,7 @@ class RenderInstantTapRegion extends RenderProxyBoxWithHitTestBehavior {
     final downAt = _downAt;
     if (event.pointer == _pointer &&
         downAt != null &&
-        (event.position - downAt).distance > InstantTapRegion.travelSlop) {
+        InstantTapRegion.travelledPast(downAt, event.position)) {
       _travelled = true;
     }
   }
@@ -252,7 +268,10 @@ class RenderInstantTapRegion extends RenderProxyBoxWithHitTestBehavior {
     // A drag that changed something is a drag however short it
     // travelled: on a cell narrower than the slop one frame's move
     // stays inside it (F-238), and its release is no tap.
-    final travelled = _travelled || pointerDragTookAStep(event.pointer);
+    final travelled = !InstantTapRegion.pressIsATap(
+      event.pointer,
+      travelled: _travelled,
+    );
     final actedOnDown = _actedOnDown;
     final shift = _shift;
     _forget();

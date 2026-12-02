@@ -109,6 +109,14 @@ const ledger = <String, Why>{
   "timeline/layer_label_controls.dart | 'layer-mark-option-\${option.keySlug}'":
       Why.aChoice,
   "timeline/layer_label_controls.dart | 'layer-mark-option-none'": Why.aChoice,
+  // I-188: a frame's press menu lists the comma pill's five one level down —
+  // each of them an action; the row over them only opens them.
+  "timeline/press_menu.dart | 'press-menu-commas'": Why.aSecondLevel,
+  // I-188-Q5 (「셋 다 넣는다」): the shared pill's 색 편집 ▸ in a press menu
+  // — it opens the colour edit list one level down and runs nothing (I-8-Q3
+  // · Q4), as the bar's own head does.
+  "timeline/timeline_pill_buttons.dart | 'shared-colour-edit-button'":
+      Why.aSecondLevel,
   // Every stage opens its labels — 用紙 too since F-578.
   "timeline/layer_label_controls.dart | 'layer-mark-stage-\${process.jsonValue}'":
       Why.aSecondLevel,

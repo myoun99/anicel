@@ -7,6 +7,8 @@ import '../input/eager_pan_gesture_recognizer.dart';
 import '../input/shift_press.dart' show aPressHoldsShift;
 import '../debug/input_inspector.dart' show InputInspector;
 import '../widgets/instant_tap_region.dart' show InstantTapRegion;
+import '../widgets/press_menu_region.dart';
+import 'press_menu_scope.dart';
 import '../widgets/named.dart';
 
 import '../../models/key_range_shift.dart' show FrameStretch;
@@ -1246,76 +1248,91 @@ class _TimelineLaneRangeGestureLayerState
       // still the session's one question (`standOnRow`'s T10 guard), so a
       // press inside the lane selection stands without wiping the move it
       // is starting.
-      child: InstantTapRegion(
-        behavior: HitTestBehavior.translucent,
-        pressSeeksFor: AppInput.timelineCellPressSeeks,
-        // The frame block's activation law, RECORD half: which cell of THIS
-        // lane the press hit — the recogniser reports only the second tap.
-        onPressDown: timelineCellDoubleTapRecord(
-          row: _rowAddress,
-          cells: _cells,
-        ),
-        onTap: (localPosition) => widget.callbacks.onTapAt(
-          widget.layer.id,
-          widget.laneId,
-          _frameAt(localPosition),
-        ),
-        // 🗣️I-182: a SHIFT press selects from where the surface stands, in
-        // place of the pick, and its release clears nothing.
-        onShiftTap: widget.callbacks.shiftFrom == null ? null : _shiftPress,
-        // H18's clear (below) rides the cells' own release rule now —
-        // [InstantTapRegion.onSettledTap], exactly as
-        // `timelineRowCellsPaintArea` mounts it — so the double tap can sit
-        // where the tap-up did.
-        //
-        // 🗣️유저 2026-08-12: 「선택된 내 물건 클릭해도 사라지도록」 — and a
-        // band that holds this lane is clicked by a click on it: its clear
-        // goes with the lane selection's, as the cells' tap clears it.
-        // ↩️The lane cleared its own selection alone, so a click inside a
-        // band over a row and its lanes left the band standing (🧪10-25).
-        onSettledTap: (_) {
-          widget.callbacks.band?.onTapClear(_rowAddress);
-          widget.callbacks.onTapClear();
-        },
-        // 🚨H18 (유저 2026-08-22): 「**fx헤더,멤버행의 선택범위 규칙이 다름.**
-        // 일반 프레임셀은 클릭한다고 선택범위 작동 안하는데 fx헤더,멤버행은
-        // 클릭한다고 선택범위 작동하는거같음. **또 몇번째인지 모를정도의 통일
-        // 안한흔적**」
-        //
-        // ⛔THE CELLS FAMILY HAD THIS RULE AND THIS ONE DID NOT. Both layers
-        // published the ANCHOR span the moment the eager pan started, and
-        // the cells layer cleared it on the RELEASE when the press turned
-        // out to be a tap (`TimelineFrameRangeCallbacks.onTapClear`, T10:
-        // 「클릭하고 떼면 뭐든 비우게」). The lane band never got that half,
-        // so every click left a one-cell band behind: the same gesture, two
-        // grammars, decided by whether you happened to press an fx row.
-        // (F-316: neither shows a band before its first step now —
-        // [_selectHeadStepped].)
-        //
-        // A real drag never settles into a tap, so select drags are
-        // untouched; a press INSIDE the selection is the MOVE's (see
-        // `_startDrag`), and its tap clears here exactly as the cells' does.
-        child: GestureDetector(
+      // I-188: held or right-clicked, the frame's press menu — after the
+      // tap's own pick, so it stands where a tap would.
+      child: PressMenuRegion(
+        onMenu: (menuContext, localPosition) =>
+            PressMenuScope.maybeOf(menuContext)?.frame(
+              menuContext,
+              localPosition,
+              pick: () => widget.callbacks.onTapAt(
+                widget.layer.id,
+                widget.laneId,
+                _frameAt(localPosition),
+              ),
+            ) ??
+            false,
+        child: InstantTapRegion(
           behavior: HitTestBehavior.translucent,
-          // …and its ACTIVATION half, on the same gate.
-          onDoubleTapDown: activate == null
-              ? null
-              : timelineCellDoubleTapActivation(
-                  row: _rowAddress,
-                  cells: _cells,
-                  onActivate: (frame) =>
-                      activate(widget.layer.id, widget.laneId, frame),
-                ),
-          onDoubleTap: activate == null ? null : () {},
-          child: TimelineEditPan(
-            debugOwner: this,
-            firstStepAt: _firstStepAt,
-            draggedAStep: () => _dragStepped,
-            onStart: (details) =>
-                _startDrag(details.localPosition, kind: details.kind),
-            onUpdate: _updateDrag,
-            onEnd: _endDrag,
-            onCancel: _cancelDrag,
+          pressSeeksFor: AppInput.timelineCellPressSeeks,
+          // The frame block's activation law, RECORD half: which cell of THIS
+          // lane the press hit — the recogniser reports only the second tap.
+          onPressDown: timelineCellDoubleTapRecord(
+            row: _rowAddress,
+            cells: _cells,
+          ),
+          onTap: (localPosition) => widget.callbacks.onTapAt(
+            widget.layer.id,
+            widget.laneId,
+            _frameAt(localPosition),
+          ),
+          // 🗣️I-182: a SHIFT press selects from where the surface stands, in
+          // place of the pick, and its release clears nothing.
+          onShiftTap: widget.callbacks.shiftFrom == null ? null : _shiftPress,
+          // H18's clear (below) rides the cells' own release rule now —
+          // [InstantTapRegion.onSettledTap], exactly as
+          // `timelineRowCellsPaintArea` mounts it — so the double tap can sit
+          // where the tap-up did.
+          //
+          // 🗣️유저 2026-08-12: 「선택된 내 물건 클릭해도 사라지도록」 — and a
+          // band that holds this lane is clicked by a click on it: its clear
+          // goes with the lane selection's, as the cells' tap clears it.
+          // ↩️The lane cleared its own selection alone, so a click inside a
+          // band over a row and its lanes left the band standing (🧪10-25).
+          onSettledTap: (_) {
+            widget.callbacks.band?.onTapClear(_rowAddress);
+            widget.callbacks.onTapClear();
+          },
+          // 🚨H18 (유저 2026-08-22): 「**fx헤더,멤버행의 선택범위 규칙이 다름.**
+          // 일반 프레임셀은 클릭한다고 선택범위 작동 안하는데 fx헤더,멤버행은
+          // 클릭한다고 선택범위 작동하는거같음. **또 몇번째인지 모를정도의 통일
+          // 안한흔적**」
+          //
+          // ⛔THE CELLS FAMILY HAD THIS RULE AND THIS ONE DID NOT. Both layers
+          // published the ANCHOR span the moment the eager pan started, and
+          // the cells layer cleared it on the RELEASE when the press turned
+          // out to be a tap (`TimelineFrameRangeCallbacks.onTapClear`, T10:
+          // 「클릭하고 떼면 뭐든 비우게」). The lane band never got that half,
+          // so every click left a one-cell band behind: the same gesture, two
+          // grammars, decided by whether you happened to press an fx row.
+          // (F-316: neither shows a band before its first step now —
+          // [_selectHeadStepped].)
+          //
+          // A real drag never settles into a tap, so select drags are
+          // untouched; a press INSIDE the selection is the MOVE's (see
+          // `_startDrag`), and its tap clears here exactly as the cells' does.
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            // …and its ACTIVATION half, on the same gate.
+            onDoubleTapDown: activate == null
+                ? null
+                : timelineCellDoubleTapActivation(
+                    row: _rowAddress,
+                    cells: _cells,
+                    onActivate: (frame) =>
+                        activate(widget.layer.id, widget.laneId, frame),
+                  ),
+            onDoubleTap: activate == null ? null : () {},
+            child: TimelineEditPan(
+              debugOwner: this,
+              firstStepAt: _firstStepAt,
+              draggedAStep: () => _dragStepped,
+              onStart: (details) =>
+                  _startDrag(details.localPosition, kind: details.kind),
+              onUpdate: _updateDrag,
+              onEnd: _endDrag,
+              onCancel: _cancelDrag,
+            ),
           ),
         ),
       ),

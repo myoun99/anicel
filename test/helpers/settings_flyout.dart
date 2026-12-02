@@ -26,8 +26,11 @@ TestGesture? _hoverMouse;
 /// ⚠️Away FIRST: a popover that closed and reopened leaves the pointer
 /// sitting where it already was, and a move to the same place is no event at
 /// all — the submenu would never open a second time in one test.
+///
+/// The LAST of the key: the list is drawn over the app, and a press menu's
+/// rows are the pill's own buttons, by the same key (I-188).
 Future<void> hoverFlyoutRow(WidgetTester tester, String itemKey) async {
-  final item = find.byKey(ValueKey<String>(itemKey));
+  final item = find.byKey(ValueKey<String>(itemKey)).last;
   await tester.ensureVisible(item);
   await tester.pumpAndSettle();
   if (_hoverMouse == null) {

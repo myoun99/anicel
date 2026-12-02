@@ -234,6 +234,7 @@ class PanelFlyoutItem extends PanelFlyoutEntry {
     this.enabled = true,
     this.onSelected,
     this.submenuBuilder,
+    this.onSubmenuDismissed,
     this.shortcuts = const [],
     this.actions = const [],
     this.warning,
@@ -245,7 +246,11 @@ class PanelFlyoutItem extends PanelFlyoutEntry {
        );
 
   /// The value this row's command runs with, turned at the row's end
-  /// ([PanelFlyoutKnob]). Top-level rows only: a submenu draws none.
+  /// ([PanelFlyoutKnob]) — on every level ([_rowFace]): a knob runs nothing,
+  /// so it needs no route of its own to close, as [actions] do.
+  ///
+  /// ↩️Top-level rows only until 🗣️I-188-Q5 (유저 2026-12-03: 「셋 다
+  /// 넣는다」) put the colour edit list one level down.
   final PanelFlyoutKnob? knob;
 
   /// The value the row's command opens on, READ at the row's end — read
@@ -309,6 +314,15 @@ class PanelFlyoutItem extends PanelFlyoutEntry {
   /// ⚠️A row that has one takes no tap of its own: choosing happens in the
   /// child. Built lazily, like the top-level list.
   final List<PanelFlyoutEntry> Function()? submenuBuilder;
+
+  /// Told when the level [submenuBuilder] opened closes with nothing chosen
+  /// in it — the pointer gone to another row, or the list closed — as
+  /// [showPanelFlyout] tells its `onDismissed` of the list.
+  ///
+  /// 🗣️I-164 (유저 2026-11-05): 「그 색 편집 앵커창 나가면 사라짐. 즉
+  /// 체크해제됨」 — the colour edit list's preview ends with the list's
+  /// window, and since I-188-Q5 (「셋 다 넣는다」) that window can be a level.
+  final VoidCallback? onSubmenuDismissed;
 
   /// A toggle's state, as the app's one boolean ([BooleanDot]) whether it
   /// is on or off; null means the item is not a toggle.
@@ -568,6 +582,24 @@ Future<void> showPanelFlyout(
     unawaited(Navigator.of(anchorContext).maybePop());
   }
 
+  // A level gone with nothing chosen in it tells its row
+  // ([PanelFlyoutItem.onSubmenuDismissed]) — by its row, so the same row
+  // pointed at again is the level still up.
+  var shownLevels = const <_OpenSubmenu>[];
+  void tellTheLevelsGone() {
+    final owners = {for (final level in open.value) level.owner};
+    if (pickedInSubmenu == null) {
+      for (final level in shownLevels) {
+        if (!owners.contains(level.owner)) {
+          level.onDismissed?.call();
+        }
+      }
+    }
+    shownLevels = open.value;
+  }
+
+  open.addListener(tellTheLevelsGone);
+
   final submenuEntry = OverlayEntry(
     builder: (context) => ValueListenableBuilder<List<_OpenSubmenu>>(
       valueListenable: open,
@@ -764,17 +796,7 @@ Future<void> showPanelFlyout(
               depth: 0,
               child: _warnedBelow(
                 entry,
-                flyoutRowSurface(
-                  _knobbed(
-                    entry,
-                    _itemBody(
-                      entry,
-                      bindings: bindings,
-                      hasSubmenu: entry.submenuBuilder != null,
-                      onAction: pressAction,
-                    ),
-                  ),
-                ),
+                _rowFace(entry, bindings: bindings, onAction: pressAction),
               ),
             ),
           ),
@@ -794,6 +816,8 @@ Future<void> showPanelFlyout(
   });
   final selected = await menuFuture;
   closed = true;
+  // The levels go with the list.
+  open.value = const [];
   if (submenuEntry.mounted) {
     submenuEntry.remove();
   }
@@ -931,6 +955,28 @@ Widget _knobbed(PanelFlyoutItem entry, Widget row) {
   );
 }
 
+/// A command row's face — its body and its knob ([_knobbed]) on the row's
+/// surface — as EVERY level draws it: the top list and each level beside it.
+///
+/// 🗣️I-188-Q5 (유저 2026-12-03): 「셋 다 넣는다」 — the press menu's 색 편집 ▸
+/// opens the colour edit list one level down. ↩️A level down drew the body
+/// alone, and the list's bars and preview rings were not on it.
+Widget _rowFace(
+  PanelFlyoutItem entry, {
+  required EditorShortcutBindings? bindings,
+  ValueChanged<PanelFlyoutRowAction>? onAction,
+}) => flyoutRowSurface(
+  _knobbed(
+    entry,
+    _itemBody(
+      entry,
+      bindings: bindings,
+      hasSubmenu: entry.submenuBuilder != null,
+      onAction: onAction,
+    ),
+  ),
+);
+
 const EdgeInsets flyoutRowPadding = EdgeInsets.symmetric(horizontal: 16);
 
 /// A row laid out so its ink and its hit area are the WHOLE row.
@@ -945,6 +991,7 @@ class _OpenSubmenu {
     required this.owner,
     required this.anchor,
     required this.entries,
+    required this.onDismissed,
   });
 
   /// WHICH row opened it. The parent stays lit while its child is up (유저
@@ -959,6 +1006,9 @@ class _OpenSubmenu {
   final Rect anchor;
 
   final List<PanelFlyoutEntry> entries;
+
+  /// Its row's [PanelFlyoutItem.onSubmenuDismissed].
+  final VoidCallback? onDismissed;
 }
 
 /// 🚨★★★EVERY ROW REPORTS THE POINTER, INCLUDING THE PLAIN ONES.
@@ -1037,6 +1087,7 @@ class _HoverReporter extends StatelessWidget {
         owner: entry.keyValue,
         anchor: Rect.fromLTRB(left, rowTop.dy, right, rowBottom.dy),
         entries: builder(),
+        onDismissed: entry.onSubmenuDismissed,
       ),
     ];
   }
@@ -1229,13 +1280,7 @@ class _SubmenuLayer extends StatelessWidget {
                     child: item.submenuBuilder != null
                         ? KeyedSubtree(
                             key: ValueKey<String>(item.keyValue),
-                            child: flyoutRowSurface(
-                              _itemBody(
-                                item,
-                                bindings: bindings,
-                                hasSubmenu: true,
-                              ),
-                            ),
+                            child: _rowFace(item, bindings: bindings),
                           )
                         : ControlPressClaim(
                             onPressed: item.enabled
@@ -1251,9 +1296,7 @@ class _SubmenuLayer extends StatelessWidget {
                               // parent list draws — a submenu that laid
                               // itself out would drift from the list it
                               // belongs to.
-                              child: flyoutRowSurface(
-                                _itemBody(item, bindings: bindings),
-                              ),
+                              child: _rowFace(item, bindings: bindings),
                             ),
                           ),
                   ),

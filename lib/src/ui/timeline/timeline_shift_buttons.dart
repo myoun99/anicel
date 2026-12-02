@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../../models/timeline_row_address.dart';
 import '../editor_session_manager.dart';
 import '../playback/playback_stillness.dart';
-import '../shortcuts/editor_action_registry.dart';
 import '../sliced_value_listenable_builder.dart';
-import '../text/app_strings.dart';
 import '../widgets/app_icon_button.dart';
+import 'timeline_pill_buttons.dart';
 import 'toolbar_panel_context.dart';
 
 /// THE push / pull pair (design D), shared by every rail that has rows.
@@ -42,8 +40,17 @@ import 'toolbar_panel_context.dart';
 /// group on the bar answers with (a-gate-rebuilds-the-whole-toolbar,
 /// 2026-10-24) — and holds still with them while a run moves the playhead
 /// (F-587, [PlaybackStillness]).
+///
+/// 🗣️I-188-Q5 (유저 2026-12-03): 「셋 다 넣는다」 — a press menu lists the
+/// pair, so the two are rows ([TimelinePillButtons.shiftButtons]) this
+/// draws as its buttons: one press, gate, name and key for both.
+/// ↩️The pair built its two buttons here, press and gate inline.
 class TimelineShiftButtons extends StatelessWidget {
-  const TimelineShiftButtons({super.key, required this.session, this.panel});
+  const TimelineShiftButtons({
+    super.key,
+    required this.session,
+    required this.panel,
+  });
 
   final EditorSessionManager session;
 
@@ -51,18 +58,22 @@ class TimelineShiftButtons extends StatelessWidget {
   /// ONLY when nothing is selected (the timeline's "current row at the
   /// current cell" rule) — the row its push/pull keys aim at too. The
   /// timeline's answers null: its current row is the active layer, which is
-  /// the session's own fallback, as it is with no panel at all.
-  final ToolbarPanelContext? panel;
+  /// the session's own fallback.
+  final ToolbarPanelContext panel;
 
-  /// What the pair shows: both answers, the row they were asked about and
-  /// the words of the tooltips.
-  (bool, bool, TimelineRowAddress?, Object) _shown() {
-    final currentRow = panel?.shiftCurrentRow;
+  /// What the pair shows: both gates, the row they aim at and their words
+  /// — a record, which a slice compares by value.
+  (bool, bool, Object?, String, String) _shown() {
+    final [push, pull] = TimelinePillButtons(
+      session: session,
+      panel: panel,
+    ).shiftButtons();
     return (
-      session.blockShift.canPushBlocks(currentRow: currentRow),
-      session.blockShift.canPullBlocks(currentRow: currentRow),
-      currentRow,
-      session.languageSettings.value,
+      push.row.enabled,
+      pull.row.enabled,
+      panel.shiftCurrentRow,
+      push.row.label,
+      pull.row.label,
     );
   }
 
@@ -71,31 +82,21 @@ class TimelineShiftButtons extends StatelessWidget {
     listenable: toolbarGateNews(session),
     slice: _shown,
     stillWhile: PlaybackStillness.of(context),
-    builder: (context, shown) {
-      final (canPush, canPull, currentRow, _) = shown;
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
+    builder: (context, _) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final button in TimelinePillButtons(
+          session: session,
+          panel: panel,
+        ).shiftButtons())
           AppIconButton(
-            keyValue: 'push-blocks-button',
-            tooltip: AppText.strings.tlPush,
-            shortcuts: const [EditorActionIds.timelinePushBlocks],
-            icon: const Icon(Icons.keyboard_tab),
-            onPressed: canPush
-                ? () => session.blockShift.pushBlocks(1, currentRow: currentRow)
-                : null,
+            keyValue: button.row.keyValue,
+            tooltip: button.row.label,
+            shortcuts: button.row.shortcuts,
+            icon: Icon(button.row.icon),
+            onPressed: button.press,
           ),
-          AppIconButton(
-            keyValue: 'pull-blocks-button',
-            tooltip: AppText.strings.tlPull,
-            shortcuts: const [EditorActionIds.timelinePullBlocks],
-            icon: const Icon(Icons.keyboard_backspace),
-            onPressed: canPull
-                ? () => session.blockShift.pullBlocks(1, currentRow: currentRow)
-                : null,
-          ),
-        ],
-      );
-    },
+      ],
+    ),
   );
 }

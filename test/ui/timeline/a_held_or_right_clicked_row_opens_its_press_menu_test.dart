@@ -1,0 +1,543 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/timeline_row_address.dart';
+import 'package:anicel/src/ui/dialogs/rename_layer_dialog.dart';
+import 'package:anicel/src/services/cel_pixel_overwrite.dart'
+    show CelPixelVerb;
+import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart';
+import 'package:anicel/src/ui/text/app_strings.dart';
+import 'package:anicel/src/ui/widgets/app_icon_button.dart';
+import 'package:anicel/src/ui/widgets/panel_flyout.dart';
+
+import '../../helpers/a_row_by_its_name.dart';
+import '../../helpers/a_session_of_painted_rows.dart'
+    show paint, standUpTheCanvasOn;
+import '../../helpers/named_finders.dart';
+import '../../helpers/settings_flyout.dart' show hoverFlyoutRow;
+import '../../helpers/timeline_host.dart';
+import 'timeline_cell_probe.dart';
+
+/// 🗣️I-188 (유저 2026-12-02): 「우클릭 기능 슬슬 도입. 컨셉은 여전히 우클릭에
+/// 있는 버튼은 비 마우스사용자 … 펜이나 터치온리 사용자도 가능한 동작이어야함
+/// … 레이어에도 동일하게 … 프레임도 마찬가지 … 우클릭 말고도
+/// 길게누르기로도 통일작동하게」 — on the TIMELINE: a cell and a row's head,
+/// right-clicked or held, open their noun's menu. The answers on the card:
+/// Q1 a 「거기에 서고 선택을 풀고, 그것의 메뉴」 · Q2 a (알약 전체, the shared
+/// buttons on top, no headings, no row the shared Edit already does).
+void main() {
+  Future<EditorSessionManager> pumpTwoRows(WidgetTester tester) async {
+    final session = EditorSessionManager(
+      initialProject: createDefaultProject(),
+    );
+    addTearDown(session.dispose);
+    session.layerStack.addLayerOfKind(LayerKind.animation);
+    session.selectLayer(session.requireActiveCut.layers.first.id);
+    await pumpTimelineHostOn(tester, session);
+    return session;
+  }
+
+  testWidgets('a right-click on a cell opens the frame\'s menu: the shared '
+      'pill\'s buttons, the frame\'s own list, then its pill\'s buttons', (
+    tester,
+  ) async {
+    final session = await pumpTwoRows(tester);
+    final row = session.activeLayerId!.value;
+    final shared = _sharedActions(tester);
+    final nameList = await _nameCellRows(tester, 'timeline-frame-menu-button');
+    expect(shared, hasLength(11), reason: '⛔premise: the pill is drawn');
+    expect(nameList, isNotEmpty, reason: '⛔premise');
+
+    await _rightClick(tester, timelineCellCenter(tester, row, 3));
+
+    final rows = _menuRows(tester);
+    final keys = [for (final item in rows) item.keyValue];
+    expect(keys.take(shared.length), shared);
+    expect(keys.sublist(shared.length, keys.length - 9), [
+      for (final item in nameList) item.keyValue,
+    ]);
+    // 🗣️I-188-Q5 (유저 2026-12-03): 「셋 다 넣는다」 — push and pull end
+    // it, two rows at the bottom.
+    expect(keys.skip(keys.length - 9), [
+      'new-frame-button',
+      'blank-exposure-button',
+      'auto-frame-toggle-button',
+      'toggle-mark-one-button',
+      'toggle-mark-button',
+      'mark-every-button',
+      'press-menu-commas',
+      'push-blocks-button',
+      'pull-blocks-button',
+    ]);
+    expect(
+      _headings(tester),
+      isEmpty,
+      reason: '「애초에 항목이름 안띄우도록」 (I-188-Q2)',
+    );
+    // It stood where it was pressed.
+    expect(session.currentFrameIndex, 3);
+  });
+
+  testWidgets('a touch held on a cell inside the selection opens the menu '
+      'and keeps the selection — and the hand let go after it is no tap', (
+    tester,
+  ) async {
+    final session = await pumpTwoRows(tester);
+    final row = session.activeLayerId!.value;
+    await _sweep(tester, row, from: 1, to: 4);
+    final band = session.frameRangeSelection.value;
+    expect(band, isNotNull, reason: '⛔premise: the sweep selected');
+
+    final hand = await tester.startGesture(
+      timelineCellCenter(tester, row, 2),
+      kind: PointerDeviceKind.touch,
+    );
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await tester.pump();
+    expect(_menuRows(tester), isNotEmpty, reason: 'held, it opened');
+    expect(session.frameRangeSelection.value, band);
+
+    await hand.up();
+    await tester.pumpAndSettle();
+    // A tap here lets the selection go (「클릭하고 떼면 뭐든 비우게」): the
+    // menu took the press, so this release is none.
+    expect(session.frameRangeSelection.value, band);
+    expect(_menuRows(tester), isNotEmpty, reason: 'and it stays open');
+  });
+
+  testWidgets('a right-click outside the selection stands there and lets '
+      'the selection go', (tester) async {
+    final session = await pumpTwoRows(tester);
+    final row = session.activeLayerId!.value;
+    await _sweep(tester, row, from: 1, to: 3);
+    expect(session.frameRangeSelection.value, isNotNull, reason: '⛔premise');
+
+    await _rightClick(tester, timelineCellCenter(tester, row, 6));
+
+    expect(_menuRows(tester), isNotEmpty);
+    expect(session.frameRangeSelection.value, isNull);
+    expect(session.currentFrameIndex, 6);
+  });
+
+  testWidgets('a held mouse opens it too; a hand that travelled does not', (
+    tester,
+  ) async {
+    final session = await pumpTwoRows(tester);
+    final row = session.activeLayerId!.value;
+
+    final travelled = await tester.startGesture(
+      timelineCellCenter(tester, row, 2),
+      kind: PointerDeviceKind.touch,
+    );
+    await travelled.moveBy(const Offset(0, 30));
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await tester.pump();
+    expect(_menuRows(tester), isEmpty, reason: 'past a tap, no menu');
+    await travelled.up();
+    await tester.pumpAndSettle();
+
+    final mouse = await tester.startGesture(
+      timelineCellCenter(tester, row, 2),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await tester.pump();
+    expect(_menuRows(tester), isNotEmpty);
+    await mouse.up();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a right-click on a row\'s head opens the layer\'s menu, '
+      'without the rename the shared Edit already does — and Edit renames '
+      'THAT row', (tester) async {
+    final session = await pumpTwoRows(tester);
+    final other = session.requireActiveCut.layers.last;
+    expect(other.id, isNot(session.activeLayerId), reason: '⛔premise');
+    final shared = _sharedActions(tester);
+    final nameList = await _nameCellRows(tester, 'timeline-layer-menu-button');
+    final renames = [
+      for (final item in nameList)
+        if (item.shortcuts.contains(EditorActionIds.layerRename))
+          item.keyValue,
+    ];
+    expect(
+      renames,
+      isNotEmpty,
+      reason: '⛔premise: the layer button lists its rename',
+    );
+
+    await _rightClick(
+      tester,
+      tester.getCenter(theNameOf(find.named('timeline-layer-row-${other.id}'))),
+    );
+
+    final keys = [for (final item in _menuRows(tester)) item.keyValue];
+    expect(keys.take(shared.length), shared);
+    expect(keys.sublist(shared.length, keys.length - 1), [
+      for (final item in nameList)
+        if (!renames.contains(item.keyValue)) item.keyValue,
+    ]);
+    expect(keys.last, 'timeline-toolbar-add-layer-button');
+    expect(session.activeLayerId, other.id);
+    expect(session.rowSelection.value, [LayerRowAddress(other.id)]);
+
+    await tester.tap(_menuRow('shared-edit-button'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<RenameLayerDialog>(find.byType(RenameLayerDialog))
+          .initialName,
+      other.name,
+    );
+  });
+
+  testWidgets('a held press on a row\'s button is the button\'s', (
+    tester,
+  ) async {
+    final session = await pumpTwoRows(tester);
+    final row = session.activeLayerId!.value;
+
+    final hand = await tester.startGesture(
+      tester.getCenter(find.named('timeline-layer-visibility-$row')),
+      kind: PointerDeviceKind.touch,
+    );
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await tester.pump();
+    expect(_menuRows(tester), isEmpty);
+    await hand.up();
+    await tester.pumpAndSettle();
+  });
+
+  // A row's lanes are rows too: a lane's cell is a frame's, its head a
+  // row's (both panels draw the same lane rows).
+  testWidgets('a right-click on a lane\'s cell opens the menu a cell does, '
+      'standing on that lane there', (tester) async {
+    final session = await pumpTwoRows(tester);
+    final layer = session.activeLayerId!;
+    final cellMenu = await _menuKeysOn(
+      tester,
+      timelineCellCenter(tester, layer.value, 3),
+    );
+    expect(cellMenu, contains('pull-blocks-button'), reason: '⛔premise');
+    final position = await _openPosition(tester, session);
+
+    await _rightClick(
+      tester,
+      Offset(
+        timelineCellCenter(tester, layer.value, 5).dx,
+        tester.getCenter(_laneCells(position)).dy,
+      ),
+    );
+
+    expect([for (final item in _menuRows(tester)) item.keyValue], cellMenu);
+    expect(session.currentRow, position);
+    expect(session.currentFrameIndex, 5);
+  });
+
+  testWidgets('a right-click on a lane\'s head opens the menu its row\'s head '
+      'does, standing on that lane and selecting it', (tester) async {
+    final session = await pumpTwoRows(tester);
+    final layer = session.activeLayerId!;
+    final headMenu = await _menuKeysOn(
+      tester,
+      tester.getCenter(theNameOf(find.named('timeline-layer-row-$layer'))),
+    );
+    expect(headMenu, isNotEmpty, reason: '⛔premise');
+    final position = await _openPosition(tester, session);
+
+    await _rightClick(tester, tester.getCenter(theNameOf(_laneHead(position))));
+
+    expect([for (final item in _menuRows(tester)) item.keyValue], headMenu);
+    expect(session.currentRow, position);
+    expect(session.rowSelection.value, [position]);
+  });
+
+  // 🗣️I-188-Q5 (유저 2026-12-03): 「셋 다 넣는다」 — the frame pill's push
+  // and pull, and the shared pill's 색 편집 ▸.
+  testWidgets('🎯push from the frame\'s menu is the pill\'s push: lit as the '
+      'button is, and it shoves what the button shoves', (tester) async {
+    final session = await pumpTwoRows(tester);
+    final row = session.activeLayerId!.value;
+    session.selectFrameIndex(2);
+    session.createDrawingAtCurrentFrame();
+    await tester.pumpAndSettle();
+    final twin = EditorSessionManager(
+      initialProject: session.repository.requireProject(),
+    );
+    addTearDown(twin.dispose);
+    twin.selectLayer(session.activeLayerId!);
+    twin.selectFrameIndex(2);
+    twin.blockShift.pushBlocks(1);
+    final pill = tester.widget<AppIconButton>(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is AppIconButton && widget.keyValue == 'push-blocks-button',
+        skipOffstage: false,
+      ),
+    );
+
+    await _rightClick(tester, timelineCellCenter(tester, row, 2));
+    final push = _menuRows(tester).singleWhere(
+      (item) => item.keyValue == 'push-blocks-button',
+    );
+    expect(push.enabled, pill.onPressed != null);
+    expect(push.enabled, isTrue, reason: 'LIVENESS: there is a block to push');
+    expect(push.label, pill.tooltip);
+    expect(push.shortcuts, pill.shortcuts);
+    await tester.tap(_menuRow('push-blocks-button'));
+    await tester.pumpAndSettle();
+
+    Map<int, int?> blocks(EditorSessionManager of) => {
+      for (final MapEntry(:key, :value) in of.activeLayer!.timeline.entries)
+        key: value.length,
+    };
+    expect(blocks(session), blocks(twin));
+    expect(blocks(session), isNot(blocks(session..undo())), reason: 'moved');
+  });
+
+  /// A row whose cel at 0 holds a drawing, under the editing stack the
+  /// canvas hands the pixel verbs — what lights 색 편집 ▸ — with the cel's
+  /// press menu open and the colour edit list one level down.
+  Future<EditorSessionManager> openTheColourLevel(WidgetTester tester) async {
+    final session = await pumpTwoRows(tester);
+    session.selectFrameIndex(0);
+    session.createDrawingAtCurrentFrame();
+    final row = session.activeLayer!;
+    final cel = row.timeline[0]!.frameId!;
+    standUpTheCanvasOn(
+      session,
+      session.brushFrameKeyForCut(session.requireActiveCut, row.id, cel),
+    );
+    paint(session, row.id, cel, 200);
+    await tester.pumpAndSettle();
+    await _rightClick(tester, timelineCellCenter(tester, row.id.value, 0));
+    final head = _menuRows(tester).singleWhere(
+      (item) => item.keyValue == 'shared-colour-edit-button',
+    );
+    expect(head.enabled, isTrue, reason: '⛔premise: a drawing to recolour');
+    await hoverFlyoutRow(tester, 'shared-colour-edit-button');
+    return session;
+  }
+
+  /// 2치화's preview ring, on the level, turned on.
+  Future<void> previewBinarize(
+    WidgetTester tester,
+    EditorSessionManager session,
+  ) async {
+    final ring = find.byKey(
+      ValueKey<String>(
+        '${pixelVerbActionIdFor(CelPixelVerb.binarize)}-preview',
+      ),
+    );
+    await tester.ensureVisible(ring);
+    await tester.tap(ring);
+    await tester.pumpAndSettle();
+    expect(
+      session.pixelVerbPreview.verb,
+      CelPixelVerb.binarize,
+      reason: '⛔premise: the level draws its rows\' knobs',
+    );
+  }
+
+  testWidgets('🎯the shared 색 편집 ▸ opens its list one level down, with no '
+      'heading — and the level gone with nothing chosen takes its preview', (
+    tester,
+  ) async {
+    final session = await openTheColourLevel(tester);
+
+    expect(
+      find.byKey(const ValueKey<String>('shared-replace-colour-button')),
+      findsOneWidget,
+      reason: 'the list, one level down',
+    );
+    expect(
+      find.text(AppText.strings.tlSharedColourEdit),
+      findsOneWidget,
+      reason: 'its name is the row\'s alone — no heading over the list '
+          '(「애초에 항목이름 안띄우도록」, I-188-Q2)',
+    );
+
+    // The pointer gone to another row: the level is the list's window
+    // (🗣️I-164: 「그 색 편집 앵커창 나가면 사라짐」).
+    await previewBinarize(tester, session);
+    await hoverFlyoutRow(tester, 'new-frame-button');
+    expect(
+      find.byKey(const ValueKey<String>('shared-replace-colour-button')),
+      findsNothing,
+      reason: '⛔premise: the level went',
+    );
+    expect(_menuRows(tester), isNotEmpty, reason: '⛔premise: the list stays');
+    expect(session.pixelVerbPreview.verb, isNull);
+
+    // The list closed with the level up.
+    await hoverFlyoutRow(tester, 'shared-colour-edit-button');
+    await previewBinarize(tester, session);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(_menuRows(tester), isEmpty, reason: '⛔premise: it closed');
+    expect(session.pixelVerbPreview.verb, isNull);
+  });
+
+  testWidgets('🎯a row chosen on the level lands what its preview showed, '
+      'and the preview ends where it lands', (tester) async {
+    final session = await openTheColourLevel(tester);
+    await previewBinarize(tester, session);
+    CelPixelVerb? atTheLanding;
+    void landed() => atTheLanding ??= session.pixelVerbPreview.verb;
+    session.historyManager.addListener(landed);
+    addTearDown(() => session.historyManager.removeListener(landed));
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('shared-binarize-button')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(_menuRows(tester), isEmpty, reason: '⛔premise: the pick closed it');
+    expect(
+      atTheLanding,
+      CelPixelVerb.binarize,
+      reason: 'still shown as the pixels landed — the level closing with a '
+          'row chosen is no dismissal (I-164)',
+    );
+    expect(session.pixelVerbPreview.verb, isNull);
+  });
+
+  testWidgets('a 색 편집 ▸ that may not open is dark and holds no list', (
+    tester,
+  ) async {
+    final session = await pumpTwoRows(tester);
+    await _rightClick(
+      tester,
+      timelineCellCenter(tester, session.activeLayerId!.value, 0),
+    );
+    final head = _menuRows(tester).singleWhere(
+      (item) => item.keyValue == 'shared-colour-edit-button',
+    );
+    expect(head.enabled, isFalse, reason: 'no drawing to recolour');
+    expect(head.submenuBuilder, isNull);
+  });
+}
+
+/// The keys of the menu a right-click at [at] opens, the menu closed after.
+Future<List<String>> _menuKeysOn(WidgetTester tester, Offset at) async {
+  await _rightClick(tester, at);
+  final keys = [for (final item in _menuRows(tester)) item.keyValue];
+  await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+  await tester.pumpAndSettle();
+  return keys;
+}
+
+/// The active row's Position lane, its lanes and their group opened.
+Future<LaneRowAddress> _openPosition(
+  WidgetTester tester,
+  EditorSessionManager session,
+) async {
+  final layer = session.activeLayerId!;
+  final position = LaneRowAddress(layer, 'position');
+  session.layerSwitches.toggleLayerLanes(layer);
+  await tester.pumpAndSettle();
+  if (_laneCells(position).evaluate().isEmpty) {
+    await tester.tap(
+      find.named('timeline-lane-group-toggle-$layer-transform-group'),
+    );
+    await tester.pumpAndSettle();
+  }
+  expect(_laneCells(position), findsOneWidget, reason: '⛔premise: drawn');
+  return position;
+}
+
+Finder _laneCells(LaneRowAddress lane) => find.byKey(
+  ValueKey<String>('timeline-lane-range-layer-${lane.layerId}-${lane.laneId}'),
+);
+
+Finder _laneHead(LaneRowAddress lane) => find.byKey(
+  ValueKey<String>('timeline-lane-stand-cell-${lane.layerId}-${lane.laneId}'),
+);
+
+/// ⚠️The mouse taken away after: a test has one mouse, and a hover after
+/// the click would be a second one (`hoverFlyoutRow`).
+Future<void> _rightClick(WidgetTester tester, Offset at) async {
+  final hand = await tester.startGesture(
+    at,
+    kind: PointerDeviceKind.mouse,
+    buttons: kSecondaryMouseButton,
+  );
+  await tester.pump();
+  await hand.up();
+  await hand.removePointer();
+  await tester.pumpAndSettle();
+}
+
+/// A mouse sweep along [row]'s cells, [from] to [to].
+Future<void> _sweep(
+  WidgetTester tester,
+  String row, {
+  required int from,
+  required int to,
+}) async {
+  final hand = await tester.startGesture(
+    timelineCellCenter(tester, row, from),
+    kind: PointerDeviceKind.mouse,
+  );
+  await tester.pump();
+  for (var frame = from + 1; frame <= to; frame += 1) {
+    await hand.moveTo(timelineCellCenter(tester, row, frame));
+    await tester.pump();
+  }
+  await hand.up();
+  await tester.pumpAndSettle();
+}
+
+/// The open menu's rows, top to bottom.
+List<PanelFlyoutItem> _menuRows(WidgetTester tester) => [
+  for (final item in tester.widgetList<PopupMenuItem<PanelFlyoutItem>>(
+    find.byType(PopupMenuItem<PanelFlyoutItem>),
+  ))
+    ?item.value,
+];
+
+/// The open menu's headings — the rows with no item behind them.
+List<Widget> _headings(WidgetTester tester) => [
+  for (final item in tester.widgetList<PopupMenuItem<PanelFlyoutItem>>(
+    find.byType(PopupMenuItem<PanelFlyoutItem>),
+  ))
+    if (item.value == null) item,
+];
+
+Finder _menuRow(String key) => find.byWidgetPredicate(
+  (widget) =>
+      widget is PopupMenuItem<PanelFlyoutItem> &&
+      widget.key == ValueKey<String>(key),
+);
+
+/// The keys of the buttons the shared pill draws, in order — the press
+/// menu's first rows, its 색 편집 ▸ the last of them (🗣️I-188-Q5: 「셋 다
+/// 넣는다」; ↩️the approved drawing had left that door out).
+List<String> _sharedActions(WidgetTester tester) => [
+  for (final button in tester.widgetList<AppIconButton>(
+    find.descendant(
+      of: find.byKey(const ValueKey<String>('timeline-toolbar-shared-group')),
+      matching: find.byType(AppIconButton),
+      skipOffstage: false,
+    ),
+  ))
+    button.keyValue,
+];
+
+/// The rows the name cell [buttonKey] opens — opened by a tap and closed
+/// again.
+Future<List<PanelFlyoutItem>> _nameCellRows(
+  WidgetTester tester,
+  String buttonKey,
+) async {
+  await tester.tap(find.byKey(ValueKey<String>(buttonKey)));
+  await tester.pumpAndSettle();
+  final rows = _menuRows(tester);
+  await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+  await tester.pumpAndSettle();
+  expect(_menuRows(tester), isEmpty, reason: '⛔premise: it closed');
+  return rows;
+}

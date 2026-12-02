@@ -192,6 +192,8 @@ import 'timeline/transform_lane_policy.dart'
 import '../models/app_input_settings.dart' show AppInput;
 import 'widgets/icon_button_box.dart' show AppIconButtonBox;
 import 'widgets/instant_tap_region.dart' show InstantTapRegion;
+import 'widgets/press_menu_region.dart';
+import 'timeline/press_menu_scope.dart';
 import 'widgets/rail_glyph_button.dart';
 import 'widgets/row_plate.dart';
 import 'timeline/timeline_beat_lines.dart'
@@ -3249,6 +3251,7 @@ class _StoryboardLabelShell extends StatelessWidget {
     this.rowKey,
     required this.onTap,
     this.onSettledPress,
+    this.pressMenuRow,
     required this.height,
     required this.active,
     this.chromeless = false,
@@ -3259,6 +3262,11 @@ class _StoryboardLabelShell extends StatelessWidget {
   final Key selectKey;
   final Key? rowKey;
   final VoidCallback? onTap;
+
+  /// The row a press menu on this label takes (🗣️I-188 —
+  /// [PressMenuScope]), after the label's own pick ([onTap]). Null opens
+  /// none.
+  final TimelineRowAddress? pressMenuRow;
 
   /// Its press turned out to be a tap ([StoryboardPanel.onSettledPress]).
   final VoidCallback? onSettledPress;
@@ -3299,8 +3307,31 @@ class _StoryboardLabelShell extends StatelessWidget {
       width: StoryboardPanel.railWidthIn(context),
       height: height,
       child: TickLayer(
-        child: PressFireScope(fireOn: PressFire.down, child: strip),
+        child: PressFireScope(
+          fireOn: PressFire.down,
+          child: _withPressMenu(strip),
+        ),
       ),
+    );
+  }
+
+  /// [strip], right-clicked or held, opening [pressMenuRow]'s press menu
+  /// after the label's own pick — the rail row's door (I-188).
+  Widget _withPressMenu(Widget strip) {
+    final row = pressMenuRow;
+    if (row == null) {
+      return strip;
+    }
+    return PressMenuRegion(
+      onMenu: (menuContext, at) =>
+          PressMenuScope.maybeOf(menuContext)?.row(
+            menuContext,
+            at,
+            row,
+            pick: () => onTap?.call(),
+          ) ??
+          false,
+      child: strip,
     );
   }
 
@@ -3476,6 +3507,8 @@ class _StoryboardHeadlessLabel extends KeptPiece {
       chromeless: chromeless,
       onTap: onSelect == null ? null : () => onSelect(rowId),
       onSettledPress: onSettledPress,
+      // The row the host stands on for this label ([onSelectLayer]).
+      pressMenuRow: LayerRowAddress(rowId),
       height: height,
       active: active,
       semanticsLabel: active
@@ -3744,6 +3777,9 @@ class _StoryboardRailHead extends KeptPiece {
       metrics: metrics,
       onSelectLayer: (_) => onSelectLayer?.call(rowId),
       onSettledPress: onSettledPress,
+      // I-188: the row a press menu takes is the one the host stands on for
+      // this rail ([onSelectLayer]).
+      pressMenuRow: (_) => LayerRowAddress(rowId),
       labelDoubleClick: doubleClick == null ? null : (_) => doubleClick(rowId),
       onToggleLayerVisibility: (_) => onToggleLayerVisibility?.call(rowId),
       onLayerOpacityChanged: (_, opacity) =>
@@ -3871,34 +3907,51 @@ Positioned _storyboardRowPressLayer({
     axis: Axis.horizontal,
     cellExtent: () => cellExtent,
   );
+  void pick(Offset localPosition, int frame) {
+    if (onPressAt != null) {
+      onPressAt(localPosition, frame);
+      return;
+    }
+    onRowFramePress?.call(row, frame);
+  }
+
   return Positioned.fill(
     key: key,
-    child: InstantTapRegion(
-      behavior: HitTestBehavior.translucent,
-      pressSeeksFor: AppInput.timelineCellPressSeeks,
-      onPressDown: timelineCellDoubleTapRecord(row: row, cells: cells),
-      onShiftTap: onShiftTap,
-      onTap: (localPosition) {
+    // I-188: held or right-clicked, the frame's press menu — after the
+    // tap's own pick, so it stands where a tap would.
+    child: PressMenuRegion(
+      onMenu: (menuContext, localPosition) {
         final frame = frameAt(localPosition);
-        if (frame == null) {
-          return;
-        }
-        if (onPressAt != null) {
-          onPressAt(localPosition, frame);
-          return;
-        }
-        onRowFramePress?.call(row, frame);
+        return frame != null &&
+            (PressMenuScope.maybeOf(menuContext)?.frame(
+                  menuContext,
+                  localPosition,
+                  pick: () => pick(localPosition, frame),
+                ) ??
+                false);
       },
-      child: GestureDetector(
+      child: InstantTapRegion(
         behavior: HitTestBehavior.translucent,
-        onDoubleTapDown: onEdit == null
-            ? null
-            : timelineCellDoubleTapActivation(
-                row: row,
-                cells: cells,
-                onActivate: onEdit,
-              ),
-        child: const SizedBox.expand(),
+        pressSeeksFor: AppInput.timelineCellPressSeeks,
+        onPressDown: timelineCellDoubleTapRecord(row: row, cells: cells),
+        onShiftTap: onShiftTap,
+        onTap: (localPosition) {
+          final frame = frameAt(localPosition);
+          if (frame != null) {
+            pick(localPosition, frame);
+          }
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onDoubleTapDown: onEdit == null
+              ? null
+              : timelineCellDoubleTapActivation(
+                  row: row,
+                  cells: cells,
+                  onActivate: onEdit,
+                ),
+          child: const SizedBox.expand(),
+        ),
       ),
     ),
   );
@@ -5194,6 +5247,8 @@ class StoryboardTrackLabelRow extends KeptPiece {
       rowKey: ValueKey<String>('storyboard-track-label-row-${trackId.value}'),
       onTap: onSelectTrack,
       onSettledPress: onSettledPress,
+      // I-188: the V row's head is the track's row.
+      pressMenuRow: TrackRowAddress(trackId),
       height: laneHeight,
       active: active,
       chromeless: chromeless,
@@ -5633,11 +5688,30 @@ class _StoryboardTrackRow extends KeptPiece {
     return _isSelectedAt(_frameAtX(event.localPosition.dx));
   }
 
-  void _handlePressDown(PointerDownEvent event) {
-    onRowFramePress?.call(
-      TrackRowAddress(trackId),
-      _frameAtX(event.localPosition.dx),
-    );
+  void _handlePressDown(PointerDownEvent event) =>
+      _standOn(_frameAtX(event.localPosition.dx));
+
+  void _standOn(int frame) =>
+      onRowFramePress?.call(TrackRowAddress(trackId), frame);
+
+  /// The cut's press menu, for a press on a block — none in a gap, where no
+  /// cut is. Its pick is the down's own: it stands on the cut pressed, and
+  /// inside the live selection it stays ([_pressDownGated]'s move rung).
+  bool _openCutMenu(BuildContext context, Offset localPosition) {
+    final frame = _frameAtX(localPosition.dx);
+    if (_cutAtFrame(frame) == null) {
+      return false;
+    }
+    return PressMenuScope.maybeOf(context)?.cut(
+          context,
+          localPosition,
+          pick: () {
+            if (!_isSelectedAt(frame)) {
+              _standOn(frame);
+            }
+          },
+        ) ??
+        false;
   }
 
   int _frameAtX(double x) => _storyboardRowFrameAt(frameGeometry, x) ?? 0;
@@ -5749,27 +5823,34 @@ class _StoryboardTrackRow extends KeptPiece {
               child: MouseRegion(
                 onHover: _handleHover,
                 onExit: (_) => hoveredCutId.value = null,
-                child: Listener(
-                  behavior: HitTestBehavior.translucent,
-                  onPointerDown: _onCutPressDown,
-                  // …and its ACTIVATION half, on the same gate, INSIDE the
-                  // press: a pointer down reaches the deepest handler
-                  // first, so the first press is read here before the
-                  // second one's record above replaces it — the order the
-                  // cells' two halves keep.
-                  child: GestureDetector(
+                // I-188: a cut block held or right-clicked opens the cut's
+                // press menu ([_openCutMenu]).
+                child: PressMenuRegion(
+                  onMenu: _openCutMenu,
+                  child: Listener(
                     behavior: HitTestBehavior.translucent,
-                    onDoubleTapDown: (details) {
-                      final cell = _doubleClickCellAt(details.localPosition);
-                      if (cell != null) {
-                        timelineCellDoubleTapActivation(
-                          row: cell.row,
-                          cells: cell.cells,
-                          onActivate: (_) => cell.open(),
-                        )(details);
-                      }
-                    },
-                    onDoubleTap: () {},
+                    onPointerDown: _onCutPressDown,
+                    // …and its ACTIVATION half, on the same gate, INSIDE
+                    // the press: a pointer down reaches the deepest handler
+                    // first, so the first press is read here before the
+                    // second one's record above replaces it — the order
+                    // the cells' two halves keep.
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onDoubleTapDown: (details) {
+                        final cell = _doubleClickCellAt(
+                          details.localPosition,
+                        );
+                        if (cell != null) {
+                          timelineCellDoubleTapActivation(
+                            row: cell.row,
+                            cells: cell.cells,
+                            onActivate: (_) => cell.open(),
+                          )(details);
+                        }
+                      },
+                      onDoubleTap: () {},
+                    ),
                   ),
                 ),
               ),

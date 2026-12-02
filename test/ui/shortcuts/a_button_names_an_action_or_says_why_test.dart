@@ -14,7 +14,7 @@ import '../../helpers/menu_rows_without_an_action.dart';
 ///   · ↩️OWED — a command of the scope chosen above that was not an action
 ///     YET. The rounds of I-40 emptied it on 2026-10-11, the tool settings'
 ///     buttons last and the sheets' pills declined (I-40-Q7): a new button
-///     arrives as an action, or here as one of the five below.
+///     arrives as an action, or here as one of the six below.
 ///   · ON A ROW — it acts on its own row or item (a layer's eye, a lane's
 ///     reset, a project tab's ✕): 「레이어 행의 눈 · 잠금 … 에는 키를 줄 수
 ///     없다」 was the cost 유저 took with the answer.
@@ -25,6 +25,9 @@ import '../../helpers/menu_rows_without_an_action.dart';
 ///   · IN A WINDOW — 「창 안의 버튼」, the answer's third exclusion.
 ///   · DECLINED — asked, and 유저 answered that it takes no key; the line
 ///     names the question.
+///   · NOT A BUTTON — a call the scan reads that has nothing of its own to
+///     press: a pill with no name cell, whose buttons are built, and read,
+///     where their rows are (I-188, `TimelinePillButtons`).
 ///
 /// ⚠️What is scanned: the app's ONE button (`AppIconButton`), the view
 /// pill's spelling of it (`_barIconButton`), the buttons that wrap it and
@@ -39,7 +42,7 @@ import '../../helpers/menu_rows_without_an_action.dart';
 /// would stand here with the same reason. Nor `RailGlyphButton.face`: the
 /// face an `AppIconButton` wears around a plain `Icon` IS that button, and
 /// is scanned where the button is called.
-enum Why { aRow, aSetting, aSecondLevel, inAWindow, declined }
+enum Why { aRow, aSetting, aSecondLevel, inAWindow, declined, notAButton }
 
 const ledger = <String, Why>{
   // ── ON A ROW ────────────────────────────────────────────────────────
@@ -150,6 +153,17 @@ const ledger = <String, Why>{
   'menu/editor_top_strip.dart | keyValue': Why.aSecondLevel,
   "timeline/timeline_action_toolbar.dart | 'timeline-effects-button'":
       Why.aSecondLevel,
+  // The layer and frame pills, read alone since their buttons are the rows
+  // a press menu lists too (I-188 — `TimelinePillButtons`, each an action,
+  // read there): what stays in the pill's call is its name cell, the door
+  // to its noun's menu — as the cut pill's below.
+  "timeline/timeline_action_toolbar.dart | 'timeline-layer-menu-button'":
+      Why.aSecondLevel,
+  "timeline/timeline_action_toolbar.dart | 'timeline-frame-menu-button'":
+      Why.aSecondLevel,
+  // The shared pill (I-188): no name cell — its buttons are rows, as the
+  // two above.
+  'timeline/timeline_action_toolbar.dart | keyless button 1': Why.notAButton,
   // A palette's ⋯ (I-131): it opens that palette's menu.
   "color/color_palettes.dart | 'palette-\${palette.id}-more'":
       Why.aSecondLevel,

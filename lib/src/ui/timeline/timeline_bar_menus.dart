@@ -451,6 +451,13 @@ class TimelineBarMenus {
   /// row's own name — where it lands on more than one block (F-566).
   List<PanelFlyoutEntry> colourEdit(BuildContext context) => [
     PanelFlyoutHeader(AppText.strings.tlSharedColourEdit),
+    ...colourEditRows(context),
+  ];
+
+  /// [colourEdit] without its heading — the list as a press menu opens it
+  /// one level down, beside the row that names it (🗣️I-188-Q2: 「애초에
+  /// 항목이름 안띄우도록」 · Q5: 「셋 다 넣는다」).
+  List<PanelFlyoutEntry> colourEditRows(BuildContext context) => [
     for (final verb in CelPixelVerb.values)
       if (verb.usesTheColour) _pixelVerbRow(context, verb),
     const PanelFlyoutDivider(),

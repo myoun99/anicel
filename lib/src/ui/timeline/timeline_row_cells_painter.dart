@@ -20,6 +20,7 @@ import '../audio/waveform_painter.dart';
 import '../text/word_condensation.dart';
 import '../layout/device_grid.dart';
 import '../widgets/instant_tap_region.dart';
+import '../widgets/press_menu_region.dart';
 import '../widgets/named.dart';
 import '../panel_picture_paint.dart' show panelStripBandOf;
 import 'axis_turn.dart'
@@ -39,6 +40,7 @@ import 'berth_row.dart';
 import 'rail_eyes.dart';
 import 'layer_label_controls.dart' show layerMarkColor;
 import 'property_lane_model.dart' show timelineBlockEdgesOf;
+import 'press_menu_scope.dart';
 import 'timeline_double_tap.dart';
 import 'timeline_cel_content_source.dart';
 import 'timeline_cell_exposure_state.dart';
@@ -1993,82 +1995,97 @@ Widget timelineRowCellsPaintArea({
   // the policy device-independent: EVERY device picks on the release, and a
   // press that travelled is a drag that picks nothing
   // ([AppInput.timelineCellPressSeeks] carries the why).
-  return InstantTapRegion(
-    pressSeeksFor: AppInput.timelineCellPressSeeks,
-    // R26 #37: remember WHICH cell this press hit, whatever the device —
-    // the double-tap recognizer only reports the second tap's position.
-    onPressDown: (localPosition) => timelineCellDoubleTapRecord(
-      row: LayerRowAddress(pressedLayer()),
-      cells: cells,
-    )(localPosition),
-    onTap: (localPosition) {
+  //
+  // 🗣️I-188: right-clicked or held, a cell opens the frame's press menu
+  // after the very pick a tap there makes ([select]).
+  return PressMenuRegion(
+    onMenu: (menuContext, localPosition) {
       final frameIndex = frameAt(localPosition);
-      if (!inWindow(frameIndex)) {
-        return;
-      }
-      // T10: the PICK. Whether it also clears is not decided here — the
-      // session's `standOnRow` holds the selection when the press landed
-      // inside it, because that press is most likely the start of a move.
-      // ⛔The old UI-R10 #12 guard that used to stand at this call site is
-      // not coming back: the question belongs where the selection lives, or
-      // the next surface to grow a press forgets to ask it.
-      select(frameIndex);
+      return inWindow(frameIndex) &&
+          (PressMenuScope.maybeOf(menuContext)?.frame(
+                menuContext,
+                localPosition,
+                pick: () => select(frameIndex),
+              ) ??
+              false);
     },
-    // And when the press turned out to be a tap, the selection goes —
-    // 유저: 「클릭하고 떼면 뭐든 비우게」.
-    onSettledTap: onSettledPress == null ? null : (_) => onSettledPress(),
-    onShiftTap: onShiftPress,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () {},
-      // R26 #37: two taps on DIFFERENT cells of the same block are two
-      // seeks, not a rename — the recognizer's 100px slop made them one
-      // double tap. The gate ride is the SHARED builder now, so the
-      // storyboard's strips and this row cannot answer differently again.
-      onDoubleTapDown: onActivateCell == null
-          ? null
-          : (details) => timelineCellDoubleTapActivation(
-              row: LayerRowAddress(pressedLayer()),
-              cells: cells,
-              onActivate: (frameIndex) {
-                select(frameIndex);
-                onActivateCell(pressedLayer(), frameIndex);
-              },
-            )(details),
-      onDoubleTap: onActivateCell == null ? null : () {},
-      child: RepaintBoundary(
-        // The main-axis size arrives from the row's frame-axis box, which
-        // wraps this WHOLE row now (the zoom round) rather than just the
-        // cells — so the grips, the range gesture layer and this strip all
-        // sit in the one constant-size window and a zoom step re-lays-out
-        // none of them.
-        //
-        // ⛔NO GROUND HERE (I-44). The row's underlay used to live here —
-        // the surface base and the active-row wash as two `ColoredBox`es
-        // (UI-R21 #2), and a chromeless row had to be taught to drop both
-        // (⑨ 「블록 뒤에 전체적으로 해당영역에 깔린 바탕색은 없애라니까?」).
-        // They were opaque, so they buried the grid under the row and every
-        // row then owed the grid a redraw (D43-2). The grid sheet paints the
-        // rows' grounds now, under all of them, and the row is its paper.
-        child: SizedBox.expand(
-          child: _RowCellsPicture(
-            keyPrefix: keyPrefix,
-            builtFor: layer,
-            geometry: geometry,
-            crossAxisExtent: crossAxisExtent,
-            axis: axis,
-            foregroundPainterFor: foregroundPainterFor,
-            soundsFor: soundsFor,
-            paperGripsFor: paperGripsFor,
-            exposureStateForLayer: exposureStateForLayer,
-            frameNameForLayer: frameNameForLayer,
-            celContent: celContent,
-            windowBucket: windowBucket,
-            nextPage: nextPage,
-            stepsUntilShown: stepsUntilShown,
-            coverageIdentity: coverageIdentity,
-            substrateGeneration: substrateGeneration,
-            blockPictures: blockPictures,
+    child: InstantTapRegion(
+      pressSeeksFor: AppInput.timelineCellPressSeeks,
+      // R26 #37: remember WHICH cell this press hit, whatever the device —
+      // the double-tap recognizer only reports the second tap's position.
+      onPressDown: (localPosition) => timelineCellDoubleTapRecord(
+        row: LayerRowAddress(pressedLayer()),
+        cells: cells,
+      )(localPosition),
+      onTap: (localPosition) {
+        final frameIndex = frameAt(localPosition);
+        if (!inWindow(frameIndex)) {
+          return;
+        }
+        // T10: the PICK. Whether it also clears is not decided here — the
+        // session's `standOnRow` holds the selection when the press landed
+        // inside it, because that press is most likely the start of a move.
+        // ⛔The old UI-R10 #12 guard that used to stand at this call site is
+        // not coming back: the question belongs where the selection lives, or
+        // the next surface to grow a press forgets to ask it.
+        select(frameIndex);
+      },
+      // And when the press turned out to be a tap, the selection goes —
+      // 유저: 「클릭하고 떼면 뭐든 비우게」.
+      onSettledTap: onSettledPress == null ? null : (_) => onSettledPress(),
+      onShiftTap: onShiftPress,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {},
+        // R26 #37: two taps on DIFFERENT cells of the same block are two
+        // seeks, not a rename — the recognizer's 100px slop made them one
+        // double tap. The gate ride is the SHARED builder now, so the
+        // storyboard's strips and this row cannot answer differently again.
+        onDoubleTapDown: onActivateCell == null
+            ? null
+            : (details) => timelineCellDoubleTapActivation(
+                row: LayerRowAddress(pressedLayer()),
+                cells: cells,
+                onActivate: (frameIndex) {
+                  select(frameIndex);
+                  onActivateCell(pressedLayer(), frameIndex);
+                },
+              )(details),
+        onDoubleTap: onActivateCell == null ? null : () {},
+        child: RepaintBoundary(
+          // The main-axis size arrives from the row's frame-axis box, which
+          // wraps this WHOLE row now (the zoom round) rather than just the
+          // cells — so the grips, the range gesture layer and this strip all
+          // sit in the one constant-size window and a zoom step re-lays-out
+          // none of them.
+          //
+          // ⛔NO GROUND HERE (I-44). The row's underlay used to live here —
+          // the surface base and the active-row wash as two `ColoredBox`es
+          // (UI-R21 #2), and a chromeless row had to be taught to drop both
+          // (⑨ 「블록 뒤에 전체적으로 해당영역에 깔린 바탕색은 없애라니까?」).
+          // They were opaque, so they buried the grid under the row and every
+          // row then owed the grid a redraw (D43-2). The grid sheet paints the
+          // rows' grounds now, under all of them, and the row is its paper.
+          child: SizedBox.expand(
+            child: _RowCellsPicture(
+              keyPrefix: keyPrefix,
+              builtFor: layer,
+              geometry: geometry,
+              crossAxisExtent: crossAxisExtent,
+              axis: axis,
+              foregroundPainterFor: foregroundPainterFor,
+              soundsFor: soundsFor,
+              paperGripsFor: paperGripsFor,
+              exposureStateForLayer: exposureStateForLayer,
+              frameNameForLayer: frameNameForLayer,
+              celContent: celContent,
+              windowBucket: windowBucket,
+              nextPage: nextPage,
+              stepsUntilShown: stepsUntilShown,
+              coverageIdentity: coverageIdentity,
+              substrateGeneration: substrateGeneration,
+              blockPictures: blockPictures,
+            ),
           ),
         ),
       ),
