@@ -233,6 +233,7 @@ void main() {
       WidgetTester tester, {
       Widget body = const Text('the body'),
       bool opensOnItsYes = true,
+      bool spread = false,
     }) async {
       final events = <String>[];
       await tester.pumpWidget(
@@ -241,6 +242,13 @@ void main() {
             body: AppWindow(
               title: 'Window under test',
               opensOnItsYes: opensOnItsYes,
+              leadingActions: [
+                if (spread)
+                  AppWindowAction(
+                    label: 'Reset',
+                    onPressed: () => events.add('reset'),
+                  ),
+              ],
               actions: [
                 AppWindowAction(
                   label: 'Cancel',
@@ -261,12 +269,15 @@ void main() {
       return events;
     }
 
-    testWidgets('Enter applies, no Tab first', (tester) async {
-      final events = await pumpWindow(tester);
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pump();
-      expect(events, ['apply']);
-    });
+    for (final spread in [false, true]) {
+      testWidgets('Enter applies, no Tab first'
+          '${spread ? ' — a spread footer too' : ''}', (tester) async {
+        final events = await pumpWindow(tester, spread: spread);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(events, ['apply']);
+      });
+    }
 
     testWidgets('a field the body focuses keeps the keyboard', (tester) async {
       final events = await pumpWindow(
