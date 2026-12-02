@@ -18,6 +18,7 @@ import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
 import 'package:anicel/src/services/persistence/brush_drawing_binary_codec.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/a_project_showing_its_cels.dart';
 import '../../helpers/cel_photo_fixture.dart';
 import '../../helpers/cel_text_fixture.dart';
 import '../../helpers/project_scratch_folder.dart';
@@ -138,7 +139,7 @@ void main() {
 
   test('🚨an open of a file a whole write made reads no cel — a cel that '
       'shows ink, one with photos', () async {
-    final project = createDefaultProject();
+    final project = showingCuts(createDefaultProject(), const [CutId('cut')]);
     await const AnicelFileService().save(
       project: project,
       brushFrameStore: storeOf({
@@ -157,7 +158,7 @@ void main() {
 
   test('🚨an append and the push-down behind it carry what every record '
       'told — the cels left in place and the cel written again', () async {
-    final project = createDefaultProject();
+    final project = showingCuts(createDefaultProject(), const [CutId('cut')]);
     final store = storeOf({
       for (final frame in ['1', '2', '3'])
         keyOf(project, frame): drawingOf({a: ink}),
@@ -195,7 +196,7 @@ void main() {
         anicelZip64FieldLimit = 4;
         addTearDown(() => anicelZip64FieldLimit = anicelZip64FieldLimitShipped);
       }
-      final project = createDefaultProject();
+      final project = showingCuts(createDefaultProject(), const [CutId('cut')]);
       writeAnicelArchiveFile(
         path: path,
         entries: [
@@ -233,7 +234,7 @@ void main() {
 
   test('a record tells nothing of a cel named other than by its own key, '
       'nor of bytes that are no cel — and an open reads that one', () async {
-    final project = createDefaultProject();
+    final project = showingCuts(createDefaultProject(), const [CutId('cut')]);
     final misnamed = AnicelCelBlob.ofSurface(
       keyOf(project, 'its own'),
       drawingOf({a: ink}),
@@ -271,7 +272,7 @@ void main() {
 
   test('a cel whose summary does not fit its record is left untold, and an '
       'open reads its head', () async {
-    final project = createDefaultProject();
+    final project = showingCuts(createDefaultProject(), const [CutId('cut')]);
     final paths = [
       for (var index = 0; index < 600; index += 1)
         'C:/pool/${'a folder deep down/' * 6}photo $index.png',

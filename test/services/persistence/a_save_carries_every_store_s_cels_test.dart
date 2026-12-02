@@ -19,6 +19,7 @@ import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
 import 'package:anicel/src/services/persistence/save_stretch.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/a_project_showing_its_cels.dart';
 import '../../helpers/temp_dir.dart';
 
 /// The project's cels and the sheet's (R5) ride one archive: a save takes
@@ -60,7 +61,7 @@ void main() {
         'cels of both stores when both hold some', () async {
       const service = AnicelFileService();
       final path = '${directory.path}/both.anicel';
-      final project = createDefaultProject().copyWith(
+      final project = showingCuts(createDefaultProject(), const [CutId('c')]).copyWith(
         id: const ProjectId('p'),
       );
       final cels = BrushFrameStore()..storeBakedSurface(key('a'), inked(3));

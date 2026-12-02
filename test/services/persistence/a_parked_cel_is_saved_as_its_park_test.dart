@@ -18,6 +18,7 @@ import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart';
 import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/a_project_showing_its_cels.dart';
 import '../../helpers/cels_parked_cold.dart';
 import '../../helpers/project_scratch_folder.dart';
 
@@ -83,7 +84,7 @@ void main() {
     final path = '${folder.path}/parked.anicel';
 
     await const AnicelFileService().save(
-      project: createDefaultProject(),
+      project: showingCuts(createDefaultProject(), const [CutId('c')]),
       brushFrameStore: store,
       filePath: path,
     );

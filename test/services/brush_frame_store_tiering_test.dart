@@ -21,6 +21,7 @@ import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
 import 'package:anicel/src/services/persistence/save_stretch.dart';
 import 'package:anicel/src/services/persistence/scratch_cel_files.dart';
 
+import '../helpers/a_project_showing_its_cels.dart';
 import '../helpers/cels_kept_in_a_file.dart';
 import '../helpers/cels_parked_cold.dart';
 import '../helpers/project_scratch_folder.dart';
@@ -386,7 +387,7 @@ void main() {
 
     final path = '${directory.path}/full.anicel';
     await const AnicelFileService().save(
-      project: createDefaultProject(),
+      project: showingCuts(createDefaultProject(), const [CutId('c'), CutId('other-8k-cut')]),
       brushFrameStore: store,
       filePath: path,
     );
@@ -422,7 +423,7 @@ void main() {
     store.storeBakedSurface(k2, inkSurface(seed: 7));
 
     final path = '${directory.path}/incr.anicel';
-    final project = createDefaultProject();
+    final project = showingCuts(createDefaultProject(), const [CutId('c'), CutId('other-8k-cut')]);
     await service.save(
       project: project,
       brushFrameStore: store,
@@ -484,7 +485,7 @@ void main() {
     store.storeBakedSurface(k1, inkSurface(seed: 5));
     store.storeBakedSurface(k2, inkSurface(seed: 7));
     final path = '${directory.path}/remove.anicel';
-    final project = createDefaultProject();
+    final project = showingCuts(createDefaultProject(), const [CutId('c'), CutId('other-8k-cut')]);
     await service.save(
       project: project,
       brushFrameStore: store,
@@ -521,7 +522,7 @@ void main() {
     final s = inkSurface(seed: 23);
     store.storeBakedSurface(from, s);
     final path = '${directory.path}/rekey.anicel';
-    final project = createDefaultProject();
+    final project = showingCuts(createDefaultProject(), const [CutId('c'), CutId('other-8k-cut')]);
     await service.save(
       project: project,
       brushFrameStore: store,
@@ -587,7 +588,7 @@ void main() {
     final bigSurface = noisySurface(100);
     final bigTile = bigSurface.tiles[TileCoord(x: 0, y: 0)]!;
     final path = '${directory.path}/compact.anicel';
-    final project = createDefaultProject();
+    final project = showingCuts(createDefaultProject(), const [CutId('c'), CutId('other-8k-cut')]);
     store.storeBakedSurface(
       big,
       BitmapSurface(

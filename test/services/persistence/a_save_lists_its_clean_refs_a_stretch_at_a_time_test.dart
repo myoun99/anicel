@@ -16,6 +16,7 @@ import 'package:anicel/src/services/persistence/anicel_file_service.dart';
 import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart';
 import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
 
+import '../../helpers/a_project_showing_its_cels.dart';
 import '../../helpers/a_cel_of_one_tile.dart';
 import '../../helpers/cels_parked_cold.dart';
 import '../../helpers/project_scratch_folder.dart';
@@ -106,7 +107,7 @@ void main() {
     final directory = Directory.systemTemp.createTempSync('anicel-clean');
     deleteAfterSessionEnds(directory);
     final path = '${directory.path}/a.anicel';
-    final project = createDefaultProject();
+    final project = showingCuts(createDefaultProject(), const [CutId('cut')]);
     const canvas = CanvasSize(width: 8, height: 8);
     BrushFrameKey ofProject(int i) => BrushFrameKey(
       projectId: project.id,

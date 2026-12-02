@@ -11,6 +11,7 @@ import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
 import 'package:anicel/src/services/persistence/brush_drawing_binary_codec.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/a_project_showing_its_cels.dart';
 import '../../helpers/cel_text_fixture.dart';
 import '../../helpers/project_scratch_folder.dart';
 
@@ -23,7 +24,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late String path;
-  final project = createDefaultProject();
+  final project = showingCuts(createDefaultProject(), [celTextTestKey.cutId]);
   final cels = {
     for (final name in ['a', 'b', 'c'])
       BrushFrameKey(

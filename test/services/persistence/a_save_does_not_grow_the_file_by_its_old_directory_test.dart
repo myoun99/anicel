@@ -14,6 +14,7 @@ import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart';
 import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/a_project_showing_its_cels.dart';
 import '../../helpers/a_cel_of_one_tile.dart';
 import '../../helpers/temp_dir.dart';
 
@@ -32,7 +33,7 @@ void main() {
   late Directory directory;
   late String path;
   const service = AnicelFileService();
-  final project = createDefaultProject();
+  final project = showingCuts(createDefaultProject(), const [CutId('c')]);
   const canvas = CanvasSize(width: 64, height: 64);
 
   setUp(() async {

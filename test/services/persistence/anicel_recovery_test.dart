@@ -17,6 +17,7 @@ import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/persistence/anicel_file_service.dart';
 import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart';
 import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
+import '../../helpers/a_project_showing_its_cels.dart';
 import '../../helpers/temp_dir.dart';
 
 /// R24-D1 torn-tail recovery — rebuilt 2026-09-23, when the append stopped
@@ -82,7 +83,7 @@ void main() {
     store.storeBakedSurface(key('f1'), inked(3));
     store.storeBakedSurface(key('f2'), inked(5));
     final path = '${directory.path}/$name';
-    final project = createDefaultProject();
+    final project = showingCuts(createDefaultProject(), const [CutId('c')]);
     await service.save(
       project: project,
       brushFrameStore: store,
@@ -253,7 +254,7 @@ void main() {
     // The next save must fall down the FULL path and heal the tail.
     reopened.storeBakedSurface(key('f1'), inked(11));
     await service.save(
-      project: createDefaultProject(),
+      project: showingCuts(createDefaultProject(), const [CutId('c')]),
       brushFrameStore: reopened,
       filePath: path,
     );

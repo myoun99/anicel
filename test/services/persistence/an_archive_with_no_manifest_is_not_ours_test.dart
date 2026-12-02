@@ -17,6 +17,7 @@ import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/persistence/anicel_file_service.dart';
 import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart';
 import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
+import '../../helpers/a_project_showing_its_cels.dart';
 import '../../helpers/temp_dir.dart';
 
 /// 🚨AN ARCHIVE WITH NO MANIFEST IS NOT OURS EITHER.
@@ -108,7 +109,7 @@ void main() {
     theirStore.storeBakedSurface(key('theirs', 'f1'), inked(3));
     theirStore.storeBakedSurface(key('theirs', 'f2'), inked(5));
     await service.save(
-      project: createDefaultProject().copyWith(id: const ProjectId('theirs')),
+      project: showingCuts(createDefaultProject(), const [CutId('c')]).copyWith(id: const ProjectId('theirs')),
       brushFrameStore: theirStore,
       filePath: path,
     );
@@ -123,7 +124,7 @@ void main() {
     final ourStore = BrushFrameStore();
     ourStore.storeBakedSurface(key('ours', 'f1'), inked(9));
     await service.save(
-      project: createDefaultProject().copyWith(id: const ProjectId('ours')),
+      project: showingCuts(createDefaultProject(), const [CutId('c')]).copyWith(id: const ProjectId('ours')),
       brushFrameStore: ourStore,
       filePath: path,
     );

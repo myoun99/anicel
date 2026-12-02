@@ -16,6 +16,7 @@ import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/persistence/anicel_file_service.dart';
 import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../../helpers/a_project_showing_its_cels.dart';
 import '../../helpers/temp_dir.dart';
 
 /// 🚨★★★A SAVE THAT PACKS THE FILE MOVES BYTES THE SESSION READS FROM.
@@ -70,7 +71,7 @@ void main() {
       first.storeBakedSurface(key('f$i'), inked(i + 1));
     }
     await service.save(
-      project: createDefaultProject(),
+      project: showingCuts(createDefaultProject(), const [CutId('c')]),
       brushFrameStore: first,
       filePath: path,
     );
@@ -94,7 +95,7 @@ void main() {
 
     store.storeBakedSurface(key('f0'), inked(50));
     final lost = await const AnicelFileService().save(
-      project: createDefaultProject(),
+      project: showingCuts(createDefaultProject(), const [CutId('c')]),
       brushFrameStore: store,
       filePath: path,
     );
@@ -130,7 +131,7 @@ void main() {
     final before = File(path).lengthSync();
 
     await const AnicelFileService().save(
-      project: createDefaultProject(),
+      project: showingCuts(createDefaultProject(), const [CutId('c')]),
       brushFrameStore: store,
       filePath: path,
       adoptRefs: false,
