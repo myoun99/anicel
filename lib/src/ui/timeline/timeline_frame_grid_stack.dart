@@ -14,13 +14,6 @@ import 'timeline_frame_coordinate_policy.dart'
     show timelineFrameEdge, timelineFrameEdgeOnTheGrid;
 import 'timeline_grid_screen.dart';
 
-/// A trim in flight: both hooks present. The four cut-end overlays split on
-/// THIS, once — static when there is none, following the preview otherwise.
-typedef _LiveTrim = ({
-  TimelineCutEndDragCallbacks drag,
-  ValueListenable<TimelineDragPreview?> preview,
-});
-
 /// The frame cells and everything layered on them, in z-order: the grid
 /// sheet under the rows, the playhead over them, and where the film stops
 /// stated over everything — the out-of-cut wash, the のりしろ mark, the
@@ -81,13 +74,6 @@ class TimelineFrameGridStack extends StatelessWidget {
   /// edge ride a transition span dragged over the cut's boundary
   /// (`TimelineGridHooks.noriShiro`).
   final TimelineNoriShiro Function()? noriShiro;
-
-  _LiveTrim? get _liveTrim {
-    final drag = cutEndDrag;
-    final preview = dragPreview;
-    if (drag == null || preview == null) return null;
-    return (drag: drag, preview: preview);
-  }
 
   /// Where the cut ends in content pixels, following a live trim — on
   /// [grid], as the last block's far edge is painted
@@ -209,58 +195,39 @@ class TimelineFrameGridStack extends StatelessWidget {
   /// のりしろ frames are drawn material, so shading them as "outside the
   /// cut" was the wash claiming territory it does not own. Without a handle
   /// the two are the same number and nothing changes.
-  Widget _wash(DeviceGrid grid) {
-    final live = _liveTrim;
-    if (live == null) {
-      return TimelineOutsideCutWash(
-        axis: axis,
-        outsideStart: _drawnEndOffset(null, grid),
-      );
-    }
-    return ValueListenableBuilder<TimelineDragPreview?>(
-      valueListenable: live.preview,
-      builder: (context, preview, _) => TimelineOutsideCutWash(
-        axis: axis,
-        outsideStart: _drawnEndOffset(preview, grid),
-      ),
-    );
-  }
+  Widget _wash(DeviceGrid grid) => _underTheTrim(
+    (preview) => TimelineOutsideCutWash(
+      axis: axis,
+      outsideStart: _drawnEndOffset(preview, grid),
+    ),
+  );
 
-  Widget _noriShiro(DeviceGrid grid) {
-    final live = _liveTrim;
-    if (live == null) {
-      return TimelineBodyNoriShiroBoundary(
-        axis: axis,
-        left: _drawnEndOffset(null, grid),
-        cutEnd: _cutEndOffset(null, grid),
-      );
-    }
-    return ValueListenableBuilder<TimelineDragPreview?>(
-      valueListenable: live.preview,
-      builder: (context, preview, _) => TimelineBodyNoriShiroBoundary(
-        axis: axis,
-        left: _drawnEndOffset(preview, grid),
-        cutEnd: _cutEndOffset(preview, grid),
-      ),
-    );
-  }
+  Widget _noriShiro(DeviceGrid grid) => _underTheTrim(
+    (preview) => TimelineBodyNoriShiroBoundary(
+      axis: axis,
+      left: _drawnEndOffset(preview, grid),
+      cutEnd: _cutEndOffset(preview, grid),
+    ),
+  );
 
-  Widget _cutEndLine(DeviceGrid grid) {
-    final live = _liveTrim;
-    if (live == null) {
-      return TimelineBodyCutEndBoundary(
-        axis: axis,
-        left: _cutEndOffset(null, grid),
+  Widget _cutEndLine(DeviceGrid grid) => _underTheTrim(
+    (preview) => TimelineBodyCutEndBoundary(
+      axis: axis,
+      left: _cutEndOffset(preview, grid),
+    ),
+  );
+
+  /// [mark] as the trim in flight leaves it — a trim's preview with its
+  /// hooks — or once with none in flight, by the rulers' one reading of an
+  /// end's drag ([underTheEndsDrag]). ↩️Each of the three marks spelled
+  /// that split out for itself, on a `_LiveTrim` of both hooks.
+  Widget _underTheTrim(Widget Function(TimelineDragPreview? preview) mark) =>
+      underTheEndsDrag(
+        dragPreview: dragPreview,
+        cutId: cutEndDrag?.cutId,
+        movieEndUnder: null,
+        builder: mark,
       );
-    }
-    return ValueListenableBuilder<TimelineDragPreview?>(
-      valueListenable: live.preview,
-      builder: (context, preview, _) => TimelineBodyCutEndBoundary(
-        axis: axis,
-        left: _cutEndOffset(preview, grid),
-      ),
-    );
-  }
 
   /// The grip needs only the hooks: it repositions from the preview itself
   /// while its own drag runs, and stands at the static end otherwise.

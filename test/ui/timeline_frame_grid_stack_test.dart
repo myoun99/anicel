@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/ui/layout/device_grid.dart';
 import 'package:anicel/src/ui/timeline/timeline_beat_lines.dart';
 import 'package:anicel/src/ui/timeline/timeline_body_cut_end_boundary.dart';
 import 'package:anicel/src/ui/timeline/timeline_body_norishiro_boundary.dart';
@@ -9,6 +10,8 @@ import 'package:anicel/src/ui/timeline/timeline_cut_end_handle.dart'
     show TimelineCutEndDragCallbacks, TimelineNoriShiro;
 import 'package:anicel/src/ui/timeline/timeline_drag_preview.dart'
     show TimelineDragPreview;
+import 'package:anicel/src/ui/timeline/timeline_frame_coordinate_policy.dart'
+    show timelineFrameEdge, timelineFrameEdgeOnTheGrid;
 import 'package:anicel/src/ui/timeline/timeline_frame_grid_stack.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_screen.dart';
 import 'package:anicel/src/ui/widgets/tick_layer.dart';
@@ -95,6 +98,10 @@ void main() {
               (tester) => _pumpFrameGridStack(tester, noriShiro: margin),
               (tester, _) => _pumpFrameGridStack(tester, noriShiro: sameMargin),
             ),
+            'the device grid they stand on': (
+              _pumpFrameGridStack,
+              (tester, _) => _pumpFrameGridStack(tester, ratio: 1.5),
+            ),
             'a trim\'s hooks': (
               _pumpFrameGridStack,
               (tester, _) => _pumpFrameGridStack(tester, cutEndDrag: trim),
@@ -130,6 +137,54 @@ void main() {
         });
       }
     });
+
+    // 🗣️cut-blocks-need-a-line-between-them (검증/서피스 2026-12-02): 「맞닿은
+    // 두 컷의 틈 사이 가운데에 물리 1px 회색 이음」. A row's last block ends on
+    // the device grid (timelineFrameEdgeOnTheGrid), so what stands where the
+    // film stops stands there too — half a device pixel off it, the red line
+    // ate into the block's end (12-03, BFAC86). 7 frames of 3px end at 21,
+    // 9 at 27: off the grid at each ratio.
+    for (final ratio in [1.25, 1.5, 1.75]) {
+      testWidgets('at $ratio, the end line, the のりしろ line and the wash '
+          'stand where the last block ends', (tester) async {
+        double blockEnd(int frames) => timelineFrameEdgeOnTheGrid(
+          timelineFrameEdge(frames, 3),
+          3,
+          DeviceGrid(ratio),
+        );
+        TimelineNoriShiro margin() => (drawnFrameCount: 9, label: '');
+        await _pumpFrameGridStack(
+          tester,
+          frameCellExtent: 3,
+          frameCount: 7,
+          noriShiro: margin,
+          ratio: ratio,
+        );
+
+        expect(
+          tester
+              .widget<TimelineBodyCutEndBoundary>(
+                find.byType(TimelineBodyCutEndBoundary),
+              )
+              .left,
+          closeTo(blockEnd(7), 1e-9),
+        );
+        final noriShiro = tester.widget<TimelineBodyNoriShiroBoundary>(
+          find.byType(TimelineBodyNoriShiroBoundary),
+        );
+        expect(noriShiro.cutEnd, closeTo(blockEnd(7), 1e-9));
+        expect(noriShiro.left, closeTo(blockEnd(9), 1e-9));
+        expect(
+          tester
+              .widget<TimelineOutsideCutWash>(
+                find.byType(TimelineOutsideCutWash),
+              )
+              .outsideStart,
+          closeTo(blockEnd(9), 1e-9),
+          reason: 'the wash begins behind the のりしろ line',
+        );
+      });
+    }
 
     // The slot gives the playhead its length along the frames and leaves its
     // thickness to it — read from where it lands, not from the slot's
@@ -249,7 +304,10 @@ Future<void> _pumpFrameGridStack(
   TimelineNoriShiro Function()? noriShiro,
   TimelineCutEndDragCallbacks? cutEndDrag,
   ValueListenable<TimelineDragPreview?>? dragPreview,
+  double ratio = 1,
 }) async {
+  tester.view.devicePixelRatio = ratio;
+  addTearDown(tester.view.resetDevicePixelRatio);
   await tester.pumpWidget(
     MaterialApp(
       home: Material(
