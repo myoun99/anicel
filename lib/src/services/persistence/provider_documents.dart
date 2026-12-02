@@ -10,6 +10,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import '../../core/path_names.dart';
+import 'anicel_incremental_writer.dart' show AnicelWrittenSpans;
 import 'app_documents.dart';
 import 'move_into_folder.dart';
 import 'session_scratch.dart';
@@ -48,6 +49,32 @@ class ProviderDocumentRefused implements Exception {
 
   @override
   String toString() => '${document.name}: $reason';
+}
+
+/// Handing [workingCopy] back to the [document] it was opened from, at the
+/// end of a save ([ProviderDocuments.handBackOf]).
+final class DocumentHandBack {
+  const DocumentHandBack._(this.workingCopy, this.document, this._before);
+
+  final String workingCopy;
+  final ProviderDocument document;
+
+  /// The copy's length and last bytes when the save began, while the
+  /// document held what it held — null when it was not known to, and then
+  /// only the whole file can go.
+  final ({int length, Uint8List tail})? _before;
+
+  /// Hands the copy back: the spans [wrote] says the save wrote, when it
+  /// says, or the whole copy. Throws [ProviderDocumentRefused] when the
+  /// provider does not take it.
+  Future<void> publish({
+    AnicelWrittenSpans? wrote,
+    void Function(double)? onProgress,
+  }) => ProviderDocuments._handBack(
+    this,
+    wrote: wrote,
+    onProgress: onProgress,
+  );
 }
 
 /// One document on its way into its working copy ([ProviderDocuments.copyIn]).
@@ -100,9 +127,16 @@ class ProviderCopy {
 /// the new one, which a document being rewritten cannot give it. So the
 /// project is copied into this run's room once, when it opens
 /// ([SessionScratch.openedFolder]); saved THERE like any local file —
-/// incrementally; and handed back WHOLE after every save ([publish]). The
+/// incrementally; and handed back after every save ([handBackOf]). The
 /// answer carried this road as its own fallback (「안 되면 「작업본」으로
-/// 가야 한다」). The provider uploads a whole file either way.
+/// 가야 한다」).
+///
+/// The second half of the answer (PICK-7): the hand-back writes only the
+/// spans the save wrote, where the provider lets a document be written in
+/// place and the document still holds what the copy held before the save;
+/// the whole file otherwise, as every save did until then. A cloud
+/// provider may still upload the whole file; the device no longer writes
+/// it whole.
 ///
 /// ⚠️A file on the device's own storage is never one of these: the native
 /// side finds its real path first, whichever tab of the picker it came
@@ -124,6 +158,7 @@ abstract final class ProviderDocuments {
     debugChannel = null;
     _known.clear();
     _documentOfCopy.clear();
+    _inStep.clear();
   }
 
   /// Every document this run has been handed, by URI.
@@ -134,6 +169,12 @@ abstract final class ProviderDocuments {
   /// in more than once in a run — opened again after its tab closed, picked
   /// twice for an import — and each copy is let go of on its own ([letGo]).
   static final Map<String, String> _documentOfCopy = {};
+
+  /// The working copies whose document holds what they hold, as far as
+  /// this run knows: poured in ([copyIn], [adoptAsWorkingCopy]) or handed
+  /// back since ([DocumentHandBack.publish]). A save takes its copy out
+  /// before it writes ([handBackOf]); the hand-back that lands puts it back.
+  static final Set<String> _inStep = {};
 
   /// Whether [path] names a provider document rather than a file.
   static bool isDocumentUri(String path) => path.startsWith('content://');
@@ -190,6 +231,7 @@ abstract final class ProviderDocuments {
         return '${answer?['error'] ?? answer?['status'] ?? 'unavailable'}';
       }
       _documentOfCopy[destination] = uri;
+      _inStep.add(destination);
       return null;
     });
     final picked = _known[uri]?.length;
@@ -217,6 +259,7 @@ abstract final class ProviderDocuments {
     moveFileOnto(staged, destination);
     remember(document);
     _documentOfCopy[destination] = document.uri;
+    _inStep.add(destination);
     return destination;
   }
 
@@ -225,6 +268,7 @@ abstract final class ProviderDocuments {
   /// a real file a picker placed is the person's.
   static void letGo(String path) {
     final spelled = path.replaceAll(r'\', '/');
+    _inStep.remove(spelled);
     if (_documentOfCopy.remove(spelled) != null) {
       _discardFolderOf(spelled);
     }
@@ -240,43 +284,146 @@ abstract final class ProviderDocuments {
     }
   }
 
-  /// Hands [workingCopy] back to the document it was opened from, whole —
-  /// how every save of such a project ends. Nothing to do for any other
-  /// file. Throws [ProviderDocumentRefused] when the provider does not take
-  /// it.
-  static Future<void> publish(
-    String workingCopy, {
-    void Function(double)? onProgress,
-  }) async {
+  /// The hand-back a save of [workingCopy] ends in — null for a file no
+  /// document stands behind, which is to say nearly always.
+  ///
+  /// 🚨TAKEN BEFORE THE SAVE WRITES: from here until the hand-back lands
+  /// the document is not known to hold what the copy holds, so a save that
+  /// fails half-way, or goes to a failed copy and hands nothing back, leaves
+  /// the next one to hand back the whole file.
+  static DocumentHandBack? handBackOf(String workingCopy) {
     final document = documentBehind(workingCopy);
     if (document == null) {
-      return;
+      return null;
     }
-    final length = File(workingCopy).lengthSync();
-    var finished = false;
-    final writing = _call('writeDocument', {
-      'uri': document.uri,
-      'sourcePath': workingCopy,
-    }).whenComplete(() => finished = true);
-    if (onProgress != null && length > 0) {
-      while (!finished) {
-        await Future.any<void>([
-          writing.then<void>((_) {}),
-          Future<void>.delayed(_progressEvery),
-        ]);
-        if (!finished) {
-          onProgress((await _moved(workingCopy) / length).clamp(0.0, 1.0));
-        }
+    final spelled = workingCopy.replaceAll(r'\', '/');
+    return DocumentHandBack._(
+      workingCopy,
+      document,
+      _inStep.remove(spelled) ? _standing(spelled) : null,
+    );
+  }
+
+  /// [copy]'s length and its last bytes as it stands — what the document
+  /// holds too, while the two are in step; null when it cannot be read.
+  static ({int length, Uint8List tail})? _standing(String copy) {
+    try {
+      final file = File(copy).openSync();
+      try {
+        final length = file.lengthSync();
+        final tail = length < _tailBytes ? length : _tailBytes;
+        file.setPositionSync(length - tail);
+        return (length: length, tail: file.readSync(tail));
+      } finally {
+        file.closeSync();
       }
+    } on FileSystemException {
+      return null;
     }
-    final answer = await writing;
+  }
+
+  /// How much of the end of a copy is held up against its document before
+  /// spans are written in: the directory a save writes last, and the end
+  /// record a reader finds first.
+  static const int _tailBytes = 4096;
+
+  /// [handBack] landed: only the spans [wrote] says the save wrote, where
+  /// the document held what the copy held before it and the provider lets
+  /// it be written in place — whole otherwise. In step after either.
+  static Future<void> _handBack(
+    DocumentHandBack handBack, {
+    required AnicelWrittenSpans? wrote,
+    void Function(double)? onProgress,
+  }) async {
+    final before = handBack._before;
+    if (wrote == null ||
+        before == null ||
+        !await _spliced(handBack, wrote, before, onProgress: onProgress)) {
+      await _pourWhole(handBack, onProgress: onProgress);
+    }
+    onProgress?.call(1);
+    _inStep.add(handBack.workingCopy.replaceAll(r'\', '/'));
+  }
+
+  /// Whether the provider took the spans [wrote] of the copy into the
+  /// document in place. ⚠️False is never a refusal: the native side
+  /// answers no when it cannot write in place at all, or finds the
+  /// document is not the copy as it stood [before] — or when it began and
+  /// could not finish, which leaves the document mid-way. The whole file
+  /// goes in every case, as it always did.
+  static Future<bool> _spliced(
+    DocumentHandBack handBack,
+    AnicelWrittenSpans wrote,
+    ({int length, Uint8List tail}) before, {
+    void Function(double)? onProgress,
+  }) async {
+    final workingCopy = handBack.workingCopy;
+    final length = File(workingCopy).lengthSync();
+    final spans = wrote.spansWithin(length);
+    var going = 0;
+    for (var at = 0; at < spans.length; at += 2) {
+      going += spans[at + 1] - spans[at];
+    }
+    final answer = await _watched(
+      _call('writeDocumentSpans', {
+        'uri': handBack.document.uri,
+        'sourcePath': workingCopy,
+        'spans': spans,
+        'length': length,
+        'expectedLength': before.length,
+        'expectedTail': before.tail,
+      }),
+      moving: going,
+      under: workingCopy,
+      onProgress: onProgress,
+    );
+    return answer?['status'] == 'granted';
+  }
+
+  /// The whole working copy into its document — how every save of such a
+  /// project ended until a provider could be handed spans. Throws
+  /// [ProviderDocumentRefused] when the provider does not take it.
+  static Future<void> _pourWhole(
+    DocumentHandBack handBack, {
+    void Function(double)? onProgress,
+  }) async {
+    final DocumentHandBack(:workingCopy, :document) = handBack;
+    final answer = await _watched(
+      _call('writeDocument', {'uri': document.uri, 'sourcePath': workingCopy}),
+      moving: File(workingCopy).lengthSync(),
+      under: workingCopy,
+      onProgress: onProgress,
+    );
     if (answer?['status'] != 'granted') {
       throw ProviderDocumentRefused(
         document,
         '${answer?['error'] ?? answer?['status'] ?? 'unavailable'}',
       );
     }
-    onProgress?.call(1);
+  }
+
+  /// [writing]'s answer, with the share of the [moving] bytes the native
+  /// side has counted [under] that path told to [onProgress] as it goes.
+  static Future<Map<Object?, Object?>?> _watched(
+    Future<Map<Object?, Object?>?> writing, {
+    required int moving,
+    required String under,
+    void Function(double)? onProgress,
+  }) async {
+    var finished = false;
+    final answer = writing.whenComplete(() => finished = true);
+    if (onProgress != null && moving > 0) {
+      while (!finished) {
+        await Future.any<void>([
+          answer.then<void>((_) {}),
+          Future<void>.delayed(_progressEvery),
+        ]);
+        if (!finished) {
+          onProgress((await _moved(under) / moving).clamp(0.0, 1.0));
+        }
+      }
+    }
+    return answer;
   }
 
   static const Duration _progressEvery = Duration(milliseconds: 250);

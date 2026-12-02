@@ -209,6 +209,13 @@ class MainActivity : FlutterActivity() {
                         call.argument<String>("sourcePath"),
                         result,
                     )
+                "writeDocumentSpans" ->
+                    writeDocumentSpans(
+                        call.argument<String>("uri"),
+                        call.argument<String>("sourcePath"),
+                        DocumentSplice.of(call),
+                        result,
+                    )
                 "documentTransferred" ->
                     result.success(transfers[call.argument<String>("path") ?: ""])
                 // F-608 (board recent-drive-document-opens-without-percent):
@@ -672,6 +679,144 @@ class MainActivity : FlutterActivity() {
             }
             answerOnMain(result, answer)
         }.start()
+    }
+
+    // PICK-7 (유저 2026-09-27: 「통째로 다시쓸수밖에 없는건가?
+    // 증분저장못하고」): hands back only the spans of a working copy its save
+    // wrote, over the document where they stand. "granted" once all of it
+    // is in; "unavailable" with nothing written - the provider will not
+    // open the document to be written in place, or it is not the copy as it
+    // stood before the save (its length or its last bytes differ: written
+    // elsewhere since); "torn" when the writing began and did not finish.
+    // Dart pours the whole file on anything but "granted".
+    private fun writeDocumentSpans(
+        uri: String?,
+        sourcePath: String?,
+        splice: DocumentSplice?,
+        result: MethodChannel.Result,
+    ) {
+        if (uri.isNullOrEmpty() || sourcePath.isNullOrEmpty() || splice == null) {
+            result.success(mapOf("status" to "unavailable"))
+            return
+        }
+        transfers[sourcePath] = 0L
+        Thread {
+            val document = Uri.parse(uri)
+            val answer = try {
+                spliceIntoDocument(document, java.io.File(sourcePath), splice, sourcePath)
+            } catch (error: Exception) {
+                mapOf("status" to "unavailable", "error" to describe(error))
+            } finally {
+                transfers.remove(sourcePath)
+            }
+            answerOnMain(result, answer)
+        }.start()
+    }
+
+    private fun spliceIntoDocument(
+        uri: Uri,
+        source: java.io.File,
+        splice: DocumentSplice,
+        key: String,
+    ): Map<String, Any?> {
+        val descriptor = contentResolver.openFileDescriptor(uri, "rw")
+            ?: return mapOf("status" to "unavailable", "error" to "rw")
+        descriptor.use {
+            val fd = it.fileDescriptor
+            val standing = Os.fstat(fd)
+            if (!android.system.OsConstants.S_ISREG(standing.st_mode) ||
+                standing.st_size != splice.expectedLength ||
+                !endsWith(fd, standing.st_size, splice.expectedTail)
+            ) {
+                return mapOf("status" to "unavailable", "error" to "changed")
+            }
+            try {
+                java.io.RandomAccessFile(source, "r").use { input ->
+                    writeSpans(input, fd, splice.spans, key)
+                }
+                Os.ftruncate(fd, splice.length)
+            } catch (error: Exception) {
+                return mapOf("status" to "torn", "error" to describe(error))
+            }
+        }
+        return mapOf("status" to "granted", "items" to listOf(documentItem(uri)))
+    }
+
+    // Whether the [length] bytes behind [fd] end in [tail].
+    private fun endsWith(fd: java.io.FileDescriptor, length: Long, tail: ByteArray): Boolean {
+        if (tail.size > length) {
+            return false
+        }
+        val read = ByteArray(tail.size)
+        var done = 0
+        while (done < read.size) {
+            val got = Os.pread(fd, read, done, read.size - done, length - tail.size + done)
+            if (got <= 0) {
+                return false
+            }
+            done += got
+        }
+        return read.contentEquals(tail)
+    }
+
+    // Copies each `[start, end)` of [spans] (flat: start, end, start, end
+    // ...) from [input] to the same place behind [fd], a megabyte at a time,
+    // counting what has moved into [transfers] under [key].
+    private fun writeSpans(
+        input: java.io.RandomAccessFile,
+        fd: java.io.FileDescriptor,
+        spans: LongArray,
+        key: String,
+    ) {
+        val buffer = ByteArray(1 shl 20)
+        var moved = 0L
+        for (at in spans.indices step 2) {
+            var position = spans[at]
+            val end = spans[at + 1]
+            input.seek(position)
+            while (position < end) {
+                val read = input.read(buffer, 0, minOf(buffer.size.toLong(), end - position).toInt())
+                if (read < 0) {
+                    throw java.io.EOFException("source ends at $position")
+                }
+                var written = 0
+                while (written < read) {
+                    val took = Os.pwrite(fd, buffer, written, read - written, position + written)
+                    if (took <= 0) {
+                        throw IOException("the document took nothing at ${position + written}")
+                    }
+                    written += took
+                }
+                position += read
+                moved += read
+                transfers[key] = moved
+            }
+        }
+    }
+
+    // What `writeDocumentSpans` is handed: the spans to copy, the length the
+    // document ends at, and the length and last bytes it must hold first.
+    class DocumentSplice(
+        val spans: LongArray,
+        val length: Long,
+        val expectedLength: Long,
+        val expectedTail: ByteArray,
+    ) {
+        companion object {
+            fun of(call: io.flutter.plugin.common.MethodCall): DocumentSplice? {
+                val listed = call.argument<List<Any?>>("spans") ?: return null
+                val spans = LongArray(listed.size)
+                for ((at, value) in listed.withIndex()) {
+                    spans[at] = (value as? Number)?.toLong() ?: return null
+                }
+                return DocumentSplice(
+                    spans,
+                    call.argument<Number>("length")?.toLong() ?: return null,
+                    call.argument<Number>("expectedLength")?.toLong() ?: return null,
+                    call.argument<ByteArray>("expectedTail") ?: return null,
+                )
+            }
+        }
     }
 
     // Replaces a document's content with [source]'s bytes.

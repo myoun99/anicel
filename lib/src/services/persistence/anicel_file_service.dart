@@ -211,6 +211,13 @@ typedef _CarriedKind = ({
 /// ([_CarriedKind.stretch]).
 typedef _Streamed = ({AnicelStreamedEntry entry, SaveStretch stretch});
 
+/// What an append that landed hands back: the refs to adopt, and the spans
+/// of the file it wrote ([AnicelWrittenSpans]).
+typedef _Appended = ({
+  Map<BrushFrameKey, AnicelCelFileRef> refs,
+  AnicelWrittenSpans wrote,
+});
+
 /// The clean refs an append must find where they say, as they cross to the
 /// save's isolate: each cel's entry name, where its bytes start and how
 /// long they are — column by column.
@@ -577,6 +584,11 @@ class AnicelFileService {
     /// to the next — what the save is writing, for its window to say.
     void Function(SaveStretch stretch)? onStretch,
 
+    /// Hears the spans of [filePath] the save wrote, when it wrote the file
+    /// in place ([AnicelWrittenSpans]) — never for a file written whole,
+    /// whose every byte is new.
+    void Function(AnicelWrittenSpans wrote)? onWrote,
+
     /// Entries something reads by OFFSET right now
     /// (`ProjectFile.heldArchiveEntries`): a save that packs the file in
     /// place leaves them where they are ([compactAnicelInPlace]'s
@@ -801,7 +813,7 @@ class AnicelFileService {
             )
           : null;
       if (clean != null) {
-        final adopted = await _saveIncremental(
+        final appended = await _saveIncremental(
           pieces: pieces,
           projectIdValue: project.id.value,
           baked: baked,
@@ -817,9 +829,10 @@ class AnicelFileService {
           heldEntries: heldEntries,
           onMoveRefs: moveRefs,
         );
-        if (adopted != null) {
-          adoptEach(adopted);
-          return settle(lost(adopted, wrote: dirty));
+        if (appended != null) {
+          onWrote?.call(appended.wrote);
+          adoptEach(appended.refs);
+          return settle(lost(appended.refs, wrote: dirty));
         }
         // A torn tail, refs the file does not back, or somebody else's
         // archive → the whole write below.
@@ -1134,9 +1147,10 @@ class AnicelFileService {
   /// Appends only the dirty cels (+ a superseding project.json), and packs
   /// what it wrote down over the directory and manifest it superseded —
   /// the whole file, when garbage has passed the ratio — in place in the
-  /// same save. Returns the refs to adopt, or null when the file needs a
-  /// full rewrite instead (unparseable tail, or refs it does not back).
-  Future<Map<BrushFrameKey, AnicelCelFileRef>?> _saveIncremental({
+  /// same save. Returns the refs to adopt and the spans of the file it
+  /// wrote, or null when the file needs a full rewrite instead (unparseable
+  /// tail, or refs it does not back).
+  Future<_Appended?> _saveIncremental({
     required AnicelProjectPieces pieces,
 
     /// Whose project this is — what [_targetIsThisProject] asks the file.
@@ -1193,7 +1207,7 @@ class AnicelFileService {
       onProgress,
       onStretch: onStretch,
       onMoveRefs: onMoveRefs,
-      (port) => Isolate.run(() async {
+      (port) => Isolate.run(() => _recordingWrites(() async {
         final sound = _layoutSafeToAppendOnto(
           filePath: filePath,
           cleanRefsToVerify: cleanRefsToVerify,
@@ -1281,8 +1295,19 @@ class AnicelFileService {
         progress.step();
         progress.finish();
         return _refsForBlobs(blobs, appended: written, filePath: filePath);
-      }),
+      })),
     );
+  }
+
+  /// [append] with every write it makes into the file recorded
+  /// ([recordingAnicelWrites]): its refs, and the spans it wrote — or null
+  /// where it wrote nothing and the file needs a full rewrite.
+  static Future<_Appended?> _recordingWrites(
+    Future<Map<BrushFrameKey, AnicelCelFileRef>?> Function() append,
+  ) async {
+    final wrote = AnicelWrittenSpans();
+    final refs = await recordingAnicelWrites(wrote, append);
+    return refs == null ? null : (refs: refs, wrote: wrote);
   }
 
   /// Where each ref a dirty cel holds into the file goes before the

@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/services/persistence/anicel_file_service.dart';
 import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/services/persistence/provider_documents.dart';
@@ -17,6 +20,7 @@ import 'package:anicel/src/ui/session/project_file_door.dart' show SaveAsked;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/draw_on_current_frame.dart';
 import '../../helpers/opened_session.dart';
 import '../../helpers/temp_dir.dart';
 import '../../helpers/wait_window.dart'
@@ -24,7 +28,8 @@ import '../../helpers/wait_window.dart'
 
 /// PICK-7: a project in a document with no filesystem path — Google Drive
 /// on Android — opens through a WORKING COPY in this run's room, saves
-/// there like any file, and is handed back WHOLE after every save.
+/// there like any file, and is handed back after every save: the spans the
+/// save wrote, where the provider writes a document in place, or whole.
 ///
 /// 🗣️유저 2026-09-27 (android-cloud-project-open-Q1): 「드라이브 파일을
 /// 그대로 읽고, 저장은 통째로 다시 쓴다」 · 「통째로 다시쓸수밖에
@@ -49,10 +54,36 @@ void main() {
 
   String spelled(String path) => path.replaceAll(r'\', '/');
 
-  /// A real project saved as [name]'s bytes, handed to the provider.
-  Future<String> projectDocument(String name) async {
+  /// A real project saved as [name]'s bytes, handed to the provider —
+  /// [inked]: with a drawing of many tiles, the bulk of a real file, which
+  /// the saves after it leave as it is.
+  Future<String> projectDocument(String name, {bool inked = false}) async {
     final seed = '${spelled(temp.path)}/seed-${provider.files.length}.anicel';
     final session = EditorSessionManager(initialProject: createDefaultProject());
+    if (inked) {
+      drawOnCurrentFrame(session);
+      final selection = session.editingCanvas.activeBrushEditorSelection!;
+      final cut = session.requireActiveCut;
+      final key = session.brushFrameKeyForCut(
+        cut,
+        selection.layerId,
+        selection.frameId,
+      );
+      final random = math.Random(7);
+      for (var dab = 0; dab < 400; dab += 1) {
+        inkCelIn(
+          session.renderCaches.brushFrameStore,
+          key,
+          canvasSize: cut.canvasSize,
+          at: CanvasPoint(
+            x: random.nextDouble() * cut.canvasSize.width,
+            y: random.nextDouble() * cut.canvasSize.height,
+          ),
+          size: 4 + random.nextDouble() * 40,
+          color: 0xFF000000 | random.nextInt(0x1000000),
+        );
+      }
+    }
     await session.projectDoor.saveProjectToFile(
       seed,
       asked: SaveAsked.byAPerson,
@@ -67,6 +98,28 @@ void main() {
       (await const AnicelFileService().open(
         filePath: path,
       )).project.tracks.first.cuts.length;
+
+  /// What each save asked of the provider to hand its copy back.
+  List<String> handBacks() => [
+    for (final call in provider.calls)
+      if (call.startsWith('writeDocument')) call,
+  ];
+
+  /// [uri] brought in and opened from its working copy.
+  Future<(String, EditorSessionManager)> opened(String uri) async {
+    final source = await FolderPicker.materializeOpenedFile(
+      uri,
+      within: null,
+      isCancelled: () => false,
+    );
+    final session = await openedSession(source.path);
+    addTearDown(session.dispose);
+    return (source.path, session);
+  }
+
+  Future<void> save(EditorSessionManager session, String path) => session
+      .projectDoor
+      .saveProjectToFile(path, asked: SaveAsked.byAPerson);
 
   group('the channel', () {
     test('🎯a picked file with no path comes back as a DOCUMENT — its URI, '
@@ -369,8 +422,8 @@ void main() {
   });
 
   group('saving', () {
-    test('🎯a save lands in the working copy AND the whole file goes back '
-        'to the document', () async {
+    test('🎯a save lands in the working copy AND the document holds it, '
+        'byte for byte', () async {
       final uri = await projectDocument('Cut.anicel');
       final source = await FolderPicker.materializeOpenedFile(
         uri,
@@ -477,12 +530,20 @@ void main() {
         [source.path],
       );
 
-      provider.refuseWrites = false;
+      provider
+        ..refuseWrites = false
+        ..calls.clear();
       await session.projectDoor.saveProjectToFile(
         source.path,
         asked: SaveAsked.byTheClock,
       );
 
+      expect(
+        handBacks(),
+        ['writeDocument'],
+        reason: 'a hand-back that did not land may have left the document '
+            'half-poured — only the whole file is sure to make it the copy',
+      );
       expect(await cutsIn(provider.files[uri]!), before + 1);
       expect(session.projectFile.hasUnsavedChanges, isFalse);
       expect(session.failedSaveCopies.entries, isEmpty);
@@ -516,7 +577,7 @@ void main() {
       );
 
       expect(File(failed).existsSync(), isTrue, reason: 'the clock kept it');
-      expect(provider.calls, isNot(contains('writeDocument')));
+      expect(handBacks(), isEmpty);
     });
 
     test('a file that is no document\'s working copy hands nothing back',
@@ -532,7 +593,118 @@ void main() {
         asked: SaveAsked.byAPerson,
       );
 
-      expect(provider.calls, isNot(contains('writeDocument')));
+      expect(handBacks(), isEmpty);
+    });
+  });
+
+  /// 🗣️PICK-7 (유저 2026-09-27, android-cloud-project-open-Q1): 「통째로
+  /// 다시쓸수밖에 없는건가? 증분저장못하고」.
+  group('handing back only what the save wrote', () {
+    test('🎯every save hands back ONLY the spans it wrote — the document '
+        'reads as the copy byte for byte after each, as it grows and as it '
+        'shrinks, and the whole file never goes', () async {
+      final uri = await projectDocument('Cut.anicel', inked: true);
+      final (copy, session) = await opened(uri);
+      provider.calls.clear();
+
+      for (final edit in [
+        session.cutVerbs.createCut,
+        session.cutVerbs.createCut,
+        session.cutVerbs.deleteActiveCut,
+      ]) {
+        edit();
+        await save(session, copy);
+        expect(
+          File(provider.files[uri]!).readAsBytesSync(),
+          File(copy).readAsBytesSync(),
+        );
+        expect(
+          provider.spanned.last,
+          lessThan(File(copy).lengthSync() / 2),
+          reason: 'the drawing no save touched stays where the document '
+              'already has it',
+        );
+      }
+
+      expect(handBacks(), List.filled(3, 'writeDocumentSpans'));
+    });
+
+    test('🎯a project Saved As into a document is in step with it — its next '
+        'save hands back only what it wrote', () async {
+      final uri = await projectDocument('Cut.anicel');
+      final staged = '${spelled(temp.path)}/stage/Cut.anicel';
+      Directory('${spelled(temp.path)}/stage').createSync();
+      File(provider.files[uri]!).copySync(staged);
+      final copy = ProviderDocuments.adoptAsWorkingCopy(
+        ProviderDocument(uri: uri, name: 'Cut.anicel'),
+        staged,
+      );
+      final session = await openedSession(copy);
+      addTearDown(session.dispose);
+      provider.calls.clear();
+
+      session.cutVerbs.createCut();
+      await save(session, copy);
+
+      expect(handBacks(), ['writeDocumentSpans']);
+      expect(
+        File(provider.files[uri]!).readAsBytesSync(),
+        File(copy).readAsBytesSync(),
+      );
+    });
+
+    test('a provider that will not write a document in place takes the '
+        'whole file, as every save did before', () async {
+      final uri = await projectDocument('Cut.anicel');
+      final (copy, session) = await opened(uri);
+      provider
+        ..refuseSpans = true
+        ..calls.clear();
+
+      session.cutVerbs.createCut();
+      await save(session, copy);
+
+      expect(handBacks(), ['writeDocumentSpans', 'writeDocument']);
+      expect(
+        File(provider.files[uri]!).readAsBytesSync(),
+        File(copy).readAsBytesSync(),
+      );
+    });
+
+    test('🚨a document written elsewhere since it came in takes the whole '
+        'file — spans are never laid over bytes the copy did not have',
+        () async {
+      final uri = await projectDocument('Cut.anicel');
+      final (copy, session) = await opened(uri);
+      final document = File(provider.files[uri]!);
+      final elsewhere = document.readAsBytesSync();
+      elsewhere.last ^= 0xFF;
+      document.writeAsBytesSync(elsewhere);
+      provider.calls.clear();
+
+      session.cutVerbs.createCut();
+      await save(session, copy);
+
+      expect(handBacks(), ['writeDocumentSpans', 'writeDocument']);
+      expect(document.readAsBytesSync(), File(copy).readAsBytesSync());
+    });
+
+    test('spans that went in only part-way are made whole — the document '
+        'never stands half-written', () async {
+      final uri = await projectDocument('Cut.anicel');
+      final (copy, session) = await opened(uri);
+      provider
+        ..tearSpans = true
+        ..calls.clear();
+
+      session.cutVerbs.createCut();
+      await save(session, copy);
+
+      expect(handBacks(), ['writeDocumentSpans', 'writeDocument']);
+      expect(
+        File(provider.files[uri]!).readAsBytesSync(),
+        File(copy).readAsBytesSync(),
+      );
     });
   });
 
@@ -602,7 +774,7 @@ void main() {
 }
 
 /// Documents behind URIs, copied in and out the way the native side does
-/// (`MainActivity.copyDocument` / `writeDocument`).
+/// (`MainActivity.copyDocument` / `writeDocument` / `writeDocumentSpans`).
 class _FakeProvider {
   _FakeProvider(this.root);
 
@@ -627,6 +799,15 @@ class _FakeProvider {
   final Set<String> cancelled = {};
 
   bool refuseWrites = false;
+
+  /// Will not open a document to be written in place.
+  bool refuseSpans = false;
+
+  /// Writes the first span half-way and stops.
+  bool tearSpans = false;
+
+  /// How many bytes each `writeDocumentSpans` that went in wrote.
+  final List<int> spanned = [];
 
   /// Holds a copy mid-way while it is open.
   Completer<void>? holdCopy;
@@ -678,6 +859,15 @@ class _FakeProvider {
             {'uri': uri},
           ],
         };
+      case 'writeDocumentSpans':
+        if (refuseWrites || refuseSpans) {
+          return {'status': 'unavailable', 'error': 'rw'};
+        }
+        return _splice(
+          File(files[arguments['uri']]!),
+          File(arguments['sourcePath']! as String).readAsBytesSync(),
+          arguments,
+        );
       case 'describeDocument':
         await holdSize?.future;
         final uri = arguments['uri']! as String;
@@ -686,5 +876,54 @@ class _FakeProvider {
         return {'value': moved[arguments['path']] ?? 0};
     }
     return null;
+  }
+
+  /// `MainActivity.spliceIntoDocument`: nothing written unless [document]
+  /// is the length and ends in the bytes it is said to; then each span of
+  /// [source] over it where it stands, and the length cut — a regular
+  /// file's, so what it grows by reads as zeros until written.
+  Map<String, Object?> _splice(
+    File document,
+    Uint8List source,
+    Map<String, Object?> arguments,
+  ) {
+    final standing = document.readAsBytesSync();
+    final tail = arguments['expectedTail']! as Uint8List;
+    if (standing.length != arguments['expectedLength'] ||
+        tail.length > standing.length ||
+        !_same(standing.sublist(standing.length - tail.length), tail)) {
+      return {'status': 'unavailable', 'error': 'changed'};
+    }
+    final length = arguments['length']! as int;
+    final spans = arguments['spans']! as List<int>;
+    final next = Uint8List(length)
+      ..setRange(
+        0,
+        standing.length < length ? standing.length : length,
+        standing,
+      );
+    var wrote = 0;
+    for (var at = 0; at < spans.length; at += 2) {
+      final (start, end) = (spans[at], spans[at + 1]);
+      if (tearSpans) {
+        next.setRange(start, start + (end - start) ~/ 2, source, start);
+        document.writeAsBytesSync(next);
+        return {'status': 'torn', 'error': 'gone mid-way'};
+      }
+      next.setRange(start, end, source, start);
+      wrote += end - start;
+    }
+    document.writeAsBytesSync(next);
+    spanned.add(wrote);
+    return {'status': 'granted'};
+  }
+
+  static bool _same(List<int> a, List<int> b) {
+    for (var at = 0; at < a.length; at += 1) {
+      if (a[at] != b[at]) {
+        return false;
+      }
+    }
+    return a.length == b.length;
   }
 }

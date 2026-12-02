@@ -42,6 +42,8 @@ import '../../services/media/project_media_sources.dart'
         mediaLeftBehind,
         projectMediaSources;
 import '../../services/persistence/anicel_file_service.dart';
+import '../../services/persistence/anicel_incremental_writer.dart'
+    show AnicelWrittenSpans;
 import '../../services/persistence/anicel_project_archive.dart'
     show AnicelSessionFields, projectDisplayName;
 import '../../services/persistence/coordinated_project_swap.dart';
@@ -78,14 +80,20 @@ import 'live_stroke_landing.dart';
 
 /// Who a save tells what it is doing: how far it is, and which
 /// [SaveStretch] it is in — the two lines of its window, handed down every
-/// road together (F-494).
+/// road together (F-494) — and which spans of which file it wrote in
+/// place, for a working copy's hand-back (PICK-7).
 typedef _SaveTold = ({
   void Function(double)? onProgress,
   void Function(SaveStretch stretch)? onStretch,
+  void Function(String path, AnicelWrittenSpans wrote)? onWrote,
 });
 
 /// A save nobody watches.
-const _SaveTold _toldNobody = (onProgress: null, onStretch: null);
+const _SaveTold _toldNobody = (
+  onProgress: null,
+  onStretch: null,
+  onWrote: null,
+);
 
 /// What every road of a save carries besides its path: THE PROJECT IT IS
 /// WRITING, the media the archive stores, the conforms beside them, the
@@ -357,24 +365,34 @@ class ProjectFileDoor {
     MemoryBlackBox.begin('save');
     try {
       // A working copy's save is half the save: the document behind it
-      // takes the other half, whole.
-      final handsBack = ProviderDocuments.documentBehind(filePath) != null;
+      // takes the other half — what this save wrote of the copy, or the
+      // whole copy.
+      final handBack = ProviderDocuments.handBackOf(filePath);
+      AnicelWrittenSpans? wrote;
       await _saveSomewhere(
         filePath,
         asked: asked,
         told: (
-          onProgress: !handsBack || onProgress == null
+          onProgress: handBack == null || onProgress == null
               ? onProgress
               : (done) => onProgress(done / 2),
           onStretch: onStretch,
+          onWrote: handBack == null
+              ? null
+              : (path, spans) {
+                  if (namesTheSameFile(path, filePath)) {
+                    wrote = spans;
+                  }
+                },
         ),
       );
-      if (handsBack) {
-        await _handBackToItsDocument(filePath, (
+      if (handBack != null) {
+        await _handBackToItsDocument(handBack, wrote, (
           onProgress: onProgress == null
               ? null
               : (done) => onProgress(0.5 + done / 2),
           onStretch: onStretch,
+          onWrote: null,
         ));
       }
     } finally {
@@ -385,9 +403,11 @@ class ProjectFileDoor {
 
   /// 🚨★★★**A PROJECT FROM A PROVIDER DOCUMENT IS SAVED WHEN THE DOCUMENT
   /// HAS IT** (PICK-7, 유저 2026-09-27: 「저장은 통째로 다시 쓴다」). The
-  /// save before this wrote [workingCopy] — incrementally, like any local
-  /// file — and this hands the whole file back to the document it was
-  /// opened from ([ProviderDocuments.publish]).
+  /// save before this wrote the working copy — incrementally, like any
+  /// local file — and this hands it back to the document it was opened
+  /// from ([DocumentHandBack.publish]): the spans the save [wrote] in
+  /// place, when it says, or the whole file (「통째로 다시쓸수밖에
+  /// 없는건가? 증분저장못하고」).
   ///
   /// A provider that will not take it leaves the work in the working copy,
   /// in this run's room, and the session UNSAVED: the document does not
@@ -399,19 +419,18 @@ class ProjectFileDoor {
   /// ⛔It is never retired the way a failed copy is: the session reads from
   /// it.
   Future<void> _handBackToItsDocument(
-    String workingCopy,
+    DocumentHandBack handBack,
+    AnicelWrittenSpans? wrote,
     _SaveTold told,
   ) async {
     if (_file.failedCopy != null) {
       // The save went to a failed copy, not here: nothing new to hand on.
       return;
     }
+    final workingCopy = handBack.workingCopy;
     told.onStretch?.call(SaveStretch.handingBack);
     try {
-      await ProviderDocuments.publish(
-        workingCopy,
-        onProgress: told.onProgress,
-      );
+      await handBack.publish(wrote: wrote, onProgress: told.onProgress);
     } on Object catch (error) {
       _file.markDirty();
       _failedCopies.record(workingCopy, workingCopy);
@@ -623,7 +642,10 @@ class ProjectFileDoor {
   }) async {
     final cleanAsOf = await _settleWorkInFlight(asked);
     final carry = await _keepWhatItLeavesBehind(
-      _carryFor(path, told: (onProgress: onProgress, onStretch: onStretch)),
+      _carryFor(
+        path,
+        told: (onProgress: onProgress, onStretch: onStretch, onWrote: null),
+      ),
     );
     celsLostToAMissingFile = await _saveArchive(path, carry, adoptRefs: false);
     return (
@@ -851,7 +873,7 @@ class ProjectFileDoor {
     final copying = left.fold(0, (sum, entry) => sum + entry.length);
     final whole = File(boundFile).lengthSync();
     final share = copying / (whole > copying ? whole : copying);
-    final (:onProgress, :onStretch) = carry.told;
+    final (:onProgress, :onStretch, :onWrote) = carry.told;
     onStretch?.call(SaveStretch.keepingLeftBehind);
     await _staging.keepLeftBehind(
       boundFile,
@@ -870,6 +892,7 @@ class ProjectFileDoor {
             ? null
             : (done) => onProgress(share + (1 - share) * done),
         onStretch: onStretch,
+        onWrote: onWrote,
       ),
     );
   }
@@ -906,6 +929,10 @@ class ProjectFileDoor {
     ),
     onProgress: carry.told.onProgress,
     onStretch: carry.told.onStretch,
+    onWrote: switch (carry.told.onWrote) {
+      final heard? => (wrote) => heard(filePath, wrote),
+      null => null,
+    },
     heldEntries: _file.heldArchiveEntries,
     adoptRefs: adoptRefs,
     rewriteWhole: rewriteWhole,
