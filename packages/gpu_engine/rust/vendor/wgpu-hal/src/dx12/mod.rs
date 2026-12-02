@@ -162,9 +162,15 @@ pub enum CreateDeviceError {
     RetDeviceIsNull,
 }
 
+/// ANICEL — not wgpu's: `luid` as one word, the high part in the upper 32
+/// bits — what an adapter is named by here and to the app.
+pub fn luid_word(luid: Foundation::LUID) -> u64 {
+    (u64::from(luid.HighPart as u32) << 32) | u64::from(luid.LowPart)
+}
+
 /// ANICEL — not wgpu's: the adapters D3D12 made no device on as they were
-/// last listed ([`Instance::enumerate_adapters`]) — each by its LUID (the
-/// high part in the upper 32 bits), its name and what D3D12 said.
+/// last listed ([`Instance::enumerate_adapters`]) — each by its LUID
+/// ([`luid_word`]), its name and what D3D12 said.
 /// `Adapter::expose` leaves such an adapter out without a word, so to
 /// whoever asked for it an adapter refused a device reads as one that is
 /// not there.

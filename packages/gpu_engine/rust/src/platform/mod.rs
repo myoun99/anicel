@@ -114,6 +114,20 @@ pub(crate) fn adapters(instance: &wgpu::Instance) -> Option<Vec<wgpu::Adapter>> 
     }
 }
 
+/// The adapter whose LUID is `luid`, asked as [`adapters`] are — or
+/// `Some(None)`, with no adapter of that LUID or one the driver made no
+/// device on ([`adapters_said`] tells which). A device is made on it alone
+/// (`native::adapter_of`): listing them all made one on each, and the
+/// first device on an adapter loads its driver — on a machine with two
+/// GPUs, the driver of the one the app never draws on too.
+pub(crate) fn adapter_of(instance: &wgpu::Instance, luid: u64) -> Option<Option<wgpu::Adapter>> {
+    let asked = instance.clone();
+    match answered_within(WAIT_LIMIT, move || native::adapter_of(&asked, luid)) {
+        Ok(adapter) => Some(adapter),
+        Err(why) => fail(format!("the driver did not open adapter {luid:#x}: {why}")),
+    }
+}
+
 /// What the driver said of its adapters as `listed` was asked for, for the
 /// words of an open that finds none of them its own: each listed by its
 /// name and LUID, and — on Windows — each D3D12 would make no device on,

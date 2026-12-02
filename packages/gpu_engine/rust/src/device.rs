@@ -760,17 +760,16 @@ fn ahead_of_none() {
 }
 
 impl Engine {
-    /// Opens on the adapter whose LUID is `luid` — or says, with none of
-    /// that LUID, what the driver said of its adapters
-    /// ([`platform::adapters_said`]).
+    /// Opens on the adapter whose LUID is `luid`, of the others none
+    /// ([`platform::adapter_of`]) — or says, with none of that LUID, what
+    /// the driver said of its adapters ([`platform::adapters_said`]).
     fn open(luid: u64) -> Option<Self> {
         let instance = platform::instance();
-        let mut adapters = platform::adapters(&instance)?;
-        match adapters.iter().position(|adapter| platform::adapter_luid(adapter) == Some(luid)) {
-            Some(at) => Self::on(adapters.swap_remove(at)),
+        match platform::adapter_of(&instance, luid)? {
+            Some(adapter) => Self::on(adapter),
             None => fail(format!(
                 "no adapter has LUID {luid:#x}: {}",
-                platform::adapters_said(&adapters)
+                platform::adapters_said(&platform::adapters(&instance)?)
             )),
         }
     }
@@ -5280,15 +5279,16 @@ mod tests {
         assert_eq!(last_error(), "no adapter here");
     }
 
+    /// No adapter's: a LUID counts what the OS has handed out since it
+    /// started, and it hands out none this far.
+    const NO_ADAPTERS: u64 = 0x7fff_ffff_ffff_fff1;
+
     // 🔬Card the-screen-stands-again-but-the-apps-own-pictures-do-not
     // (2026-12-01): the engine asked for after a driver's reset would not
     // open, and its one word — 「no adapter has LUID …」 — said nothing of
     // what the driver had answered.
     #[test]
     fn an_open_that_finds_no_adapter_of_its_luid_says_what_the_driver_listed() {
-        // No adapter's: a LUID counts what the OS has handed out since it
-        // started, and it hands out none this far.
-        const NO_ADAPTERS: u64 = 0x7fff_ffff_ffff_fff1;
         // It opens none, but D3D12 makes a device on each adapter it lists.
         let _turn = a_device_of_its_own();
         let made = opened(|| Engine::open(NO_ADAPTERS));
@@ -5305,6 +5305,23 @@ mod tests {
             assert!(said.contains(&adapter.get_info().name), "{said}");
         }
         assert!(!said.contains("listed none"), "{said}");
+    }
+
+    // 🔬Card a-warm-launch-takes-a-second-longer-than-build-1105
+    // (2026-12-02): the engine opened on the adapter Flutter names made a
+    // device on every adapter listed — and the first device on one loads
+    // its driver. It is handed that adapter alone, whichever of the listed.
+    #[test]
+    fn an_adapter_named_by_its_luid_is_that_one() {
+        let _turn = a_device_of_its_own();
+        let instance = crate::platform::instance();
+        let listed = crate::platform::adapters(&instance).expect("the adapters");
+        for luid in listed.iter().filter_map(crate::platform::adapter_luid) {
+            let named = crate::platform::adapter_of(&instance, luid).expect("asked");
+            let named = named.expect("the adapter of that LUID");
+            assert_eq!(crate::platform::adapter_luid(&named), Some(luid));
+        }
+        assert!(crate::platform::adapter_of(&instance, NO_ADAPTERS).expect("asked").is_none());
     }
 
     #[test]

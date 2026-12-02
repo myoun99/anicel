@@ -249,8 +249,18 @@ pub fn adapter_luid(adapter: &wgpu::Adapter) -> Option<u64> {
     let hal = unsafe { adapter.as_hal::<Dx12>() }?;
     // SAFETY: as above.
     let desc = unsafe { hal.raw_adapter().GetDesc2() }.ok()?;
-    let luid = desc.AdapterLuid;
-    Some((u64::from(luid.HighPart as u32) << 32) | u64::from(luid.LowPart))
+    Some(wgpu::hal::dx12::luid_word(desc.AdapterLuid))
+}
+
+/// The adapter whose LUID is `luid`, with a device made on it alone — of
+/// the others none: the first device on an adapter loads its driver, and
+/// listing them all made one on each (vendor/wgpu-hal, dx12/instance.rs,
+/// `expose_by_luid`).
+pub fn adapter_of(instance: &wgpu::Instance, luid: u64) -> Option<wgpu::Adapter> {
+    // SAFETY: the instance is this backend's; the hal one is only read.
+    let exposed = unsafe { instance.as_hal::<Dx12>() }?.expose_by_luid(luid)?;
+    // SAFETY: exposed by this instance's own hal instance.
+    Some(unsafe { instance.create_adapter_from_hal(exposed) })
 }
 
 /// The adapters D3D12 made no device on as they were last listed, each

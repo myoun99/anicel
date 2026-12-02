@@ -52,6 +52,12 @@ pub fn adapter_luid(_adapter: &wgpu::Adapter) -> Option<u64> {
     None
 }
 
+/// No adapter is named by LUID here ([`adapter_luid`]), so none is the one
+/// a LUID names.
+pub fn adapter_of(_instance: &wgpu::Instance, _luid: u64) -> Option<wgpu::Adapter> {
+    None
+}
+
 pub fn video_memory(_adapter: &wgpu::Adapter) -> Option<super::VideoMemory> {
     None
 }
