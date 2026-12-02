@@ -8,6 +8,7 @@ import 'package:anicel/src/ui/session/tab_rail_wiring.dart';
 import 'package:anicel/src/ui/storyboard/storyboard_rows_channel.dart';
 import 'package:anicel/src/ui/storyboard_tab_host.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
+import 'package:anicel/src/ui/timeline/row_picture.dart' show RowPictures;
 
 /// THE STORYBOARD TAB AS THE WORKSPACE HOSTS IT (`workspace_tabs.dart`),
 /// with nothing of the app around it: [project] opened in a session, the
@@ -27,6 +28,7 @@ Future<EditorSessionManager> pumpStoryboardHost(
   double pixelsPerFrame = PanelViewMemory.defaultStoryboardPixelsPerFrame,
   ValueChanged<double> onPixelsPerFrameChanged = _unheard,
   FrameRulerView rulerView = FrameRulerView.frames,
+  RowPictures? pictures,
 }) async {
   final session = EditorSessionManager(initialProject: project);
   addTearDown(session.dispose);
@@ -37,6 +39,7 @@ Future<EditorSessionManager> pumpStoryboardHost(
     pixelsPerFrame: pixelsPerFrame,
     onPixelsPerFrameChanged: onPixelsPerFrameChanged,
     rulerView: rulerView,
+    pictures: pictures,
   );
   return session;
 }
@@ -50,7 +53,8 @@ Future<EditorSessionManager> pumpStoryboardHost(
 /// learned later none of them heard.
 ///
 /// [rowsChannel] is the workspace's, where the ↑/↓ walk and the flip
-/// window read the rows while the conte is worked in.
+/// window read the rows while the conte is worked in; [pictures] the big
+/// rows' pictures, where the workspace hands its own.
 Future<void> pumpStoryboardHostOn(
   WidgetTester tester,
   EditorSessionManager session, {
@@ -59,6 +63,7 @@ Future<void> pumpStoryboardHostOn(
   ValueChanged<double> onPixelsPerFrameChanged = _unheard,
   StoryboardRowsChannel? rowsChannel,
   FrameRulerView rulerView = FrameRulerView.frames,
+  RowPictures? pictures,
 }) async {
   await tester.binding.setSurfaceSize(surface);
   addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -77,7 +82,7 @@ Future<void> pumpStoryboardHostOn(
           listenable: Listenable.merge([session, session.railView.drawn]),
           builder: (context, _) => StoryboardTabHost(
             session: session,
-            rail: TabRailWiring.of(session),
+            rail: TabRailWiring.of(session, pictures: pictures),
             pixelsPerFrame: pixelsPerFrame,
             onPixelsPerFrameChanged: onPixelsPerFrameChanged,
             rulerView: rulerView,

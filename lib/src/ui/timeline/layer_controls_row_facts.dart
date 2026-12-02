@@ -200,6 +200,7 @@ Widget layerControlsRowFrom(
     onToggleLanes: hooks.onToggleLayerLanes,
     big: facts.big,
     onToggleBigRow: hooks.onToggleBigRow,
+    pictures: hooks.rowPictures,
     depth: facts.depth,
     // One fold twirl: a folder folds its members, an attach base folds
     // its attach rows by side — the one answer both grids ask for.

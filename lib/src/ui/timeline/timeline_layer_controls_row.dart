@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show ValueListenable, setEquals;
 import 'package:flutter/material.dart';
 
@@ -26,6 +28,7 @@ import 'berth_row.dart';
 import 'layer_rail_columns.dart';
 import 'rail_eyes.dart';
 import 'rail_stand.dart';
+import 'row_picture.dart';
 import '../widgets/rail_glyph_button.dart';
 import '../widgets/row_plate.dart';
 import '../widgets/tick_layer.dart';
@@ -186,6 +189,7 @@ class TimelineLayerControlsRow extends StatelessWidget {
     this.onToggleLanes,
     this.big = false,
     this.onToggleBigRow,
+    this.pictures,
     this.depth = 0,
     this.groupFold = noGroupFold,
     this.onToggleGroupFold,
@@ -318,6 +322,11 @@ class TimelineLayerControlsRow extends StatelessWidget {
   final bool big;
   final ValueChanged<LayerId>? onToggleBigRow;
 
+  /// The pictures a big row shows under its first line ([RowPicture]) —
+  /// its host's, wired once as its verbs are; none, and the room stays
+  /// empty.
+  final RowPictures? pictures;
+
   /// Folder nesting indent (0 = top level).
   final int depth;
 
@@ -432,9 +441,17 @@ class TimelineLayerControlsRow extends StatelessWidget {
   /// 레이어 길이만큼 늘리도록. 그래서 안에 글자가 늘어나게」; Q9: 「(나)
   /// 줄이지 않은 이름」). The first line keeps the slot reserved, so nothing
   /// after it moves.
+  ///
+  /// Under the first line, past the label, the row's picture ([pictures]):
+  /// Q3's 「그 아래 이 행의 지금 프레임 그림 한 장」, held to the left (Q7
+  /// 「왼쪽에 한 장」), [rowPictureInset] clear of the room's edges.
   Widget _onTheFirstLine(Widget controls) {
     if (!big) return controls;
     final line = metrics.layerRowHeight;
+    final labelStart = layerRailLabelSlotStart(
+      includeSectionSlot: _hasSectionSlot,
+    );
+    final pictures = this.pictures;
     return Stack(
       children: [
         Align(
@@ -443,7 +460,7 @@ class TimelineLayerControlsRow extends StatelessWidget {
         ),
         stripAlong(
           axis,
-          along: layerRailLabelSlotStart(includeSectionSlot: _hasSectionSlot),
+          along: labelStart,
           alongExtent: layerLabelSlotWidth,
           child: layerRailSlot(
             axis,
@@ -451,6 +468,24 @@ class TimelineLayerControlsRow extends StatelessWidget {
             _markChip(writtenOut: true),
           ),
         ),
+        if (pictures != null)
+          placedAlong(
+            axis,
+            along: labelStart + layerLabelSlotWidth + rowPictureInset,
+            across: line + rowPictureInset,
+            alongExtent: math.max(
+              0,
+              _mainExtent -
+                  labelStart -
+                  layerLabelSlotWidth -
+                  rowPictureInset * 2,
+            ),
+            acrossExtent: math.max(
+              0,
+              metrics.layerRowExtent(big: true) - line - rowPictureInset * 2,
+            ),
+            child: RowPicture(layer: layer.id, pictures: pictures),
+          ),
       ],
     );
   }

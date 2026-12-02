@@ -937,6 +937,7 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
             bigRowIds: widget.rail.bigRowIds,
             onToggleBigRow: widget.rail.toggleBigRow,
             bigRowOf: widget.rail.bigRowNow,
+            rowPictures: widget.rail.pictures,
             hiddenSections: widget.rail.hiddenSections,
             onToggleSection: widget.rail.toggleSection,
             rowFilter: widget.rail.rowFilter,

@@ -763,6 +763,7 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                     bigRowIds: rail.bigRowIds,
                     onToggleBigRow: widget.rail.toggleBigRow,
                     bigRowOf: widget.rail.bigRowNow,
+                    rowPictures: widget.rail.pictures,
                     expandedLaneGroupKeys: rail.expandedLaneGroupKeys,
                     onToggleLaneGroupKey: widget.rail.toggleLaneGroup,
                     laneGroupOpenOf: _session.layerSwitches.isLaneGroupOpen,

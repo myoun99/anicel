@@ -8,6 +8,7 @@ import 'package:anicel/src/ui/session/tab_rail_wiring.dart';
 import 'package:anicel/src/ui/sliced_value_listenable_builder.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timeline/layer_rail_window.dart';
+import 'package:anicel/src/ui/timeline/row_picture.dart' show RowPictures;
 import 'package:anicel/src/ui/timeline/timeline_orientation.dart';
 import 'package:anicel/src/ui/timeline/timeline_zoom_limits.dart';
 import 'package:anicel/src/ui/timeline_tab_host.dart';
@@ -34,6 +35,7 @@ Future<EditorSessionManager> pumpTimelineHost(
   Size surface = const Size(1400, 700),
   TimelineOrientation orientation = TimelineOrientation.horizontal,
   double pixelsPerFrame = TimelineZoomLimits.referencePixelsPerFrame,
+  RowPictures? pictures,
 }) async {
   final session = EditorSessionManager(initialProject: project);
   final tab = await _timelineTab(
@@ -42,6 +44,7 @@ Future<EditorSessionManager> pumpTimelineHost(
     surface: surface,
     orientation: orientation,
     pixelsPerFrame: pixelsPerFrame,
+    pictures: pictures,
   );
   await tester.pumpWidget(_SessionOwner(session: session, child: tab));
   await tester.pumpAndSettle();
@@ -59,6 +62,7 @@ Future<void> pumpTimelineHostOn(
   Size surface = const Size(1400, 700),
   TimelineOrientation orientation = TimelineOrientation.horizontal,
   double pixelsPerFrame = TimelineZoomLimits.referencePixelsPerFrame,
+  RowPictures? pictures,
 }) async {
   await tester.pumpWidget(
     await _timelineTab(
@@ -67,6 +71,7 @@ Future<void> pumpTimelineHostOn(
       surface: surface,
       orientation: orientation,
       pixelsPerFrame: pixelsPerFrame,
+      pictures: pictures,
     ),
   );
   await tester.pumpAndSettle();
@@ -78,6 +83,7 @@ Future<Widget> _timelineTab(
   required Size surface,
   required TimelineOrientation orientation,
   required double pixelsPerFrame,
+  required RowPictures? pictures,
 }) async {
   await tester.binding.setSurfaceSize(surface);
   addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -106,7 +112,7 @@ Future<Widget> _timelineTab(
     onRulerViewChanged: (_) {},
     timelineRailExtent: railExtents[LayerRailId.timeline],
     xsheetRailExtent: railExtents[LayerRailId.xsheet],
-    rail: TabRailWiring.of(session),
+    rail: TabRailWiring.of(session, pictures: pictures),
     transformOptions: transformTool,
   );
   return MaterialApp(

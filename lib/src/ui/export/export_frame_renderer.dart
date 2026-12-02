@@ -63,6 +63,7 @@ import '../canvas/canvas_layer_stack_view.dart'
         CanvasStackRow,
         FramePage,
         StackedFrame,
+        celAsItself,
         nameTagRows;
 import '../canvas/guide_overlay.dart' show paintGuideLines;
 import '../conte/conte_fonts.dart' show conteTextStyle;
@@ -1135,12 +1136,7 @@ class ExportFrameRenderer {
     _startFrame();
     return _shotOver(cut, 0, [
       for (final cel in cels)
-        CompositeLeaf<CanvasStackRow>(
-          CanvasLayerImageRequest(
-            frameKey: session.brushFrameKeyForCut(cut, row, cel),
-            opacity: 1,
-          ),
-        ),
+        celAsItself(session.brushFrameKeyForCut(cut, row, cel)),
     ], region);
   }
 

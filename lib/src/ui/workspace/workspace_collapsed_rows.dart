@@ -317,6 +317,7 @@ class _WorkspaceCollapsedRows {
       // supposed to end.
       metrics: _collapsedMetrics(),
       big: _foldedTimelineRowIsBig(),
+      pictures: _state._rowPictures,
       // The view state the rail reads, from the same places the timeline tab
       // reads it — not a second opinion, the same getters.
       fxState: session.effectsAndFx.layerFxState(layer.id),

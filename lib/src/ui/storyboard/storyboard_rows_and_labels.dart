@@ -649,6 +649,7 @@ class _StoryboardRowsAndLabels {
         metrics: _headMetrics(_state._rowHeights.transition),
         big: _state._railRows._standsBig(layer),
         onToggleBigRow: widget.onToggleBigRow,
+        pictures: widget.rowPictures,
         onSelectLayer: widget.onSelectLayer,
         onSettledPress: widget.onSettledPress,
         labelDoubleClick: widget.labelDoubleClick,
@@ -905,6 +906,7 @@ class _StoryboardRowsAndLabels {
         metrics: _headMetrics(_state._rowHeights.camera),
         big: _state._railRows._standsBig(head.layer),
         onToggleBigRow: widget.onToggleBigRow,
+        pictures: widget.rowPictures,
         onSelectLayer: widget.onSelectLayer,
         onSettledPress: widget.onSettledPress,
         labelDoubleClick: widget.labelDoubleClick,
@@ -1089,6 +1091,7 @@ class _StoryboardRowsAndLabels {
       metrics: _headMetrics(_state._rowHeights.conte),
       big: _state._railRows._standsBig(head.row),
       onToggleBigRow: widget.onToggleBigRow,
+      pictures: widget.rowPictures,
       onSelectLayer: widget.onSelectLayer,
       onSettledPress: widget.onSettledPress,
       labelDoubleClick: widget.labelDoubleClick,
@@ -1245,6 +1248,7 @@ class _StoryboardRowsAndLabels {
         metrics: _headMetrics(_state._rowHeights.se),
         big: _state._railRows._standsBig(layer),
         onToggleBigRow: widget.onToggleBigRow,
+        pictures: widget.rowPictures,
         // The twirl is the SE row's own (F-360), the timeline's — pressed
         // with the row the label stands for at the press ([BerthRow]).
         hasLanes: _state._railRows._seLanes(track, slot).isNotEmpty,

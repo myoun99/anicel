@@ -3,9 +3,13 @@ import 'dart:ui' as ui;
 
 import 'package:gpu_engine/gpu_engine.dart' show GpuShown;
 
+import '../models/brush_frame_key.dart';
 import '../models/cut.dart';
-import '../services/camera_frame_corners.dart' show CameraView, pictureView;
+import '../models/pasteboard_bounds.dart';
+import '../services/camera_frame_corners.dart'
+    show CameraView, cameraViewOver, pictureView;
 import '../services/playback/frame_demand.dart';
+import 'canvas/canvas_layer_stack_view.dart' show celAsItself;
 import 'editor_session_manager.dart';
 import 'export/export_frame_renderer.dart' show exportFrameGround;
 import 'frame_shots.dart';
@@ -91,6 +95,42 @@ class PanelPictures {
       ground: exportFrameGround,
     );
   }
+
+  /// [cel] of [cut] as itself ([celAsItself]) over the cut's canvas, on no
+  /// ground, [width] pixels wide — seen at [frameIndex], where a movie's
+  /// picture of it is decoded: the picture a big row shows of its cel
+  /// (I-187), over the checker an empty one shows alone.
+  ///
+  /// 🗣️I-187-Q8 (유저 2026-12-02): 「이 레이어랑 프레임 썸네일은 순수한
+  /// 그림만을 보여주는것임. 즉 다른거없이 그 레이어의 그림만 보임」 — through
+  /// no camera, nothing of the rows over or under it, and no paper: its
+  /// clear pixels are clear. Shot as a panel is, so a picture made for this
+  /// shot alone is let go with it (`PlaybackCacheBudget.letGoUnwanted`).
+  Future<ui.Image> cel(
+    Cut cut,
+    BrushFrameKey cel,
+    int frameIndex, {
+    required int width,
+  }) => pictureOfShot(() async {
+    final view = cameraViewOver(cut.canvasSize.canvasRect);
+    await giveWay?.call();
+    await session.movieCels.hydrate(cut, frameIndex);
+    return frameOnTheEngine(
+      session,
+      pictures: session.playbackRig.framePictures,
+      nodes: [celAsItself(cel)],
+      frame: (
+        cut: cut,
+        frameIndex: frameIndex,
+        paintPaper: false,
+        ghosts: FrameGhosts.none,
+      ),
+      view: view,
+      output: view.frameSize.scaledToWidth(width),
+      ground: const ui.Color(0x00000000),
+      cutsToTheCanvas: false,
+    );
+  });
 }
 
 /// What a panel of [cut] at [frameIndex] shows ([pictureView]): its camera

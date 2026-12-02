@@ -135,7 +135,8 @@ class RenderCaches {
   /// frame's picture is the store's (`FramePictureStore`).
 
   /// What the storyboard's and the conte's thumbnails hold — every panel
-  /// picture still inside its budget (one viewer's share of this device).
+  /// picture, and every cel picture a big row shows (I-187), still inside
+  /// their one budget (one viewer's share of this device).
   ///
   /// 🚨PUSHED, for the reason above it: the store lives in the workspace's
   /// State, which the session does not own. Until 2026-09-11 nothing

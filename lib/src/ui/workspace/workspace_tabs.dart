@@ -1090,7 +1090,10 @@ class _WorkspaceTabs {
               },
               timelineRailExtent: _state._railExtents[LayerRailId.timeline],
               xsheetRailExtent: _state._railExtents[LayerRailId.xsheet],
-              rail: TabRailWiring.of(_state.widget.session),
+              rail: TabRailWiring.of(
+                _state.widget.session,
+                pictures: _state._rowPictures,
+              ),
               // The legend's "open onion panel" (UI-R17 #5): already open
               // = the panel flashes in place (the common reveal logic).
               onRevealOnionSkinPanel: () =>
@@ -1151,7 +1154,10 @@ class _WorkspaceTabs {
               // row's head is the timeline's camera row, and turns its lanes
               // there too) and the header graphs (I-89 ①): the timeline's
               // own wiring.
-              rail: TabRailWiring.of(_state.widget.session),
+              rail: TabRailWiring.of(
+                _state.widget.session,
+                pictures: _state._rowPictures,
+              ),
               // And the legend's onion panel door, as the timeline's (F-443).
               onRevealOnionSkinPanel: () =>
                   _state._revealPanel(EditorWorkspace.onionSkinTabId),

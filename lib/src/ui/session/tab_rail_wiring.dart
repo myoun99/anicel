@@ -5,6 +5,7 @@ import '../../models/attached_placement.dart';
 import '../../models/layer_id.dart';
 import '../editor_session_manager.dart';
 import '../timeline/lane_graph.dart' show LaneGraphVerbs, LaneGraphsView;
+import '../timeline/row_picture.dart' show RowPictures;
 import '../timeline/timeline_row_filter.dart';
 import '../timeline/timeline_section_policy.dart';
 import 'session_row_button_presses.dart';
@@ -26,7 +27,7 @@ import 'session_row_button_presses.dart';
 /// ([RailView.drawn]), and takes the view of that build.
 @immutable
 class TabRailWiring {
-  TabRailWiring.of(this._session)
+  TabRailWiring.of(this._session, {this.pictures})
     : expandedLaneLayerIds = _session.railView.expandedLaneLayerIds.value,
       expandedLaneGroupKeys = _session.railView.expandedLaneGroupKeys.value,
       laneGraphs = _session.railView.laneGraphs.value,
@@ -61,6 +62,12 @@ class TabRailWiring {
   void toggleBigRow(LayerId pressed) => _presses.toggleBigRow(pressed);
   bool bigRowNow(LayerId layerId) =>
       _session.railView.bigRowIds.value.contains(layerId);
+
+  /// The pictures a big row shows under its first line
+  /// (`sessionRowPictures`) — held where the workspace holds the panels'
+  /// pictures, which the session does not own; none where no one handed
+  /// them, and the room stays empty.
+  final RowPictures? pictures;
 
   /// The SE / camera sections the toolbar's toggles hide.
   final Set<TimelineSection> hiddenSections;

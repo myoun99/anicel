@@ -32,10 +32,12 @@ import 'dart:ui';
 /// so this is where it lives now; the envelope stamp, the conte page
 /// picture and the conte PDF picture all draw through it.
 ///
-/// The result is centred in [slot] on both axes. A slot with no area is
-/// the caller's question, not this one's: it answers with an empty rect at
+/// The result is centred in [slot] on both axes, or held [lead] of the way
+/// along the room it leaves: 0 holds it to the slot's top left — a big
+/// row's picture (I-187-Q7 「왼쪽에 한 장」). A slot with no area is the
+/// caller's question, not this one's: it answers with an empty rect at
 /// the slot's own origin.
-Rect containRect(Size content, Rect slot) {
+Rect containRect(Size content, Rect slot, {double lead = 0.5}) {
   if (content.width <= 0 || content.height <= 0) {
     return Rect.fromLTWH(slot.left, slot.top, 0, 0);
   }
@@ -43,8 +45,8 @@ Rect containRect(Size content, Rect slot) {
   final width = fillsWidth ? slot.width : content.width * scale;
   final height = fillsWidth ? content.height * scale : slot.height;
   return Rect.fromLTWH(
-    slot.left + (slot.width - width) / 2,
-    slot.top + (slot.height - height) / 2,
+    slot.left + (slot.width - width) * lead,
+    slot.top + (slot.height - height) * lead,
     width,
     height,
   );

@@ -296,6 +296,7 @@ import 'timeline/timeline_row_cross_offset.dart';
 import 'timeline/timeline_horizontal_scrollbar_rail.dart';
 import 'timeline/timeline_layer_controls_header.dart';
 import 'timeline/timeline_legend_menus.dart';
+import 'timeline/row_picture.dart' show RowPictures;
 import 'timeline/timeline_layer_controls_row.dart'
     show
         ControlsRowFace,
@@ -830,6 +831,7 @@ class StoryboardPanel extends StatefulWidget {
     this.onToggleLayerLanes,
     this.bigRowIds = const {},
     this.onToggleBigRow,
+    this.rowPictures,
     this.bigRowOf,
     this.expandedLaneGroupKeys = const {},
     this.onToggleLaneGroupKey,
@@ -1551,6 +1553,10 @@ class StoryboardPanel extends StatefulWidget {
 
   /// A LIVE read of [bigRowIds] — see [layerOnTimesheetOf].
   final bool Function(LayerId layerId)? bigRowOf;
+
+  /// The pictures a big head shows under its first line — the timeline
+  /// row's ([TimelineLayerControlsRow.pictures]), of the layer it wears.
+  final RowPictures? rowPictures;
 
   /// The lane GROUPS twirled open inside those rows, and their twirl — the
   /// timeline rail's own pair, by [laneGroupKey]: a conte row's Transform
@@ -3564,6 +3570,7 @@ class _StoryboardRailHead extends KeptPiece {
     this.graphOpen = false,
     this.big = false,
     this.onToggleBigRow,
+    this.pictures,
   });
 
   /// The row the head stands for — a conte row's seat
@@ -3655,6 +3662,10 @@ class _StoryboardRailHead extends KeptPiece {
   /// on the ROW [rowId] as every verb here is.
   final bool big;
   final ValueChanged<LayerId>? onToggleBigRow;
+
+  /// The pictures a big head shows — a verb as its others are, never a
+  /// fact it is kept by.
+  final RowPictures? pictures;
 
   /// What the head shows: its layer's FACE — never which layer, which a
   /// crossing changes — and what the session answers for the row. The eye
@@ -3770,6 +3781,7 @@ class _StoryboardRailHead extends KeptPiece {
       graphOpen: graphOpen,
       big: big,
       onToggleBigRow: toggleBig == null ? null : (_) => toggleBig(rowId),
+      pictures: pictures,
     );
   }
 }

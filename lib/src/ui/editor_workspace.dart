@@ -81,6 +81,7 @@ import 'brush/tools_panel.dart';
 import 'editor_canvas_area.dart';
 import 'editor_session_manager.dart';
 import 'session/panel_view_memory.dart' show PanelAxes;
+import 'session/session_row_pictures.dart';
 import 'session/tab_rail_wiring.dart';
 import 'session/text_clipboard.dart' show CanvasTextHand, TextCopy;
 import 'shortcuts/editor_action_registry.dart';
@@ -168,6 +169,7 @@ import '../models/timeline_row_address.dart';
 import '../models/working_panel.dart';
 import 'timeline/collapsed_row_overlay.dart';
 import 'timeline/frame_ruler_view.dart';
+import 'timeline/row_picture.dart' show RowPictures;
 import 'timeline/layer_label_controls.dart'
     show layerRailColumnWidthsIn;
 import 'timeline/rail_eyes.dart' show RailEyes;
@@ -1287,6 +1289,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   /// which the projects share.
   late StoryboardCutThumbnailStore _storyboardThumbnails;
 
+  /// The pictures the project on screen's big rows show, held in
+  /// [_storyboardThumbnails] beside the panels' — made with it.
+  late RowPictures _rowPictures;
+
   @override
   void initState() {
     super.initState();
@@ -1494,6 +1500,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
           _brushPresets.resumeChoice(ToolChoice.fromJson(saved)),
     );
     _storyboardThumbnails = _panelPicturesOf(session);
+    _rowPictures = sessionRowPictures(session, _storyboardThumbnails);
     session.memoryPressureTicks.addListener(
       _storyboardThumbnails.respondToMemoryPressure,
     );
@@ -1629,6 +1636,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
           final camera = session.camera.cameraFrameSize;
           return ui.Size(camera.width.toDouble(), camera.height.toDouble());
         },
+        // A big row's cel (I-187), made while the hand rests as a panel's
+        // picture is.
+        renderCel: (cut, cel, frameIndex, width) => PanelPictures(
+          session: session,
+          giveWay: session.playbackRig.prerenderScheduler.untilQuiet,
+        ).cel(cut, cel, frameIndex, width: width),
         // Each row's eye from before the solo (a-solo-redraws-the-conte-
         // panel-pictures-Q1).
         asPictured: session.visibilitySolo.cutAsWithoutSolo,

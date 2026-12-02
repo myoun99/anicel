@@ -1,0 +1,556 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/bitmap_surface.dart';
+import 'package:anicel/src/models/bitmap_tile.dart';
+import 'package:anicel/src/models/brush_frame_cache_invalidation.dart';
+import 'package:anicel/src/models/brush_frame_key.dart';
+import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/cut.dart';
+import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/frame.dart';
+import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/project.dart';
+import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/tile_coord.dart';
+import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/models/track.dart';
+import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/services/playback/editor_cache_invalidation_hub.dart';
+import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/input/value_control_pointers.dart';
+import 'package:anicel/src/ui/session/session_row_pictures.dart';
+import 'package:anicel/src/ui/storyboard_cut_thumbnail_store.dart';
+import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
+import 'package:anicel/src/ui/timeline/row_picture.dart';
+import 'package:anicel/src/ui/timeline/timeline_grid_metrics.dart';
+
+import '../../helpers/named_finders.dart';
+import '../../helpers/storyboard_host.dart';
+import '../../helpers/timeline_host.dart';
+
+/// 🗣️I-187 (유저 2026-12-02): a big row shows the cel it stands on — Q3
+/// 「R2 — R1 + 그 아래 이 행의 지금 프레임 그림 한 장」, Q7 「왼쪽에 한 장」,
+/// Q8 「이 레이어랑 프레임 썸네일은 순수한 그림만을 보여주는것임. 즉 다른거없이
+/// 그 레이어의 그림만 보임」, Q11 E1 「캔버스 크기 체크무늬(TVP 처럼)」 — held
+/// beside the panels' pictures in their one store, by the same code.
+void main() {
+  tearDown(debugClearValueControlPointers);
+
+  Future<ui.Image> solidImage(int width, int height, Color color) async {
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder).drawRect(
+      Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+      Paint()..color = color,
+    );
+    final picture = recorder.endRecording();
+    try {
+      return await picture.toImage(width, height);
+    } finally {
+      picture.dispose();
+    }
+  }
+
+  /// [paint]'s asks, made again whenever a picture lands, until nothing is
+  /// left to render — bounded, so a store that never rests fails here.
+  Future<void> shownUntilIdle(
+    WidgetTester tester,
+    StoryboardCutThumbnailStore store,
+    void Function() paint,
+  ) async {
+    store.addListener(paint);
+    try {
+      await tester.runAsync(() async {
+        paint();
+        for (var wait = 0; store.pending; wait += 1) {
+          if (wait == 400) {
+            fail('the store never came to rest');
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+        }
+      });
+    } finally {
+      store.removeListener(paint);
+    }
+  }
+
+  group('the store holds a cel\'s picture beside the panels\'', () {
+    Cut cut() => Cut(
+      id: const CutId('c'),
+      name: 'C',
+      duration: 12,
+      canvasSize: const CanvasSize(width: 64, height: 36),
+      layers: [
+        Layer(
+          id: const LayerId('a'),
+          name: 'A',
+          frames: [
+            Frame(id: const FrameId('f1'), duration: 1, strokes: const []),
+            Frame(id: const FrameId('f2'), duration: 1, strokes: const []),
+          ],
+        ),
+      ],
+    );
+
+    BrushFrameKey celOf(String frame) => BrushFrameKey(
+      projectId: const ProjectId('p'),
+      trackId: const TrackId('t'),
+      cutId: const CutId('c'),
+      layerId: const LayerId('a'),
+      frameId: FrameId(frame),
+    );
+
+    testWidgets('🚨a cel\'s picture is drawn again when ITS cel is drawn on '
+        '— never for another cel of its cut — and the painters of its cut '
+        'hear it land', (tester) async {
+      final hub = EditorCacheInvalidationHub();
+      final drawn = <String>[];
+      final store = StoryboardCutThumbnailStore(
+        originalSize: () => const ui.Size(1920, 1080),
+        render: (_, _, _, _) => solidImage(2, 2, Colors.black),
+        renderCel: (_, cel, _, _) {
+          drawn.add(cel.frameId.value);
+          return solidImage(2, 2, Colors.black);
+        },
+        invalidationHub: hub,
+      );
+      addTearDown(store.dispose);
+      var heard = 0;
+      store.noticesFor([const CutId('c')]).addListener(() => heard += 1);
+      void paint() {
+        for (final frame in ['f1', 'f2']) {
+          store.celPictureFor(cut(), celOf(frame), 0, shownHeight: 48);
+        }
+      }
+
+      await shownUntilIdle(tester, store, paint);
+      expect(drawn, ['f1', 'f2']);
+      expect(heard, greaterThan(0), reason: 'the cut\'s painters heard');
+      expect(
+        store.celPictureFor(cut(), celOf('f1'), 0, shownHeight: 48),
+        isNotNull,
+      );
+
+      hub.invalidateBrushFrame(
+        BrushFrameCacheInvalidation(frameKey: celOf('f1'), wholeFrame: true),
+      );
+      await tester.pump(Duration.zero);
+      await shownUntilIdle(tester, store, paint);
+      expect(
+        drawn,
+        ['f1', 'f2', 'f1'],
+        reason: 'drawn on, f1 is drawn again — and f2, not drawn on, is not',
+      );
+    });
+
+    testWidgets('a cel asked at another width shows the one in hand until '
+        'that width lands — as a panel\'s does', (tester) async {
+      final store = StoryboardCutThumbnailStore(
+        originalSize: () => const ui.Size(1920, 1080),
+        render: (_, _, _, _) => solidImage(2, 2, Colors.black),
+        renderCel: (_, _, _, width) => solidImage(width, 1, Colors.black),
+      );
+      addTearDown(store.dispose);
+      await shownUntilIdle(
+        tester,
+        store,
+        () => store.celPictureFor(cut(), celOf('f1'), 0, shownHeight: 36),
+      );
+      final small = store.celPictureFor(
+        cut(),
+        celOf('f1'),
+        0,
+        shownHeight: 36,
+      )!;
+      expect(
+        store.celPictureFor(cut(), celOf('f1'), 0, shownHeight: 360),
+        same(small),
+        reason: 'another width of the same cel stands in',
+      );
+      expect(
+        store.celPictureFor(cut(), celOf('f2'), 0, shownHeight: 36),
+        isNull,
+        reason: 'another cel is not this one',
+      );
+    });
+  });
+
+  group('the session\'s pictures: the cel each row shows where it stands', () {
+    const canvas = CanvasSize(width: 64, height: 36);
+
+    Layer drawingRow(String id, Map<int, String> blocks) => Layer(
+      id: LayerId(id),
+      name: id,
+      kind: LayerKind.animation,
+      frames: [
+        for (final frame in {...blocks.values})
+          Frame(id: FrameId(frame), duration: 1, strokes: const []),
+      ],
+      timeline: {
+        for (final MapEntry(key: at, value: frame) in blocks.entries)
+          at: TimelineExposure.drawing(FrameId(frame), length: 3),
+      },
+    );
+
+    Project project() => Project(
+      id: const ProjectId('rows'),
+      name: 'Rows',
+      createdAt: DateTime.utc(2026, 12, 2),
+      tracks: [
+        Track(
+          id: const TrackId('t'),
+          name: 'V',
+          cuts: [
+            Cut(
+              id: const CutId('one'),
+              name: '1',
+              duration: 12,
+              canvasSize: canvas,
+              layers: [
+                // f1 over [0, 3) is inked, f2 over [3, 6) is not; [6, 12)
+                // is a gap.
+                drawingRow('a', {0: 'f1', 3: 'f2'}),
+                Layer(
+                  id: const LayerId('cam'),
+                  name: 'Camera',
+                  kind: LayerKind.camera,
+                  frames: const [],
+                ),
+              ],
+            ),
+            Cut(
+              id: const CutId('two'),
+              name: '2',
+              duration: 12,
+              canvasSize: canvas,
+              layers: [
+                drawingRow('b', {0: 'g1', 3: 'g2'}),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+
+    /// [frame] of [layer] in [cutId] inked — a dab its store holds.
+    void ink(EditorSessionManager s, String cutId, String layer, String frame) {
+      final cut = s.repository
+          .requireProject()
+          .tracks
+          .single
+          .cuts
+          .singleWhere((cut) => cut.id == CutId(cutId));
+      final pixels = Uint8List(defaultCelTileSize * defaultCelTileSize * 4);
+      pixels[3] = 255;
+      s.renderCaches.brushFrameStore.storeBakedSurface(
+        s.brushFrameKeyForCut(cut, LayerId(layer), FrameId(frame)),
+        BitmapSurface(canvasSize: canvas).putTiles([
+          (
+            coord: TileCoord(x: 0, y: 0),
+            tile: BitmapTile(size: defaultCelTileSize, pixels: pixels),
+          ),
+        ]),
+      );
+    }
+
+    ({
+      EditorSessionManager session,
+      StoryboardCutThumbnailStore store,
+      RowPictures pictures,
+      List<(String, int)> drawn,
+    })
+    rows() {
+      final s = EditorSessionManager(initialProject: project());
+      addTearDown(s.dispose);
+      ink(s, 'one', 'a', 'f1');
+      ink(s, 'two', 'b', 'g1');
+      final drawn = <(String, int)>[];
+      final store = StoryboardCutThumbnailStore(
+        originalSize: () => const ui.Size(1920, 1080),
+        render: (_, _, _, _) => solidImage(2, 2, Colors.black),
+        renderCel: (_, cel, frameIndex, _) {
+          drawn.add((cel.frameId.value, frameIndex));
+          return solidImage(2, 2, Colors.black);
+        },
+        invalidationHub: s.renderCaches.cacheInvalidationHub,
+      );
+      addTearDown(store.dispose);
+      return (
+        session: s,
+        store: store,
+        pictures: sessionRowPictures(s, store),
+        drawn: drawn,
+      );
+    }
+
+    testWidgets('🚨a drawing row shows the cel it shows at the cursor — its '
+        'picture once it lands, over its cut\'s canvas; a cel with no '
+        'pixels and a gap show the checker alone', (tester) async {
+      final (:session, :store, :pictures, :drawn) = rows();
+      RowPictureNow? a() =>
+          pictures.at(const LayerId('a'), shownHeight: 48);
+      expect(session.activeCutId, const CutId('one'), reason: '⛔전제');
+
+      session.selectFrameIndex(1);
+      expect(a()?.drawn, isTrue);
+      expect(a()?.canvas, const ui.Size(64, 36));
+      await shownUntilIdle(tester, store, a);
+      expect(drawn, [('f1', 1)], reason: 'the cel at the cursor, there');
+      expect(a()?.image, isNotNull, reason: 'its picture, landed');
+
+      session.selectFrameIndex(4);
+      expect(a()?.drawn, isFalse, reason: 'f2 holds no pixels');
+      session.selectFrameIndex(8);
+      expect(a()?.drawn, isFalse, reason: 'a gap shows no cel');
+      await shownUntilIdle(tester, store, a);
+      expect(drawn, [('f1', 1)], reason: 'nothing to draw is drawn');
+    });
+
+    testWidgets('a row whose cels hold no artwork shows none; a row of a '
+        'cut not stood in shows its cut\'s first frame — where a projection '
+        'row\'s lane labels read it', (tester) async {
+      final (:session, :store, :pictures, :drawn) = rows();
+      session.selectFrameIndex(4);
+      expect(
+        pictures.at(const LayerId('cam'), shownHeight: 48),
+        isNull,
+        reason: 'a camera row has no cel to show',
+      );
+      final b = pictures.at(const LayerId('b'), shownHeight: 48);
+      expect(b?.drawn, isTrue, reason: 'g1 at its first frame, inked');
+      await shownUntilIdle(
+        tester,
+        store,
+        () => pictures.at(const LayerId('b'), shownHeight: 48),
+      );
+      expect(drawn, [('g1', 0)]);
+    });
+
+    testWidgets('a row\'s picture hears the cursor, an edit of its cut and '
+        'a landing of its picture', (tester) async {
+      final (:session, :store, :pictures, drawn: _) = rows();
+      var heard = 0;
+      pictures
+          .noticesFor(const LayerId('a'))
+          .addListener(() => heard += 1);
+      session.selectFrameIndex(2);
+      expect(heard, greaterThan(0), reason: 'the cursor');
+      heard = 0;
+      await shownUntilIdle(
+        tester,
+        store,
+        () => pictures.at(const LayerId('a'), shownHeight: 48),
+      );
+      expect(heard, greaterThan(0), reason: 'its picture landed');
+    });
+  });
+
+  group('the room under a big row\'s first line', () {
+    Project project() => Project(
+      id: const ProjectId('room'),
+      name: 'Room',
+      createdAt: DateTime.utc(2026, 12, 2),
+      tracks: [
+        Track(
+          id: const TrackId('t'),
+          name: 'V',
+          cuts: [
+            Cut(
+              id: const CutId('c'),
+              name: 'C',
+              duration: 12,
+              canvasSize: const CanvasSize(width: 640, height: 360),
+              layers: [
+                for (var i = 0; i < 3; i += 1)
+                  Layer(id: LayerId('l$i'), name: 'L$i', frames: const []),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+
+    /// Pictures that answer one shape for every row, and note who asked.
+    ({RowPictures pictures, List<(LayerId, double)> asked}) asking() {
+      final asked = <(LayerId, double)>[];
+      return (
+        pictures: (
+          at: (layer, {required shownHeight}) {
+            asked.add((layer, shownHeight));
+            return (
+              canvas: const ui.Size(16, 9),
+              image: null,
+              drawn: false,
+            );
+          },
+          noticesFor: (_) => const _Silent(),
+        ),
+        asked: asked,
+      );
+    }
+
+    testWidgets('🚨a big row stands its picture under its first line, past '
+        'its label, held left and clear of the room\'s edges; a small row '
+        'has none', (tester) async {
+      final (:pictures, :asked) = asking();
+      final s = await pumpTimelineHost(
+        tester,
+        project(),
+        surface: const Size(870, 446),
+        pictures: pictures,
+      );
+      expect(find.byType(RowPicture), findsNothing, reason: 'no row is big');
+
+      s.railView.bigRowIds.value = {const LayerId('l1')};
+      await tester.pumpAndSettle();
+      final picture = find.byType(RowPicture);
+      expect(picture, findsOneWidget);
+      final row = tester.getRect(find.named('timeline-layer-row-l1'));
+      final room = tester.getRect(picture);
+      final line = row.height / timelineBigRowRows;
+      expect(
+        room.left,
+        tester.getRect(find.named('timeline-big-row-l1')).left +
+            rowPictureInset,
+        reason: 'past the label, where the first line\'s controls begin',
+      );
+      expect(room.top, row.top + line + rowPictureInset);
+      expect(room.bottom, row.bottom - rowPictureInset);
+      expect(asked.map((ask) => ask.$1).toSet(), {const LayerId('l1')});
+      expect(
+        asked.last.$2,
+        room.height * tester.view.devicePixelRatio,
+        reason: 'it asks for as many device pixels as it shows',
+      );
+
+      s.railView.bigRowIds.value = const {};
+      await tester.pumpAndSettle();
+      expect(find.byType(RowPicture), findsNothing);
+    });
+
+    testWidgets('the conte panel\'s big head stands the same picture', (
+      tester,
+    ) async {
+      final (:pictures, asked: _) = asking();
+      final s = await pumpStoryboardHost(
+        tester,
+        project(),
+        surface: const Size(1600, 900),
+        pictures: pictures,
+      );
+      expect(find.byType(RowPicture), findsNothing);
+      s.railView.bigRowIds.value = {
+        s.repository.requireProject().tracks.single.transitionLayer.id,
+      };
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('storyboard-transition-label-t')),
+          matching: find.byType(RowPicture),
+        ),
+        findsOneWidget,
+        reason: 'a head wears the timeline row, room and all',
+      );
+    });
+  });
+
+  group('what the room paints', () {
+    Future<ui.Image> shot(WidgetTester tester, RowPictureNow now) async {
+      final key = GlobalKey();
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: RepaintBoundary(
+              key: key,
+              child: SizedBox(
+                width: 200,
+                height: 48,
+                child: RowPicture(
+                  layer: const LayerId('l'),
+                  pictures: (
+                    at: (_, {required shownHeight}) => now,
+                    noticesFor: (_) => const _Silent(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      return (await tester.runAsync(
+        () => (key.currentContext!.findRenderObject()! as RenderRepaintBoundary)
+            .toImage(),
+      ))!;
+    }
+
+    Future<Color> pixel(WidgetTester tester, ui.Image image, int x, int y) async {
+      final bytes = (await tester.runAsync(
+        () => image.toByteData(format: ui.ImageByteFormat.rawRgba),
+      ))!;
+      final at = (y * image.width + x) * 4;
+      return Color.fromARGB(
+        bytes.getUint8(at + 3),
+        bytes.getUint8(at),
+        bytes.getUint8(at + 1),
+        bytes.getUint8(at + 2),
+      );
+    }
+
+    testWidgets('🚨its cut\'s canvas held to the left: the cel over the '
+        'checker; an empty one the checker alone; one still to come the '
+        'panels\' wash; nothing past the canvas', (tester) async {
+      const red = Color(0xFFFF0000);
+      final cel = (await tester.runAsync(() => solidImage(16, 9, red)))!;
+      addTearDown(cel.dispose);
+      const canvas = ui.Size(16, 9);
+      // 48 tall over 16:9 is 85⅓ wide, from the left.
+      final drawn = await shot(tester, (
+        canvas: canvas,
+        image: cel,
+        drawn: true,
+      ));
+      expect(await pixel(tester, drawn, 4, 24), red, reason: 'the cel');
+      expect(
+        (await pixel(tester, drawn, 150, 24)).a,
+        0,
+        reason: 'past the canvas, nothing',
+      );
+
+      final empty = await shot(tester, (
+        canvas: canvas,
+        image: null,
+        drawn: false,
+      ));
+      final cell = await pixel(tester, empty, 4, 24);
+      expect(cell.a, 1, reason: 'the checker, opaque');
+      expect(cell, isNot(red));
+      expect((await pixel(tester, empty, 150, 24)).a, 0);
+
+      final waiting = await shot(tester, (
+        canvas: canvas,
+        image: null,
+        drawn: true,
+      ));
+      expect(await pixel(tester, waiting, 4, 24), AppColors.washUp);
+    });
+  });
+}
+
+/// A notice no one gives.
+class _Silent implements Listenable {
+  const _Silent();
+
+  @override
+  void addListener(VoidCallback listener) {}
+
+  @override
+  void removeListener(VoidCallback listener) {}
+}
