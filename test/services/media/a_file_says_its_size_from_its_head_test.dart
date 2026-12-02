@@ -12,6 +12,7 @@ import 'package:anicel/src/services/pdf/pdf_render_service.dart';
 import 'package:anicel/src/services/photoshop/psd_reader.dart'
     show psdHeaderLength;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 
 import '../../helpers/fake_pdf_document.dart';
 import '../../helpers/fake_video_backend.dart';
@@ -99,6 +100,78 @@ void main() {
       ),
       (37, 23),
     );
+  });
+
+  // 🗣️F-637 (2026-12-02): a numbered run's row stands once the sizes of
+  // its pictures are read, so a picture beside the row is asked its size
+  // alone ([readPictureSize]).
+  group('a picture asked its size alone', () {
+    Future<(int, int)?> sizeAlone(
+      WidgetTester tester,
+      String path, {
+      HoldMediaBytes hold = theFileItself,
+    }) async =>
+        said(await tester.runAsync(() => readPictureSize(path, hold)));
+
+    testWidgets('🚨reads it off the FRONT of the file — a PNG, a JPEG and a '
+        'GIF inside the project too large to read whole answer as their '
+        'whole reads do', (tester) async {
+      final files = (await tester.runAsync(
+        () async => [
+          await writeSolidPng(dir, 'a.png', width: 37, height: 23),
+          write('b.jpg', img.encodeJpg(img.Image(width: 41, height: 29))),
+          await writeThreeFrameGif(dir, 'c.gif'),
+        ],
+      ))!;
+      for (final path in files) {
+        final whole = await sizeOf(tester, MediaAssetKind.image, path);
+        expect(whole, isNotNull, reason: 'CONTROL: $path reads whole');
+        // An entry that says it runs on for a terabyte past the picture.
+        final huge = inside(File(path).readAsBytesSync(), length: 1 << 40);
+        final carried = 'carried${path.substring(path.lastIndexOf('.'))}';
+
+        expect(
+          await sizeAlone(tester, carried, hold: huge),
+          whole,
+          reason: path,
+        );
+        expect(
+          await sizeOf(tester, MediaAssetKind.image, carried, hold: huge),
+          isNull,
+          reason: 'CONTROL: $path cannot be read whole from there',
+        );
+      }
+    });
+
+    testWidgets('and off the whole file where its front holds none — a JPEG '
+        'whose notes run on past it', (tester) async {
+      final jpeg = img.encodeJpg(img.Image(width: 41, height: 29));
+      // A comment holds 65,533 bytes at most: two put the picture's size
+      // past the front.
+      final note = [0xFF, 0xFE, 0xFF, 0xFF, ...List.filled(0xFFFD, 0x20)];
+      final noted = write('noted.jpg', [
+        ...jpeg.sublist(0, 2),
+        ...note,
+        ...note,
+        ...jpeg.sublist(2),
+      ]);
+      final front = File(
+        noted,
+      ).readAsBytesSync().sublist(0, ImageViewerDocument.sizeFront);
+      final described = await tester.runAsync(() async {
+        try {
+          (await ui.ImageDescriptor.encoded(
+            await ui.ImmutableBuffer.fromUint8List(front),
+          )).dispose();
+          return true;
+        } on Object {
+          return false;
+        }
+      });
+      expect(described, isFalse, reason: 'CONTROL: the front holds no size');
+
+      expect(await sizeAlone(tester, noted), (41, 29));
+    });
   });
 
   testWidgets('🚨a Photoshop document says its canvas from its HEADER — '

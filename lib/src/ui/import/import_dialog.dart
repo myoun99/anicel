@@ -10,6 +10,7 @@ import '../text/app_strings.dart';
 import '../../controllers/default_project_helpers.dart'
     show newProjectToImportInto;
 import '../../core/progress_share.dart';
+import '../../models/canvas_size.dart';
 import '../../models/import/cut_folder_parse.dart'
     show labelOfPickedPicture;
 import '../../models/import/import_warning.dart';
@@ -138,6 +139,12 @@ class ImportDialog extends StatefulWidget {
     HoldMediaBytes hold,
   )
   readFacts = readMediaFacts;
+
+  /// Test seam: how the size of a picture a listed file runs with is read
+  /// ([readPictureSize]) — for a test that holds the run's whole reads back.
+  @visibleForTesting
+  static Future<CanvasSize?> Function(String path, HoldMediaBytes hold)
+  readSize = readPictureSize;
 
   /// Files the app already holds, handed in by path (files or folders) — a
   /// media row placed, a drag from the pool.
@@ -794,13 +801,13 @@ class _ImportDialogState extends State<ImportDialog> {
       for (final picture in named.pictures)
         picture.file: normalizedMediaPath(_runPicturePath(path, picture)),
     };
-    if (!sizeKeys.values.every(_facts.containsKey)) {
+    if (!sizeKeys.values.every(_sizeRead)) {
       return null;
     }
     return _measuredRuns[key] = sameSizeRunOf(
       named,
       mediaFileName(path),
-      (file) => _facts[sizeKeys[file]]?.size,
+      (file) => _sizeOf(sizeKeys[file]!),
     );
   }
 
@@ -848,12 +855,45 @@ class _ImportDialogState extends State<ImportDialog> {
   /// ([_runOf]), and a press of Import waits for them ([_placeFiles]).
   void _probeRun(String path) {
     for (final picture in _namedRunOf(path)?.pictures ?? const <RunPicture>[]) {
-      _readFacts(
+      _readRunSize(
         _runPicturePath(path, picture),
         wanted: () => _files.contains(path),
       );
     }
   }
+
+  /// The size of each picture a run is measured by ([_probeRun]), read
+  /// alone off the front of its file ([ImportDialog.readSize]), by pool key
+  /// — null for one that could not be read. A listed file's own size is
+  /// its [_facts] too.
+  ///
+  /// 🗣️F-637 (2026-12-02): the run's row stands once these are in, so they
+  /// are never the whole-file reads [_facts] are — the count of pictures
+  /// those read is the listed file's alone to need.
+  final Map<String, CanvasSize?> _runSizes = {};
+
+  /// [path]'s size read in its turn in the line of reads, while [wanted].
+  void _readRunSize(String path, {required bool Function() wanted}) {
+    final key = normalizedMediaPath(path);
+    _factReads = _factReads.then((_) async {
+      if (!mounted || _sizeRead(key) || !wanted()) {
+        return;
+      }
+      final size = await ImportDialog.readSize(path, _holdBytes);
+      if (mounted) {
+        _runSizes[key] = size;
+        _showFactsSoon();
+      }
+    });
+  }
+
+  /// Whether the size of the picture at pool key [key] is read — alone
+  /// ([_runSizes]) or with its file's facts ([_facts]).
+  bool _sizeRead(String key) =>
+      _facts.containsKey(key) || _runSizes.containsKey(key);
+
+  /// The size read of the picture at pool key [key] ([_sizeRead]).
+  CanvasSize? _sizeOf(String key) => _facts[key]?.size ?? _runSizes[key];
 
   /// Whether each MOVIE in the batch has a sound, by its pool key — the
   /// conform answers, and the 「소리」 column asks only of a movie with one.
@@ -877,10 +917,10 @@ class _ImportDialogState extends State<ImportDialog> {
   }
 
   /// Each listed file's facts once they are read ([readMediaFacts]) — its
-  /// size at 1:1 and how many pictures it holds — and each picture's it
-  /// runs with ([_probeRun]), by pool key: null for one that has none, a
-  /// sound, or that could not be read. A file not here is still waiting its
-  /// turn (F-375).
+  /// size at 1:1 and how many pictures it holds — by pool key: null for one
+  /// that has none, a sound, or that could not be read. A file not here is
+  /// still waiting its turn (F-375). The pictures it runs with are measured
+  /// by their size alone ([_runSizes]).
   final Map<String, MediaFacts?> _facts = {};
 
   /// The reads, ONE AT A TIME in the order the files were listed: a

@@ -21,6 +21,7 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/media_asset.dart';
+import 'package:anicel/src/services/media/media_facts.dart';
 import 'package:anicel/src/services/persistence/provider_documents.dart';
 import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -613,6 +614,37 @@ void main() {
       expect([
         for (final frame in added.single.frames) frame.name,
       ], ['1', '3']);
+    });
+
+    testWidgets('🚨the pictures it runs with are asked their size alone — '
+        'never their whole files, which the row\'s own is read for', (
+      tester,
+    ) async {
+      final files = await writeFolder(tester);
+      String name(String path) => path.split(RegExp(r'[\\/]')).last;
+      final whole = <String>[];
+      final alone = <String>[];
+      ImportDialog.readFacts = (kind, path, hold) {
+        whole.add(name(path));
+        return readMediaFacts(kind, path, hold);
+      };
+      ImportDialog.readSize = (path, hold) {
+        alone.add(name(path));
+        return readPictureSize(path, hold);
+      };
+      addTearDown(() {
+        ImportDialog.readFacts = readMediaFacts;
+        ImportDialog.readSize = readPictureSize;
+      });
+
+      await open(tester, [files['A1']!]);
+
+      expect(
+        nameOf(tester, files['A1']!),
+        AppText.strings.imRunSpan('A1', 'A3', 3),
+      );
+      expect(whole, ['A1.png']);
+      expect(alone, ['A2.png', 'A3.png']);
     });
 
     testWidgets('a picture no folder names a run for stands at once — '
