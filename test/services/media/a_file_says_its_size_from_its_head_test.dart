@@ -111,7 +111,11 @@ void main() {
       String path, {
       HoldMediaBytes hold = theFileItself,
     }) async =>
-        said(await tester.runAsync(() => readPictureSize(path, hold)));
+        said(
+          await tester.runAsync<CanvasSize?>(
+            () => readPictureSize(path, hold),
+          ),
+        );
 
     testWidgets('🚨reads it off the FRONT of the file — a PNG, a JPEG and a '
         'GIF inside the project too large to read whole answer as their '

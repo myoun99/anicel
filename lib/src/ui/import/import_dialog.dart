@@ -801,13 +801,13 @@ class _ImportDialogState extends State<ImportDialog> {
       for (final picture in named.pictures)
         picture.file: normalizedMediaPath(_runPicturePath(path, picture)),
     };
-    if (!sizeKeys.values.every(_sizeRead)) {
+    if (!sizeKeys.values.every(_pictureSizeRead)) {
       return null;
     }
     return _measuredRuns[key] = sameSizeRunOf(
       named,
       mediaFileName(path),
-      (file) => _sizeOf(sizeKeys[file]!),
+      (file) => _pictureSizeOf(sizeKeys[file]!),
     );
   }
 
@@ -876,7 +876,7 @@ class _ImportDialogState extends State<ImportDialog> {
   void _readRunSize(String path, {required bool Function() wanted}) {
     final key = normalizedMediaPath(path);
     _factReads = _factReads.then((_) async {
-      if (!mounted || _sizeRead(key) || !wanted()) {
+      if (!mounted || _pictureSizeRead(key) || !wanted()) {
         return;
       }
       final size = await ImportDialog.readSize(path, _holdBytes);
@@ -889,11 +889,11 @@ class _ImportDialogState extends State<ImportDialog> {
 
   /// Whether the size of the picture at pool key [key] is read — alone
   /// ([_runSizes]) or with its file's facts ([_facts]).
-  bool _sizeRead(String key) =>
+  bool _pictureSizeRead(String key) =>
       _facts.containsKey(key) || _runSizes.containsKey(key);
 
-  /// The size read of the picture at pool key [key] ([_sizeRead]).
-  CanvasSize? _sizeOf(String key) => _facts[key]?.size ?? _runSizes[key];
+  /// The size read of the picture at pool key [key] ([_pictureSizeRead]).
+  CanvasSize? _pictureSizeOf(String key) => _facts[key]?.size ?? _runSizes[key];
 
   /// Whether each MOVIE in the batch has a sound, by its pool key — the
   /// conform answers, and the 「소리」 column asks only of a movie with one.
