@@ -1490,6 +1490,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     session.pixelVerbs.shownPicture = () =>
         shownFramePicture(session, guideInk: guideColorOf(context));
     session.textClipboard.canvasText = _canvasTextHand;
+    // The rows a paste with no band spreads down, as this window's panels
+    // draw them.
+    session.clipboard.rowsDrawnIn = _rowsDrawnIn;
     // F-123: what the tools were holding rides with the project — read at
     // each save, put back on open once the library can name the brushes.
     // ⚠️Left on when the project goes behind: the clock saves a tab that is
@@ -1664,6 +1667,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     session.pixelVerbs.cutToolHand = null;
     session.pixelVerbs.shownPicture = null;
     session.textClipboard.canvasText = null;
+    session.clipboard.rowsDrawnIn = null;
     session.memoryPressureTicks.removeListener(
       _storyboardThumbnails.respondToMemoryPressure,
     );
@@ -1700,11 +1704,47 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   /// walk and the flip window while it is the panel being worked in.
   final StoryboardRowsChannel _storyboardRows = StoryboardRowsChannel();
 
+  /// The rows the timeline draws, top to bottom — every row it leaves on
+  /// screen, its lanes included (R10 #19: property rows are stops) — from
+  /// the inputs the grid draws them by.
+  ///
+  /// ★ONE LIST, THREE READERS: the ↑/↓ walk ([_stepDisplayedLayer]), the
+  /// flip window ([_WorkspaceFlipHud.flipHudSnapshot]) and a paste with no
+  /// band, which spreads down them ([_rowsDrawnIn]). ↩️The walk and the
+  /// window each spelled those inputs out — a facet joining the display
+  /// policy had two places to be added, or the keys and the screen
+  /// disagreed.
+  List<TimelineDisplayRow> _timelineRowsOnScreen() {
+    final session = widget.session;
+    return buildTimelineDisplayRows(
+      layers: horizontalLayerDisplayOrder(session.layers),
+      expandedLayerIds: session.railView.expandedLaneLayerIds.value,
+      lanesForLayer: (layer) => timelineLanesForLayer(
+        layer: layer,
+        session: session,
+        expandedGroupKeys: session.railView.expandedLaneGroupKeys.value,
+      ),
+      hiddenSections: session.railView.hiddenSections.value,
+      rowFilter: session.railView.rowFilter.value,
+      attachFoldedRowIds: session.railView.attachFoldedRowIds.value,
+      activeLayerId: session.activeLayerId,
+      fxEnabledOf: session.effectsAndFx.isLayerFxEnabled,
+      stack: session.layers,
+    );
+  }
+
+  /// The rows [panel] draws, top to bottom — the lists its ↑/↓ walk steps
+  /// along — for the frame board ([FrameClipboard.rowsDrawnIn]).
+  List<TimelineRowAddress> _rowsDrawnIn(WorkingPanel panel) =>
+      switch (panel) {
+        WorkingPanel.storyboard => _storyboardRows.rows,
+        WorkingPanel.timeline => [
+          for (final row in _timelineRowsOnScreen()) row.address,
+        ],
+      };
+
   /// ↑/↓ layer nav (UI-R20 #14): steps through the rows the panel being
-  /// worked in DISPLAYS. The inputs must mirror what this state hands the
-  /// timeline tab (row filter, hidden sections, fx resolver) — a facet
-  /// joining the display policy joins here too, or the keys and the screen
-  /// disagree.
+  /// worked in DISPLAYS — on the timeline, [_timelineRowsOnScreen].
   ///
   /// 🗣️유저 2026-09-24: 「v행에 서있다가 위 키 누르면 S1행으로 이동 … 위아래
   /// 이동이 타임라인 내부로 샌다거나 그런거 싹 다 해결」. ↩️The walk was the
@@ -1734,22 +1774,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       return;
     }
     final target = adjacentDisplayedRow(
-      layers: session.layers,
+      rows: _timelineRowsOnScreen(),
       activeLayerId: session.activeLayerId,
       currentRow: session.currentRow,
       direction: direction,
-      hiddenSections: session.railView.hiddenSections.value,
-      rowFilter: session.railView.rowFilter.value,
-      attachFoldedRowIds: session.railView.attachFoldedRowIds.value,
-      // R10 #19: property rows are stops now, so the walk needs the same
-      // lane list the grids draw.
-      expandedLayerIds: session.railView.expandedLaneLayerIds.value,
-      lanesForLayer: (layer) => timelineLanesForLayer(
-        layer: layer,
-        session: session,
-        expandedGroupKeys: session.railView.expandedLaneGroupKeys.value,
-      ),
-      fxEnabledOf: session.effectsAndFx.isLayerFxEnabled,
     );
     if (target == null || target is TrackRowAddress) {
       return;

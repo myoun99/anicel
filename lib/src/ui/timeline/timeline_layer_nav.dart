@@ -1,10 +1,6 @@
-import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/timeline_row_address.dart';
-import 'layer_timeline_display_adapter.dart';
 import 'property_lane_model.dart';
-import 'timeline_row_filter.dart';
-import 'timeline_section_policy.dart';
 
 /// The DISPLAYED-layer step target for the ↑/↓ layer nav (UI-R20 #14,
 /// TVP-style): walks the rows exactly as the timeline stacks them — the
@@ -30,37 +26,22 @@ import 'timeline_section_policy.dart';
 ///
 /// Returns the row's ADDRESS, because a lane row is not a layer — but it
 /// always names its owner, so the caller can keep the drawing target on
-/// the layer the property belongs to. Pass [lanesForLayer] and
-/// [expandedLayerIds] to include lanes; omit them and the walk is exactly
-/// the layer-row walk it always was.
+/// the layer the property belongs to.
+///
+/// [rows] are the timeline's rows on screen, built by the grid's own
+/// builder ([buildTimelineDisplayRows]) over the horizontal display order —
+/// lanes where they are open. R27 #27: a collapsed folder's members are not
+/// on screen, so the walk must not stop on them ("접혀져있으면 표시된거만
+/// 선택하는 룰") — the row builder already drops them. FOLDER rows
+/// themselves are ordinary stops: they are layers, so the old "step OVER
+/// the header, it only carries a representative member" special case is
+/// gone.
 TimelineRowAddress? adjacentDisplayedRow({
-  required List<Layer> layers,
+  required List<TimelineDisplayRow> rows,
   required LayerId? activeLayerId,
   required int direction,
   TimelineRowAddress? currentRow,
-  Set<TimelineSection> hiddenSections = const {},
-  TimelineRowFilter rowFilter = TimelineRowFilter.none,
-  Set<LayerId> attachFoldedRowIds = const {},
-  Set<LayerId> expandedLayerIds = const {},
-  List<PropertyLaneRow> Function(Layer layer)? lanesForLayer,
-  bool Function(LayerId layerId)? fxEnabledOf,
 }) {
-  // R27 #27: a collapsed folder's members are not on screen, so the walk
-  // must not stop on them ("접혀져있으면 표시된거만 선택하는 룰") — the row
-  // builder already drops them. FOLDER rows themselves are ordinary stops:
-  // they are layers, so the old "step OVER the header, it only carries a
-  // representative member" special case is gone.
-  final rows = buildTimelineDisplayRows(
-    layers: horizontalLayerDisplayOrder(layers),
-    expandedLayerIds: expandedLayerIds,
-    lanesForLayer: lanesForLayer ?? (_) => const [],
-    hiddenSections: hiddenSections,
-    rowFilter: rowFilter,
-    attachFoldedRowIds: attachFoldedRowIds,
-    activeLayerId: activeLayerId,
-    fxEnabledOf: fxEnabledOf,
-    stack: layers,
-  );
   if (rows.isEmpty || direction == 0) {
     return null;
   }

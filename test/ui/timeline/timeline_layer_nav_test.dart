@@ -6,6 +6,7 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/layer_mark.dart';
 import 'package:anicel/src/models/layer_process.dart';
+import 'package:anicel/src/ui/timeline/layer_timeline_display_adapter.dart';
 import 'package:anicel/src/ui/timeline/property_lane_model.dart';
 import 'package:anicel/src/ui/timeline/timeline_layer_nav.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_filter.dart';
@@ -33,6 +34,28 @@ Layer _layer(
 /// [cam, s1, c, b, a] (camera section on top, drawing at the bottom).
 final _navOwner = Object();
 
+/// [layers]' rows as the timeline puts them on screen — the grid's own
+/// builder over the horizontal display order, as the workspace builds them
+/// for the walk (`_timelineRowsOnScreen`).
+List<TimelineDisplayRow> _rowsOf(
+  List<Layer> layers, {
+  LayerId? activeLayerId,
+  Set<TimelineSection> hiddenSections = const {},
+  TimelineRowFilter rowFilter = TimelineRowFilter.none,
+  Set<LayerId> attachFoldedRowIds = const {},
+  Set<LayerId> expandedLayerIds = const {},
+  List<PropertyLaneRow> Function(Layer layer)? lanesForLayer,
+}) => buildTimelineDisplayRows(
+  layers: horizontalLayerDisplayOrder(layers),
+  expandedLayerIds: expandedLayerIds,
+  lanesForLayer: lanesForLayer ?? (_) => const [],
+  hiddenSections: hiddenSections,
+  rowFilter: rowFilter,
+  attachFoldedRowIds: attachFoldedRowIds,
+  activeLayerId: activeLayerId,
+  stack: layers,
+);
+
 void main() {
   final stack = [
     _layer('a'),
@@ -52,12 +75,16 @@ void main() {
     // R10 renamed the walk and gave it row ADDRESSES, because it stops on
     // property rows now. With no lane provider it is the layer-row walk it
     // always was, which is what this file pins.
+    final activeLayerId = active == null ? null : LayerId(active);
     final row = adjacentDisplayedRow(
-      layers: layers ?? stack,
-      activeLayerId: active == null ? null : LayerId(active),
+      rows: _rowsOf(
+        layers ?? stack,
+        activeLayerId: activeLayerId,
+        hiddenSections: hidden,
+        rowFilter: filter,
+      ),
+      activeLayerId: activeLayerId,
       direction: direction,
-      hiddenSections: hidden,
-      rowFilter: filter,
     );
     return row is LayerRowAddress ? row.layerId : null;
   }
@@ -133,10 +160,13 @@ void main() {
     // Folded: the attach row skips — base ↑ lands on other.
     expect(
       adjacentDisplayedRow(
-        layers: attachStack,
+        rows: _rowsOf(
+          attachStack,
+          activeLayerId: const LayerId('base'),
+          attachFoldedRowIds: {const LayerId('up1')},
+        ),
         activeLayerId: const LayerId('base'),
         direction: -1,
-        attachFoldedRowIds: {const LayerId('up1')},
       ),
       const LayerRowAddress(LayerId('other')),
     );
@@ -166,12 +196,15 @@ void main() {
 
     TimelineRowAddress? walk(TimelineRowAddress from, int direction) =>
         adjacentDisplayedRow(
-          layers: twoLayers,
+          rows: _rowsOf(
+            twoLayers,
+            activeLayerId: const LayerId('lower'),
+            expandedLayerIds: {const LayerId('lower'), const LayerId('upper')},
+            lanesForLayer: oneLane,
+          ),
           activeLayerId: const LayerId('lower'),
           currentRow: from,
           direction: direction,
-          expandedLayerIds: {const LayerId('lower'), const LayerId('upper')},
-          lanesForLayer: oneLane,
         );
 
     test('a property row is a STOP, not something the walk skips — before '
@@ -222,7 +255,7 @@ void main() {
         'was, so every caller that has no lane state is unaffected', () {
       expect(
         adjacentDisplayedRow(
-          layers: twoLayers,
+          rows: _rowsOf(twoLayers, activeLayerId: const LayerId('lower')),
           activeLayerId: const LayerId('lower'),
           direction: -1,
         ),

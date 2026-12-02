@@ -13,6 +13,7 @@ import '../../models/timeline_coverage.dart' show coveringDrawingBlockAt;
 import '../../models/timeline_row_address.dart';
 import '../../models/track_projection_row.dart' show trackIdOfProjectionRow;
 import '../../models/track_id.dart';
+import '../../models/working_panel.dart';
 import '../../services/command.dart' show WorkAhead;
 import '../dialogs/app_progress_dialog.dart' show AppWaitWindow;
 import '../dialogs/behind_the_wait_window.dart';
@@ -1451,7 +1452,7 @@ class StoryboardToolbarPanelContext
   /// band the four answered false outright.
   @override
   ClipboardPlace? get clipboardPlace => _timelinesCells != null
-      ? session.clipboard.timelinePlace
+      ? session.clipboard.timelinePlaceIn(WorkingPanel.storyboard)
       : session.clipboard.storyboardPlace;
 
   /// Delete's ladder, said of this panel: the cut selection (the session's
