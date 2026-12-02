@@ -2674,7 +2674,10 @@ fn spared(laid: &[Laid], batches: &[Batch], tiles: &[(i32, i32)]) -> Vec<Laid> {
 /// 🔬A LIST FOR EACH TILE WAS A WALK'S LAYING (브러시/렌더링 2026-12-02):
 /// one made for each output tile at each row, a compose's laying took 105
 /// µs a walk — 0.4 ms of each step of a drag over S5_BA cut 352, BG-1 ·
-/// Conte · TAP turned, on the main PC in a quiet window.
+/// Conte · TAP turned, on the main PC in a quiet window. Laid in one list,
+/// and the passes' words on the plan ([`passes_on_the_plan`]), the compose
+/// door took 59 to 108 ms over the drag's 60 steps (median 86) against 72
+/// to 127 (median 97) — nine runs of each, in turn, in one window.
 #[derive(Default)]
 struct Reads {
     pages: Vec<u16>,
