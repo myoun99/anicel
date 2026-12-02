@@ -13,6 +13,7 @@ import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/brush_history_policy.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/models/storyboard_timeline_layout.dart';
 import 'package:anicel/src/services/brush_frame_edit_session_store.dart';
 import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
 import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart'
@@ -126,9 +127,44 @@ void main() {
       parseAnicelZipLayoutFile(copy),
       'reopened-unchanged',
     );
+    _duplicateDeleteUndo(again);
+    final beforeUndone = parseAnicelZipLayoutFile(copy);
+    await _save(again, copy, 'dup-del-undo');
+    _sayWritten(beforeUndone, parseAnicelZipLayoutFile(copy), 'dup-del-undo');
     final whole = '${folder.path.replaceAll(r'\', '/')}/whole.anicel';
     await _save(again, whole, 'whole');
   }, timeout: const Timeout(Duration(minutes: 30)));
+}
+
+/// 검증/서피스 12-02 (F-534 넷째 판): on the 1500-cut file a Ctrl+S after
+/// this hand took 34.5 s to first change the file. The first three cuts
+/// dragged over on the cut row, 「複製」, the selection deleted, Ctrl+Z
+/// twice — the project is as it was, and what the save takes for changed
+/// is what is read.
+void _duplicateDeleteUndo(EditorSessionManager s) {
+  final cuts = buildStoryboardTimelineLayout(s.repository.requireProject());
+  final watch = Stopwatch()..start();
+  s.selectCut(cuts[0].cutId);
+  s.updateStoryboardCutSelectionByFrame(
+    anchorGlobalFrame: cuts[0].startFrame,
+    headGlobalFrame: cuts[2].startFrame,
+  );
+  final selected = s.storyboardRows.storyboardSelectedCutIds.length;
+  s.cutVerbs.duplicateActiveCut();
+  final duplicated = watch.elapsedMilliseconds;
+  s.cutVerbs.deleteActiveCut();
+  final deleted = watch.elapsedMilliseconds;
+  s.historyManager
+    ..undo()
+    ..undo();
+  final store = s.renderCaches.brushFrameStore;
+  _say(
+    'dup-del-undo selected=$selected duplicate=${duplicated}ms '
+    'delete=${deleted - duplicated}ms '
+    'undo-twice=${watch.elapsedMilliseconds - deleted}ms '
+    'cuts=${buildStoryboardTimelineLayout(s.repository.requireProject()).length}'
+    '/${cuts.length} dirty-cels=${store.dirtyCelKeysSinceSave.length}',
+  );
 }
 
 /// What pressing [key]'s cel as a save does costs, here: its stream off
