@@ -1431,26 +1431,21 @@ final GpuEngine _engine;
   LandsAgain? madeBy(BitmapTile tile) => _slotNow(tile)?.made?.by;
 
   /// What the records of the landings made here still hold
-  /// ([LandsAgain.countHeld]) — each record once, however many tiles it
-  /// stands for, and each thing once, however many records hold it: none
-  /// [counted] has, which an identity set of what other rows count hands
-  /// in, and each counted here put in it.
+  /// ([LandsAgain.countHeld]) — each thing once, however many tiles and
+  /// records stand on it: none [counted] has, which an identity set of
+  /// what other rows count hands in, and each counted here put in it.
   ///
   /// A record lives as long as a tile it stands for keeps it ([_Keeps]),
   /// which a slot let go of keeps no more ([_letGo]): every slot that does
   /// is on [_stored], so the walk reaches all.
   int recordsHold(Set<Object> counted) {
-    final records = Set<LandsAgain>.identity();
     var bytes = 0;
     for (final slot in _stored) {
-      final record = slot.made?.by;
-      if (record != null && records.add(record)) {
-        record.countHeld((what, held) {
-          if (counted.add(what)) {
-            bytes += held;
-          }
-        });
-      }
+      slot.made?.by.countHeld((what, held) {
+        if (counted.add(what)) {
+          bytes += held;
+        }
+      });
     }
     return bytes;
   }
