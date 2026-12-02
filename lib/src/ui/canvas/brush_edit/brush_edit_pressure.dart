@@ -468,9 +468,9 @@ class _BrushEditPressure {
       _sidecarTouched = false;
       _heldRepeats.clear();
       _openingForces.clear();
-      _path.press(event.timeStamp);
+      _path.press(event.timeStamp, event.position);
     } else {
-      _path.take(event.timeStamp);
+      _path.take(event.timeStamp, event.position);
     }
     final pressure = pressureOf(event);
     if (pressure.read || opening) {

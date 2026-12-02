@@ -1,3 +1,5 @@
+import 'dart:ui' show Offset;
+
 /// How a contact's points came in, each at its own time (`PenPath`): how
 /// many, how long after the press the first move's came, and the longest
 /// wait between two — in the stroke's opening and in all of it. The input
@@ -12,39 +14,56 @@
 /// apart — the OS kept them, or they came merged and no datum took them —,
 /// one of a frame's length that they came and the line was laid straight
 /// from them.
+///
+/// 🗣️F-611 (12-03, build 1105): the opening wait came back a frame long
+/// (`1st=21ms open=21ms max=21ms`, every later wait ~4 ms) — the points
+/// came, and the first step's chord is the straight. How FAR that first
+/// step reaches says why the OS gave none before it: about the same reach
+/// stroke after stroke says it holds a touch's first moves until the
+/// finger leaves a ring (⚠️unverified), a short one that the hand rested.
+/// `1st=21ms/9pt` — logical pixels, an iPhone's points.
 class PenPathTally {
   /// The stretch after the press the `open` wait is taken over — longer
   /// than the user's 「약 0.1초」, so a wait that ends past it still counts.
   static const Duration opening = Duration(milliseconds: 150);
 
   Duration? _pressed;
+  Offset? _pressedWhere;
   Duration? _last;
   int _points = 0;
   Duration? _firstMove;
+  double? _firstStep;
   Duration _openingWait = Duration.zero;
   Duration _longestWait = Duration.zero;
 
-  /// A contact's first point, at [at]: the count starts afresh.
-  void press(Duration at) {
+  /// A contact's first point, at [at] and [where]: the count starts afresh.
+  void press(Duration at, Offset where) {
     _pressed = at;
+    _pressedWhere = where;
     _last = at;
     _points = 1;
     _firstMove = null;
+    _firstStep = null;
     _openingWait = Duration.zero;
     _longestWait = Duration.zero;
   }
 
-  /// The contact's next point, at [at] — nothing before its [press].
-  void take(Duration at) {
+  /// The contact's next point, at [at] and [where] — nothing before its
+  /// [press].
+  void take(Duration at, Offset where) {
     final pressed = _pressed;
+    final pressedWhere = _pressedWhere;
     final last = _last;
-    if (pressed == null || last == null) {
+    if (pressed == null || pressedWhere == null || last == null) {
       return;
     }
     final wait = at - last;
     _points += 1;
     _last = at;
-    _firstMove ??= wait;
+    if (_firstMove == null) {
+      _firstMove = wait;
+      _firstStep = (where - pressedWhere).distance;
+    }
     if (wait > _longestWait) {
       _longestWait = wait;
     }
@@ -61,13 +80,17 @@ class PenPathTally {
     }
     final line =
         'path pts=$_points'
-        ' 1st=${_ms(_firstMove)}'
+        ' 1st=${_ms(_firstMove)}${_pt(_firstStep)}'
         ' open=${_ms(_openingWait)}'
         ' max=${_ms(_longestWait)}';
     _pressed = null;
+    _pressedWhere = null;
     _last = null;
     return line;
   }
+
+  static String _pt(double? step) =>
+      step == null ? '' : '/${step.round()}pt';
 
   static String _ms(Duration? wait) {
     if (wait == null) {
