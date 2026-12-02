@@ -1344,14 +1344,7 @@ class FrameClipboard implements BringsMedia {
         );
         continue;
       }
-      final lift = band == null
-          ? null
-          : line == null
-          ? (index: band.startOn(target.id), count: band.length)
-          : (
-              index: line.single.start,
-              count: line.single.endExclusive - line.single.start,
-            );
+      final lift = _liftOn(band, target);
       final hangs = independent && blocksLandAsPicturesOn(target);
       if (!hangs && _holdsAPictureOnceLifted(target, lift)) {
         continue;
@@ -1376,6 +1369,25 @@ class FrameClipboard implements BringsMedia {
       );
     }
     return landings;
+  }
+
+  /// What [band] lifts off [target]: its frames on the row's own axis, or
+  /// — on a conte line's one piece — that piece (I-73-cross-cut-sweep).
+  /// Null with no band.
+  static ({int index, int count})? _liftOn(
+    _ClipboardBand? band,
+    Layer target,
+  ) {
+    if (band == null) {
+      return null;
+    }
+    return switch (band.lineOf[target.id]) {
+      [final piece] => (
+        index: piece.start,
+        count: piece.endExclusive - piece.start,
+      ),
+      _ => (index: band.startOn(target.id), count: band.length),
+    };
   }
 
   /// [mine] landing on a conte [line] of more than one piece — a band over

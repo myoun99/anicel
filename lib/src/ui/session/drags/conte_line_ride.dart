@@ -159,103 +159,6 @@ class ConteLineRide {
     );
   }
 
-  /// The conte's share of the band: its cuts' rows, the band's pieces of
-  /// them, and where its first whole panel starts on the track.
-  static ({List<ConteLineCut> line, List<ConteLinePiece> band, int runStart})?
-  _conteOf(
-    List<StoryboardTimelineLayoutEntry> entries,
-    TrackFrameRangeSelection live,
-  ) {
-    final pieces = conteRowPieces(
-      entries,
-      seat: 0,
-      start: live.startFrame,
-      endExclusive: live.endFrameExclusive,
-    );
-    final runStart = _firstWholePanelStart(pieces);
-    if (runStart == null) {
-      return null;
-    }
-    return (
-      line: [
-        for (final entry in entries)
-          (cutId: entry.cut.id, row: conteRowAtSeat(entry.cut, 0)!),
-      ],
-      band: _linePieces(pieces),
-      runStart: runStart,
-    );
-  }
-
-  /// [pieces] as the line's cuts' pieces.
-  static List<ConteLinePiece> _linePieces(List<ConteRowPiece> pieces) => [
-    for (final piece in pieces)
-      (
-        cutId: piece.entry.cut.id,
-        start: piece.start,
-        endExclusive: piece.endExclusive,
-      ),
-  ];
-
-  /// [band]'s frames on [line] — a line of [lines], [band] its pieces of
-  /// the line's cuts — and where the first block it holds whole there
-  /// starts; null where it holds none.
-  static ({int start, int endExclusive, int groupStart})? _heldOn(
-    ConteTrackLines lines,
-    Layer line,
-    List<ConteLinePiece> band,
-  ) {
-    if (band.isEmpty) {
-      return null;
-    }
-    final start = lines.lineFrameOf(band.first.cutId, band.first.start);
-    final end = lines.lineFrameOf(band.last.cutId, band.last.endExclusive);
-    if (start == null || end == null) {
-      return null;
-    }
-    final first = drawingBlocks(ghostFreeTimeline(line))
-        .where(
-          (block) =>
-              block.startIndex >= start && block.endIndexExclusive <= end,
-        )
-        .firstOrNull;
-    return first == null
-        ? null
-        : (start: start, endExclusive: end, groupStart: first.startIndex);
-  }
-
-  /// The free row at [seat] the band holds whole blocks of, on its line —
-  /// null where it holds none, or where a cut's row there is a synced one:
-  /// its blocks are its conte's, and go with them.
-  static _FreeLine? _freeLineOf(
-    List<StoryboardTimelineLayoutEntry> entries,
-    ConteTrackLines lines,
-    TrackFrameRangeSelection live,
-    int seat,
-  ) {
-    final pieces = conteRowPieces(
-      entries,
-      seat: seat,
-      start: live.startFrame,
-      endExclusive: live.endFrameExclusive,
-    );
-    if (pieces.any((piece) => isSyncedAttachedLayer(piece.layer))) {
-      return null;
-    }
-    final line = lines.rowAt(seat);
-    final held = line == null
-        ? null
-        : _heldOn(lines, line, _linePieces(pieces));
-    return held == null
-        ? null
-        : (
-            seat: seat,
-            line: line!,
-            start: held.start,
-            endExclusive: held.endExclusive,
-            groupStart: held.groupStart,
-          );
-  }
-
   final ProjectAccess _project;
 
   /// The track's cuts that hold a conte, in track order, as they lay when
@@ -675,18 +578,115 @@ class ConteLineRide {
     }
     return true;
   }
+}
 
-  /// Where the first panel [pieces] hold whole starts on the track; null
-  /// where they hold none.
-  static int? _firstWholePanelStart(List<ConteRowPiece> pieces) {
-    for (final piece in pieces) {
-      for (final block in drawingBlocks(ghostFreeTimeline(piece.layer))) {
-        if (block.startIndex >= piece.start &&
-            block.endIndexExclusive <= piece.endExclusive) {
-          return conteRowGlobalFrameOf(piece.entry, block.startIndex);
-        }
-      }
-    }
+/// The conte's share of the band: its cuts' rows, the band's pieces of
+/// them, and where its first whole panel starts on the track.
+({List<ConteLineCut> line, List<ConteLinePiece> band, int runStart})?
+_conteOf(
+  List<StoryboardTimelineLayoutEntry> entries,
+  TrackFrameRangeSelection live,
+) {
+  final pieces = conteRowPieces(
+    entries,
+    seat: 0,
+    start: live.startFrame,
+    endExclusive: live.endFrameExclusive,
+  );
+  final runStart = _firstWholePanelStart(pieces);
+  if (runStart == null) {
     return null;
   }
+  return (
+    line: [
+      for (final entry in entries)
+        (cutId: entry.cut.id, row: conteRowAtSeat(entry.cut, 0)!),
+    ],
+    band: _linePieces(pieces),
+    runStart: runStart,
+  );
+}
+
+/// [pieces] as the line's cuts' pieces.
+List<ConteLinePiece> _linePieces(List<ConteRowPiece> pieces) => [
+  for (final piece in pieces)
+    (
+      cutId: piece.entry.cut.id,
+      start: piece.start,
+      endExclusive: piece.endExclusive,
+    ),
+];
+
+/// [band]'s frames on [line] — a line of [lines], [band] its pieces of
+/// the line's cuts — and where the first block it holds whole there
+/// starts; null where it holds none.
+({int start, int endExclusive, int groupStart})? _heldOn(
+  ConteTrackLines lines,
+  Layer line,
+  List<ConteLinePiece> band,
+) {
+  if (band.isEmpty) {
+    return null;
+  }
+  final start = lines.lineFrameOf(band.first.cutId, band.first.start);
+  final end = lines.lineFrameOf(band.last.cutId, band.last.endExclusive);
+  if (start == null || end == null) {
+    return null;
+  }
+  final first = drawingBlocks(ghostFreeTimeline(line))
+      .where(
+        (block) =>
+            block.startIndex >= start && block.endIndexExclusive <= end,
+      )
+      .firstOrNull;
+  return first == null
+      ? null
+      : (start: start, endExclusive: end, groupStart: first.startIndex);
+}
+
+/// The free row at [seat] the band holds whole blocks of, on its line —
+/// null where it holds none, or where a cut's row there is a synced one:
+/// its blocks are its conte's, and go with them.
+_FreeLine? _freeLineOf(
+  List<StoryboardTimelineLayoutEntry> entries,
+  ConteTrackLines lines,
+  TrackFrameRangeSelection live,
+  int seat,
+) {
+  final pieces = conteRowPieces(
+    entries,
+    seat: seat,
+    start: live.startFrame,
+    endExclusive: live.endFrameExclusive,
+  );
+  if (pieces.any((piece) => isSyncedAttachedLayer(piece.layer))) {
+    return null;
+  }
+  final line = lines.rowAt(seat);
+  final held = line == null
+      ? null
+      : _heldOn(lines, line, _linePieces(pieces));
+  return held == null
+      ? null
+      : (
+          seat: seat,
+          line: line!,
+          start: held.start,
+          endExclusive: held.endExclusive,
+          groupStart: held.groupStart,
+        );
+}
+
+/// Where the first panel [pieces] hold whole starts on the track; null
+/// where they hold none.
+int? _firstWholePanelStart(List<ConteRowPiece> pieces) {
+  for (final piece in pieces) {
+    for (final block in drawingBlocks(ghostFreeTimeline(piece.layer))) {
+      if (block.startIndex >= piece.start &&
+          block.endIndexExclusive <= piece.endExclusive) {
+        return conteRowGlobalFrameOf(piece.entry, block.startIndex);
+      }
+    }
+  }
+  return null;
 }
