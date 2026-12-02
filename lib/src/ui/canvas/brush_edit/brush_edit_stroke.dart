@@ -41,6 +41,7 @@ class _BrushEditStroke {
     _state._activeStrokeInputSettings = strokeSettings;
     _state._opening.startContact(
       _state._pressure.noteSample(press, opening: true),
+      fillsTheFirstGap: _BrushEditOpening.fillsTheFirstGapOf(event.kind),
     );
     _arm(
       strokeSettings,
@@ -310,20 +311,7 @@ class _BrushEditStroke {
     required ({bool pressure, bool speed}) read,
   }) {
     StrokeSteps.sampled();
-    // The stabilizer smooths BEFORE clipping/interpolation, so every
-    // downstream consumer (overlay, commit, replay) sees one chain — the
-    // three-route parity holds by construction (P7). A held sample reaches
-    // it when it is painted, in the order it came, at the time it came,
-    // with the readings it is painted with.
-    void paint() {
-      final stabilizer = _state._stabilizer;
-      if (stabilizer == null) {
-        advanceStrokeThroughGuides(penPosition);
-      } else {
-        _paintSteadied(stabilizer.follow(penPosition, _readings, at: at));
-        _keepSteadying();
-      }
-    }
+    void paint() => paintSampleAt(penPosition, at: at);
     if (_state._opening.holds(
       paint,
       penPosition: penPosition,
@@ -333,6 +321,25 @@ class _BrushEditStroke {
       return;
     }
     paint();
+  }
+
+  /// The pen at [penPosition], taken [at], into the line — a sample as it
+  /// came, as it waited, or one of the points an iOS finger's first
+  /// segment is filled with ([_BrushEditOpening]).
+  ///
+  /// The stabilizer smooths BEFORE clipping/interpolation, so every
+  /// downstream consumer (overlay, commit, replay) sees one chain — the
+  /// three-route parity holds by construction (P7). A held sample reaches
+  /// it when it is painted, in the order it came, at the time it came,
+  /// with the readings it is painted with.
+  void paintSampleAt(CanvasPoint penPosition, {required Duration at}) {
+    final stabilizer = _state._stabilizer;
+    if (stabilizer == null) {
+      advanceStrokeThroughGuides(penPosition);
+    } else {
+      _paintSteadied(stabilizer.follow(penPosition, _readings, at: at));
+      _keepSteadying();
+    }
   }
 
   /// The pen's line starts steadying at [at], on the press — or steadies

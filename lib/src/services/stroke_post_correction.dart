@@ -1,7 +1,6 @@
-import 'dart:math' as math;
-
 import '../core/neighbour_pairs.dart';
 import '../models/canvas_point.dart';
+import 'bezier_laying.dart';
 import 'input/pen_readings.dart';
 import 'stroke_corners.dart';
 
@@ -56,9 +55,6 @@ List<PenPoint> postCorrected(
         (position: position, readings: _readingsAt(drawn, along, at)),
   ];
 }
-
-/// The longest step a piece of the curve is laid in.
-const double _stepSpan = 2;
 
 /// How far along [line] each of its points stands.
 List<double> _distancesAlong(List<PenPoint> line) {
@@ -176,44 +172,19 @@ List<_Piece> _spline(List<CanvasPoint> points, List<double> places) {
 CanvasPoint _mirrored(CanvasPoint end, CanvasPoint next) =>
     CanvasPoint(x: 2 * end.x - next.x, y: 2 * end.y - next.y);
 
-/// [piece] laid in equal steps of its parameter, each no longer than
-/// [_stepSpan]: a Bézier moves no faster than its degree times its longest
-/// leg, so that many steps of that speed are short enough.
-///
-/// ⛔Not counted from the chord between its ends: a curve that bulges past
-/// its chord was laid in steps longer than that.
+/// [piece] laid as a stroke lays a curve ([laidBezier]), each point with
+/// where along the drawn line it stands — its readings are read there.
 List<_CurvePoint> _laid(_Piece piece) {
   final (:controls, :fromAt, :toAt) = piece;
-  var longestLeg = 0.0;
-  for (final (from, to) in neighbourPairs(controls)) {
-    longestLeg = math.max(longestLeg, from.distanceTo(to));
-  }
-  final fastest = (controls.length - 1) * longestLeg;
-  final steps = (fastest / _stepSpan).ceil().clamp(1, 1 << 16);
+  final points = laidBezier(controls);
+  final steps = points.length;
   return [
     for (var step = 1; step <= steps; step += 1)
       (
-        position: _bezierAt(controls, step / steps),
+        position: points[step - 1],
         at: fromAt + (toAt - fromAt) * step / steps,
       ),
   ];
-}
-
-/// The Bézier on [controls] at [t], in its Bernstein form — which lands on
-/// the last control exactly at 1, as the line's own end is.
-CanvasPoint _bezierAt(List<CanvasPoint> controls, double t) {
-  final degree = controls.length - 1;
-  var x = 0.0;
-  var y = 0.0;
-  var ways = 1;
-  for (var k = 0; k <= degree; k += 1) {
-    final weight =
-        (ways * math.pow(1 - t, degree - k) * math.pow(t, k)).toDouble();
-    x += weight * controls[k].x;
-    y += weight * controls[k].y;
-    ways = ways * (degree - k) ~/ (k + 1);
-  }
-  return CanvasPoint(x: x, y: y);
 }
 
 /// What the pen read [at] that far along [line].

@@ -33,6 +33,19 @@ class StrokeCorners {
   /// The least turn that is a corner: 70°.
   static const double _sharpest = 70 * math.pi / 180;
 
+  /// Whether the way from [back] through [here] to [ahead] turns at [here]
+  /// by a corner's turn ([_sharpest] or more).
+  ///
+  /// ONE answer to 「is this a corner」: the line read [_reach] either side
+  /// of a point ([add]), and an iOS finger's first move read between its
+  /// press and the move after it — a first segment that comes into a corner
+  /// is not filled with an arc round it (F-611).
+  static bool turnsSharply(
+    CanvasPoint back,
+    CanvasPoint here,
+    CanvasPoint ahead,
+  ) => _turnAt(here, back, ahead) >= _sharpest;
+
   /// The line since its start or its last corner, and how far along it
   /// each point stands.
   final List<PenPoint> _points = [];
@@ -72,7 +85,7 @@ class StrokeCorners {
       final turn = _turn;
       final (:back, :ahead) = _wayAround(_next);
       final here = _points[_next].position;
-      if (_turnAt(here, back, ahead) >= _sharpest) {
+      if (turnsSharply(back, here, ahead)) {
         final off = here.distanceToSegment(back, ahead);
         if (turn == null || off > turn.off) {
           _turn = (at: _next, off: off);

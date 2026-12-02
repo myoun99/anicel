@@ -1,0 +1,210 @@
+import 'dart:math' as math;
+
+import 'package:anicel/src/models/app_input_settings.dart';
+import 'package:anicel/src/models/brush_dab.dart';
+import 'package:anicel/src/models/brush_tip_rotation_mode.dart';
+import 'package:anicel/src/models/canvas_point.dart';
+import 'package:anicel/src/services/brush_stroke_dynamics.dart';
+import 'package:anicel/src/services/stroke_opening_arc.dart';
+import 'package:anicel/src/ui/canvas/canvas_touch_contacts.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../helpers/a_pen_on_the_canvas.dart';
+
+/// 🔬F-611 (iPhone, builds 1093 · 1105): UIKit makes no sample of a finger
+/// for the first 21–29 ms after its press, and one every ~4.1 ms after —
+/// so a circle drawn with a finger began with the straight chord of that
+/// hole. 🗣️F-611-Q1 (유저 2026-12-03) 「첫 토막만 곡선으로 메운다」 ·
+/// F-611-Q2 「아이폰·아이패드 손가락만」.
+void main() {
+  setUp(() {
+    CanvasTouchContacts.reset();
+    AppInput.settings.value = AppInputSettings.testCorpusBaseline;
+  });
+  tearDown(() {
+    CanvasTouchContacts.reset();
+    AppInput.settings.value = AppInputSettings.testCorpusBaseline;
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  final ios = TargetPlatformVariant.only(TargetPlatform.iOS);
+
+  testWidgets(
+    'an iPhone finger going round a circle has its first segment laid along '
+    'the circle, not across the hole',
+    (tester) async {
+      final drawn = await drawWithPen(
+        tester,
+        _hand,
+        stabilization: null,
+        kind: PointerDeviceKind.touch,
+        times: _times,
+      );
+
+      final segment = _firstSegment(drawn.committed);
+      expect(segment, isNotEmpty);
+      expect(
+        segment.map((dab) => _offTheCircle(dab.center)),
+        everyElement(lessThan(1.5)),
+      );
+      expect(
+        segment.map((dab) => _offTheChord(dab.center)).reduce(math.max),
+        greaterThan(5),
+        reason: 'the chord of the hole strays 6.6 px off the circle',
+      );
+    },
+    variant: ios,
+  );
+
+  testWidgets('a pen, and another platform\'s finger, keep the straight line '
+      'the device\'s samples make — their samples come from the press on', (
+    tester,
+  ) async {
+    for (final (platform, kind) in [
+      (TargetPlatform.iOS, PointerDeviceKind.stylus),
+      (TargetPlatform.android, PointerDeviceKind.touch),
+      (TargetPlatform.windows, PointerDeviceKind.touch),
+    ]) {
+      debugDefaultTargetPlatformOverride = platform;
+      final drawn = await drawWithPen(
+        tester,
+        _hand,
+        stabilization: null,
+        kind: kind,
+        times: _times,
+      );
+
+      final segment = _firstSegment(drawn.committed);
+      expect(segment, isNotEmpty);
+      expect(
+        segment.map((dab) => _offTheChord(dab.center)),
+        everyElement(lessThan(1e-9)),
+        reason: '$platform $kind',
+      );
+    }
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets(
+    'the first segment waits for the move after it — and a finger that lifts '
+    'before one lands it straight, as the device reported it',
+    (tester) async {
+      final drawn = await drawWithPen(
+        tester,
+        _hand.take(2).toList(),
+        stabilization: null,
+        kind: PointerDeviceKind.touch,
+        times: _times.take(2).toList(),
+      );
+
+      expect(
+        drawn.beforeLift.map((dab) => (dab.center.x, dab.center.y)).toSet(),
+        {(_hand.first.dx, _hand.first.dy)},
+        reason: 'the press alone is on screen until the way is known',
+      );
+      final segment = _firstSegment(drawn.committed);
+      expect(segment.length, greaterThan(1));
+      expect(
+        segment.map((dab) => _offTheChord(dab.center)),
+        everyElement(lessThan(1e-9)),
+      );
+    },
+    variant: ios,
+  );
+
+  testWidgets(
+    'a finger whose first move is a corner comes into it straight',
+    (tester) async {
+      const corner = [Offset(40, 10), Offset(100, 30), Offset(90, 12)];
+      final drawn = await drawWithPen(
+        tester,
+        corner,
+        stabilization: null,
+        kind: PointerDeviceKind.touch,
+        times: _times.take(3).toList(),
+      );
+
+      final segment = _upTo(drawn.committed, corner[1].dx);
+      expect(segment.length, greaterThan(1));
+      for (final dab in segment) {
+        expect(
+          dab.center.distanceToSegment(
+            _canvas(corner[0]),
+            _canvas(corner[1]),
+          ),
+          lessThan(1e-9),
+        );
+      }
+    },
+    variant: ios,
+  );
+
+  testWidgets(
+    'a tip that follows the stroke is laid at the press the way the arc '
+    'leaves it',
+    (tester) async {
+      final drawn = await drawWithPen(
+        tester,
+        _hand,
+        stabilization: null,
+        kind: PointerDeviceKind.touch,
+        times: _times,
+        rotationMode: BrushTipRotationMode.direction,
+        roundness: 0.5,
+      );
+
+      final arc = openingArc(
+        press: _canvas(_hand[0]),
+        firstMove: _canvas(_hand[1]),
+        next: _canvas(_hand[2]),
+      )!;
+      final leaves = strokeDirectionDegrees(from: arc[0], to: arc[1])!;
+      final chord = strokeDirectionDegrees(from: arc[0], to: arc[3])!;
+      expect((leaves - chord).abs(), greaterThan(10));
+      final press = drawn.committed.first;
+      expect((press.center.x, press.center.y), (_hand[0].dx, _hand[0].dy));
+      expect(_whole(press.angleDegrees), _whole(leaves));
+    },
+    variant: ios,
+  );
+}
+
+/// A finger going round a circle of 100 px four times a second (centre above
+/// the canvas, so its bottom runs along it), pressed at 110° — and, as UIKit
+/// gave it, nothing for 29 ms, then a sample every 240th of a second.
+final List<Duration> _times = [
+  for (final us in const [0, 29000, 33167, 37333, 41500])
+    Duration(microseconds: us),
+];
+
+final List<Offset> _hand = [for (final at in _times) _onTheCircle(at)];
+
+const Offset _centre = Offset(100, -70);
+const double _radius = 100;
+
+Offset _onTheCircle(Duration at) {
+  final degrees = 110 - 1440 * at.inMicroseconds / 1e6;
+  final turn = degrees * math.pi / 180;
+  return _centre + Offset(math.cos(turn), math.sin(turn)) * _radius;
+}
+
+double _offTheCircle(CanvasPoint point) =>
+    ((Offset(point.x, point.y) - _centre).distance - _radius).abs();
+
+double _offTheChord(CanvasPoint point) =>
+    point.distanceToSegment(_canvas(_hand[0]), _canvas(_hand[1]));
+
+CanvasPoint _canvas(Offset at) => CanvasPoint(x: at.dx, y: at.dy);
+
+/// The dabs laid from the press up to short of the first move.
+List<BrushDab> _firstSegment(List<BrushDab> dabs) =>
+    _upTo(dabs, _hand[1].dx);
+
+/// The dabs laid before the first that reaches [x].
+List<BrushDab> _upTo(List<BrushDab> dabs, double x) =>
+    dabs.takeWhile((dab) => dab.center.x < x - 0.5).toList();
+
+/// [degrees] in whole degrees round the circle — as a dab is laid turned.
+int _whole(double degrees) => ((degrees.round() % 360) + 360) % 360;
