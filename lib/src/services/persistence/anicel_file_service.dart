@@ -1242,8 +1242,7 @@ class AnicelFileService {
             // dead bytes」, which an append never did), a cel lost with its
             // file.
             for (final name in celsNoCleanRefClaims)
-              if (!rewritten.contains(name) && !heldEntries.contains(name))
-                name,
+              if (!rewritten.contains(name)) name,
           },
         );
         if (sound == null) {
