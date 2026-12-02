@@ -82,7 +82,7 @@ List<(CutId, int)> _everyCutWhoseMaterialHolds(
 
 /// How many times the entries' places were read.
 class _Reads {
-  var count = 0;
+  int count = 0;
 }
 
 /// A layout entry that counts each read of its place.
