@@ -250,6 +250,37 @@ void main() {
       expect(await pixel(tester, await shot(tester), at.dx, stripTop + 1), red);
     });
 
+    test('turned the other way, it paints again', () {
+      final RowPictures quiet = (
+        standsAt: (_) => 0,
+        at: (_, _, {required shownHeight}) => null,
+        noticesFor: (_) => const _Silent(),
+        cursor: const _Silent(),
+      );
+      TimelineRowBlockPicturesPainter turned(Axis axis) =>
+          TimelineRowBlockPicturesPainter(
+            layer: layer,
+            geometry: testFrameGeometry(
+              frameCellExtent: cell,
+              frameEndIndexExclusive: 16,
+            ),
+            crossAxisExtent: row,
+            axis: axis,
+            pictures: quiet,
+            plate: plate,
+            devicePixelRatio: 1,
+          );
+      expect(
+        turned(Axis.horizontal).shouldRepaint(turned(Axis.horizontal)),
+        isFalse,
+        reason: '⛔전제: the same painter paints nothing again',
+      );
+      expect(
+        turned(Axis.vertical).shouldRepaint(turned(Axis.horizontal)),
+        isTrue,
+      );
+    });
+
     testWidgets('handed another layer, it paints that layer\'s blocks', (
       tester,
     ) async {

@@ -1641,7 +1641,7 @@ class TimelineRowCellsPainter extends CustomPainter
         cell: sizeAlong(
           axis,
           along: extentAlong(axis, cell),
-          across: writing.to - writing.from,
+          across: extentAcross(axis, paper.size),
         ),
       ),
     );
