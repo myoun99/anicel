@@ -82,11 +82,37 @@ void main() {
       .widget<Text>(find.byKey(ValueKey<String>('import-name-$path')))
       .data!;
 
+  /// Every row the window stands, by name, in its order — and whether
+  /// Import can be pressed.
+  String rowsStanding(WidgetTester tester) {
+    final names = [
+      for (final element in find
+          .byWidgetPredicate(
+            (widget) => switch (widget.key) {
+              ValueKey<String>(:final value) => value.startsWith(
+                'import-name-',
+              ),
+              _ => false,
+            },
+          )
+          .evaluate())
+        (element.widget as Text).data!,
+    ];
+    final live = tester
+        .widget<ButtonStyleButton>(
+          find.byKey(const ValueKey<String>('import-run-button')),
+        )
+        .enabled;
+    return '$names ${live ? 'import on' : 'import off'}';
+  }
+
   /// The window on [paths], once the pictures each of [runs] runs with are
   /// measured — every picked path, unless the test names fewer: a run is
-  /// known when its sizes are (F-392), and then its name says its span or,
-  /// left alone, its option cell asks the kind of one picture. The window is
-  /// [width] wide: past
+  /// known when its sizes are (F-392), and then its row stands (F-637), its
+  /// name saying its span or, left alone, its option cell asking the kind of
+  /// one picture. Each frame on the way, from the first, what it stood is
+  /// put on [stood] when it changed ([rowsStanding]). The window is [width]
+  /// wide: past
   /// what its two zones ask together, the list is laid out as wide as it
   /// asks to be rather than as wide as the window lets it.
   Future<EditorSessionManager> open(
@@ -94,12 +120,20 @@ void main() {
     List<String> paths, {
     List<String>? runs,
     double width = 1400,
+    List<String>? stood,
   }) async {
     tester.view.physicalSize = Size(width, 1600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     final s = EditorSessionManager(initialProject: createDefaultProject());
     addTearDown(s.dispose);
+    void watch() {
+      final now = rowsStanding(tester);
+      if (stood != null && (stood.isEmpty || stood.last != now)) {
+        stood.add(now);
+      }
+    }
+
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -107,20 +141,28 @@ void main() {
         ),
       ),
     );
+    watch();
     await tester.pump();
+    watch();
     expect(
       await settleAsync(
         tester,
         () => (runs ?? paths).every(
           (path) =>
-              nameOf(tester, path) != mediaFileNameParts(path).name ||
-              cellText(tester, 'option', path) != '—',
+              find
+                  .byKey(ValueKey<String>('import-name-$path'))
+                  .evaluate()
+                  .isNotEmpty &&
+              (nameOf(tester, path) != mediaFileNameParts(path).name ||
+                  cellText(tester, 'option', path) != '—'),
         ),
         step: const Duration(milliseconds: 50),
+        everyFrame: watch,
       ),
       isTrue,
       reason: '⛔fixture: each run is measured',
     );
+    watch();
     return s;
   }
 
@@ -532,24 +574,55 @@ void main() {
     expect(cellText(tester, 'bake', files['A1']!), AppText.strings.commonOff);
   });
 
-  testWidgets('Import pressed before the run is measured waits for it — two '
-      'of its pictures picked together still bring it once', (tester) async {
-    final files = await writeFolder(tester);
-    final s = await open(
-      tester,
-      [files['A1']!, files['A3']!],
-      runs: const [],
-    );
-    expect(
-      cellText(tester, 'option', files['A1']!),
-      '—',
-      reason: '⛔fixture: its pictures are not measured yet',
-    );
+  // 🗣️F-637 (유저 2026-12-02: 「사진1장 임포트시 일단 임포트되고 등록되고
+  // 연결된거 찾고 다시 그에따라 갱신되는데, 등록되는것 자체가 두번일어남.
+  // 그래서 마지막으로 연결된거 찾고 등록되도록. 전플랫폼.」) — measured frame
+  // by frame: A1 alone stood, then 「A1–A5」 thirteen frames on.
+  group('a row stands once — when its run is known (F-637)', () {
+    testWidgets('🎯one picture of a run opened alone stands as no row while '
+        'the run is measured — then once, as the run, never as itself '
+        'first — and Import waits with it', (tester) async {
+      final files = await writeFolder(tester);
+      final stood = <String>[];
+      await open(tester, [files['A1']!], stood: stood);
 
-    final added = await place(tester, s);
+      expect(stood, [
+        '[] import off',
+        '[${AppText.strings.imRunSpan('A1', 'A3', 3)}] import on',
+      ]);
+    });
 
-    expect(added, hasLength(1), reason: 'the run, once');
-    expect([for (final frame in added.single.frames) frame.name], ['1', '3']);
+    testWidgets('🎯two of its pictures picked together stand once, as the '
+        'run, and bring it once', (tester) async {
+      final files = await writeFolder(tester);
+      final stood = <String>[];
+      final s = await open(
+        tester,
+        [files['A1']!, files['A3']!],
+        runs: [files['A1']!],
+        stood: stood,
+      );
+      expect(stood, [
+        '[] import off',
+        '[${AppText.strings.imRunSpan('A1', 'A3', 3)}] import on',
+      ]);
+
+      final added = await place(tester, s);
+
+      expect(added, hasLength(1), reason: 'the run, once');
+      expect([
+        for (final frame in added.single.frames) frame.name,
+      ], ['1', '3']);
+    });
+
+    testWidgets('a picture no folder names a run for stands at once — '
+        'nothing of it is waited for', (tester) async {
+      final files = await writeFolder(tester);
+      final stood = <String>[];
+      await open(tester, [files['B1']!], stood: stood);
+
+      expect(stood, ['[B1] import on']);
+    });
   });
 
   // 🗣️F-595 ① (유저 2026-11-15: 「A1부터 A8까지 … 8개 선택해서 드롭해서

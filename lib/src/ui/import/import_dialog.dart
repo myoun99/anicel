@@ -955,8 +955,8 @@ class _ImportDialogState extends State<ImportDialog> {
 
   /// The files handed in as the table lists them: a row each — and, by
   /// each row, the files handed in that it brings: the other pictures of
-  /// the numbered run it is placed with ([_broughtRunOf]), which stand as
-  /// no row of their own.
+  /// the numbered run it is placed with ([_runOf]), which stand as no row
+  /// of their own.
   ///
   /// 🗣️F-595 ① (유저 2026-11-15: 「A1부터 A8까지 … 8개 선택해서 드롭해서
   /// 스샷과 같은 동일한것이 생기는 상황이 발생. 그러니 이 경우 하나로
@@ -966,6 +966,14 @@ class _ImportDialogState extends State<ImportDialog> {
   /// it is in. ↩️A row each file, and two rows of one run brought one layer
   /// where their cells agreed (`4687d94cb`, 10-10 — a run's rows could
   /// answer apart then).
+  ///
+  /// 🗣️F-637 (유저 2026-12-02: 「사진1장 임포트시 일단 임포트되고 등록되고
+  /// 연결된거 찾고 다시 그에따라 갱신되는데, 등록되는것 자체가 두번일어남.
+  /// 그래서 마지막으로 연결된거 찾고 등록되도록. 전플랫폼.」) — a picture its
+  /// folder names a run for stands as no row while that run's pictures are
+  /// measured ([_runPending]): its row stands ONCE, as the run its sizes
+  /// say. ↩️It stood at once as its names said, and stood again as the
+  /// sizes did — A1 alone, then 「A1–A5」 a dozen frames on.
   Map<String, List<String>> get _fileRows {
     final rows = <String, List<String>>{};
     final bringer = <String, String>{};
@@ -975,9 +983,12 @@ class _ImportDialogState extends State<ImportDialog> {
         rows[row]!.add(path);
         continue;
       }
+      final run = _runOf(path);
+      if (run == null && _runPending(path)) {
+        continue;
+      }
       rows[path] = [];
-      for (final picture
-          in _broughtRunOf(path)?.pictures ?? const <RunPicture>[]) {
+      for (final picture in run?.pictures ?? const <RunPicture>[]) {
         bringer.putIfAbsent(
           normalizedMediaPath(_runPicturePath(path, picture)),
           () => path,
@@ -987,20 +998,6 @@ class _ImportDialogState extends State<ImportDialog> {
     return rows;
   }
 
-  /// The run [path]'s row is placed with: as its sizes say once they are
-  /// read ([_runOf]), and by its names till then ([_namedRunOf]) — so eight
-  /// pictures of one run handed in stand as one row from the first frame,
-  /// and a picture of another size among them stands as its own once read.
-  PictureRun? _broughtRunOf(String path) {
-    if (!_placing(path)) {
-      return null;
-    }
-    final measured = _runOf(path);
-    return measured != null ||
-            _measuredRuns.containsKey(normalizedMediaPath(path))
-        ? measured
-        : _namedRunOf(path);
-  }
   bool _running = false;
   _Said _status = const _Sentence('');
 
@@ -2993,11 +2990,9 @@ class _ImportDialogState extends State<ImportDialog> {
   /// pool it says which part is carried). A numbered run's row is asked
   /// nothing here: its name says its span (🗣️H95, [_tableRow]).
   _OptionAsked? _optionAsked(String path) {
-    // A row its folder names a run for is asked nothing while its pictures
-    // are measured ([_runOf]) either — never the kind of one picture it may
-    // turn out not to be: a question that changed under the person as the
-    // sizes came in would be answered for nothing.
-    if (_runOf(path) != null || _runPending(path)) {
+    // A row its run brings is asked nothing of one picture: the row is the
+    // run's ([_fileRows] stands it once its pictures are measured).
+    if (_runOf(path) != null) {
       return null;
     }
     if (_placing(path) && importPathIsPsd(path)) {
@@ -3009,8 +3004,9 @@ class _ImportDialogState extends State<ImportDialog> {
     return _asksPictureKind(path) ? _OptionAsked.kind : null;
   }
 
-  /// Whether [path]'s row is placed and its folder names a run for it whose
-  /// pictures are not all measured yet ([_runOf]).
+  /// Whether [path] is placed and its folder names a run for it whose
+  /// pictures are not all measured yet — asked after [_runOf], which
+  /// measures the run the moment the last of its sizes is read.
   bool _runPending(String path) =>
       _placing(path) &&
       _namedRunOf(path) != null &&
