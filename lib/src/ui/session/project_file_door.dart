@@ -15,14 +15,13 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show ValueNotifier;
 
 import '../../models/brush_frame_key.dart';
-import '../../models/conte/conte_ink_keys.dart';
+import '../../models/cel_owners.dart';
 import '../../models/cut_id.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_sections.dart' show TimelineSection;
 import '../../models/media_asset.dart' show MediaCarry;
 import '../../models/playback_mode.dart' show defaultPlaybackMode;
 import '../../models/project.dart';
-import '../../models/viewer_ink_keys.dart';
 import '../../native/engine_tile_ledger.dart' show EngineTileLedger;
 import '../../services/brush_frame_store.dart';
 import '../../services/diagnostics/memory_black_box.dart';
@@ -1411,20 +1410,19 @@ Future<ProjectFileRead> readProjectFile(
   );
 }
 
-/// Every cut the project holds — what a loaded envelope's or timesheet's
-/// ink is checked against.
-Set<CutId> _everyCutId(Project project) => {
-  for (final track in project.tracksOfEveryTimeline)
-    for (final cut in track.cuts) cut.id,
-};
-
 /// The loaded cels, split by the store that owns them — the drawings', or
 /// a sheet's ink store ([RenderCaches.sheetInkStoreFor]) — and PRUNED of
-/// the ink whose owner no longer exists in the project being opened.
+/// every cel whose owner no longer exists in the project being opened
+/// ([CelOwners]).
 ///
-/// The load boundary is where "ink dies with its owner" becomes permanent
-/// (saving never prunes, so an undone delete keeps its ink within the
-/// session). The owner is what the key carries ([_InkOwners]).
+/// The load boundary is where "a picture dies with its owner" becomes
+/// permanent: within a session a save keeps the pictures no owner shows
+/// whose bytes are in that file alone, so an undone delete still has them
+/// (`AnicelFileService.save`); the next open lets them go, and its first
+/// save takes their names out of the file. 🗣️keep-every-save-light-and-
+/// every-file-small-Q1 (유저 2026-12-03, 「열 때 걷고, 세션 중 저장도 안
+/// 쓴다」) — ↩️till then the drawings were never pruned and only the ink
+/// was (R5, 07-29: 「saving never prunes」).
 ({
   Map<BrushFrameKey, AnicelCelFileRef> main,
   Map<BrushFrameStore, Map<BrushFrameKey, AnicelCelFileRef>> ink,
@@ -1432,50 +1430,19 @@ Set<CutId> _everyCutId(Project project) => {
 _sortLoadedCels(AnicelOpenResult result, RenderCaches caches) {
   final main = <BrushFrameKey, AnicelCelFileRef>{};
   final ink = <BrushFrameStore, Map<BrushFrameKey, AnicelCelFileRef>>{};
-  final owners = _InkOwners(result.project);
-  for (final entry in result.cels.entries) {
-    final key = entry.key;
-    final store = caches.sheetInkStoreFor(key);
-    if (store == null) {
-      main[key] = entry.value;
-    } else if (owners.stillHold(key)) {
-      (ink[store] ??= {})[key] = entry.value;
+  final owners = CelOwners(result.project);
+  for (final MapEntry(:key, value: ref) in result.cels.entries) {
+    if (!owners.stillHold(key)) {
+      continue;
+    }
+    switch (caches.sheetInkStoreFor(key)) {
+      case final store?:
+        (ink[store] ??= {})[key] = ref;
+      case null:
+        main[key] = ref;
     }
   }
   return (main: main, ink: ink);
-}
-
-/// Whether a loaded sheet-ink key's owner is still in the project — each
-/// set gathered once, on the first key that asks.
-///
-/// A conte entry belongs to its storyboard block ("ink dies with the
-/// block" — the block its `ExposureMemo.inkId` names, in its cut); one that
-/// names no block — the paper plane an older file kept, gone since the ink
-/// is the cells' alone (H44) — holds nothing. An envelope's and a timesheet's
-/// belong to the cut the sheet describes — which box or band a stroke sits
-/// in is never pruned: swapping the envelope's form back has to bring the
-/// writing back with it. A viewer's belongs to the carry of the file it is
-/// written on (I-114): a file the pool no longer carries takes it along.
-class _InkOwners {
-  _InkOwners(this._project);
-
-  final Project _project;
-  late final Set<CutId> _cuts = _everyCutId(_project);
-  late final Set<(CutId, String)> _blocks = writtenConteBlocks(_project);
-  late final Set<String> _carries = {
-    for (final asset in _project.mediaAssets) ?asset.carriedAs?.token,
-  };
-
-  bool stillHold(BrushFrameKey key) {
-    if (isConteInkKey(key)) {
-      final inkId = conteInkRowIdOf(key);
-      return inkId != null && _blocks.contains((key.cutId, inkId));
-    }
-    if (isViewerInkKey(key)) {
-      return _carries.contains(viewerInkCarryOf(key));
-    }
-    return _cuts.contains(key.cutId);
-  }
 }
 
 /// R7q2 (유저 08-18: 「치유가 가볍게 가능하다면 해도 됨」): heal cels whose
