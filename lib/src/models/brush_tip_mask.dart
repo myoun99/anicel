@@ -10,6 +10,12 @@ import '../core/bounded_memo.dart';
 /// pure-Dart importers can honour it without dragging in `dart:ui`.
 const int maxBrushTipMaskSide = 256;
 
+/// A coverage byte on 0..=1, at its own index: `byte / 255.0`, the value
+/// every reader of a mask's texel takes ([BrushTipMask.alphaOnUnit]).
+final Float64List alphaByteOnUnit = Float64List.fromList([
+  for (var byte = 0; byte < 256; byte += 1) byte / 255.0,
+]);
+
 /// Applies a paper texture's invert, brightness and contrast to [mask].
 ///
 /// A mask holds COVERAGE — "how much paint" — which is the texture image
@@ -131,11 +137,12 @@ BrushTipMask brushTipMaskSmoothed(
   }
   final size = mask.size;
   final rising = Float64List(size + 2);
+  final texels = mask.alphaOnUnit();
   final rows = Float64List(size * size);
   final both = Float64List(size * size);
   for (var at = 0; at < size; at += 1) {
     final row = (first: at * size, step: 1, count: size);
-    _smoothedLine(mask.alphaNormalized, rows, row, across, rising);
+    _smoothedLine(texels, rows, row, across, rising);
   }
   for (var at = 0; at < size; at += 1) {
     final column = (first: at, step: size, count: size);
@@ -287,17 +294,24 @@ class BrushTipMask {
   /// Row-major alpha bytes (0 = transparent, 255 = full coverage).
   final Uint8List alpha;
 
-  /// [alpha] pre-divided by 255.0 — exactly the `alpha[i] / 255.0` every
-  /// sampler computes per texel read, cached once so the rasterizer hot
-  /// loops skip the per-pixel conversion. Derived render data only.
-  late final Float64List alphaNormalized = _normalizeAlpha();
-
-  Float64List _normalizeAlpha() {
-    final normalized = Float64List(alpha.length);
+  /// [alpha] on 0..=1 ([alphaByteOnUnit]), made anew at each ask and kept
+  /// by none: for a reader that takes the whole mask at once — the engine
+  /// as it makes the tip's texture (`GpuDabTexture`), the smoothing of a
+  /// picture tip ([brushTipMaskSmoothed]).
+  ///
+  /// 🚨NOT KEPT ON THE MASK — F-627 (유저 12-01 「RAM에 남는 그림 항목?
+  /// 아직 뭐가 있는지 확인하고 vram으로 싹 이주가능한지」): ↩️till
+  /// 2026-12-03 a mask kept this beside its bytes once any reader asked,
+  /// 8 bytes a texel to its alpha's 1, for as long as it lived — every tip
+  /// the brush list's previews had baked, every tip a stroke had laid.
+  /// It was made for the CPU's stroke loops, which went to the engine on
+  /// 2026-11-14. A texel read reads [alpha] through [alphaByteOnUnit].
+  Float64List alphaOnUnit() {
+    final onUnit = Float64List(alpha.length);
     for (var index = 0; index < alpha.length; index += 1) {
-      normalized[index] = alpha[index] / 255.0;
+      onUnit[index] = alphaByteOnUnit[alpha[index]];
     }
-    return normalized;
+    return onUnit;
   }
 
   Map<String, dynamic> toJson() => {

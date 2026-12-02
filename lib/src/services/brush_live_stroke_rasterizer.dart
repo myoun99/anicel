@@ -546,7 +546,7 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
 
   /// The tile of [mask] as the engine reads a bitmap: once per mask.
   static GpuDabTexture _textureOf(BrushTipMask mask) =>
-      _textures[mask] ??= GpuDabTexture(mask.alphaNormalized, mask.size);
+      _textures[mask] ??= GpuDabTexture(mask.alphaOnUnit(), mask.size);
   static final Expando<GpuDabTexture> _textures = Expando('dab textures');
 
   /// [plan] as the engine piles it — laying the colour of [mixStep] where

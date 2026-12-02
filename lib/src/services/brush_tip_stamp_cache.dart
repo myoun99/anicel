@@ -59,9 +59,8 @@ class BrushTipStampCache {
   /// (resolution is idempotent).
   static const String resolvedIdPrefix = 'tipstamp|';
 
-  /// LRU byte budget for rendered masks. A mask costs
-  /// `size² × 9` bytes resident (alpha bytes + the Float64 normalized
-  /// copy the samplers read).
+  /// LRU byte budget for rendered masks. A mask costs `size² × 5` bytes
+  /// resident ([_maskCost]).
   int byteBudget;
 
   late final Lru<String, BrushTipMask> _masks = Lru(
@@ -144,7 +143,14 @@ class BrushTipStampCache {
     return [for (final dab in dabs) resolveDab(dab)];
   }
 
-  static int _maskCost(BrushTipMask mask) => mask.size * mask.size * 9;
+  /// What [mask] holds in RAM while it lives: its alpha, a byte a texel
+  /// ([BrushTipMask.alpha]), and the engine's words of it once a stroke
+  /// has laid it, four bytes a texel (`GpuDabTexture` — the rasterizer
+  /// keeps it with the mask, rust `kernels/dab` `Texture.words`). ↩️Till
+  /// 2026-12-03 nine: the alpha and the Float64 copy a mask kept beside it
+  /// (F-627 — [BrushTipMask.alphaOnUnit] says why it went), the engine's
+  /// words weighed by none.
+  static int _maskCost(BrushTipMask mask) => mask.size * mask.size * 5;
 
   /// Size quantizer: 1/4 px steps up to 64 px, then ~1.1% relative log
   /// steps — fine enough that pressure-driven size curves stay smooth,
