@@ -19,6 +19,8 @@ import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
 import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart'
     show AnicelZipLayout, parseAnicelZipLayoutFile;
 import 'package:anicel/src/services/persistence/anicel_payload_codec.dart';
+import 'package:anicel/src/services/persistence/anicel_project_archive.dart'
+    show anicelCelKeyOfEntryName, isAnicelCelEntryName;
 import 'package:anicel/src/services/persistence/brush_drawing_binary_codec.dart'
     show encodeCelEntryFromSurface;
 import 'package:anicel/src/services/persistence/provider_documents.dart';
@@ -102,6 +104,7 @@ void main() {
     await _save(small, smallPath, 'warm-small-again');
 
     final s = await _open(copy, 'open');
+    _sayUnowned(s, copy, 'open');
     final asOpened = parseAnicelZipLayoutFile(copy);
     await _save(s, copy, 'unchanged');
     _sayWritten(asOpened, parseAnicelZipLayoutFile(copy), 'unchanged');
@@ -119,7 +122,6 @@ void main() {
     // The file this run saved, opened again: what its first save writes is
     // what every open of it costs.
     final again = await _open(copy, 'reopen');
-    addTearDown(again.dispose);
     final asReopened = parseAnicelZipLayoutFile(copy);
     await _save(again, copy, 'reopened-unchanged');
     _sayWritten(
@@ -131,9 +133,50 @@ void main() {
     final beforeUndone = parseAnicelZipLayoutFile(copy);
     await _save(again, copy, 'dup-del-undo');
     _sayWritten(beforeUndone, parseAnicelZipLayoutFile(copy), 'dup-del-undo');
+    _sayUnowned(again, copy, 'dup-del-undo');
     final whole = '${folder.path.replaceAll(r'\', '/')}/whole.anicel';
     await _save(again, whole, 'whole');
+    _sayUnowned(again, whole, 'whole');
+    again.dispose();
+
+    // A run after it, with no undo to keep anything for: what the file
+    // brings back of the cels no cut names, and what its saves write of
+    // them.
+    final next = await _open(copy, 'next-run');
+    addTearDown(next.dispose);
+    _sayUnowned(next, copy, 'next-run');
+    await _save(next, copy, 'next-run-unchanged');
+    _sayUnowned(next, copy, 'next-run-unchanged');
+    final wholeAgain = '${folder.path.replaceAll(r'\', '/')}/whole-again.anicel';
+    await _save(next, wholeAgain, 'next-run-whole');
+    _sayUnowned(next, wholeAgain, 'next-run-whole');
   }, timeout: const Timeout(Duration(minutes: 30)));
+}
+
+/// How much of [path], and of [s]'s cel store, is cels no cut of the
+/// project names — by the cut each key carries.
+void _sayUnowned(EditorSessionManager s, String path, String label) {
+  final project = s.repository.requireProject();
+  final cuts = {
+    for (final track in project.tracksOfEveryTimeline)
+      for (final cut in track.cuts) cut.id,
+  };
+  final cels = [
+    for (final entry in parseAnicelZipLayoutFile(path).entries)
+      if (isAnicelCelEntryName(entry.name)) entry,
+  ];
+  final unowned = [
+    for (final entry in cels)
+      if (!cuts.contains(anicelCelKeyOfEntryName(entry.name).cutId)) entry,
+  ];
+  final held = s.renderCaches.brushFrameStore.bakedSnapshotForSave();
+  final keys = {...held.hot.keys, ...held.cold.keys, ...held.fileRefs.keys};
+  final unownedBytes = unowned.fold<int>(0, (sum, e) => sum + e.length);
+  _say(
+    '$label unowned: file ${unowned.length}/${cels.length} cels '
+    '${(unownedBytes / (1024 * 1024)).toStringAsFixed(1)}MB · store '
+    '${keys.where((key) => !cuts.contains(key.cutId)).length}/${keys.length}',
+  );
 }
 
 /// 검증/서피스 12-02 (F-534 넷째 판): on the 1500-cut file a Ctrl+S after
