@@ -5,7 +5,7 @@ import '../../../models/attached_layer_resolve.dart'
     show attachedRowAsShown, isSyncedAttachedLayer, layerBlocksMove;
 import '../../../models/cel_rekey.dart' show CelPictureMove;
 import '../../../models/conte_group.dart'
-    show conteGroupOf, conteRowAtSeatOf, conteSeatOf;
+    show conteGroupOf, conteRowAtSeatOf;
 import '../../../models/cut.dart';
 import '../../../models/frame_id.dart';
 import '../../../models/layer.dart';
@@ -16,8 +16,9 @@ import '../../../models/storyboard_timeline_layout.dart'
 import '../../../models/timeline_coverage.dart';
 import '../../../models/timeline_frame_range.dart';
 import '../../../models/track_conte_row.dart'
-    show conteSeatOn, conteSeatsHeldBy, trackConteRowId;
+    show conteSeatOn, conteSeatsHeldBy;
 import '../../../models/track_frame_range.dart';
+import '../../../models/track_projection_row.dart' show projectionRowIdOf;
 import '../../../services/command.dart';
 import '../../storyboard_layer_policy.dart'
     show
@@ -507,10 +508,7 @@ PictureTradeScope? _conteTradeScope(
     write: (moves) => write(cut, moves),
     axis: (
       rowOf: rowOf,
-      rowShownAs: (row) => switch (conteSeatOf(cut, row)) {
-        final seat? => trackConteRowId(live.trackId, seat: seat),
-        null => row,
-      },
+      rowShownAs: (row) => projectionRowIdOf(live.trackId, cut, row) ?? row,
       frameShownAt: (own) => conteRowGlobalFrameOf(entry, own),
     ),
   );

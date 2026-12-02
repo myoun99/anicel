@@ -69,6 +69,7 @@ import '../models/track.dart';
 import '../models/track_camera_head.dart' show cameraHeadFamilyOf;
 import '../models/track_frame_range.dart';
 import '../models/track_id.dart';
+import '../models/track_projection_row.dart' show bandRowShowing;
 import '../services/repository_step_scope.dart';
 import '../services/cut_frame_composite_plan.dart';
 import '../models/playback_mode.dart';
@@ -3795,8 +3796,21 @@ class EditorSessionManager extends ChangeNotifier
     if (!rangeSelections.cellBandIsLive) {
       return false;
     }
-    return layer == null ||
-        !rangeSelections.cellBandRows().any((row) => row.layer.id == layer.id);
+    if (layer == null) {
+      return true;
+    }
+    if (rangeSelections.cellBandRows().any((row) => row.layer.id == layer.id)) {
+      return false;
+    }
+    // A track's band over the row the panels draw [layer] on, in cuts the
+    // playhead is not in, holds the row this press stands on
+    // ([bandRowShowing]).
+    final band = trackFrameRangeSelection.value;
+    final cut = activeCutOrNull;
+    return band == null ||
+        cut == null ||
+        bandRowShowing(band, track: activeTrack.id, cut: cut, row: layer.id) ==
+            null;
   }
 
   String? get selectedFrameName => selectedFrame?.name;

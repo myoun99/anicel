@@ -7,6 +7,7 @@ import 'project.dart';
 import 'timeline_row_address.dart';
 import 'track_camera_row.dart';
 import 'track_conte_row.dart';
+import 'track_frame_range.dart';
 import 'track_id.dart';
 
 /// A TRACK'S PROJECTION ROWS — a cut's own row shown as ONE row on the
@@ -110,6 +111,29 @@ LayerRowAddress? projectionRowUnder(TimelineRowAddress? row) => switch (row) {
     head ??= (cut: cut, row: shown);
   }
   return head;
+}
+
+/// The row of [band]'s track the panels draw [cut]'s row [row] on
+/// ([projectionRowIdOf]), where [band] holds it — null where it does not,
+/// or [cut] is on another [track] than the band's.
+///
+/// 🗣️I-73-cross-cut-sweep ② (유저 2026-12-01: 「다른컷간 블록
+/// 선택범위작동하게 … 싹 다」) — a press stands on a ROW: a band over the
+/// track's conte row in cuts the playhead is not in holds the row a press
+/// on the playhead's cut's conte stands on, as a cut's band over a row
+/// holds it wherever the playhead is along it (CLAUDE.md 절대명령 2).
+LayerId? bandRowShowing(
+  TrackFrameRangeSelection band, {
+  required TrackId track,
+  required Cut cut,
+  required LayerId row,
+}) {
+  final shown = track == band.trackId
+      ? projectionRowIdOf(track, cut, row)
+      : null;
+  return shown != null && band.coversRow(LayerRowAddress(shown))
+      ? shown
+      : null;
 }
 
 /// [projectedRowOf] read backwards: the projection row of [trackId] that

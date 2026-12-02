@@ -6,7 +6,6 @@ import '../../models/layer.dart';
 import '../../models/layer_effect.dart' show EffectId;
 import '../../models/layer_id.dart';
 import '../../models/layer_link_registry.dart' show LayerLinkRegistry;
-import '../../services/commands/set_cut_layers_command.dart';
 import '../../services/commands/set_cuts_layers_command.dart';
 import '../../services/editing/fx_bake_plan.dart';
 import '../../services/editing/layer_merge_plan.dart';
@@ -58,8 +57,8 @@ class LayerMerging {
   bool get mergesSelection => _takingOfSelection() != null;
 
   /// Whether MERGE takes anything of the band's blocks — the frame axis's
-  /// light, from the taking [planOfBand] plans from.
-  bool get mergesBand => _takingOfBand() != null;
+  /// light, from the takings [planOfBand] plans from.
+  bool get mergesBand => _takingsOfBand().isNotEmpty;
 
   bool _isLinked(Layer row) => _layerVerbs.isLayerLinked(row.id);
 
@@ -74,18 +73,39 @@ class LayerMerging {
       };
 
   /// The blocks the band holds of the rows whose timing is their own, as
-  /// the comma reads them ([RangeSelections.selectionBlockStartsByLayer]).
-  BlockMergeTaking? _takingOfBand() => switch ((
-    _project.activeCutOrNull,
-    _rangeSelections.selectionBlockStartsByLayer(),
-  )) {
-    (final cut?, final starts?) => takeBlocksToMerge(
-      cut: cut,
-      blockStarts: starts,
-      isLinked: _isLinked,
-    ),
-    _ => null,
-  };
+  /// the comma reads them ([RangeSelections.selectionBlockStartsByLayer]) —
+  /// each cut's taken of that cut, the cut writing its rows
+  /// ([cutWritingRow]), stood in or not.
+  ///
+  /// 🗣️I-73-cross-cut-sweep ② (유저 2026-12-01: 「다른컷간 블록
+  /// 선택범위작동하게 … 싹 다」) with I-78-Q21 (10-30: 「콘티 행도 블록
+  /// 병합된다 — 그 컷의 그 행만」): a band over two cuts' conte merges each
+  /// cut's blocks in that cut, wherever the playhead stands (CLAUDE.md
+  /// 절대명령 2). ↩️The active cut's was asked of every row: MERGE over a
+  /// band on another cut's panels was dark (🧪measured 2026-12-02, the
+  /// playhead put in cut one by the ruler), and one over two cuts merged
+  /// the playhead's cut's blocks alone.
+  List<BlockMergeTaking> _takingsOfBand() {
+    final starts = _rangeSelections.selectionBlockStartsByLayer();
+    if (starts == null) {
+      return const [];
+    }
+    final project = _project.repository.requireProject();
+    final standing = _project.activeCutOrNull?.id;
+    final cuts = {
+      for (final row in starts.keys)
+        ?cutWritingRow(project, row, standing: standing),
+    };
+    return [
+      for (final id in cuts)
+        if (_project.cutById(id) case final cut?)
+          ?takeBlocksToMerge(
+            cut: cut,
+            blockStarts: starts,
+            isLinked: _isLinked,
+          ),
+    ];
+  }
 
   /// What MERGE makes of the active cut's selected rows — null where it
   /// merges nothing.
@@ -256,14 +276,12 @@ class LayerMerging {
     _changes.notifyChanged();
   }
 
-  /// What MERGE makes of the band's blocks — null where it merges none.
-  BlockMergePlan? planOfBand() => switch (_takingOfBand()) {
-    null => null,
-    final taking => planBlockMerge(
-      taking,
-      mintFrameId: _frameIds.mintFrameId,
-    ),
-  };
+  /// What MERGE makes of the band's blocks, one plan for each cut it
+  /// merges blocks in — none where it merges none.
+  List<BlockMergePlan> planOfBand() => [
+    for (final taking in _takingsOfBand())
+      planBlockMerge(taking, mintFrameId: _frameIds.mintFrameId),
+  ];
 
   /// [surface] laid as [cut]'s cel [frameId] of [rowId] — as every door
   /// lays a cel it makes ([bakeCelSurface]), ahead of the row that shows
@@ -300,16 +318,23 @@ class LayerMerging {
     return true;
   }
 
-  /// Each row's blocks [plan] takes made one — the band over the block
-  /// they make; or nothing, when its cut has changed since it was planned.
+  /// Each row's blocks [plans] take made one — every cut's as ONE write
+  /// and ONE undo step ([_landsAcross]), the band over the blocks they
+  /// make; or nothing, when there are none or one of their cuts has changed
+  /// since it was planned.
   ///
   /// ↩️The band was let go, as a delete lets it go — then as every cut
   /// command lets it go ([ChangeSink.refreshAfterCutCommand]) — and so the
   /// merge was one of the edits a band did not follow (F-619): it is held
   /// before the write and laid over its blocks after the refresh.
-  bool landBlocks(BlockMergePlan plan) {
+  bool landBlocks(List<BlockMergePlan> plans) {
     final band = _rangeSelections.holdBand(actsOnIt: true);
-    if (!_lands(plan.cut, plan.layers, 'Merge blocks')) {
+    if (plans.isEmpty ||
+        !_landsAcross(
+          [for (final plan in plans) (cut: plan.cut, layers: plan.layers)],
+          _project.repository.requireProject().linkRegistry,
+          'Merge blocks',
+        )) {
       return false;
     }
     _changes.refreshAfterCutCommand();
@@ -340,20 +365,4 @@ class LayerMerging {
     return true;
   }
 
-  /// [cut]'s rows written [layers] as ONE write and ONE undo step
-  /// ([SetCutLayersCommand]) — none when the cut is no longer [cut].
-  bool _lands(Cut cut, List<Layer> layers, String step) {
-    if (_project.cutById(cut.id) != cut) {
-      return false;
-    }
-    _project.historyManager.execute(
-      SetCutLayersCommand(
-        repository: _project.repository,
-        cutId: cut.id,
-        layers: layers,
-        description: step,
-      ),
-    );
-    return true;
-  }
 }

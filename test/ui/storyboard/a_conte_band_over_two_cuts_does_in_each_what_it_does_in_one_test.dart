@@ -249,6 +249,79 @@ void main() {
     }
   }
 
+  /// MERGE as the pill presses it, its pictures left out: the rows it
+  /// makes are what is read here.
+  void merge(EditorSessionManager s) =>
+      s.layerMerging.landBlocks(s.layerMerging.planOfBand());
+
+  // 🗣️I-78-Q21 (유저 2026-10-30: 「콘티 행도 블록 병합된다 — 그 컷의 그
+  // 행만」) — and so on a band over two cuts' conte, each cut's in that
+  // cut, whichever cut the sweep began in.
+  testWidgets('🎯MERGE on a band over two cuts of the conte: in each cut '
+      'what it does on a band over that cut\'s part alone — swept from '
+      'either cut', (tester) async {
+    final alone = await pumpStoryboardHost(
+      tester,
+      _project(),
+      surface: const Size(1900, 800),
+    );
+    await sweep(tester, 1, 6, _Rows.conte);
+    expect(
+      conteLayersInTheBand(alone),
+      held(_Rows.conte, ['one']),
+      reason: '⛔전제',
+    );
+    merge(alone);
+    await tester.pumpAndSettle();
+    final aloneTwo = startOf(alone, 'two');
+    await sweep(tester, aloneTwo + 6, aloneTwo + 1, _Rows.conte);
+    expect(
+      conteLayersInTheBand(alone),
+      held(_Rows.conte, ['two']),
+      reason: '⛔전제',
+    );
+    merge(alone);
+    await tester.pumpAndSettle();
+    final expected = _state(alone.repository.requireProject());
+    for (final cut in ['one', 'two']) {
+      expect(
+        expected[cut],
+        isNot(_state(_project())[cut]),
+        reason: '⛔전제: cut $cut merged',
+      );
+    }
+
+    for (final from in ['one', 'two']) {
+      final band = await pumpStoryboardHost(
+        tester,
+        _project(),
+        surface: const Size(1900, 800),
+      );
+      final two = startOf(band, 'two');
+      await (from == 'one'
+          ? sweep(tester, 1, two + 6, _Rows.conte)
+          : sweep(tester, two + 6, 1, _Rows.conte));
+      expect(
+        conteLayersInTheBand(band),
+        held(_Rows.conte, ['one', 'two']),
+        reason: '⛔전제',
+      );
+      expect(
+        band.activeCutOrNull?.id,
+        CutId(from),
+        reason: '⛔전제: the playhead in the cut the sweep began in',
+      );
+      merge(band);
+      await tester.pumpAndSettle();
+
+      expect(
+        _state(band.repository.requireProject()),
+        expected,
+        reason: 'swept from cut $from',
+      );
+    }
+  });
+
   testWidgets('a comma running a block on past its cut\'s end leaves the band '
       'over the line as far as the cut shows it — not over the next cut\'s '
       'blocks', (tester) async {
@@ -372,4 +445,115 @@ void main() {
     expect(state['two']!['length'], 12);
     expect(state['one'], _state(_project())['one'], reason: 'cut one as it was');
   });
+
+  // 🗣️CLAUDE.md 절대명령 2 — the band answers wherever the playhead
+  // stands: a press on the panels stands on the ROW, and the band holds
+  // the row in the cut it reaches as a cut's band holds its row wherever
+  // the playhead is along it. 🧪Measured 2026-12-02: with the playhead put
+  // back in cut one by the ruler, the band stayed lit and copy, cut and
+  // both pastes went dark.
+
+  /// A hand on the ruler at the track's frame [frame]: the playhead goes
+  /// there, and the band stays.
+  Future<void> seek(WidgetTester tester, int frame) async {
+    final ruler = tester.getRect(
+      find.byKey(const ValueKey<String>('storyboard-frame-ruler')),
+    );
+    final conte = conteRowRect(tester, _track.value);
+    final gesture = await tester.startGesture(
+      Offset(conte.left + (frame + 0.5) * ppf(tester), ruler.center.dy),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+  }
+
+  /// Every button of the panels' pill, as it reads.
+  Map<String, Object> pill(EditorSessionManager session) {
+    final panel = StoryboardToolbarPanelContext(session);
+    return {
+      'cut': panel.canCutRun,
+      'copy': panel.canCopyFrame,
+      'paste': panel.canPasteIndependentFrame,
+      'paste linked': panel.canPasteLinkedFrame,
+      'delete': panel.deleteSubject,
+      'X': panel.canBlankExposure,
+      'mark': panel.canToggleMark,
+      'unlink': panel.canUnlink,
+      'merge': panel.mergeSubject,
+      'auto name': panel.canAutoName,
+    };
+  }
+
+  /// Cut one's first panel copied, then a band swept over cut two's two
+  /// panels — and, [elsewhere], the playhead put in cut one by the ruler.
+  Future<EditorSessionManager> bandOnCutTwo(
+    WidgetTester tester, {
+    required bool elsewhere,
+  }) async {
+    final session = await pumpStoryboardHost(
+      tester,
+      _project(),
+      surface: const Size(1900, 800),
+    );
+    await sweep(tester, 1, 2, _Rows.conte);
+    StoryboardToolbarPanelContext(session).copyFrame();
+    final two = startOf(session, 'two');
+    await sweep(tester, two + 1, two + 6, _Rows.conte);
+    expect(
+      conteLayersInTheBand(session),
+      held(_Rows.conte, ['two']),
+      reason: '⛔전제: a band on cut two\'s panels',
+    );
+    if (elsewhere) {
+      await seek(tester, 2);
+      expect(
+        session.activeCutOrNull?.id,
+        const CutId('one'),
+        reason: '⛔전제: the playhead in cut one',
+      );
+      expect(
+        conteLayersInTheBand(session),
+        held(_Rows.conte, ['two']),
+        reason: '⛔전제: the band stays',
+      );
+    }
+    return session;
+  }
+
+  testWidgets('🎯the pill over a band on cut two\'s panels reads the same '
+      'with the playhead put in cut one', (tester) async {
+    final there = pill(await bandOnCutTwo(tester, elsewhere: false));
+    expect(there['paste'], isTrue, reason: 'LIVENESS');
+    expect(pill(await bandOnCutTwo(tester, elsewhere: true)), there);
+  });
+
+  final bandVerbs = <String, void Function(EditorSessionManager)>{
+    'a paste': (s) => StoryboardToolbarPanelContext(s).pasteIndependentFrame(),
+    '잘라내기': (s) => StoryboardToolbarPanelContext(s).cutRun(),
+    'delete': (s) => StoryboardToolbarPanelContext(s).deleteSelectionSubject(),
+    'the ○': (s) =>
+        StoryboardToolbarPanelContext(s).toggleMark(InbetweenMark.one),
+    'MERGE': merge,
+  };
+  for (final MapEntry(key: name, value: verb) in bandVerbs.entries) {
+    testWidgets('🎯$name on a band on cut two\'s panels does the same with '
+        'the playhead put in cut one', (tester) async {
+      Future<Object> after({required bool elsewhere}) async {
+        final session = await bandOnCutTwo(tester, elsewhere: elsewhere);
+        verb(session);
+        await tester.pumpAndSettle();
+        return _state(session.repository.requireProject());
+      }
+
+      final there = await after(elsewhere: false);
+      expect(
+        there,
+        isNot(_state(_project())),
+        reason: 'LIVENESS: $name did something',
+      );
+      expect(await after(elsewhere: true), there);
+    });
+  }
 }

@@ -184,8 +184,8 @@ Future<void> mergeBlocks(
   BuildContext context,
   EditorSessionManager session,
 ) async {
-  final plan = session.layerMerging.planOfBand();
-  if (plan == null) {
+  final plans = session.layerMerging.planOfBand();
+  if (plans.isEmpty) {
     return;
   }
   final strings = AppText.strings;
@@ -196,8 +196,8 @@ Future<void> mergeBlocks(
     runningLabel: strings.bakeProgressRunning,
     windowKey: const ValueKey<String>('layer-merge-progress'),
     task: (report) async {
-      await _layBlockPictures(session, plan, report);
-      session.layerMerging.landBlocks(plan);
+      await _layBlockPictures(session, plans, report);
+      session.layerMerging.landBlocks(plans);
     },
   );
 }
@@ -232,8 +232,9 @@ Future<void> layBakedPictures(
   }
 }
 
-/// Each of [plan]'s new cels laid of the cels it is made of, stacked as the
-/// canvas stacks rows ([_Laying.stack]).
+/// Each of [plans]' new cels laid of the cels it is made of, stacked as the
+/// canvas stacks rows ([_Laying.stack]) — each plan's in its own cut, one
+/// cut's after another's.
 ///
 /// ↩️Each cel was drawn alone and read back whole, and Flutter drew them
 /// one over another (`rasterizeOffscreen`): 🔬over two pictures where every
@@ -245,21 +246,26 @@ Future<void> layBakedPictures(
 /// 「(나) 캔버스가 줄을 쌓는 법으로」, which the user can turn back.
 Future<void> _layBlockPictures(
   EditorSessionManager session,
-  BlockMergePlan plan,
+  List<BlockMergePlan> plans,
   void Function(double) report,
 ) async {
-  final laying = _Laying(session, plan.cut);
-  try {
-    for (final (index, picture) in plan.pictures.indexed) {
-      await laying.lay(
-        picture.rowId,
-        picture.frameId,
-        laying.stack(picture.rowId, picture.cels),
-      );
-      report(doneShare(index + 1, plan.pictures.length));
+  final total = plans.fold(0, (sum, plan) => sum + plan.pictures.length);
+  var laid = 0;
+  for (final plan in plans) {
+    final laying = _Laying(session, plan.cut);
+    try {
+      for (final picture in plan.pictures) {
+        await laying.lay(
+          picture.rowId,
+          picture.frameId,
+          laying.stack(picture.rowId, picture.cels),
+        );
+        laid += 1;
+        report(doneShare(laid, total));
+      }
+    } finally {
+      laying.dispose();
     }
-  } finally {
-    laying.dispose();
   }
 }
 

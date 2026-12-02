@@ -20,6 +20,7 @@ import '../../models/timeline_row_address.dart';
 import '../../models/timeline_repeat.dart' show ghostFreeTimeline;
 import '../../models/timeline_splice.dart';
 import '../../models/track_frame_range.dart';
+import '../../models/track_projection_row.dart' show bandRowShowing;
 import '../../services/bitmap_surface_geometry.dart'
     show resizeBitmapSurfaceCanvas;
 import '../../services/command.dart' show WorkAhead;
@@ -170,17 +171,20 @@ class FrameClipboard implements BringsMedia {
         !_laneVerbs.bandClaimsThePress) {
       return null;
     }
-    final row = _selection.activeLayer;
-    return row == null || !row.kind.takesAuthoredCels
-        ? null
-        : ClipboardPlace._(
-            row: row,
-            cel: _selection.selectedFrame,
-            index:
-                _controllers.timelineController.currentFrameIndex +
-                _project.rowAxisOffset(row.id),
-            band: _band,
-          );
+    final active = _selection.activeLayer;
+    if (active == null || !active.kind.takesAuthoredCels) {
+      return null;
+    }
+    final band = _band;
+    final row = band?.seatOf(active) ?? active;
+    return ClipboardPlace._(
+      row: row,
+      cel: identical(row, active) ? _selection.selectedFrame : null,
+      index:
+          _controllers.timelineController.currentFrameIndex +
+          _project.rowAxisOffset(row.id),
+      band: band,
+    );
   }
 
   /// The STORYBOARD's place: the track's S row its rail stands on, at the
@@ -245,6 +249,7 @@ class FrameClipboard implements BringsMedia {
     // named by its first piece, every piece kept under its own layer.
     final rows = <LayerId>[];
     final lineOf = <LayerId, List<_Piece>>{};
+    final lineOn = <LayerId, List<_Piece>>{};
     for (final row in onTrack.spanRows) {
       if (row is! LayerRowAddress) {
         continue;
@@ -254,11 +259,13 @@ class FrameClipboard implements BringsMedia {
         rows.add(row.layerId);
       } else if (line.isNotEmpty) {
         rows.add(line.first.layer.id);
+        lineOn[row.layerId] = line;
         for (final piece in line) {
           lineOf[piece.layer.id] = line;
         }
       }
     }
+    final cut = _project.activeCutOrNull;
     return _ClipboardBand(
       rows: rows,
       length: onTrack.lengthFrames,
@@ -266,6 +273,15 @@ class FrameClipboard implements BringsMedia {
           lineOf[row]?.firstWhere((piece) => piece.layer.id == row).start ??
           onTrack.startFrame,
       lineOf: lineOf,
+      lineThrough: (stood) => switch (cut) {
+        final cut? => lineOn[bandRowShowing(
+          onTrack,
+          track: _selection.activeTrack.id,
+          cut: cut,
+          row: stood,
+        )],
+        null => null,
+      },
       clear: _selection.clearStoryboardCutSelection,
     );
   }
@@ -2296,7 +2312,10 @@ class _ClipboardBand {
     required this.startOn,
     required this.clear,
     this.lineOf = const {},
+    this.lineThrough = _noLine,
   });
+
+  static List<_Piece>? _noLine(LayerId stood) => null;
 
   /// The cel rows it names, in the span's own order — a track's conte line
   /// by its first piece ([lineOf]).
@@ -2317,7 +2336,21 @@ class _ClipboardBand {
   /// covers: the line's pieces, in its order, under every piece's layer.
   final Map<LayerId, List<_Piece>> lineOf;
 
+  /// The line a press on the playhead's cut's layer [stood] stands on —
+  /// the band's of the track's row the panels draw [stood] on
+  /// ([bandRowShowing]) — where the band holds that row in other cuts.
+  final List<_Piece>? Function(LayerId stood) lineThrough;
+
   bool covers(LayerId row) => rows.contains(row) || lineOf.containsKey(row);
+
+  /// The row a press on [stood] stands on under this band: [stood] where
+  /// the band covers it, else the first piece of the line it holds through
+  /// [stood]'s row ([lineThrough]) — a line's seat is the piece stood on,
+  /// else its first, as [FrameClipboard._seatsOf] seats it. Null where the
+  /// band holds neither.
+  Layer? seatOf(Layer stood) => covers(stood.id)
+      ? stood
+      : lineThrough(stood.id)?.first.layer;
 
   /// Whether [row] is a piece of the line [rows] names as [line].
   bool lineHolds(LayerId line, LayerId row) =>
