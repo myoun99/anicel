@@ -1,3 +1,5 @@
+import '../../core/the_newest_kept.dart';
+
 /// 🔬What the pointer packets the platform hands over cost the thread that
 /// builds the app's frames: how many came, how many points they held, and
 /// how long each took to be dealt with — the hit test and every handler of
@@ -37,10 +39,7 @@ abstract final class PointerClock {
     _packetsCounted += 1;
     _pointsCounted += points;
     _microsCounted += micros;
-    _packetMicros.add(micros);
-    if (_packetMicros.length > packetsKept) {
-      _packetMicros.removeAt(0);
-    }
+    keepTheNewest(_packetMicros, micros, packetsKept);
   }
 
   /// No packet timed yet: what was timed while the statistics were last up

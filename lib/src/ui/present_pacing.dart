@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show protected, visibleForTesting;
 import 'package:flutter/scheduler.dart' show SchedulerBinding, TimingsCallback;
 import 'package:flutter/widgets.dart' show WidgetsBinding;
 
+import '../core/the_newest_kept.dart';
 import '../native/qa_display_timing.dart';
 import '../services/playback/present_slot.dart';
 import 'gpu_fences.dart';
@@ -295,10 +296,7 @@ mixin PresentPacing on WidgetsBinding {
     final vblank = claim.vblankMicros;
     final before = _heldVblank;
     if (before != null) {
-      if (_heldGaps.length == 8) {
-        _heldGaps.removeAt(0);
-      }
-      _heldGaps.add(((vblank - before) / period).round());
+      keepTheNewest(_heldGaps, ((vblank - before) / period).round(), 8);
     }
     _heldVblank = vblank;
     // Laid from a microtask: those run once the frame has handed its scene

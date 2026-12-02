@@ -13,7 +13,7 @@ import '../helpers/a_canvas_standing_on_a_frame.dart';
 import '../helpers/a_shown_surface.dart';
 
 /// 🔬How many frames of the app's after the one that asked for it a
-/// screen's frame is first laid ([ScreenTexture.framesLate]): a frame put up
+/// screen's frame is first laid ([ScreenFramesLate]): a frame put up
 /// once the GPU has finished it is heard only after the frame that asked
 /// has been built, so a step of a stroke laid in a frame shows in the next
 /// (브러시/렌더링 12-03, card push-every-hot-path-to-the-gpus-limit 07:3x)
@@ -66,11 +66,11 @@ void main() {
     final (:screen, :gates) = aScreen();
 
     screen.present((_) {}, drawnFor: 'here');
-    expect(ScreenTexture.framesLate, isEmpty, reason: 'not up yet');
+    expect(ScreenFramesLate.newest, isEmpty, reason: 'not up yet');
     gates.single.complete();
     await pumpEventQueue();
 
-    expect(ScreenTexture.framesLate, [1]);
+    expect(ScreenFramesLate.newest, [1]);
   });
 
   testWidgets('a frame up in the paint that asked for it is laid by that '
@@ -81,7 +81,7 @@ void main() {
       CustomPaint(painter: _PresentsInItsPaint(screen)),
     );
 
-    expect(ScreenTexture.framesLate, [0]);
+    expect(ScreenFramesLate.newest, [0]);
   });
 
   test('a frame drawn ahead — asked for by no frame — says no '
@@ -90,14 +90,14 @@ void main() {
     screen.present((_) {}, drawnFor: 'here');
     gates.single.complete();
     await pumpEventQueue();
-    final counted = ScreenTexture.framesLate.length;
+    final counted = ScreenFramesLate.newest.length;
 
     expect(screen.drawAhead((_) {}, drawnFor: 'there'), isTrue);
     gates.last.complete();
     await pumpEventQueue();
     expect(screen.putUpAhead(), isTrue, reason: '⛔premise: it went up');
 
-    expect(ScreenTexture.framesLate, hasLength(counted));
+    expect(ScreenFramesLate.newest, hasLength(counted));
   });
 
   testWidgets('the SCREEN line says the p50 and the most of it', (
@@ -114,7 +114,7 @@ void main() {
     after.present((_) {}, drawnFor: 'here');
     gates.single.complete();
     await tester.pump();
-    expect(ScreenTexture.framesLate, [0, 0, 1], reason: '⛔premise');
+    expect(ScreenFramesLate.newest, [0, 0, 1], reason: '⛔premise');
 
     FrameStats.debugFeed([
       FrameTiming(

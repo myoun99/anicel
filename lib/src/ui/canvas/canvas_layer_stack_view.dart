@@ -15,6 +15,7 @@ import 'package:gpu_engine/gpu_engine.dart'
 
 import '../../core/collection_equality.dart';
 import '../../core/floor_math.dart';
+import '../../core/the_newest_kept.dart';
 import '../../core/tree_nodes.dart';
 import '../../services/canvas_flood_fill.dart' show FloodFillRegion;
 import '../../services/cut_frame_composite_plan.dart'

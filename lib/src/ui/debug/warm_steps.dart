@@ -1,3 +1,4 @@
+import '../../core/the_newest_kept.dart';
 import 'measurement_mode.dart';
 
 /// 🔬THE PLAYBACK WARMER'S PACE: how long each frame's picture took to make,
@@ -30,10 +31,7 @@ abstract final class WarmSteps {
       return;
     }
     _picturesCounted += 1;
-    _made.add(micros);
-    if (_made.length > picturesKept) {
-      _made.removeAt(0);
-    }
+    keepTheNewest(_made, micros, picturesKept);
   }
 
   /// No picture counted yet: what was counted while the statistics were

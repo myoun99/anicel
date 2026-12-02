@@ -1,3 +1,4 @@
+import '../../core/the_newest_kept.dart';
 import '../../models/brush_frame_cache_invalidation.dart';
 import '../../models/cache_invalidation_execution_result.dart';
 import '../../models/layer_tile_cache_key.dart';
@@ -20,12 +21,8 @@ class BrushEditCacheInvalidationSink implements CacheInvalidationSink {
   CacheInvalidationExecutionResult get latestResult =>
       CacheInvalidationExecutionResult(layerTileCount: layerTiles.length);
 
-  void _record<T>(List<T> list, T value) {
-    list.add(value);
-    if (list.length > maxRecordedKeys) {
-      list.removeRange(0, list.length - maxRecordedKeys);
-    }
-  }
+  void _record<T>(List<T> list, T value) =>
+      keepTheNewest(list, value, maxRecordedKeys);
 
   @override
   void invalidateBrushFrame(BrushFrameCacheInvalidation invalidation) {

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 
 import '../../core/stroke_by_the_span.dart';
+import '../../core/the_newest_kept.dart';
 import '../canvas/picture_up_view.dart' show PicturesUpTogether;
 import 'engine_behind.dart';
 import 'measurement_mode.dart';
@@ -193,13 +194,13 @@ abstract final class StrokeSteps {
     }
     _stepsCounted += 1;
     _dabsCounted += dabs;
-    _keep(_dabs, dabs, stepsKept);
+    keepTheNewest(_dabs, dabs, stepsKept);
     if (first == null) {
       return;
     }
     final out = _micros();
     final stroke = _stroke;
-    _keep(_held, out - first, stepsKept);
+    keepTheNewest(_held, out - first, stepsKept);
     final pressedAt = _pressedAt;
     _pressedAt = null;
     if (pressedAt == null) {
@@ -223,7 +224,7 @@ abstract final class StrokeSteps {
     _afterItsFrame(together, (did) {
       final up = _micros();
       _keepUp(stroke, up - first);
-      _keep(_firstUps, up - pressedAt, strokesKept);
+      keepTheNewest(_firstUps, up - pressedAt, strokesKept);
       // The newest stroke's: a frame is up after the frames before it.
       _firstStep = (
         armed: step.armed,
@@ -302,16 +303,9 @@ abstract final class StrokeSteps {
   /// A step of [stroke]'s up [up] after its first dab: in [upMicros], and
   /// in [newestStrokeUpMicros] while [stroke] is the newest.
   static void _keepUp(int stroke, int up) {
-    _keep(_up, up, stepsKept);
+    keepTheNewest(_up, up, stepsKept);
     if (stroke == _stroke) {
-      _keep(_strokeUps, up, strokeStepsKept);
-    }
-  }
-
-  static void _keep(List<int> kept, int value, int room) {
-    kept.add(value);
-    if (kept.length > room) {
-      kept.removeAt(0);
+      keepTheNewest(_strokeUps, up, strokeStepsKept);
     }
   }
 

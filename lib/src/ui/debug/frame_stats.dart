@@ -7,6 +7,7 @@ import 'package:gpu_engine/gpu_engine.dart' show GpuCompiles;
 
 import '../../core/stroke_by_the_span.dart';
 import '../../core/the_longest.dart';
+import '../../core/the_newest_kept.dart';
 import '../../native/app_gpu_engine.dart' show appGpuEngineOpen;
 import '../../native/screen_texture.dart';
 import '../../native/screen_turns.dart' show ScreenWaitsRead;
@@ -243,7 +244,7 @@ class FrameStatsSnapshot {
   final double screensBehindPerSecond;
 
   /// How many frames of the app's after the one that asked for it the
-  /// screens' newest frames were first laid (`ScreenTexture.framesLate`):
+  /// screens' newest frames were first laid ([ScreenFramesLate]):
   /// its p50 and the most — 0 where the frame that asked showed it.
   final int screenLateP50;
   final int screenLateMax;
@@ -606,9 +607,7 @@ abstract final class FrameStats {
   @visibleForTesting
   static void debugFeed(List<FrameTiming> timings) {
     _window.addAll(timings);
-    if (_window.length > windowFrames) {
-      _window.removeRange(0, _window.length - windowFrames);
-    }
+    cutToTheNewest(_window, windowFrames);
   }
 
   /// Test hygiene: empties the window and unpublishes. Does NOT
@@ -794,7 +793,7 @@ abstract final class FrameStats {
         : (captures - previousTotal) / rateSeconds;
 
     final ups = ScreenTexture.upMicros;
-    final late = [...ScreenTexture.framesLate]..sort();
+    final late = [...ScreenFramesLate.newest]..sort();
     final upWholes = [for (final up in ups) up.draw + up.finish + up.show]
       ..sort();
     final upDraws = [for (final up in ups) up.draw]..sort();

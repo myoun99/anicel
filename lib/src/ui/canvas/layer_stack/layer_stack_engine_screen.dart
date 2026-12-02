@@ -656,10 +656,7 @@ final class _Lays {
   /// of it where null.
   void made(Rect? where) {
     _last += 1;
-    _newest.add((lay: _last, where: where));
-    if (_newest.length > _kept) {
-      _newest.removeAt(0);
-    }
+    keepTheNewest(_newest, (lay: _last, where: where), _kept);
   }
 
   /// The world pixels made again by the lays after [lay]: empty where
