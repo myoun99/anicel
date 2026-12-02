@@ -2,6 +2,7 @@
 #define FLUTTER_PLUGIN_GPU_ENGINE_PLUGIN_C_API_H_
 
 #include <flutter_plugin_registrar.h>
+#include <flutter_windows.h>
 
 #include <stdint.h>
 
@@ -18,11 +19,24 @@ extern "C" {
 FLUTTER_PLUGIN_EXPORT void GpuEnginePluginCApiRegisterWithRegistrar(
     FlutterDesktopPluginRegistrarRef registrar);
 
+// Called by the runner as the process starts, before Flutter's engine is
+// made: makes a D3D12 device on the adapter |preference| has Flutter take,
+// on a thread of its own, and holds it -- so the driver is up when the GPU
+// engine opens its own device there -- till Dart lets it go
+// (gpu_engine_let_the_launches_device_go) or Flutter names another
+// adapter as it registers this plugin.
+FLUTTER_PLUGIN_EXPORT void GpuEnginePluginCApiWarmTheDriver(
+    FlutterDesktopGpuPreference preference);
+
 // Bound from Dart with dart:ffi (lib/src/texture_shim.dart).
 
 // The LUID of the adapter Flutter draws with, high part in the upper 32
 // bits; 0 when Flutter gave none.
 FLUTTER_PLUGIN_EXPORT uint64_t gpu_engine_flutter_adapter_luid(void);
+
+// Lets go of the device GpuEnginePluginCApiWarmTheDriver made, and of any
+// it is still making -- nothing where none is held.
+FLUTTER_PLUGIN_EXPORT void gpu_engine_let_the_launches_device_go(void);
 
 // Registers a texture Flutter reads from DXGI shared handle |front|, or
 // from |back| once gpu_engine_texture_show picks slot 1 (|back| may be

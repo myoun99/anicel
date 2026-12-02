@@ -13,7 +13,8 @@ import 'package:anicel/src/native/app_gpu_engine.dart'
         debugAppGpuEngineDone,
         debugAppShaderFolder,
         debugOpenAppGpuEngineHere,
-        debugTakeAppGpuEngineNoted;
+        debugTakeAppGpuEngineNoted,
+        debugTheLaunchesDeviceIs;
 import 'package:anicel/src/native/gpu_adapter_choice.dart';
 import 'package:anicel/src/native/screen_texture.dart';
 import 'package:anicel/src/services/import/cel_picture.dart'
@@ -450,6 +451,11 @@ void startATestFile() {
   // it and never had it — 🔬269 of 393 first tests (서피스 11-20) showed no
   // canvas — and a later one had it once real time had passed.
   debugOpenAppGpuEngineHere = true;
+  // And no runner started this process, so no device was made on an adapter
+  // as it started for the app's first opening to let go (the runner's
+  // GpuEnginePluginCApiWarmTheDriver): the shim it would be let go through
+  // is a plugin of Flutter's runner alone.
+  debugTheLaunchesDeviceIs(null);
   // The same clock once more: a canvas a test stands marks its place while
   // its frame waits for its tools or kernels, for as long as the test
   // settles (`pumpAndSettle`) — the mark turns. The pins of the mark stand

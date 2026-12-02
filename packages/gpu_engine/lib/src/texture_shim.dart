@@ -19,6 +19,14 @@ final int Function() flutterAdapterLuid = _shim
       'gpu_engine_flutter_adapter_luid',
     );
 
+/// Windows' alone: lets go of the device the runner had the shim make as
+/// the process started (GpuEnginePluginCApiWarmTheDriver) — nothing where
+/// none is held.
+final void Function() letTheLaunchesDeviceGo = _shim
+    .lookupFunction<Void Function(), void Function()>(
+      'gpu_engine_let_the_launches_device_go',
+    );
+
 final int Function(Pointer<Void>, Pointer<Void>, int, int, bool)
 textureRegister = _shim
     .lookupFunction<
