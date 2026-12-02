@@ -29,6 +29,17 @@
 //   AHY_PV.tvpp        02_メインプロダクション/00_素材/PV/AHY_PV.tvpp
 //   AHY_MV_03_LO.tvpp  00_user（各自自由使用可能）/はる/３/3_LO.tvpp
 //   AHY_MV_56.tvpp     00_user（各自自由使用可能）/パク/AHY_MV_56.tvpp
+//
+// 🗣️유저 2026-12-03: the scenes go by process — 「순서 좀 제대로
+// 할수없나? 공정별로 확실하게?」: the app as a whole, the conte, the
+// animation (「원화/동화/시아게 … 하나로 합침」), many cuts in one project,
+// the camera, then the exports, the viewer and the pool. 「아래의
+// 타임라인이나 콘티패널은 좌우 끝까지」 · 「왼쪽이 비어있으니 툴설정패널
+// 열어두도록」 · 「오른쪽에 타임시트만 있는 스샷같은건 타임시트를 좀 더
+// 키우던가」. And the song's name stays off every picture: 「알파유는
+// 원곡이 존재하거든? … 이름안나오게」 — the files go to the app named
+// without it ([shownName]) and the paper's title is emptied
+// ([blankTheTitle]).
 import 'dart:io';
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
@@ -52,6 +63,10 @@ import 'package:anicel/src/models/layer_process.dart';
 import 'package:anicel/src/models/layer_section_defaults.dart';
 import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/transform_track.dart';
+import 'package:anicel/src/services/canvas_selection_region.dart';
+import 'package:anicel/src/services/canvas_selection_shape.dart';
+import 'package:anicel/src/services/cel_pixel_overwrite.dart'
+    show CelPixelVerb;
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
 import 'package:anicel/src/services/import/import_layer_spot.dart'
     show SeCellSpot;
@@ -81,6 +96,14 @@ final storeOut = Platform.environment['STORE_OUT'] ?? 'build/store';
 OpenProjects tabsOf(WidgetTester tester) =>
     tester.widget<EditorTopStrip>(find.byType(EditorTopStrip)).projects;
 
+/// [file] as the app is given it: without the song's name, which is
+/// another work's — AHY_MV_03.tvpp opens as MV_03.tvpp, the song as
+/// MV.mp3. 🗣️유저 2026-12-03: 「알파유는 원곡이 존재하거든? 개인제작은 그
+/// 원곡을 그냥 2차창작으로 만든 뮤비인데, 이 곡의 이름을 앱 설명에서
+/// 써도 되는지는 확인해봐야해 … 이름안나오게」.
+String shownName(String file) =>
+    file.replaceFirst(RegExp('^AHY_'), '').replaceFirst('あるふぁYOU', 'MV');
+
 /// [file] (a .tvpp under [storeIn]) dropped on the window and opened in a
 /// tab of its own, the one on screen — dropped as [named] where given, the
 /// name its project then goes by.
@@ -91,7 +114,8 @@ Future<void> dropInATab(
 }) async {
   final projects = tabsOf(tester);
   final tabs = projects.sessions.length + 1;
-  final copy = '${scratch.path}${Platform.pathSeparator}${named ?? file}';
+  final copy =
+      '${scratch.path}${Platform.pathSeparator}${shownName(named ?? file)}';
   File('$storeIn${Platform.pathSeparator}$file').copySync(copy);
   await osDrop(
     tester,
@@ -200,6 +224,80 @@ Future<void> bringCut(WidgetTester tester, String file) async {
 Future<void> fit(WidgetTester tester) async {
   await tester.tap(inMainCanvas(byKey('canvas-viewport-fit')));
   await settleReal(tester, 4);
+}
+
+/// The song's name emptied from the paper of the cut on screen, as a person
+/// empties it: marqueed on the TAP row — the row of the paper's title line
+/// (FRAME keeps the tap holes) — and 픽셀 비우기 pressed, the row stood on
+/// before stood on again. 🗣️유저 2026-12-03: 「se블록이나 캔버스의 용지에
+/// 알파유라고 용지레이어에 써진거 지운다던가 알아서 해줘. 이름안나오게」.
+///
+/// The paper is 2340 wide and lies at the canvas's top right — cut 56's
+/// 5370-wide pan as well as the 2340-wide cuts — and the name sits at
+/// 438..707 × 230..277 of it, between 「Title」 (to 400) and 「C.」
+/// (measured on the shots, 2026-12-03).
+Future<void> blankTheTitle(WidgetTester tester) async {
+  final s = sessionOf(tester);
+  final cut = s.activeCutOrNull!;
+  final tap = cut.layers.where((row) => row.name.toUpperCase() == 'TAP');
+  if (tap.isEmpty) {
+    return;
+  }
+  final stood = s.activeLayerId;
+  s.selectLayer(tap.first.id);
+  s.selectFrameIndex(0);
+  await settleReal(tester, 4);
+  final paper = (cut.canvasSize.width - 2340).toDouble();
+  final marquee = tester
+      .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+      .canvasSelectionCommands!;
+  marquee.setRegion(
+    CanvasSelectionRegion.shape(
+      CanvasSelectionShape.rect(
+        left: paper + 420,
+        top: 215,
+        right: paper + 740,
+        bottom: 292,
+      ),
+    ),
+  );
+  await settleReal(tester, 4);
+  expect(
+    s.pixelVerbs.pixelVerbCellKeys(),
+    isNotEmpty,
+    reason: 'the paper\'s title row stood on',
+  );
+  s.pixelVerbs.pixelVerbStep(CelPixelVerb.clearPixels).step();
+  marquee.setRegion(null);
+  if (stood != null) {
+    s.selectLayer(stood);
+  }
+  await settleReal(tester, 10);
+}
+
+/// The bottom dock out to both of the window's side edges — its two side
+/// grips are one number (아래 패널은 좌우 대칭), so the left one taken to
+/// the window's edge takes both. 🗣️유저 2026-12-03: 「아래의 타임라인이나
+/// 콘티패널은 좌우 끝까지 늘리도록」.
+Future<void> dockEdgeToEdge(WidgetTester tester) async {
+  final at = tester.getCenter(byKey('bottom-inset-left'));
+  final gesture = await tester.startGesture(at, kind: PointerDeviceKind.mouse);
+  for (var i = 1; i <= 10; i++) {
+    await gesture.moveTo(Offset(at.dx * (1 - i / 10), at.dy));
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+  await gesture.up();
+  await settleReal(tester, 4);
+}
+
+/// The tool settings open on the left, under the brush library — the side
+/// the canvas leaves empty. 🗣️유저 2026-12-03: 「왼쪽이 비어있으니
+/// 툴설정패널 열어두도록」.
+Future<void> toolSettingsOpen(WidgetTester tester) async {
+  if (byKey('rail-group-body-rail-L2').evaluate().isEmpty) {
+    await tester.tap(byKey(railGroupButtonKey('rail-L2')));
+    await settleReal(tester, 4);
+  }
 }
 
 /// The bottom dock lowered until it is as tall as [rows] need.
@@ -323,7 +421,7 @@ int _weightOf(List<Layer> layers, int index, List<SheetEntry>? track) =>
 /// BG_KAKI and BOOK1 too. Not a conte row, whose head the track's conte
 /// wears. Only a picture row: the camera, the sound, the transition and
 /// the directions keep the sheet their file gave them —
-/// 🗣️유저 2026-12-01 (6-timesheet): 「카메라레이어 시트on해서 고정텍스트
+/// 🗣️유저 2026-12-01 (6-timesheet, now 5-camera): 「카메라레이어 시트on해서 고정텍스트
 /// 보여주고, 시트의 카메라쪽도 그렇게하면 지시 찍히니까」 (↩️every row of
 /// no cel left the sheet, the camera's too, and its CAM column stood
 /// blank).
@@ -817,11 +915,38 @@ typedef StoreScene = ({
   bool memo,
 });
 
-/// The sheet made big the way a person would (as the guide's `timesheet`
-/// scene): the timeline lower, the sheet's rail wider and taller — and the
-/// timeline's rows rolled on to the drawing rows the sheet writes, past
-/// the camera and sound rows above them.
-Future<void> bigSheet(WidgetTester tester) async {
+/// The sheet, where it stands open on the right, wider and as tall as its
+/// rail lets it — 「오른쪽에 타임시트만 있는 스샷같은건 타임시트를 좀 더
+/// 키우던가」 · of the first: 「지금 1번 그대로에서 타임시트만 좀 더
+/// 펼치는식」 · of the animation: 「타임시트 어느정도 확대해서」 (유저
+/// 2026-12-03). Shut, as a phone keeps it, it stays shut.
+Future<void> widerSheet(WidgetTester tester) async {
+  if (byKey('rail-group-body-rail-R2').evaluate().isEmpty) {
+    return;
+  }
+  await dragGrip(tester, 'rail-R2', scaled(tester, const Offset(-300, 0)));
+  await dragGrip(
+    tester,
+    'rail-R2-height',
+    scaled(tester, const Offset(0, 860)),
+  );
+  await settleReal(tester);
+}
+
+/// The cuts in a row in the conte panel ([cutsInARow]), the sheet beside
+/// them wider ([widerSheet]).
+Future<void> cutsBesideTheSheet(WidgetTester tester) async {
+  await cutsInARow(tester);
+  await widerSheet(tester);
+}
+
+/// The camera at work: 「타임시트를 보여주면서 카메라레이어 보여주면서
+/// 캔버스에서 카메라 궤도 on해서 궤도 살짝 비추는 그런식」 · 「카메라 기능
+/// 강점만 전달될수있으면됨」 (유저 2026-12-03). The sheet made big the way
+/// a person would — the timeline lower, the sheet's rail wider and taller —
+/// so its CAM column shows the move, and the camera row stood on with its
+/// path in space ([cameraPath]).
+Future<void> cameraAtWork(WidgetTester tester) async {
   await dragGrip(tester, 'bottom', scaled(tester, const Offset(0, 300)));
   await dragGrip(tester, 'rail-R2', scaled(tester, const Offset(-560, 0)));
   await dragGrip(
@@ -830,12 +955,7 @@ Future<void> bigSheet(WidgetTester tester) async {
     scaled(tester, const Offset(0, 860)),
   );
   await settleReal(tester);
-  final wheel = TestPointer(1, PointerDeviceKind.mouse);
-  await tester.sendEventToBinding(
-    wheel.hover(timelineRows(tester).center),
-  );
-  await tester.sendEventToBinding(wheel.scroll(const Offset(0, 140)));
-  await settleReal(tester);
+  await cameraPath(tester);
 }
 
 /// The camera's path in space (「카메라 있는컷은 카메라 경로 공간으로
@@ -1085,37 +1205,6 @@ Future<Set<LayerId>> _runTheImport(
   return brought();
 }
 
-/// The row of the cut on screen that its cel [cel]'s other rows ride, shown
-/// alone — the file had it hidden, and the rows riding it drew another
-/// picture over it. 8-character's top A: 「제일 위 A 레이어가 12까지있는데
-/// 저게 기준레이어가아닐까? 굳이 색 안칠해져있어서 그랬다하면 그냥
-/// 안칠해진채로 둬도되. 그림 다르면 지금보여주는 레이어들
-/// 안보이게해도되고」 (유저 2026-12-01).
-Future<void> onlyTheBase(WidgetTester tester, String cel) async {
-  final s = sessionOf(tester);
-  final rows = s.activeCutOrNull!.layers;
-  final ridden = {for (final row in rows) ?row.attachedToLayerId};
-  final bases = {
-    for (final row in rows)
-      if (row.name == cel && ridden.contains(row.id)) row.id,
-  };
-  for (final row in rows) {
-    final shows = bases.contains(row.id) ||
-        !bases.contains(row.attachedToLayerId) && row.isVisible;
-    if (shows != row.isVisible) {
-      s.layerSwitches.toggleLayerVisibility(row.id);
-    }
-  }
-  await settleReal(tester, 10);
-}
-
-/// The row stood on ghosting its drawings on either side — the light table
-/// an inbetween is drawn on, as its `O` key turns it on.
-Future<void> onionOn(WidgetTester tester) async {
-  sessionOf(tester).onionSkin.toggleOnionSkin();
-  await settleReal(tester, 10);
-}
-
 /// Cut 3 with its layout beside its finished cels — the cut used the
 /// layout's drawings as its inbetweens (`03_動画/A/LOの素材を動画として
 /// 使用.txt`), so the sheet's ACTION block and CELL block write the same
@@ -1136,10 +1225,6 @@ Future<void> cutTwelveFinished(WidgetTester tester) async {
     instead: const ['AB'],
   );
 }
-
-/// The PV's character, its top A — the row of its twelve drawings the
-/// others ride — shown alone.
-Future<void> theTopA(WidgetTester tester) => onlyTheBase(tester, 'A');
 
 // ─────────────────────────────── the app's other panels
 //
@@ -1189,7 +1274,7 @@ Future<void> exportCels(WidgetTester tester) async {
   await settleReal(tester, 20);
 }
 
-/// The export window on its conte tab, the PV's conte shown as in 3-conte,
+/// The export window on its conte tab, the PV's conte shown as in 2-conte,
 /// turned past its cover to the first page of the sheet.
 Future<void> exportConte(WidgetTester tester) async {
   await showRows(tester, const ['CON']);
@@ -1219,7 +1304,7 @@ Future<Map<String, String>> registerTheMedia(WidgetTester tester) async {
       file
           .copySync(
             '${into.path}${Platform.pathSeparator}'
-            '${file.uri.pathSegments.last}',
+            '${shownName(file.uri.pathSegments.last)}',
           )
           .path,
   ];
@@ -1353,7 +1438,7 @@ Future<void> tagInTheTopLeft(WidgetTester tester, LayerId row) async {
 /// viewer and the timeline.
 Future<void> poolAtWork(WidgetTester tester) async {
   final media = await registerTheMedia(tester);
-  final song = media['あるふぁYOU.mp3']!;
+  final song = media[shownName('あるふぁYOU.mp3')]!;
   final s = sessionOf(tester);
   final s1 = seLayerIdForTrack(s.repository.requireProject().tracks.first.id, 1);
   await tester.runAsync(
@@ -1371,12 +1456,16 @@ Future<void> poolAtWork(WidgetTester tester) async {
   await tagInTheTopLeft(tester, s1);
   await fit(tester);
   await openThePool(tester);
-  await lineMenuOf(tester, media['AHY_CONTE_t12.pdf']!);
+  await lineMenuOf(tester, media[shownName('AHY_CONTE_t12.pdf')]!);
 }
 
+/// The scenes, by process (유저 2026-12-03 「공정별로 확실하게」).
 final List<StoreScene> storeScenes = [
+  // The app as a whole: the timeline's attached rows and the sheet beside
+  // them — 「1은 지금 느낌처럼 앱 전체적인 강점 설명? 타임라인 어태치레이어
+  // 쪽이나 타임시트패널이나」.
   (
-    name: '1-finish',
+    name: '1-workspace',
     file: 'AHY_MV_03.tvpp',
     project: null,
     others: const [],
@@ -1385,12 +1474,43 @@ final List<StoreScene> storeScenes = [
     frame: 10,
     row: 'A',
     bring: cutThreeWithItsLayout,
-    arrange: null,
+    arrange: widerSheet,
     keeps: const [],
     memo: true,
   ),
   (
-    name: '2-cuts',
+    name: '2-conte',
+    file: 'AHY_PV.tvpp',
+    project: null,
+    others: const [],
+    cut: 1,
+    stage: LayerProcess.conte,
+    frame: 30,
+    row: null,
+    bring: null,
+    arrange: conteAtWork,
+    keeps: const ['rail-R2'],
+    memo: true,
+  ),
+  // Key, inbetween and finish as one: 「원화/동화/시아게 있지만 시아게는
+  // 딱히 설명할게 있나 싶고, 동화도 원화랑 설명 다를게 있나 싶으니 하나로
+  // 합침」 — the inbetween cut whose line, fill and shadow ride their cel.
+  (
+    name: '3-animation',
+    file: 'AHY_MV_23.tvpp',
+    project: null,
+    others: const [],
+    cut: 0,
+    stage: LayerProcess.inbetween,
+    frame: 12,
+    row: 'D',
+    bring: null,
+    arrange: widerSheet,
+    keeps: const [],
+    memo: true,
+  ),
+  (
+    name: '4-cuts',
     file: 'AHY_MV_03.tvpp',
     // The project the cuts gather in, named for the whole MV.
     project: 'AHY_MV.tvpp',
@@ -1407,110 +1527,29 @@ final List<StoreScene> storeScenes = [
     frame: 60,
     row: null,
     bring: cutTwelveFinished,
-    arrange: cutsInARow,
+    arrange: cutsBesideTheSheet,
     keeps: const [],
     memo: true,
   ),
+  // The camera's strengths, the sheet's and the canvas's in one (the old
+  // 6-timesheet and 7-camera): 「6이랑 7이 같은느낌인데 같은 번호로
+  // 합쳐버리고 내용도 심플하게」. Frame 20 is inside the cut's T.B.
   (
-    name: '3-conte',
-    file: 'AHY_PV.tvpp',
-    project: null,
-    others: const [],
-    cut: 1,
-    stage: LayerProcess.conte,
-    frame: 30,
-    row: null,
-    bring: null,
-    arrange: conteAtWork,
-    keeps: const ['rail-R2'],
-    memo: true,
-  ),
-  (
-    name: '4-layout',
-    file: 'AHY_MV_03_LO.tvpp',
-    project: null,
-    others: const [],
-    cut: 0,
-    stage: LayerProcess.layout,
-    frame: 10,
-    row: 'A',
-    bring: null,
-    arrange: null,
-    keeps: const [],
-    memo: true,
-  ),
-  (
-    name: '5-inbetween',
-    file: 'AHY_MV_23.tvpp',
-    project: null,
-    others: const [],
-    cut: 0,
-    stage: LayerProcess.inbetween,
-    frame: 12,
-    row: 'D',
-    bring: null,
-    arrange: null,
-    keeps: const [],
-    memo: true,
-  ),
-  (
-    name: '6-timesheet',
+    name: '5-camera',
     file: 'AHY_MV_56.tvpp',
     project: null,
     others: const [],
     cut: 0,
     stage: LayerProcess.finish,
     frame: 20,
-    row: 'A',
+    row: null,
     bring: null,
-    arrange: bigSheet,
+    arrange: cameraAtWork,
     keeps: const ['rail-R2'],
     memo: false,
   ),
   (
-    name: '7-camera',
-    file: 'AHY_MV_56.tvpp',
-    project: null,
-    others: const [],
-    cut: 0,
-    stage: LayerProcess.finish,
-    frame: 48,
-    row: null,
-    bring: null,
-    arrange: cameraPath,
-    keeps: const [],
-    memo: false,
-  ),
-  (
-    name: '8-character',
-    file: 'AHY_PV.tvpp',
-    project: null,
-    others: const [],
-    cut: 0,
-    stage: LayerProcess.finish,
-    frame: 10,
-    row: null,
-    bring: null,
-    arrange: theTopA,
-    keeps: const [],
-    memo: true,
-  ),
-  (
-    name: '9-eye',
-    file: 'AHY_MV_30.tvpp',
-    project: null,
-    others: const [],
-    cut: 0,
-    stage: LayerProcess.inbetween,
-    frame: 15,
-    row: 'B',
-    bring: null,
-    arrange: onionOn,
-    keeps: const [],
-    memo: true,
-  ),
-  (
-    name: '10-export-cels',
+    name: '6-export-cels',
     file: 'AHY_MV_03.tvpp',
     project: null,
     others: const [],
@@ -1523,8 +1562,10 @@ final List<StoreScene> storeScenes = [
     keeps: const [],
     memo: true,
   ),
+  // 「11은 콘티출력에 대한 중요한 정보제공이라 있어야해. 사용자가 이걸
+  // 보고 실 작업에 쓸수있겠다 판단할 큰 요소」.
   (
-    name: '11-export-conte',
+    name: '7-export-conte',
     file: 'AHY_PV.tvpp',
     project: null,
     others: const [],
@@ -1538,7 +1579,7 @@ final List<StoreScene> storeScenes = [
     memo: true,
   ),
   (
-    name: '12-viewer',
+    name: '8-viewer',
     file: 'AHY_MV_30.tvpp',
     project: null,
     others: const [],
@@ -1552,7 +1593,7 @@ final List<StoreScene> storeScenes = [
     memo: true,
   ),
   (
-    name: '13-media-pool',
+    name: '9-media-pool',
     file: 'AHY_MV_03.tvpp',
     project: null,
     others: const [],
@@ -1566,7 +1607,6 @@ final List<StoreScene> storeScenes = [
     memo: true,
   ),
 ];
-
 /// Every scene in [language] on every screen named in STORE_DEVICES (the
 /// desktop alone where none is), as `<device>/<lang>/<scene>.png`.
 void storeShots(AppLanguage language) {
@@ -1608,6 +1648,7 @@ void storeShots(AppLanguage language) {
           final project = s.repository.requireProject();
           s.selectCut(project.tracks.first.cuts[scene.cut].id);
           await settleReal(tester, 4);
+          await blankTheTitle(tester);
           if (scene.bring case final bring?) {
             await bring(tester);
           }
@@ -1618,6 +1659,8 @@ void storeShots(AppLanguage language) {
           s.selectFrameIndex(scene.frame);
           await settleReal(tester, 4);
           await dockTo(tester, timelineRows(tester));
+          await dockEdgeToEdge(tester);
+          await toolSettingsOpen(tester);
           if (isPhone(device)) {
             await roomOnAPhone(tester, scene.keeps);
           }
