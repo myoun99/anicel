@@ -463,13 +463,15 @@ void validateInstructionCoverage(
   }
 }
 
-/// Immutable sorted copy of [instructions], validated.
+/// Immutable sorted copy of [instructions], validated — the one empty map
+/// of its type when [instructions] holds nothing ([sortedOrTheEmpty]): the
+/// spans every row but an instruction row stores.
 SplayTreeMap<int, InstructionEvent> immutableInstructionMap(
   Map<int, InstructionEvent> instructions,
 ) {
   final result = SplayTreeMap<int, InstructionEvent>.of(instructions);
   validateInstructionCoverage(result);
-  return result;
+  return sortedOrTheEmpty(result);
 }
 
 /// Decodes the layer JSON list form: `[{index, instructionId, length, …}]`.

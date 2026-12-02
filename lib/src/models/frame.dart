@@ -1,5 +1,6 @@
 import '../core/collection_equality.dart';
 import '../core/frozen_collections.dart';
+import '../core/read_each_once.dart';
 import 'frame_id.dart';
 import '../core/copy_with_sentinel.dart';
 import 'app_frame_grid_settings.dart';
@@ -208,15 +209,21 @@ class Frame {
     if (filePicture != null) 'filePicture': filePicture,
   };
 
+  /// A name read in a read is the one string that read holds for it
+  /// ([theOne] — card a-cut-holds-four-thousand-objects-on-the-dart-heap,
+  /// 12-02: drawings and rows name one another alike, 115 names of their
+  /// own in S5_BA).
   factory Frame.fromJson(Map<String, dynamic> json) {
+    final name = json['name'] as String?;
+    final seName = json['seName'] as String?;
     return Frame(
       id: FrameId.fromJson(json['id'] as Map<String, dynamic>),
       duration: json['duration'] as int,
       strokes: (json['strokes'] as List<dynamic>)
           .map((stroke) => Stroke.fromJson(stroke as Map<String, dynamic>))
           .toList(),
-      name: json['name'] as String?,
-      seName: json['seName'] as String?,
+      name: name == null ? null : theOne(name),
+      seName: seName == null ? null : theOne(seName),
       seTypes: SeLineTypes.fromJson(json),
       seSpacing: SeDialogueSpacing.fromJson(json),
       filePicture: json['filePicture'] as int?,

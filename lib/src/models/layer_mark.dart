@@ -1,3 +1,4 @@
+import '../core/read_each_once.dart';
 import 'layer_kind.dart';
 import 'layer_process.dart';
 
@@ -214,6 +215,11 @@ class LayerMark {
   ///
   /// A 用紙 label that names nothing it is the paper of is no label: this
   /// build writes none such (v35 — `anicelFormatVersion`).
+  ///
+  /// A mark read in a read is the one object that read holds for its value
+  /// ([theOne] — card a-cut-holds-four-thousand-objects-on-the-dart-heap,
+  /// 12-02: most of a file's rows bear a mark another row bears, 138 marks
+  /// of their own in S5_BA's 168 rows).
   static LayerMark fromJson(Object? json) {
     if (json is Map) {
       final rawTake = json['take'];
@@ -227,14 +233,14 @@ class LayerMark {
       if (process == LayerProcess.paper) {
         return switch (revise ?? LayerProcess.fromJson(json['paperOf'])) {
           final LabelStep of when of != LayerProcess.paper =>
-            LayerMark.paper(of, take: take),
+            theOne(LayerMark.paper(of, take: take)),
           _ => none,
         };
       }
       if (process == null && rawTake is! int) {
         return none;
       }
-      return LayerMark(process: process, revise: revise, take: take);
+      return theOne(LayerMark(process: process, revise: revise, take: take));
     }
     return none;
   }

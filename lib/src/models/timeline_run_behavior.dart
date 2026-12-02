@@ -1,3 +1,5 @@
+import '../core/read_each_once.dart';
+
 /// Which edge of a glued run a run-edge property hangs off.
 enum TimelineRunEdgeSide {
   start,
@@ -87,13 +89,17 @@ class TimelineRunEdgeMark {
     if (bound) 'bound': true,
   };
 
-  factory TimelineRunEdgeMark.fromJson(Map<String, dynamic> json) =>
-      TimelineRunEdgeMark(
-        mode: json['mode'] == null
-            ? null
-            : TimelineRunEdgeMode.fromJson(json['mode']),
-        bound: json['bound'] == true,
-      );
+  /// Read in a read, the one object that read holds for its value
+  /// ([theOne] — card a-cut-holds-four-thousand-objects-on-the-dart-heap,
+  /// 12-02: 62 end marks of their own in S5_BA, nearly all one hold).
+  factory TimelineRunEdgeMark.fromJson(Map<String, dynamic> json) => theOne(
+    TimelineRunEdgeMark(
+      mode: json['mode'] == null
+          ? null
+          : TimelineRunEdgeMode.fromJson(json['mode']),
+      bound: json['bound'] == true,
+    ),
+  );
 
   /// The mark a decoder reads from an entry's optional key — [none] when
   /// the key is absent, which is how the encoder spells [none].
@@ -137,11 +143,15 @@ class TimelineRunEdgeGhost {
     'mode': mode.toJson(),
   };
 
-  factory TimelineRunEdgeGhost.fromJson(Map<String, dynamic> json) =>
-      TimelineRunEdgeGhost(
-        side: TimelineRunEdgeSide.fromJson(json['side']),
-        mode: TimelineRunEdgeMode.fromJson(json['mode']),
-      );
+  /// Read in a read, the one object that read holds for its value
+  /// ([theOne] — card a-cut-holds-four-thousand-objects-on-the-dart-heap,
+  /// 12-02: 60 ghost stamps of their own in S5_BA, one side and one mode).
+  factory TimelineRunEdgeGhost.fromJson(Map<String, dynamic> json) => theOne(
+    TimelineRunEdgeGhost(
+      side: TimelineRunEdgeSide.fromJson(json['side']),
+      mode: TimelineRunEdgeMode.fromJson(json['mode']),
+    ),
+  );
 
   /// The stamp a decoder reads from an entry's optional key — null (an
   /// authored entry) when the key is absent.

@@ -96,6 +96,25 @@ Map<K, V> frozenMap<K, V>(Map<K, V> entries) => entries is _FrozenMap<K, V>
     ? entries
     : _settled(_FrozenMap<K, V>(entries), _noMaps[K] ??= {}, V);
 
+/// [built] — or, when it holds nothing, the one empty sorted map of its
+/// types, as [frozenMap] holds one empty map for each.
+///
+/// 🔬Card a-cut-holds-four-thousand-objects-on-the-dart-heap (12-02): after
+/// the one read (read_each_once.dart), what a file still held most often
+/// twice over was a row's empty spans and empty timeline — 249 sorted maps
+/// of their own in a file of 168 rows (S5_BA, 4 cuts: 15.9 of the 42 KB
+/// held twice).
+///
+/// ⚠️NOT FROZEN: [SplayTreeMap] is final, so no class here can refuse a
+/// write. A model's sorted map is never written once built — an edit is a
+/// new map (a row's timeline and spans, a track's keys), and
+/// `PropertyTrack.empty` held one empty map for every empty track of a type
+/// before this did. A write to this one would be a write to every row's.
+SplayTreeMap<K, V> sortedOrTheEmpty<K, V>(SplayTreeMap<K, V> built) =>
+    _settled(built, _noSortedMaps[K] ??= {}, V);
+
+final Map<Type, Map<Type, Object>> _noSortedMaps = {};
+
 /// [built] frozen — or [given] itself when [given] was frozen here and
 /// holds what [built] holds: the same keys with the very same values, in
 /// the same order.
