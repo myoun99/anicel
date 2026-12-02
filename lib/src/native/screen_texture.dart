@@ -19,11 +19,9 @@ import '../core/the_newest_kept.dart';
 import 'out_of_flutters_hands.dart';
 import 'screen_turns.dart';
 
-/// A frame of a screen, by the number it was asked for by, what it was
-/// drawn for ([ScreenTexture.present]) and the frame of the app's it was
-/// begun in — none for one drawn ahead ([_DrawsAhead]), asked for by no
-/// frame ([ScreenFramesLate]).
-typedef _Frame = ({int asked, Object? drawnFor, int? begunIn});
+/// A frame of a screen, by the number it was asked for by, and what it was
+/// drawn for ([ScreenTexture.present]).
+typedef _Frame = ({int asked, Object? drawnFor});
 
 /// 🔬What a frame of a screen took on its way up, in microseconds
 /// ([ScreenTexture.upMicros]): its [draw] — handing it to the engine, on the
@@ -486,6 +484,10 @@ sealed class ScreenTexture with _DrawsAhead {
   final Stopwatch _sinceItsDraw = Stopwatch();
   int _itsDrawMicros = 0;
 
+  /// The frame of the app's the frame begun last was begun in
+  /// ([ScreenFramesLate]).
+  int _itsFrameBegun = 0;
+
   /// The target the frame begun last was drawn on: the one a frame the
   /// GPU did not finish leaves holding nothing known ([GpuSurface.kept]).
   /// Frames are drawn one at a time ([_frames]), so it is that frame's
@@ -601,23 +603,17 @@ sealed class ScreenTexture with _DrawsAhead {
       next.settle();
     });
     _itsDrawMicros = _sinceItsDraw.elapsedMicroseconds;
-    return (
-      asked: asked,
-      drawnFor: drawnFor,
-      begunIn: _AlternatedTextures._framesBegun,
-    );
+    _itsFrameBegun = _AlternatedTextures._framesBegun;
+    return (asked: asked, drawnFor: drawnFor);
   }
 
   void _putUp({required bool inItsPaint}) {
     // Never let go of unseen: each frame is asked for by a number of its
     // own, so what is up is never of the one asked for last.
-    final laid = _frames.laid();
-    if (laid == null) {
+    if (_frames.laid() == null) {
       return;
     }
-    if (laid.begunIn case final begunIn?) {
-      ScreenFramesLate._up(begunIn, inItsPaint: inItsPaint);
-    }
+    ScreenFramesLate._up(_itsFrameBegun, inItsPaint: inItsPaint);
     final heard = _sinceItsDraw.elapsedMicroseconds;
     _show();
     _showsAFrame = true;
@@ -777,11 +773,7 @@ mixin _DrawsAhead {
     }
     _ahead = null;
     final asked = ++screen._asked;
-    screen._frames.stand((
-      asked: asked,
-      drawnFor: ahead.drawnFor,
-      begunIn: null,
-    ), asked);
+    screen._frames.stand((asked: asked, drawnFor: ahead.drawnFor), asked);
     _showAhead();
     screen._showsAFrame = true;
     return true;
