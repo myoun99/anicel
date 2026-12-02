@@ -134,13 +134,26 @@ class TrackFrameAxis {
     return owner == null || globalFrame >= owner.endFrame;
   }
 
-  StoryboardTimelineLayoutEntry? entryFor(CutId cutId) {
+  /// [cutId]'s entry — the first, for an id [entries] holds twice — or null.
+  ///
+  /// 🔬Read off one walk of [entries], made the first time it is asked: an
+  /// axis is never changed, only made anew with the layout it narrows
+  /// (`ProjectSettings`). ↩️Each ask walked every entry: the conte
+  /// playback's SE name tags asked it per frame, three times, of the whole
+  /// layout — 1,195 of the UI isolate's 20,070 sampled ms over the Surface's
+  /// 1500-cut test file (2026-12-03, card conte-view-playback-costs-three-
+  /// times-the-cpu-on-a-1500-cut-file).
+  StoryboardTimelineLayoutEntry? entryFor(CutId cutId) =>
+      (_entriesByCut ??= _firstEntryOfEachCut())[cutId];
+
+  Map<CutId, StoryboardTimelineLayoutEntry>? _entriesByCut;
+
+  Map<CutId, StoryboardTimelineLayoutEntry> _firstEntryOfEachCut() {
+    final byCut = <CutId, StoryboardTimelineLayoutEntry>{};
     for (final entry in entries) {
-      if (entry.cutId == cutId) {
-        return entry;
-      }
+      byCut.putIfAbsent(entry.cutId, () => entry);
     }
-    return null;
+    return byCut;
   }
 
   /// The global frame of ([cutId], [localFrame]) — the track frame the
