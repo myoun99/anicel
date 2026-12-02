@@ -140,10 +140,11 @@ class _FrameCountWindowState extends State<_FrameCountWindow> {
           label: strings.commonApply,
           actionKey: ValueKey<String>('${widget.keyPrefix}-apply'),
           emphasis: AppWindowActionEmphasis.primary,
-          onPressed: _apply,
           // Enter applies, as it did while the count was a typed field —
-          // the window opens with the keyboard on Apply (F-479).
-          autofocus: true,
+          // the window opens with the keyboard on Apply, as every window
+          // opens on its yes (AppWindow.opensOnItsYes, F-638). ↩️It asked
+          // for that here itself (F-479).
+          onPressed: _apply,
         ),
       ],
     );

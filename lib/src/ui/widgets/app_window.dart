@@ -127,6 +127,7 @@ class AppWindow extends StatelessWidget {
     this.height,
     this.scrollBody = true,
     this.bodyPadding = defaultBodyPadding,
+    this.opensOnItsYes = true,
   });
 
   /// The room around a body that does not say otherwise — and around the
@@ -150,8 +151,34 @@ class AppWindow extends StatelessWidget {
   final int selectedTab;
 
   /// Left to right. The confirm action goes last, the way the platform
-  /// reads.
+  /// reads. The window opens with the keyboard on the one that does what
+  /// it asks ([opensOnItsYes]).
   final List<AppWindowAction> actions;
+
+  /// Whether the window opens with the keyboard on its yes — its one
+  /// [AppWindowActionEmphasis.primary] action, or its one way out — so
+  /// Enter presses it with no Tab first ([_openingOnItsYes]).
+  ///
+  /// 🗣️F-638 (유저 2026-12-03): 「편집버튼 편집창, 바로 포커스가 적용에
+  /// 가있어서 엔터로 바로 적용가능하게. 예를들어 연필버튼눌러서 수동편집열고
+  /// 키보드로 21 - 엔터 - 엔터 하면 최종적으로 적용버튼 눌려서 적용되는 흐름
+  /// 되도록. 다른 모든 창 이걸 기본으로. 그때 말한 닫기창만 예외인건 그대로.」
+  /// — every window, by this one default. ↩️Only the confirm windows opened
+  /// so (F-479), and a window that wanted it put it on its action itself.
+  ///
+  /// A field the body focuses keeps the keyboard: the body is built before
+  /// the footer, and the first focus asked for in the window is the one it
+  /// takes — Enter in the field is the field's.
+  ///
+  /// False opens on nothing: an answer that must be a press, never an Enter
+  /// meant for whatever stood there a moment before (I-70-Q6, the usage
+  /// statistics question).
+  final bool opensOnItsYes;
+
+  /// [actions] as the footer lays them: on its yes when the window opens
+  /// on it ([opensOnItsYes]).
+  List<AppWindowAction> get _laidActions =>
+      opensOnItsYes ? _openingOnItsYes(actions) : actions;
 
   /// Actions that hold the footer's LEFT end. With them the footer is a
   /// SPREAD: these at the left and [actions] at the right, each at its own
@@ -429,9 +456,9 @@ class AppWindow extends StatelessWidget {
           else if (actions.isNotEmpty)
             Row(
               children: [
-                for (var i = 0; i < actions.length; i++) ...[
+                for (final (i, action) in _laidActions.indexed) ...[
                   if (i > 0) const SizedBox(width: 8),
-                  Expanded(child: AppWindowActionButton(actions[i])),
+                  Expanded(child: AppWindowActionButton(action)),
                 ],
               ],
             ),
@@ -451,12 +478,43 @@ class AppWindow extends StatelessWidget {
       Expanded(
         child: _LendsNoWidth(child: footerBetween ?? const SizedBox.shrink()),
       ),
-      for (final action in actions) ...[
+      for (final action in _laidActions) ...[
         const SizedBox(width: 8),
         AppWindowActionButton(action),
       ],
     ],
   );
+}
+
+/// [actions] with the window opening on the one that does what it asks —
+/// its emphasized action, or its only way out — so Enter presses it with
+/// no Tab first ([AppWindow.opensOnItsYes]).
+///
+/// 🗣️F-479-Q1 (유저 2026-10-27): 「「삭제」 — 창이 묻는 일을 하는 강조
+/// 버튼」 (Clip Studio's confirm windows open the same way) — the cost
+/// they took: a stray Enter deletes. ⚠️A window with none emphasized opens
+/// on nothing: a choice among equals, or a question whose yes throws work
+/// away — that one wears [AppWindowActionEmphasis.danger]
+/// (`ConfirmChoice.emphasis`) and is never opened on (F-479-Q2, 유저
+/// 2026-10-27: 「닫기 창은 「저장」을 강조 버튼으로 — Enter = 저장하고
+/// 닫기」 — the file-replace and media-remove windows open on none, and the
+/// exit gate opens on its Save, the answer that keeps the work). F-638
+/// (유저 2026-12-03): 「그때 말한 닫기창만 예외인건 그대로」 — that stands,
+/// for every window now. ↩️It was the confirm windows' alone
+/// (`AppConfirmDialog`).
+List<AppWindowAction> _openingOnItsYes(List<AppWindowAction> actions) {
+  final emphasized = [
+    for (final action in actions)
+      if (action.emphasis == AppWindowActionEmphasis.primary) action,
+  ];
+  final yes = switch ((emphasized, actions)) {
+    ([final one], _) || (_, [final one]) => one,
+    _ => null,
+  };
+  return [
+    for (final action in actions)
+      if (identical(action, yes)) action.focused else action,
+  ];
 }
 
 /// the-movie-rate-window-buttons-overflow-their-words (검증 2026-11-26,
@@ -514,9 +572,13 @@ class AppWindowActionButton extends StatelessWidget {
   final AppWindowAction action;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => action.autofocus
+      ? _OpensOnIt(builder: (node) => _built(context, node))
+      : _built(context, null);
+
+  Widget _built(BuildContext context, FocusNode? focusNode) {
     final hint = action.tooltip;
-    final button = _body(Theme.of(context).colorScheme);
+    final button = _body(Theme.of(context).colorScheme, focusNode);
     return hint == null ? button : AppTooltip(message: hint, child: button);
   }
 
@@ -528,13 +590,13 @@ class AppWindowActionButton extends StatelessWidget {
     colorScheme.surfaceContainerLowest,
   );
 
-  Widget _body(ColorScheme colorScheme) {
+  Widget _body(ColorScheme colorScheme, FocusNode? focusNode) {
     final label = Text(action.label);
     return switch (action.emphasis) {
       AppWindowActionEmphasis.primary => FilledButton(
         key: action.actionKey,
         onPressed: action.onPressed,
-        autofocus: action.autofocus,
+        focusNode: focusNode,
         child: label,
       ),
       // These two carry no border, so with one chrome fill they would be
@@ -544,7 +606,7 @@ class AppWindowActionButton extends StatelessWidget {
       AppWindowActionEmphasis.quiet => ControlPressClaim(onPressed: action.onPressed, child: TextButton(
         key: action.actionKey,
         onPressed: silentPress(action.onPressed),
-        autofocus: action.autofocus,
+        focusNode: focusNode,
         style: TextButton.styleFrom(
           backgroundColor: colorScheme.surfaceContainerLowest,
           foregroundColor:
@@ -560,7 +622,7 @@ class AppWindowActionButton extends StatelessWidget {
       AppWindowActionEmphasis.second => ControlPressClaim(onPressed: action.onPressed, child: TextButton(
         key: action.actionKey,
         onPressed: silentPress(action.onPressed),
-        autofocus: action.autofocus,
+        focusNode: focusNode,
         style: TextButton.styleFrom(
           backgroundColor: secondFill(colorScheme),
           textStyle: const TextStyle(fontWeight: FontWeight.w700),
@@ -570,7 +632,7 @@ class AppWindowActionButton extends StatelessWidget {
       AppWindowActionEmphasis.danger => ControlPressClaim(onPressed: action.onPressed, child: TextButton(
         key: action.actionKey,
         onPressed: silentPress(action.onPressed),
-        autofocus: action.autofocus,
+        focusNode: focusNode,
         style: TextButton.styleFrom(
           backgroundColor: colorScheme.surfaceContainerLowest,
           foregroundColor: colorScheme.error,
@@ -579,6 +641,51 @@ class AppWindowActionButton extends StatelessWidget {
       )),
     };
   }
+}
+
+/// The button [builder] makes with the focus node it is handed, given the
+/// keyboard as its window opens — unless something in the window asked for
+/// it first ([AppWindow.opensOnItsYes]).
+///
+/// 🚨Asked for after the frame it is built in, and once more after that
+/// frame's own callbacks: a field asks only then (`EditableText`'s
+/// autofocus), so the button's `autofocus` — asked for as it is built —
+/// took the keyboard from every window's field (measured 12-03 on the
+/// lane: a window with a field and an Apply opened on Apply). Asked last,
+/// it is the window's scope's to give only if nothing took it
+/// ([FocusScopeNode.autofocus]).
+class _OpensOnIt extends StatefulWidget {
+  const _OpensOnIt({required this.builder});
+
+  final Widget Function(FocusNode node) builder;
+
+  @override
+  State<_OpensOnIt> createState() => _OpensOnItState();
+}
+
+class _OpensOnItState extends State<_OpensOnIt> {
+  final FocusNode _node = FocusNode(debugLabel: 'the window\'s yes');
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => Future.microtask(() {
+        if (mounted) {
+          FocusScope.of(context).autofocus(_node);
+        }
+      }),
+    );
+  }
+
+  @override
+  void dispose() {
+    _node.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(_node);
 }
 
 /// A labelled row in an [AppWindow] body: an 11px cap above the control,

@@ -53,9 +53,9 @@ class AppConfirmDialog extends StatelessWidget {
   /// 🗣️F-479 (유저 2026-10-26): 「탭 안눌러도 포커스 바로 닫기에 있어서
   /// 엔터로 닫기 눌러지게」 — the window opens with the keyboard on the one
   /// that does what it asks: its emphasized action, or its ONE way out
-  /// ([_openingOnItsYes]) — unless [opensOnItsYes] is false. The keyboard
-  /// stops at these alone: what the sentence is about is there to read
-  /// ([DetailsDisclosure]).
+  /// ([AppWindow.opensOnItsYes], every window's since F-638) — unless
+  /// [opensOnItsYes] is false. The keyboard stops at these alone: what the
+  /// sentence is about is there to read ([DetailsDisclosure]).
   final List<AppWindowAction> actions;
 
   final Key? windowKey;
@@ -90,37 +90,10 @@ class AppConfirmDialog extends StatelessWidget {
                 ],
               ],
             ),
-      actions: opensOnItsYes ? _openingOnItsYes(actions) : actions,
+      actions: actions,
+      opensOnItsYes: opensOnItsYes,
     );
   }
-}
-
-/// [actions] with the window opening on the one that does what it asks —
-/// its emphasized action, or its only way out — so Enter presses it with
-/// no Tab first.
-///
-/// 🗣️F-479-Q1 (유저 2026-10-27): 「「삭제」 — 창이 묻는 일을 하는 강조
-/// 버튼」 (Clip Studio's confirm windows open the same way) — the cost
-/// they took: a stray Enter deletes. ⚠️A window with none emphasized opens
-/// on nothing: a choice among equals, or a question whose yes throws work
-/// away — that one wears [AppWindowActionEmphasis.danger]
-/// ([ConfirmChoice.emphasis]) and is never opened on (F-479-Q2, 유저
-/// 2026-10-27: 「닫기 창은 「저장」을 강조 버튼으로 — Enter = 저장하고
-/// 닫기」 — the file-replace and media-remove windows open on none, and the
-/// exit gate opens on its Save, the answer that keeps the work).
-List<AppWindowAction> _openingOnItsYes(List<AppWindowAction> actions) {
-  final emphasized = [
-    for (final action in actions)
-      if (action.emphasis == AppWindowActionEmphasis.primary) action,
-  ];
-  final yes = switch ((emphasized, actions)) {
-    ([final one], _) || (_, [final one]) => one,
-    _ => null,
-  };
-  return [
-    for (final action in actions)
-      if (identical(action, yes)) action.focused else action,
-  ];
 }
 
 /// One list a window's sentence is about ([AppConfirmDialog.details]): its
