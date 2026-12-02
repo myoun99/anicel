@@ -177,8 +177,19 @@ class PlaybackCacheBudget implements PictureRoom, HeldNodesLine {
   /// S5_BA with the storyboard open, 2026-11-05: 44 more pictures held at
   /// the first stroke, 1,611 → 2,596MB, and rss 6.1–6.3 → 7.6–7.8GB where
   /// the GPU's pictures are the RAM's.
+  ///
+  /// Asked of the one picture ([FramePictures.wantedWithin]): the window is
+  /// walked as far as the step that wants it, and whole only for one no
+  /// step does.
   void letGoUnwanted(FramePictureKey key) {
-    if (_wantedAt()(key) == null) {
+    final demand = _run.demand;
+    if (demand == null ||
+        !_run.pictures.wantedWithin(
+          key,
+          demand,
+          room: bytes,
+          toCome: _toCome,
+        )) {
       _renderCaches.framePictureStore.letGoUnpinned(key);
     }
   }

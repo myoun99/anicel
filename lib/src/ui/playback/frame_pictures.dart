@@ -1334,16 +1334,45 @@ class FramePictures implements PlaybackPictures {
       soonest ??= _walk(
         demand,
         room: room,
-        weighs: (key, step) => _toCome(
-          key,
-          step,
-          weighs: toComeWeighs,
-          madeFrom: madeFrom,
-        ),
+        weighs: _weighsToCome(toComeWeighs, madeFrom: madeFrom),
       ).steps;
       return soonest![key];
     };
   }
+
+  /// Whether a step of [demand] wants [key]'s picture within the window
+  /// [room] holds — [wantedAt] of the one picture, the same walk ended at
+  /// the first step that shows it ([_walk]'s `until`).
+  ///
+  /// 🔬Walked whole for each picture a shot let go (`PlaybackCacheBudget
+  /// .letGoUnwanted`): over the Surface's 1500-cut test file, whose cuts
+  /// draw the same pictures, the room held every step to the film's end —
+  /// 10 s of the conte playback walked it 44 times for the panels' shots,
+  /// 445,000 steps with the walk's own 5, ~9,000 a shot for a picture the
+  /// next few steps want (2026-12-03, card conte-view-playback-costs-
+  /// three-times-the-cpu-on-a-1500-cut-file).
+  ///
+  /// [toCome] is what a picture still to come weighs from the step the walk
+  /// makes them from ([wantedAt]'s `toComeWeighs` and `madeFrom`).
+  bool wantedWithin(
+    FramePictureKey key,
+    FrameDemand demand, {
+    required int room,
+    required ({int bytes, int from}) toCome,
+  }) => _walk(
+    demand,
+    room: room,
+    weighs: _weighsToCome(toCome.bytes, madeFrom: toCome.from),
+    until: key,
+  ).steps.containsKey(key);
+
+  /// What a picture still to come takes of a room ([_toCome]) as [wantedAt]
+  /// and [wantedWithin] weigh it.
+  int Function(FramePictureKey key, int step) _weighsToCome(
+    int weighs, {
+    required int madeFrom,
+  }) =>
+      (key, step) => _toCome(key, step, weighs: weighs, madeFrom: madeFrom);
 
   /// THE WINDOW [room] HOLDS of [demand]: its steps from the playhead on, in
   /// its one order, as far as their pictures fit — each picture once, a
@@ -1392,11 +1421,13 @@ class FramePictures implements PlaybackPictures {
   /// THE ONE WALK of a demand within a room: its steps from the playhead
   /// on, in its one order, each picture once, as far as what [weighs] says
   /// they take fits [room]. Answers the soonest step of each picture walked
-  /// and the last step that fit — null where every step did.
+  /// and the last step that fit — null where every step did. Asked [until]
+  /// a picture, it ends at the step that shows it, that step its last.
   ({Map<FramePictureKey, int> steps, int? last}) _walk(
     FrameDemand demand, {
     required int room,
     required int Function(FramePictureKey key, int step) weighs,
+    FramePictureKey? until,
   }) {
     var left = room;
     final steps = <FramePictureKey, int>{};
@@ -1416,6 +1447,9 @@ class FramePictures implements PlaybackPictures {
       left -= taken;
       for (final key in keys) {
         steps[key] = step;
+      }
+      if (until != null && steps.containsKey(until)) {
+        return (steps: steps, last: step);
       }
     }
     return (steps: steps, last: null);

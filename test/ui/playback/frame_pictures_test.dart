@@ -780,6 +780,86 @@ void main() {
     expect(walked, 3, reason: 'the step that did not fit is the last asked');
   });
 
+  // 🔬Card conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file
+  // (2026-12-03, Surface, the 1500-cut test file): each panel's shot walked
+  // the window whole to let its picture go — 44 shots in 10 s of the conte
+  // playback, ~9,000 steps each, for pictures the next few steps want.
+  group('🚨a picture asked of alone is wanted where the budget\'s order '
+      'wants it, the walk ending at the step that shows it', () {
+    // b at every step but one; a at step 300 alone.
+    ({FramePictures pictures, FrameDemand demand, List<int> walked}) film() {
+      final images = LayerFrameImageCache(frameStore: storeOf(['a', 'b']));
+      addTearDown(images.dispose);
+      final walked = [0];
+      return (
+        pictures: picturesOf(images),
+        demand: PlayingDemand(
+          totalFrames: 400,
+          loops: () => true,
+          playhead: () => 0,
+          picturesOf: (frame) {
+            walked[0] += 1;
+            return [at(frame == 300 ? 0 : 2)];
+          },
+          playlistFrameOf: (cutId, frame) => frame,
+        ),
+        walked: walked,
+      );
+    }
+
+    test('a room that holds every step', () {
+      final (:pictures, :demand, :walked) = film();
+      final a = pictures.keyOf(at(0));
+      final b = pictures.keyOf(at(2));
+      final bare = pictures.keyOf(at(0, paintPaper: false));
+      bool wanted(FramePictureKey key) => pictures.wantedWithin(
+        key,
+        demand,
+        room: 1 << 40,
+        toCome: (bytes: 0, from: 0),
+      );
+
+      walked[0] = 0;
+      expect(wanted(b), isTrue);
+      expect(walked.single, 1, reason: 'the first step shows it');
+
+      walked[0] = 0;
+      expect(wanted(a), isTrue);
+      expect(walked.single, 301, reason: 'step 300 shows it');
+
+      walked[0] = 0;
+      expect(wanted(bare), isFalse, reason: 'no step shows a without paper');
+      expect(walked.single, 400, reason: 'every step, to say none does');
+
+      final order = pictures.wantedAt(demand, room: 1 << 40, toComeWeighs: 0);
+      for (final key in [a, b, bare]) {
+        expect(wanted(key), order(key) != null, reason: '⛔CONTROL: $key');
+      }
+    });
+
+    test('a room that holds the steps before a', () {
+      final (:pictures, :demand, walked: _) = film();
+      const weighs = 1 << 40;
+      final a = pictures.keyOf(at(0));
+      final b = pictures.keyOf(at(2));
+      bool wanted(FramePictureKey key) => pictures.wantedWithin(
+        key,
+        demand,
+        room: weighs + weighs ~/ 2,
+        toCome: (bytes: weighs, from: 0),
+      );
+
+      expect(wanted(b), isTrue);
+      expect(wanted(a), isFalse, reason: 'past the room');
+      final order = pictures.wantedAt(
+        demand,
+        room: weighs + weighs ~/ 2,
+        toComeWeighs: weighs,
+      );
+      expect(order(a), isNull, reason: '⛔CONTROL: the budget\'s order');
+    });
+  });
+
   group('🚨a frame takes its turn in the quiet between a run\'s held frames '
       'before it is rastered', () {
     ({int fromMicros, int untilMicros})? quiet;
