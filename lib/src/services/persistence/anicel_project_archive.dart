@@ -998,9 +998,18 @@ String anicelCelEntryName(BrushFrameKey key) {
 const _celEntryFolder = 'cels/';
 const _celEntryEnding = '.celz';
 
-/// The base64url letter of each six bits.
+/// The base64url letter of each six bits — `base64Url`'s own, read off it:
+/// the 48 bytes whose sixes count 0 to 63, spelled. The names have always
+/// been its spelling, so the letters come from it rather than a second copy
+/// of its alphabet.
 final Uint8List _base64UrlLetter = Uint8List.fromList(
-  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'.codeUnits,
+  base64Url.encode([
+    for (var six = 0; six < 64; six += 4) ...[
+      six << 2 | (six + 1) >> 4,
+      ((six + 1) & 15) << 4 | (six + 2) >> 2,
+      ((six + 2) & 3) << 6 | (six + 3),
+    ],
+  ]).codeUnits,
 );
 
 /// Each base64url letter's six bits, by its character; -1 for any other
