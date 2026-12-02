@@ -21,7 +21,6 @@ import 'package:anicel/src/ui/timeline/timeline_frame_cells_row.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_block_pictures.dart';
 
 import '../../helpers/exposure_of.dart';
-import '../../helpers/screens_left_of_the_engine.dart';
 import 'timeline_frame_geometry_probe.dart';
 
 /// 🗣️I-187 (유저 2026-12-02) 걸음 3 — 「블록 그림(컷 블록과 같은 코드)」: a
@@ -31,8 +30,6 @@ import 'timeline_frame_geometry_probe.dart';
 /// block shows held to its left, standing in from the block's ends by the
 /// cut block's parting; the bands are the block's paper, under it.
 void main() {
-  itsTestsLeaveScreensOfTheEngine({ScreensLeft.ofAShot});
-
   const cell = 24.0;
   const row = 84.0;
   const plate = Color(0xFF102030);
@@ -93,10 +90,21 @@ void main() {
   group('what a big row\'s blocks show', () {
     final boundary = GlobalKey();
 
+    Future<ui.Image> shot(WidgetTester tester) async {
+      return (await tester.runAsync(
+        () =>
+            (boundary.currentContext!.findRenderObject()!
+                    as RenderRepaintBoundary)
+                .toImage(),
+      ))!;
+    }
+
     Future<ui.Image> painted(
       WidgetTester tester,
-      RowPictures pictures,
-    ) async {
+      RowPictures pictures, {
+      Layer? of,
+      double devicePixelRatio = 1,
+    }) async {
       await tester.pumpWidget(
         Center(
           child: RepaintBoundary(
@@ -106,7 +114,7 @@ void main() {
               height: row,
               child: CustomPaint(
                 painter: TimelineRowBlockPicturesPainter(
-                  layer: layer,
+                  layer: of ?? layer,
                   geometry: testFrameGeometry(
                     frameCellExtent: cell,
                     frameEndIndexExclusive: 16,
@@ -114,19 +122,14 @@ void main() {
                   crossAxisExtent: row,
                   pictures: pictures,
                   plate: plate,
-                  devicePixelRatio: 1,
+                  devicePixelRatio: devicePixelRatio,
                 ),
               ),
             ),
           ),
         ),
       );
-      return (await tester.runAsync(
-        () =>
-            (boundary.currentContext!.findRenderObject()!
-                    as RenderRepaintBoundary)
-                .toImage(),
-      ))!;
+      return shot(tester);
     }
 
     Future<Color> pixel(
@@ -159,9 +162,108 @@ void main() {
       final f1 = (await tester.runAsync(() => solidImage(16, 9, red)))!;
       addTearDown(f1.dispose);
       final (:pictures, :asked) = cels(f1);
-      await painted(tester, pictures);
+      await painted(tester, pictures, devicePixelRatio: 2);
       expect(asked.map((ask) => ask.$1).toSet(), {0, 3, 8});
-      expect(asked.map((ask) => ask.$2).toSet(), {strip.height});
+      expect(asked.map((ask) => ask.$2).toSet(), {strip.height * 2});
+    });
+
+    test('a paint asks for the blocks its window reaches, and none past it',
+        () {
+      final long = Layer(
+        id: const LayerId('long'),
+        name: 'long',
+        kind: LayerKind.animation,
+        frames: [Frame(id: const FrameId('f'), duration: 1, strokes: const [])],
+        timeline: {
+          for (var block = 0; block < 300; block += 1)
+            block * 4: const TimelineExposure.drawing(FrameId('f'), length: 4),
+        },
+      );
+      final geometry = testFrameGeometry(
+        viewExtentPx: 480,
+        frameCellExtent: cell,
+        frameEndIndexExclusive: 1200,
+      );
+      final window = ValueNotifier<int>(0);
+      addTearDown(window.dispose);
+      final asked = <int>[];
+      final painter = TimelineRowBlockPicturesPainter(
+        layer: long,
+        geometry: geometry,
+        crossAxisExtent: row,
+        pictures: (
+          standsAt: (_) => 0,
+          at: (_, frame, {required shownHeight}) {
+            asked.add(frame);
+            return null;
+          },
+          noticesFor: (_) => const _Silent(),
+          cursor: const _Silent(),
+        ),
+        plate: plate,
+        devicePixelRatio: 1,
+        windowBucket: window,
+      );
+      final recorder = ui.PictureRecorder();
+      painter.paint(Canvas(recorder), const Size(1200 * cell, row));
+      recorder.endRecording().dispose();
+      final reach = geometry.value.rowDrawnFrames(window);
+      expect(asked, isNotEmpty, reason: '⛔전제: the window holds blocks');
+      expect(asked.where((frame) => frame >= reach.endIndexExclusive), isEmpty);
+      expect(asked.length, lessThan(300));
+    });
+
+    testWidgets('a notice of its row paints its blocks again, with what the '
+        'pictures say then', (tester) async {
+      final f1 = (await tester.runAsync(() => solidImage(16, 9, red)))!;
+      addTearDown(f1.dispose);
+      final notice = ValueNotifier(0);
+      addTearDown(notice.dispose);
+      var landed = false;
+      final image = await painted(tester, (
+        standsAt: (_) => 0,
+        at: (_, _, {required shownHeight}) =>
+            (canvas: const ui.Size(16, 9), image: f1, drawn: landed),
+        noticesFor: (_) => notice,
+        cursor: const _Silent(),
+      ));
+      const at = Offset(panelPartingWidth + 1, 0);
+      expect(
+        await pixel(tester, image, at.dx, stripTop + 1),
+        isNot(red),
+        reason: '⛔전제: no pixels yet',
+      );
+
+      landed = true;
+      notice.value += 1;
+      await tester.pump();
+      expect(await pixel(tester, await shot(tester), at.dx, stripTop + 1), red);
+    });
+
+    testWidgets('handed another layer, it paints that layer\'s blocks', (
+      tester,
+    ) async {
+      final f1 = (await tester.runAsync(() => solidImage(16, 9, red)))!;
+      addTearDown(f1.dispose);
+      final (:pictures, :asked) = cels(f1);
+      await painted(tester, pictures);
+      asked.clear();
+      await painted(
+        tester,
+        pictures,
+        of: Layer(
+          id: const LayerId('b'),
+          name: 'B',
+          kind: LayerKind.animation,
+          frames: [
+            Frame(id: const FrameId('g'), duration: 1, strokes: const []),
+          ],
+          timeline: const {
+            5: TimelineExposure.drawing(FrameId('g'), length: 2),
+          },
+        ),
+      );
+      expect(asked.map((ask) => ask.$1).toSet(), {5});
     });
 
     testWidgets('🚨its cel on the plate, held to the block\'s left past the '
@@ -234,6 +336,7 @@ void main() {
     Widget host({
       required RowPictures? pictures,
       required ValueChanged<int> onSelectFrame,
+      Axis axis = Axis.horizontal,
     }) => MaterialApp(
       home: Scaffold(
         body: Align(
@@ -242,6 +345,7 @@ void main() {
             width: 16 * cell,
             height: row,
             child: TimelineFrameCellsRow(
+              axis: axis,
               layer: layer,
               drawnFrameCount: 16,
               geometry: testFrameGeometry(
@@ -279,6 +383,22 @@ void main() {
       expect(painter.pictures, pictures);
 
       await tester.pumpWidget(host(pictures: null, onSelectFrame: (_) {}));
+      expect(blockPictures(), findsNothing);
+    });
+
+    testWidgets('an x-sheet column lays none — asked (I-187-Q14)', (
+      tester,
+    ) async {
+      final f1 = (await tester.runAsync(() => solidImage(16, 9, red)))!;
+      addTearDown(f1.dispose);
+      await tester.pumpWidget(
+        host(
+          pictures: cels(f1).pictures,
+          onSelectFrame: (_) {},
+          axis: Axis.vertical,
+        ),
+      );
+      expect(find.byType(TimelineFrameCellsRow), findsOneWidget);
       expect(blockPictures(), findsNothing);
     });
 
