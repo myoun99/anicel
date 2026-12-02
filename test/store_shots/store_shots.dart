@@ -1239,12 +1239,25 @@ Future<void> openThePool(WidgetTester tester) async {
 /// The menu of the pool's line for [path] open.
 /// The pool rolled by the wheel until [path]'s line is in it — under a tall
 /// timeline the panel holds three lines — and that line's menu open.
+///
+/// The wheel rests on the first line the pool shows, not on the panel's
+/// middle: on the iPad the lines are a strip 54 px high at the panel's top
+/// (measured 12-02), and the middle is no line, so the wheel rolled nothing.
+/// A drag would not do either — a drag that starts on a line is the line's.
 Future<void> lineMenuOf(WidgetTester tester, String path) async {
   final menu = byKey('media-asset-menu-$path');
   if (menu.evaluate().isEmpty) {
-    final pool = tester.getRect(byKey('rail-group-body-rail-R3'));
+    final line = find
+        .byWidgetPredicate(
+          (widget) =>
+              widget.key is ValueKey<String> &&
+              (widget.key! as ValueKey<String>).value.startsWith(
+                'media-asset-row-',
+              ),
+        )
+        .first;
     final wheel = TestPointer(2, PointerDeviceKind.mouse);
-    await tester.sendEventToBinding(wheel.hover(pool.center));
+    await tester.sendEventToBinding(wheel.hover(tester.getCenter(line)));
     for (var tick = 0; tick < 12 && menu.evaluate().isEmpty; tick++) {
       await tester.sendEventToBinding(wheel.scroll(const Offset(0, 40)));
       await settleReal(tester, 2);
