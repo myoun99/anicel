@@ -336,12 +336,8 @@ pub(crate) fn mouse(view: HWND, l: LPARAM) {
         Told::Read(history, found) => (history, Vec::new(), Some(found)),
     };
     let mut written = MOUSE_WRITTEN.lock().unwrap_or_else(PoisonError::into_inner);
-    // What it lost is the history's, counted before the moves it hands on
-    // are cut from it (`mouse_lost`).
-    let lost = found.and_then(|found| mouse_lost(&history, found, *written));
     let now = now_micros();
-    let moves = handed_on(own, &history, found, *written);
-    *written = Some(own);
+    let (lost, moves) = hand_on(own, &history, found, &mut written);
     // A move kept is at the time it was heard (mouse_kept.rs `Kept::hear`);
     // one read here is timed back from now by its milliseconds.
     let micros = |nth: usize, at_time: u32| match heard.get(nth) {
@@ -369,6 +365,36 @@ pub(crate) fn mouse(view: HWND, l: LPARAM) {
         book.lose(why);
     }
     book.write(Batch { contact: MOUSE, kind: Kind::Mouse, handed, points });
+}
+
+/// What a mouse message at `own`, told `history` (`found` as
+/// [`handed_on`] takes it), writes past `written`: what it lost — the
+/// history's, counted before the moves it hands on are cut from it
+/// ([`mouse_lost`]) —, the moves it hands on, the newest first, and the
+/// move written from then on: the newest of them.
+///
+/// 🚨THE MOVE WRITTEN IS THE HISTORY'S, NOT THE MESSAGE'S (🐞검증/서피스
+/// 2026-12-03, card every-path-takes-every-point-the-os-saw): a message
+/// can tell its move at another millisecond than the history keeps it.
+/// Written at the message's millisecond, the next cut went past the
+/// history's own move of it, by time, into the moves before it the stroke
+/// had already been through, and drew them again: a hook back. 🔬Surface
+/// Pro 11, a synthetic cursor moved twice a step (SetCursorPos, then
+/// mouse_event) under a UI kept busy: every stroke of four hooked back at
+/// its first bend, and two strokes of 105 steps counted 47 messages whose
+/// history was unread at their millisecond; moved once a step (SendInput),
+/// none hooked and 1–2 were unread. With the UI idle, neither hooked.
+/// ↩️The message's own move was written (I-110).
+pub(crate) fn hand_on(
+    own: Move,
+    history: &[Move],
+    found: Option<i32>,
+    written: &mut Option<Move>,
+) -> (Option<Lost>, Vec<Move>) {
+    let lost = found.and_then(|found| mouse_lost(history, found, *written));
+    let moves = handed_on(own, history, found, *written);
+    *written = moves.first().copied();
+    (lost, moves)
 }
 
 /// What a mouse message lost before the book ([`Lost`]): its `history` —
@@ -482,16 +508,25 @@ pub(crate) fn a_pixel_apart((x, y): (i32, i32), b: (i32, i32)) -> bool {
 
 /// `at`'s place and the places a pixel from it, at its millisecond — its
 /// own first.
-fn around((x, y, time): Move) -> impl Iterator<Item = Move> {
+pub(crate) fn around((x, y, time): Move) -> impl Iterator<Item = Move> {
     const STEPS: [i32; 3] = [0, 1, -1];
     STEPS.into_iter().flat_map(move |dy| STEPS.into_iter().map(move |dx| (x + dx, y + dy, time)))
 }
 
 /// The history `ask` keeps of `own`, asked at each place [`around`] it till
-/// one is found: how many moves it handed, or its refusal of the last.
+/// one is found — at its millisecond, then at none: the newest move kept
+/// there, as the receiver reads the cursor's (mouse_kept.rs `read`) —: how
+/// many moves it handed, or its refusal of the last.
+///
+/// 🚨AT NO MILLISECOND WHERE ITS OWN FINDS NOTHING (🐞검증/서피스
+/// 2026-12-03, [`hand_on`]): a move told at another millisecond than the
+/// history keeps it was refused at its own, and its message handed on its
+/// own move alone — the moves since the one written went by. Its place is
+/// the cursor's all the same. ↩️Its millisecond alone was asked (H61).
 pub(crate) fn history_near(own: Move, mut ask: impl FnMut(Move) -> i32) -> i32 {
+    let (x, y, _) = own;
     let mut found = -1;
-    for place in around(own) {
+    for place in around(own).chain(around((x, y, 0))) {
         found = ask(place);
         if found > 0 {
             break;

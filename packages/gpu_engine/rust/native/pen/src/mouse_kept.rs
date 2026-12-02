@@ -35,7 +35,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::points::{Lost, book};
-use crate::points_win::{Move, mouse_history, mouse_lost, newer_than, now_micros, told_alike};
+use crate::points_win::{Move, around, mouse_history, mouse_lost, newer_than, now_micros, told_alike};
 use crate::receiver::{self, Work};
 
 /// How often the history is read while a button is down: well inside the
@@ -108,10 +108,26 @@ impl Kept {
 
     /// The moves a message at `own` hands on — the newest first, `own` the
     /// first of them, each with when it was heard — taken out of what was
-    /// kept, where `own` was kept; the moves after it wait for the messages
-    /// that are theirs.
+    /// kept, where `own` was kept: told alike ([`told_alike`]), or, where
+    /// none is, the newest kept at its place at another millisecond — its
+    /// own place first, then each a pixel round it, as the OS's history is
+    /// asked (points_win.rs `history_near`). The moves after it wait for
+    /// the messages that are theirs.
+    ///
+    /// 🚨AT ITS PLACE WHERE ITS MILLISECOND IS NOT KEPT (🐞검증/서피스
+    /// 2026-12-03, points_win.rs `hand_on`): a message that told its move at
+    /// another millisecond than the history keeps it took nothing kept — it
+    /// read the OS's at its millisecond and handed on its own move alone —,
+    /// and the moves kept up to its own went with the next message's: after
+    /// it, the stroke gone back over them. ↩️Its millisecond alone was
+    /// asked.
     pub(crate) fn take_through(&mut self, own: Move) -> Option<Vec<(Move, i64)>> {
-        let at = self.moves.iter().position(|&(kept, _)| told_alike(kept, own))?;
+        let (x, y, _) = own;
+        let at = self.moves.iter().position(|&(kept, _)| told_alike(kept, own)).or_else(|| {
+            around((x, y, 0)).find_map(|(near_x, near_y, _)| {
+                self.moves.iter().rposition(|&((kept_x, kept_y, _), _)| (kept_x, kept_y) == (near_x, near_y))
+            })
+        })?;
         Some(self.moves.drain(..=at).rev().collect())
     }
 }
