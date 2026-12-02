@@ -21,6 +21,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
+import '../layout/device_grid.dart';
 import '../layout/render_shifted_child.dart';
 import '../text/app_strings.dart';
 import '../widgets/app_scrollbar.dart';
@@ -240,6 +241,29 @@ class LayerRailExtent extends ValueNotifier<double?> {
   }
 }
 
+/// The window [rail] gets in [context] ([LayerRailExtent.windowExtent]),
+/// on the device grid — what [LayerRailWindow] is as long as and what
+/// [LayerRailScrollbar] runs under, so the two stay one length.
+///
+/// 🚨The window's far edge is where the frames beside it BEGIN, so it goes
+/// on the grid where it is written (R11, [DeviceGrid]: every offset the app
+/// chooses below the root). Off it — 462 at 1.25 is 577.5 — the cut
+/// blocks' edges, put on the grid in their own box, met half a device
+/// pixel off it again, and the row's ground showed between two touching
+/// cuts (cut-blocks-need-a-line-between-them, measured 12-03).
+///
+/// UP ([DeviceGrid.clearance]), not down: a window under the rail's natural
+/// size by a fraction of a pixel is one it can be pushed along, and its
+/// scrollbar would take a thumb for it.
+double layerRailWindowOnTheGrid(
+  BuildContext context,
+  LayerRailExtent rail, {
+  required double naturalExtent,
+  double? availableExtent,
+}) => DeviceGrid.of(context).clearance(
+  rail.windowExtent(naturalExtent, availableExtent: availableExtent),
+);
+
 /// The window itself: a box [windowExtent] long that CLIPS a rail laid out
 /// at its natural extent, pushed along by [offset].
 ///
@@ -279,8 +303,10 @@ class LayerRailWindow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final windowExtent = rail.windowExtent(
-      naturalExtent,
+    final windowExtent = layerRailWindowOnTheGrid(
+      context,
+      rail,
+      naturalExtent: naturalExtent,
       availableExtent: availableExtent,
     );
     final content = math.max(naturalExtent, windowExtent);
@@ -705,8 +731,10 @@ class LayerRailScrollbar extends KeptPiece {
 
   @override
   Widget buildKept(BuildContext context) {
-    final windowExtent = rail.windowExtent(
-      naturalExtent,
+    final windowExtent = layerRailWindowOnTheGrid(
+      context,
+      rail,
+      naturalExtent: naturalExtent,
       availableExtent: availableExtent,
     );
     final content = math.max(naturalExtent, windowExtent);
