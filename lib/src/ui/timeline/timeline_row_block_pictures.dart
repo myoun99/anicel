@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../models/layer.dart';
 import '../../models/track_frame_range.dart' show frameRangesOverlap;
+import '../layout/device_grid.dart';
 import '../panel_picture_paint.dart' show panelSlotIn, panelStripBandOf;
 import 'axis_turn.dart' show extentAlong, rectAlong;
 import 'memo_token.dart' show ByMap;
@@ -107,6 +108,7 @@ class TimelineRowBlockPicturesPainter extends CustomPainter {
         rectAlong(axis, along: span, across: across),
         span,
         axis: axis,
+        grid: DeviceGrid(devicePixelRatio),
       );
       if (extentAlong(axis, slot.size) <= 0) {
         continue;

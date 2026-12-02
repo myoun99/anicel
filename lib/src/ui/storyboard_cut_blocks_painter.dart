@@ -27,6 +27,7 @@ import 'text/laid_out_glyph.dart';
 import 'timeline/timeline_glyph_cache.dart';
 import 'timeline/timeline_row_edit_chrome.dart'
     show TimelineChromeGround, TimelineChromeGrounds;
+import 'layout/device_grid.dart';
 import 'panel_picture_paint.dart';
 import 'repaint_props.dart';
 import 'text/word_bake.dart' show RepaintOnWordBakes;
@@ -397,8 +398,15 @@ class StoryboardCutBlocksPainter extends CustomPainter
   /// block that many cells too far right.
   ///
   /// It is the geometry's own [TimelineFrameGeometry.edgeAt] — the frame
-  /// axis' one law (F-220) — rather than a copy of it.
-  double _left(int frame) => geometry.value.edgeAt(frame);
+  /// axis' one law (F-220) — rather than a copy of it, put on the device
+  /// grid ([DeviceGrid.nearest]): two cuts that touch meet on one device
+  /// column. Each drawn over a fraction of a pixel, they covered it in
+  /// part each and the row's ground showed between their partings
+  /// (cut-blocks-need-a-line-between-them, 검증/서피스 12-02: 「맞닿은 두
+  /// 컷의 틈 사이 가운데에 물리 1px 회색 이음」 — measured 7C7B7A at 1.5).
+  double _left(int frame) => _grid.nearest(geometry.value.edgeAt(frame));
+
+  DeviceGrid get _grid => DeviceGrid(devicePixelRatio);
 
   /// A cut's block width: its frames, and at least [minBlockWidth] so a
   /// short cut can be seen — but never past where the next cut starts.
@@ -819,17 +827,25 @@ class StoryboardCutBlocksPainter extends CustomPainter
       return;
     }
     final band = Paint()..color = _bandGround(block);
+    // On the grid at both its edges, as the slot beside it is
+    // ([panelSlotIn]).
     void part(double left) => canvas.drawRect(
-      Rect.fromLTRB(left, inner.top, left + panelPartingWidth, inner.bottom),
+      Rect.fromLTRB(
+        left,
+        inner.top,
+        _grid.nearest(left + panelPartingWidth),
+        inner.bottom,
+      ),
       band,
     );
     part(inner.left);
     for (final (index: _, :slot) in _panelSlotsOf(block)) {
-      if (slot.left - panelPartingWidth > inner.left) {
-        part(slot.left - panelPartingWidth);
+      final before = _grid.nearest(slot.left - panelPartingWidth);
+      if (before > inner.left) {
+        part(before);
       }
     }
-    part(inner.right - panelPartingWidth);
+    part(_grid.nearest(inner.right - panelPartingWidth));
   }
 
   /// The two bands' fills, in the cut's label. A range selection tints both
@@ -999,6 +1015,7 @@ class StoryboardCutBlocksPainter extends CustomPainter
         inner,
         _panelSpan(block, block.cells[index]),
         axis: Axis.horizontal,
+        grid: _grid,
       );
       if (slot.width > 0) {
         yield (index: index, slot: slot);

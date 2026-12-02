@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/painting.dart';
 
 import '../core/contain_rect.dart';
+import 'layout/device_grid.dart';
 import 'theme/app_theme.dart' show AppColors;
 import 'timeline/axis_turn.dart'
     show endAcross, endAlong, rectAlong, startAcross, startAlong;
@@ -48,15 +49,25 @@ const double panelPartingWidth = 1;
 /// block; the one panel of a frame block, which is the whole block (I-187),
 /// down an X-sheet's column as across a row (I-187-Q14). No room left is
 /// no extent.
+///
+/// 🚨Its two edges on [grid] ([DeviceGrid.nearest]), and the partings'
+/// far edges with them: a parting and the picture beside it, like two
+/// blocks that touch, meet on one device column, or the plate under them
+/// shows between them (cut-blocks-need-a-line-between-them, 12-03).
 Rect panelSlotIn(
   Rect strip,
   ({double from, double to}) span, {
   required Axis axis,
+  required DeviceGrid grid,
 }) => rectAlong(
   axis,
   along: (
-    from: math.max(span.from, startAlong(axis, strip)) + panelPartingWidth,
-    to: math.min(span.to, endAlong(axis, strip) - panelPartingWidth),
+    from: grid.nearest(
+      math.max(span.from, startAlong(axis, strip)) + panelPartingWidth,
+    ),
+    to: grid.nearest(
+      math.min(span.to, endAlong(axis, strip) - panelPartingWidth),
+    ),
   ),
   across: (from: startAcross(axis, strip), to: endAcross(axis, strip)),
 );
