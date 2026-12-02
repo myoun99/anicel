@@ -23,12 +23,14 @@ void main() {
   test('the runner starts it with the preference it gives Flutter, once '
       'the files are not handed on, before Flutter\'s engine is made', () {
     final main = sourceBodyOf(runner, 'int APIENTRY wWinMain(');
-    final warm = main.indexOf(
-      'GpuEnginePluginCApiWarmTheDriver(\n'
-      '      static_cast<FlutterDesktopGpuPreference>('
-      'project.gpu_preference()));',
-    );
+    final warm = main.indexOf('GpuEnginePluginCApiWarmTheDriver(');
     expect(warm, greaterThan(0), reason: 'the runner starts it');
+    expect(
+      main.substring(warm, main.indexOf(';', warm)),
+      contains(
+        'static_cast<FlutterDesktopGpuPreference>(project.gpu_preference())',
+      ),
+    );
     expect(warm, greaterThan(main.indexOf('project.set_gpu_preference(')));
     expect(warm, greaterThan(main.indexOf('HandToTheRunningWindow(')));
     expect(main.indexOf('FlutterWindow window(project);'), greaterThan(warm));
