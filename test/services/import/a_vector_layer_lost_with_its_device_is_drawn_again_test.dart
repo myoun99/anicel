@@ -135,4 +135,28 @@ void main() {
   test('a layer under its mask is drawn again under it', () async {
     await expectDrawnAgain(canvas(alpha: 0.7), mask: hidingTheLeft());
   });
+
+  // F-627 (🗣️유저 2026-12-01 「RAM에 남는 그림 항목? 아직 뭐가 있는지
+  // 확인하고」): what the record keeps here, to draw the layer again.
+  test('a layer\'s record holds its strokes and its mask as the file '
+      'stores them', () async {
+    final mask = hidingTheLeft();
+    final tiles = (await clipVectorTiles(
+      bodies,
+      (x: 4, y: -2),
+      canvas(),
+      mask: mask,
+    )).tiles.values;
+    final record = EngineTileLedger.instance.madeBy(
+      tiles.firstWhere((tile) => tile.isOnlyOnEngine),
+    )!;
+    final held = <(Object, int)>[];
+    record.countHeld((what, bytes) => held.add((what, bytes)));
+
+    expect(held, [
+      for (final body in bodies) (body, body.lengthInBytes),
+      (mask.attribute, mask.attribute.lengthInBytes),
+      (mask.blocks, mask.blocks.lengthInBytes),
+    ]);
+  });
 }

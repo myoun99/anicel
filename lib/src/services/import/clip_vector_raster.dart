@@ -383,6 +383,18 @@ final class ClipLayerLandsAgain implements LandsAgain {
         : clipMaskPlaneOver(mask, _reachOf(drawn.keys, _target));
     return _landed(drawn, asks, plane, kept: false);
   }
+
+  /// The layer's strokes and its mask, as the file stores them.
+  @override
+  void countHeld(void Function(Object what, int bytes) count) {
+    for (final body in _bodies) {
+      count(body, body.lengthInBytes);
+    }
+    if (_mask case (:final attribute, :final blocks, left: _, top: _)) {
+      count(attribute, attribute.lengthInBytes);
+      count(blocks, blocks.lengthInBytes);
+    }
+  }
 }
 
 /// The canvas pixels [tiles] — of [target]'s grid — reach inside its wall:

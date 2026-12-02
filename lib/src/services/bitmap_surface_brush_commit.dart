@@ -347,6 +347,17 @@ final class StampLandsAgain implements LandsAgain {
     }
     return landed;
   }
+
+  /// The stamp it lays, where it lays one, as much of it as is here
+  /// ([EngineStampPictures.bytesHere] — asked without reading its bytes).
+  /// ⏳Not the selection that cut it ([_within]): what that holds here is
+  /// the selection's to say (selection_clip.dart), and says nothing yet.
+  @override
+  void countHeld(void Function(Object what, int bytes) count) {
+    if (_laid case final stamp?) {
+      count(stamp, EngineStampPictures.bytesHere(stamp));
+    }
+  }
 }
 
 /// What a stamp over [landing] asks of [surface]: the `clip` of it the

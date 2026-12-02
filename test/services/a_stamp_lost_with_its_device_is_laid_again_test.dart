@@ -182,6 +182,25 @@ void main() {
     });
   });
 
+  // F-627 (🗣️유저 2026-12-01 「RAM에 남는 그림 항목? 아직 뭐가 있는지
+  // 확인하고」): what the record keeps here, to lay the picture again.
+  test('a picture\'s record holds the picture, by what is here of it', () {
+    final stamp = picture(150, 90);
+    final base = artwork();
+    final tile = laidOn(
+      base,
+      laid(base, [stampAt(stamp, 130, 120)]),
+    ).values.firstWhere((tile) => tile.isOnlyOnEngine);
+    final held = <(Object, int)>[];
+    EngineTileLedger.instance
+        .madeBy(tile)!
+        .countHeld((what, bytes) => held.add((what, bytes)));
+
+    expect(held, hasLength(1));
+    expect(held.single.$1, same(stamp));
+    expect(held.single.$2, 150 * 90 * 4);
+  });
+
   test('a picture laid by the eraser is laid again', () async {
     final stamp = picture(150, 90);
     await expectLaidAgain(() async {

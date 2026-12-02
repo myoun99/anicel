@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../models/brush_dab.dart';
 import '../models/brush_stamp_image.dart';
 import '../native/engine_stamp_pictures.dart';
 import 'brush_stroke_commit_data.dart';
@@ -40,6 +41,12 @@ class LastStrokeSlot extends ChangeNotifier {
     return total;
   }
 
+  /// The pictures every held stroke stamps ([_stamps]) — counted on this
+  /// row, so on no other (`EngineTileLedger.recordsHold`).
+  static Iterable<BrushStampImage> get allStamps => [
+    for (final slot in census) ..._stamps(slot._stroke),
+  ];
+
   BrushStrokeCommitData? _stroke;
 
   BrushStrokeCommitData? get stroke => _stroke;
@@ -75,11 +82,8 @@ class LastStrokeSlot extends ChangeNotifier {
     if (stroke == null) {
       return 0;
     }
-    final stamps = <BrushStampImage>{
-      for (final dab in stroke.sourceDabs) ?dab.stamp,
-    };
     var bytes = stroke.strokePixels?.lengthInBytes ?? 0;
-    for (final stamp in stamps) {
+    for (final stamp in _stamps(stroke)) {
       if (CutPieceSlot.census.any(
         (slot) => identical(slot.piece?.image, stamp),
       )) {
@@ -92,6 +96,14 @@ class LastStrokeSlot extends ChangeNotifier {
     }
     return bytes;
   }
+
+  /// The pictures [stroke]'s dabs stamp, each once — by identity: two
+  /// pictures alike are held twice, and the stamp's `==` reads both.
+  static Set<BrushStampImage> _stamps(BrushStrokeCommitData? stroke) =>
+      Set<BrushStampImage>.identity()..addAll([
+        for (final dab in stroke?.sourceDabs ?? const <BrushDab>[])
+          ?dab.stamp,
+      ]);
 
   /// Installed by the mounted canvas panel, which is the only thing that
   /// can reach a cel to lay the stroke on. Null while no canvas is up — the

@@ -298,6 +298,7 @@ MemoryCensus collectMemoryCensus(Iterable<EditorSessionManager> sessions) {
           ),
         ),
         (name: 'held beside', bytes: _heldBesideTheStoresBytes(sessions)),
+        (name: 'records', bytes: _recordsHoldBytes(sessions)),
       ],
     ),
     MemoryCensusItem(
@@ -601,4 +602,33 @@ int _heldBesideTheStoresBytes(Iterable<EditorSessionManager> sessions) {
     }
   }
   return bytes;
+}
+
+/// What the records of the landings whose tiles the engine alone holds
+/// keep here, to make them again should its device go
+/// ([EngineTileLedger.recordsHold]): a stamp's picture, a stroke's dabs, a
+/// vector layer's strokes as the file stores them.
+///
+/// 🗣️유저 2026-12-01 (F-627): 「RAM에 남는 그림 항목? 아직 뭐가 있는지
+/// 확인하고」 — and they were on no row: 🗣️유저 2026-11-21 had a record
+/// stand for those tiles in place of their copies (cel-originals-are-held-
+/// twice-in-ram-and-on-the-gpu-Q4), and what it holds fell to
+/// `untrackedBytes`. Folded into `drawings`, the lifted pixels' reason.
+///
+/// ⚠️A picture another row counts is that row's, however many records lay
+/// it: the held stroke's, the cut piece, 픽셀 복사's board.
+int _recordsHoldBytes(Iterable<EditorSessionManager> sessions) {
+  final ledger = EngineTileLedger.opened;
+  if (ledger == null) {
+    return 0;
+  }
+  final counted = Set<Object>.identity()
+    ..addAll(LastStrokeSlot.allStamps)
+    ..addAll(CutPieceSlot.allPieces);
+  for (final session in sessions) {
+    if (session.appClipboard.pixels.piece case final piece?) {
+      counted.add(piece.image);
+    }
+  }
+  return ledger.recordsHold(counted);
 }

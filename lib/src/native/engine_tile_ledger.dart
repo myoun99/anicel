@@ -1430,6 +1430,31 @@ final GpuEngine _engine;
   @visibleForTesting
   LandsAgain? madeBy(BitmapTile tile) => _slotNow(tile)?.made?.by;
 
+  /// What the records of the landings made here still hold
+  /// ([LandsAgain.countHeld]) — each record once, however many tiles it
+  /// stands for, and each thing once, however many records hold it: none
+  /// [counted] has, which an identity set of what other rows count hands
+  /// in, and each counted here put in it.
+  ///
+  /// A record lives as long as a tile it stands for keeps it ([_Keeps]),
+  /// which a slot let go of keeps no more ([_letGo]): every slot that does
+  /// is on [_stored], so the walk reaches all.
+  int recordsHold(Set<Object> counted) {
+    final records = Set<LandsAgain>.identity();
+    var bytes = 0;
+    for (final slot in _stored) {
+      final record = slot.made?.by;
+      if (record != null && records.add(record)) {
+        record.countHeld((what, held) {
+          if (counted.add(what)) {
+            bytes += held;
+          }
+        });
+      }
+    }
+    return bytes;
+  }
+
   /// Test seam: how deep [tile] stands on landings made again
   /// ([_Made.deep]) — null where its landing said nothing of how.
   @visibleForTesting
@@ -2136,6 +2161,15 @@ abstract interface class LandsAgain {
   /// landed on — made on the engine the app stands on now: what it makes
   /// of each, in order. Refused as that engine refuses.
   List<LandedTile> again(List<TileAsk> asks);
+
+  /// What it holds here to be made again, past the tiles it stands for and
+  /// those they landed on: each thing told to [count] with its bytes — the
+  /// thing, so that one several records hold, or one another row counts,
+  /// is counted once by what adds them up ([EngineTileLedger.recordsHold]).
+  ///
+  /// 🗣️유저 2026-12-01 (F-627): 「RAM에 남는 그림 항목? 아직 뭐가 있는지
+  /// 확인하고」.
+  void countHeld(void Function(Object what, int bytes) count);
 }
 
 /// What a picture made whole ([EngineTileLedger.landWhole]) is made again
@@ -2156,6 +2190,9 @@ final class _MadeByItsMaker implements LandsAgain {
   List<LandedTile> again(List<TileAsk> asks) => [
     for (final _ in asks) (change: GpuChange.cleared, tile: null),
   ];
+
+  @override
+  void countHeld(void Function(Object what, int bytes) count) {}
 }
 
 /// How a landed tile's landing is made again, where the tile lies in it,
