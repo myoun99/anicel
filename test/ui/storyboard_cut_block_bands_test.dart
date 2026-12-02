@@ -23,6 +23,7 @@ import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_conte_row.dart';
 import 'package:anicel/src/models/track_frame_range.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/ui/panel_picture_paint.dart' show panelPartingWidth;
 import 'package:anicel/src/ui/storyboard_cut_blocks_painter.dart';
 import 'package:anicel/src/ui/text/word_bake.dart' show wordBakePixelRatio;
 import 'package:anicel/src/ui/text/word_condensation.dart'
@@ -487,7 +488,7 @@ void main() {
     // 🗣️cut-blocks-need-a-line-between-them-Q1 (유저 2026-12-02): the
     // block's own partings in its band's ground — its two ends and before
     // its panels b and c. ↩️「no gap」 stood here from 2026-09-26.
-    const part = StoryboardCutBlocksPainter.partingWidth;
+    const part = panelPartingWidth;
     final strip = block.strip;
     final cell = block.rect.width / 12;
     expect(
@@ -707,7 +708,7 @@ void main() {
     );
     final block = requireCutBlock(tester, 'cut-1');
     final strip = block.strip;
-    const part = StoryboardCutBlocksPainter.partingWidth;
+    const part = panelPartingWidth;
     final band = layerMarkColor(_key).toARGB32();
     Rect parting(double left) =>
         Rect.fromLTRB(left, strip.top, left + part, strip.bottom);
@@ -1136,7 +1137,7 @@ void main() {
     // Panel a (4 frames, less the parting at its start) is wider than its
     // picture, which is drawn the strip's height tall in the panel's
     // middle: either side of it, the plate.
-    const part = StoryboardCutBlocksPainter.partingWidth;
+    const part = panelPartingWidth;
     final strip = block.strip;
     final drawnWidth = 160 * strip.height / 90;
     expect(drawnWidth, lessThan(4 * cell - part), reason: '⛔전제');
@@ -1205,14 +1206,14 @@ void main() {
     final block = requireCutBlock(tester, 'cut-1');
     final strip = block.strip;
     // Its four frames less the parting at its start.
-    const panel = 4 * cell - StoryboardCutBlocksPainter.partingWidth;
+    const panel = 4 * cell - panelPartingWidth;
     expect(160 * strip.height / 90, greaterThan(panel), reason: '⛔전제');
 
     final drawn = cutBlocksPainter(tester).groundsOf(block)[2].rect;
 
     expect(
       drawn.left,
-      block.rect.left + StoryboardCutBlocksPainter.partingWidth,
+      block.rect.left + panelPartingWidth,
     );
     expect(drawn.width, panel, reason: 'the whole width, in the panel');
     expect(drawn.height, closeTo(panel * 90 / 160, 1e-9));

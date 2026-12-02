@@ -821,26 +821,9 @@ class StoryboardCutBlocksPainter extends CustomPainter
     _paintWriting(canvas, block);
   }
 
-  /// How far the strip's matter — its plate and its pictures — stands in
-  /// from each end of the block and from the start of each of its panels,
-  /// the band's ground showing there ([_paintPartings]).
-  ///
-  /// 🗣️cut-blocks-need-a-line-between-them-Q1 (유저 2026-12-02): 「둘 다
-  /// 1px」 — 「블록 사이에 선을 그리는게 아니라 컷블록의 양 끝, 안의 패널사이에
-  /// 그린단거임. 하나의 블록으로서 그렇게 완결되도록. 간단하게 말하자면
-  /// 양끝의 그림소재를 옆으로 1px 이동해서 그 사이로 띠 바탕색이 보이는거마냥」,
-  /// in the band's own colour (「세로선은 띠랑 동일한 색으로 하면 될거같아.
-  /// 라벨없음이나 LO나 이런 색라벨 띠」). Two cuts that touch part by 1 + 1
-  /// = 2px (「어차피 컷은 컷끼리 겹치면 2px될거임」). It is the block's own,
-  /// inside its plate's clip, so it never runs past the rounded corner
-  /// (I-187-Q8: 「제대로 그 전까지만 오는 결과가 되도록. 마치 하나의 알약처럼」).
-  /// ↩️Nothing parted two touching cuts but their bands' colour and corner,
-  /// nor two panels but the plate a picture left beside it — 「너무 구분
-  /// 안가는데」.
-  static const double partingWidth = 1;
-
   /// The band's ground across the strip at the block's two ends and before
-  /// each of its panels — where the matter stands back ([partingWidth]).
+  /// each of its panels — where the matter stands back
+  /// ([panelPartingWidth]).
   void _paintPartings(Canvas canvas, StoryboardCutBlockVisual block) {
     final inner = block.strip;
     if (!_stripShowsPictures(inner)) {
@@ -848,16 +831,16 @@ class StoryboardCutBlocksPainter extends CustomPainter
     }
     final band = Paint()..color = _bandGround(block);
     void part(double left) => canvas.drawRect(
-      Rect.fromLTRB(left, inner.top, left + partingWidth, inner.bottom),
+      Rect.fromLTRB(left, inner.top, left + panelPartingWidth, inner.bottom),
       band,
     );
     part(inner.left);
     for (final (index: _, :slot) in _panelSlotsOf(block)) {
-      if (slot.left - partingWidth > inner.left) {
-        part(slot.left - partingWidth);
+      if (slot.left - panelPartingWidth > inner.left) {
+        part(slot.left - panelPartingWidth);
       }
     }
-    part(inner.right - partingWidth);
+    part(inner.right - panelPartingWidth);
   }
 
   /// The two bands' fills, in the cut's label. A range selection tints both
@@ -1012,9 +995,8 @@ class StoryboardCutBlocksPainter extends CustomPainter
   }
 
   /// Each panel's slice of the strip, row-local, by its index in
-  /// [StoryboardCutBlockVisual.cells]: its frames' stretch less a parting
-  /// at its start, the block's last less one at the block's end too
-  /// ([partingWidth]) — where its picture is drawn, and where the partings
+  /// [StoryboardCutBlockVisual.cells]: its frames' stretch in the strip
+  /// ([panelSlotIn]) — where its picture is drawn, and where the partings
   /// stand ([_paintPartings]).
   Iterable<({int index, Rect slot})> _panelSlotsOf(
     StoryboardCutBlockVisual block,
@@ -1024,13 +1006,7 @@ class StoryboardCutBlocksPainter extends CustomPainter
       return;
     }
     for (var index = 0; index < block.cells.length; index += 1) {
-      final span = _panelSpan(block, block.cells[index]);
-      final slot = Rect.fromLTRB(
-        math.max(span.left, inner.left) + partingWidth,
-        inner.top,
-        math.min(span.right, inner.right - partingWidth),
-        inner.bottom,
-      );
+      final slot = panelSlotIn(inner, _panelSpan(block, block.cells[index]));
       if (slot.width > 0) {
         yield (index: index, slot: slot);
       }

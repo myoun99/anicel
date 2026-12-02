@@ -16,8 +16,8 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
-import 'package:anicel/src/ui/storyboard_cut_blocks_painter.dart'
-    show StoryboardCutBlocksPainter;
+import 'package:anicel/src/ui/panel_picture_paint.dart'
+    show panelPartingWidth;
 import 'package:anicel/src/ui/storyboard_panel.dart';
 import 'package:anicel/src/ui/timeline/timeline_cell_style.dart'
     show timelineBlockCornerRadiusAt;
@@ -117,7 +117,7 @@ void main() {
     // 유저 2026-12-02: 「양끝의 그림소재를 옆으로 1px 이동해서 그 사이로 띠
     // 바탕색이 보이는거마냥」). ↩️A panel's slot was its frames' whole
     // stretch.
-    const part = StoryboardCutBlocksPainter.partingWidth;
+    const part = panelPartingWidth;
     final slots = [
       for (final block in blocks)
         for (final cell in block.cells)

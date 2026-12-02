@@ -1,9 +1,44 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
 
 import '../core/contain_rect.dart';
 import 'theme/app_theme.dart' show AppColors;
+
+/// How far a strip's matter — its plate and its pictures — stands in from
+/// each end of its block and from the start of each of its panels, the
+/// band's ground showing there ([panelSlotIn]): a cut block's
+/// (`StoryboardCutBlocksPainter`) and a frame block's in thumbnail mode
+/// (`TimelineRowBlockPicturesPainter`, I-187 — 「컷 블록과 같은 코드」), by
+/// this one law.
+///
+/// 🗣️cut-blocks-need-a-line-between-them-Q1 (유저 2026-12-02): 「둘 다
+/// 1px」 — 「블록 사이에 선을 그리는게 아니라 컷블록의 양 끝, 안의 패널사이에
+/// 그린단거임. 하나의 블록으로서 그렇게 완결되도록. 간단하게 말하자면
+/// 양끝의 그림소재를 옆으로 1px 이동해서 그 사이로 띠 바탕색이 보이는거마냥」,
+/// in the band's own colour (「세로선은 띠랑 동일한 색으로 하면 될거같아.
+/// 라벨없음이나 LO나 이런 색라벨 띠」). Two cuts that touch part by 1 + 1
+/// = 2px (「어차피 컷은 컷끼리 겹치면 2px될거임」). It is the block's own,
+/// inside its plate's clip, so it never runs past the rounded corner
+/// (I-187-Q8: 「제대로 그 전까지만 오는 결과가 되도록. 마치 하나의 알약처럼」).
+/// ↩️Nothing parted two touching cuts but their bands' colour and corner,
+/// nor two panels but the plate a picture left beside it — 「너무 구분
+/// 안가는데」.
+const double panelPartingWidth = 1;
+
+/// A panel's slot in a block's [strip]: the stretch [span] covers of it,
+/// less a parting at the panel's start and, where the strip ends, one at
+/// its end ([panelPartingWidth]) — where its picture is drawn, and where
+/// the partings stand. Each panel of a cut block; the one panel of a frame
+/// block, which is the whole block (I-187). No room left is no width.
+Rect panelSlotIn(Rect strip, ({double left, double right}) span) =>
+    Rect.fromLTRB(
+      math.max(span.left, strip.left) + panelPartingWidth,
+      strip.top,
+      math.min(span.right, strip.right - panelPartingWidth),
+      strip.bottom,
+    );
 
 /// Where [image] lands in [slot]: the WHOLE picture, as large as the slot
 /// holds it undistorted, in its middle ([containRect]).

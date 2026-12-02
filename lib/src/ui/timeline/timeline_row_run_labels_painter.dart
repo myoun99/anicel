@@ -57,6 +57,32 @@ class TimelineRunLabel {
 /// The koma number's type size — the same at every zoom (B, 2026-09-24).
 const double timelineRunLabelFontSize = 9;
 
+/// [layer]'s row's blocks as `(start, length)`, in order — whatever the
+/// row: what each prints its length on ([TimelineRowRunLabelsPainter]) and,
+/// on a big drawing row, what each shows its picture on
+/// (`TimelineRowBlockPicturesPainter`, I-187).
+///
+/// 🗣️F-228 (유저 2026-09-29): 「디렉션레이어나 트랜지션레이어만
+/// 코마텍스트가 없는데, 블록이라면 전부 코마텍스트가 존재해야함.
+/// 통일해서 적용」. A transition row has no timeline of its own — its
+/// blocks are the spans it stores ([LayerKind.bandIsInstructionsOnly]);
+/// every other row keeps its blocks on the timeline, the direction row's
+/// included (R27: its spans ride its blocks). A ghost is none: its timing
+/// is derived, and it is drawn as words alone, on no paper (UI-R10 #11).
+Iterable<(int, int)> timelineRowBlocks(Layer layer) sync* {
+  if (layer.kind.bandIsInstructionsOnly) {
+    for (final MapEntry(:key, :value) in layer.instructions.entries) {
+      yield (key, value.length);
+    }
+    return;
+  }
+  for (final MapEntry(:key, :value) in layer.timeline.entries) {
+    if (value.isDrawing && !value.ghost) {
+      yield (key, value.length ?? 1);
+    }
+  }
+}
+
 /// R26 #7 / R27 #3: every frame block prints ITS OWN length — one label per
 /// block, not the glued run's total. The shared display toggle picks frames
 /// (`48`) or seconds+frames (`2+00`).
@@ -186,32 +212,10 @@ class TimelineRowRunLabelsPainter extends CustomPainter
     return _labelsIn(window.startIndex, window.endIndexExclusive);
   }
 
-  /// The row's blocks as `(start, length)`, in order — whatever the row.
-  ///
-  /// 🗣️F-228 (유저 2026-09-29): 「디렉션레이어나 트랜지션레이어만
-  /// 코마텍스트가 없는데, 블록이라면 전부 코마텍스트가 존재해야함.
-  /// 통일해서 적용」. A transition row has no timeline of its own — its
-  /// blocks are the spans it stores ([LayerKind.bandIsInstructionsOnly]);
-  /// every other row keeps its blocks on the timeline, the direction row's
-  /// included (R27: its spans ride its blocks). Ghosts stay unlabeled.
-  Iterable<(int, int)> get _blocks sync* {
-    if (layer.kind.bandIsInstructionsOnly) {
-      for (final MapEntry(:key, :value) in layer.instructions.entries) {
-        yield (key, value.length);
-      }
-      return;
-    }
-    for (final MapEntry(:key, :value) in layer.timeline.entries) {
-      if (value.isDrawing && !value.ghost) {
-        yield (key, value.length ?? 1);
-      }
-    }
-  }
-
   /// The labels of the blocks that reach frames [from, to), in block order.
   List<TimelineRunLabel> _labelsIn(int from, int to) {
     final labels = <TimelineRunLabel>[];
-    for (final (startIndex, length) in _blocks) {
+    for (final (startIndex, length) in timelineRowBlocks(layer)) {
       final endIndexExclusive = startIndex + length;
       if (!frameRangesOverlap(startIndex, endIndexExclusive, from, to)) {
         continue;
@@ -336,8 +340,9 @@ class TimelineRowRunLabelsPainter extends CustomPainter
   //
   // 🚨THE LAYER BY WHAT THE NUMBERS READ OF IT, never by the layer (card
   // a-twirl-repaints-the-film-views-cut-band, 11-22): which blocks it holds
-  // ([_blocks]) — a transition row's spans here, every other row's timeline
-  // in the row's facts below, which were told apart by value already — and
+  // ([timelineRowBlocks]) — a transition row's spans here, every other
+  // row's timeline in the row's facts below, which were told apart by value
+  // already — and
   // the colour label their ink is laid on ([inkFor]).
   // ↩️`ByIdentity(layer)` beside them: a row's own lanes twirled make a new
   // layer, and a storyboard's S row — built again with it — set every
