@@ -55,12 +55,18 @@ void main() {
         greaterThan(5),
         reason: 'the chord of the hole strays 6.6 px off the circle',
       );
-      // What the pen read goes from the press's to the first move's.
+      // What the pen read goes from the press's to the first move's, step by
+      // step along the fill — halfway at its middle, not all at its end.
       final speeds = [for (final dab in segment) dab.speed];
       for (var i = 1; i < speeds.length; i += 1) {
         expect(speeds[i], greaterThanOrEqualTo(speeds[i - 1]));
       }
-      expect(speeds.last, greaterThan(speeds.first));
+      final rise = speeds.last - speeds.first;
+      expect(rise, greaterThan(0));
+      expect(
+        speeds[speeds.length ~/ 2] - speeds.first,
+        inInclusiveRange(rise / 4, rise * 3 / 4),
+      );
     },
     variant: ios,
   );

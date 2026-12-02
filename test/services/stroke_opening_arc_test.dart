@@ -46,19 +46,23 @@ void main() {
 
   test('it arrives the way the hand went next, and leaves the press at that '
       'way\'s mirror across the chord', () {
-    final press = CanvasPoint(x: 0, y: 0);
-    final firstMove = CanvasPoint(x: 60, y: 0);
-    // 30° below the chord.
-    final next = CanvasPoint(
-      x: 60 + 10 * math.cos(math.pi / 6),
-      y: 10 * math.sin(math.pi / 6),
-    );
+    // A chord that runs along neither axis — 40° — and a way on turned 30°
+    // from it.
+    const chordAt = 40 * math.pi / 180;
+    CanvasPoint along(CanvasPoint from, double turn, double length) =>
+        CanvasPoint(
+          x: from.x + length * math.cos(turn),
+          y: from.y + length * math.sin(turn),
+        );
+    final press = CanvasPoint(x: 10, y: 20);
+    final firstMove = along(press, chordAt, 60);
+    final next = along(firstMove, chordAt + math.pi / 6, 10);
     final arc = openingArc(press: press, firstMove: firstMove, next: next)!;
 
     final arriving = math.atan2(arc[3].y - arc[2].y, arc[3].x - arc[2].x);
     final leaving = math.atan2(arc[1].y - arc[0].y, arc[1].x - arc[0].x);
-    expect(arriving, closeTo(math.pi / 6, 1e-12));
-    expect(leaving, closeTo(-math.pi / 6, 1e-12));
+    expect(arriving, closeTo(chordAt + math.pi / 6, 1e-12));
+    expect(leaving, closeTo(chordAt - math.pi / 6, 1e-12));
     // A circular arc's: chord / (3 · cos²(φ/2)) long at either end.
     final reach = 60 / (3 * math.pow(math.cos(math.pi / 12), 2));
     expect(arc[0].distanceTo(arc[1]), closeTo(reach, 1e-9));
