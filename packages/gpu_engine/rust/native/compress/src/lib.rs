@@ -50,6 +50,7 @@ mod frame;
 pub mod frame_header;
 mod fse;
 mod huffman;
+pub mod pcm16;
 mod sequences;
 mod xxhash;
 
@@ -183,6 +184,44 @@ pub unsafe extern "C" fn qa_zstd_compress(dst: *mut u8, dst_capacity: i64, src: 
         (std::slice::from_raw_parts_mut(dst, dst_capacity as usize), std::slice::from_raw_parts(src, src_size as usize))
     };
     compress(dst, src).map_or(0, |written| written as i64)
+}
+
+/// [`qa_zstd_compress`] of `src` as 16-bit PCM of `channels` channels,
+/// predicted first ([`pcm16`]) — a conform's block, which the framed
+/// index then names by [`qa_pcm16_filter_id`]. 0 where `channels` is not
+/// a count the index can name, as for any refusal.
+///
+/// # Safety
+/// As [`qa_zstd_compress`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn qa_zstd_compress_pcm16(
+    dst: *mut u8,
+    dst_capacity: i64,
+    src: *const u8,
+    src_size: i64,
+    channels: i64,
+) -> i64 {
+    if dst.is_null() || src.is_null() || dst_capacity <= 0 || src_size <= 0 {
+        return 0;
+    }
+    if pcm16::filter_id(channels as usize).is_none() {
+        return 0;
+    }
+    // SAFETY: the caller's contract.
+    let (dst, src) = unsafe {
+        (std::slice::from_raw_parts_mut(dst, dst_capacity as usize), std::slice::from_raw_parts(src, src_size as usize))
+    };
+    let mut predicted = src.to_vec();
+    pcm16::predict(&mut predicted, channels as usize);
+    compress(dst, &predicted).map_or(0, |written| written as i64)
+}
+
+/// The byte a framed index carries beside each block
+/// [`qa_zstd_compress_pcm16`] wrote for `channels` channels, or 0 where it
+/// can name none.
+#[unsafe(no_mangle)]
+pub extern "C" fn qa_pcm16_filter_id(channels: i64) -> i64 {
+    usize::try_from(channels).ok().and_then(pcm16::filter_id).map_or(0, i64::from)
 }
 
 #[cfg(test)]

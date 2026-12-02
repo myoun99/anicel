@@ -24,6 +24,20 @@ external int _compress(
   int srcSize,
 );
 
+@Native<Int64 Function(Pointer<Uint8>, Int64, Pointer<Uint8>, Int64, Int64)>(
+  symbol: 'qa_zstd_compress_pcm16',
+)
+external int _compressPcm16(
+  Pointer<Uint8> dst,
+  int dstCapacity,
+  Pointer<Uint8> src,
+  int srcSize,
+  int channels,
+);
+
+@Native<Int64 Function(Int64)>(symbol: 'qa_pcm16_filter_id')
+external int _pcm16FilterId(int channels);
+
 @Native<Int64 Function(Pointer<Uint8>, Int64)>(
   symbol: 'qa_zstd_decompressed_size',
 )
@@ -66,7 +80,30 @@ abstract final class QaCelCompressor {
 
   /// Compresses [bytes], or null when the engine refused — null means
   /// "write deflate instead", never "lose the cel".
-  static Uint8List? compress(Uint8List bytes) {
+  static Uint8List? compress(Uint8List bytes) => _pressed(
+    bytes,
+    (dst, capacity, src) => _compress(dst, capacity, src, bytes.length),
+  );
+
+  /// [compress] of [bytes] as 16-bit PCM of [channels] channels, predicted
+  /// first (the engine's `compress::pcm16`, which says why) — a conform's
+  /// block, which its framed index names by [pcm16FilterOf]. Null where the
+  /// engine refused, [channels] among the reasons.
+  static Uint8List? compressPcm16(Uint8List bytes, int channels) => _pressed(
+    bytes,
+    (dst, capacity, src) =>
+        _compressPcm16(dst, capacity, src, bytes.length, channels),
+  );
+
+  /// The byte a framed index carries beside each block [compressPcm16]
+  /// pressed for [channels] channels, or 0 where it can name none.
+  static int pcm16FilterOf(int channels) => _pcm16FilterId(channels);
+
+  /// What [press] wrote of [bytes] into room for the most they can take.
+  static Uint8List? _pressed(
+    Uint8List bytes,
+    int Function(Pointer<Uint8> dst, int capacity, Pointer<Uint8> src) press,
+  ) {
     if (debugForceRefusal || bytes.isEmpty) {
       return null;
     }
@@ -78,7 +115,7 @@ abstract final class QaCelCompressor {
     try {
       final written = withNativeBytes(
         bytes,
-        (src) => _compress(dst, capacity, src, bytes.length),
+        (src) => press(dst, capacity, src),
       );
       if (written <= 0) {
         return null;

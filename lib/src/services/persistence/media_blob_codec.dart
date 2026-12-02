@@ -183,8 +183,19 @@ const double mediaCompressionWorthIt = 0.95;
 /// u32  blockBytes   uncompressed bytes per block
 /// u64  totalLength  uncompressed length of the whole file
 /// u32  blockCount
-/// u32  ×blockCount  compressed length of each block, in order
+/// u32  ×blockCount  each block, in order: its compressed length in the
+///                   low 24 bits, its filter in the high 8
 /// ```
+///
+/// A block's filter is 0 for a block as it is, else what the engine
+/// predicted it by before zstd (`compress::pcm16` — [blockFilter]).
+/// 🗣️keep-every-save-light-and-every-file-small (유저 2026-12-03, Q2:
+/// 「저장속도보단 저장크기가 우선이야」): 🔬a real project's conform took
+/// 27.3 MiB of its 30.4 MiB of PCM as zstd took it; predicted, its blocks
+/// are a third smaller (the engine's `pcm16` has the table). ⛔The high
+/// byte was free, not taken: no block came near 16 MiB compressed (512 KiB
+/// blocks, 4 MiB before), so every entry written before reads as filter 0
+/// — the user's carried media among them, which cannot be rebuilt.
 ///
 /// 🚨[blockCount] sits at a FIXED offset so a reader can learn the header's
 /// own length from a [prefixLength] prefix and then read exactly the rest.
@@ -205,16 +216,28 @@ class MediaBlobHeader {
     required this.blockBytes,
     required this.totalLength,
     required this.blockLengths,
+    this.blockFilter = 0,
   });
 
   /// Bytes to read before [headerLengthOf] can say how long the header is.
   static const int prefixLength = 16;
 
+  /// One past the longest a block's compressed length can be — the bits
+  /// above it are its filter's.
+  static const int blockLengthBound = 1 << 24;
+
   final int blockBytes;
   final int totalLength;
 
-  /// Compressed length of each block, in order.
+  /// Compressed length of each block, in order — each under
+  /// [blockLengthBound].
   final List<int> blockLengths;
+
+  /// What every block was predicted by before zstd, as the engine names it
+  /// (`QaCelCompressor.pcm16FilterOf`), or 0 for blocks as they are. One
+  /// for the whole entry: the index names it beside each block, which the
+  /// reader asks block by block.
+  final int blockFilter;
 
   int get blockCount => blockLengths.length;
 
@@ -229,7 +252,12 @@ class MediaBlobHeader {
     view.setUint64(4, totalLength, Endian.little);
     view.setUint32(12, blockCount, Endian.little);
     for (var i = 0; i < blockCount; i += 1) {
-      view.setUint32(prefixLength + 4 * i, blockLengths[i], Endian.little);
+      assert(blockLengths[i] < blockLengthBound, 'a block past the bound');
+      view.setUint32(
+        prefixLength + 4 * i,
+        blockLengths[i] | blockFilter << 24,
+        Endian.little,
+      );
     }
     return bytes;
   }
@@ -280,11 +308,18 @@ class MediaBlobHeader {
 /// archive writer already streams through — so a caller holding an open
 /// handle passes it straight in rather than reopening once a block.
 /// ⚠️Each read goes from the file's first byte on ([mediaBlobReadsAtMost]).
+///
+/// [pcm16Channels] says the file is 16-bit PCM of that many channels — a
+/// conform — whose blocks the engine predicts before zstd
+/// ([MediaBlobHeader.blockFilter]); 0 for anything else. ⛔The user's media
+/// are never told it: a WAV's samples sit behind a header of its own
+/// length, and the filter would be guessing where they begin.
 ({String path, bool framed}) writeMediaBlob({
   required String basePath,
   required int length,
   required int Function(Uint8List buffer, int position, int size) readInto,
   int blockBytes = mediaBlockBytes,
+  int pcm16Channels = 0,
 }) {
   // ⛔Written to a neighbour and renamed, and here that is not only about
   // torn files: framedness is not known until the last block, so the bytes
@@ -294,7 +329,13 @@ class MediaBlobHeader {
   final out = part.openSync(mode: FileMode.write);
   bool framed;
   try {
-    framed = _writeFramedBlocks(out, length, readInto, blockBytes);
+    framed = _writeFramedBlocks(
+      out,
+      length,
+      readInto,
+      blockBytes,
+      pcm16Channels,
+    );
     if (!framed) {
       out.setPositionSync(0);
       out.truncateSync(0);
@@ -389,10 +430,17 @@ bool _writeFramedBlocks(
   int length,
   int Function(Uint8List, int, int) readInto,
   int blockBytes,
+  int pcm16Channels,
 ) {
   if (length <= 0) {
     return false;
   }
+  final filter = pcm16Channels > 0
+      ? QaCelCompressor.pcm16FilterOf(pcm16Channels)
+      : 0;
+  Uint8List? press(Uint8List block) => filter == 0
+      ? QaCelCompressor.compress(block)
+      : QaCelCompressor.compressPcm16(block, pcm16Channels);
   final blockCount = (length + blockBytes - 1) ~/ blockBytes;
   final headerLength = MediaBlobHeader.prefixLength + 4 * blockCount;
   // 🚨The INDEX is spent before a byte is compressed, so it comes out of
@@ -411,10 +459,8 @@ bool _writeFramedBlocks(
     if (_fill(buffer, at, want, readInto) != want) {
       return false; // The source ran short — verbatim says what is there.
     }
-    final block = QaCelCompressor.compress(
-      Uint8List.sublistView(buffer, 0, want),
-    );
-    if (block == null) {
+    final block = press(Uint8List.sublistView(buffer, 0, want));
+    if (block == null || block.length >= MediaBlobHeader.blockLengthBound) {
       return false;
     }
     allowance -= block.length;
@@ -431,6 +477,7 @@ bool _writeFramedBlocks(
       blockBytes: blockBytes,
       totalLength: length,
       blockLengths: blockLengths,
+      blockFilter: filter,
     ).toBytes(),
   );
   return true;

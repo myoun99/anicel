@@ -665,40 +665,48 @@ void main() {
         reason: '44.1k PCM on a 48k schedule would shift every clip',
       );
       expect(rebuilt.sampleRate, 48000);
-      expect(decodeConform(File(conform).readAsBytesSync()).sampleRate, 48000);
+      // Read from its source, under whichever name it was kept — framed
+      // where its blocks shrank (conformFilePathOrNull says why).
+      expect(decodeConform(rebuilt.conformBytes!.readSync()).sampleRate, 48000);
     });
 
     test('a conform an older decode made is made again — the same file '
         'decodes to other samples now', () {
       final source = writeSource('olddecode.wav', rate: 44100);
       final conform = '${temp.path}/Conformed/olddecode.wav.wav';
-      expect(
-        pipelineFor()
-            .ensureConform(sourcePath: source, conformPath: conform)
-            .outcome,
-        ConformOutcome.built,
+      var kept = pipelineFor().ensureConform(
+        sourcePath: source,
+        conformPath: conform,
       );
+      expect(kept.outcome, ConformOutcome.built);
 
       // The same conform, as an older decode wrote it: one from before the
       // recipe was recorded (an m4a's then still held its encoder's 1,024
-      // frames), and one by the recipe before this.
+      // frames), and one by the recipe before this — put back under its
+      // plain name, its framed one gone, which a read would ask first
+      // ([mediaFramedOrPlainPaths]).
       for (final older in [0, conformDecodeRecipe - 1]) {
-        final bytes = File(conform).readAsBytesSync();
+        final bytes = kept.conformBytes!.readSync();
         ByteData.sublistView(bytes).setUint32(56, older, Endian.little);
+        for (final name in mediaFramedOrPlainPaths(conform)) {
+          if (File(name).existsSync()) {
+            File(name).deleteSync();
+          }
+        }
         File(conform).writeAsBytesSync(bytes);
 
-        final again = pipelineFor().ensureConform(
+        kept = pipelineFor().ensureConform(
           sourcePath: source,
           conformPath: conform,
         );
         expect(
-          again.outcome,
+          kept.outcome,
           ConformOutcome.built,
           reason: 'recipe $older: what it holds is not what opening the file '
               'plays today',
         );
         expect(
-          decodeConform(File(conform).readAsBytesSync()).decodeRecipe,
+          decodeConform(kept.conformBytes!.readSync()).decodeRecipe,
           conformDecodeRecipe,
         );
       }
