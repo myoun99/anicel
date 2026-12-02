@@ -134,13 +134,12 @@ List<TransitionContribution> resolveTransitionContributions({
   required int globalFrameIndex,
 }) => _contributionsIn(
   playlist,
-  from: 0,
-  to: playlist.length,
+  run: (from: 0, to: playlist.length),
   spans: spans,
   globalFrameIndex: globalFrameIndex,
 );
 
-/// [resolveTransitionContributions] over the run `[from, to)` of
+/// [resolveTransitionContributions] over the [run] `[from, to)` of
 /// [entries] — one track's cuts, in sequence order.
 ///
 /// 🚨ONLY THE CUTS THAT CAN REACH THE FRAME ARE ASKED (2026-12-03, the
@@ -155,11 +154,11 @@ List<TransitionContribution> resolveTransitionContributions({
 /// reach.
 List<TransitionContribution> _contributionsIn(
   List<StoryboardTimelineLayoutEntry> entries, {
-  required int from,
-  required int to,
+  required ({int from, int to}) run,
   required List<TransitionSpan> spans,
   required int globalFrameIndex,
 }) {
+  final (:from, :to) = run;
   var reach = 0;
   for (final span in spans) {
     if (span.length > reach) {
@@ -384,8 +383,7 @@ List<TrackStackContribution> resolveTrackStackContributions({
     );
     final contributions = _contributionsIn(
       layout,
-      from: from,
-      to: to,
+      run: (from: from, to: to),
       spans: spansOf(track.trackId),
       globalFrameIndex: globalFrameIndex,
     );
