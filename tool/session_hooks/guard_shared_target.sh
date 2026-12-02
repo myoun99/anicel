@@ -41,27 +41,12 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
 root_w="$(cd "$here/../.." && pwd -W 2>/dev/null || pwd)"
 
-verdict=$(printf '%s' "$payload" | awk -v root="$root" -v root_w="$root_w" '
+. "$here/hook_reads.sh"
+text=$(printf '%s' "$payload" | command_text)
+names=$(printf '%s' "$text" | awk -v root="$root" -v root_w="$root_w" '
 BEGIN { RS = "^$" }
 {
-  if (!match($0, /"command"[ \t]*:[ \t]*"/)) exit
-  rest = substr($0, RSTART + RLENGTH)
-  # The JSON string, to its closing quote; then its escapes undone — a
-  # `\\` as `/`, so a Windows path and a bash path read the same.
-  text = ""
-  for (i = 1; i <= length(rest); i++) {
-    c = substr(rest, i, 1)
-    if (c == "\"") break
-    if (c == "\\") {
-      d = substr(rest, ++i, 1)
-      if (d == "n") c = "\n"
-      else if (d == "t") c = "\t"
-      else if (d == "\\") c = "/"
-      else c = d
-    }
-    text = text c
-  }
-  low = tolower(text)
+  low = tolower($0)
   gsub(/\/\/+/, "/", low)
   # The fuzz crate is a workspace of its own, with its own target.
   gsub(/packages\/gpu_engine\/rust\/fuzz/, "", low)
@@ -73,33 +58,28 @@ BEGIN { RS = "^$" }
   # Or relative, from the main checkout where a session stands.
   trunk = trunk || (low ~ /(^|[ \t\n"'"'"'=(])packages\/gpu_engine\/rust/)
   elsewhere = (low ~ /cargo_target_dir=/) && !shared
-  if (!shared && !(trunk && !elsewhere)) exit
-  n = split(text, segments, /[;&|\n(){}`]/)
-  for (i = 1; i <= n; i++) {
-    s = segments[i]
-    sub(/^[ \t]+/, "", s)
-    while (s ~ /^[A-Za-z_][A-Za-z0-9_]*=/) {
-      if (!sub(/^[A-Za-z_][A-Za-z0-9_]*=("[^"]*"|'"'"'[^'"'"']*'"'"'|[^ \t]*)[ \t]+/, "", s)) break
+  if (shared || (trunk && !elsewhere)) print "names"
+}')
+[ "$names" = names ] || exit 0
+
+verdict=$(printf '%s' "$text" | command_starts | awk '
+{
+  w = split($0, words, /[ \t]+/)
+  first = words[1]
+  sub(/^.*\//, "", first)
+  if (first != "cargo" && first != "cargo.exe") next
+  for (k = 2; k <= w; k++) {
+    word = words[k]
+    if (word ~ /^\+/) continue
+    if (word ~ /^-/) {
+      if (word ~ /^(--manifest-path|--config|-Z|-C|--color)$/) k++
+      continue
     }
-    while (s ~ /^(exec|command|time|env|nice)[ \t]/) sub(/^[a-z]+[ \t]+/, "", s)
-    w = split(s, words, /[ \t]+/)
-    if (w == 0) continue
-    first = words[1]
-    sub(/^.*\//, "", first)
-    if (first != "cargo" && first != "cargo.exe") continue
-    for (k = 2; k <= w; k++) {
-      word = words[k]
-      if (word ~ /^\+/) continue
-      if (word ~ /^-/) {
-        if (word ~ /^(--manifest-path|--config|-Z|-C|--color)$/) k++
-        continue
-      }
-      if (word ~ /^(build|b|check|c|test|t|run|r|bench|clippy|doc|d|rustc|rustdoc|fix)$/) {
-        print "refuse"
-        exit
-      }
-      break
+    if (word ~ /^(build|b|check|c|test|t|run|r|bench|clippy|doc|d|rustc|rustdoc|fix)$/) {
+      print "refuse"
+      exit
     }
+    break
   }
 }')
 
