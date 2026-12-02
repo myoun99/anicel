@@ -135,6 +135,24 @@ void main() {
     expect(shoveOf(s).canPullFrames(), isFalse, reason: '「선택범위까지만」');
   });
 
+  test('pulled back past its start while the next block comes into it, it '
+      'grows at its end alone — its start, the anchor, stays', () {
+    final (:s, :row) = blockOnFourSelected([0, 4, 7]);
+    s.clearTimelineSelections();
+    for (final frame in [4, 7]) {
+      s.selectFrameIndex(frame);
+      s.edgeDrag.setCommaForTimelineCursor(3);
+    }
+    s.updateFrameRangeSelectionDrag(layerId: row, anchorIndex: 4, headIndex: 4);
+    expect(blocksOn(s, row), [(0, 1), (4, 7), (7, 10)], reason: '⛔전제');
+    expect(cellsSelected(s), (4, 7), reason: '⛔전제: the block, whole');
+
+    shoveOf(s).pullFrames(1);
+
+    expect(blocksOn(s, row), [(0, 1), (3, 6), (6, 9)]);
+    expect(cellsSelected(s), (4, 9));
+  });
+
   test('a band over several rows keeps every row, in its place, grown '
       'over the longest block it holds', () {
     final s = EditorSessionManager(initialProject: createDefaultProject());
