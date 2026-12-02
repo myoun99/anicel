@@ -134,7 +134,7 @@ void main() {
 
   for (final (kind, label, strip) in const [
     ('transition', transitionLabel, 'storyboard-transition-row-t1'),
-    ('camera', cameraLabel, null),
+    ('camera', cameraLabel, 'storyboard-camera-row-t1'),
     ('SE', seLabel, 'storyboard-se-row-0-1'),
   ]) {
     testWidgets('a $kind row stood big elsewhere stands big here — its '
@@ -172,12 +172,16 @@ void main() {
 
   testWidgets('🚨the button is a swipe column here too: a drag down from the '
       'top head\'s button stands the rows it crosses', (tester) async {
-    final session = await pumpRail(tester);
+    await pumpRail(tester);
     final inOrder = [...labels]
       ..sort(
         (a, b) =>
             rectOfKey(tester, a).top.compareTo(rectOfKey(tester, b).top),
       );
+    final crossed = inOrder.take(3).toList();
+    final small = {
+      for (final key in crossed) key: rectOfKey(tester, key).height,
+    };
     final start = tester.getCenter(
       find.descendant(
         of: find.byKey(ValueKey<String>(inOrder.first)),
@@ -193,17 +197,21 @@ void main() {
     await tester.pump(const Duration(milliseconds: 16));
     // Each row it stands grows under the finger: the finger is walked to
     // the next row's own middle, read as it stands then.
-    for (final next in inOrder.skip(1).take(2)) {
+    for (final next in crossed.skip(1)) {
       final target = tester.getCenter(find.byKey(ValueKey<String>(next)));
       await gesture.moveTo(Offset(start.dx, target.dy));
       await tester.pump(const Duration(milliseconds: 16));
     }
     await gesture.up();
     await tester.pumpAndSettle();
-    expect(
-      session.railView.bigRowIds.value.length,
-      greaterThan(1),
-      reason: 'the swipe stood more than the row it started on',
-    );
+    // ⚠️Not a count of the set: one head stands every cut's layer, so the
+    // row it started on alone stands more than one id.
+    for (final key in crossed) {
+      expect(
+        rectOfKey(tester, key).height,
+        small[key]! * timelineBigRowRows,
+        reason: '$key: the swipe stood every row it crossed',
+      );
+    }
   });
 }
