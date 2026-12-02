@@ -197,11 +197,9 @@ int _workOf(Standing standing) => standing.work ?? kUnknownWork;
 
 bool _isSmall(Standing standing) => _workOf(standing) <= kSmallWork;
 
-/// The suites [standing] would take now of the [machine]'s: all of its
-/// share — the machine alone among the long runs in [line], half beside
-/// another, and beside the build's wide check ([Standing.first]) two thirds
-/// for the check and the third left for each other run ([wideCheckShare])
-/// — and never more than the files it names or what it [asked].
+/// The suites [standing] would take now of the [machine]'s: its share
+/// ([_shareOf]) or what the other runs in [line] leave, whichever is more —
+/// and never more than the files it names or what it [asked].
 ///
 /// 🗣️A SMALL RUN COUNTS BESIDE THE WIDE CHECK: 「넓은 검사 12칸 · 다른 실행
 /// 6칸」(유저 11-20, the-wide-check-takes-five-hours-Q1 c) names every other
@@ -210,12 +208,39 @@ bool _isSmall(Standing standing) => _workOf(standing) <= kSmallWork;
 /// wanted all eighteen, stood first, and took them at every batch boundary —
 /// a one-file run waited out the whole check (타임라인/콘티 11-21 01:51,
 /// usage.tsv 「0 2」 then 「18 1」 two seconds later).
+///
+/// 🧮WHAT THE OTHERS CANNOT TAKE IS ITS TOO (card the-wide-check-leaves-
+/// suites-idle-beside-a-one-suite-run, 관제 11-30): a share is a floor, and
+/// above it a run takes what every other run's share leaves of the machine
+/// ([_shareOf] — each capped by the files it names). The check stood at
+/// twelve beside a one-file bench that held one, and five stood free for its
+/// whole two hours; two long runs beside each other, one naming three files,
+/// left six. Each other run is still counted at its whole share, not at what
+/// its batch holds now, so a run beside the check keeps to its third while
+/// the check's batch holds few, and a run that comes waits one batch at most
+/// — the boundary hands the check its twelve again.
 int _wants(
   Standing standing,
   List<Standing> line, {
   required int machine,
   int? asked,
 }) {
+  final others = line.fold<int>(
+    0,
+    (n, o) => o.name == standing.name ? n : n + _shareOf(o, line, machine),
+  );
+  final share = math.max(
+    _shareOf(standing, line, machine),
+    machine - others,
+  );
+  return [share, ?asked, ?standing.files].reduce(math.min);
+}
+
+/// The share of the [machine]'s suites the law gives [standing] in [line]:
+/// all alone among the long runs, half beside another, and beside the
+/// build's wide check two thirds for the check and the third for each other
+/// run ([wideCheckShare]) — never more than the files it names.
+int _shareOf(Standing standing, List<Standing> line, int machine) {
   final beside = line.where(
     (o) => o.name != standing.name && (standing.first || !_isSmall(o)),
   );
@@ -227,7 +252,7 @@ int _wants(
       : beside.any((o) => o.first)
       ? machine - wide
       : machine ~/ 2;
-  return [share, ?asked, ?standing.files].reduce(math.min);
+  return [share, ?standing.files].reduce(math.min);
 }
 
 /// The suites the build's wide check ([Standing.first]) takes of the
