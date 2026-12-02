@@ -70,7 +70,9 @@ void main() {
       '— which keeps the cels a whole write would, the one it drew again '
       'among them, and no others', () async {
     const service = AnicelFileService();
-    final project = showingCuts(createDefaultProject(), const [CutId('c')]);
+    final project = showingCels(createDefaultProject(), [
+      for (var i = 0; i < 4; i += 1) key('f$i'),
+    ]);
     final path = '${directory.path}/project.anicel';
     final first = BrushFrameStore();
     for (var i = 0; i < 4; i += 1) {
@@ -118,7 +120,9 @@ void main() {
   test('a cel the session still holds stays, whether it changed or not — '
       'the sweep takes only what no store holds', () async {
     const service = AnicelFileService();
-    final project = showingCuts(createDefaultProject(), const [CutId('c')]);
+    final project = showingCels(createDefaultProject(), [
+      for (var i = 0; i < 4; i += 1) key('f$i'),
+    ]);
     final path = '${directory.path}/project.anicel';
     final first = BrushFrameStore();
     for (var i = 0; i < 3; i += 1) {

@@ -107,15 +107,16 @@ void main() {
     final directory = Directory.systemTemp.createTempSync('anicel-clean');
     deleteAfterSessionEnds(directory);
     final path = '${directory.path}/a.anicel';
-    final project = showingCuts(createDefaultProject(), const [CutId('cut')]);
+    final base = createDefaultProject();
     const canvas = CanvasSize(width: 8, height: 8);
     BrushFrameKey ofProject(int i) => BrushFrameKey(
-      projectId: project.id,
+      projectId: base.id,
       trackId: const TrackId('track'),
       cutId: const CutId('cut'),
       layerId: const LayerId('layer'),
       frameId: FrameId('frame-$i'),
     );
+    final project = showingCels(base, [ofProject(1), ofProject(2)]);
     const service = AnicelFileService();
     await service.save(
       project: project,

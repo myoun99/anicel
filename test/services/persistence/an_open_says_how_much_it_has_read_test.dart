@@ -24,7 +24,6 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late String path;
-  final project = showingCuts(createDefaultProject(), [celTextTestKey.cutId]);
   final cels = {
     for (final name in ['a', 'b', 'c'])
       BrushFrameKey(
@@ -37,6 +36,7 @@ void main() {
         TileCoord(x: 0, y: 0): tileFilledWith([9, 9, 9, 255]),
       }),
   };
+  final project = showingCels(createDefaultProject(), cels.keys);
 
   setUp(() async {
     final directory = await Directory.systemTemp.createTemp('qa-open-read');

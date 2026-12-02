@@ -10,6 +10,7 @@ import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/media_asset.dart' show MediaCarry;
+import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/track_id.dart';
@@ -71,6 +72,10 @@ void main() {
     layerId: const LayerId('l'),
     frameId: FrameId(frame),
   );
+
+  /// A project whose row lists both pictures this file draws ([key]).
+  Project showingItsCels() =>
+      showingCels(createDefaultProject(), [key('f1'), key('f2')]);
 
   BitmapSurface inked(int seed) {
     const side = defaultCelTileSize;
@@ -149,7 +154,7 @@ void main() {
       final carried = oneOfEachKind('whole');
       final told = <Object>[];
       await const AnicelFileService().save(
-        project: showingCuts(createDefaultProject(), const [CutId('c')]),
+        project: showingItsCels(),
         brushFrameStore: BrushFrameStore()
           ..storeBakedSurface(key('f1'), inked(3)),
         filePath: inTemp('whole.anicel'),
@@ -175,7 +180,7 @@ void main() {
       final path = inTemp('append.anicel');
       const service = AnicelFileService();
       await service.save(
-        project: showingCuts(createDefaultProject(), const [CutId('c')]),
+        project: showingItsCels(),
         brushFrameStore: store,
         filePath: path,
       );
@@ -183,7 +188,7 @@ void main() {
       final carried = oneOfEachKind('append');
       final told = <Object>[];
       await service.save(
-        project: showingCuts(createDefaultProject(), const [CutId('c')]),
+        project: showingItsCels(),
         brushFrameStore: store,
         filePath: path,
         mediaToStore: carried.media,
@@ -211,14 +216,14 @@ void main() {
       final path = inTemp('clean.anicel');
       const service = AnicelFileService();
       await service.save(
-        project: showingCuts(createDefaultProject(), const [CutId('c')]),
+        project: showingItsCels(),
         brushFrameStore: store,
         filePath: path,
       );
       final carried = oneOfEachKind('clean');
       final told = <Object>[];
       await service.save(
-        project: showingCuts(createDefaultProject(), const [CutId('c')]),
+        project: showingItsCels(),
         brushFrameStore: store,
         filePath: path,
         mediaToStore: carried.media,
@@ -239,14 +244,14 @@ void main() {
       const service = AnicelFileService();
       final carried = oneOfEachKind('drop');
       await service.save(
-        project: showingCuts(createDefaultProject(), const [CutId('c')]),
+        project: showingItsCels(),
         brushFrameStore: store,
         filePath: path,
         mediaToStore: carried.media,
       );
       final told = <Object>[];
       await service.save(
-        project: showingCuts(createDefaultProject(), const [CutId('c')]),
+        project: showingItsCels(),
         brushFrameStore: store,
         filePath: path,
         onProgress: told.add,
@@ -264,7 +269,7 @@ void main() {
       const service = AnicelFileService();
       final whole = <SaveStretch>[];
       await service.save(
-        project: showingCuts(createDefaultProject(), const [CutId('c')]),
+        project: showingItsCels(),
         brushFrameStore: store,
         filePath: path,
         onStretch: whole.add,
@@ -272,7 +277,7 @@ void main() {
       store.storeBakedSurface(key('f2'), inked(5));
       final appended = <SaveStretch>[];
       await service.save(
-        project: showingCuts(createDefaultProject(), const [CutId('c')]),
+        project: showingItsCels(),
         brushFrameStore: store,
         filePath: path,
         onStretch: appended.add,

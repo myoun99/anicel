@@ -103,7 +103,7 @@ void main() {
     });
 
     Future<void> save(BrushFrameStore store) => const AnicelFileService().save(
-      project: showingCuts(createDefaultProject(), [celTextTestKey.cutId]),
+      project: showingCels(createDefaultProject(), [cleared, drawn, last]),
       brushFrameStore: store,
       filePath: path,
     );

@@ -10,6 +10,7 @@ import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/track_id.dart';
@@ -57,6 +58,11 @@ void main() {
     frameId: FrameId(frame),
   );
 
+  /// The project [id] — its row lists every picture this file keys ([key]).
+  Project showingItsCels(String id) => showingCels(createDefaultProject(), [
+    for (final frame in ['f1', 'f2', 'f3', 'f9']) key(id, frame),
+  ]).copyWith(id: ProjectId(id));
+
   BitmapSurface inked(int value) {
     const side = defaultCelTileSize;
     final pixels = Uint8List(side * side * 4);
@@ -97,7 +103,7 @@ void main() {
     final storeA = BrushFrameStore();
     storeA.storeBakedSurface(key('a', 'f1'), inked(3));
     await service.save(
-      project: showingCuts(createDefaultProject(), const [CutId('c')]).copyWith(id: const ProjectId('a')),
+      project: showingItsCels('a'),
       brushFrameStore: storeA,
       filePath: archiveA,
     );
@@ -117,7 +123,7 @@ void main() {
     final storeB = BrushFrameStore();
     storeB.storeBakedSurface(key('b', 'f1'), inked(5));
     await service.save(
-      project: showingCuts(createDefaultProject(), const [CutId('c')]).copyWith(id: const ProjectId('b')),
+      project: showingItsCels('b'),
       brushFrameStore: storeB,
       filePath: '${directory.path}/b.anicel',
     );
@@ -138,7 +144,7 @@ void main() {
     final store = BrushFrameStore();
     store.storeBakedSurface(key('p', 'f1'), inked(3));
     store.storeBakedSurface(key('p', 'f2'), inked(5));
-    final project = showingCuts(createDefaultProject(), const [CutId('c')]).copyWith(id: const ProjectId('p'));
+    final project = showingItsCels('p');
 
     // A normal save: both cels become file refs and their cold blobs go.
     await service.save(
@@ -175,7 +181,7 @@ void main() {
     final store = BrushFrameStore();
     store.storeBakedSurface(key('p', 'f1'), inked(3));
     store.storeBakedSurface(key('p', 'f2'), inked(5));
-    final project = showingCuts(createDefaultProject(), const [CutId('c')]).copyWith(id: const ProjectId('p'));
+    final project = showingItsCels('p');
     await service.save(
       project: project,
       brushFrameStore: store,
@@ -214,7 +220,7 @@ void main() {
     final path = '${directory.path}/vanishing.anicel';
     final store = BrushFrameStore();
     store.storeBakedSurface(key('p', 'f1'), inked(3));
-    final project = showingCuts(createDefaultProject(), const [CutId('c')]).copyWith(id: const ProjectId('p'));
+    final project = showingItsCels('p');
     await service.save(
       project: project,
       brushFrameStore: store,
@@ -236,7 +242,7 @@ void main() {
     final store = BrushFrameStore();
     store.storeBakedSurface(key('p', 'f1'), inked(3));
     store.storeBakedSurface(key('p', 'f2'), inked(5));
-    final project = showingCuts(createDefaultProject(), const [CutId('c')]).copyWith(id: const ProjectId('p'));
+    final project = showingItsCels('p');
 
     expect(
       await service.save(
@@ -285,7 +291,7 @@ void main() {
     for (final (frame, value) in [('f1', 3), ('f2', 5), ('f3', 7), ('f4', 11)]) {
       store.storeBakedSurface(key('p', frame), inked(value));
     }
-    final project = showingCuts(createDefaultProject(), const [CutId('c')]).copyWith(id: const ProjectId('p'));
+    final project = showingItsCels('p');
     await service.save(
       project: project,
       brushFrameStore: store,
@@ -330,7 +336,7 @@ void main() {
   /// read is named, and a key a move left empty is not.
   group('🚨an APPEND says what it lost (F-72)', () {
     const service = AnicelFileService();
-    final project = showingCuts(createDefaultProject(), const [CutId('c')]).copyWith(id: const ProjectId('p'));
+    final project = showingItsCels('p');
 
     Future<BrushFrameStore> saved(String path, List<String> frames) async {
       final store = BrushFrameStore();
@@ -418,7 +424,7 @@ void main() {
       final store = BrushFrameStore();
       store.storeBakedSurface(key('p', 'f1'), inked(3));
       store.storeBakedSurface(key('p', 'f2'), inked(5));
-      final project = showingCuts(createDefaultProject(), const [CutId('c')]).copyWith(id: const ProjectId('p'));
+      final project = showingItsCels('p');
       await service.save(
         project: project,
         brushFrameStore: store,
@@ -470,7 +476,7 @@ void main() {
     final path = '${directory.path}/held.anicel';
     final store = BrushFrameStore();
     store.storeBakedSurface(key('p', 'f1'), inked(3));
-    final project = showingCuts(createDefaultProject(), const [CutId('c')]).copyWith(id: const ProjectId('p'));
+    final project = showingItsCels('p');
 
     await service.save(
       project: project,
@@ -503,7 +509,7 @@ void main() {
     for (final (frame, value) in [('f1', 3), ('f3', 7), ('f2', 5)]) {
       store.storeBakedSurface(key('p', frame), inked(value));
     }
-    final project = showingCuts(createDefaultProject(), const [CutId('c')]).copyWith(id: const ProjectId('p'));
+    final project = showingItsCels('p');
     await service.save(
       project: project,
       brushFrameStore: store,
@@ -558,7 +564,7 @@ void main() {
     final store = BrushFrameStore();
     store.storeBakedSurface(key('p', 'f1'), inked(3));
     store.storeBakedSurface(key('p', 'f2'), inked(5));
-    final project = showingCuts(createDefaultProject(), const [CutId('c')]).copyWith(id: const ProjectId('p'));
+    final project = showingItsCels('p');
     await service.save(
       project: project,
       brushFrameStore: store,
@@ -601,7 +607,7 @@ void main() {
     for (final (frame, value) in [('f1', 3), ('f3', 7), ('f2', 5)]) {
       store.storeBakedSurface(key('p', frame), inked(value));
     }
-    final project = showingCuts(createDefaultProject(), const [CutId('c')]).copyWith(id: const ProjectId('p'));
+    final project = showingItsCels('p');
     await service.save(
       project: project,
       brushFrameStore: store,

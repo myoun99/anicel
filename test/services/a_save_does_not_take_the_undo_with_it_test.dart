@@ -108,7 +108,7 @@ void main() {
     expect(volatileBefore, isNotEmpty);
 
     await const AnicelFileService().save(
-      project: showingCuts(createDefaultProject(), const [CutId('c')]),
+      project: showingCels(createDefaultProject(), [keyOf()]),
       brushFrameStore: store,
       filePath: '${directory.path}/saved.anicel',
     );

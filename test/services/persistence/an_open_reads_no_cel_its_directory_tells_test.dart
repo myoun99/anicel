@@ -52,6 +52,14 @@ void main() {
     frameId: FrameId(frame),
   );
 
+  /// A project whose row lists each of [frames] ([keyOf]).
+  Project showing(List<String> frames) {
+    final project = createDefaultProject();
+    return showingCels(project, [
+      for (final frame in frames) keyOf(project, frame),
+    ]);
+  }
+
   /// What an open keeps of each cel in the file at [path], as its bytes
   /// say it — read here, entry by entry.
   Map<BrushFrameKey, Object> celsAsTheirBytesSay() {
@@ -139,7 +147,7 @@ void main() {
 
   test('🚨an open of a file a whole write made reads no cel — a cel that '
       'shows ink, one with photos', () async {
-    final project = showingCuts(createDefaultProject(), const [CutId('cut')]);
+    final project = showing(['ink', 'photos']);
     await const AnicelFileService().save(
       project: project,
       brushFrameStore: storeOf({
@@ -158,7 +166,7 @@ void main() {
 
   test('🚨an append and the push-down behind it carry what every record '
       'told — the cels left in place and the cel written again', () async {
-    final project = showingCuts(createDefaultProject(), const [CutId('cut')]);
+    final project = showing(['1', '2', '3']);
     final store = storeOf({
       for (final frame in ['1', '2', '3'])
         keyOf(project, frame): drawingOf({a: ink}),
@@ -196,7 +204,7 @@ void main() {
         anicelZip64FieldLimit = 4;
         addTearDown(() => anicelZip64FieldLimit = anicelZip64FieldLimitShipped);
       }
-      final project = showingCuts(createDefaultProject(), const [CutId('cut')]);
+      final project = showing(['1', '2']);
       writeAnicelArchiveFile(
         path: path,
         entries: [
@@ -234,7 +242,7 @@ void main() {
 
   test('a record tells nothing of a cel named other than by its own key, '
       'nor of bytes that are no cel — and an open reads that one', () async {
-    final project = showingCuts(createDefaultProject(), const [CutId('cut')]);
+    final project = showing(['its own']);
     final misnamed = AnicelCelBlob.ofSurface(
       keyOf(project, 'its own'),
       drawingOf({a: ink}),
@@ -272,7 +280,7 @@ void main() {
 
   test('a cel whose summary does not fit its record is left untold, and an '
       'open reads its head', () async {
-    final project = showingCuts(createDefaultProject(), const [CutId('cut')]);
+    final project = showing(['many']);
     final paths = [
       for (var index = 0; index < 600; index += 1)
         'C:/pool/${'a folder deep down/' * 6}photo $index.png',

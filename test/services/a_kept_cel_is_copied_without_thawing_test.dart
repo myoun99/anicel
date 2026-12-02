@@ -337,7 +337,17 @@ void main() {
       const service = AnicelFileService();
       final path = '${directory.path}/project.anicel';
       await service.save(
-        project: showingCuts(createDefaultProject(), const [CutId('c'), CutId('d')]),
+        project: showingCels(createDefaultProject(), [
+          key('a'),
+          key('b'),
+          const BrushFrameKey(
+            projectId: ProjectId('p'),
+            trackId: TrackId('t'),
+            cutId: CutId('d'),
+            layerId: LayerId('l'),
+            frameId: FrameId('b'),
+          ),
+        ]),
         brushFrameStore: store,
         filePath: path,
       );

@@ -61,7 +61,9 @@ void main() {
         'cels of both stores when both hold some', () async {
       const service = AnicelFileService();
       final path = '${directory.path}/both.anicel';
-      final project = showingCuts(createDefaultProject(), const [CutId('c')]).copyWith(
+      final project = showingCels(createDefaultProject(), [
+        for (final frame in ['a', 'b', 'c']) key(frame),
+      ]).copyWith(
         id: const ProjectId('p'),
       );
       final cels = BrushFrameStore()..storeBakedSurface(key('a'), inked(3));

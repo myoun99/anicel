@@ -109,7 +109,7 @@ void main() {
     theirStore.storeBakedSurface(key('theirs', 'f1'), inked(3));
     theirStore.storeBakedSurface(key('theirs', 'f2'), inked(5));
     await service.save(
-      project: showingCuts(createDefaultProject(), const [CutId('c')]).copyWith(id: const ProjectId('theirs')),
+      project: showingCels(createDefaultProject(), [key('', 'f1'), key('', 'f2')]).copyWith(id: const ProjectId('theirs')),
       brushFrameStore: theirStore,
       filePath: path,
     );
@@ -124,7 +124,7 @@ void main() {
     final ourStore = BrushFrameStore();
     ourStore.storeBakedSurface(key('ours', 'f1'), inked(9));
     await service.save(
-      project: showingCuts(createDefaultProject(), const [CutId('c')]).copyWith(id: const ProjectId('ours')),
+      project: showingCels(createDefaultProject(), [key('', 'f1'), key('', 'f2')]).copyWith(id: const ProjectId('ours')),
       brushFrameStore: ourStore,
       filePath: path,
     );

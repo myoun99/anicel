@@ -387,7 +387,7 @@ void main() {
 
     final path = '${directory.path}/full.anicel';
     await const AnicelFileService().save(
-      project: showingCuts(createDefaultProject(), const [CutId('c'), CutId('other-8k-cut')]),
+      project: showingCels(createDefaultProject(), [k]),
       brushFrameStore: store,
       filePath: path,
     );
@@ -423,7 +423,7 @@ void main() {
     store.storeBakedSurface(k2, inkSurface(seed: 7));
 
     final path = '${directory.path}/incr.anicel';
-    final project = showingCuts(createDefaultProject(), const [CutId('c'), CutId('other-8k-cut')]);
+    final project = showingCels(createDefaultProject(), [k1, k2]);
     await service.save(
       project: project,
       brushFrameStore: store,
@@ -485,7 +485,7 @@ void main() {
     store.storeBakedSurface(k1, inkSurface(seed: 5));
     store.storeBakedSurface(k2, inkSurface(seed: 7));
     final path = '${directory.path}/remove.anicel';
-    final project = showingCuts(createDefaultProject(), const [CutId('c'), CutId('other-8k-cut')]);
+    final project = showingCels(createDefaultProject(), [k1, k2]);
     await service.save(
       project: project,
       brushFrameStore: store,
@@ -522,7 +522,7 @@ void main() {
     final s = inkSurface(seed: 23);
     store.storeBakedSurface(from, s);
     final path = '${directory.path}/rekey.anicel';
-    final project = showingCuts(createDefaultProject(), const [CutId('c'), CutId('other-8k-cut')]);
+    final project = showingCels(createDefaultProject(), [from, to]);
     await service.save(
       project: project,
       brushFrameStore: store,
@@ -588,7 +588,7 @@ void main() {
     final bigSurface = noisySurface(100);
     final bigTile = bigSurface.tiles[TileCoord(x: 0, y: 0)]!;
     final path = '${directory.path}/compact.anicel';
-    final project = showingCuts(createDefaultProject(), const [CutId('c'), CutId('other-8k-cut')]);
+    final project = showingCels(createDefaultProject(), [big, k]);
     store.storeBakedSurface(
       big,
       BitmapSurface(

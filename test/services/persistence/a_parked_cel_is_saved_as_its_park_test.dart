@@ -84,7 +84,7 @@ void main() {
     final path = '${folder.path}/parked.anicel';
 
     await const AnicelFileService().save(
-      project: showingCuts(createDefaultProject(), const [CutId('c')]),
+      project: showingCels(createDefaultProject(), [key('parked')]),
       brushFrameStore: store,
       filePath: path,
     );

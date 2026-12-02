@@ -33,7 +33,6 @@ void main() {
   late Directory directory;
   late String path;
   const service = AnicelFileService();
-  final project = showingCuts(createDefaultProject(), const [CutId('c')]);
   const canvas = CanvasSize(width: 64, height: 64);
 
   setUp(() async {
@@ -50,6 +49,10 @@ void main() {
     layerId: const LayerId('l'),
     frameId: FrameId(frame),
   );
+
+  final project = showingCels(createDefaultProject(), [
+    for (var i = 0; i < 3; i += 1) key('f$i'),
+  ]);
 
   /// The file's length after one more save of [store].
   Future<int> saved(BrushFrameStore store) async {
