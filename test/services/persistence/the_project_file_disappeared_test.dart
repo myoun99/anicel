@@ -60,7 +60,7 @@ void main() {
 
   /// The project [id] — its row lists every picture this file keys ([key]).
   Project showingItsCels(String id) => showingCels(createDefaultProject(), [
-    for (final frame in ['f1', 'f2', 'f3', 'f9']) key(id, frame),
+    for (final frame in ['f1', 'f2', 'f3', 'f4', 'f9']) key(id, frame),
   ]).copyWith(id: ProjectId(id));
 
   BitmapSurface inked(int value) {

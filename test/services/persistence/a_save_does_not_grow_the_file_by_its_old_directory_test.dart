@@ -51,7 +51,7 @@ void main() {
   );
 
   final project = showingCels(createDefaultProject(), [
-    for (var i = 0; i < 3; i += 1) key('f$i'),
+    for (var i = 0; i < 3; i += 1) ...[key('f$i'), key('new$i')],
   ]);
 
   /// The file's length after one more save of [store].
