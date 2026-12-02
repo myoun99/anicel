@@ -49,6 +49,7 @@ void main() {
     final skewed = fmtChunk(channels: 2);
     ByteData.sublistView(skewed).setUint16(12, 6, Endian.little);
     expect(wav16SamplesIn(of(skewed)), isNull, reason: 'a frame of 6 bytes');
+    expect(wav16SamplesIn(of(fmtChunk(channels: 0))), isNull);
   });
 
   test('no answer without a format before the samples, or samples in reach',

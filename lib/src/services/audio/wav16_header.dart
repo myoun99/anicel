@@ -115,7 +115,9 @@ const int wav16HeaderLength = 44;
 }
 
 /// The channel count a `fmt ` chunk of [size] bytes at [at] states, where
-/// it says 16-bit PCM with each frame one sample a channel; null otherwise.
+/// it says PCM with each frame two bytes a channel — 16-bit samples, the
+/// layout the press needs (its bits-per-sample adds nothing: 8, 24 and 32
+/// make other frames); null otherwise.
 int? _pcm16ChannelsOf(ByteData view, int at, int size) {
   const pcm = 1;
   const extensible = 0xFFFE;
@@ -127,9 +129,8 @@ int? _pcm16ChannelsOf(ByteData view, int at, int size) {
   final pcmSubFormat =
       size >= 40 && view.getUint16(at + 24, Endian.little) == pcm;
   final frameBytes = view.getUint16(at + 12, Endian.little);
-  final bits = view.getUint16(at + 14, Endian.little);
   final isPcm = tag == pcm || (tag == extensible && pcmSubFormat);
-  return isPcm && bits == 16 && channels > 0 && frameBytes == 2 * channels
+  return isPcm && channels > 0 && frameBytes == 2 * channels
       ? channels
       : null;
 }
