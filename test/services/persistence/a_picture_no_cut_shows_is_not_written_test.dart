@@ -248,4 +248,38 @@ void main() {
       reason: 'the cut that stays keeps its own',
     );
   });
+
+  test('🚨a Save As carries a saved picture no cut shows, read into RAM or '
+      'not — the session reads from no file but the one it saved to, so '
+      'the saves after it can stay in place', () async {
+    final s = await aSavedDrawing();
+    final copyCut = duplicated(s);
+    final copy = celOf(s, copyCut);
+    await save(s);
+    final store = s.renderCaches.brushFrameStore;
+    // Used, not looked at: the saved copy comes into RAM, clean.
+    store.bakedSurfaceOrNull(copy);
+    final picture = pictureOf(s, copy);
+    final inRam = store.bakedSnapshotForSave();
+    expect(
+      {...inRam.hot.keys, ...inRam.cold.keys},
+      contains(copy),
+      reason: '⛔premise: in RAM',
+    );
+    expect(
+      store.dirtyCelKeysSinceSave,
+      isNot(contains(copy)),
+      reason: '⛔premise: saved',
+    );
+    s.selectCut(copyCut.id);
+    s.cutVerbs.deleteActiveCut();
+    path = '${root.path.replaceAll(r'\', '/')}/saved as.anicel';
+
+    await save(s);
+
+    expect(celsInTheFile(), contains(anicelCelEntryName(copy)));
+    expect(store.filesReadFrom, {path});
+    s.undo();
+    expect(pictureOf(s, copy), picture);
+  });
 }

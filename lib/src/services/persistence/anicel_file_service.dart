@@ -668,13 +668,13 @@ class AnicelFileService {
       conforms: conforms,
       fonts: fonts,
     );
-    final unowned = _unownedCelsToWrite(project, baked, dirty);
+    final unowned = _unsavedCelsNoOwnerShows(project, dirty);
     bool inThisFile(BrushFrameKey key) => switch (baked.fileRefs[key]) {
       final ref? => namesTheSameFile(ref.filePath, filePath),
       null => false,
     };
-    // Of the cels no owner shows, those whose bytes are not in this file:
-    // no save of it carries them, whichever way it writes.
+    // Of the unsaved cels no owner shows, those whose bytes are not in this
+    // file: no save of it writes them, whichever way it writes.
     final notHere = {
       for (final key in unowned)
         if (!inThisFile(key)) key,
@@ -769,8 +769,7 @@ class AnicelFileService {
         !rewriteWhole &&
         File(filePath).existsSync() &&
         [baked.hot.keys, baked.cold.keys].every(
-          (keys) =>
-              keys.every((key) => notHere.contains(key) || writtenOrHere(key)),
+          (keys) => keys.every(writtenOrHere),
         );
 
     /// 🚨★★★**WHAT THE SAVE COULD NOT CARRY FORWARD.**
@@ -848,7 +847,6 @@ class AnicelFileService {
           ...notHere,
           ..._sharingWhatStays(
             unowned.difference(notHere),
-            dirty: dirty,
             fileRefs: baked.fileRefs,
             clean: clean,
           ),
@@ -903,8 +901,8 @@ class AnicelFileService {
     }
   }
 
-  /// The cels a save would write — those in RAM, and the dirty — that no
-  /// owner in [project] shows any more ([CelOwners]).
+  /// The cels drawn or copied since the last save — [dirty] — that no owner
+  /// in [project] shows any more ([CelOwners]).
   ///
   /// 🗣️keep-every-save-light-and-every-file-small-Q1 (유저 2026-12-03,
   /// 「열 때 걷고, 세션 중 저장도 안 쓴다」): a save writes no picture no
@@ -914,27 +912,27 @@ class AnicelFileService {
   /// written: one duplicate, a delete and two undos at 352 cuts wrote 478
   /// cels, 175 MB, that the file then kept for good. ↩️R5 (07-29) said
   /// 「saving never prunes」; the same answer narrowed it to this.
-  static Set<BrushFrameKey> _unownedCelsToWrite(
+  ///
+  /// ⚠️The unsaved alone: a picture a save has written is in the file, and
+  /// every save carries it — an append where it lies, a whole write as a
+  /// copy — till an open lets it go. 🔬Asked of every cel in RAM too, a
+  /// Save As left out one the session had read from the file it left; its
+  /// ref named that file, and every save after it wrote the file whole
+  /// (저장 2026-12-03, from a mutant of the append's ask).
+  static Set<BrushFrameKey> _unsavedCelsNoOwnerShows(
     Project project,
-    ({
-      Map<BrushFrameKey, BitmapSurface> hot,
-      Map<BrushFrameKey, AnicelCelFileRef> cold,
-      Map<BrushFrameKey, AnicelCelFileRef> fileRefs,
-    })
-    baked,
     Set<BrushFrameKey> dirty,
   ) {
     final owners = CelOwners(project);
     return {
-      for (final keys in [baked.hot.keys, baked.cold.keys, dirty])
-        for (final key in keys)
-          if (!owners.stillHold(key)) key,
+      for (final key in dirty)
+        if (!owners.stillHold(key)) key,
     };
   }
 
-  /// Of [unowned] — cels no owner shows, each with a ref into the file an
-  /// append writes — the dirty ones whose very bytes a clean ref holds:
-  /// a copy, which keeps its source's bytes till it is drawn on
+  /// Of [unowned] — unsaved cels no owner shows, each with a ref into the
+  /// file an append writes — those whose very bytes a clean ref holds: a
+  /// copy, which keeps its source's bytes till it is drawn on
   /// (`BrushFrameStore.copyCel`). The append keeps those bytes where they
   /// lie for the clean one, and a push-down that moves them moves every
   /// ref at them, so the copy needs no entry of its own.
@@ -944,20 +942,15 @@ class AnicelFileService {
   /// the next round may write over them, where an undo would read them.
   static Set<BrushFrameKey> _sharingWhatStays(
     Set<BrushFrameKey> unowned, {
-    required Set<BrushFrameKey> dirty,
     required Map<BrushFrameKey, AnicelCelFileRef> fileRefs,
     required CleanRefs clean,
   }) {
-    final drawnOrCopied = [
-      for (final key in unowned)
-        if (dirty.contains(key)) key,
-    ];
-    if (drawnOrCopied.isEmpty) {
+    if (unowned.isEmpty) {
       return const {};
     }
     final stays = clean.dataOffsets.toSet();
     return {
-      for (final key in drawnOrCopied)
+      for (final key in unowned)
         if (stays.contains(fileRefs[key]!.dataOffset)) key,
     };
   }
