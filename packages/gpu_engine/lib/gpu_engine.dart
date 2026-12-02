@@ -280,15 +280,11 @@ class GpuEngine {
   /// Lets go of the device the Windows runner made on Flutter's adapter as
   /// the process started, the driver up for the engine's own by the time
   /// it opens (windows/gpu_engine_plugin_c_api.cpp,
-  /// `GpuEnginePluginCApiWarmTheDriver`) — nothing elsewhere, nor where it
-  /// is let go already. Asked once an engine on Flutter's adapter has its
-  /// device, or would not open: the driver stays up while one device of
-  /// the process holds it.
-  static void letTheLaunchesDeviceGo() {
-    if (Platform.isWindows) {
-      shim.letTheLaunchesDeviceGo();
-    }
-  }
+  /// `GpuEnginePluginCApiWarmTheDriver`) — nothing elsewhere, nor where no
+  /// runner started the process, nor where it is let go already. Asked
+  /// once an engine on Flutter's adapter has its device, or would not open:
+  /// the driver stays up while one device of the process holds it.
+  static void letTheLaunchesDeviceGo() => shim.letTheLaunchesDeviceGo?.call();
 
   static Pointer<rust.Engine> _opened(Pointer<rust.Engine> engine) {
     if (engine == nullptr) {

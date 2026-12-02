@@ -815,8 +815,9 @@ void _letTheLaunchesDeviceGo() {
 void Function()? _theLaunchesDevice = GpuEngine.letTheLaunchesDeviceGo;
 
 /// Test seam: what [openAppGpuEngine] lets go of from now on in place of
-/// the runner's device, null for none — a `flutter test` process, which
-/// no runner started, has none (`flutter_test_config.dart`).
+/// the runner's device, null for none — a `flutter test` process, which no
+/// runner started, has none to let go of either way
+/// ([GpuEngine.letTheLaunchesDeviceGo]).
 @visibleForTesting
 void debugTheLaunchesDeviceIs(void Function()? letGo) =>
     _theLaunchesDevice = letGo;
