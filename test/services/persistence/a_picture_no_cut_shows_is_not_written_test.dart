@@ -179,6 +179,36 @@ void main() {
     );
   });
 
+  test('a whole write leaves out a duplicate undone whose picture is in RAM '
+      'alone, and tells it lost to no one — the save after a redo writes '
+      'it', () async {
+    final s = await aSavedDrawing();
+    final source = celOf(s, cutsOf(s).single);
+    // Used, not looked at: the source comes into RAM, and its copy is made
+    // of the picture there.
+    s.renderCaches.brushFrameStore.bakedSurfaceOrNull(source);
+    final picture = pictureOf(s, source);
+    final copy = celOf(s, duplicated(s));
+    expect(
+      s.renderCaches.brushFrameStore.isCelFileBacked(copy),
+      isFalse,
+      reason: '⛔premise: the copy\'s picture is in RAM alone',
+    );
+    s.undo();
+    path = '${root.path.replaceAll(r'\', '/')}/saved as.anicel';
+
+    await save(s);
+
+    expect(celsInTheFile(), isNot(contains(anicelCelEntryName(copy))));
+    expect(s.projectDoor.celsLostToAMissingFile, isEmpty);
+    s.redo();
+    await save(s);
+    expect(celsInTheFile(), contains(anicelCelEntryName(copy)));
+    final reopened = await openedSession(path);
+    sessions.add(reopened);
+    expect(pictureOf(reopened, copy), picture);
+  });
+
   test('a deleted cut\'s picture stays in the file through the session\'s '
       'saves — an undo after them shows it — and goes at the next open, '
       'whose first save takes its name out', () async {
