@@ -1235,6 +1235,11 @@ enum AppStrings {
   /// 레이어 · 프레임은 아이콘 말고 텍스트), so all three need a short word.
   String get tlCut => _s('tlCut');
   String get cutCommands => _s('cutCommands');
+  /// The cut button's row for the active cut's length, and the title of
+  /// the window it opens: 🗣️call-the-cut-end-the-cut-length (유저
+  /// 2026-12-02): 「엔드라인의 호칭 자체도 컷 길이로 하고 그 ui를 부르는
+  /// 말만 엔드라인으로」 — the length is the cut length (カット尺), and only
+  /// the line on the rulers is the end line. ↩️It read 「엔드라인」.
   String get cutEndLine => _s('cutEndLine');
   String get cutSettingsTitle => _s('cutSettingsTitle');
 
@@ -3064,7 +3069,7 @@ enum AppStrings {
     'systemStatusHelp':
         'Which implementation each subsystem is running right now. Fallback paths keep the app working but usually run slower — the names are searchable if you want the details.',
     'cutCommands': 'Cut commands',
-    'cutEndLine': 'End line',
+    'cutEndLine': 'Cut length',
     'cutSettingsTitle': 'Cut settings',
     'mediaActions': 'Media actions',
     'mediaPoolEmpty': 'No media',
@@ -4842,12 +4847,12 @@ enum AppStrings {
     'shortcutAction.canvas-zoom-in': 'ズームイン',
     'shortcutAction.canvas-zoom-out': 'ズームアウト',
     'cutCommands': 'カット操作',
-    'cutEndLine': 'エンドライン',
+    'cutEndLine': 'カット尺',
     'shortcutAction.cut-new': '新規カット',
     'shortcutAction.cut-rename': 'カット名を変更',
     'shortcutAction.cut-edit-note': 'カットメモを編集',
     'shortcutAction.cut-settings': 'カット設定',
-    'shortcutAction.cut-end-line': 'エンドライン',
+    'shortcutAction.cut-end-line': 'カット尺',
     'cutSettingsTitle': 'カット設定',
     'mediaActions': 'メディア操作',
     'mediaPoolEmpty': 'メディアがありません',
@@ -6831,12 +6836,12 @@ enum AppStrings {
     'shortcutAction.canvas-zoom-in': '확대',
     'shortcutAction.canvas-zoom-out': '축소',
     'cutCommands': '컷 명령',
-    'cutEndLine': '엔드라인',
+    'cutEndLine': '컷 길이',
     'shortcutAction.cut-new': '새 컷',
     'shortcutAction.cut-rename': '컷 이름 변경',
     'shortcutAction.cut-edit-note': '컷 메모 편집',
     'shortcutAction.cut-settings': '컷 설정',
-    'shortcutAction.cut-end-line': '엔드라인',
+    'shortcutAction.cut-end-line': '컷 길이',
     'cutSettingsTitle': '컷 설정',
     'mediaActions': '미디어 작업',
     'mediaPoolEmpty': '미디어가 없습니다',
@@ -8870,12 +8875,12 @@ enum AppStrings {
     'shortcutAction.canvas-zoom-in': 'Zoom avant',
     'shortcutAction.canvas-zoom-out': 'Zoom arrière',
     'cutCommands': 'Commandes de plan',
-    'cutEndLine': 'Ligne de fin',
+    'cutEndLine': 'Durée du plan',
     'shortcutAction.cut-new': 'Nouveau plan',
     'shortcutAction.cut-rename': 'Renommer le plan',
     'shortcutAction.cut-edit-note': 'Modifier la note du plan',
     'shortcutAction.cut-settings': 'Réglages du plan',
-    'shortcutAction.cut-end-line': 'Ligne de fin',
+    'shortcutAction.cut-end-line': 'Durée du plan',
     'cutSettingsTitle': 'Réglages du plan',
     'mediaActions': 'Actions média',
     'mediaPoolEmpty': 'Aucun média',
@@ -10920,12 +10925,12 @@ enum AppStrings {
     'shortcutAction.canvas-zoom-in': '放大',
     'shortcutAction.canvas-zoom-out': '缩小',
     'cutCommands': '镜头命令',
-    'cutEndLine': '结束线',
+    'cutEndLine': '镜头时长',
     'shortcutAction.cut-new': '新建镜头',
     'shortcutAction.cut-rename': '重命名镜头',
     'shortcutAction.cut-edit-note': '编辑镜头备注',
     'shortcutAction.cut-settings': '镜头设置',
-    'shortcutAction.cut-end-line': '结束线',
+    'shortcutAction.cut-end-line': '镜头时长',
     'cutSettingsTitle': '镜头设置',
     'mediaActions': '媒体操作',
     'mediaPoolEmpty': '没有媒体',

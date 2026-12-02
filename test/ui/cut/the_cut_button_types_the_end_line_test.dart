@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/ui/cut_command_group.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart'
+    show EditorActionIds;
+import 'package:anicel/src/ui/shortcuts/editor_shortcut_scope.dart'
+    show editorActionLabel;
 import 'package:anicel/src/ui/storyboard_playhead_mapping.dart'
     show seekStoryboardGlobalFrame;
 import 'package:anicel/src/ui/text/app_strings.dart';
@@ -230,5 +235,49 @@ void main() {
     await apply(tester);
 
     expect(session.cutById(cut)!.duration, 2 * fps + 5);
+  });
+
+  // 🗣️call-the-cut-end-the-cut-length (유저 2026-12-02): 「엔드라인의 호칭
+  // 자체도 컷 길이로 하고 그 ui를 부르는 말만 엔드라인으로 … 컷 길이로
+  // 통일하는게 유저입장에서 알기쉬우니」. ↩️The row, its window and the
+  // shortcut list said 「엔드라인」.
+  testWidgets('🎯the row, its window and the shortcut list call it the cut '
+      'length, in every language', (tester) async {
+    addTearDown(() => AppText.settings.value = const AppLanguageSettings());
+    const named = {
+      AppLanguage.en: 'Cut length',
+      AppLanguage.ja: 'カット尺',
+      AppLanguage.ko: '컷 길이',
+      AppLanguage.fr: 'Durée du plan',
+      AppLanguage.zhHans: '镜头时长',
+    };
+    expect(named.keys.toList(), AppLanguage.values, reason: 'every language');
+    for (final MapEntry(key: language, value: name) in named.entries) {
+      AppText.settings.value = AppLanguageSettings(programLanguage: language);
+      expect(
+        editorActionLabel(EditorActionIds.cutEndLine),
+        name,
+        reason: '${language.name}: the shortcut list',
+      );
+      await openTheCutMenu(tester);
+      final row = find.byKey(const ValueKey<String>('cut-end-line-button'));
+      expect(
+        find.descendant(of: row, matching: find.text(name)),
+        findsOneWidget,
+        reason: '${language.name}: the row',
+      );
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey<String>('$window-dialog')),
+          matching: find.text(name),
+        ),
+        findsOneWidget,
+        reason: '${language.name}: the window\'s title',
+      );
+      // The tree taken down, its window with it, for the next language.
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 }
