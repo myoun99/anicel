@@ -1509,9 +1509,11 @@ class EditorSessionManager extends ChangeNotifier
     return layer != null && accepts(layer) && atPlayhead(layer);
   }
 
-  /// The band answer a selection verb reaches: the swept rows whose layer
-  /// passes [accepts], handed to [inBand] as ONE ask, and `const {}` when
-  /// the band names nothing the verb can touch.
+  /// The band answer a selection verb reaches: the cell band's rows
+  /// ([RangeSelections.cellBandRows]) whose layer passes [accepts], handed
+  /// to [inBand] as ONE ask per span — a band over two cuts' conte asks
+  /// each cut's frames of it — and `const {}` when the band names nothing
+  /// the verb can touch.
   ///
   /// ⚠️THE KIND FILTER LIVES IN THE VERB, NOT THE CONTROLLER — the button
   /// (`can…`) and the dispatch have to read one answer, and the verbs'
@@ -1522,23 +1524,22 @@ class EditorSessionManager extends ChangeNotifier
   Map<LayerId, T> bandRowsForSelection<T>(
     bool Function(Layer layer) accepts,
     Map<LayerId, T> Function(
-      List<LayerId> ids,
-      TimelineFrameRangeSelection selection,
+      List<Layer> rows,
+      ({int start, int endExclusive}) span,
     )
     inBand,
   ) {
-    final selection = frameRangeSelection.value;
-    if (selection == null) {
-      return const {};
-    }
-    final ids = <LayerId>[];
-    for (final id in selection.spanLayerIds) {
-      final layer = rangeLayerById(id);
-      if (layer != null && accepts(layer)) {
-        ids.add(id);
+    final bySpan = <({int start, int endExclusive}), List<Layer>>{};
+    for (final row in rangeSelections.cellBandRows()) {
+      if (accepts(row.layer)) {
+        (bySpan[(start: row.start, endExclusive: row.endExclusive)] ??= [])
+            .add(row.layer);
       }
     }
-    return ids.isEmpty ? const {} : inBand(ids, selection);
+    return {
+      for (final MapEntry(key: span, value: rows) in bySpan.entries)
+        ...inBand(rows, span),
+    };
   }
 
   /// Where the canvas leaves the live editing coordinator — a SIBLING the
@@ -3783,14 +3784,22 @@ class EditorSessionManager extends ChangeNotifier
   /// block the way Delete and the comma do. Refusing is the honest
   /// reading of what they can do today, not a ruling that they never
   /// should.
+  ///
+  /// The track's band over a conte row is a cell band too
+  /// ([RangeSelections.cellBandIsLive]) and names each cut's layer it
+  /// reaches (I-73-cross-cut-sweep).
   @override
   bool get bandNamesRowsThisPressWouldMiss {
+    final layer = activeLayer;
     final selection = frameRangeSelection.value;
-    if (selection == null) {
+    if (selection != null) {
+      return layer == null || !selection.coversLayer(layer.id);
+    }
+    if (!rangeSelections.cellBandIsLive) {
       return false;
     }
-    final layer = activeLayer;
-    return layer == null || !selection.coversLayer(layer.id);
+    return layer == null ||
+        !rangeSelections.cellBandRows().any((row) => row.layer.id == layer.id);
   }
 
   String? get selectedFrameName => selectedFrame?.name;

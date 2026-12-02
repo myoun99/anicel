@@ -161,7 +161,7 @@ class BlockNaming {
     if (_laneVerbs.laneVerbRange != null) {
       return const [];
     }
-    if (_selection.frameRangeSelection.value != null) {
+    if (_rangeSelections.cellBandIsLive) {
       return _bandRows();
     }
     // ↩️A band on the TRACK axis claimed this press for a day (81877d28a),
@@ -169,7 +169,9 @@ class BlockNaming {
     // It is the pill's button, and the pill's one ladder reads the cut's
     // band alone; a track band is the storyboard's cut selection as often as
     // not, and R5q1 (유저 2026-08-25) keeps the timeline's press on the
-    // timeline's own: 「삭제·편집도 패널을 따라 대상을 바꾼다」.
+    // timeline's own: 「삭제·편집도 패널을 따라 대상을 바꾼다」. A track band
+    // over a conte row is a CELL band — the timeline's own cells, as the
+    // conte's band was the cut's (I-73-cross-cut-sweep) — and answers here.
     return [?_fromThePlayhead(_selection.activeLayer)];
   }
 
@@ -183,10 +185,9 @@ class BlockNaming {
   List<AutoNameRow> _bandRows() {
     final shownByRow = _selection.bandRowsForSelection(
       rowNumbersItsDrawings,
-      (ids, band) => {
-        for (final id in ids)
-          if (_project.rangeLayerById(id) case final layer?)
-            id: _shownIn(layer, band.startIndex, band.endIndexExclusive),
+      (rows, band) => {
+        for (final layer in rows)
+          layer.id: _shownIn(layer, band.start, band.endExclusive),
       },
     );
     return [

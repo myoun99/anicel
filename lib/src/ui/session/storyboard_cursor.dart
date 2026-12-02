@@ -14,6 +14,7 @@ import '../storyboard_layer_policy.dart';
 import 'active_cut_controllers.dart';
 import 'session_roles.dart';
 import 'range_selections.dart';
+import 'row_written_by_id.dart';
 import 'cell_verbs.dart';
 import 'cut_verbs.dart';
 import 'transitions.dart';
@@ -401,15 +402,13 @@ class StoryboardCursor {
 
   /// The one length every block of [blocks] has — each read in its row's
   /// commit keys ([_rowBlockUnderCursor]'s rows) — or null where they
-  /// differ.
+  /// differ. Each row found wherever it lives: a band over two cuts'
+  /// conte names each cut's (I-73-cross-cut-sweep).
   int? _agreedLength(Map<LayerId, List<int>> blocks) {
     final lengths = {
       for (final MapEntry(key: id, value: starts) in blocks.entries)
         for (final start in starts)
-          (_project.trackSeGlobalLayerById(id) ??
-                  _rangeSelections.cutRowWithTimingOfItsOwn(id))
-              ?.timeline[start]
-              ?.length,
+          _project.rowWrittenById(id)?.timeline[start]?.length,
     };
     return lengths.length == 1 ? lengths.single : null;
   }

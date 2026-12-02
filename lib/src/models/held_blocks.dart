@@ -230,12 +230,14 @@ final class HeldBand {
     required int Function(LayerId id) behind,
     required Layer? Function(LayerId id) committed,
     required void Function(FrameSpan span) write,
+    FrameSpan? Function()? within,
   }) : _band = band,
        _rows = rows,
        _find = find,
        _behind = behind,
        _committed = committed,
-       _write = write {
+       _write = write,
+       _within = within {
     _was = _spanOf(const {});
   }
 
@@ -255,6 +257,19 @@ final class HeldBand {
   /// Writes the band, on the axis it was held on.
   final void Function(FrameSpan span) _write;
 
+  /// Where the band may stand once the edit is written, on its axis — or
+  /// anywhere, when it or its answer is null.
+  ///
+  /// 🗣️I-73-cross-cut-sweep ② (유저 2026-12-01: 「진짜 일반 어태치행이랑
+  /// 가까워지도록」): a track's conte line shows each cut's rows over that
+  /// cut's own frames, and the next cut's after them. A block a comma ran on
+  /// past its cut's end goes on out of sight; the band follows it as far as
+  /// the line shows it, as a cut's band does as far as the cut goes.
+  /// ↩️It followed the block's keys on, over the next cut's blocks, and
+  /// the next press took those too (🧪measured 2026-12-02: a comma of six
+  /// on [4,7) of a cut of eight left the band at [4,11)).
+  final FrameSpan? Function()? _within;
+
   /// The held blocks' span as the edit found them — read as the band is
   /// held, before the edit writes a thing: ⛔never on first asking.
   late final FrameSpan? _was;
@@ -270,10 +285,24 @@ final class HeldBand {
     final was = _was;
     final now = _spanOf(edited);
     _write(
-      was == null || now == null
-          ? _band
-          : followedBand(_band, was: was, now: now),
+      _keptWithin(
+        was == null || now == null
+            ? _band
+            : followedBand(_band, was: was, now: now),
+      ),
     );
+  }
+
+  /// [span] cut back to where the band may stand ([_within]), or as it is
+  /// where that leaves nothing of it.
+  FrameSpan _keptWithin(FrameSpan span) {
+    final within = _within?.call();
+    if (within == null) {
+      return span;
+    }
+    final start = math.max(span.start, within.start);
+    final end = math.min(span.endExclusive, within.endExclusive);
+    return end > start ? (start: start, endExclusive: end) : span;
   }
 
   /// The span from the first held block to the last, across [_rows], on

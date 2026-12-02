@@ -7,6 +7,7 @@ import '../timeline/timeline_cell_exposure_state.dart';
 import 'active_cut_controllers.dart';
 import 'drags/exposure_edge_drag.dart' show commitKeepingTheCutOnItsRow;
 import 'range_selections.dart';
+import 'row_written_by_id.dart';
 import 'session_roles.dart';
 import 'camera.dart';
 
@@ -59,10 +60,10 @@ class ExposureVerbs {
   Map<LayerId, ({int start, int endExclusive})> _blankableSpanForSelection() =>
       _selection.bandRowsForSelection(
         _blankable,
-        (ids, selection) => _controllers.timelineController.blankableSpanInBand(
-          layerIds: ids,
-          startIndex: selection.startIndex,
-          endExclusive: selection.endIndexExclusive,
+        (rows, span) => _controllers.timelineController.blankableSpanInBand(
+          layerIds: [for (final row in rows) row.id],
+          startIndex: span.start,
+          endExclusive: span.endExclusive,
         ),
       );
 
@@ -259,6 +260,11 @@ class ExposureVerbs {
   /// as its commit starts there, so a band over the conte row and a sound
   /// re-timed the conte row and left the sound (F-283, 🧪measured
   /// 2026-10-06).
+  ///
+  /// Each row is found wherever it lives ([RowWrittenById]): a band over
+  /// two cuts' conte re-times each cut's (I-73-cross-cut-sweep, 유저
+  /// 2026-12-01 「싹 다」). ↩️The active cut's rows alone were asked, and the
+  /// press re-timed the first cut and left the next.
   void retimeKeepingTheCutOnItsRow(
     Map<LayerId, Map<int, int>> newLengthsByLayer,
   ) {
@@ -266,7 +272,7 @@ class ExposureVerbs {
     final edits = <({Layer before, Layer after})>[];
     for (final MapEntry(key: layerId, value: lengths)
         in newLengthsByLayer.entries) {
-      final before = _project.commitLayerById(layerId);
+      final before = _project.rowWrittenById(layerId);
       final after = before == null
           ? null
           : controller.retimedLayerForBlocks(

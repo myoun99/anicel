@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart' show ValueNotifier;
 import '../../models/attached_layer_resolve.dart' show isSyncedAttachedLayer;
 import '../../models/conte_group.dart' show conteSeatOf;
 import '../../models/held_blocks.dart'
-    show HeldBand, HeldRun, heldRunOn, heldSpanOn, keptSpanOn;
+    show FrameSpan, HeldBand, HeldRun, heldRunOn, heldSpanOn, keptSpanOn;
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/range_snap.dart';
@@ -32,6 +32,10 @@ import 'row_spans.dart';
 import 'row_written_by_id.dart';
 import 'session_roles.dart';
 import 'track_se_display.dart';
+
+/// A row of a live band as its verbs read it: the row's layer, with the
+/// band's frames on it in that layer's own keys.
+typedef BandRow = ({Layer layer, int start, int endExclusive});
 
 /// The RANGE SELECTIONS — the frame, track and lane range sweeps, what a
 /// selection spans, which block starts it names, standing inside it,
@@ -806,10 +810,7 @@ class RangeSelections {
   /// ([cutRowWithTimingOfItsOwn]) — the answer the cursor's half of the
   /// press reads too.
   Map<LayerId, List<int>>? selectionBlockStartsByLayer() =>
-      _cutLocalBlockStartsByLayer(
-        passesOver: (id) => cutRowWithTimingOfItsOwn(id) == null,
-      ) ??
-      trackSelectionBlockStartsByLayer();
+      _bandBlockStartsByLayer(passesOver: _ownsNoTiming);
 
   /// [layerId]'s row in the cut, when its blocks are its own to give a
   /// length: a SYNCED attach row owns no timing (a free one retimes like
@@ -830,12 +831,14 @@ class RangeSelections {
   /// (🧪measured 2026-10-06).
   Layer? cutRowWithTimingOfItsOwn(LayerId layerId) {
     final layer = _project.rangeLayerById(layerId);
-    return layer == null ||
-            isSyncedAttachedLayer(layer) ||
-            layer.kind.holdsSingleCel
-        ? null
-        : layer;
+    return layer == null || _ownsNoTiming(layer) ? null : layer;
   }
+
+  /// The rows [cutRowWithTimingOfItsOwn] passes over, asked of the row
+  /// itself — wherever it lives, so a band over another cut's rows asks it
+  /// too (I-73-cross-cut-sweep).
+  static bool _ownsNoTiming(Layer layer) =>
+      isSyncedAttachedLayer(layer) || layer.kind.holdsSingleCel;
 
   /// The blocks a DELETE takes across the live selection — and the ones
   /// 링크 독립 reads its runs off.
@@ -852,18 +855,22 @@ class RangeSelections {
   /// from it — band or none, one answer — is their pictures
   /// ([FrameClipboard.picturesADeleteEmptiesUnderTheBand], H101-Q1).
   Map<LayerId, List<int>>? selectionBlocksToDeleteByLayer() =>
-      _cutLocalBlockStartsByLayer(passesOver: _holdsNoBlocksOfItsOwn) ??
-      trackSelectionBlockStartsByLayer();
+      _bandBlockStartsByLayer(passesOver: isSyncedAttachedLayer);
 
-  bool _holdsNoBlocksOfItsOwn(LayerId id) {
-    final layer = _project.rangeLayerById(id);
-    return layer != null && isSyncedAttachedLayer(layer);
-  }
+  /// THE live band's real block starts per row, in commit keys, over the
+  /// rows [passesOver] does not name — whichever axis the band is in, each
+  /// row asked as itself. ↩️The track's band asked its rows nothing: the
+  /// two axes answered a verb's question by two laws.
+  Map<LayerId, List<int>>? _bandBlockStartsByLayer({
+    required bool Function(Layer layer) passesOver,
+  }) =>
+      _cutLocalBlockStartsByLayer(passesOver: passesOver) ??
+      _trackBlockStartsByLayer(passesOver: passesOver);
 
   /// The cut-local selection's real block starts per row, in commit keys,
   /// over the rows [passesOver] does not name.
   Map<LayerId, List<int>>? _cutLocalBlockStartsByLayer({
-    required bool Function(LayerId id) passesOver,
+    required bool Function(Layer layer) passesOver,
   }) {
     final selection = _selection.frameRangeSelection.value;
     if (selection == null) {
@@ -877,11 +884,8 @@ class RangeSelections {
       // verbs that then no-op against the stored-empty row. The comma
       // passes over the SINGLE-CEL (image) rows with them — see
       // [cutRowWithTimingOfItsOwn].
-      if (passesOver(id)) {
-        continue;
-      }
       final layer = _project.rangeLayerById(id);
-      if (layer == null) {
+      if (layer == null || passesOver(layer)) {
         continue;
       }
       final starts = selectionBlockStarts(
@@ -903,7 +907,12 @@ class RangeSelections {
   /// the range is stated against — so there is nothing to translate here.
   /// (Its track row's blocks are cuts; deleting those is
   /// [CutVerbs.deleteSelectedCuts]'s job, not a layer edit.)
-  Map<LayerId, List<int>>? trackSelectionBlockStartsByLayer() {
+  Map<LayerId, List<int>>? trackSelectionBlockStartsByLayer() =>
+      _trackBlockStartsByLayer(passesOver: (_) => false);
+
+  Map<LayerId, List<int>>? _trackBlockStartsByLayer({
+    required bool Function(Layer layer) passesOver,
+  }) {
     final selection = _selection.trackFrameRangeSelection.value;
     if (selection == null) {
       return null;
@@ -921,6 +930,9 @@ class RangeSelections {
         continue;
       }
       for (final piece in _rowPieces(selection, rowLayerId)) {
+        if (passesOver(piece.layer)) {
+          continue;
+        }
         final starts = selectionBlockStarts(
           piece.layer,
           piece.start,
@@ -939,7 +951,7 @@ class RangeSelections {
   /// over the band as it stands, and a conte row's layer in each cut the
   /// band reaches, over the frames of it the band covers
   /// ([conteRowPieces], I-73-cross-cut-sweep).
-  List<({Layer layer, int start, int endExclusive})> _rowPieces(
+  List<BandRow> _rowPieces(
     TrackFrameRangeSelection selection,
     LayerId rowLayerId,
   ) {
@@ -970,6 +982,53 @@ class RangeSelections {
             ),
           ];
   }
+
+  /// 🗣️I-73-cross-cut-sweep ② (유저 2026-12-01: 「다른컷간 블록
+  /// 선택범위작동하게 한다는거 싹 다 가능하게 … 진짜 일반 어태치행이랑
+  /// 가까워지도록」) — THE live CELL band's rows: the cut's band over its rows
+  /// as the cut shows them, else the track's band over a conte row's layer
+  /// in each cut it reaches ([_rowPieces]). The band verbs — X, the marks,
+  /// 자동 이름 지정 — read their rows here, so a band over two cuts' conte
+  /// does in each cut what a band over that cut alone does there.
+  /// ↩️They read the cut's band alone, and the conte's band is the track's
+  /// now.
+  List<BandRow> cellBandRows() {
+    if (_selection.frameRangeSelection.value case final inCut?) {
+      return [
+        for (final id in inCut.spanLayerIds)
+          if (_project.rangeLayerById(id) case final layer?)
+            (
+              layer: layer,
+              start: inCut.startIndex,
+              endExclusive: inCut.endIndexExclusive,
+            ),
+      ];
+    }
+    final onTrack = _selection.trackFrameRangeSelection.value;
+    if (onTrack == null) {
+      return const [];
+    }
+    return [
+      for (final row in onTrack.spanRows)
+        if (row.blockLayerId case final id? when trackConteRowOf(id) != null)
+          ..._rowPieces(onTrack, id),
+    ];
+  }
+
+  /// Whether a CELL band is live — the press's subject
+  /// ([CellVerbs.cellSelectionClaimsSubject]): the cut's band, or the
+  /// track's over a conte row, whose blocks are each cut's own layer's
+  /// cells (I-73-cross-cut-sweep). ↩️The cut's band alone: the conte's
+  /// band was the cut's.
+  bool get cellBandIsLive =>
+      _selection.frameRangeSelection.value != null ||
+      (_selection.trackFrameRangeSelection.value?.spanRows.any(
+            (row) => switch (row.blockLayerId) {
+              final id? => trackConteRowOf(id) != null,
+              null => false,
+            },
+          ) ??
+          false);
 
   /// THE live band, held for an edit that can move the blocks it holds so
   /// the band follows them wherever the edit puts them ([HeldBand]) — null
@@ -1032,10 +1091,44 @@ class RangeSelections {
         committed: _project.rowWrittenById,
         write: (span) =>
             _selection.trackFrameRangeSelection.value = onTrack.spanning(span),
+        within: () => _lineShownBy(onTrack.trackId, rows.keys),
       );
     }
     return null;
   }
+
+  /// The frames of [trackId]'s conte lines the cuts whose layers [ids] are
+  /// show, as the cuts lie now: from the first such cut's start to the last
+  /// one's end — the track's first cut reaching back and its last on, as
+  /// the lines do (`ConteTrackLines`). Null when one of [ids] is no cut's
+  /// conte layer: a row keyed on the track, bounded by no cut.
+  FrameSpan? _lineShownBy(TrackId trackId, Iterable<LayerId> ids) {
+    final entries = _projectSettings.axisForTrack(trackId).entries.toList();
+    int? first;
+    int? last;
+    for (final id in ids) {
+      final at = entries.indexWhere(
+        (entry) => conteSeatOf(entry.cut, id) != null,
+      );
+      if (at < 0) {
+        return null;
+      }
+      first = math.min(first ?? at, at);
+      last = math.max(last ?? at, at);
+    }
+    if (first == null || last == null) {
+      return null;
+    }
+    return (
+      start: first == 0 ? -_unbounded : entries[first].startFrame,
+      endExclusive: last == entries.length - 1
+          ? _unbounded
+          : entries[last].endFrame,
+    );
+  }
+
+  /// A frame past any line's end, either way.
+  static const _unbounded = 1 << 40;
 
   /// How far [id]'s keys run ahead of [trackId]'s axis, as its cuts lie
   /// now: a cut's conte layer counts from the cut's conte

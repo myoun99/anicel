@@ -69,8 +69,8 @@ abstract interface class SelectionAccess {
   Map<LayerId, T> bandRowsForSelection<T>(
     bool Function(Layer layer) accepts,
     Map<LayerId, T> Function(
-      List<LayerId> ids,
-      TimelineFrameRangeSelection selection,
+      List<Layer> rows,
+      ({int start, int endExclusive}) span,
     )
     inBand,
   );

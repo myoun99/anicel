@@ -5,6 +5,7 @@ import 'active_cut_controllers.dart';
 import 'session_roles.dart';
 import 'lane_verbs.dart';
 import 'range_selections.dart';
+import 'row_written_by_id.dart';
 import 'frame_clipboard.dart';
 import 'transition_range_hold.dart';
 import 'transitions.dart';
@@ -102,8 +103,10 @@ class CellVerbs {
   /// It answers "no band at all"; the collector answers "nothing in the
   /// band is editable". Reading only the collector let a refused band
   /// fall through and delete an unselected row's drawing.
-  bool get cellSelectionClaimsSubject =>
-      _selection.frameRangeSelection.value != null;
+  ///
+  /// The track's band over a conte row is a cell band too
+  /// ([RangeSelections.cellBandIsLive], I-73-cross-cut-sweep).
+  bool get cellSelectionClaimsSubject => _rangeSelections.cellBandIsLive;
 
   bool get canDeleteCellAtCurrentFrame {
     if (canDeleteCellForSelection) {
@@ -289,7 +292,9 @@ class CellVerbs {
     }
     final runs = <UnlinkRun>[];
     for (final MapEntry(key: layerId, value: starts) in byLayer.entries) {
-      final layer = _project.rangeLayerById(layerId);
+      // Found wherever it lives: the starts are commit keys, and a band
+      // over two cuts' conte names each cut's (I-73-cross-cut-sweep).
+      final layer = _project.rowWrittenById(layerId);
       if (layer == null || !rowHoldsLinks(layer) || starts.isEmpty) {
         continue;
       }

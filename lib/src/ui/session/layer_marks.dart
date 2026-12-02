@@ -66,12 +66,11 @@ class LayerMarks {
   Map<LayerId, List<int>> _markableFramesForSelection() =>
       _selection.bandRowsForSelection(
         _markable,
-        (ids, selection) =>
-            _controllers.timelineController.markableFramesInBand(
-              layerIds: ids,
-              startIndex: selection.startIndex,
-              endIndexExclusive: selection.endIndexExclusive,
-            ),
+        (rows, span) => _controllers.timelineController.markableFramesInBand(
+          layerIds: [for (final row in rows) row.id],
+          startIndex: span.start,
+          endIndexExclusive: span.endExclusive,
+        ),
       );
 
   /// Whether [layer] carries cell marks of its own.
@@ -158,17 +157,16 @@ class LayerMarks {
   Map<LayerId, List<int>> _framesEvery(int every) {
     final banded = _selection.bandRowsForSelection(
       _markable,
-      (ids, band) => _withFrames({
-        for (final id in ids)
-          if (_project.rangeLayerById(id) case final layer?)
-            id: [
-              for (final start in _rangeSelections.selectionBlockStarts(
-                layer,
-                band.startIndex,
-                band.endIndexExclusive,
-              ))
-                ..._everyFrom(layer, start, from: start, every: every),
-            ],
+      (rows, band) => _withFrames({
+        for (final layer in rows)
+          layer.id: [
+            for (final start in _rangeSelections.selectionBlockStarts(
+              layer,
+              band.start,
+              band.endExclusive,
+            ))
+              ..._everyFrom(layer, start, from: start, every: every),
+          ],
       }),
     );
     if (banded.isNotEmpty || _selection.bandNamesRowsThisPressWouldMiss) {
