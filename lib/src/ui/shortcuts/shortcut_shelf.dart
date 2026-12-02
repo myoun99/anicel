@@ -60,7 +60,9 @@ enum ShortcutShelf {
   layerPill('Layer pill', pills),
   framePill('Frame pill', pills),
   fxPill('FX pill', pills),
-  sharedPill('Shared pill', pills),
+  // 🗣️I-188-Q4 (유저 2026-12-03): 「공용 알약」만 「공용 버튼」으로 — its
+  // siblings keep 「알약」. ↩️'Shared pill'.
+  sharedPill('Shared buttons', pills),
   colourEdit('Color Edit', pills),
   layerHeader('Layer Header', timeline),
   timelineBar('Timeline bar', timeline),
