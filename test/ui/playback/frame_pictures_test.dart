@@ -23,6 +23,8 @@ import 'package:anicel/src/ui/playback/engine_frame_picture_store.dart';
 import 'package:anicel/src/ui/playback/frame_pictures.dart';
 import 'package:anicel/src/ui/playback/layer_frame_image_cache.dart';
 import 'package:anicel/src/ui/playback/playback_pictures.dart';
+import 'package:anicel/src/ui/playback/stacked_frame_picture.dart'
+    show FramePictureKey;
 import 'package:anicel/src/ui/quiet_turns.dart';
 
 import '../../helpers/cels_kept_in_a_file.dart';
@@ -726,8 +728,11 @@ void main() {
     );
     final a = pictures.keyOf(at(0));
     final b = pictures.keyOf(at(2));
+    // A room that holds every step: nothing to come weighs anything.
+    int? Function(FramePictureKey) wantedAt(FrameDemand? demand) =>
+        pictures.wantedAt(demand, room: 1 << 40, toComeWeighs: 0);
 
-    final wanted = pictures.wantedAt(demand);
+    final wanted = wantedAt(demand);
     expect(wanted(b), 0);
     expect(wanted(a), 2, reason: 'lapped');
     expect(
@@ -735,12 +740,44 @@ void main() {
       isNull,
       reason: 'no step shows a without its paper',
     );
-    expect(pictures.wantedAt(null)(a), isNull);
+    expect(wantedAt(null)(a), isNull);
 
     playhead = 0;
-    final again = pictures.wantedAt(demand);
+    final again = wantedAt(demand);
     expect(again(a), 0);
     expect(again(b), 2);
+  });
+
+  test('🗣️a picture past the window the room holds is wanted by no step the '
+      'budget asks of — the walk goes no further than the room (Q4 = drop, '
+      '11-26; card conte-view-playback-costs-three-times-the-cpu-on-a-1500-'
+      'cut-file)', () {
+    final images = LayerFrameImageCache(frameStore: storeOf(['a', 'b']));
+    addTearDown(images.dispose);
+    final pictures = picturesOf(images);
+    var walked = 0;
+    final demand = PlayingDemand(
+      totalFrames: 4,
+      loops: () => true,
+      playhead: () => 2,
+      picturesOf: (frame) {
+        walked += 1;
+        return [at(frame)];
+      },
+      playlistFrameOf: (cutId, frame) => frame,
+    );
+    // b, at steps 0 and 1, fits; a, at steps 2 and 3, does not — whatever
+    // the engine's other stores leave unowned, which comes off the room.
+    const weighs = 1 << 40;
+    final wanted = pictures.wantedAt(
+      demand,
+      room: weighs + weighs ~/ 2,
+      toComeWeighs: weighs,
+    );
+
+    expect(wanted(pictures.keyOf(at(2))), 0);
+    expect(wanted(pictures.keyOf(at(0))), isNull, reason: 'past the room');
+    expect(walked, 3, reason: 'the step that did not fit is the last asked');
   });
 
   group('🚨a frame takes its turn in the quiet between a run\'s held frames '

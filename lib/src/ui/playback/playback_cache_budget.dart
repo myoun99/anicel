@@ -42,7 +42,7 @@ final int playbackCacheBudgetBytes = deviceScaledHotCelBudget(
 const int playbackCacheBudgetUnderPressureBytes = 64 * 1024 * 1024;
 
 /// When each frame's picture is next shown — how many steps on, null where
-/// no step shows it (`FramePictures.wantedAt`).
+/// no step of the window the room holds shows it (`FramePictures.wantedAt`).
 typedef FramePictureWantedAt = int? Function(FramePictureKey key);
 
 /// Keeps the playback cache — the frames' pictures every screen shows

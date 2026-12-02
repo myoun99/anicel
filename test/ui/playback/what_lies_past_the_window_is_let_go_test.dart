@@ -1,7 +1,8 @@
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:anicel/src/services/playback/frame_demand.dart' show FrameGhosts;
+import 'package:anicel/src/services/playback/frame_demand.dart'
+    show DemandedPicture, FrameGhosts;
 import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -206,6 +207,52 @@ void main() {
         2,
         reason: 'one of a\'s let go for b\'s last, the other two kept',
       );
+    });
+  });
+
+  testWidgets('a picture past the window goes once a shot is done with it, '
+      'though what is held would fit: the budget weighs what is to come as '
+      'the walk last did (card conte-view-playback-costs-three-times-the-'
+      'cpu-on-a-1500-cut-file)', (tester) async {
+    await tester.runAsync(() async {
+      final picture = await onePicture();
+      final cut = aCut('c', 10);
+      final s = session([cut]);
+      addTearDown(s.dispose);
+      budgetOf(s).debugSetPlaybackCacheBudgetBytes(5 * picture);
+      final scheduler = s.playbackRig.prerenderScheduler;
+      s.warmActiveCut();
+      await patiently(scheduler.idle);
+      final pictures = s.playbackRig.framePictures;
+      DemandedPicture frame(int index) => (
+        cut: s.activeCutOrNull!,
+        frameIndex: index,
+        paintPaper: true,
+        ghosts: FrameGhosts.none,
+      );
+
+      // A shot of the last frame; frames 3 and 4 let go beside it.
+      await pictures.make(frame(9), shouldAbort: () => false);
+      for (final index in [3, 4]) {
+        s.renderCaches.framePictureStore.letGo(pictures.keyOf(frame(index)));
+      }
+      expect(
+        [for (var f = 0; f < 10; f += 1) held(s, cut, f)],
+        [true, true, true, false, false, false, false, false, false, true],
+        reason: '⛔premise: four held, room for five',
+      );
+
+      budgetOf(s).letGoUnwanted(pictures.keyOf(frame(9)));
+      expect(
+        held(s, cut, 9),
+        isFalse,
+        reason: 'frames 3 to 7, still to come, fill the room before it',
+      );
+      expect([for (var f = 0; f < 3; f += 1) held(s, cut, f)], [
+        true,
+        true,
+        true,
+      ]);
     });
   });
 }
