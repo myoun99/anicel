@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show SemanticsProperties;
 
-import '../core/contain_rect.dart';
 import '../core/neighbour_pairs.dart';
 import '../models/cut_id.dart';
 import '../models/storyboard_coverage.dart';
@@ -28,6 +27,7 @@ import 'text/laid_out_glyph.dart';
 import 'timeline/timeline_glyph_cache.dart';
 import 'timeline/timeline_row_edit_chrome.dart'
     show TimelineChromeGround, TimelineChromeGrounds;
+import 'panel_picture_paint.dart';
 import 'repaint_props.dart';
 import 'text/word_bake.dart' show RepaintOnWordBakes;
 import 'timeline/memo_token.dart';
@@ -570,7 +570,7 @@ class StoryboardCutBlocksPainter extends CustomPainter
     if (thumbnails == null || !_stripShowsPictures(strip)) {
       return const [];
     }
-    // The picture is drawn at most the strip's height tall ([_pictureIn]),
+    // The picture is drawn at most the strip's height tall ([panelPictureIn]),
     // so that many device pixels is what it asks for — the conte cell's law.
     //
     // 🗣️유저 2026-09-26: 「최대값은 최대한 키울수있으면 좋아」 — a V row may
@@ -1043,20 +1043,6 @@ class StoryboardCutBlocksPainter extends CustomPainter
   static bool _stripShowsPictures(Rect strip) =>
       strip.width > 0 && strip.height > 0;
 
-  /// Where [image] lands in [slot]: the WHOLE picture, as large as the slot
-  /// holds it undistorted, in its middle ([containRect]).
-  ///
-  /// 🗣️F-356 (유저 2026-10-14): 「스토리보드프로처럼 세로 가로 둘다 신경써서
-  /// 안에 들어가게 … 세로 유지하기 위해 가로 잘리는거 감수하는게아니라 그냥
-  /// 세로가로 유지하는 방향성으로 그림 자체가 작아지도록」. ↩️It was sized by
-  /// the ROW's height alone and LEFT-aligned, the slot's clip cutting what
-  /// ran past: 「a shorter comma shows LESS of it, never a smaller copy of
-  /// it」 (user, 2026-07-28).
-  static Rect _pictureIn(Rect slot, ui.Image image) => containRect(
-    Size(image.width.toDouble(), image.height.toDouble()),
-    slot,
-  );
-
   /// What a mark over [block] stands on besides its plate, row-local: its
   /// two bands in their fill and each panel's picture on its paper — a
   /// pending one on its placeholder's shade. The same fills [_paintBlock]
@@ -1071,7 +1057,7 @@ class StoryboardCutBlocksPainter extends CustomPainter
           (rect: slot, color: AppColors.washUp)
         else
           (
-            rect: _pictureIn(slot, image).intersect(slot),
+            rect: panelPictureIn(slot, image).intersect(slot),
             color: storyboardPanelPictureGroundColor,
           ),
     ];
@@ -1093,7 +1079,7 @@ class StoryboardCutBlocksPainter extends CustomPainter
       // is a frame block in thumbnail mode」), which rounded it INSIDE the
       // plate, between the bands.
       canvas.clipRect(slot);
-      _paintPanelPicture(canvas, image, slot);
+      paintPanelPicture(canvas, image, slot);
       canvas.restore();
       // ⛔No silhouette (유저 2026-09-26: 「패딩/실루엣선 이런거 싹 없도록」):
       // two touching panels part by the band's ground before the second
@@ -1103,19 +1089,6 @@ class StoryboardCutBlocksPainter extends CustomPainter
     }
   }
 
-  void _paintPanelPicture(Canvas canvas, ui.Image? image, Rect slot) {
-    if (image == null) {
-      // The pending placeholder the empty thumbnail slot used to be.
-      canvas.drawRect(slot, Paint()..color = AppColors.washUp);
-      return;
-    }
-    canvas.drawImageRect(
-      image,
-      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
-      _pictureIn(slot, image),
-      Paint()..filterQuality = FilterQuality.low,
-    );
-  }
 
   /// What [entry]'s block is drawn from, its pictures aside: its place —
   /// where it starts and where it ends, which is its length too

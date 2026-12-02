@@ -12,6 +12,7 @@ import '../models/cut_id.dart';
 import '../models/frame_id.dart';
 import '../models/layer.dart';
 import '../models/layer_id.dart';
+import '../models/project_background.dart';
 import '../native/qa_memory.dart';
 import '../services/playback/editor_cache_invalidation_hub.dart';
 import 'media/shown_rasters.dart';
@@ -191,12 +192,14 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
     )?
     renderCel,
     Cut Function(Cut cut)? asPictured,
+    ProjectBackground Function()? paper,
     EditorCacheInvalidationHub? invalidationHub,
     this.onHeldBytesChanged,
   }) : _render = render,
        _renderCel = renderCel ?? _noCelRender,
        _originalSize = originalSize,
        _asPictured = asPictured ?? _asItIs,
+       _paper = paper ?? _defaultPaper,
        _hub = invalidationHub {
     _hub?.addBrushFrameListener(_onBrushFrameInvalidated);
   }
@@ -227,6 +230,19 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
   final Cut Function(Cut cut) _asPictured;
 
   static Cut _asItIs(Cut cut) => cut;
+
+  /// The paper every picture here is drawn on, as the canvas shows it —
+  /// the session's: the one a frame's page is laid with
+  /// (`ProjectSettings.shownPlanes`). A panel's picture and a cel's are
+  /// each made of it ([_madeOf], [celPictureFor]), so a picture drawn on
+  /// another paper is drawn again (🗣️I-187-Q12: 「배경이 캔버스용지색대로」).
+  /// ↩️Nothing here said which paper a panel had been drawn on: a paper
+  /// changed left every panel on the old one. The default paper for a
+  /// store no project stands behind: a test's.
+  final ProjectBackground Function() _paper;
+
+  static ProjectBackground _defaultPaper() =>
+      ProjectBackground.defaultBackground;
 
   /// ↩️It could answer null — a panel with nothing to draw, remembered
   /// apart from a picture. A panel's render always answers a picture
@@ -259,7 +275,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
   ///
   /// Keyed by a panel's [StoryboardThumbnailKey] or a cel's
   /// [CelPictureKey], each at what it was made of: a panel at its cut's
-  /// signature, a cel at its own edits and its canvas.
+  /// signature, a cel at its own edits and its canvas — each on its paper.
   late final ShownRasters<Record, Object> _pictures = ShownRasters(
     budget: _budget,
     // Nothing plays the panels, nor the rows' pictures.
@@ -319,7 +335,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
   /// did, and whether one is still to come.
   late final StoryboardThumbnails thumbnails = (
     resolve: thumbnailFor,
-    madeOf: (cut) => _signatureFor(_asPictured(cut)),
+    madeOf: (cut) => _madeOf(_asPictured(cut)),
     noticesFor: noticesFor,
     landed: this,
     pending: () => pending,
@@ -356,7 +372,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
     );
     // Asked for: to the young end of the eviction order.
     _pictures
-      ..want(key, _signatureFor(pictured), () => _rendered(pictured, key))
+      ..want(key, _madeOf(pictured), () => _rendered(pictured, key))
       ..use(key);
     return _pictures.imageOf(key) ??
         _pictures.sharpestOf(
@@ -371,7 +387,8 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
   /// The cached picture of [cel] of [cut] for a surface drawing it
   /// [shownHeight] device pixels tall, seen at [frameIndex] — as
   /// [thumbnailFor] answers a panel's: asked for again when the cel was
-  /// drawn on or its canvas changed, the stale picture meanwhile, and
+  /// drawn on, or its canvas or its paper changed, the stale picture
+  /// meanwhile, and
   /// another width of it until this one lands.
   ui.Image? celPictureFor(
     Cut cut,
@@ -391,6 +408,7 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
       _celGenerations[cel.cel] ?? 0,
       canvas.width,
       canvas.height,
+      _paper(),
     );
     _pictures
       ..want(key, madeOf, () => _renderedCel(cut, key, frameIndex))
@@ -500,6 +518,10 @@ class StoryboardCutThumbnailStore extends ChangeNotifier {
   @visibleForTesting
   int get debugSignaturesSpelled => _spelled;
   int _spelled = 0;
+
+  /// What every panel's picture of [pictured] is made of: the cut
+  /// ([_signatureFor]) on the paper it is drawn on ([_paper]).
+  Object _madeOf(Cut pictured) => (_signatureFor(pictured), _paper());
 
   String _signatureFor(Cut cut) {
     final generation = _editGenerations[cut.id] ?? 0;

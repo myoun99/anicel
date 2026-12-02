@@ -1645,6 +1645,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         // Each row's eye from before the solo (a-solo-redraws-the-conte-
         // panel-pictures-Q1).
         asPictured: session.visibilitySolo.cutAsWithoutSolo,
+        // The paper a frame's page is laid with (`PlaybackRig`), as the
+        // canvas shows it (I-187-Q12).
+        paper: () => session.projectSettings.shownPlanes.paper,
         invalidationHub: session.renderCaches.cacheInvalidationHub,
         // The census cannot reach a widget State; the session can be
         // reached.

@@ -4,8 +4,8 @@ import 'package:flutter/widgets.dart';
 
 import '../../core/contain_rect.dart';
 import '../../models/layer_id.dart';
-import '../canvas/paper_background.dart' show paintAlphaCheckerboard;
-import '../theme/app_theme.dart' show AppColors;
+import '../canvas/paper_background.dart' show paintAbsentPlane;
+import '../panel_picture_paint.dart';
 import 'berth_row.dart';
 
 /// What a big row shows of the cel it stands on at the cursor: [image]
@@ -36,12 +36,16 @@ typedef RowPictures = ({
 });
 
 /// [layer]'s picture as its big row shows it ([RowPictures]): its cut's
-/// canvas held to the box's top left (Q7 「왼쪽에 한 장」), the app's
-/// transparency checker under the cel's pixels, the cel over it.
+/// canvas held to the box's top left (Q7 「왼쪽에 한 장」), the canvas an
+/// absent plane on screen — the app's checker ([paintAbsentPlane]) — and
+/// the cel's picture over it, drawn on the canvas's paper
+/// (`PanelPictures.cel`, Q12), so the checker shows through it only where
+/// the paper is off.
 ///
-/// A picture still to come shows the wash a panel's does while it waits
-/// (`StoryboardCutBlocksPainter`); one in hand at another width stands in
-/// until this one lands (`StoryboardCutThumbnailStore.celPictureFor`).
+/// The picture is drawn as a panel's is ([paintPanelPicture]): a picture
+/// still to come shows the wash a panel's does while it waits; one in hand
+/// at another width stands in until this one lands
+/// (`StoryboardCutThumbnailStore.celPictureFor`).
 ///
 /// Of the layer its kept row stands for NOW ([BerthRow.of]) — [layer] is
 /// the one it was built for (I-57 ㉣).
@@ -82,21 +86,15 @@ class _RowPicturePainter extends CustomPainter {
       return;
     }
     final box = containRect(now.canvas, Offset.zero & size, lead: 0);
-    paintAlphaCheckerboard(canvas, box);
-    if (!now.drawn) {
-      return;
-    }
-    final image = now.image;
-    if (image == null) {
-      canvas.drawRect(box, Paint()..color = AppColors.washUp);
-      return;
-    }
-    canvas.drawImageRect(
-      image,
-      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+    paintAbsentPlane(
+      canvas,
       box,
-      Paint()..filterQuality = FilterQuality.low,
+      screen: canvas.getTransform(),
+      antiAlias: true,
     );
+    if (now.drawn) {
+      paintPanelPicture(canvas, now.image, box);
+    }
   }
 
   @override

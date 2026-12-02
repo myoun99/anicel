@@ -3708,6 +3708,7 @@ class _StoryboardRailHead extends KeptPiece {
     graphOpen,
     big,
     onToggleBigRow != null,
+    pictures != null,
   );
 
   @override

@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_cache_invalidation.dart';
@@ -28,6 +29,7 @@ import 'package:anicel/src/ui/input/value_control_pointers.dart';
 import 'package:anicel/src/ui/session/session_row_pictures.dart';
 import 'package:anicel/src/ui/storyboard_cut_thumbnail_store.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
+import 'package:anicel/src/ui/timeline/berth_row.dart';
 import 'package:anicel/src/ui/timeline/row_picture.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_metrics.dart';
 
@@ -434,61 +436,112 @@ void main() {
       expect(find.byType(RowPicture), findsNothing);
     });
 
-    testWidgets('the conte panel\'s big head stands the same picture', (
+    testWidgets('every big head of the conte panel stands the same picture — '
+        'the transition\'s, the camera\'s, the conte\'s and an SE\'s', (
       tester,
     ) async {
       final (:pictures, asked: _) = asking();
+      // A new project's track — its camera and its S rows — and a conte
+      // row in its cut.
+      final film = createDefaultProject();
+      final cut = film.tracks.single.cuts.single;
       final s = await pumpStoryboardHost(
         tester,
-        project(),
-        surface: const Size(1600, 900),
+        film.copyWith(
+          tracks: [
+            film.tracks.single.copyWith(
+              cuts: [
+                cut.copyWith(
+                  layers: [
+                    ...cut.layers,
+                    Layer(
+                      id: const LayerId('conte'),
+                      name: 'Conte',
+                      kind: LayerKind.storyboard,
+                      frames: const [],
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ),
+        surface: const Size(1600, 1400),
         pictures: pictures,
       );
       expect(find.byType(RowPicture), findsNothing);
+      final track = s.repository.requireProject().tracks.single;
       s.railView.bigRowIds.value = {
-        s.repository.requireProject().tracks.single.transitionLayer.id,
+        track.transitionLayer.id,
+        for (final cut in track.cuts)
+          for (final layer in cut.layers) layer.id,
+        for (final layer in track.seLayers) layer.id,
       };
       await tester.pumpAndSettle();
-      expect(
-        find.descendant(
-          of: find.byKey(const ValueKey('storyboard-transition-label-t')),
-          matching: find.byType(RowPicture),
-        ),
-        findsOneWidget,
-        reason: 'a head wears the timeline row, room and all',
-      );
+      final id = track.id.value;
+      for (final head in [
+        'storyboard-transition-label-$id',
+        'storyboard-camera-label-$id',
+        'storyboard-conte-label-$id',
+        'storyboard-se-label-$id-1',
+      ]) {
+        expect(
+          find.descendant(
+            of: find.byKey(ValueKey<String>(head)),
+            matching: find.byType(RowPicture),
+          ),
+          findsOneWidget,
+          reason: '$head wears the timeline row, room and all',
+        );
+      }
     });
   });
 
   group('what the room paints', () {
-    Future<ui.Image> shot(WidgetTester tester, RowPictureNow now) async {
-      final key = GlobalKey();
-      await tester.pumpWidget(
+    final boundary = GlobalKey();
+
+    /// A room 200 × 48 for row `l`, standing in a row kept for [berth]
+    /// where one is given.
+    Future<void> room(
+      WidgetTester tester,
+      RowPictures pictures, {
+      Layer? berth,
+    }) {
+      Widget picture = RowPicture(
+        layer: const LayerId('l'),
+        pictures: pictures,
+      );
+      if (berth != null) {
+        picture = BerthRow(layer: berth, child: picture);
+      }
+      return tester.pumpWidget(
         Directionality(
           textDirection: TextDirection.ltr,
           child: Align(
             alignment: Alignment.topLeft,
             child: RepaintBoundary(
-              key: key,
-              child: SizedBox(
-                width: 200,
-                height: 48,
-                child: RowPicture(
-                  layer: const LayerId('l'),
-                  pictures: (
-                    at: (_, {required shownHeight}) => now,
-                    noticesFor: (_) => const _Silent(),
-                  ),
-                ),
-              ),
+              key: boundary,
+              child: SizedBox(width: 200, height: 48, child: picture),
             ),
           ),
         ),
       );
-      return (await tester.runAsync(
-        () => (key.currentContext!.findRenderObject()! as RenderRepaintBoundary)
-            .toImage(),
-      ))!;
+    }
+
+    Future<ui.Image> painted(WidgetTester tester) async =>
+        (await tester.runAsync(
+          () =>
+              (boundary.currentContext!.findRenderObject()!
+                      as RenderRepaintBoundary)
+                  .toImage(),
+        ))!;
+
+    Future<ui.Image> shot(WidgetTester tester, RowPictureNow now) async {
+      await room(tester, (
+        at: (_, {required shownHeight}) => now,
+        noticesFor: (_) => const _Silent(),
+      ));
+      return painted(tester);
     }
 
     Future<Color> pixel(WidgetTester tester, ui.Image image, int x, int y) async {
@@ -532,6 +585,11 @@ void main() {
       final cell = await pixel(tester, empty, 4, 24);
       expect(cell.a, 1, reason: 'the checker, opaque');
       expect(cell, isNot(red));
+      expect(
+        cell,
+        isNot(AppColors.washUp),
+        reason: 'the checker, not the wash of a picture still to come',
+      );
       expect((await pixel(tester, empty, 150, 24)).a, 0);
 
       final waiting = await shot(tester, (
@@ -540,6 +598,54 @@ void main() {
         drawn: true,
       ));
       expect(await pixel(tester, waiting, 4, 24), AppColors.washUp);
+    });
+
+    testWidgets('a notice of its row paints it again, with what the pictures '
+        'say then', (tester) async {
+      const red = Color(0xFFFF0000);
+      final cel = (await tester.runAsync(() => solidImage(16, 9, red)))!;
+      addTearDown(cel.dispose);
+      final notice = ValueNotifier(0);
+      addTearDown(notice.dispose);
+      RowPictureNow now = (
+        canvas: const ui.Size(16, 9),
+        image: null,
+        drawn: false,
+      );
+      await room(tester, (
+        at: (_, {required shownHeight}) => now,
+        noticesFor: (_) => notice,
+      ));
+      expect(
+        await pixel(tester, await painted(tester), 4, 24),
+        isNot(red),
+        reason: '⛔전제: the checker alone',
+      );
+
+      now = (canvas: const ui.Size(16, 9), image: cel, drawn: true);
+      notice.value += 1;
+      await tester.pump();
+      expect(await pixel(tester, await painted(tester), 4, 24), red);
+    });
+
+    testWidgets('it shows the layer its kept row stands for now — not the '
+        'one it was built for (I-57 ㉣)', (tester) async {
+      final asked = <LayerId>[];
+      final RowPictures pictures = (
+        at: (layer, {required shownHeight}) {
+          asked.add(layer);
+          return null;
+        },
+        noticesFor: (_) => const _Silent(),
+      );
+      Layer row(String id) =>
+          Layer(id: LayerId(id), name: id, frames: const []);
+
+      await room(tester, pictures, berth: row('m'));
+      expect(asked.toSet(), {const LayerId('m')});
+      asked.clear();
+      await room(tester, pictures, berth: row('n'));
+      expect(asked.toSet(), {const LayerId('n')}, reason: 'kept, re-berthed');
     });
   });
 }
