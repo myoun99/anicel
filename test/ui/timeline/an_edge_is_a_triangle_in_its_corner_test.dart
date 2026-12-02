@@ -232,16 +232,24 @@ void main() {
                 ),
                 axis: axis,
                 pixels: (origin: origin, devicePixelRatio: ratio),
+                cellExtent: cell,
               ),
             );
             final why = 'cell $cell, $axis, ${edge.name}, ${ratio}x';
+            // Along the frames its edges stand on the device pixels, as its
+            // paper's do (F-604); across them, as they were laid.
+            final along = axis == Axis.horizontal;
+            double device(double edge, {required bool onTheGrid}) =>
+                onTheGrid ? (edge * ratio).roundToDouble() : edge * ratio;
+            final left = device(3, onTheGrid: along);
+            final top = device(2, onTheGrid: !along);
             expect(
               words.sublist(1, 5),
               [
-                timelineGridQ8(3 * ratio),
-                timelineGridQ8(2 * ratio),
-                timelineGridQ8(box.width * ratio),
-                timelineGridQ8(box.height * ratio),
+                timelineGridQ8(left),
+                timelineGridQ8(top),
+                timelineGridQ8(device(3 + box.width, onTheGrid: along) - left),
+                timelineGridQ8(device(2 + box.height, onTheGrid: !along) - top),
               ],
               reason: '$why: the box, from the origin, in device pixels',
             );
@@ -264,6 +272,7 @@ void main() {
       'the device pixels it was counted on — its paper\'s, where it is told '
       'them, else those its box starts in', () async {
     const ratio = 1.5;
+    const cell = 24.0;
     const box = Rect.fromLTWH(10.3, 4.2, 8, 13);
     const color = Color(0xc0204060);
     const grip = (
@@ -283,6 +292,7 @@ void main() {
         pixels: origin == null
             ? timelineGridPixelsFrom(box, ratio)
             : (origin: origin, devicePixelRatio: ratio),
+        cellExtent: cell,
       );
       final image = recorder.endRecording().toImageSync(30, 30);
       final bytes = await image.toByteData();
@@ -299,6 +309,7 @@ void main() {
         grip,
         axis: Axis.horizontal,
         pixels: (origin: from, devicePixelRatio: ratio),
+        cellExtent: cell,
       );
       final at = from * ratio;
       return premultipliedRgbaCopy(
@@ -317,10 +328,11 @@ void main() {
     expect(own, drawn(const Offset(10, 4)));
     expect(own.any((byte) => byte != 0), isTrue);
     // Told its paper's pixels — a tile's, from a span's start a fifth of a
-    // logical pixel along — it is written from them.
+    // logical pixel along — it is written from them: its edge 15.15 device
+    // pixels along them, on the one its paper's stands on there.
     final written = listenToGridShapes().streams;
     await painted(const Offset(0.2, 0));
-    expect(written.single.ops[1], timelineGridQ8((box.left - 0.2) * ratio));
+    expect(written.single.ops[1], timelineGridQ8(15));
     expect(written.single.ops[2], timelineGridQ8(box.top * ratio));
   });
 
@@ -379,6 +391,7 @@ void main() {
         ),
         axis: Axis.horizontal,
         pixels: timelineGridPixelsFrom(box, ratio),
+        cellExtent: 24,
       );
       final image = recorder.endRecording().toImageSync(30, 30);
       final bytes = await image.toByteData();

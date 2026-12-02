@@ -1262,7 +1262,13 @@ class TimelineRowCellsPainter extends CustomPainter
       canvas.save();
       _cutToFrames(canvas, first, past);
       for (final grip in gripsIn(first, past)) {
-        paintBlockEdgeGrip(canvas, grip, axis: axis, pixels: pixels);
+        paintBlockEdgeGrip(
+          canvas,
+          grip,
+          axis: axis,
+          pixels: pixels,
+          cellExtent: frameCellExtent,
+        );
       }
       canvas.restore();
     }

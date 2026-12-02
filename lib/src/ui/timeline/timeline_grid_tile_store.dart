@@ -19,19 +19,10 @@ import '../layout/device_grid.dart';
 import '../text/word_bake.dart';
 import '../text/word_condensation.dart';
 import '../quiet_turns.dart';
-import 'axis_turn.dart'
-    show
-        endAcross,
-        endAlong,
-        offsetAlong,
-        rectAlong,
-        sizeAlong,
-        startAcross,
-        startAlong;
+import 'axis_turn.dart' show endAlong, offsetAlong, sizeAlong, startAlong;
 import 'inbetween_mark_painter.dart' show InbetweenMarkOps;
-import 'timeline_frame_coordinate_policy.dart'
-    show timelineFrameEdgeOnTheGrid;
 import 'timeline_frame_window.dart';
+import 'timeline_grid_shapes.dart' show timelineTileBoxOnTheGrid;
 import '../text/laid_out_glyph.dart';
 import 'timeline_grid_tile_ops.dart';
 import 'timeline_grid_tile_picture.dart';
@@ -1508,7 +1499,13 @@ class TimelineGridTileStore {
       devicePixelRatio: request.devicePixelRatio,
     );
     for (final grip in grips) {
-      writeBlockEdgeGrip(writer, grip, axis: painter.axis, pixels: pixels);
+      writeBlockEdgeGrip(
+        writer,
+        grip,
+        axis: painter.axis,
+        pixels: pixels,
+        cellExtent: painter.frameCellExtent,
+      );
     }
     return writer.build();
   }
@@ -2172,7 +2169,7 @@ void timelineGridEmitSubstrate(
   // decides nothing — every box, corner and colour below is asked of the
   // painter.
   for (final piece in substrate.paper) {
-    final local = timelineTilePaperOnTheGrid(
+    final local = timelineTileBoxOnTheGrid(
       piece.rect.shift(toLocal),
       grid,
       axis: painter.axis,
@@ -2213,29 +2210,6 @@ void timelineGridEmitSubstrate(
   }
 }
 
-/// [rect], tile-local, with its edges along the frames on the tile's
-/// device pixels as every block's edge is painted
-/// ([timelineFrameEdgeOnTheGrid]): two blocks that meet meet on one column
-/// of them, where a key block's B5FDB0 was parted by C3FBBF · C8FCC4
-/// (measured 12-03 at 1.25 and 1.5). Across the frames nothing meets it,
-/// and it is left as it was laid.
-Rect timelineTilePaperOnTheGrid(
-  Rect rect,
-  DeviceGrid grid, {
-  required Axis axis,
-  required double cellExtent,
-}) {
-  double along(double edge) =>
-      timelineFrameEdgeOnTheGrid(edge, cellExtent, grid);
-  return rectAlong(
-    axis,
-    along: (
-      from: along(startAlong(axis, rect)),
-      to: along(endAlong(axis, rect)),
-    ),
-    across: (from: startAcross(axis, rect), to: endAcross(axis, rect)),
-  );
-}
 
 /// [ring] as tile ops, laid over [local] — its rect, tile-local.
 void _emitRing(

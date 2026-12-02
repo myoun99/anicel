@@ -7,6 +7,10 @@ import 'package:gpu_engine/gpu_engine.dart' show gpuGridDrawnOnCpu;
 
 import '../../core/sync_image_upload.dart';
 import '../../native/lost_screen.dart' show ScreenStandsSeen;
+import '../layout/device_grid.dart';
+import 'axis_turn.dart'
+    show endAcross, endAlong, rectAlong, startAcross, startAlong;
+import 'timeline_frame_coordinate_policy.dart' show timelineFrameEdgeOnTheGrid;
 import 'timeline_grid_tile_ops.dart';
 
 /// The device pixels a grid op stream is written in: [devicePixelRatio] to
@@ -24,6 +28,37 @@ TimelineGridPixels timelineGridPixelsFrom(Rect box, double devicePixelRatio) {
       (box.top * dpr).floorToDouble() / dpr,
     ),
     devicePixelRatio: dpr,
+  );
+}
+
+/// [rect] in a shape's own pixels ([TimelineGridPixels]), with its edges
+/// along the frames on those device pixels as every block's edge is painted
+/// ([timelineFrameEdgeOnTheGrid]): two blocks that meet meet on one column
+/// of them, where a key block's B5FDB0 was parted by C3FBBF · C8FCC4
+/// (measured 12-03 at 1.25 and 1.5). Across the frames nothing meets it,
+/// and it is left as it was laid.
+///
+/// A block's paper and its grips alike: 🗣️F-604, a grip is its paper's
+/// corner, inked, 「by one coordinate and one rounding」. ↩️The paper alone
+/// stood on the grid, and where a block's edge fell between two device
+/// pixels its grip stood half of one off it, a column of ink half over the
+/// next block's paper (cut-blocks-need-a-line-between-them ②, 검증/서피스
+/// 12-03: 「391% 에서는 FDFBF5 + CECDC8 두 픽셀」).
+Rect timelineTileBoxOnTheGrid(
+  Rect rect,
+  DeviceGrid grid, {
+  required Axis axis,
+  required double cellExtent,
+}) {
+  double along(double edge) =>
+      timelineFrameEdgeOnTheGrid(edge, cellExtent, grid);
+  return rectAlong(
+    axis,
+    along: (
+      from: along(startAlong(axis, rect)),
+      to: along(endAlong(axis, rect)),
+    ),
+    across: (from: startAcross(axis, rect), to: endAcross(axis, rect)),
   );
 }
 

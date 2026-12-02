@@ -863,6 +863,7 @@ class TimelineRowEditChromePainter extends CustomPainter with RepaintOnProps {
       ),
       axis: resolver.axis,
       pixels: pixels,
+      cellExtent: frameCellExtent,
     );
     final under = grounds?.under(target.rect) ?? const [];
     if (under.isEmpty) {
