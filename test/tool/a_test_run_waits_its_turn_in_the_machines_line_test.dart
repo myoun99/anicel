@@ -422,19 +422,15 @@ void main() {
         decide('a', [waiting('a'), runningAt('s', 1, files: 1, work: 600)]),
         9,
       );
-      // One machine-second more is a long run.
-      expect(
-        decide('a', [waiting('a'), runningAt('s', 1, files: 1, work: 601)]),
-        5,
-      );
+      // One machine-second more is a long run. ↩️It named one file till
+      // 12-02; now a run that names one file is held to it, and what it
+      // cannot take is the other's (`a run takes what the others cannot`).
+      expect(decide('a', [waiting('a'), runningAt('s', 1, work: 601)]), 5);
     });
 
     test('a run that cannot say its work is a long one: an hour of one '
         "suite's time", () {
-      expect(
-        decide('a', [waiting('a'), runningAt('s', 1, files: 1)]),
-        5,
-      );
+      expect(decide('a', [waiting('a'), runningAt('s', 1)]), 5);
       expect(
         turnOrder([
           waiting('u', waited: 100),
