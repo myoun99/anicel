@@ -15,6 +15,7 @@ import 'lane_row_slice.dart';
 import 'memo_token.dart';
 import 'property_lane_model.dart';
 import 'row_berths.dart';
+import 'row_picture.dart' show RowPictures;
 import 'timeline_cell_exposure_state.dart';
 import 'timeline_drag_preview.dart';
 import 'timeline_frame_cells_row.dart';
@@ -96,6 +97,9 @@ typedef TimelineCellsRowFacts = ({
   // tiles (the labels painter exists as a foreground layer precisely so
   // this toggle is a plain repaint, never a re-raster).
   bool showSeconds,
+  // The pictures a BIG row's blocks show (I-187 걸음 3) — the host's one
+  // wiring, by identity: a row stood big or back is a row built again.
+  RowPictures? pictures,
 });
 
 /// A grid as its cells rows see it: what it reads them from, and how it
@@ -158,8 +162,16 @@ TimelineCellsRowFacts timelineCellsRowFacts(
     dragPreview: ByIdentity(hooks.dragPreview),
     seClipMarkerTooltip: hooks.seClipMarkerTooltip,
     showSeconds: hooks.showSeconds,
+    pictures: _blockPicturesOf(row, hooks),
   );
 }
+
+/// The pictures [row]'s blocks show: a big row's, as its rail's
+/// ([TimelineGridHooks.rowPictures]); none on a row at its own height.
+RowPictures? _blockPicturesOf(
+  TimelineDisplayRow row,
+  TimelineGridHooks hooks,
+) => row.big ? hooks.rowPictures : null;
 
 /// The world [row]'s cells row draws as [grid] tells it — what reaches a
 /// kept row past its memo ([BerthRow.world]) with the layer it stands for.
@@ -279,6 +291,7 @@ Widget timelineCellsRowFrom(TimelineDisplayRow row, TimelineCellsRowGrid grid) {
     stepsUntilShown: hooks.stepsUntilShown,
     substrateGeneration: world.substrateGeneration,
     unionLaneFor: hooks.unionLaneForLayer,
+    pictures: _blockPicturesOf(row, hooks),
   );
 }
 

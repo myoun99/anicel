@@ -14,6 +14,7 @@ import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/storyboard_tab_host.dart';
 import 'package:anicel/src/ui/timeline/collapsed_row_overlay.dart';
 import 'package:anicel/src/ui/timeline/row_picture.dart';
+import 'package:anicel/src/ui/timeline/timeline_row_block_pictures.dart';
 import 'package:anicel/src/ui/timeline_tab_host.dart';
 
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
@@ -94,6 +95,25 @@ void main() {
     await tester.pumpAndSettle();
     final picture = picturesIn(TimelineTabHost);
     expect(picture, findsOneWidget, reason: 'the timeline\'s big row');
+    // 걸음 3: its frame blocks show theirs, by the same wiring.
+    final blocks = find.descendant(
+      of: find.byType(TimelineTabHost),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is CustomPaint &&
+            widget.painter is TimelineRowBlockPicturesPainter,
+      ),
+    );
+    expect(blocks, findsOneWidget, reason: 'the big row\'s frame blocks');
+    final blockPainter =
+        tester.widget<CustomPaint>(blocks).painter!
+            as TimelineRowBlockPicturesPainter;
+    expect(blockPainter.layer.id, layer);
+    expect(
+      blockPainter.pictures,
+      tester.widget<RowPicture>(picture).pictures,
+      reason: 'one wiring',
+    );
     await untilThePanelPicturesLand(tester, thumbnails);
     final shown = shownBy(tester, picture, layer);
     expect(shown?.drawn, isTrue, reason: '⛔전제: the cel holds pixels');
@@ -132,15 +152,14 @@ void main() {
 
 /// What [picture] shows of [layer] now, at the height its painter asks at —
 /// the picture it holds.
-RowPictureNow? shownBy(WidgetTester tester, Finder picture, LayerId layer) =>
-    tester
-        .widget<RowPicture>(picture)
-        .pictures
-        .at(
-          layer,
-          shownHeight:
-              tester.getSize(picture).height * tester.view.devicePixelRatio,
-        );
+RowPictureNow? shownBy(WidgetTester tester, Finder picture, LayerId layer) {
+  final pictures = tester.widget<RowPicture>(picture).pictures;
+  return pictures.at(
+    layer,
+    pictures.standsAt(layer),
+    shownHeight: tester.getSize(picture).height * tester.view.devicePixelRatio,
+  );
+}
 
 /// [image]'s pixel by its bottom right corner, as ARGB — a pixel clear of
 /// the edges a reduction reads past; null for no image.

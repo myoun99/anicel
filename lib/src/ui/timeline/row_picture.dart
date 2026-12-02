@@ -1,3 +1,4 @@
+import 'dart:typed_data' show Float64List;
 import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
@@ -8,10 +9,10 @@ import '../canvas/paper_background.dart' show paintAbsentPlane;
 import '../panel_picture_paint.dart';
 import 'berth_row.dart';
 
-/// What a big row shows of the cel it stands on at the cursor: [image]
-/// where a picture of it is in hand — null while one is still to come — on
-/// a [canvas] of its cut's shape, and whether a cel with pixels stands
-/// there at all ([drawn]); none, and the canvas shows the checker alone.
+/// What a big row shows of the cel it stands on at a frame: [image] where
+/// a picture of it is in hand — null while one is still to come — on a
+/// [canvas] of its cut's shape, and whether a cel with pixels stands there
+/// at all ([drawn]); none, and the canvas shows the checker alone.
 ///
 /// 🗣️I-187 (유저 2026-12-02): Q3 「R2 — R1 + 그 아래 이 행의 지금 프레임 그림
 /// 한 장」 · Q7 「왼쪽에 한 장」 · Q11 E1 「캔버스 크기 체크무늬(TVP 처럼)」.
@@ -22,30 +23,59 @@ typedef RowPictureNow = ({ui.Size canvas, ui.Image? image, bool drawn});
 /// 「Q3 R2 의 그림은 48px 높이」, the height the answers were drawn at).
 const double rowPictureInset = 4;
 
-/// The pictures a rail's big rows show, as its host wires them — one for
-/// the rail's life, as its verbs are, so no row is kept by it.
+/// The pictures a big row shows — on its rail, and on its frame blocks
+/// (I-187 걸음 3) — as their host wires them: one for the rail's life, as
+/// its verbs are, so no row is kept by it.
 ///
-/// [at] is [layer]'s row's picture now, for a box [shownHeight] device
-/// pixels tall — null for a row that shows no cel (a camera, an SE, a
-/// transition, a folder). [noticesFor] says when it may have changed: the
-/// cursor moved, a picture of its cut landed or was let go, a cel of it
-/// was drawn on.
+/// [at] is [layer]'s row's picture at [frame], the cel its layer shows
+/// there, for a box [shownHeight] device pixels tall — null for a row that
+/// shows no cel (a camera, an SE, a transition, a folder). [standsAt] is
+/// the frame its row stands on, whose picture its rail shows.
+/// [noticesFor] says when a picture of it may have changed: a picture of
+/// its cut landed or was let go, a cel of it was drawn on, its cut was
+/// left. [cursor] says when the frame a row stands on may have moved — what
+/// a frame block's picture, which stands on its own frame, never waits on.
 typedef RowPictures = ({
-  RowPictureNow? Function(LayerId layer, {required double shownHeight}) at,
+  int Function(LayerId layer) standsAt,
+  RowPictureNow? Function(
+    LayerId layer,
+    int frame, {
+    required double shownHeight,
+  })
+  at,
   Listenable Function(LayerId layer) noticesFor,
+  Listenable cursor,
 });
 
-/// [layer]'s picture as its big row shows it ([RowPictures]): its cut's
-/// canvas held to the box's top left (Q7 「왼쪽에 한 장」), the canvas an
-/// absent plane on screen — the app's checker ([paintAbsentPlane]) — and
-/// the cel's picture over it, drawn on the canvas's paper
-/// (`PanelPictures.cel`, Q12), so the checker shows through it only where
-/// the paper is off.
+/// [now] in [room] as a big row shows it: its cut's canvas held to the
+/// room's top left (Q7 「왼쪽에 한 장」 · 「프레임은 왼쪽에 딱붙게」), the
+/// canvas an absent plane on screen — the app's checker
+/// ([paintAbsentPlane]; [screen] is the canvas's transform at the top of
+/// the painter's `paint`) — and the cel's picture over it, drawn on the
+/// canvas's paper (`PanelPictures.cel`, Q12), so the checker shows through
+/// it only where the paper is off. Its rail's picture and each of its frame
+/// blocks' are this one draw.
 ///
 /// The picture is drawn as a panel's is ([paintPanelPicture]): a picture
 /// still to come shows the wash a panel's does while it waits; one in hand
 /// at another width stands in until this one lands
 /// (`StoryboardCutThumbnailStore.celPictureFor`).
+void paintRowPicture(
+  Canvas canvas,
+  RowPictureNow now,
+  Rect room, {
+  required Float64List screen,
+}) {
+  final box = containRect(now.canvas, room, lead: 0);
+  paintAbsentPlane(canvas, box, screen: screen, antiAlias: true);
+  if (now.drawn) {
+    paintPanelPicture(canvas, now.image, box);
+  }
+}
+
+/// [layer]'s picture at the frame its row stands on
+/// ([RowPictures.standsAt]), drawn as a big row shows one
+/// ([paintRowPicture]).
 ///
 /// Of the layer its kept row stands for NOW ([BerthRow.of]) — [layer] is
 /// the one it was built for (I-57 ㉣).
@@ -70,7 +100,12 @@ class _RowPicturePainter extends CustomPainter {
     required this.layer,
     required this.pictures,
     required this.devicePixelRatio,
-  }) : super(repaint: pictures.noticesFor(layer));
+  }) : super(
+         repaint: Listenable.merge([
+           pictures.noticesFor(layer),
+           pictures.cursor,
+         ]),
+       );
 
   final LayerId layer;
   final RowPictures pictures;
@@ -80,21 +115,18 @@ class _RowPicturePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final now = pictures.at(
       layer,
+      pictures.standsAt(layer),
       shownHeight: size.height * devicePixelRatio,
     );
     if (now == null) {
       return;
     }
-    final box = containRect(now.canvas, Offset.zero & size, lead: 0);
-    paintAbsentPlane(
+    paintRowPicture(
       canvas,
-      box,
+      now,
+      Offset.zero & size,
       screen: canvas.getTransform(),
-      antiAlias: true,
     );
-    if (now.drawn) {
-      paintPanelPicture(canvas, now.image, box);
-    }
   }
 
   @override

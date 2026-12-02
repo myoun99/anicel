@@ -295,8 +295,7 @@ void main() {
         'picture once it lands, over its cut\'s canvas; a cel with no '
         'pixels and a gap show the checker alone', (tester) async {
       final (:session, :store, :pictures, :drawn) = rows();
-      RowPictureNow? a() =>
-          pictures.at(const LayerId('a'), shownHeight: 48);
+      RowPictureNow? a() => standing(pictures, const LayerId('a'));
       expect(session.activeCutId, const CutId('one'), reason: '⛔전제');
 
       session.selectFrameIndex(1);
@@ -320,36 +319,62 @@ void main() {
       final (:session, :store, :pictures, :drawn) = rows();
       session.selectFrameIndex(4);
       expect(
-        pictures.at(const LayerId('cam'), shownHeight: 48),
+        standing(pictures, const LayerId('cam')),
         isNull,
         reason: 'a camera row has no cel to show',
       );
-      final b = pictures.at(const LayerId('b'), shownHeight: 48);
+      expect(pictures.standsAt(const LayerId('b')), 0);
+      final b = standing(pictures, const LayerId('b'));
       expect(b?.drawn, isTrue, reason: 'g1 at its first frame, inked');
       await shownUntilIdle(
         tester,
         store,
-        () => pictures.at(const LayerId('b'), shownHeight: 48),
+        () => standing(pictures, const LayerId('b')),
       );
       expect(drawn, [('g1', 0)]);
     });
 
-    testWidgets('a row\'s picture hears the cursor, an edit of its cut and '
-        'a landing of its picture', (tester) async {
+    testWidgets('🚨a frame block shows the cel at the frame it starts on, '
+        'wherever the cursor stands (I-187 걸음 3)', (tester) async {
+      final (:session, :store, :pictures, :drawn) = rows();
+      session.selectFrameIndex(8);
+      expect(
+        standing(pictures, const LayerId('a'))?.drawn,
+        isFalse,
+        reason: '⛔전제: the cursor stands in the gap',
+      );
+      RowPictureNow? block(int start) =>
+          pictures.at(const LayerId('a'), start, shownHeight: 57);
+      expect(block(0)?.drawn, isTrue, reason: 'f1, inked');
+      expect(block(3)?.drawn, isFalse, reason: 'f2 holds no pixels');
+      await shownUntilIdle(tester, store, () => block(0));
+      expect(drawn, [('f1', 0)], reason: 'its own cel, at its own frame');
+      expect(block(0)?.image, isNotNull);
+    });
+
+    testWidgets('a row\'s pictures hear an edit of its cut and a landing; '
+        'the frame it stands on, the cursor — which a block never waits on',
+        (tester) async {
       final (:session, :store, :pictures, drawn: _) = rows();
       var heard = 0;
+      var stood = 0;
       pictures
           .noticesFor(const LayerId('a'))
           .addListener(() => heard += 1);
+      pictures.cursor.addListener(() => stood += 1);
       session.selectFrameIndex(2);
-      expect(heard, greaterThan(0), reason: 'the cursor');
+      expect(stood, greaterThan(0), reason: 'the cursor');
+      expect(pictures.standsAt(const LayerId('a')), 2);
       heard = 0;
       await shownUntilIdle(
         tester,
         store,
-        () => pictures.at(const LayerId('a'), shownHeight: 48),
+        () => standing(pictures, const LayerId('a')),
       );
       expect(heard, greaterThan(0), reason: 'its picture landed');
+      heard = 0;
+      session.selectFrameIndex(1);
+      expect(heard, 0, reason: 'a step of the cursor alone');
     });
   });
 
@@ -383,7 +408,8 @@ void main() {
       final asked = <(LayerId, double)>[];
       return (
         pictures: (
-          at: (layer, {required shownHeight}) {
+          standsAt: (_) => 0,
+          at: (layer, _, {required shownHeight}) {
             asked.add((layer, shownHeight));
             return (
               canvas: const ui.Size(16, 9),
@@ -392,6 +418,7 @@ void main() {
             );
           },
           noticesFor: (_) => const _Silent(),
+          cursor: const _Silent(),
         ),
         asked: asked,
       );
@@ -538,8 +565,10 @@ void main() {
 
     Future<ui.Image> shot(WidgetTester tester, RowPictureNow now) async {
       await room(tester, (
-        at: (_, {required shownHeight}) => now,
+        standsAt: (_) => 0,
+        at: (_, _, {required shownHeight}) => now,
         noticesFor: (_) => const _Silent(),
+        cursor: const _Silent(),
       ));
       return painted(tester);
     }
@@ -613,8 +642,10 @@ void main() {
         drawn: false,
       );
       await room(tester, (
-        at: (_, {required shownHeight}) => now,
+        standsAt: (_) => 0,
+        at: (_, _, {required shownHeight}) => now,
         noticesFor: (_) => notice,
+        cursor: const _Silent(),
       ));
       expect(
         await pixel(tester, await painted(tester), 4, 24),
@@ -628,15 +659,51 @@ void main() {
       expect(await pixel(tester, await painted(tester), 4, 24), red);
     });
 
+    testWidgets('🚨it shows the frame its row stands on, and the cursor '
+        'moving paints it again at the frame it stands on then', (
+      tester,
+    ) async {
+      const red = Color(0xFFFF0000);
+      final cel = (await tester.runAsync(() => solidImage(16, 9, red)))!;
+      addTearDown(cel.dispose);
+      final cursor = ValueNotifier(3);
+      addTearDown(cursor.dispose);
+      final asked = <int>[];
+      await room(tester, (
+        standsAt: (_) => cursor.value,
+        at: (_, frame, {required shownHeight}) {
+          asked.add(frame);
+          return frame == 7
+              ? (canvas: const ui.Size(16, 9), image: cel, drawn: true)
+              : (canvas: const ui.Size(16, 9), image: null, drawn: false);
+        },
+        noticesFor: (_) => const _Silent(),
+        cursor: cursor,
+      ));
+      expect(asked.toSet(), {3});
+      expect(
+        await pixel(tester, await painted(tester), 4, 24),
+        isNot(red),
+        reason: '⛔전제: frame 3 holds no cel',
+      );
+
+      cursor.value = 7;
+      await tester.pump();
+      expect(asked.last, 7);
+      expect(await pixel(tester, await painted(tester), 4, 24), red);
+    });
+
     testWidgets('it shows the layer its kept row stands for now — not the '
         'one it was built for (I-57 ㉣)', (tester) async {
       final asked = <LayerId>[];
       final RowPictures pictures = (
-        at: (layer, {required shownHeight}) {
+        standsAt: (_) => 0,
+        at: (layer, _, {required shownHeight}) {
           asked.add(layer);
           return null;
         },
         noticesFor: (_) => const _Silent(),
+        cursor: const _Silent(),
       );
       Layer row(String id) =>
           Layer(id: LayerId(id), name: id, frames: const []);
@@ -649,6 +716,10 @@ void main() {
     });
   });
 }
+
+/// [layer]'s picture where its row stands — what its rail shows.
+RowPictureNow? standing(RowPictures pictures, LayerId layer) =>
+    pictures.at(layer, pictures.standsAt(layer), shownHeight: 48);
 
 /// A notice no one gives.
 class _Silent implements Listenable {

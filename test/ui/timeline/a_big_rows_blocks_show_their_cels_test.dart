@@ -1,0 +1,310 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/frame.dart';
+import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/timeline_exposure.dart';
+import 'package:anicel/src/ui/panel_picture_paint.dart'
+    show panelPartingWidth;
+import 'package:anicel/src/ui/storyboard_cut_blocks_painter.dart'
+    show StoryboardCutBlocksPainter;
+import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
+import 'package:anicel/src/ui/timeline/row_picture.dart';
+import 'package:anicel/src/ui/timeline/timeline_beat_lines.dart'
+    show timelineRowPaperExtent;
+import 'package:anicel/src/ui/timeline/timeline_frame_cells_row.dart';
+import 'package:anicel/src/ui/timeline/timeline_row_block_pictures.dart';
+
+import '../../helpers/exposure_of.dart';
+import '../../helpers/screens_left_of_the_engine.dart';
+import 'timeline_frame_geometry_probe.dart';
+
+/// 🗣️I-187 (유저 2026-12-02) 걸음 3 — 「블록 그림(컷 블록과 같은 코드)」: a
+/// big drawing row's frame blocks in thumbnail mode — Q4 「컷 블록과 완벽히
+/// 같은 상태」, 「프레임은 왼쪽에 딱붙게」, Q11 E1 「캔버스 크기
+/// 체크무늬(TVP 처럼)」. Each block's strip is a plate with the cel the
+/// block shows held to its left, standing in from the block's ends by the
+/// cut block's parting; the bands are the block's paper, under it.
+void main() {
+  itsTestsLeaveScreensOfTheEngine({ScreensLeft.ofAShot});
+
+  const cell = 24.0;
+  const row = 84.0;
+  const plate = Color(0xFF102030);
+  const red = Color(0xFFFF0000);
+
+  /// f1 over [0, 3), f2 over [3, 5), a gap over [5, 8), f3 over [8, 12).
+  final layer = Layer(
+    id: const LayerId('a'),
+    name: 'A',
+    kind: LayerKind.animation,
+    frames: [
+      for (final id in ['f1', 'f2', 'f3'])
+        Frame(id: FrameId(id), duration: 1, strokes: const []),
+    ],
+    timeline: const {
+      0: TimelineExposure.drawing(FrameId('f1'), length: 3),
+      3: TimelineExposure.drawing(FrameId('f2'), length: 2),
+      8: TimelineExposure.drawing(FrameId('f3'), length: 4),
+    },
+  );
+
+  Future<ui.Image> solidImage(int width, int height, Color color) async {
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder).drawRect(
+      Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+      Paint()..color = color,
+    );
+    final picture = recorder.endRecording();
+    try {
+      return await picture.toImage(width, height);
+    } finally {
+      picture.dispose();
+    }
+  }
+
+  /// A row of 16:9 cels: f1's picture in hand, f2 with no pixels, f3's
+  /// still to come — noting each frame asked, and at what height.
+  ({RowPictures pictures, List<(int, double)> asked}) cels(ui.Image f1) {
+    final asked = <(int, double)>[];
+    return (
+      pictures: (
+        standsAt: (_) => 0,
+        at: (_, frame, {required shownHeight}) {
+          asked.add((frame, shownHeight));
+          return switch (frame) {
+            0 => (canvas: const ui.Size(16, 9), image: f1, drawn: true),
+            3 => (canvas: const ui.Size(16, 9), image: null, drawn: false),
+            _ => (canvas: const ui.Size(16, 9), image: null, drawn: true),
+          };
+        },
+        noticesFor: (_) => const _Silent(),
+        cursor: const _Silent(),
+      ),
+      asked: asked,
+    );
+  }
+
+  group('what a big row\'s blocks show', () {
+    final boundary = GlobalKey();
+
+    Future<ui.Image> painted(
+      WidgetTester tester,
+      RowPictures pictures,
+    ) async {
+      await tester.pumpWidget(
+        Center(
+          child: RepaintBoundary(
+            key: boundary,
+            child: SizedBox(
+              width: 16 * cell,
+              height: row,
+              child: CustomPaint(
+                painter: TimelineRowBlockPicturesPainter(
+                  layer: layer,
+                  geometry: testFrameGeometry(
+                    frameCellExtent: cell,
+                    frameEndIndexExclusive: 16,
+                  ),
+                  crossAxisExtent: row,
+                  pictures: pictures,
+                  plate: plate,
+                  devicePixelRatio: 1,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      return (await tester.runAsync(
+        () =>
+            (boundary.currentContext!.findRenderObject()!
+                    as RenderRepaintBoundary)
+                .toImage(),
+      ))!;
+    }
+
+    Future<Color> pixel(
+      WidgetTester tester,
+      ui.Image image,
+      double x,
+      double y,
+    ) async {
+      final bytes = (await tester.runAsync(
+        () => image.toByteData(format: ui.ImageByteFormat.rawRgba),
+      ))!;
+      final at = (y.toInt() * image.width + x.toInt()) * 4;
+      return Color.fromARGB(
+        bytes.getUint8(at + 3),
+        bytes.getUint8(at),
+        bytes.getUint8(at + 1),
+        bytes.getUint8(at + 2),
+      );
+    }
+
+    final strip = StoryboardCutBlocksPainter.stripBandOf(
+      timelineRowPaperExtent(row),
+    );
+    final stripTop = strip.top;
+    final stripBottom = strip.top + strip.height;
+    const nothing = Color(0x00000000);
+
+    testWidgets('🚨each block asks for the cel at the frame it starts on, '
+        'as many device pixels tall as its strip', (tester) async {
+      final f1 = (await tester.runAsync(() => solidImage(16, 9, red)))!;
+      addTearDown(f1.dispose);
+      final (:pictures, :asked) = cels(f1);
+      await painted(tester, pictures);
+      expect(asked.map((ask) => ask.$1).toSet(), {0, 3, 8});
+      expect(asked.map((ask) => ask.$2).toSet(), {strip.height});
+    });
+
+    testWidgets('🚨its cel on the plate, held to the block\'s left past the '
+        'parting; the bands, the partings and the gaps are the paper\'s', (
+      tester,
+    ) async {
+      final f1 = (await tester.runAsync(() => solidImage(16, 9, red)))!;
+      addTearDown(f1.dispose);
+      final image = await painted(tester, cels(f1).pictures);
+      const left = panelPartingWidth;
+      // f1's slot is 70 wide: its 16:9 canvas fills it across, and the
+      // plate shows under it.
+      expect(await pixel(tester, image, left + 1, stripTop + 1), red);
+      expect(await pixel(tester, image, 3 * cell - 2, stripTop + 1), red);
+      expect(
+        await pixel(tester, image, left + 1, stripBottom - 2),
+        plate,
+        reason: 'the plate, under the picture held to the top',
+      );
+      expect(
+        await pixel(tester, image, 0, stripTop + 1),
+        nothing,
+        reason: 'the parting at the block\'s start',
+      );
+      expect(
+        await pixel(tester, image, 3 * cell - 1, stripTop + 1),
+        nothing,
+        reason: 'the parting at its end',
+      );
+      expect(
+        await pixel(tester, image, left + 1, stripTop - 2),
+        nothing,
+        reason: 'the top band',
+      );
+      expect(
+        await pixel(tester, image, left + 1, stripBottom + 2),
+        nothing,
+        reason: 'the bottom band',
+      );
+      expect(
+        await pixel(tester, image, 6 * cell, row / 2),
+        nothing,
+        reason: 'a gap is no block',
+      );
+    });
+
+    testWidgets('a cel with no pixels shows its canvas\'s checker on the '
+        'plate; one still to come, the wash a panel waits on', (
+      tester,
+    ) async {
+      final f1 = (await tester.runAsync(() => solidImage(16, 9, red)))!;
+      addTearDown(f1.dispose);
+      final image = await painted(tester, cels(f1).pictures);
+      final empty = await pixel(tester, image, 3 * cell + 3, stripTop + 1);
+      expect(empty.a, 1.0, reason: 'the checker is opaque');
+      expect(empty, isNot(anyOf(plate, red)));
+      expect(
+        await pixel(tester, image, 3 * cell + 3, stripBottom - 2),
+        plate,
+        reason: 'its canvas is 46 × 26 of the 57 tall strip',
+      );
+      expect(
+        await pixel(tester, image, 8 * cell + 3, stripTop + 1),
+        AppColors.washUp,
+      );
+    });
+  });
+
+  group('a big row\'s cells row', () {
+    Widget host({
+      required RowPictures? pictures,
+      required ValueChanged<int> onSelectFrame,
+    }) => MaterialApp(
+      home: Scaffold(
+        body: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 16 * cell,
+            height: row,
+            child: TimelineFrameCellsRow(
+              layer: layer,
+              drawnFrameCount: 16,
+              geometry: testFrameGeometry(
+                frameCellExtent: cell,
+                frameEndIndexExclusive: 16,
+              ),
+              crossAxisExtent: row,
+              exposureStateForLayer: exposureOf,
+              onSelectLayer: (_) {},
+              onSelectFrame: onSelectFrame,
+              pictures: pictures,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    Finder blockPictures() => find.byWidgetPredicate(
+      (widget) =>
+          widget is CustomPaint &&
+          widget.painter is TimelineRowBlockPicturesPainter,
+    );
+
+    testWidgets('🚨a row handed pictures lays its blocks\' over its cells, of '
+        'the layer it shows; a row handed none lays none', (tester) async {
+      final f1 = (await tester.runAsync(() => solidImage(16, 9, red)))!;
+      addTearDown(f1.dispose);
+      final (:pictures, asked: _) = cels(f1);
+      await tester.pumpWidget(host(pictures: pictures, onSelectFrame: (_) {}));
+      expect(blockPictures(), findsOneWidget);
+      final painter =
+          tester.widget<CustomPaint>(blockPictures()).painter!
+              as TimelineRowBlockPicturesPainter;
+      expect(painter.layer.id, layer.id);
+      expect(painter.pictures, pictures);
+
+      await tester.pumpWidget(host(pictures: null, onSelectFrame: (_) {}));
+      expect(blockPictures(), findsNothing);
+    });
+
+    testWidgets('🚨a press on a block\'s picture is a press on its cell — '
+        'the picture is something to look at', (tester) async {
+      final f1 = (await tester.runAsync(() => solidImage(16, 9, red)))!;
+      addTearDown(f1.dispose);
+      final picked = <int>[];
+      await tester.pumpWidget(
+        host(pictures: cels(f1).pictures, onSelectFrame: picked.add),
+      );
+      final rowRect = tester.getRect(find.byType(TimelineFrameCellsRow));
+      await tester.tapAt(rowRect.topLeft + const Offset(cell * 1.5, row / 2));
+      await tester.pumpAndSettle();
+      expect(picked, [1]);
+    });
+  });
+}
+
+/// A notice no one gives.
+class _Silent implements Listenable {
+  const _Silent();
+
+  @override
+  void addListener(VoidCallback listener) {}
+
+  @override
+  void removeListener(VoidCallback listener) {}
+}
