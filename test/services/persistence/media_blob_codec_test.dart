@@ -80,7 +80,7 @@ void main() {
         basePath: '${directory.path.replaceAll(r'\', '/')}/entry',
         length: source.length,
         readInto: mediaBytesReader(source),
-        pcm16Channels: pcm16Channels,
+        framing: MediaFraming(pcm16Channels: pcm16Channels),
       );
       return (
         framed: written.framed,
@@ -172,6 +172,28 @@ void main() {
 
       expect(filtersOf(told.entry), everyElement(0));
       expect(told.back, pcm);
+    });
+
+    test('a block that presses to more than its index word can hold is not '
+        'framed — the file is stored as it is', () {
+      // A block of noise past the bound, and zeros behind it that win the
+      // allowance back: framing would pay, but the first length would run
+      // into the filter's byte.
+      const blockBytes = MediaBlobHeader.blockLengthBound + 4096;
+      final random = Random(13);
+      final source = Uint8List(blockBytes + 3 * 1024 * 1024);
+      for (var i = 0; i < blockBytes; i += 1) {
+        source[i] = random.nextInt(256);
+      }
+      final written = writeMediaBlob(
+        basePath: '${directory.path.replaceAll(r'\', '/')}/entry',
+        length: source.length,
+        readInto: mediaBytesReader(source),
+        framing: const MediaFraming(blockBytes: blockBytes),
+      );
+
+      expect(written.framed, isFalse);
+      expect(mediaAppFileSource(written.path).readSync(), source);
     });
 
     test('a file longer than one block gets one index entry per block', () {
@@ -287,7 +309,7 @@ void main() {
         final written = writeMediaBlob(
           basePath: '${directory.path.replaceAll(r'\', '/')}/entry',
           length: noise.length,
-          blockBytes: block,
+          framing: const MediaFraming(blockBytes: block),
           readInto: (buffer, position, size) {
             biggest = size > biggest ? size : biggest;
             return read(buffer, position, size);

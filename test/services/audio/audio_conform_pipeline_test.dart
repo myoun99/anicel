@@ -13,8 +13,9 @@ import 'package:anicel/src/services/persistence/anicel_incremental_writer.dart'
     show anicelCrc32;
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/services/persistence/app_save_settings.dart';
+import 'package:anicel/src/native/qa_cel_compressor.dart';
 import 'package:anicel/src/services/persistence/media_blob_codec.dart'
-    show mediaFramedOrPlainPaths;
+    show MediaBlobHeader, mediaFramedEntrySuffix, mediaFramedOrPlainPaths;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import '../../helpers/audio_resampler_reference.dart';
 import '../../helpers/conform_file_path.dart';
@@ -310,6 +311,30 @@ void main() {
       expect(log, isEmpty, reason: 'no filter should run at equal rates');
       expect(File(conformFilePathOrNull(result.conformBytes)!).existsSync(), isTrue);
       expect(result.peaks!.peaks, isNotEmpty);
+    });
+
+    test('🎯a conform is kept predicted for its own channels — every block '
+        'its index names says so (keep-every-save-light, 2026-12-03)', () {
+      final result = pipelineFor().ensureConform(
+        sourcePath: writeSource('stereo.wav', channels: 2),
+        conformPath: '${temp.path}/Conformed/stereo.wav.wav',
+      );
+
+      final kept = conformFilePathOrNull(result.conformBytes)!;
+      expect(kept, endsWith(mediaFramedEntrySuffix));
+      final index = ByteData.sublistView(File(kept).readAsBytesSync());
+      expect(
+        [
+          for (var i = 0; i < index.getUint32(12, Endian.little); i += 1)
+            index.getUint32(
+                  MediaBlobHeader.prefixLength + 4 * i,
+                  Endian.little,
+                ) >>
+                24,
+        ],
+        allOf(isNotEmpty, everyElement(QaCelCompressor.pcm16FilterOf(2))),
+      );
+      expect(QaCelCompressor.pcm16FilterOf(2), isNot(0));
     });
 
     test('an unwritable cache costs a re-decode, never the sound', () {

@@ -263,6 +263,24 @@ class MediaBlobHeader {
   }
 }
 
+/// How [writeMediaBlob] cuts a file into blocks and presses each.
+class MediaFraming {
+  const MediaFraming({
+    this.blockBytes = mediaBlockBytes,
+    this.pcm16Channels = 0,
+  });
+
+  /// Uncompressed bytes a block ([MediaBlobHeader.blockBytes]).
+  final int blockBytes;
+
+  /// The file is 16-bit PCM of this many channels — a conform — whose
+  /// blocks the engine predicts before zstd ([MediaBlobHeader.blockFilter]);
+  /// 0 for anything else. ⛔The user's media are never told it: a WAV's
+  /// samples sit behind a header of its own length, and the filter would
+  /// be guessing where they begin.
+  final int pcm16Channels;
+}
+
 /// Writes the entry for [length] bytes at [basePath] — framed when framing
 /// actually pays — and answers where it landed.
 ///
@@ -309,17 +327,12 @@ class MediaBlobHeader {
 /// handle passes it straight in rather than reopening once a block.
 /// ⚠️Each read goes from the file's first byte on ([mediaBlobReadsAtMost]).
 ///
-/// [pcm16Channels] says the file is 16-bit PCM of that many channels — a
-/// conform — whose blocks the engine predicts before zstd
-/// ([MediaBlobHeader.blockFilter]); 0 for anything else. ⛔The user's media
-/// are never told it: a WAV's samples sit behind a header of its own
-/// length, and the filter would be guessing where they begin.
+/// [framing] is how the blocks are cut and pressed ([MediaFraming]).
 ({String path, bool framed}) writeMediaBlob({
   required String basePath,
   required int length,
   required int Function(Uint8List buffer, int position, int size) readInto,
-  int blockBytes = mediaBlockBytes,
-  int pcm16Channels = 0,
+  MediaFraming framing = const MediaFraming(),
 }) {
   // ⛔Written to a neighbour and renamed, and here that is not only about
   // torn files: framedness is not known until the last block, so the bytes
@@ -329,17 +342,11 @@ class MediaBlobHeader {
   final out = part.openSync(mode: FileMode.write);
   bool framed;
   try {
-    framed = _writeFramedBlocks(
-      out,
-      length,
-      readInto,
-      blockBytes,
-      pcm16Channels,
-    );
+    framed = _writeFramedBlocks(out, length, readInto, framing);
     if (!framed) {
       out.setPositionSync(0);
       out.truncateSync(0);
-      _writeVerbatim(out, length, readInto, blockBytes);
+      _writeVerbatim(out, length, readInto, framing.blockBytes);
     }
   } finally {
     out.closeSync();
@@ -429,12 +436,12 @@ bool _writeFramedBlocks(
   RandomAccessFile out,
   int length,
   int Function(Uint8List, int, int) readInto,
-  int blockBytes,
-  int pcm16Channels,
+  MediaFraming framing,
 ) {
   if (length <= 0) {
     return false;
   }
+  final MediaFraming(:blockBytes, :pcm16Channels) = framing;
   final filter = pcm16Channels > 0
       ? QaCelCompressor.pcm16FilterOf(pcm16Channels)
       : 0;

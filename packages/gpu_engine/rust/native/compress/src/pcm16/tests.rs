@@ -106,3 +106,24 @@ fn a_filter_this_build_does_not_know_is_refused() {
     }
     assert!(!restore(&mut block, &mut [0u8; 4], 0x11), "a scratch too small");
 }
+
+#[test]
+fn the_export_predicts_in_place_or_touches_nothing() {
+    let original = wave(1000, 2);
+    let mut expected = original.clone();
+    predict(&mut expected, 2);
+    let mut block = original.clone();
+    // SAFETY: `block` holds the bytes named.
+    assert_eq!(unsafe { crate::qa_pcm16_predict(block.as_mut_ptr(), block.len() as i64, 2) }, 1);
+    assert_eq!(block, expected);
+    for channels in [-1, 0, 16] {
+        let mut block = original.clone();
+        // SAFETY: as above.
+        let answer = unsafe { crate::qa_pcm16_predict(block.as_mut_ptr(), block.len() as i64, channels) };
+        assert_eq!((answer, &block), (0, &original), "{channels} channels");
+    }
+    // SAFETY: a null pointer is refused before it is read.
+    assert_eq!(unsafe { crate::qa_pcm16_predict(std::ptr::null_mut(), 8, 2) }, 0);
+    assert_eq!(crate::qa_pcm16_filter_id(2), 0x12);
+    assert_eq!(crate::qa_pcm16_filter_id(-1), 0);
+}

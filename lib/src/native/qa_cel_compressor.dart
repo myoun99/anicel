@@ -24,16 +24,10 @@ external int _compress(
   int srcSize,
 );
 
-@Native<Int64 Function(Pointer<Uint8>, Int64, Pointer<Uint8>, Int64, Int64)>(
-  symbol: 'qa_zstd_compress_pcm16',
+@Native<Int64 Function(Pointer<Uint8>, Int64, Int64)>(
+  symbol: 'qa_pcm16_predict',
 )
-external int _compressPcm16(
-  Pointer<Uint8> dst,
-  int dstCapacity,
-  Pointer<Uint8> src,
-  int srcSize,
-  int channels,
-);
+external int _pcm16Predict(Pointer<Uint8> data, int size, int channels);
 
 @Native<Int64 Function(Int64)>(symbol: 'qa_pcm16_filter_id')
 external int _pcm16FilterId(int channels);
@@ -89,10 +83,14 @@ abstract final class QaCelCompressor {
   /// first (the engine's `compress::pcm16`, which says why) — a conform's
   /// block, which its framed index names by [pcm16FilterOf]. Null where the
   /// engine refused, [channels] among the reasons.
+  ///
+  /// The prediction is made on the native copy [_pressed] presses
+  /// ([withNativeBytes]), never on [bytes].
   static Uint8List? compressPcm16(Uint8List bytes, int channels) => _pressed(
     bytes,
-    (dst, capacity, src) =>
-        _compressPcm16(dst, capacity, src, bytes.length, channels),
+    (dst, capacity, src) => _pcm16Predict(src, bytes.length, channels) == 0
+        ? 0
+        : _compress(dst, capacity, src, bytes.length),
   );
 
   /// The byte a framed index carries beside each block [compressPcm16]

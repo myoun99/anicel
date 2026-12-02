@@ -186,38 +186,29 @@ pub unsafe extern "C" fn qa_zstd_compress(dst: *mut u8, dst_capacity: i64, src: 
     compress(dst, src).map_or(0, |written| written as i64)
 }
 
-/// [`qa_zstd_compress`] of `src` as 16-bit PCM of `channels` channels,
-/// predicted first ([`pcm16`]) — a conform's block, which the framed
-/// index then names by [`qa_pcm16_filter_id`]. 0 where `channels` is not
-/// a count the index can name, as for any refusal.
+/// The `size` bytes at `data`, predicted in place as 16-bit PCM of
+/// `channels` channels ([`pcm16`]) — a conform's block, before the app's
+/// writer hands it to [`qa_zstd_compress`] and names it in the framed index
+/// by [`qa_pcm16_filter_id`]. 1, or 0 — nothing touched — where `channels`
+/// is not a count the index can name.
 ///
 /// # Safety
-/// As [`qa_zstd_compress`].
+/// `data` is null or holds `size` bytes the caller lets this write.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn qa_zstd_compress_pcm16(
-    dst: *mut u8,
-    dst_capacity: i64,
-    src: *const u8,
-    src_size: i64,
-    channels: i64,
-) -> i64 {
-    if dst.is_null() || src.is_null() || dst_capacity <= 0 || src_size <= 0 {
+pub unsafe extern "C" fn qa_pcm16_predict(data: *mut u8, size: i64, channels: i64) -> i64 {
+    let Some(channels) = usize::try_from(channels).ok().filter(|&n| pcm16::filter_id(n).is_some()) else {
         return 0;
-    }
-    if pcm16::filter_id(channels as usize).is_none() {
+    };
+    if data.is_null() || size <= 0 {
         return 0;
     }
     // SAFETY: the caller's contract.
-    let (dst, src) = unsafe {
-        (std::slice::from_raw_parts_mut(dst, dst_capacity as usize), std::slice::from_raw_parts(src, src_size as usize))
-    };
-    let mut predicted = src.to_vec();
-    pcm16::predict(&mut predicted, channels as usize);
-    compress(dst, &predicted).map_or(0, |written| written as i64)
+    pcm16::predict(unsafe { std::slice::from_raw_parts_mut(data, size as usize) }, channels);
+    1
 }
 
 /// The byte a framed index carries beside each block
-/// [`qa_zstd_compress_pcm16`] wrote for `channels` channels, or 0 where it
+/// [`qa_pcm16_predict`] predicted for `channels` channels, or 0 where it
 /// can name none.
 #[unsafe(no_mangle)]
 pub extern "C" fn qa_pcm16_filter_id(channels: i64) -> i64 {
