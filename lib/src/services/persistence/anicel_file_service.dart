@@ -233,7 +233,7 @@ typedef CleanRefs = ({
 });
 
 /// The refs an append leaves where they are — every clean cel's, each
-/// named as the writer will ask its entry (`_cleanRefsAreWhereTheySay`)
+/// named as the writer will ask its entry (`_celsNoCleanRefClaims`)
 /// — or null where a clean cel reads another file than [into]: no append
 /// is sound then. Scalars only, resolved here: what crosses to the writer
 /// cannot be the refs' map, whose hot sibling is native-backed.
@@ -1072,7 +1072,11 @@ class AnicelFileService {
     required String filePath,
     required CleanRefs cleanRefsToVerify,
     required String projectIdValue,
-    required Set<String> Function(AnicelZipLayout layout) namesLeaving,
+    required Set<String> Function(
+      AnicelZipLayout layout,
+      List<String> celsNoCleanRefClaims,
+    )
+    namesLeaving,
   }) {
     final AnicelZipLayout layout;
     try {
@@ -1080,7 +1084,8 @@ class AnicelFileService {
     } on FormatException {
       return null; // Torn tail — the whole write is the recovery.
     }
-    if (!_cleanRefsAreWhereTheySay(layout, cleanRefsToVerify)) {
+    final unclaimed = _celsNoCleanRefClaims(layout, cleanRefsToVerify);
+    if (unclaimed == null) {
       return null;
     }
     // With zero clean refs the check above proved nothing — a fresh
@@ -1100,7 +1105,7 @@ class AnicelFileService {
         )) {
       return null;
     }
-    final leaving = namesLeaving(layout);
+    final leaving = namesLeaving(layout, unclaimed);
     final compact = anicelNeedsCompaction(
       fileLength: File(filePath).lengthSync(),
       entries: [
@@ -1125,7 +1130,11 @@ class AnicelFileService {
   /// 🔬Found by place — one entry has its bytes at an offset — and then
   /// asked its name: the map by 209-character names took 0.09 s of every
   /// save at 1500 cuts, 187,673 of them (F-534, 11-30).
-  static bool _cleanRefsAreWhereTheySay(
+  ///
+  /// Answers the cel entries NO clean ref claimed — the walk that checks
+  /// the claims finds them for nothing (keep-every-save-light) — or null
+  /// when a claim does not hold.
+  static List<String>? _celsNoCleanRefClaims(
     AnicelZipLayout layout,
     CleanRefs clean,
   ) {
@@ -1134,14 +1143,17 @@ class AnicelFileService {
       for (final entry in layout.entries) entry.dataOffset: entry,
     };
     for (final (index, name) in names.indexed) {
-      final there = entriesAt[dataOffsets[index]];
+      final there = entriesAt.remove(dataOffsets[index]);
       if (there == null ||
           there.name != name ||
           there.length != lengths[index]) {
-        return false;
+        return null;
       }
     }
-    return true;
+    return [
+      for (final entry in entriesAt.values)
+        if (isAnicelCelEntryName(entry.name)) entry.name,
+    ];
   }
 
   /// Appends only the dirty cels (+ a superseding project.json), and packs
@@ -1186,6 +1198,7 @@ class AnicelFileService {
     required void Function(Map<int, AnicelRelocation> moved) onMoveRefs,
   }) async {
     final (:works, :removedNames) = await _dirtyCelWork(dirty, baked);
+    final rewritten = {for (final work in works) work.name};
     // 🚨Refs a DIRTY cel still holds into this file — a rekeyed cel keeps
     // pointing at the bytes of its old name (`rekeyFrames`), and this save
     // takes that name out of the directory. The push-down may write over
@@ -1216,11 +1229,21 @@ class AnicelFileService {
           // project no longer has, media it no longer carries, conforms
           // outside the current settings. Computed once: the judgment
           // above and the append below must agree on what leaves.
-          namesLeaving: (layout) => {
+          namesLeaving: (layout, celsNoCleanRefClaims) => {
             ...removedNames,
             // A held entry is not among them: what a reader holds is in
             // [mediaToStore] (`ProjectFileDoor._carryFor`).
             ..._namesToDrop(layout, carried),
+            // And the cels no store holds: a whole write writes the cels
+            // the stores hold and no others, so an append keeps no others
+            // either. Each one is held by a clean ref or written again by
+            // this save — what is left is what a session let go of: ink
+            // pruned as the file opened (R5 「the next full save drops the
+            // dead bytes」, which an append never did), a cel lost with its
+            // file.
+            for (final name in celsNoCleanRefClaims)
+              if (!rewritten.contains(name) && !heldEntries.contains(name))
+                name,
           },
         );
         if (sound == null) {
