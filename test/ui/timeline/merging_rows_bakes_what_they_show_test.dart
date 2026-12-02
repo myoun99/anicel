@@ -29,6 +29,8 @@ import 'package:anicel/src/models/timeline_frame_range.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track.dart';
+import 'package:anicel/src/models/track_conte_row.dart';
+import 'package:anicel/src/models/track_frame_range.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/brush_frame_store.dart' show CelRead;
 import 'package:anicel/src/services/editing/default_cut_helpers.dart';
@@ -38,6 +40,8 @@ import 'package:anicel/src/services/import/raster_cel_import.dart'
     show bakeCelSurface;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/export/export_frame_renderer.dart';
+import 'package:anicel/src/ui/storyboard_layer_policy.dart'
+    show conteRowGlobalFrameOf;
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/timeline/merge_layer_rows.dart';
 
@@ -1065,6 +1069,119 @@ void main() {
         ],
         [const ConteKey('K2')],
         reason: 'one row of the track',
+      );
+
+      s.undo();
+      expect({
+        for (final id in [cutId, other]) id: s.cutById(id)!.layers,
+      }, before);
+    });
+
+    // 🗣️I-73-cross-cut-sweep ② (유저 2026-12-01: 「다른컷간 블록
+    // 선택범위작동하게 … 싹 다」) with I-78-Q21 (10-30: 「콘티 행도 블록
+    // 병합된다 — 그 컷의 그 행만」).
+    testWidgets("🎯a band over the track's conte through two cuts merges "
+        "each cut's blocks in that cut, its cel laid of that cut's own "
+        'cels — and one undo gives every cut back', (tester) async {
+      const track = TrackId('track');
+      Cut partedCut(CutId id, String conte) => Cut(
+        id: id,
+        name: id.value,
+        duration: 2,
+        canvasSize: canvasSize,
+        layers: [
+          parted(row(conte)).copyWith(kind: LayerKind.storyboard),
+          createCameraLayer(cutId: id),
+        ],
+      );
+      final s = EditorSessionManager(
+        initialProject: Project(
+          id: const ProjectId('project'),
+          name: 'Project',
+          cameraSize: canvasSize,
+          tracks: [
+            Track(
+              id: track,
+              name: 'Track',
+              cuts: [partedCut(cutId, 's'), partedCut(other, 't')],
+            ),
+          ],
+          createdAt: DateTime.utc(2026),
+        ),
+      );
+      addTearDown(s.dispose);
+      final store = s.renderCaches.brushFrameStore;
+      for (final (cut, id, cel, coord, rgba) in [
+        (cutId, 's', '1', TileCoord(x: 1, y: 0), red),
+        (cutId, 's', '2', TileCoord(x: 2, y: 0), green),
+        (other, 't', '1', TileCoord(x: 1, y: 0), blue),
+        (other, 't', '2', TileCoord(x: 2, y: 0), red),
+      ]) {
+        bakeCelSurface(
+          store,
+          s.brushFrameKeyForCut(
+            s.cutById(cut)!,
+            LayerId(id),
+            FrameId('$id-$cel'),
+          ),
+          inkAt([coord], rgba),
+        );
+      }
+      final entries = s.projectSettings.axisForTrack(track).entries;
+      int onTheTrack(CutId cut, int frame) => conteRowGlobalFrameOf(
+        entries.firstWhere((entry) => entry.cut.id == cut),
+        frame,
+      );
+      final conte = LayerRowAddress(trackConteRowId(track));
+      s.rowSelection.value = const [];
+      s.trackFrameRangeSelection.value = TrackFrameRangeSelection(
+        trackId: track,
+        anchorRow: conte,
+        rows: [conte],
+        startFrame: onTheTrack(cutId, 0),
+        endFrameExclusive: onTheTrack(other, 2),
+      );
+      expect(s.layerMerging.mergesBand, isTrue, reason: 'the button lit');
+      final before = {
+        for (final id in [cutId, other]) id: s.cutById(id)!.layers,
+      };
+      final context = await hostedContext(tester);
+
+      /// [id]'s row of [cut].
+      Layer rowOf(CutId cut, String id) =>
+          s.cutById(cut)!.layers.byId(LayerId(id))!;
+
+      unawaited(mergeBlocks(context, s));
+      await settleBehindTheWaitWindow(
+        tester,
+        () =>
+            rowOf(cutId, 's').timeline.length == 1 &&
+            rowOf(other, 't').timeline.length == 1 &&
+            windowGone(),
+      );
+
+      /// The cel [id]'s blocks of [cut] were merged into.
+      BitmapSurface laid(CutId cut, String id) {
+        final merged = rowOf(cut, id);
+        return store.bakedSurfaceOrNull(
+          s.brushFrameKeyForCut(
+            s.cutById(cut)!,
+            merged.id,
+            merged.frames.single.id,
+          ),
+          read: CelRead.look,
+        )!;
+      }
+
+      expect(
+        [
+          for (final (cut, id) in [(cutId, 's'), (other, 't')])
+            [at(laid(cut, id), 160, 40), at(laid(cut, id), 288, 40)],
+        ],
+        [
+          [red, green],
+          [blue, red],
+        ],
       );
 
       s.undo();
