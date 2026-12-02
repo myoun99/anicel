@@ -14,6 +14,7 @@ import '../../core/screens_turn.dart';
 import '../../models/bitmap_surface.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/canvas_size.dart';
+import '../../models/cel_owners.dart';
 import '../../models/media_asset.dart' show MediaCarry;
 import '../../models/project.dart';
 import '../brush_frame_store.dart';
@@ -667,13 +668,37 @@ class AnicelFileService {
       conforms: conforms,
       fonts: fonts,
     );
+    final unowned = _unownedCelsToWrite(project, baked, dirty);
+    bool inThisFile(BrushFrameKey key) => switch (baked.fileRefs[key]) {
+      final ref? => namesTheSameFile(ref.filePath, filePath),
+      null => false,
+    };
+    // Of the cels no owner shows, those whose bytes are not in this file:
+    // no save of it carries them, whichever way it writes.
+    final notHere = {
+      for (final key in unowned)
+        if (!inThisFile(key)) key,
+    };
 
-    void adoptEach(Map<BrushFrameKey, AnicelCelFileRef> adopted) {
+    /// [adopted] taken by each store — and the dirt of what this save
+    /// [left] unwritten kept: a picture no owner showed is written by the
+    /// save after the one that brings its owner back.
+    void adoptEach(
+      Map<BrushFrameKey, AnicelCelFileRef> adopted, {
+      required Set<BrushFrameKey> left,
+    }) {
       if (!adoptRefs) {
         return;
       }
       for (var index = 0; index < stores.length; index += 1) {
         final snapshot = snapshots[index];
+        final dirtyTicks = left.isEmpty
+            ? snapshot.dirtyTicks
+            : {
+                for (final MapEntry(:key, :value)
+                    in snapshot.dirtyTicks.entries)
+                  if (!left.contains(key)) key: value,
+              };
         // Asked of what the save wrote, key by key — 🔬not a set of every
         // key the store holds, made again each save: 277,125 of them for
         // one drawn cel at 1500 cuts (F-534, 11-30).
@@ -685,7 +710,7 @@ class AnicelFileService {
         stores[index].adoptSavedFile({
           for (final entry in adopted.entries)
             if (owns(entry.key)) entry.key: entry.value,
-        }, dirtyTicksAtSnapshot: snapshot.dirtyTicks);
+        }, dirtyTicksAtSnapshot: dirtyTicks);
       }
     }
 
@@ -744,7 +769,8 @@ class AnicelFileService {
         !rewriteWhole &&
         File(filePath).existsSync() &&
         [baked.hot.keys, baked.cold.keys].every(
-          (keys) => keys.every(writtenOrHere),
+          (keys) =>
+              keys.every((key) => notHere.contains(key) || writtenOrHere(key)),
         );
 
     /// 🚨★★★**WHAT THE SAVE COULD NOT CARRY FORWARD.**
@@ -769,12 +795,17 @@ class AnicelFileService {
     /// 🔬Walked over what was written, not over every key less the clean
     /// ones: that was two sets of 277,125 keys made for one drawn cel at
     /// 1500 cuts (F-534, 11-30).
+    ///
+    /// ⚠️What the save [left] unwritten on purpose — a picture no owner
+    /// shows, kept where its bytes are — is not lost.
     Set<BrushFrameKey> lost(
       Map<BrushFrameKey, AnicelCelFileRef> adopted, {
       Iterable<BrushFrameKey>? wrote,
+      required Set<BrushFrameKey> left,
     }) => {
       for (final key in wrote ?? everyKey.expand((keys) => keys))
-        if (holds(key) && !adopted.containsKey(key)) key,
+        if (holds(key) && !adopted.containsKey(key) && !left.contains(key))
+          key,
     };
 
     /// Every ref into [filePath], in every store, follows its bytes before
@@ -813,12 +844,22 @@ class AnicelFileService {
             )
           : null;
       if (clean != null) {
+        final left = {
+          ...notHere,
+          ..._sharingWhatStays(
+            unowned.difference(notHere),
+            dirty: dirty,
+            fileRefs: baked.fileRefs,
+            clean: clean,
+          ),
+        };
+        final written = left.isEmpty ? dirty : dirty.difference(left);
         final appended = await _saveIncremental(
           pieces: pieces,
           projectIdValue: project.id.value,
           baked: baked,
           cleanRefsToVerify: clean,
-          dirty: dirty,
+          dirty: written,
           filePath: filePath,
           saveDirectory: saveDirectory,
           mediaToStore: mediaToStore,
@@ -831,8 +872,8 @@ class AnicelFileService {
         );
         if (appended != null) {
           onWrote?.call(appended.wrote);
-          adoptEach(appended.refs);
-          return settle(lost(appended.refs, wrote: dirty));
+          adoptEach(appended.refs, left: left);
+          return settle(lost(appended.refs, wrote: written, left: left));
         }
         // A torn tail, refs the file does not back, or somebody else's
         // archive → the whole write below.
@@ -842,6 +883,7 @@ class AnicelFileService {
         pieces: pieces,
         baked: baked,
         dirty: dirty,
+        left: notHere,
         filePath: filePath,
         saveDirectory: saveDirectory,
         mediaToStore: mediaToStore,
@@ -852,13 +894,72 @@ class AnicelFileService {
         onFullWriteLeftAt: onFullWriteLeftAt,
         beforeReplacing: beforeReplacing,
       );
-      adoptEach(adopted);
-      return settle(lost(adopted));
+      adoptEach(adopted, left: notHere);
+      return settle(lost(adopted, left: notHere));
     } finally {
       for (final letGo in letGoOfParks) {
         letGo();
       }
     }
+  }
+
+  /// The cels a save would write — those in RAM, and the dirty — that no
+  /// owner in [project] shows any more ([CelOwners]).
+  ///
+  /// 🗣️keep-every-save-light-and-every-file-small-Q1 (유저 2026-12-03,
+  /// 「열 때 걷고, 세션 중 저장도 안 쓴다」): a save writes no picture no
+  /// owner shows, but for one whose bytes are in that file alone — those
+  /// stay where they lie, so an undo or a redo after the save still has
+  /// them (`save`'s `notHere`, [_sharingWhatStays]). 🔬Every one had been
+  /// written: one duplicate, a delete and two undos at 352 cuts wrote 478
+  /// cels, 175 MB, that the file then kept for good. ↩️R5 (07-29) said
+  /// 「saving never prunes」; the same answer narrowed it to this.
+  static Set<BrushFrameKey> _unownedCelsToWrite(
+    Project project,
+    ({
+      Map<BrushFrameKey, BitmapSurface> hot,
+      Map<BrushFrameKey, AnicelCelFileRef> cold,
+      Map<BrushFrameKey, AnicelCelFileRef> fileRefs,
+    })
+    baked,
+    Set<BrushFrameKey> dirty,
+  ) {
+    final owners = CelOwners(project);
+    return {
+      for (final keys in [baked.hot.keys, baked.cold.keys, dirty])
+        for (final key in keys)
+          if (!owners.stillHold(key)) key,
+    };
+  }
+
+  /// Of [unowned] — cels no owner shows, each with a ref into the file an
+  /// append writes — the dirty ones whose very bytes a clean ref holds:
+  /// a copy, which keeps its source's bytes till it is drawn on
+  /// (`BrushFrameStore.copyCel`). The append keeps those bytes where they
+  /// lie for the clean one, and a push-down that moves them moves every
+  /// ref at them, so the copy needs no entry of its own.
+  ///
+  /// ⚠️One whose bytes no clean ref holds is written: this save takes their
+  /// entry out of the directory — written anew, or no longer claimed — and
+  /// the next round may write over them, where an undo would read them.
+  static Set<BrushFrameKey> _sharingWhatStays(
+    Set<BrushFrameKey> unowned, {
+    required Set<BrushFrameKey> dirty,
+    required Map<BrushFrameKey, AnicelCelFileRef> fileRefs,
+    required CleanRefs clean,
+  }) {
+    final drawnOrCopied = [
+      for (final key in unowned)
+        if (dirty.contains(key)) key,
+    ];
+    if (drawnOrCopied.isEmpty) {
+      return const {};
+    }
+    final stays = clean.dataOffsets.toSet();
+    return {
+      for (final key in drawnOrCopied)
+        if (stays.contains(fileRefs[key]!.dataOffset)) key,
+    };
   }
 
   /// Splits the dirty set into the cels that still have content and the
@@ -1569,6 +1670,10 @@ class AnicelFileService {
     })
     baked,
     required Set<BrushFrameKey> dirty,
+
+    /// The cels no owner shows whose bytes are not in [filePath] — `save`'s
+    /// `notHere`: not written.
+    required Set<BrushFrameKey> left,
     required String filePath,
     required String saveDirectory,
     required AnicelSessionFields sessionFields,
@@ -1588,7 +1693,7 @@ class AnicelFileService {
       ...baked.hot.keys,
       ...baked.cold.keys,
       ...baked.fileRefs.keys,
-    };
+    }..removeAll(left);
     // 🚨A CLEAN CEL THAT IS STILL HOT IS NOT ONLY IN THE FILE. Its ref is
     // the cheapest source, but when the file behind it is GONE — descriptor
     // and all, the one loss the rescue above cannot undo — the same bytes
