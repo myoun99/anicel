@@ -105,6 +105,7 @@ import 'dart:math' show Random;
 import 'dart:typed_data';
 
 import '../../native/qa_cel_compressor.dart';
+import '../audio/wav16_header.dart';
 
 /// Uncompressed bytes per block, for entries written from now on.
 ///
@@ -273,11 +274,14 @@ class MediaFraming {
   /// Uncompressed bytes a block ([MediaBlobHeader.blockBytes]).
   final int blockBytes;
 
-  /// The file is 16-bit PCM of this many channels — a conform — whose
-  /// blocks the engine predicts before zstd ([MediaBlobHeader.blockFilter]);
-  /// 0 for anything else. ⛔The user's media are never told it: a WAV's
-  /// samples sit behind a header of its own length, and the filter would
-  /// be guessing where they begin.
+  /// The file is 16-bit PCM of this many channels, as its caller knows — a
+  /// conform — whose blocks the engine predicts before zstd
+  /// ([MediaBlobHeader.blockFilter]). 0 where the caller does not say: the
+  /// writer then reads a WAV's own header in the first block
+  /// (`wav16SamplesIn`) and presses its samples the same way — the user's
+  /// dialogue and guide tracks are the longest PCM a project carries.
+  /// ↩️Until then (keep-every-save-light, 2026-12-03) the user's media were
+  /// never told it, for not knowing where a WAV's samples begin.
   final int pcm16Channels;
 }
 
@@ -442,12 +446,6 @@ bool _writeFramedBlocks(
     return false;
   }
   final MediaFraming(:blockBytes, :pcm16Channels) = framing;
-  final filter = pcm16Channels > 0
-      ? QaCelCompressor.pcm16FilterOf(pcm16Channels)
-      : 0;
-  Uint8List? press(Uint8List block) => filter == 0
-      ? QaCelCompressor.compress(block)
-      : QaCelCompressor.compressPcm16(block, pcm16Channels);
   final blockCount = (length + blockBytes - 1) ~/ blockBytes;
   final headerLength = MediaBlobHeader.prefixLength + 4 * blockCount;
   // 🚨The INDEX is spent before a byte is compressed, so it comes out of
@@ -460,13 +458,18 @@ bool _writeFramedBlocks(
   out.setPositionSync(headerLength);
   final buffer = Uint8List(blockBytes);
   final blockLengths = <int>[];
+  _Press? press;
   var at = 0;
   while (at < length) {
     final want = length - at < blockBytes ? length - at : blockBytes;
     if (_fill(buffer, at, want, readInto) != want) {
       return false; // The source ran short — verbatim says what is there.
     }
-    final block = press(Uint8List.sublistView(buffer, 0, want));
+    final view = Uint8List.sublistView(buffer, 0, want);
+    press ??= _Press(
+      pcm16Channels > 0 ? pcm16Channels : _wavPcm16Channels(view),
+    );
+    final block = press.of(view);
     if (block == null || block.length >= MediaBlobHeader.blockLengthBound) {
       return false;
     }
@@ -484,10 +487,36 @@ bool _writeFramedBlocks(
       blockBytes: blockBytes,
       totalLength: length,
       blockLengths: blockLengths,
-      blockFilter: filter,
+      blockFilter: press?.filter ?? 0,
     ).toBytes(),
   );
   return true;
+}
+
+/// How every block of one entry is pressed: as it is, or as 16-bit PCM of
+/// [channels] channels, which its index names by [filter].
+class _Press {
+  _Press(this.channels)
+    : filter = channels > 0 ? QaCelCompressor.pcm16FilterOf(channels) : 0;
+
+  final int channels;
+  final int filter;
+
+  Uint8List? of(Uint8List block) => filter == 0
+      ? QaCelCompressor.compress(block)
+      : QaCelCompressor.compressPcm16(block, channels);
+}
+
+/// The channels of the 16-bit PCM a WAV's first block says it holds, or 0.
+///
+/// ⚠️0 too where its samples begin off a frame: the engine counts channels
+/// from each block's first byte, and would guess each sample from another
+/// channel's — no sample lost, no byte saved.
+int _wavPcm16Channels(Uint8List head) {
+  final wav = wav16SamplesIn(head);
+  return wav == null || wav.samplesAt % (2 * wav.channels) != 0
+      ? 0
+      : wav.channels;
 }
 
 /// The verbatim road, in the same block-sized bites. What this writes IS

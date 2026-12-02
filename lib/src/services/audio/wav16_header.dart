@@ -82,6 +82,58 @@ const int wav16HeaderLength = 44;
   );
 }
 
+/// Where any program's WAV keeps its 16-bit samples within [head], and how
+/// many channels they interleave — or null where [head] is not a RIFF
+/// `WAVE` whose `fmt ` says 16-bit PCM (plain, or extensible with a PCM
+/// sub-format) and whose `data` begins inside [head].
+///
+/// ⚠️Not [readWav16Header]'s job, which reads back only the header this
+/// app writes, to stream it: this walks another program's chunks, for the
+/// media writer to press the samples as samples (`MediaFraming`). A wrong
+/// answer here costs bytes, never a sample — the press is lossless.
+({int channels, int samplesAt})? wav16SamplesIn(Uint8List head) {
+  final view = ByteData.sublistView(head);
+  bool says(int offset, String text) =>
+      offset + 4 <= head.length &&
+      String.fromCharCodes(head.sublist(offset, offset + 4)) == text;
+  if (!says(0, 'RIFF') || !says(8, 'WAVE')) {
+    return null;
+  }
+  int? channels;
+  var at = 12;
+  while (at + 8 <= head.length) {
+    final size = view.getUint32(at + 4, Endian.little);
+    if (says(at, 'data')) {
+      return channels == null ? null : (channels: channels, samplesAt: at + 8);
+    }
+    if (says(at, 'fmt ')) {
+      channels = _pcm16ChannelsOf(view, at + 8, size);
+    }
+    at += 8 + size + (size & 1);
+  }
+  return null;
+}
+
+/// The channel count a `fmt ` chunk of [size] bytes at [at] states, where
+/// it says 16-bit PCM with each frame one sample a channel; null otherwise.
+int? _pcm16ChannelsOf(ByteData view, int at, int size) {
+  const pcm = 1;
+  const extensible = 0xFFFE;
+  if (size < 16 || at + size > view.lengthInBytes) {
+    return null;
+  }
+  final tag = view.getUint16(at, Endian.little);
+  final channels = view.getUint16(at + 2, Endian.little);
+  final pcmSubFormat =
+      size >= 40 && view.getUint16(at + 24, Endian.little) == pcm;
+  final frameBytes = view.getUint16(at + 12, Endian.little);
+  final bits = view.getUint16(at + 14, Endian.little);
+  final isPcm = tag == pcm || (tag == extensible && pcmSubFormat);
+  return isPcm && bits == 16 && channels > 0 && frameBytes == 2 * channels
+      ? channels
+      : null;
+}
+
 /// [pcm] — interleaved 16-bit samples — as a whole WAV file: the header
 /// above, then the samples.
 ///

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/foreign_wav.dart';
 import '../../helpers/framed_media_fixture.dart';
 import 'package:anicel/src/native/qa_cel_compressor.dart';
 import 'package:anicel/src/services/media/media_byte_source.dart';
@@ -172,6 +173,48 @@ void main() {
 
       expect(filtersOf(told.entry), everyElement(0));
       expect(told.back, pcm);
+    });
+
+    /// [pcm] — stereo — as another program's WAV, a chunk of [listBytes]
+    /// bytes of its own before the samples: 28 starts them at 80, on a
+    /// frame.
+    Uint8List wavOf(Uint8List pcm, {int listBytes = 28}) => foreignWav([
+      ('LIST', List<int>.filled(listBytes, 1)),
+      ('fmt ', fmtChunk(channels: 2)),
+      ('data', pcm),
+    ]);
+
+    test('🎯a WAV of 16-bit PCM is pressed as its samples, read off its own '
+        'header — nothing told (keep-every-save-light, 2026-12-03)', () {
+      final wav = wavOf(stereoWave(mediaBlockBytes ~/ 2 + 3001));
+      final unsaid = Uint8List.fromList(wav)
+        ..setRange(0, 4, 'RIFX'.codeUnits);
+
+      final read = roundTrip(wav);
+      final plain = roundTrip(unsaid);
+
+      expect((read.framed, plain.framed), (true, true), reason: 'fixture');
+      expect(read.back, wav);
+      expect(
+        filtersOf(read.entry),
+        [for (var i = 0; i < 3; i += 1) QaCelCompressor.pcm16FilterOf(2)],
+      );
+      expect(filtersOf(plain.entry), [0, 0, 0]);
+      expect(
+        read.entry.length,
+        lessThan(plain.entry.length * 0.85),
+        reason: 'plain ${plain.entry.length} bytes',
+      );
+    });
+
+    test('a WAV whose samples begin off a frame is pressed as it is', () {
+      final wav = wavOf(stereoWave(4000), listBytes: 26);
+
+      final told = roundTrip(wav);
+
+      expect(told.framed, isTrue, reason: 'fixture');
+      expect(filtersOf(told.entry), everyElement(0));
+      expect(told.back, wav);
     });
 
     test('a block that presses to more than its index word can hold is not '
