@@ -16,10 +16,25 @@ const double panelBandHeight = 13;
 
 /// The STRIP's slot across a block this [extent] across, block-local — what
 /// its two bands leave, where the pictures are drawn ([panelBandHeight]).
-({double top, double height}) panelStripBandOf(double extent) => (
-  top: panelBandHeight,
-  height: math.max(0.0, extent - panelBandHeight * 2),
-);
+/// Both blocks stand where their painter begins across, and that is on the
+/// grid: a cut block's row and a big row's paper alike.
+///
+/// 🚨Its two edges on [grid] ([DeviceGrid.nearest]), as a block's edges
+/// along its frames are ([panelSlotIn]). 🗣️F-639 ④ (유저 2026-12-03):
+/// 「썸네일이 블록의 위아래 띠보다 미묘하게 삐져나오는데 딱딱 안삐져나오게
+/// 근본/구조적으로 해결. 딱딱맞도록」 — a band 13px thick ends a quarter, a
+/// half or three quarters into a device pixel at 1.25, 1.5 and 1.75, and the
+/// picture drawn after it leaned that pixel its way: one device row of
+/// picture in each band (measured 12-03). So a band is as thick as the
+/// grid makes 13px, give or take a part of one device pixel.
+({double top, double height}) panelStripBandOf(
+  double extent, {
+  required DeviceGrid grid,
+}) {
+  final top = grid.nearest(panelBandHeight);
+  final bottom = grid.nearest(extent - panelBandHeight);
+  return (top: top, height: math.max(0.0, bottom - top));
+}
 
 /// How far a strip's matter — its plate and its pictures — stands in from
 /// each end of its block and from the start of each of its panels, the

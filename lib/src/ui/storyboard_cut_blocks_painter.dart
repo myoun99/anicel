@@ -464,20 +464,16 @@ class StoryboardCutBlocksPainter extends CustomPainter
       geometry.value.rowDrawnFrames(windowBucket);
 
   /// A block's three bands, top to bottom: the cut's, the strip, the cut's
-  /// ([panelStripBandOf]).
+  /// ([panelStripBandOf]) — each band from the block's edge to the strip's,
+  /// so the three meet on the device rows the strip's edges stand on.
   ({Rect top, Rect strip, Rect bottom}) _bandsOf(Rect rect) {
-    final band = panelStripBandOf(rect.height);
-    Rect row(double top) =>
-        Rect.fromLTWH(rect.left, top, rect.width, panelBandHeight);
+    final band = panelStripBandOf(rect.height, grid: _grid);
+    final stripTop = rect.top + band.top;
+    final stripBottom = stripTop + band.height;
     return (
-      top: row(rect.top),
-      strip: Rect.fromLTWH(
-        rect.left,
-        rect.top + band.top,
-        rect.width,
-        band.height,
-      ),
-      bottom: row(rect.bottom - panelBandHeight),
+      top: Rect.fromLTRB(rect.left, rect.top, rect.right, stripTop),
+      strip: Rect.fromLTRB(rect.left, stripTop, rect.right, stripBottom),
+      bottom: Rect.fromLTRB(rect.left, stripBottom, rect.right, rect.bottom),
     );
   }
 

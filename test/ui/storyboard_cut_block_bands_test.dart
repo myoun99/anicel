@@ -23,6 +23,7 @@ import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_conte_row.dart';
 import 'package:anicel/src/models/track_frame_range.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/ui/layout/device_grid.dart';
 import 'package:anicel/src/ui/panel_picture_paint.dart'
     show panelBandHeight, panelPartingWidth, panelStripBandOf;
 import 'package:anicel/src/ui/storyboard_cut_blocks_painter.dart';
@@ -1078,7 +1079,7 @@ void main() {
     ]) {
       await pumpAt(laneHeight);
       expect(asked, {
-        panelStripBandOf(laneHeight).height * 2,
+        panelStripBandOf(laneHeight, grid: const DeviceGrid(2)).height * 2,
       }, reason: 'a $laneHeight row, at twice the density');
     }
 

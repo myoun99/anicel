@@ -10,6 +10,7 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_repeat.dart' show rederiveRunBehaviors;
+import 'package:anicel/src/ui/layout/device_grid.dart';
 import 'package:anicel/src/ui/panel_picture_paint.dart'
     show panelPartingWidth, panelStripBandOf;
 import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
@@ -159,8 +160,10 @@ void main() {
       );
     }
 
+    // On the grid of 1 — at 2, where one test paints, it is the same.
     final strip = panelStripBandOf(
       timelineRowPaperExtent(row),
+      grid: const DeviceGrid(1),
     );
     final stripTop = strip.top;
     final stripBottom = strip.top + strip.height;
@@ -419,7 +422,7 @@ void main() {
   group('where a big row writes (I-187-Q13 M1)', () {
     const style = TextStyle(fontSize: 11);
     final paper = timelineRowPaperExtent(row);
-    final band = panelStripBandOf(paper).top;
+    final band = panelStripBandOf(paper, grid: const DeviceGrid(1)).top;
 
     TimelineRowCellsPainter cellsOf(
       Layer of, {
@@ -459,6 +462,29 @@ void main() {
         expect(partAcross(axis, name), lessThan(band / 2));
         expect(partAcross(axis, nameOnPaper), greaterThan(band));
         expect(partAlong(axis, name), partAlong(axis, nameOnPaper));
+      });
+    }
+
+    // F-639 ④ (12-03): the band ends on the device row its pictures begin on
+    // ([panelStripBandOf] on the grid), and the words end there with it.
+    for (final ratio in [1.25, 1.5, 1.75]) {
+      test('at $ratio it writes down to the device row its pictures begin '
+          'on', () {
+        final to = TimelineRowCellsPainter(
+          layer: layer,
+          geometry: testFrameGeometry(
+            frameCellExtent: cell,
+            frameEndIndexExclusive: 16,
+          ),
+          crossAxisExtent: row,
+          exposureStateForLayer: exposureOf,
+          colorScheme: const ColorScheme.dark(),
+          baseTextStyle: style,
+          blockPictures: true,
+          devicePixelRatio: ratio,
+        ).writingAcross.to;
+        expect(to * ratio, closeTo((to * ratio).roundToDouble(), 1e-9));
+        expect(to, panelStripBandOf(paper, grid: DeviceGrid(ratio)).top);
       });
     }
 

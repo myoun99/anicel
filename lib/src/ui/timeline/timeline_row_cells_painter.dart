@@ -1613,7 +1613,9 @@ class TimelineRowCellsPainter extends CustomPainter
     final paper = timelineRowPaperExtent(crossAxisExtent);
     return (
       from: 0,
-      to: blockPictures ? panelStripBandOf(paper).top : paper,
+      to: blockPictures
+          ? panelStripBandOf(paper, grid: DeviceGrid(devicePixelRatio)).top
+          : paper,
     );
   }
 

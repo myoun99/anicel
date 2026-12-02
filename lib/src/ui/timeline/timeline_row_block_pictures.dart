@@ -80,7 +80,11 @@ class TimelineRowBlockPicturesPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final screen = canvas.getTransform();
-    final band = panelStripBandOf(timelineRowPaperExtent(crossAxisExtent));
+    final grid = DeviceGrid(devicePixelRatio);
+    final band = panelStripBandOf(
+      timelineRowPaperExtent(crossAxisExtent),
+      grid: grid,
+    );
     if (band.height <= 0) {
       return;
     }
@@ -108,7 +112,7 @@ class TimelineRowBlockPicturesPainter extends CustomPainter {
         rectAlong(axis, along: span, across: across),
         span,
         axis: axis,
-        grid: DeviceGrid(devicePixelRatio),
+        grid: grid,
       );
       if (extentAlong(axis, slot.size) <= 0) {
         continue;
