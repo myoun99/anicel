@@ -101,6 +101,28 @@ void main() {
     expect(soloOf(s).cutAsWithoutSolo(left), same(left));
   });
 
+  // 🗣️a-solo-redraws-the-conte-panel-pictures-Q2 (유저 2026-12-02:
+  // 「내보내기는 솔로를 안 본다 (전부)」) — what every export is drawn from.
+  test('the project as the file has it: itself with no solo up, the eyes '
+      'from before it while it stands — one project for the same project, '
+      'what the export window\'s pages are kept on', () {
+    final s = session();
+    Map<LayerId, bool> eyes(Project project) =>
+        eyesOf(project.tracks.first.cuts.first);
+    final before = s.repository.requireProject();
+    expect(soloOf(s).projectAsSaved, same(before));
+
+    soloOf(s).toggleLayerVisibilitySolo();
+    final soloed = s.repository.requireProject();
+    expect(eyes(soloed), isNot(eyes(before)), reason: '⛔premise');
+    final asSaved = soloOf(s).projectAsSaved;
+    expect(eyes(asSaved), eyes(before));
+    expect(soloOf(s).projectAsSaved, same(asSaved));
+
+    soloOf(s).toggleLayerVisibilitySolo();
+    expect(soloOf(s).projectAsSaved, same(s.repository.requireProject()));
+  });
+
   Future<ui.Image> tinyImage() async {
     final recorder = ui.PictureRecorder();
     Canvas(recorder).drawRect(const Rect.fromLTWH(0, 0, 2, 2), Paint());

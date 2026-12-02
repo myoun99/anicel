@@ -269,21 +269,50 @@ class VisibilitySolo {
   /// live BESIDE the cuts, reach the cut's row list as display clones,
   /// and the solo flips them like any other row. Only the anywhere seam
   /// knows all three places.
+  ///
+  /// One project for the same [project] while the solo stands, so what a
+  /// memo keeps on it holds — the export window's plans and pages are kept
+  /// on the project they were read off ([projectAsSaved]).
   Project projectAsSavedWithoutSolo(Project project) {
     final snapshot = _visibilitySoloSnapshot;
     if (snapshot == null) {
       return project;
     }
-    var asSaved = project;
-    snapshot.forEach((layerId, wasVisible) {
-      // Null = the row was deleted during the solo; nothing to put back,
-      // exactly as [_writeEyes] skips it on the way out.
-      asSaved =
-          updateLayerAnywhere(asSaved, layerId, _eyeRestoredTo(wasVisible)) ??
-          asSaved;
+    return _projectsWithoutSolo.resolve(project, snapshot, () {
+      var asSaved = project;
+      snapshot.forEach((layerId, wasVisible) {
+        // Null = the row was deleted during the solo; nothing to put back,
+        // exactly as [_writeEyes] skips it on the way out.
+        asSaved =
+            updateLayerAnywhere(
+              asSaved,
+              layerId,
+              _eyeRestoredTo(wasVisible),
+            ) ??
+            asSaved;
+      });
+      return asSaved;
     });
-    return asSaved;
   }
+
+  /// [projectAsSavedWithoutSolo]'s project for each project, under the
+  /// snapshot it was made with — as [_cutsWithoutSolo] keeps a cut's.
+  final SignedMemo<Map<LayerId, bool>, Project> _projectsWithoutSolo =
+      SignedMemo('projects without the solo', same: identical);
+
+  /// The project as it stands, as the file has it
+  /// ([projectAsSavedWithoutSolo]): what a save writes, and what every
+  /// export draws.
+  ///
+  /// 🗣️a-solo-redraws-the-conte-panel-pictures-Q2 (유저 2026-12-02:
+  /// 「내보내기는 솔로를 안 본다 (전부)」): a film, a conte PDF, a paper's
+  /// image — every file the export window writes, and 「다른 이름으로 저장」's
+  /// picture, which is its image tab's (backlog-21-Q7) — goes out with the
+  /// eyes from before the solo, as the save does (F-153). ⛔Not what the
+  /// screen is read for: the cut tool's 「표시」 cuts out of what is shown
+  /// (I-163), the solo and all.
+  Project get projectAsSaved =>
+      projectAsSavedWithoutSolo(_project.repository.requireProject());
 
   /// [layers] with each eye as an EDIT sees it: on where the user switched
   /// it on, and on where the screen shows it. Identity with no solo up.

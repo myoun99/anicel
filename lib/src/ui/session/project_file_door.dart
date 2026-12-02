@@ -760,7 +760,7 @@ class ProjectFileDoor {
   /// The solo really does flip the rows' eyes — 유저's own rule (「REAL eye
   /// flips」, 2026-08-29) — so a save cannot just decline to look at them.
   /// It asks the thing that already knows what they were:
-  /// [VisibilitySolo.projectAsSavedWithoutSolo], which is identity when no
+  /// [VisibilitySolo.projectAsSaved], which is the project itself when no
   /// solo is up.
   ///
   /// ⛔ONE read, not one per road. The media sources are resolved from the
@@ -784,9 +784,7 @@ class ProjectFileDoor {
   /// it was saved FROM — and a Save As back onto the first file rewrote it
   /// with another name, moving every entry behind it.
   _SaveCarry _carryFor(String namedAfter, {_SaveTold told = _toldNobody}) {
-    final saved = _solo.projectAsSavedWithoutSolo(
-      _project.repository.requireProject(),
-    );
+    final saved = _solo.projectAsSaved;
     final name = projectDisplayName(namedAfter);
     final project = saved.name == name ? saved : saved.copyWith(name: name);
     return (

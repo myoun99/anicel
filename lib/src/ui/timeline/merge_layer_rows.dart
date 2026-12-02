@@ -267,13 +267,15 @@ Future<void> _layBlockPictures(
 /// — what lies past the canvas is the rows' too (a pan's background) — as
 /// far as the picture's world reaches into it
 /// ([ExportFrameRenderer.frameOver]), on a clear ground, and laid on its
-/// new cel where it lies.
+/// new cel where it lies. Of the film as it stands — an edit, no file
+/// written (the renderer's `film`).
 final class _Laying {
   _Laying(this.session, this.cut)
     : wall = session.pasteboardOf(cut.canvasSize),
       _renderer = ExportFrameRenderer(
         session: session,
         ground: const ui.Color(0x00000000),
+        film: session.repository.requireProject,
       );
 
   final EditorSessionManager session;

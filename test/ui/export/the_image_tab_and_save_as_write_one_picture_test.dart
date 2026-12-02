@@ -318,6 +318,69 @@ void main() {
       expect(await dabAlpha(ExportLayerFx.on), 0);
       expect(await dabAlpha(ExportLayerFx.off), greaterThan(0));
     });
+
+    // 🗣️a-solo-redraws-the-conte-panel-pictures-Q2 (유저 2026-12-02:
+    // 「내보내기는 솔로를 안 본다 (전부)」).
+    testWidgets('🚨during the solo the file draws the row the solo hides — '
+        'the cut tool\'s 「표시」 cuts out of what is shown', (tester) async {
+      drawOnCurrentFrame(session);
+      // The dab lies outside the camera's frame, which an open eye dims.
+      session.cameraViewMode.toggle();
+      final drawn = session.activeLayerId!;
+      Future<int> shownAlpha() async {
+        final shown = await tester.runAsync(
+          () => shownFramePicture(session, guideInk: guideInk),
+        );
+        return shown!.rgba[(10 * shown.width + 10) * 4 + 3];
+      }
+
+      expect(
+        await shownAlpha(),
+        greaterThan(0),
+        reason: '⛔premise: 「표시」 cuts the dab while it shows',
+      );
+
+      session.layerStack.addLayer();
+      expect(session.activeLayerId, isNot(drawn), reason: '⛔premise');
+      session.visibilitySolo.toggleLayerVisibilitySolo();
+      expect(
+        session.requireActiveCut.layers
+            .firstWhere((layer) => layer.id == drawn)
+            .isVisible,
+        isFalse,
+        reason: '⛔premise: the solo shut the drawn row',
+      );
+
+      final fileAlpha = await tester.runAsync(() async {
+        await writeFrameImage(
+          session,
+          frameUnderThePlayhead(session)!,
+          spec,
+          (
+            directory: folder.path,
+            name: 'solo.png',
+            isCancelled: null,
+            onProgress: null,
+            onLeftOut: null,
+          ),
+          guideInk: guideInk,
+        );
+        final codec = await ui.instantiateImageCodec(
+          File('${folder.path}/solo.png').readAsBytesSync(),
+        );
+        final image = (await codec.getNextFrame()).image;
+        final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+        final at = (10 * image.width + 10) * 4 + 3;
+        image.dispose();
+        return data!.getUint8(at);
+      });
+      expect(fileAlpha, greaterThan(0), reason: 'the file is the saved eyes');
+      expect(
+        await shownAlpha(),
+        0,
+        reason: '「표시」 is the screen: the solo shut the row',
+      );
+    });
   });
 
   test('a picture action is named over the door it stands behind — '
