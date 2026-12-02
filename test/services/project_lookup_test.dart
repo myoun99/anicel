@@ -115,6 +115,41 @@ void main() {
       );
     });
 
+    // 🔬Card conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-
+    // file (2026-12-03): a storyboard run over 1500 cuts asked it per row of
+    // every picture it weighed, each ask a walk of every cut.
+    test('cutPositionOf walks a project once — each ask after reads what the '
+        'walk found — and a project made anew is walked anew', () {
+      final project = _project(cuts: [_cut('a'), _cut('b'), _cut('a')]);
+      final b = cutPositionOf(project, const CutId('b'));
+
+      expect(b!.cutIndex, 1);
+      expect(
+        identical(cutPositionOf(project, const CutId('b')), b),
+        isTrue,
+        reason: 'read off the one walk, not walked again',
+      );
+      expect(
+        cutPositionOf(project, const CutId('a'))!.cutIndex,
+        0,
+        reason: 'an id held twice is found where the walk met it first',
+      );
+
+      final turned = project.withTracksOfEveryTimeline(
+        (tracks) => [
+          for (final track in tracks)
+            track.copyWith(cuts: track.cuts.reversed.toList()),
+        ],
+      );
+      expect(cutPositionOf(turned, const CutId('b'))!.cutIndex, 1);
+      expect(cutPositionOf(turned, const CutId('a'))!.cutIndex, 0);
+      expect(
+        identical(cutPositionOf(turned, const CutId('b')), b),
+        isFalse,
+        reason: 'a project made anew is walked anew',
+      );
+    });
+
     test('requireLayer is cut-scoped: found, wrong cut, missing layer', () {
       final project = _project(
         cuts: [
