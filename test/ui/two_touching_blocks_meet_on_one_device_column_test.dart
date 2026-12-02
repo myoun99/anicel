@@ -37,12 +37,13 @@ import 'timeline/timeline_frame_geometry_probe.dart';
 /// meet at an edge between two device pixels each cover it in part, and
 /// what lies under them shows through — 7C7B7A between two cream partings,
 /// C3FBBF between two key blocks — at 1.25 and 1.5, never at 1 and 2. So
-/// every pin here is read in DEVICE pixels, at all four ratios, over the
-/// zooms the probe ran.
+/// every pin here is read in DEVICE pixels, at those four ratios and 1.75
+/// (a pixel's three quarters, which a picture drawn after a parting does
+/// not cover), over the zooms the probe ran.
 void main() {
   const key = LayerMark(process: LayerProcess.key);
   final ground = layerMarkColor(key).toARGB32();
-  const ratios = [1.0, 1.25, 1.5, 2.0];
+  const ratios = [1.0, 1.25, 1.5, 1.75, 2.0];
 
   /// What [boundary] shows at [ratio]: the colour of the device pixel at
   /// (x, y), both counted in device pixels.
@@ -106,6 +107,12 @@ void main() {
       shot(x, (y * ratio).floor()),
   ];
 
+  /// [colors] with each run of one colour said once.
+  List<int> runsOf(List<int> colors) => [
+    for (var i = 0; i < colors.length; i++)
+      if (i == 0 || colors[i] != colors[i - 1]) colors[i],
+  ];
+
   String hex(List<int> colors) => colors
       .map((c) => (c & 0xFFFFFF).toRadixString(16).padLeft(6, '0'))
       .join(' ');
@@ -129,11 +136,20 @@ void main() {
           id: LayerId('$id-sb'),
           name: 'SB',
           kind: LayerKind.storyboard,
+          // Two panels: a parting before each, and one at the end.
           frames: [
             Frame(id: FrameId('$id-a'), duration: 1, strokes: const []),
+            Frame(id: FrameId('$id-b'), duration: 1, strokes: const []),
           ],
           timeline: {
-            0: TimelineExposure.drawing(FrameId('$id-a'), length: duration),
+            0: TimelineExposure.drawing(
+              FrameId('$id-a'),
+              length: duration ~/ 2,
+            ),
+            duration ~/ 2: TimelineExposure.drawing(
+              FrameId('$id-b'),
+              length: duration - duration ~/ 2,
+            ),
           },
         ),
       ],
@@ -198,6 +214,17 @@ void main() {
             startOf('storyboard-horizontal-scrollbar'),
             closeTo(frames, 1e-9),
           );
+          // The layer-axis bar beside them ends where they begin.
+          expect(
+            tester
+                .getTopRight(
+                  find.byKey(
+                    const ValueKey<String>('storyboard-vertical-scrollbar'),
+                  ),
+                )
+                .dx,
+            closeTo(frames, 1e-9),
+          );
           for (final (before, after) in [
             ('cut-1', 'cut-2'),
             ('cut-2', 'cut-3'),
@@ -221,31 +248,26 @@ void main() {
                   '$before | $after at ${left.left * ratio} device px: '
                   '${hex(around)}',
             );
-            // The parting runs up to its panel's slot and meets it:
-            // nothing of the plate under them shows between the two.
-            final block = requireCutBlock(tester, after);
-            final slot = cutBlocksPainter(
-              tester,
-            ).groundsOf(block).skip(2).first;
-            expect(slot.color, AppColors.washUp, reason: '⛔전제: the slot');
-            final slotStart = slot.rect.left + left.left - block.rect.left;
-            final parting = between(
-              shot,
-              ratio: ratio,
-              from: left.left,
-              to: slotStart + 1 / ratio,
-              y: left.center.dy,
+          }
+          // Across each block, its partings and its panels' slots meet
+          // edge to edge: every device pixel is the one or the other —
+          // none a blend of them or of the plate under them.
+          final wash = AppColors.washUp.toARGB32();
+          for (final id in ['cut-1', 'cut-2', 'cut-3']) {
+            final block = cutBlockScreenRect(tester, id);
+            final across = runsOf(
+              between(
+                shot,
+                ratio: ratio,
+                from: block.left,
+                to: block.right,
+                y: block.center.dy,
+              ),
             );
-            expect(parting, hasLength(greaterThan(1)), reason: '⛔전제');
             expect(
-              [
-                for (final color in parting.take(parting.length - 1))
-                  color == ground,
-                parting.last == AppColors.washUp.toARGB32(),
-              ].every((met) => met),
-              isTrue,
-              reason:
-                  '$after\'s parting, then its slot: ${hex(parting)}',
+              across,
+              [ground, wash, ground, wash, ground],
+              reason: '$id across: ${hex(across)}',
             );
           }
         });

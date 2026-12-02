@@ -2213,12 +2213,12 @@ void timelineGridEmitSubstrate(
   }
 }
 
-/// [rect], tile-local, with its edges on the tile's device pixels: along
-/// the frames as every block's edge is painted
-/// ([timelineFrameEdgeOnTheGrid]), across them on the nearest
-/// ([DeviceGrid.nearest]) — two blocks that meet meet on one column of
-/// them, where a key block's B5FDB0 was parted by C3FBBF · C8FCC4
-/// (measured 12-03 at 1.25 and 1.5).
+/// [rect], tile-local, with its edges along the frames on the tile's
+/// device pixels as every block's edge is painted
+/// ([timelineFrameEdgeOnTheGrid]): two blocks that meet meet on one column
+/// of them, where a key block's B5FDB0 was parted by C3FBBF · C8FCC4
+/// (measured 12-03 at 1.25 and 1.5). Across the frames nothing meets it,
+/// and it is left as it was laid.
 Rect timelineTilePaperOnTheGrid(
   Rect rect,
   DeviceGrid grid, {
@@ -2233,10 +2233,7 @@ Rect timelineTilePaperOnTheGrid(
       from: along(startAlong(axis, rect)),
       to: along(endAlong(axis, rect)),
     ),
-    across: (
-      from: grid.nearest(startAcross(axis, rect)),
-      to: grid.nearest(endAcross(axis, rect)),
-    ),
+    across: (from: startAcross(axis, rect), to: endAcross(axis, rect)),
   );
 }
 
