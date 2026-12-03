@@ -279,6 +279,23 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+        // F-627-Q4 (user 2026-12-03): a project tab closed tells the Dart VM
+        // memory is low, so it collects what the tab's cels held - the one
+        // public call for it, Android's (lib/src/native/vm_low_memory.dart).
+        //
+        // UNVERIFIED-ON-DEVICE: authored on the Windows workstation.
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "anicel/vm_low_memory",
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "tell" -> {
+                    flutterEngine.dartExecutor.notifyLowMemoryWarning()
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
         wearPictureCursors(flutterEngine)
         OsInput.wire(flutterEngine)
     }

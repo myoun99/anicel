@@ -25,6 +25,7 @@ import '../native/drawing_engines.dart';
 import '../native/engine_refusals.dart';
 import '../native/handed_files.dart';
 import '../native/lost_screen.dart';
+import '../native/vm_low_memory.dart';
 import '../services/brush_preset_file_service.dart';
 import '../services/brush_tip_library_service.dart';
 import '../services/font_library_service.dart';
@@ -876,6 +877,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       await session.projectFile.saveSettled;
       if (_goingAway.remove(session)) {
         session.dispose();
+        // The row, the frame that showed it and the shell's hooks let go of
+        // it before this: what the VM collects now takes its cels' tiles
+        // (🗣️F-627-Q4 — [VmLowMemory] has the answer and why). Asked at a
+        // tab's close, not in a session's teardown — a session is made and
+        // let go of where no tab closes too.
+        unawaited(VmLowMemory.tell());
       }
     });
   }

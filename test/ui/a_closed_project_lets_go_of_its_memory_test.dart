@@ -10,6 +10,7 @@ import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/native/drawing_engines.dart';
+import 'package:anicel/src/native/vm_low_memory.dart';
 import 'package:anicel/src/services/playback/frame_demand.dart' show FrameGhosts;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/home_page.dart';
@@ -104,6 +105,7 @@ void main() {
         reason: 'CONTROL: the timeline baked its rows',
       );
 
+      final toldBefore = VmLowMemory.debugTold;
       await tapKey('project-tab-close-1');
       await tester.tap(
         find.byKey(const ValueKey<String>('system-exit-close')),
@@ -113,6 +115,13 @@ void main() {
       // screen's tiles again.
       await settleAsync(tester, () => heavy.disposed);
       expect(heavy.disposed, isTrue);
+      // 🗣️F-627-Q4 (유저 2026-12-03): and the VM is told memory is low, for
+      // its cels' tiles to go with the collection that answers.
+      expect(
+        VmLowMemory.debugTold - toldBefore,
+        1,
+        reason: 'the close told the VM, once',
+      );
       // 🔬F-627 (검증/메인PC 2026-12-03, the emulator): a minute after a
       // heavy tab closed, the engine still kept 320 MB for pictures
       // nobody held — given back by a warning or the closed project's
