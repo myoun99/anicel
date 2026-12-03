@@ -16,6 +16,16 @@ import 'dirty_region.dart';
 ///
 /// Immutable; committed dabs reference the stamp object directly.
 class BrushStampImage {
+  /// [rgba] is the stamp's from here, kept as it is given: whoever made
+  /// the bytes writes them no more — every maker hands over bytes made for
+  /// the stamp, and a stamp is immutable.
+  ///
+  /// 🔬Card whole-canvas-pixel-verbs-are-slow-on-a-5000-canvas, 2026-12-04,
+  /// the desktop's VM: a 5000² 픽셀 복사 copied the 100 MB it had just read
+  /// back (63 ms of its step), and held the two for as long as the stamp
+  /// read lived — 유저 「최대한 사본안만드는게 중요」. ↩️Copied
+  /// (`Uint8List.fromList`) from the first lift (R14-4, 2026-07-13) till
+  /// then, at no one's word.
   BrushStampImage({
     required this.id,
     required this.width,
@@ -23,7 +33,7 @@ class BrushStampImage {
     required Uint8List rgba,
   }) : _read = null {
     _checkNamedAndSized();
-    _rgba = _checked(Uint8List.fromList(rgba));
+    _rgba = _checked(rgba);
   }
 
   /// A stamp whose bytes are held elsewhere and [rgba] reads the first time

@@ -163,10 +163,35 @@ String _copiedOut(
 /// (POSIX), which ffi's allocator throws on.
 int _held(int count) => count == 0 ? 1 : count;
 
-/// [bytes] as bytes of [arena]'s, for a call that reads them there.
+/// [bytes] as bytes of [arena]'s, for a call that reads them there —
+/// written whole, so never zeroed first ([_readWhole] has why).
 Pointer<Uint8> _bytes(Arena arena, List<int> bytes) =>
-    arena<Uint8>(_held(bytes.length))
+    arena.using(malloc<Uint8>(_held(bytes.length)), malloc.free)
       ..asTypedList(bytes.length).setAll(0, bytes);
+
+/// The [count] bytes [read] has the engine write whole — or null where it
+/// answers false, the engine having written none it stands by — kept where
+/// the list keeps them, freed with it: NO STAGE ZEROED FIRST, NO COPY
+/// AFTER.
+///
+/// 🔬2026-11-17, main PC, the float landing test's file — a test's screen
+/// is read as each frame of it is laid — 28 s of its 487 zeroing a 63 MB
+/// stage and 25 s copying it out (board ci-heaviest-files-draw-on-the-cpu):
+/// ffi's `calloc` zeroes on Windows a byte at a time, in Dart
+/// (`CallocAllocator._fillMemory`). 🔬Card whole-canvas-pixel-verbs-are-
+/// slow-on-a-5000-canvas, 2026-12-04, the desktop's VM: a 5000² 픽셀 위
+/// 붙여넣기 spent a fifth of its step zeroing the 100 MB its board was
+/// handed up through ([_bytes]), and its 픽셀 복사 read the board back the
+/// same way ([_stampPixels]). ↩️Till that day the surface's read alone
+/// skipped the stage.
+Uint8List? _readWhole(int count, bool Function(Pointer<Uint8> into) read) {
+  final bytes = malloc<Uint8>(_held(count));
+  if (!read(bytes)) {
+    malloc.free(bytes);
+    return null;
+  }
+  return bytes.asTypedList(count, finalizer: malloc.nativeFree);
+}
 
 /// What a C entry answered — an index, a count —, or its last error thrown
 /// where it answered -1.
@@ -992,19 +1017,15 @@ class GpuSurface implements _OfAnEngine {
   /// texture, premultiplied, RGBA whichever way it is laid, row after row
   /// with nothing between.
   ///
-  /// The engine writes them where the list keeps them, freed with it: no
-  /// stage zeroed first, no copy after. 🔬2026-11-17, main PC, the float
-  /// landing test's file — a test's screen is read as each frame of it is
-  /// laid — 28 s of its 487 zeroing a 63 MB stage and 25 s copying it out
-  /// (board ci-heaviest-files-draw-on-the-cpu).
+  /// The engine writes them where the list keeps them ([_readWhole]).
   Uint8List read() {
     final count = width * height * 4;
-    final bytes = malloc<Uint8>(_held(count));
-    if (!rust.surfaceRead(_engine._engine, _surface, bytes, count)) {
-      malloc.free(bytes);
-      throw GpuReadFailed(_lastError());
-    }
-    final pixels = bytes.asTypedList(count, finalizer: malloc.nativeFree);
+    final pixels =
+        _readWhole(
+          count,
+          (bytes) => rust.surfaceRead(_engine._engine, _surface, bytes, count),
+        ) ??
+        (throw GpuReadFailed(_lastError()));
     if (bgra) {
       for (var at = 0; at < count; at += 4) {
         final blue = pixels[at];
@@ -2471,13 +2492,9 @@ Uint8List _stampPixels(
   Pointer<rust.Engine> engine,
   Pointer<rust.StampPicture> picture,
   int bytes,
-) => using((arena) {
-  final into = arena<Uint8>(_held(bytes));
-  if (!rust.stampPictureRead(engine, picture, into)) {
-    throw GpuReadFailed(_lastError());
-  }
-  return Uint8List.fromList(into.asTypedList(bytes));
-});
+) =>
+    _readWhole(bytes, (into) => rust.stampPictureRead(engine, picture, into)) ??
+    (throw GpuReadFailed(_lastError()));
 
 /// A [GpuStampLanding] as any isolate asks it: plain numbers, its engine's
 /// address and its kernels', so a picture's whole carriage crosses to a
@@ -3703,14 +3720,13 @@ class GpuMask implements _OfAnEngine, Finalizable {
 
   /// Its bytes, a byte a pixel row after row over its box, once the GPU is
   /// done with what put them. Waits for the GPU.
-  Uint8List read() => using((arena) {
-    final bytes = arena<Uint8>(_held(_length));
-    // ⚠️No test reaches the throw: a read fails only where the device does.
-    if (!rust.maskRead(_engine._engine, _mask, bytes, _length)) {
-      throw GpuRefused(_lastError());
-    }
-    return Uint8List.fromList(bytes.asTypedList(_length));
-  });
+  // ⚠️No test reaches the throw: a read fails only where the device does.
+  Uint8List read() =>
+      _readWhole(
+        _length,
+        (bytes) => rust.maskRead(_engine._engine, _mask, bytes, _length),
+      ) ??
+      (throw GpuRefused(_lastError()));
 
   /// Frees the mask now; a plan that names it keeps its own hold. Its
   /// finalizer goes with the let-go: a second free is refused before it
@@ -4263,15 +4279,15 @@ Uint8List _compositedPixels(
   Pointer<rust.Engine> engine,
   Pointer<rust.Composited> composited,
   int tiles,
-) => using((arena) {
+) {
   final count = rust.compositedBytes(tiles);
-  final bytes = arena<Uint8>(_held(count));
   // ⚠️No test reaches the throw: a read fails only where the device does.
-  if (!rust.compositedRead(engine, composited, bytes, count)) {
-    throw GpuRefused(_lastError());
-  }
-  return Uint8List.fromList(bytes.asTypedList(count));
-});
+  return _readWhole(
+        count,
+        (bytes) => rust.compositedRead(engine, composited, bytes, count),
+      ) ??
+      (throw GpuRefused(_lastError()));
+}
 
 /// The export's conversions of a frame as the screen shows it, on the GPU
 /// before its readback (gpu-export-path ①), each pass compiled where it
@@ -6633,15 +6649,16 @@ class GpuGridPicture implements _OfAnEngine {
   }
 
   /// Its pixels once the GPU is done — straight RGBA8, row by row.
-  Uint8List read() => using((arena) {
+  Uint8List read() {
     final count = width * height * 4;
-    final bytes = arena<Uint8>(_held(count));
     // ⚠️No test reaches the throw: a read fails only where the device does.
-    if (!rust.gridPictureRead(_engine._engine, _picture, bytes, count)) {
-      throw GpuRefused(_lastError());
-    }
-    return Uint8List.fromList(bytes.asTypedList(count));
-  });
+    return _readWhole(
+          count,
+          (bytes) =>
+              rust.gridPictureRead(_engine._engine, _picture, bytes, count),
+        ) ??
+        (throw GpuRefused(_lastError()));
+  }
 
   void free() {
     final made = _given.letGo();
