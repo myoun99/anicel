@@ -40,7 +40,15 @@ part of '../brush_canvas_panel.dart';
 /// layer hears a view hold's ([ViewHoldGate]). The line runs to the ONE aim
 /// the census writes ([_BrushCanvasPanelState._toolCursorHover]) and lands
 /// where its press lets go; the key let go first takes it back.
-class _CanvasPanelLine {
+///
+/// 🗣️F-641 (유저 2026-12-03): 「그라데이션 … 긋는중의 선? 시작점부터
+/// 이어지는 선도 라이브로 보여지게. 이는 개미행렬로? 도형도구의
+/// 직선그리기같은것처럼. 사실상 같은규칙」 — the fill's gradient is dragged
+/// along the same line from ANOTHER START, the press that drags it
+/// ([GradientLine]): its end kept to eight ways by the same drag, its ants
+/// in the same [trails]. It lays no stroke — the gradient shows itself
+/// ([ShapeShow]) — so the stroke under the line is this hand's alone.
+class _CanvasPanelLine implements GradientLine {
   _CanvasPanelLine(this._state);
 
   final _BrushCanvasPanelState _state;
@@ -67,7 +75,8 @@ class _CanvasPanelLine {
   /// paints, and a stroke to start from. The deck stands down while it is.
   final ValueNotifier<bool> inForce = ValueNotifier<bool>(false);
 
-  /// What the ants draw — the line and every copy the guide makes of it.
+  /// What the ants draw — the line and every copy the guide makes of it,
+  /// or the gradient's line (F-641).
   final ValueNotifier<List<List<CanvasPoint>>> trails =
       ValueNotifier<List<List<CanvasPoint>>>(const []);
 
@@ -172,32 +181,92 @@ class _CanvasPanelLine {
   }
 
   /// The shape tool's line from [_from] to [hand] — the census's, local to
-  /// the deck — or null where the two ends are too close to have meant one.
+  /// the deck ([_straight]). The hand only hovers; [besides] is the press
+  /// that lands it, once there is one: no finger of its own is its Shift.
+  DrawnShapePath? _lineTo(Offset hand, {int? besides}) => _straight(
+    _from!.at,
+    _state._viewportState._viewport.viewportOffsetToCanvas(hand),
+    // 「물론 쉬프트누르면 스냅 작동」: the shape tool's Shift, its eight
+    // ways. The brush keeps no 「비율 고정」 of its own to flip.
+    // ↩️The key alone till 2026-11-30: a finger on the glass is the shape
+    // tool line's Shift (I-69-Q5, 유저 10-08 「그냥 터치면 수정자」), and
+    // this is that line (H119).
+    keepsRatio: CanvasTouchContacts.shiftIsHeld(besides: besides),
+  );
+
+  /// The shape tool's line from [from] to [to], both on the canvas — kept
+  /// to eight ways where [keepsRatio] — or null where the two are too close
+  /// to have meant one. Every line this hand draws is drawn through it.
   ///
   /// The drag is the tool's own, begun where no press began it: it has no
-  /// pointer (the hand only hovers) and no region to put back, and a line
-  /// has no lock for the guides and the zoom to make. [besides] is the
-  /// press that lands it, once there is one: no finger of its own is its
-  /// Shift.
-  DrawnShapePath? _lineTo(Offset hand, {int? besides}) {
-    final viewport = _state._viewportState._viewport;
+  /// pointer of its own and no region to put back, and a line has no lock
+  /// for the guides and the zoom to make.
+  DrawnShapePath? _straight(
+    CanvasPoint from,
+    CanvasPoint to, {
+    required bool keepsRatio,
+  }) {
     final drag = MarqueeDrag(
       pointer: -1,
       shapeKind: CanvasShapeKind.line,
       before: null,
-      at: _from!.at,
+      at: from,
       guides: _state.widget.guides ?? CutGuides(),
-      zoom: viewport.zoom,
-    )..update(
-      viewport.viewportOffsetToCanvas(hand),
-      // 「물론 쉬프트누르면 스냅 작동」: the shape tool's Shift, its eight
-      // ways. The brush keeps no 「비율 고정」 of its own to flip.
-      // ↩️The key alone till 2026-11-30: a finger on the glass is the
-      // shape tool line's Shift (I-69-Q5, 유저 10-08 「그냥 터치면
-      // 수정자」), and this is that line (H119).
-      keepsRatio: CanvasTouchContacts.shiftIsHeld(besides: besides),
-    );
+      zoom: _state._viewportState._viewport.zoom,
+    )..update(to, keepsRatio: keepsRatio);
     return drag.path();
+  }
+
+  // ── the gradient's line (F-641) ─────────────────────────────────────
+
+  /// The gradient's drag last asked to show, on the drawing view's row —
+  /// what [_showGradient] shows once it may.
+  ({CanvasPoint from, CanvasPoint to})? _gradientDrag;
+
+  /// Whether a gradient's line is in [trails] — what taking it back takes.
+  /// ⛔Without it a gradient let go would take back this hand's line.
+  bool _gradientShown = false;
+
+  @override
+  CanvasPoint endOf(CanvasPoint from, CanvasPoint hand, {required int pointer}) {
+    final seat = _state._selectionSeat;
+    final line = _straight(
+      seat.pointOnTheCanvas(from),
+      seat.pointOnTheCanvas(hand),
+      keepsRatio: CanvasTouchContacts.shiftIsHeld(besides: pointer),
+    );
+    return line == null ? hand : seat.pointOnTheRow(line.points.last) ?? hand;
+  }
+
+  /// ⚠️Asked as the view sets its drag, which it also does inside a build
+  /// (the cel went from under it): told once that build is done.
+  @override
+  void show(({CanvasPoint from, CanvasPoint to})? drag) {
+    _gradientDrag = drag;
+    tellOutsideTheBuild(_showGradient);
+  }
+
+  void _showGradient() {
+    if (!_state.mounted) {
+      return;
+    }
+    final seat = _state._selectionSeat;
+    final drag = _gradientDrag;
+    // Its end is where [endOf] ran it already: drawn as it runs, not kept
+    // to eight ways again.
+    final line = drag == null
+        ? null
+        : _straight(
+            seat.pointOnTheCanvas(drag.from),
+            seat.pointOnTheCanvas(drag.to),
+            keepsRatio: false,
+          );
+    if (line == null && !_gradientShown) {
+      return;
+    }
+    _gradientShown = line != null;
+    trails.value = line == null ? const [] : [line.points];
+    _state._runPanelAnts();
   }
 
   /// Shows [line] with every copy the guide makes of it — the ants over,

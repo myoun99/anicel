@@ -28,11 +28,11 @@ import 'package:anicel/src/ui/canvas/interactive_brush_edit_canvas_view.dart'
     show debugStrokeDabsLaid;
 import 'package:anicel/src/ui/canvas/canvas_viewport_offset.dart';
 import 'package:anicel/src/ui/canvas/picture_up_view.dart';
-import 'package:anicel/src/ui/canvas/selection_ants_painter.dart';
 import 'package:anicel/src/ui/debug/input_inspector.dart'
     show InputInspectorHost;
 
 import '../../helpers/brush_canvas_fixture.dart';
+import '../../helpers/deck_line_ants.dart';
 import '../../helpers/device_viewport.dart';
 import '../../helpers/surface_rgba_in_place.dart';
 import '../../helpers/the_tree_goes_first.dart';
@@ -48,7 +48,6 @@ import '../../helpers/the_tree_goes_first.dart';
 /// canvas reads the hold it writes ([CanvasLineHold]). Everything here is
 /// a real mouse: it hovers, presses and lets go over the panel.
 void main() {
-  const antsKey = ValueKey<String>('line-from-the-last-stroke-ants');
   const glassKey = ValueKey<String>('glass-beside-the-panel');
   const size = CanvasSize(width: 400, height: 300);
 
@@ -162,7 +161,7 @@ void main() {
   }
 
   Offset on(WidgetTester tester, Offset at) =>
-      tester.getTopLeft(find.byKey(antsKey)) + at;
+      tester.getTopLeft(find.byKey(deckLineAntsKey)) + at;
 
   Future<TestGesture> mouseAt(WidgetTester tester, Offset at) async {
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
@@ -296,15 +295,6 @@ void main() {
     }
   }
 
-  /// What the ants draw: the line and every copy of it.
-  List<List<CanvasPoint>> antsOf(WidgetTester tester) {
-    final paint = tester.widget<CustomPaint>(
-      find
-          .descendant(of: find.byKey(antsKey), matching: find.byType(CustomPaint))
-          .first,
-    );
-    return (paint.painter! as SelectionAntsPainter).openTrails;
-  }
 
   List<CanvasPoint> line(Offset from, Offset to) => [
     CanvasPoint(x: from.dx, y: from.dy),
@@ -390,7 +380,7 @@ void main() {
     await hover(tester, mouse, hand);
     await untilShown(tester, env.overlay);
 
-    expect(antsOf(tester), [line(strokeEnd, hand)]);
+    expect(deckLineAnts(tester), [line(strokeEnd, hand)]);
     expect(env.overlay.hasStrokeContent, isTrue, reason: 'the stroke shows');
     expect(
       SchedulerBinding.instance.transientCallbackCount,
@@ -423,7 +413,7 @@ void main() {
     expect(shown, isNotEmpty, reason: '⛔premise: the line showed');
     expect(whereTheCelParts(env.coordinator, shown), isNull);
     expect(env.history.undoCount, steps + 1, reason: 'one step back');
-    expect(antsOf(tester), isEmpty, reason: 'the hand rests on its end');
+    expect(deckLineAnts(tester), isEmpty, reason: 'the hand rests on its end');
     expect(alphaAt(env.coordinator, 210, 130), isNonZero, reason: 'midway');
     final landed = celOf(env.coordinator);
 
@@ -454,7 +444,7 @@ void main() {
 
     const next = Offset(300, 280);
     await hover(tester, mouse, next);
-    expect(antsOf(tester), [line(hand, next)]);
+    expect(deckLineAnts(tester), [line(hand, next)]);
   });
 
   // 🗣️F-483 (유저 2026-10-27): 「마지막 찍은 필압 기준으로 직선 그리도록」.
@@ -544,9 +534,9 @@ void main() {
     takes.value = false;
     await holdTheKey(tester, true);
     await hover(tester, mouse, hand);
-    expect(antsOf(tester), isNotEmpty, reason: '⛔premise: the line is up');
+    expect(deckLineAnts(tester), isNotEmpty, reason: '⛔premise: the line is up');
     await click(tester, mouse, hand);
-    expect(antsOf(tester), isEmpty, reason: '⛔premise: the line\'s press');
+    expect(deckLineAnts(tester), isEmpty, reason: '⛔premise: the line\'s press');
     expect(env.history.undoCount, steps, reason: '⛔premise: nothing landed');
 
     takes.value = true;
@@ -578,7 +568,7 @@ void main() {
     expect(env.overlay.hasStrokeContent, isTrue, reason: '⛔premise');
 
     await holdTheKey(tester, false);
-    expect(antsOf(tester), isEmpty);
+    expect(deckLineAnts(tester), isEmpty);
     expect(
       SchedulerBinding.instance.transientCallbackCount,
       0,
@@ -626,7 +616,7 @@ void main() {
     await right.addPointer(location: on(tester, const Offset(10, 10)));
     addTearDown(right.removePointer);
     await hover(tester, right, hand);
-    expect(antsOf(tester), [line(strokeEnd, hand)], reason: '⛔premise');
+    expect(deckLineAnts(tester), [line(strokeEnd, hand)], reason: '⛔premise');
     await right.down(on(tester, hand));
     await tester.pump();
     await right.up();
@@ -645,7 +635,7 @@ void main() {
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
     await hover(tester, mouse, const Offset(300, 75));
-    expect(antsOf(tester), [line(strokeEnd, const Offset(300, 60))]);
+    expect(deckLineAnts(tester), [line(strokeEnd, const Offset(300, 60))]);
     await click(tester, mouse, const Offset(300, 75));
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
 
@@ -682,7 +672,7 @@ void main() {
       await hover(tester, mouse, const Offset(300, 80));
       final finger = early ?? await rest();
       await hover(tester, mouse, const Offset(300, 75));
-      expect(antsOf(tester), [line(strokeEnd, const Offset(300, 60))]);
+      expect(deckLineAnts(tester), [line(strokeEnd, const Offset(300, 60))]);
       await click(tester, mouse, const Offset(300, 75));
       await finger.up();
       await tester.pump();
@@ -700,7 +690,7 @@ void main() {
     await stroke(tester, mouse, strokeFrom, strokeEnd);
     await holdTheKey(tester, true);
     await hover(tester, mouse, const Offset(300, 75));
-    expect(antsOf(tester), [line(strokeEnd, const Offset(300, 75))]);
+    expect(deckLineAnts(tester), [line(strokeEnd, const Offset(300, 75))]);
 
     final tap = await tester.startGesture(
       on(tester, const Offset(300, 75)),
@@ -728,7 +718,7 @@ void main() {
     await tester.pump();
     await holdTheKey(tester, true);
     await hover(tester, mouse, const Offset(50, 100));
-    expect(antsOf(tester), [
+    expect(deckLineAnts(tester), [
       line(const Offset(300, 100), const Offset(50, 100)),
     ]);
     await click(tester, mouse, const Offset(50, 100));
@@ -749,12 +739,12 @@ void main() {
 
     env.brush.value = env.brush.value.copyWith(tool: CanvasTool.eyedropper);
     await tester.pump();
-    expect(antsOf(tester), isEmpty);
+    expect(deckLineAnts(tester), isEmpty);
     expect(env.overlay.hasStrokeContent, isFalse);
 
     env.brush.value = env.brush.value.copyWith(tool: CanvasTool.brush);
     await tester.pump();
-    expect(antsOf(tester), [line(strokeEnd, hand)]);
+    expect(deckLineAnts(tester), [line(strokeEnd, hand)]);
   });
 
   // 🗣️관제 2026-11-16 (a-pan-moves-the-overlays-before-the-canvas (ㄴ)):
@@ -772,15 +762,11 @@ void main() {
     await holdTheKey(tester, true);
     await hover(tester, mouse, hand);
 
-    final painter = tester.widget<CustomPaint>(
-      find
-          .descendant(of: find.byKey(antsKey), matching: find.byType(CustomPaint))
-          .first,
-    ).painter! as SelectionAntsPainter;
+    final painter = deckLineAntsPainter(tester);
     expect(painter.viewport, drawnFor);
     // The hand on the deck is where the view as it is lays the canvas's
     // [hand] (the line runs to it, as every pin here says).
-    expect(antsOf(tester), [
+    expect(deckLineAnts(tester), [
       [
         CanvasPoint(x: strokeEnd.dx, y: strokeEnd.dy),
         drawnFor.viewportOffsetToCanvas(hand),
@@ -796,13 +782,13 @@ void main() {
     final mouse = await mouseAt(tester, const Offset(10, 10));
     await holdTheKey(tester, true);
     await hover(tester, mouse, const Offset(80, 80));
-    expect(antsOf(tester), isEmpty);
+    expect(deckLineAnts(tester), isEmpty);
 
     await click(tester, mouse, const Offset(80, 80));
     expect(alphaAt(env.coordinator, 80, 80), isNonZero, reason: 'a dot');
 
     await hover(tester, mouse, const Offset(200, 80));
-    expect(antsOf(tester), [line(const Offset(80, 80), const Offset(200, 80))]);
+    expect(deckLineAnts(tester), [line(const Offset(80, 80), const Offset(200, 80))]);
   });
 
   testWidgets('a key that goes down under a pen already drawing shows no '
@@ -821,13 +807,13 @@ void main() {
     await holdTheKey(tester, true);
     await mouse.moveTo(on(tester, const Offset(150, 150)));
     await tester.pump();
-    expect(antsOf(tester), isEmpty, reason: 'the pen is drawing');
+    expect(deckLineAnts(tester), isEmpty, reason: 'the pen is drawing');
     await mouse.up();
     await tester.pump();
     expect(alphaAt(env.coordinator, 125, 150), isNonZero, reason: 'drawn');
 
     await hover(tester, mouse, const Offset(150, 250));
-    expect(antsOf(tester), [
+    expect(deckLineAnts(tester), [
       line(const Offset(150, 150), const Offset(150, 250)),
     ]);
   });
@@ -854,7 +840,7 @@ void main() {
     await hover(tester, mouse, hand);
 
     // The mirror's carry rounds in the last bit; the hand's own is exact.
-    final ants = antsOf(tester);
+    final ants = deckLineAnts(tester);
     expect(ants.first, line(strokeEnd, hand));
     expect(
       [
@@ -889,7 +875,7 @@ void main() {
 
     await holdTheKey(tester, true);
     await hover(tester, mouse, hand);
-    expect(antsOf(tester), [line(strokeEnd, hand)]);
+    expect(deckLineAnts(tester), [line(strokeEnd, hand)]);
   });
 }
 

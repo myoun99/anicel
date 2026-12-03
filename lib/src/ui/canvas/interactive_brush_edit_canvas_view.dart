@@ -155,6 +155,25 @@ abstract interface class GradientRangeHold {
   void letGo();
 }
 
+/// The line a gradient is dragged along — THE SHAPE TOOL'S LINE FROM
+/// ANOTHER START, the press that drags it (F-641): its end kept to eight
+/// ways as that line's is, and its ants drawn by the same painter. Both of
+/// its ends are on the row this view draws.
+///
+/// 🗣️F-641 (유저 2026-12-03): 「긋는중의 선? 시작점부터 이어지는 선도
+/// 라이브로 보여지게. 이는 개미행렬로? 도형도구의 직선그리기같은것처럼. 사실상
+/// 같은규칙」.
+abstract interface class GradientLine {
+  /// Where a gradient dragged from [from] with the hand at [hand] runs to:
+  /// the shape tool's line between them, Shift (or a finger beside
+  /// [pointer], the press that drags it) keeping it to eight ways.
+  CanvasPoint endOf(CanvasPoint from, CanvasPoint hand, {required int pointer});
+
+  /// Shows [drag]'s line, from where it went down to where it runs to — or
+  /// takes the one shown back, null.
+  void show(({CanvasPoint from, CanvasPoint to})? drag);
+}
+
 /// This view's hand for a shape being dragged (I-69-Q4ⓒ) —
 /// [_BrushEditShapeShow] handed out, published as [StrokeLander] is.
 ///
@@ -223,6 +242,7 @@ class InteractiveBrushEditCanvasView extends StatefulWidget {
     this.strokeLander,
     this.shapeShow,
     this.gradientRangeHold,
+    this.gradientLine,
     this.onTemporaryToolHold,
     this.onTemporaryToolRelease,
     this.toolHolds,
@@ -400,6 +420,10 @@ class InteractiveBrushEditCanvasView extends StatefulWidget {
   /// Where this view holds up its [GradientRangeHold] while it is mounted
   /// — held up the way [strokeLander] is.
   final ViewHand<GradientRangeHold>? gradientRangeHold;
+
+  /// The line a held range's gradient is dragged along ([GradientLine]);
+  /// null = a gradient dragged to the hand as it is, no line shown.
+  final GradientLine? gradientLine;
 
   /// PEN-7a mapped-hold session: the pen's tail, or a button mapped to the
   /// eraser, switched the tool temporarily — the shell mirrors it on the
@@ -1050,9 +1074,18 @@ class _InteractiveBrushEditCanvasViewState
 
   /// A range picked with the gradient on (I-160), held for the press that
   /// lays its gradient — and that press's drag, from where it landed to
-  /// where it is, once it is down.
-  ({FillRange range, ({CanvasPoint from, CanvasPoint to})? drag})?
-  _heldForGradient;
+  /// where it runs to, once it is down.
+  ///
+  /// 🚨The drag's line is shown from HERE ([GradientLine.show]), as the
+  /// drag is set: every way a drag ends — the lift, a press given up, the
+  /// fill let go — sets it, so none leaves its line up (F-641).
+  _HeldForGradient? get _heldForGradient => _held;
+  set _heldForGradient(_HeldForGradient? held) {
+    _held = held;
+    widget.gradientLine?.show(held?.drag);
+  }
+
+  _HeldForGradient? _held;
 
   // ── the fill: its own object, in its own file ───────────────────────
   //

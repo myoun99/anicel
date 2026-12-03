@@ -162,6 +162,7 @@ import '../shortcuts/editor_shortcut_scope.dart';
 import '../text/app_strings.dart';
 import '../text/text_measure.dart';
 import '../listenable_rebind.dart';
+import '../told_outside_the_build.dart';
 import '../input/hit_gate.dart';
 import '../input/value_control_pointers.dart';
 import '../canvas/canvas_viewport_offset.dart';
@@ -1739,8 +1740,8 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   }
 
   /// The ants this panel paints march while any are on screen — the idle
-  /// selection's, or the line from the last stroke's (I-119), which rides
-  /// the same phase.
+  /// selection's, or the line from another start's (I-119 · F-641), which
+  /// rides the same phase.
   void _runPanelAnts() {
     final show = _paintedIdleRegion != null || _line.trails.value.isNotEmpty;
     if (show && !_idleAnts.isAnimating) {
@@ -2427,6 +2428,9 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       shapeShow: _shapeShow,
       // I-160: and the shape fill has it hold what its outline closed.
       gradientRangeHold: _rangeHold,
+      // F-641: a held range's gradient is dragged along the shape tool's
+      // line from the press — this panel's line from another start.
+      gradientLine: _line,
       onActiveStrokeChanged: (stroke) {
         if (_stroke != stroke) {
           if (_stroke == StrokeInFlight.none) {

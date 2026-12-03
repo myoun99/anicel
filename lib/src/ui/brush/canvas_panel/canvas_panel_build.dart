@@ -383,11 +383,12 @@ class _PanelBuild {
         // nothing is selected: the ants up are told the selection is gone
         // as they are told it came ([AntsOnceTold]).
         if (!_selectionLayerActive) _state._idleSelectionAnts(idleSelection),
-        // I-119: the line from the last stroke's ants. Always in the deck —
+        // The line from another start's ants — the last stroke's (I-119), a
+        // gradient's press (F-641). Always in the deck —
         // they draw nothing while there is no line — and keyed, so the
         // tool layers above coming and going never make them anew.
         Positioned.fill(
-          key: const ValueKey<String>('line-from-the-last-stroke-ants'),
+          key: const ValueKey<String>('line-from-another-start-ants'),
           child: _state._line.ants(),
         ),
       ],
