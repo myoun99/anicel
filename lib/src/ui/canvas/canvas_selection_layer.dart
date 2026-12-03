@@ -3,8 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart'
-    show SchedulerBinding, SchedulerPhase;
 
 import '../../core/identity_memo.dart';
 import '../../core/point_bounds.dart';
@@ -63,6 +61,7 @@ import 'transform_box.dart';
 import 'selection_float_overlay.dart';
 import '../effective_device_pixel_ratio.dart';
 import '../input/value_control_pointers.dart';
+import '../told_outside_the_build.dart';
 import 'canvas_press.dart';
 import 'canvas_target_pill.dart';
 import 'canvas_viewport_offset.dart';
@@ -927,13 +926,11 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   }
 
   void _tellHost(VoidCallback say) {
-    if (_disposing ||
-        SchedulerBinding.instance.schedulerPhase ==
-            SchedulerPhase.persistentCallbacks) {
+    if (_disposing) {
       WidgetsBinding.instance.addPostFrameCallback((_) => say());
       return;
     }
-    say();
+    tellOutsideTheBuild(say);
   }
 
   /// This state is going away. ⚠️It is not 「is the session ending」 — it is

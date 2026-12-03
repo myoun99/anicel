@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
-import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/widgets.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
@@ -42,6 +42,7 @@ import '../debug/picture_writes.dart';
 import '../effective_device_pixel_ratio.dart';
 import '../engine_screen_texture.dart';
 import '../picture_seen_through.dart';
+import '../told_outside_the_build.dart';
 import 'camera_shot.dart' show canvasCutOnScreen, regionOnScreen;
 import 'engine_frame_picture_store.dart';
 import 'frame_pictures.dart';
@@ -797,12 +798,7 @@ class _FramePictureViewState extends State<FramePictureView>
     if (_writing) {
       return;
     }
-    final binding = SchedulerBinding.instance;
-    if (binding.schedulerPhase == SchedulerPhase.persistentCallbacks) {
-      binding.addPostFrameCallback((_) => _paintAgain());
-      return;
-    }
-    _paintAgain();
+    tellOutsideTheBuild(_paintAgain);
   }
 
   /// Shows [there], the picture of [key] — the one shown already where a
