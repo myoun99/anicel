@@ -12,6 +12,7 @@ import '../../models/pixel_verb_settings.dart';
 import '../../models/sound_preset.dart';
 import '../../services/cel_pixel_overwrite.dart' show CelPixelVerb;
 import '../../services/command.dart' show PressedStep;
+import '../brush/tool_glyph.dart' show FillGlyph, FillGlyphIcon;
 import '../cut_command_group.dart';
 import '../dialogs/app_progress_dialog.dart' show AppWaitWindow;
 import '../dialogs/behind_the_wait_window.dart';
@@ -535,8 +536,13 @@ class TimelineBarMenus {
     // 규칙이야」 — every verb here is an action, so every row wears its
     // action's name and prints its key.
     label: editorActionLabel(pixelVerbActionIdFor(verb)),
+    // 🗣️F-645: the colour convert wears the fill's bucket WITH its bar,
+    // pouring left as the fill tool's does.
+    glyph: verb == CelPixelVerb.replaceColour
+        ? const FillGlyphIcon(FillGlyph.withBar)
+        : null,
     icon: switch (verb) {
-      CelPixelVerb.replaceColour => Icons.format_color_fill,
+      CelPixelVerb.replaceColour => null,
       CelPixelVerb.clearPixels => Icons.cleaning_services_outlined,
       CelPixelVerb.binarize => Icons.contrast,
       CelPixelVerb.deleteColour => Icons.format_color_reset,

@@ -15,6 +15,7 @@ import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_frame_range.dart';
 import 'package:anicel/src/services/cel_pixel_overwrite.dart'
     show CelPixelVerb;
+import 'package:anicel/src/ui/brush/tool_glyph.dart';
 import 'package:anicel/src/ui/dialogs/app_progress_dialog.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
@@ -216,6 +217,36 @@ void main() {
           reason: '$key must live in the 색 편집 popover',
         );
       }
+    },
+  );
+
+  testWidgets(
+    '🗣️F-645: the colour convert wears the fill\'s bucket WITH its bar, '
+    'pouring left — 「아래에 막대가 있는 버전의 채우기 아이콘 … 방향도 '
+    '왼쪽으로」',
+    (tester) async {
+      final session = await pump(tester);
+      final row = session.layers.firstWhere(
+        (l) => layerAcceptsBrushInput(l) && l.frames.isNotEmpty,
+      );
+      session.selectLayer(row.id);
+      session.selectFrameIndex(0);
+      await tester.pumpAndSettle();
+      await theMoveLands(tester, session);
+
+      await pressTheHead(tester);
+      expect(
+        find.descendant(
+          of: find.byKey(
+            const ValueKey<String>('shared-replace-colour-button'),
+          ),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is FillGlyphIcon && widget.glyph == FillGlyph.withBar,
+          ),
+        ),
+        findsOneWidget,
+      );
     },
   );
 

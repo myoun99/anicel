@@ -1037,7 +1037,7 @@ class _BrushGroupButton extends StatelessWidget {
     return RailButton(
       keyValue: 'top-strip-brush-group-button',
       tooltip: name,
-      icon: Icons.more_horiz,
+      icon: const Icon(Icons.more_horiz),
       selected: false,
       onPressed: () => unawaited(
         showAnchoredPopup<void>(
@@ -1339,7 +1339,7 @@ class _FloorSwitch extends StatelessWidget {
               RailButton(
                 keyValue: 'top-strip-floor-${tab.tabId}',
                 tooltip: tab.label,
-                icon: tab.icon,
+                icon: Icon(tab.icon),
                 selected: tab.tabId == active,
                 onPressed: () => panelsMenu.selectFloorTab(tab.tabId),
               ),
@@ -1368,7 +1368,7 @@ class _StripPopoverButton extends StatelessWidget {
     return RailButton(
       keyValue: keyValue,
       tooltip: tooltip,
-      icon: icon,
+      icon: Icon(icon),
       selected: false,
       // This element wraps the button alone, so its box IS the anchor the
       // flyout measures.

@@ -5,6 +5,7 @@ import '../../models/canvas_shape_kind.dart';
 import '../shortcuts/editor_action_registry.dart';
 import '../shortcuts/editor_shortcut_scope.dart';
 import 'brush_tool_state.dart';
+import 'tool_glyph.dart';
 import 'tool_press.dart';
 import 'transform_tool_options.dart';
 import '../widgets/content_scrollbar.dart';
@@ -19,7 +20,7 @@ import '../text/app_strings.dart';
 /// carries, so a tile, its name and its key come from one row (I-19, 유저
 /// 2026-09-13: 「툴 내부의 세부툴도 설정가능하게」) — and a tile added here
 /// without an action fails `every_tool_and_tile_is_an_action_test`.
-List<({SubToolPress press, IconData icon})> subToolTilesOf(CanvasTool group) =>
+List<({SubToolPress press, Widget icon})> subToolTilesOf(CanvasTool group) =>
     switch (group) {
       CanvasTool.select => _shapeTiles(CanvasTool.select),
       // The CUT tool's tiles: every shape, then the stamp. Same grammar as
@@ -35,11 +36,11 @@ List<({SubToolPress press, IconData icon})> subToolTilesOf(CanvasTool group) =>
         // (I-163).
         (
           press: const ToolTilePress(CanvasTool.cutWhole),
-          icon: Icons.fit_screen,
+          icon: const Icon(Icons.fit_screen),
         ),
         (
           press: const ToolTilePress(CanvasTool.cutStamp),
-          icon: Icons.approval_outlined,
+          icon: const Icon(Icons.approval_outlined),
         ),
       ],
       // The FILL tool's tiles: the bucket, then every shape. Same grammar
@@ -50,7 +51,7 @@ List<({SubToolPress press, IconData icon})> subToolTilesOf(CanvasTool group) =>
       CanvasTool.fill || CanvasTool.fillShape => [
         (
           press: const ToolTilePress(CanvasTool.fill),
-          icon: Icons.format_color_fill,
+          icon: const FillGlyphIcon(FillGlyph.tool),
         ),
         ..._shapeTiles(CanvasTool.fillShape),
       ],
@@ -59,12 +60,18 @@ List<({SubToolPress press, IconData icon})> subToolTilesOf(CanvasTool group) =>
       // that switching one mid-session widens or narrows the OPEN box
       // instead of confirming it and starting again.
       CanvasTool.move => const [
-        (press: TransformModePress(TransformMode.normal), icon: Icons.crop_free),
+        (
+          press: TransformModePress(TransformMode.normal),
+          icon: Icon(Icons.crop_free),
+        ),
         (
           press: TransformModePress(TransformMode.perspective),
-          icon: Icons.transform,
+          icon: Icon(Icons.transform),
         ),
-        (press: TransformModePress(TransformMode.mesh), icon: Icons.grid_4x4),
+        (
+          press: TransformModePress(TransformMode.mesh),
+          icon: Icon(Icons.grid_4x4),
+        ),
       ],
       // The SHAPE tool's tiles: the shapes it draws (I-69).
       CanvasTool.shape => _shapeTiles(CanvasTool.shape),
@@ -81,17 +88,17 @@ List<({SubToolPress press, IconData icon})> subToolTilesOf(CanvasTool group) =>
 /// ONE list feeds every drag-out verb, so a new [CanvasShapeKind] shows up
 /// under every verb that speaks it from a single entry here rather than
 /// from one hand-written tile per verb.
-List<({SubToolPress press, IconData icon})> _shapeTiles(CanvasTool verb) => [
+List<({SubToolPress press, Widget icon})> _shapeTiles(CanvasTool verb) => [
   for (final shape in canvasToolShapes(verb))
     (
       press: ShapeTilePress(verb, shape),
-      icon: switch (shape) {
+      icon: Icon(switch (shape) {
         CanvasShapeKind.rect => Icons.crop_square,
         CanvasShapeKind.ellipse => Icons.circle_outlined,
         CanvasShapeKind.lasso => Icons.gesture,
         CanvasShapeKind.polygon => Icons.polyline_outlined,
         CanvasShapeKind.line => Icons.horizontal_rule,
-      },
+      }),
     ),
 ];
 
@@ -234,7 +241,7 @@ class _SubToolTile extends StatelessWidget {
   });
 
   final SubToolPress press;
-  final IconData icon;
+  final Widget icon;
   final bool selected;
 
   /// Null disables the tile (ListTile greys itself out) — the host does
@@ -254,10 +261,14 @@ class _SubToolTile extends StatelessWidget {
         // The action id IS the tile's address: 'sub-tool-select-lasso'.
         key: ValueKey<String>('sub-$actionId'),
         dense: true,
-        leading: Icon(
-          icon,
-          size: 18,
-          color: selected ? colorScheme.primary : colorScheme.onSurfaceVariant,
+        leading: IconTheme.merge(
+          data: IconThemeData(
+            size: 18,
+            color: selected
+                ? colorScheme.primary
+                : colorScheme.onSurfaceVariant,
+          ),
+          child: icon,
         ),
         // One line, the guide rows' and the settings names' rule: a name
         // longer than its room ends in … and its tooltip says it whole.

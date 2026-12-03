@@ -3585,7 +3585,7 @@ class _RailGroupButton extends StatelessWidget {
         ? RailButton(
             keyValue: 'rail-group-$railId',
             tooltip: tooltip,
-            icon: tabs.isEmpty ? Icons.add : tabs.first.icon,
+            icon: Icon(tabs.isEmpty ? Icons.add : tabs.first.icon),
             selected: open,
             onPressed: onPressed,
             band: band,

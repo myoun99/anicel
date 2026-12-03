@@ -231,6 +231,7 @@ class PanelFlyoutItem extends PanelFlyoutEntry {
     required this.label,
     this.icon,
     this.iconFlipY = false,
+    this.glyph,
     this.swatch,
     this.checked,
     this.selected = false,
@@ -246,9 +247,10 @@ class PanelFlyoutItem extends PanelFlyoutEntry {
     this.knob,
     this.readout,
   }) : assert(
-         icon == null || swatch == null,
+         (icon == null && glyph == null) || swatch == null,
          'a row has ONE leading mark: a glyph or a colour, not both',
-       );
+       ),
+       assert(icon == null || glyph == null, 'a row has ONE glyph');
 
   /// The value this row's command runs with, turned at the row's end
   /// ([PanelFlyoutKnob]) — on every level ([_rowFace]): a knob runs nothing,
@@ -298,6 +300,11 @@ class PanelFlyoutItem extends PanelFlyoutEntry {
   /// glyph flipped ([LayerAttachArrowCell]). A separate up-arrow glyph would
   /// be a second vocabulary for a distinction the rail makes by flipping.
   final bool iconFlipY;
+
+  /// A glyph the icon font does not draw as it stands — the fill's bucket
+  /// pouring left (F-645, `FillGlyphIcon`) — inked as [icon] is: the row's
+  /// [IconTheme] carries [_inkFor]'s ink and the glyph's size.
+  final Widget? glyph;
 
   /// A filled circle in the leading slot, in ITS OWN colour — for rows whose
   /// subject IS a colour (the layer mark picker).
@@ -1714,6 +1721,12 @@ List<Widget> _leadingMark(PanelFlyoutItem entry) => [
       width: 14,
       height: 14,
       decoration: BoxDecoration(shape: BoxShape.circle, color: swatch),
+    ),
+    const SizedBox(width: 8),
+  ] else if (entry.glyph case final glyph?) ...[
+    IconTheme.merge(
+      data: IconThemeData(size: 16, color: _inkFor(entry)),
+      child: glyph,
     ),
     const SizedBox(width: 8),
   ] else if (entry.icon != null) ...[
