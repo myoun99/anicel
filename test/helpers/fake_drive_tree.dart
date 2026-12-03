@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:anicel/src/core/path_names.dart';
 import 'package:anicel/src/services/persistence/provider_documents.dart';
 
+import 'files_written_under.dart';
+
 /// A document provider's tree with no filesystem path — Google Drive's,
 /// which Android's folder window lists — as the native side answers for it
 /// (MainActivity's `documentIn` · `documentsIn` · `writeDocument`): every
@@ -38,16 +40,9 @@ final class FakeDriveTree {
     return ProviderDocument(uri: _uriOf(name), name: name);
   }
 
-  /// What the tree holds, by its path below the top — a folder's ending in
-  /// `/` — sorted.
-  List<String> get holds {
-    final prefix = root.path.replaceAll(r'\', '/').length + 1;
-    return [
-      for (final entry in root.listSync(recursive: true))
-        '${entry.path.replaceAll(r'\', '/').substring(prefix)}'
-            '${entry is Directory ? '/' : ''}',
-    ]..sort();
-  }
+  /// The files the tree holds, by their paths below the top, in name order
+  /// ([filesWrittenUnder] — the one walk of what a run wrote).
+  List<String> get holds => filesWrittenUnder(root);
 
   /// The bytes of the file at [below], its path below the top.
   String read(String below) => File('${root.path}/$below').readAsStringSync();
@@ -102,14 +97,15 @@ final class FakeDriveTree {
         if (refusesListing) {
           return {'status': 'unavailable'};
         }
+        // A provider answers in an order of its own — here, backwards by
+        // name — so the order a test sees is the app's.
+        final files = [
+          for (final entry in Directory(_pathOf(arguments['uri'])).listSync())
+            if (entry is File) entry.path,
+        ]..sort((a, b) => b.compareTo(a));
         return {
           'status': 'granted',
-          'items': [
-            for (final entry in Directory(
-              _pathOf(arguments['uri']),
-            ).listSync())
-              if (entry is File) _item(entry.path),
-          ],
+          'items': [for (final path in files) _item(path)],
         };
       case 'writeDocument':
         final path = _pathOf(arguments['uri']);

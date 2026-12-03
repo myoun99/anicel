@@ -151,7 +151,7 @@ void main() {
     for (final step in [
       'takePersistable(uri, writable = true)',
       'realPathFor(uri, isFolder)',
-      'documentItem(uri)',
+      'documentItem(if (isFolder) topOfTree(uri) else uri)',
     ]) {
       expect(item, contains(step));
     }

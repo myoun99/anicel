@@ -1104,7 +1104,7 @@ void main() {
         await tester.pump();
 
         expect(opened, hasLength(1), reason: 'asked once, before the run');
-        expect(drive.holds, ['Out/', 'Out/Cut_0001.png', 'Out/Cut_0002.png']);
+        expect(drive.holds, ['Out/Cut_0001.png', 'Out/Cut_0002.png']);
         expect(leftIn(outbox()), isEmpty);
         expect(find.byKey(noPath), findsNothing);
         expect(find.byKey(question), findsNothing);
@@ -1120,7 +1120,7 @@ void main() {
         await tester.pump();
 
         expect(opened, hasLength(1));
-        expect(drive.holds, ['Out/', 'Out/Cut.png', 'Out/Cut_0001.png']);
+        expect(drive.holds, ['Out/Cut.png', 'Out/Cut_0001.png']);
         expect(leftIn(outbox()), isEmpty);
         expect(find.byKey(noPath), findsNothing);
       });
@@ -1161,7 +1161,7 @@ void main() {
         await ended(tester, exporting);
 
         expect(opened, hasLength(2));
-        expect(drive.holds, ['Out/', 'Out/Cut_0001.png', 'Out/Cut_0002.png']);
+        expect(drive.holds, ['Out/Cut_0001.png', 'Out/Cut_0002.png']);
         expect(leftIn(outbox()), isEmpty);
       });
     });

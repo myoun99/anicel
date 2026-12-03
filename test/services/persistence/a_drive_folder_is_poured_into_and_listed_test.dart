@@ -60,8 +60,6 @@ void main() {
       await ProviderDocuments.pourIntoFolder('${here.path}/C-045', drive.top);
 
       expect(drive.holds, [
-        'C-045/',
-        'C-045/A/',
         'C-045/A/0001.png',
         'C-045/A/0002.png',
         'C-045/sheet.xdts',
@@ -80,7 +78,7 @@ void main() {
 
       await ProviderDocuments.pourIntoFolder('${here.path}/C-045', drive.top);
 
-      expect(drive.holds, ['C-045/', 'C-045/0001.png', 'C-045/old.png']);
+      expect(drive.holds, ['C-045/0001.png', 'C-045/old.png']);
       expect(drive.read('C-045/0001.png'), 'after');
     });
 
@@ -101,7 +99,7 @@ void main() {
         ),
       );
 
-      expect(drive.holds, ['C-045/', 'C-045/0001.png']);
+      expect(drive.holds, ['C-045/0001.png']);
       expect(File('${here.path}/C-045/0002.png').existsSync(), isTrue);
     });
 
