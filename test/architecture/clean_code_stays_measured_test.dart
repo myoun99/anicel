@@ -2384,7 +2384,18 @@ void main() {
   /// it, names these two and no other class. ⛔Not split to fit: the press
   /// stands beside the presses it is one of, and the panel's hooks are its
   /// one list.
-  const longClasses = 95;
+  ///
+  /// ⚠️95 → 96 on 2026-12-03, ONE name: `TimelineBarMenus` crossed
+  /// (600 → 612) when the 색 편집 byte bars came to type their number on a
+  /// double click and stand as short as they read (F-643, 유저 2026-12-03:
+  /// 「색삭제 남기기 2치화 이런것도 더블클릭시 넘버패드 공용창뜨게. 그러면
+  /// 막대 좀 더 작아도 되니 더 작게」): `_byteKnob` measures its bar in the
+  /// menu's context (`FieldSlider.narrowestIn`), so it takes that context at
+  /// its three rows, and says why in a decision note. 🔬`clean_code_diff`
+  /// against the lane's base (`7b2eab888`) names this one and no other
+  /// class. ⛔Not split to fit: the knob stands beside the rows it is one
+  /// of.
+  const longClasses = 96;
 
   late CleanCodeScan scan;
   setUpAll(() {
