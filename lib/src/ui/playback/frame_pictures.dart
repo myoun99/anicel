@@ -674,11 +674,16 @@ class FramePictures implements PlaybackPictures {
     ghosts: picture.ghosts,
   );
 
-  /// The tree each frame in the making is made of, with the key it was
-  /// stacked under ([_treeInTheMaking]).
+  /// The tree each frame in the making is made of, with the reading it was
+  /// stacked under — told by the cels it read, read once a reading
+  /// ([_CelsAsRead]).
+  ///
+  /// ⛔Not by its key: equal keys read are one object ([_Readings]), so a
+  /// frame read anew under a key equal to the one before holds that very
+  /// key.
   final Map<
     _Ask,
-    ({FramePictureKey key, List<CompositeNode<CanvasStackRow>> nodes})
+    ({_CelsAsRead read, List<CompositeNode<CanvasStackRow>> nodes})
   >
   _treesInTheMaking = {};
 
@@ -689,14 +694,14 @@ class FramePictures implements PlaybackPictures {
   List<CompositeNode<CanvasStackRow>> _treeInTheMaking(
     DemandedPicture picture,
   ) {
-    final key = _standing(picture).key;
+    final read = _standing(picture).cels;
     final ask = _askOf(picture);
-    if (_treesInTheMaking[ask] case (key: final held, :final nodes)
-        when identical(held, key)) {
+    if (_treesInTheMaking[ask] case (read: final held, :final nodes)
+        when identical(held, read)) {
       return nodes;
     }
     final nodes = stackOf(picture);
-    _treesInTheMaking[ask] = (key: key, nodes: nodes);
+    _treesInTheMaking[ask] = (read: read, nodes: nodes);
     return nodes;
   }
 
