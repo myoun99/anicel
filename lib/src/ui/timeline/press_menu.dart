@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import '../../models/timeline_row_address.dart';
 import '../cut_command_group.dart' show cutMenuEntries, newCutButton;
 import '../editor_session_manager.dart';
+import '../input/held_press.dart';
 import '../shortcuts/editor_action_registry.dart';
 import '../text/app_strings.dart';
 import '../widgets/panel_flyout.dart';
@@ -50,12 +51,20 @@ class PanelPressMenus implements PressMenus {
   /// the press is outside it and keeping it when inside (🗣️I-188-Q1 a, 유저
   /// 2026-12-03: 「거기에 서고 선택을 풀고, 그것의 메뉴」).
   @override
-  bool frame(BuildContext context, Offset at, {required VoidCallback pick}) =>
-      _open(context, at, PressMenuNoun.frame, pick);
+  bool frame(
+    BuildContext context,
+    Offset at,
+    HeldPress held, {
+    required VoidCallback pick,
+  }) => _open(context, at, held, PressMenuNoun.frame, pick);
 
   @override
-  bool cut(BuildContext context, Offset at, {required VoidCallback pick}) =>
-      _open(context, at, PressMenuNoun.cut, pick);
+  bool cut(
+    BuildContext context,
+    Offset at,
+    HeldPress held, {
+    required VoidCallback pick,
+  }) => _open(context, at, held, PressMenuNoun.cut, pick);
 
   /// 「그것의 메뉴」 (I-188-Q1 a) for a row means the shared pill's rows act
   /// on THAT row — copy, delete, Edit's rename — and they act on the row
@@ -66,9 +75,10 @@ class PanelPressMenus implements PressMenus {
   bool row(
     BuildContext context,
     Offset at,
+    HeldPress held,
     TimelineRowAddress row, {
     required VoidCallback pick,
-  }) => _open(context, at, PressMenuNoun.layer, () {
+  }) => _open(context, at, held, PressMenuNoun.layer, () {
     pick();
     final rows = session.rowSelectionVerbs;
     if (!rows.rowIsSelected(row)) {
@@ -77,9 +87,19 @@ class PanelPressMenus implements PressMenus {
     }
   });
 
+  /// 🗣️I-188 (유저 2026-12-03): 「우클릭하고 작업이 끝나면 선택범위
+  /// 돌릴수있나? … 아무것도 안하고 창 끝내도 풀리도록 … 규칙은 최대한
+  /// 단순하면좋음」, and Q7 「모든 우클릭 메뉴에 같은 규칙으로 하자」 — every
+  /// noun's menu, closed with a row chosen or none, lets the selection go:
+  /// what a settled tap on this panel lets go
+  /// ([EditorSessionManager.clearTimelineSelections]) — one row or many, of
+  /// the panel the menu opened on. ⛔Not the row you stand on
+  /// (`Standing.currentRow`): the selection is the rows swept, a state of
+  /// its own (`RowSelection`).
   bool _open(
     BuildContext context,
     Offset at,
+    HeldPress held,
     PressMenuNoun noun,
     VoidCallback pick,
   ) {
@@ -87,10 +107,12 @@ class PanelPressMenus implements PressMenus {
     // Built after the pick: every row reads its gate where the press stood.
     final entries = entriesFor(context, noun);
     unawaited(
-      showPanelFlyout(
+      showPressMenu(
         context,
         entries: entries,
-        anchorRect: Rect.fromLTWH(at.dx, at.dy, 0, 0),
+        at: at,
+        held: held,
+        onClosed: session.clearTimelineSelections,
       ),
     );
     return true;
@@ -129,7 +151,10 @@ class PanelPressMenus implements PressMenus {
       PressMenuNoun.frame => (
         menus.frame(),
         <PanelFlyoutEntry>[
-          for (final button in buttons.frameMakeButtons(context)) button.row,
+          ..._withoutTheSetting([
+            for (final button in buttons.frameMakeButtons(context))
+              button.row,
+          ], EditorActionIds.frameAutoCreate),
           // The commas, one level down: five rows of one verb.
           PanelFlyoutItem(
             keyValue: 'press-menu-commas',
@@ -177,6 +202,26 @@ enum PressMenuNoun { cut, layer, frame }
 /// rows call — and the press made the noun the selection
 /// ([PanelPressMenus.row], [PanelPressMenus.cut]).
 List<PanelFlyoutEntry> _withoutTheEditsTwin(
+  List<PanelFlyoutEntry> entries,
+  String actionId,
+) => _without(entries, actionId);
+
+/// [entries] without the row that turns a setting rather than doing
+/// something to the noun.
+///
+/// 🗣️I-188 ① (유저 2026-12-03): 「프레임블록 우클릭하면 프레임 자동생성
+/// 뜨는데, 이건 솔직히 세션설정에 해당하잖아? 이런건 없애고싶음」 — the
+/// frame pill's 프레임 자동 생성 is an input setting
+/// (`AppInputSettings.autoCreateFrameOnDraw`), and it stays where it is
+/// turned: the pill, and its key. Of every row the three menus hold, it is
+/// the one setting (I-188, 12-03).
+List<PanelFlyoutEntry> _withoutTheSetting(
+  List<PanelFlyoutEntry> entries,
+  String actionId,
+) => _without(entries, actionId);
+
+/// [entries] without the row named [actionId].
+List<PanelFlyoutEntry> _without(
   List<PanelFlyoutEntry> entries,
   String actionId,
 ) => [

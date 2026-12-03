@@ -811,10 +811,11 @@ class _TimelineLaneControlsRowState extends State<TimelineLaneControlsRow> {
     // I-188: held or right-clicked, the lane's row menu — after the label's
     // own pick, with the lane the row its verbs take.
     return PressMenuRegion(
-      onMenu: (menuContext, at) =>
+      onMenu: (menuContext, at, held) =>
           PressMenuScope.maybeOf(menuContext)?.row(
             menuContext,
             at,
+            held,
             LaneRowAddress(layer.id, lane.laneId),
             pick: () => stand(layer.id, lane.laneId),
           ) ??

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/ui/dialogs/rename_layer_dialog.dart';
@@ -57,15 +58,16 @@ void main() {
     final rows = _menuRows(tester);
     final keys = [for (final item in rows) item.keyValue];
     expect(keys.take(shared.length), shared);
-    expect(keys.sublist(shared.length, keys.length - 9), [
+    expect(keys.sublist(shared.length, keys.length - 8), [
       for (final item in nameList) item.keyValue,
     ]);
     // 🗣️I-188-Q5 (유저 2026-12-03): 「셋 다 넣는다」 — push and pull end
-    // it, two rows at the bottom.
-    expect(keys.skip(keys.length - 9), [
+    // it, two rows at the bottom. 🗣️I-188 ① (유저 2026-12-03): 「프레임
+    // 자동생성 … 세션설정에 해당하잖아? 이런건 없애고싶음」 — the pill's
+    // 프레임 자동 생성 is a setting, and stays on the pill alone.
+    expect(keys.skip(keys.length - 8), [
       'new-frame-button',
       'blank-exposure-button',
-      'auto-frame-toggle-button',
       'toggle-mark-one-button',
       'toggle-mark-button',
       'mark-every-button',
@@ -192,6 +194,91 @@ void main() {
           .initialName,
       other.name,
     );
+  });
+
+  // 🗣️I-188 (유저 2026-12-03): 「우클릭하고 작업이 끝나면 선택범위
+  // 돌릴수있나? … 아무것도 안하고 창 끝내도 풀리도록 … 규칙은 최대한
+  // 단순하면좋음」 — and Q7 「모든 우클릭 메뉴에 같은 규칙으로 하자」.
+  group('🗣️I-188: a menu closed lets the selection go, and the row stood '
+      'on stays', () {
+    // A drawing row the hand does not stand on — one a copy and a delete
+    // take (the camera row is neither's).
+    Future<Layer> rightClickAnotherDrawingRow(
+      WidgetTester tester,
+      EditorSessionManager session,
+    ) async {
+      final other = session.requireActiveCut.layers.firstWhere(
+        (layer) =>
+            layer.kind == LayerKind.animation &&
+            layer.id != session.activeLayerId,
+      );
+      await _rightClick(
+        tester,
+        tester.getCenter(
+          theNameOf(find.named('timeline-layer-row-${other.id}')),
+        ),
+      );
+      expect(
+        session.rowSelection.value,
+        [LayerRowAddress(other.id)],
+        reason: '⛔premise: the press selected its row',
+      );
+      return other;
+    }
+
+    testWidgets('🎯a row\'s menu, copy chosen', (tester) async {
+      final session = await pumpTwoRows(tester);
+      final other = await rightClickAnotherDrawingRow(tester, session);
+
+      await tester.tap(_menuRow('shared-copy-button'));
+      await tester.pumpAndSettle();
+      expect(_menuRows(tester), isEmpty, reason: '⛔premise: it closed');
+      expect(session.rowSelection.value, isEmpty);
+      expect(session.activeLayerId, other.id);
+    });
+
+    testWidgets('🎯a frame band\'s menu, closed with nothing chosen', (
+      tester,
+    ) async {
+      final session = await pumpTwoRows(tester);
+      final row = session.activeLayerId!.value;
+      await _sweep(tester, row, from: 1, to: 4);
+      await _rightClick(tester, timelineCellCenter(tester, row, 2));
+      expect(
+        session.frameRangeSelection.value,
+        isNotNull,
+        reason: '⛔premise: a press inside the band keeps it',
+      );
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(_menuRows(tester), isEmpty, reason: '⛔premise: it closed');
+      expect(session.frameRangeSelection.value, isNull);
+      expect(session.activeLayerId!.value, row);
+    });
+
+    testWidgets('🎯a delete that asks first takes the rows it asked about — '
+        'the selection goes once the window is answered', (tester) async {
+      final session = await pumpTwoRows(tester);
+      final other = await rightClickAnotherDrawingRow(tester, session);
+      await tester.tap(_menuRow('shared-delete-button'));
+      await tester.pumpAndSettle();
+      expect(
+        session.rowSelection.value,
+        [LayerRowAddress(other.id)],
+        reason: 'the window still asks about it',
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('delete-layer-confirm-button')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        session.requireActiveCut.layers.map((layer) => layer.id),
+        isNot(contains(other.id)),
+      );
+      expect(session.rowSelection.value, isEmpty);
+    });
   });
 
   testWidgets('a held press on a row\'s button is the button\'s', (

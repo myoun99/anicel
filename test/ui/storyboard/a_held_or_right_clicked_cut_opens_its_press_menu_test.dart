@@ -76,6 +76,30 @@ void main() {
     );
   });
 
+  testWidgets('🗣️I-188-Q7 「모든 우클릭 메뉴에 같은 규칙으로 하자」: the cut '
+      'block\'s menu, closed with nothing chosen, lets the cuts selected go '
+      '— and the cut stood on stays', (tester) async {
+    final session = await pumpTwoCuts(tester);
+    final first = trackOf(session).cuts.first;
+    session.updateStoryboardCutSelectionByFrame(
+      anchorGlobalFrame: 0,
+      headGlobalFrame: 1,
+    );
+    await tester.pumpAndSettle();
+
+    await _rightClick(tester, cutBlockCenter(tester, first.id.value));
+    expect(
+      session.storyboardRows.storyboardSelectedCutIds,
+      [first.id],
+      reason: '⛔premise: a press inside the selection keeps it',
+    );
+    final stoodOn = session.activeCutId;
+
+    await _dismiss(tester);
+    expect(session.storyboardRows.storyboardSelectedCutIds, isEmpty);
+    expect(session.activeCutId, stoodOn);
+  });
+
   testWidgets('a touch held on a cut block opens the same menu', (
     tester,
   ) async {

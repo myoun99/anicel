@@ -178,6 +178,7 @@ import 'timeline/timeline_current_row.dart';
 import 'timeline/timeline_ruler_cursor_overlay.dart';
 import 'input/arena_tap_hold.dart';
 import 'input/control_press_claim.dart' show PressFire, PressFireScope;
+import 'input/held_press.dart';
 import 'input/hit_gate.dart';
 import 'input/panel_pan.dart';
 import 'input/shift_press.dart' show aPressHoldsShift, standDownForTheRange;
@@ -3330,10 +3331,11 @@ class _StoryboardLabelShell extends StatelessWidget {
       return strip;
     }
     return PressMenuRegion(
-      onMenu: (menuContext, at) =>
+      onMenu: (menuContext, at, held) =>
           PressMenuScope.maybeOf(menuContext)?.row(
             menuContext,
             at,
+            held,
             row,
             pick: () => onTap?.call(),
           ) ??
@@ -3933,12 +3935,13 @@ Positioned _storyboardRowPressLayer({
     // I-188: held or right-clicked, the frame's press menu — after the
     // tap's own pick, so it stands where a tap would.
     child: PressMenuRegion(
-      onMenu: (menuContext, localPosition) {
+      onMenu: (menuContext, localPosition, held) {
         final frame = frameAt(localPosition);
         return frame != null &&
             (PressMenuScope.maybeOf(menuContext)?.frame(
                   menuContext,
                   localPosition,
+                  held,
                   pick: () => onStand == null
                       ? pick(localPosition, frame)
                       : onStand(row, frame),
@@ -5712,7 +5715,11 @@ class _StoryboardTrackRow extends KeptPiece {
   /// The cut's press menu, for a press on a block — none in a gap, where no
   /// cut is. Its pick is the down's own: it stands on the cut pressed, and
   /// inside the live selection it stays ([_pressDownGated]'s move rung).
-  bool _openCutMenu(BuildContext context, Offset localPosition) {
+  bool _openCutMenu(
+    BuildContext context,
+    Offset localPosition,
+    HeldPress held,
+  ) {
     final frame = _frameAtX(localPosition.dx);
     if (_cutAtFrame(frame) == null) {
       return false;
@@ -5720,6 +5727,7 @@ class _StoryboardTrackRow extends KeptPiece {
     return PressMenuScope.maybeOf(context)?.cut(
           context,
           localPosition,
+          held,
           pick: () {
             if (!_isSelectedAt(frame)) {
               _standOn(frame);
