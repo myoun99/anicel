@@ -390,6 +390,7 @@ class TimelineRowCellsPainter extends CustomPainter
     return grips.gripsIn(
       geometry.value,
       axis: axis,
+      span: (startIndex: from, endIndexExclusive: to),
       along: (
         from: startAlong(axis, cellRectFor(from)),
         to: startAlong(axis, cellRectFor(to)),

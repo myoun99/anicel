@@ -427,6 +427,7 @@ void main() {
       ],
       gripIdScope: 'probe',
       geometry: frames(cell),
+      drawn: frames(cell).rowDrawnFrames(null),
       // As the cells row hands its chrome: the paper (I-44).
       crossAxisExtent: paper,
       axis: Axis.horizontal,
@@ -713,6 +714,7 @@ void main() {
         ],
         gripIdScope: 'probe',
         geometry: frames(cell),
+        drawn: frames(cell).rowDrawnFrames(null),
         crossAxisExtent: paper,
         axis: Axis.horizontal,
         includeRunEdges: false,

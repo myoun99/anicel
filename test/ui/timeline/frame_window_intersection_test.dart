@@ -61,6 +61,7 @@ void main() {
         frameStartIndex: windowStart,
         frameEndIndexExclusive: windowEnd,
       ).value,
+      drawn: (startIndex: windowStart, endIndexExclusive: windowEnd),
       crossAxisExtent: 52,
       axis: Axis.horizontal,
       includeRunEdges: false,

@@ -55,6 +55,7 @@ void main() {
         leadingFrameSpacerWidth: 0,
         trailingFrameSpacerWidth: 0,
       ),
+      drawn: (startIndex: 0, endIndexExclusive: 2000),
       crossAxisExtent: 28,
       axis: Axis.horizontal,
       includeRunEdges: true,
