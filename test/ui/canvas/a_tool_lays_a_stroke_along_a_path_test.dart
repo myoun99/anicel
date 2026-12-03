@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -29,6 +30,7 @@ import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/canvas/active_stroke_overlay.dart';
 import 'package:anicel/src/ui/canvas/canvas_touch_contacts.dart';
 import 'package:anicel/src/ui/canvas/interactive_brush_edit_canvas_view.dart';
+import 'package:anicel/src/ui/canvas/picture_up_view.dart';
 import 'package:anicel/src/ui/canvas/stroke_in_flight.dart';
 import 'package:anicel/src/ui/canvas/view_hand.dart';
 
@@ -636,10 +638,11 @@ void main() {
       host.show!.showStroke(corner);
       final frames = await untilShown(tester, overlay);
 
-      // Started, taken to each of its two corners, its dabs blended a share
-      // at a time and its tiles pictured: never all in one frame when a
-      // frame takes one step.
-      expect(frames, greaterThan(4), reason: 'it took a frame a step');
+      // Started, taken to each of its two corners — each frame's dabs
+      // piled — and its tiles pictured with the last: never all in one
+      // frame when a frame takes one step. ↩️More than four till
+      // 2026-12-03 (F-642), its dabs blended eight a step and its tiles one.
+      expect(frames, greaterThan(2), reason: 'it took a frame a step');
       final shown = Map.of(overlay.tileImages);
       await tester.pump();
       expect(
@@ -773,29 +776,72 @@ void main() {
       expect(_tiles(host.data.single), _tiles(once.data.single));
     });
 
-    testWidgets('given up for another path while it was being pictured, none '
-        'of its pictures come up with the other', (tester) async {
+    // ↩️Till 2026-12-03 (F-642) a stroke was pictured a tile a step, and
+    // this was the path given up halfway through its pictures. They are
+    // made in one call now, and put up in the same step — but a stroke laid
+    // whole once the hand went back to the one on screen is pictured and
+    // never put up (`LaidWhole.laid`), and its pictures wait the same way.
+    testWidgets('pictured and let go of unseen, none of its pictures come up '
+        'with the next path', (tester) async {
       shapeShowFrameShare = Duration.zero;
       final short = [p(10, 10), p(30, 10)];
+      final other = [p(10, 20), p(30, 20)];
       final host = _Host();
       final overlay = await pumpShown(tester, host);
+      host.show!.showStroke(short);
+      await untilShown(tester, overlay);
 
       host.show!.showStroke(across);
+      await tester.pump();
+      host.show!.showStroke(short);
       for (var frame = 0; frame < 400 && overlay.stagedCount == 0; frame++) {
         await tester.pump();
       }
+      bool strayUp() => overlay.tileImages.keys.any((tile) => tile.x > 0);
       expect(overlay.stagedCount, isNonZero, reason: '⛔premise: pictured');
-      expect(overlay.hasStrokeContent, isFalse, reason: '⛔premise: unshown');
+      expect(strayUp(), isFalse, reason: '⛔premise: unshown');
       var strayShown = false;
-      void watch() =>
-          strayShown |= overlay.tileImages.keys.any((tile) => tile.x > 0);
+      void watch() => strayShown |= strayUp();
       overlay.addListener(watch);
       addTearDown(() => overlay.removeListener(watch));
-      host.show!.showStroke(short);
-      host.show!.landStroke(short);
+      host.show!.showStroke(other);
+      host.show!.landStroke(other);
 
-      expect(strayShown, isFalse, reason: 'the corner\'s pictures went');
+      expect(strayShown, isFalse, reason: 'what was let go of stays down');
       expect(host.committed, hasLength(1));
+    });
+
+    // 🚨ONE STEP A FRAME SHOWN, a hand stroke's law
+    // (`_heldForTheFramesDrawn`, F-642): while a frame of the canvas's
+    // pictures is being drawn, a dragged shape puts nothing more on the
+    // engine, and once it is up the shape goes on.
+    testWidgets('🚨while a frame of the canvas is being drawn, a dragged '
+        'stroke lays nothing, and goes on once it is up', (tester) async {
+      shapeShowFrameShare = Duration.zero;
+      final host = _Host();
+      final overlay = ActiveStrokeOverlayModel();
+      addTearDown(overlay.dispose);
+      final together = PicturesUpTogether();
+      theTreeGoesFirst(tester);
+      await _pump(
+        tester,
+        host,
+        _brush(),
+        overlay: overlay,
+        together: together,
+      );
+      final drawn = Completer<void>();
+      unawaited(together.joined(drawn.future));
+
+      host.show!.showStroke(across);
+      for (var frame = 0; frame < 50; frame++) {
+        await tester.pump();
+      }
+      expect(overlay.stagedCount, 0, reason: 'nothing pictured');
+      expect(overlay.hasStrokeContent, isFalse, reason: 'nothing up');
+
+      drawn.complete();
+      await untilShown(tester, overlay);
     });
 
     // `LaidWhole.laid`: a piece whose want went back to what is up is not
@@ -1097,39 +1143,54 @@ Future<void> _pump(
   ActiveStrokeOverlayModel? overlay,
   String frame = 'frame-a',
   BitmapSurface? cel,
+  PicturesUpTogether? together,
 }) => tester.pumpWidget(
   MaterialApp(
     home: Scaffold(
       body: Align(
         alignment: Alignment.topLeft,
-        child: InteractiveBrushEditCanvasView(
-          // A view of its own for each host: the show is handed over
-          // when the view is made.
-          key: ObjectKey(host),
-          celNow: () => cel ?? _cel,
-          layerId: const LayerId('layer-a'),
-          frameId: FrameId(frame),
-          inputSettings: () => settings,
-          editable: editable,
-          rowAcceptsStrokes: rowAcceptsStrokes,
-          guides: guides,
-          onPressNeedsCel: celAnswer == null
-              ? null
-              : () {
-                  host.askedForACel += 1;
-                  return celAnswer;
-                },
-          markMakesItsOwnCel: markMakesItsOwnCel,
-          onActiveStrokeChanged: host.active.add,
-          shapeShow: host.shapeShow,
-          strokeLander: host.strokeLander,
-          onSourceStrokeCommitted: host.data.add,
-          overlayModel: overlay,
+        child: _onACanvas(
+          together,
+          InteractiveBrushEditCanvasView(
+            // A view of its own for each host: the show is handed over
+            // when the view is made.
+            key: ObjectKey(host),
+            celNow: () => cel ?? _cel,
+            layerId: const LayerId('layer-a'),
+            frameId: FrameId(frame),
+            inputSettings: () => settings,
+            editable: editable,
+            rowAcceptsStrokes: rowAcceptsStrokes,
+            guides: guides,
+            onPressNeedsCel: celAnswer == null
+                ? null
+                : () {
+                    host.askedForACel += 1;
+                    return celAnswer;
+                  },
+            markMakesItsOwnCel: markMakesItsOwnCel,
+            onActiveStrokeChanged: host.active.add,
+            shapeShow: host.shapeShow,
+            strokeLander: host.strokeLander,
+            onSourceStrokeCommitted: host.data.add,
+            overlayModel: overlay,
+          ),
         ),
       ),
     ),
   ),
 );
+
+/// [view] under a canvas whose pictures go up [together] — alone where
+/// null.
+Widget _onACanvas(PicturesUpTogether? together, Widget view) {
+  if (together == null) {
+    return view;
+  }
+  final pictures = PictureUpView();
+  addTearDown(pictures.dispose);
+  return PictureUpViewScope(view: pictures, together: together, child: view);
+}
 
 /// The same points by a hand that reads nothing from a pen: a mouse, whose
 /// pressure is full the whole way.

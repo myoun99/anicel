@@ -35,6 +35,21 @@ part of '../interactive_brush_edit_canvas_view.dart';
 /// VM, a 100px square of a 4px brush in 45–110 ms in the debug app (I-69-Q4)
 /// — which in one go would take the outline the hand drags down with it.
 ///
+/// 🚨★★★A STROKE'S DABS GO TO THE ENGINE AS A HAND'S DO: the dabs a frame
+/// made, as ONE pile ([_pile]) — a hand stroke's step
+/// ([_BrushEditOverlay.flushPendingOverlayDabs]) —, its tiles pictured in
+/// one call once they are all made; and a frame of the canvas's pictures
+/// being drawn holds the next frame's laying as it holds a hand's step
+/// ([_InteractiveBrushEditCanvasViewState._heldForTheFramesDrawn]).
+/// 🔬F-642 (2026-12-03, the desktop's VM in debug, a 2400×1700 cel, the
+/// rectangle of a 6px brush dragged corner to corner): up in 49 frames,
+/// 1,024 piles of 8 dabs costing 151 ms and 247 calls of a tile each, where
+/// the shape's whole work in one frame was 116 ms. ↩️Till then a step
+/// blended 8 dabs or pictured 1 tile (2026-10-09, measured on the CPU's
+/// rasterizer: a tile pictured 0.5–0.9 ms, a dab blended 25 µs at 4px) —
+/// on the engine each such call is a pile of its own, and the frames'
+/// shares went to the calls.
+///
 /// ⛔The law is [LaidWhole]'s, and this show holds two of it — the area
 /// and the stroke —, a screen's texture the third: what to ask, how a
 /// piece is laid and when it is whole are this show's, the rest is that
@@ -43,14 +58,6 @@ class _BrushEditShapeShow implements ShapeShow {
   _BrushEditShapeShow(this._state);
 
   final _InteractiveBrushEditCanvasViewState _state;
-
-  /// The dabs one step blends, and the tiles one step pictures — a step
-  /// stays well inside a frame's share (an advance is a stretch of
-  /// [_waypointSpan] at most). 🔬Measured on the desktop's VM (2026-10-09,
-  /// a 2340×1654 cel on 128px tiles): a tile pictured 0.5–0.9ms, a dab
-  /// blended 25µs at 4px and 85µs at 200px.
-  static const int _dabsPerStep = 8;
-  static const int _tilesPerStep = 1;
 
   // ── an area ──────────────────────────────────────────────────────────
 
@@ -231,7 +238,7 @@ class _BrushEditShapeShow implements ShapeShow {
     _frameAsked = true;
     SchedulerBinding.instance.scheduleFrameCallback((_) {
       _frameAsked = false;
-      if (_state.mounted) {
+      if (_state.mounted && !_state._heldForTheFramesDrawn(_askFrame)) {
         _layAFrame();
       }
     });
@@ -282,6 +289,7 @@ class _BrushEditShapeShow implements ShapeShow {
     }
     while (_stepStroke(laying)) {
       if (clock.elapsed >= shapeShowFrameShare) {
+        _pile(laying);
         _askFrame();
         return;
       }
@@ -301,9 +309,9 @@ class _BrushEditShapeShow implements ShapeShow {
 
   /// Takes [laying] one step on, and answers whether there is more to do —
   /// false once it is whole. A step is one of: the stroke started at the
-  /// path's first point, a share of the dabs it made blended into the live
-  /// rasterizer, the stroke taken to its next waypoint, or a share of its
-  /// tiles pictured off screen.
+  /// path's first point, the stroke taken to its next waypoint, or — every
+  /// waypoint reached — the dabs not yet piled piled ([_pile]) and every
+  /// tile they touched pictured off screen, in one call.
   bool _stepStroke(_StrokeLaying laying) {
     final stroke = _state._stroke;
     final waypoints = laying.waypoints;
@@ -325,21 +333,6 @@ class _BrushEditShapeShow implements ShapeShow {
       laying.reached = 1;
       return true;
     }
-    final rasterizer = _state._liveRasterizer!;
-    if (laying.fed.length < laying.made.length) {
-      final from = laying.fed.length;
-      laying.fed.addAll(
-        laying.made.getRange(
-          from,
-          math.min(laying.made.length, from + _dabsPerStep),
-        ),
-      );
-      final region = rasterizer.blendFrom(laying.fed, from: from);
-      if (region != null) {
-        laying.touched = laying.touched?.union(region) ?? region;
-      }
-      return true;
-    }
     if (laying.reached < waypoints.length) {
       stroke.advanceStrokeTo(waypoints[laying.reached]);
       laying.reached += 1;
@@ -350,30 +343,39 @@ class _BrushEditShapeShow implements ShapeShow {
       _state._pendingOverlayDabs.clear();
       return true;
     }
+    _pile(laying);
     final overlay = _state._overlay._overlayModel;
-    final coords = laying.coords ??= [
+    final coords = [
       ...?laying.touched?.toTileCoords(tileSize: overlay.tileSize),
     ];
-    if (laying.pictured < coords.length) {
-      final end = math.min(coords.length, laying.pictured + _tilesPerStep);
-      if (!overlay.stageRegion(
-        source: rasterizer,
-        coords: coords.sublist(laying.pictured, end),
-      )) {
-        // This overlay pictures as it shows: [_putUp] does it all at once.
-        laying.staged = false;
-        laying.pictured = coords.length;
-        return false;
-      }
-      laying.pictured = end;
-      return laying.pictured < coords.length;
+    if (coords.isNotEmpty) {
+      // An overlay that pictures as it shows stages nothing: [_putUp] does
+      // it all at once.
+      laying.staged = overlay.stageRegion(
+        source: _state._liveRasterizer!,
+        coords: coords,
+      );
     }
     return false;
   }
 
+  /// The dabs [laying] made since it last piled, blended into the live
+  /// rasterizer — ONE pile on the engine, as a hand stroke's step is.
+  void _pile(_StrokeLaying laying) {
+    final from = laying.piled;
+    if (from == laying.made.length) {
+      return;
+    }
+    final region = _state._liveRasterizer!.blendFrom(laying.made, from: from);
+    laying.piled = laying.made.length;
+    if (region != null) {
+      laying.touched = laying.touched?.union(region) ?? region;
+    }
+  }
+
   /// [laying], whole, in place of the stroke on screen.
   void _putUp(_StrokeLaying laying) {
-    final overlay = _state._overlay._overlayModel..showStaged(laying.fed);
+    final overlay = _state._overlay._overlayModel..showStaged(laying.made);
     final touched = laying.touched;
     if (!laying.staged && touched != null) {
       overlay.updateRegion(source: _state._liveRasterizer!, region: touched);
@@ -472,18 +474,12 @@ class _StrokeLaying {
   /// The dabs the stroke has made so far, in order.
   final List<BrushDab> made = [];
 
-  /// The front of [made] handed to the rasterizer, which blends a list
-  /// from an index: it grows a share at a time.
-  final List<BrushDab> fed = [];
+  /// How many of [made] are piled into the rasterizer
+  /// ([_BrushEditShapeShow._pile]).
+  int piled = 0;
 
   /// Where the blended dabs reach.
   DirtyRegion? touched;
-
-  /// The tiles to picture, once the stroke is made and blended.
-  List<TileCoord>? coords;
-
-  /// How many of [coords] are pictured.
-  int pictured = 0;
 
   /// False where the overlay could not picture ahead.
   bool staged = true;

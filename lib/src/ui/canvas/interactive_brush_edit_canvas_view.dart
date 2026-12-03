@@ -639,9 +639,30 @@ class _InteractiveBrushEditCanvasViewState
   bool _overlayFlushScheduled = false;
 
   /// The canvas's pictures, going up together: what a stroke's step waits
-  /// for while one is being drawn ([_BrushEditOverlay.stepPendingOverlayDabs])
-  /// — none where this view stands under no canvas's.
+  /// for while one is being drawn ([_heldForTheFramesDrawn]) — none where
+  /// this view stands under no canvas's.
   PicturesUpTogether? _picturesUp;
+
+  /// Whether a frame of the canvas's pictures is being drawn — and, where
+  /// one is, [again] asked once every such frame is up. ONE STEP A FRAME
+  /// SHOWN for whatever puts a step of the live drawing on the engine: a
+  /// hand stroke's ([_BrushEditOverlay.stepPendingOverlayDabs], where the
+  /// law and its measure are) and a dragged shape's ([_BrushEditShapeShow])
+  /// alike.
+  bool _heldForTheFramesDrawn(void Function() again) {
+    final drawn = _picturesUp?.beingDrawn;
+    if (drawn == null) {
+      return false;
+    }
+    unawaited(
+      drawn.then((_) {
+        if (mounted) {
+          again();
+        }
+      }),
+    );
+    return true;
+  }
 
   /// The keepers this view holds its hands up to — taken as it comes up,
   /// so it puts its own hands down there as it goes.

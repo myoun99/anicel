@@ -346,8 +346,8 @@ class ActiveStrokeOverlayModel extends ChangeNotifier {
         );
 
   /// [updateRegion]'s pictures for [coords], made OFF SCREEN and kept for
-  /// [showStaged] — a dragged shape's stroke is pictured a few tiles a frame
-  /// and comes up whole (I-69-Q4ⓒ). Answers false, staging nothing, where
+  /// [showStaged] — a dragged shape's stroke is pictured once its dabs are
+  /// all blended, and comes up whole (I-69-Q4ⓒ). Answers false, staging nothing, where
   /// the overlay has no [preBlendBase]: there the pictures are made as they
   /// are shown, and nothing can be made ahead.
   bool stageRegion({
