@@ -106,10 +106,39 @@ class RenderSuperellipseHit extends RenderProxyBox {
   /// stock `ClipRSuperellipse`: a pointer in a cut corner must MISS.
   @override
   bool hitTest(BoxHitTestResult result, {required Offset position}) {
-    if (!shape.contains(position)) {
+    if (!_inside(position)) {
       return false;
     }
     return super.hitTest(result, position: position);
+  }
+
+  /// Whether [position] lies in the silhouette: the shape is asked only
+  /// near a corner, where it cuts; away from every corner the box IS the
+  /// shape.
+  ///
+  /// 🚨Not `shape.contains` everywhere: dart:ui's [ui.RSuperellipse
+  /// .contains] answers "out" for EVERY point of some sizes — 533.33 ×
+  /// 616.95 with two 14px corners on top, all 11,484 inside points probed
+  /// (12-03), where 617.0 tall answers "in" for all. That was an iPhone's
+  /// bottom dock at 70%: the whole timeline took no pointer at all. A
+  /// corner's run reaches past its radius, so its square is taken twice
+  /// as deep.
+  bool _inside(Offset position) {
+    final box = Offset.zero & size;
+    if (!box.contains(position)) {
+      return false;
+    }
+    final radius = _borderRadius;
+    final (x, y) = (position.dx, position.dy);
+    final nearACorner =
+        (x < radius.topLeft.x * 2 && y < radius.topLeft.y * 2) ||
+        (x > box.right - radius.topRight.x * 2 &&
+            y < radius.topRight.y * 2) ||
+        (x > box.right - radius.bottomRight.x * 2 &&
+            y > box.bottom - radius.bottomRight.y * 2) ||
+        (x < radius.bottomLeft.x * 2 &&
+            y > box.bottom - radius.bottomLeft.y * 2);
+    return !nearACorner || shape.contains(position);
   }
 
   @override

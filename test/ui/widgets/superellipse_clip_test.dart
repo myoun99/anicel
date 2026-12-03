@@ -89,6 +89,71 @@ void main() {
     });
   }
 
+  // dart:ui's RSuperellipse.contains says "out" for every point of this
+  // box under the bottom dock's shape (two 14px corners on top) — an
+  // iPhone's dock at 70% (12-03), where the timeline then took no pointer.
+  testWidgets('a box the engine misjudges is still hittable in its middle', (
+    tester,
+  ) async {
+    const dock = Size(533.33333333333337, 616.95238095238074);
+    final shape = AppShapes.containerRadius(
+      const BorderRadius.vertical(
+        top: Radius.circular(AppShapes.floatingPanelRadius),
+      ),
+    );
+    expect(
+      shape.borderRadius
+          .resolve(TextDirection.ltr)
+          .toRSuperellipse(Offset.zero & dock)
+          .contains(const Offset(317, 77.5)),
+      isFalse,
+      reason: 'the premise: the engine misjudges this box',
+    );
+    tester.view
+      ..physicalSize = const Size(800, 700)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    Offset? landed;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox.fromSize(
+            size: dock,
+            child: SuperellipseClip(
+              shape: shape,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapDown: (details) => landed = details.localPosition,
+                child: const ColoredBox(color: Color(0xFF224466)),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    Future<Offset?> tap(Offset at) async {
+      landed = null;
+      await tester.tapAt(at);
+      await tester.pump();
+      return landed;
+    }
+
+    // Where the timeline's eyes stood, its middle, and a square corner.
+    for (final at in const [
+      Offset(317, 77.5),
+      Offset(266, 308),
+      Offset(5, 612),
+    ]) {
+      expect(await tap(at), at, reason: 'a tap at $at lands');
+    }
+    expect(
+      await tap(const Offset(1, 1)),
+      isNull,
+      reason: 'its cut corner still takes none',
+    );
+  });
+
   testWidgets('a SuperellipseHit clips nothing — what it holds paints as it '
       'lies', (tester) async {
     await tester.pumpWidget(
