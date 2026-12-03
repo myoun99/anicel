@@ -8,6 +8,7 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart'
     show debugAppGpuVideoMemory;
 import 'package:gpu_engine/gpu_engine.dart' show GpuVideoMemory;
+import 'package:anicel/src/services/command.dart';
 import 'package:anicel/src/ui/diagnostics/memory_census.dart';
 import 'package:anicel/src/ui/dialogs/memory_settings_section.dart';
 import 'package:anicel/src/ui/dialogs/preferences_dialog.dart';
@@ -844,5 +845,78 @@ void main() {
       expect(AppMemory.settings.value.undoSteps, 50, reason: 'put back');
       await tester.pump(const Duration(milliseconds: 600));
     });
+
+    testWidgets('the bar rides its row when the rows trade places — the same '
+        'bar, not one remade where the row lands', (tester) async {
+      final session = newSession();
+      addTearDown(session.dispose);
+      await showOn(tester, session);
+      final history = session.historyManager;
+      expect(history.byteBudget, greaterThan(0), reason: '⛔premise');
+      final before = tester.getTopLeft(find.byKey(steps)).dy;
+      final bar = tester.state(find.byKey(steps));
+
+      // The rows stand largest first, sampled every 500 ms: the history
+      // grown past every other holding takes the top.
+      history.execute(_Weighing(history.byteBudget ~/ 2));
+      await tester.pump(const Duration(milliseconds: 600));
+
+      expect(
+        tester.getTopLeft(find.byKey(steps)).dy,
+        lessThan(before),
+        reason: '⛔premise: the row rose',
+      );
+      expect(
+        tester.state(find.byKey(steps)),
+        same(bar),
+        reason: 'a pad typed in, or a drag, outlives the 500 ms resort',
+      );
+    });
+
+    testWidgets('the steps land on release — a drag down and back loses no '
+        'step on the way', (tester) async {
+      final session = newSession();
+      addTearDown(session.dispose);
+      await showOn(tester, session);
+      final track = tester.getRect(find.byKey(steps));
+
+      final finger = await tester.startGesture(
+        Offset(track.left + 4, track.center.dy),
+      );
+      await tester.pump();
+      await finger.moveBy(const Offset(12, 0));
+      await tester.pump();
+      expect(
+        (AppMemory.settings.value.undoSteps, session.historyManager.maxEntries),
+        (200, 200),
+        reason: 'mid-drag, nothing has landed',
+      );
+
+      await finger.up();
+      await tester.pump();
+      final landed = AppMemory.settings.value.undoSteps;
+      expect(landed, isNot(200), reason: '⛔premise: the drag moved it');
+      expect(session.historyManager.maxEntries, landed, reason: 'released');
+      await tester.pump(const Duration(milliseconds: 600));
+    });
   });
+}
+
+/// A history entry that weighs [bytes] and holds nothing.
+class _Weighing implements Command, RetainedBytesCommand {
+  _Weighing(this.bytes);
+
+  final int bytes;
+
+  @override
+  String get description => 'weighing';
+
+  @override
+  void execute() {}
+
+  @override
+  void undo() {}
+
+  @override
+  int estimatedRetainedBytes({required bool undone}) => bytes;
 }
