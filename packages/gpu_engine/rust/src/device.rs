@@ -3895,6 +3895,13 @@ mod tests {
         copy(engine, &first, &second);
         copy(engine, &second, &third);
         go.send(()).expect("the hold waits");
+        // Submitted by the last of them, with nobody asking: a step's show
+        // waits on no ask after it.
+        let asked_by = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while submitted() == before && std::time::Instant::now() < asked_by {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert_ne!(submitted(), before, "what the last body left went with nobody asking");
         done_here(engine).expect("the GPU done");
         assert_eq!(submitted() - before, 1, "three bodies, one submit");
         assert_eq!(engine.read_buffer(&third).expect("a read"), [1, 2, 3, 4, 5, 6, 7, 8], "each read the one before");
