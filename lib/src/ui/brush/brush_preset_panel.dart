@@ -17,7 +17,7 @@ import '../dialogs/app_confirm_dialog.dart';
 import '../dialogs/app_prompt_dialog.dart';
 import '../dialogs/dialog_verb.dart';
 import '../panels/editor_panel_frame.dart';
-import '../theme/app_theme.dart' show AppColors, AppShapes, SuperellipseFace;
+import '../theme/app_theme.dart' show AppShapes, SuperellipseFace;
 import '../widgets/app_scrollbar_lane.dart';
 import '../widgets/app_window.dart';
 import '../widgets/content_scrollbar.dart';
@@ -28,6 +28,7 @@ import '../widgets/instant_tap_region.dart';
 import '../widgets/overflow_scrollers.dart';
 import '../widgets/rail_glyph_button.dart' show RailPlateButton;
 import '../widgets/panel_flyout.dart';
+import '../widgets/press_menu_region.dart';
 import '../widgets/stand_on_reorder_list.dart';
 import 'brush_group_icon_glyph.dart';
 import 'brush_library_look.dart';
@@ -41,6 +42,7 @@ import 'brush_tool_state.dart';
 import 'tool_glyph.dart' show HeldToolGlyph;
 import '../text/app_strings.dart';
 import '../input/control_press_claim.dart';
+import '../input/held_press.dart';
 import '../sliced_value_listenable_builder.dart';
 import '../timeline/memo_token.dart' show Kept, keptWhileSame;
 
@@ -57,15 +59,16 @@ enum _BrushPresetMenuAction {
   toggleName,
   toggleRailIcon,
   toggleRailName,
-  newGroup,
-  renameGroup,
-  deleteGroup,
-  rename,
-  delete,
   reset,
-  exportPreset,
-  exportGroup,
 }
+
+/// A brush's or a group's three verbs — rename, delete, export — each its
+/// row, or null where the host gave the library no such verb.
+typedef _Verbs = ({
+  PanelFlyoutItem? rename,
+  PanelFlyoutItem? delete,
+  PanelFlyoutItem? export,
+});
 
 // ⛔The per-tab ⋯ menu is gone (유저, R4 #10: 그 시스템 삭제. 그냥 심플하게
 // 그룹 버튼 하나만. 대신 그 패널의 ⋯쪽 설정에 기존 기능인 현재 브러시그룹
@@ -400,37 +403,8 @@ class _BrushPresetPanelState extends State<BrushPresetPanel> {
         _setViewOptions(view.copyWith(railShowIcon: !view.railShowIcon));
       case _BrushPresetMenuAction.toggleRailName:
         _setViewOptions(view.copyWith(railShowName: !view.railShowName));
-      case _BrushPresetMenuAction.newGroup:
-        unawaited(_createGroup());
-      case _BrushPresetMenuAction.renameGroup:
-        final group = _openGroup;
-        if (group != null) {
-          unawaited(_editGroup(group));
-        }
-      case _BrushPresetMenuAction.deleteGroup:
-        final group = _openGroup;
-        if (group != null) {
-          unawaited(_deleteGroup(group));
-        }
-      case _BrushPresetMenuAction.rename:
-        unawaited(_renameSelectedPreset());
-      case _BrushPresetMenuAction.delete:
-        final selectedId = widget.selectedPresetId;
-        if (selectedId != null) {
-          widget.onPresetDeleted!(selectedId);
-        }
       case _BrushPresetMenuAction.reset:
         unawaited(_resetLibrary());
-      case _BrushPresetMenuAction.exportPreset:
-        final selectedId = widget.selectedPresetId;
-        if (selectedId != null) {
-          widget.onPresetExported!(selectedId);
-        }
-      case _BrushPresetMenuAction.exportGroup:
-        // ⚠️Null is the ROOT section, which is a real answer here: every
-        // brush that belongs to no group is still a selection worth
-        // exporting.
-        widget.onGroupExported!(_openGroup?.id);
     }
   }
 
@@ -454,11 +428,10 @@ class _BrushPresetPanelState extends State<BrushPresetPanel> {
     );
   }
 
-  Future<void> _renameSelectedPreset() {
-    final selectedId = widget.selectedPresetId;
+  Future<void> _renamePreset(BrushPresetId id) {
     final onRenamed = widget.onPresetRenamed;
     final selected = widget.presets
-        .where((preset) => preset.id == selectedId)
+        .where((preset) => preset.id == id)
         .firstOrNull;
     if (selected == null || onRenamed == null) {
       return Future<void>.value();
@@ -751,72 +724,29 @@ class _BrushPresetPanelState extends State<BrushPresetPanel> {
       bool enabled = true,
       bool? checked,
       bool resets = false,
-    }) => PanelFlyoutItem(
-      keyValue: keyValue,
-      label: label,
+    }) => _row(
+      keyValue,
+      label,
+      () => _onMenuSelected(action),
       enabled: enabled,
       checked: checked,
       resets: resets,
-      onSelected: () => _onMenuSelected(action),
     );
 
+    // The OPEN group's verbs and the held brush's (유저, R4 #10).
+    final group = _groupVerbs(_openGroup);
+    final preset = _presetVerbs(widget.selectedPresetId);
     final actions = <PanelFlyoutEntry>[
-      if (widget.onGroupCreated != null)
-        item(
-          'brush-preset-menu-new-group',
-          AppText.strings.brNewGroup,
-          _BrushPresetMenuAction.newGroup,
-        ),
-      // The OPEN group's own two verbs (유저, R4 #10). They used to live on
-      // a ⋯ in the corner of every 26px tab, which meant every tab carried a
-      // second, smaller button whose whole job was to be missed.
-      //
-      // Disabled on the root section, which is not a group and has no name
-      // to change and nothing to delete.
-      if (widget.onGroupEdited != null)
-        item(
-          'brush-preset-menu-rename-group',
-          AppText.strings.brRenameGroup,
-          _BrushPresetMenuAction.renameGroup,
-          enabled: _openGroup != null,
-        ),
-      if (widget.onGroupDeleted != null)
-        item(
-          'brush-preset-menu-delete-group',
-          AppText.strings.brDeleteGroup,
-          _BrushPresetMenuAction.deleteGroup,
-          enabled: _openGroup != null,
-        ),
-      if (widget.onPresetRenamed != null)
-        item(
-          'brush-preset-menu-rename',
-          AppText.strings.brRenameSelected,
-          _BrushPresetMenuAction.rename,
-          enabled: widget.selectedPresetId != null,
-        ),
-      if (widget.onPresetDeleted != null)
-        item(
-          'brush-preset-menu-delete',
-          AppText.strings.brDeleteSelected,
-          _BrushPresetMenuAction.delete,
-          enabled: widget.selectedPresetId != null,
-        ),
+      ?_newGroupRow,
+      ?group.rename,
+      ?group.delete,
+      ?preset.rename,
+      ?preset.delete,
       // 🚨유저 (`H25-Q1`): 「점선 버튼통해 브러시 내보내기, 브러시 그룹
       // 내보내기」 — the selection decides which, so both sit here rather than
       // one of them becoming a mode.
-      if (widget.onPresetExported != null)
-        item(
-          'brush-preset-menu-export',
-          AppText.strings.brExportSelected,
-          _BrushPresetMenuAction.exportPreset,
-          enabled: widget.selectedPresetId != null,
-        ),
-      if (widget.onGroupExported != null)
-        item(
-          'brush-preset-menu-export-group',
-          AppText.strings.brExportGroup,
-          _BrushPresetMenuAction.exportGroup,
-        ),
+      ?preset.export,
+      ?group.export,
       if (widget.onLibraryReset != null) ...[
         const PanelFlyoutDivider(),
         item(
@@ -870,6 +800,181 @@ class _BrushPresetPanelState extends State<BrushPresetPanel> {
       if (actions.isNotEmpty) const PanelFlyoutDivider(),
       ...actions,
     ];
+  }
+
+  /// One of the library's rows, by this one call — the ⋯'s, the press
+  /// menus' and the ＋'s. A row with nothing to act on is dim.
+  PanelFlyoutItem _row(
+    String keyValue,
+    String label,
+    VoidCallback? onSelected, {
+    IconData? icon,
+    bool? enabled,
+    bool? checked,
+    bool resets = false,
+  }) => PanelFlyoutItem(
+    keyValue: keyValue,
+    label: label,
+    icon: icon,
+    enabled: enabled ?? onSelected != null,
+    checked: checked,
+    resets: resets,
+    onSelected: onSelected,
+  );
+
+  /// [group]'s verbs — built for the OPEN group in the ⋯, and for the tab
+  /// pressed in its press menu ([_openGroupMenu]). They used to live on a ⋯
+  /// in the corner of every 26px tab, which meant every tab carried a
+  /// second, smaller button whose whole job was to be missed (유저, R4 #10).
+  ///
+  /// Rename and delete are dim on the root section, which is not a group
+  /// and has no name to change and nothing to delete. ⚠️Its export is not:
+  /// null is the ROOT section, a real answer there — every brush that
+  /// belongs to no group is still a selection worth exporting.
+  _Verbs _groupVerbs(BrushGroup? group) => (
+    rename: widget.onGroupEdited == null
+        ? null
+        : _row(
+            'brush-preset-menu-rename-group',
+            AppText.strings.brRenameGroup,
+            group == null ? null : () => unawaited(_editGroup(group)),
+          ),
+    delete: widget.onGroupDeleted == null
+        ? null
+        : _row(
+            'brush-preset-menu-delete-group',
+            AppText.strings.brDeleteGroup,
+            group == null ? null : () => unawaited(_deleteGroup(group)),
+          ),
+    export: switch (widget.onGroupExported) {
+      null => null,
+      final export => _row(
+        'brush-preset-menu-export-group',
+        AppText.strings.brExportGroup,
+        () => export(group?.id),
+      ),
+    },
+  );
+
+  /// [preset]'s verbs — built for the brush in the hand in the ⋯, and for
+  /// the brush pressed in its press menu ([_openPresetMenu]).
+  _Verbs _presetVerbs(BrushPresetId? preset) => (
+    rename: widget.onPresetRenamed == null
+        ? null
+        : _row(
+            'brush-preset-menu-rename',
+            AppText.strings.brRenameSelected,
+            preset == null ? null : () => unawaited(_renamePreset(preset)),
+          ),
+    delete: switch (widget.onPresetDeleted) {
+      null => null,
+      final delete => _row(
+        'brush-preset-menu-delete',
+        AppText.strings.brDeleteSelected,
+        preset == null ? null : () => delete(preset),
+      ),
+    },
+    export: switch (widget.onPresetExported) {
+      null => null,
+      final export => _row(
+        'brush-preset-menu-export',
+        AppText.strings.brExportSelected,
+        preset == null ? null : () => export(preset),
+      ),
+    },
+  );
+
+  /// 「새 그룹」 — the ⋯'s, and the 「하나 더하기 줄」 of a group tab's press
+  /// menu (Q2).
+  PanelFlyoutItem? get _newGroupRow => widget.onGroupCreated == null
+      ? null
+      : _row(
+          'brush-preset-menu-new-group',
+          AppText.strings.brNewGroup,
+          () => unawaited(_createGroup()),
+        );
+
+  /// 「현재 설정을 프리셋으로 저장」, the header's ＋, as its row: the header
+  /// draws it ([_saveButton]) and it is the 「하나 더하기 줄」 of a brush's
+  /// press menu (Q2).
+  PanelFlyoutItem? get _saveRow => switch (widget.onPresetSaveRequested) {
+    null => null,
+    final save => _row(
+      'brush-preset-save-button',
+      AppText.strings.brSaveAsPreset,
+      save,
+      icon: Icons.add,
+    ),
+  };
+
+  /// The header's ＋ — 「＋가 있는 모든 곳, 공통적으로」: the glyph wears the
+  /// accent, never the button, and the row a menu lists never does.
+  Widget? get _saveButton => switch (_saveRow) {
+    null => null,
+    final save => flyoutRowButton(
+      save,
+      size: AppIconButtonSize.dense,
+      accent: true,
+    ),
+  };
+
+  /// A brush's PRESS MENU (🗣️the-shared-context-menu-spreads-to-more-
+  /// panels, 유저 2026-12-03: 「이 공용 우클릭시스템은 점진적으로
+  /// 확대하고싶어. 일단 브러시나 지우개나 그런 브러시 프리셋 패널에
+  /// 도입한다던가」): a cell right-clicked or held takes its brush up, as a
+  /// tap on it does — I-188-Q1's 「거기에 서고 … 그것의 메뉴」 — then opens
+  /// I-188's press menu on it.
+  bool _openPresetMenu(
+    BuildContext region,
+    HeldPress held,
+    BrushPreset preset,
+  ) {
+    widget.onPresetApplied?.call(preset);
+    return _openPressMenu(
+      region,
+      held,
+      _presetVerbs(preset.id),
+      add: _saveRow,
+    );
+  }
+
+  /// A group tab's press menu: the press opens the group as a tap on its
+  /// tab does — the brush last held there taken up (F-250) — then the menu.
+  bool _openGroupMenu(BuildContext region, HeldPress held, BrushGroup? group) {
+    _enterTab(group?.id);
+    return _openPressMenu(
+      region,
+      held,
+      _groupVerbs(group),
+      add: _newGroupRow,
+    );
+  }
+
+  /// 🗣️Q2 (유저 2026-12-03): 「누른 것의 줄 + 하나 더하기 줄」 — what was
+  /// pressed's own verbs, a rule, then the row that makes one more; the
+  /// library's whole-library rows stay on the ⋯. Q3: 「메뉴가 열린 패널의
+  /// 선택범위만 푼다」 — the library has no selection to let go (the brush
+  /// in the hand is the tool's, never none), so the menu lets nothing go
+  /// when it closes.
+  bool _openPressMenu(
+    BuildContext region,
+    HeldPress held,
+    _Verbs own, {
+    required PanelFlyoutItem? add,
+  }) {
+    final verbs = [?own.rename, ?own.delete, ?own.export];
+    final entries = <PanelFlyoutEntry>[
+      ...verbs,
+      if (add != null) ...[
+        if (verbs.isNotEmpty) const PanelFlyoutDivider(),
+        add,
+      ],
+    ];
+    if (entries.isEmpty) {
+      return false;
+    }
+    unawaited(showPressMenu(region, entries: entries, held: held));
+    return true;
   }
 
   /// The tab rail: a list of groups down the left edge.
@@ -943,6 +1048,7 @@ class _BrushPresetPanelState extends State<BrushPresetPanel> {
                 preview: _firstPresetIn(group?.id),
                 selected: group?.id == open,
                 onTap: () => _enterTab(group?.id),
+                onMenu: (region, held) => _openGroupMenu(region, held, group),
               ),
             );
           },
@@ -1038,6 +1144,7 @@ class _BrushPresetPanelState extends State<BrushPresetPanel> {
           shortcuts: [brushPresetActionId(widget.tool, preset.id)],
           selection: _selection,
           onApplied: widget.onPresetApplied,
+          onMenu: (region, held) => _openPresetMenu(region, held, preset),
           showTipIcon: _showTipIcon,
           showStrokePreview: _showStrokePreview,
           showName: _showName,
@@ -1112,20 +1219,7 @@ class _BrushPresetPanelState extends State<BrushPresetPanel> {
               icon: const Icon(Icons.file_open_outlined),
               onPressed: widget.onPresetImportRequested,
             ),
-          if (widget.onPresetSaveRequested != null)
-            AppIconButton(
-              keyValue: 'brush-preset-save-button',
-              tooltip: AppText.strings.brSaveAsPreset,
-              size: AppIconButtonSize.dense,
-              // 「＋가 있는 모든 곳, 공통적으로」 — the glyph, not the button.
-              icon: Icon(
-                Icons.add,
-                color: AppColors.addGlyph(
-                  enabled: widget.onPresetSaveRequested != null,
-                ),
-              ),
-              onPressed: widget.onPresetSaveRequested,
-            ),
+          ?_saveButton,
           PanelFlyoutTrigger(
             key: const ValueKey<String>('brush-preset-menu-button'),
             tooltip: AppText.strings.brBrushOptions,
@@ -1198,6 +1292,7 @@ class _BrushGroupTab extends StatelessWidget {
     required this.preview,
     required this.selected,
     required this.onTap,
+    required this.onMenu,
     this.icon,
     this.showIcon = true,
     this.showName = false,
@@ -1205,6 +1300,9 @@ class _BrushGroupTab extends StatelessWidget {
     this.onEdit,
     this.shortcuts = const [],
   });
+
+  /// Opens the tab's press menu ([PressMenuRegion]).
+  final bool Function(BuildContext context, HeldPress held) onMenu;
 
   /// The actions this tab is the button of (I-56) — a group's tab is its
   /// group's shortcut row, and its tooltip wears that row's key as every
@@ -1272,9 +1370,25 @@ class _BrushGroupTab extends StatelessWidget {
       trailing: _BrushKeyText(shortcuts, fontSize: GroupTab.nameFontSize),
       onDoubleTap: onEdit,
     );
-    return showTooltip
-        ? ShortcutTooltip(label: label, shortcuts: shortcuts, child: tab)
-        : tab;
+    final pressed = PressMenuRegion(onMenu: onMenu, child: tab);
+    if (!showTooltip) {
+      return pressed;
+    }
+    // 🗣️the-shared-context-menu-spreads-to-more-panels-Q2's cost (유저
+    // 2026-12-03, 「누른 것의 줄 + 하나 더하기 줄」): a tab held by a finger or
+    // a pen opened its name's tooltip, and that press is the menu's now —
+    // the tooltip is the hover's alone. As the panel tabs' (manual: no
+    // long-press recognizer beside the one the menu holds).
+    return TooltipTheme(
+      data: TooltipTheme.of(
+        context,
+      ).copyWith(triggerMode: TooltipTriggerMode.manual),
+      child: ShortcutTooltip(
+        label: label,
+        shortcuts: shortcuts,
+        child: pressed,
+      ),
+    );
   }
 }
 
@@ -1379,6 +1493,7 @@ class _BrushPresetRow extends StatelessWidget {
     required this.shortcuts,
     required this.selection,
     required this.onApplied,
+    required this.onMenu,
     required this.showTipIcon,
     required this.showStrokePreview,
     required this.showName,
@@ -1386,6 +1501,10 @@ class _BrushPresetRow extends StatelessWidget {
   });
 
   final BrushPreset preset;
+
+  /// Opens the cell's press menu ([PressMenuRegion]) — inside the plate,
+  /// whose claim would otherwise own the press (`controlOwnsTap`).
+  final bool Function(BuildContext context, HeldPress held) onMenu;
 
   /// What lays a drag around the cell's face ([BrushPresetReorderGrid]).
   final Widget Function(Widget face) carry;
@@ -1465,9 +1584,12 @@ class _BrushPresetRow extends StatelessWidget {
         // [InstantTapRegion]'s, whose lift hushes this one.
         onPressed: silentPress(pick),
         shape: AppShapes.container(AppShapes.windowRadius),
-        child: pick == null
-            ? face
-            : InstantTapRegion(onTap: (_) => pick(), child: face),
+        child: PressMenuRegion(
+          onMenu: onMenu,
+          child: pick == null
+              ? face
+              : InstantTapRegion(onTap: (_) => pick(), child: face),
+        ),
       ),
     );
   }

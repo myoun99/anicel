@@ -4282,10 +4282,9 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     );
   }
 
-  /// [rows]' items as the pill's buttons, each wearing its row's icon,
-  /// name, key and gate: a row that runs as it is pressed runs so, and a
-  /// row with a knob opens a window of that one row — its name runs it, its
-  /// bar and preview at its end — whose going unchosen is
+  /// [rows]' items as the pill's buttons ([flyoutRowButton]): a row that runs
+  /// as it is pressed runs so, and a row with a knob opens a window of that
+  /// one row — its bar and preview at its end — whose going unchosen is
   /// [SelectionPillRows.closed]'s.
   ///
   /// 🗣️I-191 (유저 2026-12-03, through 관제): 「색 편집항목은 색편집버튼을
@@ -4301,25 +4300,12 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
         builder: (context, _) => Row(
           mainAxisSize: MainAxisSize.min,
           children: [
+            // The colour convert wears its row's barred bucket (F-645).
             for (final row in rows.rows(context).whereType<PanelFlyoutItem>())
-              Builder(
-                builder: (button) => AppIconButton(
-                  keyValue: 'selection-pill-${row.keyValue}',
-                  shortcuts: row.shortcuts,
-                  tooltip: row.label,
-                  // A row that draws its own glyph wears it — the colour
-                  // convert's barred bucket (F-645) — and an icon otherwise.
-                  icon: row.glyph ?? Icon(row.icon),
-                  onPressed: switch ((row.enabled, row.knob)) {
-                    (false, _) => null,
-                    (true, null) => row.onSelected,
-                    (true, _) => () => showPanelFlyout(
-                      button,
-                      entries: [row],
-                      onDismissed: rows.closed,
-                    ),
-                  },
-                ),
+              flyoutRowButton(
+                row,
+                keyValue: 'selection-pill-${row.keyValue}',
+                onWindowClosed: rows.closed,
               ),
           ],
         ),

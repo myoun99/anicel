@@ -65,6 +65,10 @@ const ledger = <String, Why>{
   "media/media_pool_panel.dart | 'media-asset-menu-relink'": Why.declined,
   "media/media_pool_panel.dart | 'media-asset-menu-remove'": Why.declined,
   "media/media_pool_panel.dart | 'media-asset-menu-rename'": Why.declined,
+  // The line's 쓰는 곳 as its press menu's last row (the-shared-context-
+  // menu-spreads-to-more-panels-Q1, 12-03) — a file's row, as the ⋮'s are.
+  "media/media_pool_panel.dart | 'media-asset-in-use-\${asset.path}'":
+      Why.declined,
   // ⚠️MY READING of I-40-Q2's answer, not a question of its own: a
   // palette's ⋯ is a row's menu as a file's ⋮ is — which palette would a
   // key take? (I-131)
@@ -90,7 +94,8 @@ const ledger = <String, Why>{
   "menu/editor_top_strip.dart | 'menu-recent-projects'": Why.aSecondLevel,
   // 🗣️F-580 (유저 2026-11-10): 「브러시 가져오기 버튼등이 있는 브러시
   // 라이브러리, 단축키로 있을 필요없어보이니 해당 항목 깔끔하게 삭제」 — every
-  // row of the library's ⋯, built by its one `item` (`keyValue`).
+  // row of the library — its ⋯'s, its press menus' and its ＋ — built by its
+  // one `_row` (`keyValue`).
   'brush/brush_preset_panel.dart | keyValue': Why.declined,
   // 🗣️I-40-Q6 (유저 2026-10-09, a row per tab that did not fit the strip —
   // a panel's own action already shows it): 「주지 않는다」.

@@ -1,5 +1,11 @@
-import 'package:flutter/gestures.dart' show PointerDeviceKind, kDoubleTapMinTime;
+import 'package:flutter/gestures.dart'
+    show
+        PointerDeviceKind,
+        kDoubleTapMinTime,
+        kLongPressTimeout,
+        kSecondaryMouseButton;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/ui/media/media_asset_drag_chip.dart';
@@ -8,6 +14,7 @@ import 'package:anicel/src/ui/media/media_pool_panel.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 import 'package:anicel/src/ui/widgets/app_tooltip.dart';
+import 'package:anicel/src/ui/widgets/panel_flyout.dart' show PanelFlyoutItem;
 
 import '../../helpers/app_icon_button_probe.dart';
 
@@ -688,4 +695,143 @@ void main() {
       expect(find.textContaining('+'), findsNothing);
     });
   });
+
+  /// 🗣️the-shared-context-menu-spreads-to-more-panels (유저 2026-12-03:
+  /// 「이 공용 우클릭시스템은 점진적으로 확대하고싶어 … 미디어풀패널에
+  /// 도입한다던가」) — a line right-clicked or held opens I-188's press menu.
+  group('a line\'s press menu', () {
+    const bg = 'C:/pic/bg.png';
+    const walk = 'C:/mov/walk.mp4';
+    final assets = [
+      MediaAsset(path: foot, name: 'foot.wav'),
+      MediaAsset(path: bg, name: 'bg.png', kind: MediaAssetKind.image),
+      MediaAsset(path: walk, name: 'walk.mp4', kind: MediaAssetKind.video),
+    ];
+
+    /// [path]'s ⋯ list as it stands, read by opening it and closing it.
+    Future<List<String>> moreRows(WidgetTester tester, String path) async {
+      await tester.tap(find.byKey(ValueKey<String>('media-asset-menu-$path')));
+      await tester.pumpAndSettle();
+      final rows = _menuLine(tester);
+      await _closeTheMenu(tester);
+      return rows;
+    }
+
+    testWidgets('🗣️Q1: a right-click on a line opens the ⋯\'s rows, a rule, '
+        'then 쓰는 곳 — every row the file pressed', (tester) async {
+      await _pump(tester, _Callbacks(), assets: assets);
+      final more = await moreRows(tester, foot);
+      expect(more, contains('media-asset-menu-rename'), reason: '⛔premise');
+      expect(_menuLine(tester), isEmpty, reason: '⛔premise: it closed');
+
+      await _rightClick(tester, tester.getCenter(find.text('foot.wav')));
+
+      expect(_menuLine(tester), [...more, '—', 'media-asset-in-use-$foot']);
+    });
+
+    testWidgets('🗣️Q4: 「WAV로 내보내기」 stands on a sound and a movie alone '
+        '— in the ⋯ and in the press menu, the one list', (tester) async {
+      await _pump(tester, _Callbacks(), assets: assets);
+      const wav = 'media-asset-menu-export-wav';
+      for (final (path, name, sounds) in [
+        (foot, 'foot.wav', true),
+        (walk, 'walk.mp4', true),
+        (bg, 'bg.png', false),
+      ]) {
+        expect(
+          (await moreRows(tester, path)).contains(wav),
+          sounds,
+          reason: '$name, its ⋯',
+        );
+        await _rightClick(tester, tester.getCenter(find.text(name)));
+        expect(
+          _menuLine(tester).contains(wav),
+          sounds,
+          reason: '$name, its press menu',
+        );
+        await _closeTheMenu(tester);
+      }
+    });
+
+    testWidgets('a touch held on a line opens it too, and its 쓰는 곳 is the '
+        'mark\'s own row: dark where nothing uses the file, and where '
+        'something does, the uses window', (tester) async {
+      final callbacks = _Callbacks()
+        ..uses = {
+          foot: ['C1 · walk'],
+        };
+      await _pump(tester, callbacks, assets: assets);
+
+      await _hold(tester, tester.getCenter(find.text('bg.png')));
+      expect(_menuItem(tester, 'media-asset-in-use-$bg').enabled, isFalse);
+      await _closeTheMenu(tester);
+
+      await _hold(tester, tester.getCenter(find.text('foot.wav')));
+      await tester.tap(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is PopupMenuItem<PanelFlyoutItem> &&
+              widget.key == const ValueKey<String>('media-asset-in-use-$foot'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey<String>('media-asset-uses-notice')),
+        findsOneWidget,
+      );
+      expect(find.text('C1 · walk'), findsOneWidget);
+    });
+  });
+}
+
+/// The open list as it stands, top to bottom: each row's key, and `—` for a
+/// rule.
+List<String> _menuLine(WidgetTester tester) => [
+  for (final widget in tester.widgetList(
+    find.byWidgetPredicate(
+      (widget) =>
+          widget is PopupMenuItem<PanelFlyoutItem> ||
+          widget is PopupMenuDivider,
+    ),
+  ))
+    if (widget is PopupMenuItem<PanelFlyoutItem>)
+      widget.value?.keyValue ?? 'heading'
+    else
+      '—',
+];
+
+/// The open list's row [key].
+PanelFlyoutItem _menuItem(WidgetTester tester, String key) => tester
+    .widgetList<PopupMenuItem<PanelFlyoutItem>>(
+      find.byType(PopupMenuItem<PanelFlyoutItem>),
+    )
+    .map((item) => item.value)
+    .nonNulls
+    .singleWhere((item) => item.keyValue == key);
+
+Future<void> _rightClick(WidgetTester tester, Offset at) async {
+  final hand = await tester.startGesture(
+    at,
+    kind: PointerDeviceKind.mouse,
+    buttons: kSecondaryMouseButton,
+  );
+  await tester.pump();
+  await hand.up();
+  await hand.removePointer();
+  await tester.pumpAndSettle();
+}
+
+/// A finger held at [at] for the long-press time, then let go there.
+Future<void> _hold(WidgetTester tester, Offset at) async {
+  final hand = await tester.startGesture(at, kind: PointerDeviceKind.touch);
+  await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+  await tester.pump();
+  await hand.up();
+  await tester.pumpAndSettle();
+}
+
+Future<void> _closeTheMenu(WidgetTester tester) async {
+  await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+  await tester.pumpAndSettle();
 }

@@ -41,7 +41,9 @@ import '../../helpers/menu_rows_without_an_action.dart';
 /// flyout button a door, the layer row's toggles a row's — whose every use
 /// would stand here with the same reason. Nor `RailGlyphButton.face`: the
 /// face an `AppIconButton` wears around a plain `Icon` IS that button, and
-/// is scanned where the button is called.
+/// is scanned where the button is called. Nor a menu row drawn as a button
+/// (`flyoutRowButton`): it names what its row names, and the row is the
+/// menu rows' ledger's.
 enum Why { aRow, aSetting, aSecondLevel, inAWindow, declined, notAButton }
 
 const ledger = <String, Why>{
@@ -55,8 +57,6 @@ const ledger = <String, Why>{
   // A palette's lock (I-131, 10-28): it locks the palette whose name row it
   // stands on.
   "color/color_palettes.dart | 'palette-\${palette.id}-lock'": Why.aRow,
-  "media/media_pool_panel.dart | 'media-asset-in-use-\${asset.path}'":
-      Why.aRow,
   "menu/editor_top_strip.dart | 'project-tab-close-\$index'": Why.aRow,
   // A cut's link and sync buttons (I-150): its cut's, as the layer's
   // badges are its row's.
@@ -266,7 +266,6 @@ const ledger = <String, Why>{
   // (I-148's reset beside the wrench was the library's too).
   "brush/brush_preset_panel.dart | 'brush-preset-import-button'":
       Why.declined,
-  "brush/brush_preset_panel.dart | 'brush-preset-save-button'": Why.declined,
   "brush/brush_settings_panel.dart | 'brush-reset-button'": Why.declined,
   "color/color_palettes.dart | 'palette-new'": Why.declined,
   "conte/conte_tab_host.dart | 'conte-format-button'": Why.declined,

@@ -500,6 +500,52 @@ void pressFlyoutRow(Iterable<PanelFlyoutItem> rows, String actionId) {
   }
 }
 
+/// [row] as a BUTTON — one press, one gate, one name, one glyph and one key
+/// for the button and the row a menu lists, as a timeline pill's button and
+/// its press menu row are (`PillButton`, 🗣️I-188). A row that draws its own
+/// glyph wears it, an icon otherwise; [keyValue] is the button's where it is
+/// not the row's.
+///
+/// A row that runs as it is pressed runs so, and a row with a knob opens a
+/// window of that one row — its name runs it, its bar at its end — whose
+/// going unchosen is [onWindowClosed]'s (🗣️I-191, 유저 2026-12-03: 「버튼
+/// 쭉 나열하되, 추가 조작이 필요한항목만 눌러서 추가 팝오버 띄우도록」).
+///
+/// [accent] colours the glyph as an add (「＋가 있는 모든 곳, 공통적으로」);
+/// the row a menu lists never wears it — there a leading glyph is one of the
+/// menu's peers (`add_glyph_accent_test`).
+Widget flyoutRowButton(
+  PanelFlyoutItem row, {
+  String? keyValue,
+  AppIconButtonSize size = AppIconButtonSize.bar,
+  bool accent = false,
+  VoidCallback? onWindowClosed,
+}) => Builder(
+  builder: (button) => AppIconButton(
+    keyValue: keyValue ?? row.keyValue,
+    shortcuts: row.shortcuts,
+    tooltip: row.label,
+    size: size,
+    danger: row.danger,
+    resets: row.resets,
+    icon:
+        row.glyph ??
+        Icon(
+          row.icon,
+          color: accent ? AppColors.addGlyph(enabled: row.enabled) : null,
+        ),
+    onPressed: switch ((row.enabled, row.knob)) {
+      (false, _) => null,
+      (true, null) => row.onSelected,
+      (true, _) => () => showPanelFlyout(
+        button,
+        entries: [row],
+        onDismissed: onWindowClosed,
+      ),
+    },
+  ),
+);
+
 /// Shows the shared flyout anchored under [anchorContext]'s widget and runs
 /// the picked item's [PanelFlyoutItem.onSelected] after the menu closes.
 ///

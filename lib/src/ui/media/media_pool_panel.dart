@@ -14,6 +14,7 @@ import '../../models/se_take_placement.dart' show placedSoundBlockOf;
 import '../../services/media/media_facts.dart' show MediaPoolFacts;
 import '../../services/persistence/file_type_groups.dart';
 import '../../services/persistence/folder_grant.dart' show FolderGrant;
+import '../../services/project_lookup.dart' show mediaKindCanCarrySound;
 import '../dialogs/app_confirm_dialog.dart'
     show
         ConfirmChoice,
@@ -33,6 +34,7 @@ import '../widgets/app_window.dart'
 import '../widgets/overflow_scrollers.dart';
 import '../widgets/owning_draggable.dart';
 import '../widgets/panel_flyout.dart';
+import '../widgets/press_menu_region.dart';
 import '../widgets/static_raster.dart';
 import 'media_asset_drag_chip.dart';
 import 'media_asset_drag_data.dart';
@@ -45,6 +47,7 @@ import 'media_pool_view.dart';
 import 'media_pool_words.dart';
 import '../timeline/se_name_tag_lane_preview.dart';
 import '../input/control_press_claim.dart';
+import '../input/held_press.dart';
 
 /// The dockable MEDIA POOL: every file the project knows, importable
 /// ahead of use, draggable onto SE blocks to link (footsteps reuse),
@@ -619,7 +622,6 @@ class MediaPoolPanel extends StatelessWidget {
   /// it: the list's name cell after its mark, and an icon box's caption.
   Widget _captionOf(BuildContext context, MediaAsset asset) {
     final colorScheme = Theme.of(context).colorScheme;
-    final uses = usesOf(asset.path);
     return Row(
       children: [
         Expanded(
@@ -639,24 +641,25 @@ class MediaPoolPanel extends StatelessWidget {
         // it stays in its place, dimmed with nothing to open (「없다가
         // 생기는 UI 금지」), so the name does not move when the last use
         // goes — and its tooltip names what it opens, which is true of both.
-        _inUseMark(context, asset, used: uses.isNotEmpty),
+        flyoutRowButton(
+          _usesRow(context, asset),
+          size: AppIconButtonSize.micro,
+        ),
         _menuOf(context, asset),
       ],
     );
   }
 
-  /// The line's in-use mark: where the file is used ([_showUses]).
-  Widget _inUseMark(
-    BuildContext context,
-    MediaAsset asset, {
-    required bool used,
-  }) => AppIconButton(
-    keyValue: 'media-asset-in-use-${asset.path}',
-    tooltip: AppText.strings.mediaUsesHeading,
-    icon: const Icon(Icons.link),
-    size: AppIconButtonSize.micro,
-    onPressed: used ? () => _showUses(context, asset) : null,
-  );
+  /// Where [asset] is used ([_showUses]), as the ROW it is: the line's mark
+  /// draws it ([flyoutRowButton]) and the line's press menu lists it.
+  PanelFlyoutItem _usesRow(BuildContext context, MediaAsset asset) =>
+      PanelFlyoutItem(
+        keyValue: 'media-asset-in-use-${asset.path}',
+        label: AppText.strings.mediaUsesHeading,
+        icon: Icons.link,
+        enabled: usesOf(asset.path).isNotEmpty,
+        onSelected: () => _showUses(context, asset),
+      );
 
   /// The line's first mark: what the file is — by its type in the file
   /// face, by the layer its preset makes in the preset face — or that it is
@@ -723,108 +726,146 @@ class MediaPoolPanel extends StatelessWidget {
     key: ValueKey<String>('media-asset-menu-${asset.path}'),
     tooltip: AppText.strings.mediaActions,
     padding: const EdgeInsets.all(4),
-    entriesBuilder: () => [
-      if (onOpenAsset != null)
-        PanelFlyoutItem(
-          keyValue: 'media-asset-menu-open',
-          label: AppText.strings.mediaOpenInViewer,
-          onSelected: () => onOpenAsset?.call(asset),
-        ),
-      if (onOpenAssetInSubViewer != null)
-        PanelFlyoutItem(
-          keyValue: 'media-asset-menu-open-sub',
-          label: AppText.strings.mediaOpenInSubViewer,
-          onSelected: () => onOpenAssetInSubViewer?.call(asset),
-        ),
-      // The pool's way onto the timeline. A line can be DRAGGED there too,
-      // but a menu entry is what a tablet hand and a long list want.
-      if (onPlaceAsset != null)
-        PanelFlyoutItem(
-          keyValue: 'media-asset-menu-place',
-          label: AppText.strings.mediaPlace,
-          onSelected: () => onPlaceAsset?.call(asset),
-        ),
-      // 🗣️asset-placement-presets Q6 (유저 2026-11-17 「시안대로」): under
-      // 배치, what every placement of the file starts from.
-      if (onEditPreset != null)
-        PanelFlyoutItem(
-          keyValue: 'media-asset-menu-preset',
-          label: AppText.strings.mediaPresetMenu,
-          onSelected: () => onEditPreset?.call(asset),
-        ),
-      PanelFlyoutItem(
-        keyValue: 'media-asset-menu-rename',
-        label: AppText.strings.commonRename,
-        onSelected: () => _rename(context, asset),
+    entriesBuilder: () => _assetRows(context, asset),
+    child: const Icon(Icons.more_vert, size: 16),
+  );
+
+  /// THE LINE'S PRESS MENU (🗣️the-shared-context-menu-spreads-to-more-
+  /// panels, 유저 2026-12-03: 「이 공용 우클릭시스템은 점진적으로
+  /// 확대하고싶어 … 미디어풀패널에 도입한다던가」): a line right-clicked or
+  /// held opens I-188's press menu, the same code.
+  ///
+  /// 🗣️Q1 (유저 2026-12-03): 「⋯ 9줄 + 쓰는 곳」, with 「누른 파일과
+  /// 상관없는것은 뺌」 — the ⋯'s rows, a rule, then where the file is used:
+  /// every row acts on the file pressed, and the import, which does not,
+  /// stays on the toolbar. Q3: 「메뉴가 열린 패널의 선택범위만 푼다」 — the
+  /// pool has no selection, so its menu lets nothing go when it closes.
+  bool _openPressMenu(BuildContext region, HeldPress held, MediaAsset asset) {
+    unawaited(
+      showPressMenu(
+        region,
+        entries: [
+          ..._assetRows(region, asset),
+          const PanelFlyoutDivider(),
+          _usesRow(region, asset),
+        ],
+        held: held,
       ),
+    );
+    return true;
+  }
+
+  /// What can be done to [asset]: the line's ⋯ list, and the top of its
+  /// press menu ([_openPressMenu]). [context] is where a row's window opens.
+  List<PanelFlyoutEntry> _assetRows(BuildContext context, MediaAsset asset) => [
+    if (onOpenAsset != null)
       PanelFlyoutItem(
-        keyValue: 'media-asset-menu-relink',
-        label: AppText.strings.mediaRelink,
-        onSelected: () => _relink(context, asset.path),
+        keyValue: 'media-asset-menu-open',
+        label: AppText.strings.mediaOpenInViewer,
+        onSelected: () => onOpenAsset?.call(asset),
       ),
-      // The other half of importing by reference: the moment the user
-      // decides the project should own this file after all.
-      //
-      // 🪦It used to be offered on EVERY row, on the grounds that hiding it
-      // would change the menu's shape「for a reason the user cannot see」.
-      // 유저 2026-08-31 removed that ground and asked for both halves
-      // together: 「그걸 텍스트로 적어두고 **품어진 파일이면 프로젝트 파일에
-      // 품기 안뜨도록**」. The line now SAYS which one it is, so the reason is
-      // on screen — and an item whose only possible answer is「nothing to
-      // do」is not a verb.
-      if (!asset.carried)
-        PanelFlyoutItem(
-          keyValue: 'media-asset-menu-promote',
-          label: AppText.strings.mediaRegisterInProject,
-          onSelected: () => _promote(context, asset),
-        ),
-      // 🚨What compression took away, handed back on demand. A conform
-      // stopped being a WAV on 2026-08-30 and the user accepted that trade
-      // naming this as the replacement: 「압축해제시켜서 내보내기 기능
-      // 만들면 되는거아닌가?」.
-      //
-      // ⛔On every line, like promote above and for the same reason: a menu
-      // that changes shape per line is a menu the user cannot learn. An
-      // asset with no audio answers so out loud.
+    if (onOpenAssetInSubViewer != null)
+      PanelFlyoutItem(
+        keyValue: 'media-asset-menu-open-sub',
+        label: AppText.strings.mediaOpenInSubViewer,
+        onSelected: () => onOpenAssetInSubViewer?.call(asset),
+      ),
+    // The pool's way onto the timeline. A line can be DRAGGED there too,
+    // but a menu entry is what a tablet hand and a long list want.
+    if (onPlaceAsset != null)
+      PanelFlyoutItem(
+        keyValue: 'media-asset-menu-place',
+        label: AppText.strings.mediaPlace,
+        onSelected: () => onPlaceAsset?.call(asset),
+      ),
+    // 🗣️asset-placement-presets Q6 (유저 2026-11-17 「시안대로」): under
+    // 배치, what every placement of the file starts from.
+    if (onEditPreset != null)
+      PanelFlyoutItem(
+        keyValue: 'media-asset-menu-preset',
+        label: AppText.strings.mediaPresetMenu,
+        onSelected: () => onEditPreset?.call(asset),
+      ),
+    PanelFlyoutItem(
+      keyValue: 'media-asset-menu-rename',
+      label: AppText.strings.commonRename,
+      onSelected: () => _rename(context, asset),
+    ),
+    PanelFlyoutItem(
+      keyValue: 'media-asset-menu-relink',
+      label: AppText.strings.mediaRelink,
+      onSelected: () => _relink(context, asset.path),
+    ),
+    // The other half of importing by reference: the moment the user
+    // decides the project should own this file after all.
+    //
+    // 🪦It used to be offered on EVERY row, on the grounds that hiding it
+    // would change the menu's shape「for a reason the user cannot see」.
+    // 유저 2026-08-31 removed that ground and asked for both halves
+    // together: 「그걸 텍스트로 적어두고 **품어진 파일이면 프로젝트 파일에
+    // 품기 안뜨도록**」. The line now SAYS which one it is, so the reason is
+    // on screen — and an item whose only possible answer is「nothing to
+    // do」is not a verb.
+    if (!asset.carried)
+      PanelFlyoutItem(
+        keyValue: 'media-asset-menu-promote',
+        label: AppText.strings.mediaRegisterInProject,
+        onSelected: () => _promote(context, asset),
+      ),
+    // 🚨What compression took away, handed back on demand. A conform
+    // stopped being a WAV on 2026-08-30 and the user accepted that trade
+    // naming this as the replacement: 「압축해제시켜서 내보내기 기능
+    // 만들면 되는거아닌가?」.
+    //
+    // 🗣️the-shared-context-menu-spreads-to-more-panels-Q4 (유저
+    // 2026-12-03): 「소리가 있을 수 있는 파일(오디오 · 동영상)에만」 — a
+    // picture or a PDF has never had a sound to hand back, so its row is
+    // gone, as promote's is from a carried file. A movie with no sound
+    // track still answers so out loud: the file is not read to know.
+    // ↩️It stood on every line, like promote above and for the same
+    // reason: a menu that changes shape per line is a menu the user cannot
+    // learn.
+    if (mediaKindCanCarrySound(asset.kind))
       PanelFlyoutItem(
         keyValue: 'media-asset-menu-export-wav',
         label: AppText.strings.mediaExportWav,
         onSelected: () => _exportWav(context, asset),
       ),
-      PanelFlyoutItem(
-        keyValue: 'media-asset-menu-remove',
-        label: AppText.strings.mediaRemove,
-        onSelected: () => _remove(context, asset),
-      ),
-    ],
-    child: const Icon(Icons.more_vert, size: 16),
-  );
+    PanelFlyoutItem(
+      keyValue: 'media-asset-menu-remove',
+      label: AppText.strings.mediaRemove,
+      onSelected: () => _remove(context, asset),
+    ),
+  ];
 
   /// [line] as a drag source: dropping it on an SE block links the sound to
   /// that block's frame, and on a row places the file there. It lifts on the
   /// first move for every device (F-126, [OwningDraggable]).
-  Widget _lineOf(MediaAsset asset, Widget line) => Builder(
-    builder: (context) => OwningDraggable<MediaAssetDragData>(
-      key: ValueKey<String>('media-asset-row-${asset.path}'),
-      data: MediaAssetDragData(path: asset.path, name: asset.name),
-      // 🚨The chip hangs at the POINTER, and a drop target depends on it:
-      // the only position a target is given is `details.offset`, which is
-      // the pointer minus this anchor. Anchored to the child instead — the
-      // default — that offset is short by however far into this line the
-      // grab happened, and the timeline's layer row would name a frame up
-      // to a line's width off. It also reads better: a small chip that
-      // follows the finger rather than one hanging off to the left.
-      dragAnchorStrategy: pointerDragAnchorStrategy,
-      // The chip is built in the drag overlay, which the verdict's scope
-      // does not reach — so the line hands it the channel from here.
-      feedback: MediaAssetDragChip(
-        kind: asset.kind,
-        name: asset.name,
-        path: asset.path,
-        verdict: MediaDropVerdictScope.maybeOf(context),
+  Widget _lineOf(MediaAsset asset, Widget line) => PressMenuRegion(
+    onMenu: (region, held) => _openPressMenu(region, held, asset),
+    child: Builder(
+      builder: (context) => OwningDraggable<MediaAssetDragData>(
+        key: ValueKey<String>('media-asset-row-${asset.path}'),
+        data: MediaAssetDragData(path: asset.path, name: asset.name),
+        // 🚨The chip hangs at the POINTER, and a drop target depends on it:
+        // the only position a target is given is `details.offset`, which is
+        // the pointer minus this anchor. Anchored to the child instead — the
+        // default — that offset is short by however far into this line the
+        // grab happened, and the timeline's layer row would name a frame up
+        // to a line's width off. It also reads better: a small chip that
+        // follows the finger rather than one hanging off to the left.
+        dragAnchorStrategy: pointerDragAnchorStrategy,
+        // The chip is built in the drag overlay, which the verdict's scope
+        // does not reach — so the line hands it the channel from here.
+        feedback: MediaAssetDragChip(
+          kind: asset.kind,
+          name: asset.name,
+          path: asset.path,
+          verdict: MediaDropVerdictScope.maybeOf(context),
+        ),
+        childWhenDragging: Opacity(opacity: 0.4, child: line),
+        child: line,
       ),
-      childWhenDragging: Opacity(opacity: 0.4, child: line),
-      child: line,
     ),
   );
 }
