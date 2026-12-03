@@ -398,6 +398,24 @@ void main() {
     });
   });
 
+  testWidgets('a tree held for a making goes as what the trees read moves', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      var stamp = 'before';
+      final cut = aCut();
+      final (:pictures, stacked: _) = picturesOf(stamp: () => stamp);
+      await pictures.readIn(at(cut, 0));
+      await pictures.bytesToMake(at(cut, 0));
+      expect(pictures.treesInTheMaking, 1, reason: '⛔premise');
+
+      stamp = 'after';
+      pictures.keyOf(at(cut, 1));
+
+      expect(pictures.treesInTheMaking, 0);
+    });
+  });
+
   testWidgets('a tree a frame was weighed by and not made of goes as the '
       'walk rests', (tester) async {
     await tester.runAsync(() async {
