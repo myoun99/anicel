@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../../models/canvas_point.dart';
 import 'measurement_mode.dart';
 
@@ -77,7 +79,7 @@ abstract final class PenIntoTheLine {
         fastPxPerMs: 0,
         fastNth: 0,
         late: late ? 1 : 0,
-        lateMostMicros: late ? behind : 0,
+        lateMostMicros: math.max(behind, 0),
         back: 0,
       );
       return;
@@ -94,9 +96,7 @@ abstract final class PenIntoTheLine {
       fastPxPerMs: quicker ? pace : before.fastPxPerMs,
       fastNth: quicker ? nth : before.fastNth,
       late: before.late + (late ? 1 : 0),
-      lateMostMicros: late && behind > before.lateMostMicros
-          ? behind
-          : before.lateMostMicros,
+      lateMostMicros: math.max(behind, before.lateMostMicros),
       back: before.back + (step <= 0 ? 1 : 0),
     );
   }

@@ -631,13 +631,14 @@ void main() {
         reason: 'stood big again: none landed since',
       );
 
-      RowPictureSteps.forget();
+      FrameStats.reset();
       now = 200000;
       RowPictureSteps.landed(190000);
       expect(
         RowPictureSteps.sinceBig,
         isNull,
-        reason: 'forgotten: no row has stood big since',
+        reason: 'the statistics reset forgets them: no row has stood big '
+            'since',
       );
     });
 
@@ -1357,6 +1358,13 @@ void main() {
         'PENIN   3 pts  first +12.0 ms  back 0  late 1 max 8.0',
         ' worst  gap 40.0 ms #2  fast 6.0 px/ms #3',
       ]);
+
+      FrameStats.reset();
+      expect(
+        PenIntoTheLine.newest,
+        isNull,
+        reason: 'what was told while last up says nothing of now',
+      );
     });
 
     testWidgets('says the way the screen reaches Flutter\'s, and why it was '

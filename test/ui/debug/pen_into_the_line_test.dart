@@ -59,13 +59,20 @@ void main() {
     expect(said.fastPxPerMs, 0.2, reason: 'a step back in time is no pace');
   });
 
-  test('the first sample can be late as well', () {
+  test('the first sample can be late as well — and one ahead of the line '
+      'is behind it by nothing', () {
     PenIntoTheLine.pressed(ms(0));
     PenIntoTheLine.took(at(0), at: ms(10), lineAt: ms(14));
-
     expect(
       (PenIntoTheLine.newest!.late, PenIntoTheLine.newest!.lateMostMicros),
       (1, 4000),
+    );
+
+    PenIntoTheLine.pressed(ms(100));
+    PenIntoTheLine.took(at(0), at: ms(110), lineAt: ms(100));
+    expect(
+      (PenIntoTheLine.newest!.late, PenIntoTheLine.newest!.lateMostMicros),
+      (0, 0),
     );
   });
 
