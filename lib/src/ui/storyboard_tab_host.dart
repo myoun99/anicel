@@ -1021,6 +1021,7 @@ class _StoryboardTabHostState extends State<StoryboardTabHost> {
                     onScrubGlobalFrame: (frame) =>
                         scrubStoryboardGlobalFrame(_session, frame),
                     onScrubEnd: () => commitStoryboardScrub(_session),
+                    onScrubPress: _session.clearTimelineSelections,
                     readyRunsIn: _readyRuns.of(
                       _session.repository.requireProject(),
                       _session.selectedTrackId,

@@ -18,10 +18,16 @@ import 'timeline_frame_coordinate_policy.dart';
 /// pointer lets go; where a host has no [scrubbed], each move's to
 /// [selected]. A grid hands its hooks' (`TimelineGridHooks.scrubSinks`), in
 /// its cut's frames; the conte's ruler its panel's, in the track's.
+///
+/// [pressed] hears the press that starts a scrub, before its frame: every
+/// host hands it the selections' one door (유저 2026-12-01, card
+/// scrub-lets-the-frame-selection-go: 「tvp에서 확인하니 스크럽하면 풀리는
+/// 동작인데, 우리도 그렇게 통일」 — at the press, playing or not).
 typedef FrameScrubSinks = ({
   ValueChanged<int>? selected,
   ValueChanged<int>? scrubbed,
   VoidCallback? ended,
+  VoidCallback? pressed,
 });
 
 /// Whether a press on a ruler strip is the strip's to scrub by — ONE answer
@@ -135,6 +141,14 @@ class TimelineFrameScrub {
   }
 
   void resetTracking() => _scrubbedFrame.reset();
+
+  /// The press that starts a scrub: the host hears it ([FrameScrubSinks]
+  /// `pressed`), and the frame under it is stood on ([pressAt]).
+  void pressDown(Offset globalPosition) {
+    resetTracking();
+    sinks().pressed?.call();
+    pressAt(globalPosition);
+  }
 
   /// A PRESS on the strip: the frame under the pointer, and nothing else.
   ///
@@ -270,8 +284,7 @@ class TimelineFrameScrubArea extends StatelessWidget {
         if (!rulerPressScrubs(event)) {
           return;
         }
-        scrub.resetTracking();
-        scrub.pressAt(event.position);
+        scrub.pressDown(event.position);
       },
       onPointerUp: (_) => scrub.endScrub(),
       onPointerCancel: (_) => scrub.endScrub(),

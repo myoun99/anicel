@@ -89,6 +89,7 @@ class TimelinePanel extends StatefulWidget {
     this.onSettledPress,
     this.onScrubFrame,
     this.onScrubEnd,
+    this.onScrubPress,
     this.onActivateCell,
     this.instructionDefById,
     this.instructionCrossingTooltip,
@@ -282,6 +283,9 @@ class TimelinePanel extends StatefulWidget {
   /// move (immediate-commit behavior).
   final ValueChanged<int>? onScrubFrame;
   final VoidCallback? onScrubEnd;
+
+  /// The press that starts a ruler scrub (`FrameScrubSinks.pressed`).
+  final VoidCallback? onScrubPress;
 
   /// Double-tap cell editor hook (SE label dialog), shared by both
   /// orientations.
@@ -772,6 +776,7 @@ class _TimelinePanelState extends State<TimelinePanel> {
       onSettledPress: widget.onSettledPress,
       onScrubFrame: widget.onScrubFrame,
       onScrubEnd: widget.onScrubEnd,
+      onScrubPress: widget.onScrubPress,
       onActivateCell: widget.onActivateCell,
       instructionDefById: widget.instructionDefById,
       instructionCrossingTooltip: widget.instructionCrossingTooltip,

@@ -395,7 +395,13 @@ class FrameVerbs {
   /// The storyboard's rows ALL live on the track's axis, so while it is the
   /// panel being worked in a step is a track frame too: Ctrl+→ on its V row
   /// crosses into the next cut the way its flip does.
+  ///
+  /// 🗣️A step lets the timeline's selections go, as a flip does (유저
+  /// 2026-12-01, card scrub-lets-the-frame-selection-go: 「플립이동이
+  /// 풀리는데 한프레임 걷기가 안풀리는건 일단 버그확정이고 통일, 풀리도록.
+  /// tvp에서도 그럼. 그리고 레이어 여러개선택 같이풀림 문제없고」).
   void _stepOneFrame({required bool forward}) {
+    _selection.clearTimelineSelections();
     if (_workingPanel() == WorkingPanel.storyboard ||
         _project.activeCutOrNull == null) {
       _trackAxis.stepOneFrame(forward: forward);
@@ -418,9 +424,14 @@ class FrameVerbs {
     // deliberate move to another column, so whatever was selected on the
     // old one is not what the next verb is about.
     //
-    // ⛔It lives in the FLIP and not in [selectFrameIndex], which the ruler
-    // scrub also goes through — 「룰러쪽 조작은 지금처럼 그대로 취소안되도록」.
-    // Seeking is not the verb here; flipping is.
+    // ⛔It lives in the FLIP and not in [selectFrameIndex], which playback
+    // and a scrub's landing also go through. Seeking is not the verb here;
+    // flipping is — and a step ([_stepOneFrame]) and the ruler's press
+    // (`FrameScrubSinks.pressed`) each clear at their own entrance.
+    // ↩️「다만 룰러 스크럽시 취소안되는건 그대로 남김」 (08-24) is reversed:
+    // 유저 2026-12-01 (card scrub-lets-the-frame-selection-go) 「tvp에서
+    // 확인하니 스크럽하면 풀리는 동작인데, 우리도 그렇게 통일」 — a selection
+    // kept over a scrub caught the paste meant for the frame scrubbed to.
     //
     // ⚠️The TIMELINE's four, not the marquee (F-86, 유저 2026-09-12: 「뭘
     // 하든 안사라지도록. 다른 컷 가도」). F-13's rule is about the SELECTION

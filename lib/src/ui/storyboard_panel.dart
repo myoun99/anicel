@@ -797,6 +797,7 @@ class StoryboardPanel extends StatefulWidget {
     this.onSeekGlobalFrame,
     this.onScrubGlobalFrame,
     this.onScrubEnd,
+    this.onScrubPress,
     this.readyRunsIn,
     this.thumbnails,
     this.audioPeaksFor,
@@ -1338,6 +1339,9 @@ class StoryboardPanel extends StatefulWidget {
   /// Null falls back to [onSeekGlobalFrame] per move.
   final ValueChanged<int>? onScrubGlobalFrame;
   final VoidCallback? onScrubEnd;
+
+  /// The press that starts a ruler scrub (`FrameScrubSinks.pressed`).
+  final VoidCallback? onScrubPress;
 
   /// Cached-range resolver in track-global frames for the ruler's green
   /// strip (same look as the timeline header's).
@@ -1900,6 +1904,7 @@ class _StoryboardPanelState extends State<StoryboardPanel> {
       selected: widget.onSeekGlobalFrame,
       scrubbed: widget.onScrubGlobalFrame,
       ended: widget.onScrubEnd,
+      pressed: widget.onScrubPress,
     ),
     frameCellExtent: () => _scale.pixelsPerFrame,
     renderedFrameCount: () => _renderedFrames,

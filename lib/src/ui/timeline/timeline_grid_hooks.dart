@@ -92,6 +92,7 @@ class TimelineGridHooks {
     this.onSettledPress,
     this.onScrubFrame,
     this.onScrubEnd,
+    this.onScrubPress,
     this.onActivateCell,
     this.instructionDefById,
     this.instructionCrossingTooltip,
@@ -281,9 +282,16 @@ class TimelineGridHooks {
 
   final VoidCallback? onScrubEnd;
 
+  /// The press that starts a ruler scrub (`FrameScrubSinks.pressed`).
+  final VoidCallback? onScrubPress;
+
   /// Where a scrub of this grid's frames goes (`TimelineFrameScrub`).
-  FrameScrubSinks get scrubSinks =>
-      (selected: onSelectFrame, scrubbed: onScrubFrame, ended: onScrubEnd);
+  FrameScrubSinks get scrubSinks => (
+    selected: onSelectFrame,
+    scrubbed: onScrubFrame,
+    ended: onScrubEnd,
+    pressed: onScrubPress,
+  );
 
   /// Double-tap cell editor hook (SE label dialog; see
   /// [layerKindOpensCellEditorOnDoubleTap]).

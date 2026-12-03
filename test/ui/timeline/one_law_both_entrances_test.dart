@@ -16,8 +16,10 @@ import 'package:anicel/src/ui/home_page.dart';
 /// 레이어이동도 똑같이 해야지」.
 ///
 /// The law itself is older (유저 2026-08-24): standing somewhere OUTSIDE the
-/// live selection releases it, and a ruler scrub — which is seeking, not
-/// moving — keeps it. It has a house: `standOnRow`.
+/// live selection releases it. It has a house: `standOnRow`. ↩️「룰러 스크럽시
+/// 취소안되는건 그대로 남김」 — a ruler scrub lets it go too since 유저
+/// 2026-12-01 (scrub-lets-the-frame-selection-go, pinned by real input in
+/// `a_ruler_press_lets_the_selection_go_test`).
 ///
 /// The frame flip walks through that door. The ARROW-key layer step used to
 /// call `selectLayer` instead, which is the same thing minus the law, so the
@@ -147,23 +149,15 @@ void main() {
     expect(session.rowSelection.value, isEmpty);
   });
 
-  testWidgets('a ruler SCRUB still keeps it — seeking is not moving', (
+  testWidgets('the one-frame STEP agrees too (유저 2026-12-01)', (
     tester,
   ) async {
     final session = await pump(tester);
     await selectARange(tester, session);
 
-    // ⛔The clear lives in the flip and NOT in `selectFrameIndex`, because
-    // the ruler goes through that one too (유저 2026-08-24: 「룰러쪽 조작은
-    // 지금처럼 그대로 취소안되도록」). A fix that moved the law down into the
-    // seek would take this with it.
-    session.frameScrub.scrubFrameIndex(2);
+    session.frameVerbs.selectNextFrame();
     await tester.pumpAndSettle();
 
-    expect(
-      session.rowSelection.value,
-      isNotEmpty,
-      reason: '유저: 「룰러 스크럽시 취소안되는건 그대로 남김」',
-    );
+    expect(session.rowSelection.value, isEmpty);
   });
 }

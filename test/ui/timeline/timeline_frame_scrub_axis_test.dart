@@ -82,8 +82,12 @@ void main() {
             axis: axis,
             viewportKey: keys[axis]!,
             controller: controllers[axis]!,
-            sinks: () =>
-                (selected: picked[axis]!.add, scrubbed: null, ended: null),
+            sinks: () => (
+              selected: picked[axis]!.add,
+              scrubbed: null,
+              ended: null,
+              pressed: null,
+            ),
             frameCellExtent: () => cellExtent,
             renderedFrameCount: () => 1000,
             scrolledFrameOffset: () => 0,

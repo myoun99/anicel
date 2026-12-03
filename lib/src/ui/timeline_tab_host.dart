@@ -667,6 +667,7 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
                 _session.frameScrub.commitFrameScrub();
               }
             },
+            onScrubPress: _session.clearTimelineSelections,
             // End-line drag = cut length (UI-R18 #14): the boundary grip
             // end-trims the ACTIVE cut through the storyboard's trim
             // channel — live preview, ONE undo on release.

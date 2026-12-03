@@ -195,9 +195,10 @@ class RangeSelections {
   ///
   /// 🚨F-86 (유저 2026-09-12): 「선택툴 선택한채로 프레임이나 인덱스 이동하면
   /// 사라지는데 **뭘 하든 안사라지도록. 다른 컷 가도**」. Standing on a row
-  /// (T10) and flipping a column (F-13) each let the timeline's selections
-  /// go, and those two laws stand — what they must not do is reach into the
-  /// ARTWORK. The marquee is a tool the user is still holding; moving the
+  /// (T10), flipping a column (F-13), a one-frame step and a press of the
+  /// ruler (유저 2026-12-01, scrub-lets-the-frame-selection-go) each let
+  /// the timeline's selections go, and those laws stand — what they must
+  /// not do is reach into the ARTWORK. The marquee is a tool the user is still holding; moving the
   /// playhead is not putting it down.
   ///
   /// 🗣️AND 선택 해제 DOES NOT REACH IN HERE (유저 2026-10-14, I-40): 「선택해제

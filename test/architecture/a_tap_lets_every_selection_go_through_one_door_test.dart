@@ -12,17 +12,20 @@ import 'package:flutter_test/flutter_test.dart';
 /// its own kind alone is how the conte panel's taps left another row's band
 /// standing.
 ///
+/// The ruler's press is one of them (`onScrubPress` — 유저 2026-12-01, card
+/// scrub-lets-the-frame-selection-go: a scrub lets the selections go).
+///
 /// The hosts are named here by their paths, so a change under them runs
 /// this scan (`affected_tests`).
 void main() {
   for (final (path, atLeast) in [
-    ('lib/src/ui/storyboard_tab_host.dart', 4),
-    ('lib/src/ui/timeline_tab_host.dart', 2),
+    ('lib/src/ui/storyboard_tab_host.dart', 5),
+    ('lib/src/ui/timeline_tab_host.dart', 3),
   ]) {
     test('🎯$path hands every tap the one door', () {
       final source = File(path).readAsStringSync();
       final taps = RegExp(
-        r'\b(onClear|onTapClear):\s*([^,]+),',
+        r'\b(onClear|onTapClear|onScrubPress):\s*([^,]+),',
       ).allMatches(source).toList();
       expect(
         taps.length,
