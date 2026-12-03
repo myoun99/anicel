@@ -108,6 +108,21 @@ void main() {
     await pumpAt(tester, 154, keys: keys);
 
     expect(tester.takeException(), isNull);
+    // The key stands whole inside its cell. ⚠️No overflow alone does not
+    // say it: a cell left only its bar and tip hands the name's row no width
+    // at all, and a row of no width paints nothing and reports nothing — the
+    // key was there, laid out past the cell's edge, and unseen.
+    final cell = tester.getRect(
+      find.byKey(const ValueKey('brush-preset-entry-b0')),
+    );
+    final key = tester.getRect(
+      find.descendant(
+        of: find.byKey(const ValueKey('brush-preset-entry-b0')),
+        matching: find.textContaining('F12'),
+      ),
+    );
+    expect(key.left, greaterThanOrEqualTo(cell.left));
+    expect(key.right, lessThanOrEqualTo(cell.right));
   });
 
   testWidgets('at the panel\'s own 260 nothing scrolls sideways — a panel '
