@@ -162,16 +162,19 @@ TimelineCellsRowFacts timelineCellsRowFacts(
     dragPreview: ByIdentity(hooks.dragPreview),
     seClipMarkerTooltip: hooks.seClipMarkerTooltip,
     showSeconds: hooks.showSeconds,
-    pictures: _blockPicturesOf(row, hooks),
+    pictures: timelineBlockPicturesOf(row, hooks.rowPictures),
   );
 }
 
-/// The pictures [row]'s blocks show: a big row's, as its rail's
-/// ([TimelineGridHooks.rowPictures]); none on a row at its own height.
-RowPictures? _blockPicturesOf(
+/// The pictures [row]'s blocks show: a big row's, as its rail's [pictures];
+/// none on a row at its own height. The open grids' rows and the row a fold
+/// leaves ask this one rule (🗣️a-big-rows-frame-blocks-lose-their-pictures-
+/// when-the-timeline-is-folded, 유저 2026-12-04: 「타임라인 접어서 보면
+/// 레이어쪽은 썸네일 보이는데 프레임쪽이 안보여」).
+RowPictures? timelineBlockPicturesOf(
   TimelineDisplayRow row,
-  TimelineGridHooks hooks,
-) => row.big ? hooks.rowPictures : null;
+  RowPictures? pictures,
+) => row.big ? pictures : null;
 
 /// The world [row]'s cells row draws as [grid] tells it — what reaches a
 /// kept row past its memo ([BerthRow.world]) with the layer it stands for.
@@ -291,7 +294,7 @@ Widget timelineCellsRowFrom(TimelineDisplayRow row, TimelineCellsRowGrid grid) {
     stepsUntilShown: hooks.stepsUntilShown,
     substrateGeneration: world.substrateGeneration,
     unionLaneFor: hooks.unionLaneForLayer,
-    pictures: _blockPicturesOf(row, hooks),
+    pictures: timelineBlockPicturesOf(row, hooks.rowPictures),
   );
 }
 

@@ -203,6 +203,7 @@ import 'timeline/property_lane_model.dart'
         TimelineDisplayRow,
         buildTimelineDisplayRows,
         indexOfDisplayRow;
+import 'timeline/timeline_cells_row_facts.dart' show timelineBlockPicturesOf;
 import 'timeline/timeline_lane_provider.dart';
 import 'timeline/timeline_layer_nav.dart';
 import '../models/onion_skin_settings.dart';
