@@ -9,11 +9,13 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/storyboard_tab_host.dart';
 import 'package:anicel/src/ui/timeline/collapsed_row_overlay.dart';
+import 'package:anicel/src/ui/timeline/row_picture.dart' show RowPictures;
 import 'package:anicel/src/ui/timeline/timeline_row_block_pictures.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_cells_painter.dart';
 
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/a_cel_of_one_tile.dart';
+import '../../helpers/storyboard_host.dart' show pumpStoryboardHostOn;
 import '../../helpers/until_the_brushes_land.dart';
 import '../../helpers/until_the_panel_pictures_land.dart';
 import '../storyboard_conte_row_probe.dart' show conteRowRect;
@@ -25,6 +27,41 @@ import '../storyboard_conte_row_probe.dart' show conteRowRect;
 /// the frame of that cut's row it was laid from.
 void main() {
   opensTheEnginesScreens();
+
+  testWidgets('handed other pictures, a big conte row asks those', (
+    tester,
+  ) async {
+    final s = EditorSessionManager(initialProject: createDefaultProject());
+    addTearDown(s.dispose);
+    s.layerStack.giveTheCutAConte();
+    final conte = storyboardLayerForCut(s.requireActiveCut)!.id;
+    s.railView.bigRowIds.value = {conte};
+    RowPictures picturesHeardBy(ValueNotifier<int> cursor) => (
+      standsAt: (_) => 0,
+      at: (_, _, {required shownHeight}) => null,
+      noticesFor: (_) => cursor,
+      cursor: cursor,
+    );
+    final first = ValueNotifier(0);
+    final second = ValueNotifier(0);
+    addTearDown(first.dispose);
+    addTearDown(second.dispose);
+    final blocks = find.byWidgetPredicate(
+      (widget) =>
+          widget is CustomPaint &&
+          widget.painter is TimelineRowBlockPicturesPainter,
+    );
+    Listenable heard() =>
+        (tester.widget<CustomPaint>(blocks).painter!
+                as TimelineRowBlockPicturesPainter)
+            .pictures
+            .cursor;
+
+    await pumpStoryboardHostOn(tester, s, pictures: picturesHeardBy(first));
+    expect(heard(), same(first), reason: '⛔전제: the row asks the first');
+    await pumpStoryboardHostOn(tester, s, pictures: picturesHeardBy(second));
+    expect(heard(), same(second));
+  });
 
   testWidgets('🚨a big conte row on the conte panel lays its blocks\' '
       'pictures, each asked of its own cut\'s conte; at its own height, '

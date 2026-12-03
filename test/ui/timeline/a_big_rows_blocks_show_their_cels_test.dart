@@ -458,6 +458,43 @@ void main() {
         reason: 'cropped at the block\'s end',
       );
     });
+
+    testWidgets('down an x-sheet column, a standing canvas too keeps the '
+        'column\'s width and crops its length', (tester) async {
+      final tall = (await tester.runAsync(() => solidImage(9, 16, red)))!;
+      addTearDown(tall.dispose);
+      final image = await painted(
+        tester,
+        (
+          standsAt: (_) => 0,
+          at: (_, _, {required shownHeight}) =>
+              (canvas: const ui.Size(9, 16), image: tall, drawn: true),
+          noticesFor: (_) => const _Silent(),
+          cursor: const _Silent(),
+        ),
+        of: Layer(
+          id: const LayerId('two'),
+          name: 'two',
+          kind: LayerKind.animation,
+          frames: [
+            Frame(id: const FrameId('f1'), duration: 1, strokes: const []),
+          ],
+          timeline: const {
+            0: TimelineExposure.drawing(FrameId('f1'), length: 2),
+          },
+        ),
+        axis: Axis.vertical,
+      );
+      const top = panelPartingWidth;
+      // The slot is 46 long; the 9:16 canvas as wide as the strip runs 101.
+      expect(await pixel(tester, image, stripBottom - 2, top + 1), red);
+      expect(await pixel(tester, image, stripBottom - 2, 2 * cell - 2), red);
+      expect(
+        await pixel(tester, image, stripBottom - 2, 2 * cell - 1),
+        nothing,
+        reason: 'cropped at the block\'s end',
+      );
+    });
   });
 
   group('where a big row writes (I-187-Q13 M1)', () {
