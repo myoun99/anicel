@@ -141,7 +141,7 @@ void main() {
     final layer = Layer(
       id: const LayerId('runs'),
       name: 'runs',
-      frames: [Frame(id: const FrameId('f'), duration: 1, strokes: const [])],
+      frames: [Frame(id: const FrameId('f'), duration: 1)],
       timeline: {
         for (var run = 0; run < 300; run += 1)
           run * 8: const TimelineExposure.drawing(FrameId('f'), length: 4),
