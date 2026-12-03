@@ -14,6 +14,7 @@ import 'package:anicel/src/native/tile_blocks.dart';
 import 'package:anicel/src/native/tiles_stood_on.dart';
 import 'package:anicel/src/services/cel_shells.dart';
 
+import '../helpers/the_apps_engine_let_go.dart';
 import '../helpers/tiles_on_the_engine.dart';
 
 /// 🚨Card conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file
@@ -285,5 +286,21 @@ void main() {
       reason: 'asked before a cel is laid, it says so too',
     );
     expect(ledger.storesLaidOf(gpuTileSide), isTrue);
+  });
+
+  // 🔬The Surface, a copy of S5_BA v41 opened (캔버스 베이스 2026-12-04):
+  // looks that ran before the app's ledger was opened had their tiles laid
+  // in place, and copied each on the UI thread as it was adopted.
+  test('🚨with no ledger opened the app\'s keeper stores no laid tile — '
+      'and once one is, of its size alone', () {
+    theAppsEngineLostAndLetGo();
+    expect(EngineTileLedger.opened, isNull, reason: '⛔premise');
+
+    expect(DrawingEngines.celShells.storesLaidOf(gpuTileSide), isFalse);
+
+    final opened = EngineTileLedger.instance;
+    expect(EngineTileLedger.opened, same(opened), reason: '⛔premise');
+    expect(DrawingEngines.celShells.storesLaidOf(gpuTileSide), isTrue);
+    expect(DrawingEngines.celShells.storesLaidOf(gpuTileSide * 2), isFalse);
   });
 }
