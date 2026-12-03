@@ -587,6 +587,28 @@ void main() {
       expect(overlay.hasStrokeContent, isFalse, reason: 'it has landed');
     });
 
+    // A dab piled twice shows only where a dab lays a share of its colour:
+    // laid a frame a step, the stroke piles each dab once (`_pile`, F-642).
+    testWidgets('laid a frame a step, every dab is piled once — a thin '
+        'flow\'s stroke lands as the one laid in one go', (tester) async {
+      shapeShowFrameShare = Duration.zero;
+      final thin = _brush(flow: 0.2);
+      final once = _Host();
+      await _pump(tester, once, thin);
+      once.show!.landStroke(corner);
+      final host = _Host();
+      final overlay = ActiveStrokeOverlayModel();
+      addTearDown(overlay.dispose);
+      theTreeGoesFirst(tester);
+      await _pump(tester, host, thin, overlay: overlay);
+
+      host.show!.showStroke(corner);
+      final frames = await untilShown(tester, overlay);
+      expect(frames, greaterThan(2), reason: '⛔premise: piled over frames');
+      expect(host.show!.landStroke(corner), isTrue);
+      expect(_tiles(host.data.single), _tiles(once.data.single));
+    });
+
     // 🗣️F-483: the line from the last stroke goes through these two doors
     // at that stroke's pressure.
     testWidgets('every dab reads the pressure the stroke is handed — and the '
@@ -1116,9 +1138,11 @@ BrushEditCanvasInputSettings _brush({
   double postStrength = 0,
   BrushTipRotationMode rotation = BrushTipRotationMode.fixed,
   BrushInAndOut inAndOut = BrushInAndOut.none,
+  double? flow,
 }) => BrushToolState.defaults
     .copyWith(
       size: 6,
+      flow: flow,
       roundness: 0.5,
       correction: BrushCorrection(
         steadies: stabilizer != null,
