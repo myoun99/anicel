@@ -251,14 +251,22 @@ class AppWindow extends StatelessWidget {
   /// 앱 전체 채워도 문제는없잖아」), and the import window as it did
   /// (F-282-Q7, 유저 2026-10-09: 「출력창과 같은 법 — 화면이 남긴 자리
   /// 전체」).
-  static Size screenShare(BoxConstraints screen, {Size least = Size.zero}) {
+  ///
+  /// [sides] takes a part of each side of that share, for a window the user
+  /// sized against it — the shortcut window (F-644). The least and the room
+  /// still bound what is left.
+  static Size screenShare(
+    BoxConstraints screen, {
+    Size least = Size.zero,
+    ({double width, double height}) sides = (width: 1, height: 1),
+  }) {
     final room = _roomLeft(screen);
     final scale = math.sqrt(screenAreaShare);
     double side(double whole, double atLeast, double atMost) =>
         math.min(atMost, math.max(whole * scale, atLeast));
     return Size(
-      side(screen.maxWidth, least.width, room.width),
-      side(screen.maxHeight, least.height, room.height),
+      side(screen.maxWidth * sides.width, least.width, room.width),
+      side(screen.maxHeight * sides.height, least.height, room.height),
     );
   }
 

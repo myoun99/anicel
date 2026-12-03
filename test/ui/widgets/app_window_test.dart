@@ -158,6 +158,22 @@ void main() {
       expect((share.width, share.height), (1018.0, 600.0));
     });
 
+    test('a part of each side, for a window sized against the share — and '
+        'the least still wins over it (F-644)', () {
+      const screen = BoxConstraints(maxWidth: 1920, maxHeight: 1200);
+      const sides = (width: 1 / 2, height: 2 / 3);
+      final whole = AppWindow.screenShare(screen);
+      final part = AppWindow.screenShare(screen, sides: sides);
+      expect(part.width, closeTo(whole.width / 2, 0.01));
+      expect(part.height, closeTo(whole.height * 2 / 3, 0.01));
+      final floored = AppWindow.screenShare(
+        screen,
+        least: const Size(1018, 600),
+        sides: sides,
+      );
+      expect((floored.width, floored.height), (1018.0, part.height));
+    });
+
     test('never more than the room the dialog leaves, least or not', () {
       final share = AppWindow.screenShare(
         const BoxConstraints(maxWidth: 1000, maxHeight: 640),
