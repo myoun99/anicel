@@ -74,9 +74,7 @@ use self::unsupported as native;
 #[cfg(windows)]
 use self::windows as native;
 
-pub(crate) use native::{adapter_luid, asking_the_driver_of, device_went_by, video_memory};
-#[cfg(windows)]
-pub(crate) use native::committed_buffer;
+pub(crate) use native::{adapter_luid, asking_the_driver_of, buffer_apart, device_went_by, video_memory};
 
 use std::ffi::c_void;
 use std::path::PathBuf;
@@ -84,6 +82,19 @@ use std::sync::{Mutex, PoisonError};
 
 use crate::device::{Engine, Sent, WAIT_LIMIT, answered_within, let_go};
 use crate::fail;
+
+/// A buffer of `desc` made by wgpu's own allocator, or none where the
+/// device refuses it for want of memory: [`buffer_apart`] where wgpu's own
+/// is already apart.
+#[cfg(not(any(windows, target_os = "android", target_os = "linux")))]
+fn buffer_by_wgpu(device: &wgpu::Device, desc: &wgpu::BufferDescriptor) -> Option<wgpu::Buffer> {
+    let made = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+    let buffer = device.create_buffer(desc);
+    match pollster::block_on(made.pop()) {
+        Some(_) => None,
+        None => Some(buffer),
+    }
+}
 
 /// The instance the engine's adapters come from.
 pub(crate) fn instance() -> wgpu::Instance {

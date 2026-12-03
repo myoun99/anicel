@@ -13,6 +13,11 @@ pub fn pipelines_found(_device: &wgpu::Device) -> Option<u64> {
     None
 }
 
+/// No device opens here: wgpu's own, as any.
+pub fn buffer_apart(device: &wgpu::Device, desc: &wgpu::BufferDescriptor) -> Option<wgpu::Buffer> {
+    super::buffer_by_wgpu(device, desc)
+}
+
 pub struct SharedHandle;
 
 impl SharedHandle {

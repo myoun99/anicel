@@ -3404,8 +3404,8 @@ pub struct BlocksReport {
 /// 1.2 GB past what the app's census counted of its own (GL mtrack
 /// 1208–1490 MB against 277–413 MB, 2026-12-01 03:3x): this names the
 /// engine's share of that, which nothing said.
-/// ⚠️Not all the engine holds: a pool's page on Windows is committed apart
-/// from the allocator (kernels/pool `committed_buffer`).
+/// ⚠️Not all the engine holds: a pool's page is made apart from the
+/// allocator wherever it is one of wgpu's blocks (`platform::buffer_apart`).
 ///
 /// # Safety
 /// `engine` is live and `report` is writable.

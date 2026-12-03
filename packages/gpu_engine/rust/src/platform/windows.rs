@@ -191,7 +191,7 @@ pub fn create(
 /// What wgpu would have done for it is none of a page's: its bytes are
 /// zero as D3D12 makes a committed resource, and it starts COMMON, the
 /// state wgpu takes a buffer it is handed to be in.
-pub fn committed_buffer(device: &wgpu::Device, desc: &wgpu::BufferDescriptor) -> Option<wgpu::Buffer> {
+pub fn buffer_apart(device: &wgpu::Device, desc: &wgpu::BufferDescriptor) -> Option<wgpu::Buffer> {
     if desc.usage.intersects(wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::MAP_WRITE) {
         return None;
     }

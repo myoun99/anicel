@@ -1398,7 +1398,7 @@ fn a_page_being_made_ahead_is_called_off_by_a_give_back() {
     pictures.release(first.into_iter().chain(rest), std::iter::empty());
 }
 
-// A page made apart from wgpu's allocator ([`crate::platform::committed_buffer`])
+// A page made apart from wgpu's allocator ([`crate::platform::buffer_apart`])
 // is let go with its buffer: once the pool that holds it goes, no hold of
 // its resource is left but this test's — no allocator keeps a ledger of it
 // (관제 2026-11-16 08:28 ①).
@@ -1422,9 +1422,11 @@ fn a_page_made_apart_is_let_go_with_its_pool() {
 
 // A page is made apart from wgpu's allocator: none of the allocations its
 // report names is a pool's page — so its lock, held as a new block of the
-// device's memory is made, holds no body of the engine's thread for one
-// ([`crate::platform::committed_buffer`] has the Surface's numbers).
-#[cfg(windows)]
+// device's memory is made, holds no body of the engine's thread for one,
+// and no page holds one of its blocks past the rest (F-627;
+// [`crate::platform::buffer_apart`] has the numbers of both). Wherever
+// wgpu's allocator is one of blocks: D3D12's and Vulkan's.
+#[cfg(any(windows, target_os = "android", target_os = "linux"))]
 #[test]
 fn a_page_is_made_apart_from_wgpus_allocator() {
     let engine = rig().engine;
@@ -1437,7 +1439,7 @@ fn a_page_is_made_apart_from_wgpus_allocator() {
     let mut pool = Pool::sized(4, MOST_NAMED, u64::MAX).expect("pool");
     let cel = pool.cel();
     pool.fresh(engine, cel).expect("a slot");
-    let report = engine.device().generate_allocator_report().expect("a D3D12 allocator");
+    let report = engine.device().generate_allocator_report().expect("an allocator of blocks");
     let named = |name: &str| report.allocations.iter().filter(|made| made.name == name).count();
     assert_eq!(named("premise: a buffer of wgpu's own"), 1, "premise: the report names what it made");
     assert_eq!(named("pool page"), 0, "a page in wgpu's allocator");
@@ -1462,7 +1464,7 @@ fn a_buffer_made_apart_is_described_as_wgpu_describes_its_own() {
     let page = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC;
     for usage in [page, wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC] {
         let desc = wgpu::BufferDescriptor { label: Some("a buffer described"), size: 4 * TILE_BYTES, usage, mapped_at_creation: false };
-        let apart = crate::platform::committed_buffer(engine.device(), &desc).expect("made apart");
+        let apart = crate::platform::buffer_apart(engine.device(), &desc).expect("made apart");
         let wgpu_s = engine.device().create_buffer(&desc);
         assert_eq!(described(&apart), described(&wgpu_s), "{usage:?}");
     }
