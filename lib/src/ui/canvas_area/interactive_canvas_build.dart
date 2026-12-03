@@ -332,6 +332,7 @@ class _InteractiveCanvasBuild {
         null => null,
       },
     );
+    final colourEdit = ColourEditRows(session);
     final host = MainCanvasBrushHost(
       rowAcceptsStrokes: _EditorCanvasAreaState._standingRowTakesStrokes(
         session,
@@ -584,6 +585,15 @@ class _InteractiveCanvasBuild {
       // (I-160); the panel commits them through the stroke funnel onto
       // the active layer's frame.
       selectionMaskOptions: _state.widget.selectionMaskOptions,
+      // I-191: the pill under a finished selection wears the 색 편집 list's
+      // rows as buttons — the menu's own rows, on the session whose verbs
+      // already work on the canvas selection.
+      selectionPillRows: (
+        rows: colourEdit.rows,
+        closed: colourEdit.closed,
+        news: colourEdit.news,
+        gates: colourEdit.gates,
+      ),
       transformOptions: _state.widget.transformOptions,
       fillRangeAt: (point, symmetry) => fillRangeOn(
         session,

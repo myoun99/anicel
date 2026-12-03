@@ -6,6 +6,7 @@ import '../editor_session_manager.dart';
 import '../playback/playback_stillness.dart';
 import '../sliced_value_listenable_builder.dart';
 import '../widgets/app_icon_button.dart';
+import 'colour_edit_rows.dart';
 import 'comma_button.dart';
 import 'timeline_shift_buttons.dart';
 import '../widgets/command_pill.dart';
@@ -616,7 +617,7 @@ class TimelineActionToolbar extends StatelessWidget {
                 ? () => showPanelFlyout(
                     context,
                     entries: _menus.colourEdit(context),
-                    onDismissed: _buttons.colourEditClosed,
+                    onDismissed: ColourEditRows(session).closed,
                   )
                 : null,
           );

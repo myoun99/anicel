@@ -377,6 +377,7 @@ class BrushCanvasPanel extends StatefulWidget {
     this.shapeFillRangeFor,
     this.runsAskedAhead,
     this.selectionMaskOptions,
+    this.selectionPillRows,
     this.transformOptions,
     this.selectionCommands,
     this.textCommands,
@@ -1025,6 +1026,11 @@ class BrushCanvasPanel extends StatefulWidget {
   /// turned by the pill under a finished selection (I-165). Null/absent
   /// keeps the classic byte-preserving hard mask.
   final ValueNotifier<SelectionMaskOptions>? selectionMaskOptions;
+
+  /// The rows the pill under a finished selection lays out right of its own
+  /// four ([CanvasSelectionLayer.pillRows]) — the 색 편집 list's on the
+  /// main canvas (I-191). Null: the pill wears its four alone.
+  final SelectionPillRows? selectionPillRows;
 
   /// The transform tool's settings — mode, scale anchor, resampler, mesh
   /// grid — turned by the box's pill too (I-165). Null keeps the defaults,
@@ -2359,6 +2365,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
                   },
               maskOptions:
                   widget.selectionMaskOptions,
+              pillRows: widget.selectionPillRows,
               antsTold: _antsTold,
             ),
         ),

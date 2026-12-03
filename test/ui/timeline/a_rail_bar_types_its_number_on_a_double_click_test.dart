@@ -133,9 +133,9 @@ void main() {
       }
     }
     expect(saying..sort(), [
+      'colour_edit_rows.dart',
       'layer_opacity_field.dart',
       'layer_opacity_field.dart',
-      'timeline_bar_menus.dart',
     ]);
   });
 }

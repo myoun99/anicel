@@ -2395,7 +2395,12 @@ void main() {
   /// against the lane's base (`7b2eab888`) names this one and no other
   /// class. ⛔Not split to fit: the knob stands beside the rows it is one
   /// of.
-  const longClasses = 96;
+  ///
+  /// ↩️96 → 95 on 2026-12-03: the 색 편집 list's rows left
+  /// `TimelineBarMenus` for a class of their own (`ColourEditRows`), which
+  /// the canvas's selection pill asks too (I-191) — the knob still beside
+  /// the rows it is one of, and the menu class back under the line.
+  const longClasses = 95;
 
   late CleanCodeScan scan;
   setUpAll(() {

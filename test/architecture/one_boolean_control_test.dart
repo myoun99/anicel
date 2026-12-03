@@ -172,7 +172,7 @@ const _ringsOfTheirOwn = <String, String>{
       'the row, so the ring that says whether it comes in leads the row in '
       'the rail\'s section slot, as the export window\'s Cels list wears its '
       'own',
-  'lib/src/ui/timeline/timeline_bar_menus.dart':
+  'lib/src/ui/timeline/colour_edit_rows.dart':
       'a colour edit row: a press on its name RUNS the row and closes the '
       'list, so the ring right of its bar that previews it (I-164) cannot '
       'be the whole row',

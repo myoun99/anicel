@@ -9,6 +9,7 @@ import '../shortcuts/editor_action_registry.dart';
 import '../shortcuts/editor_shortcut_scope.dart';
 import '../text/app_strings.dart';
 import '../widgets/panel_flyout.dart';
+import 'colour_edit_rows.dart';
 import 'frame_pill_windows.dart';
 import 'inbetween_mark_icon.dart';
 import 'instance_editor_commands.dart' show autoNameWithWindow;
@@ -197,9 +198,9 @@ class TimelinePillButtons {
   ];
 
   /// The shared pill's last button, 색 편집 — a head that RUNS NOTHING: its
-  /// rows are the colour edit list ([TimelineBarMenus.colourEditRows]),
-  /// open while any of them can run. The pill opens them under the head
-  /// with their heading; a press menu one level down beside it.
+  /// rows are the colour edit list ([ColourEditRows]), open while any of
+  /// them can run. The pill opens them under the head with their heading
+  /// ([TimelineBarMenus.colourEdit]); a press menu one level down beside it.
   ///
   /// ✅I-8-Q3/Q4 (유저 2026-08-27): 「그걸 하나의 버튼으로 넣어서
   /// 앵커팝오버로 열리도록 … 색 편집 버튼이란 느낌? 그 안에 색관련
@@ -211,30 +212,18 @@ class TimelinePillButtons {
   /// so a head that may not open has none to open.
   PillButton colourEditButton(BuildContext context) {
     final opens = session.pixelVerbs.canOpenColourEdit;
+    final list = ColourEditRows(session);
     return PillButton(
       PanelFlyoutItem(
         keyValue: 'shared-colour-edit-button',
         label: AppText.strings.tlSharedColourEdit,
         icon: Icons.palette_outlined,
         enabled: opens,
-        submenuBuilder: opens
-            ? () => TimelineBarMenus(
-                session: session,
-                panel: panel,
-              ).colourEditRows(context)
-            : null,
-        onSubmenuDismissed: colourEditClosed,
+        submenuBuilder: opens ? () => list.rows(context) : null,
+        onSubmenuDismissed: list.closed,
       ),
     );
   }
-
-  /// The colour edit list gone with nothing chosen: its preview goes with
-  /// it — 🗣️I-164: 「그 색 편집 앵커창 나가면 사라짐. 즉 체크해제됨」. A row
-  /// chosen ends it where its step lands ([TimelineBarMenus.colourEdit]).
-  ///
-  /// The list's window is the bar's flyout or, from a press menu, the level
-  /// [colourEditButton] opens — told alike.
-  void colourEditClosed() => session.pixelVerbPreview.verb = null;
 
   /// The frame pill's push and pull (design D): the rigid shove a drag used
   /// to do, aimed — at the live selection's rows, or with none at the row

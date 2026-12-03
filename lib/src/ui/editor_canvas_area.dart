@@ -96,6 +96,7 @@ import 'text/app_face.dart';
 import 'text/app_strings.dart';
 import 'dialogs/app_confirm_dialog.dart' show showAppNotice;
 import 'text/se_name_tag_paint.dart';
+import 'timeline/colour_edit_rows.dart';
 import 'timeline/layer_label_controls.dart';
 import 'timeline/memo_token.dart' show AsPrinted, ByIdentity, ByList;
 import 'timeline/timeline_drag_preview.dart'

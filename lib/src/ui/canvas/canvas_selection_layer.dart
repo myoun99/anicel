@@ -47,6 +47,7 @@ import '../timeline/memo_token.dart';
 import '../widgets/app_icon_button.dart';
 import '../widgets/flip_glyph.dart';
 import '../widgets/handle_mark.dart';
+import '../widgets/panel_flyout.dart';
 import 'box_chrome.dart' show SelectionTransformChrome;
 import 'box_on_screen.dart';
 import 'box_press.dart' show boxHandleAt;
@@ -62,6 +63,7 @@ import 'selection_float_overlay.dart';
 import '../effective_device_pixel_ratio.dart';
 import '../input/value_control_pointers.dart';
 import '../told_outside_the_build.dart';
+import '../sliced_value_listenable_builder.dart';
 import 'canvas_press.dart';
 import 'canvas_target_pill.dart';
 import 'canvas_viewport_offset.dart';
@@ -160,6 +162,18 @@ bool _keepsNoRatio() => false;
 /// ([CanvasSelectionLayer.shapeSnapAngle]): the eight ways.
 int _snapsTheEightWays() => ShapeToolOptions.defaultSnapAngle;
 
+/// A menu's rows that the pill under a finished selection lays out as
+/// buttons of its own ([CanvasSelectionLayer.pillRows]): [rows] as the menu
+/// builds them, [closed] told when a row's own window goes with nothing
+/// chosen, and [news] with [gates] what the buttons are built again for —
+/// the gates' answer, asked when the news arrives.
+typedef SelectionPillRows = ({
+  List<PanelFlyoutEntry> Function(BuildContext context) rows,
+  VoidCallback closed,
+  Listenable news,
+  Object Function() gates,
+});
+
 /// The P9 selection interaction layer, mounted over the canvas while a
 /// selection tool is active (Photoshop/CSP language):
 ///
@@ -207,6 +221,7 @@ class CanvasSelectionLayer extends StatefulWidget {
     this.transformOptions = TransformToolOptions.defaults,
     this.onTransformOptionsChanged,
     this.maskOptions,
+    this.pillRows,
     this.oneFingerAction,
     required this.antsTold,
   });
@@ -240,6 +255,11 @@ class CanvasSelectionLayer extends StatefulWidget {
   /// a finished selection turns — the settings' switch's own value (I-165).
   /// Null: that button is refused.
   final ValueNotifier<SelectionMaskOptions>? maskOptions;
+
+  /// The rows the pill under a finished selection lays out right of its
+  /// own four — the 색 편집 list's, where the host has one (I-191). Null:
+  /// the pill wears its four alone.
+  final SelectionPillRows? pillRows;
 
   ResampleMode get _resampleMode => transformOptions.resampleMode;
 
@@ -4199,7 +4219,8 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// 선택 해제 and its key ([CanvasSelectionCommands.deselect]), the Select
   /// tool's settings' two walls (I-108) and their keys
   /// ([CanvasSelectionCommands.invertSelection]), and the settings'
-  /// 안티앨리어스 switch ([CanvasSelectionLayer.maskOptions]).
+  /// 안티앨리어스 switch ([CanvasSelectionLayer.maskOptions]). Right of them,
+  /// the rows the host hands in ([_pillRowButtons]).
   Widget _selectionPill(CanvasSelectionRegion displayShape) {
     final commands = widget.selectionCommands;
     VoidCallback? invert(InvertReach reach) => commands == null
@@ -4245,9 +4266,53 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
               onChanged: (on) => mask.value = options.copyWith(antiAlias: on),
             ),
           ),
+        if (widget.pillRows case final rows?) _pillRowButtons(rows),
       ],
     );
   }
+
+  /// [rows]' items as the pill's buttons, each wearing its row's icon,
+  /// name, key and gate: a row that runs as it is pressed runs so, and a
+  /// row with a knob opens a window of that one row — its name runs it, its
+  /// bar and preview at its end — whose going unchosen is
+  /// [SelectionPillRows.closed]'s.
+  ///
+  /// 🗣️I-191 (유저 2026-12-03, through 관제): 「색 편집항목은 색편집버튼을
+  /// 누른거마냥 팝오버를 뜨게하는게아니고, 버튼 쭉 나열하되, 추가 조작이
+  /// 필요한항목만 눌러서 추가 팝오버 띄우도록」 — ⛔no button that opens the
+  /// whole list. The rows and what they run are the menu's own; the canvas
+  /// selection is already what their verbs work on, so nothing here aims
+  /// them.
+  Widget _pillRowButtons(SelectionPillRows rows) =>
+      SlicedListenableBuilder<Object>(
+        listenable: rows.news,
+        slice: rows.gates,
+        builder: (context, _) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final row in rows.rows(context).whereType<PanelFlyoutItem>())
+              Builder(
+                builder: (button) => AppIconButton(
+                  keyValue: 'selection-pill-${row.keyValue}',
+                  shortcuts: row.shortcuts,
+                  tooltip: row.label,
+                  // A row that draws its own glyph wears it — the colour
+                  // convert's barred bucket (F-645) — and an icon otherwise.
+                  icon: row.glyph ?? Icon(row.icon),
+                  onPressed: switch ((row.enabled, row.knob)) {
+                    (false, _) => null,
+                    (true, null) => row.onSelected,
+                    (true, _) => () => showPanelFlyout(
+                      button,
+                      entries: [row],
+                      onDismissed: rows.closed,
+                    ),
+                  },
+                ),
+              ),
+          ],
+        ),
+      );
 
   /// 안티앨리어스 as a pill's button, lit while [on] — the one both pills
   /// wear, each turning its own tool's switch (I-165: 「안티앨리어스
