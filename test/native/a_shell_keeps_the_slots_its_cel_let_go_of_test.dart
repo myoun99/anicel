@@ -696,6 +696,29 @@ void main() {
       expect(readsAgain, 1);
     });
 
+    // Card conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file
+    // (관제 2026-12-03, B).
+    test('🚨and whoever keeps its shell is told so, as of any shell', () {
+      final ledger = EngineTileLedger(
+        appGpuEngine,
+        byteBudget: 0,
+        roomBatch: 2,
+      );
+      final [first] = landedOn(ledger, [null], 1);
+      final [second] = landedOn(ledger, [null], 2);
+      var told = 0;
+      ledger.shellOf(
+        aCelOf({left: first, right: second}),
+        readAgain: neverReadAgain,
+        lost: () => told += 1,
+      );
+      expect(told, 0, reason: '⛔premise: made a shell in place');
+
+      theTwoOldestSlotsGo(ledger);
+
+      expect(told, 1);
+    });
+
     test('🚨a rest copies it here no more — what its cel keeps holds its '
         'bytes', () async {
       final ledger = EngineTileLedger(appGpuEngine);
