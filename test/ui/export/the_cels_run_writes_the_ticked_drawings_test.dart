@@ -329,7 +329,7 @@ void main() {
     await tapKey(tester, 'export-cels-stand-a');
     await tapKey(
       tester,
-      'export-cels-direction-inst-${direction.frames.single.id.value}',
+      'export-cels-direction-inst-${direction.frames.single.id.spelling}',
     );
     await tester.runAsync(state.export);
     await tester.pump();

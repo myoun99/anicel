@@ -1115,7 +1115,7 @@ void main() {
         .layers
         .singleWhere((layer) => layer.kind == LayerKind.instruction);
     final pillKey =
-        'export-cels-direction-inst-${direction.frames.single.id.value}';
+        'export-cels-direction-inst-${direction.frames.single.id.spelling}';
 
     await tapKey(tester, 'export-cels-kind-direction');
     await standOn(tester, 'inst');
