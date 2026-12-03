@@ -377,4 +377,7 @@ final class _Shells implements CelShells {
     required BitmapSurface Function() readAgain,
     required void Function() lost,
   }) => const {};
+
+  @override
+  bool storesLaidOf(int tileSize) => false;
 }

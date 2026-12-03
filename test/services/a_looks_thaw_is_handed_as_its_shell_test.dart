@@ -94,6 +94,22 @@ void main() {
     expect(looked.tiles[origin]!.pixels, pixelsOf(4));
   });
 
+  // 🔬The Surface, a copy of S5_BA v41 opened (캔버스 베이스 2026-12-04):
+  // looks that ran before the engine's ledger was opened had their tiles
+  // laid in place and copied each on the UI thread as it was adopted.
+  test('🚨where the engine stores no laid tile of its size, it is thawed as '
+      'a use is — handed to the engine not at all, its tiles adopted',
+      () async {
+    engine.storesLaid = false;
+
+    final looked = await aLookAt('f');
+
+    expect(engine.laidHandedOver, 0);
+    expect(looked.tiles[origin]!.hasItsBytesHere, isTrue);
+    expect(looked.tiles[origin]!.pixels, pixelsOf(4));
+    expect(store.hotBakedSurfaceOrNull(key('f')), isNull, reason: 'a look');
+  });
+
   group('🚨a slot of it the engine lets go', () {
     test('leaves no other look handed it where it is whole no more: the '
         'next thaws the cel again', () async {

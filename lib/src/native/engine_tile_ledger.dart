@@ -596,7 +596,7 @@ final GpuEngine _engine;
     required void Function() lost,
   }) {
     final (:tileSize, tiles: blocks, :copied) = laid;
-    if (tileSize != gpuTileSide || blocks.isEmpty) {
+    if (!storesLaidOf(tileSize) || blocks.isEmpty) {
       return const {};
     }
     final kept = _KeptCel(readAgain, lost);
@@ -620,6 +620,11 @@ final GpuEngine _engine;
       );
     });
   }
+
+  /// A tile of the engine's own size ([gpuTileSide]) — the one size a slot
+  /// holds.
+  @override
+  bool storesLaidOf(int tileSize) => tileSize == gpuTileSide;
 
   /// [shells] — a look's shell's tiles, each by the address of the bytes
   /// a worker laid ([shellsOfLaid]) — stored from those bytes on pages of

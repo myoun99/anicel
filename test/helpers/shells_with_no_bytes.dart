@@ -112,6 +112,15 @@ final class ShellsWithNoBytes implements CelShells {
   /// go ([shellOf]) the one that test looks at.
   bool storesLaid = false;
 
+  /// How many times a look's thaw was handed over to be stored
+  /// ([CelShells.shellsOfLaid]).
+  int laidHandedOver = 0;
+
+  /// As the ledger says it (`EngineTileLedger.storesLaidOf`): of any size
+  /// a test has the engine store, and room made or not.
+  @override
+  bool storesLaidOf(int tileSize) => storesLaid;
+
   // As the ledger says it (`EngineTileLedger.shellsOfLaid`): each tile's
   // bytes are copied to the engine and told to its `copied` once the copy
   // has read them — here, at once —, and none is stored where the engine
@@ -123,6 +132,7 @@ final class ShellsWithNoBytes implements CelShells {
     required BitmapSurface Function() readAgain,
     required void Function() lost,
   }) {
+    laidHandedOver += 1;
     losts.add(lost);
     if (!storesLaid || !takes) {
       return const {};

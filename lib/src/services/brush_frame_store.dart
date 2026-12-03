@@ -2398,11 +2398,20 @@ class BrushFrameStore {
   /// ⚠️Not where the store throws: what it handed the engine may be read
   /// yet, and bytes left behind are a leak where bytes given back early are
   /// a read of what is no longer there.
+  ///
+  /// 🚨WHERE THE ENGINE STORES NONE OF IT ([CelShells.storesLaidOf]) IT IS
+  /// THAWED AS [_layThawed] THAWS IT — its tiles laid into blocks on the
+  /// worker and adopted here as they are: laid in place, every one would be
+  /// copied here as it was adopted.
   Future<BitmapSurface> _layThawedAsAShell(
     BrushFrameKey key,
     CanvasSize canvasSize,
     ReadBlock kept,
   ) async {
+    final tileSize = _keptAt(key, canvasSize)?.tileSize;
+    if (tileSize == null || !_celShells.storesLaidOf(tileSize)) {
+      return _layThawed(kept);
+    }
     final reach = _pasteboardReach;
     final laid = LaidInPlace(await layLookInWorker(kept, reach: reach));
     final from = _keptBytesOf(key);

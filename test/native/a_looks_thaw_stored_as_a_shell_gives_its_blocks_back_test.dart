@@ -279,5 +279,11 @@ void main() {
 
     expect(stored, isEmpty);
     expect(ledger.slotCount, 0);
+    expect(
+      ledger.storesLaidOf(gpuTileSide * 2),
+      isFalse,
+      reason: 'asked before a cel is laid, it says so too',
+    );
+    expect(ledger.storesLaidOf(gpuTileSide), isTrue);
   });
 }

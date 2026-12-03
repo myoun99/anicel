@@ -67,6 +67,19 @@ abstract interface class CelShells {
     required BitmapSurface Function() readAgain,
     required void Function() lost,
   });
+
+  /// Whether [shellsOfLaid] stores a laid cel's tiles of [tileSize] — none
+  /// where there is no engine, or it stores no tile of that size: the one
+  /// answer it gives itself, asked before a cel is laid.
+  ///
+  /// 🔬Asked so a look's thaw is laid where the engine reads it only where
+  /// it will (`BrushFrameStore._layThawedAsAShell`): one it does not store
+  /// is adopted, and bytes laid in place are copied by the isolate that
+  /// adopts them. The Surface, a copy of S5_BA v41 opened (캔버스 베이스
+  /// 2026-12-04): seven looks ran before the engine's ledger was opened,
+  /// all 267 of their tiles left out, and adopting each look took 1.78 to
+  /// 2.03 ms of the UI thread where it had taken 0.26.
+  bool storesLaidOf(int tileSize);
 }
 
 /// A tile a worker laid ([CelShells.shellsOfLaid]): where it lies, the
