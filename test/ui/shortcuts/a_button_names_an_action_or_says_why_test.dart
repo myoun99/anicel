@@ -183,8 +183,9 @@ const ledger = <String, Why>{
   "brush/brush_tip_picker.dart | 'brush-tip-picker-add'": Why.inAWindow,
   "brush/brush_tip_picker.dart | 'brush-tip-rename'": Why.inAWindow,
   // A palette colour's delete, in that colour's double-click window
-  // (I-131, 10-28).
+  // (I-131, 10-28), and the rename beside its name there (F-640).
   "color/color_palettes.dart | 'palette-place-delete'": Why.inAWindow,
+  "color/color_palettes.dart | 'palette-place-rename'": Why.inAWindow,
   // The debug window's head (one-debug-window-shows-everything, 11-24).
   "debug/debug_window.dart | 'debug-window-pause'": Why.inAWindow,
   "debug/debug_window.dart | 'debug-window-reset'": Why.inAWindow,

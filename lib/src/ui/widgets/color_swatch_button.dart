@@ -387,20 +387,29 @@ class _ColorPickerBodyState extends State<_ColorPickerBody> {
             children: [
               SizedBox(
                 height: _headHeightIn(context),
+                // Each stands in an Align, which hands it no more than the
+                // row has: 「Use current color」 nearly fills 248 alone.
                 child: Row(
                   children: [
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: widget.lead,
+                    if (widget.lead case final lead?)
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: lead,
+                        ),
                       ),
-                    ),
                     if (currentColorOf != null)
-                      _action(
-                        keyValue: 'color-picker-use-current',
-                        label: AppText.strings.colorUseCurrent,
-                        onPressed: () =>
-                            _apply(HSVColor.fromColor(Color(currentColorOf()))),
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: _action(
+                            keyValue: 'color-picker-use-current',
+                            label: AppText.strings.colorUseCurrent,
+                            onPressed: () => _apply(
+                              HSVColor.fromColor(Color(currentColorOf())),
+                            ),
+                          ),
+                        ),
                       ),
                   ],
                 ),
