@@ -1,5 +1,9 @@
+import 'dart:ffi';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
+
+import 'package:ffi/ffi.dart';
 
 import '../../native/qa_cel_compressor.dart';
 import 'zstd_payload.dart';
@@ -46,7 +50,7 @@ Uint8List decompressAnicelPayload(int codec, Uint8List payload) =>
 
 /// What [read] makes of [payload] decompressed, the bytes handed to it only
 /// while it runs — a zstd payload's are native and freed when it returns
-/// ([QaCelCompressor.readFrame] has why) — so [read] copies what it keeps.
+/// ([QaCelCompressor.takeFrame] has why) — so [read] copies what it keeps.
 /// Throws when [codec] is zstd and this build cannot read it — the file is
 /// fine, this BUILD cannot open it, and saying so beats a zlib error about
 /// a zstd frame.
@@ -69,6 +73,27 @@ R readAnicelPayload<R>(
     assert(_spoiled(bytes));
   }
 });
+
+/// [payload] decompressed by the codec that wrote it into a native block of
+/// its own, the taker's to free ([TakenBytes]) — for a reader that hands
+/// the bytes on where they lie rather than copying what it keeps
+/// ([readAnicelPayload]): a look's cel laid in place
+/// (`AnicelCelBlob.laidInPlace`). Throws as [readAnicelPayload] does.
+///
+/// ⚠️A deflate payload inflates onto the Dart heap and is copied into the
+/// block once, whole — the floor ([anicelCodecDeflate]), which no build
+/// that ships the engine writes.
+TakenBytes takeAnicelPayload(int codec, Uint8List payload) {
+  if (codec == anicelCodecZstd) {
+    return takeZstdPayload(payload, 'payload');
+  }
+  final inflated = _inflated(payload);
+  // One byte at the least: C may answer a malloc of 0 with null, which
+  // package:ffi throws for.
+  final block = malloc<Uint8>(math.max(1, inflated.length));
+  block.asTypedList(inflated.length).setAll(0, inflated);
+  return (block: block, length: inflated.length);
+}
 
 /// [read] handed [payload] decompressed by the codec that wrote it.
 R _decompressed<R>(

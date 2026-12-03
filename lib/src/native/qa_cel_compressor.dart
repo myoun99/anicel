@@ -124,28 +124,29 @@ abstract final class QaCelCompressor {
     }
   }
 
-  /// What [read] makes of the bytes a frame written by [compress] holds,
-  /// or null — [read] never called — when the frame cannot be read: the
-  /// caller turns that into the same failure a corrupt deflate stream
-  /// already produces.
+  /// The bytes a frame written by [compress] holds, in a native block of
+  /// their own — the taker's to free ([TakenBytes]) — or null, nothing
+  /// asked for, when the frame cannot be read: the caller turns that into
+  /// the same failure a corrupt deflate stream already produces
+  /// (`takeZstdPayload`).
   ///
-  /// 🚨★★★**THE BYTES [read] IS HANDED ARE NATIVE, AND FREED WHEN IT
-  /// RETURNS** — [read] copies what it keeps. ↩️They were copied onto the
-  /// Dart heap (`Uint8List.fromList`) and the native block freed at once:
-  /// every cel a thaw, a pre-bake or an undo decoded left its whole picture
-  /// there, past 256KB so straight into old space, garbage once its tiles
-  /// were laid. 🔬Opening S5_BA to a cut's pre-bake (타임라인/콘티, profile
-  /// build, 2026-11-05): ~825MB of it, 92% of the old garbage in that run —
-  /// the collections that stop a frame 10–26ms (a-collection-stops-a-frame,
-  /// 유저 「열 때 생기는 쓰레기를 줄인다」).
+  /// 🚨★★★**THE BYTES ARE NATIVE AND NEVER COPIED HERE** — a reader that
+  /// keeps none of them frees them once it is done (`readZstdPayload`); one
+  /// that hands them on where they lie frees them once the last of them is
+  /// read there (a look's cel laid in place, `AnicelCelBlob.laidInPlace`).
+  /// ↩️They were copied onto the Dart heap (`Uint8List.fromList`) and the
+  /// native block freed at once: every cel a thaw, a pre-bake or an undo
+  /// decoded left its whole picture there, past 256KB so straight into old
+  /// space, garbage once its tiles were laid. 🔬Opening S5_BA to a cut's
+  /// pre-bake (타임라인/콘티, profile build, 2026-11-05): ~825MB of it, 92%
+  /// of the old garbage in that run — the collections that stop a frame
+  /// 10–26ms (a-collection-stops-a-frame, 유저 「열 때 생기는 쓰레기를
+  /// 줄인다」).
   ///
   /// ⚠️The size comes from the FRAME, not from our own header: zstd
   /// records it, and storing it a second time would be two numbers that
   /// can disagree.
-  static R? readFrame<R extends Object>(
-    Uint8List frame,
-    R Function(Uint8List bytes) read,
-  ) {
+  static TakenBytes? takeFrame(Uint8List frame) {
     if (frame.isEmpty) {
       return null;
     }
@@ -155,15 +156,16 @@ abstract final class QaCelCompressor {
         return null;
       }
       final dst = malloc<Uint8>(size);
-      try {
-        final written = _decompress(dst, size, src, frame.length);
-        if (written != size) {
-          return null;
-        }
-        return read(dst.asTypedList(size));
-      } finally {
+      if (_decompress(dst, size, src, frame.length) != size) {
         malloc.free(dst);
+        return null;
       }
+      return (block: dst, length: size);
     });
   }
 }
+
+/// Bytes in a native block of their own ([malloc]), [length] of them at
+/// [block]: the taker's to free with [malloc] once nothing reads them —
+/// on whichever isolate that is, the allocator being the process's.
+typedef TakenBytes = ({Pointer<Uint8> block, int length});

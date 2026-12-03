@@ -20,7 +20,7 @@ import '../helpers/shells_with_no_bytes.dart';
 /// 🚨Card conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file
 /// (관제 2026-12-03, D′): what a look thaws of a kept cel off the UI thread
 /// (`BrushFrameStore.lookAhead`) is handed as the shell the engine stored
-/// of it — its blocks given back by hand, no byte of it here — where the
+/// of it — its bytes given back by hand, no byte of it here — where the
 /// engine stores it; adopted as ever where it does not. How the engine's
 /// ledger stores it is the ledger's
 /// (a_looks_thaw_stored_as_a_shell_gives_its_blocks_back_test.dart).

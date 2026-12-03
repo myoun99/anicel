@@ -38,6 +38,20 @@ Future<AnicelLaidCel> layCelInWorker(
   ).decoded((entry) => layCelEntry(_behindReach(entry, reach))),
 );
 
+/// [layCelInWorker] for a look, which stores the drawing's tiles on the
+/// engine rather than adopting them (`CelShells.shellsOfLaid`): each laid
+/// where it lies in the bytes the cel was inflated into
+/// ([AnicelCelBlob.laidInPlace]), those bytes the main isolate's to give
+/// back ([LaidInPlace]).
+Future<AnicelLaidInPlace> layLookInWorker(
+  ReadBlock read, {
+  required PasteboardReach reach,
+}) => onAWorker(
+  () => AnicelCelBlob(
+    read.bytes,
+  ).laidInPlace((entry) => _behindReach(entry, reach)),
+);
+
 /// [entry] behind the wall of [reach] — its tiles and its texts' plates cut
 /// as [surfaceBehindReach] cuts a picture's, a file's picture left whole
 /// ([tileBytesBehindWall]) — made of its bytes before they are laid: a

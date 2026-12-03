@@ -18,10 +18,12 @@ import '../helpers/tiles_on_the_engine.dart';
 
 /// 🚨Card conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file
 /// (관제 2026-12-03, D′): a look's thaw is stored on the engine as its
-/// shell ([EngineTileLedger.shellsOfLaid]) — each block a worker laid
-/// given back by hand once the engine's copy has read it, and adopted by
-/// no tile. When a look's thaw goes there is the store's
-/// (a_looks_thaw_is_handed_as_its_shell_test.dart).
+/// shell ([EngineTileLedger.shellsOfLaid]) — the bytes of each tile a
+/// worker laid handed back to the asker once the engine's copy has read
+/// them, and adopted by no tile. When a look's thaw goes there is the
+/// store's (a_looks_thaw_is_handed_as_its_shell_test.dart); when the bytes
+/// it was inflated into go, `LaidInPlace`'s
+/// (a_looks_thaw_is_laid_where_it_was_inflated_test.dart).
 void main() {
   // A cel by the name a painter gives one.
   const a = (3, 1);
@@ -56,12 +58,20 @@ void main() {
 
   void unheard() {}
 
-  test('🚨each block stored is given back once the engine\'s copy has read '
-      'it, and its shell\'s tile reads its slot — nothing again', () async {
+  /// The blocks the engine's copy has read, given back.
+  void givenBack(List<int> addresses) {
+    for (final address in addresses) {
+      TileBlocks.free(Pointer.fromAddress(address));
+    }
+  }
+
+  test('🚨the bytes of each tile stored are handed back once the engine\'s '
+      'copy has read them — not before —, and its shell\'s tile reads its '
+      'slot — nothing again', () async {
     final ledger = EngineTileLedger(appGpuEngine);
     final seven = aBlockOf(7);
     final nine = aBlockOf(9);
-    final held = TileBlocks.debugHeld(gpuTileBytes);
+    final told = <int>[];
 
     final stored = ledger.shellsOfLaid(
       (
@@ -71,8 +81,20 @@ void main() {
       cel: a,
       readAgain: neverReadAgain,
       lost: unheard,
+      copied: (addresses) {
+        told.addAll(addresses);
+        // Spoiled as they are handed back: a tile that read them after
+        // would read this.
+        for (final address in addresses) {
+          Pointer<Uint8>.fromAddress(
+            address,
+          ).asTypedList(gpuTileBytes).fillRange(0, gpuTileBytes, 0xDD);
+        }
+        givenBack(addresses);
+      },
     );
 
+    expect(told, isEmpty, reason: 'the copy is the engine thread\'s');
     expect(stored.keys, unorderedEquals([seven.address, nine.address]));
     for (final tile in stored.values) {
       expect(ledger.slotOf(tile), isNotNull);
@@ -81,11 +103,7 @@ void main() {
     }
     await appGpuEngine.done();
     await pumpEventQueue();
-    expect(
-      TileBlocks.debugHeld(gpuTileBytes),
-      lessThanOrEqualTo(held - 2),
-      reason: 'both blocks given back',
-    );
+    expect(told, unorderedEquals([seven.address, nine.address]));
     expect(stored[seven.address]!.pixels, everyElement(7));
     expect(stored[nine.address]!.pixels, everyElement(9));
   });
@@ -114,6 +132,7 @@ void main() {
             return aCelOf(7, 9);
           },
           lost: () => told += 1,
+          copied: givenBack,
         )
         .entries
         .where((stored) => stored.key == seven.address)
@@ -162,6 +181,7 @@ void main() {
         cel: a,
         readAgain: neverReadAgain,
         lost: () => lost += 1,
+        copied: givenBack,
       );
     });
 
@@ -192,6 +212,7 @@ void main() {
       cel: a,
       readAgain: neverReadAgain,
       lost: () => lost += 1,
+      copied: givenBack,
     );
     final looks = Object();
     stoodOn.standsOn(looks, () => stored.values);
@@ -250,6 +271,7 @@ void main() {
       cel: a,
       readAgain: neverReadAgain,
       lost: unheard,
+      copied: (_) => fail('it stored nothing'),
     );
 
     expect(stored, isEmpty);

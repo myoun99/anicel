@@ -16,7 +16,6 @@ import '../models/tile_coord.dart';
 import '../services/cel_shells.dart';
 import 'app_gpu_engine.dart';
 import 'engine_selection_masks.dart';
-import 'tile_blocks.dart';
 import 'tiles_at_rest.dart';
 import 'tiles_stood_on.dart';
 
@@ -569,14 +568,15 @@ final GpuEngine _engine;
     }
   }
 
-  /// 🚨A LOOK'S THAW IS STORED HERE AS ITS SHELL, ITS BLOCKS GIVEN BACK BY
-  /// HAND ([CelShells.shellsOfLaid]): each block stored as a shell's tile
-  /// is given back once the engine's copy has read it ([GpuPool.store]'s
-  /// `read`) — no tile ever held it, so nothing reads it after — and its
-  /// slot is [lost]'s to tell of, as a shell's is ([shellOf]). Room is
-  /// made as a screen's store makes it ([_allPlaced]), the store's own
-  /// slots held while it is ([held]); a block left out where the device
-  /// refuses room is answered with none, the asker's to adopt.
+  /// 🚨A LOOK'S THAW IS STORED HERE AS ITS SHELL, ITS BYTES HANDED BACK
+  /// ([CelShells.shellsOfLaid]): the bytes of each tile stored as a shell's
+  /// are told to [copied] once the engine's copy has read them
+  /// ([GpuPool.store]'s `read`) — no tile ever held them, so nothing reads
+  /// them after — and its slot is [lost]'s to tell of, as a shell's is
+  /// ([shellOf]). Room is made as a screen's store makes it
+  /// ([_allPlaced]), the store's own slots held while it is ([held]);
+  /// bytes left out where the device refuses room are answered with none,
+  /// the asker's to adopt.
   ///
   /// 🗣️관제 (2026-12-03, card
   /// conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file,
@@ -594,6 +594,7 @@ final GpuEngine _engine;
     required Object cel,
     required BitmapSurface Function() readAgain,
     required void Function() lost,
+    required void Function(List<int> addresses) copied,
   }) {
     final (:tileSize, tiles: blocks) = laid;
     if (tileSize != gpuTileSide || blocks.isEmpty) {
@@ -612,28 +613,33 @@ final GpuEngine _engine;
     // make room of the tiles it has just stored.
     return held((hold) {
       hold._keys.addAll(shells.values.map((shell) => shell.pixelsKey));
-      return _storedLaid(_cels.putIfAbsent(cel, pool.cel), shells, kept);
+      return _storedLaid(
+        _cels.putIfAbsent(cel, pool.cel),
+        shells,
+        kept,
+        copied,
+      );
     });
   }
 
-  /// [shells] — a look's shell's tiles, each by the address of the block
-  /// a worker laid its bytes in ([shellsOfLaid]) — stored from those
-  /// blocks on pages of [cel]'s, as room is made ([_allPlaced]), each
-  /// slot [kept]'s to tell of: those stored, whatever becomes of their
-  /// slots, as each block given back once the store's copy has read it
-  /// is one of them and no other — none answered as the asker's to adopt
-  /// is one given back.
+  /// [shells] — a look's shell's tiles, each by the address of the bytes
+  /// a worker laid ([shellsOfLaid]) — stored from those bytes on pages of
+  /// [cel]'s, as room is made ([_allPlaced]), each slot [kept]'s to tell
+  /// of: those stored, whatever becomes of their slots, as each address
+  /// told to [copied] once the store's copy has read it is one of them and
+  /// no other — none answered as the asker's to adopt is one told.
   Map<int, BitmapTile> _storedLaid(
     int cel,
     Map<int, BitmapTile> shells,
     _KeptCel kept,
+    void Function(List<int> addresses) copied,
   ) {
     final waiting = shells.entries.toList();
     final stored = <int, BitmapTile>{};
     int put(int from) {
       final going = waiting.sublist(from);
       // Told before the store answers where it stored none: none is
-      // given back then.
+      // told of then.
       var took = 0;
       final given = _putFrom(
         cel,
@@ -642,11 +648,9 @@ final GpuEngine _engine;
           for (final MapEntry(key: address) in going)
             (holds: null, bytes: Pointer<Uint8>.fromAddress(address)),
         ],
-        read: () {
-          for (final MapEntry(key: address) in going.take(took)) {
-            TileBlocks.free(Pointer.fromAddress(address));
-          }
-        },
+        read: () => copied([
+          for (final MapEntry(key: address) in going.take(took)) address,
+        ]),
       );
       took = given.length;
       for (final (at, slot) in given.indexed) {
@@ -2584,7 +2588,8 @@ final class _KeptCel {
 /// Bytes a store copies ([EngineTileLedger._putFrom]) and what holds them
 /// where [bytes] says till its copy has read them: a tile, whose pointer
 /// outlives the read it comes from (BitmapTile.readPixels) — or none, for
-/// a block a worker laid, given back by hand.
+/// bytes a worker laid, handed back to the asker once read
+/// ([EngineTileLedger.shellsOfLaid]).
 typedef _BytesHeld = ({Object? holds, Pointer<Uint8> bytes});
 
 /// What a call of [EngineTileLedger.held] is handed: the slots asked for

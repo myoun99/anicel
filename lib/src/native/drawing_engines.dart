@@ -104,12 +104,14 @@ final class _TheAppsLedger implements CelShells {
     required Object cel,
     required BitmapSurface Function() readAgain,
     required void Function() lost,
+    required void Function(List<int> addresses) copied,
   }) =>
       EngineTileLedger.opened?.shellsOfLaid(
         laid,
         cel: cel,
         readAgain: readAgain,
         lost: lost,
+        copied: copied,
       ) ??
       const {};
 }

@@ -3,7 +3,6 @@ import 'dart:typed_data';
 
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
-import 'package:anicel/src/native/tile_blocks.dart';
 import 'package:anicel/src/services/cel_shells.dart';
 
 /// A keeper whose shells hold no bytes here: each tile of one reads what the
@@ -113,15 +112,17 @@ final class ShellsWithNoBytes implements CelShells {
   /// go ([shellOf]) the one that test looks at.
   bool storesLaid = false;
 
-  // As the ledger says it (`EngineTileLedger.shellsOfLaid`): each block
-  // is copied to the engine and given back once the copy has read it —
-  // here, at once —, and none is stored where the engine has no room.
+  // As the ledger says it (`EngineTileLedger.shellsOfLaid`): each tile's
+  // bytes are copied to the engine and told to `copied` once the copy has
+  // read them — here, at once —, and none is stored where the engine has
+  // no room.
   @override
   Map<int, BitmapTile> shellsOfLaid(
     LaidBlocks laid, {
     required Object cel,
     required BitmapSurface Function() readAgain,
     required void Function() lost,
+    required void Function(List<int> addresses) copied,
   }) {
     losts.add(lost);
     if (!storesLaid || !takes) {
@@ -143,9 +144,7 @@ final class ShellsWithNoBytes implements CelShells {
           hasInk: hasInk,
         ),
     };
-    for (final address in stored.keys) {
-      TileBlocks.free(Pointer.fromAddress(address));
-    }
+    copied([...stored.keys]);
     storedLaid.add(stored.length);
     return stored;
   }

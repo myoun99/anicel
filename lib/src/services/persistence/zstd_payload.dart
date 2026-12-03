@@ -1,10 +1,28 @@
+import 'dart:ffi';
 import 'dart:typed_data';
+
+import 'package:ffi/ffi.dart';
 
 import '../../native/qa_cel_compressor.dart';
 
 /// What [read] makes of [bytes] through the zstd engine — handed to it only
-/// while it runs ([QaCelCompressor.readFrame]) — or a FormatException
-/// naming [what] when they are no frame it can read.
+/// while it runs, freed once it returns ([takeZstdPayload]).
+R readZstdPayload<R>(
+  Uint8List bytes,
+  String what,
+  R Function(Uint8List bytes) read,
+) {
+  final (:block, :length) = takeZstdPayload(bytes, what);
+  try {
+    return read(block.asTypedList(length));
+  } finally {
+    malloc.free(block);
+  }
+}
+
+/// [bytes] decompressed through the zstd engine into a block of their own,
+/// the taker's to free ([QaCelCompressor.takeFrame]) — or a
+/// FormatException naming [what] when they are no frame it can read.
 ///
 /// ⛔Written once for the payloads that read zstd: the reader that forgot
 /// the null check would hand a null on to a caller expecting bytes.
@@ -12,16 +30,8 @@ import '../../native/qa_cel_compressor.dart';
 /// the engine was optional at runtime, and this exception said "no engine
 /// is available"; the engine's compressor ships with the app now, so a
 /// frame it cannot read is a frame that does not decode.
-R readZstdPayload<R>(
-  Uint8List bytes,
-  String what,
-  R Function(Uint8List bytes) read,
-) {
-  // In a record, so a [read] that answers null is not taken for a frame
-  // the engine could not read.
-  final out = QaCelCompressor.readFrame(bytes, (inflated) => (read(inflated),));
-  if (out == null) {
-    throw FormatException('This $what is a zstd frame that does not decode.');
-  }
-  return out.$1;
-}
+TakenBytes takeZstdPayload(Uint8List bytes, String what) =>
+    QaCelCompressor.takeFrame(bytes) ??
+    (throw FormatException(
+      'This $what is a zstd frame that does not decode.',
+    ));

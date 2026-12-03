@@ -2385,30 +2385,39 @@ class BrushFrameStore {
   }
 
   /// [kept] — [key]'s kept bytes at [canvasSize] — thawed for a look as
-  /// [_layThawed] thaws it, its blocks stored on the engine as the tiles
-  /// of a shell and given back by hand ([CelShells.shellsOfLaid]): a tile
-  /// whose slot the engine lets go reads the cel's kept bytes again
+  /// [_layThawed] thaws it, its tiles stored on the engine as the tiles
+  /// of a shell, their bytes given back by hand ([CelShells.shellsOfLaid]):
+  /// a tile whose slot the engine lets go reads the cel's kept bytes again
   /// ([_readAgain]), as a shell kept for the next look does
   /// ([_shellOfKept]), and the first slot let go is told to this store
-  /// ([_lookedLost]). A block the engine did not store is adopted.
+  /// ([_lookedLost]). A tile the engine did not store is adopted.
+  ///
+  /// Its tiles are laid where they lie in the bytes the cel was inflated
+  /// into ([layLookInWorker]), the engine storing them from there; those
+  /// bytes are given back once nothing waits on them ([LaidInPlace]).
+  /// ⚠️Not where the store throws: what it handed the engine may be read
+  /// yet, and bytes left behind are a leak where bytes given back early are
+  /// a read of what is no longer there.
   Future<BitmapSurface> _layThawedAsAShell(
     BrushFrameKey key,
     CanvasSize canvasSize,
     ReadBlock kept,
   ) async {
     final reach = _pasteboardReach;
-    final laid = await layCelInWorker(kept, reach: reach);
+    final laid = LaidInPlace(await layLookInWorker(kept, reach: reach));
     final from = _keptBytesOf(key);
-    return _adoptedBehind(
-      laid,
-      reach,
-      onEngine: _celShells.shellsOfLaid(
-        laidBlocksOf(laid),
-        cel: key.cel,
-        readAgain: () => _readAgain(from, canvasSize),
-        lost: () => _lookedLost(key),
-      ),
+    final onEngine = _celShells.shellsOfLaid(
+      laidBlocksOf(laid.cel),
+      cel: key.cel,
+      readAgain: () => _readAgain(from, canvasSize),
+      lost: () => _lookedLost(key),
+      copied: laid.copied,
     );
+    try {
+      return _adoptedBehind(laid.cel, reach, onEngine: onEngine);
+    } finally {
+      laid.adopted(onEngine);
+    }
   }
 
   /// 🚨Through the SESSION'S handle, not a fresh open per cel.

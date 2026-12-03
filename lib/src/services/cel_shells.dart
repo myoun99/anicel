@@ -48,27 +48,34 @@ abstract interface class CelShells {
   /// (`TilesStoodOn`).
   void standsOn(Object looks, Iterable<BitmapTile> Function() tiles);
 
-  /// [laid] — a cel's tiles a worker laid, each a native block of a
-  /// tile's bytes ([LaidBlocks]) — stored on the engine on pages of
-  /// [cel]'s as the tiles of a shell ([shellOf]: [readAgain] and [lost] as
-  /// there), room made as a screen's store makes it; each block given
-  /// back once the engine's copy has read it. Answers the tile each
-  /// stored became, by its block's address: a block left out is still the
-  /// asker's, to adopt — every one where there is no engine, or the
-  /// engine stores no tile of their size.
+  /// [laid] — a cel's tiles a worker laid, each a tile's bytes at an
+  /// address ([LaidBlocks]) — stored on the engine on pages of [cel]'s as
+  /// the tiles of a shell ([shellOf]: [readAgain] and [lost] as there),
+  /// room made as a screen's store makes it; [copied] told the addresses
+  /// of those stored once the engine's copy has read them — the bytes are
+  /// the asker's again, to give back. Answers the tile each stored became,
+  /// by its address: bytes left out are still the asker's, to adopt —
+  /// every one where there is no engine, or the engine stores no tile of
+  /// their size.
+  ///
+  /// ↩️The engine gave each block back itself while every one was a block
+  /// of its own: a look's are spans of the bytes its cel was inflated into
+  /// now (`LaidSpan`), which none but the asker knows the end of.
   Map<int, BitmapTile> shellsOfLaid(
     LaidBlocks laid, {
     required Object cel,
     required BitmapSurface Function() readAgain,
     required void Function() lost,
+    required void Function(List<int> addresses) copied,
   });
 }
 
 /// A tile a worker laid ([CelShells.shellsOfLaid]): where it lies, the
-/// address of the native block holding its bytes, and whether they show
-/// anything — asked by whoever laid them.
+/// address of the native bytes it is — a block of their own, or where they
+/// lie in a cel's inflated bytes —, and whether they show anything — asked
+/// by whoever laid them.
 typedef LaidBlockAt = ({TileCoord at, int address, bool hasInk});
 
 /// The tiles a worker laid of a cel ([CelShells.shellsOfLaid]) held in
-/// blocks, each of [tileSize].
+/// native bytes, each of [tileSize].
 typedef LaidBlocks = ({int tileSize, List<LaidBlockAt> tiles});
