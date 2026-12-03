@@ -51,22 +51,21 @@ abstract interface class CelShells {
   /// [laid] — a cel's tiles a worker laid, each a tile's bytes at an
   /// address ([LaidBlocks]) — stored on the engine on pages of [cel]'s as
   /// the tiles of a shell ([shellOf]: [readAgain] and [lost] as there),
-  /// room made as a screen's store makes it; [copied] told the addresses
-  /// of those stored once the engine's copy has read them — the bytes are
-  /// the asker's again, to give back. Answers the tile each stored became,
-  /// by its address: bytes left out are still the asker's, to adopt —
-  /// every one where there is no engine, or the engine stores no tile of
-  /// their size.
+  /// room made as a screen's store makes it; [laid]'s `copied` told the
+  /// addresses of those stored once the engine's copy has read them — the
+  /// bytes are their owner's again, to give back. Answers the tile each
+  /// stored became, by its address: bytes left out are still the asker's,
+  /// to adopt — every one where there is no engine, or the engine stores no
+  /// tile of their size.
   ///
   /// ↩️The engine gave each block back itself while every one was a block
   /// of its own: a look's are spans of the bytes its cel was inflated into
-  /// now (`LaidSpan`), which none but the asker knows the end of.
+  /// now (`LaidSpan`), which none but their owner knows the end of.
   Map<int, BitmapTile> shellsOfLaid(
     LaidBlocks laid, {
     required Object cel,
     required BitmapSurface Function() readAgain,
     required void Function() lost,
-    required void Function(List<int> addresses) copied,
   });
 }
 
@@ -77,5 +76,13 @@ abstract interface class CelShells {
 typedef LaidBlockAt = ({TileCoord at, int address, bool hasInk});
 
 /// The tiles a worker laid of a cel ([CelShells.shellsOfLaid]) held in
-/// native bytes, each of [tileSize].
-typedef LaidBlocks = ({int tileSize, List<LaidBlockAt> tiles});
+/// native bytes, each of [tileSize], and who takes those bytes back:
+/// [copied], told the addresses the engine's copy has read.
+///
+/// ⚠️The bytes and their owner travel as one, so no store can hand them
+/// back to another than the one who laid them.
+typedef LaidBlocks = ({
+  int tileSize,
+  List<LaidBlockAt> tiles,
+  void Function(List<int> addresses) copied,
+});

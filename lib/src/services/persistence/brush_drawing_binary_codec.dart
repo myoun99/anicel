@@ -583,19 +583,6 @@ BitmapSurface laidCelSurface(
   standsBehind: standsBehind,
 );
 
-/// [laid]'s tiles held in bytes ([LaidBytes]), each where it lies: what a
-/// look stores on the engine as its shell's (`CelShells.shellsOfLaid`)
-/// before the rest is adopted ([laidCelSurface]'s `onEngine`). A text's
-/// plate is not among them: a shell leaves one as it is ([CelShells.shellOf]).
-LaidBlocks laidBlocksOf(AnicelLaidCel laid) => (
-  tileSize: laid.tileSize,
-  tiles: [
-    for (final (:x, :y, :pixels) in laid.tiles)
-      if (pixels case LaidBytes(:final address, :final hasInk))
-        (at: TileCoord(x: x, y: y), address: address, hasInk: hasInk),
-  ],
-);
-
 /// A cel laid in place ([AnicelCelBlob.laidInPlace]), on the isolate that
 /// adopts it: the bytes it was inflated into given back once no span of
 /// them ([LaidSpan]) is waited on — each the engine stored, once its copy
@@ -626,6 +613,21 @@ final class LaidInPlace {
 
   /// The spans waited on, and the adoption.
   late int _waiting = _spans.length + 1;
+
+  /// [cel]'s tiles held in bytes ([LaidBytes]), each where it lies, and
+  /// this to take the bytes back ([copied]): what a look stores on the
+  /// engine as its shell's (`CelShells.shellsOfLaid`) before the rest is
+  /// adopted ([laidCelSurface]'s `onEngine`). A text's plate is not among
+  /// them: a shell leaves one as it is ([CelShells.shellOf]).
+  LaidBlocks get blocks => (
+    tileSize: cel.tileSize,
+    tiles: [
+      for (final (:x, :y, :pixels) in cel.tiles)
+        if (pixels case LaidBytes(:final address, :final hasInk))
+          (at: TileCoord(x: x, y: y), address: address, hasInk: hasInk),
+    ],
+    copied: copied,
+  );
 
   /// Told the addresses of [cel]'s bytes the engine's copy has read
   /// (`CelShells.shellsOfLaid`'s `copied`): a span waited on no more, a

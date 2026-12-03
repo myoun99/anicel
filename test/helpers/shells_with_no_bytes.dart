@@ -113,22 +113,21 @@ final class ShellsWithNoBytes implements CelShells {
   bool storesLaid = false;
 
   // As the ledger says it (`EngineTileLedger.shellsOfLaid`): each tile's
-  // bytes are copied to the engine and told to `copied` once the copy has
-  // read them — here, at once —, and none is stored where the engine has
-  // no room.
+  // bytes are copied to the engine and told to its `copied` once the copy
+  // has read them — here, at once —, and none is stored where the engine
+  // has no room.
   @override
   Map<int, BitmapTile> shellsOfLaid(
     LaidBlocks laid, {
     required Object cel,
     required BitmapSurface Function() readAgain,
     required void Function() lost,
-    required void Function(List<int> addresses) copied,
   }) {
     losts.add(lost);
     if (!storesLaid || !takes) {
       return const {};
     }
-    final (:tileSize, tiles: blocks) = laid;
+    final (:tileSize, tiles: blocks, copied: _) = laid;
     final bytes = BitmapTile.bytesFor(tileSize);
     final stored = {
       for (final (:at, :address, :hasInk) in blocks)
@@ -144,7 +143,7 @@ final class ShellsWithNoBytes implements CelShells {
           hasInk: hasInk,
         ),
     };
-    copied([...stored.keys]);
+    laid.copied([...stored.keys]);
     storedLaid.add(stored.length);
     return stored;
   }

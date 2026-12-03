@@ -376,6 +376,5 @@ final class _Shells implements CelShells {
     required Object cel,
     required BitmapSurface Function() readAgain,
     required void Function() lost,
-    required void Function(List<int> addresses) copied,
   }) => const {};
 }

@@ -16,8 +16,10 @@ import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/native/engine_tile_ledger.dart';
+import 'package:anicel/src/native/qa_cel_compressor.dart';
 import 'package:anicel/src/native/tile_blocks.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
+import 'package:anicel/src/services/persistence/anicel_payload_codec.dart';
 import 'package:anicel/src/services/persistence/brush_drawing_binary_codec.dart';
 
 import '../helpers/cels_kept_in_a_file.dart';
@@ -120,6 +122,30 @@ void main() {
       TileBlocks.debugLaid(bytes),
       blocks + 1,
       reason: 'the one block is the copy\'s',
+    );
+  });
+
+  test('a cel deflate wrote — the floor — is laid in place as one zstd '
+      'wrote', () {
+    QaCelCompressor.debugForceRefusal = true;
+    final AnicelCelBlob blob;
+    try {
+      blob = aBlob();
+    } finally {
+      QaCelCompressor.debugForceRefusal = false;
+    }
+    expect(blob.codec, anicelCodecDeflate, reason: '⛔premise');
+    final held = LaidInPlace(laidInPlace(blob));
+    addTearDown(() {
+      held.adopted(const {});
+      pixelsAt(held.cel, cut).giveBack();
+    });
+
+    final span = pixelsAt(held.cel, inked);
+    expect(span, isA<LaidSpan>());
+    expect(
+      Pointer<Uint8>.fromAddress((span as LaidSpan).address).asTypedList(bytes),
+      inkOf(4),
     );
   });
 

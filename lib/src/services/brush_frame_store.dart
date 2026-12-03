@@ -2407,11 +2407,10 @@ class BrushFrameStore {
     final laid = LaidInPlace(await layLookInWorker(kept, reach: reach));
     final from = _keptBytesOf(key);
     final onEngine = _celShells.shellsOfLaid(
-      laidBlocksOf(laid.cel),
+      laid.blocks,
       cel: key.cel,
       readAgain: () => _readAgain(from, canvasSize),
       lost: () => _lookedLost(key),
-      copied: laid.copied,
     );
     try {
       return _adoptedBehind(laid.cel, reach, onEngine: onEngine);

@@ -77,21 +77,21 @@ void main() {
       (
         tileSize: gpuTileSide,
         tiles: [laidAt(left, seven), laidAt(right, nine)],
+        copied: (addresses) {
+          told.addAll(addresses);
+          // Spoiled as they are handed back: a tile that read them after
+          // would read this.
+          for (final address in addresses) {
+            Pointer<Uint8>.fromAddress(
+              address,
+            ).asTypedList(gpuTileBytes).fillRange(0, gpuTileBytes, 0xDD);
+          }
+          givenBack(addresses);
+        },
       ),
       cel: a,
       readAgain: neverReadAgain,
       lost: unheard,
-      copied: (addresses) {
-        told.addAll(addresses);
-        // Spoiled as they are handed back: a tile that read them after
-        // would read this.
-        for (final address in addresses) {
-          Pointer<Uint8>.fromAddress(
-            address,
-          ).asTypedList(gpuTileBytes).fillRange(0, gpuTileBytes, 0xDD);
-        }
-        givenBack(addresses);
-      },
     );
 
     expect(told, isEmpty, reason: 'the copy is the engine thread\'s');
@@ -125,6 +125,7 @@ void main() {
           (
             tileSize: gpuTileSide,
             tiles: [laidAt(left, seven), laidAt(right, aBlockOf(9))],
+            copied: givenBack,
           ),
           cel: a,
           readAgain: () {
@@ -132,7 +133,6 @@ void main() {
             return aCelOf(7, 9);
           },
           lost: () => told += 1,
-          copied: givenBack,
         )
         .entries
         .where((stored) => stored.key == seven.address)
@@ -177,11 +177,11 @@ void main() {
             for (var n = 0; n < 3; n++)
               laidAt(TileCoord(x: n, y: 0), aBlockOf(n + 1)),
           ],
+          copied: givenBack,
         ),
         cel: a,
         readAgain: neverReadAgain,
         lost: () => lost += 1,
-        copied: givenBack,
       );
     });
 
@@ -208,11 +208,11 @@ void main() {
       (
         tileSize: gpuTileSide,
         tiles: [laidAt(left, aBlockOf(7)), laidAt(right, aBlockOf(9))],
+        copied: givenBack,
       ),
       cel: a,
       readAgain: neverReadAgain,
       lost: () => lost += 1,
-      copied: givenBack,
     );
     final looks = Object();
     stoodOn.standsOn(looks, () => stored.values);
@@ -267,11 +267,14 @@ void main() {
     addTearDown(() => TileBlocks.free(block));
 
     final stored = ledger.shellsOfLaid(
-      (tileSize: gpuTileSide * 2, tiles: [laidAt(left, block)]),
+      (
+        tileSize: gpuTileSide * 2,
+        tiles: [laidAt(left, block)],
+        copied: (_) => fail('it stored nothing'),
+      ),
       cel: a,
       readAgain: neverReadAgain,
       lost: unheard,
-      copied: (_) => fail('it stored nothing'),
     );
 
     expect(stored, isEmpty);

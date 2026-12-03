@@ -570,7 +570,7 @@ final GpuEngine _engine;
 
   /// 🚨A LOOK'S THAW IS STORED HERE AS ITS SHELL, ITS BYTES HANDED BACK
   /// ([CelShells.shellsOfLaid]): the bytes of each tile stored as a shell's
-  /// are told to [copied] once the engine's copy has read them
+  /// are told to [laid]'s `copied` once the engine's copy has read them
   /// ([GpuPool.store]'s `read`) — no tile ever held them, so nothing reads
   /// them after — and its slot is [lost]'s to tell of, as a shell's is
   /// ([shellOf]). Room is made as a screen's store makes it
@@ -594,9 +594,8 @@ final GpuEngine _engine;
     required Object cel,
     required BitmapSurface Function() readAgain,
     required void Function() lost,
-    required void Function(List<int> addresses) copied,
   }) {
-    final (:tileSize, tiles: blocks) = laid;
+    final (:tileSize, tiles: blocks, :copied) = laid;
     if (tileSize != gpuTileSide || blocks.isEmpty) {
       return const {};
     }
