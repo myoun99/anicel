@@ -176,6 +176,29 @@ void main() {
       );
     });
 
+    // A selection replaces what it covers and nothing else (F-556:
+    // 「선택범위로 선택하면 동작하도록 하는게 규칙」) — the spread is the
+    // paste with NO band.
+    testWidgets('under a band of one row, the clip\'s top row replaces it '
+        'and the row below keeps its own', (tester) async {
+      final s = await rows(tester);
+      await sweep(tester, (bottom, 1), (top, 0));
+      await tapToolbarButton(tester, const ValueKey('shared-copy-button'));
+      await sweep(tester, (top, 4), (top, 5));
+      expect(
+        s.frameRangeSelection.value?.spanLayerIds.toSet(),
+        {top},
+        reason: '⛔premise: a band of one row',
+      );
+      await tapToolbarButton(
+        tester,
+        const ValueKey('shared-paste-independent-button'),
+      );
+
+      expect((redAt(s, top, 4), redAt(s, top, 5)), (30, 35));
+      expect(shownRow(s, bottom).timeline[4], isNull);
+    });
+
     testWidgets('standing on the last row, the clip stops with the rows', (
       tester,
     ) async {
