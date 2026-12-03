@@ -283,6 +283,26 @@ void main() {
       expect(pictures.has(at(0)), isTrue, reason: '⛔premise: lent');
       pictures.store.letGo(lent);
       expect(pictures.has(at(0)), isFalse, reason: 'let go of');
+      pictures.store.letGo(lent);
+      expect(pictures.has(at(0)), isFalse, reason: 'let go of again');
+
+      final another = key.standingOn(Object());
+      await lend();
+      expect(
+        await pictures.store.lay(
+          another,
+          pictures.drawingNow(nodes, at(0)).frame,
+        ),
+        isNotNull,
+        reason: 'LIVENESS: lent to another canvas',
+      );
+      pictures.store.move(from: another, to: lent);
+      pictures.store.letGo(lent);
+      expect(
+        pictures.has(at(0)),
+        isFalse,
+        reason: "one canvas's handed onto the other's, then let go",
+      );
 
       await lend();
       pictures.store.move(from: lent, to: key);
