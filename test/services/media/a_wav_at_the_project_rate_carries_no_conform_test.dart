@@ -10,6 +10,9 @@ import 'package:anicel/src/services/media/media_byte_source.dart';
 import 'package:anicel/src/services/media/project_media_sources.dart';
 import 'package:anicel/src/services/persistence/anicel_project_archive.dart';
 import 'package:anicel/src/services/persistence/media_blob_codec.dart';
+import 'package:anicel/src/services/persistence/media_staging_store.dart';
+import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/session/project_file_door.dart' show SaveAsked;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/foreign_wav.dart';
@@ -70,6 +73,16 @@ void main() {
         own(MediaAppFileBytes(path: written.path, framed: true)),
         isTrue,
       );
+    });
+
+    test('past the chunks a recorder lays before the samples', () {
+      final recorded = foreignWav([
+        ('LIST', List<int>.filled(4000, 1)),
+        ('fmt ', fmtChunk(channels: 2)),
+        ('bext', List<int>.filled(602, 2)),
+        ('data', List<int>.filled(16, 0)),
+      ]);
+      expect(own(MediaFileBytes(writeFile('rec.wav', recorded))), isTrue);
     });
 
     test('and not when its samples are not 16-bit PCM, it is no WAV, or '
@@ -138,6 +151,72 @@ void main() {
       );
 
       expect(conforms(project, const {}).entries.keys, [conformName(same)]);
+    });
+  });
+
+  group('🚨and the file a save writes holds none for it', () {
+    late EditorSessionManager session;
+    final planted = <String>[];
+
+    setUp(() {
+      session = EditorSessionManager(
+        initialProject: createDefaultProject(),
+        mediaStagingStore: MediaStagingStore(directoryPath: path('room')),
+      );
+    });
+
+    tearDown(() {
+      session.dispose();
+      for (final at in planted) {
+        try {
+          File(at).deleteSync();
+        } on Object {
+          // Never written.
+        }
+      }
+      planted.clear();
+    });
+
+    /// A conform where this machine's cache keeps one — what a save carries
+    /// unless the rule says otherwise.
+    void plantConform(String sound) {
+      final base = session.projectFile.conformPathFor(sound)!;
+      final onDisk = mediaFramedOrPlainPaths(base).last;
+      File(onDisk)
+        ..parent.createSync(recursive: true)
+        ..writeAsBytesSync(const [1, 2, 3]);
+      planted.add(onDisk);
+    }
+
+    test('a carried WAV at the project\'s rate goes in alone; one at '
+        'another rate brings its conform', () async {
+      await session.mediaPool.addMediaAssets([
+        writeFile('same.wav', wavAt(48000)),
+        writeFile('other.wav', wavAt(44100)),
+      ], carried: true);
+      String pooled(String name) => session.mediaPool.mediaAssets
+          .singleWhere((asset) => asset.path.endsWith('/$name'))
+          .path;
+      final same = pooled('same.wav');
+      final other = pooled('other.wav');
+      plantConform(same);
+      plantConform(other);
+      final saved = path('saved.anicel');
+
+      await session.projectDoor.saveProjectToFile(
+        saved,
+        asked: SaveAsked.byAPerson,
+      );
+
+      final layout = readableAnicelLayout(saved)!;
+      bool holdsAConformOf(String sound) => anicelConformEntryNames(
+        sound,
+        sampleRate: 48000,
+        speedNumerator: 1,
+        speedDenominator: 1,
+      ).any((name) => layout.entryNamed(name) != null);
+      expect(holdsAConformOf(other), isTrue, reason: '⛔premise: it carries');
+      expect(holdsAConformOf(same), isFalse);
     });
   });
 }
