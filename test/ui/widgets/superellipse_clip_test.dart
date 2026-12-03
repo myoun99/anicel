@@ -154,6 +154,52 @@ void main() {
     );
   });
 
+  // 서피스 캔버스 베이스 (12-04): 「the box, away from the corners」 took a
+  // pen on a grip's edge — a corner's run reaches further than a guess.
+  testWidgets('where the engine judges a box, its answer stands — even on '
+      'an edge ten from a 4.5 corner', (tester) async {
+    const grip = Size(16, 80);
+    final shape = AppShapes.container(4.5);
+    final engine = shape.borderRadius
+        .resolve(TextDirection.ltr)
+        .toRSuperellipse(Offset.zero & grip);
+    expect(
+      engine.contains(const Offset(0, 70)),
+      isFalse,
+      reason: 'the premise: the engine says out there',
+    );
+    expect(
+      engine.contains(grip.center(Offset.zero)),
+      isTrue,
+      reason: 'and it judges this box',
+    );
+    Offset? landed;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox.fromSize(
+            size: grip,
+            child: SuperellipseClip(
+              shape: shape,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapDown: (details) => landed = details.localPosition,
+                child: const ColoredBox(color: Color(0xFF224466)),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tapAt(const Offset(0, 70));
+    await tester.pump();
+    expect(landed, isNull, reason: 'out where the engine says out');
+    await tester.tapAt(const Offset(8, 40));
+    await tester.pump();
+    expect(landed, const Offset(8, 40), reason: 'its middle still takes it');
+  });
+
   testWidgets('a SuperellipseHit clips nothing — what it holds paints as it '
       'lies', (tester) async {
     await tester.pumpWidget(

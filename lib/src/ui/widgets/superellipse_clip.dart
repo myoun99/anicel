@@ -30,8 +30,9 @@ import 'package:flutter/widgets.dart';
 /// corner. `AppShapes` says so, and it is right.
 ///
 /// The ban is on the WIDGET, not on the engine operation. This asks
-/// [ui.RSuperellipse.contains], which is exact, so the cut corner is
-/// genuinely not there for a pointer either. That is the one thing
+/// [ui.RSuperellipse.contains], which is exact wherever it judges at all
+/// (`RenderSuperellipseHit._inside` says where it does not), so the cut
+/// corner is genuinely not there for a pointer either. That is the one thing
 /// `ClipPath` was buying, and it is kept.
 ///
 /// ## Not inside a still region
@@ -112,33 +113,29 @@ class RenderSuperellipseHit extends RenderProxyBox {
     return super.hitTest(result, position: position);
   }
 
-  /// Whether [position] lies in the silhouette: the shape is asked only
-  /// near a corner, where it cuts; away from every corner the box IS the
-  /// shape.
+  /// Whether [position] lies in the silhouette — the shape's own answer,
+  /// save for a box the shape cannot judge.
   ///
-  /// 🚨Not `shape.contains` everywhere: dart:ui's [ui.RSuperellipse
-  /// .contains] answers "out" for EVERY point of some sizes — 533.33 ×
-  /// 616.95 with two 14px corners on top, all 11,484 inside points probed
-  /// (12-03), where 617.0 tall answers "in" for all. That was an iPhone's
-  /// bottom dock at 70%: the whole timeline took no pointer at all. A
-  /// corner's run reaches past its radius, so its square is taken twice
-  /// as deep.
+  /// 🚨dart:ui's [ui.RSuperellipse.contains] answers "out" for EVERY point
+  /// of some sizes — 533.33 × 616.95 with two 14px corners on top, all
+  /// 11,484 inside points probed (12-03), where 617.0 tall answers "in" for
+  /// all. That was an iPhone's bottom dock at 70%: the whole timeline took
+  /// no pointer at all. Such a box says its own middle is out, which no
+  /// box it judges does, and is asked as the rounded rectangle of the same
+  /// corners instead.
+  /// ↩️Not 「the box, away from the corners」 (abc2414d4, one day): a
+  /// corner's run reaches further along an edge than any guess of it — a
+  /// 16 × 80 grip of 4.5 corners is out at (0, 70), ten from its foot — and
+  /// a pen landing on that edge took the grip instead of the canvas
+  /// (서피스 캔버스 베이스, 12-04).
   bool _inside(Offset position) {
-    final box = Offset.zero & size;
-    if (!box.contains(position)) {
-      return false;
+    final shape = this.shape;
+    if (shape.contains(position)) {
+      return true;
     }
-    final radius = _borderRadius;
-    final (x, y) = (position.dx, position.dy);
-    final nearACorner =
-        (x < radius.topLeft.x * 2 && y < radius.topLeft.y * 2) ||
-        (x > box.right - radius.topRight.x * 2 &&
-            y < radius.topRight.y * 2) ||
-        (x > box.right - radius.bottomRight.x * 2 &&
-            y > box.bottom - radius.bottomRight.y * 2) ||
-        (x < radius.bottomLeft.x * 2 &&
-            y > box.bottom - radius.bottomLeft.y * 2);
-    return !nearACorner || shape.contains(position);
+    final box = Offset.zero & size;
+    return !shape.contains(box.center) &&
+        _borderRadius.toRRect(box).contains(position);
   }
 
   @override
