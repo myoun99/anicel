@@ -720,6 +720,18 @@ class GpuEngine {
     return ended.future;
   }
 
+  /// Whether the GPU finished, within [bound], all that was submitted on
+  /// this engine before it, in turn — as [done] would end — this isolate
+  /// waiting that long and no longer, outside the driver
+  /// (rust/src/device.rs, `gpu_engine_done_within`): false past it, and
+  /// on an engine closed. Counted as a wait here ([debugWaitsHere]).
+  ///
+  /// 🗣️a-block-edge-hover-jumps-its-pictures-near-the-cursor-Q3 (유저
+  /// 2026-12-04, 「(가) 상한까지만 기다린다」): what the timeline grid's screen
+  /// puts its frame up by, in the frame that asked for it.
+  bool doneWithin(Duration bound) =>
+      !_closed && rust.doneWithin(_engine, bound.inMicroseconds);
+
   /// How the wait [wait] went where it finished — taken
   /// (rust/src/device.rs, `gpu_engine_done_waited`).
   GpuWaited? _waitedOf(int wait) => _closed

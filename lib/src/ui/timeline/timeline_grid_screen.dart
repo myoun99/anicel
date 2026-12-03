@@ -221,20 +221,9 @@ final class _GridScreen {
         _laid = null;
       }
       _box?.markNeedsPaint();
-      // A row that laid what the frame up was not laid with drew it itself
-      // as well ([TimelineGridScreenLaying.lay]): it asks again.
-      for (final slot in _slots) {
-        if (slot._drawsWhatIsNotUp) {
-          slot.markNeedsPaint();
-        }
-      }
+      _rowsSeeTheFrameUp();
       // And one the new frame up lacks, laid elsewhere than the one before.
       _askRowsTheFrameUpLacks();
-      // A frame laid after the one laid ahead is up: what that one held,
-      // the rows have laid again or drawn themselves by now.
-      if ((_layUp ?? 0) > _aheadUpLay) {
-        _aheadUp.clear();
-      }
     },
   );
 
@@ -391,6 +380,36 @@ final class _GridScreen {
 
   /// The lay the frame up shows — null where none is up.
   int? get _layUp => _up?.lay;
+
+  /// The lay just made is up in the frame that laid it ([_RenderGridScreen
+  /// .upWithin]): the rows see it after the frame — its scene is being
+  /// built — as they see one up later ([ScreenTexture.putUp]).
+  void _upInItsPaint() => SchedulerBinding.instance.addPostFrameCallback(
+    (_) => _rowsSeeTheFrameUp(),
+  );
+
+  /// A frame is up: each row that drew itself some of what it laid keeps
+  /// its paint as the frame up shows it, where that frame shows all it
+  /// laid ([_RenderGridScreenSlot._keepItAsUp]) — and asks again where it
+  /// does not yet. A frame laid after the one laid ahead is up: what that
+  /// one held, the rows have laid again or drawn themselves by now.
+  /// ↩️Till 2026-12-04 every such row painted again, asked again and laid
+  /// the screen again with it — one lay more for every one up.
+  void _rowsSeeTheFrameUp() {
+    for (final slot in _slots) {
+      if (!slot._drawsWhatIsNotUp) {
+        continue;
+      }
+      if (slot._showsUp) {
+        slot._keepItAsUp();
+      } else {
+        slot.markNeedsPaint();
+      }
+    }
+    if ((_layUp ?? 0) > _aheadUpLay) {
+      _aheadUp.clear();
+    }
+  }
 
   /// A scroll around the grid moved what the view shows of its box [along]
   /// [axis], since the frame last laid out: the box asks again the rows the
@@ -851,6 +870,9 @@ class _RenderGridScreen extends RenderBox {
         drawnFor: at,
       );
       screen._laid = at;
+      if (screen._layUp == screen._laysMade) {
+        screen._upInItsPaint();
+      }
     }
     return switch (texture.shownFor) {
       final _LaidFor up when texture.showsAFrame => (
@@ -886,7 +908,7 @@ class _RenderGridScreen extends RenderBox {
         continue;
       }
       final drawn = slot._lays
-          ? slot._drawnItself
+          ? slot._drawnItselfShown
           : [Offset.zero & slot.size];
       if (drawn.isEmpty) {
         continue;
@@ -1021,8 +1043,32 @@ class _RenderGridScreen extends RenderBox {
     texture.present(
       (next) => lay.lay(next, (0, 0, texture.width, texture.height), laid),
       drawnFor: (at: drawnFor, lay: ++_screen._laysMade),
+      upWithin: upWithin,
     );
   }
+
+  /// 🗣️a-block-edge-hover-jumps-its-pictures-near-the-cursor (H121, 유저
+  /// 2026-12-03: 「블록 엣지에 호버할때 해당 블록에서 커서랑 가까운 일부 그림이
+  /// 1프레임정도 위치가 튀엇다가 돌아와」) — Q2 「(다) 엔진 화면이 그 프레임에
+  /// 새 그림을 보인다」, Q3 「(가) 상한까지만 기다린다」 (2026-12-04): A LAY
+  /// IS UP IN THE FRAME THAT LAID IT WHERE THE GPU FINISHES IT WITHIN THIS
+  /// ([ScreenTexture.present]'s `upWithin`), and the rows draw nothing of it
+  /// themselves there ([_RenderGridScreenSlot._showsUp]). Past it, the frame
+  /// goes up once the GPU has finished, the rows drawing meanwhile what it
+  /// lacks — the one frame the user saw jump, its words a little bolder:
+  /// Flutter's are not the engine's. 🔬Surface Pro 11, S5_BA cut 352, every
+  /// row shown (검증 12-04 05:0x): a lay's GPU time 1.2–1.6 ms at the
+  /// median and 2.9–3.3 ms at the 95th over a block edge's hover and drag,
+  /// a scroll and a zoom — inside this; 12.6–26.4 ms at the 95th in the
+  /// seconds after a file opened, its spans baked for the first time —
+  /// past it. Kept under half a 120 Hz frame (8.3 ms): the frame waits for
+  /// all the GPU was handed before the lay, so a busy GPU or a slow device
+  /// (구형 기기 방침) costs it this and no more.
+  /// ↩️Till 2026-12-04 a lay waited for none of it (card
+  /// the-grid-lay-waits-on-the-ui-thread, 관제 2026-11-12: the canvas's law
+  /// of that day, 「UI 가 GPU 를 16 ms 넘게 기다리지 않는다」, taken unmeasured
+  /// — and before that, wholly, at the GPU's own pace).
+  static const Duration upWithin = Duration(milliseconds: 4);
 
   /// The next page's turn laid ahead on [texture] by [lay]
   /// ([_GridScreen._ahead]), drawn where the turn's move will stand the
@@ -1302,6 +1348,40 @@ class _ScreenLayer extends TextureLayer {
   }
 }
 
+/// One of a row's two paints ([_RenderGridScreenSlot.paint]) — as it drew
+/// itself what the frame up did not show, or [asUp], as the frame up shows
+/// it once it shows all the row laid — shown where the frame up answers
+/// for it as the scene is built, once the screen has laid the rows' tiles
+/// ([_RenderGridScreenSlot._showsUp]). So it is added to every scene,
+/// retained in none.
+///
+/// AN OPACITY, WHOLE OR NONE, as Flutter hides what an `Opacity` of 0
+/// holds: what a region holding the grid (`StillRaster`) reads of a layer
+/// and draws again. ↩️A layer of its own kind: the region vouched for no
+/// such layer, and a row that drew itself took the dock's image down with
+/// it (`a_drag_keeps_the_docks_image_the_docks_size_test`, 12-04).
+class _DrawnItselfLayer extends OpacityLayer {
+  _DrawnItselfLayer(this._slot, {required this.asUp});
+
+  final _RenderGridScreenSlot _slot;
+  final bool asUp;
+
+  @override
+  int get alpha => _slot._showsUp == asUp ? 255 : 0;
+
+  @override
+  bool get alwaysNeedsAddToScene => true;
+
+  @override
+  void addToScene(ui.SceneBuilder builder) {
+    if (alpha == 0) {
+      engineLayer = null;
+      return;
+    }
+    super.addToScene(builder);
+  }
+}
+
 /// A row's place on its grid's screen ([TimelineGridScreenHost]): what the
 /// row under it paints may lay tiles there ([laying]), drawing nothing of
 /// their spans itself.
@@ -1343,6 +1423,22 @@ class TimelineGridScreenSlot extends SingleChildRenderObjectWidget {
   @visibleForTesting
   static TimelineGridScreenDebugSlot debugSlot({bool shownUp = true}) =>
       _RenderGridScreenSlot(null, null, debugShownUp: shownUp);
+
+  /// Whether the row being painted is painted as the frame up shows it once
+  /// it shows all the row laid ([_RenderGridScreenSlot._paintAsUp]) — what
+  /// a test's row tells its paints apart by.
+  @visibleForTesting
+  static bool get debugPaintsAsUp =>
+      _RenderGridScreenSlot._painting?._asUp ?? false;
+
+  /// Whether the scene shows what [slot]'s row drew itself of what it laid:
+  /// the frame up does not show all of it yet ([_RenderGridScreenSlot
+  /// ._showsUp]).
+  @visibleForTesting
+  static bool debugShowsWhatItDrewItself(RenderObject slot) =>
+      slot is _RenderGridScreenSlot &&
+      slot._drawnItselfTill != null &&
+      !slot._showsUp;
 
   static TimelineGridScreenLaying? _debugLaying;
 
@@ -1527,6 +1623,9 @@ class _RenderGridScreenSlot extends RenderProxyBox
     }
     _laid.clear();
     _drawnItself.clear();
+    _asked.clear();
+    _drawnItselfTill = null;
+    _asUpPaint = null;
   }
 
   void _leave() {
@@ -1548,6 +1647,10 @@ class _RenderGridScreenSlot extends RenderProxyBox
 
   @override
   bool lay(TimelineGridScreenTile tile) {
+    if (_asUp) {
+      return _asked.contains(tile);
+    }
+    _asked.add(tile);
     final up = _isUp(tile);
     final rects = _clipRects ??= _clip?.rectsIn(size);
     for (final part in rects == null
@@ -1566,6 +1669,65 @@ class _RenderGridScreenSlot extends RenderProxyBox
   /// parts the frame up did not show ([lay]), in the row's own pixels: the
   /// frame up is not shown under them ([_RenderGridScreen._shownPart]).
   final List<Rect> _drawnItself = [];
+
+  /// What the row's last paint asked to lay ([lay]), whole.
+  final List<TimelineGridScreenTile> _asked = [];
+
+  /// The lay whose frame up shows all the row's last paint laid — the one
+  /// to come as it painted — where that paint drew some of it itself
+  /// ([_drawsWhatIsNotUp]); null where it drew none of it.
+  int? _drawnItselfTill;
+
+  /// Whether the paint under way paints the row as the frame up shows it
+  /// once it shows all the row laid ([_paintAsUp]).
+  bool _asUp = false;
+
+  /// The row's last paint as the frame up shows it once it shows all that
+  /// paint laid — where it drew some of it itself ([paint]).
+  _DrawnItselfLayer? _asUpPaint;
+
+  /// The frame up shows all the row's last paint laid ([_showsUp]): its
+  /// paint as it is with all of it up is the one it keeps, and the paint
+  /// that drew some of it itself goes, with what it drew itself — as a
+  /// paint again leaves it, asking nothing and laying nothing again.
+  void _keepItAsUp() {
+    final row = layer;
+    final asUp = _asUpPaint;
+    if (row == null || asUp == null || !identical(asUp.parent, row)) {
+      return;
+    }
+    final kept = ContainerLayer();
+    final held = [
+      for (var part = asUp.firstChild; part != null; part = part.nextSibling)
+        LayerHandle(part),
+    ];
+    for (final part in held) {
+      part.layer!.remove();
+      kept.append(part.layer!);
+      part.layer = null;
+    }
+    row
+      ..removeAllChildren()
+      ..append(kept);
+    _drawnItself.clear();
+    _drawsWhatIsNotUp = false;
+    _drawnItselfTill = null;
+    _asUpPaint = null;
+  }
+
+  /// Whether the frame up shows all the row's last paint laid, which drew
+  /// some of it itself: the scene shows that paint as it is with all of it
+  /// up ([_DrawnItselfLayer]) — up in the very frame that laid it, where
+  /// the GPU finished it within [_RenderGridScreen.upWithin].
+  bool get _showsUp {
+    final till = _drawnItselfTill;
+    final up = _screen?._layUp;
+    return till != null && up != null && up >= till;
+  }
+
+  /// What of the row the scene shows its last paint drew itself
+  /// ([_drawnItself]) — none once the frame up shows it all ([_showsUp]).
+  List<Rect> get _drawnItselfShown => _showsUp ? const [] : _drawnItself;
 
   /// Whether the frame up shows [tile] — laid there since a lay it shows. A
   /// slot on no screen answers as a test made it
@@ -1683,9 +1845,55 @@ class _RenderGridScreenSlot extends RenderProxyBox
     );
   }
 
+  /// 🗣️a-block-edge-hover-jumps-its-pictures-near-the-cursor-Q3 (유저
+  /// 2026-12-04, 「(가) 상한까지만 기다린다」): A ROW THAT DREW ITSELF SOME
+  /// OF WHAT IT LAID IS PAINTED TWICE — as drawn, and as the frame up shows
+  /// it once it shows all of it ([_paintAsUp]) — and the scene shows the
+  /// one the frame up answers for as it is built ([_DrawnItselfLayer]): the
+  /// row paints before the screen lays what it laid ([_RenderGridScreen
+  /// ._composited]), so whether that lay is up in this frame is not known
+  /// as it paints. In a layer of its own either way: whether a second paint
+  /// follows is known once the first is done.
   @override
-  void paint(PaintingContext context, Offset offset) =>
-      _paintRow(() => super.paint(context, offset));
+  void paint(PaintingContext context, Offset offset) {
+    final drawn = ContainerLayer();
+    context.pushLayer(
+      drawn,
+      (context, offset) => _paintRow(() => super.paint(context, offset)),
+      offset,
+    );
+    if (_drawnItselfTill == null) {
+      return;
+    }
+    // Held while it moves: a layer let go of by its last holder is gone.
+    final held = LayerHandle(drawn);
+    drawn.remove();
+    final asUp = _asUpPaint = _DrawnItselfLayer(this, asUp: true);
+    context
+      ..addLayer(_DrawnItselfLayer(this, asUp: false)..append(drawn))
+      ..pushLayer(
+        asUp,
+        (context, offset) => _paintAsUp(() => super.paint(context, offset)),
+        offset,
+      );
+    held.layer = null;
+  }
+
+  /// The row painted by [paint] as the frame up shows it once it shows all
+  /// its last paint laid ([_drawnItselfTill]): each tile that paint asked
+  /// to lay answers up ([lay]), and nothing is laid, held or let go of —
+  /// the paint before did that.
+  void _paintAsUp(void Function() paint) {
+    final outer = _painting;
+    _painting = this;
+    _asUp = true;
+    try {
+      paint();
+    } finally {
+      _asUp = false;
+      _painting = outer;
+    }
+  }
 
   /// The row under the slot painted by [paint], laying its tiles here: what
   /// it laid before is let go.
@@ -1710,6 +1918,9 @@ class _RenderGridScreenSlot extends RenderProxyBox
     }
     if (screen?._aheadUp.remove(this) case final ahead? when _lays) {
       _hideWhatTheFrameAheadHeldBeside(ahead.parts, screen!);
+    }
+    if (_drawsWhatIsNotUp && _lays && screen != null) {
+      _drawnItselfTill = screen._laysMade + 1;
     }
   }
 

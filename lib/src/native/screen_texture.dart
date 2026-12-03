@@ -111,9 +111,11 @@ sealed class ScreenTexture with _DrawsAhead {
     this.height, {
     required int surfaces,
     required Future<GpuWaited?> Function()? done,
+    bool Function(Duration bound)? doneWithin,
     GpuEngine? engine,
   }) : _bytes = width * height * 4 * surfaces,
        _done = done,
+       _doneWithin = doneWithin,
        _engine = engine {
     _liveBytes += _bytes;
     _opened += 1;
@@ -395,6 +397,7 @@ sealed class ScreenTexture with _DrawsAhead {
     int id,
     int? nextId,
     Future<GpuWaited?> Function()? done,
+    bool Function(Duration bound)? doneWithin,
     GpuEngine? engine,
   }) =
       _SurfaceTexture;
@@ -408,6 +411,7 @@ sealed class ScreenTexture with _DrawsAhead {
   factory ScreenTexture.debugInTurn(
     Map<int, GpuSurface> surfaces, {
     Future<GpuWaited?> Function()? done,
+    bool Function(Duration bound)? doneWithin,
     GpuEngine? engine,
   }) =
       _SurfaceTexture.inTurn;
@@ -444,6 +448,12 @@ sealed class ScreenTexture with _DrawsAhead {
   /// wait went ([GpuWaited]): null where a frame is shown as soon as it is
   /// drawn ([debugOnSurface]).
   final Future<GpuWaited?> Function()? _done;
+
+  /// Whether the GPU finished, within a bound, all that a frame submitted —
+  /// this isolate waiting that long and no longer ([GpuEngine.doneWithin]):
+  /// what puts a frame up in the paint that asked for it ([present]'s
+  /// `upWithin`). Null where none can be waited for so.
+  final bool Function(Duration bound)? _doneWithin;
 
   /// How the done of the frame begun last went, and when — since its draw
   /// began — this isolate heard it ([ScreenFinish]). Frames are drawn one
@@ -523,11 +533,25 @@ sealed class ScreenTexture with _DrawsAhead {
   /// When the frame finished goes up, [upTogether] says, told the GPU's
   /// done — as soon as it is, where none is named: what puts up the
   /// pictures of one canvas together (`PicturesUpTogether`).
+  ///
+  /// 🗣️a-block-edge-hover-jumps-its-pictures-near-the-cursor-Q3 (유저
+  /// 2026-12-04, 「(가) 상한까지만 기다린다」): WHERE [upWithin] IS NAMED, A
+  /// FRAME THE GPU FINISHES WITHIN IT IS UP IN THE PAINT THAT ASKED FOR IT —
+  /// this isolate waiting that long and no longer ([GpuEngine.doneWithin]),
+  /// and [putUp] told nothing: who asked shows it now. One the GPU has not
+  /// finished by then goes up once it has, as every frame does. The grid's
+  /// screen names it (`_RenderGridScreen._layAt`); the canvas keeps the law
+  /// above.
   void present(
     void Function(GpuSurface next) draw, {
     Object? drawnFor,
     Future<void> Function(Future<void> done)? upTogether,
+    Duration? upWithin,
   }) {
+    assert(
+      upWithin == null || upTogether == null,
+      'a frame up in its paint is up alone',
+    );
     StrokeByTheSpan.did(StrokeDid.asked);
     if (_frames.laying == null && !_surfaceTaken()) {
       // None Flutter is done reading: it is drawn where it is asked for
@@ -550,6 +574,11 @@ sealed class ScreenTexture with _DrawsAhead {
     final done = _done;
     if (done == null) {
       // Up in the paint that drew it, which shows it: nobody to tell.
+      _putUp(inItsPaint: true);
+      return;
+    }
+    if (upWithin != null && (_doneWithin?.call(upWithin) ?? false)) {
+      _itsDone = (waited: null, heard: _sinceItsDraw.elapsedMicroseconds);
       _putUp(inItsPaint: true);
       return;
     }
@@ -864,6 +893,7 @@ final class _AlternatedTextures extends ScreenTexture {
         height,
         surfaces: _surfaces.length,
         done: engine.done,
+        doneWithin: engine.doneWithin,
         engine: engine,
       ) {
     // The first texture is the one the widget names till a frame is up: in
@@ -1020,6 +1050,7 @@ final class _SurfaceTexture extends ScreenTexture {
     int id = 0,
     int? nextId,
     super.done,
+    super.doneWithin,
     super.engine,
   }) : _surfaces = [surface],
        _shownBy = [nextId ?? id],
@@ -1029,6 +1060,7 @@ final class _SurfaceTexture extends ScreenTexture {
   _SurfaceTexture.inTurn(
     Map<int, GpuSurface> surfaces, {
     super.done,
+    super.doneWithin,
     super.engine,
   }) : _surfaces = [...surfaces.values],
        _shownBy = [...surfaces.keys],

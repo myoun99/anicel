@@ -102,6 +102,23 @@ void main() {
     addTearDown(tester.view.reset);
   }
 
+  /// Whether the scene shows [row] as the frame up shows all it lays —
+  /// none of what it drew itself of it ([TimelineGridScreenSlot
+  /// .debugShowsWhatItDrewItself]): as its last paint found it, or as it
+  /// keeps that paint once a frame up shows all it laid.
+  bool upIn(WidgetTester tester, _Row row) =>
+      !TimelineGridScreenSlot.debugShowsWhatItDrewItself(
+        tester.renderObject(
+          find.ancestor(
+            of: find.byWidgetPredicate(
+              (widget) =>
+                  widget is CustomPaint && identical(widget.painter, row),
+            ),
+            matching: find.byType(TimelineGridScreenSlot),
+          ),
+        ),
+      );
+
   /// The bytes of a screen [width] × [height]: clear, and [runs] — (left,
   /// right, colour) each — over the rows [top] to [bottom], in its pixels.
   Uint8List screenOf(
@@ -305,7 +322,7 @@ void main() {
     // none of it itself: the screen has all of it to show.
     row.layFrom(const Rect.fromLTWH(0, 0, 120, 20));
     await tester.pump();
-    expect(row.answers.last, isTrue, reason: '⛔전제: the frame up shows it');
+    expect(upIn(tester, row), isTrue, reason: '⛔전제: the frame up shows it');
 
     final pixels = (await tester.runAsync(() async {
       final image =
@@ -454,20 +471,24 @@ void main() {
     expect(surface.fingerprint(), fingerprintBytes(screenOf(laidWhole)));
   });
 
-  // ↩️Till 2026-11-12 each lay waited for the GPU here, on the thread that
-  // builds the frame (the-grid-lay-waits-on-the-ui-thread).
+  // 🗣️a-block-edge-hover-jumps-its-pictures-near-the-cursor-Q3 (유저
+  // 2026-12-04, 「(가) 상한까지만 기다린다」). ↩️Till then a lay waited for no
+  // GPU here (the-grid-lay-waits-on-the-ui-thread, 관제 2026-11-12) — and
+  // till 2026-11-12, for all of it.
   testWidgets('🚨a scroll past what the screen holds lays it again waiting '
-      'for no GPU on the thread that builds the frame', (tester) async {
+      'for the GPU on the thread that builds the frame — for its bound, and '
+      'no longer', (tester) async {
     aSmallView(tester);
-    var laid = 0;
+    final bounds = <Duration>[];
     debugOpenEngineScreen = (_, width, height) async {
       surface = shownSurfaceOf(width, height);
       surfaces.add(surface);
       return ScreenTexture.debugOnSurface(
         surface,
-        done: () {
-          laid++;
-          return Future.value();
+        done: Future.value,
+        doneWithin: (bound) {
+          bounds.add(bound);
+          return appGpuEngine.doneWithin(bound);
         },
       );
     };
@@ -477,15 +498,24 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    final (waits, laidBefore) = (debugWaitsHere, laid);
+    final (waits, boundsBefore) = (debugWaitsHere, bounds.length);
     for (final to in [85.0, 0.0]) {
       scroll.jumpTo(to);
       await tester.pump();
       await tester.pump();
     }
 
-    expect(debugWaitsHere, waits, reason: 'a lay waited here');
-    expect(laid - laidBefore, 2, reason: '⛔premise: each scroll was laid');
+    expect(
+      bounds.length - boundsBefore,
+      2,
+      reason: '⛔premise: each scroll was laid',
+    );
+    expect(debugWaitsHere - waits, 2, reason: 'each lay waited here');
+    expect(
+      bounds.toSet().single,
+      lessThan(const Duration(microseconds: 8333)),
+      reason: 'by one bound, under half a frame at 120 Hz',
+    );
     expect(surface.fingerprint(), fingerprintBytes(screenOf(laidWhole)));
   });
 
@@ -588,10 +618,171 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(
-      row.answers.last,
+      upIn(tester, row),
       isTrue,
       reason: 'the frame up shows it now, and the row was asked again',
     );
+  });
+
+  // 🗣️a-block-edge-hover-jumps-its-pictures-near-the-cursor (H121, 유저
+  // 2026-12-03: 「블록 엣지에 호버할때 해당 블록에서 커서랑 가까운 일부 그림이
+  // 1프레임정도 위치가 튀엇다가 돌아와」): the frame a hover laid a block's
+  // span anew in showed the row's own drawing of it — Flutter's, not the
+  // engine's — till the GPU finished the lay. Q3 「(가) 상한까지만
+  // 기다린다」 (2026-12-04).
+  group('🚨a lay the GPU finishes within its bound is up in the frame that '
+      'laid it (H121-Q3)', () {
+    const blue = [0, 0, 255, 255];
+    // The GPU done within the bound where [within] says, else finishing at
+    // once — then, once [holding], each lay on a gate of its own.
+    var within = false;
+    var holding = false;
+    final gates = <Completer<GpuWaited?>>[];
+    final bounds = <Duration>[];
+    setUp(() {
+      (within, holding) = (false, false);
+      gates.clear();
+      bounds.clear();
+      debugOpenEngineScreen = (_, width, height) async {
+        surface = shownSurfaceOf(width, height);
+        surfaces.add(surface);
+        final texture = ScreenTexture.debugOnSurface(
+          surface,
+          done: () {
+            if (!holding) {
+              return Future.value();
+            }
+            gates.add(Completer<GpuWaited?>());
+            return gates.last.future;
+          },
+          doneWithin: (bound) {
+            bounds.add(bound);
+            return within;
+          },
+        );
+        // Read back as a picture of the view is taken
+        // ([screenDrawnAsAPicture]).
+        shownScreens[texture.textureId.value] = surface;
+        return texture;
+      };
+    });
+    tearDown(
+      () => shownScreens.removeWhere((_, shown) => surfaces.contains(shown)),
+    );
+
+    /// A row that draws itself blue over all of it where its lay is not
+    /// up, in a view keyed by the key answered — laying here, nothing laid
+    /// yet — and the GPU held.
+    Future<(_Row, GlobalKey)> aRowThatLays(WidgetTester tester) async {
+      aSmallView(tester);
+      final view = GlobalKey();
+      final row = _Row(() => tile, drawsItself: true)..layFrom(null);
+      await tester.pumpWidget(RepaintBoundary(key: view, child: aGrid(row)));
+      await tester.pump();
+      await tester.pump();
+      expect(row.laidLast, isTrue, reason: '⛔premise: the row lays here');
+      holding = true;
+      return (row, view);
+    }
+
+    /// What a picture taken of [view] shows at the row's left half and its
+    /// right, two of its pixels a logical one.
+    Future<List<List<int>>> shownAtTheRow(
+      WidgetTester tester,
+      GlobalKey view,
+    ) async {
+      final pixels = (await tester.runAsync(() async {
+        final image =
+            await (view.currentContext!.findRenderObject()!
+                    as RenderRepaintBoundary)
+                .toImage(pixelRatio: 2);
+        final bytes = await image.toByteData();
+        image.dispose();
+        return bytes!;
+      }))!;
+      return [
+        for (final (x, y) in [(80, 50), (150, 50)])
+          [
+            for (var channel = 0; channel < 4; channel++)
+              pixels.getUint8((y * 300 + x) * 4 + channel),
+          ],
+      ];
+    }
+
+    Path? shownOnly(WidgetTester tester) =>
+        TimelineGridScreenHost.debugShownOnly(
+          tester.layers.whereType<TextureLayer>().single,
+        );
+
+    testWidgets('🚨and the view shows that frame — none of what the row, '
+        'painted before the lay, drew itself of it', (tester) async {
+      final (row, view) = await aRowThatLays(tester);
+      within = true;
+
+      row.layFrom(const Rect.fromLTWH(0, 0, 120, 20));
+      await tester.pump();
+
+      expect(bounds, isNotEmpty, reason: '⛔premise: the lay waited, bounded');
+      expect(
+        row.answers.last,
+        isFalse,
+        reason: '⛔premise: painted before the lay, it drew it itself',
+      );
+      expect(gates, isEmpty, reason: 'up in its paint: none to go up later');
+      expect(shownOnly(tester), isNull, reason: 'the frame up, whole');
+      expect(
+        await shownAtTheRow(tester, view),
+        [red, green],
+        reason: 'the frame up — not what the row drew itself',
+      );
+
+      final (paints, lays) = (row.paints, bounds.length);
+      await tester.pump();
+      expect(
+        TimelineGridScreenSlot.debugShowsWhatItDrewItself(
+          tester.renderObject(find.byType(TimelineGridScreenSlot)),
+        ),
+        isFalse,
+        reason: 'after it, what it drew itself is let go of',
+      );
+      expect(
+        (row.paints, bounds.length),
+        (paints, lays),
+        reason: 'kept as the frame up shows it: asked nothing, laid nothing',
+      );
+      expect(await shownAtTheRow(tester, view), [red, green]);
+    });
+
+    testWidgets('past it the row draws it itself till the frame up shows it, '
+        'as it did', (tester) async {
+      final (row, view) = await aRowThatLays(tester);
+
+      row.layFrom(const Rect.fromLTWH(0, 0, 120, 20));
+      await tester.pump();
+
+      expect(bounds, isNotEmpty, reason: '⛔premise: the lay waited, bounded');
+      expect(gates, hasLength(1), reason: 'up once the GPU has finished it');
+      expect(row.answers.last, isFalse, reason: 'it draws it itself');
+      expect(shownOnly(tester), isNotNull, reason: 'the frame up cut under it');
+      expect(
+        await shownAtTheRow(tester, view),
+        [blue, blue],
+        reason: 'what the row drew itself',
+      );
+      final (paints, lays) = (row.paints, bounds.length);
+
+      gates.last.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(upIn(tester, row), isTrue, reason: 'the frame up shows it now');
+      expect(
+        (row.paints, bounds.length),
+        (paints, lays),
+        reason: 'kept as the frame up shows it: asked nothing, laid nothing',
+      );
+      expect(shownOnly(tester), isNull, reason: 'the frame up, whole');
+      expect(await shownAtTheRow(tester, view), [red, green]);
+    });
   });
 
   // 🗣️Card a-zoom-in-frame-lays-a-rows-cells-off-its-end-line (검증/서피스
@@ -661,7 +852,7 @@ void main() {
         await tester.pump();
         await tester.pump();
         expect(
-          row.answers.last,
+          upIn(tester, row),
           isTrue,
           reason: '⛔premise: the frame up shows what the row lays',
         );
@@ -684,7 +875,7 @@ void main() {
         }
         await tester.pump();
         await tester.pump();
-        expect(row.answers.last, isTrue, reason: 'the frame up shows it now');
+        expect(upIn(tester, row), isTrue, reason: 'the frame up shows it now');
       });
     }
 
@@ -701,7 +892,7 @@ void main() {
       await tester.pumpWidget(aGrid(row, at: 0.3));
       await tester.pump();
       await tester.pump();
-      expect(row.answers.last, isTrue, reason: '⛔premise: shown');
+      expect(upIn(tester, row), isTrue, reason: '⛔premise: shown');
       final paints = row.paints;
       gpu.hold();
 
@@ -713,7 +904,7 @@ void main() {
       expect(0.1 + 0.2, isNot(0.3), reason: '⛔premise: a float apart');
       expect(row.paints, paints + 1, reason: 'LIVENESS: laid out, painted');
       expect(
-        row.answers.last,
+        upIn(tester, row),
         isTrue,
         reason: 'the frame up shows what it lays, where it lays it',
       );
@@ -765,7 +956,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(
-      row.answers.last,
+      upIn(tester, row),
       isTrue,
       reason: '⛔premise: laid out of the view, the row takes itself as up',
     );
@@ -781,7 +972,7 @@ void main() {
     gates.last.complete();
     await tester.pump();
     await tester.pump();
-    expect(row.answers.last, isTrue, reason: 'the frame up holds it now');
+    expect(upIn(tester, row), isTrue, reason: 'the frame up holds it now');
   });
 
   testWidgets('🚨the frame up is not shown under a row that draws itself — '
@@ -842,7 +1033,7 @@ void main() {
     gates.last.complete();
     await tester.pump();
     await tester.pump();
-    expect(row.answers.last, isTrue, reason: '⛔premise: up now');
+    expect(upIn(tester, row), isTrue, reason: '⛔premise: up now');
     expect(
       TimelineGridScreenHost.debugShownOnly(
         tester.layers.whereType<TextureLayer>().single,
@@ -894,7 +1085,7 @@ void main() {
     );
     await tester.pump();
     await tester.pump();
-    expect(row.answers.last, isTrue, reason: '⛔premise: on the frame up');
+    expect(upIn(tester, row), isTrue, reason: '⛔premise: on the frame up');
     holding = true;
 
     // A step down past what the frame up has room for: laid again lower,
@@ -1933,7 +2124,7 @@ void main() {
       await tester.pump();
       await tester.pump();
     }
-    expect(moved.answers.last, isTrue, reason: '⛔premise: up on the first');
+    expect(upIn(tester, moved), isTrue, reason: '⛔premise: up on the first');
     holding = true;
 
     await tester.pumpWidget(grids(onTheSecond: true));
@@ -2019,8 +2210,10 @@ void main() {
     var three = <GpuSurface>[];
     var holding = false;
     final gates = <Completer<GpuWaited?>>[];
+    // ...and a lay done within its bound where this says so (H121-Q3).
+    var within = false;
     setUp(() {
-      holding = false;
+      (holding, within) = (false, false);
       gates.clear();
       debugOpenEngineScreen = (_, width, height) async {
         asked.add((width, height));
@@ -2036,6 +2229,7 @@ void main() {
             gates.add(Completer<GpuWaited?>());
             return gates.last.future;
           },
+          doneWithin: (_) => within,
         );
       };
     });
@@ -2086,7 +2280,7 @@ void main() {
       );
       await tester.pump();
       await tester.pump();
-      expect(row.answers.last, isTrue, reason: '⛔premise: at rest');
+      expect(upIn(tester, row), isTrue, reason: '⛔premise: at rest');
       return scroll;
     }
 
@@ -2140,7 +2334,7 @@ void main() {
       for (var frame = 0; frame < 4; frame += 1) {
         await tester.pump();
       }
-      expect(row.answers.last, isTrue, reason: '⛔premise: at rest again');
+      expect(upIn(tester, row), isTrue, reason: '⛔premise: at rest again');
       await layAhead(tester);
       expect(laidAheadOn(tester), isTrue, reason: '⛔premise: laid ahead');
       holding = true;
@@ -2151,7 +2345,7 @@ void main() {
       await tester.pump();
 
       expect(row.paints, paints + 1, reason: '⛔premise: painted at the turn');
-      expect(row.answers.last, isTrue, reason: 'up since the turn');
+      expect(upIn(tester, row), isTrue, reason: 'up since the turn');
       final up = upOf(tester);
       expect(three[up.textureId].fingerprint(), turnedTo());
       expect(TimelineGridScreenHost.debugShownOnly(up), isNull);
@@ -2160,7 +2354,7 @@ void main() {
       gates.single.complete();
       await tester.pump();
       await tester.pump();
-      expect(row.answers.last, isTrue);
+      expect(upIn(tester, row), isTrue);
       expect(TimelineGridScreenHost.debugShownOnly(upOf(tester)), isNull);
     });
 
@@ -2192,7 +2386,7 @@ void main() {
       gates.last.complete();
       await tester.pump();
       await tester.pump();
-      expect(row.answers.last, isTrue, reason: 'up now');
+      expect(upIn(tester, row), isTrue, reason: 'up now');
       expect(three[upOf(tester).textureId].fingerprint(), turnedTo());
     });
 
@@ -2230,7 +2424,7 @@ void main() {
       for (var frame = 0; frame < 4; frame += 1) {
         await tester.pump();
       }
-      expect(row.answers.last, isTrue, reason: '⛔premise: at rest again');
+      expect(upIn(tester, row), isTrue, reason: '⛔premise: at rest again');
       holding = true;
       final before = upOf(tester).textureId;
 
@@ -2383,6 +2577,37 @@ void main() {
       expect(later.answers.last, isFalse, reason: 'it draws itself');
     });
 
+    testWidgets('...and so does one once that frame is up in the frame that '
+        'laid it (H121-Q3)', (tester) async {
+      final own = ValueNotifier(0);
+      addTearDown(own.dispose);
+      final row = _Row(() => tile)..ahead = aTurn;
+      final later = _Row(() => tile, changed: own)
+        ..ahead = aTurn
+        ..layFrom(const Rect.fromLTWH(0, 0, 60, 20));
+      final scroll = await standing(tester, row, second: later);
+      await layAhead(tester);
+      expect(
+        laidAheadOn(tester, bothTurnedTo()),
+        isTrue,
+        reason: '⛔premise: laid ahead',
+      );
+      (holding, within) = (true, true);
+      scroll.jumpTo(180);
+      await tester.pump();
+      final paints = later.paints;
+      row.layFrom(const Rect.fromLTWH(0, 0, 60, 20));
+      await tester.pump();
+      await tester.pump();
+      expect(gates, isEmpty, reason: '⛔premise: up in the frame laid in');
+      expect(later.paints, paints, reason: '⛔premise: not painted since');
+
+      later.layFrom(const Rect.fromLTWH(0, 0, 120, 20));
+      await tester.pump();
+
+      expect(later.answers.last, isFalse, reason: 'it draws itself');
+    });
+
     testWidgets('nothing is laid ahead while a frame laid is not up yet — '
         'no row is asked what it lays there — and it is once that frame '
         'is up', (tester) async {
@@ -2436,7 +2661,7 @@ void main() {
       for (var frame = 0; frame < 4; frame += 1) {
         await tester.pump();
       }
-      expect(row.answers.last, isTrue, reason: '⛔premise: at rest again');
+      expect(upIn(tester, row), isTrue, reason: '⛔premise: at rest again');
       holding = true;
       await layAhead(tester);
       expect(asked, isPositive);
@@ -2496,9 +2721,13 @@ void main() {
 /// screen takes it ([TimelineGridScreenSlot.laying]) — the whole, till
 /// [layFrom] names another, or none, and paints it again — [times] over.
 class _Row extends CustomPainter {
-  _Row(this._tile, {this.times = 1, ValueNotifier<int>? changed})
-    : _changes = changed ?? _changed,
-      super(repaint: changed ?? _changed);
+  _Row(
+    this._tile, {
+    this.times = 1,
+    this.drawsItself = false,
+    ValueNotifier<int>? changed,
+  }) : _changes = changed ?? _changed,
+       super(repaint: changed ?? _changed);
 
   final TimelineGridTilePicture Function() _tile;
   final int times;
@@ -2519,11 +2748,18 @@ class _Row extends CustomPainter {
   /// Whether its last paint could lay its tile.
   bool laidLast = false;
 
+  /// Whether it draws itself what a lay answers the frame up does not show:
+  /// blue, over all of it.
+  final bool drawsItself;
+
   /// What each lay answered: whether the frame up showed it.
   final answers = <bool>[];
 
-  /// How many times it was painted.
+  /// How many times it was painted — not counting a paint as the frame up
+  /// shows it once it is up ([TimelineGridScreenSlot.debugPaintsAsUp]),
+  /// whose lays answer apart ([answersAsUp]).
   int paints = 0;
+  final answersAsUp = <bool>[];
 
   /// What it says it lays where the next page's turn stands it
   /// ([TimelineGridScreenLaying.laysAhead]) — nothing, where null.
@@ -2531,7 +2767,10 @@ class _Row extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    paints += 1;
+    final asUp = TimelineGridScreenSlot.debugPaintsAsUp;
+    if (!asUp) {
+      paints += 1;
+    }
     final laying = TimelineGridScreenSlot.laying;
     laidLast = laying != null;
     if (_from case final from?) {
@@ -2542,7 +2781,13 @@ class _Row extends CustomPainter {
               onto: Rect.fromLTRB(inset, 0, size.width, size.height),
             ))
             case final up?) {
-          answers.add(up);
+          (asUp ? answersAsUp : answers).add(up);
+          if (drawsItself && !up) {
+            canvas.drawRect(
+              Offset.zero & size,
+              Paint()..color = const Color(0xFF0000FF),
+            );
+          }
         }
       }
     }

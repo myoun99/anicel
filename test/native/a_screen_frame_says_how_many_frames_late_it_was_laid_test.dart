@@ -84,6 +84,52 @@ void main() {
     expect(ScreenFramesLate.newest, [0]);
   });
 
+  // 🗣️a-block-edge-hover-jumps-its-pictures-near-the-cursor-Q3 (유저
+  // 2026-12-04, 「(가) 상한까지만 기다린다」): a frame its paint names a
+  // bound for is waited for that long on the thread that paints.
+  for (final within in [true, false]) {
+    testWidgets('a frame the GPU finishes ${within ? 'within' : 'past'} the '
+        'bound its paint names is laid by '
+        '${within ? 'that frame — none late, and nobody told' : 'the next — '
+                  'one late, and told'}', (tester) async {
+      final gates = <Completer<GpuWaited?>>[];
+      final bounds = <Duration>[];
+      final screen = ScreenTexture.debugInTurn(
+        {
+          for (var i = 0; i < surfaces.length; i += 1)
+            shownFirst + i: surfaces[i],
+        },
+        done: () {
+          final gate = Completer<GpuWaited?>();
+          gates.add(gate);
+          return gate.future;
+        },
+        doneWithin: (bound) {
+          bounds.add(bound);
+          return within;
+        },
+      );
+      var told = 0;
+      screen.putUp = ({required behind}) => told += 1;
+      const bound = Duration(milliseconds: 4);
+
+      await tester.pumpWidget(
+        CustomPaint(painter: _PresentsInItsPaint(screen, upWithin: bound)),
+      );
+      if (!within) {
+        expect(screen.showsAFrame, isFalse, reason: 'not up in its paint');
+        gates.single.complete();
+        await tester.pump();
+      }
+
+      expect(bounds, [bound], reason: 'waited for, that long');
+      expect(gates, hasLength(within ? 0 : 1));
+      expect(screen.showsAFrame, isTrue);
+      expect(ScreenFramesLate.newest, [if (within) 0 else 1]);
+      expect(told, within ? 0 : 1);
+    });
+  }
+
   test('a frame drawn ahead — asked for by no frame — says no '
       'lateness', () async {
     final (:screen, :gates) = aScreen();
@@ -158,15 +204,17 @@ void main() {
   });
 }
 
-/// Presents a frame on [screen] as it paints — a box laying its screen.
+/// Presents a frame on [screen] as it paints — a box laying its screen —
+/// up in that paint where the GPU finishes it [upWithin].
 class _PresentsInItsPaint extends CustomPainter {
-  _PresentsInItsPaint(this.screen);
+  _PresentsInItsPaint(this.screen, {this.upWithin});
 
   final ScreenTexture screen;
+  final Duration? upWithin;
 
   @override
   void paint(Canvas canvas, Size size) =>
-      screen.present((_) {}, drawnFor: Object());
+      screen.present((_) {}, drawnFor: Object(), upWithin: upWithin);
 
   @override
   bool shouldRepaint(_PresentsInItsPaint oldDelegate) => true;

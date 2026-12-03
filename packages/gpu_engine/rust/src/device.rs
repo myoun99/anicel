@@ -3625,6 +3625,32 @@ pub unsafe extern "C" fn gpu_engine_done_waited(engine: *const Engine, wait: u64
     true
 }
 
+/// Whether the GPU finished, within `micros` microseconds, all that was
+/// submitted before this ask, as [`Engine::done_then`] tells it — the caller
+/// waiting that long and no longer, outside the driver: a thread of the
+/// engine's polls ([`Engine::done_waited`]). Past it, false; the wait goes
+/// on for no one. Counted as a wait of this thread's
+/// ([`gpu_engine_waits_here`]).
+///
+/// 🗣️a-block-edge-hover-jumps-its-pictures-near-the-cursor-Q3 (유저
+/// 2026-12-04, 「(가) 상한까지만 기다린다」): the timeline grid's screen
+/// waits for its frame this long in the frame that asked for it, and puts
+/// it up there where the GPU finished.
+///
+/// # Safety
+/// `engine` is live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_done_within(engine: *const Engine, micros: u64) -> bool {
+    // SAFETY: see the function's contract.
+    let engine = unsafe { &*engine };
+    WAITED_HERE.with(|waited| waited.set(waited.get() + 1));
+    let (tell, told) = mpsc::sync_channel(1);
+    engine.done_waited(WAIT_LIMIT, move |done| {
+        let _ = tell.send(done.is_ok());
+    });
+    told.recv_timeout(Duration::from_micros(micros)).unwrap_or(false)
+}
+
 /// What `engine`'s compiler made since it opened ([`Compiles`]) into
 /// `into` — six words: pipelines made, the microseconds they took in all,
 /// the longest of them, compiles under way now, composite passes run on the
@@ -4196,6 +4222,32 @@ mod tests {
         assert!(polled >= in_the_driver - Duration::from_millis(50), "its poll stood in the driver: {polled:?}");
         // SAFETY: as above.
         assert!(!unsafe { gpu_engine_done_waited(engine, wait, into.as_mut_ptr()) }, "taken, kept no more");
+    }
+
+    // 🚨A wait within a bound (H121-Q3, 유저 2026-12-04): its caller stays
+    // that long and no longer — false past it, behind a body that stands in
+    // turn longer, and true once the GPU is through, well inside it.
+    #[test]
+    fn a_wait_within_a_bound_stays_that_long_and_no_longer() {
+        use super::{gpu_engine_done_within, gpu_engine_stand_still};
+        use std::time::{Duration, Instant};
+        let turn = a_device_of_its_own();
+        let engine = &turn.engine();
+        let bound = Duration::from_millis(40);
+        // SAFETY: `engine` is live.
+        unsafe { gpu_engine_stand_still(engine, 400) };
+        let asked = Instant::now();
+        // SAFETY: as above.
+        let finished = unsafe { gpu_engine_done_within(engine, bound.as_micros() as u64) };
+        let stayed = asked.elapsed();
+        assert!(!finished, "the body before it stood longer than the bound");
+        assert!(stayed >= bound, "it stayed the bound out: {stayed:?}");
+        assert!(stayed < Duration::from_millis(300), "and no longer: {stayed:?}");
+        let deadline = Instant::now() + IN_TIME;
+        // SAFETY: as above.
+        while !unsafe { gpu_engine_done_within(engine, bound.as_micros() as u64) } {
+            assert!(Instant::now() < deadline, "the GPU was never through");
+        }
     }
 
     // 🚨A wait no caller stays for is told at its limit that the GPU did

@@ -347,6 +347,11 @@ external bool doneWaited(
   Pointer<Uint64> into,
 );
 
+@Native<Bool Function(Pointer<Engine>, Uint64)>(
+  symbol: 'gpu_engine_done_within',
+)
+external bool doneWithin(Pointer<Engine> engine, int micros);
+
 @Native<Size Function(Pointer<Engine>, Uint64, Pointer<Uint8>, Size)>(
   symbol: 'gpu_engine_done_failure',
 )
