@@ -584,10 +584,10 @@ void main() {
       RowPictureSteps.landed(15000);
       now = 50000;
       RowPictureSteps.waited(4000);
-      RowPictureSteps.hydrated(2000);
       RowPictureSteps.landed(20000);
       now = 120000;
       RowPictureSteps.waited(6000);
+      RowPictureSteps.hydrated(2000);
       RowPictureSteps.landed(70000);
       FrameStats.debugFeed(<FrameTiming>[_frame(uiMs: 1, rasterMs: 1)]);
       FrameStats.publish();
@@ -608,17 +608,18 @@ void main() {
           first: (
             makingMicros: 30000,
             waitedMicros: 4000,
-            hydratedMicros: 2000,
+            hydratedMicros: 0,
           ),
         ),
         reason: 'the two asked before the row stood big are not of it — '
             'one landed after; the 20 ms between the other two is the wait. '
-            'Each picture\'s waits are its own: the last told no decode',
+            'Each picture\'s waits are its own: the first told no decode, '
+            'and the one before it did',
       );
       expect(FrameStatsLines.warm(stats).sublist(1), [
         'ROWPIC  p50  30.0  p95  50.0  since big 2 pics  last 100.0 ms  '
             'making 80.0 ms',
-        ' quiet  waits 10.0 ms  first making 30.0  wait 4.0  hydrate 2.0 ms',
+        ' quiet  waits 10.0 ms  first making 30.0  wait 4.0  hydrate 0.0 ms',
       ]);
 
       now = 130000;

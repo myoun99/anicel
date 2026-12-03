@@ -163,6 +163,18 @@ void main() {
       (makingMicros: 3000, waitedMicros: 0, hydratedMicros: 0),
       reason: 'the waits told while it was shut are none of it',
     );
+
+    RowPictureSteps.waited(4000);
+    RowPictureSteps.hydrated(1000);
+    RowPictureSteps.forget();
+    RowPictureSteps.stoodBig();
+    now = 12000;
+    RowPictureSteps.landed(10000);
+    expect(
+      RowPictureSteps.sinceBig?.first,
+      (makingMicros: 2000, waitedMicros: 0, hydratedMicros: 0),
+      reason: 'nor the waits told before a forget',
+    );
   });
 
   test('a row pressed big starts the count again; pressed back, it does '
