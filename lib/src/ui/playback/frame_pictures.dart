@@ -65,10 +65,64 @@ typedef _Stood = ({
   bool stoodIn,
   FramePage page,
   FramePictureKey key,
-  List<({BrushFrameKey cel, int revision, bool drawn})> cels,
+  _CelsAsRead cels,
   List<FxPluginRun> runs,
   _CelsStamp celsRead,
 });
+
+/// The cels a frame's key read ([FramePictures._stoodNow]), bottom to top,
+/// each at the revision and the drawn-ness it was read at: its cels in one
+/// list, and those two of each in another, at the same place.
+///
+/// 🚨NOT A RECORD A CEL: a reading is kept for every frame a walk signs
+/// (above). 🔬A record each was 17.4 of the 61.9 MB the UI isolate's live
+/// heap grew by over ten seconds of conte play on the Surface's 1500-cut
+/// test file — 365,900 of them beside the lists that held them (12-03,
+/// card conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file).
+final class _CelsAsRead {
+  _CelsAsRead(List<CelAsOf> read)
+    : _cels = List.generate(read.length, (at) => read[at].cel, growable: false),
+      _asRead = List.generate(read.length, (at) {
+        final (:revision, :drawn, cel: _) = read[at];
+        return revision * 2 + (drawn ? 1 : 0);
+      }, growable: false);
+
+  final List<BrushFrameKey> _cels;
+
+  /// Each cel's revision twice over, and one more where it was drawn.
+  final List<int> _asRead;
+
+  /// The cels the frame's picture is drawn of, bottom to top: those its
+  /// tree stacks that were drawn as it was read
+  /// ([FramePictures._drawn]).
+  List<BrushFrameKey> get drawn => [
+    for (var at = 0; at < _cels.length; at++)
+      if (_asRead[at].isOdd) _cels[at],
+  ];
+
+  /// Whether each stands as [stands] answers of it as it was read.
+  bool every(
+    bool Function(
+      BrushFrameKey cel, {
+      required int revision,
+      required bool drawn,
+    })
+    stands,
+  ) {
+    for (var at = 0; at < _cels.length; at++) {
+      final read = _asRead[at];
+      final drawn = read.isOdd;
+      final revision = (read - (drawn ? 1 : 0)) ~/ 2;
+      if (!stands(_cels[at], revision: revision, drawn: drawn)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// Whether any of them is one [test] answers of.
+  bool any(bool Function(BrushFrameKey cel) test) => _cels.any(test);
+}
 
 /// What a frame's key read of its cels moves with ([FramePictures._celsNow]):
 /// any cel's revision, any crossing empty ↔ drawn, any cel noted as one
@@ -573,13 +627,6 @@ class FramePictures implements PlaybackPictures {
   @visibleForTesting
   int get treesInTheMaking => _treesInTheMaking.length;
 
-  /// The cels [stood]'s picture is drawn of, bottom to top: those its tree
-  /// stacks that were drawn as it was read ([_drawn]).
-  static Iterable<BrushFrameKey> _drawnCelsOf(_Stood stood) => [
-    for (final at in stood.cels)
-      if (at.drawn) at.cel,
-  ];
-
   /// [picture]'s reading kept under [stamp] where it stands ([_standing]) —
   /// null where none is kept, or what it read moved.
   _Stood? _keptStanding(DemandedPicture picture, Object stamp) {
@@ -624,7 +671,8 @@ class FramePictures implements PlaybackPictures {
   bool _celsStand(_Stood kept) {
     _celsReadAgain += 1;
     return kept.cels.every(
-      (at) => at.revision == _revisionOf(at.cel) && at.drawn == _drawn(at.cel),
+      (cel, {required revision, required drawn}) =>
+          revision == _revisionOf(cel) && drawn == _drawn(cel),
     );
   }
 
@@ -674,7 +722,7 @@ class FramePictures implements PlaybackPictures {
         page: page,
         readAs: (cel) => read[cel],
       ),
-      cels: cels,
+      cels: _CelsAsRead(cels),
       runs: pluginRunsOf(nodes),
       celsRead: celsRead,
     );
@@ -769,7 +817,7 @@ class FramePictures implements PlaybackPictures {
     final stood = _standing(picture);
     return (
       state: _stateAt(stood.key),
-      cannotRead: stood.cels.any((at) => layerImages.unreadable.has(at.cel)),
+      cannotRead: stood.cels.any(layerImages.unreadable.has),
     );
   }
 
@@ -827,9 +875,9 @@ class FramePictures implements PlaybackPictures {
   @override
   Future<int> bytesToMake(DemandedPicture picture) async {
     final canvasSize = pageOf(picture).canvasSize;
-    final inHand = _drawnCelsOf(
-      _standing(picture),
-    ).every((cel) => _aheadLooks.holds(cel, canvasSize: canvasSize));
+    final inHand = _standing(
+      picture,
+    ).cels.drawn.every((cel) => _aheadLooks.holds(cel, canvasSize: canvasSize));
     if (!inHand) {
       return EngineStackScreen.bytesOver(canvasSize.canvasRect);
     }
@@ -878,7 +926,7 @@ class FramePictures implements PlaybackPictures {
     _inTheMaking.add(ahead);
     try {
       await _aheadLooks.ahead(
-        _drawnCelsOf(_standing(picture)),
+        _standing(picture).cels.drawn,
         canvasSize: pageOf(picture).canvasSize,
         into: ahead,
       );
