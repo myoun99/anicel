@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../core/neighbour_pairs.dart';
 import '../models/canvas_point.dart';
 import 'bezier_laying.dart';
@@ -138,10 +140,21 @@ List<_Piece> _quadraticChain(List<CanvasPoint> points, List<double> places) {
   ];
 }
 
-/// A Catmull–Rom spline through the standing [points], its ends mirrored so
-/// the first and last pieces leave and arrive along the line — each piece
-/// as the cubic Bézier it is, its controls a sixth of its neighbours' span
-/// past its ends.
+/// A centripetal Catmull–Rom spline through the standing [points], its ends
+/// mirrored so the first and last pieces leave and arrive along the line —
+/// each piece as the cubic Bézier it is ([_control]).
+///
+/// 🚨CENTRIPETAL, NOT UNIFORM (every-path-takes-every-point-the-os-saw,
+/// 검증/서피스 2026-12-03 11:0x): the wobble's pass keeps points as far
+/// apart as the line's bends are — two close together where the steadied
+/// line cut a corner, their neighbours a run away — and a uniform spline
+/// turned each end of the short piece between them by its neighbours' long
+/// span: the piece swung out past the corner and back. 🔬The new project's
+/// own pen (手ブレ補正 54 · 描いた後に補正 42) left a knob outside each
+/// upward corner of a drawn zigzag on the Surface; a 20 px flat between two
+/// 140 px runs went 3.9 px out past it and back along x, where this goes
+/// 0.8 px out and on. ↩️It was uniform (F-418, 2026-10-20, the session's pick:
+/// its controls a sixth of the neighbours' span past each end).
 List<_Piece> _spline(List<CanvasPoint> points, List<double> places) {
   final last = points.length - 1;
   CanvasPoint pointAt(int i) => i < 0
@@ -149,24 +162,38 @@ List<_Piece> _spline(List<CanvasPoint> points, List<double> places) {
       : i > last
       ? _mirrored(points[last], points[last - 1])
       : points[i];
-  CanvasPoint past(CanvasPoint end, CanvasPoint from, CanvasPoint to) =>
-      CanvasPoint(
-        x: end.x + (to.x - from.x) / 6,
-        y: end.y + (to.y - from.y) / 6,
-      );
   return [
     for (var i = 0; i < last; i += 1)
       (
         controls: [
           points[i],
-          past(points[i], pointAt(i - 1), points[i + 1]),
-          past(points[i + 1], pointAt(i + 2), points[i]),
+          _control(pointAt(i - 1), points[i], points[i + 1]),
+          _control(pointAt(i + 2), points[i + 1], points[i]),
           points[i + 1],
         ],
         fromAt: places[i],
         toAt: places[i + 1],
       ),
   ];
+}
+
+/// The control past [end] toward [next] of a centripetal Catmull–Rom piece,
+/// [before] the point on [end]'s other side — each span weighed by its
+/// square root (Yuksel, Schaefer & Keyser 2011, the cubic Bézier of a
+/// Catmull–Rom piece of α ½). On [end] where either span is none.
+CanvasPoint _control(CanvasPoint before, CanvasPoint end, CanvasPoint next) {
+  final behind = before.distanceTo(end);
+  final ahead = end.distanceTo(next);
+  if (behind == 0 || ahead == 0) {
+    return end;
+  }
+  final (b, a) = (math.sqrt(behind), math.sqrt(ahead));
+  final atEnd = 2 * behind + 3 * b * a + ahead;
+  final over = 3 * b * (b + a);
+  return CanvasPoint(
+    x: (behind * next.x - ahead * before.x + atEnd * end.x) / over,
+    y: (behind * next.y - ahead * before.y + atEnd * end.y) / over,
+  );
 }
 
 CanvasPoint _mirrored(CanvasPoint end, CanvasPoint next) =>
