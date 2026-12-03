@@ -2597,10 +2597,9 @@ class FrameRangeMoveDrag {
     // the-conte-panel-and-the-timeline-answer-one-hand-two-ways ②): the
     // conte's ride carries the band to another seat here, and the panel
     // stood on the seat the drag began on while the timeline stood where
-    // the block went.
-    if (landedSelection?.layerId != _selectionBefore.layerId) {
-      _standOnTheAnchor(landedSelection);
-    }
+    // the block went. It stands as every other commit does, whether or not
+    // the ride changed seats.
+    _standOnTheAnchor(landedSelection);
     _changes.warmActiveCut();
     _changes.notifyChanged();
   }
