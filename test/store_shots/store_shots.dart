@@ -139,10 +139,6 @@ Future<void> dropInATab(
       tester,
       () => projects.sessions.length == tabs &&
           find.byType(AppProgressDialog).evaluate().isEmpty,
-      // A run's first open, at Idle beside other runs, took past the
-      // minute a wait gives (12-03: 1-animation and 6-export-cels, each
-      // the first of its run).
-      patience: const Duration(minutes: 5),
       beat: const Duration(milliseconds: 1),
       step: const Duration(milliseconds: 50),
     ),
