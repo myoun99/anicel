@@ -3268,6 +3268,11 @@ pub struct BlocksReport {
 pub unsafe extern "C" fn gpu_engine_blocks(engine: *const Engine, report: *mut BlocksReport) {
     // SAFETY: see the function's contract.
     let engine = unsafe { &*engine };
+    // What the ask before read, taken BEFORE this ask's read is handed on:
+    // read after, it raced the engine's thread, which — idle — had it
+    // done first, and a first ask said the blocks (12-03, the debug
+    // window's pin red then green in one run).
+    let said = *engine.blocks.said();
     let (kept, its) = (engine.blocks.clone(), Sent(engine.clone()));
     engine.posted(move || {
         let engine = its.taken();
@@ -3281,7 +3286,6 @@ pub unsafe extern "C" fn gpu_engine_blocks(engine: *const Engine, report: *mut B
         }
         Some(())
     });
-    let said = *engine.blocks.said();
     // SAFETY: see the function's contract.
     unsafe { report.write(said) };
 }

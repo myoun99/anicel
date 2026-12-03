@@ -81,7 +81,12 @@ void main() {
       side,
       side,
     );
-    expect(engine.allocatorBlocks, isNotNull, reason: 'asks for a read');
+    expect(
+      engine.allocatorBlocks!.allocated,
+      lessThan(before.allocated + side * side * 4),
+      reason: 'an ask says what the ask before it read — the picture made '
+          'since is not among it till the next',
+    );
     await engine.done();
     final after = engine.allocatorBlocks!;
     expect(picture, isNotNull, reason: 'held till the read');
