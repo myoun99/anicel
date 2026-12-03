@@ -62,13 +62,23 @@ pub(crate) fn given(
     let copied = band.as_ref().map_or(0, |(_, bytes)| bytes.end - bytes.start);
     let size = words.len() as u64 * 4 + copied;
     fits(engine, &[size], std::iter::empty())?;
+    // Made holding its words, as a filled buffer is (`Engine::filled`): no
+    // write of the queue's, which would run at the head of the submit, past
+    // the parts the bodies before it left on the shared encoder
+    // (`Encoding`, device.rs).
     let given = engine.device().create_buffer(&wgpu::BufferDescriptor {
         label: Some("pass given"),
         size,
         usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
+        mapped_at_creation: size > 0,
     });
-    engine.queue.write_buffer(&given, 0, &le_bytes(words));
+    if size > 0 {
+        let bytes = le_bytes(words);
+        if let Ok(mut mapped) = given.get_mapped_range_mut(..) {
+            mapped.slice(..bytes.len()).copy_from_slice(&bytes);
+        }
+        given.unmap();
+    }
     if let Some((from, bytes)) = band {
         encoder.copy_buffer_to_buffer(from, bytes.start, &given, size - copied, copied);
     }
