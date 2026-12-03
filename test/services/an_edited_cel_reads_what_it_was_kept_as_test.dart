@@ -92,15 +92,31 @@ void main() {
   }
 
   /// The cel — a shell a use took — hot no more, as a full pool has one
-  /// let go whose slots went: the looks' shell again, its tiles written
-  /// down still. The engine holds no slot from here, so a tile read is
-  /// read where its bytes are kept.
+  /// let go whose slots went: its tiles written down still, and no shell
+  /// of the looks' — one not whole is not kept for them. The engine holds
+  /// no slot from here, so a tile read is read where its bytes are kept.
   void cooled() {
     engine
       ..whole = false
       ..slots = false;
     store.coolWhereTheEngineLetGo(f);
     expect(store.hotBakedSurfaceOrNull(f), isNull, reason: '⛔premise');
+  }
+
+  /// The cel — a shell a use took — hot no more as the line lets go of its
+  /// head, the engine holding it whole: the looks' shell again, its tiles
+  /// written down still.
+  Future<void> cooledWhole() async {
+    final budget = store.hotCelByteBudget;
+    // Newer, with bytes here: the line is over by it, and the newest
+    // never cools.
+    store.storeBakedSurface(named('g'), cel(1, 1));
+    store.hotCelByteBudget = 0;
+    store.coolToBudget();
+    await store.drainCooling();
+    store.hotCelByteBudget = budget;
+    expect(store.hotBakedSurfaceOrNull(f), isNull, reason: '⛔premise');
+    expect(store.shells, hasLength(1), reason: '⛔premise: the looks\'');
   }
 
   /// [from] drawn on at its right tile alone, and stored.
@@ -300,7 +316,7 @@ void main() {
       savedAs(cel(4, 9));
       store.letGoOfBytesTheEngineHolds();
       expect(store.keptBytesHeldOn, 1, reason: '⛔premise: one waits');
-      cooled();
+      await cooledWhole();
       waitsNoMore(steppedBack);
 
       store.letGoOfBytesTheEngineHolds();
@@ -308,6 +324,10 @@ void main() {
 
       expect(store.keptBytesHeldOn, 0);
       expect(store.coldBakedBytes, 0);
+      // The engine lets go of it after: read where its bytes are kept.
+      engine
+        ..whole = false
+        ..slots = false;
       expect(leftAlone.hasItsBytesHere, isFalse);
       expect(
         leftAlone.pixels,

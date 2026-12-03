@@ -1445,13 +1445,7 @@ class BrushFrameStore {
     if (kept == null || hot == null || !_holdsWhatARestLetsGo(hot)) {
       return false;
     }
-    final canvasSize = kept.ref.canvasSize;
-    final from = _keptBytesOf(key);
-    final shell = _celShells.shellOf(
-      hot,
-      readAgain: () => _readAgain(from, canvasSize),
-      lost: () => _shellLost(key),
-    );
+    final shell = _shellOfKept(key, hot, kept.ref.canvasSize);
     if (shell == null || identical(shell, hot)) {
       return false;
     }
@@ -2145,17 +2139,29 @@ class BrushFrameStore {
         sourceRevisionOf(key) != revision) {
       return;
     }
-    final from = _keptBytesOf(key);
-    final shell = _celShells.shellOf(
-      looked,
-      readAgain: () => _readAgain(from, canvasSize),
-      lost: () => _shellLost(key),
-    );
+    final shell = _shellOfKept(key, looked, canvasSize);
     if (shell == null) {
       _shells.remove(key);
       return;
     }
     _shells[key] = (ref: ref, shell: shell);
+  }
+
+  /// [surface] made a shell of [key]'s cel ([CelShells.shellOf]): a tile
+  /// of it whose slot the engine lets go reads the cel's kept bytes at
+  /// [canvasSize] again ([_readAgain]), and the first slot let go is told
+  /// to this store ([_shellLost]).
+  BitmapSurface? _shellOfKept(
+    BrushFrameKey key,
+    BitmapSurface surface,
+    CanvasSize canvasSize,
+  ) {
+    final from = _keptBytesOf(key);
+    return _celShells.shellOf(
+      surface,
+      readAgain: () => _readAgain(from, canvasSize),
+      lost: () => _shellLost(key),
+    );
   }
 
   /// The engine let go of a slot a tile of [key]'s shell held
