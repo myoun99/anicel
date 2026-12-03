@@ -818,6 +818,43 @@ void main() {
       expect(_blocks(_layer(s, 'b')), {3: 4});
     });
 
+    test('a band the move left over the folder and a row outside grows, at '
+        'a shove, over the folder\'s block its rows came to hold — F-264 '
+        '「블록이 범위안에 들어오면 선택범위가 커져야」', () {
+      final s = _session(_stack(over: const {1: 2}));
+      s.updateFrameRangeSelectionDrag(
+        layerId: const LayerId('over'),
+        anchorIndex: 1,
+        headIndex: 1,
+        headLayerId: _folder,
+      );
+      s.rangeMove.beginFrameRangeMoveDrag(const LayerId('over'));
+      s.rangeMove.updateFrameRangeMoveDrag(frameDelta: 2);
+      s.rangeMove.endFrameRangeMoveDrag();
+      expect(
+        _blocks(_band(s)),
+        {2: 8},
+        reason: '⛔전제: a\'s block at 8 touches b\'s, moved to 4..8',
+      );
+      final stood = s.frameRangeSelection.value!;
+      expect(
+        (stood.startIndex, stood.endIndexExclusive),
+        (2, 8),
+        reason: '⛔전제: the move\'s band stands on its rows\' own blocks',
+      );
+
+      s.blockShift.pushFrames(1);
+
+      expect(_blocks(_layer(s, 'over')), {4: 2}, reason: '⛔전제: shoved');
+      final grown = s.frameRangeSelection.value!;
+      expect(
+        (grown.startIndex, grown.endIndexExclusive),
+        (2, 10),
+        reason: 'the folder\'s block 2..10 is what its rows hold, and the '
+            'band cut it at 8 — a shove\'s growth reads a folder so',
+      );
+    });
+
     test('a folded folder moves what it holds all the same, and a folder '
         'inside one moves only its own', () {
       final s = _session([
