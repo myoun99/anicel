@@ -123,6 +123,11 @@ void main() {
       hasLength(1),
     );
     expect(rectOf(tester, 'between').width, 0, reason: 'no wider than one row');
+    expect(
+      cancel.left - folder.right,
+      16,
+      reason: 'wide enough for every gap — the ends one apart on each side',
+    );
   });
 
   testWidgets('the cells no button takes are what lies between — beside '

@@ -490,7 +490,7 @@ class AppWindow extends StatelessWidget {
     leading: leadingActions.length,
     children: [
       for (final action in leadingActions) AppWindowActionButton(action),
-      _LendsNoWidth(child: footerBetween ?? const SizedBox.shrink()),
+      footerBetween ?? const SizedBox.shrink(),
       for (final action in _laidActions) AppWindowActionButton(action),
     ],
   );
