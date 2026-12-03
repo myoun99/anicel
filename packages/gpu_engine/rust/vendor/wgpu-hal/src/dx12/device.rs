@@ -474,6 +474,19 @@ impl super::Device {
         self.compile_cache.keep_in(folder);
     }
 
+    /// ANICEL — not wgpu's: reads what DXC made before the app was
+    /// installed in `folder` — baked with it — where
+    /// [`Self::keep_shaders_in`]'s folder has it not (`crate::auxil::compile_cache`).
+    pub fn read_baked_shaders_from(&self, folder: Option<std::path::PathBuf>) {
+        self.compile_cache.read_baked_from(folder);
+    }
+
+    /// ANICEL — not wgpu's: how many compiles of this device the folder
+    /// [`Self::read_baked_shaders_from`] names has answered.
+    pub fn dxil_found_baked(&self) -> u64 {
+        self.compile_cache.found_baked(Made::Dxil)
+    }
+
     /// ANICEL — not wgpu's: how many compiles of this device the folder
     /// [`Self::keep_shaders_in`] names has answered, DXC asked for none of
     /// them.

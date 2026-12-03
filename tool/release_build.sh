@@ -35,9 +35,16 @@ esac
 commit=$(git rev-parse --short=7 HEAD) || exit 1
 echo "build number: $number, commit: $commit"
 
-exec flutter build "$platform" --release \
+flutter build "$platform" --release \
   --build-number="$number" \
   --dart-define=ANICEL_BUILD="$number" \
   --dart-define=ANICEL_COMMIT="$commit" \
   --dart-define=ANICEL_APTABASE_KEY="$aptabase_app_key" \
-  "$@"
+  "$@" || exit $?
+
+# 🗣️유저 2026-12-03 (the-wait-window-stands-seven-seconds-on-the-surface-Q3,
+# 「윈도 빌드에 DXIL 을 구워 넣는다」): every Windows build, wherever it is
+# made, carries what DXC makes of all the app compiles ahead.
+if [ "$platform" = windows ]; then
+  bash tool/bake_dxil.sh || exit $?
+fi

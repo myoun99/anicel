@@ -438,12 +438,21 @@ pub fn shader_compiler() -> wgpu::Dx12Compiler {
 
 /// What DXC and the driver make for `device` kept in `folder`, or nowhere
 /// where it is `None` (vendor/wgpu-hal, auxil/compile_cache.rs — Vulkan's
-/// by the same code).
+/// by the same code) — and what DXC made before the app was installed read
+/// from the folder baked beside the engine ([`baked_beside_engine`]).
 pub fn keep_shaders(device: &wgpu::Device, folder: Option<PathBuf>) {
-    // SAFETY: names only where the hal device keeps what it made.
+    // SAFETY: names only where the hal device keeps and reads what was made.
     if let Some(hal_device) = unsafe { device.as_hal::<Dx12>() } {
         hal_device.keep_shaders_in(folder);
+        hal_device.read_baked_shaders_from(baked_beside_engine());
     }
+}
+
+/// How many of `device`'s shaders the folder baked beside the engine has
+/// answered, DXC asked for none of them ([`keep_shaders`]).
+pub fn shaders_found_baked(device: &wgpu::Device) -> Option<u64> {
+    // SAFETY: only reads a count.
+    unsafe { device.as_hal::<Dx12>() }.map(|hal_device| hal_device.dxil_found_baked())
 }
 
 /// How many of `device`'s pipelines the folder it keeps them in has
@@ -470,6 +479,35 @@ fn dxcompiler() -> PathBuf {
 /// NATIVE_ASSETS_DIR), and the build hook ships dxcompiler.dll as one.
 /// Empty if the module cannot be named — a path that loads nothing.
 fn beside_engine() -> PathBuf {
+    named_beside_engine("dxcompiler.dll").unwrap_or_default()
+}
+
+/// The folder of what DXC made of the app's shaders as its Windows build
+/// was made, beside the module this code is in — for each shader model a
+/// device may ask for its own (tool/release_build.sh, the bake).
+///
+/// 🗣️유저 2026-12-03 (the-wait-window-stands-seven-seconds-on-the-surface-Q3,
+/// 「윈도 빌드에 DXIL 을 구워 넣는다」). ⚖️EVERY MODEL BAKED, NO CEILING ON
+/// THE MODEL A DEVICE COMPILES FOR (브러시/렌더링 12-03, the card's 16:48 —
+/// a technical pick the card left to it): the same HLSL compiled for 6.0 or
+/// 6.5 ran the composite 9–14% slower on the GPU than for 6.7 or 6.8 —
+/// 🔬RTX 4080, `what_a_picture_made_at_the_canvas_costs`, two runs each —,
+/// and where that edge lies is each vendor's. Baked for each model, a
+/// device reads what it compiles today.
+pub(crate) fn baked_beside_engine() -> Option<PathBuf> {
+    named_beside_engine("dxil")
+}
+
+/// `name` beside the module this code is in — none where the module
+/// cannot be named.
+fn named_beside_engine(name: &str) -> Option<PathBuf> {
+    let module = engine_module();
+    (!module.as_os_str().is_empty()).then(|| module.with_file_name(name))
+}
+
+/// The module this code is in, by its whole path — empty if it cannot be
+/// named.
+fn engine_module() -> PathBuf {
     let mut module = HMODULE::default();
     let here = PCWSTR(beside_engine as fn() -> PathBuf as *const u16);
     // SAFETY: `here` is an address inside this module; the handle is not
@@ -490,7 +528,7 @@ fn beside_engine() -> PathBuf {
     if length == 0 || length == name.len() {
         return PathBuf::new();
     }
-    PathBuf::from(OsString::from_wide(&name[..length])).with_file_name("dxcompiler.dll")
+    PathBuf::from(OsString::from_wide(&name[..length]))
 }
 
 #[cfg(test)]
@@ -741,6 +779,112 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
         let compiled = pipeline(&next, &[WRITES_SEVEN], "main");
         assert_eq!(found(&next), 0, "what another asked is handed to no one");
         assert_eq!(first_word(&next, &compiled), 7);
+    }
+
+    // ---- What DXC made as the app's Windows build was made, baked beside the engine ----
+
+    fn found_baked(engine: &crate::device::Engine) -> u64 {
+        super::shaders_found_baked(engine.device()).expect("DX12")
+    }
+
+    /// The profile `folder`'s one DXIL file was compiled for — `cs_6_8` —,
+    /// as what was asked of DXC says it.
+    fn profile_kept(folder: &std::path::Path) -> String {
+        let Ok([(path, _)]) = <[_; 1]>::try_from(kept_files(folder, "dxil")) else {
+            panic!("one file is kept");
+        };
+        let file = std::fs::read(path).expect("the file");
+        let asked = String::from_utf8_lossy(&file);
+        let at = asked.find("cs_6_").expect("a compute profile asked");
+        asked[at..at + 6].to_string()
+    }
+
+    // 🗣️유저 2026-12-03 (the-wait-window-stands-seven-seconds-on-the-surface-Q3,
+    // 「윈도 빌드에 DXIL 을 구워 넣는다」): what was baked is handed where
+    // the folder kept has nothing — and is that kernel —, by the same file
+    // law: the whole of what was asked in the file.
+    #[test]
+    fn what_was_baked_is_handed_where_nothing_is_kept() {
+        let turn = a_device_of_its_own();
+        let (made, baked, empty) = (kept_in("bake_made"), kept_in("bake_baked"), kept_in("bake_empty"));
+        let _ = pipeline(&keeping(&turn, &made.path()), &[WRITES_SEVEN], "main");
+        std::fs::create_dir_all(baked.path()).expect("the baked folder");
+        for (path, _) in kept_files(&made.path(), "dxil") {
+            std::fs::copy(&path, baked.path().join(path.file_name().expect("a name"))).expect("baked");
+        }
+        let next = keeping(&turn, &empty.path());
+        // SAFETY: names only where the hal device reads what was baked.
+        unsafe { next.device().as_hal::<super::Dx12>() }
+            .expect("DX12")
+            .read_baked_shaders_from(Some(baked.path().to_path_buf()));
+        let handed = pipeline(&next, &[WRITES_SEVEN], "main");
+        assert_eq!(found_baked(&next), 1, "the baked folder answered it");
+        assert_eq!(first_word(&next, &handed), 7, "and it is seven's");
+        assert!(kept_files(&empty.path(), "dxil").is_empty(), "nothing was compiled to keep");
+        let eight = pipeline(&next, &[&WRITES_SEVEN.replace("7u", "8u")], "main");
+        assert_eq!(found_baked(&next), 1, "what was not baked is compiled");
+        assert_eq!(first_word(&next, &eight), 8);
+    }
+
+    /// The folder baked beside the test binary — the module here —, gone
+    /// with the test, at its end or as it panics.
+    struct BakedBeside(std::path::PathBuf);
+
+    impl Drop for BakedBeside {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    // Every engine reads the folder baked beside it, as it finds DXC there
+    // (`keep_shaders`): the test binary is the module here. ⚠️A kernel no
+    // other test compiles, so that what is laid there for the while answers
+    // no other test's engine.
+    #[test]
+    fn an_engine_reads_what_was_baked_beside_it() {
+        let exe = std::env::current_exe().expect("the test binary's path");
+        assert_eq!(super::baked_beside_engine(), Some(exe.with_file_name("dxil")));
+        let thirteen = WRITES_SEVEN.replace("7u", "13u");
+        let turn = a_device_of_its_own();
+        let (made, empty) = (kept_in("beside_made"), kept_in("beside_empty"));
+        let _ = pipeline(&keeping(&turn, &made.path()), &[&thirteen], "main");
+        let beside = BakedBeside(exe.with_file_name("dxil"));
+        std::fs::create_dir_all(&beside.0).expect("the baked folder");
+        for (path, _) in kept_files(&made.path(), "dxil") {
+            std::fs::copy(&path, beside.0.join(path.file_name().expect("a name"))).expect("baked");
+        }
+        let next = keeping(&turn, &empty.path());
+        let handed = pipeline(&next, &[&thirteen], "main");
+        assert_eq!(found_baked(&next), 1, "the folder beside the engine answered it");
+        assert_eq!(first_word(&next, &handed), 13);
+    }
+
+    // The bake has each engine it opens compile for one shader model
+    // (`gpu_engine_compile_shaders_as`), and an engine opened after it is
+    // let go compiles for its device's own.
+    #[test]
+    fn an_engine_opened_as_a_model_is_said_compiles_for_it() {
+        let turn = a_device_of_its_own();
+        let (as_six, own) = (kept_in("model_six"), kept_in("model_own"));
+        crate::platform::gpu_engine_compile_shaders_as(60);
+        let six = keeping(&turn, &as_six.path());
+        crate::platform::gpu_engine_compile_shaders_as(0);
+        let device_own = keeping(&turn, &own.path());
+        let _ = pipeline(&six, &[WRITES_SEVEN], "main");
+        let _ = pipeline(&device_own, &[WRITES_SEVEN], "main");
+        assert_eq!(profile_kept(&as_six.path()), "cs_6_0");
+        let device_s = profile_kept(&own.path());
+        assert!(device_s >= "cs_6_0".to_string(), "{device_s}");
+        crate::platform::gpu_engine_compile_shaders_as(68);
+        let as_eight = kept_in("model_eight");
+        let eight = keeping(&turn, &as_eight.path());
+        crate::platform::gpu_engine_compile_shaders_as(0);
+        let _ = pipeline(&eight, &[WRITES_SEVEN], "main");
+        assert_eq!(
+            profile_kept(&as_eight.path()),
+            device_s.clone().min("cs_6_8".to_string()),
+            "a device that goes less compiles for its own",
+        );
     }
 
     // The app names its folder before it opens its engine

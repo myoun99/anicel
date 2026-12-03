@@ -304,6 +304,13 @@ class GpuEngine {
     rust.keepShadersIn(_bytes(arena, bytes), bytes.length);
   });
 
+  /// Has each engine opened from now on compile its shaders for the shader
+  /// model [model] names — 60 for 6.0 to 69 for 6.9 —, where its device
+  /// goes as high; null, its device's own (rust/src/platform/mod.rs,
+  /// `gpu_engine_compile_shaders_as`). D3D12's alone. ⛔The bake's alone
+  /// (tool/release_build.sh): the app compiles for its device's model.
+  static void compileShadersAs(int? model) => rust.compileShadersAs(model ?? 0);
+
   /// 🚨Asked only through [_Held.ofIt], as a pool and a screen are: what
   /// still holds this engine once it is closed — a picture made on it, a
   /// told answer on its way — is refused by name, and reads no freed
