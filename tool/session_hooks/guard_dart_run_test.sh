@@ -34,11 +34,21 @@ t "after a semicolon"          "echo go; dart run tool/x.dart" block
 t "after a newline"            "ls\\ndart run tool/x.dart" block
 t "past a variable in front"   "QA_X=1 dart run tool/x.dart" block
 t "quoted path"                "dart run \\\"tool/x.dart\\\"" block
+# The words in front that only run what follows (card
+# dart-run-guard-misses-a-wrapper-word, 관제 12-04: the first one ran).
+t "past timeout"               "timeout 600 dart run tool/refactor/clones.dart --top 0" block
+t "past timeout's options"     "timeout -k 5 --signal=KILL 10m dart run tool/x.dart" block
+t "past nice and its value"    "nice -n 19 dart run tool/x.dart" block
+t "past env and a variable"    "env -u HOME QA_X=1 dart run tool/x.dart" block
+t "past two of them"           "time timeout 600 dart run tool/x.dart" block
+t "past timeout, after a semicolon" "cd /c/lane; timeout 60 dart run tool/x.dart" block
 
 # --- must ALLOW: the two ways that build nothing ---
 t "the exe"                    "bash tool/run.sh affected_tests --list" allow
 t "by JIT"                     "dart tool/affected_tests.dart --list" allow
 t "by JIT, a lane's"           "( cd /c/lane && dart tool/x.dart )" allow
+t "the exe past timeout"       "timeout 600 bash tool/run.sh clones --top 0" allow
+t "by JIT past timeout"        "timeout 600 dart tool/x.dart" allow
 
 # --- must ALLOW: `dart run` of anything not under tool/, or no dart run ---
 t "a package's executable"     "dart run build_runner build" allow
@@ -49,6 +59,7 @@ t "dart format"                "dart format --output=none tool/x.dart" allow
 
 # --- must ALLOW: PROSE ---
 t "echo about the rule"        "echo never dart run tool/x.dart" allow
+t "echo about timeout"         "echo use timeout 600 dart run tool/x.dart" allow
 t "a commit message"           "git commit -m \\\"refuse dart run tool/ in the guard\\\"" allow
 out=$(printf '{"tool_input":{"command":"ls","description":"x; dart run tool/x.dart"}}' | bash "$G")
 if [ -z "$out" ]; then pass=$((pass+1)); mark="ok  "; else fail=$((fail+1)); mark="FAIL"; fi

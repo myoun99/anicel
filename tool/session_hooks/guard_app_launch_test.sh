@@ -23,6 +23,7 @@ t "a windows path"              "E:\\\\Park\\\\Release\\\\Anicel.exe" block
 t "lower case"                  "/c/x/anicel.exe" block
 t "past a variable in front"    "ANICEL_STAY_BEHIND=1 ./Anicel.exe" block
 t "after a semicolon"           "cd /c/x; ./Anicel.exe" block
+t "past timeout"                "timeout 30 ./build/windows/x64/runner/Release/Anicel.exe" block
 t "in the background"           "./Anicel.exe & sleep 1" block
 t "Start-Process -FilePath"     "Start-Process -FilePath 'C:\\\\x\\\\Anicel.exe' -PassThru" block
 t "Start-Process, positional"   "Start-Process \$env:ANICEL_QA_EXE" block

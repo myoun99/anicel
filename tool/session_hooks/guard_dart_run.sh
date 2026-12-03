@@ -12,8 +12,10 @@
 # broken by the session that does not read it, so this refuses instead.
 #
 # WHAT IS REFUSED: `dart run` where a command starts — after `;` `&&` `||`
-# `|`, a newline or a bracket, past any `NAME=value` words in front of it
-# — naming a file under a `tool/` folder, in either spelling of a path.
+# `|`, a newline or a bracket, past the words in front of it that only run
+# what follows (`NAME=value` · timeout · env · nice · time · command · exec
+# — hook_reads.sh, `command_starts`) — naming a file under a `tool/`
+# folder, in either spelling of a path.
 # WHAT RUNS: `bash tool/run.sh …` and `dart tool/….dart`; `dart run` of
 # anything that is not under `tool/`; `dart run` that is only a word in a
 # sentence.
