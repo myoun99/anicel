@@ -1,0 +1,136 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/brush_frame_key.dart';
+import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/cut.dart';
+import 'package:anicel/src/models/cut_id.dart';
+import 'package:anicel/src/models/frame.dart';
+import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/ui/debug/measurement_mode.dart';
+import 'package:anicel/src/ui/debug/row_picture_steps.dart';
+import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/session/session_row_button_presses.dart';
+import 'package:anicel/src/ui/storyboard_cut_thumbnail_store.dart';
+
+/// 🗣️F-639 ① (유저 2026-12-03): 「처음 펼칠 때 그림이 늦게 따라옴」 — the
+/// debug window's ROWPIC line counts a big row's pictures where they are
+/// made, from the press that stood the row big.
+void main() {
+  var now = 0;
+  setUp(() {
+    MeasurementMode.debugWindow.value = true;
+    now = 0;
+    RowPictureSteps.debugMicros = () => now;
+  });
+  tearDown(() {
+    MeasurementMode.debugWindow.value = false;
+    RowPictureSteps.debugMicros = null;
+    RowPictureSteps.forget();
+  });
+
+  Cut cut() => Cut(
+    id: const CutId('c'),
+    name: 'C',
+    duration: 12,
+    canvasSize: const CanvasSize(width: 64, height: 36),
+    layers: [
+      Layer(
+        id: const LayerId('a'),
+        name: 'A',
+        frames: [
+          Frame(id: const FrameId('f1'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('f2'), duration: 1, strokes: const []),
+        ],
+      ),
+    ],
+  );
+
+  BrushFrameKey celOf(String frame) => BrushFrameKey(
+    projectId: const ProjectId('p'),
+    trackId: const TrackId('t'),
+    cutId: const CutId('c'),
+    layerId: const LayerId('a'),
+    frameId: FrameId(frame),
+  );
+
+  testWidgets('a cel\'s picture is timed from its ask to its landing, each '
+      'one since the row stood big', (tester) async {
+    final store = StoryboardCutThumbnailStore(
+      originalSize: () => const ui.Size(1920, 1080),
+      render: (_, _, _, _) => throw StateError('no panel here'),
+      renderCel: (_, _, _, _) async {
+        now += 30000;
+        final recorder = ui.PictureRecorder();
+        Canvas(recorder).drawRect(
+          const Rect.fromLTWH(0, 0, 2, 2),
+          Paint()..color = Colors.black,
+        );
+        final picture = recorder.endRecording();
+        try {
+          return await picture.toImage(2, 2);
+        } finally {
+          picture.dispose();
+        }
+      },
+    );
+    addTearDown(store.dispose);
+    void paint() {
+      for (final frame in ['f1', 'f2']) {
+        store.celPictureFor(cut(), celOf(frame), 0, shownHeight: 48);
+      }
+    }
+
+    RowPictureSteps.stoodBig();
+    store.addListener(paint);
+    addTearDown(() => store.removeListener(paint));
+    await tester.runAsync(() async {
+      paint();
+      for (var wait = 0; store.pending; wait += 1) {
+        if (wait == 400) {
+          fail('the store never came to rest');
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+    });
+
+    expect(RowPictureSteps.madeMicros, [30000, 30000]);
+    expect(
+      RowPictureSteps.sinceBig,
+      (landed: 2, lastMicros: 60000, makingMicros: 60000),
+    );
+  });
+
+  test('a row pressed big starts the count again; pressed back, it does '
+      'not', () {
+    final s = EditorSessionManager(initialProject: createDefaultProject());
+    addTearDown(s.dispose);
+    final row = s.layers.firstWhere((layer) => layer.kind.isDrawingCel).id;
+    final presses = SessionRowButtonPresses(s);
+    now = 1000;
+    RowPictureSteps.stoodBig();
+    now = 5000;
+    RowPictureSteps.landed(1000);
+    expect(RowPictureSteps.sinceBig, isNotNull, reason: '⛔전제: one landed');
+
+    presses.toggleBigRow(row);
+    expect(s.railView.bigRowIds.value, contains(row), reason: '⛔전제');
+    expect(RowPictureSteps.sinceBig, isNull, reason: 'stood big: none since');
+
+    now = 9000;
+    RowPictureSteps.landed(6000);
+    presses.toggleBigRow(row);
+    expect(s.railView.bigRowIds.value, isNot(contains(row)), reason: '⛔전제');
+    expect(
+      RowPictureSteps.sinceBig,
+      (landed: 1, lastMicros: 4000, makingMicros: 3000),
+      reason: 'a row put back counts nothing of its own',
+    );
+  });
+}

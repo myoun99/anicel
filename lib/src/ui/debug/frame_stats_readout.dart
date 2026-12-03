@@ -1,6 +1,7 @@
 import 'package:gpu_engine/gpu_engine.dart' show GpuCompiles;
 
 import 'frame_stats.dart';
+import 'row_picture_steps.dart' show RowPicturesSinceBig;
 import 'screen_asked.dart' show screenAskWords;
 import 'screen_check.dart';
 import 'stroke_steps.dart' show FirstStep, FrameDid, Landing;
@@ -236,7 +237,20 @@ abstract final class FrameStatsLines {
   static List<String> warm(FrameStatsSnapshot stats) => <String>[
     'WARM    ${stats.warmsPerSecond.toStringAsFixed(1)} pics/s  '
         'p50${_ms(stats.warmP50)}  p95${_ms(stats.warmP95)}',
+    // A big row's pictures (F-639 ①): each one's making, and since a row
+    // last stood big how many landed, when the newest did, and how much
+    // of that was making — its row always there.
+    'ROWPIC  p50${_ms(stats.rowPictureP50)}  '
+        'p95${_ms(stats.rowPictureP95)}  '
+        '${_sinceBigWords(stats.rowPicturesSinceBig)}',
   ];
+
+  static String _sinceBigWords(RowPicturesSinceBig? since) => switch (since) {
+    null => 'since big —',
+    (:final landed, :final lastMicros, :final makingMicros) =>
+      'since big $landed pics  last ${_msOf(lastMicros)} ms  '
+          'making ${_msOf(makingMicros)} ms',
+  };
 
   /// The retained raster: the layer and picture caches and the bakes.
   static List<String> caches(FrameStatsSnapshot stats) => <String>[

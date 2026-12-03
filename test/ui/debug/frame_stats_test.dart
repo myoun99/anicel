@@ -14,11 +14,13 @@ import 'package:anicel/src/services/memory_allowance.dart';
 import 'package:anicel/src/ui/canvas/tile_picture_budget.dart';
 import 'package:anicel/src/ui/debug/engine_behind.dart';
 import 'package:anicel/src/ui/debug/frame_stats.dart';
+import 'package:anicel/src/ui/debug/frame_stats_readout.dart';
 import 'package:anicel/src/ui/debug/debug_window.dart';
 import 'package:anicel/src/ui/debug/measurement_mode.dart';
 import 'package:anicel/src/ui/debug/picture_writes.dart';
 import 'package:anicel/src/ui/debug/pointer_clock.dart';
 import 'package:anicel/src/ui/debug/repaint_cause.dart';
+import 'package:anicel/src/ui/debug/row_picture_steps.dart';
 import 'package:anicel/src/ui/debug/screen_asked.dart';
 import 'package:anicel/src/ui/debug/stroke_steps.dart';
 import 'package:anicel/src/ui/debug/warm_steps.dart';
@@ -558,6 +560,53 @@ void main() {
         [stats.warmP50, stats.warmP95],
         [50.0, 80.0],
         reason: 'over the four pictures kept: 20 30 50 80 ms',
+      );
+    });
+
+    test('the row picture line is the newest pictures\' times, and since a '
+        'row last stood big how many landed, when the newest did and how '
+        'much of it was making (F-639 ①)', () {
+      MeasurementMode.debugWindow.value = true;
+      var now = 0;
+      RowPictureSteps.debugMicros = () => now;
+      addTearDown(() => RowPictureSteps.debugMicros = null);
+      addTearDown(RowPictureSteps.forget);
+      now = 10000;
+      RowPictureSteps.landed(0);
+      now = 20000;
+      RowPictureSteps.stoodBig();
+      now = 50000;
+      RowPictureSteps.landed(20000);
+      now = 120000;
+      RowPictureSteps.landed(70000);
+      FrameStats.debugFeed(<FrameTiming>[_frame(uiMs: 1, rasterMs: 1)]);
+      FrameStats.publish();
+
+      final stats = FrameStats.latest.value!;
+      expect(
+        [stats.rowPictureP50, stats.rowPictureP95],
+        [30.0, 50.0],
+        reason: 'over the three pictures kept: 10 30 50 ms',
+      );
+      expect(
+        stats.rowPicturesSinceBig,
+        (landed: 2, lastMicros: 100000, makingMicros: 80000),
+        reason: 'the one asked before the row stood big is not of it; the '
+            '20 ms between the two is the wait',
+      );
+      expect(
+        FrameStatsLines.warm(stats).last,
+        'ROWPIC  p50  30.0  p95  50.0  since big 2 pics  last 100.0 ms  '
+        'making 80.0 ms',
+      );
+
+      now = 130000;
+      RowPictureSteps.stoodBig();
+      FrameStats.publish();
+      expect(
+        FrameStatsLines.warm(FrameStats.latest.value!).last,
+        endsWith('since big —'),
+        reason: 'stood big again: none landed since',
       );
     });
 

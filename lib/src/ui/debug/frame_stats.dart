@@ -16,6 +16,7 @@ import '../widgets/still_raster.dart';
 import 'engine_behind.dart';
 import 'measurement_mode.dart';
 import 'pointer_clock.dart';
+import 'row_picture_steps.dart';
 import 'screen_asked.dart';
 import 'stroke_steps.dart';
 import 'warm_steps.dart';
@@ -108,6 +109,9 @@ class FrameStatsSnapshot {
     required this.warmsPerSecond,
     required this.warmP50,
     required this.warmP95,
+    required this.rowPictureP50,
+    required this.rowPictureP95,
+    required this.rowPicturesSinceBig,
     required this.gpuBehind,
     required this.gpuBehindWorst,
     required this.gpuClocked,
@@ -340,6 +344,16 @@ class FrameStatsSnapshot {
   final double warmsPerSecond;
   final double warmP50;
   final double warmP95;
+
+  /// How long each of a big row's newest pictures took from the ask to its
+  /// landing, and what came of them since a row last stood big
+  /// ([RowPictureSteps]) — its making, and the rest of the wait for them.
+  ///
+  /// 🗣️F-639 ① (유저 2026-12-03): 「처음 펼칠 때 그림이 늦게 따라옴」.
+  /// ⚠️Over the newest pictures, not this window's frames.
+  final double rowPictureP50;
+  final double rowPictureP95;
+  final RowPicturesSinceBig? rowPicturesSinceBig;
 
   /// The submits of the app's engine the GPU had not said it finished, as
   /// of the device's last poll (`GpuEngine.submitsBehind`): as this window
@@ -628,6 +642,7 @@ abstract final class FrameStats {
     PointerClock.forget();
     StrokeSteps.forget();
     WarmSteps.forget();
+    RowPictureSteps.forget();
     latest.value = null;
   }
 
@@ -809,6 +824,7 @@ abstract final class FrameStats {
     final held = [...StrokeSteps.heldMicros]..sort();
     final strokeUps = [...StrokeSteps.upMicros]..sort();
     final warms = [...WarmSteps.madeMicros]..sort();
+    final rowPictures = [...RowPictureSteps.madeMicros]..sort();
     final firstUps = [...StrokeSteps.firstUpMicros]..sort();
     final behind = _readBehind();
     final behindWorst = _behindWorst;
@@ -924,6 +940,9 @@ abstract final class FrameStats {
       warmsPerSecond: aSecond(counted.pictures, before?.pictures),
       warmP50: _percentileMillis(warms, 0.50),
       warmP95: _percentileMillis(warms, 0.95),
+      rowPictureP50: _percentileMillis(rowPictures, 0.50),
+      rowPictureP95: _percentileMillis(rowPictures, 0.95),
+      rowPicturesSinceBig: RowPictureSteps.sinceBig,
       gpuBehind: behind,
       gpuBehindWorst: behindWorst,
       gpuClocked: engine?.clocked,
