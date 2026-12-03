@@ -70,6 +70,20 @@ void main() {
     );
   });
 
+  // 🔬F-642 (검증/서피스 2026-12-04): a rectangle held went from the screen
+  // at its press +1.26–1.33 s, and its lift came past 2 s.
+  test('what comes 1.33 s after the press is counted, and so is what comes '
+      'at 2.3 s', () {
+    StrokeByTheSpan.pressed();
+    now = pressedAt + 1330000;
+    StrokeByTheSpan.did(StrokeDid.cleared);
+    now = pressedAt + 2300000;
+    StrokeByTheSpan.did(StrokeDid.up);
+
+    expect(StrokeByTheSpan.counted(StrokeDid.cleared)[1330000 ~/ span], 1);
+    expect(StrokeByTheSpan.counted(StrokeDid.up)[2300000 ~/ span], 1);
+  });
+
   test('what happened at a time told after is counted where that time '
       'fell — and not at all where it was before the press', () {
     StrokeByTheSpan.pressed();
