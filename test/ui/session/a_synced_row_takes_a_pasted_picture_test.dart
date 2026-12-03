@@ -1,8 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/models/attached_layer_resolve.dart';
-import 'package:anicel/src/models/brush_frame_key.dart';
-import 'package:anicel/src/models/brush_history_policy.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/conte_group.dart';
@@ -17,7 +15,6 @@ import 'package:anicel/src/models/pill_subject.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/property_track.dart';
-import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/timeline_frame_range.dart';
 import 'package:anicel/src/models/timeline_repeat.dart';
@@ -27,12 +24,10 @@ import 'package:anicel/src/models/track_conte_row.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/models/transform_track.dart';
 import 'package:anicel/src/models/working_panel.dart';
-import 'package:anicel/src/services/brush_frame_edit_session_store.dart';
-import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 
-import '../../helpers/a_cel_of_one_tile.dart';
+import '../../helpers/a_session_of_painted_rows.dart' as painted;
 
 /// 🗣️F-545 (유저 2026-11-02): 「어태치 싱크 레이어의 프레임블록 복사한걸 다른
 /// 어태치 싱크행에 붙여넣을수있게. 대신 블록을 붙여넣는다기보단 그 경우 그림을
@@ -119,26 +114,15 @@ void main() {
   );
 
   /// Paints [red] over the first tile of [row]'s cel number [index].
-  void paint(EditorSessionManager s, LayerId row, int index, int red) {
-    final cut = s.requireActiveCut;
-    s.pixelEditing.coordinator!.restoreSurfaceSnapshot(
-      s.brushFrameKeyForCut(cut, row, cel(row, index)),
-      aCelFilled(cut.canvasSize, [red, 0, 0, 255]),
-    );
-  }
+  void paint(EditorSessionManager s, LayerId row, int index, int red) =>
+      painted.paint(s, row, cel(row, index), red);
 
   void standUpTheCanvas(EditorSessionManager s) {
     final cut = s.requireActiveCut;
     final first = cut.layers.first;
-    s.pixelEditing.coordinator = BrushFrameEditingCoordinator(
-      initialFrameKey: s.brushFrameKeyForCut(
-        cut,
-        first.id,
-        first.frames.first.id,
-      ),
-      frameStore: s.renderCaches.brushFrameStore,
-      sessionStore: BrushFrameEditSessionStore(canvasSize: cut.canvasSize),
-      historyPolicy: const BrushHistoryPolicy(),
+    painted.standUpTheCanvasOn(
+      s,
+      s.brushFrameKeyForCut(cut, first.id, first.frames.first.id),
     );
   }
 
@@ -227,13 +211,6 @@ void main() {
     return s;
   }
 
-  int redOf(EditorSessionManager s, BrushFrameKey key) {
-    final tile = s.pixelEditing.coordinator!
-        .currentSurfaceOf(key)
-        .tileAt(TileCoord(x: 0, y: 0));
-    return tile == null ? 0 : tile.readPixels((_, view) => view[0]);
-  }
-
   /// The red of the picture each of [row]'s blocks shows, in order.
   List<int> shown(EditorSessionManager s, LayerId row) {
     final cut = s.requireActiveCut;
@@ -243,7 +220,7 @@ void main() {
         attachedRowAsShown(stored, cut.layers),
       ).values)
         if (block.isDrawing)
-          redOf(s, s.brushFrameKeyForCut(cut, row, block.frameId!)),
+          painted.redOf(s, s.brushFrameKeyForCut(cut, row, block.frameId!)),
     ];
   }
 

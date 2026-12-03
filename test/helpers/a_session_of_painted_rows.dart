@@ -149,9 +149,13 @@ int redAt(EditorSessionManager s, LayerId row, int frame) =>
     redOfCel(s, row, shownRow(s, row).timeline[frame]!.frameId!);
 
 /// The red of [row]'s cel [cel], 0 for an empty one.
-int redOfCel(EditorSessionManager s, LayerId row, FrameId cel) {
+int redOfCel(EditorSessionManager s, LayerId row, FrameId cel) =>
+    redOf(s, s.brushFrameKeyForCut(s.requireActiveCut, row, cel));
+
+/// The red of the cel [key] names, 0 for an empty one.
+int redOf(EditorSessionManager s, BrushFrameKey key) {
   final tile = s.pixelEditing.coordinator!
-      .currentSurfaceOf(s.brushFrameKeyForCut(s.requireActiveCut, row, cel))
+      .currentSurfaceOf(key)
       .tileAt(TileCoord(x: 0, y: 0));
   return tile == null ? 0 : tile.readPixels((_, view) => view[0]);
 }

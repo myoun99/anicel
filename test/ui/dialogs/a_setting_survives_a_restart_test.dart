@@ -2,10 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/app_input_settings.dart';
-import 'package:anicel/src/models/brush_history_policy.dart';
 import 'package:anicel/src/models/pixel_verb_settings.dart';
-import 'package:anicel/src/services/brush_frame_edit_session_store.dart';
-import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
 import 'package:anicel/src/services/persistence/app_input_settings_store.dart';
 import 'package:anicel/src/services/persistence/app_pixel_verb_settings_store.dart';
 import 'package:anicel/src/ui/dialogs/preferences_dialog.dart';
@@ -16,6 +13,8 @@ import 'package:anicel/src/ui/timeline/timeline_action_toolbar.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
 
+import '../../helpers/a_session_of_painted_rows.dart'
+    show standUpTheCanvasOn;
 import '../../helpers/draw_on_current_frame.dart';
 
 /// 🗣️F-191 (유저 2026-09-27): 「환경설정에서 필압곡선이나 속도곡선이 앱
@@ -221,19 +220,13 @@ void main() {
     // here to hand it.
     drawOnCurrentFrame(session);
     final cel = session.editingCanvas.activeBrushEditorSelection!;
-    final cut = session.requireActiveCut;
-    session.pixelEditing.coordinator = BrushFrameEditingCoordinator(
-      initialFrameKey: session.brushFrameKeyForCut(
-        cut,
+    standUpTheCanvasOn(
+      session,
+      session.brushFrameKeyForCut(
+        session.requireActiveCut,
         cel.layerId,
         cel.frameId,
       ),
-      frameStore: session.renderCaches.brushFrameStore,
-      sessionStore: BrushFrameEditSessionStore(
-        canvasSize: cut.canvasSize,
-        tileSize: 256,
-      ),
-      historyPolicy: const BrushHistoryPolicy(),
     );
     await pumpTheToolbar(tester, session);
     final head = find.byKey(

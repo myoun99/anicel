@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
-import 'package:anicel/src/models/brush_history_policy.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
@@ -9,13 +8,13 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/timeline_frame_range.dart';
 import 'package:anicel/src/models/timeline_repeat.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
-import 'package:anicel/src/services/brush_frame_edit_session_store.dart';
-import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/frame_clipboard.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 
 import '../../helpers/a_cel_of_one_tile.dart';
+import '../../helpers/a_session_of_painted_rows.dart'
+    show standUpTheCanvasOn;
 
 /// 🚨image-row-cut-paste (유저 2026-10-04): a picture row's picture leaves
 /// and comes back through the clipboard, and a row standing empty takes a
@@ -70,15 +69,9 @@ void main() {
   void standUpTheCanvas(EditorSessionManager s) {
     final cut = s.requireActiveCut;
     final first = cut.layers.firstWhere((row) => row.frames.isNotEmpty);
-    s.pixelEditing.coordinator = BrushFrameEditingCoordinator(
-      initialFrameKey: s.brushFrameKeyForCut(
-        cut,
-        first.id,
-        first.frames.first.id,
-      ),
-      frameStore: s.renderCaches.brushFrameStore,
-      sessionStore: BrushFrameEditSessionStore(canvasSize: cut.canvasSize),
-      historyPolicy: const BrushHistoryPolicy(),
+    standUpTheCanvasOn(
+      s,
+      s.brushFrameKeyForCut(cut, first.id, first.frames.first.id),
     );
   }
 
