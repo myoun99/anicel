@@ -122,11 +122,11 @@ class Frame {
     required this.id,
     required this.duration,
     this.name,
-    this.seName,
-    this.seTypes = SeLineTypes.allOn,
-    this.seSpacing = SeDialogueSpacing.standard,
+    String? seName,
+    SeLineTypes seTypes = SeLineTypes.allOn,
+    SeDialogueSpacing seSpacing = SeDialogueSpacing.standard,
     this.filePicture,
-  });
+  }) : _se = _seEntryOf(seName, seTypes, seSpacing);
 
   final FrameId id;
   final int duration;
@@ -147,18 +147,33 @@ class Frame {
   /// SE rows only: the speaker/effect name shown in the accent box at the
   /// block start. [name] stays the dialogue there (it predates this field,
   /// so legacy SE labels keep reading as dialogue).
-  final String? seName;
+  String? get seName => _se?.seName;
 
   /// SE rows only: the line's delivery in each cut it plays in — ON / OFF /
   /// MONO (I-20, F-386). ON when a block never chose, which is also what a
   /// drawing carries and ignores. ⛔There is no cut-less delivery to read:
   /// a surface says which cut it shows ([SeLineTypes.inCut]).
-  final SeLineTypes seTypes;
+  SeLineTypes get seTypes => _se?.seTypes ?? SeLineTypes.allOn;
 
   /// SE rows only: where the dialogue starts on its block and how many
   /// frames each glyph takes (F-496 ③) — what every drawing carries and
   /// ignores.
-  final SeDialogueSpacing seSpacing;
+  SeDialogueSpacing get seSpacing =>
+      _se?.spacing ?? SeDialogueSpacing.standard;
+
+  /// The three SE fields as one — held only by a drawing where one of them
+  /// is not its default, so every other drawing holds nothing for them.
+  ///
+  /// ↩️They were three fields of every drawing (I-20, F-496): two words
+  /// each on 277,135 drawings in the 1500-cut file, all but a few SE
+  /// blocks' at their defaults. Folded into one (유저 2026-12-03, card
+  /// a-drawing-is-three-objects-on-the-dart-heap -Q1 「B+C 한 라운드」), a
+  /// drawing is 48 bytes, not 64.
+  ///
+  /// 🚨Null exactly where all three are their defaults ([_seEntryOf]): a
+  /// drawing whose SE fields went back to them equals one that never had
+  /// any, as it did while they were three.
+  final SeEntryFields? _se;
 
   /// REFERENCE rows only: which picture of the row's file this cel is — a
   /// still's one, a GIF's frame, a PDF's page — counted in the FILE, so the
@@ -232,24 +247,27 @@ class Frame {
           other.id == id &&
           other.duration == duration &&
           other.name == name &&
-          other.seName == seName &&
-          other.seTypes == seTypes &&
-          other.seSpacing == seSpacing &&
+          other._se == _se &&
           other.filePicture == filePicture;
 
   @override
-  int get hashCode => Object.hash(
-    id,
-    duration,
-    name,
-    seName,
-    seTypes,
-    seSpacing,
-    filePicture,
-  );
+  int get hashCode => Object.hash(id, duration, name, _se, filePicture);
 
   @override
   String toString() =>
       'Frame(id: $id, duration: $duration, name: $name, '
       'seName: $seName, seTypes: $seTypes, seSpacing: $seSpacing)';
+
+  /// The SE fields [Frame._se] holds: none where all three are their
+  /// defaults.
+  static SeEntryFields? _seEntryOf(
+    String? seName,
+    SeLineTypes seTypes,
+    SeDialogueSpacing spacing,
+  ) =>
+      seName == null &&
+          seTypes == SeLineTypes.allOn &&
+          spacing == SeDialogueSpacing.standard
+      ? null
+      : (seName: seName, seTypes: seTypes, spacing: spacing);
 }

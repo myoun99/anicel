@@ -33,6 +33,53 @@ void main() {
     expect(chosen.seSpacing, const SeDialogueSpacing(komaPerGlyph: 2));
   });
 
+  // 12-03 (card a-drawing-is-three-objects-on-the-dart-heap): the three SE
+  // fields are one, held only where one is chosen — so a drawing whose
+  // fields went back to their defaults must be the drawing that never had
+  // any, and each field must still be kept on its own.
+  test('a drawing whose SE fields went back to their defaults is the one '
+      'that never had any, and each field chosen alone is kept alone', () {
+    final plain = read(const {});
+    final back = plain
+        .copyWith(
+          seName: 'A',
+          seTypes: SeLineTypes(own: SeLineType.off),
+          seSpacing: const SeDialogueSpacing(komaPerGlyph: 2),
+        )
+        .copyWith(
+          seName: null,
+          seTypes: SeLineTypes.allOn,
+          seSpacing: SeDialogueSpacing.standard,
+        );
+    expect(back, plain);
+    expect(back.hashCode, plain.hashCode);
+
+    (String?, SeLineTypes, SeDialogueSpacing) fields(Frame drawing) =>
+        (drawing.seName, drawing.seTypes, drawing.seSpacing);
+    final named = read(const {'seName': 'A'});
+    expect(fields(named), (
+      'A',
+      SeLineTypes.allOn,
+      SeDialogueSpacing.standard,
+    ));
+    final delivered = read(const {'seType': 'off'});
+    expect(fields(delivered), (
+      null,
+      SeLineTypes(own: SeLineType.off),
+      SeDialogueSpacing.standard,
+    ));
+    final spaced = read(const {'seDialogueOffset': 2});
+    expect(fields(spaced), (
+      null,
+      SeLineTypes.allOn,
+      const SeDialogueSpacing(offset: 2),
+    ));
+    for (final chosen in [named, delivered, spaced]) {
+      expect(chosen, isNot(plain));
+      expect(Frame.fromJson(chosen.toJson()), chosen);
+    }
+  });
+
   test('a delivery that is ON in every cut is the one default however it '
       'is made', () {
     expect(identical(SeLineTypes(), SeLineTypes.allOn), isTrue);
