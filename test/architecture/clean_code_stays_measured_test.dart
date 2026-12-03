@@ -1358,7 +1358,19 @@ void main() {
   /// of which the track's band hands one per cut it reaches. 🔬
   /// `clean_code_diff` against master (`a3489792e`), the lane rebased on
   /// it, names that one gone and nothing added.
-  const wideSignatures = 474;
+  ///
+  /// ⚠️474 → 476 on 2026-12-04, two named (card the-shared-context-menu-
+  /// spreads-to-more-panels — the press menu of I-188 on the brush and the
+  /// media panels). `flyoutRowButton` (five) is the ONE way a menu row
+  /// stands as a button — the selection pill's, a media line's in-use mark
+  /// and the brush header's ＋ each drew it by hand — and its parameters
+  /// are the row and how the bar shows it: the key, the size, the ＋'s
+  /// accent and who hears its window close. `BrushPresetPanelState._row`
+  /// (seven) is the one row both press menus of the brush panel — a cell's
+  /// and a group tab's — are spelled through, its parameters a
+  /// `PanelFlyoutItem`'s own fields. 🔬`clean_code_diff` against master
+  /// (`effe43ffb`) names those two added and nothing gone.
+  const wideSignatures = 476;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took

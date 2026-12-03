@@ -913,8 +913,8 @@ class _BrushPresetPanelState extends State<BrushPresetPanel> {
     null => null,
     final save => flyoutRowButton(
       save,
-      size: AppIconButtonSize.dense,
       accent: true,
+      size: AppIconButtonSize.dense,
     ),
   };
 
