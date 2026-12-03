@@ -1163,9 +1163,9 @@ class _TimelineRowEditChromeLayerState
   /// moving over stationary content, so a travel that ignores it freezes the
   /// moment the view begins to scroll. That is the helper's own warning, and
   /// it is why this returns a number instead of just doing the scroll.
-  double _autoPanEdge(Offset globalPosition) => edgeAutoPanApply(
+  double _autoPanEdge(DragUpdateDetails details) => edgeAutoPanApply(
     context: context,
-    globalPosition: globalPosition,
+    update: details,
     axis: widget.axis,
   );
 
@@ -1184,7 +1184,7 @@ class _TimelineRowEditChromeLayerState
     _gripDrag.onStart = (_) => _startGripDrag();
     _gripDrag.onUpdate = (details) => _updateGripDrag(
       partAlong(widget.axis, details.delta) +
-          _autoPanEdge(details.globalPosition),
+          _autoPanEdge(details),
     );
     _gripDrag.onEnd = (_) => _endGripDrag();
     _gripDrag.onCancel = _cancelGripDrag;
@@ -1202,7 +1202,7 @@ class _TimelineRowEditChromeLayerState
     };
     _addPan.onStart = (_) => _startAdd();
     _addPan.onUpdate = (details) {
-      final panned = _autoPanEdge(details.globalPosition);
+      final panned = _autoPanEdge(details);
       _updateAdd(
         details.delta + offsetAlong(widget.axis, along: panned, across: 0),
       );

@@ -526,12 +526,12 @@ class _TimelineFrameRangeGestureLayerState
     // starts moving under the pointer.
     _scrolledMain += edgeAutoPanApply(
       context: context,
-      globalPosition: details.globalPosition,
+      update: details,
       axis: widget.axis,
     );
     final appliedCross = edgeAutoPanApply(
       context: context,
-      globalPosition: details.globalPosition,
+      update: details,
       axis: flipAxis(widget.axis),
     );
     _scrolledCross += appliedCross;
@@ -1145,12 +1145,12 @@ class _TimelineLaneRangeGestureLayerState
     // family closes the matrix.
     _scrolledMain += edgeAutoPanApply(
       context: context,
-      globalPosition: details.globalPosition,
+      update: details,
       axis: widget.axis,
     );
     _scrolledCross += edgeAutoPanApply(
       context: context,
-      globalPosition: details.globalPosition,
+      update: details,
       axis: flipAxis(widget.axis),
     );
     switch (_mode) {

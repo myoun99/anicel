@@ -325,7 +325,7 @@ class _WholeFramesGripState extends State<WholeFramesGrip> {
         details.primaryDelta! +
         edgeAutoPanApplyToFrames(
           context: context,
-          globalPosition: details.globalPosition,
+          update: details,
           axis: widget.axis,
         );
     widget.onUpdate((_delta / widget.cellExtent).round());

@@ -353,6 +353,9 @@ void _moveKept(
   }
 }
 
+/// ⛔Only [edgeAutoPanReach] reads the band in the app: a pan that reads it
+/// without the drag's update pans a still hand (H104 ❌).
+@visibleForTesting
 double edgeAutoPanDelta(double pos, double extent, {double edge = 24.0}) {
   if (extent <= 0) {
     return 0;
@@ -367,10 +370,41 @@ double edgeAutoPanDelta(double pos, double extent, {double edge = 24.0}) {
   return 0;
 }
 
+/// How far the hand of a drag's [update] reaches into the edge band of
+/// [viewport] along [axis] — the ONE reach every drag-borne edge pan takes
+/// ([edgeAutoPanApply], [edgeAutoPanApplyToFrames], the frame scrubs'
+/// [edgeAutoPanOvershoot]).
+///
+/// 🗣️H104 ❌ (검증/서피스 2026-12-04): a hand held still in the band went
+/// on panning, 1–6 cells every 2 s, until it let go — on the timeline both
+/// ways, the X-sheet, the conte panel and the ruler's scrub — while the
+/// system's mouse hook saw nothing but the press and the release. A drag
+/// recognizer hands on every pointer move it is given, one that went
+/// nowhere too, and a pan per update panned on every one of them. Where
+/// those moves come from with no hand moving is not traced.
+///
+/// So an update whose hand did not move, as the drag itself counts the
+/// move ([DragUpdateDetails.delta]), reaches nowhere: the travel and the
+/// pan read the one count, and a pan with no travel is the frames flowing
+/// under a still hand.
+double edgeAutoPanReach(
+  DragUpdateDetails update,
+  RenderBox viewport,
+  Axis axis,
+) {
+  if (update.delta == Offset.zero) {
+    return 0;
+  }
+  return edgeAutoPanDelta(
+    partAlong(axis, viewport.globalToLocal(update.globalPosition)),
+    extentAlong(axis, viewport.size),
+  );
+}
+
 /// The ONE apply tail every drag-borne edge pan shares (D42): find the
-/// nearest [axis] scrollable above [context], read the pointer in its
-/// viewport's frame, ask [edgeAutoPanDelta], clamp into the scroll extent,
-/// jump, and return what was actually applied.
+/// nearest [axis] scrollable above [context], ask [edgeAutoPanReach] how
+/// far the hand of [update] reaches past its view's edge, clamp into the
+/// scroll extent, jump, and return what was actually applied.
 ///
 /// The caller MUST fold the returned delta back into its travel — the
 /// content moving under a stationary pointer is the same thing as the
@@ -384,12 +418,12 @@ double edgeAutoPanDelta(double pos, double extent, {double edge = 24.0}) {
 /// off from under the hand.
 ///
 /// Per POINTER MOVE, no timer (the row drag's convention): holding still
-/// at the edge holds still; it is the reaching that scrolls. Clamped at
-/// BOTH extents — the ruler/rail scrubs that deliberately overshoot to
-/// grow frames (UI-R12 #16) keep their own tails.
+/// at the edge holds still ([edgeAutoPanReach]); it is the reaching that
+/// scrolls. Clamped at BOTH extents — the ruler/rail scrubs that
+/// deliberately overshoot to grow frames (UI-R12 #16) keep their own tails.
 double edgeAutoPanApply({
   required BuildContext context,
-  required Offset globalPosition,
+  required DragUpdateDetails update,
   required Axis axis,
   double Function(double pan)? follow,
 }) {
@@ -398,11 +432,7 @@ double edgeAutoPanApply({
   if (scrollable == null || viewport is! RenderBox || !viewport.hasSize) {
     return 0;
   }
-  final local = viewport.globalToLocal(globalPosition);
-  final delta = edgeAutoPanDelta(
-    partAlong(axis, local),
-    extentAlong(axis, viewport.size),
-  );
+  final delta = edgeAutoPanReach(update, viewport, axis);
   if (delta == 0) {
     return 0;
   }
@@ -476,7 +506,7 @@ double _overshotBy(ScrollPosition position, double delta) {
 /// on a follower.
 double edgeAutoPanApplyToFrames({
   required BuildContext context,
-  required Offset globalPosition,
+  required DragUpdateDetails update,
   required Axis axis,
 }) {
   final frames = _framesScrolledUnder(context, axis);
@@ -484,13 +514,7 @@ double edgeAutoPanApplyToFrames({
   if (frames == null || viewport is! RenderBox || !viewport.hasSize) {
     return 0;
   }
-  return _overshotBy(
-    frames.position,
-    edgeAutoPanDelta(
-      partAlong(axis, viewport.globalToLocal(globalPosition)),
-      extentAlong(axis, viewport.size),
-    ),
-  );
+  return _overshotBy(frames.position, edgeAutoPanReach(update, viewport, axis));
 }
 
 /// The scroll the frames under [context] move by along [axis], and the box
