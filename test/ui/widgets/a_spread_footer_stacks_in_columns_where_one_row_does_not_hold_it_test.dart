@@ -1,7 +1,8 @@
 // the-import-window-footer-overflows-on-a-phone-Q1 (유저 2026-12-03):
 // 「두 줄로 쌓기」 — 「행/열 느낌 유지하면서 줄 쌓도록.」 A window's footer
 // with a left end ([AppWindow.leadingActions]) keeps one row where it fits,
-// and where it does not, its two ends take two rows of the same columns.
+// and where it does not, its two ends take two rows of the same columns
+// (-Q2, 유저 2026-12-04: 「파일추가랑 취소랑 세로로 정렬된느낌」).
 import 'package:anicel/src/ui/widgets/app_window.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

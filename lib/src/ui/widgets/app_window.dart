@@ -586,6 +586,11 @@ class _RenderLendsNoWidth extends RenderProxyBox {
 /// splits it. The cells no button takes are what lies between. ⚠️Where the
 /// ends fit, the row is as it was.
 ///
+/// 🗣️-Q2 (유저 2026-12-04), of that and of each end at its own width:
+/// 「같은 칸에 줄 맞춤」 — 「첫번째 사진대로 맞음. 파일추가랑 취소랑
+/// 세로로 정렬된느낌」. ⛔So the two rows are never laid at the buttons'
+/// own widths: the columns are what the note asked for.
+///
 /// ⚠️Laid out by a render object, not a [LayoutBuilder]: the window asks
 /// its footer how wide it is on one row ([_WideEnoughForItsWords]), which a
 /// LayoutBuilder cannot say.
