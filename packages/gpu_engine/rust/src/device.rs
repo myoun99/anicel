@@ -757,7 +757,12 @@ impl Queue {
 /// body writes so while it holds the shared encoder ([`SHARED_HELD`]).
 /// Not while the engine is timed: its submits are stamped each by where
 /// it was made ([`Took`]), and what it times would not be what runs
-/// untimed.
+/// untimed. 🔬Shared, a step took 0.35 ms less of the thread, 3.68 →
+/// 3.33 ms (the same scene, strokes 2 and 3 of three, two runs each way
+/// of one build sharing under the clock by a switch — 12-03): less than
+/// the 0.9 the per-call figures promised, as the pile still submits at
+/// its own write of the queue's and a submit's cost grows with what it
+/// carries — what goes is its fixed part.
 pub(crate) struct Encoding<'a> {
     engine: &'a Engine,
     by: &'static Location<'static>,
