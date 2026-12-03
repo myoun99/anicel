@@ -15,6 +15,7 @@ import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/cel_looks.dart';
 
 import '../helpers/cels_parked_cold.dart';
+import '../helpers/shells_with_no_bytes.dart';
 
 /// The cels a render looks at, each held for ONE frame after the last
 /// frame that looked at it (`gpu-canonical-store-Q10`, 유저 2026-11-10
@@ -225,6 +226,11 @@ void main() {
         );
       }
 
+      // ⛔premise: a keeper with no room for a look's thaw, which keeps
+      // its bytes here then — one the engine stored weighs nothing here
+      // (a_looks_thaw_is_handed_as_its_shell_test.dart).
+      store = BrushFrameStore(shells: ShellsWithNoBytes());
+      looks = CelLooks(store);
       parkCold(store, {key('p'): shaded(1), key('q'): shaded(2)});
       store.storeBakedSurface(key('h'), shaded(3));
       final each = store.hotBakedBytes;

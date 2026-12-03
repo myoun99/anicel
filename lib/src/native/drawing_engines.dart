@@ -95,15 +95,13 @@ final class _TheAppsLedger implements CelShells {
 
   @override
   Map<int, BitmapTile> shellsOfLaid(
-    List<LaidBlockAt> blocks, {
-    required int tileSize,
+    LaidBlocks laid, {
     required Object cel,
     required BitmapSurface Function() readAgain,
     required void Function() lost,
   }) =>
       EngineTileLedger.opened?.shellsOfLaid(
-        blocks,
-        tileSize: tileSize,
+        laid,
         cel: cel,
         readAgain: readAgain,
         lost: lost,

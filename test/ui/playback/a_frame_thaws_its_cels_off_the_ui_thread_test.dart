@@ -28,6 +28,7 @@ import '../../helpers/cels_kept_in_a_file.dart';
 import '../../helpers/no_worker_free.dart';
 import '../../helpers/poll_until.dart';
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
+import '../../helpers/shells_with_no_bytes.dart';
 
 /// 🚨Card `cel-thaw-holds-the-ui-thread`: a cel still in the saved file was
 /// inflated on the UI thread the moment a row's image was made — 16–19 ms a
@@ -308,7 +309,10 @@ void main() {
       'cels and what the looks hold beside them weigh under the hot '
       'budget', (tester) async {
     await tester.runAsync(() async {
-      final store = _ThawAsks();
+      // ⛔premise: a keeper with no room for a look's thaw, which keeps
+      // its bytes here then — one the engine stored weighs nothing here
+      // (a_looks_thaw_is_handed_as_its_shell_test.dart).
+      final store = _ThawAsks(shells: ShellsWithNoBytes());
       keepInTheFile(store, ['a']);
       final images = LayerFrameImageCache(frameStore: store);
       addTearDown(images.dispose);
@@ -370,6 +374,10 @@ void main() {
 /// ([asked]) and to look at ahead ([looked]), in order — and which kept
 /// cels a look thawed on this thread ([thawedHere]).
 class _ThawAsks extends BrushFrameStore {
+  /// [shells] keeps what the looks let go of, the app's ledger unless
+  /// given ([BrushFrameStore.new]).
+  _ThawAsks({super.shells});
+
   final List<BrushFrameKey> asked = [];
   final List<BrushFrameKey> looked = [];
   final List<BrushFrameKey> thawedHere = [];

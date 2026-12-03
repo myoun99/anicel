@@ -518,11 +518,14 @@ BitmapSurface laidCelSurface(
 /// look stores on the engine as its shell's (`CelShells.shellsOfLaid`)
 /// before the rest is adopted ([laidCelSurface]'s `onEngine`). A text's
 /// plate is not among them: a shell leaves one as it is ([CelShells.shellOf]).
-List<LaidBlockAt> laidBlocksOf(AnicelLaidCel laid) => [
-  for (final (:x, :y, :pixels) in laid.tiles)
-    if (pixels case LaidBlock(:final address, :final hasInk))
-      (at: TileCoord(x: x, y: y), address: address, hasInk: hasInk),
-];
+LaidBlocks laidBlocksOf(AnicelLaidCel laid) => (
+  tileSize: laid.tileSize,
+  tiles: [
+    for (final (:x, :y, :pixels) in laid.tiles)
+      if (pixels case LaidBlock(:final address, :final hasInk))
+        (at: TileCoord(x: x, y: y), address: address, hasInk: hasInk),
+  ],
+);
 
 /// v5 (2026-10-18, F-374-Q8 — 유저 「맞춘다 — 참조 그림은 벽 밖까지
 /// 통째로」): after the texts comes WHERE A FILE'S PICTURE LIES on the cel

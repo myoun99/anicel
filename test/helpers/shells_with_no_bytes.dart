@@ -111,8 +111,7 @@ final class ShellsWithNoBytes implements CelShells {
   // here, at once —, and none is stored where the engine has no room.
   @override
   Map<int, BitmapTile> shellsOfLaid(
-    List<LaidBlockAt> blocks, {
-    required int tileSize,
+    LaidBlocks laid, {
     required Object cel,
     required BitmapSurface Function() readAgain,
     required void Function() lost,
@@ -121,6 +120,7 @@ final class ShellsWithNoBytes implements CelShells {
     if (!storesLaid || !takes) {
       return const {};
     }
+    final (:tileSize, tiles: blocks) = laid;
     final bytes = BitmapTile.bytesFor(tileSize);
     final stored = {
       for (final (:at, :address, :hasInk) in blocks)

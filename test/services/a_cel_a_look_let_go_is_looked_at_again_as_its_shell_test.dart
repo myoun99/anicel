@@ -369,8 +369,7 @@ final class _Shells implements CelShells {
   // look at what is kept of one let go.
   @override
   Map<int, BitmapTile> shellsOfLaid(
-    List<LaidBlockAt> blocks, {
-    required int tileSize,
+    LaidBlocks laid, {
     required Object cel,
     required BitmapSurface Function() readAgain,
     required void Function() lost,

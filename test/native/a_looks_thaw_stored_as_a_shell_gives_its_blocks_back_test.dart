@@ -62,8 +62,10 @@ void main() {
     final held = TileBlocks.debugHeld(gpuTileBytes);
 
     final stored = ledger.shellsOfLaid(
-      [laidAt(left, seven), laidAt(right, nine)],
-      tileSize: gpuTileSide,
+      (
+        tileSize: gpuTileSide,
+        tiles: [laidAt(left, seven), laidAt(right, nine)],
+      ),
       cel: a,
       readAgain: neverReadAgain,
       lost: unheard,
@@ -100,8 +102,10 @@ void main() {
     var readsAgain = 0;
     final [shell] = ledger
         .shellsOfLaid(
-          [laidAt(left, seven), laidAt(right, aBlockOf(9))],
-          tileSize: gpuTileSide,
+          (
+            tileSize: gpuTileSide,
+            tiles: [laidAt(left, seven), laidAt(right, aBlockOf(9))],
+          ),
           cel: a,
           readAgain: () {
             readsAgain += 1;
@@ -144,11 +148,13 @@ void main() {
     final stored = ledger.held((hold) {
       hold.slotsOf(a, others);
       return ledger.shellsOfLaid(
-        [
-          for (var n = 0; n < 3; n++)
-            laidAt(TileCoord(x: n, y: 0), aBlockOf(n + 1)),
-        ],
-        tileSize: gpuTileSide,
+        (
+          tileSize: gpuTileSide,
+          tiles: [
+            for (var n = 0; n < 3; n++)
+              laidAt(TileCoord(x: n, y: 0), aBlockOf(n + 1)),
+          ],
+        ),
         cel: a,
         readAgain: neverReadAgain,
         lost: () => fail('none of its slots goes'),
@@ -168,8 +174,7 @@ void main() {
     addTearDown(() => TileBlocks.free(block));
 
     final stored = ledger.shellsOfLaid(
-      [laidAt(left, block)],
-      tileSize: gpuTileSide * 2,
+      (tileSize: gpuTileSide * 2, tiles: [laidAt(left, block)]),
       cel: a,
       readAgain: neverReadAgain,
       lost: unheard,

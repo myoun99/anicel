@@ -542,69 +542,84 @@ final GpuEngine _engine;
   /// blocks of tiles let go waiting for the collector.
   @override
   Map<int, BitmapTile> shellsOfLaid(
-    List<LaidBlockAt> blocks, {
-    required int tileSize,
+    LaidBlocks laid, {
     required Object cel,
     required BitmapSurface Function() readAgain,
     required void Function() lost,
   }) {
+    final (:tileSize, tiles: blocks) = laid;
     if (tileSize != gpuTileSide || blocks.isEmpty) {
       return const {};
     }
     final kept = _KeptCel(readAgain, lost);
-    final shells = [
-      for (final (:at, address: _, :hasInk) in blocks)
-        BitmapTile.onEngine(
+    final shells = {
+      for (final (:at, :address, :hasInk) in blocks)
+        address: BitmapTile.onEngine(
           size: gpuTileSide,
           on: _ShellPixels(this, kept, at),
           hasInk: hasInk,
         ),
-    ];
-    final poolCel = _cels.putIfAbsent(cel, pool.cel);
-    // 🚨What a store took, whatever becomes of its slot: the blocks given
-    // back ([put]'s `read`) are these and no other, so none answered as
-    // the asker's to adopt is one given back.
+    };
+    // Its own slots held while room is made for the rest: a store would
+    // make room of the tiles it has just stored.
+    return held((hold) {
+      hold._keys.addAll(shells.values.map((shell) => shell.pixelsKey));
+      return _storedLaid(_cels.putIfAbsent(cel, pool.cel), shells, kept);
+    });
+  }
+
+  /// [shells] — a look's shell's tiles, each by the address of the block
+  /// a worker laid its bytes in ([shellsOfLaid]) — stored from those
+  /// blocks on pages of [cel]'s, as room is made ([_allPlaced]), each
+  /// slot [kept]'s to tell of: those stored, whatever becomes of their
+  /// slots, as each block given back once the store's copy has read it
+  /// is one of them and no other — none answered as the asker's to adopt
+  /// is one given back.
+  Map<int, BitmapTile> _storedLaid(
+    int cel,
+    Map<int, BitmapTile> shells,
+    _KeptCel kept,
+  ) {
+    final waiting = shells.entries.toList();
     final stored = <int, BitmapTile>{};
     int put(int from) {
-      final going = blocks.sublist(from);
+      final going = waiting.sublist(from);
       // Told before the store answers where it stored none: none is
       // given back then.
       var took = 0;
-      took = _putFrom(
-        poolCel,
-        shells.sublist(from),
-        going,
-        (block) => Pointer<Uint8>.fromAddress(block.address),
-        shell: kept,
+      final given = _putFrom(
+        cel,
+        [for (final MapEntry(value: shell) in going) shell],
+        [
+          for (final MapEntry(key: address) in going)
+            (holds: null, bytes: Pointer<Uint8>.fromAddress(address)),
+        ],
         read: () {
-          for (final block in going.take(took)) {
-            TileBlocks.free(Pointer.fromAddress(block.address));
+          for (final MapEntry(key: address) in going.take(took)) {
+            TileBlocks.free(Pointer.fromAddress(address));
           }
         },
       );
-      for (var at = from; at < from + took; at++) {
-        stored[blocks[at].address] = shells[at];
+      took = given.length;
+      for (final (at, slot) in given.indexed) {
+        slot.shell = kept;
+        stored[going[at].key] = going[at].value;
       }
       return took;
     }
 
-    // Its own slots held while room is made for the rest: a store would
-    // make room of the tiles it has just stored.
-    held((hold) {
-      hold._keys.addAll(shells.map((shell) => shell.pixelsKey));
-      try {
-        _allPlaced(
-          blocks.length,
-          put(0),
-          put,
-          (took) =>
-              'the device stores $took of the ${blocks.length} tiles a '
-              'look laid',
-        );
-      } on TileRoomRefused {
-        // Those left out are adopted, as a look's thaw always was.
-      }
-    });
+    try {
+      _allPlaced(
+        waiting.length,
+        put(0),
+        put,
+        (took) =>
+            'the device stores $took of the ${waiting.length} tiles a look '
+            'laid',
+      );
+    } on TileRoomRefused {
+      // Those left out are adopted, as a look's thaw always was.
+    }
     return stored;
   }
 
@@ -2141,36 +2156,34 @@ final GpuEngine _engine;
 
   /// Stores [tiles] in one store and gives each landed its slot; how many
   /// landed, the first of them.
-  int _put(int cel, List<BitmapTile> tiles) => _putFrom(
-    cel,
-    tiles,
-    [for (final tile in tiles) _storedFrom(tile)],
-    _bytesOf,
-  );
+  int _put(int cel, List<BitmapTile> tiles) => _putFrom(cel, tiles, [
+    for (final tile in tiles)
+      if (_storedFrom(tile) case final from)
+        (holds: from, bytes: _bytesOf(from)),
+  ]).length;
 
-  /// [_put], each of [tiles] stored from what [from] holds at the same
-  /// place, where [bytesOf] says — a tile's own bytes ([_storedFrom]), or
-  /// a block a worker laid ([shellsOfLaid]) — its slot [shell]'s to tell
-  /// of where it is a shell's tile; [read] as [GpuPool.store] tells it.
-  int _putFrom<T extends Object>(
+  /// [_put], each of [tiles] stored from the bytes at the same place of
+  /// [from] — a tile's own ([_storedFrom]), or a block a worker laid
+  /// ([shellsOfLaid]) —, held with what holds them till the store's copy
+  /// has read them; [read] as [GpuPool.store] tells it. The slots given,
+  /// in order.
+  List<_Slot> _putFrom(
     int cel,
     List<BitmapTile> tiles,
-    List<T> from,
-    Pointer<Uint8> Function(T from) bytesOf, {
-    _KeptCel? shell,
+    List<_BytesHeld> from, {
     void Function()? read,
   }) {
-    final slots = pool.store(cel, from, bytesOf, read: read);
-    for (var at = 0; at < slots.length; at++) {
-      _give(tiles[at], slots[at]).shell = shell;
-    }
+    final slots = pool.store(cel, from, (each) => each.bytes, read: read);
+    final given = [
+      for (var at = 0; at < slots.length; at++) _give(tiles[at], slots[at]),
+    ];
     // ⛔Not where none landed: a rest that stores what it can
     // ([lay]) would, on a full pool, ask for the rest after it for
     // as long as the pool stayed full.
     if (slots.isNotEmpty) {
       _foldBeforeLong();
     }
-    return slots.length;
+    return given;
   }
 
   /// Lets go the slots whose copy the engine's thread did not write
@@ -2514,6 +2527,12 @@ final class _KeptCel {
     return _read = _readAgain();
   }
 }
+
+/// Bytes a store copies ([EngineTileLedger._putFrom]) and what holds them
+/// where [bytes] says till its copy has read them: a tile, whose pointer
+/// outlives the read it comes from (BitmapTile.readPixels) — or none, for
+/// a block a worker laid, given back by hand.
+typedef _BytesHeld = ({Object? holds, Pointer<Uint8> bytes});
 
 /// What a call of [EngineTileLedger.held] is handed: the slots asked for
 /// through it stay till that call returns.

@@ -2392,7 +2392,6 @@ class BrushFrameStore {
       reach,
       onEngine: _celShells.shellsOfLaid(
         laidBlocksOf(laid),
-        tileSize: laid.tileSize,
         cel: key.cel,
         readAgain: () => _readAgain(from, canvasSize),
         lost: () => _lookedLost(key),

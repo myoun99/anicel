@@ -42,17 +42,16 @@ abstract interface class CelShells {
   /// nothing stored on the engine since would bring one.
   void restBeforeLong();
 
-  /// [blocks] — a cel's tiles a worker laid, each a native block of a
-  /// tile's bytes ([LaidBlockAt]), of [tileSize] — stored on the engine
-  /// on pages of [cel]'s as the tiles of a shell ([shellOf]: [readAgain]
-  /// and [lost] as there), room made as a screen's store makes it; each
-  /// block given back once the engine's copy has read it. Answers the
-  /// tile each stored became, by its block's address: a block left out is
-  /// still the asker's, to adopt — every one where there is no engine, or
-  /// the engine stores no tile of [tileSize].
+  /// [laid] — a cel's tiles a worker laid, each a native block of a
+  /// tile's bytes ([LaidBlocks]) — stored on the engine on pages of
+  /// [cel]'s as the tiles of a shell ([shellOf]: [readAgain] and [lost] as
+  /// there), room made as a screen's store makes it; each block given
+  /// back once the engine's copy has read it. Answers the tile each
+  /// stored became, by its block's address: a block left out is still the
+  /// asker's, to adopt — every one where there is no engine, or the
+  /// engine stores no tile of their size.
   Map<int, BitmapTile> shellsOfLaid(
-    List<LaidBlockAt> blocks, {
-    required int tileSize,
+    LaidBlocks laid, {
     required Object cel,
     required BitmapSurface Function() readAgain,
     required void Function() lost,
@@ -63,3 +62,7 @@ abstract interface class CelShells {
 /// address of the native block holding its bytes, and whether they show
 /// anything — asked by whoever laid them.
 typedef LaidBlockAt = ({TileCoord at, int address, bool hasInk});
+
+/// The tiles a worker laid of a cel ([CelShells.shellsOfLaid]) held in
+/// blocks, each of [tileSize].
+typedef LaidBlocks = ({int tileSize, List<LaidBlockAt> tiles});
