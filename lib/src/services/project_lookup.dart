@@ -31,12 +31,21 @@ export '../models/cut_position.dart' show CutPosition, cutPositionOf;
 ///
 /// A project as it WILL stand keys a cut not made yet where it will be
 /// made: the conte's next cut is drawn into before it exists (H44).
+///
+/// ONE KEY A CEL, for as long as the project lives ([_celKeys]): a project
+/// is never changed, only made anew, so what it keys a cel by stays true
+/// for as long as it does — the law [cutPositionOf] keeps its walk by.
+/// 🔬A key was made at every ask, and every frame a run signs asks one of
+/// each cel it stacks: over ten seconds of conte play on the Surface's
+/// 1500-cut test file 278,427 keys — 13.4 of the 61.9 MB the UI isolate's
+/// live heap grew by, held by the readings kept of 13,396 frames (12-03,
+/// card conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file).
 BrushFrameKey brushFrameKeyIn(
   Project project,
   Cut cut,
   LayerId layerId,
   FrameId frameId,
-) => BrushFrameKey(
+) => (_celKeys[project] ??= {})[(cut.id, layerId, frameId)] ??= BrushFrameKey(
   projectId: project.id,
   trackId:
       cutPositionOf(project, cut.id)?.trackId ??
@@ -45,6 +54,11 @@ BrushFrameKey brushFrameKeyIn(
   layerId: layerId,
   frameId: frameId,
 );
+
+/// [brushFrameKeyIn]'s keys of each project instance, held weakly — they
+/// go when the project does.
+final Expando<Map<(CutId, LayerId, FrameId), BrushFrameKey>> _celKeys =
+    Expando('cel keys');
 
 /// [cutPositionOf], throwing a [StateError] when no cut matches.
 CutPosition requireCutPosition(Project project, CutId cutId) =>
