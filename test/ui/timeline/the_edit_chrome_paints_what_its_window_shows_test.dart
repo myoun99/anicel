@@ -136,6 +136,59 @@ void main() {
     );
   });
 
+  test('a row\'s run edges are resolved for the runs its window meets', () {
+    // Three hundred runs: a block of four every eight frames.
+    final layer = Layer(
+      id: const LayerId('runs'),
+      name: 'runs',
+      frames: [Frame(id: const FrameId('f'), duration: 1, strokes: const [])],
+      timeline: {
+        for (var run = 0; run < 300; run += 1)
+          run * 8: const TimelineExposure.drawing(FrameId('f'), length: 4),
+      },
+    );
+    final painter = TimelineRowEditChromePainter(
+      resolver: TimelineRowChromeResolver(
+        gripBlocks: timelineLayerGripBlocks(layer),
+        gripIdScope: 'runs',
+        layer: layer,
+        baseLayer: layer,
+        crossAxisExtent: 28,
+        axis: Axis.horizontal,
+        includeRunEdges: true,
+      ),
+      geometry: testFrameGeometry(
+        viewExtentPx: 480,
+        frameCellExtent: 24,
+        frameEndIndexExclusive: 2400,
+      ),
+      colorScheme: const ColorScheme.dark(),
+      face: const TextStyle(fontSize: 11),
+      hoveredId: null,
+      operatingId: null,
+      draggingGripId: null,
+      devicePixelRatio: 1,
+      windowBucket: ValueNotifier<int>(0),
+    );
+    final reached = timelineFrameWindowFor(
+      bucket: 0,
+      cellExtent: 24,
+      viewportExtent: 480,
+    ).endIndexExclusive;
+    final runs = [
+      for (final target in painter.targets)
+        if (target case TimelineRowRunAddTarget(:final blockStartIndex))
+          blockStartIndex,
+    ];
+    expect(runs, isNotEmpty, reason: 'premise: the window meets runs');
+    expect(
+      runs.where((start) => start > reached),
+      isEmpty,
+      reason: 'of the 300 runs, the model holds the edges of those the '
+          'window meets',
+    );
+  });
+
   testWidgets('a timeline row hands its chrome the window its cells take', (
     tester,
   ) async {
