@@ -1037,7 +1037,7 @@ cmd_crate() {
   command -v cargo >/dev/null 2>&1 || die "cargo is not on PATH — this is refusal 8
   The lane changed what the GPU engine crate's tests answer to. Put this
   machine's Rust on PATH, with its RUSTUP_HOME and CARGO_HOME, and run it again."
-  local log="$p/build/lane-crate.log" profile flag from passed red=
+  local log="$p/build/lane-crate.log" profile flag from passed red= unasked=
   mkdir -p "$p/build"
   : >"$log"
   # 🆕THE SAME INPUT, GREEN HERE, IS NOT ASKED AGAIN (관제 2026-11-14, card
@@ -1079,7 +1079,17 @@ cmd_crate() {
   # debug, as the GPU engine's CI runs them (.github/workflows/gpu-engine.yml
   # says why) — a gate that named the first red alone refused again, for
   # the next one, once that was fixed.
+  # ↩️BUT A LAND STOPS AT ITS FIRST RED (관제 2026-12-03, card
+  # a-land-gate-runs-on-after-its-first-red): page-apart-vulkan's debug
+  # went red at 20:00, and the land ran release and the Android check on
+  # to 20:12 while three lands waited for its turn. A run that holds the
+  # turn (HELD_TURN) names its red and what it left unasked, and gives the
+  # turn back; `crate`, which holds none, still runs past every red.
   for profile in $todo; do
+    if [ -n "$red" ] && [ -n "$HELD_TURN" ]; then
+      unasked="$unasked $profile"
+      continue
+    fi
     flag=; [ "$profile" = release ] && flag=--release
     still_landing
     echo "lane: crate — the GPU engine's tests ($profile)"
@@ -1121,10 +1131,16 @@ cmd_crate() {
     echo "lane: crate — $profile green ($passed passed)"
     keep_crate_green "$input" "$profile" "$passed passed"
   done
-  crate_compiles_for "$p" "$input" "$log" aarch64-linux-android \
-    || red="$red aarch64-linux-android(compile)"
+  if [ -n "$red" ] && [ -n "$HELD_TURN" ]; then
+    unasked="$unasked aarch64-linux-android(compile)"
+  else
+    crate_compiles_for "$p" "$input" "$log" aarch64-linux-android \
+      || red="$red aarch64-linux-android(compile)"
+  fi
   [ -z "$red" ] \
-    || die "the GPU engine crate's tests are red in$red — this is refusal 8; the whole log: $log"
+    || die "the GPU engine crate's tests are red in$red — this is refusal 8; the whole log: $log${unasked:+
+  Not asked, for this land holds the turn the others wait for:$unasked —
+  \`bash tool/lane.sh crate $name\` asks them all, holding no turn.}"
 }
 
 # Is the lane's working tree exactly its commits? Printing what is not.

@@ -91,7 +91,8 @@
 # platform's, and offers to fetch them all.
 # 🆕And one red hides nothing (same day, gpu-engine-skeleton — section T,
 # 153 checks in all): the crates' tests run past a red crate, release runs
-# after a red debug, and the refusal names both. ⚠️The script before THAT
+# after a red debug (↩️in `crate` alone since 2026-12-03, below), and the
+# refusal names both. ⚠️The script before THAT
 # fails both: it stops at debug's red.
 # 🆕And where it looked (same day — sections T and V, 155 checks in all): a
 # refusal to download names the cargo home or the pub cache it read. ⚠️The
@@ -135,6 +136,12 @@
 # fails 9 of the 17 there: it runs the same input again, debug and release,
 # builds the module for it, keeps no red, and lands the Dart file the
 # crate's tests read with none of them run.
+# 🆕And a land stops at its first red (2026-12-03, a-land-gate-runs-on-
+# after-its-first-red — section T, 222 checks in all): a land, which holds
+# the turn, asks neither release nor the Android check after debug's red
+# and names both as unasked; `crate`, which holds none, still runs past
+# every red. ⚠️The script before THIS fails 4 of the 6 there: its land
+# runs release and the Android check on after debug's red.
 #
 # usage: bash tool/lane_test.sh [<another lane.sh to try>]
 SCRIPT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lane.sh}"
@@ -619,12 +626,21 @@ BEFORE=$(git -C "$E/home" rev-parse master)
 : > "$LANE_TEST_LOG"
 O=$(LANE_TEST_CARGO=red out "$E/home" land surface11/row)
 has "a row this machine's GPU disagrees with refuses the stamped land" "$O" "this is refusal 8"
-check "every crate ran past a red one, and release after a red debug" \
-  "$(grep -c 'lane-surface11-row cargo test .*--no-fail-fast' "$LANE_TEST_LOG")" 2
-has "and the refusal names both, and the Android compile after them (2026-11-24)" "$O" \
-  "tests are red in debug release aarch64-linux-android(compile) — this is refusal 8"
+check "the land, holding the turn, stops at debug's red (2026-12-03)" \
+  "$(grep -c 'lane-surface11-row cargo test .*--no-fail-fast' "$LANE_TEST_LOG")" 1
+has "every crate ran past a red one in it" "$O" "tests are red in debug — this is refusal 8"
+has "and the refusal names what it left unasked" "$O" \
+  "holds the turn the others wait for: release aarch64-linux-android(compile) —"
+check "nor was the Android check asked" \
+  "$(grep -c 'lane-surface11-row cargo check' "$LANE_TEST_LOG")" 0
 check "master did not move" "$(git -C "$E/home" rev-parse master)" "$BEFORE"
 check "and the turn is free" "$(ls -d "$E/home/.git/lane-land.turn" 2>/dev/null | wc -l | tr -d ' ')" 0
+: > "$LANE_TEST_LOG"
+O=$(LANE_TEST_CARGO=red out "$E/home" crate surface11/row)
+check "\`crate\`, holding no turn, runs release after a red debug" \
+  "$(grep -c 'lane-surface11-row cargo test .*--no-fail-fast' "$LANE_TEST_LOG")" 2
+has "and names both, and the Android compile after them (2026-11-24)" "$O" \
+  "tests are red in debug release aarch64-linux-android(compile) — this is refusal 8"
 quiet "$E/home" open none; mkdir -p "$HW/lane-none/packages/gpu_engine/rust"
 commit "$HW/lane-none" packages/gpu_engine/rust/n.wgsl "a kernel whose crate ran no test"
 : > "$LANE_TEST_LOG"; BEFORE=$(git -C "$E/home" rev-parse master)
