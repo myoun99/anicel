@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:anicel/src/core/read_each_once.dart';
 import 'package:anicel/src/models/export_overrides.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
@@ -135,6 +136,28 @@ void main() {
         throwsFormatException,
         reason: broken.replaceAll('\u0001', '^A').replaceAll('\u001f', '|'),
       );
+    }
+  });
+
+  // ⚠️Identity is asked here of what the heap holds, under the JIT tests run
+  // in; nothing in lib/ asks a record its identity
+  // (a_record_is_never_asked_its_identity_test).
+  test('one read holds one record for each equal family it meets, as one '
+      'string for each equal name', () {
+    final families = [
+      FrameId.mirror(under: row, base: const FrameId('a-name')),
+      FrameId.movieCel(held: const FrameId('a-name'), elapsed: 3),
+      FrameId.span(row: row, start: 2, step: 1),
+      FrameId.band(folder: row, start: 2),
+      FrameId.envelopeBox('a-box'),
+      FrameId.sheetPage(1),
+    ];
+    for (final family in families) {
+      final (first, again) = OneRead().reading(
+        () => (FrameId.read(family.spelling), FrameId.read(family.spelling)),
+      );
+      expect(again, family);
+      expect(identical(first.value, again.value), isTrue, reason: '$family');
     }
   });
 }

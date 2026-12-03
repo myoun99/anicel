@@ -180,30 +180,39 @@ FrameId _ofMarked(String spelling) {
       int.tryParse(field) ??
       (throw const FormatException('A drawing id field is not a number.'));
   LayerId row(String field) => theOne(LayerId(field));
-  switch (family) {
-    case 'm':
-      final [under, base] = fields(2);
-      return FrameId.mirror(under: row(under), base: FrameId.read(base));
-    case 'c':
-      final [elapsed, held] = fields(2);
-      return FrameId.movieCel(
-        held: FrameId.read(held),
-        elapsed: number(elapsed),
-      );
-    case 's':
-      final [spanRow, start, step] = fields(3);
-      return FrameId.span(
-        row: row(spanRow),
-        start: number(start),
-        step: number(step),
-      );
-    case 'b':
-      final [folder, start] = fields(2);
-      return FrameId.band(folder: row(folder), start: number(start));
-    case 'e':
-      return FrameId.envelopeBox(theOne(rest));
-    case 'p':
-      return FrameId.sheetPage(number(rest));
+  FrameId record() {
+    switch (family) {
+      case 'm':
+        final [under, base] = fields(2);
+        return FrameId.mirror(under: row(under), base: FrameId.read(base));
+      case 'c':
+        final [elapsed, held] = fields(2);
+        return FrameId.movieCel(
+          held: FrameId.read(held),
+          elapsed: number(elapsed),
+        );
+      case 's':
+        final [spanRow, start, step] = fields(3);
+        return FrameId.span(
+          row: row(spanRow),
+          start: number(start),
+          step: number(step),
+        );
+      case 'b':
+        final [folder, start] = fields(2);
+        return FrameId.band(folder: row(folder), start: number(start));
+      case 'e':
+        return FrameId.envelopeBox(theOne(rest));
+      case 'p':
+        return FrameId.sheetPage(number(rest));
+    }
+    throw const FormatException('A drawing id of no family.');
   }
-  throw const FormatException('A drawing id of no family.');
+
+  // 🔬One record for each equal family the read meets, as one string for
+  // each equal name: a mirror is named by its drawing, the link that
+  // follows its base and its cel's head, and each was a record of its own —
+  // S5_BA's 431 mirrors held 1,132 records, which ate what dropping their
+  // strings saved (12-03).
+  return theOne(record());
 }
