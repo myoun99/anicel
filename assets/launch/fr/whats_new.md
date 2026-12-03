@@ -51,6 +51,7 @@
 - **Le début d'un trait au doigt sur iPhone et iPad** — iOS ne donne aucun point pendant les 20 à 30 premières ms après l'appui d'un doigt : un cercle tracé au doigt commençait donc par un segment droit. Ce segment est désormais comblé par un arc qui suit la direction prise ensuite par la main, à moins d'un pixel même sur un cercle rapide. Un premier mouvement qui tourne à angle vif reste droit, et un doigt levé avant son mouvement suivant laisse la ligne donnée par l'appareil. Les traits au Pencil ne changent pas.
 - **« Dans la case » sur la feuille de conte** — Un plan dont la caméra mobile est gardée dans sa case dessine désormais ce que balaie la caméra aussi grand que la case le permet, depuis son coin supérieur gauche, le papier restant dessous ou à côté (la même règle que le réglage par défaut, où la case s'agrandit). Auparavant, il se plaçait au milieu de la case, entouré de papier.
 - **La mémoire des pointes de pinceau** — La copie que chaque pointe gardait à côté de la sienne (huit octets par texel), pour chaque pointe créée par les aperçus de la liste des pinceaux et par les traits, a disparu : une pointe prend désormais cinq octets par texel au lieu de neuf.
+- **Les images des blocs d'une ligne agrandie** — Dans le panneau Conte, une ligne de conte agrandie montre désormais elle aussi le cellulo de chaque bloc, comme dans la timeline. Un bloc plus court que son image en garde la hauteur et en rogne la fin au lieu d'en montrer une copie réduite (une colonne agrandie de la X-sheet garde sa largeur et rogne la longueur). Les blocs de plan du panneau Conte montrent toujours l'image entière.
 
 ## Corrections
 
@@ -73,3 +74,4 @@
 - Après avoir ouvert puis annulé, ou validé, une boîte de transformation, les images et les masques qu'elle avait faits restaient gardés : la mémoire ne baissait pas, même après un enregistrement ou l'effacement de l'historique.
 - Un bloc déplacé sur la ligne de conte devenait un panneau, mais la bande sélectionnée ne restait qu'au-dessus de sa première case : appuyer sur une autre image de ce panneau pour le glisser balayait une nouvelle bande au lieu de le déplacer. La bande couvre désormais tout le bloc déplacé.
 - Sous Windows, quand l'application était occupée, les traits tracés à la souris revenaient en crochet çà et là.
+- Sur une ligne agrandie, le premier trait sur un bloc vide clignotait en gris jusqu'à l'arrivée de son image. Le damier montré avant le trait reste désormais jusque-là.

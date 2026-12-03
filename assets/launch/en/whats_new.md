@@ -51,6 +51,7 @@
 - **The start of a finger's stroke on iPhone and iPad** — iOS gives no point for the first 20-30 ms after a finger presses, so a circle drawn with a finger began with a straight segment. That segment is now filled with an arc that follows the way the hand went on, within a pixel even on a fast circle. A first move that turns a sharp corner stays straight, and a finger lifted before its next move leaves the line the device gave. Pencil strokes are unchanged.
 - **"Keep in the cell" on the conte sheet** — A cut whose moving camera is kept in its cell now draws what the camera sweeps as large as the cell holds it, from the cell's top left, with the paper it leaves below or beside it (the same law as the default, where the cell grows). Before, it stood in the middle of the cell with paper all round it.
 - **Brush tips' memory** — The copy each tip kept beside its own (eight bytes a texel), for every tip the brush list's previews and the strokes made, is gone: a tip now takes five bytes a texel where it took nine.
+- **A big row's block pictures** — On the conte panel, a conte row shown big now shows each block's own cel too, as the timeline does. A block shorter than its picture keeps the picture's height and crops its end rather than showing a smaller copy (a big X-sheet column keeps its width and crops the length). The conte panel's cut blocks still show the whole picture.
 
 ## Fixed
 
@@ -73,3 +74,4 @@
 - After a transform box was opened and cancelled, or confirmed, the pictures and masks it made were kept, so memory did not go down even after saving or clearing the history.
 - A block moved onto the conte row became a panel, but the selected band stayed over its first cell only, so pressing another frame of that panel to drag it swept a new band instead of moving it. The band now covers the whole block moved.
 - On Windows, while the app was busy, strokes drawn with a mouse hooked back here and there.
+- On a row shown big, the first stroke on an empty block flashed grey until its picture came. The checkerboard it showed before the stroke now stays until then.
