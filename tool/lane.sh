@@ -257,11 +257,22 @@ MIRROR_ASKS=
 # ⚠️Save a `backup` run IN A TERMINAL, which sets MIRROR_ASKS: that is
 # where a person logs in again, and it asks them, with no limit. Run by a
 # session, whose input is no terminal, it asks nobody.
+# 🚨AND IT DOES ITS ONE JOB — no upkeep after it (card
+# receive-dies-when-the-fetchs-auto-gc-fails, 관제 2026-12-03): a fetch
+# ends in `git maintenance run --auto --detach`, and this Windows git
+# waits for it there — 🧪measured 12-04 on 2.51.2: an upkeep held 8 s
+# held the fetch past a 4 s `timeout`, 124 with the ref already in, while
+# an upkeep that FAILED fast left the fetch at 0. A chain's `receive`
+# (12-03 18:5x, 9.5k loose objects) printed 「fatal: failed to run
+# repack」 and `|| die` read the fetch as failed, its branch already here
+# — by the probe, the upkeep outran MIRROR_WAIT. `maintenance.auto=false`
+# launches none (gc.auto=0 still launched it, same probe).
 mirror_git() {
   if [ -n "${MIRROR_ASKS:-}" ]; then
-    git -C "$ROOT" "$@"
+    git -C "$ROOT" -c maintenance.auto=false "$@"
   else
-    GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=Never timeout "$MIRROR_WAIT" git -C "$ROOT" "$@"
+    GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=Never timeout "$MIRROR_WAIT" \
+      git -C "$ROOT" -c maintenance.auto=false "$@"
   fi
 }
 

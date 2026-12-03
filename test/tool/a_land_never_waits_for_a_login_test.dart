@@ -17,6 +17,13 @@ import '../helpers/lane_script.dart';
 /// still asked, whoever ran them. Every call to the mirror now goes through
 /// `mirror_git`, which asks nobody and gives up after a while; `backup`
 /// asks only when a person runs it, at a terminal.
+/// `mirror_git`'s code, a command continued over lines read as one.
+List<String> mirrorGit(LaneScript lane) => lane
+    .codeOf('mirror_git')
+    .join('\n')
+    .replaceAll(RegExp(r'\\\n\s*'), '')
+    .split('\n');
+
 void main() {
   final lane = LaneScript(File('tool/lane.sh').readAsStringSync());
   final script = lane.text;
@@ -43,19 +50,33 @@ void main() {
 
   test('which asks for no login, and gives up after MIRROR_WAIT — unless '
       'a backup at a terminal asked it to ask', () {
-    final git = lane.codeOf('mirror_git');
+    final git = mirrorGit(lane);
     int at(String text) => git.indexWhere((line) => line.contains(text));
 
     final asks = at(r'if [ -n "${MIRROR_ASKS:-}" ]; then');
     final refuses = at(
       r'GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=Never timeout "$MIRROR_WAIT" '
-      r'git -C "$ROOT" "$@"',
+      r'git -C "$ROOT" ',
     );
     expect(asks, isNot(-1));
     expect(refuses, greaterThan(at('else')));
     expect(at('else'), greaterThan(asks));
     expect(script, contains('\nMIRROR_WAIT=120\n'));
     expect(script, contains('\nMIRROR_ASKS=\n'));
+  });
+
+  // receive-dies-when-the-fetchs-auto-gc-fails (관제 2026-12-03): a
+  // fetch's upkeep, which this Windows git waits for, outran MIRROR_WAIT —
+  // the branch had arrived, and `receive` died as if it had not.
+  test('🚨a call to the mirror launches no upkeep after it — asked or not', () {
+    final calls = [
+      for (final line in mirrorGit(lane))
+        if (line.contains(r'git -C "$ROOT"')) line.trim(),
+    ];
+    expect(calls, hasLength(2), reason: 'LIVENESS — the two ways it calls');
+    for (final call in calls) {
+      expect(call, contains(r'git -C "$ROOT" -c maintenance.auto=false "$@"'));
+    }
   });
 
   test('backup, which a person runs, still asks — at a terminal, and only '
