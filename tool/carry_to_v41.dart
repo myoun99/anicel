@@ -8,11 +8,16 @@
 //
 // ⚠️`flutter test`, NOT `dart run` (tool/cut_scale_project.dart says why).
 //
-// It writes the way a save appends (appendAnicelEntries): the respelled
-// document and the re-keyed cels go after what is there, their pixels
-// spliced through untouched (AnicelCelBlob.reKeyed), and the old names are
-// let go — so a 77 GB copy grows by a few megabytes, and a carry that dies
-// half way opens as the file before it.
+// It writes the way a save does: the respelled document and the re-keyed
+// cels are appended (appendAnicelEntries), their pixels spliced through
+// untouched (AnicelCelBlob.reKeyed), the old names let go — and then what
+// it wrote is packed down into the holes it let go (compactAnicelInPlace
+// from where it found the directory, as every save packs its own write).
+// Each new copy is shorter than the old — its name is — so it fits the
+// hole its old copy left, and the file ends no longer than it was. A carry
+// that dies half way opens as the file before it.
+// ⚠️Close the file in the app first: nothing here tells a reader its bytes
+// moved.
 //
 // ⛔ONE-OFF, and outside the app on purpose (유저 2026-10-06 · 10-18: the app
 // keeps no reader of an older shape; 관제 12-03: carry the copies the
@@ -38,11 +43,11 @@ import 'package:flutter_test/flutter_test.dart';
 const String _fileDefine = String.fromEnvironment('FILE');
 
 void main() {
-  test('carries the file over to v41', () {
+  test('carries the file over to v41', () async {
     if (_fileDefine.isEmpty) {
       fail('--dart-define=FILE=<path> names the file to carry');
     }
-    print('carry: ${carryToV41(_fileDefine)}');
+    print('carry: ${await carryToV41(_fileDefine)}');
   }, timeout: const Timeout(Duration(minutes: 30)));
 }
 
@@ -56,7 +61,7 @@ typedef CarryToV41 = ({
 
 /// Carries the file at [path] over to v41 in place (see the head of this
 /// file); a file already at 41 is left as it is.
-CarryToV41 carryToV41(String path) {
+Future<CarryToV41> carryToV41(String path) async {
   final layout = readAnicelZipLayoutFile(path);
   final docEntry =
       layout.entryNamed(anicelProjectEntryNameCompressed) ??
@@ -157,11 +162,18 @@ CarryToV41 carryToV41(String path) {
     cels += 1;
   }
 
-  appendAnicelEntries(
+  final appended = appendAnicelEntries(
     path: path,
     newEntries: newEntries,
     removeNames: removeNames,
     found: layout,
+  );
+  // No session holds the file, so no ref moves and no range stays.
+  await compactAnicelInPlace(
+    path: path,
+    layout: appended,
+    readers: (move: (_) async {}, holding: const {}),
+    from: layout.centralDirectoryOffset,
   );
   return (
     fromVersion: from,

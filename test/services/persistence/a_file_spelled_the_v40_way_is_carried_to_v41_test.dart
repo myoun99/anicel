@@ -144,9 +144,15 @@ void main() {
         if (isAnicelCelEntryName(entry.name))
           anicelCelKeyOfEntryName(entry.name): _payloadOf(path, entry),
     };
+    final lengthBefore = File(path).lengthSync();
 
-    final carried = carryToV41(path);
+    final carried = await carryToV41(path);
 
+    expect(
+      File(path).lengthSync(),
+      lessThanOrEqualTo(lengthBefore),
+      reason: 'what it wrote is packed into what it let go, as a save packs',
+    );
     expect(carried.fromVersion, 40);
     expect(carried.cels, 4, reason: 'two mirrors and two pages of ink');
     expect(carried.unresolved, 0);
@@ -192,7 +198,7 @@ void main() {
     expect(opened.cels.keys, containsAll([drawn(mirrorNamed)]));
 
     expect(
-      carryToV41(path).fromVersion,
+      (await carryToV41(path)).fromVersion,
       anicelFormatVersion,
       reason: 'a carried file is left as it is',
     );
