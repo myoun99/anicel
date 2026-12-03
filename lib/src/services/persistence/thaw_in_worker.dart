@@ -12,29 +12,31 @@ import '../../models/pasteboard_bounds.dart';
 import '../bitmap_surface_geometry.dart';
 import 'brush_drawing_binary_codec.dart';
 import 'scratch_file.dart';
+import 'worker_file_reads.dart';
 
-/// [blob] inflated, parsed, put behind the wall of [reach] ([_behindReach])
-/// and laid into tile blocks on a worker isolate (`TileBlocks`, the
-/// process's one allocator) — so all that is left on the main isolate is
-/// adopting them standing behind [reach] ([laidCelSurface]).
+/// The kept cel [read] holds inflated, parsed, put behind the wall of
+/// [reach] ([_behindReach]) and laid into tile blocks on a worker isolate
+/// (`TileBlocks`, the process's one allocator) — so all that is left on the
+/// main isolate is adopting them standing behind [reach]
+/// ([laidCelSurface]). [read] is the caller's to give back once this
+/// answers.
 ///
 /// 🔬On the UI thread (card `cel-thaw-holds-the-ui-thread`, a profile build,
 /// 2026-10-15) this was 60–70 ms of a first playback's late frames: the tile
 /// copies ~40, zstd 20–27.
 ///
-/// The bytes cross as a [TransferableTypedData], the parking path's way
-/// (`pressedBlobOnAWorker` says why).
+/// The bytes cross as where they lie ([ReadBlock]): no copy, and no list
+/// the collector must free. ↩️They crossed as a [TransferableTypedData] —
+/// faster than a plain message (`pressedBlobOnAWorker` has the table) and
+/// still a copy, materialised into a second list on the worker.
 Future<AnicelLaidCel> layCelInWorker(
-  AnicelCelBlob blob, {
+  ReadBlock read, {
   required PasteboardReach reach,
-}) {
-  final sent = TransferableTypedData.fromList([blob.bytes]);
-  return onAWorker(
-    () => AnicelCelBlob(
-      sent.materialize().asUint8List(),
-    ).decoded((entry) => layCelEntry(_behindReach(entry, reach))),
-  );
-}
+}) => onAWorker(
+  () => AnicelCelBlob(
+    read.bytes,
+  ).decoded((entry) => layCelEntry(_behindReach(entry, reach))),
+);
 
 /// [entry] behind the wall of [reach] — its tiles and its texts' plates cut
 /// as [surfaceBehindReach] cuts a picture's, a file's picture left whole
@@ -93,26 +95,26 @@ final Turns celThawTurns = Turns(
   workersFor(Platform.numberOfProcessors, ceiling: 8),
 );
 
-/// [blob]'s picture behind [reach] — the wall of the store it is kept in —
-/// as it [was] and as [move] leaves it ([translateBitmapSurface]), worked
-/// out on a worker: both laid into tile blocks for the main isolate to
-/// adopt standing behind [reach] ([laidCelSurface]). [moved] is null for a
-/// move of whole tiles ([movesWholeTiles]): made where it is taken, it
-/// renames the very tiles the picture had — its undo shares them — where
-/// laid here it would copy every one.
+/// The picture of the kept cel [read] holds behind [reach] — the wall of
+/// the store it is kept in — as it [was] and as [move] leaves it
+/// ([translateBitmapSurface]), worked out on a worker: both laid into tile
+/// blocks for the main isolate to adopt standing behind [reach]
+/// ([laidCelSurface]). [moved] is null for a move of whole tiles
+/// ([movesWholeTiles]): made where it is taken, it renames the very tiles
+/// the picture had — its undo shares them — where laid here it would copy
+/// every one.
 ///
 /// ★The thaw a read of a kept cel makes on the main isolate and the blit the
 /// resize then makes there (`BrushFrameStore.adoptCutCanvasSize`), made
 /// here instead — the bytes cross as [layCelInWorker]'s do.
 Future<({AnicelLaidCel was, AnicelLaidCel? moved})> moveCelInWorker(
   BrushFrameKey key,
-  AnicelCelBlob blob, {
+  ReadBlock read, {
   required PasteboardReach reach,
   required CelMove move,
 }) {
-  final sent = TransferableTypedData.fromList([blob.bytes]);
   return onAWorker(
-    () => AnicelCelBlob(sent.materialize().asUint8List()).decoded((entry) {
+    () => AnicelCelBlob(read.bytes).decoded((entry) {
       final was = _behindReach(entry, reach);
       if (movesWholeTiles(dx: move.dx, dy: move.dy, tileSize: entry.tileSize)) {
         return (was: layCelEntry(was), moved: null);
@@ -286,24 +288,24 @@ typedef RemadeKeptCel = ({
   AnicelLaidCel? was,
 });
 
-/// [remakeKeptCel] on a worker — the bytes cross as [layCelInWorker]'s do.
-/// [parkAt] is a path resolved here: the room's name means nothing on a
-/// worker (`SessionScratch.ensureThisRunsFolder`).
+/// [remakeKeptCel] of the kept cel [read] holds, on a worker — the bytes
+/// cross as [layCelInWorker]'s do. [parkAt] is a path resolved here: the
+/// room's name means nothing on a worker
+/// (`SessionScratch.ensureThisRunsFolder`).
 ///
 /// Throws when the room will not take the bytes: nothing was worked out.
 Future<({AnicelCelBlob blob, String path, AnicelLaidCel? was})?>
 remakeKeptCelInWorker(
   BrushFrameKey key,
-  AnicelCelBlob blob,
+  ReadBlock read,
   KeptCelRemake remake, {
   required String parkAt,
   PasteboardReach? wasBehind,
 }) async {
-  final sent = TransferableTypedData.fromList([blob.bytes]);
   final made = await onAWorker(() {
     final remade = remakeKeptCel(
       key,
-      AnicelCelBlob(sent.materialize().asUint8List()),
+      AnicelCelBlob(read.bytes),
       remake,
       parkAt: parkAt,
       wasBehind: wasBehind,

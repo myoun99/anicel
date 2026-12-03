@@ -106,6 +106,35 @@ void main() {
     });
   }
 
+  test("🚨a thaw's bytes are read into a block of the process's allocator, "
+      'held while the worker lays them and given back once it has — nothing '
+      "of them is the collector's to free", () async {
+    final store = BrushFrameStore();
+    final k = key('h');
+    final ref = keepInAFile(store, {k: inkSurface()})[k]!;
+    final held = TileBlocks.debugHeld(ref.length);
+
+    final thaw = store.thawAhead(k, canvasSize: paper);
+    // Read, and on its way to the worker that lays it — looked at a turn at
+    // a time, before that worker can have laid it.
+    expect(
+      await pollUntil(
+        () => WorkerFileReads.inFlight == 0,
+        beat: Duration.zero,
+      ),
+      isTrue,
+    );
+    expect(
+      TileBlocks.debugHeld(ref.length),
+      held + 1,
+      reason: "the cel's bytes, a block of the tiles' allocator",
+    );
+    await thaw;
+
+    expect(store.hotBakedSurfaceOrNull(k), isNotNull, reason: 'premise');
+    expect(TileBlocks.debugHeld(ref.length), held);
+  });
+
   test("🚨a cel kept in the saved file is thawed without the session's "
       'handle being read through: the handle is not opened for it', () async {
     final store = BrushFrameStore();
@@ -252,7 +281,9 @@ void main() {
         'nothing of them is parked', () async {
       final store = BrushFrameStore();
       final refs = keepInAFile(store, {key('a'): inkSurface()});
+      final length = refs[key('a')]!.length;
       final before = await parkedAhead();
+      final held = TileBlocks.debugHeld(length);
 
       final ahead = store.cutCelsAhead(PasteboardReach.quarter);
       expect(WorkerFileReads.inFlight, 1, reason: 'premise: being read');
@@ -260,6 +291,11 @@ void main() {
       await ahead;
 
       expect((await parkedAhead()).difference(before), isEmpty);
+      expect(
+        TileBlocks.debugHeld(length),
+        held,
+        reason: 'what was read by a ref that moved is given back',
+      );
     });
 
     test('its bytes are not thawed — the cel stays kept by the ref it has '
@@ -267,6 +303,8 @@ void main() {
       final store = BrushFrameStore();
       final k = key('a');
       final refs = keepInAFile(store, {k: inkSurface()});
+      final length = refs[k]!.length;
+      final held = TileBlocks.debugHeld(length);
 
       final thaw = store.thawAhead(k, canvasSize: paper);
       moveEveryRef(store, refs);
@@ -274,6 +312,11 @@ void main() {
 
       expect(store.hotBakedSurfaceOrNull(k), isNull);
       expect(store.isCelFileBacked(k), isTrue);
+      expect(
+        TileBlocks.debugHeld(length),
+        held,
+        reason: 'what was read by a ref that moved is given back',
+      );
     });
   });
 }

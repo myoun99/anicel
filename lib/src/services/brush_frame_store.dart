@@ -412,37 +412,35 @@ class BrushFrameStore {
     }
   }
 
-  /// A KEPT cel's bytes — [key]'s, by [ref] — read
-  /// ([_keptBlobOffThisThread]) and cut behind [ahead]'s wall on workers,
-  /// parked under a name of their own and held in [ahead] by the ref they
-  /// were read off.
+  /// A KEPT cel's bytes — [key]'s, by [ref] — read ([_withKeptRead]) and
+  /// cut behind [ahead]'s wall on workers, parked under a name of their own
+  /// and held in [ahead] by the ref they were read off.
   Future<void> _cutKeptAhead(
     BrushFrameKey key,
     AnicelCelFileRef ref,
     _CutAhead ahead,
   ) async {
     try {
-      final blob = await _keptBlobOffThisThread(key, ref);
-      if (blob == null) {
-        return;
-      }
-      final standsBehind = _pasteboardReach;
-      final cut = await remakeKeptCelInWorker(
-        key,
-        blob,
-        cutBehind(ahead.reach),
-        // ⛔Never the name the cel is parked under: these bytes are not the
-        // cel's until the move takes them ([ScratchCelFiles.newPath]) — and
-        // the room can tell what was worked out ahead from what was not.
-        parkAt: ScratchCelFiles.newPath(workedOutAhead: true),
-        wasBehind: standsBehind,
-      );
-      ahead.answers[ref] = cut == null
-          ? null
-          : _keptRewrite(cut.path, cut.blob, cut.was, standsBehind);
-      if (!identical(_cutAhead?.answers, ahead.answers)) {
-        _dropCutAhead(ahead);
-      }
+      await _withKeptRead<void>(key, ref, (kept) async {
+        final standsBehind = _pasteboardReach;
+        final cut = await remakeKeptCelInWorker(
+          key,
+          kept,
+          cutBehind(ahead.reach),
+          // ⛔Never the name the cel is parked under: these bytes are not
+          // the cel's until the move takes them ([ScratchCelFiles.newPath])
+          // — and the room can tell what was worked out ahead from what was
+          // not.
+          parkAt: ScratchCelFiles.newPath(workedOutAhead: true),
+          wasBehind: standsBehind,
+        );
+        ahead.answers[ref] = cut == null
+            ? null
+            : _keptRewrite(cut.path, cut.blob, cut.was, standsBehind);
+        if (!identical(_cutAhead?.answers, ahead.answers)) {
+          _dropCutAhead(ahead);
+        }
+      });
     } on Object {
       // The move reads it again, as it always did. A throw after the park
       // leaves its bytes to the room's own ending, as a removal that fails
@@ -1518,7 +1516,7 @@ class BrushFrameStore {
   /// 🗣️저장's draft on the card (2026-11-19, ②(3)): 「깨끗한 셀이
   /// 편집되면 파일 참조가 죽고 … 손 안 댄 셸 타일과 undo 가 쥔 옛 타일이
   /// 다시 읽을 곳을 잃는다」. The next save writes over the stretch a
-  /// ref no cel keeps named ([_keptBlobOffThisThread] has that law), so
+  /// ref no cel keeps named ([_withKeptRead] has that law), so
   /// nothing reads it once this returns — 저장 on the card, 2026-11-21
   /// 11:16: the read at this very moment, on this thread, is the one
   /// window with no hole (「읽기는 손대는 순간 동기로 — 방 파일에 적는
@@ -1821,7 +1819,7 @@ class BrushFrameStore {
   /// future; it never throws, and where the file would not read the
   /// door reads it. 🚨WHAT IS WRITTEN IS KEPT ONLY WHERE THE CEL IS KEPT
   /// BY THE REF IT WAS READ BY STILL, AS THE WRITE ENDS
-  /// ([_keptBlobOffThisThread]'s law): a cel edited, kept anew or moved
+  /// ([_withKeptRead]'s law): a cel edited, kept anew or moved
   /// in its file meanwhile is read at the door. From there it is the
   /// cel's kept bytes till that door, the one way they change
   /// ([_heldInTheRoom]): a ref that changes with no door names the
@@ -1840,11 +1838,7 @@ class BrushFrameStore {
     final ref = kept.ref;
     return _holdingAhead.join(key, () async {
       try {
-        final blob = await _keptBlobOffThisThread(key, ref);
-        if (blob == null) {
-          return;
-        }
-        final path = await _inTheRoom(blob.bytes);
+        final path = await _withKeptRead(key, ref, _readInTheRoom);
         if (path == null) {
           return;
         }
@@ -2006,7 +2000,7 @@ class BrushFrameStore {
   /// • it never throws: a read or a decode that fails leaves the kept bytes
   ///   as they are, and the next read tries again here, as it always did.
   ///
-  /// The bytes are read on a worker too ([_keptBlobOffThisThread]) — the
+  /// The bytes are read on a worker too ([_withKeptRead]) — the
   /// very bytes [bakedSurfaceOrNull] would read here, by a handle of the
   /// worker's own.
   Future<void> thawAhead(
@@ -2119,7 +2113,7 @@ class BrushFrameStore {
                 () => _thawOnAWorker(
                   key,
                   () => _keptAt(key, canvasSize),
-                  (blob) => _layThawedAsAShell(key, canvasSize, blob),
+                  (kept) => _layThawedAsAShell(key, canvasSize, kept),
                   read: CelRead.look,
                 ),
               )
@@ -2282,15 +2276,15 @@ class BrushFrameStore {
   }
 
   /// [key]'s kept bytes — while they are what [keptNow] names — read
-  /// ([_keptBlobOffThisThread]) and thawed by [thaw], both on workers, and,
-  /// where the [read] is a use, kept hot here: the surface thawed, or null
-  /// when the cel moved on meanwhile (made hot, kept anew, gone) and keeps
-  /// what it has, or when the bytes would not read. A look
-  /// ([CelRead.look]) is handed its surface, and nothing of it is kept.
+  /// ([_withKeptRead]) and thawed by [thaw], both on workers, and, where
+  /// the [read] is a use, kept hot here: the surface thawed, or null when
+  /// the cel moved on meanwhile (made hot, kept anew, gone) and keeps what
+  /// it has, or when the bytes would not read. A look ([CelRead.look]) is
+  /// handed its surface, and nothing of it is kept.
   Future<BitmapSurface?> _thawOnAWorker(
     BrushFrameKey key,
     AnicelCelFileRef? Function() keptNow,
-    Future<BitmapSurface> Function(AnicelCelBlob blob) thaw, {
+    Future<BitmapSurface> Function(ReadBlock kept) thaw, {
     CelRead read = CelRead.use,
   }) => celThawTurns.run(() async {
     // Asked again in its turn: the cel may have moved on in the line.
@@ -2301,32 +2295,38 @@ class BrushFrameStore {
     bool movedOn() =>
         _bakedSurfaces.containsKey(key) || !identical(_kept(key)?.ref, kept);
     try {
-      final blob = await _keptBlobOffThisThread(key, kept);
-      // Asked with the bytes in hand too: a cel made hot while they were
-      // read is not thawed again for nothing.
-      if (blob == null || movedOn()) {
-        return null;
-      }
-      final surface = await thaw(blob);
-      if (movedOn()) {
-        return null;
-      }
-      switch (read) {
-        case CelRead.use:
-          _keepThawed(key, surface);
-        case CelRead.look:
-          _lookedOf[kept] = WeakReference(surface);
-      }
-      return surface;
+      return await _withKeptRead(key, kept, (bytes) async {
+        // Asked with the bytes in hand too: a cel made hot while they were
+        // read is not thawed again for nothing.
+        if (movedOn()) {
+          return null;
+        }
+        final surface = await thaw(bytes);
+        if (movedOn()) {
+          return null;
+        }
+        switch (read) {
+          case CelRead.use:
+            _keepThawed(key, surface);
+          case CelRead.look:
+            _lookedOf[kept] = WeakReference(surface);
+        }
+        return surface;
+      });
     } on Object {
       // The kept bytes stay as they are; the next read tries again.
       return null;
     }
   });
 
-  /// The bytes [key] is kept as by [ref], read off this thread
-  /// ([WorkerFileReads.read]) — null where they would not read, or where
-  /// [key] no longer keeps [ref] once they are read.
+  /// [use] handed the bytes [key] is kept as by [ref], read off this thread
+  /// ([WorkerFileReads.read]) into a block given back once [use] is done
+  /// with it ([ReadBlock]) — null where they would not read, or where [key]
+  /// no longer keeps [ref] once they are read.
+  ///
+  /// 🚨★★★GIVEN BACK HERE, AND ONLY HERE: [use] hands the block on to its
+  /// worker by its address and never keeps it, and nothing of it is the
+  /// collector's to free (h53 — [ReadBlock] has the count).
   ///
   /// 🗣️Card a-thawed-cel-is-adopted-on-the-ui-thread: these were read HERE
   /// — the saved file's through the session's one handle
@@ -2338,9 +2338,10 @@ class BrushFrameStore {
   /// 🚨★★★A REF THE CEL NO LONGER KEEPS NAMES BYTES THAT MAY BE ANOTHER'S
   /// BY NOW ([WorkerFileReads]): a save that moves a stretch of the file
   /// moves the refs off it first and then writes over it, in another
-  /// isolate, while this read is on its way. So they are made a blob only
-  /// under the very ref they were read by — which every move re-issues
-  /// ([AnicelCelFileRef.movedTo]) — and otherwise never looked at.
+  /// isolate, while this read is on its way. So they are handed to [use]
+  /// only under the very ref they were read by — which every move
+  /// re-issues ([AnicelCelFileRef.movedTo]) — and otherwise never looked
+  /// at.
   ///
   /// ⚠️A worker opens the file by its name, where [_readFileRefBytes] reads
   /// through the handle the session holds — so a file whose NAME is gone
@@ -2349,13 +2350,14 @@ class BrushFrameStore {
   /// read that fails. A park let go while a worker still reads it is left
   /// to the room's own ending, as a removal that fails is
   /// ([ScratchFile.letGo]).
-  Future<AnicelCelBlob?> _keptBlobOffThisThread(
+  Future<T?> _withKeptRead<T>(
     BrushFrameKey key,
     AnicelCelFileRef ref,
+    Future<T?> Function(ReadBlock read) use,
   ) async {
-    final Uint8List bytes;
+    final ReadBlock read;
     try {
-      bytes = await WorkerFileReads.read(
+      read = await WorkerFileReads.read(
         ref.filePath,
         ref.dataOffset,
         ref.length,
@@ -2363,22 +2365,26 @@ class BrushFrameStore {
     } on Object {
       return null;
     }
-    final keepsIt =
-        identical(_coldCels[key], ref) || identical(_fileCels[key], ref);
-    return keepsIt ? AnicelCelBlob(bytes) : null;
+    try {
+      final keepsIt =
+          identical(_coldCels[key], ref) || identical(_fileCels[key], ref);
+      return keepsIt ? await use(read) : null;
+    } finally {
+      read.giveBack();
+    }
   }
 
-  /// [blob] thawed on a worker as a read here would thaw it — behind the
-  /// wall there too.
-  Future<BitmapSurface> _layThawed(AnicelCelBlob blob) async {
+  /// The kept cel [kept] holds thawed on a worker as a read here would thaw
+  /// it — behind the wall there too.
+  Future<BitmapSurface> _layThawed(ReadBlock kept) async {
     final reach = _pasteboardReach;
     return _adoptedBehind(
-      await layCelInWorker(blob, reach: reach),
+      await layCelInWorker(kept, reach: reach),
       reach,
     );
   }
 
-  /// [blob] — [key]'s kept bytes at [canvasSize] — thawed for a look as
+  /// [kept] — [key]'s kept bytes at [canvasSize] — thawed for a look as
   /// [_layThawed] thaws it, its blocks stored on the engine as the tiles
   /// of a shell and given back by hand ([CelShells.shellsOfLaid]): a tile
   /// whose slot the engine lets go reads the cel's kept bytes again
@@ -2388,10 +2394,10 @@ class BrushFrameStore {
   Future<BitmapSurface> _layThawedAsAShell(
     BrushFrameKey key,
     CanvasSize canvasSize,
-    AnicelCelBlob blob,
+    ReadBlock kept,
   ) async {
     final reach = _pasteboardReach;
-    final laid = await layCelInWorker(blob, reach: reach);
+    final laid = await layCelInWorker(kept, reach: reach);
     final from = _keptBytesOf(key);
     return _adoptedBehind(
       laid,
@@ -3818,12 +3824,12 @@ class BrushFrameStore {
     }
     BitmapSurface? moved;
     final from = await _thawOnAWorker(key, () => _kept(key)?.ref, (
-      blob,
+      kept,
     ) async {
       final reach = _pasteboardReach;
       final laid = await moveCelInWorker(
         key,
-        blob,
+        kept,
         reach: reach,
         move: move,
       );
@@ -4457,10 +4463,14 @@ final class _KeptBytes {
 
 /// [bytes] in a new file of the run's room ([ScratchCelFiles.newPath]),
 /// written on a worker ([ScratchFile.writeOnAWorker]): its path, or null
-/// where the room refused — a park's (`BrushFrameStore._storeCold`,
-/// [BrushFrameStore.holdOnAhead]).
+/// where the room refused — a park's (`BrushFrameStore._storeCold`).
 Future<String?> _inTheRoom(Uint8List bytes) =>
     ScratchFile.writeOnAWorker(ScratchCelFiles.newPath(), bytes);
+
+/// [_inTheRoom] for the bytes a kept cel's read holds, handed on as where
+/// they lie ([ScratchFile.writeReadOnAWorker]) — [BrushFrameStore.holdOnAhead].
+Future<String?> _readInTheRoom(ReadBlock read) =>
+    ScratchFile.writeReadOnAWorker(ScratchCelFiles.newPath(), read);
 
 /// A cel as a [CelMove] leaves it, with the picture it was worked out [from].
 typedef _MovedCel = ({BitmapSurface from, BitmapSurface moved});

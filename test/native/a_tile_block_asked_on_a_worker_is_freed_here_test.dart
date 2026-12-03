@@ -14,6 +14,7 @@ import 'package:anicel/src/models/pasteboard_bounds.dart';
 import 'package:anicel/src/native/tile_blocks.dart';
 import 'package:anicel/src/services/persistence/brush_drawing_binary_codec.dart';
 import 'package:anicel/src/services/persistence/thaw_in_worker.dart';
+import 'package:anicel/src/services/persistence/worker_file_reads.dart';
 
 import '../helpers/cel_text_fixture.dart' show celTextTestKey;
 
@@ -82,9 +83,19 @@ void main() {
         tiles: [(x: 0, y: 0, pixels: Uint8List(length)..[3] = 255)],
       ).toSurface(),
     );
+    // The blob as a read hands it on: in a block, by its address
+    // (`WorkerFileReads.read`).
+    final kept = TileBlocks.alloc(blob.byteLength);
+    kept.asTypedList(blob.byteLength).setAll(0, blob.bytes);
+    final read = ReadBlock(kept.address, blob.byteLength);
     final laidBefore = TileBlocks.debugLaid(length);
 
-    final laid = await layCelInWorker(blob, reach: PasteboardReach.whole);
+    final AnicelLaidCel laid;
+    try {
+      laid = await layCelInWorker(read, reach: PasteboardReach.whole);
+    } finally {
+      read.giveBack();
+    }
 
     expect(
       TileBlocks.debugLaid(length),
