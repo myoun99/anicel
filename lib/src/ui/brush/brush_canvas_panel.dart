@@ -1743,7 +1743,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   /// selection's, or the line from another start's (I-119 · F-641), which
   /// rides the same phase.
   void _runPanelAnts() {
-    final show = _paintedIdleRegion != null || _line.trails.value.isNotEmpty;
+    final show = _paintedIdleRegion != null || _line.drawsALine;
     if (show && !_idleAnts.isAnimating) {
       unawaited(_idleAnts.repeat());
     } else if (!show && _idleAnts.isAnimating) {

@@ -45,8 +45,8 @@ part of '../brush_canvas_panel.dart';
 /// 이어지는 선도 라이브로 보여지게. 이는 개미행렬로? 도형도구의
 /// 직선그리기같은것처럼. 사실상 같은규칙」 — the fill's gradient is dragged
 /// along the same line from ANOTHER START, the press that drags it
-/// ([GradientLine]): its end kept to eight ways by the same drag, its ants
-/// in the same [trails]. It lays no stroke — the gradient shows itself
+/// ([GradientLine]): its end kept to eight ways by the same drag, drawn
+/// by the same [ants]. It lays no stroke — the gradient shows itself
 /// ([ShapeShow]) — so the stroke under the line is this hand's alone.
 class _CanvasPanelLine implements GradientLine {
   _CanvasPanelLine(this._state);
@@ -75,10 +75,19 @@ class _CanvasPanelLine implements GradientLine {
   /// paints, and a stroke to start from. The deck stands down while it is.
   final ValueNotifier<bool> inForce = ValueNotifier<bool>(false);
 
-  /// What the ants draw — the line and every copy the guide makes of it,
-  /// or the gradient's line (F-641).
+  /// What the ants draw of this hand's line — the line and every copy the
+  /// guide makes of it.
   final ValueNotifier<List<List<CanvasPoint>>> trails =
       ValueNotifier<List<List<CanvasPoint>>>(const []);
+
+  /// What the ants draw of a gradient's drag (F-641) — its line, or none.
+  /// ⛔Not in [trails]: each takes back its own line and never the other's.
+  final ValueNotifier<List<List<CanvasPoint>>> gradientTrail =
+      ValueNotifier<List<List<CanvasPoint>>>(const []);
+
+  /// Whether the ants have a line to draw ([ants]).
+  bool get drawsALine =>
+      trails.value.isNotEmpty || gradientTrail.value.isNotEmpty;
 
   void bind() {
     CanvasLineHold.held.addListener(refresh);
@@ -90,6 +99,7 @@ class _CanvasPanelLine implements GradientLine {
     _state._toolCursorHover.removeListener(follow);
     inForce.dispose();
     trails.dispose();
+    gradientTrail.dispose();
   }
 
   /// [stroke] has landed: where its path ended, at its last dab's pressure
@@ -223,10 +233,6 @@ class _CanvasPanelLine implements GradientLine {
   /// what [_showGradient] shows once it may.
   ({CanvasPoint from, CanvasPoint to})? _gradientDrag;
 
-  /// Whether a gradient's line is in [trails] — what taking it back takes.
-  /// ⛔Without it a gradient let go would take back this hand's line.
-  bool _gradientShown = false;
-
   @override
   CanvasPoint endOf(CanvasPoint from, CanvasPoint hand, {required int pointer}) {
     final seat = _state._selectionSeat;
@@ -247,9 +253,6 @@ class _CanvasPanelLine implements GradientLine {
   }
 
   void _showGradient() {
-    if (!_state.mounted) {
-      return;
-    }
     final seat = _state._selectionSeat;
     final drag = _gradientDrag;
     // Its end is where [endOf] ran it already: drawn as it runs, not kept
@@ -261,11 +264,7 @@ class _CanvasPanelLine implements GradientLine {
             seat.pointOnTheCanvas(drag.to),
             keepsRatio: false,
           );
-    if (line == null && !_gradientShown) {
-      return;
-    }
-    _gradientShown = line != null;
-    trails.value = line == null ? const [] : [line.points];
+    gradientTrail.value = line == null ? const [] : [line.points];
     _state._runPanelAnts();
   }
 
@@ -290,12 +289,17 @@ class _CanvasPanelLine implements GradientLine {
     _state._runPanelAnts();
   }
 
-  /// The line's ants over the deck: what [trails] says, nothing while it
-  /// is empty — the painter the shape tool's drag draws its line with.
+  /// The line's ants over the deck: what [trails] and [gradientTrail] say,
+  /// nothing while both are empty — the painter the shape tool's drag draws
+  /// its line with.
   Widget ants() => IgnorePointer(
     child: RepaintBoundary(
       child: ListenableBuilder(
-        listenable: Listenable.merge([trails, _state._pictureUp]),
+        listenable: Listenable.merge([
+          trails,
+          gradientTrail,
+          _state._pictureUp,
+        ]),
         builder: (context, _) {
           final shown = _state._viewShown;
           return CustomPaint(
@@ -305,7 +309,10 @@ class _CanvasPanelLine implements GradientLine {
               committed: null,
               screenOffset: Offset.zero,
               marqueeShapes: const [],
-              openTrails: _endsOnTheirClocks(trails.value, shown),
+              openTrails: _endsOnTheirClocks([
+                ...trails.value,
+                ...gradientTrail.value,
+              ], shown),
               trailCarries: guideCarriesOf(_state.widget.guides),
             ),
             child: const SizedBox.expand(),
