@@ -218,6 +218,32 @@ class MainActivity : FlutterActivity() {
                     )
                 "documentTransferred" ->
                     result.success(transfers[call.argument<String>("path") ?: ""])
+                // A folder with no filesystem path (a Drive folder), worked
+                // through its documents: the one called a name in it, made
+                // where missing, and the files in it. Off the main thread:
+                // a provider may answer slowly.
+                "documentIn" -> {
+                    val uri = call.argument<String>("uri")
+                    val name = call.argument<String>("name")
+                    val isFolder = call.argument<Boolean>("folder") ?: false
+                    if (uri.isNullOrEmpty() || name.isNullOrEmpty()) {
+                        result.success(mapOf("status" to "unavailable"))
+                    } else {
+                        Thread {
+                            answerOnMain(result, documentIn(Uri.parse(uri), name, isFolder))
+                        }.start()
+                    }
+                }
+                "documentsIn" -> {
+                    val uri = call.argument<String>("uri")
+                    if (uri.isNullOrEmpty()) {
+                        result.success(mapOf("status" to "unavailable"))
+                    } else {
+                        Thread {
+                            answerOnMain(result, documentsIn(Uri.parse(uri)))
+                        }.start()
+                    }
+                }
                 // F-608 (board recent-drive-document-opens-without-percent):
                 // what the provider says of a document a new run reopens -
                 // its size, for the copy's percent - the same question a
@@ -403,9 +429,10 @@ class MainActivity : FlutterActivity() {
     // actually opens it.
     //
     // When no real path exists behind the choice (Drive and other document
-    // providers), that is reported rather than papered over: a project saved
-    // to a path the writer cannot edit in place would fail later and
-    // silently.
+    // providers), the folder is handed over as the document at the top of
+    // its tree (pickedItem), never papered over as a path: the caller says
+    // whether it can work through one - outputs poured in, files opened
+    // from it - and what cannot (a relink) is told the folder has no path.
     private fun pickProjectFolder(initialDirectory: String?, result: MethodChannel.Result) {
         // REFUSE a second pick rather than replacing the waiter. Replacing it
         // does not cancel the activity already on screen, and nothing ties a
@@ -601,7 +628,7 @@ class MainActivity : FlutterActivity() {
             pourIntoDocument(uri, java.io.File(source), source)
             mapOf("status" to "granted", "items" to listOf(documentItem(uri)))
         } catch (error: Exception) {
-            mapOf("status" to "unavailable", "error" to describe(error))
+            mapOf("status" to "refused", "error" to describe(error))
         } finally {
             transfers.remove(source)
         }
@@ -690,7 +717,7 @@ class MainActivity : FlutterActivity() {
                 pourIntoDocument(document, java.io.File(sourcePath), sourcePath)
                 mapOf("status" to "granted", "items" to listOf(documentItem(document)))
             } catch (error: Exception) {
-                mapOf("status" to "unavailable", "error" to describe(error))
+                mapOf("status" to "refused", "error" to describe(error))
             } finally {
                 transfers.remove(sourcePath)
             }
@@ -1016,9 +1043,105 @@ class MainActivity : FlutterActivity() {
             return mapOf("path" to path, "bookmark" to null)
         }
         // PICK-7: a FILE with no path behind it is still a file the
-        // provider reads and writes - handed over as the document.
-        // A folder is not: nothing works through a tree yet.
-        return if (isFolder) null else documentItem(uri)
+        // provider reads and writes - handed over as the document. A folder
+        // with none (a Drive folder) is handed over as the document at the
+        // top of its tree: documents are made in it and its files are read
+        // through it (handing-many-outputs-to-a-drive-folder-is-refused-on-
+        // android). ↩️A folder was null here - "nothing works through a
+        // tree yet" - and Dart said the folder had no path.
+        return documentItem(if (isFolder) topOfTree(uri) else uri)
+    }
+
+    // The document at the top of [tree]: the one its children are asked of
+    // and made in. A tree's own Uri is not a document.
+    private fun topOfTree(tree: Uri): Uri =
+        DocumentsContract.buildDocumentUriUsingTree(
+            tree,
+            DocumentsContract.getTreeDocumentId(tree),
+        )
+
+    // A folder document's children: the document each is, its name, its
+    // size, and whether it is a folder. Empty where the provider will not
+    // say.
+    private data class Child(
+        val uri: Uri,
+        val name: String,
+        val size: Long?,
+        val isFolder: Boolean,
+    )
+
+    private fun childrenOf(folder: Uri): List<Child> {
+        val listing = DocumentsContract.buildChildDocumentsUriUsingTree(
+            folder,
+            DocumentsContract.getDocumentId(folder),
+        )
+        val children = mutableListOf<Child>()
+        contentResolver.query(
+            listing,
+            arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_SIZE,
+                DocumentsContract.Document.COLUMN_MIME_TYPE,
+            ),
+            null,
+            null,
+            null,
+        )?.use { cursor ->
+            while (cursor.moveToNext()) {
+                val id = cursor.getString(0) ?: continue
+                children.add(
+                    Child(
+                        uri = DocumentsContract.buildDocumentUriUsingTree(folder, id),
+                        name = cursor.getString(1) ?: continue,
+                        size = if (cursor.isNull(2)) null else cursor.getLong(2),
+                        isFolder = cursor.getString(3) ==
+                            DocumentsContract.Document.MIME_TYPE_DIR,
+                    ),
+                )
+            }
+        }
+        return children
+    }
+
+    // The document called [name] in [folder] - the one standing there, as a
+    // file moved into a folder replaces the file of its name and joins the
+    // folder of its name (move_into_folder.dart), or one made there. Refused
+    // where a folder stands for a file or a file for a folder, as a move is.
+    private fun documentIn(folder: Uri, name: String, isFolder: Boolean): Map<String, Any?> {
+        return try {
+            val standing = childrenOf(folder).firstOrNull { it.name == name }
+            val document = when {
+                standing == null -> DocumentsContract.createDocument(
+                    contentResolver,
+                    folder,
+                    if (isFolder) {
+                        DocumentsContract.Document.MIME_TYPE_DIR
+                    } else {
+                        documentTypeOf(name)
+                    },
+                    name,
+                )
+                standing.isFolder == isFolder -> standing.uri
+                else -> null
+            } ?: return mapOf("status" to "refused", "error" to name)
+            mapOf("status" to "granted", "items" to listOf(documentItem(document)))
+        } catch (error: Exception) {
+            mapOf("status" to "refused", "error" to describe(error))
+        }
+    }
+
+    // The files directly in [folder] - a folder in it brings nothing, as a
+    // folder on a disk opens (H93-Q1).
+    private fun documentsIn(folder: Uri): Map<String, Any?> {
+        return try {
+            val files = childrenOf(folder).filter { !it.isFolder }.map {
+                mapOf("uri" to it.uri.toString(), "name" to it.name, "size" to it.size)
+            }
+            mapOf("status" to "granted", "items" to files)
+        } catch (error: Exception) {
+            mapOf("status" to "unavailable", "error" to describe(error))
+        }
     }
 
     // Several documents answer in getClipData - a multi-select pick, and a

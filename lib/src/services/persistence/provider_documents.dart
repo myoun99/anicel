@@ -22,6 +22,24 @@ import 'session_scratch.dart';
 class ProviderDocument {
   const ProviderDocument({required this.uri, required this.name, this.length});
 
+  /// The document one item of a native answer names — `{uri, name, size}`,
+  /// a provider's name and size when it said — or null for an item with no
+  /// URI. Read in this one place for every answer that names documents: a
+  /// pick's, a folder's files ([ProviderDocuments.filesIn]).
+  static ProviderDocument? ofItem(Map<Object?, Object?> item) {
+    final uri = item['uri'];
+    if (uri is! String || uri.isEmpty) {
+      return null;
+    }
+    final name = item['name'];
+    final size = item['size'];
+    return ProviderDocument(
+      uri: uri,
+      name: name is String && name.isNotEmpty ? name : fileNameOfPath(uri),
+      length: size is int ? size : null,
+    );
+  }
+
   final String uri;
   final String name;
   final int? length;
@@ -386,20 +404,97 @@ abstract final class ProviderDocuments {
   static Future<void> _pourWhole(
     DocumentHandBack handBack, {
     void Function(double)? onProgress,
+  }) => _pour(handBack.workingCopy, handBack.document, onProgress: onProgress);
+
+  /// The whole file at [path] into [document], over what it held. Throws
+  /// [ProviderDocumentRefused] when the provider does not take it.
+  static Future<void> _pour(
+    String path,
+    ProviderDocument document, {
+    void Function(double)? onProgress,
   }) async {
-    final DocumentHandBack(:workingCopy, :document) = handBack;
     final answer = await _watched(
-      _call('writeDocument', {'uri': document.uri, 'sourcePath': workingCopy}),
-      moving: File(workingCopy).lengthSync(),
-      under: workingCopy,
+      _call('writeDocument', {'uri': document.uri, 'sourcePath': path}),
+      moving: File(path).lengthSync(),
+      under: path,
       onProgress: onProgress,
     );
     if (answer?['status'] != 'granted') {
+      throw ProviderDocumentRefused(document, _refusal(answer));
+    }
+  }
+
+  static String _refusal(Map<Object?, Object?>? answer) =>
+      '${answer?['error'] ?? answer?['status'] ?? 'unavailable'}';
+
+  /// Moves [source] — a file, or a folder and everything in it — into the
+  /// folder [folder] stands for, under its own name, as [moveIntoFolder]
+  /// moves one into a folder on a disk: a file of its name there is
+  /// written over, a folder of its name takes what the moved one held. A
+  /// folder with no filesystem path is worked through its documents —
+  /// Google Drive's, which Android's folder window lists
+  /// (handing-many-outputs-to-a-drive-folder-is-refused-on-android, 유저
+  /// 2026-12-04: 「지금은 가능한걸 불가능하다고 닫아버리고있는거같아서」).
+  ///
+  /// What went in is gone from where it was, as a move leaves it. Throws
+  /// [ProviderDocumentRefused] when the provider does not take something —
+  /// what went in before it stays there, and the rest stays here.
+  static Future<void> pourIntoFolder(
+    String source,
+    ProviderDocument folder,
+  ) async {
+    final isFolder = FileSystemEntity.isDirectorySync(source);
+    final name = fileNameOfPath(source);
+    final answer = await _call('documentIn', {
+      'uri': folder.uri,
+      'name': name,
+      'folder': isFolder,
+    });
+    final placed = _documentsOf(answer)?.firstOrNull;
+    if (placed == null) {
       throw ProviderDocumentRefused(
-        document,
-        '${answer?['error'] ?? answer?['status'] ?? 'unavailable'}',
+        ProviderDocument(uri: folder.uri, name: name),
+        _refusal(answer),
       );
     }
+    if (!isFolder) {
+      await _pour(source, placed);
+      File(source).deleteSync();
+      return;
+    }
+    final children = Directory(source).listSync()
+      ..sort((a, b) => a.path.compareTo(b.path));
+    for (final child in children) {
+      await pourIntoFolder(child.path, placed);
+    }
+    Directory(source).deleteSync();
+  }
+
+  /// The files directly in the folder [folder] stands for — a folder in it
+  /// brings nothing, as one on a disk opens (H93-Q1) — each remembered by
+  /// its name ([remember]); null when the provider will not list it.
+  static Future<List<ProviderDocument>?> filesIn(
+    ProviderDocument folder,
+  ) async {
+    final files = _documentsOf(
+      await _call('documentsIn', {'uri': folder.uri}),
+    );
+    for (final file in files ?? const <ProviderDocument>[]) {
+      remember(file);
+    }
+    return files;
+  }
+
+  /// The documents a native [answer] names, or null when it grants none.
+  static List<ProviderDocument>? _documentsOf(Map<Object?, Object?>? answer) {
+    final items = answer?['items'];
+    if (answer?['status'] != 'granted' || items is! List) {
+      return null;
+    }
+    return [
+      for (final item in items.whereType<Map<Object?, Object?>>())
+        ?ProviderDocument.ofItem(item),
+    ];
   }
 
   /// [writing]'s answer, with the share of the [moving] bytes the native

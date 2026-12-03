@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../../core/path_names.dart' show fileNameOfPath;
 import '../../services/persistence/app_documents.dart'
     show ensuredAppDocumentsDirectorySync;
 import '../../services/persistence/file_type_groups.dart';
@@ -39,9 +40,12 @@ typedef SortedOpen = ({
 /// nothing opens is named.
 ///
 /// A FOLDER is the files directly inside it, each sorted as it would be
-/// were they picked together ([filesDirectlyIn]); its grant is kept in
-/// `folders` for the token the run reads them under, and one that cannot be
-/// listed is named in `unlisted`.
+/// were they picked together ([filesDirectlyIn]) — one on a disk, or one
+/// with no path read through its documents: a Google Drive folder
+/// Android's folder window gives (handing-many-outputs-to-a-drive-folder-
+/// is-refused-on-android). The grant of one on a disk is kept in `folders`
+/// for the token the run reads them under, and the name of one that cannot
+/// be listed is in `unlisted`.
 ///
 /// 🗣️H93 (유저 2026-11-26): 「폴더열기로 할 시 지금 컷 규칙 뭔가 지정해서
 /// 열텐데, 그거말고 그냥 여러파일선택 임포트를 폴더전체로 확장시킨느낌으로
@@ -49,7 +53,7 @@ typedef SortedOpen = ({
 /// 폴더 모든내용 선택해서 임포트한단게 끝」 · Q1: 「그 폴더 바로 안의
 /// 파일만」. ↩️A folder came in as a cut FOLDER: parsed by the delivery
 /// rules into the layers of one cut, through a door of its own.
-SortedOpen sortOpened(List<FolderGrant> handed) {
+Future<SortedOpen> sortOpened(List<FolderGrant> handed) async {
   final projects = <ProjectPick>[];
   final media = <FolderGrant>[];
   final brushes = <FolderGrant>[];
@@ -59,7 +63,7 @@ SortedOpen sortOpened(List<FolderGrant> handed) {
   final settings = <FolderGrant>[];
   final fxPlugins = <FolderGrant>[];
   final refused = <String>[];
-  final (:picked, :folders, :unlisted) = _openFolders(handed);
+  final (:picked, :folders, :unlisted) = await _openFolders(handed);
   for (final grant in picked) {
     final named = grant.document?.uri ?? grant.path;
     if (named == null) {
@@ -104,30 +108,56 @@ SortedOpen sortOpened(List<FolderGrant> handed) {
 }
 
 /// [handed] with each folder in it opened: its files in its place
-/// ([filesDirectlyIn]), its grant among the [folders] — or its path among
-/// the [unlisted], where it cannot be listed.
-({
-  List<FolderGrant> picked,
-  List<FolderGrant> folders,
-  List<String> unlisted,
-})
-_openFolders(List<FolderGrant> handed) {
+/// ([_filesIn]), the grant of one on a disk among the [folders] — a
+/// document has no token to keep — or its name among the [unlisted], where
+/// it cannot be listed.
+Future<
+  ({
+    List<FolderGrant> picked,
+    List<FolderGrant> folders,
+    List<String> unlisted,
+  })
+>
+_openFolders(List<FolderGrant> handed) async {
   final picked = <FolderGrant>[];
   final folders = <FolderGrant>[];
   final unlisted = <String>[];
   for (final grant in handed) {
-    final folder = grant.kind == GrantKind.folder ? grant.path : null;
-    final files = folder == null ? [grant] : filesDirectlyIn(folder);
-    if (files == null) {
-      unlisted.add(folder!);
-    } else {
-      if (folder != null) {
-        folders.add(grant);
-      }
-      picked.addAll(files);
+    if (grant.kind != GrantKind.folder) {
+      picked.add(grant);
+      continue;
     }
+    final files = await _filesIn(grant);
+    if (files == null) {
+      unlisted.add(grant.document?.name ?? fileNameOfPath(grant.path!));
+      continue;
+    }
+    if (grant.path != null) {
+      folders.add(grant);
+    }
+    picked.addAll(files);
   }
   return (picked: picked, folders: folders, unlisted: unlisted);
+}
+
+/// The files directly inside the folder [folder] grants, by the one law
+/// whichever it is: on a disk ([filesDirectlyIn]), or a provider's with no
+/// path, read through its documents ([ProviderDocuments.filesIn]) and each
+/// taken as the document it is (PICK-7) — by name, both. Null where it
+/// cannot be listed.
+Future<List<FolderGrant>?> _filesIn(FolderGrant folder) async {
+  switch (folder) {
+    case FolderGrant(:final path?):
+      return filesDirectlyIn(path);
+    case FolderGrant(:final document?):
+      final files = await ProviderDocuments.filesIn(document);
+      files?.sort((a, b) => _byName(a.name, b.name));
+      return files == null
+          ? null
+          : [for (final file in files) FolderGrant.providerDocument(file)];
+    default:
+      return const [];
+  }
 }
 
 /// The files directly inside [folder] — a folder inside it brings nothing
@@ -143,11 +173,15 @@ List<FolderGrant>? filesDirectlyIn(String folder) {
   } on FileSystemException {
     return null;
   }
-  files.sort((a, b) {
-    final byName = a.toLowerCase().compareTo(b.toLowerCase());
-    return byName != 0 ? byName : a.compareTo(b);
-  });
+  files.sort(_byName);
   return [for (final file in files) handedPath(file)];
+}
+
+/// The order a folder's files come in: by name, blind to case, and by the
+/// exact name where that ties.
+int _byName(String a, String b) {
+  final byName = a.toLowerCase().compareTo(b.toLowerCase());
+  return byName != 0 ? byName : a.compareTo(b);
 }
 
 /// What of [sorted] comes in through the import window: the media — and a
@@ -250,7 +284,10 @@ final class OpenedFilesDoor {
     List<FolderGrant> handed, {
     bool toPool = false,
   }) async {
-    final sorted = sortOpened(handed);
+    final sorted = await sortOpened(handed);
+    if (!context.mounted) {
+      return;
+    }
     if (sorted.refused.isNotEmpty) {
       await noticeUnsupportedFiles(context, sorted.refused, openableExtensions);
       if (!context.mounted) {
@@ -258,8 +295,7 @@ final class OpenedFilesDoor {
       }
     }
     final said = [
-      for (final folder in sorted.unlisted)
-        AppText.strings.imUnreadable(ProviderDocuments.nameOf(folder)),
+      for (final name in sorted.unlisted) AppText.strings.imUnreadable(name),
       if (_intoTheLibraries(sorted))
         ...await bringBehindTheWaitWindow(context, () => _bringAll(sorted)),
     ];

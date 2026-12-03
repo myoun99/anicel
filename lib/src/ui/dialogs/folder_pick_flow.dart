@@ -18,25 +18,6 @@ import '../widgets/app_window.dart';
 import 'open_file_flow.dart';
 import 'app_confirm_dialog.dart';
 
-/// PICK-2: the folder request with its failures spoken out loud.
-///
-/// [FolderPicker.pick] deliberately reports four distinct outcomes; this is
-/// where three of them become words. It exists because the alternative —
-/// every caller writing `if (path == null) return;` — turns a Drive folder
-/// with no filesystem path, a missing storage permission and a broken
-/// channel into the same nothing-happened, which is precisely the failure
-/// mode the old `on Object { safe default }` habit produced.
-///
-/// Returns a real directory path, or null when the user backed out or was
-/// told why they cannot use what they chose.
-Future<String?> pickFolderForUser(
-  BuildContext context, {
-  String? initialDirectory,
-}) async => (await pickFolderGrantForUser(
-  context,
-  initialDirectory: initialDirectory,
-))?.path;
-
 /// Whether a folder pick has to clear a storage grant before it may even
 /// open the picker.
 ///
@@ -62,16 +43,36 @@ String? debugOperatingSystemOverride;
 String get _operatingSystem =>
     debugOperatingSystemOverride ?? Platform.operatingSystem;
 
-/// The same flow, keeping the whole grant.
+/// PICK-2: the folder request with its failures spoken out loud, keeping
+/// the whole grant.
 ///
-/// The project open and Save-As paths need the BOOKMARK as well as the path:
-/// on Apple platforms a recent-projects entry is refused after relaunch
-/// unless the app can produce the security-scoped token it was granted. Every
-/// other caller only ever wants somewhere to write, so [pickFolderForUser]
-/// stays the short spelling.
+/// [FolderPicker.pick] deliberately reports distinct outcomes; this is
+/// where the ones worth saying become words. It exists because the
+/// alternative — every caller writing `if (path == null) return;` — turns a
+/// missing storage permission and a broken channel into the same
+/// nothing-happened, which is precisely the failure mode the old
+/// `on Object { safe default }` habit produced.
+///
+/// The grant, not its path: a relink records the BOOKMARK as well (on Apple
+/// platforms a recorded path is refused after a relaunch without the token
+/// it was granted), and a Drive folder has no path at all.
+///
+/// [acceptsDocuments] answers the question [pickFileGrantsForUser]'s does,
+/// of a FOLDER: can the caller work through one with no filesystem path —
+/// Google Drive's, which Android's folder window lists (handing-many-
+/// outputs-to-a-drive-folder-is-refused-on-android)? Outputs are poured
+/// into one ([ProviderDocuments.pourIntoFolder]) and its files are opened
+/// ([ProviderDocuments.filesIn]); a relink cannot, for a relink's reason.
+/// ↩️A folder with no path was told 「이 위치에는 폴더 경로가 없습니다」
+/// wherever it was picked (유저 2026-12-04: 「지금은 가능한걸 불가능하다고
+/// 닫아버리고있는거같아서」).
+///
+/// Null when the user backed out or was told why they cannot use what they
+/// chose.
 Future<FolderGrant?> pickFolderGrantForUser(
   BuildContext context, {
   String? initialDirectory,
+  bool acceptsDocuments = false,
 }) async {
   // Android resolves the system tree back to a real path, and that probe
   // fails without the All-Files grant — which would surface as "this
@@ -84,7 +85,7 @@ Future<FolderGrant?> pickFolderGrantForUser(
   if (!context.mounted) {
     return null;
   }
-  return _spokenFor(context, grant);
+  return _spokenFor(context, grant, acceptsDocuments: acceptsDocuments);
 }
 
 /// PICK-5: the same flow for FILES, keeping the grants whole.
@@ -338,8 +339,9 @@ enum HandOverRoad {
   /// A folder window, and the outputs moved there: the road for SEVERAL
   /// finished outputs, which only a queue ends on — several jobs of one
   /// file each (F-221-Q5, 유저 2026-10-06: 「큐가 끝날때 한번 위치 묻는건
-  /// 어떻지?」). Neither mobile's folder window reaches Google Drive
-  /// ([aFolderWindowMissesGoogleDriveOn]).
+  /// 어떻지?」). iOS's folder window does not reach Google Drive
+  /// ([aFolderWindowMissesGoogleDriveOn]); Android's does, and the outputs
+  /// are poured into its documents ([_placedInFolder]).
   ///
   /// ↩️iOS handed several over through its export picker until H112-Q1
   /// (유저 2026-11-30: 「단일파일은 일반저장, 복수는 폴더쪽」): that window
@@ -407,31 +409,36 @@ bool outputsAskedTheirPlaceFirstHere({required bool oneFile}) =>
     outputsAskedTheirPlaceFirst(_operatingSystem, oneFile: oneFile);
 
 /// Whether a folder window on [operatingSystem] cannot reach Google Drive:
-/// iOS's folder mode will not open a Drive folder (실측 2026-08-13), and
-/// Android's tree window does not list Drive at all. A desktop's lists the
-/// folder its Drive client keeps on disk.
+/// iOS's folder mode will not open a Drive folder (실측 2026-08-13). A
+/// desktop's lists the folder its Drive client keeps on disk, and
+/// Android's lists Drive itself, whose folder is poured into through its
+/// documents (handing-many-outputs-to-a-drive-folder-is-refused-on-android
+/// — the Galaxy Tab, 유저 2026-12-04: 「폴더피커에서 구글드라이브쪽
+/// 선택할수있게됫거든」). ↩️Android was one of the two: its tree window did
+/// not list Drive, and a folder with no path was turned away when it did.
 ///
 /// What the export window's order line warns of where several outputs are
 /// asked a folder (H112-Q2, 유저 2026-11-30: 「아이패드판이나 그런쪽엔
 /// 셀출력같은 폴더피커쓰는곳에서 … 드라이브에 못내보냅니다 이런식으로?」).
 /// Pure over the OS name, as [outputsAskedTheirPlaceFirst] is.
 bool aFolderWindowMissesGoogleDriveOn(String operatingSystem) =>
-    operatingSystem == 'ios' || operatingSystem == 'android';
+    operatingSystem == 'ios';
 
 /// [aFolderWindowMissesGoogleDriveOn] on the machine the app runs on.
 bool get aFolderWindowMissesGoogleDriveHere =>
     aFolderWindowMissesGoogleDriveOn(_operatingSystem);
 
 /// The two windows [askWhereOutputsGo] opens, as functions: a folder
-/// window, and a save window offering a name — each answering null when
-/// the user backed out.
+/// window, answering its grant — a path, or a folder with none
+/// ([FolderGrant.document]) — and a save window offering a name, answering
+/// a path; each answering null when the user backed out.
 ///
 /// The system's, unless a caller hands the door its own (the export
 /// window's test seam). ⛔The windows are handed in, never an ANSWER: which
 /// window opens, and whether one opens at all, is the door's to say for
 /// every caller.
 typedef OutputPlaceWindows = ({
-  Future<String?> Function(String? initialDirectory) folder,
+  Future<FolderGrant?> Function(String? initialDirectory) folder,
   Future<String?> Function(String suggestedName, String? initialDirectory)
   file,
 });
@@ -447,6 +454,10 @@ typedef OutputPlaceWindows = ({
 ///   ([outputsAskedTheirPlaceFirst]), and the answer is an [ExportPlace].
 ///   One that cannot answers [ExportHandOver] without a window: its
 ///   outputs are made first and handed over ([handOverFilesForUser]).
+/// - A folder with no path — a Drive folder Android's window gives — is no
+///   place a run writes into: the answer is an [ExportHandOver] INTO it,
+///   the outputs made in the run's room and poured in once they are made,
+///   with no window then.
 ///
 /// Null when the user backed out of the window, or was told why what they
 /// chose cannot be used. [initialDirectory] is where the window opens — a
@@ -466,20 +477,26 @@ Future<ExportDestination?> askWhereOutputsGo(
     final file = await ask.file(loneFileName, initialDirectory);
     return file == null ? null : ExportToFile(file);
   }
-  final folder = await ask.folder(initialDirectory);
-  return folder == null ? null : ExportIntoFolder(folder);
+  return switch (await ask.folder(initialDirectory)) {
+    FolderGrant(:final path?) => ExportIntoFolder(path),
+    FolderGrant(:final document?) => ExportHandOver(into: document),
+    _ => null,
+  };
 }
 
 /// The system's two windows ([OutputPlaceWindows]).
 ///
-/// PICK-2: the folder has to be a durable real path — `getDirectoryPath`
-/// gave a SAF tree URI on Android and threw on iOS — so it comes through
-/// the app's own folder pick, which is also what opens the folder to this
-/// run on macOS (the pick is the grant; nothing is kept of it, because
-/// nothing is written there once the run is over).
+/// PICK-2: not `getDirectoryPath`, which gave a SAF tree URI on Android
+/// and threw on iOS — the folder comes through the app's own folder pick,
+/// which is also what opens the folder to this run on macOS (the pick is
+/// the grant; nothing is kept of it, because nothing is written there once
+/// the run is over).
 OutputPlaceWindows _systemPlaceWindows(BuildContext context) => (
-  folder: (initialDirectory) =>
-      pickFolderForUser(context, initialDirectory: initialDirectory),
+  folder: (initialDirectory) => pickFolderGrantForUser(
+    context,
+    initialDirectory: initialDirectory,
+    acceptsDocuments: true,
+  ),
   file: (suggestedName, initialDirectory) async => (await pickSaveFileForUser(
     context,
     suggestedName: suggestedName,
@@ -505,9 +522,14 @@ OutputPlaceWindows _systemPlaceWindows(BuildContext context) => (
 /// or the one iOS gives a copy it keeps beside a file of the same name
 /// (H112, the Galaxy Tab: the run's sentence named the file it had made,
 /// not the one that stood there).
+///
+/// [into] is a folder with no path the outputs were asked BEFORE they were
+/// made ([askWhereOutputsGo]): they go into it with no window — and only
+/// what that leaves, after a failure, is asked a place again.
 Future<HandOver> handOverFilesForUser(
   BuildContext context, {
   required List<String> paths,
+  ProviderDocument? into,
   void Function(String name)? onLoneFileLanded,
 }) async {
   // What a hand-over that failed half way left where it was made — the
@@ -517,9 +539,19 @@ Future<HandOver> handOverFilesForUser(
       if (FileSystemEntity.typeSync(path) != FileSystemEntityType.notFound)
         path,
   ];
+  var asked = into;
   final placed = await placedOrLetGo(
     context,
-    () => _placedThroughItsRoad(context, left()),
+    () {
+      final folder = asked;
+      asked = null;
+      return folder == null
+          ? _placedThroughItsRoad(context, left())
+          : _placedInFolder(
+              left(),
+              FolderGrant.providerDocument(folder, kind: GrantKind.folder),
+            );
+    },
     anythingLeft: () => left().isNotEmpty,
   );
   // A grant is the answer of a window that places ONE file
@@ -560,15 +592,34 @@ Future<Object?> _placedThroughItsRoad(
         keepsSavingThere: false,
       );
     case HandOverRoad.folderWindow:
-      final folder = await pickFolderForUser(context);
-      if (folder == null) {
-        return null;
-      }
-      for (final path in paths) {
-        moveIntoFolder(path, folder);
-      }
-      return folder;
+      final folder = await pickFolderGrantForUser(
+        context,
+        acceptsDocuments: true,
+      );
+      return folder == null ? null : _placedInFolder(paths, folder);
   }
+}
+
+/// [paths] moved into the folder [folder] grants, each under its own name:
+/// where it has a path, as a move into a folder on a disk; where it is a
+/// provider's with none (Google Drive's), poured into its documents
+/// ([ProviderDocuments.pourIntoFolder]) — ONE law a folder takes outputs
+/// by, whichever it is.
+///
+/// Answers the folder — its path, or its document — and never a grant: a
+/// grant answers where ONE file landed ([handOverFilesForUser]).
+Future<Object> _placedInFolder(List<String> paths, FolderGrant folder) async {
+  for (final source in paths) {
+    switch (folder) {
+      case FolderGrant(:final path?):
+        moveIntoFolder(source, path);
+      case FolderGrant(:final document?):
+        await ProviderDocuments.pourIntoFolder(source, document);
+      default:
+        throw ArgumentError.value(folder.status, 'folder', 'is no folder');
+    }
+  }
+  return folder.path ?? folder.document!;
 }
 
 /// A FINISHED OUTPUT IS ASKED ITS PLACE UNTIL IT HAS ONE, OR THE USER LETS
@@ -648,9 +699,14 @@ Future<bool> _wouldPickAgain(BuildContext context, {Object? failed}) async {
       // The export window's own name and mark: this is still that export.
       title: strings.exExport,
       titleIcon: Icons.upload_file_outlined,
-      message: failed == null
-          ? strings.exHandOverPending
-          : '${strings.exFailed(failed)}\n${strings.exHandOverPending}',
+      message: switch (failed) {
+        null => strings.exHandOverPending,
+        // The place's refusal is its own cause, said as a refused save
+        // window says it — not the provider's own error text.
+        ProviderDocumentRefused() =>
+          '${strings.placeRefused}\n${strings.exHandOverPending}',
+        _ => '${strings.exFailed(failed)}\n${strings.exHandOverPending}',
+      },
     ),
     accept: ConfirmChoice(strings.exHandOverPickAgain),
     decline: ConfirmChoice(
@@ -909,6 +965,13 @@ Future<FolderGrant?> _spokenFor(
     case FolderPickStatus.noFilesystemPath:
       await _showNoFilesystemPathNotice(context);
       return null;
+    case FolderPickStatus.refused:
+      await showAppNotice(
+        context,
+        title: AppText.strings.commonNotice,
+        message: AppText.strings.placeRefused,
+      );
+      return null;
     case FolderPickStatus.unavailable:
       await showAppNotice(
         context,
@@ -921,8 +984,16 @@ Future<FolderGrant?> _spokenFor(
 
 /// Only reachable on Android: iOS and macOS grant a real path through the
 /// security scope, so a document provider there is a working folder rather
-/// than a dead end. The wording is the sync-app guidance the in-app browser
-/// used to carry in its footer, promoted to the moment it actually applies.
+/// than a dead end — and on Android only where the caller cannot work
+/// through a document (a relink: a reference points at a path).
+///
+/// 🗣️THE CAUSE, SHORT (유저 2026-12-04: 「앱이 바뀌면 낡는메시지 말고, 그냥
+/// 원인만 심플하게. 권한이 없습니다 뭐 이런식? 권한 없다하면 앱에서 권한
+/// 추가가능한가 이런의문생기니까」): what blocked it, and no way round it.
+/// ↩️It said 「이 위치에는 폴더 경로가 없습니다」 over the sync-app guidance
+/// the in-app browser carried in its footer (Autosync, FolderSync) — a
+/// way round that ages as the apps do, under a cause that was the app's
+/// way of writing and not the place's.
 Future<void> _showNoFilesystemPathNotice(BuildContext context) {
   final strings = AppText.strings;
   return showDialog<void>(
@@ -931,7 +1002,7 @@ Future<void> _showNoFilesystemPathNotice(BuildContext context) {
       windowKey: const ValueKey<String>('folder-no-path-dialog'),
       title: strings.folderNoPathTitle,
       titleIcon: Icons.cloud_off_outlined,
-      message: strings.fileCloudNoticeOpen,
+      message: strings.folderNoPathMessage,
       actions: [
         AppWindowAction(
           label: strings.commonClose,

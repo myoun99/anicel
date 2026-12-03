@@ -80,7 +80,7 @@ void main() {
     WidgetTester tester,
     List<FolderGrant> handed,
   ) async {
-    final picked = intoTheImportWindow(sortOpened(handed));
+    final picked = intoTheImportWindow(await sortOpened(handed));
     tester.view.physicalSize = const Size(1400, 1600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);

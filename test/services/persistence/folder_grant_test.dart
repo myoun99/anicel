@@ -4,6 +4,8 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/services/persistence/file_type_groups.dart';
 import 'package:anicel/src/services/persistence/folder_grant.dart';
+import 'package:anicel/src/services/persistence/provider_documents.dart'
+    show ProviderDocument;
 
 /// PICK-2/PICK-5. Two things are worth saying about what this file covers.
 ///
@@ -152,13 +154,42 @@ void main() {
     });
 
     test('a location with no filesystem path says so distinctly', () {
-      // Drive, an SD card, a USB stick on Android. This must NOT collapse
-      // into cancelled: the user gets the sync-app guidance, and a silent
-      // cancel would leave them tapping Open and nothing happening.
+      // A provider that would not even say what it handed over. This must
+      // NOT collapse into cancelled: the user is told the location has no
+      // path, and a silent cancel would leave them tapping Open and
+      // nothing happening.
       final grants = FolderPicker.decodeChannelAnswer({
         'status': 'noFilesystemPath',
       });
       expect(grants.single.status, FolderPickStatus.noFilesystemPath);
+    });
+
+    test('a FOLDER with no path comes as its document — a Google Drive '
+        'folder, which Android\'s folder window lists '
+        '(handing-many-outputs-to-a-drive-folder-is-refused-on-android)', () {
+      final grants = FolderPicker.decodeChannelAnswer({
+        'status': 'granted',
+        'items': [
+          {'uri': 'content://drive/tree/Out', 'name': 'Out', 'size': null},
+        ],
+      }, kind: GrantKind.folder);
+      expect(grants.single.status, FolderPickStatus.providerDocument);
+      expect(grants.single.kind, GrantKind.folder);
+      expect(grants.single.path, isNull);
+      expect(
+        grants.single.document,
+        const ProviderDocument(uri: 'content://drive/tree/Out', name: 'Out'),
+      );
+    });
+
+    test('a place that would not take what it was handed is REFUSED — its '
+        'own cause, neither a cancel nor a window that did not open', () {
+      final grants = FolderPicker.decodeChannelAnswer({
+        'status': 'refused',
+        'error': 'EACCES',
+      });
+      expect(grants.single.status, FolderPickStatus.refused);
+      expect(grants.single.isGranted, isFalse);
     });
   });
 

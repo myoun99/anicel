@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../core/path_names.dart';
 import '../../models/export_preset.dart';
 import '../../models/export_spec.dart';
+import 'provider_documents.dart' show ProviderDocument;
 
 /// Where an export's outputs go: a PLACE asked before the run
 /// ([ExportPlace] — a folder for several files, one file's own path for a
@@ -76,14 +77,24 @@ final class ExportToFile extends ExportPlace {
 /// the user's pick once the run is done — all a platform with no window
 /// that asks first can do, and the one way an export reaches a place no
 /// folder window opens, Google Drive above all.
+///
+/// [into] is a folder asked BEFORE the run that has no path on any disk —
+/// a Google Drive folder Android's folder window gives
+/// (handing-many-outputs-to-a-drive-folder-is-refused-on-android): no run
+/// writes into it, so the outputs are made in the run's room as any
+/// hand-over's are, and go into it the moment the run is done, with no
+/// window then.
 final class ExportHandOver extends ExportDestination {
-  const ExportHandOver();
+  const ExportHandOver({this.into});
+
+  final ProviderDocument? into;
 
   @override
-  bool operator ==(Object other) => other is ExportHandOver;
+  bool operator ==(Object other) =>
+      other is ExportHandOver && other.into == into;
 
   @override
-  int get hashCode => (ExportHandOver).hashCode;
+  int get hashCode => Object.hash(ExportHandOver, into);
 }
 
 /// APP-side export UI state (출력 UI v10): the per-tab presets, the last

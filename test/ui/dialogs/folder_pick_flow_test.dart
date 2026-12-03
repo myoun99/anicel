@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/services/persistence/app_documents.dart';
 import 'package:anicel/src/services/persistence/folder_grant.dart';
+import 'package:anicel/src/services/persistence/provider_documents.dart'
+    show ProviderDocument;
 import 'package:anicel/src/ui/dialogs/folder_pick_flow.dart';
+import 'package:anicel/src/ui/text/app_strings.dart';
 
 /// PICK-2: the storage gate in front of the folder picker.
 ///
@@ -41,7 +44,7 @@ void main() {
         home: Builder(
           builder: (context) => TextButton(
             onPressed: () async {
-              result = await pickFolderForUser(context);
+              result = (await pickFolderGrantForUser(context))?.path;
               done = true;
             },
             child: const Text('pick'),
@@ -103,6 +106,104 @@ void main() {
     }
   });
 
+  group('a folder with no path — a Google Drive folder, which Android\'s '
+      'folder window lists — is the CALLER\'s to take '
+      '(handing-many-outputs-to-a-drive-folder-is-refused-on-android, 유저 '
+      '2026-12-04: 「지금은 가능한걸 불가능하다고 닫아버리고있는거같아서」)', () {
+    const drive = ProviderDocument(
+      uri: 'content://drive/tree/Out',
+      name: 'Out',
+    );
+    const asDocument = FolderGrant.providerDocument(
+      drive,
+      kind: GrantKind.folder,
+    );
+
+    /// The flow on Android with its grant, the window answering [answer]:
+    /// what it answered, and what it said — the texts of the window it put
+    /// up, closed so the flow can finish.
+    Future<({FolderGrant? grant, List<String> said})> pickAs(
+      WidgetTester tester,
+      FolderGrant answer, {
+      required bool acceptsDocuments,
+    }) async {
+      debugOperatingSystemOverride = 'android';
+      AppStorage.debugAllFilesAccessOverride = true;
+      FolderPicker.debugFolderPicker = ({String? initialDirectory}) async =>
+          answer;
+      FolderGrant? grant;
+      var done = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                grant = await pickFolderGrantForUser(
+                  context,
+                  acceptsDocuments: acceptsDocuments,
+                );
+                done = true;
+              },
+              child: const Text('pick'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('pick'));
+      await tester.pumpAndSettle();
+      // Every text on the screen but the button's own — a window's title
+      // among them, which is a kind of `Text` (`EllipsisText`) and so no
+      // match for `find.byType(Text)`.
+      final said = [
+        for (final text in tester.widgetList<Text>(
+          find.byWidgetPredicate((widget) => widget is Text),
+        ))
+          if (text.data case final data? when data != 'pick') data,
+      ];
+      final close = find.text(AppText.strings.commonClose);
+      if (close.evaluate().isNotEmpty) {
+        await tester.tap(close);
+        await tester.pumpAndSettle();
+      }
+      expect(done, isTrue, reason: 'the flow answered rather than hanging');
+      return (grant: grant, said: said);
+    }
+
+    testWidgets('one that works through documents gets it, and nothing is '
+        'said', (tester) async {
+      final picked = await pickAs(tester, asDocument, acceptsDocuments: true);
+      expect(picked.grant?.document, drive);
+      expect(picked.said, isEmpty);
+    });
+
+    testWidgets('🗣️one that needs a path — a relink — is told the cause '
+        'alone: the location has no path, and no way round it (유저 '
+        '2026-12-04: 「앱이 바뀌면 낡는메시지 말고, 그냥 원인만 심플하게」)', (
+      tester,
+    ) async {
+      final picked = await pickAs(tester, asDocument, acceptsDocuments: false);
+      final strings = AppText.strings;
+      expect(picked.grant, isNull);
+      expect(
+        picked.said,
+        containsAll([strings.folderNoPathTitle, strings.folderNoPathMessage]),
+      );
+    });
+
+    testWidgets('a place that refused is said as that — not as a window '
+        'that did not open', (tester) async {
+      final picked = await pickAs(
+        tester,
+        const FolderGrant.refused(),
+        acceptsDocuments: true,
+      );
+      final strings = AppText.strings;
+      expect(picked.grant, isNull);
+      expect(picked.said, contains(strings.placeRefused));
+      expect(picked.said, isNot(contains(strings.folderPickUnavailable)));
+    });
+  });
+
   test('the gate is Android and nothing else', () {
     expect(folderPickNeedsStorageGrant('android'), isTrue);
     for (final os in const ['ios', 'macos', 'windows', 'linux', 'fuchsia']) {
@@ -125,12 +226,12 @@ void main() {
     }
   });
 
-  test('a folder window misses Google Drive on the two mobiles, and on no '
-      'desktop — where the order line warns of it', () {
-    for (final os in const ['ios', 'android']) {
-      expect(aFolderWindowMissesGoogleDriveOn(os), isTrue, reason: os);
-    }
-    for (final os in const ['windows', 'macos', 'linux']) {
+  test('a folder window misses Google Drive on iOS alone — where the order '
+      'line warns of it; Android\'s lists Drive and its folder is poured '
+      'into (handing-many-outputs-to-a-drive-folder-is-refused-on-android, '
+      'the Galaxy Tab, 유저 2026-12-04)', () {
+    expect(aFolderWindowMissesGoogleDriveOn('ios'), isTrue);
+    for (final os in const ['android', 'windows', 'macos', 'linux']) {
       expect(aFolderWindowMissesGoogleDriveOn(os), isFalse, reason: os);
     }
   });

@@ -29,6 +29,9 @@ import '../../models/xdts_viewer_sheet.dart';
 import '../sheet/sheet_image_cache.dart' show SheetImageRun, readSheetImage;
 import '../../services/persistence/app_export_settings.dart';
 import '../../services/persistence/app_export_settings_store.dart';
+import '../../services/persistence/folder_grant.dart' show FolderGrant;
+import '../../services/persistence/provider_documents.dart'
+    show ProviderDocument;
 import '../../services/persistence/session_scratch.dart';
 import '../editor_session_manager.dart';
 import '../frame_shots.dart' show pictureOfLaid;
@@ -2307,11 +2310,16 @@ class ExportDialogState extends State<ExportDialog> {
   /// hands the outbox over when its time comes (at once for Export, after
   /// the last job for the queue). A run that was stopped or failed leaves
   /// nothing to hand over.
+  ///
+  /// A hand-over INTO a folder asked before the run ([ExportHandOver.into],
+  /// a Drive folder) waits for no window: its outbox goes there the moment
+  /// the run is done, and nothing is left for the caller to hand over.
   Future<({String message, String? outbox})> _runIntoDestination(
     Future<String> Function() run,
   ) async {
     await debugHoldEachRun?.call();
-    if (_destination is! ExportHandOver) {
+    final destination = _destination;
+    if (destination is! ExportHandOver) {
       return (message: await run(), outbox: null);
     }
     final outbox = _freshOutbox();
@@ -2321,6 +2329,14 @@ class ExportDialogState extends State<ExportDialog> {
       if (_cancelRequested) {
         _discardOutboxes([outbox]);
         return (message: message, outbox: null);
+      }
+      if (destination.into case final folder?) {
+        final said = await _handOverOutboxes(
+          [outbox],
+          sentence: message,
+          into: folder,
+        );
+        return (message: said ?? message, outbox: null);
       }
       return (message: message, outbox: outbox);
     } on Object {
@@ -2357,9 +2373,13 @@ class ExportDialogState extends State<ExportDialog> {
   /// ([handOverFilesForUser]'s `onLoneFileLanded`) — the name it was made
   /// under, which the sentence carries, swapped for it (H112, the Galaxy
   /// Tab: 「1.png (1)」 stood in the folder and the line said 「1.png」).
+  ///
+  /// [into] is the folder they were asked before the run, where they go
+  /// with no window ([handOverFilesForUser]).
   Future<String?> _handOverOutboxes(
     List<String> outboxes, {
     String? sentence,
+    ProviderDocument? into,
   }) async {
     try {
       final outputs = _outputsUnderNamesOfTheirOwn(outboxes);
@@ -2370,6 +2390,7 @@ class ExportDialogState extends State<ExportDialog> {
       final handed = await handOverFilesForUser(
         context,
         paths: outputs,
+        into: into,
         onLoneFileLanded: (name) => landedAs = name,
       );
       if (handed == HandOver.declined) {
@@ -3793,7 +3814,10 @@ class ExportDialogState extends State<ExportDialog> {
       return null;
     }
     return (
-      folder: (_) => picker(),
+      folder: (_) async => switch (await picker()) {
+        final directory? => FolderGrant.granted(path: directory),
+        null => null,
+      },
       file: (suggestedName, _) async => switch (await picker()) {
         final directory? => '$directory/$suggestedName',
         null => null,

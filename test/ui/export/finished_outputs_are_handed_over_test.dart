@@ -24,6 +24,7 @@ import 'package:anicel/src/services/persistence/app_documents.dart';
 import 'package:anicel/src/services/persistence/app_export_settings.dart';
 import 'package:anicel/src/services/persistence/folder_grant.dart';
 import 'package:anicel/src/services/persistence/move_into_folder.dart';
+import 'package:anicel/src/services/persistence/provider_documents.dart';
 import 'package:anicel/src/services/persistence/session_scratch.dart';
 import 'package:anicel/src/ui/dialogs/folder_pick_flow.dart'
     show debugOperatingSystemOverride;
@@ -36,6 +37,7 @@ import 'package:anicel/src/ui/text/app_strings.dart';
 import 'fake_ffmpeg_process.dart';
 import '../../helpers/export_format_pick.dart';
 import '../../helpers/export_preview_probe.dart';
+import '../../helpers/fake_drive_tree.dart';
 import '../../helpers/files_written_under.dart';
 import '../../helpers/poll_until.dart';
 import '../../helpers/temp_dir.dart';
@@ -1060,6 +1062,109 @@ void main() {
       expect(handed, isEmpty);
       expect(leftIn(outbox()), isEmpty);
     });
+
+    group('🎯a folder with no path — Google Drive\'s, which Android\'s folder '
+        'window lists — takes the outputs as its documents '
+        '(handing-many-outputs-to-a-drive-folder-is-refused-on-android, the '
+        'Galaxy Tab, 유저 2026-12-04: 「지금은 가능한걸 불가능하다고 '
+        '닫아버리고있는거같아서」)', () {
+      const noPath = ValueKey<String>('folder-no-path-dialog');
+      late FakeDriveTree drive;
+
+      setUp(() {
+        drive = FakeDriveTree(Directory('${temp.path}/drive')..createSync());
+        ProviderDocuments.debugChannel = drive.call;
+      });
+
+      tearDown(ProviderDocuments.debugReset);
+
+      /// Android's folder window answering the Drive folder `Out`: how
+      /// many times it opened.
+      List<String?> driveFolderWindow() {
+        AppStorage.debugAllFilesAccessOverride = true;
+        final opened = <String?>[];
+        FolderPicker.debugFolderPicker = ({String? initialDirectory}) async {
+          opened.add(initialDirectory);
+          return FolderGrant.providerDocument(
+            drive.folder('Out'),
+            kind: GrantKind.folder,
+          );
+        };
+        return opened;
+      }
+
+      testWidgets('several outputs asked a Drive folder FIRST are made in the '
+          'run\'s room and poured into it once made — with no window then, '
+          'and nothing said of a path', (tester) async {
+        final opened = driveFolderWindow();
+        final state = await open(tester, 'android');
+        await pickExportStill(tester, ExportStillFormat.png);
+
+        await tester.runAsync(state.export);
+        await tester.pump();
+
+        expect(opened, hasLength(1), reason: 'asked once, before the run');
+        expect(drive.holds, ['Out/', 'Out/Cut_0001.png', 'Out/Cut_0002.png']);
+        expect(leftIn(outbox()), isEmpty);
+        expect(find.byKey(noPath), findsNothing);
+        expect(find.byKey(question), findsNothing);
+        expect(status(tester), isNot(AppText.strings.exHandOverDeclined));
+      });
+
+      testWidgets('a queue of single files is poured into the Drive folder '
+          'its one folder window answers', (tester) async {
+        final opened = driveFolderWindow();
+        final state = await twoSingleFiles(tester, 'android');
+
+        await tester.runAsync(state.runQueue);
+        await tester.pump();
+
+        expect(opened, hasLength(1));
+        expect(drive.holds, ['Out/', 'Out/Cut.png', 'Out/Cut_0001.png']);
+        expect(leftIn(outbox()), isEmpty);
+        expect(find.byKey(noPath), findsNothing);
+      });
+
+      testWidgets('🗣️a Drive that does not take them is ASKED about with its '
+          'cause alone — 「그 위치가 파일을 받지 않았습니다」, not the provider\'s '
+          'own error (유저 2026-12-04: 「그냥 원인만 심플하게」) — and 다시 '
+          '고르기 opens the folder window again for what is left', (
+        tester,
+      ) async {
+        final opened = driveFolderWindow();
+        drive.refusesWrites = true;
+        final state = await open(tester, 'android');
+        await pickExportStill(tester, ExportStillFormat.png);
+
+        final (whole: exporting) = await begun(
+          tester,
+          state.export,
+          () => drive.calls.contains('writeDocument'),
+        );
+        expect(find.byKey(question), findsOneWidget);
+        expect(
+          find.textContaining(AppText.strings.placeRefused),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining(FakeDriveTree.writeError),
+          findsNothing,
+        );
+        expect(
+          namesOf(filesWrittenUnder(outbox())),
+          ['Cut_0001.png', 'Cut_0002.png'],
+          reason: 'nothing is let go unasked',
+        );
+
+        drive.refusesWrites = false;
+        await tapKey(tester, 'hand-over-pending-pick-again');
+        await ended(tester, exporting);
+
+        expect(opened, hasLength(2));
+        expect(drive.holds, ['Out/', 'Out/Cut_0001.png', 'Out/Cut_0002.png']);
+        expect(leftIn(outbox()), isEmpty);
+      });
+    });
   });
 
   group('the order line beside Export says which this export takes', () {
@@ -1073,11 +1178,19 @@ void main() {
       expect(orderLine(tester), AppText.strings.exOrderAsksFirst);
     });
 
-    for (final os in const ['android', 'ios']) {
+    // iOS's folder window will not open a Drive folder; Android's lists
+    // Drive, and several outputs are poured into its folder
+    // (handing-many-outputs-to-a-drive-folder-is-refused-on-android — the
+    // Galaxy Tab, 유저 2026-12-04: 「지금은 가능한걸 불가능하다고
+    // 닫아버리고있는거같아서」).
+    for (final (os, offDrive) in const [
+      ('ios', true),
+      ('android', false),
+    ]) {
       testWidgets('$os: one file afterwards, several a folder first — and '
-          'the line says Google Drive cannot be chosen there (H112-Q2, 유저 '
-          '2026-11-30: 「…드라이브에 못내보냅니다 이런식으로? 메시지는 '
-          '맡길게」)', (tester) async {
+          'the line says Google Drive cannot be chosen where its folder '
+          'window cannot reach it (H112-Q2, 유저 2026-11-30: 「…드라이브에 '
+          '못내보냅니다 이런식으로? 메시지는 맡길게」)', (tester) async {
         await open(tester, os);
         expect(
           orderLine(tester),
@@ -1086,7 +1199,12 @@ void main() {
         );
 
         await pickExportStill(tester, ExportStillFormat.png);
-        expect(orderLine(tester), AppText.strings.exOrderAsksFirstOffDrive);
+        expect(
+          orderLine(tester),
+          offDrive
+              ? AppText.strings.exOrderAsksFirstOffDrive
+              : AppText.strings.exOrderAsksFirst,
+        );
 
         await tester.tap(
           find.byKey(const ValueKey<String>('export-tab-image')),
@@ -1100,7 +1218,7 @@ void main() {
         'frame are one file, and Android asks afterwards', (tester) async {
       await open(tester, 'android');
       await pickExportStill(tester, ExportStillFormat.png);
-      expect(orderLine(tester), AppText.strings.exOrderAsksFirstOffDrive);
+      expect(orderLine(tester), AppText.strings.exOrderAsksFirst);
 
       await tester.typeExportRange(inFrame: '2');
       expect(orderLine(tester), AppText.strings.exOrderAsksAfter);

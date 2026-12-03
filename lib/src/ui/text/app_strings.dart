@@ -674,7 +674,7 @@ enum AppStrings {
   String get fileOpenTitle => _s('fileOpenTitle');
   String get fileStorageOffNotice => _s('fileStorageOffNotice');
   String get fileOpenSettings => _s('fileOpenSettings');
-  String get fileCloudNoticeOpen => _s('fileCloudNoticeOpen');
+  String get folderNoPathMessage => _s('folderNoPathMessage');
   String get replaceFileTitle => _s('replaceFileTitle');
 
   /// '{name}' is the colliding file name.
@@ -685,6 +685,7 @@ enum AppStrings {
   String get folderNoPathTitle => _s('folderNoPathTitle');
   String get folderStorageOffTitle => _s('folderStorageOffTitle');
   String get folderPickUnavailable => _s('folderPickUnavailable');
+  String get placeRefused => _s('placeRefused');
   String get recentProjectsTitle => _s('recentProjectsTitle');
   String get recentReconnect => _s('recentReconnect');
   String get sortAscending => _s('sortAscending');
@@ -2737,16 +2738,16 @@ enum AppStrings {
         'Storage access is off — projects outside the app folder need the '
         'All-Files permission.',
     'fileOpenSettings': 'Open settings',
-    'fileCloudNoticeOpen':
-        'Cloud services (Google Drive, Dropbox …): use a sync app (Autosync, '
-        'FolderSync …) and open its mirror folder here — direct cloud '
-        'documents are not supported.',
+    'folderNoPathMessage':
+        'A cloud document has no file path on this device, so it cannot be '
+        'relinked.',
     'replaceFileTitle': 'Replace file?',
     'replaceFileMessageTemplate': '{name} already exists here.',
     'commonReplace': 'Replace',
-    'folderNoPathTitle': 'This location has no folder path',
+    'folderNoPathTitle': 'This location has no file path',
     'folderStorageOffTitle': 'Storage access is off',
     'folderPickUnavailable': 'The folder picker could not be opened.',
+    'placeRefused': 'That location did not accept the file.',
     'recentProjectsTitle': 'Recent projects',
     'recentReconnect': 'Reconnect',
     'sortAscending': 'Ascending',
@@ -4330,16 +4331,16 @@ enum AppStrings {
         'ストレージへのアクセスがオフです — アプリフォルダの外にある'
         'プロジェクトには「すべてのファイル」の権限が必要です。',
     'fileOpenSettings': '設定を開く',
-    'fileCloudNoticeOpen':
-        'クラウドサービス（Google ドライブ、Dropbox など）：同期アプリ'
-        '（Autosync、FolderSync など）を使い、そのミラーフォルダをここで'
-        '開いてください — クラウド上のドキュメントを直接扱うことはできません。',
+    'folderNoPathMessage':
+        'クラウド上のドキュメントにはこの端末のファイルパスがないため、'
+        '再リンクできません。',
     'replaceFileTitle': 'ファイルを置き換えますか？',
     'replaceFileMessageTemplate': '{name} はここに既にあります。',
     'commonReplace': '置き換え',
-    'folderNoPathTitle': 'この場所にはフォルダーパスがありません',
+    'folderNoPathTitle': 'この場所にはファイルパスがありません',
     'folderStorageOffTitle': 'ストレージへのアクセスがオフです',
     'folderPickUnavailable': 'フォルダー選択を開けませんでした。',
+    'placeRefused': 'その場所がファイルを受け付けませんでした。',
     'recentProjectsTitle': '最近使ったプロジェクト',
     'recentReconnect': '再接続',
     'sortAscending': '昇順',
@@ -6311,16 +6312,14 @@ enum AppStrings {
         '저장소 접근이 꺼져 있습니다 — 앱 폴더 바깥의 프로젝트에는 '
         '모든 파일 권한이 필요합니다.',
     'fileOpenSettings': '설정 열기',
-    'fileCloudNoticeOpen':
-        '클라우드 서비스(Google 드라이브, Dropbox 등): 동기화 앱'
-        '(Autosync, FolderSync 등)을 쓰고 그 미러 폴더를 여기서 여세요 — '
-        '클라우드 문서를 직접 다루는 건 지원하지 않습니다.',
+    'folderNoPathMessage': '클라우드 문서에는 이 기기의 파일 경로가 없어 다시 연결할 수 없습니다.',
     'replaceFileTitle': '파일을 바꿀까요?',
     'replaceFileMessageTemplate': '{name}이(가) 여기 이미 있습니다.',
     'commonReplace': '바꾸기',
-    'folderNoPathTitle': '이 위치에는 폴더 경로가 없습니다',
+    'folderNoPathTitle': '이 위치에는 파일 경로가 없습니다',
     'folderStorageOffTitle': '저장소 접근이 꺼져 있습니다',
     'folderPickUnavailable': '폴더 선택 창을 열지 못했습니다.',
+    'placeRefused': '그 위치가 파일을 받지 않았습니다.',
     'recentProjectsTitle': '최근 프로젝트',
     'recentReconnect': '다시 연결',
     'sortAscending': '오름차순',
@@ -8320,16 +8319,16 @@ enum AppStrings {
         "L'accès au stockage est désactivé — les projets hors du dossier de "
         "l'application exigent l'autorisation Tous les fichiers.",
     'fileOpenSettings': 'Ouvrir les réglages',
-    'fileCloudNoticeOpen':
-        'Services cloud (Google Drive, Dropbox …) : utilisez une app de '
-        'synchronisation (Autosync, FolderSync …) et ouvrez son dossier '
-        'miroir ici — les documents cloud directs ne sont pas pris en charge.',
+    'folderNoPathMessage':
+        "Un document cloud n'a pas de chemin de fichier sur cet appareil : "
+        'il ne peut pas être relié.',
     'replaceFileTitle': 'Remplacer le fichier ?',
     'replaceFileMessageTemplate': '{name} existe déjà ici.',
     'commonReplace': 'Remplacer',
-    'folderNoPathTitle': "Cet emplacement n'a pas de chemin de dossier",
+    'folderNoPathTitle': "Cet emplacement n'a pas de chemin de fichier",
     'folderStorageOffTitle': "L'accès au stockage est désactivé",
     'folderPickUnavailable': "Impossible d'ouvrir le sélecteur de dossier.",
+    'placeRefused': "Cet emplacement n'a pas accepté le fichier.",
     'recentProjectsTitle': 'Projets récents',
     'recentReconnect': 'Reconnecter',
     'sortAscending': 'Croissant',
@@ -10461,16 +10460,14 @@ enum AppStrings {
     'fileOpenTitle': '打开项目',
     'fileStorageOffNotice': '存储访问已关闭 — 应用文件夹之外的项目需要"所有文件"权限。',
     'fileOpenSettings': '打开设置',
-    'fileCloudNoticeOpen':
-        '云服务（Google 云端硬盘、Dropbox 等）：请使用同步应用'
-        '（Autosync、FolderSync 等），并在此打开它的镜像文件夹 — '
-        '不支持直接打开云端文档。',
+    'folderNoPathMessage': '云端文档在此设备上没有文件路径，无法重新链接。',
     'replaceFileTitle': '替换文件？',
     'replaceFileMessageTemplate': '{name} 已存在于此处。',
     'commonReplace': '替换',
-    'folderNoPathTitle': '此位置没有文件夹路径',
+    'folderNoPathTitle': '此位置没有文件路径',
     'folderStorageOffTitle': '存储访问已关闭',
     'folderPickUnavailable': '无法打开文件夹选择器。',
+    'placeRefused': '该位置未接受此文件。',
     'recentProjectsTitle': '最近的项目',
     'recentReconnect': '重新连接',
     'sortAscending': '升序',

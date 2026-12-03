@@ -45,11 +45,13 @@ enum FolderPickStatus {
   ///
   /// This is the case the save stack cannot serve: incremental saves rewrite
   /// a ZIP's central directory in place, which does not survive a
-  /// `content://` URI. The user gets the sync-app guidance rather than a
-  /// project that silently fails to save.
+  /// `content://` URI. The user is told the location has no path rather
+  /// than handed a project that silently fails to save.
   ///
-  /// ⚠️Since PICK-7 this is a FOLDER's answer: a file with no path comes
-  /// back as a [providerDocument].
+  /// ⚠️Since PICK-7 a file with no path comes back as a [providerDocument],
+  /// and a folder with none too since Android's folder window gave Google
+  /// Drive (handing-many-outputs-to-a-drive-folder-is-refused-on-android):
+  /// what is left is a provider that answers neither.
   noFilesystemPath,
 
   /// PICK-7: a FILE with no filesystem path behind it — a Drive or Dropbox
@@ -57,7 +59,16 @@ enum FolderPickStatus {
   /// URI ([FolderGrant.document]). A project opens one through a working
   /// copy ([ProviderDocuments]); a caller that needs a real file says what
   /// [noFilesystemPath] says.
+  ///
+  /// A FOLDER with none ([GrantKind.folder]) is the document at the top of
+  /// its tree: documents are made in it and its files read through it
+  /// ([ProviderDocuments.pourIntoFolder], [ProviderDocuments.filesIn]).
   providerDocument,
+
+  /// The place was picked and would not take the bytes poured into it — a
+  /// save window's document the provider refused to write. Distinct from
+  /// [unavailable]: the window opened, and what it gave refused.
+  refused,
 
   /// The platform channel is missing or threw. Distinct from [cancelled] so
   /// a broken build says so instead of looking like a user who changed their
@@ -124,6 +135,13 @@ class FolderGrant {
       document = null,
       kind = GrantKind.folder;
 
+  const FolderGrant.refused()
+    : status = FolderPickStatus.refused,
+      path = null,
+      bookmark = null,
+      document = null,
+      kind = GrantKind.file;
+
   const FolderGrant.granted({
     required String this.path,
     this.bookmark,
@@ -131,11 +149,12 @@ class FolderGrant {
   }) : status = FolderPickStatus.granted,
        document = null;
 
-  const FolderGrant.providerDocument(ProviderDocument this.document)
-    : status = FolderPickStatus.providerDocument,
-      path = null,
-      bookmark = null,
-      kind = GrantKind.file;
+  const FolderGrant.providerDocument(
+    ProviderDocument this.document, {
+    this.kind = GrantKind.file,
+  }) : status = FolderPickStatus.providerDocument,
+       path = null,
+       bookmark = null;
 
   final FolderPickStatus status;
 
@@ -1604,6 +1623,8 @@ abstract final class FolderPicker {
         return const [FolderGrant.cancelled()];
       case 'noFilesystemPath':
         return const [FolderGrant.noFilesystemPath()];
+      case 'refused':
+        return const [FolderGrant.refused()];
       default:
         return const [FolderGrant.unavailable()];
     }
@@ -1630,19 +1651,10 @@ abstract final class FolderPicker {
         kind: kind,
       );
     }
-    final uri = item['uri'];
-    if (uri is! String || uri.isEmpty) {
-      return null;
-    }
-    final name = item['name'];
-    final size = item['size'];
-    return FolderGrant.providerDocument(
-      ProviderDocument(
-        uri: uri,
-        name: name is String && name.isNotEmpty ? name : fileNameOfPath(uri),
-        length: size is int ? size : null,
-      ),
-    );
+    final document = ProviderDocument.ofItem(item);
+    return document == null
+        ? null
+        : FolderGrant.providerDocument(document, kind: kind);
   }
 
   static String _normalize(String path) => path.replaceAll('\\', '/');

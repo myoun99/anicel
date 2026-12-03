@@ -2592,8 +2592,13 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     // returns a SAF tree URI on Android — and the window the folder goes to
     // lists it with `Directory(folder).listSync()`, which answers nothing
     // for a URI. A wrong answer that looks like a right one. (The import
-    // window's own 「컷 폴더…」 picked it so until F-282.)
-    final grant = await pickFolderGrantForUser(context);
+    // window's own 「컷 폴더…」 picked it so until F-282.) A folder with no
+    // path — Drive's — comes as its document, and the door opens its files
+    // through it.
+    final grant = await pickFolderGrantForUser(
+      context,
+      acceptsDocuments: true,
+    );
     if (grant == null || !mounted) {
       return;
     }
