@@ -5105,8 +5105,13 @@ mod tests {
             engine.device().create_buffer(&wgpu::BufferDescriptor { label: None, size, usage, mapped_at_creation: false })
         };
         let (from, onto) = (buffer(wgpu::BufferUsages::COPY_SRC), buffer(wgpu::BufferUsages::COPY_DST));
+        // ⚖️64 laps — 8 GiB copied — where 8 were: the GPU has to be still at
+        // it when the poll's thread gets to run, and in a whole debug run of
+        // the crate a busy machine kept that thread off longer than 8 laps
+        // took (lane page-apart-vulkan's land gate, 2026-12-03 20:00 —
+        // refused here; the test alone passed six of six).
         let mut copies = encoder(engine);
-        for _ in 0..8 {
+        for _ in 0..64 {
             copies.copy_buffer_to_buffer(&from, 0, &onto, 0, size);
         }
         engine.queue.submit([copies.finish()]);
