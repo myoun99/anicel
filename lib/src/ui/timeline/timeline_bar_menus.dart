@@ -536,7 +536,6 @@ class TimelineBarMenus {
     // 규칙이야」 — every verb here is an action, so every row wears its
     // action's name and prints its key.
     label: editorActionLabel(pixelVerbActionIdFor(verb)),
-    // 🗣️F-645: the fill's bucket WITH its bar, pouring left.
     glyph: verb == CelPixelVerb.replaceColour
         ? const FillGlyphIcon(FillGlyph.withBar)
         : null,
