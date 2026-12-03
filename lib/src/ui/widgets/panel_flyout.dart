@@ -513,12 +513,16 @@ Future<void> showPanelFlyout(
   // Told when the list closes with nothing chosen — no row, no row-end
   // command.
   VoidCallback? onDismissed,
-}) => _showFlyout(
-  anchorContext,
-  entries: entries,
-  anchorRect: anchorRect,
-  onDismissed: onDismissed,
-);
+}) async {
+  final chose = await _showFlyout(
+    anchorContext,
+    entries: entries,
+    anchorRect: anchorRect,
+  );
+  if (chose == false) {
+    onDismissed?.call();
+  }
+}
 
 /// THE PRESS MENU (🗣️I-188): the shared flyout opened at the hand — where
 /// the press [held] came down, in [context]'s box — rather than under a
@@ -551,32 +555,37 @@ Future<void> showPressMenu(
   required List<PanelFlyoutEntry> entries,
   required HeldPress held,
   VoidCallback? onClosed,
-}) => _showFlyout(
-  context,
-  entries: entries,
-  anchorRect: held.at & Size.zero,
-  hand: held,
-  onClosed: onClosed,
-);
+}) async {
+  // Where the list is opened from — what is done once nothing stands over
+  // it again.
+  final openedOn = onClosed == null ? null : ModalRoute.of(context);
+  final chose = await _showFlyout(
+    context,
+    entries: entries,
+    anchorRect: held.at & Size.zero,
+    hand: held,
+  );
+  if (chose != null && onClosed != null) {
+    _onceNothingStandsOver(openedOn, onClosed);
+  }
+}
 
-Future<void> _showFlyout(
+/// The shared flyout at [anchorRect] in [anchorContext]'s box, followed by
+/// [hand] where a press opened it — answering, once its row's press has
+/// run, whether a row was chosen: null where the list did not open.
+Future<bool?> _showFlyout(
   BuildContext anchorContext, {
   required List<PanelFlyoutEntry> entries,
   Rect? anchorRect,
-  VoidCallback? onDismissed,
   HeldPress? hand,
-  VoidCallback? onClosed,
 }) async {
   // A list with nothing in it does not open. A caller's list is built when
   // its button is pressed, and can be empty on the day the thing it lists
   // is — Material's menu asserts on one.
   if (entries.isEmpty) {
-    return;
+    return null;
   }
   final button = anchorContext.findRenderObject()! as RenderBox;
-  // Where the list is opened from — what is done once nothing stands over
-  // it again ([onClosed]).
-  final openedOn = onClosed == null ? null : ModalRoute.of(anchorContext);
   // 🚨A flyout is a ROUTE, so its rows are not under the editor's
   // shortcut scope: the bindings are read where the menu was opened and
   // handed to every row, both levels.
@@ -914,14 +923,10 @@ Future<void> _showFlyout(
   final picked = pickedInSubmenu ?? selected;
   if (action != null) {
     action.onPressed();
-  } else if (picked == null) {
-    onDismissed?.call();
   } else {
-    picked.onSelected?.call();
+    picked?.onSelected?.call();
   }
-  if (onClosed != null) {
-    _onceNothingStandsOver(openedOn, onClosed);
-  }
+  return action != null || picked != null;
 }
 
 /// [anchor] — the press, a rect no wider than a point — moved a hair off the
