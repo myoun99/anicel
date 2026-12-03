@@ -341,28 +341,48 @@ void main() {
   // 🔬Card baking-ahead-allocates-the-ui-isolate-into-gc (11-19, S5_BA cut
   // 352 copy · 37 rows): the walk weighed, read in and made each frame from
   // a tree it stacked again, and the making signed it again once drawn.
-  testWidgets('the walk weighs, reads in and makes a frame from the one '
-      'tree its key was read from — and lays it under that key', (
-    tester,
-  ) async {
+  // ↩️Card conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file
+  // (12-03): the tree was kept with the frame's reading, for every frame
+  // the walk signs — the making holds it now, for the making alone.
+  testWidgets('the walk reads in, weighs and makes a frame from one tree '
+      'stacked for its making — laid under the key kept, and let go as it '
+      'is made', (tester) async {
     await tester.runAsync(() async {
       final cut = aCut();
       final (:pictures, :stacked) = picturesOf(stamp: () => 'still');
       pictures.keyOf(at(cut, 0));
       final signed = pictures.keysSigned;
 
-      await pictures.bytesToMake(at(cut, 0));
       await pictures.readIn(at(cut, 0));
+      expect(stacked.single, 1, reason: 'the cels its reading kept are read');
+      await pictures.bytesToMake(at(cut, 0));
+      expect(pictures.treesInTheMaking, 1, reason: 'held for its making');
       final made = await pictures.make(at(cut, 0), shouldAbort: () => false);
 
       expect(made, isTrue, reason: '⛔premise');
-      expect(stacked.single, 1);
+      expect(stacked.single, 2, reason: 'its reading, and its making');
       expect(pictures.keysSigned, signed);
+      expect(pictures.treesInTheMaking, 0);
       expect(
         pictures.has(at(cut, 0)),
         isTrue,
         reason: '⛔CONTROL: laid under the key it is asked by',
       );
+    });
+  });
+
+  testWidgets('a tree a frame was weighed by and not made of goes as the '
+      'walk rests', (tester) async {
+    await tester.runAsync(() async {
+      final cut = aCut();
+      final (:pictures, stacked: _) = picturesOf(stamp: () => 'still');
+      await pictures.readIn(at(cut, 0));
+      await pictures.bytesToMake(at(cut, 0));
+      expect(pictures.treesInTheMaking, 1, reason: '⛔premise');
+
+      pictures.rest();
+
+      expect(pictures.treesInTheMaking, 0);
     });
   });
 
@@ -399,10 +419,10 @@ void main() {
     });
   });
 
-  group('a key asked of a tree is the one kept only for the tree it was read '
-      'from, on its own page, each cel as it is now', () {
-    test('⛔CONTROL — the tree it was read from, as it stands, is handed '
-        'the key kept', () {
+  group('a key asked of a tree a screen holds is that tree signed, on its '
+      'own page, each cel as it is now', () {
+    test('one that stacks as the frame did is signed too — no reading keeps '
+        'a tree to say it is the one read', () {
       final cut = aCut();
       final (:pictures, stacked: _) = picturesOf(stamp: () => 'still');
       final kept = pictures.keyOf(at(cut, 0));
@@ -410,8 +430,8 @@ void main() {
 
       final asked = pictures.keyOfStack(trees.last, at(cut, 0));
 
-      expect(identical(asked, kept), isTrue);
-      expect(pictures.keysSigned, signed);
+      expect(asked, kept);
+      expect(pictures.keysSigned, signed + 1);
     });
 
     test('another tree — a stack a screen holds — is signed as stacked', () {

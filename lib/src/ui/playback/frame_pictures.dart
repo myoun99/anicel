@@ -46,15 +46,24 @@ typedef CelAsOf = ({BrushFrameKey cel, bool drawn, int revision});
 typedef _CelReading = CelAsOf? Function(BrushFrameKey cel);
 
 /// A frame's key as [FramePictures._standing] read it: of [cut] as it was,
-/// on [page], from the tree [nodes] stacked then, with each cel that tree
-/// stacks as it stood then and each plug-in's run it signs
-/// ([pluginRunsOf]) — [stoodIn] where its cut was the one stood in
-/// ([FramePictures.cutStoodIn]).
+/// on [page], with each cel its tree stacked as it stood then and each
+/// plug-in's run it signs ([pluginRunsOf]) — [stoodIn] where its cut was
+/// the one stood in ([FramePictures.cutStoodIn]).
+///
+/// 🚨NOT THE TREE IT WAS READ FROM: a frame in the making holds that for
+/// its making alone ([FramePictures._treeInTheMaking]). ↩️It was kept here
+/// with the key, and a reading is kept for every frame the walk signs —
+/// on a storyboard of 1,500 cuts that is the film's every frame, ~9,600
+/// of them signed as conte play begins. 🔬Their trees were ~4 of a
+/// reading's ~7 KB, and the readings 80 of the 109 MB the UI isolate's
+/// heap grew by over ten seconds of that play, which its old collection
+/// marked again and again (Surface Pro 11, 12-03, a full collection's
+/// census before and after, card
+/// conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file).
 typedef _Stood = ({
   Cut cut,
   bool stoodIn,
   FramePage page,
-  List<CompositeNode<CanvasStackRow>> nodes,
   FramePictureKey key,
   List<({BrushFrameKey cel, int revision, bool drawn})> cels,
   List<FxPluginRun> runs,
@@ -381,25 +390,33 @@ class FramePictures implements PlaybackPictures {
   /// [picture] is ([pageOf]) — a file's rows on the ground it is made on
   /// (`frameOnTheEngine`).
   ///
-  /// [nodes] the frame's key was read from and stand as read ([_standing])
-  /// are signed by that key, not again.
+  /// ⛔Never the key kept for the frame ([keyOf]): a tree a screen holds is
+  /// its own stacking, and no reading keeps a tree to be said the same of
+  /// ([_Stood]) — the frame's own making keys the tree it holds by the key
+  /// kept ([_keyOfTheMaking]).
   FramePictureKey keyOfStack(
     List<CompositeNode<CanvasStackRow>> nodes,
     DemandedPicture picture, {
     CelAsOf? asOf,
     FramePage? page,
-  }) {
-    final stamp = asOf == null && page == null ? treeStamp?.call() : null;
-    final kept = stamp == null
-        ? null
-        : _keptStanding(picture, stamp, from: nodes);
-    return kept?.key ??
-        _keyOfStackRead(
-          nodes,
-          picture,
-          page: page,
-          readAs: asOf == null ? null : (cel) => cel == asOf.cel ? asOf : null,
-        );
+  }) => _keyOfStackRead(
+    nodes,
+    picture,
+    page: page,
+    readAs: asOf == null ? null : (cel) => cel == asOf.cel ? asOf : null,
+  );
+
+  /// The key the tree a frame's making holds ([_treeInTheMaking]) is laid
+  /// under once drawn: the one kept for the frame where its reading
+  /// stands, and else that tree signed as it is now — a cel its drawing
+  /// was made without no part of it.
+  FramePictureKey _keyOfTheMaking(
+    List<CompositeNode<CanvasStackRow>> nodes,
+    DemandedPicture picture,
+  ) {
+    final stamp = treeStamp?.call();
+    final kept = stamp == null ? null : _keptStanding(picture, stamp);
+    return kept?.key ?? _keyOfStackRead(nodes, picture);
   }
 
   /// [keyOfStack] with each cel [readAs] answers for read as it answers —
@@ -497,6 +514,13 @@ class FramePictures implements PlaybackPictures {
   /// filled (profile, 11-19, baking-ahead-allocates-the-ui-isolate-into-gc):
   /// the trees stacked 34–36 ms and the keys signed and compared 40–55 ms
   /// of the UI thread's 505–567, and the GC they fed 221–227 ms of it.
+  /// ↩️That one stacking is held for the making alone now
+  /// ([_treeInTheMaking]) — from the first step of it that draws the frame
+  /// to its end, and laid under the key kept ([_keyOfTheMaking]) — and the
+  /// reading keeps no tree ([_Stood]): kept with every frame's reading, the
+  /// trees of every frame the walk signs stood in the heap (12-03, 관제
+  /// 14:0x 「만들기 동안만 쥔다」, card
+  /// conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file).
   _Stood _standing(DemandedPicture picture) {
     final stamp = treeStamp?.call();
     if (stamp == null) {
@@ -518,23 +542,55 @@ class FramePictures implements PlaybackPictures {
     ghosts: picture.ghosts,
   );
 
-  /// [picture]'s reading kept under [stamp] where it stands ([_standing]) —
-  /// null where none is kept, or what it read moved. [from] asks for the
-  /// reading of that tree alone: null where the one kept was stacked
-  /// otherwise.
-  _Stood? _keptStanding(
+  /// The tree each frame in the making is made of, with the key it was
+  /// stacked under ([_treeInTheMaking]).
+  final Map<
+    ({CutId cut, int frame, bool paper, FrameGhosts ghosts}),
+    ({FramePictureKey key, List<CompositeNode<CanvasStackRow>> nodes})
+  >
+  _treesInTheMaking = {};
+
+  /// [picture]'s tree for its making — weighed ([bytesToMake]), drawn and
+  /// keyed ([make]) — stacked once under the reading its key stands on
+  /// ([_standing]), and held till its making ends or the walk rests
+  /// ([rest]): a reading read anew since is stacked anew.
+  List<CompositeNode<CanvasStackRow>> _treeInTheMaking(
     DemandedPicture picture,
-    Object stamp, {
-    List<CompositeNode<CanvasStackRow>>? from,
-  }) {
+  ) {
+    final key = _standing(picture).key;
+    final ask = _askOf(picture);
+    if (_treesInTheMaking[ask] case (key: final held, :final nodes)
+        when identical(held, key)) {
+      return nodes;
+    }
+    final nodes = stackOf(picture);
+    _treesInTheMaking[ask] = (key: key, nodes: nodes);
+    return nodes;
+  }
+
+  /// How many frames' trees are held for their making
+  /// ([_treeInTheMaking]) — a test's word that a making let its go.
+  @visibleForTesting
+  int get treesInTheMaking => _treesInTheMaking.length;
+
+  /// The cels [stood]'s picture is drawn of, bottom to top: those its tree
+  /// stacks that were drawn as it was read ([_drawn]).
+  static Iterable<BrushFrameKey> _drawnCelsOf(_Stood stood) => [
+    for (final at in stood.cels)
+      if (at.drawn) at.cel,
+  ];
+
+  /// [picture]'s reading kept under [stamp] where it stands ([_standing]) —
+  /// null where none is kept, or what it read moved.
+  _Stood? _keptStanding(DemandedPicture picture, Object stamp) {
     if (_stoodUnder != stamp) {
       _stood.clear();
+      _treesInTheMaking.clear();
       _stoodUnder = stamp;
     }
     final ask = _askOf(picture);
     final kept = _stood[ask];
     if (kept == null ||
-        (from != null && !identical(kept.nodes, from)) ||
         !identical(kept.cut, picture.cut) ||
         kept.stoodIn != _standsIn(picture) ||
         kept.page != pageOf(picture) ||
@@ -551,7 +607,6 @@ class FramePictures implements PlaybackPictures {
         cut: kept.cut,
         stoodIn: kept.stoodIn,
         page: kept.page,
-        nodes: kept.nodes,
         key: kept.key,
         cels: kept.cels,
         runs: kept.runs,
@@ -613,7 +668,6 @@ class FramePictures implements PlaybackPictures {
       cut: picture.cut,
       stoodIn: _standsIn(picture),
       page: page,
-      nodes: nodes,
       key: _keyOfStackRead(
         nodes,
         picture,
@@ -772,15 +826,18 @@ class FramePictures implements PlaybackPictures {
   /// ([EngineChainHolds]) — holding one is running it.
   @override
   Future<int> bytesToMake(DemandedPicture picture) async {
-    final nodes = _standing(picture).nodes;
     final canvasSize = pageOf(picture).canvasSize;
-    final inHand = stackedCelsOf(
-      _drawnOf(nodes),
+    final inHand = _drawnCelsOf(
+      _standing(picture),
     ).every((cel) => _aheadLooks.holds(cel, canvasSize: canvasSize));
     if (!inHand) {
       return EngineStackScreen.bytesOver(canvasSize.canvasRect);
     }
-    final frame = drawingNow(nodes, picture, looks: _aheadLooks).frame;
+    final frame = drawingNow(
+      _treeInTheMaking(picture),
+      picture,
+      looks: _aheadLooks,
+    ).frame;
     final tools = appEngineFrameToolsOpen;
     if (tools != null) {
       try {
@@ -820,10 +877,9 @@ class FramePictures implements PlaybackPictures {
     final ahead = LooksAhead();
     _inTheMaking.add(ahead);
     try {
-      await readInStack(
-        _standing(picture).nodes,
-        picture,
-        looks: _aheadLooks,
+      await _aheadLooks.ahead(
+        _drawnCelsOf(_standing(picture)),
+        canvasSize: pageOf(picture).canvasSize,
         into: ahead,
       );
     } finally {
@@ -831,10 +887,14 @@ class FramePictures implements PlaybackPictures {
     }
   }
 
-  /// The walk rests: what it read for a picture it then did not make, and
-  /// the last frames' cels, are let go.
+  /// The walk rests: what it read for a picture it then did not make, the
+  /// last frames' cels, and the trees of frames it weighed and did not make
+  /// ([_treeInTheMaking]), are let go.
   @override
-  void rest() => _aheadLooks.letGo();
+  void rest() {
+    _aheadLooks.letGo();
+    _treesInTheMaking.clear();
+  }
 
   /// 🚨WHAT THE FRAMES MADE AHEAD HOLD STANDS IN THE HOT CELS' ROOM (저장
   /// 2026-11-15 20:12, reading this law's first cut: 「묶음이 프레임 수이고
@@ -907,14 +967,19 @@ class FramePictures implements PlaybackPictures {
     DemandedPicture picture, {
     required bool Function() shouldAbort,
     bool Function() due = notDue,
-  }) => _make(
-    () => _standing(picture).nodes,
-    picture,
-    shouldAbort: shouldAbort,
-    due: due,
-    shownNow: false,
-    looks: _aheadLooks,
-  ).whenComplete(_aheadLooks.nextFrame);
+  }) =>
+      _make(
+        () => _treeInTheMaking(picture),
+        picture,
+        keyedBy: (nodes) => _keyOfTheMaking(nodes, picture),
+        shouldAbort: shouldAbort,
+        due: due,
+        shownNow: false,
+        looks: _aheadLooks,
+      ).whenComplete(() {
+        _treesInTheMaking.remove(_askOf(picture));
+        _aheadLooks.nextFrame();
+      });
 
   /// Makes the frame a screen stands on — stacked as that screen stacks it
   /// ([nodes]: a drag in flight, the row a pen is on) — at once, at the
@@ -1027,12 +1092,16 @@ class FramePictures implements PlaybackPictures {
   /// On [picture]'s page, or [page] ([keyOfStack]); its cels read as
   /// [looks] says ([drawingNow]) — ahead of the drawing ([readInStack]),
   /// and weighed while the frame is in the making ([celsLookedAtAhead]).
+  /// Laid under the key [keyedBy] gives the tree once drawn — where none,
+  /// that tree signed as a screen's is ([keyOfStack]).
   Future<bool> _make(
     List<CompositeNode<CanvasStackRow>> Function() nodesOf,
     DemandedPicture picture, {
     required bool Function() shouldAbort,
     required bool Function() due,
     required bool shownNow,
+    FramePictureKey Function(List<CompositeNode<CanvasStackRow>> nodes)?
+    keyedBy,
     Object? canvas,
     FramePage? page,
     CelLooks? looks,
@@ -1059,6 +1128,7 @@ class FramePictures implements PlaybackPictures {
         shouldAbort: shouldAbort,
         due: due,
         shownNow: shownNow,
+        keyedBy: keyedBy,
         canvas: canvas,
         page: page,
         looks: looks,
@@ -1077,6 +1147,10 @@ class FramePictures implements PlaybackPictures {
     required bool Function() shouldAbort,
     required bool Function() due,
     required bool shownNow,
+    required FramePictureKey Function(
+      List<CompositeNode<CanvasStackRow>> nodes,
+    )?
+    keyedBy,
     required FramePage? page,
     required CelLooks? looks,
     required LooksAhead? ahead,
@@ -1097,7 +1171,7 @@ class FramePictures implements PlaybackPictures {
       ahead: ahead,
     );
     // Asked once the drawing is: a cel it was made without is noted now.
-    final key = keyOfStack(nodes, picture, page: page);
+    final key = keyedBy?.call(nodes) ?? keyOfStack(nodes, picture, page: page);
     final ghosts = film != null && store.holds(film)
         ? made.frame.whereTheGhostsShow
         : null;
