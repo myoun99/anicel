@@ -223,19 +223,22 @@ final class _Respeller {
 
   /// The row and the base of a mirror spelled [rest] after its prefix: the
   /// split whose base the document holds as a drawing (or is a family
-  /// itself), the row the longest one it holds.
+  /// itself), the row the longest one it holds — and where no base is one
+  /// (a mirror outliving the cel it showed: 98 of S5_BA's), the split at
+  /// the longest row the document holds.
   ({String row, FrameId base})? _mirrorSplit(String rest) {
     ({String row, FrameId base})? found;
+    ({String row, FrameId base})? atALongestRow;
     for (var at = rest.indexOf('-'); at > 0; at = rest.indexOf('-', at + 1)) {
       final row = rest.substring(0, at);
       final base = rest.substring(at + 1);
       if (!rows.contains(row)) continue;
       final family = _family(base);
-      if (family != null || drawings.contains(base)) {
-        found = (row: row, base: family ?? FrameId.read(base));
-      }
+      final split = (row: row, base: family ?? FrameId.read(base));
+      atALongestRow = split;
+      if (family != null || drawings.contains(base)) found = split;
     }
-    return found;
+    return found ?? atALongestRow;
   }
 
   /// The id [key]'s cel goes under at v41 — a box or a page of ink, or a

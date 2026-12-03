@@ -46,17 +46,25 @@ void main() {
     final row = cut.layers.firstWhere((layer) => layer.frames.isNotEmpty);
     final counted = row.frames.first.id;
     // As v40 spelled them: a mirror of a named drawing, a mirror of a
-    // counted one, and a span's cel.
+    // counted one, a mirror that outlived the cel it showed, and a span's
+    // cel.
     const named = FrameId('a-base');
     final mirrorOfNamed = FrameId('attach-mirror-${row.id.value}-a-base');
     final mirrorOfCounted = FrameId(
       'attach-mirror-${row.id.value}-${counted.spelling}',
     );
     final spanCel = FrameId('${row.id.value}-span-4-2');
+    final mirrorOfGone = FrameId('attach-mirror-${row.id.value}-gone-1');
     final spelledRow = row.copyWith(
       frames: [
         ...row.frames,
-        for (final id in [named, mirrorOfNamed, mirrorOfCounted, spanCel])
+        for (final id in [
+          named,
+          mirrorOfNamed,
+          mirrorOfCounted,
+          mirrorOfGone,
+          spanCel,
+        ])
           Frame(id: id, duration: 1),
       ],
     );
@@ -178,6 +186,7 @@ void main() {
         mirrorNamed,
         mirrorCounted,
         FrameId.span(row: row.id, start: 4, step: 2),
+        FrameId.mirror(under: row.id, base: const FrameId('gone-1')),
       ]),
     );
     expect(opened.cels.keys, containsAll([drawn(mirrorNamed)]));
