@@ -488,6 +488,13 @@ class _StoryboardRailRows {
   double _conteExtent(Track track, int seat) =>
       _extentOf(_state._rowHeights.conte, _conteWears(track, seat));
 
+  /// The pictures a conte row's blocks show while it stands big, as the
+  /// timeline's big rows' ([TimelineGridHooks.rowPictures]) — none at its
+  /// own height. ⛔The one question [_conteExtent] asks, so a row draws its
+  /// pictures exactly while it stands tall enough to hold them.
+  RowPictures? _contePictures(Track track, int seat) =>
+      _standsBig(_conteWears(track, seat)) ? _state.widget.rowPictures : null;
+
   /// [_inHand] while it is the stood cut's own row; null otherwise.
   ({Cut cut, Layer layer})? _stoodInHand(
     Track track,
@@ -3518,6 +3525,7 @@ class _StoryboardRailRows {
             onEditConteBlock: _state.widget.onEditConteBlock,
             conteCelContent: _state.widget.conteCelContent,
             stepsUntilShown: _state.widget.stepsUntilShown,
+            pictures: _contePictures(track, seat),
           ),
         ),
         if (_conteLanesOpen(track, seat))

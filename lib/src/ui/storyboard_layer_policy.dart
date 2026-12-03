@@ -227,6 +227,17 @@ Layer _conteRowLaid(TrackId trackId, List<_ConteLaying> laid, int seat) {
   );
 }
 
+/// The frame of [cut]'s own rows that a track's conte row lays at
+/// [fromCutStart] frames past the cut's start on the track — the laying
+/// above read back ([_conteCellsOf]: the cut's start is where its conte
+/// starts). Null where the cut has no conte.
+int? conteOwnFrameAt(Cut cut, int fromCutStart) {
+  final base = conteRowAtSeatOf(conteGroupOf(cut), 0);
+  return base == null
+      ? null
+      : storyboardConteStart(base.timeline) + fromCutStart;
+}
+
 /// A cut's row at [seat] and its blocks counted in the CONTE's frames —
 /// 0 at the cut's start on the track; null where the cut holds no row
 /// there, or nothing of it to show. Read off the cut's [laying] alone.

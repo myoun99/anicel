@@ -1,0 +1,156 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/conte_group.dart' show storyboardLayerForCut;
+import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/track_conte_row.dart' show trackConteRowId;
+import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/home_page.dart';
+import 'package:anicel/src/ui/storyboard_tab_host.dart';
+import 'package:anicel/src/ui/timeline/collapsed_row_overlay.dart';
+import 'package:anicel/src/ui/timeline/timeline_row_block_pictures.dart';
+import 'package:anicel/src/ui/timeline/timeline_row_cells_painter.dart';
+
+import '../../helpers/a_canvas_standing_on_a_frame.dart';
+import '../../helpers/a_cel_of_one_tile.dart';
+import '../../helpers/until_the_brushes_land.dart';
+import '../../helpers/until_the_panel_pictures_land.dart';
+import '../storyboard_conte_row_probe.dart' show conteRowRect;
+
+/// 🗣️F-639 (유저 2026-12-03): 「콘티레이어 로컬에서는 펼쳤을때 썸네일
+/// 보이는데 왜 콘티패널에선 블록에서 펼쳤을때 안보이는지? 왜 통일
+/// 안한건지?」 — the conte panel's big conte row shows its blocks' cels by
+/// the timeline row's own painter, each block asking the cut it lies in, at
+/// the frame of that cut's row it was laid from.
+void main() {
+  opensTheEnginesScreens();
+
+  testWidgets('🚨a big conte row on the conte panel lays its blocks\' '
+      'pictures, each asked of its own cut\'s conte; at its own height, '
+      'none', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1500, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(home: HomePage(initialProject: newUntitledProject())),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('timeline-mode-storyboard-button')),
+    );
+    await tester.pumpAndSettle();
+    final panel = tester.widget<StoryboardTabHost>(
+      find.byType(StoryboardTabHost),
+    );
+    final thumbnails = panel.thumbnails!;
+    final s = panel.session;
+    await untilTheBrushesLand(tester);
+    await untilThePanelPicturesLand(tester, thumbnails);
+
+    LayerId conteOfTheActiveCut() {
+      s.layerStack.giveTheCutAConte();
+      return storyboardLayerForCut(s.requireActiveCut)!.id;
+    }
+
+    final first = conteOfTheActiveCut();
+    s.cutVerbs.createCut();
+    final second = conteOfTheActiveCut();
+    final cut2 = s.requireActiveCut;
+    final cut2Start = s.activeCutGlobalStartFrame;
+    expect(cut2Start, greaterThan(0), reason: '⛔전제: cut 2 lies after cut 1');
+    // Cut 2's conte's first panel inked; cut 1's left clear.
+    final inked = s.layers.firstWhere((row) => row.id == second);
+    s.renderCaches.brushFrameStore.storeBakedSurface(
+      s.brushFrameKeyForCut(cut2, second, inked.timeline.values.first.frameId!),
+      aCelFilled(cut2.canvasSize, const [255, 0, 0, 255]),
+    );
+
+    s.railView.bigRowIds.value = {first, second};
+    await tester.pumpAndSettle();
+    final blocks = find.descendant(
+      of: find.byType(StoryboardTabHost),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is CustomPaint &&
+            widget.painter is TimelineRowBlockPicturesPainter,
+      ),
+    );
+    expect(blocks, findsOneWidget, reason: 'the big conte row\'s blocks');
+    final painter =
+        tester.widget<CustomPaint>(blocks).painter!
+            as TimelineRowBlockPicturesPainter;
+    final track = s.repository.requireProject().tracks.first.id;
+    expect(painter.layer.id, trackConteRowId(track, seat: 0));
+    expect(
+      cellsPainterOf(tester, s).blockPictures,
+      isTrue,
+      reason: 'its words leave the strip for the band, as a timeline big '
+          'row\'s do (I-187-Q13)',
+    );
+
+    final atCut2 = painter.pictures.at(
+      painter.layer.id,
+      cut2Start,
+      shownHeight: 48,
+    );
+    expect(
+      atCut2?.drawn,
+      isTrue,
+      reason: 'cut 2\'s first block shows cut 2\'s conte\'s inked panel',
+    );
+    expect(
+      atCut2?.canvas,
+      Size(
+        cut2.canvasSize.width.toDouble(),
+        cut2.canvasSize.height.toDouble(),
+      ),
+    );
+    final atCut1 = painter.pictures.at(painter.layer.id, 0, shownHeight: 48);
+    expect(atCut1, isNotNull, reason: 'cut 1\'s block asks cut 1\'s conte');
+    expect(atCut1!.drawn, isFalse, reason: 'its panel holds no pixels');
+
+    s.railView.bigRowIds.value = const {};
+    await tester.pumpAndSettle();
+    expect(blocks, findsNothing, reason: 'at its own height, no pictures');
+    expect(cellsPainterOf(tester, s).blockPictures, isFalse);
+
+    // The row a fold leaves, stood on the conte row: big by the same
+    // question, and the same pictures.
+    s.railView.bigRowIds.value = {first, second};
+    await tester.pumpAndSettle();
+    final rect = conteRowRect(tester, track.value);
+    await tester.tapAt(Offset(rect.left + 10, rect.center.dy));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey<String>('floating-bottom-collapse')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(CollapsedRowOverlay),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is CustomPaint &&
+              widget.painter is TimelineRowBlockPicturesPainter,
+        ),
+      ),
+      findsOneWidget,
+      reason: 'the folded conte row\'s blocks',
+    );
+    await untilThePanelPicturesLand(tester, thumbnails);
+  });
+}
+
+/// The conte row's cells painter on the conte panel.
+TimelineRowCellsPainter cellsPainterOf(
+  WidgetTester tester,
+  EditorSessionManager s,
+) {
+  final track = s.repository.requireProject().tracks.first.id.value;
+  return tester
+          .widget<CustomPaint>(
+            find.byKey(ValueKey<String>('storyboard-conte-cells-$track')),
+          )
+          .painter!
+      as TimelineRowCellsPainter;
+}

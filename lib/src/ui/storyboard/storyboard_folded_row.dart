@@ -44,7 +44,7 @@ class _StoryboardFolded {
     for (var index = 0; index < tracks.length; index += 1) {
       for (final slot in rows._trackGroupRowGeometry(tracks[index])) {
         if (_standingAddressOf(slot) == standing) {
-          return _rowOf(project, index, slot, standing);
+          return _rowOf(rows, project, index, slot, standing);
         }
       }
     }
@@ -53,6 +53,7 @@ class _StoryboardFolded {
 
   /// [slot] of [project]'s [trackIndex]th track, stood on as [standing].
   StoryboardFoldedRow? _rowOf(
+    _StoryboardRailRows rows,
     Project project,
     int trackIndex,
     _StoryboardRailSlot slot,
@@ -77,7 +78,7 @@ class _StoryboardFolded {
       for (final entry in buildStoryboardTimelineLayout(project))
         if (entry.trackId == track.id) entry,
     ];
-    final strip = _stripOf(project, trackIndex, slot, entries);
+    final strip = _stripOf(rows, project, trackIndex, slot, entries);
     return (
       height: slot.height,
       snapshot: snapshot,
@@ -89,6 +90,7 @@ class _StoryboardFolded {
 
   /// [slot]'s label and strip — the rail's own widgets for its kind.
   _FoldedStrip _stripOf(
+    _StoryboardRailRows rows,
     Project project,
     int trackIndex,
     _StoryboardRailSlot slot,
@@ -97,7 +99,13 @@ class _StoryboardFolded {
     final track = project.tracks[trackIndex];
     if (slot.standRow case final stood?) {
       return switch (trackConteRowOf(stood.layerId)) {
-        final conte? => _conte(track, conte.seat, entries, slot.height),
+        final conte? => _conte(
+          rows,
+          track,
+          conte.seat,
+          entries,
+          slot.height,
+        ),
         null => _camera(project, track, entries, slot.height),
       };
     }
@@ -108,6 +116,7 @@ class _StoryboardFolded {
   }
 
   _FoldedStrip _conte(
+    _StoryboardRailRows rows,
     Track track,
     int seat,
     List<StoryboardTimelineLayoutEntry> entries,
@@ -126,6 +135,7 @@ class _StoryboardFolded {
       projectFrameRate: _state.widget.projectFrameRate,
       conteCelContent: _state.widget.conteCelContent,
       stepsUntilShown: _state.widget.stepsUntilShown,
+      pictures: rows._contePictures(track, seat),
     ),
   );
 

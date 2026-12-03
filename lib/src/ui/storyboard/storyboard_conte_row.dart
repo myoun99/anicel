@@ -72,6 +72,7 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
     this.onEditConteBlock,
     this.conteCelContent,
     this.stepsUntilShown,
+    this.pictures,
   });
 
   /// The track whose row this is — its keys' and its verbs' word.
@@ -174,6 +175,10 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
   /// ([StoryboardPanel.stepsUntilShown]) — asked of the cut under each of
   /// this row's film frames ([_stepsUntilShownAt]).
   final int? Function(CutId cutId, int frameIndex)? stepsUntilShown;
+
+  /// The pictures a BIG row's blocks show, as a timeline row's
+  /// (`TimelineFrameCellsRow.pictures`) — null on a row at its own height.
+  final RowPictures? pictures;
 
   /// How many steps on the playing run shows film frame [frame] of this
   /// row: the cut covering it there, at its own frame — none in a gap.
@@ -453,6 +458,7 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
     onEditConteBlock != null,
     conteCelContent != null,
     stepsUntilShown != null,
+    ByIdentity(pictures),
   );
 
   @override
@@ -495,6 +501,7 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
             shown: headShown,
             celContent: _celContent(shown),
           ),
+          ?_blockPictures(context, shown),
           // Where each cut begins — the projection rows' dashed line, the
           // camera row's own ([StoryboardCutStartsPainter]).
           _StoryboardCutStarts(
@@ -626,10 +633,75 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
               // The edges are the paper's corners, inked: drawn with it,
               // as the timeline's rows draw theirs (F-604).
               paperGrips: paperGrips,
+              // I-187-Q13: where the blocks show their pictures, the words
+              // leave the strip for the band above it.
+              blockPictures: pictures != null,
             ),
           ),
         ),
       ),
+    );
+  }
+
+  /// A big row's frame blocks in thumbnail mode — the timeline row's own
+  /// painter ([TimelineRowBlockPicturesPainter]) on the row as one
+  /// ([shown]), each block asking its cut's row ([_picturesOnTheTrack]).
+  ///
+  /// 🗣️F-639 (유저 2026-12-03): 「콘티레이어 로컬에서는 펼쳤을때 썸네일
+  /// 보이는데 왜 콘티패널에선 블록에서 펼쳤을때 안보이는지? 왜 통일
+  /// 안한건지?」 ↩️The row stood big with its blocks bare: the pictures
+  /// were the timeline's cells row's alone.
+  Widget? _blockPictures(BuildContext context, Layer shown) {
+    final pictures = this.pictures;
+    if (pictures == null) {
+      return null;
+    }
+    return Positioned.fill(
+      child: CustomPaint(
+        painter: TimelineRowBlockPicturesPainter(
+          layer: shown,
+          geometry: frameGeometry,
+          crossAxisExtent: height,
+          axis: Axis.horizontal,
+          pictures: _picturesOnTheTrack(pictures),
+          plate: storyboardCutBlockBackgroundColor(
+            Theme.of(context).colorScheme,
+            hovered: false,
+          ),
+          devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+          windowBucket: windowBucket,
+        ),
+      ),
+    );
+  }
+
+  /// [pictures] asked on this row's TRACK axis: a block at a film frame
+  /// shows what its cut's row at this seat shows at the frame it was laid
+  /// from ([conteOwnFrameAt]), and the row hears every such row's notices.
+  RowPictures _picturesOnTheTrack(RowPictures pictures) {
+    final rows = [
+      for (final entry in layoutEntries)
+        if (conteRowAtSeat(entry.cut, seat) case final row?) row.id,
+    ];
+    return (
+      standsAt: pictures.standsAt,
+      at: (_, frame, {required shownHeight}) {
+        final strip = _stripAt(frame);
+        if (strip == null) {
+          return null;
+        }
+        final own = conteOwnFrameAt(
+          strip.entry.cut,
+          frame - strip.entry.startFrame,
+        );
+        return own == null
+            ? null
+            : pictures.at(strip.layer.id, own, shownHeight: shownHeight);
+      },
+      noticesFor: (_) => Listenable.merge([
+        for (final row in rows) pictures.noticesFor(row),
+      ]),
+      cursor: pictures.cursor,
     );
   }
 
