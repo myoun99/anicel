@@ -229,10 +229,10 @@ void main() {
                   edge: edge,
                   paperCorner: corner,
                   color: const Color(0xff112233),
+                  cellExtent: cell,
                 ),
                 axis: axis,
                 pixels: (origin: origin, devicePixelRatio: ratio),
-                cellExtent: cell,
               ),
             );
             final why = 'cell $cell, $axis, ${edge.name}, ${ratio}x';
@@ -272,7 +272,6 @@ void main() {
       'the device pixels it was counted on — its paper\'s, where it is told '
       'them, else those its box starts in', () async {
     const ratio = 1.5;
-    const cell = 24.0;
     const box = Rect.fromLTWH(10.3, 4.2, 8, 13);
     const color = Color(0xc0204060);
     const grip = (
@@ -280,6 +279,7 @@ void main() {
       edge: TimelineBlockEdge.end,
       paperCorner: 6.0,
       color: color,
+      cellExtent: 24.0,
     );
     // The device pixels of the canvas the grip is drawn on, from its origin.
     Future<Uint8List> painted(Offset? origin) async {
@@ -292,7 +292,6 @@ void main() {
         pixels: origin == null
             ? timelineGridPixelsFrom(box, ratio)
             : (origin: origin, devicePixelRatio: ratio),
-        cellExtent: cell,
       );
       final image = recorder.endRecording().toImageSync(30, 30);
       final bytes = await image.toByteData();
@@ -309,7 +308,6 @@ void main() {
         grip,
         axis: Axis.horizontal,
         pixels: (origin: from, devicePixelRatio: ratio),
-        cellExtent: cell,
       );
       final at = from * ratio;
       return premultipliedRgbaCopy(
@@ -388,10 +386,10 @@ void main() {
           edge: TimelineBlockEdge.end,
           paperCorner: 6.0,
           color: color,
+          cellExtent: 24,
         ),
         axis: Axis.horizontal,
         pixels: timelineGridPixelsFrom(box, ratio),
-        cellExtent: 24,
       );
       final image = recorder.endRecording().toImageSync(30, 30);
       final bytes = await image.toByteData();

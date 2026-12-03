@@ -85,12 +85,15 @@ typedef TimelineRowRing = ({
 /// A block's edge grip as the painter of its paper draws it
 /// ([TimelineTileRasterSource.gripsIn]): its [box] (row-local), the [edge]
 /// whose corner it is, the paper's [paperCorner] its round end follows,
-/// and the [color] its state and its block give it.
+/// the [color] its state and its block give it, and the [cellExtent] of the
+/// frames it stands on — its box's edges along them stand on the device
+/// pixels by it, as its paper's do.
 typedef TimelineRowGrip = ({
   Rect box,
   TimelineBlockEdge edge,
   double paperCorner,
   Color color,
+  double cellExtent,
 });
 
 /// The hold ghost's glyph — the probe VALUE tests read from

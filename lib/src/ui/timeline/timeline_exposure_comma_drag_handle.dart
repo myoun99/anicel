@@ -178,7 +178,7 @@ double blockEdgeGripCornerRadius(
 /// on its side like every other mark ([blockEdgeGripRightAngle]).
 ///
 /// Its box stands on the device pixels as its paper's does, edge for edge
-/// along the frames of [cellExtent] ([timelineTileBoxOnTheGrid]).
+/// along its frames ([timelineTileBoxOnTheGrid]).
 ///
 /// ↩️`blockEdgeGripPath` drew it too, a Dart path with a conic for its round
 /// end, for the chrome, the widget grips and a row's untiled stretch: a
@@ -189,19 +189,13 @@ void writeBlockEdgeGrip(
   TimelineRowGrip grip, {
   required Axis axis,
   required TimelineGridPixels pixels,
-  required double cellExtent,
 }) {
-  final (:box, :edge, :paperCorner, :color) = grip;
+  final (:box, :edge, :paperCorner, :color, cellExtent: _) = grip;
   final dpr = pixels.devicePixelRatio;
   final angle = blockEdgeGripRightAngle(box, edge: edge, axis: axis);
   final right = angle.dx == box.right;
   final bottom = angle.dy == box.bottom;
-  final local = _gripBoxIn(
-    pixels,
-    grip,
-    axis: axis,
-    cellExtent: cellExtent,
-  );
+  final local = _gripBoxIn(pixels, grip, axis: axis);
   writer.grip(
     Rect.fromLTRB(
       local.left * dpr,
@@ -217,18 +211,16 @@ void writeBlockEdgeGrip(
 }
 
 /// The [grip]'s box as its op stands on it ([writeBlockEdgeGrip]): from the
-/// [pixels]' origin, its edges along the frames of [cellExtent] on those
-/// device pixels.
+/// [pixels]' origin, its edges along its frames on those device pixels.
 Rect _gripBoxIn(
   TimelineGridPixels pixels,
   TimelineRowGrip grip, {
   required Axis axis,
-  required double cellExtent,
 }) => timelineTileBoxOnTheGrid(
   grip.box.shift(-pixels.origin),
   DeviceGrid(pixels.devicePixelRatio),
   axis: axis,
-  cellExtent: cellExtent,
+  cellExtent: grip.cellExtent,
 );
 
 /// Quiet at rest, full on hover, accent while dragging — state carried by
@@ -323,20 +315,14 @@ void paintBlockEdgeGrip(
   TimelineRowGrip grip, {
   required Axis axis,
   required TimelineGridPixels pixels,
-  required double cellExtent,
 }) => paintTimelineGridShapes(
   canvas,
-  box: _gripBoxIn(pixels, grip, axis: axis, cellExtent: cellExtent)
+  box: _gripBoxIn(pixels, grip, axis: axis)
       .shift(pixels.origin)
       .inflate(0.5 / pixels.devicePixelRatio),
   pixels: pixels,
-  write: (writer) => writeBlockEdgeGrip(
-    writer,
-    grip,
-    axis: axis,
-    pixels: pixels,
-    cellExtent: cellExtent,
-  ),
+  write: (writer) =>
+      writeBlockEdgeGrip(writer, grip, axis: axis, pixels: pixels),
 );
 
 /// Where a grip's right angle stands in its [box]: the block's corner its
@@ -410,10 +396,10 @@ class BlockEdgeGripPainter extends CustomPainter with RepaintOnProps {
           frameCellExtent: cellExtent,
         ),
         color: timelineBlockGripColor(ink, on),
+        cellExtent: cellExtent,
       ),
       axis: axis,
       pixels: timelineGridPixelsFrom(box, devicePixelRatio),
-      cellExtent: cellExtent,
     );
   }
 

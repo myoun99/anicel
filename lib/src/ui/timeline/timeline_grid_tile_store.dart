@@ -1499,13 +1499,7 @@ class TimelineGridTileStore {
       devicePixelRatio: request.devicePixelRatio,
     );
     for (final grip in grips) {
-      writeBlockEdgeGrip(
-        writer,
-        grip,
-        axis: painter.axis,
-        pixels: pixels,
-        cellExtent: painter.frameCellExtent,
-      );
+      writeBlockEdgeGrip(writer, grip, axis: painter.axis, pixels: pixels);
     }
     return writer.build();
   }

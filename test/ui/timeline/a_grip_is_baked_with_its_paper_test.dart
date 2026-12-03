@@ -519,7 +519,6 @@ void main() {
             origin: timelineSpanOrigin(row, start),
             devicePixelRatio: ratio,
           ),
-          cellExtent: row.frameCellExtent,
         );
       }
       final from = row.cellRectFor(start).left * ratio;

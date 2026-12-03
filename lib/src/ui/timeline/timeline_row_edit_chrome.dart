@@ -567,14 +567,15 @@ class TimelineRowPaperGrips {
         if (target is TimelineRowGripTarget &&
             endAlong(axis, target.rect) > along.from &&
             startAlong(axis, target.rect) < along.to)
-          _gripOf(target, now),
+          _gripOf(target, now, cellExtent: frames.frameCellExtent),
     ];
   }
 
   TimelineRowGrip _gripOf(
     TimelineRowGripTarget target,
-    TimelineRowGripState now,
-  ) {
+    TimelineRowGripState now, {
+    required double cellExtent,
+  }) {
     final (:ink, :on) = timelineRowGripLook(
       target,
       state: now,
@@ -586,6 +587,7 @@ class TimelineRowPaperGrips {
       edge: target.edge,
       paperCorner: target.paperCorner,
       color: timelineBlockGripColor(ink, on),
+      cellExtent: cellExtent,
     );
   }
 
@@ -860,10 +862,10 @@ class TimelineRowEditChromePainter extends CustomPainter with RepaintOnProps {
         edge: target.edge,
         paperCorner: target.paperCorner,
         color: timelineBlockGripColor(ink, on),
+        cellExtent: frameCellExtent,
       ),
       axis: resolver.axis,
       pixels: pixels,
-      cellExtent: frameCellExtent,
     );
     final under = grounds?.under(target.rect) ?? const [];
     if (under.isEmpty) {
