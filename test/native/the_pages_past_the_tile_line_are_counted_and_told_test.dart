@@ -43,6 +43,15 @@ void main() {
     expect(ledger.bytesPastTheBudget, page);
     expect(told, 3);
     expect(ledger.slotOf(tile), isNotNull, reason: '⛔premise: kept');
+
+    // Its slot let go, the page holds nothing: a memory warning gives it
+    // back.
+    ledger
+      ..retire(tile)
+      ..respondToMemoryPressure();
+    expect(ledger.pool.bytes, 0, reason: '⛔premise: the page given back');
+    expect(ledger.bytesPastTheBudget, 0);
+    expect(told, 4, reason: 'the page given back');
   });
 
   test('no line, nothing past: the OS\'s budget alone is no tile line', () {
