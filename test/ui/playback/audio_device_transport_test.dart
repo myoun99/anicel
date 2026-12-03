@@ -665,6 +665,12 @@ void main() {
       final status = transport.clockStatus();
       expect(status!.ended, isFalse);
       expect(status.globalFrame, 3);
+      expect(await waitOnTheDevice(device, () => device.isPlaying), isTrue);
+      expect(
+        device.positionSamples,
+        inInclusiveRange(3 * 4800, 7 * 4800),
+        reason: 'the pass after it is armed on the first of them',
+      );
       controller.stop();
       transport.dispose();
       store.dispose();

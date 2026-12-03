@@ -188,6 +188,37 @@ void main() {
       );
       await manager.voiceRecording.stopVoiceRecordingAndPlace();
     });
+
+    test('a range on another row is no punch: the take rolls from the '
+        'playhead, with nothing to count into', () async {
+      final manager = session();
+      addTearDown(manager.dispose);
+      manager.projectSettings.setProjectFps(4);
+      final lanes = manager.activeTrack.seLayers;
+      expect(lanes.length, greaterThan(1), reason: 'premise: two S rows');
+      manager.selectLayer(lanes.first.id);
+      manager.selectFrameIndex(20);
+      manager.frameRangeSelection.value = TimelineFrameRangeSelection(
+        layerId: lanes[1].id,
+        startIndex: 13,
+        endIndexExclusive: 18,
+      );
+      manager.voiceRecording.debugVoiceRecorderFactory = () =>
+          CannedAudioRecorder(takeOfSeconds(1.0));
+      expect(
+        manager.voiceRecording.startVoiceRecording(),
+        VoiceRecordStartResult.started,
+      );
+      expect(
+        manager.frameRangeSelection.value?.layerId,
+        lanes[1].id,
+        reason: 'premise: the range is still up, on the other row',
+      );
+      expect(manager.playbackRig.playback.playlistFrame, 20);
+      expect(manager.voiceRecording.voiceRecordCueClips, isEmpty);
+      expect(manager.voiceRecording.voiceRecordStreamerWindow, isNull);
+      await manager.voiceRecording.stopVoiceRecordingAndPlace();
+    });
   });
 
   test('🚨REC1-E: only the beeps that fall AFTER the roll are kept — a '
