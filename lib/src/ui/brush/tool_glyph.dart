@@ -55,15 +55,10 @@ enum FillGlyph {
       ..scaleByDouble(-1, 1, 1, 1);
   }
 
-  /// What of the upright glyph's square of [side] is kept, in the glyph's
-  /// own space — the tool's cuts its bar away; null keeps it all.
-  Rect? keptIn(double side) => switch (this) {
-    tool => Rect.fromLTRB(
-      0,
-      -_lowered * side / _setIn,
-      side,
-      _barTop * side / _setIn,
-    ),
+  /// How far down the upright glyph's square of [side] the glyph is kept —
+  /// the tool's cuts its bar away; null keeps it all.
+  double? keptTo(double side) => switch (this) {
+    tool => _barTop * side / _setIn,
     withBar => null,
   };
 }
@@ -79,24 +74,24 @@ class FillGlyphIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final side = IconTheme.of(context).size!;
     const upright = Icon(FillGlyph.icon);
-    return Transform(
-      transform: glyph.turnIn(side),
-      child: switch (glyph.keptIn(side)) {
-        null => upright,
-        final kept => ClipRect(clipper: _Kept(kept), child: upright),
-      },
+    return SizedBox.square(
+      dimension: side,
+      child: Transform(
+        transform: glyph.turnIn(side),
+        child: switch (glyph.keptTo(side)) {
+          null => upright,
+          final kept => Align(
+            alignment: Alignment.topCenter,
+            child: ClipRect(
+              child: Align(
+                alignment: Alignment.topCenter,
+                heightFactor: kept / side,
+                child: upright,
+              ),
+            ),
+          ),
+        },
+      ),
     );
   }
-}
-
-class _Kept extends CustomClipper<Rect> {
-  const _Kept(this.rect);
-
-  final Rect rect;
-
-  @override
-  Rect getClip(Size size) => rect;
-
-  @override
-  bool shouldReclip(_Kept oldClipper) => oldClipper.rect != rect;
 }

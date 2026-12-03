@@ -59,19 +59,13 @@ List<({SubToolPress press, Widget icon})> subToolTilesOf(CanvasTool group) =>
       // the default. They are not three tools — the mode is a setting, so
       // that switching one mid-session widens or narrows the OPEN box
       // instead of confirming it and starting again.
-      CanvasTool.move => const [
-        (
-          press: TransformModePress(TransformMode.normal),
-          icon: Icon(Icons.crop_free),
-        ),
-        (
-          press: TransformModePress(TransformMode.perspective),
-          icon: Icon(Icons.transform),
-        ),
-        (
-          press: TransformModePress(TransformMode.mesh),
-          icon: Icon(Icons.grid_4x4),
-        ),
+      CanvasTool.move => [
+        for (final (mode, glyph) in const [
+          (TransformMode.normal, Icons.crop_free),
+          (TransformMode.perspective, Icons.transform),
+          (TransformMode.mesh, Icons.grid_4x4),
+        ])
+          (press: TransformModePress(mode), icon: Icon(glyph)),
       ],
       // The SHAPE tool's tiles: the shapes it draws (I-69).
       CanvasTool.shape => _shapeTiles(CanvasTool.shape),

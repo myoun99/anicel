@@ -106,8 +106,8 @@ class BucketCursorPainter extends CustomPainter with RepaintOnProps {
     canvas
       ..save()
       ..transform(glyph.turnIn(size.width).storage);
-    if (glyph.keptIn(size.width) case final kept?) {
-      canvas.clipRect(kept);
+    if (glyph.keptTo(size.width) case final kept?) {
+      canvas.clipRect(Rect.fromLTRB(0, -size.height, size.width, kept));
     }
     _bucket.paint(canvas, size);
     canvas.restore();

@@ -25,7 +25,8 @@ void main() {
   setUpAll(loadIcons);
 
   /// Every pixel's alpha of [glyph], painted white in an icon's square of
-  /// [side] at [_scale]×.
+  /// [side] at [_scale]×, with half a square of room on every side: ink a
+  /// turn or a lowering puts outside the square is ink on the button too.
   Future<_Ink> inkOf(WidgetTester tester, Widget glyph, double side) async {
     final key = GlobalKey();
     await tester.pumpWidget(
@@ -34,9 +35,15 @@ void main() {
         child: Center(
           child: RepaintBoundary(
             key: key,
-            child: IconTheme(
-              data: IconThemeData(size: side, color: const Color(0xFFFFFFFF)),
-              child: glyph,
+            child: Padding(
+              padding: EdgeInsets.all(side / 2),
+              child: IconTheme(
+                data: IconThemeData(
+                  size: side,
+                  color: const Color(0xFFFFFFFF),
+                ),
+                child: glyph,
+              ),
             ),
           ),
         ),
@@ -53,8 +60,9 @@ void main() {
         image.dispose();
       }
     }))!;
-    final n = (side * _scale).round();
-    return _Ink(n, [
+    final square = (side * _scale).round();
+    final n = 2 * square;
+    return _Ink(n, square, [
       for (var i = 0; i < n * n; i += 1) bytes.getUint8(i * 4 + 3),
     ]);
   }
@@ -159,11 +167,13 @@ void main() {
 
 const double _scale = 4;
 
-/// A square of [n] pixels' alphas, row by row.
+/// [n] by [n] pixels' alphas, row by row, around an icon's square of
+/// [square] pixels in their middle.
 class _Ink {
-  _Ink(this.n, this.alpha);
+  _Ink(this.n, this.square, this.alpha);
 
   final int n;
+  final int square;
   final List<int> alpha;
 
   bool _inked(int x, int y) => alpha[y * n + x] > 64;
@@ -173,7 +183,7 @@ class _Ink {
   ).length;
 
   /// A row inked across most of the square: the glyph's colour bar.
-  bool _isTheBar(int y) => _inkIn(y) >= n * 0.8;
+  bool _isTheBar(int y) => _inkIn(y) >= square * 0.8;
 
   bool get hasABar => [for (var y = 0; y < n; y += 1) y].any(_isTheBar);
 
@@ -188,7 +198,7 @@ class _Ink {
     final lowest = rows.reduce((a, b) => a > b ? a : b);
     var weight = 0;
     var moment = 0;
-    for (final y in rows.where((y) => y > lowest - n * 0.15)) {
+    for (final y in rows.where((y) => y > lowest - square * 0.15)) {
       for (var x = 0; x < n; x += 1) {
         weight += alpha[y * n + x];
         moment += alpha[y * n + x] * x;
