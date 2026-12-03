@@ -100,6 +100,27 @@ void main() {
     expect(ScreenFramesLate.newest, hasLength(counted));
   });
 
+  test('a frame let go unseen — one drawn ahead stood up while it was laid '
+      '— says no lateness', () async {
+    final (:screen, :gates) = aScreen();
+    screen.present((_) {}, drawnFor: 'here');
+    gates.single.complete();
+    await pumpEventQueue();
+    final counted = ScreenFramesLate.newest.length;
+
+    expect(screen.drawAhead((_) {}, drawnFor: 'ahead'), isTrue);
+    gates.last.complete();
+    await pumpEventQueue();
+    screen.present((_) {}, drawnFor: 'there');
+    expect(gates, hasLength(3), reason: '⛔premise: it is being laid');
+    expect(screen.putUpAhead(), isTrue, reason: '⛔premise: it stood up');
+    gates.last.complete();
+    await pumpEventQueue();
+
+    expect(screen.shownFor, 'ahead', reason: '⛔premise: let go unseen');
+    expect(ScreenFramesLate.newest, hasLength(counted));
+  });
+
   testWidgets('the SCREEN line says the p50 and the most of it', (
     tester,
   ) async {
