@@ -3921,6 +3921,53 @@ mod tests {
         assert_eq!(engine.read_buffer(&second).expect("a read"), [9; 8], "copied after it");
     }
 
+    // What the bodies left on their encoder goes ahead of every other ask
+    // of the GPU ([`Encoding`]): a submit, a write of the queue's, a map and
+    // a wait for the GPU, each asked with something left, find it done
+    // before what they asked for.
+    #[test]
+    fn every_other_ask_of_the_gpu_goes_after_what_the_bodies_left() {
+        use super::{Location, Open, PoisonError};
+        let turn = a_device_of_its_own();
+        let engine = &turn.engine();
+        let made = |label, usage| {
+            engine.device.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size: 8, usage, mapped_at_creation: false })
+        };
+        let copies = wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST;
+        let source = made("source", copies);
+        engine.queue.write_buffer(&source, 0, &[1, 2, 3, 4, 5, 6, 7, 8]);
+        done_here(engine).expect("the GPU done");
+        let left = |into: &wgpu::Buffer| {
+            let mut encoder = engine.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            encoder.copy_buffer_to_buffer(&source, 0, into, 0, 8);
+            let open = Some(Open { encoder, by: Location::caller() });
+            *engine.queue.open.lock().unwrap_or_else(PoisonError::into_inner) = open;
+        };
+
+        let first = made("first", copies);
+        left(&first);
+        assert_eq!(engine.read_buffer(&first).expect("a read"), [1, 2, 3, 4, 5, 6, 7, 8], "a submit after it");
+
+        let second = made("second", copies);
+        left(&second);
+        engine.queue.write_buffer(&source, 0, &[9; 8]);
+        done_here(engine).expect("the GPU done");
+        assert_eq!(engine.read_buffer(&second).expect("a read"), [1, 2, 3, 4, 5, 6, 7, 8], "a write after it");
+
+        let mapped = made("mapped", wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST);
+        left(&mapped);
+        engine.map(&mapped).expect("mapped");
+        let read = mapped.get_mapped_range(..).expect("its bytes").to_vec();
+        mapped.unmap();
+        assert_eq!(read, [9; 8], "a map after it");
+
+        let submitted = || engine.queue.submits.kept_now().last().map_or(0, |submit| submit.number);
+        let (third, before) = (made("third", copies), submitted());
+        left(&third);
+        done_here(engine).expect("the GPU done");
+        assert_eq!(submitted() - before, 1, "a wait for the GPU submits it");
+    }
+
     #[test]
     fn a_submit_enters_the_driver_on_a_thread_of_the_engines_not_the_callers() {
         let turn = a_device_of_its_own();
