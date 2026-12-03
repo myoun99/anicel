@@ -103,7 +103,8 @@ import '../../services/last_stroke_slot.dart';
 import '../../services/cut_piece_stamp.dart';
 import 'cut_into_the_hand.dart';
 import 'cut_piece_preview.dart';
-import '../../models/project.dart' show defaultProjectBackdropArgb;
+import '../../models/project.dart'
+    show defaultProjectBackdropArgb, defaultProjectPasteboardArgb;
 import '../../models/project_background.dart';
 import '../canvas/stage_planes_painter.dart';
 import '../effective_device_pixel_ratio.dart';
