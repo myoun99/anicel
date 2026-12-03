@@ -227,48 +227,75 @@ Future<void> fit(WidgetTester tester) async {
 }
 
 /// The song's name emptied from the paper of the cut on screen, as a person
-/// empties it: marqueed on the TAP row — the row of the paper's title line
-/// (FRAME keeps the tap holes) — and 픽셀 비우기 pressed, the row stood on
-/// before stood on again. 🗣️유저 2026-12-03: 「se블록이나 캔버스의 용지에
-/// 알파유라고 용지레이어에 써진거 지운다던가 알아서 해줘. 이름안나오게」.
+/// empties it: its place marqueed and 픽셀 비우기 pressed on each paper row
+/// (TAP · FRAME) at each cel it holds, the row stood on before stood on
+/// again. 🗣️유저 2026-12-03: 「se블록이나 캔버스의 용지에 알파유라고
+/// 용지레이어에 써진거 지운다던가 알아서 해줘. 이름안나오게」. Both rows:
+/// the name was on TAP in cut 56 (each row switched off in turn), and
+/// which of the two another cut writes it on is not assumed.
 ///
 /// The paper is 2340 wide and lies at the canvas's top right — cut 56's
 /// 5370-wide pan as well as the 2340-wide cuts — and the name sits at
 /// 438..707 × 230..277 of it, between 「Title」 (to 400) and 「C.」
-/// (measured on the shots, 2026-12-03).
+/// (measured on the shots, 2026-12-03); the marquee stops at 281, above
+/// cut 03's handwritten note (from 284).
 Future<void> blankTheTitle(WidgetTester tester) async {
   final s = sessionOf(tester);
   final cut = s.activeCutOrNull!;
-  final tap = cut.layers.where((row) => row.name.toUpperCase() == 'TAP');
-  if (tap.isEmpty) {
+  final paperRows = [
+    for (final row in cut.layers)
+      if (_isPaper(row.name)) row,
+  ];
+  // Cut 03 keeps no paper row: its background was painted over the layout
+  // paper, the title with it (its rows, 12-03: _BG · A1 · A · A_KAKI).
+  final rows = paperRows.isNotEmpty
+      ? paperRows
+      : [
+          for (final row in cut.layers)
+            if (_isArt(row.name)) row,
+        ];
+  if (rows.isEmpty) {
     return;
   }
   final stood = s.activeLayerId;
-  s.selectLayer(tap.first.id);
-  s.selectFrameIndex(0);
-  await settleReal(tester, 4);
   final paper = (cut.canvasSize.width - 2340).toDouble();
   final marquee = tester
       .widget<EditorWorkspace>(find.byType(EditorWorkspace))
       .canvasSelectionCommands!;
-  marquee.setRegion(
-    CanvasSelectionRegion.shape(
-      CanvasSelectionShape.rect(
-        left: paper + 420,
-        top: 215,
-        right: paper + 740,
-        bottom: 292,
-      ),
-    ),
-  );
-  await settleReal(tester, 4);
-  expect(
-    s.pixelVerbs.pixelVerbCellKeys(),
-    isNotEmpty,
-    reason: 'the paper\'s title row stood on',
-  );
-  s.pixelVerbs.pixelVerbStep(CelPixelVerb.clearPixels).step();
+  var emptied = 0;
+  for (final row in rows) {
+    // A pixel verb acts on what you can see, and cuts 23, 30 and 56 keep
+    // the paper switched off in their files, cut 03 its background —
+    // [dress] switches both on.
+    if (!row.isVisible) {
+      s.layerSwitches.toggleLayerVisibility(row.id);
+    }
+    s.selectLayer(row.id);
+    for (final MapEntry(key: at, value: exposure) in row.timeline.entries) {
+      if (exposure.frameId == null) {
+        continue;
+      }
+      s.selectFrameIndex(at);
+      marquee.setRegion(
+        CanvasSelectionRegion.shape(
+          CanvasSelectionShape.rect(
+            left: paper + 420,
+            top: 215,
+            right: paper + 740,
+            bottom: 281,
+          ),
+        ),
+      );
+      await settleReal(tester, 4);
+      final cels = s.pixelVerbs.pixelVerbCellKeys();
+      if (cels.isNotEmpty) {
+        s.pixelVerbs.pixelVerbStep(CelPixelVerb.clearPixels).step();
+        emptied += cels.length;
+      }
+    }
+  }
   marquee.setRegion(null);
+  expect(emptied, isPositive, reason: 'a paper cel emptied of the name');
   if (stood != null) {
     s.selectLayer(stood);
   }
@@ -1161,13 +1188,17 @@ Future<Set<LayerId>> _letGoOnTheCanvas(
 }
 
 /// The import window done reading what it took in ([what]): its preview
-/// drawn and its run button there.
+/// drawn and its run button there and live.
 Future<void> _previewed(WidgetTester tester, String what) async => expect(
   await settleAsync(
     tester,
     () =>
         byKey('import-run-button').evaluate().isNotEmpty &&
-        byKey('import-preview-loading').evaluate().isEmpty,
+        byKey('import-preview-loading').evaluate().isEmpty &&
+        // A numbered run (3_LO, 12_LO) stands its row — and the button
+        // lives — once its pictures are measured (F-637, 12-02): a press
+        // before that is a press on a dead button.
+        tester.widget<ButtonStyleButton>(byKey('import-run-button')).enabled,
     beat: const Duration(milliseconds: 1),
     step: const Duration(milliseconds: 50),
   ),
