@@ -194,6 +194,35 @@ List<PlacedTile> _stampDabOnEngine(
   return _stampOnEngine(surface, _layingOf(dab, stamp), selection);
 }
 
+/// A stroke of ONE stamp — [dab]'s — laid on [surface] in [blendMode]
+/// under the [ceiling] the stroke's opacity puts on it (0–255,
+/// `strokeOpacityCoverage`), under [selection]'s mask where there is one:
+/// a blend that takes the whole stroke as one buffer (BB-1 · F-12) takes
+/// this one's, which IS its stamp's picture — laid by the engine in the
+/// mode, as any stroke's buffer is ([compositeStrokePixelsOntoBitmapSurface]).
+///
+/// 🔬card whole-canvas-pixel-verbs-are-slow-on-a-5000-canvas (2026-12-04,
+/// the desktop's VM): 픽셀 아래 붙여넣기 of a 5000² board over a drawn cel
+/// piled the stamp on an empty surface first, read that back to the CPU a
+/// tile at a time — 1,600 reads, 2.0 s of its 2.1–3.0 s ahead — and handed
+/// the bytes up again to lay them.
+BrushSurfaceMaterialization stampInItsModeOnBitmapSurface({
+  required BitmapSurface surface,
+  required BrushDab dab,
+  required BrushBlendMode blendMode,
+  required int ceiling,
+  SelectionClip? selection,
+}) {
+  final stamp = dab.stamp!;
+  drawnByTheEngineAlone(surface.tileSize);
+  final tiles = _stampOnEngine(
+    surface,
+    _layingOf(dab, stamp, blendMode: blendMode, ceiling: ceiling),
+    selection,
+  );
+  return _materialized(surface, tiles);
+}
+
 /// Where a stamp lands, how the engine lays it over the `clip` of that it
 /// is handed, under the `mask` it is handed if any — and the stamp whose
 /// picture it lays, where it lays one (`StampLandsAgain.again`).
@@ -205,11 +234,17 @@ typedef _Laying = ({
 
 /// Where [dab]'s [stamp] lands, and how the engine lays it over the
 /// `clip` of that it is handed, under the `mask` it is handed if any: a
-/// picture, or a mask under its paint.
-_Laying _layingOf(BrushDab dab, BrushStampImage stamp) {
+/// picture, or a mask under its paint — in [blendMode], at its opacity
+/// under [ceiling] (0–255).
+_Laying _layingOf(
+  BrushDab dab,
+  BrushStampImage stamp, {
+  BrushBlendMode blendMode = BrushBlendMode.color,
+  int ceiling = 255,
+}) {
   final landing = stamp.landingRect(dab.center);
-  final opacity = (dab.opacity * 65535).round();
-  final mode = engineBlendModeOf(BrushBlendMode.color, erase: dab.erase);
+  final opacity = (dab.opacity * (ceiling / 255) * 65535).round();
+  final mode = engineBlendModeOf(blendMode, erase: dab.erase);
   final ofMask = EngineStampPictures.madeOfMask(stamp);
   return (
     landing: landing,

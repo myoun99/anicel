@@ -18,7 +18,11 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/tile_coord.dart';
+import 'package:anicel/src/models/brush_stamp_image.dart';
+import 'package:anicel/src/models/cut_piece.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/native/engine_tile_ledger.dart';
+import 'package:anicel/src/services/cut_piece_stamp.dart';
 import 'package:anicel/src/services/brush_frame_edit_session_store.dart';
 import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
@@ -176,6 +180,34 @@ void main() {
     );
   });
 
+  // 🔬card whole-canvas-pixel-verbs-are-slow-on-a-5000-canvas: a cel left
+  // clear has no tile that answers whether it shows anything early, and
+  // each tile read itself back to answer — 1,600 over a 5000² cel.
+  test('🚨whether each cel still shows anything is asked of the engine in '
+      'ONE scan of its tiles, none of them read back', () async {
+    final coordinator = seeded();
+    final command = CelPixelOverwriteCommand.forVerb(
+      coordinator: coordinator,
+      targets: [for (final cel in cels) CelPixelTarget(key: cel)],
+      verb: CelPixelVerb.clearPixels,
+      argb: 0xFF000000,
+    );
+    final ledger = EngineTileLedger.instance;
+    final (reads, scans) = (ledger.debugTileReads, ledger.debugInkScans);
+
+    await command.workAhead(undo: false)!((_) {});
+
+    expect(ledger.debugTileReads - reads, 0, reason: 'none read back');
+    expect(ledger.debugInkScans - scans, cels.length, reason: 'a scan a cel');
+    command.execute();
+    expect(
+      [for (final cel in cels) coordinator.currentSurfaceOf(cel).showsSomething],
+      [false, false, false],
+      reason: '⛔premise: cleared, and each knows it',
+    );
+    expect(ledger.debugTileReads - reads, 0, reason: 'and still none');
+  });
+
   test('what it worked out is told cel by cel — a cel two rows reach once',
       () async {
     final coordinator = seeded();
@@ -274,6 +306,7 @@ void main() {
   });
 
   group('a paste', () {
+    const white4 = [255, 255, 255, 255];
     WorkAhead aheadOf(Command step) =>
         (step as WorksAheadCommand).workAhead(undo: false)!;
 
@@ -300,6 +333,47 @@ void main() {
         [255, 255, 255, 255],
         reason: '⛔premise: the white landed',
       );
+    });
+
+    // 🔬card whole-canvas-pixel-verbs-are-slow-on-a-5000-canvas: the landing
+    // that lays the board tells each tile its ink as it lands, so asking
+    // whether each cel shows anything reads nothing back.
+    test('🚨the board laid back knows from its landing whether each cel '
+        'shows anything — no tile read back', () async {
+      final coordinator = seeded();
+      // The board laid back, as 픽셀 붙여넣기 lays it: a stamp.
+      final board = buildCutPasteDab(
+        CutPiece(
+          image: BrushStampImage(
+            id: 'board',
+            width: 3,
+            height: 3,
+            rgba: Uint8List.fromList([for (var at = 0; at < 9; at++) ...white4]),
+          ),
+          originLeft: 0,
+          originTop: 0,
+        ),
+      );
+      final step = pasted([
+        for (final cel in cels)
+          BrushLiftMoveHistoryCommand(
+            coordinator: coordinator,
+            frameKey: cel,
+            landingDabs: [board],
+            description: 'Paste pixels',
+          ),
+      ]);
+      final ledger = EngineTileLedger.instance;
+      final reads = ledger.debugTileReads;
+
+      await aheadOf(step)((_) {});
+      step.execute();
+
+      expect(
+        [for (final cel in cels) coordinator.currentSurfaceOf(cel).showsSomething],
+        [true, true, true],
+      );
+      expect(ledger.debugTileReads - reads, 0, reason: 'none read back');
     });
 
     test('what it worked out is told cel by cel, as the step\'s shares',

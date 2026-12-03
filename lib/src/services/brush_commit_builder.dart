@@ -128,11 +128,26 @@ BrushCommitResult brushCommitResultForBrushDabSequenceOnBitmapSurface({
       ),
     );
   }
-  if (needsWholeStroke) {
+  // ...and ONE stamp in such a blend is its own whole buffer — its picture,
+  // which the engine lays in the mode ([stampInItsModeOnBitmapSurface]): the
+  // other half of the law above, each stamp by itself. ↩️Till 2026-12-04 it
+  // was piled on an empty surface below and read back to the CPU to be
+  // handed up again (card whole-canvas-pixel-verbs-are-slow-on-a-5000-
+  // canvas: 픽셀 아래 붙여넣기 of a 5000² board, 1,600 tile reads, 2.0 s).
+  // ⛔Not a stamp under a stroke opacity in plain colour: a run of those
+  // piles as one buffer below, and one alone must round as a run does.
+  final oneStamp =
+      !brushDabs &&
+          blendMode.blendsTheWholeStroke &&
+          sequence.dabs.length == 1 &&
+          (strokePixels == null || strokeBounds == null)
+      ? sequence.dabs.single
+      : null;
+  if (needsWholeStroke && oneStamp == null) {
     // BB-1: a brush blend needs the WHOLE stroke as one buffer (the mode
     // must never apply dab-by-dab). Without a live raster (a stroke
-    // re-derived from its dabs, a stamp that blends), materialize the dabs
-    // onto an EMPTY surface first — same kernels, same pixels.
+    // re-derived from its dabs, stamps under a stroke opacity), materialize
+    // the dabs onto an EMPTY surface first — same kernels, same pixels.
     if (strokePixels == null || strokeBounds == null) {
       // 🚨★★★**THE SAME RASTERIZER THE CLIP PATH USED, and it had to be:
       // this was a second copy of it that had lost the one rule that
@@ -178,7 +193,15 @@ BrushCommitResult brushCommitResultForBrushDabSequenceOnBitmapSurface({
       );
     }
   }
-  final materialization = strokePixels != null && strokeBounds != null
+  final materialization = oneStamp != null
+      ? stampInItsModeOnBitmapSurface(
+          surface: surface,
+          dab: oneStamp,
+          blendMode: blendMode,
+          ceiling: strokeOpacityCoverage(sequence.opacity),
+          selection: selection,
+        )
+      : strokePixels != null && strokeBounds != null
       ? compositeStrokePixelsOntoBitmapSurface(
           surface: surface,
           strokePixels: strokePixels,

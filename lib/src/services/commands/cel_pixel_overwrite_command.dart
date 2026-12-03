@@ -8,6 +8,7 @@ import '../../core/screens_turn.dart';
 import '../../models/bitmap_surface.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/pixel_verb_settings.dart';
+import '../bitmap_surface_geometry.dart' show rememberInkOf;
 import '../brush_frame_editing_coordinator.dart';
 import '../cache_invalidation_executor.dart';
 import '../canvas_selection.dart' show SelectionMaskOptions;
@@ -417,6 +418,12 @@ class CelPixelOverwriteCommand
       // answer is the tile's own from now on ([BitmapTile.hasInk]).
       // 🔬F-615: a delete that cleared S5_BA's 85 cels read them back in
       // the landing, 310 of its 722 ms.
+      // 🚨IN ONE SCAN ([rememberInkOf]), never a tile at a time: a cel left
+      // clear has no tile that answers early, and each read its bytes back
+      // by itself — 🔬픽셀 비우기 over a 5000² cel filled whole read 1,600
+      // tiles back, 1.2 s of its 1.6 s ahead (card whole-canvas-pixel-
+      // verbs-are-slow-on-a-5000-canvas, 2026-12-04, the desktop's VM).
+      rememberInkOf([made.surface]);
       made.surface.showsSomething;
       by[store.canonicalKeyOf(target.key)] = (from: from, made: made);
       report(doneShare(index + 1, cels.length));
