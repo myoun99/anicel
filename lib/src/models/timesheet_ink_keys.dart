@@ -22,11 +22,6 @@ const ProjectId timesheetInkProjectId = ProjectId('timesheet-ink');
 const TrackId timesheetInkTrackId = TrackId('timesheet-ink');
 const LayerId timesheetInkPageLayerId = LayerId('sheet-page');
 
-/// A page's frame id is this plus the page — minted by
-/// [timesheetInkPageKey] and read back by [timesheetInkKeyOfCut], one
-/// spelling.
-String _pageFramePrefix(CutId cutId) => 'sheet-page-${cutId.value}-p';
-
 /// The ink of one page of the sheet: everything written on that paper.
 ///
 /// 🗣️F-252 (유저 2026-10-01): 「잉크는 용지에 귀속됨. 더이상 칸에
@@ -42,24 +37,25 @@ BrushFrameKey timesheetInkPageKey(CutId cutId, int page) {
     trackId: timesheetInkTrackId,
     cutId: cutId,
     layerId: timesheetInkPageLayerId,
-    frameId: FrameId('${_pageFramePrefix(cutId)}$page'),
+    // ↩️`sheet-page-<cut>-p<page>`, cut back apart by
+    // [timesheetInkKeyOfCut]; the page alone now — the cut is the key's own
+    // (유저 2026-12-03, card a-drawing-is-three-objects-on-the-dart-heap
+    // -Q2).
+    frameId: FrameId.sheetPage(page),
   );
 }
 
 /// The ink [key] is — the same page — on the sheet of the cut [cutId]
 /// instead (a duplicated cut's copy, cut-duplicate-sheet-ink); null for a
 /// key that names no page of a timesheet.
-BrushFrameKey? timesheetInkKeyOfCut(BrushFrameKey key, CutId cutId) {
-  if (!isTimesheetInkKey(key)) {
-    return null;
-  }
-  final prefix = _pageFramePrefix(key.cutId);
-  final frame = key.frameId.spelling;
-  final page = frame.startsWith(prefix)
-      ? int.tryParse(frame.substring(prefix.length))
-      : null;
-  return page == null ? null : timesheetInkPageKey(cutId, page);
-}
+BrushFrameKey? timesheetInkKeyOfCut(BrushFrameKey key, CutId cutId) =>
+    switch (key.frameId.sheetPage) {
+      final page? when isTimesheetInkKey(key) => timesheetInkPageKey(
+        cutId,
+        page,
+      ),
+      _ => null,
+    };
 
 /// Whether [key] belongs to the timesheet ink namespace at all.
 bool isTimesheetInkKey(BrushFrameKey key) =>

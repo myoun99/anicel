@@ -50,8 +50,8 @@ void main() {
     final counted = mintFrameId(row);
     final digits = FrameId('${counted.value}');
 
-    expect(FrameId.ofSpelling(counted.spelling), counted);
-    expect(FrameId.ofSpelling(digits.spelling), digits);
+    expect(FrameId.read(counted.spelling), counted);
+    expect(FrameId.read(digits.spelling), digits);
     expect(counted.spelling, isNot(digits.spelling));
     expect(counted, isNot(digits));
   });

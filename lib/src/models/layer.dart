@@ -1081,10 +1081,9 @@ _spansLaidAsBlocks(
 /// row and its start, so the same input lays down the same row every time,
 /// and stepped past any id the row already uses.
 FrameId _spanCelId(LayerId layer, int start, Set<FrameId> taken) {
-  final base = '${layer.value}-span-$start';
-  var id = FrameId(base);
-  for (var n = 2; taken.contains(id); n += 1) {
-    id = FrameId('$base-$n');
+  var id = FrameId.span(row: layer, start: start, step: 1);
+  for (var step = 2; taken.contains(id); step += 1) {
+    id = FrameId.span(row: layer, start: start, step: step);
   }
   return id;
 }

@@ -927,7 +927,7 @@ class ExportDialogState extends State<ExportDialog> {
       directions.add((
         keyValue:
             'export-cels-direction-${direction.ref.row.value}-'
-            '${direction.ref.cel.value}',
+            '${direction.ref.cel.spelling}',
         name: direction.name,
         fullName: direction.fullName,
         laid: laid,

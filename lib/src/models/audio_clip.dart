@@ -69,7 +69,7 @@ class AudioClip {
 
   Map<String, dynamic> toJson() => {
     'file': filePath,
-    'frame': frameId.value,
+    'frame': frameId.jsonValue,
     if (offsetFrames != 0) 'offset': offsetFrames,
     if (gain != 1.0) 'gain': gain,
     if (clipped) 'clipped': true,

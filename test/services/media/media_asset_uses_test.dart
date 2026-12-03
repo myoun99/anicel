@@ -131,7 +131,9 @@ void main() {
           '${frameId.value} = ${place.owner.name} · ${place.layerName} · '
           '${place.celName} @${place.blockStarts}',
     SheetPhotoMediaUse(:final key, :final place) =>
-      'sheet ${key.frameId.value} = ${sheetSaid(place)}',
+      'sheet ${key.cutId.value}/'
+          '${key.frameId.envelopeBox ?? 'p${key.frameId.sheetPage}'} = '
+          '${sheetSaid(place)}',
   };
 
   List<String> usesOf(String path) => [
@@ -236,9 +238,9 @@ void main() {
       ],
       [
         ...usesOf(movie),
-        'sheet envelope-c1-cel = envelope C1',
-        'sheet envelope-c2-memo = envelope C2',
-        'sheet sheet-page-c1-p0 = timesheet C1',
+        'sheet c1/cel = envelope C1',
+        'sheet c2/memo = envelope C2',
+        'sheet c1/p0 = timesheet C1',
       ],
     );
   });

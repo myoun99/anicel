@@ -666,7 +666,7 @@ BrushFrameKey anicelCelKeyOf(String Function() nextId) => BrushFrameKey(
   trackId: theOne(TrackId(nextId())),
   cutId: theOne(CutId(nextId())),
   layerId: theOne(LayerId(nextId())),
-  frameId: FrameId.ofSpelling(nextId()),
+  frameId: FrameId.read(nextId()),
 );
 
 /// What an open keeps of a cel's head besides its key

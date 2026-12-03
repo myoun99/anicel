@@ -263,7 +263,7 @@ final SignedMemo<Layer, Layer> _displayClones = SignedMemo(
 /// — so two cuts that come to mirror one base cel in the same write name
 /// the same cel.
 FrameId attachedMirrorCelId(LayerId mintedUnder, FrameId baseFrameId) =>
-    FrameId('attach-mirror-${mintedUnder.value}-${baseFrameId.spelling}');
+    FrameId.mirror(under: mintedUnder, base: baseFrameId);
 
 /// What a synced attach row's LINK GROUP says about its mirror cels: the
 /// row new ones are minted under, and the group's other rows, whose links

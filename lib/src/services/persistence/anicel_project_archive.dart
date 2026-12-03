@@ -70,6 +70,31 @@ String projectDisplayName(String path) {
       : file;
 }
 
+/// v41 (2026-12-03, card a-drawing-is-three-objects-on-the-dart-heap — 유저
+/// -Q2: 「가족을 값 레코드로」): a drawing named after something else is a
+/// record of what it is named after, not a string joining it — a mirror,
+/// a span's cel, a box and a page of ink (`FrameId.mirror` …) — and written
+/// as its spelling: `\u0001`, the family's letter, and each field after
+/// `\u001f` (`FrameId.spelling`), in the document and in a cel's entry and
+/// head alike. A v40 build reads one as a name no row derives, so its rows
+/// would make their mirrors anew and lose their ink; the bump refuses the
+/// file up front instead ([decodeAnicelProjectDocument]).
+///
+/// ⛔The older spellings are not read (the save law), and the floor rose
+/// with them ([anicelOldestReadFormatVersion]): read as names, a row's
+/// mirrors and a sheet's ink would be drawings nothing asks for, and the
+/// next save would make that the truth. One that has to open is carried
+/// over by hand — every drawing id spelled the older way, in the document
+/// (a frame's and a link's `"value"`, an SE take's `"frame"`) and in each
+/// cel's entry name and head, respelled:
+/// `attach-mirror-<row>-<base>` → `\u0001m\u001f<row>\u001f<base>` (the
+/// base respelled the same way first — a mirror of a mirror nests) ·
+/// `<row>-span-<start>` → `\u0001s\u001f<row>\u001f<start>\u001f1`, and
+/// `<row>-span-<start>-<n>` with `<n>` last · `envelope-<cut>-<box>` →
+/// `\u0001e\u001f<box>` · `sheet-page-<cut>-p<page>` →
+/// `\u0001p\u001f<page>` — and the file's `formatVersion` says 41. A movie
+/// cel and a folder band were never written.
+///
 /// v40 (2026-12-03, card a-drawing-is-three-objects-on-the-dart-heap — 유저
 /// -Q1: 「B+C 한 라운드 — 정수 id + Frame 다이어트」): a drawing the app
 /// makes is named by a NUMBER of the run's count (`FrameId.minted`), and
@@ -626,7 +651,7 @@ String projectDisplayName(String path) {
 /// is DELETED (R20-E3) and the v2 raw-cel reader retired with the format
 /// bump: no production file of either version exists (user-confirmed);
 /// legacy entries are simply ignored.
-const int anicelFormatVersion = 40;
+const int anicelFormatVersion = 41;
 
 /// The oldest format this build reads. A file below it is turned away at
 /// the door, by its number ([decodeAnicelProjectDocument]).
@@ -657,7 +682,9 @@ const int anicelFormatVersion = 40;
 /// are no longer read (v33 above).
 /// 35: a label of 美術 is no longer read (v35 above).
 /// 38: a base's one fold is no longer read (v38 above).
-const int anicelOldestReadFormatVersion = 38;
+/// 41: a drawing id that joins what it is named after into a string is no
+/// longer read (v41 above).
+const int anicelOldestReadFormatVersion = 41;
 
 /// A project document the format numbers refuse — saved by a NEWER Anicel,
 /// or in a format older than [anicelOldestReadFormatVersion] — with the

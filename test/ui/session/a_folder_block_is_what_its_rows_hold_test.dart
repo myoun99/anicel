@@ -198,7 +198,11 @@ Map<int, int> _ghosts(Layer layer, TimelineRunEdgeMode mode) => {
 /// Puts a picture in the cel [frame] of [layer].
 void _draw(EditorSessionManager s, String layer, String frame) {
   s.renderCaches.brushFrameStore.storeBakedSurface(
-    s.brushFrameKeyForCut(s.requireActiveCut, LayerId(layer), FrameId(frame)),
+    s.brushFrameKeyForCut(
+      s.requireActiveCut,
+      LayerId(layer),
+      FrameId.read(frame),
+    ),
     BitmapSurface(
       canvasSize: _canvas,
       tileSize: 4,
