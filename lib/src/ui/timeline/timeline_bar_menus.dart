@@ -554,12 +554,14 @@ class TimelineBarMenus {
     // in its own row — the value the row's command runs with.
     knob: _previewed(verb, switch (verb) {
       CelPixelVerb.binarize => _byteKnob(
+        context,
         'shared-binarize-cut',
         lowest: PixelVerbSettings.lowestBinarizeThreshold,
         read: (settings) => settings.binarizeThreshold,
         write: (settings, byte) => settings.copyWith(binarizeThreshold: byte),
       ),
       CelPixelVerb.deleteColour => _byteKnob(
+        context,
         'shared-delete-colour-tolerance',
         lowest: 0,
         read: (settings) => settings.deleteColourTolerance,
@@ -567,6 +569,7 @@ class TimelineBarMenus {
             settings.copyWith(deleteColourTolerance: byte),
       ),
       CelPixelVerb.keepColour => _byteKnob(
+        context,
         'shared-keep-colour-tolerance',
         lowest: 0,
         read: (settings) => settings.keepColourTolerance,
@@ -582,7 +585,14 @@ class TimelineBarMenus {
   ///
   /// As short as a byte's bar reads (I-164: 「수치 막대는 최대한
   /// 컴팩트하게」).
+  ///
+  /// 🗣️F-643 (유저 2026-12-03): 「색삭제 남기기 2치화 이런것도 더블클릭시
+  /// 넘버패드 공용창뜨게. 그러면 막대 좀 더 작아도 되니 더 작게」 — a double
+  /// click in the bar types its number on the shared pad, so the bar is the
+  /// least it is and still writes its number whole ([FieldSlider.narrowestIn]).
+  /// ↩️56 until then.
   PanelFlyoutKnob _byteKnob(
+    BuildContext context,
     String keyValue, {
     required int lowest,
     required int Function(PixelVerbSettings settings) read,
@@ -591,19 +601,21 @@ class TimelineBarMenus {
   }) {
     PixelVerbSettings at(double value) =>
         write(PixelVerbSettings.settings.value, value.round());
+    FieldSlider bar() => FieldSlider(
+      key: ValueKey<String>(keyValue),
+      value: read(PixelVerbSettings.settings.value).toDouble(),
+      min: lowest.toDouble(),
+      max: 255,
+      divisions: 255 - lowest,
+      typesOnDoubleClick: true,
+      onChanged: (value) => PixelVerbSettings.settings.value = at(value),
+      onChangeEnd: (value) =>
+          session.appSettings.setPixelVerbSettings(at(value)),
+    );
     return PanelFlyoutKnob(
       listenable: PixelVerbSettings.settings,
-      width: 56,
-      builder: (_) => FieldSlider(
-        key: ValueKey<String>(keyValue),
-        value: read(PixelVerbSettings.settings.value).toDouble(),
-        min: lowest.toDouble(),
-        max: 255,
-        divisions: 255 - lowest,
-        onChanged: (value) => PixelVerbSettings.settings.value = at(value),
-        onChangeEnd: (value) =>
-            session.appSettings.setPixelVerbSettings(at(value)),
-      ),
+      width: bar().narrowestIn(context),
+      builder: (_) => bar(),
     );
   }
 

@@ -26,6 +26,7 @@ import 'package:anicel/src/ui/widgets/field_slider.dart';
 import '../helpers/a_move_lands.dart';
 import '../helpers/app_icon_button_probe.dart';
 import '../helpers/app_shortcuts.dart';
+import '../helpers/number_pad_keyboard.dart';
 import '../helpers/wait_window.dart'
     show expectOneBar, watchTheBar, windowBehind, windowBehindTheTap;
 
@@ -706,6 +707,59 @@ void main() {
       );
       expect(session.canUndo, isTrue, reason: 'the row\'s name runs 2치화');
       expect(binarize, findsNothing, reason: 'and closes the list');
+    },
+  );
+
+  /// 🗣️F-643 (유저 2026-12-03): 「색버튼의 색삭제 남기기 2치화 이런것도
+  /// 더블클릭시 넘버패드 공용창뜨게. 그러면 막대 좀 더 작아도 되니 더
+  /// 작게」.
+  testWidgets(
+    '🗣️F-643: a double click in a 색 편집 bar types its byte on the shared '
+    'number pad, running nothing — and each bar is the least that writes '
+    'its number whole',
+    (tester) async {
+      addTearDown(
+        () => PixelVerbSettings.settings.value = const PixelVerbSettings(),
+      );
+      final session = await pump(tester);
+      final row = session.layers.firstWhere(
+        (l) => layerAcceptsBrushInput(l) && l.frames.isNotEmpty,
+      );
+      session.selectLayer(row.id);
+      session.selectFrameIndex(1);
+      await tester.pumpAndSettle();
+      await theMoveLands(tester, session);
+      await pressTheHead(tester);
+
+      for (final knob in [
+        'shared-binarize-cut',
+        'shared-delete-colour-tolerance',
+        'shared-keep-colour-tolerance',
+      ]) {
+        final bar = find.byKey(ValueKey<String>(knob));
+        final least = tester
+            .widget<FieldSlider>(bar)
+            .narrowestIn(tester.element(bar));
+        expect(tester.getSize(bar).width, moreOrLessEquals(least), reason: knob);
+        expect(least, lessThan(56), reason: '↩️56 until F-643 — $knob');
+      }
+
+      final cut = find.byKey(const ValueKey<String>('shared-binarize-cut'));
+      for (var click = 0; click < 2; click += 1) {
+        await tester.tap(cut);
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pump();
+      expect(theNumberPadsNumber, findsOneWidget, reason: 'the pad opened');
+      await openThePadsKeyboard(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('field-slider-type-input')),
+        '100',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(PixelVerbSettings.settings.value.binarizeThreshold, 100);
+      expect(session.canUndo, isFalse, reason: 'typing it ran nothing');
     },
   );
 }

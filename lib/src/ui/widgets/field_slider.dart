@@ -84,7 +84,8 @@ typedef FieldSliderLevel = ({double value, Color color});
 /// readout stands for the pencil (I-135).
 /// ↩️And on a DOUBLE click in the bar, where the bar says so
 /// ([typesOnDoubleClick] — a rail row's opacity and an S row's Total, I-177,
-/// 유저 2026-11-17). That is not the editor above come back: it holds no
+/// 유저 2026-11-17, and the 색 편집 list's byte bars, F-643, 유저
+/// 2026-12-03). That is not the editor above come back: it holds no
 /// tap hostage. Each click sets the value the moment it comes, as every
 /// tap here does, and the second opens the pad besides
 /// ([SecondClickWindow]) — 「더블클릭하더라도 일반클릭이랑 동일하게
@@ -115,10 +116,10 @@ class FieldSlider extends StatefulWidget implements NamesItself {
     this.upright = false,
     this.readout,
     this.stepsRun,
+    this.typesOnDoubleClick = false,
   }) : levels = null,
        floor = null,
        setElsewhere = false,
-       typesOnDoubleClick = false,
        assert(max > min, 'max must exceed min'),
        assert(
          !upright || (axis == Axis.vertical && (label == null || !nameInside)),
@@ -412,6 +413,10 @@ class FieldSlider extends StatefulWidget implements NamesItself {
   /// the second: 「더블클릭하더라도 일반클릭이랑 동일하게 다른규칙두지말고 값
   /// 변경된거 … 언두로 되돌리면됨」. No press waits on it, and none is undone
   /// ([SecondClickWindow]).
+  ///
+  /// 🗣️F-643 (유저 2026-12-03): 「색버튼의 색삭제 남기기 2치화 이런것도
+  /// 더블클릭시 넘버패드 공용창뜨게」 — the 색 편집 list's byte bars say it too
+  /// (`timeline_bar_menus.dart`). ↩️The two rail bars alone until then.
   final bool typesOnDoubleClick;
 
   /// Whether the bar is drawn at full strength.
