@@ -76,17 +76,25 @@ abstract final class FrameStatsLines {
   /// ([FrameStatsSnapshot.firstStep]).
   static String _firstWords(FirstStep? step) => switch (step) {
     null => '—',
-    (:final armed, :final dab, :final held, :final up, :final behind, did: _) =>
+    (
+      :final armed,
+      :final dab,
+      :final held,
+      :final built,
+      :final up,
+      :final behind,
+      did: _,
+    ) =>
       'arm ${_msOf(armed)}  dab ${_msOf(dab)}  held ${_msOf(held)}  '
-          'up ${_msOf(up)}  behind ${_orNone(behind)}',
+          'built ${_msOf(built)}  up ${_msOf(up)}  behind ${_orNone(behind)}',
   };
 
   /// The newest landing as its line says it, from the lift
   /// ([FrameStatsSnapshot.landing]).
   static String _landingWords(Landing? landing) => switch (landing) {
     null => '—',
-    (:final commit, :final up, :final behind, did: _) =>
-      'commit ${_msOf(commit)}  up ${_msOf(up)}  '
+    (:final commit, :final built, :final up, :final behind, did: _) =>
+      'commit ${_msOf(commit)}  built ${_msOf(built)}  up ${_msOf(up)}  '
           'behind ${_orNone(behind)}',
   };
 

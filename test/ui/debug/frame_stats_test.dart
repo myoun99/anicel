@@ -1320,10 +1320,10 @@ void main() {
       await tester.pump();
 
       for (final line in const [
-        ' first  arm 0.9  dab 0.4  held 1.6  up 5.0  behind 3',
+        ' first  arm 0.9  dab 0.4  held 1.6  built 5.0  up 5.0  behind 3',
         '  wrote in place 1  copied 0  whole 1  64x10  x1.00  nearest',
         ' press→up p50  10.0  max  20.0',
-        ' landed commit 1.0  up 7.0  behind 4',
+        ' landed commit 1.0  built 7.0  up 7.0  behind 4',
         '  wrote in place 0  copied 1  whole 0  drew none',
       ]) {
         expect(find.text(line), findsOneWidget, reason: line);

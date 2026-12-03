@@ -19,14 +19,16 @@ typedef FrameDid = ({PictureWritesCounted wrote, ScreenAsk? asked});
 
 /// The newest stroke's first step ([StrokeSteps.firstStep]), in
 /// microseconds from its press: when the press's own handling was done
-/// (the stroke armed), when the step's first dab was queued, and when the
-/// frame that showed the step was up — with how long that dab was held,
-/// the submits behind as the step went out ([EngineBehind]), and what that
-/// frame did. [up] and [did] are null till that frame is up.
+/// (the stroke armed), when the step's first dab was queued, when the
+/// frame that showed the step was [built] — its build, layout and paint
+/// through — and when it was up — with how long that dab was held, the
+/// submits behind as the step went out ([EngineBehind]), and what that
+/// frame did. [built], [up] and [did] are null till that frame is up.
 typedef FirstStep = ({
   int armed,
   int dab,
   int held,
+  int? built,
   int? up,
   int? behind,
   FrameDid? did,
@@ -35,9 +37,16 @@ typedef FirstStep = ({
 /// The newest stroke's landing ([StrokeSteps.landing]), in microseconds
 /// from the lift that landed it: when its commit was done — the lift's own
 /// handling, the engine's word on what each tile became waited for in it —
-/// and when the frame after it was up, null till then; with the submits
-/// behind once it was committed ([EngineBehind]), and what that frame did.
-typedef Landing = ({int commit, int? up, int? behind, FrameDid? did});
+/// and when the frame after it was [built] and up, null till then; with
+/// the submits behind once it was committed ([EngineBehind]), and what that
+/// frame did.
+typedef Landing = ({
+  int commit,
+  int? built,
+  int? up,
+  int? behind,
+  FrameDid? did,
+});
 
 /// 🔬A STROKE'S STEPS, AS THE SCREEN SHOWS THEM: how many a second, how many
 /// dabs each carried, how long the first of its dabs waited for it to go
@@ -61,6 +70,14 @@ typedef Landing = ({int commit, int? up, int? behind, FrameDid? did});
 /// steps kept asks one of a stroke's hundreds; a first step and a landing
 /// are told whole — the press's handling, the opening's wait, the hold,
 /// the GPU's backlog, and how the frame that showed it wrote its picture.
+///
+/// 🔬AND WHEN THAT FRAME WAS BUILT, APART FROM WHEN IT WAS UP (검증/메인PC
+/// 12-03 12:58, build 1106 on that tablet): the first stroke after the app
+/// opened was up 94–121 ms from its press, its step out at 5.6 — the
+/// press handled in 1.1, its dab held for the frame 4.5 — and the slowest
+/// screen of the window finished in 36. What the rest went to — the frame
+/// that showed the step being built, or the pictures it asked for being
+/// drawn and heard — was one number; [FirstStep.built] parts it.
 abstract final class StrokeSteps {
   /// How many steps the lists keep: a second or two of a stroke's.
   static const int stepsKept = 240;
@@ -204,7 +221,7 @@ abstract final class StrokeSteps {
     final pressedAt = _pressedAt;
     _pressedAt = null;
     if (pressedAt == null) {
-      _afterItsFrame(together, (_) => _keepUp(stroke, _micros() - first));
+      _afterItsFrame(together, (_, _) => _keepUp(stroke, _micros() - first));
       return;
     }
     final step = (
@@ -217,11 +234,12 @@ abstract final class StrokeSteps {
       armed: step.armed,
       dab: step.dab,
       held: step.held,
+      built: null,
       up: null,
       behind: step.behind,
       did: null,
     );
-    _afterItsFrame(together, (did) {
+    _afterItsFrame(together, (did, built) {
       final up = _micros();
       _keepUp(stroke, up - first);
       keepTheNewest(_firstUps, up - pressedAt, strokesKept);
@@ -230,6 +248,7 @@ abstract final class StrokeSteps {
         armed: step.armed,
         dab: step.dab,
         held: step.held,
+        built: built - pressedAt,
         up: up - pressedAt,
         behind: step.behind,
         did: did,
@@ -258,12 +277,19 @@ abstract final class StrokeSteps {
     final at = _liftedAt ?? now;
     _liftedAt = null;
     final behind = EngineBehind.now;
-    _landing = (commit: now - at, up: null, behind: behind, did: null);
+    _landing = (
+      commit: now - at,
+      built: null,
+      up: null,
+      behind: behind,
+      did: null,
+    );
     // The newest landing's: a frame is up after the frames before it.
     _afterItsFrame(
       together,
-      (did) => _landing = (
+      (did, built) => _landing = (
         commit: now - at,
+        built: built - at,
         up: _micros() - at,
         behind: behind,
         did: did,
@@ -273,15 +299,18 @@ abstract final class StrokeSteps {
 
   /// [up] once the frame begun here — the one whose paint draws what went
   /// out now — is up: of the pictures going up [together], or of none where
-  /// null, the frame itself. Told what that frame did ([FrameDid]).
+  /// null, the frame itself. Told what that frame did ([FrameDid]) and when
+  /// it was built ([_micros]) — its paint through, the pictures it asked
+  /// for drawn after.
   static void _afterItsFrame(
     PicturesUpTogether? together,
-    void Function(FrameDid did) up,
+    void Function(FrameDid did, int built) up,
   ) {
     final wrote = PictureWrites.counted;
     final shows = ScreenAsked.shows;
     // After the paint that draws it: the frame begun there shows it.
     SchedulerBinding.instance.addPostFrameCallback((_) {
+      final built = _micros();
       final now = PictureWrites.counted;
       final did = (
         wrote: (
@@ -293,9 +322,9 @@ abstract final class StrokeSteps {
       );
       final drawn = together?.beingDrawn;
       if (drawn == null) {
-        up(did);
+        up(did, built);
       } else {
-        unawaited(drawn.then((_) => up(did)));
+        unawaited(drawn.then((_) => up(did, built)));
       }
     });
   }
