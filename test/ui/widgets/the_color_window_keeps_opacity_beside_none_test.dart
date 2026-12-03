@@ -87,15 +87,18 @@ void main() {
     expect(bar(tester).restingAccent, AppColors.textDim);
   });
 
-  testWidgets('a host that keeps no alpha: the bar keeps its seat, dead, and '
-      'a pick is opaque', (tester) async {
+  testWidgets('a host that keeps no alpha: no bar (F-640, 유저 2026-12-03 — '
+      '↩️its seat stayed, dead, until then), and a pick is opaque', (
+    tester,
+  ) async {
     final probe = await open(
       tester,
       color: 0x80336699,
       none: false,
       keepsAlpha: false,
     );
-    expect(bar(tester).onChanged, isNull);
+    expect(find.byKey(barKey), findsNothing);
+    expect(find.byKey(noneKey), findsOneWidget, reason: 'none is a value');
     final wheel = tester.getRect(
       find.byKey(const ValueKey<String>('color-picker-wheel')),
     );

@@ -165,20 +165,78 @@ void main() {
     );
   });
 
-  testWidgets('🚨the 「없음」 seat is there even where absence is not a value', (
-    tester,
-  ) async {
-    // 유저 2026-08-26: 「none버튼 신설해서 **캔버스알약쪽이랑 멤버쪽에
-    // 존재하도록**」 — and 없다가 생기는 UI 금지. The canvas surfaces cannot
-    // be 「없음」, so the button is dead there; it does not vanish, because
-    // the window would then be two windows.
-    await pumpAndOpen(tester);
-    final none = find.byKey(const ValueKey<String>('color-picker-none'));
-    expect(none, findsOneWidget);
-    expect(
-      tester.widget<Pill>(none).onTap,
-      isNull,
-      reason: 'present, and dead — 「없음이 가능한 자리에서만 눌리고」',
-    );
+  group('🗣️F-640 — the window shows what its host uses and nothing else', () {
+    // 유저 2026-12-03: 「불투명도랑 있음버튼 이 창에선 쓸모없으니 그냥
+    // 안보이게. 이 컬러휠창 쓰는 다른곳도 마찬가지임. 도구설정에서 필요한거만
+    // 보이고 사라지듯이」. ↩️Until then every seat stayed, dead (유저
+    // 2026-08-26: 「none버튼 신설해서 캔버스알약쪽이랑 멤버쪽에 존재하도록」).
+    Finder key(String value) => find.byKey(ValueKey<String>(value));
+
+    Future<void> openWith(
+      WidgetTester tester, {
+      int Function()? currentColorOf,
+      VoidCallback? onNone,
+    }) async {
+      // A fresh app, so a window opened before is gone with its navigator.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+            body: Center(
+              child: ColorSwatchButton(
+                keyValue: 'probe-color-button',
+                color: 0xFF102030,
+                currentColorOf: currentColorOf,
+                onChanged: (_) {},
+                onNone: onNone,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(key('probe-color-button'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('「없음」 is not there where absence is not a value — and '
+        'with no opacity either, its row is not there and the window is '
+        'that much shorter', (tester) async {
+      double underTheWheel() =>
+          tester.getRect(key('color-picker-status')).top -
+          tester.getRect(key('color-picker-wheel')).bottom;
+      await openWith(tester, currentColorOf: () => 0xFFAABBCC, onNone: () {});
+      expect(underTheWheel(), greaterThan(0), reason: 'fixture: the row');
+      await openWith(tester, currentColorOf: () => 0xFFAABBCC);
+
+      expect(key('color-picker-none'), findsNothing);
+      expect(key('color-picker-opacity'), findsNothing);
+      expect(underTheWheel(), moreOrLessEquals(0));
+    });
+
+    testWidgets('「현재 색 반영」 is not there where there is no tool colour — '
+        'and its row keeps its seat, so the wheel stands where it stood', (
+      tester,
+    ) async {
+      await openWith(tester, currentColorOf: () => 0xFFAABBCC);
+      final wheelWith = tester.getRect(key('color-picker-wheel')).top;
+      await openWith(tester);
+
+      expect(key('color-picker-use-current'), findsNothing);
+      expect(
+        tester.getRect(key('color-picker-wheel')).top,
+        moreOrLessEquals(wheelWith),
+      );
+    });
+
+    testWidgets('「없음」 alone stands on the right, where it stands beside the '
+        'bar', (tester) async {
+      await openWith(tester, onNone: () {});
+      final none = tester.getRect(key('color-picker-none'));
+      final wheel = tester.getRect(key('color-picker-wheel'));
+      expect(key('color-picker-opacity'), findsNothing);
+      expect(none.right, moreOrLessEquals(wheel.right, epsilon: 2));
+      expect(tester.widget<Pill>(key('color-picker-none')).onTap, isNotNull);
+    });
   });
 }

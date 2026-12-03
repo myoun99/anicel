@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/services/color_palette_file_service.dart';
+import '../helpers/palette_places.dart';
 import '../helpers/project_scratch_folder.dart';
 
 /// I-131 (Procreate's palettes): named palettes of thirty places, one of
@@ -17,19 +18,22 @@ void main() {
       NamedPalette(
         id: 'p1',
         name: 'Skin',
-        slots: NamedPalette.placed(const [red, blue, null, red]),
+        slots: NamedPalette.placed(placesOf(const [red, blue, null, red])),
       ),
       NamedPalette(
         id: 'p4',
         name: 'Sky',
-        slots: NamedPalette.placed(const [blue]),
+        slots: NamedPalette.placed(placesOf(const [blue])),
       ),
     ],
     defaultId: 'p1',
   );
 
-  List<int?> slotsOf(ColorPaletteState state, String id) =>
-      state.palettes.firstWhere((palette) => palette.id == id).slots;
+  List<int?> slotsOf(ColorPaletteState state, String id) => [
+    for (final place
+        in state.palettes.firstWhere((palette) => palette.id == id).slots)
+      place?.color,
+  ];
 
   test('recent colors dedupe to the front and cap at the limit', () {
     var state = ColorPaletteState.starter('Palette 1');
@@ -57,7 +61,7 @@ void main() {
     expect(starter.defaultPalette.slots, hasLength(NamedPalette.slotCount));
     expect(
       starter.defaultPalette.slots.take(4),
-      ColorPaletteState.starterColors,
+      placesOf(ColorPaletteState.starterColors),
     );
     expect(starter.defaultPalette.slots.skip(4), everyElement(isNull));
     expect(starter.recent, isEmpty);
@@ -197,9 +201,62 @@ void main() {
     expect(read.defaultId, 'p2');
     expect(read.view, PaletteView.compact);
     expect(read.palettes.first.slots, hasLength(NamedPalette.slotCount));
-    expect(read.palettes.first.slots.take(4), [red, null, null, white]);
+    expect(
+      read.palettes.first.slots.take(4),
+      placesOf(const [red, null, null, white]),
+    );
     expect(read.recent, hasLength(ColorPaletteState.maxRecent));
     expect(read.recent.first, blue);
+  });
+
+  group('F-640 — a place holds its colour and its name as one', () {
+    // 유저 2026-12-03: 「팔레트에 등록한 색, 이름 지정할수있게 … 이름은
+    // 없는상태 가능」.
+    const skin = PaletteColor(red, name: 'skin');
+    ColorPaletteState named() => two().withPlace('p1', 0, skin);
+    PaletteColor? placeOf(ColorPaletteState state, int index) =>
+        state.palettes.first.slots[index];
+
+    test('a trade carries the name with its colour', () {
+      final traded = named().traded('p1', 0, 2);
+      expect(placeOf(traded, 2), skin);
+      expect(placeOf(traded, 0), isNull);
+    });
+
+    test('a delete takes the name with its colour, and the place filled '
+        'again is unnamed', () {
+      final cleared = named().cleared('p1', 0);
+      expect(placeOf(cleared, 0), isNull);
+      expect(placeOf(cleared.filled('p1', 0, red), 0), const PaletteColor(red));
+    });
+
+    test('taking the current colour out takes a named place of it too', () {
+      final emptied = named().emptied('p1', red);
+      expect(placeOf(emptied, 0), isNull);
+      expect(placeOf(emptied, 3), isNull);
+    });
+
+    test('a name is trimmed, and a blank one is no name', () {
+      expect(skin.named('  cheek ').name, 'cheek');
+      expect(skin.named('   ').name, isEmpty);
+      expect(skin.withColor(blue), const PaletteColor(blue, name: 'skin'));
+    });
+
+    test('a named place is written with its name and read back so; an '
+        'unnamed one is its colour alone', () {
+      final json = named().palettes.first.toJson();
+      expect((json['slots']! as List).take(2), [
+        {'color': red, 'name': 'skin'},
+        blue,
+      ]);
+      final read = NamedPalette.fromJson(json)!;
+      expect(read.slots.take(4), [
+        skin,
+        const PaletteColor(blue),
+        null,
+        const PaletteColor(red),
+      ]);
+    });
   });
 
   test('palettes persist through the file service; a corrupt file, and the '
@@ -214,6 +271,7 @@ void main() {
         .withView(PaletteView.cards)
         .withFolded('p4', folded: true)
         .withLocked('p1', locked: true)
+        .withPlace('p1', 1, const PaletteColor(blue, name: 'sky'))
         .withRecentColor(white);
     await service.save(saved);
     final restored = await ColorPaletteFileService(
@@ -221,6 +279,11 @@ void main() {
     ).loadOrDefaults();
     expect(restored.toJson(), saved.toJson());
     expect(restored.view, PaletteView.cards, reason: 'one side writes it');
+    expect(
+      restored.palettes.first.slots[1],
+      const PaletteColor(blue, name: 'sky'),
+      reason: 'one side writes the name',
+    );
     expect(
       [
         for (final palette in restored.palettes)

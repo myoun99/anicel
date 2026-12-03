@@ -20,6 +20,7 @@ library;
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/material.dart';
 
@@ -27,6 +28,7 @@ import '../../models/reorder_target.dart';
 import '../../services/color_palette_file_service.dart';
 import '../../services/persistence/file_type_groups.dart' show FileTypeGroups;
 import '../dialogs/app_confirm_dialog.dart';
+import '../dialogs/app_prompt_dialog.dart';
 import '../dialogs/dialog_verb.dart';
 import '../dialogs/settings_file_export.dart';
 import '../input/control_press_claim.dart';
@@ -34,6 +36,7 @@ import '../input/second_click_window.dart';
 import '../text/app_strings.dart' show AppText;
 import '../theme/app_theme.dart' show AppColors, AppShapes;
 import '../theme/disabled_ink.dart';
+import '../widgets/anchored_popup.dart' show AnchoredPopupText;
 import '../widgets/app_icon_button.dart';
 import '../widgets/color_swatch_button.dart' show showColorPickerPopup;
 import '../widgets/ellipsis_text.dart';
@@ -70,8 +73,10 @@ class _Hands {
   void trade(String paletteId, int from, int to) =>
       onPalettesChanged(palettes.traded(paletteId, from, to));
 
-  void recolor(String paletteId, int index, int color) =>
-      onPalettesChanged(palettes.filled(paletteId, index, color));
+  /// What the colour's own window holds — its colour and its name — in
+  /// place [index].
+  void put(String paletteId, int index, PaletteColor place) =>
+      onPalettesChanged(palettes.withPlace(paletteId, index, place));
 
   void clear(String paletteId, int index) =>
       onPalettesChanged(palettes.cleared(paletteId, index));
@@ -175,9 +180,9 @@ class _CompactPlaces extends StatelessWidget {
 
 /// A palette's places as cards: three to a row, each over its hex.
 class _CardPlaces extends StatelessWidget {
-  const _CardPlaces({required this.slots, required this.place});
+  const _CardPlaces({required this.colors, required this.place});
 
-  final List<int?> slots;
+  final List<int?> colors;
   final Widget Function(int index, double extent) place;
 
   @override
@@ -191,12 +196,12 @@ class _CardPlaces extends StatelessWidget {
               _cardColumns,
         );
         return _rowsOf(
-          count: slots.length,
+          count: colors.length,
           columns: _cardColumns,
           rowGap: _cardRowGap,
           columnGap: _cardColumnGap,
           cell: (index) {
-            final color = slots[index];
+            final color = colors[index];
             return SizedBox(
               width: width,
               child: Column(
@@ -275,7 +280,7 @@ class _PalettePlaces extends StatelessWidget {
   bool _rowHoldsAColour(int index) => palette.slots
       .skip(index - index % _columns)
       .take(_columns)
-      .any((color) => color != null);
+      .any((place) => place != null);
 
   /// The places it lays, by index: every one — or, locked, the rows that
   /// hold a colour, whole, so each colour stays in its column
@@ -286,52 +291,71 @@ class _PalettePlaces extends StatelessWidget {
   ];
 
   Widget _place(int index, double extent) {
-    final color = palette.slots[index];
+    final place = palette.slots[index];
     final locked = palette.locked;
-    if (locked && color == null) {
+    if (place == null && locked) {
       // Its row keeps the room and that is all: no ring, nothing to press.
       return const SizedBox.shrink();
     }
     return _Place(
       key: ValueKey<String>('palette-${palette.id}-slot-$index'),
-      color: color,
+      color: place?.color,
+      // F-640 (유저 2026-12-03): 「색에 호버하면 이름있으면 이름 툴팁으로
+      // 띄움」.
+      tooltip: place?.name ?? '',
       extent: extent,
       // Locked, a place takes no drop and lends no colour to carry.
       at: locked ? null : (paletteId: palette.id, index: index),
-      onPressed: color == null
+      onPressed: place == null
           ? () => hands.fill(palette.id, index)
-          : () => hands.pick(color),
+          : () => hands.pick(place.color),
       onTraded: (from) => hands.trade(palette.id, from, index),
-      onEdit: locked || color == null
+      onEdit: locked || place == null
           ? null
-          : (anchor) => unawaited(_edit(anchor, index, color)),
+          : (anchor) => unawaited(_edit(anchor, index, place)),
     );
   }
 
   /// The colour of place [index] in its own window, with the delete — I-131
   /// (유저 2026-10-28): 「색 더블클릭하면 해당 색 편집창 열려서 삭제버튼
-  /// 뜨게」.
-  Future<void> _edit(BuildContext anchor, int index, int color) =>
-      showColorPickerPopup(
-        anchor,
-        color: color,
-        onChanged: (changed) => hands.recolor(palette.id, index, changed),
-        hostRow: Builder(
-          builder: (window) => Align(
-            alignment: Alignment.centerRight,
-            child: AppIconButton(
-              keyValue: 'palette-place-delete',
-              tooltip: AppText.strings.commonDelete,
-              danger: true,
-              icon: const Icon(Icons.delete_outline),
-              onPressed: () {
-                hands.clear(palette.id, index);
-                Navigator.of(window).pop();
-              },
-            ),
+  /// 뜨게」 — and its name at the top left (F-640).
+  ///
+  /// ⚠️THE WINDOW HOLDS THE PLACE, colour and name together, and writes both
+  /// each time either moves: [hands] is the palettes as they stood when the
+  /// window opened, so a rename written apart from the colour would put back
+  /// the colour the window opened on, and a drag of the wheel the name.
+  Future<void> _edit(BuildContext anchor, int index, PaletteColor place) {
+    final held = ValueNotifier<PaletteColor>(place);
+    void hold(PaletteColor next) {
+      held.value = next;
+      hands.put(palette.id, index, next);
+    }
+
+    return showColorPickerPopup(
+      anchor,
+      color: place.color,
+      onChanged: (changed) => hold(held.value.withColor(changed)),
+      lead: _PlaceName(
+        held: held,
+        onRenamed: (name) => hold(held.value.named(name)),
+      ),
+      hostRow: Builder(
+        builder: (window) => Align(
+          alignment: Alignment.centerRight,
+          child: AppIconButton(
+            keyValue: 'palette-place-delete',
+            tooltip: AppText.strings.commonDelete,
+            danger: true,
+            icon: const Icon(Icons.delete_outline),
+            onPressed: () {
+              hands.clear(palette.id, index);
+              Navigator.of(window).pop();
+            },
           ),
         ),
-      );
+      ),
+    ).whenComplete(held.dispose);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -340,11 +364,75 @@ class _PalettePlaces extends StatelessWidget {
     return switch (view) {
       PaletteView.compact => _CompactPlaces(count: shown.length, place: place),
       PaletteView.cards => _CardPlaces(
-        slots: [for (final index in shown) palette.slots[index]],
+        colors: [for (final index in shown) palette.slots[index]?.color],
         place: place,
       ),
     };
   }
+}
+
+/// A palette place's name at the top left of its colour's window, and the
+/// button that renames it (F-640, 유저 2026-12-03: 「왼쪽위에 이름이랑
+/// 편집버튼. 이름은 없는상태 가능」).
+///
+/// 🗣️An unnamed place reads 「이름」 in the disabled ink — 「이름이 없는
+/// 상태구나. 여기에 이름 쓸수있구나. 라는걸 인식시킬용도」. The user's own
+/// design, so not the explanatory copy the UI rule keeps out.
+class _PlaceName extends StatelessWidget {
+  const _PlaceName({required this.held, required this.onRenamed});
+
+  /// What the window holds: the window outlives the panel that built it,
+  /// so the name it shows is the window's, not the panel's.
+  final ValueListenable<PaletteColor> held;
+  final ValueChanged<String> onRenamed;
+
+  /// The app's one rename window ([AppPromptDialog]), where a blank name is
+  /// a name taken off.
+  Future<void> _rename(BuildContext context, String name) {
+    final strings = AppText.strings;
+    return askThenCommit<String>(
+      context,
+      dialog: (_) => AppPromptDialog.keyed(
+        keyPrefix: 'palette-place-rename',
+        title: strings.commonRename,
+        titleIcon: Icons.drive_file_rename_outline,
+        initialValue: name,
+        confirmLabel: strings.commonRename,
+      ),
+      commit: onRenamed,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<PaletteColor>(
+    valueListenable: held,
+    builder: (context, place, _) {
+      final named = place.name.isNotEmpty;
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: EllipsisText(
+              named ? place.name : AppText.strings.commonNameField,
+              key: const ValueKey<String>('palette-place-name'),
+              maxLines: 1,
+              style: AnchoredPopupText.title.copyWith(
+                color: dimmedIfDisabled(AppColors.text, enabled: named),
+              ),
+            ),
+          ),
+          AppIconButton(
+            keyValue: 'palette-place-rename',
+            tooltip: AppText.strings.commonRename,
+            size: AppIconButtonSize.micro,
+            // The rename family's glyph, as the window wears in its title.
+            icon: const Icon(Icons.drive_file_rename_outline),
+            onPressed: () => unawaited(_rename(context, place.name)),
+          ),
+        ],
+      );
+    },
+  );
 }
 
 /// One place: a colour, or empty.
@@ -354,12 +442,16 @@ class _Place extends StatefulWidget {
     required this.color,
     required this.extent,
     required this.onPressed,
+    this.tooltip = '',
     this.at,
     this.onTraded,
     this.onEdit,
   });
 
   final int? color;
+
+  /// The colour's name, shown on a hover — empty for none.
+  final String tooltip;
   final double extent;
 
   /// What a press does. Null for a recent place not filled yet: it holds
@@ -470,7 +562,7 @@ class _PlaceState extends State<_Place> {
     // the panel's [Material] paint again: a pointer onto each place took
     // the dock's image again.
     final claimed = RailPlateButton(
-      tooltip: '',
+      tooltip: widget.tooltip,
       onPressed: _press,
       shape: AppShapes.container(widget.extent / 2),
       child: at == null || color == null

@@ -7,9 +7,11 @@ import '../input/control_press_claim.dart';
 import '../color/color_status_bar.dart' show ColorStatusBar;
 import '../color/color_wheel_panel.dart' show ColorWheel;
 import '../text/app_strings.dart';
+import '../text/text_measure.dart';
 import '../theme/app_theme.dart';
 import 'anchored_popup.dart';
 import 'field_slider.dart';
+import 'icon_button_box.dart' show AppIconButtonSize;
 import 'pill_strip.dart' show TogglePill;
 import 'rail_glyph_button.dart' show RailPlateButton;
 import '../repaint_props.dart';
@@ -55,9 +57,12 @@ class ColorSwatchButton extends StatelessWidget {
   /// every host rebuilding its swatch each time the brush colour moves.
   ///
   /// ⚠️NULL where there is no tool colour to copy — a timeline member lane
-  /// is nowhere near the brush. The button keeps its seat and goes dead
-  /// (⛔없다가 생기는 UI 금지); it does not disappear and the wheel does not
-  /// move up to fill the gap.
+  /// is nowhere near the brush, nor is a palette's place. The button is not
+  /// shown there; its ROW keeps its seat, so the wheel does not move up to
+  /// fill the gap (F-640, 유저 2026-12-03: 「이 컬러휠창 쓰는 다른곳도
+  /// 마찬가지임. 도구설정에서 필요한거만 보이고 사라지듯이」). ↩️It kept its
+  /// own seat, dead, until then (⛔없다가 생기는 UI 금지 — the window is
+  /// built once per host, so nothing pops in while it is open).
   final int Function()? currentColorOf;
 
   /// What 「없음」 does, or null where absence is not a value here.
@@ -65,8 +70,10 @@ class ColorSwatchButton extends StatelessWidget {
   /// 🚨`Q-f22-none`, 유저 답 **1번**: the box behind a name can be turned
   /// off, and the only way back to that used to be typing the word `none`
   /// into a text cell. The row is in the SHARED window rather than beside
-  /// the one swatch that needs it, so the picker stays one picker — 「없음이
-  /// 가능한 자리에서만 눌리고, 아닌 데서는 회색으로 죽어 있음」.
+  /// the one swatch that needs it, so the picker stays one picker.
+  /// ↩️「없음이 가능한 자리에서만 눌리고, 아닌 데서는 회색으로 죽어 있음」
+  /// until F-640 (유저 2026-12-03): where absence is no value the button is
+  /// not shown at all.
   final VoidCallback? onNone;
 
   /// 🚨F-114 (유저 2026-09-15): the plane this colour paints is ABSENT —
@@ -92,9 +99,9 @@ class ColorSwatchButton extends StatelessWidget {
 
   /// Whether the host keeps ALPHA — the canvas's paper, pasteboard and
   /// backdrop (F-114: 「불투명도는 체크무늬는 안되고 진짜 불투명도를
-  /// 낮추는행위」). The window's opacity bar is live for it and a pick keeps
-  /// the bar's alpha; everywhere else the bar's seat stays dead and a pick is
-  /// opaque.
+  /// 낮추는행위」). The window's opacity bar is there for it and a pick keeps
+  /// the bar's alpha; everywhere else the bar is not shown (F-640 — ↩️its
+  /// seat stayed, dead, until then) and a pick is opaque.
   final bool keepsAlpha;
 
   final String? tooltip;
@@ -202,6 +209,10 @@ class _SwatchPainter extends CustomPainter with RepaintOnProps {
 }
 
 /// Opens the shared color picker anchored to [anchorContext]'s widget.
+///
+/// [lead] stands at the left of the window's top row — a palette place's
+/// name and its rename (F-640, 유저 2026-12-03: 「더블클릭으로 색 편집 컬러휠
+/// 열면 왼쪽위에 이름이랑 편집버튼」). Null in every other window.
 Future<void> showColorPickerPopup(
   BuildContext anchorContext, {
   required int? color,
@@ -210,6 +221,7 @@ Future<void> showColorPickerPopup(
   VoidCallback? onNone,
   bool none = false,
   bool keepsAlpha = false,
+  Widget? lead,
   Widget? hostRow,
 }) {
   return showAnchoredPopup<void>(
@@ -226,7 +238,9 @@ Future<void> showColorPickerPopup(
     // 180 it was drawn at.
     height:
         252 +
-        _noneRowHeight +
+        (_noneRowShows(keepsAlpha: keepsAlpha, onNone: onNone)
+            ? _noneRowHeight
+            : 0) +
         (hostRow == null ? 0 : _noneRowHeight) +
         ColorStatusBar.heightIn(anchorContext),
     builder: (context, _) => _ColorPickerBody(
@@ -236,6 +250,7 @@ Future<void> showColorPickerPopup(
       onNone: onNone,
       none: none,
       keepsAlpha: keepsAlpha,
+      lead: lead,
       hostRow: hostRow,
     ),
   );
@@ -246,6 +261,22 @@ Future<void> showColorPickerPopup(
 /// and a host's row under it ([ColorSwatchButton.hostRow]) as tall.
 const double _noneRowHeight = 28;
 
+/// Whether the opacity and 「없음」 row holds anything: the bar where the
+/// host keeps alpha, the button where absence is a value.
+bool _noneRowShows({required bool keepsAlpha, required VoidCallback? onNone}) =>
+    keepsAlpha || onNone != null;
+
+/// The top row's seat: one line of its words, or the rename beside a
+/// palette place's name — grown under the OS text size
+/// (text-scale-fixed-height-bars, 유저 2026-09-18), so the wheel stands at
+/// one height whatever the row holds.
+double _headHeightIn(BuildContext context) =>
+    AppIconButtonSize.micro.height +
+    TextMeasure(
+      context,
+      AnchoredPopupText.title,
+    ).lineGrowthOf(TextMeasure.everyScript);
+
 class _ColorPickerBody extends StatefulWidget {
   const _ColorPickerBody({
     required this.initialColor,
@@ -254,6 +285,7 @@ class _ColorPickerBody extends StatefulWidget {
     required this.onNone,
     required this.none,
     required this.keepsAlpha,
+    required this.lead,
     required this.hostRow,
   });
 
@@ -263,6 +295,7 @@ class _ColorPickerBody extends StatefulWidget {
   final VoidCallback? onNone;
   final bool none;
   final bool keepsAlpha;
+  final Widget? lead;
   final Widget? hostRow;
 
   @override
@@ -352,15 +385,24 @@ class _ColorPickerBodyState extends State<_ColorPickerBody> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Align(
-                alignment: Alignment.centerRight,
-                child: _action(
-                  keyValue: 'color-picker-use-current',
-                  label: AppText.strings.colorUseCurrent,
-                  onPressed: currentColorOf == null
-                      ? null
-                      : () =>
+              SizedBox(
+                height: _headHeightIn(context),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: widget.lead,
+                      ),
+                    ),
+                    if (currentColorOf != null)
+                      _action(
+                        keyValue: 'color-picker-use-current',
+                        label: AppText.strings.colorUseCurrent,
+                        onPressed: () =>
                             _apply(HSVColor.fromColor(Color(currentColorOf()))),
+                      ),
+                  ],
                 ),
               ),
               const SizedBox(height: AnchoredPopupText.titleGap),
@@ -372,7 +414,11 @@ class _ColorPickerBodyState extends State<_ColorPickerBody> {
                   onChanged: _apply,
                 ),
               ),
-              SizedBox(height: _noneRowHeight, child: _noneRow()),
+              if (_noneRowShows(
+                keepsAlpha: widget.keepsAlpha,
+                onNone: widget.onNone,
+              ))
+                SizedBox(height: _noneRowHeight, child: _noneRow()),
               if (widget.hostRow case final row?)
                 SizedBox(height: _noneRowHeight, child: row),
             ],
@@ -400,18 +446,27 @@ class _ColorPickerBodyState extends State<_ColorPickerBody> {
   /// nearly fills 248. **The drawn design was right and the tidier one was
   /// not mine to substitute** ([[build-what-was-drawn]]).
   ///
-  /// ⛔THE SEAT IS ALWAYS THERE, live or dead (유저 2026-08-26: 「none버튼
+  /// 🗣️F-640 (유저 2026-12-03): 「색 편집 컬러휠창, 불투명도랑 있음버튼 이
+  /// 창에선 쓸모없으니 그냥 안보이게. 이 컬러휠창 쓰는 다른곳도 마찬가지임.
+  /// 도구설정에서 필요한거만 보이고 사라지듯이」. So the bar shows where the
+  /// host keeps alpha and the button where absence is a value; with neither,
+  /// the row is not there and the window is that much shorter. Still ONE
+  /// window: what it shows is what its host already hands it — no flag of
+  /// its own.
+  ///
+  /// ↩️THE SEAT IS ALWAYS THERE, live or dead (유저 2026-08-26: 「none버튼
   /// 신설해서 **캔버스알약쪽이랑 멤버쪽에 존재하도록**」, and 없다가 생기는
-  /// UI 금지). The window is one window; a row that appears only on member
-  /// lanes would make it two.
+  /// UI 금지) — until F-640 above. The window is one window; a row that
+  /// appears only on member lanes would make it two.
   ///
   /// 🚨F-114 (유저 2026-09-15) puts the OPACITY bar in this row: 「버튼 있는
   /// 열에서, 왼쪽정렬로 불투명도 슬라이더가 존재하고, 오른쪽에 공간 남겨놔서
   /// 거기다가 없음버튼. 없음버튼누르면 불투명도쪽 비활성화시킴. 불투명도쪽
   /// 조절은 가능해서 조절하면 활성화색되면서 조절」. So 「없음」 no longer
   /// closes the window: it dims the bar in place, the bar stays draggable, and
-  /// a drag lights it and brings the plane back. The bar's seat is dead where
-  /// the host keeps no alpha, the way the button's is where none is no value.
+  /// a drag lights it and brings the plane back. ↩️The bar's seat was dead
+  /// where the host keeps no alpha, the way the button's was where none is
+  /// no value — until F-640 above.
   ///
   /// 🗣️F-425 (유저 2026-10-21): 「없음버튼 누르면 없음인데, 애초에 있는
   /// 상태는 글자 있음, 강조색으로. 즉 누를때마다 토글이란느낌. 기존에
@@ -422,36 +477,41 @@ class _ColorPickerBodyState extends State<_ColorPickerBody> {
   /// it was before.
   Widget _noneRow() {
     final onNone = widget.onNone;
+    final keepsAlpha = widget.keepsAlpha;
     return Row(
       children: [
-        Expanded(
-          child: FieldSlider.opacity(
-            key: const ValueKey<String>('color-picker-opacity'),
-            value: _alpha / 255,
-            onChanged: widget.keepsAlpha ? _setOpacity : null,
-            restingAccent: _none ? AppColors.textDim : null,
+        if (keepsAlpha)
+          Expanded(
+            child: FieldSlider.opacity(
+              key: const ValueKey<String>('color-picker-opacity'),
+              value: _alpha / 255,
+              onChanged: _setOpacity,
+              restingAccent: _none ? AppColors.textDim : null,
+            ),
+          )
+        else
+          // The button alone keeps the right, where it stands beside the bar.
+          const Spacer(),
+        if (onNone != null) ...[
+          if (keepsAlpha) const SizedBox(width: 8),
+          TogglePill(
+            keyValue: 'color-picker-none',
+            on: !_none,
+            words: (
+              on: AppText.strings.colorPresent,
+              off: AppText.strings.colorNone,
+            ),
+            onChanged: (present) {
+              if (present) {
+                setState(() => _none = false);
+                _emit();
+              } else {
+                onNone();
+                setState(() => _none = true);
+              }
+            },
           ),
-        ),
-        const SizedBox(width: 8),
-        TogglePill(
-          keyValue: 'color-picker-none',
-          on: !_none,
-          words: (
-            on: AppText.strings.colorPresent,
-            off: AppText.strings.colorNone,
-          ),
-          onChanged: onNone == null
-              ? null
-              : (present) {
-                  if (present) {
-                    setState(() => _none = false);
-                    _emit();
-                  } else {
-                    onNone();
-                    setState(() => _none = true);
-                  }
-                },
-        ),
+        ],
       ],
     );
   }
@@ -459,7 +519,7 @@ class _ColorPickerBodyState extends State<_ColorPickerBody> {
   Widget _action({
     required String keyValue,
     required String label,
-    required VoidCallback? onPressed,
+    required VoidCallback onPressed,
   }) {
     return ControlPressClaim(
       onPressed: onPressed,

@@ -6,6 +6,48 @@ import 'persistence/versioned_settings_file.dart';
 
 import 'persistence/app_support_path.dart';
 
+/// A palette place that holds a colour: the colour, and the name it was
+/// given — empty for none (F-640, 유저 2026-12-03: 「팔레트에 등록한 색, 이름
+/// 지정할수있게 … 이름은 없는상태 가능」).
+///
+/// ★ONE VALUE, NOT TWO LISTS. The name lives with its colour, so a trade
+/// carries it, a delete takes it and an empty place has none — a list of
+/// names beside the list of colours could fall out of step with it.
+class PaletteColor {
+  const PaletteColor(this.color, {this.name = ''});
+
+  final int color;
+
+  /// Empty where the colour has no name.
+  final String name;
+
+  PaletteColor withColor(int color) => PaletteColor(color, name: name);
+
+  PaletteColor named(String name) => PaletteColor(color, name: name.trim());
+
+  /// An unnamed colour is written as the colour alone, a named one as both.
+  Object toJson() => name.isEmpty ? color : {'color': color, 'name': name};
+
+  static PaletteColor? fromJson(Object? json) => switch (json) {
+    final int color => PaletteColor(color),
+    {'color': final int color, 'name': final String name} => PaletteColor(
+      color,
+      name: name,
+    ),
+    _ => null,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is PaletteColor && other.color == color && other.name == name;
+
+  @override
+  int get hashCode => Object.hash(color, name);
+
+  @override
+  String toString() => 'PaletteColor(0x${color.toRadixString(16)}, $name)';
+}
+
 /// One named palette (I-131 — Procreate's palettes, I-131-Q1): its places
 /// in order, each a colour or empty.
 class NamedPalette {
@@ -26,7 +68,7 @@ class NamedPalette {
   final String name;
 
   /// [slotCount] long, null where a place is empty.
-  final List<int?> slots;
+  final List<PaletteColor?> slots;
 
   /// Folded in the palette panel: its name alone stands there (I-131,
   /// 유저 2026-10-28: 「이름 탭하면 접기」).
@@ -41,12 +83,12 @@ class NamedPalette {
   /// 마찬가지」). The places keep where they stand, so it unlocks as it was.
   final bool locked;
 
-  bool holds(int color) => slots.contains(color);
+  bool holds(int color) => slots.any((place) => place?.color == color);
 
   NamedPalette _with({
     String? id,
     String? name,
-    List<int?>? slots,
+    List<PaletteColor?>? slots,
     bool? folded,
     bool? locked,
   }) => NamedPalette(
@@ -60,7 +102,7 @@ class NamedPalette {
   Map<String, Object?> toJson() => {
     'id': id,
     'name': name,
-    'slots': slots,
+    'slots': [for (final place in slots) place?.toJson()],
     'folded': folded,
     'locked': locked,
   };
@@ -76,17 +118,14 @@ class NamedPalette {
     return NamedPalette(
       id: id,
       name: name,
-      slots: placed([
-        for (final slot in slots)
-          if (slot is int) slot else null,
-      ]),
+      slots: placed([for (final slot in slots) PaletteColor.fromJson(slot)]),
       folded: json['folded'] == true,
       locked: json['locked'] == true,
     );
   }
 
   /// [colors] laid on a palette's places from the first, the rest empty.
-  static List<int?> placed(List<int?> colors) => [
+  static List<PaletteColor?> placed(List<PaletteColor?> colors) => [
     for (var i = 0; i < slotCount; i += 1)
       if (i < colors.length) colors[i] else null,
   ];
@@ -115,7 +154,9 @@ class ColorPaletteState {
       NamedPalette(
         id: 'p1',
         name: name,
-        slots: NamedPalette.placed(starterColors),
+        slots: NamedPalette.placed([
+          for (final color in starterColors) PaletteColor(color),
+        ]),
       ),
     ],
     defaultId: 'p1',
@@ -179,12 +220,18 @@ class ColorPaletteState {
     );
   }
 
-  /// [color] in place [index] of palette [id] — a colour the palette
-  /// already holds goes in all the same (I-131-Q2).
-  ColorPaletteState filled(String id, int index, int color) => _changing(
-    id,
-    (palette) => palette._with(slots: [...palette.slots]..[index] = color),
-  );
+  /// [color] in place [index] of palette [id], with no name — a colour the
+  /// palette already holds goes in all the same (I-131-Q2).
+  ColorPaletteState filled(String id, int index, int color) =>
+      withPlace(id, index, PaletteColor(color));
+
+  /// Palette [id]'s place [index] holding [place] — what the colour's own
+  /// window holds, its colour and its name together (F-640).
+  ColorPaletteState withPlace(String id, int index, PaletteColor? place) =>
+      _changing(
+        id,
+        (palette) => palette._with(slots: [...palette.slots]..[index] = place),
+      );
 
   /// Palette [id]'s places [from] and [to] traded: a move where [to] was
   /// empty.
@@ -203,8 +250,8 @@ class ColorPaletteState {
     id,
     (palette) => palette._with(
       slots: [
-        for (final slot in palette.slots)
-          if (slot == color) null else slot,
+        for (final place in palette.slots)
+          if (place?.color == color) null else place,
       ],
     ),
   );
@@ -212,10 +259,8 @@ class ColorPaletteState {
   /// Palette [id]'s place [index] emptied — that one place, where the −
   /// empties every place holding the current colour (I-131: the delete in
   /// a colour's double-click window).
-  ColorPaletteState cleared(String id, int index) => _changing(
-    id,
-    (palette) => palette._with(slots: [...palette.slots]..[index] = null),
-  );
+  ColorPaletteState cleared(String id, int index) =>
+      withPlace(id, index, null);
 
   /// Palette [id] moved to stand before palette [beforeId] — last where
   /// that is null (I-131: 「위치관계 바꿀수있게」, by the brush groups'
@@ -368,8 +413,9 @@ class ColorPaletteFileService {
   static String defaultColorPaletteFilePath() =>
       appSettingsFilePath('color_palette.json');
 
-  /// 2 = named palettes (I-131); 1 was the single pinned row.
-  static const int version = 2;
+  /// 3 = a place may carry its colour's name (F-640); 2 = named palettes
+  /// (I-131); 1 was the single pinned row.
+  static const int version = 3;
 
   /// [starterName] names the one palette a machine with none saved starts
   /// on. The words belong to the UI, which this layer may not import, so
