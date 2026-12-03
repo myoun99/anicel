@@ -19,6 +19,7 @@ import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart'
     show EnginePictures, appGpuEngine;
+import 'package:anicel/src/native/engine_tile_ledger.dart';
 import 'package:anicel/src/services/brush_frame_edit_session_store.dart';
 import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
 import 'package:anicel/src/ui/diagnostics/memory_census.dart';
@@ -26,6 +27,7 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/playback/stacked_frame_picture.dart';
 
 import '../../helpers/poll_until.dart';
+import '../../helpers/tiles_on_the_engine.dart';
 
 /// THE SESSION'S ENFORCEMENT OF THE PLAYBACK CACHE BUDGET IS MEASURED.
 ///
@@ -293,6 +295,78 @@ void main() {
         2 * tile,
         reason: 'the memory tab: the second\'s own tile and the paper, once',
       );
+    });
+  });
+
+  // 🗣️conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file-Q1
+  // (유저 2026-12-03): 「붙잡되, 예산을 넘는 몫은 재생 그림 줄에서 빌린다」 —
+  // the cels of the frames made ahead are held on the GPU whatever the tile
+  // line, and what they take past it comes off this line first. The
+  // ledger's side is `the_pages_past_the_tile_line_are_counted_and_told_
+  // test`.
+  group('🗣️Q1: the tile pages past their line', () {
+    testWidgets('come off the line first — the pictures made ahead keep to '
+        'what is left, and the nodes too', (tester) async {
+      await tester.runAsync(() async {
+        final one = await onePicture();
+        final s = session(budget: 2 * one);
+        await twoPictures(s);
+        final line = s.playbackRig.playbackCache;
+        final pictures = s.renderCaches.framePictureStore;
+        line.enforcePlaybackCacheBudget();
+        expect(pictures.estimatedBytes, 2 * one, reason: '⛔premise: fit');
+        final nodes = line.bytesForNodes;
+        expect(nodes, greaterThanOrEqualTo(one), reason: '⛔premise');
+
+        line.debugSetTilesPastTheirLine(() => one);
+        expect(line.bytes, one, reason: 'the pictures\' room');
+        expect(line.bytesForNodes, nodes - one, reason: 'the nodes\' room');
+        line.enforcePlaybackCacheBudget();
+        expect(pictures.estimatedBytes, lessThanOrEqualTo(one));
+      });
+    });
+
+    testWidgets('a project lends its share of them — the lines lend them '
+        'once', (tester) async {
+      await tester.runAsync(() async {
+        final one = await onePicture();
+        final s = session(budget: 2 * one);
+        await twoPictures(s);
+        final line = s.playbackRig.playbackCache;
+        line.debugSetTilesPastTheirLine(() => 2 * one);
+        expect(line.bytes, 0, reason: '⛔premise: the whole app\'s, alone');
+
+        s.cacheShare = 0.5;
+        expect(line.bytes, one);
+        expect(
+          s.renderCaches.framePictureStore.estimatedBytes,
+          lessThanOrEqualTo(one),
+        );
+      });
+    });
+
+    testWidgets('🚨the line hears them move, and keeps to what is left at '
+        'once', (tester) async {
+      await tester.runAsync(() async {
+        final one = await onePicture();
+        final s = session(budget: 2 * one);
+        await twoPictures(s);
+        final pictures = s.renderCaches.framePictureStore;
+        s.playbackRig.playbackCache.debugSetTilesPastTheirLine(() => one);
+        expect(
+          pictures.estimatedBytes,
+          2 * one,
+          reason: '⛔premise: nothing trims till it is told',
+        );
+
+        // A ledger whose line no page fits stores a tile past it: the one
+        // tell every ledger gives.
+        final ledger = EngineTileLedger(appGpuEngine, byteBudget: 0);
+        addTearDown(ledger.free);
+        ledger.held((hold) => hold.slotsOf((1, 1), [aTileOfItsOwn()]));
+
+        expect(pictures.estimatedBytes, lessThanOrEqualTo(one));
+      });
     });
   });
 }

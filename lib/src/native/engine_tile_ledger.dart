@@ -5,9 +5,10 @@ import 'dart:typed_data';
 
 import 'package:collection/collection.dart' show ListExtensions;
 import 'package:ffi/ffi.dart';
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show Listenable, visibleForTesting;
 import 'package:gpu_engine/gpu_engine.dart';
 
+import '../core/telling.dart';
 import '../core/zero_bytes.dart';
 import '../models/bitmap_surface.dart';
 import '../models/bitmap_tile.dart';
@@ -299,12 +300,49 @@ final GpuEngine _engine;
   /// they keep within it.
   int? get byteBudget => _byteBudget;
   set byteBudget(int? bytes) {
+    final past = bytesPastTheBudget;
     _byteBudget = bytes;
     pool.makeNoPagePast(bytes ?? _unbounded);
     _giveBackPast(bytes ?? _unbounded);
+    _tellIfThePastMovedFrom(past);
   }
 
   int? _byteBudget;
+
+  /// The bytes of the pages past [byteBudget] — what the tiles a call
+  /// holds and the ones a canvas stands on took past the tile pictures'
+  /// line ([_shortAsRoomIsMade]), and a fold's page ([foldABatch]); none
+  /// where there is no line, nor once the pool is freed ([free]).
+  int get bytesPastTheBudget => switch (_byteBudget) {
+    final budget? when !_freed => math.max(0, pool.bytes - budget),
+    _ => 0,
+  };
+
+  /// [bytesPastTheBudget] of the app's ledger — none where nothing opened
+  /// it: what the playback lines lend the tiles past their line, the
+  /// pictures they make ahead giving way to it.
+  ///
+  /// 🗣️conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file-Q1
+  /// (유저 2026-12-03): 「붙잡되, 예산을 넘는 몫은 재생 그림 줄에서
+  /// 빌린다」 — the cels of the frames being made ahead are held on the GPU
+  /// whatever the line, and what they take past it comes off the playback
+  /// pictures' line, so the two keep within the allowance together.
+  /// ↩️Till then no line counted it: 🔬the Surface, the 1500-cut copy at a
+  /// line of 128 MB, two pages (+256 MB) past it as a conte played.
+  static int get appBytesPastTheBudget => opened?.bytesPastTheBudget ?? 0;
+
+  /// Ticks where a ledger's [bytesPastTheBudget] moved — a page made past
+  /// its line, pages given back, the line moved —: a playback line that
+  /// lends them keeps to what is left, and one resting for room looks
+  /// again.
+  static Listenable get pastTheBudgetMoved => _pastTheBudgetMoved;
+  static final _pastTheBudgetMoved = Telling();
+
+  void _tellIfThePastMovedFrom(int past) {
+    if (bytesPastTheBudget != past) {
+      _pastTheBudgetMoved.tell();
+    }
+  }
 
   /// Test seam: keeps the pool to [bytes] in place of the budget the OS
   /// gives — a device at its line, which no test fills a device to reach;
@@ -314,7 +352,11 @@ final GpuEngine _engine;
 
   /// The OS says memory is tight, or a closed project was collected: every
   /// page nobody holds goes back — what only makes the next store cheaper.
-  void respondToMemoryPressure() => _giveBackPast(0);
+  void respondToMemoryPressure() {
+    final past = bytesPastTheBudget;
+    _giveBackPast(0);
+    _tellIfThePastMovedFrom(past);
+  }
 
   void _giveBackPast(int bytes) {
     _letGoWhere((key, _) => key == null);
@@ -1767,6 +1809,7 @@ final GpuEngine _engine;
   /// own cost at every store; a page's worth at the least, 35 times a
   /// pass, 1.2 ms a time (6.6 once) and 18 to 29 ms a pass.
   int _shortAsRoomIsMade(int short, int Function() placeRest) {
+    final past = bytesPastTheBudget;
     final stoodOn = _stoodOn?.keysNow() ?? const <Object>{};
     bool mayGo(Object? key) => _noHoldHas(key) && !stoodOn.contains(key);
     _letGoWhere((key, _) => mayGo(key), most: math.max(short, _roomBatch));
@@ -1791,6 +1834,7 @@ final GpuEngine _engine;
       return short;
     } finally {
       pool.makeNoPagePast(_byteBudget ?? _unbounded);
+      _tellIfThePastMovedFrom(past);
     }
   }
 
@@ -2058,7 +2102,10 @@ final GpuEngine _engine;
     if (kernels == null || _engine.isGone) {
       return false;
     }
-    return await pool.fold(kernels, foldBatch) > 0;
+    final past = bytesPastTheBudget;
+    final folded = await pool.fold(kernels, foldBatch);
+    _tellIfThePastMovedFrom(past);
+    return folded > 0;
   }
 
   /// The tiles a batch of the folds at rest takes ([foldABatch]): what

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
+import '../../native/engine_tile_ledger.dart' show EngineTileLedger;
 import '../../services/playback/cut_composite_structure.dart';
 import '../../services/playback/frame_demand.dart';
 import '../playback/playback_cache_budget.dart';
@@ -144,17 +145,53 @@ class PlaybackCacheBudget implements PictureRoom, HeldNodesLine {
   /// What the line holds beside the frames' pictures, which give way to it:
   /// the pictures the nodes of the frame a screen stands on are held in
   /// (`FramePictures.heldNodes`) — taken off the pictures made ahead
-  /// ([bytesForNodes]), never laid past the line.
-  int get _besideThePictures => _run.pictures.heldNodes.heldBytes;
+  /// ([bytesForNodes]), never laid past the line —, and the tile pages
+  /// past their line ([_tilesPastTheirLine]).
+  int get _besideThePictures =>
+      _run.pictures.heldNodes.heldBytes + _tilesPastTheirLine;
+
+  /// This project's share of the tile pages the app's ledger made past the
+  /// tile pictures' line ([EngineTileLedger.appBytesPastTheBudget]): the
+  /// cels of the frames made ahead are held on the GPU whatever that line,
+  /// and what they take past it this line lends them — the pictures made
+  /// ahead give way to it.
+  ///
+  /// 🗣️conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file-Q1
+  /// (유저 2026-12-03): 「붙잡되, 예산을 넘는 몫은 재생 그림 줄에서
+  /// 빌린다」.
+  ///
+  /// The tile line is the process's and every project's playback line its
+  /// [tilesPastShare] of the allowance, so each lends that share of the
+  /// pages past it — the lines together lend them once.
+  int get _tilesPastTheirLine =>
+      ((_debugTilesPastTheirLine?.call() ??
+                  EngineTileLedger.appBytesPastTheBudget) *
+              tilesPastShare)
+          .round();
+
+  /// What of the tile pages past their line this line lends — its
+  /// project's share of the allowance (`EditorSessionManager.cacheShare`).
+  double tilesPastShare = 1;
+
+  /// A test's tile pages past their line, in place of the app's ledger's
+  /// ([_tilesPastTheirLine]) — a line no test fills a device to reach.
+  int Function()? _debugTilesPastTheirLine;
+
+  /// A test's tile pages past their line — see [_debugTilesPastTheirLine].
+  @visibleForTesting
+  void debugSetTilesPastTheirLine(int Function()? bytes) =>
+      _debugTilesPastTheirLine = bytes;
 
   /// How much of the line the nodes over a pen may hold, one by one
-  /// (`FramePictures.heldNodes`): all of it but what a screen shows and
-  /// what lies below the pen held — the frames' pictures made ahead give
-  /// way to them ([giveWayToNodes]). 🗣️유저 2026-10-27 (Q3 = c):
-  /// 「위 폴더는 하나씩, 재생 메모리 몫 안에서 전부」.
+  /// (`FramePictures.heldNodes`): all of it but what a screen shows, what
+  /// lies below the pen held and what the tile pages past their line
+  /// borrow — the frames' pictures made ahead give way to them
+  /// ([giveWayToNodes]). 🗣️유저 2026-10-27 (Q3 = c): 「위 폴더는 하나씩,
+  /// 재생 메모리 몫 안에서 전부」.
   @override
   int get bytesForNodes {
-    final room = _playbackCacheBudgetEnforcer.lendableBytes();
+    final room =
+        _playbackCacheBudgetEnforcer.lendableBytes() - _tilesPastTheirLine;
     return room < 0 ? 0 : room;
   }
 

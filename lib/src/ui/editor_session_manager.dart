@@ -88,6 +88,7 @@ import 'session/history_pictures.dart';
 import 'text/app_strings.dart';
 import 'text/cel_text_bake.dart' show setCelTextPlate;
 import 'text/word_bake.dart' show RepaintOnWordBakes;
+import 'told_outside_the_build.dart';
 import '../models/track_frame_axis.dart';
 import '../models/storyboard_timeline_layout.dart';
 import '../services/wait_window.dart' show StepBehind;
@@ -351,6 +352,9 @@ class EditorSessionManager extends ChangeNotifier
     // The pictures weighed lighter at a rest are room on the playback's
     // line that nothing else tells of ([playbackLineMoved]).
     EnginePictures.weighedAgain.addListener(playbackLineMoved);
+    // The tile pages past their line are room the playback's line lends
+    // ([_tilesPastTheirLineMoved]).
+    EngineTileLedger.pastTheBudgetMoved.addListener(_tilesPastTheirLineMoved);
   }
 
   /// What follows the playhead — the cut a run plays, the cut under it and
@@ -498,7 +502,9 @@ class EditorSessionManager extends ChangeNotifier
     MemoryAllowance.factor.value = by;
     renderCaches.applyCacheBudgets(own);
     historyManager.byteBudget = budgets.undo;
-    playbackRig.playbackCache.playbackCacheByteBudget = own.playback;
+    playbackRig.playbackCache
+      ..playbackCacheByteBudget = own.playback
+      ..tilesPastShare = _cacheShare;
     BrushTipStampCache.instance.byteBudget = budgets.brushTips;
     // The one the allowance did not reach until 2026-09-16 (Q2): the
     // framework's image cache, seeded by the binding before any session.
@@ -543,6 +549,22 @@ class EditorSessionManager extends ChangeNotifier
   /// back with the playhead standing, which no other channel of the
   /// warmer's tells of.
   void playbackLineMoved() => playbackRig.prerenderScheduler.wake();
+
+  /// The tile pages past their line moved — a page made past it as the
+  /// cels of the frames made ahead were held, pages given back, the line
+  /// moved —, and with them what this project's playback line lends
+  /// ([PlaybackCacheBudget] — 🗣️Q1 of the conte card): the line keeps to
+  /// what is left, and a warmer resting for want of room looks again.
+  ///
+  /// Once the app's frame is done where one is being made: the ledger tells
+  /// of it from inside a store, which a paint asks.
+  void _tilesPastTheirLineMoved() => tellOutsideTheBuild(() {
+    if (disposed) {
+      return;
+    }
+    playbackRig.playbackCache.enforcePlaybackCacheBudget();
+    playbackLineMoved();
+  });
 
   // --- Workspace colors: the PROJECT half (R28 #9) --------------------------
   //
@@ -2067,6 +2089,9 @@ class EditorSessionManager extends ChangeNotifier
     // …and its store is told of no rest ([TilesAtRest]).
     () => TilesAtRest.app.forgets(editingCanvas),
     () => EnginePictures.weighedAgain.removeListener(playbackLineMoved),
+    () => EngineTileLedger.pastTheBudgetMoved.removeListener(
+      _tilesPastTheirLineMoved,
+    ),
     canvasStroke.dispose,
     historyManager.dispose,
     // Last, after every entry that lets go of a picture: what the engine
