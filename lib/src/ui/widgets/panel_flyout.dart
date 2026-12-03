@@ -520,8 +520,9 @@ Future<void> showPanelFlyout(
   onDismissed: onDismissed,
 );
 
-/// THE PRESS MENU (🗣️I-188): the shared flyout opened at the hand — a press
-/// [held] at [at], in [context]'s box — rather than under a button.
+/// THE PRESS MENU (🗣️I-188): the shared flyout opened at the hand — where
+/// the press [held] came down, in [context]'s box — rather than under a
+/// button.
 ///
 /// 🗣️I-188-Q6 (유저 2026-12-03, 「뒤집는걸로 하자」): opened UPWARD it turns
 /// over — its groups and the rows in each, the whole list — so its first
@@ -548,13 +549,12 @@ Future<void> showPanelFlyout(
 Future<void> showPressMenu(
   BuildContext context, {
   required List<PanelFlyoutEntry> entries,
-  required Offset at,
   required HeldPress held,
   VoidCallback? onClosed,
 }) => _showFlyout(
   context,
   entries: entries,
-  anchorRect: Rect.fromLTWH(at.dx, at.dy, 0, 0),
+  anchorRect: held.at & Size.zero,
   hand: held,
   onClosed: onClosed,
 );

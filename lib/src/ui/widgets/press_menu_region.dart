@@ -21,14 +21,12 @@ import 'instant_tap_region.dart';
 /// or the move it already is, and no menu comes.
 ///
 /// ★THE MENU TAKES THE PRESS. Once [onMenu] says it opened, the pointer is
-/// cancelled for everyone on its path (`GestureBinding.cancelPointer`), so
-/// the hand let go after it is no tap — a tap inside a selection would let
-/// the selection go — and moved after it is no sweep (I-188 drawing: 「그 뒤
-/// 손을 떼도 아무것도 안 함」). Every handler on the path already treats a
-/// cancel as 「not a release」, so nothing new has to listen for it. The
-/// press goes on to the menu ([HeldPress], 🗣️I-188 ②): this box hears the
-/// cancel go round and says so ([HeldPress.taken]) — or hears the hand let
-/// go first ([HeldPress.lifted]).
+/// cancelled for everyone on its path ([HeldPress.take]), so the hand let
+/// go after it is no tap — a tap inside a selection would let the selection
+/// go — and moved after it is no sweep (I-188 drawing: 「그 뒤 손을 떼도
+/// 아무것도 안 함」). Every handler on the path already treats a cancel as
+/// 「not a release」, so nothing new has to listen for it. The press goes on
+/// to the menu ([HeldPress], 🗣️I-188 ②).
 ///
 /// ⛔A press a CONTROL owns is the control's ([controlOwnsTap]): a button's
 /// long press is its tooltip (I-188 drawing: 「메뉴는 버튼이 아닌 곳에서만」).
@@ -47,16 +45,11 @@ class PressMenuRegion extends SingleChildRenderObjectWidget {
     required Widget super.child,
   });
 
-  /// Opens the menu for the press at [localPosition], in this region's own
-  /// coordinates; [context] is this region, whose box the position is in,
-  /// and [held] the press, still down. Says whether a menu opened — only
-  /// then is the press taken. Null: no menu here.
-  final bool Function(
-    BuildContext context,
-    Offset localPosition,
-    HeldPress held,
-  )?
-  onMenu;
+  /// Opens the menu for [held], the press still down; [context] is this
+  /// region, whose box the press's place ([HeldPress.at]) is in. Says
+  /// whether a menu opened — only then is the press taken. Null: no menu
+  /// here.
+  final bool Function(BuildContext context, HeldPress held)? onMenu;
 
   @override
   RenderPressMenuRegion createRenderObject(BuildContext context) =>
@@ -73,10 +66,9 @@ class PressMenuRegion extends SingleChildRenderObjectWidget {
 class RenderPressMenuRegion extends RenderProxyBoxWithHitTestBehavior {
   RenderPressMenuRegion() : super(behavior: HitTestBehavior.translucent);
 
-  bool Function(BuildContext context, Offset localPosition, HeldPress held)?
-  _onMenu;
+  bool Function(BuildContext context, HeldPress held)? _onMenu;
 
-  /// The region's own element — the box [_onMenu]'s positions are in. A
+  /// The region's own element — the box [_onMenu]'s presses are in. A
   /// render object lives exactly as long as the element that made it.
   BuildContext? _context;
 
@@ -90,12 +82,8 @@ class RenderPressMenuRegion extends RenderProxyBoxWithHitTestBehavior {
   bool _travelled = false;
   Timer? _hold;
 
-  /// The press a menu opened on, until its cancel has gone round.
-  HeldPress? _opened;
-
   @override
   void handleEvent(PointerEvent event, HitTestEntry entry) {
-    final opened = _opened?.down.pointer;
     switch (event) {
       case PointerDownEvent():
         _down(event);
@@ -107,12 +95,6 @@ class RenderPressMenuRegion extends RenderProxyBoxWithHitTestBehavior {
       case PointerUpEvent(:final pointer) || PointerCancelEvent(:final pointer)
           when pointer == _press?.pointer:
         _forget();
-      case PointerUpEvent(:final pointer) when pointer == opened:
-        _opened!.lifted();
-        _opened = null;
-      case PointerCancelEvent(:final pointer) when pointer == opened:
-        _opened!.taken();
-        _opened = null;
       default:
     }
   }
@@ -122,7 +104,7 @@ class RenderPressMenuRegion extends RenderProxyBoxWithHitTestBehavior {
       return;
     }
     if ((event.buttons & kSecondaryButton) != 0) {
-      _open(event, event.localPosition);
+      _open(event);
       return;
     }
     if (!InstantTapRegion.pressIsPrimary(event)) {
@@ -146,20 +128,19 @@ class RenderPressMenuRegion extends RenderProxyBoxWithHitTestBehavior {
     );
     _forget();
     if (stillATap) {
-      _open(press, press.localPosition);
+      _open(press);
     }
   }
 
-  void _open(PointerDownEvent press, Offset localPosition) {
+  void _open(PointerDownEvent press) {
     final context = _context;
     final onMenu = _onMenu;
     if (!attached || context == null || onMenu == null) {
       return;
     }
     final held = HeldPress(press);
-    if (onMenu(context, localPosition, held)) {
-      _opened = held;
-      GestureBinding.instance.cancelPointer(press.pointer);
+    if (onMenu(context, held)) {
+      held.take();
     }
   }
 
@@ -173,7 +154,6 @@ class RenderPressMenuRegion extends RenderProxyBoxWithHitTestBehavior {
   @override
   void detach() {
     _forget();
-    _opened = null;
     super.detach();
   }
 }

@@ -584,11 +584,10 @@ class TimelineLayerControlsRow extends StatelessWidget {
           // menu after the very pick its tap makes. Its controls keep their
           // presses — a press a control owns opens nothing.
           child: PressMenuRegion(
-            onMenu: (menuContext, at, held) {
+            onMenu: (menuContext, held) {
               final id = layerIdNow(context, layer.id);
               return PressMenuScope.maybeOf(menuContext)?.row(
                     menuContext,
-                    at,
                     held,
                     pressMenuRow?.call(id) ?? LayerRowAddress(id),
                     pick: () => onSelectLayer(id),

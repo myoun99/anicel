@@ -3331,10 +3331,9 @@ class _StoryboardLabelShell extends StatelessWidget {
       return strip;
     }
     return PressMenuRegion(
-      onMenu: (menuContext, at, held) =>
+      onMenu: (menuContext, held) =>
           PressMenuScope.maybeOf(menuContext)?.row(
             menuContext,
-            at,
             held,
             row,
             pick: () => onTap?.call(),
@@ -3935,15 +3934,14 @@ Positioned _storyboardRowPressLayer({
     // I-188: held or right-clicked, the frame's press menu — after the
     // tap's own pick, so it stands where a tap would.
     child: PressMenuRegion(
-      onMenu: (menuContext, localPosition, held) {
-        final frame = frameAt(localPosition);
+      onMenu: (menuContext, held) {
+        final frame = frameAt(held.at);
         return frame != null &&
             (PressMenuScope.maybeOf(menuContext)?.frame(
                   menuContext,
-                  localPosition,
                   held,
                   pick: () => onStand == null
-                      ? pick(localPosition, frame)
+                      ? pick(held.at, frame)
                       : onStand(row, frame),
                 ) ??
                 false);
@@ -5715,18 +5713,13 @@ class _StoryboardTrackRow extends KeptPiece {
   /// The cut's press menu, for a press on a block — none in a gap, where no
   /// cut is. Its pick is the down's own: it stands on the cut pressed, and
   /// inside the live selection it stays ([_pressDownGated]'s move rung).
-  bool _openCutMenu(
-    BuildContext context,
-    Offset localPosition,
-    HeldPress held,
-  ) {
-    final frame = _frameAtX(localPosition.dx);
+  bool _openCutMenu(BuildContext context, HeldPress held) {
+    final frame = _frameAtX(held.at.dx);
     if (_cutAtFrame(frame) == null) {
       return false;
     }
     return PressMenuScope.maybeOf(context)?.cut(
           context,
-          localPosition,
           held,
           pick: () {
             if (!_isSelectedAt(frame)) {

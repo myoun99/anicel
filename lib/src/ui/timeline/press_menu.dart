@@ -53,18 +53,16 @@ class PanelPressMenus implements PressMenus {
   @override
   bool frame(
     BuildContext context,
-    Offset at,
     HeldPress held, {
     required VoidCallback pick,
-  }) => _open(context, at, held, PressMenuNoun.frame, pick);
+  }) => _open(context, held, PressMenuNoun.frame, pick);
 
   @override
   bool cut(
     BuildContext context,
-    Offset at,
     HeldPress held, {
     required VoidCallback pick,
-  }) => _open(context, at, held, PressMenuNoun.cut, pick);
+  }) => _open(context, held, PressMenuNoun.cut, pick);
 
   /// 「그것의 메뉴」 (I-188-Q1 a) for a row means the shared pill's rows act
   /// on THAT row — copy, delete, Edit's rename — and they act on the row
@@ -74,11 +72,10 @@ class PanelPressMenus implements PressMenus {
   @override
   bool row(
     BuildContext context,
-    Offset at,
     HeldPress held,
     TimelineRowAddress row, {
     required VoidCallback pick,
-  }) => _open(context, at, held, PressMenuNoun.layer, () {
+  }) => _open(context, held, PressMenuNoun.layer, () {
     pick();
     final rows = session.rowSelectionVerbs;
     if (!rows.rowIsSelected(row)) {
@@ -98,7 +95,6 @@ class PanelPressMenus implements PressMenus {
   /// its own (`RowSelection`).
   bool _open(
     BuildContext context,
-    Offset at,
     HeldPress held,
     PressMenuNoun noun,
     VoidCallback pick,
@@ -110,7 +106,6 @@ class PanelPressMenus implements PressMenus {
       showPressMenu(
         context,
         entries: entries,
-        at: at,
         held: held,
         onClosed: session.clearTimelineSelections,
       ),
