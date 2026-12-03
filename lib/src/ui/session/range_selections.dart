@@ -1176,7 +1176,7 @@ class RangeSelections {
   /// the band, and the snap grows the start over it; taken, the anchor would
   /// go after the block and the pull would never run out.
   void growOverTheBlocksItHolds() {
-    final held = _bandOverTheBlocksItHolds();
+    final held = _bandOverTheBlocksItHolds(cutRows: _blockRowsOf);
     if (held == null) {
       return;
     }
@@ -1199,8 +1199,10 @@ class RangeSelections {
   /// a-conte-block-dragged-to-another-row-moves-one-row-only: a one-cell
   /// block carried onto the conte showed 1–24 under a band of one cell, and
   /// the next press on its frame 5 swept a new band instead of carrying it).
+  ///
+  /// Each row of the band by its own blocks ([_ownBlockRowsOf]).
   void standOnTheBlocksItHolds() {
-    final held = _bandOverTheBlocksItHolds();
+    final held = _bandOverTheBlocksItHolds(cutRows: _ownBlockRowsOf);
     if (held == null) {
       return;
     }
@@ -1215,15 +1217,20 @@ class RangeSelections {
   }
 
   /// THE live band — the cut's or the track's — where it stands, the shared
-  /// snap ([snapSpanToBlocks]) of it over the blocks the rows it swept hold
-  /// now, whichever axis it is in: a cut's cells, an S row's sounds, the cut
+  /// snap ([snapSpanToBlocks]) of it over the blocks its rows hold now,
+  /// whichever axis it is in: a cut's cells, an S row's sounds, the cut
   /// row's cuts, a conte row's panels — and how a span is written back to
-  /// it. Null when there is no band, or it covers nothing.
+  /// it. Null when there is no band, or it covers nothing. A cut's band
+  /// snaps over the rows [cutRows] names for the rows it swept.
   ({FrameSpan band, RangeSpan snapped, void Function(FrameSpan span) write})?
-  _bandOverTheBlocksItHolds() {
+  _bandOverTheBlocksItHolds({
+    required List<({Layer layer, List<({int start, int endExclusive})> runs})>
+    Function(Iterable<LayerId> swept)
+    cutRows,
+  }) {
     if (_selection.frameRangeSelection.value case final inCut?) {
       final snapped = snapSpanToRowsBlocks(
-        rows: _blockRowsOf(inCut.spanLayerIds),
+        rows: cutRows(inCut.spanLayerIds),
         anchorIndex: inCut.startIndex,
         headIndex: inCut.endIndexExclusive - 1,
       );
@@ -1280,6 +1287,22 @@ class RangeSelections {
     for (final id in ids)
       if (_project.rangeLayerById(id) case final layer?)
         (layer: layer, runs: _rowSpans.aggregateRunsForRow(layer)),
+  ];
+
+  /// The rows of [ids], each by the blocks it owns — a folder's row none:
+  /// the rows it carried ride by the move's delta, as the band does, so the
+  /// band stands on them as it is (F-311, `rowsHeldByFolderRowsOf`).
+  ///
+  /// 🚨NOT A FOLDER'S BLOCK (master red 2026-12-03, a_folder_block_is_
+  /// what_its_rows_hold_test): what a folder's rows make together joins a
+  /// block the move put down to one it left where it stood, where the two
+  /// come to touch, and the band stood over both — a's run at 8, another
+  /// run, touched b's block moved to 4..8, and a band of 2..8 landed 2..10.
+  List<({Layer layer, List<({int start, int endExclusive})> runs})>
+  _ownBlockRowsOf(Iterable<LayerId> ids) => [
+    for (final id in ids)
+      if (_project.rangeLayerById(id) case final layer?)
+        (layer: layer, runs: const []),
   ];
 
   /// D40: whether the standing row has an authored span for
