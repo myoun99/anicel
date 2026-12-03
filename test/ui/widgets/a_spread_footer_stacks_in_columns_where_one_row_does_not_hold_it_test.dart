@@ -13,6 +13,7 @@ void main() {
     List<String> left = const ['Files', 'Folder'],
     List<String> right = const ['Cancel', 'Import'],
     Widget? between,
+    double? width,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = Size(screenWidth, 900);
@@ -28,6 +29,7 @@ void main() {
         home: Scaffold(
           body: AppWindow(
             title: 'Window under test',
+            width: width,
             body: const SizedBox(height: 100),
             leadingActions: [for (final label in left) action(label)],
             footerBetween: between,
@@ -81,11 +83,46 @@ void main() {
     expect((files.left, files.right), (cancel.left, cancel.right));
     expect((folder.left, folder.right), (import.left, import.right));
     expect(folder.left - files.right, 8);
+    final window = tester.getRect(
+      find
+          .descendant(of: find.byType(Dialog), matching: find.byType(Material))
+          .first,
+    );
+    expect(
+      window.bottom - import.bottom,
+      10,
+      reason: 'the footer holds both rows, its padding under the bottom one',
+    );
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.byKey(const ValueKey<String>('Import')));
     await tester.pump();
     expect(pressed, ['Import']);
+  });
+
+  testWidgets('a window handed a width still widens to hold its ends on one '
+      'row where the screen has room — asking nothing of what lies between', (
+    tester,
+  ) async {
+    await pumpWindow(
+      tester,
+      screenWidth: 1600,
+      width: 200,
+      between: LayoutBuilder(
+        builder: (context, room) =>
+            const SizedBox(key: ValueKey<String>('between'), height: 4),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    final [files, folder, cancel, import] = [
+      for (final key in ['Files', 'Folder', 'Cancel', 'Import'])
+        rectOf(tester, key),
+    ];
+    expect(
+      {files.center.dy, folder.center.dy, cancel.center.dy, import.center.dy},
+      hasLength(1),
+    );
+    expect(rectOf(tester, 'between').width, 0, reason: 'no wider than one row');
   });
 
   testWidgets('the cells no button takes are what lies between — beside '

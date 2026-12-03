@@ -490,7 +490,7 @@ class AppWindow extends StatelessWidget {
     leading: leadingActions.length,
     children: [
       for (final action in leadingActions) AppWindowActionButton(action),
-      footerBetween ?? const SizedBox.shrink(),
+      _LendsNoWidth(child: footerBetween ?? const SizedBox.shrink()),
       for (final action in _laidActions) AppWindowActionButton(action),
     ],
   );
@@ -656,80 +656,42 @@ class _RenderSpreadFooter extends RenderBox
     return [...left, ...right].fold(0.0, (sum, b) => sum + _said(b) + _gap);
   }
 
+  /// The one thing the window asks of its footer ([_WideEnoughForItsWords])
+  /// — no height, nor a least width: it asks none of the rest of itself
+  /// ([_LendsNoWidth]).
   @override
   double computeMaxIntrinsicWidth(double height) => _oneRow;
 
-  /// The two rows' least: as many columns as the longer end has, each as
-  /// wide as the widest button's longest word.
-  @override
-  double computeMinIntrinsicWidth(double height) {
-    final (:left, between: _, :right) = _ends;
-    final columns = math.max(left.length, right.length);
-    final widest = [
-      ...left,
-      ...right,
-    ].fold(0.0, (most, b) => math.max(most, b.getMinIntrinsicWidth(height)));
-    return math.max(0.0, columns * widest + (columns - 1) * _gap);
-  }
-
-  @override
-  double computeMinIntrinsicHeight(double width) =>
-      computeMaxIntrinsicHeight(width);
-
-  @override
-  double computeMaxIntrinsicHeight(double width) => _arrange(
-    BoxConstraints(maxWidth: width),
-    (child, cell) =>
-        Size(cell.maxWidth, child.getMaxIntrinsicHeight(cell.maxWidth)),
-  ).height;
-
-  @override
-  Size computeDryLayout(BoxConstraints constraints) =>
-      _arrange(constraints, ChildLayoutHelper.dryLayoutChild);
-
   @override
   void performLayout() {
-    size = _arrange(constraints, ChildLayoutHelper.layoutChild, place: true);
-  }
-
-  /// The footer in [constraints], each child sized by [sized] — and put
-  /// where it stands when [place].
-  Size _arrange(
-    BoxConstraints constraints,
-    Size Function(RenderBox child, BoxConstraints cell) sized, {
-    bool place = false,
-  }) {
     final width = constraints.maxWidth.isFinite
         ? constraints.maxWidth
         : _oneRow;
     final cells = _oneRow <= width ? _onOneRow(width) : _onTwoRows(width);
     final sizes = [
       for (final cell in cells)
-        sized(
+        ChildLayoutHelper.layoutChild(
           cell.child,
           BoxConstraints.tightFor(
             width: cell.width,
           ).copyWith(maxHeight: constraints.maxHeight),
         ),
     ];
-    final rows = cells.fold(0, (most, cell) => math.max(most, cell.row + 1));
-    final heights = List.filled(rows, 0.0);
+    final heights = [0.0, 0.0];
     for (final (i, cell) in cells.indexed) {
       heights[cell.row] = math.max(heights[cell.row], sizes[i].height);
     }
-    if (place) {
-      for (final (i, cell) in cells.indexed) {
-        final top = [
-          for (var row = 0; row < cell.row; row++) heights[row] + _gap,
-        ].fold(0.0, (sum, h) => sum + h);
-        (cell.child.parentData! as _SpreadFooterParentData).offset = Offset(
-          cell.x,
-          top + (heights[cell.row] - sizes[i].height) / 2,
-        );
-      }
+    final tops = [0.0, heights[0] + _gap];
+    for (final (i, cell) in cells.indexed) {
+      (cell.child.parentData! as _SpreadFooterParentData).offset = Offset(
+        cell.x,
+        tops[cell.row] + (heights[cell.row] - sizes[i].height) / 2,
+      );
     }
-    final height = heights.fold(0.0, (sum, h) => sum + h) + (rows - 1) * _gap;
-    return constraints.constrain(Size(width, height));
+    final twoRows = cells.any((cell) => cell.row == 1);
+    size = constraints.constrain(
+      Size(width, twoRows ? tops[1] + heights[1] : heights[0]),
+    );
   }
 
   /// One row: the left end from the left, the right end from the right,
