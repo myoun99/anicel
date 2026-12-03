@@ -76,8 +76,8 @@ void main() {
     expect(
       images(),
       containsAll([
-        (mirror.value, mirrorCel.value),
-        (base.value, baseCel.value),
+        (mirror.value, mirrorCel.spelling),
+        (base.value, baseCel.spelling),
       ]),
       reason: 'each cel shows the other\'s picture, where it still is',
     );
@@ -91,6 +91,6 @@ void main() {
       reason: 'the brush followed the picture to the row it landed on — as '
           'a block carried across rows takes it',
     );
-    expect(images(), contains((base.value, baseCel.value)));
+    expect(images(), contains((base.value, baseCel.spelling)));
   });
 }
