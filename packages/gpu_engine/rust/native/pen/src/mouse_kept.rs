@@ -35,7 +35,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::points::{Lost, book};
-use crate::points_win::{Move, around, mouse_history, mouse_lost, newer_than, now_micros, told_alike};
+use crate::points_win::{Move, around, made_at, mouse_history, mouse_lost, newer_than, now_micros, told_alike};
 use crate::receiver::{self, Work};
 
 /// How often the history is read while a button is down: well inside the
@@ -216,12 +216,27 @@ fn hear_sent(kept: &mut Option<Kept>) {
     }
 }
 
-/// Starts keeping from a press at `at`: what was read before it let go of,
-/// and the receiver reading from now on ([`Work::Keep`]).
+/// Starts keeping from a press at `at`, made when its message was
+/// ([`made_at`]): what was read before it let go of, and the receiver
+/// reading from now on ([`Work::Keep`]).
+///
+/// 🚨KEPT FROM WHEN THE PRESS WAS MADE, NOT WHEN IT WAS HANDLED (🐞검증/서피스
+/// 2026-12-03, card every-path-takes-every-point-the-os-saw): the moves made
+/// between are heard at the first read, and are timed evenly since the press
+/// ([`Kept::hear`]). Kept from the handling, a UI that stood took every move
+/// of the stand as made in the 4 ms before that read, and the steadied line,
+/// which closes on the pen as the pen's time goes on, ran on the way the
+/// bunch went past a turn made in it and swung back after it.
+/// 🔬Surface Pro 11, a synthetic cursor moved a step every 31 ms (the
+/// median) under a UI kept busy: every stroke of four knotted at its first
+/// bend, and none of three whose first step waited 1.5 s after the press. A
+/// test of the line alone (6 px steps, the default brush): 0 px off the way
+/// while the bunch ended before the bend, 3.6 px with three moves of it past
+/// the bend, 26 px with fourteen. ↩️Kept from when the press was handled.
 pub(crate) fn press(at: Move) {
     let mut kept = kept();
     hear_sent(&mut None);
-    *kept = Some(Kept::from(at, now_micros()));
+    *kept = Some(Kept::from(at, made_at(at.2)));
     KEEPING.store(true, Ordering::SeqCst);
     drop(kept);
     receiver::now(Work::Keep, KEEP_EVERY);

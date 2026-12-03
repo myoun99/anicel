@@ -23,6 +23,7 @@ use std::sync::{Mutex, PoisonError};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::{ClientToScreen, ScreenToClient};
 use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency};
+use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GMMP_USE_DISPLAY_POINTS, GetMouseMovePointsEx, MOUSEMOVEPOINT,
 };
@@ -202,6 +203,15 @@ pub(crate) fn now_micros() -> i64 {
     // SAFETY: a local to write.
     let _ = unsafe { QueryPerformanceCounter(&mut count) };
     micros_of(count as u64)
+}
+
+/// When a message made at `time` on the message clock was made, on the
+/// clock the points are stamped by ([`now_micros`]): now, less how long ago
+/// that was on the message clock — which steps 15.6 ms.
+pub(crate) fn made_at(time: u32) -> i64 {
+    // SAFETY: takes nothing.
+    let ticks = unsafe { GetTickCount() };
+    now_micros() - i64::from(ticks.wrapping_sub(time)) * 1000
 }
 
 /// A performance count in microseconds.

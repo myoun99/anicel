@@ -1054,19 +1054,58 @@ fn a_press_drains_the_queue_before_its_point_is_read() {
     assert_eq!(count, 1, "the contact heard at the press, not a drain later");
 }
 
+/// The message `window`'s thread takes next, posted now, waited on for
+/// `wait` before it is taken: the thread's message clock at its post
+/// (`GetMessageTime`) — as a message the UI took late.
+fn a_message_taken_after(window: &AppWindow, wait: std::time::Duration) {
+    // SAFETY: the window shown.
+    let _ = unsafe { PostMessageW(Some(window.0), WM_NULL, WPARAM(0), LPARAM(0)) };
+    std::thread::sleep(wait);
+    let mut message = MSG { message: u32::MAX, ..MSG::default() };
+    for _ in 0..64 {
+        // SAFETY: the window shown, and a local.
+        let _ = unsafe { PeekMessageW(&mut message, Some(window.0), 0, 0, PM_REMOVE) };
+        if message.message == WM_NULL {
+            return;
+        }
+    }
+}
+
+/// The message clock steps 15.6 ms: a message's time, and the tick it is
+/// handled at, are each that far from the moment at most.
+const A_TICK_EITHER_WAY: i64 = 32_000;
+
 #[test]
 fn a_mouse_press_in_the_view_keeps_its_history_till_the_capture_goes() {
     let (_driver, _turn) = driver();
     let window = AppWindow::show();
     let before = crate::points_win::now_micros();
+    a_message_taken_after(&window, std::time::Duration::ZERO);
     crate::points_win::hear(window.0, WM_LBUTTONDOWN, WPARAM(0), LPARAM(0));
     let (pressed, read_at) = (crate::mouse_kept::keeping(), crate::mouse_kept::read_at());
     let after = crate::points_win::now_micros();
     crate::points_win::hear(window.0, WM_CAPTURECHANGED, WPARAM(0), LPARAM(0));
     assert!(pressed, "kept from the press");
     let read_at = read_at.unwrap_or_default();
-    assert!((before..=after).contains(&read_at), "heard from the press on: {before} ≤ {read_at} ≤ {after}");
+    let from = before - A_TICK_EITHER_WAY;
+    assert!((from..=after).contains(&read_at), "heard from the press on: {from} ≤ {read_at} ≤ {after}");
     assert!(!crate::mouse_kept::keeping(), "let go with the capture");
+}
+
+// 🚨A PRESS THE UI TOOK LATE IS KEPT FROM WHEN IT WAS MADE (mouse_kept.rs
+// `press`): the moves made while it waited are timed since then, not all
+// in the 4 ms before the first read.
+#[test]
+fn a_press_taken_late_is_kept_from_when_its_message_was_made() {
+    let (_driver, _turn) = driver();
+    let window = AppWindow::show();
+    let posted = crate::points_win::now_micros();
+    a_message_taken_after(&window, std::time::Duration::from_millis(600));
+    crate::points_win::hear(window.0, WM_LBUTTONDOWN, WPARAM(0), LPARAM(0));
+    let read_at = crate::mouse_kept::read_at().unwrap_or_default();
+    crate::points_win::hear(window.0, WM_CAPTURECHANGED, WPARAM(0), LPARAM(0));
+    let off = read_at - posted;
+    assert!(off.abs() <= A_TICK_EITHER_WAY, "kept from the press's post, not its taking: {} ms off", off / 1000);
 }
 
 // 🔬A held button's history is read every 4 ms, not at the system's clock
