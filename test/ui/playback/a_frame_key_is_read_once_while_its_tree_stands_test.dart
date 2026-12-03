@@ -371,6 +371,33 @@ void main() {
     });
   });
 
+  testWidgets('a frame read anew since it was weighed is made of its tree '
+      'stacked anew — never the one held for the reading before', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final (:pictures, :stacked) = picturesOf(stamp: () => 'still');
+      final before = aCut();
+      await pictures.readIn(at(before, 0));
+      await pictures.bytesToMake(at(before, 0));
+      expect(pictures.treesInTheMaking, 1, reason: '⛔premise');
+      final weighed = stacked.single;
+
+      // The same id, another cut: the reading the tree was held under goes.
+      final made = await pictures.make(
+        at(aCut(), 0),
+        shouldAbort: () => false,
+      );
+
+      expect(made, isTrue, reason: '⛔premise');
+      expect(
+        stacked.single,
+        weighed + 2,
+        reason: 'its reading read anew, and its tree stacked anew for it',
+      );
+    });
+  });
+
   testWidgets('a tree a frame was weighed by and not made of goes as the '
       'walk rests', (tester) async {
     await tester.runAsync(() async {
