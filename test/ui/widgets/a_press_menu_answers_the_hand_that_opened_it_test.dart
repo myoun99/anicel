@@ -320,6 +320,40 @@ void main() {
     expect(closed, 1);
   });
 
+  testWidgets('a press menu with nothing in it does not open, and is never '
+      'done', (tester) async {
+    var done = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: PressMenuRegion(
+            onMenu: (context, held) {
+              unawaited(
+                showPressMenu(
+                  context,
+                  held: held,
+                  onClosed: () => done += 1,
+                  entries: const [],
+                ),
+              );
+              return true;
+            },
+            child: const SizedBox.expand(),
+          ),
+        ),
+      ),
+    );
+    final hand = await tester.startGesture(
+      const Offset(100, 100),
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryMouseButton,
+    );
+    await hand.up();
+    await tester.pumpAndSettle();
+    expect(find.byType(PopupMenuItem<PanelFlyoutItem>), findsNothing);
+    expect(done, 0);
+  });
+
   testWidgets('🗣️I-188: a row that opens a window is done once the window '
       'is — not before', (tester) async {
     await pumpRegion(tester);
