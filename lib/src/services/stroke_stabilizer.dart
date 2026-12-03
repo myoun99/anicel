@@ -127,6 +127,10 @@ class StrokeStabilizer {
   /// Where the line has got to, and what it reads there.
   PenPoint get brush => _brush;
 
+  /// The pen time the line stands at: the latest sample's, or as far past
+  /// it as the frames took the line on since ([lookAtFrame]).
+  Duration get brushAt => _brushAt;
+
   /// The line has reached the pen and nothing moves it until the pen does.
   bool get settled => _brush == _pen;
 

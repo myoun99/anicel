@@ -15,6 +15,7 @@ import '../widgets/static_raster.dart';
 import '../widgets/still_raster.dart';
 import 'engine_behind.dart';
 import 'measurement_mode.dart';
+import 'pen_into_the_line.dart';
 import 'pointer_clock.dart';
 import 'row_picture_steps.dart';
 import 'screen_asked.dart';
@@ -106,6 +107,7 @@ class FrameStatsSnapshot {
     required this.firstUpP50,
     required this.firstUpWorst,
     required this.landing,
+    required this.penIntoTheLine,
     required this.warmsPerSecond,
     required this.warmP50,
     required this.warmP95,
@@ -331,6 +333,14 @@ class FrameStatsSnapshot {
   final double firstUpP50;
   final double firstUpWorst;
   final Landing? landing;
+
+  /// The times the newest stroke's pen samples went into its line
+  /// ([PenIntoTheLine]) — null till one went in since a press.
+  ///
+  /// 🐞검증/서피스 2026-12-03 (card every-path-takes-every-point-the-os-saw):
+  /// a mouse's line still looped at its first bend, and nothing said
+  /// whether the line was handed its samples bunched in time.
+  final PenIntoTheLineSaid? penIntoTheLine;
 
   /// The playback warmer's pictures made a second, and how long each of
   /// the newest took from the ask to its landing ([WarmSteps]) — a frame's
@@ -643,6 +653,7 @@ abstract final class FrameStats {
     StrokeSteps.forget();
     WarmSteps.forget();
     RowPictureSteps.forget();
+    PenIntoTheLine.forget();
     latest.value = null;
   }
 
@@ -937,6 +948,7 @@ abstract final class FrameStats {
       firstUpP50: _percentileMillis(firstUps, 0.50),
       firstUpWorst: _percentileMillis(firstUps, 1.0),
       landing: StrokeSteps.landing,
+      penIntoTheLine: PenIntoTheLine.newest,
       warmsPerSecond: aSecond(counted.pictures, before?.pictures),
       warmP50: _percentileMillis(warms, 0.50),
       warmP95: _percentileMillis(warms, 0.95),

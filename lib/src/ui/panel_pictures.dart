@@ -10,6 +10,7 @@ import '../services/camera_frame_corners.dart'
     show CameraView, cameraViewOver, pictureView;
 import '../services/playback/frame_demand.dart';
 import 'canvas/canvas_layer_stack_view.dart' show celAsItself;
+import 'debug/row_picture_steps.dart';
 import 'editor_session_manager.dart';
 import 'export/export_frame_renderer.dart' show exportFrameGround;
 import 'frame_shots.dart';
@@ -120,8 +121,13 @@ class PanelPictures {
     required int width,
   }) => pictureOfShot(() async {
     final view = cameraViewOver(cut.canvasSize.canvasRect);
+    // What of its making each wait was, for a big row's (F-639 ①).
+    final asked = RowPictureSteps.nowMicros;
     await giveWay?.call();
+    final quiet = RowPictureSteps.nowMicros;
+    RowPictureSteps.waited(quiet - asked);
     await session.movieCels.hydrate(cut, frameIndex);
+    RowPictureSteps.hydrated(RowPictureSteps.nowMicros - quiet);
     return frameOnTheEngine(
       session,
       pictures: session.playbackRig.framePictures,

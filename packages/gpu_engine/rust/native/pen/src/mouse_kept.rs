@@ -233,6 +233,10 @@ fn hear_sent(kept: &mut Option<Kept>) {
 /// test of the line alone (6 px steps, the default brush): 0 px off the way
 /// while the bunch ended before the bend, 3.6 px with three moves of it past
 /// the bend, 26 px with fourteen. ↩️Kept from when the press was handled.
+/// ⚠️It did not undo that knot (🤖AI 검증 12-03, the build of this change):
+/// the old kit's four strokes knotted all the same — the press was not
+/// handled late there. What the line is handed, the debug window tells
+/// (PENIN, `PenIntoTheLine`).
 pub(crate) fn press(at: Move) {
     let mut kept = kept();
     hear_sent(&mut None);

@@ -8,6 +8,7 @@ import 'package:gpu_engine/gpu_engine.dart' show GpuSampling, SharedTexture;
 
 import 'package:anicel/main.dart';
 import 'package:anicel/src/core/stroke_by_the_span.dart';
+import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/native/qa_memory.dart';
 import 'package:anicel/src/native/screen_texture.dart';
 import 'package:anicel/src/services/memory_allowance.dart';
@@ -17,6 +18,7 @@ import 'package:anicel/src/ui/debug/frame_stats.dart';
 import 'package:anicel/src/ui/debug/frame_stats_readout.dart';
 import 'package:anicel/src/ui/debug/debug_window.dart';
 import 'package:anicel/src/ui/debug/measurement_mode.dart';
+import 'package:anicel/src/ui/debug/pen_into_the_line.dart';
 import 'package:anicel/src/ui/debug/picture_writes.dart';
 import 'package:anicel/src/ui/debug/pointer_clock.dart';
 import 'package:anicel/src/ui/debug/repaint_cause.dart';
@@ -564,8 +566,9 @@ void main() {
     });
 
     test('the row picture line is the newest pictures\' times, and since a '
-        'row last stood big how many landed, when the newest did and how '
-        'much of it was making (F-639 ①)', () {
+        'row last stood big how many landed, when the newest did, how much '
+        'of it was making, how much of that the wait for the hand\'s quiet, '
+        'and the first\'s apart (F-639 ①)', () {
       MeasurementMode.debugWindow.value = true;
       var now = 0;
       RowPictureSteps.debugMicros = () => now;
@@ -576,10 +579,15 @@ void main() {
       now = 20000;
       RowPictureSteps.stoodBig();
       now = 25000;
+      RowPictureSteps.waited(3000);
+      RowPictureSteps.hydrated(1000);
       RowPictureSteps.landed(15000);
       now = 50000;
+      RowPictureSteps.waited(4000);
+      RowPictureSteps.hydrated(2000);
       RowPictureSteps.landed(20000);
       now = 120000;
+      RowPictureSteps.waited(6000);
       RowPictureSteps.landed(70000);
       FrameStats.debugFeed(<FrameTiming>[_frame(uiMs: 1, rasterMs: 1)]);
       FrameStats.publish();
@@ -592,22 +600,33 @@ void main() {
       );
       expect(
         stats.rowPicturesSinceBig,
-        (landed: 2, lastMicros: 100000, makingMicros: 80000),
+        (
+          landed: 2,
+          lastMicros: 100000,
+          makingMicros: 80000,
+          waitedMicros: 10000,
+          first: (
+            makingMicros: 30000,
+            waitedMicros: 4000,
+            hydratedMicros: 2000,
+          ),
+        ),
         reason: 'the two asked before the row stood big are not of it — '
-            'one landed after; the 20 ms between the other two is the wait',
+            'one landed after; the 20 ms between the other two is the wait. '
+            'Each picture\'s waits are its own: the last told no decode',
       );
-      expect(
-        FrameStatsLines.warm(stats).last,
+      expect(FrameStatsLines.warm(stats).sublist(1), [
         'ROWPIC  p50  30.0  p95  50.0  since big 2 pics  last 100.0 ms  '
-        'making 80.0 ms',
-      );
+            'making 80.0 ms',
+        ' quiet  waits 10.0 ms  first making 30.0  wait 4.0  hydrate 2.0 ms',
+      ]);
 
       now = 130000;
       RowPictureSteps.stoodBig();
       FrameStats.publish();
       expect(
-        FrameStatsLines.warm(FrameStats.latest.value!).last,
-        endsWith('since big —'),
+        FrameStatsLines.warm(FrameStats.latest.value!).sublist(1),
+        [endsWith('since big —'), ' quiet  —'],
         reason: 'stood big again: none landed since',
       );
 
@@ -1307,6 +1326,36 @@ void main() {
       ]) {
         expect(find.text(line), findsOneWidget, reason: line);
       }
+    });
+
+    test('prints the times the newest stroke\'s samples went into its line '
+        '— none till one went in — and where they went most wrong', () {
+      MeasurementMode.debugWindow.value = true;
+      addTearDown(PenIntoTheLine.forget);
+      FrameStats.debugFeed(<FrameTiming>[_frame(uiMs: 1, rasterMs: 1)]);
+      FrameStats.publish();
+      expect(FrameStatsLines.stroke(FrameStats.latest.value!).sublist(10), [
+        'PENIN   —',
+        ' worst  —',
+      ]);
+
+      const millisecond = Duration(milliseconds: 1);
+      PenIntoTheLine.pressed(millisecond * 100);
+      PenIntoTheLine.took(CanvasPoint(x: 0, y: 0), at: millisecond * 112);
+      PenIntoTheLine.took(
+        CanvasPoint(x: 6, y: 0),
+        at: millisecond * 152,
+        lineAt: millisecond * 160,
+      );
+      PenIntoTheLine.took(CanvasPoint(x: 12, y: 0), at: millisecond * 153);
+      FrameStats.publish();
+
+      final stats = FrameStats.latest.value!;
+      expect(stats.penIntoTheLine, PenIntoTheLine.newest);
+      expect(FrameStatsLines.stroke(stats).sublist(10), [
+        'PENIN   3 pts  first +12.0 ms  back 0  late 1 max 8.0',
+        ' worst  gap 40.0 ms #2  fast 6.0 px/ms #3',
+      ]);
     });
 
     testWidgets('says the way the screen reaches Flutter\'s, and why it was '

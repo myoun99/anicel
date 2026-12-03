@@ -1,6 +1,7 @@
 import 'package:gpu_engine/gpu_engine.dart' show GpuCompiles;
 
 import 'frame_stats.dart';
+import 'pen_into_the_line.dart' show PenIntoTheLineSaid;
 import 'row_picture_steps.dart' show RowPicturesSinceBig;
 import 'screen_asked.dart' show screenAskWords;
 import 'screen_check.dart';
@@ -216,7 +217,29 @@ abstract final class FrameStatsLines {
         'max${_ms(stats.firstUpWorst)}',
     ' landed ${_landingWords(stats.landing)}',
     '  wrote ${_didWords(stats.landing?.did)}',
+    // The newest stroke's samples as they went into its line
+    // ([PenIntoTheLine]) — its rows always there.
+    'PENIN   ${_penInWords(stats.penIntoTheLine)}',
+    ' worst  ${_penWorstWords(stats.penIntoTheLine)}',
   ];
+
+  static String _penInWords(PenIntoTheLineSaid? said) => switch (said) {
+    null => '—',
+    final said =>
+      '${said.points} pts  first +${_msOf(said.firstMicros)} ms  '
+          'back ${said.back}  late ${said.late} '
+          'max ${_msOf(said.late == 0 ? null : said.lateMostMicros)}',
+  };
+
+  /// Where the newest stroke's times went most wrong, each at the sample
+  /// it came to: the longest wait between two, the quickest step.
+  static String _penWorstWords(PenIntoTheLineSaid? said) => switch (said) {
+    null => '—',
+    final said =>
+      'gap ${_msOf(said.gapMicros)} ms #${said.gapNth}  '
+          'fast ${said.fastPxPerMs.toStringAsFixed(1)} px/ms '
+          '#${said.fastNth}',
+  };
 
   /// The submits piled on the GPU ([FrameStatsSnapshot.gpuBehind]) and
   /// what the engine's compiler made ([GpuCompiles]).
@@ -243,13 +266,25 @@ abstract final class FrameStatsLines {
     'ROWPIC  p50${_ms(stats.rowPictureP50)}  '
         'p95${_ms(stats.rowPictureP95)}  '
         '${_sinceBigWords(stats.rowPicturesSinceBig)}',
+    // What of that making was the wait for the hand's quiet, and the
+    // first picture's apart — its row always there.
+    ' quiet  ${_quietWords(stats.rowPicturesSinceBig)}',
   ];
 
   static String _sinceBigWords(RowPicturesSinceBig? since) => switch (since) {
     null => 'since big —',
-    (:final landed, :final lastMicros, :final makingMicros) =>
-      'since big $landed pics  last ${_msOf(lastMicros)} ms  '
-          'making ${_msOf(makingMicros)} ms',
+    final since =>
+      'since big ${since.landed} pics  last ${_msOf(since.lastMicros)} ms  '
+          'making ${_msOf(since.makingMicros)} ms',
+  };
+
+  static String _quietWords(RowPicturesSinceBig? since) => switch (since) {
+    null => '—',
+    final since =>
+      'waits ${_msOf(since.waitedMicros)} ms  '
+          'first making ${_msOf(since.first.makingMicros)}  '
+          'wait ${_msOf(since.first.waitedMicros)}  '
+          'hydrate ${_msOf(since.first.hydratedMicros)} ms',
   };
 
   /// The retained raster: the layer and picture caches and the bakes.

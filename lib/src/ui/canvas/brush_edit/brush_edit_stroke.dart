@@ -27,6 +27,7 @@ class _BrushEditStroke {
     // The press at the time the OS saw it ([PenPath]): every point of
     // the line is on the clock its moves are, and its first too.
     final press = PenPath.eventsOf(event).last;
+    PenIntoTheLine.pressed(press.timeStamp);
     final canvasPosition = _onTheShiftLine(pressed);
     final startsInsidePasteboard = _state._isInsidePasteboard(canvasPosition);
     // PEN-12 #4: a TOUCH stroke starts UNCOMMITTED — until it crosses the
@@ -334,6 +335,7 @@ class _BrushEditStroke {
   /// with the readings it is painted with.
   void paintSampleAt(CanvasPoint penPosition, {required Duration at}) {
     final stabilizer = _state._stabilizer;
+    PenIntoTheLine.took(penPosition, at: at, lineAt: stabilizer?.brushAt);
     if (stabilizer == null) {
       advanceStrokeThroughGuides(penPosition);
     } else {

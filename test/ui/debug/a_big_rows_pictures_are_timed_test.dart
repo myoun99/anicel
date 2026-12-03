@@ -1,3 +1,4 @@
+import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -16,6 +17,7 @@ import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/debug/measurement_mode.dart';
 import 'package:anicel/src/ui/debug/row_picture_steps.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/panel_pictures.dart';
 import 'package:anicel/src/ui/session/session_row_button_presses.dart';
 import 'package:anicel/src/ui/storyboard_cut_thumbnail_store.dart';
 
@@ -23,6 +25,7 @@ import 'package:anicel/src/ui/storyboard_cut_thumbnail_store.dart';
 /// debug window's ROWPIC line counts a big row's pictures where they are
 /// made, from the press that stood the row big.
 void main() {
+  opensTheEnginesScreens();
   var now = 0;
   setUp(() {
     MeasurementMode.debugWindow.value = true;
@@ -103,18 +106,63 @@ void main() {
     expect(RowPictureSteps.madeMicros, [30000, 30000]);
     expect(
       RowPictureSteps.sinceBig,
-      (landed: 2, lastMicros: 60000, makingMicros: 60000),
+      (
+        landed: 2,
+        lastMicros: 60000,
+        makingMicros: 60000,
+        waitedMicros: 0,
+        first: (makingMicros: 30000, waitedMicros: 0, hydratedMicros: 0),
+      ),
     );
+  });
+
+  testWidgets('a cel\'s picture tells what of its making was the wait for '
+      'the hand\'s quiet, and what its movie\'s decode', (tester) async {
+    await tester.runAsync(() async {
+      final s = EditorSessionManager(initialProject: createDefaultProject());
+      addTearDown(s.dispose);
+      final cut = s.requireActiveCut;
+      final row = s.layers.firstWhere((layer) => layer.kind.isDrawingCel);
+      // Each read of the clock a millisecond on, and the quiet seven more.
+      RowPictureSteps.debugMicros = () => now += 1000;
+      RowPictureSteps.stoodBig();
+      final askedAt = RowPictureSteps.nowMicros;
+      // A cel nothing was drawn on: nothing of the decode or the engine is
+      // what is pinned here.
+      final cel = s.brushFrameKeyForCut(cut, row.id, const FrameId('empty'));
+      final image = await PanelPictures(
+        session: s,
+        giveWay: () async => now += 7000,
+      ).cel(cut, cel, 0, width: 16);
+      image.dispose();
+      RowPictureSteps.landed(askedAt);
+    });
+
+    final first = RowPictureSteps.sinceBig?.first;
+    expect(first?.waitedMicros, 8000, reason: 'the quiet, and a read');
+    expect(first?.hydratedMicros, 1000, reason: 'a read: no movie here');
   });
 
   test('nothing is counted while the debug window is shut', () {
     MeasurementMode.debugWindow.value = false;
     RowPictureSteps.stoodBig();
+    RowPictureSteps.waited(3000);
+    RowPictureSteps.hydrated(2000);
     now = 5000;
     RowPictureSteps.landed(1000);
     expect(RowPictureSteps.picturesCounted, 0);
     expect(RowPictureSteps.madeMicros, isEmpty);
     expect(RowPictureSteps.sinceBig, isNull);
+
+    MeasurementMode.debugWindow.value = true;
+    RowPictureSteps.stoodBig();
+    now = 9000;
+    RowPictureSteps.landed(6000);
+    expect(
+      RowPictureSteps.sinceBig?.first,
+      (makingMicros: 3000, waitedMicros: 0, hydratedMicros: 0),
+      reason: 'the waits told while it was shut are none of it',
+    );
   });
 
   test('a row pressed big starts the count again; pressed back, it does '
@@ -139,7 +187,13 @@ void main() {
     expect(s.railView.bigRowIds.value, isNot(contains(row)), reason: '⛔전제');
     expect(
       RowPictureSteps.sinceBig,
-      (landed: 1, lastMicros: 4000, makingMicros: 3000),
+      (
+        landed: 1,
+        lastMicros: 4000,
+        makingMicros: 3000,
+        waitedMicros: 0,
+        first: (makingMicros: 3000, waitedMicros: 0, hydratedMicros: 0),
+      ),
       reason: 'a row put back counts nothing of its own',
     );
   });
