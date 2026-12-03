@@ -1508,6 +1508,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           _session.playbackRig.playback,
           scope: transport.scope,
           startFrame: transport.startFrame,
+          selected: transport.selected,
         );
       case EditorActionIds.playbackToStart:
         final transport = panelTransportFor(_session.workingPanel, _session);

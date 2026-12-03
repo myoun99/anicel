@@ -218,6 +218,50 @@ class RangeSelections {
     _selection.clearRowSelection();
   }
 
+  /// Where on the track the live selection lies, and the rows it covers —
+  /// whichever kind swept it: the cut's cells, a lane's keys, the track's
+  /// rows (its cuts among them). Null where none has frames: a run of rows
+  /// names rows alone.
+  ///
+  /// 🚨ONE READING of what a selection is on the track, for the run that
+  /// plays it (playback-plays-the-selected-range, 유저 2026-12-01: 「선택구간만
+  /// 재생 만들자. tvp처럼」) and the take punched into it
+  /// (`EditorVoiceRecording._rangeOnLane`) — 「선택이 재생 · 녹음 ·
+  /// 스크럽에서 무엇인지가 한 법」 (관제 12-01). ⛔The kinds are not ranked:
+  /// one is live at a time ([claimSelection]).
+  SelectionOnTrack? onTrack() {
+    final mediaStart = _project.activeCutMediaStartFrame;
+    if (_selection.trackFrameRangeSelection.value case final rows?) {
+      return (
+        span: (start: rows.startFrame, endExclusive: rows.endFrameExclusive),
+        covers: rows.coversRow,
+      );
+    }
+    if (_selection.frameRangeSelection.value case final cells?) {
+      return (
+        span: (
+          start: cells.startIndex + mediaStart,
+          endExclusive: cells.endIndexExclusive + mediaStart,
+        ),
+        covers: cells.coversRow,
+      );
+    }
+    if (_selection.laneRangeSelection.value case final lanes?) {
+      // A lane's keys are on its row's axis ([ProjectAccess.rowAxisOffset]):
+      // the track's for a track's lane, the cut's for a cut's.
+      final shift = mediaStart - _project.rowAxisOffset(lanes.layerId);
+      return (
+        span: (
+          start: lanes.startIndex + shift,
+          endExclusive: lanes.endIndexExclusive + shift,
+        ),
+        covers: (row) =>
+            row is LaneRowAddress && lanes.coversLane(row.layerId, row.laneId),
+      );
+    }
+    return null;
+  }
+
   /// 🚨THE ONE-SELECTION LAW (유저 확정 2026-08-12): 「선택범위는 하나만
   /// 작동하도록. 프레임셀 선택범위 작동시키고 레이어쪽 선택범위 작동하면
   /// 기존 프레임셀쪽 사라지게. 반대도 마찬가지 (…) 즉 **선택한 상태라는건

@@ -18,6 +18,7 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/playback/frame_demand.dart';
+import 'package:anicel/src/services/playback/playback_lap.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/playback/engine_frame_picture_store.dart';
 import 'package:anicel/src/ui/playback/frame_pictures.dart';
@@ -720,7 +721,7 @@ void main() {
     final pictures = picturesOf(images);
     var playhead = 2;
     final demand = PlayingDemand(
-      totalFrames: 4,
+      lap: const PlaybackLap.whole(4),
       loops: () => true,
       playhead: () => playhead,
       picturesOf: (frame) => [at(frame)],
@@ -757,7 +758,7 @@ void main() {
     final pictures = picturesOf(images);
     var walked = 0;
     final demand = PlayingDemand(
-      totalFrames: 4,
+      lap: const PlaybackLap.whole(4),
       loops: () => true,
       playhead: () => 2,
       picturesOf: (frame) {
@@ -794,7 +795,7 @@ void main() {
       return (
         pictures: picturesOf(images),
         demand: PlayingDemand(
-          totalFrames: 400,
+          lap: const PlaybackLap.whole(400),
           loops: () => true,
           playhead: () => 0,
           picturesOf: (frame) {

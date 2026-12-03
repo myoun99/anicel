@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/timeline_frame_range.dart';
 import 'package:anicel/src/services/audio/audio_conform_pipeline.dart';
+import 'package:anicel/src/services/playback/playback_scope.dart';
 import 'package:anicel/src/ui/audio/audio_conform_store.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/playback/audio_recorder.dart';
@@ -77,18 +78,23 @@ void main() {
     manager.dispose();
   });
 
-  test('🚨REC1-E: a punch the roll is ALREADY PAST is not a punch — the '
-      'window is behind, so there is nothing to count into', () async {
+  test('🚨REC1-E: a punch a PLAYING roll is already past is not a punch — '
+      'the window is behind, so there is nothing to count into', () async {
     final manager = session();
     manager.projectSettings.setProjectFps(4);
     final laneId = manager.activeTrack.seLayers.first.id;
     manager.selectLayer(laneId);
-    // The playhead sits after the range's far edge.
-    manager.selectFrameIndex(20);
     manager.frameRangeSelection.value = TimelineFrameRangeSelection(
       layerId: laneId,
       startIndex: 2,
       endIndexExclusive: 6,
+    );
+    // The run plays past the range's far edge: a take joins it there.
+    // (↩️A stopped playhead past it was this premise — a stopped roll now
+    // starts ahead of the range wherever the playhead stands, pinned below.)
+    manager.playbackRig.playback.play(
+      scope: PlaybackScope.allCuts,
+      startGlobalFrame: 20,
     );
     manager.voiceRecording.debugVoiceRecorderFactory = () => CannedAudioRecorder(takeOfSeconds(1));
     expect(manager.voiceRecording.startVoiceRecording(), VoiceRecordStartResult.started);
@@ -104,6 +110,84 @@ void main() {
     expect(await manager.voiceRecording.stopVoiceRecordingAndPlace(), isNull);
     expect(manager.activeTrack.seLayers.first.audioClips, hasLength(1));
     manager.dispose();
+  });
+
+  group('🗣️scrub-lets-the-frame-selection-go ③ (유저 2026-12-01 「펀치녹음은 '
+      '제안한대로 좋고」): a stopped roll starts the run-up ahead of the '
+      'range, wherever the playhead stands', () {
+    for (final (where, playhead) in [
+      ('past the range', 30),
+      ('inside the range', 15),
+      ('long before the range', 0),
+    ]) {
+      test('🎯the playhead $where', () async {
+        final manager = session();
+        addTearDown(manager.dispose);
+        manager.projectSettings.setProjectFps(4); // 3 s = 12 frames
+        final laneId = manager.activeTrack.seLayers.first.id;
+        manager.selectLayer(laneId);
+        manager.selectFrameIndex(playhead);
+        manager.frameRangeSelection.value = TimelineFrameRangeSelection(
+          layerId: laneId,
+          startIndex: 13,
+          endIndexExclusive: 18,
+        );
+        manager.voiceRecording.debugVoiceRecorderFactory = () =>
+            CannedAudioRecorder(takeOfSeconds(4.0));
+        expect(
+          manager.voiceRecording.startVoiceRecording(),
+          VoiceRecordStartResult.started,
+        );
+
+        expect(
+          manager.playbackRig.playback.playlistFrame,
+          1,
+          reason: 'the roll starts three seconds ahead of the punch at 13',
+        );
+        expect(
+          manager.voiceRecording.voiceRecordCueClips.map(
+            (clip) => clip.startFrame,
+          ),
+          [1, 5, 9],
+          reason: 'the three beeps count down into it, whole',
+        );
+        expect(manager.voiceRecording.voiceRecordStreamerWindow, (
+          startFrame: 1,
+          punchFrame: 13,
+        ));
+        await manager.voiceRecording.stopVoiceRecordingAndPlace();
+      });
+    }
+
+    test('a range less than three seconds from the track\'s head rolls from '
+        'the head', () async {
+      final manager = session();
+      addTearDown(manager.dispose);
+      manager.projectSettings.setProjectFps(4);
+      final laneId = manager.activeTrack.seLayers.first.id;
+      manager.selectLayer(laneId);
+      manager.selectFrameIndex(20);
+      manager.frameRangeSelection.value = TimelineFrameRangeSelection(
+        layerId: laneId,
+        startIndex: 6,
+        endIndexExclusive: 10,
+      );
+      manager.voiceRecording.debugVoiceRecorderFactory = () =>
+          CannedAudioRecorder(takeOfSeconds(3.0));
+      expect(
+        manager.voiceRecording.startVoiceRecording(),
+        VoiceRecordStartResult.started,
+      );
+      expect(manager.playbackRig.playback.playlistFrame, 0);
+      expect(
+        manager.voiceRecording.voiceRecordCueClips.map(
+          (clip) => clip.startFrame,
+        ),
+        [2],
+        reason: 'only the beep that falls after the roll',
+      );
+      await manager.voiceRecording.stopVoiceRecordingAndPlace();
+    });
   });
 
   test('🚨REC1-E: only the beeps that fall AFTER the roll are kept — a '

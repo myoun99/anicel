@@ -3,6 +3,13 @@ import 'held_blocks.dart' show FrameSpan;
 import 'timeline_row_address.dart';
 import 'track_id.dart';
 
+/// Where on its track a live selection lies, and whether it covers a row —
+/// whichever kind swept it (`RangeSelections.onTrack`).
+typedef SelectionOnTrack = ({
+  FrameSpan span,
+  bool Function(TimelineRowAddress row) covers,
+});
+
 /// A selected frame RANGE on a TRACK's GLOBAL frame axis — the storyboard's
 /// rows: the cut row, whose blocks are cuts, and the track-owned SE rows,
 /// whose sounds cross cut boundaries freely.

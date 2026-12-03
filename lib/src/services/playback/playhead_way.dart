@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
+import 'playback_lap.dart';
+
 /// Where a run's playhead goes when its clock says [to]: forwards from
-/// [from], round the end of a run of [total] frames, over every frame on the
-/// way to the clock's — unless a frame on the way [waitsOn] its picture.
+/// [from], round the end of the run's [lap], over every frame on the way to
+/// the clock's — unless a frame on the way [waitsOn] its picture.
 /// Then the run `stands` on the frame before that one, the last on the way
 /// that is there, and `waitsFor` it. `passed` counts the frames gone over
 /// without standing on them: what a run that fell behind its clock dropped.
@@ -54,15 +56,15 @@ import 'dart:math' as math;
 ({int stands, int passed, int? waitsFor}) playheadWay({
   required int from,
   required int to,
-  required int total,
+  required PlaybackLap lap,
   required bool Function(int frame) waitsOn,
   bool everyPicture = false,
 }) {
-  final clockAhead = (to - from) % total;
+  final clockAhead = lap.ahead(from, to);
   final ahead = everyPicture ? math.min(clockAhead, 1) : clockAhead;
   var stands = from;
   for (var step = 0; step < ahead; step += 1) {
-    final next = (stands + 1) % total;
+    final next = lap.fold(stands + 1);
     if (waitsOn(next)) {
       return (stands: stands, passed: math.max(0, step - 1), waitsFor: next);
     }

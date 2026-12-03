@@ -28,6 +28,7 @@ import 'package:anicel/src/services/brush_frame_edit_session_store.dart';
 import 'package:anicel/src/services/brush_frame_editing_coordinator.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
 import 'package:anicel/src/services/playback/frame_demand.dart';
+import 'package:anicel/src/services/playback/playback_lap.dart';
 import 'package:anicel/src/services/cut_frame_composite_plan.dart'
     show resolveExposedFrameAt;
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart'
@@ -806,7 +807,7 @@ void main() {
     setUp(() => playhead = 0);
 
     PlayingDemand run({int Function(Duration)? lead}) => PlayingDemand(
-      totalFrames: 4,
+      lap: const PlaybackLap.whole(4),
       loops: () => true,
       playhead: () => playhead,
       picturesOf: (frame) => [(
@@ -1039,7 +1040,7 @@ void main() {
         );
         scheduler.follow(
           PlayingDemand(
-            totalFrames: 6,
+            lap: const PlaybackLap.whole(6),
             loops: () => true,
             playhead: () => 0,
             picturesOf: (frame) => [(
@@ -1235,7 +1236,7 @@ void main() {
 
         scheduler.follow(
           PlayingDemand(
-            totalFrames: 1,
+            lap: const PlaybackLap.whole(1),
             loops: () => true,
             playhead: () => 0,
             picturesOf: (frame) => [(
@@ -1278,7 +1279,7 @@ void main() {
           );
           scheduler.follow(
             PlayingDemand(
-              totalFrames: 1,
+              lap: const PlaybackLap.whole(1),
               loops: () => true,
               playhead: () => 0,
               picturesOf: (frame) => [(
@@ -1553,7 +1554,7 @@ void main() {
         );
         scheduler.follow(
           PlayingDemand(
-            totalFrames: 40,
+            lap: const PlaybackLap.whole(40),
             loops: () => true,
             playhead: () => playhead,
             picturesOf: (frame) {

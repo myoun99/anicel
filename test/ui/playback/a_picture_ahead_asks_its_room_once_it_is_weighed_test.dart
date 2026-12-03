@@ -5,6 +5,7 @@ import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
 import 'package:anicel/src/services/playback/frame_demand.dart';
+import 'package:anicel/src/services/playback/playback_lap.dart';
 import 'package:anicel/src/ui/playback/playback_pictures.dart';
 import 'package:anicel/src/ui/playback/playback_prerender_scheduler.dart';
 import 'package:anicel/src/ui/quiet_turns.dart';
@@ -118,7 +119,7 @@ void main() {
     addTearDown(scheduler.dispose);
     scheduler.follow(
       PlayingDemand(
-        totalFrames: 8,
+        lap: const PlaybackLap.whole(8),
         loops: () => true,
         playhead: () => 0,
         picturesOf: (frame) => [(

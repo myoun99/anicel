@@ -87,20 +87,24 @@ class DeviceClockLine {
   /// What the run under this arm is ([arm]).
   int _deviceRate = 0;
   int _carriesFor = 0;
+  int _lapFrom = 0;
   int _lapSamples = 0;
 
   /// A new arm: the transport was started afresh, on a device that plays
   /// [deviceRate] samples a second and carries [carriesFor] of them — what
   /// its buffer holds. [lapSamples] is the length of the span a looping
-  /// device wraps through by itself, from the top; 0 for one that plays to
-  /// its end. What was read before is of another run.
+  /// device wraps through by itself, back to [lapFrom] — the sample its lap
+  /// starts on (`PlaybackLap`); 0 for one that plays to its end. What was
+  /// read before is of another run.
   void arm({
     required int deviceRate,
     required int carriesFor,
+    int lapFrom = 0,
     int lapSamples = 0,
   }) {
     _deviceRate = deviceRate;
     _carriesFor = carriesFor;
+    _lapFrom = lapFrom;
     _lapSamples = lapSamples;
     _laps = 0;
     _lastPoint = null;
@@ -148,9 +152,10 @@ class DeviceClockLine {
   }
 
   /// [samples] — a count kept on through every lap, the latency already off
-  /// it — as a place in the lap. Under nothing it is not in the lap yet —
-  /// the sound of the arm has not been heard — and stays where it is; so
-  /// does every count of a device that does not loop.
-  int foldedIntoTheLap(int samples) =>
-      _lapSamples <= 0 || samples < 0 ? samples : samples % _lapSamples;
+  /// it — as a place in the lap. Short of the lap's start it is not in the
+  /// lap yet — the sound of the arm has not been heard — and stays where it
+  /// is; so does every count of a device that does not loop.
+  int foldedIntoTheLap(int samples) => _lapSamples <= 0 || samples < _lapFrom
+      ? samples
+      : _lapFrom + (samples - _lapFrom) % _lapSamples;
 }

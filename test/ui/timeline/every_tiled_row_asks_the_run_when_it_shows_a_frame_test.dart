@@ -14,6 +14,7 @@ import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/playback/frame_demand.dart';
+import 'package:anicel/src/services/playback/playback_lap.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/timeline/timeline_orientation.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_cells_painter.dart';
@@ -75,7 +76,7 @@ void main() {
   /// The film playing from frame 5, round and round: the second cut's own
   /// frame f is the film's 12 + f.
   PlayingDemand filmFromFive() => PlayingDemand(
-    totalFrames: 2 * length,
+    lap: const PlaybackLap.whole(2 * length),
     loops: () => true,
     playhead: () => 5,
     picturesOf: (_) => const [],

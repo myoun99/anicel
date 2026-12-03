@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../models/held_blocks.dart' show FrameSpan;
 import '../../models/working_panel.dart';
 import '../camera/camera_view_toggle_button.dart';
 import '../editor_session_manager.dart';
@@ -9,11 +10,12 @@ import '../storyboard_playhead_mapping.dart'
     show seekStoryboardPlayheadToTrackStart;
 
 /// What a frame panel's transport drives: its playlist, where a play
-/// starts, and where 「처음으로」 goes while the transport is not running
-/// there.
+/// starts, the frames of the track selected — which a play goes round alone
+/// — and where 「처음으로」 goes while the transport is not running there.
 typedef PanelTransport = ({
   PlaybackScope scope,
   int Function() startFrame,
+  FrameSpan? Function() selected,
   VoidCallback skipToStart,
 });
 
@@ -27,11 +29,13 @@ PanelTransport panelTransportFor(
   WorkingPanel.timeline => (
     scope: PlaybackScope.activeCut,
     startFrame: () => session.currentFrameIndex,
+    selected: () => session.rangeSelections.onTrack()?.span,
     skipToStart: () => session.selectFrameIndex(0),
   ),
   WorkingPanel.storyboard => (
     scope: PlaybackScope.allCuts,
     startFrame: () => session.playheadCursors.trackFrameNow() ?? 0,
+    selected: () => session.rangeSelections.onTrack()?.span,
     skipToStart: () => seekStoryboardPlayheadToTrackStart(session),
   ),
 };
@@ -83,6 +87,7 @@ class FramePanelTransport extends StatelessWidget {
       controller: session.playbackRig.playback,
       scope: transport.scope,
       playbackStartFrame: transport.startFrame,
+      playbackSelected: transport.selected,
       onSkipToStart: transport.skipToStart,
       resolveMeterPeaks: () =>
           session.playbackRig.audioDeviceTransport.meterPeaks,

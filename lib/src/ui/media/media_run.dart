@@ -9,6 +9,7 @@ import '../../services/audio/audio_peaks_extractor.dart';
 import '../../services/media/viewer_document.dart';
 import '../../services/playback/behind_its_clock.dart';
 import '../../services/playback/frame_demand.dart';
+import '../../services/playback/playback_lap.dart';
 import '../../services/playback/playback_wait.dart';
 import '../../services/playback/playhead_way.dart';
 import '../playback/audio_windowed_upload.dart' show OutputComing;
@@ -256,7 +257,12 @@ class MediaRun {
     }
     final at = _page.clamp(0, _pageCount - 1);
     return playing
-        ? playingStepOf(page, playhead: at, total: _pageCount, loops: false)
+        ? playingStepOf(
+            page,
+            playhead: at,
+            lap: PlaybackLap.whole(_pageCount),
+            loops: false,
+          )
         : standingStepOf(page, center: at, count: _pageCount);
   }
 
@@ -715,7 +721,7 @@ class MediaRun {
     final (:stands, passed: _, :waitsFor) = playheadWay(
       from: _page,
       to: to,
-      total: _pageCount,
+      lap: PlaybackLap.whole(_pageCount),
       waitsOn: (page) => _wait.holds(page, placed: false),
       everyPicture: everyPicture,
     );

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../../models/app_language.dart' show AppLanguage;
+import '../../models/held_blocks.dart' show FrameSpan;
 import '../../services/persistence/app_documents.dart' show AppStorage;
 import '../audio/sound_cannot_play.dart' show PlaysWithout;
 import '../dialogs/app_confirm_dialog.dart' show showAppNotice;
@@ -83,11 +84,14 @@ Future<bool> askTheOsForTheMicrophone(EditorSessionManager session) async {
 /// The play button's press — and its key's (F-261), so the key does what
 /// the button on the panel being worked in does: the transport playing
 /// THIS [scope] stops, anything else plays [scope] from [startFrame]
-/// (frame 0 without one).
+/// (frame 0 without one) — or round the frames of the track [selected]
+/// alone, from the first of them ([CanvasPlaybackController.play]).
 void playOrStop(
   CanvasPlaybackController controller, {
   required PlaybackScope scope,
   int Function()? startFrame,
+  // Required, so the key cannot press a button that forgot it.
+  required FrameSpan? Function()? selected,
 }) {
   if (controller.isActive &&
       controller.scope == scope &&
@@ -96,7 +100,11 @@ void playOrStop(
     return;
   }
   controller.startOnceTheCanvasLands(
-    () => controller.play(scope: scope, startGlobalFrame: startFrame?.call()),
+    () => controller.play(
+      scope: scope,
+      startGlobalFrame: startFrame?.call(),
+      selected: selected?.call(),
+    ),
   );
 }
 
@@ -149,6 +157,7 @@ class PlaybackTransportControls extends StatelessWidget {
     required this.controller,
     required this.scope,
     this.playbackStartFrame,
+    this.playbackSelected,
     this.onSkipToStart,
     this.resolveMeterPeaks,
     this.isVoiceRecording,
@@ -195,6 +204,10 @@ class PlaybackTransportControls extends StatelessWidget {
   /// Where playback begins in this scope (e.g. the timeline playhead);
   /// defaults to frame 0.
   final int Function()? playbackStartFrame;
+
+  /// The frames of the track selected, which a run plays alone
+  /// ([playOrStop]); null where nothing is.
+  final FrameSpan? Function()? playbackSelected;
 
   /// "To start" while the transport is NOT active here (REC1-B): the host
   /// moves its editing playhead to ITS axis origin — the timeline's is
@@ -424,8 +437,12 @@ class PlaybackTransportControls extends StatelessWidget {
       shortcuts: const [EditorActionIds.playbackToggle],
       isSelected: isPlayingHere,
       icon: Icon(isPlayingHere ? Icons.stop : Icons.play_arrow),
-      onPressed: () =>
-          playOrStop(controller, scope: scope, startFrame: playbackStartFrame),
+      onPressed: () => playOrStop(
+        controller,
+        scope: scope,
+        startFrame: playbackStartFrame,
+        selected: playbackSelected,
+      ),
     );
   }
 

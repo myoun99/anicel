@@ -836,8 +836,8 @@ class EditorSessionManager extends ChangeNotifier
     int startGlobalFrame,
   ) {
     final playback = playbackRig.playback;
-    final totalFrames = playback.totalFrames;
-    if (totalFrames == 0) {
+    final lap = playback.lap;
+    if (lap == null) {
       return;
     }
     final alone = scope == PlaybackScope.activeCut;
@@ -849,7 +849,7 @@ class EditorSessionManager extends ChangeNotifier
     final drawn = drawnFrameCountsOf(repository.requireProject());
     playbackRig.prerenderScheduler.follow(
       PlayingDemand(
-        totalFrames: totalFrames,
+        lap: lap,
         loops: () => playback.loopMode == PlaybackLoopMode.loop,
         playhead: () => playback.playlistFrame,
         picturesOf: alone
@@ -3019,7 +3019,6 @@ class EditorSessionManager extends ChangeNotifier
     cutCommandCoordinator: () => cutCommandCoordinator,
     uiStrings: () => uiStrings,
     projectFrameRate: () => projectSettings.projectFrameRate,
-    activeCutMediaStartFrame: () => activeCutMediaStartFrame,
     editingGlobalFrame: () => editingGlobalFrame,
     gapParkedGlobalFrame: () => editingSession.gapGlobalFrame,
     standingRow: () => currentRow,
@@ -3029,8 +3028,9 @@ class EditorSessionManager extends ChangeNotifier
     mediaAssets: () => mediaPool.mediaAssets,
     rememberMediaFingerprint: mediaFingerprints.rememberMediaFingerprint,
     staging: mediaStagingStore,
-    frameRangeSelection: () => frameRangeSelection,
-    trackFrameRangeSelection: () => trackFrameRangeSelection,
+    // A closure, not a tear-off: the selections reach the run through the
+    // camera, and the run builds this — read at a press, never as it builds.
+    selected: () => rangeSelections.onTrack(),
     notify: notifyListeners,
   );
   @override

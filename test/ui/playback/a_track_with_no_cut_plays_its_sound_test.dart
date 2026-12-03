@@ -102,6 +102,7 @@ void main() {
       s.playbackRig.playback,
       scope: transport.scope,
       startFrame: transport.startFrame,
+      selected: transport.selected,
     );
   }
 

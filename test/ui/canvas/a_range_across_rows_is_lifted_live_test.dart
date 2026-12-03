@@ -1043,7 +1043,11 @@ void main() {
       watchTheBar(tester, onShare: (_) => running.add(playback.isActive));
       final window = await windowBehind(
         tester,
-        () async => playOrStop(playback, scope: PlaybackScope.activeCut),
+        () async => playOrStop(
+          playback,
+          scope: PlaybackScope.activeCut,
+          selected: null,
+        ),
       );
       expect(window?.title, editorActionLabel(EditorActionIds.confirm));
       expect(running, isNotEmpty);
