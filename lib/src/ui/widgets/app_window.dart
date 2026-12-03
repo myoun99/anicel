@@ -47,12 +47,21 @@ class AppWindowAction {
     this.tooltip,
     this.autofocus = false,
     this.resets = false,
+    this.onPressedAt,
   });
 
   final String label;
 
-  /// Null disables the button (nothing selected yet, name still empty).
+  /// Null disables the button (nothing selected yet, name still empty) —
+  /// unless [onPressedAt] presses it.
   final VoidCallback? onPressed;
+
+  /// Pressed with the button's own context, for a press that opens
+  /// something AT the button: the import window's 「파일 추가」 opens the
+  /// open entrance's list over it (I-189-Q1, 유저 2026-12-04: 「「파일 열기
+  /// ▸」 둘째 단」 — the menu's list, by the same code). Where it is set it
+  /// is the press, and [onPressed] is not asked.
+  final void Function(BuildContext button)? onPressedAt;
   final Key? actionKey;
   final AppWindowActionEmphasis emphasis;
 
@@ -83,6 +92,7 @@ class AppWindowAction {
     tooltip: tooltip,
     autofocus: true,
     resets: resets,
+    onPressedAt: onPressedAt,
   );
 }
 
@@ -776,7 +786,9 @@ class AppWindowActionButton extends StatelessWidget {
 
   Widget _built(BuildContext context, FocusNode? focusNode) {
     final hint = action.tooltip;
-    final button = _body(Theme.of(context).colorScheme, focusNode);
+    final at = action.onPressedAt;
+    final pressed = at == null ? action.onPressed : () => at(context);
+    final button = _body(Theme.of(context).colorScheme, focusNode, pressed);
     return hint == null ? button : AppTooltip(message: hint, child: button);
   }
 
@@ -788,12 +800,16 @@ class AppWindowActionButton extends StatelessWidget {
     colorScheme.surfaceContainerLowest,
   );
 
-  Widget _body(ColorScheme colorScheme, FocusNode? focusNode) {
+  Widget _body(
+    ColorScheme colorScheme,
+    FocusNode? focusNode,
+    VoidCallback? pressed,
+  ) {
     final label = Text(action.label);
     return switch (action.emphasis) {
       AppWindowActionEmphasis.primary => FilledButton(
         key: action.actionKey,
-        onPressed: action.onPressed,
+        onPressed: pressed,
         focusNode: focusNode,
         child: label,
       ),
@@ -801,25 +817,25 @@ class AppWindowActionButton extends StatelessWidget {
       // invisible rectangles on the window body. A quiet action reads as a
       // well sunk into the surface — the same level every field already uses
       // — which also puts it a step BELOW the confirm rather than beside it.
-      AppWindowActionEmphasis.quiet => ControlPressClaim(onPressed: action.onPressed, child: TextButton(
+      AppWindowActionEmphasis.quiet => ControlPressClaim(onPressed: pressed, child: TextButton(
         key: action.actionKey,
-        onPressed: silentPress(action.onPressed),
+        onPressed: silentPress(pressed),
         focusNode: focusNode,
         style: TextButton.styleFrom(
           backgroundColor: colorScheme.surfaceContainerLowest,
           foregroundColor:
               resetWearsAccent(
                 resets: action.resets,
-                live: action.onPressed != null,
+                live: pressed != null,
               )
               ? AppColors.accent
               : null,
         ),
         child: label,
       )),
-      AppWindowActionEmphasis.second => ControlPressClaim(onPressed: action.onPressed, child: TextButton(
+      AppWindowActionEmphasis.second => ControlPressClaim(onPressed: pressed, child: TextButton(
         key: action.actionKey,
-        onPressed: silentPress(action.onPressed),
+        onPressed: silentPress(pressed),
         focusNode: focusNode,
         style: TextButton.styleFrom(
           backgroundColor: secondFill(colorScheme),
@@ -827,9 +843,9 @@ class AppWindowActionButton extends StatelessWidget {
         ),
         child: label,
       )),
-      AppWindowActionEmphasis.danger => ControlPressClaim(onPressed: action.onPressed, child: TextButton(
+      AppWindowActionEmphasis.danger => ControlPressClaim(onPressed: pressed, child: TextButton(
         key: action.actionKey,
-        onPressed: silentPress(action.onPressed),
+        onPressed: silentPress(pressed),
         focusNode: focusNode,
         style: TextButton.styleFrom(
           backgroundColor: colorScheme.surfaceContainerLowest,

@@ -37,6 +37,10 @@
 	<string>Anicel</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Records guide voice takes onto the timeline.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Photographs a drawing to bring it into a cut.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Brings pictures from the photo library into a cut.</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

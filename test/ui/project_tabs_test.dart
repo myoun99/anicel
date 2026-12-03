@@ -434,6 +434,7 @@ void main() {
       ),
     ];
     await tapKey(tester, 'top-strip-project-button');
+    await tapKey(tester, 'menu-file-open-from');
     await tester.tap(find.byKey(const ValueKey<String>('menu-file-open')));
     await settleBehindTheWaitWindow(
       tester,
@@ -466,6 +467,7 @@ void main() {
     ];
     final before = projects.sessions.length;
     await tapKey(tester, 'top-strip-project-button');
+    await tapKey(tester, 'menu-file-open-from');
     await tester.tap(find.byKey(const ValueKey<String>('menu-file-open')));
     await settleBehindTheWaitWindow(
       tester,

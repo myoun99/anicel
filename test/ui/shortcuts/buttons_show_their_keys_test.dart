@@ -176,9 +176,15 @@ void main() {
       isNot(tester.getTopLeft(longer).dx),
       reason: 'the widths really differ, or the edge above measured nothing',
     );
+    // 「파일 열기 ▸」 since I-189-Q1 — a second level, no action of its own.
+    expect(
+      find.byKey(const ValueKey<String>('menu-file-open-from')),
+      findsOneWidget,
+      reason: '⛔premise',
+    );
     expect(
       find.descendant(
-        of: find.byKey(const ValueKey<String>('menu-file-open')),
+        of: find.byKey(const ValueKey<String>('menu-file-open-from')),
         matching: find.textContaining('Ctrl'),
       ),
       findsNothing,

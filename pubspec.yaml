@@ -72,6 +72,12 @@ dependencies:
   # lock through pdfrx, every platform registered; named here because lib
   # now imports it.
   url_launcher: ^6.3.2
+  # The photo library and the camera a phone or tablet opens from 「파일
+  # 열기 ▸」 (I-189-Q3, 유저 2026-12-04: 「image_picker(Flutter 팀 공식)」;
+  # downloaded on the user's word in chat the same day, 「허락할게」).
+  # Android's photo picker and iOS's PHPicker ask no permission; the camera
+  # is the system's camera app.
+  image_picker: ^1.2.4
 
 dev_dependencies:
   flutter_test:

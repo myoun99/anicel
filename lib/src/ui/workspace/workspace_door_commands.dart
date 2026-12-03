@@ -13,6 +13,8 @@ import '../sheet/paper_editing.dart';
 /// I-127): the workspace holds the sheets' ink and switches too.
 class WorkspaceDoorCommands {
   VoidCallback? _openFiles;
+  VoidCallback? _openPhotos;
+  VoidCallback? _openCamera;
   VoidCallback? _openFolder;
   ValueSetter<List<FolderGrant>>? _openHanded;
   ValueGetter<PaperEditing?>? _paperEditing;
@@ -23,12 +25,16 @@ class WorkspaceDoorCommands {
   void bind(
     Object owner, {
     required VoidCallback openFiles,
+    required VoidCallback openPhotos,
+    required VoidCallback openCamera,
     required VoidCallback openFolder,
     required ValueSetter<List<FolderGrant>> openHanded,
     ValueGetter<PaperEditing?>? paperEditing,
   }) {
     _owner = owner;
     _openFiles = openFiles;
+    _openPhotos = openPhotos;
+    _openCamera = openCamera;
     _openFolder = openFolder;
     _openHanded = openHanded;
     _paperEditing = paperEditing;
@@ -40,6 +46,8 @@ class WorkspaceDoorCommands {
     }
     _owner = null;
     _openFiles = null;
+    _openPhotos = null;
+    _openCamera = null;
     _openFolder = null;
     _openHanded = null;
     _paperEditing = null;
@@ -49,10 +57,20 @@ class WorkspaceDoorCommands {
   /// none bound — a window then shows its papers without editing them.
   PaperEditing? get paperEditing => _paperEditing?.call();
 
-  /// 「파일 열기」: pick files of any kind, and take each where it goes.
+  /// 「파일 열기 ▸ 파일」: pick files of any kind, and take each where it
+  /// goes.
   void openFiles() => _openFiles?.call();
 
-  /// 「폴더 열기」: pick a folder, and take it in as a cut folder.
+  /// 「파일 열기 ▸ 사진 보관함」 (I-189): pick photos from the device's
+  /// photo library, and take them in as any file.
+  void openPhotos() => _openPhotos?.call();
+
+  /// 「파일 열기 ▸ 카메라」 (I-189): take a photo with the device's camera,
+  /// and take it in as any file.
+  void openCamera() => _openCamera?.call();
+
+  /// 「폴더 열기」: pick a folder, and take in the files directly inside it
+  /// (H93).
   void openFolder() => _openFolder?.call();
 
   /// Files the OS handed the app, each where it goes — as a drop on the

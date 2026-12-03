@@ -237,7 +237,7 @@ abstract final class ProviderDocuments {
 
   /// Starts bringing [uri] into a fresh working copy.
   static ProviderCopy copyIn(String uri) {
-    final destination = _freshWorkingCopy(nameOf(uri));
+    final destination = SessionScratch.freshOpenedCopy(nameOf(uri));
     final refusal = _call('copyDocument', {
       'uri': uri,
       'destinationPath': destination,
@@ -245,7 +245,7 @@ abstract final class ProviderDocuments {
       if (answer?['status'] != 'granted') {
         // What came so far is gone already (the native side drops its part
         // file); the folder made for it goes too.
-        _discardFolderOf(destination);
+        SessionScratch.letOpenedCopyGo(destination);
         return '${answer?['error'] ?? answer?['status'] ?? 'unavailable'}';
       }
       _documentOfCopy[destination] = uri;
@@ -272,7 +272,7 @@ abstract final class ProviderDocuments {
   /// copied, so the one file on this device is the one the saves carry on
   /// in. Answers where it stands now.
   static String adoptAsWorkingCopy(ProviderDocument document, String staged) {
-    final destination = _freshWorkingCopy(document.name);
+    final destination = SessionScratch.freshOpenedCopy(document.name);
     // The room and the staging folder need not share a volume.
     moveFileOnto(staged, destination);
     remember(document);
@@ -281,25 +281,16 @@ abstract final class ProviderDocuments {
     return destination;
   }
 
-  /// [path] is not worked on any more: when it is a working copy, it goes —
-  /// the file and the document's claim on it. Anything else is left alone:
-  /// a real file a picker placed is the person's.
+  /// [path] is not worked on any more: when it is a copy in this run's room
+  /// — a working copy, or a photo brought in beside one — it goes, and a
+  /// document's claim on it with it ([SessionScratch.letOpenedCopyGo]).
+  /// Anything else is left alone: a real file a picker placed is the
+  /// person's.
   static void letGo(String path) {
     final spelled = path.replaceAll(r'\', '/');
     _inStep.remove(spelled);
-    if (_documentOfCopy.remove(spelled) != null) {
-      _discardFolderOf(spelled);
-    }
-  }
-
-  /// The folder of its own a working copy was made in ([_freshWorkingCopy]),
-  /// and whatever it holds.
-  static void _discardFolderOf(String copy) {
-    try {
-      File(copy).parent.deleteSync(recursive: true);
-    } on FileSystemException {
-      // The room is swept when the run ends.
-    }
+    _documentOfCopy.remove(spelled);
+    SessionScratch.letOpenedCopyGo(spelled);
   }
 
   /// The hand-back a save of [workingCopy] ends in — null for a file no
@@ -522,22 +513,6 @@ abstract final class ProviderDocuments {
   }
 
   static const Duration _progressEvery = Duration(milliseconds: 250);
-
-  /// A folder of its own in this run's room, holding a file under the
-  /// document's own name — the name the session, its tab and a backup show.
-  static String _freshWorkingCopy(String name) {
-    final folder =
-        '${SessionScratch.openedFolder().replaceAll(r'\', '/')}/'
-        '${DateTime.now().microsecondsSinceEpoch}';
-    Directory(folder).createSync(recursive: true);
-    return '$folder/${_fileNameFor(name)}';
-  }
-
-  /// [name] as a file name: a provider's name may hold what a path cannot.
-  static String _fileNameFor(String name) {
-    final safe = name.replaceAll(RegExp(r'[/\\:*?"<>|\x00-\x1f]'), '_').trim();
-    return safe.isEmpty ? 'project' : safe;
-  }
 
   static Future<int> _moved(String path) async {
     final answer = await _invokeValue('documentTransferred', {'path': path});

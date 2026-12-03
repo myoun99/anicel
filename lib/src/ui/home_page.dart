@@ -38,6 +38,7 @@ import '../services/persistence/failed_save_copies.dart';
 import '../services/persistence/folder_grant.dart'
     show FolderGrant, handedPath;
 import '../services/persistence/save_failure.dart' show SaveFailure;
+import '../services/persistence/photo_picker.dart' show PhotoPicker;
 import '../services/persistence/app_accent_settings_store.dart';
 import '../services/persistence/app_camera_path_settings_store.dart';
 import '../services/persistence/app_frame_count_settings_store.dart';
@@ -707,6 +708,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // And what the platform hands the running app, while this window is
     // here — a second Anicel's files, another app's share ([HandedFiles]).
     HandedFiles.listen(_openHanded);
+    // And the photos a window handed over while Android closed the app
+    // behind it (I-189) — the app starts again with nothing to answer the
+    // window to, so they come in as a launch's files do.
+    unawaited(PhotoPicker.lostPhotos().then(_openLostPhotos));
     final launchNotice =
         widget.launchNotice ?? _unlessTesting(LaunchNotice.new);
     WidgetsBinding.instance.addPostFrameCallback(
@@ -757,6 +762,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void _openHanded(List<FolderGrant> handed) => unawaited(
     _windowsMayOpen().then((_) => _workspaceDoor.openHanded(handed)),
   );
+
+  /// The photos Android handed back at the start of a run
+  /// ([PhotoPicker.lostPhotos]), through the one door as handed files go.
+  void _openLostPhotos(List<FolderGrant> lost) {
+    if (lost.isNotEmpty && mounted) {
+      _openHanded(lost);
+    }
+  }
 
   /// What a launch opens, one window after the other: on the machine's
   /// first launch its settings ([HomePage.firstLaunch]), then the usage

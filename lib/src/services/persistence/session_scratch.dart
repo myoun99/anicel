@@ -108,6 +108,55 @@ class SessionScratch {
     return '${thisRunsFolder()}/Opened';
   }
 
+  /// Where a FRESH copy named [name] goes in [openedFolder]: a folder of
+  /// its own, so the copy keeps the file's own name — the name a session, a
+  /// tab, a layer and a backup show — beside no other.
+  ///
+  /// ONE law for every copy brought in for this run's reading: a document
+  /// with no filesystem path (`ProviderDocuments`), and a photo the phone's
+  /// photo library or camera handed over (`PhotoPicker`, I-189).
+  ///
+  /// ↩️The folder was named by the microsecond it was made — but a pick of
+  /// many photos makes its copies back to back, and two made in one
+  /// microsecond would share a folder: the second would replace a first of
+  /// its name, and letting one go would take the other with it. The system
+  /// makes each folder new.
+  static String freshOpenedCopy(String name) {
+    final opened = Directory(openedFolder())..createSync(recursive: true);
+    final folder = opened.createTempSync().path.replaceAll(r'\', '/');
+    return '$folder/${_fileNameFor(name)}';
+  }
+
+  /// [name] as a file name: a provider's name may hold what a path cannot.
+  static String _fileNameFor(String name) {
+    final safe = name.replaceAll(RegExp(r'[/\\:*?"<>|\x00-\x1f]'), '_').trim();
+    return safe.isEmpty ? 'project' : safe;
+  }
+
+  /// Whether [path] is a copy [freshOpenedCopy] placed — one that goes
+  /// with this run, so nothing may point at it past the run, and whose
+  /// folder's name is a moment and not the person's.
+  static bool isOpenedCopy(String path) {
+    final room = '${thisRunsFolder()}/Opened'.replaceAll(r'\', '/');
+    final spelled = path.replaceAll(r'\', '/');
+    return spelled.startsWith('$room/') &&
+        spelled.substring(room.length + 1).split('/').length == 2;
+  }
+
+  /// [path] read and no longer wanted: when it is an opened copy
+  /// ([isOpenedCopy]), it goes with the folder of its own. Anything else is
+  /// left alone — a real file is the person's.
+  static void letOpenedCopyGo(String path) {
+    if (!isOpenedCopy(path)) {
+      return;
+    }
+    try {
+      File(path).parent.deleteSync(recursive: true);
+    } on FileSystemException {
+      // The room is swept when the run ends.
+    }
+  }
+
   /// Where an export whose place can only be asked of what is made
   /// (drive-folder-windows-Q1 · F-221) writes its outputs first — until the
   /// window that takes them has answered. This run's only, like everything

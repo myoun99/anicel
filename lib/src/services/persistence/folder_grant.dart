@@ -421,12 +421,15 @@ abstract final class FolderPicker {
   static Future<FolderGrant> Function(String bookmark, GrantKind kind)?
   debugBookmarkResolver;
 
-  static String get _operatingSystem =>
+  /// The OS these rules — and the photo library's (`PhotoPicker`) — are
+  /// read from: the machine's, unless a test names one
+  /// ([debugOperatingSystem]).
+  static String get operatingSystem =>
       debugOperatingSystem ?? Platform.operatingSystem;
 
   /// Whether this platform hands out a folder grant that must be held, as
   /// opposed to a path that simply works.
-  static bool get grantsAreScoped => scopedForPlatform(_operatingSystem);
+  static bool get grantsAreScoped => scopedForPlatform(operatingSystem);
 
   // `referencesExpire` / `referencesExpireForPlatform` are GONE, and the
   // reason is worth keeping.
@@ -480,7 +483,7 @@ abstract final class FolderPicker {
   /// retry against for a full minute, for a method that will never
   /// exist. The coordinator is Apple's, and only Apple's.
   static bool get hasFileCoordinator =>
-      coordinatorForPlatform(_operatingSystem);
+      coordinatorForPlatform(operatingSystem);
 
   @visibleForTesting
   static bool coordinatorForPlatform(String operatingSystem) =>
@@ -496,7 +499,7 @@ abstract final class FolderPicker {
   /// And from [hasFileCoordinator], which names the same two platforms for
   /// a reason of its own. ↩️It was read off the answer's bookmark, which an
   /// Apple answer can lack (its bookmark failed, or a placed output's).
-  static bool get picksAreSandboxed => sandboxedForPlatform(_operatingSystem);
+  static bool get picksAreSandboxed => sandboxedForPlatform(operatingSystem);
 
   @visibleForTesting
   static bool sandboxedForPlatform(String operatingSystem) =>
@@ -555,7 +558,7 @@ abstract final class FolderPicker {
   /// [aSaveWindowAnswersAPathOn] on the machine the app runs on — what
   /// [pickSaveDestination] checks before it opens one.
   static bool get aSaveWindowAnswersAPath =>
-      aSaveWindowAnswersAPathOn(_operatingSystem);
+      aSaveWindowAnswersAPathOn(operatingSystem);
 
   /// Asks the user for a folder.
   ///
@@ -772,7 +775,7 @@ abstract final class FolderPicker {
     }
     if (!aSaveWindowAnswersAPath) {
       throw StateError(
-        '$_operatingSystem has no save window that answers with a path; a '
+        '$operatingSystem has no save window that answers with a path; a '
         'file is made first and placed there (exportFile).',
       );
     }

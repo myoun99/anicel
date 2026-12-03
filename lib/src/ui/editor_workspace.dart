@@ -220,6 +220,8 @@ import 'timeline/timeline_zoom_limits.dart' show TimelineZoomLimits;
 import 'workspace/workspace_bar_commands.dart';
 import 'workspace/workspace_door_commands.dart';
 import '../services/persistence/folder_grant.dart' show FolderGrant, handedPath;
+import '../services/persistence/photo_picker.dart';
+import '../services/persistence/session_scratch.dart' show SessionScratch;
 import '../services/persistence/settings_file.dart' show SettingsFile;
 import '../services/persistence/app_export_settings.dart'
     show AppExport, AppExportSettings;
@@ -1423,6 +1425,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     widget.doorCommands?.bind(
       this,
       openFiles: () => unawaited(_pickAndOpen()),
+      openPhotos: () => unawaited(_takePhotosIn(PhotoSource.library)),
+      openCamera: () => unawaited(_takePhotosIn(PhotoSource.camera)),
       openFolder: () => unawaited(_pickFolderAndOpen()),
       openHanded: (handed) => unawaited(_door.open(context, handed)),
       paperEditing: () {
@@ -2595,6 +2599,36 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
     await _door.open(context, picked, toPool: toPool);
   }
 
+  /// 「파일 열기 ▸ 사진 보관함 · 카메라」 (I-189): what the device's window
+  /// for [source] handed over, through the one door as any file — or the
+  /// cause alone where it handed none (유저 2026-12-04, the message law
+  /// on the drive-folder card: 「그냥 원인만 심플하게」).
+  Future<void> _takePhotosIn(PhotoSource source) async {
+    final pick = await PhotoPicker.pick(source);
+    if (!mounted) {
+      for (final photo in pick.photos) {
+        SessionScratch.letOpenedCopyGo(photo.path!);
+      }
+      return;
+    }
+    if (pick.refused case final refused?) {
+      final strings = AppText.strings;
+      await showAppNotice(
+        context,
+        title: strings.commonNotice,
+        message: switch (refused) {
+          PhotoRefusal.cameraOff => strings.photoCameraOff,
+          PhotoRefusal.noCamera => strings.photoNoCamera,
+          PhotoRefusal.unavailable => strings.photoWindowUnavailable,
+        },
+      );
+      return;
+    }
+    if (pick.photos.isNotEmpty) {
+      await _door.open(context, pick.photos);
+    }
+  }
+
   /// The top strip's 「폴더 열기」: a folder, through the one door as the
   /// files directly inside it, picked together (H93).
   Future<void> _pickFolderAndOpen() async {
@@ -2678,6 +2712,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
       session: widget.session,
       inbox: _importWindowInbox,
       openFiles: () => unawaited(_pickAndOpen()),
+      openPhotos: () => unawaited(_takePhotosIn(PhotoSource.library)),
+      openCamera: () => unawaited(_takePhotosIn(PhotoSource.camera)),
       openFolder: () => unawaited(_pickFolderAndOpen()),
       initialPaths: initialPaths,
       picked: picked,

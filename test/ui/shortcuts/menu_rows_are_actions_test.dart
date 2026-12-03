@@ -90,6 +90,10 @@ void main() {
           // F-282 (유저 2026-10-09): one door for every file, two rows —
           // 「가져오기/배치…」 is gone.
           EditorActionIds.fileOpen,
+          // I-189-Q1 (유저 2026-12-04): 「「파일 열기 ▸」 둘째 단」 — the
+          // photo library and the camera under the file row.
+          EditorActionIds.fileOpenPhotos,
+          EditorActionIds.fileOpenCamera,
           EditorActionIds.fileOpenFolder,
           EditorActionIds.fileSave,
           EditorActionIds.fileSaveAs,
@@ -108,8 +112,10 @@ void main() {
       // Send Feedback under About (I-139, 2026-10-28); 32 with the tool
       // strip's tools alone under Panels (I-128, 2026-10-30); 33 with Engine
       // Stages under Debug (H66, 2026-11-23); 29 with Debug's five switches
-      // one Debug Window (one-debug-window-shows-everything Q2, 2026-11-24).
-      expect(menuActions, hasLength(29));
+      // one Debug Window (one-debug-window-shows-everything Q2, 2026-11-24);
+      // 31 with 「파일 열기 ▸」's photo library and camera (I-189-Q1,
+      // 2026-12-04).
+      expect(menuActions, hasLength(31));
       expect(
         editorActionDefinitions.last.shelf,
         ShortcutShelf.panels,
