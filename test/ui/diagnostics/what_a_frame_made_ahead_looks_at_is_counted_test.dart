@@ -19,12 +19,21 @@ import '../../helpers/draw_on_current_frame.dart';
 /// cels — thawed beside the store, kept hot by no one — so what it holds
 /// while it is made is in no budget's counter. Uncounted, the drawings row
 /// fell and the process held that much more than every row said.
+///
+/// ↩️Till 2026-12-03 a look held the cel's blocks here, and the drawings row
+/// counted them while it did. D′ (card conte-view-playback-costs-three-
+/// times-the-cpu-on-a-1500-cut-file) stores a look's thaw on the engine as
+/// its shell and gives the blocks back: its weight is the tile pool's, and
+/// counted on the drawings row too it would be counted twice. Only blocks
+/// the engine has no room for are adopted here — no test has a driver
+/// refuse a page.
 void main() {
   // The census reads the image cache, and that needs a binding.
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('🚨the cels a frame made ahead looks at are counted with the '
-      'drawings while it holds them, and no more once the walk rests', () async {
+  test('🚨the cels a frame made ahead looks at are held as the engine\'s '
+      'shells, counted on the drawings row no second time, and none once '
+      'the walk rests', () async {
     final session = EditorSessionManager(
       initialProject: createDefaultProject(),
     );
@@ -79,17 +88,21 @@ void main() {
     final looked = pictures.celsLookedAtAhead.toList();
     expect(looked, hasLength(1), reason: '⛔premise: the frame draws the cel');
     expect(store.hotBakedBytes, 0, reason: 'a look keeps nothing hot');
+    final tiles = looked.single.tiles.values;
+    expect(tiles, isNotEmpty, reason: '⛔premise: the cel has ink');
     expect(
-      ownBytesOf(looked.single.tiles.values),
-      greaterThan(0),
-      reason: '⛔premise: the cel owns its tiles — none of one colour',
+      tiles.every((tile) => tile.isOnEngine && !tile.hasItsBytesHere),
+      isTrue,
+      reason: 'the look holds the engine\'s shell, none of its bytes here',
     );
     expect(
       drawingsRow(),
-      before + ownBytesOf(looked.single.tiles.values),
+      before,
+      reason: 'what the engine holds is not counted here again',
     );
 
     pictures.rest();
+    expect(pictures.celsLookedAtAhead, isEmpty, reason: 'the walk rests');
     expect(drawingsRow(), before);
   });
 }
