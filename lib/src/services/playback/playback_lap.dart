@@ -27,8 +27,11 @@ final class PlaybackLap {
   const PlaybackLap.whole(int frames) : this(start: 0, endExclusive: frames);
 
   /// The frames of [window] that [onTrack] — frames of the window's track —
-  /// covers; null where it covers none of them.
-  static PlaybackLap? over(PlaybackWindow window, FrameSpan onTrack) {
+  /// covers; null without one, or where it covers none of them.
+  static PlaybackLap? over(PlaybackWindow window, FrameSpan? onTrack) {
+    if (onTrack == null) {
+      return null;
+    }
     final start = math.max(0, onTrack.start - window.trackStart);
     final end = math.min(
       window.frames,

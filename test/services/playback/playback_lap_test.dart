@@ -58,5 +58,9 @@ void main() {
       expect(PlaybackLap.over(window, (start: 0, endExclusive: 10)), isNull);
       expect(PlaybackLap.over(window, (start: 18, endExclusive: 20)), isNull);
     });
+
+    test('are none where nothing is selected', () {
+      expect(PlaybackLap.over(window, null), isNull);
+    });
   });
 }

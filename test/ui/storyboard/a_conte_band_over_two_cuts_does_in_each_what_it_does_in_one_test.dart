@@ -18,6 +18,7 @@ import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/storyboard_panel.dart';
+import 'package:anicel/src/ui/storyboard_playhead_mapping.dart';
 import 'package:anicel/src/ui/timeline/toolbar_panel_context.dart';
 
 import '../../helpers/storyboard_host.dart';
@@ -457,21 +458,18 @@ void main() {
   // the row in the cut it reaches as a cut's band holds its row wherever
   // the playhead is along it. 🧪Measured 2026-12-02: with the playhead put
   // back in cut one by the ruler, the band stayed lit and copy, cut and
-  // both pastes went dark.
+  // both pastes went dark. ↩️A press on the ruler lets the band go now
+  // (scrub-lets-the-frame-selection-go, 유저 2026-12-01), so the playhead
+  // is put where the ruler puts it, without the ruler's press.
 
-  /// A hand on the ruler at the track's frame [frame]: the playhead goes
-  /// there, and the band stays.
-  Future<void> seek(WidgetTester tester, int frame) async {
-    final ruler = tester.getRect(
-      find.byKey(const ValueKey<String>('storyboard-frame-ruler')),
-    );
-    final conte = conteRowRect(tester, _track.value);
-    final gesture = await tester.startGesture(
-      Offset(conte.left + (frame + 0.5) * ppf(tester), ruler.center.dy),
-      kind: PointerDeviceKind.mouse,
-    );
-    await tester.pump();
-    await gesture.up();
+  /// The playhead put at the track's frame [frame] by the ruler's own seek
+  /// ([seekStoryboardGlobalFrame]): the band stays.
+  Future<void> seek(
+    WidgetTester tester,
+    EditorSessionManager session,
+    int frame,
+  ) async {
+    seekStoryboardGlobalFrame(session, frame);
     await tester.pumpAndSettle();
   }
 
@@ -518,7 +516,7 @@ void main() {
       reason: '⛔전제: a band on cut two\'s panels',
     );
     if (elsewhere) {
-      await seek(tester, 2);
+      await seek(tester, session, 2);
       expect(
         session.activeCutOrNull?.id,
         const CutId('one'),

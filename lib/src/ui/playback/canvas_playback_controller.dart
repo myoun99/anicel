@@ -37,6 +37,16 @@ class ClockReading {
   final bool ended;
 }
 
+/// A run: the cuts it shows, the stretch of its track it plays
+/// ([PlaybackWindow]) and the frames of it its clock goes round
+/// ([PlaybackLap]) — one record, so a run never has the one without the
+/// others.
+typedef _Run = ({
+  List<StoryboardTimelineLayoutEntry> playlist,
+  PlaybackWindow window,
+  PlaybackLap lap,
+});
+
 /// Real-time canvas playback state machine.
 ///
 /// Frame indexes derive from the ticker's wall-clock elapsed time, so when
@@ -226,16 +236,8 @@ class CanvasPlaybackController extends ChangeNotifier
   /// true through it; what stands is the clock, and with it the sound.
   bool get isWaiting => _waitingFor != null;
 
-  /// The run, while one plays: the cuts it shows, the stretch of its track
-  /// it plays ([PlaybackWindow]) and the frames of it its clock goes round
-  /// ([PlaybackLap]) — one field, so a run never has the one without the
-  /// others.
-  ({
-    List<StoryboardTimelineLayoutEntry> playlist,
-    PlaybackWindow window,
-    PlaybackLap lap,
-  })?
-  _run;
+  /// The run, while one plays ([_Run]).
+  _Run? _run;
   PlaybackScope _scope = PlaybackScope.activeCut;
   PlaybackLoopMode _loopMode = PlaybackLoopMode.loop;
   int _baseGlobalFrame = 0;
@@ -302,8 +304,7 @@ class CanvasPlaybackController extends ChangeNotifier
   /// The stretch of its track the run plays; null while nothing plays.
   PlaybackWindow? get window => _run?.window;
 
-  /// The frames of its [window] the run's clock goes round; null while
-  /// nothing plays.
+  /// The frames of [window] the run's clock goes round, as [window] is.
   PlaybackLap? get lap => _run?.lap;
 
   PlaybackPosition? get position {
@@ -346,10 +347,8 @@ class CanvasPlaybackController extends ChangeNotifier
     _vsync = null;
   }
 
-  /// Plays [scope] from [startGlobalFrame] (frame 0 without one) — or, given
-  /// the frames of its track that are [selected], round those alone, from
-  /// the first of them ([PlaybackLap]). A selection that covers none of the
-  /// run's frames plays as none does.
+  /// Plays [scope] from [startGlobalFrame] — or round the frames of its
+  /// track [selected] alone, from the first ([PlaybackLap.over]).
   void play({
     required PlaybackScope scope,
     int? startGlobalFrame,
@@ -359,16 +358,13 @@ class CanvasPlaybackController extends ChangeNotifier
     if (found == null || found.window.frames == 0) {
       return;
     }
-    final onlyThese = selected == null
-        ? null
-        : PlaybackLap.over(found.window, selected);
+    final onlyThese = PlaybackLap.over(found.window, selected);
     final lap = onlyThese ?? PlaybackLap.whole(found.window.frames);
-    final run = (playlist: found.playlist, window: found.window, lap: lap);
     _scope = scope;
-    _run = run;
+    _run = (playlist: found.playlist, window: found.window, lap: lap);
     _droppedFrames = 0;
     _currentGlobalFrame = onlyThese?.start ?? lap.clamp(startGlobalFrame ?? 0);
-    onPlaylistWarmRequested?.call(run.playlist, scope, _currentGlobalFrame);
+    onPlaylistWarmRequested?.call(found.playlist, scope, _currentGlobalFrame);
     onStartsAt?.call(_currentGlobalFrame);
 
     _standHere();
@@ -559,8 +555,7 @@ class CanvasPlaybackController extends ChangeNotifier
   }
 
   /// What the wall clock says [elapsed] after the run's ticker started on
-  /// [_baseGlobalFrame]: the frames that time holds, folded into the run's
-  /// [lap].
+  /// [_baseGlobalFrame]: the frames that time holds, folded into the run.
   ClockReading _wallClock(Duration elapsed, PlaybackLap lap) {
     final frame =
         _baseGlobalFrame + elapsedToGlobalFrame(elapsed, resolveFrameRate());
