@@ -307,6 +307,11 @@ void main() {
       await lend();
       pictures.store.move(from: lent, to: key);
       expect(pictures.store.holds(key), isTrue, reason: '⛔premise: given back');
+      expect(
+        pictures.store.holdsOneStandingOn(key),
+        isFalse,
+        reason: "the frame's own picture stands for no canvas",
+      );
       pictures.store.letGo(key);
       expect(pictures.has(at(0)), isFalse, reason: 'given back, then let go');
 
