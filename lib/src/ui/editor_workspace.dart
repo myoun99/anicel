@@ -1640,11 +1640,14 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
           final camera = session.camera.cameraFrameSize;
           return ui.Size(camera.width.toDouble(), camera.height.toDouble());
         },
-        // A big row's cel (I-187), made while the hand rests as a panel's
-        // picture is.
+        // A big row's cel (I-187), made as the hand lifts — 🗣️유저
+        // 2026-12-04 「굽는거 관계없이 펜업하면 바로 보이게」
+        // (a-row-picture-waits-for-the-bake-after-pen-up). ↩️It waited for
+        // the hand's quiet as a panel's picture does, the gate the warmer
+        // stands behind.
         renderCel: (cut, cel, frameIndex, width) => PanelPictures(
           session: session,
-          giveWay: session.playbackRig.prerenderScheduler.untilQuiet,
+          giveWay: session.playbackRig.prerenderScheduler.untilHandUp,
         ).cel(cut, cel, frameIndex, width: width),
         // Each row's eye from before the solo (a-solo-redraws-the-conte-
         // panel-pictures-Q1).

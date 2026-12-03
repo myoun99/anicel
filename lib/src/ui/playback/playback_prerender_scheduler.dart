@@ -317,6 +317,16 @@ class PlaybackPrerenderScheduler {
   /// a gigabyte; the main PC dropped a stroke's frames 1,006 → 92.
   Future<void> untilQuiet() => _untilQuiet(() => _disposed);
 
+  /// Completes once no hold is open — at once where none is — or the
+  /// scheduler goes: the hand off the glass, not the quiet after it
+  /// ([untilQuiet]). What a picture that is no warming stands behind: a big
+  /// row's (`PanelPictures.cel`), made as the pen lifts.
+  Future<void> untilHandUp() async {
+    while (!_disposed && _inputHolds > 0) {
+      await _untilHoldsClose();
+    }
+  }
+
   /// Outstanding gate/yield waits, cancellable as a group: [cancel],
   /// [follow] and [dispose] flush them so a parked walk resumes at once,
   /// sees its stale generation and exits — no timer outlives the scheduler

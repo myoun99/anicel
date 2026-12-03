@@ -210,6 +210,45 @@ void main() {
     });
   });
 
+  testWidgets('🚨a picture on screen now is laid before the ones made ahead, '
+      'as the frame a screen stands on is — a big row\'s '
+      '(a-row-picture-waits-for-the-bake-after-pen-up)', (tester) async {
+    await tester.runAsync(() async {
+      final images = LayerFrameImageCache(frameStore: storeOf(['a', 'b']));
+      addTearDown(images.dispose);
+      final pictures = picturesOf(images, both: true);
+      final laid = <String>[];
+      final ahead = [
+        for (final (name, picture) in [
+          ('a', at(0)),
+          ('b', at(2)),
+          ('a bare', at(0, paintPaper: false)),
+          ('b bare', at(2, paintPaper: false)),
+        ])
+          pictures
+              .make(picture, shouldAbort: () => false)
+              .then((_) => laid.add(name)),
+      ];
+
+      final shown = await pictures.pictureOf(
+        pictures.stackOf(at(3)),
+        at(3),
+        shouldAbort: () => false,
+        shownNow: true,
+      );
+      laid.add('shown');
+      shown?.release();
+      await Future.wait(ahead);
+
+      expect(shown, isNotNull, reason: 'LIVENESS: made');
+      expect(
+        laid.indexOf('shown'),
+        lessThan(laid.indexOf('b bare')),
+        reason: 'asked last, laid before the last made ahead: $laid',
+      );
+    });
+  });
+
   testWidgets('🚨a panel\'s picture is held for it: let go of by the store '
       'on its way to the show, it stays until the panel releases it (the '
       'store\'s 「HELD BY WHOEVER SHOWS IT」)', (tester) async {

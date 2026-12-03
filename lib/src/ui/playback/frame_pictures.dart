@@ -1212,7 +1212,9 @@ class FramePictures implements PlaybackPictures {
   /// 그림에서 잘라 쓴다」 · 「최대한 하나로 통합」): the frame [nodes] stack for
   /// [picture], under its key ([keyOfStack]) — the canvas's and the warmer's
   /// own wherever they stack the frame alike — and made in the store's line
-  /// as one made ahead is ([make]) where none is there. Null where there is
+  /// as one made ahead is ([make]) where none is there, or at its front
+  /// where [shownNow] says it is on screen now ([makeShown]: a big row's
+  /// picture of its cel, `PanelPictures.cel`). Null where there is
   /// none to cut from: the frame draws its page alone ([drawsOnlyItsPage]),
   /// a canvas holds it as its own over what no cel stores ([_isThere] — a
   /// panel is of what the cels store), or the making was given up.
@@ -1238,6 +1240,7 @@ class FramePictures implements PlaybackPictures {
     required bool Function() shouldAbort,
     FramePage? page,
     CelLooks? looks,
+    bool shownNow = false,
   }) async {
     var key = keyOfStack(nodes, picture, page: page);
     if (!store.holds(key)) {
@@ -1247,7 +1250,7 @@ class FramePictures implements PlaybackPictures {
             picture,
             shouldAbort: shouldAbort,
             due: notDue,
-            shownNow: false,
+            shownNow: shownNow,
             page: page,
             looks: looks,
           )) {

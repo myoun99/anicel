@@ -274,9 +274,9 @@ abstract final class FrameStatsLines {
     'ROWPIC  p50${_ms(stats.rowPictureP50)}  '
         'p95${_ms(stats.rowPictureP95)}  '
         '${_sinceBigWords(stats.rowPicturesSinceBig)}',
-    // What of that making was the wait for the hand's quiet, and the
+    // What of that making was the wait for the hand, and the
     // first picture's apart — its row always there.
-    ' quiet  ${_quietWords(stats.rowPicturesSinceBig)}',
+    ' hand  ${_handWords(stats.rowPicturesSinceBig)}',
   ];
 
   static String _sinceBigWords(RowPicturesSinceBig? since) => switch (since) {
@@ -286,7 +286,7 @@ abstract final class FrameStatsLines {
           'making ${_msOf(since.makingMicros)} ms',
   };
 
-  static String _quietWords(RowPicturesSinceBig? since) => switch (since) {
+  static String _handWords(RowPicturesSinceBig? since) => switch (since) {
     null => '—',
     final since =>
       'waits ${_msOf(since.waitedMicros)} ms  '

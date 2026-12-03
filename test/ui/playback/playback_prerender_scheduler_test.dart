@@ -585,6 +585,42 @@ void main() {
     });
   });
 
+  testWidgets('untilHandUp is the hand alone: open with no hold, shut while '
+      'one is, open as it lifts — no quiet window after it '
+      '(a-row-picture-waits-for-the-bake-after-pen-up)', (tester) async {
+    await tester.runAsync(() async {
+      final f = fixture();
+      final scheduler = PlaybackPrerenderScheduler(
+        pictures: f.pictures,
+        resolveCut: (_) => cut(),
+        idleDelay: const Duration(hours: 1),
+      );
+      var up = 0;
+
+      scheduler.notifyEditActivity();
+      await scheduler.untilHandUp().then((_) => up += 1);
+      expect(up, 1, reason: 'no hold: at once, the quiet window not over');
+
+      scheduler.beginInputHold();
+      unawaited(scheduler.untilHandUp().then((_) => up += 1));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(up, 1, reason: 'a hold open');
+
+      scheduler.endInputHold();
+      expect(await pollUntil(() => up == 2), isTrue, reason: 'it lifted');
+
+      scheduler.beginInputHold();
+      unawaited(scheduler.untilHandUp().then((_) => up += 1));
+      scheduler.dispose();
+      expect(
+        await pollUntil(() => up == 3),
+        isTrue,
+        reason: 'the scheduler gone: no asker waits on a hold nobody lifts',
+      );
+      f.layerImages.dispose();
+    });
+  });
+
   testWidgets('an invalidated frame re-warms with fresh content', (
     tester,
   ) async {

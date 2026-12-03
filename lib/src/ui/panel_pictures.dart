@@ -57,8 +57,10 @@ class PanelPictures {
   final EditorSessionManager session;
 
   /// Waited for before a picture is read and made — a panel's stands behind
-  /// the hand ([PlaybackPrerenderScheduler.untilQuiet], F-533). None where
-  /// someone waits for it: a page written to a file.
+  /// the hand's quiet ([PlaybackPrerenderScheduler.untilQuiet], F-533), a
+  /// big row's behind the hand alone
+  /// ([PlaybackPrerenderScheduler.untilHandUp]). None where someone waits
+  /// for it: a page written to a file.
   final Future<void> Function()? giveWay;
 
   /// [cut] at [frameIndex], [width] pixels wide — over the canvas [region]
@@ -114,6 +116,16 @@ class PanelPictures {
   ///
   /// Shot as a panel is, so a picture made for this shot alone is let go
   /// with it (`PlaybackCacheBudget.letGoUnwanted`).
+  ///
+  /// 🗣️a-row-picture-waits-for-the-bake-after-pen-up (유저 2026-12-04):
+  /// 「굽는거 관계없이 펜업하면 바로 보이게」 · 「레이어 펼치면 … 빈블록인
+  /// 상태에서 바뀌는데 바로 바뀌게 … 같은 근본적인 해결으로」 — laid at the
+  /// front of the store's line, as the frame a screen stands on is
+  /// (`FramePictures.makeShown`): a picture on screen now. ↩️It was laid
+  /// as one made ahead, behind the warmer's lays, and waited for the
+  /// warmer's quiet (`untilQuiet`) — 🔬Surface Pro 11, S5_BA cut 352: a
+  /// row stood big showed its first picture after 1,308 ms, 1,234 of them
+  /// that wait (F-639).
   Future<ui.Image> cel(
     Cut cut,
     BrushFrameKey cel,
@@ -124,10 +136,10 @@ class PanelPictures {
     // What of its making each wait was, for a big row's (F-639 ①).
     final asked = RowPictureSteps.nowMicros;
     await giveWay?.call();
-    final quiet = RowPictureSteps.nowMicros;
-    RowPictureSteps.waited(quiet - asked);
+    final handUp = RowPictureSteps.nowMicros;
+    RowPictureSteps.waited(handUp - asked);
     await session.movieCels.hydrate(cut, frameIndex);
-    RowPictureSteps.hydrated(RowPictureSteps.nowMicros - quiet);
+    RowPictureSteps.hydrated(RowPictureSteps.nowMicros - handUp);
     return frameOnTheEngine(
       session,
       pictures: session.playbackRig.framePictures,
@@ -137,6 +149,7 @@ class PanelPictures {
       output: view.frameSize.scaledToWidth(width),
       ground: const ui.Color(0x00000000),
       cutsToTheCanvas: false,
+      shownNow: true,
     );
   });
 }

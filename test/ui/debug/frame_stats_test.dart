@@ -567,7 +567,7 @@ void main() {
 
     test('the row picture line is the newest pictures\' times, and since a '
         'row last stood big how many landed, when the newest did, how much '
-        'of it was making, how much of that the wait for the hand\'s quiet, '
+        'of it was making, how much of that the wait for the hand, '
         'and the first\'s apart (F-639 ①)', () {
       MeasurementMode.debugWindow.value = true;
       var now = 0;
@@ -619,7 +619,7 @@ void main() {
       expect(FrameStatsLines.warm(stats).sublist(1), [
         'ROWPIC  p50  30.0  p95  50.0  since big 2 pics  last 100.0 ms  '
             'making 80.0 ms',
-        ' quiet  waits 10.0 ms  first making 30.0  wait 4.0  hydrate 0.0 ms',
+        ' hand  waits 10.0 ms  first making 30.0  wait 4.0  hydrate 0.0 ms',
       ]);
 
       now = 130000;
@@ -627,7 +627,7 @@ void main() {
       FrameStats.publish();
       expect(
         FrameStatsLines.warm(FrameStats.latest.value!).sublist(1),
-        [endsWith('since big —'), ' quiet  —'],
+        [endsWith('since big —'), ' hand  —'],
         reason: 'stood big again: none landed since',
       );
 

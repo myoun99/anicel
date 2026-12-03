@@ -117,13 +117,13 @@ void main() {
   });
 
   testWidgets('a cel\'s picture tells what of its making was the wait for '
-      'the hand\'s quiet, and what its movie\'s decode', (tester) async {
+      'the hand, and what its movie\'s decode', (tester) async {
     await tester.runAsync(() async {
       final s = EditorSessionManager(initialProject: createDefaultProject());
       addTearDown(s.dispose);
       final cut = s.requireActiveCut;
       final row = s.layers.firstWhere((layer) => layer.kind.isDrawingCel);
-      // Each read of the clock a millisecond on, and the quiet seven more.
+      // Each read of the clock a millisecond on, and the hand seven more.
       RowPictureSteps.debugMicros = () => now += 1000;
       RowPictureSteps.stoodBig();
       final askedAt = RowPictureSteps.nowMicros;
@@ -139,7 +139,7 @@ void main() {
     });
 
     final first = RowPictureSteps.sinceBig?.first;
-    expect(first?.waitedMicros, 8000, reason: 'the quiet, and a read');
+    expect(first?.waitedMicros, 8000, reason: 'the hand, and a read');
     expect(first?.hydratedMicros, 1000, reason: 'a read: no movie here');
   });
 

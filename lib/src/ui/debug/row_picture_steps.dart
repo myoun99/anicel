@@ -4,7 +4,7 @@ import '../../core/the_newest_kept.dart';
 import 'measurement_mode.dart';
 
 /// What a picture's making went to, in microseconds: all of it, the wait
-/// for the hand's quiet before it (`PlaybackPrerenderScheduler.untilQuiet`),
+/// for the hand before it (`PlaybackPrerenderScheduler.untilHandUp`),
 /// and its movie's picture decoded (`MovieCels.hydrate`) — the rest is the
 /// engine's.
 typedef RowPictureMade = ({
@@ -38,10 +38,11 @@ typedef RowPicturesSinceBig = ({
 ///
 /// 🔬Surface Pro 11, S5_BA cut 352 (검증/서피스 12-03): one picture of
 /// each first big row took 1.2–1.3 s, the rest 40–50 ms — and a picture
-/// waits for the hand's quiet first (F-533), the press that stood the row
+/// waited for the hand's quiet first (F-533), the press that stood the row
 /// big a hand. So each picture tells what of its making was that wait and
 /// what its movie's decode ([waited], [hydrated]), and the first since big
-/// is told apart.
+/// is told apart. ↩️That wait is the hand alone since (card
+/// a-row-picture-waits-for-the-bake-after-pen-up, `PanelPictures.cel`).
 abstract final class RowPictureSteps {
   /// How many pictures' times [madeMicros] keeps.
   static const int picturesKept = 120;
@@ -81,7 +82,7 @@ abstract final class RowPictureSteps {
   static int _waited = 0;
   static int _hydrated = 0;
 
-  /// The picture being made waited [micros] for the hand's quiet.
+  /// The picture being made waited [micros] for the hand.
   static void waited(int micros) {
     if (MeasurementMode.debugWindow.value) {
       _waited = micros;
