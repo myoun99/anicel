@@ -124,8 +124,43 @@ final class _CelsAsRead {
   bool any(bool Function(BrushFrameKey cel) test) => _cels.any(test);
 }
 
-/// What a frame's reading is kept under ([FramePictures._askOf]).
-typedef _Ask = ({CutId cut, int frame, bool paper, FrameGhosts ghosts});
+/// What is kept for each frame's picture ([DemandedPicture]): by its cut's
+/// id, and its frame, paper and ghosts as one number ([_numberOf]).
+///
+/// ⛔Not under a record of the four: each asking built one and looked it
+/// up by a record's hash and its generic == — 🔬6% of the UI isolate's
+/// samples while the conte played the Surface's 1500-cut test file, the
+/// budget's walks asking every step's frames (2026-12-04, card
+/// conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file).
+final class _ByPicture<V> {
+  final Map<CutId, Map<int, V>> _byCut = {};
+
+  V? operator [](DemandedPicture picture) =>
+      _byCut[picture.cut.id]?[_numberOf(picture)];
+
+  void operator []=(DemandedPicture picture, V value) =>
+      (_byCut[picture.cut.id] ??= {})[_numberOf(picture)] = value;
+
+  void remove(DemandedPicture picture) =>
+      _byCut[picture.cut.id]?.remove(_numberOf(picture));
+
+  int get length {
+    var count = 0;
+    for (final frames in _byCut.values) {
+      count += frames.length;
+    }
+    return count;
+  }
+
+  void clear() => _byCut.clear();
+
+  /// [picture]'s frame, its paper and its ghosts as one number — one for
+  /// each three, whatever the frame.
+  static int _numberOf(DemandedPicture picture) =>
+      (picture.frameIndex * 2 + (picture.paintPaper ? 1 : 0)) *
+          FrameGhosts.values.length +
+      picture.ghosts.index;
+}
 
 /// The frames read under one tree stamp ([FramePictures._standing]), read
 /// as a map and written by [keep] and [clear] alone.
@@ -143,19 +178,19 @@ typedef _Ask = ({CutId cut, int frame, bool paper, FrameGhosts ghosts});
 /// ⛔No key outlives the readings kept under it: each is counted by the
 /// readings that hold it, and let go of with the last of them.
 final class _Readings {
-  final Map<_Ask, _Stood> _byAsk = {};
+  final _ByPicture<_Stood> _byPicture = _ByPicture();
 
   /// Each key a reading holds, as the one object of it.
   final Map<FramePictureKey, _KeyRead> _keys = {};
 
-  _Stood? operator [](_Ask ask) => _byAsk[ask];
+  _Stood? operator [](DemandedPicture picture) => _byPicture[picture];
 
   /// How many keys the readings hold.
   int get keyCount => _keys.length;
 
-  /// [stood] kept for [ask] — under the key read already where one equals
-  /// its own.
-  _Stood keep(_Ask ask, _Stood stood) {
+  /// [stood] kept for [picture] — under the key read already where one
+  /// equals its own.
+  _Stood keep(DemandedPicture picture, _Stood stood) {
     final key = _hold(stood.key);
     final kept = identical(key, stood.key)
         ? stood
@@ -168,15 +203,15 @@ final class _Readings {
             runs: stood.runs,
             celsRead: stood.celsRead,
           );
-    if (_byAsk[ask] case final before?) {
+    if (_byPicture[picture] case final before?) {
       _letGo(before.key);
     }
-    _byAsk[ask] = kept;
+    _byPicture[picture] = kept;
     return kept;
   }
 
   void clear() {
-    _byAsk.clear();
+    _byPicture.clear();
     _keys.clear();
   }
 
@@ -663,16 +698,8 @@ class FramePictures implements PlaybackPictures {
     // A run that cannot say whether it stands ([FxPluginRun.standsAsBound])
     // is kept too, and stacked anew at the next asking all the same.
     return _keptStanding(picture, stamp) ??
-        _stood.keep(_askOf(picture), _stoodNow(picture));
+        _stood.keep(picture, _stoodNow(picture));
   }
-
-  /// What [picture] is kept under in [_stood].
-  static _Ask _askOf(DemandedPicture picture) => (
-    cut: picture.cut.id,
-    frame: picture.frameIndex,
-    paper: picture.paintPaper,
-    ghosts: picture.ghosts,
-  );
 
   /// The tree each frame in the making is made of, with the reading it was
   /// stacked under — told by the cels it read, read once a reading
@@ -681,11 +708,10 @@ class FramePictures implements PlaybackPictures {
   /// ⛔Not by its key: equal keys read are one object ([_Readings]), so a
   /// frame read anew under a key equal to the one before holds that very
   /// key.
-  final Map<
-    _Ask,
+  final _ByPicture<
     ({_CelsAsRead read, List<CompositeNode<CanvasStackRow>> nodes})
   >
-  _treesInTheMaking = {};
+  _treesInTheMaking = _ByPicture();
 
   /// [picture]'s tree for its making — weighed ([bytesToMake]), drawn and
   /// keyed ([make]) — stacked once under the reading its key stands on
@@ -695,13 +721,12 @@ class FramePictures implements PlaybackPictures {
     DemandedPicture picture,
   ) {
     final read = _standing(picture).cels;
-    final ask = _askOf(picture);
-    if (_treesInTheMaking[ask] case (read: final held, :final nodes)
+    if (_treesInTheMaking[picture] case (read: final held, :final nodes)
         when identical(held, read)) {
       return nodes;
     }
     final nodes = stackOf(picture);
-    _treesInTheMaking[ask] = (read: read, nodes: nodes);
+    _treesInTheMaking[picture] = (read: read, nodes: nodes);
     return nodes;
   }
 
@@ -718,8 +743,7 @@ class FramePictures implements PlaybackPictures {
       _treesInTheMaking.clear();
       _stoodUnder = stamp;
     }
-    final ask = _askOf(picture);
-    final kept = _stood[ask];
+    final kept = _stood[picture];
     if (kept == null ||
         !identical(kept.cut, picture.cut) ||
         kept.stoodIn != _standsIn(picture) ||
@@ -733,7 +757,7 @@ class FramePictures implements PlaybackPictures {
     }
     assert(!debugCheckFrameStanding || _standsAsRead(kept, picture));
     if (kept.celsRead != cels) {
-      _stood.keep(ask, (
+      _stood.keep(picture, (
         cut: kept.cut,
         stoodIn: kept.stoodIn,
         page: kept.page,
@@ -1106,7 +1130,7 @@ class FramePictures implements PlaybackPictures {
         shownNow: false,
         looks: _aheadLooks,
       ).whenComplete(() {
-        _treesInTheMaking.remove(_askOf(picture));
+        _treesInTheMaking.remove(picture);
         _aheadLooks.nextFrame();
       });
 
@@ -1626,6 +1650,12 @@ class FramePictures implements PlaybackPictures {
   /// they take fits [room]. Answers the soonest step of each picture walked
   /// and the last step that fit — null where every step did. Asked [until]
   /// a picture, it ends at the step that shows it, that step its last.
+  ///
+  /// 🔬A step is a few pictures — one a track that shows one — and the walk
+  /// takes some 6,000 of them a lay: each picture is looked for among the
+  /// step's own in a list. ↩️They were gathered in a set, filtered and
+  /// listed anew at every step (2026-12-04, card conte-view-playback-costs-
+  /// three-times-the-cpu-on-a-1500-cut-file).
   ({Map<FramePictureKey, int> steps, int? last}) _walk(
     FrameDemand demand, {
     required int room,
@@ -1634,15 +1664,17 @@ class FramePictures implements PlaybackPictures {
   }) {
     var left = room;
     final steps = <FramePictureKey, int>{};
-    for (var step = 0; step < demand.length; step += 1) {
-      final keys = {
-        for (final picture
-            in demand.picturesAt(step) ?? const <DemandedPicture>[])
-          keyOf(picture),
-      }.where((key) => !steps.containsKey(key)).toList();
+    final length = demand.length;
+    for (var step = 0; step < length; step += 1) {
+      final keys = <FramePictureKey>[];
       var taken = 0;
-      for (final key in keys) {
-        taken += weighs(key, step);
+      for (final picture
+          in demand.picturesAt(step) ?? const <DemandedPicture>[]) {
+        final key = keyOf(picture);
+        if (!steps.containsKey(key) && !keys.contains(key)) {
+          keys.add(key);
+          taken += weighs(key, step);
+        }
       }
       if (taken > left) {
         return (steps: steps, last: step - 1);
@@ -1651,7 +1683,7 @@ class FramePictures implements PlaybackPictures {
       for (final key in keys) {
         steps[key] = step;
       }
-      if (until != null && steps.containsKey(until)) {
+      if (until != null && keys.contains(until)) {
         return (steps: steps, last: step);
       }
     }

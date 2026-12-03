@@ -600,6 +600,28 @@ void main() {
     expect(after, isNot(before));
   });
 
+  test('a frame\'s pictures — on its paper or off it, with its ghosts or '
+      'without — are each read once, apart', () {
+    final cut = aCut();
+    final (:pictures, :stacked) = picturesOf(stamp: () => 'still');
+    final asked = [
+      for (final paintPaper in [true, false])
+        for (final ghosts in FrameGhosts.values)
+          for (final frame in [0, 1])
+            (
+              cut: cut,
+              frameIndex: frame,
+              paintPaper: paintPaper,
+              ghosts: ghosts,
+            ),
+    ];
+
+    asked.forEach(pictures.keyOf);
+    expect(stacked.single, asked.length, reason: 'each its own reading');
+    asked.forEach(pictures.keyOf);
+    expect(stacked.single, asked.length, reason: 'each kept apart');
+  });
+
   // 🔬A frame held over another was told equal to it by walking both keys'
   // signatures through, at every step of the budget's walks — 12% of the
   // UI isolate's samples while the conte played the Surface's 1500-cut
