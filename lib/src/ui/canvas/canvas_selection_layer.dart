@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/identity_memo.dart';
 import '../../core/point_bounds.dart';
+import '../../core/stroke_by_the_span.dart';
 import '../../models/bitmap_surface.dart';
 import '../../models/bitmap_tile.dart' show BitmapTile;
 import '../../models/brush_dab.dart';
@@ -3022,6 +3023,15 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
           !(widget.onPressNeedsCel?.call(canvasPoint) ?? true)) {
         return;
       }
+      // 🔬A shape dragged is counted by the span from its press, as a hand's
+      // stroke is (`StrokeSteps.pressed`): F-642 (검증/서피스 2026-12-04,
+      // a Surface Pro 11) saw the shape held still go from the screen
+      // 21–145 ms after it came up, the debug window open — the overlay
+      // never let go of it (a widget test held it 300 frames) — and the
+      // spans say whether a screen's frame went up as it went.
+      if (widget.tool == CanvasSelectionTool.drawShape) {
+        StrokeByTheSpan.pressed();
+      }
       _noSessionUnderANewOutline();
       final folds = _toolFolds;
       final byTouch = event.kind == PointerDeviceKind.touch;
@@ -3804,6 +3814,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   void _finishMarquee(MarqueeDrag drag) {
     drag.lift();
     if (widget.tool == CanvasSelectionTool.drawShape) {
+      StrokeByTheSpan.lifted();
       // The one verb that takes the PATH: a line has no outline to commit,
       // and what the drag traced is drawn rather than folded into anything.
       final copies = drawnCopiesOf(drag.path(), _guideCarries);

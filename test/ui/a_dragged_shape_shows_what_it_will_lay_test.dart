@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/stroke_by_the_span.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/brush_blend_mode.dart';
 import 'package:anicel/src/models/brush_dab.dart';
@@ -528,6 +529,37 @@ void main() {
     await gesture.up();
     await tester.pump();
     expect(alphaAt(env.coordinator, 50, 50), 0);
+  });
+
+  // 🔬F-642: what the app did while a shape was dragged and held is what
+  // the debug window's spans say (StrokeByTheSpan) — counted from the
+  // shape's press, as from a hand stroke's, its lift told.
+  testWidgets('a dragged shape is counted by the span from its press, and '
+      'its lift is told', (tester) async {
+    var now = 1000000;
+    StrokeByTheSpan.debugMicros = () => now;
+    StrokeByTheSpan.forget();
+    addTearDown(() {
+      StrokeByTheSpan.debugMicros = null;
+      StrokeByTheSpan.forget();
+    });
+    await pumpPanel(tester);
+
+    final gesture = await press(tester, const Offset(50, 50));
+    now += 120000;
+    StrokeByTheSpan.did(StrokeDid.up);
+    await moveTo(tester, gesture, const Offset(330, 250));
+    await tester.pump();
+    now += 200000;
+    await gesture.up();
+    await tester.pump();
+
+    expect(
+      StrokeByTheSpan.counted(StrokeDid.up)[2],
+      greaterThanOrEqualTo(1),
+      reason: 'a frame up 120 ms after the press is in its third span',
+    );
+    expect(StrokeByTheSpan.lines().first, contains('lift 320 ms'));
   });
 
   testWidgets('the hand resting on the shape it shows lays nothing again', (
