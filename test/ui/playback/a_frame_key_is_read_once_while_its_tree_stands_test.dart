@@ -600,6 +600,47 @@ void main() {
     expect(after, isNot(before));
   });
 
+  // 🔬A frame held over another was told equal to it by walking both keys'
+  // signatures through, at every step of the budget's walks — 12% of the
+  // UI isolate's samples while the conte played the Surface's 1500-cut
+  // test file (2026-12-04, card conte-view-playback-costs-three-times-the-
+  // cpu-on-a-1500-cut-file).
+  test('🚨frames held on one drawing are read under one key — the same '
+      'object, let go of with the last reading under it', () {
+    final cut = aCut();
+    ink(cels, 'c', CanvasPoint(x: 5, y: 5));
+    var stamp = Object();
+    final (:pictures, stacked: _) = picturesOf(
+      stamp: () => stamp,
+      rowsOf: (picture) => [if (picture.frameIndex < 2) 'a' else 'c'],
+    );
+
+    final first = pictures.keyOf(at(cut, 0));
+    final held = pictures.keyOf(at(cut, 1));
+    final another = pictures.keyOf(at(cut, 2));
+
+    expect(identical(held, first), isTrue);
+    expect(identical(another, first), isFalse);
+    expect(pictures.keysRead, 2);
+
+    // A cel no frame stacks moves: each reading stands, under its key.
+    ink(cels, 'b', CanvasPoint(x: 5, y: 5));
+    expect(identical(pictures.keyOf(at(cut, 0)), first), isTrue);
+    expect(pictures.keysRead, 2);
+
+    // The held cel moves: each frame on it is read anew.
+    ink(cels, 'a', CanvasPoint(x: 3, y: 3));
+    final redrawn = pictures.keyOf(at(cut, 0));
+    expect(redrawn, isNot(first), reason: '⛔premise: its revision signs it');
+    expect(pictures.keysRead, 3, reason: 'frame 1 is read under the old one');
+    expect(identical(pictures.keyOf(at(cut, 1)), redrawn), isTrue);
+    expect(pictures.keysRead, 2, reason: 'the old went with its last reading');
+
+    stamp = Object();
+    pictures.keyOf(at(cut, 0));
+    expect(pictures.keysRead, 1, reason: 'a stamp moved reads every frame');
+  });
+
   // 🔬The bar read its window again at each landing, and a frame whose
   // chain runs a plugin was stacked anew at every asking — 1.1–1.3 s of
   // the UI thread a band on S5_BA cut 352 with an invert on a row

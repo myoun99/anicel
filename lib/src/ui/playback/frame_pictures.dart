@@ -124,6 +124,85 @@ final class _CelsAsRead {
   bool any(bool Function(BrushFrameKey cel) test) => _cels.any(test);
 }
 
+/// What a frame's reading is kept under ([FramePictures._askOf]).
+typedef _Ask = ({CutId cut, int frame, bool paper, FrameGhosts ghosts});
+
+/// The frames read under one tree stamp ([FramePictures._standing]), read
+/// as a map and written by [keep] and [clear] alone.
+///
+/// 🚨EQUAL KEYS READ ARE ONE OBJECT: a frame held over another is kept
+/// under that frame's key itself, so a walk, a window or the store that
+/// asks after the two tells them equal at a glance ([FramePictureKey.==]).
+/// ↩️Each reading kept the key it signed, and a held frame was told equal
+/// to the one it holds by walking both signatures through, at every step
+/// of every walk — 🔬12% of the UI isolate's samples while the conte played
+/// the Surface's 1500-cut test file, its frames held a cut long, the
+/// budget's two walks some 6,000 steps a lay (2026-12-04, card
+/// conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file).
+///
+/// ⛔No key outlives the readings kept under it: each is counted by the
+/// readings that hold it, and let go of with the last of them.
+final class _Readings {
+  final Map<_Ask, _Stood> _byAsk = {};
+
+  /// Each key a reading holds, as the one object of it.
+  final Map<FramePictureKey, _KeyRead> _keys = {};
+
+  _Stood? operator [](_Ask ask) => _byAsk[ask];
+
+  /// How many keys the readings hold.
+  int get keyCount => _keys.length;
+
+  /// [stood] kept for [ask] — under the key read already where one equals
+  /// its own.
+  _Stood keep(_Ask ask, _Stood stood) {
+    final key = _hold(stood.key);
+    final kept = identical(key, stood.key)
+        ? stood
+        : (
+            cut: stood.cut,
+            stoodIn: stood.stoodIn,
+            page: stood.page,
+            key: key,
+            cels: stood.cels,
+            runs: stood.runs,
+            celsRead: stood.celsRead,
+          );
+    if (_byAsk[ask] case final before?) {
+      _letGo(before.key);
+    }
+    _byAsk[ask] = kept;
+    return kept;
+  }
+
+  void clear() {
+    _byAsk.clear();
+    _keys.clear();
+  }
+
+  FramePictureKey _hold(FramePictureKey key) {
+    final read = _keys[key] ??= _KeyRead(key);
+    read.holders += 1;
+    return read.key;
+  }
+
+  void _letGo(FramePictureKey key) {
+    final read = _keys[key]!;
+    read.holders -= 1;
+    if (read.holders == 0) {
+      _keys.remove(key);
+    }
+  }
+}
+
+/// A key the frames read hold ([_Readings]), and how many of them hold it.
+final class _KeyRead {
+  _KeyRead(this.key);
+
+  final FramePictureKey key;
+  int holders = 0;
+}
+
 /// What a frame's key read of its cels moves with ([FramePictures._celsNow]):
 /// any cel's revision, any crossing empty ↔ drawn, any cel noted as one
 /// that will not read or holds pixels of another size, or let go as one.
@@ -528,11 +607,12 @@ class FramePictures implements PlaybackPictures {
   FramePictureKey keyOf(DemandedPicture picture) => _standing(picture).key;
 
   /// The frames read under [_stoodUnder] ([_standing]).
-  final Map<
-    ({CutId cut, int frame, bool paper, FrameGhosts ghosts}),
-    _Stood
-  >
-  _stood = {};
+  final _Readings _stood = _Readings();
+
+  /// How many keys the frames read hold ([_Readings]) — a test's word that
+  /// equal keys are one, and that none outlives the readings under it.
+  @visibleForTesting
+  int get keysRead => _stood.keyCount;
 
   /// The [treeStamp] [_stood] was read under.
   Object? _stoodUnder;
@@ -583,13 +663,11 @@ class FramePictures implements PlaybackPictures {
     // A run that cannot say whether it stands ([FxPluginRun.standsAsBound])
     // is kept too, and stacked anew at the next asking all the same.
     return _keptStanding(picture, stamp) ??
-        (_stood[_askOf(picture)] = _stoodNow(picture));
+        _stood.keep(_askOf(picture), _stoodNow(picture));
   }
 
   /// What [picture] is kept under in [_stood].
-  static ({CutId cut, int frame, bool paper, FrameGhosts ghosts}) _askOf(
-    DemandedPicture picture,
-  ) => (
+  static _Ask _askOf(DemandedPicture picture) => (
     cut: picture.cut.id,
     frame: picture.frameIndex,
     paper: picture.paintPaper,
@@ -599,7 +677,7 @@ class FramePictures implements PlaybackPictures {
   /// The tree each frame in the making is made of, with the key it was
   /// stacked under ([_treeInTheMaking]).
   final Map<
-    ({CutId cut, int frame, bool paper, FrameGhosts ghosts}),
+    _Ask,
     ({FramePictureKey key, List<CompositeNode<CanvasStackRow>> nodes})
   >
   _treesInTheMaking = {};
@@ -650,7 +728,7 @@ class FramePictures implements PlaybackPictures {
     }
     assert(!debugCheckFrameStanding || _standsAsRead(kept, picture));
     if (kept.celsRead != cels) {
-      _stood[ask] = (
+      _stood.keep(ask, (
         cut: kept.cut,
         stoodIn: kept.stoodIn,
         page: kept.page,
@@ -658,7 +736,7 @@ class FramePictures implements PlaybackPictures {
         cels: kept.cels,
         runs: kept.runs,
         celsRead: cels,
-      );
+      ));
     }
     return kept;
   }
