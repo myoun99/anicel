@@ -12,6 +12,7 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/services/brush_frame_store.dart';
+import 'package:anicel/src/services/cel_looks.dart';
 
 import '../helpers/cels_kept_in_a_file.dart';
 import '../helpers/shells_with_no_bytes.dart';
@@ -112,6 +113,42 @@ void main() {
 
       expect(await aLookAt('f'), same(looked));
       expect(engine.storedLaid, [1]);
+    });
+  });
+
+  group('🚨the looks stand on what they hold', () {
+    bool standsOn(CelLooks looks, BitmapTile tile) => engine.stands.any(
+      (stand) =>
+          identical(stand.looks, looks) &&
+          stand.tiles().any((each) => identical(each, tile)),
+    );
+
+    test('what a frame reads ahead, for as long as that frame holds it — '
+        'the looks gone on two frames', () async {
+      final looks = CelLooks(store);
+      final mine = await looks.ahead([key('f')], canvasSize: canvasSize);
+      final tile = mine.surfaces.single.tiles[origin]!;
+
+      looks
+        ..nextFrame()
+        ..nextFrame();
+
+      expect(standsOn(looks, tile), isTrue);
+      expect(mine.surfaces, isNotEmpty, reason: 'the frame holds it still');
+    });
+
+    test('this frame\'s and the frame before\'s, and none it let go', () {
+      final looks = CelLooks(store);
+      final tile = looks
+          .surfaceOf(key('f'), canvasSize: canvasSize)!
+          .tiles[origin]!;
+      expect(standsOn(looks, tile), isTrue);
+
+      looks.nextFrame();
+      expect(standsOn(looks, tile), isTrue, reason: 'the frame before\'s');
+
+      looks.nextFrame();
+      expect(standsOn(looks, tile), isFalse);
     });
   });
 

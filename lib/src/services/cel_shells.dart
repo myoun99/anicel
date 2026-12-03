@@ -42,6 +42,12 @@ abstract interface class CelShells {
   /// nothing stored on the engine since would bring one.
   void restBeforeLong();
 
+  /// [looks] stands on what [tiles] answers whenever the engine makes
+  /// room — their slots kept — and on nothing it said before; held by
+  /// [looks] alone, so one that is gone stands on nothing
+  /// (`TilesStoodOn`).
+  void standsOn(Object looks, Iterable<BitmapTile> Function() tiles);
+
   /// [laid] — a cel's tiles a worker laid, each a native block of a
   /// tile's bytes ([LaidBlocks]) — stored on the engine on pages of
   /// [cel]'s as the tiles of a shell ([shellOf]: [readAgain] and [lost] as

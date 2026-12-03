@@ -365,6 +365,9 @@ final class _Shells implements CelShells {
   @override
   bool isWhole(BitmapSurface shell) => whole;
 
+  @override
+  void standsOn(Object looks, Iterable<BitmapTile> Function() tiles) {}
+
   // A look's thaw is adopted whole, as where there is no engine: these
   // look at what is kept of one let go.
   @override

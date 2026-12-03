@@ -477,6 +477,12 @@ final GpuEngine _engine;
     (tile) => !tile.isOnEngine || _slotNow(tile) != null,
   );
 
+  /// [looks] stands on what [tiles] answers where this ledger asks what is
+  /// stood on as it makes room ([stoodOn]); nowhere where it asks nothing.
+  @override
+  void standsOn(Object looks, Iterable<BitmapTile> Function() tiles) =>
+      _stoodOn?.standsOn(looks, tiles);
+
   /// 🚨A KEPT CEL'S TILES ARE STORED HERE AT A REST, NOT ONLY WHERE A
   /// SCREEN LAID THEM ([CelShells.lay]): each tile of [surface] with
   /// bytes of its own and no slot is given one of [cel]'s, so the shell

@@ -183,6 +183,29 @@ void main() {
     expect(ledger.slotOf(rest[1]), isNotNull, reason: 'stored after it');
   });
 
+  test('a canvas that is gone is struck off the list as another stands — '
+      'a render\'s looks stand as they are made, and go without a word',
+      () async {
+    final stoodOn = TilesStoodOn();
+    late final WeakReference<Object> gone;
+    // The canvas lives in this call alone.
+    void saidByACanvas() {
+      final canvas = Object();
+      gone = WeakReference(canvas);
+      stoodOn.standsOn(canvas, () => const []);
+    }
+
+    saidByACanvas();
+    await collectGarbageUntil(() => gone.target == null);
+    expect(stoodOn.debugListed, 1, reason: '⛔premise: listed still');
+    final standing = Object();
+
+    stoodOn.standsOn(standing, () => const []);
+
+    expect(stoodOn.debugListed, 1);
+    expect(stoodOn.debugStands(standing), isTrue);
+  });
+
   test('🚨a canvas that is gone stands on nothing: what it stood on is kept '
       'for no one', () async {
     final first = aTileOfItsOwn();

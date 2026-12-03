@@ -6,6 +6,7 @@ import 'engine_selection_masks.dart';
 import 'engine_strokes.dart';
 import 'engine_tile_ledger.dart';
 import 'native_scratch.dart';
+import 'tiles_stood_on.dart';
 
 /// What the process's drawing holds that is no project's — the scratch
 /// buffers, the GPU engine's tile ledger — heard together where what only
@@ -92,6 +93,10 @@ final class _TheAppsLedger implements CelShells {
   @override
   bool isWhole(BitmapSurface shell) =>
       EngineTileLedger.opened?.isWhole(shell) ?? false;
+
+  @override
+  void standsOn(Object looks, Iterable<BitmapTile> Function() tiles) =>
+      TilesStoodOn.app.standsOn(looks, tiles);
 
   @override
   Map<int, BitmapTile> shellsOfLaid(

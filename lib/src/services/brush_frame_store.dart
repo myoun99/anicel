@@ -101,6 +101,12 @@ class BrushFrameStore {
   Iterable<BitmapSurface> get shells =>
       _shells.values.map((kept) => kept.shell);
 
+  /// [looks] stands on what [tiles] answers ([CelShells.standsOn]): what
+  /// a look at this store's cels holds keeps its slots on the engine for
+  /// as long as it is held (`CelLooks`).
+  void looksStandOn(Object looks, Iterable<BitmapTile> Function() tiles) =>
+      _celShells.standsOn(looks, tiles);
+
   /// What a look was handed of a cel's kept bytes, thawed for it
   /// ([lookAhead], or read under [CelRead.look]) — under the very ref
   /// it was read from, from that read till the looks let go of it

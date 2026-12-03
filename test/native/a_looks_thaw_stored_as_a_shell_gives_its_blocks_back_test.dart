@@ -8,8 +8,10 @@ import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart';
+import 'package:anicel/src/native/drawing_engines.dart';
 import 'package:anicel/src/native/engine_tile_ledger.dart';
 import 'package:anicel/src/native/tile_blocks.dart';
+import 'package:anicel/src/native/tiles_stood_on.dart';
 import 'package:anicel/src/services/cel_shells.dart';
 
 import '../helpers/tiles_on_the_engine.dart';
@@ -145,6 +147,8 @@ void main() {
     // comes: room for the rest of it is made of that tile's, and of none
     // of its own.
     final others = [for (var n = 2; n < slots; n++) aTileOfItsOwn()];
+    // Told as late as its tiles are collected, past this test's end.
+    var lost = 0;
     final stored = ledger.held((hold) {
       hold.slotsOf(a, others);
       return ledger.shellsOfLaid(
@@ -157,14 +161,72 @@ void main() {
         ),
         cel: a,
         readAgain: neverReadAgain,
-        lost: () => fail('none of its slots goes'),
+        lost: () => lost += 1,
       );
     });
 
     expect(stored, hasLength(3));
+    expect(lost, 0, reason: 'none of its slots went');
     for (final tile in stored.values) {
       expect(ledger.slotOf(tile), isNotNull);
     }
+  });
+
+  test('🚨stood on by the looks that hold it, it keeps its slots through a '
+      'full pool — nothing read again', () async {
+    // A pool of one page and no budget, a slot let go at a time.
+    final stoodOn = TilesStoodOn();
+    // Told as late as its tiles are collected, past this test's end.
+    var lost = 0;
+    final ledger = EngineTileLedger(
+      appGpuEngine,
+      byteBudget: 0,
+      roomBatch: 1,
+      stoodOn: stoodOn,
+    );
+    final stored = ledger.shellsOfLaid(
+      (
+        tileSize: gpuTileSide,
+        tiles: [laidAt(left, aBlockOf(7)), laidAt(right, aBlockOf(9))],
+      ),
+      cel: a,
+      readAgain: neverReadAgain,
+      lost: () => lost += 1,
+    );
+    final looks = Object();
+    stoodOn.standsOn(looks, () => stored.values);
+    await appGpuEngine.done();
+    final slots = ledger.pool.bytes ~/ gpuTileBytes;
+    final rest = [for (var n = 2; n < slots; n++) aTileOfItsOwn()];
+    ledger.held((hold) => hold.slotsOf(a, rest));
+
+    for (var n = 0; n < 4; n++) {
+      ledger.held((hold) => hold.slotsOf(a, [aTileOfItsOwn()]));
+    }
+
+    expect(stored.values.map(ledger.slotOf), everyElement(isNotNull));
+    expect(
+      rest.take(4).map(ledger.slotOf),
+      everyElement(isNull),
+      reason: 'the room was made of the others',
+    );
+    expect(
+      [for (final tile in stored.values) tile.pixels.first],
+      unorderedEquals([7, 9]),
+    );
+    expect(lost, 0, reason: 'none of its slots went');
+    expect(stoodOn.debugStands(looks), isTrue);
+  });
+
+  test('🚨the app\'s keeper stands the looks where the app\'s ledger asks',
+      () {
+    final looks = Object();
+    addTearDown(() => TilesStoodOn.app.standDown(looks));
+
+    DrawingEngines.celShells.standsOn(looks, () => const []);
+
+    expect(TilesStoodOn.app.debugStands(looks), isTrue);
+    expect(EngineTileLedger.instance.debugAsks(TilesStoodOn.app), isTrue);
   });
 
   test('a laid cel of a tile size the engine does not store is stored '

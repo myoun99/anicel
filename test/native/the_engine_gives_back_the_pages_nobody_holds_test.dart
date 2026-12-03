@@ -268,6 +268,12 @@ void main() {
     // end. The census reads this number on its tile pictures' row.
     test('the bytes the census reads count the page made ahead', () async {
       final ledger = EngineTileLedger.instance;
+      // ⛔premise: an app ledger whose slots nobody holds — a file before
+      // this one in its bundle leaves tiles not collected yet on pages of
+      // the app's (a look's thaw stored as its shell among them), and half
+      // a page past those makes none ahead.
+      await collectGarbageUntil(() => ledger.slotCount == 0);
+      DrawingEngines.respondToMemoryPressure();
       final held = <BitmapTile>[];
       storePastHalfAPage(ledger, held);
       final page = ledger.pool.bytes;
