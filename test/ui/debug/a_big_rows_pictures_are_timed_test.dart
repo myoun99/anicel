@@ -107,6 +107,16 @@ void main() {
     );
   });
 
+  test('nothing is counted while the debug window is shut', () {
+    MeasurementMode.debugWindow.value = false;
+    RowPictureSteps.stoodBig();
+    now = 5000;
+    RowPictureSteps.landed(1000);
+    expect(RowPictureSteps.picturesCounted, 0);
+    expect(RowPictureSteps.madeMicros, isEmpty);
+    expect(RowPictureSteps.sinceBig, isNull);
+  });
+
   test('a row pressed big starts the count again; pressed back, it does '
       'not', () {
     final s = EditorSessionManager(initialProject: createDefaultProject());
