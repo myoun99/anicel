@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
 import 'package:anicel/src/ui/widgets/press_menu_region.dart';
@@ -63,6 +64,11 @@ void main() {
                             ),
                           ),
                         ),
+                        PanelFlyoutItem(
+                          keyValue: 'more',
+                          label: 'more',
+                          submenuBuilder: () => [row('deeper')],
+                        ),
                       ],
                     ),
                   );
@@ -85,6 +91,16 @@ void main() {
 
   Finder row(String key) => find.byKey(ValueKey<String>(key));
 
+  Finder litUnderTheHand(WidgetTester tester, String key) {
+    final hover = Theme.of(tester.element(row(key))).hoverColor;
+    return find.descendant(
+      of: row(key),
+      matching: find.byWidgetPredicate(
+        (widget) => widget is ColoredBox && widget.color == hover,
+      ),
+    );
+  }
+
   Future<TestGesture> rightButtonDown(WidgetTester tester) async {
     final hand = await tester.startGesture(
       pressPoint(tester),
@@ -104,6 +120,11 @@ void main() {
 
     await hand.moveTo(tester.getCenter(row('second')));
     await tester.pump();
+    expect(
+      litUnderTheHand(tester, 'second'),
+      findsNothing,
+      reason: 'a mouse hovers it — the hover lights it, once',
+    );
     await hand.up();
     await tester.pumpAndSettle();
 
@@ -125,14 +146,8 @@ void main() {
 
     await hand.moveTo(tester.getCenter(row('first')));
     await tester.pump();
-    final hover = Theme.of(tester.element(row('first'))).hoverColor;
     expect(
-      find.descendant(
-        of: row('first'),
-        matching: find.byWidgetPredicate(
-          (widget) => widget is ColoredBox && widget.color == hover,
-        ),
-      ),
+      litUnderTheHand(tester, 'first'),
       findsOneWidget,
       reason: 'lit under the finger',
     );
@@ -143,17 +158,29 @@ void main() {
     expect(closed, 1);
   });
 
+  testWidgets('no row is under the hand as it opens — by the window\'s left '
+      'edge or its right', (tester) async {
+    for (final alignment in [Alignment.topLeft, Alignment.topRight]) {
+      await pumpRegion(tester, alignment: alignment);
+      final hand = await rightButtonDown(tester);
+      for (final key in ['first', 'second', 'dark', 'asks', 'more']) {
+        expect(
+          tester.getRect(row(key)).contains(pressPoint(tester)),
+          isFalse,
+          reason: '$alignment: $key',
+        );
+      }
+      await hand.up();
+      await hand.removePointer();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+    }
+  });
+
   testWidgets('let go where it opened — over no row — the list stays up, '
       'chosen from as any list is', (tester) async {
     await pumpRegion(tester);
     final hand = await rightButtonDown(tester);
-    for (final key in ['first', 'second', 'dark', 'asks']) {
-      expect(
-        tester.getRect(row(key)).contains(pressPoint(tester)),
-        isFalse,
-        reason: 'no row is under the hand as it opens: $key',
-      );
-    }
 
     await hand.up();
     await hand.removePointer();
@@ -165,6 +192,29 @@ void main() {
     await tester.tap(row('first'));
     await tester.pumpAndSettle();
     expect(picked, ['first']);
+    expect(closed, 1);
+  });
+
+  testWidgets('a finger held onto a level\'s head opens the level, as a hover '
+      'does — and lifted on a row there, it is a click on it', (tester) async {
+    await pumpRegion(tester);
+    final hand = await tester.startGesture(
+      pressPoint(tester),
+      kind: PointerDeviceKind.touch,
+    );
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await tester.pump();
+    expect(row('deeper'), findsNothing, reason: '⛔premise: not open yet');
+
+    await hand.moveTo(tester.getCenter(row('more')));
+    await tester.pump();
+    expect(row('deeper'), findsOneWidget);
+
+    await hand.moveTo(tester.getCenter(row('deeper')));
+    await tester.pump();
+    await hand.up();
+    await tester.pumpAndSettle();
+    expect(picked, ['deeper']);
     expect(closed, 1);
   });
 
