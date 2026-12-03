@@ -776,6 +776,7 @@ enum AppStrings {
   String get memoryItemDrawings => _s('memoryItemDrawings');
   String get memoryItemSheetInk => _s('memoryItemSheetInk');
   String get memoryItemUndo => _s('memoryItemUndo');
+  String get memoryUndoSteps => _s('memoryUndoSteps');
   String get memoryItemFramePictures => _s('memoryItemFramePictures');
   String get memoryItemBrushTips => _s('memoryItemBrushTips');
   String get memoryItemPanelRasters => _s('memoryItemPanelRasters');
@@ -2845,6 +2846,7 @@ enum AppStrings {
     'memoryItemDrawings': 'Drawings',
     'memoryItemSheetInk': 'Sheet handwriting',
     'memoryItemUndo': 'Undo history',
+    'memoryUndoSteps': 'Undo steps',
     'memoryItemFramePictures': 'Frame pictures',
     'memoryItemBrushTips': 'Brush tips',
     'memoryItemPanelRasters': 'Panel rasters',
@@ -4436,6 +4438,7 @@ enum AppStrings {
     'memoryItemDrawings': '作画',
     'memoryItemSheetInk': '用紙の手書き',
     'memoryItemUndo': '取り消し履歴',
+    'memoryUndoSteps': '取り消し回数',
     'memoryItemFramePictures': 'フレーム画像',
     'memoryItemBrushTips': 'ブラシ先端',
     'memoryItemPanelRasters': 'パネルのラスター',
@@ -6413,6 +6416,7 @@ enum AppStrings {
     'memoryItemDrawings': '그림',
     'memoryItemSheetInk': '용지 손글씨',
     'memoryItemUndo': '실행취소 기록',
+    'memoryUndoSteps': '실행취소 단계 수',
     'memoryItemFramePictures': '프레임 이미지',
     'memoryItemBrushTips': '브러시 팁',
     'memoryItemPanelRasters': '패널 래스터',
@@ -8426,6 +8430,7 @@ enum AppStrings {
     'memoryItemDrawings': 'Dessins',
     'memoryItemSheetInk': 'Écriture sur feuille',
     'memoryItemUndo': "Historique d'annulation",
+    'memoryUndoSteps': "Étapes d'annulation",
     'memoryItemFramePictures': 'Images composées',
     'memoryItemBrushTips': 'Pointes de pinceau',
     'memoryItemPanelRasters': 'Rasters de panneau',
@@ -10548,6 +10553,7 @@ enum AppStrings {
     'memoryItemDrawings': '画稿',
     'memoryItemSheetInk': '纸面手写',
     'memoryItemUndo': '撤销记录',
+    'memoryUndoSteps': '撤销步数',
     'memoryItemFramePictures': '帧图像',
     'memoryItemBrushTips': '笔尖',
     'memoryItemPanelRasters': '面板栅格',

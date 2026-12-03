@@ -502,6 +502,9 @@ class EditorSessionManager extends ChangeNotifier
     MemoryAllowance.factor.value = by;
     renderCaches.applyCacheBudgets(own);
     historyManager.byteBudget = budgets.undo;
+    // The undo history's other ceiling, its steps — set on the same tab
+    // (undo-history-limit-is-settable-Q1).
+    historyManager.maxEntries = AppMemory.settings.value.undoSteps;
     playbackRig.playbackCache
       ..playbackCacheByteBudget = own.playback
       ..tilesPastShare = _cacheShare;

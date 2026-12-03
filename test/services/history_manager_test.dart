@@ -123,6 +123,74 @@ void main() {
       expect(notifies, 4);
     });
   });
+
+  /// 🗣️undo-history-limit-is-settable-Q1 (유저 2026-12-04, through 관제:
+  /// 「1번으로하자」 — 「횟수 칸 하나」): the cap is the memory tab's, and a
+  /// lower one lets the oldest steps go by the code a push past it does.
+  group('the depth cap, set', () {
+    test('lowered, the oldest steps fall off at once — and give back what '
+        'they parked — and the stack says so', () {
+      final history = HistoryManager(maxEntries: 6);
+      final steps = [for (var i = 0; i < 6; i += 1) _ParkedCommand()];
+      steps.forEach(history.execute);
+      var notifies = 0;
+      history.addListener(() => notifies += 1);
+
+      history.maxEntries = 4;
+
+      expect(history.undoCount, 4);
+      expect(notifies, 1);
+      expect(
+        [for (final step in steps) step.drops],
+        [1, 1, 0, 0, 0, 0],
+        reason: 'the two oldest left the stack, their payloads with them',
+      );
+      for (var i = 0; i < 4; i += 1) {
+        history.undo();
+      }
+      expect(
+        [for (final step in steps) step.undoCount],
+        [0, 0, 1, 1, 1, 1],
+        reason: 'the newest four stand',
+      );
+    });
+
+    test('raised, or lowered to no fewer than it holds, nothing falls and '
+        'nothing is said', () {
+      final history = HistoryManager(maxEntries: 4);
+      final steps = [for (var i = 0; i < 3; i += 1) _ParkedCommand()];
+      steps.forEach(history.execute);
+      var notifies = 0;
+      history.addListener(() => notifies += 1);
+
+      history.maxEntries = 10;
+      history.maxEntries = 3;
+
+      expect(history.undoCount, 3);
+      expect(notifies, 0);
+      expect([for (final step in steps) step.drops], [0, 0, 0]);
+    });
+
+    test('a push past the cap set falls off by it', () {
+      final history = HistoryManager()..maxEntries = 2;
+      final steps = [for (var i = 0; i < 3; i += 1) _ParkedCommand()];
+      steps.forEach(history.execute);
+
+      expect(history.undoCount, 2);
+      expect([for (final step in steps) step.drops], [1, 0, 0]);
+    });
+  });
+}
+
+/// A step that parked something, counting the times it was given back.
+class _ParkedCommand extends _FakeCommand implements ParkableCommand {
+  int drops = 0;
+
+  @override
+  Future<bool> parkPayload() async => true;
+
+  @override
+  void dropPayload() => drops += 1;
 }
 
 /// 🚨THE OS WARNING REACHES THE UNDO STACK (H-crash, 유저 2026-08-27: 「세번째,

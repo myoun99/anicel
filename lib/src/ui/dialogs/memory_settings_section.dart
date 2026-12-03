@@ -204,8 +204,9 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
               scaleBytes: device ?? automatic * 2,
               totalBytes: footprint,
               trackedBytes: tracked,
+              // The allowance alone: the undo steps beside it stand.
               onChosen: (bytes) => widget.session.setMemorySettings(
-                AppMemorySettings(allowanceBytes: bytes),
+                AppMemory.settings.value.copyWith(allowanceBytes: bytes),
               ),
             ),
             // ⛔The button is always there and goes inert at the automatic
@@ -218,7 +219,7 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
               icon: const Icon(Icons.settings_backup_restore),
               onPressed: chosen != null
                   ? () => widget.session.setMemorySettings(
-                      const AppMemorySettings(),
+                      AppMemory.settings.value.copyWith(allowanceBytes: null),
                     )
                   : null,
               resets: true,
@@ -236,6 +237,7 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
             strings.memoryUntracked,
             untracked,
           ),
+          beside: {'undo': _undoStepsBar(memory)},
           format: _mb,
         );
         final Widget body;
@@ -310,6 +312,30 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
       },
     );
   }
+
+  /// How many steps the undo history keeps, on the 「실행취소 기록」 row
+  /// ([AppMemorySettings.undoSteps]) — its pencil the shared number pad.
+  ///
+  /// 🗣️undo-history-limit-is-settable-Q1 (유저 2026-12-04, through 관제:
+  /// 「1번으로하자」): 「메모리 탭의 「실행취소 기록」 줄 옆에 단계 수 칸(기본
+  /// 200)을 둔다」.
+  ///
+  /// ⛔The value lands on RELEASE, as the allowance's does: a lower count
+  /// lets the oldest steps go for good, so a drag down and back up would
+  /// have lost the ones it passed.
+  FieldSlider _undoStepsBar(AppMemorySettings memory) => FieldSlider.cell(
+    key: const ValueKey<String>('memory-undo-steps'),
+    label: AppText.strings.memoryUndoSteps,
+    value: memory.undoSteps.toDouble(),
+    min: AppMemorySettings.fewestUndoSteps.toDouble(),
+    max: AppMemorySettings.mostUndoSteps.toDouble(),
+    divisions:
+        AppMemorySettings.mostUndoSteps - AppMemorySettings.fewestUndoSteps,
+    onChanged: (_) {},
+    onChangeEnd: (steps) => widget.session.setMemorySettings(
+      AppMemory.settings.value.copyWith(undoSteps: steps.round()),
+    ),
+  );
 }
 
 /// The room on each side of the rule between the RAM and the VRAM.
@@ -362,6 +388,7 @@ class _MemoryColumn {
     required this.restBytes,
     required this.availableBytes,
     required this.holdings,
+    this.beside = const {},
     required this.format,
   });
 
@@ -392,6 +419,11 @@ class _MemoryColumn {
 
   final int? availableBytes;
   final List<_Holding> holdings;
+
+  /// The bar a holding's row carries, by its id — the undo history's step
+  /// count ([_MemorySettingsSectionState._undoStepsBar]).
+  final Map<String, FieldSlider> beside;
+
   final String Function(int?) format;
 
   /// The column's rows, top to bottom, the holdings last — each keyed
@@ -480,6 +512,7 @@ class _MemoryColumn {
             title: strings.memoryUnderAllowance,
             holdings: under,
             ofBytes: trackedBytes,
+            beside: beside,
             format: format,
           ),
           _HoldingGroup(
@@ -487,6 +520,7 @@ class _MemoryColumn {
             title: strings.memoryOutsideAllowance,
             holdings: outside,
             ofBytes: trackedBytes,
+            beside: beside,
             format: format,
           ),
         ],
@@ -843,6 +877,7 @@ class _HoldingGroup extends StatelessWidget {
     required this.title,
     required this.holdings,
     required this.ofBytes,
+    required this.beside,
     required this.format,
   });
 
@@ -850,6 +885,10 @@ class _HoldingGroup extends StatelessWidget {
   final String title;
   final List<_Holding> holdings;
   final int ofBytes;
+
+  /// [_MemoryColumn.beside].
+  final Map<String, FieldSlider> beside;
+
   final String Function(int?) format;
 
   @override
@@ -885,6 +924,12 @@ class _HoldingGroup extends StatelessWidget {
         ),
         for (final holding in rows)
           _ItemRow(
+            // ⚠️Keyed by what it holds: the rows run largest first and trade
+            // places as they fill, and a bar a row carries is mid-drag in
+            // ITS row ([beside]) — unkeyed, a place traded would hand it to
+            // another row.
+            key: ValueKey<String?>(holding.id),
+            beside: beside[holding.id],
             label: holding.label,
             bytes: holding.bytes,
             pinned: holding.pinned,
@@ -897,9 +942,12 @@ class _HoldingGroup extends StatelessWidget {
   }
 }
 
-/// One holding, with its share of the tracked total.
+/// One holding, with its share of the tracked total — and [beside] its
+/// figure, the bar that sets how much of it is kept, where it has one.
 class _ItemRow extends StatelessWidget {
   const _ItemRow({
+    super.key,
+    this.beside,
     required this.label,
     required this.bytes,
     required this.pinned,
@@ -908,6 +956,7 @@ class _ItemRow extends StatelessWidget {
     required this.format,
   });
 
+  final FieldSlider? beside;
   final String label;
   final int? bytes;
   final int pinned;
@@ -919,6 +968,7 @@ class _ItemRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final bytes = this.bytes ?? 0;
     final share = ofBytes <= 0 ? 0.0 : (bytes / ofBytes).clamp(0.0, 1.0);
+    final beside = this.beside;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Column(
@@ -933,6 +983,10 @@ class _ItemRow extends StatelessWidget {
                   style: TextStyle(fontSize: 12, color: AppColors.text),
                 ),
               ),
+              if (beside != null) ...[
+                SizedBox(width: beside.narrowestIn(context), child: beside),
+                const SizedBox(width: 8),
+              ],
               Text(
                 // ⛔The pinned figure rides the SAME line rather than
                 // appearing on its own when non-zero: a row that grows a

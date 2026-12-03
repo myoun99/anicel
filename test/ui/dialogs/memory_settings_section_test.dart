@@ -21,6 +21,7 @@ import 'package:anicel/src/services/persistence/app_memory_settings.dart';
 import 'package:anicel/src/models/app_language.dart';
 
 import '../../helpers/census_where_textures_are_ram.dart';
+import '../../helpers/number_pad_keyboard.dart';
 import '../../helpers/text_finders.dart';
 
 /// Preferences ▸ Memory (유저 2026-08-28): 「이 앱이 쓰는 메모리의 총합.
@@ -718,6 +719,129 @@ void main() {
 
       expect(AppMemory.settings.value.allowanceBytes, isNull);
       expect(automatic().onPressed, isNull, reason: 'nothing to put back');
+      await tester.pump(const Duration(milliseconds: 600));
+    });
+  });
+
+  /// 🗣️undo-history-limit-is-settable-Q1 (유저 2026-12-04, through 관제:
+  /// 「1번으로하자」): 「메모리 탭의 「실행취소 기록」 줄 옆에 단계 수 칸(기본
+  /// 200)을 둔다. 기록 메모리는 지금처럼 허용치 슬라이더가 맡는다」.
+  group('the undo history\'s steps', () {
+    tearDown(() => AppMemory.settings.value = const AppMemorySettings());
+    const steps = ValueKey<String>('memory-undo-steps');
+
+    /// The section on [session], a sample landed.
+    Future<void> showOn(
+      WidgetTester tester,
+      EditorSessionManager session,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: MemorySettingsSection(
+              session: session,
+              openSessions: [session],
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+    }
+
+    Finder hand(String key) => find.descendant(
+      of: find.byKey(steps),
+      matching: find.byKey(ValueKey<String>(key)),
+    );
+
+    testWidgets('the 실행취소 기록 row carries a bar of its steps — 200 to '
+        'start, 1 to 1000 — and no other row carries one', (tester) async {
+      final session = newSession();
+      addTearDown(session.dispose);
+      await showOn(tester, session);
+
+      final bar = tester.widget<FieldSlider>(find.byKey(steps));
+      expect((bar.value, bar.min, bar.max), (200, 1, 1000));
+      expect(
+        find.descendant(
+          of: find.ancestor(of: find.byKey(steps), matching: find.byType(Row))
+              .first,
+          matching: find.text(AppText.strings.memoryItemUndo),
+        ),
+        findsOneWidget,
+        reason: '「실행취소 기록」 줄 옆에',
+      );
+      for (final group in ['under', 'outside']) {
+        expect(
+          find.descendant(
+            of: find.byKey(ValueKey<String>('memory-$group-allowance')),
+            matching: find.byType(FieldSlider),
+          ),
+          findsNWidgets(group == 'under' ? 1 : 0),
+          reason: group,
+        );
+      }
+      expect(session.historyManager.maxEntries, 200);
+    });
+
+    testWidgets('a count typed on its pencil is the history\'s cap, kept — '
+        'and the allowance beside it stands', (tester) async {
+      final session = newSession();
+      addTearDown(session.dispose);
+      final allowance = session.deviceCacheBudgets.total ~/ 2;
+      AppMemory.settings.value = AppMemorySettings(allowanceBytes: allowance);
+      await showOn(tester, session);
+
+      await tester.tap(hand('field-slider-type'));
+      await tester.pumpAndSettle();
+      await openThePadsKeyboard(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('field-slider-type-input')),
+        '37',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+
+      expect(
+        AppMemory.settings.value,
+        AppMemorySettings(allowanceBytes: allowance, undoSteps: 37),
+      );
+      expect(session.historyManager.maxEntries, 37);
+
+      await tester.tap(hand('field-slider-step-down'));
+      await tester.pump();
+      expect(AppMemory.settings.value.undoSteps, 36, reason: 'its −');
+      expect(session.historyManager.maxEntries, 36);
+      await tester.pump(const Duration(milliseconds: 600));
+    });
+
+    testWidgets('the allowance moved, or put back, leaves the steps as they '
+        'are', (tester) async {
+      final session = newSession();
+      addTearDown(session.dispose);
+      AppMemory.settings.value = AppMemorySettings(
+        allowanceBytes: session.deviceCacheBudgets.total ~/ 2,
+        undoSteps: 50,
+      );
+      await showOn(tester, session);
+
+      tester
+          .widget<FieldSlider>(
+            find.byKey(const ValueKey<String>('memory-allowance-slider')),
+          )
+          .onChangeEnd!(1024);
+      await tester.pump();
+      expect(AppMemory.settings.value.undoSteps, 50, reason: 'moved');
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('memory-allowance-automatic')),
+      );
+      await tester.pump();
+      expect(
+        AppMemory.settings.value.allowanceBytes,
+        isNull,
+        reason: '⛔premise',
+      );
+      expect(AppMemory.settings.value.undoSteps, 50, reason: 'put back');
       await tester.pump(const Duration(milliseconds: 600));
     });
   });
