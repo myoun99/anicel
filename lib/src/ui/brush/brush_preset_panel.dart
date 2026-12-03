@@ -25,6 +25,7 @@ import '../widgets/dock_edge_splitter.dart' show DockSplitterEdges;
 import '../widgets/group_tab.dart';
 import '../widgets/face_ink_well.dart';
 import '../widgets/instant_tap_region.dart';
+import '../widgets/overflow_scrollers.dart';
 import '../widgets/rail_glyph_button.dart' show RailPlateButton;
 import '../widgets/panel_flyout.dart';
 import '../widgets/stand_on_reorder_list.dart';
@@ -906,9 +907,7 @@ class _BrushPresetPanelState extends State<BrushPresetPanel> {
       // over the tabs and only while they overflowed, so the rail paid
       // nothing for a bar that was usually not there — and on a tablet there
       // was no bar at all.
-      width:
-          (_railShowName ? GroupTab.namedWidth : GroupTab.extent) +
-          AppScrollbarLane.thin,
+      width: _railWidth,
       child: ContentScrollbar(
         controller: _railController,
         builder: (context, controller) => StandOnReorderList(
@@ -974,6 +973,30 @@ class _BrushPresetPanelState extends State<BrushPresetPanel> {
         ),
         () => _buildListFresh(visible, reorderable),
       );
+
+  /// The rail across: its tabs' own width plus a lane (H35).
+  double get _railWidth =>
+      (_railShowName ? GroupTab.namedWidth : GroupTab.extent) +
+      AppScrollbarLane.thin;
+
+  /// THE BODY'S FLOOR ACROSS: the rail, and one brush cell at the least it
+  /// lays out at with nothing in it running over ([_BrushPresetRow.floorFor]).
+  /// A panel narrower than that scrolls sideways instead of squeezing the
+  /// one column the grid is left with ([OverflowScrollers], the media pool's
+  /// way, R10-①).
+  ///
+  /// 🔬Board the-brush-preset-row-runs-over-on-a-portrait-phone (12-03, found
+  /// by the store's portrait phone shots): the library stood 154 wide there,
+  /// the named rail took 128 of it and the list's lane 8, and a cell got the
+  /// other 8 of the 37 its bar, tip and gap take — the row ran over by 29.
+  double _floorWidth(BuildContext context) =>
+      (_tabs.isNotEmpty ? _railWidth : 0) +
+      _BrushPresetRow.floorFor(
+        showTipIcon: _showTipIcon,
+        showName: _showName,
+        showStrokePreview: _showStrokePreview,
+      ) +
+      ContentScrollbar.laneIn(context);
 
   Widget _buildListFresh(List<BrushPreset> visible, bool reorderable) {
     // 🚨H37 (유저 2026-09-11): 「이름이나 스트로크 프리뷰 없애고 팁 이미지?
@@ -1135,18 +1158,21 @@ class _BrushPresetPanelState extends State<BrushPresetPanel> {
                     : BrushPresetPanel._fallbackListHeight;
                 return SizedBox(
                   height: height,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (_tabs.isNotEmpty) _buildRail(),
-                      Expanded(
-                        child: ContentScrollbar(
-                          controller: _scrollController,
-                          builder: (context, _) =>
-                              _buildList(visible, reorderable),
+                  child: OverflowScrollers(
+                    minWidth: _floorWidth(context),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (_tabs.isNotEmpty) _buildRail(),
+                        Expanded(
+                          child: ContentScrollbar(
+                            controller: _scrollController,
+                            builder: (context, _) =>
+                                _buildList(visible, reorderable),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 );
               },
@@ -1381,6 +1407,24 @@ class _BrushPresetRow extends StatelessWidget {
   /// A cell showing the tip and nothing else (H37) — the list's counterpart
   /// of the rail's `extent`: exactly the width of what is drawn.
   static const double tipsOnlyWidth = _barWidth + _tipSide + _trailing;
+
+  /// The least a cell lays out at with nothing in it running over, in the
+  /// view as it stands: the parts that do not give — the bar, the tip and
+  /// the gap after it ([_face]), the room the name's key may take
+  /// ([_BrushKeyText]) and the trailing edge. The stroke and the name itself
+  /// give: the stroke draws at the width it is handed, and the name ends in
+  /// an ellipsis.
+  static double floorFor({
+    required bool showTipIcon,
+    required bool showName,
+    required bool showStrokePreview,
+  }) =>
+      _barWidth +
+      (showTipIcon
+          ? _tipSide + (showName || showStrokePreview ? _tipGap : 0)
+          : 0) +
+      (showName ? _BrushKeyText._room : 0) +
+      _trailing;
 
   @override
   Widget build(BuildContext context) =>
