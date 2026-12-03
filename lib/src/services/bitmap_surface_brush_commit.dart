@@ -194,9 +194,9 @@ List<PlacedTile> _stampDabOnEngine(
   return _stampOnEngine(surface, _layingOf(dab, stamp), selection);
 }
 
-/// A stroke of ONE stamp — [dab]'s — laid on [surface] in [blendMode]
-/// under the [ceiling] the stroke's opacity puts on it (0–255,
-/// `strokeOpacityCoverage`), under [selection]'s mask where there is one:
+/// A stroke of ONE stamp — [stroke]'s — laid on [surface] in [blendMode]
+/// under the ceiling the stroke's opacity puts on it
+/// ([strokeOpacityCoverage]), under [selection]'s mask where there is one:
 /// a blend that takes the whole stroke as one buffer (BB-1 · F-12) takes
 /// this one's, which IS its stamp's picture — laid by the engine in the
 /// mode, as any stroke's buffer is ([compositeStrokePixelsOntoBitmapSurface]).
@@ -208,16 +208,20 @@ List<PlacedTile> _stampDabOnEngine(
 /// the bytes up again to lay them.
 BrushSurfaceMaterialization stampInItsModeOnBitmapSurface({
   required BitmapSurface surface,
-  required BrushDab dab,
+  required BrushDabSequence stroke,
   required BrushBlendMode blendMode,
-  required int ceiling,
   SelectionClip? selection,
 }) {
-  final stamp = dab.stamp!;
+  final dab = stroke.dabs.single;
   drawnByTheEngineAlone(surface.tileSize);
   final tiles = _stampOnEngine(
     surface,
-    _layingOf(dab, stamp, blendMode: blendMode, ceiling: ceiling),
+    _layingOf(
+      dab,
+      dab.stamp!,
+      blendMode: blendMode,
+      ceiling: strokeOpacityCoverage(stroke.opacity),
+    ),
     selection,
   );
   return _materialized(surface, tiles);

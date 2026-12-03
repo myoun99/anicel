@@ -138,12 +138,10 @@ BrushCommitResult brushCommitResultForBrushDabSequenceOnBitmapSurface({
   // piles as one buffer below, and one alone must round as a run does.
   final oneStamp =
       !brushDabs &&
-          blendMode.blendsTheWholeStroke &&
-          sequence.dabs.length == 1 &&
-          (strokePixels == null || strokeBounds == null)
-      ? sequence.dabs.single
-      : null;
-  if (needsWholeStroke && oneStamp == null) {
+      blendMode.blendsTheWholeStroke &&
+      sequence.dabs.length == 1 &&
+      (strokePixels == null || strokeBounds == null);
+  if (needsWholeStroke && !oneStamp) {
     // BB-1: a brush blend needs the WHOLE stroke as one buffer (the mode
     // must never apply dab-by-dab). Without a live raster (a stroke
     // re-derived from its dabs, stamps under a stroke opacity), materialize
@@ -193,12 +191,11 @@ BrushCommitResult brushCommitResultForBrushDabSequenceOnBitmapSurface({
       );
     }
   }
-  final materialization = oneStamp != null
+  final materialization = oneStamp
       ? stampInItsModeOnBitmapSurface(
           surface: surface,
-          dab: oneStamp,
+          stroke: sequence,
           blendMode: blendMode,
-          ceiling: strokeOpacityCoverage(sequence.opacity),
           selection: selection,
         )
       : strokePixels != null && strokeBounds != null
