@@ -17,7 +17,8 @@ import 'native_scratch.dart';
 /// (bitmap_tile.dart imports tile_blocks.dart) and the ledger the tile, so
 /// the blocks calling the ledger would have closed an import loop.
 abstract final class DrawingEngines {
-  /// The OS says memory is tight, or a closed project was collected:
+  /// The OS says memory is tight, a project closed (its session's last
+  /// teardown step — F-627), or a closed project was collected:
   /// every scratch buffer (each regrows on its next call), the ledger's
   /// pages nobody holds (pool-pages-given-back), and
   /// the pages of the engine's pictures nobody holds — theirs lie in a

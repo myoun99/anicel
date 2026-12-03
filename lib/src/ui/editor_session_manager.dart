@@ -96,6 +96,7 @@ import '../services/commands/link_mirror.dart' show headMirrorRows;
 import '../services/audio/audio_conform_runner.dart'
     show conformingInto, filteringInto, resamplingInto, runConformHere;
 import '../native/app_gpu_engine.dart' show EnginePictures;
+import '../native/drawing_engines.dart';
 import '../native/engine_tile_ledger.dart';
 import '../native/qa_audio_device.dart' show audioDeviceUnlessTesting;
 import '../native/qa_memory.dart';
@@ -1950,7 +1951,8 @@ class EditorSessionManager extends ChangeNotifier
   ///     [historyManager] at the very end;
   ///   - [LayerStack.dispose] removes ITS OWN listeners from [renderCaches]
   ///     and [canvasStroke], so it runs before either of them;
-  ///   - [historyManager] goes last, after every listener it carries.
+  ///   - [historyManager] goes after every listener it carries — and the
+  ///     engine's give-back after it, after every picture let go.
   /// A new entry belongs at the END unless it has one of those reasons —
   /// and then the reason is written here.
   List<void Function()> get _teardown => [
@@ -2067,6 +2069,17 @@ class EditorSessionManager extends ChangeNotifier
     () => EnginePictures.weighedAgain.removeListener(playbackLineMoved),
     canvasStroke.dispose,
     historyManager.dispose,
+    // Last, after every entry that lets go of a picture: what the engine
+    // kept for them goes AT the close, as a memory warning gives it back.
+    // 🗣️유저 2026-10-29 (F-505): 「무거운거 닫으면 … 초기프로젝트분만큼만
+    // 메모리 존재해야하는데」. 🔬F-627 (검증/메인PC 2026-12-03, the
+    // emulator): a minute after a heavy tab closed, 320 MB kept for
+    // pictures nobody held — given back only by a warning or by the
+    // closed project's collection (`DrawingEngines.giveBackOnceCollected`),
+    // and neither had come. ⚠️What its cels' tiles hold still goes at the
+    // collection: a tile is let go where nothing reaches it, which only
+    // the collector can say.
+    DrawingEngines.respondToMemoryPressure,
   ];
 
   /// Test seam: widget tests inject a store with a fake runner so SE rows

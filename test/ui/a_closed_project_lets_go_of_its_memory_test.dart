@@ -4,10 +4,13 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/bitmap_surface.dart' show defaultCelTileSize;
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart';
+import 'package:anicel/src/native/drawing_engines.dart';
+import 'package:anicel/src/services/playback/frame_demand.dart' show FrameGhosts;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/menu/editor_top_strip.dart';
@@ -69,6 +72,12 @@ void main() {
     Future<WeakReference<EditorSessionManager>> closeAHeavyOne() async {
       final heavy = projects.active;
       drawCels(heavy, 4);
+      await tester.runAsync(() => makeTheShownFrame(heavy));
+      expect(
+        appGpuEngine.pictureBytes,
+        isPositive,
+        reason: 'CONTROL: its frame was made on the engine',
+      );
       heavy.cutVerbs.createCut();
       heavy.cutVerbs.createCut();
       heavy.historyManager.undo();
@@ -104,6 +113,22 @@ void main() {
       // screen's tiles again.
       await settleAsync(tester, () => heavy.disposed);
       expect(heavy.disposed, isTrue);
+      // 🔬F-627 (검증/메인PC 2026-12-03, the emulator): a minute after a
+      // heavy tab closed, the engine still kept 320 MB for pictures
+      // nobody held — given back by a warning or the closed project's
+      // collection, and neither had come. 🔬Here, before the close went
+      // there too: 32 MB, what the composes keep for the next.
+      final atTheClose = (
+        appGpuEngine.pictureBytes,
+        EnginePictures.idlePictureBytes,
+      );
+      DrawingEngines.respondToMemoryPressure();
+      expect(
+        (appGpuEngine.pictureBytes, EnginePictures.idlePictureBytes),
+        atTheClose,
+        reason: 'what the engine kept for pictures went at the close — a '
+            'warning after it finds nothing more to give back',
+      );
       expect(
         TimelineGridTileStore.instance.tileImageBytes,
         0,
@@ -128,6 +153,26 @@ void main() {
           'pictures held it by what each was drawn from, as the tiles did',
     );
   });
+}
+
+/// The frame [s] stands on, inked over its whole canvas and made as the
+/// playback makes its frames ahead.
+Future<void> makeTheShownFrame(EditorSessionManager s) {
+  final cut = s.requireActiveCut;
+  final shown = s.editingCanvas.activeBrushEditorSelection!;
+  inkEachTileOf(
+    s,
+    s.brushFrameKeyForCut(cut, shown.layerId, shown.frameId),
+    canvasSize: cut.canvasSize,
+    columns: (cut.canvasSize.width / defaultCelTileSize).ceil(),
+    rows: (cut.canvasSize.height / defaultCelTileSize).ceil(),
+  );
+  return s.playbackRig.framePictures.make((
+    cut: cut,
+    frameIndex: 0,
+    paintPaper: true,
+    ghosts: FrameGhosts.none,
+  ), shouldAbort: () => false);
 }
 
 /// [count] cels of ink on [s]'s first layer, each a dab across some tiles.
