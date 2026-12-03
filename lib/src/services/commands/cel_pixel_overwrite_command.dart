@@ -221,6 +221,7 @@ class CelPixelOverwriteCommand
     _applied.clear();
     for (final (:target, :surface, :restore) in _forwardPasses()) {
       _applied.add((target: target, restore: restore));
+      _inkKnown(surface);
       coordinator.restoreSurfaceSnapshot(
         target.key,
         surface,
@@ -412,19 +413,8 @@ class CelPixelOverwriteCommand
       final made = await (restore == null
           ? _forwardBy(overwriteCelPixelsOnceTold, target, from)
           : _undoBy(overwriteCelPixelsOnceTold, target, from, restore));
-      // The landing asks whether the cel still shows anything — the
-      // block's tint (`BrushFrameStore.celHasRenderableContent`) — and a
-      // tile the engine made reads itself back to answer. Asked here, the
-      // answer is the tile's own from now on ([BitmapTile.hasInk]).
-      // 🔬F-615: a delete that cleared S5_BA's 85 cels read them back in
-      // the landing, 310 of its 722 ms.
-      // 🚨IN ONE SCAN ([rememberInkOf]), never a tile at a time: a cel left
-      // clear has no tile that answers early, and each read its bytes back
-      // by itself — 🔬픽셀 비우기 over a 5000² cel filled whole read 1,600
-      // tiles back, 1.2 s of its 1.6 s ahead (card whole-canvas-pixel-
-      // verbs-are-slow-on-a-5000-canvas, 2026-12-04, the desktop's VM).
-      rememberInkOf([made.surface]);
-      made.surface.showsSomething;
+      // Its ink known here, ahead: the step finds it so ([_inkKnown]).
+      _inkKnown(made.surface);
       by[store.canonicalKeyOf(target.key)] = (from: from, made: made);
       report(doneShare(index + 1, cels.length));
       await theScreensTurn();
@@ -439,6 +429,7 @@ class CelPixelOverwriteCommand
       final result =
           _taken(target, current, undo: true) ??
           _undoPass(target, current, entry.restore);
+      _inkKnown(result.surface);
       coordinator.restoreSurfaceSnapshot(
         target.key,
         result.surface,
@@ -447,6 +438,30 @@ class CelPixelOverwriteCommand
     }
     _ahead = null;
   }
+}
+
+/// [surface] — a cel a pass made, about to land — with its ink known.
+///
+/// The landing asks whether the cel still shows anything — the block's
+/// tint (`BrushFrameStore.celHasRenderableContent`) — and a tile the
+/// engine made reads itself back to answer. Asked here, the answer is the
+/// tile's own from now on ([BitmapTile.hasInk]). 🔬F-615: a delete that
+/// cleared S5_BA's 85 cels read them back in the landing, 310 of its 722
+/// ms.
+/// 🚨IN ONE SCAN ([rememberInkOf]), never a tile at a time: a cel left
+/// clear has no tile that answers early, and each read its bytes back by
+/// itself — 🔬픽셀 비우기 over a 5000² cel filled whole read 1,600 tiles
+/// back, 1.2 s of its 1.6 s ahead (card whole-canvas-pixel-verbs-are-slow-
+/// on-a-5000-canvas, 2026-12-04, the desktop's VM).
+/// 🚨WHEREVER THE PASS WAS MADE — worked out ahead or where the step is
+/// taken: a press on one block works nothing out ahead
+/// (`takeBehindTheWaitWindow`), and ↩️till 2026-12-04 its landing alone
+/// read the tiles one by one (검증/서피스, a Surface Pro 11: ten cels
+/// cleared behind the window went 1.1–1.3 s → 0.37–0.43 s a cel with the
+/// scan ahead, and one cleared at once stood 1.06–1.23 s as before).
+void _inkKnown(BitmapSurface surface) {
+  rememberInkOf([surface]);
+  surface.showsSomething;
 }
 
 /// A pass over one cel: the cel as it leaves it, and the recipe that

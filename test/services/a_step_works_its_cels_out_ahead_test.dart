@@ -208,6 +208,41 @@ void main() {
     expect(ledger.debugTileReads - reads, 0, reason: 'and still none');
   });
 
+  // 🔬검증/서피스 2026-12-04 (the same card): a press on one block works
+  // nothing out ahead (`takeBehindTheWaitWindow`), and that one alone
+  // still read its tiles back — 1.06–1.23 s on a Surface Pro 11.
+  test('🚨a step taken at once — nothing worked out ahead — asks it in ONE '
+      'scan too, none read back; and so does its undo', () async {
+    final coordinator = seeded();
+    final command = CelPixelOverwriteCommand.forVerb(
+      coordinator: coordinator,
+      targets: [for (final cel in cels) CelPixelTarget(key: cel)],
+      verb: CelPixelVerb.clearPixels,
+      argb: 0xFF000000,
+    );
+    final ledger = EngineTileLedger.instance;
+    final (reads, scans) = (ledger.debugTileReads, ledger.debugInkScans);
+
+    command.execute();
+
+    expect(
+      [for (final cel in cels) coordinator.currentSurfaceOf(cel).showsSomething],
+      [false, false, false],
+      reason: '⛔premise: cleared, and each knows it',
+    );
+    expect(ledger.debugTileReads - reads, 0, reason: 'none read back');
+    expect(ledger.debugInkScans - scans, cels.length, reason: 'a scan a cel');
+
+    command.undo();
+
+    expect(
+      [for (final cel in cels) coordinator.currentSurfaceOf(cel).showsSomething],
+      [true, true, true],
+      reason: '⛔premise: put back',
+    );
+    expect(ledger.debugTileReads - reads, 0, reason: 'and still none');
+  });
+
   test('what it worked out is told cel by cel — a cel two rows reach once',
       () async {
     final coordinator = seeded();
