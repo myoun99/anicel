@@ -51,7 +51,7 @@ List<({SubToolPress press, Widget icon})> subToolTilesOf(CanvasTool group) =>
       CanvasTool.fill || CanvasTool.fillShape => [
         (
           press: const ToolTilePress(CanvasTool.fill),
-          icon: const FillGlyphIcon(FillGlyph.tool),
+          icon: const HeldToolGlyph(FillGlyphIcon(FillGlyph.tool)),
         ),
         ..._shapeTiles(CanvasTool.fillShape),
       ],

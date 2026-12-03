@@ -65,6 +65,27 @@ void main() {
     );
   });
 
+  // 🗣️I-192 (유저 2026-12-03): 「커서설정쪽에 왼손잡이용 커서 방향 반전
+  // 넣고싶음」 — the right hand as the tools have always been held, and a file
+  // written before the choice was there, or naming a hand this build has not
+  // got, reads it too.
+  test('the tools are held in the right hand until the user names the left',
+      () {
+    expect(const AppInputSettings().cursorHand, CursorHand.right);
+    expect(AppInputSettings.testCorpusBaseline.cursorHand, CursorHand.right);
+    const left = AppInputSettings(cursorHand: CursorHand.left);
+    expect(AppInputSettings.fromJson(left.toJson()), left);
+    expect(left, isNot(const AppInputSettings()));
+    final before = left.toJson()..remove('cursorHand');
+    expect(AppInputSettings.fromJson(before).cursorHand, CursorHand.right);
+    expect(
+      AppInputSettings.fromJson({...before, 'cursorHand': 'both'}).cursorHand,
+      CursorHand.right,
+    );
+    expect(CursorHand.left.mirrors, isTrue);
+    expect(CursorHand.right.mirrors, isFalse);
+  });
+
   // 🗣️I-61-Q3 (유저 2026-10-14): 「기본값은 off」 — and a file written before
   // the switch was there reads it off too.
   test('a finger resting is no stroke\'s Shift until the switch says so', () {

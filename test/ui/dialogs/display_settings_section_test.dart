@@ -258,6 +258,78 @@ void main() {
     });
   });
 
+  // 🗣️I-192 (유저 2026-12-03): 「커서설정쪽에 왼손잡이용 커서 방향 반전
+  // 넣고싶음」 — beside the cursor the drawing tools wear.
+  group('the hand the tools are held in', () {
+    final picker = find.byKey(const ValueKey<String>('settings-cursor-hand'));
+    final cursor = find.byKey(
+      const ValueKey<String>('settings-drawing-cursor'),
+    );
+    String row(CursorHand hand) => 'settings-cursor-hand-${hand.name}';
+
+    setUp(() => AppInput.settings.value = const AppInputSettings());
+    tearDown(
+      () => AppInput.settings.value = AppInputSettings.testCorpusBaseline,
+    );
+
+    testWidgets('is the right and the left, the right picked out of the box, '
+        'in the row under the cursor\'s', (tester) async {
+      await pump(tester);
+      expect(find.text(AppText.strings.cursorHandLabel), findsOneWidget);
+      final strings = AppText.strings;
+      expect(
+        [
+          for (final item in rowsOf(tester, picker)) (item.keyValue, item.label),
+        ],
+        [
+          (row(CursorHand.right), strings.cursorHandRight),
+          (row(CursorHand.left), strings.cursorHandLeft),
+        ],
+      );
+      expect(pickedIn(tester, picker), [row(CursorHand.right)]);
+      expect(said(tester, picker), strings.cursorHandRight);
+      final rows = tester
+          .widget<Column>(
+            find
+                .descendant(
+                  of: find.byType(DisplaySettingsSection),
+                  matching: find.byType(Column),
+                )
+                .first,
+          )
+          .children;
+      expect(
+        rows.indexWhere((each) => each is CursorHandRow),
+        rows.indexWhere((each) => each is DrawingCursorRow) + 1,
+      );
+      expect(
+        tester.getTopLeft(picker).dy,
+        greaterThan(tester.getTopLeft(cursor).dy),
+      );
+    });
+
+    testWidgets('a pick sets the live setting, touching nothing else the '
+        'input settings hold, and the button says it', (tester) async {
+      AppInput.settings.value = const AppInputSettings(
+        drawingCursor: DrawingCursor.pen,
+      );
+      await pump(tester);
+      await pick(tester, picker, row(CursorHand.left));
+      expect(
+        AppInput.settings.value,
+        const AppInputSettings(
+          drawingCursor: DrawingCursor.pen,
+          cursorHand: CursorHand.left,
+        ),
+      );
+      expect(said(tester, picker), AppText.strings.cursorHandLeft);
+      expect(pickedIn(tester, picker), [row(CursorHand.left)]);
+
+      await pick(tester, picker, row(CursorHand.right));
+      expect(AppInput.settings.value.cursorHand, CursorHand.right);
+    });
+  });
+
   // 🗣️I-143 (유저 2026-10-29): 다크 · 라이트 둘(Q2), dark as the app has
   // always been.
   group('the palette', () {

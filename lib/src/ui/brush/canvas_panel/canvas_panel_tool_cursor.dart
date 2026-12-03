@@ -122,13 +122,17 @@ class _CanvasPanelToolCursor {
   /// departing device releases its own hold only — whenever a tool cursor
   /// was up. The census says it alone now.
   Widget region(Widget deck) =>
-      SlicedValueListenableBuilder<AppInputSettings, DrawingCursor>(
+      SlicedValueListenableBuilder<
+        AppInputSettings,
+        (DrawingCursor, CursorHand)
+      >(
         valueListenable: AppInput.settings,
-        slice: (settings) => settings.drawingCursor,
+        slice: (settings) => (settings.drawingCursor, settings.cursorHand),
         builder: (context, settings) => MouseRegion(
           key: const ValueKey<String>('canvas-tool-cursor-region'),
           cursor: _systemCursor(
             settings.drawingCursor,
+            hand: settings.cursorHand,
             devicePixelRatio: View.of(context).devicePixelRatio,
           ),
           opaque: false,
@@ -137,9 +141,10 @@ class _CanvasPanelToolCursor {
         ),
       );
 
-  /// The system cursor over the canvas for the tool in hand.
+  /// The system cursor over the canvas for the tool in [hand].
   MouseCursor _systemCursor(
     DrawingCursor drawing, {
+    required CursorHand hand,
     required double devicePixelRatio,
   }) {
     // R26 #22 · #23: the eyedropper and the fill wear their OWN icons, not
@@ -148,18 +153,22 @@ class _CanvasPanelToolCursor {
     // none (유저, F-130: 「앱 커서만 최대한 가볍게」).
     if (eyedropperCursorActive) {
       return lookSystemCursor(
-        eyedropperCursorLook(),
+        eyedropperCursorLook().heldBy(hand),
         devicePixelRatio: devicePixelRatio,
       );
     }
     if (fillCursorActive) {
       return lookSystemCursor(
-        fillCursorLook(),
+        fillCursorLook().heldBy(hand),
         devicePixelRatio: devicePixelRatio,
       );
     }
     if (brushCursorActive) {
-      return drawingSystemCursor(drawing, devicePixelRatio: devicePixelRatio);
+      return drawingSystemCursor(
+        drawing,
+        devicePixelRatio: devicePixelRatio,
+        hand: hand,
+      );
     }
     return MouseCursor.defer;
   }
@@ -341,10 +350,15 @@ class _CanvasPanelToolCursor {
         // pointer, so its picture is re-recorded per move — a disc — and
         // it samples in its own paint, once per frame.
         tick(
-          ToolCursorSprite(
-            key: const ValueKey<String>('eyedropper-hover-swatch'),
-            position: aim,
-            look: eyedropperSwatchLook(position: aim, sample: _sampleAt),
+          _inTheHand(
+            (hand) => ToolCursorSprite(
+              key: const ValueKey<String>('eyedropper-hover-swatch'),
+              position: aim,
+              look: eyedropperSwatchLook(
+                position: aim,
+                sample: _sampleAt,
+              ).heldBy(hand),
+            ),
           ),
         ),
         // R26 #22: the eyedropper ICON as the cursor. Its tip is the hot
@@ -353,10 +367,12 @@ class _CanvasPanelToolCursor {
         // (F-441); the swatch is the app's for every pointer — it is the
         // colour under the aim.
         tick(
-          ToolCursorSprite(
-            key: const ValueKey<String>('eyedropper-cursor-icon'),
-            position: _eyedropperAim,
-            look: eyedropperCursorLook(),
+          _inTheHand(
+            (hand) => ToolCursorSprite(
+              key: const ValueKey<String>('eyedropper-cursor-icon'),
+              position: _eyedropperAim,
+              look: eyedropperCursorLook().heldBy(hand),
+            ),
           ),
         ),
       ],
@@ -364,10 +380,12 @@ class _CanvasPanelToolCursor {
       // pointer the system does not show it (F-441).
       if (fillCursorActive)
         tick(
-          ToolCursorSprite(
-            key: const ValueKey<String>('fill-cursor-icon'),
-            position: _fillAim,
-            look: fillCursorLook(),
+          _inTheHand(
+            (hand) => ToolCursorSprite(
+              key: const ValueKey<String>('fill-cursor-icon'),
+              position: _fillAim,
+              look: fillCursorLook().heldBy(hand),
+            ),
           ),
         ),
       // The stamp wears the PIECE, for the same reason the brush wears its
@@ -424,15 +442,18 @@ class _CanvasPanelToolCursor {
   }
 
   Widget _drawingCursor(ValueListenable<Offset?> aim) =>
-      SlicedValueListenableBuilder<AppInputSettings, DrawingCursor>(
+      SlicedValueListenableBuilder<
+        AppInputSettings,
+        (DrawingCursor, CursorHand)
+      >(
         valueListenable: AppInput.settings,
-        slice: (settings) => settings.drawingCursor,
+        slice: (settings) => (settings.drawingCursor, settings.cursorHand),
         builder: (context, settings) => switch (settings.drawingCursor) {
           DrawingCursor.brush => _brushCursor(aim),
           DrawingCursor.pen => ToolCursorSprite(
             key: const ValueKey<String>('pen-cursor-overlay'),
             position: _penAim,
-            look: penCursorLook(),
+            look: penCursorLook().heldBy(settings.cursorHand),
           ),
           DrawingCursor.crosshair => ToolCursorSprite(
             key: const ValueKey<String>('crosshair-cursor-overlay'),
@@ -441,6 +462,15 @@ class _CanvasPanelToolCursor {
           ),
           DrawingCursor.none => const SizedBox.shrink(),
         },
+      );
+
+  /// [sprite] of a tool in the hand it is held in (I-192,
+  /// [ToolCursorLook.heldBy]) — made again as that hand changes.
+  Widget _inTheHand(Widget Function(CursorHand hand) sprite) =>
+      SlicedValueListenableBuilder<AppInputSettings, CursorHand>(
+        valueListenable: AppInput.settings,
+        slice: (settings) => settings.cursorHand,
+        builder: (context, settings) => sprite(settings.cursorHand),
       );
 
   /// The brush cursor. The tip's footprint — size, roundness, angle, as the

@@ -874,6 +874,9 @@ enum AppStrings {
   String get drawingCursorBrush => _s('drawingCursorBrush');
   String get drawingCursorPen => _s('drawingCursorPen');
   String get drawingCursorCrosshair => _s('drawingCursorCrosshair');
+  String get cursorHandLabel => _s('cursorHandLabel');
+  String get cursorHandRight => _s('cursorHandRight');
+  String get cursorHandLeft => _s('cursorHandLeft');
 
   // --- Accent colours ---
   String get accent1Help => _s('accent1Help');
@@ -2970,6 +2973,9 @@ enum AppStrings {
     'drawingCursorBrush': 'Brush',
     'drawingCursorPen': 'Pen',
     'drawingCursorCrosshair': 'Crosshair',
+    'cursorHandLabel': 'Cursor hand',
+    'cursorHandRight': 'Right-handed',
+    'cursorHandLeft': 'Left-handed',
     'accent1Help': 'Selection, playhead, active toggles.',
     'sheetFormatTitle': 'Sheet format',
     'sheetFieldTitle': 'Title',
@@ -4518,6 +4524,9 @@ enum AppStrings {
     'drawingCursorBrush': 'ブラシ',
     'drawingCursorPen': 'ペン',
     'drawingCursorCrosshair': '十字',
+    'cursorHandLabel': 'カーソルの向き',
+    'cursorHandRight': '右利き',
+    'cursorHandLeft': '左利き',
     'accent1Help': '選択・再生ヘッド・オンの状態に使われます。',
     'sheetFormatTitle': 'シート書式',
     'sheetFieldTitle': 'タイトル',
@@ -6505,6 +6514,9 @@ enum AppStrings {
     'drawingCursorBrush': '브러시',
     'drawingCursorPen': '펜',
     'drawingCursorCrosshair': '십자',
+    'cursorHandLabel': '커서 방향',
+    'cursorHandRight': '오른손잡이',
+    'cursorHandLeft': '왼손잡이',
     'accent1Help': '선택·플레이헤드·켜진 토글에 쓰입니다.',
     'sheetFormatTitle': '타임시트 서식',
     'sheetFieldTitle': '제목',
@@ -10090,6 +10102,9 @@ enum AppStrings {
     'drawingCursorBrush': 'Pinceau',
     'drawingCursorPen': 'Stylo',
     'drawingCursorCrosshair': 'Réticule',
+    'cursorHandLabel': 'Sens du curseur',
+    'cursorHandRight': 'Droitier',
+    'cursorHandLeft': 'Gaucher',
     'mediaRelinkScanning': 'Lecture du dossier…',
     'openProgressRunning': 'Ouverture…',
     'openWaitingCloudTemplate': 'Téléchargement depuis le cloud · {sec} s',
@@ -11975,6 +11990,9 @@ enum AppStrings {
     'drawingCursorBrush': '画笔',
     'drawingCursorPen': '钢笔',
     'drawingCursorCrosshair': '十字',
+    'cursorHandLabel': '光标方向',
+    'cursorHandRight': '右手',
+    'cursorHandLeft': '左手',
     'mediaRelinkScanning': '正在读取该文件夹…',
     'openProgressRunning': '正在打开…',
     'openWaitingCloudTemplate': '正在从云端下载 · {sec} 秒',

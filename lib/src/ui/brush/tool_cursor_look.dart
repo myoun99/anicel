@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../models/app_input_settings.dart' show CursorHand;
 import '../repaint_props.dart';
 import 'tool_glyph.dart';
 
@@ -32,6 +33,51 @@ class ToolCursorLook {
   /// Where in the box the pointer's point sits — the ring's centre, the
   /// drop under the bucket, the dropper's tip.
   final Offset hotspot;
+
+  /// This look of a tool held in [hand] — mirrored about the box's middle,
+  /// its point with it, for the hand that mirrors ([CursorHand.mirrors]);
+  /// this very look for the other. The system's cursor and the sprite wear
+  /// what it answers alike, as the tool's button wears its glyph
+  /// ([HeldToolGlyph]) — I-192.
+  ///
+  /// ⛔Not the tip's outline nor the crosshair: the outline is the stroke
+  /// the brush will lay, and the crosshair holds no tool.
+  ToolCursorLook heldBy(CursorHand hand) => hand.mirrors
+      ? ToolCursorLook(
+          key: '$key-${hand.name}',
+          painter: _MirroredLookPainter(painter),
+          extent: extent,
+          hotspot: Offset(extent.width - hotspot.dx, hotspot.dy),
+        )
+      : this;
+}
+
+/// [look] mirrored about its box's middle ([ToolCursorLook.heldBy]) —
+/// repainted when it is: a look that follows the aim (the eyedropper's
+/// swatch) tells its sprite through its own `repaint`.
+class _MirroredLookPainter extends CustomPainter with RepaintOnProps {
+  const _MirroredLookPainter(this.look);
+
+  final CustomPainter look;
+
+  @override
+  void addListener(VoidCallback listener) => look.addListener(listener);
+
+  @override
+  void removeListener(VoidCallback listener) => look.removeListener(listener);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas
+      ..save()
+      ..translate(size.width, 0)
+      ..scale(-1, 1);
+    look.paint(canvas, size);
+    canvas.restore();
+  }
+
+  @override
+  Object get props => look;
 }
 
 /// R26 #22 / #23: a tool ICON as the cursor — the glyph in black under the

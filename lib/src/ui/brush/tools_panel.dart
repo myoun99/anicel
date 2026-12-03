@@ -131,7 +131,7 @@ class ToolsPanel extends StatelessWidget {
             _toolButton(
               keyValue: 'tool-brush-button',
               group: CanvasTool.brush,
-              icon: const Icon(Icons.brush_outlined),
+              icon: const HeldToolGlyph(Icon(Icons.brush_outlined)),
               selected: tool == CanvasTool.brush,
             ),
             const SizedBox(height: 4),
@@ -140,14 +140,14 @@ class ToolsPanel extends StatelessWidget {
               group: CanvasTool.eraser,
               // No dedicated eraser glyph in this icon set; the "magic
               // eraser" wand reads closest.
-              icon: const Icon(Icons.auto_fix_normal),
+              icon: const HeldToolGlyph(Icon(Icons.auto_fix_normal)),
               selected: tool == CanvasTool.eraser,
             ),
             const SizedBox(height: 4),
             _toolButton(
               keyValue: 'tool-eyedropper-button',
               group: CanvasTool.eyedropper,
-              icon: const Icon(Icons.colorize_outlined),
+              icon: const HeldToolGlyph(Icon(Icons.colorize_outlined)),
               selected: tool == CanvasTool.eyedropper,
             ),
             const SizedBox(height: 4),
@@ -158,7 +158,7 @@ class ToolsPanel extends StatelessWidget {
             _toolButton(
               keyValue: 'tool-fill-button',
               group: CanvasTool.fill,
-              icon: const FillGlyphIcon(FillGlyph.tool),
+              icon: const HeldToolGlyph(FillGlyphIcon(FillGlyph.tool)),
               selected: canvasToolFills(tool),
             ),
             const SizedBox(height: 4),

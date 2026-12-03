@@ -48,6 +48,7 @@ class DisplaySettingsSection extends StatelessWidget {
         ColorModeRow(session: session),
         AccentSettingsRow(session: session),
         DrawingCursorRow(session: session),
+        CursorHandRow(session: session),
         ValueListenableBuilder<AppFrameGridSettings>(
           valueListenable: AppFrameGridSettings.settings,
           builder: (context, grid, _) => _frameGridRows(grid),
@@ -172,5 +173,34 @@ class DrawingCursorRow extends StatelessWidget {
     DrawingCursor.pen => AppText.strings.drawingCursorPen,
     DrawingCursor.crosshair => AppText.strings.drawingCursorCrosshair,
     DrawingCursor.none => AppText.strings.commonNone,
+  };
+}
+
+/// The hand the tools are held in (I-192) — beside the cursor they wear,
+/// wherever that row stands. 🗣️유저 2026-12-03: 「커서설정쪽에 왼손잡이용 커서
+/// 방향 반전 넣고싶음」.
+class CursorHandRow extends StatelessWidget {
+  const CursorHandRow({super.key, required this.session});
+
+  final EditorSessionManager session;
+
+  @override
+  Widget build(BuildContext context) =>
+      ValueListenableBuilder<AppInputSettings>(
+        valueListenable: AppInput.settings,
+        builder: (context, input, _) => settingsEnumPickerRow(
+          keyValue: 'settings-cursor-hand',
+          label: AppText.strings.cursorHandLabel,
+          value: input.cursorHand,
+          values: CursorHand.values,
+          labelOf: _labelOf,
+          onPicked: (hand) =>
+              session.setInputSettings(input.copyWith(cursorHand: hand)),
+        ),
+      );
+
+  static String _labelOf(CursorHand hand) => switch (hand) {
+    CursorHand.right => AppText.strings.cursorHandRight,
+    CursorHand.left => AppText.strings.cursorHandLeft,
   };
 }

@@ -38,6 +38,7 @@ import 'brush_name_label.dart';
 import 'brush_stroke_preview.dart';
 import 'brush_tip_preview.dart';
 import 'brush_tool_state.dart';
+import 'tool_glyph.dart' show HeldToolGlyph;
 import '../text/app_strings.dart';
 import '../input/control_press_claim.dart';
 import '../sliced_value_listenable_builder.dart';
@@ -1140,10 +1141,12 @@ class _BrushPresetPanelState extends State<BrushPresetPanel> {
           ? SizedBox(
               height: 56,
               child: Center(
-                child: Icon(
-                  Icons.brush_outlined,
-                  size: 18,
-                  color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+                child: HeldToolGlyph(
+                  Icon(
+                    Icons.brush_outlined,
+                    size: 18,
+                    color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+                  ),
                 ),
               ),
             )

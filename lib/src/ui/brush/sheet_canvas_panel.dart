@@ -14,6 +14,7 @@ import '../widgets/panel_flyout.dart' show PanelFlyoutEntry;
 import 'brush_canvas_panel.dart';
 import 'brush_tool_state.dart';
 import 'canvas_book.dart';
+import 'tool_glyph.dart' show HeldToolGlyph;
 
 /// [paperView] — a sheet panel's view as it is KEPT, in the paper's pixels
 /// — as the sheet's own units read it: a unit is [paperScale] pixels of the
@@ -370,7 +371,7 @@ Widget sheetBrushSwitch({
 }) => AppIconButton(
   keyValue: '$keyPrefix-brush-toggle-button',
   tooltip: AppText.strings.sheetBrushAllow,
-  icon: const Icon(Icons.brush),
+  icon: const HeldToolGlyph(Icon(Icons.brush)),
   isSelected: allowed,
   size: AppIconButtonSize.strip,
   onPressed: onChanged == null ? null : () => onChanged(!allowed),

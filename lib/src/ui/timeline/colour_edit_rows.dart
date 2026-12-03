@@ -6,7 +6,8 @@ import '../../models/pixel_clipboard_verb.dart';
 import '../../models/pixel_verb_settings.dart';
 import '../../services/cel_pixel_overwrite.dart' show CelPixelVerb;
 import '../../services/command.dart' show PressedStep;
-import '../brush/tool_glyph.dart' show FillGlyph, FillGlyphIcon;
+import '../brush/tool_glyph.dart'
+    show FillGlyph, FillGlyphIcon, HeldToolGlyph;
 import '../dialogs/app_progress_dialog.dart' show AppWaitWindow;
 import '../dialogs/behind_the_wait_window.dart';
 import '../editor_session_manager.dart';
@@ -168,15 +169,24 @@ class ColourEditRows {
     // 규칙이야」 — every verb here is an action, so every row wears its
     // action's name and prints its key.
     label: editorActionLabel(pixelVerbActionIdFor(verb)),
-    glyph: verb == CelPixelVerb.replaceColour
-        ? const FillGlyphIcon(FillGlyph.withBar)
-        : null,
+    // I-192: the fill's bucket and the eyedropper's dropper are held in the
+    // hand chosen, as the tools' own buttons wear them.
+    glyph: switch (verb) {
+      CelPixelVerb.replaceColour => const HeldToolGlyph(
+        FillGlyphIcon(FillGlyph.withBar),
+      ),
+      CelPixelVerb.keepColour => const HeldToolGlyph(
+        Icon(Icons.colorize_outlined),
+      ),
+      CelPixelVerb.clearPixels ||
+      CelPixelVerb.binarize ||
+      CelPixelVerb.deleteColour => null,
+    },
     icon: switch (verb) {
-      CelPixelVerb.replaceColour => null,
+      CelPixelVerb.replaceColour || CelPixelVerb.keepColour => null,
       CelPixelVerb.clearPixels => Icons.cleaning_services_outlined,
       CelPixelVerb.binarize => Icons.contrast,
       CelPixelVerb.deleteColour => Icons.format_color_reset,
-      CelPixelVerb.keepColour => Icons.colorize_outlined,
     },
     shortcuts: [pixelVerbActionIdFor(verb)],
     enabled: session.pixelVerbs.canRunPixelVerb,
