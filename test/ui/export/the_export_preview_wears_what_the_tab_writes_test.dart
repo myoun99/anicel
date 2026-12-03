@@ -225,6 +225,7 @@ void main() {
     expect(identical(tester.exportPreviewImage, sequence), isFalse);
     await tester.settleExportPreview();
     expect(tester.exportPreviewImage, isNotNull);
+    await tester.untilTheExportPreviewLands();
   });
 
   testWidgets('a setting of the tab stood on asks the picture again, in its '
@@ -253,6 +254,7 @@ void main() {
     expect(tester.exportPreviewImage, isNotNull);
     expect(identical(tester.exportPreviewImage, before), isFalse);
     expect(loading, findsNothing);
+    await tester.untilTheExportPreviewLands();
   });
 
   testWidgets('a cel\'s plate is its file — and a file the run does not '

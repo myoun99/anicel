@@ -237,6 +237,12 @@ class ExportPreviewPanelState extends State<ExportPreviewPanel>
     }
   }
 
+  /// Test seam: whether a render is out with the document ([_asks]) —
+  /// what a test that opened the preview waits out before it ends
+  /// (test/helpers/export_preview_probe.dart).
+  @visibleForTesting
+  bool get debugAsking => _asks.isNotEmpty;
+
   /// Test seam: the picture drawn, and what stands under it.
   @visibleForTesting
   ({ui.Image? image, bool checkered}) get debugPicture => (
