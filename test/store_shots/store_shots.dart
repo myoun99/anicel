@@ -1482,7 +1482,15 @@ Future<void> poolAtWork(WidgetTester tester) async {
   // Its sound read through, as playing it would: the waveform draws from it.
   await tester.runAsync(() => s.mediaPool.conformBytesForExport(song));
   await settleReal(tester, 20);
-  await tester.tap(find.named('timeline-lane-toggle-${s1.value}'));
+  final toggle = find.named('timeline-lane-toggle-${s1.value}');
+  // A phone's two rows are the camera's (12-03: the tap fell off the
+  // screen and S1 stayed shut): there S1 is walked to first, and the shot
+  // then shows the row stood on — S1, its waveform.
+  if (toggle.hitTestable().evaluate().isEmpty) {
+    s.selectLayer(s1);
+    await revealTheRow(tester);
+  }
+  await tester.tap(toggle);
   await settleReal(tester, 10);
   await tagInTheTopLeft(tester, s1);
   await fit(tester);
