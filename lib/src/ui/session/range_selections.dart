@@ -627,6 +627,11 @@ class RangeSelections {
     // ([laneSpanOverDrawnRows]) and hands it here. A collapsed group draws
     // no members so they cannot be swept, and a group opened between two
     // others joins without this method learning its name.
+    //
+    // 🗣️유저 2026-11-20 (a-folded-base-row-leaves-its-attach-rows-out-of-the-
+    // transform-box Q1): 「지금대로 — 레일에 보이는 행만 옮긴다」 — a folded
+    // base row draws no attach rows, so a transform box over it lifts its own
+    // pictures alone; opened and swept with it, they go along.
     final span = spanLaneIds;
     _selection.laneRangeSelection.value = TimelineLaneSelection(
       layerId: layerId,
