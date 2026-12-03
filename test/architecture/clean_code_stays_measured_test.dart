@@ -1368,8 +1368,12 @@ void main() {
   /// accent and who hears its window close. `BrushPresetPanelState._row`
   /// (seven) is the one row both press menus of the brush panel — a cell's
   /// and a group tab's — are spelled through, its parameters a
-  /// `PanelFlyoutItem`'s own fields. 🔬`clean_code_diff` against master
-  /// (`effe43ffb`) names those two added and nothing gone.
+  /// `PanelFlyoutItem`'s own fields. ⛔Neither folded into a record of its
+  /// own: the row `_row` makes IS that record, and a second beside it
+  /// would spell its fields twice; and `flyoutRowButton`'s four are each
+  /// given by one or two of its three callers, so a record of them would
+  /// be built at every call for the one field it says. 🔬`clean_code_diff`
+  /// against master (`effe43ffb`) names those two added and nothing gone.
   const wideSignatures = 476;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
