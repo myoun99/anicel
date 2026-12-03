@@ -56,7 +56,7 @@ void main() {
   final loading = find.byKey(const ValueKey<String>('export-preview-loading'));
 
   Frame frame(String id, String name) =>
-      Frame(id: FrameId(id), duration: 1, strokes: const [], name: name);
+      Frame(id: FrameId(id), duration: 1, name: name);
 
   /// One cut, 301, three frames long: a KEY row A with two cels.
   EditorSessionManager film() => inkEveryCel(EditorSessionManager(

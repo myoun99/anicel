@@ -338,7 +338,7 @@ void main() {
     Layer row(String id) => Layer(
       id: LayerId(id),
       name: id,
-      frames: [Frame(id: const FrameId('cel'), duration: 1, strokes: const [])],
+      frames: [Frame(id: const FrameId('cel'), duration: 1)],
       timeline: {
         0: const TimelineExposure.drawing(FrameId('cel'), length: 1),
       },

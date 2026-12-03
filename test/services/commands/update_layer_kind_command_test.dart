@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:anicel/src/models/brush_settings.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
@@ -11,9 +10,6 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
-import 'package:anicel/src/models/stroke.dart';
-import 'package:anicel/src/models/stroke_id.dart';
-import 'package:anicel/src/models/stroke_point.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
@@ -27,8 +23,7 @@ void main() {
     test(
       'execute changes animation layer to storyboard and preserves data',
       () {
-        final stroke = _stroke('stroke-1');
-        final frame = _frame(id: 'frame-1', strokes: [stroke]);
+        final frame = _frame(id: 'frame-1');
         final layer = _layer(
           id: 'layer-1',
           frames: [frame],
@@ -58,7 +53,6 @@ void main() {
 
         final updatedCut = requireCut(repository.requireProject(), cut.id);
         final updatedLayer = updatedCut.layers.single;
-        final updatedFrame = updatedLayer.frames.single;
         expect(updatedLayer.kind, LayerKind.storyboard);
         expect(updatedLayer.id, layer.id);
         expect(updatedLayer.name, layer.name);
@@ -79,7 +73,6 @@ void main() {
         expect(updatedLayer.timeline[0]!.length, updatedCut.duration);
         expect(updatedLayer.isVisible, isFalse);
         expect(updatedLayer.opacity, 0.42);
-        expect(updatedFrame.strokes, [stroke]);
         expect(updatedCut.metadata, const CutMetadata(pageNotes: ['Cut note']));
       },
     );
@@ -182,7 +175,7 @@ void main() {
       final animationLayer = _layer(
         id: 'layer-animation',
         frames: [
-          _frame(id: 'frame-animation', strokes: [_stroke('stroke')]),
+          _frame(id: 'frame-animation'),
         ],
         timeline: {
           0: const TimelineExposure.drawing(
@@ -241,9 +234,9 @@ void main() {
       );
     });
 
-    test('unrelated cuts, layers, frames, and strokes are preserved', () {
-      final targetFrame = _frame(id: 'frame-target', strokes: [_stroke('s1')]);
-      final otherFrame = _frame(id: 'frame-other', strokes: [_stroke('s2')]);
+    test('unrelated cuts, layers and frames are preserved', () {
+      final targetFrame = _frame(id: 'frame-target');
+      final otherFrame = _frame(id: 'frame-other');
       final targetLayer = _layer(id: 'layer-target', frames: [targetFrame]);
       final siblingLayer = _layer(id: 'layer-sibling', frames: [otherFrame]);
       final targetCut = _cut(
@@ -316,15 +309,5 @@ Layer _layer({
   opacity: opacity,
 );
 
-Frame _frame({required String id, List<Stroke> strokes = const []}) => Frame(
-  id: FrameId(id),
-  duration: 12,
-  name: 'name-$id',
-  strokes: strokes,
-);
-
-Stroke _stroke(String id) => Stroke(
-  id: StrokeId(id),
-  points: const [StrokePoint(x: 1, y: 2)],
-  brushSettings: BrushSettings(),
-);
+Frame _frame({required String id}) =>
+    Frame(id: FrameId(id), duration: 12, name: 'name-$id');

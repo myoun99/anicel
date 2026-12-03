@@ -43,7 +43,6 @@ void main() {
             id: FrameId('$id-f'),
             duration: 1,
             name: 'A',
-            strokes: const [],
           ),
         ],
         timeline: {0: TimelineExposure.drawing(FrameId('$id-f'), length: 6)},

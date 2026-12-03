@@ -45,11 +45,10 @@ void main() {
   );
 
   const cutId = CutId('cut');
-  final a1 = Frame(id: const FrameId('a1'), duration: 1, strokes: const []);
+  final a1 = Frame(id: const FrameId('a1'), duration: 1);
   final shade1 = Frame(
     id: const FrameId('s1'),
     duration: 1,
-    strokes: const [],
   );
   const clear = ui.Color(0x00000000);
   const white = ui.Color(0xFFFFFFFF);

@@ -80,7 +80,7 @@ Layer _drawn(String id) => Layer(
   id: LayerId(id),
   name: id.toUpperCase(),
   frames: [
-    Frame(id: FrameId('$id-1'), duration: 1, strokes: const [], name: '1'),
+    Frame(id: FrameId('$id-1'), duration: 1, name: '1'),
   ],
   timeline: {0: TimelineExposure.drawing(FrameId('$id-1'), length: 6)},
 );
@@ -130,7 +130,7 @@ Project _projectWithAConte() {
             name: 'Conte',
             kind: LayerKind.storyboard,
             frames: [
-              Frame(id: const FrameId('panel'), duration: 6, strokes: const []),
+              Frame(id: const FrameId('panel'), duration: 6),
             ],
             timeline: {
               0: const TimelineExposure.drawing(FrameId('panel'), length: 6),

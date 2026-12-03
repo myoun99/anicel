@@ -43,7 +43,6 @@ void main() {
             Frame(
               id: const FrameId('se-f'),
               duration: 6,
-              strokes: const [],
               name: '그건 아니라고 생각해',
               seName: '앨리스',
               seTypes: SeLineTypes(own: SeLineType.off),
@@ -88,7 +87,6 @@ void main() {
               Frame(
                 id: const FrameId('se-f'),
                 duration: 2,
-                strokes: const [],
                 name: 'せーの',
                 seName: '앨리스',
                 seTypes: SeLineTypes(own: SeLineType.mono),
@@ -171,7 +169,7 @@ void main() {
             id: const LayerId('cel'),
             name: 'A',
             frames: [
-              Frame(id: const FrameId('a1'), duration: 5, strokes: const []),
+              Frame(id: const FrameId('a1'), duration: 5),
             ],
             timeline: {
               0: const TimelineExposure.drawing(FrameId('a1'), length: 5),

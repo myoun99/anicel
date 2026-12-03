@@ -123,7 +123,7 @@ void main() {
         id: const LayerId('ghost-layer'),
         name: 'Ghost layer',
         frames: [
-          Frame(id: const FrameId('a'), duration: 2, strokes: const []),
+          Frame(id: const FrameId('a'), duration: 2),
         ],
         timeline: {
           0: const TimelineExposure.drawing(FrameId('a'), length: 2),
@@ -229,7 +229,7 @@ Layer _markedTestLayer() {
   return Layer(
     id: const LayerId('layer'),
     name: 'Layer',
-    frames: [Frame(id: const FrameId('a'), duration: 3, strokes: const [])],
+    frames: [Frame(id: const FrameId('a'), duration: 3)],
     timeline: {0: const TimelineExposure.drawing(FrameId('a'), length: 3)},
   );
 }

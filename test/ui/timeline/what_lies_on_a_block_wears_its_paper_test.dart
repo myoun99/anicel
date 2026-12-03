@@ -129,7 +129,6 @@ void main() {
         id: const FrameId('f1'),
         duration: 1,
         seName: 'A',
-        strokes: const [],
       ),
     ],
     timeline: {

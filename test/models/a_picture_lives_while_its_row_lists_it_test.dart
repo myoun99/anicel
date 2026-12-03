@@ -20,7 +20,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// ([CelOwners]) — what an open prunes by and a save asks.
 void main() {
   Frame picture(String id) =>
-      Frame(id: FrameId(id), duration: 1, strokes: const []);
+      Frame(id: FrameId(id), duration: 1);
 
   Layer row(String id, List<String> pictures, {bool shown = true}) => Layer(
     id: LayerId(id),

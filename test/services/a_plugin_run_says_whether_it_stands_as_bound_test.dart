@@ -33,7 +33,7 @@ void main() {
   final m = Layer(
     id: const LayerId('m'),
     name: 'm',
-    frames: [Frame(id: const FrameId('m0'), duration: 1, strokes: const [])],
+    frames: [Frame(id: const FrameId('m0'), duration: 1)],
     timeline: const {0: TimelineExposure.drawing(FrameId('m0'), length: 4)},
   );
   final cut = Cut(

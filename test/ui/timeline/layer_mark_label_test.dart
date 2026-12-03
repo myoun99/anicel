@@ -39,7 +39,7 @@ Layer _layer(String id, LayerKind kind, {LayerMark mark = LayerMark.none}) {
     mark: mark,
     frames: kind == LayerKind.camera
         ? const []
-        : [Frame(id: FrameId('$id-frame'), duration: 1, strokes: const [])],
+        : [Frame(id: FrameId('$id-frame'), duration: 1)],
     timeline: const {},
   );
 }

@@ -57,8 +57,8 @@ void main() {
         name: 'SB',
         kind: LayerKind.storyboard,
         frames: [
-          Frame(id: const FrameId('sb-0'), duration: 1, strokes: const []),
-          Frame(id: const FrameId('sb-5'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('sb-0'), duration: 1),
+          Frame(id: const FrameId('sb-5'), duration: 1),
         ],
         timeline: const {
           0: TimelineExposure.drawing(

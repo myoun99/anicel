@@ -99,7 +99,6 @@ Project _project() => Project(
               id: const FrameId('parity-sound'),
               duration: 5,
               name: 'Bang!',
-              strokes: const [],
             ),
           ],
           timeline: {

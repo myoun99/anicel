@@ -86,7 +86,7 @@ void main() {
           kind: LayerKind.storyboard,
           effects: [LayerEffect(id: shade, kind: EffectKind.blur)],
           frames: [
-            Frame(id: FrameId('$id-panel'), duration: 12, strokes: const []),
+            Frame(id: FrameId('$id-panel'), duration: 12),
           ],
           timeline: {
             0: TimelineExposure.drawing(FrameId('$id-panel'), length: 12),

@@ -72,7 +72,6 @@ void main() {
         Frame(
           id: FrameId(id),
           duration: 1,
-          strokes: const [],
           name: names[id],
         ),
     ],
@@ -222,7 +221,7 @@ void main() {
             attachedPlacement: AttachedPlacement.above,
             attachedMode: AttachedMode.free,
             frames: [
-              Frame(id: const FrameId('o1'), duration: 1, strokes: const []),
+              Frame(id: const FrameId('o1'), duration: 1),
             ],
             timeline: {0: block('o1', length)},
           ),
@@ -499,10 +498,9 @@ void main() {
         Frame(
           id: const FrameId('named'),
           duration: 1,
-          strokes: const [],
           name: 'LO',
         ),
-        Frame(id: const FrameId('bare'), duration: 1, strokes: const []),
+        Frame(id: const FrameId('bare'), duration: 1),
       ],
       timeline: {
         2: block('named', 4, dots: const [2]),

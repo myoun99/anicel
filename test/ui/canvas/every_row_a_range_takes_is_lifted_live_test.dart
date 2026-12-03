@@ -77,7 +77,7 @@ void main() {
         attachedMode: mode,
         frames: [
           for (var at = 0; at < 2; at += 1)
-            Frame(id: cel(id, at), duration: 1, strokes: const []),
+            Frame(id: cel(id, at), duration: 1),
         ],
         timeline: mirrors
             ? const {}

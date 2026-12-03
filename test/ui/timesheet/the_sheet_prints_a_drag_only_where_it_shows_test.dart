@@ -35,7 +35,7 @@ void main() {
     id: const LayerId('a'),
     name: 'A',
     frames: <Frame>[
-      Frame(id: const FrameId('a-f1'), duration: 1, strokes: const []),
+      Frame(id: const FrameId('a-f1'), duration: 1),
     ],
     timeline: timeline,
   );
@@ -54,7 +54,6 @@ void main() {
         duration: 1,
         name: dialogue,
         seName: 'SE',
-        strokes: const [],
       ),
     ],
     timeline: <int, TimelineExposure>{

@@ -41,7 +41,7 @@ void main() {
   const unnamed = FrameId('a-unnamed');
 
   Frame cel(FrameId id, {String? name}) =>
-      Frame(id: id, duration: 1, strokes: const [], name: name);
+      Frame(id: id, duration: 1, name: name);
 
   /// Cut 10 — six frames: a drawing row showing a NAMED cel and an
   /// UNNAMED one, a direction row with a span, and a camera that zooms —

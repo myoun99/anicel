@@ -47,7 +47,7 @@ void main() {
     id: paperId,
     name: '용지',
     kind: kind,
-    frames: [Frame(id: const FrameId('f-1'), duration: 1, strokes: const [])],
+    frames: [Frame(id: const FrameId('f-1'), duration: 1)],
     timeline: {
       0: const TimelineExposure.drawing(FrameId('f-1'), length: 24),
     },
@@ -66,7 +66,7 @@ void main() {
   }) => Layer(
     id: LayerId(id),
     name: '용지-작감',
-    frames: [Frame(id: const FrameId('f-2'), duration: 1, strokes: const [])],
+    frames: [Frame(id: const FrameId('f-2'), duration: 1)],
     timeline: const {},
     attachedToLayerId: to,
     baseFrameLinks: {const FrameId('f-1'): const FrameId('f-2')},

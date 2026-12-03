@@ -67,7 +67,7 @@ void main() {
   const red = (255, 0, 0, 255);
 
   Frame frame(String id, String name) =>
-      Frame(id: FrameId(id), duration: 1, strokes: const [], name: name);
+      Frame(id: FrameId(id), duration: 1, name: name);
 
   Layer cels(String id, String name, List<Frame> frames) => Layer(
     id: LayerId(id),

@@ -43,7 +43,6 @@ void main() {
                           Frame(
                             id: FrameId('${layer.id.value}-cel-$i'),
                             duration: 1,
-                            strokes: const [],
                           ),
                       ],
                       timeline: {

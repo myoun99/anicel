@@ -649,7 +649,7 @@ final _layers = [
     id: const LayerId('layer-1'),
     name: 'Layer 1',
     frames: [
-      Frame(id: const FrameId('frame-1'), duration: 1, strokes: const []),
+      Frame(id: const FrameId('frame-1'), duration: 1),
     ],
   ),
   Layer(
@@ -657,7 +657,7 @@ final _layers = [
     name: 'Layer 2',
     opacity: 0.5,
     frames: [
-      Frame(id: const FrameId('frame-2'), duration: 1, strokes: const []),
+      Frame(id: const FrameId('frame-2'), duration: 1),
     ],
   ),
 ];

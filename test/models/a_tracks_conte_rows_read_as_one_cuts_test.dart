@@ -39,7 +39,7 @@ Layer _row(
   attachedMode: AttachedMode.free,
   frames: [
     for (final start in blocks.keys)
-      Frame(id: FrameId('$cut-$name-$start'), duration: 1, strokes: const []),
+      Frame(id: FrameId('$cut-$name-$start'), duration: 1),
   ],
   timeline: SplayTreeMap.of({
     for (final MapEntry(key: start, value: length) in blocks.entries)
@@ -240,7 +240,6 @@ void main() {
                 Frame(
                   id: const FrameId('a-over-0'),
                   duration: 1,
-                  strokes: const [],
                 ),
               ],
             )

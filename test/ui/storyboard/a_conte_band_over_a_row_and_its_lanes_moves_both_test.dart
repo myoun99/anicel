@@ -105,7 +105,6 @@ Project _project() => Project(
               id: const FrameId('f'),
               duration: 2,
               name: 'One',
-              strokes: const [],
             ),
           ],
           timeline: const {

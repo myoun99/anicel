@@ -86,7 +86,7 @@ void main() {
   final layer = Layer(
     id: const LayerId('ink'),
     name: 'Ink',
-    frames: [Frame(id: const FrameId('f'), duration: 1, strokes: const [])],
+    frames: [Frame(id: const FrameId('f'), duration: 1)],
     timeline: {0: const TimelineExposure.drawing(FrameId('f'), length: 1)},
   );
   final cut = Cut(

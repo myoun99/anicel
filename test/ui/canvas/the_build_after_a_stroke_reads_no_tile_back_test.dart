@@ -57,7 +57,7 @@ void main() {
                 id: const LayerId('nb-layer'),
                 name: 'No Tile Back Layer',
                 frames: [
-                  Frame(id: cel, name: 'A', duration: 1, strokes: const []),
+                  Frame(id: cel, name: 'A', duration: 1),
                 ],
                 timeline: {
                   0: const TimelineExposure.drawing(cel, length: 1),

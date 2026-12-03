@@ -121,8 +121,8 @@ Layer _layer({Map<int, TimelineExposure>? timeline}) {
     id: const LayerId('layer-a'),
     name: 'Layer A',
     frames: [
-      Frame(id: const FrameId('head'), duration: 1, strokes: const []),
-      Frame(id: const FrameId('late'), duration: 3, strokes: const []),
+      Frame(id: const FrameId('head'), duration: 1),
+      Frame(id: const FrameId('late'), duration: 3),
     ],
     timeline:
         timeline ??

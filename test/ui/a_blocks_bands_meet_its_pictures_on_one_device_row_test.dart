@@ -150,7 +150,6 @@ void main() {
                                   Frame(
                                     id: const FrameId('a'),
                                     duration: 1,
-                                    strokes: const [],
                                   ),
                                 ],
                                 timeline: const {
@@ -202,7 +201,7 @@ void main() {
       id: const LayerId('a'),
       name: 'A',
       kind: LayerKind.animation,
-      frames: [Frame(id: const FrameId('f1'), duration: 1, strokes: const [])],
+      frames: [Frame(id: const FrameId('f1'), duration: 1)],
       timeline: const {
         0: TimelineExposure.drawing(FrameId('f1'), length: 3),
       },

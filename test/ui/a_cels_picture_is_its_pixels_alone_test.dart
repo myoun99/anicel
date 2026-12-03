@@ -65,7 +65,7 @@ void main() {
     name: id,
     kind: LayerKind.animation,
     opacity: opacity,
-    frames: [Frame(id: FrameId('$id-f'), duration: 1, strokes: const [])],
+    frames: [Frame(id: FrameId('$id-f'), duration: 1)],
     timeline: {0: TimelineExposure.drawing(FrameId('$id-f'), length: 2)},
   );
 

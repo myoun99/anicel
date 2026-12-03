@@ -74,7 +74,6 @@ void main() {
                     Frame(
                       id: const FrameId('a1'),
                       duration: 1,
-                      strokes: const [],
                       name: '1',
                     ),
                   ],

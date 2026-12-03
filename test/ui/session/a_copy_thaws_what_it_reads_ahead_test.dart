@@ -45,7 +45,7 @@ Layer _row(LayerId id, List<String> cels) => Layer(
   name: id.value,
   frames: [
     for (final cel in cels)
-      Frame(id: FrameId(cel), duration: 2, name: cel, strokes: const []),
+      Frame(id: FrameId(cel), duration: 2, name: cel),
   ],
   timeline: {
     for (final (index, cel) in cels.indexed)

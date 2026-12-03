@@ -40,13 +40,11 @@ void main() {
   final paperCel = Frame(
     id: const FrameId('f1'),
     duration: 1,
-    strokes: const [],
     name: '1',
   );
   final sheetCel = Frame(
     id: const FrameId('f2'),
     duration: 1,
-    strokes: const [],
     name: '1',
   );
 

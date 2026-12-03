@@ -70,8 +70,8 @@ void main() {
     name: id.value,
     opacity: opacity,
     frames: [
-      Frame(id: at3, name: '1', duration: 1, strokes: const []),
-      Frame(id: at5, name: '2', duration: 1, strokes: const []),
+      Frame(id: at3, name: '1', duration: 1),
+      Frame(id: at5, name: '2', duration: 1),
     ],
     timeline: {
       3: TimelineExposure.drawing(at3, length: 1),

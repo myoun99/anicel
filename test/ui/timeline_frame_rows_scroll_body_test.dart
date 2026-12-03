@@ -502,7 +502,7 @@ Layer _layer(String id, {Map<int, TimelineExposure> blocks = const {}}) {
     name: 'Layer $id',
     frames: [
       if (blocks.isNotEmpty)
-        Frame(id: const FrameId('cel'), duration: 1, strokes: const []),
+        Frame(id: const FrameId('cel'), duration: 1),
     ],
     timeline: blocks,
   );

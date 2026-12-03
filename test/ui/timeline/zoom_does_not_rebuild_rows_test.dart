@@ -40,7 +40,7 @@ void main() {
   Layer drawingLayer(String id) => Layer(
     id: LayerId(id),
     name: id,
-    frames: [Frame(id: FrameId('$id-f1'), duration: 1, strokes: const [])],
+    frames: [Frame(id: FrameId('$id-f1'), duration: 1)],
     timeline: {0: TimelineExposure.drawing(FrameId('$id-f1'), length: 4)},
   );
 

@@ -64,7 +64,6 @@ void main() {
                 Frame(
                   id: FrameId('${layer.id.value}-cel-$i'),
                   duration: 1,
-                  strokes: const [],
                 ),
             ],
             timeline: {
@@ -931,7 +930,7 @@ Layer _twinOf(Layer row, String id) => row.copyWith(
   id: LayerId(id),
   frames: [
     for (var i = 0; i < 3; i++)
-      Frame(id: FrameId('$id-cel-$i'), duration: 1, strokes: const []),
+      Frame(id: FrameId('$id-cel-$i'), duration: 1),
   ],
   timeline: {
     for (var i = 0; i < 3; i++)

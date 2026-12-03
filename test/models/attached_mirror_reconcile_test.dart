@@ -22,7 +22,7 @@ Layer baseLayer(Map<int, (String, int)> blocks, {bool ghostAt1 = false}) {
     name: 'base',
     frames: [
       for (final id in frameIds)
-        Frame(id: FrameId(id), duration: 1, strokes: const []),
+        Frame(id: FrameId(id), duration: 1),
     ],
     timeline: {
       for (final entry in blocks.entries)
@@ -147,7 +147,7 @@ void main() {
       createdAt: DateTime.utc(2026),
     );
     Frame cel(String id) =>
-        Frame(id: FrameId(id), duration: 1, strokes: const []);
+        Frame(id: FrameId(id), duration: 1);
     final before = cutOf([
       baseLayer({0: ('a', 1)}),
       syncedAttach(frames: [cel('kept')]),

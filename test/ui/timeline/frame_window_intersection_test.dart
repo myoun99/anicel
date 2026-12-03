@@ -32,9 +32,9 @@ void main() {
         name: 'A',
         kind: kind ?? LayerKind.animation,
         frames: [
-          Frame(id: const FrameId('f1'), duration: 1, strokes: const []),
-          Frame(id: const FrameId('f2'), duration: 1, strokes: const []),
-          Frame(id: const FrameId('f3'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('f1'), duration: 1),
+          Frame(id: const FrameId('f2'), duration: 1),
+          Frame(id: const FrameId('f3'), duration: 1),
         ],
         timeline: timeline,
       );

@@ -39,7 +39,6 @@ Layer _book(String id, String frame) => Layer(
     Frame(
       id: FrameId('$id-f'),
       duration: 1,
-      strokes: const [],
       name: frame,
     ),
   ],

@@ -93,8 +93,8 @@ void main() {
           id: const LayerId('a'),
           name: 'A',
           frames: [
-            Frame(id: const FrameId('f1'), duration: 1, strokes: const []),
-            Frame(id: const FrameId('f2'), duration: 1, strokes: const []),
+            Frame(id: const FrameId('f1'), duration: 1),
+            Frame(id: const FrameId('f2'), duration: 1),
           ],
         ),
       ],
@@ -192,7 +192,7 @@ void main() {
       kind: LayerKind.animation,
       frames: [
         for (final frame in {...blocks.values})
-          Frame(id: FrameId(frame), duration: 1, strokes: const []),
+          Frame(id: FrameId(frame), duration: 1),
       ],
       timeline: {
         for (final MapEntry(key: at, value: frame) in blocks.entries)

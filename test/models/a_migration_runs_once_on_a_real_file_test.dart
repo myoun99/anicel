@@ -117,7 +117,7 @@ void main() {
           se(
             'S1',
             frames: [
-              Frame(id: const FrameId('f1'), duration: 1, strokes: const []),
+              Frame(id: const FrameId('f1'), duration: 1),
             ],
             timeline: {
               3: const TimelineExposure.drawing(FrameId('f1'), length: 9),

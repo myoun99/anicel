@@ -58,7 +58,6 @@ void main() {
     id: cel(row, index),
     duration: 2,
     name: name,
-    strokes: const [],
   );
 
   /// [blocks] blocks two frames long from frame 0.

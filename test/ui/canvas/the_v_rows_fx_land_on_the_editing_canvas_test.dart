@@ -67,7 +67,7 @@ void main() {
                       id: const LayerId('l'),
                       name: 'A',
                       frames: [
-                        Frame(id: const FrameId('f'), duration: 1, strokes: const []),
+                        Frame(id: const FrameId('f'), duration: 1),
                       ],
                       timeline: const {
                         0: TimelineExposure.drawing(FrameId('f'), length: 4),
@@ -159,7 +159,7 @@ void main() {
           id: LayerId('l-$id'),
           name: 'A',
           frames: [
-            Frame(id: FrameId('f-$id'), duration: 1, strokes: const []),
+            Frame(id: FrameId('f-$id'), duration: 1),
           ],
           timeline: {0: TimelineExposure.drawing(FrameId('f-$id'), length: 4)},
         ),

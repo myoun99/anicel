@@ -43,8 +43,8 @@ void main() {
     name: 'conte',
     kind: LayerKind.storyboard,
     frames: [
-      Frame(id: FrameId('$cut-p1'), duration: 1, strokes: const []),
-      Frame(id: FrameId('$cut-p2'), duration: 1, strokes: const []),
+      Frame(id: FrameId('$cut-p1'), duration: 1),
+      Frame(id: FrameId('$cut-p2'), duration: 1),
     ],
     timeline: {
       0: TimelineExposure.drawing(FrameId('$cut-p1'), length: 20),

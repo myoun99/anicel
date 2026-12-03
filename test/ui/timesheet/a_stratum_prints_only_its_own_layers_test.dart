@@ -59,8 +59,8 @@ void main() {
           name: 'A',
           kind: LayerKind.animation,
           frames: [
-            Frame(id: const FrameId('a-1'), duration: 1, strokes: const []),
-            Frame(id: const FrameId('a-2'), duration: 1, strokes: const []),
+            Frame(id: const FrameId('a-1'), duration: 1),
+            Frame(id: const FrameId('a-2'), duration: 1),
           ],
           timeline: const {
             0: TimelineExposure.drawing(FrameId('a-1'), length: 6),
@@ -75,7 +75,6 @@ void main() {
             Frame(
               id: const FrameId('s-1'),
               duration: 1,
-              strokes: const [],
               name: 'あいうえお',
             ),
           ],

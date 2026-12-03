@@ -37,7 +37,7 @@ void main() {
     name: 'Conte',
     kind: LayerKind.storyboard,
     effects: effects,
-    frames: [Frame(id: FrameId('$cut-panel'), duration: 12, strokes: const [])],
+    frames: [Frame(id: FrameId('$cut-panel'), duration: 12)],
     timeline: {
       0: TimelineExposure.drawing(FrameId('$cut-panel'), length: 12),
     },

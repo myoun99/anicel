@@ -65,7 +65,7 @@ final Project _project = Project(
           name: 'S1',
           kind: LayerKind.se,
           frames: [
-            Frame(id: const FrameId('se-frame'), duration: 1, strokes: const []),
+            Frame(id: const FrameId('se-frame'), duration: 1),
           ],
           timeline: {
             0: const TimelineExposure.drawing(FrameId('se-frame'), length: 10),

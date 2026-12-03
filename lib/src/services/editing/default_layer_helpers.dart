@@ -126,7 +126,7 @@ const String conteRowBornName = 'Conte';
 }) {
   final duration = cutDuration < 1 ? 1 : cutDuration;
   return (
-    frame: Frame(id: frameId, duration: duration, strokes: const []),
+    frame: Frame(id: frameId, duration: duration),
     timeline: {0: TimelineExposure.drawing(frameId, length: duration)},
   );
 }

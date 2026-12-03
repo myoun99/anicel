@@ -79,8 +79,8 @@ Project _project() => Project(
               name: 'SB',
               kind: LayerKind.storyboard,
               frames: [
-                Frame(id: const FrameId('f0'), duration: 1, strokes: const []),
-                Frame(id: const FrameId('f5'), duration: 1, strokes: const []),
+                Frame(id: const FrameId('f0'), duration: 1),
+                Frame(id: const FrameId('f5'), duration: 1),
               ],
               timeline: const {
                 0: TimelineExposure.drawing(FrameId('f0'), length: 5),

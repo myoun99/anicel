@@ -1401,7 +1401,6 @@ List<Frame> _framesOf(List<_Cel> cels) => [
       id: cel.frameId,
       duration: cel.spans.first.length,
       name: cel.name,
-      strokes: const [],
     ),
 ];
 
@@ -1901,7 +1900,6 @@ List<Frame> _celsAfter(
       id: made.id,
       duration: made.length,
       name: _nameKept(made.name, kept),
-      strokes: const [],
     ),
   ];
 }

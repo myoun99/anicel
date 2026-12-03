@@ -214,7 +214,7 @@ Layer _layer({
     kind: kind,
     isVisible: visible,
     opacity: opacity,
-    frames: [Frame(id: _frameId, duration: 2, strokes: const [], name: 'A1')],
+    frames: [Frame(id: _frameId, duration: 2, name: 'A1')],
     timeline: {
       0: const TimelineExposure.drawing(
         _frameId,

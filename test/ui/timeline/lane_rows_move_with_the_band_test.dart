@@ -50,7 +50,6 @@ Layer _cel(LayerId id) => Layer(
       id: FrameId('${id.value}-f'),
       duration: 3,
       name: '',
-      strokes: const [],
     ),
   ],
   timeline: {
@@ -85,7 +84,6 @@ Project _project() => Project(
               id: const FrameId('se-one'),
               duration: 3,
               name: 'One!',
-              strokes: const [],
             ),
           ],
           timeline: const {
@@ -101,7 +99,6 @@ Project _project() => Project(
               id: const FrameId('se-two'),
               duration: 3,
               name: 'Two!',
-              strokes: const [],
             ),
           ],
           timeline: const {

@@ -68,8 +68,8 @@ void main() {
   // An UNNAMED block over 0-3 with a dot at 2, then a named one over 4-7 —
   // on the layer, which is where a row reads where its cells change (I-22).
   final cels = [
-    Frame(id: const FrameId('unnamed'), duration: 1, strokes: const []),
-    Frame(id: const FrameId('named'), duration: 1, strokes: const []),
+    Frame(id: const FrameId('unnamed'), duration: 1),
+    Frame(id: const FrameId('named'), duration: 1),
   ];
   const blocks = {
     0: TimelineExposure.drawing(
@@ -180,7 +180,7 @@ void main() {
         id: const LayerId('ghosts'),
         name: 'G',
         frames: [
-          Frame(id: const FrameId('g1'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('g1'), duration: 1),
         ],
         timeline: const {
           0: TimelineExposure.drawing(
@@ -769,7 +769,7 @@ void main() {
             id: const LayerId('a'),
             name: 'A',
             frames: [
-              Frame(id: const FrameId('f1'), duration: 1, strokes: const []),
+              Frame(id: const FrameId('f1'), duration: 1),
             ],
             timeline: {
               0: TimelineExposure.drawing(

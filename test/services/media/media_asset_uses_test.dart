@@ -33,7 +33,7 @@ void main() {
   const clap = r'C:\media\clap.wav';
 
   Frame frame(String id, {String? name}) =>
-      Frame(id: FrameId(id), duration: 1, strokes: const [], name: name);
+      Frame(id: FrameId(id), duration: 1, name: name);
 
   Layer picture(String id, String name, {String? reference}) => Layer(
     id: LayerId(id),

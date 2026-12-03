@@ -59,7 +59,6 @@ EditorSessionManager _session() {
                         id: FrameId(cel),
                         duration: 2,
                         name: cel,
-                        strokes: const [],
                       ),
                   ],
                   timeline: {

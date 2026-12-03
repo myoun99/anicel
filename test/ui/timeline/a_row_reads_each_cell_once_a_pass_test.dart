@@ -50,7 +50,7 @@ void main() {
     return Layer(
       id: const LayerId('row'),
       name: 'row',
-      frames: [Frame(id: const FrameId('f'), duration: 1, strokes: const [])],
+      frames: [Frame(id: const FrameId('f'), duration: 1)],
       timeline: timeline,
     );
   }

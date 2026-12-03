@@ -40,7 +40,7 @@ void main() {
     attachedToLayerId: ridesOn == null ? null : LayerId(ridesOn),
     attachedPlacement: AttachedPlacement.above,
     attachedMode: AttachedMode.free,
-    frames: [Frame(id: FrameId('$id-0'), duration: 1, strokes: const [])],
+    frames: [Frame(id: FrameId('$id-0'), duration: 1)],
     timeline: {0: TimelineExposure.drawing(FrameId('$id-0'), length: 6)},
   );
 

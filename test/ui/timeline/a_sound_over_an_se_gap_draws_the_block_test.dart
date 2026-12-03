@@ -60,7 +60,7 @@ void main() {
                 name: 'S1',
                 kind: LayerKind.se,
                 frames: [
-                  Frame(id: blockCel, duration: 1, strokes: const []),
+                  Frame(id: blockCel, duration: 1),
                 ],
                 timeline: {
                   6: const TimelineExposure.drawing(blockCel, length: 4),

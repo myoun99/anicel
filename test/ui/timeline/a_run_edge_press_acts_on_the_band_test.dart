@@ -38,7 +38,7 @@ void main() {
     return row.copyWith(
       frames: [
         for (var n = 1; n <= 3; n += 1)
-          Frame(id: id(n), duration: 1, strokes: const [], name: '$n'),
+          Frame(id: id(n), duration: 1, name: '$n'),
       ],
       timeline: {
         0: TimelineExposure.drawing(id(1), length: 2),

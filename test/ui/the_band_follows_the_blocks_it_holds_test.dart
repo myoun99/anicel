@@ -790,7 +790,7 @@ Project _soundsOfAClap() => Project(
             kind: LayerKind.se,
             frames: [
               for (final id in ['a', 'b', 'other'])
-                Frame(id: FrameId(id), duration: 1, strokes: const []),
+                Frame(id: FrameId(id), duration: 1),
             ],
             timeline: {
               0: const TimelineExposure.drawing(FrameId('a'), length: 4),

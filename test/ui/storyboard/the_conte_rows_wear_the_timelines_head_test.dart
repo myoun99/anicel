@@ -56,7 +56,7 @@ void main() {
     name: 'Conte',
     kind: LayerKind.storyboard,
     mark: mark,
-    frames: [Frame(id: FrameId('$cut-panel'), duration: 12, strokes: const [])],
+    frames: [Frame(id: FrameId('$cut-panel'), duration: 12)],
     timeline: {
       0: TimelineExposure.drawing(FrameId('$cut-panel'), length: 12),
     },
@@ -75,7 +75,7 @@ void main() {
     attachedPlacement: placement,
     attachedMode: AttachedMode.free,
     frames: [
-      Frame(id: FrameId('$cut-$suffix-1'), duration: 6, strokes: const []),
+      Frame(id: FrameId('$cut-$suffix-1'), duration: 6),
     ],
     timeline: {
       0: TimelineExposure.drawing(FrameId('$cut-$suffix-1'), length: 6),

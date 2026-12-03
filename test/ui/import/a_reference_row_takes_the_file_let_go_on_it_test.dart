@@ -481,7 +481,7 @@ void main() {
       id: takeRow,
       name: 'take',
       frames: [
-        Frame(id: const FrameId('take-cel'), duration: 1, strokes: const []),
+        Frame(id: const FrameId('take-cel'), duration: 1),
       ],
       timeline: {
         0: const TimelineExposure.drawing(FrameId('take-cel'), length: 6),

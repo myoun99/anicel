@@ -58,7 +58,6 @@ void main() {
       Frame(
         id: FrameId('$id-1'),
         duration: 1,
-        strokes: const [],
         name: kind == LayerKind.se ? 'ガチャ' : null,
       ),
     ],

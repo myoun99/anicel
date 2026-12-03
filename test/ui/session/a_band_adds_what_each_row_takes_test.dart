@@ -46,7 +46,6 @@ Layer _row(LayerId id, {LayerKind kind = LayerKind.animation}) => Layer(
       id: FrameId('${id.value}-f'),
       duration: 3,
       name: '',
-      strokes: const [],
     ),
   ],
   timeline: {

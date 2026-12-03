@@ -58,7 +58,7 @@ void main() {
         name: layer.value,
         frames: [
           for (final frame in frames)
-            Frame(id: frame, name: frame.value, duration: 1, strokes: const []),
+            Frame(id: frame, name: frame.value, duration: 1),
         ],
         timeline: {
           for (var i = 0; i < frames.length; i += 1)

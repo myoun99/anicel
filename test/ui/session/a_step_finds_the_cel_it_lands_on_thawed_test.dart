@@ -41,7 +41,7 @@ void main() {
     name: row.toUpperCase(),
     frames: [
       for (final at in ['1', '2'])
-        Frame(id: FrameId('$cut-$row$at'), duration: 1, strokes: const []),
+        Frame(id: FrameId('$cut-$row$at'), duration: 1),
     ],
     timeline: {
       0: TimelineExposure.drawing(FrameId('$cut-${row}1'), length: 1),
@@ -183,7 +183,7 @@ void main() {
       name: 'A',
       frames: [
         for (final at in ['1', '2'])
-          Frame(id: FrameId('$cut-a$at'), duration: 1, strokes: const []),
+          Frame(id: FrameId('$cut-a$at'), duration: 1),
       ],
       timeline: {
         0: TimelineExposure.drawing(FrameId('$cut-a1'), length: 11),

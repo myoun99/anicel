@@ -67,7 +67,6 @@ void main() {
                       Frame(
                         id: FrameId('f$index'),
                         duration: 1,
-                        strokes: const [],
                       ),
                     ],
                     timeline: {

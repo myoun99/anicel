@@ -45,7 +45,7 @@ void main() {
         id: const LayerId('row'),
         name: 'A',
         frames: [
-          Frame(id: const FrameId('cel'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('cel'), duration: 1),
         ],
         timeline: {
           0: const TimelineExposure.drawing(FrameId('cel'), length: 24),

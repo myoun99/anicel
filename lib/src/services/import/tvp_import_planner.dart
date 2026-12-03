@@ -232,7 +232,7 @@ TvpImportPlan planTvpImport({
         id: layerId,
         name: fileNameOfPath(track.filePath),
         kind: LayerKind.se,
-        frames: [Frame(id: frameId, duration: 1, strokes: const [])],
+        frames: [Frame(id: frameId, duration: 1)],
         timeline: SplayTreeMap<int, TimelineExposure>.from({
           startFrame: TimelineExposure.drawing(
             frameId,
@@ -283,7 +283,7 @@ List<Frame> _celsOf(List<TvpTypedCel<FrameId>> typed) {
   final names = tvpCelsOfTypedNames(typed).names;
   return [
     for (final (:cel, name: _) in typed)
-      Frame(id: cel, duration: 1, strokes: const [], name: names[cel]),
+      Frame(id: cel, duration: 1, name: names[cel]),
   ];
 }
 

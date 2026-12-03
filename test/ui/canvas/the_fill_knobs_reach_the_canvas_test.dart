@@ -68,7 +68,6 @@ void main() {
                     id: const FrameId('cf-cel'),
                     name: 'cf-cel',
                     duration: 1,
-                    strokes: const [],
                   ),
                 ],
                 timeline: {

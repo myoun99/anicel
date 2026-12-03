@@ -61,7 +61,6 @@ void main() {
       Frame(
         id: FrameId('c$i'),
         duration: 1,
-        strokes: const [],
         name: names[i],
       ),
   ];
@@ -145,7 +144,7 @@ void main() {
         name: 'M',
         frames: [
           for (final cel in const ['m0', 'm1'])
-            Frame(id: FrameId(cel), duration: 1, strokes: const []),
+            Frame(id: FrameId(cel), duration: 1),
         ],
         attachedToLayerId: base.id,
         attachedMode: AttachedMode.synced,

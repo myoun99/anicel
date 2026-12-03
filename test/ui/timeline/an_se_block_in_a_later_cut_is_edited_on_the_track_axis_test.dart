@@ -47,7 +47,7 @@ void main() {
   );
 
   Frame sound(String id, int length) =>
-      Frame(id: FrameId(id), duration: length, name: id, strokes: const []);
+      Frame(id: FrameId(id), duration: length, name: id);
 
   /// Cut 1 is global [0, 8), cut 2 is [8, 14). The SE row holds `early` in
   /// cut 1 at global 2 and `mid` / `late` in cut 2 at global 10 and 13 —

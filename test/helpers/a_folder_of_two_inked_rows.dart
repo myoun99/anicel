@@ -36,7 +36,7 @@ Project _folderProject() {
     folderId: liftedFolder,
     frames: [
       for (var i = 0; i < 2; i += 1)
-        Frame(id: FrameId('${id.value}-$i'), duration: 1, strokes: const []),
+        Frame(id: FrameId('${id.value}-$i'), duration: 1),
     ],
     timeline: {
       for (var i = 0; i < 2; i += 1)

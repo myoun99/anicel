@@ -687,7 +687,7 @@ final class _AttachRow extends _Row {
     name: name,
     frames: [
       for (final cel in base.bank)
-        Frame(id: mirrorOf(cel.id), duration: 1, strokes: const []),
+        Frame(id: mirrorOf(cel.id), duration: 1),
     ],
     timeline: const {},
     blendMode: blend,
@@ -954,7 +954,6 @@ final class _Planner {
     final frame = Frame(
       id: mint.nextFrameId(ids.first),
       duration: 1,
-      strokes: const [],
       // Named, as a 겸용 cut's image row links by its picture's name
       // (F-98 · F-278: 「이름이 같아야만 링크」) — so an edit in one cut is
       // the picture every timeline shows, as it is in CLIP STUDIO. Named
@@ -1015,7 +1014,6 @@ final class _Planner {
           Frame(
             id: mint.nextFrameId(baseIds.first),
             duration: 1,
-            strokes: const [],
             name: cel.name,
           ),
       ],
@@ -1469,7 +1467,7 @@ final class _SoundRows {
       final timeline = SplayTreeMap<int, TimelineExposure>();
       for (final (cue, block, path) in placed) {
         final frameId = mint.nextFrameId(id);
-        frames.add(Frame(id: frameId, duration: 1, strokes: const []));
+        frames.add(Frame(id: frameId, duration: 1));
         clips.add(
           AudioClip(
             filePath: path,

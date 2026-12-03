@@ -50,7 +50,6 @@ void main() {
       Frame(
         id: FrameId('grid-frame-${kind.name}'),
         duration: 4,
-        strokes: const [],
       ),
     ],
     timeline: {

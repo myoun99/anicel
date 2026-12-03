@@ -50,7 +50,7 @@ void main() {
     id: LayerId(id),
     name: id,
     kind: LayerKind.se,
-    frames: [Frame(id: FrameId('$id-f'), duration: 8, strokes: const [])],
+    frames: [Frame(id: FrameId('$id-f'), duration: 8)],
     timeline: {0: TimelineExposure.drawing(FrameId('$id-f'), length: 8)},
     effects: chain(),
   );
@@ -68,7 +68,7 @@ void main() {
           name: 'Conte',
           kind: LayerKind.storyboard,
           frames: [
-            Frame(id: FrameId('$id-panel'), duration: 24, strokes: const []),
+            Frame(id: FrameId('$id-panel'), duration: 24),
           ],
           timeline: {
             0: TimelineExposure.drawing(FrameId('$id-panel'), length: 24),

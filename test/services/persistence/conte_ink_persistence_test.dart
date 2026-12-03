@@ -62,7 +62,7 @@ void main() {
     final baseCut = track.cuts.first;
     final grafted = baseCut.layers.first.copyWith(
       frames: [
-        Frame(id: const FrameId('sb-f1'), duration: 8, strokes: const []),
+        Frame(id: const FrameId('sb-f1'), duration: 8),
       ],
       timeline: {
         0: const TimelineExposure.drawing(

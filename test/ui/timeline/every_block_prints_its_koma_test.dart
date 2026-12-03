@@ -157,7 +157,7 @@ void main() {
     );
 
     Frame sound(String id, int length) =>
-        Frame(id: FrameId(id), duration: length, name: id, strokes: const []);
+        Frame(id: FrameId(id), duration: length, name: id);
 
     /// A transition span over global 2..6 and three sounds — the last one
     /// comma long, which prints nothing on any row (D23).

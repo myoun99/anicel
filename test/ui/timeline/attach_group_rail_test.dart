@@ -35,7 +35,7 @@ void main() {
     return Layer(
       id: LayerId(id),
       name: id,
-      frames: [Frame(id: FrameId('$id-cel'), duration: 1, strokes: const [])],
+      frames: [Frame(id: FrameId('$id-cel'), duration: 1)],
       timeline: const {},
       attachedToLayerId: attachedTo,
       attachedPlacement: placement,
@@ -289,13 +289,13 @@ layers: layers,
     final base = Layer(
       id: const LayerId('base'),
       name: 'base',
-      frames: [Frame(id: const FrameId('b1'), duration: 1, strokes: const [])],
+      frames: [Frame(id: const FrameId('b1'), duration: 1)],
       timeline: const {0: TimelineExposure.drawing(FrameId('b1'), length: 2)},
     );
     final attach = Layer(
       id: const LayerId('up1'),
       name: '+1',
-      frames: [Frame(id: const FrameId('a1'), duration: 1, strokes: const [])],
+      frames: [Frame(id: const FrameId('a1'), duration: 1)],
       timeline: const {},
       attachedToLayerId: const LayerId('base'),
       baseFrameLinks: {const FrameId('b1'): const FrameId('a1')},
@@ -347,7 +347,7 @@ layers: layers,
     final freeAttach = Layer(
       id: const LayerId('free1'),
       name: '+1',
-      frames: [Frame(id: const FrameId('a1'), duration: 1, strokes: const [])],
+      frames: [Frame(id: const FrameId('a1'), duration: 1)],
       timeline: const {3: TimelineExposure.drawing(FrameId('a1'), length: 2)},
       attachedToLayerId: const LayerId('base'),
       attachedMode: AttachedMode.free,

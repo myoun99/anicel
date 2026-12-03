@@ -23,7 +23,7 @@ void main() {
     final layer = Layer(
       id: const LayerId('a'),
       name: 'A',
-      frames: [Frame(id: const FrameId('a-1'), duration: 1, strokes: const [])],
+      frames: [Frame(id: const FrameId('a-1'), duration: 1)],
       timeline: const {0: TimelineExposure.drawing(FrameId('a-1'), length: 2)},
     );
     const position = PropertyLaneRow(

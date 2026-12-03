@@ -119,7 +119,7 @@ void main() {
       'mere presence of a selection', () {
     final seeded = createTrackSeLayer(trackId: trackId, slot: 1).copyWith(
       frames: [
-        Frame(id: const FrameId('kept'), duration: 1, strokes: const []),
+        Frame(id: const FrameId('kept'), duration: 1),
       ],
       timeline: {
         10: const TimelineExposure.drawing(FrameId('kept'), length: 4),

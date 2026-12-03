@@ -347,7 +347,7 @@ Layer _reconciledMirrorRow(
       // Link present — re-materialize the cel if its object went missing.
       if (!ownFrameIds.contains(linked)) {
         (addedFrames ??= []).add(
-          Frame(id: linked, duration: 1, strokes: const []),
+          Frame(id: linked, duration: 1),
         );
         ownFrameIds.add(linked);
       }
@@ -363,7 +363,7 @@ Layer _reconciledMirrorRow(
         attachedMirrorCelId(group?.mintedUnder ?? layer.id, baseFrameId);
     if (ownFrameIds.add(celId)) {
       (addedFrames ??= []).add(
-        shared ?? Frame(id: celId, duration: 1, strokes: const []),
+        shared ?? Frame(id: celId, duration: 1),
       );
     }
     (addedLinks ??= {})[baseFrameId] = celId;
@@ -388,7 +388,7 @@ Frame? _mirrorCelOfGroup(AttachedMirrorGroup? group, FrameId baseFrameId) {
     final linked = other.baseFrameLinks[baseFrameId];
     if (linked != null) {
       return other.frameById(linked) ??
-          Frame(id: linked, duration: 1, strokes: const []);
+          Frame(id: linked, duration: 1);
     }
   }
   return null;

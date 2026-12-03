@@ -91,7 +91,7 @@ void main() {
                   name: 'A',
                   kind: LayerKind.animation,
                   frames: [
-                    Frame(id: frameId, duration: 1, strokes: const []),
+                    Frame(id: frameId, duration: 1),
                   ],
                   timeline: {
                     0: const TimelineExposure.drawing(frameId, length: 1),

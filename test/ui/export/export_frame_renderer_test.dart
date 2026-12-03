@@ -47,7 +47,6 @@ void main() {
       final frame = Frame(
         id: const FrameId('cel-frame'),
         duration: 1,
-        strokes: const [],
       );
       final frameKey = session.brushFrameKeyForCut(cut, layer.id, frame.id);
 
@@ -305,7 +304,6 @@ void main() {
       final frame = Frame(
         id: const FrameId('cel-frame'),
         duration: 1,
-        strokes: const [],
       );
       // One mid-grey pixel at (4,4), parked cold in the store as a kept cel
       // is.
@@ -391,7 +389,6 @@ void main() {
       final frame = Frame(
         id: const FrameId('cel-frame'),
         duration: 1,
-        strokes: const [],
       );
       // One mid-grey pixel at (4,4), parked cold in the store.
       const tile = defaultCelTileSize;

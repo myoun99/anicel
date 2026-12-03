@@ -45,7 +45,7 @@ void main() {
     id: seId,
     name: 'S1',
     kind: LayerKind.se,
-    frames: [Frame(id: const FrameId('f'), duration: 6, strokes: const [])],
+    frames: [Frame(id: const FrameId('f'), duration: 6)],
     timeline: {0: const TimelineExposure.drawing(FrameId('f'), length: 6)},
     audioClips: [
       AudioClip(

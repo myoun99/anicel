@@ -73,7 +73,7 @@ void main() {
     var start = 0;
     for (final (index, length) in lengths.indexed) {
       final id = FrameId('f$index');
-      frames.add(Frame(id: id, duration: 1, strokes: const []));
+      frames.add(Frame(id: id, duration: 1));
       timeline[start] = TimelineExposure.drawing(id, length: length);
       start += length;
     }
@@ -393,8 +393,8 @@ void main() {
       name: 'conte',
       kind: LayerKind.storyboard,
       frames: [
-        Frame(id: FrameId('$cut-p1'), duration: 1, strokes: const []),
-        Frame(id: FrameId('$cut-p2'), duration: 1, strokes: const []),
+        Frame(id: FrameId('$cut-p1'), duration: 1),
+        Frame(id: FrameId('$cut-p2'), duration: 1),
       ],
       timeline: {
         0: TimelineExposure.drawing(FrameId('$cut-p1'), length: 20),
@@ -473,7 +473,7 @@ void main() {
             name: 'conte',
             kind: LayerKind.storyboard,
             frames: [
-              Frame(id: FrameId('$id-p'), duration: 1, strokes: const []),
+              Frame(id: FrameId('$id-p'), duration: 1),
             ],
             timeline: {
               0: TimelineExposure.drawing(FrameId('$id-p'), length: 48),

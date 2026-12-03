@@ -72,7 +72,6 @@ Project _withSeRows() => Project(
               id: const FrameId('one'),
               duration: 3,
               name: 'One!',
-              strokes: const [],
             ),
           ],
           timeline: const {
@@ -119,7 +118,6 @@ Project _withAnAttachRow() => Project(
                   id: const FrameId('a-f'),
                   duration: 3,
                   name: 'a',
-                  strokes: const [],
                 ),
               ],
               timeline: const {

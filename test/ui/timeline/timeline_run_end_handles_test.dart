@@ -47,8 +47,8 @@ void main() {
     id: const LayerId('layer-a'),
     name: 'A',
     frames: [
-      Frame(id: const FrameId('f1'), duration: 1, strokes: const []),
-      Frame(id: const FrameId('f2'), duration: 1, strokes: const []),
+      Frame(id: const FrameId('f1'), duration: 1),
+      Frame(id: const FrameId('f2'), duration: 1),
     ],
     timeline: {
       0: const TimelineExposure.drawing(FrameId('f1'), length: 2),
@@ -61,7 +61,7 @@ void main() {
     Layer(
       id: const LayerId('layer-r'),
       name: 'R',
-      frames: [Frame(id: const FrameId('rf'), duration: 1, strokes: const [])],
+      frames: [Frame(id: const FrameId('rf'), duration: 1)],
       timeline: {
         0: const TimelineExposure.drawing(
           FrameId('rf'),
@@ -447,7 +447,7 @@ void main() {
     final linked = Layer(
       id: const LayerId('layer-l'),
       name: 'L',
-      frames: [Frame(id: const FrameId('lf'), duration: 1, strokes: const [])],
+      frames: [Frame(id: const FrameId('lf'), duration: 1)],
       timeline: {
         0: const TimelineExposure.drawing(FrameId('lf'), length: 1),
         5: const TimelineExposure.drawing(FrameId('lf'), length: 1),
@@ -491,7 +491,7 @@ void main() {
         id: const LayerId('layer-h'),
         name: 'H',
         frames: [
-          Frame(id: const FrameId('hf'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('hf'), duration: 1),
         ],
         timeline: {
           0: const TimelineExposure.drawing(
@@ -545,8 +545,8 @@ void main() {
         id: const LayerId('layer-p'),
         name: 'P',
         frames: [
-          Frame(id: const FrameId('p1'), duration: 1, strokes: const []),
-          Frame(id: const FrameId('p2'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('p1'), duration: 1),
+          Frame(id: const FrameId('p2'), duration: 1),
         ],
         timeline: {
           0: const TimelineExposure.drawing(FrameId('p1'), length: 1),

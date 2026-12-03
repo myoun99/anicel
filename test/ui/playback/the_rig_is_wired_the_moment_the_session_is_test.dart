@@ -73,12 +73,10 @@ void main() {
                     Frame(
                       id: const FrameId('a'),
                       duration: 1,
-                      strokes: const [],
                     ),
                     Frame(
                       id: const FrameId('b'),
                       duration: 1,
-                      strokes: const [],
                     ),
                   ],
                   timeline: {

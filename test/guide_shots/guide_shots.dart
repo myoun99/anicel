@@ -521,7 +521,7 @@ Words wordsFor(AppLanguage language) => switch (language) {
 const shadowLayer = LayerId('c1-shadow');
 
 Frame cel(String id, {String? name}) =>
-    Frame(id: FrameId(id), duration: 1, strokes: const [], name: name);
+    Frame(id: FrameId(id), duration: 1, name: name);
 
 Project sampleProject(AppLanguage language) {
   final base = createDefaultProject();
@@ -625,7 +625,6 @@ Project sampleProject(AppLanguage language) {
       Frame(
         id: const FrameId('d1'),
         duration: 1,
-        strokes: const [],
         name: words.line,
         seName: words.speaker,
       ),

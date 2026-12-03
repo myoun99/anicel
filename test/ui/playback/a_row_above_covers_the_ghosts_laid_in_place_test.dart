@@ -51,7 +51,7 @@ void main() {
         name: 'LOW',
         frames: [
           for (final cel in ['l0', 'l1'])
-            Frame(id: FrameId(cel), duration: 1, strokes: const []),
+            Frame(id: FrameId(cel), duration: 1),
         ],
         timeline: {
           0: const TimelineExposure.drawing(FrameId('l0'), length: 1),
@@ -61,7 +61,7 @@ void main() {
       Layer(
         id: cover,
         name: 'COVER',
-        frames: [Frame(id: const FrameId('c'), duration: 1, strokes: const [])],
+        frames: [Frame(id: const FrameId('c'), duration: 1)],
         timeline: {0: const TimelineExposure.drawing(FrameId('c'), length: 2)},
       ),
     ],

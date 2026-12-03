@@ -19,7 +19,7 @@ void main() {
   const canvasSize = CanvasSize(width: 8, height: 8);
 
   Frame frame(String id) =>
-      Frame(id: FrameId(id), duration: 1, strokes: const []);
+      Frame(id: FrameId(id), duration: 1);
 
   TimelineExposure drawing(String id, int length) =>
       TimelineExposure.drawing(FrameId(id), length: length);

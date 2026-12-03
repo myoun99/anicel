@@ -41,7 +41,7 @@ void main() {
   tearDown(() => deleteTempQuietly(temp));
 
   Frame frame(String id) =>
-      Frame(id: FrameId(id), duration: 1, strokes: const []);
+      Frame(id: FrameId(id), duration: 1);
 
   /// Four frames — enough that stopping after two leaves work undone.
   EditorSessionManager session() => EditorSessionManager(

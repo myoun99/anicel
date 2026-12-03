@@ -48,7 +48,7 @@ final _mirror = DrawingGuide(
 Layer _drawing(String id) => Layer(
   id: LayerId(id),
   name: id,
-  frames: [Frame(id: FrameId('$id-cel'), duration: 1, strokes: const [])],
+  frames: [Frame(id: FrameId('$id-cel'), duration: 1)],
   timeline: const {},
 );
 

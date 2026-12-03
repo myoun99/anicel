@@ -53,7 +53,7 @@ void main() {
     kind: kind,
     frames: [
       for (var at = 0; at < blocks; at += 1)
-        Frame(id: cel(id, at), duration: 2, strokes: const []),
+        Frame(id: cel(id, at), duration: 2),
     ],
     timeline: {
       for (var at = 0; at < blocks; at += 1)

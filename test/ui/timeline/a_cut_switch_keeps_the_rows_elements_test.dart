@@ -41,7 +41,7 @@ const _second = CutId('second');
 Layer _drawing(String id) => Layer(
   id: LayerId(id),
   name: id,
-  frames: [Frame(id: FrameId('$id-cel'), duration: 1, strokes: const [])],
+  frames: [Frame(id: FrameId('$id-cel'), duration: 1)],
   timeline: const {},
 );
 
@@ -66,7 +66,7 @@ const _number = EffectId('number');
 Layer _numbered(String id) => Layer(
   id: LayerId(id),
   name: id,
-  frames: [Frame(id: FrameId('$id-cel'), duration: 1, strokes: const [])],
+  frames: [Frame(id: FrameId('$id-cel'), duration: 1)],
   timeline: const {},
   effects: [
     LayerEffect(

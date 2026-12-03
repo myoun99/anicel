@@ -68,7 +68,7 @@ void main() {
         kind: LayerKind.storyboard,
         frames: [
           for (final panel in ['p1', 'p2'])
-            Frame(id: FrameId('$panel-$id'), duration: 1, strokes: const []),
+            Frame(id: FrameId('$panel-$id'), duration: 1),
         ],
         timeline: {
           0: TimelineExposure.drawing(FrameId('p1-$id'), length: 12),
@@ -97,7 +97,7 @@ void main() {
                 kind: LayerKind.se,
                 frames: [
                   for (final id in const ['early', 'late'])
-                    Frame(id: FrameId(id), duration: 1, strokes: const []),
+                    Frame(id: FrameId(id), duration: 1),
                 ],
                 timeline: const {
                   20: TimelineExposure.drawing(FrameId('early'), length: 2),
@@ -451,7 +451,6 @@ void main() {
               Frame(
                 id: FrameId(name),
                 duration: 1,
-                strokes: const [],
                 seName: name,
               ),
           ],
@@ -728,7 +727,6 @@ void main() {
                       Frame(
                         id: const FrameId('drawn'),
                         duration: 1,
-                        strokes: const [],
                       ),
                     ],
                     timeline: const {

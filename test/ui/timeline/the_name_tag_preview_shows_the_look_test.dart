@@ -449,7 +449,6 @@ Project _sRowProject({SeNameTag? tag}) => Project(
             Frame(
               id: const FrameId('tag-voice'),
               duration: 4,
-              strokes: const [],
             ),
           ],
           timeline: {

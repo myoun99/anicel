@@ -33,7 +33,7 @@ void main() {
     id: const LayerId('a'),
     name: 'a',
     folderId: folderId,
-    frames: [Frame(id: const FrameId('a0'), duration: 1, strokes: const [])],
+    frames: [Frame(id: const FrameId('a0'), duration: 1)],
     timeline: {0: const TimelineExposure.drawing(FrameId('a0'), length: 4)},
   );
   // The row as the grids are handed it: the folder carrying its band.

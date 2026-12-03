@@ -67,7 +67,6 @@ Project _project({
               Frame(
                 id: const FrameId('se-frame'),
                 duration: 1,
-                strokes: const [],
               ),
             ],
             timeline: {
@@ -114,7 +113,7 @@ Project _twoCuts({required String soundUnder}) => Project(
           name: 'S1',
           kind: LayerKind.se,
           frames: [
-            Frame(id: const FrameId('se-frame'), duration: 1, strokes: const []),
+            Frame(id: const FrameId('se-frame'), duration: 1),
           ],
           timeline: {
             (soundUnder == 'cut-a' ? 0 : 10): const TimelineExposure.drawing(
@@ -162,7 +161,6 @@ Project _soundWhereNoCutIs({required bool cut, required int soundAt}) =>
                 Frame(
                   id: const FrameId('se-frame'),
                   duration: 1,
-                  strokes: const [],
                 ),
               ],
               timeline: {

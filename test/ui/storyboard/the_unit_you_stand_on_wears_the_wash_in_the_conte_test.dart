@@ -77,7 +77,7 @@ void main() {
                 kind: LayerKind.storyboard,
                 frames: [
                   for (final id in ['p-1', 'p-2'])
-                    Frame(id: FrameId(id), duration: 1, strokes: const []),
+                    Frame(id: FrameId(id), duration: 1),
                 ],
                 timeline: const {
                   0: TimelineExposure.drawing(FrameId('p-1'), length: 3),
@@ -112,7 +112,6 @@ void main() {
                 id: const FrameId('f-one'),
                 duration: 3,
                 name: 'One!',
-                strokes: const [],
               ),
             ],
             // A sound over [1, 4).

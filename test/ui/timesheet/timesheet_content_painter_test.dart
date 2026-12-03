@@ -27,7 +27,7 @@ void main() {
   Layer animationLayer(String id, {int length = 2}) => Layer(
     id: LayerId(id),
     name: id.toUpperCase(),
-    frames: [Frame(id: FrameId('$id-f1'), duration: 1, strokes: const [])],
+    frames: [Frame(id: FrameId('$id-f1'), duration: 1)],
     timeline: {0: TimelineExposure.drawing(FrameId('$id-f1'), length: length)},
   );
 
@@ -101,7 +101,7 @@ void main() {
       name: 'S1',
       kind: LayerKind.se,
       frames: [
-        Frame(id: const FrameId('s-f1'), duration: 1, strokes: const []),
+        Frame(id: const FrameId('s-f1'), duration: 1),
       ],
       timeline: {
         0: TimelineExposure.drawing(const FrameId('s-f1'), length: length),
@@ -218,7 +218,6 @@ void main() {
             id: const FrameId('fr-f1'),
             duration: 1,
             name: '7',
-            strokes: const [],
           ),
         ],
         timeline: {
@@ -260,7 +259,6 @@ void main() {
             id: const FrameId('b-f1'),
             duration: 1,
             name: '5',
-            strokes: const [],
           ),
         ],
         timeline: {
@@ -330,8 +328,8 @@ void main() {
         id: const LayerId('m'),
         name: 'M',
         frames: [
-          Frame(id: const FrameId('m-1'), duration: 1, strokes: const []),
-          Frame(id: const FrameId('m-2'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('m-1'), duration: 1),
+          Frame(id: const FrameId('m-2'), duration: 1),
         ],
         timeline: {
           0: const TimelineExposure.drawing(FrameId('m-1'), length: 1),

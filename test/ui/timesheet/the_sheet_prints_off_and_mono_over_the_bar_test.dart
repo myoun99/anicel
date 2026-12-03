@@ -50,7 +50,6 @@ void main() {
             Frame(
               id: const FrameId('s-f1'),
               duration: 4,
-              strokes: const [],
               name: 'やめて',
               seName: seName,
               seTypes: SeLineTypes(own: type),
@@ -134,7 +133,6 @@ void main() {
           Frame(
             id: const FrameId('s-f1'),
             duration: 10,
-            strokes: const [],
             name: 'やめて',
             seName: 'A子',
             seTypes: types,

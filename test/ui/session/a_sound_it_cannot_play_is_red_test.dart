@@ -26,7 +26,7 @@ void main() {
     final track = project.tracks.single;
     final [first, ...rest] = track.seLayers;
     Frame frame(String id) =>
-        Frame(id: FrameId(id), duration: 1, strokes: const []);
+        Frame(id: FrameId(id), duration: 1);
     return project.copyWith(
       tracks: [
         track.copyWith(

@@ -39,7 +39,7 @@ void main() {
   }) => Layer(
     id: LayerId(id),
     name: id.toUpperCase(),
-    frames: [Frame(id: FrameId('frame-$id'), duration: 1, strokes: const [])],
+    frames: [Frame(id: FrameId('frame-$id'), duration: 1)],
     timeline: {0: TimelineExposure.drawing(FrameId('frame-$id'), length: 4)},
     folderId: folder == null ? null : LayerId(folder),
     clipsToBelow: clips,

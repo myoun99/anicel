@@ -58,8 +58,8 @@ void main() {
                 id: layerId,
                 name: 'A',
                 frames: [
-                  Frame(id: frameA, name: 'A', duration: 1, strokes: const []),
-                  Frame(id: frameB, name: 'B', duration: 1, strokes: const []),
+                  Frame(id: frameA, name: 'A', duration: 1),
+                  Frame(id: frameB, name: 'B', duration: 1),
                 ],
                 timeline: {
                   0: const TimelineExposure.drawing(frameA, length: 1),

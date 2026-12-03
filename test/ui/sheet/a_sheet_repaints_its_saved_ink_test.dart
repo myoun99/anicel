@@ -180,7 +180,7 @@ Project _oneConteCell() => Project(
               name: 'SB',
               kind: LayerKind.storyboard,
               frames: [
-                Frame(id: const FrameId('c-0'), duration: 1, strokes: const []),
+                Frame(id: const FrameId('c-0'), duration: 1),
               ],
               timeline: {
                 0: const TimelineExposure.drawing(

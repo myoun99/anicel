@@ -71,7 +71,7 @@ void main() {
   Layer blockFrom(int start) => Layer(
     id: const LayerId('layer-a'),
     name: 'A',
-    frames: [Frame(id: const FrameId('f1'), duration: 1, strokes: const [])],
+    frames: [Frame(id: const FrameId('f1'), duration: 1)],
     timeline: {
       start: const TimelineExposure.drawing(FrameId('f1'), length: 4),
     },
@@ -269,7 +269,7 @@ void main() {
     final short = Layer(
       id: const LayerId('layer-short'),
       name: 'S',
-      frames: [Frame(id: const FrameId('s1'), duration: 1, strokes: const [])],
+      frames: [Frame(id: const FrameId('s1'), duration: 1)],
       timeline: {0: const TimelineExposure.drawing(FrameId('s1'), length: 2)},
     );
     final painter = TimelineRowCellsPainter(

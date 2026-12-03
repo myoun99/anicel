@@ -52,7 +52,7 @@ void main() {
   const trackId = TrackId('t');
 
   Frame drawing(String id, {int length = 1}) =>
-      Frame(id: FrameId(id), duration: length, strokes: const []);
+      Frame(id: FrameId(id), duration: length);
 
   /// A cut of [duration] frames holding one drawing, [id]'s own.
   Cut cutOf(String id, {int duration = 24, CanvasSize size = small}) => Cut(
@@ -472,7 +472,6 @@ void main() {
         Frame(
           id: const FrameId('line'),
           duration: 24,
-          strokes: const [],
           name: 'the line',
           seName: 'who',
         ),

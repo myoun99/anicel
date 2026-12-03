@@ -25,8 +25,8 @@ Layer _repeatLayer() {
     id: const LayerId('a'),
     name: 'A',
     frames: [
-      Frame(id: const FrameId('c1'), name: '1', duration: 1, strokes: const []),
-      Frame(id: const FrameId('c2'), name: '2', duration: 1, strokes: const []),
+      Frame(id: const FrameId('c1'), name: '1', duration: 1),
+      Frame(id: const FrameId('c2'), name: '2', duration: 1),
     ],
     timeline: const {
       0: TimelineExposure.drawing(FrameId('c1'), length: 2),
@@ -96,7 +96,6 @@ void main() {
           id: const FrameId('cel'),
           name: '1',
           duration: 1,
-          strokes: const [],
         ),
       ],
       timeline: const {
@@ -141,7 +140,6 @@ void main() {
           id: const FrameId('cel'),
           name: '1',
           duration: 1,
-          strokes: const [],
         ),
       ],
       timeline: const {
@@ -178,7 +176,7 @@ void main() {
     var layer = Layer(
       id: const LayerId('h'),
       name: 'H',
-      frames: [Frame(id: const FrameId('cel'), duration: 1, strokes: const [])],
+      frames: [Frame(id: const FrameId('cel'), duration: 1)],
       timeline: {
         4: TimelineExposure.drawing(
           const FrameId('cel'),

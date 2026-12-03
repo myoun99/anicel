@@ -56,7 +56,6 @@ void main() {
             Frame(
               id: const FrameId('cel'),
               duration: 1,
-              strokes: const [],
               name: word,
             ),
           ],

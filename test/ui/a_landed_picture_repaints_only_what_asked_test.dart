@@ -406,7 +406,7 @@ Project _film({required int tracks, required int cutsEach}) {
     id: LayerId(id),
     name: id,
     kind: kind,
-    frames: [Frame(id: FrameId('$id-f'), duration: 1, strokes: const [])],
+    frames: [Frame(id: FrameId('$id-f'), duration: 1)],
     timeline: {0: TimelineExposure.drawing(FrameId('$id-f'), length: 24)},
   );
   return Project(

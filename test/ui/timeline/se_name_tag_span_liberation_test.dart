@@ -53,7 +53,6 @@ void main() {
                 id: const FrameId('nts-sound'),
                 duration: 5,
                 name: 'Bang!',
-                strokes: const [],
               ),
             ],
             timeline: {

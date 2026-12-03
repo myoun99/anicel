@@ -22,7 +22,7 @@ Layer _layer(String id, LayerKind kind) {
     kind: kind,
     frames: kind == LayerKind.camera
         ? const []
-        : [Frame(id: FrameId('$id-frame'), duration: 1, strokes: const [])],
+        : [Frame(id: FrameId('$id-frame'), duration: 1)],
     timeline: const {},
   );
 }

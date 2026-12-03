@@ -34,7 +34,7 @@ void main() {
     session.repository.replaceLayer(
       layer: seRow.copyWith(
         frames: [
-          Frame(id: const FrameId('se-cel'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('se-cel'), duration: 1),
         ],
         timeline: const {
           0: TimelineExposure.drawing(FrameId('se-cel'), length: 5),

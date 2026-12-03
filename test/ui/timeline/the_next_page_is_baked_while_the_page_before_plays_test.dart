@@ -73,7 +73,6 @@ void main() {
           Frame(
             id: FrameId('$id-f$start'),
             duration: 1,
-            strokes: const [],
             name: '$word-$start',
           ),
       ],

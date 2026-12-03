@@ -48,7 +48,7 @@ void main() {
     id: LayerId('$cut-conte'),
     name: 'Conte',
     kind: LayerKind.storyboard,
-    frames: [Frame(id: FrameId('$cut-panel'), duration: 12, strokes: const [])],
+    frames: [Frame(id: FrameId('$cut-panel'), duration: 12)],
     timeline: {
       0: TimelineExposure.drawing(FrameId('$cut-panel'), length: 12),
     },
@@ -63,7 +63,7 @@ void main() {
     attachedMode: AttachedMode.free,
     folderId: folder == null ? null : LayerId('$cut-$folder'),
     frames: [
-      Frame(id: FrameId('$cut-$suffix-1'), duration: 6, strokes: const []),
+      Frame(id: FrameId('$cut-$suffix-1'), duration: 6),
     ],
     timeline: {
       0: TimelineExposure.drawing(FrameId('$cut-$suffix-1'), length: 6),

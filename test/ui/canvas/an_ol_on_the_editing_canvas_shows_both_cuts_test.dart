@@ -49,7 +49,7 @@ void main() {
       Layer(
         id: LayerId('row-$id'),
         name: 'A',
-        frames: [Frame(id: FrameId('cel-$id'), duration: 1, strokes: const [])],
+        frames: [Frame(id: FrameId('cel-$id'), duration: 1)],
         timeline: {
           0: TimelineExposure.drawing(FrameId('cel-$id'), length: 24),
         },

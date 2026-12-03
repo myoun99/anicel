@@ -64,7 +64,6 @@ Project _project() => Project(
               id: const FrameId('semove-sound'),
               duration: 5,
               name: 'Bang!',
-              strokes: const [],
             ),
           ],
           timeline: {

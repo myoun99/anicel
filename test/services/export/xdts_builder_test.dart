@@ -33,9 +33,8 @@ Cut _cut() {
             id: const FrameId('a1'),
             duration: 3,
             name: 'A1',
-            strokes: const [],
           ),
-          Frame(id: const FrameId('a2'), duration: 4, strokes: const []),
+          Frame(id: const FrameId('a2'), duration: 4),
         ],
         timeline: {
           // A1 at 0..3, gap at 3..5, unnamed second frame at 5..9, empty on.
@@ -60,7 +59,6 @@ Cut _cut() {
             duration: 4,
             name: 'こんにちは',
             seName: 'ミカ',
-            strokes: const [],
           ),
         ],
         timeline: {
@@ -140,13 +138,11 @@ List<(int, String)> _celValuesOfRow(Map<int, TimelineExposure> timeline) =>
                   id: const FrameId('a1'),
                   duration: 1,
                   name: 'A1',
-                  strokes: const [],
                 ),
                 Frame(
                   id: const FrameId('a2'),
                   duration: 1,
                   name: 'A2',
-                  strokes: const [],
                 ),
               ],
               timeline: timeline,
@@ -296,18 +292,15 @@ void main() {
                   id: const FrameId('spaced'),
                   duration: 2,
                   name: ' B3 ',
-                  strokes: const [],
                 ),
                 Frame(
                   id: const FrameId('blank'),
                   duration: 2,
                   name: '   ',
-                  strokes: const [],
                 ),
                 Frame(
                   id: const FrameId('none'),
                   duration: 2,
-                  strokes: const [],
                 ),
               ],
               timeline: {
@@ -552,7 +545,7 @@ void main() {
       mark: mark,
       frames: [
         for (var i = 0; i < pictures; i += 1)
-          Frame(id: FrameId('$name-$i'), duration: 1, strokes: const []),
+          Frame(id: FrameId('$name-$i'), duration: 1),
       ],
       timeline: {
         for (var i = 0; i < pictures; i += 1)
@@ -607,7 +600,7 @@ void main() {
           attachedToLayerId: const LayerId('cel-a'),
           onTimesheet: true,
           frames: [
-            Frame(id: const FrameId('ac1'), duration: 3, strokes: const []),
+            Frame(id: const FrameId('ac1'), duration: 3),
           ],
           timeline: const {
             0: TimelineExposure.drawing(FrameId('ac1'), length: 3),
@@ -684,13 +677,11 @@ void main() {
               id: const FrameId('spill'),
               duration: 1,
               name: 'ただいま',
-              strokes: const [],
             ),
             Frame(
               id: const FrameId('inside'),
               duration: 1,
               name: 'おかえり',
-              strokes: const [],
             ),
           ],
           timeline: {
@@ -708,9 +699,8 @@ void main() {
               id: const FrameId('crossing'),
               duration: 1,
               name: 'いくぞ',
-              strokes: const [],
             ),
-            Frame(id: const FrameId('past'), duration: 1, strokes: const []),
+            Frame(id: const FrameId('past'), duration: 1),
           ],
           timeline: {
             // Starts inside (local 10) and runs past the cut end: kept,
@@ -830,7 +820,6 @@ void main() {
               id: const FrameId('b1'),
               duration: 2,
               name: 'B1',
-              strokes: const [],
             ),
           ],
           timeline: {

@@ -289,7 +289,7 @@ Layer _layerModel(LayerId id, String name) {
     id: id,
     name: name,
     kind: LayerKind.animation,
-    frames: [Frame(id: _frameId, duration: 1, strokes: const [])],
+    frames: [Frame(id: _frameId, duration: 1)],
     timeline: const {},
   );
 }

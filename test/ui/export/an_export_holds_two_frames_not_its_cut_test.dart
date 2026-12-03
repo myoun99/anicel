@@ -60,7 +60,7 @@ void main() {
   const layerId = LayerId('layer');
 
   Frame frame(String id) =>
-      Frame(id: FrameId(id), duration: 1, strokes: const []);
+      Frame(id: FrameId(id), duration: 1);
 
   BitmapSurface ink(int seed) {
     final pixels = Uint8List(tileSide * tileSide * 4);
@@ -870,7 +870,6 @@ void main() {
         Frame(
           id: const FrameId('line'),
           duration: 3,
-          strokes: const [],
           name: 'the line',
           seName: 'who',
         ),

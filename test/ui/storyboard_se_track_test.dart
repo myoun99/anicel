@@ -63,7 +63,6 @@ Frame _frame(String id, String name, int length, {String? seName}) => Frame(
   duration: length,
   name: name,
   seName: seName,
-  strokes: const [],
 );
 
 /// TRACK-owned SE row on the global frame axis: an entry inside cut 1, an

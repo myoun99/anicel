@@ -1,5 +1,3 @@
-import '../core/collection_equality.dart';
-import '../core/frozen_collections.dart';
 import '../core/read_each_once.dart';
 import 'frame_id.dart';
 import '../core/copy_with_sentinel.dart';
@@ -8,7 +6,6 @@ import 'inbetween_mark.dart';
 import 'layer_kind.dart';
 import 'se_dialogue_spacing.dart';
 import 'se_line_type.dart';
-import 'stroke.dart';
 
 export 'inbetween_mark.dart';
 
@@ -114,21 +111,25 @@ String celNumberOrMark(String? name, {required LayerKind kind}) {
 /// picture may be exposed twice in a cut and shared across linked cuts, so
 /// a memo hanging off it would be shared by everything that draws it. They
 /// live on the exposure instead ([TimelineExposure.memo]).
+///
+/// Its pixels are its cel's, kept by the drawings' store under its key —
+/// not here. ↩️A vector `strokes` list stood here from the first model
+/// (06-02); nothing filled it once the vector canvas went (09-24), and it
+/// was taken out with what still read it (12-03, card
+/// a-drawing-is-three-objects-on-the-dart-heap).
 class Frame {
   Frame({
     required this.id,
     required this.duration,
-    required List<Stroke> strokes,
     this.name,
     this.seName,
     this.seTypes = SeLineTypes.allOn,
     this.seSpacing = SeDialogueSpacing.standard,
     this.filePicture,
-  }) : strokes = frozenList(strokes);
+  });
 
   final FrameId id;
   final int duration;
-  final List<Stroke> strokes;
   final String? name;
 
   /// The printed cel number, or null when this drawing is an in-between
@@ -173,7 +174,6 @@ class Frame {
   Frame copyWith({
     FrameId? id,
     int? duration,
-    List<Stroke>? strokes,
     Object? name = copyWithSentinel,
     Object? seName = copyWithSentinel,
     SeLineTypes? seTypes,
@@ -183,7 +183,6 @@ class Frame {
     return Frame(
       id: id ?? this.id,
       duration: duration ?? this.duration,
-      strokes: strokes ?? this.strokes,
       name: identical(name, copyWithSentinel) ? this.name : name as String?,
       seName: identical(seName, copyWithSentinel)
           ? this.seName
@@ -199,7 +198,6 @@ class Frame {
   Map<String, dynamic> toJson() => {
     'id': id.toJson(),
     'duration': duration,
-    'strokes': strokes.map((stroke) => stroke.toJson()).toList(),
     if (name != null) 'name': name,
     if (seName != null) 'seName': seName,
     // ON is the absent field — every drawing, and every block that never
@@ -219,9 +217,6 @@ class Frame {
     return Frame(
       id: FrameId.fromJson(json['id'] as Map<String, dynamic>),
       duration: json['duration'] as int,
-      strokes: (json['strokes'] as List<dynamic>)
-          .map((stroke) => Stroke.fromJson(stroke as Map<String, dynamic>))
-          .toList(),
       name: name == null ? null : theOne(name),
       seName: seName == null ? null : theOne(seName),
       seTypes: SeLineTypes.fromJson(json),
@@ -240,8 +235,7 @@ class Frame {
           other.seName == seName &&
           other.seTypes == seTypes &&
           other.seSpacing == seSpacing &&
-          other.filePicture == filePicture &&
-          listEquals(other.strokes, strokes);
+          other.filePicture == filePicture;
 
   @override
   int get hashCode => Object.hash(
@@ -252,12 +246,10 @@ class Frame {
     seTypes,
     seSpacing,
     filePicture,
-    Object.hashAll(strokes),
   );
 
   @override
   String toString() =>
       'Frame(id: $id, duration: $duration, name: $name, '
-      'seName: $seName, seTypes: $seTypes, seSpacing: $seSpacing, '
-      'strokes: $strokes)';
+      'seName: $seName, seTypes: $seTypes, seSpacing: $seSpacing)';
 }

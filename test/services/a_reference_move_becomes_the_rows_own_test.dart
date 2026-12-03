@@ -56,7 +56,7 @@ void main() {
   }) => Layer(
     id: LayerId(id),
     name: id,
-    frames: [Frame(id: const FrameId('p'), duration: 1, strokes: const [])],
+    frames: [Frame(id: const FrameId('p'), duration: 1)],
     timeline: {from: const TimelineExposure.drawing(FrameId('p'), length: 1)},
     mediaReference: MediaReference(
       assetPath: file,
@@ -1096,7 +1096,7 @@ void main() {
         name: 'Conte',
         kind: LayerKind.storyboard,
         frames: [
-          Frame(id: const FrameId('b-panel'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('b-panel'), duration: 1),
         ],
         timeline: {
           0: const TimelineExposure.drawing(FrameId('b-panel'), length: 1),

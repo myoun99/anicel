@@ -33,7 +33,7 @@ Layer _conte(String cut, int panels) => Layer(
   kind: LayerKind.storyboard,
   frames: [
     for (var index = 0; index < panels; index += 1)
-      Frame(id: FrameId('$cut-$index'), duration: 1, strokes: const []),
+      Frame(id: FrameId('$cut-$index'), duration: 1),
   ],
   timeline: {
     for (var index = 0; index < panels; index += 1)

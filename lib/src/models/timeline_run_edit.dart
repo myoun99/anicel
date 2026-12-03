@@ -58,7 +58,7 @@ import 'timeline_splice.dart';
         timeline: next,
         frames: [
           ...layer.frames,
-          for (final id in ids) Frame(id: id, duration: 1, strokes: const []),
+          for (final id in ids) Frame(id: id, duration: 1),
         ],
       ),
       newFrameIds: ids,
@@ -91,7 +91,7 @@ import 'timeline_splice.dart';
       timeline: next,
       frames: [
         ...layer.frames,
-        for (final id in ids) Frame(id: id, duration: 1, strokes: const []),
+        for (final id in ids) Frame(id: id, duration: 1),
       ],
     ),
     newFrameIds: ids,

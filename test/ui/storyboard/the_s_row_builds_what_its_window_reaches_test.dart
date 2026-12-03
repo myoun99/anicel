@@ -72,14 +72,12 @@ Project _project({
               duration: 6,
               name: 'Near!',
               seName: 'Near',
-              strokes: const [],
             ),
             Frame(
               id: const FrameId('far'),
               duration: 40,
               name: 'Far!',
               seName: 'Far',
-              strokes: const [],
             ),
           ],
           timeline: {

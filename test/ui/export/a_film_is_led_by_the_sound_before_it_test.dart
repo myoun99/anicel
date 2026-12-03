@@ -113,7 +113,7 @@ void main() {
         id: LayerId('$id-a'),
         name: 'A',
         frames: [
-          Frame(id: FrameId('$id-a1'), duration: 1, strokes: const []),
+          Frame(id: FrameId('$id-a1'), duration: 1),
         ],
       ),
       Layer(
@@ -121,7 +121,7 @@ void main() {
         name: 'S1',
         kind: LayerKind.se,
         frames: [
-          Frame(id: FrameId('$id-se1'), duration: 1, strokes: const []),
+          Frame(id: FrameId('$id-se1'), duration: 1),
         ],
         timeline: {0: TimelineExposure.drawing(FrameId('$id-se1'), length: 2)},
         audioClips: [AudioClip(filePath: sound, frameId: FrameId('$id-se1'))],

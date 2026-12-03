@@ -72,7 +72,7 @@ void main() {
         id: const LayerId('layer'),
         name: 'A',
         frames: [
-          Frame(id: const FrameId('frame-a'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('frame-a'), duration: 1),
         ],
         timeline: {
           0: const TimelineExposure.drawing(FrameId('frame-a'), length: 1),
@@ -207,8 +207,8 @@ void main() {
         id: const LayerId('layer'),
         name: 'A',
         frames: [
-          Frame(id: const FrameId('frame-a'), duration: 1, strokes: const []),
-          Frame(id: const FrameId('frame-r'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('frame-a'), duration: 1),
+          Frame(id: const FrameId('frame-r'), duration: 1),
         ],
         timeline: {
           0: const TimelineExposure.drawing(FrameId('frame-a'), length: 1),
@@ -651,8 +651,8 @@ void main() {
           id: const LayerId('layer-b'),
           name: 'B',
           frames: [
-            Frame(id: const FrameId('frame-b'), duration: 1, strokes: const []),
-            Frame(id: const FrameId('frame-b3'), duration: 1, strokes: const []),
+            Frame(id: const FrameId('frame-b'), duration: 1),
+            Frame(id: const FrameId('frame-b3'), duration: 1),
           ],
           timeline: {
             0: const TimelineExposure.drawing(FrameId('frame-b'), length: 1),
@@ -792,7 +792,7 @@ void main() {
           name: 'A',
           frames: [
             for (var index = 0; index < 4; index += 1)
-              Frame(id: FrameId('f$index'), duration: 1, strokes: const []),
+              Frame(id: FrameId('f$index'), duration: 1),
           ],
           timeline: {
             for (var index = 0; index < 4; index += 1)
@@ -990,7 +990,7 @@ void main() {
               name: 'A',
               frames: [
                 for (var index = 0; index < 6; index += 1)
-                  Frame(id: FrameId('f$index'), duration: 1, strokes: const []),
+                  Frame(id: FrameId('f$index'), duration: 1),
               ],
               timeline: {
                 for (var index = 0; index < 6; index += 1)

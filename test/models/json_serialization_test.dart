@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:anicel/src/models/brush_settings.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
@@ -13,9 +12,6 @@ import 'package:anicel/src/models/layer_section_defaults.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_frame_rate.dart';
 import 'package:anicel/src/models/project_id.dart';
-import 'package:anicel/src/models/stroke.dart';
-import 'package:anicel/src/models/stroke_id.dart';
-import 'package:anicel/src/models/stroke_point.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track_id.dart';
@@ -50,20 +46,7 @@ void main() {
                     Frame(
                       id: const FrameId('frame-1'),
                       duration: 2,
-                      strokes: [
-                        Stroke(
-                          id: const StrokeId('stroke-1'),
-                          points: const [
-                            StrokePoint(x: 10.5, y: 20.25),
-                            StrokePoint(x: 30.5, y: 40.25),
-                          ],
-                          brushSettings: BrushSettings(
-                            color: 0xFFFFFFFF,
-                            size: 6,
-                            opacity: 0.5,
-                          ),
-                        ),
-                      ],
+                      name: '1',
                     ),
                   ],
                 ),
@@ -114,7 +97,7 @@ void main() {
       id: const LayerId('layer-timeline'),
       name: 'Timeline Layer',
       frames: [
-        Frame(id: const FrameId('frame-a'), duration: 2, strokes: const []),
+        Frame(id: const FrameId('frame-a'), duration: 2),
       ],
       timeline: {
         0: const TimelineExposure.drawing(
@@ -141,7 +124,6 @@ void frameNameJsonTests() {
     final frame = Frame(
       id: const FrameId('named-frame'),
       duration: 2,
-      strokes: const [],
       name: 'A1',
     );
 
@@ -156,7 +138,6 @@ void frameNameJsonTests() {
     final frame = Frame(
       id: const FrameId('se-frame'),
       duration: 2,
-      strokes: const [],
       name: '그건 아니라고 생각해',
       seName: '앨리스',
     );
@@ -168,7 +149,6 @@ void frameNameJsonTests() {
     final bare = Frame(
       id: const FrameId('bare-frame'),
       duration: 1,
-      strokes: const [],
     );
     expect(bare.toJson().containsKey('seName'), isFalse);
     expect(Frame.fromJson(bare.toJson()).seName, isNull);
@@ -180,7 +160,6 @@ void frameNameJsonTests() {
     final page = Frame(
       id: const FrameId('page-13'),
       duration: 1,
-      strokes: const [],
       filePicture: 12,
     );
     final json =
@@ -194,7 +173,6 @@ void frameNameJsonTests() {
     final drawn = Frame(
       id: const FrameId('drawn'),
       duration: 1,
-      strokes: const [],
     );
     expect(drawn.toJson().containsKey('filePicture'), isFalse);
     expect(Frame.fromJson(drawn.toJson()).filePicture, isNull);
@@ -204,7 +182,6 @@ void frameNameJsonTests() {
     final frame = Frame.fromJson({
       'id': const FrameId('old-frame').toJson(),
       'duration': 1,
-      'strokes': const <dynamic>[],
     });
 
     expect(frame.name, isNull);

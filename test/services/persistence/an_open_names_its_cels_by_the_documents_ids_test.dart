@@ -129,7 +129,7 @@ Project _withADrawing(Project base) {
                 if (layer.id == row.id)
                   layer.copyWith(
                     frames: [
-                      Frame(id: drawing, duration: 1, strokes: const []),
+                      Frame(id: drawing, duration: 1),
                     ],
                     timeline: {
                       0: const TimelineExposure.drawing(drawing, length: 1),

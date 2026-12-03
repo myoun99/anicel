@@ -84,7 +84,7 @@ void main() {
     kind: LayerKind.storyboard,
     frames: [
       for (final start in divisions.keys)
-        Frame(id: FrameId('$cutId-$start'), duration: 1, strokes: const []),
+        Frame(id: FrameId('$cutId-$start'), duration: 1),
     ],
     timeline: {
       for (final entry in divisions.entries)
@@ -137,7 +137,6 @@ void main() {
                 duration: 3,
                 name: 'いくぞ 가자',
                 seName: 'ハヤト',
-                strokes: const [],
               ),
             ],
             timeline: const {
@@ -703,7 +702,7 @@ void main() {
       id: drawn,
       name: 'A',
       frames: [
-        Frame(id: const FrameId('39-a-f'), duration: 10, strokes: const []),
+        Frame(id: const FrameId('39-a-f'), duration: 10),
       ],
       timeline: const {
         0: TimelineExposure.drawing(FrameId('39-a-f'), length: 10),

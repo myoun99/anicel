@@ -63,7 +63,6 @@ Project _project() {
                     id: const FrameId('sea-f1'),
                     duration: 3,
                     name: 'Steps',
-                    strokes: const [],
                   ),
                 ],
                 timeline: const {
@@ -425,7 +424,6 @@ void main() {
                       Frame(
                         id: const FrameId('sea-f1'),
                         duration: 3,
-                        strokes: const [],
                       ),
                     ],
                     audioClips: [
@@ -492,7 +490,6 @@ void main() {
                         id: const FrameId('sea-f1'),
                         duration: 3,
                         name: 'Steps',
-                        strokes: const [],
                       ),
                     ],
                     timeline: const {

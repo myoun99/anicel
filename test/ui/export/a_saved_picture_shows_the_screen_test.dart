@@ -95,8 +95,8 @@ void main() {
                     id: rowId,
                     name: 'A',
                     frames: [
-                      Frame(id: earlier, duration: 1, strokes: const []),
-                      Frame(id: stood, duration: 9, strokes: const []),
+                      Frame(id: earlier, duration: 1),
+                      Frame(id: stood, duration: 9),
                     ],
                     timeline: const {
                       0: TimelineExposure.drawing(earlier, length: 1),
@@ -376,7 +376,6 @@ void main() {
                   Frame(
                     id: const FrameId('line'),
                     duration: 10,
-                    strokes: const [],
                     name: 'the line',
                     seName: 'who',
                   ),

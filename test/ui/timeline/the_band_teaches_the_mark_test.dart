@@ -40,7 +40,7 @@ void main() {
     id: id,
     name: id.value,
     kind: LayerKind.animation,
-    frames: [Frame(id: FrameId('${id.value}-cel'), duration: 4, strokes: const [])],
+    frames: [Frame(id: FrameId('${id.value}-cel'), duration: 4)],
     timeline: {
       0: TimelineExposure.drawing(FrameId('${id.value}-cel'), length: 4),
     },

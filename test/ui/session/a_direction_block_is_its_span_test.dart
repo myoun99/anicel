@@ -392,7 +392,7 @@ void main() {
       };
       expect(cels, hasLength(2), reason: 'a drawing each');
       for (final cel in cels) {
-        expect(opened.frameById(cel)?.strokes, isEmpty, reason: 'blank');
+        expect(opened.frameById(cel), isNotNull, reason: 'its own drawing');
       }
     });
   });

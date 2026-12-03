@@ -77,7 +77,6 @@ void main() {
   Frame frame(String id, {String? name}) => Frame(
     id: FrameId(id),
     duration: 1,
-    strokes: const [],
     name: name ?? id.replaceAll(RegExp('[^0-9]'), ''),
   );
 
@@ -911,7 +910,6 @@ void main() {
       unplaced: Frame(
         id: const FrameId('y2'),
         duration: 1,
-        strokes: const [],
         name: '2',
       ),
     );

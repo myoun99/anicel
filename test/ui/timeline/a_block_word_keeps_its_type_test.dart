@@ -73,7 +73,7 @@ void main() {
     name: 'A',
     frames: [
       for (final start in names.keys)
-        Frame(id: FrameId('f$start'), duration: 1, strokes: const []),
+        Frame(id: FrameId('f$start'), duration: 1),
     ],
     timeline: {
       for (final (start, length) in blocks)
@@ -227,8 +227,8 @@ void main() {
           id: const LayerId('twice'),
           name: 'T',
           frames: [
-            Frame(id: const FrameId('t0'), duration: 1, strokes: const []),
-            Frame(id: const FrameId('t3'), duration: 1, strokes: const []),
+            Frame(id: const FrameId('t0'), duration: 1),
+            Frame(id: const FrameId('t3'), duration: 1),
           ],
           timeline: {
             0: const TimelineExposure.drawing(FrameId('t0'), length: 3),
@@ -357,7 +357,7 @@ void main() {
           id: const LayerId('koma'),
           name: 'K',
           frames: [
-            Frame(id: const FrameId('k'), duration: 1, strokes: const []),
+            Frame(id: const FrameId('k'), duration: 1),
           ],
           timeline: {
             0: const TimelineExposure.drawing(FrameId('k'), length: 12),

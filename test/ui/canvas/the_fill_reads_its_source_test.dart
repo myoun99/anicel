@@ -156,8 +156,8 @@ void main() {
           id: ink,
           name: 'ink',
           frames: [
-            Frame(id: before, duration: 1, strokes: const []),
-            Frame(id: stood, duration: 1, strokes: const []),
+            Frame(id: before, duration: 1),
+            Frame(id: stood, duration: 1),
           ],
           timeline: {
             0: const TimelineExposure.drawing(before, length: 1),

@@ -49,7 +49,7 @@ Project showingCels(Project project, Iterable<BrushFrameKey> cels) {
           ...row.frames,
           for (final id in pictures)
             if (!listed.contains(id))
-              Frame(id: id, duration: 1, strokes: const []),
+              Frame(id: id, duration: 1),
         ],
       );
       if (at < 0) {

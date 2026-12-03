@@ -52,7 +52,6 @@ void main() {
             Frame(
               id: FrameId('$id-f'),
               duration: 1,
-              strokes: const [],
               name: name,
             ),
           ],

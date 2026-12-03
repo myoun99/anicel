@@ -293,7 +293,7 @@ Project _createSampleProject() {
               Layer(
                 id: const LayerId('layer-1'),
                 name: 'A',
-                frames: [Frame(id: _frameId, duration: 1, strokes: const [])],
+                frames: [Frame(id: _frameId, duration: 1)],
               ),
               Layer(
                 id: const LayerId('layer-2'),
@@ -302,7 +302,6 @@ Project _createSampleProject() {
                   Frame(
                     id: const FrameId('frame-2'),
                     duration: 1,
-                    strokes: const [],
                   ),
                 ],
               ),
@@ -373,7 +372,7 @@ Layer _testLayer({required String id, required String name}) {
   return Layer(
     id: LayerId(id),
     name: name,
-    frames: [Frame(id: _frameId, duration: 1, strokes: const [])],
+    frames: [Frame(id: _frameId, duration: 1)],
   );
 }
 
@@ -432,7 +431,6 @@ Project _createTwoCutProject() {
                   Frame(
                     id: const FrameId('frame-a'),
                     duration: 4,
-                    strokes: const [],
                     name: 'Frame A',
                   ),
                 ],
@@ -458,7 +456,6 @@ Project _createTwoCutProject() {
                   Frame(
                     id: const FrameId('frame-b'),
                     duration: 2,
-                    strokes: const [],
                     name: 'Frame B',
                   ),
                 ],

@@ -67,7 +67,7 @@ void main() {
     id: LayerId(id),
     name: id,
     frames: [
-      Frame(id: FrameId('$id-f'), duration: 1, strokes: const [], name: name),
+      Frame(id: FrameId('$id-f'), duration: 1, name: name),
     ],
     timeline: {
       for (var start = 0; start < frames; start += 4)

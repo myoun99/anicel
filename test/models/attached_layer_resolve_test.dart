@@ -21,7 +21,7 @@ import 'package:anicel/src/models/timeline_exposure.dart';
 
 void main() {
   Frame frame(String id) =>
-      Frame(id: FrameId(id), duration: 1, strokes: const []);
+      Frame(id: FrameId(id), duration: 1);
 
   /// Base with two blocks: b1 at [0,3) (reused at [5,7)), b2 at [3,5).
   final base = Layer(

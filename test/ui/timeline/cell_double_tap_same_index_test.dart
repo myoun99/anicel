@@ -22,7 +22,7 @@ void main() {
     id: layerId,
     name: 'A',
     frames: [
-      Frame(id: const FrameId('cel'), duration: 6, strokes: const []),
+      Frame(id: const FrameId('cel'), duration: 6),
     ],
     timeline: {0: const TimelineExposure.drawing(FrameId('cel'), length: 6)},
   );
@@ -108,7 +108,7 @@ void main() {
       id: layerId,
       name: 'A',
       frames: [
-        Frame(id: const FrameId('cel'), duration: 2000, strokes: const []),
+        Frame(id: const FrameId('cel'), duration: 2000),
       ],
       timeline: {
         0: const TimelineExposure.drawing(FrameId('cel'), length: 2000),

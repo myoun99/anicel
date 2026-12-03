@@ -52,7 +52,6 @@ void main() {
                 Frame(
                   id: const FrameId('tone'),
                   duration: 1,
-                  strokes: const [],
                 ),
               ],
               timeline: {

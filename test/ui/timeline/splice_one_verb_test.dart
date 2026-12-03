@@ -418,7 +418,7 @@ Project _project(String cells, int duration) {
     }
     final id = FrameId('cel-$symbol');
     if (!frames.any((frame) => frame.id == id)) {
-      frames.add(Frame(id: id, duration: length, strokes: const []));
+      frames.add(Frame(id: id, duration: length));
     }
     timeline[index] = TimelineExposure.drawing(id, length: length);
     index += length;

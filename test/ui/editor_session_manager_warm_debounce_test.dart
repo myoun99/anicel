@@ -63,7 +63,7 @@ void main() {
           id: const LayerId('layer'),
           name: 'A',
           frames: [
-            Frame(id: const FrameId('frame-1'), duration: 1, strokes: const []),
+            Frame(id: const FrameId('frame-1'), duration: 1),
           ],
           timeline: {
             0: const TimelineExposure.drawing(FrameId('frame-1'), length: 4),
@@ -216,7 +216,6 @@ void main() {
                         Frame(
                           id: const FrameId('frame-1'),
                           duration: 1,
-                          strokes: const [],
                         ),
                       ],
                       timeline: {

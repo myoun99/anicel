@@ -53,7 +53,6 @@ void main() {
           Frame(
             id: FrameId(cels[at]),
             duration: 1,
-            strokes: const [],
             name: '${at + 1}',
           ),
       ],

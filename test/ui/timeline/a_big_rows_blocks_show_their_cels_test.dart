@@ -51,7 +51,7 @@ void main() {
     kind: LayerKind.animation,
     frames: [
       for (final id in ['f1', 'f2', 'f3'])
-        Frame(id: FrameId(id), duration: 1, strokes: const []),
+        Frame(id: FrameId(id), duration: 1),
     ],
     timeline: const {
       0: TimelineExposure.drawing(FrameId('f1'), length: 3),
@@ -185,7 +185,7 @@ void main() {
         id: const LayerId('long'),
         name: 'long',
         kind: LayerKind.animation,
-        frames: [Frame(id: const FrameId('f'), duration: 1, strokes: const [])],
+        frames: [Frame(id: const FrameId('f'), duration: 1)],
         timeline: {
           for (var block = 0; block < 300; block += 1)
             block * 4: const TimelineExposure.drawing(FrameId('f'), length: 4),
@@ -300,7 +300,7 @@ void main() {
           name: 'B',
           kind: LayerKind.animation,
           frames: [
-            Frame(id: const FrameId('g'), duration: 1, strokes: const []),
+            Frame(id: const FrameId('g'), duration: 1),
           ],
           timeline: const {
             5: TimelineExposure.drawing(FrameId('g'), length: 2),
@@ -440,7 +440,7 @@ void main() {
           name: 'one',
           kind: LayerKind.animation,
           frames: [
-            Frame(id: const FrameId('f1'), duration: 1, strokes: const []),
+            Frame(id: const FrameId('f1'), duration: 1),
           ],
           timeline: const {
             0: TimelineExposure.drawing(FrameId('f1'), length: 1),
@@ -477,7 +477,7 @@ void main() {
           name: 'two',
           kind: LayerKind.animation,
           frames: [
-            Frame(id: const FrameId('f1'), duration: 1, strokes: const []),
+            Frame(id: const FrameId('f1'), duration: 1),
           ],
           timeline: const {
             0: TimelineExposure.drawing(FrameId('f1'), length: 2),
@@ -573,7 +573,7 @@ void main() {
           name: 'H',
           kind: LayerKind.animation,
           frames: [
-            Frame(id: const FrameId('f1'), duration: 1, strokes: const []),
+            Frame(id: const FrameId('f1'), duration: 1),
           ],
           timeline: const {
             2: TimelineExposure.drawing(

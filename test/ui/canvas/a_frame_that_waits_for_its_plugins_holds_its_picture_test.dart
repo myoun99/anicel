@@ -106,13 +106,13 @@ void main() {
       Layer(
         id: key.layerId,
         name: 'Inked',
-        frames: [Frame(id: key.frameId, duration: 1, strokes: const [])],
+        frames: [Frame(id: key.frameId, duration: 1)],
         timeline: {0: TimelineExposure.drawing(key.frameId, length: 1)},
       ),
       Layer(
         id: over.layerId,
         name: 'Over',
-        frames: [Frame(id: over.frameId, duration: 1, strokes: const [])],
+        frames: [Frame(id: over.frameId, duration: 1)],
         timeline: {0: TimelineExposure.drawing(over.frameId, length: 1)},
       ),
     ],

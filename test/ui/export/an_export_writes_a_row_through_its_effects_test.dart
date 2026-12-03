@@ -68,7 +68,7 @@ void main() {
     id: const LayerId('se'),
     name: 'SE',
     kind: LayerKind.se,
-    frames: [Frame(id: clip, duration: 1, strokes: const [])],
+    frames: [Frame(id: clip, duration: 1)],
     timeline: {2: const TimelineExposure.drawing(clip, length: 6)},
     audioClips: [
       AudioClip(filePath: '/take.wav', frameId: clip, offsetFrames: 3),

@@ -21,7 +21,7 @@ void main() {
   Layer drawing(String id, {required int from}) => Layer(
     id: LayerId(id),
     name: id.toUpperCase(),
-    frames: [Frame(id: FrameId('frame-$id'), duration: 1, strokes: const [])],
+    frames: [Frame(id: FrameId('frame-$id'), duration: 1)],
     timeline: {
       from: TimelineExposure.drawing(FrameId('frame-$id'), length: 4),
     },

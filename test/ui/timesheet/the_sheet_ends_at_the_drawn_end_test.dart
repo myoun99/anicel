@@ -52,7 +52,7 @@ void main() {
               id: const LayerId('a'),
               name: 'A',
               frames: [
-                Frame(id: const FrameId('a-f1'), duration: 1, strokes: const []),
+                Frame(id: const FrameId('a-f1'), duration: 1),
               ],
               timeline: {
                 0: const TimelineExposure.drawing(FrameId('a-f1'), length: 2),
@@ -74,7 +74,7 @@ void main() {
     name: 'SE1',
     kind: LayerKind.se,
     frames: [
-      Frame(id: const FrameId('s'), duration: length, strokes: const []),
+      Frame(id: const FrameId('s'), duration: length),
     ],
     timeline: {
       start: TimelineExposure.drawing(const FrameId('s'), length: length),

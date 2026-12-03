@@ -74,7 +74,6 @@ void main() {
     final drawing = Frame(
       id: const FrameId('a-drawing'),
       duration: 1,
-      strokes: const [],
       name: 'A1',
       seName: 'くさ',
     ).toJson();

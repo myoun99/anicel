@@ -42,7 +42,7 @@ void main() {
     id: LayerId('$cut-sb'),
     name: 'SB',
     kind: LayerKind.storyboard,
-    frames: [Frame(id: FrameId('$cut-p'), duration: 1, strokes: const [])],
+    frames: [Frame(id: FrameId('$cut-p'), duration: 1)],
     timeline: {0: TimelineExposure.drawing(FrameId('$cut-p'), length: 4)},
   );
 

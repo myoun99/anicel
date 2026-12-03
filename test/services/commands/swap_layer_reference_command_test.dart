@@ -76,7 +76,7 @@ void main() {
       id: rowId,
       name: 'BG',
       kind: LayerKind.image,
-      frames: [Frame(id: celId, duration: 1, strokes: const [])],
+      frames: [Frame(id: celId, duration: 1)],
       timeline: {0: const TimelineExposure.drawing(celId, length: 4)},
       mediaReference: referenceTo(shows),
     );

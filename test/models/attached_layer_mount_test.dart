@@ -30,7 +30,7 @@ Layer _row(
     kind: kind,
     frames: [
       for (final cel in celIds)
-        Frame(id: FrameId(cel), duration: 1, strokes: const []),
+        Frame(id: FrameId(cel), duration: 1),
     ],
     timeline: {
       for (final block in blocks)

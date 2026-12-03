@@ -160,7 +160,7 @@ void main() {
       final json = Layer(
         id: const LayerId('legacy'),
         name: 'LEGACY',
-        frames: [Frame(id: const FrameId('f'), duration: 1, strokes: const [])],
+        frames: [Frame(id: const FrameId('f'), duration: 1)],
         timeline: const {},
       ).toJson();
 

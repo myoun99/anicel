@@ -40,7 +40,7 @@ void main() {
   Layer longLayer(int blocks) => Layer(
     id: const LayerId('long'),
     name: 'long',
-    frames: [Frame(id: const FrameId('f'), duration: 1, strokes: const [])],
+    frames: [Frame(id: const FrameId('f'), duration: 1)],
     timeline: {
       for (var block = 0; block < blocks; block += 1)
         block * 4: const TimelineExposure.drawing(FrameId('f'), length: 4),
@@ -191,7 +191,6 @@ void main() {
                         Frame(
                           id: FrameId('c$cut-p$panel'),
                           duration: 1,
-                          strokes: const [],
                         ),
                     ],
                     timeline: {

@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/services/editing/cut_duplicate_helpers.dart';
-import 'package:anicel/src/models/brush_settings.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
@@ -17,9 +16,6 @@ import 'package:anicel/src/models/property_track.dart';
 import 'package:anicel/src/models/se_name_tag.dart';
 import 'package:anicel/src/models/se_sound.dart';
 import 'package:anicel/src/models/exposure_memo.dart';
-import 'package:anicel/src/models/stroke.dart';
-import 'package:anicel/src/models/stroke_id.dart';
-import 'package:anicel/src/models/stroke_point.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 
 import '../helpers/run_edge_fixtures.dart';
@@ -197,7 +193,6 @@ void main() {
                 Frame(
                   id: const FrameId('frame-a'),
                   duration: 1,
-                  strokes: const [],
                 ),
               ],
               timeline: {
@@ -301,7 +296,7 @@ void main() {
     });
 
     test(
-      'does not mutate or share layer frame stroke lists with the source',
+      'does not mutate or share layer frame lists with the source',
       () {
         final source = _sourceCut();
 
@@ -330,31 +325,6 @@ void main() {
         expect(
           identical(duplicate.layers[0].frames[0], source.layers[0].frames[0]),
           isFalse,
-        );
-        expect(
-          identical(
-            duplicate.layers[0].frames[0].strokes,
-            source.layers[0].frames[0].strokes,
-          ),
-          isFalse,
-        );
-        expect(
-          identical(
-            duplicate.layers[0].frames[0].strokes.single,
-            source.layers[0].frames[0].strokes.single,
-          ),
-          isFalse,
-        );
-        expect(
-          identical(
-            duplicate.layers[0].frames[0].strokes.single.points,
-            source.layers[0].frames[0].strokes.single.points,
-          ),
-          isFalse,
-        );
-        expect(
-          duplicate.layers[0].frames[0].strokes.single,
-          source.layers[0].frames[0].strokes.single,
         );
       },
     );
@@ -409,7 +379,6 @@ void main() {
               Frame(
                 id: const FrameId('frame-a'),
                 duration: 1,
-                strokes: const [],
               ),
             ],
             timeline: {
@@ -451,9 +420,8 @@ Cut _sourceCut() {
             id: const FrameId('frame-a'),
             name: 'A',
             duration: 3,
-            strokes: [_stroke()],
           ),
-          Frame(id: const FrameId('frame-b'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('frame-b'), duration: 1),
         ],
         timeline: {
           0: const TimelineExposure.drawing(
@@ -475,7 +443,6 @@ Cut _sourceCut() {
             id: const FrameId('frame-c'),
             name: 'C',
             duration: 2,
-            strokes: const [],
           ),
         ],
         timeline: {
@@ -493,13 +460,5 @@ Cut _sourceCut() {
         kind: LayerKind.storyboard,
       ),
     ],
-  );
-}
-
-Stroke _stroke() {
-  return Stroke(
-    id: const StrokeId('stroke-a'),
-    points: const [StrokePoint(x: 1, y: 2), StrokePoint(x: 3, y: 4)],
-    brushSettings: BrushSettings(color: 0xFF123456, size: 8, opacity: 0.4),
   );
 }

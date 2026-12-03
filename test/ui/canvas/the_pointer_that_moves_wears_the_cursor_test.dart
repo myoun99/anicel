@@ -72,7 +72,6 @@ void main() {
                     id: const FrameId('pc-frame'),
                     name: 'pc-frame',
                     duration: 1,
-                    strokes: const [],
                   ),
                 ],
                 timeline: const {

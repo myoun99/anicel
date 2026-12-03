@@ -71,7 +71,7 @@ void main() {
       name: id.toUpperCase(),
       frames: [
         for (final cel in names)
-          Frame(id: FrameId(cel), duration: 1, strokes: const []),
+          Frame(id: FrameId(cel), duration: 1),
       ],
       timeline: names.length == 1
           ? {0: TimelineExposure.drawing(FrameId(names.single), length: 3)}

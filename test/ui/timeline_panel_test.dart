@@ -448,7 +448,7 @@ final _layers = [
     id: const LayerId('layer-1'),
     name: 'Layer 1',
     frames: [
-      Frame(id: const FrameId('frame-1'), duration: 1, strokes: const []),
+      Frame(id: const FrameId('frame-1'), duration: 1),
     ],
   ),
   Layer(
@@ -456,7 +456,7 @@ final _layers = [
     name: 'Layer 2',
     opacity: 0.5,
     frames: [
-      Frame(id: const FrameId('frame-2'), duration: 1, strokes: const []),
+      Frame(id: const FrameId('frame-2'), duration: 1),
     ],
   ),
 ];
@@ -466,21 +466,21 @@ final _abcLayers = [
     id: const LayerId('layer-a'),
     name: 'A',
     frames: [
-      Frame(id: const FrameId('frame-a'), duration: 1, strokes: const []),
+      Frame(id: const FrameId('frame-a'), duration: 1),
     ],
   ),
   Layer(
     id: const LayerId('layer-b'),
     name: 'B',
     frames: [
-      Frame(id: const FrameId('frame-b'), duration: 1, strokes: const []),
+      Frame(id: const FrameId('frame-b'), duration: 1),
     ],
   ),
   Layer(
     id: const LayerId('layer-c'),
     name: 'C',
     frames: [
-      Frame(id: const FrameId('frame-c'), duration: 1, strokes: const []),
+      Frame(id: const FrameId('frame-c'), duration: 1),
     ],
   ),
 ];

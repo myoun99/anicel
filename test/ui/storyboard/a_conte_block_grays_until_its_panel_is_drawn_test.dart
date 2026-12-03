@@ -51,7 +51,7 @@ void main() {
                   name: 'Conte',
                   kind: LayerKind.storyboard,
                   frames: [
-                    Frame(id: const FrameId('q1'), duration: 1, strokes: []),
+                    Frame(id: const FrameId('q1'), duration: 1),
                   ],
                   timeline: {
                     0: const TimelineExposure.drawing(

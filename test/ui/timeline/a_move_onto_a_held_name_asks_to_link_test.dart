@@ -202,7 +202,7 @@ void main() {
       final [from, onto, ...] = s.activeTrack.seLayers;
       Layer saying(Layer row, String id, int at) => row.copyWith(
         frames: [
-          Frame(id: FrameId(id), duration: 1, strokes: const [], name: 'A'),
+          Frame(id: FrameId(id), duration: 1, name: 'A'),
         ],
         timeline: {at: TimelineExposure.drawing(FrameId(id), length: 1)},
       );

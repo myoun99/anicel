@@ -38,7 +38,7 @@ void main() {
     var start = 0;
     for (final (index, length) in cells.indexed) {
       final id = FrameId('$name-$index');
-      frames.add(Frame(id: id, duration: 1, strokes: const []));
+      frames.add(Frame(id: id, duration: 1));
       timeline[start] = TimelineExposure.drawing(id, length: length);
       start += length;
     }

@@ -1049,12 +1049,10 @@ void main() {
                   Frame(
                     id: const FrameId('sb-a-0'),
                     duration: 1,
-                    strokes: const [],
                   ),
                   Frame(
                     id: const FrameId('sb-a-5'),
                     duration: 1,
-                    strokes: const [],
                   ),
                 ],
                 timeline: const {
@@ -2368,6 +2366,6 @@ Layer _layer(String id, LayerKind kind, {required String name}) {
     id: LayerId(id),
     name: name,
     kind: kind,
-    frames: [Frame(id: FrameId('frame-$id'), duration: 1, strokes: const [])],
+    frames: [Frame(id: FrameId('frame-$id'), duration: 1)],
   );
 }

@@ -4,7 +4,6 @@ import 'package:anicel/src/models/brush_settings.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
-import 'package:anicel/src/models/stroke_point.dart';
 
 void main() {
   group('value objects', () {
@@ -42,19 +41,10 @@ void main() {
       expect(BrushPresetId.fromJson(id.toJson()), id);
     });
 
-    test('StrokePoint creates and round-trips through JSON', () {
-      const point = StrokePoint(x: 12.5, y: 24.75);
-
-      expect(point.x, 12.5);
-      expect(point.y, 24.75);
-      expect(StrokePoint.fromJson(point.toJson()), point);
-    });
-
     test('Frame defaults to unnamed', () {
       final frame = Frame(
         id: const FrameId('frame'),
         duration: 1,
-        strokes: const [],
       );
 
       expect(frame.name, isNull);

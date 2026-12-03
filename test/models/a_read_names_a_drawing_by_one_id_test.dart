@@ -24,7 +24,7 @@ void main() {
     final row = Layer(
       id: const LayerId('a-row'),
       name: 'A',
-      frames: [Frame(id: drawing, duration: 1, strokes: const [])],
+      frames: [Frame(id: drawing, duration: 1)],
       timeline: {0: const TimelineExposure.drawing(drawing, length: 1)},
       attachedToLayerId: const LayerId('its-base'),
       baseFrameLinks: {const FrameId('the-base-drawing'): drawing},

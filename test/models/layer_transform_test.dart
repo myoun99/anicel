@@ -10,7 +10,7 @@ import 'package:anicel/src/models/transform_track.dart';
 Layer _layer({TransformTrack? track}) => Layer(
   id: const LayerId('layer-1'),
   name: 'A',
-  frames: [Frame(id: const FrameId('f1'), duration: 1, strokes: const [])],
+  frames: [Frame(id: const FrameId('f1'), duration: 1)],
   timeline: {0: const TimelineExposure.drawing(FrameId('f1'), length: 4)},
   transformTrack: track,
 );

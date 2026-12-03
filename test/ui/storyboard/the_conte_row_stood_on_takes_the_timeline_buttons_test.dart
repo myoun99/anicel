@@ -47,7 +47,7 @@ void main() {
     kind: LayerKind.storyboard,
     frames: [
       for (final cel in {for (final panel in panels.values) panel.$1})
-        Frame(id: FrameId('$cel-$cut'), duration: 1, strokes: const []),
+        Frame(id: FrameId('$cel-$cut'), duration: 1),
     ],
     timeline: {
       for (final MapEntry(:key, :value) in panels.entries)
@@ -69,8 +69,8 @@ void main() {
         id: LayerId('cel-$id'),
         name: 'A',
         frames: [
-          Frame(id: FrameId('c1-$id'), duration: 1, strokes: const []),
-          Frame(id: FrameId('c2-$id'), duration: 1, strokes: const []),
+          Frame(id: FrameId('c1-$id'), duration: 1),
+          Frame(id: FrameId('c2-$id'), duration: 1),
         ],
         timeline: {
           0: TimelineExposure.drawing(FrameId('c1-$id'), length: 12),

@@ -32,7 +32,7 @@ void main() {
     id: const LayerId('row'),
     name: 'A',
     kind: kind,
-    frames: [Frame(id: cel, duration: 1, strokes: const [])],
+    frames: [Frame(id: cel, duration: 1)],
     timeline: holds
         ? {0: const TimelineExposure.drawing(cel, length: 1)}
         : const {},

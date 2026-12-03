@@ -32,7 +32,7 @@ void main() {
   const target = CutId('target');
 
   Frame frame(String id, String name) =>
-      Frame(id: FrameId(id), name: name, duration: 1, strokes: const []);
+      Frame(id: FrameId(id), name: name, duration: 1);
 
   Layer rowA(String id, List<Frame> frames) => Layer(
     id: LayerId(id),

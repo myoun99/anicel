@@ -66,7 +66,7 @@ void main() {
     name: 'Conte',
     kind: LayerKind.storyboard,
     transformTrack: positions(keys),
-    frames: [Frame(id: FrameId('$cut-panel'), duration: 12, strokes: const [])],
+    frames: [Frame(id: FrameId('$cut-panel'), duration: 12)],
     timeline: {
       0: TimelineExposure.drawing(FrameId('$cut-panel'), length: 12),
     },
@@ -79,7 +79,7 @@ void main() {
     attachedToLayerId: LayerId('$cut-conte'),
     attachedPlacement: AttachedPlacement.above,
     attachedMode: AttachedMode.free,
-    frames: [Frame(id: FrameId('$cut-over-1'), duration: 6, strokes: const [])],
+    frames: [Frame(id: FrameId('$cut-over-1'), duration: 6)],
     timeline: {0: TimelineExposure.drawing(FrameId('$cut-over-1'), length: 6)},
   );
 

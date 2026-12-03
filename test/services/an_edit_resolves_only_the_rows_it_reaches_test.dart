@@ -34,7 +34,7 @@ void main() {
   }) => Layer(
     id: LayerId(id),
     name: id.toUpperCase(),
-    frames: [Frame(id: FrameId('$id-1'), duration: 1, strokes: const [])],
+    frames: [Frame(id: FrameId('$id-1'), duration: 1)],
     timeline: {
       0: TimelineExposure.drawing(FrameId('$id-1'), length: frames),
     },
@@ -158,7 +158,7 @@ void main() {
       name: 'BASE',
       frames: [
         for (final id in ['b1', 'b2'])
-          Frame(id: FrameId(id), duration: 1, strokes: const []),
+          Frame(id: FrameId(id), duration: 1),
       ],
       timeline: {
         0: const TimelineExposure.drawing(FrameId('b1'), length: 2),
@@ -170,7 +170,7 @@ void main() {
       name: 'BASE +1',
       frames: [
         for (final id in ['a1', 'a2'])
-          Frame(id: FrameId(id), duration: 1, strokes: const []),
+          Frame(id: FrameId(id), duration: 1),
       ],
       timeline: const {},
       attachedToLayerId: const LayerId('base'),

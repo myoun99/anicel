@@ -28,7 +28,7 @@ void main() {
   Layer animationLayer(String id) => Layer(
     id: LayerId(id),
     name: id.toUpperCase(),
-    frames: [Frame(id: FrameId('$id-f1'), duration: 1, strokes: const [])],
+    frames: [Frame(id: FrameId('$id-f1'), duration: 1)],
     timeline: {0: TimelineExposure.drawing(FrameId('$id-f1'), length: 2)},
   );
 
@@ -36,7 +36,7 @@ void main() {
     id: const LayerId('s'),
     name: 'S1',
     kind: LayerKind.se,
-    frames: [Frame(id: const FrameId('s-f1'), duration: 1, strokes: const [])],
+    frames: [Frame(id: const FrameId('s-f1'), duration: 1)],
     timeline: {
       0: TimelineExposure.drawing(const FrameId('s-f1'), length: length),
     },

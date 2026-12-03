@@ -45,8 +45,8 @@ void main() {
       id: const LayerId('row'),
       name: 'A',
       frames: [
-        Frame(id: const FrameId('a'), duration: 1, strokes: const []),
-        Frame(id: const FrameId('b'), duration: 1, strokes: const []),
+        Frame(id: const FrameId('a'), duration: 1),
+        Frame(id: const FrameId('b'), duration: 1),
       ],
       timeline: timeline,
     ),

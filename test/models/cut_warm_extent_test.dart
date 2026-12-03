@@ -25,7 +25,7 @@ void main() {
           id: const LayerId('layer'),
           name: 'A',
           frames: [
-            Frame(id: const FrameId('frame-a'), duration: 1, strokes: const []),
+            Frame(id: const FrameId('frame-a'), duration: 1),
           ],
           timeline: timeline,
         ),
@@ -73,7 +73,7 @@ void main() {
       id: LayerId(id),
       name: id,
       frames: [
-        Frame(id: const FrameId('frame-a'), duration: 1, strokes: const []),
+        Frame(id: const FrameId('frame-a'), duration: 1),
       ],
       timeline: timeline,
     );

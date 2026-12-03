@@ -25,8 +25,8 @@ void main() {
   const y = CutId('y');
   const xRow = LayerId('x-a');
   const yRow = LayerId('y-a');
-  final cel = Frame(id: const FrameId('f1'), duration: 1, strokes: const []);
-  final added = Frame(id: const FrameId('f2'), duration: 1, strokes: const []);
+  final cel = Frame(id: const FrameId('f1'), duration: 1);
+  final added = Frame(id: const FrameId('f2'), duration: 1);
   const drawn = {0: TimelineExposure.drawing(FrameId('f2'), length: 3)};
 
   Track track(String id, CutId cut, LayerId row) => Track(

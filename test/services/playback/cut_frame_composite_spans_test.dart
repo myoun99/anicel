@@ -13,7 +13,7 @@ import 'package:anicel/src/services/playback/cut_frame_composite_spans.dart';
 
 void main() {
   Frame frame(String id) =>
-      Frame(id: FrameId(id), duration: 1, strokes: const []);
+      Frame(id: FrameId(id), duration: 1);
 
   Layer drawingLayer({TransformTrack? transformTrack}) {
     return Layer(

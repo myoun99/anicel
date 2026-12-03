@@ -53,7 +53,6 @@ void main() {
                   Frame(
                     id: const FrameId('cel'),
                     duration: 4,
-                    strokes: const [],
                   ),
                 ],
                 timeline: const {

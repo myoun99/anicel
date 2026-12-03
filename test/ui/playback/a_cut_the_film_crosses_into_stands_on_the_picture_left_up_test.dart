@@ -78,7 +78,7 @@ void main() {
         Layer(
           id: cel.layerId,
           name: 'Ink',
-          frames: [Frame(id: cel.frameId, duration: 1, strokes: const [])],
+          frames: [Frame(id: cel.frameId, duration: 1)],
           timeline: {0: TimelineExposure.drawing(cel.frameId, length: 1)},
         ),
       ],

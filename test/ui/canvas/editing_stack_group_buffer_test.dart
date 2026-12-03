@@ -178,7 +178,6 @@ Project _projectWithDrawnSeRow() {
               Frame(
                 id: const FrameId('se-drawn'),
                 duration: 1,
-                strokes: const [],
               ),
             ],
             timeline: {

@@ -32,7 +32,7 @@ void main() {
     session.repository.replaceLayer(
       layer: layer.copyWith(
         frames: [
-          Frame(id: const FrameId('nav-f1'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('nav-f1'), duration: 1),
         ],
         timeline: {
           2: const TimelineExposure.drawing(FrameId('nav-f1'), length: 3),

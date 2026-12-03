@@ -220,10 +220,9 @@ Layer _layer(
       Frame(
         id: _frameAId,
         duration: 2,
-        strokes: const [],
         name: '$name-1',
       ),
-      Frame(id: _frameBId, duration: 1, strokes: const [], name: '$name-2'),
+      Frame(id: _frameBId, duration: 1, name: '$name-2'),
     ],
     timeline: {
       0: const TimelineExposure.drawing(

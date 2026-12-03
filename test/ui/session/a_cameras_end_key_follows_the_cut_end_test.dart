@@ -302,7 +302,7 @@ void main() {
     /// Cut c: two panels of twelve, its camera keyed at [keys].
     EditorSessionManager withConte(List<int> keys) {
       Frame panel(String id) =>
-          Frame(id: FrameId(id), duration: 1, strokes: const []);
+          Frame(id: FrameId(id), duration: 1);
       final session = EditorSessionManager(
         initialProject: Project(
           id: const ProjectId('conte'),

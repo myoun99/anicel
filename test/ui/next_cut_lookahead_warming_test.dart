@@ -41,7 +41,7 @@ void main() {
         id: LayerId(layerId),
         name: layerId,
         frames: [
-          Frame(id: FrameId(frameId), duration: 1, strokes: const []),
+          Frame(id: FrameId(frameId), duration: 1),
         ],
         timeline: {0: TimelineExposure.drawing(FrameId(frameId), length: 1)},
       ),

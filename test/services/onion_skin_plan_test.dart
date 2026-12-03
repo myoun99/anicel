@@ -9,7 +9,7 @@ import 'package:anicel/src/services/onion_skin_plan.dart';
 
 void main() {
   Frame frame(String id) =>
-      Frame(id: FrameId(id), duration: 1, strokes: const []);
+      Frame(id: FrameId(id), duration: 1);
 
   /// A: [0,3) held, B: [3,5), A again (linked): [5,7), C: [8,10) — with an
   /// empty cell at 7.

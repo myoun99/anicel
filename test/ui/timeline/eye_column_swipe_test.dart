@@ -31,7 +31,7 @@ Layer _layer(String id, {bool visible = true}) {
     name: id,
     kind: LayerKind.animation,
     isVisible: visible,
-    frames: [Frame(id: FrameId('frame-$id'), duration: 2, strokes: const [])],
+    frames: [Frame(id: FrameId('frame-$id'), duration: 2)],
   );
 }
 

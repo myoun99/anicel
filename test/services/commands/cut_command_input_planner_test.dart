@@ -201,7 +201,7 @@ Layer _layer({required String id, List<Frame> frames = const []}) {
 }
 
 Frame _frame(String id) {
-  return Frame(id: FrameId(id), duration: 1, strokes: const []);
+  return Frame(id: FrameId(id), duration: 1);
 }
 
 Set<CutId> _allCutIds(Project project) {

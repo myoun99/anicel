@@ -119,7 +119,7 @@ void main() {
   Layer row(String id, {int duration = 1}) => Layer(
     id: LayerId(id),
     name: id,
-    frames: [Frame(id: FrameId('$id-f'), duration: duration, strokes: [])],
+    frames: [Frame(id: FrameId('$id-f'), duration: duration)],
     timeline: {
       0: TimelineExposure.drawing(FrameId('$id-f'), length: duration),
     },
@@ -906,7 +906,6 @@ void main() {
                           Frame(
                             id: const FrameId('line'),
                             duration: 24,
-                            strokes: const [],
                             name: 'the line',
                             seName: 'who',
                           ),

@@ -20,7 +20,7 @@ Layer _seLayer({List<AudioClip> audioClips = const []}) {
     id: const LayerId('se-1'),
     name: 'S1',
     kind: LayerKind.se,
-    frames: [Frame(id: const FrameId('f1'), duration: 1, strokes: const [])],
+    frames: [Frame(id: const FrameId('f1'), duration: 1)],
     timeline: {0: const TimelineExposure.drawing(FrameId('f1'), length: 4)},
     audioClips: audioClips,
   );

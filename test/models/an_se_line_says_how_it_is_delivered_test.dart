@@ -14,7 +14,6 @@ void main() {
   Frame block({SeLineTypes seTypes = SeLineTypes.allOn}) => Frame(
     id: const FrameId('se-1'),
     duration: 1,
-    strokes: const [],
     name: 'やめて',
     seName: 'A子',
     seTypes: seTypes,

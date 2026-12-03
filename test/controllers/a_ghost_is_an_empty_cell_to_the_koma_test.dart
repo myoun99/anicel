@@ -157,7 +157,7 @@ class _Koma {
         name: 'A',
         frames: [
           for (final entry in authored.values)
-            Frame(id: entry.frameId!, duration: 1, strokes: const []),
+            Frame(id: entry.frameId!, duration: 1),
         ],
         timeline: authored,
       ),

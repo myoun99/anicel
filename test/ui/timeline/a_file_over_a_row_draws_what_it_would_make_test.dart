@@ -64,8 +64,8 @@ void main() {
                     id: rowId,
                     name: 'B',
                     frames: [
-                      Frame(id: b1, duration: 1, strokes: const []),
-                      Frame(id: b2, duration: 1, strokes: const []),
+                      Frame(id: b1, duration: 1),
+                      Frame(id: b2, duration: 1),
                     ],
                     timeline: {
                       0: const TimelineExposure.drawing(b1, length: 2),

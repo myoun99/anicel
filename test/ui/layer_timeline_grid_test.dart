@@ -2701,7 +2701,7 @@ Layer _layer({
     kind: kind,
     opacity: opacity,
     frames: [
-      Frame(id: FrameId('frame-$layerNumber'), duration: 1, strokes: const []),
+      Frame(id: FrameId('frame-$layerNumber'), duration: 1),
     ],
   );
 }

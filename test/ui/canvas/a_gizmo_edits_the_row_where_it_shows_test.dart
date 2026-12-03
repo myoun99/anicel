@@ -66,7 +66,7 @@ void main() {
                 name: 'A',
                 folderId: folder,
                 frames: [
-                  Frame(id: cel, name: 'c', duration: 1, strokes: const []),
+                  Frame(id: cel, name: 'c', duration: 1),
                 ],
                 timeline: const {0: TimelineExposure.drawing(cel, length: 1)},
               ),

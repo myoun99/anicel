@@ -67,7 +67,6 @@ void main() {
             id: FrameId('$id-$name'),
             duration: 1,
             name: name,
-            strokes: const [],
           ),
       ],
       timeline: {
@@ -176,7 +175,6 @@ void main() {
           id: FrameId('$id-${cel.name}'),
           duration: 1,
           name: 'R${cel.name}',
-          strokes: const [],
         ),
     ],
     baseFrameLinks: {
@@ -890,7 +888,6 @@ void main() {
               id: FrameId('$id-P2'),
               duration: 1,
               name: 'P2',
-              strokes: const [],
             ),
           ],
         );
@@ -1552,7 +1549,7 @@ void main() {
       final s = conte.copyWith(
         frames: [
           ...conte.frames,
-          Frame(id: const FrameId('s-2'), duration: 1, name: '2', strokes: []),
+          Frame(id: const FrameId('s-2'), duration: 1, name: '2'),
         ],
       );
 
@@ -1564,7 +1561,7 @@ void main() {
           kind: LayerKind.image,
           frames: [
             ...on.frames,
-            Frame(id: FrameId('$id-2'), duration: 1, name: 'R2', strokes: []),
+            Frame(id: FrameId('$id-2'), duration: 1, name: 'R2'),
           ],
           baseFrameLinks: {
             ...on.baseFrameLinks,
@@ -1670,7 +1667,7 @@ void main() {
         return on.copyWith(
           frames: [
             ...on.frames,
-            Frame(id: FrameId('$id-3'), duration: 1, name: 'R3', strokes: []),
+            Frame(id: FrameId('$id-3'), duration: 1, name: 'R3'),
           ],
         );
       }

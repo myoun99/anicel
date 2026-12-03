@@ -1067,7 +1067,7 @@ _spansLaidAsBlocks(
     final next = nextDrawingBlockAfter(laid, start)?.startIndex;
     final cel = _spanCelId(id, start, taken);
     taken.add(cel);
-    cels.add(Frame(id: cel, duration: 1, strokes: const []));
+    cels.add(Frame(id: cel, duration: 1));
     laid[start] = TimelineExposure.drawing(
       cel,
       length: next == null ? span.length : math.min(span.length, next - start),

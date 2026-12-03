@@ -116,7 +116,6 @@ Project textToolProject({
                     id: id,
                     name: 'ABCD'[index],
                     duration: 1,
-                    strokes: const [],
                   ),
               ],
               timeline: {

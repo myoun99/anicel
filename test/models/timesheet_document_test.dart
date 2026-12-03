@@ -215,9 +215,8 @@ void main() {
           id: const FrameId('f1'),
           duration: 1,
           name: '1',
-          strokes: const [],
         ),
-        Frame(id: const FrameId('f2'), duration: 1, strokes: const []),
+        Frame(id: const FrameId('f2'), duration: 1),
       ];
       final timeline = {
         0: const TimelineExposure.drawing(FrameId('f1'), length: 3),
@@ -335,7 +334,6 @@ void main() {
                     id: const FrameId('book-f'),
                     duration: 1,
                     name: '2',
-                    strokes: const [],
                   ),
                 ],
               ),
@@ -365,7 +363,7 @@ void main() {
       // ↩️D24 · F-578: an image row was never a column, whatever it wore.
       const art = LayerMark(process: LayerProcess.art);
       Frame cel(String id) =>
-          Frame(id: FrameId(id), duration: 1, name: id, strokes: const []);
+          Frame(id: FrameId(id), duration: 1, name: id);
       final document = _document(
         _cut(
           layers: [
@@ -512,9 +510,8 @@ void main() {
                   id: const FrameId('f1'),
                   duration: 1,
                   name: 'A1',
-                  strokes: const [],
                 ),
-                Frame(id: const FrameId('f2'), duration: 1, strokes: const []),
+                Frame(id: const FrameId('f2'), duration: 1),
                 // A blank name is no name — the same Frame.celNumber the cel
                 // export files by decides it (유저 2026-09-09: 「이름 없으면
                 // 중간나누기 마크」).
@@ -522,7 +519,6 @@ void main() {
                   id: const FrameId('f3'),
                   duration: 1,
                   name: '  ',
-                  strokes: const [],
                 ),
               ],
               timeline: {
@@ -579,7 +575,7 @@ void main() {
             _layer(
               'A',
               frames: [
-                Frame(id: const FrameId('f1'), duration: 1, strokes: const []),
+                Frame(id: const FrameId('f1'), duration: 1),
               ],
               timeline: {
                 0: const TimelineExposure.drawing(
@@ -621,7 +617,7 @@ void main() {
             _layer(
               'A',
               frames: [
-                Frame(id: const FrameId('f1'), duration: 1, strokes: const []),
+                Frame(id: const FrameId('f1'), duration: 1),
               ],
               timeline: {
                 0: const TimelineExposure.drawing(
@@ -655,7 +651,6 @@ void main() {
                   id: const FrameId('se-f1'),
                   duration: 3,
                   name: '안녕하세요',
-                  strokes: const [],
                 ),
               ],
               timeline: {
@@ -890,7 +885,6 @@ void main() {
                   id: const FrameId('f1'),
                   duration: 5,
                   name: 'せりふ',
-                  strokes: const [],
                 ),
               ],
               timeline: {
@@ -1023,9 +1017,9 @@ void main() {
       name: 'S1',
       kind: LayerKind.se,
       frames: [
-        Frame(id: const FrameId('sp'), duration: 8, strokes: const []),
-        Frame(id: const FrameId('cr'), duration: 12, strokes: const []),
-        Frame(id: const FrameId('nx'), duration: 4, strokes: const []),
+        Frame(id: const FrameId('sp'), duration: 8),
+        Frame(id: const FrameId('cr'), duration: 12),
+        Frame(id: const FrameId('nx'), duration: 4),
       ],
       timeline: {
         20: const TimelineExposure.drawing(FrameId('sp'), length: 8),
@@ -1133,7 +1127,7 @@ void main() {
           name: 'S1',
           kind: LayerKind.se,
           frames: [
-            Frame(id: const FrameId('s'), duration: length, strokes: const []),
+            Frame(id: const FrameId('s'), duration: length),
           ],
           timeline: {
             start: TimelineExposure.drawing(
@@ -1168,7 +1162,7 @@ void main() {
         kind: LayerKind.se,
         frames: [
           for (final id in ['head', 'tail', 'past'])
-            Frame(id: FrameId(id), duration: 2, strokes: const []),
+            Frame(id: FrameId(id), duration: 2),
         ],
         timeline: const {
           40: TimelineExposure.drawing(FrameId('head'), length: 2),

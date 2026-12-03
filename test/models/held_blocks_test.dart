@@ -23,7 +23,7 @@ void main() {
     kind: LayerKind.animation,
     frames: [
       for (final id in blocks.values.toSet())
-        Frame(id: FrameId(id), duration: 1, strokes: const []),
+        Frame(id: FrameId(id), duration: 1),
     ],
     timeline: {
       for (final MapEntry(key: start, value: id) in blocks.entries)
@@ -38,7 +38,7 @@ void main() {
     kind: LayerKind.animation,
     frames: [
       for (final start in blocks.keys)
-        Frame(id: FrameId('c$start'), duration: 1, strokes: const []),
+        Frame(id: FrameId('c$start'), duration: 1),
     ],
     timeline: {
       for (final MapEntry(key: start, value: length) in blocks.entries)

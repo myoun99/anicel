@@ -145,7 +145,6 @@ void main() {
   Frame frame(String id) => Frame(
     id: FrameId(id),
     duration: 1,
-    strokes: const [],
     name: id.replaceAll(RegExp('[^0-9]'), ''),
   );
 

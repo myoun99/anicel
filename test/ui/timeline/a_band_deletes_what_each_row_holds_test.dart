@@ -81,7 +81,6 @@ Layer _row(
       id: FrameId('${id.value}-f'),
       duration: 3,
       name: '',
-      strokes: const [],
     ),
   ],
   timeline: {

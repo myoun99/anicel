@@ -483,7 +483,6 @@ Layer _layer(LayerKind kind, String name) {
       Frame(
         id: FrameId('frame-${kind.name}-$name'),
         duration: 1,
-        strokes: const [],
       ),
     ],
   );

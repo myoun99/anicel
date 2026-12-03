@@ -75,7 +75,7 @@ void main() {
       name: id.value,
       frames: [
         for (var at = 0; at < 2; at += 1)
-          Frame(id: FrameId('${id.value}-$at'), duration: 1, strokes: const []),
+          Frame(id: FrameId('${id.value}-$at'), duration: 1),
       ],
       timeline: {
         for (var at = 0; at < 2; at += 1)

@@ -360,8 +360,8 @@ Layer _twoBlockLayer({LayerKind kind = LayerKind.animation}) {
     name: 'A',
     kind: kind,
     frames: [
-      Frame(id: const FrameId('f1'), duration: 1, strokes: const []),
-      Frame(id: const FrameId('f2'), duration: 1, strokes: const []),
+      Frame(id: const FrameId('f1'), duration: 1),
+      Frame(id: const FrameId('f2'), duration: 1),
     ],
     timeline: {
       0: const TimelineExposure.drawing(FrameId('f1'), length: 2),

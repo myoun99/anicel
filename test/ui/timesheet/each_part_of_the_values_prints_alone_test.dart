@@ -36,7 +36,7 @@ void main() {
   setUpAll(loadTheAppFaces);
 
   Frame cel(String id) =>
-      Frame(id: FrameId(id), duration: 1, strokes: const []);
+      Frame(id: FrameId(id), duration: 1);
   final document = TimesheetDocument.fromCut(
     cut: Cut(
       id: const CutId('cut'),
@@ -83,13 +83,11 @@ void main() {
             Frame(
               id: const FrameId('s-1'),
               duration: 1,
-              strokes: const [],
               name: 'あいうえお',
             ),
             Frame(
               id: const FrameId('s-2'),
               duration: 1,
-              strokes: const [],
               name: 'かきく',
             ),
           ],

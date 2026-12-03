@@ -55,7 +55,7 @@ void main() {
         name: 'A',
         frames: [
           for (var cel = 0; cel < 3; cel += 1)
-            Frame(id: FrameId('f$cel'), duration: 1, strokes: const []),
+            Frame(id: FrameId('f$cel'), duration: 1),
         ],
         timeline: {
           for (var cel = 0; cel < 3; cel += 1)

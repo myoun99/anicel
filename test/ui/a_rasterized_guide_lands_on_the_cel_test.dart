@@ -170,7 +170,6 @@ void main() {
                             id: cel,
                             name: cel.value,
                             duration: 1,
-                            strokes: const [],
                           ),
                         ],
                         timeline: {

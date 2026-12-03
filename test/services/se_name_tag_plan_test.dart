@@ -56,7 +56,6 @@ void main() {
         Frame(
           id: frameId,
           duration: length,
-          strokes: const [],
           name: dialogue,
           seName: seName,
         ),

@@ -56,7 +56,7 @@ void main() {
   const key = LayerMark(process: LayerProcess.key);
 
   Frame frame(String id, String name) =>
-      Frame(id: FrameId(id), duration: 1, strokes: const [], name: name);
+      Frame(id: FrameId(id), duration: 1, name: name);
 
   /// One cut, 301: A with three drawings under B with two, every one inked.
   EditorSessionManager film() => inkEveryCel(EditorSessionManager(

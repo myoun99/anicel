@@ -247,7 +247,7 @@ void main() {
       name: id.value,
       kind: kind,
       frames: [
-        Frame(id: FrameId('${id.value}-0'), duration: 1, strokes: const []),
+        Frame(id: FrameId('${id.value}-0'), duration: 1),
       ],
       timeline: {
         0: TimelineExposure.drawing(FrameId('${id.value}-0'), length: 1),

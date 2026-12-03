@@ -65,7 +65,6 @@ Project _project() {
                     id: const FrameId('draw-f1'),
                     duration: 4,
                     name: 'A1',
-                    strokes: const [],
                   ),
                 ],
                 timeline: {

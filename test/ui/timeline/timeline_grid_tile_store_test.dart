@@ -59,7 +59,7 @@ void main() {
   Layer blockLayer() => Layer(
     id: const LayerId('layer-a'),
     name: 'A',
-    frames: [Frame(id: const FrameId('f1'), duration: 1, strokes: const [])],
+    frames: [Frame(id: const FrameId('f1'), duration: 1)],
     timeline: {0: const TimelineExposure.drawing(FrameId('f1'), length: 2)},
   );
 
@@ -202,7 +202,7 @@ void main() {
     final layer = Layer(
       id: const LayerId('layer-long'),
       name: 'L',
-      frames: [Frame(id: const FrameId('f1'), duration: 1, strokes: const [])],
+      frames: [Frame(id: const FrameId('f1'), duration: 1)],
       timeline: {0: const TimelineExposure.drawing(FrameId('f1'), length: 12)},
     );
     for (final axis in Axis.values) {
@@ -335,7 +335,7 @@ void main() {
     final layer = Layer(
       id: const LayerId('layer-a'),
       name: 'A',
-      frames: [Frame(id: const FrameId('f1'), duration: 1, strokes: const [])],
+      frames: [Frame(id: const FrameId('f1'), duration: 1)],
       timeline: {0: const TimelineExposure.drawing(FrameId('f1'), length: 40)},
     );
     TimelineGridTilePicture? tileAt(double dpr) => store.tileFor(
@@ -439,7 +439,7 @@ void main() {
         id: const LayerId('layer-a'),
         name: 'A',
         frames: [
-          Frame(id: const FrameId('f1'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('f1'), duration: 1),
         ],
         timeline: {
           0: const TimelineExposure.drawing(FrameId('f1'), length: 3),
@@ -768,7 +768,7 @@ void main() {
           id: const LayerId('layer-b'),
           name: 'B',
           frames: [
-            Frame(id: const FrameId('f1'), duration: 1, strokes: const []),
+            Frame(id: const FrameId('f1'), duration: 1),
           ],
           timeline: {
             0: const TimelineExposure.drawing(FrameId('f1'), length: 2),

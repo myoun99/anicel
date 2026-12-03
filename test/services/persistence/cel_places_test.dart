@@ -31,7 +31,7 @@ import 'package:anicel/src/services/persistence/cel_places.dart';
 /// count the notice gives.
 void main() {
   Frame frame(String id, [String? name]) =>
-      Frame(id: FrameId(id), duration: 1, strokes: const [], name: name);
+      Frame(id: FrameId(id), duration: 1, name: name);
 
   Layer layer(
     String id,

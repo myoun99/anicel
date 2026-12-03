@@ -291,7 +291,7 @@ void main() {
         id: const LayerId('row'),
         name: 'row',
         kind: LayerKind.animation,
-        frames: [Frame(id: cel, duration: 1, strokes: const [])],
+        frames: [Frame(id: cel, duration: 1)],
         timeline: const {
           0: TimelineExposure.drawing(cel, length: 1),
           1: TimelineExposure.drawing(

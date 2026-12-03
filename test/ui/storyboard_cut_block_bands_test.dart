@@ -108,7 +108,6 @@ Layer _dividedStoryboardLayer(
       Frame(
         id: FrameId('$cutId-$name'),
         duration: 1,
-        strokes: const [],
         name: named ? name : null,
       ),
   ],
@@ -802,11 +801,10 @@ void main() {
           Frame(
             id: const FrameId('cut-1-a'),
             duration: 1,
-            strokes: const [],
             name: 'LO',
           ),
-          Frame(id: const FrameId('cut-1-b'), duration: 1, strokes: const []),
-          Frame(id: const FrameId('cut-1-c'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('cut-1-b'), duration: 1),
+          Frame(id: const FrameId('cut-1-c'), duration: 1),
         ],
         timeline: {
           0: const TimelineExposure.drawing(FrameId('cut-1-a'), length: 4),
@@ -838,8 +836,8 @@ void main() {
         name: 'SB',
         kind: LayerKind.storyboard,
         frames: [
-          Frame(id: const FrameId('cut-1-a'), duration: 1, strokes: const []),
-          Frame(id: const FrameId('cut-1-b'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('cut-1-a'), duration: 1),
+          Frame(id: const FrameId('cut-1-b'), duration: 1),
         ],
         timeline: {
           // Panels are the cut's coverage projection — the last one runs to

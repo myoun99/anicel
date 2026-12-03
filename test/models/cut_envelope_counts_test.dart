@@ -38,7 +38,6 @@ Layer _layer(
         Frame(
           id: FrameId('$rowId$index'),
           duration: 1,
-          strokes: const [],
           name: '$index',
         ),
     ],

@@ -60,7 +60,7 @@ void main() {
   const layout = LayerMark(process: LayerProcess.layout);
 
   Frame frame(String id, String name) =>
-      Frame(id: FrameId(id), duration: 1, strokes: const [], name: name);
+      Frame(id: FrameId(id), duration: 1, name: name);
 
   Layer row(
     String id,

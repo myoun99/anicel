@@ -48,7 +48,7 @@ void main() {
   const black = (0, 0, 0, 255);
 
   Frame frame(String id, String name) =>
-      Frame(id: FrameId(id), duration: 1, strokes: const [], name: name);
+      Frame(id: FrameId(id), duration: 1, name: name);
 
   /// Two 겸용 cuts sharing a paper row and a cel row A. Both banks are the
   /// link group's, and each cut shows its own cel of each — C1 the first

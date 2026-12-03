@@ -18,7 +18,6 @@ void main() {
   Frame read(Map<String, dynamic> more) => Frame.fromJson({
     'id': {'value': 'a'},
     'duration': 1,
-    'strokes': const <Object>[],
     ...more,
   });
 
@@ -54,7 +53,7 @@ void main() {
     Layer row(String id, Map<int, TimelineExposure> timeline) => Layer(
       id: LayerId(id),
       name: id,
-      frames: [Frame(id: FrameId(id), duration: 1, strokes: const [])],
+      frames: [Frame(id: FrameId(id), duration: 1)],
       timeline: timeline,
     );
     final first = row('a', const {});

@@ -118,7 +118,7 @@ void main() {
       Layer(
         id: key.layerId,
         name: 'Filled',
-        frames: [Frame(id: key.frameId, duration: 1, strokes: const [])],
+        frames: [Frame(id: key.frameId, duration: 1)],
         timeline: {0: TimelineExposure.drawing(key.frameId, length: 1)},
       ),
     ],

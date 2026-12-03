@@ -88,7 +88,7 @@ void main() {
   Layer drawing(String id, {String? folder}) => Layer(
     id: LayerId(id),
     name: id,
-    frames: [Frame(id: FrameId('$id-f'), duration: 1, strokes: const [])],
+    frames: [Frame(id: FrameId('$id-f'), duration: 1)],
     timeline: {0: TimelineExposure.drawing(FrameId('$id-f'), length: 4)},
     folderId: folder == null ? null : LayerId(folder),
   );
@@ -197,8 +197,8 @@ void main() {
       id: const LayerId('m'),
       name: 'm',
       frames: [
-        Frame(id: const FrameId('m0'), duration: 1, strokes: const []),
-        Frame(id: const FrameId('m2'), duration: 1, strokes: const []),
+        Frame(id: const FrameId('m0'), duration: 1),
+        Frame(id: const FrameId('m2'), duration: 1),
       ],
       timeline: const {
         0: TimelineExposure.drawing(FrameId('m0'), length: 2),

@@ -73,7 +73,6 @@ void main() {
                       Frame(
                         id: FrameId('$row-$i'),
                         duration: 1,
-                        strokes: const [],
                         name: '${i + 1}',
                       ),
                   ],
@@ -219,7 +218,7 @@ void main() {
     session.repository.replaceLayer(
       layer: se.copyWith(
         frames: [
-          Frame(id: const FrameId('se-cel'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('se-cel'), duration: 1),
         ],
         timeline: const {
           0: TimelineExposure.drawing(FrameId('se-cel'), length: 12),

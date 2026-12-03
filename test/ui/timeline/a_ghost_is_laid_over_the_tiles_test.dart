@@ -64,7 +64,7 @@ void main() {
       name: 'A',
       frames: [
         for (final (id, name) in [('a', names.$1), ('b', names.$2)])
-          Frame(id: FrameId(id), duration: 1, strokes: const [], name: name),
+          Frame(id: FrameId(id), duration: 1, name: name),
       ],
       timeline: timeline,
     ),

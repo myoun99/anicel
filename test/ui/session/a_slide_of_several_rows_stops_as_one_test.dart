@@ -68,7 +68,7 @@ Layer _row(String id, Map<int, int> blocks) => Layer(
   kind: LayerKind.animation,
   frames: [
     for (final start in blocks.keys)
-      Frame(id: FrameId('$id$start'), duration: 1, strokes: const []),
+      Frame(id: FrameId('$id$start'), duration: 1),
   ],
   timeline: {
     for (final MapEntry(key: start, value: length) in blocks.entries)

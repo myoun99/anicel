@@ -31,7 +31,7 @@ void main() {
     var start = 0;
     for (final (index, length) in panels.indexed) {
       final frame = FrameId('$id-$index');
-      frames.add(Frame(id: frame, duration: 1, strokes: const []));
+      frames.add(Frame(id: frame, duration: 1));
       timeline[start] = TimelineExposure.drawing(frame, length: length);
       start += length;
     }

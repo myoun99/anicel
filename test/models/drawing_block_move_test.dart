@@ -31,7 +31,7 @@ void main() {
     name: id,
     frames: [
       for (final frameId in frameIds)
-        Frame(id: FrameId(frameId), duration: 1, strokes: const []),
+        Frame(id: FrameId(frameId), duration: 1),
     ],
     timeline: timeline,
   );
@@ -387,8 +387,8 @@ void main() {
         name: 'SB',
         kind: LayerKind.storyboard,
         frames: [
-          Frame(id: const FrameId('sb-f1'), duration: 1, strokes: const []),
-          Frame(id: const FrameId('sb-f2'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('sb-f1'), duration: 1),
+          Frame(id: const FrameId('sb-f2'), duration: 1),
         ],
         timeline: const {
           0: TimelineExposure.drawing(FrameId('sb-f1'), length: 5),

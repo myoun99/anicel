@@ -211,7 +211,6 @@ class _TimelineDrawingFrames {
           Frame(
             id: fill.frameId,
             duration: length,
-            strokes: const [],
             name: _controller._names.normalizeFrameName(fill.name),
           ),
         );
@@ -343,7 +342,6 @@ Layer layerWithDrawingFrameAt(
       Frame(
         id: frameId,
         duration: clampedLength,
-        strokes: const [],
         name: name,
         seName: seName,
       ),

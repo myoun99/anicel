@@ -50,7 +50,7 @@ void main() {
       Layer(
         id: LayerId('$id-layer'),
         name: 'A',
-        frames: [Frame(id: FrameId(frameId), duration: 2, strokes: const [])],
+        frames: [Frame(id: FrameId(frameId), duration: 2)],
         timeline: {0: TimelineExposure.drawing(FrameId(frameId), length: 2)},
       ),
     ],

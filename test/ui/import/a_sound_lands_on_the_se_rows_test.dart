@@ -99,7 +99,7 @@ void main() {
     final id = FrameId('held-${row.id.value}');
     s.repository.replaceLayer(
       layer: row.copyWith(
-        frames: [Frame(id: id, duration: 1, strokes: const [])],
+        frames: [Frame(id: id, duration: 1)],
         timeline: {start: TimelineExposure.drawing(id, length: length)},
       ),
     );

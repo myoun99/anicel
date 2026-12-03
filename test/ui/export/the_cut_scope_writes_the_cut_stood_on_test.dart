@@ -60,7 +60,7 @@ void main() {
   tearDown(() => AppExport.settings.value = AppExportSettings());
 
   Frame frame(String id, String name) =>
-      Frame(id: FrameId(id), duration: 1, strokes: const [], name: name);
+      Frame(id: FrameId(id), duration: 1, name: name);
 
   Cut cutOf(String id, {required String shown}) => Cut(
     id: CutId(id),

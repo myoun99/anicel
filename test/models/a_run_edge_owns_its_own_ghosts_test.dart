@@ -47,7 +47,7 @@ void main() {
         name: 'L',
         frames: [
           for (final id in ['a', 'b'])
-            Frame(id: FrameId(id), duration: 1, strokes: const []),
+            Frame(id: FrameId(id), duration: 1),
         ],
         timeline: {
           0: const TimelineExposure.drawing(

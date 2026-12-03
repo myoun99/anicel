@@ -46,7 +46,7 @@ void main() {
   const cutId = CutId('cut');
 
   Frame frame(String id) =>
-      Frame(id: FrameId(id), duration: 1, strokes: const [], name: '1');
+      Frame(id: FrameId(id), duration: 1, name: '1');
 
   Layer drawing(
     String id,

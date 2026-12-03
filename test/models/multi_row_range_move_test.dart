@@ -17,7 +17,7 @@ Layer drawingLayer(String id, Map<int, (String, int)> blocks) {
     name: id,
     frames: [
       for (final frameId in frameIds)
-        Frame(id: FrameId(frameId), duration: 1, strokes: const []),
+        Frame(id: FrameId(frameId), duration: 1),
     ],
     timeline: {
       for (final entry in blocks.entries)

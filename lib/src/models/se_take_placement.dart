@@ -89,7 +89,6 @@ SeTakePlacement? planSeTakePlacement({
     Frame(
       id: takeFrameId,
       duration: 1,
-      strokes: const [],
       name: name,
       seName: seName,
     ),

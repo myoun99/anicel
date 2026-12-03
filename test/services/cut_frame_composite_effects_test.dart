@@ -23,7 +23,7 @@ void main() {
   const canvasSize = CanvasSize(width: 4, height: 4);
 
   Frame frame(String id) =>
-      Frame(id: FrameId(id), duration: 1, strokes: const []);
+      Frame(id: FrameId(id), duration: 1);
 
   Cut cut(List<Layer> layers) => Cut(
     id: const CutId('cut'),

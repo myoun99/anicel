@@ -91,7 +91,7 @@ Layer _row(String id, Map<int, int> blocks, {String? inside}) => Layer(
   folderId: inside == null ? null : LayerId(inside),
   frames: [
     for (final start in blocks.keys)
-      Frame(id: FrameId('$id$start'), duration: 1, strokes: const []),
+      Frame(id: FrameId('$id$start'), duration: 1),
   ],
   timeline: {
     for (final MapEntry(key: start, value: length) in blocks.entries)
@@ -290,7 +290,7 @@ void main() {
         id: LayerId(id),
         name: id,
         kind: LayerKind.animation,
-        frames: [Frame(id: FrameId(id), duration: 1, strokes: const [])],
+        frames: [Frame(id: FrameId(id), duration: 1)],
         timeline: timeline,
       );
       final members = [
@@ -1367,7 +1367,7 @@ void main() {
       folderId: _folder,
       frames: [
         for (final id in ['a0', 'a1', 'a2'])
-          Frame(id: FrameId(id), duration: 1, strokes: const []),
+          Frame(id: FrameId(id), duration: 1),
       ],
       timeline: {
         0: const TimelineExposure.drawing(FrameId('a0'), length: 4),
@@ -1497,7 +1497,7 @@ void main() {
         name: 'c',
         kind: LayerKind.animation,
         folderId: inside == null ? null : LayerId(inside),
-        frames: [Frame(id: FrameId(cel), duration: 1, strokes: const [])],
+        frames: [Frame(id: FrameId(cel), duration: 1)],
         timeline: {span: TimelineExposure.drawing(FrameId(cel), length: 8)},
       );
       final s = session(beside: [c()]);

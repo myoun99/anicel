@@ -32,7 +32,7 @@ void main() {
       Layer(
         id: LayerId(id),
         name: id.toUpperCase(),
-        frames: [Frame(id: FrameId('$id-f'), duration: 1, strokes: const [])],
+        frames: [Frame(id: FrameId('$id-f'), duration: 1)],
       ),
   ];
 

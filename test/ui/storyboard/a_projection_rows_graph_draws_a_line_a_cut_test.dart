@@ -133,7 +133,7 @@ void main() {
             name: 'S1',
             kind: LayerKind.se,
             frames: [
-              Frame(id: const FrameId('s1-f'), duration: 8, strokes: const []),
+              Frame(id: const FrameId('s1-f'), duration: 8),
             ],
             timeline: {
               0: const TimelineExposure.drawing(FrameId('s1-f'), length: 8),
@@ -709,7 +709,7 @@ void main() {
       name: id.value,
       kind: LayerKind.se,
       frames: [
-        Frame(id: FrameId('${id.value}-f'), duration: 8, strokes: const []),
+        Frame(id: FrameId('${id.value}-f'), duration: 8),
       ],
       timeline: {
         0: TimelineExposure.drawing(FrameId('${id.value}-f'), length: 8),
@@ -780,7 +780,7 @@ void main() {
           rotation: rotation,
         ),
         frames: [
-          Frame(id: FrameId('$cut-panel'), duration: 12, strokes: const []),
+          Frame(id: FrameId('$cut-panel'), duration: 12),
         ],
         timeline: {
           0: TimelineExposure.drawing(FrameId('$cut-panel'), length: 12),

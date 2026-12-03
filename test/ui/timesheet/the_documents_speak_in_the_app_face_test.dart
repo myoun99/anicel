@@ -160,7 +160,7 @@ TimesheetDocument _sheet() => TimesheetDocument.fromCut(
           id: const LayerId('a'),
           name: 'A',
           frames: [
-            Frame(id: const FrameId('a-f1'), duration: 1, strokes: const []),
+            Frame(id: const FrameId('a-f1'), duration: 1),
           ],
           timeline: {
             0: const TimelineExposure.drawing(
@@ -176,7 +176,7 @@ TimesheetDocument _sheet() => TimesheetDocument.fromCut(
         id: const LayerId('b'),
         name: 'B',
         frames: [
-          Frame(id: const FrameId('b-f1'), duration: 1, strokes: const []),
+          Frame(id: const FrameId('b-f1'), duration: 1),
         ],
         timeline: {
           4: const TimelineExposure.drawing(FrameId('b-f1'), length: 1),
@@ -190,7 +190,6 @@ TimesheetDocument _sheet() => TimesheetDocument.fromCut(
           Frame(
             id: const FrameId('s-f1'),
             duration: 1,
-            strokes: const [],
             name: 'あいうえお',
           ),
         ],

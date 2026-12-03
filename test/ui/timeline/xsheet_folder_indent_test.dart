@@ -21,7 +21,7 @@ void main() {
   Layer cel(String id, {LayerId? folderId}) => Layer(
     id: LayerId(id),
     name: id,
-    frames: [Frame(id: FrameId('$id-f'), duration: 1, strokes: const [])],
+    frames: [Frame(id: FrameId('$id-f'), duration: 1)],
     timeline: const {},
     folderId: folderId,
   );

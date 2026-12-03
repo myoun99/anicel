@@ -276,7 +276,7 @@ void main() {
     final sounding = [
       track.seLayers.first.copyWith(
         frames: [
-          Frame(id: const FrameId('voice'), duration: 6, strokes: const []),
+          Frame(id: const FrameId('voice'), duration: 6),
         ],
         timeline: const {
           2: TimelineExposure.drawing(FrameId('voice'), length: 6),
@@ -331,7 +331,6 @@ void main() {
     final unnamed = Frame(
       id: const FrameId('u'),
       duration: 1,
-      strokes: const [],
     );
     await pumpSheet(
       tester,

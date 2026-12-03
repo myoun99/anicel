@@ -39,7 +39,7 @@ Layer _layer(String id, String name, {LayerKind kind = LayerKind.animation}) {
     id: LayerId(id),
     name: name,
     kind: kind,
-    frames: [Frame(id: FrameId('frame-$id'), duration: 4, strokes: const [])],
+    frames: [Frame(id: FrameId('frame-$id'), duration: 4)],
   );
 }
 

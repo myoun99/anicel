@@ -29,7 +29,7 @@ void main() {
     name: id,
     folderId: const LayerId('F'),
     frames: [
-      Frame(id: FrameId('$id$start'), duration: 1, strokes: const []),
+      Frame(id: FrameId('$id$start'), duration: 1),
     ],
     timeline: {
       start: TimelineExposure.drawing(FrameId('$id$start'), length: length),

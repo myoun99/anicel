@@ -183,8 +183,8 @@ List<Layer> _defaultLayers() => [
     id: const LayerId('animation-a'),
     name: 'Animation A',
     frames: [
-      Frame(id: const FrameId('a-1'), duration: 4, strokes: const []),
-      Frame(id: const FrameId('a-2'), duration: 2, strokes: const []),
+      Frame(id: const FrameId('a-1'), duration: 4),
+      Frame(id: const FrameId('a-2'), duration: 2),
     ],
     timeline: {
       0: const TimelineExposure.drawing(FrameId('a-1'), length: 7),
@@ -194,7 +194,7 @@ List<Layer> _defaultLayers() => [
   Layer(
     id: const LayerId('animation-b'),
     name: 'Animation B',
-    frames: [Frame(id: const FrameId('b-1'), duration: 3, strokes: const [])],
+    frames: [Frame(id: const FrameId('b-1'), duration: 3)],
     timeline: {10: const TimelineExposure.drawing(FrameId('b-1'), length: 3)},
   ),
   Layer(

@@ -37,7 +37,6 @@ void main() {
       Frame(
         id: FrameId('$row-$name'),
         duration: 1,
-        strokes: const [],
         name: name,
       );
 

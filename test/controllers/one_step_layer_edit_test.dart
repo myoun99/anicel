@@ -322,7 +322,6 @@ class _Harness {
             Frame(
               id: entry.value.frameId!,
               duration: 1,
-              strokes: const [],
             ),
       ],
       timeline: timeline,

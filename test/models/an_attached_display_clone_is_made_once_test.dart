@@ -21,7 +21,7 @@ void main() {
     kind: LayerKind.animation,
     frames: [
       for (final cel in blocks.values.toSet())
-        Frame(id: FrameId(cel), duration: 1, strokes: const []),
+        Frame(id: FrameId(cel), duration: 1),
     ],
     timeline: {
       for (final entry in blocks.entries)
@@ -35,7 +35,7 @@ void main() {
     kind: LayerKind.animation,
     frames: [
       for (final cel in links.values)
-        Frame(id: FrameId(cel), duration: 1, strokes: const []),
+        Frame(id: FrameId(cel), duration: 1),
     ],
     timeline: const {},
     attachedToLayerId: const LayerId('base'),

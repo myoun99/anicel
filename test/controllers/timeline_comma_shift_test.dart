@@ -375,7 +375,7 @@ class _Harness {
         for (final entry in timeline.values)
           if (entry.isDrawing) entry.frameId!,
       })
-        Frame(id: id, duration: 1, strokes: const []),
+        Frame(id: id, duration: 1),
     ];
     final layer = Layer(
       id: const LayerId('layer-1'),

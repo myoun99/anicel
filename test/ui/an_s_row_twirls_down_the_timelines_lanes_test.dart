@@ -54,7 +54,7 @@ Layer _seRow({bool clipped = false, TransformTrack? transform}) => Layer(
   kind: LayerKind.se,
   transformTrack: transform,
   frames: [
-    Frame(id: const FrameId('twin-voice'), duration: 4, strokes: const []),
+    Frame(id: const FrameId('twin-voice'), duration: 4),
   ],
   timeline: {
     0: const TimelineExposure.drawing(FrameId('twin-voice'), length: 4),

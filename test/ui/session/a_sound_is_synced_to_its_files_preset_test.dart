@@ -37,7 +37,6 @@ const _preset = MediaPreset(
 Frame _frame(String id, {String? seName, String? name}) => Frame(
   id: FrameId(id),
   duration: 1,
-  strokes: const [],
   seName: seName,
   name: name,
 );

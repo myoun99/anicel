@@ -666,7 +666,7 @@ void main() {
       id: originImage.id,
       name: 'A',
       frames: [
-        Frame(id: originImage.frames.single.id, duration: 1, strokes: const []),
+        Frame(id: originImage.frames.single.id, duration: 1),
       ],
       timeline: const {},
     );
@@ -674,7 +674,7 @@ void main() {
       id: targetImage.id,
       name: 'A',
       frames: [
-        Frame(id: targetImage.frames.single.id, duration: 1, strokes: const []),
+        Frame(id: targetImage.frames.single.id, duration: 1),
       ],
       timeline: const {},
     );

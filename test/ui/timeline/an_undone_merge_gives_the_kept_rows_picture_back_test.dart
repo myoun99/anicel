@@ -89,7 +89,6 @@ void main() {
       Frame(
         id: attachedMirrorCelId(LayerId(id), panel),
         duration: 1,
-        strokes: const [],
       ),
     ],
     baseFrameLinks: {panel: attachedMirrorCelId(LayerId(id), panel)},
@@ -117,7 +116,7 @@ void main() {
                   name: 'Conte',
                   kind: LayerKind.storyboard,
                   frames: [
-                    Frame(id: panel, duration: 2, name: '1', strokes: []),
+                    Frame(id: panel, duration: 2, name: '1'),
                   ],
                   timeline: const {
                     0: TimelineExposure.drawing(panel, length: 2),

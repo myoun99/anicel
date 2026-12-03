@@ -5,7 +5,6 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show OffsetLayer;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:anicel/src/models/brush_settings.dart';
 import 'package:anicel/src/models/camera_instruction.dart'
     show InstructionEvent;
 import 'package:anicel/src/models/canvas_size.dart';
@@ -22,9 +21,6 @@ import 'package:anicel/src/models/layer_section_defaults.dart'
     show createTrackTransitionLayer;
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
-import 'package:anicel/src/models/stroke.dart';
-import 'package:anicel/src/models/stroke_id.dart';
-import 'package:anicel/src/models/stroke_point.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_camera_row.dart'
@@ -64,7 +60,6 @@ void main() {
         Frame(
           id: FrameId('$prefix-$b'),
           duration: length,
-          strokes: const [],
         ),
     ],
     timeline: {
@@ -503,20 +498,16 @@ void main() {
   // not change back anew — the S rows', the fx chain's, the twirls' — so
   // the conte read their lane lists again and drew their labels again
   // (seven of them, measured). A copy keeps what it did not change.
-  testWidgets('🚨one stroke in a cut leaves the lane labels of its track\'s '
-      'S rows and fx chain standing as they were', (tester) async {
+  testWidgets('🚨one drawing edited in a cut leaves the lane labels of its '
+      'track\'s S rows and fx chain standing as they were', (tester) async {
     final session = await pumpConte(tester);
     final before = await untilEveryRowIsAnImage(tester);
     final taken = [for (final row in before) row.region.debugCaptureCount];
     expectEveryLaneFamily(before);
 
-    session.repository.addStroke(
+    session.repository.updateFrame(
       frameId: const FrameId('t0-p-1'),
-      stroke: Stroke(
-        id: const StrokeId('one'),
-        points: const [StrokePoint(x: 10, y: 10), StrokePoint(x: 40, y: 30)],
-        brushSettings: BrushSettings(),
-      ),
+      update: (drawing) => drawing.copyWith(name: 'edited'),
     );
     session.notifyChanged();
     await tester.pump();
@@ -532,7 +523,7 @@ void main() {
     expect(
       drawnAgain,
       contains('storyboard-conte-cells-t0'),
-      reason: '⛔premise: the stroke landed, and the panels show it',
+      reason: '⛔premise: the edit landed, and the panels show it',
     );
     final carriers = laneCarriersOf(0).take(3);
     expect(

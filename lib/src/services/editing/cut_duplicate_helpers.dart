@@ -10,7 +10,6 @@ import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
 import '../../models/layer_link_registry.dart';
 import '../../models/project_timeline.dart';
-import '../../models/stroke.dart';
 import '../../models/timeline_exposure.dart';
 import '../../models/timeline_id.dart';
 import '../../models/track_id.dart';
@@ -267,8 +266,8 @@ Layer duplicateLayerAsIndependentCopy({
   );
 }
 
-/// One frame's CONTENT under a new id — strokes deep-copied, so the copy
-/// owes the source nothing afterwards.
+/// One frame's CONTENT under a new id, so the copy owes the source nothing
+/// afterwards (its pixels are its cel's, copied by whoever copies cels).
 ///
 /// Public because ㉕'s independent paste wants exactly this and nothing
 /// else: a cel that came from another cel and is not linked to it. The cut
@@ -278,14 +277,11 @@ Layer duplicateLayerAsIndependentCopy({
 /// ↩️Field-by-field reconstruction was this helper's trap: it silently
 /// dropped `seName` until the text round walked past, and I-20's delivery
 /// type would have been the next. A copy that names only what CHANGES —
-/// the id and the strokes — carries every other field by construction.
+/// the id — carries every other field by construction.
 Frame duplicateFrameContent({
   required Frame frame,
   required FrameId newFrameId,
-}) => frame.copyWith(
-  id: newFrameId,
-  strokes: frame.strokes.map(_duplicateStroke).toList(),
-);
+}) => frame.copyWith(id: newFrameId);
 
 /// What one synced attach row gains when its base's cels are re-cut as cels
 /// of their own: the mirror cels [born], the [baseLinks] that name them, and
@@ -392,11 +388,4 @@ V _requireMapped<K, V>(
     throw ArgumentError.value(map, argument, 'Missing mapped $what $key.');
   }
   return mapped;
-}
-
-Stroke _duplicateStroke(Stroke stroke) {
-  return stroke.copyWith(
-    points: stroke.points.map((point) => point.copyWith()).toList(),
-    brushSettings: stroke.brushSettings.copyWith(),
-  );
 }

@@ -210,7 +210,7 @@ Layer _layer({
     id: const LayerId('layer-1'),
     name: 'Line',
     frames: [
-      Frame(id: const FrameId('frame-1'), duration: 2, strokes: const []),
+      Frame(id: const FrameId('frame-1'), duration: 2),
     ],
     isVisible: false,
     opacity: 0.5,

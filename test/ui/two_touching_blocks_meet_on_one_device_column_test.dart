@@ -138,8 +138,8 @@ void main() {
           kind: LayerKind.storyboard,
           // Two panels: a parting before each, and one at the end.
           frames: [
-            Frame(id: FrameId('$id-a'), duration: 1, strokes: const []),
-            Frame(id: FrameId('$id-b'), duration: 1, strokes: const []),
+            Frame(id: FrameId('$id-a'), duration: 1),
+            Frame(id: FrameId('$id-b'), duration: 1),
           ],
           timeline: {
             0: TimelineExposure.drawing(
@@ -285,7 +285,7 @@ void main() {
       mark: key,
       frames: [
         for (final id in ['f1', 'f2', 'f3'])
-          Frame(id: FrameId(id), duration: 1, strokes: const []),
+          Frame(id: FrameId(id), duration: 1),
       ],
       timeline: const {
         0: TimelineExposure.drawing(FrameId('f1'), length: 3),
