@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import '../core/read_each_once.dart';
 import 'frame_id.dart';
 import '../core/copy_with_sentinel.dart';
@@ -174,6 +176,12 @@ class Frame {
   /// drawing whose SE fields went back to them equals one that never had
   /// any, as it did while they were three.
   final SeEntryFields? _se;
+
+  /// Whether this drawing holds SE fields of its own ([_se]) — what no
+  /// behaviour shows: a record of the three defaults reads and equals as
+  /// none does, and costs a record a drawing.
+  @visibleForTesting
+  bool get debugHoldsSeFields => _se != null;
 
   /// REFERENCE rows only: which picture of the row's file this cel is — a
   /// still's one, a GIF's frame, a PDF's page — counted in the FILE, so the

@@ -53,6 +53,8 @@ void main() {
         );
     expect(back, plain);
     expect(back.hashCode, plain.hashCode);
+    expect(plain.debugHoldsSeFields, isFalse);
+    expect(back.debugHoldsSeFields, isFalse);
 
     (String?, SeLineTypes, SeDialogueSpacing) fields(Frame drawing) =>
         (drawing.seName, drawing.seTypes, drawing.seSpacing);
@@ -75,6 +77,7 @@ void main() {
       const SeDialogueSpacing(offset: 2),
     ));
     for (final chosen in [named, delivered, spaced]) {
+      expect(chosen.debugHoldsSeFields, isTrue);
       expect(chosen, isNot(plain));
       expect(Frame.fromJson(chosen.toJson()), chosen);
     }
