@@ -1,9 +1,12 @@
 import 'dart:io';
+import 'dart:math' show min;
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show immutable, visibleForTesting;
 
 import '../../models/media_asset.dart' show MediaCarry, mediaCarryName;
 import '../../models/project.dart';
+import '../audio/wav16_header.dart';
 import '../persistence/anicel_incremental_writer.dart';
 import '../persistence/anicel_project_archive.dart';
 import '../project_lookup.dart';
@@ -287,21 +290,38 @@ Map<MediaCarry, MediaByteSource> projectMediaSources({
 /// rebuilds. Deciding that twice is how two answers drift apart.
 ///
 /// ⛔**CARRIED MEDIA ONLY**, which is why this walks
-/// [projectArchivedMediaPaths] rather than every audio path the project
+/// [projectMediaCarries] rather than every audio path the project
 /// touches. A conform IS the audio — decoded, but every sample of it — so
 /// carrying the conform of a REFERENCED sound would put that sound inside
 /// the project after the user said to leave it linked. That the copy
 /// would be in another format changes nothing about what it is.
+///
+/// ⛔**NOR A SOUND THAT IS ITS OWN CONFORM** ([conformIsItsSound]), read
+/// from where the save takes its carry's bytes ([sounds] —
+/// `projectMediaSources`):
+/// the file already carries that sound, and its conform would be the same
+/// samples again. A sound with no bytes to read keeps its conform — then
+/// the conform may be the only copy of it the project has.
 ProjectConforms projectConformSources({
   required Project project,
   required String? Function(String poolPath) conformBasePathFor,
+  required Map<MediaCarry, MediaByteSource> sounds,
   required int sampleRate,
   required int speedNumerator,
   required int speedDenominator,
   String? projectFilePath,
 }) {
-  final wanted = projectArchivedMediaPaths(project);
-  if (wanted.isEmpty) {
+  bool keepsItsConform(MediaCarry carry) => switch (sounds[carry]) {
+    final stored? => !conformIsItsSound(
+      stored,
+      sampleRate: sampleRate,
+      speedNumerator: speedNumerator,
+      speedDenominator: speedDenominator,
+    ),
+    null => true,
+  };
+  final carries = projectMediaCarries(project);
+  if (carries.isEmpty) {
     return const ProjectConforms.none();
   }
   // The archive's layout, read once and the way every reader reads it
@@ -311,8 +331,7 @@ ProjectConforms projectConformSources({
   // the media beside it were carried forward (audit 09-25).
   final layout = readableAnicelLayout(projectFilePath);
 
-  final sources = <String, MediaByteSource>{};
-  for (final path in wanted) {
+  MapEntry<String, MediaByteSource>? conformOf(String path) {
     final names = anicelConformEntryNames(
       path,
       sampleRate: sampleRate,
@@ -334,11 +353,10 @@ ProjectConforms projectConformSources({
       ).where((candidate) => File(candidate).existsSync()).firstOrNull;
       if (cached != null) {
         final framed = mediaEntryIsFramed(cached);
-        sources[nameFor(framed: framed)] = MediaAppFileBytes(
-          path: cached,
-          framed: framed,
+        return MapEntry(
+          nameFor(framed: framed),
+          MediaAppFileBytes(path: cached, framed: framed),
         );
-        continue;
       }
     }
     // 🚨Not in the cache, but the project may already be carrying it —
@@ -350,17 +368,70 @@ ProjectConforms projectConformSources({
       for (final name in names) {
         final entry = layout.entryNamed(name);
         if (entry != null) {
-          sources[name] = MediaArchiveBytes.ofEntry(
-            archivePath: projectFilePath!,
-            entry: entry,
+          return MapEntry(
+            name,
+            MediaArchiveBytes.ofEntry(
+              archivePath: projectFilePath!,
+              entry: entry,
+            ),
           );
-          break;
         }
       }
     }
+    return null;
   }
-  return ProjectConforms(sources);
+
+  // ⚠️The sound is read only where a conform was found: reading the head of
+  // every carried file on every save — pictures and movies too — would be
+  // the weight Q4 was asked to take off.
+  return ProjectConforms({
+    for (final carry in carries)
+      if (conformOf(carry.poolPath) case final found?
+          when keepsItsConform(carry))
+        found.key: found.value,
+  });
 }
+
+/// Whether the conform of the sound [stored] holds would be its own samples
+/// at these settings: a 16-bit PCM WAV at the project's [sampleRate],
+/// played at its own speed — nothing to resample, every sample kept as it
+/// is ([wav16SamplesIn]).
+///
+/// 🗣️keep-every-save-light-and-every-file-small-Q4 (유저 2026-12-03, 「같은
+/// 소리인 WAV 만 변환본을 안 싣는다」): such a WAV and its conform were the
+/// same sound twice in the file (S5_BA's WAV: the conform's samples are the
+/// WAV's). The save leaves the conform out ([projectConformSources]); a
+/// machine whose cache is empty makes it from the WAV the file carries — a
+/// read of the WAV, no resample. Every other sound keeps its conform: what
+/// a carried conform saves is a decoder and a resample.
+///
+/// [stored] is read as the save holds it — its first block decoded where it
+/// is framed ([mediaSourceDecodingFrames]). Bytes that cannot be read say
+/// no: the conform is carried as before.
+bool conformIsItsSound(
+  MediaByteSource stored, {
+  required int sampleRate,
+  required int speedNumerator,
+  required int speedDenominator,
+}) {
+  if (speedNumerator != speedDenominator) {
+    return false;
+  }
+  try {
+    final source = mediaSourceDecodingFrames(stored);
+    final head = Uint8List(min(source.lengthSync(), _wavHeadBytes));
+    final read = source.readIntoSync(head, 0, head.length);
+    final wav = wav16SamplesIn(Uint8List.sublistView(head, 0, read));
+    return wav != null && wav.sampleRate == sampleRate;
+  } on Object {
+    return false;
+  }
+}
+
+/// How much of a sound [conformIsItsSound] reads for its WAV header — room
+/// for the chunks a recorder lays before the samples (`bext`, `LIST`,
+/// `iXML`).
+const int _wavHeadBytes = 64 * 1024;
 
 /// What a save should do about conforms: the entries to hold, and where
 /// each one's bytes are right now.

@@ -701,11 +701,16 @@ class ProjectFile {
   ///
   /// ⚠️Resolved fresh at every save, like the media sources beside it: the
   /// archive half is a byte range, and offsets belong to one layout.
-  ProjectConforms conformsToStore() {
+  ///
+  /// [sounds] is what the same save stores of the media, where each one's
+  /// bytes are — a sound that is its own conform carries none
+  /// (`conformIsItsSound`).
+  ProjectConforms conformsToStore(Map<MediaCarry, MediaByteSource> sounds) {
     final project = _requireProject();
     return projectConformSources(
       project: project,
       conformBasePathFor: conformPathFor,
+      sounds: sounds,
       projectFilePath: _projectFilePath,
       sampleRate: project.audioSampleRate,
       speedNumerator: project.audioSpeedNumerator,

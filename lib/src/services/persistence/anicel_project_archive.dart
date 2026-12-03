@@ -908,7 +908,9 @@ List<String> anicelMediaEntryNames(MediaCarry carry) => [
 /// different prefix, so one asset's audio and its conform sit side by side.
 /// 유저 2026-08-30 chose to carry these (`conform-in-project` =
 /// always): opening the project on another machine plays immediately
-/// instead of decoding every sound first.
+/// instead of decoding every sound first. ↩️All but a sound that is its own
+/// conform — a 16-bit WAV at the project's rate (유저 2026-12-03,
+/// keep-every-save-light-and-every-file-small-Q4; `conformIsItsSound`).
 ///
 /// 🚨★★★**THE SETTINGS ARE IN THE NAME, AND THAT IS WHAT MAKES THE SWEEP
 /// SAFE.** A conform's contents depend on the project's sample rate and

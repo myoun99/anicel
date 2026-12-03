@@ -82,16 +82,19 @@ const int wav16HeaderLength = 44;
   );
 }
 
-/// Where any program's WAV keeps its 16-bit samples within [head], and how
-/// many channels they interleave — or null where [head] is not a RIFF
-/// `WAVE` whose `fmt ` says 16-bit PCM (plain, or extensible with a PCM
-/// sub-format) and whose `data` begins inside [head].
+/// Where any program's WAV keeps its 16-bit samples within [head], how
+/// many channels they interleave and at what rate — or null where [head] is
+/// not a RIFF `WAVE` whose `fmt ` says 16-bit PCM (plain, or extensible
+/// with a PCM sub-format) and whose `data` begins inside [head].
 ///
 /// ⚠️Not [readWav16Header]'s job, which reads back only the header this
-/// app writes, to stream it: this walks another program's chunks, for the
-/// media writer to press the samples as samples (`MediaFraming`). A wrong
-/// answer here costs bytes, never a sample — the press is lossless.
-({int channels, int samplesAt})? wav16SamplesIn(Uint8List head) {
+/// app writes, to stream it: this walks another program's chunks — for the
+/// media writer to press the samples as samples (`MediaFraming`; a wrong
+/// answer there costs bytes, never a sample — the press is lossless), and
+/// for a save to tell a sound that is its own conform (`conformIsItsSound`).
+({int channels, int sampleRate, int samplesAt})? wav16SamplesIn(
+  Uint8List head,
+) {
   final view = ByteData.sublistView(head);
   bool says(int offset, String text) =>
       offset + 4 <= head.length &&
@@ -99,26 +102,36 @@ const int wav16HeaderLength = 44;
   if (!says(0, 'RIFF') || !says(8, 'WAVE')) {
     return null;
   }
-  int? channels;
+  ({int channels, int sampleRate})? format;
   var at = 12;
   while (at + 8 <= head.length) {
     final size = view.getUint32(at + 4, Endian.little);
     if (says(at, 'data')) {
-      return channels == null ? null : (channels: channels, samplesAt: at + 8);
+      return format == null
+          ? null
+          : (
+              channels: format.channels,
+              sampleRate: format.sampleRate,
+              samplesAt: at + 8,
+            );
     }
     if (says(at, 'fmt ')) {
-      channels = _pcm16ChannelsOf(view, at + 8, size);
+      format = _pcm16FormatOf(view, at + 8, size);
     }
     at += 8 + size + (size & 1);
   }
   return null;
 }
 
-/// The channel count a `fmt ` chunk of [size] bytes at [at] states, where
-/// it says PCM with each frame two bytes a channel — 16-bit samples, the
-/// layout the press needs (its bits-per-sample adds nothing: 8, 24 and 32
-/// make other frames); null otherwise.
-int? _pcm16ChannelsOf(ByteData view, int at, int size) {
+/// The channel count and rate a `fmt ` chunk of [size] bytes at [at]
+/// states, where it says PCM with each frame two bytes a channel — 16-bit
+/// samples, the layout the press needs (its bits-per-sample adds nothing:
+/// 8, 24 and 32 make other frames); null otherwise.
+({int channels, int sampleRate})? _pcm16FormatOf(
+  ByteData view,
+  int at,
+  int size,
+) {
   const pcm = 1;
   const extensible = 0xFFFE;
   if (size < 16 || at + size > view.lengthInBytes) {
@@ -131,7 +144,7 @@ int? _pcm16ChannelsOf(ByteData view, int at, int size) {
   final frameBytes = view.getUint16(at + 12, Endian.little);
   final isPcm = tag == pcm || (tag == extensible && pcmSubFormat);
   return isPcm && channels > 0 && frameBytes == 2 * channels
-      ? channels
+      ? (channels: channels, sampleRate: view.getUint32(at + 4, Endian.little))
       : null;
 }
 

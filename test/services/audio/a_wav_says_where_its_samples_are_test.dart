@@ -13,8 +13,11 @@ void main() {
   final samples = List<int>.filled(8, 7);
 
   test('the header this app writes says its samples begin at 44', () {
-    final ours = wav16Bytes(Int16List(4), sampleRate: 48000, channels: 2);
-    expect(wav16SamplesIn(ours), (channels: 2, samplesAt: 44));
+    final ours = wav16Bytes(Int16List(4), sampleRate: 44100, channels: 2);
+    expect(
+      wav16SamplesIn(ours),
+      (channels: 2, sampleRate: 44100, samplesAt: 44),
+    );
   });
 
   test('chunks before the samples are walked past, odd ones with their pad',
@@ -26,7 +29,10 @@ void main() {
       ('data', samples),
     ]);
     // 12 · LIST 8+27+1 · fmt 8+16 · bext 8+10 · data's own 8.
-    expect(wav16SamplesIn(wav), (channels: 2, samplesAt: 98));
+    expect(
+      wav16SamplesIn(wav),
+      (channels: 2, sampleRate: 48000, samplesAt: 98),
+    );
     expect(wav.sublist(98), samples);
   });
 
@@ -35,7 +41,10 @@ void main() {
       ('fmt ', fmtChunk(tag: 0xFFFE, channels: 1, subFormat: subFormat)),
       ('data', samples),
     ]);
-    expect(wav16SamplesIn(extensible(1)), (channels: 1, samplesAt: 68));
+    expect(
+      wav16SamplesIn(extensible(1)),
+      (channels: 1, sampleRate: 48000, samplesAt: 68),
+    );
     expect(wav16SamplesIn(extensible(3)), isNull, reason: 'float samples');
   });
 
