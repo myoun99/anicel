@@ -117,7 +117,11 @@ void main() {
       // heavy tab closed, the engine still kept 320 MB for pictures
       // nobody held — given back by a warning or the closed project's
       // collection, and neither had come. 🔬Here, before the close went
-      // there too: 32 MB, what the composes keep for the next.
+      // there too: a page of 32 MB no picture was on, and the 16 bytes of
+      // the composes' work buffer. ⚠️The rest a warning gives back held
+      // nothing here at the close — the scratch, the strokes kept, the
+      // masks, the grids' batch — and the cels' 128 MB of pages wait for
+      // the collection either way: this pins the pictures' share alone.
       final atTheClose = (
         appGpuEngine.pictureBytes,
         EnginePictures.idlePictureBytes,
