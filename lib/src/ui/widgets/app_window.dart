@@ -5,7 +5,14 @@ import 'app_icon_button.dart';
 import 'ellipsis_text.dart';
 import 'settings_rows.dart' show settingsHelpTooltip;
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show RenderProxyBox;
+import 'package:flutter/rendering.dart'
+    show
+        BoxHitTestResult,
+        ChildLayoutHelper,
+        ContainerBoxParentData,
+        ContainerRenderObjectMixin,
+        RenderBoxContainerDefaultsMixin,
+        RenderProxyBox;
 
 import '../theme/app_scroll_behavior.dart';
 
@@ -182,7 +189,8 @@ class AppWindow extends StatelessWidget {
 
   /// Actions that hold the footer's LEFT end. With them the footer is a
   /// SPREAD: these at the left and [actions] at the right, each at its own
-  /// width, and [footerBetween] filling what lies between.
+  /// width, and [footerBetween] filling what lies between — on two rows
+  /// where one does not hold them ([_SpreadFooter]).
   ///
   /// 🗣️F-289 (유저 2026-10-06), of the export window's footer: 「큐에 추가를
   /// 왼쪽정렬로 왼쪽에 붙이고, 내보내기는 지금위치로하고 그 왼쪽에 붙여서
@@ -476,20 +484,14 @@ class AppWindow extends StatelessWidget {
   }
 
   /// The spread footer ([leadingActions]): the left end, what lies between,
-  /// the right end.
-  Widget _spreadActions() => Row(
+  /// the right end — on one row where they fit, on two where they do not
+  /// ([_SpreadFooter]).
+  Widget _spreadActions() => _SpreadFooter(
+    leading: leadingActions.length,
     children: [
-      for (final action in leadingActions) ...[
-        AppWindowActionButton(action),
-        const SizedBox(width: 8),
-      ],
-      Expanded(
-        child: _LendsNoWidth(child: footerBetween ?? const SizedBox.shrink()),
-      ),
-      for (final action in _laidActions) ...[
-        const SizedBox(width: 8),
-        AppWindowActionButton(action),
-      ],
+      for (final action in leadingActions) AppWindowActionButton(action),
+      footerBetween ?? const SizedBox.shrink(),
+      for (final action in _laidActions) AppWindowActionButton(action),
     ],
   );
 }
@@ -569,6 +571,227 @@ class _RenderLendsNoWidth extends RenderProxyBox {
 
   @override
   double computeMaxIntrinsicHeight(double width) => 0;
+}
+
+/// the-import-window-footer-overflows-on-a-phone (저장 2026-12-03, 폰 420 ·
+/// 한국어): a spread footer's two ends ran off a phone on one row — the
+/// window widens to say its words ([_WideEnoughForItsWords]) only as far as
+/// the screen lets it — and the import window's 「임포트」 was cut away.
+///
+/// 🗣️-Q1 (유저 2026-12-03): 「두 줄로 쌓기」, 「행/열 느낌 유지하면서 줄
+/// 쌓도록.」 Where the ends do not fit one row, the left end takes the top
+/// row and the right end the bottom one, each from the side it held, and
+/// the buttons of both rows stand in the same columns: as many as the
+/// longer end has, splitting the width evenly, as a footer with no ends
+/// splits it. The cells no button takes are what lies between. ⚠️Where the
+/// ends fit, the row is as it was.
+///
+/// ⚠️Laid out by a render object, not a [LayoutBuilder]: the window asks
+/// its footer how wide it is on one row ([_WideEnoughForItsWords]), which a
+/// LayoutBuilder cannot say.
+class _SpreadFooter extends MultiChildRenderObjectWidget {
+  const _SpreadFooter({required this.leading, required super.children});
+
+  /// How many of the children are the left end. The one after them is
+  /// what lies between, and the rest are the right end.
+  final int leading;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderSpreadFooter(leading);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderSpreadFooter renderObject,
+  ) => renderObject.leading = leading;
+}
+
+class _SpreadFooterParentData extends ContainerBoxParentData<RenderBox> {}
+
+/// Where one child of a spread footer stands: its row, its left edge and
+/// its width.
+typedef _Cell = ({RenderBox child, int row, double x, double width});
+
+class _RenderSpreadFooter extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _SpreadFooterParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _SpreadFooterParentData> {
+  _RenderSpreadFooter(this._leading);
+
+  static const double _gap = 8;
+
+  int get leading => _leading;
+  int _leading;
+  set leading(int value) {
+    if (value == _leading) return;
+    _leading = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _SpreadFooterParentData) {
+      child.parentData = _SpreadFooterParentData();
+    }
+  }
+
+  ({List<RenderBox> left, RenderBox between, List<RenderBox> right})
+  get _ends {
+    final all = getChildrenAsList();
+    return (
+      left: all.sublist(0, _leading),
+      between: all[_leading],
+      right: all.sublist(_leading + 1),
+    );
+  }
+
+  static double _said(RenderBox button) =>
+      button.getMaxIntrinsicWidth(double.infinity);
+
+  /// How wide the footer is on one row: every button at its own width with
+  /// a gap on its inner side, and what lies between at none.
+  double get _oneRow {
+    final (:left, between: _, :right) = _ends;
+    return [...left, ...right].fold(0.0, (sum, b) => sum + _said(b) + _gap);
+  }
+
+  @override
+  double computeMaxIntrinsicWidth(double height) => _oneRow;
+
+  /// The two rows' least: as many columns as the longer end has, each as
+  /// wide as the widest button's longest word.
+  @override
+  double computeMinIntrinsicWidth(double height) {
+    final (:left, between: _, :right) = _ends;
+    final columns = math.max(left.length, right.length);
+    final widest = [
+      ...left,
+      ...right,
+    ].fold(0.0, (most, b) => math.max(most, b.getMinIntrinsicWidth(height)));
+    return math.max(0.0, columns * widest + (columns - 1) * _gap);
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      computeMaxIntrinsicHeight(width);
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => _arrange(
+    BoxConstraints(maxWidth: width),
+    (child, cell) =>
+        Size(cell.maxWidth, child.getMaxIntrinsicHeight(cell.maxWidth)),
+  ).height;
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) =>
+      _arrange(constraints, ChildLayoutHelper.dryLayoutChild);
+
+  @override
+  void performLayout() {
+    size = _arrange(constraints, ChildLayoutHelper.layoutChild, place: true);
+  }
+
+  /// The footer in [constraints], each child sized by [sized] — and put
+  /// where it stands when [place].
+  Size _arrange(
+    BoxConstraints constraints,
+    Size Function(RenderBox child, BoxConstraints cell) sized, {
+    bool place = false,
+  }) {
+    final width = constraints.maxWidth.isFinite
+        ? constraints.maxWidth
+        : _oneRow;
+    final cells = _oneRow <= width ? _onOneRow(width) : _onTwoRows(width);
+    final sizes = [
+      for (final cell in cells)
+        sized(
+          cell.child,
+          BoxConstraints.tightFor(
+            width: cell.width,
+          ).copyWith(maxHeight: constraints.maxHeight),
+        ),
+    ];
+    final rows = cells.fold(0, (most, cell) => math.max(most, cell.row + 1));
+    final heights = List.filled(rows, 0.0);
+    for (final (i, cell) in cells.indexed) {
+      heights[cell.row] = math.max(heights[cell.row], sizes[i].height);
+    }
+    if (place) {
+      for (final (i, cell) in cells.indexed) {
+        final top = [
+          for (var row = 0; row < cell.row; row++) heights[row] + _gap,
+        ].fold(0.0, (sum, h) => sum + h);
+        (cell.child.parentData! as _SpreadFooterParentData).offset = Offset(
+          cell.x,
+          top + (heights[cell.row] - sizes[i].height) / 2,
+        );
+      }
+    }
+    final height = heights.fold(0.0, (sum, h) => sum + h) + (rows - 1) * _gap;
+    return constraints.constrain(Size(width, height));
+  }
+
+  /// One row: the left end from the left, the right end from the right,
+  /// each button at its own width, and what lies between takes the rest.
+  List<_Cell> _onOneRow(double width) {
+    final (:left, :between, :right) = _ends;
+    final cells = <_Cell>[];
+    var from = 0.0;
+    for (final button in left) {
+      cells.add((child: button, row: 0, x: from, width: _said(button)));
+      from += _said(button) + _gap;
+    }
+    var to = width;
+    for (final button in right.reversed) {
+      to -= _said(button);
+      cells.add((child: button, row: 0, x: to, width: _said(button)));
+      to -= _gap;
+    }
+    cells.add(
+      (child: between, row: 0, x: from, width: math.max(0.0, to - from)),
+    );
+    return cells;
+  }
+
+  /// Two rows of the same columns: the left end in the top row's first,
+  /// the right end in the bottom row's last, and what lies between in the
+  /// cells left over — after the left end, or before the right end.
+  List<_Cell> _onTwoRows(double width) {
+    final (:left, :between, :right) = _ends;
+    final columns = math.max(left.length, right.length);
+    final column = math.max(0.0, (width - (columns - 1) * _gap) / columns);
+    double at(int index) => index * (column + _gap);
+    final firstRight = columns - right.length;
+    return [
+      for (final (i, button) in left.indexed)
+        (child: button, row: 0, x: at(i), width: column),
+      for (final (j, button) in right.indexed)
+        (child: button, row: 1, x: at(firstRight + j), width: column),
+      if (left.length < columns)
+        (
+          child: between,
+          row: 0,
+          x: at(left.length),
+          width: width - at(left.length),
+        )
+      else
+        (
+          child: between,
+          row: 1,
+          x: 0,
+          width: math.max(0.0, at(firstRight) - _gap),
+        ),
+    ];
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
 }
 
 /// One [AppWindowAction] as a window's footer draws it — public for the

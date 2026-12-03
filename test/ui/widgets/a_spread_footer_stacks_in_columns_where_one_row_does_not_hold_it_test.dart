@@ -1,0 +1,131 @@
+// the-import-window-footer-overflows-on-a-phone-Q1 (유저 2026-12-03):
+// 「두 줄로 쌓기」 — 「행/열 느낌 유지하면서 줄 쌓도록.」 A window's footer
+// with a left end ([AppWindow.leadingActions]) keeps one row where it fits,
+// and where it does not, its two ends take two rows of the same columns.
+import 'package:anicel/src/ui/widgets/app_window.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  Future<List<String>> pumpWindow(
+    WidgetTester tester, {
+    required double screenWidth,
+    List<String> left = const ['Files', 'Folder'],
+    List<String> right = const ['Cancel', 'Import'],
+    Widget? between,
+  }) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = Size(screenWidth, 900);
+    addTearDown(tester.view.reset);
+    final pressed = <String>[];
+    AppWindowAction action(String label) => AppWindowAction(
+      label: label,
+      actionKey: ValueKey<String>(label),
+      onPressed: () => pressed.add(label),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AppWindow(
+            title: 'Window under test',
+            body: const SizedBox(height: 100),
+            leadingActions: [for (final label in left) action(label)],
+            footerBetween: between,
+            actions: [for (final label in right) action(label)],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    return pressed;
+  }
+
+  Rect rectOf(WidgetTester tester, String key) =>
+      tester.getRect(find.byKey(ValueKey<String>(key)));
+
+  testWidgets('where the ends fit, they stand on one row at their own '
+      'widths, the left end at the left and the right end at the right', (
+    tester,
+  ) async {
+    await pumpWindow(
+      tester,
+      screenWidth: 1600,
+      between: const SizedBox(key: ValueKey<String>('between'), height: 4),
+    );
+    final [files, folder, between, cancel, import] = [
+      for (final key in ['Files', 'Folder', 'between', 'Cancel', 'Import'])
+        rectOf(tester, key),
+    ];
+    expect(
+      {files.center.dy, folder.center.dy, cancel.center.dy, import.center.dy},
+      hasLength(1),
+    );
+    expect(folder.left - files.right, 8);
+    expect(between.left - folder.right, 8);
+    expect(cancel.left - between.right, 8);
+    expect(import.left - cancel.right, 8);
+    expect(files.width, lessThan(folder.width), reason: 'its own width');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('where they do not, the left end takes the top row and the '
+      'right end the bottom one, in the same columns', (tester) async {
+    final pressed = await pumpWindow(tester, screenWidth: 420);
+    final [files, folder, cancel, import] = [
+      for (final key in ['Files', 'Folder', 'Cancel', 'Import'])
+        rectOf(tester, key),
+    ];
+    expect(files.top, folder.top);
+    expect(cancel.top, import.top);
+    expect(cancel.top - files.bottom, 8);
+    expect((files.left, files.right), (cancel.left, cancel.right));
+    expect((folder.left, folder.right), (import.left, import.right));
+    expect(folder.left - files.right, 8);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const ValueKey<String>('Import')));
+    await tester.pump();
+    expect(pressed, ['Import']);
+  });
+
+  testWidgets('the cells no button takes are what lies between — beside '
+      'the left end when the right end is the longer', (tester) async {
+    await pumpWindow(
+      tester,
+      screenWidth: 420,
+      left: const ['Enqueue'],
+      right: const ['Close', 'Export'],
+      between: const SizedBox(key: ValueKey<String>('between'), height: 4),
+    );
+    final [enqueue, between, close, export] = [
+      for (final key in ['Enqueue', 'between', 'Close', 'Export'])
+        rectOf(tester, key),
+    ];
+    expect(enqueue.center.dy, between.center.dy);
+    expect(close.top, greaterThan(enqueue.bottom));
+    expect((enqueue.left, enqueue.right), (close.left, close.right));
+    expect((between.left, between.right), (export.left, export.right));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('— before the right end when the left end is the longer', (
+    tester,
+  ) async {
+    await pumpWindow(
+      tester,
+      screenWidth: 420,
+      left: const ['Files', 'Folder'],
+      right: const ['Import!'],
+      between: const SizedBox(key: ValueKey<String>('between'), height: 4),
+    );
+    final [files, folder, between, import] = [
+      for (final key in ['Files', 'Folder', 'between', 'Import!'])
+        rectOf(tester, key),
+    ];
+    expect(between.center.dy, import.center.dy);
+    expect(import.top, greaterThan(files.bottom));
+    expect((between.left, between.right), (files.left, files.right));
+    expect((import.left, import.right), (folder.left, folder.right));
+    expect(tester.takeException(), isNull);
+  });
+}
