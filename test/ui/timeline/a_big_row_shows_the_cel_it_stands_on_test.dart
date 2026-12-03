@@ -587,8 +587,8 @@ void main() {
     }
 
     testWidgets('🚨its cut\'s canvas held to the left: the cel over the '
-        'checker; an empty one the checker alone; one still to come the '
-        'panels\' wash; nothing past the canvas', (tester) async {
+        'checker; an empty one the checker alone, and one still to come '
+        'too; nothing past the canvas', (tester) async {
       const red = Color(0xFFFF0000);
       final cel = (await tester.runAsync(() => solidImage(16, 9, red)))!;
       addTearDown(cel.dispose);
@@ -626,7 +626,12 @@ void main() {
         image: null,
         drawn: true,
       ));
-      expect(await pixel(tester, waiting, 4, 24), AppColors.washUp);
+      expect(
+        await pixel(tester, waiting, 4, 24),
+        cell,
+        reason: '「회색? … 안생기도록」 — the canvas as before it was drawn, '
+            'not the wash (F-639)',
+      );
     });
 
     testWidgets('a notice of its row paints it again, with what the pictures '

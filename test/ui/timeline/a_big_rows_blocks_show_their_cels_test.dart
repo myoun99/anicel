@@ -356,7 +356,7 @@ void main() {
     });
 
     testWidgets('a cel with no pixels shows its canvas\'s checker on the '
-        'plate; one still to come, the wash a panel waits on', (
+        'plate; one still to come, the checker too', (
       tester,
     ) async {
       final f1 = (await tester.runAsync(() => solidImage(16, 9, red)))!;
@@ -373,9 +373,13 @@ void main() {
         reason: 'its canvas as tall as the strip, cropped at the block\'s '
             'end — not 46 × 26 of it (F-639)',
       );
+      final waiting = await pixel(tester, image, 8 * cell + 3, stripTop + 1);
+      expect(waiting.a, 1.0);
       expect(
-        await pixel(tester, image, 8 * cell + 3, stripTop + 1),
-        AppColors.washUp,
+        waiting,
+        isNot(anyOf(plate, red, AppColors.washUp)),
+        reason: '「회색? … 안생기도록」 — the checker as before it was '
+            'drawn, not the wash (F-639)',
       );
     });
 

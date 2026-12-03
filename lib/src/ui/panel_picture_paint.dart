@@ -158,7 +158,8 @@ Rect panelPictureIn(Rect slot, ui.Image image) => containRect(
 /// A picture the panels' store holds, in its [slot] ([panelPictureIn]) —
 /// or, while it is still to come ([image] null), the wash the slot waits
 /// on: a conte panel's (`StoryboardCutBlocksPainter`) and a big row's cel
-/// (`RowPicture`, I-187), by this one draw.
+/// (`RowPicture`, I-187), by this one draw — a big row hands no picture
+/// still to come (`paintRowPicture`, F-639).
 ///
 /// A thumbnail owns its quality on its own paint
 /// (`layer_image_draw_contract_test`): smoothed, as a picture shown smaller
