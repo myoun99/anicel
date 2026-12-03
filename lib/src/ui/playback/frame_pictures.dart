@@ -796,9 +796,7 @@ class FramePictures implements PlaybackPictures {
   /// and the picture given back would take a key another holds (F-473).
   bool _isThere(FramePictureKey key) =>
       store.holds(key) ||
-      store.holdsWhere(
-        (held) => held.standingFor != null && held.ofTheFrame == key,
-      ) ||
+      store.holdsOneStandingOn(key) ||
       drawsOnlyItsPage(key);
 
   @override

@@ -18,6 +18,7 @@ import '../canvas/fx_plugin_stages.dart';
 import '../debug/picture_writes.dart';
 import '../../services/playback/let_go_wanted_latest.dart';
 import '../canvas/canvas_layer_stack_view.dart';
+import 'stacked_frame_picture.dart' show FramePictureKey;
 
 /// 🚨★★★A FRAME'S ONE PICTURE, ON THE ENGINE (one-picture-per-frame; D7-2-Q3
 /// =a, 유저 2026-10-24 — 「쓸데없는 소재를 만들고 싶지 않은 것 … 극한으로
@@ -282,10 +283,25 @@ class EngineFramePictureStore<K extends Object> {
   final Telling _laidOrLetGo = Telling();
   late final _laidOrLetGoTold = OnceAMicrotask(_laidOrLetGo.tell);
 
+  /// ⛔Written through [_hold] and [_drop] alone (and emptied in
+  /// [_letGoOfAll]): what they count of it ([_standing]) is asked in
+  /// place of a walk over it.
   final Map<K, _Entry> _entries = {};
   final PinCounts<K> _pins = PinCounts<K>();
   final List<_Lay<K>> _lays = [];
   int _clock = 0;
+
+  /// The frames a picture held stands on for a screen
+  /// ([FramePictureKey.standingOn]), each with how many do — what
+  /// [holdsOneStandingOn] answers by.
+  ///
+  /// 🔬↩️It walked every key held, for every frame a playback walk weighs
+  /// that is not held — the frames still to come past the window. The
+  /// Surface Pro 11, the 1500-cut test file's conte played, the walk at
+  /// rest (2026-12-04): that walk was 17% of the UI isolate's samples, a
+  /// pass over some 6,000 pictures for each of thousands of frames (card
+  /// conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file).
+  final Map<K, int> _standing = {};
 
   /// Whether [key]'s picture is there — asked by a warmer and a ready bar
   /// over frames no screen draws now, so unlike [peek] it is no use of the
@@ -293,8 +309,45 @@ class EngineFramePictureStore<K extends Object> {
   /// screen drew last.
   bool holds(K key) => _entries.containsKey(key);
 
-  /// [holds] for every key [test] passes: whether any is there.
-  bool holdsWhere(bool Function(K key) test) => _entries.keys.any(test);
+  /// Whether a picture held stands on [frame] for a screen
+  /// ([FramePictureKey.standingOn]) — none where the keys are not frames'.
+  bool holdsOneStandingOn(K frame) => _standing.containsKey(frame);
+
+  /// [key]'s picture is [entry] from here on; answers the entry it had.
+  _Entry? _hold(K key, _Entry entry) {
+    final there = _entries[key];
+    _entries[key] = entry;
+    if (there == null) {
+      _countStanding(key, 1);
+    }
+    return there;
+  }
+
+  /// [key] holds no picture from here on; answers the entry it had.
+  _Entry? _drop(K key) {
+    final gone = _entries.remove(key);
+    if (gone != null) {
+      _countStanding(key, -1);
+    }
+    return gone;
+  }
+
+  void _countStanding(K key, int by) {
+    final frame = switch (key) {
+      final FramePictureKey standing when standing.standingFor != null =>
+        standing.ofTheFrame as K,
+      _ => null,
+    };
+    if (frame == null) {
+      return;
+    }
+    final now = (_standing[frame] ?? 0) + by;
+    if (now == 0) {
+      _standing.remove(frame);
+    } else {
+      _standing[frame] = now;
+    }
+  }
 
   /// The bytes [key]'s picture keeps, or null where there is none — what a
   /// warmer's walk weighs the window by; no use of the picture either.
@@ -377,7 +430,7 @@ class EngineFramePictureStore<K extends Object> {
       return null;
     }
     final picture = EngineFramePicture._(screen);
-    _entries[key] = _Entry(picture)..lastUsed = ++_clock;
+    _hold(key, _Entry(picture)..lastUsed = ++_clock);
     _laidOrLetGoTold.ask();
     return picture;
   }
@@ -546,13 +599,12 @@ class EngineFramePictureStore<K extends Object> {
   /// [entry] answers to [to] and not [from] from here on; the picture [to]
   /// answered with before is let go — nothing could ask for it again.
   void _moved(_Entry entry, {required K from, required K to}) {
-    _entries.remove(from);
+    _drop(from);
     _answers(to, entry);
   }
 
   void _answers(K key, _Entry entry) {
-    final there = _entries[key];
-    _entries[key] = entry;
+    final there = _hold(key, entry);
     there?.picture._letGo();
   }
 
@@ -606,7 +658,7 @@ class EngineFramePictureStore<K extends Object> {
 
   /// Lets go of [key]'s picture.
   void letGo(K key) {
-    final gone = _entries.remove(key);
+    final gone = _drop(key);
     if (gone != null) {
       gone.picture._letGo();
       _laidOrLetGoTold.ask();
@@ -656,6 +708,7 @@ class EngineFramePictureStore<K extends Object> {
     }
     if (_entries.isNotEmpty) {
       _entries.clear();
+      _standing.clear();
       _laidOrLetGoTold.ask();
     }
   }
@@ -774,7 +827,7 @@ class EngineFramePictureStore<K extends Object> {
       if (lay.done.isCompleted) {
         picture._letGo();
       } else {
-        _entries[lay.key] = _Entry(picture)..lastUsed = ++_clock;
+        _hold(lay.key, _Entry(picture)..lastUsed = ++_clock);
         _laidOrLetGoTold.ask();
         lay.done.complete(picture);
       }

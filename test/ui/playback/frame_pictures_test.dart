@@ -262,6 +262,40 @@ void main() {
     });
   });
 
+  testWidgets('a frame is there by a canvas\'s own picture only while one is '
+      'held — let go of, given back under the frame\'s key, or gone with '
+      'every picture (F-473)', (tester) async {
+    await tester.runAsync(() async {
+      final images = LayerFrameImageCache(frameStore: storeOf(['a', 'b']));
+      addTearDown(images.dispose);
+      final pictures = picturesOf(images);
+      final nodes = pictures.stackOf(at(0));
+      await pictures.readIn(at(0));
+      final key = pictures.keyOf(at(0));
+      final lent = key.standingOn(Object());
+      Future<void> lend() async => expect(
+        await pictures.store.lay(lent, pictures.drawingNow(nodes, at(0)).frame),
+        isNotNull,
+        reason: 'LIVENESS: lent to the canvas',
+      );
+
+      await lend();
+      expect(pictures.has(at(0)), isTrue, reason: '⛔premise: lent');
+      pictures.store.letGo(lent);
+      expect(pictures.has(at(0)), isFalse, reason: 'let go of');
+
+      await lend();
+      pictures.store.move(from: lent, to: key);
+      expect(pictures.store.holds(key), isTrue, reason: '⛔premise: given back');
+      pictures.store.letGo(key);
+      expect(pictures.has(at(0)), isFalse, reason: 'given back, then let go');
+
+      await lend();
+      pictures.store.letGoWithItsTools();
+      expect(pictures.has(at(0)), isFalse, reason: 'gone with every picture');
+    });
+  });
+
   // 🗣️F-569: what an edit left is found wherever the cel stands in the
   // tree — S5_BA's rows are in folders, nested.
   testWidgets('a picture made of a revision an edit left is let go of, its '

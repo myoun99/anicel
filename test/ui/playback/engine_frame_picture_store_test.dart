@@ -152,8 +152,8 @@ void main() {
     expect(shownBy(laid!), want);
     expect(store.peek('a'), same(laid));
     expect(store.bytesOf('a'), picture);
-    expect(store.holdsWhere((key) => key == 'a'), isTrue);
-    expect(store.holdsWhere((key) => key == 'b'), isFalse);
+    expect(store.holds('a'), isTrue);
+    expect(store.holds('b'), isFalse);
   });
 
   test('a key asked for again is one picture, laid once', () async {
