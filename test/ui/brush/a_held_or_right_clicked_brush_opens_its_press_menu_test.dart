@@ -8,8 +8,11 @@ import 'package:anicel/src/models/brush_preset.dart';
 import 'package:anicel/src/models/brush_preset_id.dart';
 import 'package:anicel/src/models/brush_settings.dart';
 import 'package:anicel/src/ui/brush/brush_preset_panel.dart';
+import 'package:anicel/src/ui/theme/app_theme.dart' show AppColors;
 import 'package:anicel/src/ui/widgets/app_tooltip.dart' show SummonedTooltip;
 import 'package:anicel/src/ui/widgets/panel_flyout.dart' show PanelFlyoutItem;
+
+import '../../helpers/app_icon_button_probe.dart';
 
 /// 🗣️the-shared-context-menu-spreads-to-more-panels (유저 2026-12-03: 「이
 /// 공용 우클릭시스템은 점진적으로 확대하고싶어. 일단 브러시나 지우개나 그런
@@ -58,6 +61,15 @@ void main() {
   ) async {
     final host = await pumpHost(tester);
     expect(host.selected, const BrushPresetId('b0'), reason: '⛔premise');
+    // The header's ＋, the row drawn as its button: 「＋가 있는 모든 곳,
+    // 공통적으로」 — its glyph wears the accent.
+    final plus = tester.appIconButton(
+      find.byKey(const ValueKey<String>('brush-preset-save-button')),
+    );
+    expect(
+      (plus.icon, plus.iconColor),
+      (Icons.add, AppColors.addGlyph(enabled: true)),
+    );
 
     await _rightClick(tester, tester.getCenter(cell('b1')));
 

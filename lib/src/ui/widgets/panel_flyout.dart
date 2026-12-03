@@ -526,8 +526,6 @@ Widget flyoutRowButton(
     shortcuts: row.shortcuts,
     tooltip: row.label,
     size: size,
-    danger: row.danger,
-    resets: row.resets,
     icon:
         row.glyph ??
         Icon(
