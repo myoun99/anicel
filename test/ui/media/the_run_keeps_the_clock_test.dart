@@ -46,13 +46,20 @@ void main() {
   const look = Duration(microseconds: 16667);
 
   /// A document of [pages] frames at 24fps, small enough that the
-  /// read-ahead holds all of it.
-  Future<FakePdfDocument> open(WidgetTester tester, {int pages = 30}) async {
+  /// read-ahead holds all of it — the renders of [held] waiting for
+  /// [FakePdfDocument.releaseRender] from the first: ⚠️held before it
+  /// opens, as a run that stands reads ahead (viewer-first-play-stalls-Q1).
+  Future<FakePdfDocument> open(
+    WidgetTester tester, {
+    int pages = 30,
+    Set<int> held = const {},
+  }) async {
     opens += 1;
     final fake = FakePdfDocument(
       pageSizes: List<ui.Size>.filled(pages, const ui.Size(64, 36)),
       framesPerSecond: 24,
     );
+    held.forEach(fake.holdRender);
     PdfRenderService.debugOpenerOverride = (_) async => fake;
     await tester.pumpWidget(
       MaterialApp(
@@ -152,8 +159,7 @@ void main() {
 
   testWidgets('🚨a clock that got ahead stands BEFORE a page that is not '
       'there — never on a page it has not got', (tester) async {
-    final fake = await open(tester);
-    fake.holdRender(5);
+    await open(tester, held: {5});
     await press(tester);
     await readAhead(tester);
 
@@ -195,8 +201,7 @@ void main() {
 
   testWidgets('🚨a run that stood for a page goes on at its rate — it does '
       'not race to make up the time it stood', (tester) async {
-    final fake = await open(tester);
-    fake.holdRender(5);
+    final fake = await open(tester, held: {5});
     await press(tester);
     await looks(tester, 60);
     expect(

@@ -122,6 +122,31 @@ void main() {
     for (final request in fake.renderRequests) request.$1,
   ];
 
+  // 🗣️유저 2026-12-03 (viewer-first-play-stalls-Q1): 「서 있을 때도 미리
+  // 읽는다(캔버스와 같게)」 — the cushion is read before the press, and the
+  // press plays: 🔬on the Surface a first press stood 2.5 s while it was
+  // read after.
+  testWidgets('🚨a run that stands reads ahead, and the press after it '
+      'plays at once', (tester) async {
+    final fake = await openMovie(tester, frames: 12);
+    for (var frame = 0; frame < 24; frame += 1) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(
+      framesAsked(fake).toSet(),
+      {for (var frame = 0; frame < 12; frame += 1) frame},
+      reason: 'every frame of the cushion read while the run stood',
+    );
+
+    await play(tester);
+    await tick(tester);
+    expect(
+      slot.position.value,
+      1,
+      reason: 'frame 1 was there: the first tick turns to it, parking none',
+    );
+  });
+
   testWidgets('🚨one ask with the decoder at a time: the read-ahead waits '
       'behind the frame on screen', (tester) async {
     final fake = await openMovie(tester, frames: 12, held: {0});

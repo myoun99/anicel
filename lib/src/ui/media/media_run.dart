@@ -876,6 +876,20 @@ final class _ReadAhead {
   /// leaves no room beside the one on screen, and a run that asked for
   /// nothing ahead would stand for good. ↩️Such a run turned onto pages that
   /// had not landed — the blank frames the wait exists to refuse.
+  ///
+  /// 🚨…AND IT WALKS WHILE THE RUN STANDS, as the canvas bakes ahead before
+  /// a run plays. 🗣️유저 2026-12-03 (viewer-first-play-stalls-Q1): 「서 있을
+  /// 때도 미리 읽는다(캔버스와 같게)」. 🔬The Surface (검증/서피스 12-03
+  /// 07:5x · 08:4x): a first press after a movie was opened stood 2.53 to
+  /// 2.56 s in four runs of ten — frame 1 not there in its 42 ms, the run
+  /// parked, and a parked run goes on once the cushion is read
+  /// ([MediaRun.fillBuffer]); 0.10 s where frame 1 came in time. ↩️It
+  /// walked only behind a run that played, and the cushion was read after
+  /// the press. ⛔Within the room alone while it stands: no clock waits on
+  /// the page ahead then, and asked whatever the room it would let go of
+  /// the pages beside the one on screen — as the canvas's walk rests where
+  /// no more fits, and makes regardless only what a run that plays waits
+  /// for.
   void walk({
     required ViewerDocument? document,
     required int page,
@@ -883,7 +897,7 @@ final class _ReadAhead {
   }) {
     restingAt = null;
     final scale = _rasters.scale;
-    if (document == null || scale == null || !playing || _rasters.rendering) {
+    if (document == null || scale == null || _rasters.rendering) {
       return;
     }
     final window = math.max(
@@ -898,7 +912,8 @@ final class _ReadAhead {
       if (_rasters.readyAt(ahead, scale)) {
         continue;
       }
-      if (step > 1 && !_rasters.makeRoomFor(ahead, scale, step: step)) {
+      final waitedOn = step == 1 && playing;
+      if (!waitedOn && !_rasters.makeRoomFor(ahead, scale, step: step)) {
         break;
       }
       _rasters.ensureRendered(ahead, scale);
