@@ -1,4 +1,5 @@
 import '../models/bitmap_surface.dart';
+import '../models/bitmap_tile.dart';
 import '../services/cel_shells.dart';
 import 'app_gpu_engine.dart';
 import 'engine_selection_masks.dart';
@@ -91,4 +92,21 @@ final class _TheAppsLedger implements CelShells {
   @override
   bool isWhole(BitmapSurface shell) =>
       EngineTileLedger.opened?.isWhole(shell) ?? false;
+
+  @override
+  Map<int, BitmapTile> shellsOfLaid(
+    List<LaidBlockAt> blocks, {
+    required int tileSize,
+    required Object cel,
+    required BitmapSurface Function() readAgain,
+    required void Function() lost,
+  }) =>
+      EngineTileLedger.opened?.shellsOfLaid(
+        blocks,
+        tileSize: tileSize,
+        cel: cel,
+        readAgain: readAgain,
+        lost: lost,
+      ) ??
+      const {};
 }

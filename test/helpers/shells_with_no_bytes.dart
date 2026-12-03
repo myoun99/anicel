@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
+import 'package:anicel/src/native/tile_blocks.dart';
 import 'package:anicel/src/services/cel_shells.dart';
 
 /// A keeper whose shells hold no bytes here: each tile of one reads what the
@@ -94,6 +95,53 @@ final class ShellsWithNoBytes implements CelShells {
   @override
   bool isWhole(BitmapSurface shell) =>
       whole || shell.tiles.values.every((tile) => !tile.isOnEngine);
+
+  /// How many blocks each look's thaw had stored as a shell's tiles
+  /// ([CelShells.shellsOfLaid]).
+  final storedLaid = <int>[];
+
+  /// Whether a look's thaw is stored as a shell's tiles
+  /// ([CelShells.shellsOfLaid]) — not unless a test says so: one adopted
+  /// is a look's where the engine has no room, the shell made at its let
+  /// go ([shellOf]) the one that test looks at.
+  bool storesLaid = false;
+
+  // As the ledger says it (`EngineTileLedger.shellsOfLaid`): each block
+  // is copied to the engine and given back once the copy has read it —
+  // here, at once —, and none is stored where the engine has no room.
+  @override
+  Map<int, BitmapTile> shellsOfLaid(
+    List<LaidBlockAt> blocks, {
+    required int tileSize,
+    required Object cel,
+    required BitmapSurface Function() readAgain,
+    required void Function() lost,
+  }) {
+    losts.add(lost);
+    if (!storesLaid || !takes) {
+      return const {};
+    }
+    final bytes = BitmapTile.bytesFor(tileSize);
+    final stored = {
+      for (final (:at, :address, :hasInk) in blocks)
+        address: BitmapTile.onEngine(
+          size: tileSize,
+          on: _Held(
+            this,
+            Uint8List.fromList(
+              Pointer<Uint8>.fromAddress(address).asTypedList(bytes),
+            ),
+            () => readAgain().tiles[at]!,
+          ),
+          hasInk: hasInk,
+        ),
+    };
+    for (final address in stored.keys) {
+      TileBlocks.free(Pointer.fromAddress(address));
+    }
+    storedLaid.add(stored.length);
+    return stored;
+  }
 }
 
 /// What reads a tile of [ShellsWithNoBytes]'s shells. A tile made a shell

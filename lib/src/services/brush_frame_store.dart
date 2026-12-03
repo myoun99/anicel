@@ -233,11 +233,16 @@ class BrushFrameStore {
 
   /// [laid] — a kept cel a worker laid behind [standsBehind], the wall it
   /// was asked for ([layCelInWorker]) — adopted here behind this store's
-  /// wall: as it came, unless the wall moved while it was worked out.
+  /// wall: as it came, unless the wall moved while it was worked out. The
+  /// blocks the engine stored ([onEngine]) are the tiles they became there
+  /// ([laidCelSurface]).
   BitmapSurface _adoptedBehind(
     AnicelLaidCel laid,
-    PasteboardReach standsBehind,
-  ) => _behind(laidCelSurface(laid, standsBehind: standsBehind));
+    PasteboardReach standsBehind, {
+    Map<int, BitmapTile> onEngine = const {},
+  }) => _behind(
+    laidCelSurface(laid, standsBehind: standsBehind, onEngine: onEngine),
+  );
 
   /// Moves every picture's wall to [reach] (I-109) — in every tier, hot,
   /// parked and saved, one cel at a time as a resize walks them, so a
@@ -1214,7 +1219,10 @@ class BrushFrameStore {
       // ⛔Not a shell: one read with no door before it is read on the
       // CPU by who asked — a sheet's ink for a file, a row's cels moved
       // — and a shell's tile holds no byte here ([lookAhead] hands
-      // one to a frame, which lays it).
+      // one to a frame, which lays it). ⚠️What a look holds is one
+      // where the engine stored its thaw ([_layThawedAsAShell]), and
+      // is handed so: its tiles read back from their slots — no
+      // measure says what that costs such a reader.
       CelRead.look => _lookedInHand(key),
     };
     if (inHand != null) {
@@ -1277,6 +1285,10 @@ class BrushFrameStore {
     if (looked == null) {
       return null;
     }
+    // A look's thaw is a shell where the engine stored it
+    // ([_layThawedAsAShell]): its tiles wait on the kept bytes as a shell
+    // taken does ([_usedAsItsShell]).
+    _writeDownWhatWaits(key, looked);
     _keepThawed(key, looked);
     return _bakedSurfaces[key];
   }
@@ -2101,7 +2113,7 @@ class BrushFrameStore {
                 () => _thawOnAWorker(
                   key,
                   () => _keptAt(key, canvasSize),
-                  _layThawed,
+                  (blob) => _layThawedAsAShell(key, canvasSize, blob),
                   read: CelRead.look,
                 ),
               )
@@ -2179,6 +2191,23 @@ class BrushFrameStore {
     final kept = _shells[key];
     if (kept != null && !_celShells.isWhole(kept.shell)) {
       _shells.remove(key);
+    }
+  }
+
+  /// The engine let go of a slot a tile of a look's thaw of [key] held
+  /// ([_layThawedAsAShell]): what a look holds of it is handed to no other
+  /// look nor use from here ([_lookedOf]) where it is whole no more, as a
+  /// shell kept for the next look goes then ([_shellLost]) — the next
+  /// thaws it on a worker, where a tile of it read again would decode the
+  /// cel on the thread that draws.
+  void _lookedLost(BrushFrameKey key) {
+    final ref = _kept(key)?.ref;
+    if (ref == null) {
+      return;
+    }
+    final looked = _lookedOf[ref]?.target;
+    if (looked != null && !_celShells.isWhole(looked)) {
+      _lookedOf[ref] = null;
     }
   }
 
@@ -2340,6 +2369,34 @@ class BrushFrameStore {
     return _adoptedBehind(
       await layCelInWorker(blob, reach: reach),
       reach,
+    );
+  }
+
+  /// [blob] — [key]'s kept bytes at [canvasSize] — thawed for a look as
+  /// [_layThawed] thaws it, its blocks stored on the engine as the tiles
+  /// of a shell and given back by hand ([CelShells.shellsOfLaid]): a tile
+  /// whose slot the engine lets go reads the cel's kept bytes again
+  /// ([_readAgain]), as a shell kept for the next look does
+  /// ([_shellOfKept]), and the first slot let go is told to this store
+  /// ([_lookedLost]). A block the engine did not store is adopted.
+  Future<BitmapSurface> _layThawedAsAShell(
+    BrushFrameKey key,
+    CanvasSize canvasSize,
+    AnicelCelBlob blob,
+  ) async {
+    final reach = _pasteboardReach;
+    final laid = await layCelInWorker(blob, reach: reach);
+    final from = _keptBytesOf(key);
+    return _adoptedBehind(
+      laid,
+      reach,
+      onEngine: _celShells.shellsOfLaid(
+        laidBlocksOf(laid),
+        tileSize: laid.tileSize,
+        cel: key.cel,
+        readAgain: () => _readAgain(from, canvasSize),
+        lost: () => _lookedLost(key),
+      ),
     );
   }
 

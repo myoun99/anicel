@@ -1,4 +1,6 @@
 import '../models/bitmap_surface.dart';
+import '../models/bitmap_tile.dart';
+import '../models/tile_coord.dart';
 
 /// What keeps a cel's tiles on the engine once a look lets go of its
 /// pixels here — the engine's tile ledger (card
@@ -39,4 +41,25 @@ abstract interface class CelShells {
   /// asked for already: bytes came here that a rest lets go of, and
   /// nothing stored on the engine since would bring one.
   void restBeforeLong();
+
+  /// [blocks] — a cel's tiles a worker laid, each a native block of a
+  /// tile's bytes ([LaidBlockAt]), of [tileSize] — stored on the engine
+  /// on pages of [cel]'s as the tiles of a shell ([shellOf]: [readAgain]
+  /// and [lost] as there), room made as a screen's store makes it; each
+  /// block given back once the engine's copy has read it. Answers the
+  /// tile each stored became, by its block's address: a block left out is
+  /// still the asker's, to adopt — every one where there is no engine, or
+  /// the engine stores no tile of [tileSize].
+  Map<int, BitmapTile> shellsOfLaid(
+    List<LaidBlockAt> blocks, {
+    required int tileSize,
+    required Object cel,
+    required BitmapSurface Function() readAgain,
+    required void Function() lost,
+  });
 }
+
+/// A tile a worker laid ([CelShells.shellsOfLaid]): where it lies, the
+/// address of the native block holding its bytes, and whether they show
+/// anything — asked by whoever laid them.
+typedef LaidBlockAt = ({TileCoord at, int address, bool hasInk});

@@ -14,6 +14,7 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart' show malloc;
 
 import 'anicel_payload_codec.dart';
+import '../cel_shells.dart';
 import '../../core/on_a_worker.dart';
 import '../../core/read_each_once.dart';
 import '../../models/bitmap_surface.dart';
@@ -498,15 +499,30 @@ void freeLaidCel(AnicelLaidCel laid) {
 /// [laid]'s blocks adopted as its tiles — no pixel is copied here, and a
 /// tile of one colour is made of its word — behind the wall the worker that
 /// laid them made the picture [standsBehind]: none, for one laid as its
-/// bytes were.
+/// bytes were. A block the engine stored ([onEngine], by its address —
+/// `CelShells.shellsOfLaid`) is the tile it became there, and adopted by
+/// nothing: it is the engine's to give back.
 BitmapSurface laidCelSurface(
   AnicelLaidCel laid, {
   PasteboardReach standsBehind = PasteboardReach.whole,
+  Map<int, BitmapTile> onEngine = const {},
 }) => _surfaceOf(
   laid,
-  (pixels, weight) => pixels.adopted(laid.tileSize, weight),
+  (pixels, weight) =>
+      (pixels is LaidBlock ? onEngine[pixels.address] : null) ??
+      pixels.adopted(laid.tileSize, weight),
   standsBehind: standsBehind,
 );
+
+/// [laid]'s tiles held in blocks ([LaidBlock]), each where it lies: what a
+/// look stores on the engine as its shell's (`CelShells.shellsOfLaid`)
+/// before the rest is adopted ([laidCelSurface]'s `onEngine`). A text's
+/// plate is not among them: a shell leaves one as it is ([CelShells.shellOf]).
+List<LaidBlockAt> laidBlocksOf(AnicelLaidCel laid) => [
+  for (final (:x, :y, :pixels) in laid.tiles)
+    if (pixels case LaidBlock(:final address, :final hasInk))
+      (at: TileCoord(x: x, y: y), address: address, hasInk: hasInk),
+];
 
 /// v5 (2026-10-18, F-374-Q8 — 유저 「맞춘다 — 참조 그림은 벽 밖까지
 /// 통째로」): after the texts comes WHERE A FILE'S PICTURE LIES on the cel

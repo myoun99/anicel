@@ -1,0 +1,181 @@
+import 'dart:ffi';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gpu_engine/gpu_engine.dart';
+
+import 'package:anicel/src/models/bitmap_surface.dart';
+import 'package:anicel/src/models/bitmap_tile.dart';
+import 'package:anicel/src/models/canvas_size.dart';
+import 'package:anicel/src/models/tile_coord.dart';
+import 'package:anicel/src/native/app_gpu_engine.dart';
+import 'package:anicel/src/native/engine_tile_ledger.dart';
+import 'package:anicel/src/native/tile_blocks.dart';
+import 'package:anicel/src/services/cel_shells.dart';
+
+import '../helpers/tiles_on_the_engine.dart';
+
+/// 🚨Card conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file
+/// (관제 2026-12-03, D′): a look's thaw is stored on the engine as its
+/// shell ([EngineTileLedger.shellsOfLaid]) — each block a worker laid
+/// given back by hand once the engine's copy has read it, and adopted by
+/// no tile. When a look's thaw goes there is the store's
+/// (a_looks_thaw_is_handed_as_its_shell_test.dart).
+void main() {
+  // A cel by the name a painter gives one.
+  const a = (3, 1);
+  final canvasSize = CanvasSize(width: 2 * gpuTileSide, height: gpuTileSide);
+  final left = TileCoord(x: 0, y: 0);
+  final right = TileCoord(x: 1, y: 0);
+
+  /// A block a worker laid, every byte [value].
+  Pointer<Uint8> aBlockOf(int value) {
+    final block = TileBlocks.alloc(gpuTileBytes);
+    block.asTypedList(gpuTileBytes).fillRange(0, gpuTileBytes, value);
+    return block;
+  }
+
+  LaidBlockAt laidAt(TileCoord at, Pointer<Uint8> block) =>
+      (at: at, address: block.address, hasInk: true);
+
+  BitmapTile aTileOf(int value) => BitmapTile.written(
+    size: gpuTileSide,
+    write: (pixels) => pixels.fillRange(0, gpuTileBytes, value),
+  );
+
+  /// The cel [values] are the tiles of, as its kept bytes hold it.
+  BitmapSurface aCelOf(int leftValue, int rightValue) => BitmapSurface(
+    canvasSize: canvasSize,
+    tileSize: gpuTileSide,
+    tiles: {left: aTileOf(leftValue), right: aTileOf(rightValue)},
+  );
+
+  BitmapSurface neverReadAgain() =>
+      fail('a shell whose slots stand reads nothing again');
+
+  void unheard() {}
+
+  test('🚨each block stored is given back once the engine\'s copy has read '
+      'it, and its shell\'s tile reads its slot — nothing again', () async {
+    final ledger = EngineTileLedger(appGpuEngine);
+    final seven = aBlockOf(7);
+    final nine = aBlockOf(9);
+    final held = TileBlocks.debugHeld(gpuTileBytes);
+
+    final stored = ledger.shellsOfLaid(
+      [laidAt(left, seven), laidAt(right, nine)],
+      tileSize: gpuTileSide,
+      cel: a,
+      readAgain: neverReadAgain,
+      lost: unheard,
+    );
+
+    expect(stored.keys, unorderedEquals([seven.address, nine.address]));
+    for (final tile in stored.values) {
+      expect(ledger.slotOf(tile), isNotNull);
+      expect(tile.isOnEngine, isTrue);
+      expect(tile.hasItsBytesHere, isFalse, reason: 'no byte of it here');
+    }
+    await appGpuEngine.done();
+    await pumpEventQueue();
+    expect(
+      TileBlocks.debugHeld(gpuTileBytes),
+      lessThanOrEqualTo(held - 2),
+      reason: 'both blocks given back',
+    );
+    expect(stored[seven.address]!.pixels, everyElement(7));
+    expect(stored[nine.address]!.pixels, everyElement(9));
+  });
+
+  test('🚨a slot of its shell a full pool lets go is told, once, and its '
+      'tile reads the cel\'s kept bytes again', () async {
+    // A batch of two: the two oldest slots no hold has go, the rest of the
+    // page standing.
+    final ledger = EngineTileLedger(
+      appGpuEngine,
+      byteBudget: 0,
+      roomBatch: 2,
+    );
+    final seven = aBlockOf(7);
+    var told = 0;
+    var readsAgain = 0;
+    final [shell] = ledger
+        .shellsOfLaid(
+          [laidAt(left, seven), laidAt(right, aBlockOf(9))],
+          tileSize: gpuTileSide,
+          cel: a,
+          readAgain: () {
+            readsAgain += 1;
+            return aCelOf(7, 9);
+          },
+          lost: () => told += 1,
+        )
+        .entries
+        .where((stored) => stored.key == seven.address)
+        .map((stored) => stored.value)
+        .toList();
+    await appGpuEngine.done();
+    // The rest of its page, so the next store finds the pool full.
+    final slots = ledger.pool.bytes ~/ gpuTileBytes;
+    final rest = [for (var n = 2; n < slots; n++) aTileOfItsOwn()];
+    ledger.held((hold) => hold.slotsOf(a, rest));
+    expect(told, 0, reason: '⛔premise');
+
+    ledger.held((hold) => hold.slotsOf(a, [aTileOfItsOwn()]));
+
+    expect(ledger.slotOf(shell), isNull, reason: '⛔premise');
+    expect(told, 1, reason: 'the two oldest went, and it is told once');
+    expect(shell.pixels, everyElement(7));
+    expect(readsAgain, 1);
+  });
+
+  test('🚨its own slots stay while room is made for the rest of it', () {
+    final ledger = EngineTileLedger(
+      appGpuEngine,
+      byteBudget: 0,
+      roomBatch: 2,
+    );
+    // A tile no hold has, the oldest: the one slot room is made of.
+    ledger.held((hold) => hold.slotsOf(a, [aTileOfItsOwn()]));
+    final slots = ledger.pool.bytes ~/ gpuTileBytes;
+    // Every other slot of the page but one held as the look's store
+    // comes: room for the rest of it is made of that tile's, and of none
+    // of its own.
+    final others = [for (var n = 2; n < slots; n++) aTileOfItsOwn()];
+    final stored = ledger.held((hold) {
+      hold.slotsOf(a, others);
+      return ledger.shellsOfLaid(
+        [
+          for (var n = 0; n < 3; n++)
+            laidAt(TileCoord(x: n, y: 0), aBlockOf(n + 1)),
+        ],
+        tileSize: gpuTileSide,
+        cel: a,
+        readAgain: neverReadAgain,
+        lost: () => fail('none of its slots goes'),
+      );
+    });
+
+    expect(stored, hasLength(3));
+    for (final tile in stored.values) {
+      expect(ledger.slotOf(tile), isNotNull);
+    }
+  });
+
+  test('a laid cel of a tile size the engine does not store is stored '
+      'nowhere: its blocks stay the asker\'s', () {
+    final ledger = EngineTileLedger(appGpuEngine);
+    final block = aBlockOf(7);
+    addTearDown(() => TileBlocks.free(block));
+
+    final stored = ledger.shellsOfLaid(
+      [laidAt(left, block)],
+      tileSize: gpuTileSide * 2,
+      cel: a,
+      readAgain: neverReadAgain,
+      lost: unheard,
+    );
+
+    expect(stored, isEmpty);
+    expect(ledger.slotCount, 0);
+  });
+}

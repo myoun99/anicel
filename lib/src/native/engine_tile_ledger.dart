@@ -15,6 +15,7 @@ import '../models/tile_coord.dart';
 import '../services/cel_shells.dart';
 import 'app_gpu_engine.dart';
 import 'engine_selection_masks.dart';
+import 'tile_blocks.dart';
 import 'tiles_at_rest.dart';
 import 'tiles_stood_on.dart';
 
@@ -518,6 +519,93 @@ final GpuEngine _engine;
     if (loose.isNotEmpty) {
       _put(_cels.putIfAbsent(cel, pool.cel), loose);
     }
+  }
+
+  /// 🚨A LOOK'S THAW IS STORED HERE AS ITS SHELL, ITS BLOCKS GIVEN BACK BY
+  /// HAND ([CelShells.shellsOfLaid]): each block stored as a shell's tile
+  /// is given back once the engine's copy has read it ([GpuPool.store]'s
+  /// `read`) — no tile ever held it, so nothing reads it after — and its
+  /// slot is [lost]'s to tell of, as a shell's is ([shellOf]). Room is
+  /// made as a screen's store makes it ([_allPlaced]), the store's own
+  /// slots held while it is ([held]); a block left out where the device
+  /// refuses room is answered with none, the asker's to adopt.
+  ///
+  /// 🗣️관제 (2026-12-03, card
+  /// conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file,
+  /// D′). ↩️Till then a look's thaw adopted every block as its tile's
+  /// (`laidCelSurface`), freed as the collector found the tile. 🔬The
+  /// Surface, a copy of the 1,500-cut file, its conte played: it thaws
+  /// cels it has not looked at every frame — 1,095 in 13 s, some 8.7 ms
+  /// each on a worker (h46) —; their blocks' weight was 345 to 469 MB/s
+  /// of what the collector promoted (h44), and the process stood at 2.7
+  /// GB after ten seconds, 6.3 with that weight told nowhere (h34) — the
+  /// blocks of tiles let go waiting for the collector.
+  @override
+  Map<int, BitmapTile> shellsOfLaid(
+    List<LaidBlockAt> blocks, {
+    required int tileSize,
+    required Object cel,
+    required BitmapSurface Function() readAgain,
+    required void Function() lost,
+  }) {
+    if (tileSize != gpuTileSide || blocks.isEmpty) {
+      return const {};
+    }
+    final kept = _KeptCel(readAgain, lost);
+    final shells = [
+      for (final (:at, address: _, :hasInk) in blocks)
+        BitmapTile.onEngine(
+          size: gpuTileSide,
+          on: _ShellPixels(this, kept, at),
+          hasInk: hasInk,
+        ),
+    ];
+    final poolCel = _cels.putIfAbsent(cel, pool.cel);
+    // 🚨What a store took, whatever becomes of its slot: the blocks given
+    // back ([put]'s `read`) are these and no other, so none answered as
+    // the asker's to adopt is one given back.
+    final stored = <int, BitmapTile>{};
+    int put(int from) {
+      final going = blocks.sublist(from);
+      // Told before the store answers where it stored none: none is
+      // given back then.
+      var took = 0;
+      took = _putFrom(
+        poolCel,
+        shells.sublist(from),
+        going,
+        (block) => Pointer<Uint8>.fromAddress(block.address),
+        shell: kept,
+        read: () {
+          for (final block in going.take(took)) {
+            TileBlocks.free(Pointer.fromAddress(block.address));
+          }
+        },
+      );
+      for (var at = from; at < from + took; at++) {
+        stored[blocks[at].address] = shells[at];
+      }
+      return took;
+    }
+
+    // Its own slots held while room is made for the rest: a store would
+    // make room of the tiles it has just stored.
+    held((hold) {
+      hold._keys.addAll(shells.map((shell) => shell.pixelsKey));
+      try {
+        _allPlaced(
+          blocks.length,
+          put(0),
+          put,
+          (took) =>
+              'the device stores $took of the ${blocks.length} tiles a '
+              'look laid',
+        );
+      } on TileRoomRefused {
+        // Those left out are adopted, as a look's thaw always was.
+      }
+    });
+    return stored;
   }
 
   /// A shell's tile of [tile]'s pixels, read through [pixels], given
@@ -2053,14 +2141,28 @@ final GpuEngine _engine;
 
   /// Stores [tiles] in one store and gives each landed its slot; how many
   /// landed, the first of them.
-  int _put(int cel, List<BitmapTile> tiles) {
-    final slots = pool.store(
-      cel,
-      [for (final tile in tiles) _storedFrom(tile)],
-      _bytesOf,
-    );
+  int _put(int cel, List<BitmapTile> tiles) => _putFrom(
+    cel,
+    tiles,
+    [for (final tile in tiles) _storedFrom(tile)],
+    _bytesOf,
+  );
+
+  /// [_put], each of [tiles] stored from what [from] holds at the same
+  /// place, where [bytesOf] says — a tile's own bytes ([_storedFrom]), or
+  /// a block a worker laid ([shellsOfLaid]) — its slot [shell]'s to tell
+  /// of where it is a shell's tile; [read] as [GpuPool.store] tells it.
+  int _putFrom<T extends Object>(
+    int cel,
+    List<BitmapTile> tiles,
+    List<T> from,
+    Pointer<Uint8> Function(T from) bytesOf, {
+    _KeptCel? shell,
+    void Function()? read,
+  }) {
+    final slots = pool.store(cel, from, bytesOf, read: read);
     for (var at = 0; at < slots.length; at++) {
-      _give(tiles[at], slots[at]);
+      _give(tiles[at], slots[at]).shell = shell;
     }
     // ⛔Not where none landed: a rest that stores what it can
     // ([lay]) would, on a full pool, ask for the rest after it for

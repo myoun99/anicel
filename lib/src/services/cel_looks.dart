@@ -26,6 +26,17 @@ import 'brush_frame_store.dart';
 /// (`HeldPictures`). Apart while they are two — a picture is made in turns
 /// and let go by hand, a cel's pixels are read at once and left to the
 /// collector. A third is where they share a law.
+/// ↩️「Left to the collector」 till 2026-12-03: a kept cel a look thaws
+/// off the UI thread is stored on the engine as its shell, its blocks
+/// given back by hand once the engine's copy has read them
+/// (`BrushFrameStore.lookAhead`, `CelShells.shellsOfLaid` — 관제, card
+/// conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file, D′);
+/// only one the engine has no room for is still the collector's. 🔬The
+/// Surface, a copy of the 1,500-cut file, its conte played: 1,095 cels
+/// thawed in 13 s (h46), their blocks 345 to 469 MB/s of what the
+/// collector promoted (h44), the process at 2.7 GB after ten seconds
+/// and 6.3 with that weight told nowhere (h34). The pictures are let go
+/// by hand still, and their law apart.
 ///
 /// 🚨WHAT A FRAME READS AHEAD IS ITS OWN UNTIL IT IS DRAWN ([ahead]): a
 /// kept cel is thawed off the UI thread ([BrushFrameStore.lookAhead]) before

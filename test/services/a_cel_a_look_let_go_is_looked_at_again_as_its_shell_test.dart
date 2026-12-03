@@ -364,4 +364,15 @@ final class _Shells implements CelShells {
 
   @override
   bool isWhole(BitmapSurface shell) => whole;
+
+  // A look's thaw is adopted whole, as where there is no engine: these
+  // look at what is kept of one let go.
+  @override
+  Map<int, BitmapTile> shellsOfLaid(
+    List<LaidBlockAt> blocks, {
+    required int tileSize,
+    required Object cel,
+    required BitmapSurface Function() readAgain,
+    required void Function() lost,
+  }) => const {};
 }
