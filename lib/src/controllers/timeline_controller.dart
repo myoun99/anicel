@@ -1,6 +1,7 @@
 import 'dart:collection';
 import 'dart:math' as math;
 
+import '../models/attached_layer_resolve.dart' show isSyncedAttachedLayer;
 import '../models/audio_clip.dart';
 import '../models/block_run_lead_edge.dart';
 import '../models/block_run_move.dart';

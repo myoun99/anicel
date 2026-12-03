@@ -11,6 +11,15 @@ class _TimelineFrameNames {
   final TimelineController _controller;
 
   bool canRenameFrameAt({required Layer layer, required int frameIndex}) {
+    // 🚨F-646 (유저 2026-12-04: 「이름 못바꾸는 어태치 싱크행에서 편집버튼
+    // 활성화되버리는데 활성화안되서 못쓰게하도록」): A SYNCED attach row's
+    // cels are mirrors, unnameable — the row prints its base's names
+    // (UI-R24 #2, `FrameVerbs.frameNameForLayer`), as auto-naming already
+    // reads (`rowNumbersItsDrawings`). ↩️This answered yes there, and the
+    // Edit button lit over a name it could not change.
+    if (isSyncedAttachedLayer(layer)) {
+      return false;
+    }
     // Ghost cells RESOLVE to their anchor cel deliberately (UI-R19b,
     // user decision): renaming from a repeat instance renames the
     // source — a feature, not a leak. Only DELETE stays refused on
