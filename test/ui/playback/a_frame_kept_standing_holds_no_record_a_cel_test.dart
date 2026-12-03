@@ -39,7 +39,7 @@ void main() {
 
     expect(kept, isNotNull, reason: '⛔premise: they are kept as one');
     final fields = RegExp(
-      r'^  final (.+?) _\w+;$',
+      r'^  (?:late )?final (.+?) _\w+(?: = .*)?;$',
       multiLine: true,
     ).allMatches(kept!.group(1)!).map((field) => field.group(1)).toList();
     expect(fields, ['List<BrushFrameKey>', 'List<int>']);
