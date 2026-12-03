@@ -229,6 +229,16 @@ void main() {
     expect(EngineTileLedger.instance.debugAsks(TilesStoodOn.app), isTrue);
   });
 
+  test('a ledger stands the looks where it asks what is stood on', () {
+    final stoodOn = TilesStoodOn();
+    final ledger = EngineTileLedger(appGpuEngine, stoodOn: stoodOn);
+    final looks = Object();
+
+    ledger.standsOn(looks, () => const []);
+
+    expect(stoodOn.debugStands(looks), isTrue);
+  });
+
   test('a laid cel of a tile size the engine does not store is stored '
       'nowhere: its blocks stay the asker\'s', () {
     final ledger = EngineTileLedger(appGpuEngine);
