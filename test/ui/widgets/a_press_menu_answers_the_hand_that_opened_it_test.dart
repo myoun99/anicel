@@ -21,6 +21,7 @@ void main() {
   Future<void> pumpRegion(
     WidgetTester tester, {
     Alignment alignment = Alignment.topCenter,
+    int fillers = 0,
   }) async {
     picked = [];
     closed = 0;
@@ -64,6 +65,7 @@ void main() {
                             ),
                           ),
                         ),
+                        for (var i = 0; i < fillers; i++) row('filler-$i'),
                         PanelFlyoutItem(
                           keyValue: 'more',
                           label: 'more',
@@ -168,6 +170,41 @@ void main() {
           tester.getRect(row(key)).contains(pressPoint(tester)),
           isFalse,
           reason: '$alignment: $key',
+        );
+      }
+      await hand.up();
+      await hand.removePointer();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+    }
+  });
+
+  testWidgets('a list taller than the window, standing over the hand\'s '
+      'height, still has no row under the hand — by either edge', (
+    tester,
+  ) async {
+    for (final alignment in [Alignment.centerLeft, Alignment.centerRight]) {
+      await pumpRegion(tester, alignment: alignment, fillers: 40);
+      final hand = await rightButtonDown(tester);
+      final rows = find.byType(PopupMenuItem<PanelFlyoutItem>).evaluate();
+      final at = pressPoint(tester);
+      Rect rectOf(Element row) {
+        final box = row.renderObject! as RenderBox;
+        return box.localToGlobal(Offset.zero) & box.size;
+      }
+
+      expect(
+        rows.any(
+          (row) => rectOf(row).top <= at.dy && at.dy < rectOf(row).bottom,
+        ),
+        isTrue,
+        reason: '⛔premise: $alignment — a row stands at the hand\'s height',
+      );
+      for (final row in rows) {
+        expect(
+          rectOf(row).contains(at),
+          isFalse,
+          reason: '$alignment: ${row.widget.key}',
         );
       }
       await hand.up();

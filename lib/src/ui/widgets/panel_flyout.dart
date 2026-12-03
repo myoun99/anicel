@@ -891,7 +891,7 @@ Future<void> _showFlyout(
       onLift: (lift) {
         pointing.pointAt(null);
         final row = lift == null ? null : _rowUnder(lift);
-        if (lift != null && row != null && row.enabled) {
+        if (lift != null && row != null) {
           // After the lift is done with: the click is a press of its own.
           scheduleMicrotask(() => _clickAt(lift, hand.down));
         }
@@ -1009,16 +1009,9 @@ class _Pointing {
 
 /// A row as a held press finds it under the hand ([_rowUnder]).
 class _PointedRow {
-  const _PointedRow({
-    required this.key,
-    required this.enabled,
-    required this.point,
-  });
+  const _PointedRow({required this.key, required this.point});
 
   final String key;
-
-  /// Whether a click on it does anything.
-  final bool enabled;
 
   /// What pointing at it does — the hover's own report.
   final VoidCallback point;
@@ -1304,7 +1297,6 @@ class _HoverReporter extends StatelessWidget {
     child: MetaData(
       metaData: _PointedRow(
         key: entry.keyValue,
-        enabled: entry.enabled,
         point: () => _report(context),
       ),
       child: entry.submenuBuilder == null
