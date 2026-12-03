@@ -35,7 +35,19 @@ enum StrokeDid {
   frames('frames'),
 
   /// A raster of Flutter's finished.
-  rasters('raster');
+  rasters('raster'),
+
+  /// A batch of what the engine alone held was copied here
+  /// (`EngineTileLedger.copyHereABatch` — what a rest of the hand asks).
+  copied('copied'),
+
+  /// A batch of tiles was folded (`EngineTileLedger.foldABatch` — what a
+  /// rest of the hand asks).
+  folded('folded'),
+
+  /// The stroke's overlay came to show none of the tiles it showed
+  /// (`ActiveStrokeOverlayModel.showStaged` · `reset`).
+  cleared('cleared');
 
   const StrokeDid(this.row);
 
@@ -47,7 +59,8 @@ enum StrokeDid {
 /// its press, [spans] spans of [spanMicros] each, and in each how many pen
 /// samples it took, how many times dabs were queued, steps laid and held,
 /// screens' frames asked for, turned back, begun and put up, frames of the
-/// app's built and rasters of Flutter's finished ([StrokeDid]).
+/// app's built and rasters of Flutter's finished, batches copied here and
+/// folded at rest, and the overlay emptied ([StrokeDid]).
 ///
 /// 🚨COUNTED ALWAYS — the debug window up or not; the window only writes
 /// it down, opened after the fact.
@@ -72,9 +85,15 @@ abstract final class StrokeByTheSpan {
   /// How long a span is: three frames of 60 Hz.
   static const int spanMicros = 50000;
 
-  /// How many spans are counted from a press: 1.2 s — a short stroke and
-  /// what stands after its lift.
-  static const int spans = 24;
+  /// How many spans are counted from a press: 2.4 s — a short stroke and
+  /// what stands after its lift, and a shape held still past its drag.
+  /// 🔬F-642 (검증/서피스 2026-12-04 04:2x, a Surface Pro 11, a profile
+  /// build of effe43ffb): a rectangle dragged 0.45 s and held went from
+  /// the screen at its press +1.26–1.33 s, six of six — past the last of
+  /// 24 spans, so nothing counted said what came then; with the rows of
+  /// what comes at rest ([StrokeDid.copied] · [StrokeDid.folded]) and of
+  /// the overlay emptied ([StrokeDid.cleared]). ↩️24 (1.2 s) till then.
+  static const int spans = 48;
 
   /// The wall's clock, in microseconds: the one a raster's finish is told
   /// by after the fact (`FramePhase.rasterFinishWallTime`).

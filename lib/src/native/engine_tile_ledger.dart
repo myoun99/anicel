@@ -8,6 +8,7 @@ import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart' show Listenable, visibleForTesting;
 import 'package:gpu_engine/gpu_engine.dart';
 
+import '../core/stroke_by_the_span.dart';
 import '../core/telling.dart';
 import '../core/zero_bytes.dart';
 import '../models/bitmap_surface.dart';
@@ -1985,6 +1986,7 @@ final GpuEngine _engine;
       }
       blocks.free(block);
     }
+    StrokeByTheSpan.did(StrokeDid.copied);
     return asked.length == copyBatch;
   }
 
@@ -2113,6 +2115,9 @@ final GpuEngine _engine;
     final past = bytesPastTheBudget;
     final folded = await pool.fold(kernels, foldBatch);
     _tellIfThePastMovedFrom(past);
+    if (folded > 0) {
+      StrokeByTheSpan.did(StrokeDid.folded);
+    }
     return folded > 0;
   }
 

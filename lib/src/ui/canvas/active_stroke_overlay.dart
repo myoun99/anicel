@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 
 import '../../core/rgba_premultiply.dart';
+import '../../core/stroke_by_the_span.dart';
 import '../../core/sync_image_upload.dart';
 import '../../models/bitmap_surface.dart';
 import '../../models/bitmap_tile.dart';
@@ -372,13 +373,23 @@ class ActiveStrokeOverlayModel extends ChangeNotifier {
   /// of everything this overlay showed, in ONE notification, so the old
   /// stroke and the new never share a frame.
   void showStaged(List<BrushDab> strokeDabs) {
+    final showed = _shown.isNotEmpty;
     _clearTiles();
     _shown.addAll(_staged);
     _staged.clear();
     dabs
       ..clear()
       ..addAll(strokeDabs);
+    _countedIfEmptied(showed);
     notifyListeners();
+  }
+
+  /// The overlay emptied, where it [showed] tiles, is counted by the span
+  /// ([StrokeDid.cleared]).
+  void _countedIfEmptied(bool showed) {
+    if (showed && _shown.isEmpty) {
+      StrokeByTheSpan.did(StrokeDid.cleared);
+    }
   }
 
   /// Drops what [stageRegion] made and [showStaged] has not shown: a stroke
@@ -673,11 +684,13 @@ class ActiveStrokeOverlayModel extends ChangeNotifier {
   /// Clears the overlay and retires its tile pictures; the single
   /// notification makes the handoff to the committed tiles atomic.
   void reset() {
+    final showed = _shown.isNotEmpty;
     _clearTiles();
     dropStaged();
     preBlendBase = null;
     dabs.clear();
     _fillRange = null;
+    _countedIfEmptied(showed);
     notifyListeners();
   }
 
