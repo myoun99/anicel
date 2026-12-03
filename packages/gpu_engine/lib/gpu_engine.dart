@@ -1233,11 +1233,18 @@ class GpuPool implements _OfAnEngine {
   /// `gpu_engine_pool_store`, has why): so [tiles], what keeps their bytes
   /// where [bytesOf] says, are held here till that copy has read them, and
   /// the places of a copy that failed are handed to [onUnwritten].
+  ///
+  /// [read] is told once that copy has read them, written or not — at once
+  /// where none was stored: the bytes are the caller's again, to free by
+  /// hand (a look's thaw stored as its shell, `EngineTileLedger
+  /// .shellsOfLaid`). Those of the tiles past the ones stored were never
+  /// the copy's.
   List<GpuTile> store<T extends Object>(
     int cel,
     List<T> tiles,
-    Pointer<Uint8> Function(T tile) bytesOf,
-  ) {
+    Pointer<Uint8> Function(T tile) bytesOf, {
+    void Function()? read,
+  }) {
     return using((arena) {
       final count = tiles.length;
       final at = arena<Pointer<Uint8>>(_held(count));
@@ -1251,7 +1258,7 @@ class GpuPool implements _OfAnEngine {
       // hands its block to the next tile made (BitmapTile.readPixels).
       // ⛔No assert: it goes from a release build, and so would the hold.
       final stored = _stores.handing(
-        (pool: this, held: tiles),
+        (pool: this, held: tiles, read: read),
         (number) => rust.poolStore(
           _pool,
           _engine._engine,
@@ -1264,6 +1271,10 @@ class GpuPool implements _OfAnEngine {
           number,
         ),
       );
+      // None handed over is told of by nothing ([_Told.handing]).
+      if (stored <= 0) {
+        read?.call();
+      }
       return [
         for (var tile = 0; tile < stored; tile++)
           (page: pages[tile], slot: slots[tile]),
@@ -1277,12 +1288,13 @@ class GpuPool implements _OfAnEngine {
 
   /// What the stores on their way hold ([store]) till their copy has read
   /// them, and how the engine's thread tells this isolate one has: by its
-  /// number, and whether it wrote them.
-  static final _stores = _Told<({GpuPool pool, List<Object> held})>((
-    _,
-    stored,
-    written,
-  ) {
+  /// number, and whether it wrote them — and whoever waits to have the
+  /// bytes back is told so.
+  static final _stores =
+      _Told<
+        ({GpuPool pool, List<Object> held, void Function()? read})
+      >((_, stored, written) {
+    stored.read?.call();
     final pool = stored.pool;
     if (written || pool._isFreed) {
       return;
