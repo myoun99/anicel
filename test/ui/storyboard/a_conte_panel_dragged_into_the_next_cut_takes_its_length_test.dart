@@ -75,7 +75,7 @@ Cut _cut(EditorSessionManager session, String id) => session.repository
 List<(int, String)> _panels(EditorSessionManager session, String cut) => [
   for (final entry
       in _cut(session, cut).layers.single.timeline.entries)
-    if (!entry.value.ghost) (entry.key, entry.value.frameId!.value),
+    if (!entry.value.ghost) (entry.key, entry.value.frameId!.spelling),
 ];
 
 void main() {

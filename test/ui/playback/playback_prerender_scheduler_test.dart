@@ -1026,7 +1026,7 @@ void main() {
             pollUntil(() => asked.containsAll(frames));
         Future<void> letThrough(FrameId frame) async {
           final before = gpu.rastered;
-          gpu.letThrough(int.parse(frame.value.substring(1)));
+          gpu.letThrough(int.parse(frame.spelling.substring(1)));
           await pollUntil(() => gpu.rastered > before);
         }
 

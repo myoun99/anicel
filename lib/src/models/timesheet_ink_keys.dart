@@ -54,7 +54,7 @@ BrushFrameKey? timesheetInkKeyOfCut(BrushFrameKey key, CutId cutId) {
     return null;
   }
   final prefix = _pageFramePrefix(key.cutId);
-  final frame = key.frameId.value;
+  final frame = key.frameId.spelling;
   final page = frame.startsWith(prefix)
       ? int.tryParse(frame.substring(prefix.length))
       : null;

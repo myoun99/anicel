@@ -52,7 +52,7 @@ void main() {
         rows().whereType<CanvasActiveLayerRow>().firstOrNull;
     List<(String, String)> images() => [
       for (final request in rows().whereType<CanvasLayerImageRequest>())
-        (request.frameKey.layerId.value, request.frameKey.frameId.value),
+        (request.frameKey.layerId.value, request.frameKey.frameId.spelling),
     ];
     expect(liveRow()?.frameKey?.frameId, baseCel, reason: 'the premise');
 

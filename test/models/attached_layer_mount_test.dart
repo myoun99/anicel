@@ -51,7 +51,7 @@ Layer _row(
 List<(int, int, String)> _blocks(Layer layer) => [
   for (final entry in layer.timeline.entries)
     if (!entry.value.ghost)
-      (entry.key, entry.value.length!, entry.value.frameId!.value),
+      (entry.key, entry.value.length!, entry.value.frameId!.spelling),
 ];
 
 void main() {

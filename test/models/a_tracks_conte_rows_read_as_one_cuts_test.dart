@@ -66,7 +66,7 @@ Cut _cut(String id, int duration, {Map<int, int>? conte, Map<int, int>? over,
 /// The cels [row] shows, by where they start.
 Map<int, String> _cels(Layer row) => {
   for (final MapEntry(:key, :value) in row.timeline.entries)
-    key: value.frameId!.value,
+    key: value.frameId!.spelling,
 };
 
 ConteTrackLines _lines(List<Cut> cuts) => ConteTrackLines.of(_track, [

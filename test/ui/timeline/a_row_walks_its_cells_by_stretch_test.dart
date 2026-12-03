@@ -219,7 +219,7 @@ void main() {
               exposedFrameIdAt(
                 layer.timeline,
                 frameIndex,
-              )?.value.endsWith('+') ??
+              )?.spelling.endsWith('+') ??
               false,
           cannotRead: (_, _) => false,
           revision: CelContentRevision.everyRow(worked),

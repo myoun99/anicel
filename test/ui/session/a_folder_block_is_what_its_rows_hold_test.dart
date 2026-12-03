@@ -1138,7 +1138,7 @@ void main() {
           () {
         final (s, mirror) = mirrored();
         final cel = _layer(s, mirror.value).timeline[0]!.frameId!;
-        _draw(s, mirror.value, cel.value);
+        _draw(s, mirror.value, cel.spelling);
 
         s.rangeMove.updateFrameRangeMoveDrag(frameDelta: 6);
 

@@ -110,7 +110,7 @@ void main() {
             .layers
             .single
             .frames)
-      frame.id.value,
+      frame.id.spelling,
   ];
 
   void convert(ProjectRepository repository, HistoryManager history) =>

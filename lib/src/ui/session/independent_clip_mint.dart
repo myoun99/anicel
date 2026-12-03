@@ -3,7 +3,7 @@ import '../../models/audio_clip.dart';
 import '../../models/bitmap_surface.dart';
 import '../../models/brush_frame_key.dart';
 import '../../models/conte/conte_ink_keys.dart'
-    show conteHandwritingOfACopy, conteInkRowKey, conteInkRowLayerId;
+    show conteHandwritingOfACopy, conteInkRowKey;
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/frame.dart';
@@ -18,6 +18,7 @@ import '../../services/brush_frame_store.dart';
 import '../../services/command.dart' show WorkAhead;
 import '../../services/editing/cut_duplicate_helpers.dart'
     show duplicateFrameContent;
+import '../../services/editing/run_id_mint.dart' show mintConteInkId;
 import 'session_roles.dart';
 
 /// A run of cells re-cut as CELS OF ITS OWN: every distinct source cel the
@@ -242,7 +243,7 @@ placedClipFor({
   };
   final written = conteHandwritingOfACopy(
     placed.clip.exposures,
-    () => ids.mintFrameId(conteInkRowLayerId).value,
+    mintConteInkId,
   );
   return (
     clip: placed.clip.withExposures(written.exposures),

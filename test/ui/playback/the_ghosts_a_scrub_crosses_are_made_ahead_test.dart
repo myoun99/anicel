@@ -117,7 +117,7 @@ void main() {
     for (final node in nodes)
       switch (node) {
         CompositeLeaf(payload: final CanvasLayerImageRequest ghost) => (
-          ghost.frameKey.frameId.value,
+          ghost.frameKey.frameId.spelling,
           ghost.tint,
           ghost.opacity,
         ),
@@ -134,7 +134,7 @@ void main() {
         .ghostsAt(session.requireActiveCut, frame, null)
         .values)
       for (final ghost in ghosts)
-        (ghost.frameId.value, ghost.tint, ghost.opacity),
+        (ghost.frameId.spelling, ghost.tint, ghost.opacity),
   ];
 
   Future<void> warmed(EditorSessionManager session) async {

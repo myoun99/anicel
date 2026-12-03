@@ -973,8 +973,8 @@ void main() {
         .cutById(cut1)!
         .layers
         .singleWhere((layer) => layer.kind == LayerKind.instruction);
-    final drawn = direction.frames.single.id.value;
-    final pillKey = 'export-cels-direction-inst-$drawn';
+    final drawn = direction.frames.single.id;
+    final pillKey = 'export-cels-direction-inst-${drawn.spelling}';
 
     expect(
       pill(tester, 'export-cels-kind-direction').selected,
@@ -987,7 +987,10 @@ void main() {
     await standOn(tester, 'a');
     await tapKey(tester, pillKey);
     expect(deltaOf(session)?.directionOver, {
-      (cel: ref('a', 'f1'), direction: ref('inst', drawn)),
+      (
+        cel: ref('a', 'f1'),
+        direction: (row: const LayerId('inst'), cel: drawn),
+      ),
     });
     expect(pill(tester, pillKey).selected, isTrue);
     expect(

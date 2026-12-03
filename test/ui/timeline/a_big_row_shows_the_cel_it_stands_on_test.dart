@@ -117,7 +117,7 @@ void main() {
         originalSize: () => const ui.Size(1920, 1080),
         render: (_, _, _, _) => solidImage(2, 2, Colors.black),
         renderCel: (_, cel, _, _) {
-          drawn.add(cel.frameId.value);
+          drawn.add(cel.frameId.spelling);
           return solidImage(2, 2, Colors.black);
         },
         invalidationHub: hub,
@@ -277,7 +277,7 @@ void main() {
         originalSize: () => const ui.Size(1920, 1080),
         render: (_, _, _, _) => solidImage(2, 2, Colors.black),
         renderCel: (_, cel, frameIndex, _) {
-          drawn.add((cel.frameId.value, frameIndex));
+          drawn.add((cel.frameId.spelling, frameIndex));
           return solidImage(2, 2, Colors.black);
         },
         invalidationHub: s.renderCaches.cacheInvalidationHub,

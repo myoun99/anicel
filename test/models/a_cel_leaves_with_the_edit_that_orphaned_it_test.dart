@@ -14,7 +14,7 @@ void main() {
       Frame(id: FrameId(id), duration: 1);
 
   List<String> celsOf(Layer row) => [
-    for (final frame in row.frames) frame.id.value,
+    for (final frame in row.frames) frame.id.spelling,
   ];
 
   final before = Layer(

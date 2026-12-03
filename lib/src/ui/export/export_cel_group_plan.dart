@@ -231,7 +231,7 @@ class ExportCelSheet extends ExportListSheet {
   bool get guidesLaid => look.guidesLaid;
 
   @override
-  String get idValue => frame.id.value;
+  String get idValue => frame.id.spelling;
 
   /// What the hand did to a drawing is kept with the cut that lists it.
   @override

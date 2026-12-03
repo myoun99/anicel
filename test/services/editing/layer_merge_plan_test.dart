@@ -1954,7 +1954,7 @@ void main() {
 
     /// The cels [picture] is laid of, bottom → top.
     List<String> laidOf(BlockMergePicture picture) => [
-      for (final cel in picture.cels) cel.value,
+      for (final cel in picture.cels) cel.spelling,
     ];
 
     /// [id]'s blocks `start: (length, cel name)`, each [marks] as given.

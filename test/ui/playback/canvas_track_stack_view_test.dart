@@ -111,7 +111,7 @@ void main() {
   ];
 
   String? toldFrame(FramePictureView picture) =>
-      stackedCelsOf(picture.nodes).single.frameId.value;
+      stackedCelsOf(picture.nodes).single.frameId.spelling;
 
   ({ValueNotifier<int?> frame, List<StoryboardTimelineLayoutEntry> layout})
   fixture() => (

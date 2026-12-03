@@ -19,19 +19,29 @@ const String _movieCelMark = '@m';
 
 /// The movie cel [elapsed] project frames into the movie [held] holds.
 FrameId movieCelFrameId(FrameId held, int elapsed) =>
-    FrameId('${held.value}$_movieCelMark$elapsed');
+    FrameId('${held.spelling}$_movieCelMark$elapsed');
 
 /// [id]'s held cel and position when it names a movie cel; null otherwise.
+///
+/// A movie cel is spelled ([movieCelFrameId]); a counted id never is one,
+/// and answers before a string is made of it.
 ({FrameId held, int elapsed})? movieCelOf(FrameId id) {
-  final at = id.value.lastIndexOf(_movieCelMark);
+  final spelled = id.value;
+  if (spelled is! String) {
+    return null;
+  }
+  final at = spelled.lastIndexOf(_movieCelMark);
   if (at <= 0) {
     return null;
   }
-  final elapsed = int.tryParse(id.value.substring(at + _movieCelMark.length));
+  final elapsed = int.tryParse(spelled.substring(at + _movieCelMark.length));
   if (elapsed == null || elapsed < 0) {
     return null;
   }
-  return (held: FrameId(id.value.substring(0, at)), elapsed: elapsed);
+  return (
+    held: FrameId.ofSpelling(spelled.substring(0, at)),
+    elapsed: elapsed,
+  );
 }
 
 /// Whether [layer] is a MOVIE kept as a reference: its one cel has no pixels

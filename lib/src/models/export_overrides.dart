@@ -269,7 +269,7 @@ class ExportCelsCutDelta {
 
   static ExportCelRef _refFromJson(Map<String, dynamic> json) => (
     row: theOne(LayerId(json['row'] as String)),
-    cel: theOne(FrameId(json['cel'] as String)),
+    cel: FrameId.read(json['cel']),
   );
 
   /// One spelling whatever order the hand worked in, so a saved file does

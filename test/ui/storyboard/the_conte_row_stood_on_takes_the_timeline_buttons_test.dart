@@ -137,7 +137,7 @@ void main() {
   /// The row's blocks as `key: (cel, length)`.
   Map<int, (String, int)> blocksOf(EditorSessionManager session) => {
     for (final MapEntry(:key, :value) in conteOf(session).timeline.entries)
-      if (!value.ghost) key: (value.frameId!.value, value.length!),
+      if (!value.ghost) key: (value.frameId!.spelling, value.length!),
   };
 
   /// What a panel's buttons answer — every one the conte row borrows.

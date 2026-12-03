@@ -62,7 +62,7 @@ void main() {
     // an id minted from the mirror's own sequence.
     expect(
       layerOf(mirror.id).timeline.values.where(
-        (entry) => !(entry.frameId?.value ?? '').startsWith('attach-mirror-'),
+        (entry) => !(entry.frameId?.spelling ?? '').startsWith('attach-mirror-'),
       ),
       isEmpty,
       reason:

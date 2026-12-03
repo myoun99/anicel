@@ -197,7 +197,7 @@ class _Koma {
   Map<int, (String, int)> realBlocks(Layer layer) => {
     for (final entry in layer.timeline.entries)
       if (entry.value.isDrawing && !entry.value.ghost)
-        entry.key: (entry.value.frameId!.value, entry.value.length!),
+        entry.key: (entry.value.frameId!.spelling, entry.value.length!),
   };
 
   /// Every cell a derived ghost covers, in order.

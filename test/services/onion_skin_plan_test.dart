@@ -137,7 +137,7 @@ void main() {
           frameIndex: frameIndex,
           settings: OnionSkinSettings(beforePegs: pegs, afterPegs: pegs),
         ))
-          plan.frameId.value,
+          plan.frameId.spelling,
       ];
     }
 

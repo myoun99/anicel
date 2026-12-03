@@ -67,13 +67,9 @@ void main() {
     mark: mark,
     frames: [
       for (final id in {
-        for (final entry in timeline.values) entry.frameId!.value,
+        for (final entry in timeline.values) entry.frameId!,
       })
-        Frame(
-          id: FrameId(id),
-          duration: 1,
-          name: names[id],
-        ),
+        Frame(id: id, duration: 1, name: names[id.spelling]),
     ],
     timeline: timeline,
   );
@@ -102,7 +98,7 @@ void main() {
 
   Map<int, (String, int)> blocksOf(Layer row) => {
     for (final entry in row.timeline.entries)
-      entry.key: (entry.value.frameId!.value, entry.value.length!),
+      entry.key: (entry.value.frameId!.spelling, entry.value.length!),
   };
 
   group('the row as it is drawn', () {

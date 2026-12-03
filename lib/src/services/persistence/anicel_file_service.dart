@@ -10,6 +10,7 @@ import '../../core/on_a_worker.dart';
 import '../../core/path_names.dart' show folderOfPath, pathInFolder;
 import '../../core/progress_share.dart';
 import '../../core/read_each_once.dart';
+import '../../core/run_count.dart' show countedPast, countedSoFar;
 import '../../core/screens_turn.dart';
 import '../../models/bitmap_surface.dart';
 import '../../models/brush_frame_key.dart';
@@ -2061,7 +2062,9 @@ class AnicelFileService {
     // Everything off the UI isolate; only the project + small refs come
     // back. No pixel bytes load here — each cel is a ~200-byte header
     // read for its key + geometry.
-    final (:document, :cels) = await onAWorkerReporting(onRead, (report) {
+    final (:document, :cels, :counted) = await onAWorkerReporting(onRead, (
+      report,
+    ) {
       // A save that died partway opens as the last one that finished (plus,
       // if it died committing, what it had fully written). The file stays
       // torn on disk until the next save — which the service forces down
@@ -2125,11 +2128,16 @@ class AnicelFileService {
           done += _headReadOf(entry);
           report(doneShare(done, budget));
         }
-        return (document: document, cels: cels);
+        // The highest drawing number the read met ([countedSoFar]) — the
+        // worker's count is its own, and the run's has to pass it.
+        return (document: document, cels: cels, counted: countedSoFar());
       } finally {
         raf.closeSync();
       }
     });
+    // 🚨Before anything can mint for the project: a drawing made from here
+    // on wears a number past every one the file holds (`FrameId.minted`).
+    countedPast(counted);
 
     final mediaEntryNames = document.mediaEntryNames;
 

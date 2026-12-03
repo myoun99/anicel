@@ -201,7 +201,7 @@ void main() {
       .liftedRows;
 
   Set<String> liftedCels(WidgetTester tester) => {
-    for (final key in lifted(tester).keys) key.frameId.value,
+    for (final key in lifted(tester).keys) key.frameId.spelling,
   };
 
   /// Where [row]'s lifted float is drawn from, on the canvas.

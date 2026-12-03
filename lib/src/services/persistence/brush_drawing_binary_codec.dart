@@ -647,7 +647,7 @@ BrushFrameKey anicelCelKeyOf(String Function() nextId) => BrushFrameKey(
   trackId: theOne(TrackId(nextId())),
   cutId: theOne(CutId(nextId())),
   layerId: theOne(LayerId(nextId())),
-  frameId: theOne(FrameId(nextId())),
+  frameId: FrameId.ofSpelling(nextId()),
 );
 
 /// What an open keeps of a cel's head besides its key
@@ -1077,7 +1077,7 @@ class _ByteWriter {
     string(key.trackId.value);
     string(key.cutId.value);
     string(key.layerId.value);
-    string(key.frameId.value);
+    string(key.frameId.spelling);
     celGeometry(canvasSize, tileSize);
   }
 

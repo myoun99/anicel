@@ -45,7 +45,7 @@ Layer _conte(String cut, List<int> lengths, {int from = 0}) {
 /// The cels [row] shows, in order, with their lengths.
 List<(String, int)> _panels(Layer row) => [
   for (final entry in row.timeline.entries)
-    (entry.value.frameId!.value, entry.value.length!),
+    (entry.value.frameId!.spelling, entry.value.length!),
 ];
 
 void main() {

@@ -48,7 +48,7 @@ void main() {
 
   List<(int, String)> blocksOf(Layer layer) => [
     for (final entry in layer.timeline.entries)
-      (entry.key, entry.value.frameId!.value),
+      (entry.key, entry.value.frameId!.spelling),
   ];
 
   test('the same row and base answer the same clone', () {

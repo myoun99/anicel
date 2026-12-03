@@ -102,7 +102,7 @@ class _Fixture {
   List<(int, int, String)> blocks(CutId cutId, String id) => [
     for (final entry in layer(cutId, id).timeline.entries)
       if (!entry.value.ghost)
-        (entry.key, entry.value.length!, entry.value.frameId!.value),
+        (entry.key, entry.value.length!, entry.value.frameId!.spelling),
   ];
 }
 
@@ -174,7 +174,7 @@ void main() {
       // forgotten — the repository mints `attach-mirror-…` for it.
       expect(row.frames, hasLength(celsBefore));
       expect(
-        row.frames.where((frame) => frame.id.value.startsWith('attach-mirror')),
+        row.frames.where((frame) => frame.id.spelling.startsWith('attach-mirror')),
         isEmpty,
       );
     });
@@ -351,7 +351,7 @@ void main() {
       expect(row.timeline, isEmpty);
       expect(row.baseFrameLinks, hasLength(2));
       expect(
-        row.frames.where((frame) => frame.id.value.startsWith('attach-mirror')),
+        row.frames.where((frame) => frame.id.spelling.startsWith('attach-mirror')),
         isEmpty,
         reason: 'the links were complete, so nothing had to be minted',
       );

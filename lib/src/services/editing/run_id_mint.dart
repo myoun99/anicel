@@ -1,3 +1,5 @@
+import '../../core/run_count.dart';
+import '../../models/conte/conte_ink_keys.dart' show conteInkRowLayerId;
 import '../../models/cut_id.dart';
 import '../../models/frame_id.dart';
 import '../../models/layer_id.dart';
@@ -19,8 +21,29 @@ import '../../models/track_id.dart';
 /// ONE count for the process rather than one per session: a session born
 /// for a project that was named before it existed goes on counting past
 /// every drawing already in it, instead of starting again from one.
-FrameId mintFrameId(LayerId layerId) =>
-    FrameId('ui-frame-${layerId.value}-${_nextInRun()}');
+///
+/// ↩️The id IS the count now — a number, no wall clock, no row (12-03,
+/// card a-drawing-is-three-objects-on-the-dart-heap): the row, the
+/// microseconds and the count it was spelled with
+/// (`ui-frame-{row}-{microseconds}-{count}`) were 43 characters a drawing.
+/// What the clock
+/// did — no two RUNS meet — an open does instead: the run counts past every
+/// drawing a file holds as it reads it (`FrameId.read`, and the worker's
+/// highest — `countedSoFar`). [layerId] names nothing any more; it is the
+/// shape every mint a planner is handed has (`FrameId Function(LayerId)`),
+/// which a test's mint answers by.
+FrameId mintFrameId(LayerId layerId) => FrameId.minted();
+
+/// A conte block's handwriting id (`ExposureMemo.inkId`) no other has — in
+/// this run or any other.
+///
+/// ⛔NOT A COUNTED NUMBER, though it came from the drawings' mint until
+/// they were counted (12-03): a handwriting id is kept as a plain string in
+/// its block's memo, which no read counts past, so a number of one run
+/// could come again in the next and two blocks would write on one paper.
+/// It keeps the spelling it always had, the wall clock in it.
+String mintConteInkId() =>
+    'ui-frame-${conteInkRowLayerId.value}-${_nextInRun()}';
 
 /// A cut id no other in this run has, from the same count.
 ///
@@ -45,10 +68,7 @@ TimelineId mintTimelineId() => TimelineId('timeline-${_nextInRun()}');
 TrackId mintTrackId() => TrackId('track-${_nextInRun()}');
 
 /// The count advanced, as the tail of an id: the wall clock, then the
-/// count ([mintFrameId]'s warning says which of the two is the identity).
-String _nextInRun() {
-  _minted += 1;
-  return '${DateTime.now().microsecondsSinceEpoch}-$_minted';
-}
-
-int _minted = 0;
+/// run's count ([countInRun] — [mintFrameId]'s warning says which of the
+/// two is the identity).
+String _nextInRun() =>
+    '${DateTime.now().microsecondsSinceEpoch}-${countInRun()}';

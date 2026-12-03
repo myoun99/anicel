@@ -83,7 +83,7 @@ class CacheInvalidationPlan {
       comparingByKeys(
         (key) => [
           key.layerId.value,
-          key.frameId.value,
+          key.frameId.spelling,
           key.tileCoord.y,
           key.tileCoord.x,
         ],

@@ -70,6 +70,20 @@ String projectDisplayName(String path) {
       : file;
 }
 
+/// v40 (2026-12-03, card a-drawing-is-three-objects-on-the-dart-heap — 유저
+/// -Q1: 「B+C 한 라운드 — 정수 id + Frame 다이어트」): a drawing the app
+/// makes is named by a NUMBER of the run's count (`FrameId.minted`), and
+/// written so — `{"value": 7}` where a drawing's id is, and `\u0001`
+/// before the number where ids are joined into one name (a cel's entry and
+/// its head — `FrameId.spelling`). A v39 build casts the id to a string and
+/// fails the open on it, naming nothing a person could act on; the bump
+/// refuses the file up front instead ([decodeAnicelProjectDocument]).
+///
+/// ⚠️No older shape went for it, and it did not move the floor
+/// ([anicelOldestReadFormatVersion]): a spelled id is still one this
+/// version writes — a mirror's, a span's, a page of ink's — so a v39 file
+/// is a document whose drawings are all spelled, and opens as it is.
+///
 /// v39 (2026-11-30, H103 — 유저: 「미술 색라벨 부활」): a colour label has
 /// 美術 again — `LayerProcess.art`, written `"process": "art"`, and a 用紙
 /// label may be the paper of it (`"paperOf": "art"`). A v38 build knows no
@@ -612,7 +626,7 @@ String projectDisplayName(String path) {
 /// is DELETED (R20-E3) and the v2 raw-cel reader retired with the format
 /// bump: no production file of either version exists (user-confirmed);
 /// legacy entries are simply ignored.
-const int anicelFormatVersion = 39;
+const int anicelFormatVersion = 40;
 
 /// The oldest format this build reads. A file below it is turned away at
 /// the door, by its number ([decodeAnicelProjectDocument]).
@@ -990,7 +1004,7 @@ String anicelCelEntryName(BrushFrameKey key) {
     key.trackId.value,
     key.cutId.value,
     key.layerId.value,
-    key.frameId.value,
+    key.frameId.spelling,
   ]) {
     length = _laidAsUtf8(id, _laidAsUtf8('\u0000', length));
   }

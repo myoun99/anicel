@@ -45,7 +45,7 @@ String _boxFramePrefix(CutId cutId) => 'envelope-${cutId.value}-';
 /// key of no envelope.
 BrushFrameKey? envelopeInkKeyOfCut(BrushFrameKey key, CutId cutId) {
   final prefix = _boxFramePrefix(key.cutId);
-  final frame = key.frameId.value;
+  final frame = key.frameId.spelling;
   if (!isEnvelopeInkKey(key) || !frame.startsWith(prefix)) {
     return null;
   }

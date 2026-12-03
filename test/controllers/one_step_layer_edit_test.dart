@@ -318,7 +318,7 @@ class _Harness {
       kind: LayerKind.animation,
       frames: [
         for (final entry in timeline.entries)
-          if (entry.value.isDrawing && seen.add(entry.value.frameId!.value))
+          if (entry.value.isDrawing && seen.add(entry.value.frameId!.spelling))
             Frame(
               id: entry.value.frameId!,
               duration: 1,

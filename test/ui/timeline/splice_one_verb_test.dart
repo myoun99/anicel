@@ -387,8 +387,8 @@ String _row(EditorSessionManager session) {
   var pasted = 0;
   final letters = <FrameId, String>{};
   for (final frame in _layer(session).frames) {
-    letters[frame.id] = frame.id.value.startsWith('cel-')
-        ? frame.id.value.substring(4)
+    letters[frame.id] = frame.id.spelling.startsWith('cel-')
+        ? frame.id.spelling.substring(4)
         : String.fromCharCode(80 + pasted++); // P, Q… = minted by a paste
   }
   for (final entry in timeline.entries) {

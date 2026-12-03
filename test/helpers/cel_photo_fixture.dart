@@ -17,7 +17,7 @@ int celStreamHeadEnd(BrushFrameKey key) =>
       key.trackId.value,
       key.cutId.value,
       key.layerId.value,
-      key.frameId.value,
+      key.frameId.spelling,
     ].fold<int>(0, (sum, name) => sum + 2 + utf8.encode(name).length) +
     10;
 

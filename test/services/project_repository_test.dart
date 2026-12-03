@@ -135,7 +135,7 @@ void main() {
           id: LayerId(id),
           name: id,
           kind: LayerKind.animation,
-          frames: [for (final cel in cels) _frame(id: cel.value)],
+          frames: [for (final cel in cels) _frame(id: cel.spelling)],
           timeline: {
             for (var i = 0; i < cels.length; i += 1)
               i: TimelineExposure.drawing(

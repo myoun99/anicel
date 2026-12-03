@@ -1,7 +1,7 @@
 import '../../models/attached_layer_resolve.dart';
 import '../../models/conte_group.dart';
 import '../../models/conte/conte_ink_keys.dart'
-    show conteHandwritingOfACopy, conteInkRowLayerId;
+    show conteHandwritingOfACopy;
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/layer_folder.dart';
@@ -20,7 +20,7 @@ import '../clipboard/layer_copy_payload.dart';
 import '../editing/cut_duplicate_helpers.dart'
     show TimelineCopyIds, remapTimelineExposure;
 import '../editing/run_id_mint.dart'
-    show mintCutId, mintFrameId, mintTimelineId, mintTrackId;
+    show mintConteInkId, mintCutId, mintFrameId, mintTimelineId, mintTrackId;
 import '../project_lookup.dart' show projectLayerIdValues, requireCut;
 import '../project_repository.dart';
 import 'add_layer_command.dart';
@@ -198,7 +198,7 @@ PasteLayerCommandInputPlan planPasteLayerCommandInput({
         remapTimelineExposure(exposure: exposure, frameIdMap: frameIdMap),
       ),
     ),
-    () => mintFrameId(conteInkRowLayerId).value,
+    mintConteInkId,
   );
   final layer = Layer(
     id: newLayerId,

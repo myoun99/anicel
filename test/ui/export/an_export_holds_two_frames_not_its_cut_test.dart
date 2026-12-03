@@ -107,7 +107,7 @@ void main() {
     for (final cut in session.repository.requireProject().tracks.single.cuts) {
       for (final layer in cut.layers) {
         for (final drawing in layer.frames) {
-          keys[drawing.id.value] = session.brushFrameKeyForCut(
+          keys[drawing.id.spelling] = session.brushFrameKeyForCut(
             cut,
             layer.id,
             drawing.id,

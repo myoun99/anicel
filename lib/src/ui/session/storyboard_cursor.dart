@@ -1,6 +1,4 @@
 import '../../models/conte_group.dart' show conteRowAtSeat;
-import '../../models/conte/conte_ink_keys.dart'
-    show conteInkRowLayerId;
 import '../../models/cut.dart';
 import '../../models/cut_id.dart';
 import '../../models/exposure_memo.dart';
@@ -10,6 +8,7 @@ import '../../models/storyboard_coverage.dart';
 import '../../models/timeline_coverage.dart';
 import '../../models/timeline_row_address.dart';
 import '../../models/track_conte_row.dart';
+import '../../services/editing/run_id_mint.dart' show mintConteInkId;
 import '../storyboard_layer_policy.dart';
 import 'active_cut_controllers.dart';
 import 'session_roles.dart';
@@ -96,15 +95,12 @@ class StoryboardCursor {
   /// stroke's landing puts it on the block ([writeConteBlockInk]) — the
   /// canvas's `frameIdForNextCel`, said of a block.
   ///
-  /// ⚠️Minted by the drawings' own mint — an id no other in this run has.
-  /// An id free in the PROJECT is not free: an undone first stroke and a
-  /// deleted block both give theirs up while the session still holds the
-  /// surface, and a redo or an undo hands it back.
+  /// ⚠️Minted from the run's count ([mintConteInkId]) — an id no other in
+  /// this run has. An id free in the PROJECT is not free: an undone first
+  /// stroke and a deleted block both give theirs up while the session still
+  /// holds the surface, and a redo or an undo hands it back.
   String conteInkIdFor(CutId cutId, int startFrame) =>
-      _unwrittenInk.putIfAbsent(
-        (cutId, startFrame),
-        () => _frameIds.mintFrameId(conteInkRowLayerId).value,
-      );
+      _unwrittenInk.putIfAbsent((cutId, startFrame), mintConteInkId);
 
   final Map<(CutId, int), String> _unwrittenInk = {};
 

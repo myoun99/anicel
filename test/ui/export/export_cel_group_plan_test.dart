@@ -1748,7 +1748,7 @@ void main() {
         ]),
         activeCutId: const CutId('cut'),
         drawn: (cut, row, cel) {
-          asked.add((cut.id.value, row.value, cel.value));
+          asked.add((cut.id.value, row.value, cel.spelling));
           return cel != const FrameId('f2');
         },
         spec: celsAlone,

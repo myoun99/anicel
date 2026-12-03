@@ -67,11 +67,12 @@ void main() {
     for (final file in dartFilesUnder('lib/src/models')) {
       // The code alone: a comment's example is not a reader.
       final source = codeOnly(file.readAsStringSync());
-      // A drawing's id is an extension type on its string (12-03): the
-      // string is what its reader holds once.
+      // A drawing's id is an extension type (12-03): a number, or a
+      // spelling its reader holds once — `FrameId.read`, which the type
+      // spells out beside it.
       final ids = RegExp(
         r'final class (\w+) extends StringId'
-        r'|extension type const (\w+)\(String value\)',
+        r'|extension type const (\w+)\._\(Object value\)',
       ).allMatches(source);
       for (final id in ids) {
         final name = id.group(1) ?? id.group(2)!;
@@ -80,8 +81,13 @@ void main() {
           'factory $name\\.fromJson\\(Map<String, dynamic> json\\) =>\\s*'
           '([^;]*);',
         ).firstMatch(source);
-        final once = RegExp('^($name\\()?theOne\\(');
-        if (reader != null && !once.hasMatch(reader.group(1)!)) {
+        final once = RegExp('^theOne\\(|^$name\\.read\\(');
+        final spelledOnce = 'final String spelling => $name(theOne(spelling))';
+        final readsOnce =
+            !source.contains('factory $name.read(') ||
+            source.contains(spelledOnce);
+        if (reader != null &&
+            !(once.hasMatch(reader.group(1)!) && readsOnce)) {
           apart.add(name);
         }
       }

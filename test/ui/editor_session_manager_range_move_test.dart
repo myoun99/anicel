@@ -1339,7 +1339,7 @@ void main() {
           .firstWhere((l) => l.id == seIds[index])
           .timeline
           .entries)
-        key: value.frameId!.value,
+        key: value.frameId!.spelling,
     };
 
     s.selectLayer(aId);

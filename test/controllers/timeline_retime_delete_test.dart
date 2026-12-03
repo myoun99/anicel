@@ -198,7 +198,7 @@ class _Harness {
     final seen = <String>{};
     final frames = <Frame>[
       for (final entry in timeline.entries)
-        if (entry.value.isDrawing && seen.add(entry.value.frameId!.value))
+        if (entry.value.isDrawing && seen.add(entry.value.frameId!.spelling))
           Frame(id: entry.value.frameId!, duration: 1),
     ];
     final layer = Layer(
