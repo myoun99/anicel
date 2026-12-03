@@ -300,6 +300,13 @@ mod tests {
         assert!(matches!(said, Some(1) | None), "{said:?}: {told}");
         // SAFETY: a live engine.
         unsafe { crate::device::gpu_engine_timed(&raw const engine, false) };
+        // The timed done's body says what it took as it ends, after it told
+        // its waiter: a call lent behind it waits that out, and what it said
+        // is read away before the untimed submit. ↩️Read with no wait till
+        // 2026-12-03, it came late on a busy machine and was taken for the
+        // untimed one's (lane page-apart-vulkan's land gate, release).
+        engine.on_thread(|| ());
+        let _ = told_by(&engine);
         engine.queue.submit([]);
         crate::testing::done_here(&engine).expect("the GPU done");
         assert_eq!(told_by(&engine), "", "an untimed submit is told of no one");
