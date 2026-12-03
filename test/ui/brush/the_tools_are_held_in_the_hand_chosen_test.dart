@@ -18,8 +18,12 @@ import 'package:anicel/src/ui/brush/sheet_canvas_panel.dart'
 import 'package:anicel/src/ui/brush/tool_cursor_look.dart';
 import 'package:anicel/src/ui/brush/tool_cursor_sprite.dart';
 import 'package:anicel/src/ui/brush/tool_glyph.dart';
+import 'package:anicel/src/ui/brush/tool_library_panel.dart';
+import 'package:anicel/src/ui/brush/tool_press.dart';
 import 'package:anicel/src/ui/brush/tools_panel.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
+import 'package:anicel/src/ui/shortcuts/editor_action_registry.dart'
+    show toolActionIdFor;
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/timeline/colour_edit_rows.dart';
 import 'package:anicel/src/ui/widgets/panel_flyout.dart';
@@ -152,6 +156,25 @@ void main() {
       }
     });
 
+    testWidgets('and the tool library\'s bucket', (tester) async {
+      holdIn(CursorHand.left);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+            body: ToolLibraryPanel(
+              tool: CanvasTool.fill,
+              onPress: (_) {},
+              brushLibrary: const SizedBox.shrink(),
+            ),
+          ),
+        ),
+      );
+      final tile = toolActionIdFor(const ToolTilePress(CanvasTool.fill));
+
+      expect(turnOf(tester, find.byKey(ValueKey<String>('sub-$tile'))), -1);
+    });
+
     testWidgets('⛔a tool that holds nothing in the hand keeps its glyph', (
       tester,
     ) async {
@@ -273,15 +296,84 @@ void main() {
       );
     }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
+    testWidgets('🚨the system\'s cursor turns over as the hand changes, not '
+        'only as the canvas is made', (tester) async {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.mouseCursor,
+        (call) async => call.method == 'createCustomCursor/windows'
+            ? (call.arguments as Map<Object?, Object?>)['name']
+            : null,
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.mouseCursor,
+          null,
+        ),
+      );
+      holdIn(CursorHand.right);
+      await pumpPanel(tester, tool: CanvasTool.fill, samples: true);
+      final mouse = await hover(tester);
+      expect(shown(), LookMouseCursor(fillCursorLook(), devicePixelRatio: 3));
+
+      holdIn(CursorHand.left);
+      await tester.pump();
+      await mouse.moveTo(canvasGlobalOffset(tester, const Offset(44, 40)));
+      await tester.pump();
+
+      expect(
+        shown(),
+        LookMouseCursor(
+          fillCursorLook().heldBy(CursorHand.left),
+          devicePixelRatio: 3,
+        ),
+      );
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
     group('where the app draws them (iPadOS)', () {
-      testWidgets('the pen, turned over', (tester) async {
-        holdIn(CursorHand.left, cursor: DrawingCursor.pen);
+      testWidgets('the pen, turned over as the hand changes', (tester) async {
+        holdIn(CursorHand.right, cursor: DrawingCursor.pen);
         await pumpPanel(tester);
         await hover(tester);
+        expect(lookOf(tester, 'pen-cursor-overlay').key, 'pen');
+
+        holdIn(CursorHand.left, cursor: DrawingCursor.pen);
+        await tester.pump();
 
         final look = lookOf(tester, 'pen-cursor-overlay');
         expect(look.key, 'pen-left');
         expect(look.hotspot, penCursorLook().heldBy(CursorHand.left).hotspot);
+      }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+      testWidgets('the bucket and the eyedropper, turned over as the hand '
+          'changes', (tester) async {
+        TestGesture? mouse;
+        for (final (tool, sprite, look) in [
+          (CanvasTool.fill, 'fill-cursor-icon', fillCursorLook()),
+          (
+            CanvasTool.eyedropper,
+            'eyedropper-cursor-icon',
+            eyedropperCursorLook(),
+          ),
+        ]) {
+          holdIn(CursorHand.right);
+          await pumpPanel(tester, tool: tool, samples: true);
+          if (mouse == null) {
+            mouse = await hover(tester);
+          } else {
+            await mouse.moveTo(
+              canvasGlobalOffset(tester, const Offset(44, 40)),
+            );
+            await tester.pump();
+          }
+          expect(lookOf(tester, sprite).key, look.key, reason: tool.name);
+
+          holdIn(CursorHand.left);
+          await tester.pump();
+
+          final left = look.heldBy(CursorHand.left);
+          expect(lookOf(tester, sprite).key, left.key, reason: tool.name);
+          expect(lookOf(tester, sprite).hotspot, left.hotspot);
+        }
       }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
       testWidgets('⛔the brush\'s outline and the crosshair as they are — '
