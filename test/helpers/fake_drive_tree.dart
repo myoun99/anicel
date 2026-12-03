@@ -32,12 +32,14 @@ final class FakeDriveTree {
   final List<String> calls = [];
 
   /// The folder at the top of the tree, as a folder window hands it over.
-  ProviderDocument get top => ProviderDocument(uri: _uriOf(''), name: 'Drive');
+  ProviderDocument get top =>
+      ProviderDocument(uri: _uriOf(root.path), name: 'Drive');
 
   /// The folder [name] directly at the top, made where it is not.
   ProviderDocument folder(String name) {
-    Directory('${root.path}/$name').createSync(recursive: true);
-    return ProviderDocument(uri: _uriOf(name), name: name);
+    final path = '${root.path}/$name';
+    Directory(path).createSync(recursive: true);
+    return ProviderDocument(uri: _uriOf(path), name: name);
   }
 
   /// The files the tree holds, by their paths below the top, in name order
@@ -47,23 +49,25 @@ final class FakeDriveTree {
   /// The bytes of the file at [below], its path below the top.
   String read(String below) => File('${root.path}/$below').readAsStringSync();
 
-  static const String _scheme = 'content://drive/tree/';
+  /// Each document's URI, by the entry behind it, and back. A provider's
+  /// URI names a document by an id of its own, as Drive's does — never by
+  /// its name, so a name is known only where the app was told it.
+  final Map<String, String> _uriOfPath = {};
+  final Map<String, String> _pathOfUri = {};
 
-  String _uriOf(String below) => '$_scheme$below';
+  String _uriOf(String path) => _uriOfPath.putIfAbsent(
+    path.replaceAll(r'\', '/'),
+    () {
+      final uri = 'content://drive/document/${_uriOfPath.length}';
+      _pathOfUri[uri] = path.replaceAll(r'\', '/');
+      return uri;
+    },
+  );
 
-  String _pathOf(Object? uri) {
-    final below = (uri! as String).substring(_scheme.length);
-    return below.isEmpty ? root.path : '${root.path}/$below';
-  }
-
-  String _belowOf(String path) {
-    final top = root.path.replaceAll(r'\', '/');
-    final spelled = path.replaceAll(r'\', '/');
-    return spelled == top ? '' : spelled.substring(top.length + 1);
-  }
+  String _pathOf(Object? uri) => _pathOfUri[uri]!;
 
   Map<String, Object?> _item(String path) => {
-    'uri': _uriOf(_belowOf(path)),
+    'uri': _uriOf(path),
     'name': fileNameOfPath(path),
     'size': FileSystemEntity.isFileSync(path) ? File(path).lengthSync() : null,
   };
