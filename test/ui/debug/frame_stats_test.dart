@@ -575,6 +575,8 @@ void main() {
       RowPictureSteps.landed(0);
       now = 20000;
       RowPictureSteps.stoodBig();
+      now = 25000;
+      RowPictureSteps.landed(15000);
       now = 50000;
       RowPictureSteps.landed(20000);
       now = 120000;
@@ -586,13 +588,13 @@ void main() {
       expect(
         [stats.rowPictureP50, stats.rowPictureP95],
         [30.0, 50.0],
-        reason: 'over the three pictures kept: 10 30 50 ms',
+        reason: 'over the four pictures kept: 10 10 30 50 ms',
       );
       expect(
         stats.rowPicturesSinceBig,
         (landed: 2, lastMicros: 100000, makingMicros: 80000),
-        reason: 'the one asked before the row stood big is not of it; the '
-            '20 ms between the two is the wait',
+        reason: 'the two asked before the row stood big are not of it — '
+            'one landed after; the 20 ms between the other two is the wait',
       );
       expect(
         FrameStatsLines.warm(stats).last,
@@ -607,6 +609,15 @@ void main() {
         FrameStatsLines.warm(FrameStats.latest.value!).last,
         endsWith('since big —'),
         reason: 'stood big again: none landed since',
+      );
+
+      RowPictureSteps.forget();
+      now = 200000;
+      RowPictureSteps.landed(190000);
+      expect(
+        RowPictureSteps.sinceBig,
+        isNull,
+        reason: 'forgotten: no row has stood big since',
       );
     });
 
