@@ -176,6 +176,28 @@ void main() {
       reason: 'the hover\'s tooltip',
     );
   });
+
+  testWidgets('a finger that went past a tap and held there opens no menu, '
+      'and no tooltip either — the tooltip is the hover\'s alone', (
+    tester,
+  ) async {
+    await pumpHost(tester);
+
+    // Past the tap's slop (InstantTapRegion.travelSlop, 12), short of the
+    // long press's (kTouchSlop, 18): no tap, so no menu, while a long-press
+    // tooltip would still be counting.
+    final finger = await tester.startGesture(
+      tester.getCenter(tab('paint')),
+      kind: PointerDeviceKind.touch,
+    );
+    await finger.moveBy(const Offset(9, 12));
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await tester.pump(const Duration(seconds: 1));
+    expect(_menuLine(tester), isEmpty, reason: '⛔premise: moved, no menu');
+    expect(SummonedTooltip.debugTarget, isNull, reason: 'no tooltip');
+    await finger.up();
+    await tester.pumpAndSettle();
+  });
 }
 
 /// The open list as it stands, top to bottom: each row's key, and `—` for a
