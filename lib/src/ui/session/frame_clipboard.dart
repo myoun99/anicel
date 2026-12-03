@@ -1644,7 +1644,9 @@ class FrameClipboard implements BringsMedia {
   List<Layer> _pasteSeatsOf(ClipboardPlace place, int rows) {
     final seats = _seatsOf(place);
     final band = place._band;
-    if (rows <= 1 || (band != null && band.covers(place._row.id))) {
+    // A band that misses the row stood on never gets here
+    // ([ClipboardPlace._bandMissesTheRow]).
+    if (rows <= 1 || band != null) {
       return seats;
     }
     return [...seats, ..._rowsBelow(place).take(rows - 1)];

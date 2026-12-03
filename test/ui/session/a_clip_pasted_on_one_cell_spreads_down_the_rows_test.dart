@@ -3,8 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/attached_placement.dart';
+import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/project.dart';
+import 'package:anicel/src/models/timeline_row_address.dart';
+import 'package:anicel/src/models/working_panel.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
@@ -82,19 +86,21 @@ void main() {
   }
 
   /// [rows]' cels on frames 0 and 1 swept from the bottom row up and copied,
-  /// then a click on [stood]'s cell 4 and the paste.
+  /// then a click on [stood]'s cell 4 and the paste. The sweep takes [top],
+  /// [bottom] and every row of [between].
   Future<void> copyThenPasteStandingOn(
     WidgetTester tester,
     EditorSessionManager s, {
     required LayerId top,
     required LayerId bottom,
     required LayerId stood,
+    Set<LayerId> between = const {},
   }) async {
     await sweep(tester, (bottom, 1), (top, 0));
     expect(
       s.frameRangeSelection.value?.spanLayerIds.toSet(),
-      {top, bottom},
-      reason: '⛔premise: the sweep took both rows',
+      {top, ...between, bottom},
+      reason: '⛔premise: the sweep took the rows',
     );
     await tapToolbarButton(tester, const ValueKey('shared-copy-button'));
     await standOn(tester, stood, 4);
@@ -187,6 +193,109 @@ void main() {
       expect(shownRow(s, top).timeline[4], isNull);
       expect(shownRow(s, bottom).timeline[4], isNull);
     });
+  });
+
+  testWidgets('a row between that holds no cels takes no row of the clip: '
+      'the next row that does takes the next', (tester) async {
+    late LayerId top;
+    late LayerId filter;
+    late LayerId bottom;
+    final s = await open(
+      tester,
+      projectOf((s) {
+        bottom = drawingRow(s, [1]);
+        s.layerStack.addLayerOfKind(LayerKind.adjustment);
+        filter = s.activeLayer!.id;
+        top = drawingRow(s, [1]);
+      }),
+    );
+    final drawn = s.clipboard.rowsDrawnIn!(WorkingPanel.timeline);
+    expect(
+      [
+        drawn.indexOf(LayerRowAddress(filter)),
+        drawn.indexOf(LayerRowAddress(bottom)),
+      ],
+      [
+        drawn.indexOf(LayerRowAddress(top)) + 1,
+        drawn.indexOf(LayerRowAddress(top)) + 2,
+      ],
+      reason: '⛔premise: the adjustment row is drawn between the two',
+    );
+    s
+      ..selectLayer(top)
+      ..selectFrameIndex(0);
+    await tester.pumpAndSettle();
+    for (final (row, red) in [(top, 30), (bottom, 10)]) {
+      final cels = shownRow(s, row).timeline;
+      paint(s, row, cels[0]!.frameId!, red);
+      paint(s, row, cels[1]!.frameId!, red + 5);
+    }
+
+    await copyThenPasteStandingOn(
+      tester,
+      s,
+      top: top,
+      bottom: bottom,
+      stood: top,
+      between: {filter},
+    );
+
+    expect((redAt(s, top, 4), redAt(s, top, 5)), (30, 35));
+    expect((redAt(s, bottom, 4), redAt(s, bottom, 5)), (10, 15));
+  });
+
+  testWidgets('in cut 2, an S row stood on and the cut\'s row under it each '
+      'take theirs on their own axis', (tester) async {
+    final s = await open(tester, createDefaultProject());
+    s.cutVerbs.createCut();
+    await tester.pumpAndSettle();
+    final cut2 = s.activeCutGlobalStartFrame;
+    expect(cut2, greaterThan(8), reason: '⛔premise: cut 2 starts late');
+    final se = s.activeTrack.seLayers.first.id;
+    final cel = drawingRow(s, [1]);
+    await tester.pumpAndSettle();
+    final drawn = s.clipboard.rowsDrawnIn!(WorkingPanel.timeline);
+    expect(
+      drawn.indexOf(LayerRowAddress(cel)),
+      drawn.indexOf(LayerRowAddress(se)) + 1,
+      reason: '⛔premise: the cut\'s row is drawn right under the S row',
+    );
+    s
+      ..selectLayer(se)
+      ..selectFrameIndex(0);
+    s.seEntries.createSeEntryAtCurrentFrame(
+      name: '',
+      seName: 'A',
+      lengthFrames: 2,
+    );
+    await tester.pumpAndSettle();
+    Layer seRow() =>
+        s.activeTrack.seLayers.firstWhere((layer) => layer.id == se);
+    expect(
+      seRow().timeline[cut2],
+      isNotNull,
+      reason: '⛔premise: A starts at cut 2\'s first frame',
+    );
+
+    await copyThenPasteStandingOn(
+      tester,
+      s,
+      top: se,
+      bottom: cel,
+      stood: se,
+    );
+
+    final pasted = seRow().timeline[cut2 + 4]?.frameId;
+    expect(
+      seRow().frames.where((frame) => frame.id == pasted).single.seName,
+      'A',
+      reason: 'the S row takes the clip\'s top row on the track\'s frames',
+    );
+    expect(
+      shownRow(s, cel).timeline[4],
+      isNotNull,
+      reason: 'the cut\'s row takes the next at the cut\'s own frame 4',
+    );
   });
 
   testWidgets('a conte and its synced row: each takes its own, by its own law',
@@ -288,5 +397,73 @@ void main() {
 
     expect((redAt(s, conte, 4), redAt(s, conte, 5)), (30, 35));
     expect((redAt(s, synced, 4), redAt(s, synced, 5)), (10, 15));
+  });
+
+  testWidgets('on the conte panel the rows below are the ones IT draws: a row '
+      'the timeline draws under the conte takes none', (tester) async {
+    late LayerId conte;
+    late LayerId under;
+    final s = await open(
+      tester,
+      projectOf((s) {
+        under = drawingRow(s, [1]);
+        conte = conteRow(s, [1]);
+        final cut = s.requireActiveCut;
+        s.repository.setCutLayers(
+          cutId: cut.id,
+          layers: [
+            ...cut.layers.where((row) => row.id == under),
+            ...cut.layers.where((row) => row.id != under),
+          ],
+        );
+      }),
+    );
+    final drawn = s.clipboard.rowsDrawnIn!(WorkingPanel.timeline);
+    expect(
+      drawn.indexOf(LayerRowAddress(under)),
+      drawn.indexOf(LayerRowAddress(conte)) + 1,
+      reason: '⛔premise: the timeline draws a row under the conte',
+    );
+    s
+      ..selectLayer(conte)
+      ..selectFrameIndex(0);
+    await tester.pumpAndSettle();
+    for (final (row, red) in [(conte, 30), (under, 10)]) {
+      final cels = shownRow(s, row).timeline;
+      paint(s, row, cels[0]!.frameId!, red);
+      paint(s, row, cels[1]!.frameId!, red + 5);
+    }
+    await sweep(tester, (under, 1), (conte, 0));
+    expect(
+      s.frameRangeSelection.value?.spanLayerIds.toSet(),
+      {conte, under},
+      reason: '⛔premise: the sweep took both rows',
+    );
+    await tapToolbarButton(tester, const ValueKey('shared-copy-button'));
+    await showStoryboardPanel(tester);
+    final track = s.repository.requireProject().tracks.first.id.value;
+    final ppf = tester
+        .widget<StoryboardPanel>(find.byType(StoryboardPanel))
+        .pixelsPerFrame;
+    final rect = conteRowRect(tester, track);
+    final tap = await tester.startGesture(
+      Offset(rect.left + 4.5 * ppf, rect.center.dy),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    await tap.up();
+    await tester.pumpAndSettle();
+    expect(conteLayersInTheBand(s), isEmpty, reason: '⛔premise: no band');
+    await tapToolbarButton(
+      tester,
+      const ValueKey('shared-paste-independent-button'),
+    );
+
+    expect((redAt(s, conte, 4), redAt(s, conte, 5)), (30, 35));
+    expect(
+      shownRow(s, under).timeline[4],
+      isNull,
+      reason: 'the conte panel draws no row under the conte',
+    );
   });
 }
