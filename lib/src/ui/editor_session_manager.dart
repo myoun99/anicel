@@ -2602,6 +2602,13 @@ class EditorSessionManager extends ChangeNotifier
     final broughtBack =
         preferredLayerId != null &&
         beforeLayers.every((layer) => layer.id != preferredLayerId);
+    // 🐞검증/서피스 12-03 (card
+    // the-conte-panel-and-the-timeline-answer-one-hand-two-ways ③): the
+    // refresh lets the cut's band go, and the track's — the band the
+    // storyboard's rows sweep — stood on over the frames the step had taken
+    // its blocks from (Ctrl+Z after a move: the block home, the band where
+    // it went). One band is live at a time, and a step lets it go alike.
+    clearStoryboardCutSelection();
     refreshAfterCutCommand(
       preferredActiveLayerId: preferredLayerId,
       preferredFrameIndex: previousFrameIndex,
