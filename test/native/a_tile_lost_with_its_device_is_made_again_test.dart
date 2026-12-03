@@ -137,6 +137,7 @@ void main() {
         readsAgain += 1;
         return aCelOf(tileOf(9));
       },
+      lost: () {},
     );
     final second = landedOn(ledger, [first], 11, again: adds).single;
 

@@ -86,6 +86,7 @@ void main() {
         tiles: {TileCoord(x: 0, y: 0): landed},
       ),
       readAgain: () => fail('its slot stands: nothing read again'),
+      lost: () {},
     );
     await collectGarbageUntil(() => under.target == null);
 

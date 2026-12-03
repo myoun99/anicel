@@ -18,6 +18,10 @@ final class ShellsWithNoBytes implements CelShells {
   int readsOfASlot = 0;
   int readsOfTheKept = 0;
 
+  /// What each shell asked for tells as the engine first lets go of a
+  /// slot of it ([CelShells.shellOf]'s `lost`).
+  final losts = <void Function()>[];
+
   int get reads => readsOfASlot + readsOfTheKept;
 
   /// What was laid on the engine, each with the cel it was laid as.
@@ -46,7 +50,9 @@ final class ShellsWithNoBytes implements CelShells {
   BitmapSurface? shellOf(
     BitmapSurface surface, {
     required BitmapSurface Function() readAgain,
+    required void Function() lost,
   }) {
+    losts.add(lost);
     if (!holds && !_taken.contains(surface)) {
       return null;
     }

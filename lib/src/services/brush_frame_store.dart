@@ -90,9 +90,9 @@ class BrushFrameStore {
   /// bytes it was read from: what the next look at those bytes is handed
   /// ([lookAhead]) — and what a use of a cel kept in the file takes as
   /// that cel, hot ([_usedAsItsShell]). Any other cel made hot lets its
-  /// shell go ([_storeHot]), and a shell whose bytes are kept no more, or
-  /// some of whose slots the engine let go, is let go where it is asked
-  /// for.
+  /// shell go ([_storeHot]), one some of whose slots the engine let go
+  /// goes as the first does ([_shellLost]), and one whose bytes are kept
+  /// no more where it is asked for.
   final Map<BrushFrameKey, ({AnicelCelFileRef ref, BitmapSurface shell})>
   _shells = {};
 
@@ -1450,6 +1450,7 @@ class BrushFrameStore {
     final shell = _celShells.shellOf(
       hot,
       readAgain: () => _readAgain(from, canvasSize),
+      lost: () => _shellLost(key),
     );
     if (shell == null || identical(shell, hot)) {
       return false;
@@ -2148,12 +2149,31 @@ class BrushFrameStore {
     final shell = _celShells.shellOf(
       looked,
       readAgain: () => _readAgain(from, canvasSize),
+      lost: () => _shellLost(key),
     );
     if (shell == null) {
       _shells.remove(key);
       return;
     }
     _shells[key] = (ref: ref, shell: shell);
+  }
+
+  /// The engine let go of a slot a tile of [key]'s shell held
+  /// ([CelShells.shellOf]'s `lost`): the shell kept for the next look
+  /// goes now where it is whole no more — one kept since, whole, stays.
+  ///
+  /// 🗣️관제 (2026-12-03, card
+  /// conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file:
+  /// 「B · C · D 순서는 그대로다」 — B, the shells go when broken). ↩️Till
+  /// then one went where it was asked for next ([_shellAt]), which a cel
+  /// no look comes back to never is. 🔬The Surface, a copy of the
+  /// 1,500-cut file, its conte played ten seconds (h42): 20 MB of shells
+  /// held at its end, three in four of them not whole.
+  void _shellLost(BrushFrameKey key) {
+    final kept = _shells[key];
+    if (kept != null && !_celShells.isWhole(kept.shell)) {
+      _shells.remove(key);
+    }
   }
 
   /// What [key]'s shells read again from here, their cel kept as it is
@@ -3075,10 +3095,12 @@ class BrushFrameStore {
     _displayCaches.remove(key);
     // ⛔Not one with bytes here — handed where the room held none
     // ([_hand]): a shell is kept outside every budget because it holds
-    // none.
+    // none. ⛔Nor one the engine let a slot of go while it was hot: that
+    // was told then ([_shellLost]), and it is told once.
     if (cooled != null &&
         (_keptBytes[key]?.tiles.isNotEmpty ?? false) &&
-        cooled.keptTileBytes == 0) {
+        cooled.keptTileBytes == 0 &&
+        _celShells.isWhole(cooled)) {
       _shells[key] = (ref: _kept(key)!.ref, shell: cooled);
     }
   }

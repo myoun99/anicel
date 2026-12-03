@@ -20,9 +20,15 @@ abstract interface class CelShells {
   /// where the engine holds none of them. A tile of it whose slot the
   /// engine lets go reads its pixels from [readAgain]: the cel's kept bytes,
   /// as the look read them.
+  ///
+  /// [lost] is told once, as the engine first lets go of a slot a tile of
+  /// the shell holds — a full pool's, its tile collected, the engine let
+  /// go —: whoever keeps the shell for the next look lets it go then, not
+  /// when it is asked for next ([isWhole]).
   BitmapSurface? shellOf(
     BitmapSurface surface, {
     required BitmapSurface Function() readAgain,
+    required void Function() lost,
   });
 
   /// Whether every tile of [shell] still has its slot on the engine: a full

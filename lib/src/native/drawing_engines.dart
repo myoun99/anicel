@@ -81,7 +81,12 @@ final class _TheAppsLedger implements CelShells {
   BitmapSurface? shellOf(
     BitmapSurface surface, {
     required BitmapSurface Function() readAgain,
-  }) => EngineTileLedger.opened?.shellOf(surface, readAgain: readAgain);
+    required void Function() lost,
+  }) => EngineTileLedger.opened?.shellOf(
+    surface,
+    readAgain: readAgain,
+    lost: lost,
+  );
 
   @override
   bool isWhole(BitmapSurface shell) =>

@@ -432,11 +432,12 @@ final GpuEngine _engine;
   BitmapSurface? shellOf(
     BitmapSurface surface, {
     required BitmapSurface Function() readAgain,
+    required void Function() lost,
   }) {
     if (surface.tileSize != gpuTileSide) {
       return null;
     }
-    final kept = _KeptCel(readAgain);
+    final kept = _KeptCel(readAgain, lost);
     var shelled = 0;
     var already = 0;
     final tiles = <TileCoord, BitmapTile>{};
@@ -445,11 +446,15 @@ final GpuEngine _engine;
       if (slot == null || !identical(tile.pixelsKey, tile)) {
         tiles[at] = tile;
       } else if (tile.isOnlyOnEngine) {
-        slot.keepsNothing();
+        slot
+          ..keepsNothing()
+          ..shell = kept;
         tile.keepsItsPixelsBesides(_ShellPixels(this, kept, at));
         tiles[at] = tile;
         shelled += 1;
       } else if (tile.isOnEngine) {
+        // A shell's tile already: the slot is this shell's to tell of now.
+        slot.shell = kept;
         tiles[at] = tile;
         already += 1;
       } else {
@@ -516,7 +521,8 @@ final GpuEngine _engine;
   }
 
   /// A shell's tile of [tile]'s pixels, read through [pixels], given
-  /// [slot] — [tile]'s till now, which has none from here on.
+  /// [slot] — [tile]'s till now, which has none from here on: moved, not
+  /// let go ([_letGo]), so its shell is told nothing.
   BitmapTile _shellOf(BitmapTile tile, _Slot slot, _ShellPixels pixels) {
     final shell = BitmapTile.onEngine(
       size: tile.size,
@@ -529,7 +535,7 @@ final GpuEngine _engine;
     slot.out = true;
     slot.place.slot = null;
     _slotCount -= 1;
-    _give(shell, slot.at);
+    _give(shell, slot.at).shell = pixels._cel;
     _countedOut();
     return shell;
   }
@@ -1142,7 +1148,10 @@ final GpuEngine _engine;
 
   /// Lets [slot] go, once — its tile's finalizer and a walk that found the
   /// tile collected first both come to it —, and its tile's place empty:
-  /// the tile has no slot till it is stored again.
+  /// the tile has no slot till it is stored again. A shell whose tile held
+  /// it is told so ([CelShells.shellOf]'s `lost`) — the one door every
+  /// slot leaves by: a full pool's walk, a tile collected, a [retire], the
+  /// engine let go ([letGoOnceThrough]).
   void _letGo(_Slot slot) {
     if (slot.out) {
       return;
@@ -1153,6 +1162,10 @@ final GpuEngine _engine;
     pool.release(slot.at);
     _slotCount -= 1;
     _freeOnceThrough();
+    // Out, it waits in [_stored] till a sweep: it holds no keeper so long.
+    final shell = slot.shell;
+    slot.shell = null;
+    shell?.lose();
   }
 
   /// Whether [free] has let the pool go.
@@ -2264,6 +2277,11 @@ final class _Slot {
   /// Its ledger's, where its tile's [_Keeps] are, held by the tile.
   final Expando<_Keeps> _keeps;
 
+  /// The shell its tile is a tile of, told as it is let go
+  /// ([EngineTileLedger._letGo]) — the last to take the tile
+  /// ([EngineTileLedger.shellOf]); none for a tile of no shell.
+  _KeptCel? shell;
+
   /// Its tile, where the engine holds the only copy of that tile's pixels
   /// ([BitmapTile.isOnlyOnEngine]) — null for a tile collected or one whose
   /// pixels are here, and for a colour's block, whose tiles' pixels are
@@ -2365,11 +2383,25 @@ void _layBytesOf(BitmapTile? tile, Uint8List bytes) {
 
 /// A shell's cel as its kept bytes hold it, read again where the engine
 /// let a slot of it go: once for every tile a turn reads so, then let go.
+/// And who keeps the shell, told once as the first of its slots goes
+/// ([lose]).
 final class _KeptCel {
-  _KeptCel(this._readAgain);
+  _KeptCel(this._readAgain, this._lost);
 
   final BitmapSurface Function() _readAgain;
+  final void Function() _lost;
+  bool _told = false;
   BitmapSurface? _read;
+
+  /// A slot a tile of the shell held was let go: its keeper is told, the
+  /// first time ([CelShells.shellOf]'s `lost`).
+  void lose() {
+    if (_told) {
+      return;
+    }
+    _told = true;
+    _lost();
+  }
 
   BitmapSurface read() {
     final read = _read;
