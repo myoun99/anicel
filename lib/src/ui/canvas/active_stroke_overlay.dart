@@ -358,9 +358,15 @@ class ActiveStrokeOverlayModel extends ChangeNotifier {
     if (preBlended == null) {
       return false;
     }
+    debugStagings += 1;
     _eachPreBlended(preBlended, coords, _stagePreBlended);
     return true;
   }
+
+  /// Test seam: how many times [stageRegion] has staged — a dragged
+  /// shape's stroke pictures its tiles together, in one (F-642).
+  @visibleForTesting
+  int debugStagings = 0;
 
   /// Everything [stageRegion] made — the stroke of [strokeDabs] — in place
   /// of everything this overlay showed, in ONE notification, so the old

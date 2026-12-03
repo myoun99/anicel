@@ -2,6 +2,7 @@ import 'dart:async' show unawaited;
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:gpu_engine/gpu_engine.dart';
 
 import '../core/argb_channels.dart';
@@ -113,6 +114,12 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
   /// Edge length of a sparse stroke tile in canvas pixels when the caller
   /// states none — the committed surface's own default.
   static const int defaultTileSize = defaultCelTileSize;
+
+  /// Test seam: how many piles have gone to the engine ([_pileOnEngine]) —
+  /// what a frame of a stroke costs there is one, however many dabs it
+  /// made (F-642).
+  @visibleForTesting
+  static int debugPiles = 0;
 
   /// Edge length of a sparse stroke tile in canvas pixels.
   ///
@@ -601,6 +608,7 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
     if (_engineDabs.isEmpty && _engineRubs.isEmpty && _mixSteps.isEmpty) {
       return;
     }
+    debugPiles += 1;
     final first = _engineDabsOf;
     final mask = first?.textureMask;
     final paper = mask == null ? null : _textureOf(mask);

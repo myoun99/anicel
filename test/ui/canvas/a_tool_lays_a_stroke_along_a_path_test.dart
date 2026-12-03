@@ -21,6 +21,7 @@ import 'package:anicel/src/models/drawing_guide.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/tile_coord.dart';
+import 'package:anicel/src/services/brush_live_stroke_rasterizer.dart';
 import 'package:anicel/src/services/brush_stroke_commit_data.dart';
 import 'package:anicel/src/services/canvas_flood_fill.dart';
 import 'package:anicel/src/services/canvas_selection.dart';
@@ -607,6 +608,43 @@ void main() {
       expect(frames, greaterThan(2), reason: '⛔premise: piled over frames');
       expect(host.show!.landStroke(corner), isTrue);
       expect(_tiles(host.data.single), _tiles(once.data.single));
+    });
+
+    // 🚨What a frame costs the engine is its piles, not its dabs (F-642): a
+    // frame's dabs go as ONE pile — a hand's step's —, none held back for a
+    // later frame, and the tiles they touched are pictured in one call.
+    testWidgets('a frame of it is ONE pile on the engine, whatever it made — '
+        'none held back — and its tiles are pictured in one call', (
+      tester,
+    ) async {
+      shapeShowFrameShare = Duration.zero;
+      final host = _Host();
+      final overlay = await pumpShown(tester, host);
+
+      host.show!.showStroke(across);
+      final piles = <int>[];
+      while (!overlay.hasStrokeContent) {
+        final before = BrushLiveStrokeRasterizer.debugPiles;
+        await tester.pump();
+        piles.add(BrushLiveStrokeRasterizer.debugPiles - before);
+        expect(piles, hasLength(lessThan(400)), reason: 'it comes up');
+      }
+
+      expect(
+        piles,
+        [0, 1, 1, 1, 0],
+        reason:
+            'started (nothing made), taken to each of its three waypoints — '
+            'its 140px side in two, an advance spans 128px at most — a pile '
+            'a frame, then pictured with nothing left to pile',
+      );
+      expect(
+        overlay.tileImages.keys.toSet(),
+        hasLength(greaterThan(1)),
+        reason: '⛔premise: tiles to picture apart',
+      );
+      expect(overlay.debugStagings, 1, reason: 'pictured in one call');
+      host.show!.landStroke(across);
     });
 
     // 🗣️F-483: the line from the last stroke goes through these two doors
