@@ -318,15 +318,16 @@ void main() {
       addTearDown(f1.dispose);
       final image = await painted(tester, cels(f1).pictures);
       const left = panelPartingWidth;
-      // f1's slot is 70 wide: its 16:9 canvas fills it across, and the
-      // plate shows under it.
+      // f1's slot is 70 wide: its 16:9 canvas stands as tall as the strip
+      // and runs past the slot's end, which crops it (F-639).
       expect(await pixel(tester, image, left + 1, stripTop + 1), red);
       expect(await pixel(tester, image, 3 * cell - 2, stripTop + 1), red);
       expect(
         await pixel(tester, image, left + 1, stripBottom - 2),
-        plate,
-        reason: 'the plate, under the picture held to the top',
+        red,
+        reason: '「세로길이 유지한채로 가로만 잘리도록」 — not made smaller',
       );
+      expect(await pixel(tester, image, 3 * cell - 2, stripBottom - 2), red);
       expect(
         await pixel(tester, image, 0, stripTop + 1),
         nothing,
@@ -364,10 +365,13 @@ void main() {
       final empty = await pixel(tester, image, 3 * cell + 3, stripTop + 1);
       expect(empty.a, 1.0, reason: 'the checker is opaque');
       expect(empty, isNot(anyOf(plate, red)));
+      final low = await pixel(tester, image, 3 * cell + 3, stripBottom - 2);
+      expect(low.a, 1.0);
       expect(
-        await pixel(tester, image, 3 * cell + 3, stripBottom - 2),
-        plate,
-        reason: 'its canvas is 46 × 26 of the 57 tall strip',
+        low,
+        isNot(anyOf(plate, red)),
+        reason: 'its canvas as tall as the strip, cropped at the block\'s '
+            'end — not 46 × 26 of it (F-639)',
       );
       expect(
         await pixel(tester, image, 8 * cell + 3, stripTop + 1),
@@ -415,6 +419,39 @@ void main() {
         await pixel(tester, image, stripBottom + 2, top + 1),
         nothing,
         reason: 'the band after it',
+      );
+    });
+
+    testWidgets('down an x-sheet column, a block too short for its cel '
+        'keeps the column\'s width and crops its length (F-639, turned)', (
+      tester,
+    ) async {
+      final f1 = (await tester.runAsync(() => solidImage(16, 9, red)))!;
+      addTearDown(f1.dispose);
+      final image = await painted(
+        tester,
+        cels(f1).pictures,
+        of: Layer(
+          id: const LayerId('one'),
+          name: 'one',
+          kind: LayerKind.animation,
+          frames: [
+            Frame(id: const FrameId('f1'), duration: 1, strokes: const []),
+          ],
+          timeline: const {
+            0: TimelineExposure.drawing(FrameId('f1'), length: 1),
+          },
+        ),
+        axis: Axis.vertical,
+      );
+      const top = panelPartingWidth;
+      // The slot is 22 long; the 16:9 canvas as wide as the strip runs 32.
+      expect(await pixel(tester, image, stripTop + 1, top + 1), red);
+      expect(await pixel(tester, image, stripBottom - 2, top + 1), red);
+      expect(
+        await pixel(tester, image, stripBottom - 2, cell - 1),
+        nothing,
+        reason: 'cropped at the block\'s end',
       );
     });
   });

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 
@@ -5,7 +7,14 @@ import '../../models/layer.dart';
 import '../../models/track_frame_range.dart' show frameRangesOverlap;
 import '../layout/device_grid.dart';
 import '../panel_picture_paint.dart' show panelSlotIn, panelStripBandOf;
-import 'axis_turn.dart' show extentAlong, rectAlong;
+import 'axis_turn.dart'
+    show
+        endAcross,
+        extentAcross,
+        extentAlong,
+        rectAlong,
+        startAcross,
+        startAlong;
 import 'memo_token.dart' show ByMap;
 import 'row_picture.dart';
 import 'timeline_beat_lines.dart' show timelineRowPaperExtent;
@@ -16,7 +25,8 @@ import 'timeline_row_run_labels_painter.dart' show timelineRowBlocks;
 /// what its two bands leave, as a cut block's
 /// ([panelStripBandOf]) — a plate with the cel the
 /// block shows in it, held to its start, as the row's rail shows the cel it
-/// stands on ([paintRowPicture]).
+/// stands on ([paintRowPicture]), as tall as the strip and cropped where the
+/// block ends ([_roomHeldAcross]).
 ///
 /// 🗣️I-187-Q14 (유저 2026-12-02, X1 「X시트도 썸네일 모드」): down an
 /// X-sheet's big column by the same code, turned by its [axis] — the strip
@@ -117,9 +127,51 @@ class TimelineRowBlockPicturesPainter extends CustomPainter {
       if (extentAlong(axis, slot.size) <= 0) {
         continue;
       }
-      canvas.drawRect(slot, platePaint);
-      paintRowPicture(canvas, now, slot, screen: screen);
+      canvas
+        ..drawRect(slot, platePaint)
+        ..save()
+        ..clipRect(slot);
+      paintRowPicture(
+        canvas,
+        now,
+        _roomHeldAcross(now.canvas, slot, axis),
+        screen: screen,
+      );
+      canvas.restore();
     }
+  }
+
+  /// The room a block's picture fills: its [slot] across, and along as far
+  /// as the picture of [canvas]'s shape runs at that size — the slot crops
+  /// what runs past its end.
+  ///
+  /// 🗣️F-639 (유저 2026-12-03): 「블록의 썸네일은 코마 줄여서 공간없을때
+  /// 비율유지하면서 같이 줄이지말고, 세로길이 유지한채로 가로만 잘리도록.
+  /// 이부분은 컷블록이랑 다른규칙.」 ↩️It was the slot itself, the whole
+  /// picture made smaller in a short block as a cut block's is
+  /// ([panelPictureIn], F-356) — I-187-Q4 「컷 블록과 완벽히 같은 상태」.
+  ///
+  /// ⚠️Down an X-sheet's column the same, turned by [axis]: the column's
+  /// width held and its length cropped — my reading of the user's words,
+  /// said of the timeline's row.
+  static Rect _roomHeldAcross(Size canvas, Rect slot, Axis axis) {
+    if (canvas.width <= 0 || canvas.height <= 0) {
+      return slot;
+    }
+    final across = extentAcross(axis, slot.size);
+    final runs = switch (axis) {
+      Axis.horizontal => across * canvas.width / canvas.height,
+      Axis.vertical => across * canvas.height / canvas.width,
+    };
+    final start = startAlong(axis, slot);
+    return rectAlong(
+      axis,
+      along: (
+        from: start,
+        to: start + math.max(extentAlong(axis, slot.size), runs),
+      ),
+      across: (from: startAcross(axis, slot), to: endAcross(axis, slot)),
+    );
   }
 
   // Something to look at, not to press: a press on a block goes on to the
