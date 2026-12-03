@@ -627,6 +627,77 @@ void main() {
     }
   });
 
+  // 🗣️F-604: a grip is its paper's corner, inked, by one coordinate and one
+  // rounding. Where a block's edge falls between two device pixels, the
+  // painters that draw a grip themselves stand it where its paper's edge
+  // stands — on the nearest one — not half of one off it, inking two
+  // columns (cut-blocks-need-a-line-between-them ②, 검증/서피스 12-03).
+  test('the chrome and the widget grip stand a grip\'s ends along the frames '
+      'on whole device pixels where its block\'s edge falls between two', () {
+    const ratio = 1.5;
+    // The grip's ends in device pixels from the pixels it was written in.
+    (double, double) ends(Int32List grip) =>
+        (grip[1] / 256, (grip[1] + grip[3]) / 256);
+
+    // An end grip of a block ending at frame 9 of 17.2: on logical pixel
+    // 155 (timelineFrameEdge), 232.5 device pixels, its box from 220.5 —
+    // counted from device pixel 220.
+    final geometry = ValueNotifier(frames(17.2));
+    addTearDown(geometry.dispose);
+    final chrome = listenToGridShapes().streams;
+    TimelineRowEditChromePainter(
+      resolver: TimelineRowChromeResolver(
+        gripBlocks: const [
+          (
+            ordinal: 0,
+            startIndex: start,
+            endIndexExclusive: start + 6,
+            startGrip: false,
+            endGrip: true,
+          ),
+        ],
+        gripIdScope: 'probe',
+        layer: null,
+        baseLayer: null,
+        crossAxisExtent: paper,
+        axis: Axis.horizontal,
+        includeRunEdges: false,
+      ),
+      geometry: geometry,
+      colorScheme: const ColorScheme.dark(),
+      face: const TextStyle(),
+      hoveredId: null,
+      operatingId: null,
+      draggingGripId: null,
+      devicePixelRatio: ratio,
+    ).paint(_canvas(), const Size(1000, cross));
+    expect(
+      ends(chrome.single.ops),
+      (1.0, 13.0),
+      reason: 'the chrome\'s grip from 221 to 233, the device pixel its '
+          'paper\'s edge stands on',
+    );
+
+    // A one-frame block of 5.3, from logical pixel 16 to 21: its grip the
+    // block's whole length, 7.5 device pixels from the widget's own origin.
+    final widget = listenToGridShapes().streams;
+    BlockEdgeGripPainter(
+      edge: TimelineBlockEdge.end,
+      axis: Axis.horizontal,
+      ink: BlockEdgeGripInk.rest,
+      devicePixelRatio: ratio,
+      geometry: ValueNotifier(frames(5.3)),
+    ).paint(
+      _canvas(),
+      gripBox(TimelineBlockEdge.end, length: 1, cell: 5.3).size,
+    );
+    expect(
+      ends(widget.single.ops),
+      (0.0, 8.0),
+      reason: 'the widget grip\'s far end on the device pixel nearest it',
+    );
+  });
+
   test('the dense rows hand every triangle its own block\'s corner AT THIS '
       'ZOOM — the box no longer says what the cell is', () {
     for (final cell in cells) {
