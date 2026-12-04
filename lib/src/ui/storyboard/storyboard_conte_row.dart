@@ -651,6 +651,12 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
   /// 보이는데 왜 콘티패널에선 블록에서 펼쳤을때 안보이는지? 왜 통일
   /// 안한건지?」 ↩️The row stood big with its blocks bare: the pictures
   /// were the timeline's cells row's alone.
+  ///
+  /// ⚖️Spelled beside `TimelineFrameCellsRow._blockPictures`
+  /// (near-miss-copies-in-the-timeline-and-conte ②, 2026-12-04): the
+  /// painter is the one law and both hand it the cut block's plate; what
+  /// differs is what they hand it — the track's pictures here, the row as
+  /// it shows there. Two spellings, so 3의 규칙: a third merges them.
   Widget? _blockPictures(BuildContext context, Layer shown) {
     final pictures = this.pictures;
     if (pictures == null) {

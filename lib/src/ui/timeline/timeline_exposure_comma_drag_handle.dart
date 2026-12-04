@@ -584,6 +584,10 @@ class _BlockEdgeGripState extends State<BlockEdgeGrip> {
     });
   }
 
+  /// ⚖️The chrome layer's grip tallies a drag the same way, word for word
+  /// (`_TimelineRowEditChromeLayerState._updateGripDrag` —
+  /// near-miss-copies-in-the-timeline-and-conte ⑤, 2026-12-04): two mounts
+  /// of one grip. 3의 규칙: a third mount takes them into one tally.
   void _updateDrag(double delta) {
     if (!_dragging) {
       return;

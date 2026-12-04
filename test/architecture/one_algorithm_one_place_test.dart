@@ -1118,8 +1118,16 @@ final _bodies = cloneBodies('lib');
 /// blocks, the storyboard's V and conte rows, playback's position and its
 /// two seeks each walked the entries for it. `ownerOf` stays its own: a
 /// gap frame is the cut before's runway there, not nobody's.
+///
+/// 237 → 236 (same day, the same card's ③): one gone, none added —
+///
+///       Standing._homeOf                   TrackSeDisplay.trackSeAnywhere
+///
+/// `_homeOf` asks the project's one find of where a layer lives
+/// (`cutIdOfLayer`, `cutPositionOf`) instead of walking the tracks for it;
+/// `trackSeAnywhere` finds a track's own row, another question.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 237;
+  const ceiling = 236;
 
   test(
     'near-miss copies across bodies do not grow past their count',

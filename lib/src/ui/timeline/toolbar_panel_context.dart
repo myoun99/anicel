@@ -473,6 +473,12 @@ mixin _ClipboardAtThePanelsPlace implements ToolbarPanelContext {
   /// 상태)에서 복사 가능」. A text held by its box is the THING IN HAND, and
   /// is taken ahead of every rung of the ladder — Delete's order (R9-rest:
   /// 「the thing in hand first」), which the pill's copy and its key share.
+  ///
+  /// ⚖️Each verb switches over this ONE answer — a table per verb, not the
+  /// decision again (near-miss-copies-in-the-timeline-and-conte ⑥: `cutRun`
+  /// and `copyFrame` read 93% alike, 2026-12-04). The switches are
+  /// exhaustive, so a board added here is asked of every verb by the
+  /// compiler.
   _Board? get _boardTaken {
     if (session.textClipboard.canCopy) {
       return _Board.text;

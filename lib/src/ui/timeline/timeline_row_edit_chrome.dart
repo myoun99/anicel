@@ -1268,6 +1268,8 @@ class _TimelineRowEditChromeLayerState
     });
   }
 
+  /// ⚖️Tallied as the lone grip's is (`_BlockEdgeGripState._updateDrag`,
+  /// which says why it stays two).
   void _updateGripDrag(double delta) {
     if (!_gripDragging) {
       return;

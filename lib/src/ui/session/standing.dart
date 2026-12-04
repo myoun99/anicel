@@ -36,6 +36,7 @@ import '../../services/commands/link_mirror.dart'
     show headMirrorTargets;
 import '../../services/commands/update_layer_attach_folds_command.dart';
 import '../../services/commands/update_layer_collapsed_command.dart';
+import '../../models/cut_position.dart' show cutPositionOf;
 import '../../services/project_lookup.dart' show cutIdOfLayer;
 import 'playback_rig.dart';
 import 'rail_view.dart';
@@ -834,16 +835,15 @@ class Standing {
     return home == null ? null : projectionRowIdOf(home.$1, home.$2, layerId);
   }
 
-  /// The track and the cut [layerId] stands in, or null.
+  /// The track and the cut [layerId] stands in, or null — the project's
+  /// one find of where a layer lives ([cutIdOfLayer], [cutPositionOf]).
+  /// ↩️It walked the tracks for it by hand
+  /// (near-miss-copies-in-the-timeline-and-conte ③, 2026-12-04).
   (TrackId, Cut)? _homeOf(LayerId layerId) {
-    for (final track in _project.repository.requireProject().tracks) {
-      for (final cut in track.cuts) {
-        if (cut.layers.byId(layerId) != null) {
-          return (track.id, cut);
-        }
-      }
-    }
-    return null;
+    final model = _project.repository.requireProject();
+    final cutId = cutIdOfLayer(model, layerId);
+    final home = cutId == null ? null : cutPositionOf(model, cutId);
+    return home == null ? null : (home.track.id, home.cut);
   }
 
   /// An ATTACH GROUP folding shut: every row the group holds — the rows

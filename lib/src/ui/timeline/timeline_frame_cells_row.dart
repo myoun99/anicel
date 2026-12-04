@@ -480,7 +480,8 @@ class TimelineFrameCellsRow extends StatelessWidget {
   /// ([TimelineRowBlockPicturesPainter]), of the layer the row SHOWS
   /// ([_Shown]) — over its cells, under the selection, the chrome and every
   /// gesture. Down an X-sheet's column as across a timeline's row
-  /// (I-187-Q14 X1).
+  /// (I-187-Q14 X1). ⚖️Spelled beside the conte row's
+  /// (`_StoryboardConteRow._blockPictures`, which says why it stays two).
   Widget? _blockPictures() {
     final pictures = this.pictures;
     if (pictures == null) {
