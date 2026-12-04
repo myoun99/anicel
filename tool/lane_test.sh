@@ -156,6 +156,11 @@
 SCRIPT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lane.sh}"
 E="$(mktemp -d "${TMPDIR:-/tmp}/lane-test.XXXXXX")" || exit 2
 trap 'rm -rf "$E"' EXIT
+# ⛔A TEMP FOLDER WRITTEN C:/… TURNS EVERY STAND-IN OFF: its colon splits
+# the PATH below, the real flutter and dart answer, and a run is red
+# everywhere for that alone (2026-12-04: 145 of 238, the script under test
+# and the one before alike). /c/… is the same folder.
+case "$E" in *:*) echo "lane_test: TMPDIR is $TMPDIR — write it /c/…, a colon splits PATH" >&2; exit 2 ;; esac
 mkdir -p "$E/bin"
 export LANE_TEST_LOG="$E/flutter.log"; : > "$LANE_TEST_LOG"
 cat > "$E/bin/flutter" <<'EOF'
