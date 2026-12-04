@@ -9,6 +9,7 @@ import '../../models/brush_tip_entry.dart';
 import '../../models/canvas_point.dart';
 import '../../models/canvas_shape_kind.dart';
 import '../../models/corner_roundness.dart';
+import '../../models/line_arrowheads.dart';
 import '../../models/pasteboard_bounds.dart';
 import '../../models/drawing_guide.dart';
 import '../../models/shape_tool_options.dart';
@@ -492,6 +493,7 @@ class _ShapeToolSettings extends StatelessWidget {
         ToolSettingChoiceRow.widthIn(context, _typeAnswers(strings)),
         ToolSettingChoiceRow.widthIn(context, _cornersAnswers(strings)),
         ToolSettingChoiceRow.widthIn(context, _roundnessByAnswers(strings)),
+        ToolSettingChoiceRow.widthIn(context, _arrowEndsAnswers(strings)),
       ],
     );
   }
@@ -525,6 +527,12 @@ class _ShapeToolSettings extends StatelessWidget {
           onChanged: (value) => _set(_options.copyWith(ratioLock: value)),
         ),
         if (_onTheLineTile && _options.ratioLock) _snapAngleRow(strings),
+        // 🗣️I-190-Q7: 「직선에 화살촉(시작 · 끝 · 양쪽)」 — on the line tile,
+        // and its size once a head is chosen (F-478-Q1: a row only where it
+        // has something to say).
+        if (_onTheLineTile) _arrowEndsRow(strings),
+        if (_onTheLineTile && _heads.ends != ArrowEnds.none)
+          _arrowSizeRow(strings),
         // 🗣️I-190-Q2: 「설정 스위치 + Alt(누르는 동안 반대로)」 — on a
         // tile dragged out as a box, the one kind with a centre to start
         // from (F-478-Q1: a row only where it has something to say).
@@ -603,6 +611,56 @@ class _ShapeToolSettings extends StatelessWidget {
       ),
     );
   }
+
+  LineArrowheads get _heads => _options.arrowheads;
+
+  void _setHeads(LineArrowheads heads) =>
+      _set(_options.copyWith(arrowheads: heads));
+
+  /// 「화살촉」: which of the line's ends carry a head.
+  Widget _arrowEndsRow(AppStrings strings) => ToolSettingChoiceRow<ArrowEnds>(
+    tool: 'shape-tool',
+    name: 'arrowheads',
+    label: strings.shapeToolArrowheads,
+    current: _heads.ends,
+    answers: _arrowEndsAnswers(strings),
+    onPick: (ends) => () => _setHeads(_heads.copyWith(ends: ends)),
+  );
+
+  static List<({ArrowEnds value, String key, String label})>
+  _arrowEndsAnswers(AppStrings strings) => [
+    (
+      value: ArrowEnds.none,
+      key: 'none',
+      label: strings.shapeToolArrowheadsNone,
+    ),
+    (
+      value: ArrowEnds.start,
+      key: 'start',
+      label: strings.shapeToolArrowheadsStart,
+    ),
+    (value: ArrowEnds.end, key: 'end', label: strings.shapeToolArrowheadsEnd),
+    (
+      value: ArrowEnds.both,
+      key: 'both',
+      label: strings.shapeToolArrowheadsBoth,
+    ),
+  ];
+
+  /// 「촉 크기」: how long a head is, slid or typed in whole canvas pixels.
+  Widget _arrowSizeRow(AppStrings strings) => ToolSettingRow.bar(
+    label: strings.shapeToolArrowheadSize,
+    bar: FieldSlider.cell(
+      key: const ValueKey<String>('shape-tool-arrowhead-size'),
+      label: strings.shapeToolArrowheadSize,
+      value: _heads.size,
+      min: LineArrowheads.leastSize,
+      max: LineArrowheads.mostSize,
+      divisions: (LineArrowheads.mostSize - LineArrowheads.leastSize).round(),
+      unit: ' px',
+      onChanged: (value) => _setHeads(_heads.copyWith(size: value)),
+    ),
+  );
 
   /// The angle the line's snap steps by, slid or typed in whole degrees —
   /// standing under the switch while it is on, on the line tile alone.

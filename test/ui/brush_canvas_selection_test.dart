@@ -17,6 +17,7 @@ import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/brush_blend_mode.dart';
 import 'package:anicel/src/models/canvas_shape_kind.dart';
 import 'package:anicel/src/models/corner_roundness.dart';
+import 'package:anicel/src/models/line_arrowheads.dart';
 import 'package:anicel/src/models/shape_tool_options.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
@@ -9168,6 +9169,101 @@ void main() {
         );
         expect(most, half);
         expect(most, isNot(twenty), reason: 'premise: a radius shows');
+      });
+    });
+
+    // 🗣️I-190-Q7 (유저 2026-12-04): 「직선에 화살촉(시작 · 끝 · 양쪽)」 — the
+    // 「일반」 line lays its heads as the area it is, the brush type with
+    // the brush in hand: one path for both (arrowLinePath).
+    group('「화살촉」', () {
+      // The line from (100, 200) to (220, 200), a head 40 long: its base
+      // from (180, 177) to (180, 223), its sides from there to (220, 200),
+      // halfway along each at (200, 188.5) and (200, 211.5). (200, 200) is
+      // inside the head — ten from either side, twenty from its base.
+      const plain = ShapeToolOptions(
+        type: ShapeLineType.plain,
+        size: 10,
+        antiAlias: false,
+      );
+      const atTheEnd = LineArrowheads(ends: ArrowEnds.end, size: 40);
+
+      Future<BrushFrameEditingCoordinator> drawn(
+        WidgetTester tester,
+        ShapeToolOptions options,
+      ) async {
+        final env = await pumpSelectionPanel(
+          tester,
+          tool: CanvasTool.shape,
+          shapeKind: CanvasShapeKind.line,
+          shapeOptions: options,
+        );
+        final before = env.history.undoCount;
+        await dragOnLayer(
+          tester,
+          const Offset(100, 200),
+          const Offset(220, 200),
+        );
+        await tester.pump();
+        expect(env.history.undoCount, before + 1, reason: 'one step back');
+        return env.coordinator;
+      }
+
+      testWidgets('the 「일반」 line: its head\'s outline at the end, and the '
+          'line stops at the head\'s base', (tester) async {
+        final ink = await drawn(
+          tester,
+          plain.copyWith(arrowheads: atTheEnd),
+        );
+        expect(inkAt(ink, 180, 215), isNonZero, reason: 'the base');
+        expect(inkAt(ink, 180, 185), isNonZero);
+        expect(inkAt(ink, 200, 211), isNonZero, reason: 'a side');
+        expect(inkAt(ink, 200, 189), isNonZero, reason: 'the other');
+        expect(inkAt(ink, 140, 200), isNonZero, reason: 'the line');
+        expect(inkAt(ink, 200, 200), 0, reason: 'nothing inside the head');
+      });
+
+      testWidgets('control: with none, the line runs to its end and has no '
+          'head', (tester) async {
+        final ink = await drawn(tester, plain);
+        expect(inkAt(ink, 200, 200), isNonZero);
+        expect(inkAt(ink, 180, 215), 0);
+        expect(inkAt(ink, 200, 211), 0);
+      });
+
+      testWidgets('at the start, the head points where the drag went down — '
+          'and both carries one at each end', (tester) async {
+        final ink = await drawn(
+          tester,
+          plain.copyWith(
+            arrowheads: atTheEnd.copyWith(ends: ArrowEnds.start),
+          ),
+        );
+        expect(inkAt(ink, 140, 215), isNonZero, reason: 'its base');
+        expect(inkAt(ink, 120, 211), isNonZero, reason: 'a side');
+        expect(inkAt(ink, 120, 200), 0, reason: 'inside it');
+        expect(inkAt(ink, 200, 200), isNonZero, reason: 'the end is a line');
+
+        final both = await drawn(
+          tester,
+          plain.copyWith(arrowheads: atTheEnd.copyWith(ends: ArrowEnds.both)),
+        );
+        expect(inkAt(both, 120, 211), isNonZero);
+        expect(inkAt(both, 200, 211), isNonZero);
+        expect(inkAt(both, 120, 200), 0);
+        expect(inkAt(both, 200, 200), 0);
+        expect(inkAt(both, 160, 200), isNonZero, reason: 'between, the line');
+      });
+
+      testWidgets('the brush type draws the same head with the brush in '
+          'hand', (tester) async {
+        final ink = await drawn(
+          tester,
+          const ShapeToolOptions(arrowheads: atTheEnd),
+        );
+        expect(inkAt(ink, 180, 215), isNonZero, reason: 'the base');
+        expect(inkAt(ink, 200, 211), isNonZero, reason: 'a side');
+        expect(inkAt(ink, 200, 200), 0, reason: 'nothing inside the head');
+        expect(inkAt(ink, 140, 200), isNonZero, reason: 'the line');
       });
     });
 

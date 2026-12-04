@@ -2103,6 +2103,12 @@ enum AppStrings {
   String get shapeToolRoundnessBy => _s('shapeToolRoundnessBy');
   String get shapeToolRoundnessRatio => _s('shapeToolRoundnessRatio');
   String get shapeToolRoundnessLength => _s('shapeToolRoundnessLength');
+  String get shapeToolArrowheads => _s('shapeToolArrowheads');
+  String get shapeToolArrowheadsNone => _s('shapeToolArrowheadsNone');
+  String get shapeToolArrowheadsStart => _s('shapeToolArrowheadsStart');
+  String get shapeToolArrowheadsEnd => _s('shapeToolArrowheadsEnd');
+  String get shapeToolArrowheadsBoth => _s('shapeToolArrowheadsBoth');
+  String get shapeToolArrowheadSize => _s('shapeToolArrowheadSize');
   /// A built-in brush's or group's name, by its `builtin-*` id — written ONCE,
   /// when the library makes the built-ins. 유저 2026-09-15
   /// (brush-preset-names-language-Q1): 「만들 때 그 언어로 적는다」. From then
@@ -3636,6 +3642,12 @@ enum AppStrings {
     'shapeToolRoundnessBy': 'Specify by',
     'shapeToolRoundnessRatio': 'Ratio',
     'shapeToolRoundnessLength': 'Length',
+    'shapeToolArrowheads': 'Arrowheads',
+    'shapeToolArrowheadsNone': 'None',
+    'shapeToolArrowheadsStart': 'Start',
+    'shapeToolArrowheadsEnd': 'End',
+    'shapeToolArrowheadsBoth': 'Both',
+    'shapeToolArrowheadSize': 'Head size',
     'brBrushesTitle': 'Brushes',
     'brGroupNameField': 'Group name',
     'commonCreate': 'Create',
@@ -5498,6 +5510,12 @@ enum AppStrings {
     'shapeToolRoundnessBy': '指定方法',
     'shapeToolRoundnessRatio': '比率',
     'shapeToolRoundnessLength': '長さ',
+    'shapeToolArrowheads': '矢印',
+    'shapeToolArrowheadsNone': 'なし',
+    'shapeToolArrowheadsStart': '始点',
+    'shapeToolArrowheadsEnd': '終点',
+    'shapeToolArrowheadsBoth': '両方',
+    'shapeToolArrowheadSize': '矢印のサイズ',
     'brBrushesTitle': 'ブラシ',
     'brGroupNameField': 'グループ名',
     'commonCreate': '作成',
@@ -7494,6 +7512,12 @@ enum AppStrings {
     'shapeToolRoundnessBy': '지정 방식',
     'shapeToolRoundnessRatio': '비율',
     'shapeToolRoundnessLength': '길이',
+    'shapeToolArrowheads': '화살촉',
+    'shapeToolArrowheadsNone': '없음',
+    'shapeToolArrowheadsStart': '시작',
+    'shapeToolArrowheadsEnd': '끝',
+    'shapeToolArrowheadsBoth': '양쪽',
+    'shapeToolArrowheadSize': '촉 크기',
     'brBrushesTitle': '브러시',
     'brGroupNameField': '그룹 이름',
     'commonCreate': '만들기',
@@ -9649,6 +9673,12 @@ enum AppStrings {
     'shapeToolRoundnessBy': 'Spécifier par',
     'shapeToolRoundnessRatio': 'Ratio',
     'shapeToolRoundnessLength': 'Longueur',
+    'shapeToolArrowheads': 'Pointes de flèche',
+    'shapeToolArrowheadsNone': 'Aucune',
+    'shapeToolArrowheadsStart': 'Début',
+    'shapeToolArrowheadsEnd': 'Fin',
+    'shapeToolArrowheadsBoth': 'Les deux',
+    'shapeToolArrowheadSize': 'Taille de la pointe',
     'brBrushesTitle': 'Pinceaux',
     'brGroupNameField': 'Nom du groupe',
     'commonCreate': 'Créer',
@@ -11592,6 +11622,12 @@ enum AppStrings {
     'shapeToolRoundnessBy': '指定方式',
     'shapeToolRoundnessRatio': '比例',
     'shapeToolRoundnessLength': '长度',
+    'shapeToolArrowheads': '箭头',
+    'shapeToolArrowheadsNone': '无',
+    'shapeToolArrowheadsStart': '起点',
+    'shapeToolArrowheadsEnd': '终点',
+    'shapeToolArrowheadsBoth': '两端',
+    'shapeToolArrowheadSize': '箭头大小',
     'brBrushesTitle': '画笔',
     'brGroupNameField': '组名称',
     'commonCreate': '创建',

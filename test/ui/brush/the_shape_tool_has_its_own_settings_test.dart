@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/brush_shape.dart';
 import 'package:anicel/src/models/canvas_shape_kind.dart';
 import 'package:anicel/src/models/corner_roundness.dart';
+import 'package:anicel/src/models/line_arrowheads.dart';
 import 'package:anicel/src/models/shape_tool_options.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/paint_tool_state_notifier.dart';
@@ -54,6 +55,7 @@ void main() {
       expect(fresh.size, ShapeToolOptions.defaultSize);
       expect(fresh.snapAngle, 45, reason: 'the eight ways');
       expect(fresh.roundness, CornerRoundness.sharp, reason: 'sharp corners');
+      expect(fresh.arrowheads, LineArrowheads.none, reason: 'a line');
     });
 
     test('are written and read back whole', () {
@@ -72,6 +74,7 @@ void main() {
           ratio: 30,
           length: 12,
         ),
+        arrowheads: LineArrowheads(ends: ArrowEnds.both, size: 32),
       );
       expect(ShapeToolOptions.fromJson(set.toJson()), set);
       expect(set, isNot(const ShapeToolOptions()));
@@ -91,6 +94,10 @@ void main() {
         fresh.copyWith(snapAngle: 30),
         fresh.copyWith(fromCenter: true),
         fresh.copyWith(roundness: const CornerRoundness(length: 8)),
+        fresh.copyWith(
+          arrowheads: const LineArrowheads(ends: ArrowEnds.end),
+        ),
+        fresh.copyWith(arrowheads: const LineArrowheads(size: 9)),
       ]) {
         expect(other, isNot(fresh));
         expect(ShapeToolOptions.fromJson(other.toJson()), other);
@@ -110,6 +117,7 @@ void main() {
         'fromCenter': 1,
         'snapAngle': 91,
         'roundness': 'round',
+        'arrowheads': 'up',
       })!;
       expect(read.part, ShapePart.line, reason: 'a name nobody knows');
       expect(read.type, ShapeLineType.plain);
@@ -121,6 +129,7 @@ void main() {
       expect(read.fromCenter, isFalse, reason: 'not a switch');
       expect(read.snapAngle, 45, reason: 'past 90°');
       expect(read.roundness, CornerRoundness.sharp, reason: 'not a roundness');
+      expect(read.arrowheads, LineArrowheads.none, reason: 'not heads');
     });
 
     test('what is not a set of options at all reads as none', () {
@@ -394,6 +403,7 @@ void main() {
         'from-center-switch',
         'roundness-by-length',
         'roundness',
+        'arrowheads-none',
       ];
       for (final (state, there) in [
         (
@@ -441,10 +451,11 @@ void main() {
           },
         ),
         // A line has two ends and no box, so no centre to start from
-        // (I-190-Q2 asked it of the rectangle and the ellipse).
+        // (I-190-Q2 asked it of the rectangle and the ellipse) — and two
+        // ends to carry heads (I-190-Q7).
         (
           shapeTool(shape: CanvasShapeKind.line),
-          {'type-brush', 'ratio-lock-switch'},
+          {'type-brush', 'ratio-lock-switch', 'arrowheads-none'},
         ),
       ]) {
         await pump(tester, state);
@@ -686,6 +697,73 @@ void main() {
       expect(bar().unit, '%');
       expect(bar().max, CornerRoundness.mostRatio);
       expect(tools.value.shapeOptions.roundness.length, 20, reason: 'kept');
+    });
+
+    // 🗣️I-190-Q7 (유저 2026-12-04): 「직선에 화살촉(시작 · 끝 · 양쪽)」 —
+    // the line tile's 「화살촉」 row, and a size.
+    testWidgets('the line\'s heads are picked on its tile, and their size '
+        'stands under them once one is — what is typed in it is the '
+        'tool\'s', (tester) async {
+      final size = find.byKey(
+        const ValueKey<String>('shape-tool-arrowhead-size'),
+      );
+      const atTheEnd = ShapeToolOptions(
+        arrowheads: LineArrowheads(ends: ArrowEnds.end),
+      );
+      for (final (shape, options, stands) in [
+        (CanvasShapeKind.line, const ShapeToolOptions(), false),
+        (CanvasShapeKind.line, atTheEnd, true),
+        (CanvasShapeKind.rect, atTheEnd, false),
+        (CanvasShapeKind.ellipse, atTheEnd, false),
+      ]) {
+        await pump(tester, shapeTool(shape: shape, options: options));
+        expect(
+          size,
+          stands ? findsOneWidget : findsNothing,
+          reason: '${shape.name}, ${options.arrowheads.ends}',
+        );
+      }
+
+      final tools = await pump(
+        tester,
+        shapeTool(shape: CanvasShapeKind.line),
+      );
+      for (final (key, ends) in [
+        ('start', ArrowEnds.start),
+        ('both', ArrowEnds.both),
+        ('end', ArrowEnds.end),
+      ]) {
+        await tester.tap(
+          find.byKey(ValueKey<String>('shape-tool-arrowheads-$key')),
+        );
+        await tester.pump();
+        expect(tools.value.shapeOptions.arrowheads.ends, ends, reason: key);
+      }
+      expect(pill(tester, 'arrowheads-end').selected, isTrue);
+      expect(
+        tester.widget<FieldSlider>(size).value,
+        LineArrowheads.defaultSize,
+      );
+
+      await tester.tap(
+        find.descendant(
+          of: size,
+          matching: find.byKey(const ValueKey<String>('field-slider-type')),
+        ),
+      );
+      await tester.pump();
+      await openThePadsKeyboard(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('field-slider-type-input')),
+        '36',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+
+      expect(
+        tools.value.shapeOptions.arrowheads,
+        const LineArrowheads(ends: ArrowEnds.end, size: 36),
+      );
     });
   });
 }

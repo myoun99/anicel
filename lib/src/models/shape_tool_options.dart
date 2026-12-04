@@ -1,4 +1,5 @@
 import 'corner_roundness.dart';
+import 'line_arrowheads.dart';
 
 /// What of the shape the shape tool lays (유저 답 I-69-Q7 메모, 2026-10-08:
 /// 「새 도형도구에서도 선/채움을 고르는 줄을 넣음」).
@@ -58,6 +59,7 @@ class ShapeToolOptions {
     this.fromCenter = false,
     this.snapAngle = defaultSnapAngle,
     this.roundness = CornerRoundness.sharp,
+    this.arrowheads = LineArrowheads.none,
   });
 
   /// The tool's own line width before anyone has set one, in canvas pixels.
@@ -116,6 +118,11 @@ class ShapeToolOptions {
   /// line of either type and the fill all follow it.
   final CornerRoundness roundness;
 
+  /// 「화살촉」: the heads the line is drawn with, and how long they are
+  /// (🗣️I-190-Q7 「직선에 화살촉(시작 · 끝 · 양쪽)」) — the line's, whichever
+  /// type lays it; an outline that closes has no end to carry one.
+  final LineArrowheads arrowheads;
+
   /// Whether what the tool lays is drawn with the brush in hand: a line, of
   /// the brush type. Everything else is the tool's own.
   bool get drawsWithTheBrush =>
@@ -132,6 +139,7 @@ class ShapeToolOptions {
     bool? fromCenter,
     int? snapAngle,
     CornerRoundness? roundness,
+    LineArrowheads? arrowheads,
   }) => ShapeToolOptions(
     part: part ?? this.part,
     type: type ?? this.type,
@@ -143,6 +151,7 @@ class ShapeToolOptions {
     fromCenter: fromCenter ?? this.fromCenter,
     snapAngle: snapAngle ?? this.snapAngle,
     roundness: roundness ?? this.roundness,
+    arrowheads: arrowheads ?? this.arrowheads,
   );
 
   Map<String, Object?> toJson() => {
@@ -156,6 +165,7 @@ class ShapeToolOptions {
     'fromCenter': fromCenter,
     'snapAngle': snapAngle,
     'roundness': roundness.toJson(),
+    'arrowheads': arrowheads.toJson(),
   };
 
   /// The options [json] holds, or null when it holds none. 🚨Every part
@@ -194,6 +204,7 @@ class ShapeToolOptions {
           ? snapAngle
           : fresh.snapAngle,
       roundness: CornerRoundness.fromJson(json['roundness']),
+      arrowheads: LineArrowheads.fromJson(json['arrowheads']),
     );
   }
 
@@ -210,7 +221,8 @@ class ShapeToolOptions {
           other.ratioLock == ratioLock &&
           other.fromCenter == fromCenter &&
           other.snapAngle == snapAngle &&
-          other.roundness == roundness;
+          other.roundness == roundness &&
+          other.arrowheads == arrowheads;
 
   @override
   int get hashCode => Object.hash(
@@ -224,5 +236,6 @@ class ShapeToolOptions {
     fromCenter,
     snapAngle,
     roundness,
+    arrowheads,
   );
 }

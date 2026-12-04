@@ -57,9 +57,11 @@ import '../../services/stamp_carry.dart';
 import '../../models/canvas_point.dart';
 import '../../models/canvas_shape_kind.dart';
 import '../../models/shape_tool_options.dart';
+import '../../models/line_arrowheads.dart';
 import '../../services/canvas_flood_fill.dart'
     show FillRange, FillRangeAt, regionFillPieces;
 import '../../services/plain_line_region.dart';
+import '../../services/arrow_line_path.dart';
 import '../../services/mark_under_a_pixel.dart';
 import '../../models/canvas_size.dart';
 import '../../models/pasteboard_bounds.dart';
@@ -3144,29 +3146,40 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   ///   fill lands by ([ShapeShow.land]). Where two copies overlap the area
   ///   is covered once (유저 답 I-69-Q6: 「따른다 — 도형 채우기도 같이
   ///   맞춘다」).
-  void _drawTracedShape(List<DrawnShapePath> copies) =>
-      _landTraced(copies, asStroke: _brush.shapeDrawsWithTheBrush);
+  ///
+  /// A line carries the heads its tile is set to (I-190-Q7), drawn on each
+  /// copy as part of its path ([arrowLinePath]).
+  void _drawTracedShape(List<DrawnShapePath> copies) => _landTraced(
+    copies,
+    asStroke: _brush.shapeDrawsWithTheBrush,
+    heads: _brush.shapeOptions.arrowheads,
+  );
 
   /// The shape a shape-tool drag has traced SO FAR — [copies], as
   /// [_drawTracedShape] takes them — shown under its outline as it will
   /// land, or taken back when there is none (유저 답 I-69-Q4ⓒ: 「윤곽선은 손을
   /// 따라오고, 실제 결과는 따라 그린다」).
-  void _showTracedShape(List<DrawnShapePath>? copies) =>
-      _showTraced(copies, asStroke: _brush.shapeDrawsWithTheBrush);
+  void _showTracedShape(List<DrawnShapePath>? copies) => _showTraced(
+    copies,
+    asStroke: _brush.shapeDrawsWithTheBrush,
+    heads: _brush.shapeOptions.arrowheads,
+  );
 
   /// Lands [copies] — a traced path and every copy the guide made of it,
   /// the original first — as ONE STROKE of the tool in hand where
   /// [asStroke], and as ONE AREA where not ([_drawTracedShape]). The shape
   /// tool's line and the line from the last stroke (I-119) both land here:
   /// 「도형도구의 직선이랑 최대한 동일하게 로직 재사용. 법 통일」. A stroke is
-  /// laid at [pressure] the whole way ([ShapeShow.landStroke]).
+  /// laid at [pressure] the whole way ([ShapeShow.landStroke]), and an open
+  /// path with [heads] on it ([_withHeads]).
   void _landTraced(
     List<DrawnShapePath> copies, {
     required bool asStroke,
     double pressure = 1,
+    LineArrowheads heads = LineArrowheads.none,
   }) {
     final show = _contentShape?.show ?? _shapeShow.now;
-    final onTheRow = _onTheRow(copies);
+    final onTheRow = _withHeads(_onTheRow(copies), heads);
     _contentShape = null;
     if (show == null) {
       return;
@@ -3188,6 +3201,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     List<DrawnShapePath>? copies, {
     required bool asStroke,
     double pressure = 1,
+    LineArrowheads heads = LineArrowheads.none,
   }) {
     final show = _contentShape?.show ?? _shapeShow.now;
     if (copies == null) {
@@ -3197,7 +3211,9 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     if (show == null) {
       return;
     }
-    final onTheRow = copies == null ? null : _onTheRow(copies);
+    final onTheRow = copies == null
+        ? null
+        : _withHeads(_onTheRow(copies), heads);
     if (onTheRow == null) {
       show.drop();
       return;
@@ -3208,6 +3224,22 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     }
     show.show(_tracedArea(onTheRow));
   }
+
+  /// [onTheRow] with [heads] drawn on every open path, in the row's own
+  /// artwork as the line's width is ([arrowLinePath]) — the line's two
+  /// ends. An outline that closes has no end to carry one.
+  static List<DrawnShapePath>? _withHeads(
+    List<DrawnShapePath>? onTheRow,
+    LineArrowheads heads,
+  ) => onTheRow == null || heads.ends == ArrowEnds.none
+      ? onTheRow
+      : [
+          for (final path in onTheRow)
+            if (path.closed)
+              path
+            else
+              (points: arrowLinePath(path.points, heads), closed: false),
+        ];
 
   /// The STROKE the shape tool lays for [onTheRow] where it draws with the
   /// brush: along the original alone — the stroke makes the guide's copies
