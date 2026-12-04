@@ -36,51 +36,32 @@ void main() {
     final source = Uint8List.fromList([
       for (var at = 0; at < side * side; at += 1) ...[at, 2 * at, 3 * at, 255],
     ]);
-    // The longest this isolate went without a turn of its own while the
-    // resample was on its way — the gap its answer ends in too: a wait
-    // here that ends in the answer runs on to the await below, and no tick
-    // comes after it.
-    var longest = Duration.zero;
-    var since = Stopwatch()..start();
-    void aTurn() {
-      if (since.elapsed > longest) {
-        longest = since.elapsed;
-      }
-      since = Stopwatch()..start();
-    }
-
-    final turns = Timer.periodic(
-      const Duration(milliseconds: 10),
-      (_) => aTurn(),
+    final stand = appGpuEngine.debugStandHold();
+    var came = false;
+    final carrying = resampleOnTheEngine(
+      src: source,
+      srcWidth: side,
+      srcHeight: side,
+      dstWidth: side,
+      dstHeight: side,
+      transform: ResampleTransform.identity(),
+      mode: ResampleMode.blend,
     );
-    addTearDown(turns.cancel);
-    appGpuEngine.debugStandStill(const Duration(seconds: 2));
-    final asked = Stopwatch()..start();
-
-    final carried = await patiently(
-      resampleOnTheEngine(
-        src: source,
-        srcWidth: side,
-        srcHeight: side,
-        dstWidth: side,
-        dstHeight: side,
-        transform: ResampleTransform.identity(),
-        mode: ResampleMode.blend,
-      ),
-    );
-    aTurn();
-    turns.cancel();
+    unawaited(carrying.then((_) => came = true, onError: (Object _) {}));
+    // Turns of this isolate's own while the thread stands: a wait for it
+    // here would hold them — and the stand — till its limit.
+    await Future<void>.delayed(const Duration(milliseconds: 50));
 
     expect(
-      asked.elapsed,
-      greaterThan(const Duration(seconds: 1)),
-      reason: '⛔premise: the carriage waited for the thread that stood still',
+      came,
+      isFalse,
+      reason: '⛔premise: the carriage waits for the thread that stands',
     );
+    expect(stand.letGo(), isTrue, reason: 'a wait for the engine\'s thread here');
     expect(
-      longest,
-      lessThan(const Duration(seconds: 1)),
-      reason: 'a wait for the engine\'s thread here',
+      await patiently(carrying),
+      source,
+      reason: 'LIVENESS: carried as it lies',
     );
-    expect(carried, source, reason: 'LIVENESS: carried as it lies');
   });
 }

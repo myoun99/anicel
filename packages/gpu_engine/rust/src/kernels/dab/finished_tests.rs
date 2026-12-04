@@ -9,7 +9,7 @@
 //! ([`gpu_engine_stroke_tiles_told_unwaited`]): the answer a compared
 //! landing waits for, with no wait.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use super::{
     Finished, StampLanding, StampPicture, Stroke, gpu_engine_finished_changes, gpu_engine_finished_free,
@@ -20,7 +20,7 @@ use super::{
     gpu_engine_stamp_picture_meshed, gpu_engine_stamp_picture_new, gpu_engine_stamp_picture_read,
     gpu_engine_stroke_free, gpu_engine_stroke_new, gpu_engine_stroke_tiles_told_unwaited,
 };
-use crate::device::{Engine, gpu_engine_close, gpu_engine_open_first, gpu_engine_stand_still};
+use crate::device::{Engine, gpu_engine_close, gpu_engine_open_first, gpu_engine_stand_hold, gpu_engine_stand_let};
 use crate::kernels::blend::mode::{ERASE, NORMAL};
 use crate::kernels::cel_pixel::abi::{
     CelKernels, gpu_engine_cel_pixels_free, gpu_engine_cel_pixels_lift_picture,
@@ -359,16 +359,14 @@ fn a_finish_and_its_landing_wait_for_no_turn_of_the_engine_s_thread() {
         // ⛔premise: the kernels' passes compiled and the pool's page made
         // — the engine's thread's work, which stands still below.
         let first = finished(&own, ink, &under);
-        gpu_engine_stand_still(own.engine, 2_000);
-        let started = Instant::now();
+        let stand = gpu_engine_stand_hold(own.engine);
         let (second, put) = (numbered(), numbered());
         let out = finish(&own, ink, &under, second);
         let given = land(&own, first, 0, 1, put);
-        let took = started.elapsed();
         assert_eq!(given.len(), 1, "its slot told");
-        assert!(took < Duration::from_millis(1_000), "waited {took:?} for the engine's thread");
         let told_yet = (told_within(second, Duration::ZERO), told_within(put, Duration::ZERO));
         assert_eq!(told_yet, (None, None), "neither told while the thread stands");
+        assert!(gpu_engine_stand_let(stand), "waited for the engine's thread");
         assert_eq!((told_within(second, LONG), told_within(put, LONG)), (Some(true), Some(true)));
         assert_eq!(pixel(&read(&own, given[0]), 10, 10), INK);
         gpu_engine_finished_free(*out);
@@ -389,13 +387,11 @@ fn what_was_finished_is_let_go_of_behind_its_put_with_no_wait() {
         let under = [stored(&own, UNDER)];
         let ink = picture(&own, INK, SIDE / 2, SIDE / 2);
         let first = finished(&own, ink, &under);
-        gpu_engine_stand_still(own.engine, 2_000);
-        let (started, put) = (Instant::now(), numbered());
+        let (stand, put) = (gpu_engine_stand_hold(own.engine), numbered());
         let given = land(&own, first, 0, 1, put);
         gpu_engine_finished_free(first);
-        let took = started.elapsed();
-        assert!(took < Duration::from_millis(1_000), "waited {took:?} for the engine's thread");
         assert_eq!(told_within(put, Duration::ZERO), None, "⛔premise: freed before its put was made");
+        assert!(gpu_engine_stand_let(stand), "waited for the engine's thread");
         assert_eq!(told_within(put, LONG), Some(true), "{}", last_error());
         assert_eq!(pixel(&read(&own, given[0]), 10, 10), INK, "what was finished, put");
         gpu_engine_stamp_picture_free(ink);
@@ -414,10 +410,12 @@ fn a_finish_reads_the_cel_as_it_stood_where_it_was_asked() {
         let was = stored(&own, UNDER);
         let half = picture(&own, INK, SIDE / 2, SIDE);
         gpu_engine_finished_free(finished(&own, half, &[was]));
-        gpu_engine_stand_still(own.engine, 500);
+        let stand = gpu_engine_stand_hold(own.engine);
         let number = numbered();
         let out = finish(&own, half, &[was], number);
         (&mut *own.pool).release(TileAt::of_word(was).expect("a slot's word")).expect("release");
+        assert!(gpu_engine_stand_let(stand), "⛔premise: the finish still behind the stand");
+        // A store waits for the engine's thread: behind the finish.
         assert_eq!(stored(&own, OTHER), was, "⛔premise: its slot handed out again, to another tile");
         assert_eq!(told_within(number, LONG), Some(true), "{}", last_error());
         let put = numbered();
@@ -667,13 +665,11 @@ fn a_lift_asked_with_no_wait_takes_what_a_waited_one_takes() {
         let clear = lifted_pixels(&own, nothing, box_of.0, box_of.1);
         assert!(clear.iter().all(|&byte| byte == 0), "all clear where it took nothing");
         // And no turn of the engine's thread waited for.
-        gpu_engine_stand_still(own.engine, 2_000);
-        let (started, number) = (Instant::now(), numbered());
+        let (stand, number) = (gpu_engine_stand_hold(own.engine), numbered());
         let (standing, _took) = lift(&own, kernels, &tiles, mask, number);
-        let took = started.elapsed();
-        assert!(took < Duration::from_millis(1_000), "waited {took:?} for the engine's thread");
         assert_eq!(told_within(number, Duration::ZERO), None, "not told while the thread stands");
         assert!(!standing.is_null(), "handed out while the thread stands");
+        assert!(gpu_engine_stand_let(stand), "waited for the engine's thread");
         // Read behind the stand and the lift's body: the pixels it laid.
         let behind = lifted_pixels(&own, standing, box_of.0, box_of.1);
         assert!(behind == theirs, "the pixels the lift laid, read behind its body");
@@ -724,13 +720,11 @@ fn a_warp_waits_for_no_turn_of_the_engine_s_thread() {
         let meshed_pixels = lifted_pixels(&own, meshed, 4, 2);
         assert!(carried_pixels.chunks(4).any(|pixel| pixel == INK), "⛔CONTROL: the carry lays the ink");
         assert!(meshed_pixels.chunks(4).all(|pixel| pixel == INK), "⛔CONTROL: the mesh lays it whole");
-        gpu_engine_stand_still(own.engine, 2_000);
-        let started = Instant::now();
+        let stand = gpu_engine_stand_hold(own.engine);
         let (carried_standing, meshed_standing) = (carry(), mesh());
-        let took = started.elapsed();
-        assert!(took < Duration::from_millis(1_000), "waited {took:?} for the engine's thread");
         assert!(!carried_standing.is_null(), "carried while the thread stands");
         assert!(!meshed_standing.is_null(), "meshed while the thread stands");
+        assert!(gpu_engine_stand_let(stand), "waited for the engine's thread");
         // Read behind the stand and the warps' bodies: the pixels they laid.
         let carried_behind = lifted_pixels(&own, carried_standing, 7, 4);
         assert!(carried_behind == carried_pixels, "the carry its body laid, read behind it");
@@ -838,8 +832,7 @@ fn a_stroke_s_tiles_are_told_with_no_wait_and_behind_the_puts_before() {
         // ⛔premise: the kernels' passes compiled and the pool's page made
         // — the engine's thread's work, which stands still below.
         assert_eq!(told_of(&own, stroke, &[stored(&own, INK)], &[NO_TILE]), [1]);
-        gpu_engine_stand_still(own.engine, 2_000);
-        let started = Instant::now();
+        let stand = gpu_engine_stand_hold(own.engine);
         let bytes = INK.repeat(TILE_BYTES as usize / 4);
         let (tiles, mut page, mut slot, put) = ([bytes.as_ptr()], 0u16, 0u16, numbered());
         let given = gpu_engine_pool_store(own.pool, own.engine, own.cel, tiles.as_ptr(), 1, &mut page, &mut slot, told, put);
@@ -847,9 +840,8 @@ fn a_stroke_s_tiles_are_told_with_no_wait_and_behind_the_puts_before() {
         let word = TileAt { page, slot }.word();
         let number = numbered();
         let out = tell((own.engine, own.pool, stroke), &[word], &[NO_TILE], number);
-        let took = started.elapsed();
-        assert!(took < Duration::from_millis(1_000), "waited {took:?} for the engine's thread");
         assert_eq!(told_within(number, Duration::ZERO), None, "not told while the thread stands");
+        assert!(gpu_engine_stand_let(stand), "waited for the engine's thread");
         assert_eq!((told_within(put, LONG), told_within(number, LONG)), (Some(true), Some(true)));
         assert_eq!(changes_of(*out), [1], "the tile put before it was asked, as put");
         gpu_engine_finished_free(*out);

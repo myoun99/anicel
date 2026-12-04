@@ -264,6 +264,18 @@ abstract interface class _OfAnEngine {
 }
 
 /// One wgpu device on the adapter Flutter draws with.
+/// A stand of the engine's thread a test holds ([GpuEngine.debugStandHold]).
+final class GpuStand {
+  GpuStand._(this._stand);
+
+  final Pointer<rust.Stand> _stand;
+
+  /// Lets the stand go, once, and answers whether it still stood: false
+  /// once it stood its limit out — what the test asked meanwhile waited
+  /// for the engine's thread.
+  bool letGo() => rust.engineStandLet(_stand);
+}
+
 class GpuEngine {
   GpuEngine._(Pointer<rust.Engine> engine, this.adapterLuid)
     : _given = _Held(engine, 'an engine', freedSays: ': $_aGoneDevice');
@@ -683,11 +695,13 @@ class GpuEngine {
   void debugLose({bool forMemory = false}) =>
       rust.engineLose(_engine, forMemory);
 
-  /// Test seam: the engine's thread stands still for [time] in its turn,
-  /// this isolate waiting for none of it — what a test does meanwhile
-  /// meets what is handed over behind it before it has run.
-  void debugStandStill(Duration time) =>
-      rust.engineStandStill(_engine, time.inMilliseconds);
+  /// Test seam: the engine's thread stands still in its turn till the
+  /// stand handed back is let go ([GpuStand.letGo]), this isolate waiting
+  /// for none of it — what a test does meanwhile meets what is handed over
+  /// behind it before it has run, however late it asks. ↩️It stood for so
+  /// long till 2026-12-04, and a test judged by the wall's clock what it
+  /// met (`gpu_engine_stand_hold` has why).
+  GpuStand debugStandHold() => GpuStand._(rust.engineStandHold(_engine));
 
   /// Ends once the GPU has finished all that was submitted on this engine
   /// before it, in turn — nothing submitted after it, whoever by

@@ -4,10 +4,10 @@
 //! through the C ABI — on a device of the test's own, whose thread a test
 //! can make stand still.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use super::*;
-use crate::device::{gpu_engine_close, gpu_engine_open_first, gpu_engine_stand_still};
+use crate::device::{gpu_engine_close, gpu_engine_open_first, gpu_engine_stand_hold, gpu_engine_stand_let};
 use crate::kernels::composite::abi::{gpu_engine_mask_free, gpu_engine_mask_new};
 use crate::kernels::composite::{NO_TILE, TILE_TEXELS};
 use crate::kernels::pool::folded_tests::{numbered, told, told_within};
@@ -288,14 +288,13 @@ fn a_colour_pass_asked_with_no_wait_waits_for_no_turn_of_the_engine_s_thread() {
         // ⛔premise: the pass's pipelines compiled and the pool's page made
         // — the engine's thread's work, which stands still below.
         let theirs = said(&own, waited(&own, &words, mask, &spec));
-        gpu_engine_stand_still(own.engine, 2_000);
-        let (started, number) = (Instant::now(), numbered());
+        let (stand, number) = (gpu_engine_stand_hold(own.engine), numbered());
         let out = asked_of(&own, kernels, &words, mask, &spec, number);
-        let took = started.elapsed();
         gpu_engine_mask_free(mask);
-        gpu_engine_cel_pixels_free(kernels);
-        assert!(took < Duration::from_millis(1_000), "waited {took:?} for the engine's thread");
         assert_eq!(told_within(number, Duration::ZERO), None, "not told while the thread stands");
+        assert!(gpu_engine_stand_let(stand), "waited for the engine's thread");
+        // Let go on the engine's thread, behind the pass (`let_go`).
+        gpu_engine_cel_pixels_free(kernels);
         assert_eq!(told_within(number, LONG), Some(true), "{}", last_error());
         assert_eq!(said(&own, *out), theirs);
         close(own);

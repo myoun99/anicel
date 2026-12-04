@@ -17,7 +17,7 @@ use super::screen::Screen;
 use super::spares::Spares;
 use super::tests::{chained, matrixed, mixed, row, with_map};
 use super::{Composite, NO_EDGE, Over, Step, TILE, TILE_BYTES, WHOLE};
-use crate::device::{Engine, Sent, gpu_engine_stand_still};
+use crate::device::{Engine, Sent, gpu_engine_stand_hold, gpu_engine_stand_let};
 use crate::kernels::blend::mode::{MULTIPLY, NORMAL, SCREEN};
 use crate::kernels::chain::{ChainRead, Chained, MapTiles, Op, tiles_of};
 use crate::kernels::pool::Pictures;
@@ -231,7 +231,7 @@ fn a_rest_is_taken_behind_the_composes_handed_over_before_it() {
     // it goes on, in the order handed.
     // SAFETY: the engine is live through every call, and till what is
     // handed over has run — waited for below.
-    unsafe { gpu_engine_stand_still(&engine, 300) };
+    let stand = unsafe { gpu_engine_stand_hold(&engine) };
     engine.posted(move || {
         // SAFETY: as above.
         let engine = unsafe { &*handed.taken() };
@@ -241,6 +241,8 @@ fn a_rest_is_taken_behind_the_composes_handed_over_before_it() {
     });
     // SAFETY: as above.
     unsafe { gpu_engine_pictures_rest(&engine, told, numbered()) };
+    // SAFETY: `stand` is let go of once.
+    assert!(unsafe { gpu_engine_stand_let(stand) }, "⛔premise: both handed over behind the stand");
     engine.on_thread(|| ());
     assert_eq!(engine.spares.made(), 1, "the premise: the compose ran, and took one");
     assert_eq!(engine.spares.bytes(), 0, "what it brought home is let go of at the rest behind it");

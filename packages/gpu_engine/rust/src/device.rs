@@ -2608,10 +2608,12 @@ impl Turns {
 /// thread in a submit 9–21 s; a crate run whole that a heavy machine made
 /// twice as long, 652 red of 1,303 behind the 30 s limit, and the same
 /// alone 0 (브러시/렌더링's landing gate). ⛔Not in the app: it opens one
-/// device (`openAppGpuEngine`) and no such turn.
+/// device (`openAppGpuEngine`) and no such turn. And a test of a body
+/// begun holds its own engine's so till its body says it began
+/// (`testing::holding_its_bodies`).
 #[cfg(test)]
 fn held_for_a_test(by: u64) -> bool {
-    crate::testing::held_for_its_own_device(by)
+    crate::testing::held_for_its_own_device(by) || crate::testing::holds_its_bodies(by)
 }
 #[cfg(not(test))]
 fn held_for_a_test(_by: u64) -> bool {
@@ -3751,21 +3753,55 @@ pub unsafe extern "C" fn gpu_engine_wait_late(engine: *const Engine) -> bool {
     engine.on_thread(|| engine.refusals.past(Duration::ZERO).is_some())
 }
 
-/// Test seam: `engine`'s thread stands still for `millis` ms in its turn,
-/// its caller waiting for none of it ([`Engine::posted`]) — what a test
-/// does meanwhile meets a body handed over behind it before it has run
-/// (`gpu_engine_pool_store`'s tiles, held till their copy reads them).
+/// What [`gpu_engine_stand_hold`] hands back: the word its stand waits for.
+pub struct Stand(mpsc::Sender<()>);
+
+/// How long a stand nobody lets go stands ([`gpu_engine_stand_hold`]):
+/// far past what an ask that waits for no turn takes on a full machine,
+/// and inside a test's own timeout — so a test whose ask did wait for the
+/// thread fails by its stand's word instead of hanging.
+const STAND_LIMIT: Duration = Duration::from_secs(10);
+
+/// Test seam: `engine`'s thread stands still in its turn till the
+/// [`Stand`] handed back is let go ([`gpu_engine_stand_let`]) — or for
+/// [`STAND_LIMIT`] —, its caller waiting for none of it
+/// ([`Engine::posted`]): what a test does meanwhile meets a body handed
+/// over behind it before it has run (`gpu_engine_pool_store`'s tiles,
+/// held till their copy reads them).
+///
+/// ↩️It stood still for so many ms till 2026-12-04, and a test judged by
+/// the wall's clock what it met meanwhile: on a machine five lands filled
+/// at once, a test held up past them met the body already run (card
+/// two-engine-timing-tests-fail-when-the-machine-is-busy — told_tests'
+/// 「not told while the thread stands」 told, 12-04 12:14). Held by the
+/// test's word, what it asks meets the body unrun however late it asks.
 ///
 /// # Safety
 /// `engine` is live.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gpu_engine_stand_still(engine: *const Engine, millis: u32) {
+pub unsafe extern "C" fn gpu_engine_stand_hold(engine: *const Engine) -> *mut Stand {
     // SAFETY: see the function's contract.
     let engine = unsafe { &*engine };
+    let (word, waits) = mpsc::channel::<()>();
     engine.posted(move || {
-        std::thread::sleep(Duration::from_millis(u64::from(millis)));
+        let _ = waits.recv_timeout(STAND_LIMIT);
         Some(())
     });
+    hands_bytes(Stand(word))
+}
+
+/// Lets `stand` go, and answers whether it still stood: false once it
+/// stood its limit out, or was never stood — what its test asked meanwhile
+/// waited for the thread. A stand let go before its turn came stands for
+/// nothing.
+///
+/// # Safety
+/// `stand` came from [`gpu_engine_stand_hold`], and is let go of once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn gpu_engine_stand_let(stand: *mut Stand) -> bool {
+    // SAFETY: see the function's contract.
+    let stand = unsafe { taken_bytes(stand) };
+    stand.0.send(()).is_ok()
 }
 
 /// Test seam: `engine` keeps none of its kernels ([`Kernels`]), as a launch
@@ -4190,7 +4226,7 @@ mod tests {
     // card the-galaxy-tab-canvas-went-slow-on-build-1095: 「FINISH 넷으로」).
     #[test]
     fn how_a_wait_went_is_kept_for_its_caller_to_take_once() {
-        use super::{gpu_engine_done_then, gpu_engine_done_waited, gpu_engine_stand_still};
+        use super::{gpu_engine_done_then, gpu_engine_done_waited, gpu_engine_stand_hold, gpu_engine_stand_let};
         use std::sync::{Mutex, PoisonError};
         use std::time::{Duration, Instant};
         static TOLD: Mutex<Vec<(u64, bool)>> = Mutex::new(Vec::new());
@@ -4203,11 +4239,14 @@ mod tests {
         let (stood, in_the_driver) = (Duration::from_millis(300), Duration::from_millis(600));
         let buffer = engine.readback(4);
         // SAFETY: `engine` is live.
-        unsafe { gpu_engine_stand_still(engine, stood.as_millis() as u32) };
+        let stand = unsafe { gpu_engine_stand_hold(engine) };
         buffer.map_async(wgpu::MapMode::Read, .., move |_| std::thread::sleep(in_the_driver));
         let wait = 0x5eed_0001;
         // SAFETY: `engine` is live; `then` any thread may call.
         unsafe { gpu_engine_done_then(engine, then, wait) };
+        std::thread::sleep(stood);
+        // SAFETY: `stand` is let go of once.
+        assert!(unsafe { gpu_engine_stand_let(stand) }, "⛔premise: the wait stood behind the stand");
         let deadline = Instant::now() + IN_TIME;
         while told(wait).is_none() {
             assert!(Instant::now() < deadline, "the wait was never told");
@@ -4229,20 +4268,21 @@ mod tests {
     // turn longer, and true once the GPU is through, well inside it.
     #[test]
     fn a_wait_within_a_bound_stays_that_long_and_no_longer() {
-        use super::{gpu_engine_done_within, gpu_engine_stand_still};
+        use super::{gpu_engine_done_within, gpu_engine_stand_hold, gpu_engine_stand_let};
         use std::time::{Duration, Instant};
         let turn = a_device_of_its_own();
         let engine = &turn.engine();
         let bound = Duration::from_millis(40);
         // SAFETY: `engine` is live.
-        unsafe { gpu_engine_stand_still(engine, 400) };
+        let stand = unsafe { gpu_engine_stand_hold(engine) };
         let asked = Instant::now();
         // SAFETY: as above.
         let finished = unsafe { gpu_engine_done_within(engine, bound.as_micros() as u64) };
         let stayed = asked.elapsed();
         assert!(!finished, "the body before it stood longer than the bound");
         assert!(stayed >= bound, "it stayed the bound out: {stayed:?}");
-        assert!(stayed < Duration::from_millis(300), "and no longer: {stayed:?}");
+        // SAFETY: `stand` is let go of once.
+        assert!(unsafe { gpu_engine_stand_let(stand) }, "and no longer: it came back while the body stood");
         let deadline = Instant::now() + IN_TIME;
         // SAFETY: as above.
         while !unsafe { gpu_engine_done_within(engine, bound.as_micros() as u64) } {
@@ -4461,20 +4501,20 @@ mod tests {
     fn a_body_not_begun_within_the_limit_is_taken_back_and_the_engine_is_gone() {
         use std::sync::Arc;
         use std::sync::atomic::{AtomicBool, Ordering};
-        use std::time::{Duration, Instant};
+        use std::time::Duration;
         let turn = a_device_of_its_own();
         let engine = turn.engine();
         // SAFETY: the engine is live.
-        unsafe { super::gpu_engine_stand_still(&engine, 1_500) };
+        let stand = unsafe { super::gpu_engine_stand_hold(&engine) };
         let (ran, runs) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
-        let started = Instant::now();
 
         let answered = engine.thread.run_lent_within(Duration::from_millis(200), || {
             runs.store(true, Ordering::SeqCst);
             7i32
         });
 
-        assert!(started.elapsed() < Duration::from_millis(1_000), "waited {:?}", started.elapsed());
+        // SAFETY: `stand` is let go of once.
+        assert!(unsafe { super::gpu_engine_stand_let(stand) }, "it waited for the thread");
         assert_eq!(answered, -1, "the verb's failure");
         assert!(last_error().starts_with("the graphics device is gone: it took no step within"), "{}", last_error());
         assert!(engine.gone(), "taken for gone");
@@ -4546,13 +4586,28 @@ mod tests {
 
     #[test]
     fn a_body_begun_is_waited_for_past_the_limit() {
+        use std::sync::mpsc;
         use std::time::Duration;
         let turn = a_device_of_its_own();
         let engine = turn.engine();
-        let answered = engine.thread.run_lent_within(Duration::from_millis(100), || {
-            std::thread::sleep(Duration::from_millis(400));
+        let limit = Duration::from_millis(100);
+        // Held till the body says it began — it is the begun one's wait
+        // that is asked here — and let go before it goes on.
+        let held = crate::testing::holding_its_bodies(engine.thread.number);
+        let ((began, begun), (let_go, lets_go)) = (mpsc::channel::<()>(), mpsc::channel::<()>());
+        let letting = std::thread::spawn(move || {
+            let _ = begun.recv();
+            drop(held);
+            let _ = let_go.send(());
+        });
+        let answered = engine.thread.run_lent_within(limit, || {
+            let _ = began.send(());
+            let _ = lets_go.recv();
+            // Past the limit, no step taken and nothing held.
+            std::thread::sleep(limit * 4);
             7i32
         });
+        letting.join().unwrap();
         assert_eq!(answered, 7);
         assert!(!engine.gone());
     }

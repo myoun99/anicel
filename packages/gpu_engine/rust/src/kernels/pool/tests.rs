@@ -1051,7 +1051,7 @@ fn the_engines_pictures_pool_makes_a_page_past_the_oss_budget() {
 #[test]
 fn a_read_of_the_pictures_tiles_waits_for_the_engines_thread_with_no_book_in_hand() {
     use super::folded_tests::tile as coloured;
-    use crate::device::gpu_engine_stand_still;
+    use crate::device::{gpu_engine_stand_hold, gpu_engine_stand_let};
     use crate::testing::{a_device_of_its_own, done_here};
     let turn = a_device_of_its_own();
     let engine = turn.engine();
@@ -1062,7 +1062,7 @@ fn a_read_of_the_pictures_tiles_waits_for_the_engines_thread_with_no_book_in_han
     assert_eq!(done_here(&engine), Ok(()), "⛔premise: both written");
     let pictures = Pictures::of(pool);
     // SAFETY: the engine is live.
-    unsafe { gpu_engine_stand_still(&engine, 1_000) };
+    let stand = unsafe { gpu_engine_stand_hold(&engine) };
     let (letting_go, gone) = (pictures.clone(), at[1]);
     engine.posted(move || {
         letting_go.release(std::iter::once(gone), std::iter::empty());
@@ -1070,6 +1070,11 @@ fn a_read_of_the_pictures_tiles_waits_for_the_engines_thread_with_no_book_in_han
     });
     let (reading, on, place) = (pictures.clone(), engine.clone(), at[0]);
     let reader = std::thread::spawn(move || reading.read(&on, &[place]));
+    // A while for the read to come to its wait — it ends either way: come
+    // after the stand, it meets the let-go run.
+    std::thread::sleep(Duration::from_secs(1));
+    // SAFETY: `stand` is let go of once.
+    assert!(unsafe { gpu_engine_stand_let(stand) }, "⛔premise: the let-go stood behind the stand");
     let asked = Instant::now();
     while !reader.is_finished() {
         if asked.elapsed() > Duration::from_secs(120) {
@@ -1102,7 +1107,7 @@ fn was_read(number: u64) -> Option<bool> {
 #[test]
 fn a_store_tells_its_slot_while_the_engines_thread_stands_still() {
     use super::{gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_new, gpu_engine_pool_read, gpu_engine_pool_store};
-    use crate::device::{gpu_engine_close, gpu_engine_open_first, gpu_engine_stand_still};
+    use crate::device::{gpu_engine_close, gpu_engine_open_first, gpu_engine_stand_hold, gpu_engine_stand_let};
     use crate::testing::{a_device_of_its_own, done_here, last_error};
     let _turn = a_device_of_its_own();
     let bytes = le_bytes(&tile(5));
@@ -1122,9 +1127,10 @@ fn a_store_tells_its_slot_while_the_engines_thread_stands_still() {
         assert_eq!(gpu_engine_pool_store(pool, engine, cel, tiles.as_ptr(), 1, &mut page, &mut slot, read, 101), 1);
         assert_eq!(done_here(&*engine), Ok(()));
         assert_eq!(was_read(101), Some(true), "⛔premise: a copy is told");
-        gpu_engine_stand_still(engine, 2_000);
+        let stand = gpu_engine_stand_hold(engine);
         assert_eq!(gpu_engine_pool_store(pool, engine, cel, tiles.as_ptr(), 1, &mut page, &mut slot, read, 102), 1);
         assert_eq!(was_read(102), None, "told its slot before its copy ran");
+        assert!(gpu_engine_stand_let(stand), "the store waited for the engine's thread");
         assert_eq!(done_here(&*engine), Ok(()));
         assert_eq!(was_read(102), Some(true));
         let word = at(page, slot).word();
@@ -1141,7 +1147,7 @@ fn a_store_tells_its_slot_while_the_engines_thread_stands_still() {
 #[test]
 fn a_pool_full_by_its_bytes_says_so_while_the_engines_thread_stands_still() {
     use super::{gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_new, gpu_engine_pool_store};
-    use crate::device::{gpu_engine_close, gpu_engine_open_first, gpu_engine_stand_still};
+    use crate::device::{gpu_engine_close, gpu_engine_open_first, gpu_engine_stand_hold, gpu_engine_stand_let};
     use crate::testing::{a_device_of_its_own, done_here, last_error};
     let _turn = a_device_of_its_own();
     let bytes = le_bytes(&tile(7));
@@ -1156,11 +1162,9 @@ fn a_pool_full_by_its_bytes_says_so_while_the_engines_thread_stands_still() {
         // Given no bytes, it makes no page: full before its first tile.
         let pool = gpu_engine_pool_new(engine, u64::MAX, 0);
         let cel = gpu_engine_pool_cel(pool);
-        gpu_engine_stand_still(engine, 2_000);
-        let asked = Instant::now();
+        let stand = gpu_engine_stand_hold(engine);
         assert_eq!(gpu_engine_pool_store(pool, engine, cel, tiles.as_ptr(), 1, &mut page, &mut slot, read, 301), 0);
-        let told = asked.elapsed();
-        assert!(told < Duration::from_millis(1_000), "told after {told:?}, the thread standing 2 s");
+        assert!(gpu_engine_stand_let(stand), "told after the thread stood");
         assert_eq!(done_here(&*engine), Ok(()));
         gpu_engine_pool_free(pool);
         gpu_engine_close(engine);
@@ -1260,7 +1264,7 @@ pub(super) unsafe fn ahead(pool: *const Pool) -> &'static str {
 #[test]
 fn a_store_takes_the_page_made_ahead_while_the_engines_thread_stands_still() {
     use super::{gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_new};
-    use crate::device::{gpu_engine_close, gpu_engine_open_first, gpu_engine_stand_still};
+    use crate::device::{gpu_engine_close, gpu_engine_open_first, gpu_engine_stand_hold, gpu_engine_stand_let};
     use crate::testing::{a_device_of_its_own, done_here, last_error};
     let _turn = a_device_of_its_own();
     let bytes = le_bytes(&tile(9));
@@ -1280,11 +1284,9 @@ fn a_store_takes_the_page_made_ahead_while_the_engines_thread_stands_still() {
         let rest = slots - half - 1;
         assert_eq!(stored_and_done(pool, engine, cel, &bytes, rest), rest);
         assert_eq!((*pool).pages().len(), 1, "premise: a page full");
-        gpu_engine_stand_still(engine, 2_000);
-        let asked = Instant::now();
+        let stand = gpu_engine_stand_hold(engine);
         assert_eq!(stored_now(pool, engine, cel, &bytes, 1), 1);
-        let told = asked.elapsed();
-        assert!(told < Duration::from_millis(1_000), "stored after {told:?}, the thread standing 2 s");
+        assert!(gpu_engine_stand_let(stand), "stored after the thread stood");
         assert_eq!((*pool).pages().len(), 2, "on the page made ahead");
         assert_eq!(ahead(pool), "unasked", "taken, and a page free ahead of the next");
         assert_eq!(done_here(&*engine), Ok(()));
@@ -1300,7 +1302,7 @@ fn a_store_takes_the_page_made_ahead_while_the_engines_thread_stands_still() {
 #[test]
 fn a_page_ahead_is_made_while_the_engines_thread_stands_still() {
     use super::{gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_new};
-    use crate::device::{gpu_engine_close, gpu_engine_device_entered_here, gpu_engine_open_first, gpu_engine_stand_still};
+    use crate::device::{gpu_engine_close, gpu_engine_device_entered_here, gpu_engine_open_first, gpu_engine_stand_hold, gpu_engine_stand_let};
     use crate::testing::{a_device_of_its_own, done_here, last_error};
     let _turn = a_device_of_its_own();
     let bytes = le_bytes(&tile(11));
@@ -1314,13 +1316,11 @@ fn a_page_ahead_is_made_while_the_engines_thread_stands_still() {
         let half = (*pool).slots() / 2;
         assert_eq!(stored_and_done(pool, engine, cel, &bytes, half), half);
         assert_eq!(ahead(pool), "unasked", "premise: half a page free, none asked");
-        gpu_engine_stand_still(engine, 2_000);
-        let (asked, entered) = (Instant::now(), gpu_engine_device_entered_here());
+        let (stand, entered) = (gpu_engine_stand_hold(engine), gpu_engine_device_entered_here());
         assert_eq!(stored_now(pool, engine, cel, &bytes, 1), 1);
         (*engine).on_pages_thread(|| ());
-        let made = asked.elapsed();
         assert_eq!(ahead(pool), "made", "made with the engine's thread standing");
-        assert!(made < Duration::from_millis(1_000), "made after {made:?}, the engine's thread standing 2 s");
+        assert!(gpu_engine_stand_let(stand), "made after the engine's thread stood");
         assert_eq!(gpu_engine_device_entered_here(), entered, "nor on the store's thread (B1-b)");
         assert_eq!(done_here(&*engine), Ok(()));
         gpu_engine_pool_free(pool);
@@ -1475,7 +1475,7 @@ fn a_buffer_made_apart_is_described_as_wgpu_describes_its_own() {
 #[test]
 fn a_page_a_store_waits_for_is_made_while_the_engines_thread_stands_still() {
     use super::{gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_new};
-    use crate::device::{gpu_engine_close, gpu_engine_device_entered_here, gpu_engine_open_first, gpu_engine_stand_still};
+    use crate::device::{gpu_engine_close, gpu_engine_device_entered_here, gpu_engine_open_first, gpu_engine_stand_hold, gpu_engine_stand_let};
     use crate::testing::{a_device_of_its_own, done_here, last_error};
     let _turn = a_device_of_its_own();
     let bytes = le_bytes(&tile(12));
@@ -1487,12 +1487,10 @@ fn a_page_a_store_waits_for_is_made_while_the_engines_thread_stands_still() {
         let pool = gpu_engine_pool_new(engine, u64::MAX, u64::MAX);
         let cel = gpu_engine_pool_cel(pool);
         assert!((*pool).pages().is_empty(), "premise: no page made, none ahead");
-        gpu_engine_stand_still(engine, 2_000);
-        let (asked, entered) = (Instant::now(), gpu_engine_device_entered_here());
+        let (stand, entered) = (gpu_engine_stand_hold(engine), gpu_engine_device_entered_here());
         assert_eq!(stored_now(pool, engine, cel, &bytes, 1), 1);
-        let told = asked.elapsed();
-        assert!(told < Duration::from_millis(1_000), "stored after {told:?}, the engine's thread standing 2 s");
         assert_eq!((*pool).pages().len(), 1, "on a page made for it");
+        assert!(gpu_engine_stand_let(stand), "stored after the engine's thread stood");
         assert_eq!(gpu_engine_device_entered_here(), entered, "made off the store's thread (B1-b)");
         assert_eq!(done_here(&*engine), Ok(()));
         gpu_engine_pool_free(pool);
@@ -1594,7 +1592,7 @@ fn a_page_made_ahead_against_another_budget_is_not_taken() {
 #[test]
 fn a_page_refused_ahead_is_not_asked_again_till_the_budget_moves() {
     use super::{gpu_engine_pool_budget_instead, gpu_engine_pool_cel, gpu_engine_pool_free, gpu_engine_pool_new};
-    use crate::device::{gpu_engine_close, gpu_engine_open_first, gpu_engine_stand_still};
+    use crate::device::{gpu_engine_close, gpu_engine_open_first, gpu_engine_stand_hold, gpu_engine_stand_let};
     use crate::testing::{a_device_of_its_own, done_here, last_error};
     let _turn = a_device_of_its_own();
     let bytes = le_bytes(&tile(12));
@@ -1610,7 +1608,7 @@ fn a_page_refused_ahead_is_not_asked_again_till_the_budget_moves() {
         gpu_engine_pool_budget_instead(pool, 0);
         assert_eq!(stored_and_done(pool, engine, cel, &bytes, 1), 1);
         assert_eq!(ahead(pool), "refused", "kept to nothing");
-        gpu_engine_stand_still(engine, 2_000);
+        let stand = gpu_engine_stand_hold(engine);
         // 🚨Where the page stands is read by the order of the pages'
         // thread, never by the clock: held, a page asked for is being
         // made for as long as this looks — one asked for where none is to
@@ -1627,6 +1625,7 @@ fn a_page_refused_ahead_is_not_asked_again_till_the_budget_moves() {
         assert_eq!(stored_now(pool, engine, cel, &bytes, 1), 1);
         assert_eq!(ahead(pool), "making", "asked again once the budget moved");
         open.send(()).expect("the pages' thread waits");
+        assert!(gpu_engine_stand_let(stand), "the stores waited for the engine's thread");
         assert_eq!(done_here(&*engine), Ok(()));
         (*engine).on_pages_thread(|| ());
         assert_eq!(ahead(pool), "made");

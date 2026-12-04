@@ -54,7 +54,7 @@ void main() {
     pool.store(cel, [tileOf(1)], bytesOf);
     await engine.done();
 
-    engine.debugStandStill(const Duration(seconds: 3));
+    final stand = engine.debugStandHold();
     final (slot, stored) = storedAlone(pool, cel, 7);
     final canary = WeakReference(tileOf(9));
     await collectGarbageUntil(() => canary.target == null);
@@ -63,6 +63,7 @@ void main() {
     // A block a collected tile handed back is the allocator's for the
     // next tiles made.
     final churned = [for (var made = 0; made < 64; made++) tileOf(0xEE)];
+    expect(stand.letGo(), isTrue, reason: '⛔premise: its copy stood behind');
 
     await engine.done();
     final into = calloc<Uint8>(gpuTileBytes);

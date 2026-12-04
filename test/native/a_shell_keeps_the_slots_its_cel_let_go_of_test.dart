@@ -447,7 +447,7 @@ void main() {
     await appGpuEngine.done();
     final came = BitmapTile.timesBytesCameHere;
 
-    appGpuEngine.debugStandStill(const Duration(milliseconds: 300));
+    final stand = appGpuEngine.debugStandHold();
     ledger.held((hold) => hold.slotsOf(a, [kept]));
     // Blocks handed back go to the next tiles made.
     final churned = [
@@ -464,6 +464,7 @@ void main() {
     expect(kept.hasItsBytesHere, isFalse);
     expect(kept.ownBytes, 0);
     expect(BitmapTile.timesBytesCameHere, came, reason: 'no weight moved');
+    expect(stand.letGo(), isTrue, reason: '⛔premise: its copy stood behind');
     await appGpuEngine.done();
     keepsItsBytes = false;
     expect(kept.pixels, first.pixels, reason: 'its slot holds its bytes');

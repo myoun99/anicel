@@ -25,11 +25,12 @@ void main() {
     pool.store(cel, [bytes], (at) => at);
     await engine.done();
 
-    engine.debugStandStill(const Duration(milliseconds: 300));
+    final stand = engine.debugStandHold();
     var told = 0;
     final [slot] = pool.store(cel, [bytes], (at) => at, read: () => told += 1);
     await Future<void>.delayed(const Duration(milliseconds: 100));
     expect(told, 0, reason: 'the engine\'s thread stands still');
+    expect(stand.letGo(), isTrue, reason: '⛔premise: it stood till let go');
 
     await engine.done();
     await pumpEventQueue();

@@ -362,8 +362,7 @@ void main() {
       liftId: 'dart',
     )!;
     await patiently(appGpuEngine.done());
-    appGpuEngine.debugStandStill(const Duration(seconds: 2));
-    final asked = Stopwatch()..start();
+    final stand = appGpuEngine.debugStandHold();
 
     final lift = await patiently(
       buildSelectionLiftDabsOnceTold(
@@ -373,11 +372,7 @@ void main() {
       ),
     );
 
-    expect(
-      asked.elapsed,
-      lessThan(const Duration(seconds: 1)),
-      reason: 'a lift asked of the engine',
-    );
+    expect(stand.letGo(), isTrue, reason: 'a lift asked of the engine');
     expect(lift!.stampDab.stamp!.rgba, inDart.stampDab.stamp!.rgba);
     await patiently(appGpuEngine.done());
   });
@@ -525,8 +520,7 @@ void main() {
     await told(surface, press.eraseDab);
     await told(bare(), press.stampDab);
     await patiently(appGpuEngine.done());
-    appGpuEngine.debugStandStill(const Duration(seconds: 2));
-    final asked = Stopwatch()..start();
+    final stand = appGpuEngine.debugStandHold();
 
     final lift = buildSelectionLiftDabsOnceTold(
       region: region,
@@ -544,18 +538,9 @@ void main() {
       unput: () => unput += 1,
     );
 
-    expect(
-      asked.elapsed,
-      lessThan(const Duration(seconds: 1)),
-      reason: 'a wait for the engine\'s thread',
-    );
+    expect(stand.letGo(), isTrue, reason: 'a wait for the engine\'s thread');
     expect(await patiently(lift), isNotNull, reason: 'LIVENESS: it lifts');
     expect((await patiently(hole)).hasChanges, isTrue, reason: 'LIVENESS');
     expect((await patiently(float)).hasChanges, isTrue, reason: 'LIVENESS');
-    expect(
-      asked.elapsed,
-      greaterThan(const Duration(seconds: 1)),
-      reason: '⛔premise: the engine\'s thread stood still meanwhile',
-    );
   });
 }

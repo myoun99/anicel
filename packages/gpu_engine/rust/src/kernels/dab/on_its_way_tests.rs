@@ -5,7 +5,7 @@
 //! the test's own, whose thread a test can make stand still.
 
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use super::{
     DabSpec, EVENING_ENTRIES, NO_STEP, StepSpec, Texture, gpu_engine_blurs_free, gpu_engine_blurs_new,
@@ -15,7 +15,7 @@ use super::{
     gpu_engine_stroke_new, gpu_engine_stroke_pile, gpu_engine_stroke_rub, piled,
 };
 use crate::kernels::dab::blur::Blurs;
-use crate::device::{Engine, gpu_engine_close, gpu_engine_open_first, gpu_engine_stand_still};
+use crate::device::{Engine, gpu_engine_close, gpu_engine_open_first, gpu_engine_stand_hold, gpu_engine_stand_let};
 use crate::kernels::blend::mode::NORMAL;
 use crate::kernels::composite::abi::{
     MaskPlane, gpu_engine_composite_free, gpu_engine_composite_new, gpu_engine_mask_free,
@@ -252,14 +252,12 @@ fn a_stroke_s_step_waits_for_no_turn_of_the_engine_s_thread() {
         assert_eq!(landed, 1, "{}", last_error());
         assert_eq!(done_here(&*own.engine), Ok(()));
         assert_eq!(was_put(701), Some(true), "⛔premise: a landing is told");
-        gpu_engine_stand_still(own.engine, 2_000);
-        let started = Instant::now();
+        let stand = gpu_engine_stand_hold(own.engine);
         pile(&own, &[square([32, 32, 96, 96], INK)]);
         let (landed, second) = land(&own, NO_TILE, WHOLE, std::ptr::null(), Some(702));
-        let took = started.elapsed();
         assert_eq!(landed, 1, "its slot told");
         assert_eq!(was_put(702), None, "told its slot before its picture was laid");
-        assert!(took < Duration::from_millis(1_000), "the step waited {took:?} for the engine's thread");
+        assert!(gpu_engine_stand_let(stand), "the step waited for the engine's thread");
         assert_eq!(done_here(&*own.engine), Ok(()));
         assert_eq!(was_put(702), Some(true));
         let (first, second) = (read(&own, first), read(&own, second));
@@ -538,14 +536,12 @@ fn a_blur_s_step_waits_for_no_turn_of_the_engine_s_thread() {
         assert_eq!(landed, 1, "{}", last_error());
         assert_eq!(done_here(&*own.engine), Ok(()));
         assert_eq!(was_put(801), Some(true), "⛔premise: a landing is told");
-        gpu_engine_stand_still(own.engine, 2_000);
-        let started = Instant::now();
+        let stand = gpu_engine_stand_hold(own.engine);
         rub(&own, blurs, [124, 10, 128, 20], ink, true);
         let (landed, at) = land_blur(&own, blurs, Some(802));
-        let took = started.elapsed();
         assert_eq!(landed, 1, "its slot told");
         assert_eq!(was_put(802), None, "told its slot before its picture was laid");
-        assert!(took < Duration::from_millis(1_000), "the step waited {took:?} for the engine's thread");
+        assert!(gpu_engine_stand_let(stand), "the step waited for the engine's thread");
         assert_eq!(done_here(&*own.engine), Ok(()));
         assert_eq!(was_put(802), Some(true));
         let tile = read(&own, at);
@@ -690,11 +686,9 @@ fn a_mixing_step_waits_for_no_turn_and_reads_the_cel_it_is_told_of() {
         // ⛔premise: the mixing book — the engine's thread's work.
         pile_steps(&own, &[loaded([64.0, 64.0], 10.0, BLUE)], 0, under, true);
         assert_eq!(done_here(&*own.engine), Ok(()));
-        gpu_engine_stand_still(own.engine, 2_000);
-        let started = Instant::now();
+        let stand = gpu_engine_stand_hold(own.engine);
         pile_steps(&own, &[loaded([64.0, 64.0], 10.0, BLUE)], 1, under, true);
-        let took = started.elapsed();
-        assert!(took < Duration::from_millis(1_000), "the step waited {took:?} for the engine's thread");
+        assert!(gpu_engine_stand_let(stand), "the step waited for the engine's thread");
         let colours = mixed(&own, 2).unwrap_or_else(|| panic!("{}", last_error()));
         let green = |argb: u32| argb.to_be_bytes()[2];
         assert!(green(colours[1]) > 0, "it lifted the cel's green: {:08x}", colours[1]);

@@ -30,10 +30,11 @@ void main() {
     );
     expect(GpuMask.liveBytes - before, 64 * 32, reason: 'counted');
 
-    appGpuEngine.debugStandStill(const Duration(seconds: 2));
+    final stand = appGpuEngine.debugStandHold();
     mask.free();
 
     expect(GpuMask.liveBytes, before);
+    expect(stand.letGo(), isTrue, reason: '⛔premise: its free stood behind');
   });
 
   test('a stamp\'s picture is counted while it lives, and off once the GC '

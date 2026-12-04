@@ -360,9 +360,12 @@ void main() {
     // screen's finish says apart from the driver's poll (`ScreenFinish`).
     test("with how its wait went: the turn it stood behind on the engine's "
         'thread', () async {
-      engine.debugStandStill(const Duration(milliseconds: 300));
+      final stand = engine.debugStandHold();
+      final waiting = engine.done();
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(stand.letGo(), isTrue, reason: '⛔premise: it stood till let go');
 
-      final waited = await engine.done();
+      final waited = await waiting;
 
       expect(waited, isNotNull, reason: 'the engine keeps word of its wait');
       expect(waited!.queuedMicros, greaterThanOrEqualTo(250000));

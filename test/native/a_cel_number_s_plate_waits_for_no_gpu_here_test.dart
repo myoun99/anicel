@@ -60,16 +60,11 @@ void main() {
     // ⛔premise: the pages a plate lands on made — a page is made on the
     // engine's thread, which stands still below.
     engine.letters.celNumberPlate(lettersOf('B1'), row);
-    appGpuEngine.debugStandStill(const Duration(seconds: 2));
-    final asked = Stopwatch()..start();
+    final stand = appGpuEngine.debugStandHold();
 
     final plate = engine.letters.celNumberPlate(lettersOf('B2'), row);
 
-    expect(
-      asked.elapsed,
-      lessThan(const Duration(seconds: 1)),
-      reason: 'a wait for the engine\'s thread',
-    );
+    expect(stand.letGo(), isTrue, reason: 'a wait for the engine\'s thread');
     expect(plate.tiles, isNotEmpty, reason: 'LIVENESS: its letters cover');
   });
 
