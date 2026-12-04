@@ -2416,7 +2416,19 @@ void main() {
   /// `TimelineBarMenus` for a class of their own (`ColourEditRows`), which
   /// the canvas's selection pill asks too (I-191) — the knob still beside
   /// the rows it is one of, and the menu class back under the line.
-  const longClasses = 95;
+  ///
+  /// ⚠️95 → 96 on 2026-12-04, ONE name: `ScreenTexture` crossed
+  /// (591 → 632) when a lay the GPU finishes within a bound came to be up
+  /// in the frame that laid it (card a-block-edge-hover-jumps-its-pictures-
+  /// near-the-cursor-Q3 — 유저 2026-12-04: 「(가) 상한까지만 기다린다」): the
+  /// screen waits within the bound it is handed (`doneWithin`, beside
+  /// `done` in each of its makers) and puts that frame up in its paint, and
+  /// the road of a frame put up once done became a step of its own
+  /// (`_putUpOnceDone`), which took `present` back under sixty.
+  /// 🔬`clean_code_diff` against master (`2343d1300`) names this one and no
+  /// other class. ⛔Not split to fit: the wait in the paint is the other
+  /// road of the one put-up, read beside it.
+  const longClasses = 96;
 
   late CleanCodeScan scan;
   setUpAll(() {

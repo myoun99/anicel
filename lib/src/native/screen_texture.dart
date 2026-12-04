@@ -582,6 +582,16 @@ sealed class ScreenTexture with _DrawsAhead {
       _putUp(inItsPaint: true);
       return;
     }
+    _putUpOnceDone(done, upTogether);
+  }
+
+  /// Puts the frame begun last up once the GPU has finished it — told by
+  /// [done], up with the pictures [upTogether] holds where it is named —
+  /// and tells [putUp]: [present]'s road for a frame not up in its paint.
+  void _putUpOnceDone(
+    Future<GpuWaited?> Function() done,
+    Future<void> Function(Future<void> done)? upTogether,
+  ) {
     final finished = done().then((waited) {
       _itsDone = (waited: waited, heard: _sinceItsDraw.elapsedMicroseconds);
     });
