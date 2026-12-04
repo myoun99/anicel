@@ -557,21 +557,18 @@ class EngineFramePictureStore<K extends Object> {
     there?.picture._letGo();
   }
 
-  /// The bytes the pictures keep on the GPU: the tiles they made
-  /// ([madeBytes]), and the tiles they hold that none of them weighs
-  /// ([EnginePictures.unownedPictureBytes]) — what the playback's line
-  /// keeps within, and has room past.
-  ///
-  /// 🗣️유저 2026-11-18 (F-610-Q2 「같은 타일은 한 벌만」): pictures made of
-  /// the same hold one tile, weighed by the picture that made it. That one
-  /// let go while others hold the tile, no picture weighs it; counted here,
-  /// the line still sees every byte its pictures keep. ⚠️The engine's count
-  /// is every store's — another document's orphans too —, so the line may
-  /// let go sooner than it must, never hold past itself.
+  /// The bytes the pictures keep on the GPU — the tiles they made
+  /// ([madeBytes]) and those none weighs ([unownedBytes]): what the
+  /// playback's line keeps within, and has room past.
   int get estimatedBytes => madeBytes + unownedBytes;
 
-  /// The tiles the pictures hold that none of them weighs ([estimatedBytes]
-  /// past [madeBytes]).
+  /// 🗣️유저 2026-11-18 (F-610-Q2 「같은 타일은 한 벌만」): pictures made of
+  /// the same hold one tile, weighed by the picture that made it. That one
+  /// let go while others hold the tile, no picture weighs it: the engine
+  /// counts it ([EnginePictures.unownedPictureBytes]), and the line sees
+  /// every byte its pictures keep. ⚠️The count is every store's — another
+  /// document's orphans too —, so the line may let go sooner than it must,
+  /// never hold past itself.
   int get unownedBytes => EnginePictures.unownedPictureBytes;
 
   /// The bytes of the tiles the pictures made — each picture's own

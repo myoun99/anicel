@@ -240,6 +240,10 @@ const _notCensused = <String, String>{
       'one count for every store (EnginePictures.unownedPictureBytes), '
       'which the census adds once. Read here, a second document would '
       'count it again (F-610)',
+  'lib/src/ui/playback/engine_frame_picture_store.dart → unownedBytes':
+      'via:unownedPictureBytes — the engine\'s one count for every store, '
+      'which the census adds once; read store by store, a second document '
+      'would count it again (F-610)',
 };
 
 /// What a field KEEPS `ui.Image`s in — a map, list, set or queue of them,
