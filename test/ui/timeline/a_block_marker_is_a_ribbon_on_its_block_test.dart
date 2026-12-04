@@ -73,8 +73,6 @@ void main() {
 
   List<Widget> markersOf(Layer layer, Axis axis) => timelineRowBlockMarkers(
     layer: layer,
-    frameStartIndex: 0,
-    frameEndIndexExclusive: frames,
     geometry: ValueNotifier(
       const TimelineFrameGeometry(
         frameCellExtent: cell,

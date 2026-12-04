@@ -122,6 +122,10 @@ const ledger = <String, Why>{
   // · Q4), as the bar's own head does.
   "timeline/timeline_pill_buttons.dart | 'shared-colour-edit-button'":
       Why.aSecondLevel,
+  // I-186: the colour the marker button puts down, under its caret — one of
+  // the ruler markers' six; the button itself is the action.
+  "timeline/timeline_pill_buttons.dart | 'block-marker-color-\${color.name}'":
+      Why.aChoice,
   // Every stage opens its labels — 用紙 too since F-578.
   "timeline/layer_label_controls.dart | 'layer-mark-stage-\${process.jsonValue}'":
       Why.aSecondLevel,

@@ -656,15 +656,12 @@ class TimelineFrameCellsRow extends StatelessWidget {
   /// blocks (I-186-Q2: 「블록이 있는 모든 행」), under the words its cells
   /// write ([timelineBlockMarkerAcross]).
   Widget _blockMarkers(BuildContext context, Layer shown) {
-    final frames = geometry.value;
     return TimelineFrameSpanLayout(
       geometry: geometry,
       crossAxisExtent: crossAxisExtent,
       axis: axis,
       children: timelineRowBlockMarkers(
         layer: shown,
-        frameStartIndex: frames.frameStartIndex,
-        frameEndIndexExclusive: frames.frameEndIndexExclusive,
         geometry: geometry,
         crossAxisExtent: crossAxisExtent,
         across: timelineBlockMarkerAcross(

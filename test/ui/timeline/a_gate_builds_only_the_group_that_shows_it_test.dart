@@ -323,6 +323,8 @@ void main() {
         'toggle-mark-one-button',
         'toggle-mark-button',
         'mark-every-button',
+        // I-186: the marker button asks the cell the playhead stands on.
+        'block-marker-button',
       }),
       isEmpty,
       reason: "the seek moved the frame icons' gates alone",

@@ -27,19 +27,18 @@ import 'timeline_frame_span_layout.dart';
   required double wordExtent,
 }) => (from: (writing.from + writing.to + wordExtent) / 2, to: writing.to);
 
-/// The markers [layer]'s blocks hold on the frames of [frameStartIndex,
-/// frameEndIndexExclusive) (I-186): one ribbon over each one's cell, the
-/// ruler marker's own ([rulerMarkerOutline]) in its colour, across where
-/// [across] says, cut to its block's paper.
+/// The markers [layer]'s blocks hold on the frames [geometry] lays now
+/// (I-186): one ribbon over each one's cell, the ruler marker's own
+/// ([rulerMarkerOutline]) in its colour, across where [across] says, cut to
+/// its block's paper.
 ///
 /// A hover on one shows its words, and it is dragged by the whole-frames
 /// grip as a ruler's marker is (I-186-Q3), through the verbs its panel
 /// hands down ([BlockMarkerDragScope]). Laid inside its row's presses
-/// (`timelineRowCellsPaintArea`), a tap on it is its cell's.
+/// (`timelineRowCellsPaintArea`), a double tap on it opens its cell and a
+/// hold its menu.
 List<Widget> timelineRowBlockMarkers({
   required Layer layer,
-  required int frameStartIndex,
-  required int frameEndIndexExclusive,
   required TimelineFrameGeometryHandle geometry,
   required double crossAxisExtent,
   required ({double from, double to}) across,
@@ -49,8 +48,7 @@ List<Widget> timelineRowBlockMarkers({
   for (final MapEntry(key: start, value: block) in layer.timeline.entries)
     if (!block.ghost)
       for (final MapEntry(key: offset, value: marker) in block.markers.entries)
-        if (start + offset >= frameStartIndex &&
-            start + offset < frameEndIndexExclusive)
+        if (geometry.value.contains(start + offset))
           TimelineFrameSpan(
             placement: TimelineFrameSpanPlacement(
               startIndex: start + offset,

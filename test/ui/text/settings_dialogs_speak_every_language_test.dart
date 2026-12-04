@@ -356,7 +356,12 @@ void main() {
   /// languages by id (`shortcutAction.file-open-photos` · `-camera`,
   /// `menuAction.file-open` · `-photos` · `-camera`). The ceiling stood at
   /// 143 when they came.
-  const untranslatedElsewhere = 145;
+  ///
+  /// 146 (I-186, the block marker, 2026-12-05): the English row of one new
+  /// registry action, 「Block Marker」 — answered in the other four
+  /// languages by id (`shortcutAction.frame-block-marker`). The ceiling
+  /// stood at the count (145) when it came.
+  const untranslatedElsewhere = 146;
 
   test('🚨F-37: the rest of lib/src/ui only ever gets more translated', () {
     final hasLetter = RegExp('[A-Za-z]');

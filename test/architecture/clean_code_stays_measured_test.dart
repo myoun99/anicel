@@ -1397,7 +1397,17 @@ void main() {
   /// under by taking the style and laying the ring as `headRingLaid` does.
   /// 🔬`clean_code_diff` against master (`2fa1ef895`) names that one added
   /// and nothing gone.
-  const wideSignatures = 477;
+  ///
+  /// 477 → 478 on 2026-12-05, one named (I-186, the block markers).
+  /// `timelineRowBlockMarkers` (six) lays a row's markers as the row's other
+  /// sparse overlays lay theirs (`timelineRowInstructionEdgeGrips`, already
+  /// listed): the row shown, its geometry, its extent across, the band the
+  /// ribbons stand in, the axis and the key prefix of the panel it is in.
+  /// It took the window's two ends as well until they were read off the
+  /// geometry they were taken from. 🔬The scan over the lane and over master
+  /// (`31eae9bc3`), the lane rebased on it, names that one added and nothing
+  /// gone.
+  const wideSignatures = 478;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
