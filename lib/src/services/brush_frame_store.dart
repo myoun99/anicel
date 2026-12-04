@@ -3324,7 +3324,11 @@ class BrushFrameStore {
       } else {
         return null;
       }
-      if (!await parked || _editedSince(key, dirtyTicksAtSnapshot)) {
+      // A picture stored while it was pressed is not kept
+      // ([_parksAsPressed]), and none lands between the park's end and this
+      // answer: a picture is stored from an event, the answer is a
+      // microtask of the end.
+      if (!await parked) {
         return null;
       }
     }

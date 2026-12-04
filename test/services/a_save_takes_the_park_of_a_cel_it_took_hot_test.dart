@@ -18,6 +18,7 @@ import 'package:anicel/src/services/persistence/compress_in_worker.dart';
 import 'package:anicel/src/services/persistence/scratch_file.dart';
 
 import '../helpers/a_room_that_refuses.dart';
+import '../helpers/cels_parked_cold.dart';
 import '../helpers/shells_with_no_bytes.dart';
 
 /// 🔬A save pressed each hot cel it wrote, and the parking behind
@@ -160,6 +161,24 @@ void main() {
     store.storeBakedSurface(key('f'), ink(9));
 
     expect(await asked, isNull);
+    await store.drainTiering();
+  });
+
+  test('a cel the store let go of after the save took it — the whole store '
+      'laid anew under the save — gives it no park', () async {
+    BrushFrameStore.parksAtOnce = 1;
+    land('f', 4);
+    land('g', 5);
+    final ticks = store.bakedSnapshotForSave().dirtyTicks;
+    parkCold(store, {key('next'): ink(7)});
+    expect(store.isBeingParked(key('f')), isTrue, reason: '⛔premise: a lane');
+    expect(store.hotBakedSurfaceOrNull(key('g')), isNull, reason: '⛔premise');
+
+    expect(
+      await store.parkedForSave(key('g'), dirtyTicksAtSnapshot: ticks),
+      isNull,
+    );
+    expect(presses.containsKey(key('g')), isFalse);
     await store.drainTiering();
   });
 
