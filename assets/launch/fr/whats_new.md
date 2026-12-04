@@ -63,3 +63,4 @@
 - Sur un téléphone, la rangée du bas de la fenêtre d'importation débordait de l'écran et coupait le bouton « Importer ». Quand ses deux bouts ne tiennent pas sur une rangée, ils en prennent désormais deux.
 - Une bibliothèque de pinceaux étroite, comme sur un téléphone en portrait, dessinait ses cellules en débordement. Elle défile désormais de côté.
 - Dans les fenêtres de couleur du plan de travail et de l'arrière-plan, choisir une couleur puis fermer sur « Aucune » perdait la couleur choisie et gardait la précédente. Elles gardent désormais la couleur que la fenêtre montrait, comme le papier, si bien que réafficher le plan ramène cette couleur.
+- Un numéro de plan trop long pour sa case sur la feuille de conte (le panneau et l'export) était posé sur une seule ligne et coupé des deux côtés. Il passe désormais à la ligne à la largeur de la case.

@@ -63,3 +63,4 @@
 - On a phone the import window's bottom row ran off the screen and cut the "Import" button away. Where its two ends do not fit one row, they now take two.
 - A narrow brush library, as on a portrait phone, drew its cells running over. It now scrolls sideways.
 - In the pasteboard and backdrop colour windows, picking a colour and closing on "None" lost the colour picked and kept the one before. They now keep the colour the window showed, as the paper does, so turning the plane back on brings that colour.
+- A cut number too long for its box on the conte sheet (the panel and the export) was set on one line and clipped at both sides. It now breaks onto the next line at the box's width.
