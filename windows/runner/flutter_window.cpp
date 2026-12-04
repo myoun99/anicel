@@ -262,6 +262,38 @@ constexpr UINT_PTR kEngineAnswerTimer = 0x154;
 // that leaves a key behind, not the only one the record can be handed.
 constexpr UINT_PTR kLetGoWithWindows = 0x411;
 
+// 🗣️a-touch-held-after-a-travel-opens-the-press-menu-seconds-later-Q1 (유저
+// 2026-12-04 「이 앱 창에서 끈다」) — WINDOWS' PRESS AND HOLD IS OFF IN THIS
+// WINDOW.
+//
+// With "press and hold for right-click" on, Windows cancels a touch held
+// still 1-2.6 s and puts in a mouse press where the finger stands (검증/서피스
+// 12-04, the input inspector: pointer 58, btn=1); the app took that press for
+// a fresh one held still and opened the press menu 0.5 s later — after a
+// travel the menu's law had already let go of. Nothing the app is handed
+// tells that press from a real mouse's, so the window says it wants no
+// press and hold: the tablet pen service reads this property off the window
+// a touch or a pen lands on (the view), and asks the view by
+// WM_TABLET_QUERYSYSTEMGESTURESTATUS too. Windows' setting itself stays as
+// the user set it, for every other window.
+constexpr wchar_t kTabletPenServiceProperty[] =
+    L"MicrosoftTabletPenServiceProperty";
+// TABLET_DISABLE_PRESSANDHOLD and WM_TABLET_QUERYSYSTEMGESTURESTATUS
+// (tpcshrd.h: WM_TABLET_FIRST + 12).
+constexpr DWORD kTabletDisablePressAndHold = 0x00000001;
+constexpr UINT kTabletQuerySystemGestureStatus = 0x02C0 + 12;
+
+// Puts the property on |window|, or takes it off.
+void SayNoPressAndHold(HWND window, bool on) {
+  if (on) {
+    ::SetPropW(window, kTabletPenServiceProperty,
+               reinterpret_cast<HANDLE>(
+                   static_cast<DWORD_PTR>(kTabletDisablePressAndHold)));
+  } else {
+    ::RemovePropW(window, kTabletPenServiceProperty);
+  }
+}
+
 // The bits of a key message's LPARAM that name its physical key: the scan
 // code (16-23) and the extended bit (24).
 constexpr LPARAM kKeyShape = 0x01FF0000;
@@ -399,6 +431,8 @@ bool FlutterWindow::OnCreate() {
   launch_splash_.SayRunnerStage(1);
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  SayNoPressAndHold(GetHandle(), true);
+  SayNoPressAndHold(flutter_controller_->view()->GetNativeWindow(), true);
   ListenForTheIme(flutter_controller_->view()->GetNativeWindow());
   ListenForFullScreen();
   ListenForPlace();
@@ -437,6 +471,7 @@ void FlutterWindow::OnDestroy() {
   // A window going away takes no more files.
   if (GetHandle()) {
     ::RemovePropW(GetHandle(), kRunningWindowProp);
+    SayNoPressAndHold(GetHandle(), false);
   }
   // The watch posts to this window, which is going.
   screen_watch_ = nullptr;
@@ -576,7 +611,10 @@ LRESULT CALLBACK FlutterWindow::LetGoWithWindows(HWND view, UINT message,
                                                  UINT_PTR id,
                                                  DWORD_PTR window) {
   if (message == WM_NCDESTROY) {
+    SayNoPressAndHold(view, false);
     ::RemoveWindowSubclass(view, LetGoWithWindows, id);
+  } else if (message == kTabletQuerySystemGestureStatus) {
+    return kTabletDisablePressAndHold;
   } else if (IsKeyMessage(message)) {
     std::vector<HeldModifier>& held =
         reinterpret_cast<FlutterWindow*>(window)->held_modifiers_;
