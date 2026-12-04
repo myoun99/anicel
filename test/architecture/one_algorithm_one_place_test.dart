@@ -1184,8 +1184,20 @@ final _bodies = cloneBodies('lib');
 /// transports under a run (the export preview's and the media viewer's
 /// `_player` onto `MediaRun.transportBar`). The five pairs read as one
 /// algorithm with no third carry a ⛔SECOND comment where they stand.
+///
+/// 208 → 209 (same day, I-190-Q8 「타일마다 전부 따로」). 🔬`near_clones.dart
+/// --top 1000` on the lane over master (`500425a44`): one added, none
+/// gone —
+///
+///       ExportCelNaming.withPrefix  PerTile.withTile (72%)
+///
+/// read: one law — a map writes down only what differs from its default,
+/// so the default has one spelling — with the default the kind's own in
+/// the one and one value for every tile in the other. Two, so not merged
+/// (3의 규칙, CLAUDE.md 절대명령 1): each carries a ⛔SECOND comment where
+/// it stands, and a third writer of such a map merges the three.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 208;
+  const ceiling = 209;
 
   test(
     'near-miss copies across bodies do not grow past their count',

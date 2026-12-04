@@ -9,9 +9,10 @@ import 'paint_tool_state_notifier.dart';
 
 /// What a person's tools were holding when the project was saved (F-123):
 /// the tool in hand, the brush each paint tool held, the tile each rail
-/// group was left on, the outline each tracing verb drags, the fill's and
-/// the stamp's blend and opacity, the stamp's spacing, whether a cut takes
-/// what it cuts and what it reads.
+/// group was left on, the outline each tracing verb drags, the blend and
+/// the settings each shape-tool tile kept, the fill's and the stamp's
+/// blend and opacity, the stamp's spacing, whether a cut takes what it cuts
+/// and what it reads.
 ///
 /// 유저 2026-09-13: 「저장시 마지막으로 고른 툴 상태(무슨 브러시인지, 무슨
 /// 지우개인지, 채우기툴에서 뭐 골라져있는지 등) … 존재안하는게 있으면 해당
@@ -37,8 +38,8 @@ class ToolChoice {
     this.drawShape,
     this.fillBlendMode,
     this.cutStampBlendMode,
-    this.shapeBlendMode,
-    this.shapeOptions,
+    this.shapeBlendModeByTile = const {},
+    this.shapeOptionsByTile = const {},
     this.fillOpacity,
     this.cutStampOpacity,
     this.cutStampSpacing,
@@ -60,8 +61,12 @@ class ToolChoice {
   final CanvasShapeKind? drawShape;
   final BrushBlendMode? fillBlendMode;
   final BrushBlendMode? cutStampBlendMode;
-  final BrushBlendMode? shapeBlendMode;
-  final ShapeToolOptions? shapeOptions;
+
+  /// The shape tool's blend and settings, by the tile that kept them
+  /// (I-190-Q8) — only the tiles holding other than a fresh tile's.
+  final Map<ToolTile, BrushBlendMode> shapeBlendModeByTile;
+  final Map<ToolTile, ShapeToolOptions> shapeOptionsByTile;
+
   final double? fillOpacity;
   final double? cutStampOpacity;
   final double? cutStampSpacing;
@@ -87,8 +92,16 @@ class ToolChoice {
     if (fillBlendMode != null) 'fillBlendMode': fillBlendMode!.name,
     if (cutStampBlendMode != null)
       'cutStampBlendMode': cutStampBlendMode!.name,
-    if (shapeBlendMode != null) 'shapeBlendMode': shapeBlendMode!.name,
-    if (shapeOptions != null) 'shapeOptions': shapeOptions!.toJson(),
+    if (shapeBlendModeByTile.isNotEmpty)
+      'shapeBlendModeByTile': _byTileJson(
+        shapeBlendModeByTile,
+        (mode) => mode.name,
+      ),
+    if (shapeOptionsByTile.isNotEmpty)
+      'shapeOptionsByTile': _byTileJson(
+        shapeOptionsByTile,
+        (options) => options.toJson(),
+      ),
     if (fillOpacity != null) 'fillOpacity': fillOpacity,
     if (cutStampOpacity != null) 'cutStampOpacity': cutStampOpacity,
     if (cutStampSpacing != null) 'cutStampSpacing': cutStampSpacing,
@@ -117,8 +130,16 @@ class ToolChoice {
     cutStampBlendMode: BrushBlendMode.named(
       _string(json['cutStampBlendMode']),
     ),
-    shapeBlendMode: BrushBlendMode.named(_string(json['shapeBlendMode'])),
-    shapeOptions: ShapeToolOptions.fromJson(json['shapeOptions']),
+    shapeBlendModeByTile: _byTile(
+      json['shapeBlendModeByTile'],
+      _tilesOf(CanvasTool.shape),
+      (mode) => BrushBlendMode.named(_string(mode)),
+    ),
+    shapeOptionsByTile: _byTile(
+      json['shapeOptionsByTile'],
+      _tilesOf(CanvasTool.shape),
+      ShapeToolOptions.fromJson,
+    ),
     fillOpacity: _opacity(json['fillOpacity']),
     cutStampOpacity: _opacity(json['cutStampOpacity']),
     cutStampSpacing: _spacing(json['cutStampSpacing']),
@@ -159,6 +180,41 @@ double? _spacing(Object? json) =>
 Iterable<MapEntry<Object?, Object?>> _entries(Object? json) =>
     json is Map ? json.entries : const [];
 
+/// [tool]'s tiles on the rail — one for each shape it speaks, or the tool
+/// alone when it speaks none.
+List<ToolTile> _tilesOf(CanvasTool tool) => switch (canvasToolShapes(tool)) {
+  [] => [(tool: tool, shape: null)],
+  final shapes => [for (final shape in shapes) (tool: tool, shape: shape)],
+};
+
+/// The name [tile] is written under: its tool, then the shape it drags
+/// after a slash where it drags one.
+String _tileName(ToolTile tile) => switch (tile.shape) {
+  final shape? => '${tile.tool.name}/${shape.name}',
+  null => tile.tool.name,
+};
+
+Map<String, Object?> _byTileJson<T>(
+  Map<ToolTile, T> byTile,
+  Object? Function(T value) write,
+) => {
+  for (final entry in byTile.entries) _tileName(entry.key): write(entry.value),
+};
+
+/// What [json] kept for each of [tiles] — a tile name this build does not
+/// know, or a value it cannot [read], reads as absent like any other part.
+Map<ToolTile, T> _byTile<T extends Object>(
+  Object? json,
+  List<ToolTile> tiles,
+  T? Function(Object? json) read,
+) {
+  final named = {for (final tile in tiles) _tileName(tile): tile};
+  return {
+    for (final entry in _entries(json))
+      ?named[entry.key]: ?read(entry.value),
+  };
+}
+
 /// What [tools] is holding now, as a project carries it (F-123).
 ///
 /// The tile of a rail group is written only where it is not the group's own
@@ -187,8 +243,8 @@ ToolChoice toolChoiceOf(PaintToolStateNotifier tools) {
     drawShape: live.drawShape,
     fillBlendMode: live.fillBlendMode,
     cutStampBlendMode: live.cutStampBlendMode,
-    shapeBlendMode: live.shapeBlendMode,
-    shapeOptions: live.shapeOptions,
+    shapeBlendModeByTile: live.shapeBlendModeByTile.kept,
+    shapeOptionsByTile: live.shapeOptionsByTile.kept,
     fillOpacity: live.fillOpacity,
     cutStampOpacity: live.cutStampOpacity,
     cutStampSpacing: live.cutStampSpacing,
@@ -219,15 +275,20 @@ void resumeToolChoice(
   )
   brushFor,
 }) {
-  tools.value = tools.value.copyWith(
+  final held = tools.value;
+  tools.value = held.copyWith(
     selectShape: choice.selectShape,
     cutShape: choice.cutShape,
     fillShape: choice.fillShape,
     drawShape: choice.drawShape,
     fillBlendMode: choice.fillBlendMode,
     cutStampBlendMode: choice.cutStampBlendMode,
-    shapeBlendMode: choice.shapeBlendMode,
-    shapeOptions: choice.shapeOptions,
+    shapeBlendModeByTile: held.shapeBlendModeByTile.keeping(
+      choice.shapeBlendModeByTile,
+    ),
+    shapeOptionsByTile: held.shapeOptionsByTile.keeping(
+      choice.shapeOptionsByTile,
+    ),
     fillOpacity: choice.fillOpacity,
     cutStampOpacity: choice.cutStampOpacity,
     cutStampSpacing: choice.cutStampSpacing,

@@ -1,0 +1,168 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/models/brush_blend_mode.dart';
+import 'package:anicel/src/models/canvas_shape_kind.dart';
+import 'package:anicel/src/models/per_tile.dart';
+import 'package:anicel/src/models/shape_tool_options.dart';
+import 'package:anicel/src/ui/brush/brush_tool_state.dart';
+import 'package:anicel/src/ui/brush/paint_tool_state_notifier.dart';
+import 'package:anicel/src/ui/brush/tool_choice.dart';
+
+/// 🗣️I-190-Q8 (유저 2026-12-04): 「타일(서브도구)마다 전부 따로 — 클립
+/// 스튜디오식」 — each tile under a rail button keeps its own settings, so
+/// what is set on the rectangle is not what the ellipse or the line draws
+/// by. ↩️The settings were the TOOL's, one set for every tile under it
+/// (유저 08-13 「채우기 툴 하나로 공유」).
+///
+/// What is pinned: the value kept by tile ([PerTile]), and the tool state
+/// reading and writing the tile in hand through it — every door a value
+/// comes in by (the settings, the strip, the constructors) and the project
+/// that carries them.
+void main() {
+  group('a value kept by tile', () {
+    const fresh = PerTile<String, int>(0);
+
+    test('a tile nobody set holds the fresh value', () {
+      expect(fresh.of('a'), 0);
+      expect(fresh.kept, isEmpty);
+    });
+
+    test('a tile set holds its own, every other as it was', () {
+      final set = fresh.withTile('a', 3).withTile('b', 4).withTile('a', 5);
+      expect(set.of('a'), 5);
+      expect(set.of('b'), 4);
+      expect(set.of('c'), 0);
+    });
+
+    test('a tile set back to the fresh value is not written down', () {
+      final back = fresh.withTile('a', 3).withTile('a', 0);
+      expect(back.kept, isEmpty);
+      expect(back, fresh);
+    });
+
+    test('what was kept lays over the tiles, each as it says', () {
+      final laid = fresh.withTile('a', 1).withTile('b', 2).keeping({
+        'b': 0,
+        'c': 3,
+      });
+      expect(laid.kept, {'a': 1, 'c': 3});
+    });
+
+    test('the order the tiles were set in says nothing', () {
+      final ab = fresh.withTile('a', 1).withTile('b', 2);
+      final ba = fresh.withTile('b', 2).withTile('a', 1);
+      expect(ab, ba);
+      expect(ab.hashCode, ba.hashCode);
+      expect(ab, isNot(fresh.withTile('a', 1)));
+      expect(ab.hashCode, isNot(fresh.withTile('a', 1).hashCode));
+    });
+  });
+
+  group('the shape tool', () {
+    const plain = ShapeToolOptions(type: ShapeLineType.plain);
+    final onTheRect = BrushToolState.defaults.copyWith(
+      tool: CanvasTool.shape,
+    );
+
+    test('what is set on the rectangle stays there — the ellipse and the '
+        'line start fresh', () {
+      final set = onTheRect.copyWith(shapeOptions: plain);
+      expect(set.shapeOptions, plain);
+
+      final ellipse = set.withShapeKind(
+        CanvasShapeKind.ellipse,
+        forTool: CanvasTool.shape,
+      );
+      expect(ellipse.shapeOptions, const ShapeToolOptions());
+      expect(
+        set.copyWith(drawShape: CanvasShapeKind.line).shapeOptions,
+        const ShapeToolOptions(),
+      );
+
+      expect(
+        ellipse.copyWith(drawShape: CanvasShapeKind.rect).shapeOptions,
+        plain,
+        reason: 'back on the rectangle, its own',
+      );
+    });
+
+    test('the blend the strip sets is the tile\'s', () {
+      final set = onTheRect.withActiveBlendMode(BrushBlendMode.multiply);
+      final ellipse = set.copyWith(drawShape: CanvasShapeKind.ellipse);
+      expect(ellipse.activeBlendMode, BrushBlendMode.color);
+
+      final both = ellipse.withActiveBlendMode(BrushBlendMode.screen);
+      expect(both.activeBlendMode, BrushBlendMode.screen);
+      expect(
+        both.copyWith(drawShape: CanvasShapeKind.rect).activeBlendMode,
+        BrushBlendMode.multiply,
+      );
+    });
+
+    test('the strip\'s size is the tile\'s', () {
+      final line = onTheRect
+          .copyWith(shapeOptions: plain)
+          .copyWith(drawShape: CanvasShapeKind.line, shapeOptions: plain)
+          .withActiveSize(12);
+      expect(line.shapeOptions.size, 12);
+      expect(
+        line.copyWith(drawShape: CanvasShapeKind.rect).shapeOptions.size,
+        ShapeToolOptions.defaultSize,
+      );
+    });
+
+    test('a value handed with a tile lands on that tile, by every door', () {
+      const line = CanvasShapeKind.line;
+      expect(
+        onTheRect.copyWith(drawShape: line, shapeOptions: plain).shapeOptions,
+        plain,
+      );
+      expect(
+        BrushToolState.clamped(drawShape: line, shapeOptions: plain)
+            .copyWith(drawShape: CanvasShapeKind.rect)
+            .shapeOptions,
+        const ShapeToolOptions(),
+        reason: 'the line\'s, not the rectangle\'s',
+      );
+      expect(
+        BrushToolState(drawShape: line, shapeOptions: plain).shapeOptions,
+        plain,
+      );
+    });
+
+    test('a state that differs on a tile it is not on is another state', () {
+      final set = onTheRect
+          .copyWith(shapeOptions: plain)
+          .copyWith(drawShape: CanvasShapeKind.ellipse);
+      final untouched = onTheRect.copyWith(drawShape: CanvasShapeKind.ellipse);
+      expect(set.shapeOptions, untouched.shapeOptions);
+      expect(set, isNot(untouched));
+      expect(set.hashCode, isNot(untouched.hashCode));
+    });
+
+    test('a project carries every tile, and resuming puts each back', () {
+      final left = PaintToolStateNotifier(
+        onTheRect
+            .copyWith(shapeOptions: plain)
+            .withActiveBlendMode(BrushBlendMode.multiply)
+            .copyWith(
+              drawShape: CanvasShapeKind.line,
+              shapeOptions: plain.copyWith(size: 6),
+            ),
+      );
+      addTearDown(left.dispose);
+      final choice = ToolChoice.fromJson(toolChoiceOf(left).toJson());
+
+      final resumed = PaintToolStateNotifier(BrushToolState.defaults);
+      addTearDown(resumed.dispose);
+      resumeToolChoice(resumed, choice, brushFor: (_, _, _) => null);
+
+      final tools = resumed.value;
+      expect(tools.drawShape, CanvasShapeKind.line);
+      expect(tools.shapeOptions, plain.copyWith(size: 6));
+      expect(tools.shapeBlendMode, BrushBlendMode.color);
+      final rect = tools.copyWith(drawShape: CanvasShapeKind.rect);
+      expect(rect.shapeOptions, plain);
+      expect(rect.shapeBlendMode, BrushBlendMode.multiply);
+    });
+  });
+}

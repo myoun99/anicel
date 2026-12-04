@@ -16,6 +16,7 @@ import '../../models/brush_tip_order.dart';
 import '../../models/brush_texture_mode.dart';
 import '../../models/brush_tip_rotation_mode.dart';
 import '../../models/canvas_shape_kind.dart';
+import '../../models/per_tile.dart';
 import '../../models/shape_tool_options.dart';
 import '../../models/brush_edit_canvas_input_settings.dart';
 import '../../services/canvas_read_source.dart';
@@ -320,6 +321,11 @@ List<CanvasShapeKind> canvasToolShapes(CanvasTool tool) => switch (tool) {
   CanvasTool.text => const [],
 };
 
+/// One TILE of the tool rail: a tool, and the shape it drags where it drags
+/// one ([canvasToolShapes]) — what a tool's settings belong to
+/// ([PerTile], 🗣️I-190-Q8 「타일(서브도구)마다 전부 따로」).
+typedef ToolTile = ({CanvasTool tool, CanvasShapeKind? shape});
+
 /// Editor-session state for the active brush tool options.
 ///
 /// This is UI/tool state owned by the editor session. It is intentionally
@@ -475,8 +481,8 @@ class BrushToolState {
     this.drawShape = CanvasShapeKind.rect,
     this.fillBlendMode = BrushBlendMode.color,
     this.cutStampBlendMode = BrushBlendMode.color,
-    this.shapeBlendMode = BrushBlendMode.color,
-    this.shapeOptions = const ShapeToolOptions(),
+    this.shapeBlendModeByTile = _freshShapeBlends,
+    this.shapeOptionsByTile = _freshShapeOptions,
     this.fillOpacity = 1.0,
     this.cutStampOpacity = 1.0,
     this.cutStampSpacing = 1.0,
@@ -522,8 +528,14 @@ class BrushToolState {
       drawShape: drawShape,
       fillBlendMode: fillBlendMode,
       cutStampBlendMode: cutStampBlendMode,
-      shapeBlendMode: shapeBlendMode,
-      shapeOptions: shapeOptions,
+      shapeBlendModeByTile: _freshShapeBlends.withTile(
+        shapeToolTile(drawShape),
+        shapeBlendMode,
+      ),
+      shapeOptionsByTile: _freshShapeOptions.withTile(
+        shapeToolTile(drawShape),
+        shapeOptions,
+      ),
       fillOpacity: clampOpacity(fillOpacity),
       cutDeletesSource: cutDeletesSource,
       cutSource: cutSource,
@@ -986,14 +998,40 @@ class BrushToolState {
   /// 합성모드가 독립적으로 존재 … 브러시 값 따르기 마련(사이즈나 불투명도나
   /// 전부다)이지만 블렌드모드만 독립시킬까 생각중. 일반/브러시 모드 둘 다
   /// 하나의 독립된 블렌드모드」. The same law the fill and the stamp stand
-  /// under ([fillBlendMode]).
-  final BrushBlendMode shapeBlendMode;
+  /// under ([fillBlendMode]) — each of its tiles its own ([shapeTile]).
+  BrushBlendMode get shapeBlendMode => shapeBlendModeByTile.of(shapeTile);
+  final PerTile<ToolTile, BrushBlendMode> shapeBlendModeByTile;
 
   /// The SHAPE tool's own settings — what it lays, what lays its line, and
   /// the values it draws by where it does not draw with the brush
-  /// ([ShapeToolOptions]). One value, so the tool keeps one field for all
-  /// of them.
-  final ShapeToolOptions shapeOptions;
+  /// ([ShapeToolOptions]) — each of its tiles its own ([shapeTile]).
+  ShapeToolOptions get shapeOptions => shapeOptionsByTile.of(shapeTile);
+  final PerTile<ToolTile, ShapeToolOptions> shapeOptionsByTile;
+
+  /// The shape tool's tile whose settings are read and written: the shape
+  /// it draws. 🗣️I-190-Q8 (유저 2026-12-04): 「타일(서브도구)마다 전부
+  /// 따로 — 클립 스튜디오식」 — the rectangle, the ellipse and the line
+  /// each keep their own. ↩️One set for all three.
+  ToolTile get shapeTile => shapeToolTile(drawShape);
+
+  /// The shape tool's tile of [drawShape].
+  static ToolTile shapeToolTile(CanvasShapeKind drawShape) =>
+      (tool: CanvasTool.shape, shape: drawShape);
+
+  static const _freshShapeBlends = PerTile<ToolTile, BrushBlendMode>(
+    BrushBlendMode.color,
+  );
+  static const _freshShapeOptions = PerTile<ToolTile, ShapeToolOptions>(
+    ShapeToolOptions(),
+  );
+
+  /// [tiles] with [tile] holding [value] — as they are when it is null, the
+  /// value [copyWith] was not given.
+  static PerTile<ToolTile, T> _onTile<T extends Object>(
+    PerTile<ToolTile, T> tiles,
+    ToolTile tile,
+    T? value,
+  ) => value == null ? tiles : tiles.withTile(tile, value);
 
   /// What the shape tool lays NOW. 🚨A line has no inside: under the line
   /// tile it is the line, whatever the setting says — and the setting
@@ -1344,6 +1382,8 @@ class BrushToolState {
     BrushBlendMode? cutStampBlendMode,
     BrushBlendMode? shapeBlendMode,
     ShapeToolOptions? shapeOptions,
+    PerTile<ToolTile, BrushBlendMode>? shapeBlendModeByTile,
+    PerTile<ToolTile, ShapeToolOptions>? shapeOptionsByTile,
     double? fillOpacity,
     bool? cutDeletesSource,
     CanvasReadSource? cutSource,
@@ -1425,8 +1465,16 @@ class BrushToolState {
       drawShape: drawShape ?? this.drawShape,
       fillBlendMode: fillBlendMode ?? this.fillBlendMode,
       cutStampBlendMode: cutStampBlendMode ?? this.cutStampBlendMode,
-      shapeBlendMode: shapeBlendMode ?? this.shapeBlendMode,
-      shapeOptions: shapeOptions ?? this.shapeOptions,
+      shapeBlendModeByTile: _onTile(
+        shapeBlendModeByTile ?? this.shapeBlendModeByTile,
+        shapeToolTile(drawShape ?? this.drawShape),
+        shapeBlendMode,
+      ),
+      shapeOptionsByTile: _onTile(
+        shapeOptionsByTile ?? this.shapeOptionsByTile,
+        shapeToolTile(drawShape ?? this.drawShape),
+        shapeOptions,
+      ),
       fillOpacity: clampOpacity(fillOpacity ?? this.fillOpacity),
       cutDeletesSource: cutDeletesSource ?? this.cutDeletesSource,
       cutSource: cutSource ?? this.cutSource,
@@ -1487,8 +1535,8 @@ class BrushToolState {
     drawShape: drawShape,
     fillBlendMode: fillBlendMode,
     cutStampBlendMode: cutStampBlendMode,
-    shapeBlendMode: shapeBlendMode,
-    shapeOptions: shapeOptions,
+    shapeBlendModeByTile: shapeBlendModeByTile,
+    shapeOptionsByTile: shapeOptionsByTile,
     fillOpacity: fillOpacity,
     cutDeletesSource: cutDeletesSource,
     cutSource: cutSource,
@@ -1628,8 +1676,8 @@ class BrushToolState {
           // field below still has to be listed by hand.
           other.fillBlendMode == fillBlendMode &&
           other.cutStampBlendMode == cutStampBlendMode &&
-          other.shapeBlendMode == shapeBlendMode &&
-          other.shapeOptions == shapeOptions &&
+          other.shapeBlendModeByTile == shapeBlendModeByTile &&
+          other.shapeOptionsByTile == shapeOptionsByTile &&
           other.fillOpacity == fillOpacity &&
           other.cutStampOpacity == cutStampOpacity &&
           other.cutStampSpacing == cutStampSpacing &&
@@ -1651,8 +1699,8 @@ class BrushToolState {
     drawShape,
     fillBlendMode,
     cutStampBlendMode,
-    shapeBlendMode,
-    shapeOptions,
+    shapeBlendModeByTile,
+    shapeOptionsByTile,
     fillOpacity,
     cutDeletesSource,
     cutSource,

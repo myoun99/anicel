@@ -52,6 +52,9 @@ class ExportCelNaming {
 
   /// This naming with [kind]'s files starting with [prefix] — kept only
   /// where it is not the kind's own default, so 「default」 has one spelling.
+  ///
+  /// ⛔SECOND (I-190-Q8, 2026-12-04): `PerTile.withTile` writes its map the
+  /// same way — the third such map is the one that makes them one writer.
   ExportCelNaming withPrefix(ExportCelKind kind, String prefix) => copyWith(
     prefixes: {
       for (final entry in prefixes.entries)

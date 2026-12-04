@@ -238,17 +238,19 @@ void main() {
   });
 
   group('the tool choice', () {
+    final onTheLine = BrushToolState.shapeToolTile(CanvasShapeKind.line);
+
     test('writes and reads back the shape tool\'s shape and blend', () {
-      final json = const ToolChoice(
+      final json = ToolChoice(
         drawShape: CanvasShapeKind.line,
-        shapeBlendMode: BrushBlendMode.multiply,
+        shapeBlendModeByTile: {onTheLine: BrushBlendMode.multiply},
       ).toJson();
       expect(json['drawShape'], 'line');
-      expect(json['shapeBlendMode'], 'multiply');
+      expect(json['shapeBlendModeByTile'], {'shape/line': 'multiply'});
 
       final back = ToolChoice.fromJson(json);
       expect(back.drawShape, CanvasShapeKind.line);
-      expect(back.shapeBlendMode, BrushBlendMode.multiply);
+      expect(back.shapeBlendModeByTile, {onTheLine: BrushBlendMode.multiply});
     });
 
     test('⛔a shape written for a verb that does not speak it reads as '
@@ -258,13 +260,18 @@ void main() {
         'cutShape': 'line',
         'fillShape': 'line',
         'drawShape': 'lasso',
-        'shapeBlendMode': 'multiply',
+        'shapeBlendModeByTile': {
+          'shape/lasso': 'screen',
+          'shape/line': 'multiply',
+        },
       });
       expect(choice.selectShape, isNull);
       expect(choice.cutShape, isNull);
       expect(choice.fillShape, isNull);
       expect(choice.drawShape, isNull);
-      expect(choice.shapeBlendMode, BrushBlendMode.multiply);
+      expect(choice.shapeBlendModeByTile, {
+        onTheLine: BrushBlendMode.multiply,
+      });
     });
 
     test('resuming puts back what the shape tool was left on', () {

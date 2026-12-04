@@ -35,8 +35,8 @@ enum ShapeCorners {
   round,
 }
 
-/// The shape tool's own settings — one value, so the tool state carries one
-/// field for them.
+/// The shape tool's own settings — one value, so the tool state keeps one
+/// for each of the tool's tiles (🗣️I-190-Q8 「타일마다 전부 따로」).
 ///
 /// ⛔Not the composite mode: that is the tool state's, beside the fill's and
 /// the stamp's (「블렌드모드 선택은 툴에 산다」), and whatever the tool lays

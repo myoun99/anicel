@@ -22,7 +22,8 @@ import '../../helpers/number_pad_keyboard.dart';
 /// 「일반은 브러시랑 전혀 관계없는 독립적인것임」 · Q9 「채움은 타입과
 /// 무관하다」.
 ///
-/// What is pinned: the values are the TOOL'S (one value on the tool state,
+/// What is pinned: the values are the TOOL'S (each of its tiles its own on
+/// the tool state — 🗣️I-190-Q8, its own file pins that —
 /// saved with the tools), the strip's size and opacity are the tool's own
 /// wherever it does not draw with the brush, and every row of its settings
 /// is always there — one that means nothing keeps its place and loses its
@@ -159,7 +160,19 @@ void main() {
         CanvasShapeKind.rect,
         forTool: CanvasTool.shape,
       );
-      expect(backOnTheRect.shapePart, ShapePart.fill);
+      expect(
+        backOnTheRect.shapePart,
+        ShapePart.line,
+        reason: 'the rectangle\'s own, fresh (I-190-Q8)',
+      );
+      expect(
+        backOnTheRect
+            .withShapeKind(CanvasShapeKind.line, forTool: CanvasTool.shape)
+            .shapeOptions
+            .part,
+        ShapePart.fill,
+        reason: 'the line keeps what was chosen on it',
+      );
       expect(shapeTool(options: fill).shapePart, ShapePart.fill);
       expect(
         shapeTool(shape: CanvasShapeKind.ellipse, options: fill).shapePart,
@@ -287,12 +300,14 @@ void main() {
       addTearDown(tools.dispose);
 
       final read = ToolChoice.fromJson(toolChoiceOf(tools).toJson());
-      expect(read.shapeOptions, plain.copyWith(corners: ShapeCorners.round));
+      expect(read.shapeOptionsByTile, {
+        tools.value.shapeTile: plain.copyWith(corners: ShapeCorners.round),
+      });
     });
 
     test('a file that says nothing of them reads none, and resuming it '
         'leaves what the tool holds', () {
-      expect(ToolChoice.fromJson(const {}).shapeOptions, isNull);
+      expect(ToolChoice.fromJson(const {}).shapeOptionsByTile, isEmpty);
 
       final tools = PaintToolStateNotifier(shapeTool(options: plain));
       addTearDown(tools.dispose);
@@ -309,7 +324,7 @@ void main() {
       addTearDown(tools.dispose);
       resumeToolChoice(
         tools,
-        const ToolChoice(shapeOptions: fill),
+        ToolChoice(shapeOptionsByTile: {tools.value.shapeTile: fill}),
         brushFor: (from, tool, preset) => null,
       );
       expect(tools.value.shapeOptions, fill);
