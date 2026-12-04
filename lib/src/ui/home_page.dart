@@ -1591,6 +1591,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         if (panel.canMarkEvery) {
           unawaited(showMarkEveryDialog(context, _session, panel: panel));
         }
+      // I-186: the marker button's press, in the colour its caret picked.
+      case EditorActionIds.frameBlockMarker:
+        final panel = _workingPanel;
+        if (panel.canToggleMarker) {
+          panel.toggleMarker();
+        }
       // I-40: the frame pill's standing switch, by key — its button's press.
       case EditorActionIds.frameAutoCreate:
         toggleAutoCreateFrameOnDraw(_session);

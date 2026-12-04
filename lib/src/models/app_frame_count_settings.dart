@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'inbetween_mark.dart';
+import 'ruler_marker.dart' show RulerMarkerColor;
 
 /// How a frame count is typed (I-24): as frames, or as seconds+frames.
 enum FrameCountEntry { frames, secondsPlusFrames }
@@ -15,6 +16,7 @@ class AppFrameCountSettings {
     this.lastEntry = FrameCountEntry.frames,
     this.lastEveryMark,
     this.lastEveryCount = defaultEveryCount,
+    this.blockMarkerColor = RulerMarkerColor.yellow,
   });
 
   /// What the mark-every window opens on before any count was applied
@@ -38,20 +40,31 @@ class AppFrameCountSettings {
   /// 적용한값 기억하도록」). ↩️It opened on none, which reads 「-」.
   final int lastEveryCount;
 
+  /// The colour the frame pill's marker button lays a block marker in —
+  /// picked with the button's caret, and kept as [lastEveryMark] is.
+  ///
+  /// 🗣️I-186 (유저 2026-12-01): 「프레임알약에 마커버튼은 마커버튼오른쪽에
+  /// 펼치는 버튼 있어서 마커의 색 바꿀수있게하도록. 기본값은 룰러랑 동일하게
+  /// 노랑」.
+  final RulerMarkerColor blockMarkerColor;
+
   AppFrameCountSettings copyWith({
     FrameCountEntry? lastEntry,
     InbetweenMark? lastEveryMark,
     int? lastEveryCount,
+    RulerMarkerColor? blockMarkerColor,
   }) => AppFrameCountSettings(
     lastEntry: lastEntry ?? this.lastEntry,
     lastEveryMark: lastEveryMark ?? this.lastEveryMark,
     lastEveryCount: lastEveryCount ?? this.lastEveryCount,
+    blockMarkerColor: blockMarkerColor ?? this.blockMarkerColor,
   );
 
   Map<String, dynamic> toJson() => {
     'lastEntry': lastEntry.name,
     if (lastEveryMark case final mark?) 'lastEveryMark': mark.name,
     'lastEveryCount': lastEveryCount,
+    'blockMarkerColor': blockMarkerColor.name,
   };
 
   factory AppFrameCountSettings.fromJson(Map<String, dynamic> json) =>
@@ -61,6 +74,7 @@ class AppFrameCountSettings {
             FrameCountEntry.frames,
         lastEveryMark: InbetweenMark.values.asNameMap()[json['lastEveryMark']],
         lastEveryCount: json['lastEveryCount'] as int? ?? defaultEveryCount,
+        blockMarkerColor: RulerMarkerColor.named(json['blockMarkerColor']),
       );
 
   @override
@@ -69,10 +83,12 @@ class AppFrameCountSettings {
       other is AppFrameCountSettings &&
           other.lastEntry == lastEntry &&
           other.lastEveryMark == lastEveryMark &&
-          other.lastEveryCount == lastEveryCount;
+          other.lastEveryCount == lastEveryCount &&
+          other.blockMarkerColor == blockMarkerColor;
 
   @override
-  int get hashCode => Object.hash(lastEntry, lastEveryMark, lastEveryCount);
+  int get hashCode =>
+      Object.hash(lastEntry, lastEveryMark, lastEveryCount, blockMarkerColor);
 
   /// The LIVE app-wide value (the workspace colours' idiom): the count
   /// window opens on it, and the session restores and persists it.

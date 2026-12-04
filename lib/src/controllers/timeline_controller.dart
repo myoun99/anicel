@@ -108,6 +108,10 @@ class TimelineController {
 
   int _currentFrameIndex = 0;
 
+  /// The frame an edit of [layerId] lands on: the playhead, on the row's
+  /// own axis ([_frameOffsetForLayer]).
+  int editFrameIndexFor(LayerId layerId) => _editFrameIndexFor(layerId);
+
   int _editFrameIndexFor(LayerId layerId) =>
       _currentFrameIndex + (_frameOffsetForLayer?.call(layerId) ?? 0);
 
@@ -260,6 +264,13 @@ class TimelineController {
     required LayerId layerId,
     required RulerMarkerColor color,
   }) => _marks.toggleMarkerForLayer(layerId: layerId, color: color);
+  BlockMarker? markerOnRowAt(LayerId layerId, int frameIndex) =>
+      _marks.markerOnRowAt(layerId, frameIndex);
+  void replaceMarkerOnRowAt(
+    LayerId layerId,
+    int frameIndex, {
+    required BlockMarker marker,
+  }) => _marks.replaceMarkerOnRowAt(layerId, frameIndex, marker: marker);
   Map<LayerId, List<int>> markerFramesInBand({
     required Iterable<LayerId> layerIds,
     required int startIndex,

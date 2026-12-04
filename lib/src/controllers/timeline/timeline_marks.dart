@@ -70,8 +70,9 @@ class _TimelineMarks {
       return;
     }
     final wears = markAt(layer: layer, frameIndex: frameIndex);
+    // The band's frames are the panel's ([_framesInBand]): the playhead's.
     setMarksForFrames({
-      layerId: [frameIndex],
+      layerId: [_controller.currentFrameIndex],
     }, mark: wears == mark ? null : mark);
   }
 
@@ -121,6 +122,9 @@ class _TimelineMarks {
   /// The frames from [startIndex] to [endIndexExclusive] of each row that
   /// [takes], per row — a row with none left out. THE band walk of the dots
   /// and of the markers.
+  ///
+  /// The frames are the panel's; a track's SE row is read on its own axis
+  /// ([_axisOffset]) — the markers reach it (I-186-Q2), the dots never did.
   Map<LayerId, List<int>> _framesInBand(
     Iterable<LayerId> layerIds,
     int startIndex,
@@ -130,9 +134,10 @@ class _TimelineMarks {
     final byLayer = <LayerId, List<int>>{};
     for (final layerId in layerIds) {
       final layer = _controller._requireLayer(layerId);
+      final offset = _axisOffset(layerId);
       final frames = <int>[
         for (var index = startIndex; index < endIndexExclusive; index += 1)
-          if (takes(layer, index)) index,
+          if (takes(layer, index + offset)) index,
       ];
       if (frames.isNotEmpty) {
         byLayer[layerId] = frames;
@@ -151,15 +156,17 @@ class _TimelineMarks {
     (layer, frameIndex) => markAt(layer: layer, frameIndex: frameIndex) == mark,
   );
 
-  /// Whether [holds] of every frame in [framesByLayer].
+  /// Whether [holds] of every frame in [framesByLayer] (the panel's frames,
+  /// as [_framesInBand]'s).
   bool _everyFrame(
     Map<LayerId, List<int>> framesByLayer,
     bool Function(Layer layer, int frameIndex) holds,
   ) {
     for (final entry in framesByLayer.entries) {
       final layer = _controller._requireLayer(entry.key);
+      final offset = _axisOffset(entry.key);
       for (final frameIndex in entry.value) {
-        if (!holds(layer, frameIndex)) {
+        if (!holds(layer, frameIndex + offset)) {
           return false;
         }
       }
@@ -201,17 +208,26 @@ class _TimelineMarks {
     Frame Function(Frame frame)? headDrawing,
   }) => _controller._editLayersAsOneStep(
     framesByLayer,
-    edit: (before, frames) =>
-        _framesEditedLayer(before, frames, edit, headDrawing),
+    edit: (before, frames) => _framesEditedLayer(
+      before,
+      [for (final frame in frames) frame + _axisOffset(before.id)],
+      edit,
+      headDrawing: headDrawing,
+    ),
     description: description,
   );
+
+  /// Where [layerId]'s own axis stands from the panel's — a track SE row's
+  /// cut start, 0 for a cut's own rows ([TimelineController._editFrameIndexFor]).
+  int _axisOffset(LayerId layerId) =>
+      _controller._frameOffsetForLayer?.call(layerId) ?? 0;
 
   static Layer? _framesEditedLayer(
     Layer before,
     List<int> frameIndexes,
-    TimelineExposure? Function(TimelineExposure entry, int offset) edit,
+    TimelineExposure? Function(TimelineExposure entry, int offset) edit, {
     Frame Function(Frame frame)? headDrawing,
-  ) {
+  }) {
     final nextTimeline = SplayTreeMap<int, TimelineExposure>.from(
       before.timeline,
     );
@@ -271,22 +287,47 @@ class _TimelineMarks {
   /// A marker in [color] at the edit frame — or none, where the cell
   /// already holds one in it. A marker in another colour takes this one and
   /// keeps its note: one marker to a cell, as one mark is
-  /// ([toggleMarkForLayer]).
+  /// ([toggleMarkForLayer]) — and, as its, the band's law over the one cell
+  /// ([setMarkersForFrames]).
   void toggleMarkerForLayer({
     required LayerId layerId,
     required RulerMarkerColor color,
-  }) => _controller._editCoveringBlockAtEditFrame(
-    layerId,
-    canEdit: (layer, frameIndex) =>
-        canHoldMarkerAt(layer: layer, frameIndex: frameIndex),
-    edit: (entry, offset) => _withMarker(
-      entry,
-      offset,
-      _wearing(
-        entry.markers[offset],
-        entry.markers[offset]?.color == color ? null : color,
-      ),
+  }) {
+    final layer = _controller._requireLayer(layerId);
+    final frameIndex = _controller._editFrameIndexFor(layerId);
+    if (!canHoldMarkerAt(layer: layer, frameIndex: frameIndex)) {
+      return;
+    }
+    final holds = markerAt(layer: layer, frameIndex: frameIndex)?.color;
+    setMarkersForFrames({
+      layerId: [_controller.currentFrameIndex],
+    }, color: holds == color ? null : color);
+  }
+
+  /// The marker on [layerId]'s cell at [frameIndex] — counted on the row's
+  /// own axis (a track SE row's is the track's) — or null.
+  BlockMarker? markerOnRowAt(LayerId layerId, int frameIndex) =>
+      markerAt(layer: _controller._requireLayer(layerId), frameIndex: frameIndex);
+
+  /// [marker] in place of the one on [layerId]'s cell at [frameIndex] (its
+  /// own axis, as [markerOnRowAt]'s) — a block window's write of a marker's
+  /// note. ONE undo step; nothing where the cell holds none.
+  void replaceMarkerOnRowAt(
+    LayerId layerId,
+    int frameIndex, {
+    required BlockMarker marker,
+  }) => _controller._editLayersAsOneStep(
+    {layerId: frameIndex},
+    edit: (before, frame) => _framesEditedLayer(
+      before,
+      [frame],
+      (entry, offset) => switch (entry.markers[offset]) {
+        null => null,
+        final held when held == marker => null,
+        _ => _withMarker(entry, offset, marker),
+      },
     ),
+    description: 'Edit block marker',
   );
 
   /// The frames of the band that can hold a marker ([canHoldMarkerAt]).

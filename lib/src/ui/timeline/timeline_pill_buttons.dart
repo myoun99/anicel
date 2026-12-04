@@ -2,12 +2,16 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../models/app_frame_count_settings.dart';
 import '../../models/app_input_settings.dart' show AppInput;
 import '../../models/frame.dart' show InbetweenMark;
+import '../../models/ruler_marker.dart' show RulerMarkerColor;
+import '../dialogs/marker_note_fields.dart' show markerColorName;
 import '../editor_session_manager.dart';
 import '../shortcuts/editor_action_registry.dart';
 import '../shortcuts/editor_shortcut_scope.dart';
 import '../text/app_strings.dart';
+import '../theme/ruler_marker_palette.dart';
 import '../widgets/panel_flyout.dart';
 import 'colour_edit_rows.dart';
 import 'frame_pill_windows.dart';
@@ -291,6 +295,7 @@ class TimelinePillButtons {
     autoCreateButton(),
     ...markButtons(),
     markEveryButton(context),
+    markerButton(),
   ];
 
   /// ⛔NO band on this `＋`: it makes ONE thing, in the place you are
@@ -381,6 +386,39 @@ class TimelinePillButtons {
         ? () => unawaited(showMarkEveryDialog(context, session, panel: panel))
         : null,
   );
+
+  /// 🗣️I-186 (유저 2026-12-01): 「중간나누기 자동지정버튼 오른쪽에 마크버튼」,
+  /// and 「마커버튼오른쪽에 펼치는 버튼 있어서 마커의 색 바꿀수있게하도록.
+  /// 기본값은 룰러랑 동일하게 노랑」 — the caret the ＋ wears beside it
+  /// (`StrapIconButton`, 유저 확정 08-14), listing the ruler markers' six.
+  PillButton markerButton() {
+    // The ruler marker window's glyph (`RulerMarkerDialog`): one family.
+    final picked = AppFrameCountSettings.settings.value.blockMarkerColor;
+    return PillButton(
+      PanelFlyoutItem(
+        keyValue: 'block-marker-button',
+        label: editorActionLabel(EditorActionIds.frameBlockMarker),
+        shortcuts: const [EditorActionIds.frameBlockMarker],
+        icon: Icons.bookmark_outline,
+        enabled: panel.canToggleMarker,
+        onSelected: panel.toggleMarker,
+        submenuBuilder: () => [
+          for (final color in RulerMarkerColor.values)
+            PanelFlyoutItem(
+              keyValue: 'block-marker-color-${color.name}',
+              label: markerColorName(AppText.strings, color),
+              swatch: rulerMarkerRibbon(color),
+              selected: color == picked,
+              onSelected: () => session.appSettings.setFrameCountSettings(
+                AppFrameCountSettings.settings.value.copyWith(
+                  blockMarkerColor: color,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 
   /// Comma set (UI-R17 #7, TVP-style): the current block — or the whole
   /// selection, packed — takes the pressed exposure outright; N asks for a

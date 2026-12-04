@@ -785,6 +785,7 @@ abstract final class EditorActionIds {
   static const frameToggleMarkOne = 'frame-toggle-mark-one';
   static const frameToggleMarkTwo = 'frame-toggle-mark';
   static const frameMarkEvery = 'frame-mark-every';
+  static const frameBlockMarker = 'frame-block-marker';
   static const timelinePushBlocks = 'timeline-push-blocks';
   static const timelinePullBlocks = 'timeline-pull-blocks';
 
@@ -1917,6 +1918,15 @@ final List<EditorActionDefinition> editorActionDefinitions = [
   const EditorActionDefinition(
     id: EditorActionIds.frameMarkEvery,
     label: 'Auto-add In-between Marks',
+    shelf: ShortcutShelf.framePill,
+    defaultActivators: [],
+  ),
+  // 🗣️I-186 (유저 2026-12-01): 「중간나누기 자동지정버튼 오른쪽에 마크버튼」 —
+  // a marker on the selection's cells, else the cursor's. No key was said
+  // for it.
+  const EditorActionDefinition(
+    id: EditorActionIds.frameBlockMarker,
+    label: 'Block Marker',
     shelf: ShortcutShelf.framePill,
     defaultActivators: [],
   ),

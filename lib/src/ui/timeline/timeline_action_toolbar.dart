@@ -664,6 +664,7 @@ class TimelineActionToolbar extends StatelessWidget {
           panelContext.canBlankExposure,
           panelContext.canToggleMark,
           panelContext.canMarkEvery,
+          panelContext.canToggleMarker,
           session.languageSettings.value,
         ),
         // ★The group HEARS THE SETTINGS, for 프레임 자동 생성's state —
@@ -686,7 +687,11 @@ class TimelineActionToolbar extends StatelessWidget {
               // decisions at their rows
               // ([TimelinePillButtons.frameMakeButtons]).
               for (final button in _buttons.frameMakeButtons(context))
-                _pillButton(button),
+                // The marker's caret (I-186) is the ＋'s strap.
+                if (button.row.submenuBuilder == null)
+                  _pillButton(button)
+                else
+                  button.strap(menuKey: '${button.row.keyValue}-menu'),
             ],
           ),
         ),

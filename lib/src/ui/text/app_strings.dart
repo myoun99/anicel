@@ -460,6 +460,7 @@ enum AppStrings {
   String get rulerMarkerColorSky => _s('rulerMarkerColorSky');
   String get rulerMarkerColorViolet => _s('rulerMarkerColorViolet');
   String get rulerMarkerColorWhite => _s('rulerMarkerColorWhite');
+  String get blockMarkerLabel => _s('blockMarkerLabel');
   String get seInstanceNewTitle => _s('seInstanceNewTitle');
   String get seInstanceEditTitle => _s('seInstanceEditTitle');
   String get seNameLabel => _s('seNameLabel');
@@ -2631,6 +2632,7 @@ enum AppStrings {
     'rulerMarkerColorSky': 'Sky',
     'rulerMarkerColorViolet': 'Violet',
     'rulerMarkerColorWhite': 'White',
+    'blockMarkerLabel': 'Marker',
     'seInstanceNewTitle': 'New SE',
     'seInstanceEditTitle': 'Edit SE',
     'seNameLabel': 'Name (speaker — blank hides the box)',
@@ -4214,6 +4216,7 @@ enum AppStrings {
     'rulerMarkerColorSky': '水色',
     'rulerMarkerColorViolet': '紫',
     'rulerMarkerColorWhite': '白',
+    'blockMarkerLabel': 'マーカー',
     'seInstanceNewTitle': 'SEの新規作成',
     'seInstanceEditTitle': 'SEの編集',
     'seNameLabel': '名前（話者 — 空欄でボックス非表示）',
@@ -4760,6 +4763,7 @@ enum AppStrings {
     'shortcutAction.frame-toggle-mark-one': '中割りマーク1',
     'shortcutAction.frame-toggle-mark': '中割りマーク2',
     'shortcutAction.frame-mark-every': '中割りマークを自動追加',
+    'shortcutAction.frame-block-marker': 'ブロックマーカー',
     'shortcutAction.timeline-push-blocks': '押し出し（コマを開ける）',
     'shortcutAction.timeline-pull-blocks': '詰め（コマを詰める）',
     'shortcutAction.timeline-zoom-in': 'タイムラインを拡大',
@@ -6218,6 +6222,7 @@ enum AppStrings {
     'rulerMarkerColorSky': '하늘',
     'rulerMarkerColorViolet': '보라',
     'rulerMarkerColorWhite': '흰색',
+    'blockMarkerLabel': '마커',
     'seInstanceNewTitle': '새 SE',
     'seInstanceEditTitle': 'SE 편집',
     'seNameLabel': '이름 (화자 — 비우면 박스 숨김)',
@@ -6771,6 +6776,7 @@ enum AppStrings {
     'shortcutAction.frame-toggle-mark-one': '중간나누기 마크1',
     'shortcutAction.frame-toggle-mark': '중간나누기 마크2',
     'shortcutAction.frame-mark-every': '중간나누기 마크 자동 추가',
+    'shortcutAction.frame-block-marker': '블록 마커',
     'shortcutAction.timeline-push-blocks': '밀기(칸 열기)',
     'shortcutAction.timeline-pull-blocks': '당기기(칸 닫기)',
     'shortcutAction.timeline-zoom-in': '타임라인 확대',
@@ -8240,6 +8246,7 @@ enum AppStrings {
     'rulerMarkerColorSky': 'Ciel',
     'rulerMarkerColorViolet': 'Violet',
     'rulerMarkerColorWhite': 'Blanc',
+    'blockMarkerLabel': 'Marqueur',
     'seInstanceNewTitle': 'Nouveau SE',
     'seInstanceEditTitle': 'Modifier le SE',
     'seNameLabel': 'Nom (locuteur — vide masque le cadre)',
@@ -8835,6 +8842,7 @@ enum AppStrings {
     'shortcutAction.frame-toggle-mark-one': "Repère d'intervalle 1",
     'shortcutAction.frame-toggle-mark': "Repère d'intervalle 2",
     'shortcutAction.frame-mark-every': "Ajout auto de repères d'intervalle",
+    'shortcutAction.frame-block-marker': 'Marqueur de bloc',
     'shortcutAction.timeline-push-blocks': 'Pousser (ouvrir des images)',
     'shortcutAction.timeline-pull-blocks': 'Tirer (fermer des images)',
     'shortcutAction.timeline-zoom-in': 'Zoom avant de la timeline',
@@ -10422,6 +10430,7 @@ enum AppStrings {
     'rulerMarkerColorSky': '天蓝',
     'rulerMarkerColorViolet': '紫',
     'rulerMarkerColorWhite': '白',
+    'blockMarkerLabel': '标记',
     'seInstanceNewTitle': '新建 SE',
     'seInstanceEditTitle': '编辑 SE',
     'seNameLabel': '名称（说话者 — 留空则隐藏名条）',
@@ -10910,6 +10919,7 @@ enum AppStrings {
     'shortcutAction.frame-toggle-mark-one': '中间画标记1',
     'shortcutAction.frame-toggle-mark': '中间画标记2',
     'shortcutAction.frame-mark-every': '自动添加中间画标记',
+    'shortcutAction.frame-block-marker': '块标记',
     'shortcutAction.timeline-push-blocks': '推出（空出帧）',
     'shortcutAction.timeline-pull-blocks': '拉回（收拢帧）',
     'shortcutAction.timeline-zoom-in': '放大时间轴',

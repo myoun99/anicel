@@ -23,10 +23,12 @@ import '../dialogs/dialog_verb.dart';
 import '../dialogs/frame_name_conflict_dialog.dart';
 import '../dialogs/instruction_event_dialog.dart';
 import '../dialogs/instruction_set_editor_dialog.dart';
+import '../dialogs/marker_note_fields.dart' show BlockMarkerEdit;
 import '../dialogs/rename_frame_dialog.dart';
 import '../dialogs/se_instance_dialog.dart';
 import '../dialogs/start_number_window.dart';
 import '../editor_session_manager.dart';
+import '../session/layer_marks.dart' show MarkerCell;
 import '../session/block_naming.dart'
     show AutoNameCuts, AutoNameFrames, AutoNamePlan;
 import '../text/app_strings.dart';
@@ -368,6 +370,7 @@ Future<void> _editSeLabel(
     setOffset: (token, offset) =>
         session.audioClips.setAudioClipOffset(layerId, token, offset),
     unlink: session.audioClips.unlinkAudioClipsFromActiveLayer,
+    markerCell: session.layerMarks.markerCellAtCurrentFrame,
   );
 }
 
@@ -521,7 +524,31 @@ Future<void> editSeEntryInstance(
     setOffset: (token, offset) =>
         session.audioClips.setAudioClipOffset(layerId, token, offset),
     unlink: (tokens) => session.audioClips.unlinkAudioClipsFromLayer(layerId, tokens),
+    // A track SE row's axis is the track's, the storyboard's frame.
+    markerCell: (layerId: layerId, frameIndex: globalFrame),
   );
+}
+
+/// The marker on [cell], as a block window edits it (I-186) — null where
+/// the cell holds none.
+BlockMarkerEdit? _markerEditAt(EditorSessionManager session, MarkerCell? cell) =>
+    switch (cell == null
+        ? null
+        : session.layerMarks.markerAt(cell.layerId, cell.frameIndex)) {
+      final held? => BlockMarkerEdit(held),
+      null => null,
+    };
+
+/// [marker] as the window left it, written back on [cell] — the window's
+/// OK, whatever the rest of the window then does.
+void _writeMarker(
+  EditorSessionManager session,
+  MarkerCell? cell,
+  BlockMarkerEdit? marker,
+) {
+  if (cell != null && marker != null) {
+    session.layerMarks.setMarkerAt(cell.layerId, cell.frameIndex, marker.edited);
+  }
 }
 
 /// The dialog + commit core BOTH SE entrances share — the timeline's
@@ -543,10 +570,13 @@ Future<void> _editSeEntryWithDialog(
   required void Function(int token, int offsetFrames) setOffset,
   required void Function(int token, double gain) setGain,
   required void Function(Iterable<int> tokens) unlink,
+  required MarkerCell? markerCell,
 }) async {
+  final marker = _markerEditAt(session, markerCell);
   final result = await showDialogVerb<SeInstanceDialogResult>(
     context,
     (_) => SeInstanceDialog(
+      marker: marker,
       creating: false,
       initialSeName: initialSeName,
       initialDialogue: initialDialogue,
@@ -561,10 +591,11 @@ Future<void> _editSeEntryWithDialog(
       previewAxis: previewAxis,
       linkedAudio: linkedAudio,
     ),
-  );
+  ).whenComplete(() => marker?.dispose());
   if (result == null) {
     return;
   }
+  _writeMarker(session, markerCell, marker);
 
   final seName = result.seName.isEmpty ? null : result.seName;
   // SE edits never hit the link-conflict flow (duplicates allowed).
@@ -614,6 +645,7 @@ Future<InstructionEventDialogResult?> _showInstructionEditor(
     bool editsSet,
     InstructionEvent Function(InstructionEvent draft)? namedByItsCuts,
     bool offersNoMark,
+    BlockMarkerEdit? marker,
   })
   span,
 ) => showDialogVerb<InstructionEventDialogResult>(
@@ -631,6 +663,7 @@ Future<InstructionEventDialogResult?> _showInstructionEditor(
     previewAxis: previewAxis,
     namedByItsCuts: span.namedByItsCuts,
     offersNoMark: span.offersNoMark,
+    marker: span.marker,
   ),
 );
 
@@ -660,6 +693,7 @@ typedef _SpanRow = ({
   void Function() remove,
   int Function(InstructionEvent covering) length,
   FutureOr<void> Function(InstructionEvent event) commit,
+  MarkerCell? markerCell,
 });
 
 Future<void> _editSpanInstance(
@@ -673,13 +707,15 @@ Future<void> _editSpanInstance(
     row.create?.call();
     return;
   }
+  final marker = _markerEditAt(session, row.markerCell);
   final result = await _showInstructionEditor(context, session, previewAxis, (
     set: row.set,
     covering: covering.value,
     editsSet: row.editsSet,
     namedByItsCuts: row.namedByItsCuts,
     offersNoMark: row.offersNoMark,
-  ));
+    marker: marker,
+  )).whenComplete(() => marker?.dispose());
   if (result == null) {
     return;
   }
@@ -687,6 +723,7 @@ Future<void> _editSpanInstance(
     row.remove();
     return;
   }
+  _writeMarker(session, row.markerCell, marker);
   final instructionId = result.instructionId;
   if (instructionId == null && !row.offersNoMark) {
     return;
@@ -775,6 +812,7 @@ Future<void> _editInstructionEvent(
   // is the span.
   length: (_) => 1,
   commit: _instructionCommit(context, session, layerId, frameIndex),
+  markerCell: session.layerMarks.markerCellAtCurrentFrame,
 ));
 
 /// The TRANSITION row's instance: the span at the playhead on the GLOBAL axis.
@@ -832,6 +870,9 @@ Future<void> editTransitionSpanInstance(
     // can never resize a span out from under the boundary it fires across.
     length: (covering) => covering.length,
     commit: (event) => session.transitions.replaceTransitionEventAt(frame, event),
+    // A transition's block is a stored span, not an exposure: no cell of
+    // the row's timeline holds a marker.
+    markerCell: null,
   ));
 }
 
@@ -1029,13 +1070,23 @@ Future<void> _renameSelectedFrame(
       !session.frameVerbs.canRenameFrameAtCurrentFrame) {
     return Future<void>.value();
   }
+  // The marker on the cell, edited with the name (I-186) — written on OK
+  // whatever the name then does.
+  final cell = session.layerMarks.markerCellAtCurrentFrame;
+  final marker = _markerEditAt(session, cell);
   return nameThenOfferLink<String, FrameId>(
     context,
-    ask: () => _askName(context, (
-      initialName: session.selectedFrameName ?? '',
-      target: null,
-      extra: null,
-    )),
+    ask: () async {
+      final name = await _askName(context, (
+        initialName: session.selectedFrameName ?? '',
+        target: null,
+        extra: marker?.fields,
+      ));
+      if (name != null) {
+        _writeMarker(session, cell, marker);
+      }
+      return name;
+    },
     name: session.frameVerbs.renameSelectedFrame,
     onConflict: (
       // The one frame a single rename links: the one being renamed.
@@ -1048,7 +1099,7 @@ Future<void> _renameSelectedFrame(
       join: session.frameVerbs.linkSelectedFrame,
       decline: null,
     ),
-  );
+  ).whenComplete(() => marker?.dispose());
 }
 
 /// 🗣️I-18 — 자동 이름 지정, pressed on [panel]: the window asks the number

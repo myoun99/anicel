@@ -1,13 +1,19 @@
 import '../../models/attached_layer_resolve.dart';
+import '../../models/block_marker.dart';
 import '../../models/frame.dart' show InbetweenMark;
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_mark.dart';
+import '../../models/ruler_marker.dart' show RulerMarkerColor;
 import '../../models/timeline_coverage.dart' show authoredDrawingBlockAt;
 import 'active_cut_controllers.dart';
 import 'active_cut_edits.dart';
 import 'range_selections.dart';
 import 'session_roles.dart';
+
+/// A cell a block marker stands on: its row, and the frame on that row's own
+/// axis (a track SE row's is the track's).
+typedef MarkerCell = ({LayerId layerId, int frameIndex});
 
 /// The LAYER MARKS — the mark a layer carries, the frames a selection can
 /// mark, and toggling a mark at the current frame — as their own object.
@@ -235,5 +241,97 @@ class LayerMarks {
       return;
     }
     _toggleMarksOf(frames, mark);
+  }
+
+  // ── the block markers (I-186) ────────────────────────────────────────
+
+  /// Whether [layer]'s blocks take markers of their own.
+  ///
+  /// 🗣️I-186-Q2 (유저 2026-12-04): 「블록이 있는 모든 행(SE · 연출 · 트랜지션
+  /// 포함)」 — the rows [LayerKind.hasBlocks] names, the question F-228 asked
+  /// for the length (「블록이면 전부」), not the mark's rows. A SYNCED attach
+  /// row's markers are its base's (`attachedLayerTimeline`). The transition
+  /// row's blocks are its stored spans, not exposures: no cell of its
+  /// timeline holds one ([TimelineController.canHoldMarkerAt]).
+  static bool _takesMarkers(Layer layer) =>
+      layer.kind.hasBlocks && !isSyncedAttachedLayer(layer);
+
+  /// The band's cells that can hold a marker, per row — empty when no band
+  /// is up ([_markableFramesForSelection]'s rung, for the markers).
+  Map<LayerId, List<int>> _markerFramesForSelection() =>
+      _selection.bandRowsForSelection(
+        _takesMarkers,
+        (rows, span) => _controllers.timelineController.markerFramesInBand(
+          layerIds: [for (final row in rows) row.id],
+          startIndex: span.start,
+          endIndexExclusive: span.endExclusive,
+        ),
+      );
+
+  bool get canToggleMarkerForSelection =>
+      _markerFramesForSelection().isNotEmpty;
+
+  bool get canToggleMarkerAtCurrentFrame => _selection.bandOrActiveRow(
+    canToggleMarkerForSelection,
+    _takesMarkers,
+    (layer) => _controllers.timelineController.canHoldMarkerAt(
+      layer: layer,
+      frameIndex: _controllers.timelineController.currentFrameIndex,
+    ),
+  );
+
+  /// The press of the marker button, in [color] — on the band's cells, by
+  /// the mark's law over many ([_toggleMarksOf]: all in [color] → off,
+  /// anything else → on them all), else on the active row's cell under the
+  /// playhead.
+  void toggleMarkerAtCurrentFrame(RulerMarkerColor color) {
+    final timeline = _controllers.timelineController;
+    final banded = _markerFramesForSelection();
+    if (banded.isNotEmpty) {
+      timeline.setMarkersForFrames(
+        banded,
+        color: timeline.bandFramesAllHoldMarker(banded, color) ? null : color,
+      );
+      _changes.notifyChanged();
+      return;
+    }
+    final layer = _selection.activeLayer;
+    if (layer == null || !canToggleMarkerAtCurrentFrame) {
+      return;
+    }
+    timeline.toggleMarkerForLayer(layerId: layer.id, color: color);
+    _changes.notifyChanged();
+  }
+
+  /// The marker on [layerId]'s cell at [frameIndex], counted on the row's
+  /// own axis — what a block window opens a marker's place for (유저:
+  /// 「마크있는곳에서 편집버튼 누르면 … 이름편집에 추가로 마커편집 항목
+  /// 등장」) — or null.
+  BlockMarker? markerAt(LayerId layerId, int frameIndex) =>
+      _controllers.timelineController.markerOnRowAt(layerId, frameIndex);
+
+  /// [marker] in place of the one on [layerId]'s cell at [frameIndex] (the
+  /// row's own axis) — a block window's OK. One undo step; nothing where
+  /// the cell holds none or already holds it.
+  void setMarkerAt(LayerId layerId, int frameIndex, BlockMarker marker) {
+    _controllers.timelineController.replaceMarkerOnRowAt(
+      layerId,
+      frameIndex,
+      marker: marker,
+    );
+    _changes.notifyChanged();
+  }
+
+  /// Where the active row's cell under the playhead is on that row's own
+  /// axis — null where the row takes no markers ([_takesMarkers]).
+  MarkerCell? get markerCellAtCurrentFrame {
+    final layer = _selection.activeLayer;
+    if (layer == null || !_takesMarkers(layer)) {
+      return null;
+    }
+    return (
+      layerId: layer.id,
+      frameIndex: _controllers.timelineController.editFrameIndexFor(layer.id),
+    );
   }
 }

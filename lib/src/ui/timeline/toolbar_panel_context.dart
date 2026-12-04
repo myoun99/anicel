@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart' show BuildContext, Listenable;
 
+import '../../models/app_frame_count_settings.dart';
 import '../../models/attached_mode.dart';
 import '../../models/attached_placement.dart';
 import '../../models/cut_id.dart';
@@ -115,6 +116,12 @@ abstract class ToolbarPanelContext {
   /// selection's blocks, else the block under this panel's cursor.
   bool get canMarkEvery;
   void markEvery(int every, InbetweenMark mark);
+
+  /// The marker button's press (I-186) — a marker in the colour its caret
+  /// picked ([AppFrameCountSettings.blockMarkerColor]) on the selection's
+  /// cells, else on the cell under this panel's cursor.
+  bool get canToggleMarker;
+  void toggleMarker();
 
   /// The 1/2/3/4/N comma press: the selection's blocks, else THE BLOCK
   /// UNDER THIS PANEL'S CURSOR — on the storyboard that is the standing
@@ -885,6 +892,14 @@ class TimelineToolbarPanelContext
       session.layerMarks.markEvery(every, mark);
 
   @override
+  bool get canToggleMarker => session.layerMarks.canToggleMarkerAtCurrentFrame;
+
+  @override
+  void toggleMarker() => session.layerMarks.toggleMarkerAtCurrentFrame(
+    AppFrameCountSettings.settings.value.blockMarkerColor,
+  );
+
+  @override
   CommaTarget? get commaTarget =>
       session.storyboardCursor.timelineCommaTarget();
 
@@ -1264,6 +1279,12 @@ class StoryboardToolbarPanelContext
   @override
   void markEvery(int every, InbetweenMark mark) =>
       _timelinesCells?.markEvery(every, mark);
+
+  @override
+  bool get canToggleMarker => _timelinesCells?.canToggleMarker ?? false;
+
+  @override
+  void toggleMarker() => _timelinesCells?.toggleMarker();
 
   @override
   CommaTarget? get commaTarget =>
