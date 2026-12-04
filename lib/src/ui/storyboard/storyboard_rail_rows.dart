@@ -896,38 +896,48 @@ class _StoryboardRailRows {
     ];
   }
 
-  /// The CAM section's rail rows for [track]: the camera row with its lanes
-  /// while it is twirled open (I-73 ④ⓔ), then the transition row.
+  /// A rail row's unit: its [label], with its lanes' labels under it while
+  /// it is twirled open (I-73 ④ⓔ) — the camera row's, a conte seat's and
+  /// an S slot's alike.
+  static _RowUnit _labelUnit(
+    Widget Function() label, {
+    required bool Function() open,
+    required List<Widget> Function() lanes,
+  }) => () => [label(), if (open()) ...lanes()];
+
+  /// The CAM section's rail rows for [track]: the camera row with its lanes,
+  /// then the transition row.
   List<_RowUnit> _camRowsFor(Track track) => [
     if (_showsCameraRow(track))
-      () => [
-        _state._rows.cameraLabelRow(track),
-        if (_cameraLanesOpen(track)) ..._cameraLaneLabels(track),
-      ],
+      _labelUnit(
+        () => _state._rows.cameraLabelRow(track),
+        open: () => _cameraLanesOpen(track),
+        lanes: () => _cameraLaneLabels(track),
+      ),
     if (_showsTransitionRow(track))
       () => [_state._rows.transitionLabelRow(track)],
   ];
 
   /// The conte section's rail rows for [track], top seat first
-  /// ([_shownConteSeats]): each row with its lanes while it is twirled open
-  /// (I-73 ④ⓔ).
+  /// ([_shownConteSeats]), each with its lanes.
   List<_RowUnit> _conteRowsFor(Track track) => [
     for (final seat in _shownConteSeats(track))
-      () => [
-        _state._rows.conteLabelRow(track, seat),
-        if (_conteLanesOpen(track, seat)) ..._conteLaneLabels(track, seat),
-      ],
+      _labelUnit(
+        () => _state._rows.conteLabelRow(track, seat),
+        open: () => _conteLanesOpen(track, seat),
+        lanes: () => _conteLaneLabels(track, seat),
+      ),
   ];
 
   /// The SE section's rail rows for [track], top slot first: each slot
-  /// the rail shows ([_shownSeSlots]), with its lane labels while the row
-  /// is expanded.
+  /// the rail shows ([_shownSeSlots]), with its lanes.
   List<_RowUnit> _seRowsFor(Track track) => [
     for (final slot in _shownSeSlots(track))
-      () => [
-        _state._rows.seLabelRow(track, slot),
-        if (_seLanesOpen(track, slot)) ..._seLaneLabels(track, slot),
-      ],
+      _labelUnit(
+        () => _state._rows.seLabelRow(track, slot),
+        open: () => _seLanesOpen(track, slot),
+        lanes: () => _seLaneLabels(track, slot),
+      ),
   ];
 
   /// One S row's lane labels on the shared substrate, row for row with
@@ -1259,23 +1269,38 @@ class _StoryboardRailRows {
     }
   }
 
-  /// [build] with [cut]'s camera track as the drag channel shows it — a key
-  /// range slid along it, a value scrubbed in it — rebuilt whenever that
-  /// moves: the camera lanes' labels read the track through here, as the
-  /// strips read it off the cut the channel lays out.
+  /// [build] with what [slice] reads of the drag in flight — the piece of
+  /// it this part of the rail shows, as committed while none is — rebuilt
+  /// whenever that piece moves, and only then: a step of a drag rebuilds
+  /// the parts it moves.
+  ///
+  /// The one way a part of the rail follows a drag. ↩️The camera lanes'
+  /// labels, a track's strip and the camera row's reaches each spelled it
+  /// out (card near-miss-copies-in-the-timeline-and-conte ④, 2026-12-04).
+  Widget _asTheDragShows<T>(
+    T Function(TimelineDragPreview? preview) slice,
+    Widget Function(T shown) build,
+  ) {
+    final dragPreview = _state.widget.dragPreview ?? _noDragPreview;
+    return SlicedListenableBuilder<T>(
+      listenable: dragPreview,
+      slice: () => slice(dragPreview.value),
+      builder: (context, shown) => build(shown),
+    );
+  }
+
+  /// [build] with [cut]'s camera track as the drag in flight shows it — a
+  /// key range slid along it, a value scrubbed in it: the camera lanes'
+  /// labels read the track through here, as the strips read it off the cut
+  /// the drag lays out.
   Widget _followingCamera(
     Cut cut,
     Widget Function(TransformTrack cameraTrack) build,
-  ) {
-    final dragPreview = _state.widget.dragPreview ?? _noDragPreview;
-    return SlicedListenableBuilder<TransformTrack>(
-      listenable: dragPreview,
-      slice: () =>
-          timelineDragPreviewCameraTrackFor(dragPreview.value, cut.id) ??
-          cut.camera.track,
-      builder: (context, cameraTrack) => build(cameraTrack),
-    );
-  }
+  ) => _asTheDragShows(
+    (preview) =>
+        timelineDragPreviewCameraTrackFor(preview, cut.id) ?? cut.camera.track,
+    build,
+  );
 
   /// A V row's label [row] with the V rows' splitter along its bottom edge
   /// ([StoryboardPanel.onResizeTrackLanes]) — the row's own edge, lit when
@@ -1565,16 +1590,14 @@ class _StoryboardRailRows {
     TimelineScale scale,
     List<List<Widget>> trackGlobalRows,
   ) {
-    final dragPreview = _state.widget.dragPreview ?? _noDragPreview;
     final window = _state._rowsWindow;
     return Positioned.fill(
       child: TickLayer(
         // A preview step is a pass of its own: the window keeps nothing
         // a drag moved across it.
-        child: SlicedListenableBuilder<_TrackStrip>(
-          listenable: dragPreview,
-          slice: () => _previewedStripFor(index, dragPreview.value, entries),
-          builder: (context, strip) => window.laidColumn(
+        child: _asTheDragShows(
+          (preview) => _previewedStripFor(index, preview, entries),
+          (strip) => window.laidColumn(
             window.stripKeepOf(index),
             (rowsOf) => _stripRowsForTrack(
               track,
@@ -3411,20 +3434,12 @@ class _StoryboardRailRows {
     Track track,
     _TrackStrip strip,
     Widget Function(List<CameraRowReach> reaches) build,
-  ) {
-    final dragPreview = _state.widget.dragPreview ?? _noDragPreview;
-    return SlicedListenableBuilder<Layer>(
-      listenable: dragPreview,
-      slice: () =>
-          timelineDragPreviewGlobalLayerFor(
-            dragPreview.value,
-            track.transitionLayer.id,
-          ) ??
-          strip.transitionRow,
-      builder: (context, transitionRow) =>
-          build(_reachesOn(strip.entries, transitionRow)),
-    );
-  }
+  ) => _asTheDragShows(
+    (preview) =>
+        timelineDragPreviewGlobalLayerFor(preview, track.transitionLayer.id) ??
+        strip.transitionRow,
+    (transitionRow) => build(_reachesOn(strip.entries, transitionRow)),
+  );
 
   /// [track]'s camera row as its lanes are drawn from (I-73 ④ⓔ): each cut's
   /// camera, and the camera's lanes ([cameraPropertyLanes]) — valued on the
