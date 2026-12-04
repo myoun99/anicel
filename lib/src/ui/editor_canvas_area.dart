@@ -242,7 +242,6 @@ class EditorCanvasArea extends StatefulWidget {
     this.lastStroke,
     this.toolHold,
     this.expandedLaneLayerIds,
-    this.fillOptions,
     this.colorBackground,
     this.selectionMaskOptions,
     this.transformOptions,
@@ -308,10 +307,6 @@ class EditorCanvasArea extends StatefulWidget {
   /// drag gizmo shows only while the active layer's Transform lanes are
   /// open, so the handle never blocks ordinary drawing.
   final ValueListenable<Set<LayerId>>? expandedLaneLayerIds;
-
-  /// The fill tool's flood options (Tool Settings knobs, R11-④); null
-  /// keeps the defaults.
-  final ValueListenable<FloodFillOptions>? fillOptions;
 
   /// The sub colour — the rail swatch's back slot — a fill's gradient may
   /// run to (I-160-Q3). Null holds no gradient.

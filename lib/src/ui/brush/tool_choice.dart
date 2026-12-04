@@ -10,9 +10,9 @@ import 'paint_tool_state_notifier.dart';
 /// What a person's tools were holding when the project was saved (F-123):
 /// the tool in hand, the brush each paint tool held, the tile each rail
 /// group was left on, the outline each tracing verb drags, the blend and
-/// the settings each shape-tool tile kept, the fill's and the stamp's
-/// blend and opacity, the stamp's spacing, whether each cut tile takes what
-/// it cuts and what it reads.
+/// the settings each shape-tool tile kept, the blend and the opacity each
+/// fill tile kept, the stamp's blend, opacity and spacing, whether each cut
+/// tile takes what it cuts and what it reads.
 ///
 /// 유저 2026-09-13: 「저장시 마지막으로 고른 툴 상태(무슨 브러시인지, 무슨
 /// 지우개인지, 채우기툴에서 뭐 골라져있는지 등) … 존재안하는게 있으면 해당
@@ -36,11 +36,11 @@ class ToolChoice {
     this.cutShape,
     this.fillShape,
     this.drawShape,
-    this.fillBlendMode,
+    this.fillBlendModeByTile = const {},
     this.cutStampBlendMode,
     this.shapeBlendModeByTile = const {},
     this.shapeOptionsByTile = const {},
-    this.fillOpacity,
+    this.fillOpacityByTile = const {},
     this.cutStampOpacity,
     this.cutStampSpacing,
     this.cutDeletesSourceByTile = const {},
@@ -59,7 +59,10 @@ class ToolChoice {
   final CanvasShapeKind? cutShape;
   final CanvasShapeKind? fillShape;
   final CanvasShapeKind? drawShape;
-  final BrushBlendMode? fillBlendMode;
+
+  /// The fill's blend and opacity, by the fill tile that kept them
+  /// (I-190-Q8).
+  final Map<ToolTile, BrushBlendMode> fillBlendModeByTile;
   final BrushBlendMode? cutStampBlendMode;
 
   /// The shape tool's blend and settings, by the tile that kept them
@@ -67,7 +70,7 @@ class ToolChoice {
   final Map<ToolTile, BrushBlendMode> shapeBlendModeByTile;
   final Map<ToolTile, ShapeToolOptions> shapeOptionsByTile;
 
-  final double? fillOpacity;
+  final Map<ToolTile, double> fillOpacityByTile;
   final double? cutStampOpacity;
   final double? cutStampSpacing;
 
@@ -92,7 +95,11 @@ class ToolChoice {
     if (cutShape != null) 'cutShape': cutShape!.name,
     if (fillShape != null) 'fillShape': fillShape!.name,
     if (drawShape != null) 'drawShape': drawShape!.name,
-    if (fillBlendMode != null) 'fillBlendMode': fillBlendMode!.name,
+    if (fillBlendModeByTile.isNotEmpty)
+      'fillBlendModeByTile': _byTileJson(
+        fillBlendModeByTile,
+        (mode) => mode.name,
+      ),
     if (cutStampBlendMode != null)
       'cutStampBlendMode': cutStampBlendMode!.name,
     if (shapeBlendModeByTile.isNotEmpty)
@@ -105,7 +112,8 @@ class ToolChoice {
         shapeOptionsByTile,
         (options) => options.toJson(),
       ),
-    if (fillOpacity != null) 'fillOpacity': fillOpacity,
+    if (fillOpacityByTile.isNotEmpty)
+      'fillOpacityByTile': _byTileJson(fillOpacityByTile, (opacity) => opacity),
     if (cutStampOpacity != null) 'cutStampOpacity': cutStampOpacity,
     if (cutStampSpacing != null) 'cutStampSpacing': cutStampSpacing,
     if (cutDeletesSourceByTile.isNotEmpty)
@@ -134,7 +142,11 @@ class ToolChoice {
     cutShape: _shapeNamed(json['cutShape'], of: CanvasTool.cut),
     fillShape: _shapeNamed(json['fillShape'], of: CanvasTool.fillShape),
     drawShape: _shapeNamed(json['drawShape'], of: CanvasTool.shape),
-    fillBlendMode: BrushBlendMode.named(_string(json['fillBlendMode'])),
+    fillBlendModeByTile: _byTile(
+      json['fillBlendModeByTile'],
+      _fillTiles,
+      (mode) => BrushBlendMode.named(_string(mode)),
+    ),
     cutStampBlendMode: BrushBlendMode.named(
       _string(json['cutStampBlendMode']),
     ),
@@ -148,7 +160,11 @@ class ToolChoice {
       _tilesOf(CanvasTool.shape),
       ShapeToolOptions.fromJson,
     ),
-    fillOpacity: _opacity(json['fillOpacity']),
+    fillOpacityByTile: _byTile(
+      json['fillOpacityByTile'],
+      _fillTiles,
+      _opacity,
+    ),
     cutStampOpacity: _opacity(json['cutStampOpacity']),
     cutStampSpacing: _spacing(json['cutStampSpacing']),
     cutDeletesSourceByTile: _byTile(
@@ -207,6 +223,13 @@ final _cutTiles = [
   ..._tilesOf(CanvasTool.cutWhole),
 ];
 
+/// The fill's tiles that keep its settings: the bucket, and the shape fill
+/// by each outline it drags.
+final _fillTiles = [
+  ..._tilesOf(CanvasTool.fill),
+  ..._tilesOf(CanvasTool.fillShape),
+];
+
 /// The name [tile] is written under: its tool, then the shape it drags
 /// after a slash where it drags one.
 String _tileName(ToolTile tile) => switch (tile.shape) {
@@ -261,11 +284,11 @@ ToolChoice toolChoiceOf(PaintToolStateNotifier tools) {
     cutShape: live.cutShape,
     fillShape: live.fillShape,
     drawShape: live.drawShape,
-    fillBlendMode: live.fillBlendMode,
+    fillBlendModeByTile: live.fillBlendModeByTile.kept,
     cutStampBlendMode: live.cutStampBlendMode,
     shapeBlendModeByTile: live.shapeBlendModeByTile.kept,
     shapeOptionsByTile: live.shapeOptionsByTile.kept,
-    fillOpacity: live.fillOpacity,
+    fillOpacityByTile: live.fillOpacityByTile.kept,
     cutStampOpacity: live.cutStampOpacity,
     cutStampSpacing: live.cutStampSpacing,
     cutDeletesSourceByTile: live.cutDeletesSourceByTile.kept,
@@ -301,7 +324,9 @@ void resumeToolChoice(
     cutShape: choice.cutShape,
     fillShape: choice.fillShape,
     drawShape: choice.drawShape,
-    fillBlendMode: choice.fillBlendMode,
+    fillBlendModeByTile: held.fillBlendModeByTile.keeping(
+      choice.fillBlendModeByTile,
+    ),
     cutStampBlendMode: choice.cutStampBlendMode,
     shapeBlendModeByTile: held.shapeBlendModeByTile.keeping(
       choice.shapeBlendModeByTile,
@@ -309,7 +334,9 @@ void resumeToolChoice(
     shapeOptionsByTile: held.shapeOptionsByTile.keeping(
       choice.shapeOptionsByTile,
     ),
-    fillOpacity: choice.fillOpacity,
+    fillOpacityByTile: held.fillOpacityByTile.keeping(
+      choice.fillOpacityByTile,
+    ),
     cutStampOpacity: choice.cutStampOpacity,
     cutStampSpacing: choice.cutStampSpacing,
     cutDeletesSourceByTile: held.cutDeletesSourceByTile.keeping(

@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/brush_shape.dart';
 import 'package:anicel/src/models/canvas_shape_kind.dart';
 import 'package:anicel/src/models/shape_tool_options.dart';
-import 'package:anicel/src/services/canvas_flood_fill.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/paint_tool_state_notifier.dart';
 import 'package:anicel/src/ui/brush/tool_choice.dart';
@@ -346,8 +345,6 @@ void main() {
               builder: (context, state, _) => ToolSettingsPanel(
                 state: state,
                 onChanged: (next) => tools.value = next,
-                fillOptions: const FloodFillOptions(),
-                onFillOptionsChanged: (_) {},
               ),
             ),
           ),

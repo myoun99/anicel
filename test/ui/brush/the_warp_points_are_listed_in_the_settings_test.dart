@@ -2,7 +2,6 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_point.dart';
-import 'package:anicel/src/services/canvas_flood_fill.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/canvas_selection_commands.dart';
 import 'package:anicel/src/ui/brush/tool_settings_panel.dart';
@@ -77,8 +76,6 @@ void main() {
           child: ToolSettingsPanel(
             state: BrushToolState.defaults.copyWith(tool: CanvasTool.move),
             onChanged: (_) {},
-            fillOptions: const FloodFillOptions(),
-            onFillOptionsChanged: (_) {},
             selectionCommands: commands,
             transformOptions: options,
             onTransformOptionsChanged: (_) {},

@@ -19,9 +19,12 @@ void main() {
     selectShape: CanvasShapeKind.lasso,
     cutShape: CanvasShapeKind.rect,
     fillShape: CanvasShapeKind.ellipse,
-    fillBlendMode: BrushBlendMode.multiply,
+    fillBlendModeByTile: {
+      (tool: CanvasTool.fillShape, shape: CanvasShapeKind.ellipse):
+          BrushBlendMode.multiply,
+    },
     cutStampBlendMode: BrushBlendMode.color,
-    fillOpacity: 0.5,
+    fillOpacityByTile: {(tool: CanvasTool.fill, shape: null): 0.5},
     cutStampOpacity: 1.0,
     cutStampSpacing: 0.5,
     cutDeletesSourceByTile: {(tool: CanvasTool.cutWhole, shape: null): true},
@@ -42,9 +45,14 @@ void main() {
     expect(back.selectShape, CanvasShapeKind.lasso);
     expect(back.cutShape, CanvasShapeKind.rect);
     expect(back.fillShape, CanvasShapeKind.ellipse);
-    expect(back.fillBlendMode, BrushBlendMode.multiply);
+    expect(back.fillBlendModeByTile, {
+      (tool: CanvasTool.fillShape, shape: CanvasShapeKind.ellipse):
+          BrushBlendMode.multiply,
+    });
     expect(back.cutStampBlendMode, BrushBlendMode.color);
-    expect(back.fillOpacity, 0.5);
+    expect(back.fillOpacityByTile, {
+      (tool: CanvasTool.fill, shape: null): 0.5,
+    });
     expect(back.cutStampOpacity, 1.0);
     expect(back.cutStampSpacing, 0.5, reason: "the stamp's spacing");
     expect(back.cutDeletesSourceByTile, {
@@ -67,8 +75,8 @@ void main() {
       'railTiles': {'fill': 'bucket', 'cut': 'cutStamp'},
       'selectShape': 'star',
       'cutShape': 'rect',
-      'fillBlendMode': 'glow',
-      'fillOpacity': 1.5,
+      'fillBlendModeByTile': {'fill': 'glow', 'fillShape/line': 'multiply'},
+      'fillOpacityByTile': {'fill': 1.5, 'fillShape/lasso': 0.25},
       'cutStampOpacity': 0.25,
       'cutStampSpacing': 40,
       'cutDeletesSourceByTile': {'cutWhole': 'yes', 'cut/rect': true},
@@ -87,8 +95,14 @@ void main() {
     );
     expect(back.selectShape, isNull);
     expect(back.cutShape, CanvasShapeKind.rect);
-    expect(back.fillBlendMode, isNull);
-    expect(back.fillOpacity, isNull, reason: 'past 1 is not an opacity');
+    expect(
+      back.fillBlendModeByTile,
+      isEmpty,
+      reason: 'a blend this build does not have, and a tile the fill has not',
+    );
+    expect(back.fillOpacityByTile, {
+      (tool: CanvasTool.fillShape, shape: CanvasShapeKind.lasso): 0.25,
+    }, reason: 'past 1 is not an opacity');
     expect(back.cutStampOpacity, 0.25);
     expect(back.cutStampSpacing, isNull, reason: 'past 400% is not one');
     expect(back.cutDeletesSourceByTile, {

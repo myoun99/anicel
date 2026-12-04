@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:anicel/src/services/canvas_flood_fill.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/tool_settings_panel.dart';
 import 'package:anicel/src/ui/brush/tool_settings_section.dart';
@@ -58,8 +57,6 @@ void main() {
           ToolSettingsPanel(
             state: BrushToolState.defaults.copyWith(tool: entry.key),
             onChanged: (_) {},
-            fillOptions: const FloodFillOptions(),
-            onFillOptionsChanged: (_) {},
           ),
         ),
       );

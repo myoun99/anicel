@@ -102,13 +102,13 @@ void main() {
               width: width,
               height: 4000,
               child: ToolSettingsPanel(
-                state: stateFor(tool),
-                onChanged: (_) {},
                 // The gradient on: its two choices stand under it.
-                fillOptions: const FloodFillOptions(
-                  gradient: FillGradientOptions(enabled: true),
+                state: stateFor(tool).copyWith(
+                  fillOptions: const FloodFillOptions(
+                    gradient: FillGradientOptions(enabled: true),
+                  ),
                 ),
-                onFillOptionsChanged: (_) {},
+                onChanged: (_) {},
                 textOptions: text,
                 guides: guides,
                 selectedGuideId: vanishing,

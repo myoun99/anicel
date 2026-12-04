@@ -2,7 +2,6 @@ import 'package:anicel/src/models/app_language.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/cel_text.dart';
 import 'package:anicel/src/models/text_cel_style.dart';
-import 'package:anicel/src/services/canvas_flood_fill.dart';
 import 'package:anicel/src/services/cel_text_box_edits.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/cel_text_commands.dart';
@@ -1315,8 +1314,6 @@ void main() {
                   color: 0xFF336699,
                 ),
                 onChanged: (_) {},
-                fillOptions: const FloodFillOptions(),
-                onFillOptionsChanged: (_) {},
                 textOptions: options,
               ),
             ),

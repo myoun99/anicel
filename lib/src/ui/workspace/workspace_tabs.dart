@@ -322,7 +322,6 @@ class _WorkspaceTabs {
     cameraViewEnabled: _state.widget.session.cameraViewMode.enabled,
     cameraDimOpacity: _state.widget.session.cameraViewMode.dim,
     expandedLaneLayerIds: _state.widget.session.railView.expandedLaneLayerIds,
-    fillOptions: _state._views._fillOptions,
     colorBackground: _state.widget.colorBackground,
     selectionMaskOptions: _state._views._selectionMaskOptions,
     transformOptions: _state._transformOptions,
@@ -638,19 +637,14 @@ class _WorkspaceTabs {
           // scroll position, CSP-style.
           builder: (context) => ValueListenableBuilder<BrushToolState>(
             valueListenable: _state._brushTool,
-            builder: (context, toolState, _) => ValueListenableBuilder<FloodFillOptions>(
-              valueListenable: _state._views._fillOptions,
-              builder: (context, fillOptions, _) =>
-                  KeyedKeepAliveStack<
-                    CanvasTool,
-                    (BrushToolState, FloodFillOptions)
-                  >(
+            builder: (context, toolState, _) =>
+                  KeyedKeepAliveStack<CanvasTool, BrushToolState>(
                     keys: CanvasTool.values,
                     activeKey: toolState.tool,
-                    stateOf: () => (toolState, fillOptions),
+                    stateOf: () => toolState,
                     // The inner listenables SUBSCRIBE for themselves,
                     // which is why they need not appear in the
-                    // keep-alive tuple above: that tuple decides when
+                    // keep-alive state above: that state decides when
                     // the kept-alive subtree is thrown away, not when
                     // it rebuilds.
                     builder: (context) => ValueListenableBuilder<TransformToolOptions>(
@@ -673,7 +667,7 @@ class _WorkspaceTabs {
                                         // the selection is UI state, so
                                         // both have to reach this panel:
                                         // neither is in the keep-alive
-                                        // tuple above, which decides when
+                                        // state above, which decides when
                                         // the subtree is discarded rather
                                         // than when it rebuilds.
                                         listenable: Listenable.merge([
@@ -683,7 +677,7 @@ class _WorkspaceTabs {
                                               .languageSettings,
                                         ]),
                                         slice: () => _toolSettingsCut(
-                                          fillOptions.source,
+                                          toolState.fillOptions.source,
                                           eyedropperSource,
                                         ),
                                         builder: (context, cut) => ToolSettingsPanel(
@@ -726,10 +720,6 @@ class _WorkspaceTabs {
                                                   ),
                                             );
                                           },
-                                          fillOptions: fillOptions,
-                                          onFillOptionsChanged: (options) =>
-                                              _state._views._fillOptions.value =
-                                                  options,
                                           eyedropperSource: eyedropperSource,
                                           onEyedropperSourceChanged: (source) =>
                                               _state
@@ -803,7 +793,6 @@ class _WorkspaceTabs {
                           ),
                     ),
                   ),
-            ),
           ),
         );
       // R9 #14: there is no Color TAB. The wheel and the palette are the

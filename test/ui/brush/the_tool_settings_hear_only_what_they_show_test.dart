@@ -203,8 +203,12 @@ void main() {
     testWidgets('the layers the fill reads', (tester) async {
       final session = await _open(tester);
       final panel = _panel(tester);
-      panel.onFillOptionsChanged(
-        panel.fillOptions.copyWith(source: CanvasReadSource.layer),
+      panel.onChanged(
+        panel.state.copyWith(
+          fillOptions: panel.state.fillOptions.copyWith(
+            source: CanvasReadSource.layer,
+          ),
+        ),
       );
       await tester.pumpAndSettle();
 

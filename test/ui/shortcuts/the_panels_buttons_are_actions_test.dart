@@ -23,7 +23,6 @@ import 'package:anicel/src/models/canvas_shape_kind.dart';
 import 'package:anicel/src/models/cut_piece.dart';
 import 'package:anicel/src/models/drawing_guide.dart';
 import 'package:anicel/src/models/pasteboard_bounds.dart';
-import 'package:anicel/src/services/canvas_flood_fill.dart';
 import 'package:anicel/src/services/canvas_selection_region.dart';
 import 'package:anicel/src/services/cut_piece_slot.dart';
 import 'package:anicel/src/services/editing/default_cut_helpers.dart'
@@ -137,8 +136,6 @@ Future<PanelKeys> pumpToolSettings(
     child: ToolSettingsPanel(
       state: shape == null ? state : state.withShapeKind(shape, forTool: tool),
       onChanged: (_) {},
-      fillOptions: const FloodFillOptions(),
-      onFillOptionsChanged: (_) {},
       selectionCommands: selectionCommands,
       cutPieceSlot: cutPieceSlot,
       onCutPasteAtOrigin: onCutPasteAtOrigin,

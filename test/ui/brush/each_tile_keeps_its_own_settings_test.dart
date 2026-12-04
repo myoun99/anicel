@@ -3,6 +3,7 @@ import 'package:anicel/src/models/brush_blend_mode.dart';
 import 'package:anicel/src/models/canvas_shape_kind.dart';
 import 'package:anicel/src/models/per_tile.dart';
 import 'package:anicel/src/models/shape_tool_options.dart';
+import 'package:anicel/src/services/canvas_flood_fill.dart';
 import 'package:anicel/src/services/canvas_read_source.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/paint_tool_state_notifier.dart';
@@ -258,6 +259,96 @@ void main() {
       final rect = resumed.value.copyWith(tool: CanvasTool.cut);
       expect(rect.cutDeletesSource, isFalse);
       expect(rect.cutSource, CanvasReadSource.display);
+    });
+  });
+
+  group('the fill', () {
+    final onTheBucket = BrushToolState.defaults.copyWith(
+      tool: CanvasTool.fill,
+    );
+    const reaching = FloodFillOptions(tolerance: 80);
+    const hard = FloodFillOptions(antiAlias: false);
+
+    test('what is set on the bucket stays there — each shape fill starts '
+        'fresh, and keeps its own', () {
+      final set = onTheBucket.copyWith(fillOptions: reaching);
+      expect(set.fillOptions, reaching);
+
+      final rect = set.copyWith(tool: CanvasTool.fillShape);
+      expect(rect.fillOptions, const FloodFillOptions());
+
+      final ellipse = rect
+          .copyWith(fillOptions: hard)
+          .withShapeKind(
+            CanvasShapeKind.ellipse,
+            forTool: CanvasTool.fillShape,
+          );
+      expect(ellipse.fillOptions, const FloodFillOptions());
+      expect(
+        ellipse.copyWith(fillShape: CanvasShapeKind.rect).fillOptions,
+        hard,
+        reason: 'the rectangle fill, its own',
+      );
+      expect(
+        ellipse.copyWith(tool: CanvasTool.fill).fillOptions,
+        reaching,
+        reason: 'the bucket, its own',
+      );
+    });
+
+    test('a value handed with a tile lands on that tile, by every door', () {
+      final shapeFill = BrushToolState.clamped(
+        tool: CanvasTool.fillShape,
+        fillShape: CanvasShapeKind.ellipse,
+        fillOpacity: 0.5,
+        fillBlendMode: BrushBlendMode.multiply,
+      );
+      expect(shapeFill.activeOpacity, 0.5);
+      expect(shapeFill.activeBlendMode, BrushBlendMode.multiply);
+      final bucket = shapeFill.copyWith(tool: CanvasTool.fill);
+      expect(bucket.activeOpacity, 1.0, reason: 'the bucket\'s, fresh');
+      expect(bucket.activeBlendMode, BrushBlendMode.color);
+      expect(
+        onTheBucket
+            .copyWith(tool: CanvasTool.fillShape, fillOptions: hard)
+            .copyWith(tool: CanvasTool.fill)
+            .fillOptions,
+        const FloodFillOptions(),
+        reason: 'handed with the shape fill, it is the shape fill\'s',
+      );
+    });
+
+    test('a state that differs on a tile it is not on is another state', () {
+      final set = onTheBucket
+          .copyWith(fillOptions: reaching)
+          .copyWith(tool: CanvasTool.fillShape);
+      final untouched = onTheBucket.copyWith(tool: CanvasTool.fillShape);
+      expect(set.fillOptions, untouched.fillOptions);
+      expect(set, isNot(untouched));
+      expect(set.hashCode, isNot(untouched.hashCode));
+    });
+
+    test('a project carries each tile\'s blend and opacity, and resuming '
+        'puts each back', () {
+      final left = PaintToolStateNotifier(
+        onTheBucket
+            .withActiveOpacity(0.5)
+            .copyWith(tool: CanvasTool.fillShape)
+            .withActiveBlendMode(BrushBlendMode.multiply),
+      );
+      addTearDown(left.dispose);
+      final choice = ToolChoice.fromJson(toolChoiceOf(left).toJson());
+
+      final resumed = PaintToolStateNotifier(BrushToolState.defaults);
+      addTearDown(resumed.dispose);
+      resumeToolChoice(resumed, choice, brushFor: (_, _, _) => null);
+
+      final shapeFill = resumed.value.copyWith(tool: CanvasTool.fillShape);
+      expect(shapeFill.activeBlendMode, BrushBlendMode.multiply);
+      expect(shapeFill.activeOpacity, 1.0);
+      final bucket = resumed.value.copyWith(tool: CanvasTool.fill);
+      expect(bucket.activeBlendMode, BrushBlendMode.color);
+      expect(bucket.activeOpacity, 0.5);
     });
   });
 }

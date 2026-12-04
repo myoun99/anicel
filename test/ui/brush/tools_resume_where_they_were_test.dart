@@ -84,7 +84,9 @@ void main() {
         },
         railTiles: {CanvasTool.fill: CanvasTool.fillShape},
         fillShape: CanvasShapeKind.ellipse,
-        fillOpacity: 0.5,
+        fillOpacityByTile: {
+          (tool: CanvasTool.fillShape, shape: CanvasShapeKind.ellipse): 0.5,
+        },
         cutDeletesSourceByTile: {
           (tool: CanvasTool.cut, shape: CanvasShapeKind.rect): true,
         },
@@ -97,7 +99,11 @@ void main() {
     expect(tools.value.size, 60);
     expect(tools.railEntry(CanvasTool.fill), CanvasTool.fillShape);
     expect(tools.value.fillShape, CanvasShapeKind.ellipse);
-    expect(tools.value.fillOpacity, 0.5);
+    expect(
+      tools.value.copyWith(tool: CanvasTool.fillShape).fillOpacity,
+      0.5,
+      reason: 'the ellipse fill\'s own',
+    );
     expect(tools.value.cutDeletesSource, isTrue);
 
     // The brush was banked holding its own brush, not the eraser's.

@@ -19,6 +19,7 @@ import '../../models/canvas_shape_kind.dart';
 import '../../models/per_tile.dart';
 import '../../models/shape_tool_options.dart';
 import '../../models/brush_edit_canvas_input_settings.dart';
+import '../../services/canvas_flood_fill.dart' show FloodFillOptions;
 import '../../services/canvas_read_source.dart';
 
 /// The strip's standing hand settings — the group whose members a tool
@@ -479,11 +480,12 @@ class BrushToolState {
     this.cutShape = CanvasShapeKind.rect,
     this.fillShape = CanvasShapeKind.rect,
     this.drawShape = CanvasShapeKind.rect,
-    this.fillBlendMode = BrushBlendMode.color,
+    this.fillBlendModeByTile = _freshFillBlends,
     this.cutStampBlendMode = BrushBlendMode.color,
     this.shapeBlendModeByTile = _freshShapeBlends,
     this.shapeOptionsByTile = _freshShapeOptions,
-    this.fillOpacity = 1.0,
+    this.fillOpacityByTile = _freshFillOpacities,
+    this.fillOptionsByTile = _freshFillOptions,
     this.cutStampOpacity = 1.0,
     this.cutStampSpacing = 1.0,
     this.cutDeletesSourceByTile = _freshCutDeletes,
@@ -526,7 +528,10 @@ class BrushToolState {
       cutShape: cutShape,
       fillShape: fillShape,
       drawShape: drawShape,
-      fillBlendMode: fillBlendMode,
+      fillBlendModeByTile: _freshFillBlends.withTile(
+        fillToolTile(tool, fillShape),
+        fillBlendMode,
+      ),
       cutStampBlendMode: cutStampBlendMode,
       shapeBlendModeByTile: _freshShapeBlends.withTile(
         shapeToolTile(drawShape),
@@ -536,7 +541,10 @@ class BrushToolState {
         shapeToolTile(drawShape),
         shapeOptions,
       ),
-      fillOpacity: clampOpacity(fillOpacity),
+      fillOpacityByTile: _freshFillOpacities.withTile(
+        fillToolTile(tool, fillShape),
+        clampOpacity(fillOpacity),
+      ),
       cutDeletesSourceByTile: _freshCutDeletes.withTile(
         cutToolTile(tool, cutShape),
         cutDeletesSource,
@@ -1009,8 +1017,39 @@ class BrushToolState {
   /// another tool arriving unannounced, which is the leak the cut tool had
   /// to block on opacity. Two fields make it structural instead of
   /// remembered. The brush's own blend lives in [shape] for the same
-  /// reason its size does; the fill has no preset to keep one in.
-  final BrushBlendMode fillBlendMode;
+  /// reason its size does; the fill has no preset to keep one in. Each fill
+  /// tile its own ([fillTile]).
+  BrushBlendMode get fillBlendMode => fillBlendModeByTile.of(fillTile);
+  final PerTile<ToolTile, BrushBlendMode> fillBlendModeByTile;
+
+  /// The FILL's own settings — how far a flood reaches, what it reads, its
+  /// edge, its gradient ([FloodFillOptions]) — each fill tile its own
+  /// ([fillTile]). ↩️They lived beside the tool state, one set for the
+  /// bucket and the shape fill alike, until each tile kept its own.
+  FloodFillOptions get fillOptions => fillOptionsByTile.of(fillTile);
+  final PerTile<ToolTile, FloodFillOptions> fillOptionsByTile;
+
+  /// The fill tile whose settings are read and written: the shape fill by
+  /// the outline it drags when it is in hand, else the bucket. 🗣️I-190-Q8
+  /// (유저 2026-12-04): 「타일(서브도구)마다 전부 따로 — 클립 스튜디오식」.
+  /// ↩️The bucket and the shape fill were one tool wearing two ways of
+  /// choosing an area, one set for both (유저 08-13 「채우기 툴 하나로
+  /// 공유」).
+  ToolTile get fillTile => fillToolTile(tool, fillShape);
+
+  /// The fill tile [tool] stands on with [fillShape] remembered.
+  static ToolTile fillToolTile(CanvasTool tool, CanvasShapeKind fillShape) =>
+      tool == CanvasTool.fillShape
+      ? (tool: CanvasTool.fillShape, shape: fillShape)
+      : (tool: CanvasTool.fill, shape: null);
+
+  static const _freshFillBlends = PerTile<ToolTile, BrushBlendMode>(
+    BrushBlendMode.color,
+  );
+  static const _freshFillOpacities = PerTile<ToolTile, double>(1.0);
+  static const _freshFillOptions = PerTile<ToolTile, FloodFillOptions>(
+    FloodFillOptions(),
+  );
 
   /// The STAMP's composite mode (TS8), its own field for the same reason
   /// the fill got one: 유저 확정 — 값은 툴별 칸. Painting shadows on
@@ -1089,10 +1128,12 @@ class BrushToolState {
   /// so ("브러시마다 고르면 다르지 않나"). With a field of its own the leak
   /// cannot happen, so the stamp can have the setting it was denied.
   ///
-  /// ⚠️Both fill tiles share ONE value — 유저 확정, the same law the fill's
-  /// blend follows: the bucket and the shape fill are one tool wearing two
-  /// ways of choosing an area.
-  final double fillOpacity;
+  /// ↩️Both fill tiles shared ONE value (유저 확정 「채우기 툴 하나로 공유」,
+  /// the same law the fill's blend followed: the bucket and the shape fill
+  /// were one tool wearing two ways of choosing an area) until 🗣️I-190-Q8
+  /// 「타일(서브도구)마다 전부 따로」 — each fill tile its own ([fillTile]).
+  double get fillOpacity => fillOpacityByTile.of(fillTile);
+  final PerTile<ToolTile, double> fillOpacityByTile;
   final double cutStampOpacity;
 
   /// How far apart a stamp's drag lays its stamps: a share of the piece's
@@ -1151,8 +1192,9 @@ class BrushToolState {
   /// wins over what the shape says (R26 #9).
   BrushBlendMode get activeBlendMode => switch (tool) {
     CanvasTool.eraser => BrushBlendMode.erase,
-    // Both fill tiles share one blend: they are one tool wearing two ways
-    // of choosing an area (유저 확정: 채우기 툴 하나로 공유).
+    // ↩️Both fill tiles shared one blend: they were one tool wearing two
+    // ways of choosing an area (유저 확정: 채우기 툴 하나로 공유) — I-190-Q8
+    // gives each tile its own, and [fillBlendMode] answers the tile in hand.
     CanvasTool.fill || CanvasTool.fillShape => fillBlendMode,
     CanvasTool.cutStamp => cutStampBlendMode,
     CanvasTool.shape => shapeBlendMode,
@@ -1413,6 +1455,10 @@ class BrushToolState {
     CanvasReadSource? cutSource,
     PerTile<ToolTile, bool>? cutDeletesSourceByTile,
     PerTile<ToolTile, CanvasReadSource>? cutSourceByTile,
+    FloodFillOptions? fillOptions,
+    PerTile<ToolTile, BrushBlendMode>? fillBlendModeByTile,
+    PerTile<ToolTile, double>? fillOpacityByTile,
+    PerTile<ToolTile, FloodFillOptions>? fillOptionsByTile,
     double? cutStampOpacity,
     double? cutStampSpacing,
     Set<BrushSettingsRow>? shown,
@@ -1489,7 +1535,11 @@ class BrushToolState {
       cutShape: cutShape ?? this.cutShape,
       fillShape: fillShape ?? this.fillShape,
       drawShape: drawShape ?? this.drawShape,
-      fillBlendMode: fillBlendMode ?? this.fillBlendMode,
+      fillBlendModeByTile: _onTile(
+        fillBlendModeByTile ?? this.fillBlendModeByTile,
+        fillToolTile(tool ?? this.tool, fillShape ?? this.fillShape),
+        fillBlendMode,
+      ),
       cutStampBlendMode: cutStampBlendMode ?? this.cutStampBlendMode,
       shapeBlendModeByTile: _onTile(
         shapeBlendModeByTile ?? this.shapeBlendModeByTile,
@@ -1501,7 +1551,16 @@ class BrushToolState {
         shapeToolTile(drawShape ?? this.drawShape),
         shapeOptions,
       ),
-      fillOpacity: clampOpacity(fillOpacity ?? this.fillOpacity),
+      fillOpacityByTile: _onTile(
+        fillOpacityByTile ?? this.fillOpacityByTile,
+        fillToolTile(tool ?? this.tool, fillShape ?? this.fillShape),
+        fillOpacity == null ? null : clampOpacity(fillOpacity),
+      ),
+      fillOptionsByTile: _onTile(
+        fillOptionsByTile ?? this.fillOptionsByTile,
+        fillToolTile(tool ?? this.tool, fillShape ?? this.fillShape),
+        fillOptions,
+      ),
       cutDeletesSourceByTile: _onTile(
         cutDeletesSourceByTile ?? this.cutDeletesSourceByTile,
         cutToolTile(tool ?? this.tool, cutShape ?? this.cutShape),
@@ -1567,11 +1626,12 @@ class BrushToolState {
     cutShape: cutShape,
     fillShape: fillShape,
     drawShape: drawShape,
-    fillBlendMode: fillBlendMode,
+    fillBlendModeByTile: fillBlendModeByTile,
     cutStampBlendMode: cutStampBlendMode,
     shapeBlendModeByTile: shapeBlendModeByTile,
     shapeOptionsByTile: shapeOptionsByTile,
-    fillOpacity: fillOpacity,
+    fillOpacityByTile: fillOpacityByTile,
+    fillOptionsByTile: fillOptionsByTile,
     cutDeletesSourceByTile: cutDeletesSourceByTile,
     cutSourceByTile: cutSourceByTile,
     cutStampOpacity: cutStampOpacity,
@@ -1708,11 +1768,12 @@ class BrushToolState {
           // so listeners could skip rebuilding on a blend change. It now
           // rides in `shape` (compared above), which is why every non-shape
           // field below still has to be listed by hand.
-          other.fillBlendMode == fillBlendMode &&
+          other.fillBlendModeByTile == fillBlendModeByTile &&
           other.cutStampBlendMode == cutStampBlendMode &&
           other.shapeBlendModeByTile == shapeBlendModeByTile &&
           other.shapeOptionsByTile == shapeOptionsByTile &&
-          other.fillOpacity == fillOpacity &&
+          other.fillOpacityByTile == fillOpacityByTile &&
+          other.fillOptionsByTile == fillOptionsByTile &&
           other.cutStampOpacity == cutStampOpacity &&
           other.cutStampSpacing == cutStampSpacing &&
           other.cutDeletesSourceByTile == cutDeletesSourceByTile &&
@@ -1731,11 +1792,12 @@ class BrushToolState {
     cutShape,
     fillShape,
     drawShape,
-    fillBlendMode,
+    fillBlendModeByTile,
     cutStampBlendMode,
     shapeBlendModeByTile,
     shapeOptionsByTile,
-    fillOpacity,
+    fillOpacityByTile,
+    fillOptionsByTile,
     cutDeletesSourceByTile,
     cutSourceByTile,
     cutStampOpacity,

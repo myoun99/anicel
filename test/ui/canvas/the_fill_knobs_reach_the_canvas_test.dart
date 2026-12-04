@@ -341,8 +341,13 @@ void main() {
       final panel = tester.widget<ToolSettingsPanel>(
         find.byType(ToolSettingsPanel),
       );
-      panel.onFillOptionsChanged(
-        panel.fillOptions.copyWith(expandPx: 3, antiAlias: antiAlias),
+      panel.onChanged(
+        panel.state.copyWith(
+          fillOptions: panel.state.fillOptions.copyWith(
+            expandPx: 3,
+            antiAlias: antiAlias,
+          ),
+        ),
       );
       await tester.pumpAndSettle();
       return [

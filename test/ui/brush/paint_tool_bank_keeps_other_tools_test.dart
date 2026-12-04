@@ -86,7 +86,11 @@ void main() {
       ),
     );
 
-    expect(after.fillBlendMode, BrushBlendMode.multiply);
+    expect(
+      after.copyWith(tool: CanvasTool.fillShape).fillBlendMode,
+      BrushBlendMode.multiply,
+      reason: 'on the shape fill\'s own tile (I-190-Q8)',
+    );
     expect(after.cutStampBlendMode, BrushBlendMode.multiply);
   });
 

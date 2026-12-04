@@ -61,8 +61,6 @@ class ToolSettingsPanel extends StatelessWidget {
     super.key,
     required this.state,
     required this.onChanged,
-    required this.fillOptions,
-    required this.onFillOptionsChanged,
     this.selectionMaskOptions = SelectionMaskOptions.none,
     this.onSelectionMaskOptionsChanged,
     this.transformOptions = TransformToolOptions.defaults,
@@ -134,8 +132,6 @@ class ToolSettingsPanel extends StatelessWidget {
 
   final BrushToolState state;
   final ValueChanged<BrushToolState> onChanged;
-  final FloodFillOptions fillOptions;
-  final ValueChanged<FloodFillOptions> onFillOptionsChanged;
 
   /// R26 (C2): the Select tool's lift-time mask knobs (grow/shrink,
   /// inward feather, edge AA).
@@ -311,6 +307,10 @@ class ToolSettingsPanel extends StatelessWidget {
     );
   }
 
+  /// The fill tile in hand holding [options] (I-190-Q8: each tile its own).
+  void _onFillOptions(FloodFillOptions options) =>
+      onChanged(state.copyWith(fillOptions: options));
+
   /// The section of the tool in hand.
   Widget _settingsOfTheTool() => switch (state.tool) {
     CanvasTool.brush || CanvasTool.eraser => BrushSettingsPanel(
@@ -324,20 +324,21 @@ class ToolSettingsPanel extends StatelessWidget {
       onResetBrush: onResetBrush,
     ),
     CanvasTool.fill => _FillSettings(
-      options: fillOptions,
-      onChanged: onFillOptionsChanged,
-      readLayerNames: _namesReadBy(fillOptions.source),
+      options: state.fillOptions,
+      onChanged: _onFillOptions,
+      readLayerNames: _namesReadBy(state.fillOptions.source),
     ),
     // 유저 확정 ⑥: a panel PER TILE, showing what actually applies.
     // The bucket's knobs above are about reading the picture — where
     // the flood may go — and a drawn outline never asks that question,
     // so tolerance, gap close and pasteboard-fill are simply not here.
-    // Only the edge is shared, because only the edge is shared. ↩️And the
+    // Only the edge applies, so only the edge is here. ↩️And the
     // gradient now (I-160 「올가미같은것도 올가미로 범위고르고 그 다음
-    // 드래그」): an outline is a range as a flood is.
+    // 드래그」): an outline is a range as a flood is. Each tile shows its
+    // own values (I-190-Q8 — ↩️the bucket's, shared).
     CanvasTool.fillShape => _ShapeFillSettings(
-      options: fillOptions,
-      onChanged: onFillOptionsChanged,
+      options: state.fillOptions,
+      onChanged: _onFillOptions,
       shapeKind: state.activeShapeKind,
       traces: canvasTraces,
     ),
@@ -2143,7 +2144,8 @@ class _FillSettings extends StatelessWidget {
 }
 
 /// The fill's GRADIENT knobs (I-160) — the bucket's and the shape fill's,
-/// one setting for both (`FloodFillOptions.gradient`): 「올가미같은것도
+/// the same knobs over each tile's own setting (`FloodFillOptions.gradient`,
+/// I-190-Q8 — ↩️one setting for both): 「올가미같은것도
 /// 올가미로 범위고르고 그 다음 드래그」 — a drawn outline is a range as a
 /// flood is, and the drag that lays its gradient is the bucket's.
 ///

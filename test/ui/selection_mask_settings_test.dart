@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/canvas_shape_kind.dart';
-import 'package:anicel/src/services/canvas_flood_fill.dart';
 import 'package:anicel/src/services/canvas_selection.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/tool_settings_panel.dart';
@@ -22,8 +21,6 @@ void main() {
               tool: CanvasTool.select,
             ),
             onChanged: (_) {},
-            fillOptions: const FloodFillOptions(),
-            onFillOptionsChanged: (_) {},
             selectionMaskOptions: const SelectionMaskOptions(growPx: 3),
             onSelectionMaskOptionsChanged: changes.add,
           ),
@@ -61,8 +58,6 @@ void main() {
               forTool: CanvasTool.select,
             ),
             onChanged: (_) {},
-            fillOptions: const FloodFillOptions(),
-            onFillOptionsChanged: (_) {},
           ),
         ),
       ),

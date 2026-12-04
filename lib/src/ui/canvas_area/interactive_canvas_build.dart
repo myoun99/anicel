@@ -598,7 +598,7 @@ class _InteractiveCanvasBuild {
       fillRangeAt: (point, symmetry) => fillRangeOn(
         session,
         point,
-        options: _state.widget.fillOptions?.value ?? const FloodFillOptions(),
+        options: _state.widget.brushToolState.value.fillOptions,
         // The seed arrives through the draw-through wrap, in the posed
         // layer's artwork — the picture is read in the same space (I-36).
         space: _interactivePose,
@@ -617,11 +617,11 @@ class _InteractiveCanvasBuild {
         ),
       ),
       fillsContinuously: () =>
-          _state.widget.fillOptions?.value.continuous ?? false,
+          _state.widget.brushToolState.value.fillOptions.continuous,
       fillGradient: switch (_state.widget.colorBackground) {
         final sub? => () => (
           options:
-              (_state.widget.fillOptions?.value ?? const FloodFillOptions())
+              _state.widget.brushToolState.value.fillOptions
                   .gradient,
           sub: sub.value,
         ),
@@ -636,7 +636,7 @@ class _InteractiveCanvasBuild {
         color: color,
         opacity: _state.widget.brushToolState.value.activeOpacity,
         antiAlias:
-            (_state.widget.fillOptions?.value ?? const FloodFillOptions())
+            _state.widget.brushToolState.value.fillOptions
                 .antiAlias,
       ),
       // …and the range those pieces cover, held for its gradient (I-160).
@@ -644,7 +644,7 @@ class _InteractiveCanvasBuild {
         region: area,
         opacity: _state.widget.brushToolState.value.activeOpacity,
         antiAlias:
-            (_state.widget.fillOptions?.value ?? const FloodFillOptions())
+            _state.widget.brushToolState.value.fillOptions
                 .antiAlias,
       ),
       // Layers below/above the active one composite around the

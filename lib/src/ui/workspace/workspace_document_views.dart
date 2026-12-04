@@ -3,7 +3,8 @@ part of '../editor_workspace.dart';
 /// THE DOCUMENT VIEWS' STATE — what each document panel shows and how:
 /// the timesheet's page, continuity, viewport and ink; the conte's and
 /// the cut envelope's viewport, ink and images; and the tool options the
-/// canvas reads (fill, selection mask, eyedropper source —
+/// canvas reads (selection mask, eyedropper source — the fill's are the
+/// tool state's, each fill tile its own (I-190-Q8), and
 /// the transform's are the shell's, beside the tool, because a shortcut
 /// presses a transform mode). Notifiers, so the panels subscribe rather than
 /// the workspace rebuilding.
@@ -13,11 +14,6 @@ part of '../editor_workspace.dart';
 /// workspace held only to hand to its tabs and dispose.
 class _WorkspaceDocumentViews {
   _WorkspaceDocumentViews();
-
-  /// The fill tool's flood options (Tool Settings knobs).
-  final ValueNotifier<FloodFillOptions> _fillOptions = ValueNotifier(
-    const FloodFillOptions(),
-  );
 
   /// The Select tool's lift-time mask knobs (R26): grow/shrink, inward
   /// feather, edge AA. Defaults keep the lift byte-preserving.
@@ -184,7 +180,6 @@ class _WorkspaceDocumentViews {
   /// this once, after [unbindSession]. (`_selectionMaskOptions` was never
   /// disposed while it lived on the workspace — it is now.)
   void dispose() {
-    _fillOptions.dispose();
     _selectionMaskOptions.dispose();
     _textToolOptions.dispose();
     _eyedropperSource.dispose();
