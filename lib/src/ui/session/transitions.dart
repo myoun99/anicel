@@ -758,8 +758,28 @@ class Transitions {
   /// `rowVisible` (the hidden-folder law's one door, ratcheted by
   /// `hidden_folder_is_hidden_test`); the fixture lives in no folder, so
   /// the singleton stack it stands in is its own.
+  ///
+  /// Read once a track while the project stands ([IdentityMemo]): the
+  /// row, its eye and the vocabulary its marks read are the project's.
+  /// 🔬Read anew at every asking, the spans were 5.7% of the UI isolate's
+  /// samples while the conte played the Surface's 1500-cut test file — the
+  /// budget's walks ask every track at each of some 6,000 steps a lay
+  /// (2026-12-04, card conte-view-playback-costs-three-times-the-cpu-on-a-
+  /// 1500-cut-file).
   List<TransitionSpan> transitionSpansOfTrack(TrackId trackId) =>
-      compositedSpansOfTrack(_project.trackById(trackId));
+      _spansOfTracks
+          .resolve(
+            identity: _project.repository.requireProject(),
+            build: () => {},
+          )
+          .putIfAbsent(
+            trackId,
+            () => List.unmodifiable(
+              compositedSpansOfTrack(_project.trackById(trackId)),
+            ),
+          );
+
+  final _spansOfTracks = IdentityMemo<Map<TrackId, List<TransitionSpan>>>();
 
   /// [track]'s spans as the composite takes them ([transitionSpansOfTrack])
   /// — none for no track. A film that is not the one standing asks with
