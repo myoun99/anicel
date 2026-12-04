@@ -16,6 +16,8 @@ import 'package:anicel/src/models/brush_stamp_image.dart';
 import 'package:anicel/src/models/cut_piece.dart';
 import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
+import 'package:anicel/src/ui/brush/drawing_cursor.dart' show appDrawsLook;
+import 'package:anicel/src/ui/brush/tool_cursor_look.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
@@ -145,11 +147,12 @@ void main() {
       required CanvasTool tool,
       required String? cursorKey,
       Duration? realTimeBefore,
+      TestGesture? pointer,
     }) async {
       await probe.armTool(brushTool, tool);
       await probe.measureHover(
         label,
-        mouse,
+        pointer ?? mouse,
         moves: moves,
         shownAt: cursorKey == null ? null : shownUnder(cursorKey),
         realTimeBefore: realTimeBefore,
@@ -170,12 +173,30 @@ void main() {
         tool: CanvasTool.eraser,
         cursorKey: 'brush-cursor-overlay',
       );
-      await hoverArm('fill', tool: CanvasTool.fill, cursorKey: 'fill-cursor-icon');
+      // The bucket's and the dropper's icons hovered by a pen: a mouse is
+      // shown them by the system (F-441, 4a3db8501) and moves with no
+      // sprite of the app's — as a pen does where the system shows it them
+      // too ([appDrawsLook]).
+      final pen = await tester.createGesture(kind: PointerDeviceKind.stylus);
+      await pen.addPointer(location: Offset.zero);
+      String? drawnByTheApp(ToolCursorLook look, String key) =>
+          appDrawsLook(look, PointerDeviceKind.stylus) ? key : null;
+      await hoverArm(
+        'fill',
+        tool: CanvasTool.fill,
+        cursorKey: drawnByTheApp(fillCursorLook(), 'fill-cursor-icon'),
+        pointer: pen,
+      );
       await hoverArm(
         'eyedropper',
         tool: CanvasTool.eyedropper,
-        cursorKey: 'eyedropper-cursor-icon',
+        cursorKey: drawnByTheApp(
+          eyedropperCursorLook(),
+          'eyedropper-cursor-icon',
+        ),
+        pointer: pen,
       );
+      await pen.removePointer();
       // The stamp needs a piece in hand. A 64x64 opaque square, held on the
       // panel's own slot — the same object the cut tool would fill.
       final slot = tester
