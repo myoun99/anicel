@@ -724,6 +724,21 @@ void main() {
     });
   });
 
+  /// The section on [session], a sample landed — what a row's bar is read on.
+  Future<void> showOn(WidgetTester tester, EditorSessionManager session) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MemorySettingsSection(
+            session: session,
+            openSessions: [session],
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+  }
+
   /// 🗣️undo-history-limit-is-settable-Q1 (유저 2026-12-04, through 관제:
   /// 「1번으로하자」): 「메모리 탭의 「실행취소 기록」 줄 옆에 단계 수 칸(기본
   /// 200)을 둔다. 기록 메모리는 지금처럼 허용치 슬라이더가 맡는다」.
@@ -731,31 +746,15 @@ void main() {
     tearDown(() => AppMemory.settings.value = const AppMemorySettings());
     const steps = ValueKey<String>('memory-undo-steps');
 
-    /// The section on [session], a sample landed.
-    Future<void> showOn(
-      WidgetTester tester,
-      EditorSessionManager session,
-    ) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: MemorySettingsSection(
-              session: session,
-              openSessions: [session],
-            ),
-          ),
-        ),
-      );
-      await tester.pump(const Duration(milliseconds: 600));
-    }
-
     Finder hand(String key) => find.descendant(
       of: find.byKey(steps),
       matching: find.byKey(ValueKey<String>(key)),
     );
 
     testWidgets('the 실행취소 기록 row carries a bar of its steps — 200 to '
-        'start, 1 to 1000 — and no other row carries one', (tester) async {
+        'start, 1 to 1000 — and only the 프레임 이미지 row carries another', (
+      tester,
+    ) async {
       final session = newSession();
       addTearDown(session.dispose);
       await showOn(tester, session);
@@ -777,7 +776,7 @@ void main() {
             of: find.byKey(ValueKey<String>('memory-$group-allowance')),
             matching: find.byType(FieldSlider),
           ),
-          findsNWidgets(group == 'under' ? 1 : 0),
+          findsNWidgets(group == 'under' ? 2 : 0),
           reason: group,
         );
       }
@@ -897,6 +896,75 @@ void main() {
       final landed = AppMemory.settings.value.undoSteps;
       expect(landed, isNot(200), reason: '⛔premise: the drag moved it');
       expect(session.historyManager.maxEntries, landed, reason: 'released');
+      await tester.pump(const Duration(milliseconds: 600));
+    });
+  });
+
+  /// 🗣️conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file Q5
+  /// (유저 2026-12-04): 「환경설정 ▸ 메모리에 「앞서 만들기(초)」 칸 —
+  /// 기계마다」.
+  group('the frame pictures\' seconds made ahead', () {
+    tearDown(() => AppMemory.settings.value = const AppMemorySettings());
+    const ahead = ValueKey<String>('memory-ahead-seconds');
+
+    testWidgets('the 프레임 이미지 row carries a bar of the seconds its '
+        'pictures are made ahead — 10 to start, 1 to 300', (tester) async {
+      final session = newSession();
+      addTearDown(session.dispose);
+      await showOn(tester, session);
+
+      final bar = tester.widget<FieldSlider>(find.byKey(ahead));
+      expect((bar.value, bar.min, bar.max), (10, 1, 300));
+      expect(
+        find.descendant(
+          of: find.ancestor(of: find.byKey(ahead), matching: find.byType(Row))
+              .first,
+          matching: find.text(AppText.strings.memoryItemFramePictures),
+        ),
+        findsOneWidget,
+        reason: 'beside the pictures it makes',
+      );
+    });
+
+    testWidgets('a count typed on its pencil is kept — and the steps and the '
+        'allowance beside it stand', (tester) async {
+      final session = newSession();
+      addTearDown(session.dispose);
+      final allowance = session.deviceCacheBudgets.total ~/ 2;
+      AppMemory.settings.value = AppMemorySettings(
+        allowanceBytes: allowance,
+        undoSteps: 50,
+      );
+      await showOn(tester, session);
+
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(ahead),
+          matching: find.byKey(const ValueKey<String>('field-slider-type')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await openThePadsKeyboard(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('field-slider-type-input')),
+        '3',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+
+      expect(
+        AppMemory.settings.value,
+        AppMemorySettings(
+          allowanceBytes: allowance,
+          undoSteps: 50,
+          aheadSeconds: 3,
+        ),
+      );
+      expect(
+        tester.widget<FieldSlider>(find.byKey(ahead)).value,
+        3,
+        reason: 'the bar shows what is kept',
+      );
       await tester.pump(const Duration(milliseconds: 600));
     });
   });

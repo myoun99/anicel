@@ -237,7 +237,10 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
             strings.memoryUntracked,
             untracked,
           ),
-          beside: {'undo': _undoStepsBar(memory)},
+          beside: {
+            'undo': _undoStepsBar(memory),
+            'framePictures': _aheadSecondsBar(memory),
+          },
           format: _mb,
         );
         final Widget body;
@@ -336,6 +339,32 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
       AppMemory.settings.value.copyWith(undoSteps: steps.round()),
     ),
   );
+
+  /// How many seconds on from the playhead playback's pictures are made
+  /// ahead, on the 「프레임 이미지」 row ([AppMemorySettings.aheadSeconds]) —
+  /// beside the pictures it makes, as the steps are beside the history they
+  /// keep.
+  ///
+  /// 🗣️conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file Q5
+  /// (유저 2026-12-04): 「환경설정 ▸ 메모리에 「앞서 만들기(초)」 칸 —
+  /// 기계마다」.
+  ///
+  /// The value lands on RELEASE, as the steps' does: every landing applies
+  /// every budget again.
+  FieldSlider _aheadSecondsBar(AppMemorySettings memory) => FieldSlider.cell(
+    key: const ValueKey<String>('memory-ahead-seconds'),
+    label: AppText.strings.memoryAheadSeconds,
+    value: memory.aheadSeconds.toDouble(),
+    min: AppMemorySettings.fewestAheadSeconds.toDouble(),
+    max: AppMemorySettings.mostAheadSeconds.toDouble(),
+    divisions:
+        AppMemorySettings.mostAheadSeconds -
+        AppMemorySettings.fewestAheadSeconds,
+    onChanged: (_) {},
+    onChangeEnd: (seconds) => widget.session.setMemorySettings(
+      AppMemory.settings.value.copyWith(aheadSeconds: seconds.round()),
+    ),
+  );
 }
 
 /// The room on each side of the rule between the RAM and the VRAM.
@@ -421,7 +450,9 @@ class _MemoryColumn {
   final List<_Holding> holdings;
 
   /// The bar a holding's row carries, by its id — the undo history's step
-  /// count ([_MemorySettingsSectionState._undoStepsBar]).
+  /// count ([_MemorySettingsSectionState._undoStepsBar]), and the frame
+  /// pictures' seconds made ahead
+  /// ([_MemorySettingsSectionState._aheadSecondsBar]).
   final Map<String, FieldSlider> beside;
 
   final String Function(int?) format;

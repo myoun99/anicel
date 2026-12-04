@@ -354,6 +354,7 @@ void main() {
     'memoryItemSheetInk': (s) => s.memoryItemSheetInk,
     'memoryItemUndo': (s) => s.memoryItemUndo,
     'memoryUndoSteps': (s) => s.memoryUndoSteps,
+    'memoryAheadSeconds': (s) => s.memoryAheadSeconds,
     'memoryItemFramePictures': (s) => s.memoryItemFramePictures,
     'memoryItemBrushTips': (s) => s.memoryItemBrushTips,
     'memoryItemPanelRasters': (s) => s.memoryItemPanelRasters,
