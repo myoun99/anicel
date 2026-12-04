@@ -1204,10 +1204,14 @@ class _LayerCellsPass {
           chainEndExclusive: chainEndExclusive,
           rowsEnd: rowsEnd,
         );
-      } else if (dataSheet) {
-        _stretchOwnerOverEndHold(start, rowsEnd: rowsEnd);
-      } else if (singleCelDisplay) {
+      } else if (singleCelDisplay && !dataSheet) {
         _writeHoldWord(rowsEnd: rowsEnd);
+      } else {
+        // 🗣️F-647 ③ (유저 2026-12-04): the NOTATION sheet held a layer's
+        // last cel of many on blank paper — no stretch line past it — where
+        // the DATA sheet held it. A hold is the same cel exposed longer on
+        // either sheet; 止め notates the one cel held from row 1 alone.
+        _stretchOwnerOverEndHold(start, rowsEnd: rowsEnd);
       }
     } else if (owner?.side == TimelineRunEdgeSide.start) {
       _writeFrontRepeatFrames(index, last);
@@ -1254,7 +1258,8 @@ class _LayerCellsPass {
     }
   }
 
-  /// END hold, DATA sheet (R26 #26): no second cel — the owning run
+  /// END hold (R26 #26 — on the NOTATION sheet too since F-647 ③, but for
+  /// the one cel 止め notates): no second cel — the owning run
   /// simply runs longer. Find the drawing cell that owns these rows (a
   /// front-hold merge may have relocated it) and stretch its span across
   /// the held rows.
