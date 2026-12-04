@@ -134,61 +134,44 @@ class _ProjectSettingCommands {
         ),
       );
 
-  /// One undo step; no-op when unchanged. A picked colour is a plane that is
-  /// THERE, so the pick clears none in the same step — and picking the kept
-  /// colour on a none plane still lands.
+  /// One undo step; no-op when unchanged. The backdrop as ONE value — its
+  /// colour and whether it is there (F-114: 「없음」 keeps the colour for the
+  /// next pick) — as the paper is written ([setProjectBackground]).
+  /// ↩️(the-pasteboard-and-backdrop-drop-the-colour-picked-before-none,
+  /// 12-04) A colour and a none were two setters, and a window that picked
+  /// a colour and then 「없음」 wrote the none alone: the colour it showed
+  /// was lost, where the paper's was kept.
   ///
   /// 🚨The backdrop was opaque by contract (R3b): the alpha byte was forced
   /// here so no caller could thin the stage's final answer. F-114 (유저
   /// 2026-09-15) gave it the opacity the other planes have —
   /// 「페이스트보드, 백그라운드 설정에도 동일적용」.
-  void setProjectBackdrop(int argb) => _coordinator._executeIfChanged(
-    subject: _project,
-    value: (argb, false),
-    read: (project) => (project.backdropArgb, project.backdropNone),
-    command: (_) => UpdateProjectStageColorsCommand(
-      repository: _coordinator.repository,
-      backdropArgb: argb,
-      backdropNone: false,
-    ),
-  );
-
-  /// One undo step; no-op when the backdrop is already none (F-114). The
-  /// colour stays kept for the next pick.
-  void setProjectBackdropNone() => _coordinator._executeIfChanged(
-    subject: _project,
-    value: true,
-    read: (project) => project.backdropNone,
-    command: (_) => UpdateProjectStageColorsCommand(
-      repository: _coordinator.repository,
-      backdropNone: true,
-    ),
-  );
+  void setProjectBackdrop(StagePlaneSetting backdrop) =>
+      _coordinator._executeIfChanged(
+        subject: _project,
+        value: backdrop,
+        read: (project) => stagePlanesOf(project).backdrop,
+        command: (_) => UpdateProjectStageColorsCommand(
+          repository: _coordinator.repository,
+          backdropArgb: backdrop.argb,
+          backdropNone: backdrop.none,
+        ),
+      );
 
   /// One undo step; no-op when unchanged. RGBA — a thinned pasteboard
   /// reveals the backdrop (R3b; project data since the promotion, R28 #9
-  /// reversed). A pick clears none, as the backdrop's does.
-  void setProjectPasteboard(int argb) => _coordinator._executeIfChanged(
-    subject: _project,
-    value: (argb, false),
-    read: (project) => (project.pasteboardArgb, project.pasteboardNone),
-    command: (_) => UpdateProjectStageColorsCommand(
-      repository: _coordinator.repository,
-      pasteboardArgb: argb,
-      pasteboardNone: false,
-    ),
-  );
-
-  /// One undo step; no-op when the pasteboard is already none (F-114).
-  void setProjectPasteboardNone() => _coordinator._executeIfChanged(
-    subject: _project,
-    value: true,
-    read: (project) => project.pasteboardNone,
-    command: (_) => UpdateProjectStageColorsCommand(
-      repository: _coordinator.repository,
-      pasteboardNone: true,
-    ),
-  );
+  /// reversed). One value, as the backdrop's.
+  void setProjectPasteboard(StagePlaneSetting pasteboard) =>
+      _coordinator._executeIfChanged(
+        subject: _project,
+        value: pasteboard,
+        read: (project) => stagePlanesOf(project).pasteboard,
+        command: (_) => UpdateProjectStageColorsCommand(
+          repository: _coordinator.repository,
+          pasteboardArgb: pasteboard.argb,
+          pasteboardNone: pasteboard.none,
+        ),
+      );
 
   /// The pasteboard's size (I-109) — one undo step with every picture its
   /// wall cuts ([SetProjectPasteboardCommand]); no-op when unchanged.

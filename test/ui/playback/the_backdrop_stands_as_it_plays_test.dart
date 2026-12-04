@@ -60,11 +60,11 @@ void main() {
       initialProject: createDefaultProject(),
     );
     addTearDown(session.dispose);
-    if (backdropArgb != null) {
-      session.projectSettings.setProjectBackdrop(backdropArgb);
-    }
-    if (backdropNone) {
-      session.projectSettings.setProjectBackdropNone();
+    if (backdropArgb != null || backdropNone) {
+      session.projectSettings.setProjectBackdrop((
+        argb: backdropArgb ?? session.repository.requireProject().backdropArgb,
+        none: backdropNone,
+      ));
     }
     // A pasteboard the view can see past, for the floor beyond its wall.
     session.projectSettings.setPasteboardSize(PasteboardSize.oneAndAHalf);

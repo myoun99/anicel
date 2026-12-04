@@ -67,21 +67,49 @@ void main() {
     final keptBackdrop = project().backdropArgb;
     final keptPasteboard = project().pasteboardArgb;
 
-    s.projectSettings.setProjectBackdropNone();
-    s.projectSettings.setPasteboardNone();
+    s.projectSettings.setProjectBackdrop((argb: keptBackdrop, none: true));
+    s.projectSettings.setPasteboard((argb: keptPasteboard, none: true));
     expect(project().backdropNone, isTrue);
     expect(project().pasteboardNone, isTrue);
     expect(project().backdropArgb, keptBackdrop, reason: 'the colour stays');
 
     // The kept colour itself: nothing about the argb changes, and the plane
     // still has to come back.
-    s.projectSettings.setProjectBackdrop(keptBackdrop);
-    s.projectSettings.setPasteboardColor(keptPasteboard);
+    s.projectSettings.setProjectBackdrop((argb: keptBackdrop, none: false));
+    s.projectSettings.setPasteboard((argb: keptPasteboard, none: false));
     expect(project().backdropNone, isFalse);
     expect(project().pasteboardNone, isFalse);
 
     s.undo();
     expect(project().pasteboardNone, isTrue, reason: 'one step, undone alone');
     expect(project().backdropNone, isFalse);
+  });
+
+  // 🐞the-pasteboard-and-backdrop-drop-the-colour-picked-before-none
+  // (12-04): a window that showed a colour and then 「없음」 wrote the none
+  // alone for the backdrop and the pasteboard — the colour it showed was
+  // lost, the paper's kept.
+  test('a colour shown and then left out in one window is written whole — '
+      'the kept colour the one shown, on each of the three planes', () {
+    const shownArgb = 0xFF336699;
+    final s = EditorSessionManager(initialProject: createDefaultProject());
+    Project project() => s.repository.requireProject();
+    final settings = s.projectSettings;
+
+    settings.showPaper(const ProjectBackground.color(shownArgb, none: true));
+    settings.writeShownPlanes();
+    settings.showBackdrop((argb: shownArgb, none: true));
+    settings.writeShownPlanes();
+    settings.showPasteboard((argb: shownArgb, none: true));
+    settings.writeShownPlanes();
+
+    expect(
+      [
+        (project().background.argb, project().background.none),
+        (project().backdropArgb, project().backdropNone),
+        (project().pasteboardArgb, project().pasteboardNone),
+      ],
+      List.filled(3, (shownArgb, true)),
+    );
   });
 }

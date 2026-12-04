@@ -37,7 +37,7 @@ void main() {
     s.projectSettings.setProjectBackground(
       const ProjectBackground.color(paperArgb),
     );
-    s.projectSettings.setProjectBackdrop(0xFFFF0000);
+    s.projectSettings.setProjectBackdrop((argb: 0xFFFF0000, none: false));
     s.transitions.updateTransitionInstructions({
       0: InstructionEvent(instructionId: term, length: 5),
     });
@@ -151,7 +151,7 @@ void main() {
     s.projectSettings.setProjectBackground(
       const ProjectBackground.color(paperArgb),
     );
-    s.projectSettings.setProjectBackdrop(0xFFFF0000);
+    s.projectSettings.setProjectBackdrop((argb: 0xFFFF0000, none: false));
     s.cutVerbs.createCut();
     final first = s.repository.requireProject().tracks.first.cuts.first;
     s.selectCut(first.id);

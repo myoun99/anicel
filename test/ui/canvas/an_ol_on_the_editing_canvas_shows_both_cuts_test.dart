@@ -85,7 +85,7 @@ void main() {
     s.projectSettings.setProjectBackground(
       const ProjectBackground.color(paperArgb),
     );
-    s.projectSettings.setProjectBackdrop(0xFFFF0000);
+    s.projectSettings.setProjectBackdrop((argb: 0xFFFF0000, none: false));
     s.transitions.updateTransitionInstructions({
       18: const InstructionEvent(instructionId: 'ol', length: 12),
     });

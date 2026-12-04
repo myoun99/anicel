@@ -146,7 +146,7 @@ void main() {
       ),
     );
     first.setAccentSettings(const AppAccentSettings(accent: Color(0xFF123456)));
-    first.projectSettings.setPasteboardColor(0xFF204060);
+    first.projectSettings.setPasteboard((argb: 0xFF204060, none: false));
     final penResponse = BrushPressureCurve(const [
       BrushCurvePoint(0, 0),
       BrushCurvePoint(0.5, 0.8),

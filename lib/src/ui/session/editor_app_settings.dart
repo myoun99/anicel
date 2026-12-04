@@ -490,7 +490,7 @@ class EditorAppSettings {
   /// after the R3b promotion. No-op when unchanged.
   ///
   /// The PROJECT's own pasteboard is written by the session's
-  /// `setPasteboardColor`, which is the undoable half of the same verb.
+  /// `setPasteboard`, which is the undoable half of the same verb.
   void rememberPasteboardDefault(int argb) => _publish(
     AppWorkspaceColors.settings,
     AppWorkspaceColors.settings.value.copyWith(pasteboardArgb: argb),

@@ -34,6 +34,7 @@ import '../../models/se_sound.dart';
 import '../../models/project.dart';
 import '../../models/property_track.dart' show PropertyKey;
 import '../../models/project_background.dart';
+import '../../models/stage_planes.dart';
 import '../../models/timesheet_info.dart';
 import '../../models/timesheet_sheet_kind.dart';
 import '../../models/exposure_memo.dart';
@@ -1045,13 +1046,10 @@ class CutCommandCoordinator {
       _projectSettings.setTimesheetInfo(info);
   void setProjectBackground(ProjectBackground background) =>
       _projectSettings.setProjectBackground(background);
-  void setProjectBackdrop(int argb) =>
-      _projectSettings.setProjectBackdrop(argb);
-  void setProjectBackdropNone() => _projectSettings.setProjectBackdropNone();
-  void setProjectPasteboard(int argb) =>
-      _projectSettings.setProjectPasteboard(argb);
-  void setProjectPasteboardNone() =>
-      _projectSettings.setProjectPasteboardNone();
+  void setProjectBackdrop(StagePlaneSetting backdrop) =>
+      _projectSettings.setProjectBackdrop(backdrop);
+  void setProjectPasteboard(StagePlaneSetting pasteboard) =>
+      _projectSettings.setProjectPasteboard(pasteboard);
   void setProjectPasteboardSize(PasteboardSize size) =>
       _projectSettings.setProjectPasteboardSize(size);
   void setProjectPasteboardInUse(bool inUse) =>

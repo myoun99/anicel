@@ -131,7 +131,10 @@ void main() {
       );
       there.dispose();
 
-      manager.projectSettings.setProjectBackdropNone();
+      manager.projectSettings.setProjectBackdrop((
+        argb: manager.repository.requireProject().backdropArgb,
+        none: true,
+      ));
       final absent = await pictureOfFilmFrame(
         renderer.videoRun([gap], ExportSizeMode.camera).frame(0),
       );
