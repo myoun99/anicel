@@ -92,7 +92,9 @@ class PanelPressMenus implements PressMenus {
   /// ([EditorSessionManager.clearTimelineSelections]) — one row or many, of
   /// the panel the menu opened on. ⛔Not the row you stand on
   /// (`Standing.currentRow`): the selection is the rows swept, a state of
-  /// its own (`RowSelection`).
+  /// its own (`RowSelection`). ⛔Nor one a row of the menu began
+  /// (🗣️F-649 — 행 전체 선택): that is the row's work
+  /// ([RangeSelections.letGoUnlessOneBegunSince]).
   bool _open(
     BuildContext context,
     HeldPress held,
@@ -100,6 +102,8 @@ class PanelPressMenus implements PressMenus {
     VoidCallback pick,
   ) {
     pick();
+    final selections = session.rangeSelections;
+    final begun = selections.selectionsBegun;
     // Built after the pick: every row reads its gate where the press stood.
     final entries = entriesFor(context, noun);
     unawaited(
@@ -107,7 +111,7 @@ class PanelPressMenus implements PressMenus {
         context,
         entries: entries,
         held: held,
-        onClosed: session.clearTimelineSelections,
+        onClosed: () => selections.letGoUnlessOneBegunSince(begun),
       ),
     );
     return true;

@@ -316,6 +316,7 @@ class RangeSelections {
   /// reads; ⑨ made a fourth, and n² sentences is where it stops. Written
   /// once, a fifth kind joins by being named in this switch.
   void claimSelection(TimelineSelectionKind kind) {
+    _selectionsBegun += 1;
     if (kind != TimelineSelectionKind.cells) {
       clearFrameRangeSelection();
     }
@@ -327,6 +328,28 @@ class RangeSelections {
     }
     if (kind != TimelineSelectionKind.rows) {
       _selection.clearRowSelection();
+    }
+  }
+
+  /// How many selections have begun ([claimSelection]) — the mark a press
+  /// menu takes as it opens, for [letGoUnlessOneBegunSince] as it closes.
+  int get selectionsBegun => _selectionsBegun;
+  var _selectionsBegun = 0;
+
+  /// What a press menu lets go as it closes (🗣️I-188-Q7, 유저 2026-12-03:
+  /// 「모든 우클릭 메뉴에 같은 규칙으로」): every selection
+  /// ([clearTimelineSelections]) — the one the menu was opened over, which
+  /// its press made or kept — unless one began since [mark]. That one a row
+  /// of the menu made, and it is the row's, as the pill's same row leaves
+  /// it.
+  ///
+  /// 🗣️F-649 (유저 2026-12-04): 「싱크행의 프레임블록 우클릭하고
+  /// 행전체선택하면 작동안함. 프레임알약버튼의 행전체선택은 작동하는데.
+  /// 사본인가?」 — no copy: the menu's row is the pill's row, and the close
+  /// let go the band it had just selected, on every row.
+  void letGoUnlessOneBegunSince(int mark) {
+    if (_selectionsBegun == mark) {
+      clearTimelineSelections();
     }
   }
 
