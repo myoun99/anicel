@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import '../models/canvas_point.dart';
 import '../models/shape_tool_options.dart';
 import 'canvas_selection_region.dart';
@@ -104,20 +102,13 @@ List<CanvasPoint> _withoutRepeats(
 
 bool _same(CanvasPoint a, CanvasPoint b) => a.x == b.x && a.y == b.y;
 
-({double x, double y}) _unit(CanvasPoint from, CanvasPoint to) {
-  final dx = to.x - from.x;
-  final dy = to.y - from.y;
-  final length = math.sqrt(dx * dx + dy * dy);
-  return (x: dx / length, y: dy / length);
-}
-
 CanvasPoint _moved(CanvasPoint point, ({double x, double y}) by, double times) =>
     CanvasPoint(x: point.x + by.x * times, y: point.y + by.y * times);
 
 /// The box round the side from [from] to [to]: [half] to either side of it,
 /// and no further along it than its ends.
 CanvasSelectionShape _boxRound(CanvasPoint from, CanvasPoint to, double half) {
-  final along = _unit(from, to);
+  final along = from.wayTo(to);
   final across = (x: -along.y, y: along.x);
   return CanvasSelectionShape([
     _moved(from, across, half),
@@ -151,8 +142,8 @@ CanvasSelectionShape _sharpCorner(
   CanvasPoint after,
   double half,
 ) {
-  final into = _unit(before, corner);
-  final outOf = _unit(corner, after);
+  final into = before.wayTo(corner);
+  final outOf = corner.wayTo(after);
   final turn = into.x * outOf.y - into.y * outOf.x;
   // The outside of a turn is the side it turns away from.
   final side = turn > 0 ? 1.0 : -1.0;

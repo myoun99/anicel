@@ -433,14 +433,13 @@ final class _Turn {
     final at = corners[i];
     final before = corners[(i - 1 + corners.length) % corners.length];
     final after = corners[(i + 1) % corners.length];
-    final back = _wayTo(at, before);
-    final ahead = _wayTo(at, after);
-    final side = (x: after.x - at.x, y: after.y - at.y);
+    final back = at.wayTo(before);
+    final ahead = at.wayTo(after);
     return _Turn._(
       at: at,
       back: back,
       ahead: ahead,
-      sideAhead: math.sqrt(side.x * side.x + side.y * side.y),
+      sideAhead: at.distanceTo(after),
       cosine: (back.x * ahead.x + back.y * ahead.y).clamp(-1.0, 1.0),
       sine: (back.x * ahead.y - back.y * ahead.x).abs(),
     );
@@ -467,10 +466,10 @@ final class _Turn {
   Iterable<CanvasPoint> arc(double radius) {
     final reach = radius * reachPerRadius;
     final toCentre = radius / halfSine;
-    final across = _wayTo(
-      CanvasPoint(x: 0, y: 0),
-      CanvasPoint(x: back.x + ahead.x, y: back.y + ahead.y),
-    );
+    final across = CanvasPoint(
+      x: 0,
+      y: 0,
+    ).wayTo(CanvasPoint(x: back.x + ahead.x, y: back.y + ahead.y));
     final centre = (
       x: at.x + across.x * toCentre,
       y: at.y + across.y * toCentre,
@@ -499,13 +498,5 @@ final class _Turn {
       perTurn: 2 * math.pi * steps / sweep,
       steps: steps,
     );
-  }
-
-  /// The way from [from] to [to], of length 1.
-  static ({double x, double y}) _wayTo(CanvasPoint from, CanvasPoint to) {
-    final dx = to.x - from.x;
-    final dy = to.y - from.y;
-    final length = math.sqrt(dx * dx + dy * dy);
-    return (x: dx / length, y: dy / length);
   }
 }
