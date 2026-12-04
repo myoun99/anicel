@@ -47,7 +47,7 @@ import '../../helpers/semantics_as_the_app_runs.dart';
 /// ⛔NOT a correctness test — it prints, per round, what every holder the
 /// memory census can name is holding after a scale-up and a scale-down, and
 /// what is left of the footprint once they are all taken away (`unnamed`,
-/// the panel's 「엔진·폰트·프레임워크」), so the one that grows is named by a
+/// the panel's 「그 밖(엔진·Dart·글꼴)」), so the one that grows is named by a
 /// number instead of a guess. Run it with
 /// `flutter test --run-skipped --tags benchmark <this file>`.
 ///

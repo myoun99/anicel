@@ -638,11 +638,11 @@ void main() {
         discrete,
         // The tile pictures moved inside on 2026-09-16 (render round): a
         // ceiling the session sets ([CacheBudgetLine.tileImages]).
-        ['캔버스 타일 이미지', '이미지 캐시', '그림'],
+        ['캔버스 타일 이미지', '이미지 캐시', '그림 원본'],
         [
           '그리기 엔진 작업 버퍼',
           '패널 래스터',
-          '엔진·폰트·프레임워크',
+          '그 밖(엔진·Dart·글꼴)',
           // Held by how many, not by bytes (card census-misses-bake-once-
           // images): counted, and no budget line is their ceiling.
           '글자 이미지',
@@ -657,7 +657,7 @@ void main() {
         TargetPlatform.windows,
         discrete,
         ['캔버스 타일 이미지', '그림 캐시', '이미지 캐시'],
-        ['패널 래스터', '엔진·드라이버·프레임워크', '글자 이미지', '타임라인 타일 이미지'],
+        ['패널 래스터', '그 밖(엔진·드라이버)', '글자 이미지', '타임라인 타일 이미지'],
       ),
     ]) {
       testWidgets('the $column column groups its holdings by the allowance: '
@@ -675,7 +675,7 @@ void main() {
           matching: find.text(name),
         );
 
-        expect(named('under', '앱 허용치가 천장을 거는 것'), findsOneWidget);
+        expect(named('under', '앱 허용치 안'), findsOneWidget);
         expect(named('outside', '앱 허용치 밖'), findsOneWidget);
         for (final name in under) {
           expect(named('under', name), findsOneWidget, reason: name);

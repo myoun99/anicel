@@ -115,6 +115,15 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
       ? '—'
       : '${(bytes / (1024 * 1024)).toStringAsFixed(1)}MB';
 
+  /// 🗣️memory-tab-moves-undo-and-playback-cache-to-a-top-row-Q2 (유저
+  /// 2026-12-05, A): 「RAM도 정확한 이름으로」 — the four rows whose names said
+  /// other than what they count were renamed to it: 「그림 원본」 (the drawn
+  /// pixels and their records, beside 「그림 캐시」), 「참조 동영상 프레임」
+  /// (its decoded pictures, not the file), 「그 밖(엔진·Dart·글꼴)」 (the
+  /// rest of the process, the project's Dart memory with it) and its VRAM
+  /// twin 「그 밖(엔진·드라이버)」, and the group 「앱 허용치 안」 beside
+  /// 「앱 허용치 밖」. ↩️「그림」 · 「참조 동영상」 · 「엔진·폰트·프레임워크」 ·
+  /// 「엔진·드라이버·프레임워크」 · 「앱 허용치가 천장을 거는 것」.
   String _labelFor(String id) {
     final strings = AppText.strings;
     return switch (id) {
