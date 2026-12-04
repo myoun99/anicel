@@ -254,7 +254,7 @@ SplayTreeMap<int, TimelineExposure>? storyboardTimelineFilledToCover({
     // long it holds are rewritten — its dots kept to its end, as a frame
     // block's are.
     next[conteStart + cell.startIndex] = timeline[keys[index]]!
-        .atLengthKeepingDotsToItsEnd(cell.length);
+        .atLengthKeepingCellsToItsEnd(cell.length);
   }
   return next;
 }

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import '../helpers/run_edge_fixtures.dart';
 import 'package:anicel/src/controllers/timeline_controller.dart';
+import 'package:anicel/src/models/block_marker.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
@@ -10,6 +11,7 @@ import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_id.dart';
+import 'package:anicel/src/models/ruler_marker.dart' show RulerMarkerColor;
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
@@ -287,6 +289,109 @@ void main() {
         _latestLayer(fixture.repository).timeline[0]!.breakdownOffsets,
         const [2],
       );
+    });
+  });
+
+  group('🗣️I-186: block markers — on a block\'s cells, by the marks\' law', () {
+    const noted = BlockMarker(text: 'ここ');
+    Layer layerWith(Map<int, BlockMarker> markers) => _markedTestLayer()
+        .copyWith(
+          timeline: {
+            0: TimelineExposure.drawing(
+              const FrameId('a'),
+              length: 3,
+              markers: markers,
+            ),
+          },
+        );
+    Map<int, BlockMarker> markers(ProjectRepository repository) =>
+        _latestLayer(repository).timeline[0]!.markers;
+
+    test('a marker stands on every cell of a block a person wrote — its '
+        'head too, where no dot does — and on no empty cell or ghost', () {
+      final fixture = _fixture(_markedTestLayer());
+      bool canHold(Layer layer, int frame) =>
+          fixture.controller.canHoldMarkerAt(layer: layer, frameIndex: frame);
+
+      for (final frame in [0, 1, 2]) {
+        expect(canHold(fixture.layer, frame), isTrue, reason: 'frame $frame');
+      }
+      for (final frame in [-1, 3, 8]) {
+        expect(canHold(fixture.layer, frame), isFalse, reason: 'frame $frame');
+      }
+      final ghostLayer = _markedTestLayer().copyWith(
+        timeline: {
+          0: const TimelineExposure.drawing(FrameId('a'), length: 2),
+          2: const TimelineExposure.drawing(
+            FrameId('a'),
+            length: 2,
+            ghostOf: endHoldGhost,
+          ),
+        },
+      );
+      expect(canHold(ghostLayer, 2), isFalse);
+    });
+
+    test('a press puts a marker in its colour on the playhead\'s cell; one in '
+        'another colour takes this one and keeps its note; the same colour '
+        'takes it off', () {
+      final fixture = _fixture(layerWith({1: noted}));
+      void press(RulerMarkerColor color) => fixture.controller
+          .toggleMarkerForLayer(layerId: const LayerId('layer'), color: color);
+
+      fixture.controller.selectFrameIndex(0);
+      press(RulerMarkerColor.yellow);
+      expect(markers(fixture.repository), {0: const BlockMarker(), 1: noted});
+
+      fixture.controller.selectFrameIndex(1);
+      press(RulerMarkerColor.pink);
+      expect(markers(fixture.repository)[1], const BlockMarker(
+        text: 'ここ',
+        color: RulerMarkerColor.pink,
+      ));
+      press(RulerMarkerColor.pink);
+      expect(markers(fixture.repository), {0: const BlockMarker()});
+    });
+
+    test('a band SETS its cells one way, as ONE undo step: all in the colour '
+        'clears them, anything else puts it on them all', () {
+      final history = HistoryManager();
+      final fixture = _fixture(
+        layerWith({1: noted}),
+        historyManager: history,
+      );
+      final controller = fixture.controller;
+      final band = controller.markerFramesInBand(
+        layerIds: const [LayerId('layer')],
+        startIndex: 0,
+        endIndexExclusive: 5,
+      );
+      expect(band, {
+        const LayerId('layer'): [0, 1, 2],
+      });
+      expect(
+        controller.bandFramesAllHoldMarker(band, RulerMarkerColor.yellow),
+        isFalse,
+      );
+
+      controller.setMarkersForFrames(band, color: RulerMarkerColor.sky);
+      const sky = BlockMarker(color: RulerMarkerColor.sky);
+      expect(markers(fixture.repository), {
+        0: sky,
+        1: noted.copyWith(color: RulerMarkerColor.sky),
+        2: sky,
+      });
+      expect(
+        controller.bandFramesAllHoldMarker(band, RulerMarkerColor.sky),
+        isTrue,
+      );
+
+      controller.setMarkersForFrames(band, color: null);
+      expect(markers(fixture.repository), isEmpty);
+      history.undo();
+      expect(markers(fixture.repository), hasLength(3));
+      history.undo();
+      expect(markers(fixture.repository), {1: noted});
     });
   });
 }

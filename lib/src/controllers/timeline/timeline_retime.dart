@@ -266,7 +266,7 @@ class _BlockLayout {
     final next = SplayTreeMap<int, TimelineExposure>();
     for (var i = 0; i < blocks.length; i += 1) {
       if (lengths[i] > 0) {
-        next[starts[i]] = blocks[i].entry.atLengthKeepingDotsToItsEnd(
+        next[starts[i]] = blocks[i].entry.atLengthKeepingCellsToItsEnd(
           lengths[i],
         );
       }

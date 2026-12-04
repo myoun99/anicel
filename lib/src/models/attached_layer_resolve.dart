@@ -166,6 +166,8 @@ SplayTreeMap<int, TimelineExposure> attachedDisplayTimeline({
       // 계약: 「What stands down is TIMING」). 점은 블록이 자기 안을 어떻게
       // 나누는지에 대한 **표시**이고, 미러 행은 그 블록을 그대로 보여 준다.
       breakdownMarks: entry.value.breakdownMarks,
+      // I-186: the block's markers are a showing of the block too.
+      markers: entry.value.markers,
       // F-134: a block's run edge marks mirror with it, so a bake
       // ([detachedLayer]) keeps the tail the row was showing.
       startEdge: entry.value.startEdge,

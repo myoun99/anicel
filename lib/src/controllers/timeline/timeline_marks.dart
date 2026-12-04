@@ -1,8 +1,8 @@
 part of '../timeline_controller.dart';
 
-/// THE MARKS — the inbetween marks a layer carries: whether a frame has
-/// one, toggling one, the frames a band can mark and setting them all —
-/// as their own object.
+/// THE MARKS — the inbetween marks a layer carries and its blocks' markers
+/// (I-186): whether a frame has one, toggling one, the frames a band can
+/// mark and setting them all — as their own object.
 ///
 /// 🚨A collaborator carved out of `TimelineController` (the audit's SRP
 /// cut, 2026-09-02). Measured before cutting: five controller members
@@ -110,13 +110,29 @@ class _TimelineMarks {
     required Iterable<LayerId> layerIds,
     required int startIndex,
     required int endIndexExclusive,
+  }) => _framesInBand(
+    layerIds,
+    startIndex,
+    endIndexExclusive,
+    takes: (layer, frameIndex) =>
+        canToggleMarkAt(layer: layer, frameIndex: frameIndex),
+  );
+
+  /// The frames from [startIndex] to [endIndexExclusive] of each row that
+  /// [takes], per row — a row with none left out. THE band walk of the dots
+  /// and of the markers.
+  Map<LayerId, List<int>> _framesInBand(
+    Iterable<LayerId> layerIds,
+    int startIndex,
+    int endIndexExclusive, {
+    required bool Function(Layer layer, int frameIndex) takes,
   }) {
     final byLayer = <LayerId, List<int>>{};
     for (final layerId in layerIds) {
       final layer = _controller._requireLayer(layerId);
       final frames = <int>[
         for (var index = startIndex; index < endIndexExclusive; index += 1)
-          if (canToggleMarkAt(layer: layer, frameIndex: index)) index,
+          if (takes(layer, index)) index,
       ];
       if (frames.isNotEmpty) {
         byLayer[layerId] = frames;
@@ -130,11 +146,20 @@ class _TimelineMarks {
   bool bandFramesAreAllMarked(
     Map<LayerId, List<int>> framesByLayer,
     InbetweenMark mark,
+  ) => _everyFrame(
+    framesByLayer,
+    (layer, frameIndex) => markAt(layer: layer, frameIndex: frameIndex) == mark,
+  );
+
+  /// Whether [holds] of every frame in [framesByLayer].
+  bool _everyFrame(
+    Map<LayerId, List<int>> framesByLayer,
+    bool Function(Layer layer, int frameIndex) holds,
   ) {
     for (final entry in framesByLayer.entries) {
       final layer = _controller._requireLayer(entry.key);
       for (final frameIndex in entry.value) {
-        if (markAt(layer: layer, frameIndex: frameIndex) != mark) {
+        if (!holds(layer, frameIndex)) {
           return false;
         }
       }
@@ -153,52 +178,175 @@ class _TimelineMarks {
   void setMarksForFrames(
     Map<LayerId, List<int>> framesByLayer, {
     required InbetweenMark? mark,
-  }) => _controller._editLayersAsOneStep(
+  }) => _editFramesAsOneStep(
     framesByLayer,
-    edit: (before, frames) => _markedFramesLayer(before, frames, mark: mark),
     description: 'Mark selected cells',
+    headDrawing: (frame) =>
+        frame.headMark == mark ? frame : frame.copyWith(headMark: mark),
+    // A dot stands on a HELD cell; the head's mark is its drawing's, above.
+    edit: (entry, offset) => offset == 0 || entry.breakdownMarks[offset] == mark
+        ? null
+        : _withMark(entry, offset, mark),
   );
 
-  Layer? _markedFramesLayer(
+  /// [edit] of the block covering each frame of [framesByLayer], at the
+  /// frame's offset in it — null where it leaves the block as it is — and
+  /// [headDrawing] of each drawing a frame stands on the head of, as ONE
+  /// undo step. THE many-cell write of the dots and of the markers.
+  void _editFramesAsOneStep(
+    Map<LayerId, List<int>> framesByLayer, {
+    required String description,
+    required TimelineExposure? Function(TimelineExposure entry, int offset)
+    edit,
+    Frame Function(Frame frame)? headDrawing,
+  }) => _controller._editLayersAsOneStep(
+    framesByLayer,
+    edit: (before, frames) =>
+        _framesEditedLayer(before, frames, edit, headDrawing),
+    description: description,
+  );
+
+  static Layer? _framesEditedLayer(
     Layer before,
-    List<int> frameIndexes, {
-    required InbetweenMark? mark,
-  }) {
+    List<int> frameIndexes,
+    TimelineExposure? Function(TimelineExposure entry, int offset) edit,
+    Frame Function(Frame frame)? headDrawing,
+  ) {
     final nextTimeline = SplayTreeMap<int, TimelineExposure>.from(
       before.timeline,
     );
-    // The heads the frames stand on name their drawings, each marked once
+    // The heads the frames stand on name their drawings, each edited once
     // however many of its blocks the band takes (I-185-Q1: the drawing's).
     final heads = <FrameId>{
-      for (final frameIndex in frameIndexes)
-        if (_headAt(before, frameIndex) case final head?) head.frameId,
+      if (headDrawing != null)
+        for (final frameIndex in frameIndexes)
+          if (_headAt(before, frameIndex) case final head?) head.frameId,
     };
     final frames = mappedOrSame(
       before.frames,
-      (frame) => heads.contains(frame.id) && frame.headMark != mark
-          ? frame.copyWith(headMark: mark)
-          : frame,
+      (frame) => heads.contains(frame.id) ? headDrawing!(frame) : frame,
     );
     var changed = !identical(frames, before.frames);
     for (final frameIndex in frameIndexes) {
       final block = coveringDrawingBlockAt(before.timeline, frameIndex);
-      if (block == null || block.startIndex == frameIndex) {
+      if (block == null) {
         continue;
       }
-      final offset = frameIndex - block.startIndex;
       // ⚠️Read the entry back out of `nextTimeline`, never `before`: several
       // swept frames share ONE block, and each has to see the marks the ones
       // before it just made. Off `before`, the last write would win and
       // every earlier mark in that block would vanish.
       final entry = nextTimeline[block.startIndex];
-      if (entry == null || entry.breakdownMarks[offset] == mark) {
+      final edited = entry == null
+          ? null
+          : edit(entry, frameIndex - block.startIndex);
+      if (edited == null) {
         continue;
       }
-      nextTimeline[block.startIndex] = _withMark(entry, offset, mark);
+      nextTimeline[block.startIndex] = edited;
       changed = true;
     }
     return changed
         ? before.copyWith(timeline: nextTimeline, frames: frames)
         : null;
   }
+
+  // ── the block markers (I-186) ────────────────────────────────────────
+
+  /// Whether [frameIndex] can hold a marker: any cell of a block a person
+  /// wrote — its head too (유저 「양끝에선 실루엣에 맞춰서」), where a dot
+  /// cannot stand. A ghost's cells are its source's.
+  bool canHoldMarkerAt({required Layer layer, required int frameIndex}) =>
+      frameIndex >= 0 &&
+      authoredDrawingBlockAt(layer.timeline, frameIndex) != null;
+
+  /// The marker on [frameIndex], or null where none stands.
+  BlockMarker? markerAt({required Layer layer, required int frameIndex}) {
+    final block = frameIndex < 0
+        ? null
+        : authoredDrawingBlockAt(layer.timeline, frameIndex);
+    return block?.entry.markers[frameIndex - block.startIndex];
+  }
+
+  /// A marker in [color] at the edit frame — or none, where the cell
+  /// already holds one in it. A marker in another colour takes this one and
+  /// keeps its note: one marker to a cell, as one mark is
+  /// ([toggleMarkForLayer]).
+  void toggleMarkerForLayer({
+    required LayerId layerId,
+    required RulerMarkerColor color,
+  }) => _controller._editCoveringBlockAtEditFrame(
+    layerId,
+    canEdit: (layer, frameIndex) =>
+        canHoldMarkerAt(layer: layer, frameIndex: frameIndex),
+    edit: (entry, offset) => _withMarker(
+      entry,
+      offset,
+      _wearing(
+        entry.markers[offset],
+        entry.markers[offset]?.color == color ? null : color,
+      ),
+    ),
+  );
+
+  /// The frames of the band that can hold a marker ([canHoldMarkerAt]).
+  Map<LayerId, List<int>> markerFramesInBand({
+    required Iterable<LayerId> layerIds,
+    required int startIndex,
+    required int endIndexExclusive,
+  }) => _framesInBand(
+    layerIds,
+    startIndex,
+    endIndexExclusive,
+    takes: (layer, frameIndex) =>
+        canHoldMarkerAt(layer: layer, frameIndex: frameIndex),
+  );
+
+  /// Whether every frame in [framesByLayer] already holds a marker in
+  /// [color] — what turns the marker button's press into a SET, as
+  /// [bandFramesAreAllMarked] does the mark's.
+  bool bandFramesAllHoldMarker(
+    Map<LayerId, List<int>> framesByLayer,
+    RulerMarkerColor color,
+  ) => _everyFrame(
+    framesByLayer,
+    (layer, frameIndex) =>
+        markerAt(layer: layer, frameIndex: frameIndex)?.color == color,
+  );
+
+  /// A marker in [color] on every frame in [framesByLayer] — each keeping
+  /// the note it had — or none on them, when null. ONE undo step.
+  void setMarkersForFrames(
+    Map<LayerId, List<int>> framesByLayer, {
+    required RulerMarkerColor? color,
+  }) => _editFramesAsOneStep(
+    framesByLayer,
+    description: 'Mark selected cells with a marker',
+    edit: (entry, offset) {
+      final next = _wearing(entry.markers[offset], color);
+      return entry.markers[offset] == next
+          ? null
+          : _withMarker(entry, offset, next);
+    },
+  );
+
+  /// The marker [held] becomes in [color]: its note kept, in that colour —
+  /// a new one where none was held — or none, when [color] is null.
+  static BlockMarker? _wearing(BlockMarker? held, RulerMarkerColor? color) =>
+      color == null
+      ? null
+      : (held ?? const BlockMarker()).copyWith(color: color);
+
+  /// [entry] with [marker] on the cell at [offset] — none there when null.
+  static TimelineExposure _withMarker(
+    TimelineExposure entry,
+    int offset,
+    BlockMarker? marker,
+  ) => entry.copyWith(
+    markers: {
+      for (final MapEntry(key: other, value: held) in entry.markers.entries)
+        if (other != offset) other: held,
+      offset: ?marker,
+    },
+  );
 }

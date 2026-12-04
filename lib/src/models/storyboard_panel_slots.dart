@@ -125,7 +125,7 @@ CutLayoutPlan cutsFromPanelLayout({
 /// its conte starts in the cut's own frames ([storyboardConteStart] — 0,
 /// or the のりしろ an arriving O.L asks for); every block keeps its entry
 /// and its key moves, its breakdown dots kept to its end as a frame block's
-/// are ([TimelineExposure.atLengthKeepingDotsToItsEnd]). The panels are the
+/// are ([TimelineExposure.atLengthKeepingCellsToItsEnd]). The panels are the
 /// row's REAL blocks: the ghosts that hold its first and last panel through
 /// the のりしろ are the run-edge pass's, derived again once this is written.
 /// A panel laid out at no length leaves the row (I-179). Null when nothing
@@ -155,7 +155,7 @@ SplayTreeMap<int, TimelineExposure>? conteTimelineFromPanels({
     if (entries[i].key != cursor) {
       moved = true;
     }
-    next[cursor] = entries[i].value.atLengthKeepingDotsToItsEnd(
+    next[cursor] = entries[i].value.atLengthKeepingCellsToItsEnd(
       panelLengths[i],
     );
     cursor += panelLengths[i];

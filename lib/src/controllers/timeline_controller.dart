@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import '../core/mapped_or_same.dart';
 import '../models/attached_layer_resolve.dart' show isSyncedAttachedLayer;
 import '../models/audio_clip.dart';
+import '../models/block_marker.dart';
 import '../models/block_run_lead_edge.dart';
 import '../models/block_run_move.dart';
 import '../models/cel_bank_lanes.dart';
@@ -16,6 +17,7 @@ import '../models/layer.dart';
 import '../models/layer_id.dart';
 import '../models/media_reference.dart';
 import '../models/movie_cel.dart';
+import '../models/ruler_marker.dart' show RulerMarkerColor;
 import '../models/se_line_type.dart';
 import '../models/timeline_coverage.dart';
 import '../services/editing/cut_deletion_helpers.dart' show CutsLeaving;
@@ -250,6 +252,31 @@ class TimelineController {
     Map<LayerId, List<int>> framesByLayer, {
     required InbetweenMark? mark,
   }) => _marks.setMarksForFrames(framesByLayer, mark: mark);
+  bool canHoldMarkerAt({required Layer layer, required int frameIndex}) =>
+      _marks.canHoldMarkerAt(layer: layer, frameIndex: frameIndex);
+  BlockMarker? markerAt({required Layer layer, required int frameIndex}) =>
+      _marks.markerAt(layer: layer, frameIndex: frameIndex);
+  void toggleMarkerForLayer({
+    required LayerId layerId,
+    required RulerMarkerColor color,
+  }) => _marks.toggleMarkerForLayer(layerId: layerId, color: color);
+  Map<LayerId, List<int>> markerFramesInBand({
+    required Iterable<LayerId> layerIds,
+    required int startIndex,
+    required int endIndexExclusive,
+  }) => _marks.markerFramesInBand(
+    layerIds: layerIds,
+    startIndex: startIndex,
+    endIndexExclusive: endIndexExclusive,
+  );
+  bool bandFramesAllHoldMarker(
+    Map<LayerId, List<int>> framesByLayer,
+    RulerMarkerColor color,
+  ) => _marks.bandFramesAllHoldMarker(framesByLayer, color);
+  void setMarkersForFrames(
+    Map<LayerId, List<int>> framesByLayer, {
+    required RulerMarkerColor? color,
+  }) => _marks.setMarkersForFrames(framesByLayer, color: color);
 
   int? exposureStartIndexForLayer({
     required Layer layer,
