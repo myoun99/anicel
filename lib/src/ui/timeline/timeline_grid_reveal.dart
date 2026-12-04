@@ -58,6 +58,13 @@ final class TimelineGridReveal {
   /// The reveal runs AFTER the frame the selection moved in: the rows this
   /// pass built are what the row index counts in, and on a row step they
   /// have not been rebuilt yet when the tick arrives.
+  ///
+  /// ⚠️MUTANT SURVIVES (2026-12-04, as it did before the grids shared it):
+  /// revealing at the tick instead leaves every suite green — the page
+  /// turn's, the x-sheet's reveal, the undo walk's, the shown row's and the
+  /// folded storyboard's among them. Kept: it is the law both grids carried
+  /// (a6530b077), and no suite steps onto a row that the next pass is the
+  /// first to draw, which is the case it answers.
   void _revealAfterTheFrame() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_grid.mounted) {
