@@ -840,6 +840,28 @@ void main() {
     expect(walked, 3, reason: 'the step that did not fit is the last asked');
   });
 
+  test('a picture a step shows twice — two tracks on one frame — takes the '
+      'room once', () {
+    final images = LayerFrameImageCache(frameStore: storeOf(['a', 'b']));
+    addTearDown(images.dispose);
+    final pictures = picturesOf(images);
+    final demand = PlayingDemand(
+      lap: const PlaybackLap.whole(4),
+      loops: () => true,
+      playhead: () => 2,
+      picturesOf: (frame) => [at(frame), at(frame)],
+      playlistFrameOf: (cutId, frame) => frame,
+    );
+    const weighs = 1 << 40;
+    final wanted = pictures.wantedAt(
+      demand,
+      room: weighs + weighs ~/ 2,
+      toComeWeighs: weighs,
+    );
+
+    expect(wanted(pictures.keyOf(at(2))), 0);
+  });
+
   // 🔬Card conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file
   // (2026-12-03, Surface, the 1500-cut test file): each panel's shot walked
   // the window whole to let its picture go — 44 shots in 10 s of the conte
