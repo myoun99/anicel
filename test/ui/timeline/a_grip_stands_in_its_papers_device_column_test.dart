@@ -177,9 +177,34 @@ void main() {
           final number = numbers.runLabels().firstWhere(
             (label) => label.endIndexExclusive == frame,
           );
-          final numberTop =
-              ((numbersAt.dy + numbers.boxOf(number).top - origin.dy) * ratio)
-                  .floor();
+          final box = numbers.boxOf(number).shift(numbersAt - origin);
+          final numberTop = (box.top * ratio).floor();
+          // ⛔전제: the box is where the number's ink is — some inside it,
+          // none on the paper just above it (two rows up, past a row of
+          // anti-aliasing) — or a box laid apart from the paint would send
+          // the read above it onto the letters again.
+          final boxLeft = (box.left * ratio).ceil() + 1;
+          final boxRight = (box.right * ratio).floor() - 1;
+          final inked = [
+            for (var x = boxLeft; x <= boxRight; x++)
+              for (
+                var y = numberTop + 2;
+                y <= (box.bottom * ratio).floor() - 2;
+                y++
+              )
+                !near(at(x, y), paper),
+          ];
+          expect(inked, contains(true), reason: '⛔전제: the number is inked');
+          final aboveIt = [
+            for (var x = boxLeft; x <= boxRight; x++) at(x, numberTop - 2),
+          ];
+          expect(
+            aboveIt.every((c) => near(c, paper)),
+            isTrue,
+            reason:
+                '⛔전제: no ink of frame $frame\'s number above its box: '
+                '${hex(aboveIt)}',
+          );
           // The end grip up the near half of the block before the edge, the
           // start grip down the far half of the one after it — each a
           // triangle wider there than its edge column, so its ink is read
