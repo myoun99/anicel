@@ -270,6 +270,13 @@ extension HeadRingOps on TimelineGridTileOpWriter {
   /// where its tile is not up, from the same span's start: the same bytes.
   /// The ring is [rrectRing]'s stadium, the triangle [triangleRing]'s, each
   /// [inbetweenMarkRingWidth] wide.
+  ///
+  /// ⛔SECOND: [InbetweenMarkOps.inbetweenMark] writes its mark the same
+  /// way — a box carried into the device pixels, mark 1 the grid's stadium
+  /// ring — and differs in what mark 2 draws (a filled disc, not a triangle
+  /// round a word) and in how round a stadium may go (a word's ring is
+  /// longer than the grid rounds a corner). Two, so not merged (3의 규칙,
+  /// CLAUDE.md 절대명령 1); a third mark written so merges the three.
   void headRing(
     InbetweenMark ring,
     Rect box, {

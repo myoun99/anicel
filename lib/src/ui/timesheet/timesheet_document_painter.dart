@@ -37,7 +37,7 @@ import '../canvas/display_resample.dart' show displayScaleOf;
 import '../canvas/viewport_canvas_transform.dart';
 import '../text/vertical_writing_text.dart';
 import '../text/word_condensation.dart'
-    show WordFit, paintFittedText, paintScaledText, wordCondensation;
+    show WordFit, paintScaledText, wordCondensation;
 import '../theme/app_theme.dart';
 import '../timeline/head_ring.dart' show headRingCentredIn, paintHeadRing;
 import '../timeline/timeline_cell_style.dart' show timelineWordInkCentred;

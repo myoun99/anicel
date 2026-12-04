@@ -243,13 +243,15 @@ void main() {
       expect(markButton, findsOneWidget);
       expect(find.tooltipSaying('In-between Mark 2'), findsOneWidget);
 
-      // Dots are block-owned (UI-R9 #8): an empty cell offers no toggle.
+      // 🗣️I-185: a block's head takes its drawing's mark — and the app
+      // opens standing on the head of the first row's cel (I-138).
+      // ↩️No toggle was offered here while a head refused the mark.
       expect(
         await isActionButtonEnabled(
           tester,
           const ValueKey<String>('toggle-mark-button'),
         ),
-        isFalse,
+        isTrue,
       );
 
       // Author a 2-frame block and stand on its held cell.
@@ -404,14 +406,14 @@ void main() {
       await tester.pumpAndSettle();
       expectCellText('default-layer-1', 0, 'A1');
 
-      // Marks live on held/empty cells only; on a drawing start the mark
-      // button is disabled under the unified model.
+      // 🗣️I-185: on a drawing start the mark button marks the drawing.
+      // ↩️It was disabled there while a head refused the mark.
       expect(
         await isActionButtonEnabled(
           tester,
           const ValueKey<String>('toggle-mark-button'),
         ),
-        isFalse,
+        isTrue,
       );
       expect(markButton, findsOneWidget);
 

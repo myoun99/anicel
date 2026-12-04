@@ -1196,8 +1196,23 @@ final _bodies = cloneBodies('lib');
 /// the one and one value for every tile in the other. Two, so not merged
 /// (3의 규칙, CLAUDE.md 절대명령 1): each carries a ⛔SECOND comment where
 /// it stands, and a third writer of such a map merges the three.
+///
+/// 209 → 211 (2026-12-05, I-185 — a drawing's head mark, 「그림마다」).
+/// 🔬`near_clones.dart --top 400` on the lane over master (`2fa1ef895`):
+/// two added, none gone —
+///
+///       _withNoMarks  _spansOnTheirBlocks (85%)
+///       HeadRingOps.headRing  InbetweenMarkOps.inbetweenMark (73%)
+///
+/// read: the first is one walk — a field put down off a row's blocks and
+/// its drawings, the row itself where none held one — now that a row with
+/// no marks puts down its drawings' head marks too; the second writes a
+/// mark's box into the device pixels with mark 1 the grid's stadium ring,
+/// and the two part at mark 2 and at how round a stadium may go. Two each,
+/// so not merged (3의 규칙): each carries a ⛔SECOND comment where it
+/// stands.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 209;
+  const ceiling = 211;
 
   test(
     'near-miss copies across bodies do not grow past their count',

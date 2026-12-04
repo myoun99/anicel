@@ -466,7 +466,9 @@ class _TimesheetCellsPass {
         ),
       );
       paintHeadRing(canvas, ring, laid.box, TimesheetDocumentPainter._ink);
-      paintFittedText(canvas, word, laid.word, laid.fit);
+      // Paper's setter, as every word of the sheet is set
+      // ([TimesheetDocumentPainter.wordsStyle]): a bake is the screen's.
+      paintScaledText(canvas, word, laid.word, laid.fit);
       return;
     }
     _painter._text(
