@@ -1038,7 +1038,7 @@ final _bodies = cloneBodies('lib');
 /// ⛔No slack below the ceiling: with slack, a copy merged elsewhere would
 /// let a new paste in unseen.
 ///
-/// 🔬The reading was chosen by measurement (2026-12-04, over `7625b73ad`):
+/// 🔬The reading was chosen by measurement (2026-12-04, over `6f3f55be5`):
 ///
 ///     names folded, as the run scan reads      2654 at 70%   579 at 80%
 ///     names kept                                474 at 70%   185 at 80%
@@ -1089,8 +1089,22 @@ final _bodies = cloneBodies('lib');
 ///     checks, a fold over entries).
 /// About the same in the 80%+ band (3 / 2 / 2 of 7) as below it
 /// (4 / 2 / 4 of 10): the threshold buys recall, so it sits at 70%.
+///
+/// 242 → 241 (2026-12-04, at this ceiling's own landing). 🔬
+/// `near_clones.dart` on the lane over master (`dfcc831ff`): one gone,
+/// none added —
+///
+///       lib/src/ui/timeline/timeline_frame_scrub.dart
+///         TimelineFrameScrub.dragTo
+///         TimelineFrameScrub.steppedBetween
+///
+/// not merged: `7625b73ad` (the edge pan goes only for an update whose
+/// hand moved) handed `dragTo` the drag's update instead of its position,
+/// and the body came to 39 tokens, under the 40 a body is measured from
+/// (71% alike still). A body that shrinks under the floor leaves the count
+/// as one that is shared does.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 242;
+  const ceiling = 241;
 
   test(
     'near-miss copies across bodies do not grow past their count',
