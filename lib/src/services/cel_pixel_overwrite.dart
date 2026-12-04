@@ -336,13 +336,6 @@ void _fillRepeated(Uint8List into, int at, Uint8List value, int count) {
   }
 }
 
-/// [count] copies of [value], end to end.
-Uint8List _repeatedRun(Uint8List value, int count) {
-  final out = Uint8List(count * value.length);
-  _fillRepeated(out, 0, value, count);
-  return out;
-}
-
 /// Every touched pixel held the SAME value — so the value alone is the
 /// whole recipe.
 ///
@@ -571,18 +564,24 @@ class _RestoreBuilder {
   Uint8List? _first;
   bool _uniform = true;
 
-  BytesBuilder? _raw;
-  late List<int> _indices;
   late Map<int, int> _paletteIndexByKey;
   late BytesBuilder _palette;
 
-  /// Cleared once the palette overflows — the indices built so far are
-  /// dropped and [_raw], which was being filled all along, becomes the
-  /// answer.
+  /// Cleared once the palette overflows — the paletted shape is out of the
+  /// running from then on.
   bool _paletteOpen = true;
   int _count = 0;
 
-  /// The runs, filled from the moment a second distinct value arrives.
+  /// 🚨THE RUNS ARE THE ONE RECORD of what the touched pixels held, from
+  /// the moment a second distinct value arrives: the raw and the paletted
+  /// shapes are spelled from them at [build], the one that wins alone.
+  /// 🔬5000×5000, three strokes of a 2000 px ink pen (2013 tiles), 픽셀
+  /// 비우기 on this PC (2026-12-04, card whole-canvas-pixel-verbs-are-slow-
+  /// on-a-5000-canvas): 2162 ms, nearly all of it a palette index kept per
+  /// pixel as a Dart int — an alpha of a few values keeps the palette
+  /// open, and the cel's every touched pixel grew a list to match.
+  /// ↩️The raw bytes and the indices were built pixel by pixel beside the
+  /// runs, whichever won.
   /// ⚠️Never cleared: unlike the palette these cannot overflow — a run per
   /// pixel is simply a bad answer, and [build] then picks a better one.
   final BytesBuilder _runValues = BytesBuilder();
@@ -622,28 +621,26 @@ class _RestoreBuilder {
     _addRunToStructures(Uint8List.sublistView(from, at, at + byteCount), length);
   }
 
-  /// A second distinct value arrived: build what the uniform run would have
-  /// built, then carry on the slow way.
+  /// A second distinct value arrived: what the uniform stretch stood for,
+  /// then on the slow way.
   void _openStructures(Uint8List first, int skipped) {
-    final raw = BytesBuilder();
-    final palette = BytesBuilder();
-    // In bulk: the uniform stretch can be millions of pixels long, and one
-    // `add` per pixel is the very cost the optimistic path exists to avoid.
-    raw.add(_repeatedRun(first, skipped));
-    palette.add(first);
-    var key = 0;
-    for (var byte = 0; byte < byteCount; byte += 1) {
-      key = (key << 8) | first[byte];
-    }
-    _raw = raw;
-    _indices = List<int>.filled(skipped, 0, growable: true);
-    _palette = palette;
+    final key = _keyOf(first, 0);
+    _palette = BytesBuilder()..add(first);
     _paletteIndexByKey = {key: 0};
     // The uniform stretch that just ended IS the first run, however long it
     // was — the optimistic path never had to remember it pixel by pixel.
     _runValues.add(first);
     _runLengths.add(skipped);
     _lastRunKey = key;
+  }
+
+  /// The [byteCount] bytes of [value] at [at], as one number.
+  int _keyOf(Uint8List value, int at) {
+    var key = 0;
+    for (var byte = 0; byte < byteCount; byte += 1) {
+      key = (key << 8) | value[at + byte];
+    }
+    return key;
   }
 
   /// [length] more pixels on the current run, or the start of the next one.
@@ -658,37 +655,23 @@ class _RestoreBuilder {
   }
 
   void _addRunToStructures(Uint8List value, int length) {
-    _raw!.add(length == 1 ? value : _repeatedRun(value, length));
-    var key = 0;
-    for (var byte = 0; byte < byteCount; byte += 1) {
-      key = (key << 8) | value[byte];
-    }
+    final key = _keyOf(value, 0);
     // ⚠️BEFORE the palette's early return: runs are measured even after the
     // palette has overflowed, and that is the whole point — a drawing with
     // more than 256 colours is exactly the drawing the old ladder had to
     // answer with four bytes a pixel.
     _extendRun(key, value, length);
-    if (!_paletteOpen) {
+    final byKey = _paletteIndexByKey;
+    if (!_paletteOpen || byKey.containsKey(key)) {
       return;
     }
-    final byKey = _paletteIndexByKey;
-    var index = byKey[key];
-    if (index == null) {
-      if (byKey.length == _maxPaletteEntries) {
-        _paletteOpen = false;
-        _indices.clear();
-        byKey.clear();
-        return;
-      }
-      index = byKey.length;
-      byKey[key] = index;
-      _palette.add(value);
+    if (byKey.length == _maxPaletteEntries) {
+      _paletteOpen = false;
+      byKey.clear();
+      return;
     }
-    if (length == 1) {
-      _indices.add(index);
-    } else {
-      _indices.addAll(List<int>.filled(length, index));
-    }
+    byKey[key] = byKey.length;
+    _palette.add(value);
   }
 
   /// Null when the pass touched nothing.
@@ -701,7 +684,7 @@ class _RestoreBuilder {
   /// colours there are. Every shape is measured against the same ruler now
   /// ([CelPixelRestore.estimatedRetainedBytes]) and the cheapest is kept.
   ///
-  /// ⚠️Measured from the BUILDERS' lengths, not by building all of them: a
+  /// ⚠️Measured by the sizes they would be, not by building all of them: a
   /// whole-cel pass's raw buffer is megabytes, and materializing it only to
   /// find it lost would be the expensive half of the work.
   CelPixelRestore? build() {
@@ -718,23 +701,38 @@ class _RestoreBuilder {
       );
     }
     final runBytes = _runLengths.length * (byteCount + _runLengthBytes);
-    final paletteBytes = _paletteOpen
-        ? _palette.length + _indices.length
-        : null;
-    final rawBytes = _raw!.length;
+    final paletteBytes = _paletteOpen ? _palette.length + _count : null;
+    final rawBytes = _count * byteCount;
+    final runs = RunLengthCelPixelRestore(
+      values: _runValues.toBytes(),
+      lengths: Uint32List.fromList(_runLengths),
+    );
     if (runBytes <= rawBytes && (paletteBytes == null || runBytes <= paletteBytes)) {
-      return RunLengthCelPixelRestore(
-        values: _runValues.toBytes(),
-        lengths: Uint32List.fromList(_runLengths),
-      );
+      return runs;
     }
     if (paletteBytes != null && paletteBytes <= rawBytes) {
       return PalettedCelPixelRestore(
         palette: _palette.toBytes(),
-        indices: Uint8List.fromList(_indices),
+        indices: _indicesOf(runs),
       );
     }
-    return RawCelPixelRestore(_raw!.toBytes(), touchedPixelCount: _count);
+    return RawCelPixelRestore(
+      runs.streamFor(byteCount).bytes,
+      touchedPixelCount: _count,
+    );
+  }
+
+  /// Each touched pixel's index into the palette, spelled from [runs].
+  Uint8List _indicesOf(RunLengthCelPixelRestore runs) {
+    final indices = Uint8List(_count);
+    var at = 0;
+    for (var run = 0; run < runs.lengths.length; run += 1) {
+      final length = runs.lengths[run];
+      final index = _paletteIndexByKey[_keyOf(runs.values, run * byteCount)]!;
+      indices.fillRange(at, at + length, index);
+      at += length;
+    }
+    return indices;
   }
 }
 
