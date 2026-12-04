@@ -42,17 +42,14 @@ PlaybackPosition? resolvePlaybackPosition({
   required List<StoryboardTimelineLayoutEntry> playlist,
   required int globalFrameIndex,
 }) {
-  for (final entry in playlist) {
-    if (globalFrameIndex >= entry.startFrame &&
-        globalFrameIndex < entry.endFrame) {
-      return PlaybackPosition(
-        cut: entry.cut,
-        localFrameIndex: globalFrameIndex - entry.startFrame,
-        globalFrameIndex: globalFrameIndex,
-      );
-    }
-  }
-  return null;
+  final entry = entryLaying(playlist, globalFrameIndex);
+  return entry == null
+      ? null
+      : PlaybackPosition(
+          cut: entry.cut,
+          localFrameIndex: globalFrameIndex - entry.startFrame,
+          globalFrameIndex: globalFrameIndex,
+        );
 }
 
 /// The stretch of ONE track's axis a playback run plays: its frame 0 shows
@@ -430,8 +427,7 @@ List<PlaybackPosition> resolveTrackStackPositions({
 }) {
   return [
     for (final entry in layout)
-      if (globalFrameIndex >= entry.startFrame &&
-          globalFrameIndex < entry.endFrame)
+      if (entry.lays(globalFrameIndex))
         PlaybackPosition(
           cut: entry.cut,
           localFrameIndex: globalFrameIndex - entry.startFrame,

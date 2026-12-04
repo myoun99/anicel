@@ -5518,10 +5518,10 @@ class _StoryboardTrackRow extends KeptPiece {
   final ProjectFrameRate projectFrameRate;
 
   /// The cut covering track-global [frame], or null in a gap / past the
-  /// end ([_cutEntryAt]). The row's blocks are the snap material, so a press
+  /// end ([entryLaying]). The row's blocks are the snap material, so a press
   /// that lands between cuts addresses no cut at all.
   StoryboardTimelineLayoutEntry? _cutAtFrame(int frame) =>
-      _cutEntryAt(layoutEntries, frame);
+      entryLaying(layoutEntries, frame);
 
   /// THE ROW'S EDGES — each cut's two ends, in its plate's corners.
   ///
@@ -6019,24 +6019,6 @@ class _StoryboardTrackRow extends KeptPiece {
   }
 }
 
-/// The cut of [entries] — a track's, in order — covering track-global
-/// [frame], or null in a gap / past the end: the same answer
-/// [TrackFrameAxis.cutBlockAt] gives the shared snap rule. The V row's cuts
-/// and the conte row's panels are both found by it.
-StoryboardTimelineLayoutEntry? _cutEntryAt(
-  List<StoryboardTimelineLayoutEntry> entries,
-  int frame,
-) {
-  for (final entry in entries) {
-    if (frame < entry.startFrame) {
-      return null;
-    }
-    if (frame < entry.endFrame) {
-      return entry;
-    }
-  }
-  return null;
-}
 
 // _StoryboardFrameLinesPainter is GONE (D8/D38 2026-08-18): it was a
 // drifted copy of TimelineBeatLinesPainter — pre-beatLine-split second

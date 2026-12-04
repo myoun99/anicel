@@ -25,6 +25,10 @@ class StoryboardTimelineLayoutEntry {
   final int duration;
   final Cut cut;
 
+  /// Whether this entry lays track-global [frame]: its end exclusive, so a
+  /// cut of no length lays none.
+  bool lays(int frame) => frame >= startFrame && frame < endFrame;
+
   /// Two entries are one when they lay the very same cut at the same place.
   ///
   /// 🚨The cut by IDENTITY, never by its deep `==`, which walks every frame
@@ -52,6 +56,28 @@ class StoryboardTimelineLayoutEntry {
     startFrame,
     endFrame,
   );
+}
+
+/// The entry of [entries] — one track's — that lays track-global [frame]
+/// ([StoryboardTimelineLayoutEntry.lays]), or null in a gap, before the
+/// first or past the last.
+///
+/// ★THE ONE WALK for 「which cut is on this frame」. 🗣️near-miss-copies-in-
+/// the-timeline-and-conte ① (사본 인구조사, 유저 2026-12-04 「사본같은건
+/// 프로들방식대로 잡고」): ↩️the snap's cut blocks
+/// ([TrackFrameAxis.cutBlockAt]), the storyboard's V and conte rows (whose
+/// own walk said it gave 「the same answer」), playback's position and both
+/// of its seeks walked the entries for it each in their own words.
+StoryboardTimelineLayoutEntry? entryLaying(
+  Iterable<StoryboardTimelineLayoutEntry> entries,
+  int frame,
+) {
+  for (final entry in entries) {
+    if (entry.lays(frame)) {
+      return entry;
+    }
+  }
+  return null;
 }
 
 List<StoryboardTimelineLayoutEntry> buildStoryboardTimelineLayout(

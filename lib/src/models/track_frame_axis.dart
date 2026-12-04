@@ -81,20 +81,16 @@ class TrackFrameAxis {
   /// to the PRECEDING cut (its runway), which is right for addressing a
   /// playhead and wrong for snapping: a selection may span a gap, it just
   /// must not grow for one.
-  RangeBlock? cutBlockAt(int globalFrame) {
-    for (final entry in entries) {
-      if (globalFrame < entry.startFrame) {
-        return null;
-      }
-      if (globalFrame < entry.endFrame) {
-        return RangeBlock(
-          startIndex: entry.startFrame,
-          endIndexExclusive: entry.endFrame,
-        );
-      }
-    }
-    return null;
-  }
+  RangeBlock? cutBlockAt(int globalFrame) => switch (entryLaying(
+    entries,
+    globalFrame,
+  )) {
+    final entry? => RangeBlock(
+      startIndex: entry.startFrame,
+      endIndexExclusive: entry.endFrame,
+    ),
+    null => null,
+  };
 
   /// A raw dragged span snapped to whole CUTS — the storyboard's range
   /// selection, run through the SAME rule the timeline's cell selection

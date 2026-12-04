@@ -177,15 +177,14 @@ void seekStoryboardGlobalFrame(EditorSessionManager session, int globalFrame) {
     }
     // Single-cut playback: its playlist counts the cut's OWN frames from
     // 0, and seeks outside the playing cut are a no-op.
-    for (final entry in storyboardActiveTrackLayout(session)) {
-      if (globalFrame >= entry.startFrame &&
-          globalFrame < entry.endFrame &&
-          entry.cutId == playback.position?.cutId) {
-        playback.seekToGlobalFrame(
-          session.projectSettings.projectAxis().localIn(entry, globalFrame),
-        );
-        return;
-      }
+    final entry = entryLaying(
+      storyboardActiveTrackLayout(session),
+      globalFrame,
+    );
+    if (entry != null && entry.cutId == playback.position?.cutId) {
+      playback.seekToGlobalFrame(
+        session.projectSettings.projectAxis().localIn(entry, globalFrame),
+      );
     }
     return;
   }

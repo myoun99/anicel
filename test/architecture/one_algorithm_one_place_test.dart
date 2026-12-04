@@ -1103,8 +1103,23 @@ final _bodies = cloneBodies('lib');
 /// and the body came to 39 tokens, under the 40 a body is measured from
 /// (71% alike still). A body that shrinks under the floor leaves the count
 /// as one that is shared does.
+///
+/// 241 → 237 (2026-12-04, near-miss-copies-in-the-timeline-and-conte ①).
+/// 🔬`near_clones.dart --top 1000` on the lane over master (`77304894d`):
+/// four gone, none added —
+///
+///       TrackFrameAxis.cutBlockAt          storyboard_panel _cutEntryAt
+///       TrackFrameAxis.ownerOf             TrackFrameAxis.cutBlockAt
+///       TrackFrameAxis.ownerOf             storyboard_panel _cutEntryAt
+///       resolvePlaybackPosition            resolveTrackStackPositions
+///
+/// merged: 「which cut is on this frame」 is one walk now
+/// (`entryLaying`, `StoryboardTimelineLayoutEntry.lays`) — the snap's cut
+/// blocks, the storyboard's V and conte rows, playback's position and its
+/// two seeks each walked the entries for it. `ownerOf` stays its own: a
+/// gap frame is the cut before's runway there, not nobody's.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 241;
+  const ceiling = 237;
 
   test(
     'near-miss copies across bodies do not grow past their count',

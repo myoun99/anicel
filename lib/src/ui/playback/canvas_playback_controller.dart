@@ -420,14 +420,12 @@ class CanvasPlaybackController extends ChangeNotifier
     if (run == null || current == null) {
       return;
     }
-    for (final entry in run.playlist) {
-      if (current.globalFrameIndex >= entry.startFrame &&
-          current.globalFrameIndex < entry.endFrame) {
-        final clamped = localFrameIndex.clamp(0, entry.duration - 1);
-        seekToGlobalFrame(entry.startFrame + clamped);
-        return;
-      }
+    final entry = entryLaying(run.playlist, current.globalFrameIndex);
+    if (entry == null) {
+      return;
     }
+    final clamped = localFrameIndex.clamp(0, entry.duration - 1);
+    seekToGlobalFrame(entry.startFrame + clamped);
   }
 
   /// Jumps playback to a playlist-global frame (storyboard ruler seeks can

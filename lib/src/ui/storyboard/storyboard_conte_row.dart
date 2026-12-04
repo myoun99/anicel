@@ -187,7 +187,7 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
     if (ask == null) {
       return null;
     }
-    final entry = _cutEntryAt(layoutEntries, frame);
+    final entry = entryLaying(layoutEntries, frame);
     return entry == null ? null : ask(entry.cutId, frame - entry.startFrame);
   }
 
@@ -196,7 +196,7 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
   /// its hit-test gate read this one answer, so what the callbacks would
   /// refuse is exactly what the gate lets fall through.
   ({StoryboardTimelineLayoutEntry entry, Layer layer})? _stripAt(int frame) {
-    final entry = _cutEntryAt(layoutEntries, frame);
+    final entry = entryLaying(layoutEntries, frame);
     if (entry == null) {
       return null;
     }
@@ -402,7 +402,7 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
   /// host makes the layer in the cut the press just made active.
   void _pressed(TimelineRowAddress row, int frame) {
     onRowFramePress?.call(row, frame);
-    final entry = _cutEntryAt(layoutEntries, frame);
+    final entry = entryLaying(layoutEntries, frame);
     if (seat == 0 && entry != null && !cutHoldsConte(entry.cut)) {
       onCreateStoryboardLayer?.call(entry.cutId);
     }
