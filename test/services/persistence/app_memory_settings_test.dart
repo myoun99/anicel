@@ -60,6 +60,32 @@ void main() {
     }
   });
 
+  /// 🗣️conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file
+  /// Q4 · Q5 (유저 2026-12-04): 「언제나 N초 앞까지만」 · 「앞서 만들기(초)」
+  /// 칸 — 기계마다, 기본 10초.
+  test('pictures are made 10 seconds ahead to start, and a stored count '
+      'outside 1..300 reads as it', () {
+    expect(const AppMemorySettings().aheadSeconds, 10);
+    const chosen = AppMemorySettings(undoSteps: 37, aheadSeconds: 45);
+    expect(AppMemorySettings.fromJson(chosen.toJson()), chosen);
+    for (final stranger in <Object?>[0, -5, 301, 1.5, 'lots', null]) {
+      expect(
+        AppMemorySettings.fromJson({'aheadSeconds': stranger}).aheadSeconds,
+        10,
+        reason: '$stranger',
+      );
+    }
+    for (final edge in [1, 300]) {
+      expect(
+        AppMemorySettings.fromJson({'aheadSeconds': edge}).aheadSeconds,
+        edge,
+      );
+    }
+    expect(chosen.copyWith(undoSteps: 5).aheadSeconds, 45);
+    expect(chosen.copyWith(aheadSeconds: 5).undoSteps, 37);
+    expect(chosen, isNot(chosen.copyWith(aheadSeconds: 46)));
+  });
+
   test('the allowance and the steps are set apart — one changed leaves the '
       'other', () {
     const both = AppMemorySettings(allowanceBytes: 3 << 30, undoSteps: 37);

@@ -8,10 +8,12 @@ import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/project.dart';
+import 'package:anicel/src/models/project_frame_rate.dart';
 import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/services/persistence/app_memory_settings.dart';
 import 'package:anicel/src/services/playback/frame_demand.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/playback/canvas_playback_controller.dart';
@@ -217,5 +219,25 @@ void main() {
       () => s.playbackRig.prerenderScheduler.progress.value.total,
     );
     expect(total, 48, reason: 'a walk is counted in the run\'s frames');
+  });
+
+  // 🗣️conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file Q4 ·
+  // Q5 (유저 2026-12-04): 「언제나 N초 앞까지만」 · 「앞서 만들기(초)」 —
+  // this machine's.
+  testWidgets('it walks no further than this machine\'s seconds ahead, at '
+      'the project\'s frame rate', (tester) async {
+    AppMemory.settings.value = const AppMemorySettings(aheadSeconds: 1);
+    addTearDown(() => AppMemory.settings.value = const AppMemorySettings());
+    final s = session(overlapped: true);
+    addTearDown(s.dispose);
+    expect(s.projectSettings.projectFrameRate, ProjectFrameRate.fps24);
+
+    final total = await whilePlaying(
+      tester,
+      s,
+      PlaybackScope.allCuts,
+      () => s.playbackRig.prerenderScheduler.progress.value.total,
+    );
+    expect(total, 24, reason: 'a second of the film\'s 48 frames');
   });
 }

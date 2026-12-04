@@ -1175,6 +1175,111 @@ void main() {
       });
     });
 
+    // 🗣️conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file
+    // Q4 (유저 2026-12-04): 「언제나 N초 앞까지만」.
+    testWidgets('🚨it makes no further than its steps ahead of the playhead, '
+        'whatever the room — and on as the playhead goes', (tester) async {
+      await tester.runAsync(() async {
+        final f = inked();
+        final made = <int>[];
+        final scheduler = PlaybackPrerenderScheduler(
+          pictures: f.pictures,
+          resolveCut: (_) => four(),
+          idleDelay: Duration.zero,
+          stepsAhead: () => 2,
+          beforeCompose: (_, frameIndex) async => made.add(frameIndex),
+        );
+
+        scheduler.follow(run());
+        expect(
+          scheduler.progress.value,
+          const PrerenderProgress(cached: 0, total: 2),
+          reason: 'the bar it fills is the steps it makes',
+        );
+        await patiently(scheduler.idle);
+        expect(made, [0, 1], reason: 'two steps on from the playhead');
+
+        playhead = 1;
+        scheduler.wake();
+        await patiently(scheduler.idle);
+        expect(made, [0, 1, 2]);
+        scheduler.dispose();
+        f.layerImages.dispose();
+      });
+    });
+
+    testWidgets('what it made stays where the room holds it: a run held '
+        'whole goes round on it, and makes nothing again', (tester) async {
+      await tester.runAsync(() async {
+        final f = inked();
+        final made = <int>[];
+        final scheduler = PlaybackPrerenderScheduler(
+          pictures: f.pictures,
+          resolveCut: (_) => four(),
+          idleDelay: Duration.zero,
+          stepsAhead: () => 2,
+          beforeCompose: (_, frameIndex) async => made.add(frameIndex),
+        );
+
+        scheduler.follow(run());
+        for (final at in [1, 2, 3, 0, 1]) {
+          await patiently(scheduler.idle);
+          playhead = at;
+          scheduler.wake();
+        }
+        await patiently(scheduler.idle);
+
+        expect(made, [0, 1, 2, 3], reason: 'each picture once, round a lap');
+        expect(there(f.pictures), [true, true, true, true]);
+        scheduler.dispose();
+        f.layerImages.dispose();
+      });
+    });
+
+    testWidgets('the step it starts on is made however few steps it may '
+        'make — a run waits for that one', (tester) async {
+      await tester.runAsync(() async {
+        final f = inked();
+        final made = <int>[];
+        final scheduler = PlaybackPrerenderScheduler(
+          pictures: f.pictures,
+          resolveCut: (_) => four(),
+          idleDelay: Duration.zero,
+          stepsAhead: () => 1,
+          beforeCompose: (_, frameIndex) async => made.add(frameIndex),
+        );
+
+        scheduler.follow(run(lead: (_) => 2));
+        await patiently(scheduler.idle);
+
+        expect(made, [2], reason: 'started two steps on, past its one');
+        scheduler.dispose();
+        f.layerImages.dispose();
+      });
+    });
+
+    testWidgets('its steps ahead count from the playhead, not from where the '
+        'walk starts', (tester) async {
+      await tester.runAsync(() async {
+        final f = inked();
+        final made = <int>[];
+        final scheduler = PlaybackPrerenderScheduler(
+          pictures: f.pictures,
+          resolveCut: (_) => four(),
+          idleDelay: Duration.zero,
+          stepsAhead: () => 3,
+          beforeCompose: (_, frameIndex) async => made.add(frameIndex),
+        );
+
+        scheduler.follow(run(lead: (_) => 1));
+        await patiently(scheduler.idle);
+
+        expect(made, [1, 2], reason: 'three steps on from frame 0');
+        scheduler.dispose();
+        f.layerImages.dispose();
+      });
+    });
+
     /// What a run that waits looks again on.
     testWidgets('🚨it says each time the answer a waiting run waits for may '
         'have changed — at every picture that lands, and when it comes to '
