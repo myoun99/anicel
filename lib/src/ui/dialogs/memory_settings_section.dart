@@ -121,6 +121,9 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
       'drawings' => strings.memoryItemDrawings,
       'sheetInk' => strings.memoryItemSheetInk,
       'undo' => strings.memoryItemUndo,
+      // 🗣️memory-tab-moves-undo-and-playback-cache-to-a-top-row-Q1 (유저
+      // 2026-12-05, B 「그림 캐시」): 「아래줄만 그림캐시로」 — the top row's
+      // seconds stay 「재생 캐시」. ↩️「프레임 이미지」.
       'framePictures' => strings.memoryItemFramePictures,
       'brushTips' => strings.memoryItemBrushTips,
       'panelRasters' => strings.memoryItemPanelRasters,
