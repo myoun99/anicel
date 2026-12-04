@@ -267,7 +267,7 @@ class ExportPreviewPanelState extends State<ExportPreviewPanel>
     BuildContext context,
     ExportPreviewDocument? document,
   ) => switch (document?.shape) {
-    ExportPreviewShape.runs => _player(context, document!),
+    ExportPreviewShape.runs => _player(context),
     ExportPreviewShape.book => CanvasTransportBand.ofPages(
       context,
       keyPrefix: 'export-preview',
@@ -279,28 +279,15 @@ class ExportPreviewPanelState extends State<ExportPreviewPanel>
 
   /// The transport under a document that runs — there whatever its length
   /// (a cut of one frame keeps the rows, with nowhere to go).
-  CanvasTransportBand _player(
-    BuildContext context,
-    ExportPreviewDocument document,
-  ) {
-    final rate = widget.session.projectSettings.projectFrameRate;
+  CanvasTransportBand _player(BuildContext context) {
     final range = widget.range;
     return CanvasTransportBand(
       height: TransportBar.heightIn(context, range: range != null),
-      child: TransportBar(
-        keyPrefix: 'export-transport',
-        frameCount: document.pageCount,
-        framesPerSecond: rate.countingBase,
+      child: _run.transportBar(
+        rate: widget.session.projectSettings.projectFrameRate,
         rulerView: widget.session.panelViews.rulerView,
-        currentFrame: _page,
-        playing: _run.playing,
-        onSeek: widget.enabled
-            ? (frame) => _run.seekToFrame(frame, rate)
-            : null,
-        onStep: widget.enabled
-            ? (by) => _run.stepBy(by, rate)
-            : null,
-        onPlayPause: widget.enabled && _run.canPlay ? _run.toggle : null,
+        keyPrefix: 'export-transport',
+        enabled: widget.enabled,
         range: range,
       ),
     );

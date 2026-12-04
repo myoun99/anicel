@@ -445,20 +445,10 @@ class _ImportPreviewState extends State<ImportPreview>
 
   Widget _transport(int frameCount) {
     final kept = _kept(frameCount);
-    return TransportBar(
-      frameCount: frameCount,
-      framesPerSecond: _run.countingBase(widget.frameRate),
+    return _run.transportBar(
+      rate: widget.frameRate,
       rulerView: widget.session.panelViews.rulerView,
-      currentFrame: _run.frameAt(widget.frameRate).clamp(0, frameCount - 1),
-      playing: _run.playing,
-      onSeek: (frame) => _run.seekToFrame(frame, widget.frameRate),
-      onStep: (by) => _run.stepBy(by, widget.frameRate),
-      // A still or a PDF has nothing that advances by itself and no sound:
-      // the button stays where it is, and says so by being off.
-      onPlayPause: _run.canPlay ? _run.toggle : null,
-      sound: _run.soundCell(
-        onChanged: (next) => setState(() => _loudness = next),
-      ),
+      onLoudness: (next) => setState(() => _loudness = next),
       // The window trims, so the row is always here — and off where IN/OUT
       // would act on nothing.
       range: TransportRange(

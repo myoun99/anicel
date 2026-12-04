@@ -16,7 +16,9 @@ import '../playback/audio_windowed_upload.dart' show OutputComing;
 import '../playback/looking_ticker.dart';
 import '../playback/moves_wait_for_their_pictures.dart';
 import '../present_pacing.dart';
-import '../widgets/transport_bar.dart' show TransportSound;
+import '../timeline/frame_ruler_view.dart';
+import '../widgets/transport_bar.dart'
+    show TransportBar, TransportRange, TransportSound;
 import 'audio_viewer_document.dart';
 import 'page_rasters.dart';
 import 'picture_run_document.dart';
@@ -297,7 +299,8 @@ class MediaRun {
   /// and the bar sits there inert.
   ///
   /// 🚨ONE COUNT for every surface that puts a transport under a run — the
-  /// import window's preview and the media viewer (F-289). ↩️It was the
+  /// import window's preview, the media viewer (F-289) and the export
+  /// preview ([transportBar]). ↩️It was the
   /// import preview's own, and the viewer's transport would have been the
   /// second place a sound is counted in frames.
   int frameCount(ProjectFrameRate rate) =>
@@ -395,6 +398,44 @@ class MediaRun {
         ViewerLoudness(level: loudness.level, muted: !loudness.muted),
         settled: true,
       ),
+    );
+  }
+
+  /// THE TRANSPORT UNDER THIS RUN: counting what the run counts
+  /// ([frameCount] · [countingBase] · [frameAt]), moving it as the run
+  /// moves ([seekToFrame] · [stepBy] · [toggle]) — off where the surface is
+  /// not [enabled] — and its sound cell ([soundCell]) where the surface
+  /// keeps a loudness ([onLoudness]).
+  ///
+  /// A still or a PDF has nothing that advances by itself and no sound: the
+  /// play button stays where it is, and says so by being off ([canPlay]).
+  ///
+  /// ⛔ONE WIRING (card near-miss-copies-with-no-single-owner, 2026-12-04).
+  /// The import window's preview, the media viewer and the export preview
+  /// each handed a [TransportBar] the run's answers by hand, and the
+  /// export preview's counted the pages itself — [frameCount]'s ONE COUNT
+  /// written out again on the third surface it stands under.
+  TransportBar transportBar({
+    required ProjectFrameRate rate,
+    required ValueListenable<FrameRulerView> rulerView,
+    String keyPrefix = TransportBar.defaultKeyPrefix,
+    bool enabled = true,
+    ValueChanged<ViewerLoudness>? onLoudness,
+    TransportRange? range,
+  }) {
+    final frames = frameCount(rate);
+    return TransportBar(
+      keyPrefix: keyPrefix,
+      frameCount: frames,
+      framesPerSecond: countingBase(rate),
+      rulerView: rulerView,
+      currentFrame: frameAt(rate).clamp(0, frames - 1),
+      playing: playing,
+      onSeek: enabled ? (frame) => seekToFrame(frame, rate) : null,
+      onStep: enabled ? (by) => stepBy(by, rate) : null,
+      onPlayPause: enabled && canPlay ? toggle : null,
+      sound: onLoudness == null ? null : soundCell(onChanged: onLoudness),
+      range: range,
     );
   }
 
