@@ -3231,8 +3231,8 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   static List<DrawnShapePath>? _withHeads(
     List<DrawnShapePath>? onTheRow,
     LineArrowheads heads,
-  ) => onTheRow == null || heads.ends == ArrowEnds.none
-      ? onTheRow
+  ) => onTheRow == null
+      ? null
       : [
           for (final path in onTheRow)
             if (path.closed)

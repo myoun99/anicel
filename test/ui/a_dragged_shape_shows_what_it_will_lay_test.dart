@@ -13,6 +13,7 @@ import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer_id.dart';
+import 'package:anicel/src/models/line_arrowheads.dart';
 import 'package:anicel/src/models/shape_tool_options.dart';
 import 'package:anicel/src/models/tile_coord.dart';
 import 'package:anicel/src/services/brush_commit_builder.dart';
@@ -289,6 +290,39 @@ void main() {
   // too: the maker cuts its pieces at the marquee, and the view lays what it
   // is handed (brush-fidelity-Q9's round took the cut out of the view, which
   // would have cut a held picture twice).
+  // 🗣️I-190-Q7 (유저 2026-12-04): 「직선에 화살촉」 — shown with the line as
+  // it will land: the line from (100, 200) to (220, 200), a head 40 long at
+  // its end — its base at x = 180, and (200, 200) inside it.
+  testWidgets('a line\'s heads come up with it while it is dragged, as they '
+      'will land', (tester) async {
+    final env = await pumpPanel(tester);
+    env.brush.value = env.brush.value.copyWith(
+      drawShape: CanvasShapeKind.line,
+      shapeOptions: plain.copyWith(
+        arrowheads: const LineArrowheads(ends: ArrowEnds.end, size: 40),
+      ),
+    );
+    await tester.pump();
+
+    final gesture = await press(tester, const Offset(100, 200));
+    await moveTo(tester, gesture, const Offset(220, 200));
+    for (var frame = 0; frame < 40 && !env.overlay.hasStrokeContent; frame++) {
+      await tester.pump();
+    }
+    expect(env.overlay.hasStrokeContent, isTrue, reason: '⛔premise: shown');
+    Future<int> shownAt(int x, int y) =>
+        shownAlphaAt(tester, env.overlay, x, y);
+
+    expect(await shownAt(180, 215), isNonZero, reason: 'the head\'s base');
+    expect(await shownAt(200, 211), isNonZero, reason: 'a side');
+    expect(await shownAt(140, 200), isNonZero, reason: 'the line');
+    expect(await shownAt(200, 200), 0, reason: 'nothing inside the head');
+    await gesture.up();
+    await tester.pump();
+    expect(alphaAt(env.coordinator, 180, 215), isNonZero, reason: 'landed');
+    expect(alphaAt(env.coordinator, 200, 200), 0, reason: 'as shown');
+  });
+
   testWidgets('under a marquee the dragged shape shows only what lands '
       'inside it', (tester) async {
     final env = await pumpPanel(tester);
@@ -305,21 +339,11 @@ void main() {
       await tester.pump();
     }
     expect(env.overlay.hasStrokeContent, isTrue, reason: '⛔premise: shown');
-    Future<int> shownAlphaAt(int x, int y) async {
-      final side = env.overlay.tileSize;
-      final picture =
-          env.overlay.tileImages[TileCoord(x: x ~/ side, y: y ~/ side)];
-      if (picture == null) {
-        return 0;
-      }
-      final data = await tester.runAsync(
-        () => picture.toByteData(format: ui.ImageByteFormat.rawRgba),
-      );
-      return data!.getUint8(((y % side) * side + x % side) * 4 + 3);
-    }
+    Future<int> shownAt(int x, int y) =>
+        shownAlphaAt(tester, env.overlay, x, y);
 
-    expect(await shownAlphaAt(150, 50), isNonZero, reason: 'its top, inside');
-    expect(await shownAlphaAt(50, 150), 0, reason: 'its left side, outside');
+    expect(await shownAt(150, 50), isNonZero, reason: 'its top, inside');
+    expect(await shownAt(50, 150), 0, reason: 'its left side, outside');
     await gesture.up();
     await tester.pump();
     expect(alphaAt(env.coordinator, 150, 50), isNonZero, reason: 'landed');
@@ -799,4 +823,22 @@ void main() {
       );
     });
   });
+}
+
+/// The alpha the overlay shows at ([x], [y]) — 0 where it shows nothing.
+Future<int> shownAlphaAt(
+  WidgetTester tester,
+  ActiveStrokeOverlayModel overlay,
+  int x,
+  int y,
+) async {
+  final side = overlay.tileSize;
+  final picture = overlay.tileImages[TileCoord(x: x ~/ side, y: y ~/ side)];
+  if (picture == null) {
+    return 0;
+  }
+  final data = await tester.runAsync(
+    () => picture.toByteData(format: ui.ImageByteFormat.rawRgba),
+  );
+  return data!.getUint8(((y % side) * side + x % side) * 4 + 3);
 }

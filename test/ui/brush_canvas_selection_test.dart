@@ -9265,6 +9265,27 @@ void main() {
         expect(inkAt(ink, 200, 200), 0, reason: 'nothing inside the head');
         expect(inkAt(ink, 140, 200), isNonZero, reason: 'the line');
       });
+
+      testWidgets('an outline that closes has no end to carry one: heads '
+          'its tile was handed draw nothing on the rectangle', (tester) async {
+        final env = await pumpSelectionPanel(
+          tester,
+          tool: CanvasTool.shape,
+          shapeOptions: plain.copyWith(arrowheads: atTheEnd),
+        );
+        await dragOnLayer(
+          tester,
+          const Offset(100, 100),
+          const Offset(200, 180),
+        );
+        await tester.pump();
+        final ink = env.coordinator;
+        expect(inkAt(ink, 150, 95), isNonZero, reason: 'the top');
+        expect(inkAt(ink, 95, 140), isNonZero, reason: 'the left');
+        expect(inkAt(ink, 204, 140), isNonZero, reason: 'the right');
+        expect(inkAt(ink, 150, 184), isNonZero, reason: 'the bottom');
+        expect(inkAt(ink, 150, 140), 0, reason: 'nothing inside it');
+      });
     });
 
     // R26 #18: 「선택하고 그리면 선택 내부만 그려진다」, whatever drew it.
