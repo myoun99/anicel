@@ -227,29 +227,30 @@ void main() {
     });
 
     test('the timeline serves the rail\'s band where it covers the row the '
-        'timeline stands on, and stands down where it does not', () {
+        'timeline stands on, and lets it go where it does not', () {
       standOnTheSoundRow(6);
       rail.copyFrame();
       sweep(3, 4);
-      // The timeline, on the same S row, away from the band's cells.
+
+      // On the cel row: a row the band never swept. Standing there lets the
+      // band go, as standing outside a cut's band does, and the press is
+      // the row's (card a-stand-outside-the-conte-band-keeps-it, 12-04).
+      // ↩️The band stayed and the four went dark — a state only this door
+      // reached: a press on the row's name or cell let the band go already.
+      session.selectLayer(cel);
+      session.selectFrameIndex(0);
+      expect(session.trackFrameRangeSelection.value, isNull);
+      expect(
+        fourOf(timeline),
+        [true, true, false, false],
+        reason: 'the cel under the cursor, and no paste of a sound on it',
+      );
+
+      // The timeline, on the S row the band swept, away from its cells.
+      sweep(3, 4);
       session.selectLayer(s1);
       session.selectFrameIndex(10);
       expect(session.trackFrameRangeSelection.value, isNotNull);
-
-      // On the cel row first: the band names a row that press would miss.
-      session.selectLayer(cel);
-      session.selectFrameIndex(0);
-      expect(
-        fourOf(timeline),
-        [false, false, false, false],
-        reason: 'a band is a subject claim on either axis — the press must '
-            'not land on a row the band never swept',
-      );
-      timeline.copyFrame();
-      expect(boardOf(session).bankedRowLayerIds, [s1]);
-
-      session.selectLayer(s1);
-      session.selectFrameIndex(10);
       timeline.pasteIndependentFrame();
 
       expect(blocksOf(sound()).first, (cut2 + 3, 1, 'b'));
