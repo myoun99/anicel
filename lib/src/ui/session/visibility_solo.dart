@@ -300,9 +300,7 @@ class VisibilitySolo {
             ) ??
             asSaved;
       });
-      return identical(asSaved, project)
-          ? project
-          : _project.repository.settledAsWritten(asSaved);
+      return _project.repository.settledAsWritten(asSaved);
     });
   }
 
