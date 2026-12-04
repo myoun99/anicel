@@ -184,6 +184,17 @@ Pointer<Uint8> _bytes(Arena arena, List<int> bytes) =>
 /// handed up through ([_bytes]), and its 픽셀 복사 read the board back the
 /// same way ([_stampPixels]). ↩️Till that day the surface's read alone
 /// skipped the stage.
+///
+/// 🚨THE LIST IS THIS ISOLATE'S — IT MUST NOT LEAVE BY `Isolate.exit`: a
+/// native finalizer runs as the isolate that attached it ends, so a list
+/// a worker read this way and handed back as it ended is freed under the
+/// isolate it was handed to. What any isolate reads ([_readOntoTheHeap])
+/// is the Dart heap's. 🔬Card a-fresh-launch-crashed-right-after-its-
+/// shaders-were-saved, 2026-12-04: a tip's coverage carried on a worker
+/// ([GpuStampCarrier]) was scanned for ink on the UI isolate after the
+/// worker had freed it — an access violation, the app gone (Surface,
+/// 880c9c149 profile; a probe of `asTypedList(finalizer:)` across
+/// `Isolate.run` reproduced it on the main PC).
 Uint8List? _readWhole(int count, bool Function(Pointer<Uint8> into) read) {
   final bytes = malloc<Uint8>(_held(count));
   if (!read(bytes)) {
@@ -192,6 +203,27 @@ Uint8List? _readWhole(int count, bool Function(Pointer<Uint8> into) read) {
   }
   return bytes.asTypedList(count, finalizer: malloc.nativeFree);
 }
+
+/// The [count] bytes [read] has the engine write whole — or null where it
+/// answers false — on the Dart heap, so the isolate that read them may
+/// hand them to another as it ends ([_readWhole] has why): read where no
+/// list keeps them, never zeroed first, copied out once.
+Uint8List? _readOntoTheHeap(
+  int count,
+  bool Function(Pointer<Uint8> into) read,
+) {
+  final bytes = malloc<Uint8>(_held(count));
+  try {
+    return read(bytes) ? Uint8List.fromList(bytes.asTypedList(count)) : null;
+  } finally {
+    malloc.free(bytes);
+  }
+}
+
+/// How a read keeps what the engine wrote: [_readWhole] for this isolate,
+/// [_readOntoTheHeap] for any.
+typedef _Kept =
+    Uint8List? Function(int count, bool Function(Pointer<Uint8> into) read);
 
 /// What a C entry answered — an index, a count —, or its last error thrown
 /// where it answered -1.
@@ -2509,18 +2541,21 @@ final class GpuStampPicture implements Finalizable, _OfAnEngine {
   /// Its pixels, row after row, once the GPU has made them: what is asked
   /// of a picture whose bytes nothing here ever held
   /// ([GpuStampLanding.carried]'s). Waits for the GPU.
-  Uint8List pixels() => _stampPixels(_engine._engine, _picture, _count);
+  Uint8List pixels() =>
+      _stampPixels(_engine._engine, _picture, _count, _readWhole);
 
   int get _count => width * height * 4;
 }
 
-/// The [bytes] of [picture] on [engine], once the GPU has made them.
+/// The [bytes] of [picture] on [engine], once the GPU has made them, kept
+/// as [kept] keeps them.
 Uint8List _stampPixels(
   Pointer<rust.Engine> engine,
   Pointer<rust.StampPicture> picture,
   int bytes,
+  _Kept kept,
 ) =>
-    _readWhole(bytes, (into) => rust.stampPictureRead(engine, picture, into)) ??
+    kept(bytes, (into) => rust.stampPictureRead(engine, picture, into)) ??
     (throw GpuReadFailed(_lastError()));
 
 /// A [GpuStampLanding] as any isolate asks it: plain numbers, its engine's
@@ -2543,7 +2578,9 @@ final class GpuStampCarrier {
 
   /// [rgba] — [width] × [height], straight — carried as
   /// [GpuStampLanding.carried] carries a picture of it over a whole output
-  /// [columns] × [rows], read. ⚠️Waits for the engine and the GPU.
+  /// [columns] × [rows], read onto the heap — the worker that reads them
+  /// hands them back as it ends ([_readWhole] has why). ⚠️Waits for the
+  /// engine and the GPU.
   Uint8List carriedPixels(
     Uint8List rgba,
     int width,
@@ -2586,7 +2623,12 @@ final class GpuStampCarrier {
         throw GpuRefused(_lastError());
       }
       try {
-        return _stampPixels(engine, carried, columns * rows * 4);
+        return _stampPixels(
+          engine,
+          carried,
+          columns * rows * 4,
+          _readOntoTheHeap,
+        );
       } finally {
         rust.stampPictureFree(carried);
       }
@@ -3604,23 +3646,23 @@ final class GpuChainReader {
   /// plan ran through this read, a chain the tiles asked for do not meet
   /// being no chain run, or it keeps no such row. ⚠️Waits for the GPU — a
   /// test's read, and a test's stand-in plug-in's: the app's run reads the
-  /// tiles where they lie ([GpuPlugin.rendered]).
+  /// tiles where they lie ([GpuPlugin.rendered]). Onto the heap, as any
+  /// isolate reads ([_readWhole] has why).
   Uint8List? pixels((int, int, int, int) picture, {int? row}) =>
       using((arena) {
         final (left, top, right, bottom) = picture;
-        final edges = arena<Int32>(4);
-        edges.asTypedList(4).setAll(0, [left, top, right, bottom]);
         final count = (right - left) * (bottom - top) * 4;
-        final bytes = arena<Uint8>(_held(count));
-        final read = rust.chainReadPixels(
-          Pointer.fromAddress(_engine),
-          Pointer.fromAddress(_read),
-          edges,
-          row ?? -1,
-          bytes,
+        return _readOntoTheHeap(
           count,
+          (bytes) => rust.chainReadPixels(
+            Pointer.fromAddress(_engine),
+            Pointer.fromAddress(_read),
+            _rect(arena, picture),
+            row ?? -1,
+            bytes,
+            count,
+          ),
         );
-        return read ? Uint8List.fromList(bytes.asTypedList(count)) : null;
       });
 }
 
@@ -4269,7 +4311,8 @@ class GpuComposited implements _OfAnEngine {
 
   /// Its pixels once the GPU is done — straight RGBA8, tile after tile in
   /// the order asked, each [gpuTileSide] rows of [gpuTileSide].
-  Uint8List read() => _compositedPixels(_engine._engine, _composited, tiles);
+  Uint8List read() =>
+      _compositedPixels(_engine._engine, _composited, tiles, _readWhole);
 
   /// This run as any isolate reads it — till it is freed.
   GpuCompositedReader get reader => GpuCompositedReader._(
@@ -4292,24 +4335,28 @@ final class GpuCompositedReader {
   final int _composited;
   final int _tiles;
 
-  /// [GpuComposited.read], asked here. ⚠️Waits for the GPU.
+  /// [GpuComposited.read], asked here — onto the heap, so the isolate that
+  /// reads it may hand it on as it ends ([_readWhole] has why). ⚠️Waits for
+  /// the GPU.
   Uint8List read() => _compositedPixels(
     Pointer.fromAddress(_engine),
     Pointer.fromAddress(_composited),
     _tiles,
+    _readOntoTheHeap,
   );
 }
 
 /// The pixels [composited] put over its [tiles] on [engine], once the GPU
-/// has made them.
+/// has made them, kept as [kept] keeps them.
 Uint8List _compositedPixels(
   Pointer<rust.Engine> engine,
   Pointer<rust.Composited> composited,
   int tiles,
+  _Kept kept,
 ) {
   final count = rust.compositedBytes(tiles);
   // ⚠️No test reaches the throw: a read fails only where the device does.
-  return _readWhole(
+  return kept(
         count,
         (bytes) => rust.compositedRead(engine, composited, bytes, count),
       ) ??
