@@ -152,6 +152,27 @@ void main() {
     StrokeByTheSpan.pressed();
     expect(StrokeByTheSpan.lines().last, ' emptied by —');
   });
+
+  // The debug window's column holds a row whole on the Galaxy Tab
+  // (the_debug_window_fits_the_galaxy_tab_test.dart): the line of who
+  // emptied it runs no wider, and names its calls whole.
+  test('the line of who emptied the overlay is no wider than a row, its '
+      'calls named whole, the nearest first', () {
+    StrokeByTheSpan.pressed();
+    now = pressedAt + span * 30;
+    _emptiedThroughACallWithAVeryLongName();
+
+    final line = StrokeByTheSpan.lines().last;
+    final row = rowOf(StrokeDid.cleared);
+    expect(line.length, lessThanOrEqualTo(row.length), reason: line);
+    final named = line.substring(' emptied by +1500 ms  '.length).split(' < ');
+    expect(named.first, '_aCallerWhoseNameIsLongToo');
+    expect(
+      named,
+      everyElement(isNot(contains('.'))),
+      reason: 'members by their names alone',
+    );
+  });
 }
 
 /// Empties the overlay as [_toldBy] tells it, a call down.
@@ -159,3 +180,9 @@ void _emptiedBy() => _toldBy();
 
 /// What tells the span the overlay emptied (the overlay's own, in the app).
 void _toldBy() => StrokeByTheSpan.emptied();
+
+/// [_aCallerWhoseNameIsLongToo], a call down from a name as long.
+void _emptiedThroughACallWithAVeryLongName() => _aCallerWhoseNameIsLongToo();
+
+/// Empties the overlay as [_toldBy] tells it.
+void _aCallerWhoseNameIsLongToo() => _toldBy();

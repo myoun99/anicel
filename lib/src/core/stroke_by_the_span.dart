@@ -140,7 +140,8 @@ abstract final class StrokeByTheSpan {
 
   /// The stroke's overlay came to show none of the tiles it showed
   /// ([StrokeDid.cleared]) — the first time since the press kept with who
-  /// emptied it, the calls it came down nearest first ([lines]).
+  /// emptied it, the calls it came down nearest first, in a line no wider
+  /// than a row ([lines]).
   /// 🔬F-642 (검증/서피스 2026-12-04 09:3x, a Surface Pro 11, a profile
   /// build of 9ba0eac82): a rectangle dragged 0.45 s and held went from the
   /// screen as the overlay emptied at its press +1150–1200 ms, six of six,
@@ -150,24 +151,42 @@ abstract final class StrokeByTheSpan {
     did(StrokeDid.cleared);
     final at = _pressedAt;
     if (at != null && _emptiedFirst == null) {
-      _emptiedFirst = (
-        after: _micros() - at,
-        by: _callersOf(StackTrace.current),
-      );
+      final head = '$_emptiedHead+${(_micros() - at) ~/ 1000} ms  ';
+      _emptiedFirst =
+          head + _callersOf(StackTrace.current, _rowWidth - head.length);
     }
   }
 
-  /// How long after the press the overlay first emptied, and who emptied
-  /// it ([emptied]) — none till it does.
-  static ({int after, String by})? _emptiedFirst;
+  /// What the line of [emptied] starts with ([lines]).
+  static const String _emptiedHead = ' emptied by ';
+
+  /// How wide a row is written ([lines]) — the debug window's column holds
+  /// it whole on the Galaxy Tab (`the_debug_window_fits_the_galaxy_tab_
+  /// test.dart`), and the line of [emptied] keeps within it.
+  static const int _rowWidth = 1 + 7 + spans;
+
+  /// The line of [emptied], once the overlay emptied since the press.
+  static String? _emptiedFirst;
 
   /// The calls [trace] came down, nearest first — past [emptied] and the
-  /// one that told it, six of them: what its frames name.
-  static String _callersOf(StackTrace trace) => [
-    for (final frame in trace.toString().split('\n'))
-      if (RegExp(r'^#\d+\s+(.+?) \(').firstMatch(frame) case final named?)
-        named.group(1)!,
-  ].skip(2).take(6).join(' < ');
+  /// one that told it — by their members' names, as many whole as [room]
+  /// holds, one at least.
+  static String _callersOf(StackTrace trace, int room) {
+    final names = [
+      for (final frame in trace.toString().split('\n'))
+        if (RegExp(r'^#\d+\s+(.+?) \(').firstMatch(frame) case final named?)
+          named.group(1)!.split('.').last,
+    ].skip(2);
+    var said = '';
+    for (final name in names) {
+      final more = said.isEmpty ? name : '$said < $name';
+      if (said.isNotEmpty && more.length > room) {
+        break;
+      }
+      said = more;
+    }
+    return said;
+  }
 
   /// [what] happened at [micros] of the wall's clock, [times] over:
   /// counted in the span it fell in — nothing of what came before the
@@ -196,10 +215,7 @@ abstract final class StrokeByTheSpan {
         'lift ${_liftedAfter == null ? '—' : '${_liftedAfter! ~/ 1000} ms'}',
     for (final what in StrokeDid.values)
       ' ${what.row.padRight(7)}${_row(what).map(_mark).join()}',
-    ' emptied by ${switch (_emptiedFirst) {
-      null => '—',
-      (:final after, :final by) => '+${after ~/ 1000} ms  $by',
-    }}',
+    _emptiedFirst ?? '$_emptiedHead—',
   ];
 
   static String _mark(int count) => switch (count) {

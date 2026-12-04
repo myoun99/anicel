@@ -52,7 +52,7 @@ void main() {
     model.reset();
 
     expect(cleared(), 1);
-    expect(emptiedBy(), contains('+0 ms  ActiveStrokeOverlayModel.reset < '));
+    expect(emptiedBy(), contains('+0 ms  reset < '));
   });
 
   test('a stroke staged with no tile, shown in place of tiles shown, is '
@@ -65,7 +65,7 @@ void main() {
     expect(cleared(), 1);
     expect(
       emptiedBy(),
-      contains('+0 ms  ActiveStrokeOverlayModel.showStaged < '),
+      contains('+0 ms  showStaged < '),
     );
   });
 }
