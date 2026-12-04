@@ -125,13 +125,16 @@ class PlaybackCacheBudgetEnforcer {
   );
 
   /// Lets go of every picture wanted later than [last] — the end of the
-  /// window the room holds (`FramePictures.windowOf`, whose [steps] are
-  /// when each picture in it is wanted) — and of every one wanted by no
-  /// step, by the one order, never one a screen shows.
-  void letGoPast({required Map<FramePictureKey, int> steps, required int last}) {
+  /// window the room holds (`FramePictures.windowOf`, which says by
+  /// [wantedAt] when each picture in it is wanted) — and of every one
+  /// wanted by no step, by the one order, never one a screen shows.
+  void letGoPast({
+    required FramePictureWantedAt wantedAt,
+    required int last,
+  }) {
     pictures.enforceBudget(
       maxBytes: 0,
-      wantedAt: (key) => steps[key],
+      wantedAt: wantedAt,
       laterThan: last,
     );
   }

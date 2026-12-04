@@ -339,7 +339,9 @@ void main() {
         playlistFrameOf: (cutId, frame) => null,
       );
       final held = pictures.bytesOf(keyOf(s, holding))!;
-      ({Map<FramePictureKey, int> steps, int last})? windowIn(int past) =>
+      ({int? Function(FramePictureKey key) wantedAt, int last})? windowIn(
+        int past,
+      ) =>
           s.playbackRig.framePictures.windowOf(
             demand,
             room: held + EnginePictures.unownedPictureBytes + past,

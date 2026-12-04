@@ -958,6 +958,30 @@ void main() {
       expect(asked, [0, 1, 2, 3]);
     });
 
+    test('the window says nothing of a picture past it, though the walk '
+        'after it read on', () {
+      final (:pictures, :demand, asked: _) = aRun();
+      const weighs = 1 << 40;
+      final window = pictures.walkingOnce(() {
+        final window = pictures.windowOf(
+          demand,
+          room: weighs + weighs ~/ 2,
+          toComeWeighs: weighs,
+        );
+        pictures.wantedAt(demand, room: 1 << 50, toComeWeighs: 0)(
+          pictures.keyOf(at(0)),
+        );
+        return window;
+      });
+      expect(window!.last, 1, reason: '⛔premise: a fits, b does not');
+      expect(window.wantedAt(pictures.keyOf(at(0))), 0);
+      expect(
+        window.wantedAt(pictures.keyOf(at(2))),
+        isNull,
+        reason: 'past the window',
+      );
+    });
+
     test('another demand inside it is read as its own', () {
       final (:pictures, :demand, asked: _) = aRun();
       final other = aRun(playhead: 2).demand;

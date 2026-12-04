@@ -263,7 +263,7 @@ class PlaybackCacheBudget implements PictureRoom, HeldNodesLine {
       return;
     }
     _playbackCacheBudgetEnforcer.letGoPast(
-      steps: window.steps,
+      wantedAt: window.wantedAt,
       last: window.last,
     );
   }
