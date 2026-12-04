@@ -468,6 +468,7 @@ void main() {
             'type-brush',
             'ratio-lock-switch',
             'from-center-switch',
+            'turns-after-switch',
             'roundness-by-length',
             'roundness',
           },
