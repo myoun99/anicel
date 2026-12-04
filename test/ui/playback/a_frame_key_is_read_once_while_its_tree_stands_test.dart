@@ -20,6 +20,7 @@ import 'package:anicel/src/services/cut_frame_composite_plan.dart'
     show debugCompositeTreesLaid;
 import 'package:anicel/src/services/playback/cut_composite_structure.dart';
 import 'package:anicel/src/services/playback/frame_demand.dart';
+import 'package:anicel/src/services/playback/playback_lap.dart';
 import 'package:anicel/src/ui/canvas/canvas_layer_stack_view.dart';
 import 'package:anicel/src/ui/playback/frame_pictures.dart';
 import 'package:anicel/src/ui/playback/layer_frame_image_cache.dart';
@@ -548,6 +549,36 @@ void main() {
     pictures.keyOf(at(cut, 0));
 
     expect(stacked.single, 2);
+  });
+
+  test('a walk reads its frames under the stamp as it begins — a tree '
+      'moved since the last asking is read anew', () {
+    final cut = aCut();
+    ink(cels, 'b', CanvasPoint(x: 5, y: 5));
+    var stamp = 'before';
+    var rows = ['a'];
+    final (:pictures, stacked: _) = picturesOf(
+      stamp: () => stamp,
+      rowsOf: (_) => rows,
+    );
+    final before = pictures.keyOf(at(cut, 0));
+
+    stamp = 'after';
+    rows = ['b'];
+    final wanted = pictures.wantedAt(
+      PlayingDemand(
+        lap: const PlaybackLap.whole(1),
+        loops: () => true,
+        playhead: () => 0,
+        picturesOf: (frame) => [at(cut, frame)],
+        playlistFrameOf: (cutId, frame) => frame,
+      ),
+      room: 1 << 40,
+      toComeWeighs: 0,
+    );
+
+    expect(wanted(before), isNull, reason: 'the walk is the first to ask');
+    expect(wanted(pictures.keyOf(at(cut, 0))), 0);
   });
 
   test('a cel that moves is read anew, and the key moves with it', () {
