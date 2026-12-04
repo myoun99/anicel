@@ -164,19 +164,18 @@ class FloodFillRegion {
   final Uint8List mask;
 }
 
-/// How far past its coverage a fill's finish reaches: [FloodFillOptions.
-/// expandPx] generations of growth — and, with the anti-alias, one pixel
-/// more: the fill's ramp spreads ONE PIXEL OUTWARD past its own edge (the
-/// engine's soften, unclamped — mask.wgsl), so a box a fill is finished in
-/// holds that pixel on every side.
+/// How far past its coverage an area's finish reaches: with the
+/// anti-alias, one pixel — the fill's ramp spreads ONE PIXEL OUTWARD past
+/// its own edge (the engine's soften, unclamped — mask.wgsl), so a box an
+/// area is finished in holds that pixel on every side —, and none without
+/// it: an area is never grown ([EngineSelectionMasks.area]).
 ///
 /// 🗣️유저 답 the-fill-ramp-is-cut-at-its-box-Q1 (10-09): 「상자를 한 칸 넓혀
 /// 어디서나 번지게」. ↩️The box was the coverage grown by the expand alone,
 /// and a ramp that met its edge was cut there — the shape tool's 4px
 /// horizontal line read `86 · 100 · 100 · 86 · 14%`, the spread on one side
 /// only, and the bucket's lost it at the last cells of what it filled.
-int fillFinishReach(FloodFillOptions options) =>
-    options.expandPx + (options.antiAlias ? 1 : 0);
+int fillFinishReach({required bool antiAlias}) => antiAlias ? 1 : 0;
 
 /// An AREA laid as stamp pieces ([_dabsOf]): every pixel [region]
 /// covers, painted [color] whatever is under it and whoever asked — the
@@ -186,8 +185,8 @@ int fillFinishReach(FloodFillOptions options) =>
 /// together. Empty when the region covers no pixel at all.
 ///
 /// It shares the flood's tail rather than resembling it. Once there is a
-/// coverage mask the two are the same problem, so the expand and
-/// anti-alias passes are the bucket's — which is why "AA follows the fill"
+/// coverage mask the two are the same problem, so the anti-alias pass is
+/// the bucket's — which is why "AA follows the fill"
 /// (유저 확정) needed no new rasterizer: the bucket's AA has always been a
 /// post-pass over a binary mask, and a region's mask is binary too.
 /// ONE SPELLING OF THOSE PASSES: the engine's (rust/src/kernels/mask,
@@ -200,13 +199,15 @@ int fillFinishReach(FloodFillOptions options) =>
 /// `an-areas-finish-is-a-second-spelling-of-the-floods`).
 ///
 /// What it does NOT share is the front: no picture, no seed, no
-/// tolerance. An area never looks at the picture, so it never pays to
-/// composite one — this is markedly cheaper than a flood, not a variant of
-/// it.
+/// tolerance — and no expand, which closes the hairline between a flood
+/// and the ink it stopped at: an area is laid as it is drawn
+/// ([EngineSelectionMasks.area]). An area never looks at the picture, so it
+/// never pays to composite one — this is markedly cheaper than a flood,
+/// not a variant of it.
 ///
 /// 🚨★★★IT IS FINISHED ONLY WHERE IT REACHES (board
 /// `an-area-dab-costs-its-box`, 2026-10-09). It was finished as ONE SHEET
-/// over its whole box — the coverage box grown by the expand — so its cost
+/// over its whole box — the coverage box and its finish's reach — so its cost
 /// followed the box and not the paint: a 4px diagonal across a 2010×1510
 /// box built 17–34 ms and an 11.5 MB stamp, and its landing staged every
 /// tile of the box, the same as filling the box solid (the VM on the
@@ -224,22 +225,22 @@ int fillFinishReach(FloodFillOptions options) =>
 /// wait, no read.
 ///
 /// ⛔WHAT LANDS IS THE SHEET'S BYTES. The finish reads the hard mask no
-/// farther than its passes reach — `expandPx` 4-neighbour generations,
-/// then one soften — so the tiles within that reach of the coverage hold
-/// every pixel it leaves any of, and finished over those alone each is
-/// what the whole sheet finished there (`MaskPasses::fill`). The sheet
-/// itself holds all the finish reaches ([fillFinishReach]), the ramp past
-/// the expand included, so nothing of the area is cut at it.
+/// farther than its pass reaches — one soften — so the tiles within that
+/// reach of the coverage hold every pixel it leaves any of, and finished
+/// over those alone each is what the whole sheet finished there
+/// (`MaskPasses::fill`). The sheet itself holds the finish's reach
+/// ([fillFinishReach]), the ramp included, so nothing of the area is cut
+/// at it.
 List<BrushDab> buildRegionFillDabs({
   required CanvasSelectionRegion region,
   required int color,
   double opacity = 1.0,
-  FloodFillOptions options = const FloodFillOptions(),
+  bool antiAlias = true,
 }) => regionFillPieces(
   region: region,
   color: color,
   opacity: opacity,
-  options: options,
+  antiAlias: antiAlias,
 ).toList();
 
 /// [buildRegionFillDabs]'s pieces one at a time — what lets a shape being
@@ -251,9 +252,9 @@ Iterable<BrushDab> regionFillPieces({
   required CanvasSelectionRegion region,
   required int color,
   double opacity = 1.0,
-  FloodFillOptions options = const FloodFillOptions(),
+  bool antiAlias = true,
 }) sync* {
-  final area = _areaOf(region, options);
+  final area = _areaOf(region, antiAlias: antiAlias);
   if (area == null) {
     return;
   }
@@ -265,7 +266,7 @@ Iterable<BrushDab> regionFillPieces({
   final onEngine = _AreaOnEngine(
     region: region,
     sheet: _pixelsOf(sheet),
-    options: options,
+    antiAlias: antiAlias,
     parts: [for (final run in runs) run.box],
   );
   yield* _dabsOf([
@@ -287,15 +288,20 @@ Iterable<BrushDab> regionFillPieces({
 FillRange? regionFillRange({
   required CanvasSelectionRegion region,
   double opacity = 1.0,
-  FloodFillOptions options = const FloodFillOptions(),
+  bool antiAlias = true,
 }) {
-  final area = _areaOf(region, options);
-  // Nothing the finish passes can grow: they only ever spread coverage.
+  final area = _areaOf(region, antiAlias: antiAlias);
+  // Nothing the finish pass can grow: it only ever spreads coverage.
   if (area == null || area.hard.rows.every((runs) => runs.isEmpty)) {
     return null;
   }
   final sheet = _pixelsOf(area.sheet);
-  final whole = _areaMasks(region, sheet, options, over: [sheet]).single;
+  final whole = _areaMasks(
+    region,
+    sheet,
+    antiAlias: antiAlias,
+    over: [sheet],
+  ).single;
   final Uint8List mask;
   try {
     mask = whole.read();
@@ -315,12 +321,12 @@ FillRange? regionFillRange({
 }
 
 /// [region]'s hard coverage and the sheet it is finished as: the coverage
-/// box, with room for all the finish reaches — the expand AND the ramp
-/// past it. Null when the box is empty.
+/// box, with room for the finish's reach — the ramp past it. Null when the
+/// box is empty.
 ({_HardRuns hard, DirtyRegion sheet, int reach})? _areaOf(
-  CanvasSelectionRegion region,
-  FloodFillOptions options,
-) {
+  CanvasSelectionRegion region, {
+  required bool antiAlias,
+}) {
   final bounds = region.coverageBounds;
   final left = bounds.left.floor();
   final top = bounds.top.floor();
@@ -335,7 +341,7 @@ FillRange? regionFillRange({
     width: width,
     height: height,
   );
-  final reach = fillFinishReach(options);
+  final reach = fillFinishReach(antiAlias: antiAlias);
   return (
     hard: (rows: rows, left: left, top: top),
     sheet: DirtyRegion(
@@ -364,19 +370,18 @@ _Pixels _pixelsOf(DirtyRegion box) => (
   height: box.bottomExclusive - box.top,
 );
 
-/// [region] finished over [sheet] as [options] say — the expand's
-/// generations, then the anti-alias — [over] those parts of it alone, and
-/// cut into a mask for each, on the engine ([EngineSelectionMasks.area]).
+/// [region] finished over [sheet] — softened where [antiAlias] — [over]
+/// those parts of it alone, and cut into a mask for each, on the engine
+/// ([EngineSelectionMasks.area]).
 List<GpuMask> _areaMasks(
   CanvasSelectionRegion region,
-  _Pixels sheet,
-  FloodFillOptions options, {
+  _Pixels sheet, {
+  required bool antiAlias,
   required List<_Pixels> over,
 }) => EngineSelectionMasks.area(
   region.spelled,
   box: sheet,
-  expand: options.expandPx,
-  antiAlias: options.antiAlias,
+  antiAlias: antiAlias,
   parts: over,
 );
 
@@ -388,19 +393,19 @@ final class _AreaOnEngine {
   _AreaOnEngine({
     required this.region,
     required this.sheet,
-    required this.options,
+    required this.antiAlias,
     required this.parts,
   });
 
   final CanvasSelectionRegion region;
   final _Pixels sheet;
-  final FloodFillOptions options;
+  final bool antiAlias;
   final List<_Pixels> parts;
 
   /// A mask a part, in [parts]' order.
   List<GpuMask> get masks => EngineSelectionMasks.keptFor(
     this,
-    () => _areaMasks(region, sheet, options, over: parts),
+    () => _areaMasks(region, sheet, antiAlias: antiAlias, over: parts),
   );
 }
 
@@ -413,10 +418,9 @@ const int _pieceSize = defaultCelTileSize;
 
 /// Which of [sheet]'s tiles the finished area reaches: a tile that holds a
 /// pixel within [reach] of a covered one, the steps along the rows and
-/// along the columns counted together. A generation of the expand takes in
-/// a pixel's four neighbours and the soften one more, so the finish leaves
-/// something of every pixel that near and of no other. The rest finish to
-/// nothing, and are never finished.
+/// along the columns counted together. The soften takes in a pixel's four
+/// neighbours, so the finish leaves something of every pixel that near and
+/// of no other. The rest finish to nothing, and are never finished.
 ///
 /// ⛔EXACT, and it has to be: no byte of a piece comes back to say the
 /// piece was empty ([buildRegionFillDabs]), so a tile named here that held

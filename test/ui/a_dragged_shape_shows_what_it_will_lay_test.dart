@@ -181,7 +181,7 @@ void main() {
           region: region,
           color: BrushToolState.defaults.color,
           opacity: opacity ?? plain.opacity,
-          options: FloodFillOptions(expandPx: 0, antiAlias: antiAlias),
+          antiAlias: antiAlias,
         ),
       ),
       layerId: const LayerId('oracle'),

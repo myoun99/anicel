@@ -321,11 +321,11 @@ void main() {
             shapeFillDabsFor: (area, color) => buildRegionFillDabs(
               region: area,
               color: color,
-              options: const FloodFillOptions(expandPx: 0, antiAlias: false),
+              antiAlias: false,
             ),
             shapeFillRangeFor: (area) => regionFillRange(
               region: area,
-              options: const FloodFillOptions(expandPx: 0, antiAlias: false),
+              antiAlias: false,
             ),
           ),
         ),

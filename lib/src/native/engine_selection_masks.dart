@@ -101,16 +101,21 @@ abstract final class EngineSelectionMasks {
   static int debugAreasAsked = 0;
 
   /// The AREA [spelled] (`CanvasSelectionRegion.spelled`) over [box],
-  /// finished as a fill finishes what it flooded — grown [expand]
-  /// generations, softened past its outline where [antiAlias] — over
-  /// [parts] of the box alone, and cut into a mask for each, in their order
-  /// (`GpuSelectionMasks.area`): what an area's pieces are laid of, none of
-  /// them read back, and its range, read whole (`canvas_flood_fill.dart`).
-  /// Nothing waits.
+  /// finished as a fill finishes what it flooded — softened past its
+  /// outline where [antiAlias] — over [parts] of the box alone, and cut
+  /// into a mask for each, in their order (`GpuSelectionMasks.area`): what
+  /// an area's pieces are laid of, none of them read back, and its range,
+  /// read whole (`canvas_flood_fill.dart`). Nothing waits.
+  ///
+  /// 🚨AN AREA IS LAID AS IT IS DRAWN: it is never grown. The flood's
+  /// expand closes the hairline between a fill and the ink it stopped at,
+  /// and an area never reads the ink (I-190-Q6, 유저 2026-12-04: 「도구가
+  /// 다르니까 다르게 두는게 보통」). ↩️Until then the fill tool's shape fill
+  /// was grown by the BUCKET's expand, a value its own panel never showed
+  /// (the shape tool's was 0) — one setting answering two tools.
   static List<GpuMask> area(
     ({Uint32List program, Float64List points}) spelled, {
     required ({int left, int top, int width, int height}) box,
-    required int expand,
     required bool antiAlias,
     required List<({int left, int top, int width, int height})> parts,
   }) {
@@ -122,7 +127,7 @@ abstract final class EngineSelectionMasks {
       y: box.top,
       width: box.width,
       height: box.height,
-      expand: expand,
+      expand: 0,
       antiAlias: antiAlias,
       parts: parts,
     );

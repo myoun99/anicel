@@ -49,9 +49,8 @@ void main() {
   CanvasPoint p(double x, double y) => CanvasPoint(x: x, y: y);
 
   /// The area finished as ONE SHEET over its whole box — how it was laid
-  /// before it was cut: the coverage box grown by all the finish reaches,
-  /// and the engine's finish — the expand's generations, then the soften —
-  /// over all of it, in one part.
+  /// before it was cut: the coverage box grown by the finish's reach, and
+  /// the engine's finish — the soften — over all of it, in one part.
   ///
   /// ⚠️NOT A PIN OF THE ARITHMETIC (관제 2026-11-15, board
   /// `an-areas-finish-is-a-second-spelling-of-the-floods`): the sheet and
@@ -64,19 +63,18 @@ void main() {
   /// (`an_area_is_finished_as_the_bucket_is_test.dart`). ⛔Neither is a pin
   /// said twice: take one away and this reference holds nothing up.
   ({int left, int top, int width, int height, Uint8List mask}) sheetOf(
-    CanvasSelectionRegion region,
-    FloodFillOptions options,
-  ) {
+    CanvasSelectionRegion region, {
+    required bool antiAlias,
+  }) {
     final bounds = region.coverageBounds;
     final left = bounds.left.floor();
     final top = bounds.top.floor();
     final width = bounds.right.ceil() - left;
     final height = bounds.bottom.ceil() - top;
-    final grow = options.expandPx;
-    // The box holds all the finish reaches: the expand, and the ramp's one
-    // pixel past it (유저 답 the-fill-ramp-is-cut-at-its-box-Q1, 「상자를 한
-    // 칸 넓혀 어디서나 번지게」).
-    final reach = grow + (options.antiAlias ? 1 : 0);
+    // The box holds the finish's reach: the ramp's one pixel past it (유저 답
+    // the-fill-ramp-is-cut-at-its-box-Q1, 「상자를 한 칸 넓혀 어디서나
+    // 번지게」).
+    final reach = antiAlias ? 1 : 0;
     final sheet = (
       left: left - reach,
       top: top - reach,
@@ -86,8 +84,7 @@ void main() {
     final whole = EngineSelectionMasks.area(
       region.spelled,
       box: sheet,
-      expand: grow,
-      antiAlias: options.antiAlias,
+      antiAlias: antiAlias,
       parts: [sheet],
     ).single;
     try {
@@ -169,18 +166,12 @@ void main() {
       CanvasSelectionShape.rect(left: 128, top: 0, right: 384, bottom: 256),
     ),
     // One row of pixel centres, the last one above a tile row: what the
-    // soften and the expand lay below it is in the NEXT row of tiles.
+    // soften lays below it is in the NEXT row of tiles.
     'a hair along the bottom of a tile row': CanvasSelectionRegion.shape(
       CanvasSelectionShape.rect(left: 10, top: 127.2, right: 500, bottom: 128.4),
     ),
   };
-  const optionsTried = [
-    FloodFillOptions(expandPx: 0, antiAlias: false),
-    FloodFillOptions(expandPx: 0, antiAlias: true),
-    FloodFillOptions(expandPx: 1, antiAlias: true),
-    FloodFillOptions(expandPx: 3, antiAlias: false),
-    FloodFillOptions(expandPx: 3, antiAlias: true),
-  ];
+  const antiAliasTried = [false, true];
 
   /// The tiles of [grid] holding a covered byte of [sheet].
   Set<TileCoord> tilesOfTheSheet(
@@ -197,17 +188,17 @@ void main() {
   };
 
   test('an area\'s pieces lay, byte for byte, what ONE sheet over its whole '
-      'box laid — through the expand and the soften, across tile edges, out '
+      'box laid — through the soften, across tile edges, out '
       'on the pasteboard', () {
     for (final MapEntry(key: name, value: region) in areas.entries) {
-      for (final options in optionsTried) {
-        final why = '$name, expand ${options.expandPx} AA ${options.antiAlias}';
-        final sheet = sheetOf(region, options);
+      for (final antiAlias in antiAliasTried) {
+        final why = '$name, AA $antiAlias';
+        final sheet = sheetOf(region, antiAlias: antiAlias);
         final pieces = buildRegionFillDabs(
           region: region,
           color: color,
           opacity: 0.7,
-          options: options,
+          antiAlias: antiAlias,
         );
         // Every byte the pieces lay, laid out over the sheet's box — and
         // no piece outside it, and no pixel laid twice.
@@ -291,12 +282,12 @@ void main() {
   test('ONLY where it reaches: a thin line across a big box carries the '
       'tiles it crosses and not one more', () {
     for (final MapEntry(key: name, value: region) in areas.entries) {
-      for (final options in optionsTried) {
-        final why = '$name, expand ${options.expandPx} AA ${options.antiAlias}';
+      for (final antiAlias in antiAliasTried) {
+        final why = '$name, AA $antiAlias';
         final pieces = buildRegionFillDabs(
           region: region,
           color: color,
-          options: options,
+          antiAlias: antiAlias,
         );
         final carried = <TileCoord>{};
         for (final piece in pieces) {
@@ -311,19 +302,23 @@ void main() {
             );
           }
         }
-        expect(carried, tilesOfTheSheet(sheetOf(region, options)), reason: why);
+        expect(
+          carried,
+          tilesOfTheSheet(sheetOf(region, antiAlias: antiAlias)),
+          reason: why,
+        );
       }
     }
     // The line that made the card: a thin diagonal across a box the size
     // of a page is carried by the few tiles it crosses, not by the box.
-    const options = FloodFillOptions(expandPx: 0, antiAlias: true);
+    const antiAlias = true;
     final diagonal = plainLineRegion(
       points: [p(100, 100), p(2100, 1600)],
       closed: false,
       width: 4,
       corners: ShapeCorners.sharp,
     )!;
-    final sheet = sheetOf(diagonal, options);
+    final sheet = sheetOf(diagonal, antiAlias: antiAlias);
     final boxTiles =
         (floorDiv(sheet.left + sheet.width - 1, grid) -
                 floorDiv(sheet.left, grid) +
@@ -335,7 +330,7 @@ void main() {
     for (final piece in buildRegionFillDabs(
       region: diagonal,
       color: color,
-      options: options,
+      antiAlias: antiAlias,
     )) {
       laidPixels += piece.stamp!.width * piece.stamp!.height;
     }
@@ -349,7 +344,7 @@ void main() {
     final pieces = buildRegionFillDabs(
       region: areas['a 4px diagonal across nine tiles']!,
       color: color,
-      options: const FloodFillOptions(expandPx: 1, antiAlias: true),
+      antiAlias: true,
     );
     expect(pieces.length, greaterThan(1), reason: '⛔premise: pieces');
     final waits = debugWaitsHere;
@@ -392,13 +387,13 @@ void main() {
       'what a gradient dragged across an outline covers is what its fill '
       'lays', () {
     for (final MapEntry(key: name, value: region) in areas.entries) {
-      for (final options in optionsTried) {
-        final why = '$name, expand ${options.expandPx} AA ${options.antiAlias}';
-        final sheet = sheetOf(region, options);
+      for (final antiAlias in antiAliasTried) {
+        final why = '$name, AA $antiAlias';
+        final sheet = sheetOf(region, antiAlias: antiAlias);
         final held = regionFillRange(
           region: region,
           opacity: 0.7,
-          options: options,
+          antiAlias: antiAlias,
         )!;
         final range = held.region!;
         expect(
@@ -521,15 +516,17 @@ void main() {
         "a rectangle's outline astride the grid",
         'an outline out on the pasteboard, left of and above the canvas',
       ]) {
-        const options = FloodFillOptions(expandPx: 1, antiAlias: true);
+        const antiAlias = true;
         final region = areas[name]!;
         final pieces = buildRegionFillDabs(
           region: region,
           color: color,
           opacity: 0.6,
-          options: options,
+          antiAlias: antiAlias,
         );
-        final one = [oneStampOf(sheetOf(region, options), opacity: 0.6)];
+        final one = [
+          oneStampOf(sheetOf(region, antiAlias: antiAlias), opacity: 0.6),
+        ];
         for (final mode in [
           BrushBlendMode.color,
           BrushBlendMode.erase,

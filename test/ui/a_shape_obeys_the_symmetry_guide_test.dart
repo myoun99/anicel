@@ -81,7 +81,7 @@ void main() {
               region: area,
               color: color,
               opacity: 0.5,
-              options: const FloodFillOptions(expandPx: 0, antiAlias: false),
+              antiAlias: false,
             ),
             // One screen pixel is one canvas pixel, so the drag numbers
             // below are canvas coordinates.

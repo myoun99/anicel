@@ -58,7 +58,7 @@ import '../../models/canvas_point.dart';
 import '../../models/canvas_shape_kind.dart';
 import '../../models/shape_tool_options.dart';
 import '../../services/canvas_flood_fill.dart'
-    show FillRange, FillRangeAt, FloodFillOptions, regionFillPieces;
+    show FillRange, FillRangeAt, regionFillPieces;
 import '../../services/plain_line_region.dart';
 import '../../services/mark_under_a_pixel.dart';
 import '../../models/canvas_size.dart';
@@ -3248,7 +3248,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
               region: region,
               color: color,
               opacity: opacity,
-              options: FloodFillOptions(expandPx: 0, antiAlias: antiAlias),
+              antiAlias: antiAlias,
             ),
       blend: blend,
       selection: _selectionSeat.clipNow,

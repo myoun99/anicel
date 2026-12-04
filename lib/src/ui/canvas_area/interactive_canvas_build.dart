@@ -635,13 +635,17 @@ class _InteractiveCanvasBuild {
         region: area,
         color: color,
         opacity: _state.widget.brushToolState.value.activeOpacity,
-        options: _state.widget.fillOptions?.value ?? const FloodFillOptions(),
+        antiAlias:
+            (_state.widget.fillOptions?.value ?? const FloodFillOptions())
+                .antiAlias,
       ),
       // …and the range those pieces cover, held for its gradient (I-160).
       shapeFillRangeFor: (area) => regionFillRange(
         region: area,
         opacity: _state.widget.brushToolState.value.activeOpacity,
-        options: _state.widget.fillOptions?.value ?? const FloodFillOptions(),
+        antiAlias:
+            (_state.widget.fillOptions?.value ?? const FloodFillOptions())
+                .antiAlias,
       ),
       // Layers below/above the active one composite around the
       // interactive view from the layer image cache — this is what makes

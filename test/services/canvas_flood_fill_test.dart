@@ -537,7 +537,7 @@ void main() {
       final dabs = buildRegionFillDabs(
         region: ring(),
         color: 0xFF3366CC,
-        options: const FloodFillOptions(expandPx: 0, antiAlias: false),
+        antiAlias: false,
       );
 
       // Along the top band, from the corner piece on one side across both
@@ -557,7 +557,7 @@ void main() {
       final dabs = buildRegionFillDabs(
         region: ring(),
         color: 0xFF000000,
-        options: const FloodFillOptions(expandPx: 0, antiAlias: true),
+        antiAlias: true,
       );
 
       for (var x = 8; x <= 41; x += 1) {
@@ -589,12 +589,12 @@ void main() {
     required CanvasSelectionShape shape,
     required int color,
     double opacity = 1.0,
-    FloodFillOptions options = const FloodFillOptions(),
+    bool antiAlias = true,
   }) => buildRegionFillDabs(
     region: CanvasSelectionRegion.shape(shape),
     color: color,
     opacity: opacity,
-    options: options,
+    antiAlias: antiAlias,
   );
 
   group('a shape fill', () {
@@ -610,7 +610,7 @@ void main() {
           bottom: 30,
         ),
         color: 0xFF3366CC,
-        options: const FloodFillOptions(expandPx: 0, antiAlias: false),
+        antiAlias: false,
       );
       expect(piecesAlphaAt(dabs, 25, 20), 255, reason: 'the middle');
       expect(
@@ -636,11 +636,11 @@ void main() {
         right: 10,
         bottom: 10,
       );
-      const options = FloodFillOptions(expandPx: 0, antiAlias: false);
+      const antiAlias = false;
       final full = shapeFill(
         shape: shape,
         color: 0xFF000000,
-        options: options,
+        antiAlias: antiAlias,
       );
       expect({for (final piece in full) piece.opacity}, {1.0},
           reason: 'unasked is unchanged');
@@ -649,7 +649,7 @@ void main() {
         shape: shape,
         color: 0xFF000000,
         opacity: 0.5,
-        options: options,
+        antiAlias: antiAlias,
       );
       expect({for (final piece in half) piece.opacity}, {0.5});
       expect(
@@ -668,7 +668,7 @@ void main() {
           bottom: 60,
         ),
         color: 0xFF000000,
-        options: const FloodFillOptions(expandPx: 0, antiAlias: false),
+        antiAlias: false,
       );
       expect(piecesAlphaAt(dabs, 30, 30), 255);
       expect(piecesAlphaAt(dabs, 2, 2), 0);
@@ -700,12 +700,12 @@ void main() {
       final hard = shapeFill(
         shape: shape,
         color: 0xFF000000,
-        options: const FloodFillOptions(expandPx: 0, antiAlias: false),
+        antiAlias: false,
       );
       final soft = shapeFill(
         shape: shape,
         color: 0xFF000000,
-        options: const FloodFillOptions(expandPx: 0, antiAlias: true),
+        antiAlias: true,
       );
       expect(piecesAlphaAt(hard, 10, 20), 255);
       expect(piecesAlphaAt(soft, 10, 20), lessThan(255));

@@ -956,7 +956,7 @@ void main() {
           pieces: () => regionFillPieces(
             region: region,
             color: 0xFFFF0000,
-            options: const FloodFillOptions(expandPx: 0, antiAlias: false),
+            antiAlias: false,
           ),
           blend: BrushBlendMode.color,
           selection: () => null,
@@ -1022,7 +1022,7 @@ void main() {
           pieces: () => regionFillPieces(
             region: region,
             color: 0xFFFF0000,
-            options: const FloodFillOptions(expandPx: 0, antiAlias: false),
+            antiAlias: false,
           ),
           blend: BrushBlendMode.color,
           selection: () => null,
@@ -1095,7 +1095,7 @@ void main() {
         pieces: () => regionFillPieces(
           region: region,
           color: 0xFFFF0000,
-          options: const FloodFillOptions(expandPx: 0, antiAlias: false),
+          antiAlias: false,
         ),
         blend: BrushBlendMode.color,
         selection: () => selection,

@@ -99,7 +99,7 @@ void main() {
               region: area,
               color: color,
               opacity: 1,
-              options: const FloodFillOptions(expandPx: 0, antiAlias: false),
+              antiAlias: false,
             ),
             viewport: seedFromRender(tester, CanvasViewport()),
           ),
