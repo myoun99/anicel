@@ -30,12 +30,13 @@ void main() {
     bool none = false,
     bool keepsAlpha = false,
     VoidCallback? onNone,
+    ThemeData? theme,
   }) async {
     final picked = <int>[];
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(
       MaterialApp(
-        theme: buildAppTheme(),
+        theme: theme ?? buildAppTheme(),
         home: Scaffold(
           body: Center(
             child: ColorSwatchButton(
@@ -166,6 +167,20 @@ void main() {
     expect(tester.getRect(key('color-picker-wheel')).top, wheel);
   });
 
+  /// The window's two words, each said on one line and running over
+  /// nothing.
+  void bothOnOneLine(WidgetTester tester) {
+    expect(tester.takeException(), isNull);
+    for (final button in ['color-picker-use-current', 'color-picker-reset']) {
+      final words = tester.renderObject<RenderParagraph>(
+        find.descendant(of: key(button), matching: find.anyRichText()),
+      );
+      final line = words.getMinIntrinsicHeight(double.infinity);
+      expect(words.size.height / line, moreOrLessEquals(1), reason: button);
+      expect(words.didExceedMaxLines, isFalse, reason: button);
+    }
+  }
+
   for (final language in AppLanguage.values) {
     testWidgets('🚨the widest window says both words on one line and runs '
         'over nothing — ${language.name}', (tester) async {
@@ -174,15 +189,37 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await open(tester, keepsAlpha: true, onNone: () {});
 
-      expect(tester.takeException(), isNull);
-      for (final button in ['color-picker-use-current', 'color-picker-reset']) {
-        final words = tester.renderObject<RenderParagraph>(
-          find.descendant(of: key(button), matching: find.anyRichText()),
-        );
-        final line = words.getMinIntrinsicHeight(double.infinity);
-        expect(words.size.height / line, moreOrLessEquals(1), reason: button);
-        expect(words.didExceedMaxLines, isFalse, reason: button);
-      }
+      bothOnOneLine(tester);
+    });
+
+    // The app's own word face is smaller than Material's labelLarge, so a
+    // window measured in the wrong one of the two was only too wide; a
+    // theme naming a wider one — spaced out, as tall as the app's, the row
+    // being of a fixed height — tells whose face the window measures.
+    testWidgets('a theme\'s word face is the one the window measures — '
+        '${language.name}', (tester) async {
+      AppText.settings.value = AppLanguageSettings(programLanguage: language);
+      await tester.binding.setSurfaceSize(const Size(1600, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final app = buildAppTheme();
+      await open(
+        tester,
+        keepsAlpha: true,
+        onNone: () {},
+        theme: app.copyWith(
+          textButtonTheme: TextButtonThemeData(
+            style: app.textButtonTheme.style!.copyWith(
+              textStyle: WidgetStatePropertyAll(
+                app.textButtonTheme.style!.textStyle!
+                    .resolve(const {})!
+                    .copyWith(letterSpacing: 4),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      bothOnOneLine(tester);
     });
   }
 }
