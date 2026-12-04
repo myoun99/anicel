@@ -16,6 +16,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/press_aftermath.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
@@ -351,11 +352,23 @@ void main() {
       // The drain is one serial walk: idle after a landing, it has done
       // with both requests.
       await pollUntil(() => landings > 0 && !store.debugBusy);
+      PressAftermath.debugMicros = () => 0;
+      PressAftermath.pressed();
+      addTearDown(() {
+        PressAftermath.debugMicros = null;
+        PressAftermath.forget();
+      });
       expect(
         keptOf(store, film),
         isNotNull,
         reason: '↩️the one live world was the timeline\'s, and the conte '
             'row\'s request died as a dead generation\'s',
+      );
+      expect(
+        PressAftermath.lines()[1],
+        startsWith(' +0 stand-in  '),
+        reason: 'H121: the tiles a paint lays standing in are heard after a '
+            'press',
       );
       expect(keptOf(store, timelineRow), isNotNull);
     });

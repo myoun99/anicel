@@ -508,7 +508,8 @@ class TimelineGridTileStore {
   /// which stand in for the span, scaled, while it is rastered
   /// ([_standInFor]) — each with the frames it holds — or null where they
   /// leave a frame of it bare. Asks for nothing: what [tileFor] answered
-  /// null for, the paint lays from these.
+  /// null for, the paint lays from these — heard after a press
+  /// ([PressAftermath]).
   List<TileStandIn>? standInFor({
     required TimelineTileRasterSource painter,
     required int spanStartIndex,
@@ -524,16 +525,18 @@ class TimelineGridTileStore {
         devicePixelRatio: devicePixelRatio,
       ),
     );
-    return parts == null
-        ? null
-        : [
-            for (final kept in parts)
-              (
-                picture: kept.entry.picture,
-                spanStartIndex: kept.spanStartIndex,
-                spanEndIndexExclusive: kept.entry.spanEndIndexExclusive,
-              ),
-          ];
+    if (parts == null) {
+      return null;
+    }
+    PressAftermath.heard(PressHeard.standIn);
+    return [
+      for (final kept in parts)
+        (
+          picture: kept.entry.picture,
+          spanStartIndex: kept.spanStartIndex,
+          spanEndIndexExclusive: kept.entry.spanEndIndexExclusive,
+        ),
+    ];
   }
 
   /// The tile [painter]'s row keeps for the span from [spanStartIndex] to

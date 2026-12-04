@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/core/press_aftermath.dart';
@@ -38,6 +39,15 @@ void main() {
     expect(rows[2], '');
   });
 
+  test('a notifier\'s change is named by who set it — past the setter and '
+      'the listener that heard it', () {
+    final channel = ValueNotifier<int>(0);
+    channel.addListener(_heardThePreview);
+    PressAftermath.pressed();
+    _theDragStep(channel);
+    expect(PressAftermath.lines()[1], startsWith(' +0 preview  _theDragStep'));
+  });
+
   test('each kind says its own word', () {
     PressAftermath.pressed();
     for (final what in PressHeard.values) {
@@ -74,3 +84,8 @@ void main() {
 }
 
 void _theSeatLanding() => PressAftermath.heard(PressHeard.changed);
+
+/// As the session's own listener on its drag preview is named.
+void _heardThePreview() => PressAftermath.heard(PressHeard.previewed);
+
+void _theDragStep(ValueNotifier<int> channel) => channel.value += 1;

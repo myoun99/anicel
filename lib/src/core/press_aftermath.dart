@@ -3,8 +3,8 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'call_chain.dart';
 import 'stroke_by_the_span.dart';
 
-/// What [PressAftermath] hears after a press: a session announcement, or a
-/// tile shown from before.
+/// What [PressAftermath] hears after a press: a session announcement, the
+/// drag preview written, or a tile shown from before.
 enum PressHeard {
   /// The session announced a change (`EditorSessionManager.notifyListeners`).
   changed('changed'),
@@ -13,12 +13,20 @@ enum PressHeard {
   /// (`EditorSessionManager.notifyStood`).
   stood('stood'),
 
+  /// The drag preview was written (`EditorSessionManager.dragPreview`): a
+  /// drag's step, as the rows it moves show it — no announcement carries
+  /// it.
+  previewed('preview'),
+
+  /// The drag preview was emptied: the rows show what the project holds.
+  previewGone('no preview'),
+
   /// A timeline grid row was shown a tile of the look it had before
   /// (`TimelineGridTileStore.tileFor`, its stale arm).
   stale('stale'),
 
-  /// A timeline grid row was shown another span's tile standing in
-  /// (`TimelineGridTileStore.tileFor`, its stand-in arm).
+  /// A timeline grid row was shown other spans' tiles standing in
+  /// (`TimelineGridTileStore.tileFor`'s stand-in arm, or `standInFor`).
   standIn('stand-in');
 
   const PressHeard(this.word);
@@ -48,8 +56,9 @@ enum PressHeard {
 /// find (12-01). What a hearing costs past the [kept]: the clock read; and
 /// one of the [kept], the stack taken — named only as the window writes it.
 abstract final class PressAftermath {
-  /// How many hearings are kept after a press.
-  static const int kept = 6;
+  /// How many hearings are kept after a press: what a held drag's press,
+  /// steps, release and what came between them call.
+  static const int kept = 8;
 
   /// How long after a press a hearing is kept: past the shape held still
   /// (F-642 — its press +1.26 s) and the drag's release.
@@ -68,13 +77,20 @@ abstract final class PressAftermath {
   /// What was heard since.
   static final List<_Heard> _heard = [];
 
-  /// The calls a hearing names past its own: the announcement's doors.
+  /// The calls a hearing names past its own: the doors it came through —
+  /// an announcement, a notifier's value set and the listener that heard
+  /// it, a tile asked for — and a closure, which names nothing.
   static const Set<String> _doors = {
     'heard',
     'notifyListeners',
     'notifyChanged',
     'notifyStood',
+    'value=',
+    '_heardThePreview',
     'tileFor',
+    'standInFor',
+    '_shownStandingIn',
+    '<anonymous closure>',
   };
 
   /// A press came now: heard anew from here.

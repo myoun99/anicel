@@ -307,6 +307,9 @@ class EditorSessionManager extends ChangeNotifier
     opacityVerbs.dragPreview.addListener(
       playbackRig.prerenderScheduler.notifyEditActivity,
     );
+    // H121 · F-642: who wrote the drag preview after a press — the one
+    // channel a drag's steps reach the rows by ([PressAftermath]).
+    dragPreview.addListener(_heardThePreview);
     // F-360: the rows' folds as the opened file holds them, before any
     // history change asks again.
     railView.readFolds(repository.currentProject);
@@ -3176,6 +3179,10 @@ class EditorSessionManager extends ChangeNotifier
   /// Value-only: per-step updates never fire a session notify.
   final ValueNotifier<TimelineDragPreview?> dragPreview =
       ValueNotifier<TimelineDragPreview?>(null);
+
+  void _heardThePreview() => PressAftermath.heard(
+    dragPreview.value == null ? PressHeard.previewGone : PressHeard.previewed,
+  );
 
   // --- Storyboard cut-trim edge drags --------------------------------------
 
