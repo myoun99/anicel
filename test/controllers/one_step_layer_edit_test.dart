@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/timeline_controller.dart';
+import 'package:anicel/src/models/block_marker.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/cut.dart';
 import 'package:anicel/src/models/cut_id.dart';
@@ -218,6 +219,34 @@ void main() {
       h.controller.selectFrameIndex(3); // cut-local 3 = global 13.
       h.controller.cutExposureForLayer(layerId: _se);
       expect(h.seLayer.timeline[10]!.length, 3);
+    });
+
+    test('🗣️I-186-Q3: a track-owned row\'s marker moves between the cells '
+        'its panel counts, SHIFTED by its offset', () {
+      final h = _Harness(
+        a: {0: _drawing('a', 3)},
+        b: {0: _drawing('b', 3)},
+        seTimeline: {
+          10: const TimelineExposure.drawing(
+            FrameId('se'),
+            length: 4,
+            markers: {0: BlockMarker()},
+          ),
+        },
+        seOffset: 10,
+      );
+
+      // Cut-local 0 = global 10, cut-local 2 = global 12.
+      expect(
+        h.controller
+            .layerWithMarkerMoved(_se, from: 0, to: 2)!
+            .timeline[10]!
+            .markers
+            .keys,
+        [2],
+      );
+      h.controller.moveMarker(_se, from: 0, to: 2);
+      expect(h.seLayer.timeline[10]!.markers.keys, [2]);
     });
   });
 
