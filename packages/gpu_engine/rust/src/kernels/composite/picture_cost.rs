@@ -29,6 +29,7 @@
 //! its canvas's 240 are —, as they are, and with three of them under a hand:
 //! each in a buffer with a float of four tiles over it, closed where it is
 //! ([`Step::CloseInPlace`]) — 🗣️유저 (the card): 「변형한다해도 행 두세개정도」.
+//! And three of them again under each composite variant ([`VARIANTS`]).
 //!
 //! What it says of a picture: the median of its walks and the GPU's work
 //! after them (wall), the time they took to return (their CPU — planning
@@ -59,6 +60,14 @@ const TIMES: usize = 15;
 /// Runs nobody times first: the device's clock comes up over its first
 /// seconds of work (show_cost.rs).
 const WARM: Duration = Duration::from_millis(1500);
+/// 🔬The composite variants ([`BY_VARIANT`]'s scenes are made under each
+/// too — composite.wgsl's `composite_variant`, their pixels wrong): what a
+/// GPU takes its time on is what leaving a part out gives back. Card
+/// a-transform-drag-over-folder-rows-draws-a-frame-in-a-third-of-a-second,
+/// 2026-12-05: the Surface's Arc 140V took 12–14 times the RTX 4080's over
+/// the same rows, each row a canvas's 3.6 ms there and 0.13 here.
+const VARIANTS: [(u32, &str); 4] = [(1, "no blend"), (2, "one row"), (3, "no read"), (4, "stored word")];
+const BY_VARIANT: [&str; 3] = ["five rows as they are", "cut 346 as planned, one walk", "68 rows of a sixth each"];
 
 fn canvas_tiles() -> (u32, u32) {
     (CANVAS.0.div_ceil(TILE), CANVAS.1.div_ceil(TILE))
@@ -342,10 +351,18 @@ fn what_a_picture_made_at_the_canvas_costs() {
         .collect();
     let places: Vec<TileAt> =
         (0..most).map(|at| TileAt { page: (at / A_WALK) as u16, slot: (at % A_WALK) as u16 }).collect();
+    let by_variant = VARIANTS.iter().flat_map(|&(variant, part)| {
+        scenes
+            .iter()
+            .filter(|scene| BY_VARIANT.contains(&scene.name))
+            .map(move |scene| (scene, variant, format!("{}, {part}", scene.name)))
+    });
+    let runs: Vec<(&Scene<'_>, u32, String)> =
+        scenes.iter().map(|scene| (scene, 0, scene.name.to_owned())).chain(by_variant).collect();
     // SAFETY: the engine is live.
     unsafe { gpu_engine_timed(*engine, true) };
     for said in [false, true] {
-        for scene in &scenes {
+        for (scene, variant, name) in &runs {
             let plan = Plan {
                 pages: scene.pages,
                 sets: scene.sets,
@@ -355,7 +372,7 @@ fn what_a_picture_made_at_the_canvas_costs() {
                 steps: &scene.steps,
                 mask: None,
                 stamps: None,
-                variant: 0,
+                variant: *variant,
             };
             // The tiles the plan lays on in its world, as a picture's are
             // (kept.rs, `Kept::made_in`).
@@ -368,7 +385,7 @@ fn what_a_picture_made_at_the_canvas_costs() {
                     let onto = Placed { pages: &onto_pages, at };
                     composite
                         .run_onto(engine, &plan, walk, scene.extent, onto, composite.widest())
-                        .unwrap_or_else(|| panic!("{}: {}", scene.name, last_error()));
+                        .unwrap_or_else(|| panic!("{name}: {}", last_error()));
                 }
                 let cpu = started.elapsed().as_secs_f64() * 1e3;
                 engine.wait().expect("wait for the GPU");
@@ -391,8 +408,7 @@ fn what_a_picture_made_at_the_canvas_costs() {
             let gpu = gpu / TIMES as f64;
             if said {
                 println!(
-                    "picture cost: {:<28} {:4} tiles · wall {:7.2} ms · cpu {:6.2} ms · gpu {gpu:7.2} ms ({submits} submits)",
-                    scene.name,
+                    "picture cost: {name:<28} {:4} tiles · wall {:7.2} ms · cpu {:6.2} ms · gpu {gpu:7.2} ms ({submits} submits)",
                     tiles.len(),
                     middle(walls),
                     middle(cpus),
