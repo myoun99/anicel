@@ -993,6 +993,8 @@ class _WorkspaceTabs {
           // existing flow (and test helper) keeps working.
           buttonKey: const ValueKey<String>('timeline-mode-timeline-button'),
           minContentHeight: _state._minContentHeightFor(tabId),
+          // F-440: what moves it up and down is the thick bar.
+          floorVerticalLane: timelineVerticalScrollbarWidth,
           locked: locked,
           // F-452: its bars are thick — the splitter may lie over them.
           sparesSplitters: false,
@@ -1108,6 +1110,8 @@ class _WorkspaceTabs {
           icon: Icons.movie_outlined,
           buttonKey: const ValueKey<String>('timeline-mode-storyboard-button'),
           minContentHeight: _state._minContentHeightFor(tabId),
+          // F-440: as the timeline's.
+          floorVerticalLane: timelineVerticalScrollbarWidth,
           locked: locked,
           // F-452: as the timeline's.
           sparesSplitters: false,

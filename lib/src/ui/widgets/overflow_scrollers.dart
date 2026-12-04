@@ -59,11 +59,23 @@ class OverflowScrollers extends StatefulWidget {
     super.key,
     this.minWidth = 0,
     this.minHeight = 0,
+    this.verticalLane,
     required this.child,
   });
 
   final double minWidth;
   final double minHeight;
+
+  /// The right lane's width where the body says one — the bar that moves it
+  /// up and down; the lane its scope gives where null.
+  ///
+  /// 🗣️F-440 (유저 2026-10-23): 「타임라인/콘티패널쪽은 세로 이동을 두꺼운거,
+  /// 가로를 얇은것」 — the timeline's and the conte's floor move them up and
+  /// down too. ↩️Their right lane stood at the dock's thin 8, under the 5
+  /// the region's edge grip lies over (F-452 lets it lie over their bars
+  /// because those are thick): a pointer on the thumb's middle took the
+  /// grip, and three pixels of the bar were left to it.
+  final double? verticalLane;
   final Widget child;
 
   @override
@@ -103,7 +115,7 @@ class _OverflowScrollersState extends State<OverflowScrollers> {
   Widget build(BuildContext context) {
     final lane = AppScrollbarLaneScope.of(context);
     final bottom = widget.minWidth > 0 ? lane : 0.0;
-    final right = widget.minHeight > 0 ? lane : 0.0;
+    final right = widget.minHeight > 0 ? widget.verticalLane ?? lane : 0.0;
     final behavior = ScrollConfiguration.of(context);
     // A STACK whose first child is always the body's, so a lane coming or
     // going (a dock tab folded to no floor) changes a padding and not the

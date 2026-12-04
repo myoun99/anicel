@@ -182,6 +182,40 @@ void main() {
       expect(tester.getSize(find.byKey(probe)), const Size(300, 200));
     });
 
+    testWidgets('a body that names the lane moving it up and down stands its '
+        'right lane at that width, the bottom one at its scope\'s (F-440: '
+        'the timeline\'s and the conte\'s)', (tester) async {
+      await tester.pumpWidget(
+        roomOf(
+          const Size(300, 200),
+          child: const OverflowScrollers(
+            minWidth: 200,
+            minHeight: 150,
+            verticalLane: AppScrollbarLane.thick,
+            child: SizedBox(key: probe, width: 10, height: 10),
+          ),
+        ),
+      );
+      expect(
+        tester.getRect(barsOn(Axis.vertical)),
+        const Rect.fromLTWH(
+          300 - AppScrollbarLane.thick,
+          0,
+          AppScrollbarLane.thick,
+          200 - AppScrollbarLane.thin,
+        ),
+      );
+      expect(
+        tester.getRect(barsOn(Axis.horizontal)),
+        const Rect.fromLTWH(
+          0,
+          200 - AppScrollbarLane.thin,
+          300 - AppScrollbarLane.thick,
+          AppScrollbarLane.thin,
+        ),
+      );
+    });
+
     testWidgets('a lane\'s bar scrolls the body under it — and is the only '
         'bar on it, while a list inside the body keeps the bar the app '
         'lays over it', (tester) async {

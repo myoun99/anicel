@@ -177,7 +177,8 @@ import 'timeline/timeline_grid_metrics.dart'
     show
         TimelineGridMetrics,
         timelineLayerControlsWidthFor,
-        timelineLayerRowHeightIn;
+        timelineLayerRowHeightIn,
+        timelineVerticalScrollbarWidth;
 import 'timeline/timeline_cel_content_source.dart'
     show TimelineCelContentSource;
 import 'timeline/timeline_frame_cells_row.dart' show TimelineFrameCellsRow;
