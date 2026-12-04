@@ -983,7 +983,7 @@ class Standing {
         // went whatever it held — the rule before F-263, 「moving to
         // another row drops it」.
         _timelineRow = swallower;
-        _rangeSelections.letTheBandGoOff(currentRow);
+        _bandLetGoOff();
         publishCurrentRow();
       case TrackRowAddress():
         break;
@@ -1360,11 +1360,7 @@ class Standing {
   /// Lets go of the ranges a seat on [layerId] leaves; whether any went. A
   /// band lives on the rows it COVERS: standing on a row outside them drops
   /// it — the cut's and the conte panel's over the track alike
-  /// ([RangeSelections.letTheBandGoOff]), asked of the row stood on in the
-  /// panel worked in ([currentRow]): a stand on the storyboard seats the
-  /// timeline too, and its band was the press's to keep ([standOnRow] asks
-  /// it of the storyboard's row). The lane selection lives on its one
-  /// layer.
+  /// ([_bandLetGoOff]). The lane selection lives on its one layer.
   ///
   /// ↩️F-263 (유저 2026-10-02): 「프레임 여러행,여러프레임 복수선택하고
   /// 이동하려고 클릭할때, 선택내의 현재 행을 클릭해야 이동시작가능함.
@@ -1379,7 +1375,7 @@ class Standing {
   /// panel's band stayed up past a stand outside it (card a-stand-outside-
   /// the-conte-band-keeps-it).
   bool _rangesLetGoOff(LayerId layerId) {
-    final band = _rangeSelections.letTheBandGoOff(currentRow);
+    final band = _bandLetGoOff();
     final lanes = _selection.laneRangeSelection.value;
     if (lanes == null || lanes.layerId == layerId) {
       return band;
@@ -1387,6 +1383,16 @@ class Standing {
     _rangeSelections.clearLaneRangeSelection();
     return true;
   }
+
+  /// Lets the band go that does not hold where the stand landed; whether it
+  /// did ([RangeSelections.letTheBandGoOff]). The cut's band is asked of
+  /// the timeline's row — a stand on the storyboard seats the timeline on
+  /// the cut's layer its row draws —, the conte panel's of the row stood on
+  /// in the panel worked in ([currentRow]).
+  bool _bandLetGoOff() => _rangeSelections.letTheBandGoOff(
+    cutRow: timelineStandingRow,
+    stoodOn: currentRow,
+  );
 
   /// Whether a stand changes more of a row than that it is stood on: a
   /// filter spares the row stood on, and a solo follows it.

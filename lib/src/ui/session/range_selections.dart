@@ -176,24 +176,33 @@ class RangeSelections {
     return false;
   }
 
-  /// Lets the live band go when it does not hold [row] — the row a stand
-  /// lands on (`Standing`); whether it did. A band lives on the rows it
-  /// covers, the cut's and the conte panel's over the track alike: the
-  /// cut's on its own rows, the track's on its rail's ([_trackBandHolds]).
+  /// Lets the live band go when it does not hold the row a stand lands on
+  /// (`Standing`); whether it did. A band lives on the rows it covers, the
+  /// cut's and the conte panel's over the track alike, each asked of its
+  /// own: the cut's of the timeline's row [cutRow], the track's of
+  /// [stoodOn] — the row stood on in the panel worked in, a cut's row by
+  /// the one the rail draws it on ([_trackBandHolds]).
   ///
   /// 🗣️a-stand-outside-the-conte-band-keeps-it-Q1 (유저 2026-12-04 「접기와
   /// 숨김은 두 띠 다 풀기」): a fold that swallows the row stood on and a
   /// hidden row's stand-in let both go as a press outside them does.
   /// ↩️The cut's band alone: the conte panel's stayed up past a stand on a
   /// row outside it.
-  bool letTheBandGoOff(TimelineRowAddress row) {
+  /// ↩️Both were asked of [stoodOn] (12-04, the same day): a press on the
+  /// conte panel's camera row asked the cut's band of the rail's row, which
+  /// no cut's band covers, and let it go under the drag that would carry
+  /// it.
+  bool letTheBandGoOff({
+    required TimelineRowAddress cutRow,
+    required TimelineRowAddress stoodOn,
+  }) {
     if (_selection.frameRangeSelection.value case final cells?
-        when !cells.coversRow(row)) {
+        when !cells.coversRow(cutRow)) {
       clearFrameRangeSelection();
       return true;
     }
     if (_selection.trackFrameRangeSelection.value case final band?
-        when !_trackBandHolds(band, row)) {
+        when !_trackBandHolds(band, stoodOn)) {
       _selection.clearStoryboardCutSelection();
       return true;
     }
