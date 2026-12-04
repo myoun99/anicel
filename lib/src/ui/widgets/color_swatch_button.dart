@@ -601,13 +601,12 @@ class _ColorPickerBodyState extends State<_ColorPickerBody> {
     required bool useCurrent,
     required bool reset,
   }) {
-    // In the face a TextButton resolves for itself: the theme's, else
-    // Material's own (a theme that names none still draws its labelLarge,
-    // letter spacing and all).
+    // In the face a TextButton resolves for itself, as the comma button
+    // reads it: the theme's, else M3's labelLarge (a theme that names none
+    // still draws it, letter spacing and all).
     final face =
-        (Theme.of(context).textButtonTheme.style?.textStyle ??
-                _wordButton.defaultStyleOf(context).textStyle)
-            ?.resolve(const {});
+        TextButtonTheme.of(context).style?.textStyle?.resolve(const {}) ??
+        Theme.of(context).textTheme.labelLarge;
     final words = TextMeasure(context, face ?? const TextStyle());
     return AnchoredPopupText.bodyPadding.horizontal +
         [
@@ -622,12 +621,6 @@ class _ColorPickerBodyState extends State<_ColorPickerBody> {
 
   static const EdgeInsets _actionPadding = EdgeInsets.symmetric(
     horizontal: 8,
-  );
-
-  /// Asked only for the style Material gives a word button by default.
-  static const TextButton _wordButton = TextButton(
-    onPressed: null,
-    child: SizedBox.shrink(),
   );
 
   /// A word button of the window's — lit by the reset law where it
