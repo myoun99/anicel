@@ -486,8 +486,8 @@ class BrushToolState {
     this.fillOpacity = 1.0,
     this.cutStampOpacity = 1.0,
     this.cutStampSpacing = 1.0,
-    this.cutDeletesSource = false,
-    this.cutSource = CanvasReadSource.layer,
+    this.cutDeletesSourceByTile = _freshCutDeletes,
+    this.cutSourceByTile = _freshCutSources,
     this.presetId,
     this.shown = BrushSettingsRow.shownByDefault,
   });
@@ -537,8 +537,14 @@ class BrushToolState {
         shapeOptions,
       ),
       fillOpacity: clampOpacity(fillOpacity),
-      cutDeletesSource: cutDeletesSource,
-      cutSource: cutSource,
+      cutDeletesSourceByTile: _freshCutDeletes.withTile(
+        cutToolTile(tool, cutShape),
+        cutDeletesSource,
+      ),
+      cutSourceByTile: _freshCutSources.withTile(
+        cutToolTile(tool, cutShape),
+        cutSource,
+      ),
       cutStampOpacity: clampOpacity(cutStampOpacity),
       cutStampSpacing: clampSpacing(cutStampSpacing),
       shown: shown,
@@ -913,17 +919,17 @@ class BrushToolState {
   /// The outline CUT drags out. See [selectShape].
   final CanvasShapeKind cutShape;
 
-  /// Whether a CUT takes what it cuts off the cel — 「원본 삭제」, the cut
-  /// tool's setting for every outline it cuts by and for 전체 잘라내기. Off,
-  /// a cut copies, as it always has.
+  /// Whether a CUT takes what it cuts off the cel — 「원본 삭제」, each cut
+  /// tile's own ([cutTile]). Off, a cut copies, as it always has.
   ///
   /// 🗣️I-90 (유저 2026-10-10): 「올가미잘라내기등 잘라내는 서브도구의
   /// 도구설정으로서 원본 삭제 불리언버튼 추가. 잘라내기시 해당 그림
   /// 없애는것」.
-  final bool cutDeletesSource;
+  bool get cutDeletesSource => cutDeletesSourceByTile.of(cutTile);
+  final PerTile<ToolTile, bool> cutDeletesSourceByTile;
 
-  /// What a CUT reads — the cut tool's 대상, for every outline it cuts by
-  /// and for 전체 잘라내기: the layer you stand on, or what is shown.
+  /// What a CUT reads — its 대상, each cut tile's own ([cutTile]): the
+  /// layer you stand on, or what is shown.
   ///
   /// 🗣️I-163 (유저 2026-11-05): 「잘라내기 서브도구들에 대상 고를수있도록
   /// 버튼배치. 대상 표시/레이어」 · Q1 「다른 이름으로 저장 한 장으로 통일」.
@@ -931,7 +937,25 @@ class BrushToolState {
   /// [CanvasReadSource.layer] is what a cut always read (유저 확정 「트랜스폼이나
   /// 이런 거 반영 안 한 진짜 순수 픽셀」), so a tool state that names none
   /// keeps it.
-  final CanvasReadSource cutSource;
+  CanvasReadSource get cutSource => cutSourceByTile.of(cutTile);
+  final PerTile<ToolTile, CanvasReadSource> cutSourceByTile;
+
+  /// The cut tile whose settings are read and written: 전체 잘라내기 when it
+  /// is in hand, else the cut by the outline it drags. 🗣️I-190-Q8 (유저
+  /// 2026-12-04): 「타일(서브도구)마다 전부 따로」. ↩️One set for every outline
+  /// and for 전체 잘라내기 (I-90 · I-163 asked it of 「잘라내기 서브도구들」).
+  ToolTile get cutTile => cutToolTile(tool, cutShape);
+
+  /// The cut tile [tool] stands on with [cutShape] remembered.
+  static ToolTile cutToolTile(CanvasTool tool, CanvasShapeKind cutShape) =>
+      tool == CanvasTool.cutWhole
+      ? (tool: CanvasTool.cutWhole, shape: null)
+      : (tool: CanvasTool.cut, shape: cutShape);
+
+  static const _freshCutDeletes = PerTile<ToolTile, bool>(false);
+  static const _freshCutSources = PerTile<ToolTile, CanvasReadSource>(
+    CanvasReadSource.layer,
+  );
 
   /// The outline SHAPE FILL drags out. See [selectShape].
   final CanvasShapeKind fillShape;
@@ -1387,6 +1411,8 @@ class BrushToolState {
     double? fillOpacity,
     bool? cutDeletesSource,
     CanvasReadSource? cutSource,
+    PerTile<ToolTile, bool>? cutDeletesSourceByTile,
+    PerTile<ToolTile, CanvasReadSource>? cutSourceByTile,
     double? cutStampOpacity,
     double? cutStampSpacing,
     Set<BrushSettingsRow>? shown,
@@ -1476,8 +1502,16 @@ class BrushToolState {
         shapeOptions,
       ),
       fillOpacity: clampOpacity(fillOpacity ?? this.fillOpacity),
-      cutDeletesSource: cutDeletesSource ?? this.cutDeletesSource,
-      cutSource: cutSource ?? this.cutSource,
+      cutDeletesSourceByTile: _onTile(
+        cutDeletesSourceByTile ?? this.cutDeletesSourceByTile,
+        cutToolTile(tool ?? this.tool, cutShape ?? this.cutShape),
+        cutDeletesSource,
+      ),
+      cutSourceByTile: _onTile(
+        cutSourceByTile ?? this.cutSourceByTile,
+        cutToolTile(tool ?? this.tool, cutShape ?? this.cutShape),
+        cutSource,
+      ),
       cutStampOpacity: clampOpacity(cutStampOpacity ?? this.cutStampOpacity),
       cutStampSpacing: clampSpacing(cutStampSpacing ?? this.cutStampSpacing),
       presetId: presetId,
@@ -1538,8 +1572,8 @@ class BrushToolState {
     shapeBlendModeByTile: shapeBlendModeByTile,
     shapeOptionsByTile: shapeOptionsByTile,
     fillOpacity: fillOpacity,
-    cutDeletesSource: cutDeletesSource,
-    cutSource: cutSource,
+    cutDeletesSourceByTile: cutDeletesSourceByTile,
+    cutSourceByTile: cutSourceByTile,
     cutStampOpacity: cutStampOpacity,
     cutStampSpacing: cutStampSpacing,
     presetId: presetId,
@@ -1681,8 +1715,8 @@ class BrushToolState {
           other.fillOpacity == fillOpacity &&
           other.cutStampOpacity == cutStampOpacity &&
           other.cutStampSpacing == cutStampSpacing &&
-          other.cutDeletesSource == cutDeletesSource &&
-          other.cutSource == cutSource &&
+          other.cutDeletesSourceByTile == cutDeletesSourceByTile &&
+          other.cutSourceByTile == cutSourceByTile &&
           // H25-again: which brush a state holds is part of the state — two
           // states wearing one shape under two names are not the same state.
           other.presetId == presetId &&
@@ -1702,8 +1736,8 @@ class BrushToolState {
     shapeBlendModeByTile,
     shapeOptionsByTile,
     fillOpacity,
-    cutDeletesSource,
-    cutSource,
+    cutDeletesSourceByTile,
+    cutSourceByTile,
     cutStampOpacity,
     cutStampSpacing,
     presetId,

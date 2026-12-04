@@ -11,8 +11,8 @@ import 'paint_tool_state_notifier.dart';
 /// the tool in hand, the brush each paint tool held, the tile each rail
 /// group was left on, the outline each tracing verb drags, the blend and
 /// the settings each shape-tool tile kept, the fill's and the stamp's
-/// blend and opacity, the stamp's spacing, whether a cut takes what it cuts
-/// and what it reads.
+/// blend and opacity, the stamp's spacing, whether each cut tile takes what
+/// it cuts and what it reads.
 ///
 /// 유저 2026-09-13: 「저장시 마지막으로 고른 툴 상태(무슨 브러시인지, 무슨
 /// 지우개인지, 채우기툴에서 뭐 골라져있는지 등) … 존재안하는게 있으면 해당
@@ -43,8 +43,8 @@ class ToolChoice {
     this.fillOpacity,
     this.cutStampOpacity,
     this.cutStampSpacing,
-    this.cutDeletesSource,
-    this.cutSource,
+    this.cutDeletesSourceByTile = const {},
+    this.cutSourceByTile = const {},
   });
 
   final CanvasTool? tool;
@@ -70,8 +70,11 @@ class ToolChoice {
   final double? fillOpacity;
   final double? cutStampOpacity;
   final double? cutStampSpacing;
-  final bool? cutDeletesSource;
-  final CanvasReadSource? cutSource;
+
+  /// Whether a cut takes what it cuts, and what it reads, by the cut tile
+  /// that kept them (I-190-Q8).
+  final Map<ToolTile, bool> cutDeletesSourceByTile;
+  final Map<ToolTile, CanvasReadSource> cutSourceByTile;
 
   Map<String, Object?> toJson() => {
     if (tool != null) 'tool': tool!.name,
@@ -105,8 +108,13 @@ class ToolChoice {
     if (fillOpacity != null) 'fillOpacity': fillOpacity,
     if (cutStampOpacity != null) 'cutStampOpacity': cutStampOpacity,
     if (cutStampSpacing != null) 'cutStampSpacing': cutStampSpacing,
-    if (cutDeletesSource != null) 'cutDeletesSource': cutDeletesSource,
-    if (cutSource != null) 'cutSource': cutSource!.name,
+    if (cutDeletesSourceByTile.isNotEmpty)
+      'cutDeletesSourceByTile': _byTileJson(
+        cutDeletesSourceByTile,
+        (deletes) => deletes,
+      ),
+    if (cutSourceByTile.isNotEmpty)
+      'cutSourceByTile': _byTileJson(cutSourceByTile, (source) => source.name),
   };
 
   /// The choice [json] holds; any part it does not hold readably is absent.
@@ -143,11 +151,16 @@ class ToolChoice {
     fillOpacity: _opacity(json['fillOpacity']),
     cutStampOpacity: _opacity(json['cutStampOpacity']),
     cutStampSpacing: _spacing(json['cutStampSpacing']),
-    cutDeletesSource: switch (json['cutDeletesSource']) {
-      final bool deletes => deletes,
-      _ => null,
-    },
-    cutSource: CanvasReadSource.values.asNameMap()[_string(json['cutSource'])],
+    cutDeletesSourceByTile: _byTile(
+      json['cutDeletesSourceByTile'],
+      _cutTiles,
+      (deletes) => deletes is bool ? deletes : null,
+    ),
+    cutSourceByTile: _byTile(
+      json['cutSourceByTile'],
+      _cutTiles,
+      (source) => CanvasReadSource.values.asNameMap()[_string(source)],
+    ),
   );
 }
 
@@ -186,6 +199,13 @@ List<ToolTile> _tilesOf(CanvasTool tool) => switch (canvasToolShapes(tool)) {
   [] => [(tool: tool, shape: null)],
   final shapes => [for (final shape in shapes) (tool: tool, shape: shape)],
 };
+
+/// The cut's tiles that keep its settings: one for each outline it cuts by,
+/// and 전체 잘라내기.
+final _cutTiles = [
+  ..._tilesOf(CanvasTool.cut),
+  ..._tilesOf(CanvasTool.cutWhole),
+];
 
 /// The name [tile] is written under: its tool, then the shape it drags
 /// after a slash where it drags one.
@@ -248,8 +268,8 @@ ToolChoice toolChoiceOf(PaintToolStateNotifier tools) {
     fillOpacity: live.fillOpacity,
     cutStampOpacity: live.cutStampOpacity,
     cutStampSpacing: live.cutStampSpacing,
-    cutDeletesSource: live.cutDeletesSource,
-    cutSource: live.cutSource,
+    cutDeletesSourceByTile: live.cutDeletesSourceByTile.kept,
+    cutSourceByTile: live.cutSourceByTile.kept,
   );
 }
 
@@ -292,8 +312,10 @@ void resumeToolChoice(
     fillOpacity: choice.fillOpacity,
     cutStampOpacity: choice.cutStampOpacity,
     cutStampSpacing: choice.cutStampSpacing,
-    cutDeletesSource: choice.cutDeletesSource,
-    cutSource: choice.cutSource,
+    cutDeletesSourceByTile: held.cutDeletesSourceByTile.keeping(
+      choice.cutDeletesSourceByTile,
+    ),
+    cutSourceByTile: held.cutSourceByTile.keeping(choice.cutSourceByTile),
   );
   for (final tile in choice.railTiles.values) {
     tools.value = tools.value.copyWith(tool: tile);

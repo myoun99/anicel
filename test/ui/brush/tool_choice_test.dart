@@ -24,8 +24,11 @@ void main() {
     fillOpacity: 0.5,
     cutStampOpacity: 1.0,
     cutStampSpacing: 0.5,
-    cutDeletesSource: true,
-    cutSource: CanvasReadSource.display,
+    cutDeletesSourceByTile: {(tool: CanvasTool.cutWhole, shape: null): true},
+    cutSourceByTile: {
+      (tool: CanvasTool.cut, shape: CanvasShapeKind.lasso):
+          CanvasReadSource.display,
+    },
   );
 
   test('a choice round-trips through its JSON, part by part', () {
@@ -44,8 +47,13 @@ void main() {
     expect(back.fillOpacity, 0.5);
     expect(back.cutStampOpacity, 1.0);
     expect(back.cutStampSpacing, 0.5, reason: "the stamp's spacing");
-    expect(back.cutDeletesSource, isTrue, reason: 'I-90 「원본 삭제」');
-    expect(back.cutSource, CanvasReadSource.display, reason: 'I-163 대상');
+    expect(back.cutDeletesSourceByTile, {
+      (tool: CanvasTool.cutWhole, shape: null): true,
+    }, reason: 'I-90 「원본 삭제」');
+    expect(back.cutSourceByTile, {
+      (tool: CanvasTool.cut, shape: CanvasShapeKind.lasso):
+          CanvasReadSource.display,
+    }, reason: 'I-163 대상');
   });
 
   test('nothing chosen writes nothing', () {
@@ -63,8 +71,8 @@ void main() {
       'fillOpacity': 1.5,
       'cutStampOpacity': 0.25,
       'cutStampSpacing': 40,
-      'cutDeletesSource': 'yes',
-      'cutSource': 'screen',
+      'cutDeletesSourceByTile': {'cutWhole': 'yes', 'cut/rect': true},
+      'cutSourceByTile': {'cut/rect': 'screen', 'cut/line': 'display'},
     });
     expect(back.tool, isNull, reason: 'a tool this build does not have');
     expect(
@@ -83,7 +91,13 @@ void main() {
     expect(back.fillOpacity, isNull, reason: 'past 1 is not an opacity');
     expect(back.cutStampOpacity, 0.25);
     expect(back.cutStampSpacing, isNull, reason: 'past 400% is not one');
-    expect(back.cutDeletesSource, isNull, reason: 'a word is not a switch');
-    expect(back.cutSource, isNull, reason: 'a 대상 this build does not have');
+    expect(back.cutDeletesSourceByTile, {
+      (tool: CanvasTool.cut, shape: CanvasShapeKind.rect): true,
+    }, reason: 'a word is not a switch');
+    expect(
+      back.cutSourceByTile,
+      isEmpty,
+      reason: 'a 대상 this build does not have, and a tile the cut has not',
+    );
   });
 }

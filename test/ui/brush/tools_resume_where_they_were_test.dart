@@ -66,7 +66,9 @@ void main() {
       reason: 'the fill group was left on the shape fill',
     );
     expect(choice.fillShape, CanvasShapeKind.ellipse);
-    expect(choice.cutDeletesSource, isTrue, reason: 'I-90 「원본 삭제」');
+    expect(choice.cutDeletesSourceByTile, {
+      (tool: CanvasTool.cut, shape: CanvasShapeKind.rect): true,
+    }, reason: 'I-90 「원본 삭제」, on the cut tile left on');
   });
 
   test('🚨a choice resumed into fresh tools lands every part', () {
@@ -83,7 +85,9 @@ void main() {
         railTiles: {CanvasTool.fill: CanvasTool.fillShape},
         fillShape: CanvasShapeKind.ellipse,
         fillOpacity: 0.5,
-        cutDeletesSource: true,
+        cutDeletesSourceByTile: {
+          (tool: CanvasTool.cut, shape: CanvasShapeKind.rect): true,
+        },
       ),
       brushFor: brushFor,
     );
