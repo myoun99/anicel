@@ -22,6 +22,8 @@ import 'package:anicel/src/ui/timeline/timeline_frame_geometry.dart';
 import 'package:anicel/src/ui/timeline/timeline_frame_span_layout.dart';
 import 'package:anicel/src/ui/timeline/timeline_row_cells_painter.dart'
     show timelineRowWritingAcross;
+import 'package:anicel/src/ui/timeline/timeline_row_run_labels_painter.dart'
+    show TimelineRowRunLabelsPainter;
 
 import '../../helpers/raster_parity.dart';
 import 'timeline_frame_geometry_probe.dart';
@@ -269,6 +271,28 @@ void main() {
       expect(
         find.byKey(const ValueKey<String>('timeline-block-marker-d-2')),
         findsOneWidget,
+      );
+    });
+
+    testWidgets('🚨a marker lies over its cells and under the lengths the '
+        'strip prints over them — on a block\'s last cell it hides no koma', (
+      tester,
+    ) async {
+      await mount(tester, marked());
+
+      final strip = find.ancestor(
+        of: find.byKey(const ValueKey<String>('timeline-block-marker-A-5')),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is CustomPaint &&
+              widget.foregroundPainter is TimelineRowRunLabelsPainter,
+        ),
+      );
+      expect(strip, findsOneWidget);
+      expect(
+        tester.widget<CustomPaint>(strip).painter,
+        isNotNull,
+        reason: 'its cells, under it',
       );
     });
 
