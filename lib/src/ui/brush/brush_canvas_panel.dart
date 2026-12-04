@@ -116,7 +116,7 @@ import '../theme/app_theme.dart';
 import '../../models/app_workspace_colors.dart';
 import '../widgets/color_swatch_button.dart';
 import '../../services/brush_poised_tip.dart';
-import 'brush_cursor_geometry.dart' show brushCursorShape;
+import 'brush_cursor_geometry.dart' show BrushCursorShape, brushCursorShape;
 import 'brush_cursor_painter.dart' show brushCursorLook, crosshairCursorLook;
 import 'drawing_cursor.dart';
 import 'eyedropper_swatch_painter.dart' show eyedropperSwatchLook;
@@ -1240,6 +1240,21 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   CanvasViewport get _viewShown =>
       _pictureUp.standing(_viewportState._viewport);
 
+  /// What [_viewShown] moves by: the picture standing at another view, and
+  /// the view itself ([_CanvasPanelViewport.moved]).
+  late final Listenable _viewShownMoves = Listenable.merge([
+    _pictureUp,
+    _viewportState.moved,
+  ]);
+
+  /// What the shell's panbars move by: [_viewShownMoves], but the view's
+  /// moves told after the frame where a layout made them — the bars stand
+  /// beside the viewport's ([_CanvasPanelViewport.movedForTheBars]).
+  late final Listenable _barsMoves = Listenable.merge([
+    _pictureUp,
+    _viewportState.movedForTheBars,
+  ]);
+
   // The book (F-201): the page its reader is on, kept true to the view.
   late final _CanvasPanelBook _bookState = _CanvasPanelBook(this);
 
@@ -1828,6 +1843,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     }
     _line.unbind();
     _pictureUp.dispose();
+    _viewportState.dispose();
     _idleAnts.dispose();
     _antsTold.dispose();
     _selectionFloat.dispose();
@@ -2180,7 +2196,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
         // something and walked away.
         child: RepaintBoundary(
           child: ListenableBuilder(
-          listenable: _pictureUp,
+          listenable: _viewShownMoves,
           builder: (context, _) => CustomPaint(
             painter:
                 SelectionAntsPainter(
@@ -2231,7 +2247,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
         child: _asideForTheContent(ListenableBuilder(
         listenable: Listenable.merge([
           widget.transformCelsUnderfootChanges,
-          _pictureUp,
+          _viewShownMoves,
         ]),
         builder: (context, _) => ValueListenableBuilder<TransformToolOptions>(
         valueListenable:

@@ -298,7 +298,7 @@ class _CanvasPanelLine implements GradientLine {
         listenable: Listenable.merge([
           trails,
           gradientTrail,
-          _state._pictureUp,
+          _state._viewShownMoves,
         ]),
         builder: (context, _) {
           final shown = _state._viewShown;

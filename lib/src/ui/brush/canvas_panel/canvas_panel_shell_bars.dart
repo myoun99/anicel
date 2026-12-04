@@ -306,7 +306,7 @@ class _CanvasPanelShellBars {
   CanvasViewport _live() => _state._viewportState._viewport;
 
   void _setViewportDuringPanbarDrag(CanvasViewport viewport) {
-    _state._rebuild(() => _state._viewportState._viewport = viewport.clamped());
+    _state._viewportState._viewport = viewport.clamped();
   }
 
   void _zoomInFromBar() => _state._viewportState._zoomStep(zoomIn: true);
