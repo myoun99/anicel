@@ -142,6 +142,15 @@
 # and names both as unasked; `crate`, which holds none, still runs past
 # every red. ⚠️The script before THIS fails 4 of the 6 there: its land
 # runs release and the Android check on after debug's red.
+# 🆕And the trunk's own packages (2026-12-04, a-landing-that-changes-the-
+# lock-leaves-the-main-checkout-unresolved — section 2, 238 checks in
+# all): a land, a bundle or a sync that moves the trunk's pubspec
+# resolves the trunk again, offline, and one that moves neither file asks
+# nothing; a trunk that does not resolve keeps the land and says so. The
+# stand-in `flutter` writes the app's resolution when its offline `pub
+# get` passes, as pub does. ⚠️The script before THIS fails 8 of the 16
+# there: it resolves nothing in the trunk, so the studio on it reads the
+# old list.
 #
 # usage: bash tool/lane_test.sh [<another lane.sh to try>]
 SCRIPT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lane.sh}"
@@ -159,16 +168,17 @@ echo "$(basename "$PWD") flutter $*" >> "$LANE_TEST_LOG"
 # LANE_TEST_FLUTTER says absent, a package of the app is not in the cache,
 # and an offline `pub get` of the app fails as pub does; absent_package, of
 # a package the app does not depend on; absent_trunk, of that one in the
-# trunk alone.
+# trunk alone; absent_trunk_app, of the app in the trunk alone.
 case " $* " in
   *" pub get "*) case " $* " in
       *" --offline "*)
         where=app; case " $* " in *" --directory "*) where=package ;; esac
         case "${LANE_TEST_FLUTTER:-ok}:$where:$(basename "$PWD")" in
-          absent:app:*|absent_package:package:*|absent_trunk:package:home)
+          absent:app:*|absent_package:package:*|absent_trunk:package:home|absent_trunk_app:app:home)
             echo "Because app depends on args any which doesn't exist (could not find package args in cache), version solving failed."
             exit 69 ;;
-        esac ;;
+        esac
+        [ "$where" = package ] || { mkdir -p .dart_tool; : > .dart_tool/package_config.json; } ;;
       *) echo "could download: flutter $*" >> "$LANE_TEST_LOG.downloads" ;;
     esac ;;
   *" --no-pub "*) ;;
@@ -317,7 +327,7 @@ cp "$(dirname "${BASH_SOURCE[0]}")/run.sh" "$(dirname "${BASH_SOURCE[0]}")/exe_s
 # And the packages the app does not depend on, with one to resolve.
 cp "$(dirname "${BASH_SOURCE[0]}")/resolve_packages.sh" "$E/home/tool/"
 mkdir -p "$E/home/packages/gpu_engine"; echo "name: gpu_engine" > "$E/home/packages/gpu_engine/pubspec.yaml"
-printf '.claude/\nbuild/\n' > "$E/home/.gitignore"
+printf '.claude/\nbuild/\n.dart_tool/\n' > "$E/home/.gitignore"
 git -C "$E/home" add -f tool/lane.sh tool/run.sh tool/exe_stamp.sh tool/machine_folder.sh tool/measure_window.sh tool/cargo_turn.sh \
   tool/crates_for_host.dart tool/source_brackets.dart tool/resolve_packages.sh \
   packages/gpu_engine/pubspec.yaml a.txt .gitignore 2>/dev/null
@@ -971,6 +981,51 @@ has "a stacked lane lands alone after the one below it landed" "$O" "merged work
 has "and says it laid its own commits alone" "$O" "its own commits alone"
 check "its own commit, once" \
   "$(git -C "$E/home" log --format=%s -4 master | tr '\n' ' ')" "t2 t1 two t1 one the trunk moves under t1 "
+
+say "2 THE TRUNK'S PACKAGES FOLLOW ITS PUBSPEC: a land, a bundle or a sync that moves it resolves the trunk again, offline — and one that moves neither file asks nothing"
+# The app's own offline resolution in checkout $1, as many times as it ran.
+resolved_in() { grep -c "^$1 flutter pub get --offline\$" "$LANE_TEST_LOG"; }
+# A resolution made now, and one made an hour before whatever comes next.
+fresh() { mkdir -p "$1/.dart_tool"; : > "$1/.dart_tool/package_config.json"; }
+stale() { fresh "$1"; touch -d '1 hour ago' "$1/.dart_tool/package_config.json"; }
+quiet "$E/home" open tn; commit "$HW/lane-tn" tn.txt "a lane that moves no pubspec"
+fresh "$E/home"; : > "$LANE_TEST_LOG"
+O=$(out "$E/home" land tn)
+has "a lane that moves no pubspec lands" "$O" "merged work/tn"
+check "and the trunk is not resolved again" "$(resolved_in home)" 0
+lacks "nor says so" "$O" "pubspec moved"
+quiet "$E/home" open tl; commit "$HW/lane-tl" pubspec.lock "a lock that moved"
+stale "$E/home"; : > "$LANE_TEST_LOG"
+O=$(out "$E/home" land tl)
+has "a lane that moves the lock lands" "$O" "merged work/tl"
+check "and the trunk is resolved again, once" "$(resolved_in home)" 1
+has "and says so" "$O" "the trunk's pubspec moved — its packages are resolved again, offline"
+quiet "$E/home" open ty; commit "$HW/lane-ty" pubspec.yaml "name: app"
+stale "$E/home"; : > "$LANE_TEST_LOG"
+O=$(out "$E/home" land ty)
+check "as it is when the lane moves the pubspec" "$(resolved_in home)" 1
+quiet "$E/home" open tf; commit "$HW/lane-tf" pubspec.lock "a lock the trunk cannot resolve"
+stale "$E/home"; : > "$LANE_TEST_LOG"
+O=$(LANE_TEST_FLUTTER=absent_trunk_app out "$E/home" land tf)
+has "a trunk that does not resolve keeps the land" "$O" "merged work/tf"
+has "and the land says it landed" "$O" "[exit 0]"
+has "and that the trunk's list is the old one" "$O" "did not resolve offline"
+has "and what fixes it" "$O" "till a Pub get there"
+quiet "$E/home" open tk1; commit "$HW/lane-tk1" pubspec.lock "a bundle's lock"
+quiet "$E/home" open tk2; commit "$HW/lane-tk2" tk2.txt "beside it"
+stale "$E/home"; : > "$LANE_TEST_LOG"
+O=$(out "$E/home" land tk1 tk2)
+has "a bundle that moves the lock lands" "$O" "merged tk1 tk2"
+check "and the trunk is resolved again, once for the bundle" "$(resolved_in home)" 1
+quiet "$E/away" sync; fresh "$E/away"; : > "$LANE_TEST_LOG"
+quiet "$E/away" sync
+check "an away machine's sync that moves no pubspec resolves nothing" "$(resolved_in away)" 0
+quiet "$E/home" open ts; commit "$HW/lane-ts" pubspec.lock "a lock the away machine takes"
+quiet "$E/home" land ts
+stale "$E/away"; : > "$LANE_TEST_LOG"
+O=$(out "$E/away" sync)
+check "and one that moves the lock resolves the away machine's trunk again" "$(resolved_in away)" 1
+has "and says so" "$O" "the trunk's pubspec moved — its packages are resolved again, offline"
 
 echo
 echo "== $FAILS failed"
