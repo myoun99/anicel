@@ -180,6 +180,12 @@ void main() {
       expect(find.byKey(transport), findsOneWidget);
       expect(tester.exportTransportBar, findsOneWidget);
       expect(find.byKey(turner), findsNothing);
+      expect(
+        tester.exportTransport.sound,
+        isNull,
+        reason: 'the export keeps no loudness of its own: its sound cell '
+            'stays where it is, off',
+      );
 
       await pump(tester, document(shape: ExportPreviewShape.book, pages: 3));
       expect(find.byKey(transport), findsOneWidget);
@@ -682,6 +688,8 @@ void main() {
       await pump(tester, document(pages: 3), enabled: false);
       expect(tester.exportTransport.playing, isFalse);
       expect(tester.exportTransport.onPlayPause, isNull);
+      expect(tester.exportTransport.onSeek, isNull, reason: 'its track');
+      expect(tester.exportTransport.onStep, isNull, reason: 'its steps');
       await tester.tap(
         find.byKey(const ValueKey<String>('export-transport-step-forward')),
         warnIfMissed: false,
