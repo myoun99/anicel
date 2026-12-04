@@ -8,8 +8,10 @@ import 'package:anicel/src/ui/panels/editor_panel_body.dart';
 import 'package:anicel/src/ui/panels/editor_panel_tabs.dart';
 import 'package:anicel/src/ui/panels/panel_collapsed_scope.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
+import 'package:anicel/src/ui/widgets/app_scrollbar.dart';
 import 'package:anicel/src/ui/widgets/content_scrollbar.dart';
 import 'package:anicel/src/ui/widgets/dock_edge_splitter.dart';
+import 'package:anicel/src/ui/widgets/overflow_scrollers.dart';
 import 'package:anicel/src/ui/widgets/static_raster.dart';
 
 import '../../helpers/rail_group_button.dart';
@@ -218,8 +220,9 @@ void main() {
       expect(body.bottom, group.bottom - 5);
     });
 
-    testWidgets('the timeline and the conte keep the whole region; the '
-        'region names the edges its grips are on, the folded one too', (
+    testWidgets('the timeline and the conte keep the whole region, their '
+        'floor\'s lane up and down the thick one; the region names the edges '
+        'its grips are on, the folded one too', (
       tester,
     ) async {
       await pumpHome(tester);
@@ -244,6 +247,27 @@ void main() {
         expect(content.left, left.left, reason: tab);
         expect(content.right, right.right, reason: tab);
         expect(content.top, height.top, reason: tab);
+        // F-440: what moves them up and down is the thick bar — their
+        // floor's lane too, so the grip lying over it leaves its middle
+        // to the thumb (a_pointer_on_a_scrollbar_takes_no_image_test).
+        final floorBar = tester.getRect(
+          find
+              .descendant(
+                of: find.descendant(
+                  of: region,
+                  matching: find.byType(OverflowScrollers),
+                ),
+                matching: find.byWidgetPredicate(
+                  (widget) =>
+                      widget is AppControllerScrollbar &&
+                      widget.axis == Axis.vertical,
+                ),
+              )
+              .last,
+        );
+        expect(floorBar.right, right.right, reason: tab);
+        expect(floorBar.width, AppScrollbarLane.thick, reason: tab);
+        expect(floorBar.center.dx, lessThan(right.left), reason: tab);
       }
 
       EdgeInsets edges() => tester
