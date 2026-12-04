@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/core/stroke_by_the_span.dart';
@@ -236,6 +237,83 @@ void main() {
       isNull,
       reason: 'what landed is the shape tool\'s own area, exactly',
     );
+  });
+
+  // 🗣️I-190-Q5 (유저 2026-12-04): 「뗀 뒤 회전 한 번(클립 스튜디오식) —
+  // 스위치로 켬」 — let go, the shape waits for its angle where it shows.
+  // The box (50,50)–(330,250) let go at (330,250): its middle is
+  // (190,150), and a hand at (90,290) has gone a quarter round it — the
+  // box then stands from (90,10) to (290,290).
+  group('「확정 후 각도 조정」', () {
+    final turnsAfter = plain.copyWith(turnsAfter: true);
+
+    Future<void> showsUntil(
+      WidgetTester tester,
+      Future<bool> Function() shown,
+    ) async {
+      for (var frame = 0; frame < 40 && !await shown(); frame++) {
+        await tester.pump();
+      }
+    }
+
+    testWidgets('let go, it stays shown and nothing lands — dropped, it '
+        'goes from the screen', (tester) async {
+      final env = await pumpPanel(tester, options: turnsAfter);
+      final steps = env.history.undoCount;
+      final gesture = await press(tester, const Offset(50, 50));
+      await moveTo(tester, gesture, const Offset(330, 250));
+      await showsUntil(tester, () async => env.overlay.hasStrokeContent);
+      await gesture.up();
+      await tester.pump();
+      expect(env.overlay.hasStrokeContent, isTrue, reason: 'it waits, shown');
+      expect(alphaAt(env.coordinator, 50, 50), 0, reason: 'nothing landed');
+      expect(env.history.undoCount, steps);
+
+      env.selection.abandonTrace();
+      await tester.pump();
+      await tester.pump();
+      expect(env.overlay.hasStrokeContent, isFalse, reason: 'dropped, gone');
+      expect(env.history.undoCount, steps);
+    });
+
+    testWidgets('🚨a hand going round turns what is shown, and the press '
+        'lays it as it shows', (tester) async {
+      final env = await pumpPanel(tester, options: turnsAfter);
+      final origin = tester.getTopLeft(find.byKey(layerKey));
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: origin);
+      addTearDown(mouse.removePointer);
+      await mouse.down(origin + const Offset(50, 50));
+      await tester.pump();
+      await mouse.moveTo(origin + const Offset(330, 250));
+      await showsUntil(tester, () async => env.overlay.hasStrokeContent);
+      await mouse.up();
+      await tester.pump();
+      Future<int> shownAt(int x, int y) =>
+          shownAlphaAt(tester, env.overlay, x, y);
+      expect(await shownAt(330, 150), isNonZero, reason: '⛔premise: let go');
+
+      await mouse.moveTo(origin + const Offset(90, 290));
+      await showsUntil(tester, () async => await shownAt(190, 10) != 0);
+      expect(await shownAt(190, 10), isNonZero, reason: 'its top, turned');
+      expect(await shownAt(330, 150), 0, reason: 'where its side stood');
+      expect(alphaAt(env.coordinator, 190, 10), 0, reason: 'nothing landed');
+
+      await mouse.down(origin + const Offset(90, 290));
+      await tester.pump();
+      await mouse.moveTo(origin + const Offset(300, 120));
+      await tester.pump();
+      await mouse.up();
+      await tester.pump();
+      expect(alphaAt(env.coordinator, 190, 10), isNonZero, reason: 'landed');
+      expect(alphaAt(env.coordinator, 330, 150), 0, reason: 'as shown');
+      expect(
+        env.selection.turningShape,
+        isNull,
+        reason: 'the press is spent on it: what the hand did after begins '
+            'nothing',
+      );
+    });
   });
 
   // 🚨card the-ui-isolate-still-waits-for-the-gpu-in-places-Q4 = A: the
