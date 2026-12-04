@@ -108,7 +108,7 @@ class MainCanvasBrushHost extends StatefulWidget {
     this.fillGradient,
     this.shapeFillDabsFor,
     this.shapeFillRangeFor,
-    this.selectionMaskOptions,
+    this.onSelectionMaskOptionsChanged,
     this.selectionPillRows,
     this.transformOptions,
     this.selectionCommands,
@@ -317,9 +317,9 @@ class MainCanvasBrushHost extends StatefulWidget {
   /// covers, held for its gradient.
   final FillRange? Function(CanvasSelectionRegion area)? shapeFillRangeFor;
 
-  /// Forwarded to [BrushCanvasPanel] (R26): the Select tool's lift-time
-  /// mask knobs.
-  final ValueNotifier<SelectionMaskOptions>? selectionMaskOptions;
+  /// Forwarded to [BrushCanvasPanel] (R26 · I-165): where the pill turns
+  /// the select tile's mask knobs.
+  final ValueChanged<SelectionMaskOptions>? onSelectionMaskOptionsChanged;
 
   /// Forwarded to [BrushCanvasPanel]: the rows the pill under a finished
   /// selection lays out right of its own four (I-191).
@@ -632,7 +632,7 @@ class _MainCanvasBrushHostState extends State<MainCanvasBrushHost> {
       fillGradient: widget.fillGradient,
       shapeFillDabsFor: widget.shapeFillDabsFor,
       shapeFillRangeFor: widget.shapeFillRangeFor,
-      selectionMaskOptions: widget.selectionMaskOptions,
+      onSelectionMaskOptionsChanged: widget.onSelectionMaskOptionsChanged,
       selectionPillRows: widget.selectionPillRows,
       transformOptions: widget.transformOptions,
       selectionCommands: widget.selectionCommands,

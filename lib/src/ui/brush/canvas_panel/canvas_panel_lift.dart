@@ -720,9 +720,7 @@ class _ConfirmRange {
           ),
       surface: surface,
       liftId: '${session.token}-${row.index}',
-      options:
-          _state.widget.selectionMaskOptions?.value ??
-          SelectionMaskOptions.none,
+      options: _state._brush.selectionMaskOptions,
     );
     if (lift == null) {
       return (from: surface, landing: null, laid: const []);

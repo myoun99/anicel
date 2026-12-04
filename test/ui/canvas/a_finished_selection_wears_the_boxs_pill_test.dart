@@ -4,8 +4,6 @@ import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
-import 'package:anicel/src/services/canvas_selection.dart'
-    show SelectionMaskOptions;
 import 'package:anicel/src/services/canvas_selection_region.dart';
 import 'package:anicel/src/services/canvas_selection_shape.dart';
 import 'package:anicel/src/services/history_manager.dart';
@@ -67,7 +65,7 @@ void main() {
   Future<
     ({
       CanvasSelectionCommands commands,
-      ValueNotifier<SelectionMaskOptions> mask,
+      ValueNotifier<BrushToolState> brush,
       ValueNotifier<TransformToolOptions> transform,
       Future<void> Function(CanvasTool tool) setTool,
     })
@@ -83,10 +81,8 @@ void main() {
     final history = HistoryManager();
     final sink = BrushEditCacheInvalidationSink();
     final commands = CanvasSelectionCommands();
-    final mask = ValueNotifier(SelectionMaskOptions.none);
     final transform = ValueNotifier(TransformToolOptions.defaults);
     final brush = ValueNotifier(BrushToolState.defaults.copyWith(tool: tool));
-    addTearDown(mask.dispose);
     addTearDown(transform.dispose);
     addTearDown(brush.dispose);
     final viewport = seedFromRender(tester, CanvasViewport());
@@ -105,7 +101,8 @@ void main() {
                 brushToolState: brush,
                 selectionCommands: commands,
                 viewport: viewport,
-                selectionMaskOptions: mask,
+                onSelectionMaskOptionsChanged: (options) => brush.value =
+                    brush.value.copyWith(selectionMaskOptions: options),
                 transformOptions: transform,
               ),
             ),
@@ -118,7 +115,7 @@ void main() {
     await pumpWith(tool);
     return (
       commands: commands,
-      mask: mask,
+      brush: brush,
       transform: transform,
       setTool: pumpWith,
     );
@@ -297,10 +294,14 @@ void main() {
     expect(lit(tester, selectionAntiAlias), isFalse);
 
     await press(tester, selectionAntiAlias);
-    expect(env.mask.value.antiAlias, isTrue);
+    expect(env.brush.value.selectionMaskOptions.antiAlias, isTrue);
     expect(lit(tester, selectionAntiAlias), isTrue);
 
-    env.mask.value = env.mask.value.copyWith(antiAlias: false);
+    env.brush.value = env.brush.value.copyWith(
+      selectionMaskOptions: env.brush.value.selectionMaskOptions.copyWith(
+        antiAlias: false,
+      ),
+    );
     await tester.pump();
     expect(lit(tester, selectionAntiAlias), isFalse, reason: 'the switch');
   });

@@ -607,7 +607,9 @@ void main() {
 
     // 삭제: a second drag cuts the right half back out.
     await env.setTool(CanvasTool.select);
-    env.commands.combineMode = SelectionCombineMode.subtract;
+    env.brush.value = env.brush.value.copyWith(
+      selectionCombineMode: SelectionCombineMode.subtract,
+    );
     await tester.pump();
     await dragOnLayer(tester, const Offset(70, 10), const Offset(140, 140));
 
@@ -5948,7 +5950,9 @@ void main() {
     expect(env.commands.hasSelection, isTrue);
 
     // In 갱신 (replace) mode the click-away deselect is back — Photoshop's.
-    env.commands.combineMode = SelectionCombineMode.replace;
+    env.brush.value = env.brush.value.copyWith(
+      selectionCombineMode: SelectionCombineMode.replace,
+    );
     await tester.pump();
     await tester.tapAt(
       tester.getTopLeft(find.byKey(layerKey)) + const Offset(150, 150),

@@ -5,6 +5,8 @@ import 'package:anicel/src/models/per_tile.dart';
 import 'package:anicel/src/models/shape_tool_options.dart';
 import 'package:anicel/src/services/canvas_flood_fill.dart';
 import 'package:anicel/src/services/canvas_read_source.dart';
+import 'package:anicel/src/services/canvas_selection.dart';
+import 'package:anicel/src/services/canvas_selection_region.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/paint_tool_state_notifier.dart';
 import 'package:anicel/src/ui/brush/tool_choice.dart';
@@ -349,6 +351,69 @@ void main() {
       final bucket = resumed.value.copyWith(tool: CanvasTool.fill);
       expect(bucket.activeBlendMode, BrushBlendMode.color);
       expect(bucket.activeOpacity, 0.5);
+    });
+  });
+
+  group('the selection', () {
+    final onTheRect = BrushToolState.defaults.copyWith(
+      tool: CanvasTool.select,
+    );
+    const soft = SelectionMaskOptions(featherPx: 8);
+
+    test('what is set on the rectangle selection stays there — the lasso '
+        'selection starts fresh, and keeps its own', () {
+      final set = onTheRect.copyWith(
+        selectionCombineMode: SelectionCombineMode.subtract,
+        selectionMaskOptions: soft,
+      );
+      expect(set.selectionCombineMode, SelectionCombineMode.subtract);
+      expect(set.selectionMaskOptions, soft);
+
+      final lasso = set.withShapeKind(
+        CanvasShapeKind.lasso,
+        forTool: CanvasTool.select,
+      );
+      expect(lasso.selectionCombineMode, SelectionCombineMode.defaultMode);
+      expect(lasso.selectionMaskOptions, SelectionMaskOptions.none);
+
+      final back = lasso
+          .copyWith(selectionCombineMode: SelectionCombineMode.replace)
+          .withShapeKind(CanvasShapeKind.rect, forTool: CanvasTool.select);
+      expect(back.selectionCombineMode, SelectionCombineMode.subtract);
+      expect(back.selectionMaskOptions, soft);
+      expect(
+        back
+            .withShapeKind(CanvasShapeKind.lasso, forTool: CanvasTool.select)
+            .selectionCombineMode,
+        SelectionCombineMode.replace,
+        reason: 'the lasso selection, its own',
+      );
+    });
+
+    test('a tool drawing in the selection reads what the selection\'s tile '
+        'holds', () {
+      final brush = onTheRect
+          .copyWith(selectionMaskOptions: soft)
+          .copyWith(tool: CanvasTool.brush);
+      expect(brush.selectionMaskOptions, soft);
+      expect(
+        brush.copyWith(cutShape: CanvasShapeKind.lasso).selectionMaskOptions,
+        soft,
+        reason: 'the cut\'s outline is not the selection\'s',
+      );
+    });
+
+    test('a state that differs on a tile it is not on is another state', () {
+      final set = onTheRect
+          .copyWith(selectionMaskOptions: soft)
+          .withShapeKind(CanvasShapeKind.lasso, forTool: CanvasTool.select);
+      final untouched = onTheRect.withShapeKind(
+        CanvasShapeKind.lasso,
+        forTool: CanvasTool.select,
+      );
+      expect(set.selectionMaskOptions, untouched.selectionMaskOptions);
+      expect(set, isNot(untouched));
+      expect(set.hashCode, isNot(untouched.hashCode));
     });
   });
 }

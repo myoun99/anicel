@@ -61,8 +61,6 @@ class ToolSettingsPanel extends StatelessWidget {
     super.key,
     required this.state,
     required this.onChanged,
-    this.selectionMaskOptions = SelectionMaskOptions.none,
-    this.onSelectionMaskOptionsChanged,
     this.transformOptions = TransformToolOptions.defaults,
     this.onTransformOptionsChanged,
     this.selectionCommands,
@@ -132,11 +130,6 @@ class ToolSettingsPanel extends StatelessWidget {
 
   final BrushToolState state;
   final ValueChanged<BrushToolState> onChanged;
-
-  /// R26 (C2): the Select tool's lift-time mask knobs (grow/shrink,
-  /// inward feather, edge AA).
-  final SelectionMaskOptions selectionMaskOptions;
-  final ValueChanged<SelectionMaskOptions>? onSelectionMaskOptionsChanged;
 
   /// The transform tool's knobs: mode, scale anchor, AA, mesh grid. A null
   /// handler shows them disabled — the convention the eyedropper's source
@@ -359,8 +352,6 @@ class ToolSettingsPanel extends StatelessWidget {
     CanvasTool.select => _SelectionSettings(
       state: state,
       onChanged: onChanged,
-      maskOptions: selectionMaskOptions,
-      onMaskOptionsChanged: onSelectionMaskOptionsChanged,
       selectionCommands: selectionCommands,
       traces: canvasTraces,
       pasteboard: pasteboard,
@@ -993,8 +984,6 @@ class _SelectionSettings extends StatelessWidget {
   const _SelectionSettings({
     required this.state,
     required this.onChanged,
-    required this.maskOptions,
-    required this.onMaskOptionsChanged,
     required this.selectionCommands,
     required this.traces,
     required this.pasteboard,
@@ -1003,8 +992,6 @@ class _SelectionSettings extends StatelessWidget {
 
   final BrushToolState state;
   final ValueChanged<BrushToolState> onChanged;
-  final SelectionMaskOptions maskOptions;
-  final ValueChanged<SelectionMaskOptions>? onMaskOptionsChanged;
   final CanvasSelectionCommands? selectionCommands;
   final CanvasTraces? traces;
   final PasteboardWall? pasteboard;
@@ -1018,7 +1005,9 @@ class _SelectionSettings extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final onMask = onMaskOptionsChanged;
+    final maskOptions = state.selectionMaskOptions;
+    void onMask(SelectionMaskOptions options) =>
+        onChanged(state.copyWith(selectionMaskOptions: options));
     final commands = selectionCommands;
     final wall = pasteboard;
     VoidCallback? invert(InvertReach reach) =>
@@ -1034,58 +1023,55 @@ class _SelectionSettings extends StatelessWidget {
       children: [
         // R26 #16: 갱신 / 추가 / 삭제 / 선택중 — how the next drag folds
         // into the region already selected. Default 추가 (유저 원문).
-        if (commands != null)
-          ListenableBuilder(
-            listenable: commands,
-            builder: (context, _) => _SelectionModeRow(
-              mode: commands.combineMode,
-              language: language,
-              onChanged: (mode) => commands.combineMode = mode,
-            ),
-          ),
-        if (onMask != null) ...[
-          ToolSettingRow.bar(
+        // Each select tile its own (I-190-Q8) — ↩️the selection's commands
+        // held one for every outline.
+        _SelectionModeRow(
+          mode: state.selectionCombineMode,
+          language: language,
+          onChanged: (mode) =>
+              onChanged(state.copyWith(selectionCombineMode: mode)),
+        ),
+        ToolSettingRow.bar(
+          label: AppText.strings.brGrowShrink,
+          bar: FieldSlider.cell(
+            key: const ValueKey<String>('selection-grow-slider'),
+            min: -20,
+            max: 20,
+            divisions: 40,
+            value: maskOptions.growPx.toDouble().clamp(-20, 20),
             label: AppText.strings.brGrowShrink,
-            bar: FieldSlider.cell(
-              key: const ValueKey<String>('selection-grow-slider'),
-              min: -20,
-              max: 20,
-              divisions: 40,
-              value: maskOptions.growPx.toDouble().clamp(-20, 20),
-              label: AppText.strings.brGrowShrink,
-              unit: ' px',
-              valueTextBuilder: (grow, derived) => grow == 0
-                  ? 'off'
-                  : '${grow > 0 ? '+' : ''}$derived',
-              onChanged: (value) =>
-                  onMask(maskOptions.copyWith(growPx: value.round())),
-            ),
-          ),
-          ToolSettingRow.bar(
-            label: AppText.strings.brFeather,
-            bar: FieldSlider.cell(
-              key: const ValueKey<String>('selection-feather-slider'),
-              min: 0,
-              max: 50,
-              divisions: 50,
-              value: maskOptions.featherPx.clamp(0, 50),
-              label: AppText.strings.brFeather,
-              unit: ' px',
-              valueTextBuilder: (feather, derived) =>
-                  feather <= 0 ? 'off' : derived,
-              onChanged: (value) => onMask(
-                maskOptions.copyWith(featherPx: value.roundToDouble()),
-              ),
-            ),
-          ),
-          SettingsSwitchRow(
-            tileKey: const ValueKey<String>('selection-anti-alias-switch'),
-            label: AppText.strings.brAntiAlias,
-            value: maskOptions.antiAlias,
+            unit: ' px',
+            valueTextBuilder: (grow, derived) => grow == 0
+                ? 'off'
+                : '${grow > 0 ? '+' : ''}$derived',
             onChanged: (value) =>
-                onMask(maskOptions.copyWith(antiAlias: value)),
+                onMask(maskOptions.copyWith(growPx: value.round())),
           ),
-        ],
+        ),
+        ToolSettingRow.bar(
+          label: AppText.strings.brFeather,
+          bar: FieldSlider.cell(
+            key: const ValueKey<String>('selection-feather-slider'),
+            min: 0,
+            max: 50,
+            divisions: 50,
+            value: maskOptions.featherPx.clamp(0, 50),
+            label: AppText.strings.brFeather,
+            unit: ' px',
+            valueTextBuilder: (feather, derived) =>
+                feather <= 0 ? 'off' : derived,
+            onChanged: (value) => onMask(
+              maskOptions.copyWith(featherPx: value.roundToDouble()),
+            ),
+          ),
+        ),
+        SettingsSwitchRow(
+          tileKey: const ValueKey<String>('selection-anti-alias-switch'),
+          label: AppText.strings.brAntiAlias,
+          value: maskOptions.antiAlias,
+          onChanged: (value) =>
+              onMask(maskOptions.copyWith(antiAlias: value)),
+        ),
         ToolSettingActions(
           lines: [
             ..._closePolygonLine(state.activeShapeKind, traces),

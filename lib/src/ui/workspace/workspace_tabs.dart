@@ -323,7 +323,9 @@ class _WorkspaceTabs {
     cameraDimOpacity: _state.widget.session.cameraViewMode.dim,
     expandedLaneLayerIds: _state.widget.session.railView.expandedLaneLayerIds,
     colorBackground: _state.widget.colorBackground,
-    selectionMaskOptions: _state._views._selectionMaskOptions,
+    // The pill's 안티앨리어스 (I-165) writes the select tile's own (I-190-Q8).
+    onSelectionMaskOptionsChanged: (options) => _state._brushTool.value =
+        _state._brushTool.value.copyWith(selectionMaskOptions: options),
     transformOptions: _state._transformOptions,
     eyedropperSource: _state._views._eyedropperSource,
     flipHud: _state.widget.flipHud,
@@ -650,10 +652,6 @@ class _WorkspaceTabs {
                     builder: (context) => ValueListenableBuilder<TransformToolOptions>(
                       valueListenable: _state._transformOptions,
                       builder: (context, transformOptions, _) =>
-                          ValueListenableBuilder<SelectionMaskOptions>(
-                            valueListenable:
-                                _state._views._selectionMaskOptions,
-                            builder: (context, maskOptions, _) =>
                                 ValueListenableBuilder<CanvasReadSource>(
                                   valueListenable:
                                       _state._views._eyedropperSource,
@@ -739,14 +737,6 @@ class _WorkspaceTabs {
                                                     .session
                                                     .activeLayerId,
                                               ),
-                                          selectionMaskOptions: maskOptions,
-                                          onSelectionMaskOptionsChanged:
-                                              (options) =>
-                                                  _state
-                                                          ._views
-                                                          ._selectionMaskOptions
-                                                          .value =
-                                                      options,
                                           transformOptions: transformOptions,
                                           onTransformOptionsChanged:
                                               (options) =>
@@ -790,7 +780,6 @@ class _WorkspaceTabs {
                                         ),
                                       ),
                                 ),
-                          ),
                     ),
                   ),
           ),

@@ -9,7 +9,6 @@ import 'package:anicel/src/models/brush_stamp_image.dart';
 import 'package:anicel/src/models/cut_piece.dart';
 import 'package:anicel/src/native/lost_screen.dart';
 import 'package:anicel/src/services/canvas_read_source.dart';
-import 'package:anicel/src/services/canvas_selection.dart';
 import 'package:anicel/src/services/cut_piece_slot.dart';
 import 'package:anicel/src/ui/brush/brush_stroke_live_preview.dart';
 import 'package:anicel/src/ui/brush/brush_stroke_preview_cache.dart';
@@ -58,7 +57,6 @@ Future<void> _pump(
         child: ToolSettingsPanel(
           state: BrushToolState.defaults.copyWith(tool: tool),
           onChanged: (_) {},
-          selectionMaskOptions: SelectionMaskOptions.none,
           eyedropperSource: CanvasReadSource.display,
           cutPieceSlot: slot,
         ),

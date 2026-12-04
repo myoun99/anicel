@@ -21,6 +21,8 @@ import '../../models/shape_tool_options.dart';
 import '../../models/brush_edit_canvas_input_settings.dart';
 import '../../services/canvas_flood_fill.dart' show FloodFillOptions;
 import '../../services/canvas_read_source.dart';
+import '../../services/canvas_selection.dart' show SelectionMaskOptions;
+import '../../services/canvas_selection_region.dart' show SelectionCombineMode;
 
 /// The strip's standing hand settings — the group whose members a tool
 /// either honours or has no use for (TP2). See [BrushToolState.supports].
@@ -490,6 +492,8 @@ class BrushToolState {
     this.cutStampSpacing = 1.0,
     this.cutDeletesSourceByTile = _freshCutDeletes,
     this.cutSourceByTile = _freshCutSources,
+    this.selectionCombineModeByTile = _freshCombineModes,
+    this.selectionMaskOptionsByTile = _freshMaskOptions,
     this.presetId,
     this.shown = BrushSettingsRow.shownByDefault,
   });
@@ -923,6 +927,38 @@ class BrushToolState {
   /// the shape held here, "restore the variant I last used" is just
   /// `tool: select` — no last-variant bookkeeping beside it.
   final CanvasShapeKind selectShape;
+
+  /// How the SELECTION's next drag folds into what is already selected —
+  /// 갱신 / 추가 / 삭제 / 선택중 (R26 #16, default 추가 — 유저 원문) — each
+  /// select tile its own ([selectTile]). ↩️It lived on the selection's
+  /// commands, one for every outline.
+  SelectionCombineMode get selectionCombineMode =>
+      selectionCombineModeByTile.of(selectTile);
+  final PerTile<ToolTile, SelectionCombineMode> selectionCombineModeByTile;
+
+  /// The SELECTION's lift-time mask knobs — grow/shrink, inward feather,
+  /// edge AA (R26) — each select tile its own ([selectTile]). ↩️They lived
+  /// beside the tool state, one set for every outline.
+  SelectionMaskOptions get selectionMaskOptions =>
+      selectionMaskOptionsByTile.of(selectTile);
+  final PerTile<ToolTile, SelectionMaskOptions> selectionMaskOptionsByTile;
+
+  /// The select tile whose settings are read and written: the selection by
+  /// the outline it drags. 🗣️I-190-Q8 (유저 2026-12-04): 「타일(서브도구)마다
+  /// 전부 따로 — 클립 스튜디오식」 — the rectangle selection and the lasso
+  /// selection keep their own.
+  ToolTile get selectTile => selectToolTile(selectShape);
+
+  /// The select tile of [selectShape].
+  static ToolTile selectToolTile(CanvasShapeKind selectShape) =>
+      (tool: CanvasTool.select, shape: selectShape);
+
+  static const _freshCombineModes = PerTile<ToolTile, SelectionCombineMode>(
+    SelectionCombineMode.defaultMode,
+  );
+  static const _freshMaskOptions = PerTile<ToolTile, SelectionMaskOptions>(
+    SelectionMaskOptions.none,
+  );
 
   /// The outline CUT drags out. See [selectShape].
   final CanvasShapeKind cutShape;
@@ -1459,6 +1495,10 @@ class BrushToolState {
     PerTile<ToolTile, BrushBlendMode>? fillBlendModeByTile,
     PerTile<ToolTile, double>? fillOpacityByTile,
     PerTile<ToolTile, FloodFillOptions>? fillOptionsByTile,
+    SelectionCombineMode? selectionCombineMode,
+    SelectionMaskOptions? selectionMaskOptions,
+    PerTile<ToolTile, SelectionCombineMode>? selectionCombineModeByTile,
+    PerTile<ToolTile, SelectionMaskOptions>? selectionMaskOptionsByTile,
     double? cutStampOpacity,
     double? cutStampSpacing,
     Set<BrushSettingsRow>? shown,
@@ -1571,6 +1611,16 @@ class BrushToolState {
         cutToolTile(tool ?? this.tool, cutShape ?? this.cutShape),
         cutSource,
       ),
+      selectionCombineModeByTile: _onTile(
+        selectionCombineModeByTile ?? this.selectionCombineModeByTile,
+        selectToolTile(selectShape ?? this.selectShape),
+        selectionCombineMode,
+      ),
+      selectionMaskOptionsByTile: _onTile(
+        selectionMaskOptionsByTile ?? this.selectionMaskOptionsByTile,
+        selectToolTile(selectShape ?? this.selectShape),
+        selectionMaskOptions,
+      ),
       cutStampOpacity: clampOpacity(cutStampOpacity ?? this.cutStampOpacity),
       cutStampSpacing: clampSpacing(cutStampSpacing ?? this.cutStampSpacing),
       presetId: presetId,
@@ -1634,6 +1684,8 @@ class BrushToolState {
     fillOptionsByTile: fillOptionsByTile,
     cutDeletesSourceByTile: cutDeletesSourceByTile,
     cutSourceByTile: cutSourceByTile,
+    selectionCombineModeByTile: selectionCombineModeByTile,
+    selectionMaskOptionsByTile: selectionMaskOptionsByTile,
     cutStampOpacity: cutStampOpacity,
     cutStampSpacing: cutStampSpacing,
     presetId: presetId,
@@ -1778,6 +1830,8 @@ class BrushToolState {
           other.cutStampSpacing == cutStampSpacing &&
           other.cutDeletesSourceByTile == cutDeletesSourceByTile &&
           other.cutSourceByTile == cutSourceByTile &&
+          other.selectionCombineModeByTile == selectionCombineModeByTile &&
+          other.selectionMaskOptionsByTile == selectionMaskOptionsByTile &&
           // H25-again: which brush a state holds is part of the state — two
           // states wearing one shape under two names are not the same state.
           other.presetId == presetId &&
@@ -1800,6 +1854,8 @@ class BrushToolState {
     fillOptionsByTile,
     cutDeletesSourceByTile,
     cutSourceByTile,
+    selectionCombineModeByTile,
+    selectionMaskOptionsByTile,
     cutStampOpacity,
     cutStampSpacing,
     presetId,

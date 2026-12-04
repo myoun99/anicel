@@ -71,10 +71,13 @@ void main() {
     final history = HistoryManager();
     final overlay = ActiveStrokeOverlayModel();
     addTearDown(overlay.dispose);
-    final brush = ValueNotifier(BrushToolState.defaults.copyWith(tool: tool));
+    final brush = ValueNotifier(
+      BrushToolState.defaults.copyWith(
+        tool: tool,
+        selectionMaskOptions: const SelectionMaskOptions(featherPx: 4),
+      ),
+    );
     addTearDown(brush.dispose);
-    final mask = ValueNotifier(const SelectionMaskOptions(featherPx: 4));
-    addTearDown(mask.dispose);
     final commands = CanvasSelectionCommands();
     final slot = CutPieceSlot();
     addTearDown(slot.dispose);
@@ -94,7 +97,6 @@ void main() {
               historyManager: history,
               brushToolState: brush,
               selectionCommands: commands,
-              selectionMaskOptions: mask,
               cutPieceSlot: slot,
               lastStroke: last,
               viewport: atRenderOne,

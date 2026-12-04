@@ -185,10 +185,6 @@ class CanvasSelectionCommands extends ChangeNotifier {
     notifySessionChanged();
   }
 
-  /// The mode a fresh marquee/lasso combines with [region] (R26 #16).
-  /// Default = 추가 (the user's stated default).
-  SelectionCombineMode _combineMode = SelectionCombineMode.defaultMode;
-
   /// 🚨THE SELECTION — what the USER chose. Null while the live shape is a
   /// tool's own implicit target (F-108 — the document's implicit flag).
   CanvasSelectionRegion? get region {
@@ -206,16 +202,6 @@ class CanvasSelectionCommands extends ChangeNotifier {
   /// True when a region is selected — the single truth the shortcuts, the
   /// paint clip and the ants all read.
   bool get hasRegion => region != null;
-
-  SelectionCombineMode get combineMode => _combineMode;
-
-  set combineMode(SelectionCombineMode mode) {
-    if (_combineMode == mode) {
-      return;
-    }
-    _combineMode = mode;
-    notifySessionChanged();
-  }
 
   /// Installs [region] as the live shape. The mounted layer pushes every
   /// committed change through here, and the history command's execute/undo

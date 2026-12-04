@@ -243,7 +243,7 @@ class EditorCanvasArea extends StatefulWidget {
     this.toolHold,
     this.expandedLaneLayerIds,
     this.colorBackground,
-    this.selectionMaskOptions,
+    this.onSelectionMaskOptionsChanged,
     this.transformOptions,
     this.eyedropperSource,
     this.onInvokeAction,
@@ -316,9 +316,9 @@ class EditorCanvasArea extends StatefulWidget {
   /// keeps "pick what you see".
   final ValueListenable<CanvasReadSource>? eyedropperSource;
 
-  /// The Select tool's lift-time mask knobs (R26); null keeps the
-  /// classic byte-preserving hard mask.
-  final ValueNotifier<SelectionMaskOptions>? selectionMaskOptions;
+  /// Where the pill under a finished selection turns the select tile's
+  /// mask knobs (R26 · I-165 · I-190-Q8); null refuses it.
+  final ValueChanged<SelectionMaskOptions>? onSelectionMaskOptionsChanged;
 
   /// The transform tool's settings (mode, scale anchor, resampler, mesh
   /// grid); null keeps the defaults.

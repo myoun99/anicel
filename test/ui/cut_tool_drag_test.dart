@@ -101,8 +101,6 @@ void main() {
     PieceGround Function()? pieceGround,
     int historyCap = HistoryManager.defaultMaxEntries,
   }) async {
-    final softness = ValueNotifier(maskOptions);
-    addTearDown(softness.dispose);
     final frameKeys = BrushCanvasFixture.createFrameKeys();
     final coordinator = BrushCanvasFixture.createCoordinator(
       frameKeys: frameKeys,
@@ -151,6 +149,7 @@ void main() {
                 cutStampSpacing: stampSpacing,
                 cutDeletesSource: cutDeletesSource,
                 cutSource: cutSource,
+                selectionMaskOptions: maskOptions,
               )),
               onCutShown: hostDrawsTheShown
                   ? (outline, {required takeWhatItCuts}) => shownCuts.add((
@@ -159,7 +158,6 @@ void main() {
                     ))
                   : null,
               selectionCommands: commands,
-              selectionMaskOptions: softness,
               pieceGround: pieceGround,
               cutPieceSlot: slot,
               rowAcceptsStrokes: rowTakesStrokes,

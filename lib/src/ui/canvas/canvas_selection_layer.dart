@@ -227,6 +227,8 @@ class CanvasSelectionLayer extends StatefulWidget {
     this.transformOptions = TransformToolOptions.defaults,
     this.onTransformOptionsChanged,
     this.maskOptions,
+    this.onMaskOptionsChanged,
+    this.combineMode,
     this.pillRows,
     this.oneFingerAction,
     required this.antsTold,
@@ -257,10 +259,18 @@ class CanvasSelectionLayer extends StatefulWidget {
   /// refused.
   final ValueChanged<TransformToolOptions>? onTransformOptionsChanged;
 
-  /// The Select tool's mask knobs (R26 #16), whose 안티앨리어스 the pill under
-  /// a finished selection turns — the settings' switch's own value (I-165).
-  /// Null: that button is refused.
-  final ValueNotifier<SelectionMaskOptions>? maskOptions;
+  /// The Select tool's mask knobs (R26 #16) — the select tile's own
+  /// (I-190-Q8) — whose 안티앨리어스 the pill under a finished selection
+  /// shows and turns through [onMaskOptionsChanged] (I-165). Null: that
+  /// button is refused.
+  final ValueListenable<SelectionMaskOptions>? maskOptions;
+
+  /// Where the pill's 안티앨리어스 writes [maskOptions]. Null: refused.
+  final ValueChanged<SelectionMaskOptions>? onMaskOptionsChanged;
+
+  /// How the next drag folds into what is selected (R26 #16) — the select
+  /// tile's own (I-190-Q8), asked at the fold. Null: 추가, the default.
+  final SelectionCombineMode Function()? combineMode;
 
   /// The rows the pill under a finished selection lays out right of its
   /// own four — the 색 편집 list's, where the host has one (I-191). Null:
@@ -3833,8 +3843,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
 
   /// The tool setting's mode, which no chord has overridden.
   SelectionCombineMode get _toolsFoldMode =>
-      widget.selectionCommands?.combineMode ??
-      SelectionCombineMode.defaultMode;
+      widget.combineMode?.call() ?? SelectionCombineMode.defaultMode;
 
   void _finishMarquee(MarqueeDrag drag) {
     drag.lift();
@@ -4299,7 +4308,10 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
             builder: (context, options, _) => _antiAliasButton(
               'selection-pill-anti-alias',
               on: options.antiAlias,
-              onChanged: (on) => mask.value = options.copyWith(antiAlias: on),
+              onChanged: switch (widget.onMaskOptionsChanged) {
+                final turn? => (on) => turn(options.copyWith(antiAlias: on)),
+                null => null,
+              },
             ),
           ),
         if (widget.pillRows case final rows?) _pillRowButtons(rows),

@@ -382,7 +382,7 @@ class BrushCanvasPanel extends StatefulWidget {
     this.shapeFillDabsFor,
     this.shapeFillRangeFor,
     this.runsAskedAhead,
-    this.selectionMaskOptions,
+    this.onSelectionMaskOptionsChanged,
     this.selectionPillRows,
     this.transformOptions,
     this.selectionCommands,
@@ -1028,10 +1028,11 @@ class BrushCanvasPanel extends StatefulWidget {
   /// does [fillRangeAt].
   final Future<void> Function(CanvasSelectionRegion region)? runsAskedAhead;
 
-  /// R26 (C2): the Select tool's lift-time mask knobs — read at lift, and
-  /// turned by the pill under a finished selection (I-165). Null/absent
-  /// keeps the classic byte-preserving hard mask.
-  final ValueNotifier<SelectionMaskOptions>? selectionMaskOptions;
+  /// Where the pill under a finished selection turns the select tile's
+  /// mask knobs (I-165) — the knobs themselves are [brushToolState]'s,
+  /// each select tile its own (I-190-Q8), read at lift. Null: that button
+  /// is refused.
+  final ValueChanged<SelectionMaskOptions>? onSelectionMaskOptionsChanged;
 
   /// The rows the pill under a finished selection lays out right of its own
   /// four ([CanvasSelectionLayer.pillRows]) — the 색 편집 list's on the
@@ -1609,7 +1610,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     // The softness is read where it is used, so nothing rebuilds this panel
     // when it moves — the one thing the ghost is made of that it has to
     // hear for itself ([_askTheGhostAgain]).
-    widget.selectionMaskOptions?.addListener(_askTheGhostAgain);
+    _hearTheMask();
     CanvasViewHold.held.addListener(_onViewHoldChanged);
     _line.bind();
     _viewportState._listenedViewport = _viewportState.viewportNotifier
@@ -2075,11 +2076,10 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       widget.selectionCommands,
       _selectionSeat.handleSelectionChannelChanged,
     );
-    rebindListener(
-      oldWidget.selectionMaskOptions,
-      widget.selectionMaskOptions,
-      _askTheGhostAgain,
-    );
+    if (!identical(oldWidget.brushToolState, widget.brushToolState)) {
+      _mask?.dispose();
+      _hearTheMask();
+    }
     _text.bind();
     // A host can hand over another brush to hear (the viewer's cut tool per
     // shape); the build this update leads to is the rebuild.
@@ -2370,8 +2370,9 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
                     final owner =>
                       (options) => owner.value = options,
                   },
-              maskOptions:
-                  widget.selectionMaskOptions,
+              maskOptions: _mask,
+              onMaskOptionsChanged: widget.onSelectionMaskOptionsChanged,
+              combineMode: () => _brush.selectionCombineMode,
               pillRows: widget.selectionPillRows,
               antsTold: _antsTold,
             ),
@@ -3082,10 +3083,26 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     };
   }
 
+  /// The select tile's mask knobs as [BrushCanvasPanel.brushToolState]
+  /// holds them (I-190-Q8) — what the ghost hears for itself
+  /// ([_askTheGhostAgain]) and the pill under a finished selection shows.
+  SliceOfValueListenable<BrushToolState, SelectionMaskOptions>? _mask;
+
+  void _hearTheMask() {
+    _mask = switch (widget.brushToolState) {
+      final tools? => SliceOfValueListenable(
+        tools,
+        (BrushToolState state) => state.selectionMaskOptions,
+      )..addListener(_askTheGhostAgain),
+      null => null,
+    };
+  }
+
   /// What the stamp's ghost listens to, let go: the aim and the softness
   /// it is cut at ([_showStampGhost], [_askTheGhostAgain]).
   void _stopAskingTheGhost() {
-    widget.selectionMaskOptions?.removeListener(_askTheGhostAgain);
+    _mask?.dispose();
+    _mask = null;
     _stampPreview.removeListener(_showStampGhost);
   }
 
@@ -3560,8 +3577,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
         placementOf:
             widget.cellPlacementOf ?? (_) => widget.interactiveContentPose,
         selection: widget.selectionCommands?.region,
-        options:
-            widget.selectionMaskOptions?.value ?? SelectionMaskOptions.none,
+        options: _brush.selectionMaskOptions,
       );
 
   /// 확정's normal-state half: the last drawing action, laid down again at

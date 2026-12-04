@@ -149,12 +149,11 @@ void main() {
         tool: CanvasTool.cutStamp,
         cutStampBlendMode: blend,
         cutStampOpacity: opacity,
+        // The selection's softness, as the tool settings would set it.
+        selectionMaskOptions: softness,
       ),
     );
     addTearDown(brush.dispose);
-    // The selection's softness, as the tool settings would set it.
-    final mask = ValueNotifier(softness);
-    addTearDown(mask.dispose);
     final commands = CanvasSelectionCommands();
     final slot = CutPieceSlot();
     addTearDown(slot.dispose);
@@ -178,7 +177,6 @@ void main() {
               historyManager: history,
               brushToolState: brush,
               selectionCommands: commands,
-              selectionMaskOptions: mask,
               cutPieceSlot: slot,
               pieceGround: pieceGround,
               viewport: atRenderOne,
@@ -207,7 +205,6 @@ void main() {
       history: history,
       overlay: overlay,
       brush: brush,
-      mask: mask,
       commands: commands,
       slot: slot,
       rebuild: build,
@@ -703,9 +700,11 @@ void main() {
 
     // The same marquee, softer — set where the tool settings set it, which
     // rebuilds nothing.
-    env.mask.value = const SelectionMaskOptions(
-      featherPx: 12,
-      antiAlias: true,
+    env.brush.value = env.brush.value.copyWith(
+      selectionMaskOptions: const SelectionMaskOptions(
+        featherPx: 12,
+        antiAlias: true,
+      ),
     );
     await pumpUntil(tester, () => !stillShows(env.overlay, atFour));
     expect(
@@ -960,7 +959,6 @@ typedef _Stage = ({
   HistoryManager history,
   ActiveStrokeOverlayModel overlay,
   ValueNotifier<BrushToolState> brush,
-  ValueNotifier<SelectionMaskOptions> mask,
   CanvasSelectionCommands commands,
   CutPieceSlot slot,
   Future<void> Function() rebuild,

@@ -665,10 +665,9 @@ void main() {
       final commands = await restTheBox(tester);
       tester
           .widget<BrushCanvasPanel>(find.byType(BrushCanvasPanel).first)
-          .selectionMaskOptions!
-          .value = const SelectionMaskOptions(
-        growPx: 2,
-      );
+          .onSelectionMaskOptionsChanged!(
+            const SelectionMaskOptions(growPx: 2),
+          );
       await tester.pump();
 
       final cut = debugSelectionLiftsBuilt;
