@@ -273,6 +273,33 @@ void main() {
   });
 
   group('EditorWorkspace tool library', () {
+    /// The library tile [key] (`sub-tool-<verb>-<tile>`), laid: a library
+    /// longer than its dock section lays its last tiles only once scrolled
+    /// near, at its end or its start — the cut's stamp, past the section's
+    /// end since the regular polygon (I-190-Q3).
+    Future<Finder> laidTile(WidgetTester tester, String key) async {
+      final tile = find.byKey(ValueKey<String>(key));
+      if (tile.evaluate().isEmpty) {
+        final verb = key.split('-')[2];
+        final list = tester.state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byKey(ValueKey<String>('tool-library-$verb')),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        final position = list.position;
+        position.jumpTo(
+          position.pixels < position.maxScrollExtent
+              ? position.maxScrollExtent
+              : position.minScrollExtent,
+        );
+        await tester.pumpAndSettle();
+      }
+      return tile;
+    }
+
     // TS3: 유저 — "라소 컷 골랐는데도 ui는 사각형컷을 가리키고있음. 동작
     // 자체는 라소컷으로 잘 작동하는데. 이거는 채우기툴쪽도 똑같은거 보니
     // 공통로직 손봐야할듯."
@@ -286,7 +313,7 @@ void main() {
     Future<bool> tileSelected(WidgetTester tester, String key) async {
       final tile = tester.widget<ListTile>(
         find.descendant(
-          of: find.byKey(ValueKey<String>(key)),
+          of: await laidTile(tester, key),
           matching: find.byType(ListTile),
           matchRoot: true,
         ),
@@ -397,9 +424,7 @@ void main() {
         find.byKey(const ValueKey<String>('sub-tool-cut-lasso')),
       );
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(const ValueKey<String>('sub-tool-cut-stamp')),
-      );
+      await tester.tap(await laidTile(tester, 'sub-tool-cut-stamp'));
       await tester.pumpAndSettle();
       expect(await tileSelected(tester, 'sub-tool-cut-stamp'), isTrue);
 
@@ -459,7 +484,7 @@ void main() {
       // Back to the grab tile, then nudge the POSE: the slot notifies for
       // that too, and taking it for a fresh cut would yank the tool out from
       // under the hand.
-      await tester.tap(find.byKey(const ValueKey<String>('sub-tool-cut-rect')));
+      await tester.tap(await laidTile(tester, 'sub-tool-cut-rect'));
       await tester.pumpAndSettle();
       slot.updatePose(scalePercent: 150);
       await tester.pumpAndSettle();
