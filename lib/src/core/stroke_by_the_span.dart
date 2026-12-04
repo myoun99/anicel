@@ -140,8 +140,8 @@ abstract final class StrokeByTheSpan {
 
   /// The stroke's overlay came to show none of the tiles it showed
   /// ([StrokeDid.cleared]) — the first time since the press kept with who
-  /// emptied it, the calls it came down nearest first, in a line no wider
-  /// than a row ([lines]).
+  /// emptied it, the calls it came down nearest first, in rows no wider
+  /// than a row of the counts ([lines]).
   /// 🔬F-642 (검증/서피스 2026-12-04 09:3x, a Surface Pro 11, a profile
   /// build of 9ba0eac82): a rectangle dragged 0.45 s and held went from the
   /// screen as the overlay emptied at its press +1150–1200 ms, six of six,
@@ -150,42 +150,62 @@ abstract final class StrokeByTheSpan {
   static void emptied() {
     did(StrokeDid.cleared);
     final at = _pressedAt;
-    if (at != null && _emptiedFirst == null) {
-      final head = '$_emptiedHead+${(_micros() - at) ~/ 1000} ms  ';
-      _emptiedFirst =
-          head + _callersOf(StackTrace.current, _rowWidth - head.length);
+    if (at != null && _emptiedRows == null) {
+      _emptiedRows = _rowsOf(
+        '$_emptiedHead+${(_micros() - at) ~/ 1000} ms  ',
+        _membersOf(StackTrace.current).skip(2),
+      );
     }
   }
 
-  /// What the line of [emptied] starts with ([lines]).
+  /// What the rows of [emptied] start with ([lines]): the first, and each
+  /// after it.
   static const String _emptiedHead = ' emptied by ';
+  static const String _emptiedGoesOn = '   < ';
+
+  /// How many rows [emptied] is written in ([lines]).
+  /// 🔬F-642 (검증/서피스 2026-12-04 14:2x, a Surface Pro 11, a profile
+  /// build of 880c9c149): one row said 「reset < resetOverlay」 six of six
+  /// — the call that asked for it was named past what the row held, and
+  /// eleven calls ask it. ↩️One till then.
+  static const int _emptiedRowCount = 2;
 
   /// How wide a row is written ([lines]) — the debug window's column holds
   /// it whole on the Galaxy Tab (`the_debug_window_fits_the_galaxy_tab_
-  /// test.dart`), and the line of [emptied] keeps within it.
+  /// test.dart`), and the rows of [emptied] keep within it.
   static const int _rowWidth = 1 + 7 + spans;
 
-  /// The line of [emptied], once the overlay emptied since the press.
-  static String? _emptiedFirst;
+  /// The rows of [emptied], once the overlay emptied since the press.
+  static List<String>? _emptiedRows;
 
-  /// The calls [trace] came down, nearest first — past [emptied] and the
-  /// one that told it — by their members' names, as many whole as [room]
-  /// holds, one at least.
-  static String _callersOf(StackTrace trace, int room) {
-    final names = [
-      for (final frame in trace.toString().split('\n'))
-        if (RegExp(r'^#\d+\s+(.+?) \(').firstMatch(frame) case final named?)
-          named.group(1)!.split('.').last,
-    ].skip(2);
-    var said = '';
+  /// The calls [trace] came down, nearest first, by their members' names.
+  static List<String> _membersOf(StackTrace trace) => [
+    for (final frame in trace.toString().split('\n'))
+      if (RegExp(r'^#\d+\s+(.+?) \(').firstMatch(frame) case final named?)
+        named.group(1)!.split('.').last,
+  ];
+
+  /// [head], then [names] — each whole, one at least a row — in as many of
+  /// [_emptiedRowCount] rows as they take, none wider than [_rowWidth] but
+  /// for a name that is, each after the first begun [_emptiedGoesOn].
+  static List<String> _rowsOf(String head, Iterable<String> names) {
+    final rows = <String>[];
+    var row = head;
+    var named = false;
     for (final name in names) {
-      final more = said.isEmpty ? name : '$said < $name';
-      if (said.isNotEmpty && more.length > room) {
-        break;
+      final more = named ? '$row < $name' : '$row$name';
+      if (!named || more.length <= _rowWidth) {
+        row = more;
+        named = true;
+        continue;
       }
-      said = more;
+      rows.add(row);
+      if (rows.length == _emptiedRowCount) {
+        return rows;
+      }
+      row = '$_emptiedGoesOn$name';
     }
-    return said;
+    return [...rows, row];
   }
 
   /// [what] happened at [micros] of the wall's clock, [times] over:
@@ -215,7 +235,8 @@ abstract final class StrokeByTheSpan {
         'lift ${_liftedAfter == null ? '—' : '${_liftedAfter! ~/ 1000} ms'}',
     for (final what in StrokeDid.values)
       ' ${what.row.padRight(7)}${_row(what).map(_mark).join()}',
-    _emptiedFirst ?? '$_emptiedHead—',
+    for (var row = 0; row < _emptiedRowCount; row += 1)
+      _emptiedRows?.elementAtOrNull(row) ?? (row == 0 ? '$_emptiedHead—' : ''),
   ];
 
   static String _mark(int count) => switch (count) {
@@ -228,7 +249,7 @@ abstract final class StrokeByTheSpan {
   static void forget() {
     _pressedAt = null;
     _liftedAfter = null;
-    _emptiedFirst = null;
+    _emptiedRows = null;
     zeroBytes(_counted.buffer.asUint8List());
   }
 }

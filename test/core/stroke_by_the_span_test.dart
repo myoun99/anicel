@@ -26,6 +26,12 @@ void main() {
     (line) => line.startsWith(' ${what.row.padRight(7)}'),
   );
 
+  /// The rows of who emptied the overlay: the last two.
+  List<String> emptiedRows() {
+    final lines = StrokeByTheSpan.lines();
+    return lines.sublist(lines.length - 2);
+  }
+
   test('every row is there with no stroke pressed, none counted and no '
       'lift — and what happens before a press is no stroke\'s', () {
     StrokeByTheSpan.did(StrokeDid.points);
@@ -33,8 +39,8 @@ void main() {
 
     final lines = StrokeByTheSpan.lines();
     expect(lines.first, 'STROKE  by 50 ms  lift —');
-    expect(lines, hasLength(1 + StrokeDid.values.length + 1));
-    expect(lines.last, ' emptied by —');
+    expect(lines, hasLength(1 + StrokeDid.values.length + 2));
+    expect(emptiedRows(), [' emptied by —', '']);
     for (final what in StrokeDid.values) {
       expect(
         rowOf(what),
@@ -136,7 +142,7 @@ void main() {
       'is written with how long after it came and who emptied it — none '
       'before a press, none after a press anew', () {
     _emptiedBy();
-    expect(StrokeByTheSpan.lines().last, ' emptied by —');
+    expect(emptiedRows(), [' emptied by —', '']);
 
     StrokeByTheSpan.pressed();
     now = pressedAt + span * 23 + 1234;
@@ -146,27 +152,38 @@ void main() {
 
     expect(StrokeByTheSpan.counted(StrokeDid.cleared)[23], 1);
     expect(StrokeByTheSpan.counted(StrokeDid.cleared)[40], 1);
-    final line = StrokeByTheSpan.lines().last;
-    expect(line, startsWith(' emptied by +1151 ms  _emptiedBy < '));
+    expect(
+      emptiedRows().first,
+      startsWith(' emptied by +1151 ms  _emptiedBy < '),
+    );
 
     StrokeByTheSpan.pressed();
-    expect(StrokeByTheSpan.lines().last, ' emptied by —');
+    expect(emptiedRows(), [' emptied by —', '']);
   });
 
   // The debug window's column holds a row whole on the Galaxy Tab
   // (the_debug_window_fits_the_galaxy_tab_test.dart): the line of who
   // emptied it runs no wider, and names its calls whole.
-  test('the line of who emptied the overlay is no wider than a row, its '
-      'calls named whole, the nearest first', () {
+  // 🔬F-642 (검증/서피스 12-04 14:2x): one row said 「reset < resetOverlay」
+  // and the call that asked for it went on past it.
+  test('the rows of who emptied the overlay are no wider than a row, its '
+      'calls named whole, the nearest first — those past the first row on '
+      'the second', () {
     StrokeByTheSpan.pressed();
     now = pressedAt + span * 30;
     _emptiedThroughACallWithAVeryLongName();
 
-    final line = StrokeByTheSpan.lines().last;
+    final [first, second] = emptiedRows();
     final row = rowOf(StrokeDid.cleared);
-    expect(line.length, lessThanOrEqualTo(row.length), reason: line);
-    final named = line.substring(' emptied by +1500 ms  '.length).split(' < ');
-    expect(named.first, '_aCallerWhoseNameIsLongToo');
+    for (final line in [first, second]) {
+      expect(line.length, lessThanOrEqualTo(row.length), reason: line);
+    }
+    expect(first, ' emptied by +1500 ms  _aCallerWhoseNameIsLongToo');
+    expect(second, startsWith('   < _emptiedThroughACallWithAVeryLongName'));
+    final named = [
+      ...first.substring(' emptied by +1500 ms  '.length).split(' < '),
+      ...second.substring('   < '.length).split(' < '),
+    ];
     expect(
       named,
       everyElement(isNot(contains('.'))),
@@ -175,15 +192,16 @@ void main() {
   });
 
   test('a nearest call named past what the row holds is named still — '
-      'the line names one at least', () {
+      'a row names one at least', () {
     StrokeByTheSpan.pressed();
     _aNearestCallerWhoseNameRunsPastWhatTheRowHolds();
 
-    final line = StrokeByTheSpan.lines().last;
+    final [first, second] = emptiedRows();
     expect(
-      line,
+      first,
       ' emptied by +0 ms  _aNearestCallerWhoseNameRunsPastWhatTheRowHolds',
     );
+    expect(second, startsWith('   < '));
   });
 }
 

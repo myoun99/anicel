@@ -40,7 +40,10 @@ void main() {
   int cleared() => StrokeByTheSpan.counted(StrokeDid.cleared).first;
 
   /// Who the span says emptied the overlay first ([StrokeByTheSpan.emptied]).
-  String emptiedBy() => StrokeByTheSpan.lines().last;
+  String emptiedBy() {
+    final lines = StrokeByTheSpan.lines();
+    return lines[lines.length - 2];
+  }
 
   test('an overlay that showed tiles and is reset is counted emptied; one '
       'that showed none is not', () {
