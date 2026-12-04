@@ -8,25 +8,38 @@
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::ffi::c_void;
+use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::thread;
+use std::time::{Duration, Instant};
 
 use super::{Head, qa_tile_alloc, qa_tile_blocks_held, qa_tile_blocks_laid, qa_tile_free};
 
 /// This test binary's allocator: the system's, counting the bytes each
 /// thread holds of it at a block's alignment — what the blocks' doors ask
-/// of the allocator and give back to it, read where no list can be.
+/// of the allocator and give back to it, read where no list can be — and
+/// the bytes the process holds of it at the one size a test watches.
 struct Counting;
 
 thread_local! {
-    /// Bytes this thread asked for at a head's alignment and has not given
-    /// back. Const-made and of no destructor: the allocator reads it.
+    /// Bytes this thread asked for at a head's alignment and gave back
+    /// itself — what it gave back less what it asked for, negated. Const-
+    /// made and of no destructor: the allocator reads it.
     static HELD_HERE: Cell<i64> = const { Cell::new(0) };
 }
+
+/// The size of the allocations [`HELD_AT_WATCHED`] counts, whichever
+/// thread makes or gives them back. One test watches, at a size of its
+/// own.
+static WATCHED: AtomicUsize = AtomicUsize::new(0);
+static HELD_AT_WATCHED: AtomicI64 = AtomicI64::new(0);
 
 fn counted(layout: Layout, by: i64) {
     if layout.align() == align_of::<Head>() {
         // A thread being torn down counts nothing: no test reads it then.
         let _ = HELD_HERE.try_with(|held| held.set(held.get() + by * layout.size() as i64));
+        if layout.size() == WATCHED.load(Ordering::SeqCst) {
+            HELD_AT_WATCHED.fetch_add(by * layout.size() as i64, Ordering::SeqCst);
+        }
     }
 }
 
@@ -80,27 +93,43 @@ fn a_block_is_its_holder_s_to_write_and_aligned_for_a_pixel() {
     free(block);
 }
 
+/// What the process holds at the watched size once the freeing thread has
+/// given back what it was handed — `expected`, or what it held after a
+/// while that no turn of it takes.
+fn held_at_watched_settled(expected: i64) -> i64 {
+    let until = Instant::now() + Duration::from_secs(10);
+    while HELD_AT_WATCHED.load(Ordering::SeqCst) != expected && Instant::now() < until {
+        thread::sleep(Duration::from_millis(1));
+    }
+    HELD_AT_WATCHED.load(Ordering::SeqCst)
+}
+
 // 유저 2026-11-21 (cel-originals Q7): 「타일풀은 아예 없애는걸로 가자」.
+// And the hand that frees gives nothing back itself: a tile's finalizer
+// frees inside a collection (the crate, 저장 2026-12-05).
 #[test]
-fn a_freed_block_goes_back_to_the_allocator_and_waits_for_no_ask() {
+fn a_freed_block_goes_back_to_the_allocator_off_the_freeing_hand_and_waits_for_no_ask() {
     const SIZE: i64 = 77_780;
     let of_a_block = SIZE + size_of::<Head>() as i64;
+    WATCHED.store(of_a_block as usize, Ordering::SeqCst);
     let before = held_here();
 
     let first = qa_tile_alloc(SIZE);
     let second = qa_tile_alloc(SIZE);
     assert_eq!(held_here() - before, 2 * of_a_block, "the premise: two laid");
+    assert_eq!(HELD_AT_WATCHED.load(Ordering::SeqCst), 2 * of_a_block);
 
     free(first);
-    assert_eq!(held_here() - before, of_a_block, "given back as it is freed");
+    assert_eq!(held_here() - before, 2 * of_a_block, "nothing given back on this hand");
+    assert_eq!(held_at_watched_settled(of_a_block), of_a_block, "given back by the freeing thread");
     free(second);
-    assert_eq!(held_here(), before, "nothing of them is kept");
+    assert_eq!(held_at_watched_settled(0), 0, "nothing of them is kept");
 
     // An ask after them is the allocator's to answer anew.
     let third = qa_tile_alloc(SIZE);
-    assert_eq!(held_here() - before, of_a_block);
+    assert_eq!(HELD_AT_WATCHED.load(Ordering::SeqCst), of_a_block);
     free(third);
-    assert_eq!(held_here(), before);
+    assert_eq!(held_at_watched_settled(0), 0);
 }
 
 #[test]
