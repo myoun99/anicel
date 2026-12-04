@@ -1126,8 +1126,25 @@ final _bodies = cloneBodies('lib');
 /// `_homeOf` asks the project's one find of where a layer lives
 /// (`cutIdOfLayer`, `cutPositionOf`) instead of walking the tracks for it;
 /// `trackSeAnywhere` finds a track's own row, another question.
+///
+/// 236 → 231 (same day, the same card's twins). 🔬`near_clones.dart
+/// --top 1000` on the lane over master (`880c9c149`, again over
+/// `5befbcd48`): five gone, none added —
+///
+///       _TimelineFrameRangeGestureLayerState  _TimelineLaneRangeGesture-
+///         ._updateDrag · ._finishDrag · .dispose  LayerState, the same three
+///       _LayerTimelineGridState               _XSheetTimelineGridState
+///         .didUpdateWidget                      .didUpdateWidget
+///       _LayerTimelineGridState               _XSheetGridReveal
+///         ._handlePlaybackPage                  .handlePlaybackPage
+///
+/// merged: a range drag's step, its end and its retirement are the shared
+/// first step's (`_RangeDragFirstStep`) for the cell band and the lane
+/// band alike; and a grid's scroll to its cursor — a selection brought
+/// back, a playing playhead's page — is one `TimelineGridReveal` for the
+/// timeline and the x-sheet, asked of each one's own axes.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 236;
+  const ceiling = 231;
 
   test(
     'near-miss copies across bodies do not grow past their count',
