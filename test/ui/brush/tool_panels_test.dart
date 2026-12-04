@@ -139,7 +139,7 @@ void main() {
       }
     });
 
-    testWidgets('the shape tool lists the three shapes it draws and picks one '
+    testWidgets('the shape tool lists the four shapes it draws and picks one '
         'on tap', (tester) async {
       final pressed = <ToolPress>[];
       await tester.pumpWidget(
@@ -153,8 +153,8 @@ void main() {
       );
       expect(
         tester.widgetList<ListTile>(find.byType(ListTile)),
-        hasLength(3),
-        reason: 'a rectangle, an ellipse and a line',
+        hasLength(4),
+        reason: 'a rectangle, an ellipse, a regular polygon and a line',
       );
       await tester.tap(
         find.byKey(const ValueKey<String>('sub-tool-shape-line')),

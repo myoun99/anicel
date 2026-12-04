@@ -33,6 +33,7 @@ void main() {
       expect(enclosing, [
         CanvasShapeKind.rect,
         CanvasShapeKind.ellipse,
+        CanvasShapeKind.regularPolygon,
         CanvasShapeKind.lasso,
         CanvasShapeKind.polygon,
       ]);
@@ -45,10 +46,12 @@ void main() {
       }
     });
 
-    test('the shape tool speaks the three the card names', () {
+    test('the shape tool speaks the three the card names, and the regular '
+        'polygon (I-190-Q3)', () {
       expect(canvasToolShapes(CanvasTool.shape), [
         CanvasShapeKind.rect,
         CanvasShapeKind.ellipse,
+        CanvasShapeKind.regularPolygon,
         CanvasShapeKind.line,
       ]);
     });
