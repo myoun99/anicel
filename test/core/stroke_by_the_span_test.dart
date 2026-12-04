@@ -173,6 +173,18 @@ void main() {
       reason: 'members by their names alone',
     );
   });
+
+  test('a nearest call named past what the row holds is named still — '
+      'the line names one at least', () {
+    StrokeByTheSpan.pressed();
+    _aNearestCallerWhoseNameRunsPastWhatTheRowHolds();
+
+    final line = StrokeByTheSpan.lines().last;
+    expect(
+      line,
+      ' emptied by +0 ms  _aNearestCallerWhoseNameRunsPastWhatTheRowHolds',
+    );
+  });
 }
 
 /// Empties the overlay as [_toldBy] tells it, a call down.
@@ -186,3 +198,6 @@ void _emptiedThroughACallWithAVeryLongName() => _aCallerWhoseNameIsLongToo();
 
 /// Empties the overlay as [_toldBy] tells it.
 void _aCallerWhoseNameIsLongToo() => _toldBy();
+
+/// Empties the overlay as [_toldBy] tells it, under a name past a row.
+void _aNearestCallerWhoseNameRunsPastWhatTheRowHolds() => _toldBy();
