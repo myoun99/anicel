@@ -7,6 +7,7 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:gpu_engine/gpu_engine.dart'
     show GpuAllocatorBlocks, GpuCompositeVariant, GpuHeldChains, GpuScreen;
 
+import '../../core/press_aftermath.dart';
 import '../../core/stroke_by_the_span.dart';
 import '../../native/app_gpu_engine.dart' show appGpuEngineOpen;
 import '../../native/engine_tile_ledger.dart';
@@ -122,6 +123,7 @@ class _DebugWindowState extends State<DebugWindow> {
       blocks: appGpuEngineOpen.value?.allocatorBlocks,
       budgets: budgetLines(sessions),
       stroke: StrokeByTheSpan.lines(),
+      press: PressAftermath.lines(),
       stages: EngineStages.summary,
       clocked: appGpuEngineOpen.value?.clocked ?? false,
       paths: collectRuntimePathReport(),
@@ -214,6 +216,7 @@ typedef DebugReading = ({
   List<String> engine,
   List<String> budgets,
   List<String> stroke,
+  List<String> press,
 });
 
 /// The window's type and colours: white on near-black, theme-independent,
@@ -755,6 +758,7 @@ List<String> everyLine(DebugReading reading) => [
   ...memoryColumnLines(reading),
   ...systemLines(reading.paths),
   ...InputInspectorPanel.textLines(),
+  ...reading.press,
   ...cacheLines(reading),
 ];
 
@@ -961,6 +965,10 @@ class _SystemColumn extends StatelessWidget {
           ),
         ),
         const InputInspectorPanel(),
+        // What came after the newest press ([PressAftermath]), its rows
+        // always there — over the caches, which come with the first
+        // frame's figures, so they do not move when those do.
+        IgnorePointer(child: _Lines(reading.press)),
         IgnorePointer(child: _Lines(cacheLines(reading))),
       ],
     );

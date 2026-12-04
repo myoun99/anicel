@@ -79,6 +79,7 @@ import '../services/playback/frame_demand.dart';
 import '../services/playback/playback_frame_mapping.dart';
 import '../core/dev_profile.dart';
 import '../core/identity_memo.dart';
+import '../core/press_aftermath.dart';
 import 'playback/canvas_playback_controller.dart';
 import 'session/active_cut_span.dart';
 import 'session/cut_placement.dart';
@@ -3598,6 +3599,7 @@ class EditorSessionManager extends ChangeNotifier
   /// Every listener hears a stand; only [newsRevision] does not move.
   @override
   void notifyStood() {
+    PressAftermath.heard(PressHeard.stood);
     _followTheAnnouncement();
     super.notifyListeners();
   }
@@ -3609,6 +3611,7 @@ class EditorSessionManager extends ChangeNotifier
   /// rows' seats there too ([Standing.followConteSeats], F-322).
   @override
   void notifyListeners() {
+    PressAftermath.heard(PressHeard.changed);
     _newsRevision += 1;
     _followTheAnnouncement();
     super.notifyListeners();

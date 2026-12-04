@@ -9,6 +9,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/press_aftermath.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/ui/timeline/timeline_grid_tile_picture.dart';
 import 'package:anicel/src/models/frame.dart';
@@ -272,10 +273,21 @@ void main() {
     final wordsBefore = store.debugWordsBakedOnTheEngine;
 
     final renamed = painterFor(rowLayer('r', name: waits('Q7')));
+    PressAftermath.debugMicros = () => 0;
+    PressAftermath.pressed();
+    addTearDown(() {
+      PressAftermath.debugMicros = null;
+      PressAftermath.forget();
+    });
     expect(
       ask(renamed),
       same(before),
       reason: 'its bake reads the word back, which an ask cannot wait for',
+    );
+    expect(
+      PressAftermath.lines()[1],
+      startsWith(' +0 stale  '),
+      reason: 'H121: a tile of the look before is heard after a press',
     );
     expect(store.debugBusy, isTrue, reason: 'the word and its tile go up');
     await tileStoreIdle(store);

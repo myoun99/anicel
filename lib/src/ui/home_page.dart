@@ -4,8 +4,11 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'dart:ui' show AppExitResponse;
 
-import 'package:flutter/gestures.dart' show GestureBinding, PointerEvent;
+import 'package:flutter/gestures.dart'
+    show GestureBinding, PointerDownEvent, PointerEvent;
 import 'package:flutter/services.dart' show HardwareKeyboard, SystemNavigator;
+
+import '../core/press_aftermath.dart';
 
 import 'dialogs/app_confirm_dialog.dart';
 import 'widgets/app_window.dart' show AppWindowActionEmphasis;
@@ -1023,6 +1026,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// joining hit testing, so nothing about how input reaches the canvas
   /// changes. This repo cares about that path more than most.
   void _noteUserActivity(PointerEvent event) {
+    if (event is PointerDownEvent) {
+      PressAftermath.pressed();
+    }
     _contacts.note(event);
     _autosaveClock.noteActivity(strokeInFlight: _contacts.anyDown);
     _warmerHand.heard(event, down: _contacts.anyDown);

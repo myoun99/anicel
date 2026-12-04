@@ -19,6 +19,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/press_aftermath.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/frame_id.dart';
@@ -481,6 +482,12 @@ void main() {
       tileStore: store,
     );
 
+    PressAftermath.debugMicros = () => 0;
+    PressAftermath.pressed();
+    addTearDown(() {
+      PressAftermath.debugMicros = null;
+      PressAftermath.forget();
+    });
     expect(
       store.tileFor(
         painter: zoomedTo(12),
@@ -490,6 +497,11 @@ void main() {
       ),
       isNotNull,
       reason: 'a 2× zoom step keeps showing the stale tile, scaled',
+    );
+    expect(
+      PressAftermath.lines()[1],
+      startsWith(' +0 stand-in  '),
+      reason: 'H121: a tile standing in is heard after a press',
     );
 
     // Bounded, though: an extreme jump would show mush, so nothing stands

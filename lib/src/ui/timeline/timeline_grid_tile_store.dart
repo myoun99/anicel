@@ -7,6 +7,7 @@ import 'package:gpu_engine/gpu_engine.dart';
 
 import '../../core/keyed_notices.dart';
 import '../../core/once_a_microtask.dart';
+import '../../core/press_aftermath.dart';
 import '../../models/frame.dart' show InbetweenMark;
 import '../../models/layer.dart';
 import '../../models/layer_cells_agreement.dart';
@@ -482,15 +483,25 @@ class TimelineGridTileStore {
     // cut" — the alias that turned a mid-drain grey from a flicker into
     // a resident.
     if (stale != null) {
+      PressAftermath.heard(PressHeard.stale);
       return stale.picture;
     }
     return switch (standIn) {
       [final only]
           when only.spanStartIndex == spanStartIndex &&
               only.entry.spanEndIndexExclusive == spanEndIndexExclusive =>
-        only.entry.picture,
+        _shownStandingIn(only.entry.picture),
       _ => null,
     };
+  }
+
+  /// [picture], another span's, shown standing in for the one asked —
+  /// heard after a press ([PressAftermath]).
+  static TimelineGridTilePicture _shownStandingIn(
+    TimelineGridTilePicture picture,
+  ) {
+    PressAftermath.heard(PressHeard.standIn);
+    return picture;
   }
 
   /// The tiles [painter]'s row keeps over its span's frames, edge to edge,

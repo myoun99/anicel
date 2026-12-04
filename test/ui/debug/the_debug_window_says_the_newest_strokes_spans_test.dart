@@ -35,6 +35,7 @@ void main() {
       engine: [],
       budgets: [],
       stroke: rows,
+      press: [],
     );
     expect(memoryColumnLines(reading), containsAllInOrder(rows));
     expect(everyLine(reading), containsAllInOrder(rows));
