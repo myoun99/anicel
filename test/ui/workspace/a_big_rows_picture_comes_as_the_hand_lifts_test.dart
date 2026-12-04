@@ -120,7 +120,6 @@ void main() {
     final landed = await settleAsync(
       tester,
       () => !thumbnails.pending(),
-      patience: const Duration(seconds: 20),
       step: warmer.idleDelay ~/ 4,
       everyFrame: warmer.notifyEditActivity,
     );
