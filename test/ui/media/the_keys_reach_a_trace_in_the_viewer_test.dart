@@ -3,12 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_shape_kind.dart';
 import 'package:anicel/src/models/media_asset.dart';
 import 'package:anicel/src/services/pdf/pdf_render_service.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/canvas_selection_commands.dart';
 import 'package:anicel/src/ui/brush/tools_panel.dart' show RailButton;
+import 'package:anicel/src/ui/canvas/selection_drag.dart' show TurningShape;
 import 'package:anicel/src/ui/editor_workspace.dart';
 import 'package:anicel/src/ui/home_page.dart';
 import 'package:anicel/src/ui/media/media_viewer_tab_host.dart';
@@ -186,6 +188,33 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await pumpFrames(tester);
 
+    expect(trace.hasOpenPolygon, isFalse);
+  });
+
+  // 🗣️I-190-Q5: a shape let go and waiting for its angle is an open trace
+  // too, and Escape lets go of every one.
+  testWidgets('…and of a shape waiting for its angle with it', (tester) async {
+    final trace = await tapOutATrace(tester);
+    trace.holdTurningShape(
+      TurningShape(
+        (
+          points: [
+            CanvasPoint(x: 0, y: 0),
+            CanvasPoint(x: 40, y: 0),
+            CanvasPoint(x: 40, y: 30),
+          ],
+          closed: true,
+        ),
+        hand: CanvasPoint(x: 40, y: 30),
+        carries: const [],
+      ),
+    );
+    await pumpFrames(tester);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await pumpFrames(tester);
+
+    expect(trace.turningShape, isNull);
     expect(trace.hasOpenPolygon, isFalse);
   });
 }
