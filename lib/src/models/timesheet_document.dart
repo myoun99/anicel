@@ -758,16 +758,16 @@ class TimesheetDocument {
       : const [];
 
   /// The ACTION and CELL blocks' stretch lines, mirrored from
-  /// [TimesheetInfo] (null = off, N = from the (N+1)th comma of a run of
-  /// N+) — each block its own ([stretchLineFrom]).
+  /// [TimesheetInfo] (null = off, N = down a run longer than N, from the
+  /// cell after its head) — each block its own ([stretchLineOver]).
   final int? exposureBarThreshold;
   final int? cellExposureBarThreshold;
 
-  /// Where a run in a column of [kind] starts its stretch line — the
-  /// (N+1)th comma for N — or null for none: the ACTION block's and the
+  /// The run length past which a run in a column of [kind] draws its
+  /// stretch line (F-647 ①), or null for none: the ACTION block's and the
   /// CELL block's each their own (유저 2026-10-21, F-430: 「액션란이랑 셀란
   /// 늘림선 따로따로」), and no other column draws one.
-  int? stretchLineFrom(TimesheetColumnKind kind) => switch (kind) {
+  int? stretchLineOver(TimesheetColumnKind kind) => switch (kind) {
     TimesheetColumnKind.action => exposureBarThreshold,
     TimesheetColumnKind.cel => cellExposureBarThreshold,
     TimesheetColumnKind.se || TimesheetColumnKind.camera => null,
@@ -1379,8 +1379,8 @@ class _LayerCellsPass {
     covered[start] = true;
     for (var row = start + 1; row < endExclusive; row += 1) {
       // Held rows know their place in the span so the painter can gate
-      // the ACTION hold bar per the exposure-bar setting (drawn from the
-      // (N+1)th comma of N+ holds only).
+      // the hold bar per the exposure-bar setting (drawn down runs longer
+      // than N only, from the row after the head).
       cells[row] = _coveredRow(
         mark: exposure.breakdownMarks[row - start],
         spanLength: spanLength,
@@ -1392,23 +1392,33 @@ class _LayerCellsPass {
 
   /// X only at the first uncovered row of each run, only inside the
   /// playback range — and the run's rest counted from it
-  /// ([TimesheetCellKind.emptyRunSpan]).
+  /// ([TimesheetCellKind.emptyRunSpan]), each row knowing how long the run
+  /// is: a stretch line runs down a run longer than its N (F-647 ①).
   void markEmptyRuns(int playbackFrameCount) {
-    int? runStart;
-    for (var row = 0; row < playbackFrameCount && row < rowCount; row += 1) {
-      if (covered[row]) {
-        runStart = null;
+    final end = playbackFrameCount < rowCount ? playbackFrameCount : rowCount;
+    var runStart = 0;
+    while (runStart < end) {
+      if (covered[runStart]) {
+        runStart += 1;
         continue;
       }
-      if (runStart == null) {
-        cells[row] = const TimesheetCell(TimesheetCellKind.emptyRunStart);
-        runStart = row;
-        continue;
+      var runEnd = runStart + 1;
+      while (runEnd < end && !covered[runEnd]) {
+        runEnd += 1;
       }
-      cells[row] = TimesheetCell(
-        TimesheetCellKind.emptyRunSpan,
-        spanOffset: row - runStart,
+      final length = runEnd - runStart;
+      cells[runStart] = TimesheetCell(
+        TimesheetCellKind.emptyRunStart,
+        spanLength: length,
       );
+      for (var row = runStart + 1; row < runEnd; row += 1) {
+        cells[row] = TimesheetCell(
+          TimesheetCellKind.emptyRunSpan,
+          spanLength: length,
+          spanOffset: row - runStart,
+        );
+      }
+      runStart = runEnd;
     }
   }
 }

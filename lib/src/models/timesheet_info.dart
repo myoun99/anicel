@@ -68,9 +68,11 @@ class TimesheetInfo {
 
   /// The ACTION columns' stretch line ('1 ─ ─ ─' down a run): null = never
   /// drawn (the default — 유저 2026-10-21, F-430: 「액션은 늘림선 기본
-  /// 없음」); N = drawn only down runs of N+ commas, from the (N+1)th — a
-  /// held drawing's, or the empty run past an × (「x부분 이후도 늘림선
-  /// 긋는것임. 진짜 어디던 긋는느낌」).
+  /// 없음」); N = drawn only down runs longer than N commas, from the cell
+  /// after the run's head (🗣️F-647 ①, 유저 2026-12-04: 「이 프레임의 코마가
+  /// 3코마를 넘어가는 프레임이라면 바로 다음칸부터」; ↩️from the (N+1)th
+  /// comma until then) — a held drawing's, or the empty run past an ×
+  /// (「x부분 이후도 늘림선 긋는것임. 진짜 어디던 긋는느낌」).
   final int? exposureBarThreshold;
 
   /// The CELL columns' stretch line, by the same law and set apart from

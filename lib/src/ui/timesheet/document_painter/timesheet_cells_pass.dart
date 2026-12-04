@@ -385,7 +385,7 @@ class _TimesheetCellsPass {
           cellTop: cellTop,
           cellBottom: cellBottom,
           seColumn: seColumn,
-          stretchFrom: _painter.document.stretchLineFrom(spec.kind),
+          stretchOver: _painter.document.stretchLineOver(spec.kind),
           lead: leadOf(frame),
         );
         _paintCellOfKind(
@@ -742,7 +742,7 @@ class _CellSlot {
     required this.cellTop,
     required this.cellBottom,
     required this.seColumn,
-    required this.stretchFrom,
+    required this.stretchOver,
     required this.lead,
   });
 
@@ -769,16 +769,23 @@ class _CellSlot {
     );
   }
 
-  /// Where a run in this column starts its stretch line, or null for none
-  /// ([TimesheetDocument.stretchLineFrom]).
-  final int? stretchFrom;
+  /// The run length past which a run in this column draws its stretch
+  /// line, or null for none ([TimesheetDocument.stretchLineOver]).
+  final int? stretchOver;
 
   /// The block's stretch line down this cell's run — a held drawing's, or
-  /// the empty run past an × — from the (N+1)th comma of a run of N+
-  /// (industry N=3), each block by its own N ([stretchFrom]).
+  /// the empty run past an × — when the run is longer than N, from the
+  /// cell after its head, each block by its own N ([stretchOver]).
+  ///
+  /// 🗣️F-647 ① (유저 2026-12-04): 「3으로 설정시 지금 3코마째부터 선
+  /// 그리는데, 그게아니라 이 프레임의 코마가 3코마를 넘어가는 프레임이라면
+  /// 바로 다음칸부터 선을 긋는다는거임. 액션란/셀란 동일」. ↩️It started at
+  /// the (N+1)th comma of the same runs.
   void paintStretchLine(Canvas canvas) {
-    final threshold = stretchFrom;
-    if (threshold != null && (cell.spanOffset ?? 0) >= threshold) {
+    final threshold = stretchOver;
+    if (threshold != null &&
+        (cell.spanLength ?? 1) > threshold &&
+        (cell.spanOffset ?? 0) >= 1) {
       canvas.drawLine(
         Offset(centerX, cellTop),
         Offset(centerX, cellBottom),

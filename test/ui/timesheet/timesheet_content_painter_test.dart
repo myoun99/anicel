@@ -322,7 +322,8 @@ void main() {
       expect(cells[row].kind, TimesheetCellKind.empty, reason: '$row');
     }
 
-    // Two blocks: the rear hold stays silent (no 止め).
+    // Two blocks: no 止め — the last cel held to the end (🗣️F-647 ③;
+    // ↩️its rows stood blank, the stretch line stopping at the cel).
     final multi = rederiveRunBehaviors(
       Layer(
         id: const LayerId('m'),
@@ -343,6 +344,9 @@ void main() {
       drawnFrameCount: 8,
     );
     final multiCells = documentFor([multi]).columns[0].cells;
-    expect(multiCells[2].kind, TimesheetCellKind.empty);
+    expect(multiCells[1].kind, TimesheetCellKind.drawing);
+    for (var row = 2; row < 8; row += 1) {
+      expect(multiCells[row].kind, TimesheetCellKind.held, reason: '$row');
+    }
   });
 }

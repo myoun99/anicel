@@ -3009,7 +3009,8 @@ enum AppStrings {
     'sheetStretchLineCell': 'Stretch line · CELL',
     'sheetBookNamesShortened': 'Book names · repeats left out',
     'sheetStretchLineHelp':
-        'Draw the line from the (N+1)th comma of N+ holds and × runs',
+        'Draw the line from the next comma down holds and × runs longer '
+        'than N',
     'sheetStretchLineOn': 'On',
     'sheetStretchLineOff': 'Off',
     'sheetLength': 'Sheet length',
@@ -4570,7 +4571,7 @@ enum AppStrings {
     'sheetStretchLineAction': '引き伸ばし線・ACTION',
     'sheetStretchLineCell': '引き伸ばし線・CELL',
     'sheetBookNamesShortened': 'BOOK名の繰り返し省略',
-    'sheetStretchLineHelp': 'N コマ以上の止め・× で (N+1) コマ目から線を引く',
+    'sheetStretchLineHelp': 'N コマを超える止め・× で次のコマから線を引く',
     'sheetStretchLineOn': 'あり',
     'sheetStretchLineOff': 'なし',
     'sheetLength': 'シートの長さ',
@@ -6569,7 +6570,7 @@ enum AppStrings {
     'sheetStretchLineAction': '늘림 선 · 액션란',
     'sheetStretchLineCell': '늘림 선 · 셀란',
     'sheetBookNamesShortened': '북 이름 반복 생략',
-    'sheetStretchLineHelp': 'N코마 이상 止め · ×에서 (N+1)번째 코마부터 선을 긋기',
+    'sheetStretchLineHelp': 'N코마를 넘는 止め · ×에서 바로 다음 칸부터 선을 긋기',
     'sheetStretchLineOn': '있음',
     'sheetStretchLineOff': '없음',
     'sheetLength': '시트 길이',
@@ -8610,7 +8611,8 @@ enum AppStrings {
     'sheetStretchLineCell': "Trait d'extension · CELL",
     'sheetBookNamesShortened': 'Noms de BOOK · sans répétition',
     'sheetStretchLineHelp':
-        'Tracer le trait à partir du (N+1)e comma des maintiens et des × de N+',
+        'Tracer le trait dès le comma suivant dans les maintiens et les × '
+        'de plus de N',
     'sheetStretchLineOn': 'Oui',
     'sheetStretchLineOff': 'Non',
     'sheetLength': 'Longueur de feuille',
@@ -10685,7 +10687,7 @@ enum AppStrings {
     'sheetStretchLineAction': '延长线 · ACTION',
     'sheetStretchLineCell': '延长线 · CELL',
     'sheetBookNamesShortened': 'BOOK名重复省略',
-    'sheetStretchLineHelp': '在 N 格以上的保持或 × 中，从第 (N+1) 格开始画线',
+    'sheetStretchLineHelp': '在超过 N 格的保持或 × 中，从下一格开始画线',
     'sheetStretchLineOn': '有',
     'sheetStretchLineOff': '无',
     'sheetLength': '摄影表长度',

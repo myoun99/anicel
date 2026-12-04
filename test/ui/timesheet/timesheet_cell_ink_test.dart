@@ -1,11 +1,12 @@
 // THE SHEET'S CELLS LEAVE INK WHERE THE RULES SAY: A DRAWING CELL PRINTS
-// ITS LABEL, AND A HELD CELL PRINTS THE EXPOSURE BAR FROM THE THRESHOLD
-// OFFSET ON — INCLUDING THE OFFSET EQUAL TO IT.
+// ITS LABEL, AND A HELD CELL OF A RUN LONGER THAN THE THRESHOLD PRINTS
+// THE EXPOSURE BAR FROM THE ROW AFTER THE HEAD — A RUN AS LONG AS IT
+// PRINTS NONE (🗣️F-647 ①; ↩️the bar began at the threshold offset).
 //
 // Two mutants of the cell-kind cut (2026-09-03) survived every sheet test:
-// drawing cells skipped entirely, and the bar's `>= threshold` read as
-// `> threshold`. The sheet tests look at cell KINDS, not at pixels; these
-// pins rasterise the content stratum and count ink inside one cell.
+// drawing cells skipped entirely, and the bar's threshold read one off.
+// The sheet tests look at cell KINDS, not at pixels; these pins rasterise
+// the content stratum and count ink inside one cell.
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -121,44 +122,52 @@ void main() {
     expect(await _inkInCell(document, row: 0), greaterThan(0));
   });
 
-  test('the exposure bar starts AT the threshold offset', () async {
+  // 🗣️F-647 ① (유저 2026-12-04): 「이 프레임의 코마가 3코마를 넘어가는
+  // 프레임이라면 바로 다음칸부터 선을 긋는다」.
+  test('a run longer than the threshold draws its bar from the row after '
+      'its head', () async {
     final document = _document(
-      length: 3,
-      info: const TimesheetInfo(exposureBarThreshold: 1),
+      length: 4,
+      info: const TimesheetInfo(exposureBarThreshold: 3),
     );
     expect(document.columns[0].cells[1].kind, TimesheetCellKind.held);
     expect(document.columns[0].cells[1].spanOffset, 1, reason: 'fixture');
     expect(await _inkInCell(document, row: 1), greaterThan(0));
+    expect(await _inkInCell(document, row: 3), greaterThan(0));
   });
 
-  test('below the threshold a held cell stays bare', () async {
+  test('a run as long as the threshold stays bare', () async {
     final document = _document(
       length: 3,
-      info: const TimesheetInfo(exposureBarThreshold: 2),
+      info: const TimesheetInfo(exposureBarThreshold: 3),
     );
     expect(await _inkInCell(document, row: 1), 0);
+    expect(await _inkInCell(document, row: 2), 0);
   });
 
   // F-430 (유저 2026-10-21): 「이 늘림 선은 x부분 이후도 늘림선 긋는것임.
   // 진짜 어디던 긋는느낌」.
   test('the stretch line runs on down the empty run past an ×, from the '
-      'threshold offset counted from the ×', () async {
+      'row after the ×, when that run is longer than the threshold', () async {
+    // The × run: rows 3 to 11 of the twelve, nine long.
     final document = _document(
       length: 3,
-      info: const TimesheetInfo(exposureBarThreshold: 1),
+      info: const TimesheetInfo(exposureBarThreshold: 8),
     );
     final cells = document.columns[0].cells;
     expect(cells[3].kind, TimesheetCellKind.emptyRunStart, reason: 'fixture');
+    expect(cells[3].spanLength, 9, reason: 'fixture');
     expect(cells[4].kind, TimesheetCellKind.emptyRunSpan);
     expect(cells[4].spanOffset, 1);
     expect(await _inkInCell(document, row: 4), greaterThan(0));
 
-    final later = _document(
+    final asLong = _document(
       length: 3,
-      info: const TimesheetInfo(exposureBarThreshold: 2),
+      info: const TimesheetInfo(exposureBarThreshold: 9),
     );
-    expect(await _inkInCell(later, row: 4), 0);
-    expect(await _inkInCell(later, row: 5), greaterThan(0));
+    expect(await _inkInCell(asLong, row: 4), 0);
+    // Row 10, not 11: the cut's end line runs along row 11's foot.
+    expect(await _inkInCell(asLong, row: 10), 0);
   });
 
   // F-430: 「액션란이랑 셀란 늘림선 따로따로 적용가능하게 나누고, 액션은

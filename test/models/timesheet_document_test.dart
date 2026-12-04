@@ -923,12 +923,12 @@ void main() {
         ),
       );
 
-      expect(document.stretchLineFrom(TimesheetColumnKind.action), 2);
-      expect(document.stretchLineFrom(TimesheetColumnKind.cel), 5);
-      expect(document.stretchLineFrom(TimesheetColumnKind.se), isNull);
-      expect(document.stretchLineFrom(TimesheetColumnKind.camera), isNull);
+      expect(document.stretchLineOver(TimesheetColumnKind.action), 2);
+      expect(document.stretchLineOver(TimesheetColumnKind.cel), 5);
+      expect(document.stretchLineOver(TimesheetColumnKind.se), isNull);
+      expect(document.stretchLineOver(TimesheetColumnKind.camera), isNull);
       expect(
-        _document(_cut(layers: [_layer('A')])).stretchLineFrom(
+        _document(_cut(layers: [_layer('A')])).stretchLineOver(
           TimesheetColumnKind.cel,
         ),
         TimesheetInfo.defaultCellExposureBarThreshold,
