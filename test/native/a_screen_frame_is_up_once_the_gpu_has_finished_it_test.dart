@@ -917,9 +917,12 @@ void main() {
       addTearDown(float.dispose);
       addTearDown(ScreenAsked.debugForget);
       final past = solid(blue);
+      // A box small within its texture: the rest a zoom's frame leaves
+      // reaches past its margin.
       final seenThrough = await standOver(
         tester,
         float,
+        size: const Size(16, 16),
         cel: past.copyWith(
           tiles: {
             ...past.tiles,
@@ -927,29 +930,31 @@ void main() {
           },
         ),
       );
-      await seenThrough(CanvasViewport(zoom: 4));
+      await seenThrough(CanvasViewport(zoom: 0.5));
       await tester.pump();
 
       final carried = painterOf(solid(red));
-      Future<ScreenAsk?> step(double at) async {
+      Future<ScreenAsk?> carriedTo(double x, double y) async {
+        float.value = null;
+        await tester.pump();
         ScreenAsked.debugForget();
         float.value = SelectionFloatPaint(
           surface: carried,
-          surfaceOffset: CanvasPoint(x: at, y: 0),
+          surfaceOffset: CanvasPoint(x: x, y: y),
         );
         await tester.pump();
         return ScreenAsked.last;
       }
 
-      for (final at in [150.0, 160.0]) {
+      for (final (x, y) in [(500.0, 0.0), (0.0, 500.0)]) {
         expect(
-          await step(at),
+          await carriedTo(x, y),
           isNull,
-          reason: 'the step at $at drew what the box holds none of',
+          reason: 'the step at ($x, $y) drew what the box holds none of',
         );
       }
       expect(
-        await step(100),
+        await carriedTo(0, 0),
         isNotNull,
         reason: '⛔premise: a step that changed what the box holds draws',
       );
