@@ -41,7 +41,8 @@ void main() {
 
   /// A panel stood on [keys]'s first cel, with [underfoot] the cels a
   /// folder's rows show at the playhead, each inked where [inkAt] puts it,
-  /// and the box open over them all, moved right by 50.
+  /// and the box open over them all, moved right by 50 and turned by [turn]
+  /// degrees.
   Future<({BrushFrameEditingCoordinator coordinator, CanvasSelectionCommands commands})>
   openOverAFolder(
     WidgetTester tester, {
@@ -49,6 +50,7 @@ void main() {
     required List<BrushFrameKey> underfoot,
     required Map<BrushFrameKey, double> inkAt,
     HistoryManager? history,
+    double turn = 0,
   }) async {
     final coordinator = BrushCanvasFixture.createCoordinator(frameKeys: keys);
     for (final MapEntry(:key, value: at) in inkAt.entries) {
@@ -100,7 +102,9 @@ void main() {
 
     commands.beginTransform();
     await tester.pump();
-    commands.editTransformValues((now) => now.copyWith(tx: 50));
+    commands.editTransformValues(
+      (now) => now.copyWith(tx: 50, rotationDegrees: turn),
+    );
     await tester.pump();
     return (coordinator: coordinator, commands: commands);
   }
@@ -173,5 +177,54 @@ void main() {
         reason: '$key landed where the box put it',
       );
     }
+  });
+
+  /// A turned box's floats land resampled: the work ahead lands the very
+  /// resample the step lands — kept by the float's preview, not made again
+  /// at each ask (`FloatResamplePreview.warped`) — so the step makes no
+  /// landing of its own. A row past the live one whose landing its row
+  /// already shows (`landingShownOn`) needs none made at all.
+  testWidgets('a turned box makes no landing in the step — the live cel\'s '
+      'worked out ahead with the resample the step lands', (tester) async {
+    final keys = BrushCanvasFixture.createFrameKeys();
+    final history = StepsKept();
+    final (:commands, :coordinator) = await openOverAFolder(
+      tester,
+      keys: keys,
+      underfoot: [keys[1], keys[2]],
+      inkAt: {keys[0]: 30, keys[1]: 120, keys[2]: 200},
+      history: history,
+      turn: 30,
+    );
+
+    expect(
+      await windowBehind(tester, () async => commands.applyTransform()),
+      isNotNull,
+      reason: 'three cels: the window',
+    );
+    await tester.pump();
+
+    expect(
+      history.derivesAfterIt,
+      history.derivesAtTheStep,
+      reason: 'the step made no landing of its own',
+    );
+    // ⚠️A row's count is the machine's clock's to say: its landing shown is
+    // told (`_layOnceTold`), and one up by the work ahead needs none made.
+    expect(
+      history.derivesAtTheStep.first,
+      1,
+      reason: 'LIVENESS: the live cel, which shows no landing, worked out '
+          'ahead',
+    );
+    expect(
+      (
+        inked(coordinator, keys[1], 120, 120),
+        inked(coordinator, keys[1], 170, 120),
+      ),
+      (false, true),
+      reason: 'a row\'s cel landed turned: its ink at the box\'s centre, '
+          'which a turn leaves, moved right by 50',
+    );
   });
 }

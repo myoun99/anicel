@@ -193,7 +193,10 @@ void main() {
     final session = await pumpAFolderOfTwoInkedRows(tester);
     await openAndMove(tester);
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
+    await windowBehind(
+      tester,
+      () => tester.sendKeyEvent(LogicalKeyboardKey.keyB),
+    );
     await tester.pumpAndSettle();
 
     expect(

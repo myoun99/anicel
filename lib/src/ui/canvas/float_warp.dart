@@ -660,6 +660,18 @@ class FloatResamplePreview {
   /// ([warped]).
   ({_ResampleKey key, BrushDab dab})? _resampled;
 
+  /// The resample a confirm lands, of the box as it stands — the one
+  /// [warped] handed out, kept so every ask of the same box is these very
+  /// pixels.
+  ///
+  /// 🚨APART FROM [_resampled], which is what the SCREEN last began, keyed
+  /// by its window too: one field answered both, and a round the screen
+  /// began after a confirm's work ahead put another resample of the box in
+  /// its place — the step met other stamps than the work ahead landed, and
+  /// made its rows' landings again, waited (a turned box over a folder's
+  /// rows, `a_folder_lift_lands_every_cel_test.dart`).
+  ({_ResampleKey key, BrushDab dab})? _landing;
+
   /// The newest resample whose tiles the engine has said it laid, as the
   /// screen shows it — what the engine lays
   /// (`SelectionFloatPaint.heldTiles`): one field, so its dab, its landing
@@ -694,6 +706,7 @@ class FloatResamplePreview {
     final warp = _warp();
     final key = warp._resampleKey(visible: visible);
     if (key == null) {
+      _landing = null;
       if (_resampled != null || _shown != null) {
         _unshow();
         _resampled = null;
@@ -767,6 +780,7 @@ class FloatResamplePreview {
   /// size of the selection.
   void discard() {
     _resampled = null;
+    _landing = null;
     _box.drop();
     _letGoOfTheShown();
     // The hook holds a whole resampled cel. Letting it outlive the session
@@ -807,10 +821,10 @@ class FloatResamplePreview {
   /// float's ink lands is asked of both ([FloatWarp._narrowed]) — that
   /// rectangle holds all of the picture.
   ///
-  /// 🚨ONE COMPUTED IS KEPT as the newest resample ([_resampled]), so the
-  /// landing asked again of the same box is these very pixels: a confirm
-  /// works its landings out ahead of its step with the stamps this hands
-  /// it, and the step takes them only where its own are the same
+  /// 🚨WHAT IT HANDS OUT IS KEPT ([_landing]), so the landing asked again
+  /// of the same box is these very pixels: a confirm works its landings
+  /// out ahead of its step with the stamps this hands it, and the step
+  /// takes them only where its own are the same
   /// (`_CanvasPanelLift.confirmAhead`). ↩️Each ask resampled anew.
   BrushDab? warped() {
     final warp = _warp();
@@ -818,13 +832,16 @@ class FloatResamplePreview {
     if (key == null) {
       return null;
     }
-    final cached = _resampled;
-    if (cached != null && cached.key == key) {
-      return cached.dab;
+    final kept = _landing;
+    if (kept != null && kept.key == key) {
+      return kept.dab;
     }
-    final dab = warp._resample();
+    final begun = _resampled;
+    final dab = begun != null && begun.key == key
+        ? begun.dab
+        : warp._resample();
     if (dab != null) {
-      _resampled = (key: key, dab: dab);
+      _landing = (key: key, dab: dab);
       assert(_recordResampledFloat(dab));
     }
     return dab;

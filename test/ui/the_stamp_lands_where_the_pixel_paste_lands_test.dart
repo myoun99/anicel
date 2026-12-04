@@ -42,7 +42,7 @@ import '../helpers/a_move_lands.dart';
 import '../helpers/panel_finders.dart';
 import '../helpers/rail_group_button.dart';
 import '../helpers/wait_window.dart'
-    show expectOneBar, watchTheBar, windowBehind;
+    show expectOneBar, waitOutTheWaitWindow, watchTheBar, windowBehind;
 import '../helpers/surface_rgba_in_place.dart';
 
 /// 🚨★★★**THE CUT TOOL'S STAMP LANDS WHERE 픽셀 붙여넣기 LANDS** (F-293).
@@ -233,13 +233,16 @@ void main() {
     );
   }
 
-  /// A press of the mouse on the canvas, where the artist can see it.
+  /// A press of the mouse on the canvas, where the artist can see it — and
+  /// the wait window a range's press stands behind, waited out: its
+  /// landings are worked out ahead once told, on the machine's clock.
   Future<void> press(WidgetTester tester, {Offset off = Offset.zero}) async {
     await tester.tapAt(
       visibleCanvasPoint(tester, offset: off),
       kind: PointerDeviceKind.mouse,
     );
     await pumpFrames(tester);
+    await waitOutTheWaitWindow(tester);
   }
 
   /// 원래 위치에 붙여넣기, by its button in the tool settings — the rail
@@ -370,6 +373,7 @@ void main() {
     }
     await mouse.up();
     await pumpFrames(tester);
+    await waitOutTheWaitWindow(tester);
 
     final trail = celOf(session, 'c0');
     final box = bitmapSurfaceContentBounds(trail)!;
