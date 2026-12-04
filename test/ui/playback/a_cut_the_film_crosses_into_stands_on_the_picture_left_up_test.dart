@@ -293,19 +293,22 @@ void main() {
   // 넘어가는구간에서」 · 「19에서 카메라 위치가 크게 바껴서」).
   testWidgets('🚨seen through the camera, the picture left up stands where it '
       'was shown, however far the cut coming in has its camera', (tester) async {
-    // The cut coming in is three times as wide, its camera at its far end:
-    // through it the canvas lies four tiles to the left of the first's.
+    // Both cuts three times as wide as the camera: the one going out seen
+    // at its middle, the one coming in at its far end — through it the
+    // canvas lies two tiles further to the left.
     const wide = CanvasSize(width: 6 * tileSize, height: 2 * tileSize);
     final second = cutOf('c2', wide);
-    final far = CameraPose(
-      center: CanvasPoint(x: 5.0 * tileSize, y: canvasSize.height / 2),
-    );
     await crossInto(
       tester,
-      cutOf('c1'),
+      cutOf('c1', wide),
       second,
       cameraView: true,
-      poseOf: (cut) => cut.id == second.id ? far : atRest,
+      poseOf: (cut) => CameraPose(
+        center: CanvasPoint(
+          x: (cut.id == second.id ? 5.0 : 3.0) * tileSize,
+          y: canvasSize.height / 2,
+        ),
+      ),
       panned: true,
     );
   });
