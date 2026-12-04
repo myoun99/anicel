@@ -5,6 +5,7 @@ import '../../models/canvas_size.dart';
 import '../../models/media_asset.dart' show MediaFitMode;
 import '../import/fit_flyout_button.dart';
 import '../widgets/app_window.dart';
+import 'dialog_verb.dart' show submitActions;
 import 'size_fields_row.dart';
 import '../text/app_strings.dart';
 import '../text/full_width_numerals.dart' show halfWidthInt;
@@ -175,21 +176,14 @@ class _CanvasSizeDialogState extends State<CanvasSizeDialog> {
           ..._placeFields(),
         ],
       ),
-      actions: [
-        AppWindowAction(
-          label: strings.commonCancel,
-          actionKey: keys.decline,
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        AppWindowAction(
-          label: strings.commonResize,
-          actionKey: keys.accept,
-          emphasis: AppWindowActionEmphasis.primary,
-          onPressed: enteredRequest == null
-              ? null
-              : () => Navigator.of(context).pop(enteredRequest),
-        ),
-      ],
+      actions: submitActions(
+        context,
+        label: strings.commonResize,
+        keys: (cancel: keys.decline, submit: keys.accept),
+        onSubmit: enteredRequest == null
+            ? null
+            : () => Navigator.of(context).pop(enteredRequest),
+      ),
     );
   }
 

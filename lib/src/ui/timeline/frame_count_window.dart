@@ -7,6 +7,7 @@ import '../shortcuts/editor_action_registry.dart' show markToggleActionOf;
 import '../shortcuts/editor_shortcut_scope.dart';
 import '../text/app_strings.dart';
 import '../widgets/app_window.dart';
+import '../dialogs/dialog_verb.dart' show submitActions;
 import '../widgets/frame_count_field.dart';
 import '../widgets/pill_strip.dart';
 import 'inbetween_mark_icon.dart';
@@ -131,22 +132,19 @@ class _FrameCountWindowState extends State<_FrameCountWindow> {
                 ],
               ),
       ),
-      actions: [
-        AppWindowAction(
-          label: strings.commonCancel,
-          onPressed: () => Navigator.of(context).pop(),
+      // Enter applies, as it did while the count was a typed field — the
+      // window opens with the keyboard on Apply, as every window opens on
+      // its yes (AppWindow.opensOnItsYes, F-638). ↩️It asked for that here
+      // itself (F-479).
+      actions: submitActions(
+        context,
+        label: strings.commonApply,
+        keys: (
+          cancel: null,
+          submit: ValueKey<String>('${widget.keyPrefix}-apply'),
         ),
-        AppWindowAction(
-          label: strings.commonApply,
-          actionKey: ValueKey<String>('${widget.keyPrefix}-apply'),
-          emphasis: AppWindowActionEmphasis.primary,
-          // Enter applies, as it did while the count was a typed field —
-          // the window opens with the keyboard on Apply, as every window
-          // opens on its yes (AppWindow.opensOnItsYes, F-638). ↩️It asked
-          // for that here itself (F-479).
-          onPressed: _apply,
-        ),
-      ],
+        onSubmit: _apply,
+      ),
     );
   }
 }

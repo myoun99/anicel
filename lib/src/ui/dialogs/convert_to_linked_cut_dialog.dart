@@ -4,6 +4,7 @@ import '../../models/cut_id.dart';
 import '../../services/commands/convert_to_linked_cut_plan.dart';
 import '../text/app_strings.dart';
 import '../widgets/app_window.dart';
+import 'dialog_verb.dart' show submitActions;
 import '../widgets/panel_flyout.dart';
 import 'app_confirm_dialog.dart';
 
@@ -89,21 +90,14 @@ class _ConvertToLinkedCutDialogState extends State<ConvertToLinkedCutDialog> {
           ],
         ],
       ),
-      actions: [
-        AppWindowAction(
-          label: strings.commonCancel,
-          actionKey: keys.decline,
-          onPressed: () => Navigator.of(context).pop(null),
-        ),
-        AppWindowAction(
-          label: strings.commonLink,
-          actionKey: keys.accept,
-          emphasis: AppWindowActionEmphasis.primary,
-          onPressed: preview != null && preview.linksAnything
-              ? () => Navigator.of(context).pop(targetCutId)
-              : null,
-        ),
-      ],
+      actions: submitActions(
+        context,
+        label: strings.commonLink,
+        keys: (cancel: keys.decline, submit: keys.accept),
+        onSubmit: preview != null && preview.linksAnything
+            ? () => Navigator.of(context).pop(targetCutId)
+            : null,
+      ),
     );
   }
 }

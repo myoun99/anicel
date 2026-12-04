@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../text/app_strings.dart';
 import '../widgets/app_window.dart';
+import 'dialog_verb.dart' show submitActions;
 
 /// The "instance edit" family's window — one layer kind's entry being
 /// created or edited (an SE line, an instruction mark).
@@ -88,20 +89,18 @@ class InstanceEditDialogShell extends StatelessWidget {
             emphasis: AppWindowActionEmphasis.danger,
             onPressed: onDelete,
           ),
-        AppWindowAction(
-          label: strings.commonCancel,
-          actionKey: const ValueKey<String>('instance-edit-cancel-button'),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
         // 🗣️F-584 (유저 2026-11-12): 「이름 저장이아니라 확인이 맞지않나」;
         // F-584-Q1 (유저 2026-11-13): 「블록 편집 창 둘 (SE · 지시)」 — the
         // family's one button, so both read it; the windows that write
         // settings keep their Save. ↩️It read Save, as those do.
-        AppWindowAction(
+        ...submitActions(
+          context,
           label: strings.commonOk,
-          actionKey: const ValueKey<String>('instance-edit-ok-button'),
-          emphasis: AppWindowActionEmphasis.primary,
-          onPressed: onSubmit,
+          keys: (
+            cancel: const ValueKey<String>('instance-edit-cancel-button'),
+            submit: const ValueKey<String>('instance-edit-ok-button'),
+          ),
+          onSubmit: onSubmit,
         ),
       ],
     );

@@ -4,6 +4,7 @@ import '../shortcuts/editor_action_registry.dart' show EditorActionIds;
 import '../shortcuts/editor_shortcut_scope.dart' show editorActionLabel;
 import '../text/app_strings.dart';
 import '../widgets/app_window.dart';
+import 'dialog_verb.dart' show submitActions;
 import '../widgets/window_number.dart';
 
 /// 자동 이름 지정's one question (I-18): the number the first block takes.
@@ -55,19 +56,15 @@ class _StartNumberWindowState extends State<StartNumberWindow> {
           onChanged: _setStart,
         ),
       ),
-      actions: [
-        AppWindowAction(
-          label: strings.commonCancel,
-          actionKey: const ValueKey<String>('auto-name-cancel-button'),
-          onPressed: () => Navigator.of(context).pop(),
+      actions: submitActions(
+        context,
+        label: strings.commonApply,
+        keys: (
+          cancel: const ValueKey<String>('auto-name-cancel-button'),
+          submit: const ValueKey<String>('auto-name-apply-button'),
         ),
-        AppWindowAction(
-          label: strings.commonApply,
-          actionKey: const ValueKey<String>('auto-name-apply-button'),
-          emphasis: AppWindowActionEmphasis.primary,
-          onPressed: () => Navigator.of(context).pop(_start),
-        ),
-      ],
+        onSubmit: () => Navigator.of(context).pop(_start),
+      ),
     );
   }
 }
