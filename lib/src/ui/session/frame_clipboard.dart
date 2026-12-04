@@ -939,11 +939,22 @@ class FrameClipboard implements BringsMedia {
     // 아니다」.
     final band = place._band;
     final banked = bankedRowLayerIds;
-    var cutMoved = false;
+    var refreshOwed = false;
     // ONE undo for the cells and the keys beside them (one-band-no-lane-
     // tail-Q1) — each lane's keys lifted as the copy banked them.
     _project.historyManager.runAsOneStep('Cut frames', () {
-      cutMoved = _splice(
+      // 🗣️H75 ❌ (검증 2026-12-04): THE LIFT IS WRITTEN AS A DELETE IS —
+      // the rows alone, NOT by the cut's law ([_splice], F-352). A lift
+      // with nothing going back in leaves a hole ([spliceTimeline]: 「a
+      // plain lift is a delete that happens to keep what it took」), and a
+      // conte has none in its world: its write hands the frames to a
+      // neighbour, as a delete's does. ↩️Committed by the cut's law, the
+      // conte's first or last block cut drew its cut in (24 → 12) — the
+      // row's end, or its first division, had moved with the hole — and
+      // the first pulled the second panel's picture twelve frames ahead of
+      // every other row, where the same blocks deleted kept the cut whole
+      // (H75: 「제발 이런거 별개규칙 만들지않고 통일」).
+      _controllers.timelineController.spliceRunsForLayers(
         runs: [
           for (final bankedLayerId in banked)
             // A conte line's every piece, each in its own cut — what its
@@ -1006,7 +1017,7 @@ class FrameClipboard implements BringsMedia {
       };
       if (taken.isNotEmpty) {
         emptyPictures(taken, description: 'Cut frames');
-        cutMoved = true;
+        refreshOwed = true;
       }
       if (band != null) {
         for (final row in _copiedFrame?.rows ?? const <_CopiedRow>[]) {
@@ -1030,7 +1041,7 @@ class FrameClipboard implements BringsMedia {
       }
     });
     band?.clear();
-    if (cutMoved) {
+    if (refreshOwed) {
       _changes.refreshAfterCutCommand();
     }
     _changes.notifyChanged();

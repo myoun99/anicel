@@ -8,8 +8,11 @@ import 'package:anicel/src/ui/storyboard_layer_policy.dart';
 
 /// F-352 — a paste keeps the cut on its conte row by the comma's law
 /// (`the_comma_buttons_keep_the_cut_on_its_row_test.dart`): the cut ends
-/// where the row ends. So does every verb the paste shares its splice with
-/// — the cut, the duplicate.
+/// where the row ends. So does the duplicate, which shares its splice.
+///
+/// ⛔Not the cut (H75 ❌, 검증 2026-12-04): it puts nothing back, so it is
+/// a delete that keeps what it took — on the conte its frames go to a
+/// neighbour and the cut stays whole, as a delete's do.
 ///
 /// 유저 2026-10-12: 「다른 컷에 있던 콘티블록 복붙하니까 이렇게됨. 콘티레이어는
 /// 엔드라인이랑 같은 길이? 클리핑되야하는데 넘어서버림. 복붙할때 필요한 공간에
@@ -115,17 +118,17 @@ void main() {
     expect(playheadOf(session), 9);
   });
 
-  test('a panel cut out of the row draws the cut in after it, and the '
-      'playhead with it', () {
+  test('a panel cut out of the row hands its frames to its neighbour, as a '
+      'delete does: the cut and the playhead stay', () {
     final (session, conte) = scene();
     select(session, conte, 0, 5);
     session.selectFrameIndex(20);
 
     session.clipboard.cutRunAtCurrentFrame();
 
-    expect(rowOf(session, conte), {0: 19});
-    expect(session.requireActiveCut.duration, 19);
-    expect(playheadOf(session), 18);
+    expect(rowOf(session, conte), {0: 24});
+    expect(session.requireActiveCut.duration, 24);
+    expect(playheadOf(session), 20);
 
     session.undo();
 
