@@ -14,9 +14,7 @@ import '../models/layer_id.dart';
 import '../models/layer_kind.dart';
 import '../models/layer_mark.dart';
 import '../models/storyboard_coverage.dart';
-import '../models/range_snap.dart' show RangeBlock;
 import '../models/storyboard_timeline_layout.dart';
-import '../models/timeline_frame_range.dart' show exposureBlockAt;
 import '../models/timeline_exposure.dart';
 import '../models/timeline_row_address.dart';
 import '../models/timeline_splice.dart' show captureTimelineRun;
@@ -400,41 +398,6 @@ int conteRowGlobalFrameOf(StoryboardTimelineLayoutEntry entry, int ownFrame) =>
 int _conteStartOf(StoryboardTimelineLayoutEntry entry) =>
     storyboardConteStart(storyboardLayerForCut(entry.cut)?.timeline);
 
-/// The panel a track's conte row at [seat] shows on frame [frame] of the
-/// track, as a snap block ([exposureBlockAt]) on the track's axis — held
-/// inside its cut, as the row draws its panels: a sweep over the row snaps
-/// to its panels as a sweep over a cut's row snaps to that row's blocks.
-/// Null in a gap and where the cut holds no layer at the seat.
-RangeBlock? conteRowBlockAt(
-  Iterable<StoryboardTimelineLayoutEntry> entries, {
-  required int seat,
-  required int frame,
-}) {
-  for (final entry in entries) {
-    if (frame < entry.startFrame || frame >= entry.endFrame) {
-      continue;
-    }
-    final layer = conteRowAtSeat(entry.cut, seat);
-    final block = layer == null
-        ? null
-        : exposureBlockAt(layer, conteRowOwnFrameAt(entry, frame));
-    final span = block == null
-        ? null
-        : conteRowSpanOnTrack(
-            entry,
-            block.startIndex,
-            block.endIndexExclusive,
-          );
-    return span == null
-        ? null
-        : RangeBlock(
-            startIndex: span.start,
-            endIndexExclusive: span.endExclusive,
-            extendsSelection: block!.extendsSelection,
-          );
-  }
-  return null;
-}
 
 /// A conte row of a track's band as one cut holds it: the cut's [entry],
 /// its [layer] at the row's seat, and the band's frames on it in that

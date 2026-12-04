@@ -8,7 +8,7 @@ import '../../models/track_conte_row.dart' show trackConteRowOf;
 import '../../models/track_frame_axis.dart';
 import '../../models/track_id.dart';
 import '../../services/playback/playback_frame_mapping.dart';
-import '../storyboard_layer_policy.dart' show conteRowBlockAt;
+import '../storyboard_layer_policy.dart' show trackConteRowShown;
 import '../timeline/instruction_span_editing.dart';
 import 'folder_bands.dart';
 import 'project_settings.dart';
@@ -154,10 +154,20 @@ class RowSpans {
         return axis.cutBlockAt;
       case LayerRowAddress(:final layerId):
         // A conte row snaps to its panels, cut by cut (I-73-cross-cut-
-        // sweep) — as a cut's own row snaps to its blocks.
-        if (trackConteRowOf(layerId) case (:final seat, trackId: _)) {
-          return (frame) =>
-              conteRowBlockAt(axis.entries, seat: seat, frame: frame);
+        // sweep) — as a cut's own row snaps to its blocks — read off the
+        // row as it is SHOWN, the one its standing wash stands on (F-248).
+        //
+        // 🗣️conte-band-pixel-verbs-and-attach-snap ② (유저 2026-12-04:
+        // 「콘티패널에서 기준이 아닌 다른 행(싱크나 프리나?) 선택범위로
+        // 선택할때, 블록대로 선택되는게 아니라 빈공간 선택하는것처럼
+        // 자유롭게 선택되버리는데」). ↩️It read each cut's row as STORED, and
+        // a synced row stores no timeline — its panels are the conte's, as
+        // the cut shows it: the sweep found none to snap to.
+        if (trackConteRowOf(layerId) case (:final seat, :final trackId)) {
+          return trackRowMaterialBlocks(
+            trackConteRowShown(trackId, axis.entries, seat: seat),
+            spans: false,
+          );
         }
         // Resolved on the row's OWN track: the active-track lookup left
         // every unselected track's sounds snapless.
