@@ -1055,7 +1055,7 @@ class StoryboardToolbarPanelContext
 
   @override
   bool get standsOnACut =>
-      !_bandClaimsThePress &&
+      !_selectionTakesThePressFromTheCursor &&
       session.storyboardCursor.storyboardCursorBlockOrNull()
           is StoryboardCursorCutBlock;
 
@@ -1501,7 +1501,7 @@ class StoryboardToolbarPanelContext
     // may delete — the same guard the strip's comma verb already states.
     // Without it a band the collector refuses fell through to the cursor
     // rung, where a TRACK-ROW cursor means "delete the cut".
-    if (_bandClaimsThePress) {
+    if (_selectionTakesThePressFromTheCursor) {
       return _noDelete;
     }
     // 🗣️H75 (유저 2026-11-27): 「그림교체라던가 잘라내기나 … 싱크나 프리나
@@ -1525,14 +1525,21 @@ class StoryboardToolbarPanelContext
         : _noDelete;
   }
 
-  /// A cell band, or one of this rail's own — or a LANE range.
+  /// Whether a selection takes the press from this rail's cursor (a cut's
+  /// delete, a cut stood on): a cell band, or one of this rail's own — or a
+  /// LANE range.
   ///
   /// ↩️F-87: the lane range was not among them. A range over an S row's lane
   /// stands the rail on that ROW, so with no key under it the press fell to
   /// the cursor and deleted the row's sound — the lane's layer answering for
   /// the lane, the bug the timeline's ladder closed on 09-16
   /// ([CellVerbs.canDeleteCellAtCurrentFrame]).
-  bool get _bandClaimsThePress =>
+  ///
+  /// ⛔Not [LaneVerbs.cellBandTakesThePressFromLanes], which asks whether a
+  /// band takes the press from the LANE verbs — a lane range is theirs.
+  /// The two answered to one name till 2026-12-04
+  /// (copies-caught-the-professional-way ①).
+  bool get _selectionTakesThePressFromTheCursor =>
       session.cells.cellSelectionClaimsSubject ||
       session.trackFrameRangeSelection.value != null ||
       session.laneRangeSelection.value != null;
@@ -1630,7 +1637,7 @@ class StoryboardToolbarPanelContext
     if (cellBand != null) {
       return cellBand.autoNameTargets;
     }
-    if (_bandClaimsThePress) {
+    if (_selectionTakesThePressFromTheCursor) {
       return null;
     }
     return switch (session.storyboardStandingRow) {

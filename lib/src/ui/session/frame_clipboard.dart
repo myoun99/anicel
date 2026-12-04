@@ -167,7 +167,7 @@ class FrameClipboard implements BringsMedia {
   /// the active layer, and this place read the owner's cel there. A lane row
   /// is its own subject (R10 #19 · F-87 — Delete's rung); its keys are the
   /// key board's ([KeyClipboard]) — but where a band claims the press as
-  /// cells ([LaneVerbs.bandClaimsThePress]), the lane is its row's, and the
+  /// cells ([LaneVerbs.cellBandTakesThePressFromLanes]), the lane is its row's, and the
   /// band's lanes ride with its cells (one-band-no-lane-tail-Q1).
   ///
   /// Null too on a row that holds no cels — the transition row, the camera
@@ -181,7 +181,7 @@ class FrameClipboard implements BringsMedia {
   /// the ones THAT panel draws ([_rowsBelow]).
   ClipboardPlace? timelinePlaceIn(WorkingPanel panel) {
     if (_selection.timelineStandingRow is LaneRowAddress &&
-        !_laneVerbs.bandClaimsThePress) {
+        !_laneVerbs.cellBandTakesThePressFromLanes) {
       return null;
     }
     final active = _selection.activeLayer;
@@ -217,7 +217,7 @@ class FrameClipboard implements BringsMedia {
       LayerRowAddress(:final layerId) => _project.trackSeGlobalLayerById(
         layerId,
       ),
-      LaneRowAddress(:final layerId) when _laneVerbs.bandClaimsThePress =>
+      LaneRowAddress(:final layerId) when _laneVerbs.cellBandTakesThePressFromLanes =>
         _project.trackSeGlobalLayerById(layerId),
       _ => null,
     };

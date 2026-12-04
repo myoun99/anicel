@@ -171,9 +171,9 @@ const _readers = <String, (int, String)>{
     8,
     'the lane verbs\' span (the lane band, or a cut band over one camera '
         'row), the group header\'s span, whether a lane band is live, and '
-        'the lanes either band rides; ⚠️bandClaimsThePress (no lane span and '
-        'either cell band) answers what ToolbarPanelContext._bandClaimsThePress '
-        'answers in other words',
+        'the lanes either band rides, and whether a cell band takes the press '
+        'from the lane verbs (cellBandTakesThePressFromLanes — a question of '
+        'its own, not the conte rail\'s cursor question)',
   ),
 
   'lib/src/ui/session/standing.dart': (
@@ -197,8 +197,9 @@ const _readers = <String, (int, String)>{
   ),
   'lib/src/ui/timeline/toolbar_panel_context.dart': (
     3,
-    '⚠️_bandClaimsThePress (a cell band claims the subject, or a track or '
-        'lane band) answers what LaneVerbs.bandClaimsThePress answers in '
-        'other words; whether the track band misses the standing row',
+    'whether a selection takes the press from the conte rail\'s cursor '
+        '(_selectionTakesThePressFromTheCursor: a cell band, a track band or '
+        'a lane range — a question of its own, not the lane verbs\'); '
+        'whether the track band misses the standing row',
   ),
 };
