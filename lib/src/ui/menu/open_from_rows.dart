@@ -22,21 +22,24 @@ List<PanelFlyoutItem> openFromRows({
   required VoidCallback? camera,
 }) {
   final hasPhotos = PhotoPicker.opensHere;
+  // The ids spelled out, as Save As's project row's is: each row's words
+  // are its own, not its action's, and are tabled by the id this source
+  // names (`every_menu_entry_speaks_every_language_test`).
   return [
     menuItem(
-      id: EditorActionIds.fileOpen,
+      id: 'file-open',
       label: 'Files',
       shortcuts: const [EditorActionIds.fileOpen],
       onPressed: files,
     ),
     menuItem(
-      id: EditorActionIds.fileOpenPhotos,
+      id: 'file-open-photos',
       label: 'Photo library',
       shortcuts: const [EditorActionIds.fileOpenPhotos],
       onPressed: hasPhotos ? photos : null,
     ),
     menuItem(
-      id: EditorActionIds.fileOpenCamera,
+      id: 'file-open-camera',
       label: 'Camera',
       shortcuts: const [EditorActionIds.fileOpenCamera],
       onPressed: hasPhotos ? camera : null,

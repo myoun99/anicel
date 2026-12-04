@@ -427,6 +427,29 @@ void main() {
       }
     });
 
+    testWidgets('on a tablet, the photos Android handed back of a window it '
+        'closed the app behind come into the window at the start', (
+      tester,
+    ) async {
+      final lost = await cached(tester, 'IMG_0003.png');
+      photosAnswer(const []);
+      PhotoPicker.debugLost = () async => [lost];
+      FolderPicker.debugOperatingSystem = 'android';
+
+      await pumpApp(tester);
+      final opened = await settleAsync(
+        tester,
+        () => find.byType(ImportDialog).evaluate().isNotEmpty,
+      );
+      expect(opened, isTrue, reason: 'the import window opened');
+      await settleLoadedPages(tester);
+
+      final copy = handed(tester).single!;
+      expect(SessionScratch.isOpenedCopy(copy), isTrue);
+      expect(spelled(copy).split('/').last, 'IMG_0003.png');
+      expect(asked, isEmpty, reason: 'no window was opened for them');
+    });
+
     testWidgets('a camera the device keeps from the app says so, and no '
         'window opens', (tester) async {
       PhotoPicker.debugWindow = (source) async {
