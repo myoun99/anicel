@@ -277,7 +277,15 @@ void main() {
       final held = <BitmapTile>[];
       storePastHalfAPage(ledger, held);
       final page = ledger.pool.bytes;
+      // The page ahead is made on the pages' thread (`Pool::asked_of` posts
+      // it with `Engine::pages_posted`), and `done` waits on the engine's
+      // thread alone (`Engine::done_within`); it is counted once made
+      // (`Pool::ahead_bytes` reads `Ahead::Made` only). Read straight after
+      // `done` it was 0 on a loaded Surface (board
+      // `the-pages-nobody-holds-census-flakes-on-the-surface`) — so it is
+      // waited for, in real time, and then asserted as it was.
       await appGpuEngine.done();
+      await pollUntil(() => ledger.pool.aheadBytes != 0);
       expect(ledger.pool.aheadBytes, page, reason: 'the premise: one made');
 
       expect(EngineTileLedger.appPoolBytes, 2 * page);
