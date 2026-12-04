@@ -55,14 +55,12 @@ List<CanvasPoint>? _head(
   double size, {
   required bool halved,
 }) {
-  final dx = tip.x - toward.x;
-  final dy = tip.y - toward.y;
-  final length = math.sqrt(dx * dx + dy * dy);
+  final length = toward.distanceTo(tip);
   if (!(length > 0)) {
     return null;
   }
   final long = math.min(size, halved ? length / 2 : length);
-  final along = (x: dx / length, y: dy / length);
+  final along = toward.wayTo(tip);
   final base = CanvasPoint(
     x: tip.x - along.x * long,
     y: tip.y - along.y * long,
