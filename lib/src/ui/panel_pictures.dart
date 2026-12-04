@@ -56,11 +56,22 @@ class PanelPictures {
 
   final EditorSessionManager session;
 
-  /// Waited for before a picture is read and made — a panel's stands behind
-  /// the hand's quiet ([PlaybackPrerenderScheduler.untilQuiet], F-533), a
-  /// big row's behind the hand alone
-  /// ([PlaybackPrerenderScheduler.untilHandUp]). None where someone waits
-  /// for it: a page written to a file.
+  /// The hand a picture on screen stands behind
+  /// ([PlaybackPrerenderScheduler.untilHandUp]) — asked again at every step
+  /// that waits: before the picture is read, before the engine is asked for
+  /// it, and before it is read back and handed on to land. None where
+  /// someone waits for it: a page written to a file.
+  ///
+  /// 🚨★ASKED AT EVERY STEP, NOT AT THE FIRST ALONE (card drawing-on-a-
+  /// conte-layer-is-much-slower-in-the-conte-panel-than-in-the-timeline,
+  /// 2026-12-04). Asked once, a picture whose wait had ended ran on into a
+  /// stroke begun meanwhile and landed in its first frames, and the row
+  /// showing it was drawn again live and taken again in them. 🔬Main PC,
+  /// the person's 2560×1369 window, the conte at 9%, strokes 1.25 s apart:
+  /// the conte panel's Cut row was taken again inside every stroke, and
+  /// those strokes' first frames rastered at twice the timeline panel's.
+  /// A step the engine was already handed runs to its end, as the warmer's
+  /// lay does.
   final Future<void> Function()? giveWay;
 
   /// [cut] at [frameIndex], [width] pixels wide — over the canvas [region]
@@ -71,8 +82,24 @@ class PanelPictures {
     required int width,
     ui.Rect? region,
   }) => pictureOfShot(
-    () => frame(cut, frameIndex, width: width, region: region),
+    () => _handedOnAtRest(
+      frame(cut, frameIndex, width: width, region: region),
+    ),
   );
+
+  /// [made] — a frame the engine made — once the hand is off again
+  /// ([giveWay]): what reads it back and lands it does so with the hand
+  /// off. Freed here if the wait fails.
+  Future<GpuShown> _handedOnAtRest(Future<GpuShown> made) async {
+    final shown = await made;
+    try {
+      await giveWay?.call();
+    } on Object {
+      shown.free();
+      rethrow;
+    }
+    return shown;
+  }
 
   /// [render]'s frame as the engine keeps it, for the caller to free: what a
   /// writer that reads it back itself takes (a conte PDF's cell, read once
@@ -84,19 +111,33 @@ class PanelPictures {
     ui.Rect? region,
   }) async {
     final view = panelView(session, cut, frameIndex, region);
-    await giveWay?.call();
-    await session.movieCels.hydrate(cut, frameIndex);
-    return frameOnTheEngine(
-      session,
-      pictures: session.playbackRig.framePictures,
-      nodes: session.editingCanvas
-          .stackAt(cut: cut, frameIndex: frameIndex, drawingLayerId: null)
-          .nodes,
-      frame: panelFrame(cut, frameIndex),
-      view: view,
-      output: view.frameSize.scaledToWidth(width),
-      ground: exportFrameGround,
+    return _madeAtRest(
+      read: () => session.movieCels.hydrate(cut, frameIndex),
+      shoot: () => frameOnTheEngine(
+        session,
+        pictures: session.playbackRig.framePictures,
+        nodes: session.editingCanvas
+            .stackAt(cut: cut, frameIndex: frameIndex, drawingLayerId: null)
+            .nodes,
+        frame: panelFrame(cut, frameIndex),
+        view: view,
+        output: view.frameSize.scaledToWidth(width),
+        ground: exportFrameGround,
+      ),
     );
+  }
+
+  /// A frame's making with the hand off ([giveWay]): asked before what it
+  /// is made of is [read] — a movie's frames decoded — and again before
+  /// the engine is asked to [shoot] it.
+  Future<GpuShown> _madeAtRest({
+    required Future<void> Function() read,
+    required Future<GpuShown> Function() shoot,
+  }) async {
+    await giveWay?.call();
+    await read();
+    await giveWay?.call();
+    return shoot();
   }
 
   /// [cel] of [cut] as itself ([celAsItself]) over the cut's canvas, on its
@@ -131,27 +172,40 @@ class PanelPictures {
     BrushFrameKey cel,
     int frameIndex, {
     required int width,
-  }) => pictureOfShot(() async {
+  }) => pictureOfShot(
+    () => _handedOnAtRest(_celFrame(cut, cel, frameIndex, width)),
+  );
+
+  /// [cel]'s frame as the engine keeps it, for [cel] to read back.
+  Future<GpuShown> _celFrame(
+    Cut cut,
+    BrushFrameKey cel,
+    int frameIndex,
+    int width,
+  ) {
     final view = cameraViewOver(cut.canvasSize.canvasRect);
     // What of its making each wait was, for a big row's (F-639 ①).
     final asked = RowPictureSteps.nowMicros;
-    await giveWay?.call();
-    final handUp = RowPictureSteps.nowMicros;
-    RowPictureSteps.waited(handUp - asked);
-    await session.movieCels.hydrate(cut, frameIndex);
-    RowPictureSteps.hydrated(RowPictureSteps.nowMicros - handUp);
-    return frameOnTheEngine(
-      session,
-      pictures: session.playbackRig.framePictures,
-      nodes: [celAsItself(cel)],
-      frame: panelFrame(cut, frameIndex),
-      view: view,
-      output: view.frameSize.scaledToWidth(width),
-      ground: const ui.Color(0x00000000),
-      cutsToTheCanvas: false,
-      shownNow: true,
+    return _madeAtRest(
+      read: () async {
+        final handUp = RowPictureSteps.nowMicros;
+        RowPictureSteps.waited(handUp - asked);
+        await session.movieCels.hydrate(cut, frameIndex);
+        RowPictureSteps.hydrated(RowPictureSteps.nowMicros - handUp);
+      },
+      shoot: () => frameOnTheEngine(
+        session,
+        pictures: session.playbackRig.framePictures,
+        nodes: [celAsItself(cel)],
+        frame: panelFrame(cut, frameIndex),
+        view: view,
+        output: view.frameSize.scaledToWidth(width),
+        ground: const ui.Color(0x00000000),
+        cutsToTheCanvas: false,
+        shownNow: true,
+      ),
     );
-  });
+  }
 }
 
 /// What a panel of [cut] at [frameIndex] shows ([pictureView]): its camera

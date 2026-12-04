@@ -1621,54 +1621,65 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
   /// screen when a render lands — a render in flight across a tab switch
   /// finishes for the project that asked (I-7).
   ///
-  /// 🚨A PICTURE IS MADE WHILE THE HAND RESTS, as warming is (R13-3,
-  /// [PlaybackPrerenderScheduler.untilQuiet]): once the pen is up and the
-  /// edits are quiet, so a stroke started while it renders has the GPU to
-  /// itself. A stroke changes its cut's picture, so every stroke asked for
-  /// one at once — every row of the cut composed at canvas resolution,
-  /// through the strokes after it (F-533).
-  StoryboardCutThumbnailStore _panelPicturesOf(EditorSessionManager session) =>
-      StoryboardCutThumbnailStore(
-        render: (cut, frameIndex, width, region) =>
-            PanelPictures(
-              session: session,
-              giveWay: session.playbackRig.prerenderScheduler.untilQuiet,
-            ).render(
-              cut,
-              frameIndex.clamp(0, math.max(0, cut.duration - 1)).toInt(),
-              width: width,
-              region: region,
-            ),
-        originalSize: () {
-          final camera = session.camera.cameraFrameSize;
-          return ui.Size(camera.width.toDouble(), camera.height.toDouble());
-        },
-        // A big row's cel (I-187), made as the hand lifts — 🗣️유저
-        // 2026-12-04 「굽는거 관계없이 펜업하면 바로 보이게」
-        // (a-row-picture-waits-for-the-bake-after-pen-up). ↩️It waited for
-        // the hand's quiet as a panel's picture does, the gate the warmer
-        // stands behind.
-        // ⚠️MUTANT SURVIVES, wrong axis (2026-12-04): `untilQuiet` here
-        // leaves every suite green — under a test the quiet is zero
-        // (`PlaybackRig`), as the rig's own choice of it is. The two gates
-        // are told apart by the scheduler's test, and the wait on a device
-        // by `RowPictureSteps` (F-639).
-        renderCel:(cut, cel, frameIndex, width) => PanelPictures(
-          session: session,
-          giveWay: session.playbackRig.prerenderScheduler.untilHandUp,
-        ).cel(cut, cel, frameIndex, width: width),
-        // Each row's eye from before the solo (a-solo-redraws-the-conte-
-        // panel-pictures-Q1).
-        asPictured: session.visibilitySolo.cutAsWithoutSolo,
-        // The paper a frame's page is laid with (`PlaybackRig`), as the
-        // canvas shows it (I-187-Q12).
-        paper: () => session.projectSettings.shownPlanes.paper,
-        invalidationHub: session.renderCaches.cacheInvalidationHub,
-        // The census cannot reach a widget State; the session can be
-        // reached.
-        onHeldBytesChanged: (bytes) =>
-            session.renderCaches.storyboardThumbnailBytes = bytes,
-      );
+  /// 🚨A PICTURE ON SCREEN IS MADE AS THE HAND LIFTS — a panel's and a big
+  /// row's cel's alike, one [PanelPictures] behind the one gate
+  /// ([PlaybackPrerenderScheduler.untilHandUp]), asked at every step of its
+  /// making ([PanelPictures.giveWay]) — so a stroke begun has the GPU and
+  /// the screen to itself, and what the stroke changed shows as it lands.
+  /// 🗣️유저 2026-12-04 「굽는거 관계없이 펜업하면 바로 보이게」 · 「같은
+  /// 근본적인 해결으로」 (a-row-picture-waits-for-the-bake-after-pen-up),
+  /// for the cel first — ↩️it waited for the hand's quiet as a panel's
+  /// picture did, the gate the warmer stands behind.
+  ///
+  /// ↩️A panel waited for the hand's quiet, as warming does (R13-3,
+  /// [PlaybackPrerenderScheduler.untilQuiet]), when a stroke's picture
+  /// composed every row of its cut at canvas resolution (F-533) — cut from
+  /// the frame's one picture since (F-533-Q8). 🔬2026-12-04, main PC, the
+  /// person's 2560×1369 window, the conte at 9% (card drawing-on-a-conte-
+  /// layer-is-much-slower-in-the-conte-panel-than-in-the-timeline): the
+  /// quiet ended ~1.2 s after the pen came up — when a person's next stroke
+  /// begins — and the stroke's cut's three pictures were made and landed in
+  /// that stroke's first frames, its Cut row drawn again live and taken
+  /// again in them: the conte panel's strokes began at twice the timeline
+  /// panel's raster. Strokes 3 s apart: the two panels alike.
+  ///
+  /// ⚠️MUTANT SURVIVES, wrong axis (2026-12-04): `untilQuiet` here leaves
+  /// every suite green — under a test the quiet is zero (`PlaybackRig`), as
+  /// the rig's own choice of it is. The two gates are told apart by the
+  /// scheduler's test, and the wait on a device by `RowPictureSteps`
+  /// (F-639).
+  StoryboardCutThumbnailStore _panelPicturesOf(EditorSessionManager session) {
+    final pictures = PanelPictures(
+      session: session,
+      giveWay: session.playbackRig.prerenderScheduler.untilHandUp,
+    );
+    return StoryboardCutThumbnailStore(
+      render: (cut, frameIndex, width, region) => pictures.render(
+        cut,
+        frameIndex.clamp(0, math.max(0, cut.duration - 1)).toInt(),
+        width: width,
+        region: region,
+      ),
+      originalSize: () {
+        final camera = session.camera.cameraFrameSize;
+        return ui.Size(camera.width.toDouble(), camera.height.toDouble());
+      },
+      // A big row's cel (I-187).
+      renderCel: (cut, cel, frameIndex, width) =>
+          pictures.cel(cut, cel, frameIndex, width: width),
+      // Each row's eye from before the solo (a-solo-redraws-the-conte-
+      // panel-pictures-Q1).
+      asPictured: session.visibilitySolo.cutAsWithoutSolo,
+      // The paper a frame's page is laid with (`PlaybackRig`), as the
+      // canvas shows it (I-187-Q12).
+      paper: () => session.projectSettings.shownPlanes.paper,
+      invalidationHub: session.renderCaches.cacheInvalidationHub,
+      // The census cannot reach a widget State; the session can be
+      // reached.
+      onHeldBytesChanged: (bytes) =>
+          session.renderCaches.storyboardThumbnailBytes = bytes,
+    );
+  }
 
   /// Takes off what [_bindSession] hung on [session] — see there.
   void _unbindSession(EditorSessionManager session) {
