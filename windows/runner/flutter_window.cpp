@@ -3,6 +3,7 @@
 #include <commctrl.h>
 #include <flutter/standard_method_codec.h>
 #include <imm.h>
+#include <share.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -296,17 +297,17 @@ constexpr UINT kTabletQuerySystemGestureStatus = 0x02C0 + 12;
 // (0xFF5157xx, 0x80 for a touch), and a pointer message's pointer type.
 // ⛔Gone once the card has its answer: a trace no one reads is a door left
 // open.
+// Opened shared, so the file reads while the app still runs: _wfopen_s held
+// it from every reader till the app closed (main PC 12-04 18:4x).
 FILE* InputTrace() {
   static FILE* const trace = []() -> FILE* {
     wchar_t path[MAX_PATH];
     const DWORD length =
         ::GetEnvironmentVariableW(L"ANICEL_INPUT_TRACE", path, MAX_PATH);
-    FILE* file = nullptr;
-    if (length == 0 || length >= MAX_PATH ||
-        _wfopen_s(&file, path, L"a") != 0) {
+    if (length == 0 || length >= MAX_PATH) {
       return nullptr;
     }
-    return file;
+    return _wfsopen(path, L"a", _SH_DENYNO);
   }();
   return trace;
 }
