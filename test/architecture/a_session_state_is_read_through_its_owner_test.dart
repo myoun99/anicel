@@ -193,8 +193,10 @@ const _readers = <String, (int, String)>{
     'a transition span to create from either band on the active track',
   ),
   'lib/src/ui/timeline/timeline_frame_cursor_layer.dart': (
-    2,
-    'paints the cut band and the lane band — the listenables it is handed',
+    3,
+    'paints the cut band and the lane band — the listenables it is handed — '
+        'and a block move\'s ends inside the cut band that follows the '
+        'landing',
   ),
   'lib/src/ui/timeline/toolbar_panel_context.dart': (
     3,
