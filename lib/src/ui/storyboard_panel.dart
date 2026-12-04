@@ -3858,6 +3858,13 @@ final class _RailHeadVerbs {
 
   /// Which of them the host wired — what a head is kept by
   /// ([_StoryboardRailHead.facts]), never which closure.
+  ///
+  /// ⚠️MUTANT SURVIVES (2026-12-04, as it did on the head before the verbs
+  /// were one): leaving one out — the big-row button's — leaves every
+  /// suite green: no host wires a verb after its first build, or unwires
+  /// one. Kept: a head kept past a verb wired or gone presses what it no
+  /// longer has, or shows no button for what it has (F-244 — a kept row
+  /// sees every fact it shows).
   Object get wired => (
     onSelectLayer != null,
     onSettledPress != null,
