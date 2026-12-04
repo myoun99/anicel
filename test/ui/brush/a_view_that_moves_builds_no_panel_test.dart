@@ -24,8 +24,8 @@ import 'package:anicel/src/ui/canvas/text/cel_text_tool_layer.dart';
 /// panel again: its shell and pill, the deck's gates, the tool's entrance.
 /// What is drawn through the view builds for it, and nothing else does.
 /// ⚖️The room a docked panel stands in changing builds the panel as it did
-/// (12-05: the Surface rastered a docked panel's height drag heavier where
-/// it did not — `_PanelBuild._viewport`).
+/// (12-05: the road where it did not read heavier on the Surface once, and
+/// could not be told from the noise — `_PanelBuild._viewport`).
 void main() {
   // The wheel pans only when it is mapped to (I-15).
   setUp(() {
@@ -217,9 +217,9 @@ void main() {
     expect(barsRoom().height, barsTall - 100);
     // The room's road is the panel's, as before the view told of its
     // writes: told to the leaves in the layout instead, a docked panel's
-    // height drag rastered heavier on the Surface (12-05 07:15, six pairs —
-    // the decision note on `_PanelBuild._viewport`). Taken back to that
-    // road, measure it there first.
+    // height drag read heavier on the Surface once and could not be told
+    // from its noise (the decision note on `_PanelBuild._viewport`). Taken
+    // back to that road, measure it there first.
     expect(built, contains(BrushCanvasPanel));
   });
 

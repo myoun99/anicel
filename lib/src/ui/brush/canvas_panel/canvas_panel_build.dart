@@ -71,12 +71,15 @@ class _PanelBuild {
   /// ⚖️a-view-change-rebuilds-the-whole-canvas-panel (관제 12-05, the
   /// card's law for reopening it: the rail's height measured on the Surface
   /// before it lands): ONE deck per build — the room told in the layout to
-  /// what is drawn through the view, the bars after the frame — rastered
-  /// heavier on the Surface while a docked panel's height was dragged:
-  /// RASTER p95 5.0 → 9.0 ms at the median of six pairs taken in turns,
-  /// LATENCY p95 10.2 → 15.9 (12-05 07:15; 11-20 the same way, 4.8–6.3 →
-  /// 10.8–12.0), with nothing a test VM or the main PC could see. Only a
-  /// write of the view builds no panel ([_CanvasPanelViewport.moved]).
+  /// what is drawn through the view, the bars after the frame — read heavier
+  /// there while a docked panel's height was dragged, RASTER p95 5.0 → 9.0
+  /// ms at the median of six pairs in turns (12-05 07:15; 11-20 the same
+  /// way), and this road 10.8 → 5.0 the hour after (07:57). That p95 falls
+  /// in two bands, ~4.5 and ~9–14 ms, whose shares move with the hour for
+  /// one build, so neither may be the code's; nothing a test VM or the main
+  /// PC sees tells them apart, and the Surface builds the panel in 1–3 ms
+  /// either way. So the room keeps the road measured harmless: only a write
+  /// of the view builds no panel ([_CanvasPanelViewport.moved]).
   Widget _viewport(BuildContext context, BoxConstraints viewportConstraints) {
     _state._viewportState.rememberEditorViewportSize(
       Size(viewportConstraints.maxWidth, viewportConstraints.maxHeight),
