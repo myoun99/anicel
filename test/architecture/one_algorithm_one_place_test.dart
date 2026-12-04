@@ -1156,8 +1156,21 @@ final _bodies = cloneBodies('lib');
 /// twirled open — is laid by one `_labelUnit` for the camera, a conte seat
 /// and an S slot; and a part of the rail that rebuilds with its piece of
 /// the drag in flight asks one `_asTheDragShows`.
+///
+/// 229 → 228 (same day, the same card's ④, the heads). 🔬`near_clones.dart
+/// --top 1000` on the lane over master (`880c9c149`, again over
+/// `b5f939ca7`): one gone, none added —
+///
+///       _StoryboardRowsAndLabels._cameraLabelOf
+///                                          _StoryboardRowsAndLabels._conteHead
+///
+/// merged: the eight verbs every rail head carries are handed as one
+/// (`_RailHeadVerbs`) to the transition row's, the camera row's, a conte
+/// row's and an S row's heads. `cameraLabelRow` and `transitionLabelRow`
+/// stay listed: both already ask the one `_keptSelectOnly`, and what is
+/// left alike is the call to it.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 229;
+  const ceiling = 228;
 
   test(
     'near-miss copies across bodies do not grow past their count',
