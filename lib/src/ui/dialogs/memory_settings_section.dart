@@ -9,8 +9,9 @@ import '../editor_session_manager.dart';
 import '../text/app_strings.dart';
 import '../text/text_measure.dart';
 import '../theme/app_theme.dart';
-import '../widgets/field_slider.dart';
 import '../widgets/app_icon_button.dart';
+import '../widgets/drag_value_label.dart';
+import '../widgets/field_slider.dart';
 import '../session/cache_budgets.dart';
 import '../../services/persistence/app_memory_settings.dart';
 
@@ -185,12 +186,6 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
       valueListenable: AppMemory.settings,
       builder: (context, memory, _) {
         final chosen = memory.allowanceBytes;
-        // The bars a row carries, wherever its row stands — the pictures'
-        // in the VRAM's column where the GPU has memory of its own.
-        final beside = {
-          'undo': _undoStepsBar(memory),
-          'framePictures': _aheadSecondsBar(memory),
-        };
         final ram = _MemoryColumn(
           column: 'memory-ram',
           keyPrefix: 'memory',
@@ -243,7 +238,6 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
             strings.memoryUntracked,
             untracked,
           ),
-          beside: beside,
           format: _mb,
         );
         final Widget body;
@@ -290,7 +284,6 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
               strings.memoryVramUntracked,
               videoUntracked,
             ),
-            beside: beside,
             format: _mb,
           );
           // 🗣️ROWS, NOT TWO COLUMNS SIDE BY SIDE (유저 2026-11-16: 「행/열
@@ -314,61 +307,81 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
         }
         return SingleChildScrollView(
           key: const ValueKey<String>('memory-settings-section'),
-          child: body,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [_settingsRow(memory), body],
+          ),
         );
       },
     );
   }
 
-  /// How many steps the undo history keeps, on the 「실행취소 기록」 row
-  /// ([AppMemorySettings.undoSteps]) — its pencil the shared number pad.
+  /// What this machine sets on the tab, on one row above the columns: how
+  /// many steps the undo history keeps ([AppMemorySettings.undoSteps]) and
+  /// how many seconds on from the playhead playback's pictures are made
+  /// ([AppMemorySettings.aheadSeconds]) — each a number dragged, or typed
+  /// on its pencil and held to its range.
   ///
-  /// 🗣️undo-history-limit-is-settable-Q1 (유저 2026-12-04, through 관제:
-  /// 「1번으로하자」): 「메모리 탭의 「실행취소 기록」 줄 옆에 단계 수 칸(기본
-  /// 200)을 둔다」.
+  /// 🗣️memory-tab-moves-undo-and-playback-cache-to-a-top-row (유저
+  /// 2026-12-05): 「실행취소랑 재생캐시랑 이 메모리쪽 상단에 새롭게 줄
+  /// 만들어서 거기다 두도록. 아래쪽 메모리항목은 그냥 메모리 얼마나 쓰는지
+  /// 보는곳임」 · 「위쪽줄에다가 재생캐시 10초 이런식이 확실하지않을까」 ·
+  /// 「둘다 드래그가능한 숫자ui에, +랑 - 말고 연필버튼만 딱 두도록. 물론
+  /// 연필로 수정할땐 최소/최대치 클램핑」. ↩️Each stood beside its holding's
+  /// row as a bar with its ± (undo-history-limit-is-settable-Q1 · conte-view-
+  /// playback-costs-three-times-the-cpu-on-a-1500-cut-file Q5, 12-04), and
+  /// the bar squeezed the 프레임 이미지 label to a letter a line.
   ///
-  /// ⛔The value lands on RELEASE, as the allowance's does: a lower count
-  /// lets the oldest steps go for good, so a drag down and back up would
-  /// have lost the ones it passed.
-  FieldSlider _undoStepsBar(AppMemorySettings memory) => FieldSlider.cell(
-    key: const ValueKey<String>('memory-undo-steps'),
-    label: AppText.strings.memoryUndoSteps,
-    value: memory.undoSteps.toDouble(),
-    min: AppMemorySettings.fewestUndoSteps.toDouble(),
-    max: AppMemorySettings.mostUndoSteps.toDouble(),
-    divisions:
-        AppMemorySettings.mostUndoSteps - AppMemorySettings.fewestUndoSteps,
-    onChanged: (_) {},
-    onChangeEnd: (steps) => widget.session.setMemorySettings(
-      AppMemory.settings.value.copyWith(undoSteps: steps.round()),
-    ),
-  );
-
-  /// How many seconds on from the playhead playback's pictures are made
-  /// ahead, on the 「프레임 이미지」 row ([AppMemorySettings.aheadSeconds]) —
-  /// beside the pictures it makes, as the steps are beside the history they
-  /// keep.
-  ///
-  /// 🗣️conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file Q5
-  /// (유저 2026-12-04): 「환경설정 ▸ 메모리에 「앞서 만들기(초)」 칸 —
-  /// 기계마다」.
-  ///
-  /// The value lands on RELEASE, as the steps' does: every landing applies
-  /// every budget again.
-  FieldSlider _aheadSecondsBar(AppMemorySettings memory) => FieldSlider.cell(
-    key: const ValueKey<String>('memory-ahead-seconds'),
-    label: AppText.strings.memoryAheadSeconds,
-    value: memory.aheadSeconds.toDouble(),
-    min: AppMemorySettings.fewestAheadSeconds.toDouble(),
-    max: AppMemorySettings.mostAheadSeconds.toDouble(),
-    divisions:
-        AppMemorySettings.mostAheadSeconds -
-        AppMemorySettings.fewestAheadSeconds,
-    onChanged: (_) {},
-    onChangeEnd: (seconds) => widget.session.setMemorySettings(
-      AppMemory.settings.value.copyWith(aheadSeconds: seconds.round()),
-    ),
-  );
+  /// The seconds are named 재생 캐시: they set how far ahead the pictures a
+  /// run shows are made, never further (the 1500-cut file's Q4: 「언제나
+  /// N초 앞까지만」).
+  Widget _settingsRow(AppMemorySettings memory) {
+    final strings = AppText.strings;
+    void land(AppMemorySettings next) => widget.session.setMemorySettings(next);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: _MemorySetting(
+              keyValue: 'memory-undo-steps',
+              label: strings.memoryItemUndo,
+              value: memory.undoSteps,
+              fewest: AppMemorySettings.fewestUndoSteps,
+              most: AppMemorySettings.mostUndoSteps,
+              readout: (steps) =>
+                  strings.memoryUndoStepsTemplate.replaceAll('{n}', '$steps'),
+              unitsPerPixel: 1,
+              // ⛔On release, as the allowance lands: a lower count lets the
+              // oldest steps go for good, so a drag down and back up would
+              // have lost the ones it passed.
+              onLanded: (steps) =>
+                  land(AppMemory.settings.value.copyWith(undoSteps: steps)),
+            ),
+          ),
+          const SizedBox(width: _columnGap * 2 + 1),
+          Expanded(
+            child: _MemorySetting(
+              keyValue: 'memory-playback-cache',
+              label: strings.memoryPlaybackCache,
+              value: memory.aheadSeconds,
+              fewest: AppMemorySettings.fewestAheadSeconds,
+              most: AppMemorySettings.mostAheadSeconds,
+              readout: (seconds) => strings.memoryPlaybackCacheTemplate
+                  .replaceAll('{n}', '$seconds'),
+              unitsPerPixel: 1 / 4,
+              // On release too: every landing applies every budget again.
+              onLanded: (seconds) => land(
+                AppMemory.settings.value.copyWith(aheadSeconds: seconds),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// The room on each side of the rule between the RAM and the VRAM.
@@ -421,7 +434,6 @@ class _MemoryColumn {
     required this.restBytes,
     required this.availableBytes,
     required this.holdings,
-    this.beside = const {},
     required this.format,
   });
 
@@ -452,12 +464,6 @@ class _MemoryColumn {
 
   final int? availableBytes;
   final List<_Holding> holdings;
-
-  /// The bar a holding's row carries, by its id — the undo history's step
-  /// count ([_MemorySettingsSectionState._undoStepsBar]), and the frame
-  /// pictures' seconds made ahead
-  /// ([_MemorySettingsSectionState._aheadSecondsBar]).
-  final Map<String, FieldSlider> beside;
 
   final String Function(int?) format;
 
@@ -547,7 +553,6 @@ class _MemoryColumn {
             title: strings.memoryUnderAllowance,
             holdings: under,
             ofBytes: trackedBytes,
-            beside: beside,
             format: format,
           ),
           _HoldingGroup(
@@ -555,7 +560,6 @@ class _MemoryColumn {
             title: strings.memoryOutsideAllowance,
             holdings: outside,
             ofBytes: trackedBytes,
-            beside: beside,
             format: format,
           ),
         ],
@@ -912,7 +916,6 @@ class _HoldingGroup extends StatelessWidget {
     required this.title,
     required this.holdings,
     required this.ofBytes,
-    required this.beside,
     required this.format,
   });
 
@@ -920,10 +923,6 @@ class _HoldingGroup extends StatelessWidget {
   final String title;
   final List<_Holding> holdings;
   final int ofBytes;
-
-  /// [_MemoryColumn.beside].
-  final Map<String, FieldSlider> beside;
-
   final String Function(int?) format;
 
   @override
@@ -959,12 +958,6 @@ class _HoldingGroup extends StatelessWidget {
         ),
         for (final holding in rows)
           _ItemRow(
-            // ⚠️Keyed by what it holds: the rows run largest first and trade
-            // places as they fill, and a bar a row carries is mid-drag in
-            // ITS row ([beside]) — unkeyed, a place traded would hand it to
-            // another row.
-            key: ValueKey<String?>(holding.id),
-            beside: beside[holding.id],
             label: holding.label,
             bytes: holding.bytes,
             pinned: holding.pinned,
@@ -977,12 +970,9 @@ class _HoldingGroup extends StatelessWidget {
   }
 }
 
-/// One holding, with its share of the tracked total — and [beside] its
-/// figure, the bar that sets how much of it is kept, where it has one.
+/// One holding, with its share of the tracked total.
 class _ItemRow extends StatelessWidget {
   const _ItemRow({
-    super.key,
-    this.beside,
     required this.label,
     required this.bytes,
     required this.pinned,
@@ -991,7 +981,6 @@ class _ItemRow extends StatelessWidget {
     required this.format,
   });
 
-  final FieldSlider? beside;
   final String label;
   final int? bytes;
   final int pinned;
@@ -1003,7 +992,6 @@ class _ItemRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final bytes = this.bytes ?? 0;
     final share = ofBytes <= 0 ? 0.0 : (bytes / ofBytes).clamp(0.0, 1.0);
-    final beside = this.beside;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Column(
@@ -1018,10 +1006,6 @@ class _ItemRow extends StatelessWidget {
                   style: TextStyle(fontSize: 12, color: AppColors.text),
                 ),
               ),
-              if (beside != null) ...[
-                SizedBox(width: beside.narrowestIn(context), child: beside),
-                const SizedBox(width: 8),
-              ],
               Text(
                 // ⛔The pinned figure rides the SAME line rather than
                 // appearing on its own when non-zero: a row that grows a
@@ -1049,6 +1033,94 @@ class _ItemRow extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// One number this machine sets on the tab's top row: its name, and the
+/// number with its unit ([readout]) — dragged ([DragValueLabel]), or typed
+/// on its pencil, and held to [fewest]..[most] either way. A drag shows
+/// where it has reached and lands once, on release ([onLanded]).
+class _MemorySetting extends StatefulWidget {
+  const _MemorySetting({
+    required this.keyValue,
+    required this.label,
+    required this.value,
+    required this.fewest,
+    required this.most,
+    required this.readout,
+    required this.unitsPerPixel,
+    required this.onLanded,
+  });
+
+  final String keyValue;
+  final String label;
+  final int value;
+  final int fewest;
+  final int most;
+  final String Function(int value) readout;
+  final double unitsPerPixel;
+  final ValueChanged<int> onLanded;
+
+  @override
+  State<_MemorySetting> createState() => _MemorySettingState();
+}
+
+class _MemorySettingState extends State<_MemorySetting> {
+  /// Where a drag has taken the number and not yet landed it — null between
+  /// drags.
+  int? _dragged;
+
+  int _held(num value) => value.round().clamp(widget.fewest, widget.most);
+
+  void _land() {
+    final dragged = _dragged;
+    if (dragged == null) {
+      return;
+    }
+    setState(() => _dragged = null);
+    widget.onLanded(dragged);
+  }
+
+  void _typed(String text) {
+    final typed = int.tryParse(text.trim());
+    setState(() => _dragged = null);
+    if (typed != null) {
+      widget.onLanded(_held(typed));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TextStyle(
+      fontSize: 13,
+      fontWeight: FontWeight.w600,
+      color: AppColors.text,
+    );
+    // As wide as the widest number it says, so a drag moves no pencil.
+    final width = TextMeasure(
+      context,
+      DefaultTextStyle.of(context).style.merge(style),
+    ).widest([widget.readout(widget.fewest), widget.readout(widget.most)]);
+    return Row(
+      children: [
+        Expanded(child: Text(widget.label, style: style)),
+        DragValueLabel(
+          keyValue: widget.keyValue,
+          text: widget.readout(_dragged ?? widget.value),
+          textStyle: style,
+          textAlign: TextAlign.right,
+          width: width.ceilToDouble(),
+          unitsPerPixel: widget.unitsPerPixel,
+          digitsOnly: true,
+          signed: false,
+          onDragDelta: (units) => setState(
+            () => _dragged = _held((_dragged ?? widget.value) + units),
+          ),
+          onOperationEnd: _land,
+          onEditSubmit: _typed,
+        ),
+      ],
     );
   }
 }

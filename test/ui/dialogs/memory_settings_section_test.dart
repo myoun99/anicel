@@ -8,7 +8,6 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart'
     show debugAppGpuVideoMemory;
 import 'package:gpu_engine/gpu_engine.dart' show GpuVideoMemory;
-import 'package:anicel/src/services/command.dart';
 import 'package:anicel/src/ui/diagnostics/memory_census.dart';
 import 'package:anicel/src/ui/dialogs/memory_settings_section.dart';
 import 'package:anicel/src/ui/dialogs/preferences_dialog.dart';
@@ -16,6 +15,7 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/session/cache_budgets.dart';
 import 'package:anicel/src/ui/theme/app_theme.dart';
 import 'package:anicel/src/ui/widgets/app_icon_button.dart';
+import 'package:anicel/src/ui/widgets/drag_value_label.dart';
 import 'package:anicel/src/ui/widgets/field_slider.dart';
 import 'package:anicel/src/ui/text/app_strings.dart';
 import 'package:anicel/src/services/persistence/app_memory_settings.dart';
@@ -739,88 +739,129 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
   }
 
-  /// 🗣️undo-history-limit-is-settable-Q1 (유저 2026-12-04, through 관제:
-  /// 「1번으로하자」): 「메모리 탭의 「실행취소 기록」 줄 옆에 단계 수 칸(기본
-  /// 200)을 둔다. 기록 메모리는 지금처럼 허용치 슬라이더가 맡는다」.
-  group('the undo history\'s steps', () {
+  /// 🗣️memory-tab-moves-undo-and-playback-cache-to-a-top-row (유저
+  /// 2026-12-05): 「실행취소랑 재생캐시랑 이 메모리쪽 상단에 새롭게 줄
+  /// 만들어서 거기다 두도록. 아래쪽 메모리항목은 그냥 메모리 얼마나 쓰는지
+  /// 보는곳임」 · 「재생캐시 10초 이런식」 · 「둘다 드래그가능한 숫자ui에, +랑
+  /// - 말고 연필버튼만 딱 두도록. 물론 연필로 수정할땐 최소/최대치 클램핑」.
+  group('the top row: the undo steps and the playback cache', () {
     tearDown(() => AppMemory.settings.value = const AppMemorySettings());
-    const steps = ValueKey<String>('memory-undo-steps');
+    const steps = 'memory-undo-steps';
+    const cache = 'memory-playback-cache';
 
-    Finder hand(String key) => find.descendant(
-      of: find.byKey(steps),
-      matching: find.byKey(ValueKey<String>(key)),
-    );
+    /// What the number keyed [key] says — its face wears the key.
+    String said(WidgetTester tester, String key) => tester
+        .widget<DragValueLabel>(
+          find.byWidgetPredicate(
+            (widget) => widget is DragValueLabel && widget.keyValue == key,
+          ),
+        )
+        .text;
 
-    testWidgets('the 실행취소 기록 row carries a bar of its steps — 200 to '
-        'start, 1 to 1000 — and only the 프레임 이미지 row carries another', (
-      tester,
-    ) async {
+    testWidgets('above the columns, each its name and its number with the '
+        'unit beside it — 200 steps and 10 s to start — dragged, or typed on '
+        'its pencil, and no ± ', (tester) async {
+      final session = newSession();
+      addTearDown(session.dispose);
+      await showOn(tester, session);
+      final strings = AppText.strings;
+
+      expect(
+        said(tester, steps),
+        strings.memoryUndoStepsTemplate.replaceAll('{n}', '200'),
+      );
+      expect(
+        said(tester, cache),
+        strings.memoryPlaybackCacheTemplate.replaceAll('{n}', '10'),
+      );
+      for (final (key, name) in [
+        (steps, strings.memoryItemUndo),
+        (cache, strings.memoryPlaybackCache),
+      ]) {
+        expect(
+          find.ancestor(
+            of: find.byKey(ValueKey<String>(key)),
+            matching: find.ancestor(
+              of: find.text(name),
+              matching: find.byType(Row),
+            ),
+          ),
+          findsWidgets,
+          reason: '$key: its name and its number, one row',
+        );
+        expect(
+          tester.getTopLeft(find.byKey(ValueKey<String>(key))).dy,
+          lessThan(tester.getTopLeft(find.text(strings.memoryRam)).dy),
+          reason: '$key: 「상단에 새롭게 줄」',
+        );
+        expect(find.byKey(ValueKey<String>('$key-edit')), findsOneWidget);
+        expect(find.byKey(ValueKey<String>('$key-step-up')), findsNothing);
+        expect(find.byKey(ValueKey<String>('$key-step-down')), findsNothing);
+      }
+      expect(session.historyManager.maxEntries, 200);
+    });
+
+    testWidgets('🗣️the holdings below only say what each holds — no row '
+        'carries a control', (tester) async {
       final session = newSession();
       addTearDown(session.dispose);
       await showOn(tester, session);
 
-      final bar = tester.widget<FieldSlider>(find.byKey(steps));
-      expect((bar.value, bar.min, bar.max), (200, 1, 1000));
+      for (final column in ['memory', 'memory-vram']) {
+        for (final group in ['under', 'outside']) {
+          final rows = find.byKey(ValueKey<String>('$column-$group-allowance'));
+          for (final control in [FieldSlider, DragValueLabel]) {
+            expect(
+              find.descendant(of: rows, matching: find.byType(control)),
+              findsNothing,
+              reason: '$column-$group: $control',
+            );
+          }
+        }
+      }
       expect(
-        find.descendant(
-          of: find.ancestor(of: find.byKey(steps), matching: find.byType(Row))
-              .first,
-          matching: find.text(AppText.strings.memoryItemUndo),
-        ),
+        find.byKey(const ValueKey<String>('memory-under-allowance')),
         findsOneWidget,
-        reason: '「실행취소 기록」 줄 옆에',
+        reason: '⛔premise: the holdings are drawn',
       );
-      // In either column: the pictures' row stands in the VRAM's where the
-      // GPU has memory of its own.
-      final barsBeside = [
-        for (final column in ['memory', 'memory-vram'])
-          for (final group in ['under', 'outside'])
-            ...tester.widgetList<FieldSlider>(
-              find.descendant(
-                of: find.byKey(ValueKey<String>('$column-$group-allowance')),
-                matching: find.byType(FieldSlider),
-              ),
-            ),
-      ];
-      expect(
-        [for (final bar in barsBeside) bar.key],
-        unorderedEquals([
-          steps,
-          const ValueKey<String>('memory-ahead-seconds'),
-        ]),
-        reason: 'the steps and the seconds ahead, each beside its own row',
-      );
-      expect(session.historyManager.maxEntries, 200);
     });
 
-    testWidgets('a count typed on its pencil is the history\'s cap, kept — '
-        'and the allowance beside it stands', (tester) async {
+    testWidgets('a number typed on its pencil is held to the range and kept '
+        '— and the allowance beside it stands', (tester) async {
       final session = newSession();
       addTearDown(session.dispose);
       final allowance = session.deviceCacheBudgets.total ~/ 2;
       AppMemory.settings.value = AppMemorySettings(allowanceBytes: allowance);
       await showOn(tester, session);
 
-      await tester.tap(hand('field-slider-type'));
-      await tester.pumpAndSettle();
-      await openThePadsKeyboard(tester);
-      await tester.enterText(
-        find.byKey(const ValueKey<String>('field-slider-type-input')),
-        '37',
-      );
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pumpAndSettle();
-
+      await typeOnThePad(tester, steps, '37');
       expect(
         AppMemory.settings.value,
         AppMemorySettings(allowanceBytes: allowance, undoSteps: 37),
       );
       expect(session.historyManager.maxEntries, 37);
 
-      await tester.tap(hand('field-slider-step-down'));
-      await tester.pump();
-      expect(AppMemory.settings.value.undoSteps, 36, reason: 'its −');
-      expect(session.historyManager.maxEntries, 36);
+      await typeOnThePad(tester, steps, '5000');
+      expect(
+        AppMemory.settings.value.undoSteps,
+        AppMemorySettings.mostUndoSteps,
+        reason: 'the most it takes',
+      );
+      await typeOnThePad(tester, cache, '0');
+      expect(
+        AppMemory.settings.value,
+        AppMemorySettings(
+          allowanceBytes: allowance,
+          undoSteps: AppMemorySettings.mostUndoSteps,
+          aheadSeconds: AppMemorySettings.fewestAheadSeconds,
+        ),
+        reason: 'the fewest seconds it takes',
+      );
+      expect(
+        said(tester, cache),
+        AppText.strings.memoryPlaybackCacheTemplate.replaceAll('{n}', '1'),
+        reason: 'it shows what is kept',
+      );
       await tester.pump(const Duration(milliseconds: 600));
     });
 
@@ -855,46 +896,28 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
     });
 
-    testWidgets('the bar rides its row when the rows trade places — the same '
-        'bar, not one remade where the row lands', (tester) async {
+    testWidgets('a drag lands on release — mid-drag the number shows where it '
+        'is and nothing has landed, so a drag down and back loses no step', (
+      tester,
+    ) async {
       final session = newSession();
       addTearDown(session.dispose);
       await showOn(tester, session);
-      final history = session.historyManager;
-      expect(history.byteBudget, greaterThan(0), reason: '⛔premise');
-      final before = tester.getTopLeft(find.byKey(steps)).dy;
-      final bar = tester.state(find.byKey(steps));
-
-      // The rows stand largest first, sampled every 500 ms: the history
-      // grown past every other holding takes the top.
-      history.execute(_Weighing(history.byteBudget ~/ 2));
-      await tester.pump(const Duration(milliseconds: 600));
-
-      expect(
-        tester.getTopLeft(find.byKey(steps)).dy,
-        lessThan(before),
-        reason: '⛔premise: the row rose',
-      );
-      expect(
-        tester.state(find.byKey(steps)),
-        same(bar),
-        reason: 'a pad typed in, or a drag, outlives the 500 ms resort',
-      );
-    });
-
-    testWidgets('the steps land on release — a drag down and back loses no '
-        'step on the way', (tester) async {
-      final session = newSession();
-      addTearDown(session.dispose);
-      await showOn(tester, session);
-      final track = tester.getRect(find.byKey(steps));
 
       final finger = await tester.startGesture(
-        Offset(track.left + 4, track.center.dy),
+        tester.getCenter(find.byKey(const ValueKey<String>(steps))),
       );
+      for (var step = 0; step < 3; step += 1) {
+        await finger.moveBy(const Offset(-10, 0));
+        await tester.pump();
+      }
       await tester.pump();
-      await finger.moveBy(const Offset(12, 0));
-      await tester.pump();
+      final shown = said(tester, steps);
+      expect(
+        shown,
+        isNot(AppText.strings.memoryUndoStepsTemplate.replaceAll('{n}', '200')),
+        reason: '⛔premise: the drag moved it',
+      );
       expect(
         (AppMemory.settings.value.undoSteps, session.historyManager.maxEntries),
         (200, 200),
@@ -904,97 +927,13 @@ void main() {
       await finger.up();
       await tester.pump();
       final landed = AppMemory.settings.value.undoSteps;
-      expect(landed, isNot(200), reason: '⛔premise: the drag moved it');
+      expect(
+        AppText.strings.memoryUndoStepsTemplate.replaceAll('{n}', '$landed'),
+        shown,
+        reason: 'what it showed is what landed',
+      );
       expect(session.historyManager.maxEntries, landed, reason: 'released');
       await tester.pump(const Duration(milliseconds: 600));
     });
   });
-
-  /// 🗣️conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file Q5
-  /// (유저 2026-12-04): 「환경설정 ▸ 메모리에 「앞서 만들기(초)」 칸 —
-  /// 기계마다」.
-  group('the frame pictures\' seconds made ahead', () {
-    tearDown(() => AppMemory.settings.value = const AppMemorySettings());
-    const ahead = ValueKey<String>('memory-ahead-seconds');
-
-    testWidgets('the 프레임 이미지 row carries a bar of the seconds its '
-        'pictures are made ahead — 10 to start, 1 to 300', (tester) async {
-      final session = newSession();
-      addTearDown(session.dispose);
-      await showOn(tester, session);
-
-      final bar = tester.widget<FieldSlider>(find.byKey(ahead));
-      expect((bar.value, bar.min, bar.max), (10, 1, 300));
-      expect(
-        find.descendant(
-          of: find.ancestor(of: find.byKey(ahead), matching: find.byType(Row))
-              .first,
-          matching: find.text(AppText.strings.memoryItemFramePictures),
-        ),
-        findsOneWidget,
-        reason: 'beside the pictures it makes',
-      );
-    });
-
-    testWidgets('a count typed on its pencil is kept — and the steps and the '
-        'allowance beside it stand', (tester) async {
-      final session = newSession();
-      addTearDown(session.dispose);
-      final allowance = session.deviceCacheBudgets.total ~/ 2;
-      AppMemory.settings.value = AppMemorySettings(
-        allowanceBytes: allowance,
-        undoSteps: 50,
-      );
-      await showOn(tester, session);
-
-      await tester.tap(
-        find.descendant(
-          of: find.byKey(ahead),
-          matching: find.byKey(const ValueKey<String>('field-slider-type')),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await openThePadsKeyboard(tester);
-      await tester.enterText(
-        find.byKey(const ValueKey<String>('field-slider-type-input')),
-        '3',
-      );
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pumpAndSettle();
-
-      expect(
-        AppMemory.settings.value,
-        AppMemorySettings(
-          allowanceBytes: allowance,
-          undoSteps: 50,
-          aheadSeconds: 3,
-        ),
-      );
-      expect(
-        tester.widget<FieldSlider>(find.byKey(ahead)).value,
-        3,
-        reason: 'the bar shows what is kept',
-      );
-      await tester.pump(const Duration(milliseconds: 600));
-    });
-  });
-}
-
-/// A history entry that weighs [bytes] and holds nothing.
-class _Weighing implements Command, RetainedBytesCommand {
-  _Weighing(this.bytes);
-
-  final int bytes;
-
-  @override
-  String get description => 'weighing';
-
-  @override
-  void execute() {}
-
-  @override
-  void undo() {}
-
-  @override
-  int estimatedRetainedBytes({required bool undone}) => bytes;
 }

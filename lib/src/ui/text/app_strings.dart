@@ -781,8 +781,10 @@ enum AppStrings {
   String get memoryItemDrawings => _s('memoryItemDrawings');
   String get memoryItemSheetInk => _s('memoryItemSheetInk');
   String get memoryItemUndo => _s('memoryItemUndo');
-  String get memoryUndoSteps => _s('memoryUndoSteps');
-  String get memoryAheadSeconds => _s('memoryAheadSeconds');
+  String get memoryUndoStepsTemplate => _s('memoryUndoStepsTemplate');
+  String get memoryPlaybackCache => _s('memoryPlaybackCache');
+  String get memoryPlaybackCacheTemplate =>
+      _s('memoryPlaybackCacheTemplate');
   String get memoryItemFramePictures => _s('memoryItemFramePictures');
   String get memoryItemBrushTips => _s('memoryItemBrushTips');
   String get memoryItemPanelRasters => _s('memoryItemPanelRasters');
@@ -2867,8 +2869,9 @@ enum AppStrings {
     'memoryItemDrawings': 'Drawings',
     'memoryItemSheetInk': 'Sheet handwriting',
     'memoryItemUndo': 'Undo history',
-    'memoryUndoSteps': 'Undo steps',
-    'memoryAheadSeconds': 'Make ahead (s)',
+    'memoryUndoStepsTemplate': '{n} steps',
+    'memoryPlaybackCache': 'Playback cache',
+    'memoryPlaybackCacheTemplate': '{n} s',
     'memoryItemFramePictures': 'Frame pictures',
     'memoryItemBrushTips': 'Brush tips',
     'memoryItemPanelRasters': 'Panel rasters',
@@ -4481,8 +4484,9 @@ enum AppStrings {
     'memoryItemDrawings': '作画',
     'memoryItemSheetInk': '用紙の手書き',
     'memoryItemUndo': '取り消し履歴',
-    'memoryUndoSteps': '取り消し回数',
-    'memoryAheadSeconds': '先行作成(秒)',
+    'memoryUndoStepsTemplate': '{n}回',
+    'memoryPlaybackCache': '再生キャッシュ',
+    'memoryPlaybackCacheTemplate': '{n}秒',
     'memoryItemFramePictures': 'フレーム画像',
     'memoryItemBrushTips': 'ブラシ先端',
     'memoryItemPanelRasters': 'パネルのラスター',
@@ -6480,8 +6484,9 @@ enum AppStrings {
     'memoryItemDrawings': '그림',
     'memoryItemSheetInk': '용지 손글씨',
     'memoryItemUndo': '실행취소 기록',
-    'memoryUndoSteps': '실행취소 단계 수',
-    'memoryAheadSeconds': '앞서 만들기(초)',
+    'memoryUndoStepsTemplate': '{n}단계',
+    'memoryPlaybackCache': '재생 캐시',
+    'memoryPlaybackCacheTemplate': '{n}초',
     'memoryItemFramePictures': '프레임 이미지',
     'memoryItemBrushTips': '브러시 팁',
     'memoryItemPanelRasters': '패널 래스터',
@@ -8515,8 +8520,9 @@ enum AppStrings {
     'memoryItemDrawings': 'Dessins',
     'memoryItemSheetInk': 'Écriture sur feuille',
     'memoryItemUndo': "Historique d'annulation",
-    'memoryUndoSteps': "Étapes d'annulation",
-    'memoryAheadSeconds': 'Préparer en avance (s)',
+    'memoryUndoStepsTemplate': '{n} étapes',
+    'memoryPlaybackCache': 'Cache de lecture',
+    'memoryPlaybackCacheTemplate': '{n} s',
     'memoryItemFramePictures': 'Images composées',
     'memoryItemBrushTips': 'Pointes de pinceau',
     'memoryItemPanelRasters': 'Rasters de panneau',
@@ -10660,8 +10666,9 @@ enum AppStrings {
     'memoryItemDrawings': '画稿',
     'memoryItemSheetInk': '纸面手写',
     'memoryItemUndo': '撤销记录',
-    'memoryUndoSteps': '撤销步数',
-    'memoryAheadSeconds': '提前生成(秒)',
+    'memoryUndoStepsTemplate': '{n}步',
+    'memoryPlaybackCache': '播放缓存',
+    'memoryPlaybackCacheTemplate': '{n}秒',
     'memoryItemFramePictures': '帧图像',
     'memoryItemBrushTips': '笔尖',
     'memoryItemPanelRasters': '面板栅格',
