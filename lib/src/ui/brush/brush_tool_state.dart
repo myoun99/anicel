@@ -175,7 +175,10 @@ bool canvasToolPaints(CanvasTool tool) =>
 /// Whether Alt, held, is [tool]'s OWN modifier: the selection's outline
 /// subtracts with it (Shift+Alt intersects — R26 #16), and the transform's
 /// box scales about the far corner with it (유저 2026-09-22 「수정자로서
-/// 클튜방식의 현재꼭짓점만 늘리는 로직 두도록」).
+/// 클튜방식의 현재꼭짓점만 늘리는 로직 두도록」), and the shape tool draws
+/// from the centre with it (🗣️I-190-Q2, 유저 2026-12-04: 「설정 스위치 +
+/// Alt(누르는 동안 반대로)」 — the answer's own cost: 「도형 도구 위에서는
+/// Alt 가 스포이트가 아니게 됩니다」).
 ///
 /// Under every other tool Alt held is the eyedropper (I-15).
 ///
@@ -191,7 +194,9 @@ bool canvasToolPaints(CanvasTool tool) =>
 /// board (F-299-Q1); this is its recommended answer, in force until another
 /// is given.
 bool canvasToolReadsAlt(CanvasTool tool) =>
-    tool == CanvasTool.select || canvasToolTransforms(tool);
+    tool == CanvasTool.select ||
+    tool == CanvasTool.shape ||
+    canvasToolTransforms(tool);
 
 /// Whether [tool] puts marks on the CEL — the strokes and the fill.
 ///

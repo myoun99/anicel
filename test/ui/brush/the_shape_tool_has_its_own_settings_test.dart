@@ -48,6 +48,7 @@ void main() {
       expect(fresh.corners, ShapeCorners.sharp);
       expect(fresh.antiAlias, isTrue);
       expect(fresh.ratioLock, isFalse);
+      expect(fresh.fromCenter, isFalse, reason: 'from a corner');
       expect(fresh.opacity, 1);
       expect(fresh.size, ShapeToolOptions.defaultSize);
       expect(fresh.snapAngle, 45, reason: 'the eight ways');
@@ -62,6 +63,7 @@ void main() {
         antiAlias: false,
         corners: ShapeCorners.round,
         ratioLock: true,
+        fromCenter: true,
         snapAngle: 15,
       );
       expect(ShapeToolOptions.fromJson(set.toJson()), set);
@@ -80,6 +82,7 @@ void main() {
         fresh.copyWith(corners: ShapeCorners.round),
         fresh.copyWith(ratioLock: true),
         fresh.copyWith(snapAngle: 30),
+        fresh.copyWith(fromCenter: true),
       ]) {
         expect(other, isNot(fresh));
         expect(ShapeToolOptions.fromJson(other.toJson()), other);
@@ -96,6 +99,7 @@ void main() {
         'antiAlias': 'yes',
         'corners': 'round',
         'ratioLock': true,
+        'fromCenter': 1,
         'snapAngle': 91,
       })!;
       expect(read.part, ShapePart.line, reason: 'a name nobody knows');
@@ -105,6 +109,7 @@ void main() {
       expect(read.antiAlias, isTrue, reason: 'not a switch');
       expect(read.corners, ShapeCorners.round);
       expect(read.ratioLock, isTrue);
+      expect(read.fromCenter, isFalse, reason: 'not a switch');
       expect(read.snapAngle, 45, reason: 'past 90°');
     });
 
@@ -356,16 +361,25 @@ void main() {
     testWidgets('🚨each row is there only where what is chosen leaves it '
         'something to say', (tester) async {
       // Each row by a key of its own: the part, the type, the corners, the
-      // edge and the ratio lock.
+      // edge, the ratio lock and the start from the centre.
       const rows = [
         'part-line',
         'type-brush',
         'corners-sharp',
         'anti-alias-switch',
         'ratio-lock-switch',
+        'from-center-switch',
       ];
       for (final (state, there) in [
-        (shapeTool(), {'part-line', 'type-brush', 'ratio-lock-switch'}),
+        (
+          shapeTool(),
+          {
+            'part-line',
+            'type-brush',
+            'ratio-lock-switch',
+            'from-center-switch',
+          },
+        ),
         (
           shapeTool(options: plain),
           {
@@ -374,12 +388,29 @@ void main() {
             'corners-sharp',
             'anti-alias-switch',
             'ratio-lock-switch',
+            'from-center-switch',
           },
         ),
         (
           shapeTool(options: fill),
-          {'part-line', 'anti-alias-switch', 'ratio-lock-switch'},
+          {
+            'part-line',
+            'anti-alias-switch',
+            'ratio-lock-switch',
+            'from-center-switch',
+          },
         ),
+        (
+          shapeTool(shape: CanvasShapeKind.ellipse),
+          {
+            'part-line',
+            'type-brush',
+            'ratio-lock-switch',
+            'from-center-switch',
+          },
+        ),
+        // A line has two ends and no box, so no centre to start from
+        // (I-190-Q2 asked it of the rectangle and the ellipse).
         (
           shapeTool(shape: CanvasShapeKind.line),
           {'type-brush', 'ratio-lock-switch'},
@@ -492,6 +523,27 @@ void main() {
         await tester.pump();
         expect(tools.value.shapeOptions.ratioLock, isTrue);
         expect(row(tester, 'ratio-lock').value, isTrue);
+      }
+    });
+
+    // 🗣️I-190-Q2 (유저 2026-12-04): 「설정 스위치 + Alt(누르는 동안
+    // 반대로)」 — the switch is the tablet's way in.
+    testWidgets('the start from the centre is a switch on the box tiles', (
+      tester,
+    ) async {
+      for (final state in [
+        shapeTool(),
+        shapeTool(shape: CanvasShapeKind.ellipse),
+      ]) {
+        final tools = await pump(tester, state);
+        expect(row(tester, 'from-center').value, isFalse);
+
+        await tester.pressRingIn(
+          find.byKey(const ValueKey('shape-tool-from-center-switch')),
+        );
+        await tester.pump();
+        expect(tools.value.shapeOptions.fromCenter, isTrue);
+        expect(row(tester, 'from-center').value, isTrue);
       }
     });
 

@@ -50,6 +50,7 @@ class ShapeToolOptions {
     this.antiAlias = true,
     this.corners = ShapeCorners.sharp,
     this.ratioLock = false,
+    this.fromCenter = false,
     this.snapAngle = defaultSnapAngle,
   });
 
@@ -89,6 +90,14 @@ class ShapeToolOptions {
   /// is).
   final bool ratioLock;
 
+  /// 「중심에서」: a rectangle or an ellipse is drawn about where the drag
+  /// went down, the hand at one corner and its mirror at the other
+  /// (`MarqueeDrag.update`). 🗣️I-190-Q2 (유저 2026-12-04): 「설정 스위치 +
+  /// Alt(누르는 동안 반대로)」 — the ratio lock's law and its code: Alt held
+  /// turns this the other way round for as long as it is, so on the shape
+  /// tool Alt is no longer the eyedropper (the answer's own cost).
+  final bool fromCenter;
+
   /// The step a kept line's angle takes, in whole degrees from the level:
   /// it ends on the nearest multiple of it (`ratioKeptEnd`). 🗣️H118 (유저
   /// 2026-11-30): 「스냅 체크하면 각도 등장해서 각도 따로 설정할수있게」 —
@@ -109,6 +118,7 @@ class ShapeToolOptions {
     bool? antiAlias,
     ShapeCorners? corners,
     bool? ratioLock,
+    bool? fromCenter,
     int? snapAngle,
   }) => ShapeToolOptions(
     part: part ?? this.part,
@@ -118,6 +128,7 @@ class ShapeToolOptions {
     antiAlias: antiAlias ?? this.antiAlias,
     corners: corners ?? this.corners,
     ratioLock: ratioLock ?? this.ratioLock,
+    fromCenter: fromCenter ?? this.fromCenter,
     snapAngle: snapAngle ?? this.snapAngle,
   );
 
@@ -129,6 +140,7 @@ class ShapeToolOptions {
     'antiAlias': antiAlias,
     'corners': corners.name,
     'ratioLock': ratioLock,
+    'fromCenter': fromCenter,
     'snapAngle': snapAngle,
   };
 
@@ -145,6 +157,7 @@ class ShapeToolOptions {
     final opacity = json['opacity'];
     final antiAlias = json['antiAlias'];
     final ratioLock = json['ratioLock'];
+    final fromCenter = json['fromCenter'];
     final snapAngle = json['snapAngle'];
     return ShapeToolOptions(
       part: ShapePart.values.asNameMap()[json['part']] ?? fresh.part,
@@ -159,6 +172,7 @@ class ShapeToolOptions {
       corners:
           ShapeCorners.values.asNameMap()[json['corners']] ?? fresh.corners,
       ratioLock: ratioLock is bool ? ratioLock : fresh.ratioLock,
+      fromCenter: fromCenter is bool ? fromCenter : fresh.fromCenter,
       snapAngle:
           snapAngle is int &&
               snapAngle >= fewestSnapDegrees &&
@@ -179,6 +193,7 @@ class ShapeToolOptions {
           other.antiAlias == antiAlias &&
           other.corners == corners &&
           other.ratioLock == ratioLock &&
+          other.fromCenter == fromCenter &&
           other.snapAngle == snapAngle;
 
   @override
@@ -190,6 +205,7 @@ class ShapeToolOptions {
     antiAlias,
     corners,
     ratioLock,
+    fromCenter,
     snapAngle,
   );
 }

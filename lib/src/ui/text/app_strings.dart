@@ -2097,6 +2097,7 @@ enum AppStrings {
   String get shapeToolCornersSharp => _s('shapeToolCornersSharp');
   String get shapeToolCornersRound => _s('shapeToolCornersRound');
   String get shapeToolRatioLock => _s('shapeToolRatioLock');
+  String get shapeToolFromCenter => _s('shapeToolFromCenter');
   String get shapeToolAngleSnap => _s('shapeToolAngleSnap');
   String get shapeToolSnapAngle => _s('shapeToolSnapAngle');
   /// A built-in brush's or group's name, by its `builtin-*` id — written ONCE,
@@ -3625,6 +3626,7 @@ enum AppStrings {
     'shapeToolCornersSharp': 'Sharp',
     'shapeToolCornersRound': 'Round',
     'shapeToolRatioLock': 'Lock ratio',
+    'shapeToolFromCenter': 'From center',
     'shapeToolAngleSnap': 'Angle snap',
     'shapeToolSnapAngle': 'Angle',
     'brBrushesTitle': 'Brushes',
@@ -5483,6 +5485,7 @@ enum AppStrings {
     'shapeToolCornersSharp': 'シャープ',
     'shapeToolCornersRound': '丸',
     'shapeToolRatioLock': '比率を固定',
+    'shapeToolFromCenter': '中心から',
     'shapeToolAngleSnap': '角度スナップ',
     'shapeToolSnapAngle': '角度',
     'brBrushesTitle': 'ブラシ',
@@ -7475,6 +7478,7 @@ enum AppStrings {
     'shapeToolCornersSharp': '각지게',
     'shapeToolCornersRound': '둥글게',
     'shapeToolRatioLock': '비율 고정',
+    'shapeToolFromCenter': '중심에서',
     'shapeToolAngleSnap': '각도 스냅',
     'shapeToolSnapAngle': '각도',
     'brBrushesTitle': '브러시',
@@ -9625,6 +9629,7 @@ enum AppStrings {
     'shapeToolCornersSharp': 'Vifs',
     'shapeToolCornersRound': 'Arrondis',
     'shapeToolRatioLock': 'Verrouiller les proportions',
+    'shapeToolFromCenter': 'Depuis le centre',
     'shapeToolAngleSnap': 'Cran d’angle',
     'shapeToolSnapAngle': 'Angle',
     'brBrushesTitle': 'Pinceaux',
@@ -11564,6 +11569,7 @@ enum AppStrings {
     'shapeToolCornersSharp': '尖角',
     'shapeToolCornersRound': '圆角',
     'shapeToolRatioLock': '锁定比例',
+    'shapeToolFromCenter': '从中心',
     'shapeToolAngleSnap': '角度吸附',
     'shapeToolSnapAngle': '角度',
     'brBrushesTitle': '画笔',

@@ -219,7 +219,7 @@ class CelTextField extends StatelessWidget {
   ///
   /// ⛔The third modifier is not asked after: held under the text tool it
   /// is the eyedropper's (F-299 — 유저 2026-10-05: 「어떤 도구 들고있던 규칙
-  /// 만들지말고 법 통일해서 작동하도록」), and two tools alone keep theirs
+  /// 만들지말고 법 통일해서 작동하도록」), and three tools alone keep theirs
   /// (`canvasToolReadsAlt`).
   bool _arrow(KeyEvent event) {
     if (ModifierKeys.isControlOrCommandPressed) {

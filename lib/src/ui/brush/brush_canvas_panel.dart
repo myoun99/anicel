@@ -2284,6 +2284,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
               // Asked as the shape is drawn: this panel does not rebuild for
               // the switch (H117).
               shapeKeepsRatio: () => _brush.shapeOptions.ratioLock,
+              shapeFromCenter: () => _brush.shapeOptions.fromCenter,
               shapeSnapAngle: () => _brush.shapeOptions.snapAngle,
               // 🚨WHOEVER HEARS THE PRESS ASKS FOR THE CEL, AND ONLY ONE
               // DOES (I-10) — the text layer's door too. Content that is not

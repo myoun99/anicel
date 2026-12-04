@@ -531,6 +531,16 @@ class _ShapeToolSettings extends StatelessWidget {
           onChanged: (value) => _set(_options.copyWith(ratioLock: value)),
         ),
         if (_onTheLineTile && _options.ratioLock) _snapAngleRow(strings),
+        // 🗣️I-190-Q2: 「설정 스위치 + Alt(누르는 동안 반대로)」 — on a
+        // tile dragged out as a box, the one kind with a centre to start
+        // from (F-478-Q1: a row only where it has something to say).
+        if (canvasShapeSpansABox(state.drawShape))
+          SettingsSwitchRow(
+            tileKey: const ValueKey<String>('shape-tool-from-center-switch'),
+            label: strings.shapeToolFromCenter,
+            value: _options.fromCenter,
+            onChanged: (value) => _set(_options.copyWith(fromCenter: value)),
+          ),
       ],
     );
   }

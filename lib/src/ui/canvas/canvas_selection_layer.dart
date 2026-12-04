@@ -159,6 +159,10 @@ int debugFloatSurfacesMade = 0;
 /// ([CanvasSelectionLayer.shapeKeepsRatio]): off.
 bool _keepsNoRatio() => false;
 
+/// The 「중심에서」 switch of a host that has none
+/// ([CanvasSelectionLayer.shapeFromCenter]): off.
+bool _drawsFromACorner() => false;
+
 /// The step a kept line takes for a host that sets none
 /// ([CanvasSelectionLayer.shapeSnapAngle]): the eight ways.
 int _snapsTheEightWays() => ShapeToolOptions.defaultSnapAngle;
@@ -205,6 +209,7 @@ class CanvasSelectionLayer extends StatefulWidget {
     this.onDrawShape,
     this.onDrawShapeDragged,
     this.shapeKeepsRatio = _keepsNoRatio,
+    this.shapeFromCenter = _drawsFromACorner,
     this.shapeSnapAngle = _snapsTheEightWays,
     this.onPressNeedsCel,
     this.guides,
@@ -361,6 +366,12 @@ class CanvasSelectionLayer extends StatefulWidget {
   /// (H40 ②, `BrushCanvasPanel.structureOf`): the first shape after the
   /// switch moved was drawn by the switch as it had stood.
   final bool Function() shapeKeepsRatio;
+
+  /// Whether a rectangle or an ellipse drawn with the shape tool is drawn
+  /// from the centre (`ShapeToolOptions.fromCenter`, I-190-Q2) — Alt held
+  /// turns it the other way round ([_shapeFromCenterNow]); asked as the
+  /// shape is drawn, for [shapeKeepsRatio]'s reason.
+  final bool Function() shapeFromCenter;
 
   /// The step a line kept by [shapeKeepsRatio] takes, in degrees from the
   /// level (`ShapeToolOptions.snapAngle`, H118) — asked as the shape is
@@ -1226,6 +1237,17 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   bool get _shapeKeepsRatioNow =>
       widget.tool == CanvasSelectionTool.drawShape &&
       widget.shapeKeepsRatio() != _shiftHeld;
+
+  /// Whether the shape being drawn is drawn from the centre NOW: the tool's
+  /// switch, turned the other way round while Alt is held (🗣️I-190-Q2:
+  /// 「설정 스위치 + Alt(누르는 동안 반대로)」 — the ratio lock's law). Alt
+  /// by the key alone: a finger beside the drag is the ratio lock's
+  /// modifier ([_shiftHeld]), and the switch is the tablet's way in.
+  ///
+  /// ⚠️Read at every move, for [_shapeKeepsRatioNow]'s reason.
+  bool get _shapeFromCenterNow =>
+      widget.tool == CanvasSelectionTool.drawShape &&
+      widget.shapeFromCenter() != ModifierKeys.isAltPressed;
 
   /// Whether the drag's Shift is held now — the key, or the finger the drag
   /// reads as one ([_dragTakesAModifierTouch]).
@@ -3378,6 +3400,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
         ..update(
           _toCanvas(point.localPosition),
           keepsRatio: _shapeKeepsRatioNow,
+          fromCenter: _shapeFromCenterNow,
           lineStep: widget.shapeSnapAngle(),
           shift: _shiftHeld,
         );
@@ -3790,7 +3813,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// a stroke's is. ↩️It was read at the RELEASE, for changing one's mind
   /// mid-drag, until the lasso's Shift came to lock the trace. (Alt's held
   /// eyedropper stands down for the tools whose drag reads Alt —
-  /// `canvasToolReadsAlt`, this one and the transform.)
+  /// `canvasToolReadsAlt`, this one, the transform and the shape tool.)
   SelectionCombineMode _foldModeNow() {
     final shift = ModifierKeys.isShiftPressed;
     final alt = ModifierKeys.isAltPressed;

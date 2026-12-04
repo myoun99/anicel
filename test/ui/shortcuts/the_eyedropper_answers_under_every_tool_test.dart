@@ -120,7 +120,7 @@ void main() {
       'does not read Alt, and letting go gives the tool back', (tester) async {
     // ⛔Spelled here, not asked of the predicate: an oracle that follows the
     // code it checks agrees with whatever the code says.
-    const keepsItsAlt = {CanvasTool.select, CanvasTool.move};
+    const keepsItsAlt = {CanvasTool.select, CanvasTool.shape, CanvasTool.move};
     final brush = await pumpShell(tester);
     for (final tool in CanvasTool.values) {
       await take(tester, brush, tool);
@@ -155,9 +155,8 @@ void main() {
       CanvasTool.cut,
       CanvasTool.cutStamp,
       CanvasTool.text,
-      CanvasTool.shape,
     };
-    const keepsItsAlt = {CanvasTool.select, CanvasTool.move};
+    const keepsItsAlt = {CanvasTool.select, CanvasTool.shape, CanvasTool.move};
     // Where the drag leaves the tool, Alt or none: a fresh cut arms its
     // stamp ([WorkspaceBrushPresets.armStampOnFreshCut]).
     const endsAt = {CanvasTool.cut: CanvasTool.cutStamp};
@@ -361,23 +360,24 @@ void main() {
     });
   }
 
-  test('the tools that keep their Alt are the two whose drag reads it', () {
+  test('the tools that keep their Alt are the three whose drag reads it', () {
     expect(
       [
         for (final tool in CanvasTool.values)
           if (canvasToolReadsAlt(tool)) tool,
       ],
-      [CanvasTool.select, CanvasTool.move],
+      [CanvasTool.select, CanvasTool.move, CanvasTool.shape],
       reason: 'the selection subtracts with it, the transform scales about '
-          'the far corner — F-299-Q1',
+          'the far corner — F-299-Q1 —, and the shape tool draws a box from '
+          'its centre (I-190-Q2)',
     );
   });
 
   /// ⛔The predicate is a second place that has to know who reads Alt, so
-  /// the first is counted: a third reader on the canvas turns this red, and
+  /// the first is counted: another reader on the canvas turns this red, and
   /// whoever adds it says which tool keeps its Alt.
-  test('⛔Alt is read by the selection\'s drag and the transform\'s, and by '
-      'nothing else on the canvas', () {
+  test('⛔Alt is read by the selection\'s drag, the transform\'s and the '
+      'shape tool\'s, and by nothing else on the canvas', () {
     final readers = <String>[];
     var scanned = 0;
     for (final file in dartFilesUnder('lib/src/ui')) {
@@ -392,7 +392,9 @@ void main() {
     }
     expect(scanned, greaterThan(300), reason: 'the scan found lib/src/ui');
     expect(readers..sort(), [
-      // The transform box's scale modifier, and the marquee's combine mode.
+      // The transform box's scale modifier, the marquee's combine mode, and
+      // the shape tool's box drawn from its centre (I-190-Q2).
+      'lib/src/ui/canvas/canvas_selection_layer.dart',
       'lib/src/ui/canvas/canvas_selection_layer.dart',
       'lib/src/ui/canvas/canvas_selection_layer.dart',
       // Off the canvas: a notch turned with Alt zooms a sheet's frames

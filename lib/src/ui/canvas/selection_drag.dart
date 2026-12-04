@@ -138,6 +138,7 @@ final class MarqueeDrag extends SelectionDrag {
     required bool shiftIsTheFolds,
     required this.byTouch,
   }) : _current = start,
+       _corner = start,
        _traced = [if (lock != null) start],
        _lock = lock,
        _shiftIsTheFolds = shiftIsTheFolds;
@@ -188,6 +189,10 @@ final class MarqueeDrag extends SelectionDrag {
 
   CanvasPoint _current;
 
+  /// The box's other corner: where the drag went down, or — drawn from the
+  /// centre — the hand's mirror through it ([update]).
+  CanvasPoint _corner;
+
   /// The path traced so far, grown in place. ⛔Never handed out: the ants
   /// tell a trail that grew by its identity ([openTrail]).
   ///
@@ -227,10 +232,14 @@ final class MarqueeDrag extends SelectionDrag {
   /// of [lineStep] — asked at every move, so it can come and go under the
   /// hand; a shape that is the hand's own path has none to keep, and goes
   /// where its lock takes it, [shift] being whether Shift is held now
-  /// ([StrokeLock.follow]).
+  /// ([StrokeLock.follow]). With [fromCenter] a box is drawn about where
+  /// the drag went down, the hand at one corner and its mirror at the
+  /// other (`ShapeToolOptions.fromCenter`, I-190-Q2) — a kept ratio kept
+  /// about it too.
   void update(
     CanvasPoint at, {
     bool keepsRatio = false,
+    bool fromCenter = false,
     int lineStep = ShapeToolOptions.defaultSnapAngle,
     bool shift = false,
   }) {
@@ -242,6 +251,12 @@ final class MarqueeDrag extends SelectionDrag {
             lineStep: lineStep,
           )
         : at;
+    _corner = fromCenter && canvasShapeSpansABox(shapeKind)
+        ? CanvasPoint(
+            x: 2 * start.x - _current.x,
+            y: 2 * start.y - _current.y,
+          )
+        : start;
     final lock = _lock;
     if (lock != null) {
       if (!shift) {
@@ -266,7 +281,8 @@ final class MarqueeDrag extends SelectionDrag {
   /// Whether the two corners are too close to have meant a shape — a
   /// click, or a drag that never left it.
   bool get _degenerate =>
-      (_current.x - start.x).abs() < 2 && (_current.y - start.y).abs() < 2;
+      (_current.x - _corner.x).abs() < 2 &&
+      (_current.y - _corner.y).abs() < 2;
 
   /// What a verb that DRAWS this shape strokes: the outline, closed — or
   /// the line's two ends. Null while there is nothing to draw.
@@ -314,14 +330,14 @@ final class MarqueeDrag extends SelectionDrag {
         }
         return shapeKind == CanvasShapeKind.ellipse
             ? CanvasSelectionShape.ellipse(
-                left: start.x,
-                top: start.y,
+                left: _corner.x,
+                top: _corner.y,
                 right: _current.x,
                 bottom: _current.y,
               )
             : CanvasSelectionShape.rect(
-                left: start.x,
-                top: start.y,
+                left: _corner.x,
+                top: _corner.y,
                 right: _current.x,
                 bottom: _current.y,
               );

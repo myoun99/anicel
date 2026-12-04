@@ -9028,6 +9028,67 @@ void main() {
       });
     });
 
+    // 🗣️I-190-Q2 (유저 2026-12-04): 「설정 스위치 + Alt(누르는 동안
+    // 반대로)」 — the ratio lock's law, Alt for its Shift.
+    group('「중심에서」', () {
+      // The ratio lock's plain line: a drag (100,100)→(200,150) has its top
+      // side along y = 100 from its corner, and along y = 50 about the
+      // press.
+      const fromACorner = ShapeToolOptions(
+        type: ShapeLineType.plain,
+        size: 10,
+        antiAlias: false,
+      );
+      final fromTheCentre = fromACorner.copyWith(fromCenter: true);
+
+      Matcher isAboutThePress() => predicate<BrushFrameEditingCoordinator>(
+        (ink) => inkAt(ink, 150, 51) != 0 && inkAt(ink, 150, 101) == 0,
+        'has its top side along y = 50',
+      );
+      Matcher isFromItsCorner() => predicate<BrushFrameEditingCoordinator>(
+        (ink) => inkAt(ink, 150, 101) != 0 && inkAt(ink, 150, 51) == 0,
+        'has its top side along y = 100',
+      );
+
+      Future<BrushFrameEditingCoordinator> drawn(
+        WidgetTester tester,
+        ShapeToolOptions options, {
+        bool alt = false,
+      }) async {
+        final env = await pumpSelectionPanel(
+          tester,
+          tool: CanvasTool.shape,
+          shapeOptions: options,
+        );
+        if (alt) {
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+        }
+        await dragOnLayer(
+          tester,
+          const Offset(100, 100),
+          const Offset(200, 150),
+        );
+        if (alt) {
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+        }
+        await tester.pump();
+        return env.coordinator;
+      }
+
+      testWidgets('with the switch on a rectangle is drawn about the press', (
+        tester,
+      ) async {
+        expect(await drawn(tester, fromTheCentre), isAboutThePress());
+        expect(await drawn(tester, fromACorner), isFromItsCorner());
+      });
+
+      testWidgets('🚨Alt turns the switch the other way round for as long '
+          'as it is held — off to on, and on to off', (tester) async {
+        expect(await drawn(tester, fromACorner, alt: true), isAboutThePress());
+        expect(await drawn(tester, fromTheCentre, alt: true), isFromItsCorner());
+      });
+    });
+
     // R26 #18: 「선택하고 그리면 선택 내부만 그려진다」, whatever drew it.
     testWidgets('the selection clips a shape as it clips a stroke', (
       tester,

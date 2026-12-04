@@ -56,3 +56,15 @@ bool canvasShapeEncloses(CanvasShapeKind kind) => switch (kind) {
   CanvasShapeKind.polygon => true,
   CanvasShapeKind.line => false,
 };
+
+/// Whether [kind] is dragged out as a box — the press one corner, the hand
+/// the opposite one — and so has a centre to be drawn from
+/// (`ShapeToolOptions.fromCenter`, I-190-Q2 「사각형 · 타원을 중심에서부터」).
+///
+/// Exhaustive on purpose, as [canvasShapeEncloses] is.
+bool canvasShapeSpansABox(CanvasShapeKind kind) => switch (kind) {
+  CanvasShapeKind.rect || CanvasShapeKind.ellipse => true,
+  CanvasShapeKind.lasso ||
+  CanvasShapeKind.polygon ||
+  CanvasShapeKind.line => false,
+};
