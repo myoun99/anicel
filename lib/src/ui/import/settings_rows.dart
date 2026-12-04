@@ -2,6 +2,7 @@ import '../../services/brush_preset_file_service.dart';
 import '../../services/brush_tip_library_service.dart';
 import '../../services/color_palette_file_service.dart';
 import '../../services/persistence/app_accent_settings_store.dart';
+import '../../services/persistence/app_camera_look_settings_store.dart';
 import '../../services/persistence/app_camera_path_settings_store.dart';
 import '../../services/persistence/app_export_settings_store.dart';
 import '../../services/persistence/app_frame_count_settings_store.dart';
@@ -177,6 +178,12 @@ final List<SettingsRow> settingsRows = List.unmodifiable([
     AppFrameGridSettingsStore.version,
     SettingsReader.appSettings,
     (s) => s.blockFrameLinesLabel,
+  ),
+  _one(
+    'camera_look_settings.json',
+    AppCameraLookSettingsStore.version,
+    SettingsReader.appSettings,
+    (s) => s.cameraLookLabel,
   ),
   _one(
     'frame_count_settings.json',

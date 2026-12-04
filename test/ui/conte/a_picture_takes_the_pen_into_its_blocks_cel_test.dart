@@ -207,7 +207,7 @@ void main() {
         cameraViewOf: (cut, frame) => (
           pose: pose,
           frameSize: canvas,
-          landing: PictureLanding.smooth,
+          landing: PictureLanding.fitted,
         ),
         // The cut has its conte row.
         conteCelOf: (cut) => null,

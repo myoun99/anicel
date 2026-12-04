@@ -1208,6 +1208,7 @@ class ExportFrameRenderer {
         ExportSizeMode.camera => session.camera.cameraViewForCut(
           _cutForRender(cut),
           frameIndex,
+          session.camera.filmLanding,
         ),
         ExportSizeMode.canvas => cameraViewOver(cut.canvasSize.canvasRect),
       };

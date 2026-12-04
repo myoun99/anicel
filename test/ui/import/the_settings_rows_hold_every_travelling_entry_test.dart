@@ -25,7 +25,7 @@ void main() {
     final entries = [for (final row in settingsRows) ...row.entries];
     expect(entries.toSet(), travellingSettingsEntries.toSet());
     expect(entries, hasLength(travellingSettingsEntries.length));
-    expect({for (final row in settingsRows) row.id}, hasLength(16 + 1));
+    expect({for (final row in settingsRows) row.id}, hasLength(17 + 1));
   });
 
   test('a row a setting — but the brushes\' three, which name each other, '

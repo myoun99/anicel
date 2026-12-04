@@ -202,7 +202,12 @@ List<SheetPictureOverInk> contePicturesOverInkIn(
   page,
   cutOf: (cutId) =>
       cutPositionOf(session.repository.requireProject(), cutId)?.cut,
-  cameraViewOf: session.camera.cameraViewForCut,
+  cameraViewOf: (cut, frameIndex) =>
+      session.camera.cameraViewForCut(
+        cut,
+        frameIndex,
+        session.camera.panelLanding,
+      ),
 );
 
 SheetPictureOverInk _overInk(

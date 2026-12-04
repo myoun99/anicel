@@ -781,7 +781,12 @@ class _ConteTabHostState extends State<ConteTabHost> {
     },
     celKeyOf: (cut, layerId, frameId) =>
         brushFrameKeyIn(project, cut, layerId, frameId),
-    cameraViewOf: _session.camera.cameraViewForCut,
+    cameraViewOf: (cut, frameIndex) =>
+        _session.camera.cameraViewForCut(
+          cut,
+          frameIndex,
+          _session.camera.panelLanding,
+        ),
     conteCelOf: _session.autoFrame.conteCelFor,
     refusalOf: _refusalFor,
   );

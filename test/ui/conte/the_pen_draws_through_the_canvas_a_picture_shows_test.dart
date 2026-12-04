@@ -34,7 +34,7 @@ void main() {
   final camera = (
     pose: CameraPose(center: CanvasPoint(x: 80, y: 45)),
     frameSize: const CanvasSize(width: 160, height: 90),
-    landing: PictureLanding.smooth,
+    landing: PictureLanding.fitted,
   );
 
   SheetPicture pictureOver(Rect? region) => SheetPicture(
