@@ -253,7 +253,12 @@ CutResize? cutsResizedFor({
     final after = afters.byId(sync.layerId);
     final resize = after == null
         ? null
-        : cutSyncResizeFor(project: project, sync: sync, afterRow: after);
+        : cutSyncResizeFor(
+            project: project,
+            sync: sync,
+            afterRow: after,
+            afters: afters,
+          );
     if (resize != null) {
       durations.addAll(resize.durations);
       gaps.addAll(resize.gaps);
@@ -263,13 +268,15 @@ CutResize? cutsResizedFor({
 }
 
 /// D22: the image row is edge-less now, so it can no longer be the cut-sync
-/// anchor either — the STORYBOARD row is the sole rider (otherwise a bulk
+/// anchor either — the STORYBOARD rows are the riders (otherwise a bulk
 /// drag spanning an image row would silently switch which row drives the cut
 /// resize).
 ///
-/// ↩️Asked of the row's KIND until I-73 (2026-10-08), which answered for an
-/// attach row riding the conte too — it takes the conte's kind — and its
-/// comma resized the cut ([layerCoversWithoutGaps]).
+/// 🗣️F-650 (유저 2026-12-05: 「일반 콘티 레이어랑 법 통일. 항상 컷 끝까지
+/// 길이를 가진다던가」): a row riding the conte is one of them — its last
+/// edge is the cut's end, so its comma moves the cut as the conte's does
+/// ([layerCoversWithoutGaps]). ↩️I-73 (2026-10-08) took it out, and its
+/// blocks ran on past the cut's end instead.
 bool ridesCutLength(Layer layer) =>
     layerCoversWithoutGaps(layer) && !layer.kind.holdsSingleCel;
 
@@ -1027,7 +1034,8 @@ int _cameraFloorOf(ProjectAccess project, Cut? cut) => cut == null
       );
 
 /// The synced durations/gaps for the row's end having moved to
-/// [afterRow]'s end, or null when it has not moved.
+/// [afterRow]'s end, or null when it has not moved. [afters] are every row
+/// the same edit lands, [afterRow] among them.
 ///
 /// The cut ENDS WHERE THE ROW ENDS — that is what "always synced" means,
 /// and taking it literally is also what makes the floor structural: a
@@ -1044,6 +1052,7 @@ CutResize? cutSyncResizeFor({
   required ProjectAccess project,
   required CutSyncCapture sync,
   required Layer afterRow,
+  required List<Layer> afters,
 }) {
   final afterRowEnd = _storedRowEndOf(afterRow);
   // Nothing moved on the row = nothing to sync (a drag that never left
@@ -1051,11 +1060,11 @@ CutResize? cutSyncResizeFor({
   if (afterRowEnd == sync.beforeRowEnd) {
     return null;
   }
-  // The structural floor above holds when the sync row IS the storyboard
-  // row. With a second covering kind (image) able to anchor the sync, the
-  // storyboard row's divisions are somebody else's data — clamp to their
-  // floor explicitly so shrinking through the IMAGE row can never strand a
-  // division outside the cut.
+  // The structural floor above holds for the sync row's own divisions. The
+  // cut's OTHER storyboard rows — the conte and the rows riding it, any of
+  // which can anchor the sync (F-650) — hold divisions that are somebody
+  // else's data: clamp to their floor explicitly so shrinking through one
+  // row can never strand another's division outside the cut.
   //
   // Whichever row holds the divisions, the floor must be read off the form
   // THIS DRAG is previewing, not off the repository's: the drag never
@@ -1066,18 +1075,14 @@ CutResize? cutSyncResizeFor({
   // invisible on the strip (whose last cell stretches to the duration) and
   // a hole in the timeline (which paints the stored blocks).
   //
-  // On the storyboard row this now collapses: a previewed row's end is its
-  // last block's end, so `floor <= afterRowEnd` always and the duration
-  // simply follows the row.
+  // On the sync row this collapses: a previewed row's end is its last
+  // block's end, so its floor is never past `afterRowEnd`.
   final syncedCut = project.cutById(sync.cutId);
-  final divisionRow = syncedCut == null
-      ? null
-      : storyboardLayerForCut(syncedCut);
-  final floor = divisionRow == null
+  final floor = syncedCut == null
       ? 1
-      : minimumCutDurationForStoryboardRow(
-          divisionRow.id == afterRow.id ? afterRow : divisionRow,
-        );
+      : minimumCutDurationForStoryboardRows([
+          for (final layer in syncedCut.layers) afters.byId(layer.id) ?? layer,
+        ]);
   final duration = math.max(
     math.max(floor, _cameraFloorOf(project, syncedCut)),
     afterRowEnd,

@@ -701,25 +701,23 @@ bool isAttachedLayer(Layer layer) => layer.attachedToLayerId != null;
 
 /// Whether [layer] is a COVERING row: one that tiles its cut edge to edge,
 /// with no empty cell in its world ([LayerKind.coversWithoutGaps] — a cut's
-/// conte, an image row).
+/// conte and every row riding it, an image row).
 ///
-/// 🚨A LAYER's question, not its kind's — for the kind a cut holds ONE of
-/// ([LayerKind.isSingletonPerCut], the conte). An attach row takes its
-/// BASE's kind (`FoldersAndAttachments.addAttachedLayer`), and a row riding
-/// the cut's conte is not that conte ([holdsSingletonOfKind]): a synced one
-/// mirrors its base and stores no lane, a free one is timed like any
-/// drawing row (UI-R21 #3). 🧪Asked of the kind, a free attach row riding a
-/// conte was tiled to the cut by the write, refused the frame added at a
-/// block's head — and a comma set on one of its blocks resized the CUT to
-/// the row's end (12 frames to 10, measured 2026-10-08 beside the same row
-/// riding a cel layer, which did neither).
+/// 🗣️F-650 (유저 2026-12-05): 「콘티레이어의 프리 어태치 레이어 … 컷길이
+/// 넘어서 만들수있는 구조인데, 일단 넘어서 만들어지는게 로컬이랑 글로벌이랑
+/// 어긋나니 … 일반 콘티 레이어랑 법 통일. 항상 컷 끝까지 길이를 가진다던가
+/// 그런 규칙들 싹 통일적용」 — an attach row takes its BASE's kind
+/// (`FoldersAndAttachments.addAttachedLayer`), and a row riding the conte
+/// is timed by the conte's law: tiled to its cut from the conte's start,
+/// its last edge the cut's own length, no frame of it outside the cut.
+/// ↩️I-73 (2026-10-08) took the riders out — a free one timed like any
+/// drawing row (UI-R21 #3) — and its blocks ran past the cut's end, where
+/// the cut's own timeline drew them and the track's conte did not.
 ///
-/// An image row's kind still answers for every row of it, an attach row
-/// among them: a cut holds as many as it likes, and each is its one
-/// picture held over the cut (`covering_image_normalize.dart`).
-bool layerCoversWithoutGaps(Layer layer) =>
-    layer.kind.coversWithoutGaps &&
-    !(layer.kind.isSingletonPerCut && isAttachedLayer(layer));
+/// An image row's kind answers for every row of it the same way: a cut
+/// holds as many as it likes, and each is its one picture held over the
+/// cut (`covering_image_normalize.dart`).
+bool layerCoversWithoutGaps(Layer layer) => layer.kind.coversWithoutGaps;
 
 /// The first frame a block of [layer] may stand on — what a block moved,
 /// a cel made and a cel pasted all ask.

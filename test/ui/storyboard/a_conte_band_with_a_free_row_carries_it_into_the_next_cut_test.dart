@@ -34,6 +34,14 @@ import '../storyboard_conte_row_probe.dart';
 /// has no case here: the track's conte gives every cut a row at each of its
 /// seats (F-343, `conteFillId`), an empty one where the cut has none of its
 /// own.
+///
+/// F-650: a row riding the conte tiles its cut as the conte does, so the
+/// free rows here are laid edge to edge, a block ending on each panel's
+/// edge — a band holds a covering row's blocks whole. F-650-Q1 (유저
+/// 2026-12-05 → selected): 「잡은 것만 넘어가고, 받는 쪽은 밀려난다」 — the
+/// blocks of the cut the run joins move on over their panels; the ones the
+/// band does not hold keep their own frames where it leaves, and a move
+/// that would leave one past its cut's end is none.
 const _track = 'carry-track';
 const _rider = '$_track-conte+1';
 
@@ -65,10 +73,15 @@ Cut _cut(String id, int panels, Map<int, int>? rider) => Cut(
   ],
 );
 
-/// Cut one covers [0,15) with three panels of five, cut two [15,25) with
-/// two; over cut one's conte a free row holding [1,4), over cut two's the
-/// blocks [two] — no row of its own where null.
-Project _project({Map<int, int>? one, Map<int, int>? two = const {7: 2}}) =>
+/// Cut one covers [0,15) with three panels of five, cut two follows with
+/// [twoPanels]; over cut one's conte a free row holding [0,1), [1,4), [4,5)
+/// and the rest, over cut two's the blocks [two] — no row of its own where
+/// null.
+Project _project({
+  Map<int, int>? one,
+  Map<int, int>? two = const {},
+  int twoPanels = 2,
+}) =>
     Project(
       id: const ProjectId('carry-project'),
       name: 'Carry',
@@ -78,8 +91,8 @@ Project _project({Map<int, int>? one, Map<int, int>? two = const {7: 2}}) =>
           id: const TrackId(_track),
           name: 'Video',
           cuts: [
-            _cut('one', 3, one ?? const {1: 3}),
-            _cut('two', 2, two),
+            _cut('one', 3, one ?? const {0: 1, 1: 3, 4: 1, 5: 10}),
+            _cut('two', twoPanels, two),
           ],
         ),
       ],
@@ -202,13 +215,18 @@ void main() {
     await tester.pumpAndSettle();
 
     final state = _state(session.repository.requireProject());
-    expect(state['one'], {
-      'length': 10,
-      'one-conte': {0: 'one-conte-5/5', 5: 'one-conte-10/5'},
-      'one-conte cels': {'one-conte-5', 'one-conte-10'},
-      'one-over': <int, String>{},
-      'one-over cels': <String>{},
-    });
+    expect(
+      state['one'],
+      {
+        'length': 10,
+        'one-conte': {0: 'one-conte-5/5', 5: 'one-conte-10/5'},
+        'one-conte cels': {'one-conte-5', 'one-conte-10'},
+        'one-over': {0: 'one-over-5/10'},
+        'one-over cels': {'one-over-5'},
+      },
+      reason: 'the block it did not hold on its own frames, the row tiled to '
+          'the shorter cut',
+    );
     expect(
       state['two'],
       {
@@ -219,12 +237,12 @@ void main() {
           10: 'two-conte-5/5',
         },
         'two-conte cels': {'one-conte-0', 'two-conte-0', 'two-conte-5'},
-        'two-over': {1: 'one-over-1/3', 7: 'two-over-7/2'},
-        'two-over cels': {'one-over-1', 'two-over-7'},
+        'two-over': {0: 'one-over-0/1', 1: 'one-over-1/3', 4: 'one-over-4/11'},
+        'two-over cels': {'one-over-0', 'one-over-1', 'one-over-4'},
       },
       reason:
-          'the free block one frame into the panel, as it stood; the block '
-          'it did not hold on its own frames of cut two',
+          'the free blocks on the panel as they stood, the row tiled to the '
+          'cut',
     );
     expect(
       conteLayersInTheBand(session),
@@ -237,7 +255,11 @@ void main() {
       'goes with the panel into cut one', (tester) async {
     final session = await pumpStoryboardHost(
       tester,
-      _project(one: const {7: 2}, two: const {1: 3}),
+      _project(
+        one: const {0: 7, 7: 8},
+        two: const {0: 1, 1: 3, 4: 1, 5: 10},
+        twoPanels: 3,
+      ),
       surface: const Size(1900, 800),
     );
     await sweepBoth(tester, 18, 15);
@@ -254,31 +276,78 @@ void main() {
     expect((state['one']! as Map)['length'], 20, reason: '⛔전제: it joined');
     expect(
       (state['one']! as Map)['one-over'],
-      {7: 'one-over-7/2', 16: 'two-over-1/3'},
-      reason: 'one frame into the panel, which stands at cut one\'s 15',
+      {
+        0: 'one-over-0/7',
+        7: 'one-over-7/8',
+        15: 'two-over-0/1',
+        16: 'two-over-1/3',
+        19: 'two-over-4/1',
+      },
+      reason: 'on the panel, which stands at cut one\'s 15 — past its end',
     );
     expect((state['one']! as Map)['one-over cels'], {
+      'one-over-0',
       'one-over-7',
+      'two-over-0',
       'two-over-1',
+      'two-over-4',
     });
-    expect((state['two']! as Map)['two-over'], <int, String>{});
+    expect(
+      (state['two']! as Map)['two-over'],
+      {0: 'two-over-5/10'},
+      reason: 'the block it did not hold on its own frames, the row tiled to '
+          'the shorter cut',
+    );
   });
 
-  testWidgets('⚖️a free block that would land on one that stays is no step '
-      '— the band stays where it was', (tester) async {
-    final project = _project(two: const {2: 2});
-    // In one step: on the way the band would make a step inside cut one,
-    // which a later refusal holds.
-    final (session, gesture) = await carryFirst(
+  testWidgets('🚨F-650-Q1: a block the band does not hold that would stand '
+      'past its cut\'s end where the run leaves keeps the panel in its cut', (
+    tester,
+  ) async {
+    final project = _project(
+      one: const {0: 7, 7: 8},
+      two: const {0: 1, 1: 3, 4: 1, 5: 5},
+    );
+    final session = await pumpStoryboardHost(
       tester,
       project,
+      surface: const Size(1900, 800),
+    );
+    await sweepBoth(tester, 18, 15);
+    final gesture = await drag(tester, 17, -1);
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(
+      _state(session.repository.requireProject()),
+      _state(project),
+      reason: 'cut two would end at 5, and its block at 5 keeps its frames',
+    );
+  });
+
+  testWidgets('🚨F-650: carried onto a cut whose row has blocks, the free '
+      'blocks push them on — each over the panel it stood on', (tester) async {
+    final (session, gesture) = await carryFirst(
+      tester,
+      _project(two: const {0: 2, 2: 8}),
       11,
-      steps: 1,
     );
     await gesture.up();
     await tester.pumpAndSettle();
 
-    expect(_state(session.repository.requireProject()), _state(project));
+    final two = _state(session.repository.requireProject())['two']! as Map;
+    expect(two['length'], 15, reason: '⛔전제: the panel joined cut two');
+    expect(
+      two['two-over'],
+      {
+        0: 'one-over-0/1',
+        1: 'one-over-1/3',
+        4: 'one-over-4/1',
+        5: 'two-over-0/2',
+        7: 'two-over-2/8',
+      },
+      reason: 'cut two\'s own blocks on its own panels, five frames on',
+    );
   });
 
   testWidgets('a cut with no free row of its own over its conte takes the '
@@ -295,8 +364,69 @@ void main() {
     expect(two['length'], 15, reason: '⛔전제: the panel joined cut two');
     expect(
       two['conte-fill:one-over@two'],
-      {1: 'one-over-1/3'},
-      reason: 'one frame into the panel, on the row at the free row\'s seat',
+      {0: 'one-over-0/1', 1: 'one-over-1/3', 4: 'one-over-4/11'},
+      reason: 'on the panel, on the row at the free row\'s seat',
+    );
+  });
+
+  /// The band over cut one's first panel on the conte alone, carried [by]
+  /// frames from inside it and let go — every cut as it lands.
+  Future<Map<String, Object>> carryTheConteAlone(
+    WidgetTester tester,
+    Project project,
+    int by,
+  ) async {
+    final session = await pumpStoryboardHost(
+      tester,
+      project,
+      surface: const Size(1900, 800),
+    );
+    final sweep = await tester.startGesture(
+      at(tester, _track, 3),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    await sweep.moveTo(at(tester, _track, 0));
+    await tester.pump();
+    await sweep.up();
+    await tester.pumpAndSettle();
+    expect(
+      conteLayersInTheBand(session),
+      {const LayerId('one-conte')},
+      reason: '⛔전제: the band holds the conte alone',
+    );
+    final gesture = await drag(tester, 2, by);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    return _state(session.repository.requireProject());
+  }
+
+  testWidgets('🚨F-650: a panel does not leave a cut where a block of the row '
+      'riding its conte would stand past the cut\'s end', (tester) async {
+    final project = _project(one: const {0: 5, 5: 5, 10: 5});
+    final state = await carryTheConteAlone(tester, project, 11);
+
+    expect(
+      state,
+      _state(project),
+      reason: 'the block at 10 keeps its frames; cut one would end at 10',
+    );
+  });
+
+  testWidgets('F-650: one whose blocks all stand inside the shorter cut lets '
+      'the panel go', (tester) async {
+    final state = await carryTheConteAlone(tester, _project(), 11);
+
+    expect((state['one']! as Map)['length'], 10, reason: 'LIVENESS: it went');
+    expect(
+      (state['one']! as Map)['one-over'],
+      {
+        0: 'one-over-0/1',
+        1: 'one-over-1/3',
+        4: 'one-over-4/1',
+        5: 'one-over-5/5',
+      },
+      reason: 'the row riding the conte on its own frames, tiled to the cut',
     );
   });
 

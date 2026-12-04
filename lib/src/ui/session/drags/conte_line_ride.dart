@@ -27,7 +27,7 @@ import '../../storyboard_layer_policy.dart'
         ConteRowPiece,
         conteRowGlobalFrameOf,
         conteRowPieces,
-        minimumCutDurationForCamera;
+        minimumCutDurationFor;
 import '../../timeline/timeline_drag_preview.dart';
 import '../session_roles.dart';
 
@@ -81,13 +81,18 @@ typedef _FreeLine = ({
 /// holding the conte with a free row, moved so the cuts' lengths change,
 /// carries the free row's blocks the frames the conte's run goes, onto the
 /// rows at their seats of the cut the run joins ([ConteTrackLines.carried]);
-/// Q2 where that cut has none. The free blocks it does not hold keep their
-/// cuts' own frames. ↩️Until then such a band moved only where the cuts
-/// kept their lengths (⚖️mine, 12-02 02:08).
+/// Q2 where that cut has none. ↩️Until then such a band moved only where
+/// the cuts kept their lengths (⚖️mine, 12-02 02:08).
 ///
-/// ⚖️Mine (12-02, card I-73-cross-cut-sweep): a block so carried that would
-/// land on a cell that stays is no step — the band stops, as a row's
-/// blocks stop at a neighbour.
+/// 🗣️F-650-Q1 (유저 2026-12-05 → selected): 「잡은 것만 넘어가고, 받는
+/// 쪽은 밀려난다」 — the rows riding the conte tile their cuts (F-650): the
+/// blocks of the cut the run joins move on the frames it opens, each over
+/// its panel ([ConteLineRoom]); the free blocks the band does not hold keep
+/// their cuts' own frames, and a move that would leave one past its cut's
+/// end is none ([_keepsWhatLivesInside]). ⚖️Mine (12-02, card
+/// I-73-cross-cut-sweep): a block so carried that would still land on a
+/// cell that stays is no step — the band stops, as a row's blocks stop at
+/// a neighbour.
 ///
 /// It is the conte rows' part of a band move — one subject beside the S
 /// rows' blocks, the lanes and the transition row, going the frames the
@@ -222,13 +227,23 @@ class ConteLineRide {
       return null;
     }
     final free = _freeShare(conte, lineDelta);
-    return free == null ? null : (conte: conte, free: free);
+    if (free == null) {
+      return null;
+    }
+    final landed = <LayerId, Layer>{
+      for (final row in [...?conte?.step.rows]) row.after.id: row.after,
+      for (final row in [...?free.laid?.rows]) row.after.id: row.after,
+    };
+    return _keepsWhatLivesInside(conte?.step.lengths ?? const {}, landed)
+        ? (conte: conte, free: free)
+        : null;
   }
 
   /// The free rows' share of a step [lineDelta] frames of the line along,
   /// beside the conte's [conte]: each slid along its line, or — where the
   /// conte's step changes cuts' lengths — carried with its run (Q4,
-  /// [_carriedWith]). Null where one refuses.
+  /// [_carriedWith]) into the room it opens in the cut it joins
+  /// ([_roomOpened], F-650-Q1). Null where one refuses.
   _FreeShare? _freeShare(_ConteShare? conte, int lineDelta) {
     if (_free.isEmpty) {
       return (wents: const [], laid: null);
@@ -236,7 +251,7 @@ class ConteLineRide {
     if (conte != null && conte.step.lengths.isNotEmpty) {
       final laid = _lines.carried({
         for (final free in _free) free.seat: _carriedWith(free, conte.landed),
-      });
+      }, room: _roomOpened(conte));
       return laid == null ? null : (wents: [conte.went], laid: laid);
     }
     final wents = <int>[];
@@ -277,13 +292,25 @@ class ConteLineRide {
           ),
   ];
 
+  /// The frames [conte]'s run opens in the cut it joins — where it lands,
+  /// as long as that cut grows — or null where that cut does not grow.
+  ConteLineRoom? _roomOpened(_ConteShare conte) {
+    final landed = conte.landed;
+    final length = conte.step.lengths[landed.cutId];
+    final grown = length == null ? 0 : length.after - length.before;
+    return grown <= 0
+        ? null
+        : (cutId: landed.cutId, at: landed.start, length: grown);
+  }
+
   /// The step the hand [delta] frames along the track from where it went
   /// down makes — null where it moves nothing, or where the band's rows
   /// would not all go the same frames: a run where it was, in the cut it
   /// was in, or a move refused (a cut left with no panel, below the frames
-  /// its camera's keys need, or a cel another lane of its bank still
-  /// shows; a synced row's cel with no row to go to, Q2; a free row's
-  /// block carried onto a cell that stays, Q4).
+  /// its camera's keys need or a division of a row riding its conte, or a
+  /// cel another lane of its bank still shows; a synced row's cel with no
+  /// row to go to, Q2; a free row's block carried onto a cell that stays,
+  /// Q4).
   ConteLineStep? step(int delta) {
     final shares = _shares(delta);
     if (shares == null) {
@@ -406,7 +433,7 @@ class ConteLineRide {
       frameDelta: lineDelta,
       crossingRefused: _crossingRefused,
     );
-    if (plan == null || !_keepsTheCameras(plan.lengths)) {
+    if (plan == null) {
       return null;
     }
     final cuts = {for (final entry in _entries) entry.cut.id: entry.cut};
@@ -552,21 +579,32 @@ class ConteLineRide {
         ).exposes(cel, lane: laneAfter);
   }
 
-  /// Whether every cut [lengths] shortens keeps the frames its camera's
-  /// keys need (I-73-camera-row-Q4, [minimumCutDurationForCamera]) — a
-  /// trim stops there, and a move that would go past it is none.
-  bool _keepsTheCameras(Map<CutId, int> lengths) {
+  /// Whether every cut [lengths] shortens keeps what lives inside it, its
+  /// own floor ([minimumCutDurationFor]) — a trim stops there, and a move
+  /// that would go past it is none: the frames its camera's keys need
+  /// (I-73-camera-row-Q4), and the divisions of the rows riding its conte
+  /// as [landed] lays them, or as they stand where the move leaves them
+  /// (F-650 — a row riding the conte lives inside its cut, as the conte
+  /// does).
+  bool _keepsWhatLivesInside(
+    Map<CutId, ({int before, int after})> lengths,
+    Map<LayerId, Layer> landed,
+  ) {
     final project = _project.repository.requireProject();
     for (final entry in _entries) {
-      final length = lengths[entry.cut.id];
+      final cut = entry.cut;
+      final length = lengths[cut.id]?.after;
       if (length != null &&
-          length < entry.cut.duration &&
+          length < cut.duration &&
           length <
-              minimumCutDurationForCamera(
-                entry.cut,
+              minimumCutDurationFor(
+                cut.copyWith(
+                  layers: [
+                    for (final layer in cut.layers) landed[layer.id] ?? layer,
+                  ],
+                ),
                 drawnFrameCount:
-                    cutDrawnFrameCount(project, entry.cut.id) ??
-                    entry.cut.duration,
+                    cutDrawnFrameCount(project, cut.id) ?? cut.duration,
               )) {
         return false;
       }

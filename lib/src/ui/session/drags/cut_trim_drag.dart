@@ -5,11 +5,13 @@ import 'dart:collection';
 import 'package:flutter/foundation.dart' show mapEquals;
 
 import '../../../models/cel_bank_lanes.dart' show layerLeavingWhatItOrphaned;
+import '../../../models/cut.dart';
 import '../../../models/cut_end_gap.dart';
 import '../../../models/cut_id.dart';
 import '../../../models/block_run_lead_edge.dart';
 import '../../../models/storyboard_panel_slots.dart';
 import '../../../models/layer.dart';
+import '../../../models/layer_kind.dart';
 import '../../../models/storyboard_coverage.dart';
 import '../../../models/storyboard_timeline_layout.dart';
 import '../../../models/timeline_exposure.dart';
@@ -393,35 +395,42 @@ sealed class CutTrimDrag implements EditorDragSession {
     Iterable<CutId> cutIds,
     SplayTreeMap<int, TimelineExposure>? Function(CutId cutId, Layer row)
     rewrite,
+  ) => _rowEdits(cutIds, (cut) => [?storyboardLayerForCut(cut)], rewrite);
+
+  /// The edits of [cutIds]' rows [rowsOf] picks, as [rewrite] answers them
+  /// ([_conteRowEdits]'s walk — the rows riding a conte take it too).
+  List<({Layer before, Layer after})> _rowEdits(
+    Iterable<CutId> cutIds,
+    List<Layer> Function(Cut cut) rowsOf,
+    SplayTreeMap<int, TimelineExposure>? Function(CutId cutId, Layer row)
+    rewrite,
   ) {
     final edits = <({Layer before, Layer after})>[];
     for (final cutId in cutIds) {
       final cut = _roles.project.cutById(cutId);
-      final row = cut == null ? null : storyboardLayerForCut(cut);
-      if (row == null) {
-        continue;
-      }
-      final next = rewrite(cutId, row);
-      // Against the REAL blocks: the ghosts holding the first and last panel
-      // through the のりしろ (F-227) are derived, never what a rewrite
-      // returns — comparing them in made every row look edited.
-      if (next == null || mapEquals(next, ghostFreeTimeline(row))) {
-        continue;
-      }
-      // A panel a lead edge swept away takes its cel with it, as a frame
-      // block's does (F-136, I-179).
-      edits.add((
-        before: row,
-        after: layerLeavingWhatItOrphaned(
-          row,
-          row.copyWith(timeline: next),
-          bank: celBankLanesOf(
-            _roles.project.repository.requireProject(),
-            cutId: cutId,
-            layerId: row.id,
+      for (final row in cut == null ? const <Layer>[] : rowsOf(cut)) {
+        final next = rewrite(cutId, row);
+        // Against the REAL blocks: the ghosts holding the first and last
+        // panel through the のりしろ (F-227) are derived, never what a
+        // rewrite returns — comparing them in made every row look edited.
+        if (next == null || mapEquals(next, ghostFreeTimeline(row))) {
+          continue;
+        }
+        // A panel a lead edge swept away takes its cel with it, as a frame
+        // block's does (F-136, I-179).
+        edits.add((
+          before: row,
+          after: layerLeavingWhatItOrphaned(
+            row,
+            row.copyWith(timeline: next),
+            bank: celBankLanesOf(
+              _roles.project.repository.requireProject(),
+              cutId: cutId,
+              layerId: row.id,
+            ),
           ),
-        ),
-      ));
+        ));
+      }
     }
     return edits;
   }
@@ -509,7 +518,7 @@ final class CutLeadTrimDrag extends CutTrimDrag {
       targetIndex: targetIndex,
       frameDelta: delta,
     );
-    final delta = _cameraBounded(cumulativeDelta);
+    final delta = _floorBounded(cumulativeDelta);
     var layout = planned(delta);
     final short = _cameraShortfall(panels, layout.lengths);
     if (short > 0) {
@@ -525,14 +534,14 @@ final class CutLeadTrimDrag extends CutTrimDrag {
     );
   }
 
-  /// [cumulativeDelta] as far as the cameras let it go when it GROWS the
-  /// cut (I-73-camera-row-Q4, [minimumCutDurationForCamera]): drawing it
-  /// out pushes the keys of the glued cut in front in until they have no
-  /// frames left, which gives the frames once the gap between them is
-  /// spent. Only on the cut's FIRST panel: an inner panel trades frames
-  /// inside its own cut, whose length stays. A pull back is
-  /// [_cameraShortfall]'s.
-  int _cameraBounded(int cumulativeDelta) {
+  /// [cumulativeDelta] as far as the glued cut in front lets it go when it
+  /// GROWS the cut ([_roomOf]): drawing it out pushes that cut's camera keys
+  /// in until they have no frames left (I-73-camera-row-Q4), and stops at
+  /// the last division of its conte and of the rows riding it (F-650),
+  /// which gives the frames once the gap between them is spent. Only on the
+  /// cut's FIRST panel: an inner panel trades frames inside its own cut,
+  /// whose length stays. A pull back is [_cameraShortfall]'s.
+  int _floorBounded(int cumulativeDelta) {
     if (_panelIndex != 0) {
       return cumulativeDelta;
     }
@@ -541,7 +550,14 @@ final class CutLeadTrimDrag extends CutTrimDrag {
       return cumulativeDelta;
     }
     final gap = _beforeGaps[_cutId] ?? 0;
-    return math.max(cumulativeDelta, -(gap + _cameraRoomOf(_order[index - 1])));
+    // At its END, the cut in front stops at its own floor
+    // ([minimumCutDurationFor]): its camera's keys out of frames, and the
+    // last division of its conte and of a row riding it (F-650: those live
+    // inside the cut as the conte does).
+    return math.max(
+      cumulativeDelta,
+      -(gap + _roomOf(_order[index - 1], minimumCutDurationFor)),
+    );
   }
 
   /// How many frames too short [lengths] leave a cut the edge stands in for
@@ -560,20 +576,26 @@ final class CutLeadTrimDrag extends CutTrimDrag {
     for (final MapEntry(key: id, value: length) in kept.entries) {
       final duration = _roles.project.cutById(id)?.duration ?? length;
       if (length > 0) {
-        short = math.max(short, duration - _cameraRoomOf(id) - length);
+        short = math.max(
+          short,
+          duration - _roomOf(id, minimumCutDurationForCamera) - length,
+        );
       }
     }
     return short;
   }
 
-  /// How far [id] may shrink before its camera's keys run out of frames.
-  int _cameraRoomOf(CutId id) {
+  /// How far [id] may shrink before it reaches the floor [floorOf] reads.
+  int _roomOf(
+    CutId id,
+    int Function(Cut cut, {required int drawnFrameCount}) floorOf,
+  ) {
     final cut = _roles.project.cutById(id);
     if (cut == null) {
       return 0;
     }
     final project = _roles.project.repository.requireProject();
-    final floor = minimumCutDurationForCamera(
+    final floor = floorOf(
       cut,
       drawnFrameCount: cutDrawnFrameCount(project, id) ?? cut.duration,
     );
@@ -618,14 +640,49 @@ final class CutLeadTrimDrag extends CutTrimDrag {
       (byCut[_plannedPanels[i].cutId] ??= <int>[]).add(lengths[i]);
     }
     // A cut that leaves takes its row with it; there is nothing to re-key.
-    return _conteRowEdits(
-      byCut.keys.where((cutId) => !planned.removed.contains(cutId)),
-      (cutId, row) => conteTimelineFromPanels(
-        timeline: row.timeline,
-        panelLengths: byCut[cutId]!,
+    final staying = [
+      for (final cutId in byCut.keys)
+        if (!planned.removed.contains(cutId)) cutId,
+    ];
+    final fronts = _frontsMoved(planned);
+    return [
+      ..._conteRowEdits(
+        staying,
+        (cutId, row) => conteTimelineFromPanels(
+          timeline: row.timeline,
+          panelLengths: byCut[cutId]!,
+        ),
       ),
-    );
+      ..._rowEdits(
+        fronts.keys,
+        _ridersOf,
+        (cutId, row) => timelineKeptByItsEnd(
+          ghostFreeTimeline(row),
+          conteStart: storyboardConteStart(row.timeline),
+          by: fronts[cutId]!,
+        ),
+      ),
+    ];
   }
+
+  /// How far [planned] moves the front of each cut it keeps whose end holds
+  /// — the grabbed cut and those behind it a sweep reaches (the cuts in
+  /// front keep their heads) — a growth positive.
+  Map<CutId, int> _frontsMoved(CutLayoutPlan planned) => {
+    for (final cutId in _order.skip(math.max(0, _order.indexOf(_cutId))))
+      if (!planned.removed.contains(cutId))
+        if (planned.durations[cutId] case final after?)
+          if (after != _beforeDurations[cutId])
+            cutId: after - _beforeDurations[cutId]!,
+  };
+
+  /// The rows riding [cut]'s conte: they keep its law (F-650), so a lead
+  /// edge keeps their blocks over the panels they were drawn on
+  /// ([timelineKeptByItsEnd]).
+  static List<Layer> _ridersOf(Cut cut) => [
+    for (final layer in cut.layers)
+      if (layer.kind == LayerKind.storyboard && isAttachedLayer(layer)) layer,
+  ];
 }
 
 /// The TRAILING (end) edge: the duration changes; growth consumes the
