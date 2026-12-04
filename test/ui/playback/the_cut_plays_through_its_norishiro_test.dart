@@ -12,6 +12,7 @@ import 'package:anicel/src/models/project_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
 import 'package:anicel/src/models/track.dart';
 import 'package:anicel/src/models/track_id.dart';
+import 'package:anicel/src/services/playback/frame_demand.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/playback/canvas_playback_controller.dart';
 
@@ -108,6 +109,41 @@ void main() {
       PlaybackScope.activeCut,
     )!;
     expect(window.frames, 24);
+  });
+
+  testWidgets('while the storyboard plays, the pictures a frame shows follow '
+      'an edit made under the run — an O.L laid composites both cuts', (
+    tester,
+  ) async {
+    final s = session(overlapped: false);
+    addTearDown(s.dispose);
+    Map<CutId, Set<int>> wantedOf(FrameDemand demand) {
+      final wanted = <CutId, Set<int>>{};
+      for (var step = 0; step < demand.length; step += 1) {
+        for (final picture in demand.picturesAt(step)!) {
+          (wanted[picture.cut.id] ??= {}).add(picture.frameIndex);
+        }
+      }
+      return wanted;
+    }
+
+    final read = await whilePlaying(tester, s, PlaybackScope.allCuts, () {
+      final demand = s.playbackRig.demand!;
+      final before = wantedOf(demand);
+      s.transitions.updateTransitionInstructions({
+        18: const InstructionEvent(instructionId: 'ol', length: 12),
+      });
+      return (before: before, after: wantedOf(demand));
+    });
+
+    final cutLong = {for (var frame = 0; frame < 24; frame += 1) frame};
+    final thirty = {for (var frame = 0; frame < 30; frame += 1) frame};
+    expect(
+      read.before,
+      {leaving: cutLong, arriving: cutLong},
+      reason: '⛔premise: nothing crosses',
+    );
+    expect(read.after, {leaving: thirty, arriving: thirty});
   });
 
   testWidgets('while the storyboard plays, each cut is wanted through every '

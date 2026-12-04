@@ -872,6 +872,42 @@ class EditorSessionManager extends ChangeNotifier
     // that (a drawing out on the runway) is no frame of the film's.
     final mediaStarts = <CutId, int>{};
     final drawn = drawnFrameCountsOf(repository.requireProject());
+    // The pictures each frame of the film shows, read once a frame while
+    // the project stands ([IdentityMemo]): the tracks' cuts and their
+    // transitions are the project's. 🔬Read anew at every asking, they were
+    // 21% of the UI isolate's samples while the conte played the Surface's
+    // 1500-cut test file — the budget's walks ask some 9,000 steps each, a
+    // few walks a picture made (2026-12-04, card conte-view-playback-costs-
+    // three-times-the-cpu-on-a-1500-cut-file).
+    // ⚠️At most `framesKept` frames: a run that plays on asks the frames
+    // behind its playhead no more, and past that many it reads anew from
+    // none — a miss costs what an asking did.
+    const framesKept = 1 << 15;
+    final shownUnder = IdentityMemo<Map<int, List<DemandedPicture>>>();
+    List<DemandedPicture> shownOnTheFilmAt(int frame) {
+      final shown = shownUnder.resolve(
+        identity: repository.requireProject(),
+        build: () => {},
+      );
+      if (shown[frame] case final known?) {
+        return known;
+      }
+      if (shown.length >= framesKept) {
+        shown.clear();
+      }
+      return shown[frame] = List.unmodifiable([
+        for (final contribution in rowSpans.trackStackContributionsAt(frame))
+          (
+            cut: contribution.cut,
+            frameIndex: contribution.localFrameIndex,
+            // The film's stage — its lowest track covered here — is on its
+            // paper; a track over it is not (`CanvasTrackStackView`).
+            paintPaper: contribution.isBottomTrack,
+            ghosts: FrameGhosts.none,
+          ),
+      ]);
+    }
+
     playbackRig.prerenderScheduler.follow(
       PlayingDemand(
         lap: lap,
@@ -893,18 +929,7 @@ class EditorSessionManager extends ChangeNotifier
                     ),
                 ];
               }
-            : (frame) => [
-                for (final shown in rowSpans.trackStackContributionsAt(frame))
-                  (
-                    cut: shown.cut,
-                    frameIndex: shown.localFrameIndex,
-                    // The film's stage — its lowest track covered here —
-                    // is on its paper; a track over it is not
-                    // (`CanvasTrackStackView`).
-                    paintPaper: shown.isBottomTrack,
-                    ghosts: FrameGhosts.none,
-                  ),
-              ],
+            : shownOnTheFilmAt,
         playlistFrameOf: alone
             ? (cutId, frameIndex) =>
                   cutId == playlist.first.cutId ? frameIndex : null
