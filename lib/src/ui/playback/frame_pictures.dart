@@ -741,7 +741,8 @@ class FramePictures implements PlaybackPictures {
   /// 🚨ONCE A WALK ([_walk]): nothing a reading reads moves while one runs
   /// — a cel is found drawing nothing, or not to read, as it is made or
   /// read in — so each of its steps reads its frames under what this
-  /// answered as it began.
+  /// answered as it began; and the walks of one stretch read them once
+  /// ([walkingOnce]).
   _CelsStamp? _readUnder() {
     final stamp = treeStamp?.call();
     if (stamp == null) {
@@ -1708,31 +1709,23 @@ class FramePictures implements PlaybackPictures {
   /// and the last step that fit — null where every step did. Asked [until]
   /// a picture, it ends at the step that shows it, that step its last.
   ///
-  /// 🔬A step is a few pictures — one a track that shows one — and the walk
-  /// takes some 6,000 of them a lay: each picture is looked for among the
-  /// step's own in a list. ↩️They were gathered in a set, filtered and
-  /// listed anew at every step (2026-12-04, card conte-view-playback-costs-
-  /// three-times-the-cpu-on-a-1500-cut-file).
+  /// Walked by the steps that show a picture first ([_FirstShown]): a step
+  /// whose pictures were all shown before takes nothing of the room.
   ({Map<FramePictureKey, int> steps, int? last}) _walk(
     FrameDemand demand, {
     required int room,
     required int Function(FramePictureKey key, int step) weighs,
     FramePictureKey? until,
   }) {
+    final shown = _firstShownOf(demand);
     var left = room;
     final steps = <FramePictureKey, int>{};
-    final length = demand.length;
-    final cels = _readUnder();
-    for (var step = 0; step < length; step += 1) {
-      final keys = <FramePictureKey>[];
+    for (var at = 0; shown.reaches(at); at += 1) {
+      final step = shown.stepAt(at);
+      final keys = shown.keysAt(at);
       var taken = 0;
-      for (final picture
-          in demand.picturesAt(step) ?? const <DemandedPicture>[]) {
-        final key = _standingUnder(picture, cels).key;
-        if (!steps.containsKey(key) && !keys.contains(key)) {
-          keys.add(key);
-          taken += weighs(key, step);
-        }
+      for (final key in keys) {
+        taken += weighs(key, step);
       }
       if (taken > left) {
         return (steps: steps, last: step - 1);
@@ -1747,4 +1740,104 @@ class FramePictures implements PlaybackPictures {
     }
     return (steps: steps, last: null);
   }
+
+  /// Runs [walks] with every walk of one demand asked inside it reading
+  /// each frame once ([_FirstShown]): what a reading reads moves for none
+  /// of them, as it moves for no step of one walk ([_readUnder]).
+  ///
+  /// 🔬The window let go past and the room made for the picture the walk
+  /// makes next were two walks of each picture made, one after the other
+  /// (`PlaybackPrerenderScheduler`): 161 and 161 in 5 s while the conte
+  /// played the Surface's 1500-cut test file, each reading some 8,700
+  /// steps for some 1,800 pictures shown first (2026-12-04, card
+  /// conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file).
+  @override
+  T walkingOnce<T>(T Function() walks) {
+    if (_walkingOnce) {
+      return walks();
+    }
+    _walkingOnce = true;
+    try {
+      return walks();
+    } finally {
+      _walkingOnce = false;
+      _shownOnce = null;
+    }
+  }
+
+  bool _walkingOnce = false;
+
+  /// What the walks of [walkingOnce] read, held while it runs.
+  _FirstShown? _shownOnce;
+
+  /// [demand]'s steps that show a picture first, read under the readings
+  /// as they stand ([_readUnder]) — the one [walkingOnce] holds, where it
+  /// runs and holds [demand]'s.
+  _FirstShown _firstShownOf(FrameDemand demand) {
+    if (_shownOnce case final held? when identical(held.demand, demand)) {
+      return held;
+    }
+    final cels = _readUnder();
+    final shown = _FirstShown(
+      demand,
+      (picture) => _standingUnder(picture, cels).key,
+    );
+    if (_walkingOnce) {
+      _shownOnce = shown;
+    }
+    return shown;
+  }
+}
+
+/// The steps of [demand] that show a picture first from the playhead on —
+/// each with the pictures it shows first, by their keys ([keyOf]) — read as
+/// far as a walk has asked ([reaches]).
+///
+/// 🔬A step is a few pictures — one a track that shows one —, each picture
+/// looked for among those shown before in one set. ↩️A walk looked for
+/// each among the steps it had walked and the step's own in a list, and
+/// before that gathered them in a set, filtered and listed anew at every
+/// step (2026-12-04, card conte-view-playback-costs-three-times-the-cpu-
+/// on-a-1500-cut-file).
+final class _FirstShown {
+  _FirstShown(this.demand, this.keyOf) : _length = demand.length;
+
+  final FrameDemand demand;
+  final FramePictureKey Function(DemandedPicture picture) keyOf;
+  final int _length;
+  final _seen = <FramePictureKey>{};
+  final _steps = <int>[];
+  final _keys = <List<FramePictureKey>>[];
+  var _read = 0;
+
+  /// Whether there is an [at]th step that shows a picture first — reading
+  /// on as far as it.
+  bool reaches(int at) {
+    while (_steps.length <= at) {
+      if (_read >= _length) {
+        return false;
+      }
+      final step = _read;
+      _read += 1;
+      List<FramePictureKey>? first;
+      for (final picture
+          in demand.picturesAt(step) ?? const <DemandedPicture>[]) {
+        final key = keyOf(picture);
+        if (_seen.add(key)) {
+          (first ??= []).add(key);
+        }
+      }
+      if (first != null) {
+        _steps.add(step);
+        _keys.add(first);
+      }
+    }
+    return true;
+  }
+
+  /// The step of the [at]th that shows a picture first ([reaches]).
+  int stepAt(int at) => _steps[at];
+
+  /// The pictures the [at]th step shows first ([reaches]).
+  List<FramePictureKey> keysAt(int at) => _keys[at];
 }

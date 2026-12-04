@@ -50,6 +50,9 @@ final class _HeldPictures implements PlaybackPictures {
   @override
   void rest() => rests += 1;
 
+  @override
+  T walkingOnce<T>(T Function() walks) => walks();
+
   /// Whether these have room for a picture asked for ahead.
   bool roomAhead = true;
 

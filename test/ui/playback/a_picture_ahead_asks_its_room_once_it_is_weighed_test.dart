@@ -55,6 +55,19 @@ final class _WeighedPictures implements PlaybackPictures {
   @override
   void rest() {}
 
+  /// Whether the walk is inside [walkingOnce].
+  bool walking = false;
+
+  @override
+  T walkingOnce<T>(T Function() walks) {
+    walking = true;
+    try {
+      return walks();
+    } finally {
+      walking = false;
+    }
+  }
+
   @override
   bool get roomToAskAhead => true;
 
@@ -75,12 +88,18 @@ final class _Room implements PictureRoom {
   final List<({int bytes, int step})> asked = [];
   bool Function(int step) has = (_) => true;
 
+  /// Each ask, and whether the pictures were walking once as it came
+  /// ([walking]).
+  final List<({String ask, bool once})> asks = [];
+  bool Function() walking = () => false;
+
   @override
   int get bytes => 1 << 30;
 
   @override
   bool makeRoomFor({required int bytes, required int step}) {
     asked.add((bytes: bytes, step: step));
+    asks.add((ask: 'room', once: walking()));
     return has(step);
   }
 
@@ -89,7 +108,7 @@ final class _Room implements PictureRoom {
     required int bytes,
     required int step,
     required int from,
-  }) {}
+  }) => asks.add((ask: 'past', once: walking()));
 }
 
 /// 🚨A picture asked for ahead is on its way from the ask, and asks its
@@ -110,7 +129,7 @@ void main() {
 
   (_WeighedPictures, _Room) walking() {
     final pictures = _WeighedPictures();
-    final room = _Room();
+    final room = _Room()..walking = () => pictures.walking;
     final scheduler = PlaybackPrerenderScheduler(
       pictures: pictures,
       resolveCut: (_) => cut,
@@ -171,6 +190,20 @@ void main() {
     );
     expect(pictures.making, [0, 1, 2]);
     expect(pictures.weighing, isEmpty, reason: 'two ahead: no third');
+  });
+
+  // `FramePictures.walkingOnce`: the two walks of each picture the walk
+  // makes read each frame once.
+  test('the walk asks the room past the window and for its own picture in '
+      'one stretch of walks', () async {
+    final (pictures, room) = walking();
+    await pumpEventQueue();
+    pictures.weigh(0, 10);
+    await pumpEventQueue();
+    expect(room.asks.take(2).toList(), [
+      (ask: 'past', once: true),
+      (ask: 'room', once: true),
+    ]);
   });
 
   test('🚨weighed once the walk\'s own has landed, a picture ahead asks '

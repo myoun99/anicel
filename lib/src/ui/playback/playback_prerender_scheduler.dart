@@ -553,9 +553,10 @@ class PlaybackPrerenderScheduler {
       // under the Galaxy Tab's 2040 MB: at most 32 of its 83 held, the
       // lap before's among them, while the playhead went as fast as the
       // walk made pictures).
-      room?.letGoPastTheWindow(bytes: pictureBytes, step: step, from: lead);
-      final madeRoom =
-          room?.makeRoomFor(bytes: pictureBytes, step: step) ?? true;
+      final madeRoom = pictures.walkingOnce(() {
+        room?.letGoPastTheWindow(bytes: pictureBytes, step: step, from: lead);
+        return room?.makeRoomFor(bytes: pictureBytes, step: step) ?? true;
+      });
       // 🚨WHAT A RUN WAITS FOR IS MADE WHATEVER THE ROOM: an allowance with
       // no room for it — every picture held is on a screen — would stand
       // that run for good. Where the clock waits, the run stands BEFORE a

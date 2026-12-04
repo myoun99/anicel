@@ -902,6 +902,80 @@ void main() {
   });
 
   // 🔬Card conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file
+  // (2026-12-04): the window and the room the walk makes for its picture
+  // were two walks of each picture made, each reading every step anew.
+  group('the walks of one stretch read each frame once', () {
+    ({FramePictures pictures, PlayingDemand demand, List<int> asked}) aRun({
+      int playhead = 0,
+    }) {
+      final images = LayerFrameImageCache(frameStore: storeOf(['a', 'b']));
+      addTearDown(images.dispose);
+      final asked = <int>[];
+      return (
+        pictures: picturesOf(images),
+        demand: PlayingDemand(
+          lap: const PlaybackLap.whole(4),
+          loops: () => true,
+          playhead: () => playhead,
+          picturesOf: (frame) {
+            asked.add(frame);
+            return [at(frame)];
+          },
+          playlistFrameOf: (cutId, frame) => frame,
+        ),
+        asked: asked,
+      );
+    }
+
+    /// The window and the room's order, as the walk asks them of each
+    /// picture it makes: what is held and to come, then what is to come.
+    void bothWalks(FramePictures pictures, FrameDemand demand) {
+      pictures.windowOf(demand, room: 1 << 40, toComeWeighs: 1);
+      pictures.wantedAt(demand, room: 1 << 40, toComeWeighs: 1)(
+        pictures.keyOf(at(0)),
+      );
+    }
+
+    test('two walks inside one ask the demand for each step once', () {
+      final (:pictures, :demand, :asked) = aRun();
+      pictures.walkingOnce(() => bothWalks(pictures, demand));
+      expect(asked, [0, 1, 2, 3]);
+    });
+
+    test('CONTROL: apart, each walk asks for every step', () {
+      final (:pictures, :demand, :asked) = aRun();
+      bothWalks(pictures, demand);
+      expect(asked, [0, 1, 2, 3, 0, 1, 2, 3]);
+    });
+
+    test('a walk after the stretch reads the steps anew', () {
+      final (:pictures, :demand, :asked) = aRun();
+      pictures.walkingOnce(() => bothWalks(pictures, demand));
+      asked.clear();
+      pictures.wantedAt(demand, room: 1 << 40, toComeWeighs: 1)(
+        pictures.keyOf(at(0)),
+      );
+      expect(asked, [0, 1, 2, 3]);
+    });
+
+    test('another demand inside it is read as its own', () {
+      final (:pictures, :demand, asked: _) = aRun();
+      final other = aRun(playhead: 2).demand;
+      final (b, a) = pictures.walkingOnce(() {
+        pictures.windowOf(demand, room: 1 << 40, toComeWeighs: 1);
+        final wanted = pictures.wantedAt(
+          other,
+          room: 1 << 40,
+          toComeWeighs: 1,
+        );
+        return (wanted(pictures.keyOf(at(2))), wanted(pictures.keyOf(at(0))));
+      });
+      expect(b, 0, reason: 'under its own playhead');
+      expect(a, 2);
+    });
+  });
+
+  // 🔬Card conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file
   // (2026-12-03, Surface, the 1500-cut test file): each panel's shot walked
   // the window whole to let its picture go — 44 shots in 10 s of the conte
   // playback, ~9,000 steps each, for pictures the next few steps want.
