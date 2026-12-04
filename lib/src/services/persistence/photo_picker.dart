@@ -30,6 +30,12 @@ typedef PhotoPick = ({List<FolderGrant> photos, PhotoRefusal? refused});
 /// ([SessionScratch.freshOpenedCopy]) — a Drive document's law: carried
 /// into a project, let go once read.
 ///
+/// 🗣️-Q5 (유저 2026-12-04: 「그대로 — 임포트해야 남는다」): a photo the
+/// camera takes is kept by importing it alone. Cancelled in the import
+/// window, its copy is let go and it is nowhere — the app does not save it
+/// to the device's photo library, which would ask leave to write there and
+/// a package more.
+///
 /// Android's photo picker and iOS's PHPicker ask no permission
 /// (`requestFullMetadata: false`); the camera is the system's camera app.
 abstract final class PhotoPicker {
