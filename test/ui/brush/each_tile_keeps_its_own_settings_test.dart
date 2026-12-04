@@ -390,6 +390,23 @@ void main() {
       );
     });
 
+    test('a value handed with a tile lands on that tile', () {
+      final lasso = onTheRect.copyWith(
+        selectShape: CanvasShapeKind.lasso,
+        selectionCombineMode: SelectionCombineMode.subtract,
+        selectionMaskOptions: soft,
+      );
+      expect(lasso.selectionCombineMode, SelectionCombineMode.subtract);
+      expect(lasso.selectionMaskOptions, soft);
+      final rect = lasso.copyWith(selectShape: CanvasShapeKind.rect);
+      expect(
+        rect.selectionCombineMode,
+        SelectionCombineMode.defaultMode,
+        reason: 'the rectangle selection\'s, fresh',
+      );
+      expect(rect.selectionMaskOptions, SelectionMaskOptions.none);
+    });
+
     test('a tool drawing in the selection reads what the selection\'s tile '
         'holds', () {
       final brush = onTheRect

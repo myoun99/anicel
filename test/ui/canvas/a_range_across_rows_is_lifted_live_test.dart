@@ -661,13 +661,18 @@ void main() {
 
     testWidgets('a mask set since the cels were cut cuts them again at the '
         'press', (tester) async {
-      await pump(tester);
+      final session = await pump(tester);
       final commands = await restTheBox(tester);
       tester
           .widget<BrushCanvasPanel>(find.byType(BrushCanvasPanel).first)
           .onSelectionMaskOptionsChanged!(
             const SelectionMaskOptions(growPx: 2),
           );
+      expect(
+        session.pixelVerbs.pixelVerbCanvas!().mask,
+        const SelectionMaskOptions(growPx: 2),
+        reason: 'the pixel verbs read the knobs the lift reads',
+      );
       await tester.pump();
 
       final cut = debugSelectionLiftsBuilt;
