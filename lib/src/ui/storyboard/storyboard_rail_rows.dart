@@ -2168,7 +2168,7 @@ class _StoryboardRailRows {
       return [
         for (final entry in asOf.entries)
           if (conteRowAtSeat(entry.cut, seat) case final layer?)
-            for (final block in blocksOnRow(layer.timeline))
+            for (final block in blocksOnRow(layer))
               if (conteRowSpanOnTrack(entry, block.start, block.endExclusive)
                   case final span?)
                 (
@@ -2190,8 +2190,7 @@ class _StoryboardRailRows {
       return const [];
     }
     return blocksOnRow(
-      (timelineDragPreviewGlobalLayerFor(asOf.preview, layer.id) ?? layer)
-          .timeline,
+      timelineDragPreviewGlobalLayerFor(asOf.preview, layer.id) ?? layer,
     );
   }
 

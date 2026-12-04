@@ -45,6 +45,10 @@ void main() {
     final ends = movedTo(6)!;
     expect((ends.start, ends.endExclusive), (6, 10));
     expect((ends.startTouches, ends.endTouches), (false, true));
+    expect(ends.innerTouches, isEmpty, reason: 'it is on the outer line');
+    final behind = movedTo(13)!;
+    expect((behind.start, behind.endExclusive), (13, 17));
+    expect((behind.startTouches, behind.endTouches), (true, false));
   });
 
   test('⛔a block of ANOTHER row ending where it ends is no touch — Q1, '
@@ -74,6 +78,22 @@ void main() {
     expect((ends.start, ends.endExclusive), (20, 32));
     expect((ends.startTouches, ends.endTouches), (false, false));
     expect(ends.innerTouches, [(row: 1, frame: 28)]);
+  });
+
+  test('⛔a block the move laid outside its band is not one it carries — '
+      'what it landed on, sent back', () {
+    final back = cel('z', 2);
+    final ends = blockMoveEnds(
+      before: [
+        [at(0, carried)],
+        [at(6, back)],
+      ],
+      landed: {
+        0: [at(0, back), at(6, carried)],
+      },
+      band: (start: 6, endExclusive: 10),
+    )!;
+    expect((ends.start, ends.endExclusive), (6, 10));
   });
 
   test('a drag that carries no block — a stretched one, a block where it '

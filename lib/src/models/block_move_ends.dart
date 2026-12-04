@@ -1,8 +1,7 @@
-import 'dart:collection';
 import 'dart:math' as math;
 
+import 'layer.dart';
 import 'timeline_coverage.dart';
-import 'timeline_exposure.dart';
 
 /// A place where a moving block meets a block of its row that stays, with
 /// no empty frame between them: the row it is on, in the rows the panel
@@ -32,17 +31,24 @@ typedef BlockMoveEnds = ({
 
 /// A block as a panel lays it on a row: its frames along the panel's axis,
 /// [start] to [endExclusive] — held inside what shows it, where a panel
-/// holds it so — and the [entry] that is the block.
-typedef BlockOnRow = ({int start, int endExclusive, TimelineExposure entry});
+/// holds it so — and the [entry] that is the block: a cel's exposure, an
+/// instruction's span. Null for a block no hand laid, which no move
+/// carries — a repeat's ghost, as the move itself leaves them
+/// (`planMultiRowRangeMove`).
+typedef BlockOnRow = ({int start, int endExclusive, Object? entry});
 
-/// [timeline]'s blocks as they lie on its own frames ([drawingBlocks]).
-List<BlockOnRow> blocksOnRow(SplayTreeMap<int, TimelineExposure> timeline) => [
-  for (final block in drawingBlocks(timeline))
+/// [layer]'s blocks as they lie on its own frames: its cels' exposures
+/// ([drawingBlocks]) and its instructions' spans — an O.L on the
+/// transition row is a block a hand moves as a cel's is.
+List<BlockOnRow> blocksOnRow(Layer layer) => [
+  for (final block in drawingBlocks(layer.timeline))
     (
       start: block.startIndex,
       endExclusive: block.endIndexExclusive,
-      entry: block.entry,
+      entry: block.entry.ghost ? null : block.entry,
     ),
+  for (final MapEntry(key: start, value: span) in layer.instructions.entries)
+    (start: start, endExclusive: start + span.length, entry: span),
 ];
 
 /// The ends of the blocks a move carries, read off the rows as they stood
@@ -63,10 +69,9 @@ BlockMoveEnds? blockMoveEnds({
   required Map<int, List<BlockOnRow>> landed,
   required ({int start, int endExclusive}) band,
 }) {
-  final stood = <TimelineExposure>{
+  final stood = <Object>{
     for (final row in before)
-      for (final block in row)
-        if (!block.entry.ghost) block.entry,
+      for (final block in row) ?block.entry,
   };
   final moving = <({int row, BlockOnRow block})>[];
   final staying = <int, List<BlockOnRow>>{};
@@ -74,7 +79,7 @@ BlockMoveEnds? blockMoveEnds({
     final was = {for (final block in before[row]) block.start: block.entry};
     for (final block in blocks) {
       final carried =
-          !block.entry.ghost &&
+          block.entry != null &&
           block.start >= band.start &&
           block.endExclusive <= band.endExclusive &&
           was[block.start] != block.entry &&

@@ -277,7 +277,7 @@ class TimelineCursorLayer extends StatelessWidget {
       return const [];
     }
     List<BlockOnRow> blocksOf(TimelineDisplayRow row, Layer layer) =>
-        row.isLane ? const [] : blocksOnRow(layer.timeline);
+        row.isLane ? const [] : blocksOnRow(layer);
     final ends = blockMoveEnds(
       before: [for (final row in rows) blocksOf(row, row.layer)],
       landed: {
