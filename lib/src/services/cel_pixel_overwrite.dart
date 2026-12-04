@@ -281,7 +281,7 @@ sealed class CelPixelRestore {
   /// cheap answers are the COMMON ones: a uniform recipe is its one value
   /// stepped 0, a raw one is the buffer it already is, and runs are laid out
   /// a run at a time — where they are laid out at all: the engine's pass is
-  /// handed them as runs ([_incomingOf]).
+  /// handed them as runs ([celPassIncomingOf]).
   ({Uint8List bytes, int step}) streamFor(int byteCount) =>
       (bytes: expand(byteCount), step: byteCount);
 }
@@ -460,7 +460,7 @@ final class RunLengthCelPixelRestore extends CelPixelRestore {
   /// walk, in bulk: what a raw recipe spelled from its runs is
   /// ([_RestoreBuilder.build]). ⚠️Real drawings land on runs (they beat a
   /// palette wherever values repeat along a row), and the engine's pass is
-  /// handed those as they are ([_incomingOf]), laid out by none.
+  /// handed those as they are ([celPassIncomingOf]), laid out by none.
   @override
   ({Uint8List bytes, int step}) streamFor(int byteCount) {
     final flat = Uint8List(touchedPixelCount * byteCount);
@@ -1161,7 +1161,7 @@ T _ran<T>(
       stride: stride,
       takesEmpty: channel.takesEmptyPixels,
     ),
-    incoming: _incomingOf(value, restore, channel.byteCount),
+    incoming: celPassIncomingOf(value, restore, channel.byteCount),
     mask: mask,
     selector: selector == null ? null : _selectorOf(selector),
     threshold: threshold,
@@ -1173,7 +1173,8 @@ T _ran<T>(
 /// runs — 🔬not laid out, why: `Incoming::Runs`
 /// (rust/src/kernels/cel_pixel/mod.rs) —, and else laid out
 /// ([CelPixelRestore.streamFor]), a channel of [byteCount].
-GpuCelIncoming _incomingOf(
+@visibleForTesting
+GpuCelIncoming celPassIncomingOf(
   Uint8List? value,
   CelPixelRestore? restore,
   int byteCount,
