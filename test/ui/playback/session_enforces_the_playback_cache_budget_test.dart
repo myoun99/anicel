@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/bitmap_surface.dart' show defaultCelTileSize;
-import 'package:anicel/src/services/playback/frame_demand.dart' show FrameGhosts;
+import 'package:anicel/src/services/playback/frame_demand.dart'
+    show FrameGhosts, PlayingDemand;
+import 'package:anicel/src/services/playback/playback_lap.dart';
 import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_history_policy.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
@@ -294,6 +296,60 @@ void main() {
         row - EnginePictures.idlePictureBytes - unowned,
         2 * tile,
         reason: 'the memory tab: the second\'s own tile and the paper, once',
+      );
+    });
+  });
+
+  // The window the room holds weighs the tiles no picture weighs as the
+  // line does: off its room before any step (`FramePictures.windowOf`).
+  testWidgets('the window takes a tile whose maker is let go off its room',
+      (tester) async {
+    await tester.runAsync(() async {
+      const page = CanvasSize(width: 256, height: 128);
+      const tile = defaultCelTileSize * defaultCelTileSize * 4;
+      final s = session(budget: 1 << 30, canvas: page);
+      final unowned = EnginePictures.unownedPictureBytes;
+      await twoPictures(s, canvas: page);
+      final pictures = s.renderCaches.framePictureStore;
+      final holding = s.cutById(const CutId('cut-3'))!;
+      pictures.letGo(keyOf(s, s.cutById(const CutId('cut-2'))!));
+      expect(
+        await pollUntil(
+          () => EnginePictures.unownedPictureBytes - unowned == tile,
+        ),
+        isTrue,
+        reason: 'the premise: the paper, its maker gone',
+      );
+      expect(pictures.pinnedBytes, 0, reason: 'the premise: no screen');
+
+      // One step, showing the picture that holds the paper: it weighs its
+      // own tile.
+      final demand = PlayingDemand(
+        lap: const PlaybackLap.whole(1),
+        loops: () => true,
+        playhead: () => 0,
+        picturesOf: (_) => [
+          (
+            cut: holding,
+            frameIndex: 0,
+            paintPaper: true,
+            ghosts: FrameGhosts.none,
+          ),
+        ],
+        playlistFrameOf: (cutId, frame) => null,
+      );
+      final held = pictures.bytesOf(keyOf(s, holding))!;
+      ({Map<FramePictureKey, int> steps, int last})? windowIn(int past) =>
+          s.playbackRig.framePictures.windowOf(
+            demand,
+            room: held + EnginePictures.unownedPictureBytes + past,
+            toComeWeighs: 0,
+          );
+      expect(windowIn(0), isNull, reason: 'CONTROL: room for both, it fits');
+      expect(
+        windowIn(-1)?.last,
+        -1,
+        reason: 'a byte short of both: the step falls past the window',
       );
     });
   });
