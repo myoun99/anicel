@@ -1310,6 +1310,11 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// — the channel stays its only owner.
   int _polygonTracePoints = 0;
 
+  /// The channel's shape waiting for its angle (I-190-Q5), mirrored so a
+  /// turn, a landing or a drop made from the app repaints this layer — the
+  /// channel stays its only owner.
+  TurningShape? _turningSeen;
+
   @override
   void initState() {
     super.initState();
@@ -1335,6 +1340,11 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     final tracePoints = widget.selectionCommands?.polygonPoints.length ?? 0;
     if (tracePoints != _polygonTracePoints) {
       setState(() => _polygonTracePoints = tracePoints);
+      _syncAnts();
+    }
+    final turning = widget.selectionCommands?.turningShape;
+    if (!identical(turning, _turningSeen)) {
+      setState(() => _turningSeen = turning);
       _syncAnts();
     }
     final channelShape = widget.selectionCommands?.liveShape;
@@ -1525,6 +1535,8 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       hasSelection: () => _hasSelection,
       deselect: _deselect,
       closePolygon: _closeOpenPolygon,
+      drawTurned: (copies) => widget.onDrawShape?.call(copies),
+      dropTurned: _takeBackTheTurnedShape,
       transformActive: () => _transform != null,
       beginTransform: _beginTransform,
       cancelTransform: _cancelTransform,
@@ -3029,6 +3041,9 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     if (!canvasPressIsTheTools(event, tailsToolInHand: (_) => false)) {
       return;
     }
+    if (_laysTheTurningShape(event)) {
+      return;
+    }
     final canvasPoint = _toCanvas(event.localPosition);
     final pressed = _pressOnImplicitBox(event);
     if (pressed == null) {
@@ -3667,7 +3682,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
         // — a stroke's lift reads them the same (`BrushEditPress`).
         final lift = PenPath.eventsOf(event);
         lift.take(lift.length - 1).forEach(_marqueeStep(drag));
-        _finishMarquee(drag);
+        _finishMarquee(drag, liftedAt: _toCanvas(event.localPosition));
       case MoveDrag():
       case TransformDrag():
         // The session stays open across drags; Enter/Escape close it.
@@ -3861,13 +3876,22 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   SelectionCombineMode get _toolsFoldMode =>
       widget.combineMode?.call() ?? SelectionCombineMode.defaultMode;
 
-  void _finishMarquee(MarqueeDrag drag) {
+  void _finishMarquee(MarqueeDrag drag, {required CanvasPoint liftedAt}) {
     drag.lift();
     if (widget.tool == CanvasSelectionTool.drawShape) {
       StrokeByTheSpan.lifted();
       // The one verb that takes the PATH: a line has no outline to commit,
       // and what the drag traced is drawn rather than folded into anything.
-      final copies = drawnCopiesOf(drag.path(), _guideCarries);
+      final path = drag.path();
+      final commands = widget.selectionCommands;
+      if (path != null && commands != null && _turnsAfter(drag)) {
+        // 🗣️I-190-Q5: it waits for its angle, shown as the drag left it.
+        commands.holdTurningShape(
+          TurningShape(path, hand: liftedAt, carries: _guideCarries),
+        );
+        return;
+      }
+      final copies = drawnCopiesOf(path, _guideCarries);
       if (copies != null) {
         widget.onDrawShape?.call(copies);
       } else {
@@ -3880,6 +3904,50 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       before: drag.before,
       combine: drag.combine,
     );
+  }
+
+  /// Whether [drag]'s shape waits for its angle once let go: 「확정 후 각도
+  /// 조정」 on (I-190-Q5), and a shape dragged out as a box — a line has an
+  /// angle already, and the hand's own paths are drawn where they went.
+  bool _turnsAfter(MarqueeDrag drag) =>
+      canvasShapeSpansABox(drag.shapeKind) && widget.shapeOptions().turnsAfter;
+
+  /// The shape waiting for its angle turns to stand where the hand at
+  /// [local] is on its middle — its outline here, its picture in the host
+  /// ([CanvasSelectionLayer.onDrawShapeDragged]).
+  void _turnTheShape(Offset local) {
+    final commands = widget.selectionCommands;
+    if (widget.tool != CanvasSelectionTool.drawShape ||
+        commands?.turningShape == null) {
+      return;
+    }
+    commands!.turnTheShapeTo(_toCanvas(local));
+    widget.onDrawShapeDragged?.call(commands.turningShape!.copies());
+  }
+
+  /// A press while a shape waits for its angle lays it, turned to where
+  /// the press is — and is spent on that (「다음 누름에 확정」).
+  bool _laysTheTurningShape(PointerDownEvent press) {
+    final commands = widget.selectionCommands;
+    if (widget.tool != CanvasSelectionTool.drawShape ||
+        commands?.turningShape == null) {
+      return false;
+    }
+    commands!
+      ..turnTheShapeTo(_toCanvas(press.localPosition))
+      ..landTurningShape();
+    return true;
+  }
+
+  /// The host takes back the picture of a shape that waited and was let go
+  /// of ([CanvasSelectionCommands.dropTurningShape]). After the frame, as
+  /// [_takeBackTheDraggedShape]: a drop can come inside a build.
+  void _takeBackTheTurnedShape() {
+    final dragged = widget.onDrawShapeDragged;
+    if (dragged == null) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => dragged(null));
   }
 
   /// A shape drag still running ends without a shape — its tool switched
@@ -3957,6 +4025,20 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     } else {
       applyCommittedRegion(after);
     }
+  }
+
+  /// The outlines on screen not yet landed: the drag's, with every copy the
+  /// guide makes of it — or the shape waiting for its angle (I-190-Q5),
+  /// with the copies it was let go with.
+  List<CanvasSelectionShape> _outlinesBeingDrawn() {
+    final drag = _marqueeDrag;
+    final turning = widget.selectionCommands?.turningShape;
+    if (drag != null || turning == null) {
+      return _symmetryCopies(drag?.shape());
+    }
+    return [
+      for (final copy in turning.copies()) CanvasSelectionShape(copy.points),
+    ];
   }
 
   /// Every copy a symmetry guide makes of a drawn outline, the original
@@ -4191,7 +4273,10 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       },
       // TS6: hover feeds the rubber band. It is the ONLY thing hover does
       // here, and it writes a notifier rather than state — see [_cursor].
-      onPointerHover: (event) => _cursor.value = event.localPosition,
+      onPointerHover: (event) {
+        _cursor.value = event.localPosition;
+        _turnTheShape(event.localPosition);
+      },
       onPointerMove: _whileMounted((event) {
         _cursor.value = event.localPosition;
         _handlePointerMove(event);
@@ -4612,7 +4697,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
             // What the release will land: each copy cut at the wall by the
             // same door [_commitDrawnOutline] takes (I-23).
             marqueeShapes: [
-              for (final copy in _symmetryCopies(_marqueeDrag?.shape()))
+              for (final copy in _outlinesBeingDrawn())
                 ?copy.clippedTo(widget.pasteboard.rect),
             ],
             // A trail still being drawn — the lasso's, the line's two

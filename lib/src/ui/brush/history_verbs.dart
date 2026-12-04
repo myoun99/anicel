@@ -126,7 +126,7 @@ class HistoryVerbs {
       return session.canvasAdjust.stepBack;
     }
     if (traces.open case final trace?) {
-      return trace.undoPolygonPoint;
+      return trace.undoTraceStep;
     }
     // 🚨★★★**AN OPEN TRANSFORM BOX TAKES UNDO THE SAME WAY** — 유저
     // 2026-09-20: 「**변형도구 사용시 변형에 대한 조작마다 언두로 기록**

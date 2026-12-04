@@ -57,6 +57,7 @@ class ShapeToolOptions {
     this.corners = ShapeCorners.sharp,
     this.ratioLock = false,
     this.fromCenter = false,
+    this.turnsAfter = false,
     this.snapAngle = defaultSnapAngle,
     this.roundness = CornerRoundness.sharp,
     this.arrowheads = LineArrowheads.none,
@@ -106,6 +107,13 @@ class ShapeToolOptions {
   /// tool Alt is no longer the eyedropper (the answer's own cost).
   final bool fromCenter;
 
+  /// 「확정 후 각도 조정」: a shape dragged out as a box is not laid when the
+  /// hand lets go. It turns about its middle as the hand goes round it, and
+  /// the next press lays it at the angle it stands at (`TurningShape`).
+  /// 🗣️I-190-Q5 (유저 2026-12-04): 「뗀 뒤 회전 한 번(클립 스튜디오식) —
+  /// 스위치로 켬」.
+  final bool turnsAfter;
+
   /// The step a kept line's angle takes, in whole degrees from the level:
   /// it ends on the nearest multiple of it (`ratioKeptEnd`). 🗣️H118 (유저
   /// 2026-11-30): 「스냅 체크하면 각도 등장해서 각도 따로 설정할수있게」 —
@@ -137,6 +145,7 @@ class ShapeToolOptions {
     ShapeCorners? corners,
     bool? ratioLock,
     bool? fromCenter,
+    bool? turnsAfter,
     int? snapAngle,
     CornerRoundness? roundness,
     LineArrowheads? arrowheads,
@@ -149,6 +158,7 @@ class ShapeToolOptions {
     corners: corners ?? this.corners,
     ratioLock: ratioLock ?? this.ratioLock,
     fromCenter: fromCenter ?? this.fromCenter,
+    turnsAfter: turnsAfter ?? this.turnsAfter,
     snapAngle: snapAngle ?? this.snapAngle,
     roundness: roundness ?? this.roundness,
     arrowheads: arrowheads ?? this.arrowheads,
@@ -163,6 +173,7 @@ class ShapeToolOptions {
     'corners': corners.name,
     'ratioLock': ratioLock,
     'fromCenter': fromCenter,
+    'turnsAfter': turnsAfter,
     'snapAngle': snapAngle,
     'roundness': roundness.toJson(),
     'arrowheads': arrowheads.toJson(),
@@ -182,6 +193,7 @@ class ShapeToolOptions {
     final antiAlias = json['antiAlias'];
     final ratioLock = json['ratioLock'];
     final fromCenter = json['fromCenter'];
+    final turnsAfter = json['turnsAfter'];
     final snapAngle = json['snapAngle'];
     return ShapeToolOptions(
       part: ShapePart.values.asNameMap()[json['part']] ?? fresh.part,
@@ -197,6 +209,7 @@ class ShapeToolOptions {
           ShapeCorners.values.asNameMap()[json['corners']] ?? fresh.corners,
       ratioLock: ratioLock is bool ? ratioLock : fresh.ratioLock,
       fromCenter: fromCenter is bool ? fromCenter : fresh.fromCenter,
+      turnsAfter: turnsAfter is bool ? turnsAfter : fresh.turnsAfter,
       snapAngle:
           snapAngle is int &&
               snapAngle >= fewestSnapDegrees &&
@@ -220,6 +233,7 @@ class ShapeToolOptions {
           other.corners == corners &&
           other.ratioLock == ratioLock &&
           other.fromCenter == fromCenter &&
+          other.turnsAfter == turnsAfter &&
           other.snapAngle == snapAngle &&
           other.roundness == roundness &&
           other.arrowheads == arrowheads;
@@ -234,6 +248,7 @@ class ShapeToolOptions {
     corners,
     ratioLock,
     fromCenter,
+    turnsAfter,
     snapAngle,
     roundness,
     arrowheads,

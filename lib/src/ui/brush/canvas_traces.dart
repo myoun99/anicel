@@ -23,9 +23,10 @@ class CanvasTraces {
   /// Everything [open] and [toRedo] depend on.
   final Listenable changes;
 
-  /// The open trace the user is in the middle of, or null.
+  /// The open trace the user is in the middle of — a polygon being tapped
+  /// out, or a shape waiting for its angle (I-190-Q5) — or null.
   CanvasSelectionCommands? get open =>
-      _newest((channel) => channel.hasOpenPolygon);
+      _newest((channel) => channel.hasOpenTrace);
 
   /// The trace a redo puts a vertex back on, or null.
   CanvasSelectionCommands? get toRedo =>

@@ -9130,6 +9130,165 @@ void main() {
       });
     });
 
+    // 🗣️I-190-Q5 (유저 2026-12-04): 「뗀 뒤 회전 한 번(클립 스튜디오식) —
+    // 스위치로 켬」 — an open trace, as a polygon being tapped out is.
+    group('「확정 후 각도 조정」', () {
+      // The plain line of a drag (100,100)→(200,150), ten wide, let go at
+      // (200,150): its middle is (150,125), and a hand at (125,175) has
+      // gone a quarter round it — the box then stands fifty wide and a
+      // hundred tall, its top side along y = 75 and its left along x = 125.
+      const laidAsLetGo = ShapeToolOptions(
+        type: ShapeLineType.plain,
+        size: 10,
+        antiAlias: false,
+      );
+      final turnsAfter = laidAsLetGo.copyWith(turnsAfter: true);
+      const aQuarterOn = Offset(125, 175);
+
+      bool laidAsDragged(BrushFrameEditingCoordinator ink) =>
+          inkAt(ink, 150, 101) != 0;
+      bool laidAQuarterTurned(BrushFrameEditingCoordinator ink) =>
+          inkAt(ink, 150, 76) != 0 &&
+          inkAt(ink, 126, 160) != 0 &&
+          inkAt(ink, 110, 101) == 0;
+      bool nothingLaid(BrushFrameEditingCoordinator ink) =>
+          inkAt(ink, 150, 101) == 0 &&
+          inkAt(ink, 150, 76) == 0 &&
+          inkAt(ink, 126, 160) == 0;
+
+      Future<
+        ({
+          BrushFrameEditingCoordinator coordinator,
+          HistoryManager history,
+          CanvasSelectionCommands commands,
+          Future<void> Function(CanvasTool tool) setTool,
+          Future<void> Function(CanvasViewport viewport) setViewport,
+          ValueNotifier<TransformToolOptions> transformOptions,
+          BrushEditCacheInvalidationSink cacheSink,
+          ValueNotifier<BrushToolState> brush,
+        })
+      >
+      letGo(
+        WidgetTester tester, {
+        ShapeToolOptions? options,
+        CanvasShapeKind shapeKind = CanvasShapeKind.rect,
+      }) async {
+        final env = await pumpSelectionPanel(
+          tester,
+          tool: CanvasTool.shape,
+          shapeKind: shapeKind,
+          shapeOptions: options ?? turnsAfter,
+        );
+        await dragOnLayer(
+          tester,
+          const Offset(100, 100),
+          const Offset(200, 150),
+        );
+        await tester.pump();
+        return env;
+      }
+
+      testWidgets('🚨with the switch on a box let go is not laid: it waits, '
+          'and the next press lays it at the angle the press turns it to', (
+        tester,
+      ) async {
+        final env = await letGo(tester);
+        expect(nothingLaid(env.coordinator), isTrue, reason: 'it waits');
+        expect(env.commands.turningShape, isNotNull);
+        expect(env.commands.hasOpenTrace, isTrue);
+        expect(
+          antsOnScreen(tester)?.marqueeShapes,
+          hasLength(1),
+          reason: 'its outline stands while it waits',
+        );
+        final undoable = env.history.undoCount;
+
+        await tapOnLayer(tester, aQuarterOn);
+        await tester.pump();
+        expect(laidAQuarterTurned(env.coordinator), isTrue);
+        expect(env.commands.turningShape, isNull, reason: 'the press is spent');
+        expect(env.history.undoCount, undoable + 1, reason: 'one landing');
+        expect(antsOnScreen(tester)?.marqueeShapes, isEmpty);
+      });
+
+      testWidgets('with the switch off a box is laid as it is let go', (
+        tester,
+      ) async {
+        final env = await letGo(tester, options: laidAsLetGo);
+        expect(laidAsDragged(env.coordinator), isTrue);
+        expect(env.commands.turningShape, isNull);
+      });
+
+      testWidgets('a line already stands at the angle it was drawn at, and '
+          'is laid as it is let go', (tester) async {
+        final env = await letGo(tester, shapeKind: CanvasShapeKind.line);
+        expect(env.commands.turningShape, isNull);
+        expect(inkAt(env.coordinator, 150, 125), isNonZero);
+      });
+
+      testWidgets('🚨a hand going round with no button down turns what is '
+          'shown — and lays nothing until it presses', (tester) async {
+        final env = await pumpSelectionPanel(
+          tester,
+          tool: CanvasTool.shape,
+          shapeOptions: turnsAfter,
+        );
+        final origin = tester.getTopLeft(find.byKey(layerKey));
+        final mouse = await tester.createGesture(
+          kind: PointerDeviceKind.mouse,
+        );
+        await mouse.addPointer(location: origin);
+        addTearDown(mouse.removePointer);
+        await mouse.down(origin + const Offset(100, 100));
+        await tester.pump();
+        await mouse.moveTo(origin + const Offset(200, 150));
+        await tester.pump();
+        await mouse.up();
+        await tester.pump();
+
+        await mouse.moveTo(origin + aQuarterOn);
+        await tester.pump();
+        final shown = antsOnScreen(tester)!.marqueeShapes.single.points;
+        expect(shown.first.x, closeTo(175, 1e-9));
+        expect(shown.first.y, closeTo(75, 1e-9));
+        expect(nothingLaid(env.coordinator), isTrue);
+
+        await mouse.down(origin + aQuarterOn);
+        await tester.pump();
+        await mouse.up();
+        await tester.pump();
+        expect(laidAQuarterTurned(env.coordinator), isTrue);
+      });
+
+      testWidgets('확정 lays it as it stands', (tester) async {
+        final env = await letGo(tester);
+        expect(env.commands.closeTrace(), isTrue);
+        await tester.pump();
+        expect(laidAsDragged(env.coordinator), isTrue);
+        expect(env.commands.turningShape, isNull);
+      });
+
+      testWidgets('🚨undo takes it back whole, Escape and a tool put down '
+          'drop it — and none of them lays anything', (tester) async {
+        for (final end in ['undo', 'Escape', 'the brush picked up']) {
+          final env = await letGo(tester);
+          final undoable = env.history.undoCount;
+          switch (end) {
+            case 'undo':
+              env.commands.undoTraceStep();
+            case 'Escape':
+              env.commands.abandonTrace();
+            default:
+              await env.setTool(CanvasTool.brush);
+          }
+          await tester.pump();
+          expect(env.commands.turningShape, isNull, reason: end);
+          expect(nothingLaid(env.coordinator), isTrue, reason: end);
+          expect(env.history.undoCount, undoable, reason: end);
+        }
+      });
+    });
+
     // 🗣️I-190-Q1 (유저 2026-12-04): 「클립 스튜디오처럼 — 지정 방식(비율 |
     // 길이) + 값」 — the outline the line and the fill both follow.
     group('「둥글기」', () {

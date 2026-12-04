@@ -79,9 +79,10 @@ class ConfirmVerb {
     }
     // An open polygon outline is the newest thing a confirm can be closing,
     // and it is what the user is looking at (유저 확정 — 폴리곤 확정은 확정
-    // 버튼으로) — on the canvas or in a viewer.
+    // 버튼으로) — on the canvas or in a viewer. So is a shape let go and
+    // waiting for its angle (I-190-Q5): confirming lays it.
     if (traces.open case final trace?) {
-      return trace.closePolygon;
+      return trace.closeTrace;
     }
     // R9-rest: a text held by its box is what the user is in the middle
     // of, and confirming it lets go of it — what a click away does. (Held

@@ -51,6 +51,7 @@ void main() {
       expect(fresh.antiAlias, isTrue);
       expect(fresh.ratioLock, isFalse);
       expect(fresh.fromCenter, isFalse, reason: 'from a corner');
+      expect(fresh.turnsAfter, isFalse, reason: 'laid as it is let go');
       expect(fresh.opacity, 1);
       expect(fresh.size, ShapeToolOptions.defaultSize);
       expect(fresh.snapAngle, 45, reason: 'the eight ways');
@@ -68,6 +69,7 @@ void main() {
         corners: ShapeCorners.round,
         ratioLock: true,
         fromCenter: true,
+        turnsAfter: true,
         snapAngle: 15,
         roundness: CornerRoundness(
           by: CornerRoundnessBy.ratio,
@@ -93,6 +95,7 @@ void main() {
         fresh.copyWith(ratioLock: true),
         fresh.copyWith(snapAngle: 30),
         fresh.copyWith(fromCenter: true),
+        fresh.copyWith(turnsAfter: true),
         fresh.copyWith(roundness: const CornerRoundness(length: 8)),
         fresh.copyWith(
           arrowheads: const LineArrowheads(ends: ArrowEnds.end),
@@ -115,6 +118,7 @@ void main() {
         'corners': 'round',
         'ratioLock': true,
         'fromCenter': 1,
+        'turnsAfter': 'on',
         'snapAngle': 91,
         'roundness': 'round',
         'arrowheads': 'up',
@@ -127,6 +131,7 @@ void main() {
       expect(read.corners, ShapeCorners.round);
       expect(read.ratioLock, isTrue);
       expect(read.fromCenter, isFalse, reason: 'not a switch');
+      expect(read.turnsAfter, isFalse, reason: 'not a switch');
       expect(read.snapAngle, 45, reason: 'past 90°');
       expect(read.roundness, CornerRoundness.sharp, reason: 'not a roundness');
       expect(read.arrowheads, LineArrowheads.none, reason: 'not heads');
@@ -392,8 +397,8 @@ void main() {
     testWidgets('🚨each row is there only where what is chosen leaves it '
         'something to say', (tester) async {
       // Each row by a key of its own: the part, the type, the corners, the
-      // edge, the ratio lock, the start from the centre and the rectangle's
-      // corners.
+      // edge, the ratio lock, the start from the centre, the turn after the
+      // lift and the rectangle's corners.
       const rows = [
         'part-line',
         'type-brush',
@@ -401,6 +406,7 @@ void main() {
         'anti-alias-switch',
         'ratio-lock-switch',
         'from-center-switch',
+        'turns-after-switch',
         'roundness-by-length',
         'roundness',
         'arrowheads-none',
@@ -413,6 +419,7 @@ void main() {
             'type-brush',
             'ratio-lock-switch',
             'from-center-switch',
+            'turns-after-switch',
             'roundness-by-length',
             'roundness',
           },
@@ -426,6 +433,7 @@ void main() {
             'anti-alias-switch',
             'ratio-lock-switch',
             'from-center-switch',
+            'turns-after-switch',
             'roundness-by-length',
             'roundness',
           },
@@ -437,6 +445,7 @@ void main() {
             'anti-alias-switch',
             'ratio-lock-switch',
             'from-center-switch',
+            'turns-after-switch',
             'roundness-by-length',
             'roundness',
           },
@@ -448,6 +457,7 @@ void main() {
             'type-brush',
             'ratio-lock-switch',
             'from-center-switch',
+            'turns-after-switch',
           },
         ),
         // Rounded as the rectangle (I-190-Q3).
@@ -598,6 +608,27 @@ void main() {
         await tester.pump();
         expect(tools.value.shapeOptions.fromCenter, isTrue);
         expect(row(tester, 'from-center').value, isTrue);
+      }
+    });
+
+    // 🗣️I-190-Q5 (유저 2026-12-04): 「뗀 뒤 회전 한 번(클립 스튜디오식) —
+    // 스위치로 켬」.
+    testWidgets('the turn after the lift is a switch on the box tiles', (
+      tester,
+    ) async {
+      for (final state in [
+        shapeTool(),
+        shapeTool(shape: CanvasShapeKind.ellipse),
+      ]) {
+        final tools = await pump(tester, state);
+        expect(row(tester, 'turns-after').value, isFalse);
+
+        await tester.pressRingIn(
+          find.byKey(const ValueKey('shape-tool-turns-after-switch')),
+        );
+        await tester.pump();
+        expect(tools.value.shapeOptions.turnsAfter, isTrue);
+        expect(row(tester, 'turns-after').value, isTrue);
       }
     });
 

@@ -8,6 +8,7 @@ import 'package:anicel/src/ui/brush/canvas_selection_commands.dart';
 import 'package:anicel/src/ui/brush/canvas_traces.dart';
 import 'package:anicel/src/ui/brush/cel_text_commands.dart';
 import 'package:anicel/src/ui/brush/history_verbs.dart';
+import 'package:anicel/src/ui/canvas/selection_drag.dart' show TurningShape;
 import 'package:anicel/src/ui/editor_session_manager.dart';
 
 /// What the doors that show ↶ ↷ hear. Which of them a press opens is the
@@ -104,6 +105,52 @@ void main() {
       );
     });
   }
+
+  // 🗣️I-190-Q5: a shape let go and waiting for its angle is one step, the
+  // drag that drew it — an undo takes it back whole, and the document is
+  // not stepped under it.
+  test('an undo takes back a shape waiting for its angle, and only that',
+      () {
+    final canvas = CanvasSelectionCommands();
+    final text = CelTextCommands();
+    final session = EditorSessionManager(
+      initialProject: createDefaultProject(),
+    );
+    addTearDown(() {
+      session.dispose();
+      text.dispose();
+      canvas.dispose();
+    });
+    final verbs = HistoryVerbs(
+      selection: canvas,
+      traces: CanvasTraces([canvas]),
+      text: text,
+      session: session,
+      contactIsDown: () => false,
+      behindTheWaitWindow: (_, step) async => step(),
+    );
+    final history = session.historyManager..execute(_Mark());
+    canvas.holdTurningShape(
+      TurningShape(
+        (
+          points: [
+            CanvasPoint(x: 0, y: 0),
+            CanvasPoint(x: 10, y: 0),
+            CanvasPoint(x: 10, y: 10),
+          ],
+          closed: true,
+        ),
+        hand: CanvasPoint(x: 10, y: 10),
+        carries: const [],
+      ),
+    );
+    expect(verbs.canUndo, isTrue);
+
+    verbs.undo();
+    expect(canvas.turningShape, isNull);
+    expect(history.canUndo, isTrue, reason: 'the document is not stepped');
+    expect(canvas.hasOpenTrace, isFalse);
+  });
 }
 
 class _Mark implements Command {

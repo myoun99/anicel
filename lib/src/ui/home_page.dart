@@ -1824,7 +1824,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       return;
     }
     if (_traces.open case final trace?) {
-      trace.abandonPolygon();
+      trace.abandonTrace();
       return;
     }
     // R9-rest: Esc lets go of a text held by its box — what a click away

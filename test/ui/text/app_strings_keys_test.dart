@@ -933,6 +933,7 @@ void main() {
     'shapeToolRatioLock': (s) => s.shapeToolRatioLock,
     'shapeToolAngleSnap': (s) => s.shapeToolAngleSnap,
     'shapeToolFromCenter': (s) => s.shapeToolFromCenter,
+    'shapeToolTurnsAfter': (s) => s.shapeToolTurnsAfter,
     'shapeToolSnapAngle': (s) => s.shapeToolSnapAngle,
     'shapeToolRoundness': (s) => s.shapeToolRoundness,
     'shapeToolRoundnessBy': (s) => s.shapeToolRoundnessBy,

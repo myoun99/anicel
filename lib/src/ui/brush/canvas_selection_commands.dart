@@ -9,6 +9,8 @@ import '../../models/pasteboard_bounds.dart';
 import '../../models/transform_values.dart';
 import '../../services/canvas_selection.dart';
 import '../../services/canvas_selection_region.dart';
+import '../canvas/selection_drag.dart'
+    show DrawnShapePath, TurningShape;
 import 'transform_tool_options.dart';
 
 /// How far 선택 반전 reaches (I-108): the wall it inverts within.
@@ -153,6 +155,11 @@ final class CanvasSelectionDocument {
   /// every document: which of the open traces is the newest (`CanvasTraces`
   /// — a viewer keeps a trace of its own).
   int _traceTouchedAt = 0;
+
+  /// The shape let go and not yet laid, waiting for its angle (I-190-Q5) —
+  /// the other open trace, kept here with the polygon's for the polygon's
+  /// reason: it stands between gestures.
+  TurningShape? _turning;
 
   static int _traceClock = 0;
 
@@ -309,6 +316,86 @@ class CanvasSelectionCommands extends ChangeNotifier {
     return closed;
   }
 
+  /// The shape let go and waiting for its angle, or null ([TurningShape]).
+  TurningShape? get turningShape => _document._turning;
+
+  /// [shape] waits for its angle — the trace open now.
+  void holdTurningShape(TurningShape shape) {
+    _document._turning = shape;
+    _document._touchTrace();
+    notifySessionChanged();
+  }
+
+  /// The shape waiting turns to stand where [hand] is on its middle.
+  void turnTheShapeTo(CanvasPoint hand) {
+    final turning = _document._turning;
+    if (turning == null) {
+      return;
+    }
+    _document._turning = turning.turnedTo(hand);
+    notifySessionChanged();
+  }
+
+  /// Lays the shape waiting at the angle it stands at — through the layer
+  /// that drew it, or, with none mounted, nowhere: a confirm has to end
+  /// the thing it was pressed for. False when none was waiting.
+  bool landTurningShape() {
+    final turning = _document._turning;
+    if (turning == null) {
+      return false;
+    }
+    _document._turning = null;
+    _document._touchTrace();
+    notifySessionChanged();
+    final draw = _drawTurned;
+    if (draw != null) {
+      draw(turning.copies());
+    } else {
+      _dropTurned?.call();
+    }
+    return true;
+  }
+
+  /// Takes the shape waiting back, laying nothing.
+  void dropTurningShape() {
+    if (_document._turning == null) {
+      return;
+    }
+    _document._turning = null;
+    _document._touchTrace();
+    notifySessionChanged();
+    _dropTurned?.call();
+  }
+
+  /// Whether a trace is open — a polygon being tapped out, or a shape
+  /// waiting for its angle. While one is, 확정 ends it ([closeTrace]),
+  /// undo takes it back a step ([undoTraceStep]) and Escape drops it
+  /// ([abandonTrace]).
+  bool get hasOpenTrace => hasOpenPolygon || _document._turning != null;
+
+  /// 확정 on the open trace: the polygon closes, the shape waiting is laid.
+  bool closeTrace() => hasOpenPolygon ? closePolygon() : landTurningShape();
+
+  /// Undo on the open trace: the polygon's last vertex goes back; the shape
+  /// waiting goes as a whole — it is one step, the drag that drew it.
+  bool undoTraceStep() {
+    if (hasOpenPolygon) {
+      return undoPolygonPoint();
+    }
+    if (_document._turning == null) {
+      return false;
+    }
+    dropTurningShape();
+    return true;
+  }
+
+  /// Drops every open trace, laying nothing — a tool change, a shape change
+  /// or Escape.
+  void abandonTrace() {
+    abandonPolygon();
+    dropTurningShape();
+  }
+
   /// Drops the trace with nothing committed — a tool change, a shape
   /// change, or Escape.
   void abandonPolygon() {
@@ -322,6 +409,8 @@ class CanvasSelectionCommands extends ChangeNotifier {
   }
 
   bool Function()? _closePolygon;
+  void Function(List<DrawnShapePath> copies)? _drawTurned;
+  VoidCallback? _dropTurned;
   bool Function()? _hasSelection;
   VoidCallback? _deselect;
   bool Function()? _transformActive;
@@ -355,6 +444,8 @@ class CanvasSelectionCommands extends ChangeNotifier {
     required bool Function() hasSelection,
     required VoidCallback deselect,
     bool Function()? closePolygon,
+    void Function(List<DrawnShapePath> copies)? drawTurned,
+    VoidCallback? dropTurned,
     bool Function()? transformActive,
     VoidCallback? beginTransform,
     VoidCallback? cancelTransform,
@@ -388,6 +479,8 @@ class CanvasSelectionCommands extends ChangeNotifier {
     _hasSelection = hasSelection;
     _deselect = deselect;
     _closePolygon = closePolygon;
+    _drawTurned = drawTurned;
+    _dropTurned = dropTurned;
     _transformActive = transformActive;
     _beginTransform = beginTransform;
     _cancelTransform = cancelTransform;
@@ -413,6 +506,8 @@ class CanvasSelectionCommands extends ChangeNotifier {
     _hasSelection = null;
     _deselect = null;
     _closePolygon = null;
+    _drawTurned = null;
+    _dropTurned = null;
     _transformActive = null;
     _beginTransform = null;
     _cancelTransform = null;

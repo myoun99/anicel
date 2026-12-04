@@ -541,13 +541,23 @@ class _ShapeToolSettings extends StatelessWidget {
         // 🗣️I-190-Q2: 「설정 스위치 + Alt(누르는 동안 반대로)」 — on a
         // tile dragged out as a box, the one kind with a centre to start
         // from (F-478-Q1: a row only where it has something to say).
-        if (canvasShapeSpansABox(state.drawShape))
+        if (canvasShapeSpansABox(state.drawShape)) ...[
           SettingsSwitchRow(
             tileKey: const ValueKey<String>('shape-tool-from-center-switch'),
             label: strings.shapeToolFromCenter,
             value: _options.fromCenter,
             onChanged: (value) => _set(_options.copyWith(fromCenter: value)),
           ),
+          // 🗣️I-190-Q5: 「뗀 뒤 회전 한 번(클립 스튜디오식) — 스위치로 켬」
+          // — on the same tiles: a box has a middle to turn about, and a
+          // line already stands at the angle the hand drew it.
+          SettingsSwitchRow(
+            tileKey: const ValueKey<String>('shape-tool-turns-after-switch'),
+            label: strings.shapeToolTurnsAfter,
+            value: _options.turnsAfter,
+            onChanged: (value) => _set(_options.copyWith(turnsAfter: value)),
+          ),
+        ],
         ..._polygonCornersRow(state, onChanged),
         // 🗣️I-190-Q1: 「클립 스튜디오처럼 — 지정 방식(비율 | 길이) + 값」 — on
         // a tile with corners to round: the rectangle's, and the regular

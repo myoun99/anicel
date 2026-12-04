@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' show Offset, Rect;
 
 import '../../models/canvas_point.dart';
@@ -110,6 +111,110 @@ List<DrawnShapePath>? drawnCopiesOf(
         for (final points in guideCopiesOf(path.points, carries))
           (points: points, closed: path.closed),
       ];
+
+/// A shape let go and not yet laid — 「확정 후 각도 조정」 (🗣️I-190-Q5, 유저
+/// 2026-12-04: 「뗀 뒤 회전 한 번(클립 스튜디오식) — 스위치로 켬」): [drawn],
+/// turned about the middle of its box by as much as the hand has gone
+/// round that middle since it let go, and laid by the next press at the
+/// angle it then stands at.
+///
+/// An OPEN TRACE, as a polygon being tapped out is: its outline stands
+/// between gestures, so it lives on the selection channel
+/// (`CanvasSelectionCommands.turningShape`) and 확정, Escape and undo end
+/// it there.
+///
+/// The turn is told by the two ways from the middle — where the hand let
+/// go and where it is — their dot and cross: no angle is worked out, so
+/// nothing here asks the device's maths.
+final class TurningShape {
+  /// [drawn] as it was let go with the hand at [hand], [carries] the
+  /// copies the guide made of it then.
+  TurningShape(this.drawn, {required CanvasPoint hand, required this.carries})
+    : middle = _middleOf(drawn.points),
+      _letGo = hand,
+      turn = (cos: 1, sin: 0);
+
+  TurningShape._turned(
+    this.drawn,
+    this.carries,
+    this.middle,
+    this._letGo,
+    this.turn,
+  );
+
+  /// The shape as the drag drew it.
+  final DrawnShapePath drawn;
+
+  /// The copies the guide made of the shape when it was let go.
+  final List<GuideTransform> carries;
+
+  /// The middle of [drawn]'s box — what it turns about.
+  final CanvasPoint middle;
+
+  /// Where the hand let go.
+  final CanvasPoint _letGo;
+
+  /// How far it is turned: the cosine and sine of the angle.
+  final ({double cos, double sin}) turn;
+
+  /// This shape turned by as much as the hand at [hand] has gone round
+  /// [middle] since it let go — as it stands where [hand] is on [middle].
+  TurningShape turnedTo(CanvasPoint hand) {
+    final from = _wayFrom(middle, _letGo);
+    final to = _wayFrom(middle, hand);
+    if (from == null || to == null) {
+      return this;
+    }
+    return TurningShape._turned(drawn, carries, middle, _letGo, (
+      cos: from.x * to.x + from.y * to.y,
+      sin: from.x * to.y - from.y * to.x,
+    ));
+  }
+
+  /// [drawn], turned.
+  DrawnShapePath path() => (
+    points: [
+      for (final point in drawn.points)
+        CanvasPoint(
+          x:
+              middle.x +
+              (point.x - middle.x) * turn.cos -
+              (point.y - middle.y) * turn.sin,
+          y:
+              middle.y +
+              (point.x - middle.x) * turn.sin +
+              (point.y - middle.y) * turn.cos,
+        ),
+    ],
+    closed: drawn.closed,
+  );
+
+  /// [path] and every copy [carries] make of it, the original first.
+  List<DrawnShapePath> copies() => drawnCopiesOf(path(), carries)!;
+
+  static CanvasPoint _middleOf(List<CanvasPoint> points) {
+    var left = points.first.x;
+    var right = left;
+    var top = points.first.y;
+    var bottom = top;
+    for (final point in points) {
+      left = point.x < left ? point.x : left;
+      right = point.x > right ? point.x : right;
+      top = point.y < top ? point.y : top;
+      bottom = point.y > bottom ? point.y : bottom;
+    }
+    return CanvasPoint(x: (left + right) / 2, y: (top + bottom) / 2);
+  }
+
+  /// The way from [from] to [to], of length 1 — null where they are one
+  /// point, which has no way.
+  static ({double x, double y})? _wayFrom(CanvasPoint from, CanvasPoint to) {
+    final dx = to.x - from.x;
+    final dy = to.y - from.y;
+    final length = math.sqrt(dx * dx + dy * dy);
+    return length > 0 ? (x: dx / length, y: dy / length) : null;
+  }
+}
 
 /// The marquee/lasso drag: the tools that TRACE a new outline.
 ///

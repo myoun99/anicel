@@ -2101,6 +2101,7 @@ enum AppStrings {
   String get shapeToolCornersRound => _s('shapeToolCornersRound');
   String get shapeToolRatioLock => _s('shapeToolRatioLock');
   String get shapeToolFromCenter => _s('shapeToolFromCenter');
+  String get shapeToolTurnsAfter => _s('shapeToolTurnsAfter');
   String get shapeToolAngleSnap => _s('shapeToolAngleSnap');
   String get shapeToolSnapAngle => _s('shapeToolSnapAngle');
   String get shapeToolRoundness => _s('shapeToolRoundness');
@@ -3644,6 +3645,7 @@ enum AppStrings {
     'shapeToolCornersRound': 'Round',
     'shapeToolRatioLock': 'Lock ratio',
     'shapeToolFromCenter': 'From center',
+    'shapeToolTurnsAfter': 'Adjust angle after',
     'shapeToolAngleSnap': 'Angle snap',
     'shapeToolSnapAngle': 'Angle',
     'shapeToolRoundness': 'Roundness',
@@ -5517,6 +5519,7 @@ enum AppStrings {
     'shapeToolCornersRound': '丸',
     'shapeToolRatioLock': '比率を固定',
     'shapeToolFromCenter': '中心から',
+    'shapeToolTurnsAfter': '確定後に角度調整',
     'shapeToolAngleSnap': '角度スナップ',
     'shapeToolSnapAngle': '角度',
     'shapeToolRoundness': '角の丸み',
@@ -7524,6 +7527,7 @@ enum AppStrings {
     'shapeToolCornersRound': '둥글게',
     'shapeToolRatioLock': '비율 고정',
     'shapeToolFromCenter': '중심에서',
+    'shapeToolTurnsAfter': '확정 후 각도 조정',
     'shapeToolAngleSnap': '각도 스냅',
     'shapeToolSnapAngle': '각도',
     'shapeToolRoundness': '둥글기',
@@ -9690,6 +9694,7 @@ enum AppStrings {
     'shapeToolCornersRound': 'Arrondis',
     'shapeToolRatioLock': 'Verrouiller les proportions',
     'shapeToolFromCenter': 'Depuis le centre',
+    'shapeToolTurnsAfter': "Ajuster l'angle après",
     'shapeToolAngleSnap': 'Cran d’angle',
     'shapeToolSnapAngle': 'Angle',
     'shapeToolRoundness': 'Arrondi',
@@ -11644,6 +11649,7 @@ enum AppStrings {
     'shapeToolCornersRound': '圆角',
     'shapeToolRatioLock': '锁定比例',
     'shapeToolFromCenter': '从中心',
+    'shapeToolTurnsAfter': '确定后调整角度',
     'shapeToolAngleSnap': '角度吸附',
     'shapeToolSnapAngle': '角度',
     'shapeToolRoundness': '圆角程度',

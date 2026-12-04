@@ -1590,7 +1590,8 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
   }
 
   /// Whether the tool or its shape moved since the last build — and if so,
-  /// cancels the polygon being traced, and lets go of an outline held for
+  /// cancels the open trace (the polygon being traced, the shape waiting
+  /// for its angle — I-190-Q5), and lets go of an outline held for
   /// its gradient (I-160) by the same law.
   ///
   /// 유저 확정: an open polygon trace survives a frame change and a CUT
@@ -1606,7 +1607,7 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
       return false;
     }
     _builtFor = structure;
-    widget.selectionCommands?.abandonPolygon();
+    widget.selectionCommands?.abandonTrace();
     _rangeHold.now?.letGo();
     return true;
   }
