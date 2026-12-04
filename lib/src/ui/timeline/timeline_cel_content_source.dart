@@ -57,6 +57,11 @@ class TimelineCelContentSource {
 /// painters, and a cut with dozens of rows pays that on the stroke's first
 /// frame.
 abstract interface class CelContentRevision implements ValueListenable<int> {
+  /// A revision whose every move can have changed every row's answers —
+  /// for a test that has no rows to name.
+  factory CelContentRevision.everyRow(ValueListenable<int> revision) =
+      _EveryRow;
+
   /// [revision] for a source whose one row shows cels of many [rows] — the
   /// conte row lays the whole film's cuts on one, each cut's row at its
   /// seat: what fires for its row is what fires for any of [rows].
@@ -108,6 +113,25 @@ class RowNamingRevision extends ChangeNotifier implements CelContentRevision {
     _rows.clear();
     super.dispose();
   }
+}
+
+class _EveryRow implements CelContentRevision {
+  const _EveryRow(this._revision);
+
+  final ValueListenable<int> _revision;
+
+  @override
+  int get value => _revision.value;
+
+  @override
+  void addListener(VoidCallback listener) => _revision.addListener(listener);
+
+  @override
+  void removeListener(VoidCallback listener) =>
+      _revision.removeListener(listener);
+
+  @override
+  Listenable forRow(LayerId row) => _revision;
 }
 
 class _AcrossRows implements CelContentRevision {
