@@ -2932,7 +2932,7 @@ class BrushFrameStore {
     required Map<BrushFrameKey, int> dirtyTicksAtSnapshot,
   }) {
     bool editedSinceSnapshot(BrushFrameKey key) =>
-        (_dirtySinceSave[key] ?? 0) > (dirtyTicksAtSnapshot[key] ?? 0);
+        _editedSince(key, dirtyTicksAtSnapshot);
     for (final entry in saved.entries) {
       if (editedSinceSnapshot(entry.key)) {
         continue;
@@ -3279,6 +3279,69 @@ class BrushFrameStore {
 
   final InFlight<BrushFrameKey, bool> _parks = InFlight();
 
+  /// The park of [key], a cel a save's snapshot took hot
+  /// ([bakedSnapshotForSave]) — joined where one is under way, begun where
+  /// the parking behind would press it anyway ([parkBehind]: a lane runs;
+  /// [_parkedBehind]) — held for that save till it calls the letting go
+  /// ([holdParksForSave]). Null, and nothing held, where no park in the
+  /// room is the picture the save took — the cel edited since
+  /// ([_editedSince]), the room refused, none would press it — and the
+  /// save presses it itself.
+  ///
+  /// A park kept is the cel's last picture: a picture stored over it lets
+  /// it go ([_letTheKeptGo]), and one stored while it was pressed is not
+  /// kept ([_parksAsPressed]). So one with no edit since the snapshot is
+  /// the snapshot's.
+  ///
+  /// ⚠️Begun only while a lane runs: a park no one else would make is the
+  /// room's write and the save's read of it again, past the press the save
+  /// makes straight into its file — the cel drawn on and saved, the
+  /// everyday save.
+  ///
+  /// 🔬ONE PRESS A CEL. A save pressed each hot cel it wrote, and the
+  /// parking behind ([parkBehind]) the same unsaved cels, by the same
+  /// road, each not knowing of the other — what a park pressed of a cel
+  /// the save had adopted was let go. ↩️🔬A TVPaint project of 258 MB,
+  /// 393 cels, saved the moment it opened (Surface, no window,
+  /// 2026-12-04): the save 23.5 s; its parks let settle first, 15.1 s,
+  /// and the save then 0.58 s.
+  Future<({AnicelCelFileRef ref, void Function() letGo})?> parkedForSave(
+    BrushFrameKey key, {
+    required Map<BrushFrameKey, int> dirtyTicksAtSnapshot,
+  }) async {
+    key = _canonicalize(key);
+    if (_editedSince(key, dirtyTicksAtSnapshot)) {
+      return null;
+    }
+    if (_kept(key) == null) {
+      final Future<bool> parked;
+      if (_parks.isRunning(key)) {
+        parked = _park(key);
+      } else if (_parkingLanes.isNotEmpty && _waitsToBeParked(key)) {
+        // A lane's park, its bytes let go as a lane lets them. No lane runs
+        // once a room refused, either ([parkBehind]).
+        parked = _parkedBehind(key);
+      } else {
+        return null;
+      }
+      if (!await parked || _editedSince(key, dirtyTicksAtSnapshot)) {
+        return null;
+      }
+    }
+    if (!_parkIsThere(key)) {
+      return null;
+    }
+    final park = _coldCels[key]!;
+    return (ref: park, letGo: holdParksForSave([park]));
+  }
+
+  /// Whether [key] was edited after the save whose snapshot marked
+  /// [dirtyTicksAtSnapshot] began ([bakedSnapshotForSave]).
+  bool _editedSince(
+    BrushFrameKey key,
+    Map<BrushFrameKey, int> dirtyTicksAtSnapshot,
+  ) => (_dirtySinceSave[key] ?? 0) > (dirtyTicksAtSnapshot[key] ?? 0);
+
   /// Whether [key]'s park is under way ([_park]) — a probe.
   @visibleForTesting
   bool isBeingParked(BrushFrameKey key) =>
@@ -3380,16 +3443,8 @@ class BrushFrameStore {
     try {
       while (!_coolingStoodDown) {
         final key = _nextToPark();
-        if (key == null || !await _park(key)) {
+        if (key == null || !await _parkedBehind(key)) {
           return;
-        }
-        // Kept from here. One a canvas stands on keeps its bytes till
-        // the rest its park asked for ([_aRestLetsItsBytesGo]); of
-        // another none stay: its shell where the engine holds its
-        // tiles, which the cooling leaves the looks.
-        if (_kept(key) != null && !_stoodOn().contains(key)) {
-          _becomesItsShell(key);
-          _coolTheKept(key);
         }
       }
     } on Object {
@@ -3400,16 +3455,39 @@ class BrushFrameStore {
     }
   }
 
-  /// The hot cel that waits longest to be parked behind: unsaved — kept
-  /// nowhere — and in no park's hand.
+  /// [key] parked behind ([_park]) — false where it would not park.
+  Future<bool> _parkedBehind(BrushFrameKey key) async {
+    if (!await _park(key)) {
+      return false;
+    }
+    // Kept from here. One a canvas stands on keeps its bytes till the rest
+    // its park asked for ([_aRestLetsItsBytesGo]); of another none stay:
+    // its shell where the engine holds its tiles, which the cooling leaves
+    // the looks.
+    if (_kept(key) != null && !_stoodOn().contains(key)) {
+      _becomesItsShell(key);
+      _coolTheKept(key);
+    }
+    return true;
+  }
+
+  /// The hot cel that waits longest to be parked behind
+  /// ([_waitsToBeParked]).
   BrushFrameKey? _nextToPark() {
     for (final key in _bakedSurfaces.keys) {
-      if (_kept(key) == null && !_parks.isRunning(key)) {
+      if (_waitsToBeParked(key)) {
         return key;
       }
     }
     return null;
   }
+
+  /// Whether [key] waits to be parked behind: hot, unsaved — kept nowhere
+  /// — and in no park's hand.
+  bool _waitsToBeParked(BrushFrameKey key) =>
+      _bakedSurfaces.containsKey(key) &&
+      _kept(key) == null &&
+      !_parks.isRunning(key);
 
   /// Completes when no background tiering pass is running (tests): the
   /// cooling, the parking behind ([parkBehind]), and the writes of what

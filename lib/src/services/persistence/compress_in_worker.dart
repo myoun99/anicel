@@ -1,6 +1,8 @@
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import '../../models/bitmap_surface.dart';
 import '../../models/brush_frame_key.dart';
 import 'brush_drawing_binary_codec.dart';
@@ -53,11 +55,19 @@ import 'brush_drawing_binary_codec.dart';
 Future<TransferableTypedData> pressedBlobOnAWorker(
   BrushFrameKey key,
   BitmapSurface surface,
-) => onAWorkerWithCelStream(
-  key,
-  surface,
-  _pressedToCross(surface.showsSomething),
-);
+) {
+  debugPressing?.call(key);
+  return onAWorkerWithCelStream(
+    key,
+    surface,
+    _pressedToCross(surface.showsSomething),
+  );
+}
+
+/// Test hook: told of each cel [pressedBlobOnAWorker] begins to press —
+/// what lets a pin count a cel's presses, whoever asked.
+@visibleForTesting
+void Function(BrushFrameKey key)? debugPressing;
 
 /// [pressedBlobOnAWorker]'s blob, here.
 Future<AnicelCelBlob> blobPressedOnAWorker(
