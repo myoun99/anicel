@@ -67,13 +67,13 @@ void main() {
     layerId: LayerId('$cut-ink'),
     frameId: FrameId('$cut-f'),
   );
-  Cut cutOf(String id) {
+  Cut cutOf(String id, [CanvasSize size = canvasSize]) {
     final cel = celOf(id);
     return Cut(
       id: cel.cutId,
       name: id,
       duration: 1,
-      canvasSize: canvasSize,
+      canvasSize: size,
       layers: [
         Layer(
           id: cel.layerId,
@@ -85,19 +85,6 @@ void main() {
     );
   }
 
-  final first = cutOf('c1');
-  final second = cutOf('c2');
-  final layout = buildStoryboardTimelineLayout(
-    Project(
-      id: const ProjectId('p'),
-      name: 'Project',
-      cameraSize: canvasSize,
-      tracks: [
-        Track(id: const TrackId('t'), name: 'Track', cuts: [first, second]),
-      ],
-      createdAt: DateTime.utc(2026),
-    ),
-  );
   List<CompositeNode<CanvasStackRow>> rowsOf(Cut cut) => [
     CompositeLeaf<CanvasStackRow>(
       CanvasLayerImageRequest(frameKey: celOf(cut.id.value), opacity: 1),
@@ -110,12 +97,12 @@ void main() {
     ghosts: FrameGhosts.none,
   );
 
-  BitmapSurface inked(List<int> colour) => BitmapSurface(
-    canvasSize: canvasSize,
+  BitmapSurface inked(List<int> colour, CanvasSize size) => BitmapSurface(
+    canvasSize: size,
     tileSize: tileSize,
     tiles: {
-      for (var ty = 0; ty < 2; ty += 1)
-        for (var tx = 0; tx < 2; tx += 1)
+      for (var ty = 0; ty < size.height ~/ tileSize; ty += 1)
+        for (var tx = 0; tx < size.width ~/ tileSize; tx += 1)
           TileCoord(x: tx, y: ty): BitmapTile(
             size: tileSize,
             pixels: Uint8List.fromList([
@@ -127,20 +114,44 @@ void main() {
 
   final screen = GlobalKey();
 
-  List<int> mid(Shot shot) {
-    const x = tileSize;
-    const y = tileSize;
+  List<int> at(Shot shot, int x, int y) {
     final at = (y * shot.width + x) * 4;
     return shot.rgba.sublist(at, at + 4);
   }
 
-  testWidgets('🚨the film crossing into a cut shows, at the new cut\'s first '
-      'paint, the picture the cut going out left up — not its floor — and '
-      'the new cut\'s own once it is up', (tester) async {
+  List<int> mid(Shot shot) => at(shot, tileSize, tileSize);
+
+  /// The film played from [first] across into [second], each seen through
+  /// [poseOf]'s camera where [cameraView] is on: what the screen's middle
+  /// shows with the cut going out up, at the cut coming in's first paint,
+  /// and with its own up — and, where [panned], the panel panned half a
+  /// tile to the right while the picture left up stands.
+  Future<void> crossInto(
+    WidgetTester tester,
+    Cut first,
+    Cut second, {
+    required bool cameraView,
+    required CameraPose Function(Cut cut) poseOf,
+    bool panned = false,
+  }) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetDevicePixelRatio);
+    final layout = buildStoryboardTimelineLayout(
+      Project(
+        id: const ProjectId('p'),
+        name: 'Project',
+        cameraSize: canvasSize,
+        tracks: [
+          Track(id: const TrackId('t'), name: 'Track', cuts: [first, second]),
+        ],
+        createdAt: DateTime.utc(2026),
+      ),
+    );
     final cels = BrushFrameStore();
-    keepInAFile(cels, {celOf('c1'): inked(going), celOf('c2'): inked(coming)});
+    keepInAFile(cels, {
+      celOf(first.id.value): inked(going, first.canvasSize),
+      celOf(second.id.value): inked(coming, second.canvasSize),
+    });
     final images = LayerFrameImageCache(frameStore: cels);
     addTearDown(images.dispose);
     final store = aStoreOfPictures();
@@ -154,7 +165,7 @@ void main() {
         layerImages: images,
         stackOf: (picture) => rowsOf(picture.cut),
         pageOf: (picture) => (
-          canvasSize: canvasSize,
+          canvasSize: picture.cut.canvasSize,
           pasteboardReach: PasteboardReach.whole,
           paintPaper: picture.paintPaper,
           paperBackground: ProjectBackground.defaultBackground,
@@ -165,9 +176,8 @@ void main() {
     addTearDown(playhead.dispose);
     final pictureUp = PictureUpView();
     addTearDown(pictureUp.dispose);
-    final atRest = CameraPose(
-      center: CanvasPoint(x: canvasSize.width / 2, y: canvasSize.height / 2),
-    );
+    final panel = ValueNotifier(CanvasViewport());
+    addTearDown(panel.dispose);
 
     await tester.pumpWidget(
       MaterialApp(
@@ -181,20 +191,23 @@ void main() {
                 view: pictureUp,
                 together: PicturesUpTogether(),
                 picturesLeftUp: PicturesLeftUp(),
-                child: CanvasTrackStackView(
-                  globalFrame: playhead,
-                  positionsOf: (frame) => resolveTrackStackContributions(
-                    layout: layout,
-                    spansOf: (_) => const [],
-                    globalFrameIndex: frame,
+                child: ValueListenableBuilder(
+                  valueListenable: panel,
+                  builder: (context, view, _) => CanvasTrackStackView(
+                    globalFrame: playhead,
+                    positionsOf: (frame) => resolveTrackStackContributions(
+                      layout: layout,
+                      spansOf: (_) => const [],
+                      globalFrameIndex: frame,
+                    ),
+                    stackOf: (cut, _) => rowsOf(cut),
+                    pictures: road,
+                    cameraFrameSize: canvasSize,
+                    cameraViewEnabled: cameraView,
+                    cameraPoseOf: (cut, _) => poseOf(cut),
+                    viewport: view,
+                    backdropArgb: floor.toARGB32(),
                   ),
-                  stackOf: (cut, _) => rowsOf(cut),
-                  pictures: road,
-                  cameraFrameSize: canvasSize,
-                  cameraViewEnabled: false,
-                  cameraPoseOf: (_, _) => atRest,
-                  viewport: CanvasViewport(),
-                  backdropArgb: floor.toARGB32(),
                 ),
               ),
             ),
@@ -238,6 +251,17 @@ void main() {
       going,
       reason: 'the cut coming in has put none up: the picture left up stands',
     );
+    if (panned) {
+      panel.value = CanvasViewport(panX: tileSize / 2);
+      await tester.pump();
+      // Its right edge was at two tiles: half a tile in from its new one.
+      expect(
+        at(await shotOf(tester, screen), 9 * tileSize ~/ 4, tileSize),
+        going,
+        reason: 'the picture left up moves with the panel\'s pan, as the '
+            'camera\'s frame drawn over it does',
+      );
+    }
 
     await upOf(second);
     expect(
@@ -246,5 +270,43 @@ void main() {
       reason: 'up, the cut coming in shows its own',
     );
     await tester.pumpWidget(const SizedBox());
+  }
+
+  final atRest = CameraPose(
+    center: CanvasPoint(x: canvasSize.width / 2, y: canvasSize.height / 2),
+  );
+
+  testWidgets('🚨the film crossing into a cut shows, at the new cut\'s first '
+      'paint, the picture the cut going out left up — not its floor — and '
+      'the new cut\'s own once it is up', (tester) async {
+    await crossInto(
+      tester,
+      cutOf('c1'),
+      cutOf('c2'),
+      cameraView: false,
+      poseOf: (_) => atRest,
+    );
+  });
+
+  // 🗣️a-cut-change-shows-one-blank-frame-where-the-camera-jumps (유저
+  // 2026-12-05, AMMI OP 1I · 19 · 1J: 「재생중 계속 빈프레임 1프레임있었어 컷
+  // 넘어가는구간에서」 · 「19에서 카메라 위치가 크게 바껴서」).
+  testWidgets('🚨seen through the camera, the picture left up stands where it '
+      'was shown, however far the cut coming in has its camera', (tester) async {
+    // The cut coming in is three times as wide, its camera at its far end:
+    // through it the canvas lies four tiles to the left of the first's.
+    const wide = CanvasSize(width: 6 * tileSize, height: 2 * tileSize);
+    final second = cutOf('c2', wide);
+    final far = CameraPose(
+      center: CanvasPoint(x: 5.0 * tileSize, y: canvasSize.height / 2),
+    );
+    await crossInto(
+      tester,
+      cutOf('c1'),
+      second,
+      cameraView: true,
+      poseOf: (cut) => cut.id == second.id ? far : atRest,
+      panned: true,
+    );
   });
 }

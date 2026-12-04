@@ -807,7 +807,7 @@ class _InteractiveCanvasBuild {
         activeSurfacePainter,
         floats,
         frame,
-        throughThePanelsView: shot == null,
+        panelsView: shot == null ? null : viewport,
       ),
     );
   });
@@ -850,7 +850,7 @@ class _InteractiveCanvasBuild {
     BitmapSurfacePainter? activeSurfacePainter,
     CanvasFloats floats,
     _HostFrame frame, {
-    required bool throughThePanelsView,
+    required CanvasViewport? panelsView,
   }) {
     final session = frame.session;
     final cut = session.activeCutOrNull;
@@ -904,6 +904,7 @@ class _InteractiveCanvasBuild {
       picture: frameShown,
       nodes: nodes,
       viewport: viewport,
+      panelsView: panelsView,
       // Standing, the canvas draws the row a pen is on live — TS1: the
       // selection's float in that row's slot, so the rows above it occlude
       // the live preview the way they occlude the landed pixels, and a
@@ -924,7 +925,7 @@ class _InteractiveCanvasBuild {
       // The cel you were drawing is a ghost in this picture on the frame you
       // step to, where the ghosts lie in place.
       drawnLive: drawnLive,
-      carriesTheOverlays: throughThePanelsView,
+      carriesTheOverlays: panelsView == null,
     );
     final over = shown.over;
     return DeviceGridProbe(

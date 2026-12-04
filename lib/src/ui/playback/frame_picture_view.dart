@@ -111,6 +111,7 @@ class FramePictureView extends StatefulWidget {
     required this.picture,
     required this.nodes,
     required this.viewport,
+    this.panelsView,
     this.live,
     this.standsAs,
     this.laysWhatItMisses = false,
@@ -133,6 +134,12 @@ class FramePictureView extends StatefulWidget {
   final List<CompositeNode<CanvasStackRow>> nodes;
 
   final CanvasViewport viewport;
+
+  /// The panel's own view — the one a pan moves — where [viewport] sees
+  /// the frame through a camera over it; null where [viewport] is the
+  /// panel's. What a frame of another cut left up stands moved by
+  /// (`_RenderFrameScreen._panStood`).
+  final CanvasViewport? panelsView;
 
   /// The rows a canvas that stands draws live ([LiveRows]) — what a stroke,
   /// a float or a lift moves with no new frame. Null for a screen that
@@ -1522,7 +1529,9 @@ class _FramePictureViewState extends State<FramePictureView>
     ground: widget.ground,
     cutAtCanvas: widget.cutAtCanvas,
     planesUnder: widget.planesUnder,
+    cut: widget.picture.cut.id,
     viewport: widget.viewport,
+    panelsView: widget.panelsView ?? widget.viewport,
     devicePixelRatio: EffectiveDevicePixelRatio.of(context),
     panel: null,
     repaint: Listenable.merge([_repaint, _liveChanges]),
@@ -1614,13 +1623,16 @@ _ScreenHolds _holdsOver((int, int) sides, Rect panel) {
   );
 }
 
-/// What a frame of a view's screen was drawn for: the view it was drawn
-/// through, as every painter under it snaps it ([renderSnappedViewport]),
-/// the texel of the screen the view's corner stood on, and the ground it
-/// holds under its picture ([_LaidOver]) — null where it was laid over
-/// none.
+/// What a frame of a view's screen was drawn for: the cut whose canvas it
+/// is, the view it was drawn through and the panel's own
+/// ([_FrameScreen.panelsView]), as every painter under them snaps them
+/// ([renderSnappedViewport]), the texel of the screen the view's corner
+/// stood on, and the ground it holds under its picture ([_LaidOver]) —
+/// null where it was laid over none.
 typedef _DrawnFor = ({
+  CutId cut,
   CanvasViewport viewport,
+  CanvasViewport panel,
   (int, int) corner,
   _LaidOver? over,
 });
@@ -1655,7 +1667,9 @@ class _FrameScreen extends LeafRenderObjectWidget {
     required this.ground,
     required this.cutAtCanvas,
     required this.planesUnder,
+    required this.cut,
     required this.viewport,
+    required this.panelsView,
     required this.devicePixelRatio,
     required this.panel,
     required this.repaint,
@@ -1672,7 +1686,13 @@ class _FrameScreen extends LeafRenderObjectWidget {
 
   /// [FramePictureView.planesUnder].
   final StagePlanesPainter? planesUnder;
+
+  /// The cut whose canvas the box shows.
+  final CutId cut;
   final CanvasViewport viewport;
+
+  /// [FramePictureView.panelsView] — [viewport] where it is the panel's.
+  final CanvasViewport panelsView;
   final double devicePixelRatio;
   final Listenable repaint;
 
@@ -1868,8 +1888,23 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   /// nothing ([_servedByTheFrameDrawnLast]), so the frame up after a pan
   /// was drawn before it, and the zoom's first frame showed the picture —
   /// and everything drawn over it — back where the pan began.
+  ///
+  /// 🚨A FRAME OF ANOTHER CUT IS MOVED BY NO PAN OF THIS ONE'S VIEW
+  /// (a-cut-change-shows-one-blank-frame-where-the-camera-jumps, 유저
+  /// 2026-12-05: 「재생중 계속 빈프레임 1프레임있었어 컷 넘어가는구간에서」):
+  /// the view moves the frame up while it looks at the canvas the frame
+  /// is of — the same picture seen from another place (관제 2026-11-15),
+  /// the panel's pan or the camera's over it. A frame another cut's screen
+  /// left up ([PicturesLeftUp]) is of another canvas, which the camera this
+  /// view sees through says nothing of: it stands as it was drawn, moved
+  /// by the panel's own pan since. ↩️Moved by the pan between the two
+  /// cuts' cameras, it stood off the screen at the first paint of a cut
+  /// whose camera stands far from the last one's (🔬test, 12-05: the
+  /// apron showed, not the picture left up).
   (double, double) _panStood(_DrawnFor shownFor, CanvasViewport now) {
-    final pan = panSince(shownFor.viewport, now, _devicePixelRatio);
+    final pan = shownFor.cut == _cut
+        ? panSince(shownFor.viewport, now, _devicePixelRatio)
+        : panSince(shownFor.panel, _panelsView, _devicePixelRatio);
     if (pan != null) {
       _stoodLast = (frame: shownFor, pan: pan);
       return pan;
@@ -1943,7 +1978,9 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   Color? _ground;
   CanvasSize? _cutAtCanvas;
   StagePlanesPainter? _planesUnder;
+  late CutId _cut;
   late CanvasViewport _viewport;
+  late CanvasViewport _panelsView;
   double _devicePixelRatio = 1;
   Listenable? _repaint;
 
@@ -1968,7 +2005,9 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
     _cutAtCanvas = screen.cutAtCanvas;
     _planesUnder = screen.planesUnder;
     _viewportOrNull = screen.viewport;
+    _cut = screen.cut;
     _viewport = screen.viewport;
+    _panelsView = screen.panelsView;
     _devicePixelRatio = screen.devicePixelRatio;
     _panel = screen.panel;
     if (!identical(screen.overlays, _overlays)) {
@@ -2147,7 +2186,13 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
     if (texture == null || drawnFor is! _DrawnFor || held == null) {
       return false;
     }
-    final (:viewport, corner: (cornerX, cornerY), over: _) = drawnFor;
+    final (
+      :viewport,
+      corner: (cornerX, cornerY),
+      cut: _,
+      panel: _,
+      over: _,
+    ) = drawnFor;
     final ratio = _devicePixelRatio;
     final now = renderSnappedViewport(_viewport, ratio);
     if (viewport.copyWith(panX: now.panX, panY: now.panY) != now) {
@@ -2174,7 +2219,9 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   /// What a frame drawn now, the view's corner on the texel [corner], is
   /// drawn for.
   _DrawnFor _drawnFor((int, int) corner) => (
+    cut: _cut,
     viewport: renderSnappedViewport(_viewport, _devicePixelRatio),
+    panel: renderSnappedViewport(_panelsView, _devicePixelRatio),
     corner: corner,
     over: _over,
   );

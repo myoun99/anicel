@@ -348,6 +348,7 @@ class CanvasTrackStackView extends StatelessWidget {
               ),
               nodes: stackOf(cut, localFrame),
               viewport: shot?.frameView ?? view,
+              panelsView: shot == null ? null : view,
               // A run's frames are made ahead of it by its warmer; parked, a
               // cut makes what it lacks — and a drag parks one frame after
               // another, so a cut shows its last whole frame until the next
