@@ -21,7 +21,8 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_document_painter.dart';
 import 'package:anicel/src/ui/timesheet/timesheet_ink_controller.dart';
 import 'package:anicel/src/ui/timesheet_tab_host.dart';
-import 'package:anicel/src/ui/widgets/pill_strip.dart';
+
+import '../../helpers/the_sheet_paper_list.dart';
 
 /// The default project, its cut given [cels] more cel layers and
 /// [inbetweens] 動画 ones — the CELL block's (F-406).
@@ -57,8 +58,6 @@ Project _project({required int cels, int inbetweens = 0}) {
   );
 }
 
-ValueKey<String> _paper(TimesheetSheetKind kind) =>
-    ValueKey<String>('timesheet-format-paper-${kind.jsonValue}');
 
 void main() {
   late EditorSessionManager session;
@@ -117,7 +116,7 @@ void main() {
     expect(sheet(tester).sheetKind, TimesheetSheetKind.sixSeconds);
 
     await tap(tester, const ValueKey<String>('timesheet-format-button'));
-    await tap(tester, _paper(TimesheetSheetKind.threeSeconds));
+    await pickSheetPaper(tester, TimesheetSheetKind.threeSeconds);
     await tap(tester, const ValueKey<String>('timesheet-format-save-button'));
 
     expect(
@@ -141,13 +140,9 @@ void main() {
     expect(sheet(tester).sheetKind, TimesheetSheetKind.threeSeconds);
 
     await tap(tester, const ValueKey<String>('timesheet-format-button'));
-    final six = tester.widget<Pill>(
-      find.byKey(_paper(TimesheetSheetKind.sixSeconds)),
-    );
-    final three = tester.widget<Pill>(
-      find.byKey(_paper(TimesheetSheetKind.threeSeconds)),
-    );
-    expect(six.onTap, isNull);
+    final six = sheetPaperRow(tester, TimesheetSheetKind.sixSeconds);
+    final three = sheetPaperRow(tester, TimesheetSheetKind.threeSeconds);
+    expect(six.enabled, isFalse);
     expect(three.selected, isTrue);
   });
 
@@ -158,10 +153,8 @@ void main() {
     expect(sheet(tester).sheetKind, TimesheetSheetKind.sixSeconds);
 
     await tap(tester, const ValueKey<String>('timesheet-format-button'));
-    final six = tester.widget<Pill>(
-      find.byKey(_paper(TimesheetSheetKind.sixSeconds)),
-    );
-    expect(six.onTap, isNotNull);
+    final six = sheetPaperRow(tester, TimesheetSheetKind.sixSeconds);
+    expect(six.enabled, isTrue);
     expect(six.selected, isTrue);
   });
 }

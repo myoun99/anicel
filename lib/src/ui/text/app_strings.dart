@@ -917,15 +917,14 @@ enum AppStrings {
   String get sheetStretchLineHelp => _s('sheetStretchLineHelp');
   String get sheetStretchLineOn => _s('sheetStretchLineOn');
   String get sheetStretchLineOff => _s('sheetStretchLineOff');
-  String get sheetLength => _s('sheetLength');
+  String get sheetPaper => _s('sheetPaper');
   String get sheetThreeSeconds => _s('sheetThreeSeconds');
   String get sheetSixSeconds => _s('sheetSixSeconds');
 
-  String get sheetXdtsPapers => _s('sheetXdtsPapers');
-
-  /// What the paper a timesheet prints on is called — the XDTS Viewer's
-  /// sheets as the export names them ([xdtsViewerSheetName]), under their
-  /// own field ([sheetXdtsPapers]).
+  /// What the paper a timesheet prints on is called — ours by the app's
+  /// name (🗣️F-647 ②: 「우리앱은 Anicel 3초 Anicel 6초 이런식?」), the XDTS
+  /// Viewer's sheets as the export names them ([xdtsViewerSheetName]), in
+  /// one list ([sheetPaper]).
   String sheetKindName(TimesheetSheetKind kind) => switch (kind) {
     TimesheetSheetKind.threeSeconds => sheetThreeSeconds,
     TimesheetSheetKind.sixSeconds => sheetSixSeconds,
@@ -3013,14 +3012,13 @@ enum AppStrings {
         'than N',
     'sheetStretchLineOn': 'On',
     'sheetStretchLineOff': 'Off',
-    'sheetLength': 'Sheet length',
-    'sheetXdtsPapers': 'XDTS Viewer sheet',
+    'sheetPaper': 'Sheet paper',
     'xdtsViewerRateRefused':
         'The XDTS Viewer counts 24 frames a second — 24 fps projects only',
     'sheetSixSecondsFull': 'A 6 sec block holds {most} columns — this cut '
         'has {n}',
-    'sheetThreeSeconds': '3 sec',
-    'sheetSixSeconds': '6 sec',
+    'sheetThreeSeconds': 'Anicel 3 sec',
+    'sheetSixSeconds': 'Anicel 6 sec',
     'sheetBrushAllow': 'Allow Brush',
     'conteCoverPage': 'Cover',
     'conteBlankPage': 'Blank page',
@@ -4574,12 +4572,11 @@ enum AppStrings {
     'sheetStretchLineHelp': 'N コマを超える止め・× で次のコマから線を引く',
     'sheetStretchLineOn': 'あり',
     'sheetStretchLineOff': 'なし',
-    'sheetLength': 'シートの長さ',
-    'sheetXdtsPapers': 'XDTS Viewer 用紙',
+    'sheetPaper': 'シート用紙',
     'xdtsViewerRateRefused': 'XDTS Viewer は1秒を24コマで数えます — 24fps のプロジェクトのみ',
     'sheetSixSecondsFull': '6秒シートは1ブロック{most}列まで — このカットは{n}列',
-    'sheetThreeSeconds': '3秒',
-    'sheetSixSeconds': '6秒',
+    'sheetThreeSeconds': 'Anicel 3秒',
+    'sheetSixSeconds': 'Anicel 6秒',
     'sheetBrushAllow': 'ブラシを許可',
     'conteCoverPage': '表紙',
     'conteBlankPage': '白紙',
@@ -6573,12 +6570,11 @@ enum AppStrings {
     'sheetStretchLineHelp': 'N코마를 넘는 止め · ×에서 바로 다음 칸부터 선을 긋기',
     'sheetStretchLineOn': '있음',
     'sheetStretchLineOff': '없음',
-    'sheetLength': '시트 길이',
-    'sheetXdtsPapers': 'XDTS 뷰어 용지',
+    'sheetPaper': '시트 용지',
     'xdtsViewerRateRefused': 'XDTS 뷰어는 1초를 24코마로 셉니다 — 24fps 프로젝트에서만',
     'sheetSixSecondsFull': '6초 시트는 한 블록에 {most}열까지 — 이 컷은 {n}열',
-    'sheetThreeSeconds': '3초',
-    'sheetSixSeconds': '6초',
+    'sheetThreeSeconds': 'Anicel 3초',
+    'sheetSixSeconds': 'Anicel 6초',
     'sheetBrushAllow': '브러시 허용',
     'conteCoverPage': '표지',
     'conteBlankPage': '빈 용지',
@@ -8615,15 +8611,14 @@ enum AppStrings {
         'de plus de N',
     'sheetStretchLineOn': 'Oui',
     'sheetStretchLineOff': 'Non',
-    'sheetLength': 'Longueur de feuille',
-    'sheetXdtsPapers': 'Feuille XDTS Viewer',
+    'sheetPaper': 'Papier de feuille',
     'xdtsViewerRateRefused':
         'Le XDTS Viewer compte 24 images par seconde — projets à 24 i/s '
         'seulement',
     'sheetSixSecondsFull': 'Un bloc de 6 s tient {most} colonnes — ce plan '
         'en a {n}',
-    'sheetThreeSeconds': '3 s',
-    'sheetSixSeconds': '6 s',
+    'sheetThreeSeconds': 'Anicel 3 s',
+    'sheetSixSeconds': 'Anicel 6 s',
     'sheetBrushAllow': 'Autoriser le pinceau',
     'conteCoverPage': 'Couverture',
     'conteBlankPage': 'Page blanche',
@@ -10690,12 +10685,11 @@ enum AppStrings {
     'sheetStretchLineHelp': '在超过 N 格的保持或 × 中，从下一格开始画线',
     'sheetStretchLineOn': '有',
     'sheetStretchLineOff': '无',
-    'sheetLength': '摄影表长度',
-    'sheetXdtsPapers': 'XDTS Viewer 用纸',
+    'sheetPaper': '摄影表用纸',
     'xdtsViewerRateRefused': 'XDTS Viewer 按每秒24格计数 — 仅限24fps项目',
     'sheetSixSecondsFull': '6秒表每栏最多{most}列 — 本镜头有{n}列',
-    'sheetThreeSeconds': '3秒',
-    'sheetSixSeconds': '6秒',
+    'sheetThreeSeconds': 'Anicel 3秒',
+    'sheetSixSeconds': 'Anicel 6秒',
     'sheetBrushAllow': '允许画笔',
     'conteCoverPage': '封面',
     'conteBlankPage': '空白页',
