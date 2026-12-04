@@ -60,6 +60,11 @@ class _TimelineMarks {
   ///
   /// 🗣️I-130-Q1 (추천 a, 답 전): a cell wearing the OTHER mark takes this
   /// one — one mark to a cell, 「모양이 다를뿐인 같은 중간나누기」.
+  ///
+  /// ⛔SECOND: [toggleMarkerForLayer] is the same press — the edit frame
+  /// gated, what it holds read, the band's write over the one cell. Two,
+  /// so not merged (3의 규칙, CLAUDE.md 절대명령 1); a third such press
+  /// merges the three.
   void toggleMarkForLayer({
     required LayerId layerId,
     required InbetweenMark mark,
@@ -284,6 +289,9 @@ class _TimelineMarks {
   /// keeps its note: one marker to a cell, as one mark is
   /// ([toggleMarkForLayer]) — and, as its, the band's law over the one cell
   /// ([setMarkersForFrames]).
+  ///
+  /// ⛔SECOND: [toggleMarkForLayer] is the same press. Two, so not merged
+  /// (3의 규칙, CLAUDE.md 절대명령 1); a third such press merges the three.
   void toggleMarkerForLayer({
     required LayerId layerId,
     required RulerMarkerColor color,

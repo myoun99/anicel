@@ -1212,11 +1212,13 @@ final _bodies = cloneBodies('lib');
 /// so not merged (3의 규칙): each carries a ⛔SECOND comment where it
 /// stands.
 ///
-/// 211 → 212 (2026-12-05, I-186 the block markers). 🔬`near_clones.dart
-/// --top 1000` on the lane over master (`31eae9bc3`), the lane rebased on
-/// it: one gone, two added —
+/// 211 → 213 (2026-12-05, I-186 the block markers). 🔬`near_clones.dart
+/// --top 1000` on the lane over master (`7a0265e40`), the lane rebased on
+/// it: one gone, three added —
 ///
 ///       ExportCelNaming.withPrefix  PerTile.withTile                gone
+///       _TimelineMarks.toggleMarkForLayer
+///                                   _TimelineMarks.toggleMarkerForLayer
 ///       FrameVerbs.canCreateDrawingAtCurrentFrame
 ///                                   LayerMarks.markerCellAtCurrentFrame
 ///       FrameVerbs.canRenameFrameAtCurrentFrame
@@ -1224,12 +1226,16 @@ final _bodies = cloneBodies('lib');
 ///
 /// merged: the third and fourth writers of a sparse map came — a block's
 /// dots and its markers — so the four are one `sparseMapWith`. read: the
-/// two added share the session's idiom — the active row, refused where it
+/// last two share the session's idiom — the active row, refused where it
 /// takes no such thing, then asked at the playhead — and not an algorithm:
 /// the two gates ask the controller whether a cel can be made or renamed
-/// there, the marker's place answers where the row's own cell is.
+/// there, the marker's place answers where the row's own cell is. The
+/// two toggles are one press — the edit frame gated, what it holds read,
+/// the band's write over the one cell (the mark's since I-185, the
+/// marker's with it): two, so not merged (3의 규칙) — each carries a
+/// ⛔SECOND comment where it stands.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 212;
+  const ceiling = 213;
 
   test(
     'near-miss copies across bodies do not grow past their count',
