@@ -139,6 +139,26 @@ List<int> timelineRowCellEdges(Layer layer) {
   }.toList()..sort();
 }
 
+/// Where a row [crossAxisExtent] across writes on its blocks, across it —
+/// its words and its marks: its paper, or the band above the strip where
+/// its blocks show their pictures ([panelStripBandOf]), on the device grid
+/// of [devicePixelRatio]. The cells' words ([TimelineRowCellsPainter
+/// .writingAcross]) and the markers under them
+/// ([timelineBlockMarkerAcross]) read this one band.
+({double from, double to}) timelineRowWritingAcross(
+  double crossAxisExtent, {
+  required bool blockPictures,
+  required double devicePixelRatio,
+}) {
+  final paper = timelineRowPaperExtent(crossAxisExtent);
+  return (
+    from: 0,
+    to: blockPictures
+        ? panelStripBandOf(paper, grid: DeviceGrid(devicePixelRatio)).top
+        : paper,
+  );
+}
+
 class TimelineRowCellsPainter extends CustomPainter
     with RepaintOnProps, RepaintOnWordBakes
     implements TimelineTileRasterSource {
@@ -1627,15 +1647,11 @@ class TimelineRowCellsPainter extends CustomPainter
   /// Where the row writes, across it — its words and its marks: its paper,
   /// or the band above the strip where its blocks show their pictures
   /// ([blockPictures], [panelStripBandOf]). PUBLIC: the probe surface.
-  ({double from, double to}) get writingAcross {
-    final paper = timelineRowPaperExtent(crossAxisExtent);
-    return (
-      from: 0,
-      to: blockPictures
-          ? panelStripBandOf(paper, grid: DeviceGrid(devicePixelRatio)).top
-          : paper,
-    );
-  }
+  ({double from, double to}) get writingAcross => timelineRowWritingAcross(
+    crossAxisExtent,
+    blockPictures: blockPictures,
+    devicePixelRatio: devicePixelRatio,
+  );
 
   /// Where the in-between mark of the cell at [frameIndex] stands, row-local,
   /// and the box it fills: centred on the cell, across where the row writes

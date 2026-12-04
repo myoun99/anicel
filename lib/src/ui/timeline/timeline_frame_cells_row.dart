@@ -14,6 +14,7 @@ import '../../models/project_frame_rate.dart';
 import '../../models/timeline_row_address.dart';
 import '../../models/transition_geometry.dart'
     show transitionEditableInCut, transitionMarkOf;
+import '../effective_device_pixel_ratio.dart';
 import '../input/shift_press.dart' show standDownForTheRange;
 import '../media/media_asset_drop_target.dart';
 import '../widgets/named.dart';
@@ -34,7 +35,9 @@ import 'timeline_beat_lines.dart' show TimelineGridLaw, timelineRowPaperExtent;
 import 'timeline_frame_span_layout.dart';
 import 'property_lane_model.dart' show PropertyLaneRow;
 import 'row_picture.dart' show RowPictures;
-import 'timeline_cell_style.dart' show storyboardCutBlockBackgroundColor;
+import 'timeline_block_markers.dart';
+import 'timeline_cell_style.dart'
+    show storyboardCutBlockBackgroundColor, timelineBlockNameFontSize;
 import 'timeline_row_block_pictures.dart';
 import 'timeline_lane_rows.dart' show timelineUnionKeyMarkerSpans;
 import 'timeline_row_cells_painter.dart';
@@ -338,6 +341,7 @@ class TimelineFrameCellsRow extends StatelessWidget {
         // are already dark — the gray wash is print-sheet-only.
         if (_mountsOverlays) _shownSpans(_spanOverlays),
         ?_rangeGestureLayer(),
+        if (layer.kind.hasBlocks) _shownSpans(_blockMarkers),
         ?_editChromeLayer(grips),
         // Grips ride ABOVE the chrome so the edges keep comma-drag priority.
         if (_mountsSpanGrips) _shownSpans(_spanGrips),
@@ -645,6 +649,32 @@ class TimelineFrameCellsRow extends StatelessWidget {
       crossing: layer.kind.carriesInstructions
           ? instructionCrossingTooltip
           : null,
+      keyPrefix: keyPrefix,
+    );
+  }
+
+  /// The markers the row's blocks hold (I-186) — on every row with blocks
+  /// (I-186-Q2: 「블록이 있는 모든 행」), under the words its cells write
+  /// ([timelineBlockMarkerAcross]).
+  List<Widget> _blockMarkers(BuildContext context, _Shows shows) {
+    final frames = geometry.value;
+    return timelineRowBlockMarkers(
+      layer: shows.shown,
+      frameStartIndex: frames.frameStartIndex,
+      frameEndIndexExclusive: frames.frameEndIndexExclusive,
+      geometry: geometry,
+      crossAxisExtent: crossAxisExtent,
+      across: timelineBlockMarkerAcross(
+        timelineRowWritingAcross(
+          crossAxisExtent,
+          blockPictures: pictures != null,
+          devicePixelRatio: EffectiveDevicePixelRatio.of(context),
+        ),
+        wordExtent: timelineBlockNameFontSize(
+          DefaultTextStyle.of(context).style,
+        ),
+      ),
+      axis: axis,
       keyPrefix: keyPrefix,
     );
   }
