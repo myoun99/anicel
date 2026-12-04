@@ -3590,24 +3590,19 @@ class _StoryboardRailHead extends KeptPiece {
     required this.metrics,
     required this.active,
     required this.fxState,
+    required this.verbs,
     this.chromeless = false,
     this.depth = 0,
     this.hasLanes = false,
     this.lanesExpanded = false,
     this.onToggleLanes,
-    this.onSelectLayer,
-    this.onSettledPress,
-    this.labelDoubleClick,
-    this.onToggleLayerVisibility,
     this.onLayerOpacityChanged,
-    this.onLayerMarkSelected,
     this.kindMenu,
     this.onToggleLayerTimesheet,
     this.onToggleLayerOnionSkin,
     this.onionSkinEnabled = false,
     this.onToggleLayerMute,
     this.onLayerTotalVolumeChangeEnd,
-    this.onLayerBlendModeSelected,
     this.onLayerOpacityChangeEnd,
     this.onToggleLayerFx,
     this.opacityDragPreview,
@@ -3620,8 +3615,6 @@ class _StoryboardRailHead extends KeptPiece {
     this.headsGraph = false,
     this.graphOpen = false,
     this.big = false,
-    this.onToggleBigRow,
-    this.pictures,
   });
 
   /// The row the head stands for — a conte row's seat
@@ -3649,23 +3642,11 @@ class _StoryboardRailHead extends KeptPiece {
   /// The twirl, turned through the row it names at the press
   /// ([_StoryboardRowsAndLabels._twirlTurning]).
   final ValueChanged<LayerId>? onToggleLanes;
-  final ValueChanged<LayerId>? onSelectLayer;
 
-  /// Its press turned out to be a tap ([StoryboardPanel.onSettledPress]).
-  final VoidCallback? onSettledPress;
-
-  /// Its double click (I-48's rename), pressed on the ROW [rowId] — what
-  /// the selection holds and the press stands on — not the layer it wears,
-  /// which is one cut's: the rename finds the name there
-  /// (`LayerVerbs.renameableOf`), wherever the head stands (F-322:
-  /// 「더블클릭으로 레이어 이름바꾸는거 … 통일」). ↩️It pressed the head's
-  /// layer, and a head standing in a cut other than the active one renamed
-  /// nothing.
-  final TimelineLabelDoubleClick? labelDoubleClick;
-  final ValueChanged<LayerId>? onToggleLayerVisibility;
+  /// The verbs every head carries, whatever its kind ([_RailHeadVerbs]).
+  final _RailHeadVerbs verbs;
   final void Function(LayerId layerId, double opacity)? onLayerOpacityChanged;
   final void Function(LayerId layerId, double opacity)? onLayerOpacityChangeEnd;
-  final void Function(LayerId layerId, LayerMarkEdit edit)? onLayerMarkSelected;
   final LayerKindMenu? kindMenu;
 
   /// The sheet toggle, where the row is handed one
@@ -3688,8 +3669,6 @@ class _StoryboardRailHead extends KeptPiece {
   final ValueChanged<LayerId>? onToggleLayerMute;
   final void Function(LayerId layerId, double share)?
   onLayerTotalVolumeChangeEnd;
-  final void Function(LayerId layerId, LayerBlendMode mode)?
-  onLayerBlendModeSelected;
   final ValueChanged<LayerId>? onToggleLayerFx;
   final ValueListenable<({Set<LayerId> layerIds, double opacity})?>?
   opacityDragPreview;
@@ -3708,15 +3687,8 @@ class _StoryboardRailHead extends KeptPiece {
   final bool headsGraph;
   final bool graphOpen;
 
-  /// Whether the row stands BIG, and its big-row button's verb — the
-  /// timeline row's own (I-187-Q6: 「단다 — 같은 버튼 · 같은 코드」), pressed
-  /// on the ROW [rowId] as every verb here is.
+  /// Whether the row stands BIG ([_RailHeadVerbs.onToggleBigRow]).
   final bool big;
-  final ValueChanged<LayerId>? onToggleBigRow;
-
-  /// The pictures a big head shows — a verb as its others are, never a
-  /// fact it is kept by.
-  final RowPictures? pictures;
 
   /// What the head shows: its layer's FACE — never which layer, which a
   /// crossing changes — and what the session answers for the row. The eye
@@ -3733,20 +3705,15 @@ class _StoryboardRailHead extends KeptPiece {
     hasLanes,
     lanesExpanded,
     onToggleLanes != null,
-    onSelectLayer != null,
-    onSettledPress != null,
-    labelDoubleClick != null,
-    onToggleLayerVisibility != null,
+    verbs.wired,
     onLayerOpacityChanged != null,
     onLayerOpacityChangeEnd != null,
-    onLayerMarkSelected != null,
     kindMenu != null,
     onToggleLayerTimesheet != null,
     onToggleLayerOnionSkin != null,
     onionSkinEnabled,
     onToggleLayerMute != null,
     onLayerTotalVolumeChangeEnd != null,
-    onLayerBlendModeSelected != null,
     onToggleLayerFx != null,
     ByIdentity(opacityDragPreview),
     onOpenCameraPath != null,
@@ -3758,14 +3725,12 @@ class _StoryboardRailHead extends KeptPiece {
     headsGraph,
     graphOpen,
     big,
-    onToggleBigRow != null,
-    pictures != null,
   );
 
   @override
   Widget buildKept(BuildContext context) {
-    final doubleClick = labelDoubleClick;
-    final toggleBig = onToggleBigRow;
+    final doubleClick = verbs.labelDoubleClick;
+    final toggleBig = verbs.onToggleBigRow;
     final endOpacity = onLayerOpacityChangeEnd;
     final toggleFx = onToggleLayerFx;
     final toggleGroupFold = onToggleGroupFold;
@@ -3782,13 +3747,14 @@ class _StoryboardRailHead extends KeptPiece {
       lanesExpanded: lanesExpanded,
       onToggleLanes: onToggleLanes,
       metrics: metrics,
-      onSelectLayer: (_) => onSelectLayer?.call(rowId),
-      onSettledPress: onSettledPress,
+      onSelectLayer: (_) => verbs.onSelectLayer?.call(rowId),
+      onSettledPress: verbs.onSettledPress,
       // I-188: the row a press menu takes is the one the host stands on for
       // this rail ([onSelectLayer]).
       pressMenuRow: (_) => LayerRowAddress(rowId),
       labelDoubleClick: doubleClick == null ? null : (_) => doubleClick(rowId),
-      onToggleLayerVisibility: (_) => onToggleLayerVisibility?.call(rowId),
+      onToggleLayerVisibility: (_) =>
+          verbs.onToggleLayerVisibility?.call(rowId),
       onLayerOpacityChanged: (_, opacity) =>
           onLayerOpacityChanged?.call(rowId, opacity),
       onLayerOpacityChangeEnd: endOpacity == null
@@ -3796,7 +3762,7 @@ class _StoryboardRailHead extends KeptPiece {
           : (_, opacity) => endOpacity(rowId, opacity),
       opacityDragPreview: opacityDragPreview,
       onLayerMarkSelected: (_, edit) =>
-          onLayerMarkSelected?.call(rowId, edit),
+          verbs.onLayerMarkSelected?.call(rowId, edit),
       kindMenu: switch (kindMenu) {
         final menu? => (
           takes: (_, kind) => menu.takes(rowId, kind),
@@ -3821,7 +3787,7 @@ class _StoryboardRailHead extends KeptPiece {
       // when the host wired a pick, so a host without one got rows without
       // the column under a legend that kept it — and no speaker.
       onLayerBlendModeSelected: (_, mode) =>
-          onLayerBlendModeSelected?.call(rowId, mode),
+          verbs.onLayerBlendModeSelected?.call(rowId, mode),
       fxState: fxState,
       onToggleLayerFx: toggleFx == null ? null : (_) => toggleFx(rowId),
       onOpenCameraPath: onOpenCameraPath,
@@ -3836,9 +3802,72 @@ class _StoryboardRailHead extends KeptPiece {
       graphOpen: graphOpen,
       big: big,
       onToggleBigRow: toggleBig == null ? null : (_) => toggleBig(rowId),
-      pictures: pictures,
+      pictures: verbs.pictures,
     );
   }
+}
+
+/// The verbs EVERY head on this rail carries, whatever row it stands for —
+/// the host's, handed to each head as one ([_StoryboardRowsAndLabels.
+/// _headVerbs]) and each pressed on the head's ROW
+/// ([_StoryboardRailHead.rowId]). What one kind carries and another does
+/// not — a camera's path, an S row's speaker, a conte row's fold, the
+/// opacity a transition row has none of — stays on the head, said where
+/// that kind's head is built.
+///
+/// ↩️The four heads (the transition row's, the camera row's, a conte
+/// row's, an S row's) each wired these from the host by hand (card
+/// near-miss-copies-in-the-timeline-and-conte, 2026-12-04).
+final class _RailHeadVerbs {
+  const _RailHeadVerbs({
+    this.onSelectLayer,
+    this.onSettledPress,
+    this.labelDoubleClick,
+    this.onToggleLayerVisibility,
+    this.onLayerMarkSelected,
+    this.onLayerBlendModeSelected,
+    this.onToggleBigRow,
+    this.pictures,
+  });
+
+  final ValueChanged<LayerId>? onSelectLayer;
+
+  /// Its press turned out to be a tap ([StoryboardPanel.onSettledPress]).
+  final VoidCallback? onSettledPress;
+
+  /// Its double click (I-48's rename), pressed on the ROW — what the
+  /// selection holds and the press stands on — not the layer it wears,
+  /// which is one cut's: the rename finds the name there
+  /// (`LayerVerbs.renameableOf`), wherever the head stands (F-322:
+  /// 「더블클릭으로 레이어 이름바꾸는거 … 통일」). ↩️It pressed the head's
+  /// layer, and a head standing in a cut other than the active one renamed
+  /// nothing.
+  final TimelineLabelDoubleClick? labelDoubleClick;
+  final ValueChanged<LayerId>? onToggleLayerVisibility;
+  final void Function(LayerId layerId, LayerMarkEdit edit)? onLayerMarkSelected;
+  final void Function(LayerId layerId, LayerBlendMode mode)?
+  onLayerBlendModeSelected;
+
+  /// Its big-row button's verb — the timeline row's own (I-187-Q6: 「단다 —
+  /// 같은 버튼 · 같은 코드」), pressed on the ROW as every verb here is.
+  final ValueChanged<LayerId>? onToggleBigRow;
+
+  /// The pictures a big head shows — a verb as its others are, never a
+  /// fact it is kept by.
+  final RowPictures? pictures;
+
+  /// Which of them the host wired — what a head is kept by
+  /// ([_StoryboardRailHead.facts]), never which closure.
+  Object get wired => (
+    onSelectLayer != null,
+    onSettledPress != null,
+    labelDoubleClick != null,
+    onToggleLayerVisibility != null,
+    onLayerMarkSelected != null,
+    onLayerBlendModeSelected != null,
+    onToggleBigRow != null,
+    pictures != null,
+  );
 }
 
 /// Whether the live [selection] covers [row] at [frame] — the storyboard's
