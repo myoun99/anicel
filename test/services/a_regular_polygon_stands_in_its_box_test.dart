@@ -151,16 +151,31 @@ void main() {
       const r = 100 / (2 + math.sqrt2);
       final corners = [p(0, 0), p(0, 100), p(100, 100)];
       const most = CornerRoundness(length: CornerRoundness.mostLength);
+      final centre = p(r, 100 - r);
+      double angleOf(CanvasPoint point) =>
+          math.atan2(point.y - centre.y, point.x - centre.x);
       for (final walked in [corners, corners.reversed.toList()]) {
-        final shape = CanvasSelectionShape.roundedPolygon(walked, most);
-        expect(shape.points, hasLength(greaterThan(12)));
-        for (final point in shape.points) {
+        final points = CanvasSelectionShape.roundedPolygon(walked, most).points;
+        expect(points, hasLength(greaterThan(12)));
+        var turned = 0.0;
+        for (var i = 0; i < points.length; i += 1) {
           expect(
-            point.distanceTo(p(r, 100 - r)),
+            points[i].distanceTo(centre),
             closeTo(r, 1e-9),
-            reason: '$point, walked from ${walked.first}',
+            reason: '${points[i]}, walked from ${walked.first}',
           );
+          var step = angleOf(points[(i + 1) % points.length]) -
+              angleOf(points[i]);
+          step -= step > math.pi ? 2 * math.pi : 0;
+          step += step <= -math.pi ? 2 * math.pi : 0;
+          turned += step;
         }
+        expect(
+          turned.abs(),
+          closeTo(2 * math.pi, 1e-9),
+          reason: 'once round, walked from ${walked.first} — no corner\'s arc '
+              'the long way',
+        );
       }
     });
   });
