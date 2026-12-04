@@ -150,10 +150,10 @@ void main() {
         expect(bar.min, 3);
         expect(bar.max, 100);
         expect(bar.divisions, 97, reason: 'whole corners');
-        bar.onChanged!(11.4);
+        bar.onChanged!(11.6);
         await tester.pump();
-        expect(tools.value.polygonCorners, 11, reason: '$verb');
-        expect(tester.widget<FieldSlider>(row).value, 11);
+        expect(tools.value.polygonCorners, 12, reason: '$verb');
+        expect(tester.widget<FieldSlider>(row).value, 12);
       }
     });
 
