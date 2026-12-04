@@ -8,14 +8,13 @@ List<String> callChainOf(StackTrace trace) => [
 
 /// [head], then [names] — each whole, one at least a row — in as many of
 /// [rows] rows as they take, none wider than [width] but for a name that
-/// is, each after the first begun [goesOn]: a chain of calls as the debug
+/// is, each after the first begun [_goesOn]: a chain of calls as the debug
 /// window writes it.
 List<String> callChainRows(
   String head,
   Iterable<String> names, {
   required int width,
   required int rows,
-  String goesOn = '   < ',
 }) {
   final written = <String>[];
   var row = head;
@@ -31,7 +30,10 @@ List<String> callChainRows(
     if (written.length == rows) {
       return written;
     }
-    row = '$goesOn$name';
+    row = '$_goesOn$name';
   }
   return [...written, row];
 }
+
+/// What a row of a chain after its first begins with ([callChainRows]).
+const String _goesOn = '   < ';

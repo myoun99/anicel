@@ -157,15 +157,13 @@ abstract final class StrokeByTheSpan {
         callChainOf(StackTrace.current).skip(2),
         width: rowWidth,
         rows: _emptiedRowCount,
-        goesOn: _emptiedGoesOn,
       );
     }
   }
 
-  /// What the rows of [emptied] start with ([lines]): the first, and each
-  /// after it.
+  /// What the first row of [emptied] starts with ([lines]) — each after it
+  /// begins as a chain's does ([callChainRows]).
   static const String _emptiedHead = ' emptied by ';
-  static const String _emptiedGoesOn = '   < ';
 
   /// How many rows [emptied] is written in ([lines]).
   /// 🔬F-642 (검증/서피스 2026-12-04 14:2x, a Surface Pro 11, a profile
