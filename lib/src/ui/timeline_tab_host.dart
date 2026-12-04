@@ -55,6 +55,7 @@ import 'timeline/timeline_command_bar.dart' show TimelineCommandBar;
 import 'timeline/toolbar_panel_context.dart';
 import 'timeline/press_menu.dart' show PanelPressMenus;
 import 'timeline/press_menu_scope.dart';
+import 'timeline/timeline_block_markers.dart' show BlockMarkerDragScope;
 import 'timeline/timeline_frame_range_gesture.dart';
 import 'timeline/timeline_run_end_handles.dart';
 import 'timeline/timeline_exposure_comma_drag_policy.dart';
@@ -498,10 +499,21 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
     ),
   };
 
-  /// The rows' press menus (I-188) over all this panel builds.
+  /// The rows' press menus (I-188) over all this panel builds, and the
+  /// drag of their blocks' markers (I-186-Q3).
   @override
-  Widget build(BuildContext context) =>
-      PressMenuScope(menus: _pressMenus, child: _sweptPanel(context));
+  Widget build(BuildContext context) => PressMenuScope(
+    menus: _pressMenus,
+    child: BlockMarkerDragScope(
+      verbs: (
+        onBegin: _session.layerMarks.beginMarkerDrag,
+        onUpdate: _session.layerMarks.updateMarkerDrag,
+        onEnd: _session.layerMarks.endMarkerDrag,
+        onCancel: _session.layerMarks.cancelMarkerDrag,
+      ),
+      child: _sweptPanel(context),
+    ),
+  );
 
   Widget _sweptPanel(BuildContext context) => RailSweepHistory(
     history: _session.historyManager.gestures,

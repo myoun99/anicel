@@ -341,7 +341,6 @@ class TimelineFrameCellsRow extends StatelessWidget {
         // are already dark — the gray wash is print-sheet-only.
         if (_mountsOverlays) _shownSpans(_spanOverlays),
         ?_rangeGestureLayer(),
-        if (layer.kind.hasBlocks) _shownSpans(_blockMarkers),
         ?_editChromeLayer(grips),
         // Grips ride ABOVE the chrome so the edges keep comma-drag priority.
         if (_mountsSpanGrips) _shownSpans(_spanGrips),
@@ -653,29 +652,34 @@ class TimelineFrameCellsRow extends StatelessWidget {
     );
   }
 
-  /// The markers the row's blocks hold (I-186) — on every row with blocks
-  /// (I-186-Q2: 「블록이 있는 모든 행」), under the words its cells write
-  /// ([timelineBlockMarkerAcross]).
-  List<Widget> _blockMarkers(BuildContext context, _Shows shows) {
+  /// The markers the blocks of [shown] hold (I-186) — on every row with
+  /// blocks (I-186-Q2: 「블록이 있는 모든 행」), under the words its cells
+  /// write ([timelineBlockMarkerAcross]).
+  Widget _blockMarkers(BuildContext context, Layer shown) {
     final frames = geometry.value;
-    return timelineRowBlockMarkers(
-      layer: shows.shown,
-      frameStartIndex: frames.frameStartIndex,
-      frameEndIndexExclusive: frames.frameEndIndexExclusive,
+    return TimelineFrameSpanLayout(
       geometry: geometry,
       crossAxisExtent: crossAxisExtent,
-      across: timelineBlockMarkerAcross(
-        timelineRowWritingAcross(
-          crossAxisExtent,
-          blockPictures: pictures != null,
-          devicePixelRatio: EffectiveDevicePixelRatio.of(context),
-        ),
-        wordExtent: timelineBlockNameFontSize(
-          DefaultTextStyle.of(context).style,
-        ),
-      ),
       axis: axis,
-      keyPrefix: keyPrefix,
+      children: timelineRowBlockMarkers(
+        layer: shown,
+        frameStartIndex: frames.frameStartIndex,
+        frameEndIndexExclusive: frames.frameEndIndexExclusive,
+        geometry: geometry,
+        crossAxisExtent: crossAxisExtent,
+        across: timelineBlockMarkerAcross(
+          timelineRowWritingAcross(
+            crossAxisExtent,
+            blockPictures: pictures != null,
+            devicePixelRatio: EffectiveDevicePixelRatio.of(context),
+          ),
+          wordExtent: timelineBlockNameFontSize(
+            DefaultTextStyle.of(context).style,
+          ),
+        ),
+        axis: axis,
+        keyPrefix: keyPrefix,
+      ),
     );
   }
 
@@ -759,6 +763,7 @@ class TimelineFrameCellsRow extends StatelessWidget {
     stepsUntilShown: stepsUntilShown,
     substrateGeneration: substrateGeneration,
     foregroundPainterFor: layer.kind.hasBlocks ? _runLabelsPainter : null,
+    onBlocksFor: layer.kind.hasBlocks ? _blockMarkers : null,
     soundsFor: layerKindUsesSeSheetCells(layer.kind) && audioPeaksFor != null
         ? _soundsOf
         : null,

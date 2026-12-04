@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show ValueNotifier;
+
 import '../../models/attached_layer_resolve.dart';
 import '../../models/block_marker.dart';
 import '../../models/frame.dart' show InbetweenMark;
@@ -6,8 +8,10 @@ import '../../models/layer_id.dart';
 import '../../models/layer_mark.dart';
 import '../../models/ruler_marker.dart' show RulerMarkerColor;
 import '../../models/timeline_coverage.dart' show authoredDrawingBlockAt;
+import '../timeline/timeline_drag_preview.dart' show TimelineDragPreview;
 import 'active_cut_controllers.dart';
 import 'active_cut_edits.dart';
+import 'drags/block_marker_drag.dart';
 import 'range_selections.dart';
 import 'session_roles.dart';
 
@@ -28,12 +32,16 @@ class LayerMarks {
     required ActiveCutControllers controllers,
     required ActiveCutEdits activeCut,
     required RangeSelections rangeSelections,
+    required ValueNotifier<TimelineDragPreview?> dragPreview,
+    required ({Layer shown, Layer? global}) Function(Layer row) previewFormsOf,
   }) : _project = project,
        _selection = selection,
        _changes = changes,
        _controllers = controllers,
        _activeCut = activeCut,
-       _rangeSelections = rangeSelections;
+       _rangeSelections = rangeSelections,
+       _dragPreview = dragPreview,
+       _previewFormsOf = previewFormsOf;
 
   final ProjectAccess _project;
   final SelectionAccess _selection;
@@ -41,6 +49,10 @@ class LayerMarks {
   final ActiveCutControllers _controllers;
   final ActiveCutEdits _activeCut;
   final RangeSelections _rangeSelections;
+  final ValueNotifier<TimelineDragPreview?> _dragPreview;
+
+  /// A row's two preview forms (`TrackSeDisplay.previewFormsOf`).
+  final ({Layer shown, Layer? global}) Function(Layer row) _previewFormsOf;
 
   /// Sets [layerId]'s organizational color mark. One undo step.
   void setLayerMark(LayerId layerId, LayerMark mark) =>
@@ -333,5 +345,44 @@ class LayerMarks {
       layerId: layer.id,
       frameIndex: _controllers.timelineController.editFrameIndexFor(layer.id),
     );
+  }
+
+  /// The in-flight marker drag ([BlockMarkerDrag]), or null.
+  BlockMarkerDrag? _drag;
+
+  /// Starts a drag of the marker on [layerId]'s cell at [frameIndex] — on
+  /// the panel's axis, as the press found it (I-186-Q3) — and refuses one
+  /// where that cell holds none.
+  bool beginMarkerDrag(LayerId layerId, int frameIndex) {
+    final timeline = _controllers.timelineController;
+    Layer? movedTo(int to) =>
+        timeline.layerWithMarkerMoved(layerId, from: frameIndex, to: to);
+    if (movedTo(frameIndex) == null) {
+      return false;
+    }
+    _drag = BlockMarkerDrag(
+      from: frameIndex,
+      movedTo: movedTo,
+      formsOf: _previewFormsOf,
+      preview: _dragPreview,
+      commit: (to) {
+        timeline.moveMarker(layerId, from: frameIndex, to: to);
+        _changes.notifyChanged();
+      },
+    );
+    return true;
+  }
+
+  void updateMarkerDrag(int cumulativeDelta) =>
+      _drag?.update(cumulativeDelta);
+
+  void endMarkerDrag() {
+    _drag?.commit();
+    _drag = null;
+  }
+
+  void cancelMarkerDrag() {
+    _drag?.cancel();
+    _drag = null;
   }
 }

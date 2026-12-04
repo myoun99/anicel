@@ -393,6 +393,62 @@ void main() {
       history.undo();
       expect(markers(fixture.repository), {1: noted});
     });
+
+    // 🗣️I-186-Q3 (유저 2026-12-04): 「다른 블록으로도」 — 「빈곳으로 커서 가면
+    // 마지막위치에 마커 멈춰있다가 가능해지면 바뀌는느낌」.
+    test('a marker moves to any cell of a block a person wrote — another '
+        'block\'s too — as ONE undo step, and onto no empty cell and no '
+        'other marker', () {
+      final history = HistoryManager();
+      final fixture = _fixture(
+        _markedTestLayer().copyWith(
+          frames: [
+            Frame(id: const FrameId('a'), duration: 3),
+            Frame(id: const FrameId('b'), duration: 2),
+          ],
+          timeline: {
+            0: const TimelineExposure.drawing(
+              FrameId('a'),
+              length: 3,
+              markers: {1: noted, 2: BlockMarker()},
+            ),
+            5: const TimelineExposure.drawing(FrameId('b'), length: 2),
+          },
+        ),
+        historyManager: history,
+      );
+      final controller = fixture.controller;
+      const id = LayerId('layer');
+      Map<int, Map<int, BlockMarker>> held(Layer layer) => {
+        for (final MapEntry(key: start, value: block)
+            in layer.timeline.entries)
+          if (block.markers.isNotEmpty) start: block.markers,
+      };
+      Layer? moved(int from, int to) =>
+          controller.layerWithMarkerMoved(id, from: from, to: to);
+
+      expect(moved(1, 3), isNull, reason: 'an empty cell');
+      expect(moved(1, 2), isNull, reason: 'a cell with a marker of its own');
+      expect(moved(0, 6), isNull, reason: 'no marker to move');
+      expect(held(moved(1, 1)!), held(fixture.layer), reason: 'where it was');
+      expect(held(moved(1, 0)!), {
+        0: {0: noted, 2: const BlockMarker()},
+      }, reason: 'the head');
+      expect(held(moved(1, 6)!), {
+        0: {2: const BlockMarker()},
+        5: {1: noted},
+      });
+
+      controller.moveMarker(id, from: 1, to: 6);
+      expect(held(_latestLayer(fixture.repository)), {
+        0: {2: const BlockMarker()},
+        5: {1: noted},
+      });
+      history.undo();
+      expect(held(_latestLayer(fixture.repository)), {
+        0: {1: noted, 2: const BlockMarker()},
+      });
+    });
   });
 }
 

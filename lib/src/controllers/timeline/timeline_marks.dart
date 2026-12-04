@@ -330,6 +330,70 @@ class _TimelineMarks {
     description: 'Edit block marker',
   );
 
+  /// [layerId]'s row with the marker on its cell at [from] moved to [to] —
+  /// both counted on the panel's axis, as a press finds them — or null
+  /// where [to] cannot take it: a cell of no block a person wrote
+  /// ([canHoldMarkerAt]), or one holding a marker of its own. [from] itself
+  /// is where it stood: the row as it is.
+  ///
+  /// 🗣️I-186-Q3 (유저 2026-12-04): 「다른 블록으로도」 — so any block of
+  /// the row.
+  Layer? layerWithMarkerMoved(
+    LayerId layerId, {
+    required int from,
+    required int to,
+  }) {
+    final offset = _axisOffset(layerId);
+    return _withMarkerMoved(
+      _controller._requireLayer(layerId),
+      from + offset,
+      to + offset,
+    );
+  }
+
+  /// The move [layerWithMarkerMoved] answers, as ONE undo step — nothing
+  /// where it answers null or the row as it is.
+  void moveMarker(LayerId layerId, {required int from, required int to}) {
+    final offset = _axisOffset(layerId);
+    _controller._editLayersAsOneStep(
+      {layerId: from + offset},
+      edit: (before, at) {
+        final after = _withMarkerMoved(before, at, to + offset);
+        return identical(after, before) ? null : after;
+      },
+      description: 'Move block marker',
+    );
+  }
+
+  /// [layer] with the marker on [from] on [to] instead (its own axis) —
+  /// [layer] itself where they are one cell, null where there is no marker
+  /// to move or [to] cannot take it.
+  Layer? _withMarkerMoved(Layer layer, int from, int to) {
+    final marker = markerAt(layer: layer, frameIndex: from);
+    if (marker == null) {
+      return null;
+    }
+    if (to == from) {
+      return layer;
+    }
+    if (!canHoldMarkerAt(layer: layer, frameIndex: to) ||
+        markerAt(layer: layer, frameIndex: to) != null) {
+      return null;
+    }
+    final next = SplayTreeMap<int, TimelineExposure>.from(layer.timeline);
+    // ⚠️The target read back out of `next`: the two cells may be one
+    // block's, which has to keep the marker it just let go of gone.
+    for (final (frame, held) in [(from, null), (to, marker)]) {
+      final block = authoredDrawingBlockAt(next, frame)!;
+      next[block.startIndex] = _withMarker(
+        block.entry,
+        frame - block.startIndex,
+        held,
+      );
+    }
+    return layer.copyWith(timeline: next);
+  }
+
   /// The frames of the band that can hold a marker ([canHoldMarkerAt]).
   Map<LayerId, List<int>> markerFramesInBand({
     required Iterable<LayerId> layerIds,

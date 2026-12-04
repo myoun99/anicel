@@ -123,16 +123,19 @@ void main() {
 
       final head = _laidUnder(tester, 'timeline-block-marker-A-2');
       final last = _laidUnder(tester, 'timeline-block-marker-A-5');
-      expect(head.clips, [paper]);
-      expect(last.clips, [
-        paper.shift(offsetAlong(axis, along: -3 * cell, across: 0)),
+      // Laid in its band under the word, from its cell.
+      expect(head.clips, [
+        paper.shift(offsetAlong(axis, along: 0, across: -across.from)),
       ]);
-      // The ruler's ribbon: half a pixel in from each end, a pixel in from
-      // its near edge, across the band under the word.
+      expect(last.clips, [
+        paper.shift(offsetAlong(axis, along: -3 * cell, across: -across.from)),
+      ]);
+      // The ruler's ribbon over the band: half a pixel in from each end, a
+      // pixel in from its near edge.
       final ribbon = rectAlong(
         axis,
         along: (from: 0.5, to: cell - 0.5),
-        across: (from: across.from + 1, to: across.to),
+        across: (from: 1, to: across.to - across.from),
       );
       expect(head.paths.single.getBounds(), ribbon);
       expect(
@@ -178,28 +181,50 @@ void main() {
     TimelineCellExposureState stateFor(Layer layer, int frameIndex) =>
         TimelineCellExposureState.uncovered;
 
+    /// What the row was asked to do, in order.
+    late List<String> heard;
+
     Future<void> mount(WidgetTester tester, Layer layer) async {
+      heard = [];
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: Material(
-              child: TimelineFrameCellsRow(
-                layer: layer,
-                drawnFrameCount: 12,
-                geometry: testFrameGeometry(
-                  frameCellExtent: 48,
-                  frameEndIndexExclusive: 12,
+              child: BlockMarkerDragScope(
+                verbs: (
+                  onBegin: (layerId, frame) {
+                    heard.add('begin $layerId $frame');
+                    return true;
+                  },
+                  onUpdate: (frames) => heard.add('update $frames'),
+                  onEnd: () => heard.add('end'),
+                  onCancel: () => heard.add('cancel'),
                 ),
-                crossAxisExtent: 52,
-                exposureStateForLayer: stateFor,
-                onSelectLayer: (_) {},
-                onSelectFrame: (_) {},
+                child: TimelineFrameCellsRow(
+                  layer: layer,
+                  drawnFrameCount: 12,
+                  geometry: testFrameGeometry(
+                    frameCellExtent: 48,
+                    frameEndIndexExclusive: 12,
+                  ),
+                  crossAxisExtent: 52,
+                  exposureStateForLayer: stateFor,
+                  onSelectLayer: (_) {},
+                  onSelectFrame: (frame) => heard.add('select $frame'),
+                  onActivateCell: (layerId, frame) =>
+                      heard.add('open $layerId $frame'),
+                ),
               ),
             ),
           ),
         ),
       );
     }
+
+    /// The row's point [along] its frames and [across] it.
+    Offset at(WidgetTester tester, double along, double across) =>
+        tester.getTopLeft(find.byType(TimelineFrameCellsRow)) +
+        Offset(along, across);
 
     // 🗣️I-186-Q2: 「블록이 있는 모든 행(SE · 연출 · 트랜지션 포함)」.
     for (final kind in [LayerKind.animation, LayerKind.se]) {
@@ -245,6 +270,47 @@ void main() {
         find.byKey(const ValueKey<String>('timeline-block-marker-d-2')),
         findsOneWidget,
       );
+    });
+
+    // Cells of 48 on a row of 52: paper 51, the word's 12 centred — the
+    // ribbon's band is 31.5..51 across. The head's cell is 96..144 along.
+    testWidgets('🗣️Q3: a drag on a marker moves it by whole frames, through '
+        'the verbs its panel hands down', (tester) async {
+      await mount(tester, marked());
+
+      await tester.dragFrom(at(tester, 120, 42), const Offset(96, 0));
+      await tester.pumpAndSettle();
+
+      expect(heard.first, 'begin A 2');
+      expect(heard, contains('update 2'));
+      expect(heard.last, 'end');
+    });
+
+    testWidgets('a tap on a marker is the marker\'s, a double tap opens the '
+        'cell, and a drag above it is no marker\'s', (tester) async {
+      await mount(tester, marked());
+
+      await tester.tapAt(at(tester, 120, 12));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(heard, ['select 2']);
+
+      heard.clear();
+      await tester.tapAt(at(tester, 120, 42));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(heard, isEmpty);
+
+      heard.clear();
+      await tester.tapAt(at(tester, 120, 42));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tapAt(at(tester, 120, 42));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(heard, contains('open A 2'));
+      expect(heard.where((said) => said.startsWith('begin')), isEmpty);
+
+      heard.clear();
+      await tester.dragFrom(at(tester, 120, 12), const Offset(96, 0));
+      await tester.pumpAndSettle();
+      expect(heard.where((said) => said.startsWith('begin')), isEmpty);
     });
   });
 }

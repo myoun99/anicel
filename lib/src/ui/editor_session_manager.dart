@@ -2946,6 +2946,8 @@ class EditorSessionManager extends ChangeNotifier
     controllers: activeCutControllers,
     activeCut: _activeCutEdits,
     rangeSelections: rangeSelections,
+    dragPreview: dragPreview,
+    previewFormsOf: (row) => trackSe.previewFormsOf(row),
   );
 
   // ── the instructions: their own object, in their own file ───────────

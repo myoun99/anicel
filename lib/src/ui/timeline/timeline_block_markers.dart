@@ -2,13 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../../models/block_marker.dart';
 import '../../models/layer.dart';
+import '../../models/layer_id.dart';
 import '../repaint_props.dart';
+import '../theme/app_theme.dart' show AppCursors;
 import '../theme/ruler_marker_palette.dart';
 import '../widgets/app_tooltip.dart';
-import '../widgets/ellipsis_text.dart' show PressesGoThrough;
 import 'axis_turn.dart';
 import 'ruler_marker_layer.dart' show rulerMarkerOutline;
 import 'timeline_beat_lines.dart' show timelineBlockPaperShape;
+import 'timeline_cut_end_handle.dart' show WholeFramesGrip;
 import 'timeline_frame_geometry.dart';
 import 'timeline_frame_span_layout.dart';
 
@@ -30,8 +32,10 @@ import 'timeline_frame_span_layout.dart';
 /// ruler marker's own ([rulerMarkerOutline]) in its colour, across where
 /// [across] says, cut to its block's paper.
 ///
-/// A hover on one shows its words; a press goes through to the cell under
-/// it, as a block warning's does ([PressesGoThrough]).
+/// A hover on one shows its words, and it is dragged by the whole-frames
+/// grip as a ruler's marker is (I-186-Q3), through the verbs its panel
+/// hands down ([BlockMarkerDragScope]). Laid inside its row's presses
+/// (`timelineRowCellsPaintArea`), a tap on it is its cell's.
 List<Widget> timelineRowBlockMarkers({
   required Layer layer,
   required int frameStartIndex,
@@ -58,6 +62,7 @@ List<Widget> timelineRowBlockMarkers({
               ),
               child: _BlockMarkerRibbon(
                 marker: marker,
+                layerId: layer.id,
                 painter: BlockMarkerRibbonPainter(
                   geometry: geometry,
                   frame: start + offset,
@@ -72,29 +77,96 @@ List<Widget> timelineRowBlockMarkers({
           ),
 ];
 
+/// What a panel hands its rows to drag their blocks' markers (I-186-Q3):
+/// the marker on a row's frame — the panel's axis, as the press found it —
+/// moved by whole frames.
+typedef BlockMarkerDragVerbs = ({
+  bool Function(LayerId layerId, int frame) onBegin,
+  ValueChanged<int> onUpdate,
+  VoidCallback onEnd,
+  VoidCallback onCancel,
+});
+
+/// The [BlockMarkerDragVerbs] of the panel below — read at the press, as
+/// its press menu's are (`PressMenuScope`). Where none stands above, a
+/// marker is not dragged.
+class BlockMarkerDragScope extends InheritedWidget {
+  const BlockMarkerDragScope({
+    super.key,
+    required this.verbs,
+    required super.child,
+  });
+
+  final BlockMarkerDragVerbs verbs;
+
+  static BlockMarkerDragVerbs? maybeOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<BlockMarkerDragScope>()?.verbs;
+
+  @override
+  bool updateShouldNotify(BlockMarkerDragScope oldWidget) => false;
+}
+
+/// One marker in its cell's box: the ribbon in its band across, and the
+/// grip the band is — the rest of the cell stays the cell's.
 class _BlockMarkerRibbon extends StatelessWidget {
-  const _BlockMarkerRibbon({required this.marker, required this.painter});
+  const _BlockMarkerRibbon({
+    required this.marker,
+    required this.layerId,
+    required this.painter,
+  });
 
   final BlockMarker marker;
+  final LayerId layerId;
   final BlockMarkerRibbonPainter painter;
 
   @override
   Widget build(BuildContext context) {
-    final ribbon = CustomPaint(painter: painter);
-    return PressesGoThrough(
-      child: marker.text.isEmpty
-          ? ribbon
-          : AppTooltip(
-              message: marker.text,
-              triggerMode: TooltipTriggerMode.manual,
-              child: ribbon,
-            ),
+    final axis = painter.axis;
+    final across = painter.across;
+    BlockMarkerDragVerbs? verbs() => BlockMarkerDragScope.maybeOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // 🚨A PRESS ON A MARKER IS THE MARKER'S — the ruler marker's law
+        // (I-169): the strong claim, so a tap on the band picks no cell;
+        // the double click stays the cell's, as the ruler's does.
+        final ribbon = WholeFramesGrip(
+          axis: axis,
+          // The cell the span laid, at this zoom.
+          cellExtent: extentAlong(axis, constraints.biggest),
+          cursor: AppCursors.pressWhen(live: true),
+          onBegin: () => verbs()?.onBegin(layerId, painter.frame) ?? false,
+          onUpdate: (frames) => verbs()?.onUpdate(frames),
+          onEnd: () => verbs()?.onEnd(),
+          onCancel: () => verbs()?.onCancel(),
+          child: CustomPaint(painter: painter),
+        );
+        return Padding(
+          padding: axis == Axis.horizontal
+              ? EdgeInsets.only(
+                  top: across.from,
+                  bottom: painter.crossAxisExtent - across.to,
+                )
+              : EdgeInsets.only(
+                  left: across.from,
+                  right: painter.crossAxisExtent - across.to,
+                ),
+          // 🚨The hover alone summons the words: a hold on a marker is its
+          // cell's menu (I-188), which a tooltip's own press would take.
+          child: marker.text.isEmpty
+              ? ribbon
+              : AppTooltip(
+                  message: marker.text,
+                  triggerMode: TooltipTriggerMode.manual,
+                  child: ribbon,
+                ),
+        );
+      },
     );
   }
 }
 
-/// One block marker's ribbon in the box of its cell: the ruler marker's
-/// outline across [across], cut to the paper of its [block] — the block
+/// One block marker's ribbon in its band of its cell ([across]): the ruler
+/// marker's outline, cut to the paper of its [block] — the block
 /// paper's one shape ([timelineBlockPaperShape], F-270: 「바탕색 실루엣이
 /// 블록이랑 딱 맞춰서」), so a marker on a block's first or last cell keeps
 /// to the block's rounded corner and has no silhouette of its own to get
@@ -129,19 +201,12 @@ class BlockMarkerRibbonPainter extends CustomPainter with RepaintOnProps {
       along: frames.edgeAt(block.endExclusive) - frames.edgeAt(block.start),
       rowExtent: crossAxisExtent,
       frameCellExtent: frames.frameCellExtent,
-    ).shift(offsetAlong(axis, along: blockStart, across: 0));
+    ).shift(offsetAlong(axis, along: blockStart, across: -across.from));
     canvas
       ..save()
       ..clipRRect(paper)
       ..drawPath(
-        rulerMarkerOutline(
-          axis,
-          rectAlong(
-            axis,
-            along: (from: 0, to: extentAlong(axis, size)),
-            across: across,
-          ),
-        ),
+        rulerMarkerOutline(axis, Offset.zero & size),
         Paint()..color = color,
       )
       ..restore();

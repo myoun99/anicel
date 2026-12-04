@@ -271,6 +271,13 @@ class TimelineController {
     int frameIndex, {
     required BlockMarker marker,
   }) => _marks.replaceMarkerOnRowAt(layerId, frameIndex, marker: marker);
+  Layer? layerWithMarkerMoved(
+    LayerId layerId, {
+    required int from,
+    required int to,
+  }) => _marks.layerWithMarkerMoved(layerId, from: from, to: to);
+  void moveMarker(LayerId layerId, {required int from, required int to}) =>
+      _marks.moveMarker(layerId, from: from, to: to);
   Map<LayerId, List<int>> markerFramesInBand({
     required Iterable<LayerId> layerIds,
     required int startIndex,
