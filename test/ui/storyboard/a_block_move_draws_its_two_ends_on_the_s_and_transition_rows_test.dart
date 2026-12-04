@@ -32,10 +32,30 @@ import '../../helpers/storyboard_host.dart';
 /// moves, and meets the O.L that stays as a cel meets its neighbour.
 const _trackId = TrackId('ends-s-track');
 const _se = LayerId('ends-s-1');
+const _se2 = LayerId('ends-s-2');
 
-/// One cut, [0,16). S1 holds a sound at [2,5); the transition row an O.L
-/// at [2,5) and one that stays at [8,10).
-Project _project() => Project(
+/// An S row of [id] holding [sounds] — `start: (name, length)`.
+Layer _sRow(LayerId id, Map<int, (String, int)> sounds) => Layer(
+  id: id,
+  name: id.value,
+  kind: LayerKind.se,
+  frames: [
+    for (final (name, length) in sounds.values)
+      Frame(id: FrameId(name), duration: length, name: name),
+  ],
+  timeline: {
+    for (final MapEntry(key: start, value: (name, length)) in sounds.entries)
+      start: TimelineExposure.drawing(FrameId(name), length: length),
+  },
+);
+
+/// One cut, [0,16): S1 and S2 holding [s1] and [s2], and the transition row
+/// [spans].
+Project _project({
+  required Map<int, (String, int)> s1,
+  Map<int, (String, int)> s2 = const {},
+  Map<int, InstructionEvent> spans = const {},
+}) => Project(
   id: const ProjectId('ends-s-project'),
   name: 'Ends S',
   createdAt: DateTime.utc(2026, 12, 5),
@@ -59,29 +79,14 @@ Project _project() => Project(
           ],
         ),
       ],
-      seLayers: [
-        Layer(
-          id: _se,
-          name: 'S1',
-          kind: LayerKind.se,
-          frames: [
-            Frame(id: const FrameId('se-one'), duration: 3, name: 'One!'),
-          ],
-          timeline: const {
-            2: TimelineExposure.drawing(FrameId('se-one'), length: 3),
-          },
-        ),
-      ],
+      seLayers: [_sRow(_se, s1), _sRow(_se2, s2)],
       transitionLayer: Layer(
         id: transitionLayerIdForTrack(_trackId),
         name: 'Transition',
         frames: const [],
         timeline: const {},
         kind: LayerKind.transition,
-        instructions: {
-          2: const InstructionEvent(instructionId: 'ol', length: 3),
-          8: const InstructionEvent(instructionId: 'ol', length: 2),
-        },
+        instructions: spans,
       ),
     ),
   ],
@@ -89,18 +94,31 @@ Project _project() => Project(
 
 void main() {
   Finder line(String key) => find.byKey(ValueKey<String>(key));
+  Color colourOf(WidgetTester tester, Finder found) =>
+      tester.widget<ColoredBox>(found).color;
+  double ppfOf(WidgetTester tester) => tester
+      .widget<StoryboardPanel>(find.byType(StoryboardPanel))
+      .pixelsPerFrame;
 
-  testWidgets('the sound and the O.L carried three frames meet the O.L that '
-      'stays: that end is lit, the other plain', (tester) async {
+  testWidgets('the sound carried past the O.L sets the outer end; the O.L '
+      'that meets the one staying gets a line on its row alone', (
+    tester,
+  ) async {
     final session = await pumpStoryboardHost(
       tester,
-      _project(),
+      _project(
+        s1: {2: ('one', 4)},
+        spans: const {
+          2: InstructionEvent(instructionId: 'ol', length: 3),
+          8: InstructionEvent(instructionId: 'ol', length: 2),
+        },
+      ),
       surface: const Size(1900, 800),
     );
     session.updateTrackRowRangeSelectionByFrame(
       layerId: _se,
       anchorGlobalFrame: 2,
-      headGlobalFrame: 4,
+      headGlobalFrame: 5,
       spanRows: [
         LayerRowAddress(transitionLayerIdForTrack(_trackId)),
         const LayerRowAddress(_se),
@@ -113,28 +131,67 @@ void main() {
     );
     await tester.pump();
 
-    final ppf = tester
-        .widget<StoryboardPanel>(find.byType(StoryboardPanel))
-        .pixelsPerFrame;
+    final ppf = ppfOf(tester);
     final start = tester.getRect(line('block-move-start'));
     final end = tester.getRect(line('block-move-end'));
     expect(
       (end.center.dx - start.center.dx) / ppf,
-      closeTo(3, 1 / 6),
-      reason: 'the ends of [5,8)',
+      closeTo(4, 1 / 6),
+      reason: 'the sound\'s [5,9) — the O.L ends a frame short',
     );
     expect(
-      tester.widget<ColoredBox>(line('block-move-start')).color,
+      colourOf(tester, line('block-move-end')),
       timelineSelectedFrameBorderColor,
+      reason: 'the sound meets nothing on S1',
     );
+    final touch = find.byWidgetPredicate(
+      (widget) =>
+          widget.key is ValueKey<String> &&
+          (widget.key! as ValueKey<String>).value.startsWith(
+            'block-move-touch-',
+          ),
+    );
+    expect(touch, findsOneWidget, reason: 'the O.L meets the one at 8');
     expect(
-      tester.widget<ColoredBox>(line('block-move-end')).color,
-      AppColors.snapLine,
-      reason: 'the O.L carried meets the one at 8',
+      (tester.getRect(touch).center.dx - start.center.dx) / ppf,
+      closeTo(3, 1 / 6),
     );
+    expect(colourOf(tester, touch), AppColors.snapLine);
 
     session.rangeMove.endFrameRangeMoveDrag();
     await tester.pump();
     expect(line('block-move-end'), findsNothing);
+  });
+
+  testWidgets('⛔a sound the hop sent back to a row outside its band is not '
+      'one it carries — it meets a neighbour there, and lights nothing', (
+    tester,
+  ) async {
+    // S1's 'a' hops onto S2, where it lands on 'b': 'b' goes back to S1 on
+    // its own frames, beside 'n' — and the band is S2's alone.
+    final session = await pumpStoryboardHost(
+      tester,
+      _project(s1: {2: ('a', 3), 5: ('n', 2)}, s2: {2: ('b', 3)}),
+      surface: const Size(1900, 800),
+    );
+    session.updateTrackRowRangeSelectionByFrame(
+      layerId: _se,
+      anchorGlobalFrame: 2,
+      headGlobalFrame: 4,
+      spanRows: [const LayerRowAddress(_se)],
+    );
+    expect(session.rangeMove.beginTrackRangeMoveDrag(_se), isTrue);
+    session.rangeMove.updateFrameRangeMoveDrag(
+      frameDelta: 0,
+      targetLayerId: _se2,
+    );
+    await tester.pump();
+
+    expect(
+      colourOf(tester, line('block-move-end')),
+      timelineSelectedFrameBorderColor,
+      reason: '\'a\' meets nothing on S2',
+    );
+    session.rangeMove.endFrameRangeMoveDrag();
   });
 }
