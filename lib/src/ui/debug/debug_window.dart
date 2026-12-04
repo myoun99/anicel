@@ -754,6 +754,7 @@ List<String> everyLine(DebugReading reading) => [
   ...memoryColumnLines(reading),
   ...systemLines(reading.paths),
   ...InputInspectorPanel.textLines(),
+  ...cacheLines(reading),
 ];
 
 /// The time column's lines: the frame clock's, the screens', the GPU's,
@@ -775,7 +776,7 @@ List<String> timeLines(DebugReading reading) {
 
 /// The memory column's lines: the census's, what the newest stroke did by
 /// the span — counted with this window shut too ([StrokeByTheSpan]) —,
-/// then the pointer, the strokes and the caches.
+/// then the pointer and the strokes.
 List<String> memoryColumnLines(DebugReading reading) {
   final stats = reading.stats;
   return [
@@ -783,12 +784,22 @@ List<String> memoryColumnLines(DebugReading reading) {
     blocksLine(reading.blocks),
     ...reading.budgets,
     ...reading.stroke,
-    if (stats != null) ...[
-      ...FrameStatsLines.stroke(stats),
-      ...FrameStatsLines.caches(stats),
-    ],
+    if (stats != null) ...FrameStatsLines.stroke(stats),
   ];
 }
+
+/// Flutter's caches and the surfaces out of its hands — under the input
+/// inspector's panel, at the system column's foot.
+///
+/// ↩️They stood at the memory column's foot until F-642's three span rows
+/// (d047a617b, 2026-12-04) ran that column 8 px past the Galaxy Tab's
+/// screen (관제 2026-11-24: 「갤탭 한 화면에 잘림 없이」); the system
+/// column had the room. Under the panel, not over it: they come with the
+/// first frame's figures, and the panel's buttons do not move when they
+/// do.
+List<String> cacheLines(DebugReading reading) => [
+  if (reading.stats case final stats?) ...FrameStatsLines.caches(stats),
+];
 
 /// What the app runs on: the report Preferences ▸ System shows
 /// ([collectRuntimePathReport] — the same code), a line each.
@@ -927,8 +938,9 @@ class _MemoryColumn extends StatelessWidget {
 
 /// What the app runs on and what the platform delivers: the runtime path
 /// report, the probe of whether Flutter shows the bytes the engine wrote,
-/// and the input inspector's panel — its size its own (canvas base,
-/// 2026-11-24: 「바깥 틀 없음 · 폭 560 × 26줄」).
+/// the input inspector's panel — its size its own (canvas base,
+/// 2026-11-24: 「바깥 틀 없음 · 폭 560 × 26줄」) — and Flutter's caches
+/// ([cacheLines]).
 class _SystemColumn extends StatelessWidget {
   const _SystemColumn({required this.reading});
 
@@ -948,6 +960,7 @@ class _SystemColumn extends StatelessWidget {
           ),
         ),
         const InputInspectorPanel(),
+        IgnorePointer(child: _Lines(cacheLines(reading))),
       ],
     );
   }
