@@ -388,7 +388,7 @@ class ActiveStrokeOverlayModel extends ChangeNotifier {
   /// ([StrokeDid.cleared]).
   void _countedIfEmptied(bool showed) {
     if (showed && _shown.isEmpty) {
-      StrokeByTheSpan.did(StrokeDid.cleared);
+      StrokeByTheSpan.emptied();
     }
   }
 

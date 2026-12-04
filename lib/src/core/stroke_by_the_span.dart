@@ -138,6 +138,37 @@ abstract final class StrokeByTheSpan {
   static void did(StrokeDid what, [int times = 1]) =>
       didAt(what, _micros(), times);
 
+  /// The stroke's overlay came to show none of the tiles it showed
+  /// ([StrokeDid.cleared]) — the first time since the press kept with who
+  /// emptied it, the calls it came down nearest first ([lines]).
+  /// 🔬F-642 (검증/서피스 2026-12-04 09:3x, a Surface Pro 11, a profile
+  /// build of 9ba0eac82): a rectangle dragged 0.45 s and held went from the
+  /// screen as the overlay emptied at its press +1150–1200 ms, six of six,
+  /// a rest's copies here just before it — and in a widget test held as
+  /// long, nothing emptied it till it landed.
+  static void emptied() {
+    did(StrokeDid.cleared);
+    final at = _pressedAt;
+    if (at != null && _emptiedFirst == null) {
+      _emptiedFirst = (
+        after: _micros() - at,
+        by: _callersOf(StackTrace.current),
+      );
+    }
+  }
+
+  /// How long after the press the overlay first emptied, and who emptied
+  /// it ([emptied]) — none till it does.
+  static ({int after, String by})? _emptiedFirst;
+
+  /// The calls [trace] came down, nearest first — past [emptied] and the
+  /// one that told it, six of them: what its frames name.
+  static String _callersOf(StackTrace trace) => [
+    for (final frame in trace.toString().split('\n'))
+      if (RegExp(r'^#\d+\s+(.+?) \(').firstMatch(frame) case final named?)
+        named.group(1)!,
+  ].skip(2).take(6).join(' < ');
+
   /// [what] happened at [micros] of the wall's clock, [times] over:
   /// counted in the span it fell in — nothing of what came before the
   /// press, past the last span, or with no stroke pressed yet.
@@ -165,6 +196,10 @@ abstract final class StrokeByTheSpan {
         'lift ${_liftedAfter == null ? '—' : '${_liftedAfter! ~/ 1000} ms'}',
     for (final what in StrokeDid.values)
       ' ${what.row.padRight(7)}${_row(what).map(_mark).join()}',
+    ' emptied by ${switch (_emptiedFirst) {
+      null => '—',
+      (:final after, :final by) => '+${after ~/ 1000} ms  $by',
+    }}',
   ];
 
   static String _mark(int count) => switch (count) {
@@ -177,6 +212,7 @@ abstract final class StrokeByTheSpan {
   static void forget() {
     _pressedAt = null;
     _liftedAfter = null;
+    _emptiedFirst = null;
     zeroBytes(_counted.buffer.asUint8List());
   }
 }

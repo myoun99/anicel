@@ -39,6 +39,9 @@ void main() {
 
   int cleared() => StrokeByTheSpan.counted(StrokeDid.cleared).first;
 
+  /// Who the span says emptied the overlay first ([StrokeByTheSpan.emptied]).
+  String emptiedBy() => StrokeByTheSpan.lines().last;
+
   test('an overlay that showed tiles and is reset is counted emptied; one '
       'that showed none is not', () {
     overlayOn().reset();
@@ -49,6 +52,7 @@ void main() {
     model.reset();
 
     expect(cleared(), 1);
+    expect(emptiedBy(), contains('+0 ms  ActiveStrokeOverlayModel.reset < '));
   });
 
   test('a stroke staged with no tile, shown in place of tiles shown, is '
@@ -59,5 +63,9 @@ void main() {
 
     expect(model.shownTiles, isEmpty, reason: '⛔premise: it emptied');
     expect(cleared(), 1);
+    expect(
+      emptiedBy(),
+      contains('+0 ms  ActiveStrokeOverlayModel.showStaged < '),
+    );
   });
 }

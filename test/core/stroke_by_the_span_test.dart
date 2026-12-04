@@ -33,7 +33,8 @@ void main() {
 
     final lines = StrokeByTheSpan.lines();
     expect(lines.first, 'STROKE  by 50 ms  lift —');
-    expect(lines, hasLength(1 + StrokeDid.values.length));
+    expect(lines, hasLength(1 + StrokeDid.values.length + 1));
+    expect(lines.last, ' emptied by —');
     for (final what in StrokeDid.values) {
       expect(
         rowOf(what),
@@ -128,4 +129,33 @@ void main() {
     StrokeByTheSpan.did(StrokeDid.up);
     expect(StrokeByTheSpan.counted(StrokeDid.up).first, 1);
   });
+
+  // 🔬F-642 (검증/서피스 2026-12-04 09:3x): a held rectangle went from the
+  // screen as its overlay emptied, and the rows said when alone.
+  test('the overlay emptied is counted, and the first time since the press '
+      'is written with how long after it came and who emptied it — none '
+      'before a press, none after a press anew', () {
+    _emptiedBy();
+    expect(StrokeByTheSpan.lines().last, ' emptied by —');
+
+    StrokeByTheSpan.pressed();
+    now = pressedAt + span * 23 + 1234;
+    _emptiedBy();
+    now = pressedAt + span * 40;
+    StrokeByTheSpan.emptied();
+
+    expect(StrokeByTheSpan.counted(StrokeDid.cleared)[23], 1);
+    expect(StrokeByTheSpan.counted(StrokeDid.cleared)[40], 1);
+    final line = StrokeByTheSpan.lines().last;
+    expect(line, startsWith(' emptied by +1151 ms  _emptiedBy < '));
+
+    StrokeByTheSpan.pressed();
+    expect(StrokeByTheSpan.lines().last, ' emptied by —');
+  });
 }
+
+/// Empties the overlay as [_toldBy] tells it, a call down.
+void _emptiedBy() => _toldBy();
+
+/// What tells the span the overlay emptied (the overlay's own, in the app).
+void _toldBy() => StrokeByTheSpan.emptied();
