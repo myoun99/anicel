@@ -265,9 +265,9 @@ class _StoryboardStanding {
   }
 
   /// The unit under [frame] on a layer row of the track: what a click there
-  /// selects ([trackRowMaterialBlocks] — its sound, its span or its panel,
-  /// else the one cell), read off the row as it is shown: through a drag,
-  /// previewed (H12); while a take rolls, the take.
+  /// selects ([standingUnitOnRow] — its sound, its span or its panel, else
+  /// the one cell: a cut's row's law), read off the row as it is shown:
+  /// through a drag, previewed (H12); while a take rolls, the take.
   ///
   /// The CONTE row is shown as the cuts' conte layers on the track's axis
   /// ([trackConteRowShown]), on the cuts as a drag in flight lays them — so
@@ -279,26 +279,20 @@ class _StoryboardStanding {
   ) {
     final conteRow = trackConteRowOf(layerId);
     if (conteRow != null) {
-      return standingUnitAt(
-        lanes: [
-          trackRowMaterialBlocks(
-            trackConteRowShown(
-              track.id,
-              _cutsAsShownOn(track),
-              seat: conteRow.seat,
-            ),
-            spans: false,
-          ),
-        ],
-        index: frame,
+      return standingUnitOnRow(
+        trackConteRowShown(
+          track.id,
+          _cutsAsShownOn(track),
+          seat: conteRow.seat,
+        ),
+        frame,
       );
     }
-    final spans = layerId == track.transitionLayer.id;
     var shown = timelineDragPreviewGlobalLayerFor(
       _state.widget.dragPreview?.value,
       layerId,
     );
-    if (shown == null && spans) {
+    if (shown == null && layerId == track.transitionLayer.id) {
       shown = track.transitionLayer;
     }
     for (var slot = 0; shown == null && slot < _seSlotCount(track); slot++) {
@@ -306,10 +300,9 @@ class _StoryboardStanding {
         shown = _state._seDisplayAt(track, slot);
       }
     }
-    return standingUnitAt(
-      lanes: [if (shown != null) trackRowMaterialBlocks(shown, spans: spans)],
-      index: frame,
-    );
+    return shown == null
+        ? standingUnitAt(lanes: const [], index: frame)
+        : standingUnitOnRow(shown, frame);
   }
 
   /// [track]'s cuts on its axis as the panel shows them now — re-timed by a

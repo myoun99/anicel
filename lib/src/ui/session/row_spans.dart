@@ -1,7 +1,7 @@
 import '../../models/cut_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
-import '../../models/timeline_frame_range.dart' show exposureBlockAt;
+import '../../models/timeline_frame_range.dart' show rowBlockLanes;
 import '../../models/range_snap.dart';
 import '../../models/timeline_row_address.dart';
 import '../../models/track_conte_row.dart' show trackConteRowOf;
@@ -9,32 +9,12 @@ import '../../models/track_frame_axis.dart';
 import '../../models/track_id.dart';
 import '../../services/playback/playback_frame_mapping.dart';
 import '../storyboard_layer_policy.dart' show trackConteRowShown;
-import '../timeline/instruction_span_editing.dart';
 import 'folder_bands.dart';
 import 'project_settings.dart';
 import 'session_roles.dart';
 import 'track_se_display.dart';
 import 'transitions.dart';
 
-/// The blocks a track-owned row's [material] makes, as a snap lane: a sound
-/// row's sounds, or — [spans] — the transition row's spans. One reading for
-/// the select-drag that snaps to them and the standing wash that stands on
-/// them (F-248), so a row cannot select one block and stand on another.
-RangeBlockAt trackRowMaterialBlocks(Layer material, {required bool spans}) =>
-    spans
-    ? (index) {
-        final covering = instructionSpanCovering(
-          material.instructions,
-          index,
-        );
-        return covering == null
-            ? null
-            : RangeBlock(
-                startIndex: covering.key,
-                endIndexExclusive: covering.key + covering.value.length,
-              );
-      }
-    : (index) => exposureBlockAt(material, index);
 
 /// WHAT A ROW SPANS — where a row's material starts and ends, and what a
 /// range drag over it may snap to.
@@ -52,7 +32,7 @@ RangeBlockAt trackRowMaterialBlocks(Layer material, {required bool spans}) =>
 ///
 /// 🚨TWO LANES CARVED THIS SAME LAW OUT AT ONCE (2026-09-07): G3's row
 /// lane wrote `RowSpans` and G3's cut/track lane wrote `TrackSpans`, with
-/// [trackCutSpan], [trackRowAuthoredSpan] and [trackRowSnapLane] the same
+/// [trackCutSpan], [trackRowAuthoredSpan] and [trackRowSnapLanes] the same
 /// algorithm in both. `RowSpans` landed first and keeps the name;
 /// `TrackSpans` was deleted and the two reads only it had —
 /// [trackGlobalFrameOf] and [trackStackContributionsAt] — were carried
@@ -143,15 +123,17 @@ class RowSpans {
     return (startFrame: first, endFrameExclusive: lastExclusive);
   }
 
-  /// "Where does this row's blocks live" as a snap lane, or null for a row
-  /// that has none to snap to.
-  RangeBlock? Function(int)? trackRowSnapLane(
+  /// "Where does this row's blocks live" as snap lanes — none for a row
+  /// that has none to snap to. The cut row's are its cuts; every other
+  /// row's are what its material's blocks are ([rowBlockLanes], a cut's
+  /// row's law), read off the row as the track holds it.
+  List<RangeBlockAt> trackRowSnapLanes(
     TimelineRowAddress row,
     TrackFrameAxis axis,
   ) {
     switch (row) {
       case TrackRowAddress():
-        return axis.cutBlockAt;
+        return [axis.cutBlockAt];
       case LayerRowAddress(:final layerId):
         // A conte row snaps to its panels, cut by cut (I-73-cross-cut-
         // sweep) — as a cut's own row snaps to its blocks — read off the
@@ -164,32 +146,31 @@ class RowSpans {
         // a synced row stores no timeline — its panels are the conte's, as
         // the cut shows it: the sweep found none to snap to.
         if (trackConteRowOf(layerId) case (:final seat, :final trackId)) {
-          return trackRowMaterialBlocks(
+          return rowBlockLanes(
             trackConteRowShown(trackId, axis.entries, seat: seat),
-            spans: false,
           );
         }
         // Resolved on the row's OWN track: the active-track lookup left
         // every unselected track's sounds snapless.
         final layer = _trackSe.trackSeAnywhere(layerId)?.layer;
         if (layer != null) {
-          return trackRowMaterialBlocks(layer, spans: false);
+          return rowBlockLanes(layer);
         }
         // 🚨The transition row snaps to its SPANS, and a row with no snap lane
         // at all produced no span — which cleared the selection instead of
         // making one. Its blocks are instruction events rather than exposures,
-        // so the material differs and the shape does not.
+        // which its layer's lanes already say.
         final transition = _transitions
             .trackTransitionOwner(layerId)
             ?.transitionLayer;
         if (transition == null) {
-          return null;
+          return const [];
         }
-        return trackRowMaterialBlocks(transition, spans: true);
+        return rowBlockLanes(transition);
       case LaneRowAddress():
         // Lane keys are POINTS, not blocks — the lane domain's own rule
         // ("raw cells, no block snap"), so there is nothing to snap to.
-        return null;
+        return const [];
     }
   }
 

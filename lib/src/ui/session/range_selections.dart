@@ -500,7 +500,7 @@ class RangeSelections {
 
     final axis = _projectSettings.axisForTrack(trackId);
     final lanes = <RangeBlock? Function(int)>[
-      for (final row in spanned) ?_rowSpans.trackRowSnapLane(row, axis),
+      for (final row in spanned) ..._rowSpans.trackRowSnapLanes(row, axis),
     ];
     // 🚨No `lanes.isEmpty ? null` short-circuit. A span made only of LANE
     // rows has no block lane to snap against — the lane domain's own rule
@@ -1299,7 +1299,7 @@ class RangeSelections {
     final snapped = snapSpanToBlocks(
       lanes: [
         for (final row in onTrack.spanRows)
-          ?_rowSpans.trackRowSnapLane(row, axis),
+          ..._rowSpans.trackRowSnapLanes(row, axis),
       ],
       anchorIndex: onTrack.startFrame,
       headIndex: onTrack.endFrameExclusive - 1,

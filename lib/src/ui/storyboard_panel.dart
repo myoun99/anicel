@@ -252,7 +252,7 @@ import 'timeline/timeline_frame_range_gesture.dart'
 import '../models/storyboard_coverage.dart'
     show storyboardCoverageCells, storyboardDivisionKeys;
 import '../models/timeline_frame_range.dart'
-    show TimelineFrameRangeSelection, TimelineLaneSelection;
+    show TimelineFrameRangeSelection, TimelineLaneSelection, standingUnitOnRow;
 import '../models/timeline_row_address.dart'
     show LaneRowAddress, LayerRowAddress, TimelineRowAddress, TrackRowAddress;
 import '../models/track_frame_range.dart';
@@ -331,7 +331,6 @@ import 'layout/device_grid_scroll_controller.dart';
 import 'text/app_strings.dart' show AppText;
 import 'listenable_rebind.dart';
 import 'session/rail_legends.dart';
-import 'session/row_spans.dart' show trackRowMaterialBlocks;
 import 'sliced_value_listenable_builder.dart'
     show SlicedListenable, SlicedListenableBuilder;
 

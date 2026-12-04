@@ -9,10 +9,11 @@ import '../helpers/source_ledger.dart';
 ///
 /// Card copies-caught-the-professional-way ② (유저 2026-12-04 「사본같은건
 /// 프로들방식대로 잡고」): 「what a row's blocks are」 was answered by the cut
-/// rows' `_blockLanesOf` (exposures · instruction events · folder runs) and
-/// by the track rows' `RowSpans.trackRowSnapLane` in other words (card
+/// rows' lanes (exposures · instruction events · folder runs) and by the
+/// track rows' `RowSpans.trackRowSnapLane` in other words (card
 /// conte-band-pixel-verbs-and-attach-snap), and the copy ratchet, which
-/// sees text, saw neither. A second assembly of a law has to take the law's
+/// sees text, saw neither. Both ask `rowBlockLanes` since card
+/// a-track-row-s-blocks-are-assembled-twice ②. A second assembly of a law has to take the law's
 /// materials in hand, so the materials' users are where it shows; a new one
 /// goes red until it says, here, what it builds.
 ///
@@ -20,9 +21,9 @@ import '../helpers/source_ledger.dart';
 /// conte band fix) `row_spans.dart` takes `exposureBlockAt` outside its
 /// file — the track rows' assembly beside the cut rows' one.
 /// ⚠️A copy that re-derives a material instead of calling it is not seen
-/// by the call — `trackRowMaterialBlocks`' span branch reads the covering
-/// event itself where `instructionBlockAt` takes the union — it shows only
-/// because its file is listed for another material (③ is for that).
+/// by the call — `trackRowMaterialBlocks`' span branch read the covering
+/// event itself where `instructionBlockAt` takes the union — it showed only
+/// because its file was listed for another material (③ is for that).
 ///
 /// A use is a call or a tear-off by name; imports and comments are cut
 /// off. 3의 규칙 (CLAUDE.md 절대명령 1): a user listed here is a candidate,
@@ -44,8 +45,8 @@ void main() {
       {for (final MapEntry(:key, :value) in _users.entries) key: value.$1},
       grew:
           'a file takes a block lane\'s raw material in hand — ask the law '
-          'that assembles it (snapSpanToRowsBlocks, standingUnitOnRow, '
-          'RowSpans.trackRowSnapLane …), or put it in the ledger with what '
+          'that assembles it (rowBlockLanes, snapSpanToRowsBlocks, '
+          'standingUnitOnRow …), or put it in the ledger with what '
           'it builds that the law does not',
       paidOff: 'these use less now — lower their count, or take them off',
       hits: hits,
@@ -104,7 +105,6 @@ const _materials = {
   'aggregateRunBlockAt': 'lib/src/models/timeline_frame_range.dart',
 
   'conteRowPieces': 'lib/src/ui/storyboard_layer_policy.dart',
-  'trackRowMaterialBlocks': 'lib/src/ui/session/row_spans.dart',
   'snapSpanToBlocks': 'lib/src/models/range_snap.dart',
   'standingUnitAt': 'lib/src/models/range_snap.dart',
   'cutBlockAt': 'lib/src/models/track_frame_axis.dart',
@@ -135,7 +135,7 @@ List<String> _uses(String path, String source) {
 const _users = <String, (int, String)>{
   'lib/src/models/timeline_frame_range.dart': (
     2,
-    'the CUT rows\' snap and standing unit: hands _blockLanesOf (exposures, '
+    'every row\'s snap and standing unit: hands rowBlockLanes (exposures, '
         'instruction events, folder runs) to the shared snap and standing '
         'rules',
   ),
@@ -155,27 +155,21 @@ const _users = <String, (int, String)>{
   'lib/src/ui/session/range_selections.dart': (
     3,
     'a track band\'s sweep and hold snap through the shared rule over '
-        'RowSpans.trackRowSnapLane\'s lanes; a band\'s conte row pieces',
+        'RowSpans.trackRowSnapLanes; a band\'s conte row pieces',
   ),
   'lib/src/ui/session/row_spans.dart': (
-    2,
-    '⚠️trackRowSnapLane assembles a TRACK row\'s lanes (cuts, the conte row '
-        'as shown — the one its standing wash stands on since '
-        'conte-band-pixel-verbs-and-attach-snap — and material exposures) '
-        'while _blockLanesOf assembles a cut row\'s, and its span branch '
-        'reads the covering event where instructionBlockAt takes the union '
-        '(card a-track-row-s-blocks-are-assembled-twice ②)',
+    1,
+    'the cut row on the track offers its cuts as its snap lane; every '
+        'other track row asks rowBlockLanes of its material',
   ),
   'lib/src/ui/session/track_axis_walk.dart': (
     1,
     'the storyboard\'s column step walks the track cut by cut',
   ),
   'lib/src/ui/storyboard/storyboard_standing.dart': (
-    4,
-    'the storyboard\'s standing unit reads a track row\'s lane — the conte '
-        'row as trackConteRowShown lays it, the one RowSpans.trackRowSnapLane '
-        'snaps to: one road since conte-band-pixel-verbs-and-attach-snap '
-        '(card a-track-row-s-blocks-are-assembled-twice ①)',
+    1,
+    'the storyboard\'s standing unit on a track row that shows nothing is '
+        'the one cell; a row that shows something asks standingUnitOnRow',
   ),
 
 };

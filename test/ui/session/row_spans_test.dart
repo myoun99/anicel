@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
+import 'package:anicel/src/models/range_snap.dart';
 import 'package:anicel/src/models/timeline_row_address.dart';
 import 'package:anicel/src/models/track_id.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -24,6 +25,11 @@ RowSpans rowSpansOf(EditorSessionManager session) => session.rowSpans;
 
 RangeSelections rangeSelectionsOf(EditorSessionManager session) =>
     session.rangeSelections;
+
+/// The block [lanes] name at [index]: the first lane that names one.
+RangeBlock? blockOf(List<RangeBlockAt> lanes, int index) => [
+  for (final lane in lanes) ?lane(index),
+].firstOrNull;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -101,12 +107,15 @@ void main() {
     final axis = s.trackFrameAxis();
 
     expect(
-      s.rowSpans.trackRowSnapLane(TrackRowAddress(s.selectedTrackId), axis),
-      isNotNull,
+      s.rowSpans.trackRowSnapLanes(TrackRowAddress(s.selectedTrackId), axis),
+      isNotEmpty,
     );
     expect(
-      s.rowSpans.trackRowSnapLane(LaneRowAddress(s.activeLayerId!, 'position'), axis),
-      isNull,
+      s.rowSpans.trackRowSnapLanes(
+        LaneRowAddress(s.activeLayerId!, 'position'),
+        axis,
+      ),
+      isEmpty,
     );
   });
 
@@ -168,10 +177,9 @@ void main() {
     final trackId = s.selectedTrackId;
     final axis = s.projectSettings.axisForTrack(trackId);
 
-    final lane = s.rowSpans.trackRowSnapLane(TrackRowAddress(trackId), axis);
-    expect(lane, isNotNull);
+    final lanes = s.rowSpans.trackRowSnapLanes(TrackRowAddress(trackId), axis);
     final first = axis.entries.first;
-    final block = lane!(first.startFrame);
+    final block = blockOf(lanes, first.startFrame);
     expect(block, isNotNull);
     expect(block!.startIndex, first.startFrame);
     expect(block.endIndexExclusive, first.endFrame);
@@ -184,16 +192,19 @@ void main() {
     s.selectFrameIndex(2);
     s.seEntries.createSeEntryAtCurrentFrame(name: 'boom', lengthFrames: 3);
 
-    final lane = s.rowSpans.trackRowSnapLane(
+    final lanes = s.rowSpans.trackRowSnapLanes(
       LayerRowAddress(se.id),
       s.projectSettings.axisForTrack(s.selectedTrackId),
     );
-    expect(lane, isNotNull);
-    final block = lane!(3);
+    final block = blockOf(lanes, 3);
     expect(block, isNotNull);
     expect(block!.startIndex, 2);
     expect(block.endIndexExclusive, 5);
-    expect(lane(20), isNull, reason: 'past the authored block there is none');
+    expect(
+      blockOf(lanes, 20),
+      isNull,
+      reason: 'past the authored block there is none',
+    );
   });
 
   test('a cut local frame reads back as its GLOBAL frame on the track axis',
