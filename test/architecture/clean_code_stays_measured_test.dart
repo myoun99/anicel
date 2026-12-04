@@ -1384,7 +1384,7 @@ void main() {
   /// the loudness it keeps and the IN/OUT row. ⛔Not folded into a record:
   /// each surface gives a different three or four of them, so a record
   /// would be built at every call for the fields it says. 🔬
-  /// `clean_code_diff` against master (`3810af733`), the lane rebased on
+  /// `clean_code_diff` against master (`201116d5b`), the lane rebased on
   /// it, names that one added and nothing gone.
   const wideSignatures = 476;
 
