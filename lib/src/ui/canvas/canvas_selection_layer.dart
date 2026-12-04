@@ -160,6 +160,9 @@ int debugFloatSurfacesMade = 0;
 /// ratio, from a corner, the eight ways, sharp corners.
 ShapeToolOptions _noShapeOptions() => const ShapeToolOptions();
 
+/// [CanvasSelectionLayer.polygonCorners] as nobody has set it.
+int _freshPolygonCorners() => RegularPolygonCorners.fresh;
+
 /// A menu's rows that the pill under a finished selection lays out as
 /// buttons of its own ([CanvasSelectionLayer.pillRows]): [rows] as the menu
 /// builds them, [closed] told when a row's own window goes with nothing
@@ -202,6 +205,7 @@ class CanvasSelectionLayer extends StatefulWidget {
     this.onDrawShape,
     this.onDrawShapeDragged,
     this.shapeOptions = _noShapeOptions,
+    this.polygonCorners = _freshPolygonCorners,
     this.onPressNeedsCel,
     this.guides,
     this.shiftLine,
@@ -374,6 +378,13 @@ class CanvasSelectionLayer extends StatefulWidget {
   /// lock, the line's step, from the centre), and the corners would have
   /// been the fourth of one form (I-190-Q1).
   final ShapeToolOptions Function() shapeOptions;
+
+  /// How many corners a regular polygon dragged now has — the tile of the
+  /// verb in hand's ([_shapeDrawnAsNow]), whichever verb: select, cut and
+  /// fill drag it as the shape tool does (🗣️I-190-Q3 「선택 · 자르기 ·
+  /// 채우기 타일 줄에도 같은 한 줄로」). Asked as the shape is drawn, for
+  /// [shapeOptions]' reason.
+  final int Function() polygonCorners;
 
   /// Asks the host for a cel to draw on, for a press of the SHAPE tool on a
   /// frame that has none: true when one was made, false when none could be
@@ -1232,7 +1243,9 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       travel >= InteractiveBrushEditCanvasView.kTouchStrokeCommitSlop;
 
   /// How the shape being drawn goes NOW ([ShapeDrawnAs]) — the shape tool's
-  /// alone; every other verb's drag is as dragged. Its ratio is kept by the
+  /// alone; every other verb's drag is as dragged, but for the corners of
+  /// its regular polygon, which are every verb's ([polygonCorners]). Its
+  /// ratio is kept by the
   /// tool's switch turned the other way round while the modifier is held —
   /// Shift, or the finger ([_aModifierFinger]). It is drawn from the centre
   /// by the switch turned the other way round while Alt is held (🗣️I-190-Q2:
@@ -1243,8 +1256,9 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// ⚠️Read at every move, like [_scaleModifierHeld] and for its reason:
   /// held before the press and pressed during the drag are one question.
   ShapeDrawnAs get _shapeDrawnAsNow {
+    final corners = widget.polygonCorners();
     if (widget.tool != CanvasSelectionTool.drawShape) {
-      return ShapeDrawnAs.dragged;
+      return ShapeDrawnAs(corners: corners);
     }
     final options = widget.shapeOptions();
     return ShapeDrawnAs(
@@ -1252,6 +1266,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       lineStep: options.snapAngle,
       fromCenter: options.fromCenter != ModifierKeys.isAltPressed,
       roundness: options.roundness,
+      corners: corners,
     );
   }
 
@@ -4012,6 +4027,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   bool get _tapsVertices => switch (widget.shapeKind) {
     CanvasShapeKind.rect => false,
     CanvasShapeKind.ellipse => false,
+    CanvasShapeKind.regularPolygon => false,
     CanvasShapeKind.lasso => false,
     CanvasShapeKind.polygon => true,
     CanvasShapeKind.line => false,

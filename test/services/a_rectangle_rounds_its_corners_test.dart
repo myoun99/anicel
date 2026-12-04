@@ -21,18 +21,18 @@ void main() {
   ];
 
   group('the radius each way tells', () {
-    test('by ratio, a per cent of the shorter side — 50 its half circle', () {
+    test('by ratio, a per cent of twice the roundest the outline can take '
+        '— 50 that roundest itself', () {
       const half = CornerRoundness(by: CornerRoundnessBy.ratio, ratio: 50);
-      expect(half.radiusFor(200, 60), 30);
-      expect(half.radiusFor(-60, 200), 30, reason: 'a box dragged either way');
+      expect(half.radiusFor(30), 30);
       const tenth = CornerRoundness(by: CornerRoundnessBy.ratio, ratio: 10);
-      expect(tenth.radiusFor(200, 60), closeTo(6, 1e-9));
+      expect(tenth.radiusFor(30), closeTo(6, 1e-9));
     });
 
     test('by length, the radius itself, whatever the size', () {
       const twenty = CornerRoundness(length: 20);
-      expect(twenty.radiusFor(200, 60), 20);
-      expect(twenty.radiusFor(30, 30), 20, reason: 'the outline stops it');
+      expect(twenty.radiusFor(30), 20);
+      expect(twenty.radiusFor(15), 20, reason: 'the outline stops it');
     });
 
     test('each way keeps its own value, and turning between them reads '
@@ -140,6 +140,28 @@ void main() {
       }
     });
 
+    test('by ratio, 50 is half the shorter side — a half circle there — '
+        'whichever way the box was dragged', () {
+      const half = CornerRoundness(by: CornerRoundnessBy.ratio, ratio: 50);
+      final places = placesOf(
+        CanvasSelectionShape.roundedRect(_box, roundness: half).points,
+      );
+      expectNear(places, placesOf(rounded(30).points));
+      final backwards = placesOf(
+        CanvasSelectionShape.roundedRect(
+          Rect.fromLTRB(_box.right, _box.bottom, _box.left, _box.top),
+          roundness: half,
+        ).points,
+      );
+      int byPlace((double, double) a, (double, double) b) =>
+          a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2);
+      List<(double, double)> sorted(List<(double, double)> all) => [
+        for (final (x, y) in all)
+          ((x * 1e6).roundToDouble() / 1e6, (y * 1e6).roundToDouble() / 1e6),
+      ]..sort(byPlace);
+      expect(sorted(backwards), sorted(places));
+    });
+
     test('a radius past half the shorter side stops there, where two '
         'corners meet in one point', () {
       final most = rounded(1000);
@@ -206,7 +228,10 @@ void main() {
             roundness: CornerRoundness(by: CornerRoundnessBy.ratio, ratio: 25),
           ),
         );
-      expect(placesOf(drag.shape()!.points), placesOf(rounded(15).points));
+      expectNear(
+        placesOf(drag.shape()!.points),
+        placesOf(rounded(15).points),
+      );
     });
 
     test('it is asked at every move: the last move\'s rule draws', () {
@@ -225,9 +250,26 @@ void main() {
   });
 }
 
-/// The box from (100, 100) to (300, 160), its corners rounded by [radius].
+/// The box every outline here stands in.
+const Rect _box = Rect.fromLTRB(100, 100, 300, 160);
+
+/// [_box], its corners rounded by [radius].
 CanvasSelectionShape rounded(double radius) =>
     CanvasSelectionShape.roundedRect(
-      const Rect.fromLTRB(100, 100, 300, 160),
-      radius: radius,
+      _box,
+      roundness: CornerRoundness(length: radius),
     );
+
+/// [actual] and [expected] point by point, a billionth of a pixel apart at
+/// most — a radius told by ratio is a product, and may miss the one told
+/// in pixels by its last bit.
+void expectNear(
+  List<(double, double)> actual,
+  List<(double, double)> expected,
+) {
+  expect(actual, hasLength(expected.length));
+  for (var i = 0; i < actual.length; i += 1) {
+    expect(actual[i].$1, closeTo(expected[i].$1, 1e-9), reason: 'x of $i');
+    expect(actual[i].$2, closeTo(expected[i].$2, 1e-9), reason: 'y of $i');
+  }
+}

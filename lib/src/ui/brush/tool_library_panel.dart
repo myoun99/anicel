@@ -89,6 +89,7 @@ List<({SubToolPress press, Widget icon})> _shapeTiles(CanvasTool verb) => [
       icon: Icon(switch (shape) {
         CanvasShapeKind.rect => Icons.crop_square,
         CanvasShapeKind.ellipse => Icons.circle_outlined,
+        CanvasShapeKind.regularPolygon => Icons.pentagon_outlined,
         CanvasShapeKind.lasso => Icons.gesture,
         CanvasShapeKind.polygon => Icons.polyline_outlined,
         CanvasShapeKind.line => Icons.horizontal_rule,

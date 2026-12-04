@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import '../core/point_bounds.dart';
 import '../models/canvas_point.dart';
+import '../models/corner_roundness.dart';
 import '../models/pasteboard_bounds.dart';
 
 /// A selection region in canvas coordinates (P9): a closed polygon — the
@@ -113,48 +114,84 @@ class CanvasSelectionShape {
     return CanvasSelectionShape([
       ..._onArc(
         (x: centerX, y: centerY, radiusX: radiusX, radiusY: radiusY),
-        perTurn: segments,
-        from: 0,
-        to: segments - 1,
+        perTurn: segments.toDouble(),
+        steps: segments - 1,
       ),
     ]);
   }
 
-  /// The rectangle [box] with its corners rounded by [radius] (I-190-Q1,
-  /// `CornerRoundness.radiusFor`) — each corner a quarter of the circle of
-  /// that radius, walked by the ellipse's law and its code ([_onArc], sides
-  /// by [_ellipseSegments]: no chord sags half a pixel). The radius stops at
-  /// half the shorter side, where two corners meet (「작은 사각형에선
-  /// 반지름이 짧은 변의 절반에서 멈춥니다」); none is the rectangle.
+  /// The rectangle [box], clockwise on the screen from its top left, its
+  /// corners rounded as [roundness] tells (I-190-Q1, [roundedPolygon]).
   factory CanvasSelectionShape.roundedRect(
     ui.Rect box, {
-    required double radius,
-  }) {
-    final r = math.min(radius, box.shortestSide / 2);
-    if (!(r > 0)) {
-      return CanvasSelectionShape.rect(
-        left: box.left,
-        top: box.top,
-        right: box.right,
-        bottom: box.bottom,
+    required CornerRoundness roundness,
+  }) => CanvasSelectionShape.roundedPolygon([
+    CanvasPoint(x: box.left, y: box.top),
+    CanvasPoint(x: box.right, y: box.top),
+    CanvasPoint(x: box.right, y: box.bottom),
+    CanvasPoint(x: box.left, y: box.bottom),
+  ], roundness);
+
+  /// 「정다각형」 (I-190-Q3): the polygon of [corners] equal sides whose
+  /// corners stand on the ellipse inscribed in [box] — the first straight
+  /// up, the rest clockwise on the screen, placed by the ellipse's own walk
+  /// ([_onArc]) — its corners rounded as [roundness] tells
+  /// ([roundedPolygon]). In a square box its sides are all one length.
+  factory CanvasSelectionShape.regularPolygon(
+    ui.Rect box, {
+    required int corners,
+    CornerRoundness roundness = CornerRoundness.sharp,
+  }) => CanvasSelectionShape.roundedPolygon([
+    ..._onArc(
+      (
+        x: box.center.dx,
+        y: box.center.dy,
+        radiusX: box.width / 2,
+        radiusY: box.height / 2,
+      ),
+      from: -math.pi / 2,
+      perTurn: corners.toDouble(),
+      steps: corners - 1,
+    ),
+  ], roundness);
+
+  /// [corners] — an outline that turns one way all round, its corners in
+  /// order — each corner cut by the arc of the circle that touches its two
+  /// sides, of the radius [roundness] tells (`CornerRoundness.radiusFor`),
+  /// walked by the ellipse's law and its code ([_onArc], sides by
+  /// [_ellipseSegments]: no chord sags half a pixel).
+  ///
+  /// The radius stops at the ROUNDEST the outline takes: where the arcs of
+  /// two neighbouring corners meet on the side between them — on a
+  /// rectangle, half its shorter side (「작은 사각형에선 반지름이 짧은 변의
+  /// 절반에서 멈춥니다」). None is the outline as it stands, and so is one
+  /// with a side of no length, which has no way to turn.
+  ///
+  /// ↩️The rectangle's corners were walked by a quarter turn each, its own
+  /// code, until the regular polygon took the same law (🗣️I-190-Q3 「모서리
+  /// 둥글기(Q1)가 사각형과 같은 법으로」).
+  factory CanvasSelectionShape.roundedPolygon(
+    List<CanvasPoint> corners,
+    CornerRoundness roundness,
+  ) {
+    final turns = [
+      for (var i = 0; i < corners.length; i += 1) _Turn.at(corners, i),
+    ];
+    var roundest = double.infinity;
+    for (var i = 0; i < turns.length; i += 1) {
+      final next = turns[(i + 1) % turns.length];
+      roundest = math.min(
+        roundest,
+        turns[i].sideAhead / (turns[i].reachPerRadius + next.reachPerRadius),
       );
     }
-    final quarter = (_ellipseSegments(r) / 4).ceil();
-    // Clockwise on the screen from the top edge, as the rectangle goes.
-    final corners = [
-      (x: box.right - r, y: box.top + r, from: -quarter),
-      (x: box.right - r, y: box.bottom - r, from: 0),
-      (x: box.left + r, y: box.bottom - r, from: quarter),
-      (x: box.left + r, y: box.top + r, from: 2 * quarter),
-    ];
+    final radius = math.min(roundness.radiusFor(roundest), roundest);
+    if (!(radius > 0)) {
+      return CanvasSelectionShape(corners);
+    }
     final points = <CanvasPoint>[];
-    for (final corner in corners) {
-      for (final point in _onArc(
-        (x: corner.x, y: corner.y, radiusX: r, radiusY: r),
-        perTurn: 4 * quarter,
-        from: corner.from,
-        to: corner.from + quarter,
-      )) {
+    for (final turn in turns) {
+      for (final point in turn.arc(radius)) {
         // Where a side has no length left, two corners meet in one point.
         if (points.isEmpty || !_samePlace(points.last, point)) {
           points.add(point);
@@ -167,17 +204,18 @@ class CanvasSelectionShape {
     return CanvasSelectionShape(points);
   }
 
-  /// The points of [oval] — about ([x], [y]) — at the angles
-  /// `2π · i / perTurn`, i from [from] to [to]: the one way an outline here
-  /// walks a curve.
+  /// The points of [oval] — about ([x], [y]) — at the angle [from] and at
+  /// every `2π / perTurn` on from it, [steps] of them past it: the one way
+  /// an outline here walks a curve. A [perTurn] below zero walks the other
+  /// way round.
   static Iterable<CanvasPoint> _onArc(
     ({double x, double y, double radiusX, double radiusY}) oval, {
-    required int perTurn,
-    required int from,
-    required int to,
+    double from = 0,
+    required double perTurn,
+    required int steps,
   }) sync* {
-    for (var i = from; i <= to; i += 1) {
-      final angle = 2 * math.pi * i / perTurn;
+    for (var i = 0; i <= steps; i += 1) {
+      final angle = from + 2 * math.pi * i / perTurn;
       yield CanvasPoint(
         x: oval.x + oval.radiusX * math.cos(angle),
         y: oval.y + oval.radiusY * math.sin(angle),
@@ -366,3 +404,98 @@ CanvasPoint _crossing(_WallSide side, CanvasPoint a, CanvasPoint b) {
 /// outline pokes out of the wall, and cutting it again is not a no-op.
 double _between(double from, double to, double t) =>
     (from + (to - from) * t).clamp(math.min(from, to), math.max(from, to));
+
+/// One corner [CanvasSelectionShape.roundedPolygon] rounds: where it
+/// stands, the ways along its two sides, and how far along each the arc
+/// of a circle of radius 1 that touches both reaches.
+final class _Turn {
+  _Turn._({
+    required this.at,
+    required this.back,
+    required this.ahead,
+    required this.sideAhead,
+    required this.halfAngle,
+  }) : reachPerRadius = 1 / math.tan(halfAngle);
+
+  /// The corner [i] of [corners].
+  factory _Turn.at(List<CanvasPoint> corners, int i) {
+    final at = corners[i];
+    final before = corners[(i - 1 + corners.length) % corners.length];
+    final after = corners[(i + 1) % corners.length];
+    final back = _wayTo(at, before);
+    final ahead = _wayTo(at, after);
+    final cosine = (back.x * ahead.x + back.y * ahead.y).clamp(-1.0, 1.0);
+    return _Turn._(
+      at: at,
+      back: back,
+      ahead: ahead,
+      sideAhead: math.sqrt(
+        math.pow(after.x - at.x, 2) + math.pow(after.y - at.y, 2),
+      ),
+      halfAngle: math.acos(cosine) / 2,
+    );
+  }
+
+  final CanvasPoint at;
+
+  /// The ways from [at] to the corner before it and to the one after it.
+  final ({double x, double y}) back;
+  final ({double x, double y}) ahead;
+
+  /// The length of the side to the corner after it.
+  final double sideAhead;
+
+  /// Half the angle between its two sides.
+  final double halfAngle;
+
+  /// How far from [at] along each side the arc touches it, per unit of
+  /// radius.
+  final double reachPerRadius;
+
+  /// The arc of [radius] that cuts this corner, from the side behind to
+  /// the side ahead.
+  Iterable<CanvasPoint> arc(double radius) {
+    final reach = radius * reachPerRadius;
+    final toCentre = radius / math.sin(halfAngle);
+    final across = _wayTo(
+      CanvasPoint(x: 0, y: 0),
+      CanvasPoint(x: back.x + ahead.x, y: back.y + ahead.y),
+    );
+    final centre = (
+      x: at.x + across.x * toCentre,
+      y: at.y + across.y * toCentre,
+    );
+    double angleOf(({double x, double y}) way) => math.atan2(
+      at.y + way.y * reach - centre.y,
+      at.x + way.x * reach - centre.x,
+    );
+    final from = angleOf(back);
+    var sweep = angleOf(ahead) - from;
+    if (sweep > math.pi) {
+      sweep -= 2 * math.pi;
+    } else if (sweep <= -math.pi) {
+      sweep += 2 * math.pi;
+    }
+    final steps = math.max(
+      1,
+      (CanvasSelectionShape._ellipseSegments(radius) *
+              sweep.abs() /
+              (2 * math.pi))
+          .ceil(),
+    );
+    return CanvasSelectionShape._onArc(
+      (x: centre.x, y: centre.y, radiusX: radius, radiusY: radius),
+      from: from,
+      perTurn: 2 * math.pi * steps / sweep,
+      steps: steps,
+    );
+  }
+
+  /// The way from [from] to [to], of length 1.
+  static ({double x, double y}) _wayTo(CanvasPoint from, CanvasPoint to) {
+    final dx = to.x - from.x;
+    final dy = to.y - from.y;
+    final length = math.sqrt(dx * dx + dy * dy);
+    return (x: dx / length, y: dy / length);
+  }
+}

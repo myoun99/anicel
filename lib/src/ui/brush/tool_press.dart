@@ -161,6 +161,7 @@ String shapeTileLabel(
   return template.replaceAll('{shape}', switch (shape) {
     CanvasShapeKind.rect => s.toolShapeRect,
     CanvasShapeKind.ellipse => s.toolShapeEllipse,
+    CanvasShapeKind.regularPolygon => s.toolShapeRegularPolygon,
     CanvasShapeKind.lasso => s.toolShapeLasso,
     CanvasShapeKind.polygon => s.toolShapePolygon,
     CanvasShapeKind.line => s.toolShapeLine,

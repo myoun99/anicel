@@ -450,6 +450,18 @@ void main() {
             'from-center-switch',
           },
         ),
+        // Rounded as the rectangle (I-190-Q3).
+        (
+          shapeTool(shape: CanvasShapeKind.regularPolygon),
+          {
+            'part-line',
+            'type-brush',
+            'ratio-lock-switch',
+            'from-center-switch',
+            'roundness-by-length',
+            'roundness',
+          },
+        ),
         // A line has two ends and no box, so no centre to start from
         // (I-190-Q2 asked it of the rectangle and the ellipse) — and two
         // ends to carry heads (I-190-Q7).

@@ -51,13 +51,16 @@ typedef DrawnShapePath = ({List<CanvasPoint> points, bool closed});
 /// they come and go under the hand (H117): [keepsRatio] ends it where its
 /// ratio is kept ([ratioKeptEnd]), a line's angle in steps of [lineStep];
 /// [fromCenter] draws a box about the press (I-190-Q2); [roundness] rounds
-/// a rectangle's corners (I-190-Q1).
+/// a rectangle's corners and a regular polygon's (I-190-Q1 · Q3), whose
+/// [corners] are its tile's — every verb's, where the rest are the shape
+/// tool's alone (I-190-Q3 「선택 · 자르기 · 채우기 타일 줄에도」).
 class ShapeDrawnAs {
   const ShapeDrawnAs({
     this.keepsRatio = false,
     this.lineStep = ShapeToolOptions.defaultSnapAngle,
     this.fromCenter = false,
     this.roundness = CornerRoundness.sharp,
+    this.corners = RegularPolygonCorners.fresh,
   });
 
   /// As dragged: from the press to the hand.
@@ -67,6 +70,7 @@ class ShapeDrawnAs {
   final int lineStep;
   final bool fromCenter;
   final CornerRoundness roundness;
+  final int corners;
 }
 
 /// The carries [guides]' symmetry makes its copies by, in order — the first
@@ -250,6 +254,7 @@ final class MarqueeDrag extends SelectionDrag {
   static bool tracesPointerPath(CanvasShapeKind kind) => switch (kind) {
     CanvasShapeKind.rect => false,
     CanvasShapeKind.ellipse => false,
+    CanvasShapeKind.regularPolygon => false,
     CanvasShapeKind.lasso => true,
     CanvasShapeKind.polygon => false,
     CanvasShapeKind.line => false,
@@ -348,34 +353,46 @@ final class MarqueeDrag extends SelectionDrag {
         return null;
       case CanvasShapeKind.rect:
       case CanvasShapeKind.ellipse:
+      case CanvasShapeKind.regularPolygon:
         // A click (or a drag too small to have meant one) is degenerate for
-        // both box shapes — an ellipse in a 1px box is not a thinner
+        // every box shape — an ellipse in a 1px box is not a thinner
         // ellipse, it is nothing.
         if (_degenerate) {
           return null;
         }
-        return shapeKind == CanvasShapeKind.ellipse
-            ? CanvasSelectionShape.ellipse(
-                left: _corner.x,
-                top: _corner.y,
-                right: _current.x,
-                bottom: _current.y,
-              )
-            : _roundedBox();
+        return _inTheBox();
     }
   }
 
-  /// The box between the two corners, its corners rounded as the shape is
-  /// drawn ([ShapeDrawnAs.roundness]).
-  CanvasSelectionShape _roundedBox() {
+  /// The box shape drawn between the two corners: the box itself, the
+  /// ellipse inscribed in it, or the regular polygon of
+  /// [ShapeDrawnAs.corners] inscribed in that ellipse — the box and the
+  /// polygon rounded as the shape is drawn ([ShapeDrawnAs.roundness]).
+  CanvasSelectionShape _inTheBox() {
     final box = Rect.fromPoints(
       Offset(_corner.x, _corner.y),
       Offset(_current.x, _current.y),
     );
-    return CanvasSelectionShape.roundedRect(
-      box,
-      radius: _drawnAs.roundness.radiusFor(box.width, box.height),
-    );
+    return switch (shapeKind) {
+      CanvasShapeKind.rect => CanvasSelectionShape.roundedRect(
+        box,
+        roundness: _drawnAs.roundness,
+      ),
+      CanvasShapeKind.ellipse => CanvasSelectionShape.ellipse(
+        left: _corner.x,
+        top: _corner.y,
+        right: _current.x,
+        bottom: _current.y,
+      ),
+      CanvasShapeKind.regularPolygon => CanvasSelectionShape.regularPolygon(
+        box,
+        corners: _drawnAs.corners,
+        roundness: _drawnAs.roundness,
+      ),
+      CanvasShapeKind.lasso ||
+      CanvasShapeKind.polygon ||
+      CanvasShapeKind.line => throw StateError('$shapeKind spans no box'),
+    };
   }
 }
 

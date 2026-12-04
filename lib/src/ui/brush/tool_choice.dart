@@ -45,6 +45,7 @@ class ToolChoice {
     this.cutStampSpacing,
     this.cutDeletesSourceByTile = const {},
     this.cutSourceByTile = const {},
+    this.polygonCornersByTile = const {},
   });
 
   final CanvasTool? tool;
@@ -78,6 +79,10 @@ class ToolChoice {
   /// that kept them (I-190-Q8).
   final Map<ToolTile, bool> cutDeletesSourceByTile;
   final Map<ToolTile, CanvasReadSource> cutSourceByTile;
+
+  /// How many corners the regular polygon has, by the tile of whichever
+  /// verb kept it (I-190-Q3).
+  final Map<ToolTile, int> polygonCornersByTile;
 
   Map<String, Object?> toJson() => {
     if (tool != null) 'tool': tool!.name,
@@ -123,6 +128,11 @@ class ToolChoice {
       ),
     if (cutSourceByTile.isNotEmpty)
       'cutSourceByTile': _byTileJson(cutSourceByTile, (source) => source.name),
+    if (polygonCornersByTile.isNotEmpty)
+      'polygonCornersByTile': _byTileJson(
+        polygonCornersByTile,
+        (corners) => corners,
+      ),
   };
 
   /// The choice [json] holds; any part it does not hold readably is absent.
@@ -177,6 +187,16 @@ class ToolChoice {
       _cutTiles,
       (source) => CanvasReadSource.values.asNameMap()[_string(source)],
     ),
+    polygonCornersByTile: _byTile(
+      json['polygonCornersByTile'],
+      _regularPolygonTiles,
+      (corners) =>
+          corners is int &&
+              corners >= RegularPolygonCorners.fewest &&
+              corners <= RegularPolygonCorners.most
+          ? corners
+          : null,
+    ),
   );
 }
 
@@ -228,6 +248,14 @@ final _cutTiles = [
 final _fillTiles = [
   ..._tilesOf(CanvasTool.fill),
   ..._tilesOf(CanvasTool.fillShape),
+];
+
+/// The tiles that keep a regular polygon's corners: the regular polygon of
+/// every verb that drags one.
+final _regularPolygonTiles = [
+  for (final tool in CanvasTool.values)
+    for (final tile in _tilesOf(tool))
+      if (tile.shape == CanvasShapeKind.regularPolygon) tile,
 ];
 
 /// The name [tile] is written under: its tool, then the shape it drags
@@ -293,6 +321,7 @@ ToolChoice toolChoiceOf(PaintToolStateNotifier tools) {
     cutStampSpacing: live.cutStampSpacing,
     cutDeletesSourceByTile: live.cutDeletesSourceByTile.kept,
     cutSourceByTile: live.cutSourceByTile.kept,
+    polygonCornersByTile: live.polygonCornersByTile.kept,
   );
 }
 
@@ -343,6 +372,9 @@ void resumeToolChoice(
       choice.cutDeletesSourceByTile,
     ),
     cutSourceByTile: held.cutSourceByTile.keeping(choice.cutSourceByTile),
+    polygonCornersByTile: held.polygonCornersByTile.keeping(
+      choice.polygonCornersByTile,
+    ),
   );
   for (final tile in choice.railTiles.values) {
     tools.value = tools.value.copyWith(tool: tile);

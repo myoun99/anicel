@@ -1,22 +1,28 @@
-import 'dart:math' as math;
-
 /// How the corners' radius is told ([CornerRoundness.by]).
 enum CornerRoundnessBy {
-  /// 「비율」 — per cent of the rectangle's shorter side: 50 makes that side
-  /// a half circle.
+  /// 「비율」 — how near the roundest its outline can be, as a per cent of
+  /// twice that radius: 50 is the roundest — a rectangle's shorter side a
+  /// half circle, a regular polygon its inscribed circle.
   ratio,
 
   /// 「길이」 — the radius itself, in canvas pixels.
   length,
 }
 
-/// How round the shape tool's rectangle draws its corners.
+/// How round the shape tool's rectangle — and its regular polygon — draws
+/// its corners.
 ///
 /// 🗣️I-190-Q1 (유저 2026-12-04): 「클립 스튜디오처럼 — 지정 방식(비율 | 길이)
-/// + 값」 — the way it is told, and its value: a per cent of the shorter side
-/// that follows the rectangle's size (「50% = 짧은 변 쪽이 반원」), or a
-/// radius in pixels that does not. Each way keeps its own value, so turning
-/// from one to the other never reads 30 per cent as 30 pixels.
+/// + 값」 — the way it is told, and its value: a per cent that follows the
+/// shape's size (「50% = 짧은 변 쪽이 반원」), or a radius in pixels that
+/// does not. Each way keeps its own value, so turning from one to the other
+/// never reads 30 per cent as 30 pixels.
+///
+/// 🗣️I-190-Q3 (유저 2026-12-04): the regular polygon takes it 「사각형과 같은
+/// 법으로」. So the per cent is of the ROUNDEST radius the outline can take
+/// — where neighbouring corners meet ([radiusFor]): on a rectangle that is
+/// half its shorter side, so 「50% = 짧은 변 쪽이 반원」 reads as it did.
+/// ↩️It was a per cent of the shorter side, the rectangle's alone.
 class CornerRoundness {
   const CornerRoundness({
     this.by = CornerRoundnessBy.length,
@@ -27,7 +33,7 @@ class CornerRoundness {
   /// Corners that are corners: no radius either way.
   static const CornerRoundness sharp = CornerRoundness();
 
-  /// The roundest [ratio]: the shorter side a half circle.
+  /// The roundest [ratio]: the outline as round as it goes.
   static const double mostRatio = 50;
 
   /// The longest [length], in canvas pixels.
@@ -35,18 +41,17 @@ class CornerRoundness {
 
   final CornerRoundnessBy by;
 
-  /// Per cent of the shorter side, 0 to [mostRatio] — told [by] ratio.
+  /// 0 to [mostRatio] — told [by] ratio ([CornerRoundnessBy.ratio]).
   final double ratio;
 
   /// The radius in canvas pixels, 0 to [mostLength] — told [by] length.
   final double length;
 
-  /// The radius told for the corners of a [width] × [height] rectangle.
-  /// The outline stops it at half the shorter side, where two corners meet
-  /// (`CanvasSelectionShape.roundedRect`).
-  double radiusFor(double width, double height) => switch (by) {
-    CornerRoundnessBy.ratio =>
-      math.min(width.abs(), height.abs()) * ratio / 100,
+  /// The radius told for an outline whose corners meet at [roundest] —
+  /// the radius past which neighbouring corners would overlap. The outline
+  /// stops a longer one there (`CanvasSelectionShape.roundedPolygon`).
+  double radiusFor(double roundest) => switch (by) {
+    CornerRoundnessBy.ratio => roundest * ratio / mostRatio,
     CornerRoundnessBy.length => length,
   };
 

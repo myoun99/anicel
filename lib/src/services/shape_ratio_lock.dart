@@ -9,10 +9,10 @@ import '../models/shape_tool_options.dart';
 /// being at [to] — the shape tool's 「비율 고정」 (유저 답 I-69-Q5,
 /// 2026-10-08: 정사각형 · 정원 · 45° 직선):
 ///
-/// - a rectangle or an ellipse ends at the corner of the SQUARE whose side
-///   is the longer of the two the hand has gone: it comes up to the hand
-///   along that side and runs past it along the other, so the shape never
-///   stops short of where the hand is;
+/// - a rectangle, an ellipse or a regular polygon ends at the corner of the
+///   SQUARE whose side is the longer of the two the hand has gone: it comes
+///   up to the hand along that side and runs past it along the other, so
+///   the shape never stops short of where the hand is;
 /// - a line ends on the nearest way whose angle from the level is a
 ///   multiple of [lineStep] degrees, at the point of that way nearest the
 ///   hand — 45, the eight ways, where nothing sets another.
@@ -36,6 +36,7 @@ CanvasPoint ratioKeptEnd({
   switch (shape) {
     case CanvasShapeKind.rect:
     case CanvasShapeKind.ellipse:
+    case CanvasShapeKind.regularPolygon:
       final side = math.max(dx.abs(), dy.abs());
       return CanvasPoint(
         x: from.x + (dx < 0 ? -side : side),

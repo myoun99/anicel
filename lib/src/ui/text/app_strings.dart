@@ -2080,6 +2080,7 @@ enum AppStrings {
   String get brushSettingsTitle => _s('brushSettingsTitle');
   String get toolShapeRect => _s('toolShapeRect');
   String get toolShapeEllipse => _s('toolShapeEllipse');
+  String get toolShapeRegularPolygon => _s('toolShapeRegularPolygon');
   String get toolShapeLasso => _s('toolShapeLasso');
   String get toolShapePolygon => _s('toolShapePolygon');
   String get toolShapeLine => _s('toolShapeLine');
@@ -2109,6 +2110,7 @@ enum AppStrings {
   String get shapeToolArrowheadsEnd => _s('shapeToolArrowheadsEnd');
   String get shapeToolArrowheadsBoth => _s('shapeToolArrowheadsBoth');
   String get shapeToolArrowheadSize => _s('shapeToolArrowheadSize');
+  String get toolShapePolygonCorners => _s('toolShapePolygonCorners');
   /// A built-in brush's or group's name, by its `builtin-*` id — written ONCE,
   /// when the library makes the built-ins. 유저 2026-09-15
   /// (brush-preset-names-language-Q1): 「만들 때 그 언어로 적는다」. From then
@@ -3619,6 +3621,7 @@ enum AppStrings {
     'brushSettingsTitle': 'Brush Settings',
     'toolShapeRect': 'Rectangle',
     'toolShapeEllipse': 'Ellipse',
+    'toolShapeRegularPolygon': 'Regular polygon',
     'toolShapeLasso': 'Lasso',
     'toolShapePolygon': 'Polygon',
     'toolShapeLine': 'Line',
@@ -3648,6 +3651,7 @@ enum AppStrings {
     'shapeToolArrowheadsEnd': 'End',
     'shapeToolArrowheadsBoth': 'Both',
     'shapeToolArrowheadSize': 'Head size',
+    'toolShapePolygonCorners': 'Corners',
     'brBrushesTitle': 'Brushes',
     'brGroupNameField': 'Group name',
     'commonCreate': 'Create',
@@ -5487,6 +5491,7 @@ enum AppStrings {
     'brushSettingsTitle': 'ブラシ設定',
     'toolShapeRect': '矩形',
     'toolShapeEllipse': '楕円',
+    'toolShapeRegularPolygon': '正多角形',
     'toolShapeLasso': '投げ縄',
     'toolShapePolygon': '多角形',
     'toolShapeLine': '直線',
@@ -5516,6 +5521,7 @@ enum AppStrings {
     'shapeToolArrowheadsEnd': '終点',
     'shapeToolArrowheadsBoth': '両方',
     'shapeToolArrowheadSize': '矢印のサイズ',
+    'toolShapePolygonCorners': '角の数',
     'brBrushesTitle': 'ブラシ',
     'brGroupNameField': 'グループ名',
     'commonCreate': '作成',
@@ -7489,6 +7495,7 @@ enum AppStrings {
     'brushSettingsTitle': '브러시 설정',
     'toolShapeRect': '사각형',
     'toolShapeEllipse': '타원',
+    'toolShapeRegularPolygon': '정다각형',
     'toolShapeLasso': '올가미',
     'toolShapePolygon': '다각형',
     'toolShapeLine': '직선',
@@ -7518,6 +7525,7 @@ enum AppStrings {
     'shapeToolArrowheadsEnd': '끝',
     'shapeToolArrowheadsBoth': '양쪽',
     'shapeToolArrowheadSize': '촉 크기',
+    'toolShapePolygonCorners': '꼭짓점 수',
     'brBrushesTitle': '브러시',
     'brGroupNameField': '그룹 이름',
     'commonCreate': '만들기',
@@ -9650,6 +9658,7 @@ enum AppStrings {
     'brushSettingsTitle': 'Réglages du pinceau',
     'toolShapeRect': 'Rectangle',
     'toolShapeEllipse': 'Ellipse',
+    'toolShapeRegularPolygon': 'Polygone régulier',
     'toolShapeLasso': 'Lasso',
     'toolShapePolygon': 'Polygone',
     'toolShapeLine': 'Ligne',
@@ -9679,6 +9688,7 @@ enum AppStrings {
     'shapeToolArrowheadsEnd': 'Fin',
     'shapeToolArrowheadsBoth': 'Les deux',
     'shapeToolArrowheadSize': 'Taille de la pointe',
+    'toolShapePolygonCorners': 'Sommets',
     'brBrushesTitle': 'Pinceaux',
     'brGroupNameField': 'Nom du groupe',
     'commonCreate': 'Créer',
@@ -11599,6 +11609,7 @@ enum AppStrings {
     'brushSettingsTitle': '画笔设置',
     'toolShapeRect': '矩形',
     'toolShapeEllipse': '椭圆',
+    'toolShapeRegularPolygon': '正多边形',
     'toolShapeLasso': '套索',
     'toolShapePolygon': '多边形',
     'toolShapeLine': '直线',
@@ -11628,6 +11639,7 @@ enum AppStrings {
     'shapeToolArrowheadsEnd': '终点',
     'shapeToolArrowheadsBoth': '两端',
     'shapeToolArrowheadSize': '箭头大小',
+    'toolShapePolygonCorners': '顶点数',
     'brBrushesTitle': '画笔',
     'brGroupNameField': '组名称',
     'commonCreate': '创建',

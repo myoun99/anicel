@@ -332,9 +332,8 @@ class ToolSettingsPanel extends StatelessWidget {
     // 드래그」): an outline is a range as a flood is. Each tile shows its
     // own values (I-190-Q8 — ↩️the bucket's, shared).
     CanvasTool.fillShape => _ShapeFillSettings(
-      options: state.fillOptions,
-      onChanged: _onFillOptions,
-      shapeKind: state.activeShapeKind,
+      state: state,
+      onChanged: onChanged,
       traces: canvasTraces,
     ),
     // I-69: what the shape tool lays and what lays its line. A line of
@@ -416,16 +415,19 @@ class ToolSettingsPanel extends StatelessWidget {
 /// in a range a gradient is laid across ([_gradientKnobs]).
 class _ShapeFillSettings extends StatelessWidget {
   const _ShapeFillSettings({
-    required this.options,
+    required this.state,
     required this.onChanged,
-    required this.shapeKind,
     required this.traces,
   });
 
-  final FloodFillOptions options;
-  final ValueChanged<FloodFillOptions> onChanged;
-  final CanvasShapeKind? shapeKind;
+  final BrushToolState state;
+  final ValueChanged<BrushToolState> onChanged;
   final CanvasTraces? traces;
+
+  FloodFillOptions get _options => state.fillOptions;
+
+  void _set(FloodFillOptions options) =>
+      onChanged(state.copyWith(fillOptions: options));
 
   /// See [ToolSettingsPanel.minPanelWidthIn].
   static double minWidthIn(BuildContext context) => ToolSettingColumns.panelFor(
@@ -442,11 +444,14 @@ class _ShapeFillSettings extends StatelessWidget {
         SettingsSwitchRow(
           tileKey: const ValueKey<String>('fill-shape-anti-alias-switch'),
           label: AppText.strings.brAntiAlias,
-          value: options.antiAlias,
-          onChanged: (value) => onChanged(options.copyWith(antiAlias: value)),
+          value: _options.antiAlias,
+          onChanged: (value) => _set(_options.copyWith(antiAlias: value)),
         ),
-        ..._gradientKnobs(options, onChanged),
-        ToolSettingActions(lines: _closePolygonLine(shapeKind, traces)),
+        ..._gradientKnobs(_options, _set),
+        ..._polygonCornersRow(state, onChanged),
+        ToolSettingActions(
+          lines: _closePolygonLine(state.activeShapeKind, traces),
+        ),
       ],
     );
   }
@@ -543,9 +548,12 @@ class _ShapeToolSettings extends StatelessWidget {
             value: _options.fromCenter,
             onChanged: (value) => _set(_options.copyWith(fromCenter: value)),
           ),
+        ..._polygonCornersRow(state, onChanged),
         // 🗣️I-190-Q1: 「클립 스튜디오처럼 — 지정 방식(비율 | 길이) + 값」 — on
-        // the rectangle tile, the one with corners to round.
-        if (_onTheRectTile) ...[
+        // a tile with corners to round: the rectangle's, and the regular
+        // polygon's by the same law (I-190-Q3 「모서리 둥글기(Q1)가 사각형과
+        // 같은 법으로 붙습니다」).
+        if (_roundsCorners) ...[
           _roundnessByRow(strings),
           _roundnessRow(strings),
         ],
@@ -556,16 +564,23 @@ class _ShapeToolSettings extends StatelessWidget {
   /// Whether the tile chosen is the line.
   bool get _onTheLineTile => state.drawShape == CanvasShapeKind.line;
 
-  /// Whether the tile chosen is the rectangle.
-  bool get _onTheRectTile => state.drawShape == CanvasShapeKind.rect;
+  /// Whether the tile chosen draws corners to round.
+  bool get _roundsCorners => switch (state.drawShape) {
+    CanvasShapeKind.rect || CanvasShapeKind.regularPolygon => true,
+    CanvasShapeKind.ellipse ||
+    CanvasShapeKind.lasso ||
+    CanvasShapeKind.polygon ||
+    CanvasShapeKind.line => false,
+  };
 
   CornerRoundness get _roundness => _options.roundness;
 
   void _setRoundness(CornerRoundness roundness) =>
       _set(_options.copyWith(roundness: roundness));
 
-  /// 「지정 방식」: the corners' radius told as a per cent of the shorter
-  /// side, or in pixels — each way keeping its own value.
+  /// 「지정 방식」: the corners' radius told as a per cent
+  /// ([CornerRoundnessBy.ratio]), or in pixels — each way keeping its own
+  /// value.
   Widget _roundnessByRow(AppStrings strings) =>
       ToolSettingChoiceRow<CornerRoundnessBy>(
         tool: 'shape-tool',
@@ -821,6 +836,7 @@ class _CutGrabSettings extends StatelessWidget {
           onChanged: (value) =>
               onChanged(state.copyWith(cutDeletesSource: value)),
         ),
+        ..._polygonCornersRow(state, onChanged),
         ToolSettingActions(
           lines: whole
               ? [
@@ -849,6 +865,32 @@ class _CutGrabSettings extends StatelessWidget {
         : section;
   }
 }
+
+/// 「꼭짓점 수」, on the regular polygon tile of whichever verb is in hand —
+/// slid or typed in whole corners, each tile its own
+/// ([BrushToolState.polygonCorners]). 🗣️I-190-Q3 (유저 2026-12-04):
+/// 「정다각형 타일 + 꼭짓점 수(3 이상)」, 「선택 · 자르기 · 채우기 타일 줄에도
+/// 같은 한 줄로 나타납니다」 — one row for every verb, standing only where
+/// the tile leaves it something to say (F-478-Q1).
+List<Widget> _polygonCornersRow(
+  BrushToolState state,
+  ValueChanged<BrushToolState> onChanged,
+) => [
+  if (state.activeShapeKind == CanvasShapeKind.regularPolygon)
+    ToolSettingRow.bar(
+      label: AppText.strings.toolShapePolygonCorners,
+      bar: FieldSlider.cell(
+        key: const ValueKey<String>('polygon-corners'),
+        label: AppText.strings.toolShapePolygonCorners,
+        value: state.polygonCorners.toDouble(),
+        min: RegularPolygonCorners.fewest.toDouble(),
+        max: RegularPolygonCorners.most.toDouble(),
+        divisions: RegularPolygonCorners.most - RegularPolygonCorners.fewest,
+        onChanged: (value) =>
+            onChanged(state.copyWith(polygonCorners: value.round())),
+      ),
+    ),
+];
 
 /// The line of [ToolSettingActions] the polygon's confirm stands on — none
 /// while another shape is in hand ([_ClosePolygonButton]).
@@ -1195,6 +1237,7 @@ class _SelectionSettings extends StatelessWidget {
           onChanged: (value) =>
               onMask(maskOptions.copyWith(antiAlias: value)),
         ),
+        ..._polygonCornersRow(state, onChanged),
         ToolSettingActions(
           lines: [
             ..._closePolygonLine(state.activeShapeKind, traces),

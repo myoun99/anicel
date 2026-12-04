@@ -7983,6 +7983,25 @@ void main() {
     );
   });
 
+  // 🗣️I-190-Q3 (유저 2026-12-04): 「정다각형 타일 + 꼭짓점 수(3 이상)」.
+  testWidgets('the regular polygon drags out as many corners as its tile '
+      'counts — the count reaches the drag', (tester) async {
+    // A triangle in the box (10,10)–(90,90): its top (50,10), its foot
+    // along y = 70 — so (50,85) is in the box and the ellipse, not in it.
+    final env = await pumpSelectionPanel(
+      tester,
+      shapeKind: CanvasShapeKind.regularPolygon,
+    );
+    env.brush.value = env.brush.value.copyWith(polygonCorners: 3);
+    await tester.pump();
+    await dragOnLayer(tester, const Offset(10, 10), const Offset(90, 90));
+
+    final region = env.commands.region!;
+    expect(region.containsPoint(CanvasPoint(x: 50, y: 50)), isTrue);
+    expect(region.containsPoint(CanvasPoint(x: 50, y: 85)), isFalse);
+    expect(region.containsPoint(CanvasPoint(x: 13, y: 13)), isFalse);
+  });
+
   testWidgets('the shape fill paints the outline and leaves the selection '
       'alone', (tester) async {
     // The verb, end to end. 유저 확정: 잘라내기와 같은 법 — filling a shape

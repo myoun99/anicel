@@ -299,7 +299,7 @@ CanvasTool canvasToolRailGroup(CanvasTool tool) => switch (tool) {
 /// speak every shape that has an inside ([canvasShapeEncloses]) — a shape
 /// added there still reaches all three from its one entry. The shape tool
 /// draws the three the card names (🗣️I-69, 유저 2026-10-04: 「사각형,원형,
-/// 직선」).
+/// 직선」) and the regular polygon (🗣️I-190-Q3 「정다각형 타일」) beside them.
 ///
 /// 🚨A SWITCH over every value, like [canvasToolRailGroup]: a tool added
 /// tomorrow says which shapes it speaks, or that it speaks none.
@@ -311,6 +311,7 @@ List<CanvasShapeKind> canvasToolShapes(CanvasTool tool) => switch (tool) {
   CanvasTool.shape => const [
     CanvasShapeKind.rect,
     CanvasShapeKind.ellipse,
+    CanvasShapeKind.regularPolygon,
     CanvasShapeKind.line,
   ],
   CanvasTool.brush ||
@@ -494,6 +495,7 @@ class BrushToolState {
     this.cutSourceByTile = _freshCutSources,
     this.selectionCombineModeByTile = _freshCombineModes,
     this.selectionMaskOptionsByTile = _freshMaskOptions,
+    this.polygonCornersByTile = _freshPolygonCorners,
     this.presetId,
     this.shown = BrushSettingsRow.shownByDefault,
   });
@@ -1131,6 +1133,60 @@ class BrushToolState {
     ShapeToolOptions(),
   );
 
+  /// How many corners the regular polygon of the tool in hand has — its
+  /// tile's own ([dragTile]). 🗣️I-190-Q3 (유저 2026-12-04): 「정다각형 타일
+  /// + 꼭짓점 수(3 이상)」, the tile under select, cut and fill as under the
+  /// shape tool — and Q8 「타일마다 전부 따로」: each verb's tile keeps its
+  /// own. A tool that drags no outline reads a fresh tile's.
+  int get polygonCorners => switch (dragTile) {
+    final tile? => polygonCornersByTile.of(tile),
+    null => RegularPolygonCorners.fresh,
+  };
+  final PerTile<ToolTile, int> polygonCornersByTile;
+
+  /// The tile the tool in hand drags its outline by — null for a tool that
+  /// drags none.
+  ToolTile? get dragTile => dragToolTile(tool, (
+    select: selectShape,
+    cut: cutShape,
+    fill: fillShape,
+    draw: drawShape,
+  ));
+
+  /// The tile [tool] drags its outline by, [shapes] being the outline each
+  /// verb remembers — null for a tool that drags none.
+  ///
+  /// 🚨A SWITCH over every value, like [canvasToolShapes]: a tool added
+  /// tomorrow says whether it drags an outline.
+  static ToolTile? dragToolTile(
+    CanvasTool tool,
+    ({
+      CanvasShapeKind select,
+      CanvasShapeKind cut,
+      CanvasShapeKind fill,
+      CanvasShapeKind draw,
+    })
+    shapes,
+  ) => switch (tool) {
+    CanvasTool.select => selectToolTile(shapes.select),
+    CanvasTool.cut => cutToolTile(tool, shapes.cut),
+    CanvasTool.fillShape => fillToolTile(tool, shapes.fill),
+    CanvasTool.shape => shapeToolTile(shapes.draw),
+    CanvasTool.brush ||
+    CanvasTool.eraser ||
+    CanvasTool.eyedropper ||
+    CanvasTool.fill ||
+    CanvasTool.move ||
+    CanvasTool.guide ||
+    CanvasTool.cutStamp ||
+    CanvasTool.cutWhole ||
+    CanvasTool.text => null,
+  };
+
+  static const _freshPolygonCorners = PerTile<ToolTile, int>(
+    RegularPolygonCorners.fresh,
+  );
+
   /// [tiles] with [tile] holding [value] — as they are when it is null, the
   /// value [copyWith] was not given.
   static PerTile<ToolTile, T> _onTile<T extends Object>(
@@ -1506,6 +1562,8 @@ class BrushToolState {
     SelectionMaskOptions? selectionMaskOptions,
     PerTile<ToolTile, SelectionCombineMode>? selectionCombineModeByTile,
     PerTile<ToolTile, SelectionMaskOptions>? selectionMaskOptionsByTile,
+    int? polygonCorners,
+    PerTile<ToolTile, int>? polygonCornersByTile,
     double? cutStampOpacity,
     double? cutStampSpacing,
     Set<BrushSettingsRow>? shown,
@@ -1628,6 +1686,21 @@ class BrushToolState {
         selectToolTile(selectShape ?? this.selectShape),
         selectionMaskOptions,
       ),
+      polygonCornersByTile: switch (dragToolTile(tool ?? this.tool, (
+        select: selectShape ?? this.selectShape,
+        cut: cutShape ?? this.cutShape,
+        fill: fillShape ?? this.fillShape,
+        draw: drawShape ?? this.drawShape,
+      ))) {
+        final tile? => _onTile(
+          polygonCornersByTile ?? this.polygonCornersByTile,
+          tile,
+          polygonCorners == null
+              ? null
+              : RegularPolygonCorners.held(polygonCorners),
+        ),
+        null => polygonCornersByTile ?? this.polygonCornersByTile,
+      },
       cutStampOpacity: clampOpacity(cutStampOpacity ?? this.cutStampOpacity),
       cutStampSpacing: clampSpacing(cutStampSpacing ?? this.cutStampSpacing),
       presetId: presetId,
@@ -1693,6 +1766,7 @@ class BrushToolState {
     cutSourceByTile: cutSourceByTile,
     selectionCombineModeByTile: selectionCombineModeByTile,
     selectionMaskOptionsByTile: selectionMaskOptionsByTile,
+    polygonCornersByTile: polygonCornersByTile,
     cutStampOpacity: cutStampOpacity,
     cutStampSpacing: cutStampSpacing,
     presetId: presetId,
@@ -1839,6 +1913,7 @@ class BrushToolState {
           other.cutSourceByTile == cutSourceByTile &&
           other.selectionCombineModeByTile == selectionCombineModeByTile &&
           other.selectionMaskOptionsByTile == selectionMaskOptionsByTile &&
+          other.polygonCornersByTile == polygonCornersByTile &&
           // H25-again: which brush a state holds is part of the state — two
           // states wearing one shape under two names are not the same state.
           other.presetId == presetId &&
@@ -1862,7 +1937,8 @@ class BrushToolState {
     cutDeletesSourceByTile,
     cutSourceByTile,
     selectionCombineModeByTile,
-    selectionMaskOptionsByTile,
+    // Object.hash takes twenty: the tiles' last two as one.
+    Object.hash(selectionMaskOptionsByTile, polygonCornersByTile),
     cutStampOpacity,
     cutStampSpacing,
     presetId,

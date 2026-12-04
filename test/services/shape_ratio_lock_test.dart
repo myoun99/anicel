@@ -22,7 +22,11 @@ void main() {
   }
 
   group('a box is a square', () {
-    for (final shape in [CanvasShapeKind.rect, CanvasShapeKind.ellipse]) {
+    for (final shape in [
+      CanvasShapeKind.rect,
+      CanvasShapeKind.ellipse,
+      CanvasShapeKind.regularPolygon,
+    ]) {
       test('$shape: its side is the longer way the hand has gone, towards '
           'the hand both ways', () {
         expectAt(kept(shape, p(30, 10)), 30, 30);
