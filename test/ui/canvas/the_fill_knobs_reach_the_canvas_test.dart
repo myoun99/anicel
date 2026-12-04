@@ -33,6 +33,7 @@ import 'package:anicel/src/ui/home_page.dart';
 
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
 import '../../helpers/boolean_dot_probe.dart';
+import '../../helpers/fill_pieces.dart';
 import '../../helpers/panel_finders.dart';
 import '../../helpers/poll_until.dart';
 import '../../helpers/rail_group_button.dart';
@@ -330,7 +331,13 @@ void main() {
     final outline = CanvasSelectionRegion.shape(
       CanvasSelectionShape.rect(left: 10, top: 10, right: 30, bottom: 20),
     );
-    Future<List<FillRange?>> rangesWith({required bool antiAlias}) async {
+    // What a column of the outline's row holds in the shape fill's pieces
+    // and in its range, on every canvas it lays on — the bucket's expand at
+    // 3 and the edge as [antiAlias] says.
+    Future<List<({int laid, bool covered})>> columnWith(
+      double x, {
+      required bool antiAlias,
+    }) async {
       final panel = tester.widget<ToolSettingsPanel>(
         find.byType(ToolSettingsPanel),
       );
@@ -342,32 +349,42 @@ void main() {
         for (final canvas in tester.widgetList<BrushCanvasPanel>(
           find.byType(BrushCanvasPanel),
         ))
-          if (canvas.shapeFillDabsFor != null)
-            canvas.shapeFillRangeFor?.call(outline),
+          if (canvas.shapeFillDabsFor case final pieces?)
+            (
+              laid: piecesAlphaAt(
+                pieces(outline, 0xFF000000),
+                x.floor(),
+                15,
+              ),
+              covered:
+                  canvas.shapeFillRangeFor
+                      ?.call(outline)
+                      ?.covers(CanvasPoint(x: x, y: 15)) ??
+                  false,
+            ),
       ];
     }
 
-    final hard = await rangesWith(antiAlias: false);
-    expect(hard, isNotEmpty, reason: '⛔CONTROL');
-    for (final range in hard) {
-      expect(range?.covers(CanvasPoint(x: 10.5, y: 15)), isTrue);
+    final inside = await columnWith(10.5, antiAlias: false);
+    expect(inside, isNotEmpty, reason: '⛔CONTROL');
+    expect(inside, everyElement((laid: 255, covered: true)));
+    expect(
+      await columnWith(9.5, antiAlias: false),
+      everyElement((laid: 0, covered: false)),
+      reason: 'the column beside the outline: no expand, no edge',
+    );
+    for (final beside in await columnWith(9.5, antiAlias: true)) {
       expect(
-        range?.covers(CanvasPoint(x: 9.5, y: 15)),
-        isFalse,
-        reason: 'the column beside the outline: no expand, no edge',
-      );
-    }
-    for (final range in await rangesWith(antiAlias: true)) {
-      expect(
-        range?.covers(CanvasPoint(x: 9.5, y: 15)),
-        isTrue,
+        beside.laid,
+        inExclusiveRange(0, 255),
         reason: 'the edge spreads its ramp one pixel past the outline',
       );
-      expect(
-        range?.covers(CanvasPoint(x: 8.5, y: 15)),
-        isFalse,
-        reason: 'one pixel, and the expand none',
-      );
+      expect(beside.covered, isTrue);
     }
+    expect(
+      await columnWith(8.5, antiAlias: true),
+      everyElement((laid: 0, covered: false)),
+      reason: 'one pixel, and the expand none',
+    );
   });
 }
