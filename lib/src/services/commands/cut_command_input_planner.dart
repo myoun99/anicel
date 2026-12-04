@@ -1,3 +1,4 @@
+import '../../core/first_unused.dart';
 import '../../models/attached_layer_resolve.dart';
 import '../../models/conte_group.dart';
 import '../../models/conte/conte_ink_keys.dart'
@@ -781,12 +782,9 @@ AddLayerCommand plannedAddLayerCommand({
 
 /// "Folder N" with the first free N among [cut]'s folder rows.
 String nextFolderName(Cut cut) {
-  final used = {for (final folder in cut.layers.folderLayers) folder.name};
-  var number = 1;
-  while (used.contains('Folder $number')) {
-    number += 1;
-  }
-  return 'Folder $number';
+  return firstUnusedName({
+    for (final folder in cut.layers.folderLayers) folder.name,
+  }, (index) => 'Folder $index');
 }
 
 /// THE IDS [prefix] HAS TAKEN, and the first `prefix-N` free among them —
@@ -805,9 +803,10 @@ class _FreeIds {
   int _from = 1;
 
   String next() {
-    while (taken.contains('$prefix-$_from')) {
-      _from += 1;
-    }
+    _from = firstUnusedIndex(
+      (index) => taken.contains('$prefix-$index'),
+      firstIndex: _from,
+    );
     final id = '$prefix-$_from';
     taken.add(id);
     return id;

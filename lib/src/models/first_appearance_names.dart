@@ -1,4 +1,4 @@
-import 'layer_section_defaults.dart' show firstUnusedName;
+import '../core/first_unused.dart' show firstUnusedName;
 
 /// THE numbering law of 자동 이름 지정 (I-18), written once for both nouns
 /// it numbers.

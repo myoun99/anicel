@@ -24,7 +24,7 @@ export 'layer_folder.dart'
     show attachFolderLevelsAbove, attachGroupBaseOf, attachOrganizerBaseOf;
 import 'layer_id.dart';
 import 'layer_kind.dart' show LayerKind;
-import 'layer_section_defaults.dart' show firstUnusedName;
+import '../core/first_unused.dart' show firstUnusedName;
 import 'layer_stack_order.dart';
 import 'project.dart' show Project, cutsOfEveryTimelineById;
 import 'timeline_coverage.dart';

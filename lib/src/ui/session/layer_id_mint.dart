@@ -1,3 +1,4 @@
+import '../../core/first_unused.dart';
 import '../../models/layer_id.dart';
 import '../../services/editing/default_layer_helpers.dart';
 import '../../services/project_lookup.dart' show projectLayerIdValues;
@@ -36,12 +37,10 @@ class LayerIdMint {
   LayerId mint({Set<String>? usedIds}) {
     final used =
         usedIds ?? projectLayerIdValues(_project.repository.requireProject());
-    _sequence += 1;
-    var candidate = defaultLayerIdForSequence(_sequence);
-    while (used.contains(candidate.value)) {
-      _sequence += 1;
-      candidate = defaultLayerIdForSequence(_sequence);
-    }
-    return candidate;
+    _sequence = firstUnusedIndex(
+      (index) => used.contains(defaultLayerIdForSequence(index).value),
+      firstIndex: _sequence + 1,
+    );
+    return defaultLayerIdForSequence(_sequence);
   }
 }

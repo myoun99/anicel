@@ -2,7 +2,7 @@ import '../../models/cel_bank_lanes.dart' show CelBankLanes, layerJoined;
 import '../../models/frame_id.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
-import '../../models/layer_section_defaults.dart' show firstUnusedName;
+import '../../core/first_unused.dart' show firstUnusedName;
 import 'picture_print.dart';
 
 /// A drawing of a TVPaint layer and the instance name the animator typed

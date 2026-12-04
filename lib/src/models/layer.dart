@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import '../core/collection_equality.dart';
 import '../core/copy_with_sentinel.dart';
+import '../core/first_unused.dart';
 import '../core/frozen_collections.dart';
 import '../core/read_each_once.dart';
 import 'attached_mode.dart';
@@ -1081,11 +1082,9 @@ _spansLaidAsBlocks(
 /// row and its start, so the same input lays down the same row every time,
 /// and stepped past any id the row already uses.
 FrameId _spanCelId(LayerId layer, int start, Set<FrameId> taken) {
-  var id = FrameId.span(row: layer, start: start, step: 1);
-  for (var step = 2; taken.contains(id); step += 1) {
-    id = FrameId.span(row: layer, start: start, step: step);
-  }
-  return id;
+  FrameId stepped(int step) =>
+      FrameId.span(row: layer, start: start, step: step);
+  return stepped(firstUnusedIndex((step) => taken.contains(stepped(step))));
 }
 
 /// The spans a direction row's blocks carry — see [Layer.instructions]. Every

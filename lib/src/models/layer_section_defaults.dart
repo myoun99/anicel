@@ -1,3 +1,4 @@
+import '../core/first_unused.dart';
 import 'cut_id.dart';
 import 'layer.dart';
 import 'layer_id.dart';
@@ -34,9 +35,10 @@ List<Layer> withEnsuredTrackSeLayers(TrackId trackId, List<Layer> seLayers) {
   final result = List<Layer>.of(seLayers);
   var slot = 1;
   while (result.length < 2) {
-    while (usedIds.contains(seLayerIdForTrack(trackId, slot))) {
-      slot += 1;
-    }
+    slot = firstUnusedIndex(
+      (index) => usedIds.contains(seLayerIdForTrack(trackId, index)),
+      firstIndex: slot,
+    );
     result.add(
       createTrackSeLayer(
         trackId: trackId,
@@ -117,23 +119,6 @@ String firstUnusedLayerName(
   firstIndex: firstIndex,
 );
 
-/// [firstUnusedLayerName] among [used] names — for rows that are not
-/// [Layer]s yet, as an import's plan holds them.
-String firstUnusedName(
-  Set<String> used,
-  String Function(int index) nameForIndex, {
-  int firstIndex = 1,
-}) {
-  var index = firstIndex;
-  while (true) {
-    final name = nameForIndex(index);
-    if (!used.contains(name)) {
-      return name;
-    }
-    index += 1;
-  }
-}
-
 /// Names an additional direction row: Direction 2, Direction 3, … skipping
 /// names the cut already uses.
 String nextInstructionLayerName(List<Layer> layers) =>
@@ -183,17 +168,16 @@ List<Layer> withEnsuredSectionLayers(CutId cutId, List<Layer> layers) {
   final additions = <Layer>[];
 
   if (!hasInstruction) {
-    var id = instructionLayerIdForCut(cutId);
-    var suffix = 2;
-    while (usedIds.contains(id)) {
-      id = LayerId('${instructionLayerIdForCut(cutId).value}-$suffix');
-      suffix += 1;
-    }
+    final base = instructionLayerIdForCut(cutId);
+    LayerId idFor(int index) =>
+        index == 1 ? base : LayerId('${base.value}-$index');
     additions.add(
       createInstructionLayer(
         cutId: cutId,
         name: nextInstructionLayerName(layers),
-      ).copyWith(id: id),
+      ).copyWith(
+        id: idFor(firstUnusedIndex((index) => usedIds.contains(idFor(index)))),
+      ),
     );
   }
 

@@ -6,6 +6,7 @@
 // The gate is the law; three copies of it were three chances for one to
 // slip behind a decode.
 
+import '../../core/first_unused.dart';
 import '../../models/canvas_size.dart';
 import '../../models/block_row_swap.dart';
 import '../../models/cel_bank_lanes.dart';
@@ -326,13 +327,11 @@ class ImportLanding {
       // formatter is gone since 2026-09-26 (`run_id_mint.dart`).
       nextFrameId: _frameIds.mintFrameId,
       nextCutId: () {
-        _importCutSequence += 1;
-        var candidate = 'import-cut-$_importCutSequence';
-        while (usedCutIds.contains(candidate)) {
-          _importCutSequence += 1;
-          candidate = 'import-cut-$_importCutSequence';
-        }
-        return CutId(candidate);
+        _importCutSequence = firstUnusedIndex(
+          (index) => usedCutIds.contains('import-cut-$index'),
+          firstIndex: _importCutSequence + 1,
+        );
+        return CutId('import-cut-$_importCutSequence');
       },
     );
   }

@@ -22,7 +22,7 @@ import '../../models/layer_id.dart';
 import '../../models/layer_effect.dart' show effectsWithRowsRenamed;
 import '../../models/layer_kind.dart';
 import '../../models/layer_link_registry.dart';
-import '../../models/layer_section_defaults.dart' show firstUnusedName;
+import '../../core/first_unused.dart' show firstUnusedName;
 import '../../models/pasteboard_bounds.dart';
 import '../../models/project.dart';
 import '../../models/timeline_coverage.dart';
