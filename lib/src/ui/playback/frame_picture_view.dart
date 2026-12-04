@@ -2100,8 +2100,8 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   /// [left, top, right, bottom), past the texture where it reaches past it
   /// (the screen takes what lies within, `EngineStackScreen.show`): what a
   /// frame through another camera draws, the rest of its texture drawn by
-  /// the next through this one, and what the frame drawn last must hold for
-  /// a pan it serves ([_servedByTheFrameDrawnLast]).
+  /// the first through this one panned, and what the frame drawn last must
+  /// hold for a pan it serves ([_servedByTheFrameDrawnLast]).
   (int, int, int, int) _holdingOn((int, int) corner) {
     final (:rect, :margin, wanted: _) = _holds;
     final (cornerX, cornerY) = corner;
@@ -2122,8 +2122,9 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   /// through this view a whole number of device pixels of pan away, and
   /// what the box holds still within what its target holds of it
   /// ([EngineStackScreen.heldIn] — all of the texture, but after a frame
-  /// through another camera, which draws what the box holds alone:
-  /// [_holdingOn]), its margin to spare on every side.
+  /// through another camera, which draws what the box holds alone
+  /// ([_holdingOn]), and the frames through this one after it till a pan
+  /// draws the rest), its margin to spare on every side.
   /// ↩️Every step of a pan asked the engine for a frame, a body on its
   /// thread behind whatever else it had been handed.
   ///

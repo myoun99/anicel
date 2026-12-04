@@ -199,11 +199,28 @@ final class EngineStackScreen {
   ///
   /// 🚨THROUGH ANOTHER CAMERA, WHAT THE VIEW HOLDS ALONE ([holding]): the
   /// texels its box and the margin a pan spares lie on — the rest of
-  /// [target] on the show after, through this camera or its own panned, as
+  /// [target] on the first show after through its own camera panned, as
   /// what it does not hold ([_outside]) — and what [target] holds is told
   /// on it ([heldIn]): a pan the frame drawn last serves stands it within
   /// that alone (`_RenderFrameScreen._servedByTheFrameDrawnLast`). Null, the
   /// whole of it — what a view of no room asks (`frame_shots.dart`).
+  ///
+  /// 🚨THROUGH THE CAMERA AS IT STANDS, WHAT CHANGED WHERE IT IS HELD: a
+  /// show that moves nothing draws the texels that read a tile made again
+  /// within what its target holds, and holds no more than that — the rest
+  /// is a pan's, which needs it. 🔬Card the-start-of-every-stroke-stalls-
+  /// on-the-galaxy-tab (검증/메인PC's readings of build 1106, 2026-12-03):
+  /// the first step of the first stroke after the app opened drew 3.1M
+  /// texels every time — 36–76 ms of that tablet's GPU —, the steps of the
+  /// strokes after it a box round their dabs. 🗣️유저 2026-12-04: 「갤탭 1106
+  /// 아직도 스트로크 첫부분 멈칫해서 느린거 아직도해결안됫는데」. ↩️The show
+  /// after a frame through another camera drew the rest whatever it was
+  /// (53e9c2cd3, 11-24): a stroke's first step, an open's fit among them.
+  /// ⛔Not the rest drawn at rest, ahead of a hand (tried 12-04, never
+  /// landed): a run's frames are each a picture of their own, drawn as the
+  /// view holds alone — it would have been drawn between every two of
+  /// them, the next drawing none of it —, and a drag's frames drawn as
+  /// they stand would have had it ahead of the step after every pause.
   /// 🔬A zoom's frame draws its target whole at every step, and its cost is
   /// the texels it draws, every one alike, the camera's taps on a canvas
   /// drawn over (S5 cut 352, every row shown, × 0.85 on an RTX 4080: 1.6
@@ -254,7 +271,10 @@ final class EngineStackScreen {
     );
     final (:inverse, :mode, size: _, at: _, ground: _) = through;
     final (columns, rows) = size;
-    final asked = _within(holding ?? (0, 0, columns, rows), size);
+    final asked = _within(
+      holding ?? (0, 0, columns, rows),
+      (0, 0, columns, rows),
+    );
     // Read before the draw, which forgets it.
     final (:moved, :lent, :drawn, :held) = _toShow(
       target.kept,
@@ -304,11 +324,12 @@ final class EngineStackScreen {
   /// ([lent]), by nothing too; none where neither does —, the texels it
   /// draws then, [left, top, right, bottom) each, and those it holds
   /// after. [holding] alone, unless one of the two holds this screen's
-  /// frame through this camera or its own panned; then what that one does
-  /// not hold once moved ([_outside]) — what a pan uncovers, and what a
-  /// show through another camera left of it — and those that read a tile
-  /// made again since: all of it held then, and nothing drawn where none
-  /// of these is.
+  /// frame through this camera or its own panned. Through this camera,
+  /// the texels that read a tile made again since, within what that one
+  /// holds — no more held then. Panned, what it does not hold once moved
+  /// ([_outside]) — what a pan uncovers, and what a show through another
+  /// camera left of it — and those that read a tile made again since: all
+  /// of it held then. Nothing drawn where none of these is.
   ({
     (int, int)? moved,
     bool lent,
@@ -343,10 +364,23 @@ final class EngineStackScreen {
     final still = !lent && dx == 0 && dy == 0;
     final stillHeld = _within(
       (left + dx, top + dy, right + dx, bottom + dy),
-      through.size,
+      (0, 0, columns, rows),
     );
+    if (dx == 0 && dy == 0) {
+      // Through the camera as it stands: what changed, where it is held.
+      final within = changed == null ? null : _within(changed, stillHeld);
+      return (
+        moved: still ? null : by,
+        lent: lent,
+        drawn: [
+          if (within case (final fromX, _, final toX, _) when fromX < toX)
+            within,
+        ],
+        held: stillHeld,
+      );
+    }
     return (
-      moved: still ? null : by,
+      moved: by,
       lent: lent,
       drawn: [..._outside(stillHeld, through.size), ?changed],
       held: (0, 0, columns, rows),
@@ -590,13 +624,22 @@ _Through _throughOf(
   return ownAlike ? (toX - fromX, toY - fromY) : null;
 }
 
-/// [rect], [left, top, right, bottom), within a target of [size]: none of
-/// it where they do not meet — an empty one at the target's corner.
-(int, int, int, int) _within((int, int, int, int) rect, (int, int) size) {
+/// [rect] within [bounds], both [left, top, right, bottom): none of it
+/// where they do not meet — an empty one at the target's corner.
+(int, int, int, int) _within(
+  (int, int, int, int) rect,
+  (int, int, int, int) bounds,
+) {
   final (left, top, right, bottom) = rect;
-  final (columns, rows) = size;
-  final (fromX, fromY) = (left.clamp(0, columns), top.clamp(0, rows));
-  final (toX, toY) = (right.clamp(fromX, columns), bottom.clamp(fromY, rows));
+  final (fromLeft, fromTop, toRight, toBottom) = bounds;
+  final (fromX, fromY) = (
+    left.clamp(fromLeft, toRight),
+    top.clamp(fromTop, toBottom),
+  );
+  final (toX, toY) = (
+    right.clamp(fromX, toRight),
+    bottom.clamp(fromY, toBottom),
+  );
   return toX == fromX || toY == fromY ? (0, 0, 0, 0) : (fromX, fromY, toX, toY);
 }
 
