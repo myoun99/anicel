@@ -29,7 +29,7 @@ use super::source_scan::{Verb, hands_out_bytes, verbs};
 /// The verbs handed the engine that stay on their caller's thread, each
 /// with why: none takes the device in hand, and none hands the engine's
 /// thread anything it waits for.
-const ON_THEIR_CALLERS: [(&str, &str); 22] = [
+const ON_THEIR_CALLERS: [(&str, &str); 23] = [
     ("gpu_engine_adapter_name", "the adapter's own word of itself: no device is asked"),
     (
         "gpu_engine_video_memory",
@@ -53,6 +53,12 @@ const ON_THEIR_CALLERS: [(&str, &str); 22] = [
         "gpu_engine_done_then",
         "hands its wait to the engine's thread and returns: waiting for that thread here, its \
          caller would stay for what it asked not to stay for",
+    ),
+    (
+        "gpu_engine_done_within",
+        "hands its wait to the engine's thread as `gpu_engine_done_then` does, and stays for \
+         its answer no longer than its bound — outside the driver, whose poll is that thread's \
+         (H121-Q3, 유저 2026-12-04: 「(가) 상한까지만 기다린다」)",
     ),
     ("gpu_engine_done_failure", "takes the engine's own word of a wait (`Ended`)"),
     (
