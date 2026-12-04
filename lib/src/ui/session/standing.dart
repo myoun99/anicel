@@ -978,8 +978,12 @@ class Standing {
       case LayerRowAddress(:final layerId):
         _seatLayer(layerId);
       case LaneRowAddress():
-        _selection.clearFrameRangeSelection();
+        // The swallower stood on: the bands that do not hold it go, as a
+        // seat's do ([RangeSelections.letTheBandGoOff]). ↩️The cut's band
+        // went whatever it held — the rule before F-263, 「moving to
+        // another row drops it」.
         _timelineRow = swallower;
+        _rangeSelections.letTheBandGoOff(currentRow);
         publishCurrentRow();
       case TrackRowAddress():
         break;
@@ -1312,32 +1316,13 @@ class Standing {
   void _seatLayer(LayerId layerId, {TimelineRowAddress? row}) =>
       _selection.goToRow(layerId, () => _seatLayerNow(layerId, row: row));
 
-  /// [_seatLayer] as it lands.
-  void _seatLayerNow(LayerId layerId, {TimelineRowAddress? row}) {
-    var cleared = false;
-    // A frame-range selection lives on the rows it COVERS: moving to a row
-    // outside them drops it. The lane selection follows the same rule, on
-    // its one layer.
-    //
-    // ↩️F-263 (유저 2026-10-02): 「프레임 여러행,여러프레임 복수선택하고
-    // 이동하려고 클릭할때, 선택내의 현재 행을 클릭해야 이동시작가능함.
-    // 선택된곳 어디든 클릭하면 이동시작하도록」. It read 「a frame-range
-    // selection is single-layer (UI-R8): moving to another row drops it」 and
-    // asked the ANCHOR row — true when a selection was one row. Since it
-    // spans rows (UI-R17 #8), a press on any other row it covered was let
-    // through by the press's own question ([standOnRow], T10: inside the
-    // selection holds it) and then dropped here, so the drag that followed
-    // swept a new selection instead of carrying this one.
-    if (_selection.frameRangeSelection.value case final cells?
-        when !cells.coversLayer(layerId)) {
-      _selection.clearFrameRangeSelection();
-      cleared = true;
-    }
-    if (_selection.laneRangeSelection.value != null &&
-        _selection.laneRangeSelection.value!.layerId != layerId) {
-      _rangeSelections.clearLaneRangeSelection();
-      cleared = true;
-    }
+  /// [_seatLayer] as it lands — letting go of the ranges it leaves
+  /// ([_rangesLetGoOff]) unless it [keepsTheRanges].
+  void _seatLayerNow(
+    LayerId layerId, {
+    TimelineRowAddress? row,
+    bool keepsTheRanges = false,
+  }) {
     var stood = false;
     // ALREADY-ACTIVE IS FREE. Every timeline cell tap calls this before it
     // seeks — `select()` sends the layer and the frame — and the seek itself
@@ -1357,6 +1342,7 @@ class Standing {
     // ↩️It did NOT touch the rail's row (2026-07-27: 「that stays where the
     // user put it」) until I-126.
     _timelineRow = row ?? LayerRowAddress(layerId);
+    final cleared = !keepsTheRanges && _rangesLetGoOff(layerId);
     if (_railFollowsTheTimeline() && _inSight(WorkingPanel.storyboard)) {
       stood = true;
     }
@@ -1369,6 +1355,37 @@ class Standing {
     } else if (stood) {
       _changes.notifyStood();
     }
+  }
+
+  /// Lets go of the ranges a seat on [layerId] leaves; whether any went. A
+  /// band lives on the rows it COVERS: standing on a row outside them drops
+  /// it — the cut's and the conte panel's over the track alike
+  /// ([RangeSelections.letTheBandGoOff]), asked of the row stood on in the
+  /// panel worked in ([currentRow]): a stand on the storyboard seats the
+  /// timeline too, and its band was the press's to keep ([standOnRow] asks
+  /// it of the storyboard's row). The lane selection lives on its one
+  /// layer.
+  ///
+  /// ↩️F-263 (유저 2026-10-02): 「프레임 여러행,여러프레임 복수선택하고
+  /// 이동하려고 클릭할때, 선택내의 현재 행을 클릭해야 이동시작가능함.
+  /// 선택된곳 어디든 클릭하면 이동시작하도록」. It read 「a frame-range
+  /// selection is single-layer (UI-R8): moving to another row drops it」 and
+  /// asked the ANCHOR row — true when a selection was one row. Since it
+  /// spans rows (UI-R17 #8), a press on any other row it covered was let
+  /// through by the press's own question ([standOnRow], T10: inside the
+  /// selection holds it) and then dropped here, so the drag that followed
+  /// swept a new selection instead of carrying this one.
+  /// ↩️It asked the cut's band alone, of the layer seated: the conte
+  /// panel's band stayed up past a stand outside it (card a-stand-outside-
+  /// the-conte-band-keeps-it).
+  bool _rangesLetGoOff(LayerId layerId) {
+    final band = _rangeSelections.letTheBandGoOff(currentRow);
+    final lanes = _selection.laneRangeSelection.value;
+    if (lanes == null || lanes.layerId == layerId) {
+      return band;
+    }
+    _rangeSelections.clearLaneRangeSelection();
+    return true;
   }
 
   /// Whether a stand changes more of a row than that it is stood on: a
@@ -1438,7 +1455,11 @@ class Standing {
           _openFoldersAbove(row);
           // The walk moves where the timeline stands, not which panel you
           // are working in — an undo is a key, not a touch.
-          _seatLayerNow(row);
+          // 🗣️It keeps every range as it is (I-41 「선택범위 … 그대로」;
+          // a-stand-outside-the-conte-band-keeps-it-Q1, 유저 2026-12-04
+          // 「되돌리기만 띠를 그대로」). ↩️It let the cut's band go when it
+          // landed outside it, as a stand does.
+          _seatLayerNow(row, keepsTheRanges: true);
         }
         _selection.selectFrameIndex(place.frame);
         keepStandingShown(reveal: true);

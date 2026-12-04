@@ -176,6 +176,47 @@ class RangeSelections {
     return false;
   }
 
+  /// Lets the live band go when it does not hold [row] — the row a stand
+  /// lands on (`Standing`); whether it did. A band lives on the rows it
+  /// covers, the cut's and the conte panel's over the track alike: the
+  /// cut's on its own rows, the track's on its rail's ([_trackBandHolds]).
+  ///
+  /// 🗣️a-stand-outside-the-conte-band-keeps-it-Q1 (유저 2026-12-04 「접기와
+  /// 숨김은 두 띠 다 풀기」): a fold that swallows the row stood on and a
+  /// hidden row's stand-in let both go as a press outside them does.
+  /// ↩️The cut's band alone: the conte panel's stayed up past a stand on a
+  /// row outside it.
+  bool letTheBandGoOff(TimelineRowAddress row) {
+    if (_selection.frameRangeSelection.value case final cells?
+        when !cells.coversRow(row)) {
+      clearFrameRangeSelection();
+      return true;
+    }
+    if (_selection.trackFrameRangeSelection.value case final band?
+        when !_trackBandHolds(band, row)) {
+      _selection.clearStoryboardCutSelection();
+      return true;
+    }
+    return false;
+  }
+
+  /// Whether the track's [band] holds [row]: a row of the storyboard's
+  /// rail, or a cut's row by the one the rail draws it on
+  /// ([_storyboardRowIdOf]) — a conte row's, the camera's, an S row's own.
+  bool _trackBandHolds(
+    TrackFrameRangeSelection band,
+    TimelineRowAddress row,
+  ) => band.coversRow(switch (row) {
+    LayerRowAddress(:final layerId) => LayerRowAddress(
+      _storyboardRowIdOf(layerId),
+    ),
+    LaneRowAddress(:final layerId, :final laneId) => LaneRowAddress(
+      _storyboardRowIdOf(layerId),
+      laneId,
+    ),
+    TrackRowAddress() => row,
+  });
+
   /// 🚨A CLICK CLEARS (유저 확정 2026-08-12): 「어딘가 클릭하면 사라지도록.
   /// 프레임셀처럼 다른곳 클릭하거나. 다른레이어 클릭하거나. **근데 선택된 내
   /// 물건 클릭해도 사라지도록** 하고싶어. 선택레이어로 ABC선택하고, C 클릭하면
