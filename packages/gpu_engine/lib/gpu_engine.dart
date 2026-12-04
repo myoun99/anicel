@@ -1709,7 +1709,8 @@ typedef GpuTileAsk = ({int column, int row, GpuTile? under});
 /// What a landing made of a tile asked: what it is, where it landed, and
 /// the box its ink fills — as a landing that compares is told them
 /// (rust/src/kernels/dab/landing.rs, `Landed`). One that does not compare
-/// is told neither: each tile [GpuChange.inked], and no box.
+/// is told neither: each tile [GpuChange.inked], and no box — but for a
+/// cel pass's ([GpuCelPassed.land]), which is told each tile's box.
 typedef GpuLanded = ({GpuChange change, GpuTile? tile, GpuInkBox? box});
 
 /// [asks] as a landing's call takes them, and what it wrote read back.
@@ -5349,8 +5350,8 @@ final class GpuCelPassed {
   });
 
   /// Puts as many of the walked tiles from [first] on as [asks] names, each
-  /// a pixel of took part in, in a fresh slot of [cel]; as many of them,
-  /// the first, as [pool] has room for.
+  /// a pixel of took part in, in a fresh slot of [cel], each told the box
+  /// its ink fills; as many of them, the first, as [pool] has room for.
   List<GpuLanded> land(
     GpuPool pool,
     int cel,

@@ -918,10 +918,16 @@ final GpuEngine _engine;
 
   /// What [by] makes of the tiles [asks] — `GpuStroke.land`,
   /// `GpuStampLanding.land` —, each result a tile of its own, on the pages
-  /// of what lands ([landedCel]); [compared], [by]'s, says it told each
-  /// result the box its ink fills ([GpuLanded]). A full pool has room made as [_store]'s is
-  /// ([_shortAsRoomIsMade]): what is on the way to the screen has no
-  /// fallback.
+  /// of what lands ([landedCel]); [tellsInk], [by]'s, says it told each
+  /// result the box its ink fills ([GpuLanded]) — a landing that compares,
+  /// and a cel pass, which compares nothing. A full pool has room made as
+  /// [_store]'s is ([_shortAsRoomIsMade]): what is on the way to the screen
+  /// has no fallback.
+  ///
+  /// ↩️It was `compared` till 2026-12-04, when a landing that compares was
+  /// the one that told: a cel pass came to tell its own (`Passed::land`,
+  /// rust/src/kernels/cel_pixel/mod.rs), and said `compared` it would have
+  /// claimed a test it never ran.
   ///
   /// [again] makes the same landing on another engine, where the caller
   /// can say how ([LandsAgain]): what each tile landed reads as should this
@@ -961,7 +967,7 @@ final GpuEngine _engine;
     List<TileAsk> asks, {
     required LandedBy by,
     required bool ofTheHand,
-    bool compared = false,
+    bool tellsInk = false,
     LandsAgain? again,
   }) => held((hold) {
     debugLandingsWaited += 1;
@@ -987,7 +993,7 @@ final GpuEngine _engine;
     } else {
       _foldBeforeLong();
     }
-    return _adoptedOf(asks, landed, compared: compared, again: again);
+    return _adoptedOf(asks, landed, tellsInk: tellsInk, again: again);
   });
 
   /// How many landings were waited for ([land]) — what a hand's preview
@@ -1009,20 +1015,21 @@ final GpuEngine _engine;
 
   /// What [landed] made of [asks], in their order: a tile of its own
   /// where one landed ([_adopted]) — the box its ink fills known where the
-  /// landing [compared], as it was told it —, which keeps the tile it
+  /// landing [tellsInk], as it was told it —, which keeps the tile it
   /// landed on and, where [again] says how, the way its landing is made
   /// again.
   ///
   /// 🗣️유저 2026-11-24 (card the-ui-isolate-still-waits-for-the-gpu-in-
   /// places-Q1 「A 를 커널 안에서 — 비교 커널이 상자도 같이 쓴다」): what [toldOf]
   /// is told a stroke's tiles, every landing that compares is told — a
-  /// blur's, a fill's, a stamp's, a plug-in's —, so the move tool's box
-  /// asks no scan of a tile they landed. ↩️Till then such a tile knew it
-  /// held ink, and not where.
+  /// blur's, a fill's, a stamp's, a plug-in's —, and a cel pass its own
+  /// (2026-12-04), so the move tool's box and a cel's tint ask no scan of
+  /// a tile they landed. ↩️Till then such a tile knew it held ink, and not
+  /// where.
   List<LandedTile> _adoptedOf(
     List<TileAsk> asks,
     List<GpuLanded> landed, {
-    required bool compared,
+    required bool tellsInk,
     LandsAgain? again,
   }) {
     final adopted = <LandedTile>[];
@@ -1039,7 +1046,7 @@ final GpuEngine _engine;
       final one = tile == null
           ? null
           : _adopted(tile, under: ask.under, made: made);
-      if (compared) {
+      if (tellsInk) {
         one?.rememberInkBounds(_boundsOf(box));
       }
       adopted.add((change: change, tile: one));
@@ -1107,7 +1114,7 @@ final GpuEngine _engine;
             tile: change == GpuChange.inked ? places[next++] : null,
             box: finished.inks[at],
           ),
-      ], compared: true, again: again);
+      ], tellsInk: true, again: again);
     } finally {
       finished.free();
     }

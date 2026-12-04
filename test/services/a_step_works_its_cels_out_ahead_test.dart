@@ -182,9 +182,11 @@ void main() {
 
   // 🔬card whole-canvas-pixel-verbs-are-slow-on-a-5000-canvas: a cel left
   // clear has no tile that answers whether it shows anything early, and
-  // each tile read itself back to answer — 1,600 over a 5000² cel.
-  test('🚨whether each cel still shows anything is asked of the engine in '
-      'ONE scan of its tiles, none of them read back', () async {
+  // each tile read itself back to answer — 1,600 over a 5000² cel; then
+  // one scan a cel, 42 ms of an undo's 237 there (2026-12-04): the pass
+  // folds each tile's box itself now (`Passed::land`).
+  test('🚨whether each cel still shows anything is told by the pass '
+      'itself — no scan asked of the engine, none read back', () async {
     final coordinator = seeded();
     final command = CelPixelOverwriteCommand.forVerb(
       coordinator: coordinator,
@@ -198,7 +200,7 @@ void main() {
     await command.workAhead(undo: false)!((_) {});
 
     expect(ledger.debugTileReads - reads, 0, reason: 'none read back');
-    expect(ledger.debugInkScans - scans, cels.length, reason: 'a scan a cel');
+    expect(ledger.debugInkScans - scans, 0, reason: 'no scan');
     command.execute();
     expect(
       [for (final cel in cels) coordinator.currentSurfaceOf(cel).showsSomething],
@@ -211,8 +213,8 @@ void main() {
   // 🔬검증/서피스 2026-12-04 (the same card): a press on one block works
   // nothing out ahead (`takeBehindTheWaitWindow`), and that one alone
   // still read its tiles back — 1.06–1.23 s on a Surface Pro 11.
-  test('🚨a step taken at once — nothing worked out ahead — asks it in ONE '
-      'scan too, none read back; and so does its undo', () async {
+  test('🚨a step taken at once — nothing worked out ahead — is told it by '
+      'its passes too, no scan, none read back; and so is its undo', () async {
     final coordinator = seeded();
     final command = CelPixelOverwriteCommand.forVerb(
       coordinator: coordinator,
@@ -231,7 +233,7 @@ void main() {
       reason: '⛔premise: cleared, and each knows it',
     );
     expect(ledger.debugTileReads - reads, 0, reason: 'none read back');
-    expect(ledger.debugInkScans - scans, cels.length, reason: 'a scan a cel');
+    expect(ledger.debugInkScans - scans, 0, reason: 'no scan');
 
     command.undo();
 
@@ -241,6 +243,7 @@ void main() {
       reason: '⛔premise: put back',
     );
     expect(ledger.debugTileReads - reads, 0, reason: 'and still none');
+    expect(ledger.debugInkScans - scans, 0, reason: 'nor a scan');
   });
 
   test('what it worked out is told cel by cel — a cel two rows reach once',
@@ -268,11 +271,11 @@ void main() {
   // 🚨card the-ui-isolate-still-waits-for-the-gpu-in-places W3 「색 편집
   // 패스」 (공통 2026-11-25): each cel's pass is told, not waited for
   // (`overwriteCelPixelsOnceTold`) — its undo's too. ↩️A cel's pass waited
-  // twice. ⚠️What waits still is the cel's ink, read back to say whether
-  // it shows anything (`showsSomething`, a cel a wait): a pass's landing
-  // tells its tiles no box (`Passed::land`) — the card's next cell.
-  test('🚨what it works out ahead, and the undo, wait for no pass here — '
-      'the ink each cel reads back alone', () async {
+  // twice. ↩️Till 2026-12-04 the cel's ink waited still, scanned to say
+  // whether it shows anything (`showsSomething`, a cel a wait): a pass's
+  // landing told its tiles no box — it does now (`Passed::land`).
+  test('🚨what it works out ahead, and the undo, wait for nothing here — '
+      'no pass, and no ink: the pass tells it', () async {
     final command = deleteBlack(seeded());
     // ⛔premise: the kernels compiled and the pool's pages made.
     deleteBlack(seeded()).execute();
@@ -282,8 +285,8 @@ void main() {
       await command.workAhead(undo: undo)!((_) {});
       expect(
         debugWaitsHere - waits,
-        cels.length,
-        reason: 'undo: $undo — a wait for the GPU here past the ink',
+        0,
+        reason: 'undo: $undo — no wait for the GPU here',
       );
       undo ? command.undo() : command.execute();
     }

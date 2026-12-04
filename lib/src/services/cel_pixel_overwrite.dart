@@ -1091,6 +1091,8 @@ final class CelPassLandsAgain implements LandsAgain {
       by: (pool, cel, asked) =>
           passed.land(pool, cel, asks.length - asked.length, asked),
       ofTheHand: true,
+      // The pass folded each new tile's box (`Passed::land`).
+      tellsInk: true,
       again: kept ? this : null,
     );
     return [

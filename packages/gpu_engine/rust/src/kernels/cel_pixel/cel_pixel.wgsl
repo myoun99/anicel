@@ -18,10 +18,11 @@
 // pixels and runs start. The count entry puts each tile's pixels taking
 // part and runs; the apply entry, given where every tile's start among all
 // of them (cel_pixel/mod.rs adds them up between the two), puts the tile's
-// new pixels and its runs.
+// new pixels and its runs; the ink entry, after it, the box the tile's new
+// pixels' ink fills.
 //
-// Needs effects/key.wgsl, shared/premultiply.wgsl and walk.wgsl (with what
-// it needs) before it; defines key.wgsl's `key_word`.
+// Needs effects/key.wgsl, shared/premultiply.wgsl, walk.wgsl (with what it
+// needs) and shared/ink_box.wgsl before it; defines key.wgsl's `key_word`.
 
 struct CelPass {
   // In `given`, after this pass's tiles, WALK_TILE_WORDS each: the
@@ -74,7 +75,7 @@ const CEL_NONE: u32 = 0xffffffffu;
 // The walked tiles' new pixels, tile after tile in walk order.
 @group(0) @binding(2) var<storage, read_write> tiles_out: array<u32>;
 // The count entry's two counts a walked tile; the apply entry's runs — a
-// value and the rank in its tile of its first pixel.
+// value and the rank in its tile of its first pixel; the ink entry's boxes.
 @group(0) @binding(3) var<storage, read_write> put: array<u32>;
 
 fn key_word(at: u32) -> u32 {
@@ -275,10 +276,9 @@ fn cel_apply(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_
       value_of_run = given[pass_.incoming_at + 2u + recipe_run * 2u];
     }
     let value = cel_value(texel);
-    // An undo binds four words where the runs go, which nothing reads: past
-    // them a write is the device's to drop (DX12) or clamp (Metal) onto
-    // them, so no test tells this guard from its absence — it keeps the
-    // writes off.
+    // An undo binds the boxes where the runs go (the ink entry's, four words
+    // a walked tile): a run written there would lie over a box a pass before
+    // this one folded, so this guard keeps the writes off.
     if (value != last && pass_.puts_runs != 0u) {
       put[run] = value;
       put[run + 1u] = rank;
@@ -287,5 +287,26 @@ fn cel_apply(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_
     last = value;
     tiles_out[row + x] = cel_written(texel, coverage, start + rank, value_of_run);
     rank += 1u;
+  }
+}
+
+// The box each of the pass's new tiles' ink fills, as the apply entry left
+// the tile — four words a walked tile, by its walk index, in `put`.
+@compute @workgroup_size(128, 1, 1)
+fn cel_ink(@builtin(workgroup_id) group: vec3<u32>, @builtin(local_invocation_index) lane: u32) {
+  let tile = group.x;
+  ink_box_start(lane);
+  var found = ink_none();
+  // Neighbouring lanes read neighbouring words, as the ink scan's do.
+  for (var i = lane; i < TILE_TEXELS; i += 128u) {
+    found = ink_box_take(found, i, tiles_out[tile * TILE_TEXELS + i]);
+  }
+  let box = ink_box_folded(found);
+  if (lane == 0u) {
+    let at = (pass_.first + tile) * 4u;
+    put[at] = box.x;
+    put[at + 1u] = box.y;
+    put[at + 2u] = box.z;
+    put[at + 3u] = box.w;
   }
 }

@@ -463,7 +463,7 @@ class BrushLiveStrokeRasterizer implements ActiveStrokePixelSource {
       by: _blurBase == null
           ? _landsLaid(stroke, mode, compared: compared)
           : _landsBlurred(stroke, compared: compared),
-      compared: compared,
+      tellsInk: compared,
       again: again,
     );
   }

@@ -445,7 +445,11 @@ class CelPixelOverwriteCommand
 /// The landing asks whether the cel still shows anything — the block's
 /// tint (`BrushFrameStore.celHasRenderableContent`) — and a tile the
 /// engine made reads itself back to answer. Asked here, the answer is the
-/// tile's own from now on ([BitmapTile.hasInk]). 🔬F-615: a delete that
+/// tile's own from now on ([BitmapTile.hasInk]). A tile a pass on the
+/// engine landed knows its own already — the pass folds each one's box
+/// (`Passed::land`, rust/src/kernels/cel_pixel/mod.rs) —, so the scan asks
+/// only what is left: a tile the walk passed by, a cel's tile on another
+/// grid. 🔬F-615: a delete that
 /// cleared S5_BA's 85 cels read them back in the landing, 310 of its 722
 /// ms.
 /// 🚨IN ONE SCAN ([rememberInkOf]), never a tile at a time: a cel left

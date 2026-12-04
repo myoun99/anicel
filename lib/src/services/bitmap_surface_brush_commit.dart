@@ -354,7 +354,7 @@ final class StampLandsAgain implements LandsAgain {
         asks,
         by: _lays(_clip, _within?.maskOnEngine()).waited,
         ofTheHand: _ofTheHand,
-        compared: true,
+        tellsInk: true,
         again: kept ? this : null,
       );
 

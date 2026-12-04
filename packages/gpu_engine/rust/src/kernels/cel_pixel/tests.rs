@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
+use super::ink::InkBox;
 use super::{CelPixels, Channel, Incoming, Passed, Selector, Verb};
 use crate::device::Engine;
 use crate::kernels::composite::tests::{Pool, mix};
@@ -711,6 +712,45 @@ fn a_run_that_reaches_across_passes_is_read_in_each() {
         let (undone, back) = run(&cleared, &undo, Some(cut_by)).expect("undo");
         assert_eq!(undone.touched, passed.touched, "{cut_by:?}");
         assert!(back.iter().all(|&put| put == ink), "{cut_by:?}");
+    }
+}
+
+/// 🗣️유저 2026-11-24 (card the-ui-isolate-still-waits-for-the-gpu-in-places-
+/// Q1 「A 를 커널 안에서 — 비교 커널이 상자도 같이 쓴다」): each walked tile is
+/// told the box its new pixels' ink fills, none where they hold none — a
+/// colour under an alpha of 0 is none —: a recolour keeps each one's, a
+/// clear leaves none and its undo puts them back, in one pass and cut into
+/// passes alike, each tile's at its place in the walk.
+#[test]
+fn each_walked_tile_is_told_the_box_its_new_pixels_ink_fills() {
+    let scene = [
+        ((3, 5), rgba(10, 20, 30, 200)),
+        ((70, 100), rgba(10, 20, 30, 255)),
+        ((130, 2), rgba(11, 21, 31, 100)),
+        ((300, 127), rgba(12, 22, 32, 0)),
+    ];
+    let named: HashMap<(i32, i32), u32> = scene.iter().copied().collect();
+    let three = cel((0, 0), (3, 1), move |x, y| named.get(&(x, y)).copied().unwrap_or(0), |column, _| {
+        Some(column as u16)
+    });
+    let inked = [
+        Some(InkBox { left: 3, top: 5, right: 71, bottom: 101 }),
+        Some(InkBox { left: 2, top: 2, right: 3, bottom: 3 }),
+        None,
+    ];
+    for cut_by in [None].into_iter().chain(CUTS.map(Some)) {
+        let (recoloured, _) = run(&three, &recolour(&[1, 2, 3]), cut_by).expect("recolour");
+        assert_eq!(recoloured.inks, inked, "{cut_by:?}: a recolour keeps them");
+        let (cleared, out) = run(&three, &clear(), cut_by).expect("clear");
+        assert_eq!(cleared.inks, [None; 3], "{cut_by:?}: a clear leaves none");
+        let (values, lengths): (Vec<u8>, Vec<u32>) =
+            cleared.runs.iter().flatten().map(|&(value, length)| (value as u8, length)).unzip();
+        let undo = Verb {
+            incoming: Incoming::Runs { values: &values, lengths: &lengths },
+            ..clear()
+        };
+        let (undone, _) = run(&after(&cleared, &out), &undo, cut_by).expect("undo");
+        assert_eq!(undone.inks, inked, "{cut_by:?}: its undo puts them back");
     }
 }
 
