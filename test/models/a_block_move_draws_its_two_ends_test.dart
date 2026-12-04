@@ -1,7 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/block_move_ends.dart';
+import 'package:anicel/src/models/camera_instruction.dart'
+    show InstructionEvent;
 import 'package:anicel/src/models/frame_id.dart';
+import 'package:anicel/src/models/layer.dart';
+import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/timeline_exposure.dart';
+
+import '../helpers/run_edge_fixtures.dart' show endHoldGhost;
 
 /// 🗣️유저 2026-12-01 (card a-block-drag-draws-its-two-ends-down-the-frame-
 /// area): 「움직이는 대상 블록 양끝 … 세로선 … 다른블록에 맞닿으면 세로선
@@ -94,6 +100,30 @@ void main() {
       band: (start: 6, endExclusive: 10),
     )!;
     expect((ends.start, ends.endExclusive), (6, 10));
+  });
+
+  test('a row\'s blocks are its exposures and its instructions\' spans; a '
+      'repeat\'s ghost is a block no move carries', () {
+    const span = InstructionEvent(instructionId: 'ol', length: 3);
+    final row = Layer(
+      id: const LayerId('row'),
+      name: 'row',
+      frames: const [],
+      timeline: {
+        0: carried,
+        4: const TimelineExposure.drawing(
+          FrameId('x'),
+          length: 4,
+          ghostOf: endHoldGhost,
+        ),
+      },
+      instructions: const {12: span},
+    );
+    expect(blocksOnRow(row), [
+      (start: 0, endExclusive: 4, entry: carried),
+      (start: 4, endExclusive: 8, entry: null),
+      (start: 12, endExclusive: 15, entry: span),
+    ]);
   });
 
   test('a drag that carries no block — a stretched one, a block where it '

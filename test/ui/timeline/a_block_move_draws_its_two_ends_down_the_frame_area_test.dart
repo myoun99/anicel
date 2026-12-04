@@ -158,6 +158,65 @@ void main() {
     expect(end.rect, at(10, across: (0, 2 * row), thick: 2));
   });
 
+  testWidgets('⛔a block the move sent back to a row outside its band is '
+      'not one it carries — it meets a neighbour there, and lights nothing', (
+    tester,
+  ) async {
+    // Row a's a4 hops onto row b, where it lands on b4: b4 goes back to
+    // row a, on its own frames, beside n2 — and the band is row b's alone.
+    final hopRows = [
+      TimelineDisplayRow.layer(drawn('a', {0: 'a4', 4: 'n2'}), layerIndex: 0),
+      TimelineDisplayRow.layer(drawn('b', {0: 'b4'}), layerIndex: 1),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 800,
+            height: 800,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                TimelineCursorLayer(
+                  frameCursor: ValueNotifier<int>(0),
+                  rows: hopRows,
+                  edges: timelineRowEdgesOf(hopRows, metrics),
+                  activeLayer: ValueNotifier(b.id),
+                  currentRow: ValueNotifier<TimelineRowAddress?>(null),
+                  frameRangeSelection: ValueNotifier(
+                    TimelineFrameRangeSelection(
+                      layerId: b.id,
+                      startIndex: 0,
+                      endIndexExclusive: 4,
+                    ),
+                  ),
+                  dragPreview: ValueNotifier<TimelineDragPreview?>(
+                    BlockMoveDragPreview(
+                      previewLayers: {
+                        a.id: drawn('a', {0: 'b4', 4: 'n2'}),
+                        b.id: drawn('b', {0: 'a4'}),
+                      },
+                    ),
+                  ),
+                  frameStartIndex: 0,
+                  frameEndIndexExclusive: 30,
+                  leadingFrameSpacerWidth: 0,
+                  metrics: metrics,
+                  crossAxisExtent: 2 * metrics.layerRowHeight,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(
+      tester.widget<ColoredBox>(line('block-move-end')).color,
+      timelineSelectedFrameBorderColor,
+      reason: 'a4 meets nothing on row b',
+    );
+  });
+
   testWidgets('no drag in flight draws no ends', (tester) async {
     await pump(tester);
     expect(line('block-move-start'), findsNothing);
