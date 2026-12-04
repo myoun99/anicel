@@ -121,5 +121,16 @@ void main() {
     final small = pressedAt100(CanvasShapeKind.rect)
       ..update(p(101.5, 101.5), drawnAs: const ShapeDrawnAs(fromCenter: true));
     expect(small.shape(), isNotNull, reason: 'a box 3px across');
+
+    final wide = pressedAt100(CanvasShapeKind.rect)
+      ..update(p(101.5, 100), drawnAs: const ShapeDrawnAs(fromCenter: true));
+    expect(
+      wide.shape(),
+      isNotNull,
+      reason: 'a box 3px wide — measured by its sides, not by the hand',
+    );
+    final tall = pressedAt100(CanvasShapeKind.rect)
+      ..update(p(100, 101.5), drawnAs: const ShapeDrawnAs(fromCenter: true));
+    expect(tall.shape(), isNotNull, reason: 'a box 3px tall');
   });
 }
