@@ -246,7 +246,36 @@ final class _KeyRead {
 /// (`BrushFrameStore.recordWhatWentWithTheDevice`). ⛔Not by the engine
 /// itself: a cel's drawn-ness flips as a tile it lost is read, which may be
 /// after the engine moved (11-16, tried).
-typedef _CelsStamp = (int, int, int, int);
+///
+/// ⛔Not a record: each frame a walk asks tells its reading's from the one
+/// the walk read under ([FramePictures._readUnder]), by a record's generic
+/// == — four ints told apart by hand.
+final class _CelsStamp {
+  const _CelsStamp(
+    this._revisions,
+    this._content,
+    this._unreadable,
+    this._drawnNothing,
+  );
+
+  final int _revisions;
+  final int _content;
+  final int _unreadable;
+  final int _drawnNothing;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is _CelsStamp &&
+          other._revisions == _revisions &&
+          other._content == _content &&
+          other._unreadable == _unreadable &&
+          other._drawnNothing == _drawnNothing;
+
+  @override
+  int get hashCode =>
+      Object.hash(_revisions, _content, _unreadable, _drawnNothing);
+}
 
 /// Whether every frame's key kept is checked against its tree stacked anew
 /// as it is handed out ([FramePictures.treeStamp]) — the test suite's
@@ -582,8 +611,8 @@ class FramePictures implements PlaybackPictures {
     List<CompositeNode<CanvasStackRow>> nodes,
     DemandedPicture picture,
   ) {
-    final stamp = treeStamp?.call();
-    final kept = stamp == null ? null : _keptStanding(picture, stamp);
+    final cels = _readUnder();
+    final kept = cels == null ? null : _keptStanding(picture, cels);
     return kept?.key ?? _keyOfStackRead(nodes, picture);
   }
 
@@ -690,15 +719,40 @@ class FramePictures implements PlaybackPictures {
   /// trees of every frame the walk signs stood in the heap (12-03, 관제
   /// 14:0x 「만들기 동안만 쥔다」, card
   /// conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file).
-  _Stood _standing(DemandedPicture picture) {
-    final stamp = treeStamp?.call();
-    if (stamp == null) {
-      return _stoodNow(picture);
+  _Stood _standing(DemandedPicture picture) =>
+      _standingUnder(picture, _readUnder());
+
+  /// [_standing] with the cels read under [cels] ([_readUnder]) — none
+  /// where [treeStamp] says nothing, and nothing is kept.
+  _Stood _standingUnder(DemandedPicture picture, _CelsStamp? cels) {
+    if (cels == null) {
+      return _stoodNow(picture, _celsNow());
     }
     // A run that cannot say whether it stands ([FxPluginRun.standsAsBound])
     // is kept too, and stacked anew at the next asking all the same.
-    return _keptStanding(picture, stamp) ??
-        _stood.keep(picture, _stoodNow(picture));
+    return _keptStanding(picture, cels) ??
+        _stood.keep(picture, _stoodNow(picture, cels));
+  }
+
+  /// What the frames are read under now: the readings kept, let go of
+  /// where what the trees read moved ([treeStamp]), and what their cels
+  /// are read under ([_celsNow]) — null where no stamp is said.
+  ///
+  /// 🚨ONCE A WALK ([_walk]): nothing a reading reads moves while one runs
+  /// — a cel is found drawing nothing, or not to read, as it is made or
+  /// read in — so each of its steps reads its frames under what this
+  /// answered as it began.
+  _CelsStamp? _readUnder() {
+    final stamp = treeStamp?.call();
+    if (stamp == null) {
+      return null;
+    }
+    if (_stoodUnder != stamp) {
+      _stood.clear();
+      _treesInTheMaking.clear();
+      _stoodUnder = stamp;
+    }
+    return _celsNow();
   }
 
   /// The tree each frame in the making is made of, with the reading it was
@@ -735,14 +789,10 @@ class FramePictures implements PlaybackPictures {
   @visibleForTesting
   int get treesInTheMaking => _treesInTheMaking.length;
 
-  /// [picture]'s reading kept under [stamp] where it stands ([_standing]) —
-  /// null where none is kept, or what it read moved.
-  _Stood? _keptStanding(DemandedPicture picture, Object stamp) {
-    if (_stoodUnder != stamp) {
-      _stood.clear();
-      _treesInTheMaking.clear();
-      _stoodUnder = stamp;
-    }
+  /// [picture]'s reading kept where it stands with its cels read under
+  /// [cels] ([_readUnder]) — null where none is kept, or what it read
+  /// moved.
+  _Stood? _keptStanding(DemandedPicture picture, _CelsStamp cels) {
     final kept = _stood[picture];
     if (kept == null ||
         !identical(kept.cut, picture.cut) ||
@@ -751,7 +801,6 @@ class FramePictures implements PlaybackPictures {
         !kept.runs.every((run) => run.standsAsBound)) {
       return null;
     }
-    final cels = _celsNow();
     if (kept.celsRead != cels && !_celsStand(kept)) {
       return null;
     }
@@ -793,7 +842,7 @@ class FramePictures implements PlaybackPictures {
   /// and [_drawn] read moves one of these.
   _CelsStamp _celsNow() {
     final cels = layerImages.frameStore;
-    return (
+    return _CelsStamp(
       cels.revisionsMoved,
       cels.celContentRevision.value,
       layerImages.unreadable.revision.value,
@@ -809,8 +858,7 @@ class FramePictures implements PlaybackPictures {
   /// two askings 168 and 55 of the bar's 966 sampled ms (card
   /// an-eye-toggle-holds-the-ui-thread, 11-18, S5_BA cut 352 · 68 rows, 40
   /// eye toggles).
-  _Stood _stoodNow(DemandedPicture picture) {
-    final celsRead = _celsNow();
+  _Stood _stoodNow(DemandedPicture picture, _CelsStamp celsRead) {
     final nodes = stackOf(picture);
     final page = pageOf(picture);
     final cels = [for (final cel in stackedCelsOf(nodes)) celNow(cel)];
@@ -839,7 +887,7 @@ class FramePictures implements PlaybackPictures {
   /// that no input of the tree moved past [treeStamp]
   /// ([debugCheckFrameStanding]).
   bool _standsAsRead(_Stood kept, DemandedPicture picture) {
-    final now = _stoodNow(picture);
+    final now = _stoodNow(picture, _celsNow());
     if (now.key != kept.key) {
       throw StateError(
         'frame ${picture.frameIndex} of ${picture.cut.id} was kept under '
@@ -1665,12 +1713,13 @@ class FramePictures implements PlaybackPictures {
     var left = room;
     final steps = <FramePictureKey, int>{};
     final length = demand.length;
+    final cels = _readUnder();
     for (var step = 0; step < length; step += 1) {
       final keys = <FramePictureKey>[];
       var taken = 0;
       for (final picture
           in demand.picturesAt(step) ?? const <DemandedPicture>[]) {
-        final key = keyOf(picture);
+        final key = _standingUnder(picture, cels).key;
         if (!steps.containsKey(key) && !keys.contains(key)) {
           keys.add(key);
           taken += weighs(key, step);
