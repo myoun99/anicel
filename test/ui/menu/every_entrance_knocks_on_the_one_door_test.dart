@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
@@ -433,10 +434,15 @@ void main() {
     ) async {
       final lost = await cached(tester, 'IMG_0003.png');
       photosAnswer(const []);
-      PhotoPicker.debugLost = () async => [lost];
+      // Android answers when it answers — after the app is up here, so the
+      // window's spinner is not what the app's first settle waits on.
+      final android = Completer<List<String>>();
+      PhotoPicker.debugLost = () => android.future;
       FolderPicker.debugOperatingSystem = 'android';
 
       await pumpApp(tester);
+      expect(find.byType(ImportDialog), findsNothing);
+      android.complete([lost]);
       final opened = await settleAsync(
         tester,
         () => find.byType(ImportDialog).evaluate().isNotEmpty,

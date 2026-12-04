@@ -103,14 +103,13 @@ void main() {
     await pumpHome(tester);
     await openStrip(tester, 'top-strip-project-button');
 
-    for (final slot in ['file-open-from', 'file-save']) {
-      final item = tester.widget<PopupMenuItem<PanelFlyoutItem>>(
-        find.byKey(ValueKey<String>('menu-$slot')),
-      );
-      expect(item.enabled, isTrue, reason: '$slot is live since P3');
-    }
+    final save = tester.widget<PopupMenuItem<PanelFlyoutItem>>(
+      find.byKey(const ValueKey<String>('menu-file-save')),
+    );
+    expect(save.enabled, isTrue, reason: 'file-save is live since P3');
     // Save As is one level in since backlog-21-Q1, and Open since I-189-Q1:
-    // a door takes no tap of its own, and the row behind it is live.
+    // a door takes no tap of its own, as no door does, and the row behind
+    // it is live.
     final rows = tester
         .widget<EditorTopStrip>(find.byType(EditorTopStrip))
         .menuRows(tester.element(find.byType(EditorTopStrip)));
