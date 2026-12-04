@@ -25,6 +25,7 @@ import 'package:anicel/src/services/canvas_selection_shape.dart';
 import 'package:anicel/src/services/fill_gradient.dart';
 import 'package:anicel/src/ui/brush/brush_canvas_panel.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
+import 'package:anicel/src/ui/brush/tool_settings_panel.dart';
 import 'package:anicel/src/ui/brush/tool_settings_section.dart';
 import 'package:anicel/src/ui/canvas/interactive_brush_edit_canvas_view.dart';
 import 'package:anicel/src/ui/editor_workspace.dart';
@@ -317,6 +318,56 @@ void main() {
     for (final range in ranges) {
       expect(range?.covers(CanvasPoint(x: 20, y: 15)), isTrue);
       expect(range?.covers(CanvasPoint(x: 40, y: 15)), isFalse);
+    }
+  });
+
+  // I-190-Q6 (유저 2026-12-04: 「도구가 다르니까 다르게 두는게 보통」): the
+  // bucket's expand grew every outline the shape fill filled, a value its
+  // own panel never showed. What reaches it is the edge, and only it.
+  testWidgets('the shape fill takes the fill\'s edge, and none of the '
+      'bucket\'s expand', (tester) async {
+    await pumpFill(tester);
+    final outline = CanvasSelectionRegion.shape(
+      CanvasSelectionShape.rect(left: 10, top: 10, right: 30, bottom: 20),
+    );
+    Future<List<FillRange?>> rangesWith({required bool antiAlias}) async {
+      final panel = tester.widget<ToolSettingsPanel>(
+        find.byType(ToolSettingsPanel),
+      );
+      panel.onFillOptionsChanged(
+        panel.fillOptions.copyWith(expandPx: 3, antiAlias: antiAlias),
+      );
+      await tester.pumpAndSettle();
+      return [
+        for (final canvas in tester.widgetList<BrushCanvasPanel>(
+          find.byType(BrushCanvasPanel),
+        ))
+          if (canvas.shapeFillDabsFor != null)
+            canvas.shapeFillRangeFor?.call(outline),
+      ];
+    }
+
+    final hard = await rangesWith(antiAlias: false);
+    expect(hard, isNotEmpty, reason: '⛔CONTROL');
+    for (final range in hard) {
+      expect(range?.covers(CanvasPoint(x: 10.5, y: 15)), isTrue);
+      expect(
+        range?.covers(CanvasPoint(x: 9.5, y: 15)),
+        isFalse,
+        reason: 'the column beside the outline: no expand, no edge',
+      );
+    }
+    for (final range in await rangesWith(antiAlias: true)) {
+      expect(
+        range?.covers(CanvasPoint(x: 9.5, y: 15)),
+        isTrue,
+        reason: 'the edge spreads its ramp one pixel past the outline',
+      );
+      expect(
+        range?.covers(CanvasPoint(x: 8.5, y: 15)),
+        isFalse,
+        reason: 'one pixel, and the expand none',
+      );
     }
   });
 }
