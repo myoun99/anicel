@@ -1374,6 +1374,18 @@ void main() {
   /// given by one or two of its three callers, so a record of them would
   /// be built at every call for the one field it says. 🔬`clean_code_diff`
   /// against master (`effe43ffb`) names those two added and nothing gone.
+  ///
+  /// 475 → 476 under the ceiling on 2026-12-04, one named (card near-miss-
+  /// copies-with-no-single-owner ⑦). `MediaRun.transportBar` (six) is the
+  /// ONE wiring of a transport under a run — the import window's preview,
+  /// the media viewer and the export preview each handed a `TransportBar`
+  /// the run's answers by hand — and its parameters are what the three
+  /// surfaces differ by: the rate, the ruler, the keys, whether it is on,
+  /// the loudness it keeps and the IN/OUT row. ⛔Not folded into a record:
+  /// each surface gives a different three or four of them, so a record
+  /// would be built at every call for the fields it says. 🔬
+  /// `clean_code_diff` against master (`3810af733`), the lane rebased on
+  /// it, names that one added and nothing gone.
   const wideSignatures = 476;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's

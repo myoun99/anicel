@@ -1169,8 +1169,23 @@ final _bodies = cloneBodies('lib');
 /// row's and an S row's heads. `cameraLabelRow` and `transitionLabelRow`
 /// stay listed: both already ask the one `_keptSelectOnly`, and what is
 /// left alike is the call to it.
+///
+/// 228 → 208 (same day, card near-miss-copies-with-no-single-owner). 🔬
+/// `near_clones.dart --top 1000` on the lane over master (`880c9c149`, again
+/// over `201116d5b`): twenty gone, none added — lists and a map compared by
+/// a hand-written walk (`_same`, `_sameIds`, `_sameBlocks`, `_sameTimeline`
+/// onto `listsMatch` · `listEquals` · `mapEquals`: ten pairs, with the byte
+/// checks and the run pass they had looked like), a layer and a folder
+/// found by id by hand (`attachedBaseOf`, `folderById`,
+/// `PixelVerbs._standingLayer`, `isSyncedAttachedLayerId`, `ridesTheConte`,
+/// `cutGlobalStartFrameIn` onto `LayerStackQueries.byId` ·
+/// `Layer.frameById`: eight), the first free numbered name
+/// (`freeCustomId`, `nextFolderName` onto `firstUnusedName`), and the
+/// transports under a run (the export preview's and the media viewer's
+/// `_player` onto `MediaRun.transportBar`). The five pairs read as one
+/// algorithm with no third carry a ⛔SECOND comment where they stand.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 228;
+  const ceiling = 208;
 
   test(
     'near-miss copies across bodies do not grow past their count',
