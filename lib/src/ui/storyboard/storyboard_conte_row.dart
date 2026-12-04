@@ -675,14 +675,17 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
     );
   }
 
+  /// The rows this one lays the blocks of: each cut's row at this seat.
+  List<LayerId> get _rowsLaid => [
+    for (final entry in layoutEntries)
+      if (conteRowAtSeat(entry.cut, seat) case final row?) row.id,
+  ];
+
   /// [pictures] asked on this row's TRACK axis: a block at a film frame
   /// shows what its cut's row at this seat shows at the frame it was laid
   /// from ([conteOwnFrameAt]), and the row hears every such row's notices.
   RowPictures _picturesOnTheTrack(RowPictures pictures) {
-    final rows = [
-      for (final entry in layoutEntries)
-        if (conteRowAtSeat(entry.cut, seat) case final row?) row.id,
-    ];
+    final rows = _rowsLaid;
     return (
       standsAt: pictures.standsAt,
       at: (_, frame, {required shownHeight}) {
@@ -770,7 +773,7 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
           cel,
         ),
       },
-      revision: CelContentRevision.everyRow(content.revision),
+      revision: CelContentRevision.acrossRows(content.revision, _rowsLaid),
     );
     _celContents[shown] = (content: content, source: source);
     return source;

@@ -72,12 +72,12 @@ void main() {
     // The session's shape: a fact per cel and ONE revision for all of
     // them. Every cel starts drawn.
     final drawn = <(String, String), bool>{};
-    final revision = ValueNotifier<int>(0);
+    final revision = RowNamingRevision();
     final celContent = TimelineCelContentSource(
       hasContent: (layer, frameIndex) =>
           drawn[(layer.id.value, frameIndex < 4 ? 'f1' : 'f2')] ?? true,
       cannotRead: (_, _) => false,
-      revision: CelContentRevision.everyRow(revision),
+      revision: revision,
     );
     TimelineRowCellsPainter painterFor(Layer layer) => TimelineRowCellsPainter(
       layer: layer,
@@ -121,7 +121,7 @@ void main() {
 
     // ① The pen goes down on a cel that is already drawn: the revision
     // moves, no answer does.
-    revision.value += 1;
+    revision.bump();
     final afterEmptyBump = paint();
     for (final key in warm.keys) {
       expect(
@@ -135,7 +135,7 @@ void main() {
 
     // ② Row a's f1 goes empty — its block turns grey — and nothing else.
     drawn[('a', 'f1')] = false;
-    revision.value += 1;
+    revision.bump();
     final afterFlip = paint();
     for (final key in warm.keys.where((key) => key != (0, 0))) {
       expect(

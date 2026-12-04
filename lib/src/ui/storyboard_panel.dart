@@ -722,7 +722,7 @@ typedef StoryboardMediaDropAccepts =
 typedef ConteCelContent = ({
   bool Function(Cut cut, LayerId row, FrameId cel) holdsAPicture,
   bool Function(Cut cut, LayerId row, FrameId cel) cannotBeRead,
-  ValueListenable<int> revision,
+  CelContentRevision revision,
 });
 
 /// What the rail lays its rows from ([_StoryboardRailRows]) — which rows it
