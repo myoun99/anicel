@@ -48,9 +48,11 @@ class _PanelBuild {
     );
   }
 
-  // The deck's state: assigned when the deck is built ([_deckIn]) and read by
-  // the gesture layer built in the same call. The nullable ones are copied
-  // into locals where a null check must promote.
+  // The deck's state: assigned whenever the deck is built ([_deckIn]) — at
+  // every layout of the viewport, which may lay out more than once per build
+  // — and read by the gesture layer built in the same call: so `late`, not
+  // `late final`. The nullable ones are copied into locals where a null
+  // check must promote.
   late Widget _canvasView;
   late Widget Function(BuildContext context, CanvasViewport viewport)?
   _overlayBuilder;
@@ -61,23 +63,26 @@ class _PanelBuild {
   late bool _selectionLayerActive;
   late CanvasSelectionRegion? _idleSelection;
 
-  /// The viewport for the room the shell gives it: the room remembered, and
-  /// the deck of this build of the panel ([_deckIn]).
+  /// The viewport for the room the shell gives it: the room remembered
+  /// ([_CanvasPanelViewport.rememberEditorViewportSize] — the panel built
+  /// again after the frame it changed in), and the deck ([_deckIn]), built
+  /// again at every layout.
   ///
-  /// 🚨ONE deck per build (a-view-change-rebuilds-the-whole-canvas-panel,
-  /// 2026-11-20): a layout that only changed the room hands back the same
-  /// widget, so nothing under it builds for the room but what is drawn
-  /// through the view, which hears it ([_CanvasPanelViewport.moved]). ↩️The
-  /// deck was built again at every layout — the gates, the tool's entrance
-  /// and the cursors on every frame a docked panel's height changed.
+  /// ⚖️a-view-change-rebuilds-the-whole-canvas-panel (관제 12-05, the
+  /// card's law for reopening it: the rail's height measured on the Surface
+  /// before it lands): ONE deck per build — the room told in the layout to
+  /// what is drawn through the view, the bars after the frame — rastered
+  /// heavier on the Surface while a docked panel's height was dragged:
+  /// RASTER p95 5.0 → 9.0 ms at the median of six pairs taken in turns,
+  /// LATENCY p95 10.2 → 15.9 (12-05 07:15; 11-20 the same way, 4.8–6.3 →
+  /// 10.8–12.0), with nothing a test VM or the main PC could see. Only a
+  /// write of the view builds no panel ([_CanvasPanelViewport.moved]).
   Widget _viewport(BuildContext context, BoxConstraints viewportConstraints) {
     _state._viewportState.rememberEditorViewportSize(
       Size(viewportConstraints.maxWidth, viewportConstraints.maxHeight),
     );
-    return _deck ??= _deckIn(context);
+    return _deckIn(context);
   }
-
-  Widget? _deck;
 
   /// The canvas view, the gesture layer that owns every pointer on it, and
   /// the ants of an idle selection while a painting tool is armed.
@@ -132,11 +137,13 @@ class _PanelBuild {
       child: AppScrollbarLaneScope(
         lane: _state._lane,
         child: _CanvasEditorPanelShell(
-          // The view the picture stands at (H108): the panbars asked again
-          // as it moves — the pill reads it through its own signal.
-          rightStripBar: _barBy(_state._shellBars.memoizedRightStripBar),
-          horizontalStripBar: _barBy(
-            _state._shellBars.memoizedHorizontalStripBar,
+          // The view the picture stands at (H108): the panbars built again
+          // as it stands at another, the pill told by its own signal.
+          rightStripBar: _onThePicture(
+            (_, _) => _state._shellBars.memoizedRightStripBar(),
+          ),
+          horizontalStripBar: _onThePicture(
+            (_, _) => _state._shellBars.memoizedHorizontalStripBar(),
           ),
           bottomBar: _state._shellBars.memoizedBottomBar(),
           transport: _state.widget.transport,
@@ -157,13 +164,6 @@ class _PanelBuild {
     ),
   );
 
-  /// A panbar of the shell, asked again as the view it shows moves
-  /// ([_BrushCanvasPanelState._barsMoves]): its memo hands back the bar it
-  /// has while what the bar shows stays.
-  Widget _barBy(Widget Function() bar) => ListenableBuilder(
-    listenable: _state._barsMoves,
-    builder: (context, _) => bar(),
-  );
 
   /// What [build] gives for the view as it is, built again as it moves
   /// ([_CanvasPanelViewport.moved]).

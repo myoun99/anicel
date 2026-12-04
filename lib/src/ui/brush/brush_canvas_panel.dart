@@ -1247,13 +1247,6 @@ class _BrushCanvasPanelState extends State<BrushCanvasPanel>
     _viewportState.moved,
   ]);
 
-  /// What the shell's panbars move by: [_viewShownMoves], but the view's
-  /// moves told after the frame where a layout made them — the bars stand
-  /// beside the viewport's ([_CanvasPanelViewport.movedForTheBars]).
-  late final Listenable _barsMoves = Listenable.merge([
-    _pictureUp,
-    _viewportState.movedForTheBars,
-  ]);
 
   // The book (F-201): the page its reader is on, kept true to the view.
   late final _CanvasPanelBook _bookState = _CanvasPanelBook(this);

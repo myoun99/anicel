@@ -15,16 +15,17 @@ import 'package:anicel/src/ui/brush/canvas_selection_commands.dart';
 import 'package:anicel/src/ui/brush/canvas_stage.dart';
 import 'package:anicel/src/ui/brush/tool_cursor_sprite.dart';
 import 'package:anicel/src/ui/canvas/canvas_selection_layer.dart';
-import 'package:anicel/src/ui/canvas/canvas_view_hold.dart';
 import 'package:anicel/src/ui/canvas/selection_ants_painter.dart';
 import 'package:anicel/src/ui/canvas/stage_planes_painter.dart';
 import 'package:anicel/src/ui/canvas/text/cel_text_tool_layer.dart';
 
-/// a-view-change-rebuilds-the-whole-canvas-panel (2026-11-20): every move
-/// of the view — a pan's step, an owner's write, the room a docked panel
-/// stands in changing — built the whole canvas panel again: its shell and
-/// pill, the deck's gates, the tool's entrance. What is drawn through the
-/// view builds for it, and nothing else does.
+/// a-view-change-rebuilds-the-whole-canvas-panel (2026-11-20): every write
+/// of the view — a pan's step, an owner's write — built the whole canvas
+/// panel again: its shell and pill, the deck's gates, the tool's entrance.
+/// What is drawn through the view builds for it, and nothing else does.
+/// ⚖️The room a docked panel stands in changing builds the panel as it did
+/// (12-05: the Surface rastered a docked panel's height drag heavier where
+/// it did not — `_PanelBuild._viewport`).
 void main() {
   // The wheel pans only when it is mapped to (I-15).
   setUp(() {
@@ -190,8 +191,8 @@ void main() {
     expect(panned.panX, written.panX);
   });
 
-  testWidgets("a docked panel's room changing builds no panel and none of "
-      'its gates — what it draws stands in the new room at once, and its bars '
+  testWidgets("⚖️a docked panel's room changing builds the panel again, as "
+      'it did — what it draws stands in the new room at once, and its bars '
       'after the frame', (tester) async {
     final room = ValueNotifier<double>(400);
     final view = ValueNotifier<CanvasViewport?>(CanvasViewport());
@@ -214,8 +215,12 @@ void main() {
     });
 
     expect(barsRoom().height, barsTall - 100);
-    expect(built, isNot(contains(BrushCanvasPanel)));
-    expect(built, isNot(contains(ViewHoldGate)));
+    // The room's road is the panel's, as before the view told of its
+    // writes: told to the leaves in the layout instead, a docked panel's
+    // height drag rastered heavier on the Surface (12-05 07:15, six pairs —
+    // the decision note on `_PanelBuild._viewport`). Taken back to that
+    // road, measure it there first.
+    expect(built, contains(BrushCanvasPanel));
   });
 
   /// A panel standing [tool] over a selection, its view kept in [view] —

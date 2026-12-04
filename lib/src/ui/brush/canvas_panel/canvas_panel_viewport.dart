@@ -110,33 +110,23 @@ class _CanvasPanelViewport {
     _publishingViewport = false;
     // The page read follows the view it moved (F-201).
     _state._bookState.followView();
-    _tellMoved();
+    moved.tell();
   }
 
-  /// Told when the view as read may have moved: at once when it is written,
-  /// and in the layout that changed the window it is held and fitted in
-  /// ([rememberEditorViewportSize]). What is drawn through the view hears
+  /// Told when the view is written. What is drawn through the view hears
   /// it, and builds again by itself.
   ///
   /// 🚨a-view-change-rebuilds-the-whole-canvas-panel (2026-11-20): every
   /// write rebuilt the whole panel — the shell, the pill, the deck's gates
   /// and the tool's entrance with what the view moved — a pan's step, a
-  /// pinch's, and every frame a docked panel's height changed.
+  /// pinch's, a wheel's, an owner's write.
+  ///
+  /// ⚖️A window that changed is not told here: the panel builds again for
+  /// it, as it did ([rememberEditorViewportSize], `_PanelBuild._viewport`).
   final Telling moved = Telling();
-
-  /// Told as [moved] is — but after the frame for a window that changed:
-  /// the shell's bars stand BESIDE the viewport's layout, and nothing
-  /// outside a layout may be marked to build while it runs.
-  final Telling movedForTheBars = Telling();
-
-  void _tellMoved() {
-    moved.tell();
-    movedForTheBars.tell();
-  }
 
   void dispose() {
     moved.dispose();
-    movedForTheBars.dispose();
   }
 
   /// [view] held to [BrushCanvasPanel.viewLimit] in the window you look
@@ -231,7 +221,7 @@ class _CanvasPanelViewport {
     _holdTheStoredView();
     _state._bookState.followView();
     // The value already lives in the notifier — this call IS the repaint.
-    _tellMoved();
+    moved.tell();
   }
 
   /// The last value the CALLER handed us through [BrushCanvasPanel.viewport].
@@ -300,9 +290,6 @@ class _CanvasPanelViewport {
     }
     final previous = _editorViewportSize;
     _editorViewportSize = size;
-    // In the layout it changed in: what is drawn through the view is laid
-    // out under it, and builds before the frame is painted.
-    moved.tell();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_state.mounted) {
         return;
@@ -312,7 +299,7 @@ class _CanvasPanelViewport {
       }
       // Another window holds the view elsewhere (F-201).
       _holdTheStoredView();
-      movedForTheBars.tell();
+      _state._rebuild(() {});
     });
   }
 

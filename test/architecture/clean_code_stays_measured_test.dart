@@ -2453,15 +2453,16 @@ void main() {
   /// road of the one put-up, read beside it.
   ///
   /// ⚠️96 → 97 on 2026-12-05, ONE name: `_PanelBuild` crossed (591 → 629)
-  /// when a move of the view stopped building the whole canvas panel again
+  /// when a write of the view stopped building the whole canvas panel again
   /// (card a-view-change-rebuilds-the-whole-canvas-panel, reopened by 관제
-  /// 12-05 — the 11-20 landing that did it the first time went back): the
-  /// deck is built once per build of the panel, and each leaf drawn through
-  /// the view — the content, the underlay, the gesture layer, the panbars —
-  /// is laid in a builder that hears it. 🔬`clean_code_diff` against master
-  /// (`e8f936a61`) names this one and no other class. ⛔Not split to fit: a
-  /// leaf hears the view where it is laid, and a seam cut for the count
-  /// would put the hearing apart from the leaf.
+  /// 12-05 — the 11-20 landing that did it the first time went back): each
+  /// leaf drawn through the view — the content, the underlay, the gesture
+  /// layer — is laid in a builder that hears it, and the room's changing
+  /// builds the panel as it did, with the Surface's numbers why in a
+  /// decision note. 🔬`clean_code_diff` against master (`e8f936a61`) names
+  /// this one and no other class. ⛔Not split to fit: a leaf hears the view
+  /// where it is laid, and a seam cut for the count would put the hearing
+  /// apart from the leaf.
   const longClasses = 97;
 
   late CleanCodeScan scan;
