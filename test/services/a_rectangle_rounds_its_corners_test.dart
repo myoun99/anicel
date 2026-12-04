@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show Rect;
 
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_shape_kind.dart';
@@ -209,9 +210,6 @@ void main() {
 /// The box from (100, 100) to (300, 160), its corners rounded by [radius].
 CanvasSelectionShape rounded(double radius) =>
     CanvasSelectionShape.roundedRect(
-      left: 100,
-      top: 100,
-      right: 300,
-      bottom: 160,
+      const Rect.fromLTRB(100, 100, 300, 160),
       radius: radius,
     );

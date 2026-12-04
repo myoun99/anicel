@@ -1,4 +1,4 @@
-import 'dart:ui' show Offset;
+import 'dart:ui' show Offset, Rect;
 
 import '../../models/canvas_point.dart';
 import '../../models/canvas_shape_kind.dart';
@@ -361,17 +361,21 @@ final class MarqueeDrag extends SelectionDrag {
                 right: _current.x,
                 bottom: _current.y,
               )
-            : CanvasSelectionShape.roundedRect(
-                left: _corner.x,
-                top: _corner.y,
-                right: _current.x,
-                bottom: _current.y,
-                radius: _drawnAs.roundness.radiusFor(
-                  _current.x - _corner.x,
-                  _current.y - _corner.y,
-                ),
-              );
+            : _roundedBox();
     }
+  }
+
+  /// The box between the two corners, its corners rounded as the shape is
+  /// drawn ([ShapeDrawnAs.roundness]).
+  CanvasSelectionShape _roundedBox() {
+    final box = Rect.fromPoints(
+      Offset(_corner.x, _corner.y),
+      Offset(_current.x, _current.y),
+    );
+    return CanvasSelectionShape.roundedRect(
+      box,
+      radius: _drawnAs.roundness.radiusFor(box.width, box.height),
+    );
   }
 }
 

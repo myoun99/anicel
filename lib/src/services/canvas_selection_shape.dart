@@ -112,10 +112,7 @@ class CanvasSelectionShape {
     final segments = _ellipseSegments(math.max(radiusX, radiusY));
     return CanvasSelectionShape([
       ..._onArc(
-        centerX: centerX,
-        centerY: centerY,
-        radiusX: radiusX,
-        radiusY: radiusY,
+        (x: centerX, y: centerY, radiusX: radiusX, radiusY: radiusY),
         perTurn: segments,
         from: 0,
         to: segments - 1,
@@ -123,47 +120,37 @@ class CanvasSelectionShape {
     ]);
   }
 
-  /// The rectangle of the drag's box with its corners rounded by [radius]
-  /// (I-190-Q1, `CornerRoundness.radiusFor`) — each corner a quarter of the
-  /// circle of that radius, walked by the ellipse's law and its code
-  /// ([_onArc], sides by [_ellipseSegments]: no chord sags half a pixel).
-  /// The radius stops at half the shorter side, where two corners meet (「작은
-  /// 사각형에선 반지름이 짧은 변의 절반에서 멈춥니다」); none is the rectangle.
-  factory CanvasSelectionShape.roundedRect({
-    required double left,
-    required double top,
-    required double right,
-    required double bottom,
+  /// The rectangle [box] with its corners rounded by [radius] (I-190-Q1,
+  /// `CornerRoundness.radiusFor`) — each corner a quarter of the circle of
+  /// that radius, walked by the ellipse's law and its code ([_onArc], sides
+  /// by [_ellipseSegments]: no chord sags half a pixel). The radius stops at
+  /// half the shorter side, where two corners meet (「작은 사각형에선
+  /// 반지름이 짧은 변의 절반에서 멈춥니다」); none is the rectangle.
+  factory CanvasSelectionShape.roundedRect(
+    ui.Rect box, {
     required double radius,
   }) {
-    final minX = math.min(left, right);
-    final maxX = math.max(left, right);
-    final minY = math.min(top, bottom);
-    final maxY = math.max(top, bottom);
-    final r = math.min(radius, math.min(maxX - minX, maxY - minY) / 2);
+    final r = math.min(radius, box.shortestSide / 2);
     if (!(r > 0)) {
       return CanvasSelectionShape.rect(
-        left: left,
-        top: top,
-        right: right,
-        bottom: bottom,
+        left: box.left,
+        top: box.top,
+        right: box.right,
+        bottom: box.bottom,
       );
     }
     final quarter = (_ellipseSegments(r) / 4).ceil();
     // Clockwise on the screen from the top edge, as the rectangle goes.
     final corners = [
-      (x: maxX - r, y: minY + r, from: -quarter),
-      (x: maxX - r, y: maxY - r, from: 0),
-      (x: minX + r, y: maxY - r, from: quarter),
-      (x: minX + r, y: minY + r, from: 2 * quarter),
+      (x: box.right - r, y: box.top + r, from: -quarter),
+      (x: box.right - r, y: box.bottom - r, from: 0),
+      (x: box.left + r, y: box.bottom - r, from: quarter),
+      (x: box.left + r, y: box.top + r, from: 2 * quarter),
     ];
     final points = <CanvasPoint>[];
     for (final corner in corners) {
       for (final point in _onArc(
-        centerX: corner.x,
-        centerY: corner.y,
-        radiusX: r,
-        radiusY: r,
+        (x: corner.x, y: corner.y, radiusX: r, radiusY: r),
         perTurn: 4 * quarter,
         from: corner.from,
         to: corner.from + quarter,
@@ -180,14 +167,11 @@ class CanvasSelectionShape {
     return CanvasSelectionShape(points);
   }
 
-  /// The points of the ellipse about ([centerX], [centerY]) at the angles
-  /// `2π · i / perTurn`, i from [from] to [to] — the one way an outline here
+  /// The points of [oval] — about ([x], [y]) — at the angles
+  /// `2π · i / perTurn`, i from [from] to [to]: the one way an outline here
   /// walks a curve.
-  static Iterable<CanvasPoint> _onArc({
-    required double centerX,
-    required double centerY,
-    required double radiusX,
-    required double radiusY,
+  static Iterable<CanvasPoint> _onArc(
+    ({double x, double y, double radiusX, double radiusY}) oval, {
     required int perTurn,
     required int from,
     required int to,
@@ -195,8 +179,8 @@ class CanvasSelectionShape {
     for (var i = from; i <= to; i += 1) {
       final angle = 2 * math.pi * i / perTurn;
       yield CanvasPoint(
-        x: centerX + radiusX * math.cos(angle),
-        y: centerY + radiusY * math.sin(angle),
+        x: oval.x + oval.radiusX * math.cos(angle),
+        y: oval.y + oval.radiusY * math.sin(angle),
       );
     }
   }
