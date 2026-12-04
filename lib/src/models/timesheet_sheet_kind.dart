@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'sheet_paper.dart';
 import 'xdts_sheet_form.dart';
 import 'xdts_viewer_sheet.dart';
 
@@ -50,6 +51,17 @@ enum TimesheetSheetKind {
   /// 타임시트용지패널에서 선택된 서식을 기본으로하고 그게 애니셀서식이면 A3
   /// 6초를 기본값으로」.
   XdtsViewerSheet get viewerSheet => xdts ?? XdtsViewerSheet.a3SixSeconds;
+
+  /// The paper it prints on: ours the timesheet's ([SheetPaper.timesheet]),
+  /// a viewer's sheet its own format at the same dpi — its form, laid out
+  /// at the viewer's dpi, is brought down to the timesheet's.
+  SheetPaper get paper => switch (xdts) {
+    null => SheetPaper.timesheet,
+    final sheet => SheetPaper(
+      sheet.paperFormat,
+      dpi: SheetPaper.timesheet.dpi,
+    ),
+  };
 
   final int _strips;
 

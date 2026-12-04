@@ -138,6 +138,10 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
   /// 애초에 서식을 고른다는거에서 같은 항목이니 시트 용지? 서식 설정이라는
   /// 거에서 리스트팝오버로 뜨도록. 우리앱은 Anicel 3초 Anicel 6초 이런식?」.
   /// ↩️Two pill strips, 시트 길이 and XDTS 뷰어 용지, one choice across both.
+  ///
+  /// 🗣️F-647-Q1 (유저 2026-12-04 → `paper-dpi`): each paper says its
+  /// format and dpi beside its name — 「Anicel 6초 (A3 150dpi)」 — the
+  /// app's measure of a sheet (F-294), the same whatever the cut.
   Widget _paper() {
     final sheet = widget.sheet;
     final chosen = _kind;
@@ -145,6 +149,8 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
         ? TimesheetSheetKind.sixSeconds
         : sheetKindFor(chosen, celColumns: sheet.celColumns, fps: sheet.fps);
     final strings = AppText.strings;
+    String nameOf(TimesheetSheetKind kind) =>
+        '${strings.sheetKindName(kind)} (${kind.paper.name})';
     PanelFlyoutChoice choiceOf(TimesheetSheetKind kind) {
       final refusal = sheet == null
           ? null
@@ -155,7 +161,7 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
             );
       return PanelFlyoutChoice(
         key: 'timesheet-format-paper-${kind.jsonValue}',
-        label: strings.sheetKindName(kind),
+        label: nameOf(kind),
         enabled: refusal == null,
         warning: sheet == null || refusal == null
             ? null
@@ -165,7 +171,7 @@ class _TimesheetFormatWindowState extends State<TimesheetFormatWindow> {
 
     return PanelFlyoutButton(
       key: const ValueKey<String>('timesheet-format-paper'),
-      label: strings.sheetKindName(printed),
+      label: nameOf(printed),
       enabled: sheet != null,
       entriesBuilder: () => _paperOrder.asFlyoutValueChoices(
         current: printed,

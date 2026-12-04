@@ -64,6 +64,10 @@ class SheetPaper {
   /// Pixels to the inch.
   final int dpi;
 
+  /// What a list of papers calls it: its format and its [dpi] —
+  /// 「A3 150dpi」.
+  String get name => '${format.label} ${dpi}dpi';
+
   /// Whether the sheet lies on its side.
   final bool landscape;
 

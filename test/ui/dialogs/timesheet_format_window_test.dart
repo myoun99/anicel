@@ -407,19 +407,21 @@ void main() {
           ))
             row.label,
         ],
+        // 🗣️F-647-Q1: each beside its paper and dpi — the viewer's on its
+        // own format, ours on the timesheet's A3.
         [
-          'Anicel 3 sec',
-          'Anicel 6 sec',
-          'A3 6 sec',
-          'B4 3 sec',
-          'B4 6 sec',
-          'Ponoc 6 sec',
+          'Anicel 3 sec (A3 150dpi)',
+          'Anicel 6 sec (A3 150dpi)',
+          'A3 6 sec (A3 150dpi)',
+          'B4 3 sec (B4 150dpi)',
+          'B4 6 sec (B4 150dpi)',
+          'Ponoc 6 sec (B4 150dpi)',
         ],
       );
-      expect(sheetPaperList(tester).label, 'Anicel 6 sec');
+      expect(sheetPaperList(tester).label, 'Anicel 6 sec (A3 150dpi)');
 
       await pickSheetPaper(tester, three);
-      expect(sheetPaperList(tester).label, 'Anicel 3 sec');
+      expect(sheetPaperList(tester).label, 'Anicel 3 sec (A3 150dpi)');
     });
 
     testWidgets('both offered while the 6-second strip holds the cut\'s cel '
