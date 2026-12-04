@@ -939,6 +939,13 @@ class BrushToolState {
   /// The SELECTION's lift-time mask knobs — grow/shrink, inward feather,
   /// edge AA (R26) — each select tile its own ([selectTile]). ↩️They lived
   /// beside the tool state, one set for every outline.
+  ///
+  /// ⚠️Every tool that works INSIDE the selection — the brush, the fill,
+  /// the box, a range's confirm — reads these too: the softness of the
+  /// select tile last chosen ([selectShape]). 캔버스 베이스's judgment
+  /// (I-190-Q8, 2026-12-04), told to the user through 관제 — 관제 경유 유저
+  /// 확인 전. Should they answer otherwise, this getter is the one place
+  /// that changes.
   SelectionMaskOptions get selectionMaskOptions =>
       selectionMaskOptionsByTile.of(selectTile);
   final PerTile<ToolTile, SelectionMaskOptions> selectionMaskOptionsByTile;
