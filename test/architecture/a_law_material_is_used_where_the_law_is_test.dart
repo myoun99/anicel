@@ -102,7 +102,7 @@ const _materials = {
   'exposureBlockAt': 'lib/src/models/timeline_frame_range.dart',
   'instructionBlockAt': 'lib/src/models/timeline_frame_range.dart',
   'aggregateRunBlockAt': 'lib/src/models/timeline_frame_range.dart',
-  'conteRowBlockAt': 'lib/src/ui/storyboard_layer_policy.dart',
+
   'conteRowPieces': 'lib/src/ui/storyboard_layer_policy.dart',
   'trackRowMaterialBlocks': 'lib/src/ui/session/row_spans.dart',
   'snapSpanToBlocks': 'lib/src/models/range_snap.dart',
@@ -158,13 +158,13 @@ const _users = <String, (int, String)>{
         'RowSpans.trackRowSnapLane\'s lanes; a band\'s conte row pieces',
   ),
   'lib/src/ui/session/row_spans.dart': (
-    3,
-    '⚠️trackRowSnapLane assembles a TRACK row\'s lanes (cuts, conte panels, '
-        'material exposures) while _blockLanesOf assembles a cut row\'s — two '
-        'answers to 「what a row\'s blocks are」 (card '
-        'conte-band-pixel-verbs-and-attach-snap); and its span branch reads '
-        'the covering event where instructionBlockAt takes the union (card '
-        'a-track-row-s-blocks-are-assembled-twice)',
+    2,
+    '⚠️trackRowSnapLane assembles a TRACK row\'s lanes (cuts, the conte row '
+        'as shown — the one its standing wash stands on since '
+        'conte-band-pixel-verbs-and-attach-snap — and material exposures) '
+        'while _blockLanesOf assembles a cut row\'s, and its span branch '
+        'reads the covering event where instructionBlockAt takes the union '
+        '(card a-track-row-s-blocks-are-assembled-twice ②)',
   ),
   'lib/src/ui/session/track_axis_walk.dart': (
     1,
@@ -172,15 +172,10 @@ const _users = <String, (int, String)>{
   ),
   'lib/src/ui/storyboard/storyboard_standing.dart': (
     4,
-    '⚠️the storyboard\'s standing unit assembles a track row\'s lane itself '
-        '— the conte row from trackConteRowShown, where '
-        'RowSpans.trackRowSnapLane takes conteRowBlockAt — a second answer '
-        'to one row\'s blocks (card '
-        'a-track-row-s-blocks-are-assembled-twice)',
+    'the storyboard\'s standing unit reads a track row\'s lane — the conte '
+        'row as trackConteRowShown lays it, the one RowSpans.trackRowSnapLane '
+        'snaps to: one road since conte-band-pixel-verbs-and-attach-snap '
+        '(card a-track-row-s-blocks-are-assembled-twice ①)',
   ),
-  'lib/src/ui/storyboard_layer_policy.dart': (
-    1,
-    'a conte row\'s panel on the track is its cut layer\'s exposure block, '
-        'held inside its cut',
-  ),
+
 };

@@ -110,9 +110,12 @@ const _readers = <String, (int, String)>{
   'lib/src/ui/editor_session_manager.dart': (
     4,
     'the notifiers\' home: publishes a lane band\'s cut-local window, asks '
-        'whether a glued run\'s edge lies inside the cut band (⚠️the cut '
-        'band alone — the conte band is the track\'s), and whether the band '
-        'names rows a press would miss (cut band first, then cellBandIsLive)',
+        'whether a glued run\'s edge lies inside the cut band (the cut band '
+        'alone, rightly: no row a track band holds takes a run edge — conte '
+        'and S rows refuse one, RangeSelections._takesRunEdges, card '
+        'a-grip-asks-the-cut-band-alone-whether-the-band-rides-it), and '
+        'whether the band names rows a press would miss (cut band first, '
+        'then cellBandIsLive)',
   ),
   'lib/src/ui/session/block_shift.dart': (
     4,
@@ -139,9 +142,10 @@ const _readers = <String, (int, String)>{
   ),
   'lib/src/ui/session/drags/exposure_edge_drag.dart': (
     1,
-    'whether an exposure grip acts on the band (UI-R17 #3) — ⚠️the cut band '
-        'alone: whether a conte band (the track\'s) belongs here is unread '
-        '(copies-caught-the-professional-way ①)',
+    'whether an exposure grip acts on the cut band (UI-R17 #3) — the track '
+        'band\'s half is _trackBandTheGripActsOn, through the owner\'s '
+        'trackSelectionBlockStartsByLayer (card '
+        'a-grip-asks-the-cut-band-alone-whether-the-band-rides-it)',
   ),
   'lib/src/ui/session/drags/frame_range_move_drag.dart': (
     4,
@@ -156,8 +160,8 @@ const _readers = <String, (int, String)>{
   'lib/src/ui/session/frame_range_move_drag.dart': (
     1,
     'a run-edge drag\'s pattern bound by the band over its row (F-410) — '
-        '⚠️the cut band alone: whether a conte band belongs here is unread '
-        '(copies-caught-the-professional-way ①)',
+        'the cut band alone, rightly: no row a track band holds takes a run '
+        'edge (card a-grip-asks-the-cut-band-alone-whether-the-band-rides-it)',
   ),
   'lib/src/ui/session/lane_range_move_drag.dart': (
     1,
@@ -171,12 +175,7 @@ const _readers = <String, (int, String)>{
         'either cell band) answers what ToolbarPanelContext._bandClaimsThePress '
         'answers in other words',
   ),
-  'lib/src/ui/session/pixel_verbs.dart': (
-    2,
-    '⚠️the pixel verbs\' subject and cels from the cut band alone — '
-        'cellBandRows answers it over both axes (card '
-        'conte-band-pixel-verbs-and-attach-snap)',
-  ),
+
   'lib/src/ui/session/standing.dart': (
     3,
     'standing on a row lets a band go that does not cover it — ⚠️the cut '
