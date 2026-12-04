@@ -114,6 +114,11 @@ void main() {
       greaterThan(3),
       reason: 'LIVENESS: every frame of every row, not the cel stood on',
     );
+    expect(
+      timeline.subject,
+      PixelVerbSubject.range,
+      reason: 'LIVENESS: the band is what the verbs say they act on',
+    );
 
     s.frameRangeSelection.value = null;
     s.trackFrameRangeSelection.value = TrackFrameRangeSelection(
