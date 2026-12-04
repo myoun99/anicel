@@ -476,11 +476,17 @@ class CanvasSelectionLayer extends StatefulWidget {
   final Iterable<Object> Function()? confirmLandsOn;
 
   /// 🗣️F-615: the work a confirm of the session [liftToken] has ahead of
-  /// it, given what the open box does to the canvas ([StampCarry]) — asked
-  /// beside [confirmLandsOn] as 확정 is pressed, and worked behind the same
-  /// wait window before the confirm lands. Null for a host with nothing to
-  /// work out ahead.
-  final WorkAhead? Function(int liftToken, StampCarry? carry)? confirmAhead;
+  /// it, given what the open box does to the canvas ([StampCarry]) and the
+  /// stamps its floats land as with the box folded in — the ones
+  /// [onLiftConfirmed] is handed — asked beside [confirmLandsOn] as 확정 is
+  /// pressed, and worked behind the same wait window before the confirm
+  /// lands. Null for a host with nothing to work out ahead.
+  final WorkAhead? Function(
+    int liftToken,
+    StampCarry? carry,
+    List<BrushDab> stampDabs,
+  )?
+  confirmAhead;
 
   @override
   State<CanvasSelectionLayer> createState() => _CanvasSelectionLayerState();
@@ -1675,6 +1681,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
             final session? => widget.confirmAhead?.call(
               session.token,
               floatWarp.carry,
+              _landingStamps(session),
             ),
             null => null,
           },
@@ -2424,15 +2431,8 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     if (box == null || session == null) {
       return false;
     }
-    // A float's `preview.warped()` returns the buffer its PREVIEW is
-    // already showing when nothing has changed since, so the landing is the
-    // same bytes the screen held rather than a second computation that
-    // ought to match. Null is a box that changes no pixel; the stamp itself
-    // is a quad too degenerate to warp through.
     final floats = session.floats;
-    final warped = [
-      for (final float in floats) float.preview.warped() ?? float.stamp,
-    ];
+    final warped = _landingStamps(session);
     var changes = false;
     for (var i = 0; i < floats.length; i += 1) {
       changes = changes || !identical(warped[i], floats[i].stamp);
@@ -2453,6 +2453,21 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
     }
     return true;
   }
+
+  /// What each float of [session] lands as with the open box folded in:
+  /// what [_foldOpenBox] folds, and what a confirm works out ahead of its
+  /// step ([CanvasSelectionLayer.confirmAhead]) — the one answer, so the
+  /// step lands what was worked out.
+  ///
+  /// A float's `preview.warped()` returns the buffer its PREVIEW is
+  /// already showing when nothing has changed since — and the one it last
+  /// made for a landing — so the landing is the same bytes the screen held
+  /// rather than a second computation that ought to match. Null is a box
+  /// that changes no pixel; the stamp itself is a quad too degenerate to
+  /// warp through.
+  List<BrushDab> _landingStamps(_MoveSession session) => [
+    for (final float in session.floats) float.preview.warped() ?? float.stamp,
+  ];
 
   /// Where [region] stands once the open box has had its way with it: where
   /// its pixels go, by the same carry ([StampCarry.regionThrough]).

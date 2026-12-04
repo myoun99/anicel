@@ -328,9 +328,7 @@ bool _landsAlike(FloatLanding? a, FloatLanding? b) {
   if (a == null || b == null) {
     return a == null && b == null;
   }
-  return identical(a.on, b.on) &&
-      identical(a.stamp.stamp, b.stamp.stamp) &&
-      a.stamp.center == b.stamp.center;
+  return identical(a.on, b.on) && a.stamp.landsAs(b.stamp);
 }
 
 /// A painter of what floats — pixels a hand carries, their texts laid as a

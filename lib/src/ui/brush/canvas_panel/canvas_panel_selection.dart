@@ -539,7 +539,7 @@ class _CanvasPanelSelection {
         final holed = lift == null
             ? null
             : await coordinator.deriveSurfaceOnceTold(
-                lift.eraseDab,
+                [lift.eraseDab],
                 key: under.key,
                 unput: () {
                   unput = true;

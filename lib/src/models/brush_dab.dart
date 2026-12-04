@@ -237,6 +237,14 @@ class BrushDab {
   /// the dab's reach is the stamp's landing rect (`dirtyRegionForBrushDab`).
   final BrushStampImage? stamp;
 
+  /// Whether this lands as [other] does where both are a float's stamp: the
+  /// very pixels ([stamp]) at the same place ([center]) — what a landing
+  /// made of one is a landing of the other. The float's preview, a lifted
+  /// cel's landing shown and a confirm's landing worked out ahead all ask
+  /// it so.
+  bool landsAs(BrushDab other) =>
+      identical(stamp, other.stamp) && center == other.center;
+
   /// How long a stretch of the stroke this dab stands for, in canvas
   /// pixels — the step the interpolator laid it at. NULL for the dab that
   /// opens a stroke (a tap is only that), for a dab not laid along a path,

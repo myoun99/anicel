@@ -92,18 +92,57 @@ Future<BrushSurfaceMaterialization> materializeStampOnceTold({
   required BrushDab dab,
   SelectionClip? selection,
   required void Function() unput,
+}) => materializeStampsOnceTold(
+  surface: surface,
+  dabs: [dab],
+  selection: selection,
+  unput: unput,
+);
+
+/// [materializeBrushDabSequenceOnBitmapSurface] of a run of stamps,
+/// [dabs]', with no wait for the GPU: each laid as
+/// [materializeStampOnceTold] lays one, over what the one before it left —
+/// as the waited road lays a run of stamps ([_materializedOnEngine]), a
+/// lift's landing being its hole and then its piece. [unput] is called
+/// where the tiles of any of them were not put after all.
+///
+/// 🗣️card an-edit-of-a-full-cel-takes-a-long-turn-on-the-ui-thread
+/// (2026-12-05, the matrix card the-ui-isolate-still-waits-for-the-gpu-in-
+/// places W1②): a confirm's landings, worked out ahead of its step, each
+/// stood a turn of the UI isolate for the GPU.
+Future<BrushSurfaceMaterialization> materializeStampsOnceTold({
+  required BitmapSurface surface,
+  required List<BrushDab> dabs,
+  SelectionClip? selection,
+  required void Function() unput,
 }) async {
+  drawnByTheEngineAlone(surface.tileSize);
+  final landed = _LandedSoFar(surface);
+  for (final dab in dabs) {
+    landed.put(await _stampOnceTold(landed.surface, dab, selection, unput));
+  }
+  return landed.materialized;
+}
+
+/// The tiles [dab]'s stamp leaves of [surface] with no wait for the GPU
+/// ([materializeStampOnceTold]).
+Future<List<PlacedTile>> _stampOnceTold(
+  BitmapSurface surface,
+  BrushDab dab,
+  SelectionClip? selection,
+  void Function() unput,
+) async {
   final stamp = dab.stamp;
   if (stamp == null) {
     throw ArgumentError.value(dab, 'dab', 'is no stamp');
   }
-  drawnByTheEngineAlone(surface.tileSize);
   final (:landing, :lays, :laid) = _layingOf(dab, stamp);
   final asked = _stampAsks(surface, landing, selection);
   if (asked == null) {
-    return _materialized(surface, const []);
+    return const [];
   }
-  // A box at rest cutting ahead: no hand's landing.
+  // A box at rest cutting ahead, a confirm worked out ahead: no hand's
+  // landing.
   final landed = await StampLandsAgain._(
     lays,
     asked.clip,
@@ -111,10 +150,7 @@ Future<BrushSurfaceMaterialization> materializeStampOnceTold({
     laid: laid,
     ofTheHand: false,
   )._landOnceTold(asked.asks, unput: unput);
-  return _materialized(
-    surface,
-    _placedOf(asked.coords, landed, surface.tileSize),
-  );
+  return _placedOf(asked.coords, landed, surface.tileSize);
 }
 
 /// [surface] with [tiles] put on it, and the tiles they change: what one
@@ -122,13 +158,30 @@ Future<BrushSurfaceMaterialization> materializeStampOnceTold({
 BrushSurfaceMaterialization _materialized(
   BitmapSurface surface,
   List<PlacedTile> tiles,
-) {
-  final coords = [for (final tile in tiles) tile.coord]
-    ..sort(TileCoord.compareRowMajor);
-  return BrushSurfaceMaterialization(
-    surface: coords.isEmpty ? surface : surface.putMaterializedTiles(tiles),
-    dirtyTiles: coords.isEmpty ? DirtyTileSet.empty() : DirtyTileSet(coords),
-  );
+) => (_LandedSoFar(surface)..put(tiles)).materialized;
+
+/// What landings leave of a surface, each laid on what the one before it
+/// left: the surface so far, and every tile they changed.
+final class _LandedSoFar {
+  _LandedSoFar(this.surface);
+
+  BitmapSurface surface;
+  final _changed = <TileCoord>{};
+
+  void put(List<PlacedTile> tiles) {
+    if (tiles.isNotEmpty) {
+      surface = surface.putMaterializedTiles(tiles);
+      _changed.addAll(tiles.map((tile) => tile.coord));
+    }
+  }
+
+  BrushSurfaceMaterialization get materialized {
+    final coords = _changed.toList()..sort(TileCoord.compareRowMajor);
+    return BrushSurfaceMaterialization(
+      surface: surface,
+      dirtyTiles: coords.isEmpty ? DirtyTileSet.empty() : DirtyTileSet(coords),
+    );
+  }
 }
 
 /// [sequence] laid on [surface] by the engine (flip lane ⓒ), in its order:
@@ -147,15 +200,7 @@ BrushSurfaceMaterialization _materializedOnEngine(
   BrushDabSequence sequence,
   SelectionClip? selection,
 ) {
-  var landed = surface;
-  final changed = <TileCoord>{};
-  void put(List<PlacedTile> tiles) {
-    if (tiles.isNotEmpty) {
-      landed = landed.putMaterializedTiles(tiles);
-      changed.addAll(tiles.map((tile) => tile.coord));
-    }
-  }
-
+  final landed = _LandedSoFar(surface);
   final dabs = sequence.dabs;
   var at = 0;
   while (at < dabs.length) {
@@ -163,7 +208,7 @@ BrushSurfaceMaterialization _materializedOnEngine(
     final stamp = first.stamp;
     if (stamp != null) {
       at += 1;
-      put(_stampDabOnEngine(landed, first, stamp, selection));
+      landed.put(_stampDabOnEngine(landed.surface, first, stamp, selection));
       continue;
     }
     var end = at + 1;
@@ -172,14 +217,12 @@ BrushSurfaceMaterialization _materializedOnEngine(
         dabs[end].erase == first.erase) {
       end += 1;
     }
-    put(strokeLandedOn(landed, BrushDabSequence(dabs.getRange(at, end))));
+    landed.put(
+      strokeLandedOn(landed.surface, BrushDabSequence(dabs.getRange(at, end))),
+    );
     at = end;
   }
-  final coords = changed.toList()..sort(TileCoord.compareRowMajor);
-  return BrushSurfaceMaterialization(
-    surface: landed,
-    dirtyTiles: coords.isEmpty ? DirtyTileSet.empty() : DirtyTileSet(coords),
-  );
+  return landed.materialized;
 }
 
 /// [dab]'s [stamp] laid on [surface] by the engine, under [selection]'s

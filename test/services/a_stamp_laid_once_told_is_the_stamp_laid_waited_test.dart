@@ -432,7 +432,7 @@ void main() {
 
       final hole = await patiently(
         coordinator.deriveSurfaceOnceTold(
-          lift.eraseDab,
+          [lift.eraseDab],
           key: other,
           unput: () => unput += 1,
         ),
@@ -461,12 +461,70 @@ void main() {
       expect(
         await patiently(
           coordinator.deriveSurfaceOnceTold(
-            lift.eraseDab,
+            [lift.eraseDab],
             unput: () => unput += 1,
           ),
         ),
         isNull,
       );
+      await patiently(appGpuEngine.done());
+      expect(unput, 0);
+    });
+
+    // Card an-edit-of-a-full-cel-takes-a-long-turn-on-the-ui-thread
+    // (2026-12-05): a confirm works its landings out ahead of its step by
+    // this door — a run of stamps, the hole and then the piece where it
+    // was carried, each over what the one before it left.
+    test('a confirm\'s landing derived once told is the one derived waited, '
+        'under a selection\'s mask too', () async {
+      final standing = key('standing');
+      final coordinator = BrushFrameEditingCoordinator(
+        initialFrameKey: standing,
+        frameStore: BrushFrameStore(),
+        sessionStore: BrushFrameEditSessionStore(
+          canvasSize: canvas,
+          tileSize: side,
+        ),
+        historyPolicy: const BrushHistoryPolicy(retainedSessionLimit: 4),
+      );
+      coordinator.restoreSurfaceSnapshot(standing, artwork());
+      final region = rect(100, 100, 160, 160);
+      final lift = buildSelectionLiftDabs(
+        region: region,
+        surface: coordinator.currentSurfaceOf(standing),
+        liftId: 'landing',
+      )!;
+      // Carried across a tile edge, where the hole and the piece overlap.
+      final piece = lift.stampDab;
+      final carried = piece.copyWith(
+        center: CanvasPoint(x: piece.center.x + 21, y: piece.center.y - 13),
+      );
+      final landing = [lift.eraseDab, carried];
+      final uncut = coordinator.currentSurfaceOf(standing);
+
+      final feathered = SelectionClip.of(
+        rect(90, 80, 170, 150),
+        wall: uncut.pasteboard,
+        options: const SelectionMaskOptions(featherPx: 3),
+      );
+      for (final selection in [null, feathered]) {
+        final told = await patiently(
+          coordinator.deriveSurfaceOnceTold(
+            landing,
+            selection: selection,
+            unput: () => unput += 1,
+          ),
+        );
+        final waited = coordinator.deriveSurfaceWith(
+          landing,
+          selection: selection,
+        );
+        expect(
+          changedAs(told!, waited!, from: uncut),
+          isNonZero,
+          reason: '⛔premise: the landing changes something',
+        );
+      }
       await patiently(appGpuEngine.done());
       expect(unput, 0);
     });

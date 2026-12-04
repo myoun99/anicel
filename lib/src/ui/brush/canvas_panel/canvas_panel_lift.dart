@@ -347,14 +347,103 @@ class _CanvasPanelLift {
   }
 
   /// 🗣️F-615 — the work a confirm of the session [liftToken] has ahead of
-  /// it, over the range it reaches ([_ConfirmRange.ahead]). Null with no
-  /// such session.
-  WorkAhead? confirmAhead(int liftToken, StampCarry? carry) {
+  /// it, its floats landing as [stampDabs]: each of the session's own cels'
+  /// landings ([_ownLanding]) and then every row of the range it reaches
+  /// ([_ConfirmRange.ahead]), worked out a cel at a time with the screen's
+  /// turn between, the share of the cels it lands on told as each is done
+  /// — so the step lands what is already made. Null with no such session.
+  ///
+  /// 🚨THE SESSION'S OWN CELS TOO (card an-edit-of-a-full-cel-takes-a-
+  /// long-turn-on-the-ui-thread, 2026-12-05): a band's every row at the
+  /// playhead is one of them (F-329), and so is a folder's (I-37). ↩️They
+  /// were landed in the step alone, each waiting for the GPU on the UI's
+  /// thread — 🔬two turns of 28.0 and 27.8 ms as a band turned by 15 was
+  /// confirmed (검증/서피스, Surface Pro 11, S5_BA cut 352, 0bf475cbb), and
+  /// no range row was left for the work ahead.
+  WorkAhead? confirmAhead(
+    int liftToken,
+    StampCarry? carry,
+    List<BrushDab> stampDabs,
+  ) {
     final session = _session;
-    if (session == null || session.token != liftToken) {
+    final coordinator = _state.widget.coordinator;
+    if (session == null || session.token != liftToken || coordinator == null) {
       return null;
     }
-    return _range.ahead(session, carry);
+    return (report) async {
+      final store = coordinator.frameStore;
+      final cels = {for (final key in confirmLandsOn) store.canonicalKeyOf(key)};
+      var done = 0;
+      void celDone() => report(doneShare(done += 1, cels.length));
+      for (final (i, cel) in session.cels.indexed) {
+        final key = store.canonicalKeyOf(cel.key);
+        if (session.own.containsKey(key)) {
+          continue;
+        }
+        final work = session.own[key] = _ownLanding(
+          coordinator,
+          session,
+          i,
+          stampDabs[i],
+        );
+        await work.landing.workAhead(undo: false)?.call((_) {});
+        celDone();
+      }
+      await _range.ahead(session, carry, celDone);
+      // The range's last keys may name only cels already landing — a
+      // linked row's, or one its row shows as nothing — and those tell no
+      // share of their own. 🔬S5_BA: the bar stood at 167 of 204 as the
+      // window went.
+      report(1);
+    };
+  }
+
+  /// What [session]'s own cel [i] lands as where its float lands at
+  /// [stampDab] — on the canvas —: its landing ([_landingOf]) as a command
+  /// of the confirm's step, what that lays, and the stamp and the picture
+  /// it was made of — the step's ([handleLiftConfirmed]) and the work
+  /// ahead of it's ([confirmAhead]) alike.
+  _OwnWork _ownLanding(
+    BrushFrameEditingCoordinator coordinator,
+    _MoveSession session,
+    int i,
+    BrushDab stampDab,
+  ) {
+    final cel = session.cels[i];
+    final landing = _landingOf(cel, stampDab);
+    final doors = i == 0 ? _selectionDoors() : null;
+    final from = coordinator.currentSurfaceOf(cel.key);
+    return (
+      stamp: stampDab,
+      from: from,
+      laid: landing,
+      landing: BrushLiftMoveHistoryCommand(
+        coordinator: coordinator,
+        frameKey: cel.key,
+        // ⛔THE LIVE SURFACE IS THE PRE-LIFT PICTURE NOW. It used to be a
+        // snapshot taken before the erase and held for the whole
+        // session, outside every budget; there is nothing to take a
+        // snapshot of ahead of time when the session writes nothing.
+        preLiftSurface: from,
+        landingDabs: landing,
+        cacheInvalidationSink: _state.widget.cacheInvalidationSink,
+        // 🚨THE SELECTION TRAVELS WITH THE PIXELS. 유저 2026-08-27:
+        // 「언두 하면 그림만 돌리는게아니라 선택도 이전 선택으로
+        // 되돌리기」 — a transform moves the outline as much as the
+        // drawing, and one confirm has to come back as one undo. It
+        // rides the FIRST cel's landing, once: one outline, one step.
+        //
+        // 🚨★★★**THE SELECTION THE SESSION OPENED WITH, NOT THE ONE
+        // STANDING NOW** (F-231 ②, 유저 2026-09-29: 「언두하면 선택도구
+        // 개미행렬 라인이 과거로 안돌아가고 그것만 남아있는데」). This
+        // read the channel here, at the confirm — after the box had
+        // already moved the region onto the landed pixels — so the undo
+        // "restored" the moved outline and only the pixels went back.
+        regionBefore: i == 0 ? session.userSelection : null,
+        readRegion: doors?.read,
+        restoreRegion: doors?.restore,
+      ),
+    );
   }
 
   /// R16-① confirm: lands the move as ONE undo entry whose undo target is
@@ -363,6 +452,11 @@ class _CanvasPanelLift {
   ///
   /// [stampDabs] is one per float the lift gave the layer, in the order of
   /// [_MoveSession.cels].
+  ///
+  /// A cel's landing worked out ahead ([confirmAhead]) lands as it was
+  /// worked — of the very stamp it lands now, over the very picture the
+  /// cel holds now; any other is made again here, as a range row's is
+  /// ([_ConfirmRange.landingsPerCel]).
   void handleLiftConfirmed(
     int liftToken,
     List<BrushDab> stampDabs,
@@ -379,7 +473,6 @@ class _CanvasPanelLift {
     // confirms post-frame, possibly after this panel went with it.
     void run() {
       final historyManager = _state.widget.historyManager;
-      final doors = _selectionDoors();
       final landed = <BrushFrameKey, Command>{};
       final laid = <BrushDab>[];
       for (final (i, cel) in session.cels.indexed) {
@@ -387,34 +480,16 @@ class _CanvasPanelLift {
         if (landed.containsKey(key)) {
           continue;
         }
-        final landing = _landingOf(cel, stampDabs[i]);
-        laid.addAll(landing);
-        landed[key] = BrushLiftMoveHistoryCommand(
-          coordinator: coordinator,
-          frameKey: cel.key,
-          // ⛔THE LIVE SURFACE IS THE PRE-LIFT PICTURE NOW. It used to be a
-          // snapshot taken before the erase and held for the whole
-          // session, outside every budget; there is nothing to take a
-          // snapshot of ahead of time when the session writes nothing.
-          preLiftSurface: coordinator.currentSurfaceOf(cel.key),
-          landingDabs: landing,
-          cacheInvalidationSink: _state.widget.cacheInvalidationSink,
-          // 🚨THE SELECTION TRAVELS WITH THE PIXELS. 유저 2026-08-27:
-          // 「언두 하면 그림만 돌리는게아니라 선택도 이전 선택으로
-          // 되돌리기」 — a transform moves the outline as much as the
-          // drawing, and one confirm has to come back as one undo. It
-          // rides the FIRST cel's landing, once: one outline, one step.
-          //
-          // 🚨★★★**THE SELECTION THE SESSION OPENED WITH, NOT THE ONE
-          // STANDING NOW** (F-231 ②, 유저 2026-09-29: 「언두하면 선택도구
-          // 개미행렬 라인이 과거로 안돌아가고 그것만 남아있는데」). This
-          // read the channel here, at the confirm — after the box had
-          // already moved the region onto the landed pixels — so the undo
-          // "restored" the moved outline and only the pixels went back.
-          regionBefore: i == 0 ? session.userSelection : null,
-          readRegion: i == 0 ? doors.read : null,
-          restoreRegion: i == 0 ? doors.restore : null,
-        );
+        final ahead = session.own[key];
+        final made =
+            ahead != null &&
+            ahead.stamp.landsAs(stampDabs[i]) &&
+            identical(ahead.from, coordinator.currentSurfaceOf(cel.key));
+        final own = made
+            ? ahead
+            : _ownLanding(coordinator, session, i, stampDabs[i]);
+        laid.addAll(own.laid);
+        landed[key] = own.landing;
       }
       if (historyManager == null) {
         // Headless hosts (focused tests): every cel lands, none recorded.
@@ -452,6 +527,7 @@ class _CanvasPanelLift {
   static void _letGoOfWhatItLaid(_MoveSession session, List<BrushDab> laid) {
     for (final dab in [
       ...laid,
+      for (final work in session.own.values) ...work.laid,
       for (final work in session.range.values) ...work.laid,
     ]) {
       if (dab.stamp case final stamp?) {
@@ -650,7 +726,6 @@ class _ConfirmRange {
       }
       yield (
         index: index,
-        of: ladder.length,
         key: key,
         cel: cel,
         placement: placement,
@@ -749,43 +824,38 @@ class _ConfirmRange {
     );
   }
 
-  /// 🗣️F-615 — the work a confirm of [session] has ahead of it, asked as
-  /// 확정 is pressed: every row of the range past the session's own cels
-  /// worked ([_workRow]) and made ([BrushLiftMoveHistoryCommand.workAhead]),
-  /// a row at a time with the screen's turn between and the range's share
-  /// of it told — so the step lands what is already made.
+  /// 🗣️F-615 — the range's part of the work a confirm of [session] has
+  /// ahead of it, asked as 확정 is pressed (`_CanvasPanelLift.confirmAhead`):
+  /// every row of the range past the session's own cels worked ([_workRow])
+  /// and made ([BrushLiftMoveHistoryCommand.workAhead]), a row at a time
+  /// with the screen's turn between, [celDone] told as each is — so the
+  /// step lands what is already made.
   ///
   /// ⚠️The range lands with the [carry] the box showed as 확정 was pressed:
   /// the wait window keeps every hand off the box until the step has
   /// landed (`takeBehindTheWaitWindow`).
-  WorkAhead? ahead(_MoveSession session, StampCarry? carry) {
+  Future<void> ahead(
+    _MoveSession session,
+    StampCarry? carry,
+    void Function() celDone,
+  ) async {
     final coordinator = _state.widget.coordinator;
     if (coordinator == null) {
-      return null;
+      return;
     }
-    return (report) async {
-      final canvasSize = coordinator.sessionStore.canvasSize;
-      for (final row in _rangeRows(session)) {
-        await coordinator.frameStore.thawAhead(
-          row.key,
-          canvasSize: canvasSize,
-        );
-        final work = session.range[row.key] ??= _workRow(
-          coordinator,
-          session,
-          row,
-          carry,
-        );
-        await theScreensTurn();
-        await work.landing?.workAhead(undo: false)?.call((_) {});
-        report(doneShare(row.index + 1, row.of));
-      }
-      // The range's last keys may name only cels already landing — a
-      // linked row's, or one its row shows as nothing — and those tell no
-      // share of their own. 🔬S5_BA: the bar stood at 167 of 204 as the
-      // window went.
-      report(1);
-    };
+    final canvasSize = coordinator.sessionStore.canvasSize;
+    for (final row in _rangeRows(session)) {
+      await coordinator.frameStore.thawAhead(row.key, canvasSize: canvasSize);
+      final work = session.range[row.key] ??= _workRow(
+        coordinator,
+        session,
+        row,
+        carry,
+      );
+      await theScreensTurn();
+      await work.landing?.workAhead(undo: false)?.call((_) {});
+      celDone();
+    }
   }
 }
 
@@ -847,14 +917,29 @@ class _MoveSession {
   /// Keyed by the row's key; a row whose cel lands nothing is kept too, so
   /// it is not worked twice.
   final Map<BrushFrameKey, _RowWork> range = {};
+
+  /// What each of its own cels lands as, worked out ahead of a confirm
+  /// behind the wait window (`_CanvasPanelLift.confirmAhead`) — keyed by
+  /// the physical cel, as its step counts them.
+  final Map<BrushFrameKey, _OwnWork> own = {};
 }
 
+/// What one of a session's own cels lands as where its float lands at
+/// [stamp] — on the canvas —: the [landing] that lays it, what that [laid]
+/// (its erase and its stamp), and the picture it was made [from], the only
+/// one it may land on.
+typedef _OwnWork = ({
+  BrushDab stamp,
+  BitmapSurface from,
+  BrushLiftMoveHistoryCommand landing,
+  List<BrushDab> laid,
+});
+
 /// A row of the range a confirm reaches whose cel is still to land: where
-/// it stands in the range ([index] of [of]), the key it is named by, the
-/// physical cel that key names, and where its row puts that cel.
+/// it stands in the range ([index]), the key it is named by, the physical
+/// cel that key names, and where its row puts that cel.
 typedef _RangeRow = ({
   int index,
-  int of,
   BrushFrameKey key,
   BrushFrameKey cel,
   LayerPlacement? placement,
@@ -930,8 +1015,7 @@ final class _CelLanding {
 
   /// Whether this is the landing of a float at [other]: the same pixels at
   /// the same place.
-  bool isOf(BrushDab other) =>
-      identical(stamp.stamp, other.stamp) && stamp.center == other.center;
+  bool isOf(BrushDab other) => stamp.landsAs(other);
 }
 
 /// A lifted cel as the float taken up from it asks after it

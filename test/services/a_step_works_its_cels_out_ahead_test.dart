@@ -144,15 +144,17 @@ void main() {
     sequence: 0,
   );
 
-  /// Every cel's landing of [white], as a range's paste names them.
+  /// Every cel's landing of [laying] — [white] unless said — as a range's
+  /// paste names them.
   List<BrushLiftMoveHistoryCommand> landingsOn(
-    BrushFrameEditingCoordinator coordinator,
-  ) => [
+    BrushFrameEditingCoordinator coordinator, {
+    BrushDab? laying,
+  }) => [
     for (final cel in cels)
       BrushLiftMoveHistoryCommand(
         coordinator: coordinator,
         frameKey: cel,
-        landingDabs: [white],
+        landingDabs: [laying ?? white],
         description: 'Paste pixels',
       ),
   ];
@@ -348,6 +350,20 @@ void main() {
     WorkAhead aheadOf(Command step) =>
         (step as WorksAheadCommand).workAhead(undo: false)!;
 
+    // The board laid back, as 픽셀 붙여넣기 lays it: a stamp.
+    final board = buildCutPasteDab(
+      CutPiece(
+        image: BrushStampImage(
+          id: 'board',
+          width: 3,
+          height: 3,
+          rgba: Uint8List.fromList([for (var at = 0; at < 9; at++) ...white4]),
+        ),
+        originLeft: 0,
+        originTop: 0,
+      ),
+    );
+
     test('the step lands every landing worked out ahead, deriving none of '
         'its own, and lands the very pixels a step with none ahead lands',
         () async {
@@ -379,28 +395,7 @@ void main() {
     test('🚨the board laid back knows from its landing whether each cel '
         'shows anything — no tile read back', () async {
       final coordinator = seeded();
-      // The board laid back, as 픽셀 붙여넣기 lays it: a stamp.
-      final board = buildCutPasteDab(
-        CutPiece(
-          image: BrushStampImage(
-            id: 'board',
-            width: 3,
-            height: 3,
-            rgba: Uint8List.fromList([for (var at = 0; at < 9; at++) ...white4]),
-          ),
-          originLeft: 0,
-          originTop: 0,
-        ),
-      );
-      final step = pasted([
-        for (final cel in cels)
-          BrushLiftMoveHistoryCommand(
-            coordinator: coordinator,
-            frameKey: cel,
-            landingDabs: [board],
-            description: 'Paste pixels',
-          ),
-      ]);
+      final step = pasted(landingsOn(coordinator, laying: board));
       final ledger = EngineTileLedger.instance;
       final reads = ledger.debugTileReads;
 
@@ -412,6 +407,28 @@ void main() {
         [true, true, true],
       );
       expect(ledger.debugTileReads - reads, 0, reason: 'none read back');
+    });
+
+    // 🚨card the-ui-isolate-still-waits-for-the-gpu-in-places W1② 「들기 ·
+    // 이동 확정」: a landing of stamps alone — a move's hole and float, the
+    // board laid back — is laid once told (`deriveSurfaceOnceTold`).
+    // ↩️Each cel's landing stood the UI's turn for the GPU, the band's
+    // confirm (F-329) a cel a wait.
+    test('🚨a landing of stamps alone worked out ahead waits for nothing '
+        'here — it is told', () async {
+      // ⛔premise: the kernels compiled and the pool's pages made.
+      pasted(landingsOn(seeded(), laying: board)).execute();
+      final landings = landingsOn(seeded(), laying: board);
+      final waits = debugWaitsHere;
+
+      await aheadOf(pasted(landings))((_) {});
+
+      expect(debugWaitsHere - waits, 0, reason: 'no wait for the GPU here');
+      expect(
+        [for (final one in landings) one.derivesHere],
+        [1, 1, 1],
+        reason: 'LIVENESS: every landing worked out ahead',
+      );
     });
 
     test('what it worked out is told cel by cel, as the step\'s shares',

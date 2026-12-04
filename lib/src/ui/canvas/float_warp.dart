@@ -801,10 +801,17 @@ class FloatResamplePreview {
   /// The cached resample, or a fresh one — what every COMMIT path calls.
   ///
   /// Deliberately asks for no window of the screen's. The preview clips to
-  /// the viewport and its cache entry is keyed on that, so this cannot hit
-  /// it: the commit gets the whole picture or computes it, and never lands
-  /// a rectangle of one. Where the float's ink lands is asked of both
-  /// ([FloatWarp._narrowed]) — that rectangle holds all of the picture.
+  /// the viewport and its cache entry is keyed on that, so this hits it
+  /// only where the window held the whole float: the commit gets the whole
+  /// picture or computes it, and never lands a rectangle of one. Where the
+  /// float's ink lands is asked of both ([FloatWarp._narrowed]) — that
+  /// rectangle holds all of the picture.
+  ///
+  /// 🚨ONE COMPUTED IS KEPT as the newest resample ([_resampled]), so the
+  /// landing asked again of the same box is these very pixels: a confirm
+  /// works its landings out ahead of its step with the stamps this hands
+  /// it, and the step takes them only where its own are the same
+  /// (`_CanvasPanelLift.confirmAhead`). ↩️Each ask resampled anew.
   BrushDab? warped() {
     final warp = _warp();
     final key = warp._resampleKey();
@@ -815,7 +822,12 @@ class FloatResamplePreview {
     if (cached != null && cached.key == key) {
       return cached.dab;
     }
-    return warp._resample();
+    final dab = warp._resample();
+    if (dab != null) {
+      _resampled = (key: key, dab: dab);
+      assert(_recordResampledFloat(dab));
+    }
+    return dab;
   }
 }
 

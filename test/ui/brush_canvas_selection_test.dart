@@ -31,8 +31,6 @@ import 'package:anicel/src/services/canvas_selection.dart'
     show solveHomography;
 import 'package:anicel/src/services/canvas_selection_region.dart';
 import 'package:anicel/src/services/canvas_selection_shape.dart';
-import 'package:anicel/src/services/command.dart' show Command;
-import 'package:anicel/src/services/commands/brush_lift_move_history_command.dart';
 import 'package:anicel/src/services/history_manager.dart';
 import 'package:anicel/src/services/stamp_carry.dart' show applyHomography;
 import 'package:anicel/src/services/layer_pose_matrix.dart'
@@ -68,6 +66,7 @@ import '../helpers/placement_reading.dart';
 import '../helpers/the_points_the_os_saw.dart';
 import '../helpers/poll_until.dart';
 import '../helpers/settle_async.dart';
+import '../helpers/steps_kept.dart';
 import '../helpers/wait_window.dart'
     show expectOneBar, stepBehind, watchTheBar, windowBehind;
 import '../helpers/surface_rgba_in_place.dart';
@@ -1999,7 +1998,7 @@ void main() {
 
     testWidgets('a deselect lands the range behind the window first, and '
         'deselects as an entry no window stood over', (tester) async {
-      final history = _StepsKept();
+      final history = StepsKept();
       final env = await moved(tester, history, selecting: selection);
 
       final told = watchTheBar(tester);
@@ -2007,8 +2006,8 @@ void main() {
         await windowBehind(tester, () async => env.commands.deselect()),
         isNotNull,
       );
-      expectOneBar(told, [2 / 3, 1]);
-      expect(history.derivesAtTheStep, [0, 1, 1]);
+      expectOneBar(told, [1 / 3, 2 / 3, 1]);
+      expect(history.derivesAtTheStep, [1, 1, 1]);
       expect(env.commands.region, isNull, reason: 'it deselected');
       expect(
         history.stepBehind(undo: true),
@@ -2021,7 +2020,7 @@ void main() {
 
     testWidgets('an inverse lands the range behind the window first, and '
         'inverts what the landing left', (tester) async {
-      final history = _StepsKept();
+      final history = StepsKept();
       final env = await moved(tester, history, selecting: selection);
       final pasteboard = env.coordinator.sessionStore.canvasSize.pasteboardAt(
         PasteboardReach.whole,
@@ -2038,8 +2037,8 @@ void main() {
         ),
         isNotNull,
       );
-      expectOneBar(told, [2 / 3, 1]);
-      expect(history.derivesAtTheStep, [0, 1, 1]);
+      expectOneBar(told, [1 / 3, 2 / 3, 1]);
+      expect(history.derivesAtTheStep, [1, 1, 1]);
       final inverse = env.commands.region!;
       expect(
         inverse.containsPoint(CanvasPoint(x: 25, y: 22)),
@@ -2056,7 +2055,7 @@ void main() {
 
     testWidgets('a switch to another selecting tool lands the range behind '
         'the window', (tester) async {
-      final history = _StepsKept();
+      final history = StepsKept();
       final env = await moved(tester, history);
 
       final told = watchTheBar(tester);
@@ -2066,8 +2065,8 @@ void main() {
         }),
         isNotNull,
       );
-      expectOneBar(told, [2 / 3, 1]);
-      expect(history.derivesAtTheStep, [0, 1, 1]);
+      expectOneBar(told, [1 / 3, 2 / 3, 1]);
+      expect(history.derivesAtTheStep, [1, 1, 1]);
       env.coordinator.selectFrame(env.keys[2]);
       expect(inkAt(env.coordinator, 55, 50), isNonZero, reason: 'it moved');
     });
@@ -2122,9 +2121,13 @@ void main() {
       expect(env.commands.region, isNull);
     });
 
-    testWidgets('it tells the range\'s share a cel at a time, and its step '
-        'makes none of what was made ahead', (tester) async {
-      final history = _StepsKept();
+    // 🗣️card an-edit-of-a-full-cel-takes-a-long-turn-on-the-ui-thread
+    // (2026-12-05): the lifted cel's own landing is worked out ahead too —
+    // ↩️it was made in the step, waiting for the GPU on the UI's thread.
+    testWidgets('it tells the share of the cels it lands on a cel at a time, '
+        'the lifted one\'s too, and its step makes none of what was made '
+        'ahead', (tester) async {
+      final history = StepsKept();
       final env = await moved(tester, history);
 
       final told = watchTheBar(tester);
@@ -2132,14 +2135,13 @@ void main() {
         await windowBehind(tester, () async => env.commands.applyTransform()),
         isNotNull,
       );
-      // Frame one is the lift's own; frames two and three, a third each.
-      expectOneBar(told, [2 / 3, 1]);
+      // Frame one is the lift's own, then frames two and three: a third
+      // each.
+      expectOneBar(told, [1 / 3, 2 / 3, 1]);
       expect(
         history.derivesAtTheStep,
-        [0, 1, 1],
-        reason:
-            'the step came to frames two and three made — the lifted cel\'s '
-            'own is made in it',
+        [1, 1, 1],
+        reason: 'the step came to every cel made — the lifted one\'s too',
       );
       expect(history.derivesAfterIt, [1, 1, 1], reason: 'and made no more');
       env.coordinator.selectFrame(env.keys[2]);
@@ -2149,7 +2151,7 @@ void main() {
 
     testWidgets('a cel drawn on after it was worked out is worked again '
         'over what it holds — its new ink moves with the rest', (tester) async {
-      final history = _StepsKept();
+      final history = StepsKept();
       final env = await moved(tester, history);
       final drawnOn = env.keys[1];
       var drawn = false;
@@ -2175,8 +2177,10 @@ void main() {
       expect(drawn, isTrue, reason: '⛔premise: drawn on behind the window');
       expect(
         history.derivesAtTheStep,
-        [0, 0, 1],
-        reason: 'frame two was worked again in the step, frame three not',
+        [1, 0, 1],
+        reason:
+            'frame two was worked again in the step, frames one and three '
+            'not',
       );
       env.coordinator.selectFrame(drawnOn);
       expect(
@@ -2219,7 +2223,8 @@ void main() {
 
       final told = watchTheBar(tester);
       await windowBehind(tester, () async => env.commands.applyTransform());
-      expectOneBar(told, [2 / 3, 1]);
+      // Two cels: the standing one, then frame two.
+      expectOneBar(told, [1 / 2, 1]);
     });
 
     // A cel that lands nothing has no making to wait on, so nothing else
@@ -2263,12 +2268,18 @@ void main() {
         for (final (index, event) in events.indexed)
           if (event == 'cel') index,
       ];
-      expect(cels, hasLength(2), reason: '⛔premise: two cels told');
       expect(
-        events.sublist(cels[0], cels[1]),
-        contains('turn'),
-        reason: '$events',
+        cels,
+        hasLength(3),
+        reason: '⛔premise: three cels told — the standing one, then two',
       );
+      for (var at = 1; at < cels.length; at += 1) {
+        expect(
+          events.sublist(cels[at - 1], cels[at]),
+          contains('turn'),
+          reason: '$events',
+        );
+      }
     });
 
     // Linked rows are windows onto one bank, so a range can name one cel
@@ -10250,21 +10261,6 @@ void main() {
       }
     });
   });
-}
-
-/// A history that keeps how many landings each move landing of a step had
-/// made as the step came to it, and once it had landed.
-class _StepsKept extends HistoryManager {
-  final derivesAtTheStep = <int>[];
-  final derivesAfterIt = <int>[];
-
-  @override
-  void executeAsOneStep(String description, List<Command> commands) {
-    final landings = commands.whereType<BrushLiftMoveHistoryCommand>();
-    derivesAtTheStep.addAll([for (final one in landings) one.derivesHere]);
-    super.executeAsOneStep(description, commands);
-    derivesAfterIt.addAll([for (final one in landings) one.derivesHere]);
-  }
 }
 
 /// What paints a rect of [rect] among the rest — `paints..rect` reads only
