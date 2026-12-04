@@ -135,19 +135,24 @@ Future<void> _scrollTo(WidgetTester tester, double offset) async {
 
 Finder _key(String name) => find.byKey(ValueKey<String>(name));
 
-/// A window whose storyboard view's last cell and overscan end on a span's
-/// edge — where a window ends least past the view
-/// ([timelineFrameWindowFor]): the view is 514px at 1560 and two thirds of
-/// a pixel wider for each pixel more.
+/// The window the app opens in before [_viewEndingOnASpan] sets it where
+/// the storyboard's view ends on a span — near it: the view was 499px
+/// there on 12-04, 507 before the lane below.
 ///
-/// ↩️The rail was moved there, by up to a span: at 512px a span is more
-/// than the rail moves, and in a window wide enough for one it stands at
-/// its own breadth. ↩️1580 while the rail was 20 wider (F-606 till I-177):
-/// the view was 494 at 1560.
-const _windowEndingOnASpan = Size(1550, 900);
+/// ↩️It WAS that window, picked by hand: 1550, and 1580 while the rail was
+/// 20 wider (F-606 till I-177), each picked again when what stands beside
+/// the view moved. 🔬Then the lane a body's floor keeps (536c9ab85) took 8px
+/// of the view, the premise failed and the test ended with a shot still
+/// being laid (the-i97-workspace-test-leaves-engine-screens-unfreed) — the
+/// third time, so the window is found from the view now.
+const _windowNearASpan = Size(1550, 900);
 
-/// The storyboard's view, where its last cell and the window's overscan end
-/// on a span's edge ([_windowEndingOnASpan]).
+/// The storyboard's view, with the window set where its last cell and the
+/// window's overscan end on a span's edge — where a window ends least past
+/// the view ([timelineFrameWindowFor]): the cells the view shows, and the
+/// overscan, fill whole spans. Found from the view itself: the window
+/// widens by what the view lacks of the nearest such breadth, at the rate
+/// the view follows the window, measured as it goes.
 Future<double> _viewEndingOnASpan(WidgetTester tester) async {
   double view() => _frameAreas(tester).first.viewportDimension;
   int short() =>
@@ -159,6 +164,21 @@ Future<double> _viewEndingOnASpan(WidgetTester tester) async {
       (timelineFrameWindowSpanFor(2) +
           (view() / 2).ceil() +
           timelineFrameWindowOverscanCells);
+  var width = _windowNearASpan.width;
+  var seen = (width: width, view: view());
+  // Two thirds of a pixel of view for a pixel of window, till it is seen.
+  var rate = 2 / 3;
+  for (var tries = 0; tries < 4 && short() != 0; tries += 1) {
+    // The middle of the breadths whose cells end `short` cells sooner.
+    final aim = 2 * ((seen.view / 2).ceil() + short()) - 1;
+    width += ((aim - seen.view) / rate).roundToDouble();
+    await tester.binding.setSurfaceSize(Size(width, _windowNearASpan.height));
+    await tester.pumpAndSettle();
+    if (width != seen.width && view() != seen.view) {
+      rate = (view() - seen.view) / (width - seen.width);
+    }
+    seen = (width: width, view: view());
+  }
   expect(
     short(),
     0,
@@ -214,7 +234,7 @@ void main() {
     // ↩️A window reaches whole spans now (storyboard-strips-build-on-every-
     // view-pixel, 10-30), so it ends that close only for a view whose last
     // cell and overscan end ON a span's edge ([_viewEndingOnASpan]).
-    await tester.binding.setSurfaceSize(_windowEndingOnASpan);
+    await tester.binding.setSurfaceSize(_windowNearASpan);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await _open(tester, _project(far: 3000));
     final viewportWidth = await _viewEndingOnASpan(tester);
