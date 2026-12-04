@@ -125,17 +125,22 @@ void main() {
     });
 
     test('on a path of more than one segment, each head stands on its end '
-        'segment and the middle is kept', () {
-      expect(
-        placesOf(
-          arrowLinePath(
-            [p(0, 0), p(100, 0), p(100, 100)],
-            const LineArrowheads(ends: ArrowEnds.end, size: 100),
-          ),
-        ).take(3),
-        [(0, 0), (100, 0), (100, 0)],
-        reason: 'the whole last segment, its own length, not half',
+        'segment, as long as that segment lets it be, and the middle is '
+        'kept', () {
+      final both = placesOf(
+        arrowLinePath(
+          [p(0, 0), p(100, 0), p(100, 100)],
+          const LineArrowheads(ends: ArrowEnds.both, size: 100),
+        ),
       );
+      expect(
+        both[0],
+        (100, 0),
+        reason: 'the whole first segment, its own length — not half: the '
+            'two heads do not share it',
+      );
+      expect(both[5], (100, 0), reason: 'the middle');
+      expect(both[6], (100, 0), reason: 'the whole last segment');
     });
 
     test('a segment that goes nowhere has no way to point, and no head', () {
