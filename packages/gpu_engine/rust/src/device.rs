@@ -4644,8 +4644,10 @@ mod tests {
             std::thread::sleep(limit * 4);
             7i32
         });
-        letting.join().unwrap();
+        // Before the join: a body taken back is forgotten, its word to the
+        // helper with it, and the helper would wait for it for good.
         assert_eq!(answered, 7);
+        letting.join().unwrap();
         assert!(!engine.gone());
     }
 
