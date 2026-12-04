@@ -156,6 +156,24 @@ void main() {
       expect(most.containsPoint(p(200, 101)), isTrue, reason: 'a long side');
       expect(most.containsPoint(p(103, 103)), isFalse);
     });
+
+    test('the ellipse is walked by the same arc, each point once — none '
+        'twice where the walk comes round to its start', () {
+      final points = CanvasSelectionShape.ellipse(
+        left: 100,
+        top: 100,
+        right: 300,
+        bottom: 160,
+      ).points;
+      for (var i = 0; i < points.length; i += 1) {
+        final next = points[(i + 1) % points.length];
+        expect(
+          (points[i].x - next.x).abs() + (points[i].y - next.y).abs(),
+          greaterThan(1e-6),
+          reason: 'no point twice, $i',
+        );
+      }
+    });
   });
 
   group('the drag', () {
