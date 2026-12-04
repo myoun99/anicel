@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../input/pen_friendly_scroll_controller.dart';
 import '../input/scroller_press_hold.dart';
+import 'app_scrollbar.dart';
 
 /// A body with a FLOOR: laid out at no less than [minWidth] × [minHeight],
 /// and scrolled instead of squeezed when the room is smaller.
@@ -16,8 +17,23 @@ import '../input/scroller_press_hold.dart';
 /// body's state was new: a docked viewer read its file again when a
 /// neighbour opened (the dock says whose words those were), and a list came
 /// back scrolled to the top. With nothing to scroll they take no drag and
-/// no wheel (the platform physics accept no user offset at zero extent) and
-/// draw no bar.
+/// no wheel (the platform physics accept no user offset at zero extent).
+///
+/// 🗣️the-brush-preset-row-runs-over-on-a-portrait-phone-Q1 (유저 2026-12-04
+/// 「최소 크기가 있는 방향에만 레인」): an axis with a floor keeps a lane of
+/// its own — the bottom for a [minWidth], the right for a [minHeight] —
+/// always, its bar in it whether or not there is anything to scroll (the
+/// thumb fills the lane then), as `ContentScrollbar`'s lane stays. An axis
+/// with none can never scroll and has no lane. ↩️They drew no bar of their
+/// own and switched none off: the bar the app's behaviour lays over a
+/// scroller stood only where a panel's strip had not switched it off, and
+/// on a tablet never down the right — a sideways scroll a narrow screen put
+/// the brush library into said nothing (검증/서피스 12-04).
+///
+/// ⛔The overlay bar is off for THESE TWO scrollers alone: the body gets the
+/// behaviour it was given back, so a list inside it keeps its own bar
+/// (`PanelScrollbar` says why a config switched off around a body silences
+/// everything nested in it).
 ///
 /// ⛔ONE COPY. The dock, the media pool and the import window's table each
 /// wrote this — the last one's comment named the second as its model — and
@@ -84,17 +100,62 @@ class _OverflowScrollersState extends State<OverflowScrollers> {
   );
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) => SingleChildScrollView(
-      controller: _horizontal,
-      scrollDirection: Axis.horizontal,
-      child: SingleChildScrollView(
-        controller: _vertical,
-        child: ConstrainedBox(
-          constraints: _floored(constraints),
-          child: widget.child,
+  Widget build(BuildContext context) {
+    final lane = AppScrollbarLaneScope.of(context);
+    final bottom = widget.minWidth > 0 ? lane : 0.0;
+    final right = widget.minHeight > 0 ? lane : 0.0;
+    final behavior = ScrollConfiguration.of(context);
+    // A STACK whose first child is always the body's, so a lane coming or
+    // going (a dock tab folded to no floor) changes a padding and not the
+    // body's parent chain (F-103).
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        Padding(
+          padding: EdgeInsets.only(right: right, bottom: bottom),
+          child: LayoutBuilder(
+            builder: (context, constraints) => ScrollConfiguration(
+              behavior: behavior.copyWith(scrollbars: false),
+              child: SingleChildScrollView(
+                controller: _horizontal,
+                scrollDirection: Axis.horizontal,
+                child: SingleChildScrollView(
+                  controller: _vertical,
+                  child: ScrollConfiguration(
+                    behavior: behavior,
+                    child: ConstrainedBox(
+                      constraints: _floored(constraints),
+                      child: widget.child,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         ),
-      ),
-    ),
-  );
+        if (right > 0)
+          Positioned(
+            top: 0,
+            right: 0,
+            bottom: bottom,
+            width: right,
+            child: AppControllerScrollbar(
+              controller: _vertical,
+              axis: Axis.vertical,
+            ),
+          ),
+        if (bottom > 0)
+          Positioned(
+            left: 0,
+            right: right,
+            bottom: 0,
+            height: bottom,
+            child: AppControllerScrollbar(
+              controller: _horizontal,
+              axis: Axis.horizontal,
+            ),
+          ),
+      ],
+    );
+  }
 }
