@@ -45,6 +45,26 @@ sealed class SelectionDrag {
 /// and whether the stroke comes back to the first of them.
 typedef DrawnShapePath = ({List<CanvasPoint> points, bool closed});
 
+/// How the shape tool draws what is dragged at a move ([MarqueeDrag.update])
+/// — its switches, turned over by what is held, asked at every move for
+/// they come and go under the hand (H117): [keepsRatio] ends it where its
+/// ratio is kept ([ratioKeptEnd]), a line's angle in steps of [lineStep];
+/// [fromCenter] draws a box about the press (I-190-Q2).
+class ShapeDrawnAs {
+  const ShapeDrawnAs({
+    this.keepsRatio = false,
+    this.lineStep = ShapeToolOptions.defaultSnapAngle,
+    this.fromCenter = false,
+  });
+
+  /// As dragged: from the press to the hand.
+  static const ShapeDrawnAs dragged = ShapeDrawnAs();
+
+  final bool keepsRatio;
+  final int lineStep;
+  final bool fromCenter;
+}
+
 /// The carries [guides]' symmetry makes its copies by, in order — the first
 /// the identity; none without a symmetry.
 List<GuideTransform> guideCarriesOf(CutGuides? guides) {
@@ -227,31 +247,28 @@ final class MarqueeDrag extends SelectionDrag {
     CanvasShapeKind.line => false,
   };
 
-  /// The hand has moved to [at]. With [keepsRatio] the shape ends where
-  /// its ratio is kept instead ([ratioKeptEnd]), a line's angle in steps
-  /// of [lineStep] — asked at every move, so it can come and go under the
-  /// hand; a shape that is the hand's own path has none to keep, and goes
-  /// where its lock takes it, [shift] being whether Shift is held now
-  /// ([StrokeLock.follow]). With [fromCenter] a box is drawn about where
-  /// the drag went down, the hand at one corner and its mirror at the
-  /// other (`ShapeToolOptions.fromCenter`, I-190-Q2) — a kept ratio kept
-  /// about it too.
+  /// The hand has moved to [at], the shape drawn as [drawnAs] says: where
+  /// it keeps its ratio, it ends where the ratio is kept instead
+  /// ([ratioKeptEnd]); from its centre, a box is drawn about where the drag
+  /// went down, the hand at one corner and its mirror at the other
+  /// (`ShapeToolOptions.fromCenter`, I-190-Q2) — a kept ratio kept about it
+  /// too. A shape that is the hand's own path has neither, and goes where
+  /// its lock takes it, [shift] being whether Shift is held now
+  /// ([StrokeLock.follow]).
   void update(
     CanvasPoint at, {
-    bool keepsRatio = false,
-    bool fromCenter = false,
-    int lineStep = ShapeToolOptions.defaultSnapAngle,
+    ShapeDrawnAs drawnAs = ShapeDrawnAs.dragged,
     bool shift = false,
   }) {
-    _current = keepsRatio
+    _current = drawnAs.keepsRatio
         ? ratioKeptEnd(
             from: start,
             to: at,
             shape: shapeKind,
-            lineStep: lineStep,
+            lineStep: drawnAs.lineStep,
           )
         : at;
-    _corner = fromCenter && canvasShapeSpansABox(shapeKind)
+    _corner = drawnAs.fromCenter && canvasShapeSpansABox(shapeKind)
         ? CanvasPoint(
             x: 2 * start.x - _current.x,
             y: 2 * start.y - _current.y,

@@ -930,6 +930,7 @@ void main() {
     'shapeToolCornersRound': (s) => s.shapeToolCornersRound,
     'shapeToolRatioLock': (s) => s.shapeToolRatioLock,
     'shapeToolAngleSnap': (s) => s.shapeToolAngleSnap,
+    'shapeToolFromCenter': (s) => s.shapeToolFromCenter,
     'shapeToolSnapAngle': (s) => s.shapeToolSnapAngle,
     'brBrushesTitle': (s) => s.brBrushesTitle,
     'brNewGroup': (s) => s.brNewGroup,

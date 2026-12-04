@@ -3399,9 +3399,11 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
         ..screenTravel += point.delta.distance
         ..update(
           _toCanvas(point.localPosition),
-          keepsRatio: _shapeKeepsRatioNow,
-          fromCenter: _shapeFromCenterNow,
-          lineStep: widget.shapeSnapAngle(),
+          drawnAs: ShapeDrawnAs(
+            keepsRatio: _shapeKeepsRatioNow,
+            lineStep: widget.shapeSnapAngle(),
+            fromCenter: _shapeFromCenterNow,
+          ),
           shift: _shiftHeld,
         );
 

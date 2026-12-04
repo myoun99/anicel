@@ -51,7 +51,7 @@ void main() {
   test('a box drawn from its centre is the box about the press: its outline '
       'and its path', () {
     final drag = pressedAt100(CanvasShapeKind.rect)
-      ..update(p(200, 150), fromCenter: true);
+      ..update(p(200, 150), drawnAs: const ShapeDrawnAs(fromCenter: true));
 
     expect(placesOf(drag.shape()!.points), aboutThePress);
     expect(placesOf(drag.path()!.points), aboutThePress);
@@ -61,7 +61,7 @@ void main() {
   test('an ellipse drawn from its centre is inscribed in the box about the '
       'press', () {
     final drag = pressedAt100(CanvasShapeKind.ellipse)
-      ..update(p(200, 150), fromCenter: true);
+      ..update(p(200, 150), drawnAs: const ShapeDrawnAs(fromCenter: true));
 
     final box = boundsOf(drag.shape()!.points);
     expect(box.left, closeTo(0, 1e-6));
@@ -72,7 +72,10 @@ void main() {
 
   test('with its ratio kept too, it is the square about the press', () {
     final drag = pressedAt100(CanvasShapeKind.rect)
-      ..update(p(200, 150), keepsRatio: true, fromCenter: true);
+      ..update(
+        p(200, 150),
+        drawnAs: const ShapeDrawnAs(keepsRatio: true, fromCenter: true),
+      );
 
     expect(placesOf(drag.shape()!.points), [
       (0.0, 0.0),
@@ -85,23 +88,23 @@ void main() {
   test('it is asked at every move: the centre comes and goes under the '
       'hand', () {
     final drag = pressedAt100(CanvasShapeKind.rect)
-      ..update(p(200, 150), fromCenter: true)
+      ..update(p(200, 150), drawnAs: const ShapeDrawnAs(fromCenter: true))
       ..update(p(200, 150));
     expect(placesOf(drag.shape()!.points), fromTheCorner);
 
-    drag.update(p(200, 150), fromCenter: true);
+    drag.update(p(200, 150), drawnAs: const ShapeDrawnAs(fromCenter: true));
     expect(placesOf(drag.shape()!.points), aboutThePress);
   });
 
   test('a line and a lasso have no box, and so no centre to start from', () {
     final line = pressedAt100(CanvasShapeKind.line)
-      ..update(p(220, 130), fromCenter: true);
+      ..update(p(220, 130), drawnAs: const ShapeDrawnAs(fromCenter: true));
     expect(placesOf(line.path()!.points), [(100.0, 100.0), (220.0, 130.0)]);
     expect(placesOf(line.openTrail), [(100.0, 100.0), (220.0, 130.0)]);
 
     final lasso = pressedAt100(CanvasShapeKind.lasso)
-      ..update(p(130, 100), fromCenter: true)
-      ..update(p(130, 140), fromCenter: true);
+      ..update(p(130, 100), drawnAs: const ShapeDrawnAs(fromCenter: true))
+      ..update(p(130, 140), drawnAs: const ShapeDrawnAs(fromCenter: true));
     expect(placesOf(lasso.openTrail), [
       (100.0, 100.0),
       (130.0, 100.0),
@@ -112,11 +115,11 @@ void main() {
   test('a box is too small to have meant one by its own sides, from its '
       'centre as from its corner', () {
     final click = pressedAt100(CanvasShapeKind.rect)
-      ..update(p(100.5, 100.5), fromCenter: true);
+      ..update(p(100.5, 100.5), drawnAs: const ShapeDrawnAs(fromCenter: true));
     expect(click.shape(), isNull, reason: 'a box 1px across');
 
     final small = pressedAt100(CanvasShapeKind.rect)
-      ..update(p(101.5, 101.5), fromCenter: true);
+      ..update(p(101.5, 101.5), drawnAs: const ShapeDrawnAs(fromCenter: true));
     expect(small.shape(), isNotNull, reason: 'a box 3px across');
   });
 }

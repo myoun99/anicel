@@ -223,7 +223,7 @@ class _CanvasPanelLine implements GradientLine {
       at: from,
       guides: _state.widget.guides ?? CutGuides(),
       zoom: _state._viewportState._viewport.zoom,
-    )..update(to, keepsRatio: keepsRatio);
+    )..update(to, drawnAs: ShapeDrawnAs(keepsRatio: keepsRatio));
     return drag.path();
   }
 
