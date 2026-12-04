@@ -770,16 +770,26 @@ void main() {
         findsOneWidget,
         reason: '「실행취소 기록」 줄 옆에',
       );
-      for (final group in ['under', 'outside']) {
-        expect(
-          find.descendant(
-            of: find.byKey(ValueKey<String>('memory-$group-allowance')),
-            matching: find.byType(FieldSlider),
-          ),
-          findsNWidgets(group == 'under' ? 2 : 0),
-          reason: group,
-        );
-      }
+      // In either column: the pictures' row stands in the VRAM's where the
+      // GPU has memory of its own.
+      final barsBeside = [
+        for (final column in ['memory', 'memory-vram'])
+          for (final group in ['under', 'outside'])
+            ...tester.widgetList<FieldSlider>(
+              find.descendant(
+                of: find.byKey(ValueKey<String>('$column-$group-allowance')),
+                matching: find.byType(FieldSlider),
+              ),
+            ),
+      ];
+      expect(
+        [for (final bar in barsBeside) bar.key],
+        unorderedEquals([
+          steps,
+          const ValueKey<String>('memory-ahead-seconds'),
+        ]),
+        reason: 'the steps and the seconds ahead, each beside its own row',
+      );
       expect(session.historyManager.maxEntries, 200);
     });
 

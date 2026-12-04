@@ -185,6 +185,12 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
       valueListenable: AppMemory.settings,
       builder: (context, memory, _) {
         final chosen = memory.allowanceBytes;
+        // The bars a row carries, wherever its row stands — the pictures'
+        // in the VRAM's column where the GPU has memory of its own.
+        final beside = {
+          'undo': _undoStepsBar(memory),
+          'framePictures': _aheadSecondsBar(memory),
+        };
         final ram = _MemoryColumn(
           column: 'memory-ram',
           keyPrefix: 'memory',
@@ -237,10 +243,7 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
             strings.memoryUntracked,
             untracked,
           ),
-          beside: {
-            'undo': _undoStepsBar(memory),
-            'framePictures': _aheadSecondsBar(memory),
-          },
+          beside: beside,
           format: _mb,
         );
         final Widget body;
@@ -287,6 +290,7 @@ class _MemorySettingsSectionState extends State<MemorySettingsSection> {
               strings.memoryVramUntracked,
               videoUntracked,
             ),
+            beside: beside,
             format: _mb,
           );
           // 🗣️ROWS, NOT TWO COLUMNS SIDE BY SIDE (유저 2026-11-16: 「행/열
