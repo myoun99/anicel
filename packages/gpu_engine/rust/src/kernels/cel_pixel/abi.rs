@@ -43,7 +43,9 @@ pub(crate) const TILE_INK_WORDS: usize = 6;
 /// channel; 2치화's cut; whether it keeps what its selector names; the
 /// selector's tables, 256 words each, null for none; what the pixels taking
 /// part take, `length` bytes — the value, or, where `undo` is not 0, the
-/// recipe of `count` pixels `step` apart.
+/// recipe of `count` pixels `step` apart; or, where `lengths` is not
+/// null too, its `runs` runs: each one's channel bytes one after another
+/// in `incoming`, and how many pixels each covers in `lengths`.
 #[repr(C)]
 pub struct VerbSpec {
     bytes: u32,
@@ -60,13 +62,16 @@ pub struct VerbSpec {
     step: u32,
     undo: u32,
     count: u64,
+    lengths: *const u32,
+    runs: usize,
 }
 
 /// The verb `spec` states.
 ///
 /// # Safety
-/// `spec`'s tables are null or hold 256 words each, and its `incoming`
-/// holds `length` bytes — a null one none.
+/// `spec`'s tables are null or hold 256 words each, its `incoming`
+/// holds `length` bytes — a null one none —, and its `lengths`, where
+/// not null, `runs` words.
 unsafe fn verb_of(spec: &VerbSpec) -> Verb<'_> {
     let table = |words: *const u32| {
         // SAFETY: see the function's contract.
@@ -98,9 +103,14 @@ unsafe fn verb_of(spec: &VerbSpec) -> Verb<'_> {
         },
         selector,
         threshold: spec.threshold,
-        incoming: match spec.undo != 0 {
-            true => Incoming::Recipe { bytes, step: spec.step, count: spec.count },
-            false => Incoming::Value(bytes),
+        incoming: match (spec.undo != 0, spec.lengths.is_null()) {
+            (false, _) => Incoming::Value(bytes),
+            (true, true) => Incoming::Recipe { bytes, step: spec.step, count: spec.count },
+            // SAFETY: see the function's contract.
+            (true, false) => Incoming::Runs {
+                values: bytes,
+                lengths: unsafe { std::slice::from_raw_parts(spec.lengths, spec.runs) },
+            },
         },
     }
 }

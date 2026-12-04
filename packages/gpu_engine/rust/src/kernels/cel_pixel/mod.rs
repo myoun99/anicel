@@ -93,6 +93,31 @@ pub(crate) enum Incoming<'a> {
     /// i-th pixel's channel bytes at `i · step` — and how many pixels it
     /// holds.
     Recipe { bytes: &'a [u8], step: u32, count: u64 },
+    /// An undo by the recipe's runs as the app keeps them
+    /// (`RunLengthCelPixelRestore`): the r-th run's channel bytes at
+    /// `r · bytes` of `values`, and the pixels of the walk's it covers,
+    /// `lengths[r]`, one run after another in walk order.
+    ///
+    /// 🔬WHY NOT LAID OUT (card whole-canvas-pixel-verbs-are-slow-on-a-5000-
+    /// canvas, 브러시/렌더링 2026-12-04 13:32, the main PC, 5000² under three
+    /// 2000 px strokes, 2005 tiles, 픽셀 비우기 undone): laid out, the
+    /// recipe was 33 MB the app spelled out of its runs and copied to the
+    /// engine, which made words of it, copied them into what a pass is
+    /// given and that into the GPU's buffer — 46 ms of the pass's 131 on
+    /// the engine's thread alone, and the GPU read a word a pixel. Its runs
+    /// are a run's value and end a pass, and a row walks them forward.
+    Runs { values: &'a [u8], lengths: &'a [u32] },
+}
+
+impl Incoming<'_> {
+    /// How many pixels an undo's recipe holds — none going forward.
+    fn holds(&self) -> Option<u64> {
+        match self {
+            Self::Value(_) => None,
+            Self::Recipe { count, .. } => Some(*count),
+            Self::Runs { lengths, .. } => Some(lengths.iter().map(|&length| u64::from(length)).sum()),
+        }
+    }
 }
 
 /// One verb.
@@ -121,7 +146,7 @@ impl Verb<'_> {
                 fail(format!("a value of {} bytes for a channel of {bytes}", value.len()))
             }
             // The app's assert: `overwriteCelPixels`'s.
-            Incoming::Recipe { .. } if self.threshold != 0 => {
+            Incoming::Recipe { .. } | Incoming::Runs { .. } if self.threshold != 0 => {
                 fail("an undo assigns its recipe — a cut has nothing to say to it")
             }
             Incoming::Recipe { bytes: stream, step, count }
@@ -129,21 +154,34 @@ impl Verb<'_> {
             {
                 fail(format!("a recipe of {count} pixels reaches past its {} bytes", stream.len()))
             }
+            Incoming::Runs { values, lengths } if values.len() as u64 != lengths.len() as u64 * wanted => {
+                fail(format!("{} bytes for {} runs of a channel of {bytes}", values.len(), lengths.len()))
+            }
             _ => Some(()),
         }
     }
 
     fn is_undo(&self) -> bool {
-        matches!(self.incoming, Incoming::Recipe { .. })
+        self.incoming.holds().is_some()
+    }
+
+    fn by_runs(&self) -> bool {
+        matches!(self.incoming, Incoming::Runs { .. })
     }
 
     /// A pass's incoming bytes, four a word, low first, and the walk index
     /// of the pixel its first is for: the value, or the recipe's entries of
     /// the pixels `touched` of the walk's — none before they are counted.
+    /// By runs, how many of them reach into `touched`, then each one's
+    /// end — the walk index past its last pixel — and value (byte i in
+    /// bits 8i).
     fn incoming(&self, touched: Option<Range<u32>>) -> (u32, Vec<u32>) {
         let (first, bytes) = match (&self.incoming, touched) {
             (Incoming::Value(value), _) => (0, *value),
-            (Incoming::Recipe { .. }, None) => (0, &[][..]),
+            (Incoming::Recipe { .. } | Incoming::Runs { .. }, None) => (0, &[][..]),
+            (Incoming::Runs { values, lengths }, Some(touched)) => {
+                return (touched.start, runs_within(values, lengths, self.channel.bytes, touched));
+            }
             (Incoming::Recipe { bytes, step, .. }, Some(touched)) => {
                 let step = *step as usize;
                 let from = touched.start as usize * step;
@@ -161,11 +199,11 @@ impl Verb<'_> {
         (first, words)
     }
 
-    /// cel_pixel.wgsl's `CelPass` from `bytes` to `puts_runs`.
-    fn words(&self) -> [u32; 10] {
+    /// cel_pixel.wgsl's `CelPass` from `bytes` to `by_runs`.
+    fn words(&self) -> [u32; 11] {
         let Channel { bytes, base, stride, takes_empty } = self.channel;
         let step = match self.incoming {
-            Incoming::Value(_) => 0,
+            Incoming::Value(_) | Incoming::Runs { .. } => 0,
             Incoming::Recipe { step, .. } => step,
         };
         [
@@ -181,8 +219,37 @@ impl Verb<'_> {
             // The app builds a recipe going forward only (`_RestoreBuilder`
             // stands where a value is given), so only then are runs put.
             u32::from(!self.is_undo()),
+            u32::from(self.by_runs()),
         ]
     }
+}
+
+/// [`Incoming::Runs`]' part a pass reads, the pixels `touched` of the
+/// walk's ([`Verb::incoming`]): how many runs reach into them, then each
+/// one's end and value, a channel of `bytes`.
+fn runs_within(values: &[u8], lengths: &[u32], bytes: u32, touched: Range<u32>) -> Vec<u32> {
+    let mut words = vec![0];
+    let mut end = 0u64;
+    for (run, &length) in lengths.iter().enumerate() {
+        let start = end;
+        end += u64::from(length);
+        if start >= u64::from(touched.end) {
+            break;
+        }
+        if end <= u64::from(touched.start) {
+            continue;
+        }
+        let at = run * bytes as usize;
+        let value = values[at..at + bytes as usize]
+            .iter()
+            .rev()
+            .fold(0, |word, &byte| word << 8 | u32::from(byte));
+        // Past the pass's pixels it says nothing more to it — and so is a
+        // word.
+        words.extend([end.min(u64::from(touched.end)) as u32, value]);
+    }
+    words[0] = (words.len() as u32 - 1) / 2;
+    words
 }
 
 /// What a pass left: the walked tiles — the cel's (column, row), in walk
@@ -369,7 +436,7 @@ impl CelPixels {
             .map(|two| (two[0], two[1]))
             .unzip();
         let total = touched.iter().map(|&each| u64::from(each)).sum::<u64>();
-        if let Incoming::Recipe { count, .. } = verb.incoming
+        if let Some(count) = verb.incoming.holds()
             && total > count
         {
             // `overwriteCelPixels`' refusal, before a pixel is written.
@@ -523,10 +590,12 @@ impl Applied {
 /// The most walked tiles a pass takes on this device: as many as a dispatch
 /// reaches and as a binding holds at a tile's worst — its new pixels, its
 /// runs (a pixel's value and rank each), and in what it is given its entry,
-/// its start, its recipe (a pixel's step each) and its rows of the mask.
+/// its start, its recipe (a pixel's step each, or by runs a run a pixel at
+/// most, its end and value) and its rows of the mask.
 fn most(engine: &Engine, mask: Option<&Mask>, verb: &Verb) -> Option<usize> {
     let step = match verb.incoming {
         Incoming::Recipe { step, .. } => u64::from(step),
+        Incoming::Runs { .. } => 8,
         Incoming::Value(_) => 0,
     };
     let band = mask.map_or(0, Mask::per_tile);

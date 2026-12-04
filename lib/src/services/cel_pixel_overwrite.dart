@@ -280,7 +280,8 @@ sealed class CelPixelRestore {
   /// Laid flat ([expand]) unless a shape can say it more cheaply — and the
   /// cheap answers are the COMMON ones: a uniform recipe is its one value
   /// stepped 0, a raw one is the buffer it already is, and runs are laid out
-  /// a run at a time.
+  /// a run at a time — where they are laid out at all: the engine's pass is
+  /// handed them as runs ([_incomingOf]).
   ({Uint8List bytes, int step}) streamFor(int byteCount) =>
       (bytes: expand(byteCount), step: byteCount);
 }
@@ -456,9 +457,10 @@ final class RunLengthCelPixelRestore extends CelPixelRestore {
   }
 
   /// A run at a time rather than a pixel at a time — [readInto]'s cursor
-  /// walk, in bulk. ⚠️Real drawings land HERE (runs beat a palette wherever
-  /// values repeat along a row), so laying this one out per pixel would leave
-  /// their undo paying the Dart loop the engine's pass exists to remove.
+  /// walk, in bulk: what a raw recipe spelled from its runs is
+  /// ([_RestoreBuilder.build]). ⚠️Real drawings land on runs (they beat a
+  /// palette wherever values repeat along a row), and the engine's pass is
+  /// handed those as they are ([_incomingOf]), laid out by none.
   @override
   ({Uint8List bytes, int step}) streamFor(int byteCount) {
     final flat = Uint8List(touchedPixelCount * byteCount);
@@ -1146,7 +1148,6 @@ T _ran<T>(
     threshold: pass.threshold,
   );
   final (:base, :stride) = _addressOf(channel);
-  final stream = restore?.streamFor(channel.byteCount);
   return by(
     pool,
     grid.x0,
@@ -1160,17 +1161,36 @@ T _ran<T>(
       stride: stride,
       takesEmpty: channel.takesEmptyPixels,
     ),
-    incoming: stream == null
-        ? GpuCelValue(value!)
-        : GpuCelRecipe(
-            stream.bytes,
-            step: stream.step,
-            count: restore!.touchedPixelCount,
-          ),
+    incoming: _incomingOf(value, restore, channel.byteCount),
     mask: mask,
     selector: selector == null ? null : _selectorOf(selector),
     threshold: threshold,
   );
+}
+
+/// What the pixels taking part in a pass take on the engine ([_ran]): its
+/// [value] going forward; an undo's [restore] by its runs where it keeps
+/// runs — 🔬not laid out, why: `Incoming::Runs`
+/// (rust/src/kernels/cel_pixel/mod.rs) —, and else laid out
+/// ([CelPixelRestore.streamFor]), a channel of [byteCount].
+GpuCelIncoming _incomingOf(
+  Uint8List? value,
+  CelPixelRestore? restore,
+  int byteCount,
+) {
+  switch (restore) {
+    case null:
+      return GpuCelValue(value!);
+    case RunLengthCelPixelRestore(:final values, :final lengths):
+      return GpuCelRuns(values, lengths);
+    default:
+      final stream = restore.streamFor(byteCount);
+      return GpuCelRecipe(
+        stream.bytes,
+        step: stream.step,
+        count: restore.touchedPixelCount,
+      );
+  }
 }
 
 /// The engine's door a pass goes by ([_ran]): `GpuCelPixels.run`,

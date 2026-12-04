@@ -4983,6 +4983,17 @@ final class GpuCelRecipe extends GpuCelIncoming {
   final int count;
 }
 
+/// An undo by its recipe's runs, one after another in walk order: the r-th
+/// run's channel bytes at r × the channel's bytes of [values], and how many
+/// pixels it covers, [lengths]\[r] (rust/src/kernels/cel_pixel,
+/// `Incoming::Runs` — why they are not laid out).
+final class GpuCelRuns extends GpuCelIncoming {
+  const GpuCelRuns(this.values, this.lengths);
+
+  final Uint8List values;
+  final Uint32List lengths;
+}
+
 /// The kernels over a cel's pixels (rust/src/kernels/cel_pixel): the
 /// colour verbs' pass and a selection's lift.
 final class GpuCelPixels {
@@ -5143,6 +5154,7 @@ final class GpuCelPixels {
     final bytes = switch (incoming) {
       GpuCelValue(:final bytes) => bytes,
       GpuCelRecipe(:final bytes) => bytes,
+      GpuCelRuns(:final values) => values,
     };
     final held = _bytes(arena, bytes);
     final spec = arena<rust.VerbSpec>();
@@ -5157,17 +5169,30 @@ final class GpuCelPixels {
       ..green = table(selector?.green)
       ..blue = table(selector?.blue)
       ..incoming = held
-      ..length = bytes.length;
-    if (incoming case GpuCelRecipe(:final step, :final count)) {
-      spec.ref
-        ..undo = 1
-        ..step = step
-        ..count = count;
-    } else {
-      spec.ref
-        ..undo = 0
-        ..step = 0
-        ..count = 0;
+      ..length = bytes.length
+      ..lengths = nullptr
+      ..runs = 0;
+    switch (incoming) {
+      case GpuCelValue():
+        spec.ref
+          ..undo = 0
+          ..step = 0
+          ..count = 0;
+      case GpuCelRecipe(:final step, :final count):
+        spec.ref
+          ..undo = 1
+          ..step = step
+          ..count = count;
+      case GpuCelRuns(:final lengths):
+        spec.ref
+          ..undo = 1
+          ..step = 0
+          ..count = 0
+          ..lengths = (arena.using(
+            malloc<Uint32>(_held(lengths.length)),
+            malloc.free,
+          )..asTypedList(lengths.length).setAll(0, lengths))
+          ..runs = lengths.length;
     }
     return spec;
   }

@@ -110,6 +110,9 @@ final class VerbSpec extends Struct {
   external int undo;
   @Uint64()
   external int count;
+  external Pointer<Uint32> lengths;
+  @Size()
+  external int runs;
 }
 
 /// `DabSpec` (rust/src/kernels/dab/abi.rs), field by field.
