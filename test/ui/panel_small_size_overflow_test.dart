@@ -54,7 +54,7 @@ void main() {
     ),
   );
 
-  Widget mediaPanel() => MediaPoolPanel(
+  Widget mediaPanel({bool missing = false}) => MediaPoolPanel(
     assets: [
       MediaAsset(
         path: 'C:/very/long/path/to/some/audio/file/kick.wav',
@@ -72,6 +72,10 @@ void main() {
     onRemoveAsset: (_) {},
     onPromoteAsset: (_) async => true,
     onExportAssetWav: (_) async => true,
+    missingPaths: {
+      if (missing) 'C:/very/long/path/to/some/audio/file/kick.wav',
+    },
+    onRelinkMissing: missing ? () {} : null,
     // RELINK-2: nothing missing is the default now, which is what
     // `fileExists: (_) => true` was saying.
   );
@@ -124,6 +128,34 @@ void main() {
         isNull,
         reason: 'media panel at $size, words ×2',
       );
+    }
+  });
+
+  // the-i97-workspace-test-leaves-engine-screens-unfreed (2026-12-04): the
+  // floor held the rows' fixed parts alone, and the loss banner's relink
+  // button was squeezed past its row's end wherever the panel was narrower
+  // than the banner.
+  testWidgets('the Media panel never overflows at squeezed sizes with its '
+      'loss banner up — its relink button is a fixed part of the floor', (
+    tester,
+  ) async {
+    for (final textScale in const [1.0, 2.0]) {
+      for (final size in probeSizes) {
+        await tester.pumpWidget(
+          host(size, mediaPanel(missing: true), textScale: textScale),
+        );
+        await tester.pump();
+        expect(
+          find.byKey(const ValueKey<String>('media-relink-missing')),
+          findsOneWidget,
+          reason: '⛔premise: the banner and its button are up',
+        );
+        expect(
+          describeException(tester),
+          isNull,
+          reason: 'media panel with its banner at $size, words ×$textScale',
+        );
+      }
     }
   });
 }

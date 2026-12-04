@@ -3,6 +3,7 @@ import '../widgets/ellipsis_text.dart';
 import '../widgets/empty_state_text.dart';
 import '../widgets/app_icon_button.dart';
 import 'dart:async' show unawaited;
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -423,10 +424,63 @@ class MediaPoolPanel extends StatelessWidget {
   // 미디어-임포트 이런식으로 패널 안 항목도 깔끔하게 삭제」).
   @override
   Widget build(BuildContext context) => OverflowScrollers(
-    minWidth: _minBodyWidth + _extensionRoom(context),
-    minHeight: _minBodyHeight,
+    minWidth: math.max(
+      _minBodyWidth + _extensionRoom(context),
+      _bannerRoom(context),
+    ),
+    minHeight: _minBodyHeight + (_missingCount == 0 ? 0 : _bannerHeight),
     child: StaticRaster(debugLabel: 'body:media', child: _body(context)),
   );
+
+  /// How many of [assets] the session found missing — what the loss banner
+  /// counts, and whether it shows ([_missingBanner]).
+  int get _missingCount =>
+      assets.where((asset) => missingPaths.contains(asset.path)).length;
+
+  /// The loss banner's FIXED parts, where it shows: its inset on both
+  /// sides, its icon and the gap after it, and its relink button whole —
+  /// the count's words are what get cut short, never the button
+  /// ([_missingBanner]). 0 where no banner shows.
+  ///
+  /// 🔬the-i97-workspace-test-leaves-engine-screens-unfreed (2026-12-04):
+  /// the floor held the rows' fixed parts alone, so wherever the panel was
+  /// narrower than the banner its button was squeezed past the row's end —
+  /// in the workspace test, once the lane a floor keeps (536c9ab85) took
+  /// the 16 px that had hidden it there.
+  double _bannerRoom(BuildContext context) {
+    if (_missingCount == 0) {
+      return 0;
+    }
+    final button = onRelinkMissing == null ? 0.0 : _relinkWidth(context);
+    return _bannerInset * 2 + _bannerIcon + _bannerGap + button;
+  }
+
+  /// The relink button's width as a text button sets it: its words in its
+  /// style, its padding, and no less than its least size — the theme's
+  /// where it says one, Material's where it does not.
+  double _relinkWidth(BuildContext context) {
+    const states = <WidgetState>{};
+    final style = (TextButtonTheme.of(context).style ?? const ButtonStyle())
+        .merge(
+          const TextButton(onPressed: null, child: SizedBox())
+              .defaultStyleOf(context),
+        );
+    final words = TextMeasure(
+      context,
+      style.textStyle?.resolve(states) ?? DefaultTextStyle.of(context).style,
+    ).widest({AppText.strings.mediaFindInFolder});
+    final padding = style.padding?.resolve(states)?.horizontal ?? 0;
+    final least = style.minimumSize?.resolve(states)?.width ?? 0;
+    return math.max(least, padding + words).ceilToDouble();
+  }
+
+  /// The loss banner's inset on each side, its icon, the gap after the
+  /// icon and its height — what it lays and what the floor counts where it
+  /// shows ([_bannerRoom] across, and down a line of its own).
+  static const double _bannerInset = 8;
+  static const double _bannerIcon = 16;
+  static const double _bannerGap = 6;
+  static const double _bannerHeight = 32;
 
   /// RELINK-2: the loss banner — one line, above the list, INSIDE this
   /// panel. The user chose that over an app-wide strip: 「미디어 풀
@@ -442,9 +496,7 @@ class MediaPoolPanel extends StatelessWidget {
   /// until its next refresh, and a banner that counts ghosts is worse than
   /// one that is a beat late.
   Widget _missingBanner(ColorScheme colorScheme) {
-    final count = assets
-        .where((asset) => missingPaths.contains(asset.path))
-        .length;
+    final count = _missingCount;
     if (count == 0) {
       return const SizedBox.shrink();
     }
@@ -452,16 +504,16 @@ class MediaPoolPanel extends StatelessWidget {
     return Container(
       key: const ValueKey<String>('media-missing-banner'),
       color: colorScheme.errorContainer,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      height: 32,
+      padding: const EdgeInsets.symmetric(horizontal: _bannerInset),
+      height: _bannerHeight,
       child: Row(
         children: [
           Icon(
             Icons.error_outline,
-            size: 16,
+            size: _bannerIcon,
             color: colorScheme.onErrorContainer,
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: _bannerGap),
           Expanded(
             child: EllipsisText(
               // The count's position differs by language, so the string
