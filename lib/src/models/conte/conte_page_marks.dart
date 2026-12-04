@@ -408,6 +408,11 @@ Iterable<SheetMark> _content(
 
   for (final band in page.cutBands) {
     if (band.showsNumber) {
+      // 🗣️F-648 (유저 2026-12-04): 「콘티용지패널의 컷번호, 길면 잘리는데
+      // 길면 알아서 줄 넘어가도록」 — a name, not a number: it breaks at
+      // its box's width, down the box its cut's rows make. ↩️It was set on
+      // one line and clipped at both edges since the marks list (09-25);
+      // the painter before it wrapped.
       yield SheetWords(
         SheetPaintLayer.content,
         text: band.cutName,
@@ -416,7 +421,6 @@ Iterable<SheetMark> _content(
         argb: _ink,
         bold: true,
         h: SheetAlign.center,
-        fit: SheetWordsFit.oneLine,
       );
     }
   }

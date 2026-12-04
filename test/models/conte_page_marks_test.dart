@@ -580,6 +580,33 @@ void main() {
     });
   });
 
+  // 🗣️F-648 (유저 2026-12-04): 「콘티용지패널의 컷번호, 길면 잘리는데 길면
+  // 알아서 줄 넘어가도록」.
+  test('a cut\'s name too long for its box breaks onto the next line in '
+      'it — the box its cut\'s rows make, never one line clipped', () {
+    const name = '348 Copy';
+    final named = ConteSheetSource(
+      framesPerSecond: 24,
+      cuts: [
+        _cut(name, [_cell(0, 72)]),
+      ],
+    );
+    final page = layoutConteSheet(named).single;
+    final mark = contePageMarks(
+      page,
+      named,
+      words: _ja,
+    ).whereType<SheetWords>().singleWhere((words) => words.text == name);
+
+    expect(mark.fit, SheetWordsFit.wrap);
+    expect(mark.slot, page.cutBands.single.cutRect.deflate(3));
+    expect(
+      mark.slot.height,
+      greaterThan(mark.size * 3),
+      reason: '⛔premise: room for the lines it breaks into',
+    );
+  });
+
   test('top-left, the page among the body\'s pages; top-right, the logo', () {
     final number = words.firstWhere((word) => word.slot == m.pageNumberSlot);
     expect(number.text, '1 / 1');
