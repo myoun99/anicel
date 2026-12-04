@@ -124,15 +124,16 @@ void main() {
   /// The film played from [first] across into [second], each seen through
   /// [poseOf]'s camera where [cameraView] is on: what the screen's middle
   /// shows with the cut going out up, at the cut coming in's first paint,
-  /// and with its own up — and, where [panned], the panel panned half a
-  /// tile to the right while the picture left up stands.
+  /// and with its own up — the panel's view [pannedAtTheCrossing] there,
+  /// where one is named, and what else [crossedShows] asks of that paint.
   Future<void> crossInto(
     WidgetTester tester,
     Cut first,
     Cut second, {
     required bool cameraView,
     required CameraPose Function(Cut cut) poseOf,
-    bool panned = false,
+    CanvasViewport? pannedAtTheCrossing,
+    void Function(Shot crossed)? crossedShows,
   }) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -239,8 +240,10 @@ void main() {
     );
 
     playhead.value = 1;
+    panel.value = pannedAtTheCrossing ?? panel.value;
     await tester.pump();
-    final crossed = mid(await shotOf(tester, screen));
+    final shot = await shotOf(tester, screen);
+    final crossed = mid(shot);
     expect(
       crossed,
       isNot(floorRgba),
@@ -251,17 +254,7 @@ void main() {
       going,
       reason: 'the cut coming in has put none up: the picture left up stands',
     );
-    if (panned) {
-      panel.value = CanvasViewport(panX: tileSize / 2);
-      await tester.pump();
-      // Its right edge was at two tiles: half a tile in from its new one.
-      expect(
-        at(await shotOf(tester, screen), 9 * tileSize ~/ 4, tileSize),
-        going,
-        reason: 'the picture left up moves with the panel\'s pan, as the '
-            'camera\'s frame drawn over it does',
-      );
-    }
+    crossedShows?.call(shot);
 
     await upOf(second);
     expect(
@@ -293,23 +286,38 @@ void main() {
   // 넘어가는구간에서」 · 「19에서 카메라 위치가 크게 바껴서」).
   testWidgets('🚨seen through the camera, the picture left up stands where it '
       'was shown, however far the cut coming in has its camera', (tester) async {
-    // Both cuts three times as wide as the camera: the one going out seen
-    // at its middle, the one coming in at its far end — through it the
-    // canvas lies two tiles further to the left.
+    // The cut going out seen half a tile right of its middle: its canvas
+    // stands from half a tile left of the screen to one and a half tiles.
+    // The one coming in three times as wide, seen at its far end — through
+    // it the canvas lies tiles further to the left than the texture holds
+    // to spare. The panel panned half a tile to the right as it crosses.
     const wide = CanvasSize(width: 6 * tileSize, height: 2 * tileSize);
     final second = cutOf('c2', wide);
+    List<int> along(Shot shot, int quarters) =>
+        at(shot, quarters * tileSize ~/ 4, tileSize);
     await crossInto(
       tester,
-      cutOf('c1', wide),
+      cutOf('c1'),
       second,
       cameraView: true,
       poseOf: (cut) => CameraPose(
         center: CanvasPoint(
-          x: (cut.id == second.id ? 5.0 : 3.0) * tileSize,
+          x: (cut.id == second.id ? 5.0 : 1.5) * tileSize,
           y: canvasSize.height / 2,
         ),
       ),
-      panned: true,
+      pannedAtTheCrossing: CanvasViewport(panX: tileSize / 2),
+      crossedShows: (shot) {
+        // Moved by the panel's half tile and nothing more: its right end at
+        // two tiles.
+        expect(along(shot, 7), going, reason: 'its right end, panned');
+        expect(
+          along(shot, 9),
+          isNot(going),
+          reason: 'past its right end: moved by no pan from the camera it '
+              'was drawn through',
+        );
+      },
     );
   });
 }
