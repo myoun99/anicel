@@ -379,15 +379,7 @@ class PixelVerbs {
   /// one answer — a stored verb row naming a different layer is stale.
   Layer? _standingLayer() {
     final activeId = _selection.activeLayerId;
-    if (activeId == null) {
-      return null;
-    }
-    for (final layer in _project.layers) {
-      if (layer.id == activeId) {
-        return layer;
-      }
-    }
-    return null;
+    return activeId == null ? null : _project.layers.byId(activeId);
   }
 
   /// The cel you are standing on: the ACTIVE layer's, at the playhead.

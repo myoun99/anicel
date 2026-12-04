@@ -1458,7 +1458,7 @@ class Standing {
   /// I-41 card at 착수, 2026-09-24.
   void _openFoldersAbove(LayerId row) {
     final stack = _project.layers;
-    final layer = stack.firstWhere((layer) => layer.id == row);
+    final layer = stack.byId(row)!;
     final shut = [
       for (final folder in LayerFolderIndex(stack).ancestryOf(layer.folderId))
         if (folder.collapsed) folder.id,
@@ -1670,7 +1670,7 @@ class Standing {
     if (hiddenBy(layer) == LayerRowHiddenBy.attachFold) {
       final baseId = attachGroupBaseOf(layer, stack);
       // A base never rides a group of its own, so one step is the whole way.
-      final base = stack.where((row) => row.id == baseId).firstOrNull;
+      final base = baseId == null ? null : stack.byId(baseId);
       if (base != null && hiddenBy(base) == null) {
         return base;
       }

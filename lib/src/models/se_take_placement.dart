@@ -258,9 +258,7 @@ class _TakeSplice {
   }) {
     final remainderId = newFrameId();
     clonedFrames.add(
-      layer.frames
-          .firstWhere((frame) => frame.id == sourceFrameId)
-          .copyWith(id: remainderId),
+      layer.frameById(sourceFrameId)!.copyWith(id: remainderId),
     );
     for (final clip in layer.audioClips) {
       if (clip.frameId == sourceFrameId) {

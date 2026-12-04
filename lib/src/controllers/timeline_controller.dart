@@ -739,10 +739,8 @@ class TimelineController {
 
   Layer _requireLayer(LayerId layerId) {
     final cut = _findCutOrNull();
-    for (final layer in cut?.layers ?? const <Layer>[]) {
-      if (layer.id == layerId) {
-        return layer;
-      }
+    if (cut?.layers.byId(layerId) case final layer?) {
+      return layer;
     }
 
     // 🚨A TRACK-OWNED ROW IS NOT A CUT'S TENANT (유저 H11, 2026-08-22).
@@ -759,10 +757,8 @@ class TimelineController {
     // on the TRACK, so the gap has no bearing on finding it: the shift it
     // asks for is `activeCutMediaStartFrame`, which is 0 with no cut,
     // which is exactly the identity a global row wants.
-    for (final layer in _trackSeLayers?.call() ?? const <Layer>[]) {
-      if (layer.id == layerId) {
-        return layer;
-      }
+    if (_trackSeLayers?.call().byId(layerId) case final layer?) {
+      return layer;
     }
 
     // A row of ANOTHER cut is found where it is, as the write finds it

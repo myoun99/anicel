@@ -385,7 +385,7 @@ conteRidersCarried(Map<CutId, Cut> cuts, List<CelCutCrossing> crossings) {
   if (sharedThere || target.frames.any((frame) => frame.id == cel)) {
     return null;
   }
-  final frame = source.frames.where((frame) => frame.id == cel).firstOrNull;
+  final frame = source.frameById(cel);
   return (
     source: source.copyWith(
       baseFrameLinks: {...source.baseFrameLinks}..remove(panelCel),

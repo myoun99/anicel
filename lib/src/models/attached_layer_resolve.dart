@@ -64,15 +64,7 @@ bool canCarryAttachedLayers(Layer layer) =>
 /// such rows).
 Layer? attachedBaseOf(Layer attached, List<Layer> layers) {
   final baseId = attached.attachedToLayerId;
-  if (baseId == null) {
-    return null;
-  }
-  for (final layer in layers) {
-    if (layer.id == baseId) {
-      return layer;
-    }
-  }
-  return null;
+  return baseId == null ? null : layers.byId(baseId);
 }
 
 /// The attach layers riding [baseId], in [layers] list order (the list

@@ -77,11 +77,8 @@ Layer requireLayer(
   required CutId cutId,
   required LayerId layerId,
 }) {
-  final cut = requireCut(project, cutId);
-  for (final layer in cut.layers) {
-    if (layer.id == layerId) {
-      return layer;
-    }
+  if (requireCut(project, cutId).layers.byId(layerId) case final layer?) {
+    return layer;
   }
 
   throw StateError('Layer not found in cut $cutId: $layerId');

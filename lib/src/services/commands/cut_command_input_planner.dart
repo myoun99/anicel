@@ -555,7 +555,7 @@ LinkDuplicateUse _linkDuplicateShare(
   Cut cut,
   LayerId sourceLayerId,
 ) {
-  final source = cut.layers.firstWhere((layer) => layer.id == sourceLayerId);
+  final source = cut.layers.byId(sourceLayerId)!;
   final minted = _mintLinkIds(
     ids,
     attachedGroupSlice(attachBaseIdOf(source), cut.layers),

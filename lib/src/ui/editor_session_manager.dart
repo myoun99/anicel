@@ -3675,14 +3675,7 @@ class EditorSessionManager extends ChangeNotifier
   }
 
   @override
-  Layer? layerById(LayerId layerId) {
-    for (final layer in layers) {
-      if (layer.id == layerId) {
-        return layer;
-      }
-    }
-    return null;
-  }
+  Layer? layerById(LayerId layerId) => layers.byId(layerId);
 
   /// Whether a RESHAPING verb — bulk retime, range move, push/pull, comma
   /// set, X-here — must stand [layerId] down, because the row's timing is

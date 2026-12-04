@@ -153,8 +153,9 @@ linkedCopyCoveringCelFor(
   final shownId = source.mediaReference == null
       ? null
       : exposedFrameIdAt(source.timeline, 0);
-  final shown = source.frames.where((frame) => frame.id == shownId);
-  final picture = shown.firstOrNull?.filePicture;
+  final picture = shownId == null
+      ? null
+      : source.frameById(shownId)?.filePicture;
   if (picture == null) {
     return (frame: cel.frame, timeline: cel.timeline, picturedFrom: null);
   }

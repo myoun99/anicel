@@ -555,7 +555,7 @@ class MediaPool {
     final frame = requireLayerAnywhere(
       _project.repository.requireProject(),
       use.layerId,
-    ).frames.firstWhere((frame) => frame.id == use.frameId);
+    ).frameById(use.frameId)!;
     final words = fields.contains(MediaSyncField.words)
         ? placed.words
         : frame.name;

@@ -1,5 +1,3 @@
-import 'package:collection/collection.dart' show IterableExtension;
-
 import '../../services/editing/layer_standing_after_change.dart';
 import '../../models/attached_layer_resolve.dart';
 import '../../models/cut.dart';
@@ -527,8 +525,7 @@ class LayerVerbs {
     _eachRowAsOneStep(
       [
         for (final id in layerIds)
-          if (cut.layers.firstWhereOrNull((layer) => layer.id == id)
-              case final layer? when leaves(layer))
+          if (cut.layers.byId(id) case final layer? when leaves(layer))
             id,
       ],
       'Unlink rows',

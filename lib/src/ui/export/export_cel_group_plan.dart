@@ -570,7 +570,7 @@ _CelBundle? _bundleIn(_CutRun from, _CelBundle bundle, Cut sibling) {
     targetCutId: sibling.id,
   );
   final axisId = there(bundle.axis.id);
-  final axis = sibling.layers.firstWhereOrNull((layer) => layer.id == axisId);
+  final axis = axisId == null ? null : sibling.layers.byId(axisId);
   if (axis == null) {
     return null;
   }

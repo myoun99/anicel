@@ -153,7 +153,7 @@ class LayerController {
       return null;
     }
 
-    return layers.firstWhere((layer) => layer.id == id);
+    return layers.byId(id)!;
   }
 
   bool get hasActiveLayer => activeLayer != null;

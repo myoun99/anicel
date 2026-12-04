@@ -324,15 +324,7 @@ class FoldersAndAttachments {
   /// the timing standdowns key off THIS (free attach rows author their
   /// own timeline like any drawing layer, UI-R21 #3).
   bool isSyncedAttachedLayerId(LayerId layerId) {
-    final cut = _project.activeCutOrNull;
-    if (cut == null) {
-      return false;
-    }
-    for (final layer in cut.layers) {
-      if (layer.id == layerId) {
-        return isSyncedAttachedLayer(layer);
-      }
-    }
-    return false;
+    final layer = _project.activeCutOrNull?.layers.byId(layerId);
+    return layer != null && isSyncedAttachedLayer(layer);
   }
 }

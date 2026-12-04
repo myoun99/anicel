@@ -245,12 +245,12 @@ List<CutSyncCapture> cutSyncsOf(ProjectAccess project, Iterable<Layer> rows) {
 CutResize? cutsResizedFor({
   required ProjectAccess project,
   required List<CutSyncCapture> syncs,
-  required Iterable<Layer> afters,
+  required List<Layer> afters,
 }) {
   final durations = <CutId, int>{};
   final gaps = <CutId, int>{};
   for (final sync in syncs) {
-    final after = afters.where((row) => row.id == sync.layerId).firstOrNull;
+    final after = afters.byId(sync.layerId);
     final resize = after == null
         ? null
         : cutSyncResizeFor(project: project, sync: sync, afterRow: after);
