@@ -1,4 +1,4 @@
-import '../../models/frame.dart' show InbetweenMark, drawingHeadOf;
+import '../../models/frame.dart' show Frame, InbetweenMark, drawingHeadOf;
 import '../../models/layer.dart';
 import '../../models/layer_kind.dart';
 import 'timeline_cell_exposure_state.dart';
@@ -13,15 +13,26 @@ import 'timeline_se_row_visual.dart';
 /// 맞지?」): the head answers the unnamed drawing's mark here
 /// ([drawingHeadOf]), not a glyph standing in for a name, so every surface
 /// draws it as it draws the dot.
-typedef TimelineCellWriting = ({String word, InbetweenMark? mark});
+///
+/// A head's word may be RINGED too — its drawing's head mark around its cel
+/// number (I-185: `ring`, as [drawingHeadOf] answers it).
+typedef TimelineCellWriting = ({
+  String word,
+  InbetweenMark? mark,
+  InbetweenMark? ring,
+});
 
 /// A cell that neither writes nor marks.
-const TimelineCellWriting timelineCellWritesNothing = (word: '', mark: null);
+const TimelineCellWriting timelineCellWritesNothing = (
+  word: '',
+  mark: null,
+  ring: null,
+);
 
 /// What a cell in [state] writes when it carries a dot inside a block: the
 /// dot's own mark ([TimelineCellExposureState.mark]), no word.
 TimelineCellWriting timelineDotWriting(TimelineCellExposureState state) =>
-    (word: '', mark: state.mark);
+    (word: '', mark: state.mark, ring: null);
 
 /// THE marker a timeline cell shows for its exposure state.
 ///
@@ -39,7 +50,7 @@ TimelineCellWriting timelineCellMarker({
   required TimelineCellExposureState exposureState,
   required bool emptyRunStart,
   required InbetweenMark unnamedMark,
-  String? frameName,
+  Frame? cel,
 }) {
   const nothing = timelineCellWritesNothing;
   // THE marker table, all kinds (it was split across this painter and
@@ -59,7 +70,7 @@ TimelineCellWriting timelineCellMarker({
               layerKindUsesSeSheetCells(layer.kind) ||
               !emptyRunStart
           ? nothing
-          : (word: 'X', mark: null),
+          : (word: 'X', mark: null, ring: null),
     // SE entries and instruction events draw their writing through the
     // row-level span overlays; the cells stay glyph-free paper. Camera
     // key summaries are span overlays too since B4 — the shared lane key
@@ -76,9 +87,10 @@ TimelineCellWriting timelineCellMarker({
               layer.kind == LayerKind.camera
           ? nothing
           : drawingHeadOf(
-              frameName,
+              cel?.name,
               kind: layer.kind,
               unnamedMark: unnamedMark,
+              headMark: cel?.headMark,
             ),
     TimelineCellExposureState.held => nothing,
     TimelineCellExposureState.markOneHeld ||

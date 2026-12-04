@@ -4,6 +4,7 @@ import '../../models/layer_kind.dart';
 import '../../models/storyboard_timeline_layout.dart';
 import '../timeline/property_lane_model.dart'
     show KeyLineStretch, PropertyLaneRow;
+import '../timeline/timeline_cell_exposure_state.dart' show CelForLayer;
 import '../timeline/timeline_se_row_visual.dart' show layerKindUsesSeSheetCells;
 import 'flip_hud_model.dart';
 
@@ -19,9 +20,10 @@ import 'flip_hud_model.dart';
 ///
 /// [withRuns] false skips the runs a frame-axis window never draws (it shows
 /// ONE row's blocks), keeping the row's place in the list.
-/// [celNameAt] prints a block's cel name; a transition span prints its
-/// writing, else the name of the term [spanDefById] finds for it, else the
-/// raw id when that term was deleted (the row's own fallback).
+/// [celAt] is a block's cel — its name printed, its head mark (I-185) worn
+/// with it; a transition span prints its writing, else the name of the term
+/// [spanDefById] finds for it, else the raw id when that term was deleted
+/// (the row's own fallback).
 /// [unionKeys] are the keys the panel draws on the row itself — the CAMERA
 /// row's union ([flipHudKeyRun]) — at the union's size, as the panels draw
 /// them, and [keyLineStretches] where the line between them runs
@@ -33,7 +35,7 @@ import 'flip_hud_model.dart';
 FlipHudRow flipHudLayerRow(
   Layer layer, {
   required bool withRuns,
-  required String? Function(Layer layer, int frame) celNameAt,
+  required CelForLayer celAt,
   required CameraInstructionDef? Function(String instructionId)? spanDefById,
   List<FlipHudRun> unionKeys = const [],
   List<KeyLineStretch>? keyLineStretches,
@@ -67,11 +69,13 @@ FlipHudRow flipHudLayerRow(
         if (!exposure.isDrawing || exposure.ghost) {
           continue;
         }
+        final cel = celAt(layer, entry.key);
         runs.add(
           FlipHudRun(
             startIndex: entry.key,
             length: exposure.length ?? 1,
-            label: celNameAt(layer, entry.key) ?? '',
+            label: cel?.name ?? '',
+            headMark: cel?.headMark,
           ),
         );
       }

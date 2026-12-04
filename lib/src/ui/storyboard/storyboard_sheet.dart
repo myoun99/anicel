@@ -147,7 +147,7 @@ class _StoryboardSheet {
               : (_state._seDisplayAt(track, slot) ?? track.transitionLayer),
           withRuns: withRuns,
           // The strip's own writing on its blocks: the cel each opens with.
-          celNameAt: timelineOwnCelNameAt,
+          celAt: timelineOwnCelAt,
           spanDefById: _state.widget.transitionDefById,
           unionKeys: cameraRuns ? _cameraKeys(track) : const [],
           keyLineStretches: cameraRuns ? _cameraLineStretches(track) : null,

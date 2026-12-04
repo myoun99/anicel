@@ -876,6 +876,149 @@ void main() {
 
   // I-161 ④ (서피스 검증 2026-11-07): XDTS Viewer v1.3.0 closed on a 動画
   // file written without a cel field, and on its 原画 pair too.
+  // 🗣️I-185 (유저 2026-12-01 「XDTS 출력도 마찬가지로 지원하게」): a ringed
+  // number writes its ring both ways the viewer reads (Q2 「둘 다」), on
+  // every block of its drawing (Q1 「그림마다」) — and a number no hand
+  // ringed writes neither (Q3 「단 것만」).
+  test('🗣️I-185: a ringed cel number writes its ring both ways, on every '
+      'block of its drawing; an unringed one and a ringed tick write none', () {
+    Frame drawing(String id, String? name, InbetweenMark? headMark) =>
+        Frame(id: FrameId(id), duration: 1, name: name, headMark: headMark);
+    Map<String, dynamic> fileOf(List<Frame> frames) =>
+        jsonDecode(
+              buildXdtsContent(
+                half: XdtsSheetHalf.genga,
+                cut: Cut(
+                  id: const CutId('xdts-rings'),
+                  name: 'Cut 9',
+                  duration: 12,
+                  canvasSize: const CanvasSize(width: 640, height: 360),
+                  layers: [
+                    Layer(
+                      id: const LayerId('cel-r'),
+                      name: 'R',
+                      frames: frames,
+                      timeline: {
+                        for (var at = 0; at < frames.length; at += 1)
+                          at * 2: TimelineExposure.drawing(
+                            frames[at].id,
+                            length: 2,
+                          ),
+                        // The ringed key drawing exposed once more.
+                        frames.length * 2: TimelineExposure.drawing(
+                          frames.first.id,
+                          length: 2,
+                        ),
+                      },
+                    ),
+                  ],
+                ),
+                cutLabel: '9',
+                unnamedMark: InbetweenMark.two,
+              ).split('\n').skip(1).join('\n'),
+            )
+            as Map<String, dynamic>;
+    List<dynamic> framesOf(Map<String, dynamic> file) {
+      final table =
+          (file['timeTables'] as List<dynamic>).single as Map<String, dynamic>;
+      final cel = (table['fields'] as List<dynamic>)
+          .cast<Map<String, dynamic>>()
+          .firstWhere((field) => field['fieldId'] == xdtsFieldCell);
+      final track =
+          (cel['tracks'] as List<dynamic>).single as Map<String, dynamic>;
+      return track['frames'] as List<dynamic>;
+    }
+
+    final ringed = fileOf([
+      drawing('key', 'R1', InbetweenMark.one),
+      drawing('ref', 'R2', InbetweenMark.two),
+      drawing('plain', 'R3', null),
+      drawing('tick', null, InbetweenMark.one),
+    ]);
+    expect(framesOf(ringed), [
+      {
+        'frame': 0,
+        'data': [
+          {
+            'id': 0,
+            'values': ['R1'],
+            'options': [xdtsOptionKeyframe],
+          },
+          {
+            'id': 1,
+            'values': [xdtsCelMark1],
+          },
+        ],
+      },
+      {
+        'frame': 2,
+        'data': [
+          {
+            'id': 0,
+            'values': ['R2'],
+            'options': [xdtsOptionReferenceframe],
+          },
+          {
+            'id': 1,
+            'values': [xdtsCelMark2],
+          },
+        ],
+      },
+      {
+        'frame': 4,
+        'data': [
+          {
+            'id': 0,
+            'values': ['R3'],
+          },
+        ],
+      },
+      {
+        'frame': 6,
+        'data': [
+          {
+            'id': 0,
+            'values': [xdtsTick1],
+          },
+        ],
+      },
+      {
+        'frame': 8,
+        'data': [
+          {
+            'id': 0,
+            'values': ['R1'],
+            'options': [xdtsOptionKeyframe],
+          },
+          {
+            'id': 1,
+            'values': [xdtsCelMark1],
+          },
+        ],
+      },
+      {
+        'frame': 10,
+        'data': [
+          {
+            'id': 0,
+            'values': ['SYMBOL_NULL_CELL'],
+          },
+        ],
+      },
+    ]);
+    expect(ringed['subversion'], xdtsRingSubversion);
+
+    final plain = fileOf([
+      drawing('plain', 'R3', null),
+      drawing('tick', null, InbetweenMark.one),
+    ]);
+    expect(
+      plain.containsKey('subversion'),
+      isFalse,
+      reason: 'a file of no ring writes the format OpenToonz reads plain',
+    );
+  });
+
   test('a file whose block has no row still writes the cel field, empty — '
       'the viewer has no sheet without one', () {
     // _cut() has its one picture row in the ACTION block: the 動画 file

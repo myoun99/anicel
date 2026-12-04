@@ -435,13 +435,32 @@ class _TimesheetCellsPass {
     }
   }
 
-  /// What a drawing's head row writes: its cel number, or — with none —
-  /// its mark, the dot a block's in-between rows wear (one mark, 유저
-  /// 2026-09-24: 「타임시트패널에서 동그라미는 작은걸로 통일」).
+  /// What a drawing's head row writes: its cel number — in its drawing's
+  /// head ring, where it wears one (I-185: 「우리 앱 타임시트에서도 물론
+  /// 동그라미나 삼각형 쳐서 보여줌」) — or, with none, its mark, the dot a
+  /// block's in-between rows wear (one mark, 유저 2026-09-24: 「타임시트패널에서
+  /// 동그라미는 작은걸로 통일」).
   void _paintHead(Canvas canvas, _CellSlot slot) {
     final mark = slot.cell.mark;
     if (mark != null) {
       _paintMark(canvas, slot.cellCenter, mark);
+      return;
+    }
+    final (label, ring) = (slot.cell.label ?? '', slot.cell.ring);
+    if (ring != null && label.isNotEmpty) {
+      // The ring and its number narrowed into the row together, as one word.
+      paintRingedWordCentredIn(
+        canvas,
+        _painter._wordPainter(label, fontSize: 10, inkCentred: true),
+        Rect.fromLTRB(
+          slot.columnLeft + 1,
+          slot.cellTop,
+          slot.columnLeft + slot.columnWidth - 1,
+          slot.cellBottom,
+        ),
+        ring: ring,
+        color: TimesheetDocumentPainter._ink,
+      );
       return;
     }
     _painter._text(

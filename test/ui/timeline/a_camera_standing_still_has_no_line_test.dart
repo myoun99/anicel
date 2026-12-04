@@ -261,7 +261,7 @@ void main() {
           frames: const [],
         ),
         withRuns: true,
-        celNameAt: (_, _) => null,
+        celAt: (_, _) => null,
         spanDefById: null,
         unionKeys: [
           for (final frame in union.keyedFrames) flipHudKeyRun(union, frame),

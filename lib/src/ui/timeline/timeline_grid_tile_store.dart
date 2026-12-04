@@ -21,6 +21,7 @@ import '../text/word_bake.dart';
 import '../text/word_condensation.dart';
 import '../quiet_turns.dart';
 import 'axis_turn.dart' show endAlong, offsetAlong, sizeAlong, startAlong;
+import 'head_ring.dart' show HeadRingOps;
 import 'inbetween_mark_painter.dart' show InbetweenMarkOps;
 import 'timeline_frame_window.dart';
 import 'timeline_grid_shapes.dart' show timelineTileBoxOnTheGrid;
@@ -900,7 +901,7 @@ class TimelineGridTileStore {
       crossAxisExtent: painter.crossAxisExtent,
       colorScheme: painter.colorScheme,
       exposureStateForLayer: painter.exposureStateForLayer,
-      frameNameForLayer: painter.frameNameForLayer,
+      celForLayer: painter.celForLayer,
       celHasContentForLayer: painter.celHasContentForLayer,
       // ⛔The revision the RASTER sampled, never a live read. `_raster`
       // suspends between its content reads and this landing (the glyph A8
@@ -1628,6 +1629,19 @@ class TimelineGridTileStore {
       // gaps first ([TimelineTileRasterSource.cellWordSetFor]).
       final style = painter.glyphStyleFor(model);
       final layout = painter.cellWordSetFor(frameIndex, model.glyph, style);
+      // Its head ring, where the classic pass draws it (I-185).
+      final (ring, box) = (model.ring, layout.ring);
+      if (ring != null && box != null) {
+        writer.headRing(
+          ring,
+          box,
+          color: ink,
+          pixels: (
+            origin: timelineSpanOrigin(painter, spanStartIndex),
+            devicePixelRatio: dpr,
+          ),
+        );
+      }
       final bake = (
         dpr: dpr,
         fit: layout.fit,
@@ -1853,7 +1867,7 @@ class _TileEntry {
     required this.crossAxisExtent,
     required this.colorScheme,
     required this.exposureStateForLayer,
-    required this.frameNameForLayer,
+    required this.celForLayer,
     required this.celHasContentForLayer,
     required this.celContentRevision,
     required this.substrate,
@@ -1892,7 +1906,7 @@ class _TileEntry {
   final double crossAxisExtent;
   final Object colorScheme;
   final Object exposureStateForLayer;
-  final Object? frameNameForLayer;
+  final Object? celForLayer;
   final Object? celHasContentForLayer;
 
   /// The RESOLVER above answers per cell, so its identity says nothing
@@ -2080,7 +2094,7 @@ class _TileEntry {
         // appearing. `==` asks the question we actually mean — is this the
         // same function? — without weakening the contract.
         exposureStateForLayer == painter.exposureStateForLayer &&
-        frameNameForLayer == painter.frameNameForLayer &&
+        celForLayer == painter.celForLayer &&
         celHasContentForLayer == painter.celHasContentForLayer &&
         baseTextStyle == painter.baseTextStyle &&
         paperGround == painter.paperGround &&

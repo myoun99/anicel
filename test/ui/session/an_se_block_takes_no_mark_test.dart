@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
-import 'package:anicel/src/models/frame.dart' show InbetweenMark;
+import 'package:anicel/src/models/frame.dart' show Frame, InbetweenMark;
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_id.dart';
@@ -106,6 +106,11 @@ void main() {
       length: 4,
       breakdownMarks: const {2: InbetweenMark.two},
     );
+    // The drawing that block shows, its head marked too (I-185).
+    List<Frame> withHeadMarked(Layer row, String cel) => [
+      ...row.frames,
+      Frame(id: FrameId(cel), duration: 4, headMark: InbetweenMark.one),
+    ];
     final project = createDefaultProject();
     final track = project.tracks.first;
     final cut = track.cuts.first;
@@ -120,7 +125,10 @@ void main() {
       tracks: [
         track.copyWith(
           seLayers: [
-            se.copyWith(timeline: {0: marked('se')}),
+            se.copyWith(
+              timeline: {0: marked('se')},
+              frames: withHeadMarked(se, 'se'),
+            ),
             ...track.seLayers.skip(1),
           ],
           cuts: [
@@ -128,7 +136,10 @@ void main() {
               layers: [
                 for (final row in cut.layers)
                   if (row.id == drawing.id || row.id == direction.id)
-                    row.copyWith(timeline: {0: marked(row.id.value)})
+                    row.copyWith(
+                      timeline: {0: marked(row.id.value)},
+                      frames: withHeadMarked(row, row.id.value),
+                    )
                   else
                     row,
               ],
@@ -147,5 +158,18 @@ void main() {
     expect(unmarked(writtenTrack.seLayers.first), isTrue, reason: 'S row');
     expect(unmarked(rows.byId(direction.id)!), isTrue, reason: 'direction');
     expect(rows.byId(drawing.id)!.timeline[0]!.breakdownOffsets, [2]);
+    InbetweenMark? headOf(Layer row, String cel) =>
+        row.frameById(FrameId(cel))?.headMark;
+    expect(headOf(writtenTrack.seLayers.first, 'se'), isNull, reason: 'S');
+    expect(
+      headOf(rows.byId(direction.id)!, direction.id.value),
+      isNull,
+      reason: 'direction',
+    );
+    expect(
+      headOf(rows.byId(drawing.id)!, drawing.id.value),
+      InbetweenMark.one,
+      reason: 'a drawing row keeps its drawing\'s head mark',
+    );
   });
 }

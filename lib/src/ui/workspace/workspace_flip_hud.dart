@@ -112,7 +112,7 @@ class _WorkspaceFlipHud {
     return flipHudLayerRow(
       row.layer,
       withRuns: withRuns,
-      celNameAt: session.frameVerbs.frameNameForLayer,
+      celAt: session.frameVerbs.celForLayer,
       // The lookup the storyboard's transition row draws its terms with.
       spanDefById: session.camera.cameraInstructionSet.defById,
       unionKeys: [

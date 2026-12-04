@@ -61,7 +61,7 @@ class TimelineFrameCellsRow extends StatelessWidget {
     this.windowIsStill = false,
     required this.crossAxisExtent,
     required this.exposureStateForLayer,
-    this.frameNameForLayer,
+    this.celForLayer,
     this.celContent,
     this.coverageIdentity,
     required this.onSelectLayer,
@@ -177,7 +177,7 @@ class TimelineFrameCellsRow extends StatelessWidget {
 
   final TimelineCellExposureState Function(Layer layer, int frameIndex)
   exposureStateForLayer;
-  final String? Function(Layer layer, int frameIndex)? frameNameForLayer;
+  final CelForLayer? celForLayer;
 
   /// R26 #44: the unworked-block tint's fact source (see
   /// [TimelineCelContentSource]); null = no tint.
@@ -740,7 +740,7 @@ class TimelineFrameCellsRow extends StatelessWidget {
     exposureStateForLayer: layer.kind.bandIsInstructionsOnly
         ? instructionCellExposureState
         : exposureStateForLayer,
-    frameNameForLayer: frameNameForLayer,
+    celForLayer: celForLayer,
     celContent: celContent,
     // I-187-Q13: where the blocks show their pictures, the words leave the
     // strip for the band above it.

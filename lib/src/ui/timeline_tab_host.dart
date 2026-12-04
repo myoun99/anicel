@@ -619,7 +619,7 @@ class _TimelineTabHostState extends State<TimelineTabHost> {
             // rebuilds for.
             noriShiro: _session.activeCutSpan.activeCutNoriShiro,
             exposureStateForLayer: _session.exposureStateForLayer,
-            frameNameForLayer: _session.frameVerbs.frameNameForLayer,
+            celForLayer: _session.frameVerbs.celForLayer,
             // R26 #44: ACTION-section blocks whose cel is still blank gray
             // their paper; the token keys the row memo (cel pixels live
             // outside the Layer value).

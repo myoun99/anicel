@@ -1034,7 +1034,7 @@ class ExportFrameRenderer {
           ),
           text: celNumberText(
             rowName: layer.name,
-            drawingName: frame.name,
+            drawing: frame,
             kind: layer.kind,
           ),
           paper: cut.canvasSize,
@@ -2138,7 +2138,7 @@ class ExportFrameRenderer {
     rowOf: (paint) => (row: row, paint: paint),
     text: celNumberText(
       rowName: row.layer.name,
-      drawingName: row.frame.name,
+      drawing: row.frame,
       kind: row.layer.kind,
     ),
     paper: row.cut.canvasSize,

@@ -213,7 +213,7 @@ void main() {
         ),
         crossAxisExtent: 28,
         exposureStateForLayer: session.exposureStateForLayer,
-        frameNameForLayer: session.frameVerbs.frameNameForLayer,
+        celForLayer: session.frameVerbs.celForLayer,
         celContent: TimelineCelContentSource(
           hasContent: (layer, frameIndex) =>
               exposedFrameIdAt(
@@ -290,7 +290,7 @@ void main() {
         asked += 1;
         return session.exposureStateForLayer(layer, frameIndex);
       },
-      frameNameForLayer: session.frameVerbs.frameNameForLayer,
+      celForLayer: session.frameVerbs.celForLayer,
       colorScheme: const ColorScheme.dark(),
       baseTextStyle: const TextStyle(fontSize: 11),
     );

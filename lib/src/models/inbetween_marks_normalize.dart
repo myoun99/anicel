@@ -15,14 +15,18 @@ import 'timeline_exposure.dart';
 /// marked run, a file. Held at the write (`ProjectRepository`'s invariants),
 /// so no row can be made to hold one, rather than asked at every door.
 ///
+/// A drawing's HEAD mark ([Frame.headMark], I-185) is a cel's too — the
+/// rows that take the dots take it — and goes down with them.
+///
 /// [cut]'s rows, each with the marks its kind takes.
 Cut cutWithMarksOnItsCels(Cut cut) {
   final layers = mappedOrSame(cut.layers, layerWithTheMarksItTakes);
   return identical(layers, cut.layers) ? cut : cut.copyWith(layers: layers);
 }
 
-/// [layer] with no mark on any of its blocks where its kind takes none, and
-/// itself — the same instance — where it takes them or holds none.
+/// [layer] with no mark on any of its blocks or its drawings' heads where
+/// its kind takes none, and itself — the same instance — where it takes
+/// them or holds none.
 ///
 /// A row is immutable and a write that did not touch a track's S rows hands
 /// the same ones back, so each row is read once ([_putDown]).
@@ -41,5 +45,11 @@ Layer _withNoMarks(Layer layer) {
       );
     }
   }
-  return next == null ? layer : layer.copyWith(timeline: next);
+  final frames = mappedOrSame(
+    layer.frames,
+    (frame) => frame.headMark == null ? frame : frame.copyWith(headMark: null),
+  );
+  return next == null && identical(frames, layer.frames)
+      ? layer
+      : layer.copyWith(timeline: next, frames: frames);
 }

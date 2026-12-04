@@ -613,7 +613,7 @@ class _StoryboardConteRow extends KeptPiece with _StoryboardRowRunLabels {
               geometry: frameGeometry,
               crossAxisExtent: height,
               exposureStateForLayer: timelineOwnCelsStateAt,
-              frameNameForLayer: timelineOwnCelNameAt,
+              celForLayer: timelineOwnCelAt,
               colorScheme: Theme.of(context).colorScheme,
               baseTextStyle: DefaultTextStyle.of(context).style,
               windowBucket: windowBucket,

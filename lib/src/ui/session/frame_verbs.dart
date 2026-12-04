@@ -515,7 +515,10 @@ class FrameVerbs {
     _flipToFrame(next);
   }
 
-  String? frameNameForLayer(Layer layer, int frameIndex) {
+  /// The cel a cell of [layer] prints at [frameIndex] — the drawing whose
+  /// name it writes and whose head mark it rings (I-185-Q1: the mark is the
+  /// drawing's) — or null where it prints none.
+  Frame? celForLayer(Layer layer, int frameIndex) {
     if (layer.kind == LayerKind.camera) {
       // B4 (2026-08-17): the camera row's key summary no longer rides the
       // frame-name channel as a private ◆/■ text table. It is a
@@ -528,7 +531,9 @@ class FrameVerbs {
     }
     // SYNCED attach mirrors PRINT THE BASE's cel name (UI-R24 #2 — the
     // name follows the owner; mirror cels are unnameable): the mirror row
-    // reads 1ㅇㅇ----- exactly like its base.
+    // reads 1ㅇㅇ----- exactly like its base — its head mark with it, the
+    // base drawing's (I-185-Q1 「번호는 같은데 하나는 동그라미 하나는
+    // 삼각형을 할 일이 애초에 존재하지않음」).
     //
     // 🚨F-147 (유저 2026-09-16): 「기준레이어 엣지 움직일때 어태치 동기
     // 레이어의 해당 프레임블록의 프레임이름이 엣지 움직일때만 1로보이는 상황
@@ -536,7 +541,8 @@ class FrameVerbs {
     // committed base at [frameIndex], while the row paints [layer] — which a
     // drag derives from the PREVIEWED base. Dragging 4's lead edge into the
     // 1 before it put 4's start over a committed 1, and the mirror printed
-    // that. The cel is the one [layer] shows; only its NAME is the base's.
+    // that. The cel is the one [layer] shows; only its NAME — and its
+    // head mark — is the base's.
     if (isSyncedAttachedLayer(layer)) {
       final base = attachedBaseOf(
         layer,
@@ -550,10 +556,10 @@ class FrameVerbs {
         final baseCel = shown == null
             ? null
             : attachedBaseFrameIdOf(layer, shown);
-        return baseCel == null ? null : base.frameById(baseCel)?.name;
+        return baseCel == null ? null : base.frameById(baseCel);
       }
     }
-    return timelineOwnCelNameAt(layer, frameIndex);
+    return timelineOwnCelAt(layer, frameIndex);
   }
 
   int? get selectedEffectiveDuration {
@@ -579,7 +585,7 @@ class FrameVerbs {
     final exposureState = _timeline.exposureStateForLayer(layer, frameIndex);
     return switch (exposureState) {
       TimelineCellExposureState.drawingStart => celNumberOrMark(
-        frame?.name,
+        frame,
         kind: layer.kind,
       ),
       TimelineCellExposureState.held => celNumber ?? '',

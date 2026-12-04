@@ -14,6 +14,7 @@ import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/ui/timeline/timeline_cell_exposure_state.dart';
 import 'package:anicel/src/ui/timeline/timeline_cell_marker.dart';
 import 'package:anicel/src/ui/timeline/timeline_exposure_block_visual.dart';
+import '../../helpers/cel_of.dart' show celNamed;
 
 Layer _layer(LayerKind kind) =>
     Layer(id: const LayerId('l'), name: 'L', frames: const [], kind: kind);
@@ -23,18 +24,20 @@ TimelineCellWriting _marker(
   TimelineCellExposureState state, {
   bool emptyRunStart = false,
   String? frameName,
+  InbetweenMark? headMark,
   InbetweenMark unnamedMark = defaultUnnamedDrawingMark,
 }) => timelineCellMarker(
   layer: _layer(kind),
   exposureState: state,
   emptyRunStart: emptyRunStart,
   unnamedMark: unnamedMark,
-  frameName: frameName,
+  cel: celNamed(frameName, headMark: headMark),
 );
 
-TimelineCellWriting _word(String word) => (word: word, mark: null);
+TimelineCellWriting _word(String word) => (word: word, mark: null, ring: null);
 
-TimelineCellWriting _mark(InbetweenMark mark) => (word: '', mark: mark);
+TimelineCellWriting _mark(InbetweenMark mark) =>
+    (word: '', mark: mark, ring: null);
 
 void main() {
   group('the timesheet X', () {

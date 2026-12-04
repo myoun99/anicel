@@ -18,8 +18,9 @@ import 'package:anicel/src/services/project_repository.dart';
 
 /// Inbetween dots are BLOCK-OWNED (UI-R9 #8): they live inside a drawing
 /// entry as breakdownOffsets (held cells only, offset 1..length-1) and
-/// ride every move/copy of the block. Empty cells and block starts take
-/// no dot; ghosts get theirs from the source block.
+/// ride every move/copy of the block. A block's HEAD wears its drawing's
+/// own mark (I-185 — the drawing's, I-185-Q1). Empty cells take none;
+/// ghosts get theirs from the source block.
 void main() {
   group('Timeline marks (block-owned breakdown dots)', () {
     test('empty layer has no dot and rejects negative toggle checks', () {
@@ -86,17 +87,12 @@ void main() {
       expect(marks(), isEmpty);
     });
 
-    test('dots are allowed on held cells only: no block starts, no empty '
-        'cells, no ghosts', () {
+    test('a mark goes on a block\'s cells — its held cells and its head — '
+        'and on no empty cell nor a ghost', () {
       final fixture = _fixture(_markedTestLayer());
 
-      // Block start = the drawing itself.
-      expect(
-        fixture.controller.canToggleMarkAt(layer: fixture.layer, frameIndex: 0),
-        isFalse,
-      );
-      // Held cells inside the block.
-      for (final index in [1, 2]) {
+      // The head and the held cells inside the block.
+      for (final index in [0, 1, 2]) {
         expect(
           fixture.controller.canToggleMarkAt(
             layer: fixture.layer,
@@ -139,20 +135,93 @@ void main() {
         isFalse,
       );
 
-      // Toggling where it's disallowed is a no-op.
-      fixture.controller.selectFrameIndex(0);
-      fixture.controller.toggleMarkForLayer(
-        layerId: const LayerId('layer'),
-        mark: InbetweenMark.two,
+      expect(
+        fixture.controller.canToggleMarkAt(layer: ghostLayer, frameIndex: 2),
+        isFalse,
+        reason: 'a ghost\'s head is its source\'s drawing, not a block',
       );
-      expect(_latestLayer(fixture.repository).timeline[0]!.breakdownOffsets,
-          isEmpty);
+
+      // Toggling where it's disallowed is a no-op.
       fixture.controller.selectFrameIndex(4);
       fixture.controller.toggleMarkForLayer(
         layerId: const LayerId('layer'),
         mark: InbetweenMark.two,
       );
       expect(_latestLayer(fixture.repository).timeline.keys, [0]);
+    });
+
+    test('🗣️I-185: a press on a head marks its DRAWING — the block keeps no '
+        'dot for it — its own button takes it off, the other swaps it', () {
+      final fixture = _fixture(_markedTestLayer());
+      fixture.controller.selectFrameIndex(0);
+      void press(InbetweenMark mark) => fixture.controller.toggleMarkForLayer(
+        layerId: const LayerId('layer'),
+        mark: mark,
+      );
+      InbetweenMark? drawingMark() =>
+          _latestLayer(fixture.repository).frames.single.headMark;
+
+      press(InbetweenMark.one);
+      expect(drawingMark(), InbetweenMark.one);
+      final layer = _latestLayer(fixture.repository);
+      expect(layer.timeline[0]!.breakdownMarks, isEmpty);
+      expect(
+        fixture.controller.hasMarkAt(layer: layer, frameIndex: 0),
+        isTrue,
+      );
+      press(InbetweenMark.two);
+      expect(drawingMark(), InbetweenMark.two);
+      press(InbetweenMark.two);
+      expect(drawingMark(), isNull);
+    });
+
+    test('🗣️I-185-Q1: the head mark is the drawing\'s — every block that '
+        'shows it wears it, and a band over two of its heads marks it once '
+        'and takes it off at once', () {
+      final layer = Layer(
+        id: const LayerId('layer'),
+        name: 'Layer',
+        frames: [
+          Frame(id: const FrameId('a'), duration: 1, name: '1'),
+          Frame(id: const FrameId('b'), duration: 1, name: '2'),
+        ],
+        timeline: {
+          0: const TimelineExposure.drawing(FrameId('a'), length: 2),
+          2: const TimelineExposure.drawing(FrameId('b'), length: 2),
+          4: const TimelineExposure.drawing(FrameId('a'), length: 2),
+        },
+      );
+      final fixture = _fixture(layer);
+      final heads = {
+        const LayerId('layer'): [0, 4],
+      };
+
+      bool allMarked() =>
+          fixture.controller.bandFramesAreAllMarked(heads, InbetweenMark.one);
+
+      expect(allMarked(), isFalse);
+      fixture.controller.setMarksForFrames(heads, mark: InbetweenMark.one);
+      var after = _latestLayer(fixture.repository);
+      expect({for (final f in after.frames) f.id.value: f.headMark}, {
+        'a': InbetweenMark.one,
+        'b': null,
+      });
+      for (final head in [0, 4]) {
+        expect(
+          fixture.controller.hasMarkAt(layer: after, frameIndex: head),
+          isTrue,
+          reason: 'the head at $head shows the drawing',
+        );
+      }
+      expect(
+        fixture.controller.hasMarkAt(layer: after, frameIndex: 2),
+        isFalse,
+      );
+      expect(allMarked(), isTrue);
+
+      fixture.controller.setMarksForFrames(heads, mark: null);
+      after = _latestLayer(fixture.repository);
+      expect(after.frames.every((frame) => frame.headMark == null), isTrue);
     });
 
     test('dots never affect blocks, canvas resolution, or block length', () {

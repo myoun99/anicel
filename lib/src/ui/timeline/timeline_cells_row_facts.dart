@@ -67,7 +67,7 @@ typedef TimelineCellsRowFacts = ({
   // now ([TimelineFrameGeometry.viewExtentPx]) — a kept row repaints on it.
   TimelineCellExposureState Function(Layer layer, int frameIndex)
   exposureStateForLayer,
-  String? Function(Layer layer, int frameIndex)? frameNameForLayer,
+  CelForLayer? celForLayer,
   bool hasCommaDrag,
   bool hasRangeGesture,
   bool hasActivateCell,
@@ -151,7 +151,7 @@ TimelineCellsRowFacts timelineCellsRowFacts(
     crossAxisExtent: timelineDisplayRowExtent(row, grid.metrics),
     projectFrameRate: hooks.projectFrameRate,
     exposureStateForLayer: hooks.exposureStateForLayer,
-    frameNameForLayer: hooks.frameNameForLayer,
+    celForLayer: hooks.celForLayer,
     hasCommaDrag: hooks.commaDrag != null,
     hasRangeGesture: grid.rangeGesture != null,
     hasActivateCell: hooks.onActivateCell != null,
@@ -260,7 +260,7 @@ Widget timelineCellsRowFrom(TimelineDisplayRow row, TimelineCellsRowGrid grid) {
     windowIsStill: true,
     crossAxisExtent: timelineDisplayRowExtent(row, grid.metrics),
     exposureStateForLayer: hooks.exposureStateForLayer,
-    frameNameForLayer: hooks.frameNameForLayer,
+    celForLayer: hooks.celForLayer,
     celContent: hooks.celContent,
     // ㉘: the same value the row's WORLD carries. It had to reach the
     // painter too — the world only decides whether to rebuild the

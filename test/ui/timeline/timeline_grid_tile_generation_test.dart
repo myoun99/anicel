@@ -33,6 +33,7 @@ import 'package:anicel/src/ui/timeline/timeline_tile_raster_source.dart'
 import '../../helpers/a_word_that_waits.dart';
 import '../../helpers/poll_until.dart';
 import 'timeline_frame_geometry_probe.dart';
+import '../../helpers/cel_of.dart' show celNamed;
 
 /// 🚨#29 프레임 블록 회색 깜빡임 — THE SUBSTRATE GENERATION.
 ///
@@ -95,7 +96,7 @@ void main() {
       ),
       crossAxisExtent: 28,
       exposureStateForLayer: stateFor,
-      frameNameForLayer: celName == null ? null : (_, _) => celName,
+      celForLayer: celName == null ? null : (_, _) => celNamed(celName),
       colorScheme: const ColorScheme.dark(),
       baseTextStyle: const TextStyle(fontSize: 11),
       tileStore: store,

@@ -545,7 +545,7 @@ class _WorkspaceCollapsedRows {
             // the rail beside them do — the one rule.
             pictures: timelineBlockPicturesOf(displayRow, _state._rowPictures),
             exposureStateForLayer: session.exposureStateForLayer,
-            frameNameForLayer: session.frameVerbs.frameNameForLayer,
+            celForLayer: session.frameVerbs.celForLayer,
             celContent: _collapsedCelContent,
             projectFrameRate: session.projectSettings.projectFrameRate,
             // The CAMERA row's union summary (B4) — the same shared

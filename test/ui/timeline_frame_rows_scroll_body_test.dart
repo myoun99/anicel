@@ -25,6 +25,7 @@ import '../helpers/exposure_of.dart';
 import '../helpers/named_finders.dart';
 import '../helpers/row_berths_in_order.dart';
 import 'timeline/timeline_cell_probe.dart';
+import '../helpers/cel_of.dart' show celNamed;
 
 void main() {
   group('TimelineFrameRowsScrollBody', () {
@@ -219,8 +220,8 @@ void main() {
           frameStartIndex: 0,
           frameEndIndexExclusive: 3,
           exposureStateForLayer: exposureOf,
-          frameNameForLayer: (_, frameIndex) =>
-              frameIndex == 1 ? 'Pose A' : null,
+          celForLayer: (_, frameIndex) =>
+              celNamed(frameIndex == 1 ? 'Pose A' : null),
         ),
       );
 
@@ -442,7 +443,7 @@ Widget _body({
   TimelineGridMetrics metrics = TimelineGridMetrics.defaults,
   TimelineCellExposureState Function(Layer layer, int frameIndex)?
   exposureStateForLayer,
-  String? Function(Layer layer, int frameIndex)? frameNameForLayer,
+  CelForLayer? celForLayer,
   ValueChanged<LayerId>? onSelectLayer,
   ValueChanged<int>? onSelectFrame,
   TimelineRangeGestureCallbacks? rangeGesture,
@@ -473,7 +474,7 @@ Widget _body({
             exposureStateForLayer:
                 exposureStateForLayer ??
                 ((_, _) => TimelineCellExposureState.uncovered),
-            frameNameForLayer: frameNameForLayer,
+            celForLayer: celForLayer,
             onSelectLayer: onSelectLayer ?? (_) {},
             onSelectFrame: onSelectFrame ?? (_) {},
             onToggleLayerVisibility: (_) {},

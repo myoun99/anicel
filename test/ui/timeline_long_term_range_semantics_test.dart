@@ -18,6 +18,7 @@ import 'package:anicel/src/ui/timeline/timeline_panel.dart';
 
 import 'timeline/timeline_cell_probe.dart';
 import 'timeline/timeline_ruler_probe.dart';
+import '../helpers/cel_of.dart' show celNamed;
 
 void main() {
   group('Timeline long-term range semantics regression', () {
@@ -147,7 +148,7 @@ Widget _panel(_TimelineRangeFixture fixture, {int currentFrameIndex = 0}) {
           frameCursor: ValueNotifier<int>(currentFrameIndex),
           playbackFrameCount: cut.duration,
           exposureStateForLayer: fixture.exposureStateForLayer,
-          frameNameForLayer: fixture.frameNameForLayer,
+          celForLayer: fixture.celForLayer,
           onSelectLayer: (_) {},
           onSelectFrame: (_) {},
           onAddLayer: () {},
@@ -214,10 +215,10 @@ class _TimelineRangeFixture {
     return TimelineCellExposureState.uncovered;
   }
 
-  String? frameNameForLayer(Layer layer, int frameIndex) {
+  Frame? celForLayer(Layer layer, int frameIndex) {
     final exposure = layer.timeline[frameIndex];
     if (exposure?.frameId == const FrameId('late')) {
-      return 'Late 10';
+      return celNamed('Late 10');
     }
     return null;
   }

@@ -26,33 +26,51 @@ InbetweenMark get unnamedDrawingMark =>
     AppFrameGridSettings.settings.value.unnamedMark;
 
 /// What a drawing's head wears where its block starts: a [word] — its cel
-/// number — or, with none, a [mark].
-typedef DrawingHead = ({String word, InbetweenMark? mark});
+/// number — [ring]ed where a hand marked the drawing (I-185: mark 1 a
+/// circle, mark 2 a triangle), or, with no word, a [mark] in its place.
+///
+/// ⛔Two fields, never one: a surface that draws no ring yet draws the
+/// word as it did, where a [mark] beside a word would have drawn the mark
+/// in the number's place. A head has a [mark] only with no word, and a
+/// [ring] only with one.
+typedef DrawingHead = ({String word, InbetweenMark? mark, InbetweenMark? ring});
 
 /// What a drawing named [name] on a row of [kind] wears where its block
-/// starts, as DATA: its cel number, or — with none — no word, and
-/// [unnamedMark] on the one kind whose unnamed drawing is an in-between
-/// ([LayerKind.unnamedDrawingIsInbetween], animation); nothing at all on
-/// every other kind (유저 2026-09-26: 「애니메이션 이외 레이어는 이름없으면
-/// 진짜 이름없도록 통일」 — 09-25 the image layer first: 「중간나누기 마크가아니라
-/// 이름을 안보이게」).
+/// starts, as DATA: its cel number — ringed by [headMark], the mark a hand
+/// gave the drawing ([Frame.headMark], I-185) — or, with none, no word, and
+/// on the one kind whose unnamed drawing is an in-between
+/// ([LayerKind.unnamedDrawingIsInbetween], animation) [headMark] or, where
+/// no hand chose, [unnamedMark]; nothing at all on every other kind
+/// (유저 2026-09-26: 「애니메이션 이외 레이어는 이름없으면 진짜 이름없도록
+/// 통일」 — 09-25 the image layer first: 「중간나누기 마크가아니라 이름을
+/// 안보이게」; I-185 「이름없으면 비우는건 지금이랑 동일」).
+///
+/// 🗣️I-185 (유저 2026-12-01): 「이름있는 경우에서는 마크1 수동설정일경우
+/// 이름에 동그라미 침 … 참고넘버엔 삼각형」 · 「이름없음으로 변경하면 당연히
+/// 수동마크 설정한 마크로 돌아가는 결과」.
 ///
 /// 🚨ONE ANSWER for every surface that shows a drawing's head — the
 /// timeline's rows, the flip window, the folded strip, the storyboard's
 /// panels, the sheet — so the mark it wears is the mark of the dot inside a
 /// block, drawn by the same code (유저 2026-09-24). The [kind] is required
-/// so that no surface can answer for a row without asking what it is, and
+/// so that no surface can answer for a row without asking what it is,
 /// [unnamedMark] — [unnamedDrawingMark], as the surface's host heard it —
 /// so that none can draw the mark without being drawn again when it is
-/// picked anew.
+/// picked anew, and [headMark] so that none can answer for a drawing
+/// without its hand's mark.
 DrawingHead drawingHeadOf(
   String? name, {
   required LayerKind kind,
   required InbetweenMark unnamedMark,
+  required InbetweenMark? headMark,
 }) => switch (celNumberOf(name)) {
-  final celNumber? => (word: celNumber, mark: null),
-  null when kind.unnamedDrawingIsInbetween => (word: '', mark: unnamedMark),
-  null => (word: '', mark: null),
+  final celNumber? => (word: celNumber, mark: null, ring: headMark),
+  null when kind.unnamedDrawingIsInbetween => (
+    word: '',
+    mark: headMark ?? unnamedMark,
+    ring: null,
+  ),
+  null => (word: '', mark: null, ring: null),
 };
 
 /// The cel number a drawing named [name] prints: [name] trimmed, or null
@@ -94,15 +112,18 @@ String writtenDrawingName(Iterable<String> parts) =>
 bool isWrittenDrawingName(String? name) =>
     name?.startsWith(_writtenNameMark) ?? false;
 
-/// What a drawing named [name] on a row of [kind] WRITES where its block
-/// starts, as TEXT — a file name, a notice: [drawingHeadOf], its mark the
-/// one picked now ([unnamedDrawingMark]) spelled as its glyph. A surface
-/// that draws asks [drawingHeadOf] and draws the mark.
-String celNumberOrMark(String? name, {required LayerKind kind}) {
+/// What [drawing] on a row of [kind] WRITES where its block starts, as
+/// TEXT — a file name, a notice: [drawingHeadOf], its mark the hand's
+/// ([Frame.headMark]) or the one picked now ([unnamedDrawingMark]) spelled
+/// as its glyph, and a number as itself — a ring is drawn, not written. A
+/// surface that draws asks [drawingHeadOf] and draws the mark. No drawing
+/// writes as an unnamed one does.
+String celNumberOrMark(Frame? drawing, {required LayerKind kind}) {
   final head = drawingHeadOf(
-    name,
+    drawing?.name,
     kind: kind,
     unnamedMark: unnamedDrawingMark,
+    headMark: drawing?.headMark,
   );
   return head.mark?.glyph ?? head.word;
 }
@@ -127,8 +148,9 @@ class Frame {
     String? seName,
     SeLineTypes seTypes = SeLineTypes.allOn,
     SeDialogueSpacing seSpacing = SeDialogueSpacing.standard,
+    InbetweenMark? headMark,
     this.filePicture,
-  }) : _se = _seEntryOf(seName, seTypes, seSpacing);
+  }) : _rare = _rareOf(seName, seTypes, seSpacing, headMark);
 
   final FrameId id;
   final int duration;
@@ -149,39 +171,54 @@ class Frame {
   /// SE rows only: the speaker/effect name shown in the accent box at the
   /// block start. [name] stays the dialogue there (it predates this field,
   /// so legacy SE labels keep reading as dialogue).
-  String? get seName => _se?.seName;
+  String? get seName => _rare?.seName;
 
   /// SE rows only: the line's delivery in each cut it plays in — ON / OFF /
   /// MONO (I-20, F-386). ON when a block never chose, which is also what a
   /// drawing carries and ignores. ⛔There is no cut-less delivery to read:
   /// a surface says which cut it shows ([SeLineTypes.inCut]).
-  SeLineTypes get seTypes => _se?.seTypes ?? SeLineTypes.allOn;
+  SeLineTypes get seTypes => _rare?.seTypes ?? SeLineTypes.allOn;
 
   /// SE rows only: where the dialogue starts on its block and how many
   /// frames each glyph takes (F-496 ③) — what every drawing carries and
   /// ignores.
   SeDialogueSpacing get seSpacing =>
-      _se?.spacing ?? SeDialogueSpacing.standard;
+      _rare?.spacing ?? SeDialogueSpacing.standard;
 
-  /// The three SE fields as one — held only by a drawing where one of them
-  /// is not its default, so every other drawing holds nothing for them.
+  /// The mark the drawing's HEAD wears, chosen by a hand — on every block
+  /// that shows it (I-185): with a name, the name ringed — mark 1 a circle,
+  /// a key drawing (원화); mark 2 a triangle, a reference (참고) — and with
+  /// none, this mark in place of the one Preferences picks
+  /// ([drawingHeadOf]). Null where no hand chose: the name bare, and an
+  /// unnamed drawing the preference's mark.
   ///
-  /// ↩️They were three fields of every drawing (I-20, F-496): two words
-  /// each on 277,135 drawings in the 1500-cut file, all but a few SE
+  /// 🗣️I-185-Q1 (유저 2026-12-04 → `drawing`): 「링크되있으니까 이게 당연함.
+  /// 번호는 같은데 하나는 동그라미 하나는 삼각형을 할 일이 애초에
+  /// 존재하지않음」 — the drawing's, not a block's, as its name is.
+  InbetweenMark? get headMark => _rare?.headMark;
+
+  /// The fields most drawings leave at their defaults, as one — the SE
+  /// block's three and the head's mark — held only by a drawing where one
+  /// of them is not its default, so every other drawing holds nothing for
+  /// them.
+  ///
+  /// ↩️The SE fields were three fields of every drawing (I-20, F-496): two
+  /// words each on 277,135 drawings in the 1500-cut file, all but a few SE
   /// blocks' at their defaults. Folded into one (유저 2026-12-03, card
   /// a-drawing-is-three-objects-on-the-dart-heap -Q1 「B+C 한 라운드」), a
-  /// drawing is 48 bytes, not 64.
+  /// drawing is 48 bytes, not 64 — and the head's mark (I-185) joined them
+  /// here rather than as a field of its own, which would have made every
+  /// drawing 64 again.
   ///
-  /// 🚨Null exactly where all three are their defaults ([_seEntryOf]): a
-  /// drawing whose SE fields went back to them equals one that never had
-  /// any, as it did while they were three.
-  final SeEntryFields? _se;
+  /// 🚨Null exactly where all four are their defaults ([_rareOf]): a
+  /// drawing whose fields went back to them equals one that never had any.
+  final _DrawingRare? _rare;
 
-  /// Whether this drawing holds SE fields of its own ([_se]) — what no
-  /// behaviour shows: a record of the three defaults reads and equals as
-  /// none does, and costs a record a drawing.
+  /// Whether this drawing holds fields of its own ([_rare]) — what no
+  /// behaviour shows: a record of the defaults reads and equals as none
+  /// does, and costs a record a drawing.
   @visibleForTesting
-  bool get debugHoldsSeFields => _se != null;
+  bool get debugHoldsRareFields => _rare != null;
 
   /// REFERENCE rows only: which picture of the row's file this cel is — a
   /// still's one, a GIF's frame, a PDF's page — counted in the FILE, so the
@@ -201,6 +238,7 @@ class Frame {
     Object? seName = copyWithSentinel,
     SeLineTypes? seTypes,
     SeDialogueSpacing? seSpacing,
+    Object? headMark = copyWithSentinel,
     Object? filePicture = copyWithSentinel,
   }) {
     return Frame(
@@ -212,6 +250,9 @@ class Frame {
           : seName as String?,
       seTypes: seTypes ?? this.seTypes,
       seSpacing: seSpacing ?? this.seSpacing,
+      headMark: identical(headMark, copyWithSentinel)
+          ? this.headMark
+          : headMark as InbetweenMark?,
       filePicture: identical(filePicture, copyWithSentinel)
           ? this.filePicture
           : filePicture as int?,
@@ -227,6 +268,7 @@ class Frame {
     // chose, reads back as ON.
     ...seTypes.toJson(),
     ...seSpacing.toJson(),
+    if (headMark case final mark?) 'headMark': mark.name,
     if (filePicture != null) 'filePicture': filePicture,
   };
 
@@ -244,6 +286,7 @@ class Frame {
       seName: seName == null ? null : theOne(seName),
       seTypes: SeLineTypes.fromJson(json),
       seSpacing: SeDialogueSpacing.fromJson(json),
+      headMark: InbetweenMark.values.asNameMap()[json['headMark']],
       filePicture: json['filePicture'] as int?,
     );
   }
@@ -255,27 +298,44 @@ class Frame {
           other.id == id &&
           other.duration == duration &&
           other.name == name &&
-          other._se == _se &&
+          other._rare == _rare &&
           other.filePicture == filePicture;
 
   @override
-  int get hashCode => Object.hash(id, duration, name, _se, filePicture);
+  int get hashCode => Object.hash(id, duration, name, _rare, filePicture);
 
   @override
   String toString() =>
       'Frame(id: $id, duration: $duration, name: $name, '
-      'seName: $seName, seTypes: $seTypes, seSpacing: $seSpacing)';
+      'seName: $seName, seTypes: $seTypes, seSpacing: $seSpacing'
+      '${headMark == null ? '' : ', headMark: $headMark'})';
 
-  /// The SE fields [Frame._se] holds: none where all three are their
+  /// The fields [Frame._rare] holds: none where all four are their
   /// defaults.
-  static SeEntryFields? _seEntryOf(
+  static _DrawingRare? _rareOf(
     String? seName,
     SeLineTypes seTypes,
     SeDialogueSpacing spacing,
+    InbetweenMark? headMark,
   ) =>
       seName == null &&
           seTypes == SeLineTypes.allOn &&
-          spacing == SeDialogueSpacing.standard
+          spacing == SeDialogueSpacing.standard &&
+          headMark == null
       ? null
-      : (seName: seName, seTypes: seTypes, spacing: spacing);
+      : (
+          seName: seName,
+          seTypes: seTypes,
+          spacing: spacing,
+          headMark: headMark,
+        );
 }
+
+/// [Frame._rare]'s record: an SE block's own fields ([SeEntryFields]) and
+/// the head's mark, flat — one object for a drawing that holds any.
+typedef _DrawingRare = ({
+  String? seName,
+  SeLineTypes seTypes,
+  SeDialogueSpacing spacing,
+  InbetweenMark? headMark,
+});

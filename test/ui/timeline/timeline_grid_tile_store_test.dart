@@ -41,6 +41,7 @@ import '../../helpers/grid_tile_drawn.dart';
 import '../../helpers/poll_until.dart';
 import 'tile_store_idle.dart';
 import 'timeline_frame_geometry_probe.dart';
+import '../../helpers/cel_of.dart' show celNamed;
 
 /// UI-R18 O7 T2: the substrate tile store — engine-gated stand-down,
 /// probe-driven op emission, tile landing + look-identity invalidation.
@@ -350,7 +351,7 @@ void main() {
         exposureStateForLayer: stateFor,
         colorScheme: const ColorScheme.dark(),
         baseTextStyle: const TextStyle(fontSize: 11),
-        frameNameForLayer: (_, frame) => frame == 0 ? 'W' * 80 : null,
+        celForLayer: (_, frame) => celNamed(frame == 0 ? 'W' * 80 : null),
         tileStore: store,
       ),
       spanStartIndex: 0,

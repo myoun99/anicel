@@ -36,6 +36,7 @@ const GLYPH: i32 = 4;
 const RRECT_FILL: i32 = 5;
 const RRECT_RING: i32 = 6;
 const GRIP: i32 = 7;
+const TRIANGLE_RING: i32 = 8;
 
 const ONE: i32 = 512;
 const HALF: i32 = 256;
@@ -130,6 +131,7 @@ fn reach_of(ops: &[i32], at: usize) -> Option<(usize, [i32; 4])> {
         RRECT_FILL => Some((8, q8(o1, o2, o3, o4))),
         RRECT_RING => Some((10, q8(o1, o2, o3, o4))),
         GRIP => Some((9, q8(o1, o2, o3, o4))),
+        TRIANGLE_RING => Some((7, q8(o1, o2, o3, o4))),
         _ => None,
     }
 }
@@ -142,6 +144,7 @@ enum Op<'a> {
     Fill { field: Option<Field>, rgba: u32 },
     Ring { outer: Option<Field>, hole: Option<Field>, rgba: u32 },
     Grip { grip: Option<Grip>, rgba: u32 },
+    Triangle { triangle: Option<Triangle>, rgba: u32 },
 }
 
 impl<'a> Op<'a> {
@@ -176,9 +179,13 @@ impl<'a> Op<'a> {
                     rgba: ops[at + 9] as u32,
                 }
             }
-            _ => Op::Grip {
+            GRIP => Op::Grip {
                 grip: drawn.then(|| Grip::at(ops, at)),
                 rgba: ops[at + 8] as u32,
+            },
+            _ => Op::Triangle {
+                triangle: drawn.then(|| Triangle::at(ops, at)),
+                rgba: ops[at + 6] as u32,
             },
         }
     }
@@ -246,6 +253,7 @@ impl<'a> Op<'a> {
                 (*rgba, c)
             }
             Op::Grip { grip, rgba } => (*rgba, grip.as_ref().map_or(0, |grip| grip.coverage(p))),
+            Op::Triangle { triangle, rgba } => (*rgba, triangle.as_ref().map_or(0, |triangle| triangle.coverage(p))),
         };
         if c > 0 { laid(pixel, rgba, covered(rgba, c)) } else { pixel }
     }
@@ -397,6 +405,62 @@ impl Grip {
             cut = (HALF - beyond).clamp(0, ONE);
         }
         legs.min(far.min(cut))
+    }
+}
+
+/// A triangle ring's words in q9, its slant side's length, and how far its
+/// sums are shifted down — the same at every pixel it reaches.
+struct Triangle {
+    x: i32,
+    y: i32,
+    h: i32,
+    half: i32,
+    line: i32,
+    length: i32,
+    shift: u32,
+}
+
+impl Triangle {
+    fn at(ops: &[i32], at: usize) -> Self {
+        let (half, h, line) = (ops[at + 3], 2 * ops[at + 4], 2 * ops[at + 5]);
+        let longer = half.max(h) as u32;
+        let shift = (31 - longer.leading_zeros() as i32 - 14).max(0) as u32;
+        let (hs, ws) = (h as u32 >> shift, half as u32 >> shift);
+        let side = (isqrt_round(hs * hs + ws * ws) << shift) as i32;
+        let index = |n: i32| 31 - (n as u32).leading_zeros() as i32;
+        let down = (index(HALF + line) + index(side) + 2 - 30).max(0) as u32;
+        Triangle {
+            x: 2 * ops[at + 1],
+            y: 2 * ops[at + 2],
+            h,
+            half,
+            line,
+            length: side >> down,
+            shift: down,
+        }
+    }
+
+    fn coverage(&self, p: (i32, i32)) -> i32 {
+        let Triangle { x, y, h, half, line, length, shift } = *self;
+        let centre = (p.0 * ONE + HALF, p.1 * ONE + HALF);
+        let u = (centre.0 - (x + half)).abs();
+        let v = y + h - centre.1;
+        if v < -HALF || v > h + HALF || u > half + HALF {
+            return 0;
+        }
+        let sum = (i64::from(h) * i64::from(u) + i64::from(half) * i64::from(v - h)) >> shift;
+        let reach = i64::from((HALF + line) * length);
+        let (slant, slant_in) = if sum <= -reach {
+            (ONE, ONE)
+        } else if sum < reach {
+            let past = sum as i32 / length;
+            ((HALF - past).clamp(0, ONE), (HALF - past - line).clamp(0, ONE))
+        } else {
+            (0, 0)
+        };
+        let foot = (HALF + v).clamp(0, ONE);
+        let foot_in = (HALF + v - line).clamp(0, ONE);
+        foot.min(slant) - foot_in.min(slant_in)
     }
 }
 

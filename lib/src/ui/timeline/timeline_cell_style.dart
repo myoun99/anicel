@@ -207,10 +207,19 @@ TextStyle timelineBlockWordStyle(
   required Color ink,
   required double fontSize,
   required bool bold,
-}) => base.copyWith(
-  color: ink,
-  fontSize: fontSize,
-  fontWeight: bold ? FontWeight.bold : base.fontWeight,
+}) => timelineWordInkCentred(
+  base.copyWith(
+    color: ink,
+    fontSize: fontSize,
+    fontWeight: bold ? FontWeight.bold : base.fontWeight,
+  ),
+);
+
+/// [style] set so a word's box stands symmetric about its ink — `height: 1`,
+/// the leading spread evenly ([timelineBlockWordStyle]'s why) — what a word
+/// centred by its box, or closed round by a ring (`head_ring.dart`), is set
+/// in.
+TextStyle timelineWordInkCentred(TextStyle style) => style.copyWith(
   height: 1,
   leadingDistribution: TextLeadingDistribution.even,
 );

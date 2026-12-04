@@ -45,6 +45,8 @@ import 'timeline_double_tap.dart';
 import 'timeline_cel_content_source.dart';
 import 'timeline_cell_exposure_state.dart';
 import 'timeline_cell_marker.dart';
+import 'head_ring.dart'
+    show HeadRingOps, headRingBoxSize, headRingLaid, headRingWordRoom;
 import 'inbetween_mark_painter.dart';
 import 'timeline_instruction_row_visual.dart' show bandExposureState;
 import 'timeline_block_look.dart';
@@ -145,7 +147,7 @@ class TimelineRowCellsPainter extends CustomPainter
     required this.geometry,
     required this.crossAxisExtent,
     required this.exposureStateForLayer,
-    this.frameNameForLayer,
+    this.celForLayer,
     required this.colorScheme,
     required this.baseTextStyle,
     this.axis = Axis.horizontal,
@@ -270,7 +272,7 @@ class TimelineRowCellsPainter extends CustomPainter
   final TimelineCellExposureState Function(Layer layer, int frameIndex)
   exposureStateForLayer;
   @override
-  final String? Function(Layer layer, int frameIndex)? frameNameForLayer;
+  final CelForLayer? celForLayer;
 
   @override
   final ColorScheme colorScheme;
@@ -589,7 +591,7 @@ class TimelineRowCellsPainter extends CustomPainter
         stateAt: _stateAt,
       ),
     );
-    final frameName = frameNameForLayer?.call(layer, frameIndex);
+    final cel = celForLayer?.call(layer, frameIndex);
     // A hold ghost writes in no cell: its line is the whole ghost's
     // ([holdLinesIn]). The glyph is what says «a hold» to whoever reads the
     // model ([_isHold]).
@@ -597,16 +599,17 @@ class TimelineRowCellsPainter extends CustomPainter
         runEdgeGhostAt(layer, frameIndex)?.mode == TimelineRunEdgeMode.hold;
     final TimelineCellWriting writing;
     if (holdGhost) {
-      writing = (word: _holdGlyph, mark: null);
+      writing = (word: _holdGlyph, mark: null, ring: null);
     } else if (ghost) {
       // Ghosts are TEXT-ONLY (UI-R10 #11): a repeat ghost prints just the
       // cel names, exactly like before — the SHEET alone carries the
       // repeat-word convention (UI-R14 #3 rolled the timeline back).
       writing = switch (exposureState) {
         TimelineCellExposureState.drawingStart => drawingHeadOf(
-          frameName,
+          cel?.name,
           kind: layer.kind,
           unnamedMark: unnamedMark,
+          headMark: cel?.headMark,
         ),
         _ when exposureState.isMark => timelineDotWriting(exposureState),
         _ => timelineCellWritesNothing,
@@ -617,7 +620,7 @@ class TimelineRowCellsPainter extends CustomPainter
         exposureState: exposureState,
         emptyRunStart: emptyRunStart,
         unnamedMark: unnamedMark,
-        frameName: frameName,
+        cel: cel,
       );
     }
     return TimelineRowCellModel(
@@ -635,10 +638,11 @@ class TimelineRowCellsPainter extends CustomPainter
       dimmed: ghost,
       glyph: writing.word,
       mark: writing.mark,
+      ring: writing.ring,
       semanticsLabel: timelineCellSemanticsLabel(
         layerKind: layer.kind,
         exposureState: exposureState,
-        frameName: frameName,
+        frameName: cel?.name,
       ),
     );
   }
@@ -1256,10 +1260,7 @@ class TimelineRowCellsPainter extends CustomPainter
     ) {
       final first = math.max(from, start);
       final past = math.min(to, start + span);
-      final pixels = (
-        origin: timelineSpanOrigin(this, start),
-        devicePixelRatio: devicePixelRatio,
-      );
+      final pixels = _spanPixels(start);
       canvas.save();
       _cutToFrames(canvas, first, past);
       for (final grip in gripsIn(first, past)) {
@@ -1488,10 +1489,7 @@ class TimelineRowCellsPainter extends CustomPainter
         ),
         across: (from: 0, to: crossAxisExtent),
       ),
-      pixels: (
-        origin: timelineSpanOrigin(this, spanStart),
-        devicePixelRatio: devicePixelRatio,
-      ),
+      pixels: _spanPixels(spanStart),
       write: (writer) => timelineGridEmitSubstrate(
         writer,
         substrateIn(from, to),
@@ -1569,22 +1567,41 @@ class TimelineRowCellsPainter extends CustomPainter
   /// 「이름은 블록안에서만」). The room is the one its NATURAL length asks
   /// for — the block's rest, where tightening happens at all. PUBLIC: the
   /// tile emitter bakes its word exactly here, this tight.
+  ///
+  /// A word in its head ring (I-185) is laid with it as ONE word: the ring's
+  /// box takes the room ([headRingLaid]), its letter gaps giving way to what
+  /// the ring leaves the word ([headRingWordRoom]).
   @override
-  ({double tightening, Offset origin, WordFit fit}) cellWordSetFor(
+  ({double tightening, Offset origin, WordFit fit, Rect? ring}) cellWordSetFor(
     int frameIndex,
     String text,
     TextStyle style,
   ) {
-    final slot = _wordSlotFor(
-      frameIndex,
-      _glyphPainter(text, style).size,
+    final word = _glyphPainter(text, style).size;
+    final ring = cellModelAt(frameIndex).ring;
+    if (ring == null) {
+      final slot = _wordSlotFor(frameIndex, word);
+      final set = timelineWordSetOnto(text, style, slot.room.width);
+      final layout = timelineBlockWordLayout(set.glyph.size, slot);
+      return (
+        tightening: set.tightening,
+        origin: layout.origin,
+        fit: layout.fit,
+        ring: null,
+      );
+    }
+    final slot = _wordSlotFor(frameIndex, headRingBoxSize(ring, word));
+    final set = timelineWordSetOnto(
+      text,
+      style,
+      headRingWordRoom(ring, slot.room.width, word.height),
     );
-    final set = timelineWordSetOnto(text, style, slot.room.width);
-    final layout = timelineBlockWordLayout(set.glyph.size, slot);
+    final laid = headRingLaid(ring, set.glyph.size, slot);
     return (
       tightening: set.tightening,
-      origin: layout.origin,
-      fit: layout.fit,
+      origin: laid.word,
+      fit: laid.fit,
+      ring: laid.box,
     );
   }
 
@@ -1720,7 +1737,12 @@ class TimelineRowCellsPainter extends CustomPainter
     }
     final model = cellModelAt(cell);
     final word = _glyphPainter(model.glyph, glyphStyleFor(model)).size;
-    final roomEnd = _wordRoomEnd(cell, extentAlong(axis, word));
+    // A word in its head ring reaches as far as its ring (I-185).
+    final box = switch (model.ring) {
+      final ring? => headRingBoxSize(ring, word),
+      null => word,
+    };
+    final roomEnd = _wordRoomEnd(cell, extentAlong(axis, box));
     return roomEnd >= startAlong(axis, cellRectFor(frameIndex)) ? cell : null;
   }
 
@@ -1743,12 +1765,7 @@ class TimelineRowCellsPainter extends CustomPainter
       // The mark its tile bakes, from its span's start
       // ([InbetweenMarkOps.inbetweenMark]).
       final place = inbetweenMarkLayoutFor(frameIndex);
-      final span = timelineFrameWindowSpanFor(frameCellExtent);
-      final spanStart = math.max(0, frameIndex) ~/ span * span;
-      final pixels = (
-        origin: timelineSpanOrigin(this, spanStart),
-        devicePixelRatio: devicePixelRatio,
-      );
+      final pixels = _spanPixelsAt(frameIndex);
       paintTimelineGridShapes(
         canvas,
         box: inbetweenMarkShape(place).outerRect,
@@ -1782,6 +1799,36 @@ class TimelineRowCellsPainter extends CustomPainter
       Offset(grid.nearest(raw.dx), grid.nearest(raw.dy)),
       layout.fit,
     );
+    final (ring, box) = (model.ring, layout.ring);
+    if (ring != null && box != null) {
+      // The ring its tile bakes, from its span's start
+      // ([HeadRingOps.headRing]).
+      final pixels = _spanPixelsAt(frameIndex);
+      paintTimelineGridShapes(
+        canvas,
+        box: box,
+        pixels: pixels,
+        write: (writer) => writer.headRing(
+          ring,
+          box,
+          color: foregroundInkFor(model),
+          pixels: pixels,
+        ),
+      );
+    }
+  }
+
+  /// The pixels the tile of the span from [spanStart] is written in — what
+  /// the classic pass draws a shape in, to lay the bytes that tile bakes.
+  TimelineGridPixels _spanPixels(int spanStart) => (
+    origin: timelineSpanOrigin(this, spanStart),
+    devicePixelRatio: devicePixelRatio,
+  );
+
+  /// [_spanPixels] of the span [frameIndex] stands in.
+  TimelineGridPixels _spanPixelsAt(int frameIndex) {
+    final span = timelineFrameWindowSpanFor(frameCellExtent);
+    return _spanPixels(math.max(0, frameIndex) ~/ span * span);
   }
 
   /// One hold's [line], as the classic pass draws it: a PAINTED stroke along
@@ -1836,7 +1883,7 @@ class TimelineRowCellsPainter extends CustomPainter
     ByIdentity(windowBucket),
     colorScheme,
     exposureStateForLayer,
-    frameNameForLayer,
+    celForLayer,
     celHasContentForLayer,
     celCannotBeReadForLayer,
     celContentRevision,
@@ -1885,7 +1932,7 @@ class TimelineRowCellsPainter extends CustomPainter
     final label = timelineCellSemanticsLabel(
       layerKind: layer.kind,
       exposureState: state,
-      frameName: frameNameForLayer?.call(layer, frameIndex),
+      frameName: celForLayer?.call(layer, frameIndex)?.name,
     );
     return label == null
         ? null
@@ -1929,7 +1976,7 @@ Widget timelineRowCellsPaintArea({
   TimelineRowPaperGrips? Function(BuildContext context)? paperGripsFor,
   required TimelineCellExposureState Function(Layer layer, int frameIndex)
   exposureStateForLayer,
-  String? Function(Layer layer, int frameIndex)? frameNameForLayer,
+  CelForLayer? celForLayer,
   TimelineCelContentSource? celContent,
   required ValueChanged<LayerId> onSelectLayer,
   required ValueChanged<int> onSelectFrame,
@@ -2080,7 +2127,7 @@ Widget timelineRowCellsPaintArea({
               soundsFor: soundsFor,
               paperGripsFor: paperGripsFor,
               exposureStateForLayer: exposureStateForLayer,
-              frameNameForLayer: frameNameForLayer,
+              celForLayer: celForLayer,
               celContent: celContent,
               windowBucket: windowBucket,
               nextPage: nextPage,
@@ -2111,7 +2158,7 @@ class _RowCellsPicture extends StatelessWidget {
     required this.soundsFor,
     required this.paperGripsFor,
     required this.exposureStateForLayer,
-    required this.frameNameForLayer,
+    required this.celForLayer,
     required this.celContent,
     required this.windowBucket,
     required this.nextPage,
@@ -2133,7 +2180,7 @@ class _RowCellsPicture extends StatelessWidget {
   final TimelineRowPaperGrips? Function(BuildContext context)? paperGripsFor;
   final TimelineCellExposureState Function(Layer layer, int frameIndex)
   exposureStateForLayer;
-  final String? Function(Layer layer, int frameIndex)? frameNameForLayer;
+  final CelForLayer? celForLayer;
   final TimelineCelContentSource? celContent;
   final ValueListenable<int>? windowBucket;
   final TimelineNextPage? Function()? nextPage;
@@ -2153,7 +2200,7 @@ class _RowCellsPicture extends StatelessWidget {
       geometry: geometry,
       crossAxisExtent: crossAxisExtent,
       exposureStateForLayer: exposureStateForLayer,
-      frameNameForLayer: frameNameForLayer,
+      celForLayer: celForLayer,
       celContent: celContent,
       coverageIdentity: world == null
           ? coverageIdentity

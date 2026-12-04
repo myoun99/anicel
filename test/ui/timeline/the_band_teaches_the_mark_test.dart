@@ -32,10 +32,11 @@ void main() {
   const idA = LayerId('band-a');
   const idB = LayerId('band-b');
 
-  /// Two drawing rows, each ONE block four frames long. A mark lives on a
-  /// HELD frame ([TimelineController.canToggleMarkAt] refuses the head), so
-  /// a row of single-frame cels has nothing to mark and would make every pin
-  /// below vacuously true — the presence test says so out loud.
+  /// Two drawing rows, each ONE block four frames long, empty past it. A
+  /// dot lives on a HELD frame (the head wears the drawing's own mark,
+  /// I-185 — [TimelineController.canToggleMarkAt]), so a row of
+  /// single-frame cels has no dot to make and would make every pin below
+  /// vacuously true — the presence test says so out loud.
   Layer heldRow(LayerId id) => Layer(
     id: id,
     name: id.value,
@@ -220,9 +221,10 @@ void main() {
   test('a band holding nothing markable is a NO-OP, never a redirect', () {
     final (session, ids) = rig();
     session.selectLayer(ids.first);
-    // Frame 0 is the block HEAD, which cannot take a mark. The band names a
-    // row and holds nothing this verb may touch.
-    sweep(session, [ids[1]], from: 0, toExclusive: 1);
+    // Frames 4 and 5 are past the block: empty cells, which take no mark.
+    // The band names a row and holds nothing this verb may touch.
+    // ↩️It swept the block's head, which took none until I-185.
+    sweep(session, [ids[1]], from: 4, toExclusive: 6);
 
     expect(session.layerMarks.canToggleMarkForSelection, isFalse);
     expect(

@@ -53,8 +53,8 @@ void main() {
         );
     expect(back, plain);
     expect(back.hashCode, plain.hashCode);
-    expect(plain.debugHoldsSeFields, isFalse);
-    expect(back.debugHoldsSeFields, isFalse);
+    expect(plain.debugHoldsRareFields, isFalse);
+    expect(back.debugHoldsRareFields, isFalse);
 
     (String?, SeLineTypes, SeDialogueSpacing) fields(Frame drawing) =>
         (drawing.seName, drawing.seTypes, drawing.seSpacing);
@@ -77,10 +77,36 @@ void main() {
       const SeDialogueSpacing(offset: 2),
     ));
     for (final chosen in [named, delivered, spaced]) {
-      expect(chosen.debugHoldsSeFields, isTrue);
+      expect(chosen.debugHoldsRareFields, isTrue);
       expect(chosen, isNot(plain));
       expect(Frame.fromJson(chosen.toJson()), chosen);
     }
+  });
+
+  // I-185: the head's mark is held with them, not as a field of every
+  // drawing — chosen, it is kept and written; taken back, the drawing is
+  // the one that never chose.
+  test('a drawing\'s head mark is kept and read back, and taken back it is '
+      'the drawing that never chose one', () {
+    final plain = read(const {});
+    expect(plain.headMark, isNull);
+    for (final mark in InbetweenMark.values) {
+      final marked = plain.copyWith(headMark: mark);
+      expect(marked.headMark, mark);
+      expect(marked.debugHoldsRareFields, isTrue);
+      expect(marked, isNot(plain));
+      expect(Frame.fromJson(marked.toJson()), marked);
+      expect(marked.seName, isNull, reason: 'its SE fields stay defaults');
+      final back = marked.copyWith(headMark: null);
+      expect(back, plain);
+      expect(back.hashCode, plain.hashCode);
+      expect(back.debugHoldsRareFields, isFalse);
+    }
+    expect(
+      plain.copyWith(name: '3').copyWith(headMark: InbetweenMark.one).name,
+      '3',
+      reason: 'the mark leaves the name as it was',
+    );
   });
 
   test('a delivery that is ON in every cut is the one default however it '

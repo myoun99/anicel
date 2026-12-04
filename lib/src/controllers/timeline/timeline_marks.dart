@@ -12,41 +12,68 @@ class _TimelineMarks {
 
   final TimelineController _controller;
 
-  bool hasMarkAt({required Layer layer, required int frameIndex}) {
+  /// The mark the cell at [frameIndex] wears: on a held cell its dot, on
+  /// the HEAD of a block a person wrote its drawing's own mark
+  /// ([Frame.headMark], I-185) — none on any other cell.
+  InbetweenMark? markAt({required Layer layer, required int frameIndex}) {
     if (frameIndex < 0) {
-      return false;
+      return null;
     }
-    return breakdownMarkAt(layer.timeline, frameIndex) != null;
+    if (_headAt(layer, frameIndex) case final head?) {
+      return layer.frameById(head.frameId)?.headMark;
+    }
+    return breakdownMarkAt(layer.timeline, frameIndex);
   }
 
-  /// Inbetween dots live on the HELD cells of a real drawing block only
-  /// (offset 1..length-1): a block start is the drawing itself, an empty
-  /// cell has no block to own the dot (author an unnamed frame first), and
-  /// ghosts are derived — their dots come from the source block.
+  bool hasMarkAt({required Layer layer, required int frameIndex}) =>
+      markAt(layer: layer, frameIndex: frameIndex) != null;
+
+  /// The block a person wrote whose HEAD is [frameIndex] — where its
+  /// drawing is drawn, not held on — or null.
+  static TimelineDrawingBlock? _headAt(Layer layer, int frameIndex) =>
+      switch (authoredDrawingBlockAt(layer.timeline, frameIndex)) {
+        final block? when block.startIndex == frameIndex => block,
+        _ => null,
+      };
+
+  /// A mark goes on a cell of a block a person wrote: an inbetween dot on
+  /// a HELD cell (offset 1..length-1), and on the HEAD the drawing's own
+  /// mark (I-185). An empty cell has no block to own one (author an
+  /// unnamed frame first), and ghosts are derived — their marks are the
+  /// source's.
+  ///
+  /// 🗣️I-185 (유저 2026-12-01): 「헤더에서 중간나누기 마크1이나 마크2
+  /// 누르면 설정이랑 상관없이 항상 그 마크로 보이게」 · 「동작은 지금이랑
+  /// 동일 … 마크1버튼누르면 동그라미 쳐지고, 다시누르면 동그라미
+  /// 사라짐」. ↩️The head took none: it was the drawing itself.
   bool canToggleMarkAt({required Layer layer, required int frameIndex}) {
     if (frameIndex < 0) {
       return false;
     }
-    return isHeldCellAt(layer.timeline, frameIndex);
+    return isHeldCellAt(layer.timeline, frameIndex) ||
+        _headAt(layer, frameIndex) != null;
   }
 
-  /// [mark] at the edit frame — or none, where the cell already wears it.
+  /// [mark] at the edit frame — or none, where the cell already wears it:
+  /// the band's law over the one cell ([setMarksForFrames]), so a press
+  /// with a band and one without are the same code.
   ///
   /// 🗣️I-130-Q1 (추천 a, 답 전): a cell wearing the OTHER mark takes this
   /// one — one mark to a cell, 「모양이 다를뿐인 같은 중간나누기」.
   void toggleMarkForLayer({
     required LayerId layerId,
     required InbetweenMark mark,
-  }) => _controller._editCoveringBlockAtEditFrame(
-    layerId,
-    canEdit: (layer, frameIndex) =>
-        canToggleMarkAt(layer: layer, frameIndex: frameIndex),
-    edit: (entry, offset) => _withMark(
-      entry,
-      offset,
-      entry.breakdownMarks[offset] == mark ? null : mark,
-    ),
-  );
+  }) {
+    final layer = _controller._requireLayer(layerId);
+    final frameIndex = _controller._editFrameIndexFor(layerId);
+    if (!canToggleMarkAt(layer: layer, frameIndex: frameIndex)) {
+      return;
+    }
+    final wears = markAt(layer: layer, frameIndex: frameIndex);
+    setMarksForFrames({
+      layerId: [frameIndex],
+    }, mark: wears == mark ? null : mark);
+  }
 
   /// [entry] with [mark] on the dot at [offset] — none there when null.
   static TimelineExposure _withMark(
@@ -70,14 +97,15 @@ class _TimelineMarks {
   ///
   /// Every swept frame that could take a mark, per row. Delete's band rung
   /// collects BLOCK STARTS because a cel is what it removes; a mark lives on
-  /// a HELD frame inside a block ([canToggleMarkAt] refuses the head), so
-  /// this one walks frames. Same law, different unit — and naming the unit
-  /// here is what stops a caller handing the wrong list to the wrong verb.
+  /// a cell of a block — a dot on a held one, the drawing's own on its head
+  /// (I-185, [canToggleMarkAt]) — so this one walks frames. Same law,
+  /// different unit — and naming the unit here is what stops a caller
+  /// handing the wrong list to the wrong verb.
   ///
   /// Empty when the band names nothing markable, which is a real answer and
-  /// not an error: a band over three block heads has no mark to make, and
-  /// that press must be a no-op rather than falling through onto whatever
-  /// row happens to be active.
+  /// not an error: a band over empty cells has no mark to make, and that
+  /// press must be a no-op rather than falling through onto whatever row
+  /// happens to be active.
   Map<LayerId, List<int>> markableFramesInBand({
     required Iterable<LayerId> layerIds,
     required int startIndex,
@@ -106,7 +134,7 @@ class _TimelineMarks {
     for (final entry in framesByLayer.entries) {
       final layer = _controller._requireLayer(entry.key);
       for (final frameIndex in entry.value) {
-        if (breakdownMarkAt(layer.timeline, frameIndex) != mark) {
+        if (markAt(layer: layer, frameIndex: frameIndex) != mark) {
           return false;
         }
       }
@@ -139,10 +167,22 @@ class _TimelineMarks {
     final nextTimeline = SplayTreeMap<int, TimelineExposure>.from(
       before.timeline,
     );
-    var changed = false;
+    // The heads the frames stand on name their drawings, each marked once
+    // however many of its blocks the band takes (I-185-Q1: the drawing's).
+    final heads = <FrameId>{
+      for (final frameIndex in frameIndexes)
+        if (_headAt(before, frameIndex) case final head?) head.frameId,
+    };
+    final frames = mappedOrSame(
+      before.frames,
+      (frame) => heads.contains(frame.id) && frame.headMark != mark
+          ? frame.copyWith(headMark: mark)
+          : frame,
+    );
+    var changed = !identical(frames, before.frames);
     for (final frameIndex in frameIndexes) {
       final block = coveringDrawingBlockAt(before.timeline, frameIndex);
-      if (block == null) {
+      if (block == null || block.startIndex == frameIndex) {
         continue;
       }
       final offset = frameIndex - block.startIndex;
@@ -157,6 +197,8 @@ class _TimelineMarks {
       nextTimeline[block.startIndex] = _withMark(entry, offset, mark);
       changed = true;
     }
-    return changed ? before.copyWith(timeline: nextTimeline) : null;
+    return changed
+        ? before.copyWith(timeline: nextTimeline, frames: frames)
+        : null;
   }
 }

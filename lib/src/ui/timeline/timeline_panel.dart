@@ -81,7 +81,7 @@ class TimelinePanel extends StatefulWidget {
     required this.playbackFrameCount,
     this.noriShiro,
     required this.exposureStateForLayer,
-    this.frameNameForLayer,
+    this.celForLayer,
     this.celContent,
     required this.onSelectLayer,
     this.labelDoubleClick,
@@ -259,7 +259,7 @@ class TimelinePanel extends StatefulWidget {
   final TimelineNoriShiro Function()? noriShiro;
   final TimelineCellExposureState Function(Layer layer, int frameIndex)
   exposureStateForLayer;
-  final String? Function(Layer layer, int frameIndex)? frameNameForLayer;
+  final CelForLayer? celForLayer;
 
   /// R26 #44: the unworked-block tint's fact source + its row-memo token
   /// (see [TimelineFrameRowsScrollBody]); null = no tint.
@@ -768,7 +768,7 @@ class _TimelinePanelState extends State<TimelinePanel> {
       playbackFrameCount: widget.playbackFrameCount,
       noriShiro: widget.noriShiro,
       exposureStateForLayer: widget.exposureStateForLayer,
-      frameNameForLayer: widget.frameNameForLayer,
+      celForLayer: widget.celForLayer,
       celContent: widget.celContent,
       onSelectLayer: widget.onSelectLayer,
       labelDoubleClick: widget.labelDoubleClick,

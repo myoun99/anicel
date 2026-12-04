@@ -58,6 +58,7 @@ const OP_GLYPH: i32 = 4;
 const OP_RRECT_FILL: i32 = 5;
 const OP_RRECT_RING: i32 = 6;
 const OP_GRIP: i32 = 7;
+const OP_TRIANGLE_RING: i32 = 8;
 
 // A pixel's whole width in q9, and half of it.
 const ONE: i32 = 512;
@@ -204,6 +205,62 @@ fn grip_coverage(at: u32, p: vec2<i32>) -> i32 {
   return min(legs, min(far, cut));
 }
 
+// A head's TRIANGLE RING (I-185): the triangle standing in its box — its tip
+// at the middle of the box's top, its foot the box's bottom — less the one
+// its sides make `line` in (timeline_grid_tile_ops.dart, triangleRing).
+// Folded about the box's middle, its two slant sides are one. Each side
+// takes half a pixel less the centre's signed distance past it, the
+// triangle the least of its sides', and the triangle a line in the same
+// sides a line nearer. The slant side's sum is taken whole on two words, as
+// the grip's far side's is, and shifted down until its window — half a
+// pixel and the line, either way — times its length fits a word: a centre
+// past that window is past both triangles' side, or inside both. Nothing
+// is drawn half a pixel past its box, as a grip's is not: a flat triangle's
+// foot corner is so sharp that its sides would cover a sliver of pixels
+// far along the foot's line past it.
+fn triangle_ring_coverage(at: u32, p: vec2<i32>) -> i32 {
+  let x = 2 * ops[at + 1u];
+  let y = 2 * ops[at + 2u];
+  let w = 2 * ops[at + 3u];
+  let h = 2 * ops[at + 4u];
+  let line = 2 * ops[at + 5u];
+  let half = w / 2;
+  let centre = p * ONE + vec2<i32>(HALF);
+  // (u, v): how far from the box's middle, and how far up from its foot.
+  let u = abs(centre.x - (x + half));
+  let v = y + h - centre.y;
+  if (v < -HALF || v > h + HALF || u > half + HALF) {
+    return 0;
+  }
+  // The slant side, h·u + half·v = half·h, over its length — of the sides
+  // shifted to under 2^15, as the grip's is.
+  let shift = u32(max(i32(firstLeadingBit(u32(max(half, h)))) - 14, 0));
+  let hs = u32(h) >> shift;
+  let ws = u32(half) >> shift;
+  let side = i32(isqrt_round(hs * hs + ws * ws) << shift);
+  let window = HALF + line;
+  let k = u32(max(
+    i32(firstLeadingBit(u32(window))) + i32(firstLeadingBit(u32(side))) + 2 - 30,
+    0,
+  ));
+  let sum = wide_shr(wide_add(wide_mul_i32(h, u), wide_mul_i32(half, v - h)), k);
+  let length = side >> k;
+  let reach = window * length;
+  var slant = 0;
+  var slant_in = 0;
+  if (!wide_less(wide(-reach), sum)) {
+    slant = ONE;
+    slant_in = ONE;
+  } else if (wide_less(sum, wide(reach))) {
+    let past = bitcast<i32>(sum.x) / length;
+    slant = clamp(HALF - past, 0, ONE);
+    slant_in = clamp(HALF - past - line, 0, ONE);
+  }
+  let foot = clamp(HALF + v, 0, ONE);
+  let foot_in = clamp(HALF + v - line, 0, ONE);
+  return min(foot, slant) - min(foot_in, slant_in);
+}
+
 // `rgba`'s alpha on the 16-bit scale times a q9 coverage, rounded half up.
 fn covered(rgba: u32, c: i32) -> u32 {
   return (u32(c) * (rgba >> 24u) * 257u + u32(HALF)) >> 9u;
@@ -293,6 +350,17 @@ fn grid(@builtin(global_invocation_id) id: vec3<u32>) {
           }
         }
         at += 9u;
+      }
+      case OP_TRIANGLE_RING: {
+        // x, y, w, h, line, rgba.
+        let rgba = bitcast<u32>(ops[at + 6u]);
+        if (ops[at + 3u] > 0 && ops[at + 4u] > 0) {
+          let c = triangle_ring_coverage(at, p);
+          if (c > 0) {
+            pixel = laid(pixel, rgba, covered(rgba, c));
+          }
+        }
+        at += 7u;
       }
       default: {
         at = params.words;

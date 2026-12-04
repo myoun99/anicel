@@ -46,6 +46,7 @@ import 'package:anicel/src/ui/timeline/timeline_se_row_visual.dart';
 import '../../helpers/an_se_row.dart';
 import '../../helpers/block_word_finder.dart';
 import 'timeline_frame_geometry_probe.dart';
+import '../../helpers/cel_of.dart' show celNamed;
 
 /// 🚨B (유저 2026-09-24, `block-word-size-at-zoom-Q1`): 「글자크기 그냥
 /// 유지하고 블록의 모든 공간 쓸수있게하고, 블록보다 작아지면 가로크기만
@@ -102,7 +103,7 @@ void main() {
     ),
     crossAxisExtent: crossExtent,
     exposureStateForLayer: stateFor,
-    frameNameForLayer: (_, frameIndex) => names[frameIndex],
+    celForLayer: (_, frameIndex) => celNamed(names[frameIndex]),
     colorScheme: const ColorScheme.dark(),
     baseTextStyle: base,
   );
@@ -241,7 +242,8 @@ void main() {
         ),
         crossAxisExtent: rowExtent,
         exposureStateForLayer: stateFor,
-        frameNameForLayer: (_, frame) => frame == 0 || frame == 3 ? '12' : null,
+        celForLayer: (_, frame) =>
+            celNamed(frame == 0 || frame == 3 ? '12' : null),
         colorScheme: const ColorScheme.dark(),
         baseTextStyle: base,
       );

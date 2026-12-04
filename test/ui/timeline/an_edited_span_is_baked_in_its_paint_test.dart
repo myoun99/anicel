@@ -25,7 +25,7 @@ import 'package:anicel/src/ui/timeline/timeline_tile_raster_source.dart';
 
 import '../../helpers/a_word_that_waits.dart';
 import '../../helpers/exposure_of.dart';
-import '../../helpers/frame_name_of.dart';
+import '../../helpers/cel_of.dart';
 import '../../helpers/poll_until.dart';
 import '../../helpers/tiles_drawn_off_the_paint.dart';
 import '../../helpers/tiles_laid.dart';
@@ -88,7 +88,7 @@ void main() {
     ),
     crossAxisExtent: crossAxisExtent,
     exposureStateForLayer: exposureOf,
-    frameNameForLayer: frameNameOf,
+    celForLayer: celOf,
     colorScheme: const ColorScheme.dark(),
     baseTextStyle: const TextStyle(fontSize: 11),
     tileStore: store,
@@ -460,7 +460,7 @@ final class _CountingSubstrates extends TimelineRowCellsPainter {
     required super.geometry,
     required super.crossAxisExtent,
     required super.exposureStateForLayer,
-    required super.frameNameForLayer,
+    required super.celForLayer,
     required super.colorScheme,
     required super.baseTextStyle,
     required super.tileStore,

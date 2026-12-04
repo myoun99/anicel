@@ -295,7 +295,7 @@ import 'timeline/timeline_tile_raster_source.dart'
     show filmSubstrateGeneration;
 import 'effective_device_pixel_ratio.dart' show EffectiveDevicePixelRatio;
 import 'timeline/timeline_cell_exposure_state.dart'
-    show timelineOwnCelNameAt, timelineOwnCelsStateAt;
+    show timelineOwnCelAt, timelineOwnCelsStateAt;
 import 'timeline/timeline_frame_window.dart'
     show timelineFrameWindowReachFor, visibleFrameWindowFor;
 import 'timeline/memo_token.dart'

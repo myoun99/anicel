@@ -12,6 +12,7 @@ import 'package:anicel/src/ui/timeline/xsheet_timeline_grid.dart';
 
 import 'timeline/timeline_cell_probe.dart';
 import '../helpers/named_finders.dart';
+import '../helpers/cel_of.dart' show celNamed;
 
 void main() {
   testWidgets('horizontal mode renders integrated layer timeline', (
@@ -346,10 +347,11 @@ void main() {
   ) async {
     await tester.pumpWidget(
       _panel(
-        frameNameForLayer: (layer, frameIndex) =>
-            layer.id == const LayerId('layer-1') && frameIndex == 0
-            ? 'A1'
-            : null,
+        celForLayer: (layer, frameIndex) => celNamed(
+          layer.id == const LayerId('layer-1') && frameIndex == 0
+              ? 'A1'
+              : null,
+        ),
       ),
     );
     expect(timelineCellModel(tester, 'layer-1', 0).glyph, 'A1');
@@ -357,10 +359,11 @@ void main() {
     await tester.pumpWidget(
       _panel(
         orientation: TimelineOrientation.vertical,
-        frameNameForLayer: (layer, frameIndex) =>
-            layer.id == const LayerId('layer-1') && frameIndex == 0
-            ? 'A1'
-            : null,
+        celForLayer: (layer, frameIndex) => celNamed(
+          layer.id == const LayerId('layer-1') && frameIndex == 0
+              ? 'A1'
+              : null,
+        ),
       ),
     );
     expect(
@@ -412,7 +415,7 @@ Widget _panel({
   ValueChanged<TimelineOrientation>? onOrientationChanged,
   TimelineCellExposureState Function(Layer layer, int frameIndex)?
   exposureStateForLayer,
-  String? Function(Layer layer, int frameIndex)? frameNameForLayer,
+  CelForLayer? celForLayer,
   Widget? timelineActionToolbar,
 }) {
   return MaterialApp(
@@ -427,7 +430,7 @@ Widget _panel({
             (layer, frameIndex) => frameIndex == 0
                 ? TimelineCellExposureState.drawingStart
                 : TimelineCellExposureState.uncovered,
-        frameNameForLayer: frameNameForLayer,
+        celForLayer: celForLayer,
         onSelectLayer: onSelectLayer ?? (_) {},
         onSelectFrame: onSelectFrame ?? (_) {},
         onAddLayer: onAddLayer ?? () {},

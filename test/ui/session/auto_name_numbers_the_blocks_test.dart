@@ -40,7 +40,7 @@ void main() {
   /// What each of [row]'s cells [0, count) reads.
   List<String?> reads(EditorSessionManager s, LayerId row, int count) => [
     for (var index = 0; index < count; index += 1)
-      s.frameVerbs.frameNameForLayer(rowOf(s, row), index),
+      s.frameVerbs.celForLayer(rowOf(s, row), index)?.name,
   ];
 
   /// A drawing named [name] at [index] on the active row.
@@ -287,10 +287,10 @@ void main() {
 
     press(s, 5);
 
-    expect(s.frameVerbs.frameNameForLayer(rowOf(s, image), 0), '5');
-    expect(s.frameVerbs.frameNameForLayer(rowOf(s, drawing), 0), '5');
+    expect(s.frameVerbs.celForLayer(rowOf(s, image), 0)?.name, '5');
+    expect(s.frameVerbs.celForLayer(rowOf(s, drawing), 0)?.name, '5');
     expect(
-      s.frameVerbs.frameNameForLayer(rowOf(s, se), 0),
+      s.frameVerbs.celForLayer(rowOf(s, se), 0)?.name,
       'line',
       reason: 'an SE entry\'s name is its dialogue',
     );

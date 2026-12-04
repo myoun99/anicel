@@ -5,9 +5,11 @@ import 'package:anicel/src/controllers/default_project_helpers.dart';
 import 'package:anicel/src/models/attached_layer_resolve.dart';
 import 'package:anicel/src/models/attached_mode.dart';
 import 'package:anicel/src/models/attached_placement.dart';
+import 'package:anicel/src/models/frame.dart' show InbetweenMark;
 import 'package:anicel/src/models/frame_id.dart';
 import 'package:anicel/src/models/layer.dart';
 import 'package:anicel/src/models/layer_folder.dart';
+import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 import 'package:anicel/src/models/timeline_coverage.dart'
     show TimelineBlockEdge;
@@ -292,8 +294,33 @@ void main() {
     );
 
     // The mirror prints the BASE's name — never its own unnamed cel's ○.
-    expect(s.frameVerbs.frameNameForLayer(clone, 0), '1');
-    expect(s.frameVerbs.frameNameForLayer(clone, 1), '1');
+    expect(s.frameVerbs.celForLayer(clone, 0)?.name, '1');
+    expect(s.frameVerbs.celForLayer(clone, 1)?.name, '1');
+  });
+
+  // 🗣️I-185-Q1 (유저 2026-12-04): 「링크되있으니까 이게 당연함. 번호는
+  // 같은데 하나는 동그라미 하나는 삼각형을 할 일이 애초에 존재하지않음」.
+  test('🗣️I-185-Q1: a synced mirror rings its number as its base\'s drawing '
+      'is ringed — the mark set on the base shows on both rows', () {
+    final (s, base) = sessionWithBase();
+    s.createDrawingAtCurrentFrame();
+    expect(s.frameVerbs.renameSelectedFrame('1'), isNull);
+    s.selectLayer(base.id);
+    s.folders.addAttachedLayer(AttachedPlacement.above);
+    final attachId = s.activeLayer!.id;
+    InbetweenMark? ringOf(LayerId id) => s.frameVerbs
+        .celForLayer(s.layers.firstWhere((layer) => layer.id == id), 0)
+        ?.headMark;
+    expect(ringOf(attachId), isNull, reason: '⛔전제: nothing ringed yet');
+
+    s.selectLayer(base.id);
+    s.layerMarks.toggleMarkAtCurrentFrame(InbetweenMark.two);
+    expect(ringOf(base.id), InbetweenMark.two);
+    expect(
+      ringOf(attachId),
+      InbetweenMark.two,
+      reason: 'the mirror\'s number is its base\'s drawing\'s',
+    );
   });
 
   test('the eager mirror preserves the base HOLD notation (UI-R23 #8): a '

@@ -14,7 +14,7 @@ class _TimelineFrameNames {
     // 🚨F-646 (유저 2026-12-04: 「이름 못바꾸는 어태치 싱크행에서 편집버튼
     // 활성화되버리는데 활성화안되서 못쓰게하도록」): A SYNCED attach row's
     // cels are mirrors, unnameable — the row prints its base's names
-    // (UI-R24 #2, `FrameVerbs.frameNameForLayer`), as auto-naming already
+    // (UI-R24 #2, `FrameVerbs.celForLayer`), as auto-naming already
     // reads (`rowNumbersItsDrawings`). ↩️This answered yes there, and the
     // Edit button lit over a name it could not change.
     if (isSyncedAttachedLayer(layer)) {

@@ -322,7 +322,7 @@ void main() {
     expect(
       celNumberText(
         rowName: 'A',
-        drawingName: null,
+        drawing: null,
         kind: LayerKind.animation,
       ),
       'A${celNumberOrMark(null, kind: LayerKind.animation)}',

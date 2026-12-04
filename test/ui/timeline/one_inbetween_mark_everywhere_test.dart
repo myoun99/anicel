@@ -57,6 +57,7 @@ import '../../helpers/grid_tile_drawn.dart';
 import '../../helpers/run_edge_fixtures.dart';
 import 'timeline_frame_geometry_probe.dart';
 import '../../helpers/dots_at.dart';
+import '../../helpers/cel_of.dart' show celNamed;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -99,7 +100,7 @@ void main() {
 
   /// The named block's name — one function for every row [rowPainter]
   /// makes, so two of them differ only where a test says.
-  String? namedAtFour(Layer _, int frame) => frame == 4 ? 'A1' : null;
+  Frame? namedAtFour(Layer _, int frame) => celNamed(frame == 4 ? 'A1' : null);
 
   TimelineRowCellsPainter rowPainter(
     Axis axis, {
@@ -116,7 +117,7 @@ void main() {
         ),
         crossAxisExtent: crossExtent,
         exposureStateForLayer: stateFor,
-        frameNameForLayer: namedAtFour,
+        celForLayer: namedAtFour,
         colorScheme: const ColorScheme.dark(),
         baseTextStyle: const TextStyle(fontSize: font),
         axis: axis,

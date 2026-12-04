@@ -204,6 +204,7 @@ class TimesheetCell {
     this.kind, {
     this.label,
     this.mark,
+    this.ring,
     this.spanLength,
     this.spanOffset,
     this.markType,
@@ -223,6 +224,7 @@ class TimesheetCell {
     kind,
     label: label,
     mark: mark,
+    ring: ring,
     spanLength: spanLength,
     spanOffset: spanOffset,
     markType: markType,
@@ -246,6 +248,11 @@ class TimesheetCell {
   /// dot, and a drawing's head when it has no cel number ([drawingHeadOf]) —
   /// one mark, drawn one way (유저 2026-09-24).
   final InbetweenMark? mark;
+
+  /// The ring a drawing's head draws round its [label] — the mark a hand
+  /// gave the drawing (I-185, [drawingHeadOf]): mark 1 a circle, mark 2 a
+  /// triangle — or null where none did.
+  final InbetweenMark? ring;
 
   /// Rows the span covers. Drawing spans set it on the start cell only
   /// (vertical text fitting); instruction spans set it on EVERY covered
@@ -300,6 +307,7 @@ class TimesheetCell {
       other.kind == kind &&
       other.label == label &&
       other.mark == mark &&
+      other.ring == ring &&
       other.spanLength == spanLength &&
       other.spanOffset == spanOffset &&
       other.markType == markType &&
@@ -315,6 +323,7 @@ class TimesheetCell {
     kind,
     label,
     mark,
+    ring,
     spanLength,
     spanOffset,
     markType,
@@ -1044,6 +1053,7 @@ class _LayerCellsPass {
              frame.name,
              kind: layer.kind,
              unnamedMark: unnamedMark,
+             headMark: frame.headMark,
            ),
        },
        seEntriesByFrameId = <FrameId, SeEntryFields>{
@@ -1088,11 +1098,13 @@ class _LayerCellsPass {
     required int spanLength,
     SeEntryFields? se,
   }) {
-    final head = headsByFrameId[frameId] ?? (word: '?', mark: null);
+    final head =
+        headsByFrameId[frameId] ?? (word: '?', mark: null, ring: null);
     return TimesheetCell(
       kind,
       label: head.word,
       mark: head.mark,
+      ring: head.ring,
       spanLength: spanLength,
       seName: se?.seName,
       seType: se?.seTypes.inCut(seWritingOf),

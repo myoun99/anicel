@@ -113,7 +113,7 @@ final class RowDrawingPlaces {
   DrawingCelPlace of(Frame frame) => DrawingCelPlace(
     owner: _owner,
     layerName: _layer.name,
-    celName: celNumberOrMark(frame.name, kind: _layer.kind),
+    celName: celNumberOrMark(frame, kind: _layer.kind),
     blockStarts: _blockStarts[frame.id] ?? const [],
   );
 }

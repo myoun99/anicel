@@ -527,11 +527,19 @@ void main() {
     });
 
     test('the name of the cel the block covering a cell shows', () {
-      expect(timelineOwnCelNameAt(row, 2), 'LO');
-      expect(timelineOwnCelNameAt(row, 5), 'LO', reason: 'held: the same cel');
-      expect(timelineOwnCelNameAt(row, 6), isNull, reason: 'nothing covers it');
-      expect(timelineOwnCelNameAt(row, 8), isNull, reason: 'an unnamed cel');
-      expect(timelineOwnCelNameAt(row, -1), isNull);
+      expect(timelineOwnCelAt(row, 2)?.name, 'LO');
+      expect(
+        timelineOwnCelAt(row, 5)?.name,
+        'LO',
+        reason: 'held: the same cel',
+      );
+      expect(
+        timelineOwnCelAt(row, 6)?.name,
+        isNull,
+        reason: 'nothing covers it',
+      );
+      expect(timelineOwnCelAt(row, 8)?.name, isNull, reason: 'an unnamed cel');
+      expect(timelineOwnCelAt(row, -1)?.name, isNull);
     });
   });
 

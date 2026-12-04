@@ -1451,7 +1451,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
       number,
       text: celNumberText(
         rowName: row.name,
-        drawingName: session.selectedFrame?.name,
+        drawing: session.selectedFrame,
         kind: row.kind,
       ),
       paper: canvasSize,

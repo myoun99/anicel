@@ -3,6 +3,8 @@ import 'package:anicel/src/models/app_frame_grid_settings.dart';
 import 'package:anicel/src/models/frame.dart';
 import 'package:anicel/src/models/layer_kind.dart';
 
+import '../helpers/cel_of.dart' show celNamed;
+
 /// ONE ANSWER TO 「DOES THIS DRAWING HAVE A NAME」 (C-save-percent).
 ///
 /// [Frame.celNumber] answered it for the sheet and the cel export, and seven
@@ -12,6 +14,18 @@ import 'package:anicel/src/models/layer_kind.dart';
 /// name; these pins say what it answers.
 void main() {
   const cel = LayerKind.animation;
+
+  /// [name]'s head on [kind] with no head mark of its own.
+  DrawingHead headOf(
+    String? name, {
+    LayerKind kind = cel,
+    required InbetweenMark unnamedMark,
+  }) => drawingHeadOf(
+    name,
+    kind: kind,
+    unnamedMark: unnamedMark,
+    headMark: null,
+  );
 
   test('a name prints trimmed; a blank one is no name', () {
     expect(celNumberOf('12'), '12');
@@ -39,18 +53,45 @@ void main() {
     expect(defaultUnnamedDrawingMark, InbetweenMark.two);
     expect(const AppFrameGridSettings().unnamedMark, InbetweenMark.two);
     for (final mark in InbetweenMark.values) {
-      expect(drawingHeadOf('A1', kind: cel, unnamedMark: mark), (
+      expect(headOf('A1', unnamedMark: mark), (
         word: 'A1',
         mark: null,
+        ring: null,
       ));
-      expect(drawingHeadOf(null, kind: cel, unnamedMark: mark), (
+      expect(headOf(null, unnamedMark: mark), (
         word: '',
         mark: mark,
+        ring: null,
       ));
-      expect(drawingHeadOf('   ', kind: cel, unnamedMark: mark), (
+      expect(headOf('   ', unnamedMark: mark), (
         word: '',
         mark: mark,
+        ring: null,
       ));
+    }
+  });
+
+  test('🗣️I-185: a head mark set by hand rings a named drawing\'s number, '
+      'and an unnamed one wears it whatever the default — on the rows whose '
+      'unnamed drawing wears a mark at all', () {
+    // 「헤더에서 중간나누기 마크1이나 마크2 누르면 설정이랑 상관없이 항상 그
+    // 마크로 보이게. 그리고 이름있는 경우에서는 … 이름에 동그라미 침」.
+    for (final set in InbetweenMark.values) {
+      for (final unnamed in InbetweenMark.values) {
+        DrawingHead head(String? name, LayerKind kind) => drawingHeadOf(
+          name,
+          kind: kind,
+          unnamedMark: unnamed,
+          headMark: set,
+        );
+        expect(head('A1', cel), (word: 'A1', mark: null, ring: set));
+        expect(head(null, cel), (word: '', mark: set, ring: null));
+        // 「이름없으면 비우는건 지금이랑 동일」 — the conte and image rows.
+        for (final kind in [LayerKind.storyboard, LayerKind.image]) {
+          expect(head(null, kind), (word: '', mark: null, ring: null));
+          expect(head('B2', kind), (word: 'B2', mark: null, ring: set));
+        }
+      }
     }
   });
 
@@ -58,15 +99,23 @@ void main() {
       'a notice', () {
     addTearDown(() => AppFrameGridSettings.settings.value =
         const AppFrameGridSettings());
-    expect(celNumberOrMark('A1', kind: cel), 'A1');
+    expect(celNumberOrMark(celNamed('A1'), kind: cel), 'A1');
     expect(celNumberOrMark(null, kind: cel), '●', reason: 'nothing picked');
     AppFrameGridSettings.settings.value = const AppFrameGridSettings(
       unnamedMark: InbetweenMark.one,
     );
     expect(celNumberOrMark(null, kind: cel), '○');
-    expect(celNumberOrMark('   ', kind: cel), '○');
+    expect(celNumberOrMark(celNamed('   '), kind: cel), '○');
+    expect(
+      celNumberOrMark(
+        celNamed('   ', headMark: InbetweenMark.two),
+        kind: cel,
+      ),
+      '●',
+      reason: 'the mark set by hand, whatever the default (I-185)',
+    );
     AppFrameGridSettings.settings.value = const AppFrameGridSettings();
-    expect(celNumberOrMark('   ', kind: cel), '●');
+    expect(celNumberOrMark(celNamed('   '), kind: cel), '●');
   });
 
   test('🗣️an unnamed cel on an IMAGE row wears NOTHING — the layer is the '
@@ -75,18 +124,20 @@ void main() {
     // 마크가아니라 이름을 안보이게 하는 상태로」.
     const image = LayerKind.image;
     const mark = defaultUnnamedDrawingMark;
-    expect(drawingHeadOf(null, kind: image, unnamedMark: mark), (
+    expect(headOf(null, kind: image, unnamedMark: mark), (
       word: '',
       mark: null,
+      ring: null,
     ));
-    expect(drawingHeadOf('  ', kind: image, unnamedMark: mark), (
+    expect(headOf('  ', kind: image, unnamedMark: mark), (
       word: '',
       mark: null,
+      ring: null,
     ));
     expect(celNumberOrMark(null, kind: image), '');
     expect(
-      drawingHeadOf('BOOK1', kind: image, unnamedMark: mark),
-      (word: 'BOOK1', mark: null),
+      headOf('BOOK1', kind: image, unnamedMark: mark),
+      (word: 'BOOK1', mark: null, ring: null),
       reason: 'a NAMED cel prints its name on every kind',
     );
   });
@@ -96,10 +147,10 @@ void main() {
       '이름없으면 진짜 이름없도록 통일」)', () {
     for (final kind in LayerKind.values) {
       expect(
-        drawingHeadOf(null, kind: kind, unnamedMark: InbetweenMark.one),
+        headOf(null, kind: kind, unnamedMark: InbetweenMark.one),
         kind == LayerKind.animation
-            ? (word: '', mark: InbetweenMark.one)
-            : (word: '', mark: null),
+            ? (word: '', mark: InbetweenMark.one, ring: null)
+            : (word: '', mark: null, ring: null),
         reason: kind.name,
       );
     }

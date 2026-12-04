@@ -16,6 +16,7 @@ const GLYPH: i32 = 4;
 const RRECT_FILL: i32 = 5;
 const RRECT_RING: i32 = 6;
 const GRIP: i32 = 7;
+const TRIANGLE_RING: i32 = 8;
 
 /// The corners a grip's mask names, and the pixel each puts the right angle
 /// in on an 8-pixel box from the tile's corner: top left, top right, bottom
@@ -486,6 +487,67 @@ fn a_long_grip_takes_its_far_side_whole() {
     assert_eq!(at(&bytes, 100, 49, 59), white(112), "on the far side");
     assert_eq!(at(&bytes, 100, 50, 59), [255; 4], "inside it");
     assert_eq!(at(&bytes, 100, 48, 59), [0; 4], "past it");
+}
+
+// A triangle ring in a box 16 by 8 pixels, a pixel wide: in q9 half = h =
+// 4096 and the line 512, its slant side h·u + half·v = half·h, of length
+// isqrt_round(2·4096²) = 5793; half a pixel and the line, 768, times it is
+// 4449024, inside a word unshifted. Pixel (7, 0)'s centre is 256 from the
+// middle and 3840 up: the sum 4096·(256 + 3840 − 4096) is none — on the
+// side, 256 of it, and none of the side a line in: 32768, a byte of 128.
+// Pixel (2, 6) is 2816 out and 768 up: 4096·(2816 + 768 − 4096) =
+// −2097152, past by −2097152 / 5793 = −362 — the side all of it (618), the
+// one a line in 106; the foot 1024 and 512, all of both. 512 − 106 = 406 →
+// 51967, a byte of 202; and (13, 6), as far the other way, alike. Pixel
+// (7, 7) is 256 up: the foot 512, the foot a line in none — all of it.
+// Pixel (7, 5), 1280 up and far inside the slant, is inside both: none.
+// Pixel (0, 0), 4096·(3840 + 3840 − 4096) = 14680064 out, none.
+#[test]
+fn a_triangle_ring_is_its_three_sides_a_line_wide() {
+    let engine = first_engine();
+    let ops = [TRIANGLE_RING, 0, 0, q8(16.0), q8(8.0), q8(1.0), WHITE];
+    let bytes = clear_tile(engine, (16, 8), &ops);
+    assert_eq!(at(&bytes, 16, 7, 0), white(128), "the tip");
+    assert_eq!(at(&bytes, 16, 2, 6), white(202), "on the slant");
+    assert_eq!(at(&bytes, 16, 13, 6), white(202), "on the other slant");
+    assert_eq!(at(&bytes, 16, 7, 7), [255; 4], "the foot");
+    assert_eq!(at(&bytes, 16, 7, 5), [0; 4], "the hole");
+    assert_eq!(at(&bytes, 16, 0, 0), [0; 4], "past the slant");
+}
+
+// A box 256 by 128 pixels, a line of 64: half = h = 65536 in q9, the sides
+// shifted down two to 16384 for the length isqrt_round(536870912) = 23170
+// (√ = 23170.5), back up, 92680. Half a pixel and the line, 33024, times
+// that leaves a word, so the sums go three down, the length to 11585 and
+// the reach to 382583040. On row 64 (v = 32512): pixel (192, 64), u =
+// 33024, sums h·u = 2164260864 alone — past an i32 — and in all none: on
+// the slant, 256, a byte of 128. Pixel (191, 64), u = 32512, is 65536·(−512)
+// >> 3 = −4194304, −362 past, all of it — and none of the triangle a line
+// in, whose sides stand 64 pixels in, past the 53 the triangle's circle
+// reaches. Pixel (193, 64) is as far out: none.
+#[test]
+fn a_long_triangle_takes_its_slant_whole() {
+    let engine = first_engine();
+    let ops = [TRIANGLE_RING, 0, 0, q8(256.0), q8(128.0), q8(64.0), WHITE];
+    let bytes = clear_tile(engine, (256, 128), &ops);
+    assert_eq!(at(&bytes, 256, 192, 64), white(128), "on the slant");
+    assert_eq!(at(&bytes, 256, 191, 64), [255; 4], "inside it");
+    assert_eq!(at(&bytes, 256, 193, 64), [0; 4], "past it");
+    assert_eq!(at(&bytes, 256, 128, 64), [255; 4], "a line past its circle fills it");
+}
+
+#[test]
+fn a_triangle_the_pass_cannot_draw_is_refused() {
+    let engine = first_engine();
+    let drawn = |ops: &[i32]| tile(engine, (4, 4), RGBA, 0, ops, &[]).is_some();
+    let triangle = |w: i32, h: i32, line: i32| [TRIANGLE_RING, 0, 0, w, h, line, WHITE];
+    let side = q8(8192.0);
+    assert!(!drawn(&triangle(side, 256, 256)), "8192 pixels across");
+    assert!(!drawn(&triangle(256, side, 256)), "8192 pixels down");
+    assert!(drawn(&triangle(side - 1, side - 1, 256)), "just under");
+    assert!(!drawn(&triangle(256, 256, -1)), "a line below none");
+    assert!(!drawn(&triangle(256, 256, q8(64.0) + 1)), "a line past 64");
+    assert!(drawn(&triangle(256, 256, q8(64.0))), "a line of 64");
 }
 
 #[test]

@@ -39,6 +39,8 @@ import '../text/vertical_writing_text.dart';
 import '../text/word_condensation.dart'
     show WordFit, paintScaledText, wordCondensation;
 import '../theme/app_theme.dart';
+import '../timeline/head_ring.dart' show paintRingedWordCentredIn;
+import '../timeline/timeline_cell_style.dart' show timelineWordInkCentred;
 import '../timeline/inbetween_mark_painter.dart';
 import '../timeline/se_crossing_mark_painter.dart';
 import '../timeline/timeline_span_name.dart' show instructionLabelInset;
@@ -1157,15 +1159,13 @@ class TimesheetDocumentPainter extends CustomPainter with RepaintOnProps {
     // went below zero and stopped the sheet on an assertion (2026-10-21,
     // 26 S rows). No room at all is the least a word is laid in.
     final room = math.max(0.0, maxWidth ?? double.infinity);
-    final painter = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: wordsStyle(face, fontSize: fontSize, color: color, bold: bold),
-      ),
-      textDirection: TextDirection.ltr,
-      maxLines: 1,
-      ellipsis: '…',
-    )..layout(maxWidth: room);
+    final painter = _wordPainter(
+      text,
+      fontSize: fontSize,
+      color: color,
+      bold: bold,
+      maxWidth: room,
+    );
     final across = centeredAtX
         ? anchor - Offset(painter.width / 2, 0)
         : rightAlignedAtX
@@ -1176,6 +1176,35 @@ class TimesheetDocumentPainter extends CustomPainter with RepaintOnProps {
       centeredAtY ? across - Offset(0, painter.height / 2) : across,
     );
   }
+
+  /// [text] laid on one line in the sheet's words ([wordsStyle]), cut with
+  /// an ellipsis past [maxWidth] — what [_text] writes — and, [inkCentred],
+  /// in a box about its ink, as a head ring closes round it
+  /// ([timelineWordInkCentred]).
+  TextPainter _wordPainter(
+    String text, {
+    required double fontSize,
+    Color color = _ink,
+    bool bold = false,
+    double maxWidth = double.infinity,
+    bool inkCentred = false,
+  }) => TextPainter(
+    text: TextSpan(
+      text: text,
+      style: switch (wordsStyle(
+        face,
+        fontSize: fontSize,
+        color: color,
+        bold: bold,
+      )) {
+        final style when inkCentred => timelineWordInkCentred(style),
+        final style => style,
+      },
+    ),
+    textDirection: TextDirection.ltr,
+    maxLines: 1,
+    ellipsis: '…',
+  )..layout(maxWidth: maxWidth);
 
   @override
   Object get props => (

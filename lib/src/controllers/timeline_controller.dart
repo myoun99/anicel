@@ -1,6 +1,7 @@
 import 'dart:collection';
 import 'dart:math' as math;
 
+import '../core/mapped_or_same.dart';
 import '../models/attached_layer_resolve.dart' show isSyncedAttachedLayer;
 import '../models/audio_clip.dart';
 import '../models/block_run_lead_edge.dart';
@@ -709,8 +710,10 @@ class TimelineController {
   /// and its edit frame (the playhead shifted for a track-owned row), then
   /// the block covering that frame has its HEAD entry replaced by
   /// [edit] (the entry, and the frame's offset inside the block) — one
-  /// undo step. The X (cut exposure) and the mark toggle are this with
-  /// their own gate and entry edit.
+  /// undo step. The X (cut exposure) is this with its own gate and entry
+  /// edit. ↩️The mark toggle was too, until a head's mark (I-185) made it
+  /// an edit of the drawing as well: it is the band's law over one cell
+  /// now (`_TimelineMarks.toggleMarkForLayer`).
   void _editCoveringBlockAtEditFrame(
     LayerId layerId, {
     required bool Function(Layer layer, int frameIndex) canEdit,
