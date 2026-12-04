@@ -140,6 +140,29 @@ void main() {
         placesOf(polygon(_square, 5, half).points),
       );
     });
+
+    // The law is any outline's, not a regular one's alone: corners of
+    // different angles reach along their sides by different lengths, and a
+    // side is shared by the two at its ends.
+    test('a triangle rounded as far as it goes is the circle in it, '
+        'whichever way round it is walked', () {
+      // A right triangle, its legs 100: the circle in it is r = 100 /
+      // (2 + √2) across, about (r, 100 − r).
+      const r = 100 / (2 + math.sqrt2);
+      final corners = [p(0, 0), p(0, 100), p(100, 100)];
+      const most = CornerRoundness(length: CornerRoundness.mostLength);
+      for (final walked in [corners, corners.reversed.toList()]) {
+        final shape = CanvasSelectionShape.roundedPolygon(walked, most);
+        expect(shape.points, hasLength(greaterThan(12)));
+        for (final point in shape.points) {
+          expect(
+            point.distanceTo(p(r, 100 - r)),
+            closeTo(r, 1e-9),
+            reason: '$point, walked from ${walked.first}',
+          );
+        }
+      }
+    });
   });
 
   group('the drag', () {
@@ -160,6 +183,12 @@ void main() {
       expect(placesOf(drag.shape()!.points), expected);
       expect(placesOf(drag.path()!.points), expected);
       expect(drag.path()!.closed, isTrue);
+      expect(
+        drag.openTrail,
+        isEmpty,
+        reason: 'drawn from its two corners, as a box is — the hand\'s path '
+            'is no trail of it',
+      );
     });
 
     test('dragged up and left, it stands in the same box', () {

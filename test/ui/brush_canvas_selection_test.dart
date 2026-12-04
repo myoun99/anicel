@@ -8000,6 +8000,11 @@ void main() {
     expect(region.containsPoint(CanvasPoint(x: 50, y: 50)), isTrue);
     expect(region.containsPoint(CanvasPoint(x: 50, y: 85)), isFalse);
     expect(region.containsPoint(CanvasPoint(x: 13, y: 13)), isFalse);
+    expect(
+      region.containsPoint(CanvasPoint(x: 50, y: 75)),
+      isFalse,
+      reason: 'below its foot — where a square or a pentagon would hold it',
+    );
   });
 
   testWidgets('the shape fill paints the outline and leaves the selection '
