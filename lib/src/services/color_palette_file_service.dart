@@ -208,6 +208,11 @@ class ColorPaletteState {
   );
 
   /// [color] promoted to the newest recent (deduped, capped).
+  ///
+  /// ⛔SECOND (card near-miss-copies-with-no-single-owner, 2026-12-04):
+  /// `RecentProjects.withOpened` walks the same promote · dedupe · cap. Two
+  /// lists, each keeping its own key (a colour's value, a project's path) —
+  /// the third such list is the one that makes them one walk.
   ColorPaletteState withRecentColor(int color) {
     if (recent.isNotEmpty && recent.first == color) {
       return this;

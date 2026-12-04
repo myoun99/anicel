@@ -176,6 +176,10 @@ class RecentProjects {
   /// on every change, and re-saving the already-open project would otherwise
   /// rewrite the file on every Ctrl+S. That exact bug already happened once
   /// with the colour palette, which wrote its JSON on every stroke commit.
+  ///
+  /// ⛔SECOND (card near-miss-copies-with-no-single-owner, 2026-12-04):
+  /// `ColorPaletteState.withRecentColor` walks the same promote · dedupe ·
+  /// cap — the third such list is the one that makes them one walk.
   RecentProjects withOpened(RecentProject project) {
     if (entries.isNotEmpty && entries.first == project) {
       return this;

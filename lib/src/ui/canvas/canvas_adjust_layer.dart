@@ -30,6 +30,11 @@ import 'row_transform_box.dart';
 /// rebuilt it again — the app froze the moment the adjust opened
 /// (2026-10-08, caught by `a_canvas_adjust_runs_through_the_app_test`).
 /// Nothing on the canvas is bound now; the home page hands 확정 the landing.
+///
+/// ⛔SECOND (card near-miss-copies-with-no-single-owner, 2026-12-04): the
+/// camera's adjust (`CameraAdjustLayer`) builds the same layer over its own
+/// draft — the third adjust drawn on the canvas is the one that makes them
+/// one layer.
 class CanvasAdjustLayer extends StatelessWidget {
   const CanvasAdjustLayer({
     super.key,

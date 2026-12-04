@@ -413,6 +413,12 @@ class _ImportPreviewState extends State<ImportPreview>
   /// washed as the transport's range is. Nothing is washed while IN/OUT do
   /// not bite, and the face stands either way, so nothing pops in when they
   /// start to.
+  ///
+  /// ⛔SECOND (card near-miss-copies-with-no-single-owner, 2026-12-04): the
+  /// media viewer's `_soundFace` hands a [SoundFace] the run's answers the
+  /// same way. The transports' three such wirings became
+  /// [MediaRun.transportBar]; the third face is the one that makes a face's
+  /// wiring the run's too.
   Widget _soundFace(CanvasViewport viewport, AudioPeaks peaks, int frameCount) {
     final kept = _kept(frameCount);
     final rate = widget.frameRate;

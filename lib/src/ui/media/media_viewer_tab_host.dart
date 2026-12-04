@@ -1166,6 +1166,11 @@ class _MediaViewerTabHostState extends State<MediaViewerTabHost>
   /// The face of a sound on the stage ([SoundFace]) — counting what the
   /// transport under it counts ([_player]), its lower row at the zoom the
   /// pill shows.
+  ///
+  /// ⛔SECOND (card near-miss-copies-with-no-single-owner, 2026-12-04): the
+  /// import window's preview hands a [SoundFace] the run's answers the same
+  /// way — the third face is the one that makes a face's wiring the run's,
+  /// as [MediaRun.transportBar] is the transports'.
   Widget _soundFace(
     BuildContext context,
     CanvasViewport viewport,
