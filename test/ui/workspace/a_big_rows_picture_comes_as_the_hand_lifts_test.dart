@@ -23,13 +23,13 @@ import '../../helpers/until_the_panel_pictures_land.dart';
 /// 상태에서 바뀌는데 바로 바뀌게 … 같은 근본적인 해결으로」 — a big row's
 /// picture of its cel is made once the hand is off, whatever the warmer
 /// waits for: the quiet after the last input (`untilQuiet`) is the bake's
-/// gate, not the picture's.
+/// gate, not the picture's — here, that the pen down holds it and the
+/// hand lifted lets it land.
 void main() {
   opensTheEnginesScreens();
 
-  testWidgets('🚨a big row\'s picture is drawn again once a stroke lands, '
-      'while input keeps the warmer\'s quiet away — it waits for the hand '
-      'alone', (
+  testWidgets('🚨a big row\'s picture is drawn again once a stroke lands — '
+      'asked while the pen is down, made once the hand lifts', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(1500, 1000));
@@ -94,7 +94,6 @@ void main() {
 
     // The pen down, a stroke lands under it — its pixels put, told through
     // the hub as a commit tells them — and the picture is asked again.
-    final warmer = s.playbackRig.prerenderScheduler;
     s.setBrushInputActive(true);
     store.storeBakedSurface(
       key,
@@ -113,16 +112,15 @@ void main() {
       reason: '⛔전제: asked again, and waiting while the pen is down',
     );
 
-    // The pen up — which opens the warmer's quiet window afresh — and input
-    // every round past it after: the gate the bake stands behind never
-    // opens.
+    // The pen up.
+    // ⚠️The warmer's quiet after it is zero under the test (`PlaybackRig`),
+    // so here the quiet's gate opens as the hand lifts too: which gate the
+    // picture stands behind is not told apart in this file (a mutant giving
+    // it `untilQuiet` survives — 2026-12-04). The scheduler's own test
+    // tells the two apart with an hour's quiet ('untilHandUp is the hand
+    // alone'), and the device times the wait (`RowPictureSteps`, F-639).
     s.setBrushInputActive(false);
-    final landed = await settleAsync(
-      tester,
-      () => !thumbnails.pending(),
-      step: warmer.idleDelay ~/ 4,
-      everyFrame: warmer.notifyEditActivity,
-    );
+    final landed = await settleAsync(tester, () => !thumbnails.pending());
     expect(landed, isTrue, reason: 'the picture landed, the hand off');
     expect(
       shown()?.image,

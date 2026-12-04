@@ -1645,7 +1645,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace> {
         // (a-row-picture-waits-for-the-bake-after-pen-up). ↩️It waited for
         // the hand's quiet as a panel's picture does, the gate the warmer
         // stands behind.
-        renderCel: (cut, cel, frameIndex, width) => PanelPictures(
+        // ⚠️MUTANT SURVIVES, wrong axis (2026-12-04): `untilQuiet` here
+        // leaves every suite green — under a test the quiet is zero
+        // (`PlaybackRig`), as the rig's own choice of it is. The two gates
+        // are told apart by the scheduler's test, and the wait on a device
+        // by `RowPictureSteps` (F-639).
+        renderCel:(cut, cel, frameIndex, width) => PanelPictures(
           session: session,
           giveWay: session.playbackRig.prerenderScheduler.untilHandUp,
         ).cel(cut, cel, frameIndex, width: width),
