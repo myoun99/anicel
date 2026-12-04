@@ -909,6 +909,52 @@ void main() {
       );
     });
 
+    // And what changed past the box and its margin waits for that pan with
+    // the rest: a step there draws nothing — no rect, an empty one least.
+    testWidgets('a step that changed nothing the box holds draws nothing',
+        (tester) async {
+      final float = SelectionFloatOverlay(null);
+      addTearDown(float.dispose);
+      addTearDown(ScreenAsked.debugForget);
+      final past = solid(blue);
+      final seenThrough = await standOver(
+        tester,
+        float,
+        cel: past.copyWith(
+          tiles: {
+            ...past.tiles,
+            TileCoord(x: 1, y: 1): past.tiles[TileCoord(x: 0, y: 0)]!,
+          },
+        ),
+      );
+      await seenThrough(CanvasViewport(zoom: 4));
+      await tester.pump();
+
+      final carried = painterOf(solid(red));
+      Future<ScreenAsk?> step(double at) async {
+        ScreenAsked.debugForget();
+        float.value = SelectionFloatPaint(
+          surface: carried,
+          surfaceOffset: CanvasPoint(x: at, y: 0),
+        );
+        await tester.pump();
+        return ScreenAsked.last;
+      }
+
+      for (final at in [150.0, 160.0]) {
+        expect(
+          await step(at),
+          isNull,
+          reason: 'the step at $at drew what the box holds none of',
+        );
+      }
+      expect(
+        await step(100),
+        isNotNull,
+        reason: '⛔premise: a step that changed what the box holds draws',
+      );
+    });
+
     testWidgets('a view turned draws every step of a pan: it pans by parts '
         'of a pixel, and a frame moved by whole ones would stand off what '
         'is drawn over it', (tester) async {
