@@ -122,7 +122,12 @@ import 'tool_cursor_look.dart';
 import 'tool_cursor_sprite.dart';
 import '../canvas/interactive_brush_edit_canvas_view.dart';
 import '../canvas/selection_drag.dart'
-    show DrawnShapePath, MarqueeDrag, drawnCopiesOf, guideCarriesOf;
+    show
+        DrawnShapePath,
+        MarqueeDrag,
+        ShapeDrawnAs,
+        drawnCopiesOf,
+        guideCarriesOf;
 import '../../services/layer_pose_paint.dart';
 import '../../services/layer_pose_matrix.dart' show placedRectBounds;
 import 'brush_canvas_defaults.dart';
