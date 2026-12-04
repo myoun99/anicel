@@ -1143,8 +1143,21 @@ final _bodies = cloneBodies('lib');
 /// band alike; and a grid's scroll to its cursor — a selection brought
 /// back, a playing playhead's page — is one `TimelineGridReveal` for the
 /// timeline and the x-sheet, asked of each one's own axes.
+///
+/// 231 → 229 (same day, the same card's ④). 🔬`near_clones.dart --top
+/// 1000` on the lane over master (`880c9c149`, again over `700d22751`):
+/// two gone, none added —
+///
+///       _StoryboardRailRows._conteRowsFor  _StoryboardRailRows._seRowsFor
+///       _StoryboardRailRows._followingCamera
+///                                          _StoryboardRailRows._onTheReaches
+///
+/// merged: a rail row's unit — its label, its lanes' labels under it while
+/// twirled open — is laid by one `_labelUnit` for the camera, a conte seat
+/// and an S slot; and a part of the rail that rebuilds with its piece of
+/// the drag in flight asks one `_asTheDragShows`.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 231;
+  const ceiling = 229;
 
   test(
     'near-miss copies across bodies do not grow past their count',
