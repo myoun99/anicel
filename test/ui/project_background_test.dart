@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/models/app_workspace_colors.dart';
 import 'package:anicel/src/models/project.dart';
 import 'package:anicel/src/models/project_background.dart';
 import 'package:anicel/src/ui/editor_session_manager.dart';
@@ -111,5 +112,21 @@ void main() {
       ],
       List.filled(3, (shownArgb, true)),
     );
+  });
+
+  // The app remembers a pasteboard COLOUR picked as the next project's
+  // default; the absence stays this project's (F-114) — a colour left out
+  // is no pick.
+  test('a pasteboard picked becomes the next project\'s default; one left '
+      'out does not', () {
+    final kept = AppWorkspaceColors.settings.value;
+    addTearDown(() => AppWorkspaceColors.settings.value = kept);
+    final s = EditorSessionManager(initialProject: createDefaultProject());
+
+    s.projectSettings.setPasteboard((argb: 0xFF204060, none: false));
+    expect(AppWorkspaceColors.settings.value.pasteboardArgb, 0xFF204060);
+
+    s.projectSettings.setPasteboard((argb: 0xFF336699, none: true));
+    expect(AppWorkspaceColors.settings.value.pasteboardArgb, 0xFF204060);
   });
 }
