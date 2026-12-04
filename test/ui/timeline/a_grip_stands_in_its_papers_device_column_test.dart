@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -23,6 +24,7 @@ import 'package:anicel/src/ui/editor_session_manager.dart';
 import 'package:anicel/src/ui/timeline/layer_label_controls.dart'
     show layerMarkColor;
 import 'package:anicel/src/ui/timeline/timeline_grid_tile_store.dart';
+import 'package:anicel/src/ui/timeline/timeline_row_run_labels_painter.dart';
 
 import '../../helpers/draw_on_current_frame.dart';
 import '../../helpers/named_finders.dart';
@@ -109,6 +111,19 @@ void main() {
           prefix: 'timeline',
         );
         final row = tester.getRect(find.named('timeline-row-cells-r1'));
+        final numbersPaint = find.byWidgetPredicate(
+          (widget) =>
+              widget is CustomPaint &&
+              switch (widget.foregroundPainter) {
+                TimelineRowRunLabelsPainter(:final layer) =>
+                  layer.id == const LayerId('r1'),
+                _ => false,
+              },
+        );
+        final numbers =
+            tester.widget<CustomPaint>(numbersPaint).foregroundPainter!
+                as TimelineRowRunLabelsPainter;
+        final numbersAt = tester.getTopLeft(numbersPaint);
         RenderRepaintBoundary? boundary;
         for (
           RenderObject? up = tester.renderObject(find.byType(Scaffold).first);
@@ -151,6 +166,20 @@ void main() {
           // The paper's edge on the grid (timelineFrameEdgeOnTheGrid): the
           // column the block after it begins on.
           final column = edge.round();
+          // 🚨The block before the edge writes its length at the far end of
+          // its last cell (R10, I-43: 「코마 number at the far end of the last
+          // one」, the grips in the two corners nothing else uses) — beside
+          // the start grip's leg, across the edge, at the paper's foot. Its
+          // letters are the platform's own: at 11.3 px a frame they came a
+          // column nearer the edge on the Linux CI (PR 1510: 5f5152 d4a7a2 —
+          // the number's ink, read as a grip run over). So across the start
+          // grip the paper is read above the number's box.
+          final number = numbers.runLabels().firstWhere(
+            (label) => label.endIndexExclusive == frame,
+          );
+          final numberTop =
+              ((numbersAt.dy + numbers.boxOf(number).top - origin.dy) * ratio)
+                  .floor();
           // The end grip up the near half of the block before the edge, the
           // start grip down the far half of the one after it — each a
           // triangle wider there than its edge column, so its ink is read
@@ -163,16 +192,20 @@ void main() {
                 .floor();
             final ink = at(deeper, y);
             expect(ink, isNot(paper), reason: '⛔전제: the $leg grip is there');
+            // Its leg, where nothing but the paper stands across the edge:
+            // above the number for the start grip — still on the leg, which
+            // runs the far half down from the paper's middle.
+            final read = leg == 'start' ? math.min(y, numberTop - 1) : y;
             final seen = [
-              for (var x = column - 2; x <= column + 1; x++) at(x, y),
+              for (var x = column - 2; x <= column + 1; x++) at(x, read),
             ];
             expect(
-              near(at(inside, y), ink) && near(at(across, y), paper),
+              near(at(inside, read), ink) && near(at(across, read), paper),
               isTrue,
               reason:
                   'the $leg grip at frame $frame (${edge.toStringAsFixed(2)} '
-                  'device px, its paper\'s edge column $column), its ink '
-                  '${hex([ink])}: ${hex(seen)}',
+                  'device px, its paper\'s edge column $column, row $read), '
+                  'its ink ${hex([ink])}: ${hex(seen)}',
             );
           }
         }

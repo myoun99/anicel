@@ -288,51 +288,71 @@ class TimelineRowRunLabelsPainter extends CustomPainter
   @override
   void paintWords(Canvas canvas, Size size) {
     _rowsSet += 1;
-    final style = labelStyle;
     for (final label in runLabelsInWindow()) {
+      final (:block, :glyph, :origin, :fit) = _laidOut(label);
       // Clipped to its OWN block: a number wider than one cell spills back
       // over its own block, never into the neighbour's.
-      final blockStart = _edge(label.startIndex);
-      final blockEnd = _edge(label.endIndexExclusive);
-      final blockRect = rectAlong(
+      canvas.save();
+      canvas.clipRect(block);
+      paintFittedText(canvas, glyph, origin, fit);
+      canvas.restore();
+    }
+  }
+
+  /// The box [label]'s number fills, row-local — the probe surface, as
+  /// [runLabels] is: the ink a test reading its block's paper beside it
+  /// must look past, by the platform's own setting of the letters.
+  Rect boxOf(TimelineRunLabel label) {
+    final (block: _, :glyph, :origin, :fit) = _laidOut(label);
+    return origin & Size(glyph.width * fit.x, glyph.height * fit.y);
+  }
+
+  /// [label]'s block, and its number set and laid in it — what
+  /// [paintWords] draws and [boxOf] answers.
+  ({Rect block, TextPainter glyph, Offset origin, WordFit fit}) _laidOut(
+    TimelineRunLabel label,
+  ) {
+    final blockStart = _edge(label.startIndex);
+    final blockEnd = _edge(label.endIndexExclusive);
+    // R10: CENTRED on the block's last cell along the frame axis, and
+    // pushed to the far end of the cross axis — the paper's far edge, a
+    // seam short of the row's (I-44): the timeline's bottom, the X-sheet's
+    // right. The cross axis is what keeps the badge clear of the cel
+    // name, which centres in the cell.
+    // ↩️F-96: centred while it fits; a number wider than the cell ends at
+    // the cell and grows back into its block — and (B) gives up its
+    // letter gaps, then narrows, only once it would leave the block
+    // ([timelineWordSetOnto], [timelineBlockWordLayout]).
+    final paper = timelineRowPaperExtent(crossAxisExtent);
+    final lastCellStart = _edge(label.endIndexExclusive - 1);
+    final slot = (
+      axis: axis,
+      room: rectAlong(
+        axis,
+        along: (from: blockStart, to: blockEnd),
+        across: (from: 0, to: paper),
+      ),
+      cellStart: lastCellStart,
+      cellExtent: blockEnd - lastCellStart,
+      growth: TimelineBlockWordGrowth.towardBlockStart,
+      acrossAlignment: 1.0,
+    );
+    final set = timelineWordSetOnto(
+      label.text,
+      labelStyle.copyWith(color: inkFor(label)),
+      slot.room.width,
+    );
+    final layout = timelineBlockWordLayout(set.glyph.size, slot);
+    return (
+      block: rectAlong(
         axis,
         along: (from: blockStart, to: blockEnd),
         across: (from: 0, to: crossAxisExtent),
-      );
-      canvas.save();
-      canvas.clipRect(blockRect);
-      // R10: CENTRED on the block's last cell along the frame axis, and
-      // pushed to the far end of the cross axis — the paper's far edge, a
-      // seam short of the row's (I-44): the timeline's bottom, the X-sheet's
-      // right. The cross axis is what keeps the badge clear of the cel
-      // name, which centres in the cell.
-      // ↩️F-96: centred while it fits; a number wider than the cell ends at
-      // the cell and grows back into its block — and (B) gives up its
-      // letter gaps, then narrows, only once it would leave the block
-      // ([timelineWordSetOnto], [timelineBlockWordLayout]).
-      final paper = timelineRowPaperExtent(crossAxisExtent);
-      final lastCellStart = _edge(label.endIndexExclusive - 1);
-      final slot = (
-        axis: axis,
-        room: rectAlong(
-          axis,
-          along: (from: blockStart, to: blockEnd),
-          across: (from: 0, to: paper),
-        ),
-        cellStart: lastCellStart,
-        cellExtent: blockEnd - lastCellStart,
-        growth: TimelineBlockWordGrowth.towardBlockStart,
-        acrossAlignment: 1.0,
-      );
-      final set = timelineWordSetOnto(
-        label.text,
-        style.copyWith(color: inkFor(label)),
-        slot.room.width,
-      );
-      final layout = timelineBlockWordLayout(set.glyph.size, slot);
-      paintFittedText(canvas, set.glyph, layout.origin, layout.fit);
-      canvas.restore();
-    }
+      ),
+      glyph: set.glyph,
+      origin: layout.origin,
+      fit: layout.fit,
+    );
   }
 
   @override
