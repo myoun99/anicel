@@ -991,7 +991,7 @@ void main() {
   test(
     'clone candidates across bodies do not grow past the round\'s count',
     () {
-      final hits = cloneCandidates(cloneBodies('lib'), minTokens: 40);
+      final hits = cloneCandidates(_bodies, minTokens: 40);
       expect(
         hits.length,
         lessThanOrEqualTo(ceiling),
@@ -1006,6 +1006,111 @@ void main() {
         reason:
             'the ceiling is slack — lower it to ${hits.length} so the '
             'ratchet keeps its bite',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
+
+  _nearMissCopiesHoldTheirCeiling();
+}
+
+/// Every body under `lib/` (`lib/dev/` excluded), parsed once for both
+/// ceilings: a top-level final is read the first time a test asks for it,
+/// and the parse is the longer half of either scan (15 s on the main PC).
+final _bodies = cloneBodies('lib');
+
+/// 🚨NEAR-MISS COPIES (Type-3) — the third layer of card
+/// copies-caught-the-professional-way (유저 12-04: 「따로구현이 몇번째인지
+/// 모르겠는데 사본래칫 작동하고있는거맞나」 → 「사본같은건 프로들방식대로
+/// 잡고」).
+///
+/// The ceiling above sees a copy only while one stretch of 40 tokens stays
+/// unbroken in both bodies. A body pasted and then changed every few lines
+/// — a name, a guard, a step added — leaves no such stretch and was never
+/// counted. This counts pairs of bodies, each 40+ tokens and carrying an
+/// algorithm, whose longest common subsequence of tokens is at least 70% of
+/// the longer one: NiCad's measure, on the run scan's bodies
+/// ([nearCloneCandidates]; its defaults are this reading, so
+/// `dart tool/refactor/near_clones.dart` with no flags prints the list this
+/// counts). Same discipline as above: a CANDIDATE, judged by reading; the
+/// count may not rise; a session that raises it names the pair here with
+/// what the reading found, and one that lowers it follows it down.
+/// ⛔No slack below the ceiling: with slack, a copy merged elsewhere would
+/// let a new paste in unseen.
+///
+/// 🔬The reading was chosen by measurement (2026-12-04, over `7625b73ad`):
+///
+///     names folded, as the run scan reads      2654 at 70%   579 at 80%
+///     names kept                                474 at 70%   185 at 80%
+///     names kept, bodies carrying an algorithm  242 at 70%    80 at 80%
+///     (the last: 754 at 60%, 425 at 65%, 137 at 75%, 23 at 90%)
+///
+/// Folded names make every loop of one shape alike — no one can read a
+/// ledger of 2654. A pasted body keeps most of its names, and two bodies of
+/// one shape do not; a body with no control flow and fewer than three
+/// operators (a widget's argument list, a field reset list) is a shape, as
+/// the run scan already rules ([_carriesAnAlgorithm]).
+///
+/// 🔬Recall, on the tree of 12-01 (`cf836d1b2^`, 251 pairs): the two copy
+/// families merged since were both on the list —
+///   - the cut found by walking the current timeline's tracks by hand
+///     (`LayerController._findCutOrNull`, `TimelineController.
+///     _findCutOrNull`, `EditorSessionManager.activeCutOrNull`, the
+///     storyboard legend's `_legendLayers`: 82%, 78%, 74%, 71%), merged on
+///     12-03 by `62b799804`;
+///   - the frame grid stack's wash, norishiro line and end line, each
+///     riding a trim for itself (89%, 79%, 79%), merged on 12-03 by
+///     `6b331c631` — the run ceiling saw them only when the device grid
+///     made two of them a run (80 → 81).
+/// At 80% one pair of each family is listed; at 70% every member is.
+/// ⚠️Out of reach: copies that share a fact rather than a text. The pairs
+/// that opened the card are 25–26% alike; the first two layers count those
+/// (`a_session_state_is_read_through_its_owner_test`,
+/// `a_law_material_is_used_where_the_law_is_test`).
+///
+/// 🔬Precision, every tenth pair of the 242 from the tenth (17 read):
+///   - 7 one algorithm spelled twice — which clipboard a board takes,
+///     spelled in each verb (`cutRun`, `copyFrame`); a grip's drag summed,
+///     turned to frames and told on change (`_BlockEdgeGripState.
+///     _updateDrag`, `_TimelineRowEditChromeLayerState._updateGripDrag`);
+///     a seat's label row and its lanes, conte and SE (`_conteRowsFor`,
+///     `_seRowsFor`); a layer found by id by hand
+///     (`isSyncedAttachedLayerId`, `PixelVerbs._standingLayer`); the
+///     tracks walked to find where a layer lives (`Standing._homeOf`,
+///     `TrackSeDisplay.trackSeAnywhere`); the first free numbered name
+///     (`freeCustomId`, `nextFolderName`); a slider row spelled beside the
+///     table that builds the others (`_LetterRows._bar`,
+///     `_BoxRows._linePitch`);
+///   - 4 borderline — the law shared and the glue around it twice
+///     (`containRect`'s guard and size, a preview's and a commit's guard,
+///     a decoder's percent read with its own bounds, a rect turned into a
+///     record);
+///   - 6 a scaffold only (a typed buffer mapped, two searches, argument
+///     checks, a fold over entries).
+/// About the same in the 80%+ band (3 / 2 / 2 of 7) as below it
+/// (4 / 2 / 4 of 10): the threshold buys recall, so it sits at 70%.
+void _nearMissCopiesHoldTheirCeiling() {
+  const ceiling = 242;
+
+  test(
+    'near-miss copies across bodies do not grow past their count',
+    () {
+      final hits = nearCloneCandidates(_bodies);
+      expect(
+        hits.length,
+        lessThanOrEqualTo(ceiling),
+        reason:
+            'a body was pasted and changed instead of shared — name the pair '
+            'near_clones.dart lists over master here, with what the reading '
+            'found; the most alike now:\n'
+            '${hits.take(12).map((h) => h.describe()).join('\n')}',
+      );
+      expect(
+        hits.length,
+        ceiling,
+        reason:
+            'near-miss copies went — lower the ceiling to ${hits.length} so '
+            'the ratchet keeps its bite',
       );
     },
     timeout: const Timeout(Duration(minutes: 5)),
