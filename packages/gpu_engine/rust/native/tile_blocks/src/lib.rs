@@ -46,8 +46,10 @@
 //! of which the phases the VM records came to 12–15 ms; the UI isolate's
 //! samples stood in the heap's free (`NtFreeVirtualMemory` ·
 //! `RtlSizeHeap`), and its longest stops were 225–389 ms. Handed off, the
-//! same park (one run each way): the six collections 70.5–115.7 ms, 461 ms
-//! in all → 12.4–32.0 ms, 95 ms; the longest stop 256 → 108 ms.
+//! same park (one run before, two after): its collections 70.5–115.7 ms,
+//! 461 ms in all → 12.2–32.0 ms, 81 · 95 ms; the longest stop 256 → 108 ·
+//! 208 ms, and in that 208 ms no collection ran nor anything the VM
+//! records on the UI isolate (⚠️not found what).
 //! ↩️Till then the collector's thread gave each block back itself.
 //!
 //! The allocator is asked from any thread, and the books are behind one
@@ -121,7 +123,10 @@ fn read_of(size: i64, read: impl Fn(&Book) -> i64) -> i64 {
 /// as addresses — the freeing thread's to give back ([`free_given_back`]).
 static GIVEN_BACK: Mutex<Vec<usize>> = Mutex::new(Vec::new());
 
-/// Wakes the freeing thread as [`GIVEN_BACK`] stops being empty.
+/// Wakes the freeing thread at each block handed to it — a word to no one
+/// while it is giving back a turn's. ↩️Woken only as [`GIVEN_BACK`] stopped
+/// being empty, no test could tell a wake missed: the tests free beside
+/// each other, and another's block woke it.
 static GIVEN: Condvar = Condvar::new();
 
 /// Whether the freeing thread runs: started by the first block laid, so
@@ -237,11 +242,8 @@ pub unsafe extern "C" fn qa_tile_free(pixels: *mut c_void) {
     };
     book_of(&mut books(), size).held -= 1;
     if FREER.get() == Some(&true) {
-        let mut given = given_back();
-        given.push(head as usize);
-        if given.len() == 1 {
-            GIVEN.notify_one();
-        }
+        given_back().push(head as usize);
+        GIVEN.notify_one();
         return;
     }
     // SAFETY: the caller's no longer.
