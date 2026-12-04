@@ -1205,12 +1205,9 @@ class ExportFrameRenderer {
   /// I-65-Q11).
   CameraView _viewFor(Cut cut, int frameIndex, ExportSizeMode mode) =>
       switch (mode) {
-        ExportSizeMode.camera => (
-          pose: session.camera.cameraPoseForCut(
-            _cutForRender(cut),
-            frameIndex,
-          ),
-          frameSize: session.camera.cameraFrameSize,
+        ExportSizeMode.camera => session.camera.cameraViewForCut(
+          _cutForRender(cut),
+          frameIndex,
         ),
         ExportSizeMode.canvas => cameraViewOver(cut.canvasSize.canvasRect),
       };

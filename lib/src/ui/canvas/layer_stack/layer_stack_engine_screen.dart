@@ -165,8 +165,10 @@ final class EngineStackScreen {
 
   /// The kept frame through [viewport] at [devicePixelRatio] onto [target]
   /// of [size] texels, columns by rows, one a device pixel — the camera a
-  /// view's content stands under ([applyViewportTransform]), its pan snapped
-  /// to whole device pixels — the view's corner on the texel [corner] of
+  /// view's content stands under ([applyViewportTransform]), landed as
+  /// [landing] says ([landedViewport]: its pan snapped to whole device
+  /// pixels, or where it falls: fitted for the canvas seen through no
+  /// camera) — the view's corner on the texel [corner] of
   /// it, columns by rows: a target that holds room around its view stands
   /// the view inside (`_RenderFrameScreen`). Its work is handed to the
   /// engine, waited for by none ([GpuScreen.show]).
@@ -253,6 +255,7 @@ final class EngineStackScreen {
     (int, int) size, {
     required CanvasViewport viewport,
     required double devicePixelRatio,
+    required PictureLanding landing,
     (int, int) corner = (0, 0),
     (int, int, int, int)? holding,
     GpuSurface? last,
@@ -265,6 +268,7 @@ final class EngineStackScreen {
     final through = _throughOf(
       viewport,
       devicePixelRatio,
+      landing,
       corner,
       size,
       ground,
@@ -539,9 +543,11 @@ const double _cameraSteps = 1048576;
 double _onTheGrid(double value) =>
     (value * _cameraSteps).roundToDouble() / _cameraSteps;
 
-/// The camera through [viewport] at [devicePixelRatio] onto a target of
-/// [size] texels, the view's corner on its texel [corner], the frame
-/// laid over [ground] ([EngineStackScreen.show]).
+/// The camera through [viewport] at [devicePixelRatio], landed as [landing]
+/// says ([landedViewport]) and read in the mode its scale's law gives it
+/// ([filterQualityLanded]), onto a target of [size] texels, the view's
+/// corner on its texel [corner], the frame laid over [ground]
+/// ([EngineStackScreen.show]).
 ///
 /// 🚨ON THE ENGINE'S GRID, ITS PAN WHOLE TEXELS OF IT: every entry is one
 /// the engine reads as it is ([_onTheGrid]), and what moves with the pan
@@ -562,11 +568,14 @@ double _onTheGrid(double value) =>
 _Through _throughOf(
   CanvasViewport viewport,
   double devicePixelRatio,
+  PictureLanding landing,
   (int, int) corner,
   (int, int) size,
   int ground,
 ) {
-  final snapped = renderSnappedViewport(viewport, devicePixelRatio);
+  // Landed smooth, the pan keeps its part of a texel: what is left of it
+  // once its whole texels are taken off is the camera's own move below.
+  final snapped = landedViewport(viewport, devicePixelRatio, landing);
   final camera = viewportInverseTransformMatrix(snapped).storage;
   // A texel is a device pixel, the camera's unit a logical one.
   final per = 1 / devicePixelRatio;
@@ -593,7 +602,7 @@ _Through _throughOf(
       gridD,
       ownY - gridC * atX - gridD * atY,
     ],
-    mode: gpuSamplingOf(filterQualityForDisplayScale(scale)),
+    mode: gpuSamplingOf(filterQualityLanded(scale, landing)),
     size: size,
     at: (atX, atY),
     ground: ground,

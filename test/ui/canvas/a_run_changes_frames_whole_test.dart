@@ -1,3 +1,4 @@
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'dart:ui' as ui;
 
@@ -178,6 +179,7 @@ void main() {
       picture: at(cel, paintPaper: paintPaper),
       nodes: frameOf(cel),
       viewport: viewport ?? CanvasViewport(),
+      landing: PictureLanding.fitted,
     ),
   );
 
@@ -199,6 +201,7 @@ void main() {
       picture: at(cel, of: of),
       nodes: frameOf(cel),
       viewport: CanvasViewport(),
+      landing: PictureLanding.fitted,
       laysWhatItMisses: true,
       wholeFrames: false,
     ),
@@ -215,6 +218,7 @@ void main() {
           picture: at(cel),
           nodes: frameOf(cel),
           viewport: CanvasViewport(),
+          landing: PictureLanding.fitted,
           laysWhatItMisses: true,
         ),
       );

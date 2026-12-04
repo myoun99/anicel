@@ -2,14 +2,16 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../../core/display_filter.dart' show PictureLanding;
 import '../../models/canvas_viewport.dart';
 import '../engine_screen_texture.dart' show PicturesLeftUp;
 import '../told_outside_the_build.dart';
 import 'viewport_canvas_transform.dart';
 
 /// The whole device pixels a picture drawn through [drawnFor] is moved by
-/// to stand where the view [now] lays it, on a screen of [devicePixelRatio]
-/// — null where the view has zoomed, turned or flipped since: the picture
+/// to stand where the view [now] lays it, on a screen of [devicePixelRatio],
+/// a picture landed as [landing] says ([landedViewport]) — null where the
+/// view has zoomed, turned or flipped since: the picture
 /// stands as drawn till the next is up. Moved with the view there, it would
 /// be shown stretched or turned by Flutter meanwhile.
 ///
@@ -17,9 +19,10 @@ import 'viewport_canvas_transform.dart';
 (double, double)? panSince(
   CanvasViewport drawnFor,
   CanvasViewport now,
-  double devicePixelRatio,
-) {
-  final snapped = renderSnappedViewport(now, devicePixelRatio);
+  double devicePixelRatio, {
+  required PictureLanding landing,
+}) {
+  final snapped = landedViewport(now, devicePixelRatio, landing);
   if (drawnFor.copyWith(panX: snapped.panX, panY: snapped.panY) != snapped) {
     return null;
   }

@@ -199,8 +199,15 @@ class _LiveCelScreenState extends State<LiveCelScreen> implements _FrameFeed {
     (int, int) size,
     _OnTheTexture on,
   ) {
-    final (:viewport, :devicePixelRatio, :corner, :holding, :last, ground: _) =
-        on;
+    final (
+      :viewport,
+      :devicePixelRatio,
+      :landing,
+      :corner,
+      :holding,
+      :last,
+      ground: _,
+    ) = on;
     final screen = _screen();
     if (_held == null) {
       final lay = _wholeLays += 1;
@@ -216,6 +223,7 @@ class _LiveCelScreenState extends State<LiveCelScreen> implements _FrameFeed {
       size,
       viewport: viewport,
       devicePixelRatio: devicePixelRatio,
+      landing: landing,
       corner: corner,
       holding: holding,
       last: last,
@@ -280,6 +288,8 @@ class _LiveCelScreenState extends State<LiveCelScreen> implements _FrameFeed {
       cut: widget.cel.cutId,
       viewport: widget.viewport,
       panelsView: widget.viewport,
+      // A cel drawn on live is the canvas's, seen through no camera.
+      landing: PictureLanding.fitted,
       devicePixelRatio: EffectiveDevicePixelRatio.of(context),
       panel: widget.panel,
       repaint: Listenable.merge([_repaint, _frame.changes]),

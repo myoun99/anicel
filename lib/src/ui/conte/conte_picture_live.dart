@@ -5,6 +5,7 @@ import '../../models/bitmap_surface.dart';
 import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
 import '../../models/sheet_marks.dart';
+import '../../services/camera_frame_corners.dart' show CameraView;
 import '../canvas/bitmap_surface_painter.dart';
 import '../canvas/canvas_zoom_scale.dart';
 import '../playback/frame_picture_view.dart';
@@ -111,7 +112,7 @@ class ContePictureLive extends StatelessWidget {
                 laid,
                 effectiveRatio,
               ),
-              child: _composite(picture, _onTheRaster(picture, raster)),
+              child: _composite(picture, raster),
             ),
           ),
           Positioned.fill(child: _cameraWorkOf(picture)),
@@ -120,19 +121,21 @@ class ContePictureLive extends StatelessWidget {
     );
   }
 
-  /// Where [picture]'s print lays the canvas on its [raster], in the box's
-  /// logical pixels ([panelViewOnRaster]).
-  CanvasViewport _onTheRaster(ContePicture picture, CanvasSize raster) =>
+  /// What [picture]'s print is shot through ([panelView]): the camera at
+  /// its frame, or the canvas its cell's moving camera sweeps — and how
+  /// what it shoots lands, the print's as the live one's.
+  CameraView _printView(ContePicture picture) => panelView(
+    session,
+    picture.cut,
+    picture.frame,
+    picture.mark.canvasRegion,
+  );
+
+  /// Where the print shot through [view] lays the canvas on its [raster],
+  /// in the box's logical pixels ([panelViewOnRaster]).
+  CanvasViewport _onTheRaster(CameraView view, CanvasSize raster) =>
       CanvasZoomScale(effectiveRatio).fromDevice(
-        panelViewOnRaster(
-          panelView(
-            session,
-            picture.cut,
-            picture.frame,
-            picture.mark.canvasRegion,
-          ),
-          raster,
-        ),
+        panelViewOnRaster(view, raster),
       );
 
   /// [picture]'s camera work written again over it, inside its shot.
@@ -151,11 +154,12 @@ class ContePictureLive extends StatelessWidget {
     ),
   );
 
-  /// What [picture]'s raster holds: the frame's ground, and its canvas
-  /// composited where [onTheRaster] lays it — the canvas into the raster —
-  /// cut to the canvas's outline.
-  Widget _composite(ContePicture picture, CanvasViewport onTheRaster) {
+  /// What [picture]'s [raster] holds: the frame's ground, and its canvas
+  /// composited where its print lays it ([_onTheRaster]) — the canvas into
+  /// the raster —, landed as the print lands, cut to the canvas's outline.
+  Widget _composite(ContePicture picture, CanvasSize raster) {
     final window = picture.window;
+    final view = _printView(picture);
     final drawn = session.editingCanvas.stackAt(
       cut: picture.cut,
       frameIndex: picture.frame,
@@ -171,7 +175,8 @@ class ContePictureLive extends StatelessWidget {
       // one picture (F-533-Q8).
       picture: panelFrame(picture.cut, picture.frame),
       nodes: drawn.nodes,
-      viewport: onTheRaster,
+      viewport: _onTheRaster(view, raster),
+      landing: view.landing,
       live: (
         activeSurfacePainter: BitmapSurfacePainter(
           surface: surfaceOf(picture),

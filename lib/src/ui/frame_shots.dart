@@ -124,9 +124,10 @@ ui.Image pictureOfLaid(GpuShown laid) => pictureOf(
 /// 맞출필요는없어 … 바뀌고 나서만 동일하면되」): a panel's print, a film's
 /// frame, a still, a layered file's row, a cel. Each is the picture the
 /// engine keeps of the frame, as the canvas shows it ([EngineStackScreen
-/// .show]: the view snapped, the display's filter for the scale) — so a
-/// still and a panel through one view on one paper are one picture, to the
-/// byte. ↩️An export composited its rows again on Flutter, each through the
+/// .show]: the view landed as [view] says — the camera's look through the
+/// camera, snapped over the canvas itself ([CameraView.landing]) — and read
+/// by its scale's filter) — so a still and a panel through one view on one
+/// paper are one picture, to the byte. ↩️An export composited its rows again on Flutter, each through the
 /// camera (`CameraFrameRenderService.renderThroughCamera`), and a panel's
 /// picture came out a few levels apart from the still beside it.
 ///
@@ -288,7 +289,13 @@ Future<GpuShown> _oneShot(
     final size = (output.width, output.height);
     Future<void> showOn(GpuSurface onto) async {
       if (picture != null) {
-        picture.show(onto, size, viewport: onTheRaster, devicePixelRatio: 1);
+        picture.show(
+          onto,
+          size,
+          viewport: onTheRaster,
+          devicePixelRatio: 1,
+          landing: view.landing,
+        );
       } else {
         final screen = EngineStackScreen(tools.composite, tools.letters);
         try {
@@ -298,7 +305,13 @@ Future<GpuShown> _oneShot(
             () => screen.compose(asItStands!.frame),
             discard: (round) => round.ignore(),
           );
-          screen.show(onto, size, viewport: onTheRaster, devicePixelRatio: 1);
+          screen.show(
+            onto,
+            size,
+            viewport: onTheRaster,
+            devicePixelRatio: 1,
+            landing: view.landing,
+          );
         } finally {
           screen.free();
         }
@@ -321,7 +334,12 @@ Future<GpuShown> _oneShot(
       made,
       shown,
       cut: cutsToTheCanvas
-          ? canvasCutOnScreen(frame.cut.canvasSize, onTheRaster, 1)
+          ? canvasCutOnScreen(
+              frame.cut.canvasSize,
+              onTheRaster,
+              1,
+              view.landing,
+            )
           : null,
     );
     if (over != null) {

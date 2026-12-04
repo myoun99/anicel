@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/services/playback/frame_demand.dart' show FrameGhosts;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
@@ -256,6 +257,7 @@ void main() {
               ]
             : rows,
         viewport: shot?.frameView ?? view,
+        landing: shot?.landing ?? PictureLanding.fitted,
         live: live == null
             ? null
             : (
@@ -289,6 +291,7 @@ void main() {
     pictures: road,
     cameraFrameSize: canvasSize,
     cameraViewEnabled: throughTheCamera,
+    cameraLanding: PictureLanding.fitted,
     cameraPoseOf: (_, _) => atRest,
     viewport: view,
     background: paper,
@@ -428,6 +431,11 @@ void main() {
 
   /// The camera at rest seen through [view]: what a cut's run through it
   /// draws.
+  ///
+  /// Landed fitted, as the canvas standing still is: under the one law the
+  /// run is the canvas's picture to the pixel. A camera whose look is
+  /// smooth lands it apart by design (F-652-Q1 — `a_camera_shot_lands_where_
+  /// the_camera_puts_it_test.dart`).
   CameraShotAt shotAtRest(CanvasViewport view) => (
     pose: atRest,
     frameSize: canvasSize,
@@ -435,6 +443,7 @@ void main() {
       view,
       cameraProjectionMatrix(atRest, canvasSize),
     ),
+    landing: PictureLanding.fitted,
   );
 
   const ratios = [1.0, 1.25, 1.5];

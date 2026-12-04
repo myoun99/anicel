@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/native/app_gpu_engine.dart';
 import 'package:anicel/src/native/engine_letters.dart';
@@ -45,12 +46,14 @@ final class EngineScreenPins {
   late final NativeCallWatch _watch;
 
   /// What a screen of [composite]'s shows of [frame] through [viewport] —
-  /// at rest where none —, [size] texels, one a device pixel: its
+  /// at rest where none —, landed as [landing] says — as the canvas lands
+  /// where nothing says —, [size] texels, one a device pixel: its
   /// fingerprint. The screen and its target are freed at the test's end.
   int shown(
     StackedFrame frame, {
     required (int, int) size,
     CanvasViewport? viewport,
+    PictureLanding landing = PictureLanding.fitted,
   }) {
     _watch.step('composing a frame on a screen');
     final screen = EngineStackScreen(composite, letters);
@@ -65,6 +68,7 @@ final class EngineScreenPins {
       size,
       viewport: viewport ?? CanvasViewport(),
       devicePixelRatio: 1,
+      landing: landing,
     );
     _watch.step('taking what it shows');
     final shown = target.fingerprint();

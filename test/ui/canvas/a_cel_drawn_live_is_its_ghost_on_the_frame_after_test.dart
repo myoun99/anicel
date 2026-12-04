@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/services/playback/frame_demand.dart' show FrameGhosts;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
@@ -146,6 +147,7 @@ void main() {
             ),
         ],
         viewport: CanvasViewport(zoom: zoom),
+        landing: PictureLanding.fitted,
         laysWhatItMisses: true,
         wholeFrames: false,
         drawnLive: drawnLive,

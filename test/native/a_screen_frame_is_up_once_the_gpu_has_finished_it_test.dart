@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart' show ClipPathLayer, TextureLayer;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
@@ -539,6 +540,7 @@ void main() {
                         picture: picture,
                         nodes: nodes,
                         viewport: view,
+                        landing: PictureLanding.fitted,
                         laysWhatItMisses: true,
                         wholeFrames: false,
                       ),

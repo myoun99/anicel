@@ -11,6 +11,7 @@ import 'dart:ui' show Color;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
@@ -178,7 +179,13 @@ void main() {
     );
     final before = debugKernelsCompiledHere;
     final composed = screen.compose(frame);
-    screen.show(target, view, viewport: CanvasViewport(), devicePixelRatio: 1);
+    screen.show(
+      target,
+      view,
+      viewport: CanvasViewport(),
+      devicePixelRatio: 1,
+      landing: PictureLanding.fitted,
+    );
     final shown = appGpuEngine.done();
     await composed;
     await shown;

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/core/sync_image_upload.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -122,6 +123,7 @@ class _OnScreen extends CustomPainter {
         (columns, rows),
         viewport: viewport,
         devicePixelRatio: devicePixelRatio,
+        landing: PictureLanding.fitted,
       );
       final image = pictureOf(PremultipliedRows(target.read(), columns, rows));
       canvas

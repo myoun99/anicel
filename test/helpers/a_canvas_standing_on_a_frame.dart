@@ -11,6 +11,7 @@ import 'package:flutter/rendering.dart'
         RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpu_engine/gpu_engine.dart' show GpuSurface;
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/core/floor_math.dart';
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
@@ -105,6 +106,7 @@ FramePictureView standingOn(
   picture: picture,
   nodes: nodes,
   viewport: viewport,
+  landing: PictureLanding.fitted,
   live: live,
   laysWhatItMisses: true,
   wholeFrames: false,
@@ -389,6 +391,7 @@ Uint8List pixelsOfPicture(EngineFramePicture picture, ui.Rect world) =>
         size,
         viewport: viewport,
         devicePixelRatio: 1,
+        landing: PictureLanding.fitted,
       ),
     );
 
@@ -466,6 +469,7 @@ Uint8List pixelsOfFrame(StackedFrame frame, ui.Rect world, {double zoom = 1}) {
         size,
         viewport: viewport,
         devicePixelRatio: 1,
+        landing: PictureLanding.fitted,
       ),
       zoom: zoom,
     );

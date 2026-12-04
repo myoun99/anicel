@@ -808,6 +808,7 @@ class _InteractiveCanvasBuild {
         floats,
         frame,
         panelsView: shot == null ? null : viewport,
+        landing: shot?.landing ?? PictureLanding.fitted,
       ),
     );
   });
@@ -842,6 +843,7 @@ class _InteractiveCanvasBuild {
       pose: camera.poseOf(cut, frameIndex),
       frameSize: camera.frameSize,
       frameView: look.frameViewThrough(viewport, cut, frameIndex),
+      landing: session.camera.shotLanding,
     );
   }
 
@@ -851,6 +853,7 @@ class _InteractiveCanvasBuild {
     CanvasFloats floats,
     _HostFrame frame, {
     required CanvasViewport? panelsView,
+    required PictureLanding landing,
   }) {
     final session = frame.session;
     final cut = session.activeCutOrNull;
@@ -905,6 +908,7 @@ class _InteractiveCanvasBuild {
       nodes: nodes,
       viewport: viewport,
       panelsView: panelsView,
+      landing: landing,
       // Standing, the canvas draws the row a pen is on live — TS1: the
       // selection's float in that row's slot, so the rows above it occlude
       // the live preview the way they occlude the landed pixels, and a
@@ -1003,6 +1007,8 @@ class _InteractiveCanvasBuild {
     picture: ghosts,
     nodes: nodes,
     viewport: viewport,
+    // Ghosts lie over a canvas that stands, seen through no camera.
+    landing: PictureLanding.fitted,
     laysWhatItMisses: true,
     wholeFrames: false,
     drawnLive: drawnLive,

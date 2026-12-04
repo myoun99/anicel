@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/display_filter.dart' show PictureLanding;
 import '../../models/camera_pose.dart';
 import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
@@ -68,6 +69,7 @@ class CanvasTrackStackView extends StatelessWidget {
     required this.pictures,
     required this.cameraFrameSize,
     required this.cameraPoseOf,
+    required this.cameraLanding,
     this.cameraViewEnabled = true,
     this.run,
     this.viewport,
@@ -114,6 +116,11 @@ class CanvasTrackStackView extends StatelessWidget {
 
   final CanvasSize cameraFrameSize;
   final CameraPose Function(Cut cut, int frameIndex) cameraPoseOf;
+
+  /// How a cut's picture seen through the camera lands on the screen
+  /// (`Camera.shotLanding`, F-652-Q1) — its picture and its cut alike
+  /// ([CameraShotAt.landing]).
+  final PictureLanding cameraLanding;
 
   /// Null where this view's cuts make what they lack themselves
   /// ([FramePictureView.laysWhatItMisses]): a parked frame, an O.L partner
@@ -252,6 +259,7 @@ class CanvasTrackStackView extends StatelessWidget {
               view,
               cameraProjectionMatrix(pose, cameraFrameSize),
             ),
+            landing: cameraLanding,
           );
     PlaybackFramePainter painter({required bool under}) => PlaybackFramePainter(
       canvasSize: cut.canvasSize,
@@ -349,6 +357,7 @@ class CanvasTrackStackView extends StatelessWidget {
               nodes: stackOf(cut, localFrame),
               viewport: shot?.frameView ?? view,
               panelsView: shot == null ? null : view,
+              landing: shot?.landing ?? PictureLanding.fitted,
               // A run's frames are made ahead of it by its warmer; parked, a
               // cut makes what it lacks — and a drag parks one frame after
               // another, so a cut shows its last whole frame until the next

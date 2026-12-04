@@ -45,6 +45,7 @@ import '../services/persistence/photo_picker.dart' show PhotoPicker;
 import '../services/persistence/app_accent_settings_store.dart';
 import '../services/persistence/app_camera_path_settings_store.dart';
 import '../services/persistence/app_frame_count_settings_store.dart';
+import '../services/persistence/app_camera_look_settings_store.dart';
 import '../services/persistence/app_frame_grid_settings_store.dart';
 import '../services/persistence/app_onion_skin_settings_store.dart';
 import '../services/persistence/app_pixel_verb_settings_store.dart';
@@ -306,6 +307,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     uiScaleStore: _unlessTesting(AppUiScaleStore.new),
     onionSkinSettingsStore: _unlessTesting(AppOnionSkinSettingsStore.new),
     frameGridSettingsStore: _unlessTesting(AppFrameGridSettingsStore.new),
+    cameraLookSettingsStore: _unlessTesting(AppCameraLookSettingsStore.new),
     frameCountSettingsStore: _unlessTesting(AppFrameCountSettingsStore.new),
     cameraPathSettingsStore: _unlessTesting(AppCameraPathSettingsStore.new),
     pixelVerbSettingsStore: _unlessTesting(AppPixelVerbSettingsStore.new),

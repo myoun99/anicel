@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/models/camera_pose.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -29,6 +30,7 @@ void main() {
     pose: CameraPose(center: CanvasPoint(x: 20, y: 15)),
     frameSize: const CanvasSize(width: 40, height: 30),
     frameView: CanvasViewport(),
+    landing: PictureLanding.smooth,
   );
 
   Future<void> pumpShot(WidgetTester tester, {required bool throughIt}) {

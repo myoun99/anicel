@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart' show ChangeNotifier, Listenable;
 import 'package:gpu_engine/gpu_engine.dart';
 
+import '../../core/display_filter.dart' show PictureLanding;
 import '../../core/once_a_microtask.dart';
 import '../../core/one_pass_at_a_time.dart';
 import '../../core/pin_counts.dart';
@@ -45,15 +46,17 @@ class EngineFramePicture extends ChangeNotifier {
   /// Whether the store has let it go: no edit is composed into it again.
   bool get gone => _gone;
 
-  /// The picture through [viewport] at [devicePixelRatio] onto [target] of
-  /// [size] texels, the view's corner on its texel [corner], what it holds
-  /// on the texels [holding], [last] the target the frame before was drawn
-  /// on, laid over [ground] ([EngineStackScreen.show]).
+  /// The picture through [viewport] at [devicePixelRatio], landed as
+  /// [landing] says, onto [target] of [size] texels, the view's corner on
+  /// its texel [corner], what it holds on the texels [holding], [last] the
+  /// target the frame before was drawn on, laid over [ground]
+  /// ([EngineStackScreen.show]).
   void show(
     GpuSurface target,
     (int, int) size, {
     required CanvasViewport viewport,
     required double devicePixelRatio,
+    required PictureLanding landing,
     (int, int) corner = (0, 0),
     (int, int, int, int)? holding,
     GpuSurface? last,
@@ -63,6 +66,7 @@ class EngineFramePicture extends ChangeNotifier {
     size,
     viewport: viewport,
     devicePixelRatio: devicePixelRatio,
+    landing: landing,
     corner: corner,
     holding: holding,
     last: last,

@@ -4,7 +4,6 @@ import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
 import '../../models/brush_frame_key.dart';
 import '../../models/brush_history_policy.dart';
-import '../../models/camera_pose.dart';
 import '../../models/canvas_size.dart';
 import '../../models/conte/conte_page_marks.dart'
     show conteCameraMarksOf, contePictureOf;
@@ -35,12 +34,11 @@ import '../storyboard_layer_policy.dart';
 
 /// What a picture window asks of the project the conte prints — the
 /// session's own answers, so the pen and the printed picture read one
-/// project: the cut, the cel's key, the camera at a frame and its frame.
+/// project: the cut, the cel's key and the camera at a frame.
 typedef ContePictureProject = ({
   Cut? Function(CutId cutId) cutOf,
   BrushFrameKey Function(Cut cut, LayerId layerId, FrameId frameId) celKeyOf,
-  CameraPose Function(Cut cut, int frameIndex) cameraPoseOf,
-  CanvasSize cameraFrameSize,
+  CameraView Function(Cut cut, int frameIndex) cameraViewOf,
   // The cel a picture of a cell with no block draws into, the conte row it
   // is on and the cut the picture draws through — named before it exists
   // (`AutoFrameForStroke.conteCelFor`); null for a cut with a block.
@@ -135,10 +133,7 @@ ContePicture? _pictureOf(
   final mark = contePictureOf(cell, page.metrics);
   final shown = mark.frame;
   final placement = layerPlacementAt(cut: cut, layer: layer, frameIndex: frame);
-  final camera = (
-    pose: project.cameraPoseOf(cut, frame),
-    frameSize: project.cameraFrameSize,
-  );
+  final camera = project.cameraViewOf(cut, frame);
   final canvasToPaper = conteCanvasToPaper(mark, camera);
   // The cell, not the drawing: a drawing exposed twice is two pictures.
   final id = 'picture-${cell.cutId}-${cell.source.startFrame}';
@@ -187,16 +182,14 @@ Matrix4 conteCanvasToPaper(SheetPicture mark, CameraView camera) {
 List<SheetPictureOverInk> contePicturesOverInk(
   ContePageLayout page, {
   required Cut? Function(CutId cutId) cutOf,
-  required CameraPose Function(Cut cut, int frameIndex) cameraPoseOf,
-  required CanvasSize cameraFrameSize,
+  required CameraView Function(Cut cut, int frameIndex) cameraViewOf,
 }) => [
   for (final cell in page.cells)
     if (cutOf(CutId(cell.cutId)) case final cut?)
       _overInk(
         contePictureOf(cell, page.metrics),
         cut,
-        cameraPoseOf(cut, cell.source.pictureFrame),
-        cameraFrameSize,
+        cameraViewOf(cut, cell.source.pictureFrame),
       ),
 ];
 
@@ -209,20 +202,15 @@ List<SheetPictureOverInk> contePicturesOverInkIn(
   page,
   cutOf: (cutId) =>
       cutPositionOf(session.repository.requireProject(), cutId)?.cut,
-  cameraPoseOf: session.camera.cameraPoseForCut,
-  cameraFrameSize: session.camera.cameraFrameSize,
+  cameraViewOf: session.camera.cameraViewForCut,
 );
 
 SheetPictureOverInk _overInk(
   SheetPicture picture,
   Cut cut,
-  CameraPose pose,
-  CanvasSize cameraFrameSize,
+  CameraView camera,
 ) {
-  final canvasToPaper = conteCanvasToPaper(picture, (
-    pose: pose,
-    frameSize: cameraFrameSize,
-  ));
+  final canvasToPaper = conteCanvasToPaper(picture, camera);
   return (
     picture: picture,
     canvas: outlineThrough(cut.canvasSize, canvasToPaper),

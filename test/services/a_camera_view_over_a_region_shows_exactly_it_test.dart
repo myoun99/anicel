@@ -1,6 +1,7 @@
 import 'dart:ui' show Offset, Rect;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/models/camera_pose.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -104,9 +105,16 @@ void main() {
 
   test('a panel\'s picture shows the camera\'s view — or, over a region, the '
       'region', () {
-    final camera = (pose: at(80, 45), frameSize: size);
+    final camera = (
+      pose: at(80, 45),
+      frameSize: size,
+      landing: PictureLanding.smooth,
+    );
     expect(pictureView(camera, null), camera);
     const region = Rect.fromLTRB(0, 0, 320, 90);
     expect(pictureView(camera, region), cameraViewOver(region));
+    // The canvas itself, no camera of the film's: it lands as the canvas
+    // does, whatever the camera's look (F-652-Q1 「카메라를 탄 그림만」).
+    expect(cameraViewOver(region).landing, PictureLanding.fitted);
   });
 }

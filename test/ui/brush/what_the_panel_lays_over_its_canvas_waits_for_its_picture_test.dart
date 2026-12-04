@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:anicel/src/controllers/default_project_helpers.dart';
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
 import 'package:anicel/src/services/canvas_selection_region.dart';
@@ -426,14 +427,21 @@ void main() {
   });
 
   group('a picture stands', () {
+    // A picture of the canvas, landed as the canvas lands.
+    (double, double)? fittedPanSince(
+      CanvasViewport drawn,
+      CanvasViewport now,
+      double ratio,
+    ) => panSince(drawn, now, ratio, landing: PictureLanding.fitted);
+
     test('a pan away, by the whole device pixels nearest', () {
       final drawn = CanvasViewport();
       final now = CanvasViewport(panX: 10.4, panY: -6.6);
       expect(
-        viewMovedBy(drawn, panSince(drawn, now, 1)!, 1),
+        viewMovedBy(drawn, fittedPanSince(drawn, now, 1)!, 1),
         CanvasViewport(panX: 10, panY: -7),
       );
-      expect(panSince(drawn, now, 2), (21.0, -13.0));
+      expect(fittedPanSince(drawn, now, 2), (21.0, -13.0));
     });
 
     test('a turned view panned away, by the whole device pixels nearest: '
@@ -441,7 +449,7 @@ void main() {
       final drawn = CanvasViewport(rotationDegrees: 30);
       final now = CanvasViewport(rotationDegrees: 30, panX: 10.4, panY: -6.6);
       expect(
-        viewMovedBy(drawn, panSince(drawn, now, 1)!, 1),
+        viewMovedBy(drawn, fittedPanSince(drawn, now, 1)!, 1),
         CanvasViewport(rotationDegrees: 30, panX: 10, panY: -7),
       );
     });
@@ -454,7 +462,7 @@ void main() {
         CanvasViewport(rotationDegrees: 15, panX: 3, panY: 5),
         drawn.copyWith(flipHorizontal: true),
       ]) {
-        expect(panSince(drawn, now, 1), isNull, reason: '$now');
+        expect(fittedPanSince(drawn, now, 1), isNull, reason: '$now');
       }
     });
   });

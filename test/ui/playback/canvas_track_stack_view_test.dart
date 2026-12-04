@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/models/camera_instruction.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -174,6 +175,7 @@ void main() {
             pictures: picturesOf(stackOf, landings: run?.landings),
             cameraFrameSize: cameraFrameSize,
             cameraViewEnabled: cameraViewEnabled,
+            cameraLanding: PictureLanding.smooth,
             cameraPoseOf: (cut, frameIndex) =>
                 CameraPose(center: CanvasPoint(x: 4, y: 4)),
             run: switch (run) {
@@ -269,6 +271,7 @@ void main() {
                 pictures: run,
                 cameraFrameSize: cameraFrameSize,
                 cameraViewEnabled: cameraViewEnabled,
+                cameraLanding: PictureLanding.smooth,
                 cameraPoseOf: (cut, frameIndex) =>
                     CameraPose(center: CanvasPoint(x: 4, y: 4)),
                 viewport: CanvasViewport(zoom: 20),

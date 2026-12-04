@@ -53,7 +53,8 @@ import '../../services/playback/cut_frame_composite_signature.dart'
         SeNameTagRowSignature;
 import '../../services/tile_origin.dart';
 import '../text/se_name_tag_paint.dart' show seNameTagExtent;
-import '../../core/display_filter.dart' show filterQualityForDisplayScale;
+import '../../core/display_filter.dart'
+    show PictureLanding, filterQualityLanded;
 import '../../models/dirty_region.dart';
 import '../../native/app_gpu_engine.dart' show FrameKernelsToCome;
 import '../../native/composite_tree_plan.dart';

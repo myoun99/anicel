@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../models/app_camera_look_settings.dart';
 import '../models/app_frame_grid_settings.dart';
 import '../models/attached_layer_resolve.dart'
     show attachRowWearsBaseComposite;
@@ -45,6 +46,7 @@ import 'brush/brush_value_group.dart' show BrushValueBars;
 import 'brush/temporary_tool.dart';
 import '../core/collection_equality.dart' show listsMatch;
 import '../core/dev_profile.dart';
+import '../core/display_filter.dart' show PictureLanding;
 import '../core/tree_nodes.dart' show preorderNodes;
 import '../models/app_input_settings.dart' show AppInput;
 import 'brush/canvas_selection_commands.dart';
@@ -648,6 +650,9 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
         // The mark an unnamed drawing's cel number writes (F-489): the
         // letters ride the editing stack, which a pick does not notify.
         AppFrameGridSettings.settings,
+        // How a run seen through the camera view lands (F-652-Q2): the
+        // camera shot reads it as the canvas builds.
+        AppCameraLookSettings.settings,
         // The pasteboard is PROJECT data now (R3b, R28 #9 reversed): its
         // changes arrive through the session subscription above.
       ]),
@@ -781,6 +786,7 @@ class _EditorCanvasAreaState extends State<EditorCanvasArea> {
         cameraFrameSize: session.camera.cameraFrameSize,
         cameraViewEnabled: mount.cameraView,
         cameraPoseOf: session.camera.cameraPoseForCut,
+        cameraLanding: session.camera.shotLanding,
         run: mount.run,
         viewport: viewport,
         background: planes.paper,

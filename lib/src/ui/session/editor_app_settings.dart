@@ -8,6 +8,7 @@ import '../../services/input/wintab_pen_service.dart';
 import '../../services/persistence/app_accent_settings_store.dart';
 import '../../services/persistence/app_camera_path_settings_store.dart';
 import '../../services/persistence/app_frame_count_settings_store.dart';
+import '../../services/persistence/app_camera_look_settings_store.dart';
 import '../../services/persistence/app_frame_grid_settings_store.dart';
 import '../../services/persistence/app_gpu_settings_store.dart';
 import '../../services/persistence/app_onion_skin_settings_store.dart';
@@ -31,6 +32,7 @@ import '../text/app_strings.dart';
 import '../../models/app_accents.dart';
 import '../../models/camera_path_settings.dart';
 import '../../models/app_frame_count_settings.dart';
+import '../../models/app_camera_look_settings.dart';
 import '../../models/app_frame_grid_settings.dart';
 import '../../models/app_gpu_settings.dart';
 import '../../models/onion_skin_settings.dart';
@@ -74,6 +76,7 @@ class EditorAppSettings {
     AppUiScaleStore? uiScaleStore,
     AppOnionSkinSettingsStore? onionSkinSettingsStore,
     AppFrameGridSettingsStore? frameGridSettingsStore,
+    AppCameraLookSettingsStore? cameraLookSettingsStore,
     AppFrameCountSettingsStore? frameCountSettingsStore,
     AppCameraPathSettingsStore? cameraPathSettingsStore,
     AppPixelVerbSettingsStore? pixelVerbSettingsStore,
@@ -93,6 +96,7 @@ class EditorAppSettings {
        _uiScaleStore = uiScaleStore,
        _onionSkinSettingsStore = onionSkinSettingsStore,
        _frameGridSettingsStore = frameGridSettingsStore,
+       _cameraLookSettingsStore = cameraLookSettingsStore,
        _frameCountSettingsStore = frameCountSettingsStore,
        _cameraPathSettingsStore = cameraPathSettingsStore,
        _pixelVerbSettingsStore = pixelVerbSettingsStore,
@@ -115,6 +119,7 @@ class EditorAppSettings {
     unawaited(_restoreAudioSyncSettings());
     unawaited(_restoreOnionSkinSettings());
     unawaited(_restoreFrameGridSettings());
+    unawaited(_restoreCameraLookSettings());
     unawaited(_restoreFrameCountSettings());
     unawaited(_restoreCameraPathSettings());
     unawaited(_restorePixelVerbSettings());
@@ -185,6 +190,27 @@ class EditorAppSettings {
     AppFrameGridSettings.settings,
     settings,
     _frameGridSettingsStore?.save,
+  );
+
+  // --- Camera look (F-652-Q2, 2026-12-05) -----------------------------------
+
+  /// Injectable persistence; null (tests) keeps the in-memory defaults.
+  final AppCameraLookSettingsStore? _cameraLookSettingsStore;
+
+  /// The LIVE value lives app-wide on [AppCameraLookSettings.settings] — the
+  /// camera reads it there; the session only restores/persists.
+  Future<void> _restoreCameraLookSettings() async {
+    await _restore(
+      AppCameraLookSettings.settings,
+      _cameraLookSettingsStore?.load,
+      const AppCameraLookSettings(),
+    );
+  }
+
+  void setCameraLookSettings(AppCameraLookSettings settings) => _publish(
+    AppCameraLookSettings.settings,
+    settings,
+    _cameraLookSettingsStore?.save,
   );
 
   // --- Frame count entry (I-24-open-entry, 2026-10-01) ----------------------

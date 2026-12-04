@@ -1,3 +1,4 @@
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/models/bitmap_surface.dart';
 
 import 'package:flutter/foundation.dart';
@@ -219,6 +220,7 @@ void main() {
                 picture: picture,
                 nodes: nodes,
                 viewport: viewport,
+                landing: PictureLanding.fitted,
                 laysWhatItMisses: true,
               ),
             ),
@@ -313,6 +315,7 @@ void main() {
               pictures: picturesOf(BrushFrameStore()),
               cameraFrameSize: canvasSize,
               cameraViewEnabled: false,
+              cameraLanding: PictureLanding.smooth,
               cameraPoseOf: (cut, frameIndex) =>
                   CameraPose(center: CanvasPoint(x: 4, y: 4)),
               pasteboardArgb: 0xFF123456,
@@ -366,6 +369,7 @@ void main() {
                 pose: CameraPose(center: CanvasPoint(x: 4, y: 4)),
                 frameSize: canvasSize,
                 frameView: CanvasViewport(),
+                landing: PictureLanding.smooth,
               ),
               canvasSize: canvasSize,
               background: ProjectBackground.defaultBackground,

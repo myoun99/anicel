@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/services/playback/frame_demand.dart' show FrameGhosts;
 import 'package:anicel/src/models/camera_pose.dart';
 import 'package:anicel/src/models/canvas_point.dart';
@@ -195,6 +196,7 @@ void main() {
     pictures: picturesOn(background),
     cameraFrameSize: canvasSize,
     cameraViewEnabled: true,
+    cameraLanding: PictureLanding.smooth,
     cameraPoseOf: (_, _) => pose,
     viewport: view,
     background: background,
@@ -320,6 +322,7 @@ void main() {
               ),
               nodes: const [],
               viewport: view,
+              landing: PictureLanding.fitted,
               laysWhatItMisses: true,
               wholeFrames: false,
             ),

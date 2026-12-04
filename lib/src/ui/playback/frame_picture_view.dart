@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/widgets.dart';
 import 'package:gpu_engine/gpu_engine.dart';
 
+import '../../core/display_filter.dart' show PictureLanding;
 import '../../core/one_pass_at_a_time.dart';
 import '../../core/tree_nodes.dart';
 import '../../models/brush_frame_key.dart';
@@ -37,7 +38,7 @@ import '../canvas/canvas_layer_stack_view.dart'
 import '../canvas/picture_up_view.dart';
 import '../canvas/shown_cels.dart' show ShownCels;
 import '../canvas/stage_planes_painter.dart' show StagePlanesPainter;
-import '../canvas/viewport_canvas_transform.dart' show renderSnappedViewport;
+import '../canvas/viewport_canvas_transform.dart' show landedViewport;
 import '../debug/picture_writes.dart';
 import '../effective_device_pixel_ratio.dart';
 import '../engine_screen_texture.dart';
@@ -112,6 +113,7 @@ class FramePictureView extends StatefulWidget {
     required this.nodes,
     required this.viewport,
     this.panelsView,
+    required this.landing,
     this.live,
     this.standsAs,
     this.laysWhatItMisses = false,
@@ -140,6 +142,10 @@ class FramePictureView extends StatefulWidget {
   /// panel's. What a frame of another cut left up stands moved by
   /// (`_RenderFrameScreen._panStood`).
   final CanvasViewport? panelsView;
+  /// How its picture lands on the screen through [viewport] — the camera's
+  /// look where it is seen through the camera (`CameraShotAt.landing`),
+  /// fitted where through none: the canvas ([landedViewport]).
+  final PictureLanding landing;
 
   /// The rows a canvas that stands draws live ([LiveRows]) — what a stroke,
   /// a float or a lift moves with no new frame. Null for a screen that
@@ -288,6 +294,7 @@ final class _DrawnAsItStands {
 typedef _OnTheTexture = ({
   CanvasViewport viewport,
   double devicePixelRatio,
+  PictureLanding landing,
   (int, int) corner,
   (int, int, int, int) holding,
   GpuSurface? last,
@@ -1334,8 +1341,15 @@ class _FramePictureViewState extends State<FramePictureView>
   ) {
     _cutOnScreen = _showing?.cutId ?? _cutOnScreen;
     _pictures.putOnScreen();
-    final (:viewport, :devicePixelRatio, :corner, :holding, :last, :ground) =
-        on;
+    final (
+      :viewport,
+      :devicePixelRatio,
+      :landing,
+      :corner,
+      :holding,
+      :last,
+      :ground,
+    ) = on;
     // Before the picture is read: a step that cannot go in draws the frame
     // as it stands from here ([_writeIn]).
     _writeTheStepOfItsFrame();
@@ -1346,6 +1360,7 @@ class _FramePictureViewState extends State<FramePictureView>
         size,
         viewport: viewport,
         devicePixelRatio: devicePixelRatio,
+        landing: landing,
         corner: corner,
         holding: holding,
         last: last,
@@ -1362,6 +1377,7 @@ class _FramePictureViewState extends State<FramePictureView>
       size,
       viewport: viewport,
       devicePixelRatio: devicePixelRatio,
+      landing: landing,
       corner: corner,
       holding: holding,
       last: last,
@@ -1532,6 +1548,7 @@ class _FramePictureViewState extends State<FramePictureView>
     cut: widget.picture.cut.id,
     viewport: widget.viewport,
     panelsView: widget.panelsView ?? widget.viewport,
+    landing: widget.landing,
     devicePixelRatio: EffectiveDevicePixelRatio.of(context),
     panel: null,
     repaint: Listenable.merge([_repaint, _liveChanges]),
@@ -1670,6 +1687,7 @@ class _FrameScreen extends LeafRenderObjectWidget {
     required this.cut,
     required this.viewport,
     required this.panelsView,
+    required this.landing,
     required this.devicePixelRatio,
     required this.panel,
     required this.repaint,
@@ -1693,6 +1711,8 @@ class _FrameScreen extends LeafRenderObjectWidget {
 
   /// [FramePictureView.panelsView] — [viewport] where it is the panel's.
   final CanvasViewport panelsView;
+  /// [FramePictureView.landing].
+  final PictureLanding landing;
   final double devicePixelRatio;
   final Listenable repaint;
 
@@ -1903,8 +1923,19 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   /// apron showed, not the picture left up).
   (double, double) _panStood(_DrawnFor shownFor, CanvasViewport now) {
     final pan = shownFor.cut == _cut
-        ? panSince(shownFor.viewport, now, _devicePixelRatio)
-        : panSince(shownFor.panel, _panelsView, _devicePixelRatio);
+        ? panSince(
+            shownFor.viewport,
+            now,
+            _devicePixelRatio,
+            landing: _landing,
+          )
+        // The panel's own view is the canvas seen through no camera.
+        : panSince(
+            shownFor.panel,
+            _panelsView,
+            _devicePixelRatio,
+            landing: PictureLanding.fitted,
+          );
     if (pan != null) {
       _stoodLast = (frame: shownFor, pan: pan);
       return pan;
@@ -1981,6 +2012,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   late CutId _cut;
   late CanvasViewport _viewport;
   late CanvasViewport _panelsView;
+  PictureLanding _landing = PictureLanding.fitted;
   double _devicePixelRatio = 1;
   Listenable? _repaint;
 
@@ -1994,7 +2026,9 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
         // view's, which moves below.
         _laidOverBy(screen.planesUnder) != _over ||
         screen.devicePixelRatio != _devicePixelRatio;
-    final moved = !identical(screen.viewport, _viewportOrNull);
+    final moved =
+        !identical(screen.viewport, _viewportOrNull) ||
+        screen.landing != _landing;
     final shifted = screen.panel != _panel;
     if (screen.devicePixelRatio != _devicePixelRatio) {
       markNeedsLayout();
@@ -2008,6 +2042,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
     _cut = screen.cut;
     _viewport = screen.viewport;
     _panelsView = screen.panelsView;
+    _landing = screen.landing;
     _devicePixelRatio = screen.devicePixelRatio;
     _panel = screen.panel;
     if (!identical(screen.overlays, _overlays)) {
@@ -2194,7 +2229,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
       over: _,
     ) = drawnFor;
     final ratio = _devicePixelRatio;
-    final now = renderSnappedViewport(_viewport, ratio);
+    final now = landedViewport(_viewport, ratio, _landing);
     if (viewport.copyWith(panX: now.panX, panY: now.panY) != now) {
       return false;
     }
@@ -2220,8 +2255,12 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   /// drawn for.
   _DrawnFor _drawnFor((int, int) corner) => (
     cut: _cut,
-    viewport: renderSnappedViewport(_viewport, _devicePixelRatio),
-    panel: renderSnappedViewport(_panelsView, _devicePixelRatio),
+    viewport: landedViewport(_viewport, _devicePixelRatio, _landing),
+    panel: landedViewport(
+      _panelsView,
+      _devicePixelRatio,
+      PictureLanding.fitted,
+    ),
     corner: corner,
     over: _over,
   );
@@ -2269,6 +2308,7 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
         (next, size) => _view._show(_asItStands, next, size, (
           viewport: _viewport,
           devicePixelRatio: _devicePixelRatio,
+          landing: _landing,
           corner: corner,
           holding: _holdingOn(corner),
           last: last,
@@ -2360,13 +2400,23 @@ class _RenderFrameScreen extends RenderBox implements StandingPicture {
   ({List<Offset> corners, Clip behavior})? _cutOf(_LaidOver? held) {
     final standing = standingFor(_viewport);
     if (_cutAtCanvas case final canvasSize?) {
-      return canvasCutOnScreen(canvasSize, standing, _devicePixelRatio);
+      return canvasCutOnScreen(
+        canvasSize,
+        standing,
+        _devicePixelRatio,
+        _landing,
+      );
     }
     if (held == null) {
       return null;
     }
     return (
-      corners: regionOnScreen(held.region, standing, _devicePixelRatio),
+      corners: regionOnScreen(
+        held.region,
+        standing,
+        _devicePixelRatio,
+        _landing,
+      ),
       behavior: Clip.antiAlias,
     );
   }

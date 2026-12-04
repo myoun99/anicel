@@ -1,4 +1,6 @@
 import 'package:flutter/foundation.dart' show ValueNotifier;
+import '../../core/display_filter.dart' show PictureLanding;
+import '../../models/app_camera_look_settings.dart';
 import '../../models/camera_instruction.dart';
 import '../../models/camera_pose.dart';
 import '../../models/canvas_point.dart';
@@ -9,6 +11,7 @@ import '../../models/transform_track.dart';
 import '../../models/layer.dart';
 import '../../models/layer_id.dart';
 import '../../models/layer_kind.dart';
+import '../../services/camera_frame_corners.dart' show CameraView;
 import '../../services/camera_path.dart';
 import '../../services/camera_pose_resolver.dart';
 import '../../services/commands/update_project_camera_size_command.dart';
@@ -103,6 +106,32 @@ class Camera {
       frameIndex: frameIndex,
     );
   }
+
+  /// How a run seen through the camera view lands on the screen
+  /// (`CameraShotAt.landing`) — as this machine's preference says
+  /// ([AppCameraLookSettings], Preferences ▸ Display; F-652-Q1 · Q2).
+  PictureLanding get shotLanding =>
+      AppCameraLookSettings.settings.value.landing;
+
+  /// How a picture this camera shoots through the export's door lands
+  /// ([CameraView.landing]): a film's frame, a still, a conte panel — and
+  /// the conte's live picture, one picture with its panel (F-533-Q8).
+  ///
+  /// 🗣️F-652-Q3 (유저 2026-12-05): 「따로로 하자. 둘다 기본값은
+  /// 프로방식으로」 — not [shotLanding]: each export tab that shoots through
+  /// the camera says it in a row of its own, kept with the tab and its
+  /// presets. ⏳Till those rows are in, every door lands as both rows'
+  /// default does.
+  PictureLanding get filmLanding => PictureLanding.smooth;
+
+  /// The camera [cut]'s frame [frameIndex] is rendered through for the
+  /// export's door: the render route's pose ([cameraPoseForCut]), the
+  /// project's frame, and how what it shoots lands ([filmLanding]).
+  CameraView cameraViewForCut(Cut cut, int frameIndex) => (
+    pose: cameraPoseForCut(cut, frameIndex),
+    frameSize: cameraFrameSize,
+    landing: filmLanding,
+  );
 
   /// The camera pose [cut]'s frame [frameIndex] is SHOWN through — the
   /// render route's ([cameraPoseForCut], the camera row's fx switch

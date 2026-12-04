@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/models/camera_pose.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_size.dart';
@@ -190,6 +191,7 @@ void main() {
               pictures: pictures(),
               cameraFrameSize: canvasSize,
               cameraViewEnabled: false,
+              cameraLanding: PictureLanding.smooth,
               cameraPoseOf: (cut, frameIndex) =>
                   CameraPose(center: CanvasPoint(x: 4, y: 4)),
               pasteboardArgb: 0xFF123456,

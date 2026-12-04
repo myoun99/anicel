@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import '../../core/convex_clip.dart' show convexIntersection, convexOutset;
+import '../../core/display_filter.dart' show PictureLanding;
 import '../../models/camera_pose.dart';
 import '../../models/canvas_size.dart';
 import '../../models/canvas_viewport.dart';
@@ -17,13 +18,16 @@ import '../effective_device_pixel_ratio.dart';
 import 'playback_frame_painter.dart';
 
 /// The camera a run is seen through on the canvas, at the frame it shows:
-/// its pose, the frame it projects into, and the view the canvas is seen
+/// its pose, the frame it projects into, the view the canvas is seen
 /// through — the panel's with that projection under it
-/// ([CanvasLook.frameViewThrough]).
+/// ([CanvasLook.frameViewThrough]) — and how the picture it shoots lands
+/// on the screen (`Camera.shotLanding`, F-652-Q1): the picture and every
+/// cut at its edge alike ([pictureOutlineOnScreen]).
 typedef CameraShotAt = ({
   CameraPose pose,
   CanvasSize frameSize,
   CanvasViewport frameView,
+  PictureLanding landing,
 });
 
 /// A run seen through the camera on the canvas
@@ -199,9 +203,9 @@ class ShotClip extends StatelessWidget {
 }
 
 /// Where [size]'s canvas is cut where [view] lays it on a screen of
-/// [devicePixelRatio]: its outline where the view's painters draw it
-/// ([outlineOnScreen]), out to the whole device pixels around it
-/// ([shotClipOnScreen]).
+/// [devicePixelRatio], its picture landed as [landing] says: its outline
+/// where the view's painters draw it ([outlineOnScreen]), out to the whole
+/// device pixels around it ([shotClipOnScreen]).
 ///
 /// 🚨★★★ONE CUT FOR A CONTE PICTURE'S PRINT AND ITS LIVE ONE
 /// (conte-picture-print-and-live-part-at-edges, 유저 11-07 「0 으로
@@ -214,8 +218,9 @@ class ShotClip extends StatelessWidget {
   CanvasSize size,
   CanvasViewport view,
   double devicePixelRatio,
+  PictureLanding landing,
 ) => shotClipOnScreen(
-  outlineOnScreen(size, view, devicePixelRatio),
+  outlineOnScreen(size, view, devicePixelRatio, landing),
   devicePixelRatio,
 );
 
@@ -272,28 +277,35 @@ List<Offset>? pictureOutlineOnScreen(
     ? null
     : convexIntersection(
         cameraFrameOnScreen(view, shot.frameSize, devicePixelRatio),
-        outlineOnScreen(canvasSize, shot.frameView, devicePixelRatio),
+        outlineOnScreen(
+          canvasSize,
+          shot.frameView,
+          devicePixelRatio,
+          shot.landing,
+        ),
       );
 
 /// The camera's frame where the panel's [view] lays it on a screen of
 /// [devicePixelRatio] — what a run seen through the camera shows, its
-/// picture and everything over the picture alike.
+/// picture and everything over the picture alike. Fitted, as the panel's
+/// view is: the frame stands still on the panel while the camera moves.
 List<Offset> cameraFrameOnScreen(
   CanvasViewport view,
   CanvasSize frameSize,
   double devicePixelRatio,
-) => outlineOnScreen(frameSize, view, devicePixelRatio);
+) => outlineOnScreen(frameSize, view, devicePixelRatio, PictureLanding.fitted);
 
-/// [size]'s canvas where [view] paints it ([outlineThrough]) — the pan
-/// snapped as every canvas-space painter snaps it ([renderSnappedViewport]),
+/// [size]'s canvas where [view] paints it ([outlineThrough]) — through the
+/// view a picture landed as [landing] is drawn through ([landedViewport]),
 /// so an outline cut by these lands on the edge the painter drew.
 List<Offset> outlineOnScreen(
   CanvasSize size,
   CanvasViewport view,
   double devicePixelRatio,
+  PictureLanding landing,
 ) => outlineThrough(
   size,
-  viewportTransformMatrix(renderSnappedViewport(view, devicePixelRatio)),
+  viewportTransformMatrix(landedViewport(view, devicePixelRatio, landing)),
 );
 
 /// The corners of [size]'s canvas through [toScreen] — on whole canvas
@@ -313,15 +325,16 @@ List<Offset> outlineThrough(CanvasSize size, Matrix4 toScreen) =>
 
 /// [region] of the canvas where [view] paints it — a place on the canvas
 /// that is not the canvas's own rect: the pasteboard's — as
-/// [outlineOnScreen] is the canvas's, the pan snapped as every
-/// canvas-space painter snaps it.
+/// [outlineOnScreen] is the canvas's, through the view a picture landed as
+/// [landing] is drawn through.
 List<Offset> regionOnScreen(
   Rect region,
   CanvasViewport view,
   double devicePixelRatio,
+  PictureLanding landing,
 ) => _cornersThrough(
   region,
-  viewportTransformMatrix(renderSnappedViewport(view, devicePixelRatio)),
+  viewportTransformMatrix(landedViewport(view, devicePixelRatio, landing)),
 );
 
 List<Offset> _cornersThrough(Rect rect, Matrix4 toScreen) => [

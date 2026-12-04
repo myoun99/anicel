@@ -11,6 +11,7 @@ import '../../helpers/conte_book.dart';
 import '../../helpers/device_viewport.dart';
 import '../../helpers/fixed_thumbnails.dart';
 import '../../helpers/settle_async.dart';
+import 'package:anicel/src/core/display_filter.dart' show PictureLanding;
 import 'package:anicel/src/models/bitmap_surface.dart';
 import 'package:anicel/src/models/bitmap_tile.dart';
 import 'package:anicel/src/models/brush_frame_key.dart';
@@ -203,8 +204,11 @@ void main() {
       picture = contePictures(page, (
         cutOf: (id) => id == cutId ? drawn : null,
         celKeyOf: celKeyOf,
-        cameraPoseOf: (cut, frame) => pose,
-        cameraFrameSize: canvas,
+        cameraViewOf: (cut, frame) => (
+          pose: pose,
+          frameSize: canvas,
+          landing: PictureLanding.smooth,
+        ),
         // The cut has its conte row.
         conteCelOf: (cut) => null,
         refusalOf: (_) => null,

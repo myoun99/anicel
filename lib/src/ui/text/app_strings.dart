@@ -889,6 +889,20 @@ enum AppStrings {
   String get cursorHandRight => _s('cursorHandRight');
   String get cursorHandLeft => _s('cursorHandLeft');
 
+  /// Preferences ▸ Display: how a picture shot through the camera lands
+  /// (F-652-Q1 · Q2) — smooth, or on the pixels.
+  ///
+  /// 🗣️F-652-Q4 (유저 2026-12-05): 「이름은 프로 툴 용어로 하자는것」 —
+  /// After Effects' layer Quality switch, in each language edition's
+  /// words: Best calculates a pixel's location to the subpixel level,
+  /// Draft to the nearest integer (helpx.adobe.com, "Managing layers" ·
+  /// "Distort effects"): Best/Draft · 最高/ドラフト (画質) · 최고/초안
+  /// (품질) · Optimale/Ébauche (Qualité) · 最佳/草图 (品质). The camera's
+  /// name is the app's own in each table (摄影机, as `cameraPath`).
+  String get cameraLookLabel => _s('cameraLookLabel');
+  String get cameraLookSmooth => _s('cameraLookSmooth');
+  String get cameraLookFitted => _s('cameraLookFitted');
+
   // --- Accent colours ---
   String get accent1Help => _s('accent1Help');
 
@@ -3007,6 +3021,9 @@ enum AppStrings {
     'cursorHandLabel': 'Cursor hand',
     'cursorHandRight': 'Right-handed',
     'cursorHandLeft': 'Left-handed',
+    'cameraLookLabel': 'Camera quality',
+    'cameraLookSmooth': 'Best',
+    'cameraLookFitted': 'Draft',
     'accent1Help': 'Selection, playhead, active toggles.',
     'sheetFormatTitle': 'Sheet format',
     'sheetFieldTitle': 'Title',
@@ -4584,6 +4601,9 @@ enum AppStrings {
     'cursorHandLabel': 'カーソルの向き',
     'cursorHandRight': '右利き',
     'cursorHandLeft': '左利き',
+    'cameraLookLabel': 'カメラ画質',
+    'cameraLookSmooth': '最高',
+    'cameraLookFitted': 'ドラフト',
     'accent1Help': '選択・再生ヘッド・オンの状態に使われます。',
     'sheetFormatTitle': 'シート書式',
     'sheetFieldTitle': 'タイトル',
@@ -6598,6 +6618,9 @@ enum AppStrings {
     'cursorHandLabel': '커서 방향',
     'cursorHandRight': '오른손잡이',
     'cursorHandLeft': '왼손잡이',
+    'cameraLookLabel': '카메라 품질',
+    'cameraLookSmooth': '최고',
+    'cameraLookFitted': '초안',
     'accent1Help': '선택·플레이헤드·켜진 토글에 쓰입니다.',
     'sheetFormatTitle': '타임시트 서식',
     'sheetFieldTitle': '제목',
@@ -10227,6 +10250,9 @@ enum AppStrings {
     'cursorHandLabel': 'Sens du curseur',
     'cursorHandRight': 'Droitier',
     'cursorHandLeft': 'Gaucher',
+    'cameraLookLabel': 'Qualité caméra',
+    'cameraLookSmooth': 'Optimale',
+    'cameraLookFitted': 'Ébauche',
     'mediaRelinkScanning': 'Lecture du dossier…',
     'openProgressRunning': 'Ouverture…',
     'openWaitingCloudTemplate': 'Téléchargement depuis le cloud · {sec} s',
@@ -12139,6 +12165,9 @@ enum AppStrings {
     'cursorHandLabel': '光标方向',
     'cursorHandRight': '右手',
     'cursorHandLeft': '左手',
+    'cameraLookLabel': '摄影机品质',
+    'cameraLookSmooth': '最佳',
+    'cameraLookFitted': '草图',
     'mediaRelinkScanning': '正在读取该文件夹…',
     'openProgressRunning': '正在打开…',
     'openWaitingCloudTemplate': '正在从云端下载 · {sec} 秒',

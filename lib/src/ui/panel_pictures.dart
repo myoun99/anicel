@@ -216,10 +216,7 @@ CameraView panelView(
   Cut cut,
   int frameIndex,
   ui.Rect? region,
-) => pictureView((
-  pose: session.camera.cameraPoseForCut(cut, frameIndex),
-  frameSize: session.camera.cameraFrameSize,
-), region);
+) => pictureView(session.camera.cameraViewForCut(cut, frameIndex), region);
 
 /// The frame a panel of [cut] at [frameIndex] is cut from, and a conte
 /// picture drawn live stands on (`ContePictureLive`) — its print and it one
