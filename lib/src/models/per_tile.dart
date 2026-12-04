@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../core/frozen_collections.dart';
+import '../core/sparse_map.dart';
 
 /// A value each TILE of the tool rail keeps for itself, by [K] — the tile's
 /// key — and [fresh] for a tile that has kept none.
@@ -29,20 +30,11 @@ class PerTile<K, T> {
   /// What [tile] holds.
   T of(K tile) => _kept[tile] ?? fresh;
 
-  /// [tile] holding [value], every other tile as it was.
-  ///
-  /// ⛔SECOND (I-190-Q8, 2026-12-04): `ExportCelNaming.withPrefix` writes
-  /// its map the same way — only what differs from the default, so the
-  /// default has one spelling. Two maps, each with its own default (one
-  /// value for every tile here, each kind's own there) — the third such
-  /// map is the one that makes them one writer.
+  /// [tile] holding [value], every other tile as it was — kept only where it
+  /// is not [fresh], so the default has one spelling ([sparseMapWith]).
   PerTile<K, T> withTile(K tile, T value) => PerTile._(
     fresh,
-    frozenMap({
-      for (final entry in _kept.entries)
-        if (entry.key != tile) entry.key: entry.value,
-      if (value != fresh) tile: value,
-    }),
+    frozenMap(sparseMapWith(_kept, tile, value == fresh ? null : value)),
   );
 
   /// What the tiles kept, each that holds other than [fresh] — what is

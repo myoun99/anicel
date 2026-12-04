@@ -1211,8 +1211,25 @@ final _bodies = cloneBodies('lib');
 /// and the two part at mark 2 and at how round a stadium may go. Two each,
 /// so not merged (3의 규칙): each carries a ⛔SECOND comment where it
 /// stands.
+///
+/// 211 → 212 (2026-12-05, I-186 the block markers). 🔬`near_clones.dart
+/// --top 1000` on the lane over master (`31eae9bc3`), the lane rebased on
+/// it: one gone, two added —
+///
+///       ExportCelNaming.withPrefix  PerTile.withTile                gone
+///       FrameVerbs.canCreateDrawingAtCurrentFrame
+///                                   LayerMarks.markerCellAtCurrentFrame
+///       FrameVerbs.canRenameFrameAtCurrentFrame
+///                                   LayerMarks.markerCellAtCurrentFrame
+///
+/// merged: the third and fourth writers of a sparse map came — a block's
+/// dots and its markers — so the four are one `sparseMapWith`. read: the
+/// two added share the session's idiom — the active row, refused where it
+/// takes no such thing, then asked at the playhead — and not an algorithm:
+/// the two gates ask the controller whether a cel can be made or renamed
+/// there, the marker's place answers where the row's own cell is.
 void _nearMissCopiesHoldTheirCeiling() {
-  const ceiling = 211;
+  const ceiling = 212;
 
   test(
     'near-miss copies across bodies do not grow past their count',

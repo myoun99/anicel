@@ -2,6 +2,7 @@ import 'dart:collection';
 import 'dart:math' as math;
 
 import '../core/mapped_or_same.dart';
+import '../core/sparse_map.dart';
 import '../models/attached_layer_resolve.dart' show isSyncedAttachedLayer;
 import '../models/audio_clip.dart';
 import '../models/block_marker.dart';

@@ -82,12 +82,7 @@ class _TimelineMarks {
     int offset,
     InbetweenMark? mark,
   ) => entry.copyWith(
-    breakdownMarks: {
-      for (final MapEntry(key: other, value: wears)
-          in entry.breakdownMarks.entries)
-        if (other != offset) other: wears,
-      offset: ?mark,
-    },
+    breakdownMarks: sparseMapWith(entry.breakdownMarks, offset, mark),
   );
 
   /// 🚨결정 9 / R8-c (유저 확정 2026-08-22) — **THE BAND'S FRAMES, NOT THE
@@ -447,11 +442,5 @@ class _TimelineMarks {
     TimelineExposure entry,
     int offset,
     BlockMarker? marker,
-  ) => entry.copyWith(
-    markers: {
-      for (final MapEntry(key: other, value: held) in entry.markers.entries)
-        if (other != offset) other: held,
-      offset: ?marker,
-    },
-  );
+  ) => entry.copyWith(markers: sparseMapWith(entry.markers, offset, marker));
 }
