@@ -13,6 +13,7 @@ import '../models/attached_layer_resolve.dart'
         attachRowWearsBaseComposite,
         isSyncedAttachedLayer;
 import '../models/attached_placement.dart' show AttachedPlacement;
+import '../models/block_move_ends.dart';
 import '../models/canvas_size.dart';
 import '../models/conte_group.dart';
 import '../models/cut.dart';
@@ -217,6 +218,7 @@ import 'timeline/timeline_double_tap.dart'
         timelineCellDoubleTapRecord,
         timelineDoubleTapAim;
 import 'timeline/lane_row_slice.dart';
+import 'timeline/block_move_end_lines.dart';
 import 'timeline/timeline_drag_preview.dart';
 import 'timeline/timeline_cell_style.dart'
     show
