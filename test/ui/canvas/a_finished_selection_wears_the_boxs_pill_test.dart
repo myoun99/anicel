@@ -4,6 +4,8 @@ import 'package:anicel/src/models/brush_dab.dart';
 import 'package:anicel/src/models/brush_tip_shape.dart';
 import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
+import 'package:anicel/src/services/canvas_selection.dart'
+    show SelectionMaskOptions;
 import 'package:anicel/src/services/canvas_selection_region.dart';
 import 'package:anicel/src/services/canvas_selection_shape.dart';
 import 'package:anicel/src/services/history_manager.dart';
@@ -68,6 +70,7 @@ void main() {
       ValueNotifier<BrushToolState> brush,
       ValueNotifier<TransformToolOptions> transform,
       Future<void> Function(CanvasTool tool) setTool,
+      Future<void> Function(ValueNotifier<BrushToolState> next) handOver,
     })
   >
   pumpPanel(WidgetTester tester, {CanvasTool tool = CanvasTool.select}) async {
@@ -82,9 +85,11 @@ void main() {
     final sink = BrushEditCacheInvalidationSink();
     final commands = CanvasSelectionCommands();
     final transform = ValueNotifier(TransformToolOptions.defaults);
-    final brush = ValueNotifier(BrushToolState.defaults.copyWith(tool: tool));
+    final first = ValueNotifier(BrushToolState.defaults.copyWith(tool: tool));
+    // The tool state the host hands the panel now ([handOver]).
+    var brush = first;
     addTearDown(transform.dispose);
-    addTearDown(brush.dispose);
+    addTearDown(first.dispose);
     final viewport = seedFromRender(tester, CanvasViewport());
     Future<void> pumpWith(CanvasTool tool) async {
       brush.value = brush.value.copyWith(tool: tool);
@@ -115,9 +120,13 @@ void main() {
     await pumpWith(tool);
     return (
       commands: commands,
-      brush: brush,
+      brush: first,
       transform: transform,
       setTool: pumpWith,
+      handOver: (ValueNotifier<BrushToolState> next) {
+        brush = next;
+        return pumpWith(next.value.tool);
+      },
     );
   }
 
@@ -304,6 +313,26 @@ void main() {
     );
     await tester.pump();
     expect(lit(tester, selectionAntiAlias), isFalse, reason: 'the switch');
+  });
+
+  testWidgets('a host that hands over another tool state is heard instead — '
+      'the pill lights by the one it holds now', (tester) async {
+    final env = await pumpPanel(tester);
+    final handed = ValueNotifier(
+      env.brush.value.copyWith(
+        selectionMaskOptions: const SelectionMaskOptions(antiAlias: true),
+      ),
+    );
+    addTearDown(handed.dispose);
+    await env.handOver(handed);
+    await select(tester, env.commands);
+    expect(lit(tester, selectionAntiAlias), isTrue);
+
+    handed.value = handed.value.copyWith(
+      selectionMaskOptions: SelectionMaskOptions.none,
+    );
+    await tester.pump();
+    expect(lit(tester, selectionAntiAlias), isFalse, reason: 'as it moves');
   });
 
   testWidgets('the box\'s pill wears 안티앨리어스 · 좌우 · 상하 반전 before 확정 · '

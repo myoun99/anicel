@@ -196,8 +196,11 @@ void main() {
     // It reads the frame's picture on the engine.
     opensTheEnginesScreens();
 
-    testWidgets('is laid at the fill\'s own opacity, and floods from every '
-        'copy a symmetry makes of the press', (tester) async {
+    /// The app with a closed loop drawn right of the canvas's middle: the
+    /// workspace, and a point the loop walls in.
+    Future<(EditorWorkspace, CanvasPoint)> drawALoop(
+      WidgetTester tester,
+    ) async {
       tester.view.physicalSize = const Size(1600, 1000);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -255,7 +258,57 @@ void main() {
       }
       expect(right, greaterThan(left), reason: '⛔CONTROL: the loop is drawn');
       final inside = CanvasPoint(x: (left + right) / 2, y: (top + bottom) / 2);
+      return (workspace, inside);
+    }
 
+    /// What every drawing canvas floods from [at], told through the
+    /// engine's port on the real clock.
+    Future<List<FillRange>> floodedFrom(
+      WidgetTester tester,
+      CanvasPoint at, [
+      SymmetryShape? symmetry,
+    ]) async => [
+      for (final fillRangeAt in asked<FillRangeAt?>(
+        tester,
+        (view) => view.fillRangeAt,
+      ).nonNulls)
+        (await tester.runAsync<FillRange?>(
+          () => patiently(fillRangeAt(at, symmetry)),
+        ))!,
+    ];
+
+    // I-190-Q8: the bucket's options are its own tile's, on the tool state
+    // — what a press floods by is what that tile holds.
+    testWidgets('is flooded by the bucket\'s options: its expand grows the '
+        'range into the line that walls it', (tester) async {
+      final (workspace, inside) = await drawALoop(tester);
+      final brush = workspace.brushTool!;
+
+      /// How far right of [inside] the range runs, its expand [expandPx].
+      Future<double> reach(int expandPx) async {
+        brush.value = brush.value.copyWith(
+          tool: CanvasTool.fill,
+          fillOptions: brush.value.fillOptions.copyWith(expandPx: expandPx),
+        );
+        await tester.pumpAndSettle();
+        final ranges = await floodedFrom(tester, inside);
+        expect(ranges, isNotEmpty, reason: '⛔CONTROL');
+        final range = ranges.first;
+        var x = inside.x;
+        while (x < inside.x + 400 &&
+            range.covers(CanvasPoint(x: x + 1, y: inside.y))) {
+          x += 1;
+        }
+        return x;
+      }
+
+      final flat = await reach(0);
+      expect(await reach(4), greaterThan(flat));
+    });
+
+    testWidgets('is laid at the fill\'s own opacity, and floods from every '
+        'copy a symmetry makes of the press', (tester) async {
+      final (workspace, inside) = await drawALoop(tester);
       final brush = workspace.brushTool!;
       brush.value = brush.value.copyWith(
         tool: CanvasTool.fill,
@@ -277,26 +330,20 @@ void main() {
         ),
         lineSymmetry: false,
       );
-      final fills = asked<FillRangeAt?>(
-        tester,
-        (view) => view.fillRangeAt,
-      ).nonNulls.toList();
-      expect(fills, isNotEmpty, reason: '⛔CONTROL');
-      for (final fillRangeAt in fills) {
-        // Each flood is told through the engine's port, on the real clock.
-        final alone = (await tester.runAsync(
-          () => patiently(fillRangeAt(press, null)),
-        ))!;
+      final alone = await floodedFrom(tester, press);
+      expect(alone, isNotEmpty, reason: '⛔CONTROL');
+      for (final range in alone) {
         expect(
-          alone.covers(inside),
+          range.covers(inside),
           isFalse,
           reason: '⛔premise: the loop walls its inside off',
         );
-        expect(alone.dabsIn(0xFF3366CC).first.opacity, 0.5);
-        final turned = await tester.runAsync(
-          () => patiently(fillRangeAt(press, halfTurn)),
-        );
-        expect(turned!.covers(inside), isTrue);
+        expect(range.dabsIn(0xFF3366CC).first.opacity, 0.5);
+      }
+      final turned = await floodedFrom(tester, press, halfTurn);
+      expect(turned, hasLength(alone.length));
+      for (final range in turned) {
+        expect(range.covers(inside), isTrue);
       }
     });
   });
