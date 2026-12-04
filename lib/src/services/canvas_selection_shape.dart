@@ -408,14 +408,25 @@ double _between(double from, double to, double t) =>
 /// One corner [CanvasSelectionShape.roundedPolygon] rounds: where it
 /// stands, the ways along its two sides, and how far along each the arc
 /// of a circle of radius 1 that touches both reaches.
+///
+/// ⚠️Its half angle is told by its sine and the reach by the half-angle
+/// formulas — the two ways' dot and cross and a square root, each rounded
+/// exactly on every device — not by the device's tangent and arc cosine
+/// (`device_maths_stays_where_it_is_ledgered_test`).
 final class _Turn {
   _Turn._({
     required this.at,
     required this.back,
     required this.ahead,
     required this.sideAhead,
-    required this.halfAngle,
-  }) : reachPerRadius = 1 / math.tan(halfAngle);
+    required double cosine,
+    required double sine,
+  }) : halfSine = math.sqrt((1 - cosine) / 2),
+       reachPerRadius = sine > 0
+           ? (1 + cosine) / sine
+           : cosine < 0
+           ? 0
+           : double.infinity;
 
   /// The corner [i] of [corners].
   factory _Turn.at(List<CanvasPoint> corners, int i) {
@@ -424,15 +435,14 @@ final class _Turn {
     final after = corners[(i + 1) % corners.length];
     final back = _wayTo(at, before);
     final ahead = _wayTo(at, after);
-    final cosine = (back.x * ahead.x + back.y * ahead.y).clamp(-1.0, 1.0);
+    final side = (x: after.x - at.x, y: after.y - at.y);
     return _Turn._(
       at: at,
       back: back,
       ahead: ahead,
-      sideAhead: math.sqrt(
-        math.pow(after.x - at.x, 2) + math.pow(after.y - at.y, 2),
-      ),
-      halfAngle: math.acos(cosine) / 2,
+      sideAhead: math.sqrt(side.x * side.x + side.y * side.y),
+      cosine: (back.x * ahead.x + back.y * ahead.y).clamp(-1.0, 1.0),
+      sine: (back.x * ahead.y - back.y * ahead.x).abs(),
     );
   }
 
@@ -445,8 +455,8 @@ final class _Turn {
   /// The length of the side to the corner after it.
   final double sideAhead;
 
-  /// Half the angle between its two sides.
-  final double halfAngle;
+  /// The sine of half the angle between its two sides.
+  final double halfSine;
 
   /// How far from [at] along each side the arc touches it, per unit of
   /// radius.
@@ -456,7 +466,7 @@ final class _Turn {
   /// the side ahead.
   Iterable<CanvasPoint> arc(double radius) {
     final reach = radius * reachPerRadius;
-    final toCentre = radius / math.sin(halfAngle);
+    final toCentre = radius / halfSine;
     final across = _wayTo(
       CanvasPoint(x: 0, y: 0),
       CanvasPoint(x: back.x + ahead.x, y: back.y + ahead.y),

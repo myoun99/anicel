@@ -92,7 +92,7 @@ const _callsTheDevices = <String, (int, String)>{
   'lib/src/services/brush_stroke_dynamics.dart': (5, _notYetAlike),
   'lib/src/services/brush_tip_mask_defaults.dart': (14, _notYetAlike),
   'lib/src/services/brush_tip_stamp_cache.dart': (2, _notYetAlike),
-  'lib/src/services/canvas_selection_shape.dart': (3, _notYetAlike),
+  'lib/src/services/canvas_selection_shape.dart': (4, _notYetAlike),
   'lib/src/services/cel_text_frame.dart': (1, _notYetAlike),
   'lib/src/services/directional_blur_passes.dart': (
     8,
