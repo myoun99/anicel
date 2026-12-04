@@ -37,9 +37,9 @@ import '../canvas/display_resample.dart' show displayScaleOf;
 import '../canvas/viewport_canvas_transform.dart';
 import '../text/vertical_writing_text.dart';
 import '../text/word_condensation.dart'
-    show WordFit, paintScaledText, wordCondensation;
+    show WordFit, paintFittedText, paintScaledText, wordCondensation;
 import '../theme/app_theme.dart';
-import '../timeline/head_ring.dart' show paintRingedWordCentredIn;
+import '../timeline/head_ring.dart' show headRingCentredIn, paintHeadRing;
 import '../timeline/timeline_cell_style.dart' show timelineWordInkCentred;
 import '../timeline/inbetween_mark_painter.dart';
 import '../timeline/se_crossing_mark_painter.dart';
@@ -1161,9 +1161,7 @@ class TimesheetDocumentPainter extends CustomPainter with RepaintOnProps {
     final room = math.max(0.0, maxWidth ?? double.infinity);
     final painter = _wordPainter(
       text,
-      fontSize: fontSize,
-      color: color,
-      bold: bold,
+      wordsStyle(face, fontSize: fontSize, color: color, bold: bold),
       maxWidth: room,
     );
     final across = centeredAtX
@@ -1177,30 +1175,15 @@ class TimesheetDocumentPainter extends CustomPainter with RepaintOnProps {
     );
   }
 
-  /// [text] laid on one line in the sheet's words ([wordsStyle]), cut with
-  /// an ellipsis past [maxWidth] — what [_text] writes — and, [inkCentred],
-  /// in a box about its ink, as a head ring closes round it
-  /// ([timelineWordInkCentred]).
+  /// [text] laid on one line in [style], cut with an ellipsis past
+  /// [maxWidth] — what [_text] writes in the sheet's words ([wordsStyle]),
+  /// and a ringed head in a box about its ink ([timelineWordInkCentred]).
   TextPainter _wordPainter(
-    String text, {
-    required double fontSize,
-    Color color = _ink,
-    bool bold = false,
+    String text,
+    TextStyle style, {
     double maxWidth = double.infinity,
-    bool inkCentred = false,
   }) => TextPainter(
-    text: TextSpan(
-      text: text,
-      style: switch (wordsStyle(
-        face,
-        fontSize: fontSize,
-        color: color,
-        bold: bold,
-      )) {
-        final style when inkCentred => timelineWordInkCentred(style),
-        final style => style,
-      },
-    ),
+    text: TextSpan(text: text, style: style),
     textDirection: TextDirection.ltr,
     maxLines: 1,
     ellipsis: '…',

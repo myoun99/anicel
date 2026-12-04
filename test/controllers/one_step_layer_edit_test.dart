@@ -175,8 +175,11 @@ void main() {
     test('the gate refuses: nothing lands, no undo entry', () {
       final h = _Harness(a: {0: _drawing('a', 3)}, b: {0: _drawing('b', 3)});
 
-      h.controller.selectFrameIndex(0); // a block HEAD: both gates refuse.
+      // 🗣️I-185: a head takes a mark now (its drawing's), so the mark is
+      // refused where no block covers the cell — past both blocks.
+      h.controller.selectFrameIndex(3);
       h.controller.toggleMarkForLayer(layerId: _a, mark: InbetweenMark.two);
+      h.controller.selectFrameIndex(0); // a block HEAD: no hold to cut.
       h.controller.cutExposureForLayer(layerId: _b);
 
       expect(h.timeline(_a), {0: _drawing('a', 3)});

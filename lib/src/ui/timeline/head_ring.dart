@@ -1,10 +1,8 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
-import 'package:flutter/painting.dart' show TextPainter;
-
 import '../../models/frame.dart' show InbetweenMark;
-import '../text/word_condensation.dart' show WordFit, paintFittedText, wordFit;
+import '../text/word_condensation.dart' show WordFit, wordFit;
 import 'inbetween_mark_painter.dart' show inbetweenMarkRingWidth;
 import 'timeline_cell_style.dart'
     show TimelineBlockWordSlot, timelineBlockWordLayout;
@@ -210,30 +208,28 @@ Path? _triangleIn(Rect box, double line) {
     ..close();
 }
 
-/// [word] in its head [ring], the two centred in [room] and narrowed into
-/// it together as one word is ([wordFit]) — a word that owns a box of its
-/// own: a flip slot, a folded strip's block.
-void paintRingedWordCentredIn(
-  Canvas canvas,
-  TextPainter word,
-  Rect room, {
-  required InbetweenMark ring,
-  required Color color,
-}) {
-  final box = headRingBoxSize(ring, word.size);
+/// A word of [word] in its head [ring], the two centred in [room] and
+/// narrowed into it together as one word is ([wordFit]) — a word that owns
+/// a box of its own: a flip slot, a sheet's head row. The answer
+/// [headRingLaid] gives, read the same way: [box] is where the ring is
+/// drawn, [word] where the word's corner is laid.
+({Rect box, Offset word, WordFit fit}) headRingCentredIn(
+  InbetweenMark ring,
+  Size word,
+  Rect room,
+) {
+  final box = headRingBoxSize(ring, word);
   final fit = wordFit(box, room.size);
   final laid = Rect.fromCenter(
     center: room.center,
     width: box.width * fit.x,
     height: box.height * fit.y,
   );
-  paintHeadRing(canvas, ring, laid, color);
-  final at = headRingWordAt(ring, box, word.size);
-  paintFittedText(
-    canvas,
-    word,
-    laid.topLeft + Offset(at.dx * fit.x, at.dy * fit.y),
-    fit,
+  final at = headRingWordAt(ring, box, word);
+  return (
+    box: laid,
+    word: laid.topLeft + Offset(at.dx * fit.x, at.dy * fit.y),
+    fit: fit,
   );
 }
 

@@ -80,6 +80,10 @@ const _roundedInFlutter = [
   'lib/src/ui/storyboard/storyboard_conte_row.dart',
   // A folded row's strip: its blocks are its own, no row's tiles.
   'lib/src/ui/timeline/collapsed_row_overlay.dart',
+  // A head's ring (I-185) round its number on the flip window, the folded
+  // strip and the sheet — the in-between mark's case below, no tile drawn
+  // of any of them; a row's is the grid's (HeadRingOps.headRing).
+  'lib/src/ui/timeline/head_ring.dart',
   // The mark of the flip window, the folded strip and the sheet; a row's
   // is the grid's (InbetweenMarkOps.inbetweenMark).
   'lib/src/ui/timeline/inbetween_mark_painter.dart',

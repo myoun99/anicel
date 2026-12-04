@@ -14,7 +14,7 @@ import '../timeline/axis_turn.dart'
         offsetAlong,
         startAcross,
         startAlong;
-import '../timeline/head_ring.dart' show paintRingedWordCentredIn;
+import '../timeline/head_ring.dart' show headRingCentredIn, paintHeadRing;
 import '../timeline/inbetween_mark_painter.dart';
 import '../timeline/key_mark_glyph.dart' show keyMarkIsHollow, paintKeyMark;
 import '../timeline/layer_label_controls.dart' show layerKindIcon;
@@ -943,13 +943,9 @@ class FlipHudPainter extends CustomPainter
       if (ring == null) {
         paintWordCentredIn(canvas, set.glyph, room);
       } else {
-        paintRingedWordCentredIn(
-          canvas,
-          set.glyph,
-          room,
-          ring: ring,
-          color: color,
-        );
+        final laid = headRingCentredIn(ring, set.glyph.size, room);
+        paintHeadRing(canvas, ring, laid.box, color);
+        paintFittedText(canvas, set.glyph, laid.word, laid.fit);
       }
     });
   }

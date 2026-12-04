@@ -449,18 +449,24 @@ class _TimesheetCellsPass {
     final (label, ring) = (slot.cell.label ?? '', slot.cell.ring);
     if (ring != null && label.isNotEmpty) {
       // The ring and its number narrowed into the row together, as one word.
-      paintRingedWordCentredIn(
-        canvas,
-        _painter._wordPainter(label, fontSize: 10, inkCentred: true),
+      final word = _painter._wordPainter(
+        label,
+        timelineWordInkCentred(
+          TimesheetDocumentPainter.wordsStyle(_painter.face, fontSize: 10),
+        ),
+      );
+      final laid = headRingCentredIn(
+        ring,
+        word.size,
         Rect.fromLTRB(
           slot.columnLeft + 1,
           slot.cellTop,
           slot.columnLeft + slot.columnWidth - 1,
           slot.cellBottom,
         ),
-        ring: ring,
-        color: TimesheetDocumentPainter._ink,
       );
+      paintHeadRing(canvas, ring, laid.box, TimesheetDocumentPainter._ink);
+      paintFittedText(canvas, word, laid.word, laid.fit);
       return;
     }
     _painter._text(

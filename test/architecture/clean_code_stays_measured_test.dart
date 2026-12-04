@@ -1386,7 +1386,18 @@ void main() {
   /// would be built at every call for the fields it says. 🔬
   /// `clean_code_diff` against master (`201116d5b`), the lane rebased on
   /// it, names that one added and nothing gone.
-  const wideSignatures = 476;
+  ///
+  /// ⚠️476 → 477 on 2026-12-05, one named (I-185 — 유저: 「이름이 길어지면
+  /// 동그라미도 맞춰서 길어져서 제대로 감싸도록」, on every surface).
+  /// `CollapsedStripPainter._label` (four → five) is told the head ring its
+  /// word wears, because a folded strip's word and its ring are laid as one
+  /// word. ⛔Not folded into the word's colour or its place: the `x` of an
+  /// empty stretch is told its ink and never a ring, a head its ring and
+  /// never an ink. The sheet's word painter and the flip's ring went back
+  /// under by taking the style and laying the ring as `headRingLaid` does.
+  /// 🔬`clean_code_diff` against master (`2fa1ef895`) names that one added
+  /// and nothing gone.
+  const wideSignatures = 477;
 
   /// ⚠️437 → 436 on 2026-09-25, following one down: the storyboard panel's
   /// head became a step of its own (the in-between mark round), which took
