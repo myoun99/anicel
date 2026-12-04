@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:anicel/src/models/brush_shape.dart';
 import 'package:anicel/src/models/canvas_shape_kind.dart';
+import 'package:anicel/src/models/corner_roundness.dart';
 import 'package:anicel/src/models/shape_tool_options.dart';
 import 'package:anicel/src/ui/brush/brush_tool_state.dart';
 import 'package:anicel/src/ui/brush/paint_tool_state_notifier.dart';
@@ -52,6 +53,7 @@ void main() {
       expect(fresh.opacity, 1);
       expect(fresh.size, ShapeToolOptions.defaultSize);
       expect(fresh.snapAngle, 45, reason: 'the eight ways');
+      expect(fresh.roundness, CornerRoundness.sharp, reason: 'sharp corners');
     });
 
     test('are written and read back whole', () {
@@ -65,6 +67,11 @@ void main() {
         ratioLock: true,
         fromCenter: true,
         snapAngle: 15,
+        roundness: CornerRoundness(
+          by: CornerRoundnessBy.ratio,
+          ratio: 30,
+          length: 12,
+        ),
       );
       expect(ShapeToolOptions.fromJson(set.toJson()), set);
       expect(set, isNot(const ShapeToolOptions()));
@@ -83,6 +90,7 @@ void main() {
         fresh.copyWith(ratioLock: true),
         fresh.copyWith(snapAngle: 30),
         fresh.copyWith(fromCenter: true),
+        fresh.copyWith(roundness: const CornerRoundness(length: 8)),
       ]) {
         expect(other, isNot(fresh));
         expect(ShapeToolOptions.fromJson(other.toJson()), other);
@@ -101,6 +109,7 @@ void main() {
         'ratioLock': true,
         'fromCenter': 1,
         'snapAngle': 91,
+        'roundness': 'round',
       })!;
       expect(read.part, ShapePart.line, reason: 'a name nobody knows');
       expect(read.type, ShapeLineType.plain);
@@ -111,6 +120,7 @@ void main() {
       expect(read.ratioLock, isTrue);
       expect(read.fromCenter, isFalse, reason: 'not a switch');
       expect(read.snapAngle, 45, reason: 'past 90°');
+      expect(read.roundness, CornerRoundness.sharp, reason: 'not a roundness');
     });
 
     test('what is not a set of options at all reads as none', () {
@@ -373,7 +383,8 @@ void main() {
     testWidgets('🚨each row is there only where what is chosen leaves it '
         'something to say', (tester) async {
       // Each row by a key of its own: the part, the type, the corners, the
-      // edge, the ratio lock and the start from the centre.
+      // edge, the ratio lock, the start from the centre and the rectangle's
+      // corners.
       const rows = [
         'part-line',
         'type-brush',
@@ -381,6 +392,8 @@ void main() {
         'anti-alias-switch',
         'ratio-lock-switch',
         'from-center-switch',
+        'roundness-by-length',
+        'roundness',
       ];
       for (final (state, there) in [
         (
@@ -390,6 +403,8 @@ void main() {
             'type-brush',
             'ratio-lock-switch',
             'from-center-switch',
+            'roundness-by-length',
+            'roundness',
           },
         ),
         (
@@ -401,6 +416,8 @@ void main() {
             'anti-alias-switch',
             'ratio-lock-switch',
             'from-center-switch',
+            'roundness-by-length',
+            'roundness',
           },
         ),
         (
@@ -410,6 +427,8 @@ void main() {
             'anti-alias-switch',
             'ratio-lock-switch',
             'from-center-switch',
+            'roundness-by-length',
+            'roundness',
           },
         ),
         (
@@ -628,6 +647,45 @@ void main() {
 
       expect(tools.value.shapeOptions.snapAngle, 30);
       expect(tools.value.shapeOptions.ratioLock, isTrue, reason: 'kept');
+    });
+
+    // 🗣️I-190-Q1 (유저 2026-12-04): 「클립 스튜디오처럼 — 지정 방식(비율 |
+    // 길이) + 값」.
+    testWidgets('the corners\' roundness is told by its way, in that way\'s '
+        'unit, each way keeping its own value', (tester) async {
+      final value = find.byKey(const ValueKey<String>('shape-tool-roundness'));
+      FieldSlider bar() => tester.widget<FieldSlider>(value);
+      final tools = await pump(tester, shapeTool());
+      expect(pill(tester, 'roundness-by-length').selected, isTrue);
+      expect(bar().value, 0, reason: 'corners that are corners');
+      expect(bar().unit, ' px');
+      expect(bar().max, CornerRoundness.mostLength);
+
+      await tester.tap(
+        find.descendant(
+          of: value,
+          matching: find.byKey(const ValueKey<String>('field-slider-type')),
+        ),
+      );
+      await tester.pump();
+      await openThePadsKeyboard(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('field-slider-type-input')),
+        '20',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      expect(tools.value.shapeOptions.roundness.length, 20);
+
+      await tester.tap(
+        find.byKey(const ValueKey('shape-tool-roundness-by-ratio')),
+      );
+      await tester.pump();
+      expect(tools.value.shapeOptions.roundness.by, CornerRoundnessBy.ratio);
+      expect(bar().value, 0, reason: 'the ratio\'s own, not 20 per cent');
+      expect(bar().unit, '%');
+      expect(bar().max, CornerRoundness.mostRatio);
+      expect(tools.value.shapeOptions.roundness.length, 20, reason: 'kept');
     });
   });
 }

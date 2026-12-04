@@ -1,3 +1,5 @@
+import 'corner_roundness.dart';
+
 /// What of the shape the shape tool lays (유저 답 I-69-Q7 메모, 2026-10-08:
 /// 「새 도형도구에서도 선/채움을 고르는 줄을 넣음」).
 enum ShapePart {
@@ -26,7 +28,10 @@ enum ShapeLineType {
 }
 
 /// How a plain line turns a corner and ends (유저 답 I-69-Q8: 「둘 다 (설정에
-/// 「모서리: 각지게 | 둥글게」)」).
+/// 「모서리: 각지게 | 둥글게」)」). ↩️Its row is named 「선 이음」 since I-190-Q1
+/// (유저 2026-12-04, in the answer chosen: 「기존 「모서리」 행은 「선 이음」
+/// 같은 이름으로 바꿔 둘을 가릅니다」), apart from the rectangle's corners,
+/// which round by [CornerRoundness].
 enum ShapeCorners {
   /// A square's corners are corners, and a line's ends are cut square.
   sharp,
@@ -52,6 +57,7 @@ class ShapeToolOptions {
     this.ratioLock = false,
     this.fromCenter = false,
     this.snapAngle = defaultSnapAngle,
+    this.roundness = CornerRoundness.sharp,
   });
 
   /// The tool's own line width before anyone has set one, in canvas pixels.
@@ -105,6 +111,11 @@ class ShapeToolOptions {
   /// no other Shift's.
   final int snapAngle;
 
+  /// How round a rectangle draws its corners (I-190-Q1) — read on the
+  /// rectangle tile alone, by its outline (`MarqueeDrag.shape`), so the
+  /// line of either type and the fill all follow it.
+  final CornerRoundness roundness;
+
   /// Whether what the tool lays is drawn with the brush in hand: a line, of
   /// the brush type. Everything else is the tool's own.
   bool get drawsWithTheBrush =>
@@ -120,6 +131,7 @@ class ShapeToolOptions {
     bool? ratioLock,
     bool? fromCenter,
     int? snapAngle,
+    CornerRoundness? roundness,
   }) => ShapeToolOptions(
     part: part ?? this.part,
     type: type ?? this.type,
@@ -130,6 +142,7 @@ class ShapeToolOptions {
     ratioLock: ratioLock ?? this.ratioLock,
     fromCenter: fromCenter ?? this.fromCenter,
     snapAngle: snapAngle ?? this.snapAngle,
+    roundness: roundness ?? this.roundness,
   );
 
   Map<String, Object?> toJson() => {
@@ -142,6 +155,7 @@ class ShapeToolOptions {
     'ratioLock': ratioLock,
     'fromCenter': fromCenter,
     'snapAngle': snapAngle,
+    'roundness': roundness.toJson(),
   };
 
   /// The options [json] holds, or null when it holds none. 🚨Every part
@@ -179,6 +193,7 @@ class ShapeToolOptions {
               snapAngle <= mostSnapDegrees
           ? snapAngle
           : fresh.snapAngle,
+      roundness: CornerRoundness.fromJson(json['roundness']),
     );
   }
 
@@ -194,7 +209,8 @@ class ShapeToolOptions {
           other.corners == corners &&
           other.ratioLock == ratioLock &&
           other.fromCenter == fromCenter &&
-          other.snapAngle == snapAngle;
+          other.snapAngle == snapAngle &&
+          other.roundness == roundness;
 
   @override
   int get hashCode => Object.hash(
@@ -207,5 +223,6 @@ class ShapeToolOptions {
     ratioLock,
     fromCenter,
     snapAngle,
+    roundness,
   );
 }

@@ -111,16 +111,99 @@ class CanvasSelectionShape {
     final radiusY = (bottom - top).abs() / 2;
     final segments = _ellipseSegments(math.max(radiusX, radiusY));
     return CanvasSelectionShape([
-      for (var i = 0; i < segments; i += 1)
-        () {
-          final angle = 2 * math.pi * i / segments;
-          return CanvasPoint(
-            x: centerX + radiusX * math.cos(angle),
-            y: centerY + radiusY * math.sin(angle),
-          );
-        }(),
+      ..._onArc(
+        centerX: centerX,
+        centerY: centerY,
+        radiusX: radiusX,
+        radiusY: radiusY,
+        perTurn: segments,
+        from: 0,
+        to: segments - 1,
+      ),
     ]);
   }
+
+  /// The rectangle of the drag's box with its corners rounded by [radius]
+  /// (I-190-Q1, `CornerRoundness.radiusFor`) — each corner a quarter of the
+  /// circle of that radius, walked by the ellipse's law and its code
+  /// ([_onArc], sides by [_ellipseSegments]: no chord sags half a pixel).
+  /// The radius stops at half the shorter side, where two corners meet (「작은
+  /// 사각형에선 반지름이 짧은 변의 절반에서 멈춥니다」); none is the rectangle.
+  factory CanvasSelectionShape.roundedRect({
+    required double left,
+    required double top,
+    required double right,
+    required double bottom,
+    required double radius,
+  }) {
+    final minX = math.min(left, right);
+    final maxX = math.max(left, right);
+    final minY = math.min(top, bottom);
+    final maxY = math.max(top, bottom);
+    final r = math.min(radius, math.min(maxX - minX, maxY - minY) / 2);
+    if (!(r > 0)) {
+      return CanvasSelectionShape.rect(
+        left: left,
+        top: top,
+        right: right,
+        bottom: bottom,
+      );
+    }
+    final quarter = (_ellipseSegments(r) / 4).ceil();
+    // Clockwise on the screen from the top edge, as the rectangle goes.
+    final corners = [
+      (x: maxX - r, y: minY + r, from: -quarter),
+      (x: maxX - r, y: maxY - r, from: 0),
+      (x: minX + r, y: maxY - r, from: quarter),
+      (x: minX + r, y: minY + r, from: 2 * quarter),
+    ];
+    final points = <CanvasPoint>[];
+    for (final corner in corners) {
+      for (final point in _onArc(
+        centerX: corner.x,
+        centerY: corner.y,
+        radiusX: r,
+        radiusY: r,
+        perTurn: 4 * quarter,
+        from: corner.from,
+        to: corner.from + quarter,
+      )) {
+        // Where a side has no length left, two corners meet in one point.
+        if (points.isEmpty || !_samePlace(points.last, point)) {
+          points.add(point);
+        }
+      }
+    }
+    if (_samePlace(points.last, points.first)) {
+      points.removeLast();
+    }
+    return CanvasSelectionShape(points);
+  }
+
+  /// The points of the ellipse about ([centerX], [centerY]) at the angles
+  /// `2π · i / perTurn`, i from [from] to [to] — the one way an outline here
+  /// walks a curve.
+  static Iterable<CanvasPoint> _onArc({
+    required double centerX,
+    required double centerY,
+    required double radiusX,
+    required double radiusY,
+    required int perTurn,
+    required int from,
+    required int to,
+  }) sync* {
+    for (var i = from; i <= to; i += 1) {
+      final angle = 2 * math.pi * i / perTurn;
+      yield CanvasPoint(
+        x: centerX + radiusX * math.cos(angle),
+        y: centerY + radiusY * math.sin(angle),
+      );
+    }
+  }
+
+  /// Whether [a] and [b] are one point, but for the last bits of their sums.
+  static bool _samePlace(CanvasPoint a, CanvasPoint b) =>
+      (a.x - b.x).abs() < 1e-9 && (a.y - b.y).abs() < 1e-9;
 
   /// Sides enough that the chord sags less than [_ellipseSagPx] from the
   /// true arc: for radius r and n sides the sag is `r · (1 − cos(π/n))`,

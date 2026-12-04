@@ -8,6 +8,7 @@ import '../../models/app_language.dart';
 import '../../models/brush_tip_entry.dart';
 import '../../models/canvas_point.dart';
 import '../../models/canvas_shape_kind.dart';
+import '../../models/corner_roundness.dart';
 import '../../models/pasteboard_bounds.dart';
 import '../../models/drawing_guide.dart';
 import '../../models/shape_tool_options.dart';
@@ -490,6 +491,7 @@ class _ShapeToolSettings extends StatelessWidget {
         ToolSettingChoiceRow.widthIn(context, _partAnswers(strings)),
         ToolSettingChoiceRow.widthIn(context, _typeAnswers(strings)),
         ToolSettingChoiceRow.widthIn(context, _cornersAnswers(strings)),
+        ToolSettingChoiceRow.widthIn(context, _roundnessByAnswers(strings)),
       ],
     );
   }
@@ -533,12 +535,74 @@ class _ShapeToolSettings extends StatelessWidget {
             value: _options.fromCenter,
             onChanged: (value) => _set(_options.copyWith(fromCenter: value)),
           ),
+        // 🗣️I-190-Q1: 「클립 스튜디오처럼 — 지정 방식(비율 | 길이) + 값」 — on
+        // the rectangle tile, the one with corners to round.
+        if (_onTheRectTile) ...[
+          _roundnessByRow(strings),
+          _roundnessRow(strings),
+        ],
       ],
     );
   }
 
   /// Whether the tile chosen is the line.
   bool get _onTheLineTile => state.drawShape == CanvasShapeKind.line;
+
+  /// Whether the tile chosen is the rectangle.
+  bool get _onTheRectTile => state.drawShape == CanvasShapeKind.rect;
+
+  CornerRoundness get _roundness => _options.roundness;
+
+  void _setRoundness(CornerRoundness roundness) =>
+      _set(_options.copyWith(roundness: roundness));
+
+  /// 「지정 방식」: the corners' radius told as a per cent of the shorter
+  /// side, or in pixels — each way keeping its own value.
+  Widget _roundnessByRow(AppStrings strings) =>
+      ToolSettingChoiceRow<CornerRoundnessBy>(
+        tool: 'shape-tool',
+        name: 'roundness-by',
+        label: strings.shapeToolRoundnessBy,
+        current: _roundness.by,
+        answers: _roundnessByAnswers(strings),
+        onPick: (by) => () => _setRoundness(_roundness.copyWith(by: by)),
+      );
+
+  static List<({CornerRoundnessBy value, String key, String label})>
+  _roundnessByAnswers(AppStrings strings) => [
+    (
+      value: CornerRoundnessBy.ratio,
+      key: 'ratio',
+      label: strings.shapeToolRoundnessRatio,
+    ),
+    (
+      value: CornerRoundnessBy.length,
+      key: 'length',
+      label: strings.shapeToolRoundnessLength,
+    ),
+  ];
+
+  /// 「둥글기」: the value [_roundnessByRow] tells, slid or typed in whole
+  /// units of its way — 0 is corners that are corners.
+  Widget _roundnessRow(AppStrings strings) {
+    final byRatio = _roundness.by == CornerRoundnessBy.ratio;
+    final most = byRatio
+        ? CornerRoundness.mostRatio
+        : CornerRoundness.mostLength;
+    return ToolSettingRow.bar(
+      label: strings.shapeToolRoundness,
+      bar: FieldSlider.cell(
+        key: const ValueKey<String>('shape-tool-roundness'),
+        label: strings.shapeToolRoundness,
+        value: _roundness.value,
+        min: 0,
+        max: most,
+        divisions: most.round(),
+        unit: byRatio ? '%' : ' px',
+        onChanged: (value) => _setRoundness(_roundness.withValue(value)),
+      ),
+    );
+  }
 
   /// The angle the line's snap steps by, slid or typed in whole degrees —
   /// standing under the switch while it is on, on the line tile alone.
@@ -607,11 +671,12 @@ class _ShapeToolSettings extends StatelessWidget {
     ),
   ];
 
-  /// 「모서리」: the plain line's alone.
+  /// 「선 이음」: the plain line's alone. ↩️「모서리」 till I-190-Q1 — the
+  /// rectangle's corners round by [_roundnessRow].
   Widget _cornersRow(AppStrings strings) => ToolSettingChoiceRow<ShapeCorners>(
     tool: 'shape-tool',
     name: 'corners',
-    label: strings.shapeToolCorners,
+    label: strings.shapeToolLineJoin,
     current: _options.corners,
     answers: _cornersAnswers(strings),
     onPick: (corners) => () => _set(_options.copyWith(corners: corners)),

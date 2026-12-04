@@ -16,6 +16,7 @@ import 'package:anicel/src/models/canvas_point.dart';
 import 'package:anicel/src/models/layer_id.dart';
 import 'package:anicel/src/models/brush_blend_mode.dart';
 import 'package:anicel/src/models/canvas_shape_kind.dart';
+import 'package:anicel/src/models/corner_roundness.dart';
 import 'package:anicel/src/models/shape_tool_options.dart';
 import 'package:anicel/src/models/canvas_size.dart';
 import 'package:anicel/src/models/canvas_viewport.dart';
@@ -9090,6 +9091,83 @@ void main() {
           'as it is held — off to on, and on to off', (tester) async {
         expect(await drawn(tester, fromACorner, alt: true), isAboutThePress());
         expect(await drawn(tester, fromTheCentre, alt: true), isFromItsCorner());
+      });
+    });
+
+    // 🗣️I-190-Q1 (유저 2026-12-04): 「클립 스튜디오처럼 — 지정 방식(비율 |
+    // 길이) + 값」 — the outline the line and the fill both follow.
+    group('「둥글기」', () {
+      // The plain line of a drag (100,100)→(200,150), ten wide: sharp, the
+      // box's corner pixel is inked; rounded by 20, the corner's arc runs
+      // about (120,120) and leaves it bare.
+      const sharp = ShapeToolOptions(
+        type: ShapeLineType.plain,
+        size: 10,
+        antiAlias: false,
+      );
+
+      Future<BrushFrameEditingCoordinator> drawn(
+        WidgetTester tester,
+        CornerRoundness roundness,
+      ) async {
+        final env = await pumpSelectionPanel(
+          tester,
+          tool: CanvasTool.shape,
+          shapeOptions: sharp.copyWith(roundness: roundness),
+        );
+        await dragOnLayer(
+          tester,
+          const Offset(100, 100),
+          const Offset(200, 150),
+        );
+        await tester.pump();
+        return env.coordinator;
+      }
+
+      /// What is inked about the box, row by row.
+      List<int> picture(BrushFrameEditingCoordinator ink) => [
+        for (var y = 90; y < 160; y += 1)
+          for (var x = 90; x < 210; x += 1) inkAt(ink, x, y),
+      ];
+
+      testWidgets('rounded, the box\'s corner is bare and its arc is drawn — '
+          'twenty pixels told by length, or forty per cent of fifty', (
+        tester,
+      ) async {
+        final square = await drawn(tester, CornerRoundness.sharp);
+        expect(inkAt(square, 101, 101), isNot(0), reason: 'premise: sharp');
+
+        final byLength = await drawn(
+          tester,
+          const CornerRoundness(length: 20),
+        );
+        expect(inkAt(byLength, 101, 101), 0, reason: 'the corner');
+        expect(inkAt(byLength, 105, 105), isNot(0), reason: 'the arc');
+        expect(inkAt(byLength, 150, 101), isNot(0), reason: 'the side');
+
+        final byRatio = await drawn(
+          tester,
+          const CornerRoundness(by: CornerRoundnessBy.ratio, ratio: 40),
+        );
+        expect(picture(byRatio), picture(byLength));
+      });
+
+      testWidgets('a radius past half the shorter side stops there: the '
+          'ends are half circles', (tester) async {
+        final most = picture(
+          await drawn(tester, const CornerRoundness(length: 500)),
+        );
+        final half = picture(
+          await drawn(
+            tester,
+            const CornerRoundness(by: CornerRoundnessBy.ratio, ratio: 50),
+          ),
+        );
+        final twenty = picture(
+          await drawn(tester, const CornerRoundness(length: 20)),
+        );
+        expect(most, half);
+        expect(most, isNot(twenty), reason: 'premise: a radius shows');
       });
     });
 

@@ -2092,13 +2092,17 @@ enum AppStrings {
   String get shapeToolFill => _s('shapeToolFill');
   String get shapeToolType => _s('shapeToolType');
   String get shapeToolTypePlain => _s('shapeToolTypePlain');
-  String get shapeToolCorners => _s('shapeToolCorners');
+  String get shapeToolLineJoin => _s('shapeToolLineJoin');
   String get shapeToolCornersSharp => _s('shapeToolCornersSharp');
   String get shapeToolCornersRound => _s('shapeToolCornersRound');
   String get shapeToolRatioLock => _s('shapeToolRatioLock');
   String get shapeToolFromCenter => _s('shapeToolFromCenter');
   String get shapeToolAngleSnap => _s('shapeToolAngleSnap');
   String get shapeToolSnapAngle => _s('shapeToolSnapAngle');
+  String get shapeToolRoundness => _s('shapeToolRoundness');
+  String get shapeToolRoundnessBy => _s('shapeToolRoundnessBy');
+  String get shapeToolRoundnessRatio => _s('shapeToolRoundnessRatio');
+  String get shapeToolRoundnessLength => _s('shapeToolRoundnessLength');
   /// A built-in brush's or group's name, by its `builtin-*` id — written ONCE,
   /// when the library makes the built-ins. 유저 2026-09-15
   /// (brush-preset-names-language-Q1): 「만들 때 그 언어로 적는다」. From then
@@ -3621,13 +3625,17 @@ enum AppStrings {
     'shapeToolFill': 'Fill',
     'shapeToolType': 'Type',
     'shapeToolTypePlain': 'Plain',
-    'shapeToolCorners': 'Corners',
+    'shapeToolLineJoin': 'Line join',
     'shapeToolCornersSharp': 'Sharp',
     'shapeToolCornersRound': 'Round',
     'shapeToolRatioLock': 'Lock ratio',
     'shapeToolFromCenter': 'From center',
     'shapeToolAngleSnap': 'Angle snap',
     'shapeToolSnapAngle': 'Angle',
+    'shapeToolRoundness': 'Roundness',
+    'shapeToolRoundnessBy': 'Specify by',
+    'shapeToolRoundnessRatio': 'Ratio',
+    'shapeToolRoundnessLength': 'Length',
     'brBrushesTitle': 'Brushes',
     'brGroupNameField': 'Group name',
     'commonCreate': 'Create',
@@ -5479,13 +5487,17 @@ enum AppStrings {
     'shapeToolFill': '塗り',
     'shapeToolType': '種類',
     'shapeToolTypePlain': '通常',
-    'shapeToolCorners': '角',
+    'shapeToolLineJoin': '線のつなぎ',
     'shapeToolCornersSharp': 'シャープ',
     'shapeToolCornersRound': '丸',
     'shapeToolRatioLock': '比率を固定',
     'shapeToolFromCenter': '中心から',
     'shapeToolAngleSnap': '角度スナップ',
     'shapeToolSnapAngle': '角度',
+    'shapeToolRoundness': '角の丸み',
+    'shapeToolRoundnessBy': '指定方法',
+    'shapeToolRoundnessRatio': '比率',
+    'shapeToolRoundnessLength': '長さ',
     'brBrushesTitle': 'ブラシ',
     'brGroupNameField': 'グループ名',
     'commonCreate': '作成',
@@ -7471,13 +7483,17 @@ enum AppStrings {
     'shapeToolFill': '채움',
     'shapeToolType': '타입',
     'shapeToolTypePlain': '일반',
-    'shapeToolCorners': '모서리',
+    'shapeToolLineJoin': '선 이음',
     'shapeToolCornersSharp': '각지게',
     'shapeToolCornersRound': '둥글게',
     'shapeToolRatioLock': '비율 고정',
     'shapeToolFromCenter': '중심에서',
     'shapeToolAngleSnap': '각도 스냅',
     'shapeToolSnapAngle': '각도',
+    'shapeToolRoundness': '둥글기',
+    'shapeToolRoundnessBy': '지정 방식',
+    'shapeToolRoundnessRatio': '비율',
+    'shapeToolRoundnessLength': '길이',
     'brBrushesTitle': '브러시',
     'brGroupNameField': '그룹 이름',
     'commonCreate': '만들기',
@@ -9622,13 +9638,17 @@ enum AppStrings {
     'shapeToolFill': 'Remplissage',
     'shapeToolType': 'Type',
     'shapeToolTypePlain': 'Simple',
-    'shapeToolCorners': 'Coins',
+    'shapeToolLineJoin': 'Jonction',
     'shapeToolCornersSharp': 'Vifs',
     'shapeToolCornersRound': 'Arrondis',
     'shapeToolRatioLock': 'Verrouiller les proportions',
     'shapeToolFromCenter': 'Depuis le centre',
     'shapeToolAngleSnap': 'Cran d’angle',
     'shapeToolSnapAngle': 'Angle',
+    'shapeToolRoundness': 'Arrondi',
+    'shapeToolRoundnessBy': 'Spécifier par',
+    'shapeToolRoundnessRatio': 'Ratio',
+    'shapeToolRoundnessLength': 'Longueur',
     'brBrushesTitle': 'Pinceaux',
     'brGroupNameField': 'Nom du groupe',
     'commonCreate': 'Créer',
@@ -11561,13 +11581,17 @@ enum AppStrings {
     'shapeToolFill': '填充',
     'shapeToolType': '类型',
     'shapeToolTypePlain': '普通',
-    'shapeToolCorners': '边角',
+    'shapeToolLineJoin': '线条连接',
     'shapeToolCornersSharp': '尖角',
     'shapeToolCornersRound': '圆角',
     'shapeToolRatioLock': '锁定比例',
     'shapeToolFromCenter': '从中心',
     'shapeToolAngleSnap': '角度吸附',
     'shapeToolSnapAngle': '角度',
+    'shapeToolRoundness': '圆角程度',
+    'shapeToolRoundnessBy': '指定方式',
+    'shapeToolRoundnessRatio': '比例',
+    'shapeToolRoundnessLength': '长度',
     'brBrushesTitle': '画笔',
     'brGroupNameField': '组名称',
     'commonCreate': '创建',

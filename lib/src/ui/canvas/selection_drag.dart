@@ -2,6 +2,7 @@ import 'dart:ui' show Offset;
 
 import '../../models/canvas_point.dart';
 import '../../models/canvas_shape_kind.dart';
+import '../../models/corner_roundness.dart';
 import '../../models/drawing_guide.dart';
 import '../../models/shape_tool_options.dart' show ShapeToolOptions;
 import '../../services/canvas_selection.dart';
@@ -49,12 +50,14 @@ typedef DrawnShapePath = ({List<CanvasPoint> points, bool closed});
 /// — its switches, turned over by what is held, asked at every move for
 /// they come and go under the hand (H117): [keepsRatio] ends it where its
 /// ratio is kept ([ratioKeptEnd]), a line's angle in steps of [lineStep];
-/// [fromCenter] draws a box about the press (I-190-Q2).
+/// [fromCenter] draws a box about the press (I-190-Q2); [roundness] rounds
+/// a rectangle's corners (I-190-Q1).
 class ShapeDrawnAs {
   const ShapeDrawnAs({
     this.keepsRatio = false,
     this.lineStep = ShapeToolOptions.defaultSnapAngle,
     this.fromCenter = false,
+    this.roundness = CornerRoundness.sharp,
   });
 
   /// As dragged: from the press to the hand.
@@ -63,6 +66,7 @@ class ShapeDrawnAs {
   final bool keepsRatio;
   final int lineStep;
   final bool fromCenter;
+  final CornerRoundness roundness;
 }
 
 /// The carries [guides]' symmetry makes its copies by, in order — the first
@@ -213,6 +217,10 @@ final class MarqueeDrag extends SelectionDrag {
   /// centre — the hand's mirror through it ([update]).
   CanvasPoint _corner;
 
+  /// How the shape is drawn as of the last move ([update]) — what its
+  /// outline is read by ([shape]).
+  ShapeDrawnAs _drawnAs = ShapeDrawnAs.dragged;
+
   /// The path traced so far, grown in place. ⛔Never handed out: the ants
   /// tell a trail that grew by its identity ([openTrail]).
   ///
@@ -260,6 +268,7 @@ final class MarqueeDrag extends SelectionDrag {
     ShapeDrawnAs drawnAs = ShapeDrawnAs.dragged,
     bool shift = false,
   }) {
+    _drawnAs = drawnAs;
     _current = drawnAs.keepsRatio
         ? ratioKeptEnd(
             from: start,
@@ -352,11 +361,15 @@ final class MarqueeDrag extends SelectionDrag {
                 right: _current.x,
                 bottom: _current.y,
               )
-            : CanvasSelectionShape.rect(
+            : CanvasSelectionShape.roundedRect(
                 left: _corner.x,
                 top: _corner.y,
                 right: _current.x,
                 bottom: _current.y,
+                radius: _drawnAs.roundness.radiusFor(
+                  _current.x - _corner.x,
+                  _current.y - _corner.y,
+                ),
               );
     }
   }

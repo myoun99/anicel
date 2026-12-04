@@ -155,17 +155,10 @@ BitmapSurface _floatGround(PasteboardWall pasteboard) => BitmapSurface(
 @visibleForTesting
 int debugFloatSurfacesMade = 0;
 
-/// The 「비율 고정」 switch of a host that has none
-/// ([CanvasSelectionLayer.shapeKeepsRatio]): off.
-bool _keepsNoRatio() => false;
-
-/// The 「중심에서」 switch of a host that has none
-/// ([CanvasSelectionLayer.shapeFromCenter]): off.
-bool _drawsFromACorner() => false;
-
-/// The step a kept line takes for a host that sets none
-/// ([CanvasSelectionLayer.shapeSnapAngle]): the eight ways.
-int _snapsTheEightWays() => ShapeToolOptions.defaultSnapAngle;
+/// The shape tool's settings of a host that has none
+/// ([CanvasSelectionLayer.shapeOptions]): as nobody has set them — no kept
+/// ratio, from a corner, the eight ways, sharp corners.
+ShapeToolOptions _noShapeOptions() => const ShapeToolOptions();
 
 /// A menu's rows that the pill under a finished selection lays out as
 /// buttons of its own ([CanvasSelectionLayer.pillRows]): [rows] as the menu
@@ -208,9 +201,7 @@ class CanvasSelectionLayer extends StatefulWidget {
     this.onFillOutline,
     this.onDrawShape,
     this.onDrawShapeDragged,
-    this.shapeKeepsRatio = _keepsNoRatio,
-    this.shapeFromCenter = _drawsFromACorner,
-    this.shapeSnapAngle = _snapsTheEightWays,
+    this.shapeOptions = _noShapeOptions,
     this.onPressNeedsCel,
     this.guides,
     this.shiftLine,
@@ -362,12 +353,15 @@ class CanvasSelectionLayer extends StatefulWidget {
   /// (유저 답 I-69-Q4ⓒ: 「윤곽선은 손을 따라오고, 실제 결과는 따라 그린다」).
   final ValueChanged<List<DrawnShapePath>?>? onDrawShapeDragged;
 
-  /// The shape tool's 「비율 고정」 switch (유저 답 I-69-Q5, 2026-10-08:
-  /// 「설정 스위치 + Shift」): a shape being DRAWN is a square, a circle, a
-  /// line on one of the eight 45° ways. The modifier — Shift, or a finger
-  /// laid on the glass — turns it the other way round for as long as it is
-  /// held. Read by no other verb: a selection's Shift held at the press is
-  /// its combine mode, and a lasso's pressed during the drag its 45° lock.
+  /// The shape tool's settings that say how a shape being DRAWN goes
+  /// ([_shapeDrawnAsNow]): its 「비율 고정」 (유저 답 I-69-Q5, 2026-10-08:
+  /// 「설정 스위치 + Shift」 — a square, a circle, a line on one of the eight
+  /// 45° ways, the modifier — Shift, or a finger laid on the glass — turning
+  /// it the other way round while held; read by no other verb: a
+  /// selection's Shift held at the press is its combine mode, and a lasso's
+  /// pressed during the drag its 45° lock), the step a kept line takes
+  /// (H118), 「중심에서」 (I-190-Q2, Alt held turning it over) and the
+  /// rectangle's corners (I-190-Q1).
   ///
   /// 🚨ASKED AS THE SHAPE IS DRAWN, NOT HANDED AS IT STOOD (H117, 유저
   /// 2026-11-30 on a Galaxy Tab: 「각도스냅 체크해도 스냅안되고 다시
@@ -375,18 +369,11 @@ class CanvasSelectionLayer extends StatefulWidget {
   /// build, and the canvas panel rebuilds for its tool and shape alone
   /// (H40 ②, `BrushCanvasPanel.structureOf`): the first shape after the
   /// switch moved was drawn by the switch as it had stood.
-  final bool Function() shapeKeepsRatio;
-
-  /// Whether a rectangle or an ellipse drawn with the shape tool is drawn
-  /// from the centre (`ShapeToolOptions.fromCenter`, I-190-Q2) — Alt held
-  /// turns it the other way round ([_shapeFromCenterNow]); asked as the
-  /// shape is drawn, for [shapeKeepsRatio]'s reason.
-  final bool Function() shapeFromCenter;
-
-  /// The step a line kept by [shapeKeepsRatio] takes, in degrees from the
-  /// level (`ShapeToolOptions.snapAngle`, H118) — asked as the shape is
-  /// drawn, for [shapeKeepsRatio]'s reason.
-  final int Function() shapeSnapAngle;
+  ///
+  /// ↩️One question for them all: it was one question a switch (the ratio
+  /// lock, the line's step, from the centre), and the corners would have
+  /// been the fourth of one form (I-190-Q1).
+  final ShapeToolOptions Function() shapeOptions;
 
   /// Asks the host for a cel to draw on, for a press of the SHAPE tool on a
   /// frame that has none: true when one was made, false when none could be
@@ -1238,26 +1225,29 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
       !byTouch ||
       travel >= InteractiveBrushEditCanvasView.kTouchStrokeCommitSlop;
 
-  /// Whether the shape being drawn keeps its ratio NOW: the tool's switch,
-  /// turned the other way round while the modifier is held — Shift, or the
-  /// finger ([_aModifierFinger]).
+  /// How the shape being drawn goes NOW ([ShapeDrawnAs]) — the shape tool's
+  /// alone; every other verb's drag is as dragged. Its ratio is kept by the
+  /// tool's switch turned the other way round while the modifier is held —
+  /// Shift, or the finger ([_aModifierFinger]). It is drawn from the centre
+  /// by the switch turned the other way round while Alt is held (🗣️I-190-Q2:
+  /// 「설정 스위치 + Alt(누르는 동안 반대로)」 — the ratio lock's law); Alt by
+  /// the key alone: a finger beside the drag is the ratio lock's modifier
+  /// ([_shiftHeld]), and the switch is the tablet's way in.
   ///
   /// ⚠️Read at every move, like [_scaleModifierHeld] and for its reason:
   /// held before the press and pressed during the drag are one question.
-  bool get _shapeKeepsRatioNow =>
-      widget.tool == CanvasSelectionTool.drawShape &&
-      widget.shapeKeepsRatio() != _shiftHeld;
-
-  /// Whether the shape being drawn is drawn from the centre NOW: the tool's
-  /// switch, turned the other way round while Alt is held (🗣️I-190-Q2:
-  /// 「설정 스위치 + Alt(누르는 동안 반대로)」 — the ratio lock's law). Alt
-  /// by the key alone: a finger beside the drag is the ratio lock's
-  /// modifier ([_shiftHeld]), and the switch is the tablet's way in.
-  ///
-  /// ⚠️Read at every move, for [_shapeKeepsRatioNow]'s reason.
-  bool get _shapeFromCenterNow =>
-      widget.tool == CanvasSelectionTool.drawShape &&
-      widget.shapeFromCenter() != ModifierKeys.isAltPressed;
+  ShapeDrawnAs get _shapeDrawnAsNow {
+    if (widget.tool != CanvasSelectionTool.drawShape) {
+      return ShapeDrawnAs.dragged;
+    }
+    final options = widget.shapeOptions();
+    return ShapeDrawnAs(
+      keepsRatio: options.ratioLock != _shiftHeld,
+      lineStep: options.snapAngle,
+      fromCenter: options.fromCenter != ModifierKeys.isAltPressed,
+      roundness: options.roundness,
+    );
+  }
 
   /// Whether the drag's Shift is held now — the key, or the finger the drag
   /// reads as one ([_dragTakesAModifierTouch]).
@@ -3409,11 +3399,7 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
         ..screenTravel += point.delta.distance
         ..update(
           _toCanvas(point.localPosition),
-          drawnAs: ShapeDrawnAs(
-            keepsRatio: _shapeKeepsRatioNow,
-            lineStep: widget.shapeSnapAngle(),
-            fromCenter: _shapeFromCenterNow,
-          ),
+          drawnAs: _shapeDrawnAsNow,
           shift: _shiftHeld,
         );
 
