@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:ui' show Offset, Rect;
 
 import '../../models/canvas_point.dart';
@@ -160,11 +159,12 @@ final class TurningShape {
   /// This shape turned by as much as the hand at [hand] has gone round
   /// [middle] since it let go — as it stands where [hand] is on [middle].
   TurningShape turnedTo(CanvasPoint hand) {
-    final from = _wayFrom(middle, _letGo);
-    final to = _wayFrom(middle, hand);
-    if (from == null || to == null) {
+    // The middle has no way to the hand on it, nor to where it let go.
+    if (middle == _letGo || middle == hand) {
       return this;
     }
+    final from = middle.wayTo(_letGo);
+    final to = middle.wayTo(hand);
     return TurningShape._turned(drawn, carries, middle, _letGo, (
       cos: from.x * to.x + from.y * to.y,
       sin: from.x * to.y - from.y * to.x,
@@ -204,15 +204,6 @@ final class TurningShape {
       bottom = point.y > bottom ? point.y : bottom;
     }
     return CanvasPoint(x: (left + right) / 2, y: (top + bottom) / 2);
-  }
-
-  /// The way from [from] to [to], of length 1 — null where they are one
-  /// point, which has no way.
-  static ({double x, double y})? _wayFrom(CanvasPoint from, CanvasPoint to) {
-    final dx = to.x - from.x;
-    final dy = to.y - from.y;
-    final length = math.sqrt(dx * dx + dy * dy);
-    return length > 0 ? (x: dx / length, y: dy / length) : null;
   }
 }
 
