@@ -177,10 +177,11 @@ const _readers = <String, (int, String)>{
   ),
 
   'lib/src/ui/session/standing.dart': (
-    3,
-    'standing on a row lets a band go that does not cover it — ⚠️the cut '
-        'band alone (card a-stand-outside-the-conte-band-keeps-it) — and a '
-        'lane band on another layer',
+    1,
+    'standing on a row lets a lane band on another layer go — the two '
+        'bands it does not cover it asks their owner to let go '
+        '(RangeSelections.letTheBandGoOff, card a-stand-outside-the-conte-'
+        'band-keeps-it)',
   ),
   'lib/src/ui/session/storyboard_rows.dart': (
     2,
