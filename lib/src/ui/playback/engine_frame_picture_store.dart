@@ -568,7 +568,11 @@ class EngineFramePictureStore<K extends Object> {
   /// the line still sees every byte its pictures keep. ⚠️The engine's count
   /// is every store's — another document's orphans too —, so the line may
   /// let go sooner than it must, never hold past itself.
-  int get estimatedBytes => madeBytes + EnginePictures.unownedPictureBytes;
+  int get estimatedBytes => madeBytes + unownedBytes;
+
+  /// The tiles the pictures hold that none of them weighs ([estimatedBytes]
+  /// past [madeBytes]).
+  int get unownedBytes => EnginePictures.unownedPictureBytes;
 
   /// The bytes of the tiles the pictures made — each picture's own
   /// ([EngineFramePicture.bytes]), a tile many of them hold counted once.

@@ -1663,6 +1663,13 @@ class FramePictures implements PlaybackPictures {
   ///
   /// ⛔Walked only as far as the room: a film that plays is every frame of
   /// it, and the window is what a line holds.
+  ///
+  /// The tiles no picture weighs come off the room as they are
+  /// ([EngineFramePictureStore.unownedBytes]). ↩️They were the line's count
+  /// less what the pictures made, two sums over every picture held — 🔬
+  /// such sums were 2.5% of the UI isolate's samples while the conte played
+  /// the Surface's 1500-cut test file (2026-12-04, card
+  /// conte-view-playback-costs-three-times-the-cpu-on-a-1500-cut-file).
   ({Map<FramePictureKey, int> steps, int last})? windowOf(
     FrameDemand demand, {
     required int room,
@@ -1671,8 +1678,7 @@ class FramePictures implements PlaybackPictures {
   }) {
     final window = _walk(
       demand,
-      room:
-          room - store.pinnedBytes - (store.estimatedBytes - store.madeBytes),
+      room: room - store.pinnedBytes - store.unownedBytes,
       weighs: (key, step) => store.isPinned(key)
           ? 0
           : store.bytesOf(key) ??
