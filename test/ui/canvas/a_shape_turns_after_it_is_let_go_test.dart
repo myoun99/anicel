@@ -77,6 +77,12 @@ void main() {
     expect(turned.turnedTo(p(150, 125)).path(), isAt(aQuarterTurned));
   });
 
+  test('let go on the middle, it has no way it went from, and wherever the '
+      'hand goes it stays as it was drawn', () {
+    final onTheMiddle = TurningShape(box, hand: p(150, 125), carries: const []);
+    expect(onTheMiddle.turnedTo(aQuarterOn).path(), isAt(asDrawn));
+  });
+
   test('its copies are the guide\'s copies of it turned, the original first',
       () {
     // A mirror about x = 400.
