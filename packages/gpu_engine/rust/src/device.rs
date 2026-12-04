@@ -3756,6 +3756,19 @@ pub unsafe extern "C" fn gpu_engine_wait_late(engine: *const Engine) -> bool {
 /// What [`gpu_engine_stand_hold`] hands back: the word its stand waits for.
 pub struct Stand(mpsc::Sender<()>);
 
+impl Stand {
+    /// A stand, and the body that stands it — no longer than `limit` —
+    /// for an engine's thread to be handed ([`Engine::posted`]).
+    fn within(limit: Duration) -> (Self, impl FnOnce() -> Option<()> + Send + 'static) {
+        let (word, waits) = mpsc::channel::<()>();
+        let stands = move || {
+            let _ = waits.recv_timeout(limit);
+            Some(())
+        };
+        (Self(word), stands)
+    }
+}
+
 /// How long a stand nobody lets go stands ([`gpu_engine_stand_hold`]):
 /// far past what an ask that waits for no turn takes on a full machine,
 /// and inside a test's own timeout — so a test whose ask did wait for the
@@ -3782,12 +3795,9 @@ const STAND_LIMIT: Duration = Duration::from_secs(10);
 pub unsafe extern "C" fn gpu_engine_stand_hold(engine: *const Engine) -> *mut Stand {
     // SAFETY: see the function's contract.
     let engine = unsafe { &*engine };
-    let (word, waits) = mpsc::channel::<()>();
-    engine.posted(move || {
-        let _ = waits.recv_timeout(STAND_LIMIT);
-        Some(())
-    });
-    hands_bytes(Stand(word))
+    let (stand, stands) = Stand::within(STAND_LIMIT);
+    engine.posted(stands);
+    hands_bytes(stand)
 }
 
 /// Lets `stand` go, and answers whether it still stood: false once it
@@ -4525,9 +4535,6 @@ mod tests {
         assert!(!runs.load(Ordering::SeqCst), "the body taken back ran");
     }
 
-    // 🚨A body begun is waited for however long it takes, past the limit:
-    // what it borrows is its caller's. ⏳Q2's second step leaves such a body
-    // behind on its thread, once it owns what it is handed.
     // 🚨A body behind bodies that run and end is waited for, however long
     // they take in all: a thread at work is not one lost. ↩️Counted from
     // its hand-over (2026-11-25, never landed), it was taken back here, and
@@ -4584,6 +4591,30 @@ mod tests {
         assert!(engine.thread.steps() > polled, "a pages job");
     }
 
+    // 🚨A stand says whether it still stood when it was let go: a wait for
+    // the thread asked meanwhile finds it run out — what every test of a
+    // body that waits for no turn reads by (`gpu_engine_stand_hold`).
+    #[test]
+    fn a_stand_let_go_says_whether_it_still_stood() {
+        use super::{Stand, gpu_engine_stand_let, hands_bytes};
+        use std::time::Duration;
+        let turn = a_device_of_its_own();
+        let engine = turn.engine();
+        let (stood, stands) = Stand::within(Duration::from_secs(10));
+        engine.posted(stands);
+        // SAFETY: handed out here, and let go of once.
+        assert!(unsafe { gpu_engine_stand_let(hands_bytes(stood)) }, "let go while it stood");
+        let (ran_out, stands) = Stand::within(Duration::from_millis(100));
+        engine.posted(stands);
+        // A wait for the thread: behind the stand till it ran out.
+        engine.on_thread(|| ());
+        // SAFETY: as above.
+        assert!(!unsafe { gpu_engine_stand_let(hands_bytes(ran_out)) }, "it ran out under a wait for the thread");
+    }
+
+    // 🚨A body begun is waited for however long it takes, past the limit:
+    // what it borrows is its caller's. ⏳Q2's second step leaves such a body
+    // behind on its thread, once it owns what it is handed.
     #[test]
     fn a_body_begun_is_waited_for_past_the_limit() {
         use std::sync::mpsc;
@@ -4592,10 +4623,16 @@ mod tests {
         let engine = turn.engine();
         let limit = Duration::from_millis(100);
         // Held till the body says it began — it is the begun one's wait
-        // that is asked here — and let go before it goes on.
+        // that is asked here — and let go before it goes on. The thread
+        // stands past the limit first, taking no step: unheld, the body
+        // would be taken back before it began.
         let held = crate::testing::holding_its_bodies(engine.thread.number);
+        let (stand, stands) = super::Stand::within(Duration::from_secs(10));
+        engine.posted(stands);
         let ((began, begun), (let_go, lets_go)) = (mpsc::channel::<()>(), mpsc::channel::<()>());
         let letting = std::thread::spawn(move || {
+            std::thread::sleep(limit * 3);
+            let _ = stand.0.send(());
             let _ = begun.recv();
             drop(held);
             let _ = let_go.send(());
