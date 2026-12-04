@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import 'call_chain.dart';
 import 'zero_bytes.dart';
 
 /// What is counted of the app through a stroke ([StrokeByTheSpan]), a row
@@ -151,9 +152,12 @@ abstract final class StrokeByTheSpan {
     did(StrokeDid.cleared);
     final at = _pressedAt;
     if (at != null && _emptiedRows == null) {
-      _emptiedRows = _rowsOf(
+      _emptiedRows = callChainRows(
         '$_emptiedHead+${(_micros() - at) ~/ 1000} ms  ',
-        _membersOf(StackTrace.current).skip(2),
+        callChainOf(StackTrace.current).skip(2),
+        width: rowWidth,
+        rows: _emptiedRowCount,
+        goesOn: _emptiedGoesOn,
       );
     }
   }
@@ -173,40 +177,10 @@ abstract final class StrokeByTheSpan {
   /// How wide a row is written ([lines]) — the debug window's column holds
   /// it whole on the Galaxy Tab (`the_debug_window_fits_the_galaxy_tab_
   /// test.dart`), and the rows of [emptied] keep within it.
-  static const int _rowWidth = 1 + 7 + spans;
+  static const int rowWidth = 1 + 7 + spans;
 
   /// The rows of [emptied], once the overlay emptied since the press.
   static List<String>? _emptiedRows;
-
-  /// The calls [trace] came down, nearest first, by their members' names.
-  static List<String> _membersOf(StackTrace trace) => [
-    for (final frame in trace.toString().split('\n'))
-      if (RegExp(r'^#\d+\s+(.+?) \(').firstMatch(frame) case final named?)
-        named.group(1)!.split('.').last,
-  ];
-
-  /// [head], then [names] — each whole, one at least a row — in as many of
-  /// [_emptiedRowCount] rows as they take, none wider than [_rowWidth] but
-  /// for a name that is, each after the first begun [_emptiedGoesOn].
-  static List<String> _rowsOf(String head, Iterable<String> names) {
-    final rows = <String>[];
-    var row = head;
-    var named = false;
-    for (final name in names) {
-      final more = named ? '$row < $name' : '$row$name';
-      if (!named || more.length <= _rowWidth) {
-        row = more;
-        named = true;
-        continue;
-      }
-      rows.add(row);
-      if (rows.length == _emptiedRowCount) {
-        return rows;
-      }
-      row = '$_emptiedGoesOn$name';
-    }
-    return [...rows, row];
-  }
 
   /// [what] happened at [micros] of the wall's clock, [times] over:
   /// counted in the span it fell in — nothing of what came before the
