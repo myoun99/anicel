@@ -1,4 +1,5 @@
 import '../../helpers/a_canvas_standing_on_a_frame.dart';
+import '../../helpers/a_cel_of_one_tile.dart';
 import '../../helpers/a_move_lands.dart';
 import 'dart:ui' as ui;
 
@@ -143,6 +144,39 @@ void main() {
     return count;
   }
 
+  /// How many pixels of the canvas area are a red cel alone, and how many
+  /// that red with green come into it.
+  Future<({int red, int mixed})> redsOf(WidgetTester tester) async {
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find
+          .descendant(
+            of: find.byType(EditorCanvasArea),
+            matching: find.byType(RepaintBoundary),
+          )
+          .first,
+    );
+    final image = (await tester.runAsync(boundary.toImage))!;
+    final bytes = (await tester.runAsync(
+      () => image.toByteData(format: ui.ImageByteFormat.rawRgba),
+    ))!;
+    image.dispose();
+    var red = 0;
+    var mixed = 0;
+    for (var offset = 0; offset < bytes.lengthInBytes; offset += 4) {
+      final (r, g, b) = (
+        bytes.getUint8(offset),
+        bytes.getUint8(offset + 1),
+        bytes.getUint8(offset + 2),
+      );
+      if (r > 240 && g < 20 && b < 20) {
+        red += 1;
+      } else if (r > 100 && g > 40 && b < 20) {
+        mixed += 1;
+      }
+    }
+    return (red: red, mixed: mixed);
+  }
+
   Future<void> drainWarming(WidgetTester tester) async {
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
@@ -164,6 +198,53 @@ void main() {
     );
     await drainWarming(tester);
   });
+
+  // 🗣️the-global-edit-canvas-shows-no-ol-overlap-Q1 (유저 2026-12-05,
+  // 「당연히 겹쳐보여야함」): the track's own tab stands on a frame by the
+  // track's axis (`selectGlobalFrame`), and there too the two cuts show
+  // at once. Two green papers mixed are green whether or not the other
+  // cut is drawn, so the cut stood in is painted red: the other cut's
+  // paper has to come INTO it.
+  for (final (frame, cutId) in [
+    (21, const CutId('a')),
+    (26, const CutId('b')),
+  ]) {
+    for (final eyeOpen in [true, false]) {
+      final where = 'frame $frame, the eye ${eyeOpen ? 'open' : 'shut'}';
+      testWidgets('stood on a track frame inside an O.L, the other cut is '
+          'drawn into the one stood in — with the eye shut that cut alone '
+          '($where)', (tester) async {
+        final s = standingInAnOl(partnered: true);
+        addTearDown(s.dispose);
+        s.selectGlobalFrame(frame);
+        await pumpArea(tester, s);
+        await theMoveLands(tester, s);
+        expect(s.activeCutId, cutId, reason: '⛔전제: $where');
+        final cut = s.requireActiveCut;
+        final row = cut.layers.firstWhere((layer) => layer.frames.isNotEmpty);
+        s.pixelEditing.coordinator!.restoreSurfaceSnapshot(
+          s.brushFrameKeyForCut(cut, row.id, row.frames.single.id),
+          aCelFilled(cut.canvasSize, const [255, 0, 0, 255]),
+        );
+        if (!eyeOpen) {
+          s.layerSwitches.toggleLayerVisibility(
+            s.activeTrack.transitionLayer.id,
+          );
+        }
+        await tester.pumpAndSettle();
+        await drainWarming(tester);
+        final (:red, :mixed) = await redsOf(tester);
+        expect(red + mixed, greaterThan(1000), reason: '⛔전제: $where');
+        expect(
+          eyeOpen ? (red: 0, mixed: red + mixed) : (red: red + mixed, mixed: 0),
+          (red: red, mixed: mixed),
+          reason: eyeOpen
+              ? '$where: the other cut\'s paper comes into the red'
+              : '$where: no transition anywhere',
+        );
+      });
+    }
+  }
 
   testWidgets('CONTROL: an O.L closing onto a gap still thins to the '
       'backdrop — nothing else is there', (tester) async {
