@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../core/collection_equality.dart' show listsMatch;
 import '../models/brush_hand_settings.dart';
 import '../models/brush_settings.dart';
 import '../models/brush_tip_mask.dart';
@@ -43,7 +44,11 @@ BrushHandSettings brushHandOverlay({
   }
   for (final key in brushSettingsMaskKeys) {
     final tips = brushSettingsMasksAt(hand, key);
-    if (_sameIds(tips, brushSettingsMasksAt(file, key))) {
+    if (listsMatch(
+      tips,
+      brushSettingsMasksAt(file, key),
+      (held, filed) => held.id == filed.id,
+    )) {
       continue;
     }
     if (tips.isEmpty) {
@@ -60,18 +65,6 @@ BrushHandSettings brushHandOverlay({
     }
   }
   return overlay;
-}
-
-bool _sameIds(List<BrushTipMask> a, List<BrushTipMask> b) {
-  if (a.length != b.length) {
-    return false;
-  }
-  for (var index = 0; index < a.length; index += 1) {
-    if (a[index].id != b[index].id) {
-      return false;
-    }
-  }
-  return true;
 }
 
 /// [file] with [overlay] laid over it — the brush as the hand left it.

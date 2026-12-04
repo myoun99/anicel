@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:collection/collection.dart' show mergeSort;
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:gpu_engine/gpu_engine.dart'
@@ -1086,7 +1087,7 @@ class _BarPainter extends CustomPainter {
       old.scale != scale ||
       old.mark != mark ||
       old.restUpTo != restUpTo ||
-      !_same(old.values, values);
+      !listEquals(old.values, values);
 }
 
 /// The window's frames, oldest first: each frame's latency a bar, each
@@ -1142,21 +1143,6 @@ class _FrameGraph extends CustomPainter {
   @override
   bool shouldRepaint(_FrameGraph old) =>
       old.budget != budget ||
-      !_same(old.frames, frames) ||
-      !_same(old.screens, screens);
-}
-
-bool _same(List<double> a, List<double> b) {
-  if (identical(a, b)) {
-    return true;
-  }
-  if (a.length != b.length) {
-    return false;
-  }
-  for (var i = 0; i < a.length; i++) {
-    if (a[i] != b[i]) {
-      return false;
-    }
-  }
-  return true;
+      !listEquals(old.frames, frames) ||
+      !listEquals(old.screens, screens);
 }

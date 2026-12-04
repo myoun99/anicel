@@ -1,6 +1,7 @@
 import 'dart:collection';
 import 'dart:math' as math;
 
+import '../core/collection_equality.dart' show listsMatch;
 import '../core/signed_memo.dart';
 import '../models/attached_layer_resolve.dart' show attachedRowAsShown;
 import '../models/conte_group.dart';
@@ -162,27 +163,19 @@ typedef _ConteLaying = ({int startFrame, int duration, List<ConteSeat> group});
 /// The rows by IDENTITY, as every kept row knows its model (a layer's deep
 /// `==` walks every frame of it): a row of the group edited is a new
 /// layer, and a layer outside the group is not asked.
-bool _laidAlike(List<_ConteLaying> kept, List<_ConteLaying> asked) {
-  if (kept.length != asked.length) {
-    return false;
-  }
-  for (var index = 0; index < kept.length; index += 1) {
-    final a = kept[index];
-    final b = asked[index];
-    if (a.startFrame != b.startFrame ||
-        a.duration != b.duration ||
-        a.group.length != b.group.length) {
-      return false;
-    }
-    for (var seat = 0; seat < a.group.length; seat += 1) {
-      if (a.group[seat].seat != b.group[seat].seat ||
-          !identical(a.group[seat].row, b.group[seat].row)) {
-        return false;
-      }
-    }
-  }
-  return true;
-}
+bool _laidAlike(List<_ConteLaying> kept, List<_ConteLaying> asked) =>
+    listsMatch(
+      kept,
+      asked,
+      (a, b) =>
+          a.startFrame == b.startFrame &&
+          a.duration == b.duration &&
+          listsMatch(
+            a.group,
+            b.group,
+            (x, y) => x.seat == y.seat && identical(x.row, y.row),
+          ),
+    );
 
 /// The conte rows last shown of each track, a memo per seat — each on the
 /// track's id, which every version of the track shares, so they go with the

@@ -1,5 +1,6 @@
 import 'dart:collection';
 
+import '../core/collection_equality.dart' show listsMatch;
 import 'attached_layer_resolve.dart' show isSyncedAttachedLayer;
 import 'block_run_move.dart';
 import 'cel_rekey.dart' show CelCutCarry, CelCutCrossing;
@@ -269,7 +270,7 @@ Map<CutId, Layer>? _rowsRelaid(
       for (final panel in panels)
         if (panel.cut == index) panel.block,
     ];
-    if (_sameBlocks(before, members[index])) {
+    if (listsMatch(before, members[index], identical)) {
       continue;
     }
     final timeline = SplayTreeMap<int, TimelineExposure>();
@@ -285,21 +286,6 @@ Map<CutId, Layer>? _rowsRelaid(
     rows[cut.cutId] = laid;
   }
   return rows;
-}
-
-bool _sameBlocks(
-  List<TimelineDrawingBlock> before,
-  List<TimelineDrawingBlock> after,
-) {
-  if (before.length != after.length) {
-    return false;
-  }
-  for (var index = 0; index < before.length; index += 1) {
-    if (!identical(before[index], after[index])) {
-      return false;
-    }
-  }
-  return true;
 }
 
 int _lengthOf(List<TimelineDrawingBlock> blocks) =>
