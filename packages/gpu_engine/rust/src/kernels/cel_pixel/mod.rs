@@ -245,7 +245,8 @@ fn runs_within(values: &[u8], lengths: &[u32], bytes: u32, touched: Range<u32>) 
             .rev()
             .fold(0, |word, &byte| word << 8 | u32::from(byte));
         // Past the pass's pixels it says nothing more to it — and so is a
-        // word.
+        // word. ⚠️No pin tells it from the end unclamped: no test lays a
+        // recipe past four billion pixels (mutant 브러시/렌더링 12-04).
         words.extend([end.min(u64::from(touched.end)) as u32, value]);
     }
     words[0] = (words.len() as u32 - 1) / 2;

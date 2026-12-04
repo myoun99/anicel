@@ -148,7 +148,9 @@ fn cel_run_end(run: u32) -> u32 {
 }
 
 // The first of the pass's runs of the recipe's that `index`, a global walk
-// index, is before the end of.
+// index, is before the end of. ⚠️No pin tells it from 0: a row walking
+// from the pass's first run lands the same — searched, a row walks no run
+// that ends before it (mutant 브러시/렌더링 12-04).
 fn cel_run_of(index: u32) -> u32 {
   var low = 0u;
   var high = given[pass_.incoming_at];
