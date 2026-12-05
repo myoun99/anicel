@@ -3916,27 +3916,35 @@ class _CanvasSelectionLayerState extends State<CanvasSelectionLayer>
   /// [local] is on its middle — its outline here, its picture in the host
   /// ([CanvasSelectionLayer.onDrawShapeDragged]).
   void _turnTheShape(Offset local) {
-    final commands = widget.selectionCommands;
-    if (widget.tool != CanvasSelectionTool.drawShape ||
-        commands?.turningShape == null) {
+    final commands = _whereAShapeWaits;
+    if (commands == null) {
       return;
     }
-    commands!.turnTheShapeTo(_toCanvas(local));
+    commands.turnTheShapeTo(_toCanvas(local));
     widget.onDrawShapeDragged?.call(commands.turningShape!.copies());
   }
 
   /// A press while a shape waits for its angle lays it, turned to where
   /// the press is — and is spent on that (「다음 누름에 확정」).
   bool _laysTheTurningShape(PointerDownEvent press) {
-    final commands = widget.selectionCommands;
-    if (widget.tool != CanvasSelectionTool.drawShape ||
-        commands?.turningShape == null) {
+    final commands = _whereAShapeWaits;
+    if (commands == null) {
       return false;
     }
-    commands!
+    commands
       ..turnTheShapeTo(_toCanvas(press.localPosition))
       ..landTurningShape();
     return true;
+  }
+
+  /// The selection's commands, where a shape this tool drew waits for its
+  /// angle (I-190-Q5) — null in another tool, or with none waiting.
+  CanvasSelectionCommands? get _whereAShapeWaits {
+    final commands = widget.selectionCommands;
+    return widget.tool == CanvasSelectionTool.drawShape &&
+            commands?.turningShape != null
+        ? commands
+        : null;
   }
 
   /// The host takes back the picture of a shape that waited and was let go
