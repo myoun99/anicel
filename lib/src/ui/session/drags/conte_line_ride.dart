@@ -89,7 +89,8 @@ typedef _FreeLine = ({
 /// blocks of the cut the run joins move on the frames it opens, each over
 /// its panel ([ConteLineRoom]); the free blocks the band does not hold keep
 /// their cuts' own frames, and a move that would leave one past its cut's
-/// end is none ([_keepsWhatLivesInside]). ⚖️Mine (12-02, card
+/// end is none ([_keepsWhatLivesInside]) — a slide along a row stops at its
+/// line's end ([_freeSlide]). ⚖️Mine (12-02, card
 /// I-73-cross-cut-sweep): a block so carried that would still land on a
 /// cell that stays is no step — the band stops, as a row's blocks stop at
 /// a neighbour.
@@ -409,19 +410,29 @@ class ConteLineRide {
     ),
   );
 
-  /// [free]'s blocks slid [lineDelta] frames along its line, or null.
-  DrawingBlockMovePlan? _freeSlide(_FreeLine free, int lineDelta) =>
-      lineDelta == 0
-      ? null
-      : planDrawingRangeMove(
-          source: free.line,
-          target: free.line,
-          rangeStartIndex: free.start,
-          rangeEndIndexExclusive: free.endExclusive,
-          frameDelta: lineDelta,
-          sourceBank: _bankAt(free.seat),
-          landing: const LandingPushesThem(),
-        );
+  /// [free]'s blocks slid [lineDelta] frames along its line, or null —
+  /// stopping where the line ends, as a slide on the timeline stops at its
+  /// cut's end: a row riding the conte lives inside its cuts (F-650).
+  /// 🧪Unbounded, a block slid past the last cut's end landed there and the
+  /// write cut its tail off to the cut — a frame of it gone, where the
+  /// timeline's hand kept it whole a frame short.
+  DrawingBlockMovePlan? _freeSlide(_FreeLine free, int lineDelta) {
+    final end = _lines.endAt(free.seat);
+    return lineDelta == 0
+        ? null
+        : planDrawingRangeMove(
+            source: free.line,
+            target: free.line,
+            rangeStartIndex: free.start,
+            rangeEndIndexExclusive: free.endExclusive,
+            frameDelta: lineDelta,
+            sourceBank: _bankAt(free.seat),
+            landing: const LandingPushesThem(),
+            cutFrameCount: end == null
+                ? null
+                : end - layerBlockFloor(free.line),
+          );
+  }
 
   /// The conte's step for [lineDelta] frames of its line, how far its run
   /// went on the track, and where it landed.

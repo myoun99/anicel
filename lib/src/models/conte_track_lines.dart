@@ -88,6 +88,17 @@ class ConteTrackLines {
   final TrackId _trackId;
   final List<_LineCut> _cuts;
 
+  /// Where the line at [seat] ends: the end of the last cut holding a row
+  /// there; null where none does.
+  int? endAt(int seat) {
+    for (final cut in _cuts.reversed) {
+      if (conteRowAtSeat(cut.cut, seat) != null) {
+        return cut.lineStart + cut.length;
+      }
+    }
+    return null;
+  }
+
   /// Where frame [own] of the cut [cutId]'s rows lies on the line; null
   /// for a cut not on it.
   int? lineFrameOf(CutId cutId, int own) {
@@ -208,18 +219,24 @@ class ConteTrackLines {
   /// [carries], by seat, done: each block lifted off its cut's row and laid
   /// on the row at the same seat of the cut it goes to, its cel and sounds
   /// with it — the rows that changed, as [laidBack] answers — the row of
-  /// the cut the run joins making the [room] it opens first. Null where a
-  /// block is not there, a cut gone to has no row at the seat or one that
-  /// shows its conte's blocks ([isSyncedAttachedLayer]), a block would land
-  /// on one that stays, or a cel would be shown from two rows.
+  /// the cut the run joins making the [room] it opens first ([_open]). Null
+  /// where a block is not there, a cut gone to has no row at the seat or
+  /// one that shows its conte's blocks ([isSyncedAttachedLayer]), a block
+  /// would land on one that stays, or a cel would be shown from two rows.
   ConteLinesLaid? carried(
     Map<int, List<ConteLineCarry>> carries, {
     ConteLineRoom? room,
-  }) => _laid(
-    carries.keys,
-    (seat, cels, timelines) =>
-        _carry(seat, carries[seat]!, cels, timelines, room),
-  );
+  }) => _laid(carries.keys, (seat, cels, timelines) {
+    _readWhole(seat, cels, timelines);
+    final landings = _lifted(seat, carries[seat]!, timelines);
+    if (landings == null) {
+      return false;
+    }
+    if (room != null) {
+      _open(room, seat, timelines);
+    }
+    return _landed(seat, landings, cels, timelines);
+  });
 
   /// The rows at [seats], each seat's laid into the cuts' lanes by [lay] —
   /// false where it refuses — with the cels that cross from row to row:
@@ -263,13 +280,29 @@ class ConteTrackLines {
     }
   }
 
-  /// The rows at [seat] read into [timelines] ([_readWhole]), [blocks]
-  /// lifted off them and laid where they go, the row of the cut the run
-  /// joins pushed on to open its [room] first; false where one is not
-  /// there, the cut it goes to has no row there, it lands on a block that
-  /// stays — asked as a move's landing asks it ([blocksLandedOn]) — or a
-  /// cel would be shown from two rows. ⚖️Mine: what a move's landing sends
-  /// back (F-384), a carry stops at, as a row's blocks stop at a neighbour.
+  /// [blocks] lifted off the rows at [seat] read into [timelines], each with
+  /// the lane it goes to and where; null where one is not there or the cut
+  /// it goes to has no row there.
+  List<_Landing>? _lifted(
+    int seat,
+    List<ConteLineCarry> blocks,
+    _Lanes timelines,
+  ) {
+    final landings = <_Landing>[];
+    for (final carry in blocks) {
+      final from = timelines[(cut: _indexOf(carry.from), seat: seat)];
+      final to = timelines[(cut: _indexOf(carry.to), seat: seat)];
+      final exposure = from?.remove(carry.own);
+      if (to == null || exposure == null) {
+        return null;
+      }
+      landings.add((lane: to, at: carry.ownThere, exposure: exposure));
+    }
+    return landings;
+  }
+
+  /// The row at [seat] of the cut a run joins, in [timelines], pushed on to
+  /// open the [room] the run makes there.
   ///
   /// 🗣️F-650-Q1 (유저 2026-12-05 → selected): 「잡은 것만 넘어가고, 받는
   /// 쪽은 밀려난다」 — a row riding the conte tiles its cut (F-650), so the
@@ -277,37 +310,32 @@ class ConteTrackLines {
   /// the frames the run opens, a block it lands inside cut there, each
   /// staying over its panel. The blocks the band does not hold keep their
   /// own frames where the run leaves.
-  bool _carry(
+  void _open(ConteLineRoom room, int seat, _Lanes timelines) {
+    final opening = timelines[(cut: _indexOf(room.cutId), seat: seat)];
+    if (opening == null) {
+      return;
+    }
+    final opened = shiftTimelineFrom(
+      splitTimelineAt(opening, room.at),
+      room.at,
+      room.length,
+    );
+    opening
+      ..clear()
+      ..addAll(opened);
+  }
+
+  /// [landings] laid in their lanes of [timelines]; false where one lands
+  /// on a block that stays — asked as a move's landing asks it
+  /// ([blocksLandedOn]) — or a cel at [seat] would be shown from two rows.
+  /// ⚖️Mine: what a move's landing sends back (F-384), a carry stops at, as
+  /// a row's blocks stop at a neighbour.
+  bool _landed(
     int seat,
-    List<ConteLineCarry> blocks,
+    List<_Landing> landings,
     _CelPlaces cels,
     _Lanes timelines,
-    ConteLineRoom? room,
   ) {
-    _readWhole(seat, cels, timelines);
-    final landings = <_Landing>[];
-    for (final carry in blocks) {
-      final from = timelines[(cut: _indexOf(carry.from), seat: seat)];
-      final to = timelines[(cut: _indexOf(carry.to), seat: seat)];
-      final exposure = from?.remove(carry.own);
-      if (to == null || exposure == null) {
-        return false;
-      }
-      landings.add((lane: to, at: carry.ownThere, exposure: exposure));
-    }
-    final opening = room == null
-        ? null
-        : timelines[(cut: _indexOf(room.cutId), seat: seat)];
-    if (room != null && opening != null) {
-      final opened = shiftTimelineFrom(
-        splitTimelineAt(opening, room.at),
-        room.at,
-        room.length,
-      );
-      opening
-        ..clear()
-        ..addAll(opened);
-    }
     for (final (:lane, :at, :exposure) in landings) {
       final span = (start: at, length: exposure.length ?? 1);
       if (blocksLandedOn(drawingBlocks(lane), [span]).isNotEmpty) {

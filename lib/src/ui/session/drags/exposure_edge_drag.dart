@@ -240,8 +240,17 @@ List<CutSyncCapture> cutSyncsOf(ProjectAccess project, Iterable<Layer> rows) {
 }
 
 /// The resize [syncs] owe once their rows are as [afters] has them: each
-/// cut ends where its row now ends ([cutSyncResizeFor]). Null where no
+/// cut ends where its row now ends ([cutSyncResizeFor]) — the furthest of
+/// them where the drag moved more than one of a cut's rows. Null where no
 /// such row's end moved.
+///
+/// ⚖️Mine (F-650, 2026-12-05): the conte and every row riding it each ride
+/// the cut's length, so one drag can move two of a cut's ends; the cut
+/// takes the furthest, which every row then holds to (「항상 컷 끝까지
+/// 길이를 가진다」) — none of them is cut short of what the drag gave it.
+/// 🧪The last one read won: a band over the conte and its rider grew each
+/// block a frame, and the cut took the rider's end, a frame short of the
+/// conte's last panel.
 CutResize? cutsResizedFor({
   required ProjectAccess project,
   required List<CutSyncCapture> syncs,
@@ -259,8 +268,11 @@ CutResize? cutsResizedFor({
             afterRow: after,
             afters: afters,
           );
-    if (resize != null) {
-      durations.addAll(resize.durations);
+    final duration = resize?.durations[sync.cutId];
+    if (resize != null &&
+        duration != null &&
+        duration > (durations[sync.cutId] ?? 0)) {
+      durations[sync.cutId] = duration;
       gaps.addAll(resize.gaps);
     }
   }

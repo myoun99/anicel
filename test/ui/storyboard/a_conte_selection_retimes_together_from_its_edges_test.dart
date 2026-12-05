@@ -92,7 +92,9 @@ Cut _cut(String id, int duration, Map<int, int> panels, Map<int, int> rider) =>
     );
 
 /// Cut 1 — the one the session stands in — covers [0,15) with three panels
-/// of five, its rider three blocks; cut 2 covers [15,25) with two of five.
+/// of five, its rider three blocks; cut 2 covers [15,25) with two of five,
+/// its rider one. Each rider tiles its cut, as a row riding the conte does
+/// (F-650).
 Project _project() => Project(
   id: const ProjectId('bulk-project'),
   name: 'Bulk',
@@ -102,8 +104,8 @@ Project _project() => Project(
       id: _trackId,
       name: 'Video',
       cuts: [
-        _cut('cut-1', 15, {0: 5, 5: 5, 10: 5}, {0: 4, 4: 3, 7: 3}),
-        _cut('cut-2', 10, {0: 5, 5: 5}, {0: 5}),
+        _cut('cut-1', 15, {0: 5, 5: 5, 10: 5}, {0: 4, 4: 3, 7: 8}),
+        _cut('cut-2', 10, {0: 5, 5: 5}, {0: 10}),
       ],
     ),
   ],
@@ -217,8 +219,9 @@ void main() {
     expect(_cutById(tester, 'cut-1').duration, 19);
     expect(
       _blocks(tester, 'cut-1', 'over'),
-      {0: 4, 4: 3, 7: 3},
-      reason: 'the band holds the conte alone',
+      {0: 4, 4: 3, 7: 12},
+      reason: 'the band holds the conte alone: the row keeps its divisions, '
+          'its last block holding to the cut\'s new end (F-650)',
     );
   });
 
@@ -251,9 +254,11 @@ void main() {
 
     await _dragGrip(tester, _riderRow, _riderGrip('end', 0), 1);
 
-    expect(_blocks(tester, 'cut-1', 'over'), {0: 5, 5: 4, 9: 3});
-    expect(_blocks(tester, 'cut-1', 'conte'), {0: 5, 5: 5, 10: 5});
-    expect(_cutById(tester, 'cut-1').duration, 15);
+    // The cut rides the row's end as it rides the conte's (F-650), and the
+    // conte's last panel holds to it.
+    expect(_blocks(tester, 'cut-1', 'over'), {0: 5, 5: 4, 9: 8});
+    expect(_cutById(tester, 'cut-1').duration, 17);
+    expect(_blocks(tester, 'cut-1', 'conte'), {0: 5, 5: 5, 10: 7});
   });
 
   testWidgets('a band over both rows: one edge retimes the selected blocks '
@@ -281,7 +286,7 @@ void main() {
       return out;
     }
 
-    expect(_blocks(tester, 'cut-1', 'over'), retimed({0: 4, 4: 3, 7: 3}));
+    expect(_blocks(tester, 'cut-1', 'over'), retimed({0: 4, 4: 3, 7: 8}));
     final conte = retimed({0: 5, 5: 5, 10: 5});
     expect(_blocks(tester, 'cut-1', 'conte'), conte);
     expect(

@@ -76,17 +76,18 @@ Project _project() => Project(
               frames: const [],
               timeline: const {},
             ),
+            // The rows riding the conte tile the cut, as it does (F-650).
             _row(
               'under',
               'Under',
-              {0: 4, 4: 3},
+              {0: 4, 4: 6},
               placement: AttachedPlacement.below,
             ),
             _row('conte', 'Conte', {0: 5, 5: 5}),
             _row(
               'over',
               'Over',
-              {0: 4, 4: 3},
+              {0: 4, 4: 6},
               placement: AttachedPlacement.above,
             ),
           ],
@@ -194,10 +195,10 @@ void main() {
     ) async {
       final s = await open(tester);
       await selectTheFirstBlock(tester, s, 1, 'over');
-      await slide(tester, seat: 1, frame: 2, across: 5, steps: steps);
+      await slide(tester, seat: 1, frame: 2, across: 7, steps: steps);
       expect(_rowOf(tester, 'over'), {
-        2: const FrameId('over-4'),
-        5: const FrameId('over-0'),
+        0: const FrameId('over-4'),
+        6: const FrameId('over-0'),
       });
     });
 

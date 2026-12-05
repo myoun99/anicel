@@ -39,7 +39,8 @@ import '../timeline/timeline_row_chrome_probe.dart';
 ///
 /// The conte row's edges are the cut's own length and its panels' commas.
 /// A row riding the conte hangs its OWN blocks' two edges, on the row under
-/// the conte's, and they re-time that block alone — in whichever cut the
+/// the conte's, and they re-time its blocks as the conte's re-time its
+/// panels, the cut riding the row's end (F-650) — in whichever cut the
 /// block is, the session standing where it stood.
 const _trackId = TrackId('rider-track');
 
@@ -110,11 +111,12 @@ Cut _cut(String id, int duration, List<Layer> rows) => Cut(
   ],
 );
 
-/// Cut 1 covers [0,10): its rider holds two glued blocks, [0,4) and [4,7).
-/// Cut 2 covers [10,20): its rider is SYNCED, and owns no timing — the lane
-/// it stores is not what it shows. Cut 3 covers [20,26): its rider's first
-/// block starts two frames in and runs past the cut's end — the strip shows
-/// it cut off there — and its second lies past the cut altogether.
+/// Cut 1 covers [0,10): its rider holds two blocks of five. Cut 2 covers
+/// [10,20): its rider is SYNCED, and owns no timing — the lane it stores,
+/// two blocks, is not what it shows, its base's one panel. Cut 3 covers
+/// [20,26): its rider holds [0,2) and [2,6). Each rider tiles its cut, as
+/// a row riding the conte does (F-650) — ↩️I-73 let cut 3's run on past
+/// its end.
 Project _project() => Project(
   id: const ProjectId('rider-project'),
   name: 'Riders',
@@ -126,15 +128,15 @@ Project _project() => Project(
       cuts: [
         _cut('cut-1', 10, [
           _conte('cut-1', {0: 5, 5: 5}),
-          _rider('cut-1', {0: 4, 4: 3}),
+          _rider('cut-1', {0: 5, 5: 5}),
         ]),
         _cut('cut-2', 10, [
           _conte('cut-2', {0: 10}),
-          _rider('cut-2', {3: 2}, mode: AttachedMode.synced),
+          _rider('cut-2', {0: 3, 3: 7}, mode: AttachedMode.synced),
         ]),
         _cut('cut-3', 6, [
           _conte('cut-3', {0: 3, 3: 3}),
-          _rider('cut-3', {2: 10, 14: 2}),
+          _rider('cut-3', {0: 2, 2: 4}),
         ]),
       ],
     ),
@@ -452,7 +454,7 @@ void main() {
       expect(held.contains(const LayerId('cut-1-conte')), isTrue);
     });
 
-    /// The riding row's first block of cut 1, [0,4), selected — swept
+    /// The riding row's first block of cut 1, [0,5), selected — swept
     /// inside it, off its edges' grips.
     Future<void> selectTheFirstBlock(
       WidgetTester tester,
@@ -492,38 +494,34 @@ void main() {
       );
 
       expect(rowsOfCut1(tester), [
-        {0: const FrameId('cut-1-0'), 5: const FrameId('cut-1-over-4')},
+        {0: const FrameId('cut-1-0'), 5: const FrameId('cut-1-over-5')},
         {0: const FrameId('cut-1-over-0'), 5: const FrameId('cut-1-5')},
       ]);
     });
   });
 
   testWidgets('🚨each block of a row riding the conte hangs its two edges on '
-      'that row — none where the row owns no timing, and none on an edge '
-      'the cut\'s end cuts off', (tester) async {
+      'that row — none where the row owns no timing', (tester) async {
     await _openStoryboard(tester);
 
     expect(
       conteRowBlocks(tester, _riderRow),
-      // Cut 2's row wears its base's one panel; cut 3's block shows from
-      // its start to the cut's end.
-      {0: 4, 4: 3, 10: 10, 22: 4},
+      // Cut 2's row wears its base's one panel.
+      {0: 5, 5: 5, 10: 10, 20: 2, 22: 4},
       reason: 'fixture: the row as the strip draws it',
     );
     expect(
       _riderBlocks(tester, 'cut-2'),
-      {3: 2},
+      {0: 3, 3: 7},
       reason: 'fixture: the synced row stores a lane it does not show',
     );
     expect(
       timelineRowChromeIds(tester, _riderRow, prefix: 'storyboard'),
       [
-        _riderGrip('start', 0),
-        _riderGrip('end', 0),
-        _riderGrip('start', 1),
-        _riderGrip('end', 1),
-        // Cut 3's block ends past its cut: no edge is drawn there to grip.
-        _riderGrip('start', 2),
+        for (var ordinal = 0; ordinal < 4; ordinal += 1) ...[
+          _riderGrip('start', ordinal),
+          _riderGrip('end', ordinal),
+        ],
       ],
     );
     final row = conteRowRect(tester, _riderRow);
@@ -547,21 +545,23 @@ void main() {
   });
 
   testWidgets('🚨a trailing edge is its block\'s comma and a leading edge '
-      'trades with the block in front — the cut and its panels stay',
-      (tester) async {
+      'trades with the block in front — the cut riding the row\'s end, as '
+      'it rides the conte\'s', (tester) async {
     await _openStoryboard(tester);
 
     await _dragGrip(tester, _riderGrip('end', 0), 2);
-    expect(_riderBlocks(tester, 'cut-1'), {0: 6, 6: 3});
+    expect(_riderBlocks(tester, 'cut-1'), {0: 7, 7: 5});
+    expect(_cutById(tester, 'cut-1').duration, 12);
 
     await _dragGrip(tester, _riderGrip('start', 1), -1);
-    expect(_riderBlocks(tester, 'cut-1'), {0: 5, 5: 4});
+    expect(_riderBlocks(tester, 'cut-1'), {0: 6, 6: 6});
 
-    expect(_cutById(tester, 'cut-1').duration, 10);
+    expect(_cutById(tester, 'cut-1').duration, 12);
     expect(
       conteRowBlocks(tester, _trackId.value),
-      {0: 5, 5: 5, 10: 10, 20: 3, 23: 3},
-      reason: 'the conte\'s panels are the cut\'s, and nothing moved them',
+      {0: 5, 5: 7, 12: 10, 22: 3, 25: 3},
+      reason: 'the conte\'s last panel holds to the cut\'s end, and the '
+          'cuts after it ride on',
     );
   });
 
@@ -575,23 +575,23 @@ void main() {
     );
     expect(standing.cut, const CutId('cut-1'), reason: 'fixture');
 
-    final gesture = await _holdGrip(tester, _riderGrip('start', 2), -1);
+    final gesture = await _holdGrip(tester, _riderGrip('start', 3), -1);
 
     expect(
       conteRowBlocks(tester, _riderRow),
-      {0: 4, 4: 3, 10: 10, 21: 5},
+      {0: 5, 5: 5, 10: 10, 20: 1, 21: 5},
       reason: 'the strip follows the hand',
     );
     expect(
       _riderBlocks(tester, 'cut-3'),
-      {2: 10, 14: 2},
+      {0: 2, 2: 4},
       reason: 'and nothing is written while it is held',
     );
 
     await gesture.up();
     await tester.pumpAndSettle();
 
-    expect(_riderBlocks(tester, 'cut-3'), {1: 11, 14: 2});
+    expect(_riderBlocks(tester, 'cut-3'), {0: 1, 1: 5});
     expect(_cutById(tester, 'cut-3').duration, 6);
     expect(
       (cut: session.activeCutOrNull?.id, frame: session.currentFrameIndex),
@@ -606,7 +606,10 @@ void main() {
     /// frames of it are b's margin, so b's conte begins at its own frame 6
     /// and the strip shows its rows from there. Cut b's rider holds [0,7) —
     /// cut off at the START, one frame of it showing — [14,18), whole, and
-    /// [29,35) — cut off at the END, one frame showing.
+    /// [29,35) — cut off at the END, one frame showing: a file that arrives
+    /// so, which the write leaves as it is rather than lose a block
+    /// (`cutWithCoveringStoryboardRow` REFUSES), though no edit makes it now
+    /// (F-650). Cut a's rider tiles its cut.
     ///
     /// At four pixels a frame a grip is wider than a frame.
     Future<EditorSessionManager> open(WidgetTester tester) async {
@@ -628,7 +631,7 @@ void main() {
               id: _trackId,
               name: 'Video',
               cuts: [
-                cut('a', {0: 4}),
+                cut('a', {0: 24}),
                 cut('b', {0: 7, 14: 4, 29: 6}),
               ],
             ),
@@ -667,9 +670,9 @@ void main() {
 
       expect(
         conteRowBlocks(tester, _riderRow),
-        // a's [0,4); b's [0,7) from the cut's first frame, [14,18) eight
+        // a's [0,24); b's [0,7) from the cut's first frame, [14,18) eight
         // frames in, and [29,35) on the cut's last.
-        {0: 4, 24: 1, 32: 4, 47: 1},
+        {0: 24, 24: 1, 32: 4, 47: 1},
       );
       expect(
         timelineRowChromeIds(tester, _riderRow, prefix: 'storyboard'),
