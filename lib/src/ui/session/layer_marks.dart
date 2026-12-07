@@ -95,9 +95,9 @@ class LayerMarks {
   ///
   /// ⛔ONE PREDICATE FOR THE BAND AND THE PLAYHEAD. SYNCED attach rows
   /// carry no cell marks (the base's sheet row does); free attach rows
-  /// mark like normal (UI-R21 #3). ⚠️Unlike the exposure verb's, a
-  /// SINGLE-CEL row IS markable: a mark is a flag on the cell, not a
-  /// change to the covering block.
+  /// mark like normal (UI-R21 #3). ↩️A SINGLE-CEL row took them too, a
+  /// mark being a flag on the cell — until F-662 (an image row's one cel
+  /// has nothing in between, [LayerKind.takesInbetweenMarks]).
   ///
   /// 🗣️F-634 (유저 2026-12-01): 「se레이어는 셀이 아님」 — a row takes a mark
   /// where its blocks are cels ([LayerKind.takesInbetweenMarks]), the one
