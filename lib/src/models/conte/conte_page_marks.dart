@@ -495,6 +495,10 @@ Rect contePictureSlot(ContePlacedCell cell, ConteSheetMetrics m) =>
 /// 🗣️F-631-Q1 (유저 2026-12-03 → b): 「위쪽에 붙인다 — 기본 설정과 같은
 /// 법」. ↩️A kept box laid the sweep in the middle of its window, paper
 /// round it — my placement, never asked.
+///
+/// 🗣️F-654 ② (유저 2026-12-05): 「위쪽정렬은 맞지만 중앙정렬해서 좌우적으로
+/// 중앙으로 오도록」 — from the top, and across, in the middle. ↩️It stood
+/// at the slot's left (F-631-Q1's 「왼쪽위」).
 SheetPicture contePictureOf(ContePlacedCell cell, ConteSheetMetrics m) {
   final slot = contePictureSlot(cell, m);
   final work = cell.source.camera;
@@ -506,10 +510,11 @@ SheetPicture contePictureOf(ContePlacedCell cell, ConteSheetMetrics m) {
       slot.width / work.field.width,
       slot.height / work.field.height,
     );
+    final width = work.field.width * scale;
     frame = Rect.fromLTWH(
-      slot.left,
+      slot.left + (slot.width - width) / 2,
       slot.top,
-      work.field.width * scale,
+      width,
       work.field.height * scale,
     );
   }
