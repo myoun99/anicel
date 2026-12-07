@@ -278,7 +278,7 @@ int storyboardCellPictureFrame(
 /// keeps it when a lead edge moves the cut's front [by] frames and its end
 /// holds (a growth is positive): every block keeps its place on the track.
 /// A shrink takes the frames off the front from [conteStart] on — a block
-/// it cuts into keeps the rest, its memo and its dots to its end, as the
+/// it cuts into keeps the rest, its memo, dots and markers to its end, as the
 /// conte's own first panel does; one it passes whole is gone — and a growth
 /// moves every block on, the first reaching back over the frames it adds.
 ///
@@ -301,7 +301,7 @@ SplayTreeMap<int, TimelineExposure> timelineKeptByItsEnd(
     } else if (end > start) {
       kept[start] = end - start == length
           ? entry
-          : entry.atLengthKeepingDotsToItsEnd(end - start);
+          : entry.atLengthKeepingCellsToItsEnd(end - start);
     }
   }
   return kept;
