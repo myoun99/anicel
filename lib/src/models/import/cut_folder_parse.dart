@@ -30,6 +30,7 @@ import '../../core/path_names.dart';
 import '../layer_kind.dart';
 import '../layer_mark.dart';
 import '../layer_process.dart';
+import '../media_asset.dart' show MediaAssetKind, mediaAssetKindForPath;
 import 'import_warning.dart';
 
 /// How the folder NAME is read (rule I: studios differ).
@@ -462,8 +463,6 @@ String _extensionOf(String fileName) {
   return dot == -1 ? '' : fileName.substring(dot + 1).toLowerCase();
 }
 
-const Set<String> _imageExtensions = {'png', 'jpg', 'jpeg', 'webp', 'bmp'};
-
 /// Rule F, stated once for cels and pictures alike: revisions sort by
 /// rank, the LATEST is the one kept, and every older one is listed beside
 /// it by file. [rankOf] and [fileOf] are the two things a revision of
@@ -623,6 +622,11 @@ class _EntryBins {
     final fileName = fileNameOfPath(entry.relativePath);
     final stem = _stemOf(fileName);
     final extension = _extensionOf(fileName);
+    // Which file is a picture or a movie is the media pool's one spelling
+    // (F-663, 2026-12-08). ↩️The folder kept a list of its own from
+    // 2026-07-30 — png · jpg · jpeg · webp · bmp, and mov · mp4 · avi — and
+    // fell behind the pool's: a TIFF or GIF cel was left unrecognized.
+    final kind = mediaAssetKindForPath(fileName);
 
     // Timing sheets and work files first (extension carries the truth
     // regardless of prefixes).
@@ -635,7 +639,11 @@ class _EntryBins {
       );
       return;
     }
-    if (extension == 'clip' || extension == 'psd') {
+    // `psb` is the large Photoshop document, a work file as `psd` is. It
+    // was neither a work file nor a picture while the folder kept its own
+    // list of pictures; with the media pool's list (F-663, 2026-12-08) it
+    // would have been laid as a cel had it not been named here.
+    if (extension == 'clip' || extension == 'psd' || extension == 'psb') {
       references.add(
         ParsedReference(
           file: entry.relativePath,
@@ -644,7 +652,7 @@ class _EntryBins {
       );
       return;
     }
-    if (extension == 'mov' || extension == 'mp4' || extension == 'avi') {
+    if (kind == MediaAssetKind.video) {
       references.add(
         ParsedReference(
           file: entry.relativePath,
@@ -666,7 +674,7 @@ class _EntryBins {
     // digit run): `_BG_tsuki` is a picture whose name merely contains
     // 'ts'.
     if (RegExp(r'(^|_)ts(_|$|\d)').hasMatch(lowerStem)) {
-      if (_imageExtensions.contains(extension)) {
+      if (kind == MediaAssetKind.image) {
         references.add(
           ParsedReference(
             file: entry.relativePath,
@@ -681,7 +689,7 @@ class _EntryBins {
       // Rule E: `_`-prefixed = not a cel. Pictures (`_BG`, `_BOOK2`,
       // `_BG補足`, `_BG_boke`) keep their whole stem as identity, with
       // trailing `_` marks folded as revisions.
-      if (_imageExtensions.contains(extension)) {
+      if (kind == MediaAssetKind.image) {
         var core = stem.substring(1);
         var rank = 0;
         while (core.endsWith('_')) {
@@ -706,7 +714,7 @@ class _EntryBins {
       return;
     }
 
-    if (_imageExtensions.contains(extension)) {
+    if (kind == MediaAssetKind.image) {
       final match = _celFilePattern.firstMatch(stem);
       if (match != null &&
           match.group(1)!.length <= config.maxLayerSymbolLength) {

@@ -611,6 +611,18 @@ String normalizedMediaPath(String path) => path.replaceAll('\\', '/');
 
 /// Raster formats the tip/image decoders accept.
 ///
+/// 🗣️유저 2026-12-06 (F-663): 「avif파일 임포트안되는데 임포트되는파일 최대한
+/// 확장」. The engine's codec hands what its own decoders do not read to
+/// the platform's — Windows Imaging Component, Apple's ImageIO, Android's
+/// ImageDecoder (`engine/src/flutter/lib/ui/painting/
+/// image_generator_registry.cc`, `android_shell_holder.cc`) — so `avif` to
+/// `jxl` below decode where the device's platform reads them, and a device
+/// whose platform does not refuses the file as it refuses any it cannot
+/// decode. 🔬Surface Pro 11 (Windows 11), 12-08: the AV1, HEIF and HEVC
+/// extensions and the JPEG XL and raw decoders installed. ↩️The list held
+/// the formats every platform's engine reads alone until then, and an AVIF
+/// was refused on a machine that reads it.
+///
 /// `psd`/`psb` are in here because the decoders read them THEMSELVES now
 /// (`services/photoshop`), not because a platform codec grew a new format.
 /// ⚠️`psd` reaches the Apple pickers through the `public.image` umbrella —
@@ -627,8 +639,17 @@ const List<String> imageFileExtensions = [
   'webp',
   'bmp',
   'gif',
+  'apng',
+  'ico',
+  'wbmp',
   'psd',
   'psb',
+  'avif',
+  'heic',
+  'heif',
+  'tif',
+  'tiff',
+  'jxl',
 ];
 
 /// Sound formats the audio conform can decode.

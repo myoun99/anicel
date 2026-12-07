@@ -406,4 +406,25 @@ void main() {
     expect(mediaAssetKindForPath('C:/m/notes.txt'), isNull);
     expect(mediaAssetKindForPath('C:/m/no-extension'), isNull);
   });
+
+  test('F-663: a picture the engine hands its platform to decode is a '
+      'picture — taken, and refused only where the device cannot read it', () {
+    for (final extension in const [
+      'avif',
+      'heic',
+      'heif',
+      'tif',
+      'tiff',
+      'jxl',
+      'ico',
+      'apng',
+      'wbmp',
+    ]) {
+      expect(
+        mediaAssetKindForPath('C:/m/a.$extension'),
+        MediaAssetKind.image,
+        reason: '.$extension',
+      );
+    }
+  });
 }
