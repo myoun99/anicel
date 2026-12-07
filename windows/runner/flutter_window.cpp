@@ -3,10 +3,8 @@
 #include <commctrl.h>
 #include <flutter/standard_method_codec.h>
 #include <imm.h>
-#include <share.h>
 
 #include <algorithm>
-#include <cstdio>
 #include <optional>
 #include <string>
 #include <variant>
@@ -302,7 +300,7 @@ constexpr UINT kTabletQuerySystemGestureStatus = 0x02C0 + 12;
 // move for the mouse's, and a mouse moving with its button down for a mouse
 // pressing: the touch was cancelled and a mouse press held where the finger
 // stood, and the press menu opened 0.5 s later (검증/서피스 12-04 22:1x,
-// ANICEL_INPUT_TRACE, a synthetic finger held after a travel: a process
+// an input trace of a synthetic finger held after a travel: a process
 // started at +0.81 s and +0.95 s, three such moves at +1.08 s and +1.13 s,
 // the tab picked at +1.13 s, the menu at +1.64 s, two runs of two; held with
 // nothing started, no such move and no menu, two of two). No mouse pressed
@@ -338,80 +336,6 @@ bool IsAMoveNoMouseMade(UINT message, WPARAM wparam,
                         bool pointer_press_held) {
   return message == WM_MOUSEMOVE && pointer_press_held &&
          (wparam & kMouseButtonsDown) != 0 && !MadeFromAPointer();
-}
-
-// 🔬WHERE A HELD TOUCH'S MOUSE PRESS COMES FROM — written while
-// ANICEL_INPUT_TRACE names a file, and nothing otherwise.
-//
-// The property above stood on the window and the view, and a synthetic
-// finger held after a travel still came in cancelled and pressed again as
-// a mouse (검증/서피스 12-04 17:3x, GetProp = 1). The next answer is chosen
-// from what Windows hands the view, not from a guess: one line a message —
-// where it came to, its moment, the message, its wparam and lparam, the
-// extra info Windows tags a mouse message made from a pen or a touch with
-// (0xFF5157xx, 0x80 for a touch), and a pointer message's pointer type.
-// ⛔Gone once the card has its answer: a trace no one reads is a door left
-// open. It answered (22:1x, IsAMoveNoMouseMade); it stays for the Surface to
-// show the held touch with the same lines once the moves go no further.
-// Opened shared, so the file reads while the app still runs: _wfopen_s held
-// it from every reader till the app closed (main PC 12-04 18:4x).
-FILE* InputTrace() {
-  static FILE* const trace = []() -> FILE* {
-    wchar_t path[MAX_PATH];
-    const DWORD length =
-        ::GetEnvironmentVariableW(L"ANICEL_INPUT_TRACE", path, MAX_PATH);
-    if (length == 0 || length >= MAX_PATH) {
-      return nullptr;
-    }
-    return _wfsopen(path, L"a", _SH_DENYNO);
-  }();
-  return trace;
-}
-
-bool IsTracedInput(UINT message) {
-  switch (message) {
-    case WM_POINTERUPDATE:
-    case WM_POINTERDOWN:
-    case WM_POINTERUP:
-    case WM_POINTERENTER:
-    case WM_POINTERLEAVE:
-    case WM_POINTERCAPTURECHANGED:
-    case WM_TOUCH:
-    case WM_GESTURE:
-    case WM_GESTURENOTIFY:
-    case WM_MOUSEMOVE:
-    case WM_LBUTTONDOWN:
-    case WM_LBUTTONUP:
-    case WM_RBUTTONDOWN:
-    case WM_RBUTTONUP:
-    case WM_CONTEXTMENU:
-    case WM_CANCELMODE:
-    case WM_CAPTURECHANGED:
-    case kTabletQuerySystemGestureStatus:
-      return true;
-    default:
-      return false;
-  }
-}
-
-void TraceInput(const char* where, UINT message, WPARAM wparam,
-                LPARAM lparam) {
-  FILE* const trace = InputTrace();
-  if (trace == nullptr || !IsTracedInput(message)) {
-    return;
-  }
-  POINTER_INPUT_TYPE type = 0;
-  if (message >= WM_POINTERUPDATE && message <= WM_POINTERLEAVE) {
-    ::GetPointerType(GET_POINTERID_WPARAM(wparam), &type);
-  }
-  fprintf(trace,
-          "%s t=%ld msg=0x%04X w=0x%llX l=0x%llX extra=0x%llX type=%lu\n",
-          where, ::GetMessageTime(), message,
-          static_cast<unsigned long long>(wparam),
-          static_cast<unsigned long long>(lparam),
-          static_cast<unsigned long long>(::GetMessageExtraInfo()),
-          static_cast<unsigned long>(type));
-  fflush(trace);
 }
 
 // Puts the property on |window|, or takes it off.
@@ -624,7 +548,6 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
-  TraceInput("top", message, wparam, lparam);
   // ⚠️BEFORE the engine sees it. Where the engine WOULD ask (a process with
   // one parentless window), passing the close on as well would ask twice.
   // Until the first frame nothing in Dart can answer, so the close goes
@@ -742,7 +665,6 @@ LRESULT CALLBACK FlutterWindow::LetGoWithWindows(HWND view, UINT message,
                                                  WPARAM wparam, LPARAM lparam,
                                                  UINT_PTR id,
                                                  DWORD_PTR window) {
-  TraceInput("view", message, wparam, lparam);
   FlutterWindow* const self = reinterpret_cast<FlutterWindow*>(window);
   if (message == WM_NCDESTROY) {
     SayNoPressAndHold(view, false);
