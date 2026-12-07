@@ -416,7 +416,6 @@ void main() {
       'heif',
       'tif',
       'tiff',
-      'jxl',
       'ico',
       'apng',
       'wbmp',
@@ -432,5 +431,10 @@ void main() {
         reason: '.$extension',
       );
     }
+  });
+
+  test('⛔F-663-Q2: a JPEG XL is no picture the pool takes — no platform '
+      'opens one as it comes', () {
+    expect(mediaAssetKindForPath('C:/m/a.jxl'), isNull);
   });
 }

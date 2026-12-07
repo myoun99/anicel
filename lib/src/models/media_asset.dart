@@ -616,12 +616,19 @@ String normalizedMediaPath(String path) => path.replaceAll('\\', '/');
 /// the platform's — Windows Imaging Component, Apple's ImageIO, Android's
 /// ImageDecoder (`engine/src/flutter/lib/ui/painting/
 /// image_generator_registry.cc`, `android_shell_holder.cc`) — so `avif` to
-/// `jxl` below decode where the device's platform reads them, and a device
+/// `tiff` below decode where the device's platform reads them, and a device
 /// whose platform does not refuses the file as it refuses any it cannot
-/// decode. 🔬Surface Pro 11 (Windows 11), 12-08: the AV1, HEIF and HEVC
-/// extensions and the JPEG XL and raw decoders installed. ↩️The list held
+/// decode. 🔬Surface Pro 11 (Windows 11), 12-08, through the engine: an
+/// AVIF (200×200), a HEIC and a TIFF decode, and import. ↩️The list held
 /// the formats every platform's engine reads alone until then, and an AVIF
 /// was refused on a machine that reads it.
+///
+/// ⛔NOT `jxl` (유저 F-663-Q2, 2026-12-08 「jxl 을 뺀다」). Windows registers
+/// a JPEG XL decoder that fails to start without the Store's extension
+/// (🔬0x88982F8B, the Surface), Android reads none, Apple from iOS 17 and
+/// macOS 14 — no platform opens one as it comes, and Q1 took only what
+/// every platform opens or the app reads. ↩️It was listed that morning on
+/// the decoder's registration alone.
 ///
 /// `tga` is the app's to read where the platform's decoders do not
 /// (`services/media/package_picture.dart`) — on Windows and Android — as a
@@ -653,7 +660,6 @@ const List<String> imageFileExtensions = [
   'heif',
   'tif',
   'tiff',
-  'jxl',
   'tga',
   'pbm',
   'pgm',
