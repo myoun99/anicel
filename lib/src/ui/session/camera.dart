@@ -119,8 +119,10 @@ class Camera {
   /// 🗣️F-652-Q3 (유저 2026-12-05): 「따로로 하자. 둘다 기본값은
   /// 프로방식으로」 — not [shotLanding]: each export tab that shoots through
   /// the camera says it in a row of its own, kept with the tab and its
-  /// presets. ⏳Till those rows are in, a film lands as their default does.
-  PictureLanding get filmLanding => PictureLanding.smooth;
+  /// presets. ⏳Till those rows are in, a film lands as every picture did
+  /// before F-652, on the pixel grid — as a panel does ([panelLanding]),
+  /// so a panel's picture stays the picture of the sequence (유저 11-08).
+  PictureLanding get filmLanding => PictureLanding.fitted;
 
   /// How a panel's picture lands — a storyboard block's, a conte cell's,
   /// its print and its live one alike, one picture (F-533-Q8).

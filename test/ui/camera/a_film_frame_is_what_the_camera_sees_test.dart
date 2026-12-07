@@ -210,20 +210,10 @@ void main() {
       cel: inkAt(3, 3),
       pose: CameraPose(center: CanvasPoint(x: 4, y: 4), zoom: 2),
     );
-    // Canvas (3,3)..(4,4) maps to the film's 4 + 2 * (3 - 4) = 2..4: the
-    // two film pixels it covers each way read it most, the ones beside
-    // them hardly. A film's shot lands smooth (F-652-Q1 · Q3: 「기본값은
-    // 프로방식」), read bilinear where it is magnified, so its pixels are
-    // the red blended with the white around it, never the red alone.
-    // ↩️It landed on the pixel grid, read nearest: the red whole at 2..4.
-    bool mostlyRed(List<int> rgba) =>
-        rgba[0] == 255 && rgba[1] < 128 && rgba[2] < 128;
-    for (final (x, y) in [(2, 2), (3, 3), (2, 3), (3, 2)]) {
-      expect(mostlyRed(pixel(x, y)), isTrue, reason: '($x, $y)');
-    }
-    for (final (x, y) in [(1, 1), (4, 4), (1, 3), (4, 2)]) {
-      expect(mostlyRed(pixel(x, y)), isFalse, reason: '($x, $y)');
-    }
+    // Canvas (3,3)..(4,4) maps to the film's 4 + 2 * (3 - 4) = 2..4.
+    expect(pixel(2, 2), red);
+    expect(pixel(3, 3), red);
+    expect(pixel(4, 4), isNot(red));
   });
 
   testWidgets('a camera turned clockwise turns the world the other way', (
