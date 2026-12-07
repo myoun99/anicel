@@ -18,8 +18,10 @@ import '../helpers/source_ledger.dart';
 /// passes it.
 ///
 /// What may still name the record: a key handler joining or leaving it, and
-/// the lines in [_mirrors], which say what Flutter's own shortcut managers
-/// and scroll views do — those read the record, so the mirror must.
+/// the lines in [_mirrors], which say what Flutter's own scroll views do —
+/// those read the record, so the mirror must. ↩️The app's own shortcut
+/// manager mirrored Flutter's till F-661 and matched by the record too: a
+/// repeat it made under a pen pressed nothing (`EditorShortcutManager`).
 void main() {
   test('nothing in lib reads the keyboard\'s record but ModifierKeys — and '
       'every mirror still reads it', () {
@@ -140,20 +142,9 @@ final _record = RegExp(
   r'(?:is\w+Pressed|logicalKeysPressed|physicalKeysPressed)\b',
 );
 
-/// The lines that say what Flutter's own shortcut managers and scroll views
-/// do — they read the record, so these must — keyed by file and line, with
-/// why.
+/// The lines that say what Flutter's own scroll views do — they read the
+/// record, so these must — keyed by file and line, with why.
 const _mirrors = <(String, String), String>{
-  (
-    'lib/src/ui/shortcuts/editor_shortcut_bindings.dart',
-    '.where((entry) => entry.key.accepts(event, HardwareKeyboard.instance))',
-  ): 'the input inspector\'s `bind` line: what the manager above it just '
-      'ran, which it found by reading the record',
-  (
-    'lib/src/ui/shortcuts/editor_shortcut_bindings.dart',
-    'final keyboard = HardwareKeyboard.instance;',
-  ): 'whether a focused field\'s own shortcut table takes the key — a '
-      'table run by a manager that reads the record',
   (
     'lib/src/ui/input/wheel_law.dart',
     'HardwareKeyboard.instance.logicalKeysPressed.any(flipKeys.contains);',
