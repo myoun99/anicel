@@ -50,8 +50,8 @@
 //! 461 ms in all → 12.2–32.0 ms, 81 · 95 ms; the longest stop 256 → 108 ·
 //! 208 ms, and in that 208 ms no collection ran nor anything the VM
 //! records on the UI isolate — by the measurements of 2026-12-08, the
-//! freeing thread's turn, given back in one breath, holding the allocator
-//! ([`in_bites`]).
+//! freeing thread's turn, given back in one breath, held the allocator in
+//! most such stops ([`in_bites`]).
 //! ↩️Till then the collector's thread gave each block back itself.
 //!
 //! The allocator is asked from any thread, and the books are behind one
@@ -195,12 +195,14 @@ const REST: std::time::Duration = std::time::Duration::from_micros(500);
 /// four runs each), its longest stops 57 · 57 · 178 · 94 ms with seven
 /// over 50 ms, no collection nor anything the VM records in them, and its
 /// few samples there waiting in the kernel (`ZwWaitForAlertByThreadId`).
-/// Given back 64 at a time with half a millisecond between: 36 · 28 · 49 ·
-/// 78 ms with one over 50 ms, and every cel parked sooner (19.6–20.7 s
-/// after the open against 21.0–23.1 s) — the lanes ask the allocator too.
-/// ⚠️Which lock it was is not read: the process heap's is what the
-/// samples suggest. ↩️It gave back a turn in one breath from 2026-12-05,
-/// when the blocks left the collector's thread.
+/// Given back 64 at a time with half a millisecond between, seven runs:
+/// 36 · 28 · 49 · 78 · 105 · 32 · 30 ms with three over 50 ms, and the
+/// cels parked sooner (19.6–22.6 s after the open against 21.0–23.1 s) —
+/// the lanes ask the allocator too. ⚠️FEWER, NOT NONE: what stands the UI
+/// isolate in the stops left — of the same look, few samples, nothing
+/// recorded — is not read. Nor which lock this was: the process heap's is
+/// what the samples suggest. ↩️It gave back a turn in one breath from
+/// 2026-12-05, when the blocks left the collector's thread.
 fn in_bites(taken: &mut Vec<usize>, mut give: impl FnMut(usize), mut rest: impl FnMut()) {
     taken.sort_unstable();
     for (at, head) in taken.drain(..).enumerate() {
