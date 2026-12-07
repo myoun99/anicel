@@ -78,6 +78,10 @@ switch ($Cmd) {
   'launch' {
     $env:APPDATA = "$S\appdata"; New-Item -ItemType Directory -Force "$S\appdata" | Out-Null
     $env:ANICEL_STAY_BEHIND = '1'
+    # 🗣️a-measured-app-makes-no-sound (유저 2026-12-08 「앞으로 앱 켜서 뭐
+    # 확인할때 se행은 뮤트해줘」): the run's sound is mixed and handed as
+    # silence (audio_device's runs_silent says why there).
+    $env:ANICEL_SILENT = '1'
     $before = [W]::GetForegroundWindow()
     $appPid = [W]::Start($exe, $null, 0); Set-Content $pidFile $appPid
     if (-not (Test-MayTakeFocus)) {
