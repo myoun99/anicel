@@ -51,9 +51,9 @@ void main() {
 
   final expected = [red, red, red, red, red, clear];
 
-  MediaFileBytes written() {
+  MediaFileBytes written([Uint8List? bytes]) {
     final file = File('${dir.path}${Platform.pathSeparator}a.tga')
-      ..writeAsBytesSync(tga());
+      ..writeAsBytesSync(bytes ?? tga());
     return MediaFileBytes(file.path);
   }
 
@@ -120,11 +120,22 @@ void main() {
         }
       }))!;
 
-  /// [bytes] padded to 64, its seventeenth byte 24 — the bit depth a TGA's
-  /// header keeps there.
-  Uint8List withADepthAt16(List<int> bytes) =>
-      Uint8List.fromList([...bytes, ...List.filled(64 - bytes.length, 0)])
-        ..[16] = 24;
+  /// [head] padded to 64, read as a TGA's header would be: 1×1 at bytes
+  /// 12–15 and its seventeenth byte 24, a bit depth.
+  Uint8List tgaLooking(List<int> head) =>
+      Uint8List.fromList([...head, ...List.filled(64 - head.length, 0)])
+        ..setRange(12, 17, const [1, 0, 1, 0, 24]);
+
+  /// Whether the import window refuses [bytes]' facts.
+  Future<bool> factsRefused(WidgetTester tester, Uint8List bytes) async =>
+      (await tester.runAsync(() async {
+        try {
+          await ImageViewerDocument.factsOf(written(bytes));
+          return false;
+        } on Object {
+          return true;
+        }
+      }))!;
 
   testWidgets('🚨a PPM whose seventeenth byte reads as a bit depth is read as '
       'the PPM it is — not as a TGA', (tester) async {
@@ -146,10 +157,14 @@ void main() {
   });
 
   testWidgets('⛔and a file no reader takes is still refused — junk, or a '
-      'JPEG XL codestream where no decoder reads one, its seventeenth byte '
-      'a bit depth', (tester) async {
+      'file whose bytes fall where a TGA keeps its size and depth but whose '
+      'header names no TGA', (tester) async {
     expect(await refused(tester, Uint8List.fromList(List.filled(64, 0x2A))),
         isTrue);
-    expect(await refused(tester, withADepthAt16([0xFF, 0x0A])), isTrue);
+    // A colour map of a kind TGA does not name (5), and a true-colour
+    // picture's kind.
+    expect(await refused(tester, tgaLooking([0x00, 0x05, 0x02])), isTrue);
+    // No colour map, and a kind of picture TGA does not name (0).
+    expect(await factsRefused(tester, tgaLooking([0x00, 0x00, 0x00])), isTrue);
   });
 }

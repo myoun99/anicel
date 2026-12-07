@@ -73,23 +73,34 @@ Future<({Uint8List rgba, int width, int height})> readPictureByPackage(
   });
 }
 
-/// The image package's decoder for [bytes] — 🚨but a TGA only where its
-/// header says one ([_saysTga]). A TGA carries no signature, and the
-/// package takes any file whose seventeenth byte reads as a bit depth for
-/// one: a PPM whose pixels fall so, a JPEG XL codestream on a device that
-/// reads none, would be laid as noise rather than refused. The decoders
-/// the package asks after TGA's are asked then.
+/// The image package's decoder for [bytes], of the ones the app reads
+/// with — each that knows its file by a signature, then a TGA, only where
+/// its header says one ([_saysTga]).
+///
+/// 🚨⛔NOT THE PACKAGE'S OWN SEARCH (`findDecoderForData`). It takes any
+/// file whose seventeenth byte reads as a bit depth for a TGA, which
+/// carries no signature, and an all-zero head for an icon (🔬12-08) — so
+/// a PPM whose pixels fall so, a JPEG XL codestream on a device that reads
+/// none, a broken file, would be laid as noise or sized at nothing rather
+/// than refused. What this leaves out the app never reads here: an icon
+/// is the engine's on every platform, a Photoshop document has its own
+/// reader, and the media pool names no EXR or PVR.
 img.Decoder? _decoderFor(Uint8List bytes) {
-  final decoder = img.findDecoderForData(bytes);
-  if (decoder is! img.TgaDecoder || _saysTga(bytes)) {
-    return decoder;
-  }
-  for (final after in [img.IcoDecoder(), img.PvrDecoder(), img.PnmDecoder()]) {
-    if (after.isValidFile(bytes)) {
-      return after;
+  for (final decoder in <img.Decoder>[
+    img.JpegDecoder(),
+    img.PngDecoder(),
+    img.GifDecoder(),
+    img.WebPDecoder(),
+    img.TiffDecoder(),
+    img.BmpDecoder(),
+    img.PnmDecoder(),
+  ]) {
+    if (decoder.isValidFile(bytes)) {
+      return decoder;
     }
   }
-  return null;
+  final tga = img.TgaDecoder();
+  return _saysTga(bytes) && tga.isValidFile(bytes) ? tga : null;
 }
 
 /// Whether [bytes] begin as a TGA's header does: no colour map or one,
