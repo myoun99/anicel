@@ -13,7 +13,8 @@ import '../../native/app_gpu_engine.dart' show appGpuEngineOpen;
 import '../../native/engine_tile_ledger.dart';
 import '../../native/out_of_flutters_hands.dart' show surfacesGoing;
 import '../../native/qa_memory.dart';
-import '../../native/screen_texture.dart' show ScreenTexture;
+import '../../native/screen_texture.dart'
+    show ScreenFinish, ScreenLong, ScreenTexture;
 import '../../services/memory_allowance.dart';
 import '../../services/runtime_path_report.dart';
 import '../diagnostics/memory_census.dart';
@@ -597,12 +598,14 @@ const int placesShown = 2;
 const int placeShown = 24;
 
 /// The lines of the longest frames since the window's reset
-/// ([FrameStats.forgetTheLongest]) — five, each there whatever was told,
+/// ([FrameStats.forgetTheLongest]) — six, each there whatever was told,
 /// `—` where nothing was:
 /// - Flutter's longest rasters, milliseconds each and when it began;
 /// - the screens' longest finishes, as much;
 /// - of the longest of those, the submits its engine had heard finished,
 ///   the longest out first, each its place and milliseconds out;
+/// - its finish part by part, and its engine's submits not finished then
+///   ([longestFinishIn]);
 /// - the most submits the engine was behind, and when;
 /// - how many of those were made at each place.
 ///
@@ -631,8 +634,34 @@ List<String> longestLines() {
     ' long   raster ${each(rasters)}',
     ' long   screen ${each(screens)}',
     '        ${longestOutIn(ups.firstOrNull?.what.submits ?? '')}',
+    '        ${longestFinishIn(ups.firstOrNull?.what)}',
     ..._behindMostTold(),
   ];
+}
+
+/// What the screens' longest frame ([longest]) took to finish, part by
+/// part as its finish said them ([ScreenFinish]) — the engine's queue,
+/// the GPU, hearing so, the canvas's other pictures —, then how many of
+/// its engine's submits were not finished as it went up: `—` where no
+/// frame was told, and its parts `—` where its finish said none.
+///
+/// 🔬브러시/렌더링 2026-12-08 (card a-conte-scrub-over-a-cut-ol-reset-
+/// the-gpu-driver-on-the-main-pc): a conte scrub's longest frame had a
+/// submit out 41 ms whose GPU work took 6 — and what the rest was, its
+/// queue on the engine's thread, the driver's wait or the hearing, the
+/// finish already kept and this window did not say.
+@visibleForTesting
+String longestFinishIn(ScreenLong? longest) {
+  if (longest == null) {
+    return '—';
+  }
+  final parts = switch (longest.up.went) {
+    null => 'finish —',
+    final went =>
+      'queue ${_ms(went.queued)}  gpu ${_ms(went.polled)}  '
+          'heard ${_ms(went.heard)}  together ${_ms(went.together)}',
+  };
+  return '$parts  unfinished ${unfinishedIn(longest.submits)}';
 }
 
 /// The submits [told] says the engine heard finished, the longest out

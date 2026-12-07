@@ -155,6 +155,35 @@ Future<void> _openAtItsLongest(WidgetTester tester, Size size) async {
       ].join('\n'),
     );
   }
+  // The longest of them with its finish told part by part, each part as
+  // wide as the finish, and as many submits not finished as the engine is
+  // behind at the most below — told to the longest alone: the newest
+  // frames' parts are the FINISH bar's and the `went` row's
+  // (⏳card the-finish-bar-is-cut-on-the-galaxy-tab-once-its-parts-are-
+  // told).
+  const longest = 234567 + ScreenTexture.longestKept;
+  ScreenTexture.longestUps.tell(
+    longest,
+    () => (
+      up: (
+        draw: 12345,
+        finish: longest,
+        show: 3456,
+        went: (
+          queued: longest,
+          polled: longest,
+          heard: longest,
+          together: longest,
+        ),
+      ),
+      atMicros: DateTime.now().microsecondsSinceEpoch,
+      submits: [
+        for (var one = 0; one < 8; one += 1)
+          submit(one, 'heard=+${234567 + one} done'),
+        for (var one = 0; one < 64; one += 1) submit(one, 'unfinished'),
+      ].join('\n'),
+    ),
+  );
   EngineBehind.debugNow = () => 64;
   EngineBehind.debugSubmits = () => [
     for (var one = 0; one < 64; one += 1) submit(one % 5, 'unfinished'),
@@ -183,10 +212,13 @@ Future<void> _openAtItsLongest(WidgetTester tester, Size size) async {
   await tester.pump();
   expect(_window, findsOneWidget);
   const premise = '⛔premise: a row of the longest holds all it shows';
-  final [rasters, screens, itsSubmits, behindMost, madeAt] = longestLines();
+  final [rasters, screens, itsSubmits, itsFinish, behindMost, madeAt] =
+      longestLines();
   expect('@'.allMatches(rasters), hasLength(longestShown), reason: premise);
   expect('@'.allMatches(screens), hasLength(longestShown), reason: premise);
   expect(' +'.allMatches(itsSubmits), hasLength(placesShown), reason: premise);
+  expect(' 235'.allMatches(itsFinish), hasLength(4), reason: premise);
+  expect(itsFinish, endsWith(' unfinished 64'), reason: premise);
   expect('@'.allMatches(behindMost), hasLength(1), reason: premise);
   expect('×'.allMatches(madeAt), hasLength(placesShown), reason: premise);
   // Each place as long as a row shows one: cut to its tail.

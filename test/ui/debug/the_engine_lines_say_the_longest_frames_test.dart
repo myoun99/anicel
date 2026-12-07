@@ -48,13 +48,15 @@ void main() {
         head.length,
       );
 
-  /// The line under the one that begins [head] — what goes on from it,
-  /// past the indent it is told so by.
-  String rowUnder(String head) {
+  /// The line [by] under the one that begins [head] — what goes on from
+  /// it, past the indent it is told so by.
+  String rowUnder(String head, {int by = 1}) {
     final lines = engineLines();
-    final under = lines[1 + lines.indexWhere((line) => line.startsWith(head))];
-    expect(under, startsWith('        '), reason: 'no row going on: $under');
-    return under.substring(8);
+    final at = lines.indexWhere((line) => line.startsWith(head));
+    for (final under in lines.sublist(at + 1, at + 1 + by)) {
+      expect(under, startsWith('        '), reason: 'no row going on: $under');
+    }
+    return lines[at + by].substring(8);
   }
 
   FrameTiming timing({required int rasterStart, required int rasterMicros}) =>
@@ -79,10 +81,11 @@ void main() {
   setUp(forgotten);
   tearDown(forgotten);
 
-  test('its five lines are there with nothing told, each saying so', () {
+  test('its six lines are there with nothing told, each saying so', () {
     expect(rowOf(' long   raster '), '—');
     expect(rowOf(' long   screen '), '—');
     expect(rowUnder(' long   screen '), '—');
+    expect(rowUnder(' long   screen ', by: 2), '—');
     expect(rowOf(' behind most '), '—');
     expect(rowUnder(' behind most '), '—');
   });
@@ -163,6 +166,42 @@ void main() {
       rowUnder(' long   screen '),
       'composite/mod.rs:812 +208  dabs/abi.rs:40 +3',
     );
+  });
+
+  test("🚨of the screens' longest frame, its finish is told part by part, "
+      "and how many of its engine's submits were not finished then", () {
+    ScreenTexture.debugWentUp(
+      (
+        draw: 1,
+        finish: 9000,
+        show: 1,
+        went: (queued: 1000, polled: 2000, heard: 3000, together: 3000),
+      ),
+    );
+    ScreenTexture.debugWentUp(
+      (
+        draw: 1,
+        finish: 46900,
+        show: 1,
+        went: (queued: 2400, polled: 6200, heard: 35100, together: 3200),
+      ),
+      submits: told,
+    );
+
+    expect(
+      rowUnder(' long   screen ', by: 2),
+      'queue 2  gpu 6  heard 35  together 3  unfinished 1',
+    );
+  });
+
+  test('a finish that said no parts is told so, its submits not finished '
+      'counted all the same', () {
+    ScreenTexture.debugWentUp(
+      (draw: 1, finish: 46900, show: 1, went: null),
+      submits: told,
+    );
+
+    expect(rowUnder(' long   screen ', by: 2), 'finish —  unfinished 1');
   });
 
   test('a submit told is read by its place and how long it was out — one '
@@ -335,9 +374,9 @@ void main() {
       expect(said(' long   raster —'), findsOneWidget);
       expect(said(' long   screen —'), findsOneWidget);
       expect(said(' behind most —'), findsOneWidget);
-      // The row that goes on from the longest screen's, and from the
-      // most behind's.
-      expect(said(RegExp(r'^        —$')), findsNWidgets(2));
+      // The two rows that go on from the longest screen's, and the one
+      // from the most behind's.
+      expect(said(RegExp(r'^        —$')), findsNWidgets(3));
     });
   });
 }
