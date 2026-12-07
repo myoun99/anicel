@@ -1,0 +1,116 @@
+/// A picture as the app reads it itself — through the image package's
+/// decoders, where the engine's codec, and the platform's decoders behind
+/// it, read no such file: a TGA everywhere, a TIFF on Android.
+///
+/// 🗣️유저 2026-12-06 (F-663): 「임포트되는파일 최대한 확장」. Every door that
+/// asks the engine's codec for a picture asks this when the codec refuses
+/// it — the import (`decodeImageFrames`), the viewer and the import
+/// window's rows (`ImageViewerDocument`), a brush tip
+/// (`decodeBrushTipImage`). ⚠️What the engine reads stays the engine's:
+/// it turns a file's colours by its profile, and this reads none.
+library;
+
+import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'package:image/image.dart' as img;
+
+import '../../core/on_a_worker.dart';
+import '../../core/rgba_premultiply.dart';
+
+/// The picture file [bytes] through the image package — its [frame] alone,
+/// or every frame.
+img.Image decodedByPackage(Uint8List bytes, {int? frame}) {
+  final decoded = _decoderFor(bytes)?.decode(bytes, frame: frame);
+  if (decoded == null) {
+    throw const FormatException('Not a picture this reads.');
+  }
+  return decoded;
+}
+
+/// How big the picture file [bytes] is and how many pictures it holds,
+/// off its header — never decoded. Throws where the package reads no such
+/// file, as [decodedByPackage] does.
+({int width, int height, int pictures}) packagePictureFacts(
+  Uint8List bytes,
+) {
+  final info = _decoderFor(bytes)?.startDecode(bytes);
+  if (info == null) {
+    throw const FormatException('Not a picture this reads.');
+  }
+  return (width: info.width, height: info.height, pictures: info.numFrames);
+}
+
+/// The frames of the picture file [bytes] through the image package, each
+/// straight RGBA8 with how long it shows.
+List<({Uint8List rgba, int width, int height, Duration duration})>
+readFramesByPackage(Uint8List bytes) => [
+  for (final frame in decodedByPackage(bytes).frames)
+    (
+      rgba: straightRgba8(frame),
+      width: frame.width,
+      height: frame.height,
+      duration: Duration(milliseconds: frame.frameDuration),
+    ),
+];
+
+/// The first picture of the file [bytes] as straight RGBA8, read through
+/// the image package on a worker.
+Future<({Uint8List rgba, int width, int height})> readPictureByPackage(
+  Uint8List bytes,
+) {
+  final sent = TransferableTypedData.fromList([bytes]);
+  return onAWorker(() {
+    final picture = decodedByPackage(
+      sent.materialize().asUint8List(),
+      frame: 0,
+    );
+    return (
+      rgba: straightRgba8(picture),
+      width: picture.width,
+      height: picture.height,
+    );
+  });
+}
+
+/// The image package's decoder for [bytes] — 🚨but a TGA only where its
+/// header says one ([_saysTga]). A TGA carries no signature, and the
+/// package takes any file whose seventeenth byte reads as a bit depth for
+/// one: a PPM whose pixels fall so, a JPEG XL codestream on a device that
+/// reads none, would be laid as noise rather than refused. The decoders
+/// the package asks after TGA's are asked then.
+img.Decoder? _decoderFor(Uint8List bytes) {
+  final decoder = img.findDecoderForData(bytes);
+  if (decoder is! img.TgaDecoder || _saysTga(bytes)) {
+    return decoder;
+  }
+  for (final after in [img.IcoDecoder(), img.PvrDecoder(), img.PnmDecoder()]) {
+    if (after.isValidFile(bytes)) {
+      return after;
+    }
+  }
+  return null;
+}
+
+/// Whether [bytes] begin as a TGA's header does: no colour map or one,
+/// and a kind of picture TGA names — colour-mapped, true-colour or grey,
+/// plain or run-length.
+bool _saysTga(Uint8List bytes) =>
+    bytes.length >= 18 &&
+    bytes[1] <= 1 &&
+    const {1, 2, 3, 9, 10, 11}.contains(bytes[2]);
+
+/// [frame] as straight RGBA8 — the package's own bytes where they are that
+/// already, a converted copy's where not; this changes them either way: a
+/// pixel left fully clear is all zero, as the engine hands one back.
+Uint8List straightRgba8(img.Image frame) {
+  final rgba =
+      frame.format == img.Format.uint8 &&
+          frame.numChannels == 4 &&
+          !frame.hasPalette
+      ? frame
+      : frame.convert(format: img.Format.uint8, numChannels: 4, alpha: 255);
+  final bytes = rgba.getBytes(order: img.ChannelOrder.rgba);
+  zeroFullyClearPixels(bytes);
+  return bytes;
+}

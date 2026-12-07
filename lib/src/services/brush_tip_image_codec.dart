@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import '../models/brush_tip_mask.dart';
 import 'brush_tip_coverage.dart';
+import 'media/package_picture.dart';
 import 'photoshop/psd_image.dart';
 import 'photoshop/psd_reader.dart';
 import 'resample/coverage_resample.dart';
@@ -12,7 +13,8 @@ import 'straight_rgba_image.dart';
 // can honour the same cap without pulling `dart:ui` in behind it.
 export '../models/brush_tip_mask.dart' show maxBrushTipMaskSide;
 
-/// Reads a PNG (or any format the engine decodes) as a brush tip mask.
+/// Reads a PNG (or any format the engine decodes, or the app reads where
+/// the engine does not) as a brush tip mask.
 ///
 /// Coverage is [brushTipCoverageOfRgba]'s. The result is downscaled past
 /// [maxBrushTipMaskSide] and padded to the centered square the engine's
@@ -39,8 +41,25 @@ Future<BrushTipMask> decodeBrushTipImage(
       id: id,
     );
   }
-  final image =
-      (await (await ui.instantiateImageCodec(bytes)).getNextFrame()).image;
+  // A picture the engine's codec refuses is read by the app itself, as it
+  // is at every image door (`package_picture.dart`, F-663).
+  final ui.Codec codec;
+  try {
+    codec = await ui.instantiateImageCodec(bytes);
+  } on Exception {
+    final picture = await readPictureByPackage(bytes);
+    return brushTipMaskFromCoverage(
+      brushTipCoverageOfRgba(picture.rgba),
+      size: (width: picture.width, height: picture.height),
+      id: id,
+    );
+  }
+  final ui.Image image;
+  try {
+    image = (await codec.getNextFrame()).image;
+  } finally {
+    codec.dispose();
+  }
   try {
     final byteData = await image.toByteData(
       format: ui.ImageByteFormat.rawStraightRgba,

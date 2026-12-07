@@ -407,8 +407,9 @@ void main() {
     expect(mediaAssetKindForPath('C:/m/no-extension'), isNull);
   });
 
-  test('F-663: a picture the engine hands its platform to decode is a '
-      'picture — taken, and refused only where the device cannot read it', () {
+  test('F-663: a picture some decoder reads — the engine\'s, its '
+      'platform\'s or the app\'s own — is a picture, refused only where the '
+      'device reads none', () {
     for (final extension in const [
       'avif',
       'heic',
@@ -419,6 +420,11 @@ void main() {
       'ico',
       'apng',
       'wbmp',
+      'tga',
+      'pbm',
+      'pgm',
+      'ppm',
+      'pnm',
     ]) {
       expect(
         mediaAssetKindForPath('C:/m/a.$extension'),

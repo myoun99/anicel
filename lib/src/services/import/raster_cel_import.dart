@@ -66,6 +66,11 @@ class DecodedImageFrame {
 /// appearing to was an accident of Apple's picker and Apple's codec), so it
 /// is read here and arrives as the one frame its composite makes.
 ///
+/// A picture the engine's codec refuses — no decoder of its own, nor of
+/// the platform's it hands such a file to, reads it — is the app's to read
+/// ([_framesReadByTheApp]): a TGA, a TIFF on Android (F-663). ↩️Such a file
+/// failed the import until 2026-12-08.
+///
 /// A picture longer on a side than this device's engine hands back
 /// ([pictureSideLimit]) never reaches the codec: it is the app's to read,
 /// at its own size ([_framesPastTheSide]).
@@ -94,6 +99,8 @@ Future<List<DecodedImageFrame>> decodeImageFrames(Uint8List bytes) async {
   final ui.ImageDescriptor descriptor;
   try {
     descriptor = await ui.ImageDescriptor.encoded(buffer);
+  } on Exception {
+    return _framesReadByTheApp(bytes);
   } finally {
     buffer.dispose();
   }
@@ -135,8 +142,8 @@ Future<List<DecodedImageFrame>> _framesDecoded(
 }
 
 /// [bytes]' frames, a picture past the engine's side: a still as its file
-/// ([_stillAsItsFile]); an animation's frames read now, on a worker
-/// ([readFramesInWorker]).
+/// ([_stillAsItsFile]); an animation's frames read now
+/// ([_framesReadByTheApp]).
 Future<List<DecodedImageFrame>> _framesPastTheSide(
   Uint8List bytes,
   ui.ImageDescriptor descriptor,
@@ -144,11 +151,15 @@ Future<List<DecodedImageFrame>> _framesPastTheSide(
   if (await _isAStill(descriptor)) {
     return [_stillAsItsFile(bytes, descriptor)];
   }
-  return [
-    for (final frame in await readFramesInWorker(bytes))
-      DecodedImageFrame(picture: frame.picture, duration: frame.duration),
-  ];
+  return _framesReadByTheApp(bytes);
 }
+
+/// [bytes]' frames read by the app itself, on a worker
+/// ([readFramesInWorker]).
+Future<List<DecodedImageFrame>> _framesReadByTheApp(Uint8List bytes) async => [
+  for (final frame in await readFramesInWorker(bytes))
+    DecodedImageFrame(picture: frame.picture, duration: frame.duration),
+];
 
 /// Whether [descriptor]'s picture is one frame. How many it has is the
 /// codec's to say, from the file's head — nothing is decoded to count them.

@@ -100,7 +100,7 @@ const _ledger = <String, String>{
       'a probe of the widest upload, disposed — $_inTheCall',
   'lib/src/services/import/raster_cel_import.dart':
       'an import rasters and reads back; the cel keeps bytes — $_inTheCall',
-  'lib/src/services/media/psd_composite_document.dart': _page,
+  'lib/src/services/media/straight_rgba_document.dart': _page,
   'lib/src/services/media/video_viewer_document.dart': _page,
   'lib/src/services/media/viewer_document.dart': _page,
   'lib/src/ui/media/audio_viewer_document.dart': _page,

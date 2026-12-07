@@ -7,7 +7,8 @@ import '../photoshop/psd_image.dart' show readPsdComposite;
 import '../photoshop/psd_reader.dart'
     show looksLikePsdBytes, psdHeaderLength, readPsdCanvasSize;
 import 'media_byte_source.dart';
-import 'psd_composite_document.dart';
+import 'package_picture.dart';
+import 'straight_rgba_document.dart';
 import 'viewer_document.dart';
 
 /// A still or animated image, as a [ViewerDocument]: one page per frame,
@@ -39,10 +40,14 @@ final class ImageViewerDocument implements ViewerDocument {
   /// Bytes that are not one — a carried image inside the project file, or
   /// its framed copy — are read once and handed over the same way.
   ///
+  /// A picture the codec refuses is the app's to read
+  /// ([StraightRgbaDocument.readByPackage]) — a TGA, a TIFF on Android
+  /// (F-663, 2026-12-08).
+  ///
   /// 🚨A PHOTOSHOP DOCUMENT IS ASKED FOR FIRST, and opens as its composite
-  /// ([PsdCompositeDocument]): no platform codec reads one, and every image
-  /// entry point asks ([readPsdComposite]'s note). 🪦The viewer read
-  /// its images through `decodeImageFrames`, which asks, until this
+  /// ([StraightRgbaDocument.readPsd]): no platform codec reads one, and
+  /// every image entry point asks ([readPsdComposite]'s note). 🪦The viewer
+  /// read its images through `decodeImageFrames`, which asks, until this
   /// document replaced it (#1364, 2026-08-29) without asking — from then on
   /// the viewer's own picker offered a `.psd` the viewer could not open, and
   /// a PSD from the pool stamped nothing onto an envelope (found 2026-09-30,
@@ -54,13 +59,19 @@ final class ImageViewerDocument implements ViewerDocument {
     final file = source.wholeFilePath;
     if (file == null) {
       final bytes = await source.read();
-      return looksLikePsdBytes(bytes)
-          ? PsdCompositeDocument.read(bytes)
-          : _decoded(await ui.ImmutableBuffer.fromUint8List(bytes));
+      if (looksLikePsdBytes(bytes)) {
+        return StraightRgbaDocument.readPsd(bytes);
+      }
+      return await _decoded(await ui.ImmutableBuffer.fromUint8List(bytes)) ??
+          await StraightRgbaDocument.readByPackage(bytes);
     }
-    return looksLikePsdBytes(_frontOf(source, 4))
-        ? PsdCompositeDocument.read(await File(file).readAsBytes())
-        : _decoded(await ui.ImmutableBuffer.fromFilePath(file));
+    if (looksLikePsdBytes(_frontOf(source, 4))) {
+      return StraightRgbaDocument.readPsd(await File(file).readAsBytes());
+    }
+    return await _decoded(await ui.ImmutableBuffer.fromFilePath(file)) ??
+        await StraightRgbaDocument.readByPackage(
+          await File(file).readAsBytes(),
+        );
   }
 
   /// How big the picture in [source] is and how many pictures it holds, from
@@ -70,11 +81,12 @@ final class ImageViewerDocument implements ViewerDocument {
   ///
   /// ⛔Not [open] and its page size: [open] decodes a frame to count the
   /// frames — the whole picture, for a codec that cannot decode small — and
-  /// reads a Photoshop document whole ([PsdCompositeDocument]). Here the
-  /// codec reads its header, and a Photoshop document gives its first
-  /// [psdHeaderLength] bytes — inside the project file too, where reading
-  /// it whole would hold every byte of it. A Photoshop document is ONE
-  /// picture: merged, its composite.
+  /// reads a Photoshop document whole ([StraightRgbaDocument.readPsd]).
+  /// Here the codec reads its header, and a Photoshop document gives its
+  /// first [psdHeaderLength] bytes — inside the project file too, where
+  /// reading it whole would hold every byte of it. A Photoshop document is
+  /// ONE picture: merged, its composite. A picture the codec refuses gives
+  /// its header to the app's own reader ([packagePictureFacts], F-663).
   static Future<({CanvasSize size, int pictures})> factsOf(
     MediaByteSource source,
   ) async {
@@ -83,10 +95,18 @@ final class ImageViewerDocument implements ViewerDocument {
       return (size: _psdSize(head), pictures: 1);
     }
     final file = source.wholeFilePath;
-    return _codecFacts(
+    final fromCodec = await _codecFacts(
       file == null
           ? await ui.ImmutableBuffer.fromUint8List(await source.read())
           : await ui.ImmutableBuffer.fromFilePath(file),
+    );
+    if (fromCodec != null) {
+      return fromCodec;
+    }
+    final facts = packagePictureFacts(await source.read());
+    return (
+      size: CanvasSize(width: facts.width, height: facts.height),
+      pictures: facts.pictures,
     );
   }
 
@@ -126,8 +146,8 @@ final class ImageViewerDocument implements ViewerDocument {
   }
 
   /// The size and the count of pictures the codec reads off the head of
-  /// [buffer].
-  static Future<({CanvasSize size, int pictures})> _codecFacts(
+  /// [buffer]; null where it reads no such file.
+  static Future<({CanvasSize size, int pictures})?> _codecFacts(
     ui.ImmutableBuffer buffer,
   ) => _described(
     buffer,
@@ -135,15 +155,18 @@ final class ImageViewerDocument implements ViewerDocument {
         (size: _sizeIn(descriptor), pictures: await picturesIn(descriptor)),
   );
 
-  /// What [read] asks of the codec's description of [buffer]. The buffer
-  /// and the description are released here, whichever way this ends.
-  static Future<T> _described<T>(
+  /// What [read] asks of the codec's description of [buffer]; null where
+  /// the codec reads no such file. The buffer and the description are
+  /// released here, whichever way this ends.
+  static Future<T?> _described<T>(
     ui.ImmutableBuffer buffer,
     Future<T> Function(ui.ImageDescriptor descriptor) read,
   ) async {
     final ui.ImageDescriptor descriptor;
     try {
       descriptor = await ui.ImageDescriptor.encoded(buffer);
+    } on Exception {
+      return null;
     } finally {
       buffer.dispose();
     }
@@ -191,12 +214,16 @@ final class ImageViewerDocument implements ViewerDocument {
     return Uint8List.sublistView(front, 0, landed);
   }
 
-  /// [buffer] through the platform codec. The buffer is released here,
-  /// whichever way this ends.
-  static Future<ImageViewerDocument> _decoded(ui.ImmutableBuffer buffer) async {
+  /// [buffer] through the platform codec; null where it reads no such file.
+  /// The buffer is released here, whichever way this ends.
+  static Future<ImageViewerDocument?> _decoded(
+    ui.ImmutableBuffer buffer,
+  ) async {
     final ui.ImageDescriptor descriptor;
     try {
       descriptor = await ui.ImageDescriptor.encoded(buffer);
+    } on Exception {
+      return null;
     } finally {
       buffer.dispose();
     }

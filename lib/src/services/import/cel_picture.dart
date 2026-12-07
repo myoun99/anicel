@@ -33,6 +33,7 @@ import '../../models/canvas_size.dart';
 import '../../native/qa_image_decoder.dart';
 import '../../native/qa_video_decoder.dart' show QaVideoInfo;
 import '../media/colour_profile.dart';
+import '../media/package_picture.dart';
 import '../media/png_reading.dart';
 import '../media/video_decode_worker.dart';
 import '../persistence/brush_drawing_binary_codec.dart' show AnicelLaidCel;
@@ -350,7 +351,7 @@ void readFileRows(
     );
     return;
   }
-  final frame = _decodedByPackage(bytes, frame: 0);
+  final frame = decodedByPackage(bytes, frame: 0);
   _expectSize(frame.width, frame.height, width, height);
   _rowsOf(frame, turned);
 }
@@ -363,16 +364,6 @@ void _expectSize(int width, int height, int saidWidth, int saidHeight) {
   }
 }
 
-/// The picture file [bytes] through the image package — its [frame] alone,
-/// or every frame.
-img.Image _decodedByPackage(Uint8List bytes, {int? frame}) {
-  final decoded = img.findDecoderForData(bytes)?.decode(bytes, frame: frame);
-  if (decoded == null) {
-    throw const FormatException('Not a picture this reads.');
-  }
-  return decoded;
-}
-
 /// [frame]'s rows as straight RGBA8, top to bottom. An eight-bit RGB or
 /// RGBA picture — a BMP — is read a row at a time where the package
 /// decoded it, so it is held once; any other is converted whole first.
@@ -381,7 +372,7 @@ void _rowsOf(img.Image frame, void Function(int y, Uint8List rgba) row) {
       frame.hasPalette ||
       frame.numChannels < 3) {
     PixelsPicture(
-      _straightRgba8(frame),
+      straightRgba8(frame),
       width: frame.width,
       height: frame.height,
     ).rows(row);
@@ -406,35 +397,9 @@ void _rowsOf(img.Image frame, void Function(int y, Uint8List rgba) row) {
   }
 }
 
-/// The frames of the picture file [bytes] through the image package, each
-/// straight RGBA8 with how long it shows.
-List<({Uint8List rgba, int width, int height, Duration duration})>
-readFramesByPackage(Uint8List bytes) => [
-  for (final frame in _decodedByPackage(bytes).frames)
-    (
-      rgba: _straightRgba8(frame),
-      width: frame.width,
-      height: frame.height,
-      duration: Duration(milliseconds: frame.frameDuration),
-    ),
-];
-
-/// [frame] as straight RGBA8 — the package's own bytes where they are that
-/// already, a converted copy's where not; this changes them either way: a
-/// pixel left fully clear is all zero, as the engine hands one back.
-Uint8List _straightRgba8(img.Image frame) {
-  final rgba =
-      frame.format == img.Format.uint8 &&
-          frame.numChannels == 4 &&
-          !frame.hasPalette
-      ? frame
-      : frame.convert(format: img.Format.uint8, numChannels: 4, alpha: 255);
-  final bytes = rgba.getBytes(order: img.ChannelOrder.rgba);
-  zeroFullyClearPixels(bytes);
-  return bytes;
-}
-
-/// The frames of an animation past the engine's side, read on a worker.
+/// The frames of the picture file [bytes] read by the app itself, on a
+/// worker ([readFramesByPackage]) — an animation past the engine's side,
+/// or a picture the engine's codec refused.
 Future<List<({PixelsPicture picture, Duration duration})>>
 readFramesInWorker(Uint8List bytes) {
   final sent = TransferableTypedData.fromList([bytes]);

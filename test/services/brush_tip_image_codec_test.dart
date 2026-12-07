@@ -6,6 +6,7 @@ import 'package:anicel/src/core/rgba_premultiply.dart';
 import 'package:anicel/src/services/brush_tip_coverage.dart';
 import 'package:anicel/src/services/brush_tip_image_codec.dart';
 import 'package:anicel/src/services/photoshop/psd_image.dart';
+import 'package:image/image.dart' as img;
 
 import '../helpers/psd_fixture.dart';
 
@@ -36,6 +37,27 @@ void main() {
       // The id is the caller's, not the file's — a tip is identified by
       // where it lives in the library.
       expect(decoded.id, 'read-back');
+    });
+
+    test('F-663: a TGA, which the engine refuses, reads to the same alpha — '
+        'the app reads it itself', () async {
+      final mask = _sampleMask();
+      final picture = img.Image(
+        width: mask.size,
+        height: mask.size,
+        numChannels: 4,
+      );
+      for (final pixel in picture) {
+        pixel.a = mask.alpha[pixel.y * mask.size + pixel.x];
+      }
+
+      final decoded = await decodeBrushTipImage(
+        img.encodeTga(picture),
+        id: 'tga',
+      );
+
+      expect(decoded.size, mask.size);
+      expect(decoded.alpha, mask.alpha);
     });
 
     test('survives a fully opaque mask', () async {

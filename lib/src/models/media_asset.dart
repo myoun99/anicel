@@ -623,6 +623,10 @@ String normalizedMediaPath(String path) => path.replaceAll('\\', '/');
 /// the formats every platform's engine reads alone until then, and an AVIF
 /// was refused on a machine that reads it.
 ///
+/// `tga` is the app's to read where the platform's decoders do not
+/// (`services/media/package_picture.dart`) — on Windows and Android — as a
+/// `tif` is on Android and the Netpbm four are everywhere.
+///
 /// `psd`/`psb` are in here because the decoders read them THEMSELVES now
 /// (`services/photoshop`), not because a platform codec grew a new format.
 /// ⚠️`psd` reaches the Apple pickers through the `public.image` umbrella —
@@ -650,6 +654,11 @@ const List<String> imageFileExtensions = [
   'tif',
   'tiff',
   'jxl',
+  'tga',
+  'pbm',
+  'pgm',
+  'ppm',
+  'pnm',
 ];
 
 /// Sound formats the audio conform can decode.
