@@ -216,7 +216,11 @@ abstract final class EngineRefusals {
         if (error.ofAFreedHandle && _causes.add(_freedAsked)) {
           _write('the app asked of what it had freed', [error.message]);
         }
-        _tellOnce(error.runtimeType);
+        _tellOnce(
+          error.runtimeType,
+          'the GPU refused a job, its device standing',
+          ['${error.runtimeType}: ${error.message}'],
+        );
       }
     } else if (!_openAnotherIfMay()) {
       _tellTheDeviceGone();
@@ -260,12 +264,10 @@ abstract final class EngineRefusals {
   /// stays on it, or stands on none: told as a refusal is, and what the
   /// app's engine had sent the GPU written ([_write]) — once, the one
   /// cause.
-  static void _tellTheDeviceGone() {
-    if (!_causes.contains(_deviceGone)) {
-      _write("the canvas engine's device went, and none stands in its place");
-    }
-    _tellOnce(_deviceGone);
-  }
+  static void _tellTheDeviceGone() => _tellOnce(
+    _deviceGone,
+    "the canvas engine's device went, and none stands in its place",
+  );
 
   /// Opens another engine in place of the app's gone one, after the turn —
   /// unless the last opened within [openAnotherApart]: answers whether it
@@ -280,8 +282,23 @@ abstract final class EngineRefusals {
     return true;
   }
 
-  static void _tellOnce(Object cause) {
+  /// Tells [cause] the first time it is heard this run, and writes it
+  /// ([_write]) under [title] — [first] ahead of what the engine had sent.
+  ///
+  /// 🚨A WINDOW TOLD IS A LOSS WRITTEN (board a-lost-gpu-device-keeps-the-
+  /// unsaved-tiles, 캔버스 베이스 2026-12-08, of F-658): the user saw the
+  /// refusal's window while zooming the conte panel, and the main PC held
+  /// no block of it and no reset of its driver (관제). ↩️A refusal of a
+  /// device that stands was written only where a wait had passed its limit
+  /// ([_lateGpu]) or a freed handle was asked ([_freedAsked]); any other
+  /// told its window and left nothing to say which job it was.
+  static void _tellOnce(
+    Object cause,
+    String title, [
+    List<String> first = const [],
+  ]) {
     if (_causes.add(cause)) {
+      _write(title, first);
       scheduleMicrotask(_told.tell);
     }
   }
